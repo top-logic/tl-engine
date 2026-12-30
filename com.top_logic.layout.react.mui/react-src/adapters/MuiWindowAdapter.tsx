@@ -44,11 +44,11 @@ const WINDOW_SX: SxProps<Theme> = {
 };
 
 /**
- * A maximized window fills the browser window. On a phone (the page has `viewport-fit=cover`) its title bar, body and
+ * A window that is maximized, or in the compact display class, fills the browser window. On a phone (the page has `viewport-fit=cover`) its title bar, body and
  * footer stay out of the safe areas, while its surface reaches the edge, as dialog.css of the design system does.
  * Without safe areas env() is 0 and nothing changes.
  */
-const MAXIMIZED_SX: SxProps<Theme> = {
+const FULLSCREEN_SX: SxProps<Theme> = {
   boxSizing: 'border-box',
   padding: 'env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)',
 };
@@ -64,8 +64,8 @@ const TITLE_SX: SxProps<Theme> = {
   '&:active': { cursor: 'grabbing' },
 };
 
-/** The title bar of a maximized window, which cannot be moved. */
-const TITLE_MAXIMIZED_SX: SxProps<Theme> = { cursor: 'default', '&:active': { cursor: 'default' } };
+/** The title bar of a window filling the browser window, which cannot be moved. */
+const TITLE_FULLSCREEN_SX: SxProps<Theme> = { cursor: 'default', '&:active': { cursor: 'default' } };
 
 /** The title, shortened with an ellipsis where it does not fit. */
 const TITLE_TEXT_STYLE: React.CSSProperties = {
@@ -125,6 +125,8 @@ const HANDLE_STYLE: React.CSSProperties = { position: 'absolute' };
  * <li>resizable → resize handles at the edges and corners (a resize sends `resize` with `width` and
  *     `height`, a double click on a handle `resetSize`), and the maximize `IconButton`, also
  *     reached by a double click on the title bar;</li>
+ * <li>the compact display class (a phone) → the window fills the browser window whatever size it is given, as
+ *     TLWindow: it is neither moved nor resized, and shows no maximize `IconButton`;</li>
  * <li>closable → the close `IconButton` sends `close`, as does Escape; a window that cannot be
  *     closed shows the button disabled and leaves Escape to the scope around it;</li>
  * <li>fileDrops, fileDropVerdicts → files dropped anywhere on the `Paper` ({@link useFileDrop}), which
@@ -143,6 +145,7 @@ const MuiWindowAdapter: React.FC<TLCellProps> = ({ controlId }) => {
   const fileDrop = useFileDrop(WHOLE_CONTROL);
 
   const resizable = state.resizable === true;
+  const maximizable = resizable && frame.maximizable;
   const closable = state.closable !== false;
   const hidden = state.hidden === true;
 
@@ -158,6 +161,7 @@ const MuiWindowAdapter: React.FC<TLCellProps> = ({ controlId }) => {
 
   const titleId = controlId + '-title';
   const maximized = frame.maximized;
+  const fullscreen = frame.fullscreen;
   const maximizeLabel = maximized ? i18n['js.window.restore'] : i18n['js.window.maximize'];
   const closeLabel = i18n['js.window.close'];
 
@@ -173,7 +177,7 @@ const MuiWindowAdapter: React.FC<TLCellProps> = ({ controlId }) => {
         aria-labelledby={titleId}
         className={rootClassName(state)}
         style={frame.style}
-        sx={[WINDOW_SX, maximized && MAXIMIZED_SX].filter(Boolean) as SxProps<Theme>}
+        sx={[WINDOW_SX, fullscreen && FULLSCREEN_SX].filter(Boolean) as SxProps<Theme>}
         data-tl-state={fileDrop.rootState}
         aria-busy={fileDrop.busy || undefined}
         onDragOver={fileDrop.onDragOver}
@@ -183,9 +187,9 @@ const MuiWindowAdapter: React.FC<TLCellProps> = ({ controlId }) => {
         {fileDrop.overlay}
         <DialogTitle
           component="div"
-          sx={[TITLE_SX, maximized && TITLE_MAXIMIZED_SX].filter(Boolean) as SxProps<Theme>}
-          onPointerDown={maximized ? undefined : frame.onTitlePointerDown}
-          onDoubleClick={resizable ? frame.toggleMaximize : undefined}
+          sx={[TITLE_SX, fullscreen && TITLE_FULLSCREEN_SX].filter(Boolean) as SxProps<Theme>}
+          onPointerDown={fullscreen ? undefined : frame.onTitlePointerDown}
+          onDoubleClick={maximizable ? frame.toggleMaximize : undefined}
         >
           <span id={titleId} style={TITLE_TEXT_STYLE}>{state.title ?? ''}</span>
           {!!state.toolbar && (
@@ -193,7 +197,7 @@ const MuiWindowAdapter: React.FC<TLCellProps> = ({ controlId }) => {
               <TLChild control={state.toolbar} />
             </div>
           )}
-          {resizable && (
+          {maximizable && (
             <IconButton size="small" onClick={frame.toggleMaximize} aria-label={maximizeLabel}
               {...tooltipProps(maximizeLabel)}>
               {maximized ? <RestoreIcon /> : <MaximizeIcon />}
@@ -220,7 +224,7 @@ const MuiWindowAdapter: React.FC<TLCellProps> = ({ controlId }) => {
             </ButtonDefaults>
           </DialogActions>
         )}
-        {resizable && !maximized && RESIZE_HANDLES.map(dir => (
+        {resizable && !fullscreen && RESIZE_HANDLES.map(dir => (
           <div
             key={dir}
             data-resize={dir}

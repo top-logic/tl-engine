@@ -4,6 +4,7 @@ import type { Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { Menu, MenuHeader, MenuItem, useMenuPages } from './menu';
 import { registerPart } from './parts';
+import { ButtonDefaults, useButtonDefaults } from './button-defaults';
 import { initKeyboardDispatcher } from './keyboard-dispatcher';
 import { initFocusTrap } from './focus-trap';
 import { initOutsidePress } from './outside-press';
@@ -346,5 +347,23 @@ describe('MenuItem description', () => {
 
     expect(byId('plain').innerHTML).toBe('<span class="tl-menu__label">Plain</span>');
     expect(byId('plain').hasAttribute('aria-describedby')).toBe(false);
+  });
+});
+
+describe('a menu opened from a compact toolbar in a table row', () => {
+  it('leaves the look of its buttons to itself', () => {
+    let seen: ReturnType<typeof useButtonDefaults> | undefined;
+    const Probe = () => {
+      seen = useButtonDefaults();
+      return null;
+    };
+
+    act(() => root.render(
+      <ButtonDefaults small iconOnly>
+        <Menu open anchor={{ x: 0, y: 0 }} onClose={() => {}}><Probe /></Menu>
+      </ButtonDefaults>,
+    ));
+
+    expect(seen).toMatchObject({ small: false, iconOnly: false });
   });
 });

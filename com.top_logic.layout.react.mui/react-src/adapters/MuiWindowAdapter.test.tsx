@@ -5,7 +5,7 @@ import { screen, cleanup, act, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 import { register, useButtonDefaults } from 'tl-react-bridge';
-import type { TLCellProps, ChildControlJson, WindowStateJson } from 'tl-react-bridge';
+import type { TLCellProps, ChildControlJson, DisplayClass, WindowStateJson } from 'tl-react-bridge';
 import MuiWindowAdapter from './MuiWindowAdapter';
 import { SAFE_AREA_PROBE_ATTR } from './window-frame';
 import { CONTROL_ID, childControl, mountAdapter, settle } from './wire-test-support';
@@ -38,16 +38,25 @@ function defaultsProbe(controlId: string): ChildControlJson {
   return { controlId, module: DEFAULTS_PROBE, state: {} } as ChildControlJson;
 }
 
-function mountWindow(state: Partial<WindowStateJson>, outer?: () => void) {
+function mountWindow(state: Partial<WindowStateJson>, outer?: () => void, displayClass?: DisplayClass) {
   return mountAdapter(MuiWindowAdapter, {
     title: 'Bearbeiten',
     child: childControl('body', 'Name', true),
     ...state,
-  }, outer ? { outer: { gesture: 'ESCAPE', onGesture: outer } } : {});
+  }, { displayClass, ...(outer ? { outer: { gesture: 'ESCAPE', onGesture: outer } } : {}) });
 }
 
 function windowElement(): HTMLElement {
   return document.getElementById(CONTROL_ID)!;
+}
+
+/** Asserts that the window fills the browser window. */
+function expectFullscreen() {
+  const { position, top, right, bottom, left, width, height, maxWidth, maxHeight } = windowElement().style;
+  expect({ position, top, right, bottom, left, width, height, maxWidth, maxHeight }).toEqual({
+    position: 'absolute', top: '0px', right: '0px', bottom: '0px', left: '0px',
+    width: '', height: '', maxWidth: 'none', maxHeight: 'none',
+  });
 }
 
 function pressEscape() {
@@ -227,7 +236,7 @@ describe('TLWindow as MUI dialog surface', () => {
     const sent = mountWindow({ resizable: true, width: '40rem' });
 
     await userEvent.click(screen.getByRole('button', { name: LABEL_MAXIMIZE }));
-    expect(windowElement().style.width).toBe('100vw');
+    expectFullscreen();
     expect(windowElement().querySelector('[data-resize]')).toBeNull();
 
     await userEvent.click(screen.getByRole('button', { name: LABEL_RESTORE }));
@@ -350,5 +359,43 @@ describe('TLWindow as MUI dialog surface', () => {
     mountWindow({ hidden: true });
 
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});
+
+describe('TLWindow as MUI Paper in the compact display class', () => {
+  it('fills the browser window whatever size it is given', () => {
+    mountWindow({ width: '1200px', height: '75%', customWidth: 500, customHeight: 300 }, undefined, 'compact');
+
+    expectFullscreen();
+    expect(windowElement().style.minHeight).toBe('');
+  });
+
+  it('can be neither maximized, resized nor moved', async () => {
+    const sent = mountWindow({ resizable: true }, undefined, 'compact');
+
+    expect(screen.queryByRole('button', { name: LABEL_MAXIMIZE })).toBeNull();
+    expect(windowElement().querySelector('[data-resize]')).toBeNull();
+    const title = within(windowElement()).getByText('Bearbeiten');
+    await userEvent.dblClick(title);
+    drag(title, 40, 30);
+    await settle();
+
+    expectFullscreen();
+    expect(sent).not.toHaveBeenCalled();
+  });
+
+  it('is closed by its close button', async () => {
+    const sent = mountWindow({}, undefined, 'compact');
+
+    await userEvent.click(screen.getByRole('button', { name: LABEL_CLOSE }));
+    await settle();
+
+    expect(sent.mock.calls).toEqual([[CMD_CLOSE, {}]]);
+  });
+
+  it('takes its size in the regular display class', () => {
+    mountWindow({ width: '40rem' }, undefined, 'regular');
+
+    expect(windowElement().style.width).toBe('40rem');
   });
 });

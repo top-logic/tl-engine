@@ -140,8 +140,8 @@ export const Menu: React.FC<MenuProps> = ({ open, anchor, onClose, placement, id
       onKeyDown={e => { onOwnKeyDown?.(e); roving.onKeyDown(e); }}
       {...anchoredOverlayProps}
     >
-      {/* A menu opening from a table row is no row: its buttons are normal ones. */}
-      <ButtonDefaults small={false}>{children}</ButtonDefaults>
+      {/* A menu stands on its own: neither the table row nor the compact toolbar it opens from shapes its buttons. */}
+      <ButtonDefaults small={false} iconOnly={false}>{children}</ButtonDefaults>
     </div>,
     document.body,
   );

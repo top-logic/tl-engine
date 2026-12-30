@@ -17,7 +17,8 @@ export type ButtonAppearance = 'primary' | 'secondary' | 'ghost' | 'link' | 'men
  * - `radio`: the toggle buttons inside are the alternatives of one choice, of which exactly one is checked
  *   (paragraph format): in a menu each is a `menuitemradio` instead of a `menuitemcheckbox`.
  * - `iconOnly`: a compact toolbar says `true`; every button that shows its icon drops its label
- *   then and becomes a square icon button, its label moving to the tooltip.
+ *   then and becomes a square icon button, its label moving to the tooltip. A surface that opens from
+ *   the toolbar (menu, popover) says `false` again.
  * - `small`: a table row says `true`: every icon button inside is drawn small (24 px). A surface that
  *   opens from the row (menu, popover) says `false` again, its buttons are normal ones.
  */

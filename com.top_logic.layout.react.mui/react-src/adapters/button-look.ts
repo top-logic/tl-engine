@@ -20,6 +20,9 @@ export const ICON_WITH_LABEL_CLASS = 'tl-icon-sm';
 /** Size class of the design system for an icon standing alone. */
 export const ICON_ALONE_CLASS = 'tl-icon-md';
 
+/** The least width and height of what a finger presses on a phone: the touch target of the design system. */
+export const TOUCH_TARGET = 'var(--tl-size-touch-target)';
+
 /** The look of a pressed button: the alternative in force, or a pressed toggle. */
 export const ACTIVE_SX: SxProps<Theme> = { bgcolor: 'action.selected' };
 

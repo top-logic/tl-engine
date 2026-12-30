@@ -229,8 +229,8 @@ const TLPopover: React.FC<TLCellProps> = ({ controlId }) => {
           onBlur={hoverMode ? handleFocusOut : undefined}
           {...anchoredOverlayProps}
         >
-          {/* A popover opening from a table row is no row: its buttons are normal ones. */}
-          <ButtonDefaults small={false}>
+          {/* A popover stands on its own: neither the table row nor the compact toolbar it opens from shapes its buttons. */}
+          <ButtonDefaults small={false} iconOnly={false}>
             <FillBarrier>
               {state.content ? <TLChild control={state.content} /> : null}
             </FillBarrier>

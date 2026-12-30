@@ -1,10 +1,11 @@
-import { React, useTLState, TLChild, ButtonDefaults, rootClassName } from 'tl-react-bridge';
+import { React, useTLState, TLChild, ButtonDefaults, rootClassName, useDisplayClass } from 'tl-react-bridge';
 import type { TLCellProps, AppBarStateJson, ChildControlJson } from 'tl-react-bridge';
 import AppBar from '@mui/material/AppBar';
 import Toolbar from '@mui/material/Toolbar';
 import Typography from '@mui/material/Typography';
 import Box from '@mui/material/Box';
 import type { SxProps, Theme } from '@mui/material/styles';
+import { TOUCH_TARGET } from './button-look';
 
 /** The elevation of an elevated bar, the one MUI gives an app bar by default. */
 const ELEVATION = 4;
@@ -36,14 +37,44 @@ const TOOLBAR_SX: SxProps<Theme> = theme => ({
   },
 });
 
+/**
+ * A slot showing nothing takes no room, neither width nor gap: only wrappers (`div`) stand in it, as for a slot of
+ * the view without a contribution, for the menu button on a wide screen, and for a breadcrumb without a way back on
+ * a phone.
+ */
+const EMPTY_SLOT = { '&:not(:has(:not(div)))': { display: 'none' } } as const;
+
 /** The slots of the bar, laid out by MUI: the actions take the room left and give way first, the title last. */
-const LEADING_SX: SxProps<Theme> = { display: 'flex', flex: 'none', alignItems: 'center' };
-const CHILDREN_SX: SxProps<Theme> = { display: 'flex', flex: '0 1 auto', alignItems: 'center', gap: 1, minWidth: 0 };
+const LEADING_SX: SxProps<Theme> = { display: 'flex', flex: 'none', alignItems: 'center', ...EMPTY_SLOT };
+const CHILDREN_SX: SxProps<Theme> = {
+  display: 'flex', flex: '0 1 auto', alignItems: 'center', gap: 1, minWidth: 0, ...EMPTY_SLOT,
+};
 const ACTIONS_SX: SxProps<Theme> = { display: 'flex', flex: '1 1 0', justifyContent: 'flex-end', minWidth: 0, '&:empty': { display: 'none' } };
 const TRAILING_SX: SxProps<Theme> = { display: 'flex', flex: 'none', alignItems: 'center', gap: 1, ml: 'auto' };
 
+/** Hides an element visually and keeps it for assistive technology. */
+const VISUALLY_HIDDEN = {
+  position: 'absolute', width: '1px', height: '1px', overflow: 'hidden', clipPath: 'inset(50%)', whiteSpace: 'nowrap',
+} as const;
+
+/**
+ * The end of the bar in the compact display class: a label standing beside an icon in the trigger of a menu (the
+ * CSS class `tl-button__label` the view gives the text) is hidden visually and stays the accessible name;
+ * the trigger is at least a touch target ({@link TOUCH_TARGET}) large. A label without an icon beside it stays.
+ */
+const TRAILING_COMPACT_SX: SxProps<Theme> = {
+  ...TRAILING_SX as object,
+  '& .tl-button__label:not(:only-child)': VISUALLY_HIDDEN,
+  '& .MuiButton-root:has(.tl-button__label:not(:only-child))': {
+    minWidth: TOUCH_TARGET, minHeight: TOUCH_TARGET, padding: 0,
+  },
+};
+
 /** The title: as wide as its text, truncated when the bar is short of room. */
 const TITLE_SX: SxProps<Theme> = { flex: '0 1 auto', minWidth: 0 };
+
+/** The title in the compact display class: it gives way before the children, which hold the way back. */
+const TITLE_COMPACT_SX: SxProps<Theme> = { flex: '0 1000 auto', minWidth: 0 };
 
 /**
  * Renders the state of a TopLogic app bar (module name `TLAppBar`) with the MUI `AppBar`
@@ -62,9 +93,14 @@ const TITLE_SX: SxProps<Theme> = { flex: '0 1 auto', minWidth: 0 };
  * <li>hidden → nothing is rendered; the configured CSS class → className of the `AppBar`.</li>
  * </ul>
  *
+ * <p>In the compact display class ({@link useDisplayClass}, a phone) the buttons and menu triggers at the end of the
+ * bar show their icon alone, as in TLAppBar: a button becomes an icon button named by its label, which is also its
+ * tooltip ({@link ButtonDefaults} `iconOnly`), the label in a menu trigger is hidden visually. What shows no icon
+ * keeps its label. The title gives way before the children, so that the way back of a breadcrumb stays.</p>
  */
 const MuiAppBarAdapter: React.FC<TLCellProps> = ({ controlId }) => {
   const state = useTLState<Partial<AppBarStateJson>>();
+  const compact = useDisplayClass() === 'compact';
 
   if (state.hidden === true) {
     return null;
@@ -81,7 +117,7 @@ const MuiAppBarAdapter: React.FC<TLCellProps> = ({ controlId }) => {
             <TLChild control={state.leading} />
           </Box>
         )}
-        <Typography variant="h6" component="h1" noWrap sx={TITLE_SX}>{state.title ?? ''}</Typography>
+        <Typography variant="h6" component="h1" noWrap sx={compact ? TITLE_COMPACT_SX : TITLE_SX}>{state.title ?? ''}</Typography>
         {children.length > 0 && (
           <Box data-slot="children" sx={CHILDREN_SX}>
             {children.map(child => <TLChild key={child.controlId} control={child} />)}
@@ -95,9 +131,11 @@ const MuiAppBarAdapter: React.FC<TLCellProps> = ({ controlId }) => {
           </ButtonDefaults>
         )}
         {!!state.trailing && (
-          <Box data-slot="trailing" sx={TRAILING_SX}>
-            <TLChild control={state.trailing} />
-          </Box>
+          <ButtonDefaults iconOnly={compact}>
+            <Box data-slot="trailing" sx={compact ? TRAILING_COMPACT_SX : TRAILING_SX}>
+              <TLChild control={state.trailing} />
+            </Box>
+          </ButtonDefaults>
         )}
       </Toolbar>
     </AppBar>

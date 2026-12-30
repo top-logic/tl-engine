@@ -66,7 +66,7 @@ public abstract class FixedDatePeriodicalSchedulingAlgorithm<C extends FixedDate
 			result = CalendarUtil.createCalendar(lastSchedule);
 			setScheduleTime(result);
 			if (result.getTimeInMillis() <= lastSchedule) {
-				addPeriod(result, period);
+				moveToNextPeriod(result, period);
 			}
 			long nextMillis = result.getTimeInMillis();
 			if (nextMillis >= notBefore) {
@@ -80,9 +80,15 @@ public abstract class FixedDatePeriodicalSchedulingAlgorithm<C extends FixedDate
 
 		setScheduleTime(result);
 		if (result.getTimeInMillis() < notBefore) {
-			addPeriod(result, period);
+			moveToNextPeriod(result, period);
 		}
 		return result.getTimeInMillis();
+	}
+
+	private void moveToNextPeriod(Calendar result, int period) {
+		addPeriod(result, period);
+		// The scheduling time may be a different one on a day, on which the clocks are changed.
+		setScheduleTime(result);
 	}
 
 	/**

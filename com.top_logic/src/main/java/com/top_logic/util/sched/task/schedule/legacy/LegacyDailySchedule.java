@@ -262,7 +262,8 @@ public class LegacyDailySchedule extends AbstractSchedulingAlgorithm<LegacyDaily
 		if (last == SchedulingAlgorithm.NO_SCHEDULE) { // never run, start executing today
 			calcDailyStartTime(calc, hour, minute, stopHour, stopMinute);
         }
-		else if (!calcNextTime(calc, daytype, interval, stopHour, stopMinute)) {
+		else if (!calcStartTimeToday(calc, hour, minute)
+			&& !calcNextTime(calc, daytype, interval, stopHour, stopMinute)) {
             calc.add(Calendar.DAY_OF_YEAR, 1);
 			calcStartTime(calc, hour, minute);
         }

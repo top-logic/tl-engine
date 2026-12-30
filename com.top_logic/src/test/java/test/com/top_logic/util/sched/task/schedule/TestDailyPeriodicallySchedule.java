@@ -86,6 +86,25 @@ public class TestDailyPeriodicallySchedule extends ScheduleTestsCommon {
 		}
 	}
 
+	/**
+	 * A run that started exactly on time is not repeated, not even when asking for the next schedule
+	 * in the same millisecond.
+	 */
+	public void testLastRunExactlyOnSchedule() {
+		DailyPeriodicallySchedule<?> schedule = createDailyPeriodicallySchedule(
+			timeOfDay(4, 00), timeOfDay(20, 00), 60 * 60 * 1000);
+
+		assertNextSchedule(schedule, calendar(4, 0), Maybe.some(calendar(4, 0)), calendar(5, 0));
+		assertNextSchedule(schedule, calendar(12, 0), Maybe.some(calendar(12, 0)), calendar(13, 0));
+		assertNextSchedule(schedule, calendar(20, 0), Maybe.some(calendar(20, 0)), nextDay(calendar(4, 0)));
+
+		// Without an earlier run at this time, the schedule applies.
+		assertNextSchedule(schedule, calendar(12, 0), Maybe.some(calendar(11, 59, 59)), calendar(12, 0));
+
+		// The clock has been set back after the run.
+		assertNextSchedule(schedule, calendar(11, 30), Maybe.some(calendar(12, 0)), calendar(13, 0));
+	}
+
 	private DailyPeriodicallySchedule<?> createDailyPeriodicallySchedule(
 			Date startTime, Date stopTime, int interval) {
 		DailyPeriodicallySchedule.Config<?> config = createConfig(DailyPeriodicallySchedule.Config.class);

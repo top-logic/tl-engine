@@ -11,6 +11,7 @@ import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import junit.framework.AssertionFailedError;
@@ -58,6 +59,8 @@ public class TestingScheduler extends Scheduler {
     public volatile Calendar accelCal;
 
 	private int _startedTasks = 0;
+
+	private final AtomicInteger _rounds = new AtomicInteger();
 
 	private volatile CyclicBarrier _startWaitBarrier;
 
@@ -175,6 +178,7 @@ public class TestingScheduler extends Scheduler {
 
 	@Override
 	protected void waitForWork() {
+		_rounds.incrementAndGet();
 		super.waitForWork();
 		CyclicBarrier startWaitBarrier = _startWaitBarrier;
 		if (startWaitBarrier != null) {
@@ -207,6 +211,11 @@ public class TestingScheduler extends Scheduler {
 	protected synchronized void startTask(SchedulerEntry entry) {
 		_startedTasks += 1;
 		super.startTask(entry);
+	}
+
+	/** The number of rounds the dispatch thread has begun, including the one it is waiting in. */
+	public int getRounds() {
+		return _rounds.get();
 	}
 
 	/** The number of times the {@link Scheduler} started a {@link Task}. */

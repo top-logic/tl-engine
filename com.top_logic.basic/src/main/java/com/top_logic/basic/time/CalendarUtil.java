@@ -7,6 +7,10 @@ package com.top_logic.basic.time;
 
 import java.text.DateFormat;
 import java.text.SimpleDateFormat;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.zone.ZoneOffsetTransition;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.Locale;
@@ -138,6 +142,41 @@ public class CalendarUtil {
 	/** Util: Clone the given {@link Calendar}. */
 	public static Calendar clone(Calendar original) {
 		return (Calendar) original.clone();
+	}
+
+	/**
+	 * Sets the hour and the minute of the given {@link Calendar}, keeping its day, second and
+	 * millisecond.
+	 * 
+	 * <p>
+	 * A time that does not exist on that day, because it is skipped at the change to daylight saving
+	 * time, is replaced by the first existing time after it: the moment of the change. (A lenient
+	 * {@link Calendar} moves such a time by the skipped hour: 02:30 becomes 03:30.) Of a time that
+	 * exists twice, because an hour is repeated at the end of daylight saving time, the later one is
+	 * chosen.
+	 * </p>
+	 * 
+	 * @param calendar
+	 *        The {@link Calendar} to modify.
+	 * @param hour
+	 *        The hour of the day in the {@link Calendar#getTimeZone() time zone} of the
+	 *        {@link Calendar}.
+	 * @param minute
+	 *        The minute of the hour.
+	 */
+	public static void setTimeOfDay(Calendar calendar, int hour, int minute) {
+		ZoneId zone = calendar.getTimeZone().toZoneId();
+		LocalDateTime current = LocalDateTime.ofInstant(Instant.ofEpochMilli(calendar.getTimeInMillis()), zone);
+		LocalDateTime time = current.toLocalDate().atStartOfDay()
+			.plusHours(hour)
+			.plusMinutes(minute)
+			.plusSeconds(current.getSecond())
+			.plusNanos(current.getNano());
+		ZoneOffsetTransition change = zone.getRules().getTransition(time);
+		Instant result = change != null && change.isGap()
+			? change.getInstant()
+			: time.atZone(zone).withLaterOffsetAtOverlap().toInstant();
+		calendar.setTimeInMillis(result.toEpochMilli());
 	}
 
 	/**

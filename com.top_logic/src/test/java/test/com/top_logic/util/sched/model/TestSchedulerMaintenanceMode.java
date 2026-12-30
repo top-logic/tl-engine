@@ -6,7 +6,9 @@
 package test.com.top_logic.util.sched.model;
 
 import java.lang.Thread.State;
+import java.util.Date;
 import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
@@ -32,6 +34,7 @@ import com.top_logic.util.sched.Scheduler;
 import com.top_logic.util.sched.Scheduler.SchedulerConfig;
 import com.top_logic.util.sched.entry.SchedulerEntry;
 import com.top_logic.util.sched.task.Task;
+import com.top_logic.util.sched.task.schedule.OnceSchedule;
 
 /**
  * Tests the API of the {@link Scheduler} for a running {@link Task}:
@@ -152,6 +155,36 @@ public class TestSchedulerMaintenanceMode extends BasicTestCase {
 
 		assertTrue("Maintenance mode not active during the run.", inMaintenanceModeDuringRun.get());
 		assertFalse("Scheduler must leave the maintenance mode it entered for the task.", isInMaintenanceMode());
+	}
+
+	/**
+	 * A task that is due during a maintenance mode it is not allowed to run in starts when the
+	 * maintenance mode ends, not after the polling interval.
+	 */
+	public void testStartAfterMaintenanceMode() throws Exception {
+		stopScheduler();
+		_scheduler = TestingScheduler.newStartedScheduler(getName(), TimeUnit.HOURS.toMillis(1), 5000, 1000, 1000);
+		_scheduler.awaitThreadInitialized(TIMEOUT);
+		maintenanceWindow().enterMaintenanceWindow(0);
+		waitUntil("Maintenance mode not entered.", TestSchedulerMaintenanceMode::isInMaintenanceMode);
+
+		CallbackTestTask.Config<?> config = TypedConfiguration.newConfigItem(CallbackTestTask.Config.class);
+		config.setName(getName());
+		OnceSchedule.Config<?> schedule = TypedConfiguration.newConfigItem(OnceSchedule.Config.class);
+		schedule.update(schedule.descriptor().getProperty(OnceSchedule.Config.TIME),
+			new Date(System.currentTimeMillis() + 200));
+		TaskTestUtil.setSchedulingAlgorithm(config, schedule);
+		CallbackTestTask task = SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY.getInstance(config);
+		_scheduler.addTask(task);
+
+		int rounds = _scheduler.getRounds();
+		Thread.sleep(600);
+		assertEquals("The task must not run in the maintenance mode.", 0, task.getRuns());
+		assertTrue("Waiting for the end of the maintenance mode must not keep the scheduler busy.",
+			_scheduler.getRounds() - rounds <= 5);
+
+		maintenanceWindow().leaveMaintenanceWindow();
+		waitUntil("Task not started at the end of the maintenance mode.", () -> task.getRuns() == 1);
 	}
 
 	/**

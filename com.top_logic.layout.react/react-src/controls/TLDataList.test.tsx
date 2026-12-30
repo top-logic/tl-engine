@@ -14,7 +14,7 @@ vi.mock('../bridge/sse-client', async (importOriginal) => ({
 // The bridge first, as the page loads it: the bridge entry reaches it through modules that the SSE client imports
 // as well, and these must see the mocked SSE client.
 import { MOUNT_ATTRIBUTE, findMountPoint, mount, unmount } from '../bridge/tl-react-bridge';
-import { React, register, registerPart } from 'tl-react-bridge';
+import { React, register, registerPart, TLChild, FILL_CLASS, FillProvider, FlowRegion, useFill, useFillHost } from 'tl-react-bridge';
 import type { TLCellProps } from 'tl-react-bridge';
 import TLDataList, { ARG_ID, ARG_X, ARG_Y, CMD_CONTEXT_MENU, CMD_ROW_MENU, CMD_SELECT } from './TLDataList';
 import ButtonPart from './button/ButtonPart';
@@ -55,6 +55,23 @@ const StatusStub: React.FC<TLCellProps> = ({ controlId, state }) => (
   <span id={controlId} className="test-status">{String(state.text)}</span>
 );
 
+/** The stand-in for a template filling its container, e.g. a chart. */
+const FillingStub: React.FC<TLCellProps> = ({ controlId }) => <span id={controlId} className={useFill(true)} />;
+
+const CONTAINER_ID = 'container';
+
+/** A container that fills while its content does, e.g. a panel, in a flow region where `flowing`. */
+const ContainerStub: React.FC<TLCellProps> = ({ controlId, state }) => {
+  const [fillClass, fillHost] = useFillHost();
+  return (
+    <div id={controlId} className={fillClass}>
+      <FillProvider host={fillHost}>
+        <FlowRegion flowing={state.flowing === true}><TLChild control={state.child} /></FlowRegion>
+      </FillProvider>
+    </div>
+  );
+};
+
 let sent: Sent[] = [];
 
 beforeAll(() => {
@@ -73,6 +90,8 @@ beforeAll(() => {
   register('TestCommand', CommandStub);
   register('TestTrailing', TrailingStub);
   register('TestStatus', StatusStub);
+  register('TestFilling', FillingStub);
+  register('TestContainer', ContainerStub);
   register('TLDataList', TLDataList);
 });
 
@@ -169,8 +188,10 @@ describe('the rows', () => {
     expect([...list().querySelectorAll('.tl-list__subheader')].map((h) => h.textContent)).toEqual(['A', 'B']);
     expect(mains().map((b) => b.querySelector('.tl-list__primary')!.textContent)).toEqual(['Anna', 'Arne', 'Berta']);
     expect(mains()[0].querySelector('.tl-list__secondary')!.textContent).toBe('anna@example.com');
-    const group = list().querySelector('.tl-list__group')!;
-    expect(group.getAttribute('aria-labelledby')).toBe(list().querySelector('.tl-list__subheader')!.id);
+    const items = list().querySelector('.tl-list__items')!;
+    expect(items.getAttribute('aria-label')).toBe('Contacts');
+    expect([...items.children].map((child) => child.className)).toEqual(
+      ['tl-list__group', 'tl-list__item is-done', 'tl-list__item', 'tl-list__group', 'tl-list__item']);
   });
 
   it('draw no secondary line that is empty for the row', async () => {
@@ -201,6 +222,43 @@ describe('the rows', () => {
   });
 });
 
+describe('the height of the list', () => {
+  /** Whether the container and the list fill. */
+  async function fills(flowing: boolean, overrides: Record<string, unknown> = {}): Promise<boolean[]> {
+    const element = document.createElement('div');
+    element.setAttribute(MOUNT_ATTRIBUTE, CONTAINER_ID);
+    document.body.appendChild(element);
+    const child = { controlId: LIST_ID, module: 'TLDataList', state: listState(overrides) };
+    act(() => mount(CONTAINER_ID, 'TestContainer', { flowing, child }, 'w', '/ctx'));
+    await settle();
+    const result = [CONTAINER_ID, LIST_ID].map((id) =>
+      document.querySelector(`div#${id}`)!.classList.contains(FILL_CLASS));
+    act(() => unmount(CONTAINER_ID));
+    findMountPoint(CONTAINER_ID)?.remove();
+    return result;
+  }
+
+  it('is what its container has left, and the container fills', async () => {
+    expect(await fills(false)).toEqual([true, true]);
+  });
+
+  it('is the height of its entries in a flow region', async () => {
+    expect(await fills(true)).toEqual([false, false]);
+  });
+
+  it('asks for nothing while the list is hidden', async () => {
+    expect(await fills(false, { hidden: true })).toEqual([false, false]);
+  });
+
+  it('does not depend on what the template of an entry fills', async () => {
+    const rows = [{
+      id: 'r1', lines: [{ text: 'Anna' }],
+      trailing: { control: { controlId: 'filling', module: 'TestFilling', state: {} } },
+    }];
+    expect(await fills(true, { rows })).toEqual([false, false]);
+  });
+});
+
 describe('the search', () => {
   it('filters the rows by the text of their lines and says when nothing matches', async () => {
     await mountList({ search: true });
@@ -209,6 +267,84 @@ describe('the search', () => {
     expect(mains().map((b) => b.title)).toEqual(['Berta']);
     type(input, 'zzz');
     expect(list().querySelector('.tl-list__message')!.textContent).toBe('No matching entries.');
+  });
+
+  it('follows new texts and groups of the same rows, and keeps the selection and the scrolled body', async () => {
+    await mountList({ search: true, selectedId: 'r3' });
+    const input = list().querySelector<HTMLInputElement>('.tl-list__search input')!;
+    const body = list().querySelector('.tl-list__body')!;
+    body.scrollTop = 40;
+    type(input, '555');
+    expect(mains()).toEqual([]);
+
+    const phone = (id: string, name: string, text: string) => ({ id, group: 'Phone', lines: [{ text: name }, { text }] });
+    act(() => updates.get(LIST_ID)!({
+      rows: [phone('r1', 'Anna', '555-1'), phone('r2', 'Arne', '777-2'), phone('r3', 'Berta', '555-3')],
+    }));
+
+    expect(mains().map((b) => b.title)).toEqual(['Anna', 'Berta']);
+    expect([...list().querySelectorAll('.tl-list__subheader')].map((h) => h.textContent)).toEqual(['Phone']);
+    expect(mains()[1].getAttribute('aria-current')).toBe('true');
+    expect(list().querySelector('.tl-list__body')).toBe(body);
+    expect(body.scrollTop).toBe(40);
+    expect(sent).toEqual([]);
+  });
+});
+
+describe('an entry moving to another group', () => {
+  const inGroups = (r1: string, r2: string, r3: string) => [
+    { id: 'r1', group: r1, lines: [{ text: 'Anna' }], trailing: { text: '', badge: false, control: { controlId: 't1', module: 'TestTrailing', state: {} } } },
+    { id: 'r2', group: r2, lines: [{ text: 'Arne' }] },
+    { id: 'r3', group: r3, lines: [{ text: 'Berta' }] },
+  ];
+
+  /** Moves the first entry behind the others, into the group of the last one, and back again. */
+  function moveAndBack(check: () => void): void {
+    const body = list().querySelector('.tl-list__body')!;
+    body.scrollTop = 40;
+    act(() => updates.get(LIST_ID)!({ rows: [...inGroups('B', 'A', 'B')].sort((a, b) => a.group.localeCompare(b.group)) }));
+    expect(mains().map((b) => b.title)).toEqual(['Arne', 'Anna', 'Berta']);
+    check();
+    act(() => updates.get(LIST_ID)!({ rows: inGroups('A', 'A', 'B') }));
+    expect(mains().map((b) => b.title)).toEqual(['Anna', 'Arne', 'Berta']);
+    check();
+    expect(body.scrollTop).toBe(40);
+  }
+
+  const elements: Record<string, () => HTMLElement> = {
+    'the entry': () => mains()[0],
+    'its row command': () => triggers()[0],
+    'a button of its template': () => list().querySelector<HTMLElement>('#t1 .test-action')!,
+  };
+  for (const [name, element] of Object.entries(elements)) {
+    it(`keeps the focus on ${name}, which stays the same element`, async () => {
+      await mountList({ hasRowMenu: true, rows: inGroups('A', 'A', 'B') });
+      const focused = element();
+      focused.focus();
+      expect(document.activeElement).toBe(focused);
+      moveAndBack(() => expect(document.activeElement).toBe(focused));
+    });
+  }
+
+  it('does not draw the focus into the list', async () => {
+    const outside = document.createElement('button');
+    document.body.appendChild(outside);
+    await mountList({ hasRowMenu: true, rows: inGroups('A', 'A', 'B') });
+    outside.focus();
+    moveAndBack(() => expect(document.activeElement).toBe(outside));
+    outside.blur();
+    moveAndBack(() => expect(document.activeElement).toBe(document.body));
+    outside.remove();
+  });
+
+  it('separates rows without a group from the group before them', async () => {
+    await mountList({ rows: [
+      { id: 'r1', group: 'A', lines: [{ text: 'Anna' }] }, { id: 'r2', lines: [{ text: 'Arne' }] },
+    ] });
+    const groups = [...list().querySelectorAll('.tl-list__group')];
+    expect(groups.map((group) => group.textContent)).toEqual(['A', '']);
+    expect(groups.map((group) => group.getAttribute('role'))).toEqual([null, 'presentation']);
+    expect(groups[1].nextElementSibling).toBe(mains()[1].closest('.tl-list__item'));
   });
 });
 

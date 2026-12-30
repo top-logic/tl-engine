@@ -53,7 +53,6 @@ import com.top_logic.knowledge.search.Matches;
 import com.top_logic.knowledge.search.None;
 import com.top_logic.knowledge.search.Operator;
 import com.top_logic.knowledge.search.Parameter;
-import com.top_logic.knowledge.search.Partition;
 import com.top_logic.knowledge.search.Reference;
 import com.top_logic.knowledge.search.RequestedHistoryContext;
 import com.top_logic.knowledge.search.SetExpression;
@@ -638,11 +637,6 @@ class ExpressionEvaluator implements ExpressionVisitor<SQLExpression, Void>,
 	@Override
 	public SQLExpression visitMapTo(MapTo expr, Void arg) {
 		return evaluateValue(expr.getMapping());
-	}
-
-	@Override
-	public SQLExpression visitPartition(Partition expr, Void arg) {
-		throw noEval();
 	}
 
 	private UnreachableAssertion noEval() {

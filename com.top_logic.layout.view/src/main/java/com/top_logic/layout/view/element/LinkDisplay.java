@@ -191,7 +191,7 @@ public class LinkDisplay implements ReactControlProvider, LabelProvider {
 		control.setKind(_kind);
 		control.setNewWindow(_newWindow);
 
-		ObservedObjects displayed = new ObservedObjects(event -> {
+		ObservedObjects displayed = new ObservedObjects(() -> {
 			if (model instanceof TLObject object && !object.tValid()) {
 				// A deleted object has nothing to compute the link from; the display holding the
 				// control drops it.

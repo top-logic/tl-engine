@@ -58,7 +58,7 @@
 					<text>
 						<label>
 							<en>The form of a course also edits its trainer and the booking rules that apply to all courses. One Save stores everything. While a course is edited, the booking rules are locked with it, so no other window can edit a course.</en>
-							<de>Das Formular eines Kurses bearbeitet auch seine Kursleitung und die Buchungsregeln, die für alle Kurse gelten. Ein Speichern sichert alles. Solange ein Kurs bearbeitet wird, sind die Buchungsregeln mit ihm gesperrt, daher kann kein anderes Fenster einen Kurs bearbeiten.</de>
+							<de>Das Formular eines Kurses bearbeitet auch seine Kursleitung und die Buchungsregeln, die für alle Kurse gelten. Einmal Speichern sichert alles. Solange ein Kurs bearbeitet wird, sind die Buchungsregeln mit ihm gesperrt, daher kann kein anderes Fenster einen Kurs bearbeiten.</de>
 						</label>
 					</text>
 				</inset>

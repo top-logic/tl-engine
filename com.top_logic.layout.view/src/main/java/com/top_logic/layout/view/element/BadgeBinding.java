@@ -120,7 +120,7 @@ public class BadgeBinding {
 	 *        whenever one of them may have changed. Also called where another object is counted with the
 	 *        same result, which does not change the badge.
 	 */
-	public void bind(ReactControl control, BiConsumer<? super BadgeDisplay, Object> show) {
+	public void bindWithSubject(ReactControl control, BiConsumer<? super BadgeDisplay, Object> show) {
 		Consumer<BadgeDisplay> showWithSubject = badge -> show.accept(badge, subject());
 		Registration[] following = { Registration.NONE };
 		// The badge is computed from the subject. It is told together with the new subject once all

@@ -535,7 +535,7 @@ public class SideRailElement implements UIElement {
 			BadgeBinding badge = BadgeBinding.create(context, entry._config());
 			if (badge != null) {
 				rail.setBadge(name, badge.current(), badge.subject());
-				badge.bind(rail, (display, subject) -> rail.setBadge(name, display, subject));
+				badge.bindWithSubject(rail, (display, subject) -> rail.setBadge(name, display, subject));
 			}
 			UnitHiding hiding = AccessChecks.hiding(entry._access(), visible, context);
 			if (hiding != null) {

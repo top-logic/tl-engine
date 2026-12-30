@@ -99,7 +99,17 @@ change: the client has replaced what it showed by that older state then.
 carries the full state of the child, which the client applies in place of what it holds. The updates a
 control sends while such a descriptor is being written - displaying one child makes it contribute commands
 to the toolbar written a moment before - therefore reach the client after the update being written
-(`SSEUpdateQueue.enqueueWritten`).
+(`SSEUpdateQueue.enqueuePatch`).
+
+**A value replaced before it is sent never reaches the client.** An interaction may compute a value before
+it finds out that the user must not see it, e.g. the count shown by a badge. At the end of the interaction,
+every waiting update that holds a value replaced since - of its own control, or of a control whose descriptor
+it contains - is written anew with the current values (`SSEUpdateQueue.refresh`). A control therefore only
+puts the current value into its state, and need not mind the order. Writing runs code of the
+application, so the queue is not locked meanwhile: another thread sending to the window does not wait. A
+control whose state is written this way after it sent a change with `sendTransientState(...)` sends the state
+without that change, since the state contains it; a list the control modifies in place without putting it
+again is not noticed. What is sent outside an interaction is written at once.
 
 ## Commands: `react-api/command`
 

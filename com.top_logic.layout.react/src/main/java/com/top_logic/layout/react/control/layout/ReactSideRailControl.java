@@ -15,6 +15,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
+import com.top_logic.basic.col.LRUCache;
 import com.top_logic.basic.config.ExternallyNamed;
 import com.top_logic.layout.DisplayUnit;
 import com.top_logic.layout.react.I18NConstants;
@@ -113,6 +114,14 @@ public class ReactSideRailControl extends ReactControl implements CollapsibleChi
 	 * strip.
 	 */
 	public static final float STRIP_SIZE = 48f;
+
+	/**
+	 * The number of objects for which the rail remembers what was seen of the badge of a section. The
+	 * badge of an object not looked at for longer counts as unseen again.
+	 *
+	 * @see #setBadge(String, BadgeDisplay, Object)
+	 */
+	public static final int MAX_SEEN_SUBJECTS = 100;
 
 	/**
 	 * The side of its neighbour a rail stands on.
@@ -235,6 +244,10 @@ public class ReactSideRailControl extends ReactControl implements CollapsibleChi
 
 	/**
 	 * What was seen of the badge of each section, as the count it showed, by the object it counted for.
+	 *
+	 * <p>
+	 * Holds the {@link #MAX_SEEN_SUBJECTS} objects looked at last, and none of which nothing was seen.
+	 * </p>
 	 */
 	private final Map<String, Map<Object, Integer>> _seen = new HashMap<>();
 
@@ -555,7 +568,7 @@ public class ReactSideRailControl extends ReactControl implements CollapsibleChi
 	 * @param subject
 	 *        The object the badge counts for, e.g. the project whose tickets it counts, {@code null} for
 	 *        none. What was seen is remembered for each object: a count seen for one object says nothing
-	 *        about the count of another one.
+	 *        about the count of another one. At most {@link #MAX_SEEN_SUBJECTS} objects are remembered.
 	 */
 	public void setBadge(String name, BadgeDisplay badge, Object subject) {
 		checkSection(name);
@@ -887,15 +900,15 @@ public class ReactSideRailControl extends ReactControl implements CollapsibleChi
 			}
 			int count = count(_badges.get(name));
 			Object subject = _badgeSubjects.get(name);
-			Map<Object, Integer> seenBySubject = _seen.computeIfAbsent(name, key -> new HashMap<>());
+			Map<Object, Integer> seenBySubject = _seen.computeIfAbsent(name, key -> new LRUCache<>(MAX_SEEN_SUBJECTS));
 			if (isShown(name)) {
-				seenBySubject.put(subject, Integer.valueOf(count));
+				setSeen(seenBySubject, subject, count);
 				continue;
 			}
 			int seen = seenBySubject.getOrDefault(subject, Integer.valueOf(0)).intValue();
 			if (count < seen) {
 				// The count went down: what is left was seen.
-				seenBySubject.put(subject, Integer.valueOf(count));
+				setSeen(seenBySubject, subject, count);
 				continue;
 			}
 			unseen += count - seen;
@@ -903,6 +916,18 @@ public class ReactSideRailControl extends ReactControl implements CollapsibleChi
 		if (unseen != _unseen) {
 			_unseen = unseen;
 			_listener.unseenChanged(unseen);
+		}
+	}
+
+	/**
+	 * Remembers how many of the things counted for the given object were seen.
+	 */
+	private static void setSeen(Map<Object, Integer> seenBySubject, Object subject, int count) {
+		if (count == 0) {
+			// The same as an object never looked at.
+			seenBySubject.remove(subject);
+		} else {
+			seenBySubject.put(subject, Integer.valueOf(count));
 		}
 	}
 

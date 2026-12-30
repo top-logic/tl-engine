@@ -7,6 +7,7 @@ package com.top_logic.layout.react.control;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -35,7 +36,6 @@ import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.identity.ObjectIdentities;
 import com.top_logic.layout.react.control.identity.ProjectionMode;
 import com.top_logic.layout.react.protocol.PatchEvent;
-import com.top_logic.layout.react.protocol.StateEvent;
 import com.top_logic.layout.react.routing.RouteManager;
 import com.top_logic.layout.react.routing.RoutingParticipant;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
@@ -430,9 +430,7 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 		if (!receivesUpdates()) {
 			return;
 		}
-		requireSSEQueue().enqueueWritten(() -> StateEvent.create()
-			.setControlId(getID())
-			.setState(stateAsJSON()), false);
+		requireSSEQueue().enqueueState(this);
 	}
 
 	@Override
@@ -1263,7 +1261,10 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 	 *        The state value.
 	 */
 	protected void putState(String key, Object value) {
-		_reactState.put(key, value);
+		Object former = _reactState.put(key, value);
+		if (_rendered && _sseQueue != null && isReplaced(former, value)) {
+			_sseQueue.stateChanged(getID(), key);
+		}
 		if (_silentUpdates) {
 			_silentChanges = true;
 			return;
@@ -1275,6 +1276,16 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 				sendPatch(Collections.singletonMap(key, value), false);
 			}
 		}
+	}
+
+	/**
+	 * Whether a value put into the state may be another one than the former. A collection may have been
+	 * modified in place, and is too expensive to compare.
+	 */
+	private static boolean isReplaced(Object former, Object value) {
+		boolean comparable = value == null || value instanceof String || value instanceof Number
+			|| value instanceof Boolean;
+		return !comparable || !Objects.equals(former, value);
 	}
 
 	/**
@@ -1506,9 +1517,7 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 		if (!receivesUpdates()) {
 			return;
 		}
-		requireSSEQueue().enqueueWritten(() -> PatchEvent.create()
-			.setControlId(getID())
-			.setPatch(toJsonString(_reactContext, patch)), transientValues);
+		requireSSEQueue().enqueuePatch(this, patch, transientValues);
 	}
 
 	/**
@@ -1552,6 +1561,22 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 			throw new RuntimeException(ex);
 		}
 		return buffer.toString();
+	}
+
+	/**
+	 * Writes the current values of the given entries of the <code>React</code> state to a JSON string.
+	 *
+	 * @param keys
+	 *        The keys to write. A key the state does not hold is left out.
+	 */
+	public final String stateAsJSON(Collection<String> keys) {
+		Map<String, Object> entries = new LinkedHashMap<>();
+		for (String key : keys) {
+			if (_reactState.containsKey(key)) {
+				entries.put(key, _reactState.get(key));
+			}
+		}
+		return toJsonString(_reactContext, entries);
 	}
 
 	/**

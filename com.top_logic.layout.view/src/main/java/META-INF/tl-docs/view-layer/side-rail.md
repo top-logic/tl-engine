@@ -133,10 +133,10 @@ a closed rail or a collapsed section contributes nothing to the address of the p
   not hidden. A collapsed section therefore counts as new also while the rail is open; a dot adds
   nothing to the number. The badge itself goes on showing the whole count.
 
-  What was seen is remembered for the object the badge is computed from, as long as the rail is
-  displayed: with a badge counting the tickets of the project on the channel `project`, tickets seen of
-  one project are not taken off the count of another one. The object is the single one on a channel the
-  `badge` channel is computed from; a list of objects is what is counted.
+  What was seen is remembered for the object the badge is computed from, for the last 100 objects and
+  as long as the rail is displayed: with a badge counting the tickets of the project on the channel
+  `project`, tickets seen of one project are not taken off the count of another one. The object is the
+  single one on a channel the `badge` channel is computed from; a list of objects is what is counted.
 - `shown` - a channel holding a boolean that says whether the rail is on screen at all, for a rail in
   a frame that may be closed, such as a dock: while it holds `false`, nothing counts as seen. Empty,
   the rail is on screen whenever its view is.

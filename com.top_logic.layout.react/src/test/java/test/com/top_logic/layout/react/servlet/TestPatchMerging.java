@@ -120,8 +120,8 @@ public class TestPatchMerging extends TestCase {
 
 		String written = written();
 		int state = written.indexOf("[\"StateEvent\"");
-		int before = written.indexOf(patch(_first, "{\"value\":\"a\"}"));
-		int after = written.indexOf(patch(_first, "{\"value\":\"b\"}"));
+		int before = written.indexOf(patch(_first, "{\"value\":\"b\"}"));
+		int after = written.lastIndexOf(patch(_first, "{\"value\":\"b\"}"));
 		assertTrue(written, before >= 0);
 		assertTrue(written, state > before);
 		assertTrue(written, after > state);
@@ -133,14 +133,14 @@ public class TestPatchMerging extends TestCase {
 			_first.put("value", "a");
 			_first.change("delta", "1");
 			_first.change("delta", "2");
-			_first.put("value", "b");
+			_first.put("other", "b");
 		}
 
 		assertEquals(message(4, "["
 			+ patch(_first, "{\"value\":\"a\"}") + ","
 			+ patch(_first, "{\"delta\":\"1\"}") + ","
 			+ patch(_first, "{\"delta\":\"2\"}") + ","
-			+ patch(_first, "{\"value\":\"b\"}") + "]"),
+			+ patch(_first, "{\"other\":\"b\"}") + "]"),
 			written());
 	}
 
@@ -209,10 +209,8 @@ public class TestPatchMerging extends TestCase {
 		}
 
 		String written = written();
-		int old = written.indexOf("old");
-		int current = written.lastIndexOf("current");
-		assertTrue(written, old >= 0);
-		assertTrue("The current state is applied last: " + written, current > old);
+		assertFalse("No update holds the former state: " + written, written.contains("old"));
+		assertTrue(written, written.contains("current"));
 	}
 
 	/**
@@ -232,7 +230,161 @@ public class TestPatchMerging extends TestCase {
 		String written = written();
 		assertFalse(written, written.contains("replaced"));
 		assertTrue(written, written.contains("kept"));
-		assertTrue(written, written.lastIndexOf("current") > written.indexOf("old"));
+		assertFalse(written, written.contains("old"));
+		assertTrue(written, written.contains("current"));
+	}
+
+	/**
+	 * A value replaced within the interaction is not sent as part of another control either, whose state
+	 * was written while the value was still set.
+	 */
+	public void testAReplacedValueIsNotSentWithinADescriptor() {
+		try (Interaction interaction = _registry.beginInteraction()) {
+			_second.put("value", "replaced");
+			_first.put("child", _second);
+			_second.put("value", "current");
+		}
+
+		String written = written();
+		assertFalse(written, written.contains("replaced"));
+		assertTrue(written, written.contains("current"));
+	}
+
+	/**
+	 * A value a control replaced while it was taken off the display, or recorded silently, is not sent
+	 * by the patch waiting from before either.
+	 */
+	public void testAValueReplacedWithoutAPatchIsNotSent() {
+		try (Interaction interaction = _registry.beginInteraction()) {
+			_second.put("value", "replaced");
+			_second.silently("value", "current");
+			_first.put("value", "other");
+		}
+
+		String written = written();
+		assertFalse(written, written.contains("replaced"));
+		assertTrue(written, written.contains("current"));
+	}
+
+	/** A content taken off the display again is not sent, however deep it was written. */
+	public void testAContentRemovedAgainIsNotSent() {
+		StateControl third = new StateControl(_first.getReactContext());
+		third.put("value", "removed");
+		try (Interaction interaction = _registry.beginInteraction()) {
+			_second.put("child", third);
+			_first.put("child", _second);
+			_second.put("child", null);
+			third.detach();
+		}
+
+		String written = written();
+		assertFalse(written, written.contains("removed"));
+	}
+
+	/**
+	 * A change already contained in a state written anew is not sent again: the client would apply it
+	 * twice.
+	 */
+	public void testAChangeIsNotAppliedToAStateContainingIt() {
+		try (Interaction interaction = _registry.beginInteraction()) {
+			_first.put("child", _second);
+			_second.silently("whole", "ab");
+			_second.change("delta", "b");
+			_second.put("value", "current");
+		}
+
+		String written = written();
+		assertTrue(written, written.contains("ab"));
+		assertFalse(written, written.contains("delta"));
+	}
+
+	/**
+	 * A control that replaces a value after it sent a change sends its full state instead of both: the
+	 * change would be applied to the new value.
+	 */
+	public void testAValueReplacedAfterAChangeIsSentWithTheFullState() {
+		try (Interaction interaction = _registry.beginInteraction()) {
+			_first.put("value", "replaced");
+			_first.change("delta", "1");
+			_first.put("value", "current");
+		}
+
+		String written = written();
+		assertFalse(written, written.contains("replaced"));
+		assertFalse(written, written.contains("delta"));
+		assertTrue(written, written.contains("[\"StateEvent\""));
+		assertTrue(written, written.contains("current"));
+	}
+
+	/** A change sent from another thread is kept: the state need not contain it. */
+	public void testAChangeOfAnotherThreadIsKept() {
+		try (Interaction interaction = _registry.beginInteraction()) {
+			_first.put("child", _second);
+			_second.changeAsync("frame", "7");
+			_second.put("value", "current");
+		}
+
+		assertTrue(written(), written().contains(patch(_second, "{\"frame\":\"7\"}")));
+	}
+
+	/**
+	 * While an update is written anew, which runs code of the application, another thread sends its
+	 * events and reads the number of the last one without waiting.
+	 */
+	public void testAnotherThreadDoesNotWaitForAnUpdateWrittenAnew() {
+		QueueUser child = new QueueUser(_first.getReactContext(), _queue);
+		try (Interaction interaction = _registry.beginInteraction()) {
+			_first.put("child", child);
+			child.put("value", "current");
+			child.probe();
+			_queue.flush();
+			assertEquals(Boolean.TRUE, child.answered());
+		}
+		assertTrue(written(), written().contains("current"));
+	}
+
+	/** The same while a poll sends the events that wait. */
+	public void testAnotherThreadDoesNotWaitForAPollWritingAnUpdateAnew() {
+		QueueUser child = new QueueUser(_first.getReactContext(), _queue);
+		FakeAsyncRequest poll = new FakeAsyncRequest();
+		try (Interaction interaction = _registry.beginInteraction()) {
+			_first.put("child", child);
+			child.put("value", "current");
+			child.probe();
+			_queue.poll(poll.context(), 0, false);
+			assertEquals(Boolean.TRUE, child.answered());
+		}
+		assertTrue(poll.body(), poll.body().contains("current"));
+	}
+
+	/** The same while a poll is answered with the full state of the controls. */
+	public void testAnotherThreadDoesNotWaitForAPollReadingTheFullState() throws Exception {
+		QueueUser child = new QueueUser(_first.getReactContext(), _queue);
+		_first.put("child", child);
+		FakeAsyncRequest poll = new FakeAsyncRequest();
+		child.probe();
+		_queue.poll(poll.context(), 0, true);
+		assertEquals(Boolean.TRUE, child.answered());
+		assertTrue(poll.done());
+	}
+
+	/**
+	 * What is sent while the full state for a poll is written is read by the next poll: the answer
+	 * carries the number of the last event before.
+	 */
+	public void testAnEventSentWhileThePollReadsTheFullStateIsNotLost() {
+		QueueUser child = new QueueUser(_first.getReactContext(), _queue);
+		_first.put("child", child);
+		child.probe(() -> _queue.enqueue(JSSnipplet.create().setCode("meanwhile")));
+		long before = _queue.lastSeq();
+		FakeAsyncRequest poll = new FakeAsyncRequest();
+		_queue.poll(poll.context(), 0, true);
+		assertEquals(Boolean.TRUE, child.answered());
+		assertFalse(poll.body(), poll.body().contains("meanwhile"));
+
+		FakeAsyncRequest next = new FakeAsyncRequest();
+		_queue.poll(next.context(), before, false);
+		assertTrue(next.body(), next.body().contains("meanwhile"));
 	}
 
 	/**
@@ -307,10 +459,64 @@ public class TestPatchMerging extends TestCase {
 			+ patch.replace("\"", "\\\"") + "\"}]";
 	}
 
+	/** A control another thread uses the queue for while it is written. */
+	private static final class QueueUser extends StateControl {
+
+		private final SSEUpdateQueue _usedQueue;
+
+		private Runnable _action;
+
+		private Boolean _answered;
+
+		QueueUser(ReactContext context, SSEUpdateQueue queue) {
+			super(context);
+			_usedQueue = queue;
+		}
+
+		/** Lets another thread flush the queue and read its number when this control is written next. */
+		void probe() {
+			probe(() -> { /* Only using the queue. */ });
+		}
+
+		/** Like {@link #probe()}, the other thread performing the given action before. */
+		void probe(Runnable action) {
+			_action = action;
+			_answered = null;
+		}
+
+		/** Whether the other thread came back while this control was written, {@code null} if not written. */
+		Boolean answered() {
+			return _answered;
+		}
+
+		@Override
+		protected void onBeforeWrite() {
+			super.onBeforeWrite();
+			Runnable action = _action;
+			if (action == null) {
+				return;
+			}
+			_action = null;
+			Thread other = new Thread(() -> {
+				action.run();
+				_usedQueue.flush();
+				_usedQueue.lastSeq();
+			});
+			other.setDaemon(true);
+			other.start();
+			try {
+				other.join(3000);
+			} catch (InterruptedException ex) {
+				throw new RuntimeException(ex);
+			}
+			_answered = Boolean.valueOf(!other.isAlive());
+		}
+	}
+
 	/**
 	 * A {@link ReactControl} whose state a test sets.
 	 */
-	private static final class StateControl extends ReactControl {
+	private static class StateControl extends ReactControl {
 
 		StateControl(ReactContext context) {
 			super(context, null, "TLPanel");
@@ -318,6 +524,14 @@ public class TestPatchMerging extends TestCase {
 
 		void put(String key, Object value) {
 			putState(key, value);
+		}
+
+		void silently(String key, Object value) {
+			updateStateSilently(() -> putState(key, value));
+		}
+
+		void changeAsync(String key, Object value) {
+			assertTrue(sendTransientStateAsync(key, value));
 		}
 
 		void change(String key, Object value) {

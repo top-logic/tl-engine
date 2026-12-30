@@ -37,6 +37,7 @@ import com.top_logic.basic.io.FileUtilities;
 import com.top_logic.basic.sql.DBHelper;
 import com.top_logic.basic.sql.PooledConnection;
 import com.top_logic.dob.MOAttribute;
+import com.top_logic.dob.attr.BlobReferenceAttribute;
 import com.top_logic.dob.meta.BasicTypes;
 import com.top_logic.dob.meta.MOClass;
 import com.top_logic.dob.meta.MOReference;
@@ -109,6 +110,16 @@ public class TestMergeDuplicateObjectsProcessor extends AbstractLinkTableMigrati
 	private static final String TEXTS = I18NAttributeStorage.I18N_STORAGE_KO_TYPE;
 
 	private static final String FLEX = AbstractFlexDataManager.FLEX_DATA;
+
+	private static final String FLEX_BINARY = AbstractFlexDataManager.FLEX_BINARY_DATA;
+
+	/**
+	 * A table with the binary column {@link #CONTENT}, declared in
+	 * <code>TestMergeDuplicateObjectsProcessorMeta.xml</code>.
+	 */
+	private static final String DOCUMENTS = "TestMergeDocument";
+
+	private static final String CONTENT = "content";
 
 	private static final String NAME = "name";
 
@@ -365,6 +376,71 @@ public class TestMergeDuplicateObjectsProcessor extends AbstractLinkTableMigrati
 			+ "' is stored as large text or binary value, which is no key. No objects of the type merged.",
 			log.getErrors().get(0));
 		assertFalse(log.getInfos().toString(), log.getInfos().stream().anyMatch(info -> info.contains("Merg")));
+	}
+
+	/**
+	 * A key attribute stored as binary value is reported as error, in the generic attribute table as
+	 * well as in the columns of the table.
+	 */
+	public void testBinaryKey() throws Exception {
+		long item = type(ITEM);
+
+		for (int n = 1; n <= 2; n++) {
+			object(OBJECTS, id(n), item, n, MAX);
+			insertFlexBinary(OBJECTS, TRUNK, id(n), CONTENT, "same", n, MAX);
+		}
+		List<String> before = snapshot();
+
+		assertBinaryKey(OBJECTS, run(merge(OBJECTS, ITEM, CONTENT, false), null));
+		assertBinaryKey(DOCUMENTS, run(merge(DOCUMENTS, ITEM, CONTENT, false), null));
+
+		assertEquals(before, snapshot());
+	}
+
+	private static void assertBinaryKey(String table, BufferingProtocol log) {
+		assertEquals(log.getErrors().toString(), 1, log.getErrors().size());
+		assertContains("Key attribute '" + CONTENT + "' of type '" + ITEM + "' in table '" + table
+			+ "' is stored as large text or binary value, which is no key. No objects of the type merged.",
+			log.getErrors().get(0));
+	}
+
+	/**
+	 * (c): Binary values are taken over by the same rule as all other values. The values that are
+	 * not taken over are deleted.
+	 */
+	public void testTakeOverBinaryValues() throws Exception {
+		long item = type(ITEM);
+
+		object(OBJECTS, id(1), item, 1, MAX);
+		object(OBJECTS, id(2), item, 2, MAX);
+		object(OBJECTS, id(3), item, 1, MAX);
+		flex(id(1), NAME, "a", 1, MAX);
+		flex(id(2), NAME, "a", 2, MAX);
+		flex(id(3), NAME, "b", 1, MAX);
+
+		// A value only the duplicate has, with a former value.
+		insertFlexBinary(OBJECTS, TRUNK, id(2), "onlyDuplicate", "former", 2, 3);
+		insertFlexBinary(OBJECTS, TRUNK, id(2), "onlyDuplicate", "current", 4, MAX);
+		// A value both have.
+		insertFlexBinary(OBJECTS, TRUNK, id(1), "both", "of1", 3, MAX);
+		insertFlexBinary(OBJECTS, TRUNK, id(2), "both", "of2", 4, MAX);
+		// A value the remaining object had until revision 6.
+		insertFlexBinary(OBJECTS, TRUNK, id(1), "ended", "of1", 1, 6);
+		insertFlexBinary(OBJECTS, TRUNK, id(2), "ended", "of2", 4, MAX);
+		// A value of another object.
+		insertFlexBinary(OBJECTS, TRUNK, id(3), "both", "of3", 1, MAX);
+
+		migrate(merge(OBJECTS, ITEM, NAME, false), null);
+
+		BlobReferenceAttribute content =
+			(BlobReferenceAttribute) table(FLEX_BINARY).getAttribute(AbstractFlexDataManager.CONTENT);
+		assertEquals(List.of(
+			"#1 both of1 3 MAX",
+			"#1 ended of1 1 6",
+			"#1 ended of2 7 MAX",
+			"#1 onlyDuplicate current 4 MAX",
+			"#3 both of3 1 MAX"),
+			read(FLEX_BINARY, ID, FLEX_ATTRIBUTE, content.getKeyColumn().getDBName(), REV_MIN, REV_MAX));
 	}
 
 	/**
@@ -959,7 +1035,7 @@ public class TestMergeDuplicateObjectsProcessor extends AbstractLinkTableMigrati
 	 */
 	private List<String> snapshot() throws SQLException {
 		List<String> result = new ArrayList<>();
-		for (String table : List.of(OBJECTS, FLEX, LINKS, BAG_LINKS, HISTORIC_LINKS, MIXED_LINKS, TEXTS)) {
+		for (String table : List.of(OBJECTS, FLEX, FLEX_BINARY, LINKS, BAG_LINKS, HISTORIC_LINKS, MIXED_LINKS, TEXTS)) {
 			for (String row : read(table)) {
 				result.add(table + ": " + row);
 			}

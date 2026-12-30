@@ -11,6 +11,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -49,6 +50,11 @@ import com.top_logic.util.TLContext;
 
 /**
  * {@link MigrationProcessor} deleting no longer used {@link TLModule}.
+ * 
+ * <p>
+ * The singletons of the module are deleted together with the values of their attributes and all links
+ * from or to them.
+ * </p>
  * 
  * @author <a href="mailto:daniel.busche@top-logic.com">Daniel Busche</a>
  */
@@ -117,8 +123,15 @@ public class DeleteTLModuleProcessor extends TLModelBaseLineMigrationProcessor<D
 		List<BranchIdType> toDelete = new ArrayList<>();
 		toDelete.add(module);
 
-		List<BranchIdType> moduleSingletons = getTLModuleSingletons(connection, module);
-		toDelete.addAll(moduleSingletons);
+		Map<String, Set<TLID>> singletonsByTable = new HashMap<>();
+		for (BranchIdType singleton : getTLModuleSingletons(connection, module)) {
+			if (TlModelFactory.KO_NAME_TL_MODULE_SINGLETONS.equals(singleton.getTable())) {
+				toDelete.add(singleton);
+			} else {
+				singletonsByTable.computeIfAbsent(singleton.getTable(), key -> new HashSet<>())
+					.add(singleton.getID());
+			}
+		}
 		List<Type> types = _util.getTLTypeIdentifiers(connection, module);
 		if (getConfig().isFailOnExistingTypes() && !types.isEmpty()) {
 			log.error("Module " + _util.toString(module) + " is not empty: " + _util.toString(types));
@@ -145,6 +158,12 @@ public class DeleteTLModuleProcessor extends TLModelBaseLineMigrationProcessor<D
 
 		ModelDataCleanup cleanup = new ModelDataCleanup(context, log, connection);
 		cleanup.deleteReferenceValues(module.getBranch(), parts);
+		for (Map.Entry<String, Set<TLID>> singletons : singletonsByTable.entrySet()) {
+			int deletedRows =
+				cleanup.deleteObjects(module.getBranch(), singletons.getKey(), singletons.getValue());
+			log.info("Deleted " + deletedRows + " singletons of module '" + moduleName + "' from table "
+				+ singletons.getKey() + ".");
+		}
 		if (!types.isEmpty()) {
 			Set<TLID> typeIds = types.stream().map(BranchIdType::getID).collect(Collectors.toSet());
 			for (String typeTable : getConfig().getTypeTables()) {

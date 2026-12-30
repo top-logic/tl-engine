@@ -36,6 +36,7 @@ import com.top_logic.basic.sql.DBType;
 import com.top_logic.basic.sql.PooledConnection;
 import com.top_logic.dob.MOAttribute;
 import com.top_logic.dob.MetaObject;
+import com.top_logic.dob.attr.AbstractBinaryAttribute;
 import com.top_logic.dob.meta.BasicTypes;
 import com.top_logic.dob.meta.MOClass;
 import com.top_logic.dob.meta.MOReference;
@@ -72,11 +73,12 @@ import com.top_logic.util.TLContext;
  * <li>Every reference to a duplicate (the links of link tables and the foreign key columns of other
  * tables) is redirected to the survivor, in all revisions. An object that referenced the survivor
  * and a duplicate in the same reference, references the survivor once.</li>
- * <li>A value of a duplicate (a primitive attribute stored in the generic attribute table, the
- * rows of a table storing attribute values such as multilingual texts, the links of a reference) is
- * taken over by the survivor, if the survivor has no value in that attribute. The survivor has the
- * value from the revision on in which the duplicate got it, at the earliest after the last revision
- * in which the survivor had a value of its own. All other values of the survivor stay.</li>
+ * <li>A value of a duplicate (a primitive or binary attribute stored in one of the
+ * {@link Util#getFlexTables(PooledConnection) generic attribute tables}, the rows of a table storing
+ * attribute values such as multilingual texts, the links of a reference) is taken over by the
+ * survivor, if the survivor has no value in that attribute. The survivor has the value from the
+ * revision on in which the duplicate got it, at the earliest after the last revision in which the
+ * survivor had a value of its own. All other values of the survivor stay.</li>
  * <li>The duplicate is deleted with all its revisions, its values and its links.</li>
  * </ul>
  *
@@ -356,7 +358,7 @@ public class MergeDuplicateObjectsProcessor
 
 		private final String _typeColumn;
 
-		private final Referrer _flexData;
+		private final List<Referrer> _flexTables;
 
 		private final List<Reference> _references;
 
@@ -373,9 +375,11 @@ public class MergeDuplicateObjectsProcessor
 			_branchColumn = context.getSQLUtils().branchColumnOrNull();
 			_typeColumn = ((MOReference) table.getAttribute(PersistentObject.TYPE_REF))
 				.getColumn(ReferencePart.name).getDBName();
-			_flexData = new Referrer(AbstractFlexDataManager.FLEX_DATA_DB_NAME,
-				AbstractFlexDataManager.IDENTIFIER_DBNAME, AbstractFlexDataManager.TYPE_DBNAME,
-				AbstractFlexDataManager.ATTRIBUTE_DBNAME);
+			_flexTables = Util.getFlexTables(connection).stream()
+				.map(flexTable -> new Referrer(flexTable,
+					AbstractFlexDataManager.IDENTIFIER_DBNAME, AbstractFlexDataManager.TYPE_DBNAME,
+					AbstractFlexDataManager.ATTRIBUTE_DBNAME))
+				.toList();
 			_references = references(repository);
 			_bags = new HashSet<>();
 			for (TLID bag : context.getSQLUtils().getTLReferenceDefinitionsByBag(connection, true).keySet()) {
@@ -586,25 +590,27 @@ public class MergeDuplicateObjectsProcessor
 				throws SQLException {
 			Statement select = new Statement();
 			MOAttribute keyColumn = _table.getAttributeOrNull(keyAttribute);
+			if (keyColumn instanceof AbstractBinaryAttribute) {
+				return null;
+			}
 			boolean generic = keyColumn == null || keyColumn.getDbMapping().length != 1;
 			if (!generic && isLarge(keyColumn.getDbMapping()[0].getSQLType())) {
 				return null;
 			}
 			if (generic) {
+				for (Referrer flexTable : _flexTables) {
+					if (AbstractFlexDataManager.FLEX_BINARY_DATA_DB_NAME.equals(flexTable.table())
+						&& hasValue(flexTable, keyAttribute, table, living)) {
+						return null;
+					}
+				}
 				select.add("SELECT " + branchSelect() + _sql.columnRef(AbstractFlexDataManager.IDENTIFIER_DBNAME) + ", "
 					+ _sql.columnRef(AbstractFlexDataManager.DATA_TYPE_DBNAME) + ", "
 					+ _sql.columnRef(AbstractFlexDataManager.LONG_DATA_DBNAME) + ", "
 					+ _sql.columnRef(AbstractFlexDataManager.DOUBLE_DATA_DBNAME) + ", "
 					+ _sql.columnRef(AbstractFlexDataManager.VARCHAR_DATA_DBNAME)
-					+ " FROM " + _sql.tableRef(AbstractFlexDataManager.FLEX_DATA_DB_NAME)
-					+ " WHERE " + _sql.columnRef(AbstractFlexDataManager.TYPE_DBNAME) + " = ?"
-					+ " AND " + _sql.columnRef(AbstractFlexDataManager.ATTRIBUTE_DBNAME) + " = ?"
-					+ " AND " + _sql.columnRef(BasicTypes.REV_MAX_DB_NAME) + " = ?"
-					+ " AND " + _sql.columnRef(AbstractFlexDataManager.IDENTIFIER_DBNAME) + " IN (SELECT "
-					+ _sql.columnRef(BasicTypes.IDENTIFIER_DB_NAME) + " FROM " + table + " WHERE ",
-					_table.getName(), keyAttribute, CURRENT)
-					.add(living)
-					.add(")");
+					+ " FROM " + _sql.tableRef(AbstractFlexDataManager.FLEX_DATA_DB_NAME) + " WHERE ")
+					.add(currentValues(keyAttribute, table, living));
 			} else {
 				select.add("SELECT " + branchSelect() + _sql.columnRef(BasicTypes.IDENTIFIER_DB_NAME) + ", "
 					+ _sql.columnRef(keyColumn.getDbMapping()[0].getDBName()) + " FROM " + table + " WHERE ")
@@ -642,6 +648,36 @@ public class MergeDuplicateObjectsProcessor
 				}
 			}
 			return result;
+		}
+
+		/**
+		 * The condition selecting the current values of the given attribute of the living objects in
+		 * a generic attribute table.
+		 */
+		private Statement currentValues(String attribute, String table, Statement living) {
+			return new Statement()
+				.add(_sql.columnRef(AbstractFlexDataManager.TYPE_DBNAME) + " = ?"
+					+ " AND " + _sql.columnRef(AbstractFlexDataManager.ATTRIBUTE_DBNAME) + " = ?"
+					+ " AND " + _sql.columnRef(BasicTypes.REV_MAX_DB_NAME) + " = ?"
+					+ " AND " + _sql.columnRef(AbstractFlexDataManager.IDENTIFIER_DBNAME) + " IN (SELECT "
+					+ _sql.columnRef(BasicTypes.IDENTIFIER_DB_NAME) + " FROM " + table + " WHERE ",
+					_table.getName(), attribute, CURRENT)
+				.add(living)
+				.add(")");
+		}
+
+		/**
+		 * Whether one of the living objects has a value of the given attribute in the given generic
+		 * attribute table.
+		 */
+		private boolean hasValue(Referrer flexTable, String attribute, String table, Statement living)
+				throws SQLException {
+			Statement count = new Statement()
+				.add("SELECT COUNT(*) FROM " + _sql.tableRef(flexTable.table()) + " WHERE ")
+				.add(currentValues(attribute, table, living));
+			try (PreparedStatement statement = count.prepare(_connection); ResultSet rows = statement.executeQuery()) {
+				return rows.next() && rows.getLong(1) > 0;
+			}
 		}
 
 		private static boolean isLarge(DBType columnType) {
@@ -684,7 +720,9 @@ public class MergeDuplicateObjectsProcessor
 		private void merge(StoredObject survivor, List<StoredObject> duplicates) throws SQLException {
 			Set<MOClass> changed = new LinkedHashSet<>();
 			for (StoredObject duplicate : duplicates) {
-				takeOver(_flexData, survivor, duplicate);
+				for (Referrer flexTable : _flexTables) {
+					takeOver(flexTable, survivor, duplicate);
+				}
 				for (Reference reference : _references) {
 					if (reference.role() == Role.OWNER) {
 						if (takeOver(reference.referrer(), survivor, duplicate)) {

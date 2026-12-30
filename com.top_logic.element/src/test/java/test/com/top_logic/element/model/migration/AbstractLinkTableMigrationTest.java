@@ -216,14 +216,25 @@ public abstract class AbstractLinkTableMigrationTest extends BasicTestCase {
 	 *        The identifier of the type of the object in the model.
 	 */
 	protected void insertObject(String typeName, long id, long type) throws SQLException {
+		insertObject(typeName, 1L, id, type, 1L, MAX);
+	}
+
+	/**
+	 * Writes a row of an object of the given model type to the given table and branch.
+	 *
+	 * @param type
+	 *        The identifier of the type of the object in the model.
+	 */
+	protected void insertObject(String typeName, long branch, long id, long type, long revMin, long revMax)
+			throws SQLException {
 		MOReference typeRef = (MOReference) table(typeName).getAttribute(PersistentObject.TYPE_REF);
 
 		Map<String, Object> values = new LinkedHashMap<>();
 		values.put(BasicTypes.IDENTIFIER_DB_NAME, id);
-		values.put(BasicTypes.REV_MIN_DB_NAME, 1L);
-		values.put(BasicTypes.REV_MAX_DB_NAME, MAX);
-		values.put(BasicTypes.REV_CREATE_DB_NAME, 1L);
-		values.put(BasicTypes.BRANCH_DB_NAME, 1L);
+		values.put(BasicTypes.REV_MIN_DB_NAME, revMin);
+		values.put(BasicTypes.REV_MAX_DB_NAME, revMax);
+		values.put(BasicTypes.REV_CREATE_DB_NAME, revMin);
+		values.put(BasicTypes.BRANCH_DB_NAME, branch);
 		putReference(values, typeRef, ApplicationObjectUtil.META_ELEMENT_OBJECT_TYPE, type, 0);
 		insertRow(typeName, values);
 	}
@@ -233,7 +244,16 @@ public abstract class AbstractLinkTableMigrationTest extends BasicTestCase {
 	 * the given identifier in the given table.
 	 */
 	protected void insertFlexData(String typeName, long id) throws SQLException {
-		Map<String, Object> values = flexKey(typeName, id, "value");
+		insertFlexData(typeName, 1L, id, 1L, MAX);
+	}
+
+	/**
+	 * Writes a {@link AbstractFlexDataManager#FLEX_DATA flex attribute} value of the object with
+	 * the given identifier in the given table and branch.
+	 */
+	protected void insertFlexData(String typeName, long branch, long id, long revMin, long revMax)
+			throws SQLException {
+		Map<String, Object> values = flexKey(typeName, branch, id, "value", revMin, revMax);
 		values.put(AbstractFlexDataManager.DATA_TYPE_DBNAME, AbstractFlexDataManager.LONG_TYPE);
 		values.put(AbstractFlexDataManager.LONG_DATA_DBNAME, 42L);
 		insertRow(AbstractFlexDataManager.FLEX_DATA, values);
@@ -247,20 +267,33 @@ public abstract class AbstractLinkTableMigrationTest extends BasicTestCase {
 	 *        The key of the content in the blob store.
 	 */
 	protected void insertFlexBinary(String typeName, long id, String blobKey) throws SQLException {
+		insertFlexBinary(typeName, 1L, id, "content", blobKey, 1L, MAX);
+	}
+
+	/**
+	 * Writes a {@link AbstractFlexDataManager#FLEX_BINARY_DATA dynamic binary} value of the object
+	 * with the given identifier in the given table and branch.
+	 *
+	 * @param blobKey
+	 *        The key of the content in the blob store.
+	 */
+	protected void insertFlexBinary(String typeName, long branch, long id, String attribute, String blobKey,
+			long revMin, long revMax) throws SQLException {
 		BlobReferenceAttribute content = (BlobReferenceAttribute) table(AbstractFlexDataManager.FLEX_BINARY_DATA)
 			.getAttribute(AbstractFlexDataManager.CONTENT);
-		Map<String, Object> values = flexKey(typeName, id, "content");
+		Map<String, Object> values = flexKey(typeName, branch, id, attribute, revMin, revMax);
 		values.put(content.getKeyColumn().getDBName(), blobKey);
 		insertRow(AbstractFlexDataManager.FLEX_BINARY_DATA, values);
 	}
 
-	private static Map<String, Object> flexKey(String typeName, long id, String attribute) {
+	private static Map<String, Object> flexKey(String typeName, long branch, long id, String attribute, long revMin,
+			long revMax) {
 		Map<String, Object> values = new LinkedHashMap<>();
-		values.put(AbstractFlexDataManager.BRANCH_DBNAME, 1L);
+		values.put(AbstractFlexDataManager.BRANCH_DBNAME, branch);
 		values.put(AbstractFlexDataManager.TYPE_DBNAME, typeName);
 		values.put(AbstractFlexDataManager.IDENTIFIER_DBNAME, id);
-		values.put(BasicTypes.REV_MIN_DB_NAME, 1L);
-		values.put(BasicTypes.REV_MAX_DB_NAME, MAX);
+		values.put(BasicTypes.REV_MIN_DB_NAME, revMin);
+		values.put(BasicTypes.REV_MAX_DB_NAME, revMax);
 		values.put(AbstractFlexDataManager.ATTRIBUTE_DBNAME, attribute);
 		return values;
 	}

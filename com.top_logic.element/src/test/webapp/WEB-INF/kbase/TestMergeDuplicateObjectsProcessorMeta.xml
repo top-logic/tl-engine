@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!-- Table with a binary column of TestMergeDuplicateObjectsProcessor. -->
+<objectlist xmlns="http://www.top-logic.com/ns/meta/5.8">
+	<metaobjects>
+		<metaobject
+			object_name="TestMergeDocument"
+			super_class="TLObject"
+		>
+			<attributes>
+				<binary-hybrid
+					att_name="content"
+					mandatory="false"
+				/>
+			</attributes>
+		</metaobject>
+	</metaobjects>
+</objectlist>

@@ -487,6 +487,26 @@
 							roles="TestTLScriptSecurity.NameWriter"
 						/>
 					</class>
+					<!--
+						The writer of a dossier writes its pages, but the verdict only as NameKeeper of the
+						dossier. Nobody may delete a locked page (TestInstanceImportSecurity).
+					-->
+					<class name="TestTLScriptSecurity:Page">
+						<access-parent>
+							<container/>
+						</access-parent>
+					</class>
+					<class name="TestTLScriptSecurity:LockedPage">
+						<access-parent>
+							<container operations="Read, Write, Create"/>
+						</access-parent>
+					</class>
+					<part name="TestTLScriptSecurity:Page#verdict">
+						<grant
+							operation="Write"
+							roles="TestTLScriptSecurity.NameKeeper"
+						/>
+					</part>
 					<!-- NameKeeper may discover a DiscoverNamed and thereby read its name and related objects. -->
 					<class name="TestTLScriptSecurity:DiscoverNamed"
 						discover-attributes="name,related"

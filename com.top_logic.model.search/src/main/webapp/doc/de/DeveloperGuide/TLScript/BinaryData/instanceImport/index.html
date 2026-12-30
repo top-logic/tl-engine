@@ -10,6 +10,20 @@
 
 <p>Meldet der Import einen Fehler, schlägt die Funktion fehl. Die umgebende Transaktion wird zurückgerollt, so dass nichts geändert wird. Warnungen werden in das Anwendungslog geschrieben und brechen den Import nicht ab.</p>
 
+<h3>Rechte des Benutzers</h3>
+
+<p>In einem Skript, das mit den Rechten des aktuellen Benutzers ausgewertet wird, darf der Import nicht mehr als der Benutzer:</p>
+
+<ul>
+	<li>Ein neues Objekt erfordert das Recht, es anzulegen, wie bei <code class="hljs inlineCode">new()</code>.</li>
+	<li>Ein gespeicherter Wert erfordert das Recht, das Attribut zu schreiben, wie bei <code class="hljs inlineCode">set()</code>. Bei einem neuen Objekt in einer Kompositionsreferenz entscheiden die Rechte in seinem Container.</li>
+	<li>Ein Objekt, das <code class="hljs inlineCode">update: true</code> aus einer Kompositionsreferenz löscht, erfordert das Recht, es zu löschen, wie bei <code class="hljs inlineCode">delete()</code>.</li>
+	<li>Eine Referenz kann nur Objekte aufnehmen, die der Benutzer entdecken darf. Vorhandene Objekte, die der Benutzer nicht entdecken darf, fehlen im Ergebnis.</li>
+	<li>Skripte der Resolver in der Datei (Element <code class="hljs inlineCode">resolvers</code>) werden mit den Rechten des Benutzers ausgewertet, auch mit <code class="hljs inlineCode">without-security</code>.</li>
+</ul>
+
+<p>Fehlt ein Recht, meldet der Import einen Fehler, und nichts wird geändert. Ein transienter Import erfordert kein Recht zum Anlegen oder Schreiben.</p>
+
 <h3>Vorhandene Objekte aktualisieren</h3>
 
 <p>Ein Objekt in der Datei trägt eine <code class="hljs inlineCode">global-id</code>, wenn sein Typ die Annotation <code class="hljs inlineCode">instance-resolver</code> hat. Die Annotation legt den Schlüssel eines Objekts fest, z.B. seinen Namen, und findet ein vorhandenes Objekt über diesen Schlüssel. Ohne <code class="hljs inlineCode">update: true</code> wird ein vorhandenes Objekt unverändert verwendet, und die Werte in der Datei werden nicht gespeichert, siehe <em>Referenzen auf vorhandene Objekte</em>. Mit <code class="hljs inlineCode">update: true</code> ändert die Funktion die vorhandenen Objekte:</p>

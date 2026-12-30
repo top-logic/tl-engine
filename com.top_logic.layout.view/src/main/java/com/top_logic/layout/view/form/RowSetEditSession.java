@@ -379,8 +379,8 @@ public class RowSetEditSession implements FormParticipant {
 	private final Map<RowPlace, List<TLObject>> _placeOrders = new HashMap<>();
 
 	/**
-	 * The container each new object was created in that was {@link #followPlace(TLObject, TLObject)
-	 * moved} to another one.
+	 * The container each new object was created in, {@code null} for none, that was
+	 * {@link #followPlace(TLObject, TLObject) moved} to another one.
 	 */
 	private final Map<TLObject, TLObject> _createdWithin = new IdentityHashMap<>();
 
@@ -1046,7 +1046,8 @@ public class RowSetEditSession implements FormParticipant {
 		if (createdAt != null) {
 			return !place.isAt(createdAt.container(), createdAt.reference());
 		}
-		TLObject container = _createdWithin.getOrDefault(object, object.tContainer());
+		TLObject container =
+			_createdWithin.containsKey(object) ? _createdWithin.get(object) : object.tContainer();
 		return container == null || !place.container().equals(baseObject(container));
 	}
 
@@ -1462,6 +1463,10 @@ public class RowSetEditSession implements FormParticipant {
 			callValueListeners(buffer, part, oldValue, newValue);
 		} else if (buffer == _observedOwner && !_publishing && isBoundPart(part)) {
 			followOwnerRows();
+			if (part instanceof TLReference reference && reference.isComposite()) {
+				// An object put into the value is a row only now.
+				followInto(buffer, newRows(buffer, oldValue), newRows(buffer, newValue));
+			}
 		}
 		fireValueWritten(buffer, part);
 	}
@@ -2728,18 +2733,30 @@ public class RowSetEditSession implements FormParticipant {
 				followPlace(newObject, insertions(newObject).get(0).buffer());
 			}
 		} else if (reference.isComposite()) {
-			for (TLObject newObject : after) {
-				if (!before.contains(newObject)) {
-					followPlace(newObject, buffer);
-				}
+			followInto(buffer, before, after);
+		}
+	}
+
+	private void followInto(TLObjectOverlay container, List<TLObject> before, List<TLObject> after) {
+		for (TLObject newObject : after) {
+			if (!before.contains(newObject)) {
+				followPlace(newObject, container);
 			}
 		}
 	}
 
+	/**
+	 * Lets the given new object of a row follow into the given container.
+	 *
+	 * <p>
+	 * There, the rights in the container decide which values the user may enter. A value the user has
+	 * entered before and may not enter there is taken back, and the user is told so.
+	 * </p>
+	 */
 	private void followPlace(TLObject newObject, TLObject container) {
 		TLObject current = newObject.tContainer();
-		if (current == null || !(newObject instanceof TransientTLObjectImpl moved)
-			|| TLObjectOverlay.originalObject(current) == TLObjectOverlay.originalObject(container)) {
+		if (!(newObject instanceof TransientTLObjectImpl moved) || (current != null
+			&& TLObjectOverlay.originalObject(current) == TLObjectOverlay.originalObject(container))) {
 			return;
 		}
 		for (TLObject ancestor = container; ancestor != null; ancestor = ancestor.tContainer()) {
@@ -2748,8 +2765,28 @@ public class RowSetEditSession implements FormParticipant {
 				return;
 			}
 		}
-		_createdWithin.putIfAbsent(newObject, current);
-		moved.moveTo(container);
+		if (!_createdWithin.containsKey(newObject)) {
+			_createdWithin.put(newObject, current);
+		}
+
+		TLObject row = findRow(newObject);
+		RightsRecheck rights = _owner.rights();
+		Set<TLObject> rejected = Collections.newSetFromMap(new IdentityHashMap<>());
+		if (_inputRights.enter(row, () -> moved.moveTo(container), rights.dropped(), rejected)) {
+			inputDropped(row);
+			dropRejected(rejected);
+		}
+		if (hasCellError(findRowModel(row))) {
+			// An error in a cell that cannot be edited any longer could not be corrected.
+			updateCellRights(row);
+		}
+		if (!_inputRights.isRechecking()) {
+			rights.tellDropped();
+		}
+	}
+
+	private static boolean hasCellError(CompositionRowModel row) {
+		return row != null && row.getColumnModels().values().stream().anyMatch(BoundFieldModel::hasError);
 	}
 
 	/**
@@ -4629,7 +4666,7 @@ public class RowSetEditSession implements FormParticipant {
 
 		for (CompositionRowModel row : _rowModels) {
 			// An error in a cell that cannot be edited any longer could not be corrected.
-			if (row.getColumnModels().values().stream().anyMatch(BoundFieldModel::hasError)) {
+			if (hasCellError(row)) {
 				updateCellRights(row.getRowObject());
 			}
 		}
@@ -4662,14 +4699,22 @@ public class RowSetEditSession implements FormParticipant {
 				inputDropped(buffer);
 			}
 		}
-		if (!rejected.isEmpty()) {
-			// A new row that is no part of another row any longer is no row.
-			List<TLObject> rows = new ArrayList<>(_fieldModel.getCurrentList());
-			if (rows.removeIf(row -> rejected.contains(baseObject(row)) || isPartOf(baseObject(row), Set.of(), rejected, NOT_MOVED))) {
-				setRows(rows);
-			}
-		}
+		dropRejected(rejected);
 		return dropped;
+	}
+
+	/**
+	 * Drops the rows of the given new objects, which were taken out of a composition of another row: a
+	 * new row that is no part of another row any longer is no row.
+	 */
+	private void dropRejected(Set<TLObject> rejected) {
+		if (rejected.isEmpty()) {
+			return;
+		}
+		List<TLObject> rows = new ArrayList<>(_fieldModel.getCurrentList());
+		if (rows.removeIf(row -> rejected.contains(baseObject(row)) || isPartOf(baseObject(row), Set.of(), rejected, NOT_MOVED))) {
+			setRows(rows);
+		}
 	}
 
 	/**

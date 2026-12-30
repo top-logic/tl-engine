@@ -451,6 +451,51 @@
 					</generalizations>
 				</class>
 
+				<!-- Objects imported with the rights of a user, see TestInstanceImportSecurity. -->
+				<class name="Dossier">
+					<annotations>
+						<instance-resolver>
+							<resolver-by-attribute attribute="TestTLScriptSecurity:Dossier#name"/>
+						</instance-resolver>
+					</annotations>
+					<generalizations>
+						<generalization type="Bar"/>
+					</generalizations>
+					<attributes>
+						<reference name="pages"
+							composite="true"
+							multiple="true"
+							ordered="true"
+							type="Page"
+						/>
+						<reference name="related"
+							type="Named"
+						/>
+					</attributes>
+				</class>
+
+				<class name="Page">
+					<annotations>
+						<instance-resolver>
+							<resolver-by-attribute attribute="TestTLScriptSecurity:Page#name"/>
+						</instance-resolver>
+					</annotations>
+					<attributes>
+						<property name="name"
+							type="tl.core:String"
+						/>
+						<property name="verdict"
+							type="tl.core:String"
+						/>
+					</attributes>
+				</class>
+
+				<class name="LockedPage">
+					<generalizations>
+						<generalization type="Page"/>
+					</generalizations>
+				</class>
+
 				<!--
 					Two independent generalizations of LeftRight, for attribute rights that contradict
 					each other.

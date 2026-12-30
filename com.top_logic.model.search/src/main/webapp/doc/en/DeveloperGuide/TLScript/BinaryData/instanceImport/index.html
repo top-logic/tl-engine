@@ -10,6 +10,20 @@
 
 <p>If the import reports an error, the function fails. The surrounding transaction is rolled back, so that nothing is changed. Warnings are written to the application log and do not abort the import.</p>
 
+<h3>Rights of the user</h3>
+
+<p>In a script evaluated with the rights of the current user, the import may do no more than the user:</p>
+
+<ul>
+	<li>A new object needs the right to create it, as with <code class="hljs inlineCode">new()</code>.</li>
+	<li>A stored value needs the right to write the attribute, as with <code class="hljs inlineCode">set()</code>. For a new object in a composition reference, the rights in its container decide.</li>
+	<li>An object that <code class="hljs inlineCode">update: true</code> deletes from a composition reference needs the right to delete it, as with <code class="hljs inlineCode">delete()</code>.</li>
+	<li>A reference can only receive objects that the user may discover. Existing objects that the user may not discover are missing in the result.</li>
+	<li>Scripts of the resolvers in the file (element <code class="hljs inlineCode">resolvers</code>) are evaluated with the rights of the user, also with <code class="hljs inlineCode">without-security</code>.</li>
+</ul>
+
+<p>If a right is missing, the import reports an error and nothing is changed. A transient import needs no right to create or write.</p>
+
 <h3>Updating existing objects</h3>
 
 <p>An object in the file carries a <code class="hljs inlineCode">global-id</code> if its type has the annotation <code class="hljs inlineCode">instance-resolver</code>. The annotation defines the key of an object, for example its name, and finds an existing object by this key. Without <code class="hljs inlineCode">update: true</code>, an existing object is used as it is and the values in the file are not stored, see <em>References to existing objects</em>. With <code class="hljs inlineCode">update: true</code>, the function changes the existing objects:</p>

@@ -108,6 +108,11 @@ public class TestFormDemandsEnterableValues extends AbstractModelAccessTest {
 
 	private static final String VALUE = "value";
 
+	/** Value a new object is created with. */
+	private static final String INITIAL = "initial";
+
+	private RecordingErrorSink _messages;
+
 	private GlobalModelEventForwarder _scope;
 
 	private ReactContext _context;
@@ -123,7 +128,10 @@ public class TestFormDemandsEnterableValues extends AbstractModelAccessTest {
 	protected void setUp() throws Exception {
 		super.setUp();
 		_scope = CommittedModelChanges.modelScope();
-		_context = new DefaultReactContext("", "test", new SSEUpdateQueue(), new ReactWindowRegistry("test"));
+		_messages = new RecordingErrorSink();
+		_context = new DefaultViewContext(
+			new DefaultReactContext("", "test", new SSEUpdateQueue(), new ReactWindowRegistry("test")))
+				.withErrorSink(_messages);
 	}
 
 	@Override
@@ -143,6 +151,7 @@ public class TestFormDemandsEnterableValues extends AbstractModelAccessTest {
 			_form = null;
 			_scope = null;
 			_context = null;
+			_messages = null;
 			removeAnnotation(FINDING, TLSize.class);
 			removeAnnotation(NAME, TLConstraints.class);
 			super.tearDown();
@@ -554,13 +563,105 @@ public class TestFormDemandsEnterableValues extends AbstractModelAccessTest {
 		}
 	}
 
+	/**
+	 * An object dropped into the list that was created without container has the rights of its place. The
+	 * values it was created with stay.
+	 */
+	public void testDroppedRowWithoutContainer() {
+		edit(_project);
+		RowSetTableControl table = table(column(NAME), column(VERDICT));
+		TLObject created = TransientObjectFactory.INSTANCE.createObject(type(INSPECTION));
+		TLObject filled = TransientObjectFactory.INSTANCE.createObject(type(INSPECTION));
+		filled.tUpdateByName(RESULT, VALUE);
+		write(List.of(created, filled));
+
+		TLObject row = table.session().currentRows().get(0);
+		assertFalse(valid(table, row, VERDICT));
+		assertTrue("Without right in the project.", valid(table, row, RESULT));
+		assertEquals(VALUE, table.session().currentRows().get(1).tValueByName(RESULT));
+		assertEquals(List.of(), _messages.shown());
+
+		setViewer(_responsible);
+		assertFalse("With right in the project.", valid(table, row, RESULT));
+	}
+
+	/** A new row has the rights of the container it is put into, not those of a row in no container. */
+	public void testRowByRowEntersContainer() {
+		becomeUser(_responsible);
+		RowSetEditSession session = queryTable().session();
+		TLObject row = session.addRow(null);
+		assertFalse("Nothing restricts an object without container.", valid(session, row, RESULT));
+
+		enterProject(session, row);
+		assertFalse(valid(session, row, VERDICT));
+		assertTrue("Without right in the project.", valid(session, row, RESULT));
+		assertEquals(List.of(), _messages.shown());
+	}
+
+	/**
+	 * A value entered before the row is put into a container goes back to the initial one, if the user
+	 * may not write it there, and the user is told so.
+	 */
+	public void testInputBeforeEnteringContainer() {
+		becomeUser(_responsible);
+		RowSetEditSession session = queryTable().session();
+		TLObject row = session.addRow(object -> object.tUpdateByName(RESULT, INITIAL));
+		row.tUpdateByName(VERDICT, VALUE);
+		row.tUpdateByName(RESULT, VALUE);
+
+		enterProject(session, row);
+		assertEquals("With right.", VALUE, row.tValueByName(VERDICT));
+		assertEquals("Without right.", INITIAL, row.tValueByName(RESULT));
+		assertEquals(1, _messages.shown().size());
+		String message = _messages.shown().get(0);
+		assertTrue(message, message.contains(label(RESULT)));
+		assertFalse(message, message.contains(label(VERDICT)));
+	}
+
+	/** With the right in the container, the value entered before stays. */
+	public void testPermittedInputBeforeEnteringContainer() {
+		setViewer(_responsible);
+		becomeUser(_responsible);
+		RowSetEditSession session = queryTable().session();
+		TLObject row = session.addRow(null);
+		row.tUpdateByName(RESULT, VALUE);
+
+		enterProject(session, row);
+		assertEquals(VALUE, row.tValueByName(RESULT));
+		assertEquals(List.of(), _messages.shown());
+	}
+
+	/** A table saving its rows one by one that names no container for a new row. */
+	private RowSetTableControl queryTable() {
+		RowSetTableControl result = RowSetTableControl.forTable(new DefaultViewContext(_context),
+			NoTokenHandling.INSTANCE, new QueryRowSetBinding(() -> List.of(), type(INSPECTION),
+				List.of(type(INSPECTION)), RowSetBinding.RemoveMode.DELETE),
+			List.of(column(NAME), column(VERDICT), column(RESULT)), RowEditPolicy.ALL);
+		result.init();
+		_controls.add(result);
+		return result;
+	}
+
+	/** Puts the row into the project, as the insert function of a tree does. */
+	private void enterProject(RowSetEditSession session, TLObject row) {
+		session.placeNewRow(row, () -> session.editObject(_project).tUpdateByName(INSPECTIONS, List.of(row)));
+	}
+
+	private static String label(String attribute) {
+		return Resources.getInstance().getString(TLModelI18N.getI18NKey(type(INSPECTION).getPartOrFail(attribute)));
+	}
+
 	/** Writes the given rows into the edited list, as a move or a drop does. */
 	private void write(List<TLObject> rows) {
 		_form.getOverlay().tUpdateByName(INSPECTIONS, rows);
 	}
 
 	private static boolean valid(RowSetTableControl table, TLObject row, String attribute) {
-		return table.session().owner().validationModel().getValidation(row, part(INSPECTION, attribute)).isValid();
+		return valid(table.session(), row, attribute);
+	}
+
+	private static boolean valid(RowSetEditSession session, TLObject row, String attribute) {
+		return session.owner().validationModel().getValidation(row, part(INSPECTION, attribute)).isValid();
 	}
 
 	// -- Violations at a value the user may not read --
@@ -737,7 +838,7 @@ public class TestFormDemandsEnterableValues extends AbstractModelAccessTest {
 	}
 
 	private static String findingLabel() {
-		return Resources.getInstance().getString(TLModelI18N.getI18NKey(type(INSPECTION).getPartOrFail(FINDING)));
+		return label(FINDING);
 	}
 
 	private static String text(List<ResKey> errors) {

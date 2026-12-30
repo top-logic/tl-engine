@@ -691,6 +691,10 @@ public final class RouteManager {
 			}
 			_asked.add(participant);
 			tryResolvePending(participant);
+			if (participant.acceptsRouteSequence() && _activatedWhileAdopting.contains(participant)
+				&& _participants.contains(participant)) {
+				participant.endRouteSequence();
+			}
 			// What the participant shows without being named is gone before the URL is read on: the
 			// segments left are meant for the display without it, not for what it displays.
 			resetIfUnnamed(participant);

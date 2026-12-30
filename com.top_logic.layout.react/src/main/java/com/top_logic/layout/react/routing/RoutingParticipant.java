@@ -138,6 +138,22 @@ public interface RoutingParticipant {
 	}
 
 	/**
+	 * Drops what this participant displays beyond the routes the URL being adopted named for it.
+	 *
+	 * <p>
+	 * Called by the {@link RouteManager} on a participant {@link #acceptsRouteSequence() accepting a
+	 * sequence of routes} that took up at least one, once the URL names no further one for it and
+	 * before the rest of the URL is offered to the participants behind it. Until then the participant
+	 * cannot know whether what it displays above the routes named so far is named as well, and
+	 * therefore keeps it. The change may be refused like
+	 * {@link #activateRoute(RouteMatch) an activation}.
+	 * </p>
+	 */
+	default void endRouteSequence() {
+		// Nothing displayed beyond the routes activated.
+	}
+
+	/**
 	 * Returns to the state that has no route, because the URL being adopted names none for this
 	 * participant.
 	 *

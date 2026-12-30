@@ -285,6 +285,11 @@ public class ReactSidebarControl extends ReactControl implements RoutingParticip
 
 	/**
 	 * Selects the navigation item with the given ID.
+	 *
+	 * <p>
+	 * An item selected is visible: the groups enclosing it are expanded. The user may collapse them
+	 * afterwards, which stands until another item is selected.
+	 * </p>
 	 */
 	public void selectItem(String itemId) {
 		if (itemId.equals(_activeItemId)) {
@@ -308,6 +313,7 @@ public class ReactSidebarControl extends ReactControl implements RoutingParticip
 
 		if (!isSSEAttached()) {
 			putState(ACTIVE_ITEM_ID, _activeItemId);
+			expandGroupsOf(itemId);
 
 			// Nothing is rendered yet, so the selection is applied by dropping the content of the item
 			// left behind: onBeforeWrite() then mounts the content of the selected one, instead of
@@ -343,6 +349,7 @@ public class ReactSidebarControl extends ReactControl implements RoutingParticip
 
 		Object tx = beginUpdate();
 		putState(ACTIVE_ITEM_ID, itemId);
+		expandGroupsOf(itemId);
 		putState(ACTIVE_CONTENT, content);
 		closeDrawerIfOpen();
 		commitUpdate(tx);
@@ -352,6 +359,52 @@ public class ReactSidebarControl extends ReactControl implements RoutingParticip
 		}
 
 		notifyRouteListeners();
+	}
+
+	/**
+	 * Expands the groups enclosing the given item, at any depth.
+	 *
+	 * <p>
+	 * Not reported to the callback for toggled groups: what is stored for the user is what they chose
+	 * themselves.
+	 * </p>
+	 */
+	private void expandGroupsOf(String itemId) {
+		List<GroupItem> collapsed = new ArrayList<>();
+		collectCollapsedGroups(itemId, _items, collapsed);
+		if (collapsed.isEmpty()) {
+			return;
+		}
+		for (GroupItem group : collapsed) {
+			_groupStates.put(group.getId(), Boolean.TRUE);
+		}
+		refreshItems();
+	}
+
+	/**
+	 * Adds the collapsed groups enclosing the given item to the result.
+	 *
+	 * @return Whether the item is among the given ones or inside one of them.
+	 */
+	private boolean collectCollapsedGroups(String itemId, List<SidebarItem> items, List<GroupItem> result) {
+		for (SidebarItem item : items) {
+			if (item.getId().equals(itemId)) {
+				return true;
+			}
+			if (item instanceof ContainerItem container
+				&& collectCollapsedGroups(itemId, container.getChildren(), result)) {
+				if (item instanceof GroupItem group && !isExpanded(group)) {
+					result.add(group);
+				}
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private boolean isExpanded(GroupItem group) {
+		Boolean tracked = _groupStates.get(group.getId());
+		return tracked != null ? tracked.booleanValue() : group.isInitiallyExpanded();
 	}
 
 	/**
@@ -449,11 +502,8 @@ public class ReactSidebarControl extends ReactControl implements RoutingParticip
 		List<Map<String, Object>> itemList = new ArrayList<>();
 		for (SidebarItem item : items) {
 			Map<String, Object> itemMap = item.toStateMap();
-			if (item instanceof GroupItem) {
-				Boolean tracked = _groupStates.get(item.getId());
-				if (tracked != null) {
-					itemMap.put(GroupItem.EXPANDED, tracked);
-				}
+			if (item instanceof GroupItem group) {
+				itemMap.put(GroupItem.EXPANDED, Boolean.valueOf(isExpanded(group)));
 			}
 			if (item instanceof ContainerItem) {
 				itemMap.put(ContainerItem.CHILDREN, serializeItems(((ContainerItem) item).getChildren()));
@@ -675,10 +725,20 @@ public class ReactSidebarControl extends ReactControl implements RoutingParticip
 	 * {@link ChannelVetoException} reaches whoever resolves the URL, which ends its adoption and
 	 * leaves the sidebar showing the item it shows.
 	 * </p>
+	 *
+	 * <p>
+	 * The groups enclosing the item are expanded, also where the URL a sidebar is first displayed
+	 * with names the item it starts with. A URL naming the item displayed already - a reload, a step
+	 * within its page - leaves the groups as the user has them.
+	 * </p>
 	 */
 	@Override
 	public void activateRoute(RouteMatch match) {
+		boolean displayed = getState(ACTIVE_CONTENT) != null;
 		revealChild(match.itemId());
+		if (!displayed) {
+			expandGroupsOf(match.itemId());
+		}
 	}
 
 	/**
@@ -913,12 +973,17 @@ public class ReactSidebarControl extends ReactControl implements RoutingParticip
 
 	/**
 	 * Handles group expand/collapse toggle from the client.
+	 *
+	 * <p>
+	 * The choice becomes part of the state of the sidebar, which a reload of the page is written from.
+	 * </p>
 	 */
 	@ReactCommandHandler(value = TOGGLE_GROUP_COMMAND, technical = true)
 	void handleToggleGroup(ToggleGroupArguments args) {
 		String itemId = args.getItemId();
 		boolean expanded = args.isExpanded();
 		_groupStates.put(itemId, Boolean.valueOf(expanded));
+		refreshItems();
 		if (_onGroupToggled != null) {
 			_onGroupToggled.accept(itemId, Boolean.valueOf(expanded));
 		}

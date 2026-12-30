@@ -11,6 +11,8 @@
 		<frame id="person"
 			route="person/:person"
 			view="route-order-frame.view.xml"
-		/>
+		>
+			<frame-ref frame="person"/>
+		</frame>
 	</tile-stack>
 </view>

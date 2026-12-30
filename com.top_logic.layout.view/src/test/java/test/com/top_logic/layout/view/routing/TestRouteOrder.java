@@ -172,6 +172,26 @@ public class TestRouteOrder extends AbstractSlotViewTest {
 		assertEquals(List.of("accounts", "contact"), activeTabs());
 	}
 
+	/**
+	 * Tests that no frame displayed already is built again, neither by a reload nor by going back to a
+	 * frame below: what the frame displays, a selection for instance, would be lost.
+	 */
+	public void testFramesAreKept() throws IOException {
+		load("area/1/people/person/1/person/2/contact");
+		CREATED.clear();
+
+		load("area/1/people/person/1/person/2/contact");
+		assertEquals("The reload builds frames again.", List.of(), CREATED);
+
+		navigate("area/1/people/person/1/contact");
+		assertEquals("Going back builds the frame gone back to again.", List.of(), CREATED);
+
+		navigate("area/1/people/person/1/person/3/accounts");
+		navigate("area/1/people/person/1/accounts/note/5");
+		assertEquals("The segment behind the frames is meant for the frame gone back to.",
+			List.of("contact", "accounts"), activeTabs());
+	}
+
 	/** Loads a page with the given URL, which the display is expected to reproduce. */
 	private void load(String url) throws IOException {
 		// The page left is unloaded, which is no navigation.

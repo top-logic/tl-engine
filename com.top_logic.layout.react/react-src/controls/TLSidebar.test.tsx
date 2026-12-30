@@ -3,11 +3,14 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { act } from 'react';
 
+/** The listeners the controls subscribed, by control ID. */
+const listeners = vi.hoisted(() => new Map<string, (patch: Record<string, unknown>) => void>());
+
 vi.mock('../bridge/sse-client', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../bridge/sse-client')>()),
   connect: () => {},
-  subscribe: () => {},
-  unsubscribe: () => {},
+  subscribe: (id: string, listener: (patch: Record<string, unknown>) => void) => { listeners.set(id, listener); },
+  unsubscribe: (id: string) => { listeners.delete(id); },
 }));
 
 // The bridge first, as the page loads it: the bridge entry reaches it through modules that the SSE client imports
@@ -15,6 +18,7 @@ vi.mock('../bridge/sse-client', async (importOriginal) => ({
 import { MOUNT_ATTRIBUTE, findMountPoint, mount, unmount } from '../bridge/tl-react-bridge';
 import { register, registerPart } from 'tl-react-bridge';
 import TLSidebar from './TLSidebar';
+import type { SidebarItemData } from './sidebarItems';
 import DisclosureTogglePart from './button/DisclosureTogglePart';
 
 declare global {
@@ -56,8 +60,14 @@ async function settle(): Promise<void> {
   });
 }
 
-/** A sidebar with two entries that shows the page of "home", in a window of the given display class. */
-async function mountSidebar({ compact, drawerOpen }: { compact: boolean, drawerOpen: boolean }): Promise<void> {
+const HOME_AND_REPORTS: SidebarItemData[] = [
+  { id: 'home', type: 'nav', label: 'Home' },
+  { id: 'reports', type: 'nav', label: 'Reports' },
+];
+
+/** A sidebar that shows the page of "home", in a window of the given display class. */
+async function mountSidebar({ compact, drawerOpen, items = HOME_AND_REPORTS }:
+    { compact: boolean, drawerOpen: boolean, items?: SidebarItemData[] }): Promise<void> {
   vi.stubGlobal('matchMedia', (query: string) => ({
     matches: compact, media: query, addEventListener: () => {}, removeEventListener: () => {},
   }));
@@ -73,10 +83,7 @@ async function mountSidebar({ compact, drawerOpen }: { compact: boolean, drawerO
   element.setAttribute(MOUNT_ATTRIBUTE, SIDEBAR_ID);
   document.body.appendChild(element);
   act(() => mount(SIDEBAR_ID, 'TLSidebar', {
-    items: [
-      { id: 'home', type: 'nav', label: 'Home' },
-      { id: 'reports', type: 'nav', label: 'Reports' },
-    ],
+    items,
     activeItemId: 'home',
     collapsed: false,
     drawerOpen,
@@ -127,5 +134,43 @@ describe('the focus', () => {
     });
 
     expect(document.activeElement).toBe(entries[1]);
+  });
+});
+
+describe('the expansion of a group', () => {
+  const items = (expanded: boolean, label = 'Demos'): SidebarItemData[] => [
+    { id: 'home', type: 'nav', label: 'Home' },
+    { id: 'demos', type: 'group', label, expanded, children: [{ id: 'demo', type: 'nav', label: 'Demo' }] },
+  ];
+  const header = () =>
+    document.querySelector<HTMLButtonElement>(`#${SIDEBAR_ID} .tl-sidebar__item[aria-expanded]`)!;
+  const isExpanded = () => header().getAttribute('aria-expanded') === 'true';
+  const receive = (patch: Record<string, unknown>) => act(() => listeners.get(SIDEBAR_ID)!(patch));
+
+  it('follows the server, which expands the group around the entry it selects', async () => {
+    await mountSidebar({ compact: false, drawerOpen: false, items: items(false) });
+    expect(isExpanded()).toBe(false);
+
+    receive({ items: items(true), activeItemId: 'demo' });
+    expect(isExpanded()).toBe(true);
+
+    // Collapsed by the user, which the server confirms, and expanded by the server again.
+    act(() => header().click());
+    await settle();
+    expect(isExpanded()).toBe(false);
+    expect(sent).toEqual([{ command: 'toggleGroup', args: { itemId: 'demos', expanded: false } }]);
+    receive({ items: items(false) });
+    receive({ items: items(true) });
+    expect(isExpanded()).toBe(true);
+  });
+
+  it('keeps a click the server has not processed yet when other changes of the items arrive', async () => {
+    await mountSidebar({ compact: false, drawerOpen: false, items: items(false) });
+    act(() => header().click());
+
+    receive({ items: items(false, 'Demos (1)') });
+
+    expect(isExpanded()).toBe(true);
+    await settle();
   });
 });

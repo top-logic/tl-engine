@@ -8,6 +8,7 @@ import { fixedLayout } from './fixedColumns';
 import type { HintAnchor, DropVerdict } from 'tl-react-bridge';
 import { Menu, MenuItem } from 'tl-react-bridge';
 import { SearchField } from './SearchField';
+import { useKeepFocus } from './barFocus';
 import { chipFocusTargets } from './chip/chipFocus';
 import { TableViewButton } from './table/TableViewOptions';
 import { FilterPresets } from './table/FilterPresets';
@@ -747,6 +748,8 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
   // aria-activedescendant; the body inside it only scrolls.
   const gridRef = React.useRef<HTMLDivElement>(null);
   const frameRef = React.useRef<HTMLDivElement>(null);
+  // A deleted row takes its button along, a saved one its editors: the grid keeps the focus.
+  const keepFocus = useKeepFocus(controlId, gridRef, () => gridRef.current);
   // Whether the keyboard focus is on the grid itself, not on a control within it (Left, Right, Space).
   const isGridFocused = React.useCallback(() => document.activeElement === gridRef.current, []);
   // Whether the keyboard focus is in an editor within the grid - a cell's input, dropdown, checkbox
@@ -2676,6 +2679,7 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
         aria-activedescendant={cursorRendered ? rowId(cursorIndex) : undefined}
         tabIndex={0}
         onKeyDown={handleContextKey}
+        {...keepFocus}
       >
       <div className="tl-table__header" ref={headerRef} role="rowgroup" onScroll={handleHeaderScroll}
         data-tl-state={stateAttr(columnsCovered && 'covered')}>

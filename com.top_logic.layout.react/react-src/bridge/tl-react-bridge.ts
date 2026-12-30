@@ -1298,6 +1298,7 @@ const EscapeToClose: React.FC<{ onClose: () => void }> = ({ onClose }) => {
  *        the previously focused one has left the page, or nothing had the focus.
  *        <p>While another modal surface covers the element the focus returns to - the question a
  *        command asked before it closed this surface - the return waits until that one is closed.</p>
+ *        <p>The focus returns without scrolling: closing the surface shows the page as the user left it.</p>
  */
 function useFocusTrap(
   active: boolean,
@@ -1372,7 +1373,7 @@ function useFocusTrap(
       };
       const now = available();
       if (now && !isBehindTrap(now)) {
-        now.focus();
+        now.focus({ preventScroll: true });
       } else {
         focusIfLost(() => available() ?? fallbackRef.current?.() ?? null);
       }

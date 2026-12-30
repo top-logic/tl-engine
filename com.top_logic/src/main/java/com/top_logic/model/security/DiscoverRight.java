@@ -22,6 +22,8 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 import com.top_logic.basic.annotation.FrameworkInternal;
+import com.top_logic.basic.thread.ThreadContext;
+import com.top_logic.basic.util.ComputationEx2;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLFormObjectBase;
 import com.top_logic.model.TLModelPart;
@@ -142,6 +144,20 @@ public final class DiscoverRight {
 		// when the security service is not active.
 		return !(value instanceof TLObject object)
 			|| ModelAccessRights.getInstance().isDiscoverAllowed(user, TLFormObjectBase.editedObject(object));
+	}
+
+	/**
+	 * Computes the given value with the rights of the current user, also while the security checks are
+	 * switched off, as in a commit: what a message for the user names is decided by the user's rights.
+	 *
+	 * <p>
+	 * In a system context without a user, nothing is checked if the checks are switched off.
+	 * </p>
+	 */
+	@FrameworkInternal
+	public static <T> T asCurrentUser(ComputationEx2<T, RuntimeException, RuntimeException> job) {
+		boolean checked = TLContext.currentUser() != null || !ThreadContext.isSecurityBypassed();
+		return ThreadContext.withSecurityChecks(checked, job);
 	}
 
 	/**

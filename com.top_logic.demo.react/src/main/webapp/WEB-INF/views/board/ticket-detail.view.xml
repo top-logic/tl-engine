@@ -83,6 +83,7 @@
 		<actions>
 			<button>
 				<action class="com.top_logic.layout.view.command.CancelDialogCommand"
+					check-dirty="SELF"
 					image="css:bi bi-x-lg"
 				>
 					<label>

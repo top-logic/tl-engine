@@ -6,7 +6,7 @@
  * window, the header of a section. Never another command, which the next Enter would run.
  */
 import { useCallback, useEffect, useRef } from 'react';
-import { focusIfLost } from './focus-after-remove';
+import { focusIfLostAfterUpdate } from './focus-after-remove';
 
 /** A bar that can take the focus. */
 interface Bar {
@@ -36,7 +36,7 @@ export function isDisplayed(element: Element): boolean {
  * elsewhere, so that a dialog can give the focus back to it, until the user presses on it without it having the focus:
  * a press beside its commands is not to focus it.
  */
-function asFocusTarget(element: HTMLElement): HTMLElement {
+export function asFocusTarget(element: HTMLElement): HTMLElement {
   if (!element.hasAttribute('tabindex')) {
     element.setAttribute('tabindex', '-1');
     element.setAttribute(TAKES_FOCUS_ATTR, '');
@@ -97,13 +97,6 @@ export function barFocusAround(element: Element): () => HTMLElement | null {
   };
 }
 
-/** Hands a lost focus to the given element, once the updates arriving together have rendered. */
-export function focusBarIfLost(target: () => HTMLElement | null): void {
-  setTimeout(() => {
-    focusIfLost(target);
-  }, 0);
-}
-
 /**
  * Hands the focus of a closing menu to the bar around its trigger when the trigger has left the page: the menu closes
  * because its last command is gone, and its trigger goes with it. A focus the menu could give back stays where it is.
@@ -118,6 +111,6 @@ export function useBarFocusOfTrigger(open: boolean, trigger: () => Element | nul
     const element = open ? triggerRef.current() : null;
     if (!element) return undefined;
     const target = barFocusAround(element);
-    return () => focusBarIfLost(() => element.isConnected ? null : target());
+    return () => { focusIfLostAfterUpdate(() => element.isConnected ? null : target()); };
   }, [open]);
 }

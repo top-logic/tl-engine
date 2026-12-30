@@ -23,6 +23,7 @@
 					<declaration file="/WEB-INF/model/TestViewOfferedColumns.model.xml"/>
 					<declaration file="/WEB-INF/model/TestViewRowCommands.model.xml"/>
 					<declaration file="/WEB-INF/model/TestViewTreeHolders.model.xml"/>
+					<declaration file="/WEB-INF/model/TestViewDeleteConstraints.model.xml"/>
 				</declarations>
 			</instance>
 		</config>

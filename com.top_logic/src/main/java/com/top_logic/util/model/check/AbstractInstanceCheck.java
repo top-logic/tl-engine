@@ -7,8 +7,6 @@ package com.top_logic.util.model.check;
 
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.col.Sink;
-import com.top_logic.basic.thread.ThreadContext;
-import com.top_logic.basic.util.ComputationEx2;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.provider.FormerLabel;
@@ -86,8 +84,9 @@ public abstract class AbstractInstanceCheck implements InstanceCheck {
 	 * </p>
 	 */
 	protected final ResKey withLocation(TLObject object, ResKey problem) {
-		boolean visible = asUser(() -> isVisible(object));
-		ResKey message = visible ? asUser(() -> ToConstraintMessage.maskUndiscoverable(problem)) : problem;
+		boolean visible = DiscoverRight.asCurrentUser(() -> isVisible(object));
+		ResKey message =
+			visible ? DiscoverRight.asCurrentUser(() -> ToConstraintMessage.maskUndiscoverable(problem)) : problem;
 		ResKey located = I18NConstants.ERROR_CONSTRAINT_VIOLATED__OBJECT_ATTRIBUTE_MESSAGE.fill(label(object),
 			label(_attribute), withLabels(message));
 		if (!visible) {
@@ -107,15 +106,6 @@ public abstract class AbstractInstanceCheck implements InstanceCheck {
 		return DiscoverRight.isDiscoverable(user, object)
 			&& rights.isAllowed(user, object, _attribute, SimpleBoundCommandGroup.READ)
 			&& rights.isAllowedInitial(user, object, _attribute, SimpleBoundCommandGroup.READ);
-	}
-
-	/**
-	 * Computes the given value with the rights of the current user, for the system without access
-	 * checks.
-	 */
-	private static <T> T asUser(ComputationEx2<T, RuntimeException, RuntimeException> job) {
-		boolean checked = TLContext.currentUser() != null || !ThreadContext.isSecurityBypassed();
-		return ThreadContext.withSecurityChecks(checked, job);
 	}
 
 	/**
@@ -164,7 +154,8 @@ public abstract class AbstractInstanceCheck implements InstanceCheck {
 			String label = MetaLabelProvider.INSTANCE.getLabel(object);
 			if (label == null || label.isEmpty()) {
 				if (object != null) {
-					String former = FormerLabel.get(object, stored -> asUser(() -> DiscoverRight.isDiscoverable(stored)));
+					String former = FormerLabel.get(object,
+						stored -> DiscoverRight.asCurrentUser(() -> DiscoverRight.isDiscoverable(stored)));
 					if (former != null) {
 						return former;
 					}

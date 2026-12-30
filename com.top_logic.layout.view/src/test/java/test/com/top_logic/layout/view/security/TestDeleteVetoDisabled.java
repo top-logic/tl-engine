@@ -16,6 +16,7 @@ import test.com.top_logic.layout.view.model.CommittedModelChanges.ScopedReactCon
 
 import com.top_logic.basic.config.DefaultInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.service.I18NConstants;
 import com.top_logic.knowledge.service.Transaction;
@@ -55,6 +56,10 @@ public class TestDeleteVetoDisabled extends AbstractModelAccessTest {
 	static final String DOCUMENT = TEST_MODULE + "Document";
 
 	static final String CITATION = TEST_MODULE + "Citation";
+
+	static final String FOLDER = TEST_MODULE + "Folder";
+
+	static final String DOCUMENTS = "documents";
 
 	static final String BROKEN = TEST_MODULE + "Broken";
 
@@ -123,6 +128,7 @@ public class TestDeleteVetoDisabled extends AbstractModelAccessTest {
 	 * it.
 	 */
 	public void testMultipleObjects() {
+		becomeUser(_root);
 		TLObject other = newObject(DOCUMENT, "other");
 		assertSame(ExecutableState.EXECUTABLE, _rule.isExecutable(List.of(_document, other)));
 		assertDisabled(LOCKED_REASON, _rule.isExecutable(List.of(_lockedDocument)));
@@ -171,6 +177,40 @@ public class TestDeleteVetoDisabled extends AbstractModelAccessTest {
 			assertTrue("Got: " + state, state.isDisabled());
 			assertEquals(refusedDeletion(_document), state.getI18NReasonKey());
 		}
+	}
+
+	/**
+	 * A deletion refused because of a part deleted together with its container names the part, as far
+	 * as the user may discover it.
+	 */
+	public void testRefusedPart() {
+		TLObject folder = newObject(FOLDER, "folder");
+		update(folder, DOCUMENTS, List.of(_document, _lockedDocument));
+		assertSame("Parts are checked at the commit only.", ExecutableState.EXECUTABLE, _rule.isExecutable(folder));
+
+		becomeUser(_root);
+		assertRefusedPart(_lockedDocument, refusedDeletion(folder));
+		Resources resources = Resources.getInstance();
+		assertEquals("lockedDocument: " + resources.getString(ResKey.internalCreate(LOCKED_REASON)),
+			resources.getString(refusedDeletion(folder)));
+		assertEquals("A single object is not named, also if it is stored in a reference.", LOCKED_REASON,
+			refusedDeletion(_lockedDocument).getKey());
+
+		becomeUser(_roleless);
+		assertRefusedPart(com.top_logic.model.annotate.util.I18NConstants.MASKED_OBJECT, refusedDeletion(folder));
+		ThreadContext.withoutSecurityChecks(() -> {
+			assertRefusedPart(com.top_logic.model.annotate.util.I18NConstants.MASKED_OBJECT, refusedDeletion(folder));
+			return null;
+		});
+		assertEquals("The disabled command does not name it either.",
+			com.top_logic.model.annotate.util.I18NConstants.MASKED_OBJECT,
+			_rule.isExecutable(List.of(_document, _lockedDocument)).getI18NReasonKey().arguments()[0]);
+	}
+
+	private static void assertRefusedPart(Object expectedName, ResKey reason) {
+		assertEquals("Got: " + reason, 2, reason.arguments().length);
+		assertEquals(expectedName, reason.arguments()[0]);
+		assertEquals(LOCKED_REASON, ((ResKey) reason.arguments()[1]).getKey());
 	}
 
 	/**

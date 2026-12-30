@@ -68,10 +68,6 @@ import com.top_logic.util.error.TopLogicException;
  */
 public class TestDeleteVetoRows extends AbstractModelAccessTest {
 
-	private static final String FOLDER = TEST_MODULE + "Folder";
-
-	private static final String DOCUMENTS = "documents";
-
 	/** Channel holding the object of the form. */
 	private static final String FOLDER_CHANNEL = "folder";
 

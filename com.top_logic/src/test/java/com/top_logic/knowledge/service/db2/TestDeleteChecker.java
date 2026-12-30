@@ -126,14 +126,25 @@ public class TestDeleteChecker extends TestCase {
 		assertVeto(null, new Obj(null).vetoing(), new Obj(deletedType).vetoing());
 	}
 
-	/** The first refusal decides, and the constraints of a type are created once for all objects. */
+	/**
+	 * The first refusal decides, the reason names its object, and the constraints of a type are created
+	 * once for all objects.
+	 */
 	public void testMultipleObjects() {
-		assertVeto(OBJECT_VETO, new Obj(_base), new Obj(_inheriting), new Obj(_base).vetoing(),
-			new Obj(_base).violating(BASE_VETO));
+		Obj vetoing = new Obj(_base).vetoing();
+		assertVeto(I18NConstants.ERROR_DELETE_REFUSED__OBJECT_REASON.fill(vetoing, OBJECT_VETO), new Obj(_base),
+			new Obj(_inheriting), vetoing, new Obj(_base).violating(BASE_VETO));
+		assertVeto(I18NConstants.ERROR_DELETE_REFUSED__OBJECT_REASON.fill(vetoing, OBJECT_VETO), vetoing,
+			new Obj(_base));
 
 		BaseConstraint._instances = 0;
 		DeleteVetoDisabledRule.deletability(List.of(new Obj(_base), new Obj(_inheriting), new Obj(_base)));
 		assertEquals(1, BaseConstraint._instances);
+	}
+
+	/** Something without a type - a link deleted with the object - is no further object to the user. */
+	public void testSingleObjectWithLinks() {
+		assertVeto(OBJECT_VETO, new Obj(null), new Obj(_base).vetoing(), new Obj(null));
 	}
 
 	/** A checker used for single objects creates the constraints of a type once, when it is needed. */

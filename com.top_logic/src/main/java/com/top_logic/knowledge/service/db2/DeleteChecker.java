@@ -18,6 +18,7 @@ import java.util.function.Function;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.model.ModelKind;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
@@ -25,6 +26,10 @@ import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLType;
 import com.top_logic.model.access.DeleteConstraint;
 import com.top_logic.model.annotate.persistency.TLDeleteConstraints;
+import com.top_logic.model.annotate.util.ToConstraintMessage;
+import com.top_logic.model.security.DiscoverRight;
+import com.top_logic.model.security.SecurityConfigurationService;
+import com.top_logic.tool.execution.I18NConstants;
 import com.top_logic.util.error.TopLogicException;
 
 /**
@@ -138,16 +143,64 @@ public class DeleteChecker {
 	 * Searches the objects passed to the constructor for one that must not be deleted.
 	 *
 	 * @return The reason why the first such object must not be deleted, {@link Optional#empty()} if
-	 *         all of them can be deleted.
+	 *         all of them can be deleted. Among several objects, the reason
+	 *         {@link #namedVeto(TLObject, ResKey) names} the object. A link that is deleted together
+	 *         with an object using it is no further object.
 	 */
 	public Optional<ResKey> findVeto() {
 		for (TLObject deleted : _deletions) {
 			Optional<ResKey> veto = findVeto(deleted);
 			if (veto.isPresent()) {
-				return veto;
+				return hasSeveralObjects() ? Optional.of(namedVeto(deleted, veto.get())) : veto;
 			}
 		}
 		return Optional.empty();
+	}
+
+	private boolean hasSeveralObjects() {
+		int objects = 0;
+		for (TLObject deleted : _deletions) {
+			if (checkedType(deleted) != null && ++objects > 1) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * The given reason with the name of the object it is about, for the refusal of a deletion of
+	 * several objects.
+	 *
+	 * <p>
+	 * An object that the current user may not discover is replaced by a placeholder, also while the
+	 * security checks are switched off.
+	 * </p>
+	 *
+	 * @param object
+	 *        The object that must not be deleted.
+	 * @param veto
+	 *        The reason, see {@link #findVeto(TLObject)}.
+	 */
+	public static ResKey namedVeto(TLObject object, ResKey veto) {
+		ResKey named = I18NConstants.ERROR_DELETE_REFUSED__OBJECT_REASON.fill(object, veto);
+		if (!SecurityConfigurationService.Module.INSTANCE.isActive()) {
+			// Without the service, there are no access rights to respect.
+			return named;
+		}
+		KnowledgeItem item = object.tTransient() ? null : object.tHandle();
+		if (item != null) {
+			// The deletion has already cleared references the access rights may depend on.
+			ResKey masked = item.getKnowledgeBase()
+				.withoutModifications(() -> object.tValid() ? maskForUser(named) : null);
+			if (masked != null) {
+				return masked;
+			}
+		}
+		return maskForUser(named);
+	}
+
+	private static ResKey maskForUser(ResKey message) {
+		return DiscoverRight.asCurrentUser(() -> ToConstraintMessage.maskUndiscoverable(message));
 	}
 
 	/**

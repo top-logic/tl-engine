@@ -7,6 +7,7 @@ package com.top_logic.layout.view.form;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
 import com.top_logic.layout.basic.ThemeImage;
@@ -33,6 +34,9 @@ final class RowSetCommandModel implements CommandModel {
 	private final Supplier<ExecutableState> _state;
 
 	private final ButtonAction _action;
+
+	/** Whether the setting the command switches is on, {@code null} for a command switching none. */
+	private BooleanSupplier _active;
 
 	private final List<Runnable> _stateChangeListeners = new ArrayList<>();
 
@@ -82,6 +86,16 @@ final class RowSetCommandModel implements CommandModel {
 	}
 
 	/**
+	 * Makes the command {@link #isToggle() switch a setting} on and off.
+	 *
+	 * @param active
+	 *        Whether the setting is on, see {@link #isActive()}.
+	 */
+	void setToggle(BooleanSupplier active) {
+		_active = active;
+	}
+
+	/**
 	 * Notifies the listeners that the {@link #getExecutableState() state} may have changed.
 	 */
 	void fireStateChanged() {
@@ -124,6 +138,16 @@ final class RowSetCommandModel implements CommandModel {
 	@Override
 	public boolean isVisible() {
 		return !getExecutableState().isHidden();
+	}
+
+	@Override
+	public boolean isToggle() {
+		return _active != null;
+	}
+
+	@Override
+	public boolean isActive() {
+		return _active != null && _active.getAsBoolean();
 	}
 
 	@Override

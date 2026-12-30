@@ -213,11 +213,15 @@ describe('TLButton as MUI Button', () => {
 
     const button = screen.getByRole('button', { name: 'Speichern' });
     expect(button).toHaveProperty('disabled', true);
-    // MUI turns off pointer events on a disabled button; the click is dispatched anyway.
-    await userEvent.setup({ pointerEventsCheck: 0 }).click(button);
+    await userEvent.click(button);
     await settle();
 
     expect(sent).not.toHaveBeenCalled();
+  });
+
+  it('takes the pointer while disabled to show its tooltip', () => {
+    mountButton({ label: 'Speichern', disabled: true, tooltip: 'Nichts zu speichern.' });
+    expect(getComputedStyle(screen.getByRole('button', { name: 'Speichern' })).pointerEvents).toBe('auto');
   });
 
   it('declines its keyboard gesture while hidden', async () => {
@@ -357,6 +361,14 @@ describe('the MUI button part', () => {
     expect(anchor.hasAttribute('href')).toBe(false);
     expect(anchor.getAttribute('aria-disabled')).toBe('true');
     expect(anchor.getAttribute('aria-label')).toBe('Öffnen');
+  });
+
+  it('drops the press of a disabled link', () => {
+    const press = vi.fn();
+    render(<MuiButtonAdapter label="Öffnen" display="label-only" appearance="ghost" href={LINK_ADDRESS} disabled onClick={press} />);
+
+    document.querySelector('a')!.click();
+    expect(press).not.toHaveBeenCalled();
   });
 
   it('draws no TopLogic button classes', () => {

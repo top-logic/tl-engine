@@ -28,6 +28,7 @@ import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.common.ReactTextControl;
 import com.top_logic.layout.react.control.tree.ActivateNodeArguments;
+import com.top_logic.layout.react.control.tree.ExpandNodeArguments;
 import com.top_logic.layout.react.control.tree.ReactTreeControl;
 import com.top_logic.layout.react.control.identity.ProjectionMode;
 import com.top_logic.layout.react.control.tree.SelectNodeArguments;
@@ -321,6 +322,72 @@ public class TestReactTreeControlSelection extends TestCase {
 		lockedObjects.addAll(List.of(A, B));
 		_treeControl.dropLockedNodes();
 		assertEquals(List.of(Set.of(node(C))), _selections);
+	}
+
+	/**
+	 * Tests that a selected node keeps its id while its parent is collapsed, so that the client
+	 * recognizes it when it is displayed again, and that no command reaches it meanwhile.
+	 */
+	public void testSelectedNodeKeepsItsIdWhileHidden() {
+		buildNested();
+		String a1 = displayedIds().get(1);
+		String a2 = displayedIds().get(2);
+		select(a1);
+		Object selected = _selectionModel.getSelection().iterator().next();
+
+		expand(false);
+		assertNull("The node is not displayed.", _treeControl.objectIdentities().objectOf(a1));
+		select(a1);
+		assertEquals(Set.of(selected), _selectionModel.getSelection());
+
+		expand(true);
+		assertEquals(a1, displayedIds().get(1));
+		assertFalse("Only the selected node keeps its id.", a2.equals(displayedIds().get(2)));
+	}
+
+	/**
+	 * Tests that a node given up as the selection while it is hidden has another id when it is
+	 * displayed again.
+	 */
+	public void testNodeDeselectedWhileHiddenLosesItsId() {
+		buildNested();
+		String a1 = displayedIds().get(1);
+		select(a1);
+		Object selected = _selectionModel.getSelection().iterator().next();
+
+		expand(false);
+		select(displayedIds().get(1));
+		_selectionModel.setSelection(Set.of(selected));
+		expand(true);
+
+		assertFalse(a1.equals(displayedIds().get(1)));
+	}
+
+	/** Builds a tree whose first node is expanded and has two children. */
+	private void buildNested() {
+		_children.put(A, List.of("a1", "a2"));
+		build(false);
+		expand(true);
+	}
+
+	/** Expands or collapses the first node. */
+	private void expand(boolean expanded) {
+		_treeControl.executeCommand(
+			expanded ? ReactTreeControl.EXPAND_COMMAND : ReactTreeControl.COLLAPSE_COMMAND,
+			Map.of(ExpandNodeArguments.NODE_ID, displayedIds().get(0)));
+	}
+
+	private void select(String id) {
+		_treeControl.executeCommand(ReactTreeControl.SELECT_COMMAND, Map.of(SelectNodeArguments.NODE_ID, id));
+	}
+
+	/** The ids of the displayed nodes, in display order. */
+	private List<String> displayedIds() {
+		List<String> result = new ArrayList<>();
+		for (Object node : (List<?>) state().get(ReactTreeControl.NODES)) {
+			result.add((String) ((Map<?, ?>) node).get(ReactTreeControl.NODE_ID));
+		}
+		return result;
 	}
 
 	/**

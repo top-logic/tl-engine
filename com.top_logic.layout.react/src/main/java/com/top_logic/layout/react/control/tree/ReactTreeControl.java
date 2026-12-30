@@ -282,9 +282,15 @@ public class ReactTreeControl extends ReactControl implements DragSourceControl,
 
 	/**
 	 * Ids of the displayed nodes, the {@link #NODE_ID} the client sends back with a gesture on a
-	 * node; a node keeps its id while it is displayed.
+	 * node; a node keeps its id while it is displayed or among the {@link #_hiddenSelection}.
 	 */
 	private final ObjectIdIndex _nodeIds = new ObjectIdIndex(() -> getReactContext().allocateId());
+
+	/**
+	 * The nodes that were displayed as selected, are still selected, and are not displayed now. They
+	 * keep their ids, by which the client recognizes a node displayed again.
+	 */
+	private Set<Object> _hiddenSelection = new LinkedHashSet<>();
 
 	/** @see #objectIdentities() */
 	private final ObjectIdentities _identities = new NodeIdentities();
@@ -581,10 +587,24 @@ public class ReactTreeControl extends ReactControl implements DragSourceControl,
 				control.cleanupTree();
 			}
 		}
-		// Nodes no longer displayed lose their ids.
-		_nodeIds.setObjects(newVisibleNodes);
+		_hiddenSelection = hiddenSelection(newVisibleNodes);
+		// Other nodes no longer displayed lose their ids.
+		List<Object> identified = new ArrayList<>(newVisibleNodes);
+		identified.addAll(_hiddenSelection);
+		_nodeIds.setObjects(identified);
 
 		putState(NODES, nodeStates);
+	}
+
+	/** The new value of {@link #_hiddenSelection} when the given nodes are displayed. */
+	private Set<Object> hiddenSelection(Set<Object> visibleNodes) {
+		Set<Object> result = new LinkedHashSet<>();
+		for (Object node : _selectionModel.getSelection()) {
+			if (_nodeIds.contains(node) && !visibleNodes.contains(node)) {
+				result.add(node);
+			}
+		}
+		return result;
 	}
 
 	private void addChildStates(List<Map<String, Object>> nodeStates, Object parent, int depth,
@@ -736,7 +756,8 @@ public class ReactTreeControl extends ReactControl implements DragSourceControl,
 	 * The displayed node with the given id, {@code null} if no displayed node has it.
 	 */
 	private Object findNodeById(String nodeId) {
-		return nodeId == null ? null : _nodeIds.objectOf(nodeId);
+		Object node = nodeId == null ? null : _nodeIds.objectOf(nodeId);
+		return _hiddenSelection.contains(node) ? null : node;
 	}
 
 	/**

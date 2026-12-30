@@ -133,21 +133,21 @@ const TLTreeView: React.FC<TLCellProps> = ({ controlId }) => {
   React.useEffect(() => (draggedNode ? onDragEnd(() => setDraggedNode(null)) : undefined), [draggedNode]);
 
   // Where the keyboard navigation continues.
-  const { index: cursorIndex, gap: cursorGap } = useTreeCursor(nodes, cursorNodeId);
+  const { index: cursorIndex, gap: cursorGap, newlySelected } = useTreeCursor(nodes, cursorNodeId);
 
   // Scroll the selected node into view when the selection changes (e.g. set externally by the
   // "select view" picker). block:'nearest' scrolls minimally, so it is a no-op when the node is
-  // already visible (normal clicks).
-  const selectedNodeId = nodes.find(n => n.selected)?.id ?? null;
+  // already visible (normal clicks). A selected node displayed again, because its parent is expanded,
+  // is no change of the selection: the tree stays where it is.
   React.useEffect(() => {
-    if (selectedNodeId == null) {
+    if (newlySelected == null) {
       return;
     }
     const selectedEl = listRef.current?.querySelector('[role="treeitem"][aria-selected="true"]');
     if (selectedEl) {
       selectedEl.scrollIntoView({ block: 'nearest' });
     }
-  }, [selectedNodeId]);
+  }, [newlySelected]);
 
   // Keep the node carrying the keyboard cursor visible as the navigation keys move it.
   // block:'nearest' scrolls minimally, so it is a no-op for a node that is on screen anyway.

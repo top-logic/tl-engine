@@ -20,12 +20,25 @@ export interface CursorPlace {
    * node that moved up into the gap, up at the node before.
    */
   gap: number;
+
+  /** The ID of the node carrying the cursor or, with a gap, of the one that has left it. */
+  id: string | null;
+}
+
+/** What the nodes displayed now mean for the keyboard navigation. */
+export interface TreeCursor extends CursorPlace {
+  /**
+   * The ID of the first selected node if it has been selected since the nodes were displayed last,
+   * `null` otherwise. A node displayed again that was selected when it was hidden is none.
+   */
+  newlySelected: string | null;
 }
 
 /** The nodes as displayed last, with the place of the cursor among them. */
 interface Displayed {
   ids: string[];
-  selected: string[];
+  /** The selected nodes, and the ones that were selected when they were hidden. */
+  selected: ReadonlySet<string>;
   place: CursorPlace;
 }
 
@@ -38,41 +51,49 @@ function locate(nodes: readonly CursorNode[], cursorId: string | null, displayed
   const at = (id: string | undefined) => nodes.findIndex(node => node.id === id);
   const cursor = cursorId === null ? -1 : at(cursorId);
   if (cursor >= 0) {
-    return { index: cursor, gap: -1 };
+    return { index: cursor, gap: -1, id: cursorId };
   }
   const isPlaced = displayed !== null && (displayed.place.index >= 0 || displayed.place.gap >= 0);
-  if (!isPlaced || selectedIds(nodes).some(id => !displayed.selected.includes(id))) {
-    return { index: nodes.findIndex(node => node.selected), gap: -1 };
+  if (!isPlaced || selectedIds(nodes).some(id => !displayed.selected.has(id))) {
+    const selected = nodes.findIndex(node => node.selected);
+    return { index: selected, gap: -1, id: selected < 0 ? null : nodes[selected].id };
   }
   const { ids, place } = displayed;
-  if (place.index >= 0) {
-    const same = at(ids[place.index]);
-    if (same >= 0) {
-      return { index: same, gap: -1 };
-    }
+  const { id } = place;
+  const same = id === null ? -1 : at(id);
+  if (same >= 0) {
+    return { index: same, gap: -1, id };
   }
   const former = place.index >= 0 ? place.index : place.gap;
   for (let n = former; n < ids.length; n++) {
     const behind = at(ids[n]);
-    if (behind >= 0) return { index: -1, gap: behind };
+    if (behind >= 0) return { index: -1, gap: behind, id };
   }
   for (let n = former - 1; n >= 0; n--) {
     const before = at(ids[n]);
-    if (before >= 0) return { index: -1, gap: before + 1 };
+    if (before >= 0) return { index: -1, gap: before + 1, id };
   }
-  return { index: -1, gap: 0 };
+  return { index: -1, gap: 0, id };
 }
 
 /**
  * The place of the keyboard cursor of a tree: the node with the given ID; without one, the selected
  * node, so that the keys take up a selection made elsewhere. When the node leaves the tree - it is
- * deleted, or its parent is collapsed -, the place is the gap it leaves, until another node is selected.
+ * deleted, or its parent is collapsed -, the place is the gap it leaves, until another node is selected or
+ * the node is displayed again.
  */
-export function useTreeCursor(nodes: readonly CursorNode[], cursorId: string | null): CursorPlace {
+export function useTreeCursor(nodes: readonly CursorNode[], cursorId: string | null): TreeCursor {
   const displayedRef = React.useRef<Displayed | null>(null);
-  const place = React.useMemo(() => locate(nodes, cursorId, displayedRef.current), [nodes, cursorId]);
+  const cursor = React.useMemo(() => {
+    const first = nodes.find(node => node.selected)?.id ?? null;
+    const known = first !== null && displayedRef.current?.selected.has(first);
+    return { ...locate(nodes, cursorId, displayedRef.current), newlySelected: known ? null : first };
+  }, [nodes, cursorId]);
   React.useEffect(() => {
-    displayedRef.current = { ids: nodes.map(node => node.id), selected: selectedIds(nodes), place };
-  }, [nodes, place]);
-  return place;
+    const ids = nodes.map(node => node.id);
+    const visible = new Set(ids);
+    const hidden = [...displayedRef.current?.selected ?? []].filter(id => !visible.has(id));
+    displayedRef.current = { ids, selected: new Set([...selectedIds(nodes), ...hidden]), place: cursor };
+  }, [nodes, cursor]);
+  return cursor;
 }

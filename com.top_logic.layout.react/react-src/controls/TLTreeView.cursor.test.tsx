@@ -156,3 +156,53 @@ describe('the arrow keys after the node carrying the cursor is deleted', () => {
     expect(cursor()).toBe('b');
   });
 });
+
+describe('a selected node whose parent is collapsed and expanded again', () => {
+  it.each(['single', 'multi'])('has the cursor again in a tree of selection mode %s', (mode) => {
+    const others = mode === 'multi' ? ['c'] : [];
+    // Selected elsewhere, not by a gesture on the tree.
+    mountTree(['a', 'b', 'b1', 'c'], ['b1', ...others], mode);
+    expect(cursor()).toBe('b1');
+    show(['a', 'b', 'c'], others);
+    expect(cursor()).toBeNull();
+
+    show(['a', 'b', 'b1', 'c'], ['b1', ...others]);
+    expect(cursor()).toBe('b1');
+  });
+
+  it('has the cursor again while another node before it stays selected', () => {
+    mountTree(['a', 'b', 'b1'], ['a'], 'multi');
+    click('b1');
+    show(['a', 'b', 'b1'], ['a', 'b1']);
+    show(['a', 'b'], ['a']);
+    show(['a', 'b', 'b1'], ['a', 'b1']);
+    expect(cursor()).toBe('b1');
+  });
+
+  it('does not take the cursor back after the user has moved on', () => {
+    mountTree(['b', 'b1', 'c'], ['b1'], 'multi');
+    show(['b', 'c']);
+    press('ArrowDown');
+    expect(cursor()).toBe('c');
+
+    show(['b', 'b1', 'c'], ['b1']);
+    expect(cursor()).toBe('c');
+  });
+
+  it('is not scrolled to, while a node selected afterwards is', () => {
+    mountTree(['b', 'b1', 'c', 'd'], ['b1']);
+    const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView');
+    try {
+      show(['b', 'c', 'd']);
+      show(['b', 'b1', 'c', 'd'], ['b1']);
+      expect(scrolled).not.toHaveBeenCalled();
+
+      show(['b', 'b1', 'c', 'd'], ['d']);
+      expect(scrolled).toHaveBeenCalledTimes(1);
+      show(['b', 'b1', 'c', 'd'], ['b1']);
+      expect(scrolled).toHaveBeenCalledTimes(2);
+    } finally {
+      scrolled.mockRestore();
+    }
+  });
+});

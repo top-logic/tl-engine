@@ -27,9 +27,11 @@ import com.top_logic.ai.chat.view.AbstractChatFilesTest;
 import com.top_logic.ai.chat.view.ChatControl;
 import com.top_logic.ai.core.agent.StopReason;
 import com.top_logic.ai.core.agent.event.AgentEvent;
+import com.top_logic.ai.chat.view.ChatSessionIds;
 import com.top_logic.ai.core.agent.event.AgentEventListener;
 import com.top_logic.ai.core.cost.RunCosts;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
+import com.top_logic.ai.core.execution.ScriptDeletion;
 import com.top_logic.ai.core.execution.model.AgentExecution;
 import com.top_logic.ai.core.execution.model.AgentFile;
 import com.top_logic.ai.core.execution.model.ExecutionStatus;
@@ -197,7 +199,7 @@ public class TestWaitingRun extends AbstractChatFilesTest {
 	public void testStopByTheMarker() throws Exception {
 		try (BusyWorker worker = new BusyWorker()) {
 			AgentExecution waiting = sendWaiting();
-			assertEquals(1, AgentExecutionStore.getInstance().cancelRunningExecutions(_chat));
+			assertTrue(AgentExecutionStore.getInstance().requestCancel(waiting));
 			awaitIdle();
 			worker.assertBusy();
 			assertStopped(waiting);
@@ -254,6 +256,26 @@ public class TestWaitingRun extends AbstractChatFilesTest {
 		}
 		assertEquals(files, allFiles());
 		assertEquals(0, _requests.size());
+	}
+
+	/** The same for a chat deleted past the store, e.g. with TL-Script: the run finds its record gone. */
+	public void testDeletePastTheStore() throws Exception {
+		try (BusyWorker worker = new BusyWorker()) {
+			AgentExecution waiting = sendWaiting();
+			AgentFile file = _chat.getFiles().get(0);
+			ConversationRuntime runtime = runtime();
+
+			String chatId = ChatSessionIds.idOf(_chat);
+			ScriptDeletion.delete(_chat);
+			awaitIdle(runtime);
+			worker.assertBusy();
+			HistoryUtils.updateSessionRevision();
+			assertNull("The chat is still in memory.", ConversationRuntimes.find(chatId));
+
+			assertFalse(waiting.tValid());
+			assertFalse(file.tValid());
+		}
+		assertEquals("Nothing starts once the worker is free.", 0, _requests.size());
 	}
 
 	/**

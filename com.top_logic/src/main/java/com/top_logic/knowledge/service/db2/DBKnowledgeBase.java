@@ -5871,13 +5871,32 @@ public class DBKnowledgeBase extends AbstractKnowledgeBase
 	@CalledByReflection
 	private void clearCacheForTests() {
 		for (DBObjectKey key : cache.keySet()) {
-			java.lang.ref.Reference<KnowledgeItemInternal> reference = key.getReference();
-			if (reference instanceof IDReference) {
-				((IDReference) reference).destroy();
-			}
-			key.updateReference(null);
+			dropReference(key);
 		}
 		cache.clear();
+	}
+
+	/**
+	 * Method called by reflection from tests to remove a single object from the cache.
+	 * 
+	 * @see "test.com.top_logic.KBTestUtils#removeFromCache(KnowledgeBase, Collection)"
+	 */
+	@CalledByReflection
+	private void removeFromCacheForTests(ObjectKey objectKey) {
+		KnowledgeItem item = resolveCachedObjectKey(objectKey);
+		if (item != null) {
+			DBObjectKey key = (DBObjectKey) item.tId();
+			dropReference(key);
+			cache.remove(key);
+		}
+	}
+
+	private static void dropReference(DBObjectKey key) {
+		java.lang.ref.Reference<KnowledgeItemInternal> reference = key.getReference();
+		if (reference instanceof IDReference) {
+			((IDReference) reference).destroy();
+		}
+		key.updateReference(null);
 	}
 
 	/**

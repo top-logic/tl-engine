@@ -1191,12 +1191,16 @@ reason). The reason of a row from a role rule is the *number* of the rule.
 - **Recomputing changed rules.** When the rules are loaded (at startup, after a refresh request of
   a contributor), the loaded rules are compared with the stored hashes. The rows of a new rule and
   of a rule whose definition changed are computed for all objects of its type, the rows of a rule
-  that no longer exists are deleted. Inheritance rules deriving their role from the role of such a
-  rule are computed again, too. The rows of all other rules stay untouched. The new rules, these
-  changes and the new hashes take effect in one commit of the knowledge base, which also increments
-  the *generation* of the storage (global property `roleRules.generation`). Commits of the
-  knowledge base run one after the other across all cluster nodes, so a commit before it updates
-  the rows with the former rules, a commit after it with the new rules.
+  that no longer exists are deleted, also if the role of the rule was deleted before, e.g. by a
+  startup action of a migration. A row whose role, group or object no longer exists grants nothing,
+  and the effective access does not show it. A commit updating the rows of a rule on an object
+  deletes those of groups that no longer exist. Inheritance rules deriving their role from the role
+  of a new, changed or deleted rule are computed again, too. The rows of all other rules stay
+  untouched. The new rules, these changes and the new hashes take effect in one commit of the
+  knowledge base, which also increments the *generation* of the storage (global property
+  `roleRules.generation`). Commits of the knowledge base run one after the other across all cluster
+  nodes, so a commit before it updates the rows with the former rules, a commit after it with the
+  new rules.
 - **Cluster.** Every commit compares the stored generation with the generation of the rules its
   node has loaded, before it computes its changes of the storage. If another node has changed the
   generation, the commit first loads the rules (configured and contributed) and continues with

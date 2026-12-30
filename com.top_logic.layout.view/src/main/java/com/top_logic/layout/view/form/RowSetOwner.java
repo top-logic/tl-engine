@@ -17,7 +17,7 @@ import com.top_logic.model.TLObject;
  * The owner is the object of a form ({@link #ofForm(FormModel)}) - a composition table within a
  * form, or within the fields of an object a reference of the form's object points to, whose rows
  * are saved with the form -, a table that edits its rows itself
- * ({@link #ofTable(Runnable, Runnable, Runnable, RightsRecheck)}) - a row-editing table without a form,
+ * ({@link #ofTable(Runnable, Runnable, Runnable, RightsRecheck, EditLocks)}) - a row-editing table without a form,
  * which saves each row
  * on its own -, or a row of a row set edited by one of these ({@link #ofRow(RowSetOwner, TLObject)})
  * - the parts of a composition of a table row, edited in a dialog on a level of its own, see
@@ -101,6 +101,16 @@ public interface RowSetOwner {
 	 * are displayed.
 	 */
 	RightsRecheck rights();
+
+	/**
+	 * The locks of the edit of the rows. A dialog opened from a cell of a row locks the further objects
+	 * it edits with them, see {@link FormControl#setParentLevel(EditLevel, RowSetOwner)}.
+	 *
+	 * @return {@code null} for an owner that locks nothing.
+	 */
+	default EditLocks locks() {
+		return null;
+	}
 
 	/**
 	 * Lets the given participant take part in the validation and the save of the owner.
@@ -191,6 +201,11 @@ public interface RowSetOwner {
 			}
 
 			@Override
+			public EditLocks locks() {
+				return form.locks();
+			}
+
+			@Override
 			public void join(FormParticipant participant) {
 				form.registerParticipant(participant);
 			}
@@ -235,9 +250,11 @@ public interface RowSetOwner {
 	 * @param rights
 	 *        The checks of the rights the edit of the rows depends on, which the table runs after each
 	 *        commit.
+	 * @param locks
+	 *        The locks of the edited row.
 	 */
 	static RowSetOwner ofTable(Runnable dirtyChanged, Runnable validityChanged, Runnable inputLost,
-			RightsRecheck rights) {
+			RightsRecheck rights, EditLocks locks) {
 		FormValidationModel validation = new FormValidationModel(AttributeModeTracker::isInputPermitted);
 		ValueListenerDispatch dispatch = new ValueListenerDispatch();
 		return new RowSetOwner() {
@@ -264,6 +281,11 @@ public interface RowSetOwner {
 			@Override
 			public RightsRecheck rights() {
 				return rights;
+			}
+
+			@Override
+			public EditLocks locks() {
+				return locks;
 			}
 
 			@Override
@@ -329,6 +351,11 @@ public interface RowSetOwner {
 			@Override
 			public RightsRecheck rights() {
 				return rowsOwner.rights();
+			}
+
+			@Override
+			public EditLocks locks() {
+				return rowsOwner.locks();
 			}
 
 			@Override

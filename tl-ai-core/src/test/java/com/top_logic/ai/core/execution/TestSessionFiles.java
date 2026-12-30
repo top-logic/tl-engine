@@ -396,7 +396,7 @@ public class TestSessionFiles extends BasicTestCase {
 		HistoryUtils.updateSessionRevision();
 		assertFalse(_store.isCancelRequested(run));
 
-		assertEquals(1, _store.cancelRunningExecutions(session));
+		assertTrue(_store.requestCancel(run));
 		assertTrue(_store.isCancelRequested(run));
 
 		AgentSession deleted = session();

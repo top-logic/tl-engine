@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Removes the attribute tl.ai.execution:AgentSession#status with its values and the classifier
+	tl.ai.execution:SessionKind#SCHEDULED (Ticket #30802).
+	
+	A stored session of the kind SCHEDULED becomes a CHAT, in all revisions: The run a schedule
+	starts for an account is part of the chat history of this account.
+-->
+<migration config:interface="com.top_logic.knowledge.service.migration.MigrationConfig"
+	xmlns:config="http://www.top-logic.com/ns/config/6.0"
+>
+	<version name="Ticket_30802_remove_session_status"
+		module="tl-ai-core"
+	/>
+	<dependencies>
+		<dependency name="Ticket_30973_Generic_type_of_stored_layouts"
+			module="tl"
+		/>
+		<dependency name="Ticket_30712_fulltext_relevant"
+			module="tl-element"
+		/>
+		<dependency name="Ticket_30712_fulltext_relevant"
+			module="tl-model-search"
+		/>
+		<dependency name="Ticket_27736_Upgrade_layout"
+			module="tl-monitoring"
+		/>
+		<dependency name="Ticket_30712_delete_reindexing"
+			module="tl-layout-view"
+		/>
+		<dependency name="Ticket_30084_direct_script_annotations"
+			module="tl-contact"
+		/>
+		<dependency name="Ticket_30712_fulltext_relevant"
+			module="tl-security-auth-pac4j"
+		/>
+		<dependency name="Ticket_29715_binary_inline"
+			module="tl-model-wysiwyg"
+		/>
+		<dependency name="Ticket_30802_session_compositions"
+			module="tl-ai-core"
+		/>
+	</dependencies>
+	<processors>
+		<exchange-model-refs>
+			<association-update
+				reference="tl.ai.execution:AgentSession#kind"
+				table="hasWrapperAttValue"
+			/>
+			<model-refs>
+				<model-ref
+					source="tl.ai.execution:SessionKind#SCHEDULED"
+					target="tl.ai.execution:SessionKind#CHAT"
+				/>
+			</model-refs>
+		</exchange-model-refs>
+		<delete-property name="tl.ai.execution:SessionKind#SCHEDULED"/>
+
+		<delete-property name="tl.ai.execution:AgentSession#status"/>
+		<drop-column
+			column="status"
+			table="AgentSession"
+		/>
+		<update-annotations name="tl.ai.execution:AgentSession">
+			<annotations>
+				<table name="AgentSession"/>
+				<id-column value="displayName"/>
+				<main-properties properties="title,kind,lastUpdated"/>
+			</annotations>
+		</update-annotations>
+	</processors>
+</migration>

@@ -93,7 +93,8 @@ public class ExchangeModelReferences extends AbstractConfiguredInstance<Exchange
 		 * 
 		 * <p>
 		 * The key is the qualified name of the original model element and the value is the
-		 * qualified name of the model element that should be assigned instead.
+		 * qualified name of the model element that should be assigned instead. An original model
+		 * element that does not exist (any more) is skipped.
 		 * </p>
 		 */
 		@Name("model-refs")
@@ -208,10 +209,21 @@ public class ExchangeModelReferences extends AbstractConfiguredInstance<Exchange
 				String source = mapping.getKey();
 				String target = mapping.getValue();
 
-				BranchIdType sourceId = util.getModelPartOrFail(connection, TLContext.TRUNK_ID, source);
+				BranchIdType sourceId;
+				try {
+					sourceId = util.getModelPartOrFail(connection, TLContext.TRUNK_ID, source);
+				} catch (MigrationException ex) {
+					log.info("No model element '" + source + "' whose references could be exchanged at "
+						+ config.location() + ": " + ex.getMessage(), Log.WARN);
+					continue;
+				}
 				BranchIdType targetId = util.getModelPartOrFail(connection, TLContext.TRUNK_ID, target);
 
 				modelMapping.put(sourceId.getID(), targetId.getID());
+			}
+
+			if (modelMapping.isEmpty()) {
+				return;
 			}
 
 			TLID nullId = IdentifierUtil.nullIdForMandatoryDatabaseColumns();
@@ -327,10 +339,9 @@ public class ExchangeModelReferences extends AbstractConfiguredInstance<Exchange
 
 					select.setResultSetConfiguration(ResultSet.TYPE_FORWARD_ONLY, ResultSet.CONCUR_UPDATABLE);
 					updates = select.executeUpdate(connection);
-					String refName = associationUpdate.getReference().getTypeName() + "#"
-						+ associationUpdate.getReference().getPartName();
-					log.info(
-						"Updated " + updates + " model references '" + refName + "' in table '" + tableName + "'.");
+					log.info("Updated " + updates + " model references"
+						+ (reference == null ? "" : " '" + reference.getName() + "'") + " in table '" + tableName
+						+ "'.");
 				}
 			}
 		} catch (SQLException | MigrationException ex) {

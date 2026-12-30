@@ -666,6 +666,39 @@ public class TestReferenceColumnAdaption extends AbstractColumnAdaptionTest {
 		assertStored();
 	}
 
+	/**
+	 * The parts of an object of a deleted type are deleted, a part that belongs to another container
+	 * now loses its former one with the reference and the position.
+	 */
+	public void testDeleteTypeOfContainer() throws Exception {
+		start(model(types(ON)));
+		ObjectId item = create("item", "Item", Map.of());
+		ObjectId deleted = create("deleted", "Special", Map.of());
+		ObjectId part = part("part");
+		ObjectId moved = part("moved");
+		set(deleted, "list", objects(part, moved));
+		inTransaction(() -> {
+			current(deleted).tUpdateByName("list", objects(part));
+			current(item).tUpdateByName("list", objects(moved));
+		});
+		_objects.remove(deleted);
+		_objects.remove(part);
+
+		start(model(any(), items(ON), part()), "<delete-class name=\"" + type("Special") + "\" type-table=\""
+			+ subTable(_id) + "\"/>");
+
+		assertNull(current(part));
+		assertEquals(current(item), current(moved).tContainer());
+		String parts = otherTable();
+		String container = part(parts, InlineReferenceDerivation.CONTAINER, ReferencePart.name);
+		assertEquals(List.of(), sql("SELECT * FROM " + dbTable(parts) + " WHERE " + container + "=0 AND ("
+			+ part(parts, InlineReferenceDerivation.CONTAINER, ReferencePart.type) + " IS NOT NULL OR "
+			+ part(parts, InlineReferenceDerivation.CONTAINER_REFERENCE, ReferencePart.name) + "<>0 OR "
+			+ column(parts, InlineReferenceDerivation.CONTAINER_ORDER) + " IS NOT NULL)"));
+		assertEquals(List.of(List.of(0L)),
+			sql("SELECT DISTINCT " + container + " FROM " + dbTable(parts) + " WHERE " + container + "=0"));
+	}
+
 	/** The type that defines the references is deleted together with its objects. */
 	public void testDeleteOwner() throws Exception {
 		doTestDeleteOwner("Holder", "<delete-class name=\"" + type("Holder") + "\" fail-on-existing-attributes=\"false\""

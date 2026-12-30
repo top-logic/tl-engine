@@ -113,7 +113,9 @@ final class McpSignInPrompt {
 		try (RunCancellationBinding.Binding binding = RunCancellationBinding.bind(cancellation)) {
 			answer = store.await(request.getId(), timeout);
 		}
-		switch (answer.state()) {
+		InteractionState end = context instanceof ToolContext toolContext
+			&& toolContext.executionHandle().isStopRequested() ? InteractionState.CANCELLED : answer.state();
+		switch (end) {
 			case RESOLVED:
 				if (UserInteractionRequest.SIGNED_IN.equals(answer.response())) {
 					// The window stored the sign-in in a commit of its own, which the run would read

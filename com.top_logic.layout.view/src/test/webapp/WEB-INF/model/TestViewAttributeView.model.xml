@@ -84,6 +84,26 @@
 								/>
 							</annotations>
 						</property>
+						<property name="settings"
+							type="tl.core:String"
+						>
+							<annotations>
+								<attribute-view
+									self-channel="self"
+									view="test/attribute-view/computed.view.xml"
+								/>
+							</annotations>
+						</property>
+						<property name="itself"
+							type="tl.core:String"
+						>
+							<annotations>
+								<attribute-view
+									self-channel="self"
+									view="test/attribute-view/computed-self.view.xml"
+								/>
+							</annotations>
+						</property>
 					</attributes>
 				</class>
 

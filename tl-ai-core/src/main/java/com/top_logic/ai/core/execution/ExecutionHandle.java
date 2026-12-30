@@ -5,6 +5,8 @@
  */
 package com.top_logic.ai.core.execution;
 
+import java.util.function.BooleanSupplier;
+
 import com.top_logic.ai.tool.api.RunInfo;
 import com.top_logic.basic.Logger;
 import com.top_logic.knowledge.service.KBUtils;
@@ -49,6 +51,8 @@ public final class ExecutionHandle {
 	private volatile RunInfo _info;
 
 	private volatile Runnable _checkpoint;
+
+	private volatile BooleanSupplier _stopCheck;
 
 	private AgentExecution _waiting;
 
@@ -151,6 +155,41 @@ public final class ExecutionHandle {
 	 */
 	void setCheckpoint(Runnable checkpoint) {
 		_checkpoint = checkpoint;
+	}
+
+	/**
+	 * Looks now whether the run is to stop, because its cancel marker is set or its record is deleted,
+	 * and stops it then: its cancellation token is cancelled when this returns <code>true</code>.
+	 *
+	 * <p>
+	 * Asked by whoever waited for a person, before acting on the answer: the run may have been stopped
+	 * or deleted from elsewhere during the wait, and the regular look at the marker comes only every
+	 * now and then. <code>false</code> for a run that nobody observes, such as an unrecorded one.
+	 * </p>
+	 *
+	 * @see CancelSignalObserver
+	 */
+	public boolean isStopRequested() {
+		BooleanSupplier stopCheck = _stopCheck;
+		return stopCheck != null && stopCheck.getAsBoolean();
+	}
+
+	/**
+	 * Installs what {@link #isStopRequested()} asks; set by the {@link CancelSignalObserver} of the run.
+	 */
+	void setStopCheck(BooleanSupplier stopCheck) {
+		_stopCheck = stopCheck;
+	}
+
+	/**
+	 * Makes {@link #isStopRequested()} ask the run that delegated this one and waits for it, whose
+	 * cancellation token both share.
+	 *
+	 * @param parent
+	 *        The handle of the delegating run.
+	 */
+	public void stopCheckThrough(ExecutionHandle parent) {
+		_stopCheck = parent::isStopRequested;
 	}
 
 	/**

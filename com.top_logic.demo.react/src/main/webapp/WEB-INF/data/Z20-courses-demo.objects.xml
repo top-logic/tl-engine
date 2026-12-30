@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<objects>
+	<!-- The only booking rules, applying to all courses. -->
+	<object id="rules"
+		type="demo.courses:BookingRules"
+	>
+		<attribute name="name"
+			value="Booking rules"
+		/>
+		<attribute name="deadline"
+			value="14"
+		/>
+		<attribute name="contact"
+			value="courses@example.com"
+		/>
+	</object>
+	<object id="t1"
+		type="demo.courses:Trainer"
+	>
+		<attribute name="name"
+			value="Grace Miller"
+		/>
+		<attribute name="phone"
+			value="555-0101"
+		/>
+		<attribute name="email"
+			value="grace.miller@example.com"
+		/>
+	</object>
+	<object id="t2"
+		type="demo.courses:Trainer"
+	>
+		<attribute name="name"
+			value="Paul Weber"
+		/>
+		<attribute name="phone"
+			value="555-0102"
+		/>
+		<attribute name="email"
+			value="paul.weber@example.com"
+		/>
+	</object>
+	<object id="t3"
+		type="demo.courses:Trainer"
+	>
+		<attribute name="name"
+			value="Sara Lind"
+		/>
+		<attribute name="phone"
+			value="555-0103"
+		/>
+		<attribute name="email"
+			value="sara.lind@example.com"
+		/>
+	</object>
+	<object id="c1"
+		type="demo.courses:Course"
+	>
+		<attribute name="name"
+			value="First aid"
+		/>
+		<attribute name="start"
+			value="2027-03-08T00:00:00Z"
+		/>
+		<attribute name="places"
+			value="12"
+		/>
+		<attribute name="trainer">
+			<ref id="t1"/>
+		</attribute>
+	</object>
+	<object id="c2"
+		type="demo.courses:Course"
+	>
+		<attribute name="name"
+			value="Project planning"
+		/>
+		<attribute name="start"
+			value="2027-04-12T00:00:00Z"
+		/>
+		<attribute name="places"
+			value="20"
+		/>
+		<attribute name="trainer">
+			<ref id="t2"/>
+		</attribute>
+	</object>
+	<object id="c3"
+		type="demo.courses:Course"
+	>
+		<attribute name="name"
+			value="Presenting"
+		/>
+		<attribute name="start"
+			value="2027-05-17T00:00:00Z"
+		/>
+		<attribute name="places"
+			value="8"
+		/>
+	</object>
+</objects>

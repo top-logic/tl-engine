@@ -107,7 +107,9 @@ import com.top_logic.util.error.TopLogicException;
  * access parents are not known statically.</li>
  * <li><code>Report</code>: the type of the compositions <code>reports</code> of a project and of a
  * task. A report decides for itself: it inherits the role {@value #ROLE_RESPONSIBLE} from its
- * project or task, which grants read, write and create, but no role deletes a report.</li>
+ * project or task, which grants read, write and create, but not to delete a report. This is granted
+ * by the role <code>Finisher</code>, which no report inherits. The report in the composition
+ * <code>mainReport</code> of a task inherits no role at all.</li>
  * </ul>
  *
  * <p>

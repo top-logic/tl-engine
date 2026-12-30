@@ -6,14 +6,14 @@
 	
 	An earlier revision of this file pre-filtered to the last 30 days, on the theory that the four
 	computed columns - how many runs a session had, how many failed, how many tokens they billed,
-	how many questions still wait for a human (and, since #722, what the runs cost) - each walk AgentExecution#session backwards with
-	referers() and so cost one indexed association query per row and column, which the table's own
+	how many questions still wait for a human (and, since #722, what the runs cost) - each read
+	AgentSession#executions and so cost one indexed query per row and column, which the table's own
 	filters could not save because they run after the rows are built.
 	
 	The premise was right and the conclusion was wrong, and the measurement is in the pull request:
 	over 500 sessions and 3874 runs, loading every session takes 1 ms and the date filter that used
 	to bound it takes 2 ms - the window cost twice what it saved, because the filter evaluates
-	now().withDayAdded(-30) once per row. All four referers() columns together evaluate over every
+	now().withDayAdded(-30) once per row. All four computed columns together evaluate over every
 	row in 37 ms, and even that is only paid when a user sorts or filters on one: a column value is
 	fetched per rendered cell, and only the current page is rendered.
 -->
@@ -48,9 +48,6 @@
 			<column name="title"
 				columnWidth="200px"
 			/>
-			<column name="status"
-				columnWidth="120px"
-			/>
 			<column name="createdAt"
 				columnWidth="175px"
 			/>
@@ -77,7 +74,7 @@
 				visibility="excluded"
 			/>
 			<column name="runCount"
-				columnWidth="75px"
+				columnWidth="115px"
 			/>
 			<column name="errorCount"
 				columnWidth="80px"

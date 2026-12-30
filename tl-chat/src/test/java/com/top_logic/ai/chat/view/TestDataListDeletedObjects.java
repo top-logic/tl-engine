@@ -57,7 +57,7 @@ public class TestDataListDeletedObjects extends BasicTestCase {
 
 	/** Navigates from the row, as the chat list's own rule does. */
 	private static final String RULE = "isEmpty($session)"
-		+ " || $session.referers(`tl.ai.execution:AgentExecution#session`).isEmpty()";
+		+ " || $session.get(`tl.ai.execution:AgentSession#executions`).isEmpty()";
 
 	private static Person owner;
 

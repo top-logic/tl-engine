@@ -25,6 +25,8 @@ import junit.framework.Test;
 import test.com.top_logic.basic.AssertNoErrorLogListener;
 import test.com.top_logic.layout.view.security.AbstractModelAccessTest;
 
+import com.top_logic.layout.view.ViewMessages;
+import com.top_logic.base.locking.Lock;
 import com.top_logic.base.context.TLSubSessionContext;
 import com.top_logic.base.locking.LockService;
 import com.top_logic.base.locking.handler.NoTokenHandling;
@@ -801,6 +803,56 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 
 		w1.interaction(() -> w1._table.removeRow(w1.row(_x)));
 		assertEquals("The own lock on the edited row does not matter.", 1, w1._dialogs._open.size());
+	}
+
+	/** Of several rows to delete, the refusal names the one someone else edits. */
+	public void testDeleteOfSeveralRowsNamesLockedOne() throws Exception {
+		Window w1 = new Window(itemTable("SELECTED"));
+		Window w2 = new Window(itemTable("SELECTED"));
+
+		w1.click(_y);
+		w2.interaction(() -> w2._table.removeRows(List.of(w2.row(_x), w2.row(_y))));
+		w1.type(_y, "y1");
+		// Locked while the user is asked, and before.
+		for (Runnable delete : List.<Runnable> of(
+			() -> dialogActions(w2._dialogs._open.peek()).get(1).executeCommand(CLICK, Map.of()),
+			() -> w2._table.removeRows(List.of(w2.row(_x), w2.row(_y))))) {
+			try {
+				w2.interaction(delete::run);
+				fail("A locked row must not be deleted.");
+			} catch (TopLogicException ex) {
+				assertEquals(ViewMessages.namingObject(TestFormLocking.lockConflict(_y), _y).getErrorKey(),
+					ex.getErrorKey());
+			}
+			assertTrue(_x.tValid());
+			TestFormLocking.assertNotLocked(_x);
+		}
+	}
+
+	/**
+	 * The lock of an object changed with a new row expires, and someone else locks the object: saving
+	 * the row is refused with a message naming the object, and the row stays.
+	 */
+	public void testExpiredLockOfChangedObjectNamed() throws Exception {
+		Window w1 = new Window(tableInitializingContainer(NOTE), stepChannel(_step));
+		TLObject added = w1.add();
+		TestFormLocking.assertLocked(_step);
+		TokenService tokens = TokenService.getInstance();
+		tokens.release(tokens.getConflictingLock(
+			LockService.getInstance().createLock(Token.DEFAULT_OPERATION, _step).getTokens()).getTokens());
+		Lock foreign = LockService.getInstance().createLock(Token.DEFAULT_OPERATION, _step);
+		foreign.lock();
+		try {
+			w1.interaction(() -> w1.edit().saveEditedRow());
+			fail("Someone else has locked the container.");
+		} catch (TopLogicException ex) {
+			assertEquals(ViewMessages.namingObject(TestFormLocking.lockConflict(_step), _step).getErrorKey(),
+				ex.getErrorKey());
+		}
+		assertSame(added, w1.edit().editedRow());
+		foreign.unlock();
+		w1.commit(added);
+		assertEquals(4, names(_step, ITEMS).size());
 	}
 
 	/**
@@ -3483,7 +3535,7 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 	}
 
 	private void assertLocked(Window window, int rows) {
-		assertEquals(TestFormLocking.lockConflictInfo(com.top_logic.layout.view.I18NConstants.ROW_NOT_ADDED, _step),
+		assertEquals(TestFormLocking.namedConflictInfo(com.top_logic.layout.view.I18NConstants.ROW_NOT_ADDED, _step),
 			window._messages.shown().get(window._messages.shown().size() - 1));
 		assertNull(window.edit().editedRow());
 		assertEquals(rows, window._table.session().currentRows().size());
@@ -3820,7 +3872,7 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 
 		w1.interaction(() -> assertNull(w1._table.addRow()));
 		assertEquals(
-			List.of(TestFormLocking.lockConflictInfo(com.top_logic.layout.view.I18NConstants.ROW_NOT_ADDED, _step)),
+			List.of(TestFormLocking.namedConflictInfo(com.top_logic.layout.view.I18NConstants.ROW_NOT_ADDED, _step)),
 			w1._messages.shown());
 		assertEquals(3, w1._table.session().currentRows().size());
 
@@ -3974,7 +4026,7 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 		w2.click(_step);
 		w2.type(_step, "renamed");
 
-		String locked = TestFormLocking.lockConflictInfo(
+		String locked = TestFormLocking.namedConflictInfo(
 			com.top_logic.layout.view.I18NConstants.CELL_VALUE_NOT_SAVED, _step);
 		act(w1, child, "change");
 		assertEquals(List.of(locked), w1._messages.shown());
@@ -4166,7 +4218,7 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 		w2.click(_step);
 		w2.type(_step, "renamed");
 		act(w1, row, "note");
-		assertEquals(List.of(TestFormLocking.lockConflictInfo(
+		assertEquals(List.of(TestFormLocking.namedConflictInfo(
 			com.top_logic.layout.view.I18NConstants.CELL_VALUE_NOT_SAVED, _step)), w1._messages.shown());
 		assertNull(row.tContainer().tValueByName(NOTE));
 		assertSame(row, w1.edit().editedRow());
@@ -4202,7 +4254,7 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 		w2.type(_step, "renamed");
 		w1.interaction(() -> assertNull(w1._table.addRow()));
 		assertEquals(
-			List.of(TestFormLocking.lockConflictInfo(com.top_logic.layout.view.I18NConstants.ROW_NOT_ADDED, _step)),
+			List.of(TestFormLocking.namedConflictInfo(com.top_logic.layout.view.I18NConstants.ROW_NOT_ADDED, _step)),
 			w1._messages.shown());
 		assertEquals(3, w1._table.session().currentRows().size());
 		w2.commit(_step);

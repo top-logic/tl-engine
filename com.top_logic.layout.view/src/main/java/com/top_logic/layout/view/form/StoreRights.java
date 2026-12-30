@@ -171,6 +171,26 @@ final class StoreRights {
 	}
 
 	/**
+	 * Whether the current user may write one of the attributes of the given stored object.
+	 */
+	static boolean mayWriteAny(TLObject object) {
+		return object.tType().getAllParts().stream().anyMatch(part -> AttributeModeTracker.isWritable(object, part));
+	}
+
+	/**
+	 * Whether the given stored object is held in a composition of the given container, directly or
+	 * within another part of it.
+	 */
+	static boolean isPartOf(TLObject object, TLObject container) {
+		for (TLObject holder = object.tContainer(); holder != null; holder = holder.tContainer()) {
+			if (holder == container) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
 	 * Why the current user may not write the given attribute of the given stored object,
 	 * {@code null} if the user may.
 	 */

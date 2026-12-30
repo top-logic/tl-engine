@@ -6,18 +6,24 @@
 package com.top_logic.ai.core.screenshots;
 
 import java.io.ByteArrayOutputStream;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 
 import junit.framework.Test;
 import junit.framework.TestSuite;
 
+import test.com.top_logic.KBTestUtils;
 import test.com.top_logic.PersonManagerSetup;
 import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.wrap.person.TestPerson;
 
 import com.top_logic.basic.io.binary.BinaryDataSource;
+import com.top_logic.dob.identifier.ObjectKey;
+import com.top_logic.dob.meta.MOClass;
 import com.top_logic.knowledge.service.HistoryUtils;
+import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
@@ -122,6 +128,32 @@ public class TestScreenshotService extends BasicTestCase {
 		// 16 random bytes, base64url without padding.
 		assertEquals("the id is 128 bits of randomness", 22, id.length());
 		assertSame("the id finds exactly that screenshot", shot, _service.findById(id).get());
+	}
+
+	/** Finding a screenshot does not load the others, and its ID has an index. */
+	public void testLookupLoadsOnlyTheScreenshot() throws Exception {
+		KnowledgeBase kb = PersistencyLayer.getKnowledgeBase();
+		List<ObjectKey> others = new ArrayList<>();
+		String id;
+		ObjectKey key;
+		try (Transaction tx = kb.beginTransaction()) {
+			Screenshot shot = _service.createScreenshot(_background, "wanted.png", PNG_BYTES, "https://example.com/");
+			for (int n = 0; n < 5; n++) {
+				others.add(
+					_service.createScreenshot(_background, "other-" + n, PNG_BYTES, "https://example.com/").tId());
+			}
+			tx.commit();
+			id = shot.getId();
+			key = shot.tId();
+		}
+		KBTestUtils.removeFromCache(kb, others);
+
+		assertEquals(key, _service.findById(id).get().tId());
+
+		assertEquals(List.of(), others.stream().filter(other -> KBTestUtils.isLoaded(kb, other)).toList());
+		MOClass table = (MOClass) kb.getMORepository().getMetaObject(key.getObjectType().getName());
+		assertTrue(table.getIndexes().stream().anyMatch(
+			index -> Screenshot.ID_ATTR.equals(index.getAttributes().get(0).getName())));
 	}
 
 	/** Two captures never share a handle. */

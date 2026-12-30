@@ -1,5 +1,5 @@
 ---
-description: Read before evaluating or changing what the application records of a conversation with an agent - the turn object tl.ai.execution:Turn with the user's rating (TurnRating UP/DOWN, ratingNote, ratedAt) and a TL-Script query over the rated answers, the session settings as typed attributes of tl.ai.execution:AgentSession (approvalMode, lastEffort, approvedTools, loadedSkills, newsSeen, lastTaskId), the task list of a conversation as tl.ai.execution:AgentTask objects (blockedBy, AgentTaskMirror), the functions evaluating recorded runs and the recorded consumption over a period (aiActivityRuns, aiActivityPeriodFigures, aiActivityUsage, the charts aiActivity...Chart), and where the administration of the React UI (Administration > AI > Activity) and of the classic UI show the records.
+description: Read before evaluating or changing what the application records of a conversation with an agent - the turn object tl.ai.execution:Turn with the user's rating (TurnRating UP/DOWN, ratingNote, ratedAt) and a TL-Script query over the rated answers, the parts of a session and of a run as compositions (AgentSession#executions, #tasks, AgentExecution#interactions, #turns) and what deleting a session deletes, the session settings as typed attributes of tl.ai.execution:AgentSession (approvalMode, lastEffort, approvedTools, loadedSkills, newsSeen, lastTaskId), the task list of a conversation as tl.ai.execution:AgentTask objects (blockedBy, AgentTaskMirror), the functions evaluating recorded runs and the recorded consumption over a period (aiActivityRuns, aiActivityPeriodFigures, aiActivityUsage, the charts aiActivity...Chart), and where the administration of the React UI (Administration > AI > Activity) and of the classic UI show the records.
 order: 67
 ---
 
@@ -7,9 +7,41 @@ order: 67
 
 A conversation with an agent is a session (`tl.ai.execution:AgentSession`). Each run of an agent in it is an `AgentExecution`, and each exchange of a run - the user's message and the agent's answer - is a `Turn`. Next to them, the session keeps the settings the user chose in the chat and the task list (plan) of the agent. All of it is written by `AgentExecutionStore` on its writer thread, and all of it is read with the rights of the session: a run, a turn and a task have no rights of their own ([the shipped access policy](doc:ai/security/administration#the-shipped-access-policy-for-conversations)).
 
+`AgentSession#kind` (`tl.ai.execution:SessionKind`) tells how the session was started:
+
+| Kind | Meaning |
+|---|---|
+| `CHAT` | a conversation in the chat history of its owner; also the run a [scheduled task](doc:ai/script-and-scheduled-runs) starts for an account, and the research of `aiResearch` |
+| `BACKGROUND` | a detached run the caller asks for its result: `aiAgentChatAsync`, a call through A2A |
+| `SCRIPT` | the recorded call of an agent from TL-Script that waits for the answer (`aiAgentChat`) |
+
+Whether a session is at work, waits or failed is the [status of its runs](#the-status-of-a-run); the session itself has none.
+
+## The parts of a conversation
+
+| Composition | Parts | Back to the whole |
+|---|---|---|
+| `AgentSession#executions` | the runs, also those of sub-agents | `AgentExecution#session` |
+| `AgentSession#tasks` | the [task list](#the-task-list) | `AgentTask#session` |
+| `AgentSession#files`, `#documents`, `#screenshots` | what belongs to the conversation as a whole | |
+| `AgentExecution#interactions` | the questions and approvals of the run | `InteractionRequest#execution` |
+| `AgentExecution#turns` | the turns of the run | `Turn#execution` |
+
+A part is created by adding it to its whole; the reference back is read-only. A set has no order: sort the runs by `startedAt`, the tasks by `ordinal`, the turns by `turnNumber`, or call `executionsOf`, `tasksOf` and `turnsOf` of the `AgentExecutionStore`.
+
+**Deleting.** The parts are deleted with their whole, on whatever way it is deleted: through the store or the chat, with TL-Script (`$session.delete()`), or as a part of an application object that has the session in a composition of its own. A run takes the runs of its sub-agents along (`AgentExecution#parentExecution` has the deletion policy `delete-referer`), also when a single run is deleted. A part cannot be stored without its whole: the column of the whole is mandatory in the table of the part. A memory (`UserMemory`), the usage records and the archived web pages are no parts: they stay, and their reference to the session is cleared.
+
+**Deleting a conversation that is in use.** The chat and `aiSessionDelete` call `AgentExecutionStore.deleteSession`, which after the commit also stops the background subagents of the conversation and lets the chat drop what it holds in memory (`ChangeListener.onSessionDeleted`). A deletion on another way is not observed: a run finds out by itself. It looks for its record about once a second, before each request to the model and after each answer of a person (`CancelSignalObserver`), and counts a deleted one as a request to stop, also while it waits for a worker or for a person:
+
+- The run and its subagents end. An open approval, question or sign-in is taken back in every window, and an answer given after the deletion executes nothing.
+- What a run still records after the deletion is dropped without an error. A run that starts after the deletion ends before its first request to the model.
+- The run that ends this way stops the other subagents of the conversation and drops what the process holds of it. A subagent that ends does not start a turn of its lead any more, and no other conversation is created.
+
+A deletion that is not committed yet, or is rolled back, changes nothing for the run. What a chat without a run or subagent at work holds in memory stays until the chat is dropped as idle.
+
 ## The turn
 
-A turn (`tl.ai.execution:Turn`, table `AgentTurn`) belongs to its run (`Turn#execution`); deleting the run deletes its turns. Its attributes:
+A turn (`tl.ai.execution:Turn`, table `AgentTurn`) is a part of its run (`AgentExecution#turns`). Its attributes:
 
 | Attribute | Content |
 |---|---|
@@ -78,7 +110,7 @@ The chat writes a setting only when it changed (`AgentExecutionStore.saveSetting
 
 ## The task list
 
-The task list an agent keeps with its task tools is stored as `tl.ai.execution:AgentTask` objects of the session (`AgentTask#session`), one per task: `taskId`, `subject`, `content`, `activeForm` (the task as the agent words it while working on it), `status`, `owner` (the agent working on it, empty for the agent of the conversation), `ordinal` (the position in the plan) and `blockedBy`, the tasks of the same plan that must be completed first. `lastTouchedByExecution` names the run that changed the task last.
+The task list an agent keeps with its task tools is stored as `tl.ai.execution:AgentTask` objects of the session (`AgentSession#tasks`), one per task: `taskId`, `subject`, `content`, `activeForm` (the task as the agent words it while working on it), `status`, `owner` (the agent working on it, empty for the agent of the conversation), `ordinal` (the position in the plan) and `blockedBy`, the tasks of the same plan that must be completed first. `lastTouchedByExecution` names the run that changed the task last.
 
 `AgentTaskMirror` writes every change of the plan through to these objects (`AgentExecutionStore.syncTasks`), in one transaction: it creates and updates the tasks, then sets their dependencies, then deletes the tasks the plan no longer has. Deleting a task removes it from the `blockedBy` of the others. When a conversation is opened again, `AgentTaskMirror.restore` rebuilds the plan from the objects, and the chat shows it as before.
 

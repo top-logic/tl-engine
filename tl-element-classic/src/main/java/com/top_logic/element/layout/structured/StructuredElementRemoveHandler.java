@@ -5,16 +5,16 @@
  */
 package com.top_logic.element.layout.structured;
 
+import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.defaults.FormattedDefault;
 import com.top_logic.basic.config.annotation.defaults.ItemDefault;
-import com.top_logic.basic.util.ResKey;
 import com.top_logic.element.structured.StructuredElement;
 import com.top_logic.knowledge.service.KBUtils;
+import com.top_logic.knowledge.service.db2.DeleteChecker;
 import com.top_logic.layout.form.component.AbstractDeleteCommandHandler;
 import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.tool.boundsec.CommandGroupReference;
@@ -27,8 +27,10 @@ import com.top_logic.util.error.TopLogicException;
  * Handler for removing an element.
  * 
  * The remove will only be performed, if the removing is allowed by the
- * element itself.
+ * element itself and by the delete constraints of its type.
  * 
+ * @implNote The check is {@link DeleteChecker#checkAll()}.
+ *
  * @author     <a href="mailto:mga@top-logic.com">Michael Gänsler</a>
  */
 public class StructuredElementRemoveHandler extends AbstractDeleteCommandHandler {
@@ -59,29 +61,20 @@ public class StructuredElementRemoveHandler extends AbstractDeleteCommandHandler
 		checkStructuredElement(model);
 
 		StructuredElement element = (StructuredElement) model;
-		checkNoVeto(element);
+		new DeleteChecker(List.of(element)).checkAll();
 
 		element.tDelete();
 	}
 
 	@Override
 	protected void deleteObjects(LayoutComponent component, Iterable<?> elements, Map<String, Object> arguments) {
-		elements.forEach(element -> {
-			checkStructuredElement(element);
-			checkNoVeto((StructuredElement) element);
-		});
+		elements.forEach(this::checkStructuredElement);
 
 		@SuppressWarnings("unchecked")
 		Iterable<? extends StructuredElement> items = (Iterable<? extends StructuredElement>) elements;
+		new DeleteChecker(items).checkAll();
 
 		KBUtils.deleteAll(items);
-	}
-
-	private void checkNoVeto(StructuredElement element) {
-		Optional<ResKey> veto = element.tDeleteVeto();
-		if (veto.isPresent()) {
-			throw new TopLogicException(veto.get());
-		}
 	}
 
 	private void checkStructuredElement(Object model) {

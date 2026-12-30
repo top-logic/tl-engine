@@ -25,6 +25,13 @@ import com.top_logic.tool.execution.ExecutableState;
  * </p>
  *
  * <p>
+ * By default, unsaved input of the dialog is discarded without asking, as "Cancel" says. A "Close"
+ * button of a dialog in which the user can make unsaved input sets the
+ * {@link ViewCommand.Config#getCheckDirty() dirty check} to {@link DirtyCheckScope#SELF}: the user is
+ * asked first whether to save or discard the input, as the close button in the title bar does.
+ * </p>
+ *
+ * <p>
  * While a command of the dialog is still running, the dialog cannot be left and the button says so
  * instead of doing nothing, see {@link SuspendedCommands}.
  * </p>

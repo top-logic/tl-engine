@@ -31,6 +31,11 @@ public interface TLObjectInitializer {
 	 * </p>
 	 *
 	 * <p>
+	 * If {@link KnowledgeBase#runModificationListeners()} is called before the commit, the
+	 * initializer runs there, and not again in the commit.
+	 * </p>
+	 *
+	 * <p>
 	 * The initializer is not called for an object that is re-created while recorded changes are
 	 * applied again (e.g. when reverting its deletion, see {@link KnowledgeBase#beginReplay()} and
 	 * {@link PendingChanges#isReplayed(ObjectKey)}): its state, including the objects created and

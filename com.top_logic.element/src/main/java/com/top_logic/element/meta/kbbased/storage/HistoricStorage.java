@@ -12,9 +12,11 @@ import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.dob.attr.AbstractMOReference;
 import com.top_logic.dob.attr.NextCommitNumberFuture;
 import com.top_logic.dob.ex.NoSuchAttributeException;
+import com.top_logic.dob.meta.MOReference.HistoryType;
 import com.top_logic.element.meta.AttributeException;
 import com.top_logic.element.meta.AttributeOperations;
 import com.top_logic.element.meta.kbbased.AttributeUtil;
+import com.top_logic.element.model.migration.MoveHistoricReferenceToColumn;
 import com.top_logic.knowledge.service.Branch;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.service.KBUtils;
@@ -26,21 +28,34 @@ import com.top_logic.knowledge.wrap.WrapperFactory;
 import com.top_logic.knowledge.wrap.WrapperHistoryUtils;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
+import com.top_logic.model.config.annotation.WithDBColumns;
 import com.top_logic.util.error.TopLogicException;
 
 /**
  * {@link AbstractStorage} for historic references.
  * 
+ * <p>
+ * The branch, the revision, the identifier, and the type of the referenced object are stored as four
+ * dynamic attributes.
+ * </p>
+ * 
+ * @deprecated Use a reference with the {@link HistoryType#HISTORIC history type "historic"} and the
+ *             annotation {@link WithDBColumns}, which stores the same information in columns of the
+ *             table. The values of an existing database are moved with
+ *             {@link MoveHistoricReferenceToColumn}.
+ * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
+@Deprecated
 public class HistoricStorage<C extends HistoricStorage.Config<?>> extends AbstractStorage<C> {
 
 	/**
 	 * Configuration options for {@link HistoricStorage}.
 	 */
-	@TagName("historic-storage")
+	@TagName(Config.TAG_NAME)
 	public interface Config<I extends HistoricStorage<?>> extends AbstractStorage.Config<I> {
-		// Pure marker interface.
+		/** Tag name of a {@link HistoricStorage}. */
+		String TAG_NAME = "historic-storage";
 	}
 
 	/**

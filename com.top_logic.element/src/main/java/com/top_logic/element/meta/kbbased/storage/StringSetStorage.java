@@ -16,6 +16,7 @@ import com.top_logic.basic.CollectionUtil;
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.annotation.TagName;
+import com.top_logic.dob.MetaObject;
 import com.top_logic.dob.ex.NoSuchAttributeException;
 import com.top_logic.element.meta.AttributeException;
 import com.top_logic.element.meta.AttributeOperations;
@@ -23,6 +24,7 @@ import com.top_logic.element.meta.kbbased.AttributeUtil;
 import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
+import com.top_logic.model.access.WithStorageAttribute;
 import com.top_logic.util.error.TopLogicException;
 
 /**
@@ -37,8 +39,8 @@ public class StringSetStorage<C extends StringSetStorage.Config<?>> extends Coll
 	 * Configuration options for {@link StringSetStorage}.
 	 */
 	@TagName("string-set-storage")
-	public interface Config<I extends StringSetStorage<?>> extends CollectionStorage.Config<I> {
-		// Pure marker interface.
+	public interface Config<I extends StringSetStorage<?>> extends CollectionStorage.Config<I>, WithStorageAttribute {
+		// Pure sum interface.
 	}
 
 	/**
@@ -49,6 +51,8 @@ public class StringSetStorage<C extends StringSetStorage.Config<?>> extends Coll
 	 * </p>
 	 */
 	public static final char VALUE_SEPARATOR = ',';
+
+	private StorageAttributeName _storageAttribute;
 
 	/**
 	 * Creates a {@link StringSetStorage} from configuration.
@@ -64,8 +68,20 @@ public class StringSetStorage<C extends StringSetStorage.Config<?>> extends Coll
 	}
 
 	@Override
+	public void init(TLStructuredTypePart attribute) {
+		super.init(attribute);
+
+		_storageAttribute = StorageAttributeName.of(getConfig(), attribute);
+	}
+
+	@Override
 	public String getStorageAttribute() {
-		return getAttribute().getName();
+		return _storageAttribute.inOwnerTable(getAttribute());
+	}
+
+	@Override
+	public String getStorageAttribute(MetaObject table) {
+		return _storageAttribute.inTable(table);
 	}
 
 	@Override
@@ -91,7 +107,7 @@ public class StringSetStorage<C extends StringSetStorage.Config<?>> extends Coll
 		// Set values
 		int theSize = theValue.size();
 		if (theSize == 0) { // Empty
-			object.tSetData(attribute.getName(), null);
+			object.tSetData(_storageAttribute.inObject(object), null);
 		}
 
 		StringBuffer theValS = new StringBuffer(theSize * 10);
@@ -124,7 +140,7 @@ public class StringSetStorage<C extends StringSetStorage.Config<?>> extends Coll
 		hasChanged |= !theCurrVal.isEmpty();
 
 		if (hasChanged) {
-			object.tSetData(attribute.getName(), theValS.toString());
+			object.tSetData(_storageAttribute.inObject(object), theValS.toString());
 			AttributeOperations.touch(object, attribute);
 		}
 	}
@@ -168,7 +184,7 @@ public class StringSetStorage<C extends StringSetStorage.Config<?>> extends Coll
 //		checkHasAttribute(aMetaAttributed);
 
 		// Get values
-		String theVals = (String) object.tGetData(attribute.getName());
+		String theVals = (String) object.tGetData(_storageAttribute.inObject(object));
 		if (StringServices.isEmpty(theVals)) {
 			return Collections.EMPTY_SET;
 		}
@@ -183,9 +199,9 @@ public class StringSetStorage<C extends StringSetStorage.Config<?>> extends Coll
 		// Check
 		checkAddValue(object, attribute, aValue);
 
-		String theOld = (String) object.tGetData(attribute.getName());
+		String theOld = (String) object.tGetData(_storageAttribute.inObject(object));
 		String theNew = (theOld == null) ? (String) aValue : (theOld + VALUE_SEPARATOR + aValue);
-		object.tSetData(attribute.getName(), theNew);
+		object.tSetData(_storageAttribute.inObject(object), theNew);
 	}
 
 	@Override

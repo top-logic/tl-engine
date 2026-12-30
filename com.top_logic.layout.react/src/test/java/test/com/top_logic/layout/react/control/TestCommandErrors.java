@@ -322,6 +322,26 @@ public class TestCommandErrors extends TestCase {
 	}
 
 	/**
+	 * Tests that a failure a caller summarizes with a message of its own is logged as what it is: a
+	 * rejected command stays one, an internal error stays one.
+	 */
+	public void testSummaryIsLoggedLikeItsCause() {
+		ResKey summary = ResKey.text("Script failed.");
+
+		LogEntry rejected = logged(new TopLogicException(summary, new TopLogicException(ResKey.text(REASON))));
+		assertEquals(Level.INFO, rejected.getPriority());
+		assertEquals(OPERATION + " rejected: Script failed. " + REASON, rejected.getMessage());
+		assertFalse("A rejected command is no malfunction.", rejected.getException().hasValue());
+
+		TopLogicException internal = new TopLogicException(summary, new IllegalStateException("Broken invariant."));
+		for (TopLogicException failure : List.of(internal, new TopLogicException(summary, internal))) {
+			LogEntry entry = logged(failure);
+			assertEquals(Level.ERROR, entry.getPriority());
+			assertSame(failure, entry.getException().get());
+		}
+	}
+
+	/**
 	 * Tests that the single message and the text for the log contain every message of a failure
 	 * once, its {@link I18NRuntimeException#getDetails() details} included, and the technical
 	 * message of an internal error.

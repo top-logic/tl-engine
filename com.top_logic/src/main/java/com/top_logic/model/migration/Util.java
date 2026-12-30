@@ -2527,32 +2527,41 @@ public class Util {
 			return Collections.singleton(type.getID());
 		}
 		if (type.getTable().equals(ApplicationObjectUtil.META_ELEMENT_OBJECT_TYPE)) {
-			Set<TypeGeneralization> allGeneralisations = getAllTLClassGeneralizations(connection);
-			Set<TLID> allSpecialisations = new HashSet<>();
-			allSpecialisations.add(type.getID());
-			while (true) {
-				boolean foundNew = false;
-				for (TypeGeneralization gen : allGeneralisations) {
-					if (gen.getBranch() != type.getBranch()) {
-						// foreign branch.
-						continue;
-					}
-					if (allSpecialisations.contains(gen.getDestination())) {
-						boolean isNew = allSpecialisations.add(gen.getSource());
-						foundNew |= isNew;
-					}
-				}
-				if (!foundNew) {
-					break;
-				}
-			}
-			return allSpecialisations;
+			return getTransitiveSpecializations(connection, type.getBranch(), Collections.singleton(type.getID()));
 		}
 		if (type.getTable().equals(TlModelFactory.KO_NAME_TL_PRIMITIVE)) {
 			// no specializations for primitives
 			return Collections.singleton(type.getID());
 		}
 		throw new IllegalArgumentException("No TLType: " + type.getTable());
+	}
+
+	/**
+	 * Retrieves the {@link TLID local ids} of the given {@link TLClass classes} and of all their
+	 * specializations.
+	 *
+	 * @param branch
+	 *        The branch of the given classes.
+	 * @param classes
+	 *        The local ids of the classes.
+	 */
+	public Set<TLID> getTransitiveSpecializations(PooledConnection connection, long branch,
+			Collection<TLID> classes) throws SQLException {
+		Set<TLID> result = new HashSet<>(classes);
+		if (result.isEmpty()) {
+			return result;
+		}
+		Set<TypeGeneralization> allGeneralizations = getAllTLClassGeneralizations(connection);
+		boolean foundNew;
+		do {
+			foundNew = false;
+			for (TypeGeneralization generalization : allGeneralizations) {
+				if (generalization.getBranch() == branch && result.contains(generalization.getDestination())) {
+					foundNew |= result.add(generalization.getSource());
+				}
+			}
+		} while (foundNew);
+		return result;
 	}
 
 	/**

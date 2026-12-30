@@ -45,7 +45,8 @@ message ApplicationRefusal {
 	repeated Reason reasons;
 
 	/**
-	 * The mandatory attributes of the types of the objects that were not created.
+	 * The mandatory attributes that need a value: of an object that was not created all of its type, of
+	 * another object the empty ones.
 	 */
 	repeated MandatoryAttributes mandatory;
 }
@@ -89,7 +90,7 @@ message MandatoryAttributes {
 	string type;
 
 	/**
-	 * The names of its mandatory attributes.
+	 * The names of its mandatory attributes that the caller has to give: not the ones a rule of the application sets.
 	 */
 	repeated string attributes;
 }

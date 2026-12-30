@@ -8,6 +8,7 @@ package com.top_logic.element.model.migration.model.refactor;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -20,11 +21,13 @@ import test.com.top_logic.element.model.migration.AbstractLinkTableMigrationTest
 import com.top_logic.basic.LongID;
 import com.top_logic.basic.sql.DBHelper;
 import com.top_logic.basic.sql.PooledConnection;
+import com.top_logic.basic.sql.SQLH;
 import com.top_logic.dob.meta.BasicTypes;
 import com.top_logic.dob.meta.MOClass;
 import com.top_logic.dob.meta.MOReference;
 import com.top_logic.knowledge.service.db2.AbstractFlexDataManager;
 import com.top_logic.knowledge.service.db2.PersistentObject;
+import com.top_logic.knowledge.service.db2.RevisionXref;
 import com.top_logic.layout.scripting.recorder.ref.ApplicationObjectUtil;
 import com.top_logic.model.util.TLModelUtil;
 
@@ -67,6 +70,115 @@ public class TestMakeColumnAttributeProcessor extends AbstractLinkTableMigration
 		assertEquals(List.of(), rows(AbstractFlexDataManager.FLEX_DATA));
 	}
 
+	/** An object without a value does not influence the values of other objects. */
+	public void testObjectWithoutValue() throws Exception {
+		for (long id = FIRST_ID + 1; id <= FIRST_ID + 4; id++) {
+			insertImage(id, 1, MAX);
+		}
+		insertValue(FIRST_ID + 1, 1, MAX, "first");
+		insertValue(FIRST_ID + 3, 1, MAX, "third");
+		insertValue(FIRST_ID + 4, 1, MAX, "fourth");
+
+		migrate(processors(migration(PROCESSOR)), null);
+
+		assertEquals(Map.of(row(FIRST_ID + 1, 1, MAX), "first", row(FIRST_ID + 2, 1, MAX), "", row(FIRST_ID + 3, 1,
+			MAX), "third", row(FIRST_ID + 4, 1, MAX), "fourth"), names());
+		assertEquals(List.of(), rows(AbstractFlexDataManager.FLEX_DATA));
+	}
+
+	/**
+	 * A row is split at the revisions in which the value changes, and the table is marked as touched
+	 * in these revisions.
+	 */
+	public void testSplitRows() throws Exception {
+		long id = FIRST_ID + 1;
+		insertImage(id, 1, MAX);
+		insertValue(id, 1, 4, "first");
+		insertValue(id, 5, 7, "second");
+		insertValue(id, 10, MAX, "third");
+		deleteTouchedRevisions();
+		try {
+			migrate(processors(migration(PROCESSOR)), null);
+
+			assertEquals(Map.of(row(id, 1, 4), "first", row(id, 5, 7), "second", row(id, 8, 9), "", row(id, 10, MAX),
+				"third"), names());
+			assertEquals(List.of(), rows(AbstractFlexDataManager.FLEX_DATA));
+			assertEquals(List.of(5L, 8L, 10L), touchedRevisions());
+		} finally {
+			deleteTouchedRevisions();
+		}
+	}
+
+	/** The values of all objects are moved, if the objects are not processed at once. */
+	public void testManyObjects() throws Exception {
+		int count = 1234;
+		Map<String, String> expected = new TreeMap<>();
+		for (int n = 1; n <= count; n++) {
+			long id = FIRST_ID + n;
+			insertImage(id, 1, 4);
+			insertImage(id, 5, MAX);
+			boolean hasValue = n % 7 != 0;
+			if (hasValue) {
+				insertValue(id, 1, 4, "old" + n);
+				insertValue(id, 5, MAX, "new" + n);
+			}
+			expected.put(row(id, 1, 4), hasValue ? "old" + n : "");
+			expected.put(row(id, 5, MAX), hasValue ? "new" + n : "");
+		}
+
+		migrate(processors(migration(PROCESSOR)), null);
+
+		assertEquals(expected, names());
+		assertEquals(List.of(), rows(AbstractFlexDataManager.FLEX_DATA));
+	}
+
+	/** Attributes of objects in another table keep their values. */
+	public void testOtherTable() throws Exception {
+		long id = FIRST_ID + 1;
+		insertImage(id, 1, MAX);
+		insertValue("OtherTable", id, 1, MAX, "other");
+
+		migrate(processors(migration(PROCESSOR)), null);
+
+		assertEquals(Map.of(row(id, 1, MAX), ""), names());
+		assertEquals(List.of(row(id, 1, MAX)), rows(AbstractFlexDataManager.FLEX_DATA));
+	}
+
+	private static List<Long> touchedRevisions() throws SQLException {
+		List<Long> result = new ArrayList<>();
+		PooledConnection connection = pool().borrowReadConnection();
+		try (Statement statement = connection.createStatement();
+				ResultSet rows = statement.executeQuery("SELECT " + revisionColumn() + " FROM " + touchedByTest()
+					+ " ORDER BY " + revisionColumn())) {
+			while (rows.next()) {
+				result.add(rows.getLong(1));
+			}
+		} finally {
+			pool().releaseReadConnection(connection);
+		}
+		return result;
+	}
+
+	private static void deleteTouchedRevisions() throws SQLException {
+		PooledConnection connection = pool().borrowWriteConnection();
+		try (Statement statement = connection.createStatement()) {
+			statement.executeUpdate("DELETE FROM " + touchedByTest());
+			connection.commit();
+		} finally {
+			pool().releaseWriteConnection(connection);
+		}
+	}
+
+	private static String touchedByTest() throws SQLException {
+		DBHelper sqlDialect = pool().getSQLDialect();
+		return sqlDialect.tableRef(SQLH.mangleDBName(RevisionXref.REVISION_XREF_TYPE_NAME)) + " WHERE "
+			+ sqlDialect.columnRef(SQLH.mangleDBName(RevisionXref.XREF_TYPE_ATTRIBUTE)) + " = '" + TABLE + "'";
+	}
+
+	private static String revisionColumn() throws SQLException {
+		return pool().getSQLDialect().columnRef(SQLH.mangleDBName(RevisionXref.XREF_REV_ATTRIBUTE));
+	}
+
 	private void insertImage(long id, long revMin, long revMax) throws Exception {
 		MOClass table = table(TABLE);
 		long type = ((LongID) TLModelUtil.findType(TYPE).tId().getObjectName()).longValue();
@@ -84,9 +196,13 @@ public class TestMakeColumnAttributeProcessor extends AbstractLinkTableMigration
 	}
 
 	private void insertValue(long id, long revMin, long revMax, String value) throws SQLException {
+		insertValue(TABLE, id, revMin, revMax, value);
+	}
+
+	private void insertValue(String table, long id, long revMin, long revMax, String value) throws SQLException {
 		Map<String, Object> values = new LinkedHashMap<>();
 		values.put(AbstractFlexDataManager.BRANCH_DBNAME, 1L);
-		values.put(AbstractFlexDataManager.TYPE_DBNAME, TABLE);
+		values.put(AbstractFlexDataManager.TYPE_DBNAME, table);
 		values.put(AbstractFlexDataManager.IDENTIFIER_DBNAME, id);
 		values.put(BasicTypes.REV_MIN_DB_NAME, revMin);
 		values.put(BasicTypes.REV_MAX_DB_NAME, revMax);

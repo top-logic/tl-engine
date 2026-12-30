@@ -1,0 +1,123 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<objects>
+	<!-- Books of the page "Database columns" (demo/database-columns-demo.view.xml). -->
+	<object id="library-herbs-1"
+		type="demo.library:Book"
+	>
+		<attribute name="title"
+			value="Herbs in the Garden"
+		/>
+		<attribute name="shelfMark"
+			value="GA 12"
+		/>
+		<attribute name="pages"
+			value="96"
+		/>
+		<attribute name="published"
+			value="2015-04-01"
+		/>
+		<attribute name="chapters">
+			<object id="library-herbs-1-1"
+				type="demo.library:Chapter"
+			>
+				<attribute name="title"
+					value="Soil"
+				/>
+				<attribute name="pages"
+					value="30"
+				/>
+			</object>
+			<object id="library-herbs-1-2"
+				type="demo.library:Chapter"
+			>
+				<attribute name="title"
+					value="Sowing"
+				/>
+				<attribute name="pages"
+					value="40"
+				/>
+			</object>
+			<object id="library-herbs-1-3"
+				type="demo.library:Chapter"
+			>
+				<attribute name="title"
+					value="Harvest"
+				/>
+				<attribute name="pages"
+					value="26"
+				/>
+			</object>
+		</attribute>
+	</object>
+	<object id="library-herbs-2"
+		type="demo.library:Book"
+	>
+		<attribute name="title"
+			value="Herbs in the Garden, second edition"
+		/>
+		<attribute name="subtitle"
+			value="From sowing to harvest"
+		/>
+		<attribute name="shelfMark"
+			value="GA 12a"
+		/>
+		<attribute name="pages"
+			value="120"
+		/>
+		<attribute name="published"
+			value="2021-03-15"
+		/>
+		<attribute name="summary"
+			value="How to grow herbs in a small garden or on a balcony."
+		/>
+		<attribute name="remark"
+			value="On loan until spring"
+		/>
+		<attribute name="previousEdition">
+			<ref id="library-herbs-1"/>
+		</attribute>
+		<attribute name="chapters">
+			<object id="library-herbs-2-1"
+				type="demo.library:Chapter"
+			>
+				<attribute name="title"
+					value="Soil"
+				/>
+				<attribute name="pages"
+					value="30"
+				/>
+			</object>
+			<object id="library-herbs-2-2"
+				type="demo.library:Chapter"
+			>
+				<attribute name="title"
+					value="Sowing"
+				/>
+				<attribute name="pages"
+					value="38"
+				/>
+			</object>
+			<object id="library-herbs-2-3"
+				type="demo.library:Chapter"
+			>
+				<attribute name="title"
+					value="Care"
+				/>
+				<attribute name="pages"
+					value="28"
+				/>
+			</object>
+			<object id="library-herbs-2-4"
+				type="demo.library:Chapter"
+			>
+				<attribute name="title"
+					value="Harvest"
+				/>
+				<attribute name="pages"
+					value="24"
+				/>
+			</object>
+		</attribute>
+	</object>
+</objects>

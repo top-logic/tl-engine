@@ -451,6 +451,100 @@
 					</generalizations>
 				</class>
 
+				<!-- Objects imported with the rights of a user, see TestInstanceImportSecurity. -->
+				<class name="Dossier">
+					<annotations>
+						<instance-resolver>
+							<resolver-by-attribute attribute="TestTLScriptSecurity:Dossier#name"/>
+						</instance-resolver>
+					</annotations>
+					<generalizations>
+						<generalization type="Bar"/>
+					</generalizations>
+					<attributes>
+						<reference name="pages"
+							composite="true"
+							multiple="true"
+							ordered="true"
+							type="Page"
+						/>
+						<reference name="sheets"
+							composite="true"
+							multiple="true"
+							ordered="true"
+							type="Sheet"
+						/>
+						<reference name="related"
+							type="Named"
+						/>
+						<reference name="others"
+							multiple="true"
+							ordered="true"
+							type="Named"
+						/>
+					</attributes>
+				</class>
+
+				<!-- A part without instance resolver, see TestInstanceExportSecurity. -->
+				<class name="Sheet">
+					<attributes>
+						<property name="name"
+							type="tl.core:String"
+						/>
+						<property name="comment"
+							type="tl.core:String"
+						/>
+					</attributes>
+				</class>
+
+				<!-- A dossier whose key may not be read, see TestInstanceExportSecurity. -->
+				<class name="CodedDossier">
+					<annotations>
+						<instance-resolver>
+							<resolver-by-attribute attribute="TestTLScriptSecurity:CodedDossier#code"/>
+						</instance-resolver>
+					</annotations>
+					<generalizations>
+						<generalization type="Bar"/>
+					</generalizations>
+					<attributes>
+						<property name="code"
+							type="tl.core:String"
+						/>
+					</attributes>
+				</class>
+
+				<class name="Page">
+					<annotations>
+						<instance-resolver>
+							<resolver-by-attribute attribute="TestTLScriptSecurity:Page#name"/>
+						</instance-resolver>
+					</annotations>
+					<attributes>
+						<property name="name"
+							type="tl.core:String"
+						/>
+						<property name="verdict"
+							type="tl.core:String"
+						/>
+						<property name="remark"
+							type="tl.core:String"
+						/>
+					</attributes>
+				</class>
+
+				<class name="HiddenPage">
+					<generalizations>
+						<generalization type="Page"/>
+					</generalizations>
+				</class>
+
+				<class name="LockedPage">
+					<generalizations>
+						<generalization type="Page"/>
+					</generalizations>
+				</class>
+
 				<!--
 					Two independent generalizations of LeftRight, for attribute rights that contradict
 					each other.

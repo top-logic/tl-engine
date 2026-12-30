@@ -86,6 +86,34 @@ public abstract class DBContext extends AbstractCommitContext implements CommitA
 	abstract ReplaySection openReplaySection();
 
 	/**
+	 * Lets the listeners react to the changes of the current transaction before its commit.
+	 * 
+	 * @throws IllegalStateException
+	 *         If there is no current transaction.
+	 * 
+	 * @see KnowledgeBase#runModificationListeners()
+	 */
+	abstract void runModificationListeners();
+
+	/**
+	 * Conceals the results of reactions from the user.
+	 * 
+	 * @throws IllegalStateException
+	 *         If there is no current transaction.
+	 * 
+	 * @see KnowledgeBase#concealReactions()
+	 */
+	abstract void concealReactions();
+
+	/**
+	 * Whether the item with the given key was created in the current transaction before the last
+	 * call of {@link #runModificationListeners()} ended.
+	 * 
+	 * @see KnowledgeBase#isCreationReported(com.top_logic.knowledge.objects.KnowledgeItem)
+	 */
+	abstract boolean isReported(ObjectKey key);
+
+	/**
 	 * Forget all about the transaction.
 	 */
 	abstract void rollback();

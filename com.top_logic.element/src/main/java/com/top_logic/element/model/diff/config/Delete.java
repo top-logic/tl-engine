@@ -6,6 +6,7 @@
 package com.top_logic.element.model.diff.config;
 
 import com.top_logic.basic.config.annotation.Mandatory;
+import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.model.ModelKind;
 import com.top_logic.model.TLModelPart;
@@ -56,5 +57,22 @@ public interface Delete extends DiffElement {
 	 * @see #getBackwards()
 	 */
 	void setBackwards(boolean backwards);
+
+	/**
+	 * Qualified name of the property that replaces the deleted one, because its data type is not
+	 * compatible.
+	 *
+	 * <p>
+	 * A migration converts the values of the deleted property to the data type of its replacement.
+	 * The value is <code>null</code>, if there is no replacement for the values.
+	 * </p>
+	 */
+	@Nullable
+	String getReplacement();
+
+	/**
+	 * @see #getReplacement()
+	 */
+	void setReplacement(String value);
 
 }

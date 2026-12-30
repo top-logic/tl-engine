@@ -370,6 +370,10 @@ public class SecurityStorage implements ConfiguredInstance<SecurityStorage.Confi
      * <code>null</code> to indicate that a result from at least on of all objects of this
      * type is desired.
      *
+     * <p>
+     * An entry whose role was deleted is left out: a deleted role grants nothing.
+     * </p>
+     *
      * @param aVector
      *            the parameter array, must be of length 4 or <code>null</code>
      * @return a (possible empty) list of {@link BoundedRole}s, the given group has on the given
@@ -389,6 +393,10 @@ public class SecurityStorage implements ConfiguredInstance<SecurityStorage.Confi
     /**
      * Gets all roles the given groups have on the given business objects. All parameters
      * must be lists of IDs and must not be <code>null</code>.
+     *
+     * <p>
+     * An entry whose role was deleted is left out: a deleted role grants nothing.
+     * </p>
      *
      * @param aGroupIDList
      *            the list of group IDs to get the roles for
@@ -1726,7 +1734,7 @@ public class SecurityStorage implements ConfiguredInstance<SecurityStorage.Confi
         }
 
 		/**
-		 * The roles of all rows matching the given vector.
+		 * The roles of all rows matching the given vector, except for deleted roles.
 		 *
 		 * @param aVector
 		 *        The search vector (group, business object, role, reason), <code>null</code>
@@ -1737,8 +1745,7 @@ public class SecurityStorage implements ConfiguredInstance<SecurityStorage.Confi
 			StringBuilder sb = new StringBuilder(1024);
             sb.append(SQL_GET_ROLES_PREFIX);
             appendWhereStatement(sb, aVector);
-			return query(sb.toString(), nonNullStorageValues(aVector),
-				new ResultAsWrapperList<>(BoundedRole.OBJECT_NAME, BoundedRole.class));
+			return existingRoles(query(sb.toString(), nonNullStorageValues(aVector), ResultAsIdList.INSTANCE));
         }
 
 		/** Whether there is a row with one of the given groups, business objects and roles. */
@@ -1777,7 +1784,10 @@ public class SecurityStorage implements ConfiguredInstance<SecurityStorage.Confi
 			return query(sb.toString(), null, ResultAsBoolean.INSTANCE).booleanValue();
 		}
 
-		/** The roles of all rows with one of the given groups and business objects. */
+		/**
+		 * The roles of all rows with one of the given groups and business objects, except for
+		 * deleted roles.
+		 */
 		public List<BoundedRole> getRolesFromCollection(Collection<TLID> aGroupIDList,
 				Collection<TLID> aBusinessObjectIDList) throws SQLException {
 			StringBuilder sb = new StringBuilder(1024);
@@ -1785,9 +1795,22 @@ public class SecurityStorage implements ConfiguredInstance<SecurityStorage.Confi
 			dbHelper.literalSet(sb, DBType.ID, aGroupIDList);
             sb.append(SQL_GET_ROLES_FROM_COLLECTION_STATEMENT_PART_2);
 			dbHelper.literalSet(sb, DBType.ID, aBusinessObjectIDList);
-			return query(sb.toString(), null,
-				new ResultAsWrapperList<>(BoundedRole.OBJECT_NAME, BoundedRole.class));
+			return existingRoles(query(sb.toString(), null, ResultAsIdList.INSTANCE));
         }
+
+		/**
+		 * The roles with the given identifiers, without those that no longer exist.
+		 */
+		private static List<BoundedRole> existingRoles(List<TLID> roleIDs) {
+			List<BoundedRole> result = new ArrayList<>(roleIDs.size());
+			for (TLID roleID : roleIDs) {
+				BoundedRole role = BoundedRole.getInstance(roleID);
+				if (role != null) {
+					result.add(role);
+				}
+			}
+			return result;
+		}
 
 		/** The business objects of all rows with one of the given groups and roles. */
 		public List<TLID> getBusinessObjectIdsFromCollection(Collection<TLID> aGroupIDList,

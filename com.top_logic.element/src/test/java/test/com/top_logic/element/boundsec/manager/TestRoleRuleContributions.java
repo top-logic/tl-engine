@@ -25,8 +25,10 @@ import junit.framework.Test;
 import junit.framework.TestSuite;
 
 import test.com.top_logic.basic.BasicTestCase;
+import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.element.util.ElementWebTestSetup;
 
+import com.top_logic.base.security.device.TLSecurityDeviceManager;
 import com.top_logic.basic.Logger.LogEntry;
 import com.top_logic.basic.ReloadableManager;
 import com.top_logic.basic.TLID;
@@ -42,6 +44,7 @@ import com.top_logic.element.boundsec.manager.RoleRuleContributor;
 import com.top_logic.element.boundsec.manager.StorageAccessManager;
 import com.top_logic.element.boundsec.manager.rule.PathElement;
 import com.top_logic.element.boundsec.manager.rule.RoleProvider;
+import com.top_logic.element.boundsec.manager.rule.RoleProvider.Type;
 import com.top_logic.element.boundsec.manager.rule.RoleRule;
 import com.top_logic.element.boundsec.manager.rule.config.RoleRuleConfig;
 import com.top_logic.knowledge.security.SecurityStorage.StorageEntry;
@@ -49,7 +52,10 @@ import com.top_logic.knowledge.service.CommitHandler;
 import com.top_logic.knowledge.service.Committable;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.PersistencyLayer;
+import com.top_logic.knowledge.service.StorageException;
 import com.top_logic.knowledge.service.Transaction;
+import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.knowledge.wrap.person.PersonManager;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.util.TLModelUtil;
@@ -89,6 +95,11 @@ public class TestRoleRuleContributions extends BasicTestCase {
 
 	private static final String RULE_C = "contributedC";
 
+	private static final String DERIVED_RULE = "contributedDerived";
+
+	/** Name of {@link #_deletedRole}. */
+	private static final String DELETED_ROLE = "TestRoleRuleContributions.deleted";
+
 	/** Identifier of a rule configured for the test application. */
 	private static final String CONFIGURED_RULE = "TestSecurityCoverage_covered";
 
@@ -100,6 +111,15 @@ public class TestRoleRuleContributions extends BasicTestCase {
 	private final Map<String, Group> _groups = new HashMap<>();
 
 	private BoundedRole _role;
+
+	/** The role of the {@link #derivedRule()}. */
+	private BoundedRole _derivedRole;
+
+	/** Role that is deleted by the test. */
+	private BoundedRole _deletedRole;
+
+	/** An account in each of the {@link #_groups}, by the name of the group. */
+	private final Map<String, Person> _members = new HashMap<>();
 
 	@Override
 	protected void setUp() throws Exception {
@@ -127,10 +147,18 @@ public class TestRoleRuleContributions extends BasicTestCase {
 			for (TLObject object : _objects) {
 				object.tDelete();
 			}
+			for (Person member : _members.values()) {
+				member.getRepresentativeGroup().tDelete();
+				member.tDelete();
+			}
 			for (Group group : _groups.values()) {
 				group.tDelete();
 			}
+			if (_deletedRole != null && _deletedRole.tValid()) {
+				_deletedRole.tDelete();
+			}
 		});
+		_members.clear();
 		_objects.clear();
 		_groups.clear();
 		super.tearDown();
@@ -608,6 +636,153 @@ public class TestRoleRuleContributions extends BasicTestCase {
 	}
 
 	/**
+	 * A role was deleted together with its rule, whose entries are still stored, when the rules are
+	 * loaded: the entries are deleted.
+	 */
+	public void testLoadAfterDeletionOfRoleWithItsRule() {
+		checkDeletionOfRoleWithItsRule(() -> {
+			long generation = LoadedRulesAccess.storedGeneration();
+			inTransaction(() -> _deletedRole.tDelete());
+			assertEquals("Storage updated before the load.", generation, LoadedRulesAccess.storedGeneration());
+
+			// The entries of the deleted role grant nothing, all others stay in effect.
+			assertRoles(Set.of(), GROUP_A);
+			assertRoles(Set.of(_role, _derivedRole), GROUP_B);
+			assertRoles(Set.of(_role, _derivedRole), GROUP_C);
+
+			inSystemContext(() -> assertTrue(accessManager().reloadRoleRules()));
+		});
+	}
+
+	/**
+	 * The commit deleting a role is the one that brings the storage in line with the rules without
+	 * the rule of the role, as for a startup action of a migration.
+	 */
+	public void testDeletionOfRoleInCommitUpdatingRules() {
+		checkDeletionOfRoleWithItsRule(() -> {
+			LoadedRulesAccess.restore(LoadedRulesAccess.withoutGeneration(LoadedRulesAccess.current()));
+			inTransaction(() -> _deletedRole.tDelete());
+		});
+	}
+
+	/**
+	 * Removes the rule of {@link #_deletedRole}, and a rule of {@link #_role}, on which an
+	 * inheritance rule depends.
+	 *
+	 * @param deletion
+	 *        Deletes {@link #_deletedRole} and brings the storage in line with the remaining rules.
+	 */
+	private void checkDeletionOfRoleWithItsRule(Runnable deletion) {
+		inTransaction(() -> {
+			_deletedRole = BoundedRole.createBoundedRole(DELETED_ROLE);
+			for (Map.Entry<String, Group> group : _groups.entrySet()) {
+				Person member = Person.create(kb(), "member-" + group.getKey(),
+					TLSecurityDeviceManager.getInstance().getAuthenticationDevice("dbSecurity"));
+				group.getValue().addMember(member);
+				_members.put(group.getKey(), member);
+			}
+		});
+		_derivedRole = BoundedRole.getRoleByName(CONFIGURED_ROLE);
+		RoleRuleConfig ruleA = rule(RULE_A, GROUP_A, "a");
+		setRole(ruleA, DELETED_ROLE);
+		RoleRuleConfig ruleB = rule(RULE_B, GROUP_B, "b");
+		RoleRuleConfig ruleC = rule(RULE_C, GROUP_C, "c");
+		RoleRuleConfig derived = derivedRule();
+		load(ruleA, ruleB, ruleC, derived);
+
+		int numberA = numberOfId(RULE_A + "_" + DELETED_ROLE);
+		int numberB = number(RULE_B);
+		int numberC = number(RULE_C);
+		int numberDerived = numberOfId(DERIVED_RULE + "_" + CONFIGURED_ROLE + "=" + ROLE);
+		assertRoles(Set.of(_deletedRole), GROUP_A);
+		assertRoles(Set.of(_role, _derivedRole), GROUP_B);
+		assertRoles(Set.of(_role, _derivedRole), GROUP_C);
+		TLID deletedRole = _deletedRole.tIdLocal();
+		assertEquals(
+			entries(
+				new RuleEntry(GROUP_A, deletedRole, numberA),
+				new RuleEntry(GROUP_B, _role.tIdLocal(), numberB),
+				new RuleEntry(GROUP_C, _role.tIdLocal(), numberC),
+				new RuleEntry(GROUP_B, _derivedRole.tIdLocal(), numberDerived),
+				new RuleEntry(GROUP_C, _derivedRole.tIdLocal(), numberDerived)),
+			storedEntries());
+
+		CountingGroupPath.resetCounters();
+		TestingRoleRuleContributor.setRules(List.of(ruleC, derived));
+		CollectingLogListener errors = new CollectingLogListener(Set.of(Level.ERROR, Level.FATAL), true);
+		try {
+			deletion.run();
+		} finally {
+			errors.deactivate();
+		}
+		assertNoErrors(errors);
+
+		assertEquals("Unchanged rule computed again.", 0, CountingGroupPath.count("c"));
+		assertEquals(LoadedRulesAccess.storedGeneration(), LoadedRulesAccess.loadedGeneration());
+		assertEquals(
+			entries(
+				new RuleEntry(GROUP_C, _role.tIdLocal(), numberC),
+				new RuleEntry(GROUP_C, _derivedRole.tIdLocal(), numberDerived)),
+			storedEntries());
+		assertRoles(Set.of(), GROUP_A);
+		assertRoles(Set.of(), GROUP_B);
+		assertRoles(Set.of(_role, _derivedRole), GROUP_C);
+	}
+
+	/** An entry a rule produces on each object of the test. */
+	private record RuleEntry(String group, TLID role, int number) {
+		// Pure value.
+	}
+
+	private Set<StorageEntry> entries(RuleEntry... entries) {
+		Set<StorageEntry> result = new HashSet<>();
+		for (TLObject object : _objects) {
+			for (RuleEntry entry : entries) {
+				result.add(new StorageEntry(_groups.get(entry.group()).tIdLocal(), object.tIdLocal(), entry.role(),
+					entry.number()));
+			}
+		}
+		return result;
+	}
+
+	private Set<StorageEntry> storedEntries() {
+		List<TLID> ids = _objects.stream().map(TLObject::tIdLocal).toList();
+		Set<StorageEntry> result = new HashSet<>();
+		inSystemContext(() -> {
+			try {
+				result.addAll(accessManager().getSecurityStorage().getEntries(null, ids, null));
+			} catch (StorageException ex) {
+				throw new RuntimeException(ex);
+			}
+		});
+		return result;
+	}
+
+	/**
+	 * Checks the roles the member of the given group has on each object of the test.
+	 */
+	private void assertRoles(Set<BoundedRole> expected, String group) {
+		inSystemContext(() -> {
+			for (TLObject object : _objects) {
+				assertEquals(expected, accessManager().getRoles(_members.get(group), (BoundObject) object));
+			}
+		});
+	}
+
+	/**
+	 * A rule giving {@link #CONFIGURED_ROLE} on an object to all who have {@link #ROLE} on it.
+	 */
+	private static RoleRuleConfig derivedRule() {
+		RoleRuleConfig result = TypedConfiguration.newConfigItem(RoleRuleConfig.class);
+		result.setId(DERIVED_RULE);
+		result.setMetaElement(TYPE);
+		setRole(result, CONFIGURED_ROLE);
+		result.update(result.descriptor().getProperty(RoleRuleConfig.XML_ATTRIBUTE_TYPE), Type.inheritance);
+		result.update(result.descriptor().getProperty(RoleRuleConfig.XML_ATTRIBUTE_SOURCE_ROLE), List.of(ROLE));
+		return result;
+	}
+
+	/**
 	 * A commit that loads changed rules and fails afterwards leaves the loaded rules unchanged.
 	 */
 	public void testFailedCommitRestoresRules() {
@@ -875,7 +1050,9 @@ public class TestRoleRuleContributions extends BasicTestCase {
 
 	/** Return the suite of tests to perform. */
 	public static Test suite() {
-		return ElementWebTestSetup.createElementWebTestSetup(new TestSuite(TestRoleRuleContributions.class));
+		return ElementWebTestSetup.createElementWebTestSetup(ServiceTestSetup.createSetup(
+			new TestSuite(TestRoleRuleContributions.class), TLSecurityDeviceManager.Module.INSTANCE,
+			PersonManager.Module.INSTANCE));
 	}
 
 }

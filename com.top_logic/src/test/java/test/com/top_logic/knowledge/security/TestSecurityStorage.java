@@ -11,12 +11,12 @@ import java.util.List;
 import java.util.Set;
 
 import junit.framework.Test;
+import junit.framework.TestSuite;
 
-import test.com.top_logic.TLTestSetup;
-import test.com.top_logic.base.cluster.ClusterManagerSetup;
 import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.DatabaseTestSetup;
-import test.com.top_logic.basic.DefaultTestFactory;
+import test.com.top_logic.knowledge.KBSetup;
+import test.com.top_logic.knowledge.KBSetup.KBType;
 
 import com.top_logic.basic.LongID;
 import com.top_logic.basic.TLID;
@@ -36,6 +36,8 @@ import com.top_logic.knowledge.security.SecurityStorage;
 import com.top_logic.knowledge.security.SecurityStorage.StorageEntry;
 import com.top_logic.knowledge.service.SimpleCommitHandler;
 import com.top_logic.knowledge.service.StorageException;
+import com.top_logic.knowledge.service.Transaction;
+import com.top_logic.tool.boundsec.wrap.BoundedRole;
 
 /**
  * Test of the queries of {@link SecurityStorage}.
@@ -45,6 +47,8 @@ public class TestSecurityStorage extends BasicTestCase {
 	private static final int REASON_1 = 1;
 
 	private static final int REASON_2 = 2;
+
+	private static final int REASON_3 = 3;
 
 	private static final TLID GROUP_1 = id(11);
 
@@ -203,6 +207,70 @@ public class TestSecurityStorage extends BasicTestCase {
 	}
 
 	/**
+	 * An entry whose role was deleted yields no role, neither for its reason nor for its group and
+	 * object. The entries of existing roles are not affected.
+	 */
+	public void testRolesWithDeletedRole() throws Exception {
+		BoundedRole existing;
+		BoundedRole deleted;
+		try (Transaction tx = KBSetup.getKnowledgeBase().beginTransaction()) {
+			existing = BoundedRole.createBoundedRole("TestSecurityStorage.existing");
+			deleted = BoundedRole.createBoundedRole("TestSecurityStorage.deleted");
+			tx.commit();
+		}
+		TLID existingId = existing.tIdLocal();
+		TLID deletedId = deleted.tIdLocal();
+		TLID both = id(24);
+		TLID onlyDeleted = id(25);
+		assertTrue(_storage.insert(new Object[] { GROUP_1, both, existingId, REASON_3 }));
+		assertTrue(_storage.insert(new Object[] { GROUP_1, both, deletedId, REASON_3 }));
+		assertTrue(_storage.insert(new Object[] { GROUP_2, onlyDeleted, deletedId, REASON_3 }));
+
+		assertRoles(Set.of(existing, deleted), GROUP_1, both);
+		assertRoles(Set.of(deleted), GROUP_2, onlyDeleted);
+		assertRolesOfReason(Set.of(existing, deleted));
+
+		try (Transaction tx = KBSetup.getKnowledgeBase().beginTransaction()) {
+			deleted.tDelete();
+
+			// The deletion is not yet committed.
+			assertRoles(Set.of(existing), GROUP_1, both);
+			assertRoles(Set.of(), GROUP_2, onlyDeleted);
+			assertRolesOfReason(Set.of(existing));
+			tx.commit();
+		}
+
+		assertRoles(Set.of(existing), GROUP_1, both);
+		assertRoles(Set.of(), GROUP_2, onlyDeleted);
+		assertRolesOfReason(Set.of(existing));
+
+		// Reading the roles changes no entry.
+		assertEquals(
+			Set.of(
+				new StorageEntry(GROUP_1, both, existingId, REASON_3),
+				new StorageEntry(GROUP_1, both, deletedId, REASON_3),
+				new StorageEntry(GROUP_2, onlyDeleted, deletedId, REASON_3)),
+			Set.copyOf(_storage.getEntries(null, List.of(both, onlyDeleted), null)));
+	}
+
+	/**
+	 * Checks the roles of the given group on the given object with both variants of the query.
+	 */
+	private void assertRoles(Set<BoundedRole> expected, TLID group, TLID object) throws StorageException {
+		assertRoles(expected, _storage.getRoles(List.of(group), List.of(object)));
+		assertRoles(expected, _storage.getRoles(new Object[] { group, object, null, null }));
+	}
+
+	private void assertRolesOfReason(Set<BoundedRole> expected) throws StorageException {
+		assertRoles(expected, _storage.getRoles(new Object[] { null, null, null, REASON_3 }));
+	}
+
+	private static void assertRoles(Set<BoundedRole> expected, List<BoundedRole> actual) {
+		assertEquals(expected, Set.copyOf(actual));
+		assertEquals("No duplicates expected.", expected.size(), actual.size());
+	}
+
+	/**
 	 * Checks that all reads agree on whether the entry of the group {@link #GROUP_1} on
 	 * {@link #OBJECT_1} exists.
 	 */
@@ -267,8 +335,12 @@ public class TestSecurityStorage extends BasicTestCase {
 	 * Suite running the test on each configured database.
 	 */
 	public static Test suite() {
-		return TLTestSetup.createTLTestSetup(DatabaseTestSetup.getDBTest(TestSecurityStorage.class,
-			ClusterManagerSetup.setupClusterManager(DefaultTestFactory.INSTANCE)));
+		TestSuite result = new TestSuite(TestSecurityStorage.class.getName());
+		result.addTest(KBSetup.getKBTest(TestSecurityStorage.class));
+		if (!DatabaseTestSetup.useOnlyDefaultDB()) {
+			result.addTest(KBSetup.getKBTest(TestSecurityStorage.class, KBType.KB_POSTGRESQL));
+		}
+		return result;
 	}
 
 }

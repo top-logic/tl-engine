@@ -52,7 +52,8 @@ import com.top_logic.util.error.TopLogicException;
 
 /**
  * Tests the commit messages of the changes {@link EvaluateScriptAction} and
- * {@link EvaluateDynamicScriptAction} perform, and what they report if a change is refused.
+ * {@link EvaluateDynamicScriptAction} perform, what they report if a change is refused, and that a
+ * script that cannot be read changes nothing.
  *
  * <p>
  * Each test asserts the message stored with the revision the change is committed in. The tests use
@@ -148,17 +149,36 @@ public class TestScriptActionCommitMessage extends AbstractSearchExpressionTest 
 	 * A script of the TL-Script console is committed with a message naming the script.
 	 */
 	public void testConsoleDefault() throws Exception {
+		String source = "all(`" + ITEM + "`).foreach(" + RENAME_FUNCTION + ")";
+		runConsole(source);
+
+		assertEquals("renamed", _item.tValueByName("name"));
+		assertLastMessage("Executed custom script: " + source);
+	}
+
+	/**
+	 * A script of the TL-Script console with content after its end is refused with the place of that
+	 * content, before anything of it runs.
+	 */
+	public void testConsoleRefusesContentAfterTheEnd() throws Exception {
+		String script = "all(`" + ITEM + "`).foreach(" + RENAME_FUNCTION + ")";
+		try {
+			runConsole(script + ")");
+			fail("Must not be accepted.");
+		} catch (TopLogicException ex) {
+			String message = Resources.getInstance(Locale.ENGLISH).getString(ex.getErrorKey());
+			assertTrue(message, message.contains("line 1 column " + (script.length() + 1) + ":"));
+		}
+		assertEquals(ORIGINAL, _item.tValueByName("name"));
+	}
+
+	private void runConsole(String source) throws ConfigurationException {
 		EvaluateDynamicScriptAction.Config config =
 			TypedConfiguration.newConfigItem(EvaluateDynamicScriptAction.Config.class);
 		DefaultInstantiationContext context = new DefaultInstantiationContext(TestScriptActionCommitMessage.class);
 		ViewAction console = context.getInstance(config);
 		context.checkErrors();
-
-		String source = "all(`" + ITEM + "`).foreach(" + RENAME_FUNCTION + ")";
 		ViewActionChain.run(_context, List.of(console), ActionArguments.of("source", source), null);
-
-		assertEquals("renamed", _item.tValueByName("name"));
-		assertLastMessage("Executed custom script: " + source);
 	}
 
 	/**

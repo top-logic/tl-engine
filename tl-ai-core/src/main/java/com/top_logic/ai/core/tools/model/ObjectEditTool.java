@@ -30,7 +30,6 @@ import com.top_logic.ai.tool.api.ToolMethod;
 import com.top_logic.ai.tool.api.ToolMode;
 import com.top_logic.ai.tool.api.ToolResult;
 import com.top_logic.basic.CalledByReflection;
-import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
@@ -66,6 +65,7 @@ import com.top_logic.ai.core.tools.refusal.messages.Reason;
 import com.top_logic.ai.core.tools.script.TLScriptExecutor;
 import com.top_logic.util.Resources;
 import com.top_logic.util.TLContext;
+import com.top_logic.util.error.ErrorReporting;
 import com.top_logic.util.error.TopLogicException;
 import com.top_logic.util.model.ModelService;
 
@@ -1249,7 +1249,11 @@ public class ObjectEditTool {
 			throw ex;
 		} catch (RuntimeException ex) {
 			Logger.error(call + " failed while writing.", ex, ObjectEditTool.class);
-			throw new IllegalStateException(call + " failed while writing: " + ExceptionUtil.reason(ex) + "\n"
+			// The message of an internal error is not written for the user, and may contain any value.
+			String reason = ErrorReporting.isInternalError(ex)
+				? "an internal error, which an administrator finds in the log of the application."
+				: TLScriptExecutor.messageOf(ex);
+			throw new IllegalStateException(call + " failed while writing: " + reason + "\n"
 				+ ChangeAnswers.ROLLED_BACK);
 		}
 	}

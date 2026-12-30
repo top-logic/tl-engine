@@ -10,6 +10,7 @@ import java.util.Collection;
 import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TimeZone;
@@ -24,13 +25,18 @@ import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
 import com.top_logic.ai.core.agent.ToolContext;
+import com.top_logic.ai.core.message.ToolCall;
+import com.top_logic.ai.core.message.ToolResultMessage;
+import com.top_logic.ai.core.message.ToolState;
 import com.top_logic.ai.core.security.ModelSecurity;
 import com.top_logic.ai.core.security.ReadFilter;
 import com.top_logic.ai.core.tools.DiscoverScenario;
+import com.top_logic.ai.core.tools.ToolCatalog;
 import com.top_logic.ai.core.tools.script.ChangeDataTool;
 import com.top_logic.ai.core.tools.text.TextEditTool;
 import com.top_logic.ai.tool.api.ToolResult;
 import com.top_logic.basic.ExceptionUtil;
+import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.element.meta.MetaElementUtil;
 import com.top_logic.knowledge.service.FailedTransactionException;
@@ -45,6 +51,7 @@ import com.top_logic.util.Resources;
 import com.top_logic.util.TLContext;
 import com.top_logic.util.TLContextManager;
 import com.top_logic.util.error.ErrorReporting;
+import com.top_logic.util.error.TopLogicException;
 import com.top_logic.util.model.ModelService;
 
 /**
@@ -202,6 +209,52 @@ public class TestModelReactions extends BasicTestCase {
 			assertFalse(answer, answer.contains(id(secret)));
 		}
 		assertTrue(kept.tValid());
+	}
+
+	/**
+	 * A tool that fails while it writes says the reason in English, also to a German user. The message of
+	 * a cause and the one of an internal error may contain any value and are not passed on.
+	 */
+	public void testAFailureWhileWritingIsReportedInEnglish() {
+		ResKey reason = I18NConstants.STEP_IS_REFUSED;
+		String english = Resources.getInstance(Locale.ENGLISH).getString(reason);
+		assertFalse(english.equals(Resources.getInstance(Locale.GERMAN).getString(reason)));
+
+		String translated = failureWhileWriting(
+			new TopLogicException(reason, new TopLogicException(ResKey.text(SECRET_NAME))));
+		assertContains("createObject failed while writing: " + english, translated);
+		assertFalse(translated, translated.contains(SECRET_NAME));
+
+		String internal = failureWhileWriting(new IllegalStateException(SECRET_NAME));
+		assertContains("createObject failed while writing: an internal error", internal);
+		assertFalse(internal, internal.contains(SECRET_NAME));
+	}
+
+	/** What the model reads, for a German user, about a creation that fails after the object was allocated. */
+	private String failureWhileWriting(RuntimeException failure) {
+		ModelSecurity failing = (ModelSecurity) Proxy.newProxyInstance(TestModelReactions.class.getClassLoader(),
+			new Class<?>[] { ModelSecurity.class },
+			(proxy, method, arguments) -> {
+				if (method.getName().equals("canSetInitial")) {
+					throw failure;
+				}
+				return method.invoke(ModelSecurity.UNCHECKED, arguments);
+			});
+		ToolCatalog catalog = new ToolCatalog();
+		catalog.register(_objects);
+		ThreadContext thread = ThreadContext.getThreadContext();
+		Locale before = thread.getCurrentLocale();
+		thread.setCurrentLocale(Locale.GERMAN);
+		try (Transaction turn = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
+			String arguments = ReadFilter.json(Map.of("type", AREA, "values", Map.of("name", "A")));
+			ToolResultMessage result =
+				catalog.execute(new ToolCall("1", "createObject", arguments), DiscoverScenario.context(failing));
+			String error = ((ToolState.Failed) result.state()).error();
+			assertContains(ChangeAnswers.ROLLED_BACK, error);
+			return error;
+		} finally {
+			thread.setCurrentLocale(before);
+		}
 	}
 
 	/** The text of a handler that refuses the change is written for the user. */

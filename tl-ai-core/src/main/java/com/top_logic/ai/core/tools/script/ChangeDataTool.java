@@ -263,7 +263,7 @@ public class ChangeDataTool implements AutoCloseable {
 		}
 		Change change;
 		try {
-			change = TLScriptExecutor.compileChange(source);
+			change = TLScriptExecutor.compileChange(script);
 		} catch (IllegalArgumentException ex) {
 			return Checked.refused("The script does not compile, nothing was changed: " + ex.getMessage());
 		}

@@ -147,12 +147,12 @@ public class TestCheckCompatible extends BasicTestCase {
 		dropIndex(INDEX);
 		execute("ALTER TABLE " + table() + " DROP COLUMN " + column(NAME));
 		assertDifferences("Column 'NAME' is missing",
-			"Index 'TEST_COMPATIBLE_NAME_IDX' with the columns [NAME, ID] is missing");
+			"Index '" + indexName(INDEX) + "' with the columns [NAME, ID] is missing");
 	}
 
 	public void testMissingIndex() throws SQLException {
 		dropIndex(INDEX);
-		assertDifferences("Index 'TEST_COMPATIBLE_NAME_IDX' with the columns [NAME, ID] is missing");
+		assertDifferences("Index '" + indexName(INDEX) + "' with the columns [NAME, ID] is missing");
 	}
 
 	/** An index with other columns or another uniqueness does not replace the defined one. */
@@ -161,8 +161,8 @@ public class TestCheckCompatible extends BasicTestCase {
 		dropIndex(UNIQUE_INDEX);
 		createIndex("INDEX", INDEX, ID, NAME);
 		createIndex("INDEX", UNIQUE_INDEX, AMOUNT, ID);
-		assertDifferences("Index 'TEST_COMPATIBLE_NAME_IDX' with the columns [NAME, ID] is missing",
-			"Unique index 'TEST_COMPATIBLE_AMOUNT_IDX' with the columns [AMOUNT, ID] is missing");
+		assertDifferences("Index '" + indexName(INDEX) + "' with the columns [NAME, ID] is missing",
+			"Unique index '" + indexName(UNIQUE_INDEX) + "' with the columns [AMOUNT, ID] is missing");
 	}
 
 	/** The name of an index is irrelevant, additional indexes are no difference. */

@@ -10,7 +10,10 @@
 		selection="selected"
 	>
 		<selector>
-			<panel title="List">
+			<panel
+				maximizable="true"
+				title="List"
+			>
 				<commands>
 					<generic-command name="new"
 						label="New"
@@ -56,7 +59,10 @@
 				selection="inner"
 			>
 				<selector>
-					<panel title="Inner list">
+					<panel
+						maximizable="true"
+						title="Inner list"
+					>
 						<commands>
 							<generic-command name="inner-delete"
 								inputs="inner"

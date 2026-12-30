@@ -70,6 +70,7 @@ const COLLAPSE_COMMAND = 'collapse';
 const SELECT_COMMAND = 'select';
 const ACTIVATE_COMMAND = 'activate';
 const CONTEXT_MENU_COMMAND = 'contextMenu';
+const MOVE_CURSOR_COMMAND = 'moveCursor';
 
 /**
  * State key telling that the tree opens a context menu of its own on a node (ReactTreeControl.OWN_CONTEXT_MENU),
@@ -115,8 +116,9 @@ const TLTreeView: React.FC<TLCellProps> = ({ controlId }) => {
 
   const isMulti = selectionMode === MULTI_SELECTION;
 
-  // The node carrying the keyboard cursor, tracked on the client: set by a click, by the
-  // navigation keys and by the server when it selects a node, read by the keys that act on it (Enter, Space, the expand/collapse arrows).
+  // The node carrying the keyboard cursor: set by a click, by the navigation keys and by the server when it
+  // selects a node, read by the keys that act on it (Enter, Space, the expand/collapse arrows). The client moves
+  // it at once and tells the server, from which the tree has it when it is displayed at another place.
   // Held as a node id rather than as a position, so it keeps naming its node when the flat list of
   // visible nodes changes underneath it (a node is expanded, the model pushes other nodes).
   const serverCursor = (state.cursor as ServerCursor | undefined) ?? null;
@@ -135,7 +137,7 @@ const TLTreeView: React.FC<TLCellProps> = ({ controlId }) => {
   React.useEffect(() => (draggedNode ? onDragEnd(() => setDraggedNode(null)) : undefined), [draggedNode]);
 
   // Where the keyboard navigation continues.
-  const { index: cursorIndex, gap: cursorGap, newlySelected } = useTreeCursor(nodes, cursorNodeId);
+  const { index: cursorIndex, gap: cursorGap, newlySelected } = useTreeCursor(nodes, cursorNodeId, serverCursor);
 
   // Scroll the selected node into view when the selection changes (e.g. set externally by the
   // "select view" picker). block:'nearest' scrolls minimally, so it is a no-op when the node is
@@ -439,6 +441,8 @@ const TLTreeView: React.FC<TLCellProps> = ({ controlId }) => {
       sendCommand(SELECT_COMMAND, { nodeId: node.id, ctrlKey: false, shiftKey: false, cursorMove: true });
     } else if (extend) {
       sendCommand(SELECT_COMMAND, { nodeId: node.id, ctrlKey: false, shiftKey: true, cursorMove: true });
+    } else {
+      void sendCommand(MOVE_CURSOR_COMMAND, { node: node.id }, BACKGROUND_COMMAND);
     }
   }, [nodes, isMulti, sendCommand]);
 

@@ -98,6 +98,30 @@ public class TestSplitPanelCollapse extends TestCase {
 	}
 
 	/**
+	 * A released child is no part of the split panel any more, but is neither detached nor disposed, so
+	 * that another container can display it; a minimized panel opens.
+	 */
+	public void testReleasedChildGoesOn() {
+		ReactSplitPanelControl split = split();
+		ReactPanelControl panel = new ReactPanelControl(_context, "Panel", text(), null, null, true, false, false);
+		split.addChild(panel, ChildConstraint.percent(50));
+		split.addChild(text(), ChildConstraint.percent(50));
+		split.attach();
+		panel.executeCommand(TOGGLE_MINIMIZE, Map.of());
+		assertEquals(ReactPanelControl.ExpansionState.MINIMIZED.name(),
+			panel.scriptingScalarState().get("expansionState"));
+
+		assertSame(panel, split.releaseChild(0));
+		assertTrue(panel.isAttached());
+		assertFalse(panel.isDisposed());
+		assertEquals(ReactPanelControl.ExpansionState.NORMALIZED.name(),
+			panel.scriptingScalarState().get("expansionState"));
+
+		split.cleanupTree();
+		assertFalse(panel.isDisposed());
+	}
+
+	/**
 	 * The last open child of a root split panel cannot collapse; the split panel stays as it is.
 	 */
 	public void testLastOpenChildOfRootCannotCollapse() {

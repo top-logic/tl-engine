@@ -43,6 +43,8 @@ import com.top_logic.layout.react.control.button.CommandModel;
 import com.top_logic.layout.react.control.button.ReactButtonControl;
 import com.top_logic.layout.react.control.common.ReactTextControl;
 import com.top_logic.layout.react.control.layout.ReactPanelControl;
+import com.top_logic.layout.react.control.layout.ReactMaximizeRootControl;
+import com.top_logic.layout.react.control.layout.ReactPanelControl;
 import com.top_logic.layout.react.control.layout.ReactSplitPanelControl;
 import com.top_logic.layout.react.control.layout.ReactSplitPanelControl.ChildConstraint;
 import com.top_logic.layout.react.control.layout.ReactToolbarControl;
@@ -888,8 +890,153 @@ public class TestAdaptiveDetailElement extends BasicTestCase {
 		((DefaultViewChannel) _selected).attach(_scope);
 		control.attach();
 		assertNull(_selected.get());
-		assertNotNull(find(control, ReactSplitPanelControl.class));
-		assertTrue(detail.isDisposed());
+		assertSame("The detail is taken along.", detail,
+			((ReactControl) find(control, ReactSplitPanelControl.class)).visibleChildren().get(1));
+		assertTrue(detail.isAttached());
+	}
+
+	/**
+	 * Tests that the list and the detail are the same in every presentation, over several changes of
+	 * the width, and that only the detail is disposed when the narrow display has nothing to show in it.
+	 */
+	public void testListAndDetailAreTakenAlong() throws Exception {
+		for (boolean inDrawer : new boolean[] { false, true }) {
+			setDisplayClass(DisplayClass.REGULAR);
+			_selected.set("a");
+			ReactAdaptiveDetailControl control = inDrawer ? drawer() : display(BAR_VIEW);
+			ReactPanelControl list = panel(control, "List");
+			ReactAdaptiveDetailControl detail = find(control, ReactAdaptiveDetailControl.class);
+			int[] detached = { 0 };
+			list.addDetachListener(() -> detached[0]++);
+			detail.addDetachListener(() -> detached[0]++);
+
+			for (int n = 0; n < 3; n++) {
+				setDisplayClass(DisplayClass.COMPACT);
+				assertSame(detail, control.visibleChildren().stream()
+					.filter(ReactAdaptiveDetailControl.class::isInstance).findFirst().orElseThrow());
+				assertFalse("Hidden behind the detail.", control.visibleChildren().contains(list));
+				assertTrue(control.displayedChildren().contains(list));
+				assertEquals(BAR_OF_LIST, buttons(control).keySet());
+
+				setDisplayClass(DisplayClass.REGULAR);
+				assertSame(list, panel(control, "List"));
+				assertSame(detail, find(control, ReactAdaptiveDetailControl.class));
+				assertNull(bar(control));
+			}
+			assertEquals("They stay displayed on their way.", 0, detached[0]);
+			assertTrue(list.isAttached() && detail.isAttached());
+			assertEquals("Each command of the list is known once.",
+				Set.copyOf(names(control)).size(), names(control).size());
+
+			_selected.set(null);
+			setDisplayClass(DisplayClass.COMPACT);
+			assertSame(list, control.visibleChildren().get(0));
+			assertTrue(detail.isDisposed());
+			control.cleanupTree();
+			assertTrue(list.isDisposed());
+		}
+	}
+
+	/**
+	 * Tests that the inner list of a nested element is taken along with its commands, when the width
+	 * changes while an object is selected on both levels.
+	 */
+	public void testNestedDetailIsTakenAlong() throws Exception {
+		for (boolean inDrawer : new boolean[] { false, true }) {
+			setDisplayClass(DisplayClass.REGULAR);
+			_selected.set("a");
+			_inner.set("x");
+			ReactAdaptiveDetailControl control = inDrawer ? drawer() : display(BAR_VIEW);
+			ReactPanelControl innerList = panel(control, "Inner list");
+			ReactPanelControl innerDetail = panel(control, "List without commands");
+
+			setDisplayClass(DisplayClass.COMPACT);
+			assertEquals(Set.of("Delete inner"), buttons(control).keySet());
+			assertSame(innerDetail, panel(control, "List without commands"));
+			setDisplayClass(DisplayClass.REGULAR);
+			assertSame(innerList, panel(control, "Inner list"));
+			assertSame(innerDetail, panel(control, "List without commands"));
+
+			setDisplayClass(DisplayClass.COMPACT);
+			click(buttons(control).get("Delete inner"));
+			assertNull(_inner.get());
+			assertSame(innerList, panel(control, "Inner list"));
+			assertEquals(BAR_OF_LIST, buttons(control).keySet());
+			control.cleanupTree();
+			assertTrue(innerList.isDisposed());
+		}
+	}
+
+	/**
+	 * Tests that a panel minimized in the split is open on the narrow display, and minimized again when
+	 * the display is wide.
+	 */
+	public void testMinimizedPanelOpensOnNarrowDisplay() throws Exception {
+		_selected.set(null);
+		ReactAdaptiveDetailControl control = display(BAR_VIEW);
+		ReactPanelControl list = panel(control, "List");
+		list.executeCommand(ReactPanelControl.TOGGLE_MINIMIZE_COMMAND, Map.of());
+		assertEquals(ReactPanelControl.ExpansionState.MINIMIZED.name(), expansion(list));
+
+		setDisplayClass(DisplayClass.COMPACT);
+		assertEquals(ReactPanelControl.ExpansionState.NORMALIZED.name(), expansion(list));
+		setDisplayClass(DisplayClass.REGULAR);
+		assertSame(list, panel(control, "List"));
+		assertEquals(ReactPanelControl.ExpansionState.MINIMIZED.name(), expansion(list));
+
+		// Leaves no collapsed pane to the other tests.
+		list.executeCommand(ReactPanelControl.TOGGLE_MINIMIZE_COMMAND, Map.of());
+	}
+
+	/**
+	 * Tests that a maximized panel in the list or in the detail has its normal size again when the
+	 * width changes, in both presentations of a wide display.
+	 */
+	public void testMaximizedPanelIsRestored() throws Exception {
+		ReactMaximizeRootControl root = new ReactMaximizeRootControl(_context);
+		_context = _context.withScope(ReactMaximizeRootControl.class, root);
+		for (boolean inDrawer : new boolean[] { false, true }) {
+			for (String title : List.of("List", "Inner list")) {
+				setDisplayClass(DisplayClass.REGULAR);
+				_selected.set("a");
+				ReactAdaptiveDetailControl control = inDrawer ? drawer() : display(BAR_VIEW);
+				ReactPanelControl panel = panel(control, title);
+				panel.executeCommand(ReactPanelControl.TOGGLE_MAXIMIZE_COMMAND, Map.of());
+				assertSame(panel, root.getMaximizedPanel());
+
+				setDisplayClass(DisplayClass.COMPACT);
+				assertNull(root.getMaximizedPanel());
+				assertEquals(ReactPanelControl.ExpansionState.NORMALIZED.name(), expansion(panel));
+				setDisplayClass(DisplayClass.REGULAR);
+				assertEquals(ReactPanelControl.ExpansionState.NORMALIZED.name(), expansion(panel));
+				control.cleanupTree();
+			}
+		}
+	}
+
+	private static Object expansion(ReactPanelControl panel) throws Exception {
+		return state(panel).get("expansionState");
+	}
+
+	/** The displayed panel with the given title. */
+	private static ReactPanelControl panel(ReactControl root, String title) throws Exception {
+		ReactPanelControl result = panelOrNull(root, title);
+		assertNotNull("No panel " + title, result);
+		return result;
+	}
+
+	private static ReactPanelControl panelOrNull(ReactControl root, String title) throws Exception {
+		for (ReactControl child : root.visibleChildren()) {
+			if (child instanceof ReactPanelControl panel
+				&& title.equals(((String) state(panel).get("title")).replaceAll("^\\[|\\]$", ""))) {
+				return panel;
+			}
+			ReactPanelControl result = panelOrNull(child, title);
+			if (result != null) {
+				return result;
+			}
+		}
+		return null;
 	}
 
 	/**

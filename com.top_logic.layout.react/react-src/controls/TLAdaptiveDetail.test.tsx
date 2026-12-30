@@ -86,6 +86,9 @@ const Pages: React.FC<TLCellProps> = ({ controlId }) => {
   return <div id={controlId}><TLChild control={state.page} /></div>;
 };
 
+/** Shows a state the server changes. */
+const Text: React.FC<TLCellProps> = ({ controlId }) => <div id={controlId}>{useTLState().text as string}</div>;
+
 /** A modal question. */
 const Question: React.FC = () => {
   const ref = React.useRef<HTMLDivElement>(null);
@@ -118,6 +121,7 @@ beforeAll(() => {
   register('AdaptiveTestQuestion', Question);
   register('AdaptiveTestForm', Form);
   register('AdaptiveTestPages', Pages);
+  register('AdaptiveTestText', Text);
   register('TLAdaptiveDetail', TLAdaptiveDetail);
 });
 
@@ -773,6 +777,60 @@ describe('the focus when the width crosses the threshold', () => {
 
     act(() => sse.deliver(DETAIL_ID, { ...PHONE, parked: list() }));
     expect(document.activeElement).toBe(byClass('tl-adaptive-detail__back'));
+  });
+
+  describe('and the list and the detail are taken along', () => {
+    const phone = shown();
+    const taken = { ...drawer, state: { ...drawer.state, child: phone.content } };
+    const wide = { ...WIDE, content: phone.parked, overlay: taken };
+
+    it('goes to the close button of the drawer, and from there to the link back', () => {
+      mountDetail(phone);
+      focus('tl-adaptive-detail__back');
+      act(() => sse.deliver(DETAIL_ID, wide));
+      expect(document.activeElement).toBe(byClass('tl-titlebar').lastElementChild);
+      act(() => sse.deliver(DETAIL_ID, { ...phone, overlay: null }));
+      expect(document.activeElement).toBe(byClass('tl-adaptive-detail__back'));
+    });
+
+    it('stays elsewhere', () => {
+      mountDetail(phone);
+      const outside = elsewhere();
+      act(() => sse.deliver(DETAIL_ID, wide));
+      expect.soft(document.activeElement, 'wide').toBe(outside);
+      act(() => outside.focus());
+      act(() => sse.deliver(DETAIL_ID, { ...phone, overlay: null }));
+      expect.soft(document.activeElement, 'phone').toBe(outside);
+    });
+
+    it('is not taken when nothing had it', () => {
+      mountDetail(phone);
+      act(() => sse.deliver(DETAIL_ID, wide));
+      expect.soft(document.activeElement, 'wide').toBe(document.body);
+      act(() => (document.activeElement as HTMLElement).blur());
+      act(() => sse.deliver(DETAIL_ID, { ...phone, overlay: null }));
+      expect.soft(document.activeElement, 'phone').toBe(document.body);
+    });
+
+    it.each(['drawer', 'container inside'])('shows them with their state from the %s, and later changes arrive', (display) => {
+      // The server sends the present state of what it moves.
+      const moving = (text: string) => ({ controlId: 'moving', module: 'AdaptiveTestText', state: { text } });
+      const narrow = (text: string) => ({ ...phone, content: moving(text), overlay: null });
+      const broad = (text: string) => display === 'drawer'
+        ? { ...wide, overlay: { ...drawer, state: { ...drawer.state, child: moving(text) } } }
+        : { ...WIDE, content: { controlId: 'pages', module: 'AdaptiveTestPages', state: { page: moving(text) } } };
+      const text = () => document.getElementById('moving')!.textContent;
+      mountDetail(narrow('first'));
+      let n = 0;
+      for (const place of [broad, narrow, broad, narrow]) {
+        n++;
+        act(() => sse.deliver(DETAIL_ID, place('moved ' + n)));
+        expect(text()).toBe('moved ' + n);
+        act(() => sse.deliver('moving', { text: 'changed ' + n }));
+        expect(text()).toBe('changed ' + n);
+        expect(document.querySelectorAll('#moving')).toHaveLength(1);
+      }
+    });
   });
 
   it('stays elsewhere, also when an open drawer comes and goes', () => {

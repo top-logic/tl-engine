@@ -64,7 +64,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function mountTree(ids: string[], selected: string[] = [], selectionMode = 'single'): void {
+function mountTree(ids: string[], selected: string[] = [], selectionMode = 'single', serverCursor?: object): void {
   vi.stubGlobal('ResizeObserver', class {
     observe(): void {}
     unobserve(): void {}
@@ -75,7 +75,7 @@ function mountTree(ids: string[], selected: string[] = [], selectionMode = 'sing
   const element = document.createElement('div');
   element.setAttribute(MOUNT_ATTRIBUTE, TREE_ID);
   document.body.appendChild(element);
-  act(() => mount(TREE_ID, 'TLTreeView', { nodes: nodeStates(ids, selected), selectionMode }, 'w', '/ctx'));
+  act(() => mount(TREE_ID, 'TLTreeView', { nodes: nodeStates(ids, selected), selectionMode, cursor: serverCursor }, 'w', '/ctx'));
 }
 
 /** The server displays the given nodes. */
@@ -154,6 +154,45 @@ describe('the arrow keys after the node carrying the cursor is deleted', () => {
     expect(cursor()).toBe('a');
     press('ArrowDown');
     expect(cursor()).toBe('b');
+  });
+});
+
+describe('the cursor of a tree displayed at another place', () => {
+  it('is where the user has moved it', () => {
+    mountTree(['a', 'b', 'c'], ['a'], 'multi', { node: 'b', revision: 1 });
+    expect(cursor()).toBe('b');
+    press('ArrowDown');
+    expect(cursor()).toBe('c');
+  });
+
+  it.each([
+    ['ArrowDown', 'c'],
+    ['ArrowUp', 'b'],
+  ])('is at the gap its node has left, where %s continues', (key, expected) => {
+    mountTree(['a', 'b', 'c'], ['a'], 'multi', { node: 'gone', revision: 0, gap: 2 });
+    expect(cursor()).toBeNull();
+    press(key);
+    expect(cursor()).toBe(expected);
+  });
+
+  it('is at the gap at the end', () => {
+    mountTree(['a', 'b'], [], 'multi', { node: 'gone', revision: 0, gap: 2 });
+    press('ArrowUp');
+    expect(cursor()).toBe('b');
+  });
+
+  it('is told to the server when an arrow key moves it without selecting', async () => {
+    mountTree(['a', 'b', 'c'], ['a'], 'multi');
+    press('ArrowDown');
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
+    const sent = vi.mocked(fetch).mock.calls.map(([, init]) => String(init?.body)).join();
+    expect(sent).toContain('moveCursor');
+    expect(sent).toContain('"node":"b"');
+
+    // The answer to an earlier key does not move it back.
+    press('ArrowDown');
+    act(() => listeners.get(TREE_ID)!({ cursor: { node: 'b', revision: 0 } }));
+    expect(cursor()).toBe('c');
   });
 });
 

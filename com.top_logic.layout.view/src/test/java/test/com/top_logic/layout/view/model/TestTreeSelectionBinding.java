@@ -258,15 +258,18 @@ public class TestTreeSelectionBinding extends TestCase {
 
 	/**
 	 * Tests that the node of an object written to the channel takes the keyboard cursor, also when
-	 * another node was clicked before, while a click leaves the cursor to the client.
+	 * another node was clicked before. Only then the client is told to move the cursor, which it moves
+	 * itself for a click.
 	 */
 	public void testChannelValueTakesCursor() throws Exception {
 		bind(false, NodeLocator.SEARCHING);
 		click(nodeIds(), A, false);
-		assertNull(cursorNode());
+		assertEquals(nodeIds().get(A), cursorNode());
+		Object ofClick = cursor(ReactTreeControl.CURSOR_REVISION);
 
 		_channel.set(C);
 		assertEquals(nodeIds().get(C), cursorNode());
+		assertFalse(ofClick.equals(cursor(ReactTreeControl.CURSOR_REVISION)));
 
 		Object former = cursorNode();
 		_channel.set(A1);
@@ -274,9 +277,13 @@ public class TestTreeSelectionBinding extends TestCase {
 	}
 
 	private Object cursorNode() throws Exception {
+		return cursor(ReactTreeControl.CURSOR_NODE);
+	}
+
+	private Object cursor(String key) throws Exception {
 		Map<?, ?> state = (Map<?, ?>) JSON.fromString(_treeControl.stateAsJSON());
 		Map<?, ?> cursor = (Map<?, ?>) state.get(ReactTreeControl.CURSOR);
-		return cursor == null ? null : cursor.get(ReactTreeControl.CURSOR_NODE);
+		return cursor == null ? null : cursor.get(key);
 	}
 
 	/**

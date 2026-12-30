@@ -444,10 +444,10 @@ public class TestViewUnitControl extends BasicTestCase {
 	}
 
 	/**
-	 * Tests that a change of the display class builds the presentation of the new class and disposes
-	 * of the controls of the former one, the selector kept by the compact presentation included.
+	 * Tests that a change of the display class builds the presentation of the new class with the same
+	 * selector and detail, and disposes of the split of the former one only.
 	 */
-	public void testDisplayClassChangeReplacesSelector() {
+	public void testDisplayClassChangeKeepsSelectorAndDetail() {
 		inDisplayClass(DisplayClass.COMPACT, () -> {
 			_root = build(ADAPTIVE_VIEW);
 			render();
@@ -456,19 +456,20 @@ public class TestViewUnitControl extends BasicTestCase {
 			ViewChannel selection = _viewContext.resolveChannel(new ChannelRef(SELECTED));
 			selection.set("item");
 			writtenState();
+			ReactControl detail = adaptive.visibleChildren().get(0);
 
 			DisplayClassModel.forCurrentSubSession().setDisplayClass(DisplayClass.REGULAR);
 			writtenState();
-			assertTrue("The kept selector goes with the compact presentation.", selector.isDisposed());
 			ReactControl split = adaptive.visibleChildren().get(0);
-			assertFalse(adaptive.displayedChildren().contains(selector));
+			assertEquals(List.of(split), adaptive.displayedChildren());
+			assertEquals(List.of(selector, detail), split.displayedChildren());
 
 			DisplayClassModel.forCurrentSubSession().setDisplayClass(DisplayClass.COMPACT);
 			writtenState();
 			assertTrue(split.isDisposed());
 			List<ReactControl> compactAgain = adaptive.displayedChildren();
-			assertEquals("The detail, and the selector behind it.", 2, compactAgain.size());
-			assertFalse("A new compact presentation builds a selector of its own.", compactAgain.contains(selector));
+			assertEquals("The detail, and the selector behind it.", Set.of(detail, selector), Set.copyOf(compactAgain));
+			assertEquals(List.of(detail), adaptive.visibleChildren());
 			assertTrue(compactAgain.stream().noneMatch(ReactControl::isDisposed));
 		});
 	}

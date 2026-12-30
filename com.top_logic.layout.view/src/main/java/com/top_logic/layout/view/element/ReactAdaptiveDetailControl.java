@@ -16,6 +16,7 @@ import java.util.function.Function;
 import com.top_logic.basic.listener.Registration;
 import com.top_logic.layout.react.control.ReactCommandHandler;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.layout.ReactPanelControl;
 import com.top_logic.layout.react.control.layout.ReactSplitPanelControl;
 import com.top_logic.layout.react.control.layout.ReactSplitPanelControl.ChildConstraint;
 import com.top_logic.layout.react.control.layout.ReactToolbarControl;
@@ -33,6 +34,7 @@ import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.ViewUnitControl;
 import com.top_logic.layout.view.channel.DeletedObjects;
+import com.top_logic.layout.view.channel.DirtyChannel;
 import com.top_logic.layout.view.channel.VetoForwarder;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.command.CommandScope;
@@ -65,13 +67,21 @@ import com.top_logic.layout.view.channel.ViewChannel.ChannelListener;
  * </ul>
  *
  * <p>
- * A presentation builds its selector and its detail once and keeps them across selection changes:
- * both are bound to the selection channel and follow it themselves. The compact presentation, which
- * exchanges one for the other, keeps its selector as well: while the detail is displayed, the
- * selector stays a (hidden) child of this control, and dropping the selection displays the very same
- * selector again, with its expanded nodes, filters, sorting, search and scroll position. The detail
- * is built when the first object is selected and kept until the selection is dropped. A change of the
- * display class builds the other presentation and retires the controls of the former one.
+ * The selector and the detail are built once and kept across selection changes: both are bound to
+ * the selection channel and follow it themselves. The compact presentation, which exchanges one for
+ * the other, keeps its selector as well: while the detail is displayed, the selector stays a (hidden)
+ * child of this control, and dropping the selection displays the very same selector again, with its
+ * expanded nodes, filters, sorting, search and scroll position. There, the detail is built when the
+ * first object is selected and disposed when the selection is dropped.
+ * </p>
+ *
+ * <p>
+ * A change of the display class exchanges the presentation only and takes the selector and the
+ * detail along. They stay attached on their way, so that a form in the detail keeps its input, its
+ * edit mode and its lock. A maximized panel in them gets its normal size again. A detail with unsaved
+ * input is never disposed by it: while the compact presentation has no selection to show it for, it
+ * is kept without being displayed, until an object is selected or the display is wide again. Its
+ * input still counts as unsaved in the page around.
  * </p>
  *
  * <p>
@@ -199,13 +209,20 @@ public class ReactAdaptiveDetailControl extends ReactControl implements ChildRev
 
 	private final ChildConstraint _detailConstraint;
 
-	private ReactControl _currentChild;
-
 	/** The selector kept hidden while the compact presentation displays the detail. */
 	private ReactControl _parked;
 
-	/** The selector of the compact presentation, while it is displayed; {@code null} otherwise. */
-	private ReactControl _compactSelector;
+	/** The split holding the selector and the detail, while that presentation is displayed. */
+	private ReactSplitPanelControl _split;
+
+	/** The selector, the same in every presentation. */
+	private ReactControl _selectorControl;
+
+	/** The detail, the same in every presentation; {@code null} while there is none. */
+	private ReactControl _detailControl;
+
+	/** The forms in the detail with unsaved input. */
+	private final DirtyChannel _unsaved;
 
 	/** The drawer holding the detail, while the drawer presentation is displayed. */
 	private ReactDrawerControl _drawer;
@@ -285,6 +302,8 @@ public class ReactAdaptiveDetailControl extends ReactControl implements ChildRev
 			context.childContext(Config.DETAIL).withScope(RevealPath.class, here.append(element, Config.DETAIL));
 		// The levels nested in the detail report their commands to the outermost element.
 		_detailContext = coordinator ? detailContext.withScope(ReactAdaptiveDetailControl.class, this) : detailContext;
+		_unsaved = new DirtyChannel(context.getDirtyChannel());
+		_detailContext.setDirtyChannel(_unsaved);
 		_selector = selector;
 		_detail = detail;
 		_selectionChannel = selectionChannel;
@@ -515,34 +534,45 @@ public class ReactAdaptiveDetailControl extends ReactControl implements ChildRev
 		}
 		boolean compact = _displayModel.getDisplayClass() == DisplayClass.COMPACT;
 
-		ReactControl built;
-		ReactControl parked = null;
-		ReactControl compactSelector = null;
-		ReactDrawerControl drawer;
-		if (compact) {
-			// The selector of a compact presentation already displayed is kept, see the class comment.
-			compactSelector = _compactSelector != null ? _compactSelector : buildSelector();
-			if (hasSelection()) {
-				built = buildDetail();
-				parked = compactSelector;
-			} else {
-				built = compactSelector;
+		ReactSplitPanelControl oldSplit = _split;
+		ReactDrawerControl oldDrawer = _drawer;
+		// Neither the selector nor the detail is detached on its way: a form does not notice the change.
+		if (oldSplit != null) {
+			oldSplit.releaseChild(1);
+			oldSplit.releaseChild(0);
+		}
+		restorePanels(_selectorControl);
+		restorePanels(_detailControl);
+
+		if (_selectorControl == null) {
+			_selectorControl = buildSelector();
+		}
+		ReactControl retiredDetail = null;
+		if (compact && !hasSelection()) {
+			if (_detailControl != null && !_unsaved.hasDirtyHandlers()) {
+				retiredDetail = _detailControl;
+				_detailControl = null;
 			}
-			drawer = null;
-		} else if (_detailDisplay == DetailDisplay.DRAWER) {
-			built = buildSelector();
-			drawer = buildDetailDrawer();
-		} else {
-			built = buildRegularSplit();
-			drawer = null;
+		} else if (_detailControl == null) {
+			_detailControl = buildDetail();
 		}
 
-		ReactControl oldContent = _currentChild;
-		ReactControl oldParked = _parked;
-		ReactDrawerControl oldDrawer = _drawer;
-		_currentChild = built;
+		ReactControl built;
+		ReactControl parked = null;
+		ReactDrawerControl drawer = null;
+		_split = null;
+		if (compact) {
+			built = hasSelection() ? _detailControl : _selectorControl;
+			parked = hasSelection() ? _selectorControl : null;
+		} else if (_detailDisplay == DetailDisplay.DRAWER) {
+			built = _selectorControl;
+			drawer = buildDetailDrawer();
+		} else {
+			_split = buildRegularSplit();
+			built = _split;
+		}
+
 		_parked = parked;
-		_compactSelector = compactSelector;
 		_drawer = drawer;
 		Object token = beginUpdate();
 		if (drawer == null) {
@@ -557,11 +587,40 @@ public class ReactAdaptiveDetailControl extends ReactControl implements ChildRev
 		updateNames();
 		updateBarCommands();
 		commitUpdate(token);
-		retireUnless(oldContent, built, parked);
-		retireUnless(oldParked, built, parked);
-		if (oldDrawer != null && oldDrawer != drawer) {
-			// The drawer owns the detail it holds, so retiring it retires the detail with it.
+		if (oldSplit != null) {
+			ContentControls.retire(oldSplit);
+		}
+		if (oldDrawer != null) {
+			oldDrawer.setChild(null);
 			ContentControls.retire(oldDrawer);
+		}
+		if (retiredDetail != null) {
+			ContentControls.retire(retiredDetail);
+		} else if (compact && !hasSelection() && _detailControl != null) {
+			// Kept for its unsaved input only.
+			_detailControl.detach();
+		}
+	}
+
+	/** Gives the maximized panels displayed in the given content their normal size again. */
+	private static void restorePanels(ReactControl content) {
+		if (content == null) {
+			return;
+		}
+		if (content instanceof ReactPanelControl panel) {
+			panel.restore();
+		}
+		for (ReactControl child : content.displayedChildren()) {
+			restorePanels(child);
+		}
+	}
+
+	@Override
+	protected void cleanupChildren() {
+		super.cleanupChildren();
+		// A detail kept for its unsaved input is not displayed.
+		if (_detailControl != null) {
+			_detailControl.cleanupTree();
 		}
 	}
 
@@ -577,15 +636,6 @@ public class ReactAdaptiveDetailControl extends ReactControl implements ChildRev
 		List<ReactControl> result = new ArrayList<>(super.visibleChildren());
 		result.remove(_parked);
 		return result;
-	}
-
-	/**
-	 * Retires the given former child, unless it stays displayed as one of the given children.
-	 */
-	private static void retireUnless(ReactControl former, ReactControl content, ReactControl parked) {
-		if (former != null && former != content && former != parked) {
-			ContentControls.retire(former);
-		}
 	}
 
 	/**
@@ -671,13 +721,13 @@ public class ReactAdaptiveDetailControl extends ReactControl implements ChildRev
 		return entry;
 	}
 
-	private ReactControl buildRegularSplit() {
+	private ReactSplitPanelControl buildRegularSplit() {
 		// Read on each build: the sizes may have been dragged since the last split was built.
 		SplitSizePersonalization personalization = new SplitSizePersonalization(
 			_context.getPersonalizationKey() + KEY_SEGMENT, List.of(_selectorConstraint, _detailConstraint));
 		ReactSplitPanelControl split = personalization.createSplitPanel(_context, Orientation.HORIZONTAL, true);
-		personalization.addPane(split, 0, buildSelector());
-		personalization.addPane(split, 1, buildDetail());
+		personalization.addPane(split, 0, _selectorControl);
+		personalization.addPane(split, 1, _detailControl);
 		return split;
 	}
 
@@ -694,7 +744,7 @@ public class ReactAdaptiveDetailControl extends ReactControl implements ChildRev
 		ReactDrawerControl drawer = new ReactDrawerControl(_context, null, Position.RIGHT, Size.MEDIUM,
 			Anchor.CONTAINER, () -> _selectionChannel.set(null));
 		drawer.setWidth(_drawerSize);
-		drawer.setChild(buildDetail());
+		drawer.setChild(_detailControl);
 		return drawer;
 	}
 

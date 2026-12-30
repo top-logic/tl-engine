@@ -34,23 +34,27 @@ export interface TreeCursor extends CursorPlace {
   newlySelected: string | null;
 }
 
-/** The node the server gives the cursor to because it has selected it. */
+/** The place of the cursor as the server knows it: where the user has moved it, or the node the server has selected. */
 export interface ServerCursor {
   /** The ID of the node. */
   node: string;
 
-  /** Differs each time the server selects a node. */
+  /** Differs each time the server selects a node, and stays when the user moves the cursor. */
   revision: number;
+
+  /** While the node is not displayed: the {@link CursorPlace.gap} it has left. */
+  gap?: number;
 }
 
 /**
  * The ID of the node the cursor was moved to last: by the user, or by the server selecting a node, which happens
- * once for each revision of the given cursor; `null` before.
+ * once for each revision of the given cursor; `null` before. A tree that begins to be displayed takes over the
+ * cursor the server knows: it was displayed at another place before.
  *
  * @returns The ID, and the function moving the cursor for the user.
  */
 export function useCursorNode(serverCursor: ServerCursor | null): [string | null, (id: string) => void] {
-  const [cursorId, setCursorId] = React.useState<string | null>(null);
+  const [cursorId, setCursorId] = React.useState<string | null>(serverCursor?.node ?? null);
   const revision = serverCursor?.revision ?? 0;
   const [takenRevision, setTakenRevision] = React.useState(revision);
   if (serverCursor && revision !== takenRevision) {
@@ -66,6 +70,16 @@ interface Displayed {
   /** The selected nodes, and the ones that were selected when they were hidden. */
   selected: ReadonlySet<string>;
   place: CursorPlace;
+}
+
+/** The nodes as another display of the tree has left them, with the cursor at a gap; `null` without a gap. */
+function displayedElsewhere(nodes: readonly CursorNode[], serverCursor: ServerCursor | null): Displayed | null {
+  const gap = serverCursor?.gap;
+  return serverCursor === null || gap === undefined ? null : {
+    ids: nodes.map(node => node.id),
+    selected: new Set(selectedIds(nodes)),
+    place: { index: -1, gap, id: serverCursor.node },
+  };
 }
 
 function selectedIds(nodes: readonly CursorNode[]): string[] {
@@ -106,14 +120,16 @@ function locate(nodes: readonly CursorNode[], cursorId: string | null, displayed
  * The place of the keyboard cursor of a tree: the node with the given ID; without one, the selected
  * node, so that the keys take up a selection made elsewhere. When the node leaves the tree - it is
  * deleted, or its parent is collapsed -, the place is the gap it leaves, until another node is selected or
- * the node is displayed again.
+ * the node is displayed again. A tree that begins to be displayed starts at the gap the server knows.
  */
-export function useTreeCursor(nodes: readonly CursorNode[], cursorId: string | null): TreeCursor {
+export function useTreeCursor(nodes: readonly CursorNode[], cursorId: string | null,
+    serverCursor: ServerCursor | null): TreeCursor {
+  const [initial] = React.useState(() => displayedElsewhere(nodes, serverCursor));
   const displayedRef = React.useRef<Displayed | null>(null);
   const cursor = React.useMemo(() => {
     const first = nodes.find(node => node.selected)?.id ?? null;
     const known = first !== null && displayedRef.current?.selected.has(first);
-    return { ...locate(nodes, cursorId, displayedRef.current), newlySelected: known ? null : first };
+    return { ...locate(nodes, cursorId, displayedRef.current ?? initial), newlySelected: known ? null : first };
   }, [nodes, cursorId]);
   React.useEffect(() => {
     const ids = nodes.map(node => node.id);

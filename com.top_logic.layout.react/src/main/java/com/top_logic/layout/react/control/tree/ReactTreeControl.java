@@ -27,6 +27,7 @@ import com.top_logic.layout.component.model.SelectionEvent;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.UploadHandler;
 import com.top_logic.layout.react.control.ReactCommandHandler;
+import com.top_logic.layout.react.control.ReactParam;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.ScriptingItem;
 import com.top_logic.layout.react.control.ScriptingModelKey;
@@ -104,6 +105,12 @@ public class ReactTreeControl extends ReactControl implements DragSourceControl,
 	 * Id of the command opening a node sends, see {@link #handleActivate(ActivateNodeArguments)}.
 	 */
 	public static final String ACTIVATE_COMMAND = "activate";
+
+	/**
+	 * Command the client sends when the user has moved the keyboard cursor to a node without
+	 * selecting it, with the argument {@link #CURSOR_NODE}.
+	 */
+	public static final String MOVE_CURSOR_COMMAND = "moveCursor";
 
 	/** @see #handleContextMenu(ContextMenuArguments) */
 	public static final String CONTEXT_MENU_COMMAND = "contextMenu";
@@ -279,17 +286,32 @@ public class ReactTreeControl extends ReactControl implements DragSourceControl,
 	private int _selectionAnchor = -1;
 
 	/**
-	 * State: the node that takes the keyboard cursor because the server selected it, a map with
-	 * {@link #CURSOR_NODE} and {@link #CURSOR_REVISION}. Absent until the server selects a node. The
-	 * client moves the cursor of a gesture itself.
+	 * State: the node carrying the keyboard cursor, a map with {@link #CURSOR_NODE},
+	 * {@link #CURSOR_REVISION} and {@link #CURSOR_GAP}. Absent until a node has the cursor.
+	 *
+	 * <p>
+	 * The client moves the cursor of a gesture itself, ahead of the answer of the server. It takes the
+	 * cursor from this state when it begins to display the tree, also at another place of the page,
+	 * and whenever the revision changes.
+	 * </p>
 	 */
 	public static final String CURSOR = "cursor";
 
 	/** Key in {@link #CURSOR}: the {@link #NODE_ID} of the node. */
 	public static final String CURSOR_NODE = "node";
 
-	/** Key in {@link #CURSOR}: a number that differs each time the server selects a node. */
+	/**
+	 * Key in {@link #CURSOR}: a number that differs each time the server selects a node, and stays
+	 * when the user moves the cursor.
+	 */
 	public static final String CURSOR_REVISION = "revision";
+
+	/**
+	 * Key in {@link #CURSOR}: while the node is not displayed, the index of the displayed node behind
+	 * the gap it has left, where the keyboard navigation continues; the number of displayed nodes for
+	 * a gap at the end. Absent while the node is displayed.
+	 */
+	public static final String CURSOR_GAP = "gap";
 
 	/** Whether the last anchor-setting action was an add or remove. */
 	private boolean _anchorAdded = true;
@@ -315,6 +337,15 @@ public class ReactTreeControl extends ReactControl implements DragSourceControl,
 
 	/** The value of {@link #CURSOR_REVISION} sent last. */
 	private int _cursorRevision;
+
+	/** The node carrying the keyboard cursor, or having it when it was hidden; {@code null} for none. */
+	private Object _cursor;
+
+	/** The value of {@link #CURSOR_GAP}, {@code -1} while the {@link #_cursor} is displayed. */
+	private int _cursorGap = -1;
+
+	/** The nodes displayed last, in their order. */
+	private List<Object> _displayedNodes = List.of();
 
 	/** @see #objectIdentities() */
 	private final ObjectIdentities _identities = new NodeIdentities();
@@ -615,6 +646,10 @@ public class ReactTreeControl extends ReactControl implements DragSourceControl,
 		// Other nodes no longer displayed lose their ids.
 		List<Object> identified = new ArrayList<>(newVisibleNodes);
 		identified.addAll(_hiddenSelection);
+		if (_cursor != null && !newVisibleNodes.contains(_cursor) && !_hiddenSelection.contains(_cursor)) {
+			// Displayed again, it has the cursor again.
+			identified.add(_cursor);
+		}
 		_nodeIds.setObjects(identified);
 
 		Object token = beginUpdate();
@@ -625,20 +660,71 @@ public class ReactTreeControl extends ReactControl implements DragSourceControl,
 
 	/**
 	 * Gives the keyboard cursor to the first of the given displayed nodes that is selected if the
-	 * server has selected a node since they were displayed last. A range starts there, too.
+	 * server has selected a node since they were displayed last. A range starts there, too. Otherwise
+	 * the cursor stays at its node, or at the gap the node has left.
 	 */
 	@SuppressWarnings("unchecked")
 	private void updateCursor(Set<Object> visibleNodes) {
+		List<Object> nodes = new ArrayList<>(visibleNodes);
+		_cursorGap = _cursor == null || visibleNodes.contains(_cursor) ? -1 : cursorGap(nodes);
+		_displayedNodes = nodes;
+
 		List<Object> selected = visibleNodes.stream().filter(_selectionModel::isSelected).toList();
 		if (!_knownSelection.containsAll(selected)) {
 			Object node = selected.get(0);
 			_cursorRevision++;
-			putState(CURSOR, Map.of(CURSOR_NODE, nodeId(node), CURSOR_REVISION, Integer.valueOf(_cursorRevision)));
-			_selectionAnchor = new ArrayList<>(visibleNodes).indexOf(node);
+			setCursor(node);
+			_selectionAnchor = nodes.indexOf(node);
 			_anchorAdded = true;
 		}
+		putCursor();
 		_knownSelection = new HashSet<>(selected);
 		_knownSelection.addAll(_hiddenSelection);
+	}
+
+	/**
+	 * The index among the given nodes of the first one that was displayed behind the
+	 * {@link #_cursor}, which is not among them. Without one, the index behind the last node that was
+	 * displayed before it.
+	 */
+	private int cursorGap(List<Object> nodes) {
+		int former = _cursorGap >= 0 ? _cursorGap : _displayedNodes.indexOf(_cursor);
+		Map<Object, Integer> indexes = new HashMap<>();
+		for (Object node : nodes) {
+			indexes.put(node, Integer.valueOf(indexes.size()));
+		}
+		for (int n = Math.max(former, 0); n < _displayedNodes.size(); n++) {
+			Integer behind = indexes.get(_displayedNodes.get(n));
+			if (behind != null) {
+				return behind.intValue();
+			}
+		}
+		for (int n = former - 1; n >= 0; n--) {
+			Integer before = indexes.get(_displayedNodes.get(n));
+			if (before != null) {
+				return before.intValue() + 1;
+			}
+		}
+		return 0;
+	}
+
+	/** Notes that the user has moved the keyboard cursor to the given displayed node. */
+	private void setCursor(Object node) {
+		_cursor = node;
+		_cursorGap = -1;
+	}
+
+	private void putCursor() {
+		if (_cursor == null) {
+			return;
+		}
+		Map<String, Object> cursor = new HashMap<>();
+		cursor.put(CURSOR_NODE, nodeId(_cursor));
+		cursor.put(CURSOR_REVISION, Integer.valueOf(_cursorRevision));
+		if (_cursorGap >= 0) {
+			cursor.put(CURSOR_GAP, Integer.valueOf(_cursorGap));
+		}
+		putStateIfChanged(CURSOR, cursor);
 	}
 
 	/** The new value of {@link #_hiddenSelection} when the given nodes are displayed. */
@@ -969,15 +1055,16 @@ public class ReactTreeControl extends ReactControl implements DragSourceControl,
 	@SuppressWarnings("unchecked")
 	@ReactCommandHandler(SELECT_COMMAND)
 	void handleSelect(SelectNodeArguments args) {
-		boolean ctrlKey = args.isCtrlKey();
-		boolean shiftKey = args.isShiftKey();
-
 		Object node = findNodeById(args.getNodeId());
 		if (node == null) {
 			return;
 		}
+		setCursor(node);
+		boolean ctrlKey = args.isCtrlKey();
+		boolean shiftKey = args.isShiftKey();
 		boolean selectable = _selectionModel.isSelectable(node);
 		if (!selectable && !args.isCursorMove()) {
+			putCursor();
 			return;
 		}
 
@@ -1058,6 +1145,19 @@ public class ReactTreeControl extends ReactControl implements DragSourceControl,
 	}
 
 	/**
+	 * Notes the node the user has moved the keyboard cursor to without selecting it.
+	 */
+	@ReactCommandHandler(value = MOVE_CURSOR_COMMAND, technical = true, params = {
+		@ReactParam(name = CURSOR_NODE, required = true, description = "The ID of the node carrying the cursor.") })
+	void handleMoveCursor(Map<String, Object> arguments) {
+		Object node = findNodeById((String) arguments.get(CURSOR_NODE));
+		if (node != null) {
+			setCursor(node);
+			putCursor();
+		}
+	}
+
+	/**
 	 * Activates a tree node: the node becomes the selection, and what
 	 * {@link #setActivationHandler(ActivationHandler)} registered runs with it.
 	 *
@@ -1076,6 +1176,7 @@ public class ReactTreeControl extends ReactControl implements DragSourceControl,
 		if (node == null || !_selectionModel.isSelectable(node)) {
 			return;
 		}
+		setCursor(node);
 		selectOnly(node);
 		buildFullState();
 

@@ -413,15 +413,17 @@ public class TestReactTreeControlSelection extends TestCase {
 
 	/**
 	 * Tests that a node selected by the server takes the keyboard cursor, each time anew, and is where
-	 * a range starts from.
+	 * a range starts from. Only then the revision changes.
 	 */
 	public void testNodeSelectedByServerTakesCursor() {
 		build(true);
 		click(A);
-		assertNull("The client moves the cursor of a gesture itself.", cursor());
+		assertCursor(A);
+		Object none = revision();
 
 		serverSelects(C);
 		Map<?, ?> first = cursor();
+		assertFalse("The client takes the cursor from the server.", none.equals(revision()));
 		assertEquals(nodeId(C), first.get(ReactTreeControl.CURSOR_NODE));
 		assertFalse(_treeControl.scriptingScalarState(ProjectionMode.KEY).containsKey(ReactTreeControl.CURSOR));
 
@@ -431,16 +433,17 @@ public class TestReactTreeControlSelection extends TestCase {
 		shiftClick(D);
 		assertEquals(Set.of(node(C), node(D)), _selectionModel.getSelection());
 		click(B);
-		assertEquals(first, cursor());
+		assertCursor(B);
+		assertEquals(first.get(ReactTreeControl.CURSOR_REVISION), revision());
 
 		serverSelects(C);
-		assertEquals(nodeId(C), cursor().get(ReactTreeControl.CURSOR_NODE));
+		assertCursor(C);
 		assertFalse(first.equals(cursor()));
 	}
 
 	/**
-	 * Tests that no gesture of the user moves the cursor from the server, also when something
-	 * following the selection displays the tree anew meanwhile.
+	 * Tests that the server follows the cursor of a gesture without giving it back to the client, which
+	 * has moved it already, also when something following the selection displays the tree anew meanwhile.
 	 */
 	public void testGestureKeepsCursor() {
 		build(true);
@@ -448,9 +451,50 @@ public class TestReactTreeControlSelection extends TestCase {
 		click(A);
 		ctrlClick(C);
 		shiftClick(D);
+		assertCursor(D);
 		moveCursor(B, true);
-		activate(B);
-		assertNull(cursor());
+		assertCursor(B);
+		activate(A);
+		assertCursor(A);
+		_treeControl.executeCommand(ReactTreeControl.MOVE_CURSOR_COMMAND,
+			Map.of(ReactTreeControl.CURSOR_NODE, nodeId(C)));
+		assertCursor(C);
+		assertEquals("The selection stays.", Set.of(node(A)), _selectionModel.getSelection());
+		assertEquals(0, ((Number) revision()).intValue());
+
+		lock(D);
+		click(D);
+		assertCursor(D);
+	}
+
+	/**
+	 * Tests that the cursor stays at the gap a hidden or deleted node leaves, moves with the nodes
+	 * around it, and is on the node again when that is displayed again.
+	 */
+	public void testCursorAtGap() {
+		buildNested();
+		String a1 = displayedIds().get(1);
+		_treeControl.executeCommand(ReactTreeControl.MOVE_CURSOR_COMMAND, Map.of(ReactTreeControl.CURSOR_NODE, a1));
+		assertNull(cursor().get(ReactTreeControl.CURSOR_GAP));
+
+		expand(false);
+		assertEquals(a1, cursor().get(ReactTreeControl.CURSOR_NODE));
+		assertEquals("Behind the parent.", 1, ((Number) cursor().get(ReactTreeControl.CURSOR_GAP)).intValue());
+
+		expand(true);
+		assertEquals(a1, displayedIds().get(1));
+		assertEquals(a1, cursor().get(ReactTreeControl.CURSOR_NODE));
+		assertNull(cursor().get(ReactTreeControl.CURSOR_GAP));
+		assertEquals(0, ((Number) revision()).intValue());
+	}
+
+	private void assertCursor(Object businessObject) {
+		assertEquals(nodeId(businessObject), cursor().get(ReactTreeControl.CURSOR_NODE));
+		assertNull(cursor().get(ReactTreeControl.CURSOR_GAP));
+	}
+
+	private Object revision() {
+		return cursor().get(ReactTreeControl.CURSOR_REVISION);
 	}
 
 	/**
@@ -460,9 +504,10 @@ public class TestReactTreeControlSelection extends TestCase {
 	public void testNodeDisplayedAgainDoesNotTakeCursor() {
 		buildNested();
 		select(displayedIds().get(1));
+		Object cursor = cursor();
 		expand(false);
 		expand(true);
-		assertNull(cursor());
+		assertEquals(cursor, cursor());
 
 		buildNested();
 		Object hidden = node(A).getChildren().get(0);

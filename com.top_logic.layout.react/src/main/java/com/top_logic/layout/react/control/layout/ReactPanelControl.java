@@ -511,10 +511,17 @@ public class ReactPanelControl extends ToolbarControl implements CollapsibleChil
 	 * instead.
 	 * </p>
 	 *
+	 * <p>
+	 * A minimized panel taken out of its container opens: nothing shrinks with it any more.
+	 * </p>
+	 *
 	 * @see #setMinimizeInContainer(boolean)
 	 */
 	@Override
 	public void setCollapseContainer(CollapseContainer container) {
+		if (container == null && _container != null && _expansionState == ExpansionState.MINIMIZED) {
+			setExpansionState(ExpansionState.NORMALIZED);
+		}
 		_container = container;
 		updateMinimizeInContainer();
 		if (container != null && _expansionState == ExpansionState.HIDDEN) {
@@ -714,13 +721,24 @@ public class ReactPanelControl extends ToolbarControl implements CollapsibleChil
 			return;
 		}
 		if (_expansionState == ExpansionState.MAXIMIZED) {
-			setExpansionState(ExpansionState.NORMALIZED);
-			if (_maximizeRoot != null) {
-				_maximizeRoot.normalize();
-			}
+			restore();
 		} else if (_maximizeRoot != null && _expansionState != ExpansionState.MINIMIZED) {
 			setExpansionState(ExpansionState.MAXIMIZED);
 			_maximizeRoot.maximize(this);
+		}
+	}
+
+	/**
+	 * Gives a {@link ExpansionState#MAXIMIZED maximized} panel its normal size again, and leaves any
+	 * other one as it is.
+	 */
+	public void restore() {
+		if (_expansionState != ExpansionState.MAXIMIZED) {
+			return;
+		}
+		setExpansionState(ExpansionState.NORMALIZED);
+		if (_maximizeRoot != null) {
+			_maximizeRoot.normalize();
 		}
 	}
 

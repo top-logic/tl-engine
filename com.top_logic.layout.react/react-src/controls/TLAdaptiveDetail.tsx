@@ -174,18 +174,20 @@ const TLAdaptiveDetail: React.FC<TLCellProps> = ({ controlId }) => {
   const wasParkedRef = useRef<string | null>(null);
   // What of this element has the focus, or had it before its presentation was exchanged.
   const { notedRef, onFocus, onBlur } = useNotedFocus(controlId, rootRef);
-  // The control displayed in the former rendering, empty for none.
-  const formerRef = useRef({ controlId, contentId });
+  // The control displayed in the former rendering, empty for none, and whether a drawer lay over it.
+  const hasOverlay = !!overlay;
+  const formerRef = useRef({ controlId, contentId, hasOverlay });
   // Whether the presentation was exchanged in the rendering whose effects are running: known before the ones of a
   // drawer that comes or goes with it.
   const isExchangedRef = useRef(false);
   const isFocusByContainer = useCallback(() => isExchangedRef.current, []);
   useLayoutEffect(() => {
     const former = formerRef.current;
-    formerRef.current = { controlId, contentId };
+    formerRef.current = { controlId, contentId, hasOverlay };
     isExchangedRef.current = former.controlId === controlId && former.contentId !== '' && former.contentId !== contentId
-      && former.contentId !== parkedId && wasParkedRef.current !== contentId;
-  }, [controlId, contentId, parkedId]);
+      && (former.hasOverlay !== hasOverlay
+        || (former.contentId !== parkedId && wasParkedRef.current !== contentId));
+  }, [controlId, contentId, parkedId, hasOverlay]);
 
   useEffect(() => {
     const wasParked = wasParkedRef.current;

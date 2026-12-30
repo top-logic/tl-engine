@@ -43,6 +43,16 @@
 						</create-transient>
 					</generic-command>
 					<generic-command
+						image="css:bi bi-table"
+						placement="TOOLBAR"
+					>
+						<label>
+							<en>Edit in table</en>
+							<de>In Tabelle bearbeiten</de>
+						</label>
+						<open-dialog dialog-view="demo/edit-constraint-test-rows.view.xml"/>
+					</generic-command>
+					<generic-command
 						image="css:bi bi-pencil"
 						inputs="selectedObject"
 						placement="TOOLBAR"
@@ -68,7 +78,7 @@
 							<en>Delete</en>
 							<de>Löschen</de>
 						</label>
-						<confirm expr="if($selectedObject != null, #(&quot;Delete the selected object?&quot;@en, &quot;Das ausgewählte Objekt löschen?&quot;@de), null)"/>
+						<confirm expr="if($selectedObject != null, #(&quot;Delete {0}?&quot;@en, &quot;{0} löschen?&quot;@de).fill($selectedObject), null)"/>
 						<delete-object/>
 						<write-channel name="selectedObject"
 							clear="true"
@@ -84,7 +94,9 @@
 						<column
 							attribute="name"
 							sort="ASC"
+							width="200"
 						/>
+						<column attribute="deletionProtected"/>
 						<column attribute="uniqueName"/>
 						<column attribute="sizedString"/>
 						<column attribute="mandatorySizedString"/>
@@ -96,6 +108,19 @@
 						<column attribute="freeText"/>
 					</columns>
 					<rows>all(`test.constraints:ConstraintTestType`)</rows>
+					<row-commands>
+						<!-- Disabled with the reason for a row a delete constraint of the model protects. -->
+						<command class="com.top_logic.layout.view.command.GenericViewCommand"
+							image="css:bi bi-trash"
+						>
+							<label>
+								<en>Delete</en>
+								<de>Löschen</de>
+							</label>
+							<confirm expr="#(&quot;Delete {0}?&quot;@en, &quot;{0} löschen?&quot;@de).fill($row)"/>
+							<delete-object/>
+						</command>
+					</row-commands>
 				</table>
 			</panel>
 		</selector>
@@ -145,6 +170,7 @@
 				</stack>
 				<form input="selectedObject">
 					<field attribute="name"/>
+					<field attribute="deletionProtected"/>
 					<field attribute="uniqueName"/>
 					<field attribute="sizedString"/>
 					<field attribute="mandatorySizedString"/>

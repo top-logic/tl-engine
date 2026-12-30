@@ -18,7 +18,8 @@ die Tokens.
 | `nodes[].selected` | boolean | `aria-selected="true"`. |
 | `nodes[].locked` | boolean | Der Knoten lässt sich nicht auswählen (`<selectable>` am `<tree>`): `data-tl-state~="locked"`, kein `aria-selected`; fehlt an jedem anderen Knoten. |
 | `nodes[].content` | Server-Control | Inhalt des Knotens (`tl-tree__content`). |
-| `cursor` | `{node, revision, gap}` | Der Knoten (`nodes[].id`) mit dem Cursor. `revision` ändert sich, wenn der Server einen Knoten auswählt: Dann übernimmt der Client den Cursor. Bei Klick und Tasten setzt er ihn selbst, und `revision` bleibt. Ein Baum, der an anderer Stelle der Seite neu aufgebaut wird, beginnt mit diesem Cursor. `gap` steht nur, solange der Knoten nicht angezeigt wird: der Index des Knotens hinter der Lücke, an der es mit den Pfeiltasten weitergeht. Fehlt, solange kein Knoten den Cursor hatte. |
+| `filtered` | boolean | Eine Suche engt den Baum ein; ohne Knoten steht dann `js.tree.noMatch` statt `js.tree.empty`. |
+| `cursor` | `{node, revision, gap}` | Der Knoten (`nodes[].id`) mit dem Cursor. `revision` ändert sich, wenn der Server einen Knoten auswählt: Dann übernimmt der Client den Cursor. Bei Klick und Tasten setzt er ihn selbst, und `revision` bleibt. Ein Baum, der an anderer Stelle der Seite neu aufgebaut wird, beginnt mit diesem Cursor. `gap` steht nur, solange der Knoten nicht angezeigt wird: der Index des Knotens hinter der Lücke, an der es mit den Pfeiltasten weitergeht. Fehlt, solange kein Knoten den Cursor hatte. Wird der Baum neu aufgebaut (eine Suche engt ihn ein), behält der Knoten desselben Objekts an derselben Stelle seine `id` und den Cursor. |
 | `selectionMode` | `single` \| `multi` | Bei `multi` `aria-multiselectable="true"`. |
 | `reportsContextMenu` | boolean | Ein umgebendes Kontextmenü erfährt den Knoten, an dem es geöffnet wird. |
 | `ownContextMenu` | boolean | Der Baum öffnet am Knoten ein eigenes Kontextmenü statt des umgebenden. |
@@ -62,6 +63,9 @@ Der Baum `tl-tree` ist fokussierbar (`tabindex="0"`) und hält den Fokus; der Cu
 | `tl-tree` | `ul` mit `role="tree"`, `aria-label` = `js.tree.label`; `aria-multiselectable="true"` bei `multi`; `aria-activedescendant` = `<controlId>-node-<id>` |
 | `tl-tree__node` | `li` mit `role="treeitem"`, `id`, `aria-level`, `aria-selected` (nicht an einem gesperrten Knoten); an aufklappbaren Knoten `aria-expanded`; `aria-busy="true"`, solange die Kinder kommen |
 | Ladezeile | `li.tl-status` mit `role="treeitem"`, `aria-level` = `depth` + 2 des wartenden Knotens (`depth` zählt ab 0, sein `aria-level` ist `depth` + 1; die Ladezeile steht eine Ebene tiefer), `aria-label` = `js.tree.loading`, im Baum mit `aria-multiselectable` `aria-selected="false"` (nie wählbar, kein Cursorhalt); darin der unbestimmte `tl-progress` mit `aria-hidden="true"` und ohne eigenen Namen, damit nichts doppelt angesagt wird. Der Einzug der Ladezeile ist der ihres `aria-level`: (`aria-level` − 1) × `--tl-size-control-sm`. |
+| Leerzeile | ohne Knoten `li.tl-status` mit `role="none"` und `id`, Text `js.tree.empty`, bei `filtered` `js.tree.noMatch`; kein Eintrag des Baums, kein Cursorhalt. Der Baum nennt sie mit `aria-describedby`, so wird der Text angesagt, wenn er den Fokus bekommt |
+
+**Auswahl im Blick.** Beim ersten Anzeigen und nach dem Leeren einer Suche (`filtered`) rollt der Baum in sich zum ersten ausgewählten Knoten, so wenig wie nötig, ohne den Fokus zu nehmen und ohne die Seite um ihn zu bewegen. Ab der nächsten Eingabe des Benutzers bleibt er, wo er ist.
 
 **Cursor und Fokus (WCAG 2.4.7).** `tl-tree` setzt `aria-activedescendant` nur, solange ein Knoten mit
 dieser Id gerendert ist und `data-tl-state~="cursor"` trägt. Im leeren Baum oder ohne Cursor fehlt das
@@ -86,7 +90,9 @@ umbräche); ist ein Knoten breiter als der Baum, rollt `tl-tree` waagerecht (`ov
 ist ein Raster aus einer Spalte (`grid-template-columns: minmax(max-content, 100%)`): so breit wie der
 breiteste Knoten, mindestens aber so breit wie sichtbar. Jeder Knoten und die Ladezeile füllen diese
 Spalte, Fläche und Ablagemarken reichen so über die ganze gerollte Breite; `align-content: start` hält
-die Zeilen oben. Ziehen und Ablegen zeichnet `drag.css` (`drag.contract.md`), den Cursor-Ring `base.css`.
+die Zeilen oben. Der Baum füllt (`tl-fill`, `layout.css`): er ist so hoch wie der Platz, den sein Behälter lässt, und
+rollt in sich, so steht der waagerechte Rollbalken am unteren Rand des sichtbaren Bereichs; in einem Fließbereich ist
+er so hoch wie seine Knoten. Ziehen und Ablegen zeichnet `drag.css` (`drag.contract.md`), den Cursor-Ring `base.css`.
 
 ## Attribute
 
@@ -111,7 +117,7 @@ Bauteile anderer Blöcke:
 | Bauteil | Wo und wie |
 |---|---|
 | `tl-toggle` | Auf-/Zuklapper: `tabindex="-1"`, `aria-expanded`, `aria-label` wie jeder Toggle, ohne `aria-controls` — er zeigte auf den eigenen Knoten. Zeigen und Drücken mit dem veil (`toggle.contract.md`). |
-| `tl-status` | Ladezeile unter einem ladenden Knoten: `li` mit `role="treeitem"`, benannt über `aria-label`; darin `tl-progress` unbestimmt und `aria-hidden`. |
+| `tl-status` | Leerzeile (`js.tree.empty`, `js.tree.noMatch`): `li` mit `role="none"`. Ladezeile unter einem ladenden Knoten: `li` mit `role="treeitem"`, benannt über `aria-label`; darin `tl-progress` unbestimmt und `aria-hidden`. |
 
 Klassen:
 

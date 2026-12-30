@@ -30,6 +30,9 @@ import com.top_logic.layout.tree.model.TreeUIModel;
  */
 public class TreeNodes {
 
+	/** The depth opening a tree completely, see {@link #openToDepth(DefaultTreeUINode, int, Set)}. */
+	public static final int ALL_LEVELS = Integer.MAX_VALUE;
+
 	/**
 	 * Not instantiated: a namespace for operations over the nodes of a tree.
 	 */
@@ -67,6 +70,35 @@ public class TreeNodes {
 	}
 
 	/**
+	 * The business objects of the nodes of the given tree that have children and are closed, as far
+	 * as the children were computed.
+	 *
+	 * <p>
+	 * In a tree {@link #ALL_LEVELS opened completely}, these are the nodes the user closed since.
+	 * </p>
+	 *
+	 * @param root
+	 *        The node to start at, typically {@link DefaultTreeUINodeModel#getRoot()}.
+	 */
+	public static Set<Object> collectClosedObjects(DefaultTreeUINode root) {
+		Set<Object> objects = new HashSet<>();
+		collectClosedObjects(root, objects);
+		return objects;
+	}
+
+	private static void collectClosedObjects(DefaultTreeUINode node, Set<Object> objects) {
+		if (!node.isInitialized()) {
+			return;
+		}
+		for (DefaultTreeUINode child : node.getChildren()) {
+			if (!child.isExpanded() && child.isInitialized() && child.getChildCount() > 0) {
+				objects.add(child.getBusinessObject());
+			}
+			collectClosedObjects(child, objects);
+		}
+	}
+
+	/**
 	 * Opens the nodes of the top levels of the given tree, down to the given depth.
 	 *
 	 * <p>
@@ -80,7 +112,7 @@ public class TreeNodes {
 	 *        The node to start at, typically {@link DefaultTreeUINodeModel#getRoot()}.
 	 * @param depth
 	 *        The number of levels to open: {@code 0} opens nothing, {@code 1} the children of the
-	 *        root.
+	 *        root, {@link #ALL_LEVELS} the whole tree.
 	 * @param known
 	 *        The business objects whose nodes keep their state, see
 	 *        {@link #collectComputedObjects(DefaultTreeUINode)}; empty for a tree built for the

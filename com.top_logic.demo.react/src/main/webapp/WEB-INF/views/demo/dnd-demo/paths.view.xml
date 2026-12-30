@@ -111,6 +111,7 @@
 							<executability>
 								<null-input-disabled/>
 							</executability>
+							<confirm expr="#('Delete {0}?'@en, '{0} löschen?'@de).fill($replacement)"/>
 							<delete-object/>
 						</generic-command>
 					</commands>

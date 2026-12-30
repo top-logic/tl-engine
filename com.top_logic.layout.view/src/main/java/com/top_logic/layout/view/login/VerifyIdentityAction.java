@@ -37,6 +37,8 @@ import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.button.ButtonTone;
 import com.top_logic.layout.react.control.overlay.DialogManager;
 import com.top_logic.layout.view.ViewMessages;
+import com.top_logic.layout.view.command.ActionArguments;
+import com.top_logic.layout.view.command.ConfirmedContinuation;
 import com.top_logic.layout.view.command.Continuation;
 import com.top_logic.layout.view.command.InterruptibleViewAction;
 import com.top_logic.layout.view.command.ViewAction;
@@ -172,6 +174,11 @@ public class VerifyIdentityAction extends InterruptibleViewAction {
 	public VerifyIdentityAction(InstantiationContext context, Config config) {
 		_title = config.getTitle();
 		_message = config.getMessage();
+	}
+
+	@Override
+	public void execute(ReactContext context, ActionArguments arguments, Continuation continuation) {
+		super.execute(context, arguments, new ConfirmedContinuation(arguments, continuation));
 	}
 
 	@Override

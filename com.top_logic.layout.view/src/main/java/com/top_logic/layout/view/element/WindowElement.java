@@ -75,7 +75,7 @@ import com.top_logic.util.Resources;
  *   &lt;/form&gt;
  *   &lt;actions&gt;
  *     &lt;button&gt;
- *       &lt;action class="...CancelDialogCommand" label="Close"/&gt;
+ *       &lt;action class="...CancelDialogCommand" label="Close" check-dirty="SELF"/&gt;
  *     &lt;/button&gt;
  *   &lt;/actions&gt;
  * &lt;/window&gt;

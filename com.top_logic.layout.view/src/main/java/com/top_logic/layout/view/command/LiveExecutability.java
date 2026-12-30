@@ -83,6 +83,8 @@ public class LiveExecutability {
 
 	private final List<ViewChannel> _inputChannels;
 
+	private final Set<TLStructuredType> _observedTypes;
+
 	private final Runnable _onChange;
 
 	/**
@@ -122,6 +124,7 @@ public class LiveExecutability {
 		_rule = rule;
 		_arguments = arguments;
 		_inputChannels = List.copyOf(inputChannels);
+		_observedTypes = observedTypes;
 		_onChange = onChange;
 		_inputObserver = new ChannelObjectObserver(_inputChannels, observedTypes, onChange);
 	}
@@ -152,6 +155,24 @@ public class LiveExecutability {
 			channels,
 			ObservedTypes.resolve(config.getObservedTypes()),
 			onChange);
+	}
+
+	/**
+	 * Follows the same rule and the same {@link ObservedTypes observed types} for a display that
+	 * decides for main arguments of its own - the rows of a table, say.
+	 *
+	 * <p>
+	 * The channels are not followed: a display building its rows from them is responsible for updating
+	 * them after a new value.
+	 * </p>
+	 *
+	 * @param onChange
+	 *        Run while attached whenever the rule may answer differently than before for any main
+	 *        argument.
+	 * @return The observation, not attached. Its {@link #getState(Object)} must not be used.
+	 */
+	LiveExecutability forRows(Runnable onChange) {
+		return new LiveExecutability(_rule, _arguments, List.of(), _observedTypes, onChange);
 	}
 
 	/**

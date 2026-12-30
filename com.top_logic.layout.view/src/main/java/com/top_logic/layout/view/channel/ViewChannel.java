@@ -135,6 +135,50 @@ public interface ViewChannel {
 	Registration addListener(ChannelListener listener);
 
 	/**
+	 * Adds a listener that takes away what must not learn the new value of this channel.
+	 *
+	 * <p>
+	 * Reserved for {@link com.top_logic.layout.view.security.AccessGuardControl}, which disposes the
+	 * content of a unit before that content hears of an object the user has no access to. Everything
+	 * else follows a channel with {@link #addListener(ChannelListener)}.
+	 * </p>
+	 *
+	 * <p>
+	 * The listener is called before every listener added with
+	 * {@link #addListener(ChannelListener)}, whatever the order of the registrations. Channels
+	 * computed from this one are not recomputed at that time, so the listener must neither build a
+	 * display nor write a channel, and reads the value of a channel with {@link #getUpcomingValue()}.
+	 * It may dispose the registrations of other listeners, which are then not called anymore.
+	 * </p>
+	 *
+	 * <p>
+	 * On a channel that only passes on what a function computes from other channels, the listener is
+	 * called for a new value of those channels as well: the content may read another channel computed
+	 * from them, which is told before this one.
+	 * </p>
+	 *
+	 * @param listener
+	 *        The listener to add. It is called whenever the value of this channel may be about to
+	 *        change, also several times for one change.
+	 * @return The handle that ends the registration when {@link Registration#dispose() disposed}.
+	 */
+	Registration addGuardListener(ChannelListener listener);
+
+	/**
+	 * The value this channel holds once the change being announced has reached it.
+	 *
+	 * <p>
+	 * Differs from {@link #get()} only for a channel computed from others, while the listeners of
+	 * one of those are told about a new value and this channel has not been recomputed yet.
+	 * </p>
+	 *
+	 * @see #addGuardListener(ChannelListener)
+	 */
+	default Object getUpcomingValue() {
+		return get();
+	}
+
+	/**
 	 * Removes all registrations of the given listener.
 	 *
 	 * @param listener

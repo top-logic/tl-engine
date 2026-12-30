@@ -5,8 +5,13 @@
  */
 package com.top_logic.layout.view.security;
 
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Objects;
+import java.util.Set;
 import java.util.function.Supplier;
 
 import com.top_logic.basic.listener.Registration;
@@ -16,6 +21,7 @@ import com.top_logic.layout.react.control.common.ReactAlertControl;
 import com.top_logic.layout.react.control.overlay.ReactSnackbarControl.Variant;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.ChannelCondition;
+import com.top_logic.layout.view.channel.ChannelNotificationScope;
 import com.top_logic.layout.view.element.ContentControls;
 import com.top_logic.layout.view.model.AnyChangeObserver;
 import com.top_logic.layout.view.model.ChannelObjectObserver;
@@ -33,17 +39,27 @@ import com.top_logic.util.Resources;
  * a checked object (see {@link UnitAccess#decide(SecuredObject)}). The content is created only
  * when it is displayed. The decision is made anew when an input channel of the unit takes a new
  * value, and after every change of any object while the control is attached: a commit may give the
- * user a role granting the operation or take it away. Content that is no longer displayed is {@link ContentControls#retire(ReactControl) retired}:
- * it is disposed at once, so that the channel notification in progress does not reach it anymore,
- * although it may itself listen to the channel that caused the change. While the decision stays
- * the same, the displayed content stays as it is.
+ * user a role granting the operation or take it away. Content the check no longer allows is
+ * {@link ContentControls#retire(ReactControl) retired}, i.e. disposed at once. While the check allows
+ * the content, also for another object, the displayed content stays as it is.
+ * </p>
+ *
+ * <p>
+ * The content does not hear of an object the check refuses: before any other listener learns a new
+ * value the checked object is computed from (see {@link SecuredObject#guard(Runnable)}), the content
+ * is retired if the new object is not allowed. This includes content listening to a channel derived
+ * from an input of the check. The placeholder or new content is built only when all channels have
+ * their new values.
  * </p>
  *
  * <p>
  * While the visibility condition of the unit does not hold, nothing is displayed and the access
  * check is not consulted: the unit is left out of its container then (see {@link UnitHiding}), and
  * the objects it is not meant for are not checked. The condition is followed like the inputs of the
- * check.
+ * check. Content displayed before is kept meanwhile, detached, with the input the user entered in it,
+ * which counts as unsaved. It is displayed again when the condition holds again and the check, decided
+ * anew, allows it. It is retired as soon as the checked object is another one than the check last
+ * allowed, since nobody checks that object while the unit is hidden.
  * </p>
  *
  * <p>
@@ -67,13 +83,30 @@ public class AccessGuardControl extends ReactDeckPaneControl {
 
 	private final ChannelCondition _visible;
 
-	private final Supplier<ReactControl> _content;
+	private final Supplier<ReactControl> _contentFactory;
 
 	private final ChannelObjectObserver _observer;
 
 	private Display _display;
 
 	private ReactControl _current;
+
+	/**
+	 * The content built for {@link #_allowedObject}, displayed or kept while the visibility condition
+	 * does not hold; {@code null} for none.
+	 */
+	private ReactControl _content;
+
+	/**
+	 * The object the check last allowed the {@link #_content} for.
+	 */
+	private Object _allowedObject;
+
+	/**
+	 * Whether what is displayed does not correspond to {@link #_display}: nothing was displayed yet, or
+	 * the content was taken away and what replaces it is not decided.
+	 */
+	private boolean _pending = true;
 
 	private boolean _disposed;
 
@@ -100,8 +133,10 @@ public class AccessGuardControl extends ReactDeckPaneControl {
 		_access = access;
 		_secured = secured;
 		_visible = visible;
-		_content = content;
+		_contentFactory = content;
 
+		Registration guard = secured.guard(this::retireRefusedContent);
+		addCleanupAction(guard::dispose);
 		_observer =
 			new ChannelObjectObserver(UnitHiding.channels(visible, secured), Collections.emptySet(), this::update);
 		Registration registration = UnitHiding.observe(visible, secured, this::update);
@@ -121,47 +156,152 @@ public class AccessGuardControl extends ReactDeckPaneControl {
 	}
 
 	/**
-	 * The control currently displayed: the content, an empty content, or the placeholder.
+	 * The control currently displayed: the content, an empty content, or the placeholder;
+	 * {@code null} between the retirement of the content and the display of what replaces it.
 	 */
 	public ReactControl getActive() {
 		return _current;
+	}
+
+	/**
+	 * Retires the content if it must not learn the checked object that is about to be announced.
+	 *
+	 * <p>
+	 * Only takes away: other channels do not have their new values yet. What is displayed instead is
+	 * decided when they do.
+	 * </p>
+	 */
+	private void retireRefusedContent() {
+		if (_disposed || _content == null || mayLearnUpcomingObject()) {
+			return;
+		}
+		boolean displayed = _current == _content;
+		retireContent();
+		if (displayed) {
+			_display = Display.EMPTY;
+			_current = null;
+			_pending = true;
+			// Usually the regular listener has decided until then. It is not told if the input of the
+			// check turns out to keep its value.
+			ChannelNotificationScope.current().afterNotification(() -> {
+				if (_pending) {
+					update();
+				}
+			});
+		}
+	}
+
+	private boolean mayLearnUpcomingObject() {
+		try {
+			Object upcoming = _secured.getUpcomingValue();
+			if (Objects.equals(upcoming, _allowedObject)) {
+				return true;
+			}
+			// Content that is not displayed was not checked for another object.
+			return _current == _content && isVisible() && check(() -> upcoming) == Display.CONTENT;
+		} catch (RuntimeException ex) {
+			// The object is unknown, so nothing allows the content. A failure that persists is reported
+			// by the decision that follows.
+			return false;
+		}
 	}
 
 	private void update() {
 		if (_disposed) {
 			return;
 		}
-		Display display = decide();
-		if (display == _display && _current != null) {
+		boolean visible = isVisible();
+		if (_content != null && (!visible || _current != _content) && !isObjectUnchanged()) {
+			retireContent();
+		}
+
+		Object[] checked = new Object[1];
+		Display display = visible ? check(() -> checked[0] = _secured.getValue()) : Display.EMPTY;
+		if (display == Display.CONTENT) {
+			_allowedObject = snapshot(checked[0]);
+		}
+		if (display == _display && !_pending) {
 			return;
 		}
 		_display = display;
+		_pending = false;
 
-		ReactControl built = build(display);
+		ReactControl shown = build(display);
+		if (_display != display) {
+			// Building the content wrote a channel, and the decision has changed since.
+			if (display == Display.CONTENT && _content != null && _current != _content) {
+				retireContent();
+			}
+			return;
+		}
 		ReactControl old = _current;
-		_current = built;
+		_current = shown;
+		showContent(shown);
 
-		showContent(built);
-
-		if (old != null && old != built) {
+		if (visible && display != Display.CONTENT && _content != null) {
+			retireContent();
+		}
+		if (old != null && old != shown && old != _content) {
 			ContentControls.retire(old);
 		}
 	}
 
-	private Display decide() {
-		if (_visible != null && !_visible.holds()) {
-			return Display.EMPTY;
+	private boolean isVisible() {
+		return _visible == null || _visible.holds();
+	}
+
+	/**
+	 * Whether the checked object is still the one the content was allowed for. No access check.
+	 */
+	private boolean isObjectUnchanged() {
+		if (_secured.isSecurityRoot()) {
+			return true;
 		}
-		if (!_access.isOffered()) {
-			return Display.HIDDEN;
+		try {
+			return Objects.equals(_secured.getValue(), _allowedObject);
+		} catch (RuntimeException ex) {
+			// The expression need not cope with an object the unit is not meant for.
+			return false;
 		}
-		return _access.decide(_secured);
+	}
+
+	/**
+	 * The given value, independent of later changes of a collection.
+	 */
+	private static Object snapshot(Object value) {
+		if (value instanceof Set<?> set) {
+			return new LinkedHashSet<>(set);
+		}
+		return value instanceof Collection<?> collection ? new ArrayList<>(collection) : value;
+	}
+
+	private Display check(Supplier<Object> object) {
+		return _access.isOffered() ? _access.decide(_secured, object) : Display.HIDDEN;
+	}
+
+	private void retireContent() {
+		ReactControl content = _content;
+		_content = null;
+		_allowedObject = null;
+		if (getContent() == content) {
+			showContent(null);
+		}
+		ContentControls.retire(content);
 	}
 
 	private ReactControl build(Display display) {
 		switch (display) {
 			case CONTENT:
-				return _content.get();
+				if (_content == null) {
+					ReactControl created = _contentFactory.get();
+					if (_content == null) {
+						_content = created;
+					} else {
+						// Creating the content wrote a channel, and the content was created there.
+						created.cleanupTree();
+					}
+				}
+				return _content;
 			case DENIED:
 				return placeholder();
 			case EMPTY:
@@ -177,6 +317,17 @@ public class AccessGuardControl extends ReactDeckPaneControl {
 		result.show(Variant.WARNING, resources.getString(I18NConstants.NO_ACCESS_TITLE),
 			resources.getString(_access.deniedReason()));
 		return result;
+	}
+
+	/**
+	 * Also disposes content kept while the visibility condition does not hold.
+	 */
+	@Override
+	protected void cleanupChildren() {
+		super.cleanupChildren();
+		if (_content != null) {
+			_content.cleanupTree();
+		}
 	}
 
 	@Override

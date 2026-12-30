@@ -8,6 +8,7 @@ package test.com.top_logic.layout.view.form;
 import static test.com.top_logic.layout.view.form.TestFormLocking.*;
 
 import java.io.IOException;
+import java.util.List;
 
 import junit.framework.Test;
 
@@ -30,8 +31,11 @@ import com.top_logic.layout.view.ChildGroup;
 import com.top_logic.layout.view.DefaultViewContext;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
+import com.top_logic.layout.view.channel.ChannelRef;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.channel.DirtyChannel;
+import com.top_logic.layout.view.channel.ViewChannel;
+import com.top_logic.layout.view.command.CommandCliqueService;
 import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.layout.view.form.FormControl;
 
@@ -59,6 +63,13 @@ public class TestFormEditWhileDisplayed extends AbstractModelAccessTest {
 
 	/** A tab bar whose tabs are shown depending on {@link #SHOWN} and {@link #OTHER}. */
 	private static final String HIDDEN_TABS = "form-tabs-hidden.view.xml";
+
+	/** A tab bar whose first tab has an access check, and is shown depending on {@link #SHOWN}. */
+	private static final String GUARDED_TABS = "form-tabs-guarded.view.xml";
+
+	/** One view for each container, displaying a form in a unit like in {@link #GUARDED_TABS}. */
+	private static final List<String> GUARDED = List.of(GUARDED_TABS, "form-sidebar-guarded.view.xml",
+		"form-accordion-guarded.view.xml", "form-dashboard-guarded.view.xml");
 
 	/** Channel deciding whether the tab {@link #FIRST} is shown. */
 	private static final String SHOWN = "shown";
@@ -212,6 +223,68 @@ public class TestFormEditWhileDisplayed extends AbstractModelAccessTest {
 		assertEquals("Entered", form.getOverlay().tValueByName(NAME));
 	}
 
+	/**
+	 * Input in a unit with an access check is kept while only the visibility condition of the unit
+	 * fails, whatever container displays the unit: the page reports it as unsaved meanwhile.
+	 */
+	public void testInputInHiddenGuardedUnit() throws Exception {
+		DefaultViewChannel shown = channel(SHOWN, Boolean.TRUE);
+		for (String view : GUARDED) {
+			DirtyChannel page = new DirtyChannel();
+			_context.setDirtyChannel(page);
+			ReactControl container = display(view);
+			FormControl form = shownForm();
+			form.getOverlay().tUpdateByName(NAME, "Entered");
+			form.updateDirtyState();
+
+			shown.set(Boolean.FALSE);
+			assertNull(view, find(container));
+			assertTrue("Leaving the page asks about the input: " + view, page.hasDirtyHandlers());
+
+			shown.set(Boolean.TRUE);
+			if (container instanceof ReactTabBarControl tabs) {
+				tabs.revealChild(FIRST);
+			}
+			assertSame(view, form, shownForm());
+			assertTrue(view, form.isDirty());
+			assertEquals(view, "Entered", form.getOverlay().tValueByName(NAME));
+
+			container.cleanupTree();
+		}
+	}
+
+	/**
+	 * A new object on the input channel asks about the input in a hidden tab first, with an access
+	 * check of the tab as without.
+	 */
+	public void testNewObjectAsksAboutHiddenInput() throws Exception {
+		DefaultViewChannel shown = channel(SHOWN, Boolean.TRUE);
+		channel(OTHER, Boolean.TRUE);
+		ViewChannel item = _context.resolveChannel(new ChannelRef(INPUT));
+		for (String view : List.of(HIDDEN_TABS, GUARDED_TABS)) {
+			ReactTabBarControl tabs = (ReactTabBarControl) display(view);
+			tabs.revealChild(FIRST);
+			FormControl form = shownForm();
+			form.getOverlay().tUpdateByName(NAME, "Entered");
+			form.updateDirtyState();
+			shown.set(Boolean.FALSE);
+
+			ChannelVetoException veto = vetoOf(() -> item.set(_otherProject));
+			assertSame(view, _project, item.get());
+			assertFalse(view, form.isDisposed());
+
+			for (StateHandler handler : veto.getDirtyHandlers()) {
+				handler.executeDiscard();
+			}
+			veto.getContinuation().run();
+			assertSame(view, _otherProject, item.get());
+
+			tabs.cleanupTree();
+			shown.set(Boolean.TRUE);
+			item.set(_project);
+		}
+	}
+
 	private DefaultViewChannel channel(String name, Object value) {
 		DefaultViewChannel result = new DefaultViewChannel(name);
 		result.set(value);
@@ -263,6 +336,6 @@ public class TestFormEditWhileDisplayed extends AbstractModelAccessTest {
 	 */
 	public static Test suite() {
 		return suiteWith(TestFormEditWhileDisplayed.class, LockService.Module.INSTANCE,
-			FieldControlService.Module.INSTANCE);
+			FieldControlService.Module.INSTANCE, CommandCliqueService.Module.INSTANCE);
 	}
 }

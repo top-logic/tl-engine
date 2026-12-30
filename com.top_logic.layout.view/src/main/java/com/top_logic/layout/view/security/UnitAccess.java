@@ -5,15 +5,16 @@
  */
 package com.top_logic.layout.view.security;
 
-import com.top_logic.layout.view.channel.ViewChannel;
-import com.top_logic.layout.view.channel.InputValues;
 import java.util.List;
+import java.util.function.Supplier;
 
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.ChannelInputs;
 import com.top_logic.layout.view.channel.InputRef;
+import com.top_logic.layout.view.channel.InputValues;
+import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.element.WithVisibility;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.security.CheckedObjects.Decision;
@@ -148,7 +149,10 @@ public final class UnitAccess {
 		}
 		List<ViewChannel> channels = ChannelInputs.resolve(context, _inputs);
 		InputValues values = ChannelInputs.values(_inputs, channels);
-		return new SecuredObject(_check.type(), () -> _object.object(values), channels);
+		InputValues upcoming =
+			InputValues.reading(InputRef.names(_inputs), channels, ViewChannel::getUpcomingValue);
+		return new SecuredObject(_check.type(), () -> _object.object(values), () -> _object.object(upcoming),
+			channels);
 	}
 
 	/**
@@ -172,6 +176,16 @@ public final class UnitAccess {
 	 *        The object of this unit, see {@link #bind(ViewContext)}.
 	 */
 	public Display decide(SecuredObject secured) {
+		return decide(secured, secured::getValue);
+	}
+
+	/**
+	 * Decides like {@link #decide(SecuredObject)} for the given value of the given object.
+	 *
+	 * @param value
+	 *        Computes the checked value, called only when the value matters for the decision.
+	 */
+	Display decide(SecuredObject secured, Supplier<Object> value) {
 		BoundCommandGroup operation = _check.operation();
 		if (operation == null) {
 			return Display.HIDDEN;
@@ -183,7 +197,7 @@ public final class UnitAccess {
 		if (type == null) {
 			return Display.HIDDEN;
 		}
-		Decision decision = _check.check(operation, type, secured.getValue());
+		Decision decision = _check.check(operation, type, value.get());
 		switch (decision.getOutcome()) {
 			case ALLOWED:
 				return Display.CONTENT;

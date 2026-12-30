@@ -69,6 +69,12 @@ public class DerivedViewChannel implements ObservingChannel {
 	 */
 	private ChannelInputBinding _binding;
 
+	/**
+	 * Whether the inputs are being asked on behalf of this channel, which they may reach again where
+	 * channels are computed from each other in a cycle.
+	 */
+	private boolean _followingInputs;
+
 	private final CopyOnWriteArrayList<VetoListener> _vetoListeners = new CopyOnWriteArrayList<>();
 
 	/**
@@ -231,6 +237,37 @@ public class DerivedViewChannel implements ObservingChannel {
 	@Override
 	public Registration addListener(ChannelListener listener) {
 		return _listeners.register(listener);
+	}
+
+	@Override
+	public Registration addGuardListener(ChannelListener listener) {
+		Registration own = _listeners.registerGuard(listener);
+		if (_binding == null || _followingInputs) {
+			return own;
+		}
+		_followingInputs = true;
+		try {
+			Registration inputs = _binding.addGuardListener(listener);
+			return Registration.onDispose(() -> {
+				own.dispose();
+				inputs.dispose();
+			});
+		} finally {
+			_followingInputs = false;
+		}
+	}
+
+	@Override
+	public Object getUpcomingValue() {
+		if (_binding == null || _followingInputs) {
+			return _value;
+		}
+		_followingInputs = true;
+		try {
+			return _evaluator.apply(_binding.upcomingArguments());
+		} finally {
+			_followingInputs = false;
+		}
 	}
 
 	@SuppressWarnings("deprecation")

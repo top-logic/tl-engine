@@ -57,9 +57,10 @@ The unit is displayed as the check decides for the current user (`UnitAccess`, m
 
 The decision follows the inputs: it is made again when an input channel takes a new value, when an
 object an input holds is changed, and after every commit (see
-[following the rights of the session](#following-the-rights-of-the-session)). Content that is no longer allowed is disposed at once, so that the
-channel notification in progress does not reach it anymore (`ContentControls.retire`); a content
-allowed again is built anew. A
+[following the rights of the session](#following-the-rights-of-the-session)). Content that is no longer
+allowed is disposed at once (`ContentControls.retire`), before it hears of the refused object, also where
+it reads that object from a channel derived from an input of the check; a content allowed again is built
+anew. A
 sidebar `<group>` or `<section>` with an `<access-control>` applies its check to the content of every `<nav-item>` in it, in
 addition to the check of the item itself.
 
@@ -135,6 +136,10 @@ check and does not replace one: it decides whether the unit is meant for the obj
 - **No check meanwhile.** While the condition does not hold, the `<access-control>` of the unit is not
   consulted, and its content shows nothing. The condition of a sidebar `<group>` or `<section>` applies to
   every item in it.
+- **Input is kept.** Content displayed before the condition failed is kept, with what the user entered in
+  it: it counts as unsaved, so leaving the page asks about it, and it is displayed again when the
+  condition holds and the check, decided again, allows it. Kept content is disposed as soon as the
+  checked object is another one, and when the check refuses it.
 
 Do not rely on the `type` of an `<access-control>` to leave a unit out for objects of other types: such an
 object is denied, but every decision on it logs a warning, because the check is meant for objects of its

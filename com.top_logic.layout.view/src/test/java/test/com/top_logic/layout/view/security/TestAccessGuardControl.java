@@ -1,0 +1,300 @@
+/*
+ * SPDX-FileCopyrightText: 2026 (c) Business Operation Systems GmbH <info@top-logic.com>
+ *
+ * SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-BOS-TopLogic-1.0
+ */
+package test.com.top_logic.layout.view.security;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+import junit.framework.Test;
+
+import com.top_logic.basic.config.ConfigurationDescriptor;
+import com.top_logic.basic.config.ConfigurationException;
+import com.top_logic.basic.config.ConfigurationReader;
+import com.top_logic.basic.config.DefaultInstantiationContext;
+import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.io.character.CharacterContents;
+import com.top_logic.basic.reflect.TypeIndex;
+import com.top_logic.knowledge.service.I18NConstants;
+import com.top_logic.knowledge.service.Transaction;
+import com.top_logic.layout.react.DefaultReactContext;
+import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.servlet.SSEUpdateQueue;
+import com.top_logic.layout.react.window.ReactWindowRegistry;
+import com.top_logic.layout.view.DefaultViewContext;
+import com.top_logic.layout.view.ViewContext;
+import com.top_logic.layout.view.channel.ChannelCondition;
+import com.top_logic.layout.view.channel.DefaultViewChannel;
+import com.top_logic.layout.view.channel.DerivedViewChannel;
+import com.top_logic.layout.view.channel.ViewChannel;
+import com.top_logic.layout.view.element.ContentControls;
+import com.top_logic.layout.view.security.AccessChecks;
+import com.top_logic.layout.view.security.AccessControl;
+import com.top_logic.layout.view.security.AccessGuardControl;
+import com.top_logic.layout.view.security.UnitAccess;
+import com.top_logic.layout.view.security.UnitAccess.Display;
+import com.top_logic.layout.view.security.WithAccessControl;
+import com.top_logic.model.TLObject;
+
+/**
+ * Tests which content an {@link AccessGuardControl} keeps, and that content never hears of an object
+ * the check did not allow.
+ */
+public class TestAccessGuardControl extends AbstractModelAccessTest {
+
+	/** Name of the operation the unit checks. */
+	private static final String READ = "Read";
+
+	/** Channel a derived channel was declared on before the guard was built. */
+	private static final String OBJECT = "object";
+
+	/** Channel derived from {@link #OBJECT}, declared after {@link #_derived}. */
+	private static final String CHECKED = "checked";
+
+	private DefaultViewChannel _object;
+
+	private DefaultViewChannel _shown;
+
+	private DerivedViewChannel _derived;
+
+	private DerivedViewChannel _checked;
+
+	private ViewContext _context;
+
+	/** The values the content heard, by channel. */
+	private List<String> _heard;
+
+	private List<ReactControl> _built;
+
+	private AccessGuardControl _guard;
+
+	/** A project {@link #_responsible} may read, like {@link #_project}. */
+	private TLObject _ownProject;
+
+	@Override
+	protected void setUp() throws Exception {
+		super.setUp();
+		_ownProject = newOwnProject("own");
+		_object = new DefaultViewChannel(OBJECT);
+		_shown = new DefaultViewChannel("shown");
+		_shown.set(Boolean.TRUE);
+		_derived = derived("derived");
+		_checked = derived(CHECKED);
+		_context = new DefaultViewContext(
+			new DefaultReactContext("", "test", new SSEUpdateQueue(), new ReactWindowRegistry("test")));
+		_context.registerChannel(OBJECT, _object);
+		_context.registerChannel(CHECKED, _checked);
+		_heard = new ArrayList<>();
+		_built = new ArrayList<>();
+		_object.set(_project);
+	}
+
+	@Override
+	protected void tearDown() throws Exception {
+		if (_guard != null) {
+			_guard.cleanupTree();
+		}
+		super.tearDown();
+	}
+
+	private DerivedViewChannel derived(String name) {
+		DerivedViewChannel result = new DerivedViewChannel(name);
+		result.bind(List.of(_object), args -> args[0]);
+		return result;
+	}
+
+	/** Displayed content hears nothing of an object the user may not read. */
+	public void testDisplayedContentHearsNoRefusedObject() throws Exception {
+		ReactControl content = displayed(OBJECT, "$object");
+
+		_object.set(_otherProject);
+		assertEquals(List.of(), _heard);
+		assertTrue(content.isDisposed());
+		assertEquals(Display.DENIED, _guard.getDisplay());
+		assertNotNull("The placeholder is shown.", _guard.getActive());
+		assertTrue(_guard.getActive().isAttached());
+
+		_object.set(_project);
+		assertEquals(Display.CONTENT, _guard.getDisplay());
+		assertEquals("The content is built anew.", 2, _built.size());
+	}
+
+	/** The same for a check reading a channel derived from the one the content depends on. */
+	public void testCheckOfDerivedChannel() throws Exception {
+		ReactControl content = displayed(CHECKED, "$checked");
+
+		_object.set(_otherProject);
+		assertEquals(List.of(), _heard);
+		assertTrue(content.isDisposed());
+		assertEquals(Display.DENIED, _guard.getDisplay());
+	}
+
+	/** Displayed content stays, and follows the new object, if the check allows both objects. */
+	public void testAllowedForBothObjects() throws Exception {
+		for (String checked : List.of(OBJECT, CHECKED)) {
+			ReactControl content = displayed(checked, "$" + checked);
+			_heard.clear();
+
+			_object.set(_ownProject);
+			assertSame(content, _guard.getActive());
+			assertFalse(content.isDisposed());
+			assertEquals(List.of("derived=own", "object=own"), _heard);
+
+			_object.set(_project);
+			assertSame(content, _guard.getActive());
+			_guard.cleanupTree();
+			_built.clear();
+		}
+	}
+
+	/** Content is kept while only the condition fails, and displayed again. */
+	public void testKeptWhileHidden() throws Exception {
+		ReactControl content = displayed(OBJECT, "$object");
+
+		_shown.set(Boolean.FALSE);
+		assertEquals(Display.EMPTY, _guard.getDisplay());
+		assertNotSame(content, _guard.getActive());
+		assertFalse(content.isAttached());
+		assertFalse(content.isDisposed());
+
+		_shown.set(Boolean.TRUE);
+		assertSame(content, _guard.getActive());
+		assertTrue(content.isAttached());
+		assertEquals(1, _built.size());
+	}
+
+	/** Kept content is disposed with the guard. */
+	public void testKeptContentDisposedWithGuard() throws Exception {
+		ReactControl content = displayed(OBJECT, "$object");
+		_shown.set(Boolean.FALSE);
+		_guard.cleanupTree();
+		assertTrue(content.isDisposed());
+	}
+
+	/**
+	 * Kept content hears nothing of another object, whether the user may read it or not: nobody
+	 * checks it while the unit is hidden.
+	 */
+	public void testKeptContentHearsNoOtherObject() throws Exception {
+		for (String checked : List.of(OBJECT, CHECKED)) {
+			for (TLObject other : List.of(_otherProject, _ownProject)) {
+				ReactControl content = displayed(checked, "$" + checked);
+				_shown.set(Boolean.FALSE);
+
+				_object.set(other);
+				assertEquals(List.of(), _heard);
+				assertTrue("Retired at once.", content.isDisposed());
+
+				_shown.set(Boolean.TRUE);
+				assertEquals(other == _ownProject ? Display.CONTENT : Display.DENIED, _guard.getDisplay());
+				assertNotSame(content, _guard.getActive());
+				_guard.cleanupTree();
+				_built.clear();
+				_object.set(_project);
+			}
+		}
+	}
+
+	/** Content is retired when the new object is the reason for the condition to fail. */
+	public void testObjectFailsCondition() throws Exception {
+		ChannelCondition isProject = ChannelCondition.of(() -> _object.get() != _ownProject, List.of(_object));
+		ReactControl content = display(OBJECT, "$object", isProject);
+
+		_object.set(_ownProject);
+		assertEquals(List.of(), _heard);
+		assertTrue(content.isDisposed());
+		assertEquals(Display.EMPTY, _guard.getDisplay());
+	}
+
+	/** Content is retired when the expression of the check fails for the new object. */
+	public void testFailingExpression() throws Exception {
+		ReactControl content = displayed(OBJECT, "$object.get(`TestViewModelAccess:Project#name`) == 'own' "
+			+ "? throw('No object.') : $object");
+		_shown.set(Boolean.FALSE);
+
+		_object.set(_ownProject);
+		assertEquals(List.of(), _heard);
+		assertTrue(content.isDisposed());
+	}
+
+	/** Kept content is not displayed again if the user lost the right meanwhile. */
+	public void testRightLostWhileHidden() throws Exception {
+		ReactControl content = displayed(OBJECT, "$object");
+		_shown.set(Boolean.FALSE);
+		loseRight();
+		assertFalse("No check while the unit is hidden.", content.isDisposed());
+
+		_shown.set(Boolean.TRUE);
+		assertTrue(content.isDisposed());
+		assertNotSame(Display.CONTENT, _guard.getDisplay());
+	}
+
+	/** Displayed content is retired as soon as the check refuses it. */
+	public void testRightLostWhileDisplayed() throws Exception {
+		ReactControl content = displayed(OBJECT, "$object");
+		loseRight();
+		// Attaching decides anew, as every commit does in a window.
+		_guard.detach();
+		_guard.attach();
+		assertTrue(content.isDisposed());
+		assertNotSame(Display.CONTENT, _guard.getDisplay());
+	}
+
+	private void loseRight() {
+		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+			_project.tUpdateByName(RESPONSIBLE, null);
+			tx.commit();
+		}
+	}
+
+	private ReactControl displayed(String input, String object) throws ConfigurationException {
+		return display(input, object, ChannelCondition.of(_shown::get, List.of(_shown)));
+	}
+
+	private ReactControl display(String input, String object, ChannelCondition visible)
+			throws ConfigurationException {
+		becomeUser(_responsible);
+		UnitAccess access = access("<access-control operation='" + READ + "' inputs='" + input + "' object=\""
+			+ object + "\" type='" + qualified(PROJECT) + "'/>");
+		_heard.clear();
+		_guard = (AccessGuardControl) AccessChecks.guard(access, visible,
+			AccessChecks.contentContext(access, _context), ctx -> {
+				ReactControl content = ContentControls.toControl(List.of(), ctx);
+				listen(content, "derived", _derived);
+				listen(content, OBJECT, _object);
+				_built.add(content);
+				return content;
+			});
+		_guard.attach();
+		assertEquals(Display.CONTENT, _guard.getDisplay());
+		return _guard.getActive();
+	}
+
+	private void listen(ReactControl content, String name, ViewChannel channel) {
+		content.addCleanupAction(channel.addListener(
+			(sender, oldValue, newValue) -> _heard.add(name + "=" + ((TLObject) newValue).tValueByName(NAME)))::dispose);
+	}
+
+	private static UnitAccess access(String xml) throws ConfigurationException {
+		DefaultInstantiationContext context = new DefaultInstantiationContext(TestAccessGuardControl.class);
+		ConfigurationDescriptor descriptor = TypedConfiguration.getConfigurationDescriptor(AccessControl.class);
+		ConfigurationReader reader =
+			new ConfigurationReader(context, new HashMap<>(Map.of(WithAccessControl.ACCESS_CONTROL, descriptor)));
+		reader.setSource(CharacterContents.newContent(xml));
+		UnitAccess result = UnitAccess.create(context, (AccessControl) reader.read());
+		context.checkErrors();
+		return result;
+	}
+
+	/**
+	 * The test suite.
+	 */
+	public static Test suite() {
+		return suiteWith(TestAccessGuardControl.class, TypeIndex.Module.INSTANCE);
+	}
+
+}

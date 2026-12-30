@@ -6,6 +6,7 @@
 package com.top_logic.layout.view.channel;
 
 import java.util.List;
+import java.util.function.Function;
 
 /**
  * The current values of the {@link Inputs inputs} of a configuration, the environment a function
@@ -90,6 +91,20 @@ public interface InputValues {
 	 *        The channel of each input.
 	 */
 	static InputValues reading(List<String> names, List<ViewChannel> channels) {
+		return reading(names, channels, ViewChannel::get);
+	}
+
+	/**
+	 * What the given function reads from the given channels at the time the values are read.
+	 *
+	 * @param names
+	 *        The names of the inputs, in their order.
+	 * @param channels
+	 *        The channel of each input.
+	 * @param read
+	 *        Reads the value of a channel.
+	 */
+	static InputValues reading(List<String> names, List<ViewChannel> channels, Function<ViewChannel, Object> read) {
 		if (names.size() != channels.size()) {
 			throw new IllegalArgumentException(
 				"Got " + channels.size() + " channels for the inputs " + names + ".");
@@ -102,7 +117,7 @@ public interface InputValues {
 
 			@Override
 			public Object get(int index) {
-				return channels.get(index).get();
+				return read.apply(channels.get(index));
 			}
 
 			@Override

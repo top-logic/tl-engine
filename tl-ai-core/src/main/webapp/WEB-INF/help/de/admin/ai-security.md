@@ -43,13 +43,13 @@ einer Gruppe zuordnet.
 Wählen Sie ein Konto oder eine Rolle und den Modus:
 
 - *interaktiv* ist ein Lauf mit einem Benutzer, der eine Rückfrage des Agenten beantworten kann.
-- *Hintergrund* ist ein Lauf, den niemand beaufsichtigt. Ihn begrenzt zusätzlich die Hintergrund-Zulassungsliste
-  der Richtlinie.
+- *Hintergrund* ist ein Lauf, den niemand beaufsichtigt. Ihn begrenzt zusätzlich die *Obergrenze für
+  unbeaufsichtigte Läufe* in der Richtlinie.
 
 Die Tabelle zeigt dann, was die Agenten verwenden dürfen: zuerst die Agenten, Modelle und MCP-Server, dann die
 Gruppen mit ihren Tools. *Entscheidende Regel* nennt die Regel, die entschieden hat. Sagt eine andere Regel etwas
-anderes, wird sie ebenfalls genannt, etwa die Zuweisung einer Rolle, die von der Hintergrund-Zulassungsliste
-überstimmt wird.
+anderes, wird sie ebenfalls genannt, etwa die Zuweisung einer Rolle, die von der Obergrenze für
+unbeaufsichtigte Läufe überstimmt wird.
 
 Die Hinweise unter der Tabelle gehören zur Auswahl. Eine Warnung weist zum Beispiel darauf hin, dass eine Rolle
 Tools für Daten aufrufen darf, aber kein Recht an Daten hat.

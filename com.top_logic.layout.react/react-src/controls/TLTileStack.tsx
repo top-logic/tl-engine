@@ -1,9 +1,35 @@
 import {
   React, useTLState, TLChild, useFillHost, FillProvider, rootClassName, useKeyedTransition, scrollingAncestor,
+  ChoiceReplacesSelector, WAY_BACK_ATTR, isDisplayed,
 } from 'tl-react-bridge';
 import type { TLCellProps, ChildDescriptor } from 'tl-react-bridge';
+import { focusWhileSettling, returnFocus } from './listFocus';
 
-const { useRef, useLayoutEffect } = React;
+const { useRef, useEffect, useLayoutEffect } = React;
+
+/** The surface a stack looks for its navigation trail in: the page or the window around it. */
+const SURFACE_SELECTOR = '[role="dialog"], [role="alertdialog"]';
+
+/** Whether the element lies in a frame another one covers, or in the copy of one leaving. */
+function isCovered(element: Element): boolean {
+  return element.closest('.tl-tile-stack__frame[data-tl-state~="covered"], [inert]') !== null;
+}
+
+/**
+ * The link of the navigation trail closest to the given stack that leads to the level before the shown one; `null`
+ * where no trail is displayed.
+ */
+function linkBack(stack: HTMLElement): HTMLElement | null {
+  for (let around: HTMLElement | null = stack; around; around = around.parentElement) {
+    for (const trail of around.querySelectorAll<HTMLElement>(`[${WAY_BACK_ATTR}="link"]`)) {
+      if (isCovered(trail)) continue;
+      const links = [...trail.querySelectorAll<HTMLElement>('button, a[href]')].filter(isDisplayed);
+      if (links.length > 0) return links[links.length - 1];
+    }
+    if (around.matches(SURFACE_SELECTOR)) break;
+  }
+  return null;
+}
 
 /**
  * One frame of the drill-down stack.
@@ -18,16 +44,28 @@ const { useRef, useLayoutEffect } = React;
 const TileFrame: React.FC<{
   frame: ChildDescriptor;
   covered: boolean;
+  /** Whether choosing an entry in the frame opens the next frame over it, see {@link ChoiceReplacesSelector}. */
+  replaced: boolean;
+  /** Told the element in the frame that takes the focus. */
+  onFocused: (focused: HTMLElement) => void;
   wrapperRef: (element: HTMLDivElement | null) => void;
-}> = ({ frame, covered, wrapperRef }) => {
+}> = ({ frame, covered, replaced, onFocused, wrapperRef }) => {
   const [fillClass, fillHost] = useFillHost();
 
   const className = ['tl-tile-stack__frame', fillClass].filter(Boolean).join(' ');
 
   return (
     <FillProvider host={fillHost}>
-      <div className={className} data-tl-state={covered ? 'covered' : undefined} ref={wrapperRef}>
-        <TLChild control={frame} />
+      <div className={className} data-tl-state={covered ? 'covered' : undefined} ref={wrapperRef}
+        onFocus={event => {
+          // An event of an overlay reaches the frame it is anchored in, too.
+          if (event.target !== event.currentTarget && event.currentTarget.contains(event.target)) {
+            onFocused(event.target as HTMLElement);
+          }
+        }}>
+        <ChoiceReplacesSelector value={replaced}>
+          <TLChild control={frame} />
+        </ChoiceReplacesSelector>
       </div>
     </FillProvider>
   );
@@ -40,6 +78,12 @@ const TileFrame: React.FC<{
  * State:
  * - frames: ChildDescriptor[] - one frame per stack position, the initial view first
  * - activeIndex: number - position of the frame to display
+ * - replaced: boolean[] - for each frame, whether a selection made in it opens the next frame over it: its selectors
+ *   then leave choosing to Enter, Space and a click, while the arrow keys only move the cursor
+ *
+ * What had the focus is covered or gone when the stack moves. Into the stack, the focus goes to the link back of the
+ * navigation trail closest to the stack, or into the frame where there is no trail; a field of the frame that has taken
+ * the focus keeps it. Back towards the start, it returns to where it was in the frame displayed again.
  *
  * Moving through the stack is a transition the package stylesheet owns: the root says which way the stack
  * moved - `data-tl-state~="backward"` for a frame popped, nothing for one pushed - and
@@ -61,6 +105,7 @@ const TLTileStack: React.FC<TLCellProps> = ({ controlId }) => {
 
   const frames = (state.frames as ChildDescriptor[]) ?? [];
   const activeIndex = (state.activeIndex as number) ?? 0;
+  const replaced = (state.replaced as boolean[]) ?? [];
 
   const rootRef = useRef<HTMLDivElement | null>(null);
   const frameNodes = useRef(new Map<string, HTMLDivElement>()).current;
@@ -88,6 +133,8 @@ const TLTileStack: React.FC<TLCellProps> = ({ controlId }) => {
   }
 
   const activeKey = frames[activeIndex]?.controlId;
+  // The element focused last in each frame.
+  const lastFocused = useRef(new Map<string, HTMLElement>()).current;
   useLayoutEffect(() => {
     if (!changed.current) {
       return;
@@ -102,6 +149,29 @@ const TLTileStack: React.FC<TLCellProps> = ({ controlId }) => {
     if (scroller && activeKey) {
       scroller.scrollTop = scrollOffsets.get(activeKey) ?? 0;
     }
+  }, [activeKey]);
+
+  const focusedKey = useRef(activeKey);
+  useEffect(() => {
+    if (activeKey === focusedKey.current) {
+      return;
+    }
+    focusedKey.current = activeKey;
+    for (const key of lastFocused.keys()) {
+      if (!frames.some((frame) => frame.controlId === key)) {
+        lastFocused.delete(key);
+      }
+    }
+    const root = rootRef.current;
+    if (!root || !activeKey || !isDisplayed(root)) {
+      return;
+    }
+    const inFrame = () => returnFocus(frameNodes.get(activeKey) ?? null, lastFocused.get(activeKey));
+    if (direction.current === 'backward') {
+      // A trail stays where a level above is left to go back to.
+      return focusWhileSettling(inFrame, (active) => isCovered(active) || !!active.closest(`[${WAY_BACK_ATTR}]`));
+    }
+    return focusWhileSettling(() => linkBack(root) ?? inFrame(), (active) => isCovered(active) || !isDisplayed(active));
   }, [activeKey]);
 
   useKeyedTransition({
@@ -120,6 +190,8 @@ const TLTileStack: React.FC<TLCellProps> = ({ controlId }) => {
             key={frame.controlId}
             frame={frame}
             covered={i !== activeIndex}
+            replaced={replaced[i] === true}
+            onFocused={(focused) => lastFocused.set(frame.controlId, focused)}
             wrapperRef={(element) => {
               if (element) {
                 frameNodes.set(frame.controlId, element);

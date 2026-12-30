@@ -58,7 +58,7 @@ describe('WysiwygToolbar', () => {
   async function triggerNames(html: string): Promise<(string | null)[]> {
     editor = new Editor({ extensions: [StarterKit.configure({ link: false, trailingNode: false })], content: html });
     editor.commands.setTextSelection(1);
-    await React.act(async () => root.render(<WysiwygToolbar editor={editor} sourceMode={false} toolbar={null} />));
+    await React.act(async () => root.render(<WysiwygToolbar controlId="editor" editor={editor} sourceMode={false} toolbar={null} />));
     return Array.from(container.querySelectorAll('[aria-haspopup="menu"]'), (trigger) => trigger.getAttribute('aria-label'));
   }
 

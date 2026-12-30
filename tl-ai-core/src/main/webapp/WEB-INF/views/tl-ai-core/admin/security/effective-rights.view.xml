@@ -12,6 +12,7 @@
 	the same.
 -->
 <view>
+	<access-control operation="Administration"/>
 	<channels>
 		<channel name="state"/>
 		<channel name="reload"/>
@@ -80,7 +81,7 @@
 								<de>Modus</de>
 								<tooltip>
 									<en>Interactive: a run with a user who can answer an approval prompt. Background: an unattended run, for which the background allowlist additionally applies.</en>
-									<de>Interaktiv: ein Lauf mit einem Benutzer, der eine Bestätigung beantworten kann. Hintergrund: ein unbeaufsichtigter Lauf, für den zusätzlich die Hintergrund-Zulassungsliste gilt.</de>
+									<de>Interaktiv: ein Lauf mit einem Benutzer, der eine Bestätigung beantworten kann. Hintergrund: ein unbeaufsichtigter Lauf, für den zusätzlich die Obergrenze der Richtlinie gilt.</de>
 								</tooltip>
 							</label>
 							<input-control class="com.top_logic.layout.view.form.SelectControlProvider"

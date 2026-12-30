@@ -82,7 +82,8 @@ beforeEach(() => {
       return new Response(uploadAnswer, { status: uploadAnswer === '' ? 500 : 200 });
     }
     const body = JSON.parse(String(init?.body ?? '{}'));
-    if (typeof body.command === 'string') {
+    // A command without a control is one of the page: the report of its display class.
+    if (typeof body.command === 'string' && body.controlId !== '') {
       sent.push({ controlId: body.controlId, command: body.command, args: body.arguments });
     }
     return new Response(JSON.stringify(body.controlId === CONTROL_ID ? answer : {}),

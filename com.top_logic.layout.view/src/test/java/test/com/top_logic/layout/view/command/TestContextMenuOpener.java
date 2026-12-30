@@ -304,6 +304,63 @@ public class TestContextMenuOpener extends TestCase {
 		assertEquals(1, closedSecond.get());
 	}
 
+	/**
+	 * An open menu follows its commands: an entry vanishes with its command, the ID of another entry
+	 * still names the same command, and the menu closes with the last entry.
+	 */
+	public void testOpenMenuFollowsItsCommands() {
+		AtomicInteger closed = new AtomicInteger();
+		CountingCommandModel first = new CountingCommandModel("first");
+		CountingCommandModel second = new CountingCommandModel("second");
+		RecordingRenderer renderer = new RecordingRenderer();
+		new ContextMenuOpener(renderer).open("anchor-1",
+			List.of(new Targeted(ContextMenuContribution.untargeted(List.of(first, second), null, null), null)),
+			closed::incrementAndGet);
+		String secondId = renderer.lastItems.get(1).id();
+
+		first.fireStateChanged();
+		assertEquals("Nothing changed.", 0, renderer.updates);
+
+		first._state = ExecutableState.NOT_EXEC_HIDDEN;
+		first.fireStateChanged();
+		assertEquals(List.of(secondId), renderer.lastItems.stream().map(MenuEntry::id).toList());
+		assertTrue(renderer.opened);
+
+		second._state = ExecutableState.NOT_EXEC_HIDDEN;
+		second.fireStateChanged();
+		assertFalse("A menu without entries closes.", renderer.opened);
+		assertEquals(1, closed.get());
+
+		int updates = renderer.updates;
+		first._state = ExecutableState.EXECUTABLE;
+		first.fireStateChanged();
+		assertEquals("A closed menu follows nothing.", updates, renderer.updates);
+		assertFalse(renderer.opened);
+	}
+
+	/** Choosing an entry that has vanished is refused with a message, whether or not others are left. */
+	public void testChoosingAVanishedEntryIsReported() {
+		CountingCommandModel command = new CountingCommandModel("edit");
+		RecordingRenderer renderer = openMenuFor(command);
+		String id = renderer.lastItems.get(0).id();
+		command._state = ExecutableState.NOT_EXEC_HIDDEN;
+
+		assertRefused(renderer, id);
+		assertFalse(renderer.opened);
+		assertRefused(renderer, id);
+		assertEquals(0, command.invocations);
+	}
+
+	private static void assertRefused(RecordingRenderer renderer, String id) {
+		try {
+			renderer.selectHandler.accept(id);
+		} catch (TopLogicException ex) {
+			assertEquals(ErrorSeverity.WARNING, ex.getSeverity());
+			return;
+		}
+		fail("The user learns that the entry is gone.");
+	}
+
 	/** The contributions of a menu offering the given command alone. */
 	private static List<Targeted> contributionsFor(CommandModel command) {
 		AtomicReference<Object> target = new AtomicReference<>();
@@ -681,6 +738,22 @@ public class TestContextMenuOpener extends TestCase {
 
 		/** The text explaining the command, see {@link #getTooltip()}. */
 		String _tooltip;
+
+		private final List<Runnable> _listeners = new ArrayList<>();
+
+		@Override
+		public void addStateChangeListener(Runnable listener) {
+			_listeners.add(listener);
+		}
+
+		@Override
+		public void removeStateChangeListener(Runnable listener) {
+			_listeners.remove(listener);
+		}
+
+		void fireStateChanged() {
+			List.copyOf(_listeners).forEach(Runnable::run);
+		}
 
 		CountingCommandModel(String name) {
 			this(name, false);

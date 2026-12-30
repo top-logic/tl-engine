@@ -26,6 +26,14 @@
 			the build: a version change installs into a new directory, never over an existing installation.
 		-->
 		<tl.node.installDirectory>${maven.multiModuleProjectDirectory}/node/${node.version}</tl.node.installDirectory>
+
+		<!--
+			Command the frontend modules install their NPM packages with. "ci" installs exactly the versions of the
+			package-lock.json and fails, if it does not match the package.json. After a change of dependencies in the
+			package.json, build the module once with -Dtl.npm.install=install to update the package-lock.json, and
+			commit both files together.
+		-->
+		<tl.npm.install>ci</tl.npm.install>
 		
 		<project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
 

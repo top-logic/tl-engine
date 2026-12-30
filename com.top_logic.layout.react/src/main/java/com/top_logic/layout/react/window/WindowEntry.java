@@ -5,6 +5,8 @@
  */
 package com.top_logic.layout.react.window;
 
+import java.util.concurrent.atomic.AtomicInteger;
+
 import com.top_logic.base.context.TLSubSessionContext;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.controlprovider.ReactControlProvider;
@@ -76,6 +78,11 @@ public class WindowEntry {
 	 * @see #requestRebuild()
 	 */
 	private volatile boolean _rebuildRequested;
+
+	/**
+	 * @see #getFocusCount()
+	 */
+	private final AtomicInteger _focusCount = new AtomicInteger();
 
 	/**
 	 * Creates a new {@link WindowEntry} with a control provider and model.
@@ -288,6 +295,24 @@ public class WindowEntry {
 	public boolean isAffectedBy(ModelChangeSummary change) {
 		GlobalModelEventForwarder forwarder = _modelScope;
 		return forwarder != null && forwarder.isAffectedBy(change);
+	}
+
+	/**
+	 * The number of times the client was asked to focus the window.
+	 *
+	 * @see ReactWindowRegistry#windowClosed(String, int)
+	 */
+	public int getFocusCount() {
+		return _focusCount.get();
+	}
+
+	/**
+	 * Counts another request to focus the window.
+	 *
+	 * @return The {@link #getFocusCount() number} of the request.
+	 */
+	int nextFocus() {
+		return _focusCount.incrementAndGet();
 	}
 
 	/**

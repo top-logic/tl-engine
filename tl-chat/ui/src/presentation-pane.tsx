@@ -4,6 +4,7 @@ import {
   React,
   rootClassName,
   TLChild,
+  useBarFocus,
   useI18N,
   usePart,
   useTLCommand,
@@ -98,6 +99,7 @@ export function TLPresentationPane({ controlId }: TLCellProps) {
   const command = useTLCommand()
   const i18n = useI18N(I18N_KEYS)
   const Button = usePart('Button')
+  const barFocus = useBarFocus(controlId)
 
   const steps = readPaneSteps(state)
   const top = steps.length > 0 ? steps[steps.length - 1] : null
@@ -117,7 +119,7 @@ export function TLPresentationPane({ controlId }: TLCellProps) {
   return (
     <div id={controlId} className={rootClassName(state, 'tl-chat-presentation')} hidden={!showHeader}>
       {showHeader ? (
-        <header className="tl-chat-presentation__bar">
+        <header ref={barFocus} className="tl-chat-presentation__bar">
           {steps.length > 1 ? (
             <Button
               label={i18n['js.presentationPane.back']}

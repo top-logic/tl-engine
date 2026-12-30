@@ -4,10 +4,10 @@
 	Detail drawer demo: the drawer presentation of <adaptive-detail>.
 	
 	One configuration, rendered differently per display class:
-	- REGULAR (wide): the ticket table keeps the full width, the detail of the selected ticket
+	- regular (wide): the ticket table keeps the full width, the detail of the selected ticket
 	overlays it from the right edge in a 420px drawer anchored inside the element, so the
 	surrounding panel chrome stays visible.
-	- COMPACT (narrow): step-by-step drill-in - the table is replaced by the detail, with a
+	- compact (narrow): step-by-step drill-in - the table is replaced by the detail, with a
 	link back to the ticket list.
 	
 	The drawer follows the selection: closing it (close button or Escape) clears the selection,

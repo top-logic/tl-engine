@@ -45,7 +45,7 @@ export type { UncontrolledFieldSync, UncontrolledFieldSyncOptions } from './brid
 export { ANCHORED_OVERLAY_ATTR, anchoredOverlayProps, anchoredOverlayOf, firstFocusable, nextFocusable, tabStops, isBehindTrap } from './bridge/focus-trap';
 export { FOCUS_TARGET_ATTR, focusTargetProps, useFocusEntry } from './bridge/focus-request';
 export { TOOLTIP_ATTR, TOOLTIP_WHEN_ATTR, WHEN_TRUNCATED, TOOLTIP_WHEN_CLIPPED, tooltipProps } from './bridge/tooltip-host';
-export { BACKGROUND_COMMAND, BACKGROUND_REPORT, CMD_COMMIT, CMD_SUBMIT, CMD_VALUE_CHANGED, leavePageWhenAnswered, registerPendingFlush, unregisterPendingFlush } from './bridge/command-channel';
+export { BACKGROUND_COMMAND, BACKGROUND_REPORT, CMD_COMMIT, CMD_SUBMIT, CMD_VALUE_CHANGED, answeredEventsDelivered, leavePageWhenAnswered, registerPendingFlush, unregisterPendingFlush } from './bridge/command-channel';
 export type { CommandArguments, CommandOptions, CommandResponse } from './bridge/command-channel';
 export { pushLocalStep } from './bridge/route-sync';
 export { readTabStorage, removeTabStorage, writeTabStorage } from './bridge/tab-storage';
@@ -69,9 +69,9 @@ export type { TabStripProps } from './bridge/TabStrip';
 export { MORE_ABOVE, MORE_BELOW, useScrollArea } from './bridge/scroll-area';
 export { useScrollStrip, useWheelScroll, wheelScrollDelta, stripOverflow, revealScrollStart, pageScrollStart, isRightToLeft, prefersReducedMotion, EDGE_START, EDGE_END, NO_INSETS, PAGE_FRACTION, WHEEL_LINE_WIDTH } from './bridge/scroll-strip';
 export type { StripEdge, StripGeometry, StripExtent, StripInsets, StripOverflow, ScrollStrip, ScrollStripOptions, WheelInput } from './bridge/scroll-strip';
-export { Menu, MenuItem, MenuHeader, MenuIdentity, MenuSeparator, useEscapeClose, useRovingMenu, useMenuPages, menuItemClassName } from './bridge/menu';
+export { Menu, MenuItem, MenuHeader, MenuIdentity, MenuSeparator, useEscapeClose, useRovingMenu, useMenuFocusKept, useMenuPages, menuItemClassName } from './bridge/menu';
 export type { MenuProps, MenuPagesOptions, MenuPages } from './bridge/menu';
-export { ButtonDefaults, useButtonDefaults, menuItemProps } from './bridge/button-defaults';
+export { ButtonDefaults, useButtonDefaults, ToolbarKeepsLabels, menuItemProps } from './bridge/button-defaults';
 export type { ButtonAppearance, ButtonDefaultsValue } from './bridge/button-defaults';
 export { useMenuTarget, useMenuTargetRegion, REPORTS_CONTEXT_MENU, MENU_TARGET_STATE } from './bridge/menu-target';
 export { isContextMenuKey } from './bridge/context-menu-key';
@@ -166,6 +166,11 @@ export { usePopupSurface } from './bridge/popup-surface';
 export type { PopupSurface, PopupSurfaceOptions, PopupInitialFocus } from './bridge/popup-surface';
 export { usePopupTrigger } from './bridge/popup-trigger';
 export type { PopupTrigger, PopupKind } from './bridge/popup-trigger';
+export { useBarFocus, barFocusAround, asFocusTarget, useBarFocusOfTrigger, isDisplayed } from './bridge/bar-focus';
+export { useBarTitleHidden } from './bridge/bar-title';
+export type { BarTitle } from './bridge/bar-title';
+export { WAY_BACK_ATTR, wayBackProps } from './bridge/way-back';
+export { ChoiceReplacesSelector, useChoiceReplacesSelector } from './bridge/choice-replaces-selector';
 export { DisplayClassProvider, useDisplayClass } from './bridge/display-class';
 export type { DisplayClass } from './bridge/display-class';
 export { SurfaceProvider, useSurface, cardSurfaceClass, insetClass, paintedLevel, panelSurface } from './bridge/surface';
@@ -245,7 +250,8 @@ export type {
 export { useI18N } from './bridge/i18n';
 export { useCopyToClipboard, COPIED_DISPLAY_MS } from './bridge/clipboard';
 export type { CopyToClipboard, CopyOutcome } from './bridge/clipboard';
-export { scrollToAnchor, scrollingAncestor, revealInBox } from './bridge/scroll';
+export { scrollToAnchor, scrollingAncestor, scrollBox, isOverflowHidden, revealInBox } from './bridge/scroll';
+export { KEYBOARD_ENTRY_ATTR, keyboardEntryProps, keyboardEntry } from './bridge/keyboard-entry';
 export { resolveAddress, isScriptAddress, opensPage, LINK_REL, LINK_TARGET } from './bridge/address';
 export { useSystemPrefersDark } from './bridge/system-appearance';
 export { lockMode, THEME_CLIENT_API, LOCK_MODE_FUNCTION } from './bridge/theme-mode';
@@ -259,7 +265,7 @@ export { useListMarking, markGestureOf } from './bridge/list-marking';
 export type { ListMarking, MarkGesture } from './bridge/list-marking';
 export { isListCursorKey, moveListCursor, listPageSize, usePointerMoved } from './bridge/list-cursor';
 export type { ListCursorKey } from './bridge/list-cursor';
-export { useFocusAfterRemove, focusIfLost } from './bridge/focus-after-remove';
+export { useFocusAfterRemove, focusIfLost, focusIfLostAfterUpdate } from './bridge/focus-after-remove';
 export type { FocusAfterRemove } from './bridge/focus-after-remove';
 export * from './bridge/icons';
 export { useKeyedTransition, TRANSITION_FALLBACK_MS } from './bridge/transition';
@@ -333,6 +339,14 @@ initSelfCloseNotification();
 // Initialize client-side route synchronization (pushState/popstate handling).
 import { initRouteSync } from './bridge/route-sync';
 initRouteSync();
+
+// Mark the root of the page with the display class of the window (compact or regular), for the style sheets.
+import { initDisplayClassMark } from './bridge/display-class';
+initDisplayClassMark();
+
+// Report the display class of the window to the server.
+import { initDisplayClassReport } from './bridge/display-class-report';
+initDisplayClassReport();
 
 // Initialize per-window tooltip host (delegate handler + popover portal root).
 import { initTooltipHost } from './bridge/tooltip-host';

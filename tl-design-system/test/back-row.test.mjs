@@ -38,10 +38,37 @@ const MESSE = (id, row, link) => `(() => {
 test('Zeile mit dem Sprung zurück: AdaptiveDetail und Kachel-Breadcrumb sehen bei 390 px gleich aus', async () => {
   await browser.goto(origin + '/src/components/breadcrumb/breadcrumb.spec.html');
   const detail = await browser.evaluate(MESSE('back-row-detail', '.tl-adaptive-detail__bar', '.tl-adaptive-detail__back'));
-  const tiles = await browser.evaluate(MESSE('back-row-tiles', '.tl-inset:has(> .tl-breadcrumb)',
+  const tiles = await browser.evaluate(MESSE('back-row-tiles', '.tl-inset:has(> [data-tl-way-back])',
     '.tl-breadcrumb__entry:nth-last-child(2) > .tl-button'));
   assert.deepEqual(tiles, detail, 'die beiden Zeilen unterscheiden sich');
   assert.ok(Math.abs(detail.link - detail.touch) < 0.5, `Link ${detail.link} px hoch`);
   assert.ok(Math.abs(detail.linkLeft - detail.titleLeft) < 0.5, `Link bei ${detail.linkLeft} px, Titel des Panels bei ${detail.titleLeft} px`);
   assert.ok(Math.abs(detail.toContent) < 0.5, `${detail.toContent} px zwischen Zeile und Inhalt`);
+});
+
+const ZEILE = (id) => `(() => {
+  const stage = document.getElementById('${id}');
+  const inset = stage.querySelector('.tl-inset');
+  const style = getComputedStyle(inset);
+  return { display: style.display, padding: style.paddingBlockStart, border: style.borderBottomStyle, height: inset.getBoundingClientRect().height,
+    contentTop: stage.querySelector('.tl-panel').getBoundingClientRect().top - stage.querySelector('.tl-stack').getBoundingClientRect().top };
+})()`;
+
+test('Zeile mit dem Sprung zurück: erkannt am Attribut, auch wenn eine eigene Darstellung die Breadcrumb zeichnet', async () => {
+  await browser.goto(origin + '/src/components/breadcrumb/breadcrumb.spec.html');
+  const m = await browser.evaluate(ZEILE('back-row-foreign'));
+  assert.equal(m.padding, '0px');
+  assert.equal(m.border, 'solid');
+  assert.ok(Math.abs(m.contentTop - m.height) < 0.5, `${m.contentTop - m.height} px zwischen Zeile und Inhalt`);
+});
+
+test('Zeile mit dem Sprung zurück: ohne Weg zurück kein leerer Streifen über dem Inhalt, breit bleibt der Pfad', async () => {
+  await browser.goto(origin + '/src/components/breadcrumb/breadcrumb.spec.html');
+  const kompakt = await browser.evaluate(ZEILE('back-row-none'));
+  assert.equal(kompakt.display, 'none');
+  assert.equal(kompakt.contentTop, 0);
+  await browser.evaluate(`document.getElementById('back-row-none').setAttribute('data-tl-display', 'regular')`);
+  const breit = await browser.evaluate(ZEILE('back-row-none'));
+  assert.notEqual(breit.display, 'none');
+  assert.ok(breit.height > 0);
 });

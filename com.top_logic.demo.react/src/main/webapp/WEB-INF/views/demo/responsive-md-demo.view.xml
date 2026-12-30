@@ -6,13 +6,13 @@
 	
 	A single configuration of nested <adaptive-detail> elements renders differently per display
 	class:
-	- REGULAR (wide): cascading columns - project scopes | milestones | milestone detail.
+	- regular (wide): cascading columns - project scopes | milestones | milestone detail.
 	The scopes are a list of names and get a narrow column, 22 % of the width; the milestones take
 	28 % of the rest. The milestone form, which needs room for its fields, takes 60 % of the third
 	column, the preview the remaining 40 %. Form and preview stand side by side as long as the third
 	column holds their minimums (360 and 240 pixels), in a desktop window from about 1350 pixels on;
 	a narrower one shows the preview below the form.
-	- COMPACT (narrow): step-by-step drill-in - scopes -> milestones -> detail, with a link back to
+	- compact (narrow): step-by-step drill-in - scopes -> milestones -> detail, with a link back to
 	the level before, named by <home-label> on the first detail.
 	
 	The level-2 selector lists the milestones of the scope selected in level 1 (its <rows>

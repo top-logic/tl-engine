@@ -4,8 +4,13 @@ import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { screen, cleanup, act, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
-import { register, useButtonDefaults } from 'tl-react-bridge';
-import type { TLCellProps, ChildControlJson, WindowStateJson } from 'tl-react-bridge';
+import { register, replacePart, useButtonDefaults } from 'tl-react-bridge';
+import type { TLCellProps, ChildControlJson, DisplayClass, WindowStateJson } from 'tl-react-bridge';
+import TLButton from '../../../com.top_logic.layout.react/react-src/controls/TLButton';
+import TLToolbar from '../../../com.top_logic.layout.react/react-src/controls/TLToolbar';
+import MuiButtonAdapter from './MuiButtonAdapter';
+import MuiDividerAdapter from './MuiDividerAdapter';
+import MuiMenuTriggerAdapter from './MuiMenuTriggerAdapter';
 import MuiWindowAdapter from './MuiWindowAdapter';
 import { SAFE_AREA_PROBE_ATTR } from './window-frame';
 import { CONTROL_ID, childControl, mountAdapter, settle } from './wire-test-support';
@@ -38,16 +43,45 @@ function defaultsProbe(controlId: string): ChildControlJson {
   return { controlId, module: DEFAULTS_PROBE, state: {} } as ChildControlJson;
 }
 
-function mountWindow(state: Partial<WindowStateJson>, outer?: () => void) {
+replacePart('Button', MuiButtonAdapter);
+replacePart('Divider', MuiDividerAdapter);
+replacePart('MenuTrigger', MuiMenuTriggerAdapter);
+register('TLButton', TLButton);
+register('TLToolbar', TLToolbar);
+
+/** The toolbar of a footer with a button for each label, collapsing from its leading end. */
+function footerToolbar(...labels: string[]): ChildControlJson {
+  const items = labels.map((label, index) => ({
+    controlId: `button-${index}`,
+    module: 'TLButton',
+    state: { label, image: 'css:bi bi-star', displayMode: 'icon-label' },
+  }));
+  return {
+    controlId: 'footer',
+    module: 'TLToolbar',
+    state: { overflow: 'leading', groups: [{ name: 'actions', display: 'inline', items }] },
+  } as ChildControlJson;
+}
+
+function mountWindow(state: Partial<WindowStateJson>, outer?: () => void, displayClass?: DisplayClass) {
   return mountAdapter(MuiWindowAdapter, {
     title: 'Bearbeiten',
     child: childControl('body', 'Name', true),
     ...state,
-  }, outer ? { outer: { gesture: 'ESCAPE', onGesture: outer } } : {});
+  }, { displayClass, ...(outer ? { outer: { gesture: 'ESCAPE', onGesture: outer } } : {}) });
 }
 
 function windowElement(): HTMLElement {
   return document.getElementById(CONTROL_ID)!;
+}
+
+/** Asserts that the window fills the browser window. */
+function expectFullscreen() {
+  const { position, top, right, bottom, left, width, height, maxWidth, maxHeight } = windowElement().style;
+  expect({ position, top, right, bottom, left, width, height, maxWidth, maxHeight }).toEqual({
+    position: 'absolute', top: '0px', right: '0px', bottom: '0px', left: '0px',
+    width: '', height: '', maxWidth: 'none', maxHeight: 'none',
+  });
 }
 
 function pressEscape() {
@@ -168,6 +202,24 @@ describe('TLWindow as MUI dialog surface', () => {
     expect(body.getAttribute('data-tl-state')).toBe('more-below');
   });
 
+  it('keeps the labels of the buttons of a narrow footer, and moves the leading ones into the overflow menu', () => {
+    const width = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      const px = this.classList.contains('tl-toolbar') ? 250
+        : this.hasAttribute('data-tlunit') ? (this.textContent ? 100 : 32) : 0;
+      return { x: 0, y: 0, top: 0, left: 0, right: px, bottom: 0, width: px, height: 0, toJSON: () => ({}) } as DOMRect;
+    });
+    vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
+    try {
+      mountWindow({ footer: footerToolbar('Analysieren', 'Verdichten', 'Schließen') });
+
+      const footer = windowElement().querySelector('.MuiDialogActions-root')!;
+      const shown = Array.from(footer.querySelectorAll('[data-tlunit] button'), shownButton => shownButton.textContent);
+      expect(shown).toEqual(['Verdichten', 'Schließen']);
+    } finally {
+      width.mockRestore();
+    }
+  });
+
   it('renders a Paper named by its title, with the content in DialogContent and the footer in DialogActions', () => {
     mountWindow({
       cssClass: 'my-window',
@@ -239,7 +291,7 @@ describe('TLWindow as MUI dialog surface', () => {
     const sent = mountWindow({ resizable: true, width: '40rem' });
 
     await userEvent.click(screen.getByRole('button', { name: LABEL_MAXIMIZE }));
-    expect(windowElement().style.width).toBe('100vw');
+    expectFullscreen();
     expect(windowElement().querySelector('[data-resize]')).toBeNull();
 
     await userEvent.click(screen.getByRole('button', { name: LABEL_RESTORE }));
@@ -362,5 +414,43 @@ describe('TLWindow as MUI dialog surface', () => {
     mountWindow({ hidden: true });
 
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});
+
+describe('TLWindow as MUI Paper in the compact display class', () => {
+  it('fills the browser window whatever size it is given', () => {
+    mountWindow({ width: '1200px', height: '75%', customWidth: 500, customHeight: 300 }, undefined, 'compact');
+
+    expectFullscreen();
+    expect(windowElement().style.minHeight).toBe('');
+  });
+
+  it('can be neither maximized, resized nor moved', async () => {
+    const sent = mountWindow({ resizable: true }, undefined, 'compact');
+
+    expect(screen.queryByRole('button', { name: LABEL_MAXIMIZE })).toBeNull();
+    expect(windowElement().querySelector('[data-resize]')).toBeNull();
+    const title = within(windowElement()).getByText('Bearbeiten');
+    await userEvent.dblClick(title);
+    drag(title, 40, 30);
+    await settle();
+
+    expectFullscreen();
+    expect(sent).not.toHaveBeenCalled();
+  });
+
+  it('is closed by its close button', async () => {
+    const sent = mountWindow({}, undefined, 'compact');
+
+    await userEvent.click(screen.getByRole('button', { name: LABEL_CLOSE }));
+    await settle();
+
+    expect(sent.mock.calls).toEqual([[CMD_CLOSE, {}]]);
+  });
+
+  it('takes its size in the regular display class', () => {
+    mountWindow({ width: '40rem' }, undefined, 'regular');
+
+    expect(windowElement().style.width).toBe('40rem');
   });
 });

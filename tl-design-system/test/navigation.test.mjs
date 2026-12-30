@@ -22,6 +22,23 @@ test('keine Komponentendatei kennt einen Breakpoint: kein @media auf Breite oder
   assert.deepEqual(treffer, []);
 });
 
+test('eine Regel für schmale Bildschirme nimmt aus, was in einem kompakten Vorfahren wieder breit ist (#31022)', () => {
+  const KOMPAKT = '[data-tl-display~="compact"]';
+  const AUSNAHME = `:not(:where(${KOMPAKT} [data-tl-display~="regular"] *))`;
+  const ohne = [];
+  let regeln = 0;
+  for (const [name, css] of componentCssFiles())
+    for (const zeile of ohneKommentar(css).split('\n')) {
+      if (!zeile.includes('data-tl-display')) continue;
+      regeln++;
+      // Kein Selektor hängt an der Shell, und die Ausnahme steht an der ersten Klasse dahinter.
+      const erste = zeile.startsWith(KOMPAKT + ' ') ? zeile.slice(KOMPAKT.length + 1) : '';
+      if (!/^(\.[\w-]+|:is\([^()]*\))/.test(erste) || !erste.replace(/^(\.[\w-]+|:is\([^()]*\))/, '').startsWith(AUSNAHME)) ohne.push(`${name}: ${zeile}`);
+    }
+  assert.ok(regeln > 0);
+  assert.deepEqual(ohne, []);
+});
+
 test('tl-icon-badge: der Behälter ist positioniert, der Zähler sitzt an der Ecke — Lage am Element um das Part', () => {
   assert.match(decl('badge', '.tl-icon-badge'), /position:\s*relative/);
   assert.match(decl('badge', '.tl-icon-badge'), /display:\s*inline-flex/);

@@ -40,7 +40,7 @@ vi.mock('../bridge/sse-client', async (importOriginal) => ({
 // The bridge first, as the page loads it: the bridge entry reaches it through modules that the SSE client imports
 // as well, and these must see the mocked SSE client.
 import { MOUNT_ATTRIBUTE, findMountPoint, mount, unmount } from '../bridge/tl-react-bridge';
-import { React, register, registerPart, TLChild, useFocusTrap, useTLState } from 'tl-react-bridge';
+import { React, keyboardEntryProps, register, registerPart, TLChild, useFocusTrap, useTLState } from 'tl-react-bridge';
 import type { TLCellProps } from 'tl-react-bridge';
 import TLAdaptiveDetail from './TLAdaptiveDetail';
 import TLButton from './TLButton';
@@ -68,7 +68,8 @@ const List: React.FC<TLCellProps> = ({ controlId }) => {
       {state.command ? <TLChild control={state.command} /> : null}
       <input className="test-search" />
       {state.link ? <a className="test-link" href="#x">Link</a> : null}
-      {state.grid === false ? null : <div className="test-grid" role={(state.role as string) ?? 'grid'} tabIndex={0} />}
+      {state.grid === false ? null : <div className="test-grid" role={(state.role as string) ?? 'grid'} tabIndex={0}
+        {...keyboardEntryProps()} />}
     </div>
   );
 };

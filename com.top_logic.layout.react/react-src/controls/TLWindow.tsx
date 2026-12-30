@@ -1,13 +1,13 @@
 import {
   BACKGROUND_REPORT, React, useTLState, useTLCommand, TLChild, useI18N, KeyboardScopeProvider, EscapeToClose, useFocusTrap,
-  firstFocusable, FillBarrier, startPointerDrag, rootClassName, tooltipProps, ButtonDefaults, ThemeIcon, useTokenPx,
+  firstFocusable, FillBarrier, startPointerDrag, rootClassName, tooltipProps, ButtonDefaults, ToolbarKeepsLabels, ThemeIcon, useTokenPx,
   ICON_CLOSE, ICON_MAXIMIZE, ICON_RESTORE, SurfaceProvider, useFloatingFrame, FloatingFrame, FloatingRail,
   useDisplayClass, useResizeGesture, RESIZE_EDGES, useViewportSize, viewportLength,
   useFileDrop, WHOLE_CONTROL, stateAttr, useScrollArea,
+  useBarFocus,
 } from 'tl-react-bridge';
 import type { TLCellProps, WindowStateJson, Surface, ResizeAnchor, ResizeSize } from 'tl-react-bridge';
 import { buttonClassName } from './button/buttonClassName';
-import { ToolbarKeepsLabels } from './TLToolbar';
 
 const { useCallback, useEffect, useRef, useState } = React;
 
@@ -396,6 +396,7 @@ const TLWindow: React.FC<TLCellProps> = ({ controlId }) => {
       };
 
   const titleId = controlId + '-title';
+  const barFocus = useBarFocus(controlId);
   const fileDrop = useFileDrop(WHOLE_CONTROL);
 
   const maximizeLabel = maximized ? i18n['js.window.restore'] : i18n['js.window.maximize'];
@@ -419,6 +420,7 @@ const TLWindow: React.FC<TLCellProps> = ({ controlId }) => {
       >
         {fileDrop.overlay}
         <div
+          ref={barFocus}
           className="tl-titlebar"
           onPointerDown={fullscreen ? undefined : handleTitlePointerDown}
           onDoubleClick={resizable && !compact ? handleToggleMaximize : undefined}
@@ -466,7 +468,7 @@ const TLWindow: React.FC<TLCellProps> = ({ controlId }) => {
         {!!footer && (
           <ButtonDefaults appearance="secondary">
             <ToolbarKeepsLabels.Provider value>
-              <div className="tl-button-bar">
+              <div ref={barFocus} className="tl-button-bar">
                 <TLChild control={footer} />
               </div>
             </ToolbarKeepsLabels.Provider>

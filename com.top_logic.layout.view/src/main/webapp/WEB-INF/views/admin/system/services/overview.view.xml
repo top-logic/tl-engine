@@ -12,8 +12,8 @@
 	(serviceCategory, see ServiceCategory), the module column the software module the service is
 	delivered with (serviceModule). The table starts grouped by category, the group headers showing
 	the category in the first column (the service name), the groups in the order the categories
-	declare (serviceCategoryCompare), each cell and group header with the description of the
-	category as tooltip (serviceCategoryTooltip); its filter bar searches the displayed columns.
+	declare (ServicesPage#categoryCompare), each cell and group header with the description of the
+	category as tooltip (ServicesPage#categoryTooltip); its filter bar searches the displayed columns.
 	- The table writes the selected module to the selection channel; the derived active channel
 	tells whether it runs, so Start (while stopped) and Stop / Restart (while running) are
 	mutually exclusive. Each command runs the ServiceLifecycleAction (which reads the module from
@@ -28,6 +28,7 @@
 	commands.
 -->
 <view>
+	<access-control operation="Administration"/>
 	<channels>
 		<channel name="services"/>
 		<channel name="selection"/>
@@ -178,8 +179,8 @@
 						<de>Kategorie</de>
 					</label>
 					<value>serviceCategory($row)</value>
-					<comparator>serviceCategoryCompare($left, $right)</comparator>
-					<tooltip>serviceCategoryTooltip($value)</tooltip>
+					<comparator>com.top_logic.layout.view.admin.system.ServicesPage#categoryCompare</comparator>
+					<tooltip>com.top_logic.layout.view.admin.system.ServicesPage#categoryTooltip</tooltip>
 				</computed-column>
 				<computed-column name="module"
 					type="tl.core:String"

@@ -2,7 +2,7 @@
    Label, Badge), Gruppen mit dem Chevron von tl-toggle, unten der Knopf zum Ein- und Ausklappen. Zustände sind
    Attribute: data-tl-state~="collapsed" an der Wurzel, aria-current="page" an der aktuellen Seite,
    data-tl-state~="contains-current" am Kopf einer zugeklappten Gruppe, die sie enthält, aria-expanded am Gruppenkopf.
-   Kompakt (data-tl-display="compact" an der AppShell) steht die Nav im modalen tl-drawer; dieses Stylesheet kennt
+   Kompakt (useDisplayClass) steht die Nav im modalen tl-drawer; dieses Stylesheet kennt
    keinen Breakpoint. */
 
 .tl-sidebar {

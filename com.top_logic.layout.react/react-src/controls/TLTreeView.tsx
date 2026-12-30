@@ -1,11 +1,11 @@
 import { BACKGROUND_COMMAND, React, isCommandKeyHeld, useTLState, useTLCommand, TLChild, rootClassName, stateAttr, useTokenPx, afterDragImage, useI18N, usePart, isEditorTarget, isLinkTarget, writeDragPayload, runningDrag, onDragEnd, readDragPayload, dragKindAccepted, dragModes, treeZoneSplit, dropItemAt, dropZoneAt } from 'tl-react-bridge';
 import type { FileDropPlace, TLCellProps, TLDropZone } from 'tl-react-bridge';
-import { DropHint, DROP_MARKER_STATE, NO_DRAG_IMAGE, useFileDrop, useFill } from 'tl-react-bridge';
-import { isContextMenuKey, useMenuTarget, REPORTS_CONTEXT_MENU, MENU_TARGET_STATE } from 'tl-react-bridge';
+import { DropHint, DROP_MARKER_STATE, NO_DRAG_IMAGE, useFileDrop, useFill, useChoiceReplacesSelector } from 'tl-react-bridge';
+import { isContextMenuKey, keyboardEntryProps, useMenuTarget, REPORTS_CONTEXT_MENU, MENU_TARGET_STATE } from 'tl-react-bridge';
 import type { HintAnchor, DropVerdict } from 'tl-react-bridge';
 import { useCursorNode, useTreeCursor } from './treeCursor';
 import type { ServerCursor } from './treeCursor';
-import { useRevealSelected } from './treeReveal';
+import { useRevealSelected } from './revealSelected';
 
 interface NodeState {
   id: string;
@@ -90,6 +90,9 @@ const CMD_DROP = 'drop';
 /** Command asking the server whether a drop at the hovered target would be accepted. */
 const CMD_DROP_PROBE = 'dropProbe';
 
+/** Selects the selected nodes within the tree. */
+const SELECTED_NODE = '[role="treeitem"][aria-selected="true"]';
+
 /** The selection mode in which one node at a time is selected. */
 const SINGLE_SELECTION = 'single';
 
@@ -163,13 +166,13 @@ const TLTreeView: React.FC<TLCellProps> = ({ controlId }) => {
     if (newlySelected == null || isFirst) {
       return;
     }
-    const selectedEl = listRef.current?.querySelector('[role="treeitem"][aria-selected="true"]');
+    const selectedEl = listRef.current?.querySelector(SELECTED_NODE);
     if (selectedEl) {
       selectedEl.scrollIntoView({ block: 'nearest' });
     }
   }, [newlySelected]);
 
-  useRevealSelected(listRef, state.nodes, isFiltered);
+  useRevealSelected(listRef, state.nodes, { selected: SELECTED_NODE, isFiltered });
 
   // Keep the node carrying the keyboard cursor visible as the navigation keys move it.
   // block:'nearest' scrolls minimally, so it is a no-op for a node that is on screen anyway. A node the
@@ -454,20 +457,20 @@ const TLTreeView: React.FC<TLCellProps> = ({ controlId }) => {
   // in single selection the node the cursor lands on becomes the selection (a locked node leaves
   // nothing selected, as the server decides), in multi selection a
   // plain move leaves the selection untouched and Shift selects the range from its anchor up to the node.
+  // Where choosing a node replaces the tree by what the node shows, the cursor moves alone.
+  const choiceReplacesTree = useChoiceReplacesSelector();
   const moveCursor = React.useCallback((index: number, extend: boolean) => {
     const node = nodes[index];
     if (node == null) {
       return;
     }
     setCursorNodeId(node.id);
-    if (!isMulti) {
-      sendCommand(SELECT_COMMAND, { nodeId: node.id, ctrlKey: false, shiftKey: false, cursorMove: true });
-    } else if (extend) {
-      sendCommand(SELECT_COMMAND, { nodeId: node.id, ctrlKey: false, shiftKey: true, cursorMove: true });
-    } else {
+    if (choiceReplacesTree || (isMulti && !extend)) {
       void sendCommand(MOVE_CURSOR_COMMAND, { node: node.id }, BACKGROUND_COMMAND);
+    } else {
+      sendCommand(SELECT_COMMAND, { nodeId: node.id, ctrlKey: false, shiftKey: isMulti, cursorMove: true });
     }
-  }, [nodes, isMulti, sendCommand]);
+  }, [nodes, isMulti, choiceReplacesTree, sendCommand]);
 
   // The node the cursor names. Every node in the list is rendered with its id, so the tree points
   // aria-activedescendant at a rendered node or leaves the attribute out (no cursor, empty tree) -
@@ -568,6 +571,7 @@ const TLTreeView: React.FC<TLCellProps> = ({ controlId }) => {
       id={controlId}
       ref={listRef}
       role="tree"
+      {...keyboardEntryProps()}
       aria-label={i18n['js.tree.label']}
       aria-multiselectable={isMulti || undefined}
       aria-describedby={nodes.length === 0 ? statusId : undefined}

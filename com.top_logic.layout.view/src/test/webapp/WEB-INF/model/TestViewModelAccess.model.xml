@@ -420,6 +420,11 @@
 							composite="true"
 							type="Item"
 						/>
+						<reference name="focusItems"
+							multiple="true"
+							ordered="true"
+							type="Item"
+						/>
 						<reference name="lockedItems"
 							composite="true"
 							multiple="true"

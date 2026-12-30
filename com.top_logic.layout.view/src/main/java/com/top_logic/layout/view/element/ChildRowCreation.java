@@ -168,11 +168,13 @@ public class ChildRowCreation implements RowCreation {
 	 * {@link RowSetEditSession#placeNewRow(TLObject, Runnable)}.
 	 */
 	private void insert(RowSetEditSession session, TLObject parentBuffer, TLObject row) {
-		session.placeNewRow(row, () -> {
-			try (TracingScope scope = TracingScope.open(null, session.overlays())) {
-				_insert.insert(_inputs, parentBuffer, row);
-			}
-		});
+		session.placeNewRow(row, () -> applyInsert(session, parentBuffer, row));
+	}
+
+	private void applyInsert(RowSetEditSession session, TLObject parentBuffer, TLObject row) {
+		try (TracingScope scope = TracingScope.open(null, session.overlays())) {
+			_insert.insert(_inputs, parentBuffer, row);
+		}
 	}
 
 	/**
@@ -200,9 +202,9 @@ public class ChildRowCreation implements RowCreation {
 	 * inserted below it by the insert function, as a new child of the parent is.
 	 *
 	 * <p>
-	 * Where the insert function puts the copy into an {@link TLStructuredTypePart#isOrdered()
-	 * ordered} composition of the parent that holds the row as well, the copy is moved to directly
-	 * after the row. The parts of the row are copied with it (see
+	 * Where the insert function puts the copy at the end of an {@link TLStructuredTypePart#isOrdered()
+	 * ordered} reference of the parent that holds the row as well, the copy is moved to directly after
+	 * the row; any other position the function has chosen stands. The parts of the row are copied with it (see
 	 * {@link RowSetEditSession#copyRow(TLObject)}): a child whose node the children function finds
 	 * in a composition of the row is copied as a part, and the copy shows the copied child; a child
 	 * found through another reference is not copied, and the copy refers to the same child.
@@ -224,8 +226,10 @@ public class ChildRowCreation implements RowCreation {
 		if (copy == null) {
 			return null;
 		}
-		insert(session, parentBuffer, copy);
-		placeAfter(parentBuffer, row, copy);
+		session.placeNewRow(copy, () -> {
+			applyInsert(session, parentBuffer, copy);
+			placeAfter(parentBuffer, row, copy);
+		});
 		_arrangement.childrenChanged(parentBuffer);
 		return copy;
 	}
@@ -258,15 +262,15 @@ public class ChildRowCreation implements RowCreation {
 	}
 
 	/**
-	 * Moves the given copy to directly after the given row in an ordered composition of the
-	 * parent that holds both.
+	 * Moves the given copy to directly after the given row in each ordered reference of the parent that
+	 * holds both and the copy at its end.
 	 */
 	private static void placeAfter(TLObject parentBuffer, TLObject row, TLObject copy) {
 		TLObject rowObject = baseOf(row);
 		TLObject copyObject = baseOf(copy);
 		for (TLStructuredTypePart part : parentBuffer.tType().getAllParts()) {
-			if (!(part instanceof TLReference reference) || !reference.isComposite() || !reference.isMultiple()
-				|| !reference.isOrdered()) {
+			if (!(part instanceof TLReference reference) || !reference.isMultiple() || !reference.isOrdered()
+				|| reference.isDerived()) {
 				continue;
 			}
 			if (!(parentBuffer.tValue(part) instanceof List<?> value)) {
@@ -274,14 +278,13 @@ public class ChildRowCreation implements RowCreation {
 			}
 			int copyIndex = indexOf(value, copy, copyObject);
 			int rowIndex = indexOf(value, row, rowObject);
-			if (copyIndex < 0 || rowIndex < 0) {
+			if (copyIndex < 0 || copyIndex < value.size() - 1 || rowIndex < 0) {
 				continue;
 			}
 			List<Object> reordered = new ArrayList<>(value);
 			Object moved = reordered.remove(copyIndex);
 			reordered.add(reordered.indexOf(value.get(rowIndex)) + 1, moved);
 			parentBuffer.tUpdate(part, reordered);
-			return;
 		}
 	}
 

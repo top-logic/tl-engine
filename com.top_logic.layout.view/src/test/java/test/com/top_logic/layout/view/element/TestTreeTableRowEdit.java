@@ -919,6 +919,47 @@ public class TestTreeTableRowEdit extends AbstractModelAccessTest {
 	}
 
 	/**
+	 * With a form, a copy in an ordered reference that is no composition is stored directly after its
+	 * source; where the insert function has put it between others, it stays there.
+	 */
+	public void testCopyInOrderedReference() throws Exception {
+		TLObject itemB;
+		TLObject itemC;
+		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+			itemB = newNamed(ITEM, "item B");
+			itemC = newNamed(ITEM, "item C");
+			_stepA.tUpdateByName(ITEMS, List.of(_itemA, itemB, itemC));
+			tx.commit();
+		}
+		becomeUser(_root);
+		for (boolean chosen : new boolean[] { false, true }) {
+			for (String reference : List.of(ITEMS, FOCUS_ITEMS)) {
+				try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+					_stepA.tUpdateByName(reference, List.of(_itemA, itemB, itemC));
+					tx.commit();
+				}
+				String children = "if($node.instanceOf(`" + qualified(PROJECT) + "`), $node.get(`" + qualified(PROJECT)
+					+ "#" + STEPS + "`), if($node.instanceOf(`" + qualified(STEP) + "`), $node.get(`" + qualified(STEP)
+					+ "#" + reference + "`), []))";
+				String addChild = "<add-child create-type=\"`" + qualified(ITEM) + "`\" insert=\"$parent.add(`"
+					+ qualified(STEP) + "#" + reference + "`, " + (chosen ? "1, " : "") + "$child)\"/>";
+				FormControl form = newForm();
+				RowSetTableControl table = tableWithChildren(children, RowEditPolicy.ALL, "", addChild);
+				assertTrue(form.enterEditMode());
+				expand(table, _stepA);
+				TLObject copy = table.copyRow(table.session().findRow(chosen ? itemC : _itemA));
+				copy.tUpdateByName(NAME, "copy");
+				form.executeSave();
+
+				List<?> items = (List<?>) _stepA.tValueByName(reference);
+				assertEquals(4, items.size());
+				assertEquals("copy", ((TLObject) items.get(1)).tValueByName(NAME));
+				assertEquals(List.of(_itemA, itemB, itemC), List.of(items.get(0), items.get(2), items.get(3)));
+			}
+		}
+	}
+
+	/**
 	 * Copying a node copies its parts: the children found in a composition of the copied row are
 	 * copied with it as new objects, an object it refers to otherwise is referred to by the copy as
 	 * well. A copied top-level row is inserted into the object the tree is built from, directly

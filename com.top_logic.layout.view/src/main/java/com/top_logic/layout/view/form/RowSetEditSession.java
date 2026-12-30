@@ -322,8 +322,17 @@ public class RowSetEditSession implements FormParticipant {
 	/** Whether the values written with a new row are taken back, see {@link #releaseNewRow(TLObject)}. */
 	private boolean _releasingRow;
 
-	/** The object each copied new row is a copy of, by the new object of the row. */
+	/**
+	 * The object each copied new row is a copy of, by the new object of the row; without an entry, the
+	 * copy has no place beside the object.
+	 */
 	private final Map<TLObject, TLObject> _copySources = new IdentityHashMap<>();
+
+	/**
+	 * The objects in each ordered reference new rows are created in that no buffer of the form writes,
+	 * in the order the edit shows them: the stored ones and the new objects of the rows.
+	 */
+	private final Map<RowPlace, List<TLObject>> _placeOrders = new HashMap<>();
 
 	/**
 	 * The container each new object was created in that was {@link #followPlace(TLObject, TLObject)
@@ -338,9 +347,18 @@ public class RowSetEditSession implements FormParticipant {
 	 *        The buffer of the object, which shows the values.
 	 * @param changes
 	 *        A buffer over the same object holding nothing but these values.
+	 * @param siblings
+	 *        The changes of the other objects in the references holding the row.
 	 */
-	private record ChangeWithRow(TLObjectOverlay buffer, TLObjectOverlay changes) {
-		// Pure data.
+	private record ChangeWithRow(TLObjectOverlay buffer, TLObjectOverlay changes, List<SiblingChange> siblings) {
+
+		/** Applies the {@link #siblings() changes} of the references to the values stored now. */
+		void applySiblings() {
+			for (SiblingChange change : siblings) {
+				TLReference reference = change.reference();
+				changes.tUpdate(reference, change.applyTo(changes.getBase().tValue(reference)));
+			}
+		}
 	}
 
 	/**
@@ -1247,6 +1265,7 @@ public class RowSetEditSession implements FormParticipant {
 		_insertions.clear();
 		_changesWithRow.clear();
 		_copySources.clear();
+		_placeOrders.clear();
 		_createdWithin.clear();
 		if (_level != null) {
 			_level.removeListener(_levelListener);
@@ -2168,7 +2187,7 @@ public class RowSetEditSession implements FormParticipant {
 	/**
 	 * Remembers which new rows the given write puts into a reference of another buffer or takes out of
 	 * it: the save of the row does not store that buffer, but inserts the row into the reference, see
-	 * {@link #insertStored(TLObject, TLObject, BufferSave)}.
+	 * {@link #insertStored(TLObject, TLObject, BufferSave, Map)}.
 	 */
 	private void recordInsertion(TLObjectOverlay buffer, TLStructuredTypePart part, Object oldValue,
 			Object newValue) {
@@ -2202,7 +2221,9 @@ public class RowSetEditSession implements FormParticipant {
 	 * <p>
 	 * In a session saving its rows one by one, the function edits nothing but the new row: the save of
 	 * the row enters it into the references it was put into, and stores every other value the function
-	 * wrote into a buffer of the session, see {@link #changedWith(TLObject)}. A row that could not be
+	 * wrote into a buffer of the session, see {@link #changedWith(TLObject)}. A change of the other
+	 * objects in one of these references - some are taken out, or stand in another order - is such a
+	 * value as well, applied to the objects stored there when the row is saved. A row that could not be
 	 * saved this way is taken out of the session again, with all these values.
 	 * </p>
 	 *
@@ -2230,6 +2251,8 @@ public class RowSetEditSession implements FormParticipant {
 				List<TLObject> changes = changesWith(row);
 				if (!changes.isEmpty()) {
 					BufferSave check = new BufferSave();
+					// The row may have received a part taken out of another object.
+					check.add(List.of(row), null, null);
 					check.add(changes, null, null);
 					check.checkApply(changes);
 				}
@@ -2261,20 +2284,40 @@ public class RowSetEditSession implements FormParticipant {
 				continue;
 			}
 			TLObjectOverlay changes = TLObjectOverlay.newOverlay(buffer.getBase());
+			List<SiblingChange> siblings = new ArrayList<>();
 			for (TLStructuredTypePart part : entry.getValue()) {
-				boolean holdsRow = part instanceof TLReference reference
-					&& indexIn(new Insertion(buffer, reference), newObject) >= 0;
-				if (!holdsRow && buffer.isModified(part)) {
+				if (part instanceof TLReference reference
+					&& indexIn(new Insertion(buffer, reference), newObject) >= 0) {
+					SiblingChange change = siblingChange(new Insertion(buffer, reference), newObject);
+					if (change != null) {
+						siblings.add(change);
+					}
+				} else if (buffer.isModified(part)) {
 					changes.tUpdate(part, buffer.tValue(part));
 				}
 			}
-			if (!changes.getChangedParts().isEmpty()) {
-				result.add(new ChangeWithRow(buffer, changes));
+			if (!siblings.isEmpty() || !changes.getChangedParts().isEmpty()) {
+				result.add(new ChangeWithRow(buffer, changes, siblings));
 			}
 		}
 		if (!result.isEmpty()) {
 			_changesWithRow.put(newObject, result);
 		}
+	}
+
+	/**
+	 * What the reference holding the given new object changes beside it, {@code null} for nothing. A
+	 * single-valued reference takes a row only while it is empty, see {@link #checkInsertion(TLObject)}.
+	 */
+	private SiblingChange siblingChange(Insertion insertion, TLObject newObject) {
+		TLReference reference = insertion.reference();
+		if (!reference.isMultiple()) {
+			return null;
+		}
+		List<Object> edited = bufferedObjects(insertion);
+		edited.removeIf(object -> object == newObject);
+		return SiblingChange.between(reference, SearchExpression.asList(insertion.buffer().getBaseValue(reference)),
+			edited);
 	}
 
 	/**
@@ -2293,6 +2336,7 @@ public class RowSetEditSession implements FormParticipant {
 		List<TLObject> result = new ArrayList<>();
 		for (ChangeWithRow change : _changesWithRow.getOrDefault(baseObject(row), List.of())) {
 			if (change.changes().tValid()) {
+				change.applySiblings();
 				result.add(change.changes());
 			}
 		}
@@ -2588,11 +2632,84 @@ public class RowSetEditSession implements FormParticipant {
 			Object value = buffer.tValue(reference);
 			Collection<Object> values = value instanceof Set<?> ? new LinkedHashSet<>() : new ArrayList<>();
 			values.addAll(SearchExpression.asList(value));
-			values.add(row);
+			int source = reference.isOrdered() ? indexOfSource(values, baseObject(row)) : -1;
+			if (source >= 0 && values instanceof List<Object> list) {
+				list.add(source + 1, row);
+			} else {
+				values.add(row);
+			}
 			buffer.tUpdate(reference, values);
 		} else {
 			buffer.tUpdate(reference, row);
 		}
+	}
+
+	/**
+	 * The position of the object the given new object is a {@link #_copySources copy} of in the given
+	 * values, {@code -1} for none.
+	 */
+	private int indexOfSource(Collection<?> values, TLObject newObject) {
+		TLObject source = _copySources.get(newObject);
+		if (source != null) {
+			int index = 0;
+			for (Object value : values) {
+				if (value instanceof TLObject object && baseObject(object).equals(source)) {
+					return index;
+				}
+				index++;
+			}
+		}
+		return -1;
+	}
+
+	/**
+	 * Whether a copy of the given object created at the given place stands directly after the object:
+	 * the place is an ordered reference holding it.
+	 */
+	private boolean isCopiedBeside(RowPlace place, TLObject source) {
+		if (!insertsAt(place) || !place.reference().isMultiple() || !place.reference().isOrdered()) {
+			return false;
+		}
+		TLObject buffer = formBuffer(place.container());
+		if (buffer == null && place.equals(_places.get(source))) {
+			return true;
+		}
+		for (Object value : SearchExpression
+			.asList((buffer == null ? place.container() : buffer).tValue(place.reference()))) {
+			if (value instanceof TLObject object && baseObject(object).equals(source)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Remembers where the given new row stands in the ordered reference it is created in, see
+	 * {@link #_placeOrders}: a copy directly after its source, any other row at the end.
+	 */
+	private void recordOrder(RowPlace place, TLObject newObject) {
+		if (!place.reference().isMultiple() || !place.reference().isOrdered()
+			|| formBuffer(place.container()) != null) {
+			return;
+		}
+		List<TLObject> order = _placeOrders.computeIfAbsent(place, x -> new ArrayList<>());
+		int next = 0;
+		for (Object value : SearchExpression.asList(place.container().tValue(place.reference()))) {
+			if (value instanceof TLObject stored) {
+				int index = order.indexOf(stored);
+				if (index < 0) {
+					// Added by others: behind the new rows following the object before it.
+					while (next < order.size() && _places.containsKey(order.get(next))) {
+						next++;
+					}
+					index = next;
+					order.add(index, stored);
+				}
+				next = index + 1;
+			}
+		}
+		int source = indexOfSource(order, newObject);
+		order.add(source < 0 ? order.size() : source + 1, newObject);
 	}
 
 	/**
@@ -2629,21 +2746,27 @@ public class RowSetEditSession implements FormParticipant {
 	 *
 	 * @param save
 	 *        The save that stored the row.
+	 * @param saved
+	 *        The stored objects of the new objects saved so far.
 	 * @throws TopLogicException
 	 *         If a reference is single-valued and has got a value since the row was added.
 	 */
-	private void insertStored(TLObject row, TLObject stored, BufferSave save) {
+	private void insertStored(TLObject row, TLObject stored, BufferSave save, Map<TLObject, TLObject> saved) {
 		TLObject newObject = baseObject(row);
 		List<Insertion> insertions = insertions(newObject);
 		if (insertions.isEmpty()) {
-			insertStored(row, stored, save, placeOf(row), List.of());
+			RowPlace place = placeOf(row);
+			List<?> order = _copySources.containsKey(newObject) ? _placeOrders.getOrDefault(place, List.of())
+				: List.of();
+			insertStored(row, stored, save, saved, place, order);
 		}
 		for (Insertion insertion : insertions) {
-			insertStored(row, stored, save, place(insertion), bufferedObjects(insertion));
+			insertStored(row, stored, save, saved, place(insertion), bufferedObjects(insertion));
 		}
 	}
 
-	private void insertStored(TLObject row, TLObject stored, BufferSave save, RowPlace place, List<?> order) {
+	private void insertStored(TLObject row, TLObject stored, BufferSave save, Map<TLObject, TLObject> saved,
+			RowPlace place, List<?> order) {
 		if (!insertsAt(place) || isMoved(baseObject(row), save)) {
 			return;
 		}
@@ -2658,7 +2781,7 @@ public class RowSetEditSession implements FormParticipant {
 			return;
 		}
 		if (reference.isMultiple()) {
-			int index = reference.isOrdered() ? insertIndex(values, order, baseObject(row)) : -1;
+			int index = reference.isOrdered() ? insertIndex(values, order, baseObject(row), saved) : -1;
 			if (index < 0) {
 				container.tAdd(reference, stored);
 			} else {
@@ -2711,31 +2834,42 @@ public class RowSetEditSession implements FormParticipant {
 	 *        The stored values.
 	 * @param order
 	 *        The values as they are edited.
-	 * @return {@code -1} for the end: the edit shows the object last, unless as a copy directly after its
-	 *         source, or without any stored value beside it.
+	 * @param saved
+	 *        The stored objects of the new objects saved so far.
+	 * @return {@code -1} for the end: the edit shows the object last, unless as a copy beside its source,
+	 *         or without any stored value beside it.
 	 */
-	private int insertIndex(List<?> values, List<?> order, TLObject newObject) {
+	private int insertIndex(List<?> values, List<?> order, TLObject newObject, Map<TLObject, TLObject> saved) {
 		int position = order.indexOf(newObject);
-		if (position < 0) {
+		if (position < 0 || (position == order.size() - 1 && !followsSource(order, position))) {
 			return -1;
 		}
-		boolean afterSource = position > 0 && order.get(position - 1).equals(_copySources.get(newObject));
-		if (position == order.size() - 1 && !afterSource) {
-			return -1;
+		List<Object> storedOrder = new ArrayList<>();
+		for (Object object : order) {
+			storedOrder.add(object instanceof TLObject created && saved.containsKey(created) ? saved.get(created) : object);
+		}
+		return SiblingChange.position(values, storedOrder, position);
+	}
+
+	/**
+	 * Whether the object at the given position is a copy that nothing but other copies separates from
+	 * its source.
+	 */
+	private boolean followsSource(List<?> order, int position) {
+		TLObject source = _copySources.get(order.get(position));
+		if (source == null) {
+			return false;
 		}
 		for (int n = position - 1; n >= 0; n--) {
-			int before = values.indexOf(order.get(n));
-			if (before >= 0) {
-				return before + 1;
+			Object before = order.get(n);
+			if (before.equals(source)) {
+				return true;
+			}
+			if (!_copySources.containsKey(before)) {
+				return false;
 			}
 		}
-		for (int n = position + 1; n < order.size(); n++) {
-			int after = values.indexOf(order.get(n));
-			if (after >= 0) {
-				return after;
-			}
-		}
-		return -1;
+		return false;
 	}
 
 	/**
@@ -2982,7 +3116,7 @@ public class RowSetEditSession implements FormParticipant {
 			for (int n = 0; n < currentList.size(); n++) {
 				TLObject row = currentList.get(n);
 				if (EditLevel.isNew(row)) {
-					insertStored(row, persistedList.get(n), save);
+					insertStored(row, persistedList.get(n), save, saved);
 				}
 			}
 		});
@@ -3340,7 +3474,7 @@ public class RowSetEditSession implements FormParticipant {
 				announcePlace(save, row);
 				TLObject result = save.store(buffers, null, null).get(0);
 				if (rowModel.isNew()) {
-					insertStored(row, result, save);
+					insertStored(row, result, save, _savedObjects);
 				}
 				tx.afterCommit(changes -> _rowSaved = true);
 				if (rowModel.isNew()) {
@@ -3582,8 +3716,9 @@ public class RowSetEditSession implements FormParticipant {
 	 * </p>
 	 *
 	 * <p>
-	 * In an {@link TLStructuredTypePart#isOrdered() ordered} reference, the copy is placed directly
-	 * after the given row, otherwise it is added at the end.
+	 * In an {@link TLStructuredTypePart#isOrdered() ordered} reference holding the given row - the bound
+	 * attribute, or the reference new rows are created in, see {@link RowSetBinding#getRowPlace(TLObject)}
+	 * -, the copy is placed directly after the row, otherwise it is added at the end.
 	 * </p>
 	 *
 	 * @param rowObject
@@ -3598,7 +3733,11 @@ public class RowSetEditSession implements FormParticipant {
 		TLStructuredTypePart part = _binding.getBoundPart();
 		RowPlace place = currentPlace();
 		TLObjectOverlay copy = createCopy(rowObject, newRowContainer(place), place.reference());
-		int index = part != null && part.isOrdered() ? indexOfRow(rowObject) + 1 : -1;
+		boolean beside = isCopiedBeside(place, baseObject(rowObject));
+		if (beside) {
+			_copySources.put(copy.getBase(), baseObject(rowObject));
+		}
+		int index = beside || (part != null && part.isOrdered()) ? indexOfRow(rowObject) + 1 : -1;
 		return insertRow(copy, place, index);
 	}
 
@@ -3845,6 +3984,7 @@ public class RowSetEditSession implements FormParticipant {
 	private TLObject insertRow(TLObjectOverlay row, RowPlace place, int index) {
 		if (insertsAt(place)) {
 			_places.put(row.getBase(), place);
+			recordOrder(place, row.getBase());
 		}
 
 		// Register with validation model so constraints are evaluated.

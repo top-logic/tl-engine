@@ -29,7 +29,9 @@ WEB-INF/help/en/
 - A page is a Markdown file. Its path relative to the language folder without `.md` is its name:
   `orders/editing` for `orders/editing.md`.
 - A folder is a chapter. Its `index.md` gives its title and introduction, and the chapter is
-  named by its folder (`orders`). The `index.md` of the language folder itself is the start page.
+  named by its folder (`orders`). The `index.md` of the language folder itself is the start page: the
+  first entry of the tree of the help window, on the same level as the chapters, labeled with its
+  heading. A help without this file has no entry for a start page.
 - The first top-level heading (`# Title`) is the title shown in the tree of the help window.
 - Each file starts with a front matter block. `description` says in one sentence what the page is
   about; `order` places the page or chapter among the others of its chapter (entries with an
@@ -52,6 +54,7 @@ each heading gets an anchor derived from its text (`## The list of orders` gets
 
 - `[editing](doc:orders/editing)` links to another page by its name, relative to the root of the
   help, whatever folder the linking page is in. `doc:orders` links to a chapter.
+- `[start page](doc:)` links to the start page, whose name is empty.
 - `[the list](doc:orders#the-list-of-orders)` links to a section of a page, `[below](#details)`
   to a section of the page itself.
 - A relative link to the Markdown file of a page (`[editing](editing.md#details)`) leads to that
@@ -87,9 +90,31 @@ page:
 - An open dialog whose view names a page wins over the page it is shown on; of several open
   dialogs, the topmost one.
 - Where no displayed view names a page, the help opens on its start page.
+- A view that names the start page, e.g. to win over the page of the view around it, is written
+  `help="doc:"`: an empty name names no page.
 
 Give the top-level view of a sidebar entry a page, and a nested view or dialog a page of its own
 only where it needs more than the page of the view around it.
+
+## The help window
+
+The help window (`app-help.view.xml`) shows the tree of the start page, the chapters and the pages
+(`app-help-contents.view.xml`) beside the opened page, whose entry is marked. The search above the
+tree keeps the pages whose title, description or text contains every word typed, and the chapters
+above them; the start page stays only if it contains the words itself. While something is searched,
+all chapters are open, so that every page found is visible; once the search is cleared, the chapters
+are open as they were before.
+
+The opened page is part of the address of the window (`view/doc/orders~editing`, the start page is
+`view/doc/~`), so Back, forward and a reload lead to it. An address without a page (`view/doc/`)
+chooses none: a wide window then shows the start page and marks its entry. In the address, `~` stands
+for the `/` of a page name, `~~0` for a `~` of the name itself. While the search hides the entry of
+the opened page, the page stays open and no entry is marked.
+
+An application showing such a tree in a view of its own gets its top level with
+`docsContents(root, search)` and the entries of a chapter with `docsChildren(chapter, search)`.
+`<tree>` does not display the object it is built from, therefore the tree of
+`app-help-contents.view.xml` is built from a fixed value above the start page.
 
 ## The help button
 
@@ -204,8 +229,9 @@ public class TestMyAppHelp {
 
 In the running application, press the help button on the page in question. The help reads the
 files again when one of them changed, at most every two seconds, so an edited page of an
-application started from its workspace shows without a restart: edit, wait a moment, select the
-page again in the help window. A view's new `help` attribute shows after logging in again, like
+application started from its workspace shows without a restart: edit, wait a moment, then reload
+the help window, or select another page and the edited one again. The titles in the tree follow with
+the next search or when the help window is opened anew. A view's new `help` attribute shows after logging in again, like
 any change to a `.view.xml`.
 
 The React demo `com.top_logic.demo.react` ships a small help in English and German

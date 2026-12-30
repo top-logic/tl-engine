@@ -20,7 +20,7 @@ import com.top_logic.layout.tree.model.DefaultTreeUINodeModel;
 import com.top_logic.layout.tree.model.DefaultTreeUINodeModel.DefaultTreeUINode;
 
 /**
- * The subtrees that are open in a tree, to open them again in a tree built anew.
+ * The nodes that are open in a tree, to open them again in a tree built anew.
  *
  * <p>
  * The nodes are remembered by their place, the business objects from the root down to the node: an
@@ -30,12 +30,17 @@ import com.top_logic.layout.tree.model.DefaultTreeUINodeModel.DefaultTreeUINode;
  * to another parent stays open.
  * </p>
  *
+ * <p>
+ * A node that is open below a closed one is remembered as well: it is displayed open when the user
+ * opens the closed node again.
+ * </p>
+ *
  * @see ObservableTreeModel
  */
 public class TreeExpansion {
 
 	/** The expansion of a tree nothing is known about: {@link #restore(DefaultTreeUINode)} opens nothing. */
-	public static final TreeExpansion NONE = new TreeExpansion(new Place(false, Map.of()));
+	public static final TreeExpansion NONE = new TreeExpansion(Place.closed());
 
 	/**
 	 * A node of the remembered tree.
@@ -43,11 +48,20 @@ public class TreeExpansion {
 	 * @param open
 	 *        Whether the node was open.
 	 * @param children
-	 *        The places below an open node by the business object displayed there, in the order of the
-	 *        tree. Empty for a closed node, whose children are not displayed.
+	 *        The places below the node by the business object displayed there, in the order of the
+	 *        tree. Empty for a closed node without an open one below it.
 	 */
 	private record Place(boolean open, Map<Object, Place> children) {
-		// Pure data.
+
+		/** Another closed node without an open one below it: the places are told apart by identity. */
+		static Place closed() {
+			return new Place(false, Map.of());
+		}
+
+		/** Whether neither the node nor one below it was open. */
+		boolean isClosed() {
+			return !open && children.isEmpty();
+		}
 	}
 
 	private final Place _root;
@@ -67,16 +81,24 @@ public class TreeExpansion {
 	}
 
 	private static Place place(DefaultTreeUINode node) {
-		if (!node.isExpanded()) {
-			// Only an open node has its children created, so the descent stops where the tree was
-			// closed anyway.
-			return new Place(false, Map.of());
+		boolean open = node.isExpanded();
+		if (!open && !node.isInitialized()) {
+			// Nobody has opened this node, so nothing below it is open either.
+			return Place.closed();
 		}
 		Map<Object, Place> children = new LinkedHashMap<>();
 		for (DefaultTreeUINode child : node.getChildren()) {
-			children.merge(child.getBusinessObject(), place(child), (first, second) -> first.open() ? first : second);
+			children.merge(child.getBusinessObject(), place(child), TreeExpansion::merge);
 		}
-		return new Place(true, children);
+		if (!open && children.values().stream().allMatch(Place::isClosed)) {
+			return Place.closed();
+		}
+		return new Place(open, children);
+	}
+
+	/** The place remembered for an object displayed twice below the same node. */
+	private static Place merge(Place first, Place second) {
+		return first.open() || second.isClosed() ? first : second;
 	}
 
 	/**
@@ -85,8 +107,8 @@ public class TreeExpansion {
 	 * <p>
 	 * The children of the given root are visited whether it is open or not: the root stands for the
 	 * tree as a whole, whose top level is displayed even where the root node itself is not. Below
-	 * that top level the descent follows the nodes that are opened, so a closed subtree is not
-	 * computed.
+	 * that top level the descent follows the nodes that are opened or have an open node below them,
+	 * so a subtree that was closed completely is not computed.
 	 * </p>
 	 *
 	 * @param root
@@ -110,7 +132,7 @@ public class TreeExpansion {
 
 		void run(DefaultTreeUINode root) {
 			take(root, _root);
-			if (!_root.open()) {
+			if (_root.isClosed()) {
 				_unknown.addAll(root.getChildren());
 			}
 			if (_unknown.isEmpty()) {
@@ -135,12 +157,13 @@ public class TreeExpansion {
 		 */
 		private void take(DefaultTreeUINode node, Place place) {
 			_taken.add(place);
-			if (!place.open()) {
+			if (place.isClosed()) {
 				return;
 			}
-			node.setExpanded(true);
+			if (place.open()) {
+				node.setExpanded(true);
+			}
 
-			// Opening a node creates its children, so they can be visited afterwards.
 			for (DefaultTreeUINode child : node.getChildren()) {
 				Place below = place.children().get(child.getBusinessObject());
 				if (below == null || _taken.contains(below)) {
@@ -152,11 +175,11 @@ public class TreeExpansion {
 		}
 
 		/**
-		 * The open places no node has taken over, by the object displayed there.
+		 * The places with something open that no node has taken over, by the object displayed there.
 		 */
 		private void collectLeft(Place parent, Map<Object, List<Place>> left) {
 			parent.children().forEach((object, place) -> {
-				if (place.open() && !_taken.contains(place)) {
+				if (!place.isClosed() && !_taken.contains(place)) {
 					left.computeIfAbsent(object, x -> new ArrayList<>()).add(place);
 				}
 				collectLeft(place, left);

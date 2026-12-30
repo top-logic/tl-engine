@@ -90,6 +90,12 @@ public class TestReactTreeControlSelection extends TestCase {
 	/** The selections the model reported, one entry per selection event, in notification order. */
 	private List<Set<?>> _selections;
 
+	/** The controls created to display the nodes. */
+	private final List<ReactTextControl> _contents = new ArrayList<>();
+
+	/** Those of the {@link #_contents} that were disposed. */
+	private final List<ReactTextControl> _disposed = new ArrayList<>();
+
 	/** The id the tree gave each node, keyed by the node's business object. */
 	private Map<Object, String> _nodeIds;
 
@@ -498,6 +504,82 @@ public class TestReactTreeControlSelection extends TestCase {
 	}
 
 	/**
+	 * Tests that the cursor stays on its object when the tree is built anew for a search: the node of
+	 * the object keeps its id, a selection expressed on the nodes built anew does not take the cursor,
+	 * and an object that is no hit has the cursor again when the search is cleared.
+	 */
+	public void testCursorInTreeBuiltAnew() {
+		build(true);
+		click(A);
+		cursorTo(C);
+		String cursorId = nodeId(C);
+		Object revision = revision();
+
+		rebuild(A, C);
+		_selectionModel.setSelection(Set.of(node(A)));
+		_treeControl.updateVisibleState();
+		assertEquals(cursorId, nodeId(C));
+		assertCursor(C);
+		assertEquals("The client keeps the cursor.", revision, revision());
+
+		rebuild(A, D);
+		assertEquals(cursorId, cursor().get(ReactTreeControl.CURSOR_NODE));
+		assertEquals("Behind the node displayed before it.", 1,
+			((Number) cursor().get(ReactTreeControl.CURSOR_GAP)).intValue());
+
+		rebuild(A, B, C, D);
+		assertEquals(cursorId, nodeId(C));
+		assertCursor(C);
+	}
+
+	/**
+	 * Tests that a range begins at the node it was started at, also in a tree built anew that
+	 * displays other nodes before it, and at the clicked node if that node is gone.
+	 */
+	public void testRangeInTreeBuiltAnew() {
+		build(true);
+		click(C);
+
+		rebuild(B, C, D);
+		_selectionModel.setSelection(Set.of());
+		shiftClick(D);
+		assertEquals(Set.of(node(C), node(D)), _selectionModel.getSelection());
+
+		rebuild(A, B, D);
+		_selectionModel.setSelection(Set.of());
+		shiftClick(B);
+		assertEquals(Set.of(node(B)), _selectionModel.getSelection());
+	}
+
+	/**
+	 * Tests that the controls displaying the nodes are disposed when the tree is built anew.
+	 */
+	public void testNodeControlsDisposedInTreeBuiltAnew() {
+		build(false);
+		int created = _contents.size();
+
+		rebuild(A, B);
+
+		assertEquals(created + 2, _contents.size());
+		assertEquals("Disposed are the controls of the former nodes.", created, _disposed.size());
+	}
+
+	/** Builds the tree anew with the given objects at its root, as another input value does. */
+	private void rebuild(Object... objects) {
+		_children.put(ROOT, new ArrayList<>(List.of(objects)));
+		_tree = new DefaultTreeUINodeModel(builder(), ROOT);
+		_tree.setRootVisible(false);
+		_treeControl.setTreeModel(_tree);
+		_nodeIds = readNodeIds();
+	}
+
+	/** Sends the arrow key moving the cursor alone in a tree selecting any number of nodes. */
+	private void cursorTo(Object businessObject) {
+		_treeControl.executeCommand(ReactTreeControl.MOVE_CURSOR_COMMAND,
+			Map.of(ReactTreeControl.CURSOR_NODE, nodeId(businessObject)));
+	}
+
+	/**
 	 * Tests that a selected node displayed again does not take the cursor, nor one the user finds
 	 * selected when expanding its parent.
 	 */
@@ -627,7 +709,12 @@ public class TestReactTreeControlSelection extends TestCase {
 		_selectionModel.addSelectionListener(
 			(model, event) -> _selections.add(new LinkedHashSet<>(event.getNewSelection())));
 		_treeControl = new ReactTreeControl(reactContext, _tree, _selectionModel,
-			(context, model) -> new ReactTextControl(context, String.valueOf(model)));
+			(context, model) -> {
+				ReactTextControl content = new ReactTextControl(context, String.valueOf(model));
+				_contents.add(content);
+				content.addCleanupAction(() -> _disposed.add(content));
+				return content;
+			});
 		if (multi) {
 			_treeControl.setSelectionMode(SelectionMode.MULTI);
 		}

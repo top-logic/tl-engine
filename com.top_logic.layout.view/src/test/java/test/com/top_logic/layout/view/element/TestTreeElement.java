@@ -47,6 +47,7 @@ import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.element.ResourceDisplayByExpression;
 import com.top_logic.layout.view.element.TreeElement;
 import com.top_logic.layout.view.element.TreeStructureConfig;
+import com.top_logic.layout.view.model.ObservableTreeModel;
 import com.top_logic.layout.view.table.ValueAsConfig;
 import com.top_logic.model.search.expr.config.SearchBuilder;
 import com.top_logic.table.SelectionMode;
@@ -204,6 +205,57 @@ public class TestTreeElement extends BasicTestCase {
 			observingTree("<parents>$rootInput</parents>"), INLINE_VIEW)));
 
 		assertNotNull(((TreeElement.Config) config.getContent()).getParents());
+	}
+
+	/**
+	 * Tests that a filter that is no input of the tree is reported: the children function would not
+	 * see it.
+	 */
+	public void testFilterMustBeInput() throws Exception {
+		createControl(filter(EXTRA));
+		try {
+			createControl(filter("unknown"));
+			fail("The filter of a tree is one of its inputs.");
+		} catch (ConfigurationException | AbortExecutionException ex) {
+			String reported = messages(ex);
+			assertTrue(reported, reported.contains("unknown"));
+		}
+	}
+
+	/**
+	 * Tests that a tree displayed while its filter holds a value shows the hits of all levels, and is
+	 * opened to its initial expansion depth once the filter is cleared.
+	 */
+	public void testFilterSetBeforeDisplay() throws Exception {
+		_extra.set("search");
+		ReactTreeControl control = createControl(filter(EXTRA));
+		assertEquals(List.of("0+", "1+", "2.", "1.", "0."), nodes(control));
+		assertEquals(Boolean.TRUE, state(control).get(ReactTreeControl.FILTERED));
+
+		control.attach();
+		try {
+			_extra.set("");
+			assertEquals(List.of("0+", "1-", "1.", "0."), nodes(control));
+			assertEquals(Boolean.FALSE, state(control).get(ReactTreeControl.FILTERED));
+		} finally {
+			control.detach();
+		}
+	}
+
+	/**
+	 * Tests which values of a filter narrow a tree.
+	 */
+	public void testFilterValues() {
+		for (Object value : new Object[] { "a", List.of("a"), true, 0 }) {
+			assertTrue(String.valueOf(value), ObservableTreeModel.isFiltering(value));
+		}
+		for (Object value : new Object[] { null, "", " ", List.of(), false }) {
+			assertFalse(String.valueOf(value), ObservableTreeModel.isFiltering(value));
+		}
+	}
+
+	private static String filter(String channel) {
+		return TreeElement.Config.FILTER + "=\"" + channel + "\"";
 	}
 
 	/**

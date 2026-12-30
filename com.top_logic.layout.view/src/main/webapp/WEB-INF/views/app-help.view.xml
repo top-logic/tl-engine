@@ -6,8 +6,13 @@
 	missing in that language is taken from the default language). A search input narrows the tree
 	of chapters and pages to the pages containing every word typed; the selected page is displayed
 	beside the tree, titled with its heading, its images are files of the help. A link of a page to
-	another one selects that one. While no page is selected, the start page of the help (the
-	index.md of its root) is shown.
+	another one selects that one. The first entry of the tree is the start page of the help (the
+	index.md of its root), see app-help-contents.view.xml.
+	
+	While no page is selected, a wide window shows the start page and marks its entry (the channel
+	marked). A narrow window shows the tree then, where no entry is marked, so that a click on any
+	entry, also on the start page, opens it. While the search hides the entry of the shown page, no
+	entry is marked.
 	
 	The Help command of the application shell opens this window on the page describing what the
 	user sees (the attribute help of the displayed views) by writing it into the channel doc; a
@@ -34,6 +39,17 @@
 			expr="docsTitle($page)"
 			inputs="page"
 		/>
+		<derived-channel name="marked"
+			inputs="doc, search"
+			reverse="$value"
+		>
+			<expr><![CDATA[{
+	shown = $doc == null ? docsHelpRoot() : $doc;
+	chapter = docsParent($shown);
+	listed = $chapter == null ? docsContents($shown, $search) : docsChildren($chapter, $search);
+	$listed.containsElement($shown) ? $shown : null;
+}]]></expr>
+		</derived-channel>
 		<derived-channel name="docKey"
 			expr="docsRouteKey($doc)"
 			inputs="doc"
@@ -72,14 +88,32 @@
 						</placeholder>
 					</value-input>
 				</title-content>
-				<tree selection="doc">
-					<inputs>
-						<input channel="search"/>
-					</inputs>
-					<root>docsHelpRoot()</root>
-					<children>docsChildren($node, $search)</children>
-					<parents>docsParent($node)</parents>
-				</tree>
+				<display-switch>
+					<regular>
+						<view-ref view="app-help-contents.view.xml">
+							<bind
+								channel="search"
+								to="search"
+							/>
+							<bind
+								channel="selection"
+								to="marked"
+							/>
+						</view-ref>
+					</regular>
+					<compact>
+						<view-ref view="app-help-contents.view.xml">
+							<bind
+								channel="search"
+								to="search"
+							/>
+							<bind
+								channel="selection"
+								to="doc"
+							/>
+						</view-ref>
+					</compact>
+				</display-switch>
 			</panel>
 		</selector>
 		<detail>

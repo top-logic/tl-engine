@@ -6,13 +6,17 @@
 package com.top_logic.layout.view.docs;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.docs.DevDocs;
 import com.top_logic.basic.docs.DocNode;
 import com.top_logic.basic.docs.DocTree;
+import com.top_logic.basic.docs.DocTreeCache;
 import com.top_logic.basic.docs.HelpDocs;
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.layout.react.control.html.ReactHtmlControl;
@@ -29,12 +33,34 @@ import com.top_logic.model.search.expr.config.operations.TLScriptFunctions;
  * ({@link DevDocs}) and the help of the application for its users ({@link HelpDocs}). All other
  * functions take a chapter or an article, which knows the documentation it belongs to.
  * </p>
+ *
+ * <p>
+ * An entry stands for its name in its documentation: its title, its text and its entries are those
+ * the files have now, also if the files were changed since the entry was read, see
+ * {@link DocTreeCache}. An entry whose file is gone has none of them.
+ * </p>
  */
 @ScriptPrefix("docs")
 public class DocsFunctions extends TLScriptFunctions {
 
 	/** Character standing for the {@code /} of an entry name in its {@link #routeKey(Object) URL key}. */
 	public static final char ROUTE_SEPARATOR = '~';
+
+	/**
+	 * The {@link #routeKey(Object) URL key} of the root of a documentation, whose name is empty and
+	 * would leave no segment in a URL.
+	 */
+	public static final String ROOT_ROUTE_KEY = "" + ROUTE_SEPARATOR;
+
+	/**
+	 * What stands for a {@link #ROUTE_SEPARATOR} an entry name contains itself in its
+	 * {@link #routeKey(Object) URL key}.
+	 *
+	 * @implNote Two separators in a row stand for no name otherwise, since the segments of a name are
+	 *           not empty. The third character tells a separator in front of the escape from one
+	 *           behind it.
+	 */
+	private static final String ESCAPED_SEPARATOR = "" + ROUTE_SEPARATOR + ROUTE_SEPARATOR + '0';
 
 	/**
 	 * The root of the developer documentation.
@@ -77,6 +103,34 @@ public class DocsFunctions extends TLScriptFunctions {
 	}
 
 	/**
+	 * The top level of the table of contents of a documentation: its home page, followed by its
+	 * chapters and articles.
+	 *
+	 * @param root
+	 *        The root of the documentation, whose text is the home page.
+	 * @param search
+	 *        Words that an article must all contain in its title, its description or its text,
+	 *        ignoring case; a chapter is included if its introduction or one of its articles is, the
+	 *        home page only if it contains the words itself. Empty for all entries.
+	 * @return The root, if it has a text, followed by its chapters and articles; empty for no
+	 *         documentation.
+	 */
+	@Label("Contents of a documentation")
+	@SideEffectFree
+	public static List<DocNode> contents(Object root, String search) {
+		DocNode doc = current(root);
+		if (doc == null) {
+			return List.of();
+		}
+		List<DocNode> result = new ArrayList<>();
+		if (containsAll(doc, words(search))) {
+			result.add(doc);
+		}
+		result.addAll(children(doc, search));
+		return result;
+	}
+
+	/**
 	 * The chapters and articles of a chapter of a documentation.
 	 *
 	 * @param node
@@ -90,7 +144,8 @@ public class DocsFunctions extends TLScriptFunctions {
 	@Label("Entries of a documentation chapter")
 	@SideEffectFree
 	public static List<DocNode> children(Object node, String search) {
-		if (!(node instanceof DocNode doc)) {
+		DocNode doc = current(node);
+		if (doc == null) {
 			return List.of();
 		}
 		List<String> words = words(search);
@@ -132,7 +187,7 @@ public class DocsFunctions extends TLScriptFunctions {
 		if (link == null || !(context instanceof DocNode doc)) {
 			return null;
 		}
-		return doc.getTree().find(link);
+		return currentTree(doc).find(link);
 	}
 
 	/**
@@ -145,7 +200,8 @@ public class DocsFunctions extends TLScriptFunctions {
 	@Label("Title of a documentation entry")
 	@SideEffectFree
 	public static String title(Object node) {
-		return node instanceof DocNode doc ? doc.getTitle() : null;
+		DocNode doc = current(node);
+		return doc == null ? null : doc.getTitle();
 	}
 
 	/**
@@ -162,7 +218,8 @@ public class DocsFunctions extends TLScriptFunctions {
 	@Label("Source of a documentation entry")
 	@SideEffectFree
 	public static String source(Object node) {
-		return node instanceof DocNode doc ? doc.getSource() : null;
+		DocNode doc = current(node);
+		return doc == null ? null : doc.getSource();
 	}
 
 	/**
@@ -170,7 +227,9 @@ public class DocsFunctions extends TLScriptFunctions {
 	 *
 	 * <p>
 	 * The key is the name with {@value #ROUTE_SEPARATOR} in place of each {@code /}, so that it is a
-	 * single segment of a URL path; an encoded slash is refused by many servlet containers.
+	 * single segment of a URL path; an encoded slash is refused by many servlet containers. The key
+	 * of the root, which has no name, is {@value #ROOT_ROUTE_KEY}. A {@value #ROUTE_SEPARATOR} in the
+	 * name itself is escaped, so that no two entries share a key.
 	 * </p>
 	 *
 	 * @param node
@@ -182,7 +241,10 @@ public class DocsFunctions extends TLScriptFunctions {
 	@Label("URL key of a documentation entry")
 	@SideEffectFree
 	public static String routeKey(Object node) {
-		return node instanceof DocNode doc ? doc.getName().replace('/', ROUTE_SEPARATOR) : null;
+		if (!(node instanceof DocNode doc)) {
+			return null;
+		}
+		return toRouteKey(doc.getName());
 	}
 
 	/**
@@ -200,7 +262,33 @@ public class DocsFunctions extends TLScriptFunctions {
 		if (key == null || key.isEmpty()) {
 			return null;
 		}
-		return get(key.replace(ROUTE_SEPARATOR, '/'), context);
+		return get(fromRouteKey(key), context);
+	}
+
+	/**
+	 * The URL key of the entry with the given name.
+	 *
+	 * @see #fromRouteKey(String)
+	 */
+	private static String toRouteKey(String name) {
+		if (name.isEmpty()) {
+			return ROOT_ROUTE_KEY;
+		}
+		return name.replace(String.valueOf(ROUTE_SEPARATOR), ESCAPED_SEPARATOR).replace('/', ROUTE_SEPARATOR);
+	}
+
+	/**
+	 * The name of the entry with the given URL key.
+	 *
+	 * @see #toRouteKey(String)
+	 */
+	private static String fromRouteKey(String key) {
+		if (key.equals(ROOT_ROUTE_KEY)) {
+			return "";
+		}
+		return Arrays.stream(key.split(Pattern.quote(ESCAPED_SEPARATOR), -1))
+			.map(part -> part.replace(ROUTE_SEPARATOR, '/'))
+			.collect(Collectors.joining(String.valueOf(ROUTE_SEPARATOR)));
 	}
 
 	/**
@@ -222,7 +310,8 @@ public class DocsFunctions extends TLScriptFunctions {
 	@Label("Documentation entry as HTML")
 	@SideEffectFree
 	public static String html(Object node) {
-		if (!(node instanceof DocNode doc)) {
+		DocNode doc = current(node);
+		if (doc == null) {
 			return null;
 		}
 		return doc.getTree().toHtml(doc, ReactHtmlControl.LINK_ATTRIBUTE, ReactHtmlControl.RESOURCE_ATTRIBUTE);
@@ -244,7 +333,22 @@ public class DocsFunctions extends TLScriptFunctions {
 		if (!(node instanceof DocNode doc) || key == null) {
 			return null;
 		}
-		return doc.getTree().getResource(key);
+		return currentTree(doc).getResource(key);
+	}
+
+	/**
+	 * The entry the documentation has now under the name of the given one, {@code null} for no entry
+	 * and if its file is gone.
+	 */
+	private static DocNode current(Object node) {
+		return node instanceof DocNode doc ? currentTree(doc).find(doc.getName()) : null;
+	}
+
+	/**
+	 * The documentation the given entry belongs to, as its files are now.
+	 */
+	private static DocTree currentTree(DocNode doc) {
+		return DocTreeCache.INSTANCE.get(doc.getTree().getSources());
 	}
 
 	private static List<String> words(String search) {
@@ -263,19 +367,8 @@ public class DocsFunctions extends TLScriptFunctions {
 		if (words.isEmpty()) {
 			return true;
 		}
-		if (node.getText() != null) {
-			String content =
-				(node.getTitle() + "\n" + node.getDescription() + "\n" + node.getText()).toLowerCase(Locale.ROOT);
-			boolean all = true;
-			for (String word : words) {
-				if (!content.contains(word)) {
-					all = false;
-					break;
-				}
-			}
-			if (all) {
-				return true;
-			}
+		if (containsAll(node, words)) {
+			return true;
 		}
 		for (DocNode child : node.getChildren()) {
 			if (matches(child, words)) {
@@ -283,6 +376,24 @@ public class DocsFunctions extends TLScriptFunctions {
 			}
 		}
 		return false;
+	}
+
+	/**
+	 * Whether the given node has a text and contains all given words itself, whatever the nodes below
+	 * it contain.
+	 */
+	private static boolean containsAll(DocNode node, List<String> words) {
+		if (node.getText() == null) {
+			return false;
+		}
+		String content =
+			(node.getTitle() + "\n" + node.getDescription() + "\n" + node.getText()).toLowerCase(Locale.ROOT);
+		for (String word : words) {
+			if (!content.contains(word)) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 }

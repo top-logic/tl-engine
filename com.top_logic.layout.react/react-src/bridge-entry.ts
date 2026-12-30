@@ -27,7 +27,8 @@ export {
   EscapeToClose,
   VALUE_DEBOUNCE_MS,
 } from './bridge/tl-react-bridge';
-export type { TLTypingField, TLTypingFieldOptions } from './bridge/tl-react-bridge';
+export type { TLTypingField, TLTypingFieldOptions, GuardedCommandOptions } from './bridge/tl-react-bridge';
+export { isCommandRunning, runCommandOnce } from './bridge/command-guard';
 // Whether a key belongs to an input method composition, including the Enter that ends it, which
 // Safari reports after the end of the composition: a control's own key handler leaves such a key alone.
 export { isCompositionKey } from './bridge/keyboard-dispatcher';

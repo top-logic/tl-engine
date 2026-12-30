@@ -13,6 +13,7 @@ import java.util.Map;
 import junit.framework.Test;
 
 import test.com.top_logic.layout.view.security.AbstractModelAccessTest;
+import test.com.top_logic.layout.view.command.ContributedCommands;
 
 import com.top_logic.base.locking.LockService;
 import com.top_logic.basic.config.ConfigurationException;
@@ -212,7 +213,7 @@ public class TestFormEditFocus extends AbstractModelAccessTest {
 
 		/** The command of the given name the displayed form offers to the panel around it. */
 		CommandModel command(String name) {
-			CommandModel result = _commands.resolveCommand(name);
+			CommandModel result = ContributedCommands.find(_commands, name);
 			assertNotNull("The displayed form offers the command " + name + ".", result);
 			return result;
 		}

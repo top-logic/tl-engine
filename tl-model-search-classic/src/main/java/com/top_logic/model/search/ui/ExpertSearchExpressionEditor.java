@@ -12,12 +12,17 @@ import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.annotation.Mandatory;
+import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.NumberOfRows;
+import com.top_logic.layout.VetoException;
 import com.top_logic.layout.codeedit.control.CodeEditorControl;
 import com.top_logic.layout.form.component.AbstractApplyCommandHandler;
 import com.top_logic.layout.form.component.FormComponent;
+import com.top_logic.layout.form.model.AbstractFormField;
 import com.top_logic.layout.form.model.FormContext;
+import com.top_logic.layout.form.model.FormFieldInternals;
 import com.top_logic.layout.form.template.util.SpanGroup;
+import com.top_logic.layout.form.values.Fields;
 import com.top_logic.layout.form.values.edit.EditorFactory;
 import com.top_logic.layout.form.values.edit.annotation.CssClass;
 import com.top_logic.layout.form.values.edit.annotation.UseTemplate;
@@ -45,9 +50,13 @@ public class ExpertSearchExpressionEditor extends FormComponent implements Searc
 	@UseTemplate(SpanGroup.class)
 	public interface SearchConfig extends ConfigurationItem {
 
+		/** Property name of {@link #getSearchExpression()}. */
+		String SEARCH_EXPRESSION = "search-expression";
+
 		/**
 		 * The search expression to execute.
 		 */
+		@Name(SEARCH_EXPRESSION)
 		@Mandatory
 		@CssClass(CodeEditorControl.FULL_SIZE_CSS_CLASS)
 		@NumberOfRows(min = -1, max = -1)
@@ -102,6 +111,26 @@ public class ExpertSearchExpressionEditor extends FormComponent implements Searc
 		setSearchExpressionDataField(searchConfig.getExpertSearch());
 
 		_loadedPersistentSearchExpression = expressionWrapper;
+	}
+
+	/**
+	 * Displays a script that cannot be parsed, so that the user can correct it.
+	 * 
+	 * @param source
+	 *        The text of the script.
+	 */
+	public void setUnreadableScript(String source) {
+		setSearchExpressionDataField(null);
+		try {
+			FormFieldInternals.updateField(getScriptField(), source);
+		} catch (VetoException ex) {
+			throw new IllegalStateException("The script cannot be displayed.", ex);
+		}
+	}
+
+	private AbstractFormField getScriptField() {
+		return (AbstractFormField) getFormContext()
+			.getField(Fields.normalizeFieldName(SearchConfig.SEARCH_EXPRESSION));
 	}
 
 	private void setSearchExpressionDataField(Expr tlScriptSearchExpression) {

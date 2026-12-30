@@ -13,6 +13,7 @@ import com.top_logic.basic.listener.Registration;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.common.ReactAlertControl;
 import com.top_logic.layout.react.control.overlay.ReactSnackbarControl.Variant;
+import com.top_logic.layout.view.ViewBuildObserver;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.ChannelCondition;
 import com.top_logic.layout.view.element.ContentControls;
@@ -106,6 +107,9 @@ public class AccessGuardControl extends ReactContentSwapControl {
 		AnyChangeObserver.bind(this, context, this::update);
 
 		update();
+		if (_display != Display.CONTENT) {
+			ViewBuildObserver.announceWithheld(context, content);
+		}
 	}
 
 	/**

@@ -17,7 +17,6 @@ import com.top_logic.layout.form.values.edit.annotation.Options;
 import com.top_logic.layout.form.values.edit.AllInAppImplementations;
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.StringServices;
-import com.top_logic.basic.col.TypedAnnotatable;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.DefaultContainer;
@@ -46,7 +45,6 @@ import com.top_logic.layout.view.navigation.RevealRegistry;
 import com.top_logic.layout.view.routing.ParamBindingConfig;
 import com.top_logic.layout.view.routing.ParamBindingParticipant;
 import com.top_logic.layout.view.tiles.TileLabelProvider;
-import com.top_logic.util.TLContextManager;
 import com.top_logic.layout.view.routing.QueryBindingConfig;
 import com.top_logic.layout.view.routing.QueryBindingParticipant;
 
@@ -374,7 +372,7 @@ public class ViewElement implements UIElement {
 
 		// Phase 3c: Release the channels of this instance together with its control.
 		releaseChannelsWith(context, rootControl, ownChannels);
-		releaseWindowChannelsWith(rootControl, windowChannels);
+		releaseWindowChannelsWith(context, rootControl, windowChannels);
 
 		// Phase 4: Anchor the participants and the observing channels in the display and wire
 		// attach/detach — the participants register/unregister with the RouteManager, the channels
@@ -459,13 +457,13 @@ public class ViewElement implements UIElement {
 		if (_windowChannelEntries.isEmpty()) {
 			return result;
 		}
-		TypedAnnotatable window = TLContextManager.getSubSession();
+		WindowChannels window = WindowChannels.of(context);
 		for (Map.Entry<String, ChannelFactory> entry : _windowChannelEntries) {
 			ChannelFactory factory = entry.getValue();
 			ViewChannel channel = factory.createChannel(context);
 			result.put(entry.getKey(), channel);
 			if (window != null) {
-				WindowChannels.register(window, entry.getKey(), channel);
+				window.put(entry.getKey(), channel);
 			}
 			bindings.add(() -> factory.bindChannel(context, channel));
 		}
@@ -476,16 +474,17 @@ public class ViewElement implements UIElement {
 	 * Withdraws the given window channels from the window and releases them when the control of this
 	 * instance is disposed.
 	 */
-	private static void releaseWindowChannelsWith(IReactControl rootControl, Map<String, ViewChannel> channels) {
+	private static void releaseWindowChannelsWith(ViewContext context, IReactControl rootControl,
+			Map<String, ViewChannel> channels) {
 		if (channels.isEmpty() || !(rootControl instanceof ReactControl control)) {
 			return;
 		}
-		TypedAnnotatable window = TLContextManager.getSubSession();
+		WindowChannels window = WindowChannels.of(context);
 		control.addCleanupAction(() -> {
 			for (Map.Entry<String, ViewChannel> entry : channels.entrySet()) {
 				ViewChannel channel = entry.getValue();
 				if (window != null) {
-					WindowChannels.withdraw(window, entry.getKey(), channel);
+					window.remove(entry.getKey(), channel);
 				}
 				channel.release();
 			}

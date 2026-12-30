@@ -37,4 +37,44 @@ public class TestCommandScope extends TestCase {
 		assertEquals("Every addition is reported.", 2, changes[0]);
 	}
 
+	/** The nearest scope declaring a name wins, an outer one is asked where the inner has none. */
+	public void testResolveFromInnerToOuter() {
+		CommandModel outerOnly = new FakeCommandModelBase("outer");
+		CommandModel outerBoth = new FakeCommandModelBase("both");
+		CommandModel innerBoth = new FakeCommandModelBase("both");
+		CommandScope outer = new CommandScope(List.of(outerOnly, outerBoth));
+		CommandScope middle = new CommandScope(outer, List.of());
+		CommandScope inner = new CommandScope(middle, List.of(innerBoth));
+
+		assertSame(innerBoth, inner.resolveCommand("both"));
+		assertSame(outerBoth, outer.resolveCommand("both"));
+		assertSame(outerOnly, inner.resolveCommand("outer"));
+		assertNull(inner.resolveCommand("unknown"));
+		assertEquals(List.of("both", "outer"), List.copyOf(inner.commandNames()));
+		assertEquals("Commands of the outer scope are not shown in the inner one.", List.of(innerBoth),
+			inner.getAllCommands());
+	}
+
+	/** Only declared commands are found by name, not those a displayed element contributes. */
+	public void testOnlyDeclaredCommandsAreResolved() {
+		CommandModel own = new FakeCommandModelBase("own");
+		CommandModel declared = new FakeCommandModelBase("declared");
+		CommandModel contributed = new FakeCommandModelBase("contributed");
+		CommandModel first = new FakeCommandModelBase("first");
+		CommandScope scope = new CommandScope(List.of(own));
+		scope.addCommand(contributed);
+		scope.addCommandFirst(first);
+		scope.declareCommand(declared);
+
+		assertEquals(List.of(first, own, contributed, declared), scope.getAllCommands());
+		assertEquals(List.of("own", "declared"), List.copyOf(scope.commandNames()));
+		assertNull(scope.resolveCommand("contributed"));
+
+		scope.removeCommand(declared);
+		assertNull(scope.resolveCommand("declared"));
+
+		scope.setCommands(List.of(contributed));
+		assertNull(scope.resolveCommand("own"));
+	}
+
 }

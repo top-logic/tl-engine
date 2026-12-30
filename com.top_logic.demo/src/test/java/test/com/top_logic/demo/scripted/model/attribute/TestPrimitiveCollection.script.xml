@@ -358,23 +358,19 @@
 						</path>
 					</model-name>
 				</action>
-				<action class="com.top_logic.layout.scripting.action.FormInput$Op"
+				<action class="com.top_logic.layout.scripting.runtime.action.CommandExecutionOp"
+					failure-expected="false"
 					user-id="root"
 				>
-					<field config:interface="com.top_logic.layout.form.FuzzyFormMemberNaming$Name"
-						label="vereinigt mit "
-					>
-						<component config:interface="com.top_logic.layout.scripting.recorder.ref.ui.FuzzyComponentNaming$Name"
+					<model-name config:interface="com.top_logic.layout.scripting.recorder.ref.ui.form.DefaultFormMemberNaming$Name">
+						<form config:interface="com.top_logic.layout.scripting.recorder.ref.ui.FuzzyComponentNaming$Name"
 							tab-path="Modellbasierte Suche > Normal"
 						/>
-					</field>
-					<value config:interface="com.top_logic.layout.scripting.recorder.ref.value.ListNaming$Name">
-						<values>
-							<value config:interface="com.top_logic.layout.scripting.recorder.ref.value.ClassNaming$Name"
-								value="com.top_logic.model.search.ui.model.TypeSearch"
-							/>
-						</values>
-					</value>
+						<path>
+							<labeled-member label="Vereinigungen"/>
+							<named-member name="add"/>
+						</path>
+					</model-name>
 				</action>
 				<action class="com.top_logic.layout.scripting.action.FormInput$Op"
 					user-id="root"
@@ -516,23 +512,19 @@
 						</path>
 					</model-name>
 				</action>
-				<action class="com.top_logic.layout.scripting.action.FormInput$Op"
+				<action class="com.top_logic.layout.scripting.runtime.action.CommandExecutionOp"
+					failure-expected="false"
 					user-id="root"
 				>
-					<field config:interface="com.top_logic.layout.form.FuzzyFormMemberNaming$Name"
-						label="vereinigt mit "
-					>
-						<component config:interface="com.top_logic.layout.scripting.recorder.ref.ui.FuzzyComponentNaming$Name"
+					<model-name config:interface="com.top_logic.layout.scripting.recorder.ref.ui.form.DefaultFormMemberNaming$Name">
+						<form config:interface="com.top_logic.layout.scripting.recorder.ref.ui.FuzzyComponentNaming$Name"
 							tab-path="Modellbasierte Suche > Normal"
 						/>
-					</field>
-					<value config:interface="com.top_logic.layout.scripting.recorder.ref.value.ListNaming$Name">
-						<values>
-							<value config:interface="com.top_logic.layout.scripting.recorder.ref.value.ClassNaming$Name"
-								value="com.top_logic.model.search.ui.model.TypeSearch"
-							/>
-						</values>
-					</value>
+						<path>
+							<labeled-member label="Vereinigungen"/>
+							<named-member name="add"/>
+						</path>
+					</model-name>
 				</action>
 			</actions>
 		</action>

@@ -35,7 +35,6 @@ public class TestScriptSyntaxHints extends AbstractSearchExpressionTest {
 		assertVariable("x ->\r\n  $x > 1\n    ? x\n    : 2", "x", 3, 7);
 		assertVariable("{ a = 1; a == 1 ? 2 : 3 }", "a", 1, 10);
 		assertVariable("{ a = 1; $b ? a : 3 }", "a", 1, 15);
-		assertVariable("tuple(a -> [1], b -> a.size())", "a", 1, 22);
 		assertVariable("x -> switch { $x == 1: x.size(); }", "x", 1, 24);
 	}
 
@@ -52,7 +51,6 @@ public class TestScriptSyntaxHints extends AbstractSearchExpressionTest {
 		assertNoHint("{ { a = 1; $a }; a.foo() }");
 		assertNoHint("{ a.foo(); a = 1 }");
 		assertNoHint("{ a = a.foo(); $a }");
-		assertNoHint("tuple(a -> a.size())");
 		assertNoHint("switch { true: n -> $n ? 1 : 2; default: n.foo(); }");
 		assertNoHint("{ n -> $n : n.foo() }");
 	}
@@ -82,8 +80,6 @@ public class TestScriptSyntaxHints extends AbstractSearchExpressionTest {
 		assertNoHint("{ name = 1; f(name = 2) }");
 		assertNoHint("{ i = 0; i += 1 }");
 		assertNoHint("{ i = 0; i++ }");
-		assertNoHint("{ a = 1; tuple(a, 1) }");
-		assertNoHint("{ a = 1; tuple(a -> 1, a) }");
 		assertNoHint("{ en = 1; #(en 'x') }");
 	}
 
@@ -200,6 +196,21 @@ public class TestScriptSyntaxHints extends AbstractSearchExpressionTest {
 		assertNoHint("x -> { $x + ; x.foo() }");
 		// Whether the bracket is missing here or the semicolon is wrong is not certain.
 		assertNoHint("x -> { f($x; g($x; }");
+	}
+
+	/** An argument in a syntax that only the called function could define. */
+	public void testUnknownFunctionWithOptionalParameter() {
+		assertHint("The function \"tuple\" in line 1 column 1 does not exist.", "tuple(a -> [1], b? -> [2])");
+		assertHint("The function \"tuple\" in line 2 column 3 does not exist.", "x ->\n  tuple(a ? -> [1])");
+		assertEquals("Die Funktion \"tuple\" in Zeile 1 Spalte 1 gibt es nicht.", german("tuple(a? -> [1])"));
+		// The function exists.
+		assertNoHint("list(a? -> [1])");
+		// Not the argument of a function.
+		assertNoHint("[a? -> [1]]");
+		assertNoHint("a? -> [1]");
+		// The mistake has nothing to do with the function.
+		assertNoHint("tuple(a? 1 : 2)");
+		assertNoHint("tuple(1 2)");
 	}
 
 	public void testPlaceInALongScript() {

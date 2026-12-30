@@ -14,6 +14,7 @@ import jakarta.servlet.http.HttpSession;
 import jakarta.servlet.http.HttpSessionBindingEvent;
 import jakarta.servlet.http.HttpSessionBindingListener;
 
+import com.top_logic.base.accesscontrol.AuthorizationUtil;
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.config.InstantiationContext;
@@ -105,11 +106,7 @@ public class AgentAccess extends ConfiguredManagedClass<AgentAccess.Config> {
 	 *         none of the {@link Config#getAuthenticators() authenticators} recognizes it.
 	 */
 	public AgentCredential authenticate(HttpServletRequest request) {
-		String header = request.getHeader(AUTHORIZATION_HEADER);
-		if (header == null || !header.startsWith(BEARER_PREFIX)) {
-			return null;
-		}
-		String credential = header.substring(BEARER_PREFIX.length()).trim();
+		String credential = AuthorizationUtil.getBearerToken(request.getHeader(AUTHORIZATION_HEADER));
 		if (StringServices.isEmpty(credential)) {
 			return null;
 		}

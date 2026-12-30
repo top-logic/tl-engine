@@ -124,8 +124,33 @@ public class AuthorizationUtil {
 	 * @see #getAuthorizationHeader(HttpServletRequest)
 	 */
 	public static boolean isBasicAuthentiation(String authorizationHeader) {
-		return authorizationHeader.regionMatches(true, 0, BASIC_AUTH_HEADER_PREFIX, 0,
-			BASIC_AUTH_HEADER_PREFIX.length());
+		return hasScheme(authorizationHeader, BASIC_AUTH_HEADER_PREFIX);
+	}
+
+	/**
+	 * The token of a <code>Bearer</code> {@link #getAuthorizationHeader(HttpServletRequest)
+	 * authorisation header}.
+	 * 
+	 * <p>
+	 * The name of the scheme is case-insensitive (RFC 7235, section 2.1).
+	 * </p>
+	 * 
+	 * @param authorizationHeader
+	 *        Authorisation header, <code>null</code> if none was sent.
+	 * @return The token without surrounding blanks, empty if the header names only the scheme.
+	 *         <code>null</code> if there is no header, or one of another scheme.
+	 * 
+	 * @see #toBearerAuthenticationHeader(String)
+	 */
+	public static String getBearerToken(String authorizationHeader) {
+		if (authorizationHeader == null || !hasScheme(authorizationHeader, BEARER_HEADER_PREFIX)) {
+			return null;
+		}
+		return authorizationHeader.substring(BEARER_HEADER_PREFIX.length()).strip();
+	}
+
+	private static boolean hasScheme(String authorizationHeader, String schemePrefix) {
+		return authorizationHeader.regionMatches(true, 0, schemePrefix, 0, schemePrefix.length());
 	}
 
 	/**

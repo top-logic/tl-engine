@@ -7,13 +7,12 @@ package com.top_logic.base.accesscontrol;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
-import java.util.function.BiFunction;
 
 import junit.framework.TestCase;
 
 /**
- * Test of {@link AuthorizationUtil#retrieveBasicAuthCredentials(String, BiFunction)}: which headers
- * are read, and that an unreadable one is reported without disclosing its content.
+ * Test of {@link AuthorizationUtil}: which authorization headers are read, and that an unreadable
+ * one is reported without disclosing its content.
  */
 @SuppressWarnings("javadoc")
 public class TestAuthorizationUtil extends TestCase {
@@ -56,6 +55,15 @@ public class TestAuthorizationUtil extends TestCase {
 		assertTrue(AuthorizationUtil.isBasicAuthentiation("BASIC dTpwdw=="));
 		assertFalse(AuthorizationUtil.isBasicAuthentiation("Basic"));
 		assertFalse(AuthorizationUtil.isBasicAuthentiation("Bearer dTpwdw=="));
+	}
+
+	public void testBearerToken() {
+		assertEquals("token", AuthorizationUtil.getBearerToken(AuthorizationUtil.toBearerAuthenticationHeader("token")));
+		assertEquals("Token", AuthorizationUtil.getBearerToken("bearer  Token "));
+		assertEquals("", AuthorizationUtil.getBearerToken("BEARER "));
+		assertNull(AuthorizationUtil.getBearerToken("Bearer"));
+		assertNull(AuthorizationUtil.getBearerToken("Basic dTpwdw=="));
+		assertNull(AuthorizationUtil.getBearerToken(null));
 	}
 
 	public void testMissingSeparator() {

@@ -53,7 +53,7 @@ rechnet sie aus `--tl-size-row` (`useTokenPx`).
 | `transferTargets` | number | Nur im Modus „Werte übertragen“: wie viele ausgewählte Zeilen der Filter durchlässt. Ziel eines Knopfs `tl-table__transfer` sind sie ohne die Zeile des Knopfs; ohne Ziel ist der Knopf deaktiviert. |
 | `rowCountSelected` | string | Ausgewählte Zeilen (`tl-table__selection-count`); leer, solange keine oder nur Einzelauswahl. |
 | `reportsContextMenu` | boolean | Ein umgebendes Kontextmenü erfährt die Zeile, an der es geöffnet wird. |
-| `cursorIndex` | number | Zeile des Tastatur-Cursors; −1: kein Cursor. Verschwindet die Cursorzeile aus den Daten, gibt es keinen; die Pfeile gehen an ihrer Stelle weiter: ab zur nachgerückten Zeile, auf zur Zeile davor. |
+| `cursorIndex` | number | Zeile des Tastatur-Cursors; −1: kein Cursor. Der Cursor bleibt auf seiner Zeile, wo immer sie nach dem Sortieren, Filtern, Gruppieren, Auf- und Zuklappen steht; die Tabelle rollt dabei nicht. Solange die Cursorzeile nicht angezeigt wird (gelöscht, gefiltert, eingeklappt), gibt es keinen; die Pfeile gehen an ihrer Stelle weiter: ab zur nachgerückten Zeile, auf zur Zeile davor. Wird sie wieder angezeigt, hat sie den Cursor wieder. |
 | `frozenColumnCount` | number | Wie viele Spalten links fixiert sind (`frozen`, die letzte `frozen-last`). |
 | `treeMode` | boolean | Baum: `role="treegrid"`. |
 | `grouping` | string | Spalte, nach der gruppiert wird; leer: nicht gruppiert. Gruppiert: `role="treegrid"`. |

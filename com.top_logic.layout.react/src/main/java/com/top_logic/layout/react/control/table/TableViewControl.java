@@ -966,7 +966,7 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	private int _selectableMatches = RowSource.UNKNOWN_COUNT;
 
 	/**
-	 * The row index a range selection starts at, {@code -1} for none.
+	 * The row a range selection starts at.
 	 *
 	 * <p>
 	 * A click that leaves the selection as it is - on a group header or on a row that is not
@@ -976,26 +976,13 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 * the row itself out.
 	 * </p>
 	 */
-	private int _selectionAnchor = -1;
-
-	/** The keyboard focus/lead row index; {@code -1} when no row has keyboard focus. */
-	private int _cursorIndex = -1;
+	private Place _anchor = Place.NONE;
 
 	/**
-	 * The place the arrow keys continue from after the cursor row has left the data: the index of the
-	 * row behind the gap, the number of rows for a gap at the end. {@code -1} without a gap; then
-	 * {@link #_cursorIndex} is the place.
+	 * The keyboard focus/lead row. While the row is not displayed, the arrow keys continue at its
+	 * {@link Place#gap() gap}.
 	 */
-	private int _cursorGap = -1;
-
-	/**
-	 * The {@link Row#key() key} of the row at {@link #_cursorIndex} or behind {@link #_cursorGap}, as
-	 * {@link #noteRows() noted} last, {@code null} for no row.
-	 */
-	private Object _cursorKey;
-
-	/** The {@link Row#key() key} of the row at {@link #_selectionAnchor}, as {@link #_cursorKey}. */
-	private Object _anchorKey;
+	private Place _cursor = Place.NONE;
 
 	private final List<SelectionListener> _selectionListeners = new CopyOnWriteArrayList<>();
 
@@ -1005,14 +992,11 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 */
 	private Set<Object> _committedKeys = new LinkedHashSet<>();
 
-	/** The {@link #_cursorIndex} belonging to {@link #_committedKeys}. */
-	private int _committedCursor = -1;
+	/** The {@link #_cursor} belonging to {@link #_committedKeys}. */
+	private Place _committedCursor = Place.NONE;
 
-	/** The {@link #_cursorGap} belonging to {@link #_committedKeys}. */
-	private int _committedGap = -1;
-
-	/** The {@link #_selectionAnchor} belonging to {@link #_committedKeys}. */
-	private int _committedAnchor = -1;
+	/** The {@link #_anchor} belonging to {@link #_committedKeys}. */
+	private Place _committedAnchor = Place.NONE;
 
 	/**
 	 * Whether the selection change the {@link #addSelectionListener(SelectionListener) selection
@@ -1258,7 +1242,7 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 		if (index < 0) {
 			return;
 		}
-		setCursor(index);
+		_cursor = placeAt(index);
 		pushSelectionState();
 		Map<String, Object> request = new HashMap<>();
 		request.put(FOCUS_REQUEST_ID, Integer.valueOf(++_focusRequests));
@@ -1840,6 +1824,7 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 * </p>
 	 */
 	public void refreshFilters() {
+		followRows(_bufferedStart, _bufferedKeys);
 		buildFullState();
 	}
 
@@ -1913,14 +1898,16 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 		// The first displayed selected row carries the cursor and is the range anchor, so a
 		// keyboard range extension continues from where the selection starts.
 		if (!keys.isEmpty()) {
-			setCursor(firstSelectedRowIndex());
+			_cursor = placeAt(firstSelectedRowIndex());
 		}
-		_selectionAnchor = _cursorIndex;
+		_anchor = _cursor;
 		pushSelection(false);
 		// Scroll the selected row into view when it lies outside the current viewport (e.g. a row
 		// selected programmatically after a create), centering it; keep the viewport otherwise.
-		if (!keys.isEmpty() && _cursorIndex >= 0 && (_cursorIndex < _viewportStart || _cursorIndex >= _viewportStart + _viewportCount)) {
-			updateViewport(Math.max(0, _cursorIndex - _viewportCount / 2), _viewportCount);
+		int cursorIndex = _cursor.index();
+		if (!keys.isEmpty() && cursorIndex >= 0
+			&& (cursorIndex < _viewportStart || cursorIndex >= _viewportStart + _viewportCount)) {
+			updateViewport(Math.max(0, cursorIndex - _viewportCount / 2), _viewportCount);
 		}
 	}
 
@@ -1941,10 +1928,11 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 		if (keys.isEmpty()) {
 			return;
 		}
-		for (Object key : keys) {
-			_view.setExpanded(key, true);
-		}
-		rebuildAfterRowChange();
+		changeRows(() -> {
+			for (Object key : keys) {
+				_view.setExpanded(key, true);
+			}
+		});
 	}
 
 	/**
@@ -2295,16 +2283,9 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 		putChangedState(SELECTED_ROWS, selectedRows);
 		pushSubtreeSelection();
 		putChangedState(SELECTED_COUNT, Integer.valueOf(_selectedKeys.size()));
-		putChangedState(CURSOR_INDEX, Integer.valueOf(_cursorIndex));
-		String cursorId = _cursorIndex < 0 ? null : rowIdAt(_cursorIndex);
+		putChangedState(CURSOR_INDEX, Integer.valueOf(_cursor.index()));
+		String cursorId = rowIdAt(_cursor.index());
 		putChangedState(CURSOR_ID, cursorId == null ? NOTHING : cursorId);
-		noteRows();
-	}
-
-	/** Notes the rows the cursor and the range anchor are at, for {@link #followRows()}. */
-	private void noteRows() {
-		_cursorKey = keyAt(cursorPlace());
-		_anchorKey = keyAt(_selectionAnchor);
 	}
 
 	/**
@@ -2914,15 +2895,13 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 		// Apply is the dialog's default action: primary-styled and Enter-bound, matching the legacy
 		// filter popup (Enter applies from anywhere in the form).
 		ReactButtonControl applyButton = MessageButtons.ok(context, ctx -> {
-			_view.filter(column, readState.get());
-			rebuildAfterRowChange();
+			changeRows(() -> _view.filter(column, readState.get()));
 			dialogs.closeTopDialog(DialogResult.ok(null));
 		});
 		applyButton.markAsDefault();
 		window.setActions(List.of(
 			new ReactButtonControl(context, resources.getString(I18NConstants.JS_TABLE_CLEAR), ctx -> {
-				_view.filter(column, null);
-				rebuildAfterRowChange();
+				changeRows(() -> _view.filter(column, null));
 				dialogs.closeTopDialog(DialogResult.ok(null));
 			}),
 			MessageButtons.cancel(context, ctx -> {
@@ -3072,8 +3051,8 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 *
 	 * <p>
 	 * A change of the grouping that takes effect rearranges the rows, it does not replace them: the
-	 * selected rows are the same objects under the same keys, at other positions. Only the cursor and
-	 * the range anchor, which are positions, have to be found again.
+	 * selected rows are the same objects under the same keys, at other positions, and stay selected
+	 * also when they are not displayed.
 	 * </p>
 	 *
 	 * @param change
@@ -3081,11 +3060,12 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 */
 	private void rearrange(Runnable change) {
 		List<String> grouping = effectiveGrouping();
+		List<Object> formerKeys = keysToFollow();
 		Object update = beginUpdate();
 		try {
 			change.run();
+			followRows(0, formerKeys);
 			if (!effectiveGrouping().equals(grouping)) {
-				relocateSelection();
 				pushGrouping();
 				pushSelection(false);
 			}
@@ -3136,7 +3116,7 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 * <p>
 	 * The keyboard cursor stays on its row, wherever that row is now. When the row is gone, no row has
 	 * the cursor, and the arrow keys continue at the gap: down at the row that moved up into it, up at
-	 * the row before.
+	 * the row before. Displayed again, the row has the cursor again, unless the user has moved on.
 	 * </p>
 	 *
 	 * <p>
@@ -3149,34 +3129,63 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 		if (_selectedKeys.retainAll(selectableKeys(_selectedKeys))) {
 			selectInView(_selectedKeys);
 		}
-		followRows();
+		followRows(_bufferedStart, _bufferedKeys);
 		commitSelection();
 		rebuildAfterRowChange();
 	}
 
-	private void setCursor(int rowIndex) {
-		_cursorIndex = rowIndex;
-		_cursorGap = -1;
-	}
-
-	/** The row index of the cursor, or of the row behind the gap it is at; {@code -1} for neither. */
-	private int cursorPlace() {
-		return _cursorIndex >= 0 ? _cursorIndex : _cursorGap;
+	/** The {@link Place} of the row at the given index, {@link Place#NONE} when there is none. */
+	private Place placeAt(int rowIndex) {
+		Object key = keyAt(rowIndex);
+		return key == null ? Place.NONE : new Place(rowIndex, key, -1, null);
 	}
 
 	/**
-	 * Moves the cursor and the range anchor, which are positions, to where their rows are after the
-	 * data has changed.
+	 * Performs a change of the displayed rows - another order, filter or expansion - and re-renders
+	 * them.
 	 *
 	 * <p>
-	 * To be called before the {@link #_bufferedKeys rows sent} are replaced: they tell which rows were
-	 * beside the one that is gone.
+	 * The cursor and the range anchor stay on their rows, see {@link #followRows(int, List)}. The
+	 * viewport stays where it is.
 	 * </p>
+	 *
+	 * @param change
+	 *        The change, performed through the {@link TableView}.
 	 */
-	private void followRows() {
-		int place = cursorPlace();
-		if (Objects.equals(_cursorKey, keyAt(place)) && Objects.equals(_anchorKey, keyAt(_selectionAnchor))
-			&& place <= _view.rowCount()) {
+	private void changeRows(Runnable change) {
+		List<Object> formerKeys = keysToFollow();
+		change.run();
+		followRows(0, formerKeys);
+		rebuildAfterRowChange();
+	}
+
+	/**
+	 * The {@link Row#key() keys} of the displayed rows for {@link #followRows(int, List)}, empty when
+	 * there is no row to follow.
+	 */
+	private List<Object> keysToFollow() {
+		if (_cursor.key() == null && _anchor.key() == null) {
+			return List.of();
+		}
+		List<Object> result = new ArrayList<>();
+		for (Row<R> row : _view.rows(0, _view.rowCount())) {
+			result.add(row.key());
+		}
+		return result;
+	}
+
+	/**
+	 * Moves the cursor and the range anchor, the current and the accepted ones, to where their rows
+	 * are after the displayed rows have changed.
+	 *
+	 * @param formerStart
+	 *        The former index of the first of the former rows.
+	 * @param formerKeys
+	 *        The {@link Row#key() keys} of the rows displayed before the change, or of a part of them:
+	 *        they tell which rows were beside one that is not displayed any more.
+	 */
+	private void followRows(int formerStart, List<Object> formerKeys) {
+		if (isInPlace(_cursor) && isInPlace(_anchor) && isInPlace(_committedCursor) && isInPlace(_committedAnchor)) {
 			return;
 		}
 		Map<Object, Integer> indexes = new HashMap<>();
@@ -3184,42 +3193,57 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 		for (int n = 0, cnt = rows.size(); n < cnt; n++) {
 			indexes.put(rows.get(n).key(), Integer.valueOf(n));
 		}
-		if (place >= 0) {
-			Integer index = indexes.get(_cursorKey);
-			if (index == null) {
-				_cursorIndex = -1;
-				_cursorGap = gapAt(place, indexes);
-			} else if (_cursorIndex >= 0) {
-				_cursorIndex = index.intValue();
-			} else {
-				_cursorGap = index.intValue();
-			}
-		}
-		if (_selectionAnchor >= 0) {
-			Integer index = indexes.get(_anchorKey);
-			_selectionAnchor = index == null ? -1 : index.intValue();
-		}
+		_cursor = follow(_cursor, indexes, formerStart, formerKeys);
+		_anchor = follow(_anchor, indexes, formerStart, formerKeys);
+		_committedCursor = follow(_committedCursor, indexes, formerStart, formerKeys);
+		_committedAnchor = follow(_committedAnchor, indexes, formerStart, formerKeys);
+	}
+
+	private boolean isInPlace(Place place) {
+		return place.key() == null || (place.index() >= 0 && place.key().equals(keyAt(place.index())));
 	}
 
 	/**
-	 * The index of the row behind the gap that the row formerly at the given index has left.
+	 * The given place in the present rows.
 	 *
-	 * @param formerIndex
-	 *        The index in the rows the client was sent last.
 	 * @param indexes
 	 *        The present row index by {@link Row#key() row key}.
+	 * @see #followRows(int, List)
 	 */
-	private int gapAt(int formerIndex, Map<Object, Integer> indexes) {
-		int former = formerIndex - _bufferedStart;
-		if (former >= 0 && former <= _bufferedKeys.size()) {
-			for (int n = former; n < _bufferedKeys.size(); n++) {
-				Integer behind = indexes.get(_bufferedKeys.get(n));
+	private Place follow(Place place, Map<Object, Integer> indexes, int formerStart, List<Object> formerKeys) {
+		if (place.key() == null) {
+			return place;
+		}
+		Integer index = indexes.get(place.key());
+		if (index != null) {
+			return new Place(index.intValue(), place.key(), -1, null);
+		}
+		int gap;
+		if (place.index() >= 0) {
+			gap = gapAt(place.index(), indexes, formerStart, formerKeys);
+		} else {
+			Integer behind = indexes.get(place.gapKey());
+			gap = behind != null ? behind.intValue() : gapAt(place.gap(), indexes, formerStart, formerKeys);
+		}
+		return new Place(-1, place.key(), gap, keyAt(gap));
+	}
+
+	/**
+	 * The index of the row behind the gap at the given former index.
+	 *
+	 * @see #follow(Place, Map, int, List)
+	 */
+	private int gapAt(int formerIndex, Map<Object, Integer> indexes, int formerStart, List<Object> formerKeys) {
+		int former = formerIndex - formerStart;
+		if (former >= 0 && former <= formerKeys.size()) {
+			for (int n = former; n < formerKeys.size(); n++) {
+				Integer behind = indexes.get(formerKeys.get(n));
 				if (behind != null) {
 					return behind.intValue();
 				}
 			}
 			for (int n = former - 1; n >= 0; n--) {
-				Integer before = indexes.get(_bufferedKeys.get(n));
+				Integer before = indexes.get(formerKeys.get(n));
 				if (before != null) {
 					return before.intValue() + 1;
 				}
@@ -3257,8 +3281,7 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 		if (SORT_MODE_REMOVE.equals(args.getMode())) {
 			List<SortColumn> sort = new ArrayList<>(_view.state().getSort());
 			sort.removeIf(sortColumn -> sortColumn.column().equals(column));
-			_view.sort(sort.isEmpty() ? _view.defaultSort() : new SortSpec(sort));
-			rebuildAfterRowChange();
+			changeRows(() -> _view.sort(sort.isEmpty() ? _view.defaultSort() : new SortSpec(sort)));
 			return;
 		}
 		boolean ascending = !SORT_DESC.equals(args.getDirection());
@@ -3276,8 +3299,7 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 		if (!found) {
 			sort.add(new SortColumn(column, ascending));
 		}
-		_view.sort(new SortSpec(sort));
-		rebuildAfterRowChange();
+		changeRows(() -> _view.sort(new SortSpec(sort)));
 	}
 
 	/**
@@ -3308,23 +3330,6 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 			return;
 		}
 		rearrange(() -> _view.group(grouping));
-	}
-
-	/**
-	 * Re-derives the cursor and the range anchor from the selected rows after the rows were
-	 * rearranged.
-	 *
-	 * <p>
-	 * A rearrangement (a change of the grouping) does not change the data, so the selection itself
-	 * stays as it is - also a selected row that is not displayed, because a filter hides it or its
-	 * group is collapsed. The cursor goes to the first displayed selected row, and to no row when
-	 * none of the selected rows is displayed.
-	 * </p>
-	 */
-	private void relocateSelection() {
-		setCursor(firstSelectedRowIndex());
-		_selectionAnchor = _cursorIndex;
-		commitSelection();
 	}
 
 	/**
@@ -3427,20 +3432,20 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 		if (clicked != null && clicked.kind() != RowKind.DATA) {
 			// A group header stands for no object: the gesture that would select it collapses or
 			// expands the group instead, and the selection stays what it was.
-			setCursor(rowIndex);
+			_cursor = placeAt(rowIndex);
 			commitSelection();
 			toggleExpansion(clicked);
 			return;
 		}
 		if (clicked != null && isLocked(clicked)) {
-			setCursor(rowIndex);
+			_cursor = placeAt(rowIndex);
 			commitSelection();
 			return;
 		}
 		Set<Object> selection = clickSelection(rowIndex, ctrlKey, shiftKey);
-		setCursor(rowIndex);
-		if (multiSelection() && !(shiftKey && _selectionAnchor >= 0)) {
-			_selectionAnchor = rowIndex;
+		_cursor = placeAt(rowIndex);
+		if (multiSelection() && !(shiftKey && _anchor.index() >= 0)) {
+			_anchor = _cursor;
 		}
 		_selectedKeys.clear();
 		_selectedKeys.addAll(selection);
@@ -3463,10 +3468,10 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 		Object key = keyAt(rowIndex);
 		Set<Object> result = new LinkedHashSet<>();
 		if (multiSelection()) {
-			if (shiftKey && _selectionAnchor >= 0) {
+			if (shiftKey && _anchor.index() >= 0) {
 				result.addAll(_selectedKeys);
-				int from = Math.min(_selectionAnchor, rowIndex);
-				int to = Math.max(_selectionAnchor, rowIndex);
+				int from = Math.min(_anchor.index(), rowIndex);
+				int to = Math.max(_anchor.index(), rowIndex);
 				for (Row<R> row : _view.rows(from, to + 1)) {
 					if (isSelectable(row)) {
 						result.add(row.key());
@@ -3591,7 +3596,7 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 		}
 		if (row.kind() != RowKind.DATA) {
 			// A group header has nothing to open: activating it collapses or expands the group.
-			setCursor(rowIndex);
+			_cursor = placeAt(rowIndex);
 			commitSelection();
 			toggleExpansion(row);
 			return;
@@ -3619,8 +3624,8 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 		Object key = row.key();
 		_selectedKeys.clear();
 		_selectedKeys.add(key);
-		setCursor(rowIndex);
-		_selectionAnchor = rowIndex;
+		_cursor = placeAt(rowIndex);
+		_anchor = _cursor;
 		pushSelection(true);
 	}
 
@@ -3631,8 +3636,7 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 		if (!row.expandable()) {
 			return;
 		}
-		_view.setExpanded(row.key(), !row.expanded());
-		rebuildAfterRowChange();
+		changeRows(() -> _view.setExpanded(row.key(), !row.expanded()));
 	}
 
 	/**
@@ -3690,13 +3694,36 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 		if (move == null) {
 			return;
 		}
-		setCursor(move.cursor());
-		_selectionAnchor = move.anchor();
+		_cursor = placeAt(move.cursor());
+		if (move.anchor() != _anchor.index()) {
+			_anchor = placeAt(move.anchor());
+		}
 		_selectedKeys.clear();
 		_selectedKeys.addAll(move.selection());
 
 		pushSelection(true);
 		scrollIntoView(move.cursor());
+	}
+
+	/**
+	 * The place of a row the user is at: where it is displayed, or the gap it has left while it is not
+	 * displayed - because it was deleted, a filter hides it, or its group or parent is collapsed.
+	 *
+	 * @param index
+	 *        The index of the row, {@code -1} while it is not displayed.
+	 * @param key
+	 *        The {@link Row#key() key} of the row, {@code null} for no row.
+	 * @param gap
+	 *        While the row is not displayed, the index of the row behind the gap, the number of rows for
+	 *        a gap at the end; {@code -1} otherwise.
+	 * @param gapKey
+	 *        The {@link Row#key() key} of the row behind the gap, {@code null} if there is none.
+	 */
+	private record Place(int index, Object key, int gap, Object gapKey) {
+
+		/** No row. */
+		static final Place NONE = new Place(-1, null, -1, null);
+
 	}
 
 	/**
@@ -3727,17 +3754,18 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 		}
 		int page = Math.max(1, _viewportCount);
 
-		int from = _cursorIndex;
+		int from = _cursor.index();
+		int gap = _cursor.gap();
 		int target;
-		if (from < 0 && _cursorGap >= 0) {
-			// The row the cursor was on is gone: its neighbours are one step away.
+		if (from < 0 && gap >= 0) {
+			// The row the cursor was on is not displayed: its neighbours are one step away.
 			switch (direction) {
-				case DIR_UP: target = _cursorGap - 1; break;
-				case DIR_DOWN: target = _cursorGap; break;
+				case DIR_UP: target = gap - 1; break;
+				case DIR_DOWN: target = gap; break;
 				case DIR_HOME: target = 0; break;
 				case DIR_END: target = total - 1; break;
-				case DIR_PAGE_UP: target = _cursorGap - page; break;
-				case DIR_PAGE_DOWN: target = _cursorGap + page - 1; break;
+				case DIR_PAGE_UP: target = gap - page; break;
+				case DIR_PAGE_DOWN: target = gap + page - 1; break;
 				default: return null;
 			}
 		} else if (from < 0) {
@@ -3757,7 +3785,7 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 		target = Math.max(0, Math.min(total - 1, target));
 		Object key = keyAt(target);
 
-		int anchor = _selectionAnchor;
+		int anchor = _anchor.index();
 		Set<Object> selection = new LinkedHashSet<>();
 		if (multiSelection() && move) {
 			// Ctrl: move the focus cursor only; leave the selection untouched.
@@ -3847,8 +3875,8 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 		} else {
 			_selectedKeys.removeAll(_subtreeSelection.allKeys(tree, row));
 		}
-		setCursor(rowIndex);
-		_selectionAnchor = rowIndex;
+		_cursor = placeAt(rowIndex);
+		_anchor = _cursor;
 		pushSelection(true);
 	}
 
@@ -3972,8 +4000,7 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 		if (rowIndex < 0 || rowIndex >= _view.rowCount()) {
 			return;
 		}
-		_view.setExpanded(keyAt(rowIndex), expanded);
-		rebuildAfterRowChange();
+		changeRows(() -> _view.setExpanded(keyAt(rowIndex), expanded));
 	}
 
 	/**
@@ -4016,8 +4043,7 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 			clearFilter();
 			return;
 		}
-		_view.applyNamedFilter(id);
-		rebuildAfterRowChange();
+		changeRows(() -> _view.applyNamedFilter(id));
 	}
 
 	/**
@@ -4048,11 +4074,12 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 * </p>
 	 */
 	public void clearFilter() {
-		for (String column : new ArrayList<>(_view.state().getFilters().keySet())) {
-			_view.filter(column, null);
-		}
-		_view.search(null);
-		rebuildAfterRowChange();
+		changeRows(() -> {
+			for (String column : new ArrayList<>(_view.state().getFilters().keySet())) {
+				_view.filter(column, null);
+			}
+			_view.search(null);
+		});
 	}
 
 	@ReactCommandHandler(CMD_SEARCH)
@@ -4080,8 +4107,7 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 *        The text to search for, {@code null} or empty to search for nothing.
 	 */
 	public void search(String term) {
-		_view.search(term == null || term.isEmpty() ? null : TextFilterState.contains(term));
-		rebuildAfterRowChange();
+		changeRows(() -> _view.search(term == null || term.isEmpty() ? null : TextFilterState.contains(term)));
 	}
 
 	/**
@@ -4248,12 +4274,12 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 */
 	@ReactCommandHandler(CMD_MOVE_ROW)
 	void handleMoveRow(MoveRowArguments args) {
-		Row<R> row = rowAt(_cursorIndex);
+		Row<R> row = rowAt(_cursor.index());
 		if (row == null || !isDataRow(row)) {
 			return;
 		}
 		boolean up = MoveRowArguments.UP.equals(args.getDirection());
-		String target = rowIdAt(_cursorIndex + (up ? -1 : 1));
+		String target = rowIdAt(_cursor.index() + (up ? -1 : 1));
 		if (target == null) {
 			return;
 		}
@@ -4624,7 +4650,8 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 
 	/**
 	 * Drops the {@link #ROW_ID ids} of the rows that are no longer displayed; a row that is
-	 * displayed still keeps its id.
+	 * displayed still keeps its id. So does the row the cursor returns to when it is displayed again:
+	 * by its id, the client recognizes the cursor row and does not scroll to it.
 	 *
 	 * <p>
 	 * Called whenever the displayed rows change, before the rows are sent again.
@@ -4639,6 +4666,9 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 		Set<Object> displayed = new HashSet<>();
 		for (Row<R> row : _view.rows(0, _view.rowCount())) {
 			displayed.add(row.key());
+		}
+		if (_cursor.key() != null) {
+			displayed.add(_cursor.key());
 		}
 		_rowIds.retain(displayed);
 	}
@@ -4749,8 +4779,6 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 */
 	private void pushSelection(boolean byUser) {
 		selectInView(_selectedKeys);
-		// A listener may refresh the data.
-		noteRows();
 		boolean userChangeBefore = _userChange;
 		_userChange = byUser;
 		try {
@@ -4760,9 +4788,8 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 		} catch (RuntimeException ex) {
 			_selectedKeys.clear();
 			_selectedKeys.addAll(_committedKeys);
-			_cursorIndex = _committedCursor;
-			_cursorGap = _committedGap;
-			_selectionAnchor = _committedAnchor;
+			_cursor = _committedCursor;
+			_anchor = _committedAnchor;
 			selectInView(_selectedKeys);
 			pushSelectionState();
 			throw ex;
@@ -4788,9 +4815,8 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 */
 	private void commitSelection() {
 		_committedKeys = new LinkedHashSet<>(_selectedKeys);
-		_committedCursor = _cursorIndex;
-		_committedGap = _cursorGap;
-		_committedAnchor = _selectionAnchor;
+		_committedCursor = _cursor;
+		_committedAnchor = _anchor;
 		// A refused change restores exactly this state, so the counts of the committed selection are
 		// the ones the client keeps showing then.
 		refreshSelectionCounts();

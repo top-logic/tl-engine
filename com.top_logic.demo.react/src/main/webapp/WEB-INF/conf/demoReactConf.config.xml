@@ -33,6 +33,7 @@
 					<bundle name="model.demo.racks.messages"/>
 					<bundle name="model.demo.parameters.messages"/>
 					<bundle name="model.demo.templates.messages"/>
+					<bundle name="model.demo.courses.messages"/>
 				</bundles>
 			</instance>
 		</config>
@@ -400,6 +401,7 @@
 					<declaration file="/WEB-INF/model/demo.racks.model.xml"/>
 					<declaration file="/WEB-INF/model/demo.parameters.model.xml"/>
 					<declaration file="/WEB-INF/model/demo.templates.model.xml"/>
+					<declaration file="/WEB-INF/model/demo.courses.model.xml"/>
 				</declarations>
 			</instance>
 		</config>
@@ -1257,6 +1259,32 @@
 							roles="demo.react.User"
 						/>
 					</module>
+					<!--
+						A user - every member of the "user" group, by the role rules below - reads, edits,
+						creates and deletes the courses, their trainers and the booking rules.
+					-->
+					<module name="demo.courses">
+						<grant
+							inherit="true"
+							operation="Read"
+							roles="demo.react.User"
+						/>
+						<grant
+							inherit="true"
+							operation="Write"
+							roles="demo.react.User"
+						/>
+						<grant
+							inherit="true"
+							operation="Create"
+							roles="demo.react.User"
+						/>
+						<grant
+							inherit="true"
+							operation="Delete"
+							roles="demo.react.User"
+						/>
+					</module>
 					<class name="demo.charts:Transaktion">
 						<grant
 							inherit="true"
@@ -1807,6 +1835,27 @@
 						<rule id="RacksOfUsers"
 							inherit="true"
 							meta-element="demo.racks:Rack"
+							role="demo.react.User"
+						>
+							<group-with-name name="user"/>
+						</rule>
+						<rule id="CoursesOfUsers"
+							inherit="true"
+							meta-element="demo.courses:Course"
+							role="demo.react.User"
+						>
+							<group-with-name name="user"/>
+						</rule>
+						<rule id="CourseTrainersOfUsers"
+							inherit="true"
+							meta-element="demo.courses:Trainer"
+							role="demo.react.User"
+						>
+							<group-with-name name="user"/>
+						</rule>
+						<rule id="BookingRulesOfUsers"
+							inherit="true"
+							meta-element="demo.courses:BookingRules"
 							role="demo.react.User"
 						>
 							<group-with-name name="user"/>

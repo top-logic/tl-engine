@@ -13,6 +13,7 @@ import com.top_logic.element.meta.form.validation.AttributeInputs.Display;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.view.form.AttributeModeTracker.AttributeMode;
 import com.top_logic.model.TLClass;
+import com.top_logic.model.TLFormObjectBase;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.annotate.ModeSelector;
@@ -380,7 +381,7 @@ public final class RowSetEditor implements FormModelListener {
 	 *        What displays the rows.
 	 * @param owner
 	 *        The owner of the rows, see
-	 *        {@link RowSetOwner#ofTable(Runnable, Runnable, Runnable, RightsRecheck)}.
+	 *        {@link RowSetOwner#ofTable(Runnable, Runnable, Runnable, RightsRecheck, EditLocks)}.
 	 * @param binding
 	 *        The row-set semantics (row objects, create types, remove mode, commit).
 	 */
@@ -480,6 +481,9 @@ public final class RowSetEditor implements FormModelListener {
 			return;
 		}
 		display(currentObject, _formModel.isEditMode());
+		if (_formModel instanceof ObjectFieldsControl fields) {
+			fields.contentAdded();
+		}
 	}
 
 	private void build(List<? extends TLObject> rows, boolean editable) {
@@ -918,6 +922,55 @@ public final class RowSetEditor implements FormModelListener {
 	 */
 	public BoundFieldModel attributeModel(TLObject rowObject, TLStructuredTypePart part) {
 		return _session == null ? null : _session.attributeModel(rowObject, part);
+	}
+
+	/**
+	 * Whether the user may change a part of the given object in the rows, once they are edited: change
+	 * or delete a row that is one, or create one.
+	 *
+	 * <p>
+	 * The rows of an attribute do not count: they are changed only by a user who may write the
+	 * attribute, that is an attribute of the object holding them. For the same reason, a row created in
+	 * the given object itself does not count.
+	 * </p>
+	 *
+	 * @param object
+	 *        The stored object whose parts are looked for.
+	 * @param owner
+	 *        The object of the form the rows are displayed for.
+	 */
+	boolean mayChangePartOf(TLObject object, TLObject owner) {
+		if (_readOnly || !_binding.resolve(owner) || compositionPart() != null) {
+			return false;
+		}
+		RowSetEditSession session = currentSession(owner);
+		List<? extends TLObject> rows = session != null ? session.currentRows() : _binding.readRows(owner);
+		for (TLObject row : rows) {
+			TLObject stored = TLFormObjectBase.editedObject(row);
+			if (stored.tValid() && StoreRights.isPartOf(stored, object) && mayChange(stored)) {
+				return true;
+			}
+		}
+		RowPlace place = _binding.getRowPlace(TLFormObjectBase.editedObject(owner));
+		TLObject container = place == null ? null : place.container();
+		return container != null && StoreRights.isPartOf(container, object)
+			&& _binding.getCreateTypes().stream()
+				.anyMatch(type -> StoreRights.mayCreate(type, container, place.reference()));
+	}
+
+	/** Whether the user may change the given row, which includes to create a row in it, or delete it. */
+	private boolean mayChange(TLObject row) {
+		return StoreRights.mayWriteAny(row)
+			|| (_binding.getRemoveMode() == RowSetBinding.RemoveMode.DELETE && StoreRights.mayDelete(row));
+	}
+
+	/**
+	 * Whether the user has entered something in the rows of a session this editor owns, also while
+	 * they are not displayed.
+	 */
+	boolean holdsInput() {
+		RowSetEditSession session = _session != null ? _session : _withheldSession;
+		return _ownsSession && session != null && session.holdsInput();
 	}
 
 	/**

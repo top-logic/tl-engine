@@ -270,6 +270,7 @@ public class TestSessionRetention extends BasicTestCase {
 			UsageRecord usage = withUsage ? usage(session) : null;
 
 			_store.deleteSession(session, current -> {
+				assertTrue("Fixes the view of the caller to the time before the deletion.", current.tValid());
 				// Commits before the transaction of the caller does, which goes on with its older view.
 				inOtherThread(() -> change(current::tDelete));
 				assertTrue("Precondition: the deletion is not visible yet.", current.tValid());

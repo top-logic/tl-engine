@@ -7,16 +7,21 @@
 	
 	The "title" is no field here: it is what displayName already shows when there is one, so the two
 	would read as the same value twice. It is available as a table column.
+	
+	The table selects several sessions, to delete them together. Details are shown for a single one.
 -->
 <config:template-call
 	xmlns:config="http://www.top-logic.com/ns/config/6.0"
 	template="com.top_logic.element/form.template.xml"
 >
 	<arguments name="admin.ai.agentActivity.sessions.detail"
-		model="selection(tl-ai-core/admin/agentActivity/agentActivityView.layout.xml#aiSessionsTable)"
-		showNoModel="false"
 		type="tl.ai.execution:AgentSession"
 	>
+		<model class="com.top_logic.model.search.providers.TransformLinkingByExpression"
+			input="selection(tl-ai-core/admin/agentActivity/agentActivityView.layout.xml#aiSessionsTable)"
+		>
+			<function><![CDATA[sessions -> if ($sessions.size() == 1, $sessions.singleElement(), null)]]></function>
+		</model>
 		<editExecutability>
 			<rule class="com.top_logic.tool.execution.AlwaysHidden"/>
 		</editExecutability>

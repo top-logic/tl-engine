@@ -642,7 +642,7 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 				if (current == null) {
 					return;
 				}
-				unlessDeleted(execution, () -> {
+				ExpiredObjects.unlessDeleted(execution, () -> {
 					if (execution.getEndedAt() != null) {
 						return null;
 					}
@@ -793,30 +793,7 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 	 * @return What {@code mutation} returned; <code>null</code> when there is no {@code whole} (any more).
 	 */
 	private <T> T record(TLObject whole, Supplier<T> mutation) {
-		return write(() -> unlessDeleted(whole, mutation));
-	}
-
-	/**
-	 * Does what {@link #record(TLObject, Supplier)} describes; must run on the writer thread.
-	 *
-	 * <p>
-	 * The object can also be deleted by another thread while {@code mutation} runs, which then fails to
-	 * commit. That is the same case.
-	 * </p>
-	 */
-	private static <T> T unlessDeleted(TLObject whole, Supplier<T> mutation) {
-		if (whole == null || !whole.tValid()) {
-			return null;
-		}
-		try {
-			return mutation.get();
-		} catch (RuntimeException ex) {
-			HistoryUtils.updateSessionRevision();
-			if (!whole.tValid()) {
-				return null;
-			}
-			throw ex;
-		}
+		return write(() -> ExpiredObjects.unlessDeleted(whole, mutation));
 	}
 
 	/**

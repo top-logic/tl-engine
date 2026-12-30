@@ -17,7 +17,6 @@ import com.top_logic.ai.core.execution.AgentExecutionStore.SessionKind;
 import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.ai.core.execution.model.TlAiExecutionFactory;
 import com.top_logic.basic.Logger;
-import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.dob.attr.MOPrimitive;
 import com.top_logic.dob.meta.MOClass;
 import com.top_logic.element.meta.AttributeOperations;
@@ -66,41 +65,27 @@ final class SessionRetention {
 	 *
 	 * <p>
 	 * Each session is deleted in a transaction of its own, so that the writes of the runs get between.
-	 * A session that cannot be deleted is logged and does not keep the others from being deleted. One
-	 * that another node of the cluster deletes at the same time is no error.
 	 * </p>
 	 *
 	 * @param now
 	 *        The time the age of a session is measured at.
 	 * @return How many sessions were deleted.
+	 *
+	 * @see ExpiredObjects#deleteEach
 	 */
 	int deleteExpired(Date now) {
 		if (_retentionDays <= 0) {
 			return 0;
 		}
 		Date limit = new Date(now.getTime() - Duration.ofDays(_retentionDays).toMillis());
-		int deleted = 0;
-		for (AgentSession session : ThreadContext.inSystemContext(SessionRetention.class, () -> findExpired(limit))) {
-			if (!_store.isAcceptingWrites()) {
-				// The application shuts down. The next cleanup deletes the others.
-				break;
-			}
-			try {
-				if (ThreadContext.inSystemContext(SessionRetention.class, () -> deleteIfUnused(session, limit))) {
-					deleted++;
-				}
-			} catch (RuntimeException ex) {
-				Logger.warn("Could not delete the expired agent session " + session.tId() + ": " + ex.getMessage(), ex,
-					SessionRetention.class);
-			}
-		}
-		return deleted;
+		return ExpiredObjects.deleteEach(SessionRetention.class, () -> findExpired(limit), _store::isAcceptingWrites,
+			session -> deleteIfUnused(session, limit));
 	}
 
 	/** Decides anew at the time of the deletion, because the session may have been used since the search. */
-	private Boolean deleteIfUnused(AgentSession session, Date limit) {
-		return Boolean.valueOf(_store.deleteSession(session,
-			current -> lastActivity(current).before(limit) && !_store.isInUse(current)));
+	private boolean deleteIfUnused(AgentSession session, Date limit) {
+		return _store.deleteSession(session,
+			current -> lastActivity(current).before(limit) && !_store.isInUse(current));
 	}
 
 	private static Date lastActivity(AgentSession session) {

@@ -154,4 +154,4 @@ The React administration shows these records under *Administration > AI > Activi
 - *Consumption*: the runs, tokens and costs of the period as charts.
 - *Consumption by month*: the rows of `aiActivityUsage` as a table to filter, group and export, e.g. for a billing.
 
-[The AI administration](doc:ai/administration-views) describes the section and how an application extends it. The agent activity monitor of the classic UI (`tl-ai-classic`) shows the same records with the same functions.
+[The AI administration](doc:ai/administration-views) describes the section and how an application extends it. The agent activity monitor of the classic UI (`tl-ai-classic`) shows the same records with the same functions. Its session table also has *Delete* for one or several selected sessions, under the same rule; the details show a single selected session.

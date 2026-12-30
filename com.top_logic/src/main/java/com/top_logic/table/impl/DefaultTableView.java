@@ -710,7 +710,7 @@ public class DefaultTableView<R> implements TableView<R> {
 		}
 		switch (row.kind()) {
 			case DATA:
-				return definition.renderCell(row.data());
+				return definition.renderRowCell(row);
 			case GROUP_HEADER:
 				// The header doubles as the subtotal row: the group's value in the first column,
 				// per-column aggregates in the rest.

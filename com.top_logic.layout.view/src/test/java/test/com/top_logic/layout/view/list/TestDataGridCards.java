@@ -20,6 +20,7 @@ import com.top_logic.basic.json.JSON;
 import com.top_logic.basic.reflect.TypeIndex;
 import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.layout.react.DefaultReactContext;
+import com.top_logic.layout.react.control.dnd.DraggedObject;
 import com.top_logic.layout.react.control.IReactControl;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.datagrid.ReactDataGridControl;
@@ -328,7 +329,8 @@ public class TestDataGridCards extends TestCase {
 		select(d, true, false);
 		assertEquals("A toggle adds the card.", Set.of(b, d), selection.get());
 		assertEquals(Set.of(cardKey(b), cardKey(d)), Set.copyOf(selectedKeys()));
-		assertEquals("The selection is dragged in display order.", List.of(b, d), grid().dragSelection());
+		assertEquals("The selection is dragged in display order.", List.of(b, d),
+			DraggedObject.objects(grid().dragSelection()));
 
 		select(b, true, false);
 		assertSame("A toggle of a selected card takes it out.", d, selection.get());

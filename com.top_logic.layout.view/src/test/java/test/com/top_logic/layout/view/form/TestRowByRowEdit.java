@@ -101,6 +101,7 @@ import com.top_logic.layout.view.form.RowSetTableControl;
 import com.top_logic.layout.view.form.TLObjectOverlay;
 import com.top_logic.layout.view.table.ColumnProviderService;
 import com.top_logic.mig.html.layout.GlobalModelEventForwarder;
+import com.top_logic.model.TLFormObjectBase;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.impl.TransientObjectFactory;
 import com.top_logic.element.model.copy.CopyOperation;
@@ -153,8 +154,21 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 	/** Name of the type whose {@link #NAME} is unique among all its instances. */
 	private static final String TAG = "Tag";
 
+	private static final String SPEC = "Spec";
+
+	/** Name of the {@link #PROJECT} reference to deliverables, no composition. */
+	private static final String REVIEWED_DELIVERABLES = "reviewedDeliverables";
+
 	/** Name of the {@link #STEP} composition holding a single {@link #ITEM}. */
 	private static final String MAIN_ITEM = "mainItem";
+
+	private static final String NOTE = "note";
+
+	/** Name of an attribute of a {@link #STEP} only a super-user may write. */
+	private static final String SECRET = "secret";
+
+	/** Lets an insert function write the {@link #NOTE} of the parent. */
+	private static final String WRITE_NOTE = "$parent.set(`" + qualified(STEP) + "#" + NOTE + "`, 'noted')";
 
 	/** The error of an input the control of a field rejects. */
 	private static final ResKey REJECTED =
@@ -1114,7 +1128,7 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 		Window w1 = new Window(containerTable(STEP, ITEMS, ITEM), step);
 
 		TLObject discarded = w1.add();
-		assertSame("The new row knows its container.", _step, discarded.tContainer());
+		assertSame("The new row knows its container.", _step, TLFormObjectBase.editedObject(discarded.tContainer()));
 		w1.type(discarded, "discarded");
 		w1.discard(discarded);
 		assertEquals(List.of(_x, _y, _z), _step.tValueByName(ITEMS));
@@ -1132,18 +1146,117 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 	}
 
 	/**
-	 * A copy of a row goes where a new row goes.
+	 * A copy of a row goes into the reference a new row goes into, directly after its source where the
+	 * table shows it, also when others have changed the reference since; a new row goes to the end.
 	 */
 	public void testRowCopiedInContainer() throws Exception {
+		for (String reference : List.of(ITEMS, FOCUS_ITEMS)) {
+			set(_step, reference, List.of(_x, _y, _z));
+			Window w1 = new Window(containerTable(STEP, reference, ITEM), stepChannel(_step));
+
+			TLObject copy = w1.copy(_x);
+			assertEquals(1, w1.rowIndex(copy));
+			w1.type(copy, "x copy");
+			insert(_step, reference, 1, "other");
+			w1.commit(copy);
+			assertEquals(List.of("x", "x copy", "other", "y", "z"), names(_step, reference));
+			assertNotNull(w1.rowNamed("x copy"));
+
+			TLObject last = w1.copy(_z);
+			w1.type(last, "z copy");
+			insert(_step, reference, 5, "back");
+			w1.commit(last);
+			assertEquals(List.of("x", "x copy", "other", "y", "z", "z copy", "back"), names(_step, reference));
+
+			TLObject added = w1.add();
+			w1.type(added, "added");
+			insert(_step, reference, 7, "end");
+			w1.commit(added);
+			assertEquals(List.of("x", "x copy", "other", "y", "z", "z copy", "back", "end", "added"),
+				names(_step, reference));
+		}
+		_log.assertNoErrorLogged("");
+	}
+
+	/**
+	 * A copy whose source is deleted before the save is stored after the nearest object before it that
+	 * is left.
+	 */
+	public void testCopyInContainerOfDeletedRow() throws Exception {
 		Window w1 = new Window(containerTable(STEP, ITEMS, ITEM), stepChannel(_step));
+		TLObject copy = w1.copy(_z);
+		w1.type(copy, "z copy");
+		insert(_step, ITEMS, 3, "back");
+		delete(_z);
+		w1.commit(copy);
+		assertEquals(List.of("x", "y", "z copy", "back"), names(_step, ITEMS));
+	}
 
-		TLObject[] copy = new TLObject[1];
-		w1.interaction(() -> copy[0] = w1._table.copyRow(w1.row(_x)));
-		w1.type(copy[0], "copy");
-		w1.commit(copy[0]);
-
+	/**
+	 * A copy of a row that the reference does not hold has no place beside it: it is shown and stored at
+	 * the end.
+	 */
+	public void testCopyOfRowOutsideContainer() throws Exception {
+		TLObject outside = newObject(qualified(ITEM), "outside");
+		Window w1 = new Window(table("concat($" + STEP_CHANNEL + ".get(" + step(ITEMS) + "), all(`" + qualified(ITEM)
+			+ "`).filter(i -> $i.get(`" + qualified(ITEM) + "#" + NAME + "`) == &quot;outside&quot;))", qualified(ITEM),
+			"SELECTED", "<column attribute='" + NAME + "'/>", STEP_CHANNEL, null,
+			container(STEP_CHANNEL, STEP, ITEMS)), stepChannel(_step));
+		TLObject copy = w1.copy(outside);
+		assertEquals(4, w1.rowIndex(copy));
+		w1.type(copy, "copy");
+		w1.commit(copy);
 		assertEquals(List.of("x", "y", "z", "copy"), names(_step, ITEMS));
-		assertNotNull(w1.rowNamed("copy"));
+	}
+
+	/**
+	 * With a form, copies are stored in the order the table shows them, whether the form edits the
+	 * container or another object: directly after their source, also a second copy of the same row and a
+	 * copy of a copy.
+	 */
+	public void testRowsCopiedInFormWithContainer() throws Exception {
+		for (String reference : List.of(ITEMS, FOCUS_ITEMS)) {
+			for (boolean ownObject : new boolean[] { true, false }) {
+				String message = reference + ", " + ownObject;
+				set(_step, reference, List.of(_x, _y, _z));
+				TableElement table = containerTable(STEP, reference, ITEM);
+				Window w1 = new Window(ownObject ? _step : _project,
+					context -> (RowSetTableControl) table.createControl(context), stepChannel(_step));
+				assertTrue(w1._form.enterEditMode());
+				TLObject added = w1.add();
+				w1.type(added, "added");
+				TLObject first = w1.copy(_z);
+				w1.type(first, "z1");
+				TLObject second = w1.copy(_z);
+				w1.type(second, "z2");
+				TLObject[] third = new TLObject[1];
+				w1.interaction(() -> third[0] = w1._table.copyRow(second));
+				w1.type(third[0], "z3");
+				TLObject[] fourth = new TLObject[1];
+				w1.interaction(() -> fourth[0] = w1._table.copyRow(added));
+				w1.type(fourth[0], "added copy");
+
+				List<String> shown = w1._table.session().currentRows().stream().map(row -> name(row)).toList();
+				assertEquals(message, List.of("x", "y", "z", "z2", "z3", "z1", "added", "added copy"), shown);
+				if (!ownObject) {
+					insert(_step, reference, 3, "other");
+				}
+				w1.interaction(w1._form::executeSave);
+				assertEquals(message, ownObject ? shown
+					: List.of("x", "y", "z", "z2", "z3", "z1", "other", "added", "added copy"), names(_step, reference));
+			}
+		}
+		_log.assertNoErrorLogged("");
+	}
+
+	/** Stores a new item at the given position of the given reference of the step. */
+	private void insert(TLObject step, String reference, int index, String name) {
+		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+			List<Object> values = new ArrayList<>((Collection<?>) step.tValueByName(reference));
+			values.add(index, named(ITEM, name));
+			step.tUpdateByName(reference, values);
+			tx.commit();
+		}
 	}
 
 	/**
@@ -1395,6 +1508,63 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 			assertFalse(old.tValid());
 			assertEquals("new", name((TLObject) container.tValueByName(MAIN_ITEM)));
 		}
+	}
+
+	/**
+	 * A new row that the object of the form takes into one of its compositions is created there, and
+	 * not in the container the table names.
+	 */
+	public void testNewRowMovedToFormObject() throws Exception {
+		TLObject container = newObject(qualified(STEP), "container");
+		TLObject other = newObject(qualified(STEP), "other");
+		int count = allItems().size();
+		TableElement table = containerTable(STEP, ITEMS, ITEM);
+		Window w1 = new Window(other, context -> (RowSetTableControl) table.createControl(context),
+			stepChannel(container));
+		assertTrue(w1._form.enterEditMode());
+		TLObject moved = w1.add();
+		w1.type(moved, "moved");
+		w1.type(w1.add(), "stays");
+		w1.interaction(() -> w1._form.getOverlay().tUpdateByName(MAIN_ITEM, moved));
+		w1.interaction(w1._form::executeSave);
+
+		assertFalse(w1._form.isEditMode());
+		assertEquals(List.of("moved"), values(other, MAIN_ITEM));
+		assertEquals(List.of("stays"), names(container, ITEMS));
+		assertEquals(other, ((TLObject) other.tValueByName(MAIN_ITEM)).tContainer());
+		assertEquals(count + 2, allItems().size());
+	}
+
+	/**
+	 * A deleted row makes room for a new one in a single-valued reference also in a save that moves
+	 * a part.
+	 */
+	public void testReplaceSingleRowWithMove() throws Exception {
+		TLObject container = newObject(qualified(STEP), "container");
+		TLObject other = newObject(qualified(STEP), "other");
+		TLObject old = newPartOf(container, "old");
+		TLObject moved;
+		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+			moved = named(ITEM, "moved");
+			other.tUpdateByName(ITEMS, List.of(moved));
+			tx.commit();
+		}
+		TableElement table = containerTable(STEP, MAIN_ITEM, ITEM);
+		Window w1 = new Window(other, context -> (RowSetTableControl) table.createControl(context),
+			stepChannel(container));
+		assertTrue(w1._form.enterEditMode());
+		w1.interaction(() -> w1._table.removeRow(w1.row(old)));
+		w1.type(w1.add(), "new");
+		w1.interaction(() -> {
+			w1._form.getOverlay().tUpdateByName(MAIN_ITEM, moved);
+			w1._form.getOverlay().tUpdateByName(ITEMS, List.of());
+		});
+		w1.interaction(w1._form::executeSave);
+
+		assertFalse(old.tValid());
+		assertEquals(List.of("new"), values(container, MAIN_ITEM));
+		assertSame(moved, other.tValueByName(MAIN_ITEM));
+		assertEquals(List.of(), names(other, ITEMS));
 	}
 
 	/**
@@ -1769,6 +1939,14 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 		return table("$" + STEP_CHANNEL + ".get(`" + qualified(STEP) + "#" + ITEMS + "`)", qualified(ITEM), "SELECTED",
 			"<column attribute='" + NAME + "'/>", STEP_CHANNEL, null,
 			container(STEP_CHANNEL, STEP, ITEMS) + onCreate("$row.set(" + nameAndValue));
+	}
+
+	/** A table whose script names a new item "initial" and sets the given attribute of its container. */
+	private static TableElement tableInitializingContainer(String attribute) throws ConfigurationException {
+		return table("$" + STEP_CHANNEL + ".get(" + step(ITEMS) + ")", qualified(ITEM), "SELECTED",
+			"<column attribute='" + NAME + "'/>", STEP_CHANNEL, null, container(STEP_CHANNEL, STEP, ITEMS)
+				+ onCreate("{ $row.set(" + NAME_OF_ITEM + ", 'initial'); $row.container().set(" + step(attribute)
+					+ ", 'noted') }"));
 	}
 
 	private static String onCreate(String script) {
@@ -2847,12 +3025,32 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 
 	/** A {@link #treeTable()} with the given further XML attributes. */
 	private static TreeTableElement treeTable(String attributes) throws ConfigurationException {
+		return treeTable("if($node.instanceOf(`" + qualified(PROJECT) + "`), $node.get(`" + qualified(PROJECT) + "#"
+			+ STEPS + "`), if($node.instanceOf(`" + qualified(STEP) + "`), $node.get(`" + qualified(STEP) + "#"
+			+ ITEMS + "`), []))", ITEM, attributes, "");
+	}
+
+	private static TreeTableElement treeTable(String children, String type, String attributes, String content)
+			throws ConfigurationException {
+		return treeTable(children, type, "SELECTED", attributes, content);
+	}
+
+	/**
+	 * A tree table editing its rows itself, over a project.
+	 *
+	 * @param children
+	 *        The function computing the children of a node.
+	 * @param type
+	 *        The type of the rows beside the steps.
+	 * @param content
+	 *        Further content in front of the columns.
+	 */
+	private static TreeTableElement treeTable(String children, String type, String policy, String attributes,
+			String content) throws ConfigurationException {
 		String xml = "<" + TREE_TABLE + " " + TreeStructureConfig.INITIAL_EXPANSION_DEPTH + "='2'"
 			+ " inputs='" + PROJECT_CHANNEL + "' root='$" + PROJECT_CHANNEL + "'"
-			+ " types='" + qualified(STEP) + "," + qualified(ITEM) + "' row-edit='SELECTED'" + attributes + ">"
-			+ "<children>if($node.instanceOf(`" + qualified(PROJECT) + "`), $node.get(`" + qualified(PROJECT) + "#"
-			+ STEPS + "`), if($node.instanceOf(`" + qualified(STEP) + "`), $node.get(`" + qualified(STEP) + "#"
-			+ ITEMS + "`), []))</children>"
+			+ " types='" + qualified(STEP) + "," + qualified(type) + "' row-edit='" + policy + "'" + attributes + ">"
+			+ "<children>" + children + "</children>" + content
 			+ "<columns><column attribute='" + NAME + "'/></columns>"
 			+ "</" + TREE_TABLE + ">";
 		DefaultInstantiationContext context = new DefaultInstantiationContext(TestRowByRowEdit.class);
@@ -2862,6 +3060,1265 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 		TreeTableElement element = (TreeTableElement) context.getInstance((TreeTableElement.Config) reader.read());
 		context.checkErrors();
 		return element;
+	}
+
+	/**
+	 * A child added to a row of a tree, or to the object the tree is built from, is created and entered
+	 * at the end of its composition when it is saved; nothing is stored before.
+	 */
+	public void testTreeChildSaved() throws Exception {
+		Window w1 = new Window(childTable(ITEMS), projectChannel(_project));
+
+		w1.click(_step);
+		TLObject item = w1.add();
+		assertSame(item, w1.edit().editedRow());
+		TestFormLocking.assertNotLocked(_step);
+		w1.type(item, "new item");
+		assertEquals(List.of("x", "y", "z"), names(_step, ITEMS));
+		w1.commit(item);
+		assertEquals(List.of("x", "y", "z", "new item"), names(_step, ITEMS));
+		TLObject stored = (TLObject) ((List<?>) _step.tValueByName(ITEMS)).get(3);
+		assertEquals(_step, stored.tContainer());
+		assertEquals(Set.of(stored), w1.selected());
+		assertNull(w1.edit().editedRow());
+
+		w1.interaction(() -> w1._table.getTableControl().selectRows(Set.of()));
+		TLObject step = w1.add();
+		w1.type(step, "new step");
+		w1.commit(step);
+		assertEquals(List.of("step", "new step"), names(_project, STEPS));
+		_log.assertNoErrorLogged("");
+	}
+
+	/**
+	 * A copy is entered directly after the copied row, also when others have added and deleted children
+	 * of the same parent since.
+	 */
+	public void testTreeCopySavedAtItsPosition() throws Exception {
+		Window w1 = new Window(childTable(ITEMS), projectChannel(_project));
+
+		TLObject first = w1.copy(_x);
+		w1.type(first, "x copy");
+		w1.commit(first);
+		assertEquals(List.of("x", "x copy", "y", "z"), names(_step, ITEMS));
+
+		TLObject second = w1.copy(_y);
+		w1.type(second, "y copy");
+		newItemIn(_step, 0, "front");
+		newItemIn(_step, 5, "back");
+		delete(_y);
+		w1.commit(second);
+		assertEquals("After the nearest one before it.", List.of("front", "x", "x copy", "y copy", "z", "back"),
+			names(_step, ITEMS));
+
+		TLObject step = w1.copy(_step);
+		w1.type(step, "step copy");
+		w1.commit(step);
+		assertEquals(List.of("step", "step copy"), names(_project, STEPS));
+		assertEquals("The parts are copied.", names(_step, ITEMS),
+			names((TLObject) ((List<?>) _project.tValueByName(STEPS)).get(1), ITEMS));
+		_log.assertNoErrorLogged("");
+	}
+
+	/**
+	 * When everything before the copied row is deleted, and the row itself, the copy is entered before
+	 * the next one that is left.
+	 */
+	public void testTreeCopyBeforeTheRemaining() throws Exception {
+		Window w1 = new Window(childTable(ITEMS), projectChannel(_project));
+		TLObject copy = w1.copy(_x);
+		w1.type(copy, "x copy");
+		delete(_x);
+		w1.commit(copy);
+		assertEquals(List.of("x copy", "y", "z"), names(_step, ITEMS));
+	}
+
+	/**
+	 * Two sessions add a child to the same parent: both are stored, in the order they are saved.
+	 */
+	public void testTreeChildrenOfTwoSessions() throws Exception {
+		Window w1 = new Window(childTable(ITEMS), projectChannel(_project));
+		Window w2 = new Window(childTable(ITEMS), projectChannel(_project));
+		w1._table.attach();
+		w2._table.attach();
+		w1.click(_step);
+		w2.click(_step);
+		TLObject one = w1.add();
+		w1.type(one, "one");
+		TLObject two = w2.add();
+		w2.type(two, "two");
+
+		w2.commit(two);
+		w1.nextRequest();
+		assertSame("The row stays edited.", one, w1.edit().editedRow());
+		w1.commit(one);
+		assertEquals(List.of("x", "y", "z", "two", "one"), names(_step, ITEMS));
+		assertEquals(List.of(), w1._messages.shown());
+		assertEquals(List.of(), w2._messages.shown());
+	}
+
+	/**
+	 * A lock someone else holds on the parent neither refuses a new child nor makes the parent
+	 * read-only: the child is no input in the parent.
+	 */
+	public void testTreeChildOfLockedParent() throws Exception {
+		Window w1 = new Window(childTable(ITEMS), projectChannel(_project));
+		w1.click(_step);
+		Window w2 = new Window(childTable(ITEMS), projectChannel(_project));
+		w2.click(_step);
+		w2.type(_step, "renamed");
+		TestFormLocking.assertLocked(_step);
+
+		TLObject item = w1.add();
+		assertFalse(w1.isReadOnly(_step));
+		w1.type(item, "new item");
+		w1.commit(item);
+		w2.commit(_step);
+		assertEquals("renamed", name(_step));
+		assertEquals(List.of("x", "y", "z", "new item"), names(_step, ITEMS));
+		assertEquals(List.of(), w1._messages.shown());
+	}
+
+	/**
+	 * When the parent is deleted before the save, the new child cannot be saved any more: nothing is
+	 * stored, and the user is told.
+	 */
+	public void testTreeParentDeletedBeforeSave() throws Exception {
+		TLObject other = newStep("other");
+		TLObject second = newStep("second");
+		int count = allItems().size();
+		for (TLObject parent : List.of(other, second)) {
+			Window w1 = new Window(childTable(ITEMS), projectChannel(_project));
+			if (parent == second) {
+				// Displayed, the table notices the deletion itself.
+				w1._table.attach();
+			}
+			w1.click(parent);
+			TLObject item = w1.add();
+			w1.type(item, "lost");
+			delete(parent);
+			w1.interaction(() -> w1.edit().saveEditedRow());
+
+			assertEquals(List.of(inputLost()), w1._messages.shown());
+			assertNull(w1.edit().editedRow());
+			assertEquals("Nothing is created.", count, allItems().size());
+		}
+		_log.assertNoErrorLogged("");
+	}
+
+	/**
+	 * A single-valued composition that got a value since the child was added is not overwritten: the
+	 * save is refused, and the child stays in the edit.
+	 */
+	public void testTreeChildInSingleValuedReference() throws Exception {
+		Window w1 = new Window(childTable(MAIN_ITEM), projectChannel(_project));
+		int count = allItems().size();
+		w1.click(_step);
+		TLObject added = w1.add();
+		w1.type(added, "main");
+		TLObject other = newPartOf(_step, "other");
+		assertRefused(com.top_logic.layout.view.I18NConstants.ERROR_ROW_REFERENCE_HAS_VALUE__REFERENCE_CONTAINER,
+			() -> w1.interaction(() -> w1.edit().saveEditedRow()));
+		assertSame(other, _step.tValueByName(MAIN_ITEM));
+		assertEquals("The object is not created without its entry.", count + 1, allItems().size());
+		assertSame(added, w1.edit().editedRow());
+		assertEquals("main", added.tValueByName(NAME));
+
+		delete(other);
+		w1.commit(added);
+		assertEquals("main", name((TLObject) _step.tValueByName(MAIN_ITEM)));
+
+		w1.click(_step);
+		assertRefused(com.top_logic.layout.view.I18NConstants.ERROR_ROW_REFERENCE_HAS_VALUE__REFERENCE_CONTAINER,
+			() -> w1.interaction(() -> w1._table.addRow()));
+		assertNull("No row is added that could not be saved.", w1.edit().editedRow());
+		assertEquals(Set.of(_step), w1.selected());
+		w1.type(_step, "step 1");
+		w1.commit(_step);
+		assertEquals("main", name((TLObject) _step.tValueByName(MAIN_ITEM)));
+		assertEquals(count + 1, allItems().size());
+	}
+
+	/**
+	 * A parent that takes no new child any more refuses the save: nothing is stored, and the child stays
+	 * in the edit.
+	 */
+	public void testTreeChildRefused() throws Exception {
+		String projectName = name(_project);
+		becomeUser(_root);
+		Window w1 = new Window(childTable(ITEMS), projectChannel(_project));
+		TLObject added = w1.add();
+		w1.type(added, "added");
+		rename(_project, COMPLETED);
+		assertVetoed("The project is completed.", () -> w1.interaction(() -> w1.edit().saveEditedRow()));
+		assertEquals(List.of("step"), names(_project, STEPS));
+		assertSame(added, w1.edit().editedRow());
+		assertEquals("added", added.tValueByName(NAME));
+
+		rename(_project, projectName);
+		w1.commit(added);
+		assertEquals(List.of("step", "added"), names(_project, STEPS));
+	}
+
+	/**
+	 * A new child given up is neither stored nor left in the buffer of its parent, also when the parent
+	 * is edited in the same interaction, before the rows are read anew.
+	 */
+	public void testTreeChildDiscarded() throws Exception {
+		Window w1 = new Window(childTable(ITEMS), projectChannel(_project));
+		int count = allItems().size();
+		w1.click(_step);
+		TLObject given = w1.add();
+		w1.type(given, "given up");
+		w1.discard(given);
+		assertEquals(List.of(_x, _y, _z), w1.row(_step).tValueByName(ITEMS));
+		w1.type(_step, "step 1");
+		w1.commit(_step);
+		assertEquals(Set.of(_step), w1.selected());
+		TLObject next = w1.add();
+		w1.type(next, "next");
+		w1.commit(next);
+		assertEquals(List.of("x", "y", "z", "next"), names(_step, ITEMS));
+
+		w1.click(_step);
+		TLObject again = w1.add();
+		w1.type(again, "given up");
+		FieldModel cell = w1.nameCell(w1.row(_step));
+		w1.interaction(() -> {
+			w1.edit().discardEditedRow();
+			cell.setValue("step 2");
+		});
+		w1.commit(_step);
+		assertEquals("step 2", name(_step));
+		assertEquals(List.of("x", "y", "z", "next"), names(_step, ITEMS));
+		assertEquals(count + 1, allItems().size());
+	}
+
+	/**
+	 * A parent edited in the interaction that saves its new child does not write the list it held with
+	 * the child: the child is stored once, and a child added by someone else stays.
+	 */
+	public void testTreeParentEditedAfterChild() throws Exception {
+		Window w1 = new Window(childTable(ITEMS, "ALL"), projectChannel(_project));
+		int count = allItems().size();
+		w1.click(_step);
+		TLObject child = w1.add();
+		w1.type(child, "child");
+		newItemIn(_step, 0, "front");
+		FieldModel cell = w1.nameCell(w1.row(_step));
+		w1.interaction(() -> cell.setValue("step 1"));
+		assertEquals(List.of("front", "x", "y", "z", "child"), names(_step, ITEMS));
+		assertSame(w1.row(_step), w1.edit().editedRow());
+
+		w1.commit(_step);
+		assertEquals("step 1", name(_step));
+		assertEquals(List.of("front", "x", "y", "z", "child"), names(_step, ITEMS));
+		assertEquals(count + 2, allItems().size());
+		_log.assertNoErrorLogged("");
+	}
+
+	/**
+	 * Adding a child to a new row saves that row first; the child is stored in the object the row was
+	 * stored as.
+	 */
+	public void testTreeChildOfNewRow() throws Exception {
+		Window w1 = new Window(childTable(ITEMS), projectChannel(_project));
+		TLObject step = w1.add();
+		w1.type(step, "new step");
+		TLObject child = w1.add();
+		w1.type(child, "child");
+		w1.commit(child);
+		assertEquals(List.of("step", "new step"), names(_project, STEPS));
+		assertEquals(List.of("child"),
+			names((TLObject) ((List<?>) _project.tValueByName(STEPS)).get(1), ITEMS));
+		_log.assertNoErrorLogged("");
+	}
+
+	/**
+	 * A new child moved to another parent before the save is stored there alone; when that parent is
+	 * deleted, the input is lost.
+	 */
+	public void testTreeChildMovedBeforeSave() throws Exception {
+		TLObject other = newStep("other");
+		for (boolean deleted : new boolean[] { false, true }) {
+			int count = allItems().size();
+			Window w1 = new Window(childTable(ITEMS), projectChannel(_project));
+			w1.click(_step);
+			TLObject child = w1.add();
+			w1.type(child, "moved");
+			w1.interaction(() -> {
+				w1.row(_step).tUpdateByName(ITEMS, List.of(_x, _y, _z));
+				w1.row(other).tUpdateByName(ITEMS, List.of(child));
+			});
+			assertSame(child, w1.edit().editedRow());
+			if (deleted) {
+				delete(other);
+				count--;
+				w1.interaction(() -> w1.edit().saveEditedRow());
+				assertEquals(List.of(inputLost()), w1._messages.shown());
+				assertEquals(count, allItems().size());
+			} else {
+				w1.interaction(() -> w1.edit().saveEditedRow());
+				assertEquals(List.of("moved"), names(other, ITEMS));
+				assertEquals(count + 1, allItems().size());
+			}
+			assertEquals(List.of("x", "y", "z"), names(_step, ITEMS));
+			assertNull(w1.edit().editedRow());
+		}
+		_log.assertNoErrorLogged("");
+	}
+
+	/**
+	 * An insert function writing a reference that is no composition: the child is created on its own
+	 * and entered there.
+	 */
+	public void testTreeChildInPlainReference() throws Exception {
+		TLObject reviewed = newObject(qualified(SPEC), "reviewed");
+		String reference = "`" + qualified(PROJECT) + "#" + REVIEWED_DELIVERABLES + "`";
+		Window w1 = new Window(
+			treeTable("if($node.instanceOf(`" + qualified(PROJECT) + "`), $node.get(" + reference + "), [])", SPEC, "",
+				"<add-child create-type=\"`" + qualified(SPEC) + "`\" insert=\"$parent.add(" + reference
+					+ ", $child)\"/>"),
+			projectChannel(_project));
+		TLObject added = w1.add();
+		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+			_project.tAddByName(REVIEWED_DELIVERABLES, reviewed);
+			tx.commit();
+		}
+		w1.commit(added);
+		Collection<?> values = (Collection<?>) _project.tValueByName(REVIEWED_DELIVERABLES);
+		assertEquals(2, values.size());
+		assertTrue(values.contains(reviewed));
+		for (Object value : values) {
+			assertNull(((TLObject) value).tContainer());
+		}
+	}
+
+	/**
+	 * Every value the insert function writes into the parent beside entering the child is stored with
+	 * the child, under the lock of the parent; a value someone else has stored there stays.
+	 */
+	public void testTreeInsertWritesParent() throws Exception {
+		TLObject other = newStep("other");
+		Window w1 = new Window(childTableWriting(WRITE_NOTE + "; $parent.set(" + step(PREDECESSOR) + ", $project.get(`"
+			+ qualified(PROJECT) + "#" + STEPS + "`).lastElement())"),
+			projectChannel(_project));
+		w1.click(_step);
+		TLObject child = w1.add();
+		assertSame("The parent is no edited row.", child, w1.edit().editedRow());
+		TestFormLocking.assertLocked(_step);
+		assertEquals("noted", w1.row(_step).tValueByName(NOTE));
+		w1.type(child, "child");
+		assertNull("Stored with the child.", _step.tValueByName(NOTE));
+		newItemIn(_step, 0, "front");
+		set(_step, SECRET, "changed");
+
+		w1.commit(child);
+		assertEquals("noted", _step.tValueByName(NOTE));
+		assertEquals(other, _step.tValueByName(PREDECESSOR));
+		assertEquals("changed", _step.tValueByName(SECRET));
+		assertEquals(List.of("front", "x", "y", "z", "child"), names(_step, ITEMS));
+		TestFormLocking.assertNotLocked(_step);
+		assertEquals(List.of(), w1._messages.shown());
+		_log.assertNoErrorLogged("");
+	}
+
+	/**
+	 * Discarding the child takes the values written with it back, and releases the lock of the parent.
+	 */
+	public void testTreeInsertDiscarded() throws Exception {
+		Window w1 = new Window(childTableWriting(WRITE_NOTE), projectChannel(_project));
+		w1.click(_step);
+		TLObject child = w1.add();
+		w1.type(child, "child");
+		FieldModel cell = w1.nameCell(w1.row(_step));
+		w1.interaction(() -> {
+			w1.edit().discardEditedRow();
+			TestFormLocking.assertNotLocked(_step);
+			assertNull(w1.row(_step).tValueByName(NOTE));
+			// Before the rows are read anew: saving the parent must not write the values.
+			cell.setValue("step 1");
+		});
+		w1.commit(_step);
+		assertEquals("step 1", name(_step));
+		assertNull(_step.tValueByName(NOTE));
+		assertEquals(List.of("x", "y", "z"), names(_step, ITEMS));
+		TestFormLocking.assertNotLocked(_step);
+	}
+
+	/**
+	 * A child whose insert function changes more of the parent than its children is not added while
+	 * someone else holds the lock of the parent: the user is told, and nothing of the child is left.
+	 */
+	public void testTreeInsertIntoLockedParent() throws Exception {
+		Window w1 = new Window(childTableWriting(WRITE_NOTE), projectChannel(_project));
+		w1.click(_step);
+		Window w2 = new Window(childTableWriting(WRITE_NOTE), projectChannel(_project));
+		w2.click(_step);
+		w2.type(_step, "renamed");
+
+		int rows = w1._table.session().currentRows().size();
+		w1.interaction(() -> assertNull(w1._table.addRow()));
+		assertLocked(w1, rows);
+		w1.interaction(() -> assertNull("The copy of an item is inserted the same way.",
+			w1._table.copyRow(w1.row(_x))));
+		assertLocked(w1, rows);
+
+		w2.commit(_step);
+		w1.nextRequest();
+		w1.click(_step);
+		TLObject child = w1.add();
+		w1.type(child, "child");
+		w1.commit(child);
+		assertEquals("renamed", name(_step));
+		assertEquals("noted", _step.tValueByName(NOTE));
+		assertEquals(List.of("x", "y", "z", "child"), names(_step, ITEMS));
+	}
+
+	private void assertLocked(Window window, int rows) {
+		assertEquals(TestFormLocking.lockConflictInfo(com.top_logic.layout.view.I18NConstants.ROW_NOT_ADDED, _step),
+			window._messages.shown().get(window._messages.shown().size() - 1));
+		assertNull(window.edit().editedRow());
+		assertEquals(rows, window._table.session().currentRows().size());
+		assertNull(window.row(_step).tValueByName(NOTE));
+		assertEquals(List.of(_x, _y, _z), window.row(_step).tValueByName(ITEMS));
+		assertEquals(Set.of(_step), window.selected());
+	}
+
+	/**
+	 * A child whose insert function writes a value of the parent the user may not write is not added. A
+	 * right lost later refuses the save, which stores nothing.
+	 */
+	public void testTreeInsertWithoutRight() throws Exception {
+		becomeUser(_responsible);
+		Window w1 = new Window(childTableWriting("$parent.set(" + step(SECRET) + ", 'x')"), projectChannel(_project));
+		w1.click(_step);
+		try {
+			w1.interaction(() -> w1._table.addRow());
+			fail("The user may not write the value.");
+		} catch (TopLogicException expected) {
+			// The missing right.
+		}
+		assertNull(w1.edit().editedRow());
+		assertNull(w1.row(_step).tValueByName(SECRET));
+		TestFormLocking.assertNotLocked(_step);
+
+		Window w2 = new Window(childTableWriting(WRITE_NOTE), projectChannel(_project));
+		w2.click(_step);
+		TLObject child = w2.add();
+		w2.type(child, "child");
+		set(_project, RESPONSIBLE, null);
+		try {
+			w2.interaction(() -> w2.edit().saveEditedRow());
+			fail("The user may not save any more.");
+		} catch (TopLogicException expected) {
+			assertNull(_step.tValueByName(NOTE));
+			assertEquals(List.of("x", "y", "z"), names(_step, ITEMS));
+		}
+	}
+
+	/**
+	 * A new child dropped because a commit takes the right to create it takes the values written with it
+	 * along: a later edit of the parent does not store them.
+	 */
+	public void testTreeInsertDroppedByCommit() throws Exception {
+		becomeUser(_responsible);
+		Window w1 = new Window(childTable(ITEMS, "ALL", WRITE_NOTE), projectChannel(_project));
+		w1._table.attach();
+		w1.click(_step);
+		TLObject child = w1.add();
+		w1.type(child, "child");
+		TestFormLocking.assertLocked(_step);
+		set(_project, RESPONSIBLE, null);
+		w1.nextRequest();
+		assertNull(w1.edit().editedRow());
+		TestFormLocking.assertNotLocked(_step);
+
+		set(_project, RESPONSIBLE, _responsible);
+		w1.nextRequest();
+		w1.type(_step, "step 1");
+		w1.commit(_step);
+		assertEquals("step 1", name(_step));
+		assertNull(_step.tValueByName(NOTE));
+		assertEquals(List.of("x", "y", "z"), names(_step, ITEMS));
+
+		// A right that holds in the parent only.
+		TLObject own = newOwnProject("own");
+		Window w2 = new Window(projectTable(TASKS, TASK), projectChannel(own));
+		w2._table.attach();
+		TLObject task = w2.add();
+		w2.type(task, "task");
+		w2.nextRequest();
+		assertSame(task, w2.edit().editedRow());
+		rename(own, COMPLETED);
+		w2.nextRequest();
+		assertNull(w2.edit().editedRow());
+		_log.assertNoErrorLogged("");
+	}
+
+	/**
+	 * A value of the parent that violates a constraint is not stored with the child: the save is
+	 * refused, as the save of the parent would be.
+	 */
+	public void testTreeInsertViolatingConstraint() throws Exception {
+		set(_step, "state", "mandatory");
+		set(_step, "remark", "remark");
+		Window w1 = new Window(childTableWriting("$parent.set(" + step("remark") + ", null)"),
+			projectChannel(_project));
+		w1.click(_step);
+		TLObject child = w1.add();
+		w1.type(child, "child");
+		try {
+			w1.interaction(() -> w1.edit().saveEditedRow());
+			fail("The remark is mandatory.");
+		} catch (TopLogicException expected) {
+			assertEquals("remark", _step.tValueByName("remark"));
+			assertEquals(List.of("x", "y", "z"), names(_step, ITEMS));
+			assertSame(child, w1.edit().editedRow());
+		}
+	}
+
+	/**
+	 * A failing insert function leaves neither a row nor a value.
+	 */
+	public void testTreeInsertFailing() throws Exception {
+		Window w1 = new Window(childTableWriting(WRITE_NOTE + "; throw('failed')"), projectChannel(_project));
+		w1.click(_step);
+		int rows = w1._table.session().currentRows().size();
+		try {
+			w1.interaction(() -> w1._table.addRow());
+			fail("The insert function fails.");
+		} catch (RuntimeException expected) {
+			assertEquals(rows, w1._table.session().currentRows().size());
+			assertNull(w1.row(_step).tValueByName(NOTE));
+			assertEquals(List.of(_x, _y, _z), w1.row(_step).tValueByName(ITEMS));
+		}
+	}
+
+	/**
+	 * An input in the parent replacing a value the insert function has written there is an edit of the
+	 * parent, not a part of the child saved before.
+	 */
+	public void testTreeInsertedValueOverwritten() throws Exception {
+		Window w1 = new Window(childTableWriting("$parent.set(" + step(NAME) + ", 'by insert')"), projectChannel(_project));
+		w1.click(_step);
+		TLObject child = w1.add();
+		w1.type(child, "child");
+		FieldModel cell = w1.nameCell(w1.row(_step));
+		w1.interaction(() -> cell.setValue("by user"));
+		assertEquals("by insert", name(_step));
+		assertEquals(List.of("x", "y", "z", "child"), names(_step, ITEMS));
+		assertSame(w1.row(_step), w1.edit().editedRow());
+		TestFormLocking.assertLocked(_step);
+		w1.commit(_step);
+		assertEquals("by user", name(_step));
+		assertEquals(List.of("x", "y", "z", "child"), names(_step, ITEMS));
+		TestFormLocking.assertNotLocked(_step);
+	}
+
+	/**
+	 * A new child is offered by the right to create it in the parent: not by the right to create the
+	 * type at all, which alone neither offers nor denies it.
+	 */
+	public void testTreeChildOfferedByPlace() throws Exception {
+		TLObject own = newOwnProject("own");
+		becomeUser(_responsible);
+
+		Window inParentOnly = new Window(projectTable(TASKS, TASK), projectChannel(own));
+		assertTrue(inParentOnly._table.getAddRowCommand().isExecutable());
+		TLObject task = inParentOnly.add();
+		inParentOnly.type(task, "task");
+		inParentOnly.commit(task);
+		assertEquals(List.of("task"), names(own, TASKS));
+		TLObject copy = inParentOnly.copy((TLObject) ((List<?>) own.tValueByName(TASKS)).get(0));
+		inParentOnly.type(copy, "copy");
+		inParentOnly.commit(copy);
+		assertEquals(List.of("task", "copy"), names(own, TASKS));
+
+		// Creating a step without a container is not restricted.
+		Window globallyOnly = new Window(projectTable(STEPS, STEP), projectChannel(_otherProject));
+		assertEquals(List.of(), globallyOnly._table.createTypes());
+		assertFalse(globallyOnly._table.getAddRowCommand().isExecutable());
+		assertNull(globallyOnly._table.addRow());
+
+		Window both = new Window(projectTable(STEPS, STEP), projectChannel(own));
+		TLObject step = both.add();
+		both.type(step, "step");
+		both.commit(step);
+		assertEquals(List.of("step"), names(own, STEPS));
+
+		// Offered for the items of the step, but put into a composition the user may not write.
+		Window elsewhere = new Window(childTable(LOCKED_ITEMS), projectChannel(_project));
+		elsewhere.click(_step);
+		int rows = elsewhere._table.session().currentRows().size();
+		assertRefused(com.top_logic.element.model.copy.I18NConstants.ERROR_PERSIST_PERMISSION_DENIED__TYPE,
+			() -> elsewhere.interaction(() -> elsewhere._table.addRow()));
+		assertEquals("Refused before anything is entered.", rows, elsewhere._table.session().currentRows().size());
+
+		Window nowhere = new Window(projectTable("deliverables", "Plan"), projectChannel(own));
+		assertEquals(List.of(), nowhere._table.createTypes());
+		assertNull(nowhere._table.addRow());
+	}
+
+	/** A tree table of the values of a composition of a project, adding objects of the given type. */
+	private static TreeTableElement projectTable(String composition, String type) throws ConfigurationException {
+		String reference = "`" + qualified(PROJECT) + "#" + composition + "`";
+		return treeTable("if($node.instanceOf(`" + qualified(PROJECT) + "`), $node.get(" + reference + "), [])", type,
+			"", "<add-child create-type=\"`" + qualified(type) + "`\" insert=\"$parent.add(" + reference
+				+ ", $child)\"/>");
+	}
+
+	/**
+	 * A new child moved to another parent keeps its input when the parent it was added to is deleted,
+	 * and is stored where it is.
+	 */
+	public void testTreeMovedChildSurvivesFormerParent() throws Exception {
+		TLObject other = newStep("other");
+		for (boolean displayed : new boolean[] { false, true }) {
+			TLObject former = newStep("former");
+			Window w1 = new Window(childTable(ITEMS), projectChannel(_project));
+			if (displayed) {
+				w1._table.attach();
+			}
+			w1.click(former);
+			TLObject child = w1.add();
+			w1.type(child, "moved");
+			w1.interaction(() -> {
+				w1.row(former).tUpdateByName(ITEMS, List.of());
+				w1.row(other).tUpdateByName(ITEMS, List.of(child));
+			});
+			assertEquals(other, ((TLObjectOverlay) child.tContainer()).getBase());
+			delete(former);
+			w1.nextRequest();
+			assertSame(child, w1.edit().editedRow());
+			assertEquals("moved", child.tValueByName(NAME));
+
+			w1.interaction(() -> w1.edit().saveEditedRow());
+			assertEquals(List.of(), w1._messages.shown());
+			assertEquals(List.of("moved"), names(other, ITEMS));
+			delete((TLObject) ((List<?>) other.tValueByName(ITEMS)).get(0));
+		}
+		_log.assertNoErrorLogged("");
+	}
+
+	/**
+	 * A copy of the last child is entered directly after it, also when others have added children at the
+	 * end meanwhile; without its source, after the nearest child before it.
+	 */
+	public void testTreeCopyOfLastChild() throws Exception {
+		Window w1 = new Window(childTable(ITEMS), projectChannel(_project));
+		TLObject copy = w1.copy(_z);
+		w1.type(copy, "z copy");
+		newItemIn(_step, 3, "back");
+		w1.commit(copy);
+		assertEquals(List.of("x", "y", "z", "z copy", "back"), names(_step, ITEMS));
+
+		TLObject back = (TLObject) ((List<?>) _step.tValueByName(ITEMS)).get(4);
+		TLObject second = w1.copy(back);
+		w1.type(second, "back copy");
+		newItemIn(_step, 5, "end");
+		delete(back);
+		w1.commit(second);
+		assertEquals(List.of("x", "y", "z", "z copy", "back copy", "end"), names(_step, ITEMS));
+
+		w1.click(_step);
+		TLObject added = w1.add();
+		w1.type(added, "added");
+		newItemIn(_step, 6, "later end");
+		w1.commit(added);
+		assertEquals("A new child goes to the end.",
+			List.of("x", "y", "z", "z copy", "back copy", "end", "later end", "added"), names(_step, ITEMS));
+	}
+
+	/**
+	 * In an ordered reference that is no composition, a copy is stored directly after its source as well;
+	 * where the insert function has put it between others, it stays there.
+	 */
+	public void testTreeCopyInOrderedReference() throws Exception {
+		set(_step, FOCUS_ITEMS, List.of(_x, _y, _z));
+		Window w1 = new Window(insertingTable(FOCUS_ITEMS, "$parent.add(" + step(FOCUS_ITEMS) + ", $child)"),
+			stepRoot());
+		TLObject copy = w1.copy(_x);
+		assertEquals(1, w1.rowIndex(copy));
+		w1.type(copy, "x copy");
+		insert(_step, FOCUS_ITEMS, 1, "other");
+		w1.commit(copy);
+		assertEquals(List.of("x", "x copy", "other", "y", "z"), names(_step, FOCUS_ITEMS));
+
+		for (String reference : List.of(ITEMS, FOCUS_ITEMS)) {
+			set(_step, reference, List.of(_x, _y, _z));
+			Window w2 =
+				new Window(insertingTable(reference, "$parent.add(" + step(reference) + ", 1, $child)"), stepRoot());
+			TLObject second = w2.copy(_z);
+			assertEquals(1, w2.rowIndex(second));
+			w2.type(second, "second");
+			w2.commit(second);
+			assertEquals("The function has chosen the place.", List.of("x", "second", "y", "z"),
+				names(_step, reference));
+		}
+		_log.assertNoErrorLogged("");
+	}
+
+	/**
+	 * An insert function that takes a sibling out and reverses the others: both is stored with the child,
+	 * under the lock of the parent, and what others have added stays. A sibling taken out of a
+	 * composition is deleted, one of another reference is not.
+	 */
+	public void testTreeInsertChangesSiblings() throws Exception {
+		for (String reference : List.of(ITEMS, FOCUS_ITEMS)) {
+			TLObject removed = newObject(qualified(ITEM), "removed");
+			set(_step, reference, List.of(removed, _x, _y, _z));
+			Window w1 = new Window(insertingTable(reference, CHANGE_SIBLINGS.formatted(step(reference))), stepRoot());
+			TLObject child = w1.add();
+			assertEquals(0, w1.rowIndex(child));
+			TestFormLocking.assertLocked(_step);
+			w1.type(child, "child");
+			insert(_step, reference, 2, "other");
+			assertEquals("Stored with the child.", List.of("removed", "x", "other", "y", "z"), names(_step, reference));
+
+			w1.commit(child);
+			assertEquals(List.of("child", "z", "other", "y", "x"), names(_step, reference));
+			assertEquals(!reference.equals(ITEMS), removed.tValid());
+			TestFormLocking.assertNotLocked(_step);
+			assertEquals(List.of(), w1._messages.shown());
+			w1.nextRequest();
+			assertEquals(5, w1._table.session().currentRows().size());
+		}
+		_log.assertNoErrorLogged("");
+	}
+
+	/** Discarding the child leaves the siblings as they are stored. */
+	public void testTreeInsertChangingSiblingsDiscarded() throws Exception {
+		Window w1 = new Window(insertingTable(ITEMS, CHANGE_SIBLINGS.formatted(step(ITEMS))), stepRoot());
+		TLObject child = w1.add();
+		w1.type(child, "child");
+		w1.discard(child);
+		assertEquals(List.of(_x, _y, _z), _step.tValueByName(ITEMS));
+		assertEquals(0, w1.rowIndex(w1.row(_x)));
+		assertEquals(2, w1.rowIndex(w1.row(_z)));
+		TestFormLocking.assertNotLocked(_step);
+	}
+
+	/**
+	 * While someone else holds the lock of the parent, a child whose insert function changes its siblings
+	 * is not added; one that is merely entered between them is.
+	 */
+	public void testTreeInsertChangingSiblingsOfLockedParent() throws Exception {
+		Window w1 = new Window(insertingTable(ITEMS, CHANGE_SIBLINGS.formatted(step(ITEMS))), stepRoot());
+		Window adding = new Window(insertingTable(ITEMS, "$parent.set(" + step(ITEMS) + ", concat($child, $parent.get("
+			+ step(ITEMS) + ")))"), stepRoot());
+		Window w2 = new Window(childTable(ITEMS), projectChannel(_project));
+		w2.click(_step);
+		w2.type(_step, "renamed");
+
+		w1.interaction(() -> assertNull(w1._table.addRow()));
+		assertEquals(
+			List.of(TestFormLocking.lockConflictInfo(com.top_logic.layout.view.I18NConstants.ROW_NOT_ADDED, _step)),
+			w1._messages.shown());
+		assertEquals(3, w1._table.session().currentRows().size());
+
+		TLObject child = adding.add();
+		adding.type(child, "child");
+		adding.commit(child);
+		assertEquals(List.of("child", "x", "y", "z"), names(_step, ITEMS));
+		assertEquals(List.of(), adding._messages.shown());
+	}
+
+	/**
+	 * A script does not find a sibling the user may not discover: writing the list it has read keeps that
+	 * sibling, and is no change of the siblings.
+	 */
+	public void testTreeInsertBesideHiddenSibling() throws Exception {
+		TLObject foreign = newObject(qualified(STEP), "foreign");
+		insert(foreign, ITEMS, 0, "hidden");
+		TLObject hidden = (TLObject) ((List<?>) foreign.tValueByName(ITEMS)).get(0);
+		set(_otherProject, STEPS, List.of(foreign));
+		set(_step, FOCUS_ITEMS, List.of(hidden, _x));
+		becomeUser(_responsible);
+		Window w1 = new Window(insertingTable(FOCUS_ITEMS, "$parent.set(" + step(FOCUS_ITEMS) + ", concat($parent.get("
+			+ step(FOCUS_ITEMS) + "), $child))"), stepRoot());
+		TLObject child = w1.add();
+		TestFormLocking.assertNotLocked(_step);
+		w1.type(child, "child");
+		w1.commit(child);
+		assertEquals(List.of("hidden", "x", "child"), names(_step, FOCUS_ITEMS));
+	}
+
+	/**
+	 * A sibling of a composition is taken out only by a user who may delete it, as by a form.
+	 */
+	public void testTreeInsertRemovingSiblingWithoutRight() throws Exception {
+		TLObject report = newPart(_project, REPORTS, REPORT);
+		becomeUser(_responsible);
+		String reports = "`" + qualified(PROJECT) + "#" + REPORTS + "`";
+		Window w1 = new Window(treeTable("if($node.instanceOf(`" + qualified(PROJECT) + "`), $node.get(" + reports
+			+ "), [])", REPORT, "", "<add-child create-type=\"`" + qualified(REPORT) + "`\" insert=\"$parent.set("
+			+ reports + ", [$child])\"/>"), projectChannel(_project));
+		assertRefused(DELETE_PERMISSION_DENIED__OBJECT, () -> w1.interaction(() -> w1._table.addRow()));
+		assertEquals(1, w1._table.session().currentRows().size());
+		assertEquals(List.of(report), _project.tValueByName(REPORTS));
+		TestFormLocking.assertNotLocked(_project);
+	}
+
+	/**
+	 * Siblings an insert function moves into the new child are parts of the child after the save.
+	 */
+	public void testTreeInsertMovingSiblingsIntoChild() throws Exception {
+		TLObject other = newStep("other");
+		String steps = "`" + qualified(PROJECT) + "#" + STEPS + "`";
+		Window w1 = new Window(treeTable("if($node.instanceOf(`" + qualified(PROJECT) + "`), $node.get(" + steps
+			+ "), [])", STEP, "", "<add-child create-type=\"`" + qualified(STEP) + "`\" insert=\"{ siblings = $parent.get("
+			+ steps + "); $parent.set(" + steps + ", [$child]); $child.set(" + step(SUBSTEPS)
+			+ ", $siblings) }\"/>"), projectChannel(_project));
+		TLObject child = w1.add();
+		w1.type(child, "group");
+		w1.commit(child);
+		assertEquals(List.of("group"), names(_project, STEPS));
+		TLObject group = (TLObject) ((List<?>) _project.tValueByName(STEPS)).get(0);
+		assertEquals(List.of(_step, other), group.tValueByName(SUBSTEPS));
+		assertSame(group, _step.tContainer());
+		_log.assertNoErrorLogged("");
+	}
+
+	/**
+	 * What a value listener of the new child changes in the parent after the child was added is stored with
+	 * the child, under the lock of the parent: a sibling taken out, a new order, another value. What others
+	 * have added since stays, also when the listener writes a second time.
+	 */
+	public void testTreeListenerChangesParent() throws Exception {
+		Window w1 = new Window(childTable(ITEMS), projectChannel(_project));
+		int steps = names(_project, STEPS).size();
+		w1.click(_step);
+		TLObject child = w1.add();
+		w1.type(child, "child");
+		TestFormLocking.assertNotLocked(_step);
+		insert(_step, ITEMS, 1, "early");
+		act(w1, child, "change");
+		assertSame("The child stays edited.", child, w1.edit().editedRow());
+		TestFormLocking.assertLocked(_step);
+		insert(_step, ITEMS, 0, "late");
+		act(w1, child, "note");
+		assertSame(child, w1.edit().editedRow());
+		assertEquals("noted", w1.row(_step).tValueByName(NOTE));
+		assertNull("Stored with the child.", _step.tValueByName(NOTE));
+		assertEquals(List.of("late", "x", "early", "y", "z"), names(_step, ITEMS));
+
+		w1.commit(child);
+		assertEquals(List.of("late", "child", "z", "early", "x"), names(_step, ITEMS));
+		assertFalse("Taken out of a composition.", _y.tValid());
+		assertEquals("noted", _step.tValueByName(NOTE));
+		assertEquals(steps, names(_project, STEPS).size());
+		TestFormLocking.assertNotLocked(_step);
+		assertNull(w1.edit().editedRow());
+		assertEquals(List.of(), w1._messages.shown());
+		_log.assertNoErrorLogged("");
+	}
+
+	/**
+	 * Siblings put back into their stored order are no change of the parent any more: the new child is
+	 * entered, and an order others have stored meanwhile stays.
+	 */
+	public void testTreeListenerRestoresSiblings() throws Exception {
+		Window w1 = new Window(childTable(ITEMS), projectChannel(_project));
+		w1.click(_step);
+		TLObject child = w1.add();
+		w1.type(child, "child");
+		act(w1, child, "restore");
+		w1.interaction(() -> child.tUpdateByName(ACTION, null));
+		act(w1, child, "restore");
+		set(_step, ITEMS, List.of(_y, _x, _z));
+		w1.commit(child);
+		assertEquals(List.of("y", "x", "z", "child"), names(_step, ITEMS));
+	}
+
+	/** Discarding the child takes back what its value listener has changed in the parent. */
+	public void testTreeListenerDiscarded() throws Exception {
+		Window w1 = new Window(childTable(ITEMS), projectChannel(_project));
+		w1.click(_step);
+		TLObject child = w1.add();
+		act(w1, child, "change");
+		act(w1, child, "note");
+		FieldModel cell = w1.nameCell(w1.row(_step));
+		w1.interaction(() -> {
+			w1.edit().discardEditedRow();
+			TestFormLocking.assertNotLocked(_step);
+			assertNull(w1.row(_step).tValueByName(NOTE));
+			assertEquals(List.of(_x, _y, _z), w1.row(_step).tValueByName(ITEMS));
+			cell.setValue("step 1");
+		});
+		w1.commit(_step);
+		assertEquals("step 1", name(_step));
+		assertNull(_step.tValueByName(NOTE));
+		assertEquals(List.of(_x, _y, _z), _step.tValueByName(ITEMS));
+		_log.assertNoErrorLogged("");
+	}
+
+	/**
+	 * While someone else holds the lock of the parent, a change of the parent by a value listener of the
+	 * child is taken back and the user is told; the child, its input and its position stay. A listener that
+	 * merely moves the child needs no lock.
+	 */
+	public void testTreeListenerInLockedParent() throws Exception {
+		Window w1 = new Window(childTable(ITEMS), projectChannel(_project));
+		w1.click(_step);
+		TLObject child = w1.add();
+		w1.type(child, "child");
+		Window w2 = new Window(childTable(ITEMS), projectChannel(_project));
+		w2.click(_step);
+		w2.type(_step, "renamed");
+
+		String locked = TestFormLocking.lockConflictInfo(
+			com.top_logic.layout.view.I18NConstants.CELL_VALUE_NOT_SAVED, _step);
+		act(w1, child, "change");
+		assertEquals(List.of(locked), w1._messages.shown());
+		assertEquals(List.of("x", "y", "z", "child"), names(w1.row(_step), ITEMS));
+		act(w1, child, "note");
+		assertEquals(List.of(locked, locked), w1._messages.shown());
+		assertNull(w1.row(_step).tValueByName(NOTE));
+		assertSame(child, w1.edit().editedRow());
+		assertEquals("child", child.tValueByName(NAME));
+		assertEquals("note", child.tValueByName(ACTION));
+
+		act(w1, child, "first");
+		assertEquals(2, w1._messages.shown().size());
+		w1.commit(child);
+		assertEquals(List.of("child", "x", "y", "z"), names(_step, ITEMS));
+		assertNull(_step.tValueByName(NOTE));
+		w2.commit(_step);
+		assertEquals("renamed", name(_step));
+		_log.assertNoErrorLogged("");
+	}
+
+	/**
+	 * A value listener that writes a value of the parent the user may not write changes nothing there; the
+	 * child stays edited, with its input. A value violating a constraint refuses the save.
+	 */
+	public void testTreeListenerRefused() throws Exception {
+		set(_step, "state", "mandatory");
+		set(_step, "remark", "remark");
+		becomeUser(_responsible);
+		Window w1 = new Window(childTable(ITEMS), projectChannel(_project));
+		w1.click(_step);
+		TLObject child = w1.add();
+		try {
+			act(w1, child, "secret");
+			fail("The user may not write the value.");
+		} catch (TopLogicException expected) {
+			// The missing right.
+		}
+		assertNull(w1.row(_step).tValueByName(SECRET));
+		TestFormLocking.assertNotLocked(_step);
+		assertSame(child, w1.edit().editedRow());
+		assertTrue("The input is not lost silently.", w1.edit().isDirty());
+		w1.type(child, "child");
+
+		act(w1, child, "no remark");
+		try {
+			w1.interaction(() -> w1.edit().saveEditedRow());
+			fail("The remark is mandatory.");
+		} catch (TopLogicException expected) {
+			assertEquals("remark", _step.tValueByName("remark"));
+			assertEquals(List.of("x", "y", "z"), names(_step, ITEMS));
+			assertSame(child, w1.edit().editedRow());
+		}
+	}
+
+	/**
+	 * Code writing the reference that holds the new child changes the siblings like a value listener of the
+	 * child does.
+	 */
+	public void testTreeSiblingsChangedByCode() throws Exception {
+		Window w1 = new Window(childTable(ITEMS), projectChannel(_project));
+		w1.click(_step);
+		TLObject child = w1.add();
+		w1.type(child, "child");
+		insert(_step, ITEMS, 1, "other");
+		w1.interaction(() -> w1.row(_step).tUpdateByName(ITEMS, List.of(_z, child, _x)));
+		TestFormLocking.assertLocked(_step);
+		assertSame(child, w1.edit().editedRow());
+		w1.commit(child);
+		assertEquals(List.of("z", "child", "other", "x"), names(_step, ITEMS));
+		assertFalse(_y.tValid());
+
+		// Refused by a foreign lock.
+		Window w2 = new Window(childTable(ITEMS), projectChannel(_project));
+		w2.click(_step);
+		w1.click(_step);
+		TLObject second = w1.add();
+		w1.type(second, "second");
+		w2.type(_step, "renamed");
+		w1.interaction(() -> w1.row(_step).tUpdateByName(ITEMS, List.of(second)));
+		assertEquals(1, w1._messages.shown().size());
+		assertEquals(List.of("z", "child", "other", "x", "second"), names(w1.row(_step), ITEMS));
+		w1.commit(second);
+		assertEquals(List.of("z", "child", "other", "x", "second"), names(_step, ITEMS));
+	}
+
+	/**
+	 * A value listener of a new top-level child changes the object the tree is built from the same way.
+	 */
+	public void testTreeListenerChangesRoot() throws Exception {
+		Window w1 = new Window(insertingTable(ITEMS, "$parent.add(" + step(ITEMS) + ", $child)"), stepRoot());
+		TLObject child = w1.add();
+		w1.type(child, "child");
+		act(w1, child, "note");
+		act(w1, child, "change");
+		TestFormLocking.assertLocked(_step);
+		w1.commit(child);
+		assertEquals("noted", _step.tValueByName(NOTE));
+		assertEquals(List.of("child", "z", "x"), names(_step, ITEMS));
+		TestFormLocking.assertNotLocked(_step);
+	}
+
+	/**
+	 * What a value listener of a new or copied row of a flat table writes into the container is stored with
+	 * the row, under the lock of the container, not before.
+	 */
+	public void testListenerChangesContainer() throws Exception {
+		for (boolean copied : new boolean[] { false, true }) {
+			String message = "copied: " + copied;
+			set(_step, NOTE, null);
+			set(_step, ITEMS, List.of(_x, _y, _z));
+			Window w1 = new Window(containerTable(STEP, ITEMS, ITEM), stepChannel(_step));
+			TLObject row = copied ? w1.copy(_x) : w1.add();
+			w1.type(row, "row");
+			TestFormLocking.assertNotLocked(_step);
+			act(w1, row, "note");
+			assertNull(message + ", stored with the row.", _step.tValueByName(NOTE));
+			assertEquals(message, "noted", row.tContainer().tValueByName(NOTE));
+			TestFormLocking.assertLocked(_step);
+			assertSame(message, row, w1.edit().editedRow());
+			insert(_step, ITEMS, 0, "other");
+			set(_step, SECRET, "changed");
+
+			w1.commit(row);
+			assertEquals(message, "noted", _step.tValueByName(NOTE));
+			assertEquals(message, "changed", _step.tValueByName(SECRET));
+			assertEquals(message, copied ? List.of("other", "x", "row", "y", "z") : List.of("other", "x", "y", "z", "row"),
+				names(_step, ITEMS));
+			TestFormLocking.assertNotLocked(_step);
+			assertEquals(message, List.of(), w1._messages.shown());
+		}
+		_log.assertNoErrorLogged("");
+	}
+
+	/** Objects of the container a value listener takes out or reorders are stored as a delta. */
+	public void testListenerChangesSiblingsInContainer() throws Exception {
+		Window w1 = new Window(containerTable(STEP, ITEMS, ITEM), stepChannel(_step));
+		TLObject row = w1.add();
+		w1.type(row, "row");
+		act(w1, row, "change");
+		assertEquals(List.of(_x, _y, _z), _step.tValueByName(ITEMS));
+		insert(_step, ITEMS, 1, "other");
+		w1.commit(row);
+		assertEquals(List.of("z", "other", "x", "row"), names(_step, ITEMS));
+		assertFalse(_y.tValid());
+		_log.assertNoErrorLogged("");
+	}
+
+	/** Discarding the row takes back what its value listener has written into the container. */
+	public void testListenerInContainerDiscarded() throws Exception {
+		Window w1 = new Window(containerTable(STEP, ITEMS, ITEM), stepChannel(_step));
+		TLObject discarded = w1.add();
+		w1.type(discarded, "discarded");
+		act(w1, discarded, "note");
+		w1.discard(discarded);
+		TestFormLocking.assertNotLocked(_step);
+		assertNull(_step.tValueByName(NOTE));
+
+		TLObject next = w1.add();
+		assertNull(next.tContainer().tValueByName(NOTE));
+		w1.type(next, "next");
+		w1.commit(next);
+		assertNull(_step.tValueByName(NOTE));
+		assertEquals(List.of("x", "y", "z", "next"), names(_step, ITEMS));
+	}
+
+	/**
+	 * A write into the container is taken back while someone else holds its lock, or without the right to
+	 * write; the row stays. A value violating a constraint refuses the save.
+	 */
+	public void testListenerInContainerRefused() throws Exception {
+		set(_step, "state", "mandatory");
+		set(_step, "remark", "remark");
+		becomeUser(_responsible);
+		Window w1 = new Window(containerTable(STEP, ITEMS, ITEM), stepChannel(_step));
+		TLObject row = w1.add();
+		w1.type(row, "row");
+		try {
+			act(w1, row, "secret");
+			fail("The user may not write the value.");
+		} catch (TopLogicException expected) {
+			// The missing right.
+		}
+		assertNull(_step.tValueByName(SECRET));
+		assertNull(row.tContainer().tValueByName(SECRET));
+		TestFormLocking.assertNotLocked(_step);
+
+		Window w2 = new Window(childTable(ITEMS), projectChannel(_project));
+		w2.click(_step);
+		w2.type(_step, "renamed");
+		act(w1, row, "note");
+		assertEquals(List.of(TestFormLocking.lockConflictInfo(
+			com.top_logic.layout.view.I18NConstants.CELL_VALUE_NOT_SAVED, _step)), w1._messages.shown());
+		assertNull(row.tContainer().tValueByName(NOTE));
+		assertSame(row, w1.edit().editedRow());
+		w2.commit(_step);
+
+		act(w1, row, "no remark");
+		assertEquals("remark", _step.tValueByName("remark"));
+		try {
+			w1.interaction(() -> w1.edit().saveEditedRow());
+			fail("The remark is mandatory.");
+		} catch (TopLogicException expected) {
+			assertEquals("remark", _step.tValueByName("remark"));
+			assertEquals(List.of("x", "y", "z"), names(_step, ITEMS));
+			assertSame(row, w1.edit().editedRow());
+		}
+	}
+
+	/**
+	 * What the script filling a new row writes into the container is stored with the row as well. The row
+	 * is not added while someone else holds the lock of the container, or without the right to write.
+	 */
+	public void testInitializationChangesContainer() throws Exception {
+		Window w1 = new Window(tableInitializingContainer(NOTE), stepChannel(_step));
+		TLObject discarded = w1.add();
+		TestFormLocking.assertLocked(_step);
+		assertNull(_step.tValueByName(NOTE));
+		w1.discard(discarded);
+		TestFormLocking.assertNotLocked(_step);
+		assertNull(_step.tValueByName(NOTE));
+
+		Window w2 = new Window(childTable(ITEMS), projectChannel(_project));
+		w2.click(_step);
+		w2.type(_step, "renamed");
+		w1.interaction(() -> assertNull(w1._table.addRow()));
+		assertEquals(
+			List.of(TestFormLocking.lockConflictInfo(com.top_logic.layout.view.I18NConstants.ROW_NOT_ADDED, _step)),
+			w1._messages.shown());
+		assertEquals(3, w1._table.session().currentRows().size());
+		w2.commit(_step);
+
+		TLObject added = w1.add();
+		w1.commit(added);
+		assertEquals("noted", _step.tValueByName(NOTE));
+		assertEquals(List.of("x", "y", "z", "initial"), names(_step, ITEMS));
+
+		becomeUser(_responsible);
+		Window denied = new Window(tableInitializingContainer(SECRET), stepChannel(_step));
+		try {
+			denied.interaction(() -> denied._table.addRow());
+			fail("The user may not write the value.");
+		} catch (TopLogicException expected) {
+			assertEquals(4, denied._table.session().currentRows().size());
+			assertNull(_step.tValueByName(SECRET));
+			TestFormLocking.assertNotLocked(_step);
+		}
+	}
+
+	/** In a form that edits the container, a value listener of a new row writes into the form. */
+	public void testListenerChangesContainerInForm() throws Exception {
+		TableElement table = containerTable(STEP, ITEMS, ITEM);
+		Window w1 = new Window(_step, context -> (RowSetTableControl) table.createControl(context), stepChannel(_step));
+		assertTrue(w1._form.enterEditMode());
+		TLObject row = w1.add();
+		w1.type(row, "row");
+		act(w1, row, "note");
+		assertNull(_step.tValueByName(NOTE));
+		assertEquals("noted", w1._form.getOverlay().tValueByName(NOTE));
+		w1.interaction(w1._form::executeSave);
+		assertEquals("noted", _step.tValueByName(NOTE));
+		assertEquals(List.of("x", "y", "z", "row"), names(_step, ITEMS));
+	}
+
+	/** Lets the value listener of the given new item do what the given value stands for. */
+	private static void act(Window window, TLObject child, String action) {
+		window.interaction(() -> child.tUpdateByName(ACTION, action));
+	}
+
+	/** Name of an attribute of an {@link #ITEM}, whose value listener changes the container of the item. */
+	private static final String ACTION = "action";
+
+	/** Takes the object named "removed" out of the reference and reverses the others, behind the child. */
+	private static final String CHANGE_SIBLINGS =
+		"$parent.set(%1$s, concat($child, $parent.get(%1$s).filter(i -> $i.get(`" + qualified(ITEM) + "#" + NAME
+			+ "`) != 'removed').reverse()))";
+
+	private DefaultViewChannel stepRoot() {
+		return projectChannel(_step);
+	}
+
+	/** A tree table of the items in the given reference of a step, adding a child by the given script. */
+	private static TreeTableElement insertingTable(String reference, String insert) throws ConfigurationException {
+		return treeTable("if($node.instanceOf(`" + qualified(STEP) + "`), $node.get(" + step(reference) + "), [])",
+			ITEM, "", "<add-child create-type=\"`" + qualified(ITEM) + "`\" insert=\"" + insert + "\"/>");
+	}
+
+	private static String step(String attribute) {
+		return "`" + qualified(STEP) + "#" + attribute + "`";
+	}
+
+	private static TreeTableElement childTable(String reference, String policy) throws ConfigurationException {
+		return childTable(reference, policy, "null");
+	}
+
+	/**
+	 * A {@link #childTable(String)} whose insert function does the given after adding an item to a step.
+	 */
+	private static TreeTableElement childTableWriting(String script) throws ConfigurationException {
+		return childTable(ITEMS, "SELECTED", script);
+	}
+
+	private static DefaultViewChannel projectChannel(TLObject project) {
+		DefaultViewChannel result = new DefaultViewChannel(PROJECT_CHANNEL);
+		result.set(project);
+		return result;
+	}
+
+	private TLObject newStep(String name) {
+		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+			TLObject result = named(STEP, name);
+			_project.tAddByName(STEPS, result);
+			tx.commit();
+			return result;
+		}
+	}
+
+	/** Lets someone else add an item to the given step at the given position. */
+	private void newItemIn(TLObject step, int index, String name) {
+		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+			List<Object> items = new ArrayList<>((List<?>) step.tValueByName(ITEMS));
+			items.add(index, named(ITEM, name));
+			step.tUpdateByName(ITEMS, items);
+			tx.commit();
+		}
+	}
+
+	/**
+	 * A tree table of the steps of a project and their items adding steps to the project, and items to
+	 * the given composition of a step.
+	 */
+	private static TreeTableElement childTable(String reference) throws ConfigurationException {
+		return childTable(reference, "SELECTED");
+	}
+
+	/**
+	 * @param written
+	 *        What the insert function does after adding an item to a step.
+	 */
+	private static TreeTableElement childTable(String reference, String policy, String written)
+			throws ConfigurationException {
+		String isStep = "$parent.instanceOf(`" + qualified(STEP) + "`)";
+		String isProject = "$parent.instanceOf(`" + qualified(PROJECT) + "`)";
+		return treeTable("if($node.instanceOf(`" + qualified(PROJECT) + "`), $node.get(`" + qualified(PROJECT) + "#"
+			+ STEPS + "`), if($node.instanceOf(`" + qualified(STEP) + "`), concat($node.get(`" + qualified(STEP) + "#"
+			+ ITEMS + "`), $node.get(`" + qualified(STEP) + "#" + MAIN_ITEM + "`)), []))", ITEM, policy, "",
+			"<add-child create-type=\"if(" + isStep + ", `" + qualified(ITEM) + "`, if(" + isProject + ", `"
+				+ qualified(STEP) + "`, null))\" insert=\"if(" + isStep + ", { $parent."
+				+ (reference.equals(MAIN_ITEM) ? "set" : "add") + "(`" + qualified(STEP) + "#" + reference
+				+ "`, $child); " + written + " }, $parent.add(`" + qualified(PROJECT) + "#" + STEPS
+				+ "`, $child))\"/>");
 	}
 
 	/**
@@ -3980,6 +5437,17 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 		TLObject add() {
 			TLObject[] result = new TLObject[1];
 			interaction(() -> result[0] = _table.addRow());
+			assertNotNull(result[0]);
+			return result[0];
+		}
+
+		/** Copies the row of the given stored object as its copy button does. */
+		TLObject copy(TLObject stored) {
+			TLObject rowObject = row(stored);
+			TableView<TLObject> view = _table.getTableControl().getView();
+			Object key = view.rows(0, view.rowCount()).get(rowIndex(rowObject)).key();
+			TLObject[] result = new TLObject[1];
+			interaction(() -> result[0] = _table.copyRow(rowObject, key));
 			assertNotNull(result[0]);
 			return result[0];
 		}

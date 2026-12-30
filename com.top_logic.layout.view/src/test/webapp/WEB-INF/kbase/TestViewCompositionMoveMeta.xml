@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!-- The table of TestViewCompositionMove:RowPart, which holds the container of each part. -->
+<objectlist xmlns="http://www.top-logic.com/ns/meta/5.8">
+	<metaobjects>
+		<metaobject
+			object_name="TestViewCompositionPart"
+			super_class="TLObject"
+		>
+			<annotations>
+				<key-attributes attributes="container,reference"/>
+			</annotations>
+			<attributes>
+				<reference
+					att_name="container"
+					branch-global="false"
+					deletion-policy="delete-referer"
+					monomorphic="true"
+					target-type="GenericObject"
+				/>
+				<reference
+					att_name="reference"
+					branch-global="false"
+					deletion-policy="delete-referer"
+					history-type="current"
+					monomorphic="true"
+					target-type="MetaAttribute"
+				/>
+				<mo_attribute
+					att_name="sortOrder"
+					att_type="Integer"
+					mandatory="false"
+				/>
+			</attributes>
+		</metaobject>
+	</metaobjects>
+</objectlist>

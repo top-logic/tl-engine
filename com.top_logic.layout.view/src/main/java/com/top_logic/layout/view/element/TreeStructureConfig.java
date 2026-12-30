@@ -95,14 +95,16 @@ public interface TreeStructureConfig extends ConfigurationItem, NodeAsConfig {
 	 * The expression sees the values of the inputs as variables named after their channels, or by
 	 * their <code>as</code> names, and the object as the variable
 	 * {@value NodeAsConfig#DEFAULT_NODE_AS}, or by the name given with
-	 * {@value NodeAsConfig#NODE_AS}. It returns the object whose child list holds it - nothing for
-	 * the object the tree is built from, and for an object belonging to no tree at all.
+	 * {@value NodeAsConfig#NODE_AS}. It returns the object whose child list holds it, or
+	 * the collection of all these objects where an object is displayed at several places - nothing
+	 * for the object the tree is built from, and for an object belonging to no tree at all.
 	 * </p>
 	 *
 	 * <p>
 	 * It is how the node of an object written to the selection channel is found: the tree walks
 	 * from the object up to the one it is built from and descends along that chain, computing only
-	 * the child lists on the way. Without it the node is searched for, which computes the child list
+	 * the child lists on the way. Of several objects holding it, the first one leading to a place in
+	 * the tree is taken. Without it the node is searched for, which computes the child list
 	 * of every node passed on the way - affordable for a tree of small extent, not for a large or an
 	 * unbounded one.
 	 * </p>

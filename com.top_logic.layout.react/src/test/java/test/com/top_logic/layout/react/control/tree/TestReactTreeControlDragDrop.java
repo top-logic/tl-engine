@@ -10,6 +10,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import junit.framework.Test;
 import junit.framework.TestCase;
@@ -35,7 +36,10 @@ import com.top_logic.layout.react.control.dnd.DropLocation;
 import com.top_logic.layout.react.control.dnd.DropMarker;
 import com.top_logic.layout.react.control.dnd.DropMode;
 import com.top_logic.layout.react.control.dnd.DropProbeArguments;
+import com.top_logic.layout.react.control.dnd.DropRequest;
 import com.top_logic.layout.react.control.dnd.DropSupport;
+import com.top_logic.layout.react.control.dnd.DropTarget;
+import com.top_logic.layout.react.control.dnd.DropVerdict;
 import com.top_logic.layout.react.control.dnd.DropZone;
 import com.top_logic.layout.react.control.table.TableViewControl;
 import com.top_logic.layout.react.control.tree.CollapseNodeArguments;
@@ -308,6 +312,157 @@ public class TestReactTreeControlDragDrop extends TestCase {
 	}
 
 	/**
+	 * The same object at two places of the tree: the path of a dragged node names the objects of the
+	 * place it was dragged from, both in the drop and in the check preceding it.
+	 */
+	public void testPathOfAnObjectAtTwoPlaces() {
+		showSharedPart();
+		Operation onto = new Operation(DropMode.ONTO);
+		List<DropRequest> checked = new ArrayList<>();
+		_tree.setDropTarget(checkRecorder(checked, onto));
+
+		assertApplied("", drop(_tree, dropOfNode(nodeIds(A1).get(1), C)));
+		assertEquals(List.of(A1), onto.applied().get(0).objects());
+		assertEquals(List.of(List.of(B, A1)), onto.applied().get(0).paths());
+
+		assertApplied("", drop(_tree, dropOfNode(nodeIds(A1).get(0), C)));
+		assertEquals(List.of(List.of(A, A1)), onto.applied().get(1).paths());
+
+		checked.clear();
+		probe("drag1", "p1", dropOfNode(nodeIds(A1).get(1), C));
+		assertEquals("The check while dragging sees the path, too.", List.of(List.of(B, A1)),
+			checked.get(0).paths());
+	}
+
+	/** A root that is displayed is the topmost object of every path, a hidden one is part of none. */
+	public void testPathStartsAtTheTopmostDisplayedNode() {
+		Operation onto = new Operation(DropMode.ONTO);
+		_tree.setDropTarget(new DropOperations(AcceptedKinds.ANY, onto));
+		assertApplied("", drop(_tree, dropAt(_tree, A1, C, DropZone.MIDDLE)));
+		assertEquals(List.of(List.of(A, A1)), onto.applied().get(0).paths());
+		assertApplied("", drop(_tree, dropAt(_tree, B, C, DropZone.MIDDLE)));
+		assertEquals(List.of(List.of(B)), onto.applied().get(1).paths());
+
+		_tree = newTree(true);
+		_tree.setDragSource(ITEM, null);
+		_tree.setDropTarget(new DropOperations(AcceptedKinds.ANY, onto));
+		expand(A);
+		assertApplied("", drop(_tree, dropAt(_tree, A1, C, DropZone.MIDDLE)));
+		assertEquals(List.of(List.of(ROOT, A, A1)), onto.applied().get(2).paths());
+		assertApplied("", drop(_tree, dropAt(_tree, ROOT, C, DropZone.MIDDLE)));
+		assertEquals(List.of(List.of(ROOT)), onto.applied().get(3).paths());
+	}
+
+	/**
+	 * The paths of a dragged selection are in the order of its objects - the display order,
+	 * whatever the order of the selection -, a node in a collapsed subtree has its complete path.
+	 */
+	public void testPathsOfTheSelection() {
+		Operation onto = new Operation(DropMode.ONTO);
+		_tree.setDropTarget(new DropOperations(AcceptedKinds.ANY, onto));
+		expand(B);
+		select(C, false);
+		select(B1, true);
+		select(A2, true);
+		select(A, true);
+
+		Map<String, Object> ofSelection = dropAt(_tree, A, C, DropZone.MIDDLE);
+		ofSelection.put(DropArguments.SELECTION, Boolean.TRUE);
+		assertApplied("", drop(_tree, ofSelection));
+		assertEquals(List.of(A, A2, B1, C), onto.applied().get(0).objects());
+		assertEquals(List.of(List.of(A), List.of(A, A2), List.of(B, B1), List.of(C)),
+			onto.applied().get(0).paths());
+
+		collapse(B);
+		assertApplied("", drop(_tree, ofSelection));
+		assertEquals(List.of(A, A2, C, B1), onto.applied().get(1).objects());
+		assertEquals(List.of(List.of(A), List.of(A, A2), List.of(C), List.of(B, B1)),
+			onto.applied().get(1).paths());
+	}
+
+	/**
+	 * A recorded drop of an object displayed at two places replays with the path of the place it was
+	 * dragged from. The first place is recorded by the key of the object, the second one by the keys
+	 * of the objects on its path.
+	 */
+	public void testRecordingKeepsThePath() {
+		showSharedPart();
+		Operation onto = new Operation(DropMode.ONTO);
+		_tree.setDropTarget(new DropOperations(AcceptedKinds.ANY, onto));
+
+		DropArguments first = record(dropOfNode(nodeIds(A1).get(0), C));
+		assertEquals(List.of(ScriptingModelKey.toJson(null, A1)), first.getKeys());
+		assertEquals(List.of(List.of(A, A1)), replay(onto, first).paths());
+
+		DropArguments second = record(dropOfNode(nodeIds(A1).get(1), C));
+		assertEquals(List.of(ScriptingModelKey.toJson(null, List.of(B, A1))), second.getKeys());
+		DropEvent replayed = replay(onto, second);
+		assertEquals(List.of(A1), replayed.objects());
+		assertEquals(List.of(List.of(B, A1)), replayed.paths());
+
+		collapse(B);
+		assertNotNull("The second place is not displayed: the drop must not replay from the first one.",
+			DropRecording.replay(_tree, second));
+	}
+
+	/** Displays {@link #A1} below {@link #A} and, a second time, below {@link #B}. */
+	private void showSharedPart() {
+		_children.put(B, List.of(B1, A1));
+		_tree = newTree(false);
+		_tree.setDragSource(ITEM, null);
+		expand(A);
+		expand(B);
+	}
+
+	/** Accepts drops with the given operation, adding each request to check to the given list. */
+	private static DropTarget checkRecorder(List<DropRequest> checked, Operation operation) {
+		DropOperations operations = new DropOperations(AcceptedKinds.ANY, operation);
+		return new DropTarget() {
+			@Override
+			public AcceptedKinds acceptedKinds() {
+				return operations.acceptedKinds();
+			}
+
+			@Override
+			public Set<DropMode> dropModes() {
+				return operations.dropModes();
+			}
+
+			@Override
+			public DropVerdict check(DropRequest request) {
+				checked.add(request);
+				return operations.check(request);
+			}
+
+			@Override
+			public void onDrop(DropEvent event) {
+				operations.onDrop(event);
+			}
+		};
+	}
+
+	/** The arguments of a drop of the node with the given id onto the node of the given target. */
+	private Map<String, Object> dropOfNode(String nodeId, Object target) {
+		Map<String, Object> result = dropAt(_tree, target, target, DropZone.MIDDLE);
+		result.put(DropArguments.KEYS, List.of(nodeId));
+		return result;
+	}
+
+	/** The ids of all nodes displaying the given business object, in display order. */
+	@SuppressWarnings("unchecked")
+	private List<String> nodeIds(Object businessObject) {
+		List<Map<String, Object>> states = (List<Map<String, Object>>) _tree.clientState(ReactTreeControl.NODES);
+		List<DefaultTreeUINode> displayed = displayedNodes();
+		List<String> result = new ArrayList<>();
+		for (int n = 0; n < displayed.size(); n++) {
+			if (businessObject.equals(displayed.get(n).getBusinessObject())) {
+				result.add((String) states.get(n).get(ReactTreeControl.NODE_ID));
+			}
+		}
+		return result;
+	}
+
+	/**
 	 * A node dragged out of a tree is dropped onto a table row, and a table row dragged out of a
 	 * table is inserted into a tree: each drop resolves the other control as its source.
 	 */
@@ -325,6 +480,7 @@ public class TestReactTreeControlDragDrop extends TestCase {
 		treeToTable.put(DropArguments.ZONE, DropZone.MIDDLE.wireName());
 		assertApplied("A node is dropped onto a table row.", CommandFailures.outcome(() -> table.executeClientCommand(DropSupport.CMD_DROP, treeToTable)));
 		assertEquals(List.of(A2), ontoRow.applied().get(0).objects());
+		assertEquals(List.of(List.of(A, A2)), ontoRow.applied().get(0).paths());
 		assertSame(_tree, ontoRow.applied().get(0).source());
 		assertEquals(new DropLocation.Onto("t2"), ontoRow.lastLocation());
 
@@ -338,6 +494,8 @@ public class TestReactTreeControlDragDrop extends TestCase {
 		tableToTree.put(DropArguments.ZONE, DropZone.LOWER.wireName());
 		assertApplied("A table row is inserted into the tree.", drop(_tree, tableToTree));
 		assertEquals(List.of("t1"), ordered.applied().get(0).objects());
+		assertEquals("The path of a table row is its object alone.", List.of(List.of("t1")),
+			ordered.applied().get(0).paths());
 		assertSame(table, ordered.applied().get(0).source());
 		assertEquals(new DropLocation.Insert(A, A2), ordered.lastLocation());
 	}

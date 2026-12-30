@@ -14,9 +14,11 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 
 import com.top_logic.basic.col.Sink;
 import com.top_logic.basic.config.SimpleInstantiationContext;
+import com.top_logic.basic.shared.collection.CollectionUtilShared;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.element.meta.AttributeOperations;
 import com.top_logic.element.meta.form.constraint.DynamicMandatoryConstraintCheck;
@@ -25,6 +27,7 @@ import com.top_logic.element.meta.form.constraint.RangeConstraintCheck;
 import com.top_logic.element.meta.form.constraint.SizeConstraintCheck;
 import com.top_logic.model.TLFormObjectBase;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.TLReference;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.annotate.DynamicVisibility;
@@ -97,6 +100,9 @@ public class FormValidationModel implements OverlayLookup {
 	/** Global listeners. */
 	private final List<ConstraintValidationListener> _listeners = new ArrayList<>();
 
+	/** The stored objects the edit moves into a composition, by the composition of the overlay. */
+	private final Map<PointerKey, Set<TLObject>> _moved = new HashMap<>();
+
 	/** Validation results per (object, attribute). */
 	private final Map<PointerKey, ValidationResult> _validationResults = new HashMap<>();
 
@@ -155,6 +161,7 @@ public class FormValidationModel implements OverlayLookup {
 
 		// Clean validation results for this overlay.
 		_validationResults.entrySet().removeIf(e -> e.getKey()._object == overlay);
+		_moved.keySet().removeIf(key -> key._object == overlay);
 
 		// Re-validate constraints that depended on this overlay.
 		Set<ConstraintEntry> affected = findAffectedConstraints(overlay);
@@ -191,6 +198,20 @@ public class FormValidationModel implements OverlayLookup {
 			}
 		}
 		return false;
+	}
+
+	@Override
+	public Function<TLObject, Pointer> getPlaces() {
+		List<Function<TLObject, Pointer>> places = _edits.stream().map(OverlayLookup::getPlaces).toList();
+		return object -> {
+			for (Function<TLObject, Pointer> edits : places) {
+				Pointer result = edits.apply(object);
+				if (result != null) {
+					return result;
+				}
+			}
+			return null;
+		};
 	}
 
 	/**
@@ -281,6 +302,12 @@ public class FormValidationModel implements OverlayLookup {
 	 *        overrides.
 	 */
 	public void onValueChanged(TLObject overlay, TLStructuredTypePart attribute) {
+		if (attribute instanceof TLReference reference && reference.isComposite() && updateMoved(overlay, reference)) {
+			// Values unique within a container are compared with those of other objects now.
+			revalidateAll();
+			return;
+		}
+
 		// Constraints that depend on this attribute (cross-field dependencies).
 		Set<ConstraintEntry> toValidate = dependents(overlay, attribute);
 
@@ -294,6 +321,29 @@ public class FormValidationModel implements OverlayLookup {
 		if (!toValidate.isEmpty()) {
 			revalidate(toValidate);
 		}
+	}
+
+	/**
+	 * Updates the stored objects the edit moves into the given composition of the given overlay.
+	 *
+	 * @return Whether other objects than before are moved there.
+	 */
+	private boolean updateMoved(TLObject overlay, TLReference composition) {
+		Set<TLObject> moved = new HashSet<>();
+		Function<TLObject, Pointer> places = null;
+		for (Object part : CollectionUtilShared.asCollection(overlay.tValid() ? overlay.tValue(composition) : null)) {
+			if (part instanceof TLObject object && !TLFormObjectBase.editedObject(object).tTransient()) {
+				if (places == null) {
+					places = getPlaces();
+				}
+				if (places.apply(object) != null) {
+					moved.add(TLFormObjectBase.editedObject(object));
+				}
+			}
+		}
+		PointerKey key = new PointerKey(overlay, composition);
+		Set<TLObject> before = moved.isEmpty() ? _moved.remove(key) : _moved.put(key, moved);
+		return !moved.equals(before == null ? Set.of() : before);
 	}
 
 	private void deriveConstraints(TLObject overlay) {
@@ -679,6 +729,9 @@ public class FormValidationModel implements OverlayLookup {
 		/** All overlays, compared by identity. */
 		private Set<TLObject> _overlays;
 
+		/** See {@link #getPlaces()}. */
+		private Function<TLObject, Pointer> _places;
+
 		AllEdits() {
 			super();
 		}
@@ -701,6 +754,14 @@ public class FormValidationModel implements OverlayLookup {
 		@Override
 		public boolean isDeleted(TLObject object) {
 			return FormValidationModel.this.isDeleted(object);
+		}
+
+		@Override
+		public Function<TLObject, Pointer> getPlaces() {
+			if (_places == null) {
+				_places = FormValidationModel.this.getPlaces();
+			}
+			return _places;
 		}
 
 		private void collect() {

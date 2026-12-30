@@ -99,29 +99,36 @@ public class ReactTabBarControl extends ReactControl implements RoutingParticipa
 		// rendered: a form puts its Save into the enclosing button bar as it attaches, and a bar
 		// built and written before the form exists shows without it. Putting the content into the
 		// state now also lets the attach propagation that follows this hook reach it.
-		materializeActiveContent();
+		createDisplayedContent();
 	}
 
 	@Override
 	protected void onBeforeWrite() {
 		super.onBeforeWrite();
-		// Covers a tab bar written without being attached; an attached one materialized its content
-		// in onAttach().
-		materializeActiveContent();
+		// Covers a tab bar written without being attached; an attached one created its content in
+		// onAttach(), or once the URL being adopted was read.
+		createDisplayedContent();
 	}
 
 	/**
-	 * Creates the active tab's content unless it already exists, and displays it.
+	 * Creates the active tab's content unless it already exists, and displays it - but not while a URL
+	 * being adopted may still name another tab.
 	 */
-	private void materializeActiveContent() {
+	@Override
+	public boolean createDisplayedContent() {
 		if (getState(TabBarState.ACTIVE_CONTENT__PROP) != null) {
-			return;
+			return false;
+		}
+		RouteManager routeManager = getReactContext().getRouteManager();
+		if (routeManager != null && routeManager.postponeContent(this, this::createDisplayedContent)) {
+			return false;
 		}
 		ReactControl activeContent = getOrCreateContent(_activeTabId);
 		putState(TabBarState.ACTIVE_CONTENT__PROP, activeContent);
 		if (isAttached()) {
 			activeContent.attach();
 		}
+		return true;
 	}
 
 	/**

@@ -1,5 +1,5 @@
 ---
-description: Read before letting the user drag files from the desktop onto a page of a .view.xml, or when dropped files are refused or land in the wrong place - <file-drop> on a <tree>, <table>, <tree-table>, <data-grid>, <flow-diagram>, <panel> or <data-list> (accept, multiple, as, refuse-if with $file being null while dragging, target-executability, the target as argument) and <upload-command drop="true"> on a <panel>, <window>, <data-list> or <button>; which of the two to use, which target gets the files where targets are nested, how files are shared out among several drops and commands, the file types and the size limit max-upload-size, dropped folders, and how a drop is recorded.
+description: Read before letting the user drag files from the desktop onto a page of a .view.xml, or when dropped files are refused or land in the wrong place - <file-drop> on a <tree>, <table>, <tree-table>, <data-grid>, <flow-diagram>, <panel> or <data-list> (accept, multiple, as, paths-as, refuse-if with $file being null while dragging, target-executability, the target as argument) and <upload-command drop="true"> on a <panel>, <window>, <data-list> or <button>; which of the two to use, which target gets the files where targets are nested, how files are shared out among several drops and commands, the file types and the size limit max-upload-size, dropped folders, and how a drop is recorded.
 order: 55
 ---
 
@@ -39,11 +39,11 @@ Dropping needs a mouse. Beside a `<file-drop>`, offer an upload command for the 
 </tree>
 ```
 
-The actions run **once per file**, one file after the other, with the file as argument `file` (renamed by `as`) and the target beside it. A question of the chain, a `<confirm>`, is asked for each file, the next file waiting for the answer. A file that is refused, or whose actions fail, is reported by its name with the reason, and the remaining files are processed.
+The actions run **once per file**, one file after the other, with the file as argument `file` (renamed by `as`) and the target beside it. The argument `paths` (renamed by `paths-as`), which tells [where dragged objects come from](doc:view-layer/tables#drag-and-drop-of-table-rows), holds one path consisting of the file alone: `[[file]]`. A question of the chain, a `<confirm>`, is asked for each file, the next file waiting for the answer. A file that is refused, or whose actions fail, is reported by its name with the reason, and the remaining files are processed.
 
 The places are those the element offers to a `<drop>` of dragged objects, and so are the names of the arguments:
 
-| element | `target` | arguments beside the file |
+| element | `target` | arguments beside `file` and `paths` |
 |---|---|---|
 | `<tree>` | `tree`, `node`, `ordered` | `target`, or `parent` and `before`, see [tree nodes](doc:view-layer/tables#drag-and-drop-of-tree-nodes) |
 | `<table>` | `table`, `row`, `ordered` | `target`, or `before`, see [table rows](doc:view-layer/tables#drag-and-drop-of-table-rows) |
@@ -58,7 +58,7 @@ The places are those the element offers to a `<drop>` of dragged objects, and so
 ### Refusing files
 
 - **`target-executability`** decides over the target with [executability rules](doc:view-layer/commands): a rule sees the target, not the file. `executability` switches the drop as a whole; a disabled drop is as if it was not declared.
-- **`refuse-if`** is a script over all arguments. It returns the reason for refusing, `null` to accept. It is asked **twice**: while the files are dragged over the target, and once for each file after the drop. The browser hands out the files only when they are dropped, so **`$file` is `null` while dragging**. A script testing the file says so, and leaves the decision to the drop:
+- **`refuse-if`** is a script over all arguments. It returns the reason for refusing, `null` to accept. It is asked **twice**: while the files are dragged over the target, and once for each file after the drop. The browser hands out the files only when they are dropped, so **`$file` is `null` while dragging**, and `$paths` is an empty list. A script testing the file says so, and leaves the decision to the drop:
 
 ```xml
 <refuse-if><![CDATA[if($file != null && $file.binarySize() == 0, #"demo.fileDrop.fileEmpty".fill(label($file)), null)]]></refuse-if>

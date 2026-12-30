@@ -5,13 +5,13 @@
  */
 package com.top_logic.layout.view.dnd;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.function.BiFunction;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.layout.react.control.dnd.DraggedObject;
 import com.top_logic.layout.react.control.dnd.DropLocation;
 import com.top_logic.layout.react.control.dnd.DropMode;
 import com.top_logic.layout.view.I18NConstants;
@@ -27,7 +27,7 @@ import com.top_logic.tool.execution.ExecutableState;
  * and the action chain applying it.
  *
  * @param <T>
- *        What the drop takes as its main argument: a list of objects, or a file.
+ *        What is dropped: a list of dragged items, or a file.
  *
  * @see DropOperationConfig
  * @see DropBinding
@@ -63,10 +63,11 @@ public interface DropOperation<T> {
 	ViewExecutabilityRule targetRule();
 
 	/**
-	 * Computes the reason a drop is refused from what is dropped and the objects the drop refers to
-	 * at its location, {@code null} for a drop refusing nothing.
+	 * Computes the reason a drop is refused from the {@link DropArguments arguments} of the drop, the
+	 * ones its actions run with; the result is interpreted as by
+	 * {@link DisabledIf#reasonState(Object)}. {@code null} for a drop refusing nothing.
 	 */
-	BiFunction<T, List<?>, Object> refuseIf();
+	Function<ActionArguments, Object> refuseIf();
 
 	/**
 	 * The names of the {@link DropArguments arguments} of the drop, the main argument first.
@@ -78,6 +79,17 @@ public interface DropOperation<T> {
 	 * {@code null} for a drop without input.
 	 */
 	Supplier<?> input();
+
+	/**
+	 * The value of the main argument for what is dropped.
+	 */
+	Object mainArgument(T dropped);
+
+	/**
+	 * The dropped items with their {@link DraggedObject#path() paths}, empty as long as what is
+	 * dropped is unknown.
+	 */
+	List<DraggedObject> items(T dropped);
 
 	/**
 	 * The reason of a refusal that gives none of its own.
@@ -115,30 +127,19 @@ public interface DropOperation<T> {
 	 */
 	default ResKey contentRefusal(DropLocation location, T dropped) {
 		return refuseIf() == null ? null
-			: reasonOf(DisabledIf.reasonState(refuseIf().apply(dropped, referencesAt(location))));
+			: reasonOf(DisabledIf.reasonState(refuseIf().apply(arguments(dropped, location))));
 	}
 
 	/**
-	 * The objects the drop refers to at the given location: the values of the
-	 * {@link #signature() signature's} references, followed by the value of the
-	 * {@link #input() input}, if there is one.
-	 */
-	default List<Object> referencesAt(DropLocation location) {
-		List<Object> result = signature().valuesAt(location);
-		if (input() != null) {
-			result.add(input().get());
-		}
-		return result;
-	}
-
-	/**
-	 * The arguments the action chain runs with for the given drop at the given
-	 * location.
+	 * The arguments the refusal function and the action chain see for the given drop at the given
+	 * location: those of {@link DropArguments#values(DropSignature, Object, List, DropLocation)},
+	 * followed by the value of the {@link #input() input}, if there is one.
 	 */
 	default ActionArguments arguments(T dropped, DropLocation location) {
-		List<Object> values = new ArrayList<>();
-		values.add(dropped);
-		values.addAll(referencesAt(location));
+		List<Object> values = DropArguments.values(signature(), mainArgument(dropped), items(dropped), location);
+		if (input() != null) {
+			values.add(input().get());
+		}
 		return ActionArguments.of(names(), values, names().get(0));
 	}
 

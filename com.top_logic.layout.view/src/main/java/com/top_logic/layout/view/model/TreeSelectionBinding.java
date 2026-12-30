@@ -8,11 +8,12 @@ package com.top_logic.layout.view.model;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -158,28 +159,35 @@ public class TreeSelectionBinding {
 	private boolean _applyingFromChannel;
 
 	/**
-	 * The business objects of the nodes the tree last displayed as selected, in display order, each
-	 * with the business objects of the nodes above its node at that time, from its parent up to the
-	 * root.
+	 * A node the tree displayed as selected.
 	 *
-	 * <p>
-	 * The nodes above are remembered because a vanished node is already taken out of the tree when
-	 * {@link #structureChanged()} learns about it, so the node it hung in can no longer be asked
-	 * for.
-	 * </p>
+	 * @param node
+	 *        The node, which a tree built anew no longer holds.
+	 * @param object
+	 *        Its business object.
+	 * @param ancestors
+	 *        The business objects of the nodes above it when it was displayed, from its parent up to
+	 *        the root. They are remembered because a vanished node is already taken out of the tree
+	 *        when {@link TreeSelectionBinding#structureChanged()} learns about it, so the node it hung
+	 *        in can no longer be asked for.
 	 */
-	private Map<Object, List<Object>> _displayed = Map.of();
+	private record Displayed(DefaultTreeUINode node, Object object, List<Object> ancestors) {
+		// Pure data.
+	}
+
+	/** The nodes the tree last displayed as selected, in display order. */
+	private List<Displayed> _displayed = List.of();
 
 	/**
-	 * The business objects among the {@link #_displayed} ones whose nodes the display showed when
-	 * the tree was about to be built anew, see {@link #beforeRebuild()}.
+	 * Those of the {@link #_displayed} nodes the display showed when the tree was about to be built
+	 * anew, see {@link #beforeRebuild()}.
 	 *
 	 * <p>
 	 * Empty where the tree changed without being built anew: that change kept the nodes and with
 	 * them whether they are open.
 	 * </p>
 	 */
-	private Set<Object> _revealedBeforeRebuild = Set.of();
+	private Set<DefaultTreeUINode> _revealedBeforeRebuild = Set.of();
 
 	/**
 	 * Whether the tree is being built anew, from {@link #beforeRebuild()} to the
@@ -233,6 +241,8 @@ public class TreeSelectionBinding {
 		_channelRegistration = channel.addListener((sender, oldValue, newValue) -> applyChannelValue());
 
 		applyChannelValue();
+		// A selection the channel value left as it is was not announced to the listener.
+		recordDisplayed(display.getSelectedNodes());
 	}
 
 	/**
@@ -271,19 +281,24 @@ public class TreeSelectionBinding {
 		Set<DefaultTreeUINode> survivors = new LinkedHashSet<>();
 		Set<DefaultTreeUINode> displacedOrHidden = new LinkedHashSet<>();
 		List<List<Object>> vanishedAncestors = new ArrayList<>();
-		for (Map.Entry<Object, List<Object>> entry : _displayed.entrySet()) {
-			DefaultTreeUINode node = locate(entry.getKey());
-			if (node != null) {
-				if (!isSelectable(node)) {
-					continue;
-				}
+		List<Displayed> displaced = new ArrayList<>();
+		for (Displayed displayed : _displayed) {
+			DefaultTreeUINode node = nodeAtSamePlace(displayed);
+			if (node == null) {
+				displaced.add(displayed);
+			} else if (isSelectable(node)) {
 				survivors.add(node);
-				if (!samePlace(ancestors(node), entry.getValue())
-					|| (_revealedBeforeRebuild.contains(entry.getKey()) && !_display.isRevealed(node))) {
+				if (_revealedBeforeRebuild.contains(displayed.node()) && !_display.isRevealed(node)) {
 					displacedOrHidden.add(node);
 				}
-			} else {
-				vanishedAncestors.add(entry.getValue());
+			}
+		}
+		for (Displayed displayed : displaced) {
+			DefaultTreeUINode node = nodeElsewhere(displayed.object(), survivors);
+			if (node == null) {
+				vanishedAncestors.add(displayed.ancestors());
+			} else if (isSelectable(node) && survivors.add(node)) {
+				displacedOrHidden.add(node);
 			}
 		}
 		_revealedBeforeRebuild = Set.of();
@@ -322,7 +337,7 @@ public class TreeSelectionBinding {
 		if (displayedNodeGone) {
 			// The value names nodes nobody can see any more, so it is replaced by what the tree
 			// selects now - which is no selection at all when no node is left to select.
-			writeSelection(_displayed.keySet());
+			writeSelection(displayedObjects());
 		}
 	}
 
@@ -348,8 +363,8 @@ public class TreeSelectionBinding {
 		}
 		Set<DefaultTreeUINode> kept = new LinkedHashSet<>();
 		boolean dropped = false;
-		for (Object object : _displayed.keySet()) {
-			DefaultTreeUINode node = locate(object);
+		for (Displayed displayed : _displayed) {
+			DefaultTreeUINode node = nodeOf(displayed);
 			if (node == null) {
 				return;
 			}
@@ -402,11 +417,11 @@ public class TreeSelectionBinding {
 	 */
 	public void beforeRebuild() {
 		_rebuilding = true;
-		Set<Object> revealed = new HashSet<>();
-		for (Object object : _displayed.keySet()) {
-			DefaultTreeUINode node = locate(object);
+		Set<DefaultTreeUINode> revealed = new HashSet<>();
+		for (Displayed displayed : _displayed) {
+			DefaultTreeUINode node = nodeOf(displayed);
 			if (node != null && _display.isRevealed(node)) {
-				revealed.add(object);
+				revealed.add(displayed.node());
 			}
 		}
 		_revealedBeforeRebuild = revealed;
@@ -426,8 +441,12 @@ public class TreeSelectionBinding {
 			return Set.of();
 		}
 		for (List<Object> ancestors : vanishedAncestors) {
-			for (Object ancestor : ancestors) {
-				DefaultTreeUINode node = locate(ancestor);
+			for (int n = 0; n < ancestors.size(); n++) {
+				Object ancestor = ancestors.get(n);
+				DefaultTreeUINode node = nodeAt(ancestor, ancestors.subList(n + 1, ancestors.size()));
+				if (node == null) {
+					node = locate(ancestor);
+				}
 				if (node != null && (node != treeModel.getRoot() || treeModel.isRootVisible())
 					&& isSelectable(node)) {
 					return Set.of(node);
@@ -454,11 +473,14 @@ public class TreeSelectionBinding {
 	}
 
 	/**
-	 * What a context menu opened on the node of the given business object acts on, see
+	 * What a context menu opened on a node of the given business object acts on, see
 	 * {@link ChannelObjects#contextMenuTarget(Object, Set, Object)}.
+	 *
+	 * @param selected
+	 *        Whether that node is selected.
 	 */
-	public ContextMenuTarget contextMenuTarget(Object object) {
-		return _channelObjects.contextMenuTarget(object, _display.getSelectedObjects(), _channel.get());
+	private ContextMenuTarget contextMenuTarget(Object object, boolean selected) {
+		return _channelObjects.contextMenuTarget(object, selected ? Set.of(object) : Set.of(), _channel.get());
 	}
 
 	/**
@@ -480,29 +502,113 @@ public class TreeSelectionBinding {
 			nodes.sort(displayOrder(nodes.get(0)));
 		}
 
-		Map<Object, List<Object>> displayed = new LinkedHashMap<>();
+		List<Displayed> displayed = new ArrayList<>(nodes.size());
 		for (DefaultTreeUINode node : nodes) {
-			displayed.put(TLTreeModelUtil.getInnerBusinessObject(node), ancestors(node));
+			displayed.add(new Displayed(node, TLTreeModelUtil.getInnerBusinessObject(node), ancestors(node)));
 		}
 		_displayed = displayed;
 	}
 
 	/**
-	 * Whether two lists of {@link #ancestors(DefaultTreeUINode) ancestors} put a node at the same
-	 * place of the displayed tree.
+	 * The business objects of the {@link #_displayed} nodes.
+	 */
+	private Set<Object> displayedObjects() {
+		Set<Object> result = new LinkedHashSet<>();
+		for (Displayed displayed : _displayed) {
+			result.add(displayed.object());
+		}
+		return result;
+	}
+
+	/**
+	 * The node the tree has now for the given one: the {@link #nodeAtSamePlace(Displayed) node at the
+	 * same place}, otherwise the one {@link #locate(Object) standing} for its object.
+	 */
+	private DefaultTreeUINode nodeOf(Displayed displayed) {
+		DefaultTreeUINode node = nodeAtSamePlace(displayed);
+		return node != null ? node : locate(displayed.object());
+	}
+
+	/**
+	 * The node standing for an object whose node is gone from its place: one the display selects
+	 * for it, having followed the object to its new place, otherwise the one {@link #locate(Object)
+	 * found} for it.
+	 *
+	 * @param others
+	 *        The nodes that stand for other displayed ones.
+	 */
+	private DefaultTreeUINode nodeElsewhere(Object object, Set<DefaultTreeUINode> others) {
+		DefaultTreeUINodeModel treeModel = _treeModel.get();
+		if (treeModel != null && !isDeleted(object)) {
+			for (DefaultTreeUINode node : _display.getSelectedNodes()) {
+				if (isNodeOf(node, object) && !others.contains(node) && TreeNodes.isBelow(node, treeModel.getRoot())) {
+					return node;
+				}
+			}
+		}
+		return locate(object);
+	}
+
+	/**
+	 * The given node, or the one that took its place in a tree built anew; {@code null} where the
+	 * tree has no node for the object at that place.
+	 */
+	private DefaultTreeUINode nodeAtSamePlace(Displayed displayed) {
+		if (isDeleted(displayed.object())) {
+			return null;
+		}
+		DefaultTreeUINodeModel treeModel = _treeModel.get();
+		if (treeModel != null && TreeNodes.isBelow(displayed.node(), treeModel.getRoot())) {
+			return displayed.node();
+		}
+		return nodeAt(displayed.object(), displayed.ancestors());
+	}
+
+	/**
+	 * The node of the given object below nodes of the given objects, {@code null} where the tree has
+	 * none there.
 	 *
 	 * <p>
 	 * A root the tree does not display is no part of that place: a tree built anew from another
 	 * root object holding the same nodes below it displays them at the same place.
 	 * </p>
+	 *
+	 * @param ancestors
+	 *        See {@link Displayed#ancestors()}.
 	 */
-	private boolean samePlace(List<Object> ancestors, List<Object> otherAncestors) {
+	private DefaultTreeUINode nodeAt(Object object, List<Object> ancestors) {
 		DefaultTreeUINodeModel treeModel = _treeModel.get();
-		if (treeModel == null || treeModel.isRootVisible() || ancestors.isEmpty() || otherAncestors.isEmpty()) {
-			return ancestors.equals(otherAncestors);
+		if (treeModel == null || isDeleted(object)) {
+			return null;
 		}
-		return ancestors.subList(0, ancestors.size() - 1)
-			.equals(otherAncestors.subList(0, otherAncestors.size() - 1));
+		DefaultTreeUINode node = treeModel.getRoot();
+		if (ancestors.isEmpty()) {
+			return isNodeOf(node, object) ? node : null;
+		}
+		if (treeModel.isRootVisible() && !isNodeOf(node, ancestors.get(ancestors.size() - 1))) {
+			return null;
+		}
+		for (int n = ancestors.size() - 2; n >= 0 && node != null; n--) {
+			node = isDeleted(ancestors.get(n)) ? null : child(node, ancestors.get(n));
+		}
+		return node == null ? null : child(node, object);
+	}
+
+	private static DefaultTreeUINode child(DefaultTreeUINode node, Object object) {
+		for (DefaultTreeUINode child : node.getChildren()) {
+			if (isNodeOf(child, object)) {
+				return child;
+			}
+		}
+		return null;
+	}
+
+	private static boolean isNodeOf(DefaultTreeUINode node, Object object) {
+		return Objects.equals(TLTreeModelUtil.getInnerBusinessObject(node), object);
+	}
+
+	private static boolean isDeleted(Object object) {
+		return object instanceof TLObject model && !model.tValid();
 	}
 
 	/**
@@ -536,7 +642,7 @@ public class TreeSelectionBinding {
 	 * asking for a selection: the channel dropped them itself, see {@link ViewChannel#isRequested()}.
 	 */
 	private boolean announcesDeletion(Object value) {
-		return !_channel.isRequested() && _channelObjects.dropsDeletedOnly(_displayed.keySet(), value);
+		return !_channel.isRequested() && _channelObjects.dropsDeletedOnly(displayedObjects(), value);
 	}
 
 	/**
@@ -572,8 +678,10 @@ public class TreeSelectionBinding {
 	 * Displays the given value as the tree's selection.
 	 *
 	 * <p>
-	 * Only the nodes that join the selection are revealed. One that is selected already stays as the
-	 * user left it, also below a node the user closed.
+	 * An object whose node is selected already keeps that node, which need not be the one the
+	 * {@link NodeLocator} finds for it. Of several nodes, only those that join the selection are
+	 * revealed. One that is selected already stays as the user left it, also below a node the user
+	 * closed.
 	 * </p>
 	 *
 	 * @param value
@@ -590,18 +698,18 @@ public class TreeSelectionBinding {
 				showSelection(Set.of(), Set.of());
 				return;
 			}
-			Set<DefaultTreeUINode> nodes = locateAll(_channelObjects.toKeys(value));
+			Collection<DefaultTreeUINode> selectedBefore = _display.getSelectedNodes();
+			Set<DefaultTreeUINode> nodes = locateAll(_channelObjects.toKeys(value), selectedBefore);
 			if (!nodes.isEmpty()) {
-				Set<Object> selectedBefore = _display.getSelectedObjects();
 				Set<DefaultTreeUINode> joining = new LinkedHashSet<>(nodes);
-				joining.removeIf(node -> selectedBefore.contains(TLTreeModelUtil.getInnerBusinessObject(node)));
+				joining.removeAll(new HashSet<>(selectedBefore));
 				showSelection(nodes, joining);
 			}
 			return;
 		}
-		DefaultTreeUINode node = locate(_channelObjects.fromChannel(value));
-		if (node != null) {
-			showSelection(Set.of(node), Set.of(node));
+		Set<DefaultTreeUINode> nodes = locateAll(_channelObjects.toKeys(value), _display.getSelectedNodes());
+		if (!nodes.isEmpty()) {
+			showSelection(nodes, nodes);
 		}
 	}
 
@@ -625,10 +733,30 @@ public class TreeSelectionBinding {
 
 	/**
 	 * The nodes standing for the given objects, leaving out the objects the tree has no node for.
+	 *
+	 * @param preferred
+	 *        The nodes that are taken for their objects, wherever they are.
 	 */
-	private Set<DefaultTreeUINode> locateAll(Collection<?> objects) {
+	private Set<DefaultTreeUINode> locateAll(Collection<?> objects, Collection<DefaultTreeUINode> preferred) {
+		DefaultTreeUINodeModel treeModel = _treeModel.get();
+		if (treeModel == null) {
+			return Set.of();
+		}
+		Map<Object, List<DefaultTreeUINode>> known = new HashMap<>();
+		for (DefaultTreeUINode node : preferred) {
+			Object object = TLTreeModelUtil.getInnerBusinessObject(node);
+			if (!isDeleted(object) && TreeNodes.isBelow(node, treeModel.getRoot())) {
+				known.computeIfAbsent(object, x -> new ArrayList<>()).add(node);
+			}
+		}
+
 		Set<DefaultTreeUINode> nodes = new LinkedHashSet<>();
 		for (Object businessObject : objects) {
+			List<DefaultTreeUINode> knownNodes = known.get(businessObject);
+			if (knownNodes != null) {
+				nodes.addAll(knownNodes);
+				continue;
+			}
 			DefaultTreeUINode node = locate(businessObject);
 			if (node != null) {
 				nodes.add(node);
@@ -648,10 +776,7 @@ public class TreeSelectionBinding {
 	 * </p>
 	 */
 	private DefaultTreeUINode locate(Object businessObject) {
-		if (businessObject == null) {
-			return null;
-		}
-		if (businessObject instanceof TLObject model && !model.tValid()) {
+		if (businessObject == null || isDeleted(businessObject)) {
 			return null;
 		}
 		DefaultTreeUINodeModel treeModel = _treeModel.get();

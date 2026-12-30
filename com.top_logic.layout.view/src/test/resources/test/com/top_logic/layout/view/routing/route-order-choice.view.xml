@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<view>
+	<channels>
+		<channel name="choice"/>
+	</channels>
+	<param-bindings>
+		<bind
+			channel="choice"
+			route-param="choice"
+		/>
+	</param-bindings>
+	<stack>
+		<child class="test.com.top_logic.layout.view.routing.TestRouteOrder$Probe"
+			name="choice"
+		/>
+		<switch input="choice">
+			<case>
+				<test class="test.com.top_logic.layout.view.routing.TestRouteOrder$TabsChosen"/>
+				<tab-bar active-tab="details">
+					<tab id="details">
+						<label>
+							<en>Details</en>
+						</label>
+						<child class="test.com.top_logic.layout.view.routing.TestRouteOrder$Probe"
+							name="details"
+						/>
+					</tab>
+					<tab id="more">
+						<label>
+							<en>More</en>
+						</label>
+						<child class="test.com.top_logic.layout.view.routing.TestRouteOrder$Probe"
+							name="more"
+						/>
+					</tab>
+				</tab-bar>
+			</case>
+		</switch>
+	</stack>
+</view>

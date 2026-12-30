@@ -45,6 +45,7 @@ import com.top_logic.layout.view.channel.ChannelRef;
 import com.top_logic.layout.view.channel.ChannelRefFormat;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.model.NodeLocator;
+import com.top_logic.layout.view.model.TreeExpansion;
 import com.top_logic.layout.view.model.TreeNodes;
 import com.top_logic.layout.view.model.TreeSelectionBinding;
 import com.top_logic.layout.view.model.TreeSelectionDisplay;
@@ -169,22 +170,22 @@ public class DesignerTreeElement implements UIElement {
 		installContextMenu(context, treeControl, builder, selectionModel, selectionChannel, currentModel);
 
 		// 7. Follow the session to the view it shows, keeping the expansion of every view's tree.
-		Map<DesignTreeNode, Set<Object>> expansion = new WeakHashMap<>();
+		Map<DesignTreeNode, TreeExpansion> expansion = new WeakHashMap<>();
 		Runnable sessionListener = () -> {
 			DesignTreeNode newRoot = session.getCurrentTree();
 			DefaultTreeUINode oldRoot = currentModel[0].getRoot();
 			if (oldRoot.getBusinessObject() == newRoot) {
 				return;
 			}
-			expansion.put((DesignTreeNode) oldRoot.getBusinessObject(), TreeNodes.collectExpanded(oldRoot));
+			expansion.put((DesignTreeNode) oldRoot.getBusinessObject(), TreeExpansion.of(oldRoot));
 
 			DefaultTreeUINodeModel newTreeModel = new DefaultTreeUINodeModel(builder, newRoot);
 			newTreeModel.setRootVisible(true);
 			treeControl.setTreeModel(newTreeModel);
 			currentModel[0] = newTreeModel;
-			Set<Object> expanded = expansion.get(newRoot);
+			TreeExpansion expanded = expansion.get(newRoot);
 			if (expanded != null) {
-				TreeNodes.restoreExpansion(newTreeModel.getRoot(), expanded);
+				expanded.restore(newTreeModel.getRoot());
 			} else {
 				newTreeModel.getRoot().setExpanded(true);
 			}
@@ -223,13 +224,13 @@ public class DesignerTreeElement implements UIElement {
 	private static DefaultTreeUINodeModel rebuildKeepingExpansion(ReactTreeControl treeControl,
 			TreeBuilder<DefaultTreeUINode> builder, DefaultTreeUINodeModel[] currentModel) {
 		DefaultTreeUINode oldRoot = currentModel[0].getRoot();
-		Set<Object> expanded = TreeNodes.collectExpanded(oldRoot);
+		TreeExpansion expansion = TreeExpansion.of(oldRoot);
 
 		DefaultTreeUINodeModel newTreeModel = new DefaultTreeUINodeModel(builder, oldRoot.getBusinessObject());
 		newTreeModel.setRootVisible(true);
 		treeControl.setTreeModel(newTreeModel);
 		currentModel[0] = newTreeModel;
-		TreeNodes.restoreExpansion(newTreeModel.getRoot(), expanded);
+		expansion.restore(newTreeModel.getRoot());
 		return newTreeModel;
 	}
 

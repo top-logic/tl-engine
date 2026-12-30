@@ -90,7 +90,7 @@ import com.top_logic.model.util.TLModelUtil;
  * <p>
  * In a form, the values are compared as saving the form leaves them: with the values entered for all
  * objects the form edits, new objects included, and with the stored values of all other objects. An
- * object the form deletes is ignored. Two objects may therefore swap their values, and a value
+ * object the form deletes is ignored, and one the form moves belongs to its new container. Two objects may therefore swap their values, and a value
  * given up in one row can be used in another one. Of two objects of the form with the same value,
  * both violate the constraint.
  * </p>
@@ -403,16 +403,36 @@ public class UniqueConstraint extends AbstractConfiguredInstance<UniqueConstrain
 	 */
 	private static Object value(TLObject object, String name, OverlayLookup overlays) {
 		TLStructuredTypePart part = resolvePart(object.tType(), name);
-		Object value = object.tValue(part);
-		if (value == null && overlays != null && part instanceof TLReference reference) {
-			value = newContainer(object, reference, overlays);
+		if (overlays != null && part instanceof TLReference reference && isContainerReference(reference)) {
+			Pointer place = overlays.getPlaces().apply(object);
+			if (place != null) {
+				// The part itself does not find its new container before both are saved.
+				return place.attribute().getDefinition() == reference.getOpposite().getDefinition() ? place.object() : null;
+			}
+			TLObject container = newContainer(object, reference, overlays);
+			if (container != null) {
+				return container;
+			}
 		}
+		Object value = object.tValue(part);
 		return value instanceof TLObject target ? TLFormObjectBase.editedObject(target) : value;
 	}
 
 	/**
-	 * The container of a new object of the given edit, if the given reference is the one pointing
-	 * from a part to its container.
+	 * Whether the given reference points from a part to its container.
+	 */
+	private static boolean isContainerReference(TLReference reference) {
+		if (!reference.isBackwards()) {
+			return false;
+		}
+		TLReference composition = reference.getOpposite();
+		return composition != null && composition.isComposite();
+	}
+
+	/**
+	 * The container of a new object of the given edit, if the given
+	 * {@link #isContainerReference(TLReference) container reference} is the one of the composition
+	 * that receives the object.
 	 *
 	 * <p>
 	 * The container refers to a new part only in its overlay, so that the part itself does not find
@@ -420,12 +440,9 @@ public class UniqueConstraint extends AbstractConfiguredInstance<UniqueConstrain
 	 * </p>
 	 */
 	private static TLObject newContainer(TLObject object, TLReference reference, OverlayLookup overlays) {
-		if (!reference.isBackwards()) {
-			return null;
-		}
 		TLReference composition = reference.getOpposite();
 		TLObject part = TLFormObjectBase.editedObject(object);
-		if (composition == null || !composition.isComposite() || !part.tTransient()) {
+		if (!part.tTransient()) {
 			return null;
 		}
 		TLObject container = part.tContainer();

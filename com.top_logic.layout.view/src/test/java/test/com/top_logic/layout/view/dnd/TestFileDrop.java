@@ -183,9 +183,9 @@ public class TestFileDrop extends BasicTestCase {
 		assertTrue(((FileDropConfig) drops.get(0)).isMultiple());
 		assertEquals("*", ((FileDropConfig) drops.get(2)).getAccept());
 
-		assertEquals(List.of("file", "folder", "x", "y"), names(drops.get(0)));
-		assertEquals(List.of("objects", "target", "x", "y"), names(drops.get(1)));
-		assertEquals(List.of("document", "parent", "before"), names(drops.get(2)));
+		assertEquals(List.of("file", "paths", "folder", "x", "y"), names(drops.get(0)));
+		assertEquals(List.of("objects", "paths", "target", "x", "y"), names(drops.get(1)));
+		assertEquals(List.of("document", "paths", "parent", "before"), names(drops.get(2)));
 	}
 
 	private static List<String> names(DropOperationConfig drop) {
@@ -242,7 +242,7 @@ public class TestFileDrop extends BasicTestCase {
 
 		assertEquals(List.of("one.pdf", "two.png"), processed());
 		ActionArguments seen = ArgumentsProbe.SEEN.get(1);
-		assertEquals(List.of("file", "folder", "x", "y"), seen.names());
+		assertEquals(List.of("file", "paths", "folder", "x", "y"), seen.names());
 		assertEquals(B, seen.get("folder"));
 		assertEquals(B, _target.get());
 		assertEquals(List.of(), _shown);
@@ -294,6 +294,29 @@ public class TestFileDrop extends BasicTestCase {
 
 		drop(tree, A, DropZone.MIDDLE, "one.pdf");
 		assertEquals(List.of("one.pdf"), processed());
+	}
+
+	/** The path of a file consists of the file alone, for each file of a drop. */
+	public void testPaths() throws Exception {
+		ReactControl tree = tree("<file-drop target='node' paths-as='origins'>" + PROBE + "</file-drop>");
+
+		drop(tree, B, DropZone.MIDDLE, "one.pdf", "two.pdf");
+		assertEquals(List.of("one.pdf", "two.pdf"), processed());
+		for (ActionArguments seen : ArgumentsProbe.SEEN) {
+			assertEquals(List.of("file", "origins", "target", "x", "y"), seen.names());
+			assertEquals(List.of(List.of(seen.value())), seen.get("origins"));
+		}
+	}
+
+	/** The refusal function gets no path while the files are dragged, and that of the file once it is dropped. */
+	public void testRefuseIfGetsPaths() throws Exception {
+		ReactControl tree = tree("<file-drop target='node' refuse-if=\"if($file == null, if($paths.isEmpty(), null, "
+			+ "'Known.'), if($paths == [[$file]], 'Alone.', 'Other.'))\">" + PROBE + "</file-drop>");
+
+		assertEquals(Boolean.TRUE, probe(tree, A, PNG, PDF).get(DropSupport.VERDICT_ACCEPTED));
+		drop(tree, A, DropZone.MIDDLE, "one.pdf");
+		assertShown("one.pdf", "Alone.");
+		assertEquals(List.of(), processed());
 	}
 
 	/** The refusal function sees that a file is given only after the drop. */
@@ -454,6 +477,14 @@ public class TestFileDrop extends BasicTestCase {
 			"A <" + FileDropConfig.TAG_NAME + ">", "'" + DropOperationConfig.TARGET_AS + "'");
 		assertError("<file-drop target='node' target-as='file'>" + PROBE + "</file-drop>",
 			"A <" + FileDropConfig.TAG_NAME + ">", "the name 'file'");
+		assertError("<file-drop target='node' target-as='paths'>" + PROBE + "</file-drop>",
+			"A <" + FileDropConfig.TAG_NAME + ">", "the name 'paths'");
+		assertError("<file-drop target='node' as='paths'>" + PROBE + "</file-drop>",
+			"A <" + FileDropConfig.TAG_NAME + ">", "the name 'paths'");
+		assertError("<file-drop target='node' paths-as='file'>" + PROBE + "</file-drop>",
+			"A <" + FileDropConfig.TAG_NAME + ">", "the name 'file'");
+		assertError("<file-drop target='node' input='paths'>" + PROBE + "</file-drop>",
+			"A <" + FileDropConfig.TAG_NAME + ">", "the name 'paths'");
 		assertError("<drop target='node' target-as='objects'>" + PROBE + "</drop>",
 			"A <" + DropConfig.TAG_NAME + ">", "the name 'objects'");
 	}
@@ -480,9 +511,9 @@ public class TestFileDrop extends BasicTestCase {
 		assertEquals(Boolean.TRUE, probe(table, B, PDF).get(DropSupport.VERDICT_ACCEPTED));
 
 		drop(table, B, DropZone.UPPER, "one.pdf", "two.png");
-		assertEquals(List.of("file", "target", "x", "y"), ArgumentsProbe.SEEN.get(0).names());
+		assertEquals(List.of("file", "paths", "target", "x", "y"), ArgumentsProbe.SEEN.get(0).names());
 		assertEquals(B, ArgumentsProbe.SEEN.get(0).get("target"));
-		assertEquals(List.of("file", "before"), ArgumentsProbe.SEEN.get(1).names());
+		assertEquals(List.of("file", "paths", "before"), ArgumentsProbe.SEEN.get(1).names());
 		assertEquals(B, ArgumentsProbe.SEEN.get(1).get("before"));
 	}
 
@@ -494,7 +525,7 @@ public class TestFileDrop extends BasicTestCase {
 				+ COLUMNS + "</tree-table>");
 
 		drop(table, B, DropZone.MIDDLE, "one.pdf");
-		assertEquals(List.of("file", "folder", "before"), ArgumentsProbe.SEEN.get(0).names());
+		assertEquals(List.of("file", "paths", "folder", "before"), ArgumentsProbe.SEEN.get(0).names());
 		assertEquals(B, ArgumentsProbe.SEEN.get(0).get("folder"));
 	}
 
@@ -505,8 +536,8 @@ public class TestFileDrop extends BasicTestCase {
 
 		assertInstanceof(drops.get(0), DataGridDropConfig.class);
 		assertInstanceof(drops.get(1), DataGridFileDropConfig.class);
-		assertEquals(List.of("objects", "lane", "row", "x", "y"), names(drops.get(0)));
-		assertEquals(List.of("file", "column", "line", "x", "y"), names(drops.get(1)));
+		assertEquals(List.of("objects", "paths", "lane", "row", "x", "y"), names(drops.get(0)));
+		assertEquals(List.of("file", "paths", "column", "line", "x", "y"), names(drops.get(1)));
 	}
 
 	/**

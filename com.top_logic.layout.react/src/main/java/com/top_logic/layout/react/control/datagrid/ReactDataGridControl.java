@@ -34,6 +34,7 @@ import com.top_logic.layout.react.control.ScriptingItem;
 import com.top_logic.layout.react.control.ScriptingModelKey;
 import com.top_logic.layout.react.control.dnd.AcceptedKinds;
 import com.top_logic.layout.react.control.dnd.DragSourceControl;
+import com.top_logic.layout.react.control.dnd.DraggedObject;
 import com.top_logic.layout.react.control.dnd.DropArguments;
 import com.top_logic.layout.react.control.dnd.DropCell;
 import com.top_logic.layout.react.control.dnd.DropEvent;
@@ -980,23 +981,23 @@ public class ReactDataGridControl extends ReactControl implements DragSourceCont
 	}
 
 	@Override
-	public List<?> dragObjects(List<String> keys) {
+	public List<DraggedObject> dragObjects(List<String> keys) {
 		if (keys == null) {
 			return List.of();
 		}
-		List<Object> result = new ArrayList<>(keys.size());
+		List<DraggedObject> result = new ArrayList<>(keys.size());
 		for (String key : keys) {
 			Object item = _cards.item(key);
 			if (item != null) {
-				result.add(item);
+				result.add(DraggedObject.withoutTree(item));
 			}
 		}
 		return result;
 	}
 
 	@Override
-	public List<?> dragSelection() {
-		return _cards.displayedSelection();
+	public List<DraggedObject> dragSelection() {
+		return DraggedObject.allWithoutTree(_cards.displayedSelection());
 	}
 
 	/**
@@ -1080,7 +1081,7 @@ public class ReactDataGridControl extends ReactControl implements DragSourceCont
 		if (place == null || place.insertion() == null) {
 			return GridDrop.refused(I18NConstants.ERROR_DROP_UNRESOLVED__OBJECTS.fill(targetKey));
 		}
-		return gridDrop(dragged.source(), dragged.kind(), dragged.objects(), place);
+		return gridDrop(dragged.source(), dragged.kind(), dragged.items(), place);
 	}
 
 	/**
@@ -1148,17 +1149,17 @@ public class ReactDataGridControl extends ReactControl implements DragSourceCont
 	}
 
 	/**
-	 * The drop of the given objects at the given place in the order of a cell.
+	 * The drop of the given items at the given place in the order of a cell.
 	 *
 	 * @param kind
 	 *        The {@link DragSourceControl#dragKind() kind} of the drag.
 	 * @param place
 	 *        Where the drop is made, a place with an {@link GridDropPlace#insertion() insertion}.
 	 */
-	private GridDrop gridDrop(ReactControl source, String kind, List<?> objects, GridDropPlace place) {
+	private GridDrop gridDrop(ReactControl source, String kind, List<DraggedObject> items, GridDropPlace place) {
 		DropCell cell = place.cell();
-		return new GridDrop(new DropRequest(source, kind, objects, place::location), cell, place.insertion(),
-			newOrder(cell, objects, place.before()), null);
+		DropRequest request = new DropRequest(source, kind, items, place::location);
+		return new GridDrop(request, cell, place.insertion(), newOrder(cell, request.objects(), place.before()), null);
 	}
 
 	/**

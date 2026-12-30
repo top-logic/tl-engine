@@ -32,7 +32,6 @@ import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.gui.FaviconTag;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.layout.react.dirty.StateHandler;
-import com.top_logic.layout.react.protocol.PageNavigationEvent;
 import com.top_logic.layout.react.protocol.RouteResumeEvent;
 import com.top_logic.layout.react.protocol.SSEEvent;
 import com.top_logic.layout.react.resource.ClientResources;
@@ -208,6 +207,19 @@ public class ViewServlet extends TopLogicServlet {
 	 * </p>
 	 */
 	public static final String FIXED_URL_ATTR = "data-fixed-url";
+
+	/**
+	 * Attribute of the page body marking a page the window keeps although another URL was loaded:
+	 * unsaved changes refuse to leave it, or the URL could not be taken up. The value is the URL
+	 * refused, as {@link RouteResumeEvent#getUrl()} names it.
+	 *
+	 * <p>
+	 * The client goes back to the history entry the kept page belongs to, so that the entry of the
+	 * refused URL stays as it is. Must match {@code REFUSED_LOAD_ATTR} in {@code route-sync.ts} of the
+	 * React bridge.
+	 * </p>
+	 */
+	public static final String REFUSED_LOAD_ATTR = "data-refused-load";
 
 	/**
 	 * Request attribute carrying the {@link ForwardedView} a request was
@@ -1432,8 +1444,10 @@ public class ViewServlet extends TopLogicServlet {
 	 * <p>
 	 * A control tree the window holds already may refuse the URL the page is loaded for: a form with
 	 * unsaved input vetoes leaving it ({@link ChannelVetoException}). The browser has moved to that
-	 * URL before the server answers, so the page that is kept is rendered as it is and the client is
-	 * told its address as a replacement of the refused one ({@link RouteManager#refuseAdoption()}).
+	 * URL before the server answers, so the page that is kept is rendered as it is, marked with the
+	 * URL it refuses ({@link #REFUSED_LOAD_ATTR}): the client goes back to the history entry the page
+	 * belongs to. Where it knows no such entry, it shows the address of the page in place of the
+	 * refused one, which it is told as well ({@link RouteManager#refuseAdoption()}).
 	 * Above it, the user is asked about the unsaved changes, and once they have decided about them
 	 * the client moves to the refused URL again ({@link RefusedNavigation}). A URL that fails to be
 	 * taken up for any other reason keeps the page in the same way, without a question.
@@ -1468,10 +1482,9 @@ public class ViewServlet extends TopLogicServlet {
 		// page it replaces no longer applies to the tree.
 		String pageLoad = context.getWindowRegistry().issuePageLoad(context.getWindowName());
 
-		// The display exists now, so the URL the request carries can be adopted: a page rendered into
-		// a control tree that is still attached registers no participants while attaching, and nothing
-		// else would hand them the requested route. A participant that did register while attaching
-		// has taken up its segment already, and a refusal of it is reported here.
+		// The display exists now, so it takes up the URL the request carries, in the order in which it
+		// composes one. A refusal - unsaved changes in a display the window holds already - is
+		// reported here.
 		RouteManager routeManager = context.getRouteManager();
 		ChannelVetoException veto = unsaved;
 		boolean refused = unsaved != null;
@@ -1582,6 +1595,11 @@ public class ViewServlet extends TopLogicServlet {
 		if (forwardedView(request) != null) {
 			out.writeAttribute(FIXED_URL_ATTR, true);
 		}
+		String requestedUrl = address == null ? "" : address;
+		if (refused && (leavesPage || unsaved != null)) {
+			// A tree built for this request has no page it could go back to.
+			out.writeAttribute(REFUSED_LOAD_ATTR, requestedUrl);
+		}
 		if (closesWithOpener(context)) {
 			out.writeAttribute(CLOSE_WITH_OPENER_ATTR, true);
 		}
@@ -1600,10 +1618,10 @@ public class ViewServlet extends TopLogicServlet {
 		if (veto != null) {
 			// Asked once the page that is kept is rendered: the question opens above it, and the
 			// refused URL is reached once the user has decided about the unsaved changes.
-			SSEEvent resume = unsaved != null
+			SSEEvent resume = RouteResumeEvent.create()
+				.setUrl(requestedUrl)
 				// The requested page replaces the kept tree once nothing in it is left unsaved.
-				? PageNavigationEvent.create().setUrl(requestedURL(request))
-				: RouteResumeEvent.create().setUrl(address == null ? "" : address);
+				.setLoad(unsaved != null);
 			RefusedNavigation.askAndResume(context.getSSEQueue(), veto, resume);
 		} else if (routeManager != null && !refused) {
 			// The display is complete now: whatever the requested URL still names is not part of it.

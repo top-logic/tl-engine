@@ -17,24 +17,33 @@ import com.top_logic.base.locking.LockService;
 import com.top_logic.basic.config.DefaultInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.io.character.CharacterContents;
+import com.top_logic.basic.reflect.TypeIndex;
+import com.top_logic.basic.util.ResourcesModule;
+import com.top_logic.gui.ThemeFactory;
 import com.top_logic.knowledge.service.I18NConstants;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.layout.provider.LabelProviderService;
 import com.top_logic.layout.react.control.overlay.DirtyConfirmDialogControl;
 import com.top_logic.layout.react.dirty.ChannelVetoException;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.channel.VetoFixture;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.element.FormElement;
+import com.top_logic.model.TLObject;
+import com.top_logic.model.search.expr.config.SearchBuilder;
 
 /**
  * A form while another form with unsaved input depends on its
  * {@link FormElement.Config#getEditMode() edit-mode channel}: mode, lock, input and channel agree
- * after every answer.
+ * after every answer, for the object of the form and for a further one edited in its
+ * {@code <object-fields>}.
  */
 public class TestEditModeVeto extends AbstractModelAccessTest {
 
 	private static final String INPUT = "item";
+
+	private static final String FURTHER = "further";
 
 	private static final String EDIT_MODE = "editMode";
 
@@ -50,6 +59,9 @@ public class TestEditModeVeto extends AbstractModelAccessTest {
 
 	private String _stored;
 
+	/** The further object edited in the form. */
+	private TLObject _further;
+
 	/** The value the channel refuses to take, {@code null} for none. */
 	private Boolean _refused;
 
@@ -63,8 +75,14 @@ public class TestEditModeVeto extends AbstractModelAccessTest {
 		_editMode = _window.channel(EDIT_MODE, Boolean.FALSE);
 		_window.context.registerChannel(INPUT, _input);
 		_window.context.registerChannel(EDIT_MODE, _editMode);
+		_further = newObject(qualified(PROJECT), FURTHER);
+		DefaultViewChannel further = new DefaultViewChannel(FURTHER);
+		further.set(_further);
+		_window.context.registerChannel(FURTHER, further);
 		FormElement.Config config = (FormElement.Config) TypedConfiguration.parse("form", FormElement.Config.class,
-			CharacterContents.newContent("<form input='" + INPUT + "' editMode='" + EDIT_MODE + "'/>"));
+			CharacterContents.newContent("<form input='" + INPUT + "' editMode='" + EDIT_MODE + "'>"
+				+ "<object-fields inputs='" + FURTHER + "' object='$" + FURTHER + "'><field attribute='" + NAME
+				+ "'/></object-fields></form>"));
 		DefaultInstantiationContext problems = new DefaultInstantiationContext(TestEditModeVeto.class);
 		FormElement element = (FormElement) problems.getInstance(config);
 		problems.checkErrors();
@@ -134,7 +152,7 @@ public class TestEditModeVeto extends AbstractModelAccessTest {
 		_form.executeCommand(FormControl.CMD_CANCEL, Map.of());
 		_window.dialogs.discard();
 		assertViewed();
-		assertEquals(_stored, _project.tValueByName(NAME));
+		assertStored(false);
 	}
 
 	/** Cancelling that is refused for good keeps the input and the lock. */
@@ -152,15 +170,15 @@ public class TestEditModeVeto extends AbstractModelAccessTest {
 
 		_form.executeCommand(FormControl.CMD_SAVE, Map.of());
 		assertEdited(true);
-		assertEquals("Not stored.", _stored, _project.tValueByName(NAME));
+		assertStored(false);
 		_window.dialogs.cancel();
 		assertEdited(true);
-		assertEquals("Not stored.", _stored, _project.tValueByName(NAME));
+		assertStored(false);
 
 		_form.executeCommand(FormControl.CMD_SAVE, Map.of());
 		_window.dialogs.discard();
 		assertViewed();
-		assertEquals(CHANGED, _project.tValueByName(NAME));
+		assertStored(true);
 	}
 
 	/** Saving that is refused for good stores nothing. */
@@ -169,7 +187,7 @@ public class TestEditModeVeto extends AbstractModelAccessTest {
 		_window.refuseFinally = true;
 		assertRefused(FormControl.CMD_SAVE);
 		assertEdited(true);
-		assertEquals("Not stored.", _stored, _project.tValueByName(NAME));
+		assertStored(false);
 	}
 
 	/** What is stored stays stored: refused at the write, the form goes on editing the stored object. */
@@ -177,7 +195,7 @@ public class TestEditModeVeto extends AbstractModelAccessTest {
 		editAndChange();
 		refuseWriting(Boolean.FALSE);
 		assertRefused(FormControl.CMD_SAVE);
-		assertEquals(CHANGED, _project.tValueByName(NAME));
+		assertStored(true);
 		assertEdited(false);
 	}
 
@@ -206,7 +224,7 @@ public class TestEditModeVeto extends AbstractModelAccessTest {
 		_input.set(_otherProject);
 		assertFalse(_form.isEditMode());
 		assertEquals(Boolean.FALSE, _editMode.get());
-		TestFormLocking.assertNotLocked(_project);
+		assertNotLocked(_project, _further);
 	}
 
 	/**
@@ -219,7 +237,7 @@ public class TestEditModeVeto extends AbstractModelAccessTest {
 
 		_form.detach();
 		assertFalse(_form.isEditMode());
-		TestFormLocking.assertNotLocked(_project);
+		assertNotLocked(_project, _further);
 
 		_form.attach();
 		assertEdited(false);
@@ -238,6 +256,7 @@ public class TestEditModeVeto extends AbstractModelAccessTest {
 		_form.executeCommand(FormControl.CMD_SAVE, Map.of());
 		assertFalse(_form.isEditMode());
 		assertNull(_form.getCurrentObject());
+		assertNotLocked(_further);
 		assertTrue("The user is asked.", _window.dialogs.isOpen());
 		_window.dialogs.discard();
 		assertEquals(Boolean.FALSE, _editMode.get());
@@ -246,6 +265,7 @@ public class TestEditModeVeto extends AbstractModelAccessTest {
 	private void editAndChange() {
 		_form.executeCommand(FormControl.CMD_EDIT, Map.of());
 		_form.getOverlay().tUpdateByName(NAME, CHANGED);
+		furtherFields().getCurrentObject().tUpdateByName(NAME, CHANGED);
 		assertEdited(true);
 	}
 
@@ -280,18 +300,38 @@ public class TestEditModeVeto extends AbstractModelAccessTest {
 	private void assertViewed() {
 		assertFalse("View mode.", _form.isEditMode());
 		assertEquals(Boolean.FALSE, _editMode.get());
-		TestFormLocking.assertNotLocked(_project);
+		assertNotLocked(_project, _further);
 	}
 
 	private void assertEdited(boolean dirty) {
 		assertTrue("Edit mode.", _form.isEditMode());
 		assertEquals(Boolean.TRUE, _editMode.get());
 		assertEquals("Unsaved input.", dirty, _form.isDirty());
+		assertTrue("Both objects are edited.", furtherFields().isEditMode());
 		TestFormLocking.assertLocked(_project);
+		TestFormLocking.assertLocked(_further);
+	}
+
+	private static void assertNotLocked(TLObject... objects) {
+		for (TLObject object : objects) {
+			TestFormLocking.assertNotLocked(object);
+		}
+	}
+
+	private void assertStored(boolean changed) {
+		assertEquals(changed ? CHANGED : _stored, _project.tValueByName(NAME));
+		assertEquals(changed ? CHANGED : FURTHER, _further.tValueByName(NAME));
+	}
+
+	private ObjectFieldsControl furtherFields() {
+		return (ObjectFieldsControl) _form.visibleChildren().stream()
+			.filter(ObjectFieldsControl.class::isInstance).findFirst().get();
 	}
 
 	/** The model and the services of the view layer. */
 	public static Test suite() {
-		return suiteWith(TestEditModeVeto.class, LockService.Module.INSTANCE);
+		return suiteWith(TestEditModeVeto.class, TypeIndex.Module.INSTANCE, ThemeFactory.Module.INSTANCE,
+			ResourcesModule.Module.INSTANCE, FieldControlService.Module.INSTANCE, LabelProviderService.Module.INSTANCE,
+			SearchBuilder.Module.INSTANCE, LockService.Module.INSTANCE);
 	}
 }

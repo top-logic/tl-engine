@@ -896,9 +896,13 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 			onCurrentObjectDeleted();
 		} else if (_editMode && !isDirty()) {
 			_resumeEditMode = true;
+			boolean inputLost = losesInputOfDeleted();
 			discardEditSession();
 			fireFormStateChanged();
 			reportHidden();
+			if (inputLost) {
+				inputLost();
+			}
 		}
 	}
 
@@ -1626,6 +1630,21 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 	}
 
 	/**
+	 * Whether input is lost when the edit session ends now without the user being asked: the object of
+	 * the form, or another object edited in it, was deleted, and this form was not told yet.
+	 */
+	private boolean losesInputOfDeleted() {
+		if (_overlay == null) {
+			return false;
+		}
+		if (!_overlay.tValid()) {
+			return losesInput();
+		}
+		// Input that is no unsaved change cannot be saved any more.
+		return !isDirty() && holdsInput();
+	}
+
+	/**
 	 * Whether the user has entered something in this form, no matter whether it can still be saved.
 	 */
 	private boolean holdsInput() {
@@ -2102,6 +2121,9 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 				com.top_logic.layout.view.command.I18NConstants.ERROR_FORM_HAS_UNSAVED_CHANGES);
 		}
 		askEditMode(false, this::leaveEditMode);
+		if (losesInputOfDeleted()) {
+			inputLost();
+		}
 		exitEditMode();
 	}
 
@@ -2630,7 +2652,7 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 
 	private void handleInputChanged(ViewChannel sender, Object oldValue, Object newValue) {
 		// The selection may leave a deleted object before the event of its deletion arrives here.
-		boolean inputLost = _overlay != null && !_overlay.tValid() && losesInput();
+		boolean inputLost = losesInputOfDeleted();
 		boolean wasEditing = _editMode;
 		if (wasEditing) {
 			discardEditSession();

@@ -2,7 +2,9 @@
 
 <view>
 	<accordion>
-		<section id="project">
+		<section id="project"
+			expanded="true"
+		>
 			<visibility
 				expr="$object.instanceOf(`TestViewModelAccess:Project`)"
 				inputs="object"

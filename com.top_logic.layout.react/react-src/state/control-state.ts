@@ -1196,14 +1196,15 @@ export namespace AccordionStateJson {
 
 		/**
 		 * The actions displayed at the end of the header of the section, a toolbar for instance.
-		 * Absent for a section without actions.
+		 * Absent for a section without actions, and while the section is {@link AccordionStateJson.Section.hidden}.
 		 */
 		actions?: ChildControlJson;
 
 		/**
 		 * The body of the section. Absent until the section is expanded for the first time; from
 		 * then on it stays present when the section is collapsed, so that the component can keep it
-		 * mounted (with its local state) and only hide it.
+		 * mounted (with its local state) and only hide it. Absent while the section is
+		 * {@link AccordionStateJson.Section.hidden}.
 		 */
 		content?: ChildControlJson;
 	}

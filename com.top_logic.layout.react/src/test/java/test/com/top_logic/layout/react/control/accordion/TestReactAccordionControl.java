@@ -5,6 +5,7 @@
  */
 package test.com.top_logic.layout.react.control.accordion;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -19,7 +20,9 @@ import test.com.top_logic.layout.react.control.CommandFailures;
 
 import com.top_logic.basic.json.JSON;
 import com.top_logic.basic.util.ResourcesModule;
+import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.layout.react.DefaultReactContext;
+import com.top_logic.layout.react.I18NConstants;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.ScriptingControl;
@@ -35,7 +38,7 @@ import com.top_logic.util.error.TopLogicException;
 
 /**
  * Tests {@link ReactAccordionControl}: the lazy creation of the section contents, their survival
- * when a section is collapsed, the exclusive mode, revealing a section, and the reports to the
+ * when a section is collapsed, hidden sections, the exclusive mode, revealing a section, and the reports to the
  * expansion listeners.
  */
 public class TestReactAccordionControl extends TestCase {
@@ -305,6 +308,160 @@ public class TestReactAccordionControl extends TestCase {
 		accordion.removeExpansionListener(listener);
 		accordion.setExpanded(FIRST, false);
 		assertEquals(List.of(FIRST), changes);
+	}
+
+	/**
+	 * Tests that the content of an expanded but hidden section is created when the section is
+	 * shown, not when the accordion is displayed.
+	 */
+	public void testHiddenContentCreatedWhenShown() {
+		ReactAccordionControl accordion =
+			accordion(false, section(FIRST).withExpanded(true).withHidden(true), section(SECOND));
+		accordion.attach();
+		accordion.stateAsJSON();
+		assertEquals("The user does not see the section.", 0, created(FIRST));
+
+		accordion.setSectionHidden(FIRST, false);
+		assertEquals(1, created(FIRST));
+		assertNotNull(content(accordion, FIRST));
+		assertTrue(single(accordion.visibleChildren(), null).isAttached());
+		assertEquals("Hiding and showing is no change of the expansion.", List.of(), _changes);
+	}
+
+	/**
+	 * Tests that an accordion written without being attached creates no content for a hidden
+	 * section either.
+	 */
+	public void testHiddenContentNotCreatedOnWrite() throws IOException {
+		ReactAccordionControl accordion = accordion(false,
+			section(FIRST).withExpanded(true).withHidden(true), section(SECOND).withExpanded(true));
+		accordion.write(new TagWriter());
+		assertEquals(0, created(FIRST));
+		assertEquals(1, created(SECOND));
+	}
+
+	/**
+	 * Tests that a section expanded or shown before the accordion is displayed gets its content
+	 * when it is displayed.
+	 */
+	public void testShownBeforeAttach() {
+		ReactAccordionControl accordion = accordion(false, section(FIRST).withExpanded(true).withHidden(true));
+		accordion.setSectionHidden(FIRST, false);
+		assertEquals("The accordion is not displayed.", 0, created(FIRST));
+
+		accordion.attach();
+		assertEquals(1, created(FIRST));
+	}
+
+	/**
+	 * Tests that a section expanded while it is hidden gets its content when it is shown.
+	 */
+	public void testExpandedWhileHidden() {
+		ReactAccordionControl accordion = accordion(false, section(FIRST).withHidden(true));
+		accordion.attach();
+		accordion.setExpanded(FIRST, true);
+		assertEquals(0, created(FIRST));
+
+		accordion.setSectionHidden(FIRST, false);
+		assertEquals(1, created(FIRST));
+		assertNotNull(content(accordion, FIRST));
+	}
+
+	/**
+	 * Tests that hiding a section detaches its content and its header actions and keeps both, also
+	 * for a collapsed section.
+	 */
+	public void testHidingDetachesAndKeeps() {
+		ReactControl actions = new ReactControl(_context, null, CONTENT_MODULE);
+		ReactAccordionControl accordion =
+			accordion(false, section(FIRST).withExpanded(true).withActions(actions), section(SECOND));
+		accordion.attach();
+		ReactControl content = single(accordion.visibleChildren(), actions);
+
+		accordion.setSectionHidden(FIRST, true);
+		assertFalse(content.isAttached());
+		assertFalse(actions.isAttached());
+		assertFalse("The content is kept.", content.isDisposed());
+		assertNull(content(accordion, FIRST));
+
+		accordion.setSectionHidden(FIRST, false);
+		assertTrue(content.isAttached());
+		assertTrue(actions.isAttached());
+		assertSame(content, single(accordion.visibleChildren(), actions));
+		assertEquals(1, created(FIRST));
+
+		accordion.setExpanded(FIRST, false);
+		accordion.setSectionHidden(FIRST, true);
+		assertFalse(content.isAttached());
+		accordion.setSectionHidden(FIRST, false);
+		assertTrue("A collapsed section's content stays displayed, only hidden.", content.isAttached());
+		assertFalse(accordion.isExpanded(FIRST));
+	}
+
+	/**
+	 * Tests that the content and the header actions of a hidden section are disposed with the
+	 * accordion.
+	 */
+	public void testHiddenSectionIsDisposed() {
+		ReactControl actions = new ReactControl(_context, null, CONTENT_MODULE);
+		ReactAccordionControl accordion = accordion(false, section(FIRST).withExpanded(true).withActions(actions));
+		accordion.attach();
+		ReactControl content = single(accordion.visibleChildren(), actions);
+		accordion.setSectionHidden(FIRST, true);
+
+		accordion.cleanupTree();
+		assertTrue(content.isDisposed());
+		assertTrue(actions.isDisposed());
+	}
+
+	/**
+	 * Tests that a hidden section does not take the place of a visible one that is initially
+	 * expanded in an exclusive accordion, and keeps its expansion if there is none.
+	 */
+	public void testExclusiveInitialExpansionWithHidden() {
+		ReactAccordionControl beside = accordion(true, section(FIRST).withExpanded(true).withHidden(true),
+			section(SECOND).withExpanded(true), section(THIRD).withExpanded(true));
+		assertFalse(beside.isExpanded(FIRST));
+		assertTrue(beside.isExpanded(SECOND));
+		assertFalse(beside.isExpanded(THIRD));
+
+		ReactAccordionControl alone = accordion(true, section(FIRST).withExpanded(true).withHidden(true),
+			section(SECOND), section(THIRD).withExpanded(true).withHidden(true));
+		assertTrue(alone.isExpanded(FIRST));
+		assertFalse(alone.isExpanded(THIRD));
+
+		alone.attach();
+		alone.setExpanded(SECOND, true);
+		alone.setSectionHidden(FIRST, false);
+		assertFalse("The section the user expanded stays the only one.", alone.isExpanded(FIRST));
+		assertTrue(alone.isExpanded(SECOND));
+		assertEquals(0, created(FIRST));
+	}
+
+	/**
+	 * Tests that a hidden section is neither revealed nor toggled, and that the visible one stays
+	 * expanded.
+	 */
+	public void testHiddenSectionIsRefused() {
+		ReactAccordionControl accordion =
+			accordion(true, section(FIRST).withHidden(true), section(SECOND).withExpanded(true));
+		accordion.attach();
+
+		assertNotAvailable(() -> accordion.revealChild(FIRST));
+		assertNotAvailable(() -> accordion.executeClientCommand(ReactAccordionControl.TOGGLE_SECTION_COMMAND, Map.of(
+			ToggleSectionArguments.SECTION_ID, FIRST,
+			ToggleSectionArguments.EXPANDED, Boolean.TRUE)));
+
+		assertFalse(accordion.isExpanded(FIRST));
+		assertTrue(accordion.isExpanded(SECOND));
+		assertEquals(0, created(FIRST));
+		assertEquals(List.of(), _changes);
+	}
+
+	private static void assertNotAvailable(Runnable command) {
+		TopLogicException failure = CommandFailures.outcome(command);
+		assertNotNull("The hidden section must be refused.", failure);
+		assertEquals(I18NConstants.ERROR_NAVIGATION_NOT_AVAILABLE, failure.getErrorKey());
 	}
 
 	private static void toggle(ReactAccordionControl accordion, String id, boolean expanded) {

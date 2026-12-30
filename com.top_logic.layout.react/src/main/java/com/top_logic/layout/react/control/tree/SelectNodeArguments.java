@@ -67,6 +67,12 @@ public interface SelectNodeArguments extends ReactCommand {
 	 * it is, while the selection following the cursor there becomes empty - or, with
 	 * {@link #isShiftKey()}, the range up to the node without the node itself.
 	 * </p>
+	 *
+	 * <p>
+	 * With {@link #isShiftKey()}, the range from the anchor up to the node becomes the whole
+	 * selection, so it grows and shrinks with the cursor, while a click adds its range to the
+	 * selection.
+	 * </p>
 	 */
 	@Name(CURSOR_MOVE)
 	boolean isCursorMove();

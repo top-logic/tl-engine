@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'react';
 
 /** The listener of every mounted control for the updates the server sends, by control ID. */
@@ -793,6 +793,56 @@ describe('the cursor row of a table whose body is as high as all its rows', () =
       clientHeight.mockRestore();
       scrollHeight.mockRestore();
     }
+  });
+});
+
+describe('the cursor row of a table that scrolls its rows', () => {
+  const ROWS = 60;
+  const BODY_HEIGHT = 200;
+  const rows = Array.from({ length: ROWS }, (_, index) => row(index));
+  let body: HTMLElement;
+  let restore: () => void;
+
+  beforeEach(async () => {
+    const clientHeight = vi.spyOn(Element.prototype, 'clientHeight', 'get').mockImplementation(function (this: Element) {
+      return this.classList.contains('tl-table__body') ? BODY_HEIGHT : 0;
+    });
+    const scrollHeight = vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockImplementation(function (this: Element) {
+      return this.classList.contains('tl-table__body') ? ROWS * ROW_HEIGHT : 0;
+    });
+    restore = () => { clientHeight.mockRestore(); scrollHeight.mockRestore(); };
+    mountTable({ rows, totalRowCount: ROWS, cursorIndex: 0, cursorId: 'r0', selectedRows: [0] });
+    await settle();
+    body = document.querySelector<HTMLElement>(`#${TABLE_ID} .tl-table__body`)!;
+    scrollable(body);
+  });
+
+  afterEach(() => restore());
+
+  /** Where the table is scrolled to after the given update of its state. */
+  async function scrollTopAfter(patch: Record<string, unknown>): Promise<number> {
+    update(patch);
+    await settle();
+    return body.scrollTop;
+  }
+
+  it('is brought into view when another row takes the cursor', async () => {
+    expect(await scrollTopAfter({ cursorIndex: 40, cursorId: 'r40' })).toBe(41 * ROW_HEIGHT - BODY_HEIGHT);
+  });
+
+  it('does not scroll the table when the row is at another place', async () => {
+    expect(await scrollTopAfter({ cursorIndex: 40, cursorId: 'r0' })).toBe(0);
+  });
+
+  it('does not scroll the table when the row is displayed again', async () => {
+    await scrollTopAfter({ cursorIndex: -1, cursorId: null });
+    expect(await scrollTopAfter({ cursorIndex: 40, cursorId: 'r0' })).toBe(0);
+  });
+
+  it('is brought into view when the server gives the row the focus', async () => {
+    expect(await scrollTopAfter({
+      cursorIndex: 40, cursorId: 'r0', focusRequest: { id: 4711, index: 40, editor: false },
+    })).toBe(41 * ROW_HEIGHT - BODY_HEIGHT);
   });
 });
 

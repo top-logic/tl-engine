@@ -64,6 +64,21 @@
 							</with-result>
 						</create-transient>
 					</generic-command>
+					<generic-command
+						image="css:bi bi-trash"
+						inputs="rack"
+						placement="TOOLBAR"
+					>
+						<label>
+							<en>Delete</en>
+							<de>Löschen</de>
+						</label>
+						<confirm expr="#('Delete rack &quot;{0}&quot; with its devices?'@en, 'Rack „{0}“ mit seinen Geräten löschen?'@de).fill($rack.get(`demo.racks:Rack#name`))"/>
+						<delete-object/>
+						<write-channel name="rack"
+							clear="true"
+						/>
+					</generic-command>
 				</commands>
 				<inset>
 					<text>
@@ -102,23 +117,6 @@
 								<en>Rack</en>
 								<de>Rack</de>
 							</title>
-							<commands>
-								<generic-command
-									image="css:bi bi-trash"
-									inputs="rack"
-									placement="TOOLBAR"
-								>
-									<label>
-										<en>Delete</en>
-										<de>Löschen</de>
-									</label>
-									<confirm expr="#('Delete rack &quot;{0}&quot; with its devices?'@en, 'Rack „{0}“ mit seinen Geräten löschen?'@de).fill($rack.get(`demo.racks:Rack#name`))"/>
-									<delete-object/>
-									<write-channel name="rack"
-										clear="true"
-									/>
-								</generic-command>
-							</commands>
 							<form
 								input="rack"
 								with-inset="true"

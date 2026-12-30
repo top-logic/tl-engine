@@ -176,8 +176,8 @@ public class TestDefaultViewChannelDeletion extends AbstractDBKnowledgeBaseTest 
 	}
 
 	/**
-	 * Tests that a detached channel keeps a deleted object, and announces its deletion when it is
-	 * attached again.
+	 * Tests that a detached channel answers no deleted object - who reads it may build a display from
+	 * the value -, and announces the deletion when it is attached again.
 	 */
 	public void testDetachedChannelAnnouncesTheDeletionOnAttach() throws Exception {
 		BObj b1 = create("b1");
@@ -188,13 +188,26 @@ public class TestDefaultViewChannelDeletion extends AbstractDBKnowledgeBaseTest 
 
 		delete(b1);
 
-		assertSame("A channel nobody displays observes nothing.", b1, _channel.get());
+		assertNull("A deleted object is no value.", _channel.get());
 		assertEquals(List.of(), _announced);
 
 		_channel.attach(_scope);
 
 		assertNull("Attaching catches up with the deletion.", _channel.get());
 		assertEquals(List.of(Arrays.asList(b1, null)), _announced);
+	}
+
+	/**
+	 * Tests that a channel that was never attached answers a collection without its deleted members.
+	 */
+	public void testDetachedChannelLeavesOutDeletedMembers() throws Exception {
+		BObj b1 = create("b1");
+		BObj b2 = create("b2");
+		_channel.set(new LinkedHashSet<>(List.of(b1, b2)));
+
+		delete(b1);
+
+		assertEquals(Set.of(b2), _channel.get());
 	}
 
 	/**

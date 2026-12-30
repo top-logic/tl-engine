@@ -18,6 +18,7 @@ die Tokens.
 | `nodes[].selected` | boolean | `aria-selected="true"`. |
 | `nodes[].locked` | boolean | Der Knoten lässt sich nicht auswählen (`<selectable>` am `<tree>`): `data-tl-state~="locked"`, kein `aria-selected`; fehlt an jedem anderen Knoten. |
 | `nodes[].content` | Server-Control | Inhalt des Knotens (`tl-tree__content`). |
+| `cursor` | `{node, revision, gap}` | Der Knoten (`nodes[].id`) mit dem Cursor. `revision` ändert sich, wenn der Server einen Knoten auswählt: Dann übernimmt der Client den Cursor. Bei Klick und Tasten setzt er ihn selbst, und `revision` bleibt. Ein Baum, der an anderer Stelle der Seite neu aufgebaut wird, beginnt mit diesem Cursor. `gap` steht nur, solange der Knoten nicht angezeigt wird: der Index des Knotens hinter der Lücke, an der es mit den Pfeiltasten weitergeht. Fehlt, solange kein Knoten den Cursor hatte. |
 | `selectionMode` | `single` \| `multi` | Bei `multi` `aria-multiselectable="true"`. |
 | `reportsContextMenu` | boolean | Ein umgebendes Kontextmenü erfährt den Knoten, an dem es geöffnet wird. |
 | `ownContextMenu` | boolean | Der Baum öffnet am Knoten ein eigenes Kontextmenü statt des umgebenden. |
@@ -34,6 +35,7 @@ die Tokens.
 | `collapse` | Toggle, Pfeil links an einem aufgeklappten Knoten |
 | `select` | Klick auf einen Knoten, Leertaste am Cursor, Cursorbewegung bei `single` (bei `multi` mit Umschalt); die Leertaste nicht an einem gesperrten Knoten, dort lässt der Server bei einem Klick die Auswahl stehen |
 | `activate` | Doppelklick, Enter; nicht an einem gesperrten Knoten |
+| `moveCursor` | Cursorbewegung bei `multi` ohne Umschalt, die nichts auswählt; meldet dem Server den Cursorknoten (`node`) |
 | `contextMenu` | Rechtsklick auf einen Knoten, `Shift+F10` und Kontextmenü-Taste am Cursor; nur wenn der Baum ein eigenes Kontextmenü hat (`ownContextMenu`) oder ein umgebendes den Knoten erfährt (`reportsContextMenu`), sonst öffnet das Menü des Browsers |
 | `dragOver` | Ziehen über einen Knoten |
 | `drop` | Ablegen auf, vor oder hinter einem Knoten |
@@ -46,7 +48,7 @@ Der Baum `tl-tree` ist fokussierbar (`tabindex="0"`) und hält den Fokus; der Cu
 
 | Taste | im Baum |
 |---|---|
-| `ArrowUp` / `ArrowDown` | Cursor einen Knoten |
+| `ArrowUp` / `ArrowDown` | Cursor einen Knoten; ist sein Knoten nicht mehr da, an dessen Stelle weiter: ab zum nachgerückten, auf zu dem davor; ein ausgewählter Knoten hat den Cursor wieder, sobald er wieder angezeigt wird, und der Baum rollt dabei nicht zu ihm; wählt der Server einen Knoten aus (ein Befehl hat ihn angelegt), geht der Cursor an ihn; bei `multi` mit Umschalt ist genau der Bereich vom Anker bis zum Cursor ausgewählt, er schrumpft auf dem Rückweg |
 | `ArrowRight` | klappt einen zugeklappten Knoten auf; an einem aufgeklappten springt der Cursor zum ersten Kind |
 | `ArrowLeft` | klappt einen aufgeklappten Knoten zu; an einem zugeklappten springt der Cursor zum Elternknoten |
 | `Home` / `End` | erster bzw. letzter Knoten |

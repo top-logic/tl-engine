@@ -31,14 +31,28 @@
   flex: none;
   min-width: 0;
   align-items: center;
+  gap: var(--tl-space-xs);
 }
 
 /* Abstand, Linie und Link der Leiste teilt sie mit der Breadcrumb über einem Kachelstapel: eine Regel für jede Zeile mit
    einem Sprung zurück, in breadcrumb.css (#30940). Der Link schrumpft in der Leiste, damit ein langer Name auf einer
-   Zeile mit Auslassung endet (tl-button__label). */
+   Zeile mit Auslassung endet (tl-button__label), aber nie unter die Breite eines Fingers. */
 .tl-adaptive-detail__bar .tl-adaptive-detail__back {
-  min-width: 0;
+  min-width: min(100%, var(--tl-size-touch-target));
 }
+
+/* Die Befehle zum gezeigten Objekt stehen am Ende der Leiste und nehmen den Rest neben dem Link. Reicht er nicht für die
+   Beschriftungen, zeigt die Toolbar Icons (toolbar.css). Der Name im Link kürzt erst, wo auch die Icons nicht mehr
+   passten: --tl-size-toolbar-compact ist deren Breite, von der Toolbar genannt, und so viel hält die Hülle frei, höchstens
+   aber die halbe Leiste. Was darüber hinausgeht, steht im Überlauf. Die Breite der Hülle hängt nicht davon ab, was die
+   Toolbar gerade zeigt. */
+.tl-adaptive-detail__commands {
+  display: flex;
+  flex: 1 1 0;
+  justify-content: end;
+  min-width: max(var(--tl-size-control), min(var(--tl-size-toolbar-compact), 50%));
+}
+.tl-adaptive-detail__commands:empty { display: none; }
 
 .tl-adaptive-detail__content {
   position: relative;
@@ -51,6 +65,21 @@
   grid-area: 1 / 1;
   min-height: 0;
   overflow: auto;
+}
+
+/* Zurück aus dem Detail trägt die Region der Auswahl den Fokus, wenn nichts in ihr ihn nehmen kann. Ihr Ring liegt innen,
+   weil der Inhalt schneidet, und am ::after des Inhalts, einer Fläche über der Region (die Regel steht in base.css): den
+   eigenen Umriss der Region decken positionierte Teile darin, etwa die haftenden Zellen einer Tabelle. */
+.tl-adaptive-detail__pane:focus-visible {
+  outline-offset: calc(-1 * var(--tl-focus-offset));
+}
+.tl-adaptive-detail__content:has(> .tl-adaptive-detail__pane:focus-visible)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: var(--tl-layer-sticky);
+  outline-offset: calc(-1 * var(--tl-focus-offset));
+  pointer-events: none;
 }
 
 .tl-adaptive-detail__pane[data-tl-state~="covered"] {

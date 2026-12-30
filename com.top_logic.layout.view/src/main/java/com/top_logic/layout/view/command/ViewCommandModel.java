@@ -24,7 +24,6 @@ import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.button.ButtonDisplayMode;
 import com.top_logic.layout.react.control.common.BadgeDisplay;
 import com.top_logic.layout.react.control.button.ButtonTone;
-import com.top_logic.layout.react.control.button.CommandModel;
 import com.top_logic.layout.react.control.button.CommandPlacement;
 import com.top_logic.layout.react.control.button.KeyStroke;
 import com.top_logic.layout.react.dirty.ChannelVetoException;
@@ -90,7 +89,7 @@ import com.top_logic.util.error.TopLogicException;
  *
  * @see LiveExecutability
  */
-public class ViewCommandModel implements CommandModel {
+public class ViewCommandModel implements ChannelCommandModel {
 
 	private final ViewContext _context;
 
@@ -346,6 +345,18 @@ public class ViewCommandModel implements CommandModel {
 	 */
 	public Object resolveInput() {
 		return _executability.getInput();
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>
+	 * The channels of the {@link ViewCommand.Config#getInputs() inputs} of the command.
+	 * </p>
+	 */
+	@Override
+	public List<ViewChannel> getInputChannels() {
+		return _executability.getInputChannels();
 	}
 
 	/**

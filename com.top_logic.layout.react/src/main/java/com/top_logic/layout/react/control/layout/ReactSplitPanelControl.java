@@ -344,6 +344,29 @@ public class ReactSplitPanelControl extends ReactControl implements CollapsibleC
 	 *        The index of the child to remove.
 	 */
 	public void removeChild(int index) {
+		ReactControl removed = releaseChild(index);
+
+		// No longer displayed, so its contributions to the surroundings are withdrawn before disposal.
+		removed.detach();
+
+		// Unregister removed child and its subtree from SSE.
+		removed.cleanupTree();
+	}
+
+	/**
+	 * Gives up the child at the given index without disposing it, so that another container can
+	 * display it.
+	 *
+	 * <p>
+	 * The child stays {@link #isAttached() attached}: moved to its new container within the same
+	 * update, it does not notice the change. A caller that does not display it any more detaches it.
+	 * </p>
+	 *
+	 * @param index
+	 *        The index of the child to release.
+	 * @return The released child, now owned by the caller.
+	 */
+	public ReactControl releaseChild(int index) {
 		ChildEntry removed = _children.remove(index);
 		if (_stacked) {
 			rebuildDescriptors();
@@ -355,11 +378,7 @@ public class ReactSplitPanelControl extends ReactControl implements CollapsibleC
 			collapsible.setCollapseContainer(null);
 		}
 
-		// No longer displayed, so its contributions to the surroundings are withdrawn before disposal.
-		removed._control.detach();
-
-		// Unregister removed child and its subtree from SSE.
-		removed._control.cleanupTree();
+		return removed._control;
 	}
 
 	/**

@@ -15,7 +15,7 @@
 	with their own commands. Beside the stops, it shows the travelers with <field attribute="travelers"
 	readonly="true"/>: their view displays the travelers only, also while the form is edited. Trips are
 	created with the dialog demo/create-trip.view.xml, which uses <type-fields/> as well, and deleted
-	with the command of the form's panel. The tabs "In table cells" and "In composition tables" show the views
+	with the command of their list. The tabs "In table cells" and "In composition tables" show the views
 	of these attributes opened from table cells.
 -->
 <view>
@@ -63,6 +63,22 @@
 							</with-result>
 						</create-transient>
 					</generic-command>
+					<generic-command
+						clique="more"
+						image="css:bi bi-trash"
+						inputs="item"
+						placement="TOOLBAR"
+					>
+						<label>
+							<en>Delete</en>
+							<de>Löschen</de>
+						</label>
+						<confirm expr="#('Delete {0}?'@en, '{0} löschen?'@de).fill($item)"/>
+						<delete-object/>
+						<write-channel name="item"
+							clear="true"
+						/>
+					</generic-command>
 				</commands>
 				<table
 					observed-types="demo.react:Trip"
@@ -88,23 +104,6 @@
 								<en>Form of the trip</en>
 								<de>Formular der Reise</de>
 							</title>
-							<commands>
-								<generic-command
-									clique="more"
-									image="css:bi bi-trash"
-									inputs="item"
-									placement="TOOLBAR"
-								>
-									<label>
-										<en>Delete</en>
-										<de>Löschen</de>
-									</label>
-									<delete-object/>
-									<write-channel name="item"
-										clear="true"
-									/>
-								</generic-command>
-							</commands>
 							<inset>
 								<text>
 									<label>

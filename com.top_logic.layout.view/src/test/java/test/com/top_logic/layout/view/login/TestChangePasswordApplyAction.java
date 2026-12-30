@@ -319,6 +319,11 @@ public class TestChangePasswordApplyAction extends TestCase {
 		}
 
 		@Override
+		public boolean tValid() {
+			return true;
+		}
+
+		@Override
 		public AuthenticationDevice getAuthenticationDevice() {
 			return _device;
 		}

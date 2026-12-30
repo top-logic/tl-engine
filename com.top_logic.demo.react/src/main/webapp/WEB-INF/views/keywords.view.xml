@@ -61,6 +61,21 @@
 							</with-result>
 						</create-transient>
 					</generic-command>
+					<generic-command
+						image="css:bi bi-trash"
+						inputs="keyword"
+						placement="TOOLBAR"
+					>
+						<label>
+							<en>Delete</en>
+							<de>Löschen</de>
+						</label>
+						<confirm expr="#('Delete keyword &quot;{0}&quot;? It is removed from {1} ticket(s).'@en, 'Schlagwort „{0}“ löschen? Es wird aus {1} Ticket(s) entfernt.'@de).fill($keyword.get(`demo.tickets:Keyword#name`), $keyword.referers(`demo.tickets:Ticket#keywords`).size())"/>
+						<delete-object/>
+						<write-channel name="keyword"
+							clear="true"
+						/>
+					</generic-command>
 				</commands>
 				<table
 					observed-types="demo.tickets:Keyword,demo.tickets:Ticket"
@@ -93,23 +108,6 @@
 					<en>Details</en>
 					<de>Details</de>
 				</title>
-				<commands>
-					<generic-command
-						image="css:bi bi-trash"
-						inputs="keyword"
-						placement="TOOLBAR"
-					>
-						<label>
-							<en>Delete</en>
-							<de>Löschen</de>
-						</label>
-						<confirm expr="#('Delete keyword &quot;{0}&quot;? It is removed from {1} ticket(s).'@en, 'Schlagwort „{0}“ löschen? Es wird aus {1} Ticket(s) entfernt.'@de).fill($keyword.get(`demo.tickets:Keyword#name`), $keyword.referers(`demo.tickets:Ticket#keywords`).size())"/>
-						<delete-object/>
-						<write-channel name="keyword"
-							clear="true"
-						/>
-					</generic-command>
-				</commands>
 				<form id="keywordForm"
 					input="keyword"
 					with-inset="true"

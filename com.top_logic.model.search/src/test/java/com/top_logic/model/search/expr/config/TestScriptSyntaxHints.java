@@ -140,8 +140,31 @@ public class TestScriptSyntaxHints extends AbstractSearchExpressionTest {
 		assertUnopened("concat('(', \"((\", \"\"\"(\"\"\"))", ")", 1, 27);
 		assertUnopened("1 /* ( */ + 2)", ")", 1, 14);
 		assertUnopened("1 // (\n + 2)", ")", 2, 5);
+		assertUnopened("1 + 2) // (", ")", 1, 6);
+		assertHint("The bracket \"(\" opened in line 1 column 2 is not closed.", "f(1 // )");
+		assertVariable("x -> x.foo() // x", "x", 1, 6);
 		assertNoHint("f('(' 1)");
 		assertHint("The bracket \"(\" opened in line 1 column 2 is not closed.", "f(')', 1");
+	}
+
+	public void testUnclosedComment() {
+		assertUnclosedComment("1 /* foo", 1, 3);
+		assertUnclosedComment("/* foo\n1", 1, 1);
+		assertUnclosedComment("/* a */ 1 /** b *", 1, 11);
+		assertUnclosedComment("x -> {\n  $x; /* (", 2, 7);
+		assertUnclosedComment("x -> $x + /*/ 1", 1, 11);
+		assertUnclosedComment("f(1, 2 /* ) ", 1, 8);
+		// The comment hides everything after it.
+		assertUnclosedComment("x -> x /* foo", 1, 8);
+		assertUnclosedComment("{{{<b>{1 /* }</b>}}}", 1, 10);
+	}
+
+	public void testNoUnclosedComment() {
+		assertCorrect("'/*'");
+		assertCorrect("1 // /*");
+		assertNoHint("1 / * 2");
+		assertNoHint("1 * / 2");
+		assertNoHint("1 /**/ * / 2");
 	}
 
 	public void testEmbeddedScript() {
@@ -212,6 +235,10 @@ public class TestScriptSyntaxHints extends AbstractSearchExpressionTest {
 	private static void assertVariable(String source, String name, int line, int column) {
 		assertHint("\"" + name + "\" in line " + line + " column " + column + " is a variable: write it as $" + name
 			+ ".", source);
+	}
+
+	private static void assertUnclosedComment(String source, int line, int column) {
+		assertHint("The comment opened in line " + line + " column " + column + " is not closed.", source);
 	}
 
 	private static void assertUnopened(String source, String bracket, int line, int column) {

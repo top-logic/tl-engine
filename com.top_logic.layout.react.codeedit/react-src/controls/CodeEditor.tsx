@@ -162,6 +162,14 @@ function toEditorDiagnostic(view: EditorView, d: CodeEditorDiagnostic): Diagnost
   return { from, to, severity: d.severity, message: d.message };
 }
 
+/** Marks the given diagnostics in the document in place of the ones marked before. */
+function showDiagnostics(view: EditorView, diagnostics: CodeEditorDiagnostic[]) {
+  const cmDiags = diagnostics
+    .map((d) => toEditorDiagnostic(view, d))
+    .filter((d) => d.from <= view.state.doc.length && d.to <= view.state.doc.length);
+  view.dispatch(setDiagnostics(view.state, cmDiags));
+}
+
 /**
  * The change replacing the text {@code current} by the text {@code value}. Only the differing middle
  * part is replaced: CodeMirror maps the selection through the change, so a cursor before or after
@@ -232,6 +240,10 @@ const CodeEditor: React.FC<CodeEditorProps> = (props) => {
   const onBlurRef = useRef(props.onBlur);
   onBlurRef.current = props.onBlur;
 
+  // The latest diagnostics, for the listener installed once.
+  const diagnosticsRef = useRef<CodeEditorDiagnostic[]>([]);
+  diagnosticsRef.current = diagnostics ?? [];
+
   // --- Create editor on mount ---
   useEffect(() => {
     if (!editorRef.current) return;
@@ -252,6 +264,13 @@ const CodeEditor: React.FC<CodeEditorProps> = (props) => {
         if (update.docChanged && !applyingRef.current) {
           const changed = update.view;
           sync.edited(() => changed.state.doc.toString());
+          // CodeMirror drops a mark with the text it marks. A text that is back to the one reported
+          // last is not reported again, so no diagnostics arrive for it: the known ones hold.
+          const reported = sync.current();
+          if (diagnosticsRef.current.length > 0 && changed.state.doc.length === reported.length
+              && changed.state.doc.toString() === reported) {
+            showDiagnostics(changed, diagnosticsRef.current);
+          }
         }
       }),
       EditorView.domEventHandlers({
@@ -322,10 +341,7 @@ const CodeEditor: React.FC<CodeEditorProps> = (props) => {
   useEffect(() => {
     const view = viewRef.current;
     if (!view) return;
-    const cmDiags = (diagnostics ?? [])
-      .map((d) => toEditorDiagnostic(view, d))
-      .filter((d) => d.from <= view.state.doc.length && d.to <= view.state.doc.length);
-    view.dispatch(setDiagnostics(view.state, cmDiags));
+    showDiagnostics(view, diagnostics ?? []);
   }, [diagnostics]);
 
   // The root always carries `tlCodeEditorSurface` (structural styling shared by every editor built

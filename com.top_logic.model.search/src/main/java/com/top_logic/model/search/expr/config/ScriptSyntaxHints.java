@@ -34,6 +34,10 @@ import com.top_logic.model.search.expr.parser.Token;
  */
 final class ScriptSyntaxHints {
 
+	private static final String DIVIDE = "/";
+
+	private static final String COMMENT_START = "/*";
+
 	/**
 	 * How far the parser gets with a source.
 	 *
@@ -88,8 +92,28 @@ final class ScriptSyntaxHints {
 	static ResKey find(String source, Token start, Token error, Collection<String> variables,
 			Function<String, Attempt> parser) {
 		ScriptSyntaxHints hints = new ScriptSyntaxHints(source, start, error, variables, parser);
-		ResKey result = hints.variableHint();
+		ResKey result = hints.commentHint();
+		if (result == null) {
+			result = hints.variableHint();
+		}
 		return result != null ? result : hints.bracketHint();
+	}
+
+	/**
+	 * The hint for a comment that is not closed.
+	 *
+	 * <p>
+	 * Its start is read as the two operators <code>/</code> and <code>*</code>. The second one is the
+	 * error, or already the first one if no operator may stand there.
+	 * </p>
+	 */
+	private ResKey commentHint() {
+		Token last = _scope.last();
+		Token start = last != null && ScriptScope.is(last, DIVIDE) ? last : _error;
+		if (!ScriptScope.is(start, DIVIDE) || !_source.startsWith(COMMENT_START, offset(start))) {
+			return null;
+		}
+		return I18NConstants.HINT_COMMENT_NOT_CLOSED__LINE_COLUMN.fill(start.beginLine, start.beginColumn);
 	}
 
 	/**

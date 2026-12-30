@@ -1,0 +1,172 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	The placeholder names the script examples of the skills and agent prompts are written with, such as
+	m:Item#price, for TestScriptExamples: every example is compiled against these types.
+-->
+<model xmlns="http://www.top-logic.com/ns/dynamic-types/6.0">
+	<module name="m">
+		<enum name="Status">
+			<classifier name="OPEN"/>
+			<classifier name="CLOSED"/>
+		</enum>
+		<class name="Item">
+			<attributes>
+				<property name="name"
+					type="tl.core:String"
+				/>
+				<property name="price"
+					type="tl.core:Double"
+				/>
+				<property name="due"
+					type="tl.core:Date"
+				/>
+				<reference name="status"
+					kind="forwards"
+					navigate="true"
+					type="Status"
+				/>
+				<property name="title"
+					type="tl.model.i18n:I18NString"
+				/>
+				<reference name="tags"
+					kind="forwards"
+					multiple="true"
+					navigate="true"
+					type="Tag"
+				/>
+				<reference name="checks"
+					composite="true"
+					kind="forwards"
+					multiple="true"
+					navigate="true"
+					ordered="true"
+					type="Check"
+				/>
+				<reference name="summary"
+					composite="true"
+					kind="forwards"
+					navigate="true"
+					type="Check"
+				/>
+			</attributes>
+		</class>
+		<class name="Tag">
+			<attributes>
+				<property name="name"
+					type="tl.core:String"
+				/>
+			</attributes>
+		</class>
+		<class name="Check">
+			<attributes>
+				<property name="name"
+					type="tl.core:String"
+				/>
+			</attributes>
+		</class>
+	</module>
+	<module name="my.module">
+		<enum name="State">
+			<classifier name="OPEN"/>
+		</enum>
+		<class name="MyType">
+			<attributes>
+				<property name="name"
+					type="tl.core:String"
+				/>
+				<property name="amount"
+					type="tl.core:Double"
+				/>
+				<reference name="state"
+					kind="forwards"
+					navigate="true"
+					type="State"
+				/>
+			</attributes>
+		</class>
+	</module>
+	<module name="module">
+		<enum name="Status">
+			<classifier name="OPEN"/>
+		</enum>
+		<class name="Type">
+			<attributes>
+				<property name="attr"
+					type="tl.core:Integer"
+				/>
+				<property name="size"
+					type="tl.core:Integer"
+				/>
+				<property name="amount"
+					type="tl.core:Double"
+				/>
+				<reference name="status"
+					kind="forwards"
+					navigate="true"
+					type="Status"
+				/>
+			</attributes>
+		</class>
+		<class name="Part">
+			<attributes>
+				<reference name="parts"
+					kind="forwards"
+					multiple="true"
+					navigate="true"
+					type="Part"
+				/>
+			</attributes>
+		</class>
+		<class name="Order">
+			<attributes>
+				<reference name="lines"
+					kind="forwards"
+					multiple="true"
+					navigate="true"
+					type="OrderLine"
+				/>
+			</attributes>
+		</class>
+		<class name="OrderLine"/>
+	</module>
+	<module name="crm">
+		<class name="Customer">
+			<attributes>
+				<property name="name"
+					type="tl.core:String"
+				/>
+				<property name="active"
+					type="tl.core:Boolean"
+				/>
+				<property name="region"
+					type="tl.core:String"
+				/>
+				<property name="revenue"
+					type="tl.core:Double"
+				/>
+			</attributes>
+		</class>
+	</module>
+	<!-- Types of the demo application, which its agents and tools name in their texts. -->
+	<module name="demo.events">
+		<class name="Invoice"/>
+		<class name="Event">
+			<attributes>
+				<property name="startDate"
+					type="tl.core:Date"
+				/>
+				<property name="ticketPrice"
+					type="tl.core:Double"
+				/>
+			</attributes>
+		</class>
+		<class name="Registration">
+			<attributes>
+				<property name="pricePaid"
+					type="tl.core:Double"
+				/>
+			</attributes>
+		</class>
+	</module>
+</model>

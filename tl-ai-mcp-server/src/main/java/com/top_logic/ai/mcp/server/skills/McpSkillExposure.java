@@ -18,6 +18,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import com.top_logic.ai.core.agent.AgentDefinitionQuery;
 import com.top_logic.ai.core.agent.SkillDefinition;
 import com.top_logic.ai.core.security.ModelSecurity;
+import com.top_logic.ai.core.tools.script.QueryLanguage;
 import com.top_logic.ai.mcp.server.authentication.McpCaller;
 import com.top_logic.ai.mcp.server.publication.McpSkill;
 import com.top_logic.ai.mcp.server.publication.McpSkillSource;
@@ -320,7 +321,7 @@ public final class McpSkillExposure {
 				return null;
 			}
 
-			return new McpSkill(entry.name(), description, body(skill.content(), tools));
+			return new McpSkill(entry.name(), description, body(QueryLanguage.expand(skill.content()), tools));
 		}
 
 		private void report(Entry entry, String reason) {

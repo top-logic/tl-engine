@@ -104,7 +104,8 @@ differently, depending on a channel of the view:
 - A function may take fewer parameters than there are arguments: `row -> …` sees the row alone,
   `row -> items -> …` also the first input.
 - A new value of an input computes the entries again, also where `rows` yields the same objects. The
-  selection and the scroll position stay, and the search finds the new texts.
+  selection, the scroll position and the keyboard focus stay - also where the focused entry moves to
+  another group -, and the search finds the new texts.
 - A deleted object on an input is `null` for the functions and for `rows`.
 - The [template](#a-template-after-the-lines) after the lines is no function: it reads the channels of the view itself. The
   `<row-commands>` name the channels they read in their own `inputs`.

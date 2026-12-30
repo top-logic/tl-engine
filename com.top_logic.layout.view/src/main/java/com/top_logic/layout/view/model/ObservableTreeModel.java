@@ -211,6 +211,13 @@ public class ObservableTreeModel implements ModelListener, ViewChannel.ChannelLi
 	/** @see #withInitialExpansionDepth(int) */
 	private int _initialExpansionDepth;
 
+	/**
+	 * The values the display was computed with, {@code null} once the observation began.
+	 *
+	 * @see #withDisplayedInputs(DisplayedInputs)
+	 */
+	private DisplayedInputs _displayedInputs;
+
 	private DefaultTreeUINodeModel _treeModel;
 
 	/** What to run when the tree changed, see {@link #addStructureListener(Runnable)}. */
@@ -349,6 +356,26 @@ public class ObservableTreeModel implements ModelListener, ViewChannel.ChannelLi
 	}
 
 	/**
+	 * Declares that the display computes something from the inputs apart from the root object of the
+	 * tree, e.g. the children of the nodes.
+	 *
+	 * <p>
+	 * When the observation begins for the first time, an input that changed since the given values
+	 * were read is answered as its change is answered while the observation runs, though the root
+	 * object stays the same. Without this declaration, such an input is taken up only through the
+	 * root object of the tree.
+	 * </p>
+	 *
+	 * @param displayedInputs
+	 *        The values the display was computed with, of all channels this instance follows.
+	 * @return This instance, for call chaining.
+	 */
+	public ObservableTreeModel withDisplayedInputs(DisplayedInputs displayedInputs) {
+		_displayedInputs = displayedInputs;
+		return this;
+	}
+
+	/**
 	 * The tree model displayed now, which an input change replaces with another one.
 	 */
 	public DefaultTreeUINodeModel getTreeModel() {
@@ -476,6 +503,7 @@ public class ObservableTreeModel implements ModelListener, ViewChannel.ChannelLi
 	 */
 	public void attachRebuilt(ModelScope scope) {
 		_suspended = false;
+		_displayedInputs = null;
 		attach(scope);
 	}
 
@@ -535,6 +563,11 @@ public class ObservableTreeModel implements ModelListener, ViewChannel.ChannelLi
 	 * </p>
 	 *
 	 * <p>
+	 * So is a {@link #withDisplayedInputs(DisplayedInputs) declared} input that changed meanwhile and
+	 * names the same root object: the children of the nodes may read it.
+	 * </p>
+	 *
+	 * <p>
 	 * An observation that resumes - one that was stopped by {@link #detach()} - brings the whole
 	 * display up to date on top of that, because every change of the displayed objects passed
 	 * unnoticed while the display was suspended: it reconciles the child lists of the tree,
@@ -549,14 +582,29 @@ public class ObservableTreeModel implements ModelListener, ViewChannel.ChannelLi
 		boolean resumed = _suspended;
 		_suspended = false;
 
-		if (!rootUpToDate()) {
+		Set<ViewChannel> changedInputs = inputsChangedBefore();
+		boolean nodesOutdated = changedInputs.removeIf(_cellInputs::contains);
+		boolean inputsOutdated = changedInputs.removeIf(_rowIndependentInputs::contains);
+		if (!changedInputs.isEmpty() || !rootUpToDate()) {
 			reEvaluateTree();
-			return;
+		} else if (resumed) {
+			reconcileDisplayed(true);
+		} else if (nodesOutdated) {
+			_display.nodesChanged();
+		} else if (inputsOutdated) {
+			_display.inputsChanged();
 		}
-		if (!resumed) {
-			return;
-		}
-		reconcileDisplayed(true);
+	}
+
+	/**
+	 * The channels that changed since the display was computed, empty where the display did not
+	 * {@link #withDisplayedInputs(DisplayedInputs) declare} the values it was computed with, and for
+	 * an observation that began before.
+	 */
+	private Set<ViewChannel> inputsChangedBefore() {
+		DisplayedInputs displayedInputs = _displayedInputs;
+		_displayedInputs = null;
+		return displayedInputs == null ? new HashSet<>() : displayedInputs.changed();
 	}
 
 	/**

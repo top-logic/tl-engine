@@ -57,9 +57,9 @@ am fokussierten Eintrag.
 | `tl-list` | `div`; der Titel ist der Name der Liste (`aria-label`), wenn es einen gibt |
 | `tl-list__header` | `div`; steht kein Titel, trägt er `hidden` |
 | `tl-list__body` | `div` mit `aria-live="polite"` und `tabindex="-1"` (Ziel des Fokus, wenn der letzte Eintrag verschwindet) |
-| `tl-list__group` | `section`, benannt über ihre Zwischenüberschrift (`aria-labelledby`); die einzige Gruppe ohne Überschrift über `aria-label` = Titel |
-| `tl-list__subheader` | `h2` |
-| `tl-list__items` | `ul` |
+| `tl-list__items` | `ul` mit allen Gruppen; der Titel ist ihr Name (`aria-label`), wenn es einen gibt |
+| `tl-list__group` | `li` vor dem ersten Eintrag der Gruppe, mit ihrer Zwischenüberschrift; vor Einträgen ohne Gruppe, die auf eine Gruppe folgen, leer mit `role="presentation"`; stehen sie zuerst, fehlt es |
+| `tl-list__subheader` | `h2` im `tl-list__group` |
 | `tl-list__item` | `li` |
 | `tl-list__main` | `button`; am gewählten Eintrag `aria-current="true"`; an einem gesperrten `aria-disabled="true"` (er behält Platz und Fokus in der Tab-Folge); `title` = die erste Zeile |
 | Auslöser der Befehle | Part `MenuTrigger` (ghost, klein, icon-only) mit `aria-haspopup="menu"` und dem Namen `js.dataList.rowActions` + „: “ + erste Zeile, bei `rowActions` = `hover` mit `tl-reveal-on-hover` |
@@ -67,6 +67,9 @@ am fokussierten Eintrag.
 
 Verschwindet der Eintrag, dessen Befehle offen waren (Löschen), geht der Fokus auf den Auslöser des Nachbarn davor,
 sonst dahinter, sonst auf `tl-list__body`.
+
+Wechselt ein Eintrag die Gruppe, bleibt er dasselbe Element: deshalb stehen alle Gruppen in einem `ul`. Der Fokus
+bleibt am Eintrag, an seinem Auslöser oder im Inhalt seiner Vorlage, ohne dass der Körper rollt.
 
 ## Tokens
 
@@ -117,9 +120,9 @@ Klassen:
 | `tl-list__commands` | die Befehle der Liste, untereinander |
 | `tl-list__search` | Hülle der Suche |
 | `tl-list__body` | der rollende Körper |
-| `tl-list__group` | eine Gruppe |
+| `tl-list__group` | der Kopf einer Gruppe, ein eigenes Element der Liste vor ihren Einträgen |
 | `tl-list__subheader` | Zwischenüberschrift einer Gruppe |
-| `tl-list__items` | die Einträge einer Gruppe |
+| `tl-list__items` | die Liste: die Köpfe der Gruppen und die Einträge |
 | `tl-list__item` | ein Eintrag: Knopf und Auslöser |
 | `tl-list__main` | der Knopf des Eintrags: Avatar, Text, Metadaten |
 | `tl-list__leading` | vorn: Avatar oder Icon |

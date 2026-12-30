@@ -169,8 +169,10 @@ describe('the rows', () => {
     expect([...list().querySelectorAll('.tl-list__subheader')].map((h) => h.textContent)).toEqual(['A', 'B']);
     expect(mains().map((b) => b.querySelector('.tl-list__primary')!.textContent)).toEqual(['Anna', 'Arne', 'Berta']);
     expect(mains()[0].querySelector('.tl-list__secondary')!.textContent).toBe('anna@example.com');
-    const group = list().querySelector('.tl-list__group')!;
-    expect(group.getAttribute('aria-labelledby')).toBe(list().querySelector('.tl-list__subheader')!.id);
+    const items = list().querySelector('.tl-list__items')!;
+    expect(items.getAttribute('aria-label')).toBe('Contacts');
+    expect([...items.children].map((child) => child.className)).toEqual(
+      ['tl-list__group', 'tl-list__item is-done', 'tl-list__item', 'tl-list__group', 'tl-list__item']);
   });
 
   it('draw no secondary line that is empty for the row', async () => {
@@ -230,6 +232,63 @@ describe('the search', () => {
     expect(list().querySelector('.tl-list__body')).toBe(body);
     expect(body.scrollTop).toBe(40);
     expect(sent).toEqual([]);
+  });
+});
+
+describe('an entry moving to another group', () => {
+  const inGroups = (r1: string, r2: string, r3: string) => [
+    { id: 'r1', group: r1, lines: [{ text: 'Anna' }], trailing: { text: '', badge: false, control: { controlId: 't1', module: 'TestTrailing', state: {} } } },
+    { id: 'r2', group: r2, lines: [{ text: 'Arne' }] },
+    { id: 'r3', group: r3, lines: [{ text: 'Berta' }] },
+  ];
+
+  /** Moves the first entry behind the others, into the group of the last one, and back again. */
+  function moveAndBack(check: () => void): void {
+    const body = list().querySelector('.tl-list__body')!;
+    body.scrollTop = 40;
+    act(() => updates.get(LIST_ID)!({ rows: [...inGroups('B', 'A', 'B')].sort((a, b) => a.group.localeCompare(b.group)) }));
+    expect(mains().map((b) => b.title)).toEqual(['Arne', 'Anna', 'Berta']);
+    check();
+    act(() => updates.get(LIST_ID)!({ rows: inGroups('A', 'A', 'B') }));
+    expect(mains().map((b) => b.title)).toEqual(['Anna', 'Arne', 'Berta']);
+    check();
+    expect(body.scrollTop).toBe(40);
+  }
+
+  const elements: Record<string, () => HTMLElement> = {
+    'the entry': () => mains()[0],
+    'its row command': () => triggers()[0],
+    'a button of its template': () => list().querySelector<HTMLElement>('#t1 .test-action')!,
+  };
+  for (const [name, element] of Object.entries(elements)) {
+    it(`keeps the focus on ${name}, which stays the same element`, async () => {
+      await mountList({ hasRowMenu: true, rows: inGroups('A', 'A', 'B') });
+      const focused = element();
+      focused.focus();
+      expect(document.activeElement).toBe(focused);
+      moveAndBack(() => expect(document.activeElement).toBe(focused));
+    });
+  }
+
+  it('does not draw the focus into the list', async () => {
+    const outside = document.createElement('button');
+    document.body.appendChild(outside);
+    await mountList({ hasRowMenu: true, rows: inGroups('A', 'A', 'B') });
+    outside.focus();
+    moveAndBack(() => expect(document.activeElement).toBe(outside));
+    outside.blur();
+    moveAndBack(() => expect(document.activeElement).toBe(document.body));
+    outside.remove();
+  });
+
+  it('separates rows without a group from the group before them', async () => {
+    await mountList({ rows: [
+      { id: 'r1', group: 'A', lines: [{ text: 'Anna' }] }, { id: 'r2', lines: [{ text: 'Arne' }] },
+    ] });
+    const groups = [...list().querySelectorAll('.tl-list__group')];
+    expect(groups.map((group) => group.textContent)).toEqual(['A', '']);
+    expect(groups.map((group) => group.getAttribute('role'))).toEqual([null, 'presentation']);
+    expect(groups[1].nextElementSibling).toBe(mains()[1].closest('.tl-list__item'));
   });
 });
 

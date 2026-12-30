@@ -266,6 +266,59 @@ public class TestTableSelectable extends BasicTestCase {
 	}
 
 	/**
+	 * An input written between building and displaying the table locks a selected row, though the
+	 * rows are the same.
+	 */
+	public void testInputChangedBeforeDisplay() throws Exception {
+		for (String view : List.of(TABLE_VIEW, TREE_VIEW)) {
+			for (String presets : List.of("", PRESETS)) {
+				_locked.set(null);
+				TableViewControl<?> table = created(view.formatted("", CONDITION + presets));
+				table.selectRow(A);
+				String activation = commandColumn(table, 1);
+				String button = module(table, A, activation);
+
+				_locked.set(A);
+				table.attach();
+				assertNull(_selected.get());
+				assertEquals(Set.of(), table.getSelectedKeys());
+				assertFalse("No activation button.", button.equals(module(table, A, activation)));
+				assertEquals(button, module(table, B, activation));
+				table.detach();
+				table.cleanupTree();
+			}
+		}
+	}
+
+	/**
+	 * An input only a column reads, written between building and displaying the table, builds the
+	 * cells again.
+	 */
+	public void testColumnInputChangedBeforeDisplay() throws Exception {
+		String content = """
+				<columns>
+					<computed-column name="value" type="tl.core:String" inputs="locked">
+						<value>if($row == $locked, "locked", "free")</value>
+					</computed-column>
+				</columns>
+			""";
+		for (String view : List.of(
+			"<view><table rows='[\"a\"]'>" + content + "</table></view>",
+			"<view><tree-table root='\"root\"'><children>if($node == \"root\", [\"a\"], [])</children>" + content
+				+ "</tree-table></view>")) {
+			_locked.set(null);
+			TableViewControl<?> table = created(view);
+			Object before = cell(table, A, "value").get(ChildControl.CONTROL_ID__PROP);
+			_locked.set(A);
+			table.attach();
+			assertFalse("The cell is built again.",
+				before.equals(cell(table, A, "value").get(ChildControl.CONTROL_ID__PROP)));
+			table.detach();
+			table.cleanupTree();
+		}
+	}
+
+	/**
 	 * A condition reading the selection of the table itself comes to rest: a row that is locked
 	 * while it is selected cannot be selected.
 	 */
@@ -376,14 +429,19 @@ public class TestTableSelectable extends BasicTestCase {
 	}
 
 	private TableViewControl<?> attached(String view) throws Exception {
+		TableViewControl<?> result = created(view);
+		result.attach();
+		return result;
+	}
+
+	/** The control of the given view, built and not displayed. */
+	private TableViewControl<?> created(String view) throws Exception {
 		ViewElement.Config config =
 			ViewLoader.parseConfig(List.of(CharacterContents.newContent(view, INLINE_VIEW)));
 		DefaultInstantiationContext context = new DefaultInstantiationContext(TestTableSelectable.class);
 		UIElement element = (UIElement) context.getInstance((PolymorphicConfiguration<?>) config.getContent());
 		context.checkErrors();
-		TableViewControl<?> result = (TableViewControl<?>) element.createControl(_context);
-		result.attach();
-		return result;
+		return (TableViewControl<?>) element.createControl(_context);
 	}
 
 	/**

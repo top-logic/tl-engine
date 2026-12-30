@@ -7,7 +7,6 @@ package com.top_logic.layout.view.list;
 
 import java.text.DateFormat;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Date;
@@ -65,6 +64,7 @@ import com.top_logic.layout.view.list.DataListElement.RowFunctions;
 import com.top_logic.layout.view.list.DataListElement.TrailingConfig;
 import com.top_logic.layout.view.list.DataListElement.TrailingDisplay;
 import com.top_logic.layout.view.model.ChannelObjects;
+import com.top_logic.layout.view.model.DisplayedInputs;
 import com.top_logic.layout.view.model.ItemSelectionBinding;
 import com.top_logic.layout.view.model.ObservedTypes;
 import com.top_logic.layout.view.model.RowSourceObserver;
@@ -242,9 +242,6 @@ public class DataListControl extends ReactControl implements ItemSelector, Uploa
 	/** The row objects of the last serialisation, by their id, for the {@code select} lookup. */
 	private Map<String, TLObject> _rowsById = Map.of();
 
-	/** The {@link #inputValues() values of the inputs} the displayed entries were computed with. */
-	private Object[] _displayedInputs;
-
 	/** Takes files dropped on the list, for its declared drops and its header commands. */
 	private final FileDropSurface _fileDrops;
 
@@ -378,6 +375,7 @@ public class DataListControl extends ReactControl implements ItemSelector, Uploa
 		_selectionChannel = selectionRef == null ? null : context.resolveChannel(selectionRef);
 		putState(DataListState.SELECTED_ID__PROP, "");
 
+		DisplayedInputs displayedInputs = DisplayedInputs.of(_inputChannels);
 		List<Object> initial = new ArrayList<>(executeRowsQuery(_rowsExecutor, inputValues()));
 		serialize(initial);
 		if (_selectionChannel == null) {
@@ -392,14 +390,9 @@ public class DataListControl extends ReactControl implements ItemSelector, Uploa
 			args -> new ArrayList<>(executeRowsQuery(_rowsExecutor, AliveValues.alive(args))),
 			_observedTypes,
 			_inputChannels,
-			this::refresh);
-		addAttachListener(() -> {
-			observer.attach(context.getModelScope());
-			// The observer reports an input written before it was attached only if the rows changed.
-			if (!Arrays.equals(_displayedInputs, inputValues())) {
-				refresh(_rowsById.values());
-			}
-		});
+			this::refresh)
+				.withDisplayedInputs(displayedInputs);
+		addAttachListener(() -> observer.attach(context.getModelScope()));
 		addDetachListener(observer::detach);
 	}
 
@@ -678,7 +671,6 @@ public class DataListControl extends ReactControl implements ItemSelector, Uploa
 			_trailingTemplate == null ? null : _trailingTemplate.update(_context, objects);
 
 		Object[] inputs = inputValues();
-		_displayedInputs = inputs;
 		Predicate<Object> selectable = selectable(inputs);
 		List<Map<String, Object>> out = new ArrayList<>();
 		for (int n = 0; n < objects.size(); n++) {

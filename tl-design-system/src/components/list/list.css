@@ -1,7 +1,7 @@
 /* Liste — eine auswählbare, gruppierbare, durchsuchbare Liste von Objekten im Stil einer Kontakt- oder
    Nachrichtenliste (MUI: List, ListItem, ListItemButton, ListItemAvatar, ListItemText, ListSubheader). Leser ist
-   TLDataList. Oben ein Kopf (Titel), Befehle und die Suche; darunter rollt der Körper mit den Gruppen,
-   je Gruppe eine Zwischenüberschrift und die Einträge. Ein Eintrag ist ein Knopf (tl-list__main) mit vorn dem
+   TLDataList. Oben ein Kopf (Titel), Befehle und die Suche; darunter rollt der Körper mit einer
+   Liste, darin je Gruppe ihr Kopf (Zwischenüberschrift) und die Einträge. Ein Eintrag ist ein Knopf (tl-list__main) mit vorn dem
    Avatar oder Icon, dann den Zeilen (primär, sekundär) und hinten Metadaten oder einem Badge; neben dem Knopf steht
    der Auslöser der Befehle des Eintrags, ein Icon-Knopf, der über tl-reveal-on-hover (layout.css) beim Zeigen und
    bei Tastaturfokus erscheint. Zustände sind Attribute: aria-current="true" am Knopf des gewählten Eintrags (Markenton
@@ -70,7 +70,7 @@
   overscroll-behavior: contain;
 }
 
-.tl-list__group + .tl-list__group {
+.tl-list__item + .tl-list__group {
   margin-top: var(--tl-space-xs);
 }
 

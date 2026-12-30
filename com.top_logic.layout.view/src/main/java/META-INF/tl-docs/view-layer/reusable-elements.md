@@ -317,6 +317,12 @@ public class PickListControl extends ReactControl {
   observed type is created, changed or deleted, and when the control is displayed again after a change
   it did not see. It passes the new objects to the function given as last argument. The control only
   works while it is displayed (`observeWhileAttached`).
+- **An input the display reads beside the objects** - a label computed from the object and a channel, a
+  condition which objects can be selected - needs one more declaration. The control is built before it
+  is displayed, and a channel written in between delivers nothing where the objects stay equal. Take
+  `DisplayedInputs.of(channels)` before computing anything, and pass it to
+  `RowSourceObserver.withDisplayedInputs(…)`; `ObservableTreeModel` has the same method for a tree.
+  The control above shows nothing but the objects and does without it.
 - **`InputScript.valueOrNone`** shows no objects where the function reads a value the user must not
   read, instead of failing the display of the whole view.
 - **Row ids are stable.** The id a row is addressed by comes from the object

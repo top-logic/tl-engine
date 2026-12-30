@@ -64,6 +64,7 @@ import com.top_logic.layout.view.command.ViewCommand;
 import com.top_logic.layout.view.command.ViewCommandModel;
 import com.top_logic.layout.view.command.ViewCommands;
 import com.top_logic.layout.view.element.GridOptions;
+import com.top_logic.layout.view.model.DisplayedInputs;
 import com.top_logic.layout.view.model.ObservedTypes;
 import com.top_logic.layout.view.model.RowSourceObserver;
 import com.top_logic.layout.view.security.AccessCheck;
@@ -733,6 +734,7 @@ public class ObjectListElement implements UIElement {
 			_config.getElementChannel(), _config.getNewElementChannel(),
 			resolveElementType(), _config.getEmptyText());
 
+		DisplayedInputs displayedInputs = DisplayedInputs.of(inputs);
 		List<String> inputNames = InputRef.names(_config.getInputs());
 		items.setSelectable(RowFunction.selectable(_selectable.bind(
 			() -> InputValues.of(inputNames, AliveValues.alive(ChannelInputs.arguments(inputs))))));
@@ -755,7 +757,8 @@ public class ObjectListElement implements UIElement {
 			args -> computeElements(itemsExecutor, args),
 			resolveObservedTypes(),
 			inputs,
-			items::showElements);
+			items::showElements)
+				.withDisplayedInputs(displayedInputs);
 
 		ReactLayoutControl display = items.display();
 		display.setCssClass(_config.getCssClass());

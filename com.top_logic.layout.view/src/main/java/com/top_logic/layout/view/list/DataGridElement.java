@@ -59,6 +59,7 @@ import com.top_logic.layout.view.dnd.DropConfig;
 import com.top_logic.layout.view.dnd.DropSignature;
 import com.top_logic.layout.view.dnd.DragSourceBinding;
 import com.top_logic.layout.view.element.ValueLabel;
+import com.top_logic.layout.view.model.DisplayedInputs;
 import com.top_logic.layout.view.model.ObservedTypes;
 import com.top_logic.layout.view.model.RowSourceObserver;
 import com.top_logic.layout.view.table.RowFunction;
@@ -704,6 +705,8 @@ public class DataGridElement implements UIElement {
 	public IReactControl createControl(ViewContext context) {
 		List<ViewChannel> inputs = ChannelInputs.resolve(context, _config.getInputs());
 
+		DisplayedInputs displayedInputs = DisplayedInputs.of(inputs);
+
 		ItemFunction columnExecutor = _columnExecutor;
 		ItemFunction rowExecutor = _rowExecutor;
 		boolean hasRows = _rowsExecutor != null && rowExecutor != null;
@@ -734,7 +737,8 @@ public class DataGridElement implements UIElement {
 			args -> toList(itemsExecutor, args),
 			ObservedTypes.resolve(_config.getObservedTypes()),
 			inputs,
-			items -> show(cards, inputs, items));
+			items -> show(cards, inputs, items))
+				.withDisplayedInputs(displayedInputs);
 
 		ReactDataGridControl grid = cards.grid();
 		grid.setCssClass(_config.getCssClass());

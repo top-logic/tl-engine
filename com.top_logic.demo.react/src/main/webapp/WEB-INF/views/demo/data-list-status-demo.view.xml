@@ -15,7 +15,11 @@
 	key. The rows are the same in both modes, so the selected ticket stays selected. The search finds
 	what the lines show at the moment: "bug" while the switch is off, "dark-mode" while it is on.
 	
-	Beside the list, the selected ticket: the same pill on its own, and a form to edit the ticket.
+	The list is the selector of an <adaptive-detail>. Its detail is the selected ticket: the same pill on
+	its own, and a form to edit the ticket. It stands beside the list on a wide screen; on a phone it
+	replaces the list once a ticket is selected, with a link back to the list. Its toolbar deletes the
+	ticket, since a phone may offer no right click.
+	
 	Changing the status there - or in the generic instance editor - recolours the pill in the list
 	and above the form and changes their tooltips. "New ticket" above the list creates a ticket, a
 	right click on an entry offers to delete it. The menu tells its command the ticket clicked in the
@@ -31,129 +35,153 @@
 		/>
 	</channels>
 
-	<panel>
-		<title>
-			<en>Status list</en>
-			<de>Statusliste</de>
-		</title>
-		<inset>
-			<fields>
-				<value-input
-					type="tl.core:Boolean"
-					value="byCategory"
-				>
-					<label>
-						<en>Group by category</en>
-						<de>Nach Kategorie gruppieren</de>
-					</label>
-					<input-control class="com.top_logic.layout.view.form.BooleanControlProvider"
-						display="switch"
-					/>
-				</value-input>
-			</fields>
-		</inset>
-		<stack
-			css-class="tlDemoMasterDetail"
-			direction="row"
-			fill="true"
-		>
-			<context-menu target-channel="target">
-				<data-list
-					css-class="tlDemoMasterList"
-					observed-types="demo.tickets:Ticket"
-					search="true"
-					selection="ticket"
-				>
-					<title>
-						<en>Tickets</en>
-						<de>Tickets</de>
-					</title>
-					<inputs>
-						<input channel="byCategory"/>
-					</inputs>
-					<rows><![CDATA[byCategory -> all(`demo.tickets:Ticket`)
-	.sort(comparator(t -> {
-		name = $t.get(`demo.tickets:Ticket#name`);
-		if(isEmpty($name), '', $name.toLowerCase())
-	}))]]></rows>
-					<group-by><![CDATA[t -> byCategory -> if($byCategory == true, {
-	category = $t.get(`demo.tickets:Ticket#category`);
-	if(isEmpty($category), #('Without category'@en, 'Ohne Kategorie'@de), $category)
-}, $t.get(`demo.tickets:Ticket#status`))]]></group-by>
-					<lines>
-						<line attribute="name"/>
-						<line
-							emphasis="secondary"
-							value="t -> byCategory -> if($byCategory == true, $t.get(`demo.tickets:Ticket#key`), $t.get(`demo.tickets:Ticket#category`))"
-						/>
-					</lines>
-					<trailing element-channel="entry">
-						<view-ref view="demo/ticket-status-pill.view.xml">
-							<bind
-								channel="ticket"
-								to="entry"
-							/>
-						</view-ref>
-					</trailing>
-					<empty-text>
-						<en>No tickets</en>
-						<de>Keine Tickets</de>
-					</empty-text>
-					<commands>
-						<generic-command image="css:bi bi-plus-lg">
+	<adaptive-detail selection="ticket">
+		<home-label>
+			<en>Tickets</en>
+			<de>Tickets</de>
+		</home-label>
+		<selector>
+			<panel>
+				<title>
+					<en>Tickets</en>
+					<de>Tickets</de>
+				</title>
+				<inset>
+					<fields>
+						<value-input
+							type="tl.core:Boolean"
+							value="byCategory"
+						>
 							<label>
-								<en>New ticket</en>
-								<de>Neues Ticket</de>
+								<en>Group by category</en>
+								<de>Nach Kategorie gruppieren</de>
 							</label>
-							<create-transient type="demo.tickets:Ticket">
-								<with-result>
-									<open-dialog
-										bind-input-to="model"
-										dialog-view="tickets-create.view.xml"
-									>
-										<bind
-											channel="selection"
-											to="ticket"
-										/>
-									</open-dialog>
-								</with-result>
-							</create-transient>
+							<input-control class="com.top_logic.layout.view.form.BooleanControlProvider"
+								display="switch"
+							/>
+						</value-input>
+					</fields>
+				</inset>
+				<context-menu target-channel="target">
+					<data-list
+						observed-types="demo.tickets:Ticket"
+						search="true"
+						selection="ticket"
+					>
+						<inputs>
+							<input channel="byCategory"/>
+						</inputs>
+						<rows><![CDATA[byCategory -> all(`demo.tickets:Ticket`)
+		.sort(comparator(t -> {
+			name = $t.get(`demo.tickets:Ticket#name`);
+			if(isEmpty($name), '', $name.toLowerCase())
+		}))]]></rows>
+						<group-by><![CDATA[t -> byCategory -> if($byCategory == true, {
+		category = $t.get(`demo.tickets:Ticket#category`);
+		if(isEmpty($category), #('Without category'@en, 'Ohne Kategorie'@de), $category)
+	}, $t.get(`demo.tickets:Ticket#status`))]]></group-by>
+						<lines>
+							<line attribute="name"/>
+							<line
+								emphasis="secondary"
+								value="t -> byCategory -> if($byCategory == true, $t.get(`demo.tickets:Ticket#key`), $t.get(`demo.tickets:Ticket#category`))"
+							/>
+						</lines>
+						<trailing element-channel="entry">
+							<view-ref view="demo/ticket-status-pill.view.xml">
+								<bind
+									channel="ticket"
+									to="entry"
+								/>
+							</view-ref>
+						</trailing>
+						<empty-text>
+							<en>No tickets</en>
+							<de>Keine Tickets</de>
+						</empty-text>
+						<commands>
+							<generic-command image="css:bi bi-plus-lg">
+								<label>
+									<en>New ticket</en>
+									<de>Neues Ticket</de>
+								</label>
+								<create-transient type="demo.tickets:Ticket">
+									<with-result>
+										<open-dialog
+											bind-input-to="model"
+											dialog-view="tickets-create.view.xml"
+										>
+											<bind
+												channel="selection"
+												to="ticket"
+											/>
+										</open-dialog>
+									</with-result>
+								</create-transient>
+							</generic-command>
+						</commands>
+					</data-list>
+					<commands>
+						<generic-command
+							image="css:bi bi-trash"
+							inputs="target"
+							placement="CONTEXT_MENU"
+						>
+							<label>
+								<en>Delete</en>
+								<de>Löschen</de>
+							</label>
+							<confirm>
+								<expr><![CDATA[#("Delete {0}?"@en, "{0} löschen?"@de).fill($target)]]></expr>
+							</confirm>
+							<delete-object/>
 						</generic-command>
 					</commands>
-				</data-list>
+				</context-menu>
+			</panel>
+		</selector>
+		<detail>
+			<panel>
+				<title>
+					<en>Ticket</en>
+					<de>Ticket</de>
+				</title>
 				<commands>
 					<generic-command
 						image="css:bi bi-trash"
-						inputs="target"
-						placement="CONTEXT_MENU"
+						inputs="ticket"
+						placement="TOOLBAR"
 					>
 						<label>
 							<en>Delete</en>
 							<de>Löschen</de>
 						</label>
+						<executability>
+							<null-input-disabled/>
+						</executability>
 						<confirm>
-							<expr><![CDATA[#("Delete {0}?"@en, "{0} löschen?"@de).fill($target)]]></expr>
+							<expr><![CDATA[#("Delete {0}?"@en, "{0} löschen?"@de).fill($ticket)]]></expr>
 						</confirm>
 						<delete-object/>
 					</generic-command>
 				</commands>
-			</context-menu>
-			<inset>
-				<stack>
-					<view-ref view="demo/ticket-status-pill.view.xml">
-						<bind
-							channel="ticket"
-							to="ticket"
-						/>
-					</view-ref>
-					<form input="ticket">
-						<field attribute="name"/>
-						<field attribute="key"/>
-						<field attribute="category"/>
-						<field attribute="status"/>
-					</form>
-				</stack>
-			</inset>
-		</stack>
-	</panel>
+				<inset>
+					<stack>
+						<view-ref view="demo/ticket-status-pill.view.xml">
+							<bind
+								channel="ticket"
+								to="ticket"
+							/>
+						</view-ref>
+						<form input="ticket">
+							<field attribute="name"/>
+							<field attribute="key"/>
+							<field attribute="category"/>
+							<field attribute="status"/>
+						</form>
+					</stack>
+				</inset>
+			</panel>
+		</detail>
+	</adaptive-detail>
 </view>

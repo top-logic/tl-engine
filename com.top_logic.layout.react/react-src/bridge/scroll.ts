@@ -1,8 +1,9 @@
 // Client-side scroll primitives: the scroll-to-anchor jump, shared by TLScrollLink (a click) and the
-// server-driven <scroll-to-anchor> action (a FunctionCall to window.TLReact.scrollToAnchor), and the
-// lookup of the box that scrolls an element.
+// server-driven <scroll-to-anchor> action (a FunctionCall to window.TLReact.scrollToAnchor), the
+// lookup of the box that scrolls an element, and showing an element in such a box.
 
 import { addStateWord, removeStateWord } from './css';
+import { revealScrollStart } from './scroll-strip';
 
 /**
  * The `data-tl-state` word of a jump target while it flashes: the design system package draws
@@ -69,4 +70,20 @@ export function scrollingAncestor(element: HTMLElement): HTMLElement | null {
     }
   }
   return null;
+}
+
+/**
+ * Scrolls the given box vertically so that the element inside is visible, by as little as needed.
+ *
+ * Only the box itself is scrolled, where `Element.scrollIntoView` would scroll every box around it as well.
+ */
+export function revealInBox(box: HTMLElement, element: Element): void {
+  const place = element.getBoundingClientRect();
+  const origin = box.getBoundingClientRect().top + box.clientTop - box.scrollTop;
+  const offset = revealScrollStart(
+    { scrollStart: box.scrollTop, clientWidth: box.clientHeight, scrollWidth: box.scrollHeight },
+    { start: place.top - origin, end: place.bottom - origin });
+  if (offset !== box.scrollTop) {
+    box.scrollTop = offset;
+  }
 }

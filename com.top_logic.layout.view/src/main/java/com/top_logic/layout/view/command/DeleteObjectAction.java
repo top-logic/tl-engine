@@ -44,7 +44,8 @@ import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
  * <p>
  * The action brings its executability: a command deleting its input is offered only where the
  * user may delete that input (see {@link IntrinsicAccessRules} for how a refusal is displayed), and it
- * is disabled for an input that vetoes its deletion (see {@link DeleteVetoDisabled}). The approval
+ * is disabled for an input that vetoes its deletion, or whose deletion is forbidden by a delete
+ * constraint of the model (see {@link DeleteVetoDisabled}). The approval
  * rules of the application decide about the deletion as well, a {@link Config#getCommandId() command
  * ID} exempts the action from the rules excluding it. These checks
  * come after the configured rules of the command, so a configured {@link VisibleIf} hides the
@@ -114,13 +115,14 @@ public class DeleteObjectAction implements ViewAction {
 	}
 
 	/**
-	 * The deletion right on the command input, and that the input does not veto its deletion.
+	 * The deletion right on the command input, and that neither the input nor a delete constraint of the
+	 * model vetoes its deletion.
 	 */
 	@Override
 	public ViewExecutabilityRule getIntrinsicRule() {
 		return CombinedViewExecutabilityRule.combine(List.of(
 			IntrinsicAccessRules.onInput(SimpleBoundCommandGroup.DELETE, _commandId),
-			DeleteVetoDisabled.INSTANCE));
+			new DeleteVetoDisabled()));
 	}
 
 	/**

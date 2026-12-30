@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<view>
+	<window
+		height="500px"
+		width="800px"
+	>
+		<title>
+			<en>Edit Constraint Test Objects</en>
+			<de>Constraint-Test-Objekte bearbeiten</de>
+		</title>
+		<!-- Without a form, a row is deleted at once: its button is disabled with the reason for a row a delete constraint of the model protects. -->
+		<panel>
+			<table
+				observed-types="test.constraints:ConstraintTestType"
+				on-remove="DELETE"
+				row-edit="SELECTED"
+				selection-mode="multi"
+				types="test.constraints:ConstraintTestType"
+			>
+				<columns>
+					<column
+						attribute="name"
+						sort="ASC"
+						width="350"
+					/>
+					<column
+						attribute="deletionProtected"
+						width="200"
+					/>
+				</columns>
+				<rows>all(`test.constraints:ConstraintTestType`)</rows>
+			</table>
+		</panel>
+		<actions>
+			<button>
+				<action class="com.top_logic.layout.view.command.CancelDialogCommand"
+					check-dirty="SELF"
+				>
+					<label>
+						<en>Close</en>
+						<de>Schließen</de>
+					</label>
+				</action>
+			</button>
+		</actions>
+	</window>
+</view>

@@ -16,7 +16,9 @@
 		<view-ref view="tickets/ticket-browser.view.xml"/>
 		<actions>
 			<button>
-				<action class="com.top_logic.layout.view.command.CancelDialogCommand">
+				<action class="com.top_logic.layout.view.command.CancelDialogCommand"
+					check-dirty="SELF"
+				>
 					<label>
 						<en>Close</en>
 						<de>Schließen</de>

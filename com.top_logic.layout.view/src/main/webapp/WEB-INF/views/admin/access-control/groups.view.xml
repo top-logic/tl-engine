@@ -55,6 +55,7 @@
 						</label>
 						<executability>
 							<null-input-disabled/>
+							<delete-veto-disabled/>
 						</executability>
 						<confirm expr="#('Delete group {0}?'@en, 'Gruppe {0} löschen?'@de).fill($selectedGroup.get(`tl.accounts:Group#name`))"/>
 						<with-transaction>

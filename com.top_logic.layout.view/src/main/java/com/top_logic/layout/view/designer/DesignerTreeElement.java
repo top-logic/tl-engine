@@ -228,9 +228,10 @@ public class DesignerTreeElement implements UIElement {
 
 		DefaultTreeUINodeModel newTreeModel = new DefaultTreeUINodeModel(builder, oldRoot.getBusinessObject());
 		newTreeModel.setRootVisible(true);
+		// Opened before it is displayed, so that every displayed node has its place among the former ones.
+		expansion.restore(newTreeModel.getRoot());
 		treeControl.setTreeModel(newTreeModel);
 		currentModel[0] = newTreeModel;
-		expansion.restore(newTreeModel.getRoot());
 		return newTreeModel;
 	}
 

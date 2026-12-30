@@ -6,6 +6,7 @@
 package com.top_logic.layout.view.docs;
 
 import com.top_logic.basic.docs.DocNode;
+import com.top_logic.basic.docs.DocTree;
 import com.top_logic.layout.Flavor;
 import com.top_logic.layout.basic.ThemeImage;
 import com.top_logic.mig.html.DefaultResourceProvider;
@@ -42,8 +43,7 @@ public class DocResourceProvider extends DefaultResourceProvider {
 	@Override
 	public String getTooltip(Object object) {
 		if (object instanceof DocNode doc) {
-			// A tooltip is HTML, a description may name tags such as <table>.
-			return doc.getDescription().isEmpty() ? null : quote(doc.getDescription());
+			return doc.getDescription().isEmpty() ? null : DocTree.descriptionHtml(doc);
 		}
 		return super.getTooltip(object);
 	}

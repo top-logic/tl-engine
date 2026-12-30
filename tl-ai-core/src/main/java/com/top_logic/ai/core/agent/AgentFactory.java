@@ -919,6 +919,7 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 		composed = injectDelegateDescriptions(agent, composed, capabilities);
 		composed = appendContributions(agent, assignment, run, composed,
 			AgentApplicationService.promptContributors());
+		composed = QueryLanguage.expand(composed);
 
 		// The environment block is composed last, so that a placeholder written into a skill or a
 		// delegate description is filled too, and so that the block is the last thing the model reads

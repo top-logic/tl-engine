@@ -31,8 +31,8 @@ import com.top_logic.ai.tool.api.ToolGroups;
  *        an entry that granted a single tool, or a tool that belongs to no group at all.
  * @param namedTool
  *        The tool the entry named explicitly, or <code>null</code> if the entry matched through the
- *        tool's group. Non-<code>null</code> is what distinguishes {@code <grant tools="...">} from
- *        {@code <grant group="...">}.
+ *        tool's group. Non-<code>null</code> is what distinguishes {@code <tool name="..."/>} from
+ *        {@code <group name="..."/>}.
  * @see ToolAccessExplanation
  */
 public record ToolAccessRule(ToolAccessRule.Kind kind, String roleName, String group, String namedTool) {
@@ -106,17 +106,17 @@ public record ToolAccessRule(ToolAccessRule.Kind kind, String roleName, String g
 		return new ToolAccessRule(Kind.DEFAULT_BASELINE, null, group, null);
 	}
 
-	/** An entry of the declared {@code <baseline>}. */
+	/** An entry of the declared {@code <all-users>}. */
 	static ToolAccessRule baseline(String group, String namedTool) {
 		return new ToolAccessRule(Kind.BASELINE, null, group, namedTool);
 	}
 
-	/** A {@code <grant>} of the named role. */
+	/** An entry of the {@code <grants>} of the named role. */
 	static ToolAccessRule roleGrant(String roleName, String group, String namedTool) {
 		return new ToolAccessRule(Kind.ROLE_GRANT, roleName, group, namedTool);
 	}
 
-	/** A {@code <deny>} of the named role. */
+	/** An entry of the {@code <denies>} of the named role. */
 	static ToolAccessRule roleDeny(String roleName, String group, String namedTool) {
 		return new ToolAccessRule(Kind.ROLE_DENY, roleName, group, namedTool);
 	}

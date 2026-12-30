@@ -16,11 +16,12 @@ import com.top_logic.ai.core.security.report.SecurityRoleKind;
 import com.top_logic.ai.core.security.report.ToolAccessLabels;
 import com.top_logic.ai.tool.api.ToolGroups;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.ai.core.agent.TopLogicAgentDefinitions;
 import com.top_logic.ai.core.security.AiToolAccessService;
 import com.top_logic.ai.core.security.ToolAccessPolicy;
 import com.top_logic.ai.core.security.ToolAccessPolicy.BackgroundAllowlist;
-import com.top_logic.ai.core.security.ToolAccessPolicy.Grant;
 import com.top_logic.ai.core.security.ToolAccessPolicy.RoleAccess;
+import com.top_logic.ai.core.security.ToolAccessPolicy.ToolPermissions;
 
 /**
  * What a policy does that its author probably did not mean, said in the language of whoever is
@@ -70,7 +71,7 @@ public class PolicyChecks {
 
 	private static void warnAboutRole(String roleName, RoleAccess role,
 			Set<String> rolesWithModelRights, Set<String> partsWithoutSecurity, List<ResKey> result) {
-		Set<String> granted = grantedGroups(role);
+		List<String> granted = TopLogicAgentDefinitions.toNames(role.getGrants().getGroups());
 
 		if (granted.contains(ToolGroups.SCRIPT) && granted.contains(ToolGroups.DATA_WRITE)) {
 			result.add(I18NConstants.WARN_SCRIPT_WITH_DATA_WRITE__ROLE.fill(roleName));
@@ -92,11 +93,11 @@ public class PolicyChecks {
 			result.add(ToolAccessLabels.dataRoleWithoutModelRights(roleName, dataGroups, partsWithoutSecurity));
 		}
 
-		boolean saysAnything = !role.getGrants().isEmpty() || !role.getDenies().isEmpty();
+		boolean saysAnything = !isEmpty(role.getGrants()) || !isEmpty(role.getDenies());
 		if (saysAnything && SecurityRoleKind.of(roleName) == SecurityRoleKind.INTERNAL) {
 			result.add(I18NConstants.WARN_INTERNAL_ROLE__ROLE.fill(roleName));
 		}
-		if (!role.getGrants().isEmpty() && SecurityRoleKind.EVERY_ACCOUNT.equals(roleName)) {
+		if (!isEmpty(role.getGrants()) && SecurityRoleKind.EVERY_ACCOUNT.equals(roleName)) {
 			result.add(I18NConstants.WARN_EVERY_ACCOUNT_ROLE__ROLE.fill(roleName));
 		}
 	}
@@ -111,12 +112,7 @@ public class PolicyChecks {
 			result.add(I18NConstants.WARN_BACKGROUND_ALL);
 			return;
 		}
-		Set<String> groups = new TreeSet<>();
-		for (Grant entry : allowlist.getGrants()) {
-			if (entry.getGroup() != null && !entry.getGroup().isBlank()) {
-				groups.add(entry.getGroup());
-			}
-		}
+		List<String> groups = TopLogicAgentDefinitions.toNames(allowlist.getGroups());
 		if (groups.contains(ToolGroups.SCRIPT)) {
 			result.add(groups.contains(ToolGroups.DATA_WRITE)
 				? I18NConstants.WARN_BACKGROUND_SCRIPT_AND_DATA_WRITE
@@ -124,15 +120,8 @@ public class PolicyChecks {
 		}
 	}
 
-	/** The capability groups the given role entry grants, ignoring the ones it names tools for. */
-	private static Set<String> grantedGroups(RoleAccess role) {
-		Set<String> result = new TreeSet<>();
-		for (Grant entry : role.getGrants()) {
-			if (entry.getGroup() != null && !entry.getGroup().isBlank()) {
-				result.add(entry.getGroup());
-			}
-		}
-		return result;
+	private static boolean isEmpty(ToolPermissions permissions) {
+		return permissions.getGroups().isEmpty() && permissions.getTools().isEmpty();
 	}
 
 }

@@ -48,9 +48,9 @@ import com.top_logic.ai.core.tools.interaction.SkillTool;
  * <p>
  * <b>Never withheld.</b> {@link ToolGroups#INTROSPECTION} is in
  * {@code RoleToolAccess.IMPLICIT_BASELINE}: every role, every run, unattended runs included, without a
- * {@code <baseline>} entry. A capability that can be forgotten would put the guessing back one level
+ * {@code <all-users>} entry. A capability that can be forgotten would put the guessing back one level
  * down - the agent would lose the honest answer exactly where the policy was written carelessly. An
- * explicit {@code <deny>} still wins, as it does for {@link ToolGroups#INTERACTION}.
+ * explicit refusal still wins, as it does for {@link ToolGroups#INTERACTION}.
  * </p>
  *
  * <p>

@@ -192,10 +192,10 @@
 			(#293).
 
 			The default baseline lives in Java (RoleToolAccess.DEFAULT_BASELINE), deliberately not as a
-			<baseline> element here: a keyless configuration list composes additively across
-			configuration files, so a shipped element would be unioned with an application's own rather
-			than replaced by it. Resolving it in Java keeps "an application that writes <baseline>
-			replaces the default" exactly true, and lets <baseline/> mean "grant nothing to everyone".
+			<all-users> element here: the entries of several configuration files add up, so a shipped
+			element would be unioned with an application's own rather than replaced by it. Resolving it
+			in Java keeps "an application that writes <all-users> replaces the default" exactly true,
+			and lets <all-users/> mean "grant nothing to everyone".
 
 			The <tool-groups> entries give the groups of the framework their label, their description and
 			whether a person connecting an application finds them preselected; they assign no tools, the

@@ -8,14 +8,13 @@ package com.top_logic.ai.core.security;
 import java.util.List;
 import java.util.Map;
 
+import com.top_logic.ai.core.agent.NameRef;
 import com.top_logic.ai.tool.api.ToolGroups;
-import com.top_logic.basic.config.CommaSeparatedStrings;
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.ExternallyNamed;
 import com.top_logic.basic.config.NamedConfigMandatory;
 import com.top_logic.basic.config.annotation.DefaultContainer;
 import com.top_logic.basic.config.annotation.EntryTag;
-import com.top_logic.basic.config.annotation.Format;
 import com.top_logic.basic.config.annotation.Key;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Nullable;
@@ -38,29 +37,43 @@ import com.top_logic.layout.form.values.edit.annotation.Options;
  * <config service-class="com.top_logic.ai.core.security.AiToolAccessService">
  *     <instance>
  *         <tool-groups>
- *             <group name="egress"
- *                 tools="mcp__jira__createIssue, mcp__jira__addComment"
- *             />
+ *             <group name="egress">
+ *                 <tools>
+ *                     <tool name="mcp__jira__createIssue"/>
+ *                     <tool name="mcp__jira__addComment"/>
+ *                 </tools>
+ *             </group>
  *         </tool-groups>
  *         <tool-access>
  *             <role name="SalesAssistantUser">
  *                 <grants>
- *                     <grant group="model.read"/>
- *                     <grant group="data.read"/>
+ *                     <groups>
+ *                         <group name="model.read"/>
+ *                         <group name="data.read"/>
+ *                     </groups>
  *                 </grants>
  *                 <denies>
- *                     <deny group="script"/>
+ *                     <groups>
+ *                         <group name="script"/>
+ *                     </groups>
  *                 </denies>
  *             </role>
  *         </tool-access>
- *         <baseline>
- *             <grant group="model.read"/>
- *         </baseline>
+ *         <all-users>
+ *             <groups>
+ *                 <group name="model.read"/>
+ *             </groups>
+ *         </all-users>
  *         <background-allowlist>
- *             <grant group="data.read"/>
+ *             <groups>
+ *                 <group name="data.read"/>
+ *             </groups>
  *         </background-allowlist>
  *     </instance>
  * </config>
+ *
+ * Every name is an entry of a keyed list. The entries of several configuration files therefore add up,
+ * and a file can take back a single entry of another one with config:operation="remove".
  *
  * Deny-by-default: a role with no entry, and a tool in no granted group, are both denied - the one
  * exception being RoleToolAccess.IMPLICIT_BASELINE. Grants of all roles a user holds are unioned; an
@@ -104,11 +117,11 @@ public interface ToolAccessPolicy extends ConfigurationItem {
 	String TOOL_ACCESS = "tool-access";
 
 	/**
-	 * Configuration property name for {@link #getBaseline()}.
+	 * Configuration property name for {@link #getAllUsers()}.
 	 *
-	 * @see #getBaseline()
+	 * @see #getAllUsers()
 	 */
-	String BASELINE = "baseline";
+	String ALL_USERS = "all-users";
 
 	/**
 	 * Configuration property name for {@link #getBackgroundAllowlist()}.
@@ -158,7 +171,7 @@ public interface ToolAccessPolicy extends ConfigurationItem {
 	 *
 	 * <p>
 	 * A role that is not listed here may use no tool. An empty list therefore leaves every user with
-	 * nothing but what {@link #getBaseline()} grants.
+	 * nothing but what {@link #getAllUsers()} grants.
 	 * </p>
 	 */
 	@Name(TOOL_ACCESS)
@@ -183,63 +196,149 @@ public interface ToolAccessPolicy extends ConfigurationItem {
 	 * saying which tools and skills it carries. Both reach every role and every run, unattended ones
 	 * included; an explicit <deny> still wins over either.
 	 *
-	 * An item rather than a plain list, and nullable, for the same reason getBackgroundAllowlist() is:
-	 * three states have to stay distinguishable.
+	 * Nullable, for the same reason getBackgroundAllowlist() is: three states have to stay
+	 * distinguishable.
 	 *
 	 *   absent  -> RoleToolAccess.DEFAULT_BASELINE, the read-only default an unconfigured application
 	 *              gets so that it looks unconfigured rather than broken (#293).
-	 *   <baseline/>  -> nothing beyond RoleToolAccess.IMPLICIT_BASELINE. An explicit "no extra grants",
-	 *              which the secdemo fixture depends on to keep demonstrating deny-by-default.
-	 *   <baseline>..</baseline> -> exactly what is listed, replacing the default entirely.
+	 *   <all-users/>  -> nothing beyond RoleToolAccess.IMPLICIT_BASELINE. An explicit "no extra
+	 *              grants", which the secdemo fixture depends on to keep demonstrating deny-by-default.
+	 *   <all-users>..</all-users> -> exactly what is listed, replacing the default entirely.
 	 *
-	 * Reading an *empty* list as "absent" would make the middle state unsayable, and the default would
+	 * Reading an *empty* element as "absent" would make the middle state unsayable, and the default would
 	 * then silently widen a policy that had explicitly asked for nothing - the failure mode this layer
-	 * refuses to have. A list property cannot express it either way: the engine rejects a nullable
-	 * LIST/MAP/ARRAY property outright ("Properties of kind 'LIST', 'MAP', and 'ARRAY' cannot be
-	 * nullable"), which is exactly why the background allowlist wraps its grants in an item. This does
-	 * the same, and @DefaultContainer keeps the XML an administrator writes unchanged - the <grant>
-	 * elements still sit directly inside <baseline>.
-	 *
-	 * The default is deliberately NOT shipped as XML in tl-ai-core.conf.config.xml. A keyless
-	 * configuration list composes additively across configuration files (the engine's
-	 * SimpleListStorage seeds itself from the base value and appends), so a shipped <baseline> would be
-	 * unioned with an application's own instead of replaced by it - and an application asking for one
-	 * capability would silently also get these two. Resolving the default in Java keeps
-	 * "an application that writes this element replaces it" exactly true.
+	 * refuses to have.
 	 */
-	@Name(BASELINE)
+	@Name(ALL_USERS)
 	@Nullable
-	Baseline getBaseline();
+	ToolPermissions getAllUsers();
 
 	/**
-	 * Setter for {@link #getBaseline()}.
+	 * Setter for {@link #getAllUsers()}.
 	 */
-	void setBaseline(Baseline value);
+	void setAllUsers(ToolPermissions value);
 
 	/**
-	 * The capabilities granted to every user, whatever their roles.
-	 *
-	 * <p>
-	 * An entry without any capability is legal and grants nothing - which is how an application says
-	 * that no capability at all is given to everyone.
-	 * </p>
+	 * Capability groups and single tools.
 	 */
-	interface Baseline extends ConfigurationItem {
+	/*
+	 * The one shape of every list of tools in this policy: what all users may use, what a role may and
+	 * may never use, and what a run without a person may reach.
+	 */
+	interface ToolPermissions extends ConfigurationItem {
 
 		/**
-		 * Configuration property name for {@link #getGrants()}.
+		 * Configuration property name for {@link #getGroups()}.
 		 *
-		 * @see #getGrants()
+		 * @see #getGroups()
 		 */
-		String GRANTS = "grants";
+		String GROUPS = "groups";
 
 		/**
-		 * The capabilities and single tools every user may use.
+		 * Configuration property name for {@link #getTools()}.
+		 *
+		 * @see #getTools()
 		 */
-		@Name(GRANTS)
-		@EntryTag("grant")
-		@DefaultContainer
-		List<Grant> getGrants();
+		String TOOLS = "tools";
+
+		/**
+		 * The capability groups. An entry stands for every tool of its group.
+		 *
+		 * @see ToolGroups
+		 */
+		@Name(GROUPS)
+		@Key(ToolGroupRef.NAME_ATTRIBUTE)
+		@EntryTag("group")
+		List<ToolGroupRef> getGroups();
+
+		/**
+		 * The single tools, by their qualified name.
+		 */
+		@Name(TOOLS)
+		@Key(PolicyToolRef.NAME_ATTRIBUTE)
+		@EntryTag("tool")
+		List<PolicyToolRef> getTools();
+	}
+
+	/**
+	 * One capability group.
+	 */
+	/*
+	 * In all entries below, the editor offers the known names while the stored value stays the technical
+	 * name, so a policy written by hand reads the same.
+	 */
+	interface ToolGroupRef extends NameRef {
+
+		/**
+		 * The capability group this entry refers to.
+		 *
+		 * @see AllToolGroups
+		 */
+		@Override
+		@Options(fun = AllToolGroups.class)
+		@OptionLabels(ToolGroupResources.class)
+		String getName();
+	}
+
+	/**
+	 * One tool.
+	 */
+	interface PolicyToolRef extends NameRef {
+
+		/**
+		 * The tool this entry refers to, by its qualified name.
+		 *
+		 * @see AllToolNames
+		 */
+		@Override
+		@Options(fun = AllToolNames.class)
+		@OptionLabels(ToolNameResources.class)
+		String getName();
+	}
+
+	/**
+	 * One agent.
+	 */
+	interface PolicyAgentRef extends NameRef {
+
+		/**
+		 * The agent this entry refers to.
+		 *
+		 * @see AllAgentNames
+		 */
+		@Override
+		@Options(fun = AllAgentNames.class)
+		String getName();
+	}
+
+	/**
+	 * One language model.
+	 */
+	interface PolicyModelRef extends NameRef {
+
+		/**
+		 * The language model this entry refers to.
+		 *
+		 * @see AllModelNames
+		 */
+		@Override
+		@Options(fun = AllModelNames.class)
+		String getName();
+	}
+
+	/**
+	 * One MCP server.
+	 */
+	interface PolicyServerRef extends NameRef {
+
+		/**
+		 * The MCP server this entry refers to.
+		 *
+		 * @see AllMcpServerNames
+		 */
+		@Override
+		@Options(fun = AllMcpServerNames.class)
+		String getName();
 	}
 
 	/**
@@ -320,7 +419,7 @@ public interface ToolAccessPolicy extends ConfigurationItem {
 	 * beyond conversing with the user and reporting the agent's own toolset.
 	 * </p>
 	 */
-	interface BackgroundAllowlist extends ConfigurationItem {
+	interface BackgroundAllowlist extends ToolPermissions {
 
 		/**
 		 * Configuration property name for {@link #isAll()}.
@@ -330,18 +429,12 @@ public interface ToolAccessPolicy extends ConfigurationItem {
 		String ALL = "all";
 
 		/**
-		 * Configuration property name for {@link #getGrants()}.
-		 *
-		 * @see #getGrants()
-		 */
-		String GRANTS = "grants";
-
-		/**
 		 * Lets a run whose tool calls nobody approves use everything the acting user's roles allow.
 		 *
 		 * <p>
 		 * Switch this on only if you deliberately want such runs without a limit of their own. It gives
-		 * up the only safeguard that stands in for the confirmation nobody is there to give.
+		 * up the only safeguard that stands in for the confirmation nobody is there to give. The
+		 * capabilities and tools listed below are ignored then.
 		 * </p>
 		 */
 		@Name(ALL)
@@ -351,18 +444,6 @@ public interface ToolAccessPolicy extends ConfigurationItem {
 		 * Setter for {@link #isAll()}.
 		 */
 		void setAll(boolean value);
-
-		/**
-		 * The capabilities and single tools that a run whose tool calls nobody approves may use.
-		 *
-		 * <p>
-		 * Ignored when {@link #isAll()} is switched on.
-		 * </p>
-		 */
-		@Name(GRANTS)
-		@EntryTag("grant")
-		@DefaultContainer
-		List<Grant> getGrants();
 	}
 
 	/**
@@ -439,19 +520,11 @@ public interface ToolAccessPolicy extends ConfigurationItem {
 		 * Pick every tool that belongs here. A tool that is not listed keeps the group it declares
 		 * itself, and has none at all if it declares none.
 		 * </p>
-		 *
-		 * @see AllToolNames
 		 */
 		@Name(TOOLS)
-		@Format(CommaSeparatedStrings.class)
-		@Options(fun = AllToolNames.class)
-		@OptionLabels(ToolNameResources.class)
-		List<String> getTools();
-
-		/**
-		 * Setter for {@link #getTools()}.
-		 */
-		void setTools(List<String> value);
+		@Key(PolicyToolRef.NAME_ATTRIBUTE)
+		@EntryTag("tool")
+		List<PolicyToolRef> getTools();
 
 		/**
 		 * The MCP servers whose tools all belong to this group, by name.
@@ -460,18 +533,11 @@ public interface ToolAccessPolicy extends ConfigurationItem {
 		 * This includes the tools a server offers only after a person signed in. A tool that a group
 		 * lists by its own name belongs to that group instead.
 		 * </p>
-		 *
-		 * @see AllMcpServerNames
 		 */
 		@Name(SERVERS)
-		@Format(CommaSeparatedStrings.class)
-		@Options(fun = AllMcpServerNames.class)
-		List<String> getServers();
-
-		/**
-		 * Setter for {@link #getServers()}.
-		 */
-		void setServers(List<String> value);
+		@Key(PolicyServerRef.NAME_ATTRIBUTE)
+		@EntryTag("server")
+		List<PolicyServerRef> getServers();
 
 		/**
 		 * The name of this group in front of a person, in the person's language.
@@ -559,8 +625,8 @@ public interface ToolAccessPolicy extends ConfigurationItem {
 		 * The capabilities and single tools this role may use.
 		 */
 		@Name(GRANTS)
-		@EntryTag("grant")
-		List<Grant> getGrants();
+		@ItemDefault
+		ToolPermissions getGrants();
 
 		/**
 		 * The capabilities and single tools this role may never use.
@@ -571,74 +637,8 @@ public interface ToolAccessPolicy extends ConfigurationItem {
 		 * </p>
 		 */
 		@Name(DENIES)
-		@EntryTag("deny")
-		List<Grant> getDenies();
-	}
-
-	/**
-	 * One entry of a list of permissions or refusals: either a whole capability group, or named
-	 * single tools.
-	 */
-	interface Grant extends ConfigurationItem {
-
-		/**
-		 * Configuration property name for {@link #getGroup()}.
-		 *
-		 * @see #getGroup()
-		 */
-		String GROUP = "group";
-
-		/**
-		 * Configuration property name for {@link #getTools()}.
-		 *
-		 * @see #getTools()
-		 */
-		String TOOLS = "tools";
-
-		/**
-		 * The capability group this entry refers to.
-		 *
-		 * <p>
-		 * Leave this empty if the entry names single tools instead.
-		 * </p>
-		 *
-		 * @see ToolGroups
-		 * @see AllToolGroups
-		 */
-		/*
-		 * The editor offers the known groups and explains each of them, while the stored value stays
-		 * the technical group name, so a hand-written policy parses unchanged.
-		 */
-		@Name(GROUP)
-		@Options(fun = AllToolGroups.class)
-		@OptionLabels(ToolGroupResources.class)
-		String getGroup();
-
-		/**
-		 * Setter for {@link #getGroup()}.
-		 */
-		void setGroup(String value);
-
-		/**
-		 * The single tools this entry refers to, by their qualified name.
-		 *
-		 * <p>
-		 * Pick one or several. Leave this empty if the entry names a capability group instead: an
-		 * entry says either a group or tools, never both.
-		 * </p>
-		 *
-		 * @see AllToolNames
-		 */
-		@Name(TOOLS)
-		@Format(CommaSeparatedStrings.class)
-		@Options(fun = AllToolNames.class)
-		@OptionLabels(ToolNameResources.class)
-		List<String> getTools();
-
-		/**
-		 * Setter for {@link #getTools()}.
-		 */
-		void setTools(List<String> value);
+		@ItemDefault
+		ToolPermissions getDenies();
 	}
 
 	/*
@@ -650,15 +650,18 @@ public interface ToolAccessPolicy extends ConfigurationItem {
 	 *
 	 *     <agent-access default="all">
 	 *         <role name="SalesUser">
-	 *             <grants><grant agents="sales-assistant, planner"/></grants>
-	 *             <denies><deny agents="framework-wiring-agent"/></denies>
+	 *             <grants>
+	 *                 <agent name="sales-assistant"/>
+	 *                 <agent name="planner"/>
+	 *             </grants>
+	 *             <denies><agent name="framework-wiring-agent"/></denies>
 	 *         </role>
 	 *     </agent-access>
 	 *     <model-access default="assigned">
-	 *         <role name="SalesUser"><grants><grant models="claude-haiku-4-5"/></grants></role>
+	 *         <role name="SalesUser"><grants><model name="claude-haiku-4-5"/></grants></role>
 	 *     </model-access>
 	 *     <mcp-access default="agent">
-	 *         <role name="SalesUser"><grants><grant servers="internal-docs"/></grants></role>
+	 *         <role name="SalesUser"><grants><server name="internal-docs"/></grants></role>
 	 *     </mcp-access>
 	 *
 	 * Two rules decide, and they are the same in all three sections:
@@ -797,8 +800,9 @@ public interface ToolAccessPolicy extends ConfigurationItem {
 		 * </p>
 		 */
 		@Name(GRANTS)
-		@EntryTag("grant")
-		List<AgentGrant> getGrants();
+		@Key(PolicyAgentRef.NAME_ATTRIBUTE)
+		@EntryTag("agent")
+		List<PolicyAgentRef> getGrants();
 
 		/**
 		 * The agents this role may never run.
@@ -809,36 +813,9 @@ public interface ToolAccessPolicy extends ConfigurationItem {
 		 * </p>
 		 */
 		@Name(DENIES)
-		@EntryTag("deny")
-		List<AgentGrant> getDenies();
-	}
-
-	/**
-	 * One entry of a list of permissions or refusals: the agents it names.
-	 */
-	interface AgentGrant extends ConfigurationItem {
-
-		/**
-		 * Configuration property name for {@link #getAgents()}.
-		 *
-		 * @see #getAgents()
-		 */
-		String AGENTS = "agents";
-
-		/**
-		 * The agents this entry refers to, by name.
-		 *
-		 * @see AllAgentNames
-		 */
-		@Name(AGENTS)
-		@Format(CommaSeparatedStrings.class)
-		@Options(fun = AllAgentNames.class)
-		List<String> getAgents();
-
-		/**
-		 * Setter for {@link #getAgents()}.
-		 */
-		void setAgents(List<String> value);
+		@Key(PolicyAgentRef.NAME_ATTRIBUTE)
+		@EntryTag("agent")
+		List<PolicyAgentRef> getDenies();
 	}
 
 	/**
@@ -953,8 +930,9 @@ public interface ToolAccessPolicy extends ConfigurationItem {
 		 * </p>
 		 */
 		@Name(GRANTS)
-		@EntryTag("grant")
-		List<ModelGrant> getGrants();
+		@Key(PolicyModelRef.NAME_ATTRIBUTE)
+		@EntryTag("model")
+		List<PolicyModelRef> getGrants();
 
 		/**
 		 * The models this role may never choose.
@@ -965,36 +943,9 @@ public interface ToolAccessPolicy extends ConfigurationItem {
 		 * </p>
 		 */
 		@Name(DENIES)
-		@EntryTag("deny")
-		List<ModelGrant> getDenies();
-	}
-
-	/**
-	 * One entry of a list of permissions or refusals: the models it names.
-	 */
-	interface ModelGrant extends ConfigurationItem {
-
-		/**
-		 * Configuration property name for {@link #getModels()}.
-		 *
-		 * @see #getModels()
-		 */
-		String MODELS = "models";
-
-		/**
-		 * The models this entry refers to, by name.
-		 *
-		 * @see AllModelNames
-		 */
-		@Name(MODELS)
-		@Format(CommaSeparatedStrings.class)
-		@Options(fun = AllModelNames.class)
-		List<String> getModels();
-
-		/**
-		 * Setter for {@link #getModels()}.
-		 */
-		void setModels(List<String> value);
+		@Key(PolicyModelRef.NAME_ATTRIBUTE)
+		@EntryTag("model")
+		List<PolicyModelRef> getDenies();
 	}
 
 	/**
@@ -1110,8 +1061,9 @@ public interface ToolAccessPolicy extends ConfigurationItem {
 		 * </p>
 		 */
 		@Name(GRANTS)
-		@EntryTag("grant")
-		List<McpGrant> getGrants();
+		@Key(PolicyServerRef.NAME_ATTRIBUTE)
+		@EntryTag("server")
+		List<PolicyServerRef> getGrants();
 
 		/**
 		 * The MCP servers this role may never attach.
@@ -1122,35 +1074,8 @@ public interface ToolAccessPolicy extends ConfigurationItem {
 		 * </p>
 		 */
 		@Name(DENIES)
-		@EntryTag("deny")
-		List<McpGrant> getDenies();
-	}
-
-	/**
-	 * One entry of a list of permissions or refusals: the MCP servers it names.
-	 */
-	interface McpGrant extends ConfigurationItem {
-
-		/**
-		 * Configuration property name for {@link #getServers()}.
-		 *
-		 * @see #getServers()
-		 */
-		String SERVERS = "servers";
-
-		/**
-		 * The MCP servers this entry refers to, by name.
-		 *
-		 * @see AllMcpServerNames
-		 */
-		@Name(SERVERS)
-		@Format(CommaSeparatedStrings.class)
-		@Options(fun = AllMcpServerNames.class)
-		List<String> getServers();
-
-		/**
-		 * Setter for {@link #getServers()}.
-		 */
-		void setServers(List<String> value);
+		@Key(PolicyServerRef.NAME_ATTRIBUTE)
+		@EntryTag("server")
+		List<PolicyServerRef> getDenies();
 	}
 }

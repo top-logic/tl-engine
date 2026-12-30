@@ -23,7 +23,7 @@ import com.top_logic.ai.core.security.RoleAccessPolicy;
 import com.top_logic.ai.core.security.RoleAccessPolicy.Decision;
 import com.top_logic.ai.core.security.RoleAccessPolicy.Dimension;
 import com.top_logic.ai.core.security.ToolAccessPolicy.ModelDefault;
-import com.top_logic.ai.core.security.ToolAccessPolicy.ModelGrant;
+import com.top_logic.ai.core.security.ToolAccessPolicy.PolicyModelRef;
 import com.top_logic.ai.core.security.ToolAccessPolicy.ModelRoleAccess;
 import com.top_logic.ai.classic.security.layout.PolicyDraft.BackgroundChoice;
 import com.top_logic.ai.classic.security.layout.PolicyDraft.BaselineChoice;
@@ -130,8 +130,8 @@ public class TestPolicyMatrix extends TestCase {
 		PolicyDraft draft = draft();
 		ModelRoleAccess role = TypedConfiguration.newConfigItem(ModelRoleAccess.class);
 		role.setName(READER);
-		role.getGrants().add(modelGrant(HAIKU));
-		role.getGrants().add(modelGrant(OPUS));
+		role.getGrants().add(modelRef(HAIKU));
+		role.getGrants().add(modelRef(OPUS));
 		draft.config().getModelAccess().getRoles().put(READER, role);
 		PolicyDraft handWritten = new PolicyDraft(draft.config());
 		String before = TypedConfiguration.toString(handWritten.config());
@@ -229,10 +229,10 @@ public class TestPolicyMatrix extends TestCase {
 		assertEquals(Set.of(ToolGroups.DATA_READ), capabilities.draft().backgroundGroups());
 	}
 
-	private static ModelGrant modelGrant(String model) {
-		ModelGrant grant = TypedConfiguration.newConfigItem(ModelGrant.class);
-		grant.setModels(List.of(model));
-		return grant;
+	private static PolicyModelRef modelRef(String model) {
+		PolicyModelRef entry = TypedConfiguration.newConfigItem(PolicyModelRef.class);
+		entry.setName(model);
+		return entry;
 	}
 
 	private static PolicyDraft allModels(PolicyDraft draft) {

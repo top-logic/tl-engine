@@ -23,10 +23,11 @@ import com.top_logic.ai.core.mcp.McpTool;
 import com.top_logic.ai.core.security.RoleToolAccess.Decision;
 import com.top_logic.ai.core.security.RoleToolAccess.DeclaredGroups;
 import com.top_logic.ai.core.security.ToolAccessPolicy.BackgroundAllowlist;
-import com.top_logic.ai.core.security.ToolAccessPolicy.Baseline;
-import com.top_logic.ai.core.security.ToolAccessPolicy.Grant;
 import com.top_logic.ai.core.security.ToolAccessPolicy.GroupMembership;
+import com.top_logic.ai.core.security.ToolAccessPolicy.PolicyServerRef;
+import com.top_logic.ai.core.security.ToolAccessPolicy.PolicyToolRef;
 import com.top_logic.ai.core.security.ToolAccessPolicy.RoleAccess;
+import com.top_logic.ai.core.security.ToolAccessPolicy.ToolPermissions;
 
 /**
  * Tests for {@link RoleToolAccess}.
@@ -130,7 +131,7 @@ public class TestRoleToolAccess extends TestCase {
 	 * {@link ToolGroups#INTERACTION} needs no configuration at all.
 	 *
 	 * <p>
-	 * The policy below declares an empty {@code <baseline>} and gives its one role an empty grant list,
+	 * The policy below declares an empty {@code <all-users>} and gives its one role an empty grant list,
 	 * which is the narrowest state a policy can express. An agent that cannot ask a question is broken,
 	 * so this capability is not left to configuration.
 	 * </p>
@@ -138,7 +139,7 @@ public class TestRoleToolAccess extends TestCase {
 	public void testInteractionIsGrantedWithoutAnyConfiguration() {
 		ToolAccessPolicy policy = policy(role("Clerk", grants(), grants()));
 		assertEquals("The precondition of this test: the baseline grants nothing.",
-			List.of(), policy.getBaseline().getGrants());
+			List.of(), policy.getAllUsers().getGroups());
 
 		RoleToolAccess access = access(policy);
 
@@ -291,7 +292,7 @@ public class TestRoleToolAccess extends TestCase {
 	 * {@code introspection} - {@code listTools}, an agent saying what it carries - is implicit for the
 	 * same reason {@code interaction} is: withholding it is what made the agent guess at a named tool
 	 * and blame a capability that had nothing to do with it. The asymmetry the design keeps is that
-	 * silence cannot cause that and an explicit {@code <deny>} can, because the second is a decision
+	 * silence cannot cause that and an explicit refusal can, because the second is a decision
 	 * somebody made. Every capability in {@link RoleToolAccess#IMPLICIT_BASELINE} is covered here, so a
 	 * third one cannot be added without deciding this question for it too.
 	 * </p>
@@ -680,7 +681,7 @@ public class TestRoleToolAccess extends TestCase {
 		assertEquals(ToolAccessRule.Kind.BASELINE,
 			access(declared).explain(Set.of(), identity("instance-browser.listInstances")).kind());
 
-		// policy() declares an empty <baseline>, which grants nothing.
+		// policy() declares an empty <all-users>, which grants nothing.
 		assertEquals(ToolAccessRule.Kind.NOT_GRANTED,
 			access(policy()).explain(Set.of(), identity("instance-browser.listInstances")).kind());
 
@@ -768,50 +769,44 @@ public class TestRoleToolAccess extends TestCase {
 	 * it is tested where it belongs - see {@code TestDefaultBaseline}.
 	 * </p>
 	 */
-	private static void baseline(ToolAccessPolicy policy, Grant... entries) {
-		Baseline baseline = TypedConfiguration.newConfigItem(Baseline.class);
-		baseline.getGrants().addAll(List.of(entries));
-		policy.setBaseline(baseline);
+	private static void baseline(ToolAccessPolicy policy, ToolPermissions... entries) {
+		policy.setAllUsers(PolicyItems.union(entries));
 	}
 
 
 	/** Declares the policy's background allowlist with the given entries. */
-	private static BackgroundAllowlist allow(ToolAccessPolicy policy, Grant... entries) {
+	private static BackgroundAllowlist allow(ToolAccessPolicy policy, ToolPermissions... entries) {
 		BackgroundAllowlist allowlist = TypedConfiguration.newConfigItem(BackgroundAllowlist.class);
-		allowlist.getGrants().addAll(List.of(entries));
+		PolicyItems.add(allowlist, entries);
 		policy.setBackgroundAllowlist(allowlist);
 		return allowlist;
 	}
 
-	private static RoleAccess role(String name, List<Grant> granted, List<Grant> denied) {
+	private static RoleAccess role(String name, ToolPermissions granted, ToolPermissions denied) {
 		RoleAccess role = TypedConfiguration.newConfigItem(RoleAccess.class);
 		role.setName(name);
-		role.getGrants().addAll(granted);
-		role.getDenies().addAll(denied);
+		PolicyItems.add(role.getGrants(), granted);
+		PolicyItems.add(role.getDenies(), denied);
 		return role;
 	}
 
-	private static List<Grant> grants(Grant... entries) {
-		return List.of(entries);
+	private static ToolPermissions grants(ToolPermissions... entries) {
+		return PolicyItems.union(entries);
 	}
 
-	private static Grant group(String name) {
-		Grant grant = TypedConfiguration.newConfigItem(Grant.class);
-		grant.setGroup(name);
-		return grant;
+	private static ToolPermissions group(String name) {
+		return PolicyItems.groups(name);
 	}
 
-	private static Grant tools(String... names) {
-		Grant grant = TypedConfiguration.newConfigItem(Grant.class);
-		grant.setTools(List.of(names));
-		return grant;
+	private static ToolPermissions tools(String... names) {
+		return PolicyItems.tools(names);
 	}
 
 	/** Puts the named tools into the named group of the given policy. */
 	private static void classify(ToolAccessPolicy policy, String group, String... toolNames) {
 		GroupMembership membership = TypedConfiguration.newConfigItem(GroupMembership.class);
 		membership.setName(group);
-		membership.setTools(List.of(toolNames));
+		membership.getTools().addAll(PolicyItems.refs(PolicyToolRef.class, List.of(toolNames)));
 		policy.getToolGroups().put(group, membership);
 	}
 
@@ -819,7 +814,7 @@ public class TestRoleToolAccess extends TestCase {
 	private static void classifyServers(ToolAccessPolicy policy, String group, String... servers) {
 		GroupMembership membership = TypedConfiguration.newConfigItem(GroupMembership.class);
 		membership.setName(group);
-		membership.setServers(List.of(servers));
+		membership.getServers().addAll(PolicyItems.refs(PolicyServerRef.class, List.of(servers)));
 		policy.getToolGroups().put(group, membership);
 	}
 

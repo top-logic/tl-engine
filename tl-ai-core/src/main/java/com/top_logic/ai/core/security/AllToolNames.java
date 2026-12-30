@@ -14,11 +14,12 @@ import java.util.TreeSet;
 import com.top_logic.ai.tool.api.Tool;
 import com.top_logic.ai.tool.api.registry.ToolRegistryService;
 import com.top_logic.basic.func.Function0;
+import com.top_logic.ai.core.agent.TopLogicAgentDefinitions;
 import com.top_logic.ai.core.mcp.McpServerRegistry;
 import com.top_logic.ai.core.security.ToolAccessPolicy.BackgroundAllowlist;
-import com.top_logic.ai.core.security.ToolAccessPolicy.Grant;
 import com.top_logic.ai.core.security.ToolAccessPolicy.GroupMembership;
 import com.top_logic.ai.core.security.ToolAccessPolicy.RoleAccess;
+import com.top_logic.ai.core.security.ToolAccessPolicy.ToolPermissions;
 
 /**
  * The tools an administrator can pick from when writing a {@link ToolAccessPolicy}.
@@ -93,14 +94,14 @@ public class AllToolNames extends Function0<List<String>> {
 		Set<String> names = new TreeSet<>(callableTools);
 		if (policy != null) {
 			for (GroupMembership group : policy.getToolGroups().values()) {
-				names.addAll(group.getTools());
+				names.addAll(TopLogicAgentDefinitions.toNames(group.getTools()));
 			}
-			if (policy.getBaseline() != null) {
-				addNamedTools(names, policy.getBaseline().getGrants());
+			if (policy.getAllUsers() != null) {
+				addNamedTools(names, policy.getAllUsers());
 			}
 			BackgroundAllowlist allowlist = policy.getBackgroundAllowlist();
 			if (allowlist != null) {
-				addNamedTools(names, allowlist.getGrants());
+				addNamedTools(names, allowlist);
 			}
 			for (RoleAccess role : policy.getToolAccess().values()) {
 				addNamedTools(names, role.getGrants());
@@ -110,10 +111,8 @@ public class AllToolNames extends Function0<List<String>> {
 		return new ArrayList<>(names);
 	}
 
-	private static void addNamedTools(Set<String> names, Collection<Grant> entries) {
-		for (Grant entry : entries) {
-			names.addAll(entry.getTools());
-		}
+	private static void addNamedTools(Set<String> names, ToolPermissions permissions) {
+		names.addAll(TopLogicAgentDefinitions.toNames(permissions.getTools()));
 	}
 
 }

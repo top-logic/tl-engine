@@ -21,9 +21,8 @@ import com.top_logic.ai.tool.api.ToolSchema;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.ai.core.security.RoleToolAccess.DeclaredGroups;
 import com.top_logic.ai.core.security.ToolAccessPolicy.BackgroundAllowlist;
-import com.top_logic.ai.core.security.ToolAccessPolicy.Baseline;
-import com.top_logic.ai.core.security.ToolAccessPolicy.Grant;
 import com.top_logic.ai.core.security.ToolAccessPolicy.RoleAccess;
+import com.top_logic.ai.core.security.ToolAccessPolicy.ToolPermissions;
 import com.top_logic.ai.core.tools.ToolStubs;
 
 /**
@@ -119,7 +118,7 @@ public class TestToolAuthorization extends TestCase {
 	 */
 	public void testBackgroundAllowlistNarrowsTheRun() {
 		ToolAccessPolicy policy = clerkPolicy();
-		policy.getToolAccess().get("Clerk").getGrants().add(group(ToolGroups.MODEL_STRUCTURE));
+		PolicyItems.add(policy.getToolAccess().get("Clerk").getGrants(), group(ToolGroups.MODEL_STRUCTURE));
 		allow(policy, group(ToolGroups.DATA_READ));
 
 		Tool structural = tool("createClass", ToolGroups.MODEL_STRUCTURE);
@@ -182,7 +181,7 @@ public class TestToolAuthorization extends TestCase {
 	/** A per-tool grant reaches a tool the catalog cannot resolve. */
 	public void testPerToolGrantReachesUnresolvableToolName() {
 		ToolAccessPolicy policy = clerkPolicy();
-		policy.getToolAccess().get("Clerk").getGrants().add(tools("mcp__jira__createIssue"));
+		PolicyItems.add(policy.getToolAccess().get("Clerk").getGrants(), tools("mcp__jira__createIssue"));
 
 		assertTrue(auth(policy, Set.of("Clerk"), false).allows("mcp__jira__createIssue"));
 	}
@@ -220,7 +219,7 @@ public class TestToolAuthorization extends TestCase {
 	 */
 	public void testCapabilityWithoutAGrantIsDenied() {
 		ToolAccessPolicy policy = clerkPolicy();
-		policy.getToolAccess().get("Clerk").getGrants().add(group(ToolGroups.SCRIPT));
+		PolicyItems.add(policy.getToolAccess().get("Clerk").getGrants(), group(ToolGroups.SCRIPT));
 		ToolAuthorization auth = auth(policy, Set.of("Clerk"), false);
 
 		assertNull("The tool itself is granted.", auth.denialReason(tool("changeData", ToolGroups.SCRIPT)));
@@ -236,7 +235,7 @@ public class TestToolAuthorization extends TestCase {
 	/** A role holding the capability may use it. */
 	public void testGrantedCapabilityIsAllowed() {
 		ToolAccessPolicy policy = clerkPolicy();
-		policy.getToolAccess().get("Clerk").getGrants().add(group(ToolGroups.DATA_WRITE));
+		PolicyItems.add(policy.getToolAccess().get("Clerk").getGrants(), group(ToolGroups.DATA_WRITE));
 
 		assertNull(auth(policy, Set.of("Clerk"), false)
 			.capabilityDenialReason(ToolGroups.DATA_WRITE, COMMIT));
@@ -250,7 +249,7 @@ public class TestToolAuthorization extends TestCase {
 		assertNull(auth(policy, Set.of(), false).capabilityDenialReason(ToolGroups.DATA_WRITE, COMMIT));
 	}
 
-	/** A {@code <deny>} wins over the grant, and the denial names the role that carries it. */
+	/** A refusal wins over the grant, and the denial names the role that carries it. */
 	public void testExplicitDenyOverridesTheCapabilityGrant() {
 		ToolAccessPolicy policy = policy(role("Clerk",
 			grants(group(ToolGroups.DATA_WRITE)), grants(group(ToolGroups.DATA_WRITE))));
@@ -286,7 +285,7 @@ public class TestToolAuthorization extends TestCase {
 	 */
 	public void testBackgroundAllowlistCapsTheCapability() {
 		ToolAccessPolicy policy = clerkPolicy();
-		policy.getToolAccess().get("Clerk").getGrants().add(group(ToolGroups.DATA_WRITE));
+		PolicyItems.add(policy.getToolAccess().get("Clerk").getGrants(), group(ToolGroups.DATA_WRITE));
 		allow(policy, group(ToolGroups.SCRIPT), group(ToolGroups.DATA_READ));
 
 		assertNull("Interactively the role's grant applies.",
@@ -306,7 +305,7 @@ public class TestToolAuthorization extends TestCase {
 	/** An allowlisted capability the role holds survives an unattended run. */
 	public void testAllowlistedCapabilitySurvivesABackgroundRun() {
 		ToolAccessPolicy policy = clerkPolicy();
-		policy.getToolAccess().get("Clerk").getGrants().add(group(ToolGroups.DATA_WRITE));
+		PolicyItems.add(policy.getToolAccess().get("Clerk").getGrants(), group(ToolGroups.DATA_WRITE));
 		allow(policy, group(ToolGroups.DATA_WRITE));
 
 		assertNull(auth(policy, Set.of("Clerk"), true)
@@ -316,7 +315,7 @@ public class TestToolAuthorization extends TestCase {
 	/** Without a declared allowlist an unattended run reaches no capability either. */
 	public void testBackgroundCapabilityDeniedWithoutAllowlist() {
 		ToolAccessPolicy policy = clerkPolicy();
-		policy.getToolAccess().get("Clerk").getGrants().add(group(ToolGroups.DATA_WRITE));
+		PolicyItems.add(policy.getToolAccess().get("Clerk").getGrants(), group(ToolGroups.DATA_WRITE));
 
 		String reason = auth(policy, Set.of("Clerk"), true)
 			.capabilityDenialReason(ToolGroups.DATA_WRITE, COMMIT);
@@ -342,7 +341,7 @@ public class TestToolAuthorization extends TestCase {
 	 */
 	public void testAsBackgroundNarrowsTheRunAfterTheFact() {
 		ToolAccessPolicy policy = clerkPolicy();
-		policy.getToolAccess().get("Clerk").getGrants().add(group(ToolGroups.DATA_WRITE));
+		PolicyItems.add(policy.getToolAccess().get("Clerk").getGrants(), group(ToolGroups.DATA_WRITE));
 		allow(policy, group(ToolGroups.DATA_READ));
 
 		ToolAuthorization foreground = auth(policy, Set.of("Clerk"), false);
@@ -386,8 +385,8 @@ public class TestToolAuthorization extends TestCase {
 	 */
 	public void testWithheldCapabilitiesNameWhatTheCeilingCosts() {
 		ToolAccessPolicy policy = clerkPolicy();
-		policy.getToolAccess().get("Clerk").getGrants().add(group(ToolGroups.DATA_WRITE));
-		policy.getToolAccess().get("Clerk").getGrants().add(group(ToolGroups.SCRIPT));
+		PolicyItems.add(policy.getToolAccess().get("Clerk").getGrants(), group(ToolGroups.DATA_WRITE));
+		PolicyItems.add(policy.getToolAccess().get("Clerk").getGrants(), group(ToolGroups.SCRIPT));
 		allow(policy, group(ToolGroups.DATA_READ));
 
 		ToolAuthorization foreground = auth(policy, Set.of("Clerk"), false);
@@ -446,7 +445,7 @@ public class TestToolAuthorization extends TestCase {
 	 */
 	public void testCredentialGroupsReplaceTheAllowlist() {
 		ToolAccessPolicy policy = clerkPolicy();
-		policy.getToolAccess().get("Clerk").getGrants().add(group(ToolGroups.MODEL_STRUCTURE));
+		PolicyItems.add(policy.getToolAccess().get("Clerk").getGrants(), group(ToolGroups.MODEL_STRUCTURE));
 		allow(policy, group(ToolGroups.DATA_READ));
 		Tool structural = tool("createClass", ToolGroups.MODEL_STRUCTURE);
 		Tool reading = tool("listInstances", ToolGroups.DATA_READ);
@@ -467,7 +466,7 @@ public class TestToolAuthorization extends TestCase {
 	/** A capability the credential does not grant is refused, whatever the allowlist says. */
 	public void testCredentialGroupsCapTheCapability() {
 		ToolAccessPolicy policy = clerkPolicy();
-		policy.getToolAccess().get("Clerk").getGrants().add(group(ToolGroups.DATA_WRITE));
+		PolicyItems.add(policy.getToolAccess().get("Clerk").getGrants(), group(ToolGroups.DATA_WRITE));
 		allow(policy, group(ToolGroups.DATA_WRITE));
 
 		ToolAuthorization reading = credential(policy, CredentialScope.of(Set.of(ToolGroups.DATA_READ)));
@@ -485,7 +484,7 @@ public class TestToolAuthorization extends TestCase {
 	 */
 	public void testUnrestrictedCredentialIsBoundedByTheRolesOnly() {
 		ToolAccessPolicy policy = clerkPolicy();
-		policy.getToolAccess().get("Clerk").getGrants().add(group(ToolGroups.MODEL_STRUCTURE));
+		PolicyItems.add(policy.getToolAccess().get("Clerk").getGrants(), group(ToolGroups.MODEL_STRUCTURE));
 		allow(policy, group(ToolGroups.DATA_READ));
 
 		ToolAuthorization apiKey = credential(policy, CredentialScope.UNRESTRICTED);
@@ -518,9 +517,9 @@ public class TestToolAuthorization extends TestCase {
 	}
 
 	/** Declares the policy's background allowlist with the given entries. */
-	private static BackgroundAllowlist allow(ToolAccessPolicy policy, Grant... entries) {
+	private static BackgroundAllowlist allow(ToolAccessPolicy policy, ToolPermissions... entries) {
 		BackgroundAllowlist allowlist = TypedConfiguration.newConfigItem(BackgroundAllowlist.class);
-		allowlist.getGrants().addAll(List.of(entries));
+		PolicyItems.add(allowlist, entries);
 		policy.setBackgroundAllowlist(allowlist);
 		return allowlist;
 	}
@@ -549,35 +548,29 @@ public class TestToolAuthorization extends TestCase {
 	 * it is tested where it belongs - see {@code TestDefaultBaseline}.
 	 * </p>
 	 */
-	private static void baseline(ToolAccessPolicy policy, Grant... entries) {
-		Baseline baseline = TypedConfiguration.newConfigItem(Baseline.class);
-		baseline.getGrants().addAll(List.of(entries));
-		policy.setBaseline(baseline);
+	private static void baseline(ToolAccessPolicy policy, ToolPermissions... entries) {
+		policy.setAllUsers(PolicyItems.union(entries));
 	}
 
 
-	private static RoleAccess role(String name, List<Grant> granted, List<Grant> denied) {
+	private static RoleAccess role(String name, ToolPermissions granted, ToolPermissions denied) {
 		RoleAccess role = TypedConfiguration.newConfigItem(RoleAccess.class);
 		role.setName(name);
-		role.getGrants().addAll(granted);
-		role.getDenies().addAll(denied);
+		PolicyItems.add(role.getGrants(), granted);
+		PolicyItems.add(role.getDenies(), denied);
 		return role;
 	}
 
-	private static List<Grant> grants(Grant... entries) {
-		return List.of(entries);
+	private static ToolPermissions grants(ToolPermissions... entries) {
+		return PolicyItems.union(entries);
 	}
 
-	private static Grant group(String name) {
-		Grant grant = TypedConfiguration.newConfigItem(Grant.class);
-		grant.setGroup(name);
-		return grant;
+	private static ToolPermissions group(String name) {
+		return PolicyItems.groups(name);
 	}
 
-	private static Grant tools(String... names) {
-		Grant grant = TypedConfiguration.newConfigItem(Grant.class);
-		grant.setTools(List.of(names));
-		return grant;
+	private static ToolPermissions tools(String... names) {
+		return PolicyItems.tools(names);
 	}
 
 	/** A minimal {@link Tool} that carries a name and a declared group. */

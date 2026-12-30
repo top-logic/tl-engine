@@ -6,6 +6,7 @@
 package com.top_logic.ai.classic.security.layout;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -14,24 +15,27 @@ import java.util.TreeSet;
 import com.top_logic.ai.tool.api.ToolGroups;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.equal.ConfigEquality;
+import com.top_logic.ai.core.agent.NameRef;
+import com.top_logic.ai.core.agent.TopLogicAgentDefinitions;
 import com.top_logic.ai.core.security.AiToolAccessService;
 import com.top_logic.ai.core.security.RoleAccessPolicy.Dimension;
 import com.top_logic.ai.core.security.RoleToolAccess;
 import com.top_logic.ai.core.security.ToolAccessExplanation;
 import com.top_logic.ai.core.security.ToolAccessPolicy.AgentDefault;
-import com.top_logic.ai.core.security.ToolAccessPolicy.AgentGrant;
 import com.top_logic.ai.core.security.ToolAccessPolicy.AgentRoleAccess;
 import com.top_logic.ai.core.security.ToolAccessPolicy.BackgroundAllowlist;
-import com.top_logic.ai.core.security.ToolAccessPolicy.Baseline;
-import com.top_logic.ai.core.security.ToolAccessPolicy.Grant;
 import com.top_logic.ai.core.security.ToolAccessPolicy.GroupMembership;
 import com.top_logic.ai.core.security.ToolAccessPolicy.McpDefault;
-import com.top_logic.ai.core.security.ToolAccessPolicy.McpGrant;
 import com.top_logic.ai.core.security.ToolAccessPolicy.McpRoleAccess;
 import com.top_logic.ai.core.security.ToolAccessPolicy.ModelDefault;
-import com.top_logic.ai.core.security.ToolAccessPolicy.ModelGrant;
 import com.top_logic.ai.core.security.ToolAccessPolicy.ModelRoleAccess;
+import com.top_logic.ai.core.security.ToolAccessPolicy.PolicyAgentRef;
+import com.top_logic.ai.core.security.ToolAccessPolicy.PolicyModelRef;
+import com.top_logic.ai.core.security.ToolAccessPolicy.PolicyServerRef;
+import com.top_logic.ai.core.security.ToolAccessPolicy.PolicyToolRef;
 import com.top_logic.ai.core.security.ToolAccessPolicy.RoleAccess;
+import com.top_logic.ai.core.security.ToolAccessPolicy.ToolGroupRef;
+import com.top_logic.ai.core.security.ToolAccessPolicy.ToolPermissions;
 import com.top_logic.ai.core.security.ToolAccessRule;
 
 /**
@@ -67,7 +71,7 @@ public class PolicyDraft {
 	 * What every account gets in addition to what its roles grant.
 	 */
 	/*
-	 * The three states of the <baseline> element, which the raw editor renders as "an empty box" and "a
+	 * The three states of the <all-users> element, which the raw editor renders as "an empty box" and "a
 	 * box with entries" and cannot distinguish "absent" from "empty" at all.
 	 *
 	 * The choice is held here rather than derived from the element on every read, because CUSTOM with
@@ -249,8 +253,8 @@ public class PolicyDraft {
 	 *
 	 * <p>
 	 * Writing the names that are already there is a no-op, so opening the editor on a hand-written
-	 * policy and saving it again leaves its entries as they were. Writing a different set replaces
-	 * them with one entry holding all of them, which is the shape this editor produces.
+	 * policy and saving it again leaves its entries as they were. Writing a different set
+	 * removes and adds only the entries that differ.
 	 * </p>
 	 *
 	 * @param dimension
@@ -275,37 +279,19 @@ public class PolicyDraft {
 			case MODEL: {
 				ModelRoleAccess role = _config.getModelAccess().getRoles()
 					.computeIfAbsent(roleName, PolicyDraft::newModelRole);
-				List<ModelGrant> entries = denies ? role.getDenies() : role.getGrants();
-				entries.clear();
-				if (!wanted.isEmpty()) {
-					ModelGrant entry = TypedConfiguration.newConfigItem(ModelGrant.class);
-					entry.setModels(new ArrayList<>(wanted));
-					entries.add(entry);
-				}
+				setNames(denies ? role.getDenies() : role.getGrants(), PolicyModelRef.class, wanted);
 				break;
 			}
 			case MCP_SERVER: {
 				McpRoleAccess role = _config.getMcpAccess().getRoles()
 					.computeIfAbsent(roleName, PolicyDraft::newMcpRole);
-				List<McpGrant> entries = denies ? role.getDenies() : role.getGrants();
-				entries.clear();
-				if (!wanted.isEmpty()) {
-					McpGrant entry = TypedConfiguration.newConfigItem(McpGrant.class);
-					entry.setServers(new ArrayList<>(wanted));
-					entries.add(entry);
-				}
+				setNames(denies ? role.getDenies() : role.getGrants(), PolicyServerRef.class, wanted);
 				break;
 			}
 			default: {
 				AgentRoleAccess role = _config.getAgentAccess().getRoles()
 					.computeIfAbsent(roleName, PolicyDraft::newAgentRole);
-				List<AgentGrant> entries = denies ? role.getDenies() : role.getGrants();
-				entries.clear();
-				if (!wanted.isEmpty()) {
-					AgentGrant entry = TypedConfiguration.newConfigItem(AgentGrant.class);
-					entry.setAgents(new ArrayList<>(wanted));
-					entries.add(entry);
-				}
+				setNames(denies ? role.getDenies() : role.getGrants(), PolicyAgentRef.class, wanted);
 				break;
 			}
 		}
@@ -468,27 +454,21 @@ public class PolicyDraft {
 			case MODEL: {
 				ModelRoleAccess role = _config.getModelAccess().getRoles().get(roleName);
 				if (role != null) {
-					for (ModelGrant entry : denies ? role.getDenies() : role.getGrants()) {
-						result.addAll(entry.getModels());
-					}
+					result.addAll(TopLogicAgentDefinitions.toNames(denies ? role.getDenies() : role.getGrants()));
 				}
 				break;
 			}
 			case MCP_SERVER: {
 				McpRoleAccess role = _config.getMcpAccess().getRoles().get(roleName);
 				if (role != null) {
-					for (McpGrant entry : denies ? role.getDenies() : role.getGrants()) {
-						result.addAll(entry.getServers());
-					}
+					result.addAll(TopLogicAgentDefinitions.toNames(denies ? role.getDenies() : role.getGrants()));
 				}
 				break;
 			}
 			default: {
 				AgentRoleAccess role = _config.getAgentAccess().getRoles().get(roleName);
 				if (role != null) {
-					for (AgentGrant entry : denies ? role.getDenies() : role.getGrants()) {
-						result.addAll(entry.getAgents());
-					}
+					result.addAll(TopLogicAgentDefinitions.toNames(denies ? role.getDenies() : role.getGrants()));
 				}
 				break;
 			}
@@ -617,10 +597,10 @@ public class PolicyDraft {
 		removeGroup(role.getDenies(), group);
 		switch (state) {
 			case GRANTED:
-				role.getGrants().add(groupEntry(group));
+				role.getGrants().getGroups().add(newEntry(ToolGroupRef.class, group));
 				break;
 			case DENIED:
-				role.getDenies().add(groupEntry(group));
+				role.getDenies().getGroups().add(newEntry(ToolGroupRef.class, group));
 				break;
 			default:
 				break;
@@ -706,8 +686,8 @@ public class PolicyDraft {
 	 * Makes the named role grant - or forbid - exactly the given single tools.
 	 *
 	 * <p>
-	 * A no-op when it already does. Otherwise the entries naming tools are replaced by one, and entries
-	 * naming a capability group are left alone. A role the section has no entry for gets one.
+	 * A no-op when it already does. Otherwise only the entries that differ are removed and added,
+	 * and the capability groups are left alone. A role the section has no entry for gets one.
 	 * </p>
 	 *
 	 * @param roleName
@@ -749,16 +729,16 @@ public class PolicyDraft {
 		_baselineChoice = choice;
 		switch (choice) {
 			case DEFAULT:
-				_config.setBaseline(null);
+				_config.setAllUsers(null);
 				break;
 			case NOTHING:
-				if (_config.getBaseline() == null || !_config.getBaseline().getGrants().isEmpty()) {
-					_config.setBaseline(TypedConfiguration.newConfigItem(Baseline.class));
+				if (_config.getAllUsers() == null || !isEmpty(_config.getAllUsers())) {
+					_config.setAllUsers(TypedConfiguration.newConfigItem(ToolPermissions.class));
 				}
 				break;
 			default:
-				if (_config.getBaseline() == null) {
-					_config.setBaseline(TypedConfiguration.newConfigItem(Baseline.class));
+				if (_config.getAllUsers() == null) {
+					_config.setAllUsers(TypedConfiguration.newConfigItem(ToolPermissions.class));
 				}
 				break;
 		}
@@ -766,26 +746,26 @@ public class PolicyDraft {
 
 	/** The capability groups the declared baseline grants, empty when it declares none. */
 	public Set<String> baselineGroups() {
-		Baseline baseline = _config.getBaseline();
-		return baseline == null ? Set.of() : groupsOf(baseline.getGrants());
+		ToolPermissions baseline = _config.getAllUsers();
+		return baseline == null ? Set.of() : groupsOf(baseline);
 	}
 
 	/** The single tools the declared baseline grants, empty when it names none. */
 	public Set<String> baselineTools() {
-		Baseline baseline = _config.getBaseline();
-		return baseline == null ? Set.of() : toolsOf(baseline.getGrants());
+		ToolPermissions baseline = _config.getAllUsers();
+		return baseline == null ? Set.of() : toolsOf(baseline);
 	}
 
 	/** Makes the declared baseline grant exactly the given capability groups. */
 	public void setBaselineGroups(List<String> groups) {
 		setBaselineChoice(BaselineChoice.CUSTOM);
-		setGroups(_config.getBaseline().getGrants(), groups);
+		setGroups(_config.getAllUsers(), groups);
 	}
 
 	/** Makes the declared baseline grant exactly the given single tools. */
 	public void setBaselineTools(List<String> tools) {
 		setBaselineChoice(BaselineChoice.CUSTOM);
-		setTools(_config.getBaseline().getGrants(), tools);
+		setTools(_config.getAllUsers(), tools);
 	}
 
 	// --------------------------------------------------------- unattended runs
@@ -820,25 +800,25 @@ public class PolicyDraft {
 	/** The capability groups an unattended run may reach, empty while nothing is declared. */
 	public Set<String> backgroundGroups() {
 		BackgroundAllowlist allowlist = _config.getBackgroundAllowlist();
-		return allowlist == null ? Set.of() : groupsOf(allowlist.getGrants());
+		return allowlist == null ? Set.of() : groupsOf(allowlist);
 	}
 
 	/** The single tools an unattended run may reach, empty while none is named. */
 	public Set<String> backgroundTools() {
 		BackgroundAllowlist allowlist = _config.getBackgroundAllowlist();
-		return allowlist == null ? Set.of() : toolsOf(allowlist.getGrants());
+		return allowlist == null ? Set.of() : toolsOf(allowlist);
 	}
 
 	/** Makes the background limit admit exactly the given capability groups. */
 	public void setBackgroundGroups(List<String> groups) {
 		setBackgroundChoice(BackgroundChoice.CUSTOM);
-		setGroups(_config.getBackgroundAllowlist().getGrants(), groups);
+		setGroups(_config.getBackgroundAllowlist(), groups);
 	}
 
 	/** Makes the background limit admit exactly the given single tools. */
 	public void setBackgroundTools(List<String> tools) {
 		setBackgroundChoice(BackgroundChoice.CUSTOM);
-		setTools(_config.getBackgroundAllowlist().getGrants(), tools);
+		setTools(_config.getBackgroundAllowlist(), tools);
 	}
 
 	// ------------------------------------------------------- group assignments
@@ -871,7 +851,8 @@ public class PolicyDraft {
 	/** The tools the policy assigns to the named capability group, empty when there is no entry. */
 	public List<String> assignedTools(String group) {
 		GroupMembership membership = _config.getToolGroups().get(group);
-		return membership == null ? List.of() : new ArrayList<>(membership.getTools());
+		return membership == null ? List.of()
+			: new ArrayList<>(TopLogicAgentDefinitions.toNames(membership.getTools()));
 	}
 
 	/**
@@ -897,9 +878,7 @@ public class PolicyDraft {
 			membership.setName(group);
 			_config.getToolGroups().put(group, membership);
 		}
-		if (!membership.getTools().equals(tools)) {
-			membership.setTools(new ArrayList<>(tools));
-		}
+		setNames(membership.getTools(), PolicyToolRef.class, tools);
 	}
 
 	/**
@@ -963,8 +942,8 @@ public class PolicyDraft {
 		if (membership.getLabel() == null && membership.getDescription() == null
 			&& !membership.isPreselected() && membership.getServers().isEmpty()) {
 			_config.getToolGroups().remove(group);
-		} else if (!membership.getTools().isEmpty()) {
-			membership.setTools(new ArrayList<>());
+		} else {
+			membership.getTools().clear();
 		}
 	}
 
@@ -1017,11 +996,11 @@ public class PolicyDraft {
 	// ----------------------------------------------------------------- helpers
 
 	private BaselineChoice readBaselineChoice() {
-		Baseline baseline = _config.getBaseline();
+		ToolPermissions baseline = _config.getAllUsers();
 		if (baseline == null) {
 			return BaselineChoice.DEFAULT;
 		}
-		return baseline.getGrants().isEmpty() ? BaselineChoice.NOTHING : BaselineChoice.CUSTOM;
+		return isEmpty(baseline) ? BaselineChoice.NOTHING : BaselineChoice.CUSTOM;
 	}
 
 	private BackgroundChoice readBackgroundChoice() {
@@ -1032,81 +1011,65 @@ public class PolicyDraft {
 		return allowlist.isAll() ? BackgroundChoice.ALL : BackgroundChoice.CUSTOM;
 	}
 
-	private static Grant groupEntry(String group) {
-		Grant entry = TypedConfiguration.newConfigItem(Grant.class);
-		entry.setGroup(group);
+	private static <R extends NameRef> R newEntry(Class<R> type, String name) {
+		R entry = TypedConfiguration.newConfigItem(type);
+		entry.setName(name);
 		return entry;
 	}
 
 	/**
-	 * Rewrites the group entries of a list so that it names exactly the given groups.
+	 * Makes the given entries name exactly the given names.
 	 *
 	 * <p>
-	 * A no-op when it already does, so that reading a list and writing it back leaves the order of a
-	 * hand-written policy alone. Entries naming single tools are not touched.
+	 * Removes and adds only the entries that differ, so that the order of a hand-written policy stays and
+	 * the policy stored for the application holds nothing but the change.
 	 * </p>
 	 */
-	private static void setGroups(List<Grant> entries, List<String> groups) {
-		if (groupsOf(entries).equals(new TreeSet<>(groups))) {
-			return;
-		}
-		entries.removeIf(entry -> !isBlank(entry.getGroup()));
-		for (String group : new TreeSet<>(groups)) {
-			entries.add(groupEntry(group));
+	private static <R extends NameRef> void setNames(List<R> entries, Class<R> type, Collection<String> names) {
+		Set<String> wanted = new LinkedHashSet<>(names);
+		entries.removeIf(entry -> !wanted.contains(entry.getName()));
+		Set<String> present = new LinkedHashSet<>(TopLogicAgentDefinitions.toNames(entries));
+		for (String name : wanted) {
+			if (present.add(name)) {
+				entries.add(newEntry(type, name));
+			}
 		}
 	}
 
-	/**
-	 * Rewrites the tool entries of a list so that they name exactly the given tools.
-	 *
-	 * <p>
-	 * A no-op when they already do. Several entries naming tools are collapsed into one when the set
-	 * changes, which is the same statement in fewer entries.
-	 * </p>
-	 */
-	private static void setTools(List<Grant> entries, List<String> tools) {
-		if (toolsOf(entries).equals(new LinkedHashSet<>(tools))) {
-			return;
-		}
-		entries.removeIf(entry -> isBlank(entry.getGroup()));
-		if (!tools.isEmpty()) {
-			Grant entry = TypedConfiguration.newConfigItem(Grant.class);
-			entry.setTools(new ArrayList<>(tools));
-			entries.add(entry);
-		}
+	/** Makes the given permissions name exactly the given groups; the single tools are not touched. */
+	private static void setGroups(ToolPermissions permissions, List<String> groups) {
+		setNames(permissions.getGroups(), ToolGroupRef.class, new TreeSet<>(groups));
 	}
 
-	private static Set<String> groupsOf(List<Grant> entries) {
+	/** Makes the given permissions name exactly the given single tools; the groups are not touched. */
+	private static void setTools(ToolPermissions permissions, List<String> tools) {
+		setNames(permissions.getTools(), PolicyToolRef.class, tools);
+	}
+
+	private static Set<String> groupsOf(ToolPermissions permissions) {
 		Set<String> result = new TreeSet<>();
-		for (Grant entry : entries) {
-			if (!isBlank(entry.getGroup())) {
-				result.add(entry.getGroup());
+		for (String name : TopLogicAgentDefinitions.toNames(permissions.getGroups())) {
+			if (!isBlank(name)) {
+				result.add(name);
 			}
 		}
 		return result;
 	}
 
-	private static Set<String> toolsOf(List<Grant> entries) {
-		Set<String> result = new LinkedHashSet<>();
-		for (Grant entry : entries) {
-			if (isBlank(entry.getGroup())) {
-				result.addAll(entry.getTools());
-			}
-		}
-		return result;
+	private static Set<String> toolsOf(ToolPermissions permissions) {
+		return new LinkedHashSet<>(TopLogicAgentDefinitions.toNames(permissions.getTools()));
 	}
 
-	private static boolean namesGroup(List<Grant> entries, String group) {
-		for (Grant entry : entries) {
-			if (group.equals(entry.getGroup())) {
-				return true;
-			}
-		}
-		return false;
+	private static boolean namesGroup(ToolPermissions permissions, String group) {
+		return groupsOf(permissions).contains(group);
 	}
 
-	private static void removeGroup(List<Grant> entries, String group) {
-		entries.removeIf(entry -> group.equals(entry.getGroup()));
+	private static void removeGroup(ToolPermissions permissions, String group) {
+		permissions.getGroups().removeIf(entry -> group.equals(entry.getName()));
+	}
+
+	private static boolean isEmpty(ToolPermissions permissions) {
+		return permissions.getGroups().isEmpty() && permissions.getTools().isEmpty();
 	}
 
 	private static boolean isBlank(String value) {

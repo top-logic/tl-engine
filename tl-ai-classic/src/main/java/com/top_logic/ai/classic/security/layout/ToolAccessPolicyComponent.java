@@ -756,7 +756,7 @@ public class ToolAccessPolicyComponent extends FormComponent {
 			case BASELINE:
 				return Fragments.div("aiPolicyRole",
 					Fragments.div("aiPolicyRoleLabel", Fragments.message(I18NConstants.ROW_BASELINE)),
-					Fragments.div("aiPolicyRoleName", Fragments.text("<baseline>")));
+					Fragments.div("aiPolicyRoleName", Fragments.text("<all-users>")));
 			case BACKGROUND:
 				return Fragments.div("aiPolicyRole",
 					Fragments.div("aiPolicyRoleLabel", Fragments.message(I18NConstants.ROW_BACKGROUND)),

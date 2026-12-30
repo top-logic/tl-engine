@@ -15,12 +15,13 @@ import java.util.TreeSet;
 import java.util.function.Function;
 
 import com.top_logic.ai.tool.api.ToolGroups;
+import com.top_logic.ai.core.agent.NameRef;
+import com.top_logic.ai.core.agent.TopLogicAgentDefinitions;
 import com.top_logic.ai.core.mcp.McpSignInTool;
 import com.top_logic.ai.core.security.ToolAccessPolicy.BackgroundAllowlist;
-import com.top_logic.ai.core.security.ToolAccessPolicy.Baseline;
-import com.top_logic.ai.core.security.ToolAccessPolicy.Grant;
 import com.top_logic.ai.core.security.ToolAccessPolicy.GroupMembership;
 import com.top_logic.ai.core.security.ToolAccessPolicy.RoleAccess;
+import com.top_logic.ai.core.security.ToolAccessPolicy.ToolPermissions;
 
 /**
  * Decides whether the roles a user holds grant them a given tool.
@@ -39,7 +40,7 @@ import com.top_logic.ai.core.security.ToolAccessPolicy.RoleAccess;
  * <li>Every capability in {@link #IMPLICIT_BASELINE} is granted to every user without being
  * configured.</li>
  * <li>The baseline grants apply to every user - the configured ones, or {@link #DEFAULT_BASELINE}
- * when the policy declares no {@code <baseline>} at all.</li>
+ * when the policy declares no {@code <all-users>} at all.</li>
  * <li>The grants of all held roles are unioned.</li>
  * <li>Anything not reached by the above is denied.</li>
  * </ol>
@@ -117,7 +118,7 @@ public class RoleToolAccess {
 	 *
 	 * <p>
 	 * Two groups no administrator has to configure, for the same kind of reason: an agent that cannot
-	 * do these is not restricted but broken, and a forgotten {@code <baseline>} must not be able to
+	 * do these is not restricted but broken, and a forgotten {@code <all-users>} must not be able to
 	 * produce that state. They therefore reach every role - including a role that appears with an empty
 	 * grant list, and a user with no role at all - and they reach unattended runs too, so that the same
 	 * omission cannot silence a background run either.
@@ -134,14 +135,14 @@ public class RoleToolAccess {
 	 * <p>
 	 * An explicit deny still wins, because denies are evaluated first: an administrator who takes a
 	 * capability away from a role has said so out loud, which is a different thing from never having
-	 * mentioned it. Declaring either in {@code <baseline>} stays legal and is a no-op.
+	 * mentioned it. Declaring either in {@code <all-users>} stays legal and is a no-op.
 	 * </p>
 	 */
 	public static final Set<String> IMPLICIT_BASELINE =
 		Set.of(ToolGroups.INTERACTION, ToolGroups.INTROSPECTION);
 
 	/**
-	 * The capabilities every user gets when the policy declares no {@code <baseline>} at all.
+	 * The capabilities every user gets when the policy declares no {@code <all-users>} at all.
 	 *
 	 * <p>
 	 * The point of this default is that an application which has configured nothing should look
@@ -160,11 +161,11 @@ public class RoleToolAccess {
 	 * </ul>
 	 *
 	 * <p>
-	 * An application that writes a {@code <baseline>} replaces this entirely, and
-	 * {@code <baseline/>} says "nothing beyond {@link #IMPLICIT_BASELINE}".
+	 * An application that writes a {@code <all-users>} replaces this entirely, and
+	 * {@code <all-users/>} says "nothing beyond {@link #IMPLICIT_BASELINE}".
 	 * </p>
 	 *
-	 * @see ToolAccessPolicy#getBaseline()
+	 * @see ToolAccessPolicy#getAllUsers()
 	 */
 	/*
 	 * Issue #293. What is excluded, and why, so that nobody widens this casually:
@@ -232,26 +233,20 @@ public class RoleToolAccess {
 	private static Set<String> namedTools(ToolAccessPolicy policy, Set<String> groupedTools) {
 		// Sorted, so that the same policy explains a decision with the same rule every time.
 		Set<String> result = new TreeSet<>(groupedTools);
-		if (policy.getBaseline() != null) {
-			addNamedTools(result, policy.getBaseline().getGrants());
+		if (policy.getAllUsers() != null) {
+			result.addAll(TopLogicAgentDefinitions.toNames(policy.getAllUsers().getTools()));
 		}
 		for (RoleAccess role : policy.getToolAccess().values()) {
-			addNamedTools(result, role.getGrants());
+			result.addAll(TopLogicAgentDefinitions.toNames(role.getGrants().getTools()));
 		}
 		return result;
 	}
 
-	private static void addNamedTools(Set<String> names, Collection<Grant> grants) {
-		for (Grant grant : grants) {
-			names.addAll(grant.getTools());
-		}
-	}
-
 	private static Map<String, String> indexConfiguredGroups(ToolAccessPolicy policy,
-			Function<GroupMembership, List<String>> members) {
+			Function<GroupMembership, List<? extends NameRef>> members) {
 		Map<String, String> result = new HashMap<>();
 		for (Map.Entry<String, GroupMembership> entry : policy.getToolGroups().entrySet()) {
-			for (String member : members.apply(entry.getValue())) {
+			for (String member : TopLogicAgentDefinitions.toNames(members.apply(entry.getValue()))) {
 				result.put(member, entry.getKey());
 			}
 		}
@@ -452,10 +447,10 @@ public class RoleToolAccess {
 	}
 
 	/**
-	 * The rule that grants the given tool, ignoring every {@code <deny>}.
+	 * The rule that grants the given tool, ignoring every refusal.
 	 *
 	 * <p>
-	 * One of the two places the {@code <baseline>} element's three states are read, together with
+	 * One of the two places the {@code <all-users>} element's three states are read, together with
 	 * {@link #grantingCapabilityRule(List, String)}: a declared list is evaluated as written, and an
 	 * absent one means {@link #DEFAULT_BASELINE}. An explicitly empty list is a declared list, so it
 	 * grants nothing - which is what makes "no extra grants" sayable at all. The default names groups
@@ -470,9 +465,9 @@ public class RoleToolAccess {
 		if (isImplicitBaseline(group)) {
 			return ToolAccessRule.implicitBaseline(group);
 		}
-		Baseline declared = _policy.getBaseline();
+		ToolPermissions declared = _policy.getAllUsers();
 		if (declared != null) {
-			Match baseline = firstMatch(declared.getGrants(), tool, group);
+			Match baseline = firstMatch(declared, tool, group);
 			if (baseline != null) {
 				return ToolAccessRule.baseline(baseline.group(), baseline.namedTool());
 			}
@@ -499,7 +494,7 @@ public class RoleToolAccess {
 	 * <p>
 	 * The capability-level counterpart of {@link #explain(Collection, ToolIdentity)}, and the
 	 * implementation {@link #checkCapability(Collection, String, String)} delegates to. Like that
-	 * method it reads {@code <grant group="...">} entries only, and like
+	 * method it reads the {@link ToolPermissions#getGroups() groups} only, and like
 	 * {@link #explain(Collection, ToolIdentity)} it says nothing about the run - including nothing
 	 * about {@link #IMPLICIT_BASELINE}, which a policy grants per tool group and not as an operation's
 	 * price. {@link EffectiveToolAccess#explainCapability(String)} is the one that answers for a whole
@@ -532,12 +527,12 @@ public class RoleToolAccess {
 	}
 
 	/**
-	 * The rule that grants the given capability as such, ignoring every {@code <deny>}.
+	 * The rule that grants the given capability as such, ignoring every refusal.
 	 */
 	private ToolAccessRule grantingCapabilityRule(List<String> roleNames, String capability) {
-		Baseline declared = _policy.getBaseline();
+		ToolPermissions declared = _policy.getAllUsers();
 		if (declared != null) {
-			if (grantsGroup(declared.getGrants(), capability)) {
+			if (grantsGroup(declared, capability)) {
 				return ToolAccessRule.baseline(capability, null);
 			}
 		} else if (DEFAULT_BASELINE.contains(capability)) {
@@ -623,7 +618,7 @@ public class RoleToolAccess {
 	 * </p>
 	 *
 	 * <p>
-	 * Only {@code <grant group="...">} entries are consulted, never per-tool grants: the question is
+	 * Only the {@link ToolPermissions#getGroups() groups} are consulted, never the tools: the question is
 	 * about the capability itself, and a grant of one tool says nothing about a second capability that
 	 * tool can reach through an argument.
 	 * </p>
@@ -679,7 +674,7 @@ public class RoleToolAccess {
 		if (allowlist.isAll()) {
 			return true;
 		}
-		return grantsGroup(allowlist.getGrants(), capability);
+		return grantsGroup(allowlist, capability);
 	}
 
 	/**
@@ -707,15 +702,11 @@ public class RoleToolAccess {
 	}
 
 	/**
-	 * Whether any entry of {@code entries} names the given group.
+	 * Whether the given permissions name the given group.
 	 */
-	private static boolean grantsGroup(Collection<Grant> entries, String group) {
-		for (Grant entry : entries) {
-			if (!isBlank(entry.getGroup()) && entry.getGroup().equals(group)) {
-				return true;
-			}
-		}
-		return false;
+	private static boolean grantsGroup(ToolPermissions permissions, String group) {
+		return group != null && !group.isBlank()
+			&& TopLogicAgentDefinitions.toNames(permissions.getGroups()).contains(group);
 	}
 
 	/**
@@ -772,7 +763,7 @@ public class RoleToolAccess {
 			// The explicit opt-out: unattended runs are bounded only by the user's own grants.
 			return true;
 		}
-		return matchesAny(allowlist.getGrants(), tool, group);
+		return matchesAny(allowlist, tool, group);
 	}
 
 	/**
@@ -790,22 +781,15 @@ public class RoleToolAccess {
 	 * The capabilities the baseline grants every user under this policy, for a boot log or a
 	 * diagnostic.
 	 *
-	 * @return {@link #DEFAULT_BASELINE} when the policy declares no {@code <baseline>}, otherwise the
+	 * @return {@link #DEFAULT_BASELINE} when the policy declares no {@code <all-users>}, otherwise the
 	 *         groups it lists; never <code>null</code>.
 	 */
 	public List<String> baselineGroups() {
-		Baseline declared = _policy.getBaseline();
+		ToolPermissions declared = _policy.getAllUsers();
 		if (declared == null) {
 			return DEFAULT_BASELINE;
 		}
-		List<String> groups = new ArrayList<>();
-		for (Grant grant : declared.getGrants()) {
-			String group = grant.getGroup();
-			if (group != null && !group.isBlank()) {
-				groups.add(group);
-			}
-		}
-		return groups;
+		return TopLogicAgentDefinitions.toNames(declared.getGroups());
 	}
 
 	/**
@@ -818,20 +802,20 @@ public class RoleToolAccess {
 	 * </p>
 	 */
 	public boolean usesDefaultBaseline() {
-		return _policy.getBaseline() == null;
+		return _policy.getAllUsers() == null;
 	}
 
 	/**
-	 * Whether any entry of {@code entries} covers the given tool.
+	 * Whether the given permissions cover the given tool.
 	 *
-	 * @see #firstMatch(Collection, ToolIdentity, String)
+	 * @see #firstMatch(ToolPermissions, ToolIdentity, String)
 	 */
-	private static boolean matchesAny(Collection<Grant> entries, ToolIdentity tool, String group) {
-		return firstMatch(entries, tool, group) != null;
+	private static boolean matchesAny(ToolPermissions permissions, ToolIdentity tool, String group) {
+		return firstMatch(permissions, tool, group) != null;
 	}
 
 	/**
-	 * How the first entry of {@code entries} that covers the given tool covers it.
+	 * How the given permissions cover the given tool: by its group, or else by its name.
 	 *
 	 * <p>
 	 * A per-tool entry has to name the tool, by any one of {@link ToolIdentity#names() its names}.
@@ -842,24 +826,21 @@ public class RoleToolAccess {
 	 *
 	 * @return The match, or <code>null</code> if no entry covers the tool.
 	 */
-	private static Match firstMatch(Collection<Grant> entries, ToolIdentity tool, String group) {
+	private static Match firstMatch(ToolPermissions permissions, ToolIdentity tool, String group) {
+		if (grantsGroup(permissions, group)) {
+			return new Match(group, null);
+		}
 		List<String> names = tool.names();
-		for (Grant entry : entries) {
-			if (!isBlank(entry.getGroup()) && entry.getGroup().equals(group)) {
-				return new Match(group, null);
-			}
-			for (String granted : entry.getTools()) {
-				if (names.contains(granted)) {
-					return new Match(null, granted);
-				}
+		for (String named : TopLogicAgentDefinitions.toNames(permissions.getTools())) {
+			if (names.contains(named)) {
+				return new Match(null, named);
 			}
 		}
 		return null;
 	}
 
 	/**
-	 * What an entry of the policy named to cover a tool: exactly one of the two, which is the rule
-	 * {@link AiToolAccessService#refusals(ToolAccessPolicy)} enforces.
+	 * What an entry of the policy named to cover a tool: exactly one of the two.
 	 *
 	 * @param group
 	 *        The capability group the entry named, or <code>null</code> if it named the tool.
@@ -868,9 +849,5 @@ public class RoleToolAccess {
 	 */
 	private record Match(String group, String namedTool) {
 		// Intentionally empty.
-	}
-
-	private static boolean isBlank(String value) {
-		return value == null || value.isBlank();
 	}
 }

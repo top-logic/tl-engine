@@ -633,7 +633,14 @@ public class TopLogicAgentDefinitions extends ConfiguredManagedClass<TopLogicAge
 		return List.copyOf(facts);
 	}
 
-	private static List<String> toNames(List<? extends NameRef> refs) {
+	/**
+	 * The names of the given references, in their order.
+	 *
+	 * @param refs
+	 *        The references, may be <code>null</code>.
+	 * @return The names, never <code>null</code>.
+	 */
+	public static List<String> toNames(List<? extends NameRef> refs) {
 		if (refs == null || refs.isEmpty()) {
 			return List.of();
 		}

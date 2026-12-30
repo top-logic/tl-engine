@@ -72,6 +72,7 @@ import com.top_logic.ai.core.provider.ScriptedModel;
 import com.top_logic.ai.core.provider.ScriptedModel.Reply;
 import com.top_logic.ai.core.provider.ScriptedModel.Script;
 import com.top_logic.ai.core.provider.StreamEvent;
+import com.top_logic.ai.core.security.PolicyItems;
 import com.top_logic.ai.core.security.RoleToolAccess;
 import com.top_logic.ai.core.security.RoleToolAccess.DeclaredGroups;
 import com.top_logic.ai.core.security.ToolAccessPolicy;
@@ -2117,11 +2118,11 @@ public class TestAgentLoop extends TestCase {
 		ToolAccessPolicy policy = TypedConfiguration.newConfigItem(ToolAccessPolicy.class);
 		RoleAccess role = TypedConfiguration.newConfigItem(RoleAccess.class);
 		role.setName("Reviewer");
-		role.getGrants().add(groupGrant(ToolGroups.EGRESS));
+		PolicyItems.add(role.getGrants(), PolicyItems.groups(ToolGroups.EGRESS));
 		policy.getToolAccess().put(role.getName(), role);
 		// An explicitly empty baseline, so that a grant this test does not make cannot come from
 		// RoleToolAccess.DEFAULT_BASELINE.
-		policy.setBaseline(TypedConfiguration.newConfigItem(ToolAccessPolicy.Baseline.class));
+		policy.setAllUsers(PolicyItems.none());
 		return policy;
 	}
 
@@ -2129,16 +2130,8 @@ public class TestAgentLoop extends TestCase {
 	private static void allowInBackground(ToolAccessPolicy policy, String... groups) {
 		ToolAccessPolicy.BackgroundAllowlist allowlist =
 			TypedConfiguration.newConfigItem(ToolAccessPolicy.BackgroundAllowlist.class);
-		for (String group : groups) {
-			allowlist.getGrants().add(groupGrant(group));
-		}
+		PolicyItems.add(allowlist, PolicyItems.groups(groups));
 		policy.setBackgroundAllowlist(allowlist);
-	}
-
-	private static ToolAccessPolicy.Grant groupGrant(String group) {
-		ToolAccessPolicy.Grant grant = TypedConfiguration.newConfigItem(ToolAccessPolicy.Grant.class);
-		grant.setGroup(group);
-		return grant;
 	}
 
 	/**

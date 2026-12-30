@@ -18,15 +18,14 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 import com.top_logic.ai.tool.api.ToolGroups;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.ai.core.security.RoleToolAccess.Decision;
-import com.top_logic.ai.core.security.ToolAccessPolicy.Baseline;
-import com.top_logic.ai.core.security.ToolAccessPolicy.Grant;
 import com.top_logic.ai.core.security.ToolAccessPolicy.RoleAccess;
+import com.top_logic.ai.core.security.ToolAccessPolicy.ToolPermissions;
 
 /**
  * Tests the read-only default baseline an application gets when it configures nothing (issue #293).
  *
  * <p>
- * The three states of the {@code <baseline>} element are what this is about, because they are easy to
+ * The three states of the {@code <all-users>} element are what this is about, because they are easy to
  * conflate and only two of them are reachable by accident:
  * </p>
  * <ul>
@@ -110,10 +109,10 @@ public class TestDefaultBaseline extends TestCase {
 		assertGranted(access(policy), "instance-browser.listInstances", ToolGroups.DATA_READ);
 	}
 
-	/** An explicit {@code <baseline/>} grants nothing beyond asking a question. */
+	/** An explicit {@code <all-users/>} grants nothing beyond asking a question. */
 	public void testAnEmptyDeclarationGrantsNothing() {
 		ToolAccessPolicy policy = unconfigured();
-		policy.setBaseline(TypedConfiguration.newConfigItem(Baseline.class));
+		policy.setAllUsers(PolicyItems.none());
 		RoleToolAccess access = access(policy);
 
 		assertDenied(access, "model-browser.listModules", ToolGroups.MODEL_READ);
@@ -131,7 +130,7 @@ public class TestDefaultBaseline extends TestCase {
 	 */
 	public void testADeclaredBaselineReplacesTheDefault() {
 		ToolAccessPolicy policy = unconfigured();
-		policy.setBaseline(baseline(group(ToolGroups.WORKSPACE)));
+		policy.setAllUsers(baseline(group(ToolGroups.WORKSPACE)));
 		RoleToolAccess access = access(policy);
 
 		assertGranted(access, "task.createTask", ToolGroups.WORKSPACE);
@@ -139,11 +138,11 @@ public class TestDefaultBaseline extends TestCase {
 		assertDenied(access, "instance-browser.listInstances", ToolGroups.DATA_READ);
 	}
 
-	/** A role {@code <deny>} still wins over the default, as it does over a configured baseline. */
+	/** A refusal of a role still wins over the default, as it does over a configured baseline. */
 	public void testADenyWinsOverTheDefault() {
 		ToolAccessPolicy policy = unconfigured();
 		RoleAccess clerk = role("Clerk");
-		clerk.getDenies().add(group(ToolGroups.DATA_READ));
+		PolicyItems.add(clerk.getDenies(), group(ToolGroups.DATA_READ));
 		policy.getToolAccess().put("Clerk", clerk);
 
 		Decision decision = access(policy).check(Set.of("Clerk"),
@@ -192,7 +191,7 @@ public class TestDefaultBaseline extends TestCase {
 		assertEquals(RoleToolAccess.DEFAULT_BASELINE, byDefault.baselineGroups());
 
 		ToolAccessPolicy declared = unconfigured();
-		declared.setBaseline(baseline(group(ToolGroups.WORKSPACE)));
+		declared.setAllUsers(baseline(group(ToolGroups.WORKSPACE)));
 		RoleToolAccess configured = access(declared);
 
 		assertFalse(configured.usesDefaultBaseline());
@@ -234,7 +233,7 @@ public class TestDefaultBaseline extends TestCase {
 	private static ToolAccessPolicy unconfigured() {
 		ToolAccessPolicy policy = TypedConfiguration.newConfigItem(ToolAccessPolicy.class);
 		assertNull("An unconfigured policy must arrive with no baseline at all, not an empty one.",
-			policy.getBaseline());
+			policy.getAllUsers());
 		assertNull(policy.getBackgroundAllowlist());
 		return policy;
 	}
@@ -246,15 +245,11 @@ public class TestDefaultBaseline extends TestCase {
 	}
 
 	/** A declared baseline carrying the given entries. */
-	private static Baseline baseline(Grant... entries) {
-		Baseline baseline = TypedConfiguration.newConfigItem(Baseline.class);
-		baseline.getGrants().addAll(List.of(entries));
-		return baseline;
+	private static ToolPermissions baseline(ToolPermissions... entries) {
+		return PolicyItems.union(entries);
 	}
 
-	private static Grant group(String group) {
-		Grant grant = TypedConfiguration.newConfigItem(Grant.class);
-		grant.setGroup(group);
-		return grant;
+	private static ToolPermissions group(String group) {
+		return PolicyItems.groups(group);
 	}
 }

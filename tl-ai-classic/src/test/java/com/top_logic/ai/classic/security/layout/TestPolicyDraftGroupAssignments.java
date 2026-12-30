@@ -14,8 +14,10 @@ import junit.framework.TestSuite;
 import test.com.top_logic.basic.ModuleTestSetup;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
+import com.top_logic.ai.core.agent.TopLogicAgentDefinitions;
 import com.top_logic.ai.core.security.AiToolAccessService;
 import com.top_logic.ai.core.security.ToolAccessPolicy.GroupMembership;
+import com.top_logic.ai.core.security.ToolAccessPolicy.PolicyServerRef;
 import com.top_logic.ai.tool.api.ToolGroups;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.util.ResKey;
@@ -81,7 +83,9 @@ public class TestPolicyDraftGroupAssignments extends TestCase {
 	public void testRemovingAnAssignmentKeepsTheServers() {
 		GroupMembership entry = TypedConfiguration.newConfigItem(GroupMembership.class);
 		entry.setName(ToolGroups.DATA_READ);
-		entry.setServers(List.of("docs"));
+		PolicyServerRef server = TypedConfiguration.newConfigItem(PolicyServerRef.class);
+		server.setName("docs");
+		entry.getServers().add(server);
 		PolicyDraft draft = draft(entry);
 		draft.setAssignedTools(ToolGroups.DATA_READ, List.of(TOOL));
 
@@ -90,7 +94,7 @@ public class TestPolicyDraftGroupAssignments extends TestCase {
 		GroupMembership kept = draft.config().getToolGroups().get(ToolGroups.DATA_READ);
 		assertNotNull("The entry still assigns the tools of its server.", kept);
 		assertEquals(List.of(), kept.getTools());
-		assertEquals(List.of("docs"), kept.getServers());
+		assertEquals(List.of("docs"), TopLogicAgentDefinitions.toNames(kept.getServers()));
 	}
 
 	/** An entry that only assigned tools disappears with its tools. */

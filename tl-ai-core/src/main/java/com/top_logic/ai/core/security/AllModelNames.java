@@ -12,8 +12,8 @@ import java.util.Set;
 import java.util.TreeSet;
 
 import com.top_logic.basic.func.Function0;
+import com.top_logic.ai.core.agent.TopLogicAgentDefinitions;
 import com.top_logic.ai.core.provider.LLMProviderService;
-import com.top_logic.ai.core.security.ToolAccessPolicy.ModelGrant;
 import com.top_logic.ai.core.security.ToolAccessPolicy.ModelRoleAccess;
 
 /**
@@ -61,17 +61,11 @@ public class AllModelNames extends Function0<List<String>> {
 		}
 		if (policy != null) {
 			for (ModelRoleAccess role : policy.getModelAccess().getRoles().values()) {
-				addNames(names, role.getGrants());
-				addNames(names, role.getDenies());
+				names.addAll(TopLogicAgentDefinitions.toNames(role.getGrants()));
+				names.addAll(TopLogicAgentDefinitions.toNames(role.getDenies()));
 			}
 		}
 		return new ArrayList<>(names);
-	}
-
-	private static void addNames(Set<String> names, Collection<ModelGrant> entries) {
-		for (ModelGrant entry : entries) {
-			names.addAll(entry.getModels());
-		}
 	}
 
 }

@@ -16,7 +16,6 @@ import com.top_logic.basic.func.Function0;
 import com.top_logic.ai.core.agent.AgentDefinition;
 import com.top_logic.ai.core.agent.AgentDefinitionQuery;
 import com.top_logic.ai.core.agent.TopLogicAgentDefinitions;
-import com.top_logic.ai.core.security.ToolAccessPolicy.AgentGrant;
 import com.top_logic.ai.core.security.ToolAccessPolicy.AgentRoleAccess;
 
 /**
@@ -88,17 +87,11 @@ public class AllAgentNames extends Function0<List<String>> {
 		}
 		if (policy != null) {
 			for (AgentRoleAccess role : policy.getAgentAccess().getRoles().values()) {
-				addNames(names, role.getGrants());
-				addNames(names, role.getDenies());
+				names.addAll(TopLogicAgentDefinitions.toNames(role.getGrants()));
+				names.addAll(TopLogicAgentDefinitions.toNames(role.getDenies()));
 			}
 		}
 		return new ArrayList<>(names);
-	}
-
-	private static void addNames(Set<String> names, Collection<AgentGrant> entries) {
-		for (AgentGrant entry : entries) {
-			names.addAll(entry.getAgents());
-		}
 	}
 
 }

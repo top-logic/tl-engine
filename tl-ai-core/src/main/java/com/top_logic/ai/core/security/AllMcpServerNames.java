@@ -12,9 +12,9 @@ import java.util.Set;
 import java.util.TreeSet;
 
 import com.top_logic.basic.func.Function0;
+import com.top_logic.ai.core.agent.TopLogicAgentDefinitions;
 import com.top_logic.ai.core.mcp.McpServerRegistry;
 import com.top_logic.ai.core.security.ToolAccessPolicy.GroupMembership;
-import com.top_logic.ai.core.security.ToolAccessPolicy.McpGrant;
 import com.top_logic.ai.core.security.ToolAccessPolicy.McpRoleAccess;
 
 /**
@@ -62,20 +62,14 @@ public class AllMcpServerNames extends Function0<List<String>> {
 		}
 		if (policy != null) {
 			for (McpRoleAccess role : policy.getMcpAccess().getRoles().values()) {
-				addNames(names, role.getGrants());
-				addNames(names, role.getDenies());
+				names.addAll(TopLogicAgentDefinitions.toNames(role.getGrants()));
+				names.addAll(TopLogicAgentDefinitions.toNames(role.getDenies()));
 			}
 			for (GroupMembership group : policy.getToolGroups().values()) {
-				names.addAll(group.getServers());
+				names.addAll(TopLogicAgentDefinitions.toNames(group.getServers()));
 			}
 		}
 		return new ArrayList<>(names);
-	}
-
-	private static void addNames(Set<String> names, Collection<McpGrant> entries) {
-		for (McpGrant entry : entries) {
-			names.addAll(entry.getServers());
-		}
 	}
 
 }

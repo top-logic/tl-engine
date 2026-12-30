@@ -194,23 +194,23 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey1 REFUSE_UNKNOWN_MCP_SERVER__SERVER;
 
 	/**
-	 * Refusal: an entry names neither a capability group nor tools.
+	 * Refusal: an entry has no name.
 	 *
-	 * @en {0}, entry {1} names nothing. An entry names either a whole capability or single tools.
-	 * @de {0}, Eintrag {1} benennt nichts. Ein Eintrag nennt entweder eine ganze Tool-Gruppe oder einzelne
-	 *     Tools.
+	 * @en {0}: an entry has no name. Each entry names one capability, tool, agent, model or MCP server.
+	 * @de {0}: Ein Eintrag hat keinen Namen. Jeder Eintrag nennt eine Tool-Gruppe, ein Tool, einen Agenten,
+	 *     ein Modell oder einen MCP-Server.
 	 */
-	public static ResKey2 REFUSE_ENTRY_NAMES_NOTHING__WHERE_POSITION;
+	public static ResKey1 REFUSE_ENTRY_WITHOUT_NAME__WHERE;
 
 	/**
-	 * Refusal: an entry names a capability group and tools at once.
+	 * Refusal: an entry holds a list of names, or a name with spaces around it.
 	 *
-	 * @en {0}, entry {1} names a capability and single tools at once. An entry names exactly one of the
-	 *     two.
-	 * @de {0}, Eintrag {1} benennt eine Tool-Gruppe und einzelne Tools zugleich. Ein Eintrag nennt genau
-	 *     eines von beiden.
+	 * @en {0}: the entry "{1}" is not a single name. Write one entry for each name, without commas and
+	 *     without spaces around it.
+	 * @de {0}: Der Eintrag "{1}" ist kein einzelner Name. Für jeden Namen ist ein eigener Eintrag nötig, ohne
+	 *     Kommas und ohne Leerzeichen am Rand.
 	 */
-	public static ResKey2 REFUSE_ENTRY_NAMES_BOTH__WHERE_POSITION;
+	public static ResKey2 REFUSE_ENTRY_NOT_ONE_NAME__WHERE_NAME;
 
 	/**
 	 * Refusal: the policy names roles and says nothing about unattended runs.
@@ -223,12 +223,44 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey REFUSE_BACKGROUND_ALLOWLIST_UNDECLARED;
 
 	/**
-	 * Names the baseline inside a message about one of its entries.
+	 * Names the permissions of all users inside a message about one of their entries.
 	 *
-	 * @en Basic permissions
-	 * @de Grundberechtigungen
+	 * @en All users
+	 * @de Alle Benutzer
 	 */
-	public static ResKey WHERE_BASELINE;
+	public static ResKey WHERE_ALL_USERS;
+
+	/**
+	 * Names a tool group inside a message about one of its entries.
+	 *
+	 * @en Tool group {0}
+	 * @de Tool-Gruppe {0}
+	 */
+	public static ResKey1 WHERE_TOOL_GROUP__GROUP;
+
+	/**
+	 * Names what a role says about agents inside a message about one of its entries.
+	 *
+	 * @en Agents of the role {0}
+	 * @de Agenten der Rolle {0}
+	 */
+	public static ResKey1 WHERE_AGENT_ACCESS__ROLE;
+
+	/**
+	 * Names what a role says about models inside a message about one of its entries.
+	 *
+	 * @en Models of the role {0}
+	 * @de Modelle der Rolle {0}
+	 */
+	public static ResKey1 WHERE_MODEL_ACCESS__ROLE;
+
+	/**
+	 * Names what a role says about MCP servers inside a message about one of its entries.
+	 *
+	 * @en MCP servers of the role {0}
+	 * @de MCP-Server der Rolle {0}
+	 */
+	public static ResKey1 WHERE_MCP_ACCESS__ROLE;
 
 	/**
 	 * Names the background limit inside a message about one of its entries.

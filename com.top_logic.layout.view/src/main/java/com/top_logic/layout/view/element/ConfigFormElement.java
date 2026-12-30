@@ -35,6 +35,7 @@ import com.top_logic.layout.form.values.edit.AllInAppImplementations;
 import com.top_logic.layout.form.values.edit.annotation.Options;
 import com.top_logic.layout.react.control.IReactControl;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.TeardownScope;
 import com.top_logic.layout.react.control.button.CommandModel;
 import com.top_logic.layout.react.control.common.ReactTextControl;
 import com.top_logic.layout.react.control.layout.ReactStackControl;
@@ -414,8 +415,13 @@ public class ConfigFormElement implements UIElement {
 		 * Shows the form over the given item, or the no-model message if there is none.
 		 */
 		void show(ConfigurationItem item) {
-			disposeForm();
+			TeardownScope.run(() -> {
+				disposeForm();
+				build(item);
+			});
+		}
 
+		private void build(ConfigurationItem item) {
 			if (item == null) {
 				_holder.setChildren(List.of(new ReactTextControl(_context, noModelMessage())));
 				return;

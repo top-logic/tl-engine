@@ -20,6 +20,7 @@ import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.basic.ThemeImage;
 import com.top_logic.layout.react.control.IReactControl;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.TeardownScope;
 import com.top_logic.layout.react.control.button.ReactButtonControl;
 import com.top_logic.layout.react.control.common.ReactAlertControl;
 import com.top_logic.layout.react.control.layout.ReactStackControl;
@@ -182,12 +183,14 @@ public class LoginMethodsElement implements UIElement {
 				children.add(createButton(method, returnTo));
 			}
 			setChildren(children);
-			for (ReactControl button : previous) {
-				if (button != _failure) {
-					button.cleanupTree();
-				}
-			}
 			_builtFor = builtFor;
+			TeardownScope.run(() -> {
+				for (ReactControl button : previous) {
+					if (button != _failure) {
+						button.cleanupTree();
+					}
+				}
+			});
 		}
 
 		private ReactButtonControl createButton(LoginMethod method, String returnTo) {

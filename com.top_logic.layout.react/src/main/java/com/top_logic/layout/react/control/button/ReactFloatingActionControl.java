@@ -12,6 +12,7 @@ import com.top_logic.layout.basic.ThemeImage;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.ReactImages;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.TeardownScope;
 import com.top_logic.layout.react.state.FloatingActionState;
 import com.top_logic.util.Resources;
 
@@ -71,11 +72,13 @@ public class ReactFloatingActionControl extends ReactControl {
 		List<ReactButtonControl> previous = actions();
 		List<ReactButtonControl> current = offered(actions);
 		putState(FloatingActionState.ACTIONS__PROP, current);
-		for (ReactButtonControl old : previous) {
-			if (!current.contains(old)) {
-				old.cleanupTree();
+		TeardownScope.run(() -> {
+			for (ReactButtonControl old : previous) {
+				if (!current.contains(old)) {
+					old.cleanupTree();
+				}
 			}
-		}
+		});
 	}
 
 	private static List<ReactButtonControl> offered(List<? extends ReactButtonControl> actions) {

@@ -27,6 +27,7 @@ import com.top_logic.layout.form.values.edit.annotation.TitleProperty;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.CommandErrors;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.TeardownScope;
 import com.top_logic.layout.react.control.button.ButtonDisplayMode;
 import com.top_logic.layout.react.control.button.ButtonSize;
 import com.top_logic.layout.react.control.button.ReactButtonControl;
@@ -298,6 +299,11 @@ public class ConfigListEditorControl extends ReactFormLayoutControl {
 	 *        be filled in right away.
 	 */
 	private void rebuild(ConfigurationItem expandItem) {
+		// The content is built anew completely even if the one before fails to be disposed.
+		TeardownScope.run(() -> replaceContent(expandItem));
+	}
+
+	private void replaceContent(ConfigurationItem expandItem) {
 		removeListeners();
 
 		Set<ConfigurationItem> expanded = Collections.newSetFromMap(new IdentityHashMap<>());

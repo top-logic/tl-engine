@@ -116,14 +116,16 @@ public class ReactCompositeControl extends ReactControl {
 		// halves matter for everything keyed on the display state - e.g. a form contributes its
 		// commands to the enclosing toolbar only while displayed, so a replaced form would otherwise
 		// leave its buttons behind and the replacing one would never show its own.
-		for (ReactControl child : removed) {
-			child.detach();
-		}
-		if (isAttached()) {
-			for (ReactControl child : _children) {
-				child.attach();
+		TeardownScope.run(() -> {
+			for (ReactControl child : removed) {
+				child.detach();
 			}
-		}
+			if (isAttached()) {
+				for (ReactControl child : _children) {
+					child.attach();
+				}
+			}
+		});
 	}
 
 }

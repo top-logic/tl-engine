@@ -7,7 +7,9 @@ package test.com.top_logic.layout.view.routing;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 import junit.framework.Test;
 
@@ -20,11 +22,18 @@ import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.layout.react.control.IReactControl;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.layout.ReactStackControl;
+import com.top_logic.layout.react.control.sidebar.ReactSidebarControl;
 import com.top_logic.layout.react.control.tabbar.ReactTabBarControl;
 import com.top_logic.layout.react.routing.RouteManager;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
+import com.top_logic.layout.view.channel.ChannelRef;
+import com.top_logic.layout.view.channel.InputFunction;
+import com.top_logic.layout.view.channel.InputValues;
+import com.top_logic.layout.view.channel.ViewChannel;
+import com.top_logic.layout.view.tiles.ReactTileStackControl;
+import com.top_logic.layout.view.tiles.TileStackElement;
 
 /**
  * Tests that a URL is read in the order in which the display composes it, with the controls and
@@ -41,31 +50,51 @@ public class TestRouteOrder extends AbstractSlotViewTest {
 
 	private static final String ROOT_VIEW = "route-order-root.view.xml";
 
+	/** Marks a reported address that becomes a history entry of its own. */
+	private static final String PUSH = "push ";
+
+	/** Marks a reported address written into the current history entry. */
+	private static final String REPLACE = "replace ";
+
 	/** The names of the {@link Probe}s created, in the order of their creation. */
 	private static final List<String> CREATED = new ArrayList<>();
+
+	/** The channel of the view with a case for each of its values. */
+	private static final String CHOICE = "choice";
+
+	/** The {@link #CHOICE} channel of the view displayed. */
+	private static ViewChannel _choice;
 
 	private RouteManager _routes;
 
 	private List<String> _corrections;
 
+	/** The addresses reported, marked with the way each of them is written to the history. */
+	private List<String> _reports;
+
 	@Override
 	protected String[] fixtures() {
 		return new String[] { ROOT_VIEW, "route-order-dates.view.xml", "route-order-day.view.xml",
 			"route-order-search.view.xml", "route-order-note.view.xml", "route-order-people.view.xml",
-			"route-order-frame.view.xml" };
+			"route-order-frame.view.xml", "route-order-choice.view.xml" };
 	}
 
 	@Override
 	protected void setUp() throws Exception {
 		super.setUp();
 		CREATED.clear();
+		_choice = null;
 		createView(ROOT_VIEW);
 		SSEUpdateQueue queue = root().getReactContext().getSSEQueue();
 		_routes = root().getReactContext().getRouteManager();
 		queue.setRootControl(root());
 		queue.setRouteManager(_routes);
 		_corrections = new ArrayList<>();
-		_routes.setUrlChangeHandler((url, title, replace) -> _corrections.add(url));
+		_reports = new ArrayList<>();
+		_routes.setUrlChangeHandler((url, title, replace) -> {
+			_corrections.add(url);
+			_reports.add((replace ? REPLACE : PUSH) + url);
+		});
 	}
 
 	/**
@@ -192,6 +221,91 @@ public class TestRouteOrder extends AbstractSlotViewTest {
 			List.of("contact", "accounts"), activeTabs());
 	}
 
+	/**
+	 * Tests that leaving an item of the sidebar for another one is a single history entry, and that
+	 * the entry left keeps its address.
+	 */
+	public void testLeavingSidebarItem() throws IOException {
+		display("area/1/dates/calendar/friday");
+		control(ReactSidebarControl.class).selectItem("search");
+		assertReported(PUSH + "area/1/search");
+
+		display("area/1/people/person/1/person/2/accounts");
+		control(ReactSidebarControl.class).selectItem("search");
+		assertReported(PUSH + "area/1/search");
+
+		control(ReactSidebarControl.class).selectItem("people");
+		assertReported(PUSH + "area/1/people/person/1/person/2/accounts");
+	}
+
+	/**
+	 * Tests that an object display leaving an item of the sidebar, which selects the item by
+	 * revealing it, is a single history entry.
+	 */
+	public void testRevealingSidebarItem() throws IOException {
+		display("area/1/dates/calendar/friday");
+		RouteManager.Navigation navigation = _routes.beginNavigation();
+		control(ReactSidebarControl.class).revealChild("search");
+		navigation.end();
+		assertReported(PUSH + "area/1/search");
+	}
+
+	/**
+	 * Tests that leaving a tab whose content contributes to the address is a single history entry.
+	 */
+	public void testLeavingTab() throws IOException {
+		display("area/1/dates/calendar/friday");
+		control(ReactTabBarControl.class).selectTab("list");
+		assertReported(PUSH + "area/1/dates/list");
+	}
+
+	/**
+	 * Tests that opening and closing a frame that contains a tab bar is a single history entry each.
+	 */
+	public void testOpeningAndClosingFrame() throws IOException {
+		display("area/1/people/person/1/person/2/accounts");
+
+		control(ReactTileStackControl.class).revealChild(ReactTileStackControl.frameKey(0));
+		assertReported(PUSH + "area/1/people/person/1/contact");
+
+		control(ReactTileStackControl.class).revealChild(TileStackElement.Config.INITIAL);
+		assertReported(PUSH + "area/1/people/contact");
+	}
+
+	/**
+	 * Tests that a value in the address that decides what is displayed behind it adds a single
+	 * history entry, and the entry left keeps its address.
+	 */
+	public void testLeavingCase() throws IOException {
+		display("area/1/choice/tabs/more");
+
+		_choice.set("plain");
+		assertEquals("The entry left was changed: " + _reports, PUSH, _reports.get(0).substring(0, PUSH.length()));
+		assertEquals(1, _reports.stream().filter(report -> report.startsWith(PUSH)).count());
+		assertEquals("area/1/choice/plain", _routes.currentUrl());
+	}
+
+	/** Loads a page with the given URL, whose client is connected, and forgets what was reported. */
+	private void display(String url) throws IOException {
+		_corrections.clear();
+		load(url);
+		openEventStream();
+		_reports.clear();
+	}
+
+	/** Checks the addresses reported since the last check. */
+	private void assertReported(String... expected) {
+		assertEquals(List.of(expected), _reports);
+		_reports.clear();
+	}
+
+	/** The displayed control of the given type. */
+	private <T extends ReactControl> T control(Class<T> type) {
+		Set<ReactControl> displayed = new LinkedHashSet<>();
+		collect(root(), displayed);
+		return displayed.stream().filter(type::isInstance).map(type::cast).findFirst().orElseThrow();
+	}
+
 	/** Loads a page with the given URL, which the display is expected to reproduce. */
 	private void load(String url) throws IOException {
 		// The page left is unloaded, which is no navigation.
@@ -267,7 +381,21 @@ public class TestRouteOrder extends AbstractSlotViewTest {
 		@Override
 		public IReactControl createControl(ViewContext context) {
 			CREATED.add(_name);
+			ChannelRef choice = new ChannelRef(CHOICE);
+			if (context.hasChannel(choice)) {
+				_choice = context.resolveChannel(choice);
+			}
 			return new ReactStackControl(context, List.of());
+		}
+	}
+
+	/**
+	 * The case of the {@link #CHOICE} view that displays a tab bar.
+	 */
+	public static class TabsChosen implements InputFunction {
+		@Override
+		public Object compute(InputValues inputs) {
+			return "tabs".equals(inputs.get(CHOICE));
 		}
 	}
 

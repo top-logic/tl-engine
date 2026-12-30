@@ -32,6 +32,12 @@
 						<en>People</en>
 					</label>
 				</nav-item>
+				<nav-item id="choice">
+					<view-ref view="route-order-choice.view.xml"/>
+					<label>
+						<en>Choice</en>
+					</label>
+				</nav-item>
 			</items>
 		</sidebar>
 		<view-ref view="route-order-note.view.xml"/>

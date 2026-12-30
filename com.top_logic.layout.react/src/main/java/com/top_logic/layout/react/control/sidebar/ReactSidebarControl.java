@@ -300,34 +300,22 @@ public class ReactSidebarControl extends ReactControl implements RoutingParticip
 		}
 		ReactControl previousContent = _contentCache.get(_activeItemId);
 
-		// The page being left goes first, before this sidebar reports the new item. Everything the
-		// old page contributed to its surroundings - a routing participant naming the tab it showed,
-		// above all - is contributed for the page it belongs to. Left in place while the sidebar
-		// already names the new one, it is read as belonging to that: the composed URL then carries a
-		// segment of a page no longer displayed, and the address bar is written with it.
-		if (previousContent != null) {
-			previousContent.detach();
-		}
-
-		_activeItemId = itemId;
-
 		if (!isSSEAttached()) {
-			putState(ACTIVE_ITEM_ID, _activeItemId);
-			expandGroupsOf(itemId);
-
 			// Nothing is rendered yet, so the selection is applied by dropping the content of the item
 			// left behind: onBeforeWrite() then mounts the content of the selected one, instead of
 			// writing the display of the item the highlight no longer names.
+			leaveItem(previousContent);
+			_activeItemId = itemId;
+			putState(ACTIVE_ITEM_ID, _activeItemId);
+			expandGroupsOf(itemId);
 			putState(ACTIVE_CONTENT, null);
-			if (previousContent != null) {
-				previousContent.detach();
-			}
 			return;
 		}
 
 		// Exchanging the display is how the navigation is carried out, so it is applied as one: the
 		// address bar gains a history entry for the item now selected, and not a correction for every
-		// participant that appears or disappears on the way there.
+		// participant that appears or disappears on the way there. That includes the content left: the
+		// history entry the user comes from keeps the address of what it displayed.
 		RouteManager routeManager = getReactContext().getRouteManager();
 		if (routeManager != null) {
 			routeManager.navigate(() -> displayItem(itemId, previousContent));
@@ -345,6 +333,9 @@ public class ReactSidebarControl extends ReactControl implements RoutingParticip
 	 *        The content displayed until now, or {@code null} if there was none.
 	 */
 	private void displayItem(String itemId, ReactControl previousContent) {
+		leaveItem(previousContent);
+		_activeItemId = itemId;
+
 		ReactControl content = getOrCreateContent(itemId);
 
 		Object tx = beginUpdate();
@@ -359,6 +350,26 @@ public class ReactSidebarControl extends ReactControl implements RoutingParticip
 		}
 
 		notifyRouteListeners();
+	}
+
+	/**
+	 * Takes the content of the active item out of the display, while this sidebar still names that
+	 * item.
+	 *
+	 * <p>
+	 * Everything the content contributed to its surroundings - a routing participant naming the tab
+	 * it showed, above all - is contributed for the page it belongs to. Left in place while the
+	 * sidebar already names another item, it is read as belonging to that: the composed URL then
+	 * carries a segment of a page no longer displayed.
+	 * </p>
+	 *
+	 * @param content
+	 *        The content of the active item, or {@code null} if there is none.
+	 */
+	private static void leaveItem(ReactControl content) {
+		if (content != null) {
+			content.detach();
+		}
 	}
 
 	/**

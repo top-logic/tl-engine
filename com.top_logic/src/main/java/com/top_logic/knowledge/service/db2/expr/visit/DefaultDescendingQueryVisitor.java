@@ -13,7 +13,6 @@ import com.top_logic.knowledge.search.Attribute;
 import com.top_logic.knowledge.search.BinaryOperation;
 import com.top_logic.knowledge.search.ContextAccess;
 import com.top_logic.knowledge.search.ContextExpression;
-import com.top_logic.knowledge.search.CountFunction;
 import com.top_logic.knowledge.search.CrossProduct;
 import com.top_logic.knowledge.search.Eval;
 import com.top_logic.knowledge.search.ExpressionTuple;
@@ -29,21 +28,17 @@ import com.top_logic.knowledge.search.IsCurrent;
 import com.top_logic.knowledge.search.Literal;
 import com.top_logic.knowledge.search.MapTo;
 import com.top_logic.knowledge.search.Matches;
-import com.top_logic.knowledge.search.MaxFunction;
-import com.top_logic.knowledge.search.MinFunction;
 import com.top_logic.knowledge.search.None;
 import com.top_logic.knowledge.search.OrderSpec;
 import com.top_logic.knowledge.search.OrderTuple;
 import com.top_logic.knowledge.search.Parameter;
 import com.top_logic.knowledge.search.ParameterDeclaration;
-import com.top_logic.knowledge.search.Partition;
 import com.top_logic.knowledge.search.Reference;
 import com.top_logic.knowledge.search.RequestedHistoryContext;
 import com.top_logic.knowledge.search.RevisionQuery;
 import com.top_logic.knowledge.search.SetLiteral;
 import com.top_logic.knowledge.search.SetParameter;
 import com.top_logic.knowledge.search.Substraction;
-import com.top_logic.knowledge.search.SumFunction;
 import com.top_logic.knowledge.search.TypeCheck;
 import com.top_logic.knowledge.search.TypedExpression;
 import com.top_logic.knowledge.search.TypedSetExpression;
@@ -56,7 +51,7 @@ import com.top_logic.knowledge.search.Union;
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
-public class DefaultDescendingQueryVisitor<RQ, RE extends RQ,RS extends RQ,RF extends RQ,RO extends RQ, A> extends DescendingQueryVisitor<RQ, RE, RS, RF, RO, A> {
+public class DefaultDescendingQueryVisitor<RQ, RE extends RQ,RS extends RQ,RO extends RQ, A> extends DescendingQueryVisitor<RQ, RE, RS, RO, A> {
 
 	@Override
 	protected RE processBinary(BinaryOperation expr, RE left, RE right, A arg) {
@@ -99,16 +94,6 @@ public class DefaultDescendingQueryVisitor<RQ, RE extends RQ,RS extends RQ,RF ex
 	}
 
 	@Override
-	protected RF process(MaxFunction orig, RE expression) {
-		return null;
-	}
-
-	@Override
-	protected RF process(MinFunction orig, RE expression) {
-		return null;
-	}
-
-	@Override
 	protected RO process(OrderSpec expr, RE expression) {
 		return null;
 	}
@@ -119,17 +104,7 @@ public class DefaultDescendingQueryVisitor<RQ, RE extends RQ,RS extends RQ,RF ex
 	}
 
 	@Override
-	protected RS process(Partition expr, RS source, RE equivalence, RF representative) {
-		return null;
-	}
-
-	@Override
 	protected RS process(Substraction expr, RS left, RS right) {
-		return null;
-	}
-
-	@Override
-	protected RF process(SumFunction orig, RE expression) {
 		return null;
 	}
 
@@ -190,11 +165,6 @@ public class DefaultDescendingQueryVisitor<RQ, RE extends RQ,RS extends RQ,RF ex
 
 	@Override
 	public RE visitParameter(Parameter expr, A arg) {
-		return null;
-	}
-
-	@Override
-	public RF visitCount(CountFunction fun, A arg) {
 		return null;
 	}
 

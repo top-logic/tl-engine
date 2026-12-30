@@ -367,10 +367,14 @@ describe('tooltip', () => {
     return element;
   }
 
-  /** The pointer moves from the given element (none: from outside the page) onto the given one. */
+  /**
+   * The pointer moves from the given element (none: from outside the page) onto the given one. As in the browser, the
+   * move itself is reported after the arrival: it is what ends the time after a drag in which hovering shows nothing.
+   */
   function movePointer(from: Element | null, to: Element) {
     from?.dispatchEvent(new MouseEvent('pointerout', { bubbles: true, relatedTarget: to }));
     to.dispatchEvent(new MouseEvent('pointerover', { bubbles: true, relatedTarget: from }));
+    to.dispatchEvent(new MouseEvent('pointermove', { bubbles: true }));
   }
 
   /** The pointer rests until the tooltip waiting for it opens and floating-ui has placed it. */

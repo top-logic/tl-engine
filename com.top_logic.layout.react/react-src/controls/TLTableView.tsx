@@ -1,5 +1,5 @@
 import { BACKGROUND_COMMAND, BACKGROUND_REPORT, React, isCommandKeyHeld, useTLState, useTLCommand, registerPendingFlush, unregisterPendingFlush, TLChild, useI18N, KeyboardScopeProvider, useKeyboardBinding, writeDragPayload, runningDrag, onDragEnd, afterDragImage, readDragPayload, dragKindAccepted, dragModes, DROP_MODE_ORDERED, flatZoneSplit, treeZoneSplit, dropItemAt, dropZoneAt, startPointerDrag, useFill, useFlowRegion, rootClassName, stateAttr, tokenPx, useTokenPx, useListReorder, reorderState, usePendingValue, usePopover, ThemeIcon, tooltipProps, TOOLTIP_WHEN_CLIPPED, createPortal, isEditorTarget, useFocusAfterRemove, usePart, StateBadge, ICON_SORT_ASC, ICON_SORT_DESC, ICON_FILTER, ICON_GROUP, ICON_SAVE, ICON_CONFIRM, ICON_CANCEL, ICON_TRANSFER, useDisplayClass, separatorMove, separatorStep, movedSize, isInteractiveTarget, isOperableTarget, useTableViewPreferences, isCompositionKey, scrollingAncestor, useFocusEntry, useChoiceReplacesSelector, answeredEventsDelivered, nextFocusable } from 'tl-react-bridge';
-import { ButtonDefaults, isContextMenuKey, useMenuTarget, REPORTS_CONTEXT_MENU, MENU_TARGET_STATE } from 'tl-react-bridge';
+import { ButtonDefaults, isContextMenuKey, keyboardEntryProps, useMenuTarget, REPORTS_CONTEXT_MENU, MENU_TARGET_STATE } from 'tl-react-bridge';
 import { FOCUSABLE_SELECTOR, editableInRow, focusTargetInRow, tabStopsInRow } from './tableRowFocus';
 import type { FileDropPlace, TLCellProps, TLDropZone, TLRunningDrag } from 'tl-react-bridge';
 import { DropHint, DROP_MARKER_STATE, NO_DRAG_IMAGE, useFileDrop } from 'tl-react-bridge';
@@ -9,6 +9,7 @@ import type { HintAnchor, DropVerdict } from 'tl-react-bridge';
 import { Menu, MenuItem } from 'tl-react-bridge';
 import { SearchField } from './SearchField';
 import { useKeepFocus } from './barFocus';
+import { useRevealOnDisplay } from './revealSelected';
 import { chipFocusTargets } from './chip/chipFocus';
 import { TableViewButton } from './table/TableViewOptions';
 import { FilterPresets } from './table/FilterPresets';
@@ -827,6 +828,8 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
   const rows = (state.rows as RowState[]) ?? [];
   /** The first row of the window the body showed last, unlike the start of the rows sent. */
   const scrollStart = (state.scrollStart as number) ?? 0;
+  // The rows the body showed last, when this body is displayed.
+  const shownRowsRef = React.useRef({ start: scrollStart, count: (state.scrollRows as number) ?? 0 });
   // The client measures what the design system says (3b §3): a row is size-row high, so the table
   // follows the density (36 px normal, 24 px compact). The server knows no height. The grid is
   // rendered from the first layout on, so the token is read where the rows inherit it.
@@ -1858,10 +1861,17 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
 
   // The table scrolls when the user is at another row, not when their row is at another place - after
   // sorting, say, or when it is displayed again after a filter was removed. A server giving the row the
-  // focus has it shown wherever it is.
+  // focus has it shown wherever it is. The first display is the matter of revealSelectedRow below, which
+  // leaves the page around the table where it is.
   const focusRequestId = focusRequest?.id;
   const revealedRef = React.useRef({ cursorId: '', rowHeight, focusRequestId });
+  const isDisplayedRef = React.useRef(false);
   React.useEffect(() => {
+    // The display begins once the row height is the token's, see the density switch above.
+    const isFirst = !isDisplayedRef.current;
+    if (rowHeight === tokenPx(gridRef.current, '--tl-size-row', 36)) {
+      isDisplayedRef.current = true;
+    }
     if (cursorIndex < 0) {
       return;
     }
@@ -1869,6 +1879,9 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
     revealedRef.current = { cursorId, rowHeight, focusRequestId };
     if (cursorId && cursorId === last.cursorId && rowHeight === last.rowHeight
         && focusRequestId === last.focusRequestId) {
+      return;
+    }
+    if (isFirst && focusRequestId === undefined) {
       return;
     }
     revealCursorRow();
@@ -2553,6 +2566,21 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
   const scrollRestoredRef = React.useRef(false);
   const restoreTimedOutRef = React.useRef(false);
   const restoreScrollRef = React.useRef<() => void>(() => {});
+
+  // The window kept by the server begins with a whole row, and this body may be lower than the one before: the
+  // selected row that was in view is shown again. One the user had scrolled away from stays out of view.
+  const revealSelectedRow = () => {
+    const body = scrollContainerRef.current;
+    const { start, count } = shownRowsRef.current;
+    const wasShown = (index: number) => index >= start && index < start + count;
+    const index = selectedIndexes.has(cursorIndex) && wasShown(cursorIndex) ? cursorIndex : selectedRows.find(wasShown);
+    if (body && scrollRestoredRef.current && isBoundedBody(body) && index !== undefined) {
+      revealRow(index);
+    }
+  };
+  const entries = React.useMemo(() => ({}), [rows, selectedRows]);
+  const showSelectedRow = useRevealOnDisplay(scrollContainerRef, entries, revealSelectedRow);
+
   restoreScrollRef.current = () => {
     const body = scrollContainerRef.current;
     if (scrollRestoredRef.current) {
@@ -2573,6 +2601,7 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
     if (target > 0) {
       body.scrollTop = Math.min(target, Math.max(0, range));
     }
+    showSelectedRow();
     measureWindow();
     const viewport = viewportOf(body);
     if (viewport) {
@@ -2808,6 +2837,7 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
         aria-busy={missing.length > 0 || undefined}
         aria-activedescendant={cursorRendered ? rowId(cursorIndex) : undefined}
         tabIndex={0}
+        {...keyboardEntryProps()}
         onKeyDown={handleContextKey}
         onKeyDownCapture={stopTabbing}
         onPointerDownCapture={stopTabbing}

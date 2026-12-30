@@ -13,7 +13,8 @@ Pfeiltasten dann nur den Cursor; Enter, Leertaste oder ein Klick wählt (`Choice
 
 Öffnet sich ein Rahmen, geht der Fokus an den Link zurück der nächstgelegenen Breadcrumb (`data-tl-way-back="link"`),
 ohne eine solche in den Rahmen; ein Eingabefeld des Rahmens, das ihn schon trägt, behält ihn. Auf dem Weg zurück geht er
-dorthin, wo er in dem wieder aufgedeckten Rahmen war, sonst an dessen Tabelle oder Baum. Einen Fokus, den der Benutzer
+dorthin, wo er in dem wieder aufgedeckten Rahmen war, sonst an den Einstieg der Tastatur in dessen Darstellung (`data-tl-keyboard-entry`,
+`adaptive-detail.contract.md`). Einen Fokus, den der Benutzer
 inzwischen woanders hat, lässt der Stapel dort.
 
 ## Attribute

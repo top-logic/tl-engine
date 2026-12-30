@@ -1,11 +1,11 @@
 import { BACKGROUND_COMMAND, React, isCommandKeyHeld, useTLState, useTLCommand, TLChild, rootClassName, stateAttr, useTokenPx, afterDragImage, useI18N, usePart, isEditorTarget, writeDragPayload, runningDrag, onDragEnd, readDragPayload, dragKindAccepted, dragModes, treeZoneSplit, dropItemAt, dropZoneAt } from 'tl-react-bridge';
 import type { FileDropPlace, TLCellProps, TLDropZone } from 'tl-react-bridge';
 import { DropHint, DROP_MARKER_STATE, NO_DRAG_IMAGE, useFileDrop, useFill, useChoiceReplacesSelector } from 'tl-react-bridge';
-import { isContextMenuKey, useMenuTarget, REPORTS_CONTEXT_MENU, MENU_TARGET_STATE } from 'tl-react-bridge';
+import { isContextMenuKey, keyboardEntryProps, useMenuTarget, REPORTS_CONTEXT_MENU, MENU_TARGET_STATE } from 'tl-react-bridge';
 import type { HintAnchor, DropVerdict } from 'tl-react-bridge';
 import { useCursorNode, useTreeCursor } from './treeCursor';
 import type { ServerCursor } from './treeCursor';
-import { useRevealSelected } from './treeReveal';
+import { useRevealSelected } from './revealSelected';
 
 interface NodeState {
   id: string;
@@ -90,6 +90,9 @@ const CMD_DROP = 'drop';
 /** Command asking the server whether a drop at the hovered target would be accepted. */
 const CMD_DROP_PROBE = 'dropProbe';
 
+/** Selects the selected nodes within the tree. */
+const SELECTED_NODE = '[role="treeitem"][aria-selected="true"]';
+
 /** The selection mode in which one node at a time is selected. */
 const SINGLE_SELECTION = 'single';
 
@@ -163,13 +166,13 @@ const TLTreeView: React.FC<TLCellProps> = ({ controlId }) => {
     if (newlySelected == null || isFirst) {
       return;
     }
-    const selectedEl = listRef.current?.querySelector('[role="treeitem"][aria-selected="true"]');
+    const selectedEl = listRef.current?.querySelector(SELECTED_NODE);
     if (selectedEl) {
       selectedEl.scrollIntoView({ block: 'nearest' });
     }
   }, [newlySelected]);
 
-  useRevealSelected(listRef, state.nodes, isFiltered);
+  useRevealSelected(listRef, state.nodes, { selected: SELECTED_NODE, isFiltered });
 
   // Keep the node carrying the keyboard cursor visible as the navigation keys move it.
   // block:'nearest' scrolls minimally, so it is a no-op for a node that is on screen anyway. A node the
@@ -564,6 +567,7 @@ const TLTreeView: React.FC<TLCellProps> = ({ controlId }) => {
       id={controlId}
       ref={listRef}
       role="tree"
+      {...keyboardEntryProps()}
       aria-label={i18n['js.tree.label']}
       aria-multiselectable={isMulti || undefined}
       aria-describedby={nodes.length === 0 ? statusId : undefined}

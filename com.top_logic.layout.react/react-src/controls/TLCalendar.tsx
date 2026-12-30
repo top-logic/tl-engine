@@ -2,8 +2,10 @@ import {
   React, useTLState, useTLCommand, useI18N, startPointerDrag, rootClassName, stateAttr, tooltipProps, usePart,
   useStandaloneKeyboardScope, categoryOf, textOn, isInteractiveWithin, isCompositionKey, ICON_PREVIOUS, ICON_NEXT, ICON_ADD, ICON_TIME, ThemeIcon,
   useScrollStrip, useElementHeight, useTokenSwitch,
+  keyboardEntryProps,
 } from 'tl-react-bridge';
 import type { TLCellProps } from 'tl-react-bridge';
+import { useEntryKey } from './entryKey';
 import { useRovingFocus } from './useRovingFocus';
 import { addDays, fmt, fullDate, isSameDay, startOfDay } from './calendar/days';
 import { layoutWeek, rowsThatFit } from './monthLayout';
@@ -927,6 +929,10 @@ const TimeGrid: React.FC<{
   const timedOrder = timedByDay.flat();
   const timedRoving = useRovingFocus(
     timedListRef, TIMED_OPTIONS, timedOrder.length, timedOrder.findIndex((p) => p.ev.selected), { linear: true });
+  // The keyboard enters the grid in the list of the selected event, or of the one selected last.
+  const entryId = useEntryKey(events.find((ev) => ev.selected)?.id, (id) => events.some((ev) => ev.id === id));
+  const entry = events.find((ev) => ev.id === entryId);
+
   const allDayOffsets = offsetsOf(allDayByDay);
   const allDayOrder = allDayByDay.flat();
   const allDayRoving = useRovingFocus(
@@ -995,6 +1001,7 @@ const TimeGrid: React.FC<{
           )}
           <div
             ref={allDayListRef}
+            {...keyboardEntryProps(!entry || entry.allDay)}
             className="tl-calendar__events"
             role="listbox"
             aria-label={i18n['js.calendar.events'] + ', ' + i18n['js.calendar.allDay']}
@@ -1028,6 +1035,7 @@ const TimeGrid: React.FC<{
           <div className="tl-calendar__columns" ref={colsRef} style={{ gridTemplateColumns: columnsTemplate }}>
             <div
               ref={timedListRef}
+              {...keyboardEntryProps(!entry || !entry.allDay)}
               className="tl-calendar__events"
               role="listbox"
               aria-label={i18n['js.calendar.events']}
@@ -1241,6 +1249,9 @@ const MonthView: React.FC<{
   const order = layout.flatMap((week) => week.entries);
   const roving = useRovingFocus(listRef, MONTH_OPTIONS, order.length, order.findIndex((entry) => entry.ev.selected));
 
+  // The keyboard enters the month at its events, one without any at its days.
+  const hasEvents = order.length > 0;
+
   // The tab stop of the days: today where it is shown, else the first of the month.
   const days = weeks.flat();
   const todayIndex = days.findIndex((day) => isSameDay(day, now));
@@ -1318,6 +1329,7 @@ const MonthView: React.FC<{
         {/* The days: full-height cells with borders, backgrounds and day numbers; one tab stop. */}
         <div
           ref={daysRef}
+          {...keyboardEntryProps(!hasEvents)}
           className="tl-calendar__days"
           role="group"
           aria-label={fmt(locale, { month: 'long', year: 'numeric' }, anchorMonth)}
@@ -1369,6 +1381,7 @@ const MonthView: React.FC<{
         {/* The events over the days: multi-day bars and per-day timed chips, one list box. */}
         <div
           ref={listRef}
+          {...keyboardEntryProps(hasEvents)}
           className="tl-calendar__layer"
           role="listbox"
           aria-label={i18n['js.calendar.events']}
@@ -1456,7 +1469,7 @@ const YearGrid: React.FC<{ ctx: Ctx; rangeStart: number }> = ({ ctx, rangeStart 
   const months = Array.from({ length: 12 }, (_, m) => new Date(year, m, 1).getTime());
 
   return (
-    <div className="tl-calendar__year">
+    <div className="tl-calendar__year" {...keyboardEntryProps()}>
       {months.map((monthStart) => (
         <MonthGrid
           key={monthStart}

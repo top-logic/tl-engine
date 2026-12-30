@@ -1,21 +1,18 @@
-import { focusIfLost, isBehindTrap, isEditorTarget, tabStops } from 'tl-react-bridge';
-
-/** The elements showing the objects of a list, which the arrow keys work in: a table, a tree, a card grid. */
-const LIST_SELECTOR = ['grid', 'treegrid', 'tree', 'listbox'].map(role => `[role="${role}"]`).join(',');
+import { focusIfLost, isBehindTrap, isEditorTarget, keyboardEntry, tabStops } from 'tl-react-bridge';
 
 /**
- * The element in the region of a list where the keyboard continues: its table or tree, otherwise the first stop of the
- * Tab key that is neither a command of a toolbar nor an input, which would open the keyboard of a phone over the list;
- * `null` for none.
+ * The element in the region of a list where the keyboard continues: the one its display names (see
+ * {@link keyboardEntry}), otherwise the first stop of the Tab key that is neither a command of a toolbar nor an input,
+ * which would open the keyboard of a phone over the list; `null` for none.
  */
 function focusInList(pane: HTMLElement): HTMLElement | null {
-  const stops = tabStops(pane).filter(stop => !isEditorTarget(stop) && !stop.closest('[role="toolbar"]'));
-  return stops.find(stop => stop.closest(LIST_SELECTOR)) ?? stops[0] ?? null;
+  return keyboardEntry(pane)
+    ?? tabStops(pane).find(stop => !isEditorTarget(stop) && !stop.closest('[role="toolbar"]')) ?? null;
 }
 
 /**
- * The element taking the focus in a region that is displayed again: the one that had it last, otherwise the table or
- * tree (see {@link focusInList}), and the region itself if it has nothing that takes the focus.
+ * The element taking the focus in a region that is displayed again: the one that had it last, otherwise the place
+ * where the keyboard enters the list (see {@link focusInList}), and the region itself if it has nothing that takes the focus.
  *
  * @param pane The region, `null` for none.
  * @param last The element in the region that had the focus last, if any.

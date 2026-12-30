@@ -1,7 +1,7 @@
 import {
   React, useTLState, useTLCommand, useI18N, TLChild, KeyboardScopeProvider, EscapeToClose, useFocusTrap,
   FillBarrier, ButtonDefaults, rootClassName, tooltipProps, useFloatingFrame, FloatingFrame, FloatingRail,
-  useFileDrop, WHOLE_CONTROL,
+  useFileDrop, WHOLE_CONTROL, useScrollArea,
 } from 'tl-react-bridge';
 import type { TLCellProps, WindowStateJson } from 'tl-react-bridge';
 import Paper from '@mui/material/Paper';
@@ -152,6 +152,8 @@ const MuiWindowAdapter: React.FC<TLCellProps> = ({ controlId }) => {
 
   useFocusTrap(!hidden, frame.windowRef, 'field');
 
+  const scrollArea = useScrollArea();
+
   if (hidden) {
     return null;
   }
@@ -205,7 +207,7 @@ const MuiWindowAdapter: React.FC<TLCellProps> = ({ controlId }) => {
           </IconButton>
         </DialogTitle>
         <FloatingRail host={floating} edge="top" />
-        <DialogContent dividers className="tl-region" sx={BODY_SX}>
+        <DialogContent dividers ref={scrollArea} className="tl-region tl-scroll-area" sx={BODY_SX}>
           <FloatingFrame host={floating}>
             <FillBarrier>
               <TLChild control={state.child} />

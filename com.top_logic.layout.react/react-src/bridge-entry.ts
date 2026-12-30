@@ -64,6 +64,7 @@ export { useTabList } from './bridge/tab-list';
 export type { TabProps, PanelProps, TabListOptions } from './bridge/tab-list';
 export { TabStrip, SCROLL_START_KEY, SCROLL_END_KEY } from './bridge/TabStrip';
 export type { TabStripProps } from './bridge/TabStrip';
+export { MORE_ABOVE, MORE_BELOW, useScrollArea } from './bridge/scroll-area';
 export { useScrollStrip, useWheelScroll, wheelScrollDelta, stripOverflow, revealScrollStart, pageScrollStart, isRightToLeft, prefersReducedMotion, EDGE_START, EDGE_END, NO_INSETS, PAGE_FRACTION, WHEEL_LINE_WIDTH } from './bridge/scroll-strip';
 export type { StripEdge, StripGeometry, StripExtent, StripInsets, StripOverflow, ScrollStrip, ScrollStripOptions, WheelInput } from './bridge/scroll-strip';
 export { Menu, MenuItem, MenuHeader, MenuIdentity, MenuSeparator, useEscapeClose, useRovingMenu, useMenuPages, menuItemClassName } from './bridge/menu';

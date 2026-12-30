@@ -28,6 +28,7 @@ import {
 // dock's edges and sees the size the engine's windows would take. None of them touches the page while it is loaded.
 export { useResizeGesture } from '../../../com.top_logic.layout.react/react-src/bridge/resize-gesture'
 export { followedPageLink } from '../../../com.top_logic.layout.react/react-src/bridge/page-link'
+export { useScrollArea } from '../../../com.top_logic.layout.react/react-src/bridge/scroll-area'
 export { useDisplayClass } from '../../../com.top_logic.layout.react/react-src/bridge/display-class'
 export { useViewportSize, viewportLength } from '../../../com.top_logic.layout.react/react-src/bridge/viewport-size'
 export { useElementHeight } from '../../../com.top_logic.layout.react/react-src/bridge/element-size'

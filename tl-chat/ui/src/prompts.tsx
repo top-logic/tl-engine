@@ -1,4 +1,4 @@
-import { React, VisibleText, isCompositionKey, usePart } from 'tl-react-bridge'
+import { React, VisibleText, isCompositionKey, usePart, useScrollArea } from 'tl-react-bridge'
 import { SIGN_IN_CANCELLED, type InteractionAnswer, type SignInOutcome, type SignInStart } from './api'
 import type { bundle } from './i18n'
 import { deadlineOf, type ChatAction } from './reducer'
@@ -47,6 +47,7 @@ export function PromptStack({
   labels: Labels
   dispatch: React.Dispatch<ChatAction>
 }) {
+  const scrollArea = useScrollArea()
   // The only action of a card is that it was answered here.
   const dispatch = (action: ChatAction) => {
     onAnswered?.()
@@ -54,7 +55,7 @@ export function PromptStack({
   }
   if (approvals.length === 0 && questions.length === 0) return null
   return (
-    <div className="prompt-stack">
+    <div ref={scrollArea} className="prompt-stack tl-scroll-area">
       {approvals.map((item) => (
         <ApprovalCard key={item.id} item={item} onRespond={onRespond} labels={labels} dispatch={dispatch} />
       ))}
@@ -159,7 +160,8 @@ function NotDelivered({ failed, labels }: { failed: boolean; labels: Labels }) {
 /**
  * A card over the composer: its head, its content and its buttons. A card taller than the chat
  * scrolls its content only, so its buttons and the line saying what went wrong with one of them
- * always stay in view.
+ * always stay in view. Where the content goes on, it fades out towards the edge (`tl-scroll-area`): the
+ * user must see that there is more before answering.
  */
 function OverlayCard({
   kind,
@@ -183,6 +185,7 @@ function OverlayCard({
 }) {
   const [open, setOpen] = useState(true)
   const bodyId = React.useId()
+  const scrollArea = useScrollArea()
   return (
     <section className={`prompt-card${open ? '' : ' is-collapsed'}`}>
       <DisclosureHead
@@ -198,7 +201,7 @@ function OverlayCard({
       </DisclosureHead>
       {open ? (
         <div id={bodyId} className="prompt-card-panel">
-          <div className="prompt-card-content">
+          <div ref={scrollArea} className="prompt-card-content tl-scroll-area">
             <h3 className="prompt-card-title" title={titleTooltip}>
               {title}
             </h3>

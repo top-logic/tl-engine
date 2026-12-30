@@ -156,6 +156,18 @@ describe('TLWindow as MUI dialog surface', () => {
     expect(document.getElementById('footer-probe')!.textContent).toBe('secondary');
   });
 
+  it('shows that its content goes on below', () => {
+    mountWindow({});
+    const body = windowElement().querySelector<HTMLElement>('.MuiDialogContent-root.tl-scroll-area')!;
+    body.style.overflowY = 'auto';
+    for (const [name, value] of Object.entries({ clientHeight: 100, scrollHeight: 300, scrollTop: 0 })) {
+      Object.defineProperty(body, name, { value, configurable: true });
+    }
+    expect(body.getAttribute('data-tl-state')).toBeNull();
+    body.dispatchEvent(new Event('scroll'));
+    expect(body.getAttribute('data-tl-state')).toBe('more-below');
+  });
+
   it('renders a Paper named by its title, with the content in DialogContent and the footer in DialogActions', () => {
     mountWindow({
       cssClass: 'my-window',

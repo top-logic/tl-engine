@@ -1170,3 +1170,71 @@ describe('an answer that did not arrive', () => {
     }
   })
 })
+
+/**
+ * The user confirms with a card what leaves the application, so the card shows that its text goes on, also
+ * where the browser hides the scroll bar. What the class and the state draw is a matter of the design system.
+ */
+describe('a card whose content goes on', () => {
+  /** Gives the element the geometry a browser would report; jsdom has neither layout nor the stylesheet. */
+  function layOut(element: HTMLElement, clientHeight: number, scrollHeight: number, scrollTop: number): void {
+    element.style.overflowY = 'auto'
+    for (const [name, value] of Object.entries({ clientHeight, scrollHeight, scrollTop })) {
+      Object.defineProperty(element, name, { value, configurable: true })
+    }
+    element.dispatchEvent(new Event('scroll'))
+  }
+
+  const question: InteractionRequest = {
+    type: 'interaction_request', id: 'q', requestId: 'q', interactionType: 'text', question: 'Warum?', timestamp: 0,
+  }
+  const signIn: InteractionRequest = {
+    ...question, interactionType: 'sign_in', signIn: { method: 'token', agent: 'Albert', label: 'Dienst' } as InteractionRequest['signIn'],
+  }
+
+  async function withStack(approvals: ApprovalRequest[], questions: InteractionRequest[], check: (container: HTMLElement) => void) {
+    const container = document.createElement('div')
+    document.body.append(container)
+    const root = createRoot(container)
+    root.render(
+      React.createElement(PromptStack, {
+        approvals,
+        questions,
+        onRespond: async () => undefined,
+        onSignIn: async () => 'signed_in' as const,
+        onStartSignIn: async () => ({ kind: 'gone' }) as const,
+        labels: bundle('de'),
+        dispatch: () => undefined,
+      }),
+    )
+    try {
+      await eventually(() => expect(container.querySelector('.prompt-card-content')).not.toBeNull())
+      check(container)
+    } finally {
+      root.unmount()
+      container.remove()
+    }
+  }
+
+  function followsScrolling(area: HTMLElement): void {
+    expect(area.classList).toContain('tl-scroll-area')
+    layOut(area, 100, 100, 0)
+    expect(area.getAttribute('data-tl-state')).toBeNull()
+    layOut(area, 100, 300, 0)
+    expect(area.getAttribute('data-tl-state')).toBe('more-below')
+    layOut(area, 100, 300, 200)
+    expect(area.getAttribute('data-tl-state')).toBe('more-above')
+  }
+
+  it('says so on the card of an approval, a question and a sign-in', async () => {
+    for (const [approvals, questions] of [[[approval()], []], [[], [question]], [[], [signIn]]] as [ApprovalRequest[], InteractionRequest[]][]) {
+      await withStack(approvals, questions, (container) =>
+        followsScrolling(container.querySelector<HTMLElement>('.prompt-card-content')!))
+    }
+  })
+
+  it('says so on the stack when several cards wait', async () => {
+    await withStack([approval()], [question], (container) =>
+      followsScrolling(container.querySelector<HTMLElement>('.prompt-stack')!))
+  })
+})

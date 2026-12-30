@@ -245,6 +245,11 @@ export function createMuiRoot(themes: PageThemes) {
   (`key={generation}`), so that nothing held outlives its message. **`useScrollsVertically(ref)`**
   (`bridge/element-size.ts`) tells whether an element has more content than it shows: while it does,
   it is a tab stop with a name.
+- **`useScrollArea()`** (`bridge/scroll-area.ts`) returns the ref for a scrolling element with the
+  class `tl-scroll-area` (see
+  [showing that content goes on](doc:view-layer/new-ui-element#showing-that-content-goes-on)). A
+  replacement of `TLWindow` gives both to its scrolling body, as `MuiWindowAdapter.tsx` does: a
+  dialog may ask for a decision on a text the user has not seen in full.
 - **`useChildStates(controls)`** and **`useChildCommand()`** (`bridge/child-states.ts`) let a
   container draw child controls with components of its own instead of rendering them with
   `TLChild`: the first reads their live states (the `ButtonState` of an action: label, icon,

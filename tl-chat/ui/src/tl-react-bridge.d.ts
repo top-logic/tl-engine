@@ -63,6 +63,12 @@ declare module 'tl-react-bridge' {
    */
   export function subscribe(controlId: string, listener: (patch: Record<string, unknown>) => void): void
 
+  /**
+   * The ref for a vertically scrolling element with the class `tl-scroll-area`: shows that its content
+   * goes on above or below the visible part, also where the browser hides its scroll bar.
+   */
+  export function useScrollArea(): (element: HTMLElement | null) => void
+
   /** Whether the page is navigating away and must not talk to the server any more. */
   export function isPageLeaving(): boolean
 

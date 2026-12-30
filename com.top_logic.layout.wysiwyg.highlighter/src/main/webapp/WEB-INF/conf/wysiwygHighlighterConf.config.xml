@@ -12,6 +12,7 @@
 						https://github.com/highlightjs/highlight.js/issues/1288
 					-->
 					<file config:position="begin" resource="webjar:org.webjars.npm/highlightjs__cdn-assets:/webjars/highlightjs__cdn-assets:highlight.min.js" />
+					<file resource="highlight-tlscript.js"/>
 				</files>
 			</instance>
 		</config>

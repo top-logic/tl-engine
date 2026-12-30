@@ -126,8 +126,16 @@ EmbeddedScript { ScriptTagStart statements ScriptTagEnd }
   MultiplicativeOp { "*" | "/" | "%" }
   NotOp { "!" }
 
-  HtmlStart { "{{{" }
-  HtmlStop { "}}}" }
+  // The pairs of brackets. The editor finds the partner of a bracket by these names.
+  "("[closedBy=")"]
+  "#("[closedBy=")"]
+  ")"[openedBy="( #("]
+  "["[closedBy="]"]
+  "]"[openedBy="["]
+  "{"[closedBy="}"]
+  "}"[openedBy="{"]
+  HtmlStart[closedBy=HtmlStop] { "{{{" }
+  HtmlStop[openedBy=HtmlStart] { "}}}" }
   HtmlText { (![<{}\\] | "\\" $[\\<{}])+ }
   StartTag { "<" name }
   EndTag { "</" name ">" }
@@ -137,8 +145,8 @@ EmbeddedScript { ScriptTagStart statements ScriptTagEnd }
   attributeQuote { '"' }
   AttributeText { (![{}"\\] | "\\" $[\\"{}])+ }
   tagSpace { $[ \t\r\n] }
-  ScriptTagStart { "<script" tagSpace+ "type" tagSpace* "=" tagSpace* '"text/tlscript"' tagSpace* ">" }
-  ScriptTagEnd { "</script>" }
+  ScriptTagStart[closedBy=ScriptTagEnd] { "<script" tagSpace+ "type" tagSpace* "=" tagSpace* '"text/tlscript"' tagSpace* ">" }
+  ScriptTagEnd[openedBy=ScriptTagStart] { "</script>" }
   XmlComment { "<!--" (![\-] | "-" ![\-] | "--" "-"* ![\->])* "--" "-"* ">" }
   jspDashes { "-" ("-" "-"* "%-")* }
   JspComment { "<%--" (![\-] | jspDashes (![\-] | "-" "-"* (![\-%] | "%" ![\->])))* jspDashes "-" "-"* "%>" }

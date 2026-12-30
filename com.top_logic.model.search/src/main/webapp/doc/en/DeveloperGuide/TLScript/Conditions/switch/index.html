@@ -3,7 +3,7 @@
 <h3>Pattern matching</h3>
 
 <pre>
-<code>switch ($value) { 
+<code class="language-tlscript">switch ($value) { 
    $pattern1: $expr1;
    ...
    $patternN: $exprN; 
@@ -13,7 +13,7 @@
 <h3>Condition chain</h3>
 
 <pre>
-<code>switch { 
+<code class="language-tlscript">switch { 
    $condition1: $expr1;
    ...
    $conditionN: $exprN; 
@@ -31,7 +31,7 @@
 <p>The following examples are equivalent:</p>
 
 <pre>
-<code>x -&gt; switch { 
+<code class="language-tlscript">x -&gt; switch { 
   $x == 1: "one"; 
   $x == 2: "a group"; 
   $x == 3: "a crowd"; 
@@ -40,7 +40,7 @@
 </code></pre>
 
 <pre>
-<code>x -&gt; switch ($x) {
+<code class="language-tlscript">x -&gt; switch ($x) {
   1: "one"; 
   2: "a group"; 
   3: "a crowd"; 
@@ -104,7 +104,7 @@
 <h3>Pattern matching</h3>
 
 <pre>
-<code>(x -&gt; switch ($x) { 
+<code class="language-tlscript">(x -&gt; switch ($x) { 
   1: "one"; 
   2: "a group"; 
   3: "a crowd"; 
@@ -117,7 +117,7 @@
 <h3>Condition chain</h3>
 
 <pre>
-<code>(x -&gt; switch { 
+<code class="language-tlscript">(x -&gt; switch { 
   $x &lt; 12: "child"; 
   $x &lt; 18: "teen"; 
   $x &lt; 70: "adult"; 
@@ -130,7 +130,7 @@
 <h3>More complex data types</h3>
 
 <pre>
-<code>{
+<code class="language-tlscript">{
   dateUpdate = input -&gt; cmd -&gt; switch ($cmd) { 
     "add day": $input.toSystemCalendar().withDayAdded(1).toDate();
     "add month": $input.toSystemCalendar().withMonthAdded(1).toDate(); 

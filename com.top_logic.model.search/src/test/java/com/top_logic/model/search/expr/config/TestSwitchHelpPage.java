@@ -30,9 +30,9 @@ public class TestSwitchHelpPage extends AbstractSearchExpressionTest {
 
 	private static final String PAGE = "DeveloperGuide/TLScript/Conditions/switch/index.html";
 
-	/** A code block, and the output that is stated below it. */
+	/** A code block naming its language for the highlighting, and the output that is stated below it. */
 	private static final Pattern EXAMPLE = Pattern.compile(
-		"<pre>\\s*<code>(?<code>.*?)</code>\\s*</pre>"
+		"<pre>\\s*<code class=\"language-tlscript\">(?<code>.*?)</code>\\s*</pre>"
 			+ "(?:\\s*<p>(?:<[^>]*>)*(?:Output|Ausgabe):\\s*(?:</[^>]*>)*\\s*(?<output>[^<]*)</p>)?",
 		Pattern.DOTALL);
 

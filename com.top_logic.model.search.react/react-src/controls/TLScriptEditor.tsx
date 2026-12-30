@@ -13,6 +13,7 @@ import type {
   CodeEditorDiagnostic, CodeEditorHover, CompletionContext, CompletionResult, EditorView,
 } from 'tl-code-editor';
 import { tlscript } from '../lang/tlscript-lang';
+import { docElement } from './documentation';
 
 const { useRef, useEffect, useCallback, useMemo } = React;
 
@@ -43,7 +44,7 @@ const ARG_PREFIX = 'prefix';
 /** Argument of {@link CMD_COMPLETE}: the full text up to the cursor. */
 const ARG_TEXT_TO_CURSOR = 'textToCursor';
 
-/** Argument of {@link CMD_HOVER}: the token under the mouse pointer. */
+/** Argument of {@link CMD_HOVER}: the token under the mouse pointer, or the name of a page of the help. */
 const ARG_TOKEN = 'token';
 
 /** Argument of requests answered through a state response, echoed back in the response. */
@@ -158,15 +159,6 @@ function tokenAt(text: string, offset: number): { start: number; end: number; to
   return null;
 }
 
-/** Wraps documentation HTML delivered by the server into an element. */
-function docElement(docHTML: string, className?: string): HTMLElement {
-  const div = document.createElement('div');
-  // The help text is body text of the design system, whatever popup of the library holds it.
-  div.className = className ? 'tl-type-body ' + className : 'tl-type-body';
-  div.innerHTML = docHTML;
-  return div;
-}
-
 /**
  * CodeMirror 6-based TL-Script editor control.
  *
@@ -192,6 +184,15 @@ const TLScriptEditor: React.FC<TLCellProps> = ({ controlId, state }) => {
     currentState[STATE_COMPLETION_RESPONSE] as CompletionResponse | undefined);
   const requestHover = useServerRequest(
     currentState[STATE_HOVER_RESPONSE] as HoverResponse | undefined);
+
+  // --- Documentation ---
+  const documentationOf = useCallback(async (name: string): Promise<string | undefined> => {
+    const response = await requestHover((requestId) => sendCommand(CMD_HOVER, {
+      [ARG_TOKEN]: name,
+      [ARG_REQUEST_ID]: requestId,
+    }));
+    return response?.docHTML;
+  }, [sendCommand, requestHover]);
 
   // --- Completion support ---
   const completionSource = useCallback(
@@ -249,13 +250,13 @@ const TLScriptEditor: React.FC<TLCellProps> = ({ controlId, state }) => {
             label: c.name,
             apply,
             detail: c.value !== c.name ? c.value : undefined,
-            info: docHTML ? () => docElement(docHTML) : undefined,
+            info: docHTML ? () => docElement(docHTML, documentationOf) : undefined,
             boost: c.score ?? 0,
           };
         }),
       };
     },
-    [sendCommand, requestCompletion]
+    [sendCommand, requestCompletion, documentationOf]
   );
 
   // --- Hover documentation ---
@@ -266,17 +267,17 @@ const TLScriptEditor: React.FC<TLCellProps> = ({ controlId, state }) => {
       if (!found || found.token.startsWith('$')) {
         return null;
       }
-      const response = await requestHover((requestId) => sendCommand(CMD_HOVER, {
-        [ARG_TOKEN]: found.token,
-        [ARG_REQUEST_ID]: requestId,
-      }));
-      const docHTML = response?.docHTML;
+      const docHTML = await documentationOf(found.token);
       if (!docHTML) {
         return null;
       }
-      return { from: line.from + found.start, to: line.from + found.end, dom: docElement(docHTML, HOVER_CLASS) };
+      return {
+        from: line.from + found.start,
+        to: line.from + found.end,
+        dom: docElement(docHTML, documentationOf, HOVER_CLASS),
+      };
     },
-    [sendCommand, requestHover]
+    [documentationOf]
   );
 
   // --- Sync edits + request validation ---

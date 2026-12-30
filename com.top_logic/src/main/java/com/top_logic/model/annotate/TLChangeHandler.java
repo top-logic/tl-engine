@@ -8,6 +8,7 @@ package com.top_logic.model.annotate;
 import com.top_logic.basic.config.script.ScriptHidden;
 import com.top_logic.knowledge.service.AfterCommitAction;
 import com.top_logic.knowledge.service.CommitActions;
+import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
 
@@ -30,6 +31,15 @@ import com.top_logic.model.TLStructuredTypePart;
  * </p>
  *
  * <p>
+ * The handlers can also be called before the commit, see
+ * {@link KnowledgeBase#runModificationListeners()}. A handler is then called again in the same
+ * transaction only for a further change of the value: the old value of that call is the value after
+ * the preceding call, including the changes the handlers made. An object created in the transaction
+ * is treated like an existing one after its creation has been reported in such a call. The
+ * transaction may still be rolled back after the handlers were called.
+ * </p>
+ *
+ * <p>
  * A handler that must react after the commit succeeded (e.g. to inform the user) registers an
  * {@link AfterCommitAction} with the given {@link CommitActions}.
  * </p>
@@ -40,18 +50,19 @@ import com.top_logic.model.TLStructuredTypePart;
 public interface TLChangeHandler {
 
 	/**
-	 * Informs this handler about a value change of the given attribute in the transaction being
-	 * committed.
+	 * Informs this handler about a value change of the given attribute in the current transaction.
 	 *
 	 * @param object
-	 *        The changed object. It existed before the transaction and is not deleted by it.
+	 *        The changed object. It existed before the transaction, or its creation was reported by
+	 *        an earlier call of the handlers in the same transaction. It is not deleted.
 	 * @param attribute
 	 *        The attribute whose value has changed. This is the attribute of the object's type,
 	 *        which may be an override of the annotated attribute.
 	 * @param oldValue
-	 *        The committed value, i.e. the value before the transaction.
+	 *        The committed value, i.e. the value before the transaction. If the handlers have
+	 *        already been called in the same transaction, the value after that call.
 	 * @param newValue
-	 *        The value in the transaction being committed.
+	 *        The current value in the transaction.
 	 * @param commitActions
 	 *        Registration of actions to execute after the commit.
 	 * 

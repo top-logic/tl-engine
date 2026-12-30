@@ -86,12 +86,19 @@ public final class RightsRecheck {
 				changed |= check.getAsBoolean();
 			}
 		}
+		tellDropped();
+		return changed;
+	}
+
+	/**
+	 * Tells the user about the inputs {@link #dropped() dropped} since the last call.
+	 */
+	void tellDropped() {
 		List<ResKey> dropped = _dropped.messages();
 		_dropped.clear();
 		if (!dropped.isEmpty()) {
 			ViewMessages.warning(_context, I18NConstants.INPUT_DISCARDED, dropped);
 		}
-		return changed;
 	}
 
 }

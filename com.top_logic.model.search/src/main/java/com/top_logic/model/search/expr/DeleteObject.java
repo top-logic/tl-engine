@@ -49,6 +49,11 @@ public class DeleteObject extends GenericMethodWithSecurity implements WithFlatM
 	}
 
 	@Override
+	public SideEffect getSideEffect() {
+		return SideEffect.DATABASE;
+	}
+
+	@Override
 	protected Object eval(Object[] arguments, EvalContext definitions) {
 		return evalPotentialFlatMap(definitions, arguments[0], null);
 	}

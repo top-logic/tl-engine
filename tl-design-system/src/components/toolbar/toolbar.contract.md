@@ -30,7 +30,9 @@ Heute, zurück, vor als Part `Button`, der Titel `tl-calendar__title` und die An
 
 Die Toolbar hat keine eigene Tastenbelegung: jeder Knopf liegt in der Tab-Reihenfolge, in der Reihenfolge
 des Dokuments; der Überlauf-Trigger ist der letzte (oder erste) Knopf. Das Überlauf-Menü
-folgt `menu.contract.md`.
+folgt `menu.contract.md`. Sperrt oder entfernt sich der fokussierte Befehl selbst, nimmt die Toolbar den Fokus
+(`tabindex="-1"`, bis neben die Knöpfe gedrückt wird, ohne dass sie ihn hat), nie ein Nachbar: `Tab` geht
+dort weiter, und ein Dialog gibt ihn ihr zurück. Wer den Fokus sonst bewegt, hat Vorrang.
 
 | Taste | Wirkung |
 |---|---|
@@ -46,6 +48,7 @@ folgt `menu.contract.md`.
 | Höhe | mindestens `--tl-size-bar` (so hoch wie die Reiterleiste) |
 | Abstand oben und unten | `--tl-space-2xs` |
 | Mindestbreite bei Überlauf | `--tl-size-control` (Platz für den Überlauf-Trigger) |
+| Platz neben einem Text (Titel, Link zurück) | `--tl-size-toolbar-compact`: die Breite, in der alle Befehle als Icons stehen. Das Control setzt sie als Inline-Stil an den Behälter der Toolbar, gleich was die Toolbar gerade zeigt; der Behälter hält so viel frei, bis zu einem Anteil seiner Zeile |
 | Trefffläche der Icon-Knöpfe auf Finger-Geräten | `--tl-size-touch-target` (Vertrag des Buttons), oben und unten auf die Leiste begrenzt, die dort `--tl-size-touch-target` hoch ist (ohne Innenabstand oben und unten), in der umbrechenden Leiste auf den halben Zeilenabstand `--tl-space-xs` / 2; zwischen Nachbarn wächst sie nicht. In der umbrechenden Leiste (`tl-toolbar--wrap`, die Leiste des Rich-Text-Editors) ist darum jeder Knopf selbst `--tl-size-touch-target` hoch, ein Icon-Knopf auch so breit, und die Leiste bricht um, wo die Zeile nicht reicht |
 
 Den Fokusring der Knöpfe liefert `base.css` über `:focus-visible`.

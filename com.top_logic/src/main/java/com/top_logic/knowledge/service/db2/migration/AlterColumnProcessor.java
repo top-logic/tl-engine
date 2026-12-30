@@ -23,7 +23,6 @@ import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.TagName;
-import com.top_logic.basic.db.model.util.DBSchemaUtils;
 import com.top_logic.basic.db.schema.setup.config.SchemaConfiguration;
 import com.top_logic.basic.db.sql.CompiledStatement;
 import com.top_logic.basic.db.sql.SQLModifyColumn;
@@ -51,6 +50,7 @@ import com.top_logic.knowledge.service.migration.MigrationContext;
 import com.top_logic.knowledge.service.migration.MigrationProcessor;
 import com.top_logic.knowledge.service.migration.MigrationUtil;
 import com.top_logic.knowledge.service.migration.processors.AddMOAttributeProcessor;
+import com.top_logic.model.migration.Util;
 
 /**
  * {@link MigrationProcessor} renaming a table column or updating its properties.
@@ -241,11 +241,9 @@ public class AlterColumnProcessor extends AbstractConfiguredInstance<AlterColumn
 		log.info("Renaming flex attribute '" + columnName + "' of table '" + tableName + "' to '"
 			+ newName + "'.");
 
-		int cnt = renameFlexAttribute(connection, AbstractFlexDataManager.FLEX_DATA_DB_NAME, tableName, columnName,
-			newName);
-		if (DBSchemaUtils.exists(connection, AbstractFlexDataManager.FLEX_BINARY_DATA_DB_NAME)) {
-			cnt += renameFlexAttribute(connection, AbstractFlexDataManager.FLEX_BINARY_DATA_DB_NAME, tableName,
-				columnName, newName);
+		int cnt = 0;
+		for (String flexTable : Util.getFlexTables(connection)) {
+			cnt += renameFlexAttribute(connection, flexTable, tableName, columnName, newName);
 		}
 
 		log.info(

@@ -671,6 +671,14 @@ public class AttributeFieldControl implements FormModelListener, FormParticipant
 			&& _model.getPart().getDefinition() == part.getDefinition();
 	}
 
+	@Override
+	public Display display(TLObject object, TLStructuredTypePart part) {
+		if (!displays(object, part)) {
+			return Display.NONE;
+		}
+		return _model.isEditable() ? Display.EDITABLE : Display.READ_ONLY;
+	}
+
 	private void clearModel() {
 		_value.stop();
 		_unit.stop();
@@ -691,10 +699,13 @@ public class AttributeFieldControl implements FormModelListener, FormParticipant
 				_model.removeListener(_modelListener);
 				_modelListener = null;
 			}
+			TLObject object = _model.getObject();
+			TLStructuredTypePart part = _model.getPart();
 			_model.dispose();
 			_formControl.unregisterParticipant(this);
+			_model = null;
+			_formControl.inputsChanged(object, part);
 		}
-		_model = null;
 	}
 
 	/**
@@ -731,12 +742,15 @@ public class AttributeFieldControl implements FormModelListener, FormParticipant
 			return;
 		}
 		TLStructuredTypePart part = _model.getPart();
-		AttributeMode mode = _modeTracker.computeMode(_formModel.getCurrentObject(), editMode, _forceReadonly);
+		// A part of the form that is not edited with it accepts no input.
+		boolean readOnly = _forceReadonly || (!editMode && _formControl.isEditMode());
+		AttributeMode mode = _modeTracker.computeMode(_formModel.getCurrentObject(), editMode, readOnly);
 		_chrome.setVisible(mode.visible());
 		_chrome.setRequired(mode.mandatory());
 		_chrome.setLabelPosition(
 			wirePosition(legacyLabelPosition(part), mode.editable() || mode.disabled()));
 		mode.applyTo(_model);
+		_formControl.inputsChanged(_model.getObject(), part);
 	}
 
 	/**

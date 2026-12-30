@@ -62,10 +62,7 @@ public class ErrorReporting {
 			return i18nProblem;
 		}
 		if (problem instanceof I18NFailure failure && !isInternalError(problem)) {
-			TopLogicException userError = new TopLogicException(failure.getErrorKey(), problem);
-			// The cause is no I18NException, which would make the default severity a system failure.
-			userError.initSeverity(ErrorSeverity.ERROR);
-			return userError;
+			return new TopLogicException(failure.getErrorKey(), problem);
 		}
 		TopLogicException internal = new TopLogicException(com.top_logic.util.I18NConstants.INTERNAL_ERROR, problem);
 		internal.initSeverity(ErrorSeverity.SYSTEM_FAILURE);

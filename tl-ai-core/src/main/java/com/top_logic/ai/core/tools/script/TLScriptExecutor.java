@@ -8,6 +8,8 @@ package com.top_logic.ai.core.tools.script;
 import java.util.List;
 import java.util.function.Function;
 
+import com.top_logic.ai.core.tools.model.ChangeRefused;
+import com.top_logic.ai.core.tools.model.ModelReactions;
 import com.top_logic.ai.core.tools.script.messages.ErrorType;
 import com.top_logic.ai.core.tools.script.messages.ValidationError;
 import com.top_logic.ai.core.tools.script.messages.ValidationResult;
@@ -17,7 +19,6 @@ import com.top_logic.basic.util.ComputationEx2;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.PersistencyLayer;
-import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.service.db2.I18NConstants;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.parser.SearchExpressionParser;
@@ -335,8 +336,7 @@ public class TLScriptExecutor {
 	 *
 	 * <p>
 	 * The caller decides with it: a script without any effect is a read and belongs to {@code query},
-	 * and a script whose effect reaches outside the knowledge base cannot be tried in a transaction
-	 * that is rolled back afterwards.
+	 * and an effect outside the knowledge base is not part of the changes of the transaction.
 	 * </p>
 	 *
 	 * @throws IllegalArgumentException
@@ -502,6 +502,12 @@ public class TLScriptExecutor {
 	 * for it.
 	 * </p>
 	 *
+	 * <p>
+	 * The reason is passed on to the language model and to the user. The failure of a handler that the
+	 * script called with a deletion is therefore replaced, see
+	 * {@link ModelReactions#disclosed(RuntimeException, KnowledgeBase)}.
+	 * </p>
+	 *
 	 * @param executor
 	 *        The compiled change, see {@link #compileChange(String)}.
 	 * @param beforeCommit
@@ -512,26 +518,11 @@ public class TLScriptExecutor {
 	 * @return What {@code beforeCommit} returned.
 	 * @throws RuntimeException
 	 *         Whatever the script or {@code beforeCommit} throws; {@link #messageOf(Throwable)}
-	 *         says it.
+	 *         says it. A {@link ChangeRefused} for the failure of a handler.
 	 */
 	public static <R> R executeChange(QueryExecutor executor, Function<Object, R> beforeCommit) {
-		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction(CHANGE)) {
-			R result;
-			try {
-				result = beforeCommit.apply(run(executor));
-			} catch (RuntimeException ex) {
-				// Name the reason on the rollback. This transaction is nested inside the agent turn's
-				// transaction, and the engine poisons the outer one with
-				// NESTED_TRANSACTION_ROLLED_BACK__COMMIT_REASON, filling in whatever reason the
-				// rollback was given. Rolling back without one - which is what the try-with-resources
-				// close() does - leaves the agent's later commit failing with "rolled back: " and
-				// nothing after the colon.
-				tx.rollback(failureKey(ex), ex);
-				throw ex;
-			}
-			tx.commit();
-			return result;
-		}
+		return ModelReactions.change(PersistencyLayer.getKnowledgeBase(), CHANGE,
+			() -> beforeCommit.apply(run(executor)));
 	}
 
 	/**
@@ -566,19 +557,6 @@ public class TLScriptExecutor {
 	 */
 	public static String messageOf(Throwable failure) {
 		return ReadOnlyScripts.messageOf(failure);
-	}
-
-	/**
-	 * The failure of a script execution, as a {@link ResKey} the engine can embed in the message of
-	 * the transaction it poisons.
-	 *
-	 * <p>
-	 * A veto - a denied create, a failed constraint - arrives as an {@link I18NRuntimeException} and
-	 * already carries a translated sentence, see {@link ExceptionUtil#reasonKey(Throwable)}.
-	 * </p>
-	 */
-	private static ResKey failureKey(RuntimeException failure) {
-		return ExceptionUtil.reasonKey(failure);
 	}
 
 	/**

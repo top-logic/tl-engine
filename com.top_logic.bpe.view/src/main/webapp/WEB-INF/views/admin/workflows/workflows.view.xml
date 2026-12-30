@@ -367,35 +367,6 @@
 									</with-result>
 								</execute-script>
 							</generic-command>
-						</commands>
-						<switch input="diagramEditMode as editing">
-							<case test="$editing == true">
-								<bpmn-editor
-									diagram="diagram"
-									editable="$workflow.get(`tl.bpe.bpml:Collaboration#state`) == `tl.bpe.bpml:ApprovalState#Development`"
-									input="selectedWorkflow as workflow"
-									selection="selectedElement"
-								/>
-							</case>
-							<default>
-								<bpmn-editor
-									input="selectedWorkflow"
-									selection="selectedElement"
-								/>
-							</default>
-						</switch>
-					</panel>
-				</selector>
-				<detail
-					min-size="200"
-					size="36"
-				>
-					<panel id="properties-panel">
-						<title>
-							<en>Properties</en>
-							<de>Eigenschaften</de>
-						</title>
-						<commands>
 							<generic-command
 								image="css:bi bi-layout-text-window-reverse"
 								inputs="selectedElement as task"
@@ -426,6 +397,33 @@
 								<open-view-designer attribute="tl.bpe.bpml:ManualTask#view"/>
 							</generic-command>
 						</commands>
+						<switch input="diagramEditMode as editing">
+							<case test="$editing == true">
+								<bpmn-editor
+									diagram="diagram"
+									editable="$workflow.get(`tl.bpe.bpml:Collaboration#state`) == `tl.bpe.bpml:ApprovalState#Development`"
+									input="selectedWorkflow as workflow"
+									selection="selectedElement"
+								/>
+							</case>
+							<default>
+								<bpmn-editor
+									input="selectedWorkflow"
+									selection="selectedElement"
+								/>
+							</default>
+						</switch>
+					</panel>
+				</selector>
+				<detail
+					min-size="200"
+					size="36"
+				>
+					<panel id="properties-panel">
+						<title>
+							<en>Properties</en>
+							<de>Eigenschaften</de>
+						</title>
 						<form id="properties-form"
 							input="selectedElement"
 							with-inset="true"

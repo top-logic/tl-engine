@@ -218,11 +218,11 @@ public class TestChannelObjectObserver extends AbstractDBKnowledgeBaseTest {
 	}
 
 	/**
-	 * Tests that an event arriving while the object on the channel is deleted is not delivered: the
-	 * channel here is attached by nobody, so nobody drops the deleted object, and the holder must not
-	 * read it. Once the channel holds a valid object again, its changes are delivered again.
+	 * Tests that the deletion of the object on a channel attached by nobody is delivered, and that the
+	 * holder does not read the deleted object then. Once the channel holds a valid object again, its
+	 * changes are delivered as well.
 	 */
-	public void testDeletionOnUnattachedChannelIsSkipped() throws Exception {
+	public void testDeletionOnUnattachedChannel() throws Exception {
 		BObj b1 = create("b1");
 		BObj b2 = create("b2");
 		_input.set(b1);
@@ -231,13 +231,14 @@ public class TestChannelObjectObserver extends AbstractDBKnowledgeBaseTest {
 
 		delete(b1);
 
-		assertEquals("No event is delivered while the channel holds a deleted object.", 0, _reported);
+		assertEquals("The deletion is delivered.", 1, _reported);
+		assertNull("The holder reads no deleted object.", _input.get());
 		_errors.assertNoErrorLogged("Delivering a deletion must not fail a listener.");
 
 		_input.set(b2);
 		change(b2, "b2 updated");
 
-		assertEquals("The object the channel holds next is observed again.", 1, _reported);
+		assertEquals("The object the channel holds next is observed again.", 2, _reported);
 	}
 
 	/**

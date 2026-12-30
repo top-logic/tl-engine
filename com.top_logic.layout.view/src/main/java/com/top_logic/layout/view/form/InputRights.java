@@ -11,6 +11,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -43,7 +44,8 @@ import com.top_logic.model.fallback.StorageWithFallback;
  *
  * <p>
  * The values of a new object are no inputs with a right of their own: the user needs the right to
- * create the object, see {@link BufferSave}.
+ * create the object, see {@link BufferSave}. Only when the object enters another container, the inputs
+ * the user may not make there are dropped, see {@link #enter(TLObject, Runnable, DroppedInputs, Collection)}.
  * </p>
  *
  * <p>
@@ -146,6 +148,56 @@ final class InputRights {
 			}
 		}
 		return dropped;
+	}
+
+	/**
+	 * Lets a new object enter another container, and drops the inputs in its buffer and in those of its
+	 * new parts that the user could make before and may not make in that container.
+	 *
+	 * @param row
+	 *        The buffer of the new object.
+	 * @param move
+	 *        Puts the new object into the container.
+	 * @param dropped
+	 *        Receives the dropped inputs.
+	 * @param rejected
+	 *        Receives the new objects taken out of a composition.
+	 * @return Whether an input was dropped.
+	 */
+	boolean enter(TLObject row, Runnable move, DroppedInputs dropped, Collection<? super TLObject> rejected) {
+		Map<TLObjectOverlay, List<TLStructuredTypePart>> permitted = new LinkedHashMap<>();
+		for (TLObjectOverlay overlay : BufferSave.reachedOverlays(List.of(row))) {
+			if (!TLFormObjectBase.editedObject(overlay).tTransient()) {
+				continue;
+			}
+			List<TLStructuredTypePart> inputs = overlay.getChangedParts().stream()
+				.filter(part -> AttributeModeTracker.holdsInput(overlay, part) && isWritable(overlay, part))
+				.toList();
+			permitted.put(overlay, inputs);
+		}
+
+		move.run();
+
+		boolean result = false;
+		for (Map.Entry<TLObjectOverlay, List<TLStructuredTypePart>> entry : permitted.entrySet()) {
+			TLObjectOverlay overlay = entry.getKey();
+			for (TLStructuredTypePart part : entry.getValue()) {
+				if (isWritable(overlay, part)) {
+					continue;
+				}
+				if (part instanceof TLReference reference && reference.isComposite()) {
+					for (TLObject object : objects(overlay.tValue(part))) {
+						TLObject edited = TLFormObjectBase.editedObject(object);
+						if (edited.tTransient()) {
+							rejected.add(edited);
+						}
+					}
+				}
+				AttributeModeTracker.dropInput(overlay, part, enteredPart(overlay, part), dropped);
+				result = true;
+			}
+		}
+		return result;
 	}
 
 	/**

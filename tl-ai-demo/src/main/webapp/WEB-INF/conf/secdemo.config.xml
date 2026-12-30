@@ -53,6 +53,14 @@
 			</instance>
 		</config>
 
+		<config service-class="com.top_logic.basic.util.ResourcesModule">
+			<instance>
+				<bundles>
+					<bundle name="model.pm.messages"/>
+				</bundles>
+			</instance>
+		</config>
+
 		<!--
 			Two roles, and both of them appear in BOTH grant tables below. That is the point of the
 			whole fixture: one role vocabulary answers two different questions, because the two tables
@@ -276,6 +284,17 @@
 					<part name="pm:Ticket#body">
 						<grant operation="Read"
 							roles="projectPartner"
+						/>
+					</part>
+					<!-- Only the handlers of the model set the days of opening and closing. -->
+					<part name="pm:Ticket#openedOn">
+						<grant operation="Write"
+							roles=""
+						/>
+					</part>
+					<part name="pm:Ticket#closedOn">
+						<grant operation="Write"
+							roles=""
 						/>
 					</part>
 					<!--

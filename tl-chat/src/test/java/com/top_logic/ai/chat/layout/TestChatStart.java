@@ -35,7 +35,6 @@ import com.top_logic.ai.tool.api.registry.ToolRegistryService;
 import com.top_logic.base.context.TLSubSessionContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.module.ModuleUtil;
-import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonManager;
@@ -64,6 +63,7 @@ import com.top_logic.ai.core.security.RunPrincipal;
 import com.top_logic.ai.core.security.RunSecurity;
 import com.top_logic.ai.core.security.ToolAccessPolicy;
 import com.top_logic.ai.core.tools.ToolExecutions;
+import com.top_logic.model.search.readonly.ReadOnlyScripts;
 import com.top_logic.util.TLContextManager;
 import com.top_logic.util.error.TopLogicException;
 import com.top_logic.util.model.ModelService;
@@ -209,8 +209,10 @@ public class TestChatStart extends BasicTestCase {
 				ToolResult result = changeData(background, "chatStart(null, \"Do the work.\")");
 				fail("A tool of a background run started a chat: " + result.text());
 			} catch (RuntimeException ex) {
-				assertTrue("The refusal must be the one of the start: " + ex,
-					hasErrorKey(ex, I18NConstants.ERROR_STARTED_IN_BACKGROUND_RUN));
+				// The tool answers the reason as English text, without the failure of the script as cause.
+				String reason =
+					ReadOnlyScripts.messageOf(new TopLogicException(I18NConstants.ERROR_STARTED_IN_BACKGROUND_RUN));
+				assertTrue("The refusal must be the one of the start: " + ex, ex.getMessage().contains(reason));
 			}
 		}));
 		HistoryUtils.updateSessionRevision();
@@ -259,16 +261,6 @@ public class TestChatStart extends BasicTestCase {
 		args.put("script", script);
 		args.put("dryRun", Boolean.FALSE);
 		return ToolExecutions.execute(tool, args, new ToolContext(security, ApprovalCallback.AUTO_APPROVE));
-	}
-
-	/** Whether the given failure, or one of its causes, carries the given message key. */
-	private static boolean hasErrorKey(Throwable failure, ResKey key) {
-		for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
-			if (cause instanceof TopLogicException refusal && key.equals(refusal.getErrorKey())) {
-				return true;
-			}
-		}
-		return false;
 	}
 
 	/**

@@ -1438,7 +1438,7 @@ Annotations: `model-annotation-editor.addAnnotation` / `removeAnnotation`, `conf
 <workflow>
 1. Names — Take the qualified names from `outlineModel` (or `searchModel`); one call is usually enough - for a module it lists with type names only, call it again with `modules`. Load tl-model-exploration only for detail it does not give (listTypes, listTypeParts, listClassifiers). NEVER guess model literals.
 2. Write — ONE script for the whole change, with the functions of the cheat sheet. An object whose id you have is ``"Type:123".objectResolveKey()``.
-3. Dry run — `changeData` with dryRun=true. It saves nothing and needs no approval. Its answer lists what would change, with old and new values, or why the script fails.
+3. Dry run — `changeData` with dryRun=true. It saves nothing and needs no approval. Its answer lists what would change, with old and new values, or why the script fails, and the calls with an effect outside the database (a mail, another system), which a dry run does not execute.
 4. Change — If the dry run shows what the user asked for, call `changeData` with the same script and without dryRun. The user approves it, and the answer lists what was changed: report that, and read nothing again.
 5. Fix — If a step fails, read the error, fix the script and run the dry run again.
 </workflow>

@@ -2,7 +2,7 @@ import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { FILL_CLASS, FillBarrier, FillGate, FillProvider, FlowRegion, useFill, useFillHost } from './fill';
+import { FILL_CLASS, FillBarrier, FillGate, FillProvider, FlowRegion, useFill, useFillHost, useFlowHeight } from './fill';
 
 declare global {
   // eslint-disable-next-line no-var
@@ -94,6 +94,21 @@ describe('a flow region', () => {
     act(() => root.render(<FlowRegion flowing><FillBarrier><OwnHeightChild /></FillBarrier></FlowRegion>));
 
     expect(fills('own')).toBe(true);
+  });
+
+  it('keeps its children mounted when its height is given or not, and passes the enclosing one on without', () => {
+    const Child: React.FC = () => <div id="height">{useFlowHeight()}</div>;
+    const render = (height: number | undefined) =>
+      act(() => root.render(<FlowRegion flowing height={600}><FlowRegion flowing height={height}><Child /></FlowRegion></FlowRegion>));
+    render(undefined);
+    const child = document.getElementById('height')!;
+    expect(child.textContent).toBe('600');
+
+    render(300);
+    expect(child.textContent).toBe('300');
+    render(undefined);
+    expect(child.textContent).toBe('600');
+    expect(document.getElementById('height')).toBe(child);
   });
 
   it('lets the control fill again when the region stops flowing', () => {

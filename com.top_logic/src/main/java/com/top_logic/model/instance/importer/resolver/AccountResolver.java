@@ -8,6 +8,8 @@ package com.top_logic.model.instance.importer.resolver;
 import com.top_logic.basic.i18n.log.I18NLog;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.TLStructuredType;
+import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.instance.importer.XMLInstanceImporter;
 
 /**
@@ -39,6 +41,11 @@ public class AccountResolver implements InstanceResolver {
 	@Override
 	public String buildId(TLObject obj) {
 		return ((Person) obj).getName();
+	}
+
+	@Override
+	public TLStructuredTypePart getIdAttribute(TLStructuredType type) {
+		return type.getPart(Person.NAME_ATTRIBUTE);
 	}
 
 }

@@ -8,6 +8,7 @@ package com.top_logic.model.search.expr.config.operations;
 
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Mandatory;
+import com.top_logic.model.search.expr.SideEffect;
 
 /**
  * TL-Script functions wrapping Math methods.
@@ -319,6 +320,7 @@ public class MathFunctions extends TLScriptFunctions {
 	 *         <code>1.0</code>.
 	 */
 	@Label("Random")
+	@Effect(SideEffect.NONE)
 	public static double random() {
 		return Math.random();
 	}

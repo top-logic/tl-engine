@@ -183,14 +183,18 @@ export function useFlowHeight(): number {
  * {@link FillBarrier} ends it, and so does a region marked with `flowing={false}` (a pane of a split
  * panel side by side, the body of a maximized panel).
  *
+ * The children stay mounted when the region starts or stops flowing and when its height is given or no longer given.
+ *
  * @param flowing Whether the children stand in a flow region.
  * @param height The visible height in pixels of the scrolling column, given by the column itself; absent: the height
  *        of the column the enclosing flow region stands in.
  */
 export const FlowRegion: React.FC<{ flowing: boolean; height?: number; children?: React.ReactNode }> =
   ({ flowing, height, children }) => {
-    const region = React.createElement(FlowContext.Provider, { value: flowing }, children);
-    return height === undefined ? region : React.createElement(FlowHeightContext.Provider, { value: height }, region);
+    const enclosingHeight = useContext(FlowHeightContext);
+    // The same elements with and without a height, so that a change of it keeps the children mounted.
+    return React.createElement(FlowHeightContext.Provider, { value: height ?? enclosingHeight },
+      React.createElement(FlowContext.Provider, { value: flowing }, children));
   };
 
 /**

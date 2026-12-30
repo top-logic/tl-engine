@@ -10,6 +10,7 @@ import com.top_logic.knowledge.objects.KnowledgeObject;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLPrimitive;
+import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.instance.importer.XMLInstanceImporter;
 import com.top_logic.model.instance.importer.resolver.InstanceResolver;
@@ -54,5 +55,10 @@ public final class ResolverByColumnAttribute implements InstanceResolver {
 	public String buildId(TLObject obj) {
 		Object id = obj.tValue(_idAttribute);
 		return XMLInstanceExporter.serialize(_idValueType, id);
+	}
+
+	@Override
+	public TLStructuredTypePart getIdAttribute(TLStructuredType type) {
+		return type.getPart(_idAttribute.getName());
 	}
 }

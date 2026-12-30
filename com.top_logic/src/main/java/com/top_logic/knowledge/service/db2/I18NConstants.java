@@ -34,9 +34,19 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey2 DELETE_FAILED_REFERER_HAS_VETO__ITEM_REFERER;
 
 	/**
-	 * @en Nested transaction {1} rolled back: {2}
+	 * @en Nothing was saved, because the step "{0}" was rolled back.
+	 */
+	public static ResKey1 NESTED_TRANSACTION_ROLLED_BACK__COMMIT;
+
+	/**
+	 * @en Nothing was saved, because the step "{0}" was rolled back: {1}
 	 */
 	public static ResKey2 NESTED_TRANSACTION_ROLLED_BACK__COMMIT_REASON;
+
+	/**
+	 * @en The changes cannot be saved, because the application failed to react to them.
+	 */
+	public static ResKey REACTION_TO_CHANGES_FAILED;
 
 	/**
 	 * @en Illegal modification access. Currently no changes are allowed. Arguments: {0}

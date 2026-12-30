@@ -661,9 +661,11 @@ public abstract class QueryExecutor {
 	 * secured script gets the text that its user may see, an unsecured script gets the text as it is
 	 * stored.
 	 * </p>
+	 *
+	 * @see ScriptSecurity#evaluate(boolean, java.util.function.Supplier)
 	 */
 	private Object evaluate(EvalContext definitions, Args args) {
-		return DiscoverRight.computeForUser(_securityEnabled, () -> internalExecuteWith(definitions, args));
+		return ScriptSecurity.evaluate(_securityEnabled, () -> internalExecuteWith(definitions, args));
 	}
 
 	/**

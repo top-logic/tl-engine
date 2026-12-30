@@ -1,12 +1,12 @@
 ---
-description: Die Seite Abdeckung - prüfen, ob jeder Typ eine vollständige Zugriffsdefinition hat, die Befunde mit ihren Lösungen lesen und Zugriffsrechte, Kennzeichnungen, Rollenregeln und Rollenelternregeln bearbeiten.
+description: Die Seite „Abdeckung“ – Überprüfen, ob für jeden Typ eine vollständige Zugriffsdefinition vorliegt, Lesen der Ergebnisse mit den dazugehörigen Lösungen sowie Bearbeiten von Zugriffsrechten, Markierungen, Rollenregeln und übergeordneten Rollenregeln.
 order: 60
-translated-from: d5922710f38427160ae3bd32b0e1954c83eb54f5b3f0c1b74399e533baf2b682
+translated-from: 23f174d2004cef3698c0761b8443c573ff436f5aa7c5b4985fa9d2315ab2a5d6
 ---
 
 # Abdeckung
 
-Die Seite *Abdeckung* prüft, ob die Zugriffsdefinition der Anwendung vollständig ist: Gibt es für jeden Typ einen Weg, auf dem Benutzer Rollen an seinen Objekten bekommen, und darf mindestens eine Rolle sie lesen? Wo etwas fehlt oder ins Leere läuft, sagt sie es und schlägt eine Lösung vor.
+Die Seite *„Abdeckung“* prüft, ob die Zugriffsdefinition der Anwendung vollständig ist: Verfügt jeder Typ über eine Möglichkeit, dass Benutzer Rollen für seine Objekte erhalten, und darf mindestens eine Rolle diese lesen? Wo etwas fehlt oder sinnlos ist, wird dies angezeigt und eine Korrektur vorgeschlagen.
 
 ## Die Abdeckungstabelle
 
@@ -15,36 +15,36 @@ Die Module der Anwendung mit ihren Typen:
 | Spalte | Bedeutung |
 |--------|---------|
 | *Typ* | Das Modul oder der Typ. |
-| *Status* | *Abgedeckt* (vollständig), *Delegiert* (der Typ hat ein Zugriffselternobjekt, das für ihn entscheidet), *Ausgenommen* (intern oder von der Zugriffskontrolle ausgenommen) oder *Unvollständig* (es gibt Befunde). |
-| *Leseberechtigte Rollen* | Die Rollen, die Objekte des Typs lesen dürfen. |
-| *Rollenregeln*, *Rollenelternobjekte* | Die Regeln, die Benutzern Rollen an den Objekten geben, und die Regeln, die das Objekt benennen, von dem diese ihre Rollen erben. |
-| *Zugriffselternobjekt* | Das Objekt, an das der Typ seine Entscheidungen abgibt, falls vorhanden. |
-| *Befunde* | Die gefundenen Probleme. Die Spalte ist anfangs ausgeblendet; blenden Sie sie über die Spaltenauswahl der Tabelle ein. |
+| *Status* | *Abgedeckt* (vollständig), *Delegiert* (der Typ hat einen übergeordneten Zugriffstyp, der für ihn entscheidet), *Ausgenommen* (intern oder von der Zugriffskontrolle ausgeschlossen) oder *Unvollständig* (es liegen Feststellungen vor). |
+| *Leserechte* | Die Rollen, die Objekte des Typs lesen dürfen. |
+| *Rollenregeln*, *übergeordnete Rollen* | Die Regeln, die Benutzern Rollen für die Objekte zuweisen, sowie die Regeln, die das Objekt benennen, von dem sie Rollen erben. |
+| *Zugriffsübergeordneter* | Das Objekt, an das der Typ seine Entscheidungen weitergibt, falls vorhanden. |
+| *Ergebnisse* | Die gefundenen Probleme. Die Spalte ist zunächst ausgeblendet; zeigen Sie sie über die Spaltenauswahl der Tabelle an. |
 
-Befunde, die zu keinem Typ gehören – Prüfungen in der Anwendung, die keinen Typ nennen –, sind in einer eigenen Gruppe nach den Modulen gesammelt.
+Befunde, die keinem Typ zugeordnet sind – Prüfungen in der Anwendung, die keinen Typ benennen – werden in einer eigenen Auflistung hinter den Modulen zusammengefasst.
 
-*Aktualisieren* analysiert die geltende Zugriffsdefinition neu. *Konfiguration anwenden* liest die gespeicherte Definition ein, startet die Zugriffsdienste neu und analysiert erneut (nach einer Rückfrage; das dauert einen Moment).
+*„Aktualisieren“* analysiert die aktuell gültige Zugriffsdefinition erneut. *„Konfiguration anwenden“* liest die gespeicherte Definition ein, startet die Zugriffsdienste neu und führt eine erneute Analyse durch (nach einer Bestätigung; dies dauert einen Moment).
 
 ## Befunde
 
-Wählen Sie einen Typ aus, um rechts seine Befunde zu sehen, jeweils mit den Wegen, sie zu beheben – „Keine Rollenquelle“, „Kein Leserecht“, „Wirkungsloses Recht“ und Konsorten. Die meisten Lösungen nennen den Befehl, der sie umsetzt:
+Wählen Sie einen Typ aus, um dessen Befunde auf der rechten Seite anzuzeigen, jeweils mit den entsprechenden Lösungsmöglichkeiten – „Keine Rollenquelle“, „Keine Leseberechtigung“, „Ungültige Berechtigung“ und Ähnliches. Bei den meisten Lösungen wird der Befehl angegeben, mit dem sie umgesetzt werden. Die Befehle befinden sich oberhalb der Tabelle; auf einem Smartphone neben dem Zurück-Link, während ein Typ angezeigt wird:
 
-- *Zugriffsrechte…* – bearbeitet die Rechte, die Kennzeichnungen und das Zugriffselternobjekt, die die Anwendung für den ausgewählten Typ festlegt. *Zugriffsrechte des Moduls…* tut dasselbe für alle Typen eines ausgewählten Moduls.
-- *Als intern kennzeichnen* / *Kennzeichnung als intern aufheben* – ein interner Typ wird allein vom Anwendungscode verwendet: Er wird nicht geprüft, und kein Benutzer erhält Zugriff auf seine Objekte.
-- *Ohne Zugriffskontrolle* / *Mit Zugriffskontrolle* – von der Zugriffskontrolle ausgenommen, darf jeder Benutzer auf die Objekte des Typs zugreifen. Gedacht als Notbehelf, bis die Zugriffsrechte konfiguriert sind, nicht als Lebensstil.
+- *Zugriffsrechte…* – bearbeitet die Berechtigungen, die Markierungen und den übergeordneten Zugriff, die die Anwendung für den ausgewählten Typ festlegt. *Modul-Zugriffsrechte…* tut dasselbe für alle Typen eines ausgewählten Moduls.
+- *Als intern**markieren* / *Markierung aufheben* – ein interner Typ wird ausschließlich vom Anwendungscode verwendet: Er wird nicht überprüft, und kein Benutzer erhält Zugriff auf seine Objekte.
+- *Ohne Zugriffskontrolle* / *Mit Zugriffskontrolle* – vom Zugriffskontrollmechanismus ausgeschlossen; jeder Benutzer darf auf die Objekte des Typs zugreifen. Dies ist als Übergangslösung gedacht, bis die Zugriffsrechte konfiguriert sind, nicht als dauerhafte Lösung.
 
-Die Kennzeichnungsbefehle stehen im Überlaufmenü und fragen vorher nach. Eine Kennzeichnung zu setzen entfernt die andere. Eine Kennzeichnung, die der Typ von seinem Modul oder einem allgemeineren Typ erbt, lässt sich nur dort ändern.
+Die Markierungsbefehle befinden sich im Überlaufmenü und erfordern eine Bestätigung. Das Setzen einer Markierung hebt die andere auf. Eine Markierung, die der Typ von seinem Modul oder einem allgemeineren Typ erbt, kann nur dort geändert werden.
 
-## Geltende Regeln
+## Gültige Regeln
 
-Unter den Befunden stehen die Regeln, die Benutzern Rollen an Objekten des ausgewählten Typs geben, mit Art, Id und Beschreibung:
+Unterhalb der Ergebnisse werden die Regeln angezeigt, die Benutzern Rollen für Objekte des ausgewählten Typs zuweisen, mit deren Art, ID und Beschreibung:
 
-- *Rollenelternobjekt…* legt eine Regel an, die das Objekt benennt, dessen Rollen die Objekte erben.
-- *Rollenregel…* legt eine Regel an, die Benutzern eine Rolle an den Objekten gibt – etwa den Benutzern und Gruppen, auf die eine Referenz des Objekts zeigt, oder den Benutzern, die am Objekt am Ende eines Pfads eine bestimmte Rolle haben.
-- *Regel bearbeiten…* öffnet die ausgewählte Regel; *Regel löschen* entfernt sie nach einer Rückfrage.
+- *„Rolle übergeordnet“…* erstellt eine Regel, die das Objekt benennt, dessen Rollen die Objekte erben.
+- *Rollenregel…* erstellt eine Regel, die Benutzern eine Rolle für die Objekte zuweist – zum Beispiel die Benutzer und Gruppen, auf die eine Referenz des Objekts verweist, oder die Benutzer, die am Ende eines Pfades eine bestimmte Rolle für das Objekt innehaben.
+- *„Regel bearbeiten…“* öffnet die ausgewählte Regel; *„Regel löschen“* entfernt sie nach einer Bestätigung.
 
-Die Spalte *Gespeichert* markiert hier angelegte oder bearbeitete Regeln; die übrigen stammen unverändert aus der Konfiguration, mit der die Anwendung ausgeliefert wird.
+Die Spalte *„Gespeichert“* kennzeichnet hier erstellte oder bearbeitete Regeln; die übrigen stammen unverändert aus der Konfiguration, mit der die Anwendung ausgeliefert wird.
 
-## Nichts ändert sich, bevor Sie es anwenden
+## Es ändert sich nichts, bis Sie die Änderungen übernehmen
 
-Jeder Befehl dieser Seite speichert seine Änderung in der Anwendungskonfiguration, nicht in der laufenden Anwendung. Ein Hinweis rechts erinnert an gespeicherte, aber noch nicht angewendete Änderungen, und die Spalte *Ausstehende Änderung* zeigt eine Regel als neu, geändert oder gelöscht – während Tabelle und Befunde weiter die geltende Definition zeigen. Drücken Sie *Konfiguration anwenden*, damit die Änderungen zählen.
+Jeder Befehl auf dieser Seite speichert seine Änderung in der Anwendungskonfiguration, nicht in der laufenden Anwendung. Ein Hinweis auf der rechten Seite erinnert Sie an gespeicherte, aber noch nicht übernommene Änderungen, und die Spalte *„Ausstehende Änderung“* zeigt eine Regel als neu, geändert oder gelöscht an – während die Tabelle und die Ergebnisse weiterhin die geltende Definition anzeigen. Klicken Sie auf *„Konfiguration übernehmen“*, um die Änderungen wirksam werden zu lassen.

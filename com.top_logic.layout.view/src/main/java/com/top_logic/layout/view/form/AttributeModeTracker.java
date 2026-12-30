@@ -354,6 +354,11 @@ public class AttributeModeTracker {
 	 * {@link #isNeverEditable(TLStructuredTypePart)}.
 	 * </p>
 	 *
+	 * <p>
+	 * A value is required only where the user can enter one, by the rule the {@link FormControl form}
+	 * demands values with, see {@link #isInputPermitted(TLObject, TLStructuredTypePart)}.
+	 * </p>
+	 *
 	 * @param object
 	 *        The displayed object: the object of the form, the row of the table.
 	 * @param editMode
@@ -392,6 +397,10 @@ public class AttributeModeTracker {
 		if (isNeverEditable(part)) {
 			// Also against a dynamic mode.
 			editable = false;
+			mandatory = false;
+		}
+		if (readOnly) {
+			// The user can enter no value here.
 			mandatory = false;
 		}
 		boolean editing = editMode && !readOnly;
@@ -530,6 +539,14 @@ public class AttributeModeTracker {
 	 */
 	public static boolean isNeverEditable(TLStructuredTypePart part) {
 		return Secret.isSecretType(part.getType());
+	}
+
+	/**
+	 * Whether the current user has the right to enter a value for the given attribute of the given
+	 * object: a value the user may not read has no input either.
+	 */
+	public static boolean isInputPermitted(TLObject object, TLStructuredTypePart part) {
+		return !isNeverEditable(part) && isReadable(object, part) && isWritable(object, part);
 	}
 
 	/**

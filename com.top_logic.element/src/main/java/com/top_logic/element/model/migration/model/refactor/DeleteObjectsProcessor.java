@@ -28,6 +28,7 @@ import com.top_logic.dob.meta.MOReference;
 import com.top_logic.dob.meta.MOReference.ReferencePart;
 import com.top_logic.dob.meta.MORepository;
 import com.top_logic.dob.meta.MOStructure;
+import com.top_logic.element.model.migration.model.ModelDataCleanup;
 import com.top_logic.knowledge.service.db2.PersistentObject;
 import com.top_logic.knowledge.service.migration.MigrationContext;
 import com.top_logic.knowledge.service.migration.MigrationProcessor;
@@ -38,6 +39,11 @@ import com.top_logic.model.migration.data.Type;
 
 /**
  * {@link MigrationProcessor} deleting objects of some type.
+ * 
+ * <p>
+ * The values of the dynamic attributes of the deleted objects are deleted from all
+ * {@link Util#getFlexTables(PooledConnection) tables storing such values}.
+ * </p>
  * 
  * <p>
  * Note: References connecting the deleted object with other objects are not deleted automatically.
@@ -124,6 +130,9 @@ public class DeleteObjectsProcessor extends AbstractConfiguredInstance<DeleteObj
 					literal(DBType.ID, type.getID()));
 			}
 
+			// The deleted objects are selected through their table.
+			new ModelDataCleanup(context, log, connection).deleteValues(table, condition);
+
 			CompiledStatement delete = query(
 				delete(
 					table(table.getDBMapping().getDBName()),
@@ -131,7 +140,10 @@ public class DeleteObjectsProcessor extends AbstractConfiguredInstance<DeleteObj
 				.toSql(connection.getSQLDialect());
 
 			int cntDelete = delete.executeUpdate(connection);
-			log.info("Deleted " + cntDelete + " rows from table '" + tableName + ".");
+			if (cntDelete > 0) {
+				context.invalidateXRef(table);
+			}
+			log.info("Deleted " + cntDelete + " rows from table '" + tableName + "'.");
 		} catch (SQLException | MigrationException ex) {
 			log.error(
 				"Failed to delete objects of type '" + getConfig().getType().getName() + "' from '"

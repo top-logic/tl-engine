@@ -1,0 +1,211 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Types with handlers that react to a change, for TestModelReactions.
+	
+	A paper belongs to an area, and its tags must belong to the same area. A handler removes the tags
+	of the previous area. A case has a handler that does what its attribute "step" says, with a secret
+	that the user may not see.
+-->
+<model xmlns="http://www.top-logic.com/ns/dynamic-types/6.0">
+	<module name="test.reactions">
+		<class name="Area">
+			<attributes>
+				<property name="name"
+					type="tl.core:String"
+				/>
+			</attributes>
+		</class>
+		<class name="Tag">
+			<attributes>
+				<property name="name"
+					type="tl.core:String"
+				/>
+				<reference name="area"
+					kind="forwards"
+					navigate="true"
+					type="Area"
+				/>
+			</attributes>
+		</class>
+		<class name="Paper">
+			<annotations>
+				<lifecycle-handlers>
+					<handler without-security="true">
+						<created>paper -&gt; $paper.set(`test.reactions:Paper#number`, "P-1")</created>
+					</handler>
+				</lifecycle-handlers>
+			</annotations>
+			<attributes>
+				<property name="name"
+					type="tl.core:String"
+				/>
+				<property name="number"
+					mandatory="true"
+					type="tl.core:String"
+				/>
+				<property name="moves"
+					type="tl.core:String"
+				/>
+				<property name="due"
+					type="tl.core:Date"
+				/>
+				<property name="sentAt"
+					type="tl.core:DateTime"
+				/>
+				<reference name="area"
+					kind="forwards"
+					navigate="true"
+					type="Area"
+				>
+					<annotations>
+						<change-handlers>
+							<handler without-security="true">
+								<changed>
+									paper -&gt; attribute -&gt; oldValue -&gt; newValue -&gt; {
+									$paper.set(`test.reactions:Paper#tags`, $paper.get(`test.reactions:Paper#tags`).filter(tag -&gt; $tag.get(`test.reactions:Tag#area`) == $newValue));
+									$paper.set(`test.reactions:Paper#moves`, toString($paper.get(`test.reactions:Paper#moves`), "moved;"));
+									}
+								</changed>
+							</handler>
+						</change-handlers>
+					</annotations>
+				</reference>
+				<reference name="tags"
+					kind="forwards"
+					multiple="true"
+					navigate="true"
+					type="Tag"
+				>
+					<annotations>
+						<constraints>
+							<constraint check="paper -> attribute -> if($paper.get($attribute).filter(tag -> $tag.get(`test.reactions:Tag#area`) != $paper.get(`test.reactions:Paper#area`)).size() > 0, #&quot;class.test.com.top_logic.ai.core.tools.model.I18NConstants.TAG_OF_ANOTHER_AREA&quot;)"/>
+						</constraints>
+					</annotations>
+				</reference>
+			</attributes>
+		</class>
+		<class name="Secret">
+			<attributes>
+				<property name="name"
+					type="tl.core:String"
+				/>
+				<property name="broken"
+					type="tl.core:Boolean"
+				>
+					<annotations>
+						<constraints>
+							<constraint check="secret -> attribute -> if($secret.get($attribute), toString($secret.get(`test.reactions:Secret#name`)))"/>
+						</constraints>
+					</annotations>
+				</property>
+			</attributes>
+		</class>
+		<!-- For TestModelReactions: the label is the title, which may be emptied only at a note. -->
+		<class name="Note">
+			<annotations>
+				<label>
+					<label-provider without-security="true">
+						<get-label>note -&gt; $note.get(`test.reactions:Note#title`)</get-label>
+					</label-provider>
+				</label>
+			</annotations>
+			<attributes>
+				<property name="title"
+					type="tl.core:String"
+				/>
+				<property name="text"
+					type="tl.core:String"
+				/>
+			</attributes>
+		</class>
+		<class name="Memo">
+			<annotations>
+				<label>
+					<label-provider without-security="true">
+						<get-label>memo -&gt; $memo.get(`test.reactions:Memo#title`)</get-label>
+					</label-provider>
+				</label>
+			</annotations>
+			<attributes>
+				<property name="title"
+					mandatory="true"
+					type="tl.core:String"
+				/>
+			</attributes>
+		</class>
+		<class name="Letter">
+			<attributes>
+				<property name="name"
+					type="tl.core:String"
+				/>
+				<property name="confidential"
+					type="tl.core:String"
+				/>
+				<reference name="about"
+					kind="forwards"
+					navigate="true"
+					type="Secret"
+				/>
+			</attributes>
+		</class>
+		<class name="Case">
+			<annotations>
+				<lifecycle-handlers>
+					<handler without-security="true">
+						<created>case -&gt; testReact($case, $case.get(`test.reactions:Case#step`))</created>
+						<deleting>
+							case -&gt; commitActions -&gt; {
+							step = $case.get(`test.reactions:Case#step`);
+							testReact($case, if($step == "fail in deletion", "fail"));
+							if($step == "create in deletion", x -&gt; testReact(all(`test.reactions:Case`).filter(other -&gt; $other.get(`test.reactions:Case#name`) == "receiver").firstElement(), "create"));
+							}
+						</deleting>
+					</handler>
+				</lifecycle-handlers>
+			</annotations>
+			<attributes>
+				<property name="name"
+					type="tl.core:String"
+				/>
+				<property name="step"
+					type="tl.core:String"
+				>
+					<annotations>
+						<change-handlers>
+							<handler without-security="true">
+								<changed>case -&gt; attribute -&gt; oldValue -&gt; newValue -&gt; testReact($case, $newValue)</changed>
+							</handler>
+						</change-handlers>
+					</annotations>
+				</property>
+				<property name="copy"
+					type="tl.core:String"
+				>
+					<annotations>
+						<constraints>
+							<constraint check="case -> attribute -> if($case.get($attribute) == 'forbidden', toString(all(`test.reactions:Secret`).firstElement().get(`test.reactions:Secret#name`)))"/>
+						</constraints>
+					</annotations>
+				</property>
+				<property name="summary"
+					type="tl.core:String"
+				>
+					<annotations>
+						<storage-algorithm>
+							<query expr="case -> toString('summary: ', $case.get(`test.reactions:Case#step`))"/>
+						</storage-algorithm>
+					</annotations>
+				</property>
+				<property name="file"
+					type="tl.core:Binary"
+				/>
+				<reference name="found"
+					kind="forwards"
+					navigate="true"
+					type="Secret"
+				/>
+			</attributes>
+		</class>
+	</module>
+</model>

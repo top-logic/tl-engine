@@ -44,8 +44,10 @@ import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.ViewElement;
 import com.top_logic.layout.view.ViewLoader;
 import com.top_logic.layout.view.channel.ChannelRef;
+import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.command.CommandCliqueService;
+import com.top_logic.layout.view.command.SelectionCommands;
 import com.top_logic.layout.view.tiles.FrameRoute;
 import com.top_logic.layout.view.tiles.TileStackElement;
 import com.top_logic.layout.view.tiles.TileStackScope;
@@ -113,6 +115,9 @@ public class TestTileStackBindings extends TestCase {
 
 	private ViewContext _outer;
 
+	/** The commands of the list the stack is displayed in. */
+	private SelectionCommands _list;
+
 	private TileStackScope _scope;
 
 	@Override
@@ -139,6 +144,8 @@ public class TestTileStackBindings extends TestCase {
 			};
 		ViewElement view = ViewLoader.getOrLoadView(ViewLoader.fullPath(STACK_VIEW));
 		_outer = new DefaultViewContext(reactContext, ViewLoader.fullPath(STACK_VIEW));
+		_list = new SelectionCommands(new DefaultViewChannel("selection"), null);
+		_outer = _outer.withScope(SelectionCommands.class, _list);
 		ReactControl root = (ReactControl) view.createControl(_outer);
 		root.attach();
 		root.write(new TagWriter());
@@ -186,6 +193,15 @@ public class TestTileStackBindings extends TestCase {
 
 		assertEquals("from frame", channel(_outer, SHARED).get());
 		assertEquals("The covered frame sees the write.", "from frame", channel(initial, SHARED).get());
+	}
+
+	/** A frame is part of the list the stack is displayed in, so that its commands are found there. */
+	public void testFrameIsPartOfTheListAroundTheStack() {
+		_scope.push(FRAME, ResKey.text("pushed"), Map.of());
+
+		for (ViewContext frame : ContextProbe.CONTEXTS) {
+			assertSame(_list, frame.getScope(SelectionCommands.class));
+		}
 	}
 
 	/** A channel that is not bound is a channel of its own in every view declaring it. */

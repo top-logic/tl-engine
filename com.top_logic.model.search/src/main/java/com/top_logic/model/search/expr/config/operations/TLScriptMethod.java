@@ -47,6 +47,7 @@ import com.top_logic.model.search.expr.GenericMethod;
 import com.top_logic.model.search.expr.GenericMethodWithSecurity;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.SearchExpressionFactory;
+import com.top_logic.model.search.expr.SideEffect;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.config.operations.DefaultScriptDocumentation.DocumentationParameter;
 import com.top_logic.tool.boundsec.BoundCommandGroup;
@@ -85,6 +86,8 @@ public class TLScriptMethod extends GenericMethodWithSecurity {
 
 	private final boolean _sideEffectFree;
 
+	private final SideEffect _sideEffect;
+
 	private final boolean _canEvaluateAtCompileTime;
 
 	/**
@@ -96,8 +99,8 @@ public class TLScriptMethod extends GenericMethodWithSecurity {
 	/**
 	 * Creates a {@link TLScriptMethod}.
 	 */
-	protected TLScriptMethod(String name, Method java, boolean sideEffectFree, boolean canEvaluateAtCompileTime,
-			String declaredOperation, Converter[] conversions, int securityIndex,
+	protected TLScriptMethod(String name, Method java, boolean sideEffectFree, SideEffect sideEffect,
+			boolean canEvaluateAtCompileTime, String declaredOperation, Converter[] conversions, int securityIndex,
 			SearchExpression[] arguments, boolean usesSecurity) {
 		super(name, arguments, usesSecurity);
 		_java = java;
@@ -106,11 +109,12 @@ public class TLScriptMethod extends GenericMethodWithSecurity {
 		_conversions = conversions;
 		_securityIndex = securityIndex;
 		_sideEffectFree = sideEffectFree;
+		_sideEffect = sideEffect;
 	}
 
 	@Override
 	public GenericMethod copy(SearchExpression[] arguments) {
-		return new TLScriptMethod(getName(), _java, _sideEffectFree, _canEvaluateAtCompileTime,
+		return new TLScriptMethod(getName(), _java, _sideEffectFree, _sideEffect, _canEvaluateAtCompileTime,
 			_declaredOperation, _conversions, _securityIndex, arguments, usesSecurity());
 	}
 
@@ -122,6 +126,11 @@ public class TLScriptMethod extends GenericMethodWithSecurity {
 	@Override
 	public boolean isSideEffectFree() {
 		return _sideEffectFree;
+	}
+
+	@Override
+	public SideEffect getSideEffect() {
+		return _sideEffect;
 	}
 
 	@Override
@@ -211,6 +220,8 @@ public class TLScriptMethod extends GenericMethodWithSecurity {
 		private final int _securityIndex;
 
 		private final boolean _sideEffectFree;
+
+		private final SideEffect _sideEffect;
 
 		private final boolean _canEvaluateAtCompileTime;
 
@@ -329,6 +340,17 @@ public class TLScriptMethod extends GenericMethodWithSecurity {
 				} else {
 					_sideEffectFree = false;
 					_canEvaluateAtCompileTime = false;
+				}
+
+				Effect effect = _method.getAnnotation(Effect.class);
+				if (effect == null) {
+					_sideEffect = _sideEffectFree ? SideEffect.NONE : SideEffect.OUTSIDE;
+				} else if (_sideEffectFree) {
+					throw new IllegalArgumentException("Method '" + method + "' annotated with @"
+						+ SideEffectFree.class.getSimpleName() + " must not declare an effect with @"
+						+ Effect.class.getSimpleName() + ".");
+				} else {
+					_sideEffect = effect.value();
 				}
 			} catch (ClassNotFoundException | SecurityException ex) {
 				throw new RuntimeException(ex);
@@ -597,7 +619,7 @@ public class TLScriptMethod extends GenericMethodWithSecurity {
 
 		@Override
 		public TLScriptMethod build(Expr expr, SearchExpression[] args) throws ConfigurationException {
-			return new TLScriptMethod(getName(), _method, _sideEffectFree, _canEvaluateAtCompileTime,
+			return new TLScriptMethod(getName(), _method, _sideEffectFree, _sideEffect, _canEvaluateAtCompileTime,
 				_declaredOperation, _conversions, _securityIndex, args, true);
 		}
 

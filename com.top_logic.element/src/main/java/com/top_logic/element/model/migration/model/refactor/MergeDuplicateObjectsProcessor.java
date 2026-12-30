@@ -5,6 +5,8 @@
  */
 package com.top_logic.element.model.migration.model.refactor;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -31,22 +33,30 @@ import com.top_logic.basic.config.annotation.Format;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.TagName;
+import com.top_logic.basic.io.StreamUtilities;
+import com.top_logic.basic.io.binary.BinaryData;
+import com.top_logic.basic.io.binary.BinaryDataFactory;
 import com.top_logic.basic.sql.DBHelper;
 import com.top_logic.basic.sql.DBType;
 import com.top_logic.basic.sql.PooledConnection;
 import com.top_logic.dob.MOAttribute;
 import com.top_logic.dob.MetaObject;
+import com.top_logic.dob.attr.AbstractBinaryAttribute;
+import com.top_logic.dob.attr.storage.BinaryColumnsStorage;
 import com.top_logic.dob.meta.BasicTypes;
 import com.top_logic.dob.meta.MOClass;
 import com.top_logic.dob.meta.MOReference;
 import com.top_logic.dob.meta.MOReference.DeletionPolicy;
 import com.top_logic.dob.meta.MOReference.ReferencePart;
 import com.top_logic.dob.meta.MORepository;
+import com.top_logic.dob.meta.MOStructure;
 import com.top_logic.dob.sql.DBAttribute;
 import com.top_logic.knowledge.service.Revision;
 import com.top_logic.knowledge.service.db2.AbstractFlexDataManager;
 import com.top_logic.knowledge.service.db2.DBKnowledgeAssociation;
 import com.top_logic.knowledge.service.db2.PersistentObject;
+import com.top_logic.knowledge.service.db2.SerializingTransformer;
+import com.top_logic.knowledge.service.encryption.data.EncryptedValuesCodec;
 import com.top_logic.knowledge.service.migration.MigrationContext;
 import com.top_logic.knowledge.service.migration.MigrationProcessor;
 import com.top_logic.knowledge.service.migration.processors.MoveFlexBinaryDataProcessor;
@@ -72,17 +82,25 @@ import com.top_logic.util.TLContext;
  * <li>Every reference to a duplicate (the links of link tables and the foreign key columns of other
  * tables) is redirected to the survivor, in all revisions. An object that referenced the survivor
  * and a duplicate in the same reference, references the survivor once.</li>
- * <li>A value of a duplicate (a primitive attribute stored in the generic attribute table, the
- * rows of a table storing attribute values such as multilingual texts, the links of a reference) is
- * taken over by the survivor, if the survivor has no value in that attribute. The survivor has the
- * value from the revision on in which the duplicate got it, at the earliest after the last revision
- * in which the survivor had a value of its own. All other values of the survivor stay.</li>
+ * <li>A value of a duplicate (a primitive or binary attribute stored in one of the
+ * {@link Util#getFlexTables(PooledConnection) generic attribute tables}, the rows of a table storing
+ * attribute values such as multilingual texts, the links of a reference) is taken over by the
+ * survivor, if the survivor has no value in that attribute. The survivor has the value from the
+ * revision on in which the duplicate got it, at the earliest after the last revision in which the
+ * survivor had a value of its own. All other values of the survivor stay. The same holds for each of
+ * the values an application with encrypted attribute values stores together in one binary value.</li>
  * <li>The duplicate is deleted with all its revisions, its values and its links.</li>
  * </ul>
  *
  * <p>
  * An object lacking the value of a key attribute is not merged. Objects of different branches are
  * never merged. Each merge is logged. A database without duplicates is not changed.
+ * </p>
+ *
+ * <p>
+ * Encrypted attribute values are read and written with the key of the application. If they are
+ * needed for a merge or for a key and cannot be decrypted, this is reported as error and no objects
+ * are merged.
  * </p>
  *
  * <p>
@@ -101,6 +119,7 @@ import com.top_logic.util.TLContext;
  * &lt;align-indexes tables="MyTable"/&gt;</code>
  * </pre>
  *
+ * @see EncryptedValuesCodec Access to encrypted attribute values.
  * @see RemoveDuplicatesProcessor Removing duplicate links of a link table.
  * @see DeleteObjectsProcessor Deleting the rows of objects.
  */
@@ -149,15 +168,16 @@ public class MergeDuplicateObjectsProcessor
 		 * <p>
 		 * The value of each attribute is read from the column of that name of the
 		 * {@link #getTable() table}, or from the generic attribute table, if the table has no such
-		 * column. The values are compared as they are stored in the column or in a typed data
-		 * column of the generic attribute table: Two objects have the same key, if they have the
+		 * column. The value of an application with encrypted attribute values is decrypted. The
+		 * values are compared as they are stored in the column or in a typed data column of the
+		 * generic attribute table: Two objects have the same key, if they have the
 		 * same value of the same type in each of the attributes. An object without value in one of
 		 * the attributes is not merged.
 		 * </p>
 		 *
 		 * <p>
 		 * An attribute stored as large text or as binary value is no key: It is reported as error
-		 * with its table and type, and no objects of that type are merged.
+		 * with its table and type, and no objects are merged.
 		 * </p>
 		 */
 		@Name(KEY_ATTRIBUTES)
@@ -211,6 +231,8 @@ public class MergeDuplicateObjectsProcessor
 			Merge merge =
 				new Merge(context, log, connection, repository, (MOClass) tableType, getConfig().getKeyAttributes());
 			Util util = context.getSQLUtils();
+			List<TypeGroups> plan = new ArrayList<>();
+			boolean valid = true;
 			for (QualifiedTypeName typeName : getConfig().getTypes()) {
 				Type type = util.getTLTypeOrWarn(log, connection, typeName,
 					"Merging duplicate objects in table '" + tableName + "'");
@@ -220,9 +242,21 @@ public class MergeDuplicateObjectsProcessor
 				Set<TLID> types = getConfig().getIncludeSubtypes()
 					? util.getTransitiveSpecializations(connection, type)
 					: Set.of(type.getID());
-				merge.mergeObjects(typeName.getName(), types);
+				TypeGroups groups = merge.groups(typeName.getName(), types);
+				if (groups == null || !merge.checkEncryptedValues(groups)) {
+					valid = false;
+				} else {
+					plan.add(groups);
+				}
 			}
-		} catch (SQLException | MigrationException ex) {
+			if (!valid) {
+				// The reason has been reported, nothing has been changed.
+				return;
+			}
+			for (TypeGroups groups : plan) {
+				merge.mergeObjects(groups);
+			}
+		} catch (SQLException | MigrationException | UnreadableValuesException ex) {
 			log.error("Failed to merge duplicate objects in table '" + tableName + "': " + ex.getMessage(), ex);
 		}
 	}
@@ -249,6 +283,30 @@ public class MergeDuplicateObjectsProcessor
 	 */
 	record StoredObject(long branch, long id, long revCreate) {
 		// Pure value.
+	}
+
+	/**
+	 * The living objects of a configured type by their key.
+	 *
+	 * @param typeName
+	 *        The name of the configured type, for the log.
+	 * @param objects
+	 *        The objects by their key: the branch followed by the value of each key attribute.
+	 */
+	private record TypeGroups(String typeName, Map<List<Object>, List<StoredObject>> objects) {
+		// Pure value.
+	}
+
+	/**
+	 * Failure to decrypt the encrypted attribute values of an object.
+	 */
+	private static final class UnreadableValuesException extends Exception {
+
+		UnreadableValuesException(long id, String reason, Throwable cause) {
+			super("The encrypted attribute values of object " + id + " in table '"
+				+ AbstractFlexDataManager.FLEX_BINARY_DATA_DB_NAME + "' cannot be read: " + reason, cause);
+		}
+
 	}
 
 	/**
@@ -356,11 +414,26 @@ public class MergeDuplicateObjectsProcessor
 
 		private final String _typeColumn;
 
-		private final Referrer _flexData;
+		private final List<Referrer> _flexTables;
 
 		private final List<Reference> _references;
 
 		private final Set<Long> _bags;
+
+		/** The table of binary values, <code>null</code> if the schema does not know it. */
+		private final MOStructure _binaryType;
+
+		/** Whether objects of the table have encrypted attribute values. */
+		private final boolean _hasEncryptedValues;
+
+		/** Access to the encrypted values, created when it is needed first. */
+		private EncryptedValuesCodec _codec;
+
+		/** The key attributes with encrypted values. Their values are not logged. */
+		private final Set<String> _encryptedKeys = new HashSet<>();
+
+		/** The objects already merged into another one. */
+		private final Set<StoredObject> _merged = new HashSet<>();
 
 		Merge(MigrationContext context, Log log, PooledConnection connection, MORepository repository,
 				MOClass table, List<String> keyAttributes) throws SQLException {
@@ -373,13 +446,43 @@ public class MergeDuplicateObjectsProcessor
 			_branchColumn = context.getSQLUtils().branchColumnOrNull();
 			_typeColumn = ((MOReference) table.getAttribute(PersistentObject.TYPE_REF))
 				.getColumn(ReferencePart.name).getDBName();
-			_flexData = new Referrer(AbstractFlexDataManager.FLEX_DATA_DB_NAME,
-				AbstractFlexDataManager.IDENTIFIER_DBNAME, AbstractFlexDataManager.TYPE_DBNAME,
-				AbstractFlexDataManager.ATTRIBUTE_DBNAME);
+			_flexTables = Util.getFlexTables(connection).stream()
+				.map(flexTable -> new Referrer(flexTable,
+					AbstractFlexDataManager.IDENTIFIER_DBNAME, AbstractFlexDataManager.TYPE_DBNAME,
+					AbstractFlexDataManager.ATTRIBUTE_DBNAME))
+				.toList();
 			_references = references(repository);
 			_bags = new HashSet<>();
 			for (TLID bag : context.getSQLUtils().getTLReferenceDefinitionsByBag(connection, true).keySet()) {
 				_bags.add(id(bag));
+			}
+			_binaryType = (MOStructure) repository.getTypeOrNull(AbstractFlexDataManager.FLEX_BINARY_DATA);
+			_hasEncryptedValues = hasEncryptedValues();
+		}
+
+		private boolean hasEncryptedValues() throws SQLException {
+			for (Referrer flexTable : _flexTables) {
+				if (isBinaryTable(flexTable)) {
+					return exists(new Statement()
+						.add("SELECT COUNT(*) FROM " + _sql.tableRef(flexTable.table()) + " WHERE "
+							+ _sql.columnRef(flexTable.typeColumn()) + " = ? AND "
+							+ _sql.columnRef(flexTable.attributeColumn()) + " = ?",
+							_table.getName(), SerializingTransformer.ENCODED_ATTRIBUTE));
+				}
+			}
+			return false;
+		}
+
+		private static boolean isBinaryTable(Referrer flexTable) {
+			return AbstractFlexDataManager.FLEX_BINARY_DATA_DB_NAME.equals(flexTable.table());
+		}
+
+		/**
+		 * Whether the given statement counts at least one row.
+		 */
+		private boolean exists(Statement count) throws SQLException {
+			try (PreparedStatement statement = count.prepare(_connection); ResultSet rows = statement.executeQuery()) {
+				return rows.next() && rows.getLong(1) > 0;
 			}
 		}
 
@@ -439,21 +542,46 @@ public class MergeDuplicateObjectsProcessor
 		}
 
 		/**
-		 * Merges the objects of the given types that share a key.
+		 * Checks that the encrypted values needed for merging the given objects can be read.
 		 *
-		 * @param typeName
-		 *        The name of the configured type, for the log.
-		 * @param types
-		 *        The identifiers of the types whose objects share their keys.
+		 * @return Whether the objects can be merged. The first pair of objects that cannot be merged
+		 *         is reported as error.
 		 */
-		void mergeObjects(String typeName, Set<TLID> types) throws SQLException {
-			Map<List<Object>, List<StoredObject>> groups = groups(typeName, types);
-			if (groups == null) {
-				return;
+		boolean checkEncryptedValues(TypeGroups groups) throws SQLException {
+			if (!_hasEncryptedValues) {
+				return true;
 			}
+			for (List<StoredObject> group : groups.objects().values()) {
+				List<StoredObject> objects = byAge(group);
+				StoredObject survivor = objects.get(0);
+				for (StoredObject duplicate : objects.subList(1, objects.size())) {
+					if (!hasGenericValues(duplicate)) {
+						continue;
+					}
+					try {
+						encryptedValues(survivor);
+						encryptedValues(duplicate);
+					} catch (UnreadableValuesException ex) {
+						_log.error("Object " + duplicate.id() + " of type '" + groups.typeName() + "' in table '"
+							+ _table.getName() + "' cannot be merged into object " + survivor.id() + ": "
+							+ ex.getMessage() + " No objects merged.");
+						return false;
+					}
+				}
+			}
+			return true;
+		}
+
+		/**
+		 * Merges the objects that share a key.
+		 */
+		void mergeObjects(TypeGroups groups) throws SQLException, UnreadableValuesException {
+			String typeName = groups.typeName();
 			int merged = 0;
-			for (Map.Entry<List<Object>, List<StoredObject>> group : groups.entrySet()) {
+			for (Map.Entry<List<Object>, List<StoredObject>> group : groups.objects().entrySet()) {
 				List<StoredObject> objects = byAge(group.getValue());
+				// An object may belong to several of the configured types.
+				objects.removeAll(_merged);
 				if (objects.size() < 2) {
 					continue;
 				}
@@ -464,6 +592,7 @@ public class MergeDuplicateObjectsProcessor
 						+ keyLabel(group.getKey()) + " into object " + survivor.id() + ".");
 				}
 				merge(survivor, duplicates);
+				_merged.addAll(duplicates);
 				merged += duplicates.size();
 			}
 			_log.info("Merged " + merged + " duplicate objects of type '" + typeName + "' in table '"
@@ -482,7 +611,13 @@ public class MergeDuplicateObjectsProcessor
 				if (n > 0) {
 					result.append(", ");
 				}
-				result.append(_keyAttributes.get(n)).append(" '").append(valueLabel(key.get(n + 1))).append("'");
+				String keyAttribute = _keyAttributes.get(n);
+				result.append(keyAttribute);
+				if (_encryptedKeys.contains(keyAttribute)) {
+					result.append(" (encrypted)");
+				} else {
+					result.append(" '").append(valueLabel(key.get(n + 1))).append("'");
+				}
 			}
 			return result.toString();
 		}
@@ -514,10 +649,12 @@ public class MergeDuplicateObjectsProcessor
 		 *
 		 * @param typeName
 		 *        The name of the configured type, for the log.
+		 * @param types
+		 *        The identifiers of the types whose objects share their keys.
 		 * @return <code>null</code>, if a key attribute cannot be compared. The attribute is reported
 		 *         as error.
 		 */
-		private Map<List<Object>, List<StoredObject>> groups(String typeName, Set<TLID> types) throws SQLException {
+		TypeGroups groups(String typeName, Set<TLID> types) throws SQLException {
 			String table = _sql.tableRef(_table.getDBMapping().getDBName());
 			Statement living = new Statement().add(_sql.columnRef(_typeColumn) + " IN (");
 			boolean first = true;
@@ -546,11 +683,18 @@ public class MergeDuplicateObjectsProcessor
 			}
 
 			for (String keyAttribute : _keyAttributes) {
-				Map<List<Long>, Object> values = keyValues(keyAttribute, table, living);
+				Map<List<Long>, Object> values;
+				try {
+					values = keyValues(keyAttribute, table, living);
+				} catch (UnreadableValuesException ex) {
+					_log.error("Key attribute '" + keyAttribute + "' of type '" + typeName + "' in table '"
+						+ _table.getName() + "' may be stored encrypted: " + ex.getMessage() + " No objects merged.");
+					return null;
+				}
 				if (values == null) {
 					_log.error("Key attribute '" + keyAttribute + "' of type '" + typeName + "' in table '"
 						+ _table.getName() + "' is stored as large text or binary value, which is no key. "
-						+ "No objects of the type merged.");
+						+ "No objects merged.");
 					return null;
 				}
 				keys.entrySet().removeIf(entry -> {
@@ -570,7 +714,7 @@ public class MergeDuplicateObjectsProcessor
 					result.computeIfAbsent(key, x -> new ArrayList<>()).add(object);
 				}
 			}
-			return result;
+			return new TypeGroups(typeName, result);
 		}
 
 		/**
@@ -583,28 +727,29 @@ public class MergeDuplicateObjectsProcessor
 		 *         values are not compared.
 		 */
 		private Map<List<Long>, Object> keyValues(String keyAttribute, String table, Statement living)
-				throws SQLException {
+				throws SQLException, UnreadableValuesException {
 			Statement select = new Statement();
 			MOAttribute keyColumn = _table.getAttributeOrNull(keyAttribute);
+			if (keyColumn instanceof AbstractBinaryAttribute) {
+				return null;
+			}
 			boolean generic = keyColumn == null || keyColumn.getDbMapping().length != 1;
 			if (!generic && isLarge(keyColumn.getDbMapping()[0].getSQLType())) {
 				return null;
 			}
 			if (generic) {
+				for (Referrer flexTable : _flexTables) {
+					if (isBinaryTable(flexTable) && hasValue(flexTable, keyAttribute, table, living)) {
+						return null;
+					}
+				}
 				select.add("SELECT " + branchSelect() + _sql.columnRef(AbstractFlexDataManager.IDENTIFIER_DBNAME) + ", "
 					+ _sql.columnRef(AbstractFlexDataManager.DATA_TYPE_DBNAME) + ", "
 					+ _sql.columnRef(AbstractFlexDataManager.LONG_DATA_DBNAME) + ", "
 					+ _sql.columnRef(AbstractFlexDataManager.DOUBLE_DATA_DBNAME) + ", "
 					+ _sql.columnRef(AbstractFlexDataManager.VARCHAR_DATA_DBNAME)
-					+ " FROM " + _sql.tableRef(AbstractFlexDataManager.FLEX_DATA_DB_NAME)
-					+ " WHERE " + _sql.columnRef(AbstractFlexDataManager.TYPE_DBNAME) + " = ?"
-					+ " AND " + _sql.columnRef(AbstractFlexDataManager.ATTRIBUTE_DBNAME) + " = ?"
-					+ " AND " + _sql.columnRef(BasicTypes.REV_MAX_DB_NAME) + " = ?"
-					+ " AND " + _sql.columnRef(AbstractFlexDataManager.IDENTIFIER_DBNAME) + " IN (SELECT "
-					+ _sql.columnRef(BasicTypes.IDENTIFIER_DB_NAME) + " FROM " + table + " WHERE ",
-					_table.getName(), keyAttribute, CURRENT)
-					.add(living)
-					.add(")");
+					+ " FROM " + _sql.tableRef(AbstractFlexDataManager.FLEX_DATA_DB_NAME) + " WHERE ")
+					.add(currentValues(keyAttribute, table, living));
 			} else {
 				select.add("SELECT " + branchSelect() + _sql.columnRef(BasicTypes.IDENTIFIER_DB_NAME) + ", "
 					+ _sql.columnRef(keyColumn.getDbMapping()[0].getDBName()) + " FROM " + table + " WHERE ")
@@ -626,10 +771,12 @@ public class MergeDuplicateObjectsProcessor
 						List<Object> data = new ArrayList<>();
 						data.add(dataType instanceof Number number ? Byte.valueOf(number.byteValue()) : dataType);
 						boolean hasValue = isValue(dataType);
-						for (int n = 0; n < 3; n++) {
-							Object part = rows.getObject(column++);
+						data.add(rows.getObject(column++) instanceof Number number ? Long.valueOf(number.longValue()) : null);
+						data.add(
+							rows.getObject(column++) instanceof Number number ? Double.valueOf(number.doubleValue()) : null);
+						data.add(rows.getString(column++));
+						for (Object part : data.subList(1, data.size())) {
 							hasValue |= part != null;
-							data.add(part);
 						}
 						// A row with a type that needs data, but without data, is no value.
 						value = hasValue ? data : null;
@@ -641,7 +788,179 @@ public class MergeDuplicateObjectsProcessor
 					}
 				}
 			}
+			if (generic && _hasEncryptedValues && !addEncryptedKeyValues(result, keyAttribute, table, living)) {
+				return null;
+			}
 			return result;
+		}
+
+		/**
+		 * Adds the encrypted current values of the given key attribute to the given values, in the
+		 * representation of the values stored without encryption.
+		 *
+		 * @return Whether the values can be compared. A large text is no key.
+		 */
+		private boolean addEncryptedKeyValues(Map<List<Long>, Object> result, String keyAttribute, String table,
+				Statement living) throws SQLException, UnreadableValuesException {
+			boolean[] comparable = { true };
+			readEncryptedValues(currentValues(SerializingTransformer.ENCODED_ATTRIBUTE, table, living),
+				(branch, id) -> !result.containsKey(Arrays.asList(branch, id)),
+				(branch, id, version) -> {
+					Object value = version.values().get(keyAttribute);
+					if (value == null) {
+						return;
+					}
+					Object[] data = new Object[5];
+					AbstractFlexDataManager.setData(0, data, value, 0, 1, 2, 3, 4);
+					comparable[0] &= !isLarge(data[0]);
+					result.put(Arrays.asList(branch, id), Arrays.asList(data).subList(0, 4));
+					_encryptedKeys.add(keyAttribute);
+				});
+			return comparable[0];
+		}
+
+		/**
+		 * The encrypted attribute values of the given object in all revisions.
+		 */
+		private List<EncryptedValuesMerge.Version> encryptedValues(StoredObject object)
+				throws SQLException, UnreadableValuesException {
+			List<EncryptedValuesMerge.Version> result = new ArrayList<>();
+			readEncryptedValues(encryptedRows(object), (branch, id) -> true, (branch, id, version) -> result.add(version));
+			return result;
+		}
+
+		/**
+		 * The condition selecting the rows with the encrypted values of the given object.
+		 */
+		private Statement encryptedRows(StoredObject object) {
+			return branch(new Statement()
+				.add(_sql.columnRef(AbstractFlexDataManager.TYPE_DBNAME) + " = ? AND "
+					+ _sql.columnRef(AbstractFlexDataManager.IDENTIFIER_DBNAME) + " = ? AND "
+					+ _sql.columnRef(AbstractFlexDataManager.ATTRIBUTE_DBNAME) + " = ?",
+					_table.getName(), object.id(), SerializingTransformer.ENCODED_ATTRIBUTE),
+				object.branch());
+		}
+
+		/** Selection of objects by branch and identifier. */
+		private interface ObjectFilter {
+			boolean accept(long branch, long id);
+		}
+
+		/** Consumer of the encrypted values of an object. */
+		private interface EncryptedValuesConsumer {
+			void accept(long branch, long id, EncryptedValuesMerge.Version version) throws SQLException;
+		}
+
+		/**
+		 * Reads the encrypted values in the rows matching the given condition.
+		 *
+		 * @param filter
+		 *        Decides whether the values of an object are decrypted.
+		 */
+		private void readEncryptedValues(Statement condition, ObjectFilter filter, EncryptedValuesConsumer consumer)
+				throws SQLException, UnreadableValuesException {
+			AbstractBinaryAttribute content = binaryContent();
+			Statement select = new Statement().add("SELECT " + branchSelect()
+				+ _sql.columnRef(AbstractFlexDataManager.IDENTIFIER_DBNAME) + ", "
+				+ _sql.columnRef(BasicTypes.REV_MIN_DB_NAME) + ", " + _sql.columnRef(BasicTypes.REV_MAX_DB_NAME));
+			int offset = _branchColumn == null ? 3 : 4;
+			Map<DBAttribute, Integer> index = new HashMap<>();
+			for (DBAttribute column : content.getDbMapping()) {
+				select.add(", " + _sql.columnRef(column.getDBName()));
+				index.put(column, Integer.valueOf(++offset));
+			}
+			select.add(" FROM " + _sql.tableRef(AbstractFlexDataManager.FLEX_BINARY_DATA_DB_NAME) + " WHERE ")
+				.add(condition);
+			try (PreparedStatement statement = select.prepare(_connection); ResultSet rows = statement.executeQuery()) {
+				while (rows.next()) {
+					int column = 1;
+					long branch = _branchColumn == null ? TLContext.TRUNK_ID : rows.getLong(column++);
+					long id = rows.getLong(column++);
+					if (!filter.accept(branch, id)) {
+						continue;
+					}
+					long revMin = rows.getLong(column++);
+					long revMax = rows.getLong(column);
+					Map<String, Object> values;
+					try {
+						if (_codec == null) {
+							_codec = new EncryptedValuesCodec();
+						}
+						values = _codec.decode(readContent(rows, content, index));
+					} catch (IllegalStateException | IOException ex) {
+						throw new UnreadableValuesException(id, ex.getMessage(), ex);
+					}
+					consumer.accept(branch, id, new EncryptedValuesMerge.Version(revMin, revMax, values));
+				}
+			}
+		}
+
+		/**
+		 * The attribute storing the content in the table of binary values.
+		 */
+		private AbstractBinaryAttribute binaryContent() throws SQLException {
+			if (_binaryType == null) {
+				throw new SQLException("The stored schema does not contain the table '"
+					+ AbstractFlexDataManager.FLEX_BINARY_DATA + "' with the encrypted attribute values.");
+			}
+			return (AbstractBinaryAttribute) _binaryType.getAttributeOrNull(AbstractFlexDataManager.CONTENT);
+		}
+
+		private BinaryData readContent(ResultSet rows, AbstractBinaryAttribute content, Map<DBAttribute, Integer> index)
+				throws SQLException, IOException {
+			BinaryData reference = BinaryColumnsStorage.fetchReference(rows, content, index::get);
+			if (reference != null) {
+				return reference;
+			}
+			DBAttribute data = content.getDataColumn();
+			try (InputStream stream = data == null ? null : _sql.getBinaryStream(rows, index.get(data))) {
+				if (stream == null) {
+					throw new IOException("The row has no content.");
+				}
+				return BinaryDataFactory.createBinaryData(StreamUtilities.readStreamContents(stream));
+			}
+		}
+
+		/**
+		 * Whether the given object has a row in one of the generic attribute tables.
+		 */
+		private boolean hasGenericValues(StoredObject object) throws SQLException {
+			for (Referrer flexTable : _flexTables) {
+				Statement count =
+					new Statement().add("SELECT COUNT(*) FROM " + _sql.tableRef(flexTable.table()) + " WHERE ");
+				if (exists(refersTo(count, flexTable, object))) {
+					return true;
+				}
+			}
+			return false;
+		}
+
+		/**
+		 * The condition selecting the current values of the given attribute of the living objects in
+		 * a generic attribute table.
+		 */
+		private Statement currentValues(String attribute, String table, Statement living) {
+			return new Statement()
+				.add(_sql.columnRef(AbstractFlexDataManager.TYPE_DBNAME) + " = ?"
+					+ " AND " + _sql.columnRef(AbstractFlexDataManager.ATTRIBUTE_DBNAME) + " = ?"
+					+ " AND " + _sql.columnRef(BasicTypes.REV_MAX_DB_NAME) + " = ?"
+					+ " AND " + _sql.columnRef(AbstractFlexDataManager.IDENTIFIER_DBNAME) + " IN (SELECT "
+					+ _sql.columnRef(BasicTypes.IDENTIFIER_DB_NAME) + " FROM " + table + " WHERE ",
+					_table.getName(), attribute, CURRENT)
+				.add(living)
+				.add(")");
+		}
+
+		/**
+		 * Whether one of the living objects has a value of the given attribute in the given generic
+		 * attribute table.
+		 */
+		private boolean hasValue(Referrer flexTable, String attribute, String table, Statement living)
+				throws SQLException {
+			Statement count = new Statement()
+				.add("SELECT COUNT(*) FROM " + _sql.tableRef(flexTable.table()) + " WHERE ")
+				.add(currentValues(attribute, table, living));
+			return exists(count);
 		}
 
 		private static boolean isLarge(DBType columnType) {
@@ -681,13 +1000,15 @@ public class MergeDuplicateObjectsProcessor
 			return _branchColumn == null ? "" : _sql.columnRef(_branchColumn) + ", ";
 		}
 
-		private void merge(StoredObject survivor, List<StoredObject> duplicates) throws SQLException {
+		private void merge(StoredObject survivor, List<StoredObject> duplicates)
+				throws SQLException, UnreadableValuesException {
 			Set<MOClass> changed = new LinkedHashSet<>();
 			for (StoredObject duplicate : duplicates) {
-				takeOver(_flexData, survivor, duplicate);
+				takeOverGenericValues(survivor, duplicate);
 				for (Reference reference : _references) {
 					if (reference.role() == Role.OWNER) {
-						if (takeOver(reference.referrer(), survivor, duplicate)) {
+						Referrer referrer = reference.referrer();
+						if (takeOver(referrer, survivor, duplicate, lastRevisions(referrer, survivor))) {
 							changed.add(reference.owner());
 						}
 					}
@@ -727,24 +1048,111 @@ public class MergeDuplicateObjectsProcessor
 		}
 
 		/**
-		 * Moves the current values of the duplicate to the survivor for each attribute, in which
-		 * the survivor has no current value, and deletes the other values of the duplicate.
+		 * Moves the values of the duplicate in the generic attribute tables to the survivor.
 		 *
-		 * @return Whether rows were changed.
+		 * <p>
+		 * A value of the survivor counts in whichever table and form it is stored: An object may have
+		 * plain values besides its encrypted ones.
+		 * </p>
 		 */
-		private boolean takeOver(Referrer referrer, StoredObject survivor, StoredObject duplicate)
-				throws SQLException {
-			String table = _sql.tableRef(referrer.table());
-			String revMax = _sql.columnRef(BasicTypes.REV_MAX_DB_NAME);
-			String revMin = _sql.columnRef(BasicTypes.REV_MIN_DB_NAME);
-			String attribute = referrer.attributeColumn() == null ? null : _sql.columnRef(referrer.attributeColumn());
+		private void takeOverGenericValues(StoredObject survivor, StoredObject duplicate)
+				throws SQLException, UnreadableValuesException {
+			if (!hasGenericValues(duplicate)) {
+				return;
+			}
+			Map<Object, Long> lastRevisions = new HashMap<>();
+			for (Referrer flexTable : _flexTables) {
+				lastRevisions(flexTable, survivor).forEach((attribute, last) -> {
+					if (!isEncryptedValues(flexTable, attribute)) {
+						lastRevisions.merge(attribute, last, Math::max);
+					}
+				});
+			}
+			List<EncryptedValuesMerge.Version> survivorValues = List.of();
+			List<EncryptedValuesMerge.Version> duplicateValues = List.of();
+			if (_hasEncryptedValues) {
+				survivorValues = encryptedValues(survivor);
+				duplicateValues = encryptedValues(duplicate);
+				for (EncryptedValuesMerge.Version version : survivorValues) {
+					for (String attribute : version.values().keySet()) {
+						lastRevisions.merge(attribute, Long.valueOf(version.revMax()), Math::max);
+					}
+				}
+			}
 
-			// The last revision of the values of the survivor by attribute.
-			Map<Object, Long> survivorValues = new HashMap<>();
+			for (Referrer flexTable : _flexTables) {
+				takeOver(flexTable, survivor, duplicate, lastRevisions);
+			}
+
+			EncryptedValuesMerge plan = EncryptedValuesMerge.plan(survivorValues, duplicateValues, lastRevisions);
+			for (EncryptedValuesMerge.Version version : plan.getDeletions()) {
+				new Statement()
+					.add("DELETE FROM " + _sql.tableRef(AbstractFlexDataManager.FLEX_BINARY_DATA_DB_NAME) + " WHERE ")
+					.add(encryptedRows(survivor))
+					.add(" AND " + _sql.columnRef(BasicTypes.REV_MAX_DB_NAME) + " = ?", version.revMax())
+					.update(_connection);
+			}
+			for (EncryptedValuesMerge.Version version : plan.getInsertions()) {
+				insertEncryptedValues(survivor, version);
+			}
+			if (!plan.getAttributes().isEmpty()) {
+				_log.info("Took over the encrypted values of object " + duplicate.id() + " in the attributes "
+					+ plan.getAttributes() + ".");
+			}
+		}
+
+		/**
+		 * Whether the given attribute of the given table holds the encrypted values of an object.
+		 */
+		private static boolean isEncryptedValues(Referrer referrer, Object attribute) {
+			return isBinaryTable(referrer) && SerializingTransformer.ENCODED_ATTRIBUTE.equals(attribute);
+		}
+
+		private void insertEncryptedValues(StoredObject object, EncryptedValuesMerge.Version version)
+				throws SQLException {
+			AbstractBinaryAttribute content = binaryContent();
+			DBAttribute[] contentColumns = content.getDbMapping();
+			Object[] contentValues = BinaryColumnsStorage.columnValues(content, _codec.encode(version.values()));
+
+			List<Object> keys = new ArrayList<>();
+			if (_branchColumn != null) {
+				keys.add(object.branch());
+			}
+			keys.addAll(List.of(object.id(), _table.getName(), SerializingTransformer.ENCODED_ATTRIBUTE,
+				version.revMin(), version.revMax()));
+			StringBuilder sql = new StringBuilder("INSERT INTO "
+				+ _sql.tableRef(AbstractFlexDataManager.FLEX_BINARY_DATA_DB_NAME) + " (" + branchSelect()
+				+ _sql.columnRef(AbstractFlexDataManager.IDENTIFIER_DBNAME) + ", "
+				+ _sql.columnRef(AbstractFlexDataManager.TYPE_DBNAME) + ", "
+				+ _sql.columnRef(AbstractFlexDataManager.ATTRIBUTE_DBNAME) + ", "
+				+ _sql.columnRef(BasicTypes.REV_MIN_DB_NAME) + ", " + _sql.columnRef(BasicTypes.REV_MAX_DB_NAME));
+			for (DBAttribute column : contentColumns) {
+				sql.append(", ").append(_sql.columnRef(column.getDBName()));
+			}
+			sql.append(") VALUES (?").append(", ?".repeat(keys.size() + contentColumns.length - 1)).append(")");
+			try (PreparedStatement statement = _connection.prepareStatement(sql.toString())) {
+				int index = 1;
+				for (Object key : keys) {
+					statement.setObject(index++, key);
+				}
+				for (int n = 0; n < contentColumns.length; n++) {
+					_sql.setFromJava(statement, contentValues[n], index++, contentColumns[n].getSQLType());
+				}
+				statement.executeUpdate();
+			}
+		}
+
+		/**
+		 * The last revision in which the given object has a value in the given table by attribute.
+		 */
+		private Map<Object, Long> lastRevisions(Referrer referrer, StoredObject object) throws SQLException {
+			String attribute = referrer.attributeColumn() == null ? null : _sql.columnRef(referrer.attributeColumn());
+			Map<Object, Long> result = new HashMap<>();
 			Statement last = new Statement()
-				.add("SELECT " + (attribute == null ? "" : attribute + ", ") + "MAX(" + revMax + ") FROM " + table
+				.add("SELECT " + (attribute == null ? "" : attribute + ", ") + "MAX("
+					+ _sql.columnRef(BasicTypes.REV_MAX_DB_NAME) + ") FROM " + _sql.tableRef(referrer.table())
 					+ " WHERE ");
-			refersTo(last, referrer, survivor);
+			refersTo(last, referrer, object);
 			if (attribute != null) {
 				last.add(" GROUP BY " + attribute);
 			}
@@ -754,10 +1162,28 @@ public class MergeDuplicateObjectsProcessor
 					Object key = attribute == null ? "" : rows.getObject(column++);
 					long max = rows.getLong(column);
 					if (!rows.wasNull()) {
-						survivorValues.put(key, Long.valueOf(max));
+						result.put(key, Long.valueOf(max));
 					}
 				}
 			}
+			return result;
+		}
+
+		/**
+		 * Moves the current values of the duplicate to the survivor for each attribute, in which
+		 * the survivor has no current value, and deletes the other values of the duplicate.
+		 *
+		 * @param survivorValues
+		 *        The last revision of the values of the survivor by attribute. The attributes taken
+		 *        over are added.
+		 * @return Whether rows were changed.
+		 */
+		private boolean takeOver(Referrer referrer, StoredObject survivor, StoredObject duplicate,
+				Map<Object, Long> survivorValues) throws SQLException {
+			String table = _sql.tableRef(referrer.table());
+			String revMax = _sql.columnRef(BasicTypes.REV_MAX_DB_NAME);
+			String revMin = _sql.columnRef(BasicTypes.REV_MIN_DB_NAME);
+			String attribute = referrer.attributeColumn() == null ? null : _sql.columnRef(referrer.attributeColumn());
 
 			List<Object> attributes = new ArrayList<>();
 			if (attribute == null) {
@@ -776,7 +1202,7 @@ public class MergeDuplicateObjectsProcessor
 			int changed = 0;
 			for (Object key : attributes) {
 				Long survivorMax = survivorValues.get(key);
-				if (CURRENT.equals(survivorMax)) {
+				if (CURRENT.equals(survivorMax) || isEncryptedValues(referrer, key)) {
 					continue;
 				}
 				Statement update = new Statement()
@@ -791,6 +1217,7 @@ public class MergeDuplicateObjectsProcessor
 					update.add(" AND " + attribute + " = ?", key);
 				}
 				changed += update.update(_connection);
+				survivorValues.put(key, CURRENT);
 			}
 
 			Statement delete = new Statement().add("DELETE FROM " + table + " WHERE ");

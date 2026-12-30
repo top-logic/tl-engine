@@ -179,6 +179,11 @@ public class SQLDumper implements EventWriter {
 		
 		@Override
 		public void write(RowValue row) {
+			if (AbstractFlexDataManager.FLEX_BINARY_DATA.equals(row.getTable().getName())) {
+				// The values are inserted with their objects. A dump may contain the rows of the
+				// table in addition.
+				return;
+			}
 			Row rowObject = new Row(row.getTable(), _log);
 			rowObject.init(-1, row.getValues());
 			enterCurrent(rowObject);

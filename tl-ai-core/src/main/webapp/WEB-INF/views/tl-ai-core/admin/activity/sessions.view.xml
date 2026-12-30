@@ -70,7 +70,7 @@
 						/>
 						<column
 							attribute="runCount"
-							width="90"
+							width="125"
 						/>
 						<column
 							attribute="errorCount"
@@ -102,11 +102,6 @@
 							attribute="subject"
 							visible="false"
 							width="160"
-						/>
-						<column
-							attribute="status"
-							visible="false"
-							width="110"
 						/>
 						<column
 							attribute="createdAt"
@@ -341,7 +336,7 @@
 										width="320"
 									/>
 								</columns>
-								<rows>if($session == null, [], $session.referers(`tl.ai.execution:AgentExecution#session`))</rows>
+								<rows>if($session == null, [], $session.get(`tl.ai.execution:AgentSession#executions`))</rows>
 								<export download-name="#('Runs of the session'@en, 'Läufe der Sitzung'@de)"/>
 								<on-activate class="com.top_logic.layout.view.command.GenericViewCommand"
 									image="css:bi bi-play-circle"

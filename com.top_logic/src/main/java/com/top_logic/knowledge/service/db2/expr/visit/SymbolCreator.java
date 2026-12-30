@@ -219,7 +219,7 @@ public class SymbolCreator implements QueryVisitor<Symbol, Symbol, Symbol, Symbo
 		Symbol sourceSymbol = expr.getSource().visitSetExpr(this, arg);
 		Expression mapping = expr.getMapping();
 		Symbol symbol = mapping.visit(this, sourceSymbol);
-		symbol = makeDefinition(mapping, symbol);
+		symbol = makeDefinition(mapping, symbol, sourceSymbol);
 		return setSymbol(expr, symbol);
 	}
 
@@ -392,7 +392,7 @@ public class SymbolCreator implements QueryVisitor<Symbol, Symbol, Symbol, Symbo
 		for (Expression subExr : expressions) {
 			Symbol entrySymbol = subExr.visit(this, contextSymbol);
 			if (entrySymbol == null) {
-				entrySymbol = makeDefinition(subExr, entrySymbol);
+				entrySymbol = makeDefinition(subExr, entrySymbol, NO_SYMBOL);
 				
 				if (localDefinitions == null) {
 					localDefinitions = new ArrayList<>();
@@ -440,9 +440,9 @@ public class SymbolCreator implements QueryVisitor<Symbol, Symbol, Symbol, Symbo
 	}
 
 	
-	private static Symbol makeDefinition(Expression expr, Symbol intrinsicSymbol) {
+	private static Symbol makeDefinition(Expression expr, Symbol intrinsicSymbol, Symbol contextSymbol) {
 		if (intrinsicSymbol == null) {
-			Symbol definitionSymbol = new PrimitiveSymbol(expr);
+			Symbol definitionSymbol = new PrimitiveSymbol(expr, contextSymbol);
 			expr.setSymbol(definitionSymbol);
 			return definitionSymbol;
 		} else {

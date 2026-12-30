@@ -272,8 +272,7 @@ public class TypeGrants {
 
 	/**
 	 * The given operations of the type, completed by the operations applying to the given
-	 * singletons only: the built-in operations in their order, followed by the declared ones ordered
-	 * by their names.
+	 * singletons only, in the order {@link ApplicableOperations#ORDER}.
 	 */
 	private static List<BoundCommandGroup> columns(List<BoundCommandGroup> typeOperations, ModelAccessRights rights,
 			List<TLObject> singletons) {
@@ -284,15 +283,8 @@ public class TypeGrants {
 		for (TLObject singleton : singletons) {
 			applying.addAll(rights.getObjectOperations(singleton).getOperations());
 		}
-		List<BoundCommandGroup> result = new ArrayList<>();
-		for (BoundCommandGroup builtIn : ApplicableOperations.BUILT_IN) {
-			if (applying.remove(builtIn)) {
-				result.add(builtIn);
-			}
-		}
-		List<BoundCommandGroup> declared = new ArrayList<>(applying);
-		declared.sort(Comparator.comparing(BoundCommandGroup::getID));
-		result.addAll(declared);
+		List<BoundCommandGroup> result = new ArrayList<>(applying);
+		result.sort(ApplicableOperations.ORDER);
 		return Collections.unmodifiableList(result);
 	}
 
@@ -365,8 +357,8 @@ public class TypeGrants {
 	}
 
 	/**
-	 * The operations applying to a type that it decides itself: the built-in operations in their
-	 * order, followed by the declared ones ordered by their names.
+	 * The operations applying to a type that it decides itself, in the order
+	 * {@link ApplicableOperations#ORDER}.
 	 *
 	 * @param accessParent
 	 *        The access parent of the type, <code>null</code> when it decides for itself. The
@@ -377,20 +369,11 @@ public class TypeGrants {
 	private static List<BoundCommandGroup> operations(ApplicableOperations applicable,
 			AccessParentFunction accessParent) {
 		List<BoundCommandGroup> result = new ArrayList<>();
-		for (BoundCommandGroup builtIn : ApplicableOperations.BUILT_IN) {
-			if (applicable.appliesTo(builtIn) && AccessParentFunction.decidesItself(accessParent, builtIn)) {
-				result.add(builtIn);
-			}
-		}
-		List<BoundCommandGroup> declared = new ArrayList<>();
 		for (BoundCommandGroup operation : applicable.getOperations()) {
-			if (!ApplicableOperations.isBuiltIn(operation)
-				&& AccessParentFunction.decidesItself(accessParent, operation)) {
-				declared.add(operation);
+			if (AccessParentFunction.decidesItself(accessParent, operation)) {
+				result.add(operation);
 			}
 		}
-		declared.sort(Comparator.comparing(BoundCommandGroup::getID));
-		result.addAll(declared);
 		return Collections.unmodifiableList(result);
 	}
 

@@ -374,12 +374,7 @@ public abstract class AbstractLinkTableMigrationTest extends BasicTestCase {
 		BufferingProtocol log = new BufferingProtocol();
 		PooledConnection connection = pool().borrowWriteConnection();
 		try {
-			MigrationContext context = new MigrationContext(log, connection) {
-				@Override
-				public MORepository getPersistentRepository() {
-					return types();
-				}
-			};
+			MigrationContext context = new MigrationContext(log, connection);
 			processor.doMigration(context, log, connection);
 			if (after != null) {
 				after.run(context, log, connection);

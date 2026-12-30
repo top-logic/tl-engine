@@ -596,6 +596,19 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey EFFECTIVE_ACCESS_NO_OBJECT;
 
 	/**
+	 * @en Listed are the roles the account holds on objects of the type "{0}", its specializations
+	 *     included. Choose one of the objects to see which operations the account may perform on it
+	 *     and why.
+	 */
+	public static ResKey1 EFFECTIVE_ACCESS_NO_OBJECT_OF_TYPE__TYPE;
+
+	/**
+	 * @en Listed are all roles the account holds on any object, not only on objects of the module
+	 *     "{0}". Choose a type of the module to see only the roles on its objects.
+	 */
+	public static ResKey1 EFFECTIVE_ACCESS_NO_TYPE_OF_MODULE__MODULE;
+
+	/**
 	 * @en "{0}" is an administrator and may perform every operation on every object, whatever roles
 	 *     the account holds.
 	 */

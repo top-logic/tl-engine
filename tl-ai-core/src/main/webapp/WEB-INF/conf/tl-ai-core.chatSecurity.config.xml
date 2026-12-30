@@ -16,7 +16,7 @@
 	  1. The technical role "AiChatOwner", held by nobody globally, means "this conversation, this
 	     memory, this document an agent wrote for you, or this file you gave to an agent, is yours".
 	  2. Role rules of type "reference" derive it per object from the object's own "owner". A
-	     session without an owner - one of a background job or a schedule - has no holder, so only
+	     session without an owner - one of a run without an account - has no holder, so only
 	     administrators and code in a system context see it.
 	  3. The security configuration grants the role Read and Write on a session and on a memory.
 	     Read on a session is what opens it in a chat window and shows its history; Write is what
@@ -61,8 +61,10 @@
 	the owner could hand the object over to another account. The same holds for what belongs to a
 	conversation (AgentSession#files, #documents, #screenshots, #archivedPages): it becomes readable
 	for the readers of the conversation, and the parts are deleted with it, so an account that only
-	reads such an object must not take it into a conversation of its own. It holds for the expiry of a
-	file as well, and the two attributes of its upload address (uploadSecretHash, uploadExpiresAt) are
+	reads such an object must not take it into a conversation of its own. It holds for the runs and the
+	plan of a conversation (AgentSession#executions, #tasks) and the questions and turns of a run
+	(AgentExecution#interactions, #turns), which take their rights from the object they belong to. It
+	holds for the expiry of a file as well, and the two attributes of its upload address (uploadSecretHash, uploadExpiresAt) are
 	neither read nor written by any role.
 
 	What an account consumed (UsageRecord) is no part of a conversation and belongs to nobody who
@@ -234,6 +236,18 @@
 						<grant operation="Write"/>
 					</part>
 					<part name="tl.ai.execution:AgentSession#archivedPages">
+						<grant operation="Write"/>
+					</part>
+					<part name="tl.ai.execution:AgentSession#executions">
+						<grant operation="Write"/>
+					</part>
+					<part name="tl.ai.execution:AgentSession#tasks">
+						<grant operation="Write"/>
+					</part>
+					<part name="tl.ai.execution:AgentExecution#interactions">
+						<grant operation="Write"/>
+					</part>
+					<part name="tl.ai.execution:AgentExecution#turns">
 						<grant operation="Write"/>
 					</part>
 					<part name="tl.ai.execution:UserMemory#owner">

@@ -12,7 +12,6 @@ import com.top_logic.basic.db.sql.SQLExpression;
 import com.top_logic.knowledge.search.AllOf;
 import com.top_logic.knowledge.search.AnyOf;
 import com.top_logic.knowledge.search.CrossProduct;
-import com.top_logic.knowledge.search.ExpressionVisitor;
 import com.top_logic.knowledge.search.Filter;
 import com.top_logic.knowledge.search.Intersection;
 import com.top_logic.knowledge.search.MapTo;
@@ -34,9 +33,9 @@ class WhereBuilder implements SetExpressionVisitor<SQLExpression, Void> {
 
 	private static final Void none = null;
 
-	private ExpressionVisitor<SQLExpression, Void> _expressionEvaluator;
+	private ExpressionEvaluator _expressionEvaluator;
 
-	public void initExpressionEvaluator(ExpressionVisitor<SQLExpression, Void> expressionEvaluator) {
+	public void initExpressionEvaluator(ExpressionEvaluator expressionEvaluator) {
 		_expressionEvaluator = expressionEvaluator;
 	}
 
@@ -54,7 +53,7 @@ class WhereBuilder implements SetExpressionVisitor<SQLExpression, Void> {
 	public SQLExpression visitFilter(Filter expr, Void arg) {
 		SQLExpression innerWhere = expr.getSource().visitSetExpr(this, arg);
 
-		SQLExpression filterWhere = expr.getFilter().visit(_expressionEvaluator, none);
+		SQLExpression filterWhere = _expressionEvaluator.evaluateCondition(expr.getFilter());
 		return and(innerWhere, filterWhere);
 	}
 

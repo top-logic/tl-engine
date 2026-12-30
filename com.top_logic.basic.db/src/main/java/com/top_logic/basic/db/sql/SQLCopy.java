@@ -109,6 +109,11 @@ public class SQLCopy implements SQLVisitor<SQLPart, Void> {
 	}
 
 	@Override
+	public SQLPart visitSQLExists(SQLExists sql, Void arg) {
+		return exists(copy(sql.getSelect(), arg));
+	}
+
+	@Override
 	public SQLPart visitSQLTuple(SQLTuple sql, Void arg) {
 		return tuple(copy(sql.getExpressions(), arg));
 	}

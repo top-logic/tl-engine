@@ -93,6 +93,23 @@ public sealed interface StreamEvent {
 	record ToolCallEnd(int contentIndex) implements StreamEvent { /**/ }
 
 	/**
+	 * What the provider has counted so far of a response that is still being streamed.
+	 *
+	 * <p>Optional: only sent by a provider whose API states counts before the end of the response. A
+	 * later event replaces an earlier one. {@link MessageComplete#usage()} is the final count; a
+	 * response that is cut off never gets there, and this is all that is known of its usage.</p>
+	 *
+	 * @param usage the token usage up to now
+	 */
+	record UsageReported(TokenUsage usage) implements StreamEvent {
+
+		/** */
+		public UsageReported {
+			Objects.requireNonNull(usage, "Usage must not be null.");
+		}
+	}
+
+	/**
 	 * The complete response message, emitted once when the stream finishes successfully.
 	 *
 	 * <p>Contains the fully accumulated content parts and token usage.</p>

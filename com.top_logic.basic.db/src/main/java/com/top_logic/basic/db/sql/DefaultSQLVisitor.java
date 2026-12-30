@@ -64,6 +64,11 @@ public class DefaultSQLVisitor<R, A> implements SQLVisitor<R, A> {
 	}
 
 	@Override
+	public R visitSQLExists(SQLExists sql, A arg) {
+		return visitSQLExpression(sql, arg);
+	}
+
+	@Override
 	public R visitSQLTuple(SQLTuple sql, A arg) {
 		return visitSQLExpression(sql, arg);
 	}

@@ -67,6 +67,7 @@ import com.top_logic.knowledge.search.SetLiteral;
 import com.top_logic.knowledge.search.SetParameter;
 import com.top_logic.knowledge.search.Substraction;
 import com.top_logic.knowledge.search.SumFunction;
+import com.top_logic.knowledge.search.TypeCheck;
 import com.top_logic.knowledge.search.UnaryOperation;
 import com.top_logic.knowledge.search.Union;
 import com.top_logic.knowledge.service.db2.expr.transform.ExpressionCompileProtocol;
@@ -142,8 +143,11 @@ public class ConcreteTypeComputation
 		Set<MetaObject> contextTypes = descendContext(expr, evaluationTypes);
 		Set<MetaObject> concreteTrueTypes = getConcreteSubtypes(expr, expr.getDeclaredType());
 		expr.setConcreteTrueTypes(concreteTrueTypes);
-		Set<MetaObject> concreteMatchTypes = CollectionUtil.intersection(contextTypes, concreteTrueTypes);
 		expr.setConcreteTypes(BOOLEAN);
+		if (!expr.isContextCheck()) {
+			return contextTypes;
+		}
+		Set<MetaObject> concreteMatchTypes = CollectionUtil.intersection(contextTypes, concreteTrueTypes);
 		return concreteMatchTypes;
 	}
 
@@ -153,13 +157,16 @@ public class ConcreteTypeComputation
 		MetaObject declaredType = expr.getDeclaredType();
 		Set<MetaObject> concreteTrueType = Collections.singleton(declaredType);
 		expr.setConcreteTrueTypes(concreteTrueType);
+		expr.setConcreteTypes(BOOLEAN);
+		if (!expr.isContextCheck()) {
+			return contextTypes;
+		}
 		Set<MetaObject> concreteMatchTypes;
 		if (contextTypes.contains(declaredType)) {
 			concreteMatchTypes = concreteTrueType;
 		} else {
 			concreteMatchTypes = Collections.emptySet();
 		}
-		expr.setConcreteTypes(BOOLEAN);
 		return concreteMatchTypes;
 	}
 
@@ -206,7 +213,7 @@ public class ConcreteTypeComputation
 				Expression negatedExpr = expr.getExpr();
 				Set<MetaObject> excludedTypes = negatedExpr.visit(this, evaluationTypes);
 				Set<MetaObject> potentialTrueTypes =
-					(negatedExpr instanceof InstanceOf || negatedExpr instanceof HasType) ?
+					(negatedExpr instanceof TypeCheck check && check.isContextCheck()) ?
 						CollectionUtil.difference(evaluationTypes, excludedTypes) :
 						evaluationTypes;
 				expr.setConcreteTypes(BOOLEAN);

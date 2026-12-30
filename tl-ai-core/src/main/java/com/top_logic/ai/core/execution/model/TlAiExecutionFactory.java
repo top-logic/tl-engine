@@ -54,14 +54,6 @@ public class TlAiExecutionFactory extends com.top_logic.element.meta.kbbased.Abs
 	public static final String CHAT_SESSION_KIND_CLASSIFIER = SessionKind.CHAT_CLASSIFIER;
 
 	/**
-	 * Name of the classifier <code>SCHEDULED</code> in enumeration <code>SessionKind</code>.
-	 * 
-	 * @deprecated Use {@link SessionKind#SCHEDULED_CLASSIFIER}.
-	 */
-	@Deprecated
-	public static final String SCHEDULED_SESSION_KIND_CLASSIFIER = SessionKind.SCHEDULED_CLASSIFIER;
-
-	/**
 	 * Name of the classifier <code>SCRIPT</code> in enumeration <code>SessionKind</code>.
 	 * 
 	 * @deprecated Use {@link SessionKind#SCRIPT_CLASSIFIER}.
@@ -444,6 +436,13 @@ public class TlAiExecutionFactory extends com.top_logic.element.meta.kbbased.Abs
 	}
 
 	/**
+	 * Lookup {@link AgentSession#EXECUTIONS_ATTR} of {@link AgentSession}.
+	 */
+	public static com.top_logic.model.TLReference getExecutionsAgentSessionAttr() {
+		return (com.top_logic.model.TLReference) getAgentSessionType().getPart(AgentSession.EXECUTIONS_ATTR);
+	}
+
+	/**
 	 * Lookup {@link AgentSession#FILES_ATTR} of {@link AgentSession}.
 	 */
 	public static com.top_logic.model.TLReference getFilesAgentSessionAttr() {
@@ -521,17 +520,17 @@ public class TlAiExecutionFactory extends com.top_logic.element.meta.kbbased.Abs
 	}
 
 	/**
-	 * Lookup {@link AgentSession#STATUS_ATTR} of {@link AgentSession}.
-	 */
-	public static com.top_logic.model.TLProperty getStatusAgentSessionAttr() {
-		return (com.top_logic.model.TLProperty) getAgentSessionType().getPart(AgentSession.STATUS_ATTR);
-	}
-
-	/**
 	 * Lookup {@link AgentSession#SUBJECT_ATTR} of {@link AgentSession}.
 	 */
 	public static com.top_logic.model.TLReference getSubjectAgentSessionAttr() {
 		return (com.top_logic.model.TLReference) getAgentSessionType().getPart(AgentSession.SUBJECT_ATTR);
+	}
+
+	/**
+	 * Lookup {@link AgentSession#TASKS_ATTR} of {@link AgentSession}.
+	 */
+	public static com.top_logic.model.TLReference getTasksAgentSessionAttr() {
+		return (com.top_logic.model.TLReference) getAgentSessionType().getPart(AgentSession.TASKS_ATTR);
 	}
 
 	/**
@@ -654,6 +653,13 @@ public class TlAiExecutionFactory extends com.top_logic.element.meta.kbbased.Abs
 	}
 
 	/**
+	 * Lookup {@link AgentExecution#INTERACTIONS_ATTR} of {@link AgentExecution}.
+	 */
+	public static com.top_logic.model.TLReference getInteractionsAgentExecutionAttr() {
+		return (com.top_logic.model.TLReference) getAgentExecutionType().getPart(AgentExecution.INTERACTIONS_ATTR);
+	}
+
+	/**
 	 * Lookup {@link AgentExecution#MODEL_ATTR} of {@link AgentExecution}.
 	 */
 	public static com.top_logic.model.TLProperty getModelAgentExecutionAttr() {
@@ -749,6 +755,13 @@ public class TlAiExecutionFactory extends com.top_logic.element.meta.kbbased.Abs
 	 */
 	public static com.top_logic.model.TLProperty getTranscriptHtmlAgentExecutionAttr() {
 		return (com.top_logic.model.TLProperty) getAgentExecutionType().getPart(AgentExecution.TRANSCRIPT_HTML_ATTR);
+	}
+
+	/**
+	 * Lookup {@link AgentExecution#TURNS_ATTR} of {@link AgentExecution}.
+	 */
+	public static com.top_logic.model.TLReference getTurnsAgentExecutionAttr() {
+		return (com.top_logic.model.TLReference) getAgentExecutionType().getPart(AgentExecution.TURNS_ATTR);
 	}
 
 	/**
@@ -1437,16 +1450,6 @@ public class TlAiExecutionFactory extends com.top_logic.element.meta.kbbased.Abs
 	@Deprecated
 	public static com.top_logic.model.TLClassifier getCHATSessionKindClassifier() {
 		return SessionKind.chatClassifier();
-	}
-
-	/**
-	 * Lookup classifier <code>SCHEDULED</code> of enumeration <code>SessionKind</code>.
-	 * 
-	 * @deprecated Use {@link SessionKind#scheduledClassifier()}.
-	 */
-	@Deprecated
-	public static com.top_logic.model.TLClassifier getSCHEDULEDSessionKindClassifier() {
-		return SessionKind.scheduledClassifier();
 	}
 
 	/**

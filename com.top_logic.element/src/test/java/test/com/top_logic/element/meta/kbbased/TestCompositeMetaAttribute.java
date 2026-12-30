@@ -19,6 +19,7 @@ import test.com.top_logic.element.structured.model.ANode;
 import test.com.top_logic.element.structured.model.CContent;
 import test.com.top_logic.element.structured.model.CNode;
 import test.com.top_logic.element.structured.model.Part;
+import test.com.top_logic.element.structured.model.PreloadTest;
 import test.com.top_logic.element.structured.model.TestTypesFactory;
 import test.com.top_logic.knowledge.KBSetup;
 
@@ -304,6 +305,10 @@ public class TestCompositeMetaAttribute extends BasicTestCase {
 			assertEquals(set(p1, p3), compositeSet1);
 			assertFalse(compositeSet1.remove(p2));
 			assertEquals(set(p1, p3), compositeSet1);
+			assertTrue(compositeSet1.remove(p3));
+			assertEquals(set(p1), compositeSet1);
+			assertTrue(compositeSet1.add(p3));
+			assertEquals(set(p1, p3), compositeSet1);
 			assertFalse(compositeSet1.add(p1));
 			assertEquals(set(p1, p3), compositeSet1);
 			tx.commit();
@@ -333,6 +338,34 @@ public class TestCompositeMetaAttribute extends BasicTestCase {
 		assertFalse(p3.tValid());
 		assertTrue(p2.tValid());
 		assertTrue(p4.tValid());
+	}
+
+	/** The container column alone identifies the parts, there is no column for the reference. */
+	public void testCompositeSetWithoutReferenceColumn() {
+		TestTypesFactory factory = TestTypesFactory.getInstance();
+		PreloadTest first;
+		PreloadTest second;
+		PreloadTest p1;
+		PreloadTest p2;
+		try (Transaction tx = kb().beginTransaction(com.top_logic.knowledge.service.I18NConstants.NO_COMMIT_MESSAGE)) {
+			first = factory.createPreloadTest();
+			second = factory.createPreloadTest();
+			p1 = factory.createPreloadTest();
+			p2 = factory.createPreloadTest();
+			first.setCompositeSet(set(p1, p2));
+			tx.commit();
+		}
+
+		try (Transaction tx = kb().beginTransaction(com.top_logic.knowledge.service.I18NConstants.NO_COMMIT_MESSAGE)) {
+			Set<PreloadTest> parts = first.getCompositeSetModifiable();
+			assertTrue(parts.remove(p1));
+			assertFalse(parts.remove(p1));
+			assertEquals(set(p2), parts);
+			assertTrue(second.getCompositeSetModifiable().add(p1));
+			tx.commit();
+		}
+		assertEquals(set(p2), first.getCompositeSet());
+		assertEquals(set(p1), second.getCompositeSet());
 	}
 
 	public void testTwoCompositeSetStoredInTarget() {

@@ -130,17 +130,17 @@ public class TestChatSessionAccessPolicy extends BasicTestCase {
 
 	/** The runs of a session, as the chat list of the demo asks for them. */
 	private static final String EXECUTIONS_OF =
-		"s -> $s.referers(`tl.ai.execution:AgentExecution#session`)";
+		"s -> $s.get(`tl.ai.execution:AgentSession#executions`)";
 
 	/** The plan of a session. */
-	private static final String TASKS_OF = "s -> $s.referers(`tl.ai.execution:AgentTask#session`)";
+	private static final String TASKS_OF = "s -> $s.get(`tl.ai.execution:AgentSession#tasks`)";
 
 	/** The questions a run asked. */
 	private static final String INTERACTIONS_OF =
-		"e -> $e.referers(`tl.ai.execution:InteractionRequest#execution`)";
+		"e -> $e.get(`tl.ai.execution:AgentExecution#interactions`)";
 
 	/** The turns of a run. */
-	private static final String TURNS_OF = "e -> $e.referers(`tl.ai.execution:Turn#execution`)";
+	private static final String TURNS_OF = "e -> $e.get(`tl.ai.execution:AgentExecution#turns`)";
 
 	/** The documents of a session, as the document list of the shipped chat page asks for them. */
 	private static final String DOCUMENTS_OF = "s -> $s.get(`tl.ai.execution:AgentSession#documents`)";
@@ -650,7 +650,8 @@ public class TestChatSessionAccessPolicy extends BasicTestCase {
 		assertTrue(rights(reader).canWrite(own));
 
 		for (String attribute : List.of(AgentSession.FILES_ATTR, AgentSession.DOCUMENTS_ATTR,
-			AgentSession.SCREENSHOTS_ATTR, AgentSession.ARCHIVED_PAGES_ATTR)) {
+			AgentSession.SCREENSHOTS_ATTR, AgentSession.ARCHIVED_PAGES_ATTR, AgentSession.EXECUTIONS_ATTR,
+			AgentSession.TASKS_ATTR)) {
 			TLStructuredTypePart part = own.tType().getPart(attribute);
 			assertTrue(attribute, rights(reader).canRead(own, part));
 			assertFalse(attribute, rights(reader).canWrite(own, part));
@@ -663,6 +664,64 @@ public class TestChatSessionAccessPolicy extends BasicTestCase {
 
 		AgentExecutionStore.getInstance().deleteSession(own);
 		AgentExecutionStore.getInstance().deleteSession(chat);
+	}
+
+	/**
+	 * An account with the right to write its own conversation, or even one of another account, cannot
+	 * move a run, a task, a question or a turn from one to the other, whichever side it changes.
+	 */
+	public void testPartsCannotBeMovedToAnotherConversation() {
+		Person taker = TestPerson.createPerson("chat-policy-mover");
+		AgentExecutionStore store = AgentExecutionStore.getInstance();
+		AgentSession own = store.createSession(SessionKind.CHAT, taker, "own");
+		AgentExecution ownRun = store.beginExecution(own, "chat-policy-own-run", "agent", null, null, null);
+		AgentSession chat = sharedChat(taker, taker);
+		AgentExecution run = store.beginExecution(chat, "chat-policy-shared-run", "agent", null, null, null);
+		store.syncTasks(chat, List.of(
+			new TaskState("1", "a step", null, null, TaskStore.STATUS_PENDING, null, List.of(), 1)), 1, null);
+		store.createInteraction(run, InteractionType.QUESTION, "chat-policy-shared-question", "A question", "Which?",
+			null);
+		store.writeTurns(run, List.of(PersistedTurn.create().setId("chat-policy-shared-turn").setTurnNumber(1)));
+		HistoryUtils.updateSessionRevision();
+		AgentTask task = store.tasksOf(chat).get(0);
+		InteractionRequest question = run.getInteractions().iterator().next();
+		Turn turn = store.turnsOf(run).get(0);
+
+		// The runs and tasks the account can read, but not those of a stranger.
+		for (TLObject part : List.of(run, task, question, turn)) {
+			assertTrue(rights(taker).canRead(part));
+			assertFalse(rights(stranger).canRead(part));
+		}
+		for (String attribute : List.of(AgentExecution.INTERACTIONS_ATTR, AgentExecution.TURNS_ATTR)) {
+			TLStructuredTypePart part = ownRun.tType().getPart(attribute);
+			assertTrue(attribute, rights(taker).canRead(ownRun, part));
+			assertFalse(attribute, rights(taker).canWrite(ownRun, part));
+			assertFalse("Not the owner either: " + attribute, rights(owner).canWrite(run, part));
+		}
+
+		assertNotMovable(taker, own, AgentSession.EXECUTIONS_ATTR, List.of(ReadFilter.idOf(run)));
+		assertNotMovable(taker, own, AgentSession.TASKS_ATTR, List.of(ReadFilter.idOf(task)));
+		assertNotMovable(taker, ownRun, AgentExecution.INTERACTIONS_ATTR, List.of(ReadFilter.idOf(question)));
+		assertNotMovable(taker, ownRun, AgentExecution.TURNS_ATTR, List.of(ReadFilter.idOf(turn)));
+		assertNotMovable(taker, run, AgentExecution.SESSION_ATTR, ReadFilter.idOf(own));
+		assertNotMovable(taker, task, AgentTask.SESSION_ATTR, ReadFilter.idOf(own));
+		assertNotMovable(taker, question, InteractionRequest.EXECUTION_ATTR, ReadFilter.idOf(ownRun));
+		assertNotMovable(taker, turn, Turn.EXECUTION_ATTR, ReadFilter.idOf(ownRun));
+
+		assertEquals(chat, run.getSession());
+		assertEquals(chat, task.getSession());
+		assertEquals(run, question.getExecution());
+		assertEquals(run, turn.getExecution());
+		assertEquals(Set.of(ownRun), own.getExecutions());
+		store.deleteSession(own);
+		store.deleteSession(chat);
+	}
+
+	private static void assertNotMovable(Person account, TLObject object, String attribute, Object value) {
+		ToolResult result = callAs(account,
+			context -> new ObjectEditTool().updateObject(ReadFilter.idOf(object), Map.of(attribute, value), context));
+		assertTrue(attribute + ": " + result.text(), result.failed());
+		HistoryUtils.updateSessionRevision();
 	}
 
 	private static void assertUploadAddressHidden(Person account, AgentFile file) {

@@ -15,11 +15,7 @@
 					<table name="Screenshot"/>
 				</annotations>
 				<attributes>
-					<!--
-						The unguessable handle the reference /screenshot/{id} names this object by.
-						Generic (flex) storage on purpose: the attribute was added to a type that
-						already shipped, and a flex attribute needs no table migration.
-					-->
+					<!-- The unguessable handle the reference /screenshot/{id} names this object by. -->
 					<property name="id"
 						mandatory="true"
 						type="tl.core:String"

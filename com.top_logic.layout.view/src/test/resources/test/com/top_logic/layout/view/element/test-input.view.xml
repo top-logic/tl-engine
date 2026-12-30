@@ -300,6 +300,26 @@
 					/>
 				</on-submit>
 			</value-input>
+			<value-input
+				inputs="term"
+				label-expr="$term"
+				value="flag"
+			>
+				<label>
+					<en>Search term</en>
+				</label>
+			</value-input>
+			<value-input
+				inputs="term"
+				label-expr="$term"
+				label-position="placeholder"
+				value="flag"
+			/>
+			<value-input
+				label-expr="all(`tl.model:TLModule`).filter(m -> $m.get(`tl.model:TLModule#name`) == 'test.input.created').size() == 0 ? 'none' : 'created'"
+				observed-types="tl.model:TLModule"
+				value="term"
+			/>
 		</children>
 	</panel>
 </view>

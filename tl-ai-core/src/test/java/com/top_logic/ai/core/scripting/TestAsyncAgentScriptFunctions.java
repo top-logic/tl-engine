@@ -300,7 +300,7 @@ public class TestAsyncAgentScriptFunctions extends BasicTestCase {
 		ExecutionHandle handle = new ExecutionHandle();
 		handle.set(execution);
 		CancellationToken token = new CancellationToken();
-		CancelSignalObserver observer = new CancelSignalObserver(handle, token);
+		CancelSignalObserver observer = new CancelSignalObserver(handle, token, session);
 
 		Instant now = Instant.now();
 		// No cancel requested yet: a turn boundary leaves the token untouched.
@@ -328,7 +328,7 @@ public class TestAsyncAgentScriptFunctions extends BasicTestCase {
 		ExecutionHandle handle = new ExecutionHandle();
 		handle.set(execution);
 		CancellationToken token = new CancellationToken();
-		CancelSignalObserver observer = new CancelSignalObserver(handle, token);
+		CancelSignalObserver observer = new CancelSignalObserver(handle, token, session);
 
 		Instant now = Instant.now();
 		try {
@@ -380,7 +380,7 @@ public class TestAsyncAgentScriptFunctions extends BasicTestCase {
 			// every thread.
 			int runs = SchedulerService.getInstance().getConfig().getCorePoolSize() + 2;
 			for (int i = 0; i < runs; i++) {
-				CancelSignalObserver observer = new CancelSignalObserver(handle, new CancellationToken());
+				CancelSignalObserver observer = new CancelSignalObserver(handle, new CancellationToken(), session);
 				observers.add(observer);
 				observer.onEvent(new AgentEvent.RunStarted("run-busy-writer", 0, Instant.now(), "test-model"));
 			}

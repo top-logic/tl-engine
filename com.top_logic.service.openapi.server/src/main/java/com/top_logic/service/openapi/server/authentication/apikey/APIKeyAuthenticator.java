@@ -102,9 +102,12 @@ public class APIKeyAuthenticator implements Authenticator {
 			throws AuthenticationFailure {
 		String apikey = switch (_location) {
 			case COOKIE -> {
-				for (Cookie cookie: req.getCookies()) {
-					if (_parameterName.equals(cookie.getName())) {
-						yield cookie.getValue();
+				Cookie[] cookies = req.getCookies();
+				if (cookies != null) {
+					for (Cookie cookie : cookies) {
+						if (_parameterName.equals(cookie.getName())) {
+							yield cookie.getValue();
+						}
 					}
 				}
 				throw new AuthenticationFailure(I18NConstants.AUTH_FAILED_NO_COOKIE__PARAMETER.fill(_parameterName));

@@ -27,6 +27,16 @@ function genId(): string {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
 }
 
+/** Tool arguments arrive as a JSON string; a tool that sends something else keeps it as text. */
+export function parseToolInput(argsJson: string | undefined): unknown {
+  if (argsJson == null) return ''
+  try {
+    return JSON.parse(argsJson)
+  } catch {
+    return argsJson
+  }
+}
+
 export type ChatAction =
   | { type: 'ADD_USER'; id: string; text: string; edited?: boolean; files?: MessageFile[] }
   /** The files of a message as the server stored them; one known as missing stays so. */
@@ -39,7 +49,11 @@ export type ChatAction =
   | { type: 'FINALIZE_TEXT'; id: string }
   | { type: 'RESUME_TEXT'; id: string }
   | { type: 'ADD_TOOL'; toolUseId: string; name: string; input: unknown; depth?: number }
-  | { type: 'UPDATE_TOOL'; toolUseId: string; status: ToolCallStatus; durationMs?: number }
+  /**
+   * How a call went. `name` is the tool's: with it, a call that ended without having started - refused,
+   * or stopped before its turn - is added, as the recorded turn holds it.
+   */
+  | { type: 'UPDATE_TOOL'; toolUseId: string; status: ToolCallStatus; durationMs?: number; name?: string }
   /** What a run reported at its end: the tokens it consumed, and its cost when it was priced. */
   | { type: 'SET_RUN_TOTALS'; runId: string; usage?: TokenUsage; cost?: number; currency?: string }
   | { type: 'ADD_TOOL_RESULT'; toolUseId: string; output: string; isError?: boolean }
@@ -220,12 +234,32 @@ export function chatReducer(messages: ChatMessage[], action: ChatAction): ChatMe
       }
       return [...messages, msg]
     }
-    case 'UPDATE_TOOL':
+    case 'UPDATE_TOOL': {
+      const started = messages.some((m) => m.type === 'tool_call' && m.toolUseId === action.toolUseId)
+      if (!started && action.name) {
+        // What it was called with is known only when it was put to the user.
+        const asked = messages.find(
+          (m): m is ApprovalRequest => m.type === 'approval_request' && m.toolCallId === action.toolUseId,
+        )
+        const msg: ToolCall = {
+          type: 'tool_call',
+          id: genId(),
+          toolUseId: action.toolUseId,
+          name: action.name,
+          input: parseToolInput(asked?.argsJson),
+          status: action.status,
+          durationMs: action.durationMs,
+          depth: 0,
+          timestamp: Date.now(),
+        }
+        return [...messages, msg]
+      }
       return messages.map((m) =>
         m.type === 'tool_call' && m.toolUseId === action.toolUseId
           ? { ...m, status: action.status, durationMs: action.durationMs }
           : m,
       )
+    }
     case 'ADD_TOOL_RESULT': {
       const msg: ToolResult = {
         type: 'tool_result',

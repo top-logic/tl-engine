@@ -293,7 +293,7 @@ public class KnowledgeBaseTestScenarioImpl implements KnowledgeBaseTestScenario,
 		return result;
 	}
 
-	static MOReference newReferenceById(String name, MetaObject targetType, boolean monomorphic,
+	public static MOReference newReferenceById(String name, MetaObject targetType, boolean monomorphic,
 			HistoryType historyType, boolean branchGlobal) {
 		MOReference result = KIReference.referenceById(name, targetType);
 		result.setMonomorphic(monomorphic);

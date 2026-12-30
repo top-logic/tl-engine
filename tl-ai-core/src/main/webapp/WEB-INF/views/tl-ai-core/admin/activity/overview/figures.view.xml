@@ -166,7 +166,7 @@
 						<text
 							input="figures"
 							tone="helper"
-							value="#('of {0} runs'@en, 'von {0} Läufen'@de).fill($figures['runs'])"
+							value="#('Runs in total: {0}'@en, 'Läufe insgesamt: {0}'@de).fill($figures['runs'])"
 							variant="label"
 						/>
 					</stack>

@@ -18,7 +18,9 @@
 	the account field: the bypasses that apply to the account (administrator, restricted user) and to
 	the type of the object (without access control, internal), the object deciding for an object
 	delegating to an access parent, and whether the sources of the roles are available from the
-	security storage of the access manager.
+	security storage of the access manager. Without an object, they tell which role assignments are
+	listed: those on the objects of the selected class, or on any object while a module or nothing is
+	selected.
 	
 	With an object, the access panel shows two tables, one above the other: the decision for every
 	operation applying to the object - allowed or not, the granting roles (the admitting roles the
@@ -49,8 +51,8 @@
 			inputs="account, object, reload"
 		/>
 		<derived-channel name="info"
-			expr="effectiveAccessInfo($account, $explanation)"
-			inputs="account, explanation"
+			expr="effectiveAccessInfo($account, $explanation, $selection)"
+			inputs="account, explanation, selection"
 		/>
 	</channels>
 	<adaptive-detail id="main"
@@ -98,15 +100,19 @@
 					personalization-key="effective-access-types"
 					selection="selection"
 				>
-					<root>`tl.model:TLModule`</root>
-					<children><![CDATA[if($node == `tl.model:TLModule`,
-	all(`tl.model:TLModule`).sort(comparator(m -> $m.get(`tl.model:TLNamedPart#name`))),
+					<!--
+						The model itself, which is no node of the tree. A class would be one: it is listed below
+						its module, and the tree would start over there without end.
+					-->
+					<root>all(`tl.model:TLModel`).firstElement()</root>
+					<children><![CDATA[if($node.instanceOf(`tl.model:TLModel`),
+	$node.get(`tl.model:TLModel#modules`).sort(comparator(m -> $m.get(`tl.model:TLNamedPart#name`))),
 	if($node.instanceOf(`tl.model:TLModule`),
 		$node.get(`tl.model:TLScope#types`)
 			.filter(t -> $t.instanceOf(`tl.model:TLClass`))
 			.sort(comparator(t -> $t.get(`tl.model:TLNamedPart#name`))),
 		list()))]]></children>
-					<parents><![CDATA[if($node.instanceOf(`tl.model:TLClass`), $node.get(`tl.model:TLType#module`), if($node.instanceOf(`tl.model:TLModule`), `tl.model:TLModule`, null))]]></parents>
+					<parents><![CDATA[if($node.instanceOf(`tl.model:TLClass`), $node.get(`tl.model:TLType#module`), if($node.instanceOf(`tl.model:TLModule`), $node.get(`tl.model:TLModule#model`), null))]]></parents>
 					<columns>
 						<computed-column name="type"
 							type="tl.model:TLModelPart"

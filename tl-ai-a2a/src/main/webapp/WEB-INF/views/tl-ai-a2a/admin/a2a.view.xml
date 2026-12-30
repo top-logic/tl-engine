@@ -156,7 +156,7 @@
 			agent = $c.get(`tl.ai.a2a:ServedContext#agent`);
 			peer = $c.get(`tl.ai.a2a:ServedContext#peer`);
 			caller = $c.get(`tl.ai.a2a:ServedContext#caller`);
-			runs = $s.referers(`tl.ai.execution:AgentExecution#session`)
+			runs = $s.get(`tl.ai.execution:AgentSession#executions`)
 			.indexBy(e -> $e.get(`tl.ai.execution:AgentExecution#runId`));
 			tasks = $c.referers(`tl.ai.a2a:ServedTask#context`)
 			.filter(r -> !isEmpty($r.get(`tl.ai.a2a:ServedTask#task`)))
@@ -446,7 +446,7 @@
 										</computed-column>
 									</columns>
 									<rows><![CDATA[{
-	turns = isEmpty($task["run"]) ? list() : $task["run"].referers(`tl.ai.execution:Turn#execution`)
+	turns = isEmpty($task["run"]) ? list() : $task["run"].get(`tl.ai.execution:AgentExecution#turns`)
 		.sort(comparator(t -> $t.get(`tl.ai.execution:Turn#turnNumber`)));
 	cut = s -> isEmpty($s) ? $s : (length($s) > 1000 ? subString($s, 0, 1000) + "…" : $s);
 	$turns

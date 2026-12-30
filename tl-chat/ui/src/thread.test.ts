@@ -430,6 +430,31 @@ describe('a running turn', () => {
     expect(summary).not.toContain(de.runSteps(1))
   })
 
+  /** The refused call is the step of the turn, not everything around it. */
+  it('counts a refused call as one step', () => {
+    const html = render(
+      build([
+        ...THINKING,
+        {
+          type: 'ADD_APPROVAL',
+          approvalRequestId: 'ap1',
+          toolCallId: 'tc1',
+          toolName: 'createObject',
+          argsJson: '{}',
+          displayReason: 'Creates data.',
+        },
+        { type: 'RESOLVE_APPROVAL', approvalRequestId: 'ap1', outcome: 'REJECTED' },
+        { type: 'UPDATE_TOOL', toolUseId: 'tc1', status: 'error', name: 'createObject' },
+        { type: 'ADD_TOOL_RESULT', toolUseId: 'tc1', output: 'User denied.', isError: true },
+        { type: 'APPEND_THINKING', delta: 'Refused.' },
+        { type: 'ADD_ASSISTANT', id: 'a2', text: 'Nothing was created.', isStreaming: false },
+        { type: 'END_RUN', runId: 'r1' },
+      ]),
+      false,
+    )
+    expect(html).toContain(labels.runSteps(1))
+  })
+
   /**
    * The defect of this change: the guard rolled the turn back, the model answered anyway, and the
    * thread showed the answer alone. The notice belongs in the turn, under its steps, so the reader

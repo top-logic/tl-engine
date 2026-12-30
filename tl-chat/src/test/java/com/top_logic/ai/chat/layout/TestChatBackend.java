@@ -7,6 +7,7 @@ package com.top_logic.ai.chat.layout;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.Callable;
@@ -35,6 +36,9 @@ import com.top_logic.ai.chat.history.ChatHistoryService;
 import com.top_logic.ai.tool.api.CancellationToken;
 import com.top_logic.ai.tool.api.registry.ToolRegistryService;
 import com.top_logic.base.context.TLSubSessionContext;
+import com.top_logic.basic.Logger.LogEntry;
+import com.top_logic.basic.logging.Level;
+import com.top_logic.basic.tools.CollectingLogListener;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.wrap.person.Person;
@@ -50,6 +54,7 @@ import com.top_logic.ai.core.agent.event.AgentEventListener;
 import com.top_logic.ai.core.cost.Money;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
 import com.top_logic.ai.core.execution.RunFailure;
+import com.top_logic.ai.core.execution.ScriptDeletion;
 import com.top_logic.ai.core.execution.model.AgentExecution;
 import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.ai.core.message.ContentPart;
@@ -266,6 +271,46 @@ public class TestChatBackend extends BasicTestCase {
 		assertNull("A stop is no error: " + run.getError(), run.getError());
 		assertEquals("The run did not stop at its cancel marker.", "CANCELLED",
 			onlyExecution().getStatus().getName());
+	}
+
+	/**
+	 * The conversation is deleted past the store while the backend works: the backend is stopped, what
+	 * it still reports is no error, and the chat is dropped.
+	 */
+	public void testDeletionReachesTheBackend() throws Exception {
+		CountDownLatch working = new CountDownLatch(1);
+		CountDownLatch deleted = new CountDownLatch(1);
+		AtomicBoolean stopped = new AtomicBoolean();
+		claim((turn, sink, cancel) -> {
+			String runId = start(sink);
+			working.countDown();
+			assertTrue("The chat was not deleted.", deleted.await(TIMEOUT_SECONDS, TimeUnit.SECONDS));
+			sink.onEvent(new AgentEvent.TurnCompleted(runId, 1, Instant.now(), USAGE, List.of()));
+			sink.onEvent(new AgentEvent.TurnStarted(runId, 2, Instant.now()));
+			stopped.set(cancel.isCancelled());
+			sink.onEvent(new AgentEvent.TurnCompleted(runId, 2, Instant.now(), USAGE, List.of()));
+			complete(sink, runId, cancel.isCancelled() ? StopReason.ABORTED : StopReason.COMPLETE);
+			return "Partial";
+		});
+
+		CollectingLogListener log =
+			new CollectingLogListener(EnumSet.of(Level.WARN, Level.ERROR, Level.FATAL), true);
+		ChatProcessor.AIProcessingState run;
+		try {
+			ChatProcessor.SendResult sent = sendOnly("Take your time.");
+			run = _runtime.run(sent.getTaskId());
+			assertTrue("The backend did not start.", working.await(TIMEOUT_SECONDS, TimeUnit.SECONDS));
+			ScriptDeletion.delete(_session);
+			deleted.countDown();
+			run._backgroundTask.get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+		} finally {
+			log.deactivate();
+		}
+
+		assertTrue("The backend was not stopped.", stopped.get());
+		assertNull("A deletion is no error: " + run.getError(), run.getError());
+		assertEquals(List.of(), log.getLogEntries().stream().map(LogEntry::getMessage).toList());
+		assertNull("The chat is still in memory.", ConversationRuntimes.find(_sessionId));
 	}
 
 	/**

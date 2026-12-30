@@ -213,16 +213,32 @@ test('data-grid: Spalten und Karten aus Tokens', () => {
   assert.doesNotMatch(ohne, /#[0-9a-f]{3,8}\b/i);
 });
 
-test('data-grid: mit Zeilen teilen sich die Spalten die Breite und rollen erst unter size-12, wie ohne Zeilen', () => {
-  for (const sel of ['.tl-data-grid__heads', '.tl-data-grid__row']) {
+test('data-grid: mit Zeilen teilen sich Köpfe und Zellen aller Zeilen die Spalten eines Rasters', () => {
+  const rows = regel(DATA_GRID, '.tl-data-grid__rows');
+  assert.match(rows, /display:\s*grid/);
+  assert.match(rows, /align-content:\s*start/, 'die Zeilen strecken sich nicht über die Höhe des Rollbereichs');
+  assert.doesNotMatch(rows, /column-gap|[^-]gap:/, 'der Abstand der Spalten ist eine Spur der inline gesetzten Vorlage');
+  for (const sel of ['.tl-data-grid__heads', '.tl-data-grid__row', '.tl-data-grid__cells']) {
     const r = regel(DATA_GRID, sel);
-    assert.match(r, /width:\s*fit-content/, `${sel}: fit-content, nicht max-content (Sichtprüfung #30666)`);
-    assert.match(r, /min-width:\s*100%/, `${sel}: mindestens die Breite des Rollbereichs`);
-    assert.doesNotMatch(r, /max-content/, `${sel}: max-content setzte jede Spalte auf size-13`);
+    assert.match(r, /grid-template-columns:\s*subgrid/, `${sel}: die Spalten des gemeinsamen Rasters`);
+    assert.match(r, /grid-column:\s*1 \/ -1/, `${sel}: über alle Spalten`);
   }
-  for (const sel of ['.tl-data-grid__heads', '.tl-data-grid__cells'])
-    assert.match(regel(DATA_GRID, sel), /grid-auto-columns:\s*minmax\(var\(--tl-size-12\), var\(--tl-size-13\)\)/,
-      `${sel}: dieselben Spaltengrenzen, damit Köpfe und Zellen übereinander stehen`);
+  assert.match(regel(DATA_GRID, '.tl-data-grid__row-header'), /grid-column:\s*1 \/ -1/);
+});
+
+test('data-grid: eine eigene Breite gilt genau, ohne die Grenzen der übrigen Spalten', () => {
+  for (const sel of ['.tl-data-grid__column--fixed', '.tl-data-grid__column--content']) {
+    const r = regel(DATA_GRID, sel);
+    assert.match(r, /flex:\s*none/, sel);
+    assert.match(r, /min-width:\s*0/, sel);
+    assert.match(r, /max-width:\s*none/, sel);
+  }
+});
+
+test('data-grid: verborgene Beschriftungen liegen im Rollbereich', () => {
+  for (const sel of ['.tl-data-grid__column', '.tl-data-grid__rows'])
+    assert.match(regel(DATA_GRID, sel), /position:\s*relative/, sel);
+  assert.ok(namedInContract(vertrag('data-grid'), 'tl-visually-hidden'));
 });
 
 test('data-grid: die Rollbereiche halten den Ring einer fokussierten Karte im Sichtfeld', () => {

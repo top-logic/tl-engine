@@ -147,7 +147,7 @@ public final class AgentRunner {
 			ConversationMemory memory, ToolContext context, AgentEventListener listener,
 			ToolRegistry sessionRegistry, ConversationLog log, AgentSession session,
 			AgentExecution parentExecution, AgentFactory.RunOverrides overrides, AgentSession continued) {
-		try (CancelSignalObserver cancelObserver = observeCancelMarker(context)) {
+		try (CancelSignalObserver cancelObserver = observeCancelMarker(context, session)) {
 			RunRecording recording = RunRecording.open(agentName, session, parentExecution,
 				context.executionHandle(), log, withObserver(listener, cancelObserver));
 
@@ -232,7 +232,7 @@ public final class AgentRunner {
 		// which agent the run serves. Published as plain data for the run's tools to read.
 		context.executionHandle().setAgentName(agentName);
 
-		try (CancelSignalObserver cancelObserver = observeCancelMarker(context)) {
+		try (CancelSignalObserver cancelObserver = observeCancelMarker(context, session)) {
 			RunRecording recording = RunRecording.open(agentName, session, parentExecution,
 				context.executionHandle(), log, withObserver(listener, cancelObserver));
 
@@ -282,10 +282,10 @@ public final class AgentRunner {
 
 	/**
 	 * The observer that cancels the token of the run when the cancel marker of its execution is
-	 * set.
+	 * set, or its session is deleted.
 	 */
-	private static CancelSignalObserver observeCancelMarker(ToolContext context) {
-		return new CancelSignalObserver(context.executionHandle(), context.cancellationToken());
+	private static CancelSignalObserver observeCancelMarker(ToolContext context, AgentSession session) {
+		return new CancelSignalObserver(context.executionHandle(), context.cancellationToken(), session);
 	}
 
 	/** The listener of the caller, followed by the observer of the run's cancel marker. */

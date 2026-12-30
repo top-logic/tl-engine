@@ -35,16 +35,21 @@ import com.top_logic.layout.react.window.WindowEntry;
  *
  * <p>
  * Reusing it is only correct for the same view rendered in the same language, with the same formats
- * and time zone, for the same user,
- * which is what this record establishes: a different view path, or a view file that {@link ViewLoader} has re-read
- * after an edit, yields a different {@link ViewElement} instance and hence a rebuild - and so does a
- * language the tree was not built in, because a control resolves its labels when it is created. That
- * a language change costs the tab its transient view state is the point at which the two interests
- * part: the labels the user came for are worth more than a scroll position. A tree is never reused
- * for a different user: a login applies to the window it happens in and keeps the session, so the
- * window's tree, built for the previous user, must be replaced however the login reached the window.
- * Kept in the browser tab's {@link SubSessionContext}, which dies together with the window registry
- * when {@link com.top_logic.layout.view.login.PendingSessionAction a logout} replaces the session.
+ * and time zone, for the same user, which is what this record establishes: a different view path,
+ * or a view file that {@link ViewLoader} has re-read after an edit, yields a different
+ * {@link ViewElement} instance and hence a rebuild - and so does a language the tree was not built
+ * in, because a control resolves its labels when it is created. That a language change costs the
+ * tab its transient view state is the point at which the two interests part: the labels the user
+ * came for are worth more than a scroll position. A tree is never reused for a different user: a
+ * login applies to the window it happens in and keeps the session, so the window's tree, built for
+ * the previous user, must be replaced however the login reached the window. Kept in the browser
+ * tab's {@link SubSessionContext}, which dies together with the window registry when
+ * {@link com.top_logic.layout.view.login.PendingSessionAction a logout} replaces the session.
+ * </p>
+ *
+ * <p>
+ * A tree that no longer matches is replaced - unless it still holds unsaved changes the user has not
+ * decided about, see {@link #unsavedChangesLost(boolean, Person, DialogManager)}.
  * </p>
  *
  * @param viewPath
@@ -56,11 +61,6 @@ import com.top_logic.layout.react.window.WindowEntry;
  * @param settings
  *        The language the tree resolved its labels in, with the formats and the time zone it displays
  *        numbers and dates in.
- * <p>
- * A tree that no longer matches is replaced - unless it still holds unsaved changes the user has not
- * decided about, see {@link #unsavedChangesLost(boolean, Person, DialogManager)}.
- * </p>
- *
  * @param user
  *        The user the tree was built for, see {@link TLSubSessionContext#getPerson()}.
  * @param dirtyChannel
@@ -117,10 +117,12 @@ public record RenderedView(String viewPath, ViewElement source, RegionalSettings
 	 * user is to be asked about them first.
 	 *
 	 * <p>
-	 * Called for a tree that does not {@link #matches(String, ViewElement, RegionalSettings, Person) match}
-	 * the request but is still valid: another view file is requested, the view file was edited in
-	 * the meantime, or the language, the formats or the time zone changed. Such a tree is replaced only once the user has decided
-	 * about its unsaved changes - those of its forms and those of the dialogs open in the window.
+	 * Called for a tree that does not
+	 * {@link #matches(String, ViewElement, RegionalSettings, Person) match} the request but is
+	 * still valid: another view file is requested, the view file was edited in the meantime, or the
+	 * language, the formats or the time zone changed. Such a tree is replaced only once the user
+	 * has decided about its unsaved changes - those of its forms and those of the dialogs open in
+	 * the window.
 	 * </p>
 	 *
 	 * <p>

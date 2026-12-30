@@ -12,6 +12,7 @@ import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -44,9 +45,12 @@ import com.top_logic.basic.config.misc.TypedConfigUtil;
 import com.top_logic.basic.html.SafeHTML;
 import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.basic.thread.ThreadContextManager;
+import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.dsa.util.MimeTypes;
 import com.top_logic.knowledge.service.HistoryUtils;
+import com.top_logic.knowledge.service.KBUtils;
+import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonManager;
 import com.top_logic.layout.ContentHandlersRegistry;
 import com.top_logic.layout.UpdateWriter;
@@ -70,6 +74,7 @@ import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.ChannelRef;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.command.CommandCliqueService;
+import com.top_logic.layout.view.command.LanguageCommands;
 import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.layout.view.table.ColumnProviderService;
 import com.top_logic.mig.html.layout.ComponentName;
@@ -276,6 +281,38 @@ public class TestReactViewComponentValidation extends BasicTestCase {
 		window().requestRebuild();
 		validate();
 		assertNotSame(replaced, root());
+	}
+
+	/** A language command in the view switches the classic window and builds the tree anew. */
+	public void testLanguageCommandInTheView() throws Exception {
+		_agent.makeVisible();
+		validate();
+		render();
+		ReactControl replaced = root();
+		TLSubSessionContext subSession = TLContextManager.getSubSession();
+		// As the application registers the sub-session of a classic window.
+		subSession.getSessionContext().setIfAbsent(window().getWindowId(), subSession);
+		Locale former = subSession.getCurrentLocale();
+		Locale target = ResourcesModule.getInstance().getSupportedLocales().stream()
+			.filter(locale -> !locale.getLanguage().equals(former.getLanguage()))
+			.findFirst()
+			.orElseThrow();
+		Person account = subSession.getPerson();
+		Locale accountLanguage = account.getLanguage();
+		int events = window().getQueue().pendingEventCount();
+		try {
+			ReactControl content = (ReactControl) replaced.scriptingChildren().iterator().next();
+			LanguageCommands.applyLanguage(content.getReactContext(), target);
+
+			assertEquals(target.getLanguage(), subSession.getCurrentLocale().getLanguage());
+			assertEquals("The classic page is loaded again.", events + 1, window().getQueue().pendingEventCount());
+			validate();
+			assertNotSame(replaced, root());
+			assertTrue(replaced.isDisposed());
+		} finally {
+			KBUtils.inTransaction(() -> account.setLanguage(accountLanguage));
+			subSession.getSessionContext().removeSubSession(_layoutContext.getWindowId().getWindowName());
+		}
 	}
 
 	/** A form with unsaved changes. */

@@ -96,20 +96,31 @@ public interface TLSessionContext extends SessionContext {
 	 * <p>
 	 * This is the {@link PersonManager#getAccountLocale(Person) own language} of the user's
 	 * account. A user without an own language gets the {@link #getRequestLocale() language the
-	 * client asks for}, or the default language of the application, if there is none.
+	 * client asks for}, or the default language of the application, if there is none. The country of
+	 * the account, which decides on the formats of numbers and dates, applies in either case.
+	 * </p>
+	 *
+	 * <p>
+	 * The anonymous account is shared by all visitors, so neither its language nor its country is the
+	 * choice of any of them: the locale of the request applies as it is.
 	 * </p>
 	 *
 	 * @param user
 	 *        The user acting in this session, not <code>null</code>.
-	 * @return The language for the given user, never <code>null</code>.
+	 * @return The language for the given user, with the country of the account, if it has one; never
+	 *         <code>null</code>.
 	 */
 	default Locale getLocale(Person user) {
 		Locale requestLocale = getRequestLocale();
 		if (requestLocale == null) {
 			return Resources.findBestLocale(user);
 		}
-		Locale accountLocale = PersonManager.getManager().getAccountLocale(user);
-		return accountLocale != null ? accountLocale : requestLocale;
+		PersonManager accounts = PersonManager.getManager();
+		Locale accountLocale = accounts.getAccountLocale(user);
+		if (accountLocale != null) {
+			return accountLocale;
+		}
+		return accounts.isAnonymous(user) ? requestLocale : user.getLocale(requestLocale);
 	}
 
 	/**

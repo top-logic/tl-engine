@@ -429,19 +429,17 @@ public class RunEnvironment {
 
 	/** The acting account's UI language, the session's or English when it states none. */
 	public static Locale localeOf(Person account) {
+		TLContext context = TLContext.getContext();
+		Locale sessionLocale = context == null ? null : context.getCurrentLocale();
+		Locale defaultLocale = sessionLocale != null ? sessionLocale : Locale.ENGLISH;
 		if (account != null) {
 			try {
-				Locale locale = account.getLocale();
-				if (locale != null) {
-					return locale;
-				}
+				return account.getLocale(defaultLocale);
 			} catch (RuntimeException ex) {
 				Logger.debug("Failed to read the acting account's locale.", ex, RunEnvironment.class);
 			}
 		}
-		TLContext context = TLContext.getContext();
-		Locale sessionLocale = context == null ? null : context.getCurrentLocale();
-		return sessionLocale != null ? sessionLocale : Locale.ENGLISH;
+		return defaultLocale;
 	}
 
 	/** The account this run acts for, or <code>null</code> outside a session. */

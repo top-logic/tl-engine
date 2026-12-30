@@ -174,17 +174,21 @@ public class Resources extends DefaultBundle {
     /**
 	 * Try to find the optimum locale from a {@link Person}.
 	 *
-	 * @return The optimum locale as found in the {@link Person}.
+	 * <p>
+	 * This is the locale outside of a session, e.g. for a mail. In a session, the language of the
+	 * request applies to a {@link Person} without an own language, see
+	 * {@link com.top_logic.base.context.TLSessionContext#getLocale(Person)}.
+	 * </p>
+	 *
+	 * @return The optimum locale as found in the {@link Person}: the own language, or the
+	 *         {@link #getDefaultLocale() default one}, together with the country of the
+	 *         {@link Person}.
 	 */
 	public static Locale findBestLocale(Person anObject) {
 		Locale locale = null;
         if (anObject != null) {
             try {
-				Locale localeSetting = anObject.getLocale();
-				if (localeSetting == null) {
-					return getDefaultLocale();
-				}
-				locale = localeSetting;
+				locale = anObject.getLocale(getDefaultLocale());
             }
             catch (Exception ex) {
                 Logger.error ("Unable to find best locale ", ex, Resources.class);

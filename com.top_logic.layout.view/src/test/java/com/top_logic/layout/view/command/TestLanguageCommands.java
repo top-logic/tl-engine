@@ -41,6 +41,7 @@ import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.react.window.RebuildHold;
 import com.top_logic.layout.react.window.RegionalSettings;
+import com.top_logic.layout.react.window.WindowOptions;
 import com.top_logic.layout.view.RenderedView;
 import com.top_logic.util.Country;
 import com.top_logic.util.Resources;
@@ -271,6 +272,103 @@ public class TestLanguageCommands extends AbstractModelAccessTest {
 		assertTrue(_registry.getWindow("other").isRebuildRequested());
 		assertEquals(pending + 1, _registry.getQueue("other").pendingEventCount());
 		assertEquals("The own window as well.", zone, TLContext.getContext().getCurrentTimeZone());
+	}
+
+	/**
+	 * Tests that an account without an own language takes its country together with the language of the
+	 * request.
+	 */
+	public void testCountryWithoutLanguage() {
+		displayWindow();
+		TLSubSessionContext other = window("other", _responsible);
+		Locale former = session().getRequestLocale();
+		session().setRequestLocale(Locale.ENGLISH);
+		try {
+			store(null, new Country("CH"));
+
+			action().execute(_context, null);
+
+			assertEquals(new Locale("en", "CH"), other.getCurrentLocale());
+			assertTrue(_registry.getWindow("other").isRebuildRequested());
+		} finally {
+			session().setRequestLocale(former);
+		}
+	}
+
+	/**
+	 * Tests a language command in a window that goes with its opener: the page of the opener is built
+	 * anew, which closes the window. Once the opener is gone, the window is built anew itself.
+	 */
+	public void testCommandInDetachedPanel() {
+		TLSubSessionContext opener = window("opener", _responsible);
+		ReactContext openerContext =
+			new DefaultReactContext("", "opener", _registry.getOrCreateQueue("opener"), _registry);
+		String panel = _registry.openWindow(openerContext, (context, model) -> new ReactControl(context, null, "Demo"),
+			null, new WindowOptions().setCloseWithOpener(true));
+		int openerEvents = _registry.getQueue("opener").pendingEventCount();
+		TLContext panelSession = new TLContext();
+		panelSession.setSessionContext(session());
+		panelSession.setPerson(_responsible);
+		session().setIfAbsent(panel, panelSession);
+		ReactContext context = new DefaultReactContext("", panel, _registry.getQueue(panel), _registry);
+		Locale before = panelSession.getCurrentLocale();
+		try {
+			ThreadContextManager.inContext(panelSession, () -> LanguageCommands.applyLanguage(context, target()));
+
+			assertEquals(target().getLanguage(), opener.getCurrentLocale().getLanguage());
+			assertTrue(_registry.getWindow("opener").isRebuildRequested());
+			assertEquals(openerEvents + 1, _registry.getQueue("opener").pendingEventCount());
+			assertFalse(_registry.getWindow(panel).isRebuildRequested());
+			assertEquals(before, panelSession.getCurrentLocale());
+
+			session().removeSubSession("opener");
+			_windows.remove("opener");
+			_registry.windowClosed("opener");
+			ThreadContextManager.inContext(panelSession, () -> LanguageCommands.applyLanguage(context, target()));
+
+			assertEquals(target().getLanguage(), panelSession.getCurrentLocale().getLanguage());
+			assertTrue(_registry.getWindow(panel).isRebuildRequested());
+			assertEquals(1, _registry.getQueue(panel).pendingEventCount());
+		} finally {
+			session().removeSubSession(panel);
+			_registry.getQueue(panel).shutdown();
+		}
+	}
+
+	/**
+	 * Tests a language command in a display that is no window of the registry: the display itself
+	 * takes the language and is loaded again, like the windows of the session.
+	 */
+	public void testCommandOutsideRegisteredWindow() {
+		displayWindow();
+		TLContext display = new TLContext();
+		display.setSessionContext(session());
+		display.setPerson(_responsible);
+		SSEUpdateQueue queue = new SSEUpdateQueue();
+		try {
+			ReactContext context = new DefaultReactContext("", "unregistered", queue, _registry);
+
+			ThreadContextManager.inContext(display, () -> LanguageCommands.applyLanguage(context, target()));
+
+			assertSwitched();
+			assertEquals(target().getLanguage(), display.getCurrentLocale().getLanguage());
+			assertEquals("The page is loaded again.", 1, queue.pendingEventCount());
+
+			ThreadContextManager.inContext(display, () -> {
+				action().execute(context, null);
+			});
+			assertEquals("Nothing has changed.", 1, queue.pendingEventCount());
+		} finally {
+			queue.shutdown();
+		}
+	}
+
+	private void store(Locale language, Country country) {
+		try (Transaction tx = _responsible.tKnowledgeBase().beginTransaction(ResKey.text("test"))) {
+			_responsible.setLanguage(language);
+			_responsible.setCountry(country);
+			tx.commit();
+		}
 	}
 
 	private static ApplyRegionalSettingsAction action() {

@@ -1254,7 +1254,7 @@ public class ReactWindowRegistry implements HttpSessionBindingListener {
 	 * A window displayed with these settings already is left alone, and so is one in which another user
 	 * is logged in. A window that {@link WindowOptions#isCloseWithOpener() goes with its opener} is left
 	 * alone as well: it shows a part of the page of its opener, which decides what becomes of it when
-	 * it is built anew.
+	 * it is built anew. Once the opener is gone, it is a window like any other.
 	 * </p>
 	 *
 	 * @param session
@@ -1265,7 +1265,7 @@ public class ReactWindowRegistry implements HttpSessionBindingListener {
 	public void applyRegionalSettings(TLSessionContext session, Person user) {
 		RegionalSettings settings = RegionalSettings.of(session, user);
 		for (WindowEntry entry : _windows.values()) {
-			if (entry.getOptions().isCloseWithOpener()) {
+			if (openerDisplaying(entry) != null) {
 				continue;
 			}
 			TLSubSessionContext subSession = session.getSubSession(entry.getWindowId());
@@ -1313,10 +1313,19 @@ public class ReactWindowRegistry implements HttpSessionBindingListener {
 		WindowEntry window = windowId == null ? null : getWindow(windowId);
 		while (window != null && !result.contains(window)) {
 			result.add(window);
-			String opener = window.getOptions().isCloseWithOpener() ? window.getOpenerWindowId() : null;
-			window = opener == null ? null : getWindow(opener);
+			window = openerDisplaying(window);
 		}
 		return result;
+	}
+
+	/**
+	 * The opener whose page the given window shows a part of, <code>null</code> if the window stands
+	 * for itself, because it does not {@link WindowOptions#isCloseWithOpener() go with its opener} or
+	 * because the opener is gone.
+	 */
+	private WindowEntry openerDisplaying(WindowEntry window) {
+		String opener = window.getOptions().isCloseWithOpener() ? window.getOpenerWindowId() : null;
+		return opener == null ? null : getWindow(opener);
 	}
 
 	/**

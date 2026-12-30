@@ -16,7 +16,10 @@ import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.basic.fragments.Fragments;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ErrorSink;
+import com.top_logic.layout.react.protocol.PageNavigationEvent;
+import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
+import com.top_logic.layout.react.window.RegionalSettings;
 import com.top_logic.util.TLContext;
 
 /**
@@ -71,6 +74,11 @@ public class ApplyRegionalSettingsAction implements ViewAction {
 	/**
 	 * Applies the stored settings of the given account to its windows in the current session.
 	 *
+	 * <p>
+	 * A display whose context names no window of the session takes them as well: it is not among the
+	 * windows of the registry, so its settings are set here, and its client is told to load the page.
+	 * </p>
+	 *
 	 * @param context
 	 *        The context of the window the settings were changed in.
 	 */
@@ -82,6 +90,17 @@ public class ApplyRegionalSettingsAction implements ViewAction {
 			return;
 		}
 		registry.applyRegionalSettings(session, account);
+		if (registry.getWindow(context.getWindowName()) == null) {
+			RegionalSettings settings = RegionalSettings.of(session, account);
+			if (!settings.equals(RegionalSettings.of(current))) {
+				settings.applyTo(current);
+				SSEUpdateQueue queue = context.getSSEQueue();
+				if (queue != null) {
+					queue.enqueue(PageNavigationEvent.create());
+				}
+			}
+			return;
+		}
 
 		ErrorSink messages = context.getErrorSink();
 		if (messages != null && registry.isRebuildHeld(context.getWindowName())) {

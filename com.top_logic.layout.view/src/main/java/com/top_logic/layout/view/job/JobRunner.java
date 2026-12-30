@@ -23,13 +23,13 @@ import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.CommandErrors;
 import com.top_logic.layout.react.control.ErrorSink;
+import com.top_logic.layout.react.scripting.ReactWindowReplay;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.react.window.RebuildHold;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.ChannelPublisher;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.command.DialogScope;
-import com.top_logic.layout.react.scripting.ReactWindowReplay;
 import com.top_logic.util.error.ErrorReporting;
 import com.top_logic.util.error.TopLogicException;
 

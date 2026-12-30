@@ -36,7 +36,8 @@ import com.top_logic.util.error.TopLogicException;
  * in a KB transaction. Within a {@link WithTransactionAction}, that transaction joins the outer
  * one, which decides whether the changes are committed. Without an outer transaction, the action
  * commits the changes itself. For a transient form object (e.g. in a create dialog), the changes
- * are applied to the transient object only.
+ * are applied to the transient object, which stays transient; what the form edits in persistent
+ * objects besides it, e.g. the rows of a table, is written in a KB transaction.
  * </p>
  *
  * <p>

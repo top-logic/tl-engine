@@ -62,11 +62,13 @@ public abstract class PrepStmtBasedCompiledStatement extends ConfiguredCompiledS
 		boolean statementReturned = false;
 		String sql = toString(arguments);
 		final PreparedStatement stmt = prepareStatement(connection, sql);
+		QueryCancellation cancellation = null;
 		try {
 			setArguments(stmt, arguments);
-			final ResultSet resultSet = stmt.executeQuery();
+			cancellation = QueryCancellation.start(stmt);
+			final ResultSet resultSet = executeQuery(stmt, cancellation);
 			try {
-				ResultSet finalResult = new StatementClosingResultSet(resultSet, stmt);
+				ResultSet finalResult = new StatementClosingResultSet(resultSet, stmt, cancellation);
 				statementReturned = true;
 				return finalResult;
 			} finally {
@@ -76,8 +78,24 @@ public abstract class PrepStmtBasedCompiledStatement extends ConfiguredCompiledS
 			}
 		} finally {
 			if (!statementReturned) {
-				stmt.close();
+				try {
+					if (cancellation != null) {
+						cancellation.close();
+					}
+				} finally {
+					stmt.close();
+				}
 			}
+		}
+	}
+
+	private static ResultSet executeQuery(PreparedStatement stmt, QueryCancellation cancellation)
+			throws SQLException {
+		try {
+			return stmt.executeQuery();
+		} catch (SQLException ex) {
+			cancellation.checkCancelled(ex);
+			throw ex;
 		}
 	}
 

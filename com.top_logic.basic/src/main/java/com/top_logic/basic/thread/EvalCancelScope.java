@@ -3,10 +3,7 @@
  *
  * SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-BOS-TopLogic-1.0
  */
-package com.top_logic.model.search.expr;
-
-import com.top_logic.basic.thread.CancelScope;
-import com.top_logic.basic.thread.ThreadLocalBinding;
+package com.top_logic.basic.thread;
 
 /**
  * The {@link CancelScope} that stops and limits the TL-Script evaluations started on the current
@@ -20,7 +17,7 @@ import com.top_logic.basic.thread.ThreadLocalBinding;
  * </p>
  *
  * <p>
- * An {@link EvalContext} takes the scope bound when it is created. Its evaluation then
+ * An evaluation context of TL-Script takes the scope bound when it is created. Its evaluation then
  * </p>
  * <ul>
  * <li>stops when the scope is cancelled, before the next expression,</li>
@@ -30,6 +27,12 @@ import com.top_logic.basic.thread.ThreadLocalBinding;
  * </ul>
  * <p>
  * and neither the evaluation nor <code>try()</code> of the script catches that stop.
+ * </p>
+ *
+ * <p>
+ * The binding lives in this basic module, so that the database layer sees it, too: a database
+ * query that runs while a scope is bound here is cancelled with the scope, like one that runs in
+ * the general scope of the thread.
  * </p>
  */
 public final class EvalCancelScope {

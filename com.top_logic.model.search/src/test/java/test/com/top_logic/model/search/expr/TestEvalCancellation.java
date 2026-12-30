@@ -12,8 +12,8 @@ import junit.framework.Test;
 
 import com.top_logic.basic.AbortExecutionException;
 import com.top_logic.basic.thread.CancelScope;
+import com.top_logic.basic.thread.EvalCancelScope;
 import com.top_logic.basic.thread.ThreadLocalBinding;
-import com.top_logic.model.search.expr.EvalCancelScope;
 import com.top_logic.model.search.expr.EvalContext;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.parser.ParseException;

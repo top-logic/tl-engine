@@ -1241,6 +1241,13 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 				declarations, _config.getRowEdit());
 			control.getRowEdit().setDirtyChannel(context.getDirtyChannel());
 			control.getRowEdit().setCommitMessage(_config);
+			control.getRowEdit().setTitle(TitleScope.titleOf(context));
+			for (ViewChannel input : inputChannels) {
+				// The rows the user selects from do not depend on what is selected among them.
+				if (input != selectionChannel) {
+					control.getRowEdit().addInput(input);
+				}
+			}
 		}
 		if (!types.isEmpty()) {
 			// Without configured types, the columns follow the type of the rows the binding creates.

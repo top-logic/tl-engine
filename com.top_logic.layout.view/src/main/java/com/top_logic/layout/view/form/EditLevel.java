@@ -8,17 +8,21 @@ package com.top_logic.layout.view.form;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import com.top_logic.element.meta.form.validation.FormValidationModel;
 import com.top_logic.model.TLClass;
+import com.top_logic.model.TLFormObjectBase;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLReference;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.fallback.StorageWithFallback;
+import com.top_logic.model.form.OverlayLookup;
 import com.top_logic.model.impl.TransientObjectFactory;
 
 /**
@@ -47,8 +51,15 @@ import com.top_logic.model.impl.TransientObjectFactory;
  * has written nothing anywhere else. Levels nest to any depth; the buffers of the root level are
  * stored by {@link BufferSave}.
  * </p>
+ *
+ * <p>
+ * As {@link OverlayLookup}, a level tells the checks of a form what else is saved with it, see
+ * {@link FormValidationModel#addEdits(OverlayLookup)}: the buffers no editor registers with the
+ * validation, since the dialog that edited them was confirmed and closed, and the objects
+ * {@link #delete(TLObject) deleted} on this level or a parent level.
+ * </p>
  */
-public class EditLevel {
+public class EditLevel implements OverlayLookup {
 
 	/**
 	 * Observer of the buffers of an {@link EditLevel}.
@@ -118,6 +129,15 @@ public class EditLevel {
 
 	private final List<Listener> _listeners = new ArrayList<>();
 
+	/** The buffers of this level taken over from an editor that is closed, see {@link #keep(TLObject)}. */
+	private final Set<TLObject> _kept = Collections.newSetFromMap(new IdentityHashMap<>());
+
+	/** The original objects saving this level deletes, see {@link #delete(TLObject)}. */
+	private final Set<TLObject> _deleted = new HashSet<>();
+
+	/** See {@link #setValidation(FormValidationModel)}. */
+	private FormValidationModel _validation;
+
 	/**
 	 * Creates a root {@link EditLevel}, whose buffers are stored by {@link BufferSave}.
 	 */
@@ -156,6 +176,104 @@ public class EditLevel {
 	 */
 	public void removeListener(Listener listener) {
 		_listeners.remove(listener);
+	}
+
+	/**
+	 * Sets the validation of the form editing on this level, so that the checks of a form on a
+	 * {@link #nested() nested} level see the values entered in this one.
+	 */
+	public void setValidation(FormValidationModel validation) {
+		_validation = validation;
+	}
+
+	/**
+	 * Records that saving this level deletes the given object with all its parts, so that the
+	 * checks ignore them.
+	 *
+	 * @param object
+	 *        A stored object, a new object, or a buffer standing for one of them.
+	 *
+	 * @see #isDeleted(TLObject)
+	 * @see #undelete(TLObject)
+	 */
+	public void delete(TLObject object) {
+		_deleted.add(TLFormObjectBase.editedObject(object));
+	}
+
+	/**
+	 * Takes back a {@link #delete(TLObject)} on this level.
+	 */
+	public void undelete(TLObject object) {
+		_deleted.remove(TLFormObjectBase.editedObject(object));
+	}
+
+	/**
+	 * Whether the given object or one of its containers was {@link #delete(TLObject) deleted} on
+	 * this level or a parent level.
+	 */
+	@Override
+	public boolean isDeleted(TLObject object) {
+		for (EditLevel level = this; level != null; level = level._parent) {
+			if (level.deletes(object)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private boolean deletes(TLObject object) {
+		if (_deleted.isEmpty() || !object.tValid()) {
+			return false;
+		}
+		for (TLObject current = object; current != null; current = current.tContainer()) {
+			if (_deleted.contains(TLFormObjectBase.editedObject(current))) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Marks the given buffer of this level as edited and saved with it although no editor shows it:
+	 * a part created with the copy of its container, for instance.
+	 */
+	public void keep(TLObject buffer) {
+		if (owns(buffer)) {
+			_kept.add(buffer);
+		}
+	}
+
+	@Override
+	public TLObject getExistingOverlay(TLObject object) {
+		TLObject current = current(object);
+		return current != object || owns(object) ? current : null;
+	}
+
+	/**
+	 * The buffers of this level and its parent levels saved without being shown by an editor, and
+	 * the overlays registered with the {@link #setValidation(FormValidationModel) validation} of a
+	 * form on one of the levels.
+	 *
+	 * <p>
+	 * An object may be contained with its buffers of several levels.
+	 * </p>
+	 */
+	@Override
+	public Iterable<? extends TLObject> getOverlays() {
+		Set<TLObject> result = Collections.newSetFromMap(new IdentityHashMap<>());
+		for (EditLevel level = this; level != null; level = level._parent) {
+			for (TLObject buffer : level._kept) {
+				if (!isDeleted(buffer)) {
+					result.add(buffer);
+				}
+			}
+			if (level._validation != null) {
+				for (TLObject overlay : level._validation.getOverlays()) {
+					result.add(overlay);
+				}
+			}
+		}
+		return result;
 	}
 
 	/**
@@ -266,6 +384,7 @@ public class EditLevel {
 		if (!_buffers.remove(buffer)) {
 			return false;
 		}
+		_kept.remove(buffer);
 		if (buffer instanceof TLObjectOverlay overlay && _overlayByBase.get(overlay.getBase()) == overlay) {
 			_overlayByBase.remove(overlay.getBase());
 		}
@@ -344,6 +463,7 @@ public class EditLevel {
 		if (_parent == null) {
 			throw new IllegalStateException("A root level has no parent to commit to.");
 		}
+		_parent._deleted.addAll(_deleted);
 		Map<TLObject, Collection<TLStructuredTypePart>> changed = new IdentityHashMap<>();
 		target.tUpdate(part, transfer(value, new IdentityHashMap<>(), changed));
 		changed.computeIfAbsent(target, x -> new LinkedHashSet<>()).add(part);
@@ -391,6 +511,7 @@ public class EditLevel {
 		if (!owns(buffer) || !_parent.owns(buffer.getBase())) {
 			throw new IllegalArgumentException("Not a buffer of this level over a buffer of the parent level: " + buffer);
 		}
+		_parent._deleted.addAll(_deleted);
 		Map<TLObject, Collection<TLStructuredTypePart>> changed = new IdentityHashMap<>();
 		Map<TLObject, TLObject> done = new IdentityHashMap<>();
 		TLObject result = (TLObject) transfer(buffer, done, changed);
@@ -420,6 +541,7 @@ public class EditLevel {
 			Map<TLObject, Collection<TLStructuredTypePart>> changed) {
 		remove(buffer);
 		TLObject target = _parent.buffer(buffer.getBase());
+		_parent.keep(target);
 		done.put(buffer, target);
 		for (Listener listener : new ArrayList<>(_parent._listeners)) {
 			listener.onBufferAdded(target, with);
@@ -486,6 +608,7 @@ public class EditLevel {
 			return base;
 		}
 		_parent.add(object);
+		_parent.keep(object);
 		return object;
 	}
 

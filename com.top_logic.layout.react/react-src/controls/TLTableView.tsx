@@ -1198,6 +1198,11 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
     return width;
   }, [columns, frozenColumnCount, selectionFixedWidth, getColWidth]);
 
+  // The width of the columns shown pinned, which cover the end of the scrolled area.
+  const pinnedWidth = React.useMemo(
+    () => columns.reduce((width, col, i) => (col.pinnedEnd && i >= firstShownPinIdx ? width + getColWidth(col) : width), 0),
+    [columns, getColWidth, firstShownPinIdx]);
+
   const totalHeight = totalRowCount * rowHeight;
 
   // -- Resize handlers --
@@ -1813,11 +1818,12 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
     if (!input) {
       return;
     }
-    // A cell reached by Tab-wrap may lie outside the visible part: it is brought into view - the
-    // cell, not the row, which is wider than the visible part of a table whose columns do not fit.
-    // The scroll padding of the body keeps it clear of the frozen columns. A clicked cell is on
-    // screen: scrolling to it could only move the viewport away from where the user is looking.
-    if (pending.reveal) {
+    // A cell reached by Tab-wrap or requested by the server may lie outside the visible part: it is
+    // brought into view - the cell, not the row, which is wider than the visible part of a table whose
+    // columns do not fit. The scroll padding of the body keeps it clear of the frozen and the pinned
+    // columns. A clicked cell is on screen: scrolling to it could only move the viewport away from
+    // where the user is looking.
+    if (pending.reveal || pending.requested) {
       input.closest('[data-row][data-col]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     }
     input.focus({ preventScroll: true });
@@ -2835,9 +2841,13 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
         role="rowgroup"
         tabIndex={bodyScrolls ? 0 : -1}
         aria-label={bodyScrolls ? i18n['js.table.rows'] : undefined}
-        // The frozen columns cover the start of the scrolled area: a cell scrolled into view - by
-        // Tab, or when Tab-wrap reveals it - stops behind them, not beneath them.
-        style={frozenWidth > 0 ? { scrollPaddingInlineStart: frozenWidth } : undefined}
+        // The frozen columns cover the start of the scrolled area, the pinned ones its end: a cell
+        // scrolled into view - by Tab, or when the table reveals it - stops beside them, not beneath
+        // them, so that what it shows at its edge, such as the icon of an error, is visible.
+        style={{
+          ...(frozenWidth > 0 ? { scrollPaddingInlineStart: frozenWidth } : {}),
+          ...(pinnedWidth > 0 ? { scrollPaddingInlineEnd: pinnedWidth + buttonReserve } : {}),
+        }}
         // A press on the body or a part of it that takes no focus - the empty area below the rows,
         // the selection cell beside its box - focuses the body (it carries a tabindex); the focus
         // belongs to the grid, which holds the keyboard and shows the ring.

@@ -290,6 +290,27 @@ public class TestRowSetTableValueTransfer extends AbstractModelAccessTest {
 	}
 
 	/**
+	 * (a) A table without rows has nothing to transfer: the command is disabled until a row is added.
+	 */
+	public void testDisabledWithoutRows() throws Exception {
+		FormControl form = newForm();
+		RowSetTableControl table = new RowSetTableControl(new DefaultViewContext(_reactContext),
+			form, new AttributeRowSetBinding(STEPS), List.of(), RowEditPolicy.ALL);
+		table.init();
+		assertTrue(form.enterEditMode());
+		interaction(() -> List.copyOf(table.session().currentRows()).forEach(table::removeRow));
+		CommandModel command = table.getTransferValuesCommand();
+		assertTrue(command.isVisible());
+		assertFalse(command.isExecutable());
+
+		boolean[] announced = new boolean[1];
+		command.addStateChangeListener(() -> announced[0] = true);
+		interaction(table::addRow);
+		assertTrue(command.isExecutable());
+		assertTrue("The button follows.", announced[0]);
+	}
+
+	/**
 	 * (b) Switched on, a table selecting a single row selects several, decoupled from its
 	 * selection channel; switched off, it selects a single row again - the one selected before -,
 	 * and its channel holds that row.

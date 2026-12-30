@@ -46,10 +46,12 @@ public abstract class DirectCompiledStatement extends ConfiguredCompiledStatemen
 		String source = toString(arguments);
 		boolean statementReturned = false;
 		final Statement stmt = createStatement(connection);
+		QueryCancellation cancellation = null;
 		try {
-			final ResultSet resultSetImpl = stmt.executeQuery(source);
+			cancellation = QueryCancellation.start(stmt);
+			final ResultSet resultSetImpl = executeQuery(stmt, source, cancellation);
 			try {
-				ResultSet result = new StatementClosingResultSet(resultSetImpl, stmt);
+				ResultSet result = new StatementClosingResultSet(resultSetImpl, stmt, cancellation);
 				statementReturned = true;
 				return result;
 			} finally {
@@ -61,8 +63,24 @@ public abstract class DirectCompiledStatement extends ConfiguredCompiledStatemen
 			throw enhanceMessage(ex, arguments);
 		} finally {
 			if (!statementReturned) {
-				stmt.close();
+				try {
+					if (cancellation != null) {
+						cancellation.close();
+					}
+				} finally {
+					stmt.close();
+				}
 			}
+		}
+	}
+
+	private static ResultSet executeQuery(Statement stmt, String source, QueryCancellation cancellation)
+			throws SQLException {
+		try {
+			return stmt.executeQuery(source);
+		} catch (SQLException ex) {
+			cancellation.checkCancelled(ex);
+			throw ex;
 		}
 	}
 

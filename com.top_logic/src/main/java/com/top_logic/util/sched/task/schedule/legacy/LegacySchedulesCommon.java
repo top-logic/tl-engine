@@ -36,11 +36,37 @@ public class LegacySchedulesCommon {
 	 *        time here.
 	 */
 	public static void calcStartTime(Calendar next, int hour, int minute) {
+		// The task starts exactly at the minute, no matter at which second it has run before.
+		next.set(Calendar.SECOND, 0);
+		next.set(Calendar.MILLISECOND, 0);
 		CalendarUtil.setTimeOfDay(next, hour, minute);
 	}
 
 	/**
+	 * Moves a time before the start time of its day to that start time.
+	 * 
+	 * @param next
+	 *        The time to move. Must be on a day at which the task is to run. Unchanged, if the result
+	 *        is <code>false</code>.
+	 * @return Whether the start time of the day was still to come.
+	 */
+	public static boolean calcStartTimeToday(Calendar next, int hour, int minute) {
+		Calendar start = CalendarUtil.clone(next);
+		calcStartTime(start, hour, minute);
+		if (!next.before(start)) {
+			return false;
+		}
+		next.setTimeInMillis(start.getTimeInMillis());
+		return true;
+	}
+
+	/**
 	 * Internal method to calculate next time for PERIODICALLY
+	 * 
+	 * <p>
+	 * Must only be called for a time at or after the start time of a day at which the task is to run,
+	 * see {@link #calcStartTimeToday(Calendar, int, int)}.
+	 * </p>
 	 * 
 	 * <p>
 	 * On the day with 25 hours at the end of daylight saving time, an interval that is too long for
@@ -127,10 +153,8 @@ public class LegacySchedulesCommon {
 			calcStartTime(next, hour, minute);
 			return;
 		}
-		if (theHour < hour || (theHour == hour && theMinute < minute)) {
-			calcStartTime(next, hour, minute); // start later
-		}
-		// else start immediately
+		// Without effect after the start time: Start immediately.
+		calcStartTimeToday(next, hour, minute);
 	}
 
 	/** Converts a {@link Day} to the corresponding {@link Calendar#DAY_OF_WEEK} value. */

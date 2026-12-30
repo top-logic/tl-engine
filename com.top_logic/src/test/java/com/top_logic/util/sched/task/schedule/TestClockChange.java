@@ -82,8 +82,31 @@ public class TestClockChange extends ScheduleTestsCommon {
 	public void testLegacyDailyWithoutLastRun() {
 		LegacyDailySchedule schedule = new LegacyDailySchedule(LegacySchedulesCommon.DAILY, 2, 30, 0, 0, 0);
 		assertFirstRun(schedule, "2026-03-29T00:10+01:00", "2026-03-29T03:00+02:00");
+		// The first pass of the repeated hour is before the time of day.
+		assertFirstRun(schedule, "2026-10-25T02:40+02:00", "2026-10-25T02:30+01:00");
 		// Later than the time of day, the task starts immediately.
-		assertFirstRun(schedule, "2026-10-25T02:40+02:00", "2026-10-25T02:40+02:00");
+		assertFirstRun(schedule, "2026-10-25T02:40+01:00", "2026-10-25T02:40+01:00");
+	}
+
+	/** A run before the start time does not replace the run at the start time. */
+	public void testLegacyRunBeforeStartTime() {
+		for (int flags : new int[] { 0, LegacySchedulesCommon.PERIODICALLY }) {
+			assertAfterEarlyRun(new LegacyDailySchedule(LegacySchedulesCommon.DAILY | flags, 2, 30, 24 * HOUR, 0, 0),
+				"2026-03-30T02:30+02:00", "2026-10-26T02:30+01:00");
+			assertAfterEarlyRun(
+				new LegacyWeeklySchedule(LegacySchedulesCommon.WEEKLY | flags, SUNDAY_MASK, 2, 30, 24 * HOUR, 0, 0),
+				"2026-04-05T02:30+02:00", "2026-11-01T02:30+01:00");
+			assertAfterEarlyRun(
+				new LegacyMonthlySchedule(LegacySchedulesCommon.MONTHLY | flags, 1 << 28 | 1 << 24, 2, 30, 24 * HOUR, 0,
+					0),
+				"2026-04-25T02:30+02:00", "2026-10-29T02:30+01:00");
+		}
+	}
+
+	private void assertAfterEarlyRun(SchedulingAlgorithm schedule, String secondInSpring, String secondInAutumn) {
+		assertRuns(schedule, "2026-03-29T00:05+01:00", "2026-03-29T03:00+02:00", secondInSpring);
+		assertRuns(schedule, "2026-10-25T00:05+02:00", "2026-10-25T02:30+01:00", secondInAutumn);
+		assertRuns(schedule, "2026-10-25T02:40+02:00", "2026-10-25T02:30+01:00", secondInAutumn);
 	}
 
 	public void testLegacyDailyPeriodically() {

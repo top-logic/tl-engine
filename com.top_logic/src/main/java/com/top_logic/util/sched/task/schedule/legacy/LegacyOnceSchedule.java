@@ -8,6 +8,7 @@ package com.top_logic.util.sched.task.schedule.legacy;
 import static com.top_logic.util.sched.task.schedule.legacy.LegacySchedulesCommon.*;
 
 import java.util.Calendar;
+import java.util.concurrent.TimeUnit;
 
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.col.Maybe;
@@ -123,7 +124,10 @@ public class LegacyOnceSchedule extends AbstractSchedulingAlgorithm<LegacyOnceSc
 
 			// Is this time of day in the past ?
 			nextShed = calc.getTimeInMillis();
-			if (lnow > nextShed) {
+			if (lnow > nextShed && lnow - nextShed < TimeUnit.MINUTES.toMillis(1)) {
+				// The configured minute has not passed yet.
+				nextShed = lnow;
+			} else if (lnow > nextShed) {
 				// do it next day
 				calc.add(Calendar.DAY_OF_YEAR, 1);
 				calcStartTime(calc, hour, minute);

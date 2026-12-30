@@ -30,7 +30,13 @@ export { useResizeGesture } from '../../../com.top_logic.layout.react/react-src/
 export { useDisplayClass } from '../../../com.top_logic.layout.react/react-src/bridge/display-class'
 export { useViewportSize, viewportLength } from '../../../com.top_logic.layout.react/react-src/bridge/viewport-size'
 export { useElementHeight } from '../../../com.top_logic.layout.react/react-src/bridge/element-size'
-export { VisibleText, visiblePieces } from '../../../com.top_logic.layout.react/react-src/bridge/visible-text'
+export {
+  VisibleText,
+  markInvisibleText,
+  unmarkedText,
+  visibleString,
+} from '../../../com.top_logic.layout.react/react-src/bridge/visible-text'
+export { getContextPath } from '../../../com.top_logic.layout.react/react-src/bridge/page-context'
 export { tokenPx } from '../../../com.top_logic.layout.react/react-src/bridge/token-px'
 export { isRightToLeft } from '../../../com.top_logic.layout.react/react-src/bridge/scroll-strip'
 

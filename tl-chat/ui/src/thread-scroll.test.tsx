@@ -131,6 +131,25 @@ describe('the button to the latest message', () => {
     expect(scroller().scrollTop).toBe(0)
   })
 
+  it('stands in the room of the transcript, not in that of the title bar', async () => {
+    show('long', 2000)
+    await scrollToTop()
+    const button = container.querySelector('.jump-latest')!
+    expect(button.closest('.thread-room')).not.toBeNull()
+    expect(container.querySelector('.thread-bar')!.closest('.thread-room')).toBeNull()
+  })
+
+  it('is not offered while a card leaves the transcript no room, and comes back with the room', async () => {
+    show('long', 2000)
+    await scrollToTop()
+    roomHeight = 20
+    flushSync(() => reportResize(scroller()))
+    expect(offersJump()).toBe(false)
+    roomHeight = VISIBLE
+    flushSync(() => reportResize(scroller()))
+    expect(offersJump()).toBe(true)
+  })
+
   it('comes when the content grows below who reads, without an answer', () => {
     show('long', 2000)
     contentHeight = 2400

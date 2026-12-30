@@ -74,8 +74,8 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey COMMENT_ISSUE;
 
 	/**
-	 * @en Create the issue "{0}"
-	 * @de Issue „{0}“ anlegen
+	 * @en Create an issue: {0}
+	 * @de Issue anlegen: {0}
 	 */
 	public static ResKey1 CREATE_ISSUE__TITLE;
 
@@ -122,20 +122,20 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey PREVIEW_TEXT;
 
 	/**
-	 * @en Log of this chat for reading. It contains the whole conversation, also the thinking of the assistant and the results of the tools, which may be confidential.
-	 * @de Protokoll dieses Chats zum Lesen. Es enthält das ganze Gespräch, auch die Überlegungen des Assistenten und die Ergebnisse der Tools, die vertraulich sein können.
+	 * @en Log of the chat for reading. It contains the whole conversation, also the thinking of the assistant and the results of the tools, which may be confidential.
+	 * @de Protokoll des Chats zum Lesen. Es enthält das ganze Gespräch, auch die Überlegungen des Assistenten und die Ergebnisse der Tools, die vertraulich sein können.
 	 */
 	public static ResKey LOG_NOTE_HTML;
 
 	/**
-	 * @en Complete log of this chat for evaluation. It contains the whole conversation, also the thinking of the assistant and the results of the tools, which may be confidential.
-	 * @de Vollständiges Protokoll dieses Chats zur Auswertung. Es enthält das ganze Gespräch, auch die Überlegungen des Assistenten und die Ergebnisse der Tools, die vertraulich sein können.
+	 * @en Complete log of the chat for evaluation. It contains the whole conversation, also the thinking of the assistant and the results of the tools, which may be confidential.
+	 * @de Vollständiges Protokoll des Chats zur Auswertung. Es enthält das ganze Gespräch, auch die Überlegungen des Assistenten und die Ergebnisse der Tools, die vertraulich sein können.
 	 */
 	public static ResKey LOG_NOTE_JSON;
 
 	/**
-	 * @en Log of the conversation
-	 * @de Protokoll des Gesprächs
+	 * @en Log of the chat
+	 * @de Protokoll des Chats
 	 */
 	public static ResKey LOG_TITLE;
 

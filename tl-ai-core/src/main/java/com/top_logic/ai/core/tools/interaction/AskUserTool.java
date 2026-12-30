@@ -51,6 +51,14 @@ import com.top_logic.ai.core.tools.memory.MemoryConsentBinding;
  */
 public class AskUserTool {
 
+	/** The type of a question that offers options. */
+	private static final String CHOICE = "choice";
+
+	/** What the model is told about the form of the options after a call with other ones. */
+	private static final String OPTIONS_FORM = "Pass a JSON array whose elements are strings, e.g. "
+		+ "[\"Option A\", \"Option B\"], or objects with a label, e.g. "
+		+ "[{\"label\":\"Option A\",\"description\":\"...\"}], and call askUser again.";
+
 	/** Maximum number of options allowed for choice interactions. */
 	private static final int MAX_CHOICE_OPTIONS = 5;
 
@@ -168,10 +176,23 @@ public class AskUserTool {
 			return "";
 		}
 
-		List<InteractionOption> parsedOptions = InteractionOption.parseAll(options);
-		if ("choice".equals(type) && parsedOptions.size() > MAX_CHOICE_OPTIONS) {
-			return "error: Too many options (" + parsedOptions.size() + "). Maximum is " + MAX_CHOICE_OPTIONS
-				+ ". Reduce the number of options and try again.";
+		boolean choice = CHOICE.equals(type);
+		List<InteractionOption> parsedOptions = List.of();
+		if (choice) {
+			try {
+				parsedOptions = InteractionOption.parseAll(options);
+			} catch (IllegalArgumentException ex) {
+				return "error: The user was not asked, because the options cannot be read: " + ex.getMessage() + " "
+					+ OPTIONS_FORM;
+			}
+			if (parsedOptions.isEmpty()) {
+				return "error: The user was not asked, because a 'choice' question needs options. " + OPTIONS_FORM
+					+ " Use type 'text' for a question without options.";
+			}
+			if (parsedOptions.size() > MAX_CHOICE_OPTIONS) {
+				return "error: Too many options (" + parsedOptions.size() + "). Maximum is " + MAX_CHOICE_OPTIONS
+					+ ". Reduce the number of options and try again.";
+			}
 		}
 
 		UserInteractionRequest request = store.createRequest(
@@ -181,8 +202,7 @@ public class AskUserTool {
 
 		String interactionId = InteractionRecorder.begin(
 			currentHandle(context),
-			"choice".equals(type) ? AgentExecutionStore.InteractionType.CHOICE
-				: AgentExecutionStore.InteractionType.QUESTION,
+			choice ? AgentExecutionStore.InteractionType.CHOICE : AgentExecutionStore.InteractionType.QUESTION,
 			request.getId(), header, question, options);
 
 		InteractionAnswer answer;
@@ -223,7 +243,7 @@ public class AskUserTool {
 			: isBlank(response) ? ownWords : response + "\n" + ownWords);
 		// An address the user wrote is given to this run, as one in the user's message is (URL
 		// provenance). The picked options of a choice are not the user's words but the model's.
-		if (!"choice".equals(type)) {
+		if (!CHOICE.equals(type)) {
 			ReadingListBinding.givenAddressesIn(response);
 		}
 		ReadingListBinding.givenAddressesIn(ownWords);

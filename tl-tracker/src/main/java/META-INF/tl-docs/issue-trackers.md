@@ -131,6 +131,9 @@ register the type in the configuration of the module:
   `usesUser()` is `true`. Override `credentials` for anything else.
 - Authenticate each request with `TrackerConnectionSettings.authenticate`, which reports a missing
   secret. The URL in the settings is already checked: it ends with a slash and contains no credentials.
+- A tracker that keeps its issues in the application itself, e.g. as objects of its model, overrides
+  `IssueTracker.isExternal()` with `false`. A question to the user whether a text may be sent then does
+  not say that it leaves the application.
 - Open the connections with `TrackerConnectionSettings.tls()`, see
   [an own consumer](doc:credentials/client-tls#an-own-consumer).
 - Send requests with the client library of the tracker or a client generated from its OpenAPI

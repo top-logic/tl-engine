@@ -542,6 +542,18 @@ declare module 'tl-react-bridge' {
    */
   export const VisibleText: ReactTypes.FC<{ text: string }>
 
+  /** The given text as `VisibleText` shows it, for a place that takes text only, such as a tooltip. */
+  export function visibleString(text: string): string
+
+  /** Names the invisible characters in the text nodes below a node that React does not render. */
+  export function markInvisibleText(root: Node): void
+
+  /** The text below an element as it was before `markInvisibleText`. */
+  export function unmarkedText(element: Element): string
+
+  /** The path the application is deployed under, e.g. `/my-app`; empty for the root. */
+  export function getContextPath(): string
+
   /** Draws an encoded theme image (`css:<classes>` or an image URL), hidden from assistive technology. */
   export const ThemeIcon: ReactTypes.FC<{ encoded: string; className?: string }>
 

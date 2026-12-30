@@ -2592,6 +2592,12 @@ export namespace DataListStateJson {
 		 * `'primary'`, every further line `'secondary'`.
 		 */
 		emphasis: DataListStateJson.Emphasis;
+
+		/**
+		 * Whether the line names every invisible character where it stands, e.g. one that turns the
+		 * writing direction.
+		 */
+		markInvisible: boolean;
 	}
 
 	/**

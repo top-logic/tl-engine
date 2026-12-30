@@ -168,8 +168,18 @@ public class TestFeedbackTool extends BasicTestCase {
 		assertEquals(field(request, I18NConstants.PREVIEW_TEXT), issue.body());
 		assertTrue(issue.body(), issue.body().startsWith(TEXT));
 		assertTrue("The issue names the user: " + issue.body(), issue.body().endsWith(_user.getFullName()));
-		assertTrue(answer, answer.contains(issue.webUrl()));
+		assertTrue(answer, answer.contains("[Issue 1](" + issue.webUrl() + ")"));
 		assertFalse(request.toString(), request.toString().contains(TOKEN));
+	}
+
+	/** Whether data leaves the application depends on the tracker, not on the tool. */
+	public void testTheCardKnowsWhereTheTrackerIs() {
+		call("createIssue", create());
+		assertFalse(_asked.get(0).preview().staysInside());
+
+		_tracker.setExternal(false);
+		call("commentIssue", comment(1));
+		assertTrue(_asked.get(1).preview().staysInside());
 	}
 
 	public void testNothingIsSentWithoutConfirmation() {
@@ -409,6 +419,7 @@ public class TestFeedbackTool extends BasicTestCase {
 		assertTrue(body, body.startsWith(TEXT) && body.endsWith(_user.getFullName()));
 		assertEquals(Set.of("shot.png"), _tracker.attachments(1).keySet());
 		assertTrue(answer, answer.contains("comment on issue 1 was written"));
+		assertTrue(answer, answer.contains("[Issue 1](" + _tracker.get(1).webUrl() + ")"));
 	}
 
 	public void testACommentOnAnUnknownIssueIsRefused() {
@@ -423,7 +434,8 @@ public class TestFeedbackTool extends BasicTestCase {
 
 		String all = call("searchIssues", args("text", "export"));
 		assertMarked(all, "Export old");
-		assertTrue(all, all.contains("State: closed") && all.contains(_tracker.get(2).webUrl()));
+		assertTrue(all, all.contains("State: closed")
+			&& all.contains("Link: [Issue 2](" + _tracker.get(2).webUrl() + ")"));
 		assertTrue("The text is cut.", all.length() < 2500);
 		assertEquals(all, 1, all.split("</" + UntrustedEnvelope.ISSUES.tag() + ">", -1).length - 1);
 

@@ -15,7 +15,7 @@ import com.top_logic.basic.util.ResKey;
  * <p>
  * The arguments of a call are what the model wrote. A tool that sends something else than its
  * arguments - a text it completes, files the arguments only name by their identifiers, a target from
- * the configuration - states here what really leaves the application. The card shows the texts and
+ * the configuration - states here what is really sent. The card shows the texts and
  * names as they are: nothing is rendered, and invisible characters are made visible.
  * </p>
  *
@@ -26,10 +26,14 @@ import com.top_logic.basic.util.ResKey;
  *        The texts, in the order they are shown.
  * @param files
  *        The files the call sends along.
+ * @param staysInside
+ *        Whether what a tool of mode {@link ToolMode#EXTERNAL} sends stays in this application, because
+ *        the configured target is a part of it: the card then does not say that data leaves the
+ *        application.
  *
  * @see Tool#approvalPreview(java.util.Map, ToolExecutionContext)
  */
-public record ApprovalPreview(ResKey title, List<Field> fields, List<File> files) {
+public record ApprovalPreview(ResKey title, List<Field> fields, List<File> files, boolean staysInside) {
 
 	/**
 	 * Creates an {@link ApprovalPreview}.
@@ -37,6 +41,13 @@ public record ApprovalPreview(ResKey title, List<Field> fields, List<File> files
 	public ApprovalPreview {
 		fields = List.copyOf(fields);
 		files = List.copyOf(files);
+	}
+
+	/**
+	 * Creates an {@link ApprovalPreview} of a call that does not {@link #staysInside() stay inside}.
+	 */
+	public ApprovalPreview(ResKey title, List<Field> fields, List<File> files) {
+		this(title, fields, files, false);
 	}
 
 	/**

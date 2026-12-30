@@ -982,6 +982,9 @@ message ApprovalPreviewDto {
 
 	/** The files the call sends along. */
 	repeated ApprovalFileDto files;
+
+	/** Whether what the call sends stays in this application, although its tool is one that sends data out. */
+	bool staysInside;
 }
 
 /** A text of an {@link ApprovalPreviewDto}. */

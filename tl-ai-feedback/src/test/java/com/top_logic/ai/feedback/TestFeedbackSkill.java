@@ -53,7 +53,10 @@ public class TestFeedbackSkill extends TestCase {
 	public void testTheSkillNamesWhatTheUserCannotGuess() {
 		String content = skill().content();
 		assertTrue("Asks for a screenshot in the answer.", content.contains("Never ask for it with `askUser`"));
-		assertTrue("Names what the log contains.", content.contains("your thinking"));
+		String log = content.substring(content.indexOf("## 4."), content.indexOf("## 5."));
+		assertTrue("Names what the log contains, also when the user offers it.", log.contains("your thinking")
+			&& log.contains("the whole conversation") && log.contains("the results of all tools")
+			&& log.contains("or the user offered it"));
 	}
 
 	private static SkillDefinition skill() {

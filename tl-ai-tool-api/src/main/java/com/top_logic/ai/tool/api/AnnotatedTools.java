@@ -20,6 +20,7 @@ import java.util.Set;
 import java.util.function.BiFunction;
 
 import de.haumacher.msgbuf.io.StringW;
+import de.haumacher.msgbuf.json.JsonUtil;
 import de.haumacher.msgbuf.json.JsonWriter;
 
 import com.top_logic.ai.tool.api.json.JsonTree;
@@ -457,7 +458,7 @@ public final class AnnotatedTools {
 	private static Object doCoerce(Object value, Class<?> targetType, Type genericType,
 			ToolExecutionContext context) {
 		if (targetType == String.class) {
-			return value.toString();
+			return value instanceof Map<?, ?> || value instanceof List<?> ? jsonText(value) : value.toString();
 		}
 
 		if (targetType == int.class || targetType == Integer.class) {
@@ -640,6 +641,24 @@ public final class AnnotatedTools {
 	}
 
 	// --- msgbuf-based JSON string → Map/List tree ---
+
+	/**
+	 * The array or object a model wrote for a parameter that takes a text, as the JSON the model wrote.
+	 *
+	 * <p>
+	 * A parameter whose text is JSON gets the structure itself from some models. A structure holding
+	 * anything but JSON data comes from a caller in the application and is taken as it prints itself.
+	 * </p>
+	 */
+	private static String jsonText(Object structure) {
+		StringW buffer = new StringW();
+		try (JsonWriter json = new JsonWriter(buffer)) {
+			JsonUtil.writeJsonValue(json, structure);
+		} catch (IOException | IllegalArgumentException ex) {
+			return structure.toString();
+		}
+		return buffer.toString();
+	}
 
 	private static Object parseJsonTree(String json) {
 		try {

@@ -6,6 +6,7 @@ import {
   ICON_SCROLL_TO_END,
   React,
   VisibleText,
+  visibleString,
   isCompositionKey,
   tooltipProps,
   useElementHeight,
@@ -223,7 +224,9 @@ function UserText({ text }: { text: string }) {
     <>
       {parts.map((part, index) =>
         part.type === 'text' ? (
-          <span key={index}>{part.text}</span>
+          <span key={index}>
+            <VisibleText text={part.text} />
+          </span>
         ) : (
           <ReferenceTokenView key={index} token={part.token} />
         ),
@@ -235,12 +238,18 @@ function UserText({ text }: { text: string }) {
 /** One reference, read by a screen reader as a single named thing. */
 export function ReferenceTokenView({ token }: { token: ReferenceToken }) {
   return (
-    <span className="ref-token is-static" role="img" aria-label={referenceSummary(token)} title={token.text}>
+    <span className="ref-token is-static" role="img" aria-label={referenceSummary(token)} title={visibleString(token.text)}>
       <svg viewBox="0 0 16 16" aria-hidden="true" className="ref-token-icon">
         <path d="M4 2.5h5.2L12 5.3v8.2H4zM9 2.6v3h3M6 8.4h4M6 10.8h4" />
       </svg>
-      <span className="ref-token-label">{token.label}</span>
-      {token.location?.trim() ? <span className="ref-token-location">{token.location.trim()}</span> : null}
+      <span className="ref-token-label">
+        <VisibleText text={token.label} />
+      </span>
+      {token.location?.trim() ? (
+        <span className="ref-token-location">
+          <VisibleText text={token.location.trim()} />
+        </span>
+      ) : null}
     </span>
   )
 }
@@ -899,7 +908,9 @@ function RunSummary({
         controls={bodyId}
         onToggle={() => setOpen((v) => !v)}
       >
-        <span className={busy ? 'run-summary-label is-live' : 'run-summary-label'}>{line}</span>
+        <span className={busy ? 'run-summary-label is-live' : 'run-summary-label'}>
+          <VisibleText text={line} />
+        </span>
         {tokens && !busy ? (
           <span className="run-summary-tokens" {...tooltipProps(tokensTip)}>
             {tokens}
@@ -973,6 +984,12 @@ export function toolPreview(call: ToolCall): string {
   return oneLine(text.replace(/\s+/g, ' ').trim())
 }
 
+/**
+ * The height in pixels the transcript needs to show the button to its end. A card over the composer may
+ * leave less.
+ */
+const JUMP_ROOM = 64
+
 /** How much of the newest thought, or of a tool call's preview, the collapsed line shows. */
 const THOUGHT_CHARS = 80
 
@@ -991,8 +1008,14 @@ function ErrorCard({ item, language }: { item: ErrorMessage; language: Language 
   const text = providerErrorText(item.code, language, detail)
   return (
     <div className="error-card">
-      <div>{text}</div>
-      {detail && detail !== text ? <div className="error-card-detail">{detail}</div> : null}
+      <div>
+        <VisibleText text={text} />
+      </div>
+      {detail && detail !== text ? (
+        <div className="error-card-detail">
+          <VisibleText text={detail} />
+        </div>
+      ) : null}
     </div>
   )
 }
@@ -1073,7 +1096,12 @@ function WokenLine({ woken, labels }: { woken: WokenSubagent[]; labels: Labels }
                 onClick={(event) => showSubagentCard(event.currentTarget, item)}
               />{' '}
               {wokenReason(item, labels)}
-              {item.reason === 'ASKS' && item.question ? <span className="woken-question"> {item.question}</span> : null}
+              {item.reason === 'ASKS' && item.question ? (
+                <span className="woken-question">
+                  {' '}
+                  <VisibleText text={item.question} />
+                </span>
+              ) : null}
             </li>
           )
         })}
@@ -1622,100 +1650,104 @@ export const Thread = React.memo(function Thread({
   return (
     <div className="thread-shell">
       <div className="thread-bar">
-        <h1 title={title || labels.newChat}>{title || labels.newChat}</h1>
+        <h1 title={visibleString(title || labels.newChat)}>
+          <VisibleText text={title || labels.newChat} />
+        </h1>
         {headerCaption ? <div className="thread-bar-caption">{headerCaption}</div> : null}
         {headerEnd ? <div className="thread-bar-end">{headerEnd}</div> : null}
       </div>
-      <div
-        className="thread"
-        ref={scroller}
-        onScroll={(event) => {
-          const atBottom = showsEnd(event.currentTarget)
-          stick.current = atBottom
-          setShowJump(!atBottom)
-        }}
-      >
-        <div className="thread-column" ref={column}>
-          {messages.length === 0 ? (
-            <div className="welcome">
-              <h2>{labels.greeting(welcomeName)}</h2>
-              <p>{labels.howCanIHelp}</p>
-            </div>
-          ) : (
-            turns.map((turn, position) => {
-              const user = turn.user
-              const entry = ratings.get(turn.index)
-              return (
-                <div key={turn.id} className="run-block">
-                  {user ? (
-                    <UserTurn
-                      text={user.text}
-                      files={user.files}
-                      edited={user.edited}
+      <div className="thread-room">
+        <div
+          className="thread"
+          ref={scroller}
+          onScroll={(event) => {
+            const atBottom = showsEnd(event.currentTarget)
+            stick.current = atBottom
+            setShowJump(!atBottom)
+          }}
+        >
+          <div className="thread-column" ref={column}>
+            {messages.length === 0 ? (
+              <div className="welcome">
+                <h2>{labels.greeting(welcomeName)}</h2>
+                <p>{labels.howCanIHelp}</p>
+              </div>
+            ) : (
+              turns.map((turn, position) => {
+                const user = turn.user
+                const entry = ratings.get(turn.index)
+                return (
+                  <div key={turn.id} className="run-block">
+                    {user ? (
+                      <UserTurn
+                        text={user.text}
+                        files={user.files}
+                        edited={user.edited}
+                        labels={labels}
+                        editing={editingId === user.id}
+                        onStartEdit={busy || !canEdit ? undefined : () => setEditingId(user.id)}
+                        onCancelEdit={() => setEditingId(null)}
+                        onSubmitEdit={(text, files) => {
+                          setEditingId(null)
+                          void onEditSend(user.id, turn.index, text, keepFiles(user.files, files))
+                        }}
+                        onDownloadFailed={onDownloadFailed}
+                      />
+                    ) : null}
+                    <TurnRun
+                      turn={turn}
+                      results={results}
+                      subagents={subagents}
+                      subagentLive={subagentLive}
+                      delegationLive={delegationLive}
+                      waitingSubagents={waitingSubagents}
+                      onLoadSubagentTranscript={onLoadSubagentTranscript}
+                      onSendSubagentMessage={onSendSubagentMessage}
+                      onCancelSubagent={onCancelSubagent}
+                      leadName={leadName}
+                      traceMode={traceMode}
+                      // Only the turn at the bottom can be the running one. Handing `busy` to every
+                      // turn made each finished run above it say "Working…" again.
+                      busy={busy === true && position === lastIndex}
+                      workingIndicator={workingIndicator}
                       labels={labels}
-                      editing={editingId === user.id}
-                      onStartEdit={busy || !canEdit ? undefined : () => setEditingId(user.id)}
-                      onCancelEdit={() => setEditingId(null)}
-                      onSubmitEdit={(text, files) => {
-                        setEditingId(null)
-                        void onEditSend(user.id, turn.index, text, keepFiles(user.files, files))
-                      }}
-                      onDownloadFailed={onDownloadFailed}
+                      language={language}
+                      effort={effort}
+                      rating={entry?.rating ?? null}
+                      note={entry?.note}
+                      regenerating={regenerating}
+                      rateTurn={canRate && turn.index >= 0 ? onRate : undefined}
+                      // Only the last answer can be produced again: regenerating an earlier one would
+                      // silently discard everything said after it, which is what editing is for.
+                      regenerateTurn={
+                        canRegenerate && user && position === lastIndex && !busy ? onRegenerate : undefined
+                      }
+                      renderAnnotation={renderAnnotation}
+                      extraActions={extraActions}
+                      onOpenSource={onOpenSource}
+                      canCopy={canCopy}
+                      canRate={canRate}
+                      citationMarkers={citationMarkers}
+                      showTimestamp={showTimestamp}
                     />
-                  ) : null}
-                  <TurnRun
-                    turn={turn}
-                    results={results}
-                    subagents={subagents}
-                    subagentLive={subagentLive}
-                    delegationLive={delegationLive}
-                    waitingSubagents={waitingSubagents}
-                    onLoadSubagentTranscript={onLoadSubagentTranscript}
-                    onSendSubagentMessage={onSendSubagentMessage}
-                    onCancelSubagent={onCancelSubagent}
-                    leadName={leadName}
-                    traceMode={traceMode}
-                    // Only the turn at the bottom can be the running one. Handing `busy` to every
-                    // turn made each finished run above it say "Working…" again.
-                    busy={busy === true && position === lastIndex}
-                    workingIndicator={workingIndicator}
-                    labels={labels}
-                    language={language}
-                    effort={effort}
-                    rating={entry?.rating ?? null}
-                    note={entry?.note}
-                    regenerating={regenerating}
-                    rateTurn={canRate && turn.index >= 0 ? onRate : undefined}
-                    // Only the last answer can be produced again: regenerating an earlier one would
-                    // silently discard everything said after it, which is what editing is for.
-                    regenerateTurn={
-                      canRegenerate && user && position === lastIndex && !busy ? onRegenerate : undefined
-                    }
-                    renderAnnotation={renderAnnotation}
-                    extraActions={extraActions}
-                    onOpenSource={onOpenSource}
-                    canCopy={canCopy}
-                    canRate={canRate}
-                    citationMarkers={citationMarkers}
-                    showTimestamp={showTimestamp}
-                  />
-                </div>
-              )
-            })
-          )}
+                  </div>
+                )
+              })
+            )}
+          </div>
         </div>
+        {showJump && roomHeight >= JUMP_ROOM ? (
+          <div className="jump-latest tl-fab__action">
+            <Button
+              label={labels.jumpToLatest}
+              image={ICON_SCROLL_TO_END}
+              display="icon-only"
+              appearance="secondary"
+              onClick={jumpToLatest}
+            />
+          </div>
+        ) : null}
       </div>
-      {showJump ? (
-        <div className="jump-latest tl-fab__action">
-          <Button
-            label={labels.jumpToLatest}
-            image={ICON_SCROLL_TO_END}
-            display="icon-only"
-            appearance="secondary"
-            onClick={jumpToLatest}
-          />
-        </div>
-      ) : null}
       <span className="sr-only" aria-live="polite">
         {busy ? labels.generating : ''}
       </span>

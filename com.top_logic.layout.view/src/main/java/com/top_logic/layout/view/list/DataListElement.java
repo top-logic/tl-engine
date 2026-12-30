@@ -742,6 +742,9 @@ public class DataListElement implements UIElement {
 		/** Configuration property name for {@link #getEmphasis()}. */
 		String EMPHASIS = "emphasis";
 
+		/** Configuration property name for {@link #getMarkInvisible()}. */
+		String MARK_INVISIBLE = "mark-invisible";
+
 		/**
 		 * The model attribute shown on this line (the normal case). Use {@link #getValue()} instead
 		 * for a computed line.
@@ -766,6 +769,18 @@ public class DataListElement implements UIElement {
 		@Nullable
 		@NullDefault
 		Emphasis getEmphasis();
+
+		/**
+		 * Whether the line names every invisible character by its code where it stands.
+		 *
+		 * <p>
+		 * For a text from outside the application: a character that turns the writing direction would
+		 * otherwise change how the line reads.
+		 * </p>
+		 */
+		@Name(MARK_INVISIBLE)
+		@Label("Mark invisible characters")
+		boolean getMarkInvisible();
 	}
 
 	private final Config _config;

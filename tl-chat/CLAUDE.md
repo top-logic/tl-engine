@@ -351,6 +351,16 @@ that follows the draft is therefore **derived** at render time, not stored and r
 effect; an effect may arm a timer, and the timer's own write is fine because it lands on an idle
 frame. `composer.test.tsx` holds that line for typing, paste, composition and the "@" picker.
 
+**Every text of a user, a model or a tool names its invisible characters** where it stands
+(`U+202E`): one that turns the writing direction changes how the rest of the line reads. In React
+that is `VisibleText`, in a `title` attribute `visibleString`, in the markup of an answer
+`renderMarkdown` does it itself (`markInvisibleText`), and in the list of chats the line sets
+`mark-invisible`. All of them are the bridge's (`visible-text.tsx`); never list the characters again.
+
+**The focus goes into the message box** after a card is answered and after "New chat" (`<focus>` in the
+view). On a device with a finger as its only pointer (`touchOnly()`) the box around the field takes it
+instead, because a focused field opens the keyboard.
+
 ### Dev loop
 
 ```bash

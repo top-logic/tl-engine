@@ -1,4 +1,4 @@
-import { downloadBlob, ICON_CLOSE, ICON_FILE, React, usePart, useTLDataUrl } from 'tl-react-bridge'
+import { downloadBlob, ICON_CLOSE, ICON_FILE, React, usePart, useTLDataUrl, VisibleText } from 'tl-react-bridge'
 import { fileHref } from './api'
 import { sizeLabel } from './attachments'
 import type { bundle } from './i18n'
@@ -121,8 +121,8 @@ function MessageFileView({
 
   return (
     <Chip
-      label={name}
-      detail={sizeLabel(file.size)}
+      label={<VisibleText text={name} />}
+      detail={sizeLabel(file.size, labels.locale)}
       icon={ICON_FILE}
       tooltip={missing ? labels.fileUnavailable : href ? labels.downloadFile(name) : undefined}
       onClick={

@@ -69,6 +69,19 @@ public interface IssueTracker {
 	String id();
 
 	/**
+	 * Whether the issues are stored outside of this application, so that a text written into an issue
+	 * leaves it.
+	 *
+	 * <p>
+	 * A tracker keeping its issues in this application, e.g. as objects of its model, answers
+	 * <code>false</code>.
+	 * </p>
+	 */
+	default boolean isExternal() {
+		return true;
+	}
+
+	/**
 	 * The names of the labels an issue of the place can have.
 	 */
 	List<String> labels();

@@ -25,11 +25,16 @@ public class ApprovalPreviewDto extends de.haumacher.msgbuf.data.AbstractDataObj
 	/** @see #getFiles() */
 	public static final String FILES__PROP = "files";
 
+	/** @see #isStaysInside() */
+	public static final String STAYS_INSIDE__PROP = "staysInside";
+
 	private String _title = "";
 
 	private final java.util.List<com.top_logic.ai.chat.api.messages.ApprovalFieldDto> _fields = new java.util.ArrayList<>();
 
 	private final java.util.List<com.top_logic.ai.chat.api.messages.ApprovalFileDto> _files = new java.util.ArrayList<>();
+
+	private boolean _staysInside = false;
 
 	/**
 	 * Creates a {@link ApprovalPreviewDto} instance.
@@ -145,6 +150,26 @@ public class ApprovalPreviewDto extends de.haumacher.msgbuf.data.AbstractDataObj
 		_files.remove(value);
 	}
 
+	/**
+	 * Whether what the call sends stays in this application, although its tool is one that sends data out.
+	 */
+	public final boolean isStaysInside() {
+		return _staysInside;
+	}
+
+	/**
+	 * @see #isStaysInside()
+	 */
+	public com.top_logic.ai.chat.api.messages.ApprovalPreviewDto setStaysInside(boolean value) {
+		internalSetStaysInside(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #isStaysInside()} without chain call utility. */
+	protected final void internalSetStaysInside(boolean value) {
+		_staysInside = value;
+	}
+
 	@Override
 	public String jsonType() {
 		return APPROVAL_PREVIEW_DTO__TYPE;
@@ -155,7 +180,8 @@ public class ApprovalPreviewDto extends de.haumacher.msgbuf.data.AbstractDataObj
 		java.util.List<String> local = java.util.Arrays.asList(
 			TITLE__PROP, 
 			FIELDS__PROP, 
-			FILES__PROP);
+			FILES__PROP, 
+			STAYS_INSIDE__PROP);
 		PROPERTIES = java.util.Collections.unmodifiableList(local);
 	}
 
@@ -183,6 +209,7 @@ public class ApprovalPreviewDto extends de.haumacher.msgbuf.data.AbstractDataObj
 			case TITLE__PROP: return getTitle();
 			case FIELDS__PROP: return getFields();
 			case FILES__PROP: return getFiles();
+			case STAYS_INSIDE__PROP: return isStaysInside();
 			default: return null;
 		}
 	}
@@ -193,6 +220,7 @@ public class ApprovalPreviewDto extends de.haumacher.msgbuf.data.AbstractDataObj
 			case TITLE__PROP: internalSetTitle((String) value); break;
 			case FIELDS__PROP: internalSetFields(de.haumacher.msgbuf.util.Conversions.asList(com.top_logic.ai.chat.api.messages.ApprovalFieldDto.class, value)); break;
 			case FILES__PROP: internalSetFiles(de.haumacher.msgbuf.util.Conversions.asList(com.top_logic.ai.chat.api.messages.ApprovalFileDto.class, value)); break;
+			case STAYS_INSIDE__PROP: internalSetStaysInside((boolean) value); break;
 		}
 	}
 
@@ -225,6 +253,8 @@ public class ApprovalPreviewDto extends de.haumacher.msgbuf.data.AbstractDataObj
 			x.writeTo(out);
 		}
 		out.endArray();
+		out.name(STAYS_INSIDE__PROP);
+		out.value(isStaysInside());
 	}
 
 	@Override
@@ -251,6 +281,7 @@ public class ApprovalPreviewDto extends de.haumacher.msgbuf.data.AbstractDataObj
 				setFiles(newValue);
 			}
 			break;
+			case STAYS_INSIDE__PROP: setStaysInside(in.nextBoolean()); break;
 			default: super.readField(in, field);
 		}
 	}

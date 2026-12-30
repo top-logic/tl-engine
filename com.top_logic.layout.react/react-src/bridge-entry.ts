@@ -264,7 +264,8 @@ export { FILL_CLASS, useFill, useFillHost, FillProvider, FillBarrier, FillGate, 
 export type { FillHost } from './bridge/fill';
 export { default as TLChild } from './bridge/TLChild';
 export { ThemeIcon } from './bridge/ThemeIcon';
-export { VisibleText, visiblePieces } from './bridge/visible-text';
+export { VisibleText, markInvisibleText, unmarkedText, visiblePieces, visibleString } from './bridge/visible-text';
+export { getContextPath } from './bridge/page-context';
 export type { TextPiece } from './bridge/visible-text';
 export type { ChildDescriptor } from './bridge/TLChild';
 export { useChildContexts, useChildStates, useChildCommand } from './bridge/child-states';

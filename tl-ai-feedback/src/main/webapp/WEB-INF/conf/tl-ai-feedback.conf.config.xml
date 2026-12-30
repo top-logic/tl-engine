@@ -92,9 +92,17 @@ sees the complete text on a card and confirms it.
 The log helps only when your own answers or tool calls are part of the problem. For a problem of a page, of
 data or of another function, do not ask for it and do not mention it. If they are part of the problem, ask for
 it before you file the issue, also if the user has already told you to report the problem: the user decides
-once, with everything that is sent. Say that the log contains the whole conversation, your thinking and the
-results of all tools, which may be confidential. Set `attachSessionLog` to `true` only after a clear "yes" to
-exactly this question. If the user has already said whether to send the log, do not ask again.
+once, with everything that is sent. If the user has already said whether to send the log, do not ask again.
+
+Before you call a tool with `attachSessionLog` set to `true`, your text to the user has named all three things
+the log contains, in the language of the user, whether you asked for the log or the user offered it:
+
+1. the whole conversation,
+2. your thinking,
+3. the results of all tools, which may be confidential.
+
+Set `attachSessionLog` to `true` only if the user has clearly agreed to send the log. In German, the log is
+called "Protokoll des Chats".
 
 ## 5. File it
 
@@ -107,8 +115,8 @@ exactly this question. If the user has already said whether to send the log, do 
 - If the user rejects the card, nothing was sent. Say so and ask only what to change. Offer nothing in its
   place, neither a comment on another issue nor another issue, and do not call again with the same content.
 - When the tool has answered that the issue was filed or the comment was written, it is done: say so in the
-  past tense and name number and link. The card is closed, there is nothing left to confirm. Name every file
-  that is missing, with the reason. Never file the issue again because of a missing file. If it is unknown
+  past tense and name the number with the link from the answer of the tool, copied unchanged. The card is
+  closed, there is nothing left to confirm. Name every file that is missing, with the reason. Never file the issue again because of a missing file. If it is unknown
   whether a file arrived, ask the user to look at the issue before you send it again.
 
 ## Invariants

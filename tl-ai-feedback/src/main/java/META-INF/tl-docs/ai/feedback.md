@@ -48,16 +48,16 @@ For a server whose certificate is issued by an own CA, or that requires a client
 
 `FeedbackService.problem()` says what is missing, also a secret of the client TLS. As long as there is a problem, the skill is not offered (`<offered-if class="com.top_logic.ai.feedback.FeedbackCondition"/>`), the tools are left out, and both name the reason to an agent that is asked for them. Incomplete settings are also logged when the application starts.
 
-A kind of issue tracker of the application's own, a [`TrackerProviderType`](doc:issue-trackers) whose issues are objects of the application, needs no token: its `usesCredentials()` returns `false`. The demo application `tl-ai-demo` has one of the name `demo`.
+A kind of issue tracker of the application's own, a [`TrackerProviderType`](doc:issue-trackers) whose issues are objects of the application, needs no token: its `usesCredentials()` returns `false`. The `isExternal()` of its `IssueTracker` returns `false` as well, so that the card does not say the data leaves the application. The demo application `tl-ai-demo` has one of the name `demo`.
 
 The skill `tl-feedback` belongs to `TL_SingleAgent`. An agent of the application names it in its `<skills>`. The tools are in the group `feedback`, which a [tool access policy](doc:ai/security/tool-access-configuration) has to grant.
 
 ## What the user sees and what is sent
 
-- `createIssue` and `commentIssue` [ask at every call](doc:ai/security/tool-authorization#tools-that-ask-at-every-call). The card is headed by what the call does ("File an issue", "Write a comment") in the language of the user, and shows the server and the place, the title or the issue commented on, the complete text, and each file with name and size. The text is shown as plain text, not rendered, with its invisible characters named by their code.
+- `createIssue` and `commentIssue` [ask at every call](doc:ai/security/tool-authorization#tools-that-ask-at-every-call). The card is headed by what the call does ("Create an issue: …") in the language of the user, says whether data leaves the application, and shows the server and the place, the title or the issue commented on, the complete text, and each file with name and size. The text is shown as plain text, not rendered, with its invisible characters named by their code.
 - The text ends with a line naming the user, because the issue tracker knows only the account of the application. It is part of the text on the card.
 - Exactly what the card shows is sent. Files are copied when the card is made, so a change of a file in between has no effect.
-- The answers of the tools say that the call is done and that nothing waits for a confirmation any more, so that the agent does not announce a card that is already answered.
+- The answers of the tools give the link to the issue as complete Markdown, which the agent copies unchanged. They say that the call is done and that nothing waits for a confirmation any more, so that the agent does not announce a card that is already answered.
 - Everybody who may use the skill can read all issues of the place through `searchIssues`. Use a place whose issues all users may see.
 
 ## Duplicates

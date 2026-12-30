@@ -99,6 +99,7 @@
 								<write-channel name="chatSession"/>
 							</with-result>
 						</execute-script>
+						<focus element="conversation"/>
 					</generic-command>
 				</commands>
 				<data-list id="chats"
@@ -114,7 +115,11 @@
 						<de>Noch keine Chats</de>
 					</empty-text>
 					<lines>
-						<line attribute="title"/>
+						<!-- A title is the text of a user or of a model, so it names its invisible characters. -->
+						<line
+							attribute="title"
+							mark-invisible="true"
+						/>
 						<!--
 							What goes on in the chat while the user looks elsewhere (#744): something waits for
 							them, a subagent finished since they last had the chat open, an agent works there, or a
@@ -248,7 +253,7 @@
 								`present` names the one channel of this view the agent may write: "show me all X as a
 								table" ends as that table in the pane in the rail, in one tool call.
 							-->
-							<chat-conversation
+							<chat-conversation id="conversation"
 								input="chatSession"
 								present="paneObject"
 							>

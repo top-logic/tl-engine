@@ -58,9 +58,15 @@ describe('typeAllowed', () => {
 
 describe('sizeLabel', () => {
   it('names the size in the largest unit it fills', () => {
-    expect(sizeLabel(100)).toBe('100 B')
-    expect(sizeLabel(10 * 1024 * 1024)).toBe('10 MB')
-    expect(sizeLabel(1536)).toBe('1.5 KB')
+    expect(sizeLabel(100, 'en')).toBe('100 B')
+    expect(sizeLabel(10 * 1024 * 1024, 'en')).toBe('10 MB')
+    expect(sizeLabel(1536, 'en')).toBe('1.5 KB')
+    expect(sizeLabel(1023, 'en')).toBe('1023 B')
+  })
+
+  it('writes the decimal separator of the reader', () => {
+    expect(sizeLabel(42_701, bundle('de').locale)).toBe('41,7 KB')
+    expect(sizeLabel(42_701, bundle('en').locale)).toBe('41.7 KB')
   })
 })
 

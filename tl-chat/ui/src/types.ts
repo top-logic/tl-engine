@@ -196,6 +196,8 @@ export interface ApprovalPreview {
   fields: { label: string; text: string }[]
   /** The files the call sends along; a note says what the reader has to know about the content. */
   files: { file: MessageFile; note: string }[]
+  /** Whether what the call sends stays in this application, although its tool is one that sends data out. */
+  staysInside?: boolean
 }
 
 export interface ApprovalRequest {

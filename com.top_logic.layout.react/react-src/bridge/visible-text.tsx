@@ -34,6 +34,45 @@ export function visiblePieces(text: string): TextPiece[] {
   return pieces;
 }
 
+/** The given text as {@link VisibleText} shows it, for a place that takes text only, such as a tooltip. */
+export function visibleString(text: string): string {
+  return visiblePieces(text).map((piece) => ('text' in piece ? piece.text : piece.invisible)).join('');
+}
+
+/** The class of the code of an invisible character. */
+const INVISIBLE_CLASS = 'tl-invisible-character';
+
+/**
+ * Names the invisible characters in the text nodes below the given node, for markup that React does
+ * not render. The nodes show what {@link VisibleText} shows of their texts.
+ */
+export function markInvisibleText(root: Node): void {
+  const document = root.ownerDocument ?? (root as Document);
+  const walker = document.createTreeWalker(root, 4 /* NodeFilter.SHOW_TEXT */);
+  const texts: Text[] = [];
+  while (walker.nextNode()) texts.push(walker.currentNode as Text);
+  for (const node of texts) {
+    const pieces = visiblePieces(node.data);
+    if (!pieces.some((piece) => 'invisible' in piece)) continue;
+    node.replaceWith(...pieces.map((piece) => {
+      if ('text' in piece) return piece.text;
+      const code = document.createElement('span');
+      code.className = INVISIBLE_CLASS;
+      code.textContent = piece.invisible;
+      return code;
+    }));
+  }
+}
+
+/** The text below the given element as it was before {@link markInvisibleText} named its invisible characters. */
+export function unmarkedText(element: Element): string {
+  const copy = element.cloneNode(true) as Element;
+  for (const code of copy.querySelectorAll(`.${INVISIBLE_CLASS}`)) {
+    code.replaceWith(String.fromCodePoint(parseInt((code.textContent ?? '').slice(2), 16)));
+  }
+  return copy.textContent ?? '';
+}
+
 /**
  * A text from outside the application, or one somebody is about to approve: plain text in which every
  * invisible character is named where it stands. Nothing the text holds can hide, and no character
@@ -46,7 +85,7 @@ export function VisibleText({ text }: { text: string }) {
         'text' in piece ? (
           piece.text
         ) : (
-          <span key={index} className="tl-invisible-character">
+          <span key={index} className={INVISIBLE_CLASS}>
             {piece.invisible}
           </span>
         ),

@@ -8,6 +8,7 @@ package com.top_logic.ai.feedback;
 import java.util.List;
 
 import com.top_logic.basic.io.binary.BinaryData;
+import com.top_logic.tracker.Issue;
 
 /**
  * An issue or a comment as the user confirms it: what is sent is this and nothing else.
@@ -18,8 +19,10 @@ import com.top_logic.basic.io.binary.BinaryData;
  *        The complete text, with the line naming the user.
  * @param files
  *        The files to attach.
+ * @param commented
+ *        The issue the text is a comment on, <code>null</code> for an issue of its own.
  */
-record Submission(String toolCallId, String text, List<Attachment> files) {
+record Submission(String toolCallId, String text, List<Attachment> files, Issue commented) {
 
 	/**
 	 * A file of a {@link Submission}.

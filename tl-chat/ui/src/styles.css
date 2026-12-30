@@ -1589,6 +1589,19 @@
   transition: outline-color 0.6s ease-out;
 }
 
+/*
+ * The place of the transcript below the title bar. Its floating button stays inside: a card over the
+ * composer may leave the transcript no height at all.
+ */
+.thread-room {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
 /* The design system's small floating action (tl-fab__action), centred over the end of the transcript. */
 .jump-latest {
   position: absolute;
@@ -1697,6 +1710,10 @@
   background: var(--layer-01);
   box-shadow: var(--chat-shadow);
   transition: border-color 120ms ease;
+}
+
+.composer-surface:focus {
+  outline: none;
 }
 
 .composer-surface:focus-within {
@@ -1858,7 +1875,10 @@
   gap: 0.5rem;
 }
 
-/* One card scrolls its content; several cards that do not fit scroll as a stack. */
+/*
+ * One card scrolls its content; several cards that do not fit scroll as a stack, each with its whole
+ * content. Nothing scrolls inside of something that scrolls.
+ */
 .prompt-stack:has(> .prompt-card ~ .prompt-card) {
   overflow: auto;
   overscroll-behavior: contain;
@@ -1896,11 +1916,6 @@
   /* The focus ring of a field or a link at the edge is drawn inside of the box that scrolls. */
   margin-inline: -0.25rem;
   padding: 0 0.25rem 0.25rem;
-}
-
-/* Beside another card, a long one keeps its buttons within a short way. */
-.prompt-card:not(:only-of-type) .prompt-card-content {
-  max-height: 12rem;
 }
 
 .prompt-card-head {
@@ -2013,10 +2028,9 @@
 }
 
 /*
- * Bounded in rendered rows, collapsed and expanded alike (#551). The character and line budget of
- * the head cannot bound its height: one long line of 700 characters wraps into twenty rows at the
- * card's width, and the card then took the whole conversation. What does not fit scrolls inside the
- * block; the expander below it adds what the head cut off, and never makes the card taller.
+ * In the trace: bounded in rendered rows, collapsed and expanded alike (#551). The character and line
+ * budget of the head cannot bound its height: one long line of 700 characters wraps into twenty rows.
+ * What does not fit scrolls inside the block.
  */
 .tool-args-text {
   --tool-args-rows: 8;
@@ -2031,6 +2045,15 @@
   line-height: 1.5;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+/*
+ * On a card: the full height. The content of the card is the one thing that scrolls, so that no text
+ * the reader is about to approve ends where a box of its own happens to end.
+ */
+.prompt-card .tool-args-text {
+  max-height: none;
+  overflow: visible;
 }
 
 .tool-args-more {

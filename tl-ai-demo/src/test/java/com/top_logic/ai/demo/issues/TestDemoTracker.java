@@ -57,6 +57,7 @@ public class TestDemoTracker extends SecDemoPersonaTest {
 		assertInstanceof(issues(), DemoTracker.class);
 		assertEquals(DemoTrackerType.PLACE, issues().name());
 		assertTrue(issues().acceptsAttachments());
+		assertFalse("The issues are objects of this application.", issues().isExternal());
 	}
 
 	/** The connectors of the real trackers are there, so that the variables can select one. */

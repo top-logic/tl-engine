@@ -100,8 +100,11 @@ public class FeedbackTool {
 		"TIDs of files the user attached to this chat, e.g. a screenshot. Only files of this chat are possible. A file "
 			+ "is sent only if it is listed here; naming it in the text attaches nothing. An empty list for none.";
 
-	private static final String LOG_DESCRIPTION = "Whether to attach the log of this chat. It contains the whole "
-		+ "conversation, your thinking and all tool results, possibly confidential: true only if the user agreed to exactly this.";
+	private static final String LOG_DESCRIPTION = "Whether to attach the log of the chat. true only if you have told the "
+		+ "user in this chat, in the language of the user, that the log contains the whole conversation, your thinking and "
+		+ "the results of all tools, possibly confidential, and the user agreed to it.";
+
+	private static final String LINK_FOR_THE_ANSWER = "\nLink for your answer, copy it unchanged: ";
 
 	private final Supplier<FeedbackService> _service;
 
@@ -140,7 +143,7 @@ public class FeedbackTool {
 	@ToolMethod(
 		description = {
 			"Searches the issues of this application's issue tracker, open and closed ones, newest first, and returns "
-				+ "number, title, state, link and the beginning of the text of each.",
+				+ "number, title, state, link (Markdown to copy unchanged) and the beginning of the text of each.",
 			"Use it before filing an issue, with different words for the same subject, and to answer whether a problem "
 				+ "is known or solved." },
 		mode = ToolMode.READ,
@@ -227,7 +230,7 @@ public class FeedbackTool {
 			return ToolResult.failure("The issue tracker did not confirm the issue. Search for its title before you try "
 				+ "again, it may have been filed. " + failure(ex));
 		}
-		return ToolResult.of("Issue " + created.number() + " was filed: " + created.webUrl()
+		return ToolResult.of("Issue " + created.number() + " was filed." + LINK_FOR_THE_ANSWER + link(created)
 			+ attach(issues, created.number(), submission.files()) + DONE);
 	}
 
@@ -273,7 +276,7 @@ public class FeedbackTool {
 		return prepare(I18NConstants.CREATE_ISSUE, List.of(
 			new ApprovalPreview.Field(I18NConstants.PREVIEW_TARGET, _service.get().target()),
 			new ApprovalPreview.Field(I18NConstants.PREVIEW_TITLE, title.strip())),
-			text, files, attachSessionLog, context);
+			null, text, files, attachSessionLog, context);
 	}
 
 	/**
@@ -315,6 +318,7 @@ public class FeedbackTool {
 				+ "before you try again, it may have been written. " + failure(ex));
 		}
 		return ToolResult.of("The comment on issue " + number + " was written."
+			+ LINK_FOR_THE_ANSWER + link(submission.commented())
 			+ attach(issues, number, submission.files()) + DONE);
 	}
 
@@ -356,7 +360,7 @@ public class FeedbackTool {
 			new ApprovalPreview.Field(I18NConstants.PREVIEW_TARGET, _service.get().target()),
 			new ApprovalPreview.Field(I18NConstants.PREVIEW_ISSUE,
 				issue.number() + ": " + issue.title() + " (" + state + ")\n" + issue.webUrl())),
-			text, files, attachSessionLog, context);
+			issue, text, files, attachSessionLog, context);
 	}
 
 	/** What holds for an issue as well as for a comment, without asking the issue tracker. */
@@ -430,8 +434,8 @@ public class FeedbackTool {
 				open.stream().map(FeedbackTool::describe).collect(Collectors.joining("\n\n")));
 	}
 
-	private ApprovalPreview prepare(ResKey title, List<ApprovalPreview.Field> target, String text,
-			List<AgentFile> files, Boolean attachSessionLog, ToolExecutionContext context) {
+	private ApprovalPreview prepare(ResKey title, List<ApprovalPreview.Field> target, Issue commented,
+			String text, List<AgentFile> files, Boolean attachSessionLog, ToolExecutionContext context) {
 		ToolContext toolContext = (ToolContext) context;
 		String complete = text + "\n\n"
 			+ Resources.getInstance().getString(
@@ -457,11 +461,11 @@ public class FeedbackTool {
 
 		synchronized (_prepared) {
 			_prepared.put(toolContext.executionHandle(),
-				new Submission(toolContext.toolCallId(), complete, List.copyOf(attachments)));
+				new Submission(toolContext.toolCallId(), complete, List.copyOf(attachments), commented));
 		}
 		List<ApprovalPreview.Field> fields = new ArrayList<>(target);
 		fields.add(new ApprovalPreview.Field(I18NConstants.PREVIEW_TEXT, complete));
-		return new ApprovalPreview(title, fields, shown);
+		return new ApprovalPreview(title, fields, shown, !_service.get().issues().isExternal());
 	}
 
 	/** What the user was shown for exactly this call. */
@@ -567,11 +571,24 @@ public class FeedbackTool {
 		return result.toString();
 	}
 
+	/**
+	 * The link to the given issue as the agent writes it into its answer.
+	 *
+	 * <p>
+	 * Complete Markdown to copy: an agent that builds the link from an address alone loses a part of it,
+	 * e.g. the slash an address within this application starts with.
+	 * </p>
+	 */
+	private static String link(Issue issue) {
+		String url = issue.webUrl().replace(" ", "%20").replace("(", "%28").replace(")", "%29");
+		return "[Issue " + issue.number() + "](" + url + ")";
+	}
+
 	private static String describe(Issue issue) {
 		StringBuilder result = new StringBuilder();
 		result.append(issue.number()).append(": ").append(issue.title());
 		result.append("\nState: ").append(issue.state().getExternalName());
-		result.append("\nLink: ").append(issue.webUrl());
+		result.append("\nLink: ").append(link(issue));
 		if (!isBlank(issue.body())) {
 			String text = issue.body().strip();
 			result.append("\nText: ")

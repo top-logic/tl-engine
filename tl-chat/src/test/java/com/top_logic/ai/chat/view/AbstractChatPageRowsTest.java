@@ -49,6 +49,7 @@ import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.view.ViewLoader;
 import com.top_logic.layout.view.command.ActionScope;
+import com.top_logic.layout.view.command.FocusAction;
 import com.top_logic.layout.view.command.ViewExecutabilityRule;
 import com.top_logic.layout.view.command.VisibleIf;
 import com.top_logic.layout.view.list.DataListElement;
@@ -156,6 +157,25 @@ public abstract class AbstractChatPageRowsTest extends SecurityCheckedTestCase {
 
 		store().finishExecution(run, ExecutionStatus.COMPLETE, StopReason.COMPLETE, null, TokenUsage.EMPTY, null);
 		assertTrue(isDeleteVisible(chat));
+	}
+
+	/**
+	 * The title of a chat names its invisible characters: a character that turns the writing direction
+	 * would change how the row reads.
+	 */
+	public void testTitleNamesInvisibleCharacters() throws Exception {
+		DataListElement.LineConfig title = only(configs(list(CHATS), DataListElement.LineConfig.class).stream()
+			.filter(line -> AgentSession.TITLE_ATTR.equals(line.getAttribute())).toList());
+		assertTrue(title.getMarkInvisible());
+	}
+
+	/** After "New chat" the user types: the command moves the focus to the conversation. */
+	public void testNewChatFocusesTheConversation() throws Exception {
+		FocusAction.Config focus =
+			only(configs(ViewLoader.loadConfig(viewPath()), FocusAction.Config.class));
+		ChatConversationElement.Config conversation =
+			only(configs(ViewLoader.loadConfig(viewPath()), ChatConversationElement.Config.class));
+		assertEquals(conversation.getId(), focus.getElement());
 	}
 
 	/** Whether the owner sees the command deleting a chat, the only command of its row under a condition. */

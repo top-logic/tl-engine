@@ -361,6 +361,8 @@ const EN = {
   dockBusy: 'Working…',
   /** The bundle's own language, named in itself - what the agent is told to answer in. */
   languageName: 'English',
+  /** The language of the bundle, for the format of a number. */
+  locale: 'en',
   addSource: 'Add a source',
   sourcesTitle: 'Sources',
   sourcesEmpty: 'This chat has not cited anything yet.',
@@ -686,6 +688,7 @@ const DE: Bundle = {
   dockClose: (name: string) => `${name} schließen`,
   dockBusy: 'Arbeitet…',
   languageName: 'Deutsch',
+  locale: 'de',
   addSource: 'Quelle hinzufügen',
   sourcesTitle: 'Quellen',
   sourcesEmpty: 'In diesem Chat wurde noch nichts zitiert.',

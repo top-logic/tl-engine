@@ -30,8 +30,9 @@ export function PromptStack({
   onRespond,
   onSignIn,
   onStartSignIn,
+  onAnswered,
   labels,
-  dispatch,
+  dispatch: dispatchAction,
 }: {
   approvals: ApprovalRequest[]
   questions: InteractionRequest[]
@@ -41,9 +42,16 @@ export function PromptStack({
   onSignIn: (requestId: string, token: string) => Promise<SignInOutcome>
   /** Starts the sign-in at the page of the service for a sign-in card; throws when the command did not reach the server. */
   onStartSignIn: (requestId: string) => Promise<SignInStart>
+  /** The user has answered a card, which goes: the host moves the focus on. */
+  onAnswered?: () => void
   labels: Labels
   dispatch: React.Dispatch<ChatAction>
 }) {
+  // The only action of a card is that it was answered here.
+  const dispatch = (action: ChatAction) => {
+    onAnswered?.()
+    dispatchAction(action)
+  }
   if (approvals.length === 0 && questions.length === 0) return null
   return (
     <div className="prompt-stack">
@@ -210,7 +218,8 @@ function OverlayCard({
  * Phrased from the tool's mode rather than from the server's `displayReason`: the reason is written
  * once, in English, by the security context, and this is the one moment the user is asked to take
  * responsibility for something. An event from before the mode was carried falls back to the wording
- * it does have.
+ * it does have. A tool that sends data out says so only if its configured target is outside of the
+ * application.
  */
 export function approvalReason(item: ApprovalRequest, labels: Labels): string {
   switch (item.toolMode) {
@@ -221,7 +230,7 @@ export function approvalReason(item: ApprovalRequest, labels: Labels): string {
     case 'STRUCTURAL':
       return labels.approvalStructural
     case 'EXTERNAL':
-      return labels.approvalExternal
+      return item.preview?.staysInside ? labels.approvalDataWrite : labels.approvalExternal
     default:
       return item.displayReason || labels.approvalGeneric
   }
@@ -356,12 +365,13 @@ function clampArguments(text: string): string {
  * What the tool will be given, so the call can be judged on the merits (#511).
  *
  * Plain text in a `<pre>`, never Markdown and never HTML: this is the model's own payload, and the
- * one job of this block is to show what it really says. The card sits over the composer and must not
- * grow into the page, so the block is bounded in rendered rows and scrolls (#551); a long payload is
- * in addition cut to a head, and the expander puts the rest into the same bounded block.
+ * one job of this block is to show what it really says. In the trace the block is bounded in rendered
+ * rows and scrolls (#551). On a card it has its full height, and the content of the card is what
+ * scrolls: a second box that scrolls inside of it would look complete where it is not. A long payload
+ * is cut to a head that ends in "…", and the expander puts the rest into the same block.
  *
  * With `whole` nothing is cut off: a call that needs a confirmation each time is judged on its
- * complete payload, which still scrolls inside the bounded block.
+ * complete payload.
  *
  * The same block, from the same component, in the detailed trace: the trace entry for the call and
  * the card that asked about it stand one above the other, and printing the raw JSON in one of them
@@ -397,7 +407,7 @@ export function ToolArguments({ args, labels, whole }: { args: unknown; labels: 
 
 /**
  * What the call will send, as the server states it: each text complete and as plain text in the
- * bounded block of the arguments, and each file by name and size, a picture with its thumbnail.
+ * block of the arguments, and each file by name and size, a picture with its thumbnail.
  */
 function ApprovalPreviewBlock({ preview, labels }: { preview: ApprovalPreview; labels: Labels }) {
   return (
@@ -420,7 +430,7 @@ function ApprovalPreviewBlock({ preview, labels }: { preview: ApprovalPreview; l
               <li key={index}>
                 {isPicture(file) ? <MessageFiles files={[file]} labels={labels} /> : null}
                 <span className="prompt-card-file-name">
-                  <VisibleText text={file.name || labels.unnamedFile} /> ({sizeLabel(file.size)})
+                  <VisibleText text={file.name || labels.unnamedFile} /> ({sizeLabel(file.size, labels.locale)})
                 </span>
                 {note ? (
                   <p className="prompt-card-reason">

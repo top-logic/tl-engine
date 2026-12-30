@@ -160,6 +160,55 @@ describe('renderMarkdown', () => {
   })
 })
 
+describe('an invisible character of an answer', () => {
+  const RLO = String.fromCodePoint(0x202e)
+  const NAMED = '<span class="tl-invisible-character">U+202E</span>'
+
+  it('is named in prose, links, code and tables', () => {
+    for (const text of [`a${RLO}b`, `# a${RLO}b`, `[a${RLO}b](https://example.com)`, `\`a${RLO}b\``, `| h |\n|--|\n| a${RLO}b |`]) {
+      const html = render(text)
+      expect(html, text).toContain(`a${NAMED}b`)
+      expect(html, text).not.toContain(RLO)
+    }
+    expect(render(`\`\`\`java\nint a${RLO}b;\n\`\`\``)).toContain(NAMED)
+  })
+
+  it('is named where the model wrote it as an entity', () => {
+    expect(render('a&#x202E;b')).toContain(`a${NAMED}b`)
+  })
+
+  it('is named in a tooltip', () => {
+    expect(render(`[a](https://example.com "x${RLO}y")`)).toContain('title="xU+202Ey"')
+  })
+
+  it('leaves an answer without one as it is', () => {
+    expect(render('Größe 5 € 👩🏽‍💻 עברית')).toContain('Größe 5 € 👩🏽‍💻 עברית')
+  })
+})
+
+describe('a link to a page of this application', () => {
+  afterEach(() => {
+    delete document.body.dataset.contextPath
+  })
+
+  it('gets the slash the model left out', () => {
+    document.body.dataset.contextPath = '/my-app'
+    expect(render('[1](my-app/view/issues/issue/4)')).toContain('href="/my-app/view/issues/issue/4"')
+  })
+
+  it('leaves every other link as it is written', () => {
+    document.body.dataset.contextPath = '/my-app'
+    for (const href of ['/my-app/view/a', 'https://example.com/my-app/x', 'my-apple/x', 'other/my-app/x', '//my-app/x']) {
+      expect(render(`[1](${href})`), href).toContain(`href="${href}"`)
+    }
+  })
+
+  it('completes nothing in an application at the root of its server', () => {
+    document.body.dataset.contextPath = ''
+    expect(render('[1](view/issues/4)')).toContain('href="view/issues/4"')
+  })
+})
+
 describe('stablePrefixEnd', () => {
   it('finds nothing to commit in one unfinished block', () => {
     expect(stablePrefixEnd('An answer that is still bein')).toBe(0)

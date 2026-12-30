@@ -546,7 +546,7 @@ function records(data: unknown): Record<string, unknown>[] {
 /** An `ApprovalPreviewDto` (chat `messages.proto`); `undefined` when the server sent none. */
 export function readApprovalPreview(data: unknown): ApprovalPreview | undefined {
   if (data == null || typeof data !== 'object') return undefined
-  const raw = data as { title?: unknown; fields?: unknown; files?: unknown }
+  const raw = data as { title?: unknown; fields?: unknown; files?: unknown; staysInside?: unknown }
   return {
     title: String(raw.title ?? ''),
     fields: records(raw.fields).map((item) => ({ label: String(item.label ?? ''), text: String(item.text ?? '') })),
@@ -555,6 +555,7 @@ export function readApprovalPreview(data: unknown): ApprovalPreview | undefined 
       // A file that is not stored in the conversation has no id, and nothing to open.
       return { file: fileId ? { ...file, fileId } : file, note: String(item.note ?? '') }
     }),
+    ...(raw.staysInside === true ? { staysInside: true } : {}),
   }
 }
 

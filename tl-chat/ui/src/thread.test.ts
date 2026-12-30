@@ -28,6 +28,7 @@ function render(
   busy: boolean,
   traceMode: TraceMode = 'summary',
   language: Language = 'en',
+  title = 'Titel',
 ): string {
   return renderToStaticMarkup(
     React.createElement(Thread, {
@@ -43,10 +44,32 @@ function render(
       onEditSend: async () => true,
       onRegenerate: () => undefined,
       onRate: () => undefined,
-      title: 'Titel',
+      title,
     }),
   )
 }
+
+/** A character that turns the writing direction must not change how the rest of a line reads. */
+describe('an invisible character', () => {
+  const RLO = String.fromCodePoint(0x202e)
+
+  it('is named in the message of the user, in the title and in a failure', () => {
+    const html = render(
+      [
+        { type: 'user', id: 'u1', text: `mine ${RLO}x` } as ChatMessage,
+        { type: 'error', id: 'e1', code: '', message: `failure ${RLO}x` } as unknown as ChatMessage,
+      ],
+      false,
+      'summary',
+      'en',
+      `title ${RLO}x`,
+    )
+    expect(html).not.toContain(RLO)
+    for (const text of ['mine', 'failure', 'title']) {
+      expect(html).toMatch(new RegExp(`${text} <span class="tl-invisible-character">U\\+202E</span>x`))
+    }
+  })
+})
 
 /** The moments of a turn that answers without calling a single tool. */
 const SENT: ChatAction[] = [{ type: 'ADD_USER', id: 'u1', text: 'Was ist die Hauptstadt?' }]

@@ -57,6 +57,8 @@ public class InMemoryTracker implements IssueTracker {
 
 	private TopLogicException _failure;
 
+	private boolean _external = true;
+
 	private boolean _acceptsAttachments = true;
 
 	private boolean _mayAttach = true;
@@ -85,6 +87,18 @@ public class InMemoryTracker implements IssueTracker {
 	 */
 	public synchronized void setFailure(TopLogicException failure) {
 		_failure = failure;
+	}
+
+	/**
+	 * Sets {@link #isExternal()}.
+	 */
+	public synchronized void setExternal(boolean value) {
+		_external = value;
+	}
+
+	@Override
+	public synchronized boolean isExternal() {
+		return _external;
 	}
 
 	/**

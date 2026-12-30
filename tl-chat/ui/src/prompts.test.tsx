@@ -319,6 +319,20 @@ describe('the approval card', () => {
   })
 })
 
+describe('the reason on the card of a tool that sends data out', () => {
+  const preview = { title: 'Issue anlegen', fields: [], files: [] }
+
+  it('says that data leaves the application', () => {
+    expect(card(approval({ toolMode: 'EXTERNAL', preview }))).toContain(bundle('de').approvalExternal)
+  })
+
+  it('does not say so where the target is inside', () => {
+    const html = card(approval({ toolMode: 'EXTERNAL', preview: { ...preview, staysInside: true } }))
+    expect(html).not.toContain(bundle('de').approvalExternal)
+    expect(html).toContain(bundle('de').approvalDataWrite)
+  })
+})
+
 /**
  * A card whose answer cannot reach a waiting agent says so instead of taking it: its time has run
  * out, or the answer did not reach the server.

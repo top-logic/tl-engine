@@ -281,7 +281,7 @@ public class DataListControl extends ReactControl implements ItemSelector, Uploa
 			_trailingBadge = false;
 		} else {
 			_trailingTemplate = null;
-			_trailing = new LineSpec(trailing.getAttribute(), rowFunctions.trailingValue(), null);
+			_trailing = new LineSpec(trailing.getAttribute(), rowFunctions.trailingValue(), null, false);
 			_trailingBadge = trailing.getDisplay() == TrailingDisplay.BADGE;
 		}
 
@@ -292,7 +292,7 @@ public class DataListControl extends ReactControl implements ItemSelector, Uploa
 				LineConfig line = lines.get(n);
 				Config.RowValue value = rowFunctions.lineValues().get(n);
 				String emphasis = line.getEmphasis() == null ? null : line.getEmphasis().getExternalName();
-				_lineSpecs.add(new LineSpec(line.getAttribute(), value, emphasis));
+				_lineSpecs.add(new LineSpec(line.getAttribute(), value, emphasis, line.getMarkInvisible()));
 			}
 		}
 		_observedTypes = ObservedTypes.resolve(config.getObservedTypes());
@@ -843,6 +843,9 @@ public class DataListControl extends ReactControl implements ItemSelector, Uploa
 			if (spec.emphasis() != null) {
 				line.put(DataListState.Line.EMPHASIS__PROP, spec.emphasis());
 			}
+			if (spec.markInvisible()) {
+				line.put(DataListState.Line.MARK_INVISIBLE__PROP, Boolean.TRUE);
+			}
 			lines.add(line);
 		}
 		if (lines.isEmpty()) {
@@ -939,7 +942,8 @@ public class DataListControl extends ReactControl implements ItemSelector, Uploa
 	}
 
 	/** One configured display line: an attribute or a computed value, with an optional emphasis. */
-	private record LineSpec(String attribute, Config.RowValue value, String emphasis) {
+	private record LineSpec(String attribute, Config.RowValue value, String emphasis,
+			boolean markInvisible) {
 		// A compact holder for a resolved <line> configuration.
 	}
 }

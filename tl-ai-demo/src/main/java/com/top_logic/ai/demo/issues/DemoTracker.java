@@ -122,6 +122,11 @@ public class DemoTracker implements IssueTracker {
 	}
 
 	@Override
+	public boolean isExternal() {
+		return false;
+	}
+
+	@Override
 	public List<String> labels() {
 		return serve(() -> allIssues().stream()
 			.flatMap(issue -> labels(issue).stream())

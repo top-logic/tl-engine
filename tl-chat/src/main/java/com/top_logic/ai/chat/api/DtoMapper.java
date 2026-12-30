@@ -110,7 +110,8 @@ public final class DtoMapper {
 		}
 		Resources resources = Resources.getInstance(locale);
 		ApprovalPreviewDto result = ApprovalPreviewDto.create()
-			.setTitle(preview.title() == null ? "" : resources.getString(preview.title()));
+			.setTitle(preview.title() == null ? "" : resources.getString(preview.title()))
+			.setStaysInside(preview.staysInside());
 		for (ApprovalPreview.Field field : preview.fields()) {
 			result.addField(ApprovalFieldDto.create()
 				.setLabel(resources.getString(field.label()))

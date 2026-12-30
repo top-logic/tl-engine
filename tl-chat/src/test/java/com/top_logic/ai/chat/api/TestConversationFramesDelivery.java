@@ -166,6 +166,9 @@ public class TestConversationFramesDelivery extends TestCase {
 		assertEquals(List.of(Map.of(ApprovalFieldDto.LABEL__PROP, shownLabel, ApprovalFieldDto.TEXT__PROP, text)),
 			preview.get(ApprovalPreviewDto.FIELDS__PROP));
 		assertEquals("No title of its own", "", preview.get(ApprovalPreviewDto.TITLE__PROP));
+		assertEquals("Leaves the application", Boolean.FALSE, preview.get(ApprovalPreviewDto.STAYS_INSIDE__PROP));
+		assertTrue(DtoMapper.toApprovalPreviewDto(new ApprovalPreview(null, List.of(), List.of(), true), Locale.ENGLISH)
+			.isStaysInside());
 		List<Map<String, Object>> files = (List<Map<String, Object>>) preview.get(ApprovalPreviewDto.FILES__PROP);
 		Map<String, Object> picture = (Map<String, Object>) files.get(0).get(ApprovalFileDto.FILE__PROP);
 		assertEquals("AgentFile:1", picture.get(MessageFileDto.FILE_ID__PROP));

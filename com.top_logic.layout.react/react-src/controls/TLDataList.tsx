@@ -1,6 +1,6 @@
 import {
   React, useTLState, useTLCommand, useI18N, usePart, TLChild, rootClassName, ThemeIcon, ICON_ROW_MENU,
-  isInteractiveTarget, isContextMenuKey, stateAttr, useMenuTarget, MENU_TARGET_STATE, REPORTS_CONTEXT_MENU,
+  isInteractiveTarget, VisibleText, isContextMenuKey, stateAttr, useMenuTarget, MENU_TARGET_STATE, REPORTS_CONTEXT_MENU,
   useFileDrop, dropItemAt, DROP_MODE_ONTO,
 } from 'tl-react-bridge';
 import type { TLCellProps, DataListStateJson, ChildControlJson, FileDropPlace } from 'tl-react-bridge';
@@ -210,10 +210,11 @@ function ListParts(props: ListPartsProps) {
                           // not drawn, so it leaves no gap.
                           if (index > 0 && !line.text) return null;
                           const emphasis = line.emphasis ?? (index === 0 ? 'primary' : 'secondary');
+                          const shown = line.markInvisible ? <VisibleText text={line.text ?? ''} /> : line.text;
                           return emphasis === 'primary' ? (
-                            <span key={index} className="tl-list__primary tl-type-body">{line.text}</span>
+                            <span key={index} className="tl-list__primary tl-type-body">{shown}</span>
                           ) : (
-                            <span key={index} className="tl-list__secondary tl-type-label">{line.text}</span>
+                            <span key={index} className="tl-list__secondary tl-type-label">{shown}</span>
                           );
                         })}
                       </span>

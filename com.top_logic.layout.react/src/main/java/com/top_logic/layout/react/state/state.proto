@@ -2551,6 +2551,12 @@ message DataListState extends ControlState {
 		 * {@link Emphasis#PRIMARY}, every further line {@link Emphasis#SECONDARY}.
 		 */
 		Emphasis emphasis;
+
+		/**
+		 * Whether the line names every invisible character where it stands, e.g. one that turns the
+		 * writing direction.
+		 */
+		bool markInvisible;
 	}
 
 	/**

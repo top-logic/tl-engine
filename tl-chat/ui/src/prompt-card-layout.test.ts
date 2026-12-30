@@ -87,8 +87,27 @@ describe('a card taller than the chat', () => {
     expect(rule('.thread-shell')).toMatch(/min-height:\s*2\.75rem/)
   })
 
+  it('shows a text in full: only the content of the card scrolls', () => {
+    const box = rule('.prompt-card .tool-args-text')
+    expect(box).toMatch(/max-height:\s*none/)
+    expect(box).toMatch(/overflow:\s*visible/)
+    // In the trace the block stays bounded.
+    expect(rule('.tool-args-text')).toMatch(/max-height:\s*calc/)
+  })
+
+  it('keeps the button to the end of the transcript below the title bar', () => {
+    const room = rule('.thread-room')
+    expect(room).toMatch(/position:\s*relative/)
+    expect(room).toMatch(/overflow:\s*hidden/)
+    expect(rule('.jump-latest')).toMatch(/position:\s*absolute/)
+  })
+
   it('scrolls the stack when several cards wait', () => {
     expect(rule('.prompt-stack:has(> .prompt-card ~ .prompt-card)')).toMatch(/overflow(-y)?:\s*auto/)
     expect(rule('.prompt-card:not(:only-of-type)')).toMatch(/flex-shrink:\s*0/)
+    // No card of the stack cuts its own content off.
+    for (const selector of ['.prompt-card-content', '.prompt-card:not(:only-of-type) .prompt-card-content']) {
+      expect(rule(selector), selector).not.toMatch(/max-height/)
+    }
   })
 })

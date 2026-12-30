@@ -211,6 +211,9 @@ public class TestDataListElement extends BasicTestCase {
 			lines.get(0).containsKey(DataListState.Line.EMPHASIS__PROP));
 		assertEquals("Module", lines.get(1).get(DataListState.Line.TEXT__PROP));
 		assertEquals("secondary", lines.get(1).get(DataListState.Line.EMPHASIS__PROP));
+		assertFalse("A line not configured so marks no characters: " + lines.get(0),
+			lines.get(0).containsKey(DataListState.Line.MARK_INVISIBLE__PROP));
+		assertEquals(Boolean.TRUE, lines.get(1).get(DataListState.Line.MARK_INVISIBLE__PROP));
 
 		assertEquals(Integer.valueOf(3), _count.get());
 	}

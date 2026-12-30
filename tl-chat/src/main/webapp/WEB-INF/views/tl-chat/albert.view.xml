@@ -220,6 +220,7 @@
 								<write-channel name="chatSession"/>
 							</with-result>
 						</execute-script>
+						<focus element="conversation"/>
 					</generic-command>
 				</commands>
 				<data-list id="chats"
@@ -249,7 +250,11 @@
 							}
 						}]]></group-by>
 					<lines>
-						<line attribute="title"/>
+						<!-- A title is the text of a user or of a model, so it names its invisible characters. -->
+						<line
+							attribute="title"
+							mark-invisible="true"
+						/>
 						<!--
 							What goes on in the chat while the user looks elsewhere: something waits for them, a
 							subagent finished since they last had the chat open, an agent works there, or a

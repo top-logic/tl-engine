@@ -6,7 +6,11 @@
 package com.top_logic.model.search.readonly;
 
 import com.top_logic.basic.ExceptionUtil;
+import com.top_logic.basic.exception.I18NFailure;
 import com.top_logic.basic.exception.I18NRuntimeException;
+import com.top_logic.basic.util.ResKey;
+import com.top_logic.basic.util.ResKeyUtil;
+import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.config.ScriptParser;
@@ -16,7 +20,6 @@ import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.query.Args;
 import com.top_logic.model.search.expr.query.ModelReferences;
 import com.top_logic.model.search.expr.query.QueryExecutor;
-import com.top_logic.util.Resources;
 import com.top_logic.util.model.ModelService;
 
 /**
@@ -52,7 +55,7 @@ public final class ReadOnlyScripts {
 	/**
 	 * Thrown for a script that is not written correctly.
 	 */
-	public static final class InvalidScript extends IllegalArgumentException {
+	public static final class InvalidScript extends IllegalArgumentException implements I18NFailure {
 
 		private final Problem _problem;
 
@@ -60,11 +63,22 @@ public final class ReadOnlyScripts {
 
 		private final int _column;
 
-		InvalidScript(Problem problem, String message, int line, int column) {
-			super(message);
+		private final ResKey _errorKey;
+
+		InvalidScript(Problem problem, ResKey errorKey, int line, int column) {
+			super(english(errorKey));
+			_errorKey = errorKey;
 			_problem = problem;
 			_line = line;
 			_column = column;
+		}
+
+		/**
+		 * The message for a user; {@link #getMessage()} is the same in English.
+		 */
+		@Override
+		public ResKey getErrorKey() {
+			return _errorKey;
 		}
 
 		/**
@@ -124,22 +138,22 @@ public final class ReadOnlyScripts {
 		} catch (ScriptSyntaxException ex) {
 			throw invalidScript(ex);
 		} catch (I18NRuntimeException ex) {
-			throw new InvalidScript(Problem.VALIDATION, Resources.getInstance().getString(ex.getErrorKey()), 0, 0);
+			throw new InvalidScript(Problem.VALIDATION, ex.getErrorKey(), 0, 0);
 		} catch (RuntimeException ex) {
-			throw new InvalidScript(Problem.VALIDATION, "Validation failed: " + ex.getMessage(), 0, 0);
+			throw new InvalidScript(Problem.VALIDATION, ResKey.text("Validation failed: " + ex.getMessage()), 0, 0);
 		}
 	}
 
 	/**
-	 * The error of a script that does not parse, with a message in English that names the place: an
-	 * agent gets the message only.
+	 * The error of a script that does not parse. Its message names the place, because many callers
+	 * report the message only.
 	 */
 	private static InvalidScript invalidScript(ScriptSyntaxException ex) {
 		Problem problem = switch (ex.getKind()) {
 			case SYNTAX -> Problem.SYNTAX;
 			case LEXICAL -> Problem.LEXICAL;
 		};
-		return new InvalidScript(problem, ex.getMessage(), Math.max(0, ex.getLine()), Math.max(0, ex.getColumn()));
+		return new InvalidScript(problem, ex.getErrorKey(), Math.max(0, ex.getLine()), Math.max(0, ex.getColumn()));
 	}
 
 	/**
@@ -153,7 +167,7 @@ public final class ReadOnlyScripts {
 		try {
 			return SearchBuilder.toSearchExpression(ModelService.getApplicationModel(), expr);
 		} catch (I18NRuntimeException ex) {
-			throw new IllegalArgumentException(Resources.getInstance().getString(ex.getErrorKey()), ex);
+			throw new IllegalArgumentException(english(ex.getErrorKey()), ex);
 		}
 	}
 
@@ -168,7 +182,7 @@ public final class ReadOnlyScripts {
 			return QueryExecutor.compile(PersistencyLayer.getKnowledgeBase(), ModelService.getApplicationModel(),
 				expression);
 		} catch (I18NRuntimeException ex) {
-			throw new IllegalArgumentException(Resources.getInstance().getString(ex.getErrorKey()), ex);
+			throw new IllegalArgumentException(english(ex.getErrorKey()), ex);
 		}
 	}
 
@@ -198,7 +212,7 @@ public final class ReadOnlyScripts {
 	 *        The arguments.
 	 * @return The result.
 	 * @throws RuntimeException
-	 *         Whatever the expression throws; {@link #messageOf(RuntimeException)} says it.
+	 *         Whatever the expression throws; {@link #messageOf(Throwable)} says it.
 	 */
 	public static Object evaluate(QueryExecutor executor, Object... args) {
 		Args scriptArgs = args.length == 0 ? Args.none() : Args.some(args);
@@ -220,11 +234,24 @@ public final class ReadOnlyScripts {
 	}
 
 	/**
-	 * The sentence a failed evaluation is reported with: the {@link ExceptionUtil#reason(Throwable)
-	 * reason} of the failure.
+	 * The sentence a failure is reported to a language model with: the
+	 * {@link ExceptionUtil#reasonKey(Throwable) reason} of the failure in English, whatever the
+	 * language of the user is, because it becomes part of an English text.
+	 *
+	 * <p>
+	 * A user gets the {@link ExceptionUtil#reasonKey(Throwable) reason} itself.
+	 * </p>
 	 */
-	public static String messageOf(RuntimeException failure) {
-		return ExceptionUtil.reason(failure);
+	public static String messageOf(Throwable failure) {
+		return english(ExceptionUtil.reasonKey(failure));
+	}
+
+	/** The message in English, or in another language if there is no English one. */
+	private static String english(ResKey message) {
+		if (ResourcesModule.Module.INSTANCE.isActive()) {
+			return ResourcesModule.getInstance().getLogBundle().getString(message);
+		}
+		return ResKeyUtil.getTranslation(message, ResourcesModule.getLogLocale());
 	}
 
 }

@@ -23,7 +23,6 @@ import com.top_logic.ai.tool.api.ToolResult;
 import com.top_logic.ai.tool.api.ToolSchema;
 import com.top_logic.ai.tool.api.json.JsonTree;
 import com.top_logic.ai.tool.api.registry.ToolRegistryService;
-import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.util.Resources;
@@ -32,6 +31,7 @@ import com.top_logic.ai.core.agent.ToolPermissionFilter;
 import com.top_logic.ai.core.message.ToolCall;
 import com.top_logic.ai.core.message.ToolResultMessage;
 import com.top_logic.ai.core.message.ToolState;
+import com.top_logic.ai.core.tools.script.TLScriptExecutor;
 
 /**
  * Central catalog of {@link Tool}s.
@@ -270,7 +270,7 @@ public class ToolCatalog implements ToolRegistry {
 		} catch (Exception e) {
 			// Never reached the tool body — synthetic, must not trigger a rollback.
 			return failedResult(toolCall, start,
-				"Invalid JSON arguments for tool '" + toolCall.name() + "': " + ExceptionUtil.reason(e), true);
+				"Invalid JSON arguments for tool '" + toolCall.name() + "': " + TLScriptExecutor.messageOf(e), true);
 		}
 
 		try {
@@ -292,17 +292,36 @@ public class ToolCatalog implements ToolRegistry {
 		} catch (ToolArgumentCoercionException e) {
 			// Thrown while coercing arguments, strictly before the tool method is invoked —
 			// synthetic, must not trigger a rollback.
-			return failedResult(toolCall, start, ExceptionUtil.reason(e), true);
+			return failedResult(toolCall, start, failureMessage(e), true);
 		} catch (IllegalArgumentException e) {
 			// May have been thrown by the tool's own body after producing side effects —
 			// a genuine failure, must still trigger a rollback.
-			return failedResult(toolCall, start, ExceptionUtil.reason(e));
+			return failedResult(toolCall, start, failureMessage(e));
 		} catch (CancellationException e) {
 			return failedResult(toolCall, start, "Tool execution cancelled.");
 		} catch (Exception e) {
 			return failedResult(toolCall, start,
-				"Tool '" + toolCall.name() + "' failed: " + ExceptionUtil.reason(e));
+				"Tool '" + toolCall.name() + "' failed: " + failureMessage(e));
 		}
+	}
+
+	/**
+	 * What the model is told about a failure a tool did not handle.
+	 *
+	 * <p>
+	 * A tool that gives the {@link TLScriptExecutor#messageOf(Throwable) reason} of the failure in a
+	 * message of its own adds what the model has to know besides, for example that the change is
+	 * rolled back; this message is kept as a whole. Any other message is replaced by the reason.
+	 * </p>
+	 */
+	private static String failureMessage(Exception failure) {
+		String reason = TLScriptExecutor.messageOf(failure);
+		String message = failure.getMessage();
+		Throwable cause = failure.getCause();
+		if (message == null || !message.contains(reason) || cause != null && message.equals(cause.toString())) {
+			return reason;
+		}
+		return message;
 	}
 
 	static ToolResultMessage failedResult(ToolCall toolCall, Instant start, String error) {

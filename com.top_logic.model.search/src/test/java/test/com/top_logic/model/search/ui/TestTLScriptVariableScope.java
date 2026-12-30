@@ -91,11 +91,85 @@ public class TestTLScriptVariableScope extends BasicTestCase {
 	}
 
 	/**
-	 * The optional-parameter form of a tuple coordinate (<code>a? -&gt; ...</code>) binds the
-	 * parameter.
+	 * A coordinate of a tuple, optional (<code>a? -&gt; ...</code>) or not, is in scope in the
+	 * following coordinates, but not in its own expression, which is evaluated before.
 	 */
-	public void testOptionalParameter() {
-		assertEquals(set("a"), scope("tuple(a? -> $"));
+	public void testTuple() {
+		assertEquals(set(), scope("tuple(a -> $"));
+		assertEquals(set(), scope("tuple(a? -> $"));
+		assertEquals(set("a"), scope("tuple(a -> [1], b -> $"));
+		assertEquals(set("a"), scope("tuple(a? -> [1], b? -> $"));
+		assertEquals(set("x"), scope("tuple(a -> [1].map(x -> $"));
+		assertEquals(set("a", "x"), scope("tuple(a? -> [1], b -> [1].map(x -> $"));
+		assertEquals(set("t"), scope("tuple(a -> [1], b -> [2]).map(t -> $"));
+	}
+
+	/**
+	 * The <code>:</code> of a condition, a case or a dictionary around a function ends the function;
+	 * the one of a condition in its body does not.
+	 */
+	public void testColonEndsLambdaBody() {
+		assertEquals(set(), scope("$c ? x -> $x : $"));
+		assertEquals(set("x"), scope("x -> $c ? y -> $y : $"));
+		assertEquals(set("x"), scope("x -> $c ? 1 : $"));
+		assertEquals(set("x"), scope("switch { true: x -> $"));
+	}
+
+	/**
+	 * The text ends within a variable, a string or a model literal.
+	 */
+	public void testUnfinishedToken() {
+		assertEquals(set("fo"), scope("fo -> $fo"));
+		assertEquals(set("a", "x"), scope("{ a = 1; f(x -> 'abc $"));
+		assertEquals(set("a"), scope("{ a = 1; `my.mod"));
+	}
+
+	/**
+	 * The text is read up to an unknown character.
+	 */
+	public void testUnknownCharacter() {
+		assertEquals(set("a"), scope("{ a = 1; ~ b = 2; $"));
+	}
+
+	/**
+	 * Strings and comments define nothing and contain no brackets.
+	 */
+	public void testStringAndComment() {
+		assertEquals(set(), scope("{ 'a = 1; b -> '; $"));
+		assertEquals(set(), scope("{ /* a = 1; */ $"));
+		assertEquals(set("a"), scope("{ a = '}'; $"));
+	}
+
+	/**
+	 * A syntax error before the cursor does not hide the variables around it.
+	 */
+	public void testAfterSyntaxError() {
+		assertEquals(set("a", "b"), scope("{ a = ; b = 1; $"));
+		assertEquals(set("a"), scope("{ a = 1; f(1)); $"));
+		assertEquals(set(), scope("{ a = 1; f(1 }; $"));
+	}
+
+	/**
+	 * Expressions embedded in HTML see the variables around it; the HTML itself defines nothing.
+	 */
+	public void testHtml() {
+		assertEquals(set("x", "y"), scope("x -> {{{<b>{y -> $"));
+		assertEquals(set("x"), scope("x -> {{{<b>{y -> $y}</b>{$"));
+		assertEquals(set("x", "b"), scope("x -> {{{<b title=\"b = 1; { b = 2; $"));
+		assertEquals(set("x"), scope("x -> {{{<b title=\"{y -> $y}, y -> {$"));
+		assertEquals(set("x"), scope("x -> {{{<b>{$x}, it's {$"));
+		assertEquals(set("x"), scope("x -> {{{<b>{$x}, y -> {$"));
+		assertEquals(set("x"), scope("x -> {{{<b>{$x} :-( </b>}}} + $"));
+		assertEquals(set("a"), scope("{ a = {{{<b>{1}; b = 2</b>}}}; $"));
+		assertEquals(set("x"), scope("x -> {{{<script type=\"text/tlscript\">y -> $y</script>{$"));
+	}
+
+	/**
+	 * The variables of the innermost bracket come first, because the editor keeps the order.
+	 */
+	public void testOrder() {
+		assertEquals(List.of("y", "z", "a", "x"),
+			TLScriptVariableScope.inScopeVariables("{ a = 1; x -> f(y -> z -> $"));
 	}
 
 	/**

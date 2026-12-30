@@ -6,15 +6,15 @@
 package com.top_logic.model.search.expr.config;
 
 import java.io.StringReader;
+import java.util.List;
 import java.util.function.Consumer;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.config.Location;
 import com.top_logic.basic.exception.I18NRuntimeException;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.model.search.expr.config.ScriptSyntaxException.Kind;
+import com.top_logic.model.search.expr.config.ScriptSyntaxHints.Attempt;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.parser.ParseException;
 import com.top_logic.model.search.expr.parser.SearchExpressionParser;
@@ -27,15 +27,14 @@ import com.top_logic.model.search.expr.parser.TokenMgrError;
  *
  * <p>
  * A source is always read completely: content after the end of the script is an error. Every error
- * is reported as {@link ScriptSyntaxException}, with its place in the source.
+ * is reported as {@link ScriptSyntaxException}, with its place in the source. For a variable without
+ * <code>$</code> and for brackets that do not match, the message starts with a hint that names the
+ * mistake.
  * </p>
  *
  * @see SearchExpressionParser
  */
 public final class ScriptParser {
-
-	/** The place the message of a {@link TokenMgrError} names, which has no other access to it. */
-	private static final Pattern LEXICAL_ERROR_PLACE = Pattern.compile("line (\\d+), column (\\d+)");
 
 	private ScriptParser() {
 		// Static utility.
@@ -50,7 +49,7 @@ public final class ScriptParser {
 	 *         If the source is no expression.
 	 */
 	public static Expr parseExpression(String source) throws ScriptSyntaxException {
-		return parse(source, SearchExpressionParserConstants.DEFAULT, SearchExpressionParser::expr);
+		return parse(source, SearchExpressionParserConstants.DEFAULT, List.of(), SearchExpressionParser::expr);
 	}
 
 	/**
@@ -78,7 +77,7 @@ public final class ScriptParser {
 	 */
 	public static Expr parseHtmlFunction(String source, String parameter,
 			Consumer<? super SearchExpressionParser> configuration) throws ScriptSyntaxException {
-		return parse(source, SearchExpressionParserConstants.HTML, parser -> {
+		return parse(source, SearchExpressionParserConstants.HTML, List.of(parameter), parser -> {
 			configuration.accept(parser);
 			return parser.getFactory().lambda(parameter, parser.html());
 		});
@@ -96,7 +95,7 @@ public final class ScriptParser {
 	 *         If an embedded expression cannot be read.
 	 */
 	public static Expr parseTextFunction(String source, String parameter) throws ScriptSyntaxException {
-		return parse(source, SearchExpressionParserConstants.TEXT,
+		return parse(source, SearchExpressionParserConstants.TEXT, List.of(parameter),
 			parser -> parser.getFactory().lambda(parameter, parser.textWithEmbeddedExpressions()));
 	}
 
@@ -107,45 +106,64 @@ public final class ScriptParser {
 		Expr parse(SearchExpressionParser parser) throws ParseException;
 	}
 
-	private static Expr parse(String source, int lexicalState, Rule rule) throws ScriptSyntaxException {
-		SearchExpressionParser parser = new SearchExpressionParser(new StringReader(source));
-		parser.token_source.SwitchTo(lexicalState);
+	private static Expr parse(String source, int lexicalState, List<String> variables, Rule rule)
+			throws ScriptSyntaxException {
+		SearchExpressionParser parser = parser(source, lexicalState);
+		Token start = parser.token;
+		Token unexpected;
+		ResKey detail;
+		ParseException cause;
 		try {
 			Expr result = rule.parse(parser);
-			checkFullyRead(parser);
-			return result;
+			unexpected = contentAfterTheEnd(parser);
+			if (unexpected == null) {
+				return result;
+			}
+			detail = I18NConstants.ERROR_TAILING_GARBAGE;
+			cause = null;
 		} catch (ParseException ex) {
-			throw error(ex.currentToken.next, syntaxError(ex), ex);
+			unexpected = ex.currentToken.next;
+			detail = syntaxError(ex);
+			cause = ex;
 		} catch (TokenMgrError ex) {
-			throw lexicalError(ex);
+			throw new ScriptSyntaxException(Kind.LEXICAL, ex.getLine(), ex.getColumn(), syntaxError(ex), ex);
 		} catch (I18NRuntimeException ex) {
 			throw contentError(ex);
 		}
+		ResKey hint = ScriptSyntaxHints.find(source, start, unexpected, variables,
+			corrected -> attempt(parser(corrected, lexicalState), rule));
+		if (hint != null) {
+			detail = com.top_logic.basic.I18NConstants.JOIN__A_B.fill(hint, detail);
+		}
+		throw new ScriptSyntaxException(Kind.SYNTAX, unexpected.beginLine, unexpected.beginColumn, detail, cause);
 	}
 
-	private static void checkFullyRead(SearchExpressionParser parser) throws ScriptSyntaxException {
-		Token token = parser.token;
-		if (token.kind != SearchExpressionParserConstants.EOF) {
-			token = parser.getNextToken();
-		}
-		if (token.kind != SearchExpressionParserConstants.EOF) {
-			throw error(token, I18NConstants.ERROR_TAILING_GARBAGE, null);
-		}
+	private static SearchExpressionParser parser(String source, int lexicalState) {
+		SearchExpressionParser result = new SearchExpressionParser(new StringReader(source));
+		result.token_source.SwitchTo(lexicalState);
+		return result;
 	}
 
-	private static ScriptSyntaxException error(Token token, ResKey detail, Throwable cause) {
-		return new ScriptSyntaxException(Kind.SYNTAX, token.beginLine, token.beginColumn, detail, cause);
+	/**
+	 * The first token after what the parser has read, <code>null</code> at the end of the source.
+	 */
+	private static Token contentAfterTheEnd(SearchExpressionParser parser) {
+		Token next = parser.getToken(1);
+		return next.kind == SearchExpressionParserConstants.EOF ? null : next;
 	}
 
-	private static ScriptSyntaxException lexicalError(TokenMgrError ex) {
-		int line = Location.NO_LINE;
-		int column = Location.NO_COLUMN;
-		Matcher place = LEXICAL_ERROR_PLACE.matcher(ex.getMessage());
-		if (place.find()) {
-			line = Integer.parseInt(place.group(1));
-			column = Integer.parseInt(place.group(2));
+	/**
+	 * Tries to read a source and tells how far the parser gets, whatever is wrong with the source.
+	 */
+	private static Attempt attempt(SearchExpressionParser parser, Rule rule) {
+		boolean complete;
+		try {
+			rule.parse(parser);
+			complete = contentAfterTheEnd(parser) == null;
+		} catch (ParseException | TokenMgrError | RuntimeException ex) {
+			complete = false;
 		}
-		return new ScriptSyntaxException(Kind.LEXICAL, line, column, syntaxError(ex), ex);
+		return new Attempt(complete, parser.token);
 	}
 
 	/**

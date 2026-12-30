@@ -446,7 +446,7 @@ public class TLScriptExecutor {
 	 *         If the script writes to the knowledge base; its message is
 	 *         {@link #CHANGES_STORED_DATA}.
 	 * @throws RuntimeException
-	 *         Whatever else the script throws; {@link #messageOf(RuntimeException)} says it.
+	 *         Whatever else the script throws; {@link #messageOf(Throwable)} says it.
 	 */
 	public static Object evaluateTransient(QueryExecutor executor, Object... args) {
 		try {
@@ -511,7 +511,7 @@ public class TLScriptExecutor {
 	 *        look at what it did.
 	 * @return What {@code beforeCommit} returned.
 	 * @throws RuntimeException
-	 *         Whatever the script or {@code beforeCommit} throws; {@link #messageOf(RuntimeException)}
+	 *         Whatever the script or {@code beforeCommit} throws; {@link #messageOf(Throwable)}
 	 *         says it.
 	 */
 	public static <R> R executeChange(QueryExecutor executor, Function<Object, R> beforeCommit) {
@@ -553,17 +553,18 @@ public class TLScriptExecutor {
 	 * @return The result.
 	 * @throws RuntimeException
 	 *         Whatever the expression throws; an {@link I18NRuntimeException} carries the engine's
-	 *         own sentence, see {@link #messageOf(RuntimeException)}.
+	 *         own sentence, see {@link #messageOf(Throwable)}.
 	 */
 	public static Object evaluate(QueryExecutor executor, Object... args) {
 		return ReadOnlyScripts.evaluate(executor, args);
 	}
 
 	/**
-	 * The sentence a failed evaluation is reported with: the
-	 * {@link ExceptionUtil#reason(Throwable) reason} of the failure.
+	 * The sentence a failure is reported to the model with: the
+	 * {@link ExceptionUtil#reasonKey(Throwable) reason} of the failure in English, see
+	 * {@link ReadOnlyScripts#messageOf(Throwable)}.
 	 */
-	public static String messageOf(RuntimeException failure) {
+	public static String messageOf(Throwable failure) {
 		return ReadOnlyScripts.messageOf(failure);
 	}
 

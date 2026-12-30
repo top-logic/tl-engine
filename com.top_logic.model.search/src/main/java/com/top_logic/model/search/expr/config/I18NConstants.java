@@ -8,6 +8,9 @@ package com.top_logic.model.search.expr.config;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.ResKey1;
 import com.top_logic.basic.util.ResKey2;
+import com.top_logic.basic.util.ResKey3;
+import com.top_logic.basic.util.ResKey4;
+import com.top_logic.basic.util.ResKey5;
 import com.top_logic.layout.I18NConstantsBase;
 
 /**
@@ -19,6 +22,36 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey ERROR_TAILING_GARBAGE;
 
 	public static ResKey1 ERROR_EXPRESSION_SYNTAX__DETAILS;
+
+	/** @en "{0}" in line {1,number,#} column {2,number,#} is a variable: write it as {3}. */
+	public static ResKey4 HINT_VARIABLE__NAME_LINE_COLUMN_VARIABLE;
+
+	/** @en The bracket "{0}" opened in line {1,number,#} column {2,number,#} is not closed. */
+	public static ResKey3 HINT_BRACKET_NOT_CLOSED__BRACKET_LINE_COLUMN;
+
+	/**
+	 * @en {0} brackets are not closed, the innermost is "{1}" opened in line {2,number,#} column
+	 *     {3,number,#}.
+	 */
+	public static ResKey4 HINT_BRACKETS_NOT_CLOSED__COUNT_BRACKET_LINE_COLUMN;
+
+	/**
+	 * @en The bracket "{0}" opened in line {1,number,#} column {2,number,#} is not closed before
+	 *     this "{3}".
+	 */
+	public static ResKey4 HINT_BRACKET_NOT_CLOSED_BEFORE__BRACKET_LINE_COLUMN_NEXT;
+
+	/**
+	 * @en {0} brackets are not closed before this "{4}", the innermost is "{1}" opened in
+	 *     line {2,number,#} column {3,number,#}.
+	 */
+	public static ResKey5 HINT_BRACKETS_NOT_CLOSED_BEFORE__COUNT_BRACKET_LINE_COLUMN_NEXT;
+
+	/**
+	 * @en The closing bracket "{0}" in line {1,number,#} column {2,number,#} has no opening
+	 *     bracket: it is one too many, or its opening bracket is missing.
+	 */
+	public static ResKey3 HINT_BRACKET_NOT_OPENED__BRACKET_LINE_COLUMN;
 
 	/** @en Unknown method "{0}" in {1}. */
 	public static ResKey2 ERROR_UNKNOWN_METHOD__NAME_EXPR;

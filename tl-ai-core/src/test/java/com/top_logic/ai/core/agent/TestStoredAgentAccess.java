@@ -5,9 +5,12 @@
  */
 package com.top_logic.ai.core.agent;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.function.Supplier;
 
@@ -25,7 +28,9 @@ import com.top_logic.ai.core.model.Skill;
 import com.top_logic.ai.core.model.TlAiCoreFactory;
 import com.top_logic.ai.core.security.ModelAccessRightsSecurity;
 import com.top_logic.ai.core.security.ModelSecurity;
+import com.top_logic.ai.core.security.ReadFilter;
 import com.top_logic.ai.core.tools.authoring.AgentAuthoringTool;
+import com.top_logic.ai.core.tools.refusal.messages.ApplicationRefusal;
 import com.top_logic.ai.tool.api.Tool;
 import com.top_logic.base.services.InitialGroupManager;
 import com.top_logic.base.services.InitialRolesManager;
@@ -43,8 +48,12 @@ import com.top_logic.model.security.SecurityConfigurationService;
 import com.top_logic.tool.boundsec.BoundCommandGroup;
 import com.top_logic.tool.boundsec.manager.AccessManager;
 import com.top_logic.tool.boundsec.wrap.Group;
+import com.top_logic.util.Resources;
 import com.top_logic.util.TLContextManager;
 import com.top_logic.util.model.ModelService;
+
+import de.haumacher.msgbuf.io.StringR;
+import de.haumacher.msgbuf.json.JsonReader;
 
 /**
  * The shipped access definition of stored agents and skills ({@code tl-ai-core.agentSecurity.config.xml}),
@@ -273,6 +282,58 @@ public class TestStoredAgentAccess extends BasicTestCase {
 		String withoutServer = answerAs(member,
 			() -> tool.createAgent(NEW_AGENT, null, "You help.", null, null, null, null, runOf(mayCreate)));
 		assertTrue(withoutServer, withoutServer.contains("\"success\":true"));
+	}
+
+	/**
+	 * A commit the application refuses is answered as its refusal: what was refused, and the
+	 * application's reasons in the language of the user, without an English sentence around them.
+	 */
+	public void testARefusedCommitIsAnsweredWithTheReasonsOfTheApplication() throws IOException {
+		AgentAuthoringTool tool = new AgentAuthoringTool();
+		ModelSecurity mayCreate = new Narrowed(rights(member), true, null);
+
+		assertDuplicate(CONFIGURED_AGENT_OTHER_CASE, "tl.ai.core:Agent", answerInGerman(member,
+			() -> tool.createAgent(CONFIGURED_AGENT_OTHER_CASE, null, "You help.", null, null, null, null,
+				runOf(mayCreate))));
+		assertNull(storedAgent(CONFIGURED_AGENT_OTHER_CASE));
+		assertDuplicate(CONFIGURED_SKILL_OTHER_CASE, "tl.ai.core:Skill", answerInGerman(member,
+			() -> tool.createSkill(CONFIGURED_SKILL_OTHER_CASE, null, "Text.", null, runOf(mayCreate))));
+		assertNull(storedSkill(CONFIGURED_SKILL_OTHER_CASE));
+	}
+
+	/** The refusal to change a record names the record. */
+	public void testARefusedChangeNamesTheRecord() throws IOException {
+		ThreadContext.inSystemContext(TestStoredAgentAccess.class, () -> createAgent(CONFIGURED_AGENT_OTHER_CASE));
+
+		ApplicationRefusal refusal = refusal(answerInGerman(member,
+			() -> new AgentAuthoringTool().updateAgent(CONFIGURED_AGENT_OTHER_CASE, null, "Changed.", null, null, null,
+				null, runOf(administrator))));
+
+		assertTrue(refusal.isRefused());
+		assertNull(refusal.getType());
+		assertEquals(ReadFilter.idOf(storedAgent(CONFIGURED_AGENT_OTHER_CASE)),
+			((Map<?, ?>) refusal.getObject()).get(ReadFilter.TID));
+		assertFalse(refusal.getReasons().isEmpty());
+	}
+
+	private static void assertDuplicate(String name, String type, String answer) throws IOException {
+		ApplicationRefusal refusal = refusal(answer);
+		assertTrue(answer, refusal.isRefused());
+		assertEquals(type, refusal.getType());
+		String reason = Resources.getInstance(Locale.GERMAN).getString(I18NConstants.DUPLICATE_NAME_ERROR__NAME.fill(name));
+		assertTrue(answer, refusal.getReasons().stream().anyMatch(given -> given.getText().contains(reason)));
+		assertFalse(answer, answer.contains("Failed to"));
+	}
+
+	private static ApplicationRefusal refusal(String answer) throws IOException {
+		return ApplicationRefusal.readApplicationRefusal(new JsonReader(new StringR(answer)));
+	}
+
+	private static String answerInGerman(Person account, Supplier<String> job) {
+		return answerAs(account, () -> {
+			ThreadContext.getThreadContext().setCurrentLocale(Locale.GERMAN);
+			return job.get();
+		});
 	}
 
 	/** The tool hands out an attribute only where the run may read it. */

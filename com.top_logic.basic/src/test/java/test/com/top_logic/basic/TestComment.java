@@ -10,10 +10,11 @@ import static java.util.regex.Pattern.*;
 import java.io.File;
 import java.io.FileFilter;
 import java.io.FileReader;
-import java.io.FileWriter;
 import java.io.IOException;
 import java.io.LineNumberReader;
-import java.io.PrintWriter;
+import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Calendar;
@@ -37,9 +38,8 @@ import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.annotation.Format;
 import com.top_logic.basic.config.annotation.ListBinding;
 import com.top_logic.basic.config.annotation.Name;
+import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.format.RegExpValueProvider;
-import com.top_logic.basic.io.FileUtilities;
-import com.top_logic.basic.io.StreamUtilities;
 import com.top_logic.basic.time.CalendarUtil;
 import com.top_logic.basic.tooling.ModuleLayoutConstants;
 
@@ -50,6 +50,11 @@ import com.top_logic.basic.tooling.ModuleLayoutConstants;
  * configure this test to ignore it in the {@link TypedConfiguration} for tests (for example in
  * "top-logic" its: "top-logic.test.config.xml"). Add an entry with the full qualified name of the
  * class or package that should be ignored.
+ * </p>
+ * <p>
+ * The expected copyright header is configured in {@link Config#getCopyrightHeader()}. With the system
+ * property {@value #DO_REPAIR_PROPERTY}, the test writes this header into each file that does not
+ * have it, instead of reporting the file.
  * </p>
  * 
  * @author tsa
@@ -72,11 +77,40 @@ public class TestComment extends TestCase {
 		@Name(IGNORE)
 		List<String> getIgnore();
 
+		/** Property name of {@link #getCopyrightHeader()}. */
+		String COPYRIGHT_HEADER = "copyright-header";
+
+		/** Property name of {@link #getCopyrightPattern()}. */
+		String COPYRIGHT_PATTERN = "copyright-pattern";
+
+		/**
+		 * The text of the copyright header each file must have, without the comment characters, with
+		 * {@value CopyrightHeader#YEAR} in place of the year.
+		 * 
+		 * <p>
+		 * Both the check and the repair of a file are derived from this text, see
+		 * {@link CopyrightHeader}.
+		 * </p>
+		 */
+		@Nullable
+		@Name(COPYRIGHT_HEADER)
+		String getCopyrightHeader();
+
 		/**
 		 * Regular expression to check in the header of a file.
+		 * 
+		 * <p>
+		 * If set, files are checked with this expression instead of {@link #getCopyrightHeader()}. No
+		 * header can be derived from an expression: A file that does not match is always reported,
+		 * never repaired. Therefore, prefer {@link #getCopyrightHeader()}.
+		 * </p>
+		 * 
+		 * @implNote The expression takes precedence, because the test configuration of an application
+		 *           is stacked on the one of the engine, which defines a
+		 *           {@link #getCopyrightHeader()}.
 		 */
 		@Format(RegExpValueProvider.class)
-		@Name("copyright-pattern")
+		@Name(COPYRIGHT_PATTERN)
 		Pattern getCopyrightPattern();
 
 	}
@@ -93,11 +127,14 @@ public class TestComment extends TestCase {
 
 	private static final String ERR_SVN_PROPERTIES = "Legacy SVN properties found. ";
 
-	/**
-	 * Switch to request automatic (partial) repair.
-	 */
-    static final boolean DO_REPAIR = Boolean.valueOf(System.getProperty("TestComment.doRepair"));
-    
+	/** Name of the system property that requests automatic (partial) repair. */
+	public static final String DO_REPAIR_PROPERTY = "TestComment.doRepair";
+
+	private static final Charset SOURCE_ENCODING = StandardCharsets.UTF_8;
+
+	/** Character read in place of bytes that are not valid in the {@link #SOURCE_ENCODING}. */
+	private static final String UNDECODABLE = "\uFFFD";
+
     /**
      * Filter for extracting java src files.
      */
@@ -110,7 +147,7 @@ public class TestComment extends TestCase {
         }
     };
 
-	static final Pattern COPYRIGHT_YEAR_PATTERN = Pattern.compile("(\\d\\d\\d\\d(?:\\s?-\\s?\\d\\d\\d\\d)?)");
+	static final Pattern COPYRIGHT_YEAR_PATTERN = Pattern.compile(CopyrightHeader.YEAR_REGEX);
 
 	static final List<Pair<String, Pattern>> CHECKS = Arrays.asList(
 		new Pair<>("Legacy file name comment found", compile("\\@\\(\\#\\)")),
@@ -136,6 +173,8 @@ public class TestComment extends TestCase {
 			Pattern.CASE_INSENSITIVE | Pattern.MULTILINE)));
 
 	static final Pattern HEADER_PATTERN = Pattern.compile("\\s*/\\*.*?\\*/\\s*", Pattern.DOTALL);
+
+	static final Pattern PACKAGE_PATTERN = Pattern.compile("^\\s*package\\s", Pattern.MULTILINE);
 
 	private static final String SVN_KEYWORDS = "Revision|Author|Date|Id";
 
@@ -169,10 +208,15 @@ public class TestComment extends TestCase {
 	/** Map of directories to ignore */
 	Set<String> _ignoreSet;
 
-	/** The initial 300 Characters read from a File */
-	char[] startChar = new char[300];
+	/** The expected header, <code>null</code> if none is configured. */
+	private CopyrightHeader _copyrightHeader;
 
-	private List<String> _failures;
+	/** @see Config#getCopyrightPattern() */
+	private Pattern _copyrightPattern;
+
+	private boolean _repair;
+
+	private List<String> _failures = new ArrayList<>();
 
 	/**
 	 * Starts the test for all files in this module.
@@ -272,35 +316,9 @@ public class TestComment extends TestCase {
 			return;
 		}
 
-		String contents = FileUtilities.readFileToString(file);
-		Matcher headerMatcher = HEADER_PATTERN.matcher(contents);
-		boolean containsComment = headerMatcher.find();
-		if (containsComment) {
-			Pattern pattern = getCopyrightPattern();
-			if (pattern != null) {
-				Matcher theMatcher = pattern.matcher(contents);
-				if (!theMatcher.find()) {
-					if (DO_REPAIR) {
-						Matcher yearMatcher = COPYRIGHT_YEAR_PATTERN.matcher(headerMatcher.group());
-						String year;
-						if (yearMatcher.find()) {
-							year = yearMatcher.group();
-						} else {
-							year = currentYear();
-						}
-						repairFileComment(file, headerMatcher.end(), year);
-					} else {
-						reportFailure(file, ERR_COPYRIGHT_COMMENT);
-					}
-				}
-			}
-		} else {
-			if (DO_REPAIR) {
-				repairMissingFileComment(file, contents);
-			} else {
-				reportFailure(file, ERR_NO_COPYRIGHT);
-			}
-		}
+		// Note: The header may contain the name of a copyright holder with non-ASCII characters.
+		String contents = new String(Files.readAllBytes(file.toPath()), SOURCE_ENCODING);
+		checkCopyright(file, contents);
 
 		for (Pair<String, Pattern> check : CHECKS) {
 			Matcher matcher = check.getSecond().matcher(contents);
@@ -310,12 +328,31 @@ public class TestComment extends TestCase {
 		}
 	}
 
-	private void repairMissingFileComment(File file, String theStart) throws IOException {
-		Matcher matcher = javaStartPattern.matcher(theStart);
-		if (matcher.lookingAt()) {
-			repairFileComment(file, matcher.end(), currentYear());
+	private void checkCopyright(File file, String contents) throws IOException {
+		Pattern expected = _copyrightPattern != null ? _copyrightPattern
+			: _copyrightHeader != null ? _copyrightHeader.pattern() : HEADER_PATTERN;
+		if (expected.matcher(contents).find()) {
+			return;
+		}
+
+		Matcher headerMatcher = HEADER_PATTERN.matcher(contents);
+		// Note: A comment after the package declaration documents the class.
+		boolean hasHeader =
+			headerMatcher.lookingAt() && PACKAGE_PATTERN.matcher(contents).find(headerMatcher.end());
+
+		if (!_repair || _copyrightPattern != null || _copyrightHeader == null) {
+			reportFailure(file, hasHeader ? ERR_COPYRIGHT_COMMENT : ERR_NO_COPYRIGHT);
+		} else if (hasHeader) {
+			Matcher yearMatcher = COPYRIGHT_YEAR_PATTERN.matcher(headerMatcher.group());
+			String year = yearMatcher.find() ? yearMatcher.group() : currentYear();
+			repairFileComment(file, contents.substring(headerMatcher.end()), year);
 		} else {
-			reportFailure(file, "Cannot repair file due to unrecognized start text.");
+			Matcher startMatcher = javaStartPattern.matcher(contents);
+			if (startMatcher.lookingAt()) {
+				repairFileComment(file, contents.substring(startMatcher.end()), currentYear());
+			} else {
+				reportFailure(file, "Cannot repair file due to unrecognized start text.");
+			}
 		}
 	}
 
@@ -324,33 +361,14 @@ public class TestComment extends TestCase {
 		return Integer.toString(currentYear);
 	}
 
-	private void repairFileComment(File file, int contentStart, String copyrightYear) throws IOException {
-		String expectedFileName = file.getName();
-
-		File backUp = new File(file.getParentFile(), expectedFileName + ".backup");
-		boolean successBackup = file.renameTo(backUp);
-		if (!successBackup) {
-			reportFailure(file, "Cannot backup file for repair.");
+	private void repairFileComment(File file, String source, String year) throws IOException {
+		if (source.contains(UNDECODABLE)) {
+			reportFailure(file, "Cannot repair file, because it is not encoded in " + SOURCE_ENCODING + ".");
+			return;
 		}
 
 		System.err.println("Repairing file comment: " + file.getAbsolutePath());
-		try (PrintWriter out = new PrintWriter(new FileWriter(file))) {
-			out.println("/*");
-			out.println(" * SPDX-FileCopyrightText: " + copyrightYear + " (c) Business Operation Systems GmbH <info@top-logic.com>");
-			out.println(" *");
-			out.println(" * SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-BOS-TopLogic-1.0");
-			out.println(" */");
-			
-			try (FileReader orig = new FileReader(backUp)) {
-				orig.skip(contentStart);
-				StreamUtilities.copyReaderWriterContents(orig, out);
-			}
-		}
-
-		boolean successCleanup = backUp.delete();
-		if (!successCleanup) {
-			reportFailure(file, "Cannot clean up backup file: " + backUp.getAbsolutePath());
-		}
+		Files.writeString(file.toPath(), _copyrightHeader.toComment(year) + source, SOURCE_ENCODING);
 	}
 
 	private static final String DOC_COMMENT_START = "/**";
@@ -459,22 +477,34 @@ public class TestComment extends TestCase {
 	 */
 	@Override
 	public void run(TestResult aResult) {
-		initIgnoreSet();
+		init(ApplicationConfig.getInstance().getConfig(Config.class), Boolean.getBoolean(DO_REPAIR_PROPERTY));
 		
 		super.run(aResult);
 	}
 
-	private void initIgnoreSet() {
-		Config config = config();
+	private void init(Config config, boolean repair) {
 		_ignoreSet = new HashSet<>(config.getIgnore());
+		_copyrightHeader = CopyrightHeader.parse(config.getCopyrightHeader());
+		_copyrightPattern = config.getCopyrightPattern();
+		_repair = repair;
 	}
 
-	static Pattern getCopyrightPattern() {
-		return config().getCopyrightPattern();
-	}
-
-	private static Config config() {
-		return ApplicationConfig.getInstance().getConfig(Config.class);
+	/**
+	 * Checks all files of the given source directory.
+	 * 
+	 * @param sourceDir
+	 *        The directory containing the top-level packages.
+	 * @param config
+	 *        The options of the check.
+	 * @param repair
+	 *        Whether to write the {@link Config#getCopyrightHeader()} into files without it.
+	 * @return The problems found (and not repaired).
+	 */
+	static List<String> check(File sourceDir, Config config, boolean repair) {
+		TestComment test = new TestComment();
+		test.init(config, repair);
+		test.handleDirectory(sourceDir, "");
+		return test._failures;
 	}
 
 	/**

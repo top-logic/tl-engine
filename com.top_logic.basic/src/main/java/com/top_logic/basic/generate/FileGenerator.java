@@ -176,7 +176,7 @@ public abstract class FileGenerator {
 				fileType.commentLine(out, "");
 				fileType.commentLine(out, "SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-BOS-TopLogic-1.0");
 			} else {
-				fileType.commentLine(out, "Copyright (c) " + year + " " + copyrightHolder + ". All Rights Reserved.");
+				fileType.commentLine(out, "Copyright (c) " + year + " " + copyrightHolder + ". All Rights Reserved");
 			}
 		}
 

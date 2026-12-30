@@ -56,6 +56,8 @@ public final class ScriptScope {
 	/** Token between two statements. */
 	static final String SEMICOLON = ";";
 
+	private static final String ARGUMENTS = "(";
+
 	private static final String BRACE = "{";
 
 	/** Token at the end of a block. */
@@ -88,7 +90,7 @@ public final class ScriptScope {
 	 *        The names of the variables that are defined outside the script.
 	 */
 	ScriptScope(Collection<String> variables) {
-		Level script = new Level(null, null);
+		Level script = new Level(null, null, null);
 		script._variables.addAll(variables);
 		_levels.push(script);
 	}
@@ -240,7 +242,7 @@ public final class ScriptScope {
 
 		String closing = closing(token);
 		if (closing != null) {
-			_levels.push(new Level(token, closing));
+			_levels.push(new Level(previous, token, closing));
 			return null;
 		}
 		if (isClosing(token)) {
@@ -309,6 +311,9 @@ public final class ScriptScope {
 	 */
 	static final class Level {
 
+		/** The token before {@link #_open}, <code>null</code> if there is none. */
+		private final Token _before;
+
 		/** The opening bracket, <code>null</code> for the script itself. */
 		final Token _open;
 
@@ -327,9 +332,19 @@ public final class ScriptScope {
 		/** Number of conditions waiting for their <code>:</code>, outside of functions. */
 		private int _conditions;
 
-		Level(Token open, String closing) {
+		Level(Token before, Token open, String closing) {
+			_before = before;
 			_open = open;
 			_closing = closing;
+		}
+
+		/**
+		 * The name of the function whose arguments this bracket contains, <code>null</code> if it
+		 * contains no arguments.
+		 */
+		Token function() {
+			return _open != null && is(_open, ARGUMENTS) && _before != null
+				&& _before.kind == SearchExpressionParserConstants.NAME ? _before : null;
 		}
 
 		/** Whether this is a block, a dictionary, or an expression in HTML or text. */

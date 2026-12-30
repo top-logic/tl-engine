@@ -198,6 +198,21 @@ public class TestScriptSyntaxHints extends AbstractSearchExpressionTest {
 		assertNoHint("x -> { f($x; g($x; }");
 	}
 
+	/** An argument in a syntax that only the called function could define. */
+	public void testUnknownFunctionWithOptionalParameter() {
+		assertHint("The function \"tuple\" in line 1 column 1 does not exist.", "tuple(a -> [1], b? -> [2])");
+		assertHint("The function \"tuple\" in line 2 column 3 does not exist.", "x ->\n  tuple(a ? -> [1])");
+		assertEquals("Die Funktion \"tuple\" in Zeile 1 Spalte 1 gibt es nicht.", german("tuple(a? -> [1])"));
+		// The function exists.
+		assertNoHint("list(a? -> [1])");
+		// Not the argument of a function.
+		assertNoHint("[a? -> [1]]");
+		assertNoHint("a? -> [1]");
+		// The mistake has nothing to do with the function.
+		assertNoHint("tuple(a? 1 : 2)");
+		assertNoHint("tuple(1 2)");
+	}
+
 	public void testPlaceInALongScript() {
 		assertVariable("\n".repeat(1233) + "x -> x.size()", "x", 1234, 6);
 	}

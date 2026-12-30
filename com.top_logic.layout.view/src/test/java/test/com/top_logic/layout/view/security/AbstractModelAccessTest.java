@@ -204,6 +204,9 @@ public abstract class AbstractModelAccessTest extends AbstractSearchExpressionTe
 	/** Name of the {@link #STEP} composition of {@link #ITEM}s. */
 	protected static final String ITEMS = "items";
 
+	/** Name of an ordered reference of a {@link #STEP} to {@link #ITEM}s, which is no composition. */
+	protected static final String FOCUS_ITEMS = "focusItems";
+
 	/** Name of the {@link #STEP} composition of {@link #ITEM}s nobody may write. */
 	protected static final String LOCKED_ITEMS = "lockedItems";
 

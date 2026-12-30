@@ -147,20 +147,25 @@ public class SlotRegistry {
 	 * computed, the call returns at once: the running computation repeats itself for the
 	 * registrations made meanwhile.
 	 * </p>
+	 *
+	 * @return Whether the routing was computed anew.
 	 */
-	public synchronized void settleRouting() {
+	public synchronized boolean settleRouting() {
 		if (_routing) {
-			return;
+			return false;
 		}
+		boolean computed = false;
 		_routing = true;
 		try {
 			while (_routingPending) {
 				_routingPending = false;
+				computed = true;
 				reroute();
 			}
 		} finally {
 			_routing = false;
 		}
+		return computed;
 	}
 
 	private void reroute() {

@@ -32,6 +32,7 @@ import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 import jakarta.servlet.AsyncContext;
@@ -463,6 +464,7 @@ public class SSEUpdateQueue {
 		if (routeManager != null) {
 			routeManager.setDisplayedParticipants(this::displayedParticipants);
 			routeManager.setTitlingParticipants(this::titlingParticipants);
+			routeManager.setContentCreator(this::createDisplayedContent);
 			routeManager.setOutsidePage(this::isOutsidePage);
 		}
 	}
@@ -535,6 +537,76 @@ public class SSEUpdateQueue {
 			});
 		}
 		return result;
+	}
+
+	/**
+	 * Creates the content the first displayed control in front of the given participant creates
+	 * lazily and has not created yet.
+	 *
+	 * <p>
+	 * The walk visits what {@link #displayedParticipants()} visits. It ends with the first content
+	 * created, because that changes the tree walked.
+	 * </p>
+	 *
+	 * @param end
+	 *        The participant to stop at, {@code null} to visit the whole display.
+	 * @return Whether the display has changed.
+	 *
+	 * @see RouteManager#setContentCreator(Predicate)
+	 */
+	private boolean createDisplayedContent(RoutingParticipant end) {
+		ReactControl root = _rootControl;
+		if (root == null || !root.isAttached()) {
+			return false;
+		}
+		ContentCreation creation = new ContentCreation(end);
+		VisibleTree.walk(root, creation);
+		return creation._created;
+	}
+
+	/** The walk of {@link SSEUpdateQueue#createDisplayedContent(RoutingParticipant)}. */
+	private static final class ContentCreation implements VisibleTree.Visitor {
+
+		private final RoutingParticipant _end;
+
+		private boolean _finished;
+
+		boolean _created;
+
+		ContentCreation(RoutingParticipant end) {
+			_end = end;
+		}
+
+		@Override
+		public boolean enter(ReactControl control) {
+			if (_finished) {
+				return false;
+			}
+			if (!control.isAttached() && !control.isDisposed()) {
+				// Displayed, but attached only when it is written: what it contributes is needed now.
+				control.attach();
+				return created();
+			}
+			boolean descend = !control.isContentOutsidePage();
+			if (control instanceof RoutingParticipant participant) {
+				descend &= includesContent(participant, false);
+				_finished |= participant == _end;
+			}
+			for (RoutingParticipant participant : control.routeParticipants()) {
+				descend &= includesContent(participant, false);
+				_finished |= participant == _end;
+			}
+			if (_finished || !descend) {
+				return false;
+			}
+			return control.createDisplayedContent() ? created() : true;
+		}
+
+		private boolean created() {
+			_created = true;
+			_finished = true;
+			return false;
+		}
 	}
 
 	/**

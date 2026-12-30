@@ -297,8 +297,10 @@ public class I18NConstants extends I18NConstantsBase {
 	 * Warning of the agent activity monitor while no exchange rate converts the cost of today's runs
 	 * into the system currency {0}, and no money budget is configured.
 	 *
-	 * @en No exchange rate USD -> {0}: costs are shown in USD.
-	 * @de Kein Wechselkurs USD -> {0}: Kosten werden in USD angezeigt.
+	 * @en No exchange rate USD -> {0}: costs are shown in USD. Enter the conversion factor of USD under
+	 *     Administration > System > Currencies.
+	 * @de Kein Wechselkurs USD -> {0}: Kosten werden in USD angezeigt. Den Umrechnungsfaktor von USD
+	 *     geben Sie unter Administration > System > Währungen ein.
 	 */
 	public static ResKey1 COST_NO_RATE__CURRENCY;
 
@@ -306,8 +308,10 @@ public class I18NConstants extends I18NConstantsBase {
 	 * Warning of the agent activity monitor while no exchange rate converts the cost of today's runs
 	 * into the system currency {0}, so the configured money budget is not checked.
 	 *
-	 * @en No exchange rate USD -> {0}: the money budget is not checked, costs are shown in USD.
+	 * @en No exchange rate USD -> {0}: the money budget is not checked, costs are shown in USD. Enter the
+	 *     conversion factor of USD under Administration > System > Currencies.
 	 * @de Kein Wechselkurs USD -> {0}: Geldbudget wird nicht geprüft, Kosten werden in USD angezeigt.
+	 *     Den Umrechnungsfaktor von USD geben Sie unter Administration > System > Währungen ein.
 	 */
 	public static ResKey1 COST_NO_RATE_BUDGET_UNCHECKED__CURRENCY;
 

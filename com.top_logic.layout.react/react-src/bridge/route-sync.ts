@@ -13,13 +13,22 @@
  * position in {@code history.state} under {@link NAV_STATE_KEY}, stamped with the id of the page
  * load that wrote it. {@link _displayPos} is the position of the entry the display belongs to, so
  * a refused move is undone by going back the distance between the two - a move within the history,
- * which leaves every entry as it is. An entry from another page load carries no position this load
- * can use, and is corrected by writing the display's address into it.</p>
+ * which leaves every entry as it is. The distance to an entry without such a position - one an
+ * earlier page load wrote, or the browser itself for a changed fragment - is asked of the browser
+ * (see {@link distanceTo}). Only an entry the browser does not know the distance of either is
+ * corrected by writing the display's address into it.</p>
  *
  * <p>The refused move is remembered, and a RouteResumeEvent - sent once the user has said what is
  * to become of the unsaved changes - makes it again, in the direction the user pressed. The move
  * is reported like any other, so the display takes up the URL it leads to and the entry the user
  * came from stays where it is, reachable by the button that leads back to it.</p>
+ *
+ * <p>A move to an entry of an earlier page load, or to an address the user types, is no
+ * {@code popstate}: the browser loads the page of that entry. The server refuses such a move by
+ * rendering the page that is kept, with {@link REFUSED_LOAD_ATTR} on its {@code <body>}. The browser
+ * is then taken back in the same way, which loads the kept page once more, in the entry it belongs
+ * to. What has to outlive these loads - which entry the display belongs to, and the refused move -
+ * is kept in the storage of the tab.</p>
  *
  * <p>A step within the page - a jump to a section of a long text - is a history entry of its own as
  * well, written by {@link pushLocalStep} with the address of the page. A move between such entries
@@ -41,8 +50,10 @@
  * that servlet again.</p>
  */
 
-import { enqueueCommand, type CommandResponse } from './command-channel';
+import { enqueueCommand, leavePageWhenAnswered, type CommandResponse } from './command-channel';
 import { getContextPath, getWindowName, withoutWindowParam } from './page-context';
+import { leavePageInHistory } from './page-leave';
+import { readTabStorage, removeTabStorage, writeTabStorage } from './tab-storage';
 
 export interface RouteChangeEventData {
   url: string;
@@ -53,6 +64,8 @@ export interface RouteChangeEventData {
 
 export interface RouteResumeEventData {
   url: string;
+  /** Whether the URL is reached by loading its page instead of reporting it to the display. */
+  load?: boolean;
 }
 
 /**
@@ -91,6 +104,19 @@ const VIEW_FILE_SUFFIX = '.view.xml';
  */
 export const FIXED_URL_ATTR = 'data-fixed-url';
 
+/**
+ * Attribute of the page body marking a page the display kept although another URL was loaded; its
+ * value is the URL refused, relative to the view base. Must match
+ * {@code ViewServlet#REFUSED_LOAD_ATTR}.
+ */
+export const REFUSED_LOAD_ATTR = 'data-refused-load';
+
+/** Tab storage key holding the browser's key of the history entry the display belongs to. */
+const DISPLAY_ENTRY_KEY = 'tlDisplayEntry';
+
+/** Tab storage key holding the {@link StoredMove move the display refused last}. */
+const REFUSED_MOVE_KEY = 'tlRefusedMove';
+
 /** Key under which a history entry carries its {@link NavState}. */
 const NAV_STATE_KEY = 'tlNav';
 
@@ -120,6 +146,12 @@ const _loadId = `${Date.now().toString(36)}${Math.random().toString(36).slice(2,
 let _displayPos = 0;
 
 /**
+ * The browser's key of the history entry the display belongs to, {@code null} where the browser
+ * names none.
+ */
+let _displayKey: string | null = null;
+
+/**
  * The address to restore in the entry a {@code history.go} is currently travelling to, set while
  * that move is in flight and read by the {@code popstate} it causes.
  */
@@ -134,6 +166,29 @@ interface RefusedMove {
    * to an entry whose place in this load's history is unknown.
    */
   delta: number | null;
+}
+
+/** A {@link RefusedMove} as it is kept for the page loaded next, which counts positions anew. */
+interface StoredMove {
+  /** The URL the move leads to. */
+  url: string;
+  /** The browser's key of the entry the move leads to. */
+  to: string;
+  /** The browser's key of the display's entry, from which the move is made. */
+  from: string;
+}
+
+/** The part of the browser's Navigation API that tells where in the history an entry is. */
+interface BrowserHistory {
+  currentEntry: BrowserEntry | null;
+  entries(): BrowserEntry[];
+}
+
+/** An entry of the {@link BrowserHistory}. */
+interface BrowserEntry {
+  /** Identifies the entry, also after its page was loaded again. */
+  key: string;
+  index: number;
 }
 
 /** The move the display refused last, or {@code null} if none is waiting to be resumed. */
@@ -184,12 +239,12 @@ export function pushLocalStep(leave: () => void, arrive: () => void): void {
     return;
   }
   dropStepsBeyond(_displayPos);
-  _refusedMove = null;
+  setRefusedMove(null);
   const url = window.location.pathname + window.location.search;
   _localSteps.set(_displayPos, { url, show: leave });
   const pos = _displayPos + 1;
   history.pushState(navState(pos), '', url);
-  _displayPos = pos;
+  setDisplayEntry(pos, currentEntryKey());
   _displayUrl = url;
   _localSteps.set(pos, { url, show: arrive });
   arrive();
@@ -226,7 +281,7 @@ export function initRouteSync(): void {
     }
     // A move of the user's own supersedes the one that was refused: it is the display's answer to
     // the unsaved changes that is awaited now, not a resume of a move the user has moved on from.
-    _refusedMove = null;
+    setRefusedMove(null);
     const route = extractRoutePath() + window.location.search;
     if (leavesPage(route)) {
       // The entry belongs to another page: the server displays the page it was loaded for, so the
@@ -234,12 +289,12 @@ export function initRouteSync(): void {
       window.location.reload();
       return;
     }
-    const target = readNavState(event.state);
+    const target = readNavState(event.state) ?? locateCurrentEntry();
     const url = window.location.pathname + window.location.search;
     const step = target !== null ? _localSteps.get(target.pos) : undefined;
     if (step !== undefined && step.url === url && url === _displayUrl) {
       // A step within the displayed page: the page shows it itself.
-      _displayPos = target!.pos;
+      setDisplayEntry(target!.pos, currentEntryKey());
       step.show();
       return;
     }
@@ -259,11 +314,11 @@ export function handleRouteChangeEvent(event: RouteChangeEventData): void {
   } else {
     // A navigation of the display leaves the entries beyond it behind, the refused move's target
     // among them.
-    _refusedMove = null;
+    setRefusedMove(null);
     dropStepsBeyond(_displayPos);
     const pos = _displayPos + 1;
     history.pushState(navState(pos), '', fullUrl);
-    _displayPos = pos;
+    setDisplayEntry(pos, currentEntryKey());
   }
   _displayUrl = fullUrl;
   _pageViewFile = viewFileOf(event.url);
@@ -293,13 +348,18 @@ function applyTitle(title: string | undefined): void {
  * The {@code popstate} this causes reports the move like any other, which is what takes the
  * display to the URL. A move whose entry this page load does not know - or one the user has
  * meanwhile moved on from - is made as a navigation to the URL instead, which is the best a page
- * can do for an entry it cannot travel to.</p>
+ * can do for an entry it cannot travel to. A URL the display cannot take up, because it replaces
+ * the display, is navigated to by loading its page.</p>
  */
 export function handleRouteResumeEvent(event: RouteResumeEventData): void {
   const move = _refusedMove;
-  _refusedMove = null;
+  setRefusedMove(null);
   if (move !== null && move.url === event.url && move.delta !== null && move.delta !== 0) {
     history.go(move.delta);
+    return;
+  }
+  if (event.load) {
+    leavePageWhenAnswered(getViewBasePath() + event.url);
     return;
   }
   // The entry is written here rather than travelled to, and reported like the move to it would be:
@@ -319,16 +379,15 @@ export function handleRouteResumeEvent(event: RouteResumeEventData): void {
  * the browser back to the entry the display is left on.</p>
  *
  * @param target
- *        The bookkeeping of the history entry the browser moved to, or {@code null} if that entry
- *        does not carry any this page load can use.
+ *        The bookkeeping of the history entry the browser moved to, or {@code null} if its place
+ *        in the history is unknown.
  */
 async function sendRouteCommand(url: string, target: NavState | null): Promise<void> {
   const contextPath = getContextPath();
   const windowName = getWindowName();
   const displayPosBefore = _displayPos;
-  if (target !== null) {
-    _displayPos = target.pos;
-  }
+  const displayKeyBefore = _displayKey;
+  setDisplayEntry(target !== null ? target.pos : _displayPos, currentEntryKey());
   const answer: CommandResponse | undefined = await enqueueCommand(`${contextPath}/react-api/command`, {
     controlId: '',
     command: CMD_NAVIGATE_TO_ROUTE,
@@ -337,7 +396,7 @@ async function sendRouteCommand(url: string, target: NavState | null): Promise<v
   });
 
   if (answer?.[FIELD_REFUSED] === true) {
-    _displayPos = displayPosBefore;
+    setDisplayEntry(displayPosBefore, displayKeyBefore);
     restoreDisplayEntry(url, target, String(answer[FIELD_CURRENT_URL] ?? ''));
   } else {
     _displayUrl = getViewBasePath() + url;
@@ -354,9 +413,8 @@ async function sendRouteCommand(url: string, target: NavState | null): Promise<v
  * the entry it moved to.
  *
  * <p>Going the distance between the two entries leaves both of them as they are, so the entries
- * the move skipped over stay reachable. An entry from another page load has no distance to the
- * display's entry: it is given the display's address, which is the best that can be done for an
- * entry whose place in this load's history is unknown.</p>
+ * the move skipped over stay reachable. An entry whose place in the history is unknown is given the
+ * display's address, which is the best that can be done for it.</p>
  *
  * <p>The move is remembered, so that it can be made again once the user has answered about the
  * unsaved changes that refused it.</p>
@@ -369,12 +427,12 @@ async function sendRouteCommand(url: string, target: NavState | null): Promise<v
 function restoreDisplayEntry(url: string, target: NavState | null, currentUrl: string): void {
   const fullUrl = getViewBasePath() + currentUrl;
   if (target === null) {
-    _refusedMove = { url, delta: null };
+    setRefusedMove({ url, delta: null });
     history.replaceState(navState(_displayPos), '', fullUrl);
     return;
   }
   // The direction the user pressed, which is what resuming the move travels again.
-  _refusedMove = { url, delta: target.pos - _displayPos };
+  setRefusedMove({ url, delta: target.pos - _displayPos });
   const delta = _displayPos - target.pos;
   if (delta === 0) {
     // The browser is on the display's own entry already; nothing was left behind to come back to.
@@ -395,6 +453,83 @@ function finishRestore(): void {
   if (window.location.pathname + window.location.search !== fullUrl) {
     history.replaceState(navState(_displayPos), '', fullUrl);
   }
+}
+
+/** Record the history entry the display belongs to, also for the page loaded next. */
+function setDisplayEntry(pos: number, key: string | null): void {
+  _displayPos = pos;
+  _displayKey = key;
+  if (key !== null) {
+    writeTabStorage(DISPLAY_ENTRY_KEY, key);
+  } else {
+    removeTabStorage(DISPLAY_ENTRY_KEY);
+  }
+}
+
+/**
+ * Remember the move the display refused, also for the page loaded next; {@code null} forgets it.
+ *
+ * <p>Called for a refused move while the browser is on the entry the move leads to.</p>
+ */
+function setRefusedMove(move: RefusedMove | null): void {
+  _refusedMove = move;
+  const to = currentEntryKey();
+  if (move !== null && move.delta !== null && to !== null && _displayKey !== null) {
+    const stored: StoredMove = { url: move.url, to, from: _displayKey };
+    writeTabStorage(REFUSED_MOVE_KEY, JSON.stringify(stored));
+  } else {
+    removeTabStorage(REFUSED_MOVE_KEY);
+  }
+}
+
+/**
+ * Take up the refused move an earlier page load remembered, if this page is loaded in the entry
+ * the move was made from: the question about the unsaved changes is still open there.
+ */
+function restoreRefusedMove(): void {
+  const json = readTabStorage(REFUSED_MOVE_KEY);
+  if (!json) return;
+  const stored = JSON.parse(json) as StoredMove;
+  const delta = stored.from === _displayKey ? distanceTo(stored.to) : null;
+  if (delta !== null) {
+    _refusedMove = { url: stored.url, delta };
+  } else {
+    setRefusedMove(null);
+  }
+}
+
+/** The history as the browser describes it, {@code null} for a browser that does not. */
+function browserHistory(): BrowserHistory | null {
+  return (window as { navigation?: BrowserHistory }).navigation ?? null;
+}
+
+/** The browser's key of the current history entry, {@code null} where it names none. */
+function currentEntryKey(): string | null {
+  return browserHistory()?.currentEntry?.key ?? null;
+}
+
+/**
+ * The distance from the current history entry to the one with the given key, as
+ * {@code history.go} takes it.
+ *
+ * @returns {@code null} where the browser cannot tell - it does not describe its history, the entry
+ *          is gone, or a page of another site lies between the two.
+ */
+function distanceTo(key: string | null | undefined): number | null {
+  const browser = browserHistory();
+  const current = browser?.currentEntry;
+  if (!key || !browser || !current) return null;
+  const entry = browser.entries().find(candidate => candidate.key === key);
+  return entry === undefined ? null : entry.index - current.index;
+}
+
+/**
+ * The bookkeeping of the current history entry where the entry carries none itself, from its
+ * distance to the display's entry; {@code null} where that is unknown.
+ */
+function locateCurrentEntry(): NavState | null {
+  const distance = distanceTo(_displayKey);
+  return distance === null ? null : { load: _loadId, pos: _displayPos - distance };
 }
 
 /** The {@code history.state} value marking an entry of this page load at the given position. */
@@ -422,12 +557,31 @@ function readNavState(state: unknown): NavState | null {
  * <p>Loaded URL: /contextPath/view/property/42?tl-window=v0123456789abcdef, visible URL:
  * /contextPath/view/property/42. The other query parameters and the fragment stay. The entry is
  * rewritten in either case, so that it carries the position every further entry is counted from.</p>
+ *
+ * <p>A load the display refused (see {@link REFUSED_LOAD_ATTR}) leaves the entry as it is and takes
+ * the browser back to the display's entry, whose place the page before has left in the storage of
+ * the tab. Where that place is unknown, or the entry is the display's own, the page stays and the
+ * server corrects the address of the entry.</p>
  */
 function initHistoryState(): void {
-  _displayPos = 0;
   _displayUrl = window.location.pathname + withoutWindowParam(window.location.search);
   history.replaceState(navState(0), '', _displayUrl + window.location.hash);
   _pageViewFile = viewFileOf(extractRoutePath());
+
+  const refusedUrl = document.body.getAttribute(REFUSED_LOAD_ATTR);
+  if (refusedUrl !== null) {
+    const displayKey = readTabStorage(DISPLAY_ENTRY_KEY) ?? null;
+    const delta = distanceTo(displayKey);
+    if (delta !== null && delta !== 0) {
+      // The display is not on the entry the browser loaded, but still on the one it came from.
+      setDisplayEntry(delta, displayKey);
+      setRefusedMove({ url: refusedUrl, delta: -delta });
+      leavePageInHistory(delta);
+      return;
+    }
+  }
+  setDisplayEntry(0, currentEntryKey());
+  restoreRefusedMove();
 }
 
 /**

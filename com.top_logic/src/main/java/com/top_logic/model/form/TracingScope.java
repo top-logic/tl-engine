@@ -9,6 +9,7 @@ import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Function;
 
 import com.top_logic.basic.col.Sink;
 import com.top_logic.model.TLObject;
@@ -329,6 +330,11 @@ public final class TracingScope implements AutoCloseable {
 		@Override
 		public boolean isDeleted(TLObject object) {
 			return _outer != null && _outer.isDeleted(object);
+		}
+
+		@Override
+		public Function<TLObject, Pointer> getPlaces() {
+			return _outer == null ? OverlayLookup.super.getPlaces() : _outer.getPlaces();
 		}
 	}
 

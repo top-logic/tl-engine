@@ -121,7 +121,14 @@ public interface FormParticipant extends AttributeInputs {
 	 * persistent, within the transaction of the save and before any participant stores anything. A
 	 * new object that several participants or the form reach is thereby created as part of the
 	 * container that holds it in a composition, whoever stores first: the new row of a table that a
-	 * reference of the form's object points to, for instance.
+	 * reference of the form's object points to, for instance. A part that one of them takes out of a
+	 * composition and another one adds to a composition is moved instead of deleted.
+	 * </p>
+	 *
+	 * <p>
+	 * A participant stores every buffer it announces that has changes: a part it adds to a
+	 * composition is not deleted, whoever takes it out of another one. The save deletes the parts
+	 * taken out of compositions when the last announced buffer is stored.
 	 * </p>
 	 *
 	 * @param save
@@ -129,6 +136,20 @@ public interface FormParticipant extends AttributeInputs {
 	 */
 	default void announceBuffers(BufferSave save) {
 		// Default no-op for participants that store no buffers of their own.
+	}
+
+	/**
+	 * The buffers this participant holds for the save of the form, as they are now, see
+	 * {@link #announceBuffers(BufferSave)}.
+	 *
+	 * <p>
+	 * The form decides by the buffers of all participants what becomes of a part taken out of a
+	 * composition: the save moves a part that another buffer adds to a composition, and deletes any
+	 * other one, see {@link FormControl#editedBuffers()}.
+	 * </p>
+	 */
+	default Collection<? extends TLObject> storedBuffers() {
+		return List.of();
 	}
 
 	/**

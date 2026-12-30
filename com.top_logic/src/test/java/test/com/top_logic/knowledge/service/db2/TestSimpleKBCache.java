@@ -7,6 +7,7 @@ package test.com.top_logic.knowledge.service.db2;
 
 import java.lang.ref.SoftReference;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -29,6 +30,7 @@ import com.top_logic.knowledge.objects.KnowledgeObject;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.service.UpdateEvent;
 import com.top_logic.knowledge.service.UpdateListener;
+import com.top_logic.knowledge.service.db2.DBKnowledgeBase;
 import com.top_logic.knowledge.service.db2.DeletedObjectAccess;
 import com.top_logic.knowledge.service.db2.SimpleKBCache;
 
@@ -177,6 +179,83 @@ public class TestSimpleKBCache extends AbstractDBKnowledgeBaseTest {
 			result2.check();
 			result.check();
 			throw ex;
+		}
+	}
+
+	/**
+	 * Tests that a cache that became invalid by the deletion of its object stays invalid, and that its
+	 * invalid value is not handed over to be adapted to a later commit.
+	 */
+	public void testCommitAfterInvalidation() {
+		RecordingCache cache = new RecordingCache();
+		assertSame(RecordingCache.VALUE, cache.getValue());
+
+		Transaction deletion = begin();
+		_e1.delete();
+		commit(deletion);
+		assertEquals(List.of(RecordingCache.VALUE), cache._adapted);
+
+		Transaction other = begin();
+		newD("d1");
+		commit(other);
+		assertEquals(List.of(RecordingCache.VALUE), cache._adapted);
+
+		try {
+			cache.getValue();
+			fail(_e1 + " was deleted.");
+		} catch (DeletedObjectAccess ex) {
+			// expected;
+		}
+	}
+
+	/**
+	 * Cache of a constant that becomes invalid with the deletion of {@link TestSimpleKBCache#_e1} and
+	 * records the values it is asked to adapt to a commit.
+	 */
+	private class RecordingCache extends SimpleKBCache<Object> {
+
+		static final String VALUE = "value";
+
+		final List<Object> _adapted = new ArrayList<>();
+
+		@Override
+		protected DBKnowledgeBase kb() {
+			return TestSimpleKBCache.this.kb();
+		}
+
+		@Override
+		protected Object newLocalCacheValue() {
+			return VALUE;
+		}
+
+		@Override
+		protected Object copy(Object cacheValue) {
+			return cacheValue;
+		}
+
+		@Override
+		protected Object handleEvent(Object cacheValue, UpdateEvent event, boolean copyOnChange)
+				throws InvalidCacheException {
+			_adapted.add(cacheValue);
+			if (event.getDeletedObjectKeys().contains(_e1.tId())) {
+				throw new InvalidCacheException();
+			}
+			return null;
+		}
+
+		@Override
+		protected void handleChanges(Object cacheValue, Collection<? extends KnowledgeItem> changedObjects) {
+			// Constant value.
+		}
+
+		@Override
+		protected void handleCreation(Object localCacheValue, KnowledgeItem item) {
+			// Constant value.
+		}
+
+		@Override
+		protected void handleDeletion(Object localCacheValue, KnowledgeItem item) {
+			// Constant value.
 		}
 	}
 

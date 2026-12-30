@@ -111,6 +111,18 @@ public final class ToConstraintMessage implements ValueConverter {
 		return changed ? message.plain().asResKeyN().fill(masked) : message;
 	}
 
+	/**
+	 * Replaces every object the current user may not discover by {@link I18NConstants#MASKED_OBJECT}.
+	 * 
+	 * @param objects
+	 *        The objects to name in a message.
+	 * @return The given objects, if nothing had to be masked, otherwise a copy with masked elements.
+	 */
+	@FrameworkInternal
+	public static List<?> maskUndiscoverable(List<?> objects) {
+		return (List<?>) maskElements(objects, objects, UnaryOperator.identity());
+	}
+
 	private static Object maskArgument(Object argument, UnaryOperator<Object> values) {
 		if (argument instanceof TLObject object) {
 			return DiscoverRight.isDiscoverable(object) ? argument : I18NConstants.MASKED_OBJECT;

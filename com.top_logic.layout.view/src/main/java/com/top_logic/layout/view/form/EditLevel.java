@@ -8,12 +8,13 @@ package com.top_logic.layout.view.form;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
-import java.util.HashSet;
+import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 
 import com.top_logic.element.meta.form.validation.FormValidationModel;
 import com.top_logic.model.TLClass;
@@ -24,6 +25,7 @@ import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.fallback.StorageWithFallback;
 import com.top_logic.model.form.OverlayLookup;
 import com.top_logic.model.impl.TransientObjectFactory;
+import com.top_logic.model.util.Pointer;
 
 /**
  * A level of editing that holds its changes in editing buffers until they are confirmed: the form
@@ -132,8 +134,11 @@ public class EditLevel implements OverlayLookup {
 	/** The buffers of this level taken over from an editor that is closed, see {@link #keep(TLObject)}. */
 	private final Set<TLObject> _kept = Collections.newSetFromMap(new IdentityHashMap<>());
 
-	/** The original objects saving this level deletes, see {@link #delete(TLObject)}. */
-	private final Set<TLObject> _deleted = new HashSet<>();
+	/**
+	 * The original objects saving this level deletes, each with the place it was removed from,
+	 * {@code null} if unknown, see {@link #delete(TLObject, BufferSave.Place)}.
+	 */
+	private final Map<TLObject, BufferSave.Place> _deleted = new HashMap<>();
 
 	/** See {@link #setValidation(FormValidationModel)}. */
 	private FormValidationModel _validation;
@@ -197,7 +202,19 @@ public class EditLevel implements OverlayLookup {
 	 * @see #undelete(TLObject)
 	 */
 	public void delete(TLObject object) {
-		_deleted.add(TLFormObjectBase.editedObject(object));
+		delete(object, null);
+	}
+
+	/**
+	 * As {@link #delete(TLObject)}, for an object removed from the given composition.
+	 *
+	 * @param from
+	 *        The composition the object is removed from: a buffer that still adds it there, since a
+	 *        nested level writes the removal only when it is committed, does not move it.
+	 *        {@code null} if the object is removed from no known composition.
+	 */
+	void delete(TLObject object, BufferSave.Place from) {
+		_deleted.put(TLFormObjectBase.editedObject(object), from);
 	}
 
 	/**
@@ -209,28 +226,78 @@ public class EditLevel implements OverlayLookup {
 
 	/**
 	 * Whether the given object or one of its containers was {@link #delete(TLObject) deleted} on
-	 * this level or a parent level.
+	 * this level or a parent level. An object moved in the edit has the container it was moved to.
 	 */
 	@Override
 	public boolean isDeleted(TLObject object) {
+		return deletesAny() && isDeleted(object, changedBuffers());
+	}
+
+	/** Whether anything was {@link #delete(TLObject) deleted} on this level or a parent level. */
+	private boolean deletesAny() {
 		for (EditLevel level = this; level != null; level = level._parent) {
-			if (level.deletes(object)) {
+			if (!level._deleted.isEmpty()) {
 				return true;
 			}
 		}
 		return false;
 	}
 
-	private boolean deletes(TLObject object) {
-		if (_deleted.isEmpty() || !object.tValid()) {
+	/**
+	 * Whether the given object or one of the objects holding it after the save is deleted.
+	 *
+	 * @param edits
+	 *        The {@link #changedBuffers()}.
+	 */
+	private boolean isDeleted(TLObject object, BufferSave edits) {
+		if (!object.tValid()) {
 			return false;
 		}
-		for (TLObject current = object; current != null; current = current.tContainer()) {
-			if (_deleted.contains(TLFormObjectBase.editedObject(current))) {
-				return true;
+		TLObject edited = TLFormObjectBase.editedObject(object);
+		return isDeletedItself(edited, edits)
+			|| edits.containers(edited).stream().anyMatch(container -> isDeletedItself(container, edits));
+	}
+
+	/**
+	 * Whether the given object was {@link #delete(TLObject) deleted}, unless the edit adds it to
+	 * another composition than the one it was removed from: then it is moved there.
+	 */
+	private boolean isDeletedItself(TLObject object, BufferSave edits) {
+		for (EditLevel level = this; level != null; level = level._parent) {
+			if (level._deleted.containsKey(object)) {
+				BufferSave.Place place = edits.place(object);
+				BufferSave.Place from = level._deleted.get(object);
+				if (place == null || (from != null && place.isAt(from.container(), from.reference()))) {
+					return true;
+				}
 			}
 		}
 		return false;
+	}
+
+	@Override
+	public Function<TLObject, Pointer> getPlaces() {
+		BufferSave edits = changedBuffers();
+		return object -> {
+			BufferSave.Place place = edits.place(TLFormObjectBase.editedObject(object));
+			return place == null ? null : Pointer.create(place.container(), place.reference());
+		};
+	}
+
+	/**
+	 * A save knowing the {@link #allBuffers() buffers} that may add an object to a composition: the
+	 * changed ones and the ones of new objects. It stores nothing.
+	 */
+	private BufferSave changedBuffers() {
+		List<TLObject> buffers = new ArrayList<>();
+		for (TLObject buffer : allBuffers()) {
+			if (isNew(buffer) || !(buffer instanceof TLObjectOverlay overlay) || !overlay.getChangedParts().isEmpty()) {
+				buffers.add(buffer);
+			}
+		}
+		BufferSave result = new BufferSave();
+		result.add(buffers, null, null);
+		return result;
 	}
 
 	/**
@@ -260,13 +327,27 @@ public class EditLevel implements OverlayLookup {
 	 */
 	@Override
 	public Iterable<? extends TLObject> getOverlays() {
-		Set<TLObject> result = Collections.newSetFromMap(new IdentityHashMap<>());
-		for (EditLevel level = this; level != null; level = level._parent) {
-			for (TLObject buffer : level._kept) {
-				if (!isDeleted(buffer)) {
-					result.add(buffer);
+		Set<TLObject> result = allBuffers();
+		if (deletesAny()) {
+			BufferSave edits = changedBuffers();
+			for (EditLevel level = this; level != null; level = level._parent) {
+				for (TLObject buffer : level._kept) {
+					if (isDeleted(buffer, edits)) {
+						result.remove(buffer);
+					}
 				}
 			}
+		}
+		return result;
+	}
+
+	/**
+	 * The {@link #getOverlays() overlays}, also the ones of deleted objects.
+	 */
+	private Set<TLObject> allBuffers() {
+		Set<TLObject> result = Collections.newSetFromMap(new IdentityHashMap<>());
+		for (EditLevel level = this; level != null; level = level._parent) {
+			result.addAll(level._kept);
 			if (level._validation != null) {
 				for (TLObject overlay : level._validation.getOverlays()) {
 					result.add(overlay);
@@ -463,7 +544,7 @@ public class EditLevel implements OverlayLookup {
 		if (_parent == null) {
 			throw new IllegalStateException("A root level has no parent to commit to.");
 		}
-		_parent._deleted.addAll(_deleted);
+		_parent._deleted.putAll(_deleted);
 		Map<TLObject, Collection<TLStructuredTypePart>> changed = new IdentityHashMap<>();
 		target.tUpdate(part, transfer(value, new IdentityHashMap<>(), changed));
 		changed.computeIfAbsent(target, x -> new LinkedHashSet<>()).add(part);
@@ -511,7 +592,7 @@ public class EditLevel implements OverlayLookup {
 		if (!owns(buffer) || !_parent.owns(buffer.getBase())) {
 			throw new IllegalArgumentException("Not a buffer of this level over a buffer of the parent level: " + buffer);
 		}
-		_parent._deleted.addAll(_deleted);
+		_parent._deleted.putAll(_deleted);
 		Map<TLObject, Collection<TLStructuredTypePart>> changed = new IdentityHashMap<>();
 		Map<TLObject, TLObject> done = new IdentityHashMap<>();
 		TLObject result = (TLObject) transfer(buffer, done, changed);

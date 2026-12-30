@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<view>
+	<tab-bar active-tab="contact">
+		<tab id="contact">
+			<label>
+				<en>Contact</en>
+			</label>
+			<child class="test.com.top_logic.layout.view.routing.TestRouteOrder$Probe"
+				name="contact"
+			/>
+		</tab>
+		<tab id="accounts">
+			<label>
+				<en>Accounts</en>
+			</label>
+			<child class="test.com.top_logic.layout.view.routing.TestRouteOrder$Probe"
+				name="accounts"
+			/>
+		</tab>
+	</tab-bar>
+</view>

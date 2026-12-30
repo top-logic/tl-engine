@@ -12,7 +12,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.BiFunction;
+import java.util.function.Function;
 
 import junit.framework.Test;
 import junit.framework.TestCase;
@@ -26,6 +26,7 @@ import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.dnd.AcceptedKinds;
+import com.top_logic.layout.react.control.dnd.DraggedObject;
 import com.top_logic.layout.react.control.dnd.DropArguments;
 import com.top_logic.layout.react.control.dnd.DropEvent;
 import com.top_logic.layout.react.control.dnd.DropLocation;
@@ -177,7 +178,7 @@ public class TestDropBinding extends TestCase {
 	 * An insertion among the rows, publishing the row it inserts before on {@link #_beforeChannel}.
 	 */
 	private DropBinding.Drop orderedDrop(String acceptedKind, Recorder action,
-			BiFunction<List<?>, List<?>, Object> refuseIf) {
+			Function<ActionArguments, Object> refuseIf) {
 		return new DropBinding.Drop(kinds(acceptedKind), DropSignature.ORDERED_LIST,
 			Map.of(DropReference.BEFORE, _beforeChannel), List.of(action), () -> ExecutableState.EXECUTABLE,
 			ViewExecutabilityRule.ALWAYS_EXECUTABLE, refuseIf);
@@ -389,7 +390,7 @@ public class TestDropBinding extends TestCase {
 	public void testARefusingRowDropHandsOnToTheTableDrop() {
 		DropBinding.Drop refusing = new DropBinding.Drop(kinds(ROW_KIND), DropSignature.ONTO, targetChannel(),
 			List.of(_onRow), () -> ExecutableState.EXECUTABLE, ViewExecutabilityRule.ALWAYS_EXECUTABLE,
-			(objects, references) -> "Not here.");
+			arguments -> "Not here.");
 		DropBinding binding = new DropBinding(_context, List.of(refusing, tableDrop(ROW_KIND, _onTable)));
 
 		DropVerdict verdict = binding.check(request(TARGET_ROWS.get(0)));
@@ -509,14 +510,13 @@ public class TestDropBinding extends TestCase {
 	/**
 	 * The refusal function is interpreted like a {@code disabled-if}: no value and {@code false}
 	 * accept, {@code true} refuses with the generic reason, a text refuses with that text. It is
-	 * called with the dragged objects and the target row.
+	 * called with the dragged objects, their paths and the target row.
 	 */
 	public void testRefuseIf() {
 		Object[] result = new Object[1];
 		List<Object> seen = new ArrayList<>();
-		BiFunction<List<?>, List<?>, Object> refuseIf = (objects, references) -> {
-			seen.add(objects);
-			seen.add(references);
+		Function<ActionArguments, Object> refuseIf = arguments -> {
+			seen.add(arguments.values(arguments.names()));
 			return result[0];
 		};
 		DropBinding binding = new DropBinding(_context, List.of(new DropBinding.Drop(
@@ -525,8 +525,10 @@ public class TestDropBinding extends TestCase {
 
 		result[0] = null;
 		assertTrue("No value accepts.", binding.check(request(TARGET_ROWS.get(1))).isAccepted());
-		assertEquals("The function gets the dragged objects, the target row and no point.",
-			List.of(List.of(SOURCE_ROWS.get(0)), Arrays.asList(TARGET_ROWS.get(1), null, null)), seen);
+		assertEquals("The function gets the dragged objects, their paths, the target row and no point.",
+			List.of(Arrays.asList(List.of(SOURCE_ROWS.get(0)), List.of(List.of(SOURCE_ROWS.get(0))),
+				TARGET_ROWS.get(1), null, null)),
+			seen);
 
 		result[0] = Boolean.FALSE;
 		assertTrue("False accepts.", binding.check(request(TARGET_ROWS.get(1))).isAccepted());
@@ -572,8 +574,9 @@ public class TestDropBinding extends TestCase {
 	 */
 	public void testPointReachesRefuseIfAndActions() {
 		List<List<?>> seen = new ArrayList<>();
-		BiFunction<List<?>, List<?>, Object> refuseIf = (objects, references) -> {
-			seen.add(references);
+		Function<ActionArguments, Object> refuseIf = arguments -> {
+			seen.add(arguments.values(List.of(com.top_logic.layout.view.dnd.DropArguments.TARGET,
+				com.top_logic.layout.view.dnd.DropArguments.X, com.top_logic.layout.view.dnd.DropArguments.Y)));
 			return null;
 		};
 		ArgumentsRecorder onRow = new ArgumentsRecorder();
@@ -642,8 +645,8 @@ public class TestDropBinding extends TestCase {
 	public void testOrderedDropPublishesTheRowToInsertBefore() {
 		List<List<?>> seen = new ArrayList<>();
 		TableViewControl<String> target = newTargetTable(List.of(orderedDrop(ROW_KIND, _onTable,
-			(objects, references) -> {
-				seen.add(references);
+			arguments -> {
+				seen.add(arguments.values(List.of(com.top_logic.layout.view.dnd.DropArguments.BEFORE)));
 				return null;
 			})));
 
@@ -718,7 +721,8 @@ public class TestDropBinding extends TestCase {
 	public void testARefusingOrderedDropHandsOnToTheRowDrop() {
 		TableViewControl<String> target = newTargetTable(List.of(
 			orderedDrop(ROW_KIND, _onTable,
-				(objects, references) -> TARGET_ROWS.get(0).equals(references.get(0)) ? "Not here." : null),
+				arguments -> TARGET_ROWS.get(0).equals(arguments.get(com.top_logic.layout.view.dnd.DropArguments.BEFORE))
+					? "Not here." : null),
 			rowDrop(ROW_KIND, _onRow)));
 
 		assertApplied(target, 0, DropZone.UPPER, _onRow, _onTable);
@@ -741,7 +745,7 @@ public class TestDropBinding extends TestCase {
 	 * A drop of the source table's first row on the table itself, ready for application.
 	 */
 	private DropEvent event() {
-		return new DropEvent(_source, _source.dragKind(), List.of(SOURCE_ROWS.get(0)), new DropLocation.Control());
+		return new DropEvent(_source, _source.dragKind(), List.of(DraggedObject.withoutTree(SOURCE_ROWS.get(0))), new DropLocation.Control());
 	}
 
 	/**
@@ -749,7 +753,7 @@ public class TestDropBinding extends TestCase {
 	 * rows for {@code null} - located as a table locates it.
 	 */
 	private DropRequest request(String targetRow) {
-		return new DropRequest(_source, _source.dragKind(), List.of(SOURCE_ROWS.get(0)), mode -> {
+		return new DropRequest(_source, _source.dragKind(), List.of(DraggedObject.withoutTree(SOURCE_ROWS.get(0))), mode -> {
 			switch (mode) {
 				case CONTROL:
 					return new DropLocation.Control();

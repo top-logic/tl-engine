@@ -221,6 +221,14 @@
 							<access-control operation="Administration"/>
 							<view-ref view="admin/system/environment.view.xml"/>
 						</tab>
+						<tab id="currencies">
+							<label>
+								<en>Currencies</en>
+								<de>Währungen</de>
+							</label>
+							<access-control operation="Administration"/>
+							<view-ref view="admin/system/currencies.view.xml"/>
+						</tab>
 						<tab id="locks">
 							<label>
 								<en>Locks</en>

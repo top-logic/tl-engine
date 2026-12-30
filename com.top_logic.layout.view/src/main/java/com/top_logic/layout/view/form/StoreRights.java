@@ -5,6 +5,9 @@
  */
 package com.top_logic.layout.view.form;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.element.model.copy.I18NConstants;
 import com.top_logic.layout.view.security.ModelAccessPolicy;
@@ -15,6 +18,7 @@ import com.top_logic.model.TLReference;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.security.DeleteRight;
 import com.top_logic.model.security.ModelAccessRights;
+import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
 import com.top_logic.tool.execution.ExecutableState;
 import com.top_logic.tool.execution.service.CommandApprovalService;
@@ -71,6 +75,56 @@ final class StoreRights {
 			return null;
 		}
 		return isCreateGranted(type, container, reference) ? reason(state, createDenied(type)) : createDenied(type);
+	}
+
+	/**
+	 * Whether one of the compositions of the given object can hold an object of the given type.
+	 */
+	static boolean isHeldBelow(TLClass type, TLObject container) {
+		return !compositionsHolding(type, TLFormObjectBase.editedObject(container)).isEmpty();
+	}
+
+	/**
+	 * Why the current user may create an object of the given type in none of the compositions of the
+	 * given object that {@link #isHeldBelow(TLClass, TLObject) can hold} it, {@code null} if the user
+	 * may in one of them.
+	 *
+	 * <p>
+	 * This tells what to offer while it is not known yet which composition receives the object. The
+	 * save checks the creation in the one that does. In an object that is not stored yet, the user may
+	 * create a type whose creation is offered at all.
+	 * </p>
+	 *
+	 * @param container
+	 *        The object holding the new object, or the buffer editing it.
+	 */
+	static ResKey createBelowRefusal(TLClass type, TLObject container) {
+		TLObject holder = TLFormObjectBase.editedObject(container);
+		if (holder.tTransient()) {
+			return ModelAccessPolicy.isOffered(SimpleBoundCommandGroup.CREATE, type) ? null : createDenied(type);
+		}
+		ResKey result = null;
+		for (TLReference composition : compositionsHolding(type, holder)) {
+			ResKey refusal = createRefusal(type, holder, composition);
+			if (refusal == null) {
+				return null;
+			}
+			if (result == null) {
+				result = refusal;
+			}
+		}
+		return result;
+	}
+
+	private static List<TLReference> compositionsHolding(TLClass type, TLObject container) {
+		List<TLReference> result = new ArrayList<>();
+		for (TLStructuredTypePart part : container.tType().getAllParts()) {
+			if (part instanceof TLReference reference && reference.isComposite() && !reference.isDerived()
+				&& TLModelUtil.isCompatibleType(reference.getType(), type)) {
+				result.add(reference);
+			}
+		}
+		return result;
 	}
 
 	/**

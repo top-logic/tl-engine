@@ -66,9 +66,12 @@
   min-height: 0;
 }
 
-/* Das Label bricht um: ein abgeschnittenes Formularlabel versteckt, wonach das Feld fragt. */
+/* Das Label bricht um: ein abgeschnittenes Formularlabel versteckt, wonach das Feld fragt. Ein Wort, das breiter
+   ist als die Spalte, wird getrennt; sonst stünde es unter dem Stern oder dem Hilfeknopf daneben. */
 .tl-form-field__label-text {
   min-width: 0;
+  overflow-wrap: anywhere;
+  hyphens: auto;
 }
 
 /* Der Hilfeknopf steht neben dem leisesten Text des Felds: Umriss-Glyphe in icon-secondary, erst unter dem

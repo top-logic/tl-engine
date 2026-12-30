@@ -184,6 +184,19 @@ public final class RowSetEditor implements FormModelListener {
 		}
 
 		/**
+		 * Called after code running while a new row is edited has changed other objects that are stored
+		 * with the row.
+		 *
+		 * @param row
+		 *        The new row.
+		 * @return Whether the change stands, see
+		 *         {@link RowSetEditSession.Listener#onChangedWithRow(RowSetEditSession, TLObject)}.
+		 */
+		default boolean changedWithRow(TLObject row) {
+			return true;
+		}
+
+		/**
 		 * Called after an input in a cell of the given row was rejected, or dropped because the
 		 * object of the row is deleted.
 		 *
@@ -289,6 +302,11 @@ public final class RowSetEditor implements FormModelListener {
 		@Override
 		public void onValueWritten(RowSetEditSession session, TLObject buffer, TLStructuredTypePart part) {
 			_presentation.valueWritten(buffer, part);
+		}
+
+		@Override
+		public boolean onChangedWithRow(RowSetEditSession session, TLObject row) {
+			return _presentation.changedWithRow(row);
 		}
 
 		@Override

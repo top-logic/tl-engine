@@ -132,6 +132,60 @@ public class TestTLScriptDocumentation extends AbstractSearchExpressionTest {
 		assertEquals(Optional.empty(), TLScriptDocumentation.documentation(displayContext(), "noSuchFunction"));
 	}
 
+	/**
+	 * Suggestions are for code only: there are none in a comment, a string, or the text of HTML.
+	 */
+	public void testNoCompletionOutsideOfCode() {
+		assertCompletion(false, "1 + 2 // ", "su");
+		assertCompletion(false, "/* ", "su");
+		assertCompletion(false, "1 + /* first\n second ", "su");
+		assertCompletion(false, "\"it's, a (", "su");
+		assertCompletion(false, "'say \"", "su");
+		assertCompletion(false, "\"\"\"a \"text\"\n ", "su");
+		assertCompletion(false, "#\"", "su");
+		assertCompletion(false, "{{{<b>", "su");
+		assertCompletion(false, "{{{{1} ", "su");
+		assertCompletion(false, "{{{<!-- ", "su");
+		assertCompletion(false, "{{{<b ", "su");
+		assertCompletion(false, "{{{<b class=\"", "su");
+		assertCompletion(false, "// `tl", ".");
+		// Behind an error, the line decides.
+		assertCompletion(false, "~ \"", "su");
+
+		assertCompletion(true, "", "su");
+		assertCompletion(true, "1 + ", "su");
+		assertCompletion(true, "6 / ", "su");
+		assertCompletion(true, "6 -", "su");
+		assertCompletion(true, "6 >", "su");
+		assertCompletion(true, "// first\n", "su");
+		assertCompletion(true, "/* it's */ ", "su");
+		assertCompletion(true, "\"it's\" + ", "su");
+		assertCompletion(true, "\"\"\"a \"text\\\"\"\"\" + ", "su");
+		assertCompletion(true, "{{{<b>{", "su");
+		assertCompletion(true, "{{{<b class=\"{", "su");
+		assertCompletion(true, "x -> {{{<b class=\"{", "$");
+		assertCompletion(true, "{{{<b>it's</b>}}} + ", "su");
+	}
+
+	/**
+	 * In the backticks of a model reference, the parts of the model are suggested.
+	 */
+	public void testCompletionInModelReference() {
+		TLType type = objectType();
+		String text = "// first\nall(`" + type.getModule().getName() + ":";
+		List<CodeCompletion> completions = TLScriptCompletionService.computeCompletions(null,
+			text.substring(text.indexOf('\n') + 1) + type.getName(), type.getName(), text + type.getName(), false);
+		assertNotNull(completion(completions, type.getName()));
+	}
+
+	private static void assertCompletion(boolean expected, String before, String prefix) {
+		String text = before + prefix;
+		String line = text.substring(text.lastIndexOf('\n') + 1);
+		List<CodeCompletion> completions =
+			TLScriptCompletionService.computeCompletions(null, line, prefix, text, false);
+		assertEquals(text, expected, !completions.isEmpty());
+	}
+
 	private static void assertDocumentsPart(String doc, String qualifiedName) {
 		assertNotNull("No documentation for '" + qualifiedName + "'.", doc);
 		assertFalse("No documentation for '" + qualifiedName + "'.", doc.isEmpty());

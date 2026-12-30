@@ -267,7 +267,7 @@ public final class ChartData {
 			} else {
 				throw new IllegalArgumentException("The value for '" + text(entry.getKey()) + "' is " + describe(value)
 					+ ", not a number." + (value instanceof Collection<?>
-						? " Compute the number in the query, e.g. groupBy(x -> ..., g -> $g.size())."
+						? " Compute it in the query, e.g. ``$rows.groupBy(x -> $x, g -> $g.size())``."
 						: ""));
 			}
 		}

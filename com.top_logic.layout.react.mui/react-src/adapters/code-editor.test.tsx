@@ -84,6 +84,34 @@ describe('CodeEditor', () => {
   });
 });
 
+describe('CodeEditor and its diagnostics', () => {
+  const TEXT = 'x -> x + 1';
+
+  /** The texts marked as wrong. */
+  const marked = () => Array.from(frame().querySelectorAll('.cm-lintRange-error')).map(mark => mark.textContent);
+
+  it('marks the text again that returns before its removal is reported', () => {
+    fakeDebounceTimers();
+    const onChange = vi.fn();
+    render(
+      <CodeEditor controlId="c1" value={TEXT} readOnly={false} onChange={onChange}
+        diagnostics={[{ line: 1, col: 6, severity: 'error', message: 'Unknown.' }]} />);
+    const view = EditorView.findFromDOM(frame())!;
+    const before = marked();
+    expect(before).toHaveLength(1);
+
+    act(() => view.dispatch({ changes: { from: 0, to: TEXT.length } }));
+    expect(marked()).toEqual([]);
+    act(() => view.dispatch({ changes: { from: 0, insert: TEXT } }));
+    act(() => { vi.advanceTimersByTime(1000); });
+    vi.useRealTimers();
+
+    // No text is reported, so the server answers nothing.
+    expect(onChange).not.toHaveBeenCalled();
+    expect(marked()).toEqual(before);
+  });
+});
+
 /** The command reporting the text of the editor. */
 const VALUE_CHANGED = 'valueChanged';
 

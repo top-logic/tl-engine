@@ -13,6 +13,8 @@ import java.util.Deque;
 import java.util.Iterator;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 import com.top_logic.model.search.expr.parser.SearchExpressionParser;
@@ -66,6 +68,15 @@ public final class ScriptScope {
 	/** Token at the end of a script in HTML. */
 	static final String SCRIPT_END = "</script>";
 
+	/** The texts a string may end with. */
+	private static final List<String> STRING_ENDS = List.of("\"", "'", "\"\"\"");
+
+	/** The texts a comment may end with, each with the last token it consists of in code. */
+	private static final Map<String, String> COMMENT_ENDS = Map.of("*/", "/", "-->", ARROW, "--%>", ">");
+
+	/** The text a tag of HTML ends with. */
+	private static final String TAG_END = ">";
+
 	/** The open brackets, innermost first; the last level is the script itself. */
 	private final Deque<Level> _levels = new ArrayDeque<>();
 
@@ -94,21 +105,76 @@ public final class ScriptScope {
 	 */
 	public static ScriptScope atEndOf(String text) {
 		ScriptScope result = new ScriptScope(List.of());
+		result.readAll(text);
+		return result;
+	}
+
+	/**
+	 * Whether code follows at the end of the given beginning of a script, not the rest of a comment,
+	 * of a string, or of the texts and tags of HTML.
+	 *
+	 * <p>
+	 * A text with an error before its end is taken as code.
+	 * </p>
+	 */
+	public static boolean isCodeAtEndOf(String text) {
+		// The end of what may be open is appended: if it is, the end belongs to it. In code, it is a
+		// token of its own or an error.
+		for (String quote : STRING_ENDS) {
+			if (lastTokenOf(text + quote).isPresent()) {
+				return false;
+			}
+		}
+		for (Map.Entry<String, String> commentEnd : COMMENT_ENDS.entrySet()) {
+			ScriptScope scope = new ScriptScope(List.of());
+			if (scope.readAll(text + commentEnd.getKey())
+				&& (scope._last == null || !is(scope._last, commentEnd.getValue()))) {
+				return false;
+			}
+		}
+		return lastTokenOf(text + TAG_END)
+			.filter(token -> token.kind == SearchExpressionParserConstants.TAG_END
+				|| token.kind == SearchExpressionParserConstants.END_EMPTY_TAG)
+			.isEmpty();
+	}
+
+	/**
+	 * Whether the given beginning of a script has no error before its end. Its last token may be
+	 * unfinished.
+	 */
+	public static boolean isReadable(String text) {
+		// Completes the "$" of a variable.
+		return new ScriptScope(List.of()).readAll(text + "x");
+	}
+
+	/** The last token of the given text, empty if the text has an error or no token. */
+	private static Optional<Token> lastTokenOf(String text) {
+		ScriptScope scope = new ScriptScope(List.of());
+		return scope.readAll(text) ? Optional.ofNullable(scope._last) : Optional.empty();
+	}
+
+	/**
+	 * Reads all tokens of the given text.
+	 *
+	 * @return Whether the text consists of tokens up to its end.
+	 */
+	private boolean readAll(String text) {
 		SearchExpressionParserTokenManager tokens =
 			new SearchExpressionParserTokenManager(new SimpleCharStream(new StringReader(text)));
 		try {
 			Token token = tokens.getNextToken();
 			while (token.kind != SearchExpressionParserConstants.EOF) {
-				Level closed = result.read(token);
+				Level closed = read(token);
 				if (closed != null && closed.stateAfter() != null) {
 					tokens.SwitchTo(closed.stateAfter().intValue());
 				}
 				token = tokens.getNextToken();
 			}
+			return true;
 		} catch (TokenMgrError ex) {
 			// The text breaks off here.
+			return false;
 		}
-		return result;
 	}
 
 	/**

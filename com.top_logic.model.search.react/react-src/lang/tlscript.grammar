@@ -1,42 +1,40 @@
+// The syntax of TL-Script for the editor.
+//
+// It follows SearchExpressionParser.jj of com.top_logic.model.search rule by rule: whatever the
+// parser reads is read here without an error (see tlscript.test.ts). It is more tolerant where a
+// mistake does not change the structure of the rest, such as an unknown escape in a string.
+
 @top Script { expression }
 
 @skip { whitespace | LineComment | BlockComment }
 
-expression {
-  Lambda |
-  TernaryExpr
-}
+expression { Lambda | conditional }
 
-Lambda { identifier Arrow expression }
+Lambda { Identifier Arrow expression }
 
-TernaryExpr {
-  OrExpr ("?" expression ":" expression)?
-}
+conditional { TernaryExpr }
 
-OrExpr { AndExpr (orOp AndExpr)* }
-AndExpr { CompareExpr (andOp CompareExpr)* }
-CompareExpr { AdditiveExpr (compareOp AdditiveExpr)? }
+TernaryExpr { OrExpr ("?" conditional ":" conditional)? }
+
+OrExpr { AndExpr (OrOp AndExpr)* }
+AndExpr { CompareExpr (AndOp CompareExpr)* }
+CompareExpr { AdditiveExpr (CompareOp AdditiveExpr)? }
 AdditiveExpr { MultiplicativeExpr ((Plus | Minus) MultiplicativeExpr)* }
-MultiplicativeExpr { UnaryExpr (multiplicativeOp UnaryExpr)* }
+MultiplicativeExpr { UnaryExpr (MultiplicativeOp UnaryExpr)* }
 
-UnaryExpr {
-  NotOp UnaryExpr |
-  Minus UnaryExpr |
-  AccessExpr
-}
+UnaryExpr { (NotOp | Minus)? AccessExpr }
 
-AccessExpr {
-  AtomicExpr (MethodAccess | DescendAccess | CallArgs | ArrayAccess)*
-}
+AccessExpr { AtomicExpr (MethodCall | ChainCall | Application | ArrayAccess)* }
 
-MethodAccess { "." identifier }
-DescendAccess { ".." identifier }
-CallArgs { "(" commaSep<expression>? ")" }
+MethodCall { "." Identifier Arguments }
+ChainCall { ".." Identifier Arguments }
+Application { "(" commaSep<expression> ")" }
 ArrayAccess { "[" expression "]" }
 
 AtomicExpr {
   Number |
   String |
+  TranslatedString |
   Boolean |
   Null |
   Variable |
@@ -45,59 +43,124 @@ AtomicExpr {
   I18NLiteral |
   TupleExpr |
   SwitchExpr |
+  List |
+  Dictionary |
   Block |
+  Html |
   ParenExpr |
   FunctionCall
 }
 
-FunctionCall { identifier CallArgs }
-ParenExpr { "(" expression ")" }
-Block { "{" BlockContent "}" }
-BlockContent { Statement (";" Statement)* ";"? }
-Statement { (identifier "=" expression) | expression }
+FunctionCall { Identifier Arguments }
+Arguments { "(" (Argument ("," Argument)* ","?)? ")" }
+Argument { (Identifier ":")? expression }
 
-SwitchExpr {
-  kw<"switch"> ("(" expression ")")? "{" SwitchCase* SwitchDefault? "}"
-}
-SwitchCase { expression ":" expression ";" }
-SwitchDefault { kw<"default"> ":" expression ";"? }
+ParenExpr { "(" expression ")" }
+List { "[" commaSep<expression>? "]" }
+
+Dictionary { "{" expression ":" expression ("," DictionaryEntry)* "}" }
+DictionaryEntry { conditional ":" expression }
+
+Block { "{" statements "}" }
+statements { Statement (";" Statement?)* }
+Statement { (Identifier "=")? expression }
+
+SwitchExpr { kw<"switch"> ("(" conditional ")")? "{" SwitchCase* SwitchDefault? "}" }
+SwitchCase { conditional ":" expression ";" }
+SwitchDefault { kw<"default"> ":" expression ";" }
 
 TupleExpr { kw<"tuple"> "(" commaSep<TupleEntry> ")" }
-TupleEntry { identifier Arrow expression }
+TupleEntry { Identifier "?"? Arrow expression }
 
+TranslatedString { String LanguageTag }
 I18NLiteral { "#(" commaSep<I18NEntry> ")" }
-I18NEntry { String LanguageTag }
-
-@tokens {
-  whitespace { $[ \t\n\r]+ }
-  LineComment { "//" ![\n]* }
-  BlockComment { "/*" blockCommentContent* "*/" }
-  blockCommentContent { ![*] | "*" ![/] }
-
-  Number { ("0" | $[1-9] $[0-9]*) ("." $[0-9]+)? (("e" | "E") ("+" | "-")? $[0-9]+)? }
-  String { "'" (![\\'] | "\\" _)* "'" | "\"" (![\\"] | "\\" _)* "\"" | "\"\"\"" _* "\"\"\"" }
-  Variable { "$" $[a-zA-Z_] $[a-zA-Z0-9_]* }
-  ModelConstant { "`" $[a-zA-Z_] $[a-zA-Z0-9_.]* (":" $[a-zA-Z_] $[a-zA-Z0-9_.]*)? ("#" $[a-zA-Z_] $[a-zA-Z0-9_.]*)? "`" }
-  ResourceKey { "#" ("'" (![\\'] | "\\" _)* "'" | "\"" (![\\"] | "\\" _)* "\"") }
-  LanguageTag { "@" $[a-zA-Z] $[a-zA-Z\-]* }
-  identifier { $[a-zA-Z_] $[a-zA-Z0-9_]* }
-
-  Arrow { "->" }
-  orOp { "or" | "||" }
-  andOp { "and" | "&&" }
-  compareOp { "==" | "!=" | ">=" | "<=" | ">" | "<" }
-  Plus { "+" }
-  Minus { "-" }
-  multiplicativeOp { "*" | "/" | "%" }
-  NotOp { "!" }
-
-  @precedence { BlockComment, LineComment, multiplicativeOp, Number, Arrow, identifier, orOp, andOp }
-}
-
-kw<term> { @specialize[@name={term}]<identifier, term> }
-commaSep<expr> { expr ("," expr)* }
-
-@external propSource highlighting from "./tlscript-highlight"
+I18NEntry { String LanguageTag | Identifier ":" "{" commaSep<I18NEntry> "}" }
 
 Boolean { kw<"true"> | kw<"false"> }
 Null { kw<"null"> }
+
+// An expression in HTML. The rule ends with its closing token, after which the text is HTML again.
+Embedded { "{" statements "}" }
+EmbeddedScript { ScriptTagStart statements ScriptTagEnd }
+
+@skip { XmlComment | JspComment } {
+  Html { HtmlStart (HtmlText | Embedded | EmbeddedScript | Element | EndTag)* HtmlStop }
+}
+
+@skip { whitespace } {
+  Element { StartTag Attribute* (TagEnd | EmptyTagEnd) }
+  Attribute { AttributeName "=" AttributeValue }
+}
+
+@skip {} {
+  AttributeValue { attributeQuote (AttributeText | Embedded)* attributeQuote }
+}
+
+@tokens {
+  whitespace { $[ \t\n\r]+ }
+  LineComment { "//" ![\r\n]* }
+  BlockComment { "/*" ![*]* "*" ("*" | ![*/] ![*]* "*")* "/" }
+
+  Number { "0" | $[1-9] ("_"? $[0-9])* | ("0" | $[1-9] $[0-9]*) ("." $[0-9]+)? (("e" | "E") ("+" | "-")? $[0-9]+)? }
+
+  escape { "\\" _ }
+  quoted { "'" (![\\'] | escape)* "'" | '"' (![\\"] | escape)* '"' }
+  textBlockChar { ![\\"] | escape }
+  textBlock { '"""' (textBlockChar | '"' textBlockChar | '""' textBlockChar)* ('"' '"'?)? '"""' }
+  String { quoted | textBlock }
+  ResourceKey { "#" quoted }
+  LanguageTag { "@" $[a-zA-Z]+ ("-" $[a-zA-Z0-9]+)* }
+
+  Variable { "$" name }
+  modelName { ![`:# \t\n\r\u{c}]+ }
+  ModelConstant { "`" modelName (":" modelName)? ("#" modelName)? "`" }
+  name { $[a-zA-Z_] $[a-zA-Z0-9_]* }
+  Identifier { name }
+
+  Arrow { "->" }
+  or { "||" }
+  and { "&&" }
+  CompareOp { "==" | "!=" | ">=" | "<=" | ">" | "<" }
+  Plus { "+" }
+  Minus { "-" }
+  MultiplicativeOp { "*" | "/" | "%" }
+  NotOp { "!" }
+
+  // The pairs of brackets. The editor finds the partner of a bracket by these names.
+  "("[closedBy=")"]
+  "#("[closedBy=")"]
+  ")"[openedBy="( #("]
+  "["[closedBy="]"]
+  "]"[openedBy="["]
+  "{"[closedBy="}"]
+  "}"[openedBy="{"]
+  HtmlStart[closedBy=HtmlStop] { "{{{" }
+  HtmlStop[openedBy=HtmlStart] { "}}}" }
+  HtmlText { (![<{}\\] | "\\" $[\\<{}])+ }
+  StartTag { "<" name }
+  EndTag { "</" name ">" }
+  TagEnd { ">" }
+  EmptyTagEnd { "/>" }
+  AttributeName { name }
+  attributeQuote { '"' }
+  AttributeText { (![{}"\\] | "\\" $[\\"{}])+ }
+  tagSpace { $[ \t\r\n] }
+  ScriptTagStart[closedBy=ScriptTagEnd] { "<script" tagSpace+ "type" tagSpace* "=" tagSpace* '"text/tlscript"' tagSpace* ">" }
+  ScriptTagEnd[openedBy=ScriptTagStart] { "</script>" }
+  XmlComment { "<!--" (![\-] | "-" ![\-] | "--" "-"* ![\->])* "--" "-"* ">" }
+  jspDashes { "-" ("-" "-"* "%-")* }
+  JspComment { "<%--" (![\-] | jspDashes (![\-] | "-" "-"* (![\-%] | "%" ![\->])))* jspDashes "-" "-"* "%>" }
+
+  @precedence { BlockComment, LineComment, MultiplicativeOp, Arrow, Minus }
+  @precedence { HtmlStart, "{" }
+  @precedence { ScriptTagStart, StartTag }
+  @precedence { ScriptTagEnd, CompareOp }
+}
+
+OrOp { or | kw<"or"> }
+AndOp { and | kw<"and"> }
+
+kw<term> { @specialize[@name={term}]<Identifier, term> }
+commaSep<expr> { expr ("," expr)* }
+
+@external propSource highlighting from "./tlscript-highlight"

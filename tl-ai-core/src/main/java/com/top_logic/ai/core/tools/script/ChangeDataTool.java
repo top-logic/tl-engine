@@ -199,9 +199,9 @@ public class ChangeDataTool implements AutoCloseable {
 	@ToolMethod(description = "Change data with ONE script in the application's query language, with the"
 		+ " user's rights: objects chosen by a condition, values calculated from other data, or several"
 		+ " steps that belong together. E.g. raise the price of every open item by 10 %:"
-		+ " all(`m:Item`).filter(i -> $i.get(`m:Item#status`) == `m:Status#OPEN`).foreach(i ->"
-		+ " $i.set(`m:Item#price`, round(value: $i.get(`m:Item#price`) * 1.1, digits: 2)))."
-		+ " One known object with given values needs no script: use updateObject, createObject or"
+		+ " ``all(`m:Item`).filter(i -> $i.get(`m:Item#status`) == `m:Status#OPEN`).foreach(i ->"
+		+ " $i.set(`m:Item#price`, round(value: $i.get(`m:Item#price`) * 1.1, digits: 2)))``."
+		+ " One known object with given values needs none: use updateObject, createObject or"
 		+ " deleteObject. A script that only reads is refused: answer a question with query, show objects"
 		+ " with present. Call it with dryRun=true first: the change runs without being saved, needs no"
 		+ " approval, and the answer lists what it would change, with old and new values, and what the"
@@ -213,7 +213,7 @@ public class ChangeDataTool implements AutoCloseable {
 		dryRun = "dryRun", check = "refusal", commitMessage = "commitMessage")
 	public ToolResult changeData(
 			@P("The change as one script. Use the qualified names outlineModel or searchModel reported, and"
-				+ " \"Type:123\".objectResolveKey() for an object whose id you have.") String script,
+				+ " ``\"Type:123\".objectResolveKey()`` for an object by its id.") String script,
 			@P(value = "true: run the change without saving it and answer what it would change. Needs no"
 				+ " approval.", required = false) Boolean dryRun,
 			ToolContext context) {
@@ -253,8 +253,8 @@ public class ChangeDataTool implements AutoCloseable {
 	private static Checked check(String script, boolean dry, ToolContext context) {
 		String source = script == null ? "" : script.trim();
 		if (source.isEmpty()) {
-			return Checked.refused("No script. Pass the change as one script, e.g."
-				+ " \"Item:12\".objectResolveKey().set(`m:Item#price`, 450).");
+			return Checked.refused("No script. Pass the change as one, e.g."
+				+ " ``\"Item:12\".objectResolveKey().set(`m:Item#price`, 450)``.");
 		}
 		if (ThreadContext.isSecurityBypassed() || TLContext.currentUser() == null) {
 			return Checked.refused("This call runs without a user account, in a system context where the"

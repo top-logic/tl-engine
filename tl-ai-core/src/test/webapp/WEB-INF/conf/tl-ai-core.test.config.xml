@@ -10,6 +10,7 @@
 			creates them with createObject. Types with an agent-representation, for
 			TestAgentRepresentations. One large and two small modules, for TestModelDigestBudget. Types with labels in two languages, for TestModelSearchTool.
 			Types with handlers that react to a change, for TestModelReactions.
+			The types the examples of the skills and agent prompts name, for TestScriptExamples.
 		-->
 		<config service-class="com.top_logic.util.model.ModelService">
 			<instance>
@@ -19,6 +20,7 @@
 					<declaration file="/WEB-INF/model/test.digest.model.xml"/>
 					<declaration file="/WEB-INF/model/test.modelsearch.model.xml"/>
 					<declaration file="/WEB-INF/model/test.reactions.model.xml"/>
+					<declaration file="/WEB-INF/model/test.scriptexamples.model.xml"/>
 				</declarations>
 			</instance>
 		</config>

@@ -90,7 +90,7 @@ public final class TLScriptDocumentation implements TLScriptConstants {
 	 * A model reference (a qualified name enclosed in {@link #MODEL_SCOPE_SEPARATOR}, or a name
 	 * containing {@link #MODEL_TYPE_SEPARATOR} or {@link #MODEL_ATTRIBUTE_SEPARATOR}) is resolved in
 	 * the application model and described by {@link #modelPartDocumentation(TLModelPart)}. A plain
-	 * identifier is taken as the name of a script function and described by
+	 * identifier is taken as the name of a script function or a page of the help and described by
 	 * {@link #functionDocumentation(DisplayContext, String)}. A variable reference has no
 	 * documentation.
 	 * </p>

@@ -78,7 +78,7 @@ public class TLScriptExecutor {
 	 * stored data.
 	 */
 	public static final String CHANGES_STORED_DATA = "The expression creates or changes stored data, and this"
-		+ " tool changes nothing. Create only transient objects, new(`module:Type`, transient: true), and"
+		+ " tool changes nothing. Create only transient objects, ``new(`module:Type`, transient: true)``, and"
 		+ " set attributes only on them. To change stored data, use changeData.";
 
 	/**

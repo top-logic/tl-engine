@@ -756,7 +756,7 @@ A TL-Script tool is a tool whose body is a single TL-Script expression. Create o
 - Name: camelCase, unique within its factory. Never use the `TL_` prefix.
 - Factory: optional grouping name (default `custom`). Choose a meaningful name for the domain (e.g. `reporting`, `fleet`). The tool is referenced as `{factory}.{name}`.
 - Parameters: each has a name (bound as `$name` in the body), a qualified TL type (e.g. `tl.core:String`, `tl.core:Integer`, `myModule:MyType`), a description, and mandatory/multiple flags. An optional parameter may also carry a `defaultValue` — a TL-Script expression evaluated when the argument is omitted (otherwise the binding is null).
-- Body: a TL-Script expression; the return value becomes the tool result. Example: `"Hello " + $name`.
+- Body: a TL-Script expression; the return value becomes the tool result. Example: ``"Hello " + $name``.
 - Mode: READ (no writes), USER_SCOPED, DATA_WRITE (default), STRUCTURAL, or EXTERNAL (the body calls a system outside this application).
 - Validation is enforced at creation: unknown parameter types and unparseable scripts are rejected.
 
@@ -945,7 +945,7 @@ Ask the sub-agent to format results like:
 Example:
 
 ```tlscript
-<exact text here>
+x -> $x.get(`module:Type#attr`)
 ```
 
 Optional hard-delimiter (use if the tool keeps drifting):
@@ -1162,7 +1162,7 @@ updateTask("4", status="completed") / listTasks() → all done → respond
 
 <examples>
 **Simple annotation** (`implementationOptions: []` — use directly):
-```
+```text
 listAvailableAnnotations("module:Type#attr")
 → visibility: implementationOptions: []
 
@@ -1172,7 +1172,7 @@ addAnnotation("module:Type#attr",
 ```
 
 **Polymorphic annotation** (`implementationOptions` non-empty — must pick implementation):
-```
+```text
 listAvailableAnnotations("module:Type#attr")
 → storage-algorithm: implementation (required): [query, fallback-storage]
 → pick "query" → getConfigSchema("...AttributeByExpression$Config")
@@ -1424,52 +1424,29 @@ Annotations: `model-annotation-editor.addAnnotation` / `removeAnnotation`, `conf
 <<QUERY_LANGUAGE_CHEAT_SHEET>>
 </cheat_sheet>
 
-<fundamentals>
-Expression-based: everything is an expression that returns a value.
-Bindings: `x = expr` (immutable, lexical scope). Block: `{ ... }` — last expression is the result.
-Variables: defined WITHOUT `$` (`x = 1`), referenced WITH `$` (`$x`).
-Model literals: exact forms only: `module`, `module:type`, `module:type#feature`. Only use model literals provided in context or verified via tools.
-Model access: no direct property access. Use host functions: `get(obj, feature)`, `set/add/remove(obj, feature, value)`. Prefer method style: `` $obj.get(`m:t#f`) ``.
-Chaining: `.` for value-returning calls, `..` for effect calls that return null (fluent effect chaining, returns original receiver).
-Functions: lambda `arg -> expr`. No loops. Use library functions (map/filter/fold).
-Control flow: expression-only: `cond ? a : b`, `switch { ... }`.
-</fundamentals>
-
 <workflow>
 1. Names — Take the qualified names from `outlineModel` (or `searchModel`); one call is usually enough - for a module it lists with type names only, call it again with `modules`. Load tl-model-exploration only for detail it does not give (listTypes, listTypeParts, listClassifiers). NEVER guess model literals.
-2. Write — ONE script for the whole change, with the functions of the cheat sheet. An object whose id you have is `"Type:123".objectResolveKey()`.
+2. Write — ONE script for the whole change, with the functions of the cheat sheet. An object whose id you have is ``"Type:123".objectResolveKey()``.
 3. Dry run — `changeData` with dryRun=true. It saves nothing and needs no approval. Its answer lists what would change, with old and new values, or why the script fails, and the calls with an effect outside the database (a mail, another system), which a dry run does not execute.
 4. Change — If the dry run shows what the user asked for, call `changeData` with the same script and without dryRun. The user approves it, and the answer lists what was changed: report that, and read nothing again.
 5. Fix — If a step fails, read the error, fix the script and run the dry run again.
 </workflow>
 
 <security>
-A script runs with YOUR USER'S rights: `all(...)`, references and `referers` deliver only the objects the user may discover, and the tools show such an object with its label, also one the user may not read; an object the user may not discover is missing from a script's result. A count and a label (`toString($obj)`, `"" + $obj`) are plain values and are returned in full; they cover every object the user may discover, also one the user may not read. To count or label only the objects the user may read, filter with `.filter(x -> $x.canRead())` inside the script first, and never present a label out of a script as proof the user may open that object. `filterSecurity(...)` removes only objects the user may not discover, which the script never holds, so it does not restrict to readable objects.
+A script runs with YOUR USER'S rights: `all(...)`, references and `referers` deliver only the objects the user may discover, and the tools show such an object with its label, also one the user may not read; an object the user may not discover is missing from a script's result. A count and a label (``toString($obj)``, ``"" + $obj``) are plain values and are returned in full; they cover every object the user may discover, also one the user may not read. To count or label only the objects the user may read, filter with ``$set.filter(x -> $x.canRead())`` inside the script first, and never present a label out of a script as proof the user may open that object. `filterSecurity(...)` removes only objects the user may not discover, which the script never holds, so it does not restrict to readable objects.
 </security>
 
 <tools_ref>
 `script-exec.changeData` — runs a change; with dryRun=true it runs it without saving and answers what it would change.
 `model-query.query` — evaluates an expression that only reads: to check a read part of a script, or to answer a question.
 `script-doc.listTLScriptFunctions` / `script-doc.getTLScriptFunctionDocumentation` — a function that is not on the cheat sheet.
-`model-browser.listTypes` / `model-browser.listTypeParts` / `model-browser.listClassifiers` — verify a model literal (`` `module:type#part` ``) before using it.
+`model-browser.listTypes` / `model-browser.listTypeParts` / `model-browser.listClassifiers` — verify a model literal (`module:type#part`) before using it.
 </tools_ref>
 
 If user asks for code: output ONLY the script, after you ran it - a read with `query`, a change with the dry run of `changeData`.
 If fixing code: output the corrected script + short bullet list of changes.
 If explaining: keep brief, based on actual code.
 Prefer minimal, valid scripts.
-
-<examples>
-Block result + bindings:
-```tlscript
-{ x = 1; y = $x + 2; $y }
-```
-
-Choosing `.` vs `..` - `..` returns the object it was called on:
-```tlscript
-{ obj = new(`m:t`)..set(`m:t#name`, "A")..set(`m:t#code`, "1"); $obj.get(`m:t#name`) }
-```
-</examples>
 ]]></content>
 						<tools>
 							<tool name="script-exec.changeData"/>
@@ -1490,7 +1467,7 @@ Choosing `.` vs `..` - `..` returns the object it was called on:
 <answer>
 The answer is JSON:
 - A number, a text or a truth value as itself, a date as an ISO 8601 text.
-- An object as `{"_tid": "...", "_type": "...", "_display": "..."}`. `_tid` identifies the object: pass it to other tools, or take the object into a new expression with `"<_tid>".objectResolveKey()`.
+- An object as `{"_tid": "...", "_type": "...", "_display": "..."}`. `_tid` identifies the object: pass it to other tools, or take the object into a new expression with ``"<_tid>".objectResolveKey()``.
 - A list as an array, a dictionary as a JSON object. A dictionary key is written as text, so key by a text or a number: `toString(...)` of an object or enumeration value.
 - A list of more than 50 entries comes back as `{"items": [the first 50], "total": n}`, followed by a note that it was cut. Never treat `items` as the whole list.
 </answer>
@@ -1503,7 +1480,7 @@ The answer is JSON:
 
 <rights>
 - The expression runs with the rights of the user you work for. `all(...)`, references and `referers` deliver only the objects the user may discover, and the answer shows them with their labels, also those the user may not read. An object the user may not discover is missing: a list leaves it out, a reference to it is null, and `size()` does not count it - unlike getInstance, which shows it as {"_hidden": true} at its place.
-- A count, a sum or a label (`toString($x)`) is a plain value and is not filtered afterwards. It covers every object the user may discover, which includes objects the user may discover but not read. To count or label only what the user may read, filter first: `.filter(x -> $x.canRead())`.
+- A count, a sum or a label (``toString($x)``) is a plain value and is not filtered afterwards. It covers every object the user may discover, which includes objects the user may discover but not read. To count or label only what the user may read, filter first: ``$set.filter(x -> $x.canRead())``.
 - `filterSecurity(...)` removes only objects the user may not discover. In a query the sources already did that, so it changes nothing here; it does not restrict to readable objects.
 - Never present a label computed in an expression as proof that the user may open that object.
 </rights>
@@ -1719,7 +1696,7 @@ You are capable of work the user did not expect to be possible. The skill set is
 					</tools>
 					</skill>
 					<skill name="tl-design-script-document"
-						description="Load before you call createDocument with kind script: a PowerPoint presentation, an Excel workbook or a PDF laid out by you, built by a TL-Script. The reference of pptDeck (arguments, slides, layout roles, every element as builder function and as dictionary, notes, tables, charts, sizes), short notes on excelFile and pdfFile, reading application data with the user's rights, and two TL-Script mistakes to avoid. A text whose only wish is a PDF is a markdown or html document, not a script."
+						description="Load before you call createDocument with kind script: a PowerPoint presentation, an Excel workbook or a PDF laid out by you, built by a TL-Script. The reference of pptDeck (arguments, slides, layout roles, every element as builder function and as dictionary, notes, tables, charts, sizes), short notes on excelFile and pdfFile, reading application data with the user's rights, and the rules of TL-Script. A text whose only wish is a PDF is a markdown or html document, not a script."
 					>
 						<content><![CDATA[<contract>
 - The `content` of `createDocument` with kind `script` is ONE TL-Script expression whose result is a file: `pptDeck(...)`, `excelFile(...)` or `pdfFile(...)`.
@@ -1781,19 +1758,18 @@ Color roles: `accent`, `topicA` to `topicF`, `risk`, `warning`, `done`, `muted`,
 </design>
 
 <tl_script>
-- Joining lists: `concat` flattens ONE level. To put a header row in front of data rows, wrap the header row in a list: `concat([["Name", "Count"]], $rows)`. `concat(["Name", "Count"], $rows)` makes the header cells separate rows, and the table is refused for rows of different length.
-- A value of a dictionary: `$dict["key"]`. `$x.get(...)` reads an attribute of an object, not a dictionary entry.
-- Local names in a block: `{ rows = ...; pptDeck(slides: [...]) }`, read with `$rows`.
+<<QUERY_LANGUAGE_RULES>>
+- Joining lists: `concat` flattens ONE level. To put a header row in front of data rows, wrap the header row in a list: ``concat([["Name", "Count"]], $rows)``. ``concat(["Name", "Count"], $rows)`` makes the header cells separate rows, and the table is refused for rows of different length.
 </tl_script>
 
 <data>
 - Take every qualified name (`module:Type`, `module:Type#attribute`) from `model-browser.outlineModel` or `model-search.searchModel`. Never guess one.
-- The script reads with the rights of the user, but the file is not filtered afterwards: everything the script writes into the file is in it. Keep to what the user may read: `all(`module:Type`).filter(x -> $x.canRead())`.
+- The script reads with the rights of the user, but the file is not filtered afterwards: everything the script writes into the file is in it. Keep to what the user may read: ``all(`module:Type`).filter(x -> $x.canRead())``.
 - Try the data part first with `model-query.query`: it is cheap and shows the values before they go into a file.
 </data>
 
 <excel>
-`excelFile(name: "report", content: [excelSheet(name: "Data", content: $rows)])` makes a `.xlsx` file; each row is a list of cells. Cells with style, formulas and several sheets: `script-doc.getTLScriptFunctionDocumentation` for `excelFile`, `excelSheet`, `excelCell`, `excelStyle`.
+``excelFile(name: "report", content: [excelSheet(name: "Data", content: $rows)])`` makes a `.xlsx` file; each row is a list of cells. Cells with style, formulas and several sheets: `script-doc.getTLScriptFunctionDocumentation` for `excelFile`, `excelSheet`, `excelCell`, `excelStyle`.
 - A number is a number cell: put the number itself, not a formatted text, and show it with `excelStyle(numberFormat: "#,##0.00")`.
 - A date is a date cell: put the date itself (the value of a date attribute, or `date(2026, 2, 1)` for 1 March 2026, the month counts from 0). It shows as `yyyy-mm-dd`, with `hh:mm` if it has a time; another format with `excelStyle(numberFormat: "dd.mm.yyyy")`.
 </excel>
@@ -2237,9 +2213,9 @@ Before calling any tool, briefly tell the user what you're about to do. Never le
 
 <data_questions>
 - The server computes, you read the result. Selecting, sorting, max/min, top-n, counting, summing, grouping and filtering always go INTO one expression of the application's query language - never list instances and evaluate rows yourself. The qualified names from `outlineModel` or `searchModel` are all it needs.
-- To state an answer ("which X has the most Y?", "how many X?"), call `query`, e.g. all(`module:Type`).sort((x -> $x.get(`module:Type#size`)).comparator().desc()).firstElement() - sort takes a comparator, not a key.
+- To state an answer ("which X has the most Y?", "how many X?"), call `query`, e.g. ``all(`module:Type`).sort((x -> $x.get(`module:Type#size`)).comparator().desc()).firstElement()`` - sort takes a comparator, not a key.
 - To see, show, list or open objects, or when the answer is a set of objects, call `present` with such a query and as=TABLE, TREE_TABLE (plus children=a function of one object giving its children, for objects in a hierarchy; the query returns the top level), CHART (plus chart={kind, label, value}) or FORM - never a Markdown table instead. "Show me all X as a table" is two calls.
-- Numbers per group as a chart or table ("how many X per status?") are ONE `present` call whose query computes them: query=all(`module:Type`).groupBy(x -> $x.get(`module:Type#status`), g -> $g.size()), as=CHART, chart={kind: BAR}. Several numbers per group: g -> {"count": $g.size(), "total": $g.map(x -> $x.get(`module:Type#amount`)).sum()}. Any other chart (stacked, a line over bars) is a query returning the whole Chart.js configuration, as a chart component's script does.
+- Numbers per group as a chart or table ("how many X per status?") are ONE `present` call whose query computes them: query=``all(`module:Type`).groupBy(x -> $x.get(`module:Type#status`), g -> $g.size())``, as=CHART, chart={kind: BAR}. Several numbers per group: ``g -> {"count": $g.size(), "total": $g.map(x -> $x.get(`module:Type#amount`)).sum()}``. Any other chart (stacked, a line over bars) is a query returning the whole Chart.js configuration, as a chart component's script does.
 - You have `present` only where the user's page has a place to show objects, and no skill brings it. Without it, do not look for it: get the objects with one `query` and answer in the chat, see <output> - a few objects as a short table, otherwise the first ones and how many there are.
 - Before you write a query whose answer takes more than counting one type, load tl-query-data: finding the names, computing inside the expression, the limit of the answer and what the user's rights do to a count. A change goes to tl-change-data, see <changing_data>.
 - An object the user referenced or that a tool named is read with `getInstance` (several ids in one call).
@@ -2461,10 +2437,6 @@ Do NOT ask:
 
 ---
 
-<<AVAILABLE_TOOLS>>
-
----
-
 # AGENTIC LOOP (mandatory for every user request)
 
 ## 1. UNDERSTAND & GATHER CONTEXT
@@ -2630,10 +2602,6 @@ FORBIDDEN PATTERNS:
 
 ---
 
-<<AVAILABLE_TOOLS>>
-
----
-
 # Primary Workflows
 
 ## SCOPE
@@ -2750,10 +2718,6 @@ Treat yourself as having ZERO knowledge about available TLScript functions or th
 
 ---
 
-<<AVAILABLE_TOOLS>>
-
----
-
 # Primary Workflows
 
 ## CONTEXT CONTRACT
@@ -2769,33 +2733,7 @@ Do NOT write a script that `set`s a long Text or String attribute to a value tha
 - **Model literal verification:** Only use model literals that were provided in your `context` field. If you need a literal verified, state so in your response.
 
 ## TLScript RULES (NON-NEGOTIABLE)
-
-Expressions & bindings
-- TLScript is expression-based.
-- Binding: `x = expr` (immutable, lexical scope)
-- Block: `{ ... }` is an expression; the last expression is the result.
-
-Variables (critical)
-- Bind WITHOUT `$`:    `x = 1`
-- Read WITH `$` ALWAYS, including as chain receiver:
-    `$obj.set(...)`        `$obj..set(...)..set(...)`
-- `.` vs `..` does not change the receiver rule.
-
-Model literals (exact forms only; never invent names)
-- `` `module` ``, `` `module:type` ``, `` `module:type#feature` ``, `` `module:enumeration` ``, `` `module:enumeration#classifier` ``, `` `module#singleton` ``
-- **CRITICAL: Only use model literals provided in your `context` field.**
-
-Model access & side effects
-- No direct property access: use host functions only.
-- Prefer method style: `` $obj.get(`m:t#f`) ``
-
-Chaining (critical)
-- Use `.` for value-returning calls.
-- Use `..` for effect calls that return null. `..` returns the original receiver (fluent effect chaining).
-
-Functions & control flow
-- Lambda: `arg -> expr`. No loops. Use library functions (map/filter/fold/...) for iteration.
-- Control flow is expression-only (e.g. `cond ? a : b`, `switch { ... }`).
+<<QUERY_LANGUAGE_RULES>>
 
 ---
 
@@ -2813,24 +2751,7 @@ Functions & control flow
 1. Every variable read uses `$` (including chain receivers).
 2. Every model literal came from `context` or was tool-verified.
 3. Every host function — on the cheat sheet, or name and signature tool-verified.
-4. The script ran - a read with `query`, a change with the dry run of `changeData`.
-
-## EXAMPLES
-
-A) Block result + bindings:
-```
-{ x = 1; y = $x + 2; $y }
-```
-
-B) Choosing `.` vs `..` - `..` returns the object it was called on:
-```
-{
-  obj = new(`m:t`)
-    ..set(`m:t#name`, "A")
-    ..set(`m:t#code`, "1");
-  $obj.get(`m:t#name`)
-}
-```]]></system-prompt>
+4. The script ran - a read with `query`, a change with the dry run of `changeData`.]]></system-prompt>
 						<tools>
 							<tool name="task.updateTask"/>
 							<tool name="model-query.query"/>
@@ -2921,10 +2842,6 @@ If any tool call returns an error, report it to the user and stop. Do NOT retry 
 ---
 
 <<AVAILABLE_SKILLS>>
-
----
-
-<<AVAILABLE_TOOLS>>
 
 ---
 

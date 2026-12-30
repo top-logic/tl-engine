@@ -11,13 +11,13 @@ import java.util.function.Supplier;
 
 import com.top_logic.basic.listener.Registration;
 import com.top_logic.layout.react.control.ReactControl;
-import com.top_logic.layout.react.control.layout.ReactDeckPaneControl;
 import com.top_logic.layout.react.control.common.ReactAlertControl;
 import com.top_logic.layout.react.control.overlay.ReactSnackbarControl.Variant;
 import com.top_logic.layout.view.ViewBuildObserver;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.ChannelCondition;
 import com.top_logic.layout.view.element.ContentControls;
+import com.top_logic.layout.view.element.ReactContentSwapControl;
 import com.top_logic.layout.view.model.AnyChangeObserver;
 import com.top_logic.layout.view.model.ChannelObjectObserver;
 import com.top_logic.layout.view.security.UnitAccess.Display;
@@ -54,13 +54,13 @@ import com.top_logic.util.Resources;
  * </p>
  *
  * <p>
- * The displayed control is the {@link #showContent(ReactControl) content} of a
- * {@link ReactDeckPaneControl} without cards.
+ * While its page is covered by another one, the guard builds nothing, see
+ * {@link ReactContentSwapControl}. Content that does not fit anymore is given up as soon as the guard
+ * learns of it, whatever it learns it by: content the user must not see is not kept. The content needed
+ * is built when the guard is displayed again.
  * </p>
  */
-public class AccessGuardControl extends ReactDeckPaneControl {
-
-	private final ViewContext _context;
+public class AccessGuardControl extends ReactContentSwapControl {
 
 	private final UnitAccess _access;
 
@@ -73,10 +73,6 @@ public class AccessGuardControl extends ReactDeckPaneControl {
 	private final ChannelObjectObserver _observer;
 
 	private Display _display;
-
-	private ReactControl _current;
-
-	private boolean _disposed;
 
 	/**
 	 * Creates a {@link AccessGuardControl}.
@@ -97,7 +93,6 @@ public class AccessGuardControl extends ReactDeckPaneControl {
 	public AccessGuardControl(ViewContext context, UnitAccess access, SecuredObject secured,
 			ChannelCondition visible, Supplier<ReactControl> content) {
 		super(context);
-		_context = context;
 		_access = access;
 		_secured = secured;
 		_visible = visible;
@@ -107,9 +102,9 @@ public class AccessGuardControl extends ReactDeckPaneControl {
 			new ChannelObjectObserver(UnitHiding.channels(visible, secured), Collections.emptySet(), this::update);
 		Registration registration = UnitHiding.observe(visible, secured, this::update);
 		addCleanupAction(registration::dispose);
-		addAttachListener(() -> _observer.attach(_context.getModelScope()));
+		addAttachListener(() -> _observer.attach(context.getModelScope()));
 		addDetachListener(_observer::detach);
-		AnyChangeObserver.bind(this, _context, this::update);
+		AnyChangeObserver.bind(this, context, this::update);
 
 		update();
 		if (_display != Display.CONTENT) {
@@ -118,38 +113,41 @@ public class AccessGuardControl extends ReactDeckPaneControl {
 	}
 
 	/**
-	 * How the content is currently displayed.
+	 * How the content is currently displayed, or will be when the guard is displayed again.
 	 */
 	public Display getDisplay() {
 		return _display;
 	}
 
 	/**
-	 * The control currently displayed: the content, an empty content, or the placeholder.
+	 * The control currently displayed: the content, an empty content, or the placeholder;
+	 * {@code null} while the content is given up because the guard is not displayed.
 	 */
 	public ReactControl getActive() {
-		return _current;
+		return getContent();
+	}
+
+	@Override
+	protected void beforeContentDisplayed() {
+		super.beforeContentDisplayed();
+		update();
 	}
 
 	private void update() {
-		if (_disposed) {
+		if (isDisposed()) {
 			return;
 		}
 		Display display = decide();
-		if (display == _display && _current != null) {
+		if (display == _display && hasContent()) {
 			return;
 		}
 		_display = display;
-
-		ReactControl built = build(display);
-		ReactControl old = _current;
-		_current = built;
-
-		showContent(built);
-
-		if (old != null && old != built) {
-			ContentControls.retire(old);
+		if (isDisplayPending()) {
+			dropContent();
+			return;
 		}
+
+		exchangeContent(build(display), isHidden());
 	}
 
 	private Display decide() {
@@ -170,23 +168,17 @@ public class AccessGuardControl extends ReactDeckPaneControl {
 				return placeholder();
 			case EMPTY:
 			case HIDDEN:
-				return ContentControls.toControl(List.of(), _context);
+				return ContentControls.toControl(List.of(), getViewContext());
 		}
 		throw new IllegalArgumentException("No such display: " + display);
 	}
 
 	private ReactControl placeholder() {
 		Resources resources = Resources.getInstance();
-		ReactAlertControl result = new ReactAlertControl(_context);
+		ReactAlertControl result = new ReactAlertControl(getViewContext());
 		result.show(Variant.WARNING, resources.getString(I18NConstants.NO_ACCESS_TITLE),
 			resources.getString(_access.deniedReason()));
 		return result;
-	}
-
-	@Override
-	protected void onCleanup() {
-		_disposed = true;
-		super.onCleanup();
 	}
 
 }

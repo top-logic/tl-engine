@@ -5,6 +5,11 @@
 	selected one: its data and settings, and all of its runs, whenever they started. Activating one of these
 	runs shows it in the view of the runs.
 	
+	The table selects several rows: Delete works on all of them (channel "sessions"), the details show the
+	selected session while it is a single one (channel "session", which writes back to the selection). Delete
+	is offered to whom the access rights allow to write all of the selected sessions, as aiSessionDelete
+	demands it.
+	
 	A command of another view leads to an object here by showing this view with the channel "session". The object
 	is displayed even if the period does not contain it. The address bar carries it, so that a link opens it.
 	
@@ -14,7 +19,13 @@
 <view>
 	<channels>
 		<channel name="period"/>
-		<channel name="session"
+		<channel name="sessions"
+			type="tl.ai.execution:AgentSession"
+		/>
+		<derived-channel name="session"
+			expr="if($sessions.size() == 1, $sessions.singleElement(), null)"
+			inputs="sessions"
+			reverse="$value"
 			type="tl.ai.execution:AgentSession"
 		/>
 		<derived-channel name="sessionId"
@@ -46,13 +57,45 @@
 					<en>Sessions</en>
 					<de>Sitzungen</de>
 				</title>
+				<commands>
+					<generic-command name="delete-sessions"
+						clique="delete"
+						image="css:bi bi-trash"
+						inputs="sessions"
+						placement="TOOLBAR"
+					>
+						<label>
+							<en>Delete</en>
+							<de>Löschen</de>
+						</label>
+						<executability>
+							<null-input-disabled/>
+						</executability>
+						<access>
+							<operation name="Write"
+								object="$sessions"
+								type="tl.ai.execution:AgentSession"
+							/>
+						</access>
+						<confirm>
+							<expr><![CDATA[if($sessions.size() == 1,
+	#('Delete the session "{0}"? Its runs, questions, tasks, screenshots and documents are deleted with it, and a run in progress is stopped. The recorded consumption is kept. This cannot be undone.'@en, 'Sitzung „{0}“ löschen? Ihre Läufe, Rückfragen, Aufgaben, Screenshots und Dokumente werden mitgelöscht, und ein laufender Lauf wird beendet. Der erfasste Verbrauch bleibt erhalten. Das Löschen kann nicht rückgängig gemacht werden.'@de).fill($sessions.singleElement().get(`tl.ai.execution:AgentSession#displayName`)),
+	#('Delete {0} sessions? Their runs, questions, tasks, screenshots and documents are deleted with them, and runs in progress are stopped. The recorded consumption is kept. This cannot be undone.'@en, '{0} Sitzungen löschen? Ihre Läufe, Rückfragen, Aufgaben, Screenshots und Dokumente werden mitgelöscht, und laufende Läufe werden beendet. Der erfasste Verbrauch bleibt erhalten. Das Löschen kann nicht rückgängig gemacht werden.'@de).fill($sessions.size()))]]></expr>
+						</confirm>
+						<execute-script function="$sessions.foreach(session -> aiSessionDelete($session))"/>
+						<write-channel name="sessions"
+							clear="true"
+						/>
+					</generic-command>
+				</commands>
 				<table id="table"
 					filter-bar="true"
 					fixed-columns="1"
 					inputs="period"
 					observed-types="tl.ai.execution:AgentSession, tl.ai.execution:AgentExecution, tl.ai.execution:InteractionRequest"
 					personalization-key="admin-ai-activity-sessions"
-					selection="session"
+					selection="sessions"
+					selection-mode="multi"
 					types="tl.ai.execution:AgentSession"
 				>
 					<columns>

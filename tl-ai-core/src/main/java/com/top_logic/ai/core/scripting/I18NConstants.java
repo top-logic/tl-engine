@@ -16,10 +16,10 @@ import com.top_logic.basic.util.ResKey2;
 public class I18NConstants extends I18NConstantsBase {
 
 	/**
-	 * A session function was given something that is not a chat session.
+	 * A session function was given something that is not an agent session.
 	 *
-	 * @en This is not a chat session.
-	 * @de Das ist keine Chat-Sitzung.
+	 * @en This is not an agent session.
+	 * @de Das ist keine Agentensitzung.
 	 */
 	public static ResKey ERROR_NOT_A_SESSION;
 
@@ -27,8 +27,8 @@ public class I18NConstants extends I18NConstantsBase {
 	 * The acting account has no right to write the session (operation Write on the session in the
 	 * model-based security).
 	 *
-	 * @en You may not change this chat.
-	 * @de Sie dürfen diesen Chat nicht ändern.
+	 * @en You may not change this agent session.
+	 * @de Sie dürfen diese Agentensitzung nicht ändern.
 	 */
 	public static ResKey ERROR_SESSION_WRITE_DENIED;
 

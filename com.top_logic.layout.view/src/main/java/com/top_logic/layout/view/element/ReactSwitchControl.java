@@ -39,8 +39,9 @@ import com.top_logic.model.search.expr.ReadDenied;
  * The previously shown content is disposed on a case change, see {@link ReactContentSwapControl}.
  * Within a single case, the content is bound to its own channels and updates itself - the switch
  * does not rebuild while the matching case stays the same, unless it is configured to rebuild for
- * every new input value. While no case matches and there is no {@code <default>}, the switch is
- * hidden.
+ * every new input value. While the page of the switch is covered by another one, no content is
+ * built: the case needed is built when the switch is displayed again. While no case matches and there
+ * is no {@code <default>}, the switch is hidden.
  * </p>
  */
 public class ReactSwitchControl extends ReactContentSwapControl {
@@ -108,7 +109,7 @@ public class ReactSwitchControl extends ReactContentSwapControl {
 		_input = input;
 		_cases = cases;
 		_default = defaultContent;
-		_inputObserver = new ChannelObjectObserver(List.of(input), observedTypes, this::renderActive);
+		_inputObserver = new ChannelObjectObserver(List.of(input), observedTypes, this::inputObjectChanged);
 
 		Registration inputRegistration = _input.addListener((sender, oldValue, newValue) -> renderActive());
 		addCleanupAction(inputRegistration::dispose);
@@ -132,6 +133,22 @@ public class ReactSwitchControl extends ReactContentSwapControl {
 		}
 	}
 
+	/**
+	 * Re-evaluates the cases after a change of the input object, which the shown content is not told by
+	 * its channels: it may stay until the switch is displayed.
+	 */
+	private void inputObjectChanged() {
+		if (!isDisplayPending()) {
+			renderActive();
+		}
+	}
+
+	@Override
+	protected void beforeContentDisplayed() {
+		super.beforeContentDisplayed();
+		renderActive();
+	}
+
 	private void renderActive() {
 		if (isDisposed()) {
 			return;
@@ -140,6 +157,10 @@ public class ReactSwitchControl extends ReactContentSwapControl {
 		int index = selectIndex(value);
 		if (index == _activeIndex && hasContent() && !(_rebuild && value != _shownValue)) {
 			// The matching case is unchanged; its content is bound to the channel and updates itself.
+			return;
+		}
+		if (isDisplayPending()) {
+			dropContent();
 			return;
 		}
 		_activeIndex = index;

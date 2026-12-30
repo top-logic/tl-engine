@@ -325,6 +325,18 @@ public class AttributeViewControl extends ReactContentSwapControl implements For
 	}
 
 	/**
+	 * Builds the content for the current state of the form, where the former content was given up while
+	 * this control was not displayed.
+	 */
+	@Override
+	protected void beforeContentDisplayed() {
+		super.beforeContentDisplayed();
+		if (!hasContent()) {
+			update(false);
+		}
+	}
+
+	/**
 	 * Shows what the attribute of the current object is displayed with.
 	 *
 	 * @param formChanged
@@ -410,6 +422,15 @@ public class AttributeViewControl extends ReactContentSwapControl implements For
 
 	private void show(Kind kind, TLStructuredTypePart part, String view, List<UIElement> content,
 			ViewContext contentContext) {
+		if (isDisplayPending()) {
+			// Built by beforeContentDisplayed().
+			_shownKind = null;
+			_shownPart = null;
+			_shownView = null;
+			_contentModel = null;
+			dropContent();
+			return;
+		}
 		_shownKind = kind;
 		_shownPart = part;
 		_shownView = view;

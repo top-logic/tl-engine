@@ -138,6 +138,10 @@ public class TestScheduleDisplays extends TestCase {
 		assertEquals(LegacySchedulesCommon.formatTime(6, 5), value(daily, "legacyScheduleTime"));
 		assertEquals(LegacySchedulesCommon.formatTime(20, 0), value(daily, "legacyScheduleStopTime"));
 
+		FormGroup withoutStop =
+			ScheduleDisplays.createUI(new LegacyDailySchedule(DAILY | PERIODICALLY, 6, 5, HALF_HOUR, 0, 30), "test");
+		assertEquals(LegacySchedulesCommon.getFieldValueNoValue(), value(withoutStop, "legacyScheduleStopTime"));
+
 		FormGroup single = ScheduleDisplays.createUI(new LegacyDailySchedule(DAILY, 6, 5, 0, 20, 0), "test");
 		assertEquals(LegacySchedulesCommon.getFieldValueNoValue(), value(single, "legacyScheduleStopTime"));
 		assertEquals(LegacySchedulesCommon.getFieldValueNoValue(), value(single, "legacyScheduleInterval"));

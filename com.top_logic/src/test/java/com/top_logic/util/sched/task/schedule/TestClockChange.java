@@ -93,6 +93,31 @@ public class TestClockChange extends ScheduleTestsCommon {
 			"2026-10-25T00:00+02:00", "2026-10-26T00:00+01:00");
 	}
 
+	public void testLegacyDailyPeriodicallyWithoutStopTime() {
+		int type = LegacySchedulesCommon.DAILY | LegacySchedulesCommon.PERIODICALLY;
+		assertDaily(new LegacyDailySchedule(type, 2, 30, 24 * HOUR, 0, 0));
+
+		LegacyDailySchedule schedule = new LegacyDailySchedule(type, 0, 0, 6 * HOUR, 0, 0);
+		assertRuns(schedule, "2026-03-28T18:00+01:00",
+			"2026-03-29T00:00+01:00", "2026-03-29T07:00+02:00", "2026-03-29T13:00+02:00", "2026-03-29T19:00+02:00",
+			"2026-03-30T00:00+02:00", "2026-03-30T06:00+02:00");
+		assertRuns(schedule, "2026-10-24T18:00+02:00",
+			"2026-10-25T00:00+02:00", "2026-10-25T05:00+01:00", "2026-10-25T11:00+01:00", "2026-10-25T17:00+01:00",
+			"2026-10-25T23:00+01:00", "2026-10-26T00:00+01:00", "2026-10-26T06:00+01:00");
+	}
+
+	/**
+	 * A second run that is too late for a normal day is not executed on the day with 25 hours.
+	 */
+	public void testLegacyDailyPeriodicallyOncePerDay() {
+		int type = LegacySchedulesCommon.DAILY | LegacySchedulesCommon.PERIODICALLY;
+		String[] runs = { "2026-10-25T01:00+02:00", "2026-10-26T01:00+01:00" };
+		// 01:00 + 23:30 is after midnight.
+		assertRuns(new LegacyDailySchedule(type, 1, 0, 23 * HOUR + HOUR / 2, 0, 0), "2026-10-24T01:00+02:00", runs);
+		// 01:00 + 21:30 is after the stop time.
+		assertRuns(new LegacyDailySchedule(type, 1, 0, 21 * HOUR + HOUR / 2, 22, 0), "2026-10-24T01:00+02:00", runs);
+	}
+
 	public void testLegacyWeekly() {
 		assertWeekly(new LegacyWeeklySchedule(LegacySchedulesCommon.WEEKLY, SUNDAY_MASK, 2, 30, 0, 0, 0));
 	}

@@ -42,8 +42,15 @@ public class LegacySchedulesCommon {
 	/**
 	 * Internal method to calculate next time for PERIODICALLY
 	 * 
+	 * <p>
+	 * On the day with 25 hours at the end of daylight saving time, an interval that is too long for
+	 * another run on a normal day does not cause one either.
+	 * </p>
+	 * 
 	 * @param next
 	 *        Contains the last time the Task was scheduled.
+	 * @param stopHour
+	 *        See {@link #hasStopTime(int)}.
 	 * @return false when end of day Period was reached or periodically is not set at all.
 	 * 
 	 */
@@ -52,13 +59,17 @@ public class LegacySchedulesCommon {
 			return false;
 		}
 
-		if (interval >= TimeUnit.DAYS.toMillis(1)) {
-			// Not on the same day, even if it has 25 hours at the end of daylight saving time.
+		// Without a pause, the next time would be the last one again.
+		long pause = Math.max(1, interval);
+		long timeOfDay = millisOfDay(next);
+		if (pause >= TimeUnit.DAYS.toMillis(1) - timeOfDay) {
+			return false;
+		}
+		int minutesOfDay = (int) TimeUnit.MILLISECONDS.toMinutes(timeOfDay + pause);
+		if (isAfterStopTime(minutesOfDay / 60, minutesOfDay % 60, stopHour, stopMinute)) {
 			return false;
 		}
 
-		// Without a pause, the next time would be the last one again.
-		long pause = Math.max(1, interval);
 		int curDay = next.get(Calendar.DAY_OF_YEAR);
 		next.setTimeInMillis(next.getTimeInMillis() + pause);
 		if (curDay != next.get(Calendar.DAY_OF_YEAR)) { // went into next day
@@ -67,15 +78,33 @@ public class LegacySchedulesCommon {
 			return false;
 		}
 
-		int curHour = next.get(Calendar.HOUR_OF_DAY);
-		if (curHour > stopHour) {
-			return false;
-		}
-		if ((curHour == stopHour) && (next.get(Calendar.MINUTE) > stopMinute)) {
-			return false;
-		}
-		// curHour < stopHour
-		return true;
+		return !isAfterStopTime(next.get(Calendar.HOUR_OF_DAY), next.get(Calendar.MINUTE), stopHour, stopMinute);
+	}
+
+	private static long millisOfDay(Calendar time) {
+		return TimeUnit.HOURS.toMillis(time.get(Calendar.HOUR_OF_DAY))
+			+ TimeUnit.MINUTES.toMillis(time.get(Calendar.MINUTE))
+			+ TimeUnit.SECONDS.toMillis(time.get(Calendar.SECOND))
+			+ time.get(Calendar.MILLISECOND);
+	}
+
+	private static boolean isAfterStopTime(int hour, int minute, int stopHour, int stopMinute) {
+		return hasStopTime(stopHour) && (hour > stopHour || (hour == stopHour && minute > stopMinute));
+	}
+
+	/**
+	 * Whether a periodic task stops at a certain time of the day.
+	 * 
+	 * <p>
+	 * With the stop hour <code>0</code>, the task runs until the end of the day, no matter what the
+	 * stop minute is.
+	 * </p>
+	 * 
+	 * @param stopHour
+	 *        The hour (1..24), at which the task stops, or <code>0</code> for no stop at all.
+	 */
+	public static boolean hasStopTime(int stopHour) {
+		return stopHour != 0;
 	}
 
 	/**
@@ -91,7 +120,7 @@ public class LegacySchedulesCommon {
 	public static void calcDailyStartTime(Calendar next, int hour, int minute, int stopHour, int stopMinute) {
 		int theHour = next.get(Calendar.HOUR_OF_DAY);
 		int theMinute = next.get(Calendar.MINUTE);
-		if (stopHour != 0
+		if (hasStopTime(stopHour)
 			&& (theHour > stopHour // to late for today
 			|| (theHour == stopHour && theMinute >= stopMinute))) {
 			next.add(Calendar.DAY_OF_YEAR, 1);

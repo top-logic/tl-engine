@@ -35,6 +35,7 @@ import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.ViewUnitControl;
 import com.top_logic.layout.view.channel.DeletedObjects;
 import com.top_logic.layout.view.channel.DirtyChannel;
+import com.top_logic.layout.view.channel.ObservingChannels;
 import com.top_logic.layout.view.channel.VetoForwarder;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.command.CommandScope;
@@ -117,9 +118,11 @@ import com.top_logic.layout.view.channel.ViewChannel.ChannelListener;
  * </p>
  *
  * <p>
- * While this control is not displayed - its page is covered by another one -, a change of the display
- * class only marks the presentation as outdated. The other presentation is built when the control is
- * displayed again, for what is selected then: a channel answers no object that was deleted meanwhile.
+ * While this control is not displayed - its page is covered by another one -, neither a change of the
+ * display class nor one of the selection builds anything. The control catches up when it is displayed
+ * again, after the channels of the view, which follow the model only while the view is displayed, have
+ * their current values. A presentation that still fits then - the window has its former width again -
+ * stays.
  * </p>
  *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
@@ -232,11 +235,16 @@ public class ReactAdaptiveDetailControl extends ReactControl implements ChildRev
 
 	private boolean _disposed;
 
-	/** Whether this control was displayed and is not any more. */
-	private boolean _covered;
+	/** The display class the current presentation was built for, {@code null} before the first one. */
+	private DisplayClass _shownClass;
 
-	/** Whether the display class changed while this control was {@link #_covered}. */
-	private boolean _outdated;
+	/**
+	 * Whether this control waits for its display to catch up with the display class and the selection:
+	 * from the moment it is hidden until it is displayed again and the channels have their current
+	 * values. Not set before the first display: whoever reveals an object in a page not rendered yet
+	 * finds its detail.
+	 */
+	private boolean _suspended;
 
 	/** The value of {@link #SUBJECT}, sent from the first change on. */
 	private int _subject;
@@ -327,9 +335,7 @@ public class ReactAdaptiveDetailControl extends ReactControl implements ChildRev
 		}
 
 		_displayListener = (sender, oldValue, newValue) -> {
-			if (_covered) {
-				_outdated = true;
-			} else {
+			if (isAttached() && !_suspended) {
 				renderPresentation();
 			}
 		};
@@ -371,26 +377,51 @@ public class ReactAdaptiveDetailControl extends ReactControl implements ChildRev
 		}
 
 		renderPresentation();
+	}
 
-		addAttachListener(this::onDisplayed);
-		addDetachListener(() -> {
-			_covered = true;
-			_named.detach();
-		});
+	@Override
+	protected void onAttach() {
+		_suspended = true;
+		super.onAttach();
 	}
 
 	/**
-	 * Catches up with what happened while this control was not displayed.
+	 * Catches up with what happened while this control was not displayed, before its content is
+	 * displayed.
+	 *
+	 * @implNote Not in {@link #onAttach()}: where this control is the outermost one of a view, the
+	 *           channels of the view get their current values in attach listeners of this control, see
+	 *           {@link ObservingChannels}.
 	 */
-	private void onDisplayed() {
-		_covered = false;
-		if (_outdated) {
-			_outdated = false;
+	@Override
+	protected void propagateAttach() {
+		_suspended = false;
+		if (isOutdated()) {
 			renderPresentation();
 		} else {
-			updateNames();
+			if (_drawer != null) {
+				updateDrawer();
+			}
+			updateBar();
 		}
 		_named.attach(_context.getModelScope());
+		super.propagateAttach();
+	}
+
+	@Override
+	protected void onDetach() {
+		_suspended = true;
+		_named.detach();
+		super.onDetach();
+	}
+
+	/**
+	 * Whether the current presentation is not the one for the display class and the selection.
+	 */
+	private boolean isOutdated() {
+		DisplayClass displayClass = _displayModel.getDisplayClass();
+		return displayClass != _shownClass
+			|| displayClass == DisplayClass.COMPACT && hasSelection() != (_parked != null);
 	}
 
 	/**
@@ -482,6 +513,9 @@ public class ReactAdaptiveDetailControl extends ReactControl implements ChildRev
 	}
 
 	private void onSelectionChanged() {
+		if (_suspended) {
+			return;
+		}
 		// A displayed detail reacts to the channel itself. Only COMPACT toggles selector vs. detail,
 		// which needs a rebuild. A drawer presentation keeps its detail as well and only follows the
 		// selection with the panel it is shown in.
@@ -532,7 +566,8 @@ public class ReactAdaptiveDetailControl extends ReactControl implements ChildRev
 			// listeners after its parent rebuilt and tore it down; ignore it.
 			return;
 		}
-		boolean compact = _displayModel.getDisplayClass() == DisplayClass.COMPACT;
+		_shownClass = _displayModel.getDisplayClass();
+		boolean compact = _shownClass == DisplayClass.COMPACT;
 
 		ReactSplitPanelControl oldSplit = _split;
 		ReactDrawerControl oldDrawer = _drawer;

@@ -31,6 +31,8 @@ import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.basic.io.FileUtilities;
+import com.top_logic.layout.responsive.DisplayClass;
+import com.top_logic.layout.responsive.DisplayClassModel;
 import com.top_logic.layout.react.control.IReactControl;
 import com.top_logic.layout.react.control.layout.ReactStackControl;
 import com.top_logic.layout.view.UIElement;
@@ -215,6 +217,54 @@ public class TestViewCheck extends BasicTestCase {
 			assertEquals(unit + findings, 1, findings.size());
 			assertEquals(unit, 2, findings.get(0).line());
 			assertTrue(findings.toString(), findings.get(0).message().contains("craete"));
+		}
+	}
+
+	/** Both arrangements of a page are checked, whatever the width of the window the check is asked from. */
+	public void testTheArrangementsForBothWidthsAreChecked() {
+		String command = "\n<button><command-ref name='craete'/></button>\n";
+		String channel = "\n<form input='nowhere'/>\n";
+		String fine = "\n<form input='selected'/>\n";
+		for (String page : List.of(
+			"<display-switch><regular>%s</regular><compact><stack/></compact></display-switch>",
+			"<display-switch><regular><stack/></regular><compact>%s</compact></display-switch>",
+			"<display-switch><compact>%s</compact></display-switch>",
+			"<display-switch><regular/><compact><display-switch><regular>%s</regular></display-switch></compact>"
+				+ "</display-switch>",
+			"<adaptive-detail selection='selected'><selector>%s</selector><detail><stack/></detail></adaptive-detail>",
+			"<adaptive-detail selection='selected'><selector><stack/></selector><detail>%s</detail></adaptive-detail>")) {
+			for (DisplayClass width : DisplayClass.values()) {
+				inWindowOf(width, () -> {
+					String place = width + ": " + page;
+					List<Finding> findings = ViewCheck.check(VIEW, withSelection(page.formatted(command)));
+					assertEquals(place + findings, 1, findings.size());
+					assertEquals(place, 2, findings.get(0).line());
+					assertTrue(place + findings, findings.get(0).message().contains("craete"));
+
+					findings = ViewCheck.check(VIEW, withSelection(page.formatted(channel)));
+					assertEquals(place + findings, 1, findings.size());
+					assertTrue(place + findings, findings.get(0).message().contains("nowhere"));
+
+					assertEquals(place, List.of(), ViewCheck.check(VIEW, withSelection(page.formatted(fine))));
+				});
+			}
+		}
+	}
+
+	private static String withSelection(String content) {
+		return "<view><channels><channel name='selected'/></channels><app-shell><content>" + content
+			+ "</content></app-shell></view>";
+	}
+
+	/** Runs the given check in a window of the given width. */
+	private static void inWindowOf(DisplayClass width, Runnable check) {
+		DisplayClassModel window = DisplayClassModel.forCurrentSubSession();
+		DisplayClass before = window.getDisplayClass();
+		window.setDisplayClass(width);
+		try {
+			check.run();
+		} finally {
+			window.setDisplayClass(before);
 		}
 	}
 

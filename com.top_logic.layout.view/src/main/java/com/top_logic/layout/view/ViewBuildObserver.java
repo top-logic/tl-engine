@@ -17,9 +17,9 @@ import com.top_logic.layout.react.control.ReactControl;
  *
  * <p>
  * A unit of a page that cannot be built is replaced by a placeholder, and the content of a tab, a
- * navigation item or another unit is built when the user opens it. Neither is visible to the one
- * building the page. An observer is told about both, and may provide the views the page references.
- * It is established as
+ * navigation item or another unit is built when the user opens it, the arrangement for another width
+ * of the window when the window has it. Neither is visible to the one building the page. An observer
+ * is told about both, and may provide the views the page references. It is established as
  * {@link ViewContext#withScope(Class, Object) scope} of the page and is also in scope of the contexts
  * created within the page.
  * </p>

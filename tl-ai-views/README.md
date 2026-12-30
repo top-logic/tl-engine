@@ -7,8 +7,8 @@ and see the page the user has open.
 
 - **Check before write** (`ViewCheck`): the engine reads the view with every other module's overlay,
   instantiates it (TL-Script compiles against the model) and renders it once headlessly with the real
-  data, with every tab, navigation item, section and popover and the views it references. Nothing is
-  written while a finding remains; each names its line. A problem another view had before the change
+  data, with every tab, navigation item, section and popover, the arrangements for a wide and a narrow
+  window and the views it references. Nothing is written while a finding remains; each names its line. A problem another view had before the change
   does not refuse it. A view that needs something from around it, such as a form for its fields, is
   checked in the views (or the form of a model annotation) that show it. A view shown only for an
   object, such as the entry of a list that is empty or a dialog, may rely on that object.

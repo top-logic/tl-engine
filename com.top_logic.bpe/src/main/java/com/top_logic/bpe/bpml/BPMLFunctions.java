@@ -10,6 +10,8 @@ import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.defaults.BooleanDefault;
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.bpe.bpml.model.Collaboration;
+import com.top_logic.model.search.expr.SideEffect;
+import com.top_logic.model.search.expr.config.operations.Effect;
 import com.top_logic.model.search.expr.config.operations.ScriptPrefix;
 import com.top_logic.model.search.expr.config.operations.SideEffectFree;
 import com.top_logic.model.search.expr.config.operations.TLScriptFunctions;
@@ -46,6 +48,7 @@ public class BPMLFunctions extends TLScriptFunctions {
 	 *        The name of the new workflow.
 	 * @return The new workflow.
 	 */
+	@Effect(SideEffect.DATABASE)
 	public static Collaboration create(@Mandatory String name) {
 		return BPMLDefinitions.createCollaboration(name);
 	}
@@ -62,6 +65,7 @@ public class BPMLFunctions extends TLScriptFunctions {
 	 * @return The new workflow.
 	 */
 	@Name(BPMLFunctions.IMPORT_NAME)
+	@Effect(SideEffect.DATABASE)
 	public static Collaboration importFile(@Mandatory BinaryData data) {
 		return BPMLDefinitions.importCollaboration(data);
 	}
@@ -83,6 +87,7 @@ public class BPMLFunctions extends TLScriptFunctions {
 	 *        file, too. By default, the settings of the workflow are kept.
 	 * @return The updated workflow.
 	 */
+	@Effect(SideEffect.DATABASE)
 	public static Collaboration update(@Mandatory Collaboration workflow, @Mandatory BinaryData data,
 			@BooleanDefault(false) boolean updateExtensions) {
 		BPMLDefinitions.updateCollaboration(workflow, data, updateExtensions);
@@ -102,6 +107,7 @@ public class BPMLFunctions extends TLScriptFunctions {
 	 *        The BPMN XML of the diagram.
 	 * @return The updated workflow.
 	 */
+	@Effect(SideEffect.DATABASE)
 	public static Collaboration updateFromDiagram(@Mandatory Collaboration workflow, @Mandatory String xml) {
 		BPMLDefinitions.updateFromDiagram(workflow, xml);
 		return workflow;
@@ -116,6 +122,7 @@ public class BPMLFunctions extends TLScriptFunctions {
 	 *        The name of the copy.
 	 * @return The copy.
 	 */
+	@Effect(SideEffect.DATABASE)
 	public static Collaboration copy(@Mandatory Collaboration workflow, @Mandatory String name) {
 		return BPMLDefinitions.copyCollaboration(workflow, name);
 	}
@@ -166,6 +173,7 @@ public class BPMLFunctions extends TLScriptFunctions {
 	 *        The workflow to release.
 	 * @return The released workflow.
 	 */
+	@Effect(SideEffect.DATABASE)
 	public static Collaboration release(@Mandatory Collaboration workflow) {
 		BPMLDefinitions.release(workflow);
 		return workflow;
@@ -190,6 +198,7 @@ public class BPMLFunctions extends TLScriptFunctions {
 	 *        The workflow to revoke.
 	 * @return The revoked workflow.
 	 */
+	@Effect(SideEffect.DATABASE)
 	public static Collaboration revoke(@Mandatory Collaboration workflow) {
 		BPMLDefinitions.revoke(workflow);
 		return workflow;

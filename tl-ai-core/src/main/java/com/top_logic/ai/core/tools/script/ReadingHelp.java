@@ -57,7 +57,7 @@ public final class ReadingHelp {
 				+ " of this run.)";
 		}
 		return message + "\n\nThe functions of the query language that are verified to work"
-			+ " (`m:T` stands for the qualified names outlineModel or searchModel reported):\n"
+			+ " (`m:Item` stands for the qualified names outlineModel or searchModel reported):\n"
 			+ QueryLanguage.READING;
 	}
 

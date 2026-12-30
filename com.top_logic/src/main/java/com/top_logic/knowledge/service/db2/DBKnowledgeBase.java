@@ -21,6 +21,7 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
@@ -2925,6 +2926,48 @@ public class DBKnowledgeBase extends AbstractKnowledgeBase
 		}
 		return context.openReplaySection();
 	}
+
+	@Override
+	public void runModificationListeners() {
+		DBContext context = lookupDBContext();
+		if (context == null) {
+			throw new IllegalStateException("No transaction active whose changes could be reported.");
+		}
+		context.runModificationListeners();
+	}
+
+	@Override
+	public void concealReactions() {
+		DBContext context = lookupDBContext();
+		if (context == null) {
+			throw new IllegalStateException("No transaction active whose reactions could be concealed.");
+		}
+		context.concealReactions();
+	}
+
+	@Override
+	public boolean isConcealed(KnowledgeItem item) {
+		return lookupDBContext() instanceof DefaultDBContext context && context.isConcealed(item.tId());
+	}
+
+	@Override
+	public Set<String> getConcealedValues(KnowledgeItem item) {
+		return lookupDBContext() instanceof DefaultDBContext context ? context.getConcealedValues(item.tId())
+			: Set.of();
+	}
+
+	@Override
+	public void notifyValueChange(KnowledgeItem item, String attribute, boolean replaced) {
+		if (lookupDBContext() instanceof DefaultDBContext context) {
+			context.notifyValueChange(item.tId(), attribute, replaced);
+		}
+	}
+
+	@Override
+	public boolean isCreationReported(KnowledgeItem item) {
+		DBContext context = lookupDBContext();
+		return context != null && context.isReported(item.tId());
+	}
     
     /**
 	 * TODO #2829: Delete TL 6 deprecation
@@ -3277,6 +3320,27 @@ public class DBKnowledgeBase extends AbstractKnowledgeBase
 				}
 			}
 			return modifications;
+		} finally {
+			modifiedContext.unlock();
+		}
+	}
+
+	/**
+	 * Lets the listeners record the state they have reacted to.
+	 * 
+	 * @see ModificationListener#recordState(KnowledgeBase, PendingChanges)
+	 */
+	Map<ModificationListener, Object> recordListenerStates(DBContext modifiedContext, PendingChanges changes) {
+		modifiedContext.lock();
+		try {
+			Map<ModificationListener, Object> states = new IdentityHashMap<>();
+			for (ModificationListener listener : modificationListeners) {
+				Object state = listener.recordState(this, changes);
+				if (state != null) {
+					states.put(listener, state);
+				}
+			}
+			return states;
 		} finally {
 			modifiedContext.unlock();
 		}
@@ -3695,8 +3759,26 @@ public class DBKnowledgeBase extends AbstractKnowledgeBase
 		return moRepository.getConcreteSubtypes(getObjectType());
 	}
 
+	/**
+	 * The types of rows that belong to the objects they refer to, e.g. links and values stored in
+	 * tables of their own.
+	 *
+	 * <p>
+	 * A row of such type is branched, if the objects it refers to are branched. Besides the
+	 * associations, these are all types of items that are no {@link #getObjectTypes()
+	 * objects}.
+	 * </p>
+	 */
 	List<? extends MetaObject> getValueTypes() {
-		return moRepository.getConcreteSubtypes(getAssociationType());
+		MOKnowledgeItem objectType = getObjectType();
+		List<MetaObject> result = new ArrayList<>();
+		for (MetaObject type : moRepository.getConcreteSubtypes(getItemType())) {
+			if (!type.isSubtypeOf(objectType) && !((MOKnowledgeItem) type).isSystem()
+				&& ((MOStructure) type).getDBMapping().multipleBranches()) {
+				result.add(type);
+			}
+		}
+		return result;
 	}
 
 	/**

@@ -55,7 +55,7 @@ public class MandatoryAttributes extends de.haumacher.msgbuf.data.AbstractDataOb
 	}
 
 	/**
-	 * The names of its mandatory attributes.
+	 * The names of its mandatory attributes that the caller has to give: not the ones a rule of the application sets.
 	 */
 	public final java.util.List<String> getAttributes() {
 		return _attributes;

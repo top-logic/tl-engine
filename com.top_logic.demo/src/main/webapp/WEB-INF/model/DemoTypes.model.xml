@@ -604,13 +604,12 @@
 					type="tl.core:Double"
 				/>
 				<reference name="historicWrapper"
+					history-type="historic"
 					kind="forwards"
 					type="DemoTypes.All"
 				>
 					<annotations>
-						<storage-algorithm>
-							<historic-storage/>
-						</storage-algorithm>
+						<with-db-columns/>
 					</annotations>
 				</reference>
 				<reference name="inlineReference"

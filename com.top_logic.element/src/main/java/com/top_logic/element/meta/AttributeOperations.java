@@ -59,6 +59,7 @@ import com.top_logic.element.meta.kbbased.TLOptionsFactory;
 import com.top_logic.element.meta.kbbased.filtergen.AttributedValueFilter;
 import com.top_logic.element.meta.kbbased.filtergen.Generator;
 import com.top_logic.element.meta.kbbased.storage.ColumnStorage;
+import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.knowledge.objects.KnowledgeObject;
 import com.top_logic.knowledge.search.CompiledQuery;
 import com.top_logic.knowledge.search.Expression;
@@ -335,6 +336,18 @@ public class AttributeOperations {
 			throws NoSuchAttributeException, IllegalArgumentException, AttributeException {
 		checkAlive(object, attribute);
 		AttributeOperations.getStorageImplementation(object, attribute).setAttributeValue(object, attribute, aValues);
+		notifyValueChange(object, attribute, true);
+	}
+
+	/**
+	 * Informs the knowledge base of a change to an attribute value of a persistent object.
+	 *
+	 * @see KnowledgeBase#notifyValueChange(KnowledgeItem, String, boolean)
+	 */
+	private static void notifyValueChange(TLObject object, TLStructuredTypePart attribute, boolean replaced) {
+		if (!object.tTransient()) {
+			object.tKnowledgeBase().notifyValueChange(object.tHandle(), attribute.getName(), replaced);
+		}
 	}
 
 	/**
@@ -343,6 +356,7 @@ public class AttributeOperations {
 	public static void addAttributeValue(TLObject object, TLStructuredTypePart attribute, Object aValue) {
 		checkAlive(object, attribute);
 		getStorageImplementation(object, attribute).addAttributeValue(object, attribute, aValue);
+		notifyValueChange(object, attribute, false);
 	}
 
 	/**
@@ -395,6 +409,7 @@ public class AttributeOperations {
 		checkAlive(anAttributed, metaAttribute);
 		AttributeOperations.getStorageImplementation(anAttributed, metaAttribute).removeAttributeValue(anAttributed,
 			metaAttribute, aValue);
+		notifyValueChange(anAttributed, metaAttribute, false);
 	}
 
 	/**
@@ -778,7 +793,7 @@ public class AttributeOperations {
 				throw new IllegalArgumentException(
 					"Not a primitive attribute stored with its object: '" + attributeName + "' of '" + type + "'.");
 			}
-			String storageAttribute = storage.getStorageAttribute();
+			String storageAttribute = storage.getStorageAttribute(table);
 			MOAttribute column = table.getAttributeOrNull(storageAttribute);
 			StoredValue stored = (operation, value) -> {
 				Object storageValue = primitive.getStorageMapping().getStorageObject(value);

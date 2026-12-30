@@ -94,6 +94,38 @@ public class TestScriptParser extends AbstractSearchExpressionTest {
 		assertContains("<EOF>, after prefix \"\\'abc\"", ex.getMessage());
 	}
 
+	/** A line comment needs no line break at the end of a script. */
+	public void testLineCommentAtTheEnd() throws ScriptSyntaxException {
+		for (String comment : new String[] { "//", "// a", "// a // b", "//\n", "// a\r\n", "// a\n// b" }) {
+			assertEquals("1.0", ExprPrinter.toString(ScriptParser.parseExpression("1 " + comment)));
+		}
+		assertEquals("m -> {{{<b>{$m}</b>}}}",
+			ExprPrinter.toString(ScriptParser.parseHtmlFunction("<b>{$m // a\n}</b>", "m")));
+		assertError(error(ScriptParser::parseExpression, "// a"), Kind.SYNTAX, 1, 4,
+			I18NConstants.ERROR_EXPRESSION_SYNTAX__DETAILS);
+		assertError(error(ScriptParser::parseExpression, "1 + // a"), Kind.SYNTAX, 1, 8,
+			I18NConstants.ERROR_EXPRESSION_SYNTAX__DETAILS);
+		assertError(error(ScriptParser::parseExpression, "1 // a\n2 // b"), Kind.SYNTAX, 2, 1,
+			I18NConstants.ERROR_TAILING_GARBAGE);
+	}
+
+	/** Outside an embedded expression, two slashes are text. */
+	public void testNoCommentInHtmlAndText() throws ScriptSyntaxException {
+		assertEquals("m -> {{{<b>a // {$m}</b> // b}}}",
+			ExprPrinter.toString(ScriptParser.parseHtmlFunction("<b>a // {$m}</b> // b", "m")));
+		String text = ExprPrinter.toString(ScriptParser.parseTextFunction("http://{$m} // b", "m"));
+		assertContains("http://", text);
+		assertContains("// b", text);
+	}
+
+	public void testExponent() throws ScriptSyntaxException {
+		assertEquals("list(1.0E-10, 1000.0, 1000.0, 2.5E-10, 1.0E-5)",
+			ExprPrinter.toString(ScriptParser.parseExpression("[1e-10, 1E+3, 1e3, 2.5e-10, 1e-05]")));
+		assertEquals("$e - 1.0", ExprPrinter.toString(ScriptParser.parseExpression("$e-1")));
+		assertError(error(ScriptParser::parseExpression, "1e-"), Kind.SYNTAX, 1, 2,
+			I18NConstants.ERROR_TAILING_GARBAGE);
+	}
+
 	public void testMalformedHtml() {
 		assertError(error(ScriptParser::parseExpression, "x -> {{{<b>x</i>}}}"), Kind.SYNTAX, 1, 13,
 			com.top_logic.model.search.expr.config.dom.I18NConstants.ERROR_MISMATCHED_TAGS__EXPECTED_ACTUAL);

@@ -221,6 +221,23 @@ public class RowSetEditSession implements FormParticipant {
 			// No reaction by default.
 		}
 
+		/**
+		 * How the given attribute of a row is displayed, asked while the session is
+		 * {@link RowSetEditSession#isEditable() editable}. The observer calls
+		 * {@link RowSetEditSession#inputsChanged()} when its answers change.
+		 *
+		 * @param session
+		 *        The session the row belongs to.
+		 * @param row
+		 *        The row.
+		 * @param part
+		 *        The attribute of the type of the row.
+		 * @return {@link Display#NONE} for an attribute this observer does not display.
+		 */
+		default Display display(RowSetEditSession session, TLObject row, TLStructuredTypePart part) {
+			return Display.NONE;
+		}
+
 	}
 
 	private final RowSetOwner _owner;
@@ -362,8 +379,8 @@ public class RowSetEditSession implements FormParticipant {
 	private final Map<RowPlace, List<TLObject>> _placeOrders = new HashMap<>();
 
 	/**
-	 * The container each new object was created in that was {@link #followPlace(TLObject, TLObject)
-	 * moved} to another one.
+	 * The container each new object was created in, {@code null} for none, that was
+	 * {@link #followPlace(TLObject, TLObject) moved} to another one.
 	 */
 	private final Map<TLObject, TLObject> _createdWithin = new IdentityHashMap<>();
 
@@ -667,7 +684,58 @@ public class RowSetEditSession implements FormParticipant {
 	 * Sets whether the rows may be {@link #isEditable() changed}.
 	 */
 	public void setEditable(boolean editable) {
+		if (editable == _editable) {
+			return;
+		}
 		_editable = editable;
+		inputsChanged();
+	}
+
+	/**
+	 * How the given attribute of a row, or the attribute of the owner holding the rows, is displayed:
+	 * read-only while the rows may not be changed, otherwise as the
+	 * {@link Listener#display(RowSetEditSession, TLObject, TLStructuredTypePart) listeners} tell, or, if
+	 * none of them displays the attribute, as its fields in the row are.
+	 */
+	@Override
+	public Display display(TLObject object, TLStructuredTypePart part) {
+		if (_fieldModel == null) {
+			return Display.NONE;
+		}
+		TLStructuredTypePart boundPart = _binding.getBoundPart();
+		if (object == _owner.object() && boundPart != null && boundPart.getDefinition() == part.getDefinition()) {
+			return _editable ? Display.EDITABLE : Display.READ_ONLY;
+		}
+		CompositionRowModel row = findRowModel(object);
+		if (row == null) {
+			return Display.NONE;
+		}
+		if (!_editable || !ownsRows()) {
+			return Display.READ_ONLY;
+		}
+		Display result = Display.NONE;
+		for (Listener listener : _listeners) {
+			result = result.and(listener.display(this, object, part));
+		}
+		if (result != Display.NONE) {
+			return result;
+		}
+		for (BoundFieldModel cell : row.getColumnModels().values()) {
+			if (cell instanceof AttributeFieldModel attributeCell && isCellOf(attributeCell, object, part)) {
+				result = result.and(cell.isEditable() ? Display.EDITABLE : Display.READ_ONLY);
+			}
+		}
+		return result;
+	}
+
+	/**
+	 * Decides again which values are demanded in the rows, after the rows or their
+	 * {@link #display(TLObject, TLStructuredTypePart) display} changed.
+	 */
+	public void inputsChanged() {
+		if (_validationModel != null) {
+			_validationModel.inputsChanged();
+		}
 	}
 
 	/**
@@ -747,6 +815,9 @@ public class RowSetEditSession implements FormParticipant {
 		if (isNested() && _validationModel != null) {
 			_validationModel.addEdits(_level);
 		}
+		if (!isFormParticipant() && _validationModel != null) {
+			_validationModel.addInputs(this);
+		}
 		_fieldModel = new CompositionFieldModel(new ArrayList<>(overlayList), _binding.getBoundPart());
 		for (TLObjectOverlay rowOverlay : overlayList) {
 			_rowModels.add(observeRow(rowOverlay));
@@ -767,6 +838,16 @@ public class RowSetEditSession implements FormParticipant {
 
 		_followsOwner = isNested() && _editable && _binding.getBoundPart() != null;
 		_unfollowRights = _owner.rights().follow(this::recheckRights);
+		inputsChanged();
+	}
+
+	/**
+	 * Whether the session is a {@link FormParticipant participant} of a form, which asks it for its
+	 * {@link #display(TLObject, TLStructuredTypePart) display}: neither a {@link #isNested() nested}
+	 * session nor one of a table editing its rows without a form is.
+	 */
+	private boolean isFormParticipant() {
+		return !isNested() && _owner.form() != null;
 	}
 
 	/**
@@ -822,6 +903,9 @@ public class RowSetEditSession implements FormParticipant {
 		_fieldModel.addOriginalRows(adopted);
 		if (!isNested()) {
 			_unpublished.addAll(adopted);
+		}
+		if (!adopted.isEmpty()) {
+			inputsChanged();
 		}
 		return result;
 	}
@@ -962,7 +1046,8 @@ public class RowSetEditSession implements FormParticipant {
 		if (createdAt != null) {
 			return !place.isAt(createdAt.container(), createdAt.reference());
 		}
-		TLObject container = _createdWithin.getOrDefault(object, object.tContainer());
+		TLObject container =
+			_createdWithin.containsKey(object) ? _createdWithin.get(object) : object.tContainer();
 		return container == null || !place.container().equals(baseObject(container));
 	}
 
@@ -1237,11 +1322,16 @@ public class RowSetEditSession implements FormParticipant {
 		_inputRights.clear();
 		dropInsertedRows();
 
+		FormValidationModel endedValidation = _validationModel;
+
 		// Remove validation listeners and row overlays from the model they were registered on
 		// (which may differ from the current model after the form set up a fresh edit session).
 		if (_validationModel != null) {
 			for (ConstraintValidationListener listener : _validationListeners) {
 				_validationModel.removeConstraintValidationListener(listener);
+			}
+			if (!isFormParticipant()) {
+				_validationModel.removeInputs(this);
 			}
 			if (isNested()) {
 				// What was not committed is not saved, the checks do not see it any longer.
@@ -1276,6 +1366,10 @@ public class RowSetEditSession implements FormParticipant {
 		}
 		_editedObjects.clear();
 		_editedWith.clear();
+		if (endedValidation != null && endedValidation == _owner.validationModel()) {
+			// What the session displayed may be displayed elsewhere.
+			endedValidation.inputsChanged();
+		}
 		if (_observedOwner != null) {
 			_observedOwner.removeValueChangeListener(_editedListener);
 			_observedOwner = null;
@@ -1369,6 +1463,10 @@ public class RowSetEditSession implements FormParticipant {
 			callValueListeners(buffer, part, oldValue, newValue);
 		} else if (buffer == _observedOwner && !_publishing && isBoundPart(part)) {
 			followOwnerRows();
+			if (part instanceof TLReference reference && reference.isComposite()) {
+				// An object put into the value is a row only now.
+				followInto(buffer, newRows(buffer, oldValue), newRows(buffer, newValue));
+			}
 		}
 		fireValueWritten(buffer, part);
 	}
@@ -1611,6 +1709,8 @@ public class RowSetEditSession implements FormParticipant {
 		for (Listener listener : new ArrayList<>(_listeners)) {
 			listener.onValueWritten(this, buffer, part);
 		}
+		// Whether a cell can be edited may depend on the values of the rows.
+		inputsChanged();
 	}
 
 	/**
@@ -1623,12 +1723,15 @@ public class RowSetEditSession implements FormParticipant {
 			return false;
 		}
 		for (BoundFieldModel cell : row.getColumnModels().values()) {
-			if (cell instanceof AttributeFieldModel attributeCell && attributeCell.getObject() == object
-				&& attributeCell.getPart().getDefinition() == part.getDefinition()) {
+			if (cell instanceof AttributeFieldModel attributeCell && isCellOf(attributeCell, object, part)) {
 				return true;
 			}
 		}
 		return false;
+	}
+
+	private static boolean isCellOf(AttributeFieldModel cell, TLObject object, TLStructuredTypePart part) {
+		return cell.getObject() == object && cell.getPart().getDefinition() == part.getDefinition();
 	}
 
 	/**
@@ -1861,8 +1964,8 @@ public class RowSetEditSession implements FormParticipant {
 	 * The errors of the rows, as {@link #visibleErrors()}.
 	 *
 	 * @param attributes
-	 *        Whether to add the errors of attributes of a row that no cell shows, each named by its
-	 *        row and the attribute.
+	 *        Whether to add the errors of attributes of a row that no cell shows, see
+	 *        {@link #attributeError(Object, TLObject, TLStructuredTypePart, ValidationResult)}.
 	 */
 	private List<ResKey> errors(boolean attributes) {
 		List<ResKey> result = new ArrayList<>();
@@ -1892,12 +1995,25 @@ public class RowSetEditSession implements FormParticipant {
 						continue;
 					}
 					rowLabel = rowLabel != null ? rowLabel : rowLabel(row, n);
-					result.add(I18NConstants.ERROR_FORM_CELL__ROW_COLUMN_MESSAGE.fill(rowLabel,
-						MetaLabelProvider.INSTANCE.getLabel(part), validation.getErrors().get(0)));
+					result.add(attributeError(rowLabel, row, part, validation));
 				}
 			}
 		}
 		return result;
+	}
+
+	/**
+	 * The error of an attribute that no cell shows, named by the object and the attribute. For an
+	 * attribute the user may not read, it only tells that there is an error at the object.
+	 */
+	private static ResKey attributeError(Object objectLabel, TLObject object, TLStructuredTypePart part,
+			ValidationResult validation) {
+		if (!AttributeModeTracker.isReadable(object, part)) {
+			return I18NConstants.ERROR_FORM_FIELD__LABEL_MESSAGE.fill(objectLabel,
+				com.top_logic.util.model.I18NConstants.ERROR_HIDDEN_RULE_VIOLATED);
+		}
+		return I18NConstants.ERROR_FORM_CELL__ROW_COLUMN_MESSAGE.fill(objectLabel,
+			MetaLabelProvider.INSTANCE.getLabel(part), validation.getErrors().get(0));
 	}
 
 	/**
@@ -2599,9 +2715,8 @@ public class RowSetEditSession implements FormParticipant {
 				_validationModel.onValueChanged(change.buffer(), own);
 				ValidationResult validation = _validationModel.getValidation(change.buffer(), own);
 				if (!validation.isValid()) {
-					result.add(I18NConstants.ERROR_FORM_CELL__ROW_COLUMN_MESSAGE.fill(
-						MetaLabelProvider.INSTANCE.getLabel(change.buffer()), MetaLabelProvider.INSTANCE.getLabel(own),
-						validation.getErrors().get(0)));
+					result.add(attributeError(MetaLabelProvider.INSTANCE.getLabel(change.buffer()), change.buffer(), own,
+						validation));
 				}
 			}
 		}
@@ -2626,18 +2741,30 @@ public class RowSetEditSession implements FormParticipant {
 				followPlace(newObject, insertions(newObject).get(0).buffer());
 			}
 		} else if (reference.isComposite()) {
-			for (TLObject newObject : after) {
-				if (!before.contains(newObject)) {
-					followPlace(newObject, buffer);
-				}
+			followInto(buffer, before, after);
+		}
+	}
+
+	private void followInto(TLObjectOverlay container, List<TLObject> before, List<TLObject> after) {
+		for (TLObject newObject : after) {
+			if (!before.contains(newObject)) {
+				followPlace(newObject, container);
 			}
 		}
 	}
 
+	/**
+	 * Lets the given new object of a row follow into the given container.
+	 *
+	 * <p>
+	 * There, the rights in the container decide which values the user may enter. A value the user has
+	 * entered before and may not enter there is taken back, and the user is told so.
+	 * </p>
+	 */
 	private void followPlace(TLObject newObject, TLObject container) {
 		TLObject current = newObject.tContainer();
-		if (current == null || !(newObject instanceof TransientTLObjectImpl moved)
-			|| TLObjectOverlay.originalObject(current) == TLObjectOverlay.originalObject(container)) {
+		if (!(newObject instanceof TransientTLObjectImpl moved) || (current != null
+			&& TLObjectOverlay.originalObject(current) == TLObjectOverlay.originalObject(container))) {
 			return;
 		}
 		for (TLObject ancestor = container; ancestor != null; ancestor = ancestor.tContainer()) {
@@ -2646,8 +2773,28 @@ public class RowSetEditSession implements FormParticipant {
 				return;
 			}
 		}
-		_createdWithin.putIfAbsent(newObject, current);
-		moved.moveTo(container);
+		if (!_createdWithin.containsKey(newObject)) {
+			_createdWithin.put(newObject, current);
+		}
+
+		TLObject row = findRow(newObject);
+		RightsRecheck rights = _owner.rights();
+		Set<TLObject> rejected = Collections.newSetFromMap(new IdentityHashMap<>());
+		if (_inputRights.enter(row, () -> moved.moveTo(container), rights.dropped(), rejected)) {
+			inputDropped(row);
+			dropRejected(rejected);
+		}
+		if (hasCellError(findRowModel(row))) {
+			// An error in a cell that cannot be edited any longer could not be corrected.
+			updateCellRights(row);
+		}
+		if (!_inputRights.isRechecking()) {
+			rights.tellDropped();
+		}
+	}
+
+	private static boolean hasCellError(CompositionRowModel row) {
+		return row != null && row.getColumnModels().values().stream().anyMatch(BoundFieldModel::hasError);
 	}
 
 	/**
@@ -4527,9 +4674,13 @@ public class RowSetEditSession implements FormParticipant {
 
 		for (CompositionRowModel row : _rowModels) {
 			// An error in a cell that cannot be edited any longer could not be corrected.
-			if (row.getColumnModels().values().stream().anyMatch(BoundFieldModel::hasError)) {
+			if (hasCellError(row)) {
 				updateCellRights(row.getRowObject());
 			}
+		}
+		if (_owner.form() == null) {
+			// A form does this itself after all checks.
+			inputsChanged();
 		}
 		for (Listener listener : new ArrayList<>(_listeners)) {
 			listener.onRightsChecked(this);
@@ -4556,14 +4707,22 @@ public class RowSetEditSession implements FormParticipant {
 				inputDropped(buffer);
 			}
 		}
-		if (!rejected.isEmpty()) {
-			// A new row that is no part of another row any longer is no row.
-			List<TLObject> rows = new ArrayList<>(_fieldModel.getCurrentList());
-			if (rows.removeIf(row -> rejected.contains(baseObject(row)) || isPartOf(baseObject(row), Set.of(), rejected, NOT_MOVED))) {
-				setRows(rows);
-			}
-		}
+		dropRejected(rejected);
 		return dropped;
+	}
+
+	/**
+	 * Drops the rows of the given new objects, which were taken out of a composition of another row: a
+	 * new row that is no part of another row any longer is no row.
+	 */
+	private void dropRejected(Set<TLObject> rejected) {
+		if (rejected.isEmpty()) {
+			return;
+		}
+		List<TLObject> rows = new ArrayList<>(_fieldModel.getCurrentList());
+		if (rows.removeIf(row -> rejected.contains(baseObject(row)) || isPartOf(baseObject(row), Set.of(), rejected, NOT_MOVED))) {
+			setRows(rows);
+		}
 	}
 
 	/**
@@ -4967,6 +5126,8 @@ public class RowSetEditSession implements FormParticipant {
 		if (_validationModel != null && owner != null && boundPart != null) {
 			_validationModel.onValueChanged(owner, boundPart);
 		}
+
+		inputsChanged();
 
 		_owner.updateDirtyState();
 		recordMembership();

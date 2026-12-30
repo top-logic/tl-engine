@@ -5,12 +5,16 @@
  */
 package com.top_logic.model.search.expr;
 
+import java.util.Arrays;
 import java.util.List;
 
 import com.top_logic.basic.annotation.FrameworkInternal;
+import com.top_logic.basic.thread.DryRun;
+import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.model.TLType;
 import com.top_logic.model.search.expr.query.Args;
 import com.top_logic.model.search.expr.visit.Visitor;
+import com.top_logic.model.security.DiscoverRight;
 
 /**
  * Base class for custom expression implementations.
@@ -76,6 +80,14 @@ public abstract class GenericMethod extends SearchExpression {
 		return visitor.visitGenericMethod(this, arg);
 	}
 
+	/**
+	 * Evaluates the arguments and calls the function with their values.
+	 *
+	 * <p>
+	 * In a {@link DryRun}, a function with an effect {@link SideEffect#OUTSIDE outside the database}
+	 * is not called, but recorded, and the result is <code>null</code>.
+	 * </p>
+	 */
 	@Override
 	public Object internalEval(EvalContext definitions, Args args) {
 		SearchExpression[] argExprs = getArguments();
@@ -84,7 +96,41 @@ public abstract class GenericMethod extends SearchExpression {
 			arguments[n] = eval(argExprs[n], definitions);
 		}
 
+		if (skipInDryRun(arguments)) {
+			return null;
+		}
 		return eval(arguments, definitions);
+	}
+
+	/**
+	 * Records the call with the given arguments, if it must not be executed in the current
+	 * {@link DryRun}.
+	 *
+	 * @return Whether the call must not be executed.
+	 */
+	private boolean skipInDryRun(Object[] arguments) {
+		if (isSideEffectFree()) {
+			return false;
+		}
+		DryRun dryRun = DryRun.current();
+		if (dryRun == null || getSideEffect() != SideEffect.OUTSIDE) {
+			return false;
+		}
+		if (isEvaluatedForUser()) {
+			dryRun.skip(getName(), Arrays.asList(arguments));
+		} else {
+			// The arguments may contain values that the user must not see.
+			dryRun.skip(getName());
+		}
+		return true;
+	}
+
+	/**
+	 * Whether the arguments of this call are computed with the rights of the current user.
+	 */
+	private boolean isEvaluatedForUser() {
+		return DiscoverRight.isComputedForUser() && !ThreadContext.isSecurityBypassed()
+			&& !(this instanceof GenericMethodWithSecurity method && !method.usesSecurity());
 	}
 
 	private Object eval(SearchExpression expr, EvalContext definitions) {
@@ -110,6 +156,30 @@ public abstract class GenericMethod extends SearchExpression {
 	 */
 	public boolean isSideEffectFree() {
 		return true;
+	}
+
+	/**
+	 * What a call of this function does besides computing its result.
+	 *
+	 * <p>
+	 * The answer is about the function itself, not about the functions called in its
+	 * {@link #getArguments() arguments} or, for a configured function, in its body: Those decide for
+	 * themselves.
+	 * </p>
+	 *
+	 * <p>
+	 * While {@link #isSideEffectFree()} tells the compiler which calls it may re-order, this method
+	 * decides who may execute the function at all: a script that must only read calls no function
+	 * with an effect, and a {@link DryRun} skips a function with an effect
+	 * {@link SideEffect#OUTSIDE outside the database}. A function that is not
+	 * {@link #isSideEffectFree() free of side effects} therefore counts as having such an effect,
+	 * unless it overrides this method.
+	 * </p>
+	 *
+	 * @implSpec Must return {@link SideEffect#NONE}, if {@link #isSideEffectFree()}.
+	 */
+	public SideEffect getSideEffect() {
+		return isSideEffectFree() ? SideEffect.NONE : SideEffect.OUTSIDE;
 	}
 
 	/**

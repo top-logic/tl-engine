@@ -38,6 +38,11 @@ public class TestLifecycleHandlerByExpression extends AbstractSearchExpressionTe
 	private static final String NO_REACTION = "no-reaction";
 
 	/**
+	 * Type whose handlers are declared with {@code handler} elements.
+	 */
+	private static final String GUEST = "TestHandlersByExpression:Guest";
+
+	/**
 	 * Name of an item whose deleting script returns a value that is not a function.
 	 */
 	private static final String INVALID = "invalid";
@@ -82,6 +87,36 @@ public class TestLifecycleHandlerByExpression extends AbstractSearchExpressionTe
 
 		assertFalse(item.tValid());
 		assertNull(counter.tValueByName(LOG));
+	}
+
+	/**
+	 * The scripts of a {@code handler} element implement the methods of the handler interface. Each of
+	 * them may return nothing.
+	 */
+	public void testHandlerScriptsWithoutResult() {
+		TLObject guest = newObject(GUEST, "a");
+		assertEquals("created", guest.tValueByName(LOG));
+
+		update(guest, NAME, "b");
+		assertEquals("changed", guest.tValueByName(LOG));
+
+		delete(guest);
+		assertFalse(guest.tValid());
+	}
+
+	/**
+	 * The function that the deleting script of a {@code handler} element returns is executed after the
+	 * deletion.
+	 */
+	public void testHandlerDeletingScriptWithResult() {
+		TLObject counter = newObject(COUNTER, "c");
+		TLObject guest = newObject(GUEST, "a");
+		update(guest, COUNTER_REF, counter);
+
+		delete(guest);
+
+		assertFalse(guest.tValid());
+		assertEquals("guest deleted", counter.tValueByName(LOG));
 	}
 
 	public void testDeletingScriptWithInvalidResult() {

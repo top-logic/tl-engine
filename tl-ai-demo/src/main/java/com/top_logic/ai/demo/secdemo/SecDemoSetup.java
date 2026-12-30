@@ -7,6 +7,7 @@ package com.top_logic.ai.demo.secdemo;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Date;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -17,6 +18,7 @@ import com.top_logic.base.security.device.TLSecurityDeviceManager;
 import com.top_logic.base.security.device.interfaces.AuthenticationDevice;
 import com.top_logic.base.services.InitialGroupManager;
 import com.top_logic.basic.CalledByReflection;
+import com.top_logic.basic.DateUtil;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.config.AbstractConfiguredInstance;
 import com.top_logic.basic.config.CommaSeparatedStrings;
@@ -34,6 +36,8 @@ import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.dob.identifier.ObjectKey;
 import com.top_logic.element.meta.MetaElementUtil;
+import com.top_logic.knowledge.objects.KnowledgeItem;
+import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
@@ -107,6 +111,9 @@ public class SecDemoSetup extends AbstractConfiguredInstance<SecDemoSetup.Config
 
 	/** Qualified name of the type whose security parent is its project. */
 	public static final String TICKET_TYPE = "pm:Ticket";
+
+	/** Name of the attribute of {@link #TICKET_TYPE} with the day a ticket was created. */
+	public static final String OPENED_ON = "openedOn";
 
 	/** Qualified name of the attribute the scope rule navigates. */
 	public static final String PARTNERS_ATTRIBUTE = "pm:Project#partners";
@@ -421,6 +428,7 @@ public class SecDemoSetup extends AbstractConfiguredInstance<SecDemoSetup.Config
 			setupAccounts(written);
 			grantComponentAccess();
 			seedProjects(written);
+			completeTickets();
 			tx.commit();
 		} catch (RuntimeException ex) {
 			throw new RuntimeException("Failed to set up the security demo fixtures: " + ex.getMessage(), ex);
@@ -726,6 +734,21 @@ public class SecDemoSetup extends AbstractConfiguredInstance<SecDemoSetup.Config
 		}
 		Logger.info("Created " + getConfig().getProjects().size() + " example projects with "
 			+ ticketCount + " tickets.", SecDemoSetup.class);
+	}
+
+	/**
+	 * Sets the mandatory day of opening of each ticket that has none: in a database created before the
+	 * model had this attribute, the rule that sets it for a new ticket has never seen the existing ones.
+	 */
+	private static void completeTickets() {
+		for (TLObject ticket : MetaElementUtil.getAllInstancesOf(type(TICKET_TYPE), TLObject.class)) {
+			if (ticket.tHandle().getState() == KnowledgeItem.State.PERSISTENT
+				&& ticket.tValueByName(OPENED_ON) == null) {
+				ticket.tUpdateByName(OPENED_ON,
+					DateUtil.adjustToDayBegin(
+						new Date(HistoryUtils.getCreateRevision(ticket.tHandle()).getDate())));
+			}
+		}
 	}
 
 	private static TLClass type(String qualifiedName) {

@@ -22,12 +22,6 @@
 		<dependency name="Ticket_30712_fulltext_relevant"
 			module="tl-model-search"
 		/>
-		<dependency name="Ticket_27736_Upgrade_layout"
-			module="tl-monitoring"
-		/>
-		<dependency name="Ticket_30084_direct_script_annotations"
-			module="tl-contact"
-		/>
 		<dependency name="Ticket_30419_tl_security_auth_pac4j_migration_module"
 			module="tl-security-auth-pac4j"
 		/>

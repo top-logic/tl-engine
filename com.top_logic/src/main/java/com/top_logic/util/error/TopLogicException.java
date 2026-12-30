@@ -165,9 +165,13 @@ public class TopLogicException extends I18NRuntimeException {
 		return hasTechnicalCause() ? ErrorSeverity.SYSTEM_FAILURE : ErrorSeverity.ERROR;
 	}
 
+	/**
+	 * Whether this exception is the consequence of an internal problem, and not only the summary of
+	 * another failure the user can act on.
+	 */
 	private boolean hasTechnicalCause() {
 		Throwable cause = getCause();
-		return cause != null && !(cause instanceof I18NException);
+		return cause != null && !(cause instanceof I18NException) && ErrorReporting.isInternalError(cause);
 	}
 
 	/**

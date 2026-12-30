@@ -59,10 +59,14 @@ import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.ConfigurationWriter;
 import com.top_logic.basic.config.InstantiationContext;
+import com.top_logic.basic.config.NamedInstanceConfig;
+import com.top_logic.basic.config.NamedPolymorphicConfiguration;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.ResourceDeclaration;
+import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.annotation.Format;
+import com.top_logic.basic.config.annotation.Key;
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.ListBinding;
 import com.top_logic.basic.config.annotation.Name;
@@ -203,6 +207,11 @@ public class MigrationService extends ConfiguredManagedClass<MigrationService.Co
 		String ALLOW_DOWNGRADE = "allow-downgrade";
 
 		/**
+		 * @see #getSchemaAdaptions()
+		 */
+		String SCHEMA_ADAPTIONS = "schema-adaptions";
+
+		/**
 		 * The database modules.
 		 */
 		@Name(MODULES_NAME)
@@ -278,6 +287,19 @@ public class MigrationService extends ConfiguredManagedClass<MigrationService.Co
 		@Name(ALLOW_DOWNGRADE)
 		boolean getAllowDowngrade();
 
+		/**
+		 * Algorithms that adapt an existing database to schema changes without a configured
+		 * migration.
+		 *
+		 * <p>
+		 * The algorithms are applied in the given order at each start that finds a change, after the
+		 * configured migrations.
+		 * </p>
+		 */
+		@Name(SCHEMA_ADAPTIONS)
+		@Key(NamedPolymorphicConfiguration.NAME_ATTRIBUTE)
+		List<NamedInstanceConfig<? extends SchemaAdaption>> getSchemaAdaptions();
+
 	}
 
 	private final ConnectionPool _connectionPool;
@@ -315,6 +337,8 @@ public class MigrationService extends ConfiguredManagedClass<MigrationService.Co
 
 	private boolean _automaticMigration = true;
 
+	private final List<SchemaAdaption> _schemaAdaptions;
+
 	/**
 	 * Creates a new {@link MigrationService} from the given configuration.
 	 * 
@@ -326,6 +350,7 @@ public class MigrationService extends ConfiguredManagedClass<MigrationService.Co
 	public MigrationService(InstantiationContext context, Config config) {
 		super(context, config);
 		_connectionPool = ConnectionPoolRegistry.getDefaultConnectionPool();
+		_schemaAdaptions = TypedConfiguration.getInstanceListNamed(context, config.getSchemaAdaptions());
 	}
 
 	/**
@@ -481,8 +506,9 @@ public class MigrationService extends ConfiguredManagedClass<MigrationService.Co
 	 * </p>
 	 *
 	 * <p>
-	 * With <code>adoptTypeChanges</code>, changed definitions of types that are part of both
-	 * schemas are written to the stored schema, if they do not change the tables (see
+	 * Then, the {@link Config#getSchemaAdaptions() schema adaptions} are applied. Before the first
+	 * change of the database, all of them are checked. Finally, changed definitions of types that are
+	 * part of both schemas are written to the stored schema, if they do not change the tables (see
 	 * {@link AdoptTypeChangesProcessor}).
 	 * </p>
 	 *
@@ -490,24 +516,82 @@ public class MigrationService extends ConfiguredManagedClass<MigrationService.Co
 	 *        {@link ProcessBuilder} to write errors (and any messages) to.
 	 * @param connection
 	 *        {@link PooledConnection} to write changes to.
-	 * @param adoptTypeChanges
-	 *        Whether to adopt changed type definitions without table changes.
 	 * @return Whether any changes have been written to the given connection.
 	 */
 	private boolean executeAutomaticSchemaMigrations(MigrationContext context, Protocol log,
-			PooledConnection connection, boolean adoptTypeChanges) {
-		boolean layoutChanged = alignTableLayout(context, log, connection);
+			PooledConnection connection) {
+		List<SchemaAdaption> adaptions = pendingAdaptions(context, log, connection);
+		checkAdaptions(adaptions, context, log, connection);
 
-		MapDifference<String, EqualityRedirect<MetaObjectName>> diff = typeDifference(context);
-		boolean typesAdded = addApplicationTypes(context, log, connection, diff);
-		boolean typesAdopted =
-			adoptTypeChanges && adoptTypeChanges(context, log, connection, changedTypes(diff));
-		return layoutChanged || typesAdded || typesAdopted;
+		boolean typesChanged = alignLayoutAndAddTypes(context, log, connection);
+		log.checkErrors();
+		applyAdaptions(adaptions, context, log, connection);
+		boolean typesAdopted = adoptTypeChanges(context, log, connection, changedTypes(typeDifference(context)));
+		return !adaptions.isEmpty() || typesChanged || typesAdopted;
 	}
 
 	/**
-	 * Whether {@link #executeAutomaticSchemaMigrations(MigrationContext, Protocol, PooledConnection, boolean)}
-	 * with type adoption would change anything.
+	 * Converts the existing tables to the configured layout and creates the tables of the types that
+	 * are not part of the stored schema.
+	 *
+	 * @return Whether any changes have been written to the given connection.
+	 */
+	private boolean alignLayoutAndAddTypes(MigrationContext context, Protocol log, PooledConnection connection) {
+		boolean layoutChanged = alignTableLayout(context, log, connection);
+
+		boolean typesAdded = addApplicationTypes(context, log, connection, typeDifference(context));
+		return layoutChanged || typesAdded;
+	}
+
+	/**
+	 * The {@link SchemaAdaption}s that have to change the database.
+	 */
+	private List<SchemaAdaption> pendingAdaptions(MigrationContext context, Protocol log,
+			PooledConnection connection) {
+		List<SchemaAdaption> result = new ArrayList<>();
+		for (SchemaAdaption adaption : _schemaAdaptions) {
+			try {
+				if (adaption.isPending(context, log, connection)) {
+					result.add(adaption);
+				}
+			} catch (SQLException ex) {
+				log.error("Unable to compare the database with the schema of the application.", ex);
+			}
+		}
+		log.checkErrors();
+		return result;
+	}
+
+	/**
+	 * Checks that the given adaptions can be applied, stops the start otherwise.
+	 */
+	private static void checkAdaptions(List<SchemaAdaption> adaptions, MigrationContext context, Protocol log,
+			PooledConnection connection) {
+		for (SchemaAdaption adaption : adaptions) {
+			try {
+				adaption.check(context, log, connection);
+			} catch (SQLException ex) {
+				log.error("Unable to check the automatic adaption of the database.", ex);
+			}
+		}
+		log.checkErrors();
+	}
+
+	private static void applyAdaptions(List<SchemaAdaption> adaptions, MigrationContext context, Protocol log,
+			PooledConnection connection) {
+		for (SchemaAdaption adaption : adaptions) {
+			try {
+				adaption.apply(context, log, connection);
+			} catch (SQLException ex) {
+				log.error("Unable to adapt the database to the schema of the application.", ex);
+			}
+			log.checkErrors();
+		}
+	}
+
+	/**
+	 * Whether {@link #executeAutomaticSchemaMigrations(MigrationContext, Protocol, PooledConnection)}
+	 * would change anything, apart from the {@link Config#getSchemaAdaptions() schema adaptions}.
 	 *
 	 * <p>
 	 * The check reads the database only. It uses the same criteria as the methods doing the
@@ -559,8 +643,10 @@ public class MigrationService extends ConfiguredManagedClass<MigrationService.Co
 	 */
 	private static MapDifference<String, EqualityRedirect<MetaObjectName>> typeDifference(
 			MigrationContext context) {
-		Map<String, MetaObjectName> applicationTypes = context.getApplicationSchema().getMetaObjects().getTypes();
-		Map<String, MetaObjectName> persistentTypes = context.getPersistentSchema().getMetaObjects().getTypes();
+		SchemaConfiguration persistentSchema = context.getPersistentSchema();
+		Map<String, MetaObjectName> persistentTypes = persistentSchema.getMetaObjects().getTypes();
+		Map<String, MetaObjectName> applicationTypes = ContributedAttributes
+			.target(persistentSchema, context.getApplicationSchema()).getMetaObjects().getTypes();
 		return Maps.difference(wrap(persistentTypes), wrap(applicationTypes));
 	}
 
@@ -841,8 +927,9 @@ public class MigrationService extends ConfiguredManagedClass<MigrationService.Co
 	 * This is the case for configured migrations (including the ones of an interrupted migration,
 	 * see {@link MigrationProgress}), a downgrade, and for automatic changes at a
 	 * start without migrations: a layout or type difference between the stored and the configured
-	 * schema (see {@link #hasAutomaticSchemaChanges(MigrationContext)}) or a module without stored
-	 * version (see {@link #missingVersions(Protocol, PooledConnection)}). The check reads the
+	 * schema (see {@link #hasAutomaticSchemaChanges(MigrationContext)}), a pending
+	 * {@link SchemaAdaption}, or a module without stored version (see
+	 * {@link #missingVersions(Protocol, PooledConnection)}). The check reads the
 	 * database only.
 	 * </p>
 	 */
@@ -856,7 +943,7 @@ public class MigrationService extends ConfiguredManagedClass<MigrationService.Co
 		PooledConnection connection = _connectionPool.borrowReadConnection();
 		try {
 			MigrationContext context = createMigrationContext(log, connection);
-			if (hasAutomaticSchemaChanges(context)) {
+			if (hasAutomaticSchemaChanges(context) || !pendingAdaptions(context, log, connection).isEmpty()) {
 				return true;
 			}
 			List<Version> missingVersions = missingVersions(log, connection);
@@ -963,7 +1050,7 @@ public class MigrationService extends ConfiguredManagedClass<MigrationService.Co
 				log.info("No configured migrations.");
 
 				if (_automaticMigration) {
-					boolean changes = executeAutomaticSchemaMigrations(context, log, connection, true);
+					boolean changes = executeAutomaticSchemaMigrations(context, log, connection);
 
 					// Check that everything is ok.
 					log.checkErrors();
@@ -1121,7 +1208,8 @@ public class MigrationService extends ConfiguredManagedClass<MigrationService.Co
 	 * <p>
 	 * The steps are: each pre-processor and each processor of the migrations, the rebuild of the
 	 * {@link com.top_logic.knowledge.service.db2.RevisionXref} entries together with the automatic
-	 * schema adaption, the replay (if required), storing the new versions together with the schema
+	 * schema adaption, the {@link Config#getSchemaAdaptions() schema adaptions} (their checks come
+	 * before the preceding step), the replay (if required), storing the new versions together with the schema
 	 * baseline, the post-processors of all migrations in a {@link KnowledgeBase} transaction, and
 	 * each startup action. Each step is committed together with the {@link MigrationProgress}. The
 	 * startup actions are not executed here but in {@link #applicationStarted()}.
@@ -1137,20 +1225,30 @@ public class MigrationService extends ConfiguredManagedClass<MigrationService.Co
 		// processors.
 		List<MigrationStep> steps = new ArrayList<>(migration.createSQLSteps(context, log, connection));
 
+		if (!_schemaAdaptions.isEmpty()) {
+			steps.add(MigrationStep.createRepeatable("check of the automatic adaption of the tables",
+				completion -> checkAdaptions(_schemaAdaptions, context, log, connection)));
+		}
+
 		steps.add(MigrationStep.create("rebuild of xref entries and automatic schema adaption", completion -> {
 			context.revalidateXRef(log, connection);
 
 			// The migration processors work on the table layout of the stored schema, which the
 			// state of the context is derived from. The layout is aligned with the configuration
 			// only afterwards, including the tables the processors have created.
-			executeAutomaticSchemaMigrations(context, log, connection, false);
+			alignLayoutAndAddTypes(context, log, connection);
 		}));
+
+		if (!_schemaAdaptions.isEmpty()) {
+			steps.add(MigrationStep.createRepeatable("automatic adaption of the tables",
+				completion -> applyAdaptions(_schemaAdaptions, context, log, connection)));
+		}
 
 		if (migration.isReplayRequired()) {
 			steps.add(MigrationStep.create("replay of the history", completion -> {
 				KnowledgeBase kb = createKB(log);
 				if (kb != null) {
-					replayHistory(log, connection, migration, kb, completion);
+					replayHistory(log, connection, migration, kb, targetSchema(context), completion);
 				}
 			}));
 		}
@@ -1161,6 +1259,7 @@ public class MigrationService extends ConfiguredManagedClass<MigrationService.Co
 
 			// Update stored schema to be compatible with the current application configuration.
 			StoreTypeConfiguration store = TypedConfigUtil.createInstance(StoreTypeConfiguration.Config.class);
+			store.setSchemaSetup(targetSchema(context));
 			store.doMigration(context, log, connection);
 		}));
 
@@ -1183,6 +1282,10 @@ public class MigrationService extends ConfiguredManagedClass<MigrationService.Co
 		progress.execute(log, connection, context, steps, firstStartupAction);
 		_progress = progress;
 		_steps = steps;
+	}
+
+	private static SchemaSetup targetSchema(MigrationContext context) {
+		return new SchemaSetup(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, context.getTargetSchema());
 	}
 
 	private boolean hasPostProcessors() {
@@ -1237,7 +1340,7 @@ public class MigrationService extends ConfiguredManagedClass<MigrationService.Co
 	}
 
 	private void replayHistory(Protocol log, PooledConnection connection, DataMigration migration,
-			KnowledgeBase dumpingKB, MigrationStep.Completion completion) {
+			KnowledgeBase dumpingKB, SchemaSetup targetSchema, MigrationStep.Completion completion) {
 		try {
 			// Commit all changes so far. The database is now dumped and recreated.
 			connection.commit();
@@ -1263,7 +1366,7 @@ public class MigrationService extends ConfiguredManagedClass<MigrationService.Co
 					SQLDumper.createInsertWriter(sqlDialect, getConfig().getInsertChunkSize(), out);
 
 				insertWriter.beginDump();
-				migration.createInsertSQL(log, kbConfig, connection.getPool(), getNextObjectId(dumpingKB), in,
+				migration.createInsertSQL(log, kbConfig, targetSchema, connection.getPool(), getNextObjectId(dumpingKB), in,
 					insertWriter);
 				insertWriter.endDump();
 				log.info("Migration finished in " + sw);
@@ -1276,7 +1379,7 @@ public class MigrationService extends ConfiguredManagedClass<MigrationService.Co
 		try (Reader in = sqlIn()) {
 			log.info("Adapting database");
 			StopWatch sw = StopWatch.createStartedWatch();
-			DataMigration.dropAndRecreateDatabase(connection, kbConfig, in);
+			DataMigration.dropAndRecreateDatabase(connection, kbConfig, targetSchema, in, Collections.emptySet());
 
 			// The properties table holding the migration lock and the migration progress has been
 			// dropped and re-created.

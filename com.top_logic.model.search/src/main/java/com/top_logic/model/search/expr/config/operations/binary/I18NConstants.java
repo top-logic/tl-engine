@@ -61,6 +61,11 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey ERROR_INSTANCE_IMPORT_TRANSIENT_UPDATE;
 
 	/**
+	 * @en The object "{0}" cannot be replaced by a new one: You may not see all of its values, and the file does not tell which object it describes.
+	 */
+	public static ResKey1 ERROR_REPLACED_OBJECT_NOT_READABLE__OBJECT;
+
+	/**
 	 * @en Cannot create cell at "{0}" - it is within existing merged region "{1}".
 	 */
 	public static ResKey2 ERROR_CELL_CONFLICT;

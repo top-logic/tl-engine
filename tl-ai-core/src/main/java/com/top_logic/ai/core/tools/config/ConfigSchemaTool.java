@@ -63,7 +63,7 @@ public class ConfigSchemaTool {
 	 * @return The JSON Schema as a string, or an error message if the class cannot be found or is
 	 *         not a valid configuration type.
 	 */
-	@ToolMethod(description = "Get JSON Schema for a TopLogic configuration type. Accepts schema URIs (toplogic://schema/config/...) or class names. Returns the schema with $ref URIs for nested types that can be resolved by calling this tool again.", mode = ToolMode.READ, group = ToolGroups.MODEL_READ, marking = AnswerMarking.NONE)
+	@ToolMethod(description = "Get JSON Schema for a TopLogic configuration type. Accepts schema URIs (toplogic://schema/config/...) or class names. Returns the schema with `$ref` URIs for nested types, resolved by calling this tool again.", mode = ToolMode.READ, group = ToolGroups.MODEL_READ, marking = AnswerMarking.NONE)
 	public String getConfigSchema(
 			@P("Schema URI (toplogic://schema/config/...) or class name") String typeReference) {
 

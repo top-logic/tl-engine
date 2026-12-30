@@ -17,6 +17,12 @@
 	title and not its body. That is the per-attribute half of the read filtering of issue #289, and it
 	needs an attribute whose grant differs from its class's.
 
+	"Ticket#openedOn" and "Ticket#closedOn" are set by rules of the model: a handler sets the mandatory
+	day of opening of each created ticket, another one the day of closing when "closed" changes. No role
+	may write the two, so the handlers run without security checks, and a form displays both read-only:
+	it does not demand the mandatory day of a new ticket, which the handler sets on save. They show
+	what a tool that changes a ticket tells about the changes of such rules.
+
 	"ProjectAgent" and "ProjectSkill" are the stored agents and skills of one project.
 	They specialize the engine's tl.ai.core:Agent and tl.ai.core:Skill and are parts of a project, so
 	they follow the project: its partners see, use and change them, and nobody else does. No rule of
@@ -83,6 +89,18 @@
 			</generalizations>
 		</class>
 		<class name="Ticket">
+			<annotations>
+				<label>
+					<label-provider without-security="true">
+						<get-label>ticket -&gt; $ticket.get(`pm:Ticket#title`)</get-label>
+					</label-provider>
+				</label>
+				<lifecycle-handlers>
+					<handler without-security="true">
+						<created>ticket -&gt; $ticket.set(`pm:Ticket#openedOn`, today())</created>
+					</handler>
+				</lifecycle-handlers>
+			</annotations>
 			<attributes>
 				<property name="title"
 					mandatory="true"
@@ -95,6 +113,34 @@
 				<property name="body"
 					type="tl.core:String"
 				/>
+				<!-- Set by the handler of the type, so whoever creates a ticket does not give it. -->
+				<property name="openedOn"
+					mandatory="true"
+					type="tl.core:Date"
+				>
+					<annotations>
+						<visibility value="read-only"/>
+					</annotations>
+				</property>
+				<property name="closed"
+					type="tl.core:Boolean"
+				>
+					<annotations>
+						<change-handlers>
+							<handler without-security="true">
+								<changed>ticket -&gt; attribute -&gt; oldValue -&gt; newValue -&gt; $ticket.set(`pm:Ticket#closedOn`, if($newValue, today(), null))</changed>
+							</handler>
+						</change-handlers>
+					</annotations>
+				</property>
+				<!-- Set by the handler of "closed", and removed when the ticket is opened again. -->
+				<property name="closedOn"
+					type="tl.core:Date"
+				>
+					<annotations>
+						<visibility value="read-only"/>
+					</annotations>
+				</property>
 				<!--
 					Other tickets, also of another project. A partner writes this reference on a ticket
 					of her project, and it can hold a ticket that she may not read. The object tools

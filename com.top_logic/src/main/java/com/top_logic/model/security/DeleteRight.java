@@ -94,9 +94,18 @@ public final class DeleteRight {
 	@FrameworkInternal
 	public static void checkRemovedParts(TLObject container, TLStructuredTypePart attribute, Object newValue) {
 		for (TLObject removed : removedParts(container, attribute, newValue)) {
-			if (!mayDelete(removed)) {
-				throw new TopLogicException(removeRefusal(container, attribute, removed));
-			}
+			checkRemovedPart(container, attribute, removed);
+		}
+	}
+
+	/**
+	 * Checks that the current user may delete the given part of the given composition, see
+	 * {@link #checkRemovedParts(TLObject, TLStructuredTypePart, Object)}.
+	 */
+	@FrameworkInternal
+	public static void checkRemovedPart(TLObject container, TLStructuredTypePart attribute, TLObject part) {
+		if (!mayDelete(part)) {
+			throw new TopLogicException(removeRefusal(container, attribute, part));
 		}
 	}
 

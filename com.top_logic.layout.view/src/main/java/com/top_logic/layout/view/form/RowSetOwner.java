@@ -255,7 +255,7 @@ public interface RowSetOwner {
 	 */
 	static RowSetOwner ofTable(Runnable dirtyChanged, Runnable validityChanged, Runnable inputLost,
 			RightsRecheck rights, EditLocks locks) {
-		FormValidationModel validation = new FormValidationModel();
+		FormValidationModel validation = new FormValidationModel(AttributeModeTracker::isInputPermitted);
 		ValueListenerDispatch dispatch = new ValueListenerDispatch();
 		return new RowSetOwner() {
 			@Override

@@ -26,6 +26,7 @@ import com.top_logic.model.TLNamed;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLType;
 import com.top_logic.model.TLTypePart;
+import com.top_logic.model.search.expr.config.ScriptScope;
 import com.top_logic.model.search.expr.config.SearchBuilder;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.util.error.TopLogicException;
@@ -76,7 +77,8 @@ public class TLScriptCompletionService implements TLScriptConstants {
 	 * @param textToCursor
 	 *        The whole script source up to the cursor, used to determine the variables in scope for
 	 *        <code>$</code>-completion, or <code>null</code> when variable completion is not
-	 *        supported by the caller.
+	 *        supported by the caller. In a comment, a string, or a text in HTML, there are no
+	 *        completions.
 	 * @param caseSensitive
 	 *        Whether to match case-sensitively.
 	 * @return Sorted list of completions with scores assigned, possibly empty.
@@ -103,9 +105,12 @@ public class TLScriptCompletionService implements TLScriptConstants {
 
 	private static Optional<List<CodeCompletion>> createCompletions(DisplayContext context, String line,
 			String prefix, String textToCursor, Collection<String> contextVariables, boolean caseSensitive) {
-		if (inTLModelPartCompletionMode(line)) {
+		if (textToCursor != null && !ScriptScope.isCodeAtEndOf(textToCursor)) {
+			return Optional.empty();
+		} else if (inTLModelPartCompletionMode(line)) {
 			return createTLModelPartCompletions(line, caseSensitive);
-		} else if (inTextMode(line)) {
+		} else if ((textToCursor == null || !ScriptScope.isReadable(textToCursor)) && inTextMode(line)) {
+			// Without a readable text, only the line tells.
 			return Optional.empty();
 		} else if (inVariableCompletionMode(line)) {
 			return createVariableCompletions(textToCursor, contextVariables, prefix, caseSensitive);

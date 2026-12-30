@@ -16,9 +16,7 @@
 	</dependencies>
 	<processors>
 		<!-- The default group is the group named by the application configuration, therefore the attribute is recreated as a derived attribute and the stored values are dropped. -->
-		<delete-property name="tl.accounts:Group#defaultGroup"
-			type-tables="Group"
-		/>
+		<delete-property name="tl.accounts:Group#defaultGroup"/>
 		<create-property name="tl.accounts:Group#defaultGroup"
 			type="tl.core:Boolean"
 		>

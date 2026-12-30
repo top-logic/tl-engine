@@ -17,8 +17,8 @@ const NATIVELY_FOCUSABLE = 'button:not(:disabled), a[href]';
  * Marks an element of a display as the place the keyboard enters the display at.
  *
  * The element takes the focus itself where it can. Otherwise its first stop of the Tab key does: the option of a list
- * box that holds the roving tab stop, not a button in an option before it. A display whose objects are tab stops of their own marks the one the user
- * continues at.
+ * box that holds the roving tab stop, not a button in an option before it. A display whose objects are tab stops of
+ * their own marks the one the user continues at.
  *
  * @param isEntry Whether the element is the place, for a display that decides among several.
  */

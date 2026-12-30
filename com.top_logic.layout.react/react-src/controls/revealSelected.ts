@@ -98,10 +98,11 @@ export interface RevealOptions {
  *
  * @param rootRef The element of the display.
  * @param entries The displayed entries, another object whenever they or their selection change.
+ * @returns See {@link useRevealOnDisplay}.
  */
 export function useRevealSelected(rootRef: React.RefObject<HTMLElement | null>, entries: unknown,
-    { selected, outermost, sideways = false, isFiltered = false }: RevealOptions): void {
-  useRevealOnDisplay(rootRef, entries, () => {
+    { selected, outermost, sideways = false, isFiltered = false }: RevealOptions): () => void {
+  return useRevealOnDisplay(rootRef, entries, () => {
     const root = rootRef.current;
     const entry = root?.querySelector(selected);
     const last = root && entry && (outermost ? outermost(root) : root);

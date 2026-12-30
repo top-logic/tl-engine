@@ -49,7 +49,7 @@ Ansage, nicht das Aussehen; wer ins Bild passen will, liest die Tokens.
 
 Verschieben und Länge ändern sind Zeiger-Bedienung, nicht Tastatur (Spec 5c §1); Anlegen geht auch über das „+“.
 
-**Rollen.** Das Zeitraster rollt beim Öffnen, beim Wechsel der Ansicht und nach „Heute“ auf die Jetzt-Linie (ein Drittel der Höhe von oben), wo heute gezeigt ist, sonst auf den Beginn der Arbeitszeit oder den frühesten Termin, wenn der früher liegt; Blättern rollt nie. Das „+“ rollt auf seine Stunde, wenn sie außer Sicht ist.
+**Rollen.** Das Zeitraster rollt beim Öffnen, beim Wechsel der Ansicht und nach „Heute“ auf die Jetzt-Linie (ein Drittel der Höhe von oben), wo heute gezeigt ist, sonst auf den Beginn der Arbeitszeit oder den frühesten Termin, wenn der früher liegt; Blättern rollt nie. Das „+“ rollt auf seine Stunde, wenn sie außer Sicht ist. Beim ersten Anzeigen und beim Neuaufbau in einer anderen Anzeigeklasse rollt es danach so wenig wie nötig weiter, bis der gewählte Termin zu sehen ist; ab der nächsten Eingabe des Benutzers bleibt es, wo es ist.
 
 ## Semantik
 

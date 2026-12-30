@@ -6,6 +6,7 @@ import {
 } from 'tl-react-bridge';
 import type { TLCellProps } from 'tl-react-bridge';
 import { useEntryKey } from './entryKey';
+import { useRevealSelected } from './revealSelected';
 import { useRovingFocus } from './useRovingFocus';
 import { addDays, fmt, fullDate, isSameDay, startOfDay } from './calendar/days';
 import { layoutWeek, rowsThatFit } from './monthLayout';
@@ -78,6 +79,9 @@ const HOUR_HEIGHT = 44;
 
 /** An event of the time grid narrower than this share of the grid is narrow: its title keeps one line. */
 const NARROW_SHARE = 20;
+
+/** Selects the selected events within the scrolled part of the time grid. */
+const SELECTED_EVENT = '[role="option"][aria-selected="true"]';
 
 const SNAP_MIN = 15;
 const MS_MIN = 60000;
@@ -706,6 +710,9 @@ const TimeGrid: React.FC<{
     }
   }, [events]);
 
+  // Where the grid opens may leave the selected event out of view, e.g. when it is built anew at another width.
+  const showSelected = useRevealSelected(scrollRef, events, { selected: SELECTED_EVENT });
+
   // Rolls the grid so that the given minute of the day lies at the given share of its height from the top. Where the
   // grid cannot scroll yet (no height, or its styles not applied on the first load of a page), the wish waits for the
   // next change of its height.
@@ -716,6 +723,7 @@ const TimeGrid: React.FC<{
     if (scroll && wish.current && scroll.clientHeight > 0 && scroll.scrollHeight > scroll.clientHeight) {
       scroll.scrollTop = Math.max(0, (wish.current.min / 60) * HOUR_HEIGHT - wish.current.share * scroll.clientHeight);
       wish.current = null;
+      showSelected();
     }
   };
   const scrollToMinute = (min: number, share: number) => {

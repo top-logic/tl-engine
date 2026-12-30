@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'react';
 
 /** The listener of every mounted control for the updates the server sends, by control ID. */
@@ -20,6 +20,7 @@ vi.mock('../bridge/sse-client', async (importOriginal) => ({
 import { MOUNT_ATTRIBUTE, findMountPoint, mount, unmount } from '../bridge/tl-react-bridge';
 import { React, register, registerPart } from 'tl-react-bridge';
 import type { TLCellProps } from 'tl-react-bridge';
+import TLCalendar from './TLCalendar';
 import TLDataGrid from './TLDataGrid';
 import TLDataList from './TLDataList';
 import TLStack from './TLStack';
@@ -82,6 +83,9 @@ const DISPLAYS: Record<string, Display> = {
   },
 };
 
+/** The place of an element, for a display whose entries do not stand one below the other. */
+let layOutBy: ((this: Element) => DOMRect) | null = null;
+
 /** The display under test, and the height of its box. */
 let display: Display;
 let boxHeight = BOX;
@@ -99,6 +103,7 @@ beforeAll(() => {
     registerPart(part, () => null);
   }
   register('RevealTestText', Text);
+  register('TLCalendar', TLCalendar);
   register('TLDataGrid', TLDataGrid);
   register('TLDataList', TLDataList);
   register('TLStack', TLStack);
@@ -126,6 +131,7 @@ function layOut(): void {
     return isBox(this) ? COUNT * ENTRY : height(this);
   });
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+    if (layOutBy) return layOutBy.call(this);
     if (isBox(this)) return new DOMRect(0, 0, WIDTH, boxHeight);
     if (this.id === 'heading') return new DOMRect(0, 0, WIDTH, ENTRY);
     const index = [...document.querySelectorAll(display.entries)].indexOf(this);
@@ -224,6 +230,63 @@ describe('a board wider than its place', () => {
     });
     update({ selected: ['card-c'] });
     expect(document.querySelector('.tl-data-grid')!.scrollLeft).toBe(2 * WIDTH);
+  });
+});
+
+describe('the selected event of the time grid of a calendar', () => {
+  const CALENDAR: Display = { module: 'TLCalendar', entries: '[data-none]', box: '.tl-calendar__scroll', state: () => ({}) };
+
+  /** The height of an hour in the grid (`HOUR_HEIGHT` of the calendar), and the start of the working day. */
+  const HOUR = 44;
+  const DAY_START = 8;
+
+  /** A week in the past, which opens at the start of the working day, with an event of an hour. */
+  const week = (hour: number, selected: boolean): State => {
+    const at = (h: number) => new Date(2026, 5, 10, h).getTime();
+    return {
+      granularity: 'WEEK', rangeStart: new Date(2026, 5, 8).getTime(), dayStartHour: DAY_START, dayEndHour: 18,
+      events: [{ id: 'e', title: 'Event', start: at(hour), end: at(hour + 1), selected }],
+    };
+  };
+
+  function showWeek(hour: number, selected = true): void {
+    show(CALENDAR, week(hour, selected));
+  }
+
+  beforeEach(() => {
+    const top = (element: Element) => parseFloat((element as HTMLElement).style.top) || 0;
+    layOutBy = function (this: Element) {
+      return this.matches(CALENDAR.box) ? new DOMRect(0, 0, WIDTH, boxHeight)
+        : new DOMRect(0, top(this) - box().scrollTop, WIDTH, HOUR);
+    };
+  });
+  afterEach(() => { layOutBy = null; });
+
+  it('is in view though the grid opens at the start of the working day', () => {
+    showWeek(21);
+    expect(box().scrollTop).toBe(22 * HOUR - BOX);
+  });
+
+  it('is in view when the grid gets its height later', () => {
+    boxHeight = 0;
+    showWeek(21);
+    expect(box().scrollTop).toBe(0);
+    resize(BOX);
+    expect(box().scrollTop).toBe(22 * HOUR - BOX);
+  });
+
+  it('leaves the grid at the start of the working day where that shows the event', () => {
+    showWeek(DAY_START + 1);
+    expect(box().scrollTop).toBe(DAY_START * HOUR);
+  });
+
+  it('is not returned to after the user has scrolled, and a selection does not scroll', () => {
+    showWeek(21, false);
+    expect(box().scrollTop).toBe(DAY_START * HOUR);
+    scrollByUser(3 * HOUR);
+    update(week(21, true));
+    resize(4 * HOUR);
+    expect(box().scrollTop).toBe(3 * HOUR);
   });
 });
 

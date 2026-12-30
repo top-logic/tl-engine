@@ -6,6 +6,7 @@
 package test.com.top_logic.layout.view.model;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -40,6 +41,7 @@ import com.top_logic.layout.tree.model.DefaultTreeUINodeModel.DefaultTreeUINode;
 import com.top_logic.layout.tree.model.TreeBuilder;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.channel.ViewChannel;
+import com.top_logic.layout.view.model.DisplayedInputs;
 import com.top_logic.layout.view.model.ObservableTreeModel;
 import com.top_logic.layout.view.model.TreeNodes;
 import com.top_logic.mig.html.DefaultSingleSelectionModel;
@@ -756,6 +758,83 @@ public class TestObservableTreeModel extends TestCase {
 	}
 
 	/**
+	 * Tests that an input written before the observation begins is answered as a change of it is
+	 * answered later, though the root object is the same, where the display declares the values it was
+	 * computed with: by building the tree anew for an ordinary input, by telling the display for a
+	 * cell input and a row-independent input.
+	 */
+	public void testDisplayedInputChangeBeforeAttachIsCaughtUp() {
+		ViewChannel ordinary = new DefaultViewChannel("ordinary");
+		ViewChannel independent = new DefaultViewChannel("independent");
+		ViewChannel cell = new DefaultViewChannel("cell");
+		List<ViewChannel> inputs = List.of(_input, ordinary, independent);
+		for (ViewChannel changed : Arrays.asList(ordinary, independent, cell, null)) {
+			for (boolean rebuilt : new boolean[] { false, true }) {
+				List<String> told = new ArrayList<>();
+				createTree(Set.of(), null, inputs, List.of(independent), display -> new ObservableTreeModel.Display() {
+					@Override
+					public void invalidateNode(DefaultTreeUINode node) {
+						told.add("invalidated");
+					}
+
+					@Override
+					public void nodesChanged() {
+						told.add("cell");
+					}
+
+					@Override
+					public void treeReplaced(DefaultTreeUINodeModel treeModel, List<DefaultTreeUINode> opened,
+							boolean rootChanged) {
+						assertFalse(rootChanged);
+						told.add("ordinary");
+					}
+
+					@Override
+					public void inputsChanged() {
+						told.add("independent");
+					}
+				});
+				_observer.withCellInputs(List.of(cell))
+					.withDisplayedInputs(DisplayedInputs.of(inputs, List.of(cell)));
+				if (changed != null) {
+					changed.set(new Object());
+				}
+				if (rebuilt) {
+					_observer.attachRebuilt(_scope);
+				} else {
+					_observer.attach(_scope);
+				}
+				assertEquals("A display built from the tree as it is now is told nothing.",
+					rebuilt || changed == null ? List.of() : List.of(((DefaultViewChannel) changed).getName()), told);
+				_observer.detach();
+			}
+		}
+	}
+
+	/**
+	 * Tests that a filter set before the observation begins is one change for a display that also
+	 * declares the values it was computed with: the tree is built anew once, open down to the hits,
+	 * and is open as before once the filter is cleared.
+	 */
+	public void testFilterSetBeforeAttachIsCaughtUpOnce() {
+		ViewChannel filter = new DefaultViewChannel("filter");
+		List<ViewChannel> inputs = List.of(_input, filter);
+		_children.put(_a1, new ArrayList<>(List.of(_a2)));
+		RecordingDisplay recorder = new RecordingDisplay();
+		createTree(Set.of(), null, inputs, List.of(), recorder);
+		_observer.withFilter(filter).withDisplayedInputs(DisplayedInputs.of(inputs));
+
+		filter.set("a");
+		_observer.attach(_scope);
+		assertEquals("The tree is replaced once.", 1, recorder._replaced);
+		assertTrue(node(_a).isExpanded());
+		assertTrue(node(_a1).isExpanded());
+
+		filter.set("");
+		assertFalse("Open as before the filter.", node(_a).isExpanded());
+	}
+
+	/**
 	 * Tests that a change of an object the tree does not display leaves it alone: no child list is
 	 * computed for an object nobody displays.
 	 */
@@ -908,6 +987,17 @@ public class TestObservableTreeModel extends TestCase {
 	private void startTree(Set<TLStructuredType> observedTypes, Function<Object, Object> parentFunction,
 			List<ViewChannel> inputs, List<ViewChannel> rowIndependentInputs,
 			Function<ObservableTreeModel.Display, ObservableTreeModel.Display> display) {
+		createTree(observedTypes, parentFunction, inputs, rowIndependentInputs, display);
+		_observer.attach(_scope);
+	}
+
+	/**
+	 * Builds the tree as {@link #startTree(Set, Function, List, List, Function)} without observing
+	 * it.
+	 */
+	private void createTree(Set<TLStructuredType> observedTypes, Function<Object, Object> parentFunction,
+			List<ViewChannel> inputs, List<ViewChannel> rowIndependentInputs,
+			Function<ObservableTreeModel.Display, ObservableTreeModel.Display> display) {
 		ReactContext reactContext =
 			new DefaultReactContext("", "test", new SSEUpdateQueue(), new ReactWindowRegistry("test"));
 		TreeBuilder<DefaultTreeUINode> builder = builder();
@@ -919,7 +1009,6 @@ public class TestObservableTreeModel extends TestCase {
 		_observer = new ObservableTreeModel(display.apply(ObservableTreeModel.Display.of(_treeControl)), treeModel,
 			args -> args[0], builder, parentFunction, observedTypes, inputs)
 				.withRowIndependentInputs(rowIndependentInputs);
-		_observer.attach(_scope);
 	}
 
 	/**

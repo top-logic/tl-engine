@@ -226,7 +226,7 @@ public class ReactDropdownSelectControl extends ReactFormFieldControl
 	 * field: the observation follows the value and refreshes the descriptors the client shows.
 	 * </p>
 	 */
-	private final ObservedObjects _displayedObjects = new ObservedObjects(event -> refreshDisplay());
+	private final ObservedObjects _displayedObjects = new ObservedObjects(this::refreshDisplay);
 
 	/**
 	 * Reads what is displayed of the options and the value.

@@ -53,6 +53,10 @@ jedes Rollbereichs um sie (`scrollIntoView`, `nearest`); `scroll-padding` `--tl-
 `tl-data-grid__rows` und `tl-data-grid__cards` hält dabei ihren Fokusring im Sichtfeld. Eine Karte, die der Zeiger
 fokussiert, rollt nicht: das Rollen schöbe vor dem Ziehen eine andere Karte unter den Zeiger.
 
+`tl-data-grid__cards` und `tl-data-grid__rows` verankern ihre Rollposition nicht an einer Karte
+(`overflow-anchor: none`): der Browser rollte sonst der fokussierten oder der obersten sichtbaren Karte nach, wenn sie
+einen anderen Platz bekommt.
+
 ## Semantik
 
 | Element | Rolle und Attribute |

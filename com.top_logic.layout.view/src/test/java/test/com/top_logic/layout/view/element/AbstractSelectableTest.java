@@ -155,15 +155,22 @@ public abstract class AbstractSelectableTest extends AbstractModelAccessTest {
 	 * Displays the element of the given view.
 	 */
 	protected ReactControl attachedControl(String view) throws Exception {
+		ReactControl result = createdControl(view);
+		result.attach();
+		return result;
+	}
+
+	/**
+	 * Builds the element of the given view without displaying it.
+	 */
+	protected ReactControl createdControl(String view) throws Exception {
 		becomeUser(_root);
 		ViewElement.Config config =
 			ViewLoader.parseConfig(List.of(CharacterContents.newContent(view, INLINE_VIEW)));
 		DefaultInstantiationContext instantiation = new DefaultInstantiationContext(getClass());
 		UIElement element = instantiation.getInstance(config.getContent());
 		instantiation.checkErrors();
-		ReactControl result = (ReactControl) element.createControl(_context);
-		result.attach();
-		return result;
+		return (ReactControl) element.createControl(_context);
 	}
 
 	/**

@@ -128,7 +128,7 @@ public class ReactResourceCellControl extends ReactControl implements TooltipPro
 	 * state again.
 	 * </p>
 	 */
-	private final ObservedObjects _displayedObjects = new ObservedObjects(event -> refreshDisplay());
+	private final ObservedObjects _displayedObjects = new ObservedObjects(this::refreshDisplay);
 
 	/**
 	 * Creates a new {@link ReactResourceCellControl}.

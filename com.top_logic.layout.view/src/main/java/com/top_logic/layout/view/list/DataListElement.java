@@ -62,7 +62,8 @@ import com.top_logic.model.util.TLModelPartRef;
  * The rows come from a TL-Script {@link Config#getRows() rows} expression, exactly as
  * {@code <table>} binds its rows; an {@link LineConfig#getAttribute() attribute} line resolves
  * against the row object's own type. Each row shows an ordered list of {@link LineConfig lines} (the
- * vertical counterpart of a table's columns); its group label is a further expression. A row click
+ * vertical counterpart of a table's columns); its group label is a further expression. The functions
+ * of an entry see the {@link Config#getInputs() inputs} of the list beside the row. A row click
  * writes the row object to the two-way {@link Config#getSelection() selection} channel. Search and
  * collapse are client-side. Unlike {@code <table>} this renders a list (design system:
  * {@code tl-list}), not a data grid; unlike {@code <object-list>} it is a selectable picker, not an
@@ -240,6 +241,16 @@ public class DataListElement implements UIElement {
 
 		/**
 		 * References to channels whose values become positional arguments to {@link #getRows()}.
+		 *
+		 * <p>
+		 * The functions of an entry - {@link LineConfig#getValue() text of a line},
+		 * {@link #getLeading() leading}, {@link #getTrailing() trailing}, {@link #getGroupBy()
+		 * group}, {@link #getRowCssClass() CSS class} and {@link #getSelectable() selectable} - take the
+		 * same values after the row, in the same order: <code>row -&gt; ...</code> computes from the
+		 * row alone, <code>row -&gt; mode -&gt; ...</code> also from the first input. A new value of an
+		 * input computes the entries again, also where the rows stay the same. A deleted object on an
+		 * input is passed as <code>null</code>.
+		 * </p>
 		 */
 		@Name(INPUTS)
 		@ListBinding(format = ChannelRefFormat.class, tag = "input", attribute = "channel")
@@ -252,8 +263,9 @@ public class DataListElement implements UIElement {
 		LinesConfig getLines();
 
 		/**
-		 * Optional function of one row computing its group label. Rows sharing a label sit under
-		 * one header, in first-appearance order. Empty means no grouping (a flat list).
+		 * Optional function of the row and the {@link #getInputs() inputs} computing the group label of
+		 * the row. Rows sharing a label sit under one header, in first-appearance order. Empty means no
+		 * grouping (a flat list).
 		 */
 		@Name(GROUP_BY)
 		@Nullable
@@ -320,7 +332,8 @@ public class DataListElement implements UIElement {
 		ChannelRef getCount();
 
 		/**
-		 * Optional function of one row computing extra CSS classes for its row element.
+		 * Optional function of the row and the {@link #getInputs() inputs} computing extra CSS classes
+		 * for the row element.
 		 *
 		 * <p>
 		 * The hook a view needs to show a row's <em>state</em> rather than only its text - a done
@@ -480,10 +493,12 @@ public class DataListElement implements UIElement {
 			 *
 			 * @param row
 			 *        The row object.
+			 * @param inputs
+			 *        The values of the {@link Config#getInputs() inputs} of the list, in their order.
 			 * @return The value, shown by its label: a number in the number format of the user,
 			 *         any other value by its label. <code>null</code> for an empty text.
 			 */
-			Object getValue(TLObject row);
+			Object getValue(TLObject row, Object... inputs);
 
 		}
 
@@ -499,9 +514,11 @@ public class DataListElement implements UIElement {
 			 *
 			 * @param row
 			 *        The row object.
+			 * @param inputs
+			 *        The values of the {@link Config#getInputs() inputs} of the list, in their order.
 			 * @return The CSS classes, several separated by space, <code>null</code> for none.
 			 */
-			String getCssClass(TLObject row);
+			String getCssClass(TLObject row, Object... inputs);
 
 		}
 
@@ -536,11 +553,13 @@ public class DataListElement implements UIElement {
 			 *
 			 * @param row
 			 *        The row object.
+			 * @param inputs
+			 *        The values of the {@link Config#getInputs() inputs} of the list, in their order.
 			 * @return The icon or picture, <code>null</code> for none. A TL-Script may return the
 			 *         encoded form of an icon, e.g. <code>css:fas fa-user</code>, image data, or
 			 *         an object whose icon is shown.
 			 */
-			ThemeImage getImage(TLObject row);
+			ThemeImage getImage(TLObject row, Object... inputs);
 
 		}
 	}
@@ -596,16 +615,17 @@ public class DataListElement implements UIElement {
 		String IMAGE = "image";
 
 		/**
-		 * A function of one row computing the name the avatar stands for: the source of its
-		 * initials and of its color category, and its name for assistive technology. The result is
-		 * shown by its label.
+		 * A function of the row and the {@link Config#getInputs() inputs} of the list computing the
+		 * name the avatar stands for: the source of its initials and of its color category, and its
+		 * name for assistive technology. The result is shown by its label.
 		 */
 		@Name(NAME)
 		@Nullable
 		PolymorphicConfiguration<? extends Config.RowValue> getName();
 
 		/**
-		 * A function of one row computing its picture or icon.
+		 * A function of the row and the {@link Config#getInputs() inputs} of the list computing the
+		 * picture or icon of the row.
 		 *
 		 * <p>
 		 * The result is an icon - e.g. the value of an attribute of type {@code tl.core:Icon} -, the
@@ -680,7 +700,8 @@ public class DataListElement implements UIElement {
 		String getAttribute();
 
 		/**
-		 * A function of one row computing the value shown - a formatted date, a count.
+		 * A function of the row and the {@link Config#getInputs() inputs} of the list computing the
+		 * value shown - a formatted date, a count.
 		 *
 		 * <p>
 		 * Ignored with a {@link #getContent() template}, which shows more than a value: a status in
@@ -754,8 +775,9 @@ public class DataListElement implements UIElement {
 		String getAttribute();
 
 		/**
-		 * A function of one row computing this line's text - a computed line (a formatted value, a
-		 * count) that a plain {@link #getAttribute() attribute} cannot express.
+		 * A function of the row and the {@link Config#getInputs() inputs} of the list computing this
+		 * line's text - a computed line (a formatted value, a count) that a plain
+		 * {@link #getAttribute() attribute} cannot express.
 		 */
 		@Name(VALUE)
 		@Nullable

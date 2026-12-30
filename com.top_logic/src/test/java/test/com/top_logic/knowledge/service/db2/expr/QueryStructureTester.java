@@ -11,7 +11,6 @@ import java.util.Map;
 import junit.framework.TestCase;
 
 import com.top_logic.knowledge.search.Expression;
-import com.top_logic.knowledge.search.Function;
 import com.top_logic.knowledge.search.Order;
 import com.top_logic.knowledge.search.QueryPart;
 import com.top_logic.knowledge.search.SetExpression;
@@ -23,7 +22,7 @@ import com.top_logic.knowledge.service.db2.expr.visit.ExpressionPrinter;
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
-public class QueryStructureTester extends DefaultDescendingQueryVisitor<Void, Void, Void, Void, Void, Map<QueryPart, QueryPart>> {
+public class QueryStructureTester extends DefaultDescendingQueryVisitor<Void, Void, Void, Void, Map<QueryPart, QueryPart>> {
 
 	public static void assertTree(QueryPart expr) {
 		assertDisjunct(expr, new HashMap<>());
@@ -50,12 +49,6 @@ public class QueryStructureTester extends DefaultDescendingQueryVisitor<Void, Vo
 	protected Void descendExpr(QueryPart parent, Expression expr, Map<QueryPart, QueryPart> arg) {
 		test(expr, arg);
 		return super.descendExpr(parent, expr, arg);
-	}
-	
-	@Override
-	protected Void descendFun(QueryPart parent, Function fun, Map<QueryPart, QueryPart> arg) {
-		test(fun, arg);
-		return super.descendFun(parent, fun, arg);
 	}
 	
 	@Override

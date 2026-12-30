@@ -92,6 +92,24 @@ public class TestDataListElement extends BasicTestCase {
 	 */
 	private static final String RELATED_FIXTURE = "data-list-related.view.xml";
 
+	/**
+	 * A list of the same modules, whose functions depend on its inputs {@link #REFERENCE} and
+	 * {@link #MODE}, while its rows are the same for all of their values.
+	 */
+	private static final String INPUTS_FIXTURE = "data-list-inputs.view.xml";
+
+	/** The input of the {@link #INPUTS_FIXTURE} holding an object. */
+	private static final String REFERENCE = "reference";
+
+	/** The input of the {@link #INPUTS_FIXTURE} switching between {@link #SHORT} and {@link #LONG}. */
+	private static final String MODE = "mode";
+
+	/** The {@link #MODE} showing the names without their prefix. */
+	private static final String SHORT = "short";
+
+	/** The {@link #MODE} showing the whole names, in a single group. */
+	private static final String LONG = "long";
+
 	/** Prefix of the names of the modules the list shows; the next letter is their group. */
 	private static final String PREFIX = "test.datalist.";
 
@@ -318,6 +336,159 @@ public class TestDataListElement extends BasicTestCase {
 
 		Map<?, ?> bravo = (Map<?, ?>) rows(list).get(2).get(DataListState.Row.TRAILING__PROP);
 		assertEquals("1", bravo.get(DataListState.Trailing.TEXT__PROP));
+	}
+
+	/**
+	 * Tests that the functions of an entry see the values of the inputs after the row, in the order
+	 * of the inputs, and that a new value of an input that leaves the rows as they are changes
+	 * everything computed from it: the texts the client searches, the group, the classes, and what
+	 * stands in front of and after the lines. The selection stays.
+	 */
+	public void testInputsOfFunctions() {
+		ViewChannel reference = register(new DefaultViewChannel(REFERENCE));
+		ViewChannel mode = register(new DefaultViewChannel(MODE));
+		reference.set(_modules.get(1));
+		mode.set(SHORT);
+
+		DataListControl list = list(INPUTS_FIXTURE);
+		String bravo = idOf(list, PREFIX + "bravo");
+		list.executeCommand(DataListControl.CMD_SELECT, Map.of(DataListControl.ARG_ID, bravo));
+
+		List<Map<?, ?>> rows = rows(list);
+		assertEquals(List.of("a", "a", "b"), values(rows, DataListState.Row.GROUP__PROP));
+		assertEquals(List.of("is-reference is-short", "is-short", "is-short"),
+			values(rows, DataListState.Row.CSS_CLASS__PROP));
+		assertEquals(List.of(PREFIX + "bravo", "bravo", PREFIX + "alpha", "Module"), lineTexts(rows.get(2)));
+		assertLeading("short bravo", "css:bi bi-box", rows.get(2));
+		assertEquals("short", trailingText(rows.get(2)));
+
+		mode.set(LONG);
+
+		List<Map<?, ?>> changed = rows(list);
+		assertEquals("The same rows.", values(rows, DataListState.Row.ID__PROP),
+			values(changed, DataListState.Row.ID__PROP));
+		assertEquals(List.of("all", "all", "all"), values(changed, DataListState.Row.GROUP__PROP));
+		assertEquals(List.of("is-reference is-long", "is-long", "is-long"),
+			values(changed, DataListState.Row.CSS_CLASS__PROP));
+		assertEquals(List.of(PREFIX + "bravo", PREFIX + "bravo", PREFIX + "alpha", "Module"),
+			lineTexts(changed.get(2)));
+		assertLeading("long bravo", "css:bi bi-boxes", changed.get(2));
+		assertEquals(String.valueOf((PREFIX + "bravo").length()), trailingText(changed.get(2)));
+
+		assertEquals("The selection stays.", bravo, state(list).get(DataListState.SELECTED_ID__PROP));
+		assertSame(_modules.get(0), _selection.get());
+	}
+
+	/**
+	 * Tests that the entries follow an input written after the list was built and before it is
+	 * displayed, although the rows are the same.
+	 */
+	public void testInputChangedBeforeDisplay() {
+		register(new DefaultViewChannel(REFERENCE));
+		ViewChannel mode = register(new DefaultViewChannel(MODE));
+		mode.set(SHORT);
+		DataListControl list = (DataListControl) element(INPUTS_FIXTURE).createControl(_context);
+
+		mode.set(LONG);
+		list.attach();
+
+		assertEquals(PREFIX + "alpha", lineTexts(rows(list).get(0)).get(1));
+	}
+
+	/**
+	 * Tests that a change of an object re-computes its entry with the current values of the inputs.
+	 */
+	public void testInputsAfterChangeOfRow() throws Exception {
+		register(new DefaultViewChannel(REFERENCE));
+		ViewChannel mode = register(new DefaultViewChannel(MODE));
+		mode.set(SHORT);
+		DataListControl list = list(INPUTS_FIXTURE);
+		mode.set(LONG);
+
+		try (Transaction tx = kb().beginTransaction()) {
+			_modules.get(0).setName(PREFIX + "zulu");
+			tx.commit();
+		}
+		_scope.synthesizeModelEvents();
+
+		Map<?, ?> zulu = rows(list).get(2);
+		assertEquals(PREFIX + "zulu", lineTexts(zulu).get(1));
+		assertLeading("long zulu", "css:bi bi-boxes", zulu);
+	}
+
+	/**
+	 * Tests that a deleted object on an input is no value, neither to the rows expression nor to the
+	 * functions of an entry.
+	 */
+	public void testDeletedInput() throws Exception {
+		TLModule other = createModule("test.other");
+		_modules.add(other);
+		ViewChannel reference = register(new DefaultViewChannel(REFERENCE));
+		ViewChannel mode = register(new DefaultViewChannel(MODE));
+		reference.set(other);
+		mode.set(SHORT);
+		DataListControl list = list(INPUTS_FIXTURE);
+		assertEquals("test.other", lineTexts(rows(list).get(0)).get(2));
+
+		try (Transaction tx = kb().beginTransaction()) {
+			TLModelUtil.deleteRecursive(other);
+			tx.commit();
+		}
+		_scope.synthesizeModelEvents();
+
+		assertEquals("no reference", lineTexts(rows(list).get(0)).get(2));
+	}
+
+	/**
+	 * Tests that an update reads the inputs once for all rows and functions: the number of reads
+	 * does not grow with the number of rows.
+	 */
+	public void testInputsReadOncePerUpdate() throws Exception {
+		int[] reads = { 0 };
+		register(new DefaultViewChannel(REFERENCE));
+		ViewChannel mode = register(new DefaultViewChannel(MODE) {
+			@Override
+			public Object get() {
+				reads[0]++;
+				return super.get();
+			}
+		});
+		mode.set(SHORT);
+		list(INPUTS_FIXTURE);
+		reads[0] = 0;
+		mode.set(LONG);
+		int readsOfThreeRows = reads[0];
+
+		_modules.add(createModule(PREFIX + "charlie"));
+		_modules.add(createModule(PREFIX + "delta"));
+		reads[0] = 0;
+		mode.set(SHORT);
+
+		assertEquals(readsOfThreeRows, reads[0]);
+	}
+
+	private ViewChannel register(DefaultViewChannel channel) {
+		_context.registerChannel(channel.getName(), channel);
+		return channel;
+	}
+
+	private static void assertLeading(String name, String icon, Map<?, ?> row) {
+		Map<?, ?> leading = (Map<?, ?>) row.get(DataListState.Row.LEADING__PROP);
+		assertEquals(name, leading.get(DataListState.Leading.NAME__PROP));
+		assertEquals(icon, leading.get(DataListState.Leading.ICON__PROP));
+	}
+
+	private static Object trailingText(Map<?, ?> row) {
+		return ((Map<?, ?>) row.get(DataListState.Row.TRAILING__PROP)).get(DataListState.Trailing.TEXT__PROP);
+	}
+
+	/** The texts of all lines of the given row. */
+	private static List<?> lineTexts(Map<?, ?> row) {
+		return values(maps(row.get(DataListState.Row.LINES__PROP)), DataListState.Line.TEXT__PROP);
+	}
+
+	private static List<?> values(List<Map<?, ?>> entries, String property) {
+		return entries.stream().map(entry -> entry.get(property)).toList();
 	}
 
 	/**

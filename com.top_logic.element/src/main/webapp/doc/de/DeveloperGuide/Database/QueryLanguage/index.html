@@ -1,5 +1,5 @@
 <p>Die TopLogic Query-Language ist eine Mengenalgebra, über die intern Suchanfragen an das abstrakte Datenbankschema gestellt werden. Diese Art der Abfrage steht nur für Code-Plugins zur Verfügung. In Konfigurationen und bei der In-App-Entwicklung wird ausschließlich &nbsp;<a class="tlObject" data-custom="false" href="?page=TL-Script&amp;uuid=d1172c3d-4596-48b0-837a-42349d1e3227">TL-Script</a> verwendet.</p>
-<p>Ein Ausdruck in der Query-Language beschreibt eine Menge von Objekten über Initialmengen, Mengenoperationen, Kreuzprodukt, Filter, Projektion und Partitionierung.</p>
+<p>Ein Ausdruck in der Query-Language beschreibt eine Menge von Objekten über Initialmengen, Mengenoperationen, Kreuzprodukt, Filter und Projektion.</p>
 <h3>Mengen-Ausdrücke</h3>
 <p>Ein Mengen-Ausdruck wird ohne Kontext ausgewertet und liefert eine Menge von Werten.</p>
 <table cellpadding="1" cellspacing="1">
@@ -43,10 +43,6 @@
   <tr>
    <th><code class="hljs inlineCode">crossproduct(a1: set_1, a2: set_2, ..., an: set_n)</code></th>
    <td>Das Kreutzprodukt der Mengen <code class="hljs inlineCode">set_1</code>, <code class="hljs inlineCode">set_2</code>,… <code class="hljs inlineCode">set_n</code>. Ein Eintrag der Resultatmenge ist ein N-Tupel, mit Namen der Einträge (a1, a2, …, an).</td>
-  </tr>
-  <tr>
-   <th><code class="hljs inlineCode">partition(set, expr, fun)</code></th>
-   <td>Die Menge der Repräsentanten einer Äquivalenz auf der Menge <code class="hljs inlineCode">set</code>. Dabei sind Elemente <code class="hljs inlineCode">a</code> und <code class="hljs inlineCode">b</code> aus <code class="hljs inlineCode">set</code> äquivalent, wenn sich <code class="hljs inlineCode">expr</code> in Kontext von <code class="hljs inlineCode">a</code> und <code class="hljs inlineCode">b</code> zu demselben Wert auswertet. Die Funktion <code class="hljs inlineCode">fun</code> liefert den Repräsentanten der Äquivalenzklasse, indem sie im Kontext der Menge aller zu einer Äquivalenzklasse gehörenden Elemente von <code class="hljs inlineCode">set</code> ausgewertet wird.</td>
   </tr>
  </tbody>
 </table>
@@ -134,28 +130,6 @@
   <tr>
    <th><code class="hljs inlineCode">tuple(expr_1, ..., expr_n)</code></th>
    <td>Das Tuple aus den Werten von <code class="hljs inlineCode">expr_1</code> bis <code class="hljs inlineCode">expr_n</code>.</td>
-  </tr>
- </tbody>
-</table>
-<h3>Funktionen</h3>
-<p>Eine Funktion bildet eine Menge von Werten auf einen Einzelwert ab.</p>
-<table cellpadding="1" cellspacing="1">
- <tbody>
-  <tr>
-   <th><code class="hljs inlineCode">count()</code></th>
-   <td>Anzahl der Elemente in der Kontextmenge.</td>
-  </tr>
-  <tr>
-   <th><code class="hljs inlineCode">sum(expr)</code></th>
-   <td>Summe der Auswertungsergebnisse von <code class="hljs inlineCode">expr</code> auf allen Elementen der Kontextmenge.</td>
-  </tr>
-  <tr>
-   <th><code class="hljs inlineCode">min(expr)</code></th>
-   <td>Minimum der Auswertungsergebnisse von <code class="hljs inlineCode">expr</code> auf allen Elementen der Kontextmenge.</td>
-  </tr>
-  <tr>
-   <th><code class="hljs inlineCode">max(expr)</code></th>
-   <td>Maximum der Auswertungsergebnisse von <code class="hljs inlineCode">expr</code> auf allen Elementen der Kontextmenge.</td>
   </tr>
  </tbody>
 </table>

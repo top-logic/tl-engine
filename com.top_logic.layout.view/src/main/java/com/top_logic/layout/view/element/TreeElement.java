@@ -59,6 +59,7 @@ import com.top_logic.layout.view.command.ViewCommands;
 import com.top_logic.layout.view.dnd.DeclaredDrop;
 import com.top_logic.layout.view.dnd.DragSourceBinding;
 import com.top_logic.layout.view.dnd.DropArguments;
+import com.top_logic.layout.view.model.DisplayedInputs;
 import com.top_logic.layout.view.model.ObservableTreeModel;
 import com.top_logic.layout.view.model.ObservedTypes;
 import com.top_logic.layout.view.model.TreeSelectionBinding;
@@ -525,6 +526,8 @@ public class TreeElement implements UIElement {
 		// 1. Resolve input channels.
 		List<ViewChannel> inputChannels = ChannelInputs.resolve(context, _config.getInputs());
 
+		DisplayedInputs displayedInputs = DisplayedInputs.of(inputChannels);
+
 		// 2. Build the tree model from the root object the input names, open down to the initial
 		//    expansion depth.
 		TreeBuilder<DefaultTreeUINode> builder = _functions.builder(inputChannels);
@@ -561,7 +564,7 @@ public class TreeElement implements UIElement {
 			parentFunction,
 			observedTypes,
 			inputChannels
-		).withInitialExpansionDepth(initialExpansionDepth).withFilter(filter);
+		).withInitialExpansionDepth(initialExpansionDepth).withFilter(filter).withDisplayedInputs(displayedInputs);
 
 		// 7. Wire the selection channel, which the tree reads as well as writes. The node of an
 		//    object read from it is looked for in the tree displayed now, which is another one after

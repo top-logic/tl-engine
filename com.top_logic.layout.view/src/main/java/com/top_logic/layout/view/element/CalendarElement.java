@@ -45,6 +45,7 @@ import com.top_logic.layout.view.channel.Supplies;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.element.ExpressionCalendarModel.EventExprs;
 import com.top_logic.layout.view.model.CalendarSelectionBinding;
+import com.top_logic.layout.view.model.DisplayedInputs;
 import com.top_logic.layout.view.model.ObservedTypes;
 import com.top_logic.layout.view.model.RowSourceObserver;
 import com.top_logic.layout.view.table.RowFunction;
@@ -572,6 +573,7 @@ public class CalendarElement implements UIElement {
 	@Override
 	public IReactControl createControl(ViewContext context) {
 		List<ViewChannel> inputChannels = ChannelInputs.resolve(context, _config.getInputs());
+		DisplayedInputs displayedInputs = DisplayedInputs.of(inputChannels);
 		Collection<?> objects = executeObjectsQuery(_objectsExecutor, ChannelInputs.arguments(inputChannels));
 
 		ExpressionCalendarModel model =
@@ -604,7 +606,7 @@ public class CalendarElement implements UIElement {
 		// Refresh the objects when observed objects change or an input channel changes.
 		Function<Object[], Object> objectsExecutor = _objectsExecutor;
 		RowSourceObserver<Object> observer = new RowSourceObserver<>(
-			new ArrayList<>(objects),
+			new ArrayList<Object>(objects),
 			args -> new ArrayList<>(executeObjectsQuery(objectsExecutor, args)),
 			ObservedTypes.resolve(_config.getObservedTypes()),
 			inputChannels,
@@ -615,7 +617,8 @@ public class CalendarElement implements UIElement {
 				} else if (control.isLocked(control.getSelectedBusinessObject())) {
 					control.setSelectedBusinessObject(null);
 				}
-			});
+			})
+				.withDisplayedInputs(displayedInputs);
 		// Observe the model only while the calendar is displayed: a calendar that is not attached - the
 		// inactive child of a tab bar, a page nobody looks at - must not react to model changes.
 		control.addAttachListener(() -> observer.attach(context.getModelScope()));

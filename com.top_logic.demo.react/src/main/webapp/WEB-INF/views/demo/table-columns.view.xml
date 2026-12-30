@@ -134,10 +134,12 @@
 						columns a table of persistent milestones uses; the computed column reads a reference
 						that a transient object does not hold, which is empty rather than an error. The due
 						date column is declared with visible="false": it starts out hidden and is offered in
-						the column selection.
+						the column selection. The script creates the objects anew with each display; the
+						row-key keeps the selection.
 					-->
 					<table
 						personalization-key="table-columns-transient"
+						row-key="$row.get(`tl.demo.projectManagement:Milestone#name`)"
 						types="tl.demo.projectManagement:Milestone"
 					>
 						<columns>

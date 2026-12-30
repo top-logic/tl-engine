@@ -453,6 +453,7 @@
 						filter-bar="true"
 						inputs="task, tasks"
 						personalization-key="admin-scheduler-results"
+						row-key="[schedulerResultStart($row), schedulerResultClusterNode($row)]"
 					>
 						<columns>
 						<computed-column name="start"

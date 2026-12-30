@@ -20,6 +20,8 @@
 	<li>Ein Objekt, das <code class="hljs inlineCode">update: true</code> aus einer Kompositionsreferenz löscht, erfordert das Recht, es zu löschen, wie bei <code class="hljs inlineCode">delete()</code>.</li>
 	<li>Eine Referenz kann nur Objekte aufnehmen, die der Benutzer entdecken darf. Vorhandene Objekte, die der Benutzer nicht entdecken darf, fehlen im Ergebnis.</li>
 	<li>Skripte der Resolver in der Datei (Element <code class="hljs inlineCode">resolvers</code>) werden mit den Rechten des Benutzers ausgewertet, auch mit <code class="hljs inlineCode">without-security</code>.</li>
+	<li><code class="hljs inlineCode">update: true</code> behält, was der Benutzer nicht sehen kann: Ein Attribut, das in der Datei fehlt, behält seinen Wert, und ein Objekt, das der Benutzer nicht entdecken darf, bleibt in seiner Referenz.</li>
+	<li>Ein Objekt einer Kompositionsreferenz, das die Datei nicht eindeutig benennt, würde durch ein neues ersetzt. Der Import wird abgelehnt, wenn der Benutzer nicht alle Werte dieses Objekts lesen darf.</li>
 </ul>
 
 <p>Fehlt ein Recht, meldet der Import einen Fehler, und nichts wird geändert. Ein transienter Import erfordert kein Recht zum Anlegen oder Schreiben.</p>

@@ -13,6 +13,18 @@
 
 <p>An object that is included in the export is written once with all its values, at the place of its composition reference. All other references to it, also preceding ones, are written as <code class="hljs inlineCode">ref</code>. An object that is only referenced and whose type has the annotation <code class="hljs inlineCode">instance-resolver</code> is written as <code class="hljs inlineCode">global-ref</code> with its key, without its values. It must exist when the file is imported.</p>
 
+<h3>Rights of the user</h3>
+
+<p>In a script evaluated with the rights of the current user, the export contains only what the user may read:</p>
+
+<ul>
+	<li>An attribute that the user may not read is missing in the file. It is not written as empty.</li>
+	<li>An object that the user may not discover is missing in the exported objects and in each reference. A reference to a single such object is missing as a whole.</li>
+	<li>If the key of an object is the value of an attribute that the user may not read, the object is written without key. A reference to such an object is missing, unless the object is exported itself.</li>
+</ul>
+
+<p>If the same user imports the file with <code class="hljs inlineCode">instanceImport()</code> and <code class="hljs inlineCode">update: true</code>, the missing values and objects are kept. The file is no complete backup, however: A new object created from it does not have the missing values. If an administrator imports it with <code class="hljs inlineCode">update: true</code>, objects missing in a reference of the file are removed.</p>
+
 <h2>Parameters</h2>
 
 <table class="tlDocTable">

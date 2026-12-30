@@ -501,6 +501,26 @@
 							<container operations="Read, Write, Create"/>
 						</access-parent>
 					</class>
+					<!-- Nobody but administrators sees a hidden page, and reads the following attributes (TestInstanceExportSecurity). -->
+					<class name="TestTLScriptSecurity:HiddenPage">
+						<access-parent>
+							<script expr="page -> null"/>
+						</access-parent>
+					</class>
+					<class name="TestTLScriptSecurity:Sheet">
+						<access-parent>
+							<container/>
+						</access-parent>
+					</class>
+					<part name="TestTLScriptSecurity:Page#remark">
+						<grant operation="Read"/>
+					</part>
+					<part name="TestTLScriptSecurity:Sheet#comment">
+						<grant operation="Read"/>
+					</part>
+					<part name="TestTLScriptSecurity:CodedDossier#code">
+						<grant operation="Read"/>
+					</part>
 					<part name="TestTLScriptSecurity:Page#verdict">
 						<grant
 							operation="Write"

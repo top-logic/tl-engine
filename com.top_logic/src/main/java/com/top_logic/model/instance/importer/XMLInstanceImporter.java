@@ -708,6 +708,55 @@ public class XMLInstanceImporter implements ValueVisitor<Object, TLStructuredTyp
 	}
 
 	/**
+	 * Checks that the import may delete an object that it takes out of a composition, although the
+	 * import description may describe the same object: The description does not identify it, so that a
+	 * new object replaces it. Called in addition to
+	 * {@link #checkDelete(TLObject, TLStructuredTypePart, TLObject)}, and with the same effect.
+	 * 
+	 * @param child
+	 *        The object to delete.
+	 * @throws RuntimeException
+	 *         If the object must not be replaced.
+	 */
+	protected void checkReplace(TLObject child) {
+		// Not restricted.
+	}
+
+	/**
+	 * Whether the import may take notice of the given element of a composition. Another element is not
+	 * associated with a description.
+	 * 
+	 * @see #withInvisible(TLObject, TLStructuredTypePart, Object)
+	 */
+	protected boolean isVisible(TLObject child) {
+		return true;
+	}
+
+	/**
+	 * The global ID of the given element of a composition, <code>null</code>, if the import must not
+	 * identify the element.
+	 */
+	protected String buildId(InstanceResolver resolver, TLObject child) {
+		return resolver.buildId(child);
+	}
+
+	/**
+	 * Completes a value to store to an existing object with the objects that are currently stored there
+	 * and that the import description cannot contain.
+	 * 
+	 * @param object
+	 *        The object to modify.
+	 * @param part
+	 *        The attribute to modify.
+	 * @param value
+	 *        The value from the import description.
+	 * @return The value to store.
+	 */
+	protected Object withInvisible(TLObject object, TLStructuredTypePart part, Object value) {
+		return value;
+	}
+
+	/**
 	 * What a message of this import shows for the given value of an attribute, or for the given existing
 	 * object.
 	 */
@@ -1095,6 +1144,9 @@ public class XMLInstanceImporter implements ValueVisitor<Object, TLStructuredTyp
 		Map<ChildKey, List<TLObject>> childrenByKey = new LinkedHashMap<>();
 		for (Object element : asCollection(owner.tValue(part))) {
 			TLObject child = (TLObject) element;
+			if (!isVisible(child)) {
+				continue;
+			}
 			String kind = TLModelUtil.qualifiedName(child.tType());
 			if (!kinds.contains(kind)) {
 				continue;
@@ -1103,7 +1155,11 @@ public class XMLInstanceImporter implements ValueVisitor<Object, TLStructuredTyp
 			if (resolver == NoInstanceResolver.INSTANCE) {
 				continue;
 			}
-			ChildKey key = new ChildKey(kind, resolver.buildId(child));
+			String globalId = buildId(resolver, child);
+			if (globalId == null) {
+				continue;
+			}
+			ChildKey key = new ChildKey(kind, globalId);
 			childrenByKey.computeIfAbsent(key, x -> new ArrayList<>()).add(child);
 		}
 
@@ -1632,6 +1688,11 @@ public class XMLInstanceImporter implements ValueVisitor<Object, TLStructuredTyp
 		private Map<ObjectConf, TLObject> _existingChildren;
 
 		/**
+		 * Whether a global ID in the value is not unique, so that new objects replace existing ones.
+		 */
+		private boolean _ambiguous;
+
+		/**
 		 * Creates a {@link Storage}.
 		 * 
 		 * @param owner
@@ -1690,6 +1751,7 @@ public class XMLInstanceImporter implements ValueVisitor<Object, TLStructuredTyp
 		}
 
 		private void warnAmbiguous(ChildKey key) {
+			_ambiguous = true;
 			_log.log(Level.WARN, I18NConstants.AMBIGUOUS_CHILD__OWNER_ATTR_TYPE_ID_LOC.fill(
 				getLabel(_owner), TLModelUtil.qualifiedName(_part), key.kind(), key.id(),
 				_valueConf.location()));
@@ -1726,6 +1788,8 @@ public class XMLInstanceImporter implements ValueVisitor<Object, TLStructuredTyp
 				checkTargets(_owner, _part, storageValue);
 				if (created) {
 					_initialValues.add(new InitialValue(this, value));
+				} else {
+					storageValue = withInvisible(_owner, _part, storageValue);
 				}
 
 				if (_updateExisting && isComposite()) {
@@ -1749,9 +1813,23 @@ public class XMLInstanceImporter implements ValueVisitor<Object, TLStructuredTyp
 		private void checkRemoved(TLObject child) {
 			try {
 				checkDelete(_owner, _part, child);
+				if (_ambiguous || isDescribedWithoutId(child)) {
+					checkReplace(child);
+				}
 			} catch (RuntimeException ex) {
 				_refusedDeletions.put(child, new RefusedDeletion(this, ex));
 			}
+		}
+
+		/**
+		 * Whether the value describes objects of the type of the given one that cannot be associated
+		 * with existing objects.
+		 */
+		private boolean isDescribedWithoutId(TLObject child) {
+			String kind = TLModelUtil.qualifiedName(child.tType());
+			return _valueConf.getCollectionValue().stream().anyMatch(element -> element instanceof ObjectConf config
+				&& kind.equals(config.getType())
+				&& (config.getGlobalId() == null || resolver(kind) == NoInstanceResolver.INSTANCE));
 		}
 
 		/**

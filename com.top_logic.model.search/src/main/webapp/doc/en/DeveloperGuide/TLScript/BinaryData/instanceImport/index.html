@@ -20,6 +20,8 @@
 	<li>An object that <code class="hljs inlineCode">update: true</code> deletes from a composition reference needs the right to delete it, as with <code class="hljs inlineCode">delete()</code>.</li>
 	<li>A reference can only receive objects that the user may discover. Existing objects that the user may not discover are missing in the result.</li>
 	<li>Scripts of the resolvers in the file (element <code class="hljs inlineCode">resolvers</code>) are evaluated with the rights of the user, also with <code class="hljs inlineCode">without-security</code>.</li>
+	<li><code class="hljs inlineCode">update: true</code> keeps what the user cannot see: An attribute missing in the file keeps its value, and an object that the user may not discover stays in its reference.</li>
+	<li>An object of a composition reference that the file does not identify would be replaced by a new one. The import is refused, if the user may not read all values of that object.</li>
 </ul>
 
 <p>If a right is missing, the import reports an error and nothing is changed. A transient import needs no right to create or write.</p>

@@ -145,6 +145,16 @@
 					<class name="test.reactions:Case"
 						without-security="true"
 					/>
+					<!-- For TestSecuredExport: a role reads the letters, nobody what is confidential. -->
+					<class name="test.reactions:Letter">
+						<grant
+							operation="Read"
+							roles="TestChatReader"
+						/>
+					</class>
+					<part name="test.reactions:Letter#confidential">
+						<grant operation="Read"/>
+					</part>
 					<class name="tl.ai.execution:UserMemory">
 						<grant
 							operation="Read"

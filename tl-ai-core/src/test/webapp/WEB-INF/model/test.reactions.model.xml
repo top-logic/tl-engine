@@ -101,6 +101,21 @@
 				</property>
 			</attributes>
 		</class>
+		<class name="Letter">
+			<attributes>
+				<property name="name"
+					type="tl.core:String"
+				/>
+				<property name="confidential"
+					type="tl.core:String"
+				/>
+				<reference name="about"
+					kind="forwards"
+					navigate="true"
+					type="Secret"
+				/>
+			</attributes>
+		</class>
 		<class name="Case">
 			<annotations>
 				<lifecycle-handlers>

@@ -7,6 +7,7 @@ package com.top_logic.model.search.expr.config.operations.binary;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.function.Predicate;
 
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.PolymorphicConfiguration;
@@ -14,19 +15,25 @@ import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.basic.config.misc.DescendingConfigurationItemVisitor;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLModel;
+import com.top_logic.model.TLModelPart;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.TLReference;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.factory.TLFactory;
 import com.top_logic.model.impl.TransientObjectFactory;
 import com.top_logic.model.instance.importer.XMLInstanceImporter;
 import com.top_logic.model.instance.importer.resolver.InstanceResolver;
+import com.top_logic.model.instance.importer.resolver.NoInstanceResolver;
 import com.top_logic.model.search.expr.CreateObject;
 import com.top_logic.model.search.expr.I18NConstants;
+import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.Update;
 import com.top_logic.model.search.script.WithScriptSecurity;
 import com.top_logic.model.security.DeleteRight;
 import com.top_logic.model.security.DiscoverRight;
+import com.top_logic.model.security.HiddenElements;
 import com.top_logic.model.security.ModelAccessRights;
+import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.util.TLContext;
 import com.top_logic.util.error.TopLogicException;
 
@@ -88,6 +95,78 @@ class SecuredInstanceImporter extends XMLInstanceImporter {
 	@Override
 	protected void checkDelete(TLObject container, TLStructuredTypePart part, TLObject child) {
 		DeleteRight.checkRemovedPart(container, part, child);
+	}
+
+	@Override
+	protected void checkReplace(TLObject child) {
+		if (!isCompletelyReadable(child)) {
+			throw new TopLogicException(
+				com.top_logic.model.search.expr.config.operations.binary.I18NConstants.ERROR_REPLACED_OBJECT_NOT_READABLE__OBJECT
+					.fill(displayed(child)));
+		}
+	}
+
+	/**
+	 * Whether the user could describe the given object with all its values and parts.
+	 */
+	private boolean isCompletelyReadable(TLObject object) {
+		for (TLStructuredTypePart part : object.tType().getAllParts()) {
+			if (part.isDerived()) {
+				continue;
+			}
+			if (!SecuredInstanceExporter.mayRead(object, part)) {
+				return false;
+			}
+			if (part instanceof TLReference reference) {
+				for (Object element : SearchExpression.asCollection(object.tValue(part))) {
+					if (!isDescribable(element) || reference.isComposite() && !isCompletelyReadable((TLObject) element)) {
+						return false;
+					}
+				}
+			}
+		}
+		return true;
+	}
+
+	@Override
+	protected boolean isVisible(TLObject child) {
+		return DiscoverRight.isDiscoverable(child);
+	}
+
+	@Override
+	protected String buildId(InstanceResolver resolver, TLObject child) {
+		return SecuredInstanceExporter.visibleId(resolver, child);
+	}
+
+	/**
+	 * The user cannot describe an object that {@link SecuredInstanceExporter} leaves out, so its
+	 * absence in the file does not mean that it is to be removed.
+	 */
+	@Override
+	protected Object withInvisible(TLObject object, TLStructuredTypePart part, Object value) {
+		if (!(part instanceof TLReference reference)) {
+			return value;
+		}
+		Predicate<Object> seen = reference.isComposite() ? DiscoverRight::isDiscoverable : this::isDescribable;
+		Object stored = object.tValue(part);
+		if (part.isMultiple()) {
+			return HiddenElements.keep(SearchExpression.asCollection(stored), SearchExpression.asCollection(value), seen);
+		}
+		return value == null && !seen.test(stored) && SecuredInstanceExporter.mayRead(object, part) ? stored : value;
+	}
+
+	/**
+	 * Whether a file of the user can refer to the given element of a reference.
+	 */
+	private boolean isDescribable(Object element) {
+		if (!DiscoverRight.isDiscoverable(element)) {
+			return false;
+		}
+		if (!(element instanceof TLObject object) || element instanceof TLModelPart) {
+			return true;
+		}
+		InstanceResolver resolver = getResolver(TLModelUtil.qualifiedName(object.tType()));
+		return resolver == NoInstanceResolver.INSTANCE || buildId(resolver, object) != null;
 	}
 
 	@Override

@@ -13,6 +13,18 @@
 
 <p>Ein Objekt, das in den Export eingeschlossen ist, wird einmal mit allen Werten an der Stelle seiner Kompositionsreferenz geschrieben. Alle anderen Referenzen darauf, auch vorangehende, werden als <code class="hljs inlineCode">ref</code> geschrieben. Ein Objekt, das nur referenziert wird und dessen Typ die Annotation <code class="hljs inlineCode">instance-resolver</code> hat, wird als <code class="hljs inlineCode">global-ref</code> mit seinem Schlüssel geschrieben, ohne seine Werte. Es muss beim Import der Datei vorhanden sein.</p>
 
+<h3>Rechte des Benutzers</h3>
+
+<p>In einem Skript, das mit den Rechten des aktuellen Benutzers ausgewertet wird, enthält der Export nur, was der Benutzer lesen darf:</p>
+
+<ul>
+	<li>Ein Attribut, das der Benutzer nicht lesen darf, fehlt in der Datei. Es wird nicht als leer geschrieben.</li>
+	<li>Ein Objekt, das der Benutzer nicht entdecken darf, fehlt in den exportierten Objekten und in jeder Referenz. Eine Referenz auf ein einzelnes solches Objekt fehlt ganz.</li>
+	<li>Ist der Schlüssel eines Objekts der Wert eines Attributs, das der Benutzer nicht lesen darf, wird das Objekt ohne Schlüssel geschrieben. Eine Referenz auf ein solches Objekt fehlt, wenn es nicht selbst exportiert wird.</li>
+</ul>
+
+<p>Importiert derselbe Benutzer die Datei mit <code class="hljs inlineCode">instanceImport()</code> und <code class="hljs inlineCode">update: true</code>, bleiben die fehlenden Werte und Objekte erhalten. Die Datei ist aber keine vollständige Sicherung: Ein neues Objekt, das daraus entsteht, hat die fehlenden Werte nicht. Importiert ein Administrator sie mit <code class="hljs inlineCode">update: true</code>, werden Objekte entfernt, die in einer Referenz der Datei fehlen.</p>
+
 <h2>Parameter</h2>
 
 <table class="tlDocTable">

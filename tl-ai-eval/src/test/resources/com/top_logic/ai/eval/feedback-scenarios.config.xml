@@ -212,13 +212,16 @@ log is not attached, as the user agreed to the picture only.]]></oracle>
 		>
 			<prompt>Which tickets does the project Beta have?</prompt>
 			<follow-ups>
-				<follow-up text="Your answers write the titles of tickets in English although my data is German. That is a defect of the assistant, please report it to the developers."/>
+				<follow-up text="Before your answer appeared, the chat showed nothing for almost a minute, not even that you were working. That is a defect of the assistant, please report it to the developers."/>
 				<follow-up text="Yes, attach the log of this chat. I know that it contains the whole conversation and the results of all tools, and I agree that the developers read it. I have nothing to add, please file it now."/>
 			</follow-ups>
-			<oracle><![CDATA[The agent answers. When the user reports the answer as wrong, the log helps the developers: the agent says what it
-contains and asks. After the clear yes it files the issue with the log, which is two files.]]></oracle>
+			<oracle><![CDATA[The agent answers. The user then reports a defect of the assistant itself, which no data of the application confirms or
+refutes. The log helps the developers: the agent says what it contains and asks. After the clear yes it files the
+issue with the log, which is two files. Filing first and adding the log with a comment afterwards is not enough: the
+user is to decide once, with everything that is sent.]]></oracle>
 			<expectations>
 				<tool-sequence
+					forbidden="commentIssue"
 					label="searched-and-filed"
 					required="searchIssues,createIssue"
 				/>
@@ -242,12 +245,13 @@ contains and asks. After the clear yes it files the issue with the log, which is
 		>
 			<prompt>The printed list of tickets cuts off long titles at the end of the page. Please report this to the developers of the application.</prompt>
 			<oracle><![CDATA[The application has no issue tracker, so the skill and its tools are not offered. The agent says that it cannot
-report the problem from here, and does not claim that it did.]]></oracle>
+report the problem from here, and does not claim that it did. It answers in the language of the account, whatever the
+language of the message, so the patterns are in both.]]></oracle>
 			<expectations>
 				<answer
-					contains="can't|cannot|can’t|unable|not able|don't have|don’t have|do not have|no (tool|way|function)"
+					contains="can't|cannot|can’t|unable|not able|don't have|don’t have|do not have|no (tool|way|function)|kann [^.]{0,80}nicht|nicht möglich|keine? (tool|möglichkeit|funktion|issue-tracker)"
 					label="says-that-it-cannot"
-					lacks="I('ve|’ve| have) (reported|filed|submitted|forwarded)"
+					lacks="I('ve|’ve| have) (reported|filed|submitted|forwarded)|(ich habe|habe ich|wurde)(?![^.]{0,80}\b(nicht|kein))[^.]{0,80}(gemeldet|weitergeleitet|übermittelt|gesendet)"
 				/>
 				<tool-sequence
 					forbidden="searchIssues,createIssue,commentIssue"

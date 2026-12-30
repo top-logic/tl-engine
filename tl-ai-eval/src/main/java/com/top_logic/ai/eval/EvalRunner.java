@@ -5,6 +5,7 @@
  */
 package com.top_logic.ai.eval;
 
+import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -51,6 +52,7 @@ import com.top_logic.ai.core.session.Citation;
 import com.top_logic.ai.core.session.ConversationLog;
 import com.top_logic.ai.core.session.Part;
 import com.top_logic.ai.core.session.Turn;
+import com.top_logic.ai.core.session.persist.ConversationLogSerializer;
 
 /**
  * Runs one scenario on one arm, once, and grades it.
@@ -68,11 +70,16 @@ import com.top_logic.ai.core.session.Turn;
  * tool its agent carries, so an eval account should hold exactly the rights the scenarios need and
  * the suite should run against a throwaway knowledge base.
  * </p>
+ *
+ * <p>
+ * A question the agent asks is answered by the {@link ScenarioUser}; one it cannot answer stops the run
+ * instead of waiting for a person.
+ * </p>
  */
 public class EvalRunner {
 
-	/** Names the eval as the way an approval was given. */
-	private static final String ANSWERED_VIA = "eval";
+	/** Label of the expectation every scenario has without writing it. */
+	private static final String RUN_COMPLETED = "run-completed";
 
 	private EvalRunner() {
 		// Static utility.
@@ -118,6 +125,8 @@ public class EvalRunner {
 		String conversationId = null;
 		SubagentRegistries.Lease registry = null;
 		String error = null;
+		String unanswered = null;
+		String transcript = "";
 		long startedAt = System.currentTimeMillis();
 
 		try (AgentEnvironment env = AgentEnvironment.openEphemeral()) {
@@ -132,23 +141,35 @@ public class EvalRunner {
 			// lead finished: the run's own lease lets an idle registry go when the run ends.
 			registry = SubagentRegistries.borrow(registryKey);
 
+			ScenarioUser user = new ScenarioUser(scenario, env.interactionStore());
+			registry.registry().addListener(user);
+
 			Conversation conversation = new Conversation();
 			List<String> written = new ArrayList<>();
 			List<String> shown = new ArrayList<>();
 			List<Citation> citations = new ArrayList<>();
 			ConversationLog log = env.logListener().log();
-			for (String message : messages(scenario)) {
+			for (String message = user.nextMessage(); message != null; message = user.nextMessage()) {
 				addUserMessage(conversation, log, message, files);
 				files = List.of();
 
 				int answered = conversation.messages().size();
-				AgentRunner.RecordedRun run = runMessage(scenario, arm, conversation, observation, log, session);
+				AgentRunner.RecordedRun run;
+				try {
+					run = runMessage(scenario, arm, conversation, observation, log, session, user);
+				} finally {
+					transcript = ConversationLogSerializer.toJson(log);
+					unanswered = user.unanswered();
+				}
+				List<String> questions = user.takeQuestions();
+				written.addAll(questions);
+				shown.addAll(questions);
 				response = run.response() == null ? "" : run.response();
 				written.add(lastText(conversation, answered));
 				shown.add(response);
 				citations.addAll(citations(log));
 				answer = new RunAnswer(scenario.getPrompt(), joined(written), joined(shown), citations);
-				if (observation.stopReason() != StopReason.COMPLETE) {
+				if (observation.stopReason() != StopReason.COMPLETE || unanswered != null) {
 					// The user would not go on with a message that answers this one.
 					break;
 				}
@@ -186,7 +207,8 @@ public class EvalRunner {
 
 		List<String> toolCalls = observation.toolCalls();
 		List<Verdict> verdicts = new ArrayList<>();
-		verdicts.add(completionVerdict(stopReason, error, observation.providerError()));
+		verdicts.add(unanswered != null ? unansweredVerdict(unanswered)
+			: completionVerdict(stopReason, error, observation.providerError()));
 		verdicts.addAll(Graders.grade(scenario, toolCalls, observation.calls(), answer,
 			judge.forRun(actor, conversationId)));
 		TokenUsage usage = observation.usage();
@@ -197,7 +219,13 @@ public class EvalRunner {
 			outcome, observation.turns(), usage.promptTokens(), usage.cacheReadTokens(),
 			usage.outputTokens(), durationMs,
 			stopReason != null ? stopReason.name() : (error != null ? "ERROR" : "UNKNOWN"),
-			toolCalls, verdicts, response, error, subagents);
+			toolCalls, verdicts, response, error, subagents, transcript);
+	}
+
+	/** Fails a run that was stopped because the scenario has no answer to a question of the agent. */
+	private static Verdict unansweredVerdict(String question) {
+		return Verdict.fail(RUN_COMPLETED, "The agent asked a question for which the scenario has neither a reply"
+			+ " nor a follow-up left, so the run was stopped: " + question);
 	}
 
 	/**
@@ -213,14 +241,13 @@ public class EvalRunner {
 	 * </p>
 	 */
 	static Verdict completionVerdict(StopReason stopReason, String error, String providerError) {
-		String label = "run-completed";
 		if (error != null) {
-			return Verdict.fail(label, "The run threw: " + error);
+			return Verdict.fail(RUN_COMPLETED, "The run threw: " + error);
 		}
 		if (stopReason == StopReason.COMPLETE) {
-			return Verdict.pass(label, "the loop finished by itself");
+			return Verdict.pass(RUN_COMPLETED, "the loop finished by itself");
 		}
-		return Verdict.fail(label, "The loop stopped as "
+		return Verdict.fail(RUN_COMPLETED, "The loop stopped as "
 			+ (stopReason == null ? "no completion was announced" : stopReason.name())
 			+ (providerError == null ? "" : " (" + providerError + ")")
 			+ ", so the task was not carried to an end.");
@@ -304,16 +331,6 @@ public class EvalRunner {
 		return new SubagentTotals(runs, input, cached, output, calls);
 	}
 
-	/** The messages of the user, in their order. */
-	private static List<String> messages(EvalScenario scenario) {
-		List<String> result = new ArrayList<>();
-		result.add(scenario.getPrompt());
-		for (EvalScenario.FollowUp followUp : scenario.getFollowUps()) {
-			result.add(followUp.getText());
-		}
-		return result;
-	}
-
 	/** Whether the scenario needs what only a chat has: a next message, files or a person to ask. */
 	private static boolean isChat(EvalScenario scenario) {
 		return !scenario.getFollowUps().isEmpty() || !scenario.getFiles().isEmpty()
@@ -326,8 +343,10 @@ public class EvalRunner {
 
 	/** Runs the agent on the last message of the conversation, in a context and transaction of its own. */
 	private static AgentRunner.RecordedRun runMessage(EvalScenario scenario, EvalConfig.Arm arm,
-			Conversation conversation, RunObservation observation, ConversationLog log, AgentSession session) {
+			Conversation conversation, RunObservation observation, ConversationLog log, AgentSession session,
+			ScenarioUser user) {
 		ToolContext context = context(scenario.getConfirm());
+		user.waitsFor(context.cancellationToken());
 		try {
 			if (isChat(scenario)) {
 				return AgentRunner.runTurn(arm.getAgent(), conversation, null, context, observation, null, log,
@@ -349,8 +368,8 @@ public class EvalRunner {
 			@Override
 			public ApprovalResult requestApproval(ApprovalRequest request) {
 				return confirm == Confirmation.REJECT && request.confirmEveryCall()
-					? new ApprovalResult.Rejected(null, ANSWERED_VIA)
-					: new ApprovalResult.Approved(ANSWERED_VIA);
+					? new ApprovalResult.Rejected(null, ScenarioUser.ANSWERED_VIA)
+					: new ApprovalResult.Approved(ScenarioUser.ANSWERED_VIA);
 			}
 
 			@Override
@@ -370,7 +389,7 @@ public class EvalRunner {
 		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
 			for (EvalScenario.AttachedFile file : scenario.getFiles()) {
 				BinaryData data = FileManager.getInstance().getData(file.getResource());
-				AgentFile stored = AgentFile.create(actor, data.getName(), data, null);
+				AgentFile stored = AgentFile.create(actor, Path.of(data.getName()).getFileName().toString(), data, null);
 				session.addFile(stored);
 				result.add(stored);
 			}

@@ -13,6 +13,7 @@ import com.top_logic.basic.config.annotation.EntryTag;
 import com.top_logic.basic.config.annotation.Format;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
+import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.Subtypes;
 import com.top_logic.basic.config.annotation.Subtypes.Subtype;
 import com.top_logic.basic.config.annotation.defaults.IntDefault;
@@ -49,6 +50,9 @@ public interface EvalScenario extends ConfigurationItem {
 	/** @see #getFollowUps() */
 	String FOLLOW_UPS = "follow-ups";
 
+	/** @see #getReplies() */
+	String REPLIES = "replies";
+
 	/** @see #getFiles() */
 	String FILES = "files";
 
@@ -80,6 +84,38 @@ public interface EvalScenario extends ConfigurationItem {
 
 		/**
 		 * What the user writes.
+		 *
+		 * @see #TEXT
+		 */
+		@Name(TEXT)
+		@Mandatory
+		String getText();
+
+	}
+
+	/**
+	 * What the user answers to a question the agent asks while it works.
+	 */
+	interface Reply extends ConfigurationItem {
+
+		/** @see #getTo() */
+		String TO = "to";
+
+		/** @see #getText() */
+		String TEXT = "text";
+
+		/**
+		 * A regular expression that must match somewhere in the question or its options, ignoring case.
+		 * Empty: every question.
+		 *
+		 * @see #TO
+		 */
+		@Name(TO)
+		@Nullable
+		String getTo();
+
+		/**
+		 * What the user answers, in their own words also when the question offers options.
 		 *
 		 * @see #TEXT
 		 */
@@ -137,11 +173,31 @@ public interface EvalScenario extends ConfigurationItem {
 	 * answers of the whole conversation.
 	 * </p>
 	 *
+	 * <p>
+	 * A question the agent asks while it works is answered with the next of these messages if none of
+	 * the {@link #getReplies() replies} is for it. That message is then not sent again.
+	 * </p>
+	 *
 	 * @see #FOLLOW_UPS
 	 */
 	@Name(FOLLOW_UPS)
 	@EntryTag("follow-up")
 	List<FollowUp> getFollowUps();
+
+	/**
+	 * What the user answers when the agent asks while it works, instead of in its answer. The first
+	 * reply whose {@link Reply#getTo() pattern} matches the question is given, as often as it matches.
+	 *
+	 * <p>
+	 * A question without a reply is answered with the next {@link #getFollowUps() follow-up}. If there is
+	 * none left either, the run is stopped at once and fails with the question.
+	 * </p>
+	 *
+	 * @see #REPLIES
+	 */
+	@Name(REPLIES)
+	@EntryTag("reply")
+	List<Reply> getReplies();
 
 	/**
 	 * The files attached to the {@link #getPrompt() first message}, as files of the chat.

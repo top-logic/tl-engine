@@ -152,8 +152,9 @@ public class Graders {
 		return Verdict.pass(label, "the answer has the expected words");
 	}
 
-	private static Pattern pattern(String regexp) {
-		return Pattern.compile(regexp, Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+	/** A pattern of a scenario file; it matches whatever the case. Nothing given matches everything. */
+	static Pattern pattern(String regexp) {
+		return Pattern.compile(StringServices.nonNull(regexp), Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
 	}
 
 	/**

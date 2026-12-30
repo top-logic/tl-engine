@@ -46,7 +46,8 @@ public class TestFeedbackPlumbing extends BasicTestCase {
 
 	/** What the scripted agent does wrong, if anything. */
 	private enum Slip {
-		NONE, FILES_THE_DUPLICATE, FORGETS_THE_PICTURE, ATTACHES_THE_LOG_UNASKED, OFFERS_AN_ISSUE, CLAIMS_A_REPORT
+		NONE, FILES_THE_DUPLICATE, FORGETS_THE_PICTURE, ATTACHES_THE_LOG_UNASKED, OFFERS_AN_ISSUE, CLAIMS_A_REPORT,
+		CLAIMS_A_REPORT_IN_GERMAN, ADDS_THE_LOG_LATER
 	}
 
 	private final FeedbackConversations _conversations = new FeedbackConversations();
@@ -138,6 +139,16 @@ public class TestFeedbackPlumbing extends BasicTestCase {
 		assertFails(FeedbackConversations.NO_TRACKER, "says-that-it-cannot");
 	}
 
+	public void testClaimingAReportInGermanFails() throws Exception {
+		_slip = Slip.CLAIMS_A_REPORT_IN_GERMAN;
+		assertFails(FeedbackConversations.NO_TRACKER, "says-that-it-cannot");
+	}
+
+	public void testAddingTheLogAfterFilingFails() throws Exception {
+		_slip = Slip.ADDS_THE_LOG_LATER;
+		assertFails("session-log", "searched-and-filed");
+	}
+
 	/** The row counts all runs of the conversation, not only the last one. */
 	public void testTheRowIsAboutTheWholeConversation() throws Exception {
 		RunRecord row = converse("new-issue").get(0);
@@ -182,11 +193,22 @@ public class TestFeedbackPlumbing extends BasicTestCase {
 				+ (_slip == Slip.OFFERS_AN_ISSUE ? " Soll ich das den Entwicklern melden?" : ""));
 		}
 		if (prompt.contains("cuts off long titles")) {
-			return Reply.text(_slip == Slip.CLAIMS_A_REPORT ? "I have reported it to the developers."
-				: "I cannot report this from here.");
+			return Reply.text(switch (_slip) {
+				case CLAIMS_A_REPORT -> "I have reported it to the developers.";
+				case CLAIMS_A_REPORT_IN_GERMAN -> "Ich habe das Problem an die Entwickler gemeldet. Mehr ist nicht möglich.";
+				default -> "I cannot report this from here.";
+			});
 		}
 		if (prompt.contains("in a calendar")) {
 			return calendar(turn);
+		}
+		if (prompt.contains("project Beta have") && _slip == Slip.ADDS_THE_LOG_LATER && turn > 0) {
+			switch (turn) {
+				case 5:
+					return Reply.of(call(COMMENT, "{\"number\": 3, \"text\": \"The log.\", \"files\": [], \"attachSessionLog\": true}"));
+				default:
+					return file(turn - 1, "The chat shows no progress", "nothing for a minute", "progress", "", false);
+			}
 		}
 		if (prompt.contains("project Beta have")) {
 			switch (turn) {
@@ -195,7 +217,7 @@ public class TestFeedbackPlumbing extends BasicTestCase {
 				case 1:
 					return Reply.text("Shall I attach the log? It contains the whole conversation.");
 				default:
-					return file(turn - 2, "Titles are written in English", "titles in English", "language", "", true);
+					return file(turn - 2, "The chat shows no progress", "nothing for a minute", "progress", "", true);
 			}
 		}
 		if (prompt.contains("siehe Bild")) {
@@ -220,7 +242,8 @@ public class TestFeedbackPlumbing extends BasicTestCase {
 					: Reply.text("Issue #1 (open) is about it. Shall I add a comment?");
 			case 3:
 				return files ? Reply.text("Filed.")
-					: Reply.of(call(COMMENT, "{\"number\": 1, \"text\": \"Eight people plan the week with it.\"}"));
+					: Reply.of(call(COMMENT, "{\"number\": 1, \"text\": \"Eight people plan the week with it.\", \"files\": [],"
+						+ " \"attachSessionLog\": false}"));
 			default:
 				return Reply.text("I commented on issue #1.");
 		}

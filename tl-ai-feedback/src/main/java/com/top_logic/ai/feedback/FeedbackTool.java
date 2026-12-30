@@ -83,13 +83,19 @@ public class FeedbackTool {
 
 	private static final String NOT_SHOWN = "Nothing was sent: the user was not shown what this call sends.";
 
+	private static final String NOTHING_FOUND = "No issues found.";
+
+	private static final String SINGLE_WORDS = "The issue tracker may have searched for the words next to each other. "
+		+ "Search for one word at a time before you conclude that there is no such issue.";
+
 	private static final String TITLE_DESCRIPTION = "The title: one line, naming the problem or wish itself.";
 
 	private static final String TEXT_DESCRIPTION = "The complete text in the language of the user, as plain "
 		+ "sentences. It is sent exactly as written here; a line naming the user is added.";
 
 	private static final String FILES_DESCRIPTION =
-		"TIDs of files the user attached to this chat, e.g. a screenshot. Only files of this chat are possible.";
+		"TIDs of files the user attached to this chat, e.g. a screenshot. Only files of this chat are possible. A file "
+			+ "is sent only if it is listed here; naming it in the text attaches nothing. An empty list for none.";
 
 	private static final String LOG_DESCRIPTION = "Whether to attach the log of this chat. It contains the whole "
 		+ "conversation and all tool results, possibly confidential: true only if the user agreed to exactly this.";
@@ -139,7 +145,8 @@ public class FeedbackTool {
 		marking = AnswerMarking.TOOL,
 		unavailable = "unavailable")
 	public ToolResult searchIssues(
-			@P("One or two words that title or text of the issue contain.") String text,
+			@P("What title or text of the issue contain: one word, or words that stand next to each other. Many issue "
+				+ "trackers do not find words that stand apart.") String text,
 			@P(value = "Only issues in this state: OPEN or CLOSED. Omit for both.", required = false) IssueState state,
 			@P(value = "The page of the result, starting with 1.", required = false) Integer page,
 			ToolExecutionContext context) {
@@ -155,7 +162,8 @@ public class FeedbackTool {
 			List<Issue> found = issues.search(text.strip(), state, page == null ? 1 : Math.max(1, page.intValue()),
 				SEARCH_LIMIT);
 			if (found.isEmpty()) {
-				return ToolResult.of("No issues found.");
+				return ToolResult.of(NOTHING_FOUND
+					+ (text.strip().contains(" ") ? " " + SINGLE_WORDS : ""));
 			}
 			String more = found.size() < SEARCH_LIMIT ? "" : "\nThere may be more on the next page.";
 			return ToolResult.of(UntrustedEnvelope.ISSUES.wrap(issues.name(),
@@ -189,8 +197,8 @@ public class FeedbackTool {
 			@P("One to three terms by which an existing issue on the same subject would be found.") List<String> searchTexts,
 			@P(value = "Numbers of issues found that you read and that are about another subject.",
 				required = false) List<Integer> otherSubjects,
-			@P(value = FILES_DESCRIPTION, required = false) List<AgentFile> files,
-			@P(value = LOG_DESCRIPTION, required = false) Boolean attachSessionLog,
+			@P(FILES_DESCRIPTION) List<AgentFile> files,
+			@P(LOG_DESCRIPTION) Boolean attachSessionLog,
 			ToolExecutionContext context) {
 		Submission submission = takePrepared(context);
 		String refusal = unavailable(context);
@@ -285,8 +293,8 @@ public class FeedbackTool {
 	public ToolResult commentIssue(
 			@P("The number of the issue.") int number,
 			@P(TEXT_DESCRIPTION) String text,
-			@P(value = FILES_DESCRIPTION, required = false) List<AgentFile> files,
-			@P(value = LOG_DESCRIPTION, required = false) Boolean attachSessionLog,
+			@P(FILES_DESCRIPTION) List<AgentFile> files,
+			@P(LOG_DESCRIPTION) Boolean attachSessionLog,
 			ToolExecutionContext context) {
 		Submission submission = takePrepared(context);
 		String refusal = unavailable(context);
@@ -358,10 +366,15 @@ public class FeedbackTool {
 		if (isBlank(text)) {
 			return "Give the text.";
 		}
+		if (files == null || attachSessionLog == null) {
+			// Not taken for "none": the user may have been told of a file that would be missing then.
+			return "State which files are sent (files, an empty list for none) and whether the log of the chat is "
+				+ "(attachSessionLog).";
+		}
 		if (!(context instanceof ToolContext toolContext) || reporter(toolContext) == null) {
 			return "Only a user can report something, and this run acts for none.";
 		}
-		if (attachSessionLog(attachSessionLog)) {
+		if (attachSessionLog.booleanValue()) {
 			if (session(toolContext) == null) {
 				return "This run belongs to no chat, so there is no log to attach.";
 			}
@@ -370,23 +383,20 @@ public class FeedbackTool {
 					+ "again in a turn of its own.";
 			}
 		}
-		if (files != null) {
-			if (files.size() > MAX_FILES) {
-				return "At most " + MAX_FILES + " files can be attached.";
-			}
-			for (AgentFile file : files) {
-				if (!isAttachable(file, toolContext)) {
-					return "A given file does not belong to this chat or is no longer available. Only files the user "
-						+ "attached to this chat can be sent.";
-				}
+		if (files.size() > MAX_FILES) {
+			return "At most " + MAX_FILES + " files can be attached.";
+		}
+		for (AgentFile file : files) {
+			if (!isAttachable(file, toolContext)) {
+				return "A given file does not belong to this chat or is no longer available. Only files the user "
+					+ "attached to this chat can be sent.";
 			}
 		}
 		return null;
 	}
 
 	private static String checkAttachments(IssueTracker issues, List<AgentFile> files, Boolean attachSessionLog) {
-		boolean hasFiles = files != null && !files.isEmpty();
-		if ((hasFiles || attachSessionLog(attachSessionLog)) && !issues.acceptsAttachments()) {
+		if ((!files.isEmpty() || attachSessionLog.booleanValue()) && !issues.acceptsAttachments()) {
 			return "This issue tracker accepts no attachments. Tell the user, and ask whether to send the text without "
 				+ "them.";
 		}
@@ -427,15 +437,13 @@ public class FeedbackTool {
 		Names names = new Names();
 		List<Attachment> attachments = new ArrayList<>();
 		List<ApprovalPreview.File> shown = new ArrayList<>();
-		if (files != null) {
-			for (AgentFile file : files) {
-				BinaryData copy = copy(file, names);
-				attachments.add(new Attachment(copy.getName(), copy));
-				shown.add(new ApprovalPreview.File(copy.getName(), copy.getSize(), copy.getContentType(),
-					ReadFilter.idOf(file), null));
-			}
+		for (AgentFile file : files) {
+			BinaryData copy = copy(file, names);
+			attachments.add(new Attachment(copy.getName(), copy));
+			shown.add(new ApprovalPreview.File(copy.getName(), copy.getSize(), copy.getContentType(),
+				ReadFilter.idOf(file), null));
 		}
-		if (attachSessionLog(attachSessionLog)) {
+		if (attachSessionLog.booleanValue()) {
 			for (BinaryData log : sessionLog(toolContext)) {
 				attachments.add(new Attachment(log.getName(), log));
 				shown.add(new ApprovalPreview.File(log.getName(), log.getSize(), log.getContentType(), null,
@@ -512,12 +520,17 @@ public class FeedbackTool {
 	/**
 	 * Attaches the given files.
 	 *
+	 * <p>
+	 * An answer without files says so: a run that forgot to pass a file would otherwise tell the user that
+	 * it is attached.
+	 * </p>
+	 *
 	 * @return What to add to the answer: which files are attached and which are missing. The issue
 	 *         stays, whatever happens here.
 	 */
 	private static String attach(IssueTracker issues, int number, List<Attachment> files) {
 		if (files.isEmpty()) {
-			return "";
+			return "\nNo file is attached.";
 		}
 		List<String> attached = new ArrayList<>();
 		List<String> missing = new ArrayList<>();
@@ -572,10 +585,6 @@ public class FeedbackTool {
 
 	private static String reason(TopLogicException ex) {
 		return ToolDescriptions.englishPlainText(ex.getErrorKey());
-	}
-
-	private static boolean attachSessionLog(Boolean argument) {
-		return Boolean.TRUE.equals(argument);
 	}
 
 	private static boolean isBlank(String text) {

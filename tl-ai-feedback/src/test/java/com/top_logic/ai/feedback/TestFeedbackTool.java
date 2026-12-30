@@ -272,6 +272,20 @@ public class TestFeedbackTool extends BasicTestCase {
 		assertEquals("The same call otherwise.", 1, asked("createIssue", call));
 	}
 
+	/** Without a file the answer says so: the agent may have written of one in the text and forgotten to pass it. */
+	public void testAnAnswerWithoutFilesSaysSo() {
+		AgentFile file = file(_session, "shot.png", PICTURE);
+
+		String created = call("createIssue", create());
+		String commented = call("commentIssue", comment(1));
+		String withFile = call("commentIssue",
+			with(comment(1), "files", List.of(ReadFilter.idOf(file))));
+
+		assertTrue(created, created.contains("Issue 1 was filed") && created.contains("No file is attached."));
+		assertTrue(commented, commented.contains("was written.") && commented.contains("No file is attached."));
+		assertFalse(withFile, withFile.contains("No file is attached."));
+	}
+
 	/** The issue stays, and the answer names the file and the reason. */
 	public void testAFileTheTrackerRefusesIsNamed() {
 		AgentFile small = file(_session, "small.png", PICTURE);
@@ -358,7 +372,7 @@ public class TestFeedbackTool extends BasicTestCase {
 		AgentFile file = file(_session, "shot.png", PICTURE);
 
 		String answer = call("commentIssue",
-			args("number", 1, "text", TEXT, "files", List.of(ReadFilter.idOf(file))));
+			with(comment(1), "files", List.of(ReadFilter.idOf(file))));
 
 		String issue = field(_asked.get(0), I18NConstants.PREVIEW_ISSUE);
 		assertTrue(issue, issue.startsWith("1: Known problem (") && issue.contains(_tracker.get(1).webUrl()));
@@ -370,7 +384,7 @@ public class TestFeedbackTool extends BasicTestCase {
 	}
 
 	public void testACommentOnAnUnknownIssueIsRefused() {
-		assertEquals(0, asked("commentIssue", args("number", 5, "text", TEXT)));
+		assertEquals(0, asked("commentIssue", comment(5)));
 	}
 
 	/** Text of others is marked, also where it tries to close the mark. */
@@ -388,6 +402,34 @@ public class TestFeedbackTool extends BasicTestCase {
 		String open = call("searchIssues", args("text", "export", "state", "OPEN"));
 		assertFalse(open, open.contains("Export old"));
 		assertEquals("Nobody is asked.", 0, _asked.size());
+	}
+
+	/** What a call does not state is not taken for "none": nobody is asked, and nothing is sent. */
+	public void testFilesAndLogMustBeStated() {
+		_tracker.create("Other", "Text.", List.of());
+		for (String argument : List.of("files", "attachSessionLog")) {
+			Map<String, Object> create = create();
+			create.remove(argument);
+			assertEquals(argument, 0, asked("createIssue", create));
+
+			Map<String, Object> comment = comment(1);
+			comment.remove(argument);
+			assertEquals(argument, 0, asked("commentIssue", comment));
+			String answer = call("commentIssue", comment);
+			assertTrue(answer, answer.contains("State which files are sent"));
+		}
+		assertEquals("The complete calls.", 1, asked("createIssue", create()));
+		assertEquals(1, asked("commentIssue", comment(1)));
+	}
+
+	/** Several words may be missed because they stand apart in the issue: the answer names the way out. */
+	public void testNothingFoundForSeveralWords() {
+		String several = call("searchIssues", args("text", "loses export"));
+		assertTrue(several, several.contains("No issues found.") && several.contains("one word at a time"));
+
+		String one = call("searchIssues", args("text", " missing "));
+		assertTrue(one, one.contains("No issues found."));
+		assertFalse(one, one.contains("one word at a time"));
 	}
 
 	/** What the server answered is text of others as well. */
@@ -419,7 +461,12 @@ public class TestFeedbackTool extends BasicTestCase {
 	}
 
 	private static Map<String, Object> create() {
-		return args("title", TITLE, "text", TEXT, "searchTexts", List.of("export"));
+		return args("title", TITLE, "text", TEXT, "searchTexts", List.of("export"), "files", List.of(),
+			"attachSessionLog", false);
+	}
+
+	private static Map<String, Object> comment(int number) {
+		return args("number", number, "text", TEXT, "files", List.of(), "attachSessionLog", false);
 	}
 
 	private static Map<String, Object> args(Object... keysAndValues) {

@@ -7,6 +7,8 @@ package com.top_logic.ai.eval;
 
 import static junit.framework.Assert.*;
 
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.time.LocalDateTime;
@@ -64,7 +66,8 @@ final class EvalSelection {
 	}
 
 	/**
-	 * Writes the rows to a file and prints them, and fails if none of them measured anything.
+	 * Writes the rows to a file and prints them, and fails if none of them measured anything. The
+	 * transcript of each run is written to a file of its own, into a directory next to the rows.
 	 *
 	 * @param name
 	 *        Start of the name of the file.
@@ -74,6 +77,9 @@ final class EvalSelection {
 		EvalCsv.write(csv, rows);
 		System.out.println();
 		System.out.println("Eval rows written to " + csv.toAbsolutePath());
+		System.out.println();
+		Path transcripts = writeTranscripts(csv, rows);
+		System.out.println("Transcripts written to " + transcripts.toAbsolutePath());
 		System.out.println();
 		System.out.println(EvalReport.render(rows));
 		for (RunRecord row : rows) {
@@ -87,6 +93,21 @@ final class EvalSelection {
 		assertTrue("No arm could be started, so this measured nothing. Reasons: "
 			+ rows.stream().filter(r -> !r.outcome().ran()).map(RunRecord::error).distinct().toList(),
 			rows.stream().anyMatch(r -> r.outcome().ran()));
+	}
+
+	/** Writes the conversation of every run that has one, to a directory named like the file of the rows. */
+	private static Path writeTranscripts(Path csv, List<RunRecord> rows) throws IOException {
+		String name = csv.getFileName().toString();
+		int end = name.lastIndexOf('.');
+		Path directory = csv.resolveSibling((end < 0 ? name : name.substring(0, end)) + "-transcripts");
+		Files.createDirectories(directory);
+		for (RunRecord row : rows) {
+			if (!row.transcript().isEmpty()) {
+				Files.writeString(directory.resolve(row.scenarioId() + "-" + row.arm() + "-" + row.repeat() + ".json"),
+					row.transcript());
+			}
+		}
+		return directory;
 	}
 
 	private static Path outputFile(String name) {

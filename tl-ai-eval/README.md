@@ -19,7 +19,7 @@ Issue: [#433](https://git.top-logic.com/TopLogic/tl-ai/issues/433).
 | Scenario model (`<eval>`, `<arm>`, `<scenario>`, `<kb-query>`, `<tool-sequence>`, `<presented>`, `<citations>`, `<judge>`) | `EvalConfig`, `EvalScenario`, `Expectation` and its five kinds |
 | The judge model of a `<judge>`, and what a run answered | `Judge`, `RunAnswer` |
 | Loading and checking a scenario file | `EvalConfigs` |
-| One run of one scenario on one arm | `EvalRunner`, `RunObservation` |
+| One run of one scenario on one arm | `EvalRunner`, `RunObservation`, `ScenarioUser` (the messages and answers of the user) |
 | The whole matrix | `EvalMatrix`, `EvalFixture` |
 | Deciding whether it worked | `Graders`, `Verdict`, `RunRecord` |
 | Output | `EvalCsv` (raw), `EvalReport` (aggregate) |
@@ -265,7 +265,10 @@ mvn -pl tl-ai-eval test -DskipTests=false -Dtl.ai.feedback.e2e=true -Dtest=com.t
 ```
 
 `-Dtl.ai.feedback.scenarios=id,id` runs some of them, `-Dtl.ai.feedback.repeats=1` each only once. The
-CSV lands in `target/eval/feedback-<timestamp>.csv`, and every verdict is printed with its detail.
+CSV lands in `target/eval/feedback-<timestamp>.csv`, and every verdict is printed with its detail. The
+conversations with all tool calls and their results are in the directory
+`target/eval/feedback-<timestamp>-transcripts`, one JSON file per run; read them before you blame the
+model or the skill. `TestResearchEval` writes them the same way.
 `TestFeedbackPlumbing` runs all eight in every build on a scripted model that does what the oracles
 say, and with the mistakes the expectations exist for.
 
@@ -273,12 +276,21 @@ A scenario describes such a conversation with
 
 - `<follow-ups>`: what the user writes after each answer. The texts are fixed, so each must fit whatever
   the agent answered. The expectations are decided after the last answer.
+- `<replies>`: what the user answers when the agent asks while it works (`askUser`), e.g.
+  `<reply to="calendar" text="Yes, please."/>`. The first reply whose pattern `to` matches the question or
+  its options is given, as often as it matches; without `to`, it is for every question.
 - `<files>`: files of the web application attached to the first message.
 - `confirm`: what the person does with a tool call that asks. `approve` confirms every call; `reject`
   declines the calls that [ask every time](../tl-ai-core/src/main/java/META-INF/tl-docs/ai/security/tool-authorization.md)
   and confirms the others. With `none`, the default, nobody is there to ask, and the tools that need a
   person are not offered.
-- `<answer contains="..." lacks="...">`: regular expressions on the text of all answers together.
+- `<answer contains="..." lacks="...">`: regular expressions on the text of all answers and questions of
+  the agent together.
+
+**A question of the agent never waits for a person**, in no scenario and also not when a subagent asks.
+Without a reply for it, the user answers with the next follow-up, which is then not sent again as a
+message: to the user it makes no difference whether the agent asks in its answer or with a card. If there
+is no follow-up left either, the run is stopped at once, and `run-completed` fails with the question.
 
 ---
 
@@ -307,8 +319,6 @@ Follow-ups, each of which changes what the report can say:
 - **Cost in currency.** The price catalogue is already fetched and parsed (`ModelInfo.cost()`), and
   nothing in the codebase reads it. Tokens × price, including the cache prices and the prompt-size tiers,
   with "no price known" as a first-class outcome rather than zero.
-- **An `askUser` responder.** An unattended run that reaches `askUser` blocks until the interaction
-  timeout. No scenario here triggers it; one that did would need a watcher answering from a script.
 - **Resetting a live application.** The fixture here is a fresh H2 knowledge base per suite, reseeded
   before every single run. Doing the same against a running application is a separate problem, and
   the demo's `reset.tlscript` is what exists today.

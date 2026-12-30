@@ -98,7 +98,7 @@ mvn test -DskipTests=false -pl tl-ai-eval -Dtl.ai.feedback.e2e=true \
     -Dtest=com.top_logic.ai.eval.TestFeedbackEval
 ```
 
-A conversation that fails is in the report and does not fail the test. `TestFeedbackPlumbing` runs all eight in every build on a scripted model, together with the mistakes the expectations exist for. The scenario elements they use - `<follow-ups>`, `<files>`, `confirm` and `<answer>` - are described in `tl-ai-eval/README.md`.
+A conversation that fails is in the report and does not fail the test. `TestFeedbackPlumbing` runs all eight in every build on a scripted model, together with the mistakes the expectations exist for. The scenario elements they use - `<follow-ups>`, `<replies>`, `<files>`, `confirm` and `<answer>` -, what happens with a question the agent asks while it works, and where the transcripts are written are described in `tl-ai-eval/README.md`.
 
 ## The security test bed
 

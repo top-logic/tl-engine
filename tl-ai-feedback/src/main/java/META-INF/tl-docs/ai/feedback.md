@@ -65,8 +65,8 @@ The skill `tl-feedback` belongs to `TL_SingleAgent`. An agent of the application
 
 ## Files and the log of the chat
 
-- Only files of the running chat are attached that the user may read, at most ten.
-- `attachSessionLog` attaches the log of the chat as HTML for reading and as JSON with everything recorded, including the runs of subagents and the results of tools. It is read with the rights of the user: without the right to read the turns of a run (`tl.ai.execution:AgentExecution#transcriptHtml`), that run is missing. The card says what the log contains, and the skill asks for consent first.
+- Only files of the running chat are attached that the user may read, at most ten. A call has to state both the files and whether the log is sent, also if there are none: a file the agent only mentions in the text would otherwise be missing unnoticed. The answer of the tool names what is attached.
+- `attachSessionLog` attaches the log of the chat as HTML for reading and as JSON with everything recorded, including the runs of subagents and the results of tools. It is read with the rights of the user: without the right to read the turns of a run (`tl.ai.execution:AgentExecution#transcriptHtml`), that run is missing. The card says what the log contains. If answers or tool calls of the agent are part of the problem, the skill asks for consent before the issue is filed.
 - If a file cannot be attached, the issue stays and the answer names the file and the reason. If the issue tracker did not confirm a file, the agent asks the user to look at the issue instead of sending it again.
 - A kind of issue tracker without attachments (GitHub) refuses the call before the user is asked; the agent offers to send the text alone.
 

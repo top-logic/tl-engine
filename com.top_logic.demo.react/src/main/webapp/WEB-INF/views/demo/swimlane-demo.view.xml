@@ -101,6 +101,10 @@
 					input="ticket"
 					with-inset="true"
 				>
+					<noModelMessage>
+						<en>Select a single ticket to edit it.</en>
+						<de>Wählen Sie ein einzelnes Ticket, um es zu bearbeiten.</de>
+					</noModelMessage>
 					<field attribute="name"/>
 					<field attribute="status"/>
 					<field attribute="category"/>

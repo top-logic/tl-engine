@@ -138,6 +138,13 @@ public class ReactAdaptiveDetailControl extends ReactControl implements ChildRev
 	 */
 	private static final String PARKED = "parked";
 
+	/**
+	 * Whether the detail replaces the selector instead of standing beside or above it: the selector
+	 * then leaves choosing an entry to Enter, Space and a click, and its arrow keys only move the
+	 * cursor.
+	 */
+	public static final String REPLACING = "replacing";
+
 	private static final String BREADCRUMB = "breadcrumb";
 
 	/**
@@ -584,6 +591,7 @@ public class ReactAdaptiveDetailControl extends ReactControl implements ChildRev
 		putState(CONTENT, built);
 		putState(PARKED, parked);
 		putState(OVERLAY, drawer);
+		putStateIfChanged(REPLACING, Boolean.valueOf(compact));
 		updateNames();
 		updateBarCommands();
 		commitUpdate(token);

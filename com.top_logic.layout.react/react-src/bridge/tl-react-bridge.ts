@@ -1294,7 +1294,7 @@ const EscapeToClose: React.FC<{ onClose: () => void }> = ({ onClose }) => {
  *        {@code restoreTo} picks the element that gets the focus on deactivation instead of the
  *        previously focused one; it is called when the surface closes, so it can depend on how it was
  *        closed (a menu closed with Escape answers its trigger), and answering {@code null} keeps the
- *        previously focused element. {@code fallback} picks the element that gets a lost focus when
+ *        previously focused element; one drawn anew meanwhile is found by its ID. {@code fallback} picks the element that gets a lost focus when
  *        the previously focused one has left the page, or nothing had the focus.
  *        <p>While another modal surface covers the element the focus returns to - the question a
  *        command asked before it closed this surface - the return waits until that one is closed.</p>
@@ -1364,8 +1364,12 @@ function useFocusTrap(
       }
       const redirect = restoreToRef.current?.();
       const target = redirect && redirect.isConnected ? redirect : previous;
-      const available = () => target && target.isConnected && target !== document.body
-        && typeof target.focus === 'function' ? target : null;
+      const available = () => {
+        // A control the page has drawn anew meanwhile - a list exchanged for another presentation - keeps its ID.
+        const current = target && !target.isConnected && target.id ? document.getElementById(target.id) : target;
+        return current && current.isConnected && current !== document.body
+          && typeof current.focus === 'function' ? current : null;
+      };
       const now = available();
       if (now && !isBehindTrap(now)) {
         now.focus();

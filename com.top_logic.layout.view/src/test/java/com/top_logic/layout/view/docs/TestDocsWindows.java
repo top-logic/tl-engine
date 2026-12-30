@@ -35,6 +35,7 @@ import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.dnd.DraggedObject;
 import com.top_logic.layout.react.control.html.FollowLinkArguments;
 import com.top_logic.layout.react.control.html.ReactHtmlControl;
+import com.top_logic.layout.react.control.tree.ActivateNodeArguments;
 import com.top_logic.layout.react.control.tree.ExpandNodeArguments;
 import com.top_logic.layout.react.control.tree.ReactTreeControl;
 import com.top_logic.layout.react.control.tree.SelectNodeArguments;
@@ -46,6 +47,7 @@ import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.ViewLoader;
 import com.top_logic.layout.view.channel.ChannelRef;
 import com.top_logic.layout.view.channel.ViewChannel;
+import com.top_logic.layout.view.element.ReactAdaptiveDetailControl;
 import com.top_logic.layout.view.command.CommandCliqueService;
 import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.layout.responsive.DisplayClass;
@@ -565,6 +567,31 @@ public class TestDocsWindows extends AbstractModelAccessTest {
 		assertEquals("a~b", pageName());
 		assertEquals(List.of("3 Tilde"), marked());
 		assertEquals(url, _routeManager.currentUrl());
+	}
+
+	/**
+	 * Where a page replaces the contents, the contents say so to the client, whose arrow keys then
+	 * only move the cursor; where both are visible, the selection follows the cursor. Moving the
+	 * cursor opens no page and keeps the contents.
+	 */
+	public void testArrowKeysOpenNoPageOnNarrowScreen() throws Exception {
+		open(HELP_VIEW, "");
+		assertEquals(Boolean.FALSE, detailState().get(ReactAdaptiveDetailControl.REPLACING));
+
+		_display.setDisplayClass(DisplayClass.COMPACT);
+		assertEquals(Boolean.TRUE, detailState().get(ReactAdaptiveDetailControl.REPLACING));
+		moveCursor(SETTINGS);
+		assertNull(value(DOC));
+		assertEquals(SETTINGS, cursor());
+		assertEquals("", _routeManager.currentUrl());
+
+		tree().executeClientCommand(ReactTreeControl.ACTIVATE_COMMAND,
+			Map.of(ActivateNodeArguments.NODE_ID, nodeId(SETTINGS)));
+		assertEquals("settings", pageName());
+	}
+
+	private Map<?, ?> detailState() throws Exception {
+		return (Map<?, ?>) JSON.fromString(find(_window, ReactAdaptiveDetailControl.class).stateAsJSON());
 	}
 
 	/**

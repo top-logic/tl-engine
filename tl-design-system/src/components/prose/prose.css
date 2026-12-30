@@ -78,6 +78,15 @@
   border-collapse: collapse;
 }
 
+/* Eine Tabelle, breiter als der Text, rollt in sich, wie ein Code-Block: der Text daneben bleibt stehen. Die
+   Schreibfläche ordnet ihre Tabellen selbst (rich-text.css). */
+.tl-prose:not([contenteditable]) table {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
 .tl-prose th,
 .tl-prose td {
   border: var(--tl-border-width-sm) solid var(--tl-border-separator);

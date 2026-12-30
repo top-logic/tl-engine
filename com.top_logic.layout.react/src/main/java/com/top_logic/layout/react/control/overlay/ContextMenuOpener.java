@@ -17,12 +17,14 @@ import java.util.function.Supplier;
 
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.ReactImages;
+import com.top_logic.layout.react.control.CommandErrors;
 import com.top_logic.layout.react.control.button.CommandModel;
 import com.top_logic.layout.react.control.button.CommandTrigger;
 import com.top_logic.layout.react.control.overlay.ReactMenuControl.MenuEntry;
 import com.top_logic.layout.react.control.upload.FileChooserDisplay;
 import com.top_logic.layout.react.control.upload.FileRequest;
 import com.top_logic.layout.react.state.MenuState.EntryType;
+import com.top_logic.tool.execution.ExecutableState;
 
 /**
  * Composes a single context menu from multiple {@link ContextMenuContribution}s and dispatches
@@ -34,8 +36,10 @@ import com.top_logic.layout.react.state.MenuState.EntryType;
  * {@link ContextMenuContribution#visibleCommands()}. Items are ordered by contribution index,
  * separated by a {@link MenuEntry#separator() separator} between contributions and between cliques
  * within a contribution; a contribution carrying a {@link ContextMenuContribution#label() label}
- * opens with a {@link MenuEntry#header(String) header} naming its entries. Wire item IDs are
- * {@code "<contributionIndex>:<commandName>"} so names may collide across contributions. A command
+ * opens with a {@link MenuEntry#header(String) header} naming its entries. The ID of an item is
+ * {@code "<contributionIndex>:<commandIndex>"}, the index counting all
+ * {@link ContextMenuContribution#commands() commands} of the contribution, so an ID names the same
+ * command as long as the menu is open, whichever entries come and go. A command
  * that is {@link CommandModel#isActive() active} yields an entry marked as the alternative in
  * force. An entry carries the {@link CommandModel#getTooltip() tooltip} of its command, which for a
  * disabled command is the reason it is disabled.
@@ -62,6 +66,13 @@ import com.top_logic.layout.react.state.MenuState.EntryType;
  * the command ran and shows them through {@link MenuRenderer#update(List)}, so that the choice in
  * force follows. A command that closes the menu itself, or whose effect reloads the page, ends the
  * menu as any other.
+ * </p>
+ *
+ * <p>
+ * An open menu follows its commands: when one reports a
+ * {@link CommandModel#addStateChangeListener(Runnable) change of its state}, the entries are composed
+ * anew, and the menu closes when no command is visible any more. Choosing an entry whose command has
+ * vanished meanwhile is refused with a message.
  * </p>
  *
  * <p>
@@ -153,9 +164,16 @@ public class ContextMenuOpener {
 
 	private List<Targeted> _active = List.of();
 
-	private List<List<CommandModel>> _activeCommands = List.of();
-
 	private List<MenuEntry> _activeItems = List.of();
+
+	/** The listener at the commands of the menu currently shown, see {@link #refresh()}. */
+	private final Runnable _commandListener = this::refresh;
+
+	/**
+	 * Whether the targets of a menu are being published: the changes this makes to the commands are part
+	 * of composing that menu.
+	 */
+	private boolean _publishing;
 
 	private Supplier<ReactContext> _contextSupplier;
 
@@ -228,13 +246,13 @@ public class ContextMenuOpener {
 	 * @see #open(int, int, List, Runnable)
 	 */
 	public boolean open(int x, int y, List<Targeted> contributions, Supplier<MenuEntry> header, Runnable closed) {
-		Assembly menu = assemble(currentReactContext(), contributions, header);
+		List<MenuEntry> menu = publishAndAssemble(contributions, header);
 		if (menu == null) {
 			return false;
 		}
 		activate(contributions, header, menu, closed);
 		_place = new Place(null, x, y);
-		_renderer.show(x, y, menu.items(), this::handleSelect, this::handleClose);
+		_renderer.show(x, y, menu, this::handleSelect, this::handleClose);
 		return true;
 	}
 
@@ -270,13 +288,13 @@ public class ContextMenuOpener {
 	 * @see #open(String, List, Runnable)
 	 */
 	public boolean open(String anchorId, List<Targeted> contributions, Supplier<MenuEntry> header, Runnable closed) {
-		Assembly menu = assemble(currentReactContext(), contributions, header);
+		List<MenuEntry> menu = publishAndAssemble(contributions, header);
 		if (menu == null) {
 			return false;
 		}
 		activate(contributions, header, menu, closed);
 		_place = new Place(anchorId, 0, 0);
-		_renderer.show(anchorId, menu.items(), this::handleSelect, this::handleClose);
+		_renderer.show(anchorId, menu, this::handleSelect, this::handleClose);
 		return true;
 	}
 
@@ -342,26 +360,20 @@ public class ContextMenuOpener {
 	}
 
 	/**
-	 * The entries of a composed menu, together with the commands they stand for.
-	 *
-	 * @param items
-	 *        The entries to display.
-	 * @param commands
-	 *        Per contribution, the commands in the order their entries' IDs address them.
+	 * Publishes the targets and composes the entries of the menu, or returns {@code null} if no
+	 * contribution offers a visible command.
 	 */
-	private record Assembly(List<MenuEntry> items, List<List<CommandModel>> commands) {
-		// record
+	private List<MenuEntry> publishAndAssemble(List<Targeted> contributions, Supplier<MenuEntry> header) {
+		publishTargets(contributions);
+		return assemble(currentReactContext(), contributions, header);
 	}
 
 	/**
-	 * Publishes the targets and composes the menu, or returns {@code null} if no contribution
-	 * offers a visible command.
+	 * Composes the entries of the menu from the current state of the commands, or returns
+	 * {@code null} if no contribution offers a visible command.
 	 */
-	private static Assembly assemble(ReactContext context, List<Targeted> contributions, Supplier<MenuEntry> header) {
-		for (Targeted t : contributions) {
-			t.contribution().setTarget().accept(t.target());
-		}
-
+	private static List<MenuEntry> assemble(ReactContext context, List<Targeted> contributions,
+			Supplier<MenuEntry> header) {
 		List<List<CommandModel>> perContributionCommands = new ArrayList<>();
 		Map<MenuPage, Integer> contributionsOfPage = new IdentityHashMap<>();
 		for (Targeted t : contributions) {
@@ -421,7 +433,7 @@ public class ContextMenuOpener {
 			if (heading) {
 				items.add(onPage(MenuEntry.header(label), currentId));
 			}
-			appendCliqued(context, items, i, sorted, currentId);
+			appendCliqued(context, items, i, contribution.commands(), sorted, currentId);
 			anything = true;
 		}
 		if (!anything) {
@@ -441,7 +453,7 @@ public class ContextMenuOpener {
 			items.add(0, head);
 			items.add(1, MenuEntry.separator());
 		}
-		return new Assembly(items, perContributionCommands);
+		return items;
 	}
 
 	/**
@@ -470,14 +482,44 @@ public class ContextMenuOpener {
 	 * opening that shows nothing leaves the open menu - and its trigger's expanded state - alone.
 	 * </p>
 	 */
-	private void activate(List<Targeted> contributions, Supplier<MenuEntry> header, Assembly menu,
+	private void activate(List<Targeted> contributions, Supplier<MenuEntry> header, List<MenuEntry> menu,
 			Runnable closed) {
+		unobserveCommands();
 		notifyClosed();
 		_active = List.copyOf(contributions);
 		_header = header;
-		_activeCommands = menu.commands();
-		_activeItems = menu.items();
+		_activeItems = menu;
 		_closed = closed;
+		for (Targeted t : _active) {
+			for (CommandModel command : t.contribution().commands()) {
+				command.addStateChangeListener(_commandListener);
+			}
+		}
+	}
+
+	private void unobserveCommands() {
+		for (Targeted t : _active) {
+			for (CommandModel command : t.contribution().commands()) {
+				command.removeStateChangeListener(_commandListener);
+			}
+		}
+	}
+
+	/**
+	 * Shows the current state of the commands in the open menu, and closes it when none is visible any
+	 * more.
+	 */
+	private void refresh() {
+		if (_publishing || _active.isEmpty()) {
+			return;
+		}
+		List<MenuEntry> menu = assemble(currentReactContext(), _active, _header);
+		if (menu == null) {
+			close();
+		} else if (!menu.equals(_activeItems)) {
+			_activeItems = menu;
+			_renderer.update(menu);
+		}
 	}
 
 	/**
@@ -492,7 +534,7 @@ public class ContextMenuOpener {
 	}
 
 	private static void appendCliqued(ReactContext context, List<MenuEntry> out, int contributionIndex,
-			List<CommandModel> sorted, String pageId) {
+			List<CommandModel> all, List<CommandModel> sorted, String pageId) {
 		String currentClique = null;
 		boolean first = true;
 		for (int j = 0; j < sorted.size(); j++) {
@@ -502,7 +544,7 @@ public class ContextMenuOpener {
 				out.add(onPage(MenuEntry.separator(), pageId));
 			}
 			MenuEntry entry = MenuEntry.item(
-				contributionIndex + ":" + j,
+				contributionIndex + ":" + all.indexOf(cmd),
 				cmd.getLabel(),
 				ReactImages.encode(context, cmd.getImage()),
 				cmd.getExecutableState(),
@@ -532,19 +574,24 @@ public class ContextMenuOpener {
 		int colon = itemId.indexOf(':');
 		int contributionIdx = Integer.parseInt(itemId.substring(0, colon));
 		int commandIdx = Integer.parseInt(itemId.substring(colon + 1));
-		List<CommandModel> commands = _activeCommands.get(contributionIdx);
+		// The menu may have been closed or replaced since the client displayed the entry.
+		List<CommandModel> commands =
+			contributionIdx < _active.size() ? _active.get(contributionIdx).contribution().commands() : List.of();
 		CommandModel cmd = commandIdx < commands.size() ? commands.get(commandIdx) : null;
+		if (cmd == null || !cmd.isVisible()) {
+			close();
+			throw CommandErrors.notExecutable(ExecutableState.NOT_EXEC_HIDDEN);
+		}
 
-		if (cmd != null && keepsMenuOpen(itemId)) {
+		if (keepsMenuOpen(itemId)) {
 			// A choice on a page and a switch leave the menu open, showing the new state.
 			execute(cmd, _active.get(contributionIdx), _place);
-			Assembly menu = assemble(currentReactContext(), _active, _header);
+			List<MenuEntry> menu = publishAndAssemble(_active, _header);
 			if (menu == null) {
 				close();
 			} else {
-				_activeCommands = menu.commands();
-				_activeItems = menu.items();
-				_renderer.update(menu.items());
+				_activeItems = menu;
+				_renderer.update(menu);
 			}
 			return;
 		}
@@ -552,11 +599,6 @@ public class ContextMenuOpener {
 		// Closing the menu is part of dispatching the selection, so it happens before the command
 		// runs. Otherwise a command that itself opens a menu (e.g. to choose among element types)
 		// would have that menu closed again right after opening it.
-		if (cmd == null) {
-			// A selection from a menu that has been replaced in the meantime.
-			close();
-			return;
-		}
 		Targeted chosen = _active.get(contributionIdx);
 		Place place = _place;
 		_dispatching = true;
@@ -613,8 +655,18 @@ public class ContextMenuOpener {
 	 * Publishes the targets of the menu currently shown.
 	 */
 	private void publishTargets() {
-		for (Targeted t : _active) {
-			t.contribution().setTarget().accept(t.target());
+		publishTargets(_active);
+	}
+
+	private void publishTargets(List<Targeted> contributions) {
+		boolean before = _publishing;
+		_publishing = true;
+		try {
+			for (Targeted t : contributions) {
+				t.contribution().setTarget().accept(t.target());
+			}
+		} finally {
+			_publishing = before;
 		}
 	}
 
@@ -629,17 +681,13 @@ public class ContextMenuOpener {
 
 	private void close() {
 		_renderer.hide();
-		_active = List.of();
-		_header = null;
-		_activeCommands = List.of();
-		_activeItems = List.of();
-		notifyClosed();
+		handleClose();
 	}
 
 	private void handleClose() {
+		unobserveCommands();
 		_active = List.of();
 		_header = null;
-		_activeCommands = List.of();
 		_activeItems = List.of();
 		notifyClosed();
 	}

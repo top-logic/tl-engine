@@ -102,6 +102,34 @@ export function useRovingMenu(
   return { onKeyDown };
 }
 
+/**
+ * Keeps the keyboard in an open menu whose entries change: when the entry with the focus vanishes, the first entry
+ * that can be chosen takes the focus. Without it the focus falls to the document body, where the arrows reach the
+ * menu no more. Call it after the hook that moves the focus into the menu when it opens.
+ */
+export function useMenuFocusKept(ref: React.RefObject<HTMLElement | null>, open: boolean): void {
+  const had = useRef(false);
+  useEffect(() => {
+    const menu = ref.current;
+    if (!open || !menu) return undefined;
+    had.current = menu.contains(document.activeElement);
+    const onFocusIn = () => { had.current = true; };
+    menu.addEventListener('focusin', onFocusIn);
+    return () => {
+      menu.removeEventListener('focusin', onFocusIn);
+      had.current = false;
+    };
+  }, [ref, open]);
+  // After every rendering: the entries are the children of the menu, whatever renders them.
+  useEffect(() => {
+    const active = document.activeElement;
+    if (!open || !had.current || (active && active !== document.body)) return;
+    const first = ref.current?.querySelector<HTMLElement>(ITEM);
+    first?.setAttribute('tabindex', '0');
+    first?.focus();
+  });
+}
+
 export interface MenuProps {
   open: boolean;
   anchor: PopoverAnchor | null;
@@ -128,6 +156,7 @@ export interface MenuProps {
 export const Menu: React.FC<MenuProps> = ({ open, anchor, onClose, placement, id, className, style: extraStyle, onKeyDown: onOwnKeyDown, layoutKey, children }) => {
   const { surfaceRef, setRefs, style } = usePopupSurface({ open, anchor, placement, onClose, initialFocus: 'first', layoutKey });
   const roving = useRovingMenu(surfaceRef, open);
+  useMenuFocusKept(surfaceRef, open);
 
   if (!open) return null;
   return createPortal(

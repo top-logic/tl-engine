@@ -36,7 +36,7 @@ die Tokens.
 | `collapse` | Toggle, Pfeil links an einem aufgeklappten Knoten |
 | `select` | Klick auf einen Knoten, Leertaste am Cursor, Cursorbewegung bei `single` (bei `multi` mit Umschalt); die Leertaste nicht an einem gesperrten Knoten, dort lässt der Server bei einem Klick die Auswahl stehen |
 | `activate` | Doppelklick, Enter; nicht an einem gesperrten Knoten |
-| `moveCursor` | Cursorbewegung bei `multi` ohne Umschalt, die nichts auswählt; meldet dem Server den Cursorknoten (`node`) |
+| `moveCursor` | Cursorbewegung, die nichts auswählt: bei `multi` ohne Umschalt, und wo das Gewählte den Baum ersetzt; meldet dem Server den Cursorknoten (`node`) |
 | `contextMenu` | Rechtsklick auf einen Knoten, `Shift+F10` und Kontextmenü-Taste am Cursor; nur wenn der Baum ein eigenes Kontextmenü hat (`ownContextMenu`) oder ein umgebendes den Knoten erfährt (`reportsContextMenu`), sonst öffnet das Menü des Browsers |
 | `dragOver` | Ziehen über einen Knoten |
 | `drop` | Ablegen auf, vor oder hinter einem Knoten |
@@ -55,6 +55,10 @@ Der Baum `tl-tree` ist fokussierbar (`tabindex="0"`) und hält den Fokus; der Cu
 | `Home` / `End` | erster bzw. letzter Knoten |
 | `Enter` | öffnet den Cursorknoten (`activate`); an einem gesperrten nichts |
 | `Space` | wählt den Cursorknoten; an einem gesperrten nichts |
+
+Bei `single` folgt die Auswahl dem Cursor, solange Baum und Detail beide zu sehen sind. Wo das Gewählte an die Stelle des
+Baums tritt (`useChoiceReplacesSelector`: `tl-adaptive-detail` kompakt, ein Rahmen von `tl-tile-stack`), bewegen die Tasten
+nur den Cursor (`moveCursor`); `Enter`, `Space` und ein Klick wählen.
 
 ## Semantik
 

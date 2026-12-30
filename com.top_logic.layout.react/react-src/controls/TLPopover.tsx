@@ -1,5 +1,5 @@
 import {
-  React, useTLState, useTLCommand, TLChild, FillBarrier, createPortal, rootClassName, usePart, useButtonDefaults, ButtonDefaults,
+  React, useTLState, useTLCommand, TLChild, FillBarrier, ChoiceReplacesSelector, createPortal, rootClassName, usePart, useButtonDefaults, ButtonDefaults,
   usePopover, useMergeRefs, useCloseOnOutsidePress, pressClosedSurface, useStandaloneKeyboardScope, useFocusTrap,
   anchoredOverlayProps, ANCHORED_OVERLAY_ATTR, firstFocusable,
 } from 'tl-react-bridge';
@@ -231,9 +231,11 @@ const TLPopover: React.FC<TLCellProps> = ({ controlId }) => {
         >
           {/* A popover stands on its own: neither the table row nor the compact toolbar it opens from shapes its buttons. */}
           <ButtonDefaults small={false} iconOnly={false}>
-            <FillBarrier>
-              {state.content ? <TLChild control={state.content} /> : null}
-            </FillBarrier>
+            <ChoiceReplacesSelector value={false}>
+              <FillBarrier>
+                {state.content ? <TLChild control={state.content} /> : null}
+              </FillBarrier>
+            </ChoiceReplacesSelector>
           </ButtonDefaults>
         </div>,
         document.body

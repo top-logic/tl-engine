@@ -3682,8 +3682,9 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 * Arguments: {@link MoveSelectionArguments#getDirection()} ({@link #DIR_UP}, {@link #DIR_DOWN},
 	 * {@link #DIR_HOME}, {@link #DIR_END}, {@link #DIR_PAGE_UP}, {@link #DIR_PAGE_DOWN});
 	 * {@link MoveSelectionArguments#isExtend()} (Shift: extend the range from the anchor);
-	 * {@link MoveSelectionArguments#isMove()} (Ctrl: move the focus cursor without changing the
-	 * selection, multi only). The target index is resolved against the full row list, so it is correct
+	 * {@link MoveSelectionArguments#isMove()} (move the cursor without changing the
+	 * selection, which asks no selection listener: Ctrl in a multiple selection, and every key where choosing a
+	 * row replaces the table by what the row shows). The target index is resolved against the full row list, so it is correct
 	 * even when the target row is outside the rendered window; the window is then scrolled to include
 	 * it.
 	 * </p>
@@ -3698,10 +3699,13 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 		if (move.anchor() != _anchor.index()) {
 			_anchor = placeAt(move.anchor());
 		}
-		_selectedKeys.clear();
-		_selectedKeys.addAll(move.selection());
-
-		pushSelection(true);
+		if (args.isMove()) {
+			commitSelection();
+		} else {
+			_selectedKeys.clear();
+			_selectedKeys.addAll(move.selection());
+			pushSelection(true);
+		}
 		scrollIntoView(move.cursor());
 	}
 
@@ -3787,8 +3791,8 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 
 		int anchor = _anchor.index();
 		Set<Object> selection = new LinkedHashSet<>();
-		if (multiSelection() && move) {
-			// Ctrl: move the focus cursor only; leave the selection untouched.
+		if (move) {
+			// Move the cursor only; leave the selection untouched.
 			selection.addAll(_selectedKeys);
 		} else if (multiSelection() && extend) {
 			if (anchor < 0) {

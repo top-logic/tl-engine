@@ -1,4 +1,4 @@
-import { BACKGROUND_COMMAND, BACKGROUND_REPORT, React, isCommandKeyHeld, useTLState, useTLCommand, registerPendingFlush, unregisterPendingFlush, TLChild, useI18N, KeyboardScopeProvider, useKeyboardBinding, writeDragPayload, runningDrag, onDragEnd, afterDragImage, readDragPayload, dragKindAccepted, dragModes, DROP_MODE_ORDERED, flatZoneSplit, treeZoneSplit, dropItemAt, dropZoneAt, startPointerDrag, useFill, useFlowRegion, rootClassName, stateAttr, tokenPx, useTokenPx, useListReorder, reorderState, usePendingValue, usePopover, ThemeIcon, tooltipProps, TOOLTIP_WHEN_CLIPPED, createPortal, isEditorTarget, useFocusAfterRemove, usePart, StateBadge, ICON_SORT_ASC, ICON_SORT_DESC, ICON_FILTER, ICON_GROUP, ICON_SAVE, ICON_CONFIRM, ICON_CANCEL, ICON_TRANSFER, useDisplayClass, separatorMove, separatorStep, movedSize, isInteractiveTarget, isOperableTarget, useTableViewPreferences, isCompositionKey, scrollingAncestor, useFocusEntry } from 'tl-react-bridge';
+import { BACKGROUND_COMMAND, BACKGROUND_REPORT, React, isCommandKeyHeld, useTLState, useTLCommand, registerPendingFlush, unregisterPendingFlush, TLChild, useI18N, KeyboardScopeProvider, useKeyboardBinding, writeDragPayload, runningDrag, onDragEnd, afterDragImage, readDragPayload, dragKindAccepted, dragModes, DROP_MODE_ORDERED, flatZoneSplit, treeZoneSplit, dropItemAt, dropZoneAt, startPointerDrag, useFill, useFlowRegion, rootClassName, stateAttr, tokenPx, useTokenPx, useListReorder, reorderState, usePendingValue, usePopover, ThemeIcon, tooltipProps, TOOLTIP_WHEN_CLIPPED, createPortal, isEditorTarget, useFocusAfterRemove, usePart, StateBadge, ICON_SORT_ASC, ICON_SORT_DESC, ICON_FILTER, ICON_GROUP, ICON_SAVE, ICON_CONFIRM, ICON_CANCEL, ICON_TRANSFER, useDisplayClass, separatorMove, separatorStep, movedSize, isInteractiveTarget, isOperableTarget, useTableViewPreferences, isCompositionKey, scrollingAncestor, useFocusEntry, useChoiceReplacesSelector } from 'tl-react-bridge';
 import { ButtonDefaults, isContextMenuKey, useMenuTarget, REPORTS_CONTEXT_MENU, MENU_TARGET_STATE } from 'tl-react-bridge';
 import { FOCUSABLE_SELECTOR, editableInRow, focusTargetInRow, focusablesIn, rowCells } from './tableRowFocus';
 import type { FileDropPlace, TLCellProps, TLDropZone, TLRunningDrag } from 'tl-react-bridge';
@@ -16,7 +16,8 @@ import { FilterPresets } from './table/FilterPresets';
  * Registers the table's keyboard row-navigation bindings into the enclosing (focus-gated) scope.
  * Rendered inside the table's {@link KeyboardScopeProvider} so the bindings only fire while the
  * table has focus. Navigation is resolved on the server (see {@code moveSelection}); the client
- * only sends the direction plus the Shift (extend) / Ctrl (move-cursor-only) modifiers.
+ * only sends the direction plus the Shift (extend) / Ctrl (move-cursor-only) modifiers. Where
+ * choosing a row replaces the table by what the row shows, every key moves the cursor alone.
  */
 const TableKeyBindings: React.FC<{
   isMulti: boolean;
@@ -34,10 +35,13 @@ const TableKeyBindings: React.FC<{
   onMoveRow?: (direction: string) => void;
 }> = ({ isMulti, cursorIndex, onMove, onToggle, onSelectAll, onActivate, onExpand, onGrid, inEditor, expandable, onMoveRow }) => {
   // The names of the keys in the overview of the keyboard shortcuts; a key that does nothing of its
-  // own in this table (Shift and Ctrl in a single selection) is not listed.
+  // own in this table (Shift and Ctrl in a single selection, or where every key moves the cursor
+  // alone) is not listed.
+  const choiceReplacesTable = useChoiceReplacesSelector();
   const i18n = useI18N(TABLE_KEY_I18N);
   const name = (key: keyof typeof TABLE_KEY_I18N, when = true) => () => (when ? i18n[key] : null);
   const multi = (key: keyof typeof TABLE_KEY_I18N) => name(key, isMulti);
+  const multiMove = (key: keyof typeof TABLE_KEY_I18N) => name(key, isMulti && !choiceReplacesTable);
   // An editor in a cell - a text input, a dropdown, a checkbox, an editable text - keeps every key
   // it answers itself: the grid declines them, so the arrows move the caret or the option and Space
   // and Enter reach the editor.
@@ -45,7 +49,7 @@ const TableKeyBindings: React.FC<{
     if (inEditor()) {
       return false;
     }
-    onMove(direction, extend, cursorOnly);
+    onMove(direction, extend && !choiceReplacesTable, cursorOnly || choiceReplacesTable);
     return true;
   };
   // Right opens the cursor row of a tree or group, left closes it - as in the tree. Where there is
@@ -63,15 +67,15 @@ const TableKeyBindings: React.FC<{
   useKeyboardBinding('PageUp', () => move('pageUp', false, false), name(KEY_PAGE_UP));
   useKeyboardBinding('PageDown', () => move('pageDown', false, false), name(KEY_PAGE_DOWN));
   // Shift extends the range (multi only); in single selection it behaves like a plain move.
-  useKeyboardBinding('Shift+ArrowUp', () => move(DIR_UP, isMulti, false), multi(KEY_EXTEND));
-  useKeyboardBinding('Shift+ArrowDown', () => move(DIR_DOWN, isMulti, false), multi(KEY_EXTEND));
-  useKeyboardBinding('Shift+Home', () => move('home', isMulti, false), multi(KEY_EXTEND));
-  useKeyboardBinding('Shift+End', () => move('end', isMulti, false), multi(KEY_EXTEND));
-  useKeyboardBinding('Shift+PageUp', () => move('pageUp', isMulti, false), multi(KEY_EXTEND));
-  useKeyboardBinding('Shift+PageDown', () => move('pageDown', isMulti, false), multi(KEY_EXTEND));
+  useKeyboardBinding('Shift+ArrowUp', () => move(DIR_UP, isMulti, false), multiMove(KEY_EXTEND));
+  useKeyboardBinding('Shift+ArrowDown', () => move(DIR_DOWN, isMulti, false), multiMove(KEY_EXTEND));
+  useKeyboardBinding('Shift+Home', () => move('home', isMulti, false), multiMove(KEY_EXTEND));
+  useKeyboardBinding('Shift+End', () => move('end', isMulti, false), multiMove(KEY_EXTEND));
+  useKeyboardBinding('Shift+PageUp', () => move('pageUp', isMulti, false), multiMove(KEY_EXTEND));
+  useKeyboardBinding('Shift+PageDown', () => move('pageDown', isMulti, false), multiMove(KEY_EXTEND));
   // Ctrl moves the focus cursor without changing the selection (multi only).
-  useKeyboardBinding('Ctrl+ArrowUp', () => move(DIR_UP, false, isMulti), multi(KEY_CURSOR));
-  useKeyboardBinding('Ctrl+ArrowDown', () => move(DIR_DOWN, false, isMulti), multi(KEY_CURSOR));
+  useKeyboardBinding('Ctrl+ArrowUp', () => move(DIR_UP, false, isMulti), multiMove(KEY_CURSOR));
+  useKeyboardBinding('Ctrl+ArrowDown', () => move(DIR_DOWN, false, isMulti), multiMove(KEY_CURSOR));
   // Space toggles the cursor row - on the grid only: on a button or a checkbox in the table it is
   // that control's. Ctrl+A selects all (multi only).
   useKeyboardBinding('Space', () => { if (cursorIndex < 0 || !onGrid()) { return false; } onToggle(); return true; },
@@ -853,7 +857,10 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
   const rowCount = (state.rowCount as string) ?? '';
   /** How many rows are selected; empty while nothing is or the table selects a single row only. */
   const rowCountSelected = (state.rowCountSelected as string) ?? '';
-  const selectOnEditorFocus = (state[SELECT_ON_EDITOR_FOCUS] as boolean) ?? false;
+  // Where choosing a row replaces the table by what the row shows, neither the keys moving the cursor nor the focus of
+  // an editor choose one.
+  const choiceReplacesTable = useChoiceReplacesSelector();
+  const selectOnEditorFocus = ((state[SELECT_ON_EDITOR_FOCUS] as boolean) ?? false) && !choiceReplacesTable;
   const rowEditKeys = (state[ROW_EDIT_KEYS] as boolean) ?? false;
   const transferTargets = (state[TRANSFER_TARGETS] as number | undefined) ?? 0;
 
@@ -1907,6 +1914,10 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
       // Neighbour already editable (all-rows-editable table): native Tab flows into it.
       return;
     }
+    if (choiceReplacesTable) {
+      // Selecting the neighbour to edit it would replace the table by what the row shows.
+      return;
+    }
     if (row.index === cursorIndex) {
       e.preventDefault();
       pendingFocusRef.current = { index: targetIndex, last: !forward, reveal: true };
@@ -1920,7 +1931,7 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
     e.preventDefault();
     pendingFocusRef.current = { index: targetIndex, last: !forward, reveal: true };
     sendCommand('select', { [ARG_ROW_ID]: neighbour.id, ctrlKey: false, shiftKey: false });
-  }, [rows, totalRowCount, cursorIndex, sendCommand, rowEditKeys]);
+  }, [rows, totalRowCount, cursorIndex, sendCommand, rowEditKeys, choiceReplacesTable]);
 
   const handleCheckboxClick = React.useCallback((row: RowState) => {
     // The box is no stop of its own (tabindex -1): the keyboard stays with the grid, whose cursor

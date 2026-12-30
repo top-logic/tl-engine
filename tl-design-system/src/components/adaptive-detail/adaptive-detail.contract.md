@@ -7,6 +7,9 @@ TopLogic garantiert Navigation und Fokus, nicht das Aussehen.
 
 `content`, `parked` (die Auswahl, die kompakt hinter dem Detail erhalten bleibt), `overlay`, `breadcrumb[{depth,label}]`: die Ebenen von der ersten bis zur gezeigten. Der erste Eintrag heißt ohne
 Konfiguration „Übersicht“. Die Leiste zeigt nur die vorletzte Ebene als Link zurück; die gezeigte Ebene nennt sich selbst.
+`replacing`: Das Detail tritt an die Stelle der Auswahl (kompakt), statt neben oder über ihr zu stehen. Baum und Tabelle
+bewegen mit den Pfeiltasten dann nur den Cursor; Enter, Leertaste oder ein Klick öffnet das Detail
+(`ChoiceReplacesSelector`). Im Detail gilt das nicht mehr.
 `toolbar`: die Befehle der verdeckten Auswahl zum gezeigten Objekt; fehlt, wenn es keine gibt.
 `subject`: eine Zahl, die sich ändert, sobald die Befehle in der Leiste oder im Kopf des Drawers für ein anderes Objekt
 gelten; fehlt vor der ersten Änderung. Sie bleibt, wenn sich das Objekt selbst ändert.

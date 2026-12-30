@@ -230,15 +230,22 @@ public class TestTableLockedRows extends TestCase {
 		assertSelected("a1");
 	}
 
-	/** Moving the cursor alone onto a locked row leaves the selection. */
+	/** Moving the cursor alone onto a locked row leaves the selection, and tells no listener. */
 	public void testCursorMove() {
-		flat(SelectionMode.MULTI, "a2");
-		click(1);
+		for (SelectionMode mode : SelectionMode.values()) {
+			flat(mode, "a2");
+			click(1);
+			_notified.clear();
 
-		move(DOWN, false, true);
+			move(DOWN, false, true);
+			assertSelected("a1");
+			assertCursor(2);
 
-		assertSelected("a1");
-		assertCursor(2);
+			move(DOWN, false, true);
+			assertSelected("a1");
+			assertCursor(3);
+			assertTrue(_notified.isEmpty());
+		}
 	}
 
 	// -- Select all --

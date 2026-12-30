@@ -377,6 +377,24 @@ public class TestChangeDataTool extends BasicTestCase {
 		assertContains("does not compile", refusal);
 	}
 
+	/** The answer to a script that cannot be read names the line and the column of the error. */
+	public void testAnUnreadableScriptIsRefusedWithThePlaceOfTheError() {
+		Agent agent = agent("kept");
+
+		String script = set(agent, "x");
+		ToolResult trailing = _tool.changeData("\n" + script + ")", null, context());
+		ToolResult unknown = _tool.changeData("1 +\n  ~2", null, context());
+		ToolResult syntax = _tool.changeData("n -> n.toLowerCase()", null, context());
+
+		assertTrue(trailing.failed());
+		assertContains("line 2 column " + (script.length() + 1) + ": Unexpected content", trailing.text());
+		assertTrue(unknown.failed());
+		assertContains("line 2 column 3: ", unknown.text());
+		assertTrue(syntax.failed());
+		assertContains("line 1 column 7: ", syntax.text());
+		assertEquals("kept", agent.getDescription());
+	}
+
 	/** The tool writes, needs the script capability, and its dry run is a read. */
 	public void testTheDryRunOfTheWriteToolIsARead() {
 		Tool tool = AnnotatedTools.from(_tool).get(0);

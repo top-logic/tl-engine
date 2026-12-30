@@ -5,19 +5,14 @@
  */
 package com.top_logic.model.search.readonly;
 
-import java.io.StringReader;
-
 import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.exception.I18NRuntimeException;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.model.search.expr.SearchExpression;
+import com.top_logic.model.search.expr.config.ScriptParser;
+import com.top_logic.model.search.expr.config.ScriptSyntaxException;
 import com.top_logic.model.search.expr.config.SearchBuilder;
 import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.expr.parser.ParseException;
-import com.top_logic.model.search.expr.parser.SearchExpressionParser;
-import com.top_logic.model.search.expr.parser.SearchExpressionParserConstants;
-import com.top_logic.model.search.expr.parser.Token;
-import com.top_logic.model.search.expr.parser.TokenMgrError;
 import com.top_logic.model.search.expr.query.Args;
 import com.top_logic.model.search.expr.query.ModelReferences;
 import com.top_logic.model.search.expr.query.QueryExecutor;
@@ -122,31 +117,29 @@ public final class ReadOnlyScripts {
 	 *         When the script is not written correctly.
 	 */
 	public static Expr parse(String script) {
-		SearchExpressionParser parser = new SearchExpressionParser(new StringReader(script));
 		try {
-			Expr expr = parser.expr();
-			Token currentToken = parser.token;
-			if (currentToken.kind != SearchExpressionParserConstants.EOF) {
-				currentToken = parser.getNextToken();
-			}
-			if (currentToken.kind != SearchExpressionParserConstants.EOF) {
-				throw new InvalidScript(Problem.SYNTAX, "Unexpected content after expression",
-					currentToken.beginLine, currentToken.beginColumn);
-			}
+			Expr expr = ScriptParser.parseExpression(script);
 			ModelReferences.checkModelElements(expr);
 			return expr;
-		} catch (ParseException ex) {
-			Token errorToken = ex.currentToken.next;
-			throw new InvalidScript(Problem.SYNTAX, ex.getMessage(), errorToken.beginLine, errorToken.beginColumn);
-		} catch (TokenMgrError ex) {
-			throw new InvalidScript(Problem.LEXICAL, ex.getMessage(), 0, 0);
+		} catch (ScriptSyntaxException ex) {
+			throw invalidScript(ex);
 		} catch (I18NRuntimeException ex) {
 			throw new InvalidScript(Problem.VALIDATION, Resources.getInstance().getString(ex.getErrorKey()), 0, 0);
-		} catch (InvalidScript ex) {
-			throw ex;
 		} catch (RuntimeException ex) {
 			throw new InvalidScript(Problem.VALIDATION, "Validation failed: " + ex.getMessage(), 0, 0);
 		}
+	}
+
+	/**
+	 * The error of a script that does not parse, with a message in English that names the place: an
+	 * agent gets the message only.
+	 */
+	private static InvalidScript invalidScript(ScriptSyntaxException ex) {
+		Problem problem = switch (ex.getKind()) {
+			case SYNTAX -> Problem.SYNTAX;
+			case LEXICAL -> Problem.LEXICAL;
+		};
+		return new InvalidScript(problem, ex.getMessage(), Math.max(0, ex.getLine()), Math.max(0, ex.getColumn()));
 	}
 
 	/**

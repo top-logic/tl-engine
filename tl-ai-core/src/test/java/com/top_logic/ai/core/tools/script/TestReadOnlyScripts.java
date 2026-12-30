@@ -55,6 +55,24 @@ public class TestReadOnlyScripts extends BasicTestCase {
 		assertContains(QueryLanguage.READING, failed);
 	}
 
+	/**
+	 * A script that cannot be read is answered with the place of the error, counted in the script as
+	 * the model sent it, with its leading white space.
+	 */
+	public void testAnUnreadableQueryNamesThePlace() {
+		String query = "\n all(`tl.ai.core:Agent`).size())";
+		String queried = new QueryTool().query(query, ToolContext.EMPTY);
+		String presented = new TestPresentTool().present(query, null, null, null, null, null, null, null,
+			ToolContext.unrestricted());
+		String children = new TestPresentTool().present(
+			"list(new(`tl.ai.core:Agent`, transient: true))", null, null, null, "\n x -> [])", null, null, null,
+			ToolContext.unrestricted());
+
+		assertContains("line 2 column 32: Unexpected content", queried);
+		assertContains("line 2 column 32: Unexpected content", presented);
+		assertContains("line 2 column 9: Unexpected content", children);
+	}
+
 	/** A query whose result is above the limit for collections fails with a message naming the limit. */
 	public void testAQueryOverTheLimitFails() {
 		String answer;

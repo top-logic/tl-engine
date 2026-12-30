@@ -5,19 +5,13 @@
  */
 package com.top_logic.model.search.persistency.attribute.tempate;
 
-import java.io.StringReader;
-
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.exception.I18NRuntimeException;
 import com.top_logic.model.access.StorageMapping;
 import com.top_logic.model.search.expr.SearchExpression;
-import com.top_logic.model.search.expr.config.ExprFormat;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.expr.config.dom.Expr.Html;
-import com.top_logic.model.search.expr.parser.ParseException;
+import com.top_logic.model.search.expr.config.ScriptParser;
+import com.top_logic.model.search.expr.config.ScriptSyntaxException;
 import com.top_logic.model.search.expr.parser.SearchExpressionParser;
-import com.top_logic.model.search.expr.parser.SearchExpressionParserConstants;
-import com.top_logic.model.search.expr.parser.TokenMgrError;
 import com.top_logic.model.search.persistency.attribute.AbstractExprMapping;
 
 /**
@@ -38,21 +32,12 @@ public abstract class AbstractTemplateStorageMapping extends AbstractExprMapping
 
 	@Override
 	protected SearchExpression compile(String source) throws ConfigurationException {
-		SearchExpressionParser parser = new SearchExpressionParser(new StringReader(source));
-		parser.token_source.SwitchTo(SearchExpressionParserConstants.HTML);
-		configureParser(parser);
 		try {
-			Html contents = parser.html();
-			ExprFormat.checkFullyRead(null, source, parser);
-
-			Expr fun = parser.getFactory().lambda(MODEL_VAR, contents);
-			return compile(source, fun);
+			return compile(source, ScriptParser.parseHtmlFunction(source, MODEL_VAR, this::configureParser));
+		} catch (ScriptSyntaxException ex) {
+			throw new ConfigurationException(ex.getErrorKey(), null, source, ex);
 		} catch (I18NRuntimeException ex) {
 			throw new ConfigurationException(ex.getErrorKey(), null, source, ex);
-		} catch (TokenMgrError ex) {
-			throw ExprFormat.handleSyntaxError(null, source, ex);
-		} catch (ParseException ex) {
-			throw ExprFormat.handleParseException(null, source, ex);
 		}
 	}
 

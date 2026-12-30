@@ -22,6 +22,7 @@ import com.top_logic.layout.react.control.button.CommandTrigger;
 import com.top_logic.layout.react.control.overlay.ReactMenuControl.MenuEntry;
 import com.top_logic.layout.react.control.upload.FileChooserDisplay;
 import com.top_logic.layout.react.control.upload.FileRequest;
+import com.top_logic.layout.react.dirty.ChannelVetoException;
 import com.top_logic.layout.react.state.MenuState.EntryType;
 
 /**
@@ -586,9 +587,18 @@ public class ContextMenuOpener {
 	/**
 	 * Processes the files of a command with the target it was chosen for, and gives the menu open
 	 * meanwhile its own targets back once they are settled.
+	 *
+	 * <p>
+	 * Where the target cannot be published before the user is asked about unsaved input, the files are
+	 * processed once the user has saved or discarded the input.
+	 * </p>
 	 */
 	private void processFiles(Targeted chosen, Place place, Consumer<Runnable> processing) {
-		chosen.contribution().setTarget().accept(chosen.target());
+		try {
+			chosen.contribution().setTarget().accept(chosen.target());
+		} catch (ChannelVetoException veto) {
+			throw veto.withContinuation(() -> processFiles(chosen, place, processing));
+		}
 		Place before = _uploadPlace;
 		_uploadPlace = place;
 		try {

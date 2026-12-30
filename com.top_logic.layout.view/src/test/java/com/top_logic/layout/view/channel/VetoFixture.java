@@ -54,13 +54,20 @@ public class VetoFixture {
 	public ViewChannel channel(String name, Object value) {
 		DefaultViewChannel channel = new DefaultViewChannel(name);
 		channel.set(value);
+		dependOn(channel);
+		return channel;
+	}
+
+	/**
+	 * Lets the form with the unsaved input depend on the given channel.
+	 */
+	public void dependOn(ViewChannel channel) {
 		channel.addVetoListener((sender, oldValue, newValue) -> {
 			if (refuseFinally) {
 				throw new Refused();
 			}
 			return form.isDirty() ? List.<StateHandler> of(form) : List.<StateHandler> of();
 		});
-		return channel;
 	}
 
 	/**

@@ -5,10 +5,8 @@
  */
 package com.top_logic.ai.chat.view;
 
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Deque;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -52,6 +50,7 @@ import com.top_logic.layout.react.control.button.CommandPlacement;
 import com.top_logic.layout.react.control.layout.ReactToolbarControl;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.ChannelRef;
+import com.top_logic.layout.view.channel.ChannelWrites;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.command.CommandCliqueService;
 import com.top_logic.layout.view.command.CommandScope;
@@ -897,25 +896,19 @@ public class ChatConversationControl extends ChatControl {
 	private void publish(TurnSettings settings) {
 		TurnSettings former = _shown;
 		_shown = settings;
-		Deque<Runnable> undo = new ArrayDeque<>();
+		ChannelWrites writes = new ChannelWrites();
 		try {
 			// A value equal to what the channel holds notifies nobody, so the common case - the browser
 			// re-reporting what a channel write just told it - stops here.
-			setChannel(_agentChannel, settings.agent(), undo);
-			setChannel(_modelChannel, settings.model(), undo);
-			setChannel(_effortChannel, settings.effort(), undo);
-			setChannel(_mcpChannel, settings.mcpServers(), undo);
+			writes.set(_agentChannel, settings.agent());
+			writes.set(_modelChannel, settings.model());
+			writes.set(_effortChannel, settings.effort());
+			writes.set(_mcpChannel, settings.mcpServers());
 		} catch (RuntimeException ex) {
 			if (former != TurnSettings.NONE) {
 				_shown = former;
 			}
-			while (!undo.isEmpty()) {
-				try {
-					undo.pop().run();
-				} catch (RuntimeException problem) {
-					ex.addSuppressed(problem);
-				}
-			}
+			writes.undo(ex);
 			show(inForce());
 			if (ex instanceof ChannelVetoException veto) {
 				throw veto.withContinuation(() -> {
@@ -1096,14 +1089,6 @@ public class ChatConversationControl extends ChatControl {
 			action.run();
 		} finally {
 			_applyingFromChannel[0] = false;
-		}
-	}
-
-	private static void setChannel(ViewChannel channel, Object value, Deque<Runnable> undo) {
-		if (channel != null) {
-			Object former = channel.get();
-			channel.set(value);
-			undo.push(() -> channel.set(former));
 		}
 	}
 

@@ -353,12 +353,31 @@ public final class DropSupport {
 		if (items.isEmpty()) {
 			return Dragged.refused(I18NConstants.ERROR_DROP_UNRESOLVED__OBJECTS.fill(keys));
 		}
-		for (DraggedObject item : items) {
-			if (!source.isDraggable(item.object())) {
-				return Dragged.refused(I18NConstants.ERROR_DROP_NOT_DRAGGABLE);
-			}
+		ResKey refusal = dragRefusal(sourceControl, items);
+		if (refusal != null) {
+			return Dragged.refused(refusal);
 		}
 		return new Dragged(sourceControl, source.dragKind(), items, null);
+	}
+
+	/**
+	 * Why the given objects cannot be dragged out of the given control, {@code null} if they can.
+	 *
+	 * @param sourceControl
+	 *        The control the objects are dragged out of.
+	 * @param items
+	 *        The dragged objects.
+	 */
+	public static ResKey dragRefusal(ReactControl sourceControl, List<DraggedObject> items) {
+		if (!(sourceControl instanceof DragSourceControl source) || !source.isDragEnabled()) {
+			return I18NConstants.ERROR_DROP_NOT_ACCEPTED;
+		}
+		for (DraggedObject item : items) {
+			if (!source.isDraggable(item.object())) {
+				return I18NConstants.ERROR_DROP_NOT_DRAGGABLE;
+			}
+		}
+		return null;
 	}
 
 	/**
@@ -374,6 +393,9 @@ public final class DropSupport {
 	 */
 	public void setTarget(DropTarget target) {
 		_target = target;
+		if (target != null) {
+			target.setOwner(_owner);
+		}
 	}
 
 	/**

@@ -41,6 +41,8 @@ Dropping needs a mouse. Beside a `<file-drop>`, offer an upload command for the 
 
 The actions run **once per file**, one file after the other, with the file as argument `file` (renamed by `as`) and the target beside it. The argument `paths` (renamed by `paths-as`), which tells [where dragged objects come from](doc:view-layer/tables#drag-and-drop-of-table-rows), holds one path consisting of the file alone: `[[file]]`. A question of the chain, a `<confirm>`, is asked for each file, the next file waiting for the answer. A file that is refused, or whose actions fail, is reported by its name with the reason, and the remaining files are processed.
 
+Where a form with unsaved input depends on the `target-channel` of the drop, the user is asked before a file is processed, and the files are kept until the answer. After *Discard* or *Save* the drop goes on, after *Cancel* this file and those after it are given up.
+
 The places are those the element offers to a `<drop>` of dragged objects, and so are the names of the arguments:
 
 | element | `target` | arguments beside `file` and `paths` |

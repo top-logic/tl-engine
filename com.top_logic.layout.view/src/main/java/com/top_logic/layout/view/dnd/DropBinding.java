@@ -17,6 +17,7 @@ import java.util.function.Supplier;
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.react.ReactContext;
+import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.dnd.AcceptedKinds;
 import com.top_logic.layout.react.control.dnd.DraggedObject;
 import com.top_logic.layout.react.control.dnd.DropEvent;
@@ -30,6 +31,7 @@ import com.top_logic.layout.react.control.dnd.FileDropEvent;
 import com.top_logic.layout.react.control.dnd.FileDropOffer;
 import com.top_logic.layout.react.control.dnd.FileDropRequest;
 import com.top_logic.layout.react.control.upload.UploadSupport;
+import com.top_logic.layout.react.dirty.ChannelVetoException;
 import com.top_logic.layout.view.I18NConstants;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.command.ActionArguments;
@@ -261,6 +263,9 @@ public class DropBinding implements DropTarget {
 
 	private final List<FileDrop> _fileDrops;
 
+	/** The control the drops are made on, {@code null} if it is not known. */
+	private ReactControl _owner;
+
 	/**
 	 * Creates a {@link DropBinding} taking no files.
 	 *
@@ -285,6 +290,16 @@ public class DropBinding implements DropTarget {
 		_context = context;
 		_drops = drops;
 		_fileDrops = fileDrops;
+	}
+
+	@Override
+	public void setOwner(ReactControl owner) {
+		_owner = owner;
+	}
+
+	/** Whether the control the drops are made on is gone. */
+	private boolean isOwnerGone() {
+		return _owner != null && _owner.isDisposed();
 	}
 
 	/**
@@ -364,6 +379,13 @@ public class DropBinding implements DropTarget {
 	 * place it was made at picked: a drop declared before it either has no location of the event's
 	 * mode, or refused that same location. A drop nothing accepts does nothing.
 	 * </p>
+	 *
+	 * <p>
+	 * Where a form with unsaved input depends on a channel of a reference, a
+	 * {@link ChannelVetoException} asks the user before anything of the drop happens. Once the input
+	 * is saved or discarded, the drop is checked again and applied as a whole. A drop refused by then
+	 * is answered with the reason; one on a control that is gone by then does nothing.
+	 * </p>
 	 */
 	@Override
 	public void onDrop(DropEvent event) {
@@ -384,8 +406,28 @@ public class DropBinding implements DropTarget {
 	public void onDrop(DropEvent event, Runnable onApplied) {
 		Match<Drop> match = match(DropRequest.of(event));
 		if (match.drop() != null) {
+			try {
+				match.drop().publish(match.location());
+			} catch (ChannelVetoException veto) {
+				throw veto.withContinuation(() -> retry(event, onApplied));
+			}
 			apply(match.drop(), event.items(), match.location(), onApplied);
 		}
+	}
+
+	/** Applies a drop the user was asked about, if it is still possible. */
+	private void retry(DropEvent event, Runnable onApplied) {
+		if (isOwnerGone()) {
+			return;
+		}
+		ResKey refusal = DropSupport.dragRefusal(event.source(), event.items());
+		if (refusal == null) {
+			refusal = check(DropRequest.of(event)).reason();
+		}
+		if (refusal != null) {
+			throw DropSupport.refused(refusal);
+		}
+		onDrop(event, onApplied);
 	}
 
 	/**
@@ -426,7 +468,6 @@ public class DropBinding implements DropTarget {
 	}
 
 	private void apply(Drop drop, List<DraggedObject> dragged, DropLocation location, Runnable onApplied) {
-		drop.publish(location);
 		List<ViewAction> actions = drop.actions();
 		if (onApplied != null) {
 			actions = new ArrayList<>(actions);
@@ -506,6 +547,13 @@ public class DropBinding implements DropTarget {
 	 * Several files dropped where only drops for a single file apply are refused with one message.
 	 * </p>
 	 *
+	 * <p>
+	 * Where a form with unsaved input depends on a channel of a reference, the user is asked before
+	 * the file is processed. The files are kept until the answer: once the input is saved or
+	 * discarded, the decision on the file is made anew and the drop goes on; if the user cancels, the
+	 * file and those after it are given up.
+	 * </p>
+	 *
 	 * @see UploadSequence
 	 */
 	@Override
@@ -528,7 +576,9 @@ public class DropBinding implements DropTarget {
 		if (countRefusal != null) {
 			throw new TopLogicException(countRefusal);
 		}
-		UploadSequence.run(_context, event.files(), file -> processing(event, file), onSettled);
+		UploadSequence.run(_context, event.files(), file -> processing(event, file),
+			() -> isOwnerGone() ? com.top_logic.layout.view.command.I18NConstants.ERROR_UPLOAD_NOT_DISPLAYED : null,
+			onSettled);
 	}
 
 	/**

@@ -270,7 +270,8 @@ public class TestMigrationScheduling extends BasicTestCase {
 	public void testApplicationMigrationOn81Alpha3() throws Exception {
 		List<String> pending = pending(ALPHA3_OF_8_1, CONVERSATION_PROMPT, CONVERSATION_PROMPT);
 
-		assertEquals(List.of(AGENT_FILE, TICKET_30712, USAGE_RECORD, USAGE_PURPOSE_COLUMN, SESSION_FILES), pending);
+		assertEquals(List.of(AGENT_FILE, TICKET_30712, USAGE_RECORD, USAGE_PURPOSE_COLUMN, SESSION_FILES,
+			SESSION_COMPOSITIONS, SESSION_STATUS, LOOKUP_INDEXES), pending);
 	}
 
 	/**
@@ -280,25 +281,27 @@ public class TestMigrationScheduling extends BasicTestCase {
 	public void testApplicationMigrationOn81Alpha4() throws Exception {
 		List<String> pending = pending(ALPHA4_OF_8_1, CONVERSATION_PROMPT, CONVERSATION_PROMPT);
 
-		assertEquals(List.of(AGENT_FILE, TICKET_30712, USAGE_RECORD, USAGE_PURPOSE_COLUMN, SESSION_FILES), pending);
+		assertEquals(List.of(AGENT_FILE, TICKET_30712, USAGE_RECORD, USAGE_PURPOSE_COLUMN, SESSION_FILES,
+			SESSION_COMPOSITIONS, SESSION_STATUS, LOOKUP_INDEXES), pending);
 	}
 
 	/**
 	 * The same for an application migration written on 8.1.0-alpha5: the migrations of the usage
-	 * records and of the files of a session run.
+	 * records, of the files of a session run and of the compositions of a session.
 	 */
 	public void testApplicationMigrationOn81Alpha5() throws Exception {
 		List<String> pending = pending(ALPHA5_OF_8_1, TICKET_30712, TICKET_30712);
 
-		assertEquals(List.of(USAGE_RECORD, USAGE_PURPOSE_COLUMN, SESSION_FILES), pending);
+		assertEquals(List.of(USAGE_RECORD, USAGE_PURPOSE_COLUMN, SESSION_FILES,
+			SESSION_COMPOSITIONS, SESSION_STATUS, LOOKUP_INDEXES), pending);
 	}
 
 	/**
 	 * A database that has executed all migrations since 8.1.0-alpha3: none of them runs again.
 	 */
 	public void testAllMigrationsExecuted() throws Exception {
-		assertEquals(List.of(), pending(ALPHA5_OF_8_1, SESSION_FILES, null));
-		assertEquals(List.of(), pending(ALPHA5_OF_8_1, SESSION_FILES, SESSION_FILES));
+		assertEquals(List.of(), pending(ALPHA5_OF_8_1, LOOKUP_INDEXES, null));
+		assertEquals(List.of(), pending(ALPHA5_OF_8_1, LOOKUP_INDEXES, LOOKUP_INDEXES));
 	}
 
 	/**

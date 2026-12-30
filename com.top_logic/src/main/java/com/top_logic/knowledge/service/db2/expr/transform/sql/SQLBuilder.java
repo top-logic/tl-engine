@@ -20,6 +20,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Supplier;
 
 import com.top_logic.basic.UnreachableAssertion;
 import com.top_logic.basic.col.MapUtil;
@@ -793,6 +794,23 @@ public class SQLBuilder implements SymbolVisitor<SQLExpression, Symbol>, OrderVi
 	@Override
 	public void addLeftJoin(SQLTableReference setJoin, SQLExpression condition) {
 		this.join = leftJoin(this.join, setJoin, condition);
+	}
+
+	@Override
+	public SQLExpression createExists(SQLTableReference setJoin, Supplier<SQLExpression> conditionBuilder) {
+		SQLTableReference outerJoin = this.join;
+		this.join = setJoin;
+		try {
+			SQLExpression condition = conditionBuilder.get();
+
+			// The value of the column is irrelevant. A literal would be passed as parameter, which is
+			// not possible for a column in all databases.
+			SQLExpression column =
+				column(setJoin.getInitialTable().getTableAlias(), BasicTypes.IDENTIFIER_DB_NAME);
+			return exists(select(false, columns(columnDef(column)), this.join, condition));
+		} finally {
+			this.join = outerJoin;
+		}
 	}
 	
 }

@@ -119,6 +119,12 @@ class ExpressionEvaluator implements ExpressionVisitor<SQLExpression, Void>,
 
 	private final SymbolVisitor<SQLExpression, Symbol> _symbolMatcher;
 
+	/**
+	 * Whether the currently visited {@link Expression} is below an odd number of negations within the
+	 * condition of the currently built <code>SELECT</code>.
+	 */
+	private boolean _negated;
+
 	public ExpressionEvaluator(JoinCollector joinCollector,
 			JoinBuilder joinBuilder,
 			SymbolVisitor<SQLExpression, Symbol> symbolMatcher,
@@ -254,6 +260,34 @@ class ExpressionEvaluator implements ExpressionVisitor<SQLExpression, Void>,
 		
 		SQLTableReference setJoin = this._joinBuilder.createJoin(setExpr);
 		
+		if (_negated) {
+			/* The negation must apply to the set as a whole. When joining the set, its filter would be
+			 * negated for each joined row separately. */
+			return _joinCollector.createExists(setJoin, () -> {
+				_negated = false;
+				try {
+					return and(createInSetCondition(expr), createMemberCondition(setExpr));
+				} finally {
+					_negated = true;
+				}
+			});
+		}
+
+		SQLExpression condition = createInSetCondition(expr);
+
+		if (setSymbol instanceof DataSymbol) {
+			((DataSymbol) setSymbol).setPotentiallyNull(true);
+		}
+		_joinCollector.addLeftJoin(setJoin, condition);
+
+		return createMemberCondition(setExpr);
+	}
+
+	/**
+	 * Condition that a row of the set represents the value of {@link InSet#getContext()}.
+	 */
+	private SQLExpression createInSetCondition(InSet expr) {
+		SetExpression setExpr = expr.getSetExpr();
 		SQLExpression condition;
 		Expression testExpr = expr.getContext();
 		Symbol contextSymbol = testExpr.getSymbol();
@@ -271,17 +305,17 @@ class ExpressionEvaluator implements ExpressionVisitor<SQLExpression, Void>,
 				);
 		}
 		
-		condition = _joinBuilder.prependInSetLifeperiodJoinConditio(contextSymbol, setSymbol, condition);
+		return _joinBuilder.prependInSetLifeperiodJoinConditio(contextSymbol, setExpr.getSymbol(), condition);
+	}
 
-		if (setSymbol instanceof DataSymbol) {
-			((DataSymbol) setSymbol).setPotentiallyNull(true);
-		}
-		_joinCollector.addLeftJoin(setJoin, condition);
-
+	/**
+	 * Condition that a row of the tables of the given set represents a member of the set.
+	 */
+	private SQLExpression createMemberCondition(SetExpression setExpr) {
 		// Descend to set expression to build the WHERE part.
-		SQLExpression innerWhere = setExpr.visitSetExpr(_whereBuilder, arg);
+		SQLExpression innerWhere = setExpr.visitSetExpr(_whereBuilder, none);
 		
-		return and(innerWhere, not(setSymbol.visit(_symbolMatcher, NullSymbol.INSTANCE)));
+		return and(innerWhere, not(setExpr.getSymbol().visit(_symbolMatcher, NullSymbol.INSTANCE)));
 	}
 
 	@Override
@@ -397,7 +431,12 @@ class ExpressionEvaluator implements ExpressionVisitor<SQLExpression, Void>,
 	public SQLExpression visitUnaryOperation(UnaryOperation expr, Void arg) {
 		switch (expr.getOperator()) {
 			case NOT:
-				return not(expr.getExpr().visit(this, arg));
+				_negated = !_negated;
+				try {
+					return not(expr.getExpr().visit(this, arg));
+				} finally {
+					_negated = !_negated;
+				}
 			case IS_NULL:
 				return isNull(expr.getExpr().visit(this, arg));
 			case BRANCH:

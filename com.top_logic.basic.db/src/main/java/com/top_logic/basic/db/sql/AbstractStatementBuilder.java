@@ -128,6 +128,11 @@ abstract class AbstractStatementBuilder<E extends SimpleSQLBuffer> implements SQ
 		}
 
 		@Override
+		public Boolean visitSQLExists(SQLExists sql, DBHelper arg) {
+			return descend(sql.getSelect(), arg, mayUsePrepStatement);
+		}
+
+		@Override
 		public Boolean visitSQLTuple(SQLTuple sql, DBHelper arg) {
 			return descend(sql.getExpressions(), arg, mayUsePrepStatement);
 		}
@@ -1116,6 +1121,16 @@ abstract class AbstractStatementBuilder<E extends SimpleSQLBuffer> implements SQ
 		SQLPart oldContext = setContext(sql, buffer);
 		sql.getExpr().visit(this, buffer);
 		buffer.append(" IN ");
+		buffer.append('(');
+		sql.getSelect().visit(this, buffer);
+		buffer.append(')');
+		return resetContext(oldContext, buffer);
+	}
+
+	@Override
+	public Void visitSQLExists(SQLExists sql, E buffer) {
+		SQLPart oldContext = setContext(sql, buffer);
+		buffer.append("EXISTS ");
 		buffer.append('(');
 		sql.getSelect().visit(this, buffer);
 		buffer.append(')');

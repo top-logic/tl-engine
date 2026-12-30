@@ -153,6 +153,24 @@ public class TestSQLBuilder extends AbstractDBKnowledgeBaseTest {
 		executeQuery(stmt);
 	}
 
+	/**
+	 * Tests that a set is joined, but a negated set is excluded with a sub-query.
+	 */
+	public void testInSet() throws SQLException {
+		SetExpression set =
+			map(filter(allOf(AB_NAME), eqBinary(attribute(AB_NAME, AB1_NAME), literal("ab1"))), source());
+
+		CompiledStatement in = compile(filter(allOf(B_NAME), inSet(deepClone(set))));
+		assertContains(" LEFT JOIN ", in.toString());
+		assertFalse(in.toString(), in.toString().contains("EXISTS"));
+		executeQuery(in);
+
+		CompiledStatement notIn = compile(filter(allOf(B_NAME), not(inSet(deepClone(set)))));
+		assertContains(" AND NOT (EXISTS (SELECT ", notIn.toString());
+		assertFalse(notIn.toString(), notIn.toString().contains("JOIN"));
+		executeQuery(notIn);
+	}
+
 	private CompiledStatement compile(SetExpression expr) throws SQLException {
 		ExpressionCompileProtocol log = new ExpressionCompileProtocol(new AssertProtocol());
 		return createSql(log, expr);

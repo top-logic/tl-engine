@@ -207,7 +207,7 @@ public class TestFailedModelCalls extends TestCase {
 		ThreadContext.inSystemContext(TestFailedModelCalls.class, () -> {
 			BasicTestCase.executeInTimeZone(TimeZone.getTimeZone("Europe/Berlin"), () -> {
 				String german = Resources.getInstance(Locale.GERMAN).getString(ex.errorKey());
-				assertTrue(german, german.startsWith("Das Nutzungslimit des Kontos für das KI-Modell ist bis 01.09.26"));
+				assertTrue(german, german.startsWith("Das Nutzungslimit des Kontos für das KI-Modell ist bis 01.09.2026, "));
 				assertTrue("In the time zone of the user: " + german, german.contains("02:00 ausgeschöpft."));
 				String english = Resources.getInstance(Locale.ENGLISH).getString(ex.errorKey());
 				assertTrue(english, english.startsWith("The usage limit of the account for the AI model is exhausted until "));

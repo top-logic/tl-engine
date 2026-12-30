@@ -1373,6 +1373,8 @@ public class RowSetTableControl extends ReactPanelControl {
 		if (_rowInputObserver != null) {
 			_rowInputRegistration = ChannelInputs.observe(_rowInputs, this::rowInputChanged);
 			_rowInputObserver.attach(_context.getModelScope());
+			// The channels may have changed while the table was not displayed.
+			rowInputChanged();
 		}
 	}
 

@@ -46,7 +46,7 @@ import com.top_logic.util.Resources;
  *
  * @see ParamBindingParticipant
  */
-public class QueryBindingParticipant implements RoutingParticipant {
+public class QueryBindingParticipant implements ChannelRouteParticipant {
 
 	private final String _queryParamName;
 
@@ -139,23 +139,13 @@ public class QueryBindingParticipant implements RoutingParticipant {
 		}
 	}
 
-	/**
-	 * {@inheritDoc}
-	 *
-	 * <p>
-	 * The parameter carries the value the channel holds, and a channel holding nothing contributes
-	 * no parameter: what the address bar names is what the view shows.
-	 * </p>
-	 */
 	@Override
-	public RouteSegment activeRouteSegment() {
-		return segment(_channel.get());
+	public ViewChannel getChannel() {
+		return _channel;
 	}
 
-	/**
-	 * The segment describing the given channel value, or {@code null} if the value contributes none.
-	 */
-	private RouteSegment segment(Object value) {
+	@Override
+	public RouteSegment segment(Object value) {
 		if (value == null) {
 			return null;
 		}

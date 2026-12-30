@@ -69,9 +69,4 @@ public interface SetExpressionVisitor<R,A> {
 	 */
 	R visitMapTo(MapTo expr, A arg);
 
-	/**
-	 * Visit the given {@link Partition} with this visitor.
-	 */
-	R visitPartition(Partition expr, A arg);
-
 }

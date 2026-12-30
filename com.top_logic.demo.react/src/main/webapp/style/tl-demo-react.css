@@ -156,21 +156,6 @@
 }
 
 /*
- * The list demos: the list stands at a fixed width beside the form, which takes the rest of the
- * row. The list stands in its context-menu region, which has no box of its own (display: contents),
- * so it is a flex item of the row although it is no child of it.
- */
-.tlDemoMasterDetail .tlDemoMasterList {
-	flex: none;
-	width: 22rem;
-}
-
-.tlDemoMasterDetail > :last-child {
-	flex: 1 1 auto;
-	min-width: 0;
-}
-
-/*
  * Displays of the price of a demo object, in a table cell and in a form field alike: a line in
  * the colour of an information along the edge the content starts at.
  *

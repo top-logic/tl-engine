@@ -16,7 +16,6 @@ import com.top_logic.knowledge.search.Filter;
 import com.top_logic.knowledge.search.Intersection;
 import com.top_logic.knowledge.search.MapTo;
 import com.top_logic.knowledge.search.None;
-import com.top_logic.knowledge.search.Partition;
 import com.top_logic.knowledge.search.SetExpressionVisitor;
 import com.top_logic.knowledge.search.SetLiteral;
 import com.top_logic.knowledge.search.SetParameter;
@@ -89,12 +88,6 @@ class WhereBuilder implements SetExpressionVisitor<SQLExpression, Void> {
 	@Override
 	public SQLExpression visitNone(None expr, Void arg) {
 		throw new IllegalArgumentException("None nodes must be transformed before SQL creation.");
-	}
-
-	@Override
-	public SQLExpression visitPartition(Partition expr, Void arg) {
-		// TODO bhu Automatically created
-		throw new UnsupportedOperationException();
 	}
 
 	@Override

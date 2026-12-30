@@ -24,6 +24,7 @@ import com.top_logic.ai.core.document.DocumentContent;
 import com.top_logic.ai.core.execution.model.DocumentKind;
 import com.top_logic.ai.core.execution.model.GeneratedDocument;
 import com.top_logic.ai.chat.view.document.SourceWritableRule;
+import com.top_logic.ai.chat.view.document.DocumentViewControl;
 import com.top_logic.basic.io.binary.BinaryDataFactory;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.service.PersistencyLayer;
@@ -117,6 +118,54 @@ public class TestDocumentPane extends BasicTestCase {
 		assertTrue(ChatConversationControl.isPartOfOtherSession(document, other));
 		assertTrue("a new chat", ChatConversationControl.isPartOfOtherSession(document, null));
 		assertFalse("not a part of a conversation", ChatConversationControl.isPartOfOtherSession(owner, other));
+	}
+
+	/**
+	 * While the page of a document view is covered, another document builds nothing; its view is built
+	 * when the page is displayed again. The document shown before keeps its view.
+	 */
+	public void testAnotherDocumentWhileCovered() {
+		AgentSession session = AgentExecutionStore.getInstance().createSession(SessionKind.CHAT, owner, "Covered");
+		HistoryUtils.updateSessionRevision();
+		GeneratedDocument first;
+		GeneratedDocument second;
+		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
+			first = GeneratedDocument.create(session, "First", DocumentKind.markdownClassifier(),
+				DocumentContent.text("# First"));
+			second = GeneratedDocument.create(session, "Second", DocumentKind.markdownClassifier(),
+				DocumentContent.text("# Second"));
+			tx.commit();
+		}
+		ReactWindowRegistry registry = new ReactWindowRegistry("test-session");
+		String window = "documentWindow";
+		ViewChannel input = new DefaultViewChannel("document");
+		input.set(first);
+		DocumentViewControl view = new DocumentViewControl(new DefaultViewContext(
+			new DefaultReactContext("/app", window, registry.getOrCreateQueue(window), registry)), input);
+		try {
+			view.attach();
+			ReactControl content = view.visibleChildren().get(0);
+
+			view.detach();
+			view.attach();
+			assertSame(content, view.visibleChildren().get(0));
+
+			view.detach();
+			input.set(second);
+			assertTrue(content.isDisposed());
+			assertEquals("Nothing is built while the page is covered.", List.of(), view.visibleChildren());
+
+			view.attach();
+			assertEquals(1, view.visibleChildren().size());
+			assertTrue(view.visibleChildren().get(0).isAttached());
+
+			view.detach();
+			input.set(null);
+			view.attach();
+			assertEquals(List.of(), view.visibleChildren());
+		} finally {
+			view.cleanupTree();
+		}
 	}
 
 	private static Object shownAs(TLObject object) {

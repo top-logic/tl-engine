@@ -833,30 +833,79 @@ public class AttributeOperations {
 			return tableQuery(table, types);
 		}
 
-		/** The type of the attribute. */
-		TLPrimitive type() {
-			return (TLPrimitive) part.getType();
-		}
-
-		/** The column of the attribute, {@code null} for a flex attribute. */
-		MOAttribute column() {
-			return table.getAttributeOrNull(storageAttribute());
+		/** See {@link AttributeOperations#storedValue(MOClass, TLStructuredTypePart, MOPrimitive)}. */
+		Expression value(MOPrimitive flexType) {
+			return storedValue(table, part, flexType);
 		}
 
 		/**
-		 * The stored value of the attribute.
-		 *
-		 * @param flexType
-		 *        The type of the value in the storage of a flex attribute, which stores a date as
-		 *        number.
+		 * See
+		 * {@link AttributeOperations#compareStored(MOClass, TLStructuredTypePart, BinaryOperator, Object)}.
 		 */
-		Expression value(MOPrimitive flexType) {
-			MOAttribute column = column();
-			return column == null ? flex(flexType, storageAttribute()) : attribute(column);
+		Expression compare(BinaryOperator<Expression> operation, Object value) {
+			return compareStored(table, part, operation, value);
 		}
+	}
 
-		private String storageAttribute() {
-			return ((ColumnStorage) part.getStorageImplementation()).getStorageAttribute(table);
+	/**
+	 * The stored value of a primitive attribute in a query over a table, e.g. to test it with
+	 * {@link ExpressionFactory#isNull(Expression)}: the column of the table if it has one for the
+	 * attribute, otherwise the flex attribute.
+	 *
+	 * @param table
+	 *        The table of the objects, see {@link #typesByTableName(TLClass)}.
+	 * @param attribute
+	 *        A primitive attribute stored in a column or as flex attribute of the objects.
+	 * @param flexType
+	 *        The type of the value in the storage of a flex attribute, which stores a date as
+	 *        number.
+	 *
+	 * @see #tableQuery(MOClass, Set)
+	 */
+	public static Expression storedValue(MOClass table, TLStructuredTypePart attribute, MOPrimitive flexType) {
+		MOAttribute column = storageColumn(table, attribute);
+		return column == null ? flex(flexType, storageAttribute(table, attribute)) : attribute(column);
+	}
+
+	/**
+	 * Compares the {@link #storedValue(MOClass, TLStructuredTypePart, MOPrimitive) stored value} of a
+	 * primitive attribute with a given value, in the representation the storage uses.
+	 *
+	 * @param table
+	 *        The table of the objects, see {@link #typesByTableName(TLClass)}.
+	 * @param attribute
+	 *        A primitive attribute stored in a column or as flex attribute of the objects.
+	 * @param operation
+	 *        The operation, with the stored value as its first operand, e.g.
+	 *        {@link ExpressionFactory#lt(Expression, Expression)}.
+	 * @param value
+	 *        The value to compare with, as the application sees it; not {@code null}.
+	 */
+	public static Expression compareStored(MOClass table, TLStructuredTypePart attribute,
+			BinaryOperator<Expression> operation, Object value) {
+		Object storageValue = ((TLPrimitive) attribute.getType()).getStorageMapping().getStorageObject(value);
+		if (storageColumn(table, attribute) == null && storageValue instanceof Date date) {
+			storageValue = Long.valueOf(date.getTime());
+		}
+		return operation.apply(
+			storedValue(table, attribute, MOPrimitive.getPrimitive(storageValue.getClass())), literal(storageValue));
+	}
+
+	/** The column of the attribute, {@code null} for a flex attribute. */
+	private static MOAttribute storageColumn(MOClass table, TLStructuredTypePart attribute) {
+		return table.getAttributeOrNull(storageAttribute(table, attribute));
+	}
+
+	private static String storageAttribute(MOClass table, TLStructuredTypePart attribute) {
+		checkStored(attribute);
+		return ((ColumnStorage) attribute.getStorageImplementation()).getStorageAttribute(table);
+	}
+
+	private static void checkStored(TLStructuredTypePart attribute) {
+		if (!(attribute.getType() instanceof TLPrimitive)
+			|| !(attribute.getStorageImplementation() instanceof ColumnStorage)) {
+			throw new IllegalArgumentException(
+				"Not a primitive attribute stored with its object: '" + attribute + "'.");
 		}
 	}
 
@@ -875,32 +924,10 @@ public class AttributeOperations {
 				continue;
 			}
 			TLStructuredTypePart attribute = tableEntry.getValue().iterator().next().getPartOrFail(attributeName);
-			if (!(attribute.getType() instanceof TLPrimitive)
-				|| !(attribute.getStorageImplementation() instanceof ColumnStorage)) {
-				throw new IllegalArgumentException(
-					"Not a primitive attribute stored with its object: '" + attributeName + "' of '" + type + "'.");
-			}
+			checkStored(attribute);
 			result.add(new StoredAttribute(table, tableEntry.getValue(), attribute));
 		}
 		return result;
-	}
-
-	/**
-	 * The stored value of an attribute in a query.
-	 *
-	 * @see AttributeOperations#search(TLClass, String, Class, Function, Predicate)
-	 */
-	private interface StoredValue {
-
-		/**
-		 * Compares the stored value with a given one.
-		 *
-		 * @param operation
-		 *        The operation, with the stored value as its first operand.
-		 * @param value
-		 *        The value of the attribute to compare with, as the application sees it.
-		 */
-		Expression compare(BinaryOperator<Expression> operation, Object value);
 	}
 
 	/**
@@ -912,19 +939,11 @@ public class AttributeOperations {
 	 *        The same condition on the value of the attribute, applied to the objects the query finds.
 	 */
 	private static <T extends TLObject> List<T> search(TLClass type, String attributeName, Class<T> expectedType,
-			Function<StoredValue, Expression> condition, Predicate<Object> test) {
+			Function<StoredAttribute, Expression> condition, Predicate<Object> test) {
 		KnowledgeBase kb = PersistencyLayer.getKnowledgeBase();
 		List<T> result = new ArrayList<>();
 		for (StoredAttribute attribute : storedAttributes(type, attributeName)) {
-			StoredValue stored = (operation, value) -> {
-				Object storageValue = attribute.type().getStorageMapping().getStorageObject(value);
-				if (attribute.column() == null && storageValue instanceof Date date) {
-					storageValue = Long.valueOf(date.getTime());
-				}
-				return operation.apply(attribute.value(MOPrimitive.getPrimitive(storageValue.getClass())),
-					literal(storageValue));
-			};
-			SetExpression query = filter(attribute.instances(), condition.apply(stored));
+			SetExpression query = filter(attribute.instances(), condition.apply(attribute));
 			List<T> candidates = kb.search(queryResolved(query, expectedType));
 			try (PreloadContext context = new PreloadContext()) {
 				// A flex attribute is not loaded with the row of its object.

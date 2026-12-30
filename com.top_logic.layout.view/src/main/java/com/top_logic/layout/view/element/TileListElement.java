@@ -61,6 +61,7 @@ import com.top_logic.layout.view.list.ElementAsConfig;
 import com.top_logic.layout.view.list.AliveValues;
 import com.top_logic.layout.view.list.TemplateInstances;
 import com.top_logic.layout.view.model.CommandItemActivation;
+import com.top_logic.layout.view.model.DisplayedInputs;
 import com.top_logic.layout.view.model.ObservedTypes;
 import com.top_logic.layout.view.model.RowSourceObserver;
 import com.top_logic.model.TLClassifier;
@@ -379,6 +380,7 @@ public class TileListElement implements TileDeclaration {
 				_activationListener = null;
 			}
 
+			DisplayedInputs displayedInputs = DisplayedInputs.of(_inputs);
 			_items = computeItems(ChannelInputs.arguments(_inputs));
 			_instances.update(_context, _items);
 			_observer = new RowSourceObserver<>(_items, this::computeItems,
@@ -387,7 +389,8 @@ public class TileListElement implements TileDeclaration {
 					_items = items;
 					_instances.update(_context, items);
 					host.tilesChanged();
-				});
+				})
+					.withDisplayedInputs(displayedInputs);
 		}
 
 		/**

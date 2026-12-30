@@ -19,6 +19,13 @@ import com.top_logic.layout.view.ViewContext;
  * class.
  *
  * <p>
+ * While this control is not displayed - its page is covered by another one -, a change of the display
+ * class builds nothing. The content is swapped when the control is displayed again, after the channels
+ * of the view, which follow the model only while the view is displayed, have their current values. When
+ * the window has its former width again by then, the content stays.
+ * </p>
+ *
+ * <p>
  * The content of a display class extends the {@link ViewContext#getPersonalizationKey()
  * personalization key} by {@link #DISPLAY_SWITCH_SEGMENT} followed by {@link #REGULAR_SEGMENT} or
  * {@link #COMPACT_SEGMENT}, so that the same element in both arrangements keeps apart
@@ -68,10 +75,23 @@ public class ReactDisplaySwitchControl extends ReactContentSwapControl {
 		_compact = compact;
 		_displayModel = context.getDisplayClassModel();
 
-		DisplayClassListener displayListener = (sender, oldValue, newValue) -> renderActive();
+		DisplayClassListener displayListener = (sender, oldValue, newValue) -> {
+			if (isAttached() && !isDisplayPending()) {
+				renderActive();
+			}
+		};
 		_displayModel.addListener(DisplayClassModel.DISPLAY_CLASS, displayListener);
 		addCleanupAction(() -> _displayModel.removeListener(DisplayClassModel.DISPLAY_CLASS, displayListener));
 
+		renderActive();
+	}
+
+	/**
+	 * Swaps the content if the display class changed while this control was not displayed.
+	 */
+	@Override
+	protected void beforeContentDisplayed() {
+		super.beforeContentDisplayed();
 		renderActive();
 	}
 

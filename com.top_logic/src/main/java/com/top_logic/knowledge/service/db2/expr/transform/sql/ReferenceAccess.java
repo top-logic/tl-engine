@@ -31,7 +31,6 @@ import com.top_logic.knowledge.search.MapTo;
 import com.top_logic.knowledge.search.Matches;
 import com.top_logic.knowledge.search.None;
 import com.top_logic.knowledge.search.Parameter;
-import com.top_logic.knowledge.search.Partition;
 import com.top_logic.knowledge.search.Reference;
 import com.top_logic.knowledge.search.RequestedHistoryContext;
 import com.top_logic.knowledge.search.SetExpressionVisitor;
@@ -223,11 +222,6 @@ class ReferenceAccess implements ExpressionVisitor<SQLExpression, ReferenceAspec
 	@Override
 	public SQLExpression visitMapTo(MapTo expr, ReferenceAspect arg) {
 		return expr.getMapping().visit(this, arg);
-	}
-
-	@Override
-	public SQLExpression visitPartition(Partition expr, ReferenceAspect arg) {
-		return createAccess((DataSymbol) expr.getSymbol(), arg);
 	}
 
 	private Error cannotEvaluate() {

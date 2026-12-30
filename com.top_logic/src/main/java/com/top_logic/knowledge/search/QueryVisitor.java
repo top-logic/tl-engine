@@ -11,9 +11,8 @@ package com.top_logic.knowledge.search;
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
-public interface QueryVisitor<RQ, RE extends RQ, RS extends RQ, RF extends RQ, RO extends RQ, A> extends
-		AbstractQueryVisitor<RQ, A>, ExpressionVisitor<RE, A>, SetExpressionVisitor<RS, A>, OrderVisitor<RO, A>,
-		FunctionVisitor<RF, A> {
+public interface QueryVisitor<RQ, RE extends RQ, RS extends RQ, RO extends RQ, A> extends
+		AbstractQueryVisitor<RQ, A>, ExpressionVisitor<RE, A>, SetExpressionVisitor<RS, A>, OrderVisitor<RO, A> {
 
 	// pure sum interface
 

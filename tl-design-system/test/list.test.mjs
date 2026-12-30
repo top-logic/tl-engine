@@ -95,6 +95,13 @@ test('tl-list: Specimen — gewählter Eintrag, Avatar und Badge als Parts, Ausl
   assert.doesNotMatch(html, /data-tl-state="collapsed"|tl-toggle/);
 });
 
+test('tl-list: eine Liste für alle Gruppen, der Kopf jeder Gruppe steht zwischen den Einträgen', () => {
+  const html = readComponent('list', 'list.spec.html');
+  assert.doesNotMatch(html, /<section class="tl-list__group"/);
+  assert.match(html, /<li class="tl-list__group"><h2 class="tl-list__subheader /);
+  assert.match(decl('.tl-list__item + .tl-list__group'), /margin-top:\s*var\(--tl-space-xs\)/);
+});
+
 test('tl-list: Vertrag nennt die Teile vorn und hinten im Eintrag und den Rechtsklick', () => {
   const md = readComponent('list', 'list.contract.md');
   assert.deepEqual(missingInContract(md, ['rows[].leading.name', 'rows[].leading.icon', 'rows[].leading.image',

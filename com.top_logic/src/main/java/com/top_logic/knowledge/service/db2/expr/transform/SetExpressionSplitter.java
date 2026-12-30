@@ -17,7 +17,6 @@ import com.top_logic.knowledge.search.HasType;
 import com.top_logic.knowledge.search.InSet;
 import com.top_logic.knowledge.search.InstanceOf;
 import com.top_logic.knowledge.search.MapTo;
-import com.top_logic.knowledge.search.Partition;
 import com.top_logic.knowledge.search.SetExpression;
 
 /**
@@ -81,12 +80,6 @@ public class SetExpressionSplitter extends ExpressionTransformer<MetaObject> {
 		} else {
 			return visitMapTo(expr, expectedConcreteResultType);
 		}
-	}
-	
-	@Override
-	public SetExpression visitPartition(Partition expr, MetaObject expectedConcreteResultType) {
-		//  TODO bhu Automatically created
-		throw new UnsupportedOperationException();
 	}
 	
 	@Override

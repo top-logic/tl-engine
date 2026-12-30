@@ -18,7 +18,6 @@ import com.top_logic.knowledge.search.CrossProduct;
 import com.top_logic.knowledge.search.Eval;
 import com.top_logic.knowledge.search.Expression;
 import com.top_logic.knowledge.search.Filter;
-import com.top_logic.knowledge.search.Function;
 import com.top_logic.knowledge.search.HasType;
 import com.top_logic.knowledge.search.InSet;
 import com.top_logic.knowledge.search.InstanceOf;
@@ -26,7 +25,6 @@ import com.top_logic.knowledge.search.Intersection;
 import com.top_logic.knowledge.search.Literal;
 import com.top_logic.knowledge.search.MapTo;
 import com.top_logic.knowledge.search.None;
-import com.top_logic.knowledge.search.Partition;
 import com.top_logic.knowledge.search.QueryPart;
 import com.top_logic.knowledge.search.Reference;
 import com.top_logic.knowledge.search.SetExpression;
@@ -234,14 +232,6 @@ public class ConstantFolding extends InlineExpressionTransformer<Boolean> {
 			}
 		}
 		return super.process(expr, source, filter);
-	}
-	
-	@Override
-	protected SetExpression process(Partition expr, SetExpression source, Expression equivalence, Function representative) {
-		if (source instanceof None) {
-			return none();
-		}
-		return super.process(expr, source, equivalence, representative);
 	}
 	
 	@Override

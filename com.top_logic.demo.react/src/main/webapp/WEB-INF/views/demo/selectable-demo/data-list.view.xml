@@ -3,6 +3,7 @@
 <!--
 	A <data-list> of the tickets, whose condition is a function of the row. A click on a closed ticket
 	leaves the selection as it is. The menu of its entry stays available: "Reopen" unlocks the ticket.
+	The list stands below a hint in the same panel: it takes the height the hint leaves and scrolls there.
 -->
 <view>
 	<channels>
@@ -49,6 +50,14 @@
 						</create-transient>
 					</generic-command>
 				</commands>
+				<inset>
+					<text>
+						<label>
+							<en>A closed ticket cannot be selected. "Reopen" in the menu of its entry unlocks it.</en>
+							<de>Ein geschlossenes Ticket lässt sich nicht auswählen. "Wiedereröffnen" im Menü seines Eintrags gibt es frei.</de>
+						</label>
+					</text>
+				</inset>
 				<data-list
 					observed-types="demo.tickets:Ticket"
 					row-actions="always"

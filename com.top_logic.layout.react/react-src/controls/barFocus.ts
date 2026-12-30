@@ -77,6 +77,48 @@ export function useNotedFocus(controlId: string, containerRef: React.RefObject<H
 }
 
 /**
+ * Keeps the focus at a container when the element inside having it is disabled or disappears - the
+ * command that disables itself, the row a command has deleted -, so that the keyboard continues there.
+ *
+ * <p>Whoever else moves the focus wins: the hand-over runs after the updates arriving together have
+ * rendered, and only takes a focus that has no other place. While a modal surface is open it waits (see
+ * {@link focusIfLost}). A container that is gone itself takes nothing.</p>
+ *
+ * @param controlId The control the container belongs to.
+ * @param containerRef The container, whose own focus is not kept.
+ * @param target The element taking the focus, `null` for none.
+ * @returns The handlers for the container.
+ */
+export function useKeepFocus(
+  controlId: string, containerRef: React.RefObject<HTMLElement | null>, target: () => HTMLElement | null) {
+  const { notedRef, onFocus, onBlur } = useNotedFocus(controlId, containerRef);
+  const targetRef = useRef(target);
+  targetRef.current = target;
+
+  // After each render, since a command changes with the state of its own, which the container follows.
+  useEffect(() => {
+    const focused = notedRef.current;
+    if (!focused) return;
+    if (!containerRef.current || focused.controlId !== controlId) {
+      notedRef.current = null;
+      return;
+    }
+    if (isOperable(focused.element)) return;
+
+    let stop = () => {};
+    const timer = setTimeout(() => {
+      stop = focusIfLost(() => targetRef.current(), active => active === focused.element);
+    }, 0);
+    return () => {
+      clearTimeout(timer);
+      stop();
+    };
+  });
+
+  return { onFocus, onBlur };
+}
+
+/**
  * Takes the focus off the commands of a bar when they begin to work on another object, so that the
  * next Enter does not run the command there. The same holds when all of them disappear.
  *

@@ -29,7 +29,8 @@ public class Icons extends IconsBase {
 	@DefaultValue("css:fas fa-info-circle")
 	public static ThemeImage ATTRIBUTE_TABLE_DETAIL;
 
-	@DefaultValue("css:fas fa-trash")
+	/** The row action deleting the object of a row, with the icon the shipped views use for deleting. */
+	@DefaultValue("css:bi bi-trash")
 	public static ThemeImage ATTRIBUTE_TABLE_DELETE;
 
 	/** The row action removing an object from a table without deleting it. */

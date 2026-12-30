@@ -1503,18 +1503,43 @@ public class RowSetTableControl extends ReactPanelControl {
 	 * Whether the given row can be removed from the table while it is edited: the
 	 * {@link #setRowEditable(Predicate) row condition} accepts it, and the current user may remove
 	 * it. A table editing its rows itself deletes a removed row at once, see
-	 * {@link RowByRowEdit#mayDelete(Object)}; in a form, the remove semantics of the binding decide,
-	 * see {@link RowSetEditSession#mayRemove(TLObject)}. Nothing is asked about a row whose object is
-	 * deleted already.
+	 * {@link RowByRowEdit#mayDelete(Object)}, so its object must not refuse the deletion either, see
+	 * {@link RowByRowEdit#deleteVeto(Object)}. In a form, the remove semantics of the binding decide,
+	 * see {@link RowSetEditSession#mayRemove(TLObject)}, and whether the object refuses its deletion
+	 * is checked when the form is saved. Nothing is asked about a row whose object is deleted
+	 * already.
 	 */
 	public boolean isRemovable(Object row) {
+		Removal removal = removal(row);
+		return removal.offered() && removal.refusal() == null;
+	}
+
+	private Removal removal(Object row) {
 		if (DeletedObjects.isDeleted(row)) {
-			return true;
+			return Removal.POSSIBLE;
 		}
 		if (_rowEditable != null && !_rowEditable.test(row)) {
-			return false;
+			return new Removal(false, null);
 		}
-		return removeRefusal(row) == null;
+		ResKey denied = removeRefusal(row);
+		if (denied != null) {
+			return new Removal(false, denied);
+		}
+		return new Removal(true, _rowEdit == null ? null : _rowEdit.deleteVeto(row));
+	}
+
+	/**
+	 * Decision about the removal of a row.
+	 *
+	 * @param offered
+	 *        Whether the row has a button for its removal. Without the right to remove it, there is
+	 *        none.
+	 * @param refusal
+	 *        Why the row cannot be removed, {@code null} if it can be, or if there is no reason to
+	 *        tell.
+	 */
+	private record Removal(boolean offered, ResKey refusal) {
+		static final Removal POSSIBLE = new Removal(true, null);
 	}
 
 	/**
@@ -1778,7 +1803,8 @@ public class RowSetTableControl extends ReactPanelControl {
 	 * The command is offered in edit mode of a table that removes rows and lets the user
 	 * {@link SelectionMode#MULTI select several rows} (the header checkbox selects all of them);
 	 * it is executable while rows are selected that can all be {@link #isRemovable(Object)
-	 * removed}. While the user may not remove one of them, the disabled command gives the reason. Like
+	 * removed}. While the user may not remove one of them, the disabled command gives the reason and,
+	 * among several rows, the row. Without a selection, it says that there is none. Like
 	 * the {@link #getAddRowCommand() add-row command}, a {@link #setFramed framed}
 	 * table shows it in its own toolbar, the creator of a frameless table offers it through the
 	 * enclosing command scope.
@@ -1812,11 +1838,13 @@ public class RowSetTableControl extends ReactPanelControl {
 			return ExecutableState.NOT_EXEC_HIDDEN;
 		}
 		if (_selectedKeys.isEmpty()) {
-			return ExecutableState.NOT_EXEC_DISABLED;
+			return ExecutableState.NO_EXEC_NO_MODEL;
 		}
-		for (TLObject row : selectedRows()) {
-			if (!isRemovable(row)) {
-				return disabledState(removeRefusal(row));
+		List<TLObject> rows = selectedRows();
+		for (TLObject row : rows) {
+			Removal removal = removal(row);
+			if (!removal.offered() || removal.refusal() != null) {
+				return disabledState(RowByRowEdit.rowRefusal(row, removal.refusal(), rows.size()));
 			}
 		}
 		return ExecutableState.EXECUTABLE;
@@ -2383,9 +2411,12 @@ public class RowSetTableControl extends ReactPanelControl {
 		if (editMode && binding().offersRemoval()) {
 			columns.add(DefaultColumn.<TLObject, TLObject> builder(COLUMN_DELETE, row -> row)
 				.label(ResKey.text(""))
-				.renderer(row -> decide(row, COLUMN_DELETE, () -> isRemovable(row))
-					? new CellContent.Raw((CellControlFactory) (ctx -> createDeleteButton(ctx, row)))
-					: CellContent.empty())
+				.renderer(row -> {
+					Removal removal = decide(row, COLUMN_DELETE, () -> removal(row));
+					return removal.offered()
+						? new CellContent.Raw((CellControlFactory) (ctx -> createDeleteButton(ctx, row, removal.refusal())))
+						: CellContent.empty();
+				})
 				.width(ACTION_COLUMN_WIDTH)
 				.pinnedEnd(true)
 				.build());
@@ -3290,6 +3321,20 @@ public class RowSetTableControl extends ReactPanelControl {
 		return record == null ? render.get() : renderAsEdited(record.cell(column), render);
 	}
 
+	/**
+	 * Computes a value from the objects as they are currently edited, see
+	 * {@link #renderAsEdited(TLObject, String, Supplier)}, without following what it reads.
+	 */
+	public <T> T computeAsEdited(Supplier<T> computation) {
+		OverlayLookup overlays = editedOverlays();
+		if (overlays == null) {
+			return computation.get();
+		}
+		try (TracingScope scope = TracingScope.open(null, overlays)) {
+			return computation.get();
+		}
+	}
+
 	private static CellContent renderAsEdited(CellRecord cell, Supplier<CellContent> render) {
 		Reads reads = cell._shown;
 		CellContent content = reads.trace(render);
@@ -3566,7 +3611,7 @@ public class RowSetTableControl extends ReactPanelControl {
 		/** Read for the display of a read-only cell. */
 		final Reads _shown;
 
-		/** Whether the cell is edited - for the removal column, whether it offers the removal. */
+		/** Whether the cell is edited - for the removal column, the {@link Removal}. */
 		final Decision _edited;
 
 		/** What the user sees of the value of a read-only cell, see {@link RowSetTableControl#visible(Object)}. */
@@ -3764,6 +3809,9 @@ public class RowSetTableControl extends ReactPanelControl {
 	 * </p>
 	 */
 	private void rightsChecked() {
+		if (_rowEdit != null) {
+			_rowEdit.modelChanged();
+		}
 		if (_tableControl == null || !isEditing()) {
 			return;
 		}
@@ -3949,8 +3997,12 @@ public class RowSetTableControl extends ReactPanelControl {
 	/**
 	 * The button removing the given row: "Delete" where the save deletes the object of a removed
 	 * row, "Remove" where it only unlinks it, see {@link RowSetBinding#getRemoveMode()}.
+	 *
+	 * @param refusal
+	 *        Why the row cannot be removed: the button is disabled and gives the reason. {@code null}
+	 *        if it can be removed.
 	 */
-	private ReactButtonControl createDeleteButton(ReactContext ctx, Object rowObject) {
+	private ReactButtonControl createDeleteButton(ReactContext ctx, Object rowObject, ResKey refusal) {
 		boolean deletes = binding().getRemoveMode() == RowSetBinding.RemoveMode.DELETE;
 		Resources resources = Resources.getInstance();
 		String label = resources.getString(deletes ? I18NConstants.ATTRIBUTE_TABLE_DELETE : I18NConstants.ATTRIBUTE_TABLE_UNLINK);
@@ -3961,6 +4013,10 @@ public class RowSetTableControl extends ReactPanelControl {
 		});
 		if (!deletes) {
 			button.setTooltip(resources.getString(I18NConstants.ATTRIBUTE_TABLE_UNLINK.tooltip()));
+		}
+		if (refusal != null) {
+			button.setDisabled(true);
+			button.setTooltip(resources.getString(refusal));
 		}
 		button.setImage(deletes ? Icons.ATTRIBUTE_TABLE_DELETE : Icons.ATTRIBUTE_TABLE_UNLINK);
 		button.setDisplayMode(ButtonDisplayMode.ICON_ONLY);

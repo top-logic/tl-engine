@@ -98,6 +98,10 @@ the first time; a channel only this content writes holds no value before.
 The section that is open when it is hidden disappears, the rail stays open, and the section is open again
 when it is shown again. A hidden section is not opened by a command.
 
+While all sections are hidden, the rail displays nothing and takes no room: a rail in a `<split-panel>`
+leaves the split, strip included. A column keeps that it is open and is back with the first section shown.
+A drawer that is open closes, since it would cover its neighbour with nothing in it.
+
 An agent observing the page gets what the user sees: from a closed rail the names of its sections, from an
 open one also the content of the expanded sections, addressed as `section[<name>]`, and nothing of a
 hidden section. The command `showSection` of the rail opens a section. For the same reason the content of
@@ -127,7 +131,12 @@ a closed rail or a collapsed section contributes nothing to the address of the p
 - `badge-channel` - receives what the badges of the sections count beyond what the user has seen, as
   a number. A badge counts as seen while its section is shown: the rail open, the section expanded and
   not hidden. A collapsed section therefore counts as new also while the rail is open; a dot adds
-  nothing to the number.
+  nothing to the number. The badge itself goes on showing the whole count.
+
+  What was seen is remembered for the object the badge is computed from, as long as the rail is
+  displayed: with a badge counting the tickets of the project on the channel `project`, tickets seen of
+  one project are not taken off the count of another one. The object is the single one on a channel the
+  `badge` channel is computed from; a list of objects is what is counted.
 - `shown` - a channel holding a boolean that says whether the rail is on screen at all, for a rail in
   a frame that may be closed, such as a dock: while it holds `false`, nothing counts as seen. Empty,
   the rail is on screen whenever its view is.

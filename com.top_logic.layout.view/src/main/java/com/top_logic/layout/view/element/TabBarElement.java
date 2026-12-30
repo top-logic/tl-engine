@@ -242,7 +242,7 @@ public class TabBarElement implements UIElement {
 			DirtyChannel dirtyChannel) {
 		ViewContext tabContext = section.contentContext(context, TAB_SEGMENT);
 		tabContext.setDirtyChannel(dirtyChannel);
-		return section.createContent(tabContext);
+		return section.createContent(tabContext, true);
 	}
 
 	/**

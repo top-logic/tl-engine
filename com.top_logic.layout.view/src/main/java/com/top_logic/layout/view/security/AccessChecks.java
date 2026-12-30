@@ -25,7 +25,7 @@ import com.top_logic.layout.view.security.UnitAccess.Display;
  * <ol>
  * <li>{@link #contentContext(UnitAccess, ViewContext)} when its content context is created: the
  * {@link SecuredObject} of the unit is published to the content.</li>
- * <li>{@link #guard(UnitAccess, ChannelCondition, ViewContext, Function)} when the content is
+ * <li>{@link #guard(UnitAccess, ChannelCondition, ViewContext, Function, boolean)} when the content is
  * created: the content is displayed as the access check decides for the current object of the
  * unit, and is not created at all while the user can perform the operation on no object.</li>
  * <li>{@link #hiding(UnitAccess, ChannelCondition, ViewContext)} when the container builds the
@@ -169,16 +169,20 @@ public class AccessChecks {
 	 *        The context created by {@link #contentContext(UnitAccess, ViewContext)}.
 	 * @param content
 	 *        Creates the content in the given context.
+	 * @param flush
+	 *        Whether the content reaches the edges of its place: the placeholder is then inset, like the
+	 *        content of a page or a pane. {@code false} where the place itself keeps its content off its
+	 *        edges, as the section of an accordion does.
 	 */
 	public static ReactControl guard(UnitAccess access, ChannelCondition visible, ViewContext contentContext,
-			Function<ViewContext, ReactControl> content) {
+			Function<ViewContext, ReactControl> content, boolean flush) {
 		if (access == null) {
 			return content.apply(contentContext);
 		}
 		// The content is built anew each time it becomes accessible again, from inside a channel
 		// notification: a failure replaces only the content.
 		return new AccessGuardControl(contentContext, access, access.bind(contentContext), visible,
-			() -> ViewUnitControl.create(contentContext, content::apply));
+			() -> ViewUnitControl.create(contentContext, content::apply), flush);
 	}
 
 }

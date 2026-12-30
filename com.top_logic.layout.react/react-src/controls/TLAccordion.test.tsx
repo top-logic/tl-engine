@@ -1,4 +1,4 @@
-// The focus of TLAccordion when sections disappear.
+// TLAccordion when sections disappear: the focus, and an accordion without any section.
 
 import { describe, it, expect, vi, afterEach, beforeAll } from 'vitest';
 import { act } from 'react';
@@ -74,5 +74,16 @@ describe('the focus when a section disappears', () => {
 
     await receive([section('a', true), section('b')]);
     expect(document.activeElement).toBe(root.querySelector('.tl-accordion__trigger'));
+  });
+});
+
+describe('an accordion whose sections are all hidden', () => {
+  it('displays nothing, not even its border', () => {
+    const section = (hidden: boolean) => ({ id: 'a', label: 'a', hidden });
+    const root = draw({ sections: [section(true)] }).firstElementChild as HTMLElement;
+    expect(root.hidden).toBe(true);
+
+    act(() => listeners.get(ROOT_ID)!({ sections: [section(false)] }));
+    expect(root.hidden).toBe(false);
   });
 });

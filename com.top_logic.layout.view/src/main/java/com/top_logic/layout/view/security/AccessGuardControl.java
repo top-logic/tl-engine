@@ -17,6 +17,7 @@ import java.util.function.Supplier;
 import com.top_logic.basic.listener.Registration;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.layout.ReactDeckPaneControl;
+import com.top_logic.layout.react.control.layout.ReactInsetControl;
 import com.top_logic.layout.react.control.common.ReactAlertControl;
 import com.top_logic.layout.react.control.overlay.ReactSnackbarControl.Variant;
 import com.top_logic.layout.view.ViewContext;
@@ -85,6 +86,9 @@ public class AccessGuardControl extends ReactDeckPaneControl {
 
 	private final Supplier<ReactControl> _contentFactory;
 
+	/** Whether the placeholder needs an inset of its own. */
+	private final boolean _flush;
+
 	private final ChannelObjectObserver _observer;
 
 	private Display _display;
@@ -125,10 +129,15 @@ public class AccessGuardControl extends ReactDeckPaneControl {
 	 * @param content
 	 *        Creates the content of the unit, called each time the content becomes accessible
 	 *        again.
+	 * @param flush
+	 *        Whether the content reaches the edges of its place: the placeholder is then inset, like the
+	 *        content of a page or a pane. {@code false} where the place itself keeps its content off its
+	 *        edges, as the section of an accordion does.
 	 */
 	public AccessGuardControl(ViewContext context, UnitAccess access, SecuredObject secured,
-			ChannelCondition visible, Supplier<ReactControl> content) {
+			ChannelCondition visible, Supplier<ReactControl> content, boolean flush) {
 		super(context);
+		_flush = flush;
 		_context = context;
 		_access = access;
 		_secured = secured;
@@ -316,7 +325,8 @@ public class AccessGuardControl extends ReactDeckPaneControl {
 		ReactAlertControl result = new ReactAlertControl(_context);
 		result.show(Variant.WARNING, resources.getString(I18NConstants.NO_ACCESS_TITLE),
 			resources.getString(_access.deniedReason()));
-		return result;
+		// Like any other content that is no panel, the message stands off the edge of its place.
+		return _flush ? new ReactInsetControl(_context, result) : result;
 	}
 
 	/**

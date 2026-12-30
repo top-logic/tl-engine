@@ -268,7 +268,7 @@ public class TestAccessGuardControl extends AbstractModelAccessTest {
 				listen(content, OBJECT, _object);
 				_built.add(content);
 				return content;
-			});
+			}, true);
 		_guard.attach();
 		assertEquals(Display.CONTENT, _guard.getDisplay());
 		return _guard.getActive();

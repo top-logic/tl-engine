@@ -270,6 +270,13 @@ public class SSEUpdateQueue {
 	 */
 	private final Object _mergeLock = new Object();
 
+	/**
+	 * The state update the calling thread is writing, none while it writes none.
+	 *
+	 * @see #enqueueWritten(Supplier, boolean)
+	 */
+	private final ThreadLocal<EventWriter> _writer = new ThreadLocal<>();
+
 	private final Map<String, ReactCommandTarget> _controls = new ConcurrentHashMap<>();
 
 	/**
@@ -1475,8 +1482,133 @@ public class SSEUpdateQueue {
 	 *        The id of the control whose full state is written.
 	 */
 	public void fullStateWritten(String controlId) {
+		boolean wasWaiting;
 		synchronized (_mergeLock) {
-			_mergedPatches.remove(controlId);
+			wasWaiting = _mergedPatches.remove(controlId) != null;
+		}
+		EventWriter writer = _writer.get();
+		if (writer != null) {
+			writer.fullStateWritten(controlId, wasWaiting);
+		}
+	}
+
+	/**
+	 * Enqueues a state update of a control that is written by the given function, before all state
+	 * updates sent while it is being written.
+	 *
+	 * <p>
+	 * Writing a control into the state of its parent displays it, and what is displayed may change
+	 * other controls: a form contributes its commands to a toolbar that was written a moment before
+	 * as another child of the same parent. The update of the toolbar has to reach the client after the
+	 * update being written, whose older state of the toolbar would overwrite it otherwise.
+	 * </p>
+	 *
+	 * <p>
+	 * An update sent for a control whose full state is written afterwards into the same update is
+	 * dropped: the state contains it.
+	 * </p>
+	 *
+	 * @param writer
+	 *        Writes the {@link PatchEvent} or {@link StateEvent}. Called once, immediately.
+	 * @param separately
+	 *        Whether the update is a {@link PatchEvent} to be enqueued with
+	 *        {@link #enqueueSeparately(PatchEvent)}, instead of {@link #enqueue(SSEEvent)}.
+	 */
+	public void enqueueWritten(Supplier<? extends SSEEvent> writer, boolean separately) {
+		EventWriter outer = _writer.get();
+		EventWriter current = new EventWriter();
+		List<WrittenEvent> events = new ArrayList<>();
+		_writer.set(current);
+		try {
+			events.add(written(writer.get(), separately, current));
+		} finally {
+			if (outer == null) {
+				_writer.remove();
+			} else {
+				_writer.set(outer);
+			}
+			// Also where writing failed: the other controls have changed.
+			events.addAll(current.getDeferred());
+			if (outer != null) {
+				outer.defer(events);
+			} else {
+				events.forEach(this::enqueueWritten);
+			}
+		}
+	}
+
+	private static WrittenEvent written(SSEEvent event, boolean separately, EventWriter writer) {
+		return new WrittenEvent(event, separately, writer.isBehindWaiting());
+	}
+
+	private void enqueueWritten(WrittenEvent written) {
+		if (written.separately()) {
+			enqueueSeparately((PatchEvent) written.event());
+			return;
+		}
+		if (written.behindWaiting() && written.event() instanceof PatchEvent patch) {
+			synchronized (_mergeLock) {
+				MergedPatch waiting = _mergedPatches.remove(patch.getControlId());
+				if (waiting != null && waiting.dropReplaced(patch.getPatch())) {
+					_pendingEvents.remove(waiting.getEvent());
+				}
+			}
+		}
+		enqueue(written.event());
+	}
+
+	/**
+	 * A state update handed to {@link #enqueueWritten(Supplier, boolean)}.
+	 *
+	 * @param separately
+	 *        Whether the event is enqueued with {@link #enqueueSeparately(PatchEvent)}.
+	 * @param behindWaiting
+	 *        Whether the event must not be merged into a patch waiting from before, see
+	 *        {@link EventWriter#isBehindWaiting()}.
+	 */
+	private record WrittenEvent(SSEEvent event, boolean separately, boolean behindWaiting) {
+
+		/** Whether this is a state update of the control with the given ID. */
+		boolean addresses(String controlId) {
+			return event instanceof PatchEvent patch ? controlId.equals(patch.getControlId())
+				: event instanceof StateEvent state && controlId.equals(state.getControlId());
+		}
+	}
+
+	/**
+	 * What happens while one state update is being written, see
+	 * {@link SSEUpdateQueue#enqueueWritten(Supplier, boolean)}.
+	 */
+	private static final class EventWriter {
+
+		private final List<WrittenEvent> _deferred = new ArrayList<>();
+
+		private boolean _behindWaiting;
+
+		/** The state updates sent while writing, in the order they were sent. */
+		List<WrittenEvent> getDeferred() {
+			return _deferred;
+		}
+
+		/**
+		 * Whether the update contains the full state of a control of which an older patch is waiting.
+		 *
+		 * <p>
+		 * Merged into a patch of its own control that waits from before, the update could reach the
+		 * client ahead of that older patch, which would overwrite the state.
+		 * </p>
+		 */
+		boolean isBehindWaiting() {
+			return _behindWaiting;
+		}
+
+		void defer(List<WrittenEvent> events) {
+			_deferred.addAll(events);
+		}
+
+		void fullStateWritten(String controlId, boolean wasWaiting) {
+			_behindWaiting |= wasWaiting;
+			_deferred.removeIf(written -> written.addresses(controlId));
 		}
 	}
 

@@ -230,8 +230,13 @@ public class ReactSideRailControl extends ReactControl implements CollapsibleChi
 	/** The names of the sections whose badge is neither shown nor counted. */
 	private final Set<String> _badgeWithheld = new HashSet<>();
 
-	/** What was seen of the badge of each section, as the count it showed. */
-	private final Map<String, Integer> _seen = new HashMap<>();
+	/** The object the badge of each section counts for, see {@link #setBadge(String, BadgeDisplay, Object)}. */
+	private final Map<String, Object> _badgeSubjects = new HashMap<>();
+
+	/**
+	 * What was seen of the badge of each section, as the count it showed, by the object it counted for.
+	 */
+	private final Map<String, Map<Object, Integer>> _seen = new HashMap<>();
 
 	private final ReactSideRailSectionsControl _body;
 
@@ -505,6 +510,13 @@ public class ReactSideRailControl extends ReactControl implements CollapsibleChi
 
 	/**
 	 * Leaves the section with the given name out of the rail, or takes it in again.
+	 *
+	 * <p>
+	 * A rail without any section takes no room: neither its strip nor its column is displayed. It
+	 * keeps whether it is open and shows itself again with the first section taken in.
+	 * </p>
+	 *
+	 * @see #isEmpty()
 	 */
 	public void setHidden(String name, boolean hidden) {
 		checkSection(name);
@@ -518,11 +530,40 @@ public class ReactSideRailControl extends ReactControl implements CollapsibleChi
 	}
 
 	/**
-	 * Sets the badge of the section with the given name, {@code null} for none.
+	 * Whether the rail displays nothing, because all of its sections are
+	 * {@link #setHidden(String, boolean) hidden}.
+	 */
+	public boolean isEmpty() {
+		return _hidden.size() == _sections.size();
+	}
+
+	/**
+	 * Sets the badge of the section with the given name, {@code null} for none, which always counts
+	 * the same.
+	 *
+	 * @see #setBadge(String, BadgeDisplay, Object)
 	 */
 	public void setBadge(String name, BadgeDisplay badge) {
+		setBadge(name, badge, null);
+	}
+
+	/**
+	 * Sets the badge of the section with the given name.
+	 *
+	 * @param badge
+	 *        The badge, {@code null} for none.
+	 * @param subject
+	 *        The object the badge counts for, e.g. the project whose tickets it counts, {@code null} for
+	 *        none. What was seen is remembered for each object: a count seen for one object says nothing
+	 *        about the count of another one.
+	 */
+	public void setBadge(String name, BadgeDisplay badge, Object subject) {
 		checkSection(name);
+		boolean sameSubject = Objects.equals(_badgeSubjects.put(name, subject), subject);
 		if (Objects.equals(_badges.get(name), badge)) {
+			if (!sameSubject) {
+				updateSeen();
+			}
 			return;
 		}
 		if (badge == null) {
@@ -759,7 +800,7 @@ public class ReactSideRailControl extends ReactControl implements CollapsibleChi
 	 */
 	@Override
 	public List<ReactControl> visibleChildren() {
-		if (!isOpen()) {
+		if (!isOpen() || isEmpty()) {
 			return List.of();
 		}
 		return List.of(_drawerMode ? _drawer : _body);
@@ -820,6 +861,7 @@ public class ReactSideRailControl extends ReactControl implements CollapsibleChi
 		if (_container == null) {
 			return;
 		}
+		_container.hidden(isEmpty());
 		boolean collapsed = _drawerMode || !_columnOpen;
 		if (collapsed) {
 			_container.collapsed(STRIP_SIZE);
@@ -844,14 +886,16 @@ public class ReactSideRailControl extends ReactControl implements CollapsibleChi
 				continue;
 			}
 			int count = count(_badges.get(name));
+			Object subject = _badgeSubjects.get(name);
+			Map<Object, Integer> seenBySubject = _seen.computeIfAbsent(name, key -> new HashMap<>());
 			if (isShown(name)) {
-				_seen.put(name, Integer.valueOf(count));
+				seenBySubject.put(subject, Integer.valueOf(count));
 				continue;
 			}
-			int seen = _seen.getOrDefault(name, Integer.valueOf(0)).intValue();
+			int seen = seenBySubject.getOrDefault(subject, Integer.valueOf(0)).intValue();
 			if (count < seen) {
 				// The count went down: what is left was seen.
-				_seen.put(name, Integer.valueOf(count));
+				seenBySubject.put(subject, Integer.valueOf(count));
 				continue;
 			}
 			unseen += count - seen;

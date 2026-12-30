@@ -103,10 +103,7 @@ public abstract class CommandScopeElement extends CommandCarrierElement {
 		// content cannot be handed to the commands saving it; it registers in this scope instead.
 		ViewContext context = outerContext.withScope(ConfigFormScope.class,
 			new ConfigFormScope(outerContext.getScope(ConfigFormScope.class)));
-		ResKey title = getContentTitle();
-		if (title != null) {
-			context = context.withScope(TitleScope.class, new TitleScope(title));
-		}
+		context = TitleScope.titled(context, getContentTitle());
 
 		// Phase 1: Build command models.
 		List<ViewCommandModel> commandModels = buildCommandModels(context);

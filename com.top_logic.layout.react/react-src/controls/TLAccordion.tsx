@@ -42,6 +42,7 @@ function idFragment(sectionId: string): string {
  * the focus to the next and previous header (wrapping around), Home and End to the first and last.
  * The actions of a header sit beside its button and take no part in either. When a section disappears
  * while something in it has the focus, the header now at its place takes it, else the last one.
+ * An accordion whose sections are all hidden displays nothing, not even an empty card.
  */
 const TLAccordion: React.FC<TLCellProps> = ({ controlId }) => {
   const state = useTLState<Partial<AccordionStateJson>>();
@@ -83,7 +84,7 @@ const TLAccordion: React.FC<TLCellProps> = ({ controlId }) => {
     index => triggers.current[Math.min(index, sections.length - 1)] ?? null);
 
   return (
-    <div id={controlId} ref={rootRef} {...entryFocus}
+    <div id={controlId} ref={rootRef} {...entryFocus} hidden={sections.length === 0}
       className={rootClassName(state, 'tl-card', cardSurfaceClass(surface.level), 'tl-accordion')}>
       {sections.map((section, index) => {
         const expanded = section.expanded === true;

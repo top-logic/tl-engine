@@ -287,7 +287,7 @@ public class AccordionElement implements UIElement {
 			Boolean storedExpansion = stored.get(id);
 			AccordionSection accordionSection =
 				new AccordionSection(id, section.label(),
-					() -> ViewUnitControl.create(contentContext, section::createContent))
+					() -> ViewUnitControl.create(contentContext, ctx -> section.createContent(ctx, false)))
 					.withExpanded(storedExpansion != null ? storedExpansion.booleanValue() : entry._expanded())
 					.withIcon(section.getIcon())
 					.withActions(actions);

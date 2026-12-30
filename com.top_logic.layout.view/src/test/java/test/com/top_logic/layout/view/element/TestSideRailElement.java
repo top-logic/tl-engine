@@ -35,9 +35,11 @@ import com.top_logic.layout.view.DefaultViewContext;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
+import com.top_logic.layout.view.channel.DerivedViewChannel;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.command.CommandCliqueService;
 import com.top_logic.layout.view.element.SideRailElement;
+import com.top_logic.model.TransientObject;
 import com.top_logic.util.TLContextManager;
 
 /**
@@ -102,17 +104,23 @@ public class TestSideRailElement extends BasicTestCase {
 		_previousLocale = TLContextManager.getSubSession().getCurrentLocale();
 		TLContextManager.getSubSession().setCurrentLocale(Locale.ENGLISH);
 
+		newContext(new DefaultViewChannel(COUNT_CHANNEL));
+		assertEquals(CONTEXT_KEY, _context.getPersonalizationKey());
+		PersonalConfiguration.getPersonalConfiguration().setJSONValue(KEY, null);
+	}
+
+	/** Creates the context the rail is built in, with the given channel as the count of its badge. */
+	private void newContext(ViewChannel count) {
 		_context = new DefaultViewContext(
 			new DefaultReactContext("", "test", new SSEUpdateQueue(), new ReactWindowRegistry("test")));
-		_count = register(COUNT_CHANNEL);
+		_count = count;
+		_context.registerChannel(COUNT_CHANNEL, count);
 		_present = register(PRESENT_CHANNEL);
 		_open = register(OPEN_CHANNEL);
 		_badge = register(BADGE_CHANNEL);
 		_shown = register(SHOWN_CHANNEL);
 		_other = register(OTHER_CHANNEL);
 		_picked = register(PICKED_CHANNEL);
-		assertEquals(CONTEXT_KEY, _context.getPersonalizationKey());
-		PersonalConfiguration.getPersonalConfiguration().setJSONValue(KEY, null);
 	}
 
 	@Override
@@ -216,6 +224,66 @@ public class TestSideRailElement extends BasicTestCase {
 		_open.set(Boolean.FALSE);
 		_count.set(Integer.valueOf(5));
 		assertEquals(Integer.valueOf(2), _badge.get());
+	}
+
+	/**
+	 * A badge computed for an object counts anew for another object, also where both have the same count:
+	 * what was seen of the one is not seen of the other.
+	 */
+	public void testBadgeOfAnotherObject() {
+		TransientObject first = new TransientObject() {
+			// Has no properties.
+		};
+		TransientObject second = new TransientObject() {
+			// Has no properties.
+		};
+		TransientObject third = new TransientObject() {
+			// Has no properties.
+		};
+		Map<Object, Integer> counts = Map.of(first, 2, second, 3, third, 3);
+		ViewChannel object = new DefaultViewChannel("object");
+		DerivedViewChannel count = new DerivedViewChannel(COUNT_CHANNEL);
+		count.bind(List.of(object), inputs -> inputs[0] == null ? Integer.valueOf(0) : counts.get(inputs[0]));
+		newContext(count);
+
+		object.set(first);
+		rail();
+		_open.set(Boolean.TRUE);
+		_open.set(Boolean.FALSE);
+		assertEquals("The first object was seen.", Integer.valueOf(0), _badge.get());
+
+		object.set(second);
+		assertEquals("Nothing was seen of the second object.", Integer.valueOf(3), _badge.get());
+		_open.set(Boolean.TRUE);
+		_open.set(Boolean.FALSE);
+		assertEquals(Integer.valueOf(0), _badge.get());
+
+		object.set(third);
+		assertEquals("The same count for another object.", Integer.valueOf(3), _badge.get());
+
+		object.set(null);
+		object.set(first);
+		assertEquals("The first object is still seen.", Integer.valueOf(0), _badge.get());
+	}
+
+	/**
+	 * An open drawer closes with the last section it shows, and does not open again by itself.
+	 */
+	public void testDrawerClosesWithoutSections() {
+		ReactSideRailControl rail = rail();
+		setDrawer(rail, true);
+		_open.set(Boolean.TRUE);
+		rail.setHidden(TASKS, true);
+		rail.setHidden(SOURCES, true);
+		_other.set(Boolean.TRUE);
+		assertTrue(rail.isOpen());
+
+		_other.set(Boolean.FALSE);
+		assertFalse(rail.isOpen());
+		assertEquals(Boolean.FALSE, _open.get());
+
+		_other.set(Boolean.TRUE);
+		assertFalse(rail.isOpen());
 	}
 
 	/**

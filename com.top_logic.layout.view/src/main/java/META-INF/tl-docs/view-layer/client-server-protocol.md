@@ -91,7 +91,15 @@ control recomputing its whole display does not make the client render it again f
 for a value the client changes itself, such as the value of an input.
 `updateStateSilently(...)` records a change without an event, for a value the client sent itself
 (echoing a typed value back would overwrite newer keystrokes); when the same handler runs from a
-script replay, the framework resends the state after the command.
+script replay, the framework resends the state after the command. It does the same for a command of the
+client where the state of the control was written into the update of another control before the silent
+change: the client has replaced what it showed by that older state then.
+
+**A child written into the update of its parent.** The descriptor of a child in the state of its parent
+carries the full state of the child, which the client applies in place of what it holds. The updates a
+control sends while such a descriptor is being written - displaying one child makes it contribute commands
+to the toolbar written a moment before - therefore reach the client after the update being written
+(`SSEUpdateQueue.enqueueWritten`).
 
 ## Commands: `react-api/command`
 

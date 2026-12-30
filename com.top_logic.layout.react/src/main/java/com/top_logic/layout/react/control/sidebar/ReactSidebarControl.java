@@ -260,10 +260,21 @@ public class ReactSidebarControl extends ReactControl implements RoutingParticip
 	 */
 	void setDrawerToggle(DrawerToggleControl toggle) {
 		_drawerToggle = toggle;
+		updateDrawerToggle();
 	}
 
+	/**
+	 * Brings the button opening the drawer in line with the navigation: a drawer with nothing to show is
+	 * not offered, and closed if it is open.
+	 */
 	private void updateDrawerToggle() {
+		boolean empty = !hasNavigation();
+		if (empty && _drawerOpen) {
+			_drawerOpen = false;
+			putState(DRAWER_OPEN, Boolean.FALSE);
+		}
 		if (_drawerToggle != null) {
+			_drawerToggle.setHidden(empty);
 			_drawerToggle.setOpen(_drawerOpen);
 		}
 	}
@@ -583,6 +594,29 @@ public class ReactSidebarControl extends ReactControl implements RoutingParticip
 	 */
 	public void refreshItems() {
 		putState(ITEMS, serializeItems(_items));
+		updateDrawerToggle();
+	}
+
+	/**
+	 * Whether the navigation displays something in the drawer: an item, a header or a footer.
+	 */
+	private boolean hasNavigation() {
+		return _headerContent != null || _footerContent != null || hasDrawnItem(_items);
+	}
+
+	private static boolean hasDrawnItem(List<SidebarItem> items) {
+		for (SidebarItem item : items) {
+			if (item.isWithheld()
+				|| (item instanceof NavigationItem navigation && navigation.isHidden())
+				|| (item instanceof CommandItem command && command.isHidden())) {
+				continue;
+			}
+			// A section is a heading over its items, drawn with them only.
+			if (!(item instanceof SectionItem section) || hasDrawnItem(section.getChildren())) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**

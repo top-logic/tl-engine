@@ -11,9 +11,11 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.Deque;
 import java.util.IdentityHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.function.Predicate;
 
 import com.top_logic.basic.listener.Registration;
 import com.top_logic.layout.view.ViewContext;
@@ -116,19 +118,41 @@ public class ChannelInputs {
 	 *         cycle.
 	 */
 	public static boolean isComputedFrom(ViewChannel channel, ViewChannel source) {
+		return allInputs(channel).contains(source);
+	}
+
+	/**
+	 * All channels the value of the given channel is computed from, directly or over further channels in
+	 * between.
+	 *
+	 * @param channel
+	 *        The channel to test.
+	 * @return The channels in the order they are found, empty for a channel that is not computed.
+	 */
+	public static Set<ViewChannel> allInputs(ViewChannel channel) {
+		return inputs(channel, input -> false);
+	}
+
+	/**
+	 * The channels the value of the given channel is computed from like {@link #allInputs(ViewChannel)},
+	 * without those a channel accepted by the given condition is computed from.
+	 *
+	 * @param channel
+	 *        The channel to test.
+	 * @param last
+	 *        Whether the inputs of the given channel are left out.
+	 */
+	public static Set<ViewChannel> inputs(ViewChannel channel, Predicate<ViewChannel> last) {
 		// Channels may be computed from each other in a cycle.
-		Set<ViewChannel> visited = Collections.newSetFromMap(new IdentityHashMap<>());
+		Set<ViewChannel> result = new LinkedHashSet<>();
 		Deque<ViewChannel> pending = new ArrayDeque<>(channel.getInputs());
 		while (!pending.isEmpty()) {
 			ViewChannel input = pending.pop();
-			if (input == source) {
-				return true;
-			}
-			if (visited.add(input)) {
+			if (result.add(input) && !last.test(input)) {
 				pending.addAll(input.getInputs());
 			}
 		}
-		return false;
+		return result;
 	}
 
 	/**

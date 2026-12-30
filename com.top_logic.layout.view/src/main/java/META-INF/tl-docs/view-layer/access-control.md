@@ -52,7 +52,8 @@ The unit is displayed as the check decides for the current user (`UnitAccess`, m
 - **No access** - the operation is refused on a checked object, or a checked value is no object of the
   declared `type` (logged). With `denied="hide"` (the default), the unit is not displayed, see
   [hiding a denied unit](#hiding-a-denied-unit). With `denied="placeholder"`, the unit stays and shows
-  a "no access" placeholder naming the refused operation instead of its content.
+  a "no access" placeholder naming the refused operation instead of its content. The placeholder stands
+  off the edge of a page, a tab or a rail section, which leave the inset to their content.
 - **Content** - the operation is allowed on every checked object.
 
 The decision follows the inputs: it is made again when an input channel takes a new value, when an
@@ -120,6 +121,10 @@ first item is opened.
 
 Where some entries are visible, a hidden start entry is replaced: in the sidebar by the first item the user
 sees, in the tab bar by the visible tab nearest to it.
+
+An `<accordion>` and a `<side-rail>` have no `<empty>`, since they stand beside other content: without a
+visible section they display nothing and take no room. The drawer a sidebar becomes on a phone is not
+offered while there is nothing in it, neither a visible item nor a header or footer; an open one closes.
 
 A command, a link or a URL does not open a hidden entry. For a hidden tab, the nearest visible tab is
 opened; a hidden sidebar item, accordion section or rail section is refused with the message that the view

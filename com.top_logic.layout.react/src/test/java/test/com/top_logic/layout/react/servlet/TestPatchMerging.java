@@ -164,6 +164,78 @@ public class TestPatchMerging extends TestCase {
 	}
 
 	/**
+	 * A child that changes because the child written after it is displayed is left with the change: its
+	 * patch follows the patch of the parent describing the child without the change.
+	 */
+	public void testAPatchSentWhileWritingFollowsTheWrittenOne() {
+		StateControl third = new StateControl(_first.getReactContext());
+		third.addAttachListener(() -> _second.put("value", "contributed"));
+		try (Interaction interaction = _registry.beginInteraction()) {
+			_first.put("children", List.of(_second, third));
+		}
+
+		String written = written();
+		int descriptor = written.indexOf("\\\"controlId\\\":\\\"" + _second.getID() + "\\\"");
+		int change = written.lastIndexOf(patch(_second, "{\"value\":\"contributed\"}"));
+		assertTrue(written, descriptor >= 0);
+		assertTrue("The patch of the child follows its descriptor: " + written, change > descriptor);
+	}
+
+	/** A change sent while writing is not sent again where the state written afterwards contains it. */
+	public void testAChangeWrittenAfterwardsIsSentOnce() {
+		StateControl third = new StateControl(_first.getReactContext());
+		third.addAttachListener(() -> _second.put("value", "contributed"));
+		try (Interaction interaction = _registry.beginInteraction()) {
+			_first.put("children", List.of(third, _second));
+		}
+
+		String written = written();
+		int change = written.indexOf("contributed");
+		assertTrue(written, change >= 0);
+		assertEquals(written, change, written.lastIndexOf("contributed"));
+	}
+
+	/**
+	 * The full state of a child is not moved ahead of an older patch of the child, into a patch of the
+	 * parent waiting from before.
+	 */
+	public void testADescriptorIsNotMovedAheadOfAnOlderPatch() {
+		try (Interaction interaction = _registry.beginInteraction()) {
+			_first.put("value", "x");
+			_second.put("value", "old");
+			_second.detach();
+			_second.put("value", "current");
+			_first.put("child", _second);
+		}
+
+		String written = written();
+		int old = written.indexOf("old");
+		int current = written.lastIndexOf("current");
+		assertTrue(written, old >= 0);
+		assertTrue("The current state is applied last: " + written, current > old);
+	}
+
+	/**
+	 * A value replaced within the interaction is not sent, also where the patch replacing it must not
+	 * be merged into the waiting one: the former value may be one the user is not to see.
+	 */
+	public void testAReplacedValueIsNotSentAheadOfADescriptor() {
+		try (Interaction interaction = _registry.beginInteraction()) {
+			_first.put("child", "replaced");
+			_first.put("value", "kept");
+			_second.put("value", "old");
+			_second.detach();
+			_second.put("value", "current");
+			_first.put("child", _second);
+		}
+
+		String written = written();
+		assertFalse(written, written.contains("replaced"));
+		assertTrue(written, written.contains("kept"));
+		assertTrue(written, written.lastIndexOf("current") > written.indexOf("old"));
+	}
+
+	/**
 	 * A toolbar of a panel emptied and filled again with new commands within one interaction is
 	 * displayed with the new commands: the client ends with a state of the toolbar that references
 	 * live controls only.

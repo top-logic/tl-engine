@@ -220,6 +220,11 @@ public class SideRailElement implements UIElement {
 		 * section expanded. The channel holds the sum of what each section counts beyond what was
 		 * seen of it, as a number, e.g. for the {@code badge} of the button that opens the rail.
 		 * </p>
+		 *
+		 * <p>
+		 * What was seen is remembered for the object the badge is computed from: a count seen for one
+		 * object is not taken off the count for another one.
+		 * </p>
 		 */
 		@Name(BADGE_CHANNEL)
 		@Nullable
@@ -491,14 +496,14 @@ public class SideRailElement implements UIElement {
 		for (SectionEntry entry : _sections) {
 			SectionConfig section = entry._config();
 			String name = section.getName();
-			ViewContext sectionContext =
-				AccessChecks.contentContext(entry._access(), context.childContext(name).withChildSlotPath(name));
+			ViewContext sectionContext = AccessChecks.contentContext(entry._access(),
+				TitleScope.titled(context.childContext(name).withChildSlotPath(name), section.getLabel()));
 			String label = section.getLabel() == null ? null : resources.getString(section.getLabel(), null);
 			sections.add(new Section(name, StringServices.isEmpty(label) ? name : label,
 				StringServices.nonEmpty(section.getIcon()), Math.max(0, section.getWidth()), !section.getHeader(),
 				Math.max(0, section.getMaxHeight()),
 				AccessChecks.guard(entry._access(), UnitVisibility.bind(entry._visibility(), sectionContext),
-					sectionContext, ctx -> ContentControls.toControl(entry._children(), ctx))));
+					sectionContext, ctx -> ContentControls.toControl(entry._children(), ctx), true)));
 			Object storedExpansion = storedSections.get(name);
 			if (storedExpansion instanceof Boolean value ? value.booleanValue() : section.getOpen()) {
 				expanded.add(name);
@@ -529,13 +534,24 @@ public class SideRailElement implements UIElement {
 			}
 			BadgeBinding badge = BadgeBinding.create(context, entry._config());
 			if (badge != null) {
-				rail.setBadge(name, badge.current());
-				badge.bind(rail, display -> rail.setBadge(name, display));
+				rail.setBadge(name, badge.current(), badge.subject());
+				badge.bind(rail, (display, subject) -> rail.setBadge(name, display, subject));
 			}
 			UnitHiding hiding = AccessChecks.hiding(entry._access(), visible, context);
 			if (hiding != null) {
 				rail.setHidden(name, hiding.isHidden());
-				hiding.bind(rail, hidden -> rail.setHidden(name, hidden.booleanValue()));
+				hiding.bind(rail, hidden -> {
+					rail.setHidden(name, hidden.booleanValue());
+					if (rail.isEmpty()) {
+						// A drawer with nothing to show does not cover its neighbour. Decided when all
+						// sections have been told: another one may be shown by the same change.
+						change(context, () -> {
+							if (rail.isEmpty()) {
+								rail.dismissDrawer();
+							}
+						});
+					}
+				});
 			}
 			for (ChannelRef dismissRef : entry._config().getDismissOn()) {
 				ViewChannel dismiss = context.resolveChannel(dismissRef);

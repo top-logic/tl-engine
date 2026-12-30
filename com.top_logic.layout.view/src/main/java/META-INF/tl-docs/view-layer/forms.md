@@ -830,6 +830,8 @@ A form with unsaved input - be it an input its field rejected, such as a text th
 
 **One gesture asks one question.** Actions of the user can reach the server before the question about an earlier one is displayed - a double-click selects a row before it opens it. The later question takes the place of the unanswered former one, which counts as cancelled (`DialogManager.openQuestion`), so one answer settles all of it.
 
+**The question names the form** by the title of the nearest window or panel, or the label of the nearest tab, accordion section or rail section around it, followed by the label of the edited object (`TitleScope`).
+
 **The question offers *Save* only where the form stores its input itself** (`StateHandler#canSave()`). A form editing an object that is not stored yet - the draft of a create dialog - does not: its input reaches the draft, which only the command creating the object stores. Closing such a dialog with unsaved input therefore asks to discard the input or to stay (`FormControl#canSave()`). A form editing on a level of its own, as in the dialog of an attribute view, hands its input to the object edited below it and offers *Save*.
 
 ## The edited object is deleted elsewhere

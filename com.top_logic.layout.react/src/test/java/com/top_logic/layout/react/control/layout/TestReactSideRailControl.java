@@ -212,6 +212,53 @@ public class TestReactSideRailControl extends TestCase {
 	}
 
 	/**
+	 * What was seen of a section is remembered for each object its badge counts for: tickets seen of one
+	 * project are not taken off the count of another one.
+	 */
+	public void testUnseenBadgesOfAnotherObject() {
+		ReactSideRailControl rail = rail(true, Set.of(TASKS));
+		rail.setBadge(TASKS, count("2"), "P2");
+		assertEquals(0, _unseen);
+
+		rail.setExpanded(TASKS, false);
+		rail.setBadge(TASKS, count("3"), "P1");
+		assertEquals("Nothing was seen of the other object.", 3, _unseen);
+
+		rail.setBadge(TASKS, count("2"), "P2");
+		assertEquals("The first object was seen.", 0, _unseen);
+		rail.setBadge(TASKS, count("2"), "P3");
+		assertEquals("The same count of another object is not seen.", 2, _unseen);
+		rail.setBadge(TASKS, count("4"), "P2");
+		assertEquals("Two more than were seen.", 2, _unseen);
+	}
+
+	/**
+	 * A rail whose sections are all hidden takes no room in a split panel and displays nothing; with the
+	 * first section shown again it is back as it was.
+	 */
+	public void testRailWithoutSectionsTakesNoRoom() {
+		ReactSplitPanelControl split = new ReactSplitPanelControl(_context, Orientation.HORIZONTAL, true);
+		ReactSideRailControl rail = rail(true, Set.of(TASKS));
+		split.addChild(rail, ChildConstraint.pixels(300));
+		split.addChild(text(), ChildConstraint.percent(100));
+
+		rail.setHidden(TASKS, true);
+		rail.setHidden(SOURCES, true);
+		assertFalse(rail.isEmpty());
+		assertPaneHidden(split, false);
+
+		rail.setHidden(WIDE, true);
+		assertTrue(rail.isEmpty());
+		assertPaneHidden(split, true);
+		assertEquals(List.of(), rail.visibleChildren());
+
+		rail.setHidden(TASKS, false);
+		assertPaneHidden(split, false);
+		assertPane(split, 300, DisplayUnit.PIXEL, false);
+		assertTrue(rail.isOpen());
+	}
+
+	/**
 	 * A withheld badge is neither shown nor counted, also while its section is displayed; what was seen
 	 * of it before is still seen when it is shown again.
 	 */
@@ -428,6 +475,11 @@ public class TestReactSideRailControl extends TestCase {
 
 	private static ReactControl body(ReactSideRailControl rail) {
 		return rail.getBody();
+	}
+
+	private static void assertPaneHidden(ReactSplitPanelControl split, boolean hidden) {
+		Map<?, ?> pane = (Map<?, ?>) ((List<?>) state(split).get("children")).get(0);
+		assertEquals(Boolean.valueOf(hidden), Boolean.valueOf(Boolean.TRUE.equals(pane.get("hidden"))));
 	}
 
 	private static void assertPane(ReactSplitPanelControl split, float size, DisplayUnit unit, boolean collapsed) {

@@ -964,7 +964,7 @@ public class SidebarElement implements UIElement {
 		}
 		UnitAccess access = guards.get(index);
 		return AccessChecks.guard(access, visible, AccessChecks.contentContext(access, context),
-			inner -> guarded(elements, itemId, inner, guards, visible, index + 1));
+			inner -> guarded(elements, itemId, inner, guards, visible, index + 1), true);
 	}
 
 	/**

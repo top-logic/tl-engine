@@ -36,7 +36,7 @@
 			observed-types="tl.demo.projectManagement:Ticket"
 		/>
 		<derived-channel name="railSummary"
-			expr="#('The rail counts {0} new entries.'@en, 'Die Spalte zählt {0} neue Einträge.'@de).fill(if($railBadge == null, 0, $railBadge))"
+			expr="#('New entries in the rail: {0}'@en, 'Neue Einträge in der Spalte: {0}'@de).fill(if($railBadge == null, 0, $railBadge))"
 			inputs="railBadge"
 		/>
 	</channels>
@@ -158,8 +158,8 @@
 					<stack gap="default">
 						<text>
 							<label>
-								<en>The sections "Milestones" and "Approvals" are for the administrators of the project. While "Milestones" is hidden, its badge does not count; the badge of "Tickets", which has no access check, keeps counting. A badge counts while its section is not displayed.</en>
-								<de>Die Abschnitte „Meilensteine“ und „Freigaben“ sind für die Administratoren des Projekts bestimmt. Solange „Meilensteine“ ausgeblendet ist, zählt das Badge nicht; das Badge von „Tickets“, das keine Zugriffsprüfung hat, zählt weiter. Ein Badge zählt, solange sein Abschnitt nicht angezeigt wird.</de>
+								<en>The sections "Milestones" and "Approvals" are for the administrators of the project. While "Milestones" is hidden, its badge does not count; the badge of "Tickets", which has no access check, keeps counting. A badge shows all entries of its section. The text below counts only those you have not seen yet; displaying a section marks its entries as seen.</en>
+								<de>Die Abschnitte „Meilensteine“ und „Freigaben“ sind für die Administratoren des Projekts bestimmt. Solange „Meilensteine“ ausgeblendet ist, zählt das Badge nicht; das Badge von „Tickets“, das keine Zugriffsprüfung hat, zählt weiter. Ein Badge zeigt alle Einträge seines Abschnitts. Der Text unten zählt nur die, die Sie noch nicht gesehen haben; als gesehen gelten die Einträge, sobald ihr Abschnitt angezeigt wird.</de>
 							</label>
 						</text>
 						<fields max-columns="2">

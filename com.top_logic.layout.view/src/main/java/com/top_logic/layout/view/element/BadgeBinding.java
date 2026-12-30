@@ -5,8 +5,10 @@
  */
 package com.top_logic.layout.view.element;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
 import com.top_logic.basic.listener.Registration;
@@ -15,9 +17,12 @@ import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.common.BadgeDisplay;
 import com.top_logic.layout.react.control.common.BadgeRole;
 import com.top_logic.layout.view.ViewContext;
+import com.top_logic.layout.view.channel.ChannelInputs;
+import com.top_logic.layout.view.channel.ChannelNotificationScope;
 import com.top_logic.layout.view.channel.ChannelRef;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.model.ChannelObjectObserver;
+import com.top_logic.model.TLObject;
 import com.top_logic.model.listen.ModelScope;
 import com.top_logic.util.Resources;
 
@@ -104,6 +109,56 @@ public class BadgeBinding {
 		control.addAttachListener(() -> attach(_context.getModelScope(), show));
 		control.addDetachListener(this::detach);
 		control.addCleanupAction(this::detach);
+	}
+
+	/**
+	 * Keeps the badge shown by the given control up to date like {@link #bind(ReactControl, Consumer)},
+	 * and tells the {@link #subject() subject} of the badge with it.
+	 *
+	 * @param show
+	 *        Receives the badge to show, {@code null} for none, and its subject, {@code null} for none,
+	 *        whenever one of them may have changed. Also called where another object is counted with the
+	 *        same result, which does not change the badge.
+	 */
+	public void bind(ReactControl control, BiConsumer<? super BadgeDisplay, Object> show) {
+		Consumer<BadgeDisplay> showWithSubject = badge -> show.accept(badge, subject());
+		Registration[] following = { Registration.NONE };
+		// The badge is computed from the subject. It is told together with the new subject once all
+		// channels have their new values, not with the count of the former one.
+		control.addAttachListener(() -> {
+			attach(_context.getModelScope(), showWithSubject);
+			following[0].dispose();
+			following[0] = ChannelInputs.observe(ChannelInputs.allInputs(_channel),
+				() -> ChannelNotificationScope.current().afterNotification(this::update));
+		});
+		Runnable stop = () -> {
+			following[0].dispose();
+			following[0] = Registration.NONE;
+			detach();
+		};
+		control.addDetachListener(stop);
+		control.addCleanupAction(stop);
+	}
+
+	/**
+	 * The objects the value of the channel is computed from, e.g. the project whose tickets a badge
+	 * counts.
+	 *
+	 * <p>
+	 * These are the single objects on the channels the value is computed from, the nearest one where an
+	 * object is computed from another one. A list of objects is none: it is what is counted.
+	 * </p>
+	 *
+	 * @return The objects as a value to compare, {@code null} if the value depends on no object.
+	 */
+	public Object subject() {
+		List<Object> result = new ArrayList<>();
+		for (ViewChannel input : ChannelInputs.inputs(_channel, channel -> channel.get() instanceof TLObject)) {
+			if (input.get() instanceof TLObject object) {
+				result.add(object);
+			}
+		}
+		return result.isEmpty() ? null : result;
 	}
 
 	/**

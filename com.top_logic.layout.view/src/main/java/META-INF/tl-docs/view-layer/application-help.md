@@ -101,7 +101,9 @@ only where it needs more than the page of the view around it.
 The help window (`app-help.view.xml`) shows the tree of the start page, the chapters and the pages
 (`app-help-contents.view.xml`) beside the opened page, whose entry is marked. The search above the
 tree keeps the pages whose title, description or text contains every word typed, and the chapters
-above them; the start page stays only if it contains the words itself.
+above them; the start page stays only if it contains the words itself. While something is searched,
+all chapters are open, so that every page found is visible; once the search is cleared, the chapters
+are open as they were before.
 
 The opened page is part of the address of the window (`view/doc/orders~editing`, the start page is
 `view/doc/~`), so Back, forward and a reload lead to it. An address without a page (`view/doc/`)

@@ -1,6 +1,6 @@
 import { BACKGROUND_COMMAND, React, isCommandKeyHeld, useTLState, useTLCommand, TLChild, rootClassName, stateAttr, useTokenPx, afterDragImage, useI18N, usePart, isEditorTarget, writeDragPayload, runningDrag, onDragEnd, readDragPayload, dragKindAccepted, dragModes, treeZoneSplit, dropItemAt, dropZoneAt } from 'tl-react-bridge';
 import type { FileDropPlace, TLCellProps, TLDropZone } from 'tl-react-bridge';
-import { DropHint, DROP_MARKER_STATE, NO_DRAG_IMAGE, useFileDrop } from 'tl-react-bridge';
+import { DropHint, DROP_MARKER_STATE, NO_DRAG_IMAGE, useFileDrop, useFill } from 'tl-react-bridge';
 import { isContextMenuKey, useMenuTarget, REPORTS_CONTEXT_MENU, MENU_TARGET_STATE } from 'tl-react-bridge';
 import type { HintAnchor, DropVerdict } from 'tl-react-bridge';
 
@@ -36,6 +36,8 @@ const I18N_KEYS = {
   'js.treeView.collapse': 'Collapse',
   'js.tree.label': 'Tree',
   'js.tree.loading': 'Loading entries\u2026',
+  'js.tree.empty': 'No entries',
+  'js.tree.noMatch': 'No matching entries.',
 };
 
 /** The indent of a level until the token is read: the toggle's width, size-control-sm. */
@@ -75,6 +77,9 @@ const CONTEXT_MENU_COMMAND = 'contextMenu';
  */
 const STATE_OWN_CONTEXT_MENU = 'ownContextMenu';
 
+/** State key telling that the tree is narrowed to the hits of a search (ReactTreeControl.FILTERED). */
+const STATE_FILTERED = 'filtered';
+
 /** Command applying a drop (DropSupport.CMD_DROP). */
 const CMD_DROP = 'drop';
 
@@ -89,6 +94,9 @@ const MULTI_SELECTION = 'multi';
 
 /**
  * React tree component with lazy-loaded children, selection, and keyboard navigation.
+ *
+ * The tree takes part in the fill contract (see {@link useFill}) and fills: it scrolls its nodes itself, in both
+ * directions, which takes a height bounded by its container. In a flow region it is as high as its nodes.
  */
 const TLTreeView: React.FC<TLCellProps> = ({ controlId }) => {
   const state = useTLState();
@@ -112,6 +120,7 @@ const TLTreeView: React.FC<TLCellProps> = ({ controlId }) => {
   const { openedOn: menuOpenedOn, announce: announceMenuTarget } = useMenuTarget();
 
   const isMulti = selectionMode === MULTI_SELECTION;
+  const fillClass = useFill(true, true);
 
   // The node carrying the keyboard cursor, tracked on the client: set by a click and by the
   // navigation keys, read by the keys that act on it (Enter, Space, the expand/collapse arrows).
@@ -541,7 +550,7 @@ const TLTreeView: React.FC<TLCellProps> = ({ controlId }) => {
       aria-label={i18n['js.tree.label']}
       aria-multiselectable={isMulti || undefined}
       aria-activedescendant={cursorNode ? domId(cursorNode.id) : undefined}
-      className={rootClassName(state, 'tl-tree', 'tl-type-body')}
+      className={rootClassName(state, 'tl-tree', 'tl-type-body', fillClass)}
       aria-busy={fileDrop.busy || undefined}
       data-tl-state={stateAttr(dropState && (dropRefused
         ? dropState.node === null && 'drop-refused'
@@ -568,6 +577,19 @@ const TLTreeView: React.FC<TLCellProps> = ({ controlId }) => {
       {/* Why the target under the running drag refuses it, beside the pointer (DropHint). */}
       {dropRefused && dropVerdict?.reason && (
         <DropHint reason={dropVerdict.reason} start={hintAnchorRef.current} moveRef={hintMoveRef} />
+      )}
+      {/* A tree owns tree items only, so the text shown in place of the nodes is one. Like the line for loading
+          children, it is no cursor stop. */}
+      {nodes.length === 0 && (
+        <li
+          role="treeitem"
+          aria-level={1}
+          // In a multi-selectable tree every item states whether it is selected; this one never is.
+          aria-selected={isMulti ? false : undefined}
+          className="tl-status"
+        >
+          {i18n[state[STATE_FILTERED] === true ? 'js.tree.noMatch' : 'js.tree.empty']}
+        </li>
       )}
       {nodes.map((node, index) => (
         <React.Fragment key={node.id}>

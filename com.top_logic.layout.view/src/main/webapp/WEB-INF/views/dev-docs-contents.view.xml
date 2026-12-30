@@ -14,7 +14,10 @@
 		<channel name="search"/>
 		<channel name="selection"/>
 	</channels>
-	<tree selection="selection">
+	<tree
+		filter="search"
+		selection="selection"
+	>
 		<inputs>
 			<input channel="search"/>
 		</inputs>

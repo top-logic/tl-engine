@@ -161,6 +161,23 @@ public class TestDocTree extends TestCase {
 	}
 
 	/**
+	 * The list of the entries of a chapter renders the inline code of their descriptions and leaves
+	 * everything else as it is written: a description may name a file pattern or a tag.
+	 */
+	public void testDescriptions() throws IOException {
+		write(_module, EN + "code/index.md", "# Code\n");
+		write(_module, EN + "code/a.md",
+			"---\ndescription: Calls `<b>` and ``a`b``, x_*.y or *.z of <c>, 1 ` left.\n---\n# A\n");
+		write(_module, EN + "code/b.md", "---\ndescription: # No *heading*.\n---\n# B\n");
+		DocTree tree = DocTree.load(List.of(source(EN)));
+
+		String html = tree.toHtml(tree.find("code"), LINK_ATTRIBUTE);
+		assertTrue(html, html.contains(
+			" - Calls <code>&lt;b&gt;</code> and <code>a`b</code>, x_*.y or *.z of &lt;c&gt;, 1 ` left.</li>"));
+		assertTrue(html, html.contains(" - # No *heading*.</li>"));
+	}
+
+	/**
 	 * The check reports missing images and links leading nowhere.
 	 */
 	public void testCheck() {

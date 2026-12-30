@@ -127,6 +127,9 @@ public class ReactTreeControl extends ReactControl implements DragSourceControl,
 	 */
 	public static final String ITEM_NODE = "node";
 
+	/** State key telling that the tree is narrowed to the hits of a search, see {@link #setFiltered(boolean)}. */
+	public static final String FILTERED = "filtered";
+
 	/** @see #setSelectionMode(SelectionMode) */
 	private static final String SELECTION_MODE = "selectionMode";
 
@@ -328,6 +331,20 @@ public class ReactTreeControl extends ReactControl implements DragSourceControl,
 	public void setSelectionMode(SelectionMode mode) {
 		_selectionMode = mode;
 		putState(SELECTION_MODE, mode.getExternalName());
+	}
+
+	/**
+	 * Sets whether the displayed tree is narrowed to the hits of a search.
+	 *
+	 * <p>
+	 * A tree without nodes then says that nothing matches, instead of that there are no entries.
+	 * </p>
+	 *
+	 * @param filtered
+	 *        Whether the tree is narrowed, {@code false} by default.
+	 */
+	public void setFiltered(boolean filtered) {
+		putState(FILTERED, Boolean.valueOf(filtered));
 	}
 
 	/**

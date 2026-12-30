@@ -70,6 +70,8 @@ public class DeleteVetoDisabled implements ViewExecutabilityRule, ContextDepende
 		Class<? extends ViewExecutabilityRule> getImplementationClass();
 	}
 
+	private final DeleteVetoCheck _check = new DeleteVetoCheck();
+
 	private ViewContext _context;
 
 	/**
@@ -96,12 +98,15 @@ public class DeleteVetoDisabled implements ViewExecutabilityRule, ContextDepende
 	public Runnable observe(Runnable revalidate) {
 		ModelScope scope = _context == null ? null : _context.getModelScope();
 		Registration registration =
-			scope == null ? Registration.NONE : scope.addModelListener(change -> revalidate.run());
+			scope == null ? Registration.NONE : scope.addModelListener(change -> {
+				_check.modelChanged();
+				revalidate.run();
+			});
 		return registration::dispose;
 	}
 
 	@Override
 	public ExecutableState isExecutable(Object input) {
-		return DeleteVetoDisabledRule.deletability(input);
+		return _check.deletability(input);
 	}
 }

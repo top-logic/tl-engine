@@ -42,6 +42,16 @@
 							</with-result>
 						</create-transient>
 					</generic-command>
+					<generic-command
+						image="css:bi bi-table"
+						placement="TOOLBAR"
+					>
+						<label>
+							<en>Edit in table</en>
+							<de>In Tabelle bearbeiten</de>
+						</label>
+						<open-dialog dialog-view="demo/edit-constraint-test-rows.view.xml"/>
+					</generic-command>
 				</commands>
 				<table
 					observed-types="test.constraints:ConstraintTestType"
@@ -65,6 +75,19 @@
 						<column attribute="freeText"/>
 					</columns>
 					<rows>all(`test.constraints:ConstraintTestType`)</rows>
+					<row-commands>
+						<!-- Disabled with the reason for a row a delete constraint of the model protects. -->
+						<command class="com.top_logic.layout.view.command.GenericViewCommand"
+							image="css:bi bi-trash"
+						>
+							<label>
+								<en>Delete</en>
+								<de>Löschen</de>
+							</label>
+							<confirm expr="#(&quot;Delete the object?&quot;@en, &quot;Das Objekt löschen?&quot;@de)"/>
+							<delete-object/>
+						</command>
+					</row-commands>
 				</table>
 			</panel>
 		</selector>

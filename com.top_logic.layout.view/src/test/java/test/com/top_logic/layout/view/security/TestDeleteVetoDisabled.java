@@ -49,20 +49,20 @@ import com.top_logic.util.error.TopLogicException;
  */
 public class TestDeleteVetoDisabled extends AbstractModelAccessTest {
 
-	private static final String TEST_MODULE = "TestViewDeleteConstraints:";
+	static final String TEST_MODULE = "TestViewDeleteConstraints:";
 
-	private static final String DOCUMENT = TEST_MODULE + "Document";
+	static final String DOCUMENT = TEST_MODULE + "Document";
 
-	private static final String CITATION = TEST_MODULE + "Citation";
+	static final String CITATION = TEST_MODULE + "Citation";
 
-	private static final String BROKEN = TEST_MODULE + "Broken";
+	static final String BROKEN = TEST_MODULE + "Broken";
 
-	private static final String LOCKED = "locked";
+	static final String LOCKED = "locked";
 
-	private static final String CITED_DOCUMENT = "documentName";
+	static final String CITED_DOCUMENT = "documentName";
 
 	/** The message of the constraint for a {@link #LOCKED} document. */
-	private static final String LOCKED_REASON = "test.deleteConstraint.locked";
+	static final String LOCKED_REASON = "test.deleteConstraint.locked";
 
 	private static final String CHANNEL = "document";
 
@@ -138,14 +138,14 @@ public class TestDeleteVetoDisabled extends AbstractModelAccessTest {
 	/**
 	 * A constraint that fails disables the command instead of failing the display.
 	 */
-	public void testFailingConstraint() {
+	public void testProbeConstraint() {
 		TLObject broken = newObject(BROKEN, "broken");
-		FailingConstraint._fails = true;
+		ProbeConstraint._fails = true;
 		try {
 			assertDisabled(com.top_logic.tool.execution.I18NConstants.ERROR_DELETE_CHECK_FAILED.getKey(),
 				_rule.isExecutable(broken));
 		} finally {
-			FailingConstraint._fails = false;
+			ProbeConstraint._fails = false;
 		}
 		assertSame(ExecutableState.EXECUTABLE, _rule.isExecutable(broken));
 	}
@@ -239,7 +239,7 @@ public class TestDeleteVetoDisabled extends AbstractModelAccessTest {
 		return result;
 	}
 
-	private static void update(TLObject object, String attribute, Object value) {
+	static void update(TLObject object, String attribute, Object value) {
 		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
 			object.tUpdateByName(attribute, value);
 			tx.commit();
@@ -262,14 +262,17 @@ public class TestDeleteVetoDisabled extends AbstractModelAccessTest {
 	}
 
 	/**
-	 * {@link DeleteConstraint} that can be made to fail.
+	 * {@link DeleteConstraint} that can be made to fail, and records the objects it is asked about.
 	 */
-	public static class FailingConstraint implements DeleteConstraint {
+	public static class ProbeConstraint implements DeleteConstraint {
 
 		static boolean _fails;
 
+		static final List<TLObject> CHECKED = new ArrayList<>();
+
 		@Override
 		public Optional<ResKey> getDeleteVeto(TLObject obj) {
+			CHECKED.add(obj);
 			if (_fails) {
 				throw new IllegalStateException("Failing constraint.");
 			}

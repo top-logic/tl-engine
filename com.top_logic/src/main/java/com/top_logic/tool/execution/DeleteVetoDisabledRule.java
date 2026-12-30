@@ -18,6 +18,7 @@ import com.top_logic.knowledge.service.db2.DeleteChecker;
 import com.top_logic.model.TLFormObjectBase;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.annotate.persistency.TLDeleteConstraints;
+import com.top_logic.model.form.TracingScope;
 import com.top_logic.tool.execution.service.ApprovalContext;
 
 /**
@@ -65,18 +66,39 @@ public final class DeleteVetoDisabledRule implements ExecutabilityCheck {
 	 *         object that cannot be deleted.
 	 */
 	public static ExecutableState deletability(Object model) {
+		return deletability(new DeleteChecker(), model);
+	}
+
+	/**
+	 * Variant of {@link #deletability(Object)} for deciding about many models one after another,
+	 * e.g. about each row of a table.
+	 *
+	 * @param checker
+	 *        The checker used for all of these models, so that the constraints of a type are created
+	 *        only once.
+	 * @param model
+	 *        See {@link #deletability(Object)}.
+	 */
+	public static ExecutableState deletability(DeleteChecker checker, Object model) {
 		List<TLObject> objects = objects(model);
 		if (objects.isEmpty()) {
 			return ExecutableState.EXECUTABLE;
 		}
-		Optional<ResKey> veto;
-		try {
-			veto = new DeleteChecker(objects).findVeto();
+		// The stored values decide, as in the commit, also where the display is computed with the
+		// values currently edited.
+		TracingScope outer = TracingScope.current();
+		try (TracingScope stored = TracingScope.open(outer == null ? null : outer.getTrace(), null)) {
+			for (TLObject object : objects) {
+				Optional<ResKey> veto = checker.findVeto(object);
+				if (veto.isPresent()) {
+					return ExecutableState.createDisabledState(veto.get());
+				}
+			}
+			return ExecutableState.EXECUTABLE;
 		} catch (RuntimeException ex) {
 			Logger.error("Checking whether an object can be deleted failed.", ex, DeleteVetoDisabledRule.class);
 			return ExecutableState.createDisabledState(I18NConstants.ERROR_DELETE_CHECK_FAILED);
 		}
-		return veto.map(ExecutableState::createDisabledState).orElse(ExecutableState.EXECUTABLE);
 	}
 
 	private static List<TLObject> objects(Object model) {

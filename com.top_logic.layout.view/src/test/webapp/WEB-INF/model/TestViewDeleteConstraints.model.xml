@@ -28,6 +28,27 @@
 						/>
 					</attributes>
 				</class>
+				<class name="Folder">
+					<annotations>
+						<table name="GenericObject"/>
+					</annotations>
+					<generalizations>
+						<generalization type="tl.model:TLObject"/>
+					</generalizations>
+					<attributes>
+						<property name="name"
+							type="tl.core:String"
+						/>
+						<reference name="documents"
+							composite="true"
+							kind="forwards"
+							multiple="true"
+							navigate="true"
+							ordered="true"
+							type="Document"
+						/>
+					</attributes>
+				</class>
 				<class name="Citation">
 					<annotations>
 						<table name="GenericObject"/>
@@ -48,7 +69,7 @@
 					<annotations>
 						<table name="GenericObject"/>
 						<delete-constraints>
-							<custom-constraint class="test.com.top_logic.layout.view.security.TestDeleteVetoDisabled$FailingConstraint"/>
+							<custom-constraint class="test.com.top_logic.layout.view.security.TestDeleteVetoDisabled$ProbeConstraint"/>
 						</delete-constraints>
 					</annotations>
 					<generalizations>

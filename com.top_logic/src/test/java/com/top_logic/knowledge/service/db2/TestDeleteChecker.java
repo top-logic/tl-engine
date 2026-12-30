@@ -136,6 +136,16 @@ public class TestDeleteChecker extends TestCase {
 		assertEquals(1, BaseConstraint._instances);
 	}
 
+	/** A checker used for single objects creates the constraints of a type once, when it is needed. */
+	public void testSharedChecker() {
+		DeleteChecker checker = new DeleteChecker();
+		assertEquals(0, BaseConstraint._instances);
+		assertSame(ExecutableState.EXECUTABLE, DeleteVetoDisabledRule.deletability(checker, new Obj(_base)));
+		assertDisabled(BASE_VETO, DeleteVetoDisabledRule.deletability(checker, new Obj(_base).violating(BASE_VETO)));
+		assertEquals(Optional.of(BASE_VETO), checker.findVeto(new Obj(_inheriting).violating(BASE_VETO)));
+		assertEquals(1, BaseConstraint._instances);
+	}
+
 	/** The rule of the classic UI disables a command for a single object and a multiple selection. */
 	public void testRule() {
 		Obj violating = new Obj(_inheriting).violating(BASE_VETO);

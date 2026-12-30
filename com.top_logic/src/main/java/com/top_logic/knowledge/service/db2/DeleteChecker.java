@@ -12,7 +12,6 @@ import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Map.Entry;
 import java.util.Optional;
 import java.util.function.Function;
 
@@ -45,13 +44,25 @@ import com.top_logic.util.error.TopLogicException;
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
 public class DeleteChecker {
-	private Iterable<? extends TLObject> _deletions;
-
-	private final Map<TLStructuredType, Collection<? extends TLStructuredType>> _concreteTypes = new HashMap<>();
+	private final Iterable<? extends TLObject> _deletions;
 
 	private final Map<TLStructuredType, List<DeleteConstraint>> _localConstraints = new HashMap<>();
 
 	private final Map<TLStructuredType, Function<TLObject, Optional<ResKey>>> _checks = new HashMap<>();
+
+	/**
+	 * Creates a {@link DeleteChecker} for checking single objects one after another.
+	 *
+	 * <p>
+	 * The constraints of a type are created when the first object of the type is checked, and used
+	 * for all further ones. A change of the model that happens later is not seen.
+	 * </p>
+	 *
+	 * @see #findVeto(TLObject)
+	 */
+	public DeleteChecker() {
+		this(Collections.emptyList());
+	}
 
 	/**
 	 * Creates a {@link DeleteChecker} that is able to check all given objects.
@@ -64,24 +75,14 @@ public class DeleteChecker {
 	public DeleteChecker(Iterable<? extends TLObject> deletions) {
 		_deletions = deletions;
 		analyzeTypes();
-		createChecks();
 	}
 
 	private void analyzeTypes() {
 		for (TLObject deleted : _deletions) {
-			TLObject obj = deleted;
-			TLStructuredType type = obj.tType();
-			if (type == null || !type.tValid()) {
-				// In the process of setting up the system, table types have not yet been created,
-				// therefore, they cannot be returned from legacy objects. If an object is being
-				// deleted together with it's type, the type also can no longer be accessed.
-				continue;
+			TLStructuredType type = checkedType(deleted);
+			if (type != null) {
+				_checks.computeIfAbsent(type, this::createCheck);
 			}
-			if (_concreteTypes.containsKey(type)) {
-				continue;
-			}
-			Collection<? extends TLStructuredType> generalizations = relevantGeneralizations(type);
-			_concreteTypes.put(type, generalizations);
 		}
 	}
 
@@ -141,7 +142,7 @@ public class DeleteChecker {
 	 */
 	public Optional<ResKey> findVeto() {
 		for (TLObject deleted : _deletions) {
-			Optional<ResKey> veto = veto(deleted);
+			Optional<ResKey> veto = findVeto(deleted);
 			if (veto.isPresent()) {
 				return veto;
 			}
@@ -149,23 +150,39 @@ public class DeleteChecker {
 		return Optional.empty();
 	}
 
-	private Optional<ResKey> veto(TLObject obj) {
+	/**
+	 * Checks whether the given object must not be deleted.
+	 *
+	 * @return The reason why the object must not be deleted, {@link Optional#empty()} if it can be
+	 *         deleted.
+	 */
+	public Optional<ResKey> findVeto(TLObject obj) {
+		TLStructuredType type = checkedType(obj);
+		if (type == null) {
+			return Optional.empty();
+		}
+		return _checks.computeIfAbsent(type, this::createCheck).apply(obj);
+	}
+
+	/**
+	 * The type whose constraints apply to the given object, <code>null</code> if the object is not
+	 * checked.
+	 */
+	private static TLStructuredType checkedType(TLObject obj) {
 		TLStructuredType type = obj.tType();
 		if (type == null || !type.tValid()) {
 			// In the process of setting up the system, table types have not yet been created,
 			// therefore, they cannot be returned from legacy objects. If an object is being
 			// deleted together with it's type, the type also can no longer be accessed.
-			return Optional.empty();
+			return null;
 		}
-		return _checks.get(type).apply(obj);
+		return type;
 	}
 
-	private void createChecks() {
-		for (Entry<TLStructuredType, Collection<? extends TLStructuredType>> entry : _concreteTypes.entrySet()) {
-			Collection<? extends TLStructuredType> generalizations = entry.getValue();
-			buildLocalConstraints(generalizations);
-			_checks.put(entry.getKey(), toCheck(constraints(generalizations)));
-		}
+	private Function<TLObject, Optional<ResKey>> createCheck(TLStructuredType type) {
+		Collection<? extends TLStructuredType> generalizations = relevantGeneralizations(type);
+		buildLocalConstraints(generalizations);
+		return toCheck(constraints(generalizations));
 	}
 
 	private Function<TLObject, Optional<ResKey>> toCheck(List<DeleteConstraint> constraints) {

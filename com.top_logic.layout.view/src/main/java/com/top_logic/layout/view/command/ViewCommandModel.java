@@ -17,6 +17,7 @@ import java.util.function.Supplier;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.form.model.utility.MaskedValues;
 import com.top_logic.layout.react.control.CommandErrors;
+import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.util.Resources;
 import com.top_logic.layout.basic.ThemeImage;
@@ -354,6 +355,20 @@ public class ViewCommandModel implements CommandModel {
 	 */
 	protected List<Object> inputValues() {
 		return _executability.inputValues();
+	}
+
+	/**
+	 * Follows what the {@link #executability(Object) executability} for the rows of a table depends
+	 * on besides the rows themselves, while the given control is displayed.
+	 *
+	 * @param display
+	 *        The control displaying the rows.
+	 * @param onChange
+	 *        Run while the control is displayed whenever the executability for a row may have
+	 *        changed.
+	 */
+	public void followForRows(ReactControl display, Runnable onChange) {
+		_executability.forRows(onChange).followWhileDisplayed(_context, display, onChange);
 	}
 
 	/**

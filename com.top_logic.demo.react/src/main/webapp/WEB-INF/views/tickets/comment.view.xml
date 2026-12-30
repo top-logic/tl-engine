@@ -87,6 +87,9 @@
 						<en>Delete</en>
 						<de>Löschen</de>
 					</label>
+					<executability>
+						<delete-veto-disabled/>
+					</executability>
 					<remove-element/>
 				</generic-command>
 			</commands>

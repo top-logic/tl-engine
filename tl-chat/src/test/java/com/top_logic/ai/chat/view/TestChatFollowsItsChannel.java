@@ -34,6 +34,8 @@ import com.top_logic.ai.tool.api.CancellationToken;
 import com.top_logic.base.accesscontrol.Login;
 import com.top_logic.base.accesscontrol.SessionService;
 import com.top_logic.knowledge.service.HistoryUtils;
+import com.top_logic.knowledge.service.PersistencyLayer;
+import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.channel.ViewChannel;
@@ -246,6 +248,46 @@ public class TestChatFollowsItsChannel extends SecurityCheckedTestCase {
 			assertEquals("Prepared", stored.getTitle());
 		} finally {
 			conversation.cleanupTree();
+		}
+	}
+
+	/**
+	 * A chat deleted past the store, e.g. with TL-Script or with the object it is a part of, is shown
+	 * no more: the place shows no chat, takes no message, and goes on with the next chat it is given.
+	 */
+	public void testAChatDeletedPastTheStoreIsShownNoMore() throws Exception {
+		TLObject open = chat(anna, "deleted by a script");
+		TLObject next = chat(anna, "opened afterwards");
+		String deletedId = idOf(open);
+		DefaultViewChannel channel = (DefaultViewChannel) _channel;
+		channel.set(open);
+		// Observes the model, as a channel of a displayed view does.
+		channel.attach(_driver.modelScope());
+		Conversation conversation = _driver.conversation(anna, WITH_INPUT, "");
+		try {
+			assertEquals(deletedId, shown(conversation));
+
+			try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
+				open.tDelete();
+				tx.commit();
+			}
+			_driver.deliverCommits();
+
+			assertNull(channel.get());
+			assertEquals("", shown(conversation));
+			assertNull(ChatCommandDriver.runtime(conversation));
+			assertEquals(Boolean.TRUE, conversation.state(ChatConversationControl.STATE_NONE_CHOSEN));
+			Map<String, Object> reply = _driver.command(conversation, ChatControl.CMD_SEND,
+				Map.of(ChatControl.ARG_TEXT, "Hello", ChatControl.ARG_SESSION_ID, deletedId));
+			assertFalse(reply.toString(),
+				ChatControl.STATUS_PROCESSING.equals(reply.get(ChatSendReply.STATUS__PROP)));
+
+			channel.set(next);
+			assertEquals(idOf(next), shown(conversation));
+			assertEquals(Boolean.FALSE, conversation.state(ChatConversationControl.STATE_NONE_CHOSEN));
+		} finally {
+			conversation.cleanupTree();
+			channel.detach();
 		}
 	}
 

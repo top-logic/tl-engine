@@ -113,6 +113,7 @@ import com.top_logic.ai.core.session.ConversationLog;
 import com.top_logic.ai.core.session.Part;
 import com.top_logic.ai.core.tools.DynamicToolCatalog;
 import com.top_logic.ai.core.tools.ToolCatalog;
+import com.top_logic.ai.core.execution.ScriptDeletion;
 import com.top_logic.ai.core.tools.ToolRegistry;
 import com.top_logic.ai.tool.api.CancellationToken;
 import com.top_logic.ai.tool.api.Tool;
@@ -642,13 +643,8 @@ public class TestChatSignIn extends BasicTestCase {
 		conversation.add(new UserMessage("u1", Instant.now(), List.of(new TextContent(question))));
 
 		CollectingLogListener log = new CollectingLogListener(EnumSet.allOf(Level.class), true);
-		CompletableFuture<AgentResult> run = CompletableFuture.supplyAsync(() -> {
-			try (UserInteractionStoreBinding.Binding binding = UserInteractionStoreBinding.bind(_store)) {
-				return TLContextManager.<AgentResult, RuntimeException, RuntimeException> inPersonContext(anna,
-					() -> AgentRunner.run(loop, "sign-in-agent", conversation, context, null, transcript,
-						(AgentSession) annasChat, null).result());
-			}
-		});
+		CompletableFuture<AgentResult> run =
+			startRun(loop, conversation, context, transcript, (AgentSession) annasChat);
 		try {
 			UserInteractionRequest card = awaitSignInCardOfRun();
 			assertEquals(ChatControl.STATUS_OK,
@@ -684,6 +680,74 @@ public class TestChatSignIn extends BasicTestCase {
 			}
 		}
 		assertNoTokenLogged(log, _annaToken);
+	}
+
+	/**
+	 * The chat is deleted with TL-Script while its run waits for a sign-in: the card is taken back in
+	 * every window of the account, and the run ends.
+	 */
+	public void testChatDeletedDuringTheWait() throws Exception {
+		assertSignInOfADeletedChat(false);
+	}
+
+	/**
+	 * The person signs in after the chat was deleted, before the run has noticed it: the run does not
+	 * use the service any more.
+	 */
+	public void testSignInAfterTheChatWasDeleted() throws Exception {
+		assertSignInOfADeletedChat(true);
+	}
+
+	private void assertSignInOfADeletedChat(boolean signIn) throws Exception {
+		AgentSession chat = (AgentSession) ChatHistoryService.createSession("Deleted chat", anna);
+		HistoryUtils.updateSessionRevision();
+		AtomicInteger appended = new AtomicInteger();
+		McpSignInTool signInTool =
+			new McpSignInTool(SERVER, McpServerRegistry.getInstance(), tools -> appended.incrementAndGet());
+		ToolCatalog catalog = new ToolCatalog();
+		catalog.register(signInTool);
+		catalog.freeze();
+		List<String> modelRequests = Collections.synchronizedList(new ArrayList<>());
+		AgentLoop loop = new AgentLoop(new AgentParams(MODEL, "You use the test service.", 10,
+			AgentParams.DEFAULT_MAX_OUTPUT_TOKENS), callsThenAnswers(signInTool.name(), modelRequests), catalog);
+		CancellationToken cancellation = new CancellationToken();
+		ToolContext context =
+			new ToolContext(SecurityContext.UNRESTRICTED, IN_A_CHAT, TransactionScope.NOOP, cancellation);
+		Conversation conversation = new Conversation();
+		conversation.add(new UserMessage("u1", Instant.now(), List.of(new TextContent("What is new?"))));
+		Watching first = watching(_windowA);
+		Watching second = watching(newWindow(anna));
+
+		CompletableFuture<AgentResult> run = startRun(loop, conversation, context, new ConversationLog(), chat);
+		try {
+			UserInteractionRequest card = awaitSignInCardOfRun();
+			ScriptDeletion.delete(chat);
+			if (signIn) {
+				assertEquals(ChatControl.STATUS_OK,
+					status(_windowA.command(anna, ChatControl.CMD_SIGN_IN, signingIn(card.getId(), _annaToken))));
+			}
+			assertEquals(StopReason.ABORTED, run.get(RUN_SECONDS, TimeUnit.SECONDS).stopReason());
+
+			assertEquals("The model is not asked again.", 1, modelRequests.size());
+			assertEquals("The service is not used.", 0, appended.get());
+			for (Watching window : List.of(first, second)) {
+				assertEquals(List.of(signIn ? resolved(card) : cancelled(card)), window.resolved());
+			}
+		} finally {
+			cancellation.cancel();
+		}
+	}
+
+	/** Runs the given loop for Anna in the given chat, with {@link #_store} for what it asks. */
+	private CompletableFuture<AgentResult> startRun(AgentLoop loop, Conversation conversation, ToolContext context,
+			ConversationLog transcript, AgentSession chat) {
+		return CompletableFuture.supplyAsync(() -> {
+			try (UserInteractionStoreBinding.Binding binding = UserInteractionStoreBinding.bind(_store)) {
+				return TLContextManager.<AgentResult, RuntimeException, RuntimeException> inPersonContext(anna,
+					() -> AgentRunner.run(loop, "sign-in-agent", conversation, context, null, transcript, chat, null)
+						.result());
+			}
+		});
 	}
 
 	/**

@@ -4,8 +4,8 @@
 	"Wartet auf einen Menschen". The most valuable number of the five: every other tile says what
 	happened, this one says what is somebody's fault right now.
 	
-	The middle number counts the requests nobody was told about: a question raised by a BACKGROUND or
-	SCHEDULED run has no responder, so it blocks its run until it times out and no inbox shows it.
+	The middle number counts the requests nobody was told about: a question raised by a run nobody
+	watches has no responder, so it blocks its run until it times out and no inbox shows it.
 -->
 <securityLayout name="aiOverviewWaitingTile"
 	titleKey="admin.ai.agentActivity.overview.waiting.label"

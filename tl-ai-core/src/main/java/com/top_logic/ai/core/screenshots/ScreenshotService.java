@@ -8,7 +8,6 @@ package com.top_logic.ai.core.screenshots;
 import java.security.SecureRandom;
 import java.util.Base64;
 import java.util.Date;
-import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -19,10 +18,8 @@ import com.top_logic.basic.module.ConfiguredManagedClass;
 import com.top_logic.basic.module.ServiceCategory;
 import com.top_logic.basic.module.ServiceDependencies;
 import com.top_logic.basic.module.TypedRuntimeModule;
-import com.top_logic.element.meta.MetaElementUtil;
+import com.top_logic.element.meta.AttributeOperations;
 import com.top_logic.knowledge.wrap.person.Person;
-import com.top_logic.model.TLClass;
-import com.top_logic.model.TLObject;
 import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.ai.core.screenshots.model.Screenshot;
 import com.top_logic.ai.core.screenshots.model.TlAiScreenshotsFactory;
@@ -160,10 +157,8 @@ public class ScreenshotService extends ConfiguredManagedClass<ScreenshotService.
 	 * Looks up a screenshot by the id its reference carries.
 	 *
 	 * <p>
-	 * The lookup is a scan over the type's instances: the id lives in generic (flex) storage, so
-	 * there is no column to index it by. Screenshots
-	 * are few and the scan reads only their metadata - the PNG payload stays unread until
-	 * {@link Screenshot#getImage()} is called.
+	 * The lookup uses the index of the id. Only the metadata is read - the PNG payload stays unread
+	 * until {@link Screenshot#getImage()} is called.
 	 * </p>
 	 *
 	 * @param id
@@ -174,15 +169,8 @@ public class ScreenshotService extends ConfiguredManagedClass<ScreenshotService.
 		if (id == null || id.isEmpty()) {
 			return Optional.empty();
 		}
-		TLClass type = TlAiScreenshotsFactory.getScreenshotType();
-		List<TLObject> all = MetaElementUtil.getAllInstancesOf(type, TLObject.class);
-		for (TLObject obj : all) {
-			Screenshot screenshot = (Screenshot) obj;
-			if (id.equals(screenshot.getId())) {
-				return Optional.of(screenshot);
-			}
-		}
-		return Optional.empty();
+		return AttributeOperations.instancesWithValue(TlAiScreenshotsFactory.getScreenshotType(), Screenshot.ID_ATTR,
+			id, Screenshot.class).stream().findFirst();
 	}
 
 	/**

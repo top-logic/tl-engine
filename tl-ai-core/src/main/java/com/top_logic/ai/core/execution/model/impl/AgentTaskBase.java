@@ -249,13 +249,6 @@ public interface AgentTaskBase extends com.top_logic.model.TLObject {
 	}
 
 	/**
-	 * Setter for part {@link #SESSION_ATTR}.
-	 */
-	default void setSession(com.top_logic.ai.core.execution.model.AgentSession newValue) {
-		tUpdateByName(SESSION_ATTR, newValue);
-	}
-
-	/**
 	 * Getter for part {@link #STATUS_ATTR}.
 	 */
 	default String getStatus() {

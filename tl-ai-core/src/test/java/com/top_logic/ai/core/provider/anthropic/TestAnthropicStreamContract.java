@@ -57,6 +57,19 @@ public class TestAnthropicStreamContract extends AbstractProviderStreamTest {
 		return _provider.parse(sse);
 	}
 
+	/** The count of the prompt is known from the start, also when the answer is cut off afterwards. */
+	public void testPromptIsCountedAtTheStart() throws Exception {
+		String stream = cannedTextSSE();
+		List<StreamEvent> events = parseStream(toStream(stream.substring(0, stream.indexOf("event: content_block_stop"))));
+
+		assertEquals(List.of(
+			new StreamEvent.StreamStart(),
+			new StreamEvent.UsageReported(new TokenUsage(10, 0, 0, 0, 0)),
+			new StreamEvent.TextStart(0),
+			new StreamEvent.TextDelta(0, "Hello"),
+			new StreamEvent.TextDelta(0, " world")), events);
+	}
+
 	@Override
 	protected String cannedTextSSE() {
 		return ""

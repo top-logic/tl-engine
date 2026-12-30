@@ -50,8 +50,8 @@ import com.top_logic.model.TLObject;
  *
  * <p>
  * Every answered request to a model is {@link #record(UsageAttribution, TokenUsage, Money) recorded}
- * when its reply arrives, so the usage of a run that is stopped, or whose conversation is deleted
- * while it is going, counts like any other. The requests of one hour with the same
+ * when its reply arrives, and one whose reply is cut off when it ends. So the usage of a run that is
+ * stopped, or whose conversation is deleted while it is going, counts like any other. The requests of one hour with the same
  * {@link UsageAttribution} add up in one {@link UsageRecord}. Such a record survives the deletion of
  * the conversation, of its subject and of the account.
  * </p>

@@ -179,16 +179,7 @@ public class TestSessionScriptFunctions extends BasicTestCase {
 		assertEquals("Von der Verwaltung umbenannt", session.getTitle());
 	}
 
-	/**
-	 * A chat with a run still in it is asked to stop before anything is deleted.
-	 *
-	 * <p>
-	 * The cancel is asserted on its own because the delete that follows takes the execution row
-	 * with it: once {@code sessionDelete} has returned there is nothing left to read the marker
-	 * from. {@link #testOwnerDeletesTheirOwnChat()} is the other half - that the delete then
-	 * happens - and {@code deleteSession} runs the two in that order.
-	 * </p>
-	 */
+	/** A run still in progress is asked to stop, one that ended is not. */
 	public void testALiveRunIsAskedToStop() throws Exception {
 		AgentSession session = _store.createSession(SessionKind.CHAT, _anna, "Läuft noch");
 		AgentExecution running =
@@ -200,8 +191,8 @@ public class TestSessionScriptFunctions extends BasicTestCase {
 		advance();
 		assertFalse("Nothing asked it to stop yet.", _store.isCancelRequested(running));
 
-		assertEquals("Only the run that is still going is signalled.", 1,
-			_store.cancelRunningExecutions(session));
+		assertTrue("The run that is still going is signalled.", _store.requestCancel(running));
+		assertFalse("The run that is over is not.", _store.requestCancel(finished));
 		assertTrue("The marker is committed and readable at HEAD.", _store.isCancelRequested(running));
 		assertFalse("A run that is over has nothing to cancel.", _store.isCancelRequested(finished));
 	}

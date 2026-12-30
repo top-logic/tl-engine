@@ -14,6 +14,7 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import org.apache.lucene.analysis.standard.StandardAnalyzer;
 import org.apache.lucene.analysis.standard.StandardTokenizer;
 import org.apache.lucene.analysis.tokenattributes.OffsetAttribute;
 
@@ -38,11 +39,14 @@ import org.apache.lucene.analysis.tokenattributes.OffsetAttribute;
  * @param phrases
  *        The phrases, in the order of the text, each without its quotes; a phrase without a word is
  *        left out.
+ * @param phrasePositions
+ *        Per phrase, its position in {@link #words()}: every word before the phrase {@link Word#end() ends}
+ *        there or earlier, every word behind the phrase ends later.
  * @param endsWithWords
  *        Whether the text ends with a word outside quotes, so that this word is the one the user
  *        typed last.
  */
-public record QueryText(String words, List<String> phrases, boolean endsWithWords) {
+public record QueryText(String words, List<String> phrases, List<Integer> phrasePositions, boolean endsWithWords) {
 
 	/** The character that begins and ends a phrase. */
 	public static final char QUOTE = '"';
@@ -55,10 +59,11 @@ public record QueryText(String words, List<String> phrases, boolean endsWithWord
 	 */
 	public static QueryText parse(String text) {
 		if (text == null) {
-			return new QueryText("", List.of(), false);
+			return new QueryText("", List.of(), List.of(), false);
 		}
 		StringBuilder words = new StringBuilder();
 		List<String> phrases = new ArrayList<>();
+		List<Integer> positions = new ArrayList<>();
 		int pos = 0;
 		while (true) {
 			int open = text.indexOf(QUOTE, pos);
@@ -70,6 +75,7 @@ public record QueryText(String words, List<String> phrases, boolean endsWithWord
 			String phrase = text.substring(open + 1, close);
 			if (hasWord(phrase)) {
 				phrases.add(phrase);
+				positions.add(Integer.valueOf(words.length()));
 			}
 			pos = close + 1;
 		}
@@ -79,7 +85,7 @@ public record QueryText(String words, List<String> phrases, boolean endsWithWord
 			rest = complete;
 		}
 		words.append(rest);
-		return new QueryText(words.toString(), List.copyOf(phrases), hasWord(rest));
+		return new QueryText(words.toString(), List.copyOf(phrases), List.copyOf(positions), hasWord(rest));
 	}
 
 	private static boolean hasWord(CharSequence text) {
@@ -142,6 +148,27 @@ public record QueryText(String words, List<String> phrases, boolean endsWithWord
 			result.add(new Word(parts.group(), null, parts.end(),
 				splitOff.contains(Integer.valueOf(parts.start()))));
 			found = parts.find();
+		}
+		return result;
+	}
+
+	/**
+	 * The positions in the given {@link Word#text() word} where the terms end that the index splits it into:
+	 * one per character in a script without spaces, one per
+	 * {@link StandardAnalyzer#DEFAULT_MAX_TOKEN_LENGTH} characters in an overlong word, otherwise only the end
+	 * of the word.
+	 */
+	static List<Integer> termEnds(String word) {
+		List<Integer> result = new ArrayList<>();
+		try (StandardTokenizer tokens = new StandardTokenizer()) {
+			tokens.setReader(new StringReader(word));
+			OffsetAttribute offset = tokens.addAttribute(OffsetAttribute.class);
+			tokens.reset();
+			while (tokens.incrementToken()) {
+				result.add(Integer.valueOf(offset.endOffset()));
+			}
+		} catch (IOException ex) {
+			throw new UncheckedIOException(ex);
 		}
 		return result;
 	}

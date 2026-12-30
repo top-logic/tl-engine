@@ -11,6 +11,8 @@ import static com.top_logic.search.script.SearchScriptFunctions.*;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import junit.framework.Test;
 import junit.framework.TestSuite;
@@ -95,6 +97,12 @@ public class TestSearchScriptFunctions extends BasicTestCase {
 	/** The arguments can be given by position. */
 	public void testPositionalArguments() throws ConfigurationException {
 		assertEquals(List.of(strong, weak), search("[`" + STATEMENT + "`], null, \"words\", 3"));
+	}
+
+	/** A text with more words than the index can evaluate finds the objects with one of its first words. */
+	public void testLongText() throws ConfigurationException {
+		String text = WORD + " " + IntStream.range(0, 300).mapToObj(n -> "word" + n + "x").collect(Collectors.joining(" "));
+		assertEquals(List.of(child, strong, weak), run("x -> searchIndex($x, mode: \"words\")", text));
 	}
 
 	/** {@code searchSimilar} starts from an object and does not answer it. */

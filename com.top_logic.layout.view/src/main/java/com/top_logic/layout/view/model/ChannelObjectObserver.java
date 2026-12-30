@@ -20,6 +20,7 @@ import com.top_logic.model.listen.ModelChangeEvent;
 import com.top_logic.model.listen.ModelListener;
 import com.top_logic.model.listen.ModelScope;
 import com.top_logic.model.listen.ObservedObjects;
+import com.top_logic.model.listen.SeenRevision;
 
 /**
  * Observes the objects held by {@link ViewChannel}s: reports a change of one of those objects
@@ -41,9 +42,10 @@ import com.top_logic.model.listen.ObservedObjects;
  * and is caught up where the observation resumes: an observer built for a holder that re-reads the
  * channels itself (see
  * {@link #ChannelObjectObserver(List, Set, Runnable) the callback taking no event}) runs that
- * callback once on {@link #attach(ModelScope)} after a {@link #detach()}, so the display rebuilds
- * from the objects as they are now. A holder that is handed the {@link ModelChangeEvent} itself
- * hears nothing there: no event describes what was missed.
+ * callback once on {@link #attach(ModelScope)} after a {@link #detach()}, and on the first one if
+ * objects were {@link SeenRevision#isOutdated() stored} since the observer was created. So the
+ * display rebuilds from the objects as they are now. A holder that is handed the
+ * {@link ModelChangeEvent} itself hears nothing there: no event describes what was missed.
  * </p>
  *
  * <p>
@@ -94,6 +96,9 @@ public class ChannelObjectObserver implements ModelListener, ViewChannel.Channel
 	/** Whether the observation was stopped and has not begun again. */
 	private boolean _suspended;
 
+	/** The state of the objects the holder was built from. */
+	private final SeenRevision _builtFrom = new SeenRevision();
+
 	/**
 	 * Creates a {@link ChannelObjectObserver} for a holder that is handed every change.
 	 *
@@ -122,8 +127,8 @@ public class ChannelObjectObserver implements ModelListener, ViewChannel.Channel
 	 *        Types whose object changes are observed in addition to the channels' objects (empty
 	 *        observes just those).
 	 * @param onChange
-	 *        Run on every change of an observed object, and once when the observation resumes, where
-	 *        the objects may have been changed unseen.
+	 *        Run on every change of an observed object, and once when the observation begins, where
+	 *        the objects may have been changed unseen, see {@link #attach(ModelScope)}.
 	 */
 	public ChannelObjectObserver(List<ViewChannel> channels, Set<TLStructuredType> observedTypes, Runnable onChange) {
 		this(channels, observedTypes, event -> onChange.run(), onChange);
@@ -141,8 +146,8 @@ public class ChannelObjectObserver implements ModelListener, ViewChannel.Channel
 	 * @param onChange
 	 *        Receives every change of an observed object.
 	 * @param onResume
-	 *        Run by {@link #attach(ModelScope)} where it begins an observation that was stopped
-	 *        before; {@link #NOTHING} where nothing can be said about what was missed.
+	 *        Run by {@link #attach(ModelScope)} where the objects may have been changed unseen;
+	 *        {@link #NOTHING} where nothing can be said about what was missed.
 	 */
 	private ChannelObjectObserver(List<ViewChannel> channels, Set<TLStructuredType> observedTypes,
 			Consumer<ModelChangeEvent> onChange, Runnable onResume) {
@@ -162,7 +167,9 @@ public class ChannelObjectObserver implements ModelListener, ViewChannel.Channel
 	 * <p>
 	 * Resuming an observation that was stopped reports a change to a holder that re-reads the
 	 * channels itself: the objects on them were followed by nobody in the meantime, so what they
-	 * carry now is unknown and the holder reads it again.
+	 * carry now is unknown and the holder reads it again. The same holds for an observation that
+	 * begins after objects were {@link SeenRevision#isOutdated() stored} since this observer was
+	 * created, e.g. that of a content built in a tab the user has left.
 	 * </p>
 	 *
 	 * @param scope
@@ -181,7 +188,7 @@ public class ChannelObjectObserver implements ModelListener, ViewChannel.Channel
 		for (ViewChannel channel : _channels) {
 			_registrations.add(channel.addListener(this));
 		}
-		if (_suspended) {
+		if (_suspended || _builtFrom.isOutdated()) {
 			_suspended = false;
 			_onResume.run();
 		}

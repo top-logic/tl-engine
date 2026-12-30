@@ -1,7 +1,7 @@
 import {
   React, useTLState, useTLCommand, useI18N, usePart, TLChild, rootClassName, ThemeIcon, ICON_ROW_MENU,
   isInteractiveTarget, isContextMenuKey, stateAttr, useMenuTarget, MENU_TARGET_STATE, REPORTS_CONTEXT_MENU,
-  useFileDrop, dropItemAt, DROP_MODE_ONTO,
+  useFileDrop, dropItemAt, DROP_MODE_ONTO, useFill, FillBarrier,
 } from 'tl-react-bridge';
 import type { TLCellProps, DataListStateJson, ChildControlJson, FileDropPlace } from 'tl-react-bridge';
 import { SearchField } from './SearchField';
@@ -233,7 +233,7 @@ function ListParts(props: ListPartsProps) {
                           if (!isInteractiveTarget(event.target)) props.onSelect(row);
                         }}
                       >
-                        <TLChild control={row.trailing.control} />
+                        <FillBarrier><TLChild control={row.trailing.control} /></FillBarrier>
                       </span>
                     ) : null}
                     {props.showRowMenu ? (
@@ -273,6 +273,9 @@ function ListParts(props: ListPartsProps) {
  * Files dragged from outside the browser are dropped on the list or on one of its rows, a locked one included, as its
  * state offers ({@link useFileDrop}).
  *
+ * The list takes the height its container has left and scrolls its rows itself; in a flow region it is as high as all
+ * its rows ({@link useFill}).
+ *
  * A locked row cannot be selected: a click on it does nothing. Its own trigger, the control of its template
  * and the menu of a region around the list stay available.
  */
@@ -282,6 +285,7 @@ const TLDataList: React.FC<TLCellProps> = ({ controlId }) => {
   const { openedOn: menuOpenedOn, announce: announceMenuTarget } = useMenuTarget();
   const labels = useI18N(I18N_KEYS) as Labels;
   const fileDrop = useFileDrop(placeAt);
+  const fillClass = useFill(state.hidden !== true, true);
 
   const rows = useMemo(() => (Array.isArray(state.rows) ? state.rows : []), [state.rows]);
   const buttons = useMemo(() => (Array.isArray(state.buttons) ? state.buttons : []), [state.buttons]);
@@ -383,7 +387,7 @@ const TLDataList: React.FC<TLCellProps> = ({ controlId }) => {
   return (
     <div
       id={controlId}
-      className={rootClassName(state, 'tl-list')}
+      className={rootClassName(state, 'tl-list', fillClass)}
       aria-label={title || undefined}
       aria-busy={fileDrop.busy || undefined}
       data-tl-state={fileDrop.rootState}

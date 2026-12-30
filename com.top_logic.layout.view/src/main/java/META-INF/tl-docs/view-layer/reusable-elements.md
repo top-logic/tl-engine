@@ -322,7 +322,9 @@ public class PickListControl extends ReactControl {
   is displayed, and a channel written in between delivers nothing where the objects stay equal. Take
   `DisplayedInputs.of(channels)` before computing anything, and pass it to
   `RowSourceObserver.withDisplayedInputs(…)`; `ObservableTreeModel` has the same method for a tree.
-  The control above shows nothing but the objects and does without it.
+  The control above shows nothing but the objects and does without it. An object **edited** in between
+  needs no declaration: the observers deliver the objects again if anything was stored since the control
+  was built, e.g. by a `<switch>` in a tab the user has left.
 - **`InputScript.valueOrNone`** shows no objects where the function reads a value the user must not
   read, instead of failing the display of the whole view.
 - **Row ids are stable.** The id a row is addressed by comes from the object

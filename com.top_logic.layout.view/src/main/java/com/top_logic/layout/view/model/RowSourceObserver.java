@@ -25,6 +25,7 @@ import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.listen.ModelChangeEvent;
 import com.top_logic.model.listen.ModelListener;
 import com.top_logic.model.listen.ModelScope;
+import com.top_logic.model.listen.SeenRevision;
 import com.top_logic.table.impl.ListRowSource;
 
 /**
@@ -135,6 +136,9 @@ public class RowSourceObserver<R> implements ModelListener, ViewChannel.ChannelL
 
 	/** Whether the observation was stopped and has not begun again. */
 	private boolean _suspended;
+
+	/** The state of the objects the display was built from. */
+	private final SeenRevision _builtFrom = new SeenRevision();
 
 	/**
 	 * Creates a {@link RowSourceObserver} pushing fresh elements into a {@link ListRowSource}.
@@ -289,7 +293,9 @@ public class RowSourceObserver<R> implements ModelListener, ViewChannel.ChannelL
 	 * An observation that resumes - one that was stopped by {@link #detach()} - delivers the elements
 	 * it read in any case, even where they are the ones at hand: the objects in that list are the
 	 * ones nobody followed while the display was suspended, so what they carry is unknown and the
-	 * display rebuilds from them.
+	 * display rebuilds from them. So does an observation that begins after objects were
+	 * {@link SeenRevision#isOutdated() stored} since this instance was created: the display was
+	 * built from objects nobody followed until now.
 	 * </p>
 	 *
 	 * @param scope
@@ -446,21 +452,21 @@ public class RowSourceObserver<R> implements ModelListener, ViewChannel.ChannelL
 	 * Re-reads the elements and delivers them where they differ from the ones at hand, where the
 	 * display reads an input that changed since it was
 	 * {@link #withDisplayedInputs(DisplayedInputs) computed}, and in any case where the observation
-	 * resumes.
+	 * resumes or objects were stored since the display was built.
 	 *
 	 * <p>
-	 * Silent for an observation beginning on an unchanged list: nothing was missed then, and a display
-	 * that was just built from those elements has nothing to rebuild. A resumed observation says
-	 * nothing about the objects in the list, though - every change they saw while nobody followed them
-	 * passed unnoticed - so their list is delivered as it is read.
+	 * Silent for an observation beginning on an unchanged list right after the display was built:
+	 * nothing was missed then, and there is nothing to rebuild. Otherwise, an equal list says nothing
+	 * about the objects in it - every change they saw while nobody followed them passed unnoticed -
+	 * so their list is delivered as it is read.
 	 * </p>
 	 */
 	private void catchUp() {
-		boolean resumed = _suspended;
+		boolean unfollowed = _suspended || _builtFrom.isOutdated();
 		_suspended = false;
 		Set<ViewChannel> changedInputs = inputsChangedBefore();
 		List<R> elements = readElements();
-		if (!resumed && elements.equals(_elements)
+		if (!unfollowed && elements.equals(_elements)
 			&& changedInputs.stream().allMatch(this::isHandled)) {
 			if (!changedInputs.isEmpty()) {
 				inputsChanged();

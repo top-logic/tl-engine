@@ -165,6 +165,9 @@ A change of the row object recomputes the text, its color and the tooltip togeth
 - `search` (default on) shows a search field filtering the entries by the text of their lines, in
   the browser.
 - `title` and `empty-text` name the list and its empty state.
+- The list [fills](doc:view-layer/basics) like a table: it takes the height its container has left - also below an
+  `<inset>` in the same panel - and scrolls its entries there, while its title, commands and search stay in place.
+  A list that is to be as high as its entries stands in a `<panel fill="false">`.
 - A list that is the master of a detail stands in a titled `<panel>` in the `<selector>` of an
   [`<adaptive-detail>`](doc:view-layer/navigation#master-detail-that-adapts-to-the-viewport-adaptive-detail):
   the panel can be minimized to a strip, and on a phone list and detail replace each other.

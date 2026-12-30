@@ -88,6 +88,9 @@ Typo, von außen gesetzt: Titel `.tl-type-heading-sm`, primäre Zeile `.tl-type-
 Meldung `.tl-type-label`, Zwischenüberschrift `.tl-type-label-strong`. Jede Zeile steht auf einer Zeile und endet mit
 Ellipse. Die Liste setzt keine Fläche und keinen Rand: Breite, Fläche und Linie gibt ihr Ort.
 
+Die Liste nimmt die Höhe, die ihr Behälter übrig lässt (`tl-fill`), und rollt in `tl-list__body`; in einem Fließbereich
+ist sie so hoch wie ihre Einträge.
+
 ## Attribute
 
 | Attribut | Wann |
@@ -114,7 +117,7 @@ Klassen:
 
 | Klasse | Element |
 |---|---|
-| `tl-list` | die Wurzel |
+| `tl-list` | die Wurzel; füllt sie ihren Behälter, mit `tl-fill` |
 | `tl-list__header` | Kopf: der Titel |
 | `tl-list__title` | Titel, auf einer Zeile mit Ellipse |
 | `tl-list__commands` | die Befehle der Liste, untereinander |

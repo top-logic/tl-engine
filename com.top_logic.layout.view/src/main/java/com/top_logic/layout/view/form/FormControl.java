@@ -49,6 +49,7 @@ import com.top_logic.model.form.ConstraintValidationListener;
 import com.top_logic.model.listen.ModelChangeEvent;
 import com.top_logic.model.listen.ModelListener;
 import com.top_logic.model.listen.ModelScope;
+import com.top_logic.model.listen.SeenRevision;
 import com.top_logic.layout.component.WithCommitMessage;
 import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.util.error.TopLogicException;
@@ -214,6 +215,9 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 
 	/** Whether this control was {@link #detach() detached} and has not been attached again. */
 	private boolean _suspended;
+
+	/** The state of the objects this control was built from. */
+	private final SeenRevision _builtFrom = new SeenRevision();
 
 	/**
 	 * Whether this form enters edit mode by itself the next time it is displayed.
@@ -781,7 +785,9 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 	 * A control that is displayed again after a {@link #detach()} (a hidden sidebar section or tab
 	 * keeps its content for re-use) did not observe its object while it was hidden. What it displays
 	 * is therefore treated as unknown and the control reacts as to a change of its object, see
-	 * {@link #catchUp()}. The first attach is silent: the fields were just built from the object.
+	 * {@link #catchUp()}. The first attach is silent where the fields were just built from the object;
+	 * a form built in a tab the user has left catches up as well, if objects were
+	 * {@link SeenRevision#isOutdated() stored} since.
 	 * This is the resume behavior of {@link RowSourceObserver} for element lists.
 	 * </p>
 	 */
@@ -789,7 +795,7 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 	protected void onAttach() {
 		registerModelListener();
 		_rightsObserver.attach(_modelScope);
-		if (_suspended) {
+		if (_suspended || _builtFrom.isOutdated()) {
 			_suspended = false;
 			catchUp();
 		}

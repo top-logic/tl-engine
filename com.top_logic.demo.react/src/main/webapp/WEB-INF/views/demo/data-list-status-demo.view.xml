@@ -22,8 +22,9 @@
 	
 	Changing the status there - or in the generic instance editor - recolours the pill in the list
 	and above the form and changes their tooltips. "New ticket" above the list creates a ticket, a
-	right click on an entry offers to delete it. The menu tells its command the ticket clicked in the
-	channel "target" (target-channel); the selected ticket stays selected, unless it is the one deleted.
+	right click on an entry offers to delete it. "Close" and "Reopen" in the menu of an entry move it to
+	the group of its new status. The context menu tells its command the ticket clicked in the channel
+	"target" (target-channel); the selected ticket stays selected, unless it is the one deleted.
 -->
 <view>
 	<channels>
@@ -65,6 +66,7 @@
 				<context-menu target-channel="target">
 					<data-list
 						observed-types="demo.tickets:Ticket"
+						row-channel="entry"
 						search="true"
 						selection="ticket"
 					>
@@ -120,6 +122,38 @@
 								</create-transient>
 							</generic-command>
 						</commands>
+						<row-commands>
+							<generic-command
+								image="css:bi bi-arrow-counterclockwise"
+								inputs="entry"
+							>
+								<label>
+									<en>Reopen</en>
+									<de>Wiedereröffnen</de>
+								</label>
+								<executability>
+									<visible-if expr="$entry.get(`demo.tickets:Ticket#status`) == `demo.tickets:TicketStatus#closed`"/>
+								</executability>
+								<with-transaction>
+									<execute-script function="$entry.set(`demo.tickets:Ticket#status`, `demo.tickets:TicketStatus#open`)"/>
+								</with-transaction>
+							</generic-command>
+							<generic-command
+								image="css:bi bi-check2-circle"
+								inputs="entry"
+							>
+								<label>
+									<en>Close</en>
+									<de>Schließen</de>
+								</label>
+								<executability>
+									<visible-if expr="$entry != null &amp;&amp; $entry.get(`demo.tickets:Ticket#status`) != `demo.tickets:TicketStatus#closed`"/>
+								</executability>
+								<with-transaction>
+									<execute-script function="$entry.set(`demo.tickets:Ticket#status`, `demo.tickets:TicketStatus#closed`)"/>
+								</with-transaction>
+							</generic-command>
+						</row-commands>
 					</data-list>
 					<commands>
 						<generic-command

@@ -33,6 +33,7 @@ import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.listen.ModelChangeEvent;
 import com.top_logic.model.listen.ModelListener;
 import com.top_logic.model.listen.ModelScope;
+import com.top_logic.model.listen.SeenRevision;
 
 /**
  * Keeps the {@link DefaultTreeUINodeModel} a {@link Display} - a {@link ReactTreeControl}, a table
@@ -246,6 +247,9 @@ public class ObservableTreeModel implements ModelListener, ViewChannel.ChannelLi
 
 	/** Whether the observation was stopped and has not begun again. */
 	private boolean _suspended;
+
+	/** The state of the objects the display was built from. */
+	private final SeenRevision _builtFrom = new SeenRevision();
 
 	/**
 	 * Whether the tree is currently being brought up to date, so that the events of its own changes
@@ -503,6 +507,7 @@ public class ObservableTreeModel implements ModelListener, ViewChannel.ChannelLi
 	 */
 	public void attachRebuilt(ModelScope scope) {
 		_suspended = false;
+		_builtFrom.update();
 		_displayedInputs = null;
 		attach(scope);
 	}
@@ -574,12 +579,13 @@ public class ObservableTreeModel implements ModelListener, ViewChannel.ChannelLi
 	 * {@link Display#invalidateNode(DefaultTreeUINode) invalidates} every displayed node, since an
 	 * attribute shown for it may have changed without changing the tree, and tells the display and
 	 * the {@link #addStructureListener(Runnable) structure listeners} about it, whether the tree
-	 * changed or not. An observation beginning for the first time needs none of it: the tree was
-	 * just built from the objects as they are.
+	 * changed or not. So does an observation beginning after objects were
+	 * {@link SeenRevision#isOutdated() stored} since the display was built. An observation beginning
+	 * right after the display was built needs none of it.
 	 * </p>
 	 */
 	private void catchUp() {
-		boolean resumed = _suspended;
+		boolean unfollowed = _suspended || _builtFrom.isOutdated();
 		_suspended = false;
 
 		Set<ViewChannel> changedInputs = inputsChangedBefore();
@@ -587,7 +593,7 @@ public class ObservableTreeModel implements ModelListener, ViewChannel.ChannelLi
 		boolean inputsOutdated = changedInputs.removeIf(_rowIndependentInputs::contains);
 		if (!changedInputs.isEmpty() || !rootUpToDate()) {
 			reEvaluateTree();
-		} else if (resumed) {
+		} else if (unfollowed) {
 			reconcileDisplayed(true);
 		} else if (nodesOutdated) {
 			_display.nodesChanged();

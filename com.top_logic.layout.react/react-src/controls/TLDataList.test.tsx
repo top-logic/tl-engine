@@ -14,7 +14,7 @@ vi.mock('../bridge/sse-client', async (importOriginal) => ({
 // The bridge first, as the page loads it: the bridge entry reaches it through modules that the SSE client imports
 // as well, and these must see the mocked SSE client.
 import { MOUNT_ATTRIBUTE, findMountPoint, mount, unmount } from '../bridge/tl-react-bridge';
-import { React, register, registerPart } from 'tl-react-bridge';
+import { React, register, registerPart, TLChild, FILL_CLASS, FillProvider, FlowRegion, useFill, useFillHost } from 'tl-react-bridge';
 import type { TLCellProps } from 'tl-react-bridge';
 import TLDataList, { ARG_ID, ARG_X, ARG_Y, CMD_CONTEXT_MENU, CMD_ROW_MENU, CMD_SELECT } from './TLDataList';
 import ButtonPart from './button/ButtonPart';
@@ -55,6 +55,23 @@ const StatusStub: React.FC<TLCellProps> = ({ controlId, state }) => (
   <span id={controlId} className="test-status">{String(state.text)}</span>
 );
 
+/** The stand-in for a template filling its container, e.g. a chart. */
+const FillingStub: React.FC<TLCellProps> = ({ controlId }) => <span id={controlId} className={useFill(true)} />;
+
+const CONTAINER_ID = 'container';
+
+/** A container that fills while its content does, e.g. a panel, in a flow region where `flowing`. */
+const ContainerStub: React.FC<TLCellProps> = ({ controlId, state }) => {
+  const [fillClass, fillHost] = useFillHost();
+  return (
+    <div id={controlId} className={fillClass}>
+      <FillProvider host={fillHost}>
+        <FlowRegion flowing={state.flowing === true}><TLChild control={state.child} /></FlowRegion>
+      </FillProvider>
+    </div>
+  );
+};
+
 let sent: Sent[] = [];
 
 beforeAll(() => {
@@ -73,6 +90,8 @@ beforeAll(() => {
   register('TestCommand', CommandStub);
   register('TestTrailing', TrailingStub);
   register('TestStatus', StatusStub);
+  register('TestFilling', FillingStub);
+  register('TestContainer', ContainerStub);
   register('TLDataList', TLDataList);
 });
 
@@ -200,6 +219,43 @@ describe('the rows', () => {
     click(mains()[2]);
     await settle();
     expect(sent).toEqual([{ command: CMD_SELECT, args: { [ARG_ID]: 'r3' } }]);
+  });
+});
+
+describe('the height of the list', () => {
+  /** Whether the container and the list fill. */
+  async function fills(flowing: boolean, overrides: Record<string, unknown> = {}): Promise<boolean[]> {
+    const element = document.createElement('div');
+    element.setAttribute(MOUNT_ATTRIBUTE, CONTAINER_ID);
+    document.body.appendChild(element);
+    const child = { controlId: LIST_ID, module: 'TLDataList', state: listState(overrides) };
+    act(() => mount(CONTAINER_ID, 'TestContainer', { flowing, child }, 'w', '/ctx'));
+    await settle();
+    const result = [CONTAINER_ID, LIST_ID].map((id) =>
+      document.querySelector(`div#${id}`)!.classList.contains(FILL_CLASS));
+    act(() => unmount(CONTAINER_ID));
+    findMountPoint(CONTAINER_ID)?.remove();
+    return result;
+  }
+
+  it('is what its container has left, and the container fills', async () => {
+    expect(await fills(false)).toEqual([true, true]);
+  });
+
+  it('is the height of its entries in a flow region', async () => {
+    expect(await fills(true)).toEqual([false, false]);
+  });
+
+  it('asks for nothing while the list is hidden', async () => {
+    expect(await fills(false, { hidden: true })).toEqual([false, false]);
+  });
+
+  it('does not depend on what the template of an entry fills', async () => {
+    const rows = [{
+      id: 'r1', lines: [{ text: 'Anna' }],
+      trailing: { control: { controlId: 'filling', module: 'TestFilling', state: {} } },
+    }];
+    expect(await fills(true, { rows })).toEqual([false, false]);
   });
 });
 

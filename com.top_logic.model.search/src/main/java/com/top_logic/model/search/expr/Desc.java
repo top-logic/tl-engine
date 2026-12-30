@@ -54,6 +54,13 @@ public class Desc extends UnaryOperation {
 			_key = key;
 		}
 
+		/**
+		 * The value whose order is inverted.
+		 */
+		Object getKey() {
+			return _key;
+		}
+
 		@Override
 		public int compareTo(Descending other) {
 			return compareTo(other, TextOrder.LANGUAGE);

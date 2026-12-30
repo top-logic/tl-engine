@@ -105,7 +105,7 @@ public class ConstantFolding {
 		@Override
 		protected SearchExpression composeCompareOp(CompareOp expr, Void arg, SearchExpression leftResult,
 				SearchExpression rightResult) {
-			if (isLiteral(leftResult) && isLiteral(rightResult)) {
+			if (isDecided(leftResult) && isDecided(rightResult)) {
 				return literal(expr.compute(literalValue(leftResult), literalValue(rightResult)));
 			}
 			return super.composeCompareOp(expr, arg, leftResult, rightResult);
@@ -322,10 +322,23 @@ public class ConstantFolding {
 		@Override
 		protected SearchExpression composeEquals(IsEqual expr, Void arg, SearchExpression leftResult,
 				SearchExpression rightResult) {
-			if (isLiteral(leftResult) && isLiteral(rightResult)) {
+			if (isDecided(leftResult) && isDecided(rightResult)) {
 				return literal(expr.compute(literalValue(leftResult), literalValue(rightResult)));
 			}
 			return super.composeEquals(expr, arg, leftResult, rightResult);
+		}
+
+		/**
+		 * Whether the given operand of a condition is a constant that is compared the same way for
+		 * every user.
+		 * 
+		 * <p>
+		 * An object is compared by its label, but the language of the user executing the script is
+		 * not known yet.
+		 * </p>
+		 */
+		private static boolean isDecided(SearchExpression operand) {
+			return isLiteral(operand) && !CompareOp.isLanguageDependent(literalValue(operand));
 		}
 
 		@Override

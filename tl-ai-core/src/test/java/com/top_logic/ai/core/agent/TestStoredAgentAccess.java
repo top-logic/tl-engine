@@ -236,6 +236,12 @@ public class TestStoredAgentAccess extends BasicTestCase {
 		assertEquals(List.of("known"), AllAgentNamesGenerator.withHeld(new ArrayList<>(List.of("known")), null));
 	}
 
+	/** The options are ordered in the language of the user. */
+	public void testTheOptionsAreOrderedInTheLanguage() {
+		assertEquals(List.of("apfel", "Arzt", "Ärzte", "Zoo"),
+			AllAgentNamesGenerator.withHeld(new ArrayList<>(List.of("Zoo", "Ärzte", "apfel")), List.of("Arzt")));
+	}
+
 	/** The authoring tool asks the model rights of the run for every record. */
 	public void testTheAuthoringToolChecksTheModelRightsOfTheRun() {
 		AgentAuthoringTool tool = new AgentAuthoringTool();

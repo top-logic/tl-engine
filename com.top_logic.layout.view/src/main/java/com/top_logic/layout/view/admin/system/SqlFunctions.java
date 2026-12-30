@@ -41,6 +41,7 @@ import com.top_logic.model.search.expr.config.operations.SideEffectFree;
 import com.top_logic.model.search.expr.config.operations.TLScriptFunctions;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.util.Resources;
+import com.top_logic.util.TLCollator;
 import com.top_logic.util.TLContext;
 import com.top_logic.util.error.TopLogicException;
 
@@ -237,7 +238,7 @@ public class SqlFunctions extends TLScriptFunctions {
 	/**
 	 * The names of the tables and views in the database of the application.
 	 *
-	 * @return The names in the schema the application works in, sorted ignoring case.
+	 * @return The names in the schema the application works in, sorted in the language of the user.
 	 *
 	 * @throws TopLogicException
 	 *         If the database cannot describe its tables.
@@ -261,7 +262,7 @@ public class SqlFunctions extends TLScriptFunctions {
 					result.add(table);
 				}
 			}
-			result.sort(String.CASE_INSENSITIVE_ORDER);
+			result.sort(TLCollator.newCachingInstance());
 			return result;
 		} catch (SQLException ex) {
 			throw rejected(ex);

@@ -179,6 +179,20 @@ public class TestEnvironmentFunctions extends BasicTestCase {
 			EnvironmentFunctions.removeProblem(base));
 	}
 
+	/** The names within a section are ordered in the language of the user. */
+	public void testNameOrder() {
+		String prefix = "test.name.order.";
+		List<String> names = List.of(prefix + "apfel", prefix + "Arzt", prefix + "Ärzte", prefix + "Zoo");
+		names.forEach(name -> System.setProperty(name, "x"));
+		try {
+			assertEquals(names, EnvironmentFunctions.entries().stream()
+				.filter(entry -> entry.getSection() == EnvironmentSection.SYSTEM_PROPERTY)
+				.map(EnvironmentEntry::getName).filter(name -> name.startsWith(prefix)).toList());
+		} finally {
+			names.forEach(System::clearProperty);
+		}
+	}
+
 	public void testSectionOrder() {
 		String variables = EnvironmentFunctions.section(entry(EnvironmentSection.CONFIG_VARIABLE, BASE));
 		String arguments = EnvironmentFunctions.section(entry(EnvironmentSection.VM_ARGUMENT, "-Xmx1g"));

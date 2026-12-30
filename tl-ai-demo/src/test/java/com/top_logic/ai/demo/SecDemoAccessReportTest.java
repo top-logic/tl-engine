@@ -10,7 +10,7 @@ import static com.top_logic.ai.core.security.report.ToolAccessReportFunctions.*;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
-import java.util.TreeSet;
+import java.util.stream.Collectors;
 
 import junit.framework.Test;
 
@@ -41,6 +41,7 @@ import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.search.expr.config.operations.FunctionOperations;
 import com.top_logic.util.Resources;
+import com.top_logic.util.TLCollator;
 
 /**
  * The reports on the tool access policy an administrator reads: the tool catalog and the effective rights
@@ -125,8 +126,8 @@ public class SecDemoAccessReportTest extends SecDemoPersonaTest {
 		Set<String> held = AiToolAccessService.heldRoleNames(account(ANNA));
 		assertTrue(held.contains(PARTNER));
 		assertEquals(held, report.roleNames());
-		assertEquals(string(I18NConstants.HELD_ROLES__ROLES.fill(String.join(", ", new TreeSet<>(held)))),
-			heldRoles(report));
+		String names = held.stream().sorted(new TLCollator()).collect(Collectors.joining(", "));
+		assertEquals(string(I18NConstants.HELD_ROLES__ROLES.fill(names)), heldRoles(report));
 
 		List<EffectiveAccessRow> rows = rows(report);
 		assertEquals(Dimension.AGENT, ((RunSection) rows.get(0)).dimension());

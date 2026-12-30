@@ -181,6 +181,18 @@ public class TestSqlFunctions extends BasicTestCase {
 		assertTrue(SqlFunctions.tables().contains(TABLE));
 	}
 
+	/** The tables are ordered in the language of the user. */
+	public void testTableOrder() {
+		String prefix = "TEST_ORDER_";
+		List<String> names = List.of(prefix + "apfel", prefix + "Arzt", prefix + "Ärzte", prefix + "Zoo");
+		names.forEach(name -> SqlFunctions.update("CREATE TABLE \"" + name + "\" (ID INTEGER)"));
+		try {
+			assertEquals(names, SqlFunctions.tables().stream().filter(name -> name.startsWith(prefix)).toList());
+		} finally {
+			names.forEach(name -> SqlFunctions.update("DROP TABLE \"" + name + "\""));
+		}
+	}
+
 	public void testTableSuggestions() {
 		String text = "SELECT * FROM test_sql_c";
 		List<Map<String, Object>> suggestions = SqlFunctions.tableSuggestions(text, text.length());

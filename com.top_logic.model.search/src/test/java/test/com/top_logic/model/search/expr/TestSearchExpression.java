@@ -41,6 +41,7 @@ import com.top_logic.basic.AliasManager;
 import com.top_logic.basic.ConfigurationError;
 import com.top_logic.basic.col.MapBuilder;
 import com.top_logic.basic.config.Location;
+import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.XmlDateTimeFormat;
 import com.top_logic.basic.exception.I18NRuntimeException;
 import com.top_logic.basic.html.SafeHTML;
@@ -80,17 +81,21 @@ import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.TLTypePart;
 import com.top_logic.model.TransientObject;
+import com.top_logic.model.config.annotation.UnorderedEnum;
+import com.top_logic.model.impl.TLModelImpl;
 import com.top_logic.model.impl.TransientObjectFactory;
 import com.top_logic.model.instance.importer.XMLInstanceImporter;
 import com.top_logic.model.search.expr.AnnotatedSearchExpression;
 import com.top_logic.model.search.expr.CalendarField;
 import com.top_logic.model.search.expr.CalendarUpdate;
+import com.top_logic.model.search.expr.CompareKind;
 import com.top_logic.model.search.expr.Fill;
 import com.top_logic.model.search.expr.FormatExpr;
 import com.top_logic.model.search.expr.I18NConstants;
 import com.top_logic.model.search.expr.KBQuery;
 import com.top_logic.model.search.expr.Literal;
 import com.top_logic.model.search.expr.SearchExpression;
+import com.top_logic.model.search.expr.SearchExpressionFactory;
 import com.top_logic.model.search.expr.ToDate;
 import com.top_logic.model.search.expr.ToMillis;
 import com.top_logic.model.search.expr.ToString;
@@ -98,6 +103,7 @@ import com.top_logic.model.search.expr.ToSystemCalendar;
 import com.top_logic.model.search.expr.ToUserCalendar;
 import com.top_logic.model.search.expr.config.operations.Label;
 import com.top_logic.model.search.expr.config.operations.string.Localize;
+import com.top_logic.model.search.expr.interpreter.ConstantFolding;
 import com.top_logic.model.search.expr.parser.ParseException;
 import com.top_logic.model.search.expr.query.Args;
 import com.top_logic.model.search.expr.query.QueryExecutor;
@@ -1625,6 +1631,36 @@ public class TestSearchExpression extends AbstractSearchExpressionTest {
 			assertTrue(script, ((Number) executeIn(Locale.GERMAN, compare)).intValue() < 0);
 			assertTrue(script, ((Number) executeIn(SWEDISH, compare)).intValue() > 0);
 		}
+	}
+
+	/**
+	 * A condition on constant classifiers, which are compared by their labels, is decided in the
+	 * language of the session executing it. The same holds for the comparison with a text.
+	 */
+	public void testConditionOnConstantObjectsUsesSessionLocale() {
+		TLModule module = TLModelUtil.addModule(new TLModelImpl(), "test.constantObjects");
+		TLEnumeration places = TLModelUtil.addEnumeration(module, "Place");
+		places.setAnnotation(TypedConfiguration.newConfigItem(UnorderedEnum.class));
+		TLClassifier doctors = TLModelUtil.addClassifier(places, "Ärzte");
+		TLClassifier zoo = TLModelUtil.addClassifier(places, "Zoo");
+
+		for (Object[] operands : new Object[][] { { doctors, zoo }, { list(doctors), list(zoo) } }) {
+			QueryExecutor less = compile(kb(), model(),
+				SearchExpressionFactory.compareOp(CompareKind.LT, SearchExpressionFactory.literal(operands[0]), SearchExpressionFactory.literal(operands[1])));
+			assertEquals(true, executeIn(Locale.GERMAN, less));
+			assertEquals(false, executeIn(SWEDISH, less));
+		}
+
+		assertFalse(isFolded(SearchExpressionFactory.isEqual(
+			SearchExpressionFactory.literal(doctors), SearchExpressionFactory.literal("Ärzte"))));
+		assertTrue(isFolded(SearchExpressionFactory.isEqual(
+			SearchExpressionFactory.literal("Zoo"), SearchExpressionFactory.literal("Ärzte"))));
+		assertTrue(isFolded(SearchExpressionFactory.compareOp(CompareKind.LT,
+			SearchExpressionFactory.literal("Zoo"), SearchExpressionFactory.literal("Ärzte"))));
+	}
+
+	private static boolean isFolded(SearchExpression condition) {
+		return ConstantFolding.transform(condition) instanceof Literal;
 	}
 
 	/** Threads sorting for users of different languages do not influence each other. */

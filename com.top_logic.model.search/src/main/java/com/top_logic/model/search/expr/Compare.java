@@ -61,15 +61,31 @@ public class Compare extends BinaryOperation implements BooleanExpression {
 	}
 
 	/**
-	 * Whether comparing the given value may have another result for a user with another language.
+	 * Whether {@link Compare comparing} the given value may have another result for a user with
+	 * another language.
 	 * 
 	 * <p>
 	 * A comparison of such values must not be computed before the script is executed.
 	 * </p>
+	 * 
+	 * @see CompareOp#isLanguageDependent(Object)
 	 */
 	public static boolean isLanguageDependent(Object value) {
+		return isLanguageDependent(value, TextOrder.LANGUAGE);
+	}
+
+	/**
+	 * Whether comparing the given value with texts in the given order depends on the language.
+	 */
+	static boolean isLanguageDependent(Object value, TextOrder textOrder) {
 		if (value instanceof Collection<?> values) {
-			return values.stream().anyMatch(Compare::isLanguageDependent);
+			return values.stream().anyMatch(element -> isLanguageDependent(element, textOrder));
+		}
+		if (value instanceof String) {
+			return textOrder == TextOrder.LANGUAGE;
+		}
+		if (value instanceof Desc.Descending descending) {
+			return isLanguageDependent(descending.getKey(), textOrder);
 		}
 		return !(value == null || value instanceof Number || value instanceof Boolean || value instanceof Date);
 	}

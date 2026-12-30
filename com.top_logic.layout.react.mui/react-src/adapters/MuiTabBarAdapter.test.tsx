@@ -7,7 +7,7 @@ import type { TabBarStateJson } from 'tl-react-bridge';
 import { replacePart } from 'tl-react-bridge';
 import MuiTabBarAdapter from './MuiTabBarAdapter';
 import MuiBadgeAdapter from './MuiBadgeAdapter';
-import { CONTROL_ID, childControl, mountAdapter, settle } from './wire-test-support';
+import { CONTROL_ID, childControl, mountAdapter, patchState, settle } from './wire-test-support';
 
 replacePart('Badge', MuiBadgeAdapter);
 
@@ -55,6 +55,16 @@ describe('TLTabBar as MUI Tabs', () => {
     expect(panel.getAttribute('aria-labelledby')).toBe(CONTROL_ID + '-tab-a');
     expect(panel.querySelector('#content-a')?.textContent).toBe('Inhalt A');
     expect(tabs[0].getAttribute('aria-controls')).toBe(panel.id);
+  });
+
+  it('shows the content of another tab in an element of its own, not scrolled as the one before', () => {
+    mountTabBar({ activeTabId: 'a', activeContent: childControl('content-a', 'Inhalt A') });
+    const before = document.getElementById('content-a')!;
+
+    patchState({ activeTabId: 'b', activeContent: childControl('content-b', 'Inhalt B') });
+
+    expect(document.getElementById('content-b')?.textContent).toBe('Inhalt B');
+    expect(document.getElementById('content-b')).not.toBe(before);
   });
 
   it('fills its container and carries the control ID and the configured class', () => {

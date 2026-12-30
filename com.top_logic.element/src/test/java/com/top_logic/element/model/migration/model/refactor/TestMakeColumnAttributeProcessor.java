@@ -41,6 +41,9 @@ public class TestMakeColumnAttributeProcessor extends AbstractLinkTableMigration
 
 	private static final String TABLE = "GalleryImage";
 
+	/** A table that is not part of the schema of the database. */
+	private static final String MISSING_TABLE = "MissingTable";
+
 	private static final String COLUMN = "name";
 
 	private static final String ATTRIBUTE = "dynamicName";
@@ -142,6 +145,34 @@ public class TestMakeColumnAttributeProcessor extends AbstractLinkTableMigration
 
 		assertEquals(Map.of(row(id, 1, MAX), ""), names());
 		assertEquals(List.of(row(id, 1, MAX)), rows(AbstractFlexDataManager.FLEX_DATA));
+	}
+
+	/**
+	 * In a database without the table there is nothing to move, a later migration step is executed.
+	 */
+	public void testMissingTable() throws Exception {
+		long id = FIRST_ID + 1;
+		insertImage(id, 1, MAX);
+		insertValue(id, 1, MAX, "first");
+
+		String missingTable = "<make-column-attribute types='" + TYPE + "' table='" + MISSING_TABLE + "' attribute='"
+			+ ATTRIBUTE + "'/>";
+		migrate(processors(migration(missingTable + PROCESSOR)), null);
+
+		assertEquals(Map.of(row(id, 1, MAX), "first"), names());
+		assertEquals(List.of(), rows(AbstractFlexDataManager.FLEX_DATA));
+	}
+
+	/** Moving the values of a column of a missing table to the flex table does nothing. */
+	public void testMissingTableOfColumn() throws Exception {
+		long id = FIRST_ID + 1;
+		insertImage(id, 1, MAX);
+
+		migrate(processors(migration("<make-flex-attribute types='" + TYPE + "' table='" + MISSING_TABLE
+			+ "' column='" + COLUMN + "' attribute='" + ATTRIBUTE + "'/>")), null);
+
+		assertEquals(Map.of(row(id, 1, MAX), ""), names());
+		assertEquals(List.of(), rows(AbstractFlexDataManager.FLEX_DATA));
 	}
 
 	private static List<Long> touchedRevisions() throws SQLException {

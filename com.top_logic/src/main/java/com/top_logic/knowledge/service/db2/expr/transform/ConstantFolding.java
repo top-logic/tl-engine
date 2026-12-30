@@ -11,8 +11,11 @@ import java.util.List;
 import java.util.Set;
 
 import com.top_logic.dob.MetaObject;
+import com.top_logic.dob.meta.TypeSystem;
 import com.top_logic.knowledge.search.BinaryOperation;
+import com.top_logic.knowledge.search.ContextAccess;
 import com.top_logic.knowledge.search.CrossProduct;
+import com.top_logic.knowledge.search.Eval;
 import com.top_logic.knowledge.search.Expression;
 import com.top_logic.knowledge.search.Filter;
 import com.top_logic.knowledge.search.Function;
@@ -24,9 +27,12 @@ import com.top_logic.knowledge.search.Literal;
 import com.top_logic.knowledge.search.MapTo;
 import com.top_logic.knowledge.search.None;
 import com.top_logic.knowledge.search.Partition;
+import com.top_logic.knowledge.search.QueryPart;
+import com.top_logic.knowledge.search.Reference;
 import com.top_logic.knowledge.search.SetExpression;
 import com.top_logic.knowledge.search.SetLiteral;
 import com.top_logic.knowledge.search.Substraction;
+import com.top_logic.knowledge.search.TypeCheck;
 import com.top_logic.knowledge.search.UnaryOperation;
 import com.top_logic.knowledge.search.Union;
 import com.top_logic.knowledge.service.db2.expr.visit.LiteralValue;
@@ -35,32 +41,35 @@ import com.top_logic.util.Utils;
 /**
  * Transforms an {@link SetExpression} by evaluating operations on constants.
  * 
+ * <p>
+ * Argument of the visit: Whether there may be no object in whose context the expression is
+ * evaluated, see {@link #isPotentiallyNull(Expression, boolean)}.
+ * </p>
+ * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
-public class ConstantFolding extends InlineExpressionTransformer<Void> {
+public class ConstantFolding extends InlineExpressionTransformer<Boolean> {
+
+	private final TypeSystem _typeSystem;
+
+	private ConstantFolding(TypeSystem typeSystem) {
+		_typeSystem = typeSystem;
+	}
 
 	/**
-	 * Singleton {@link ConstantFolding} instance.
+	 * Evaluates operations on constants in the given {@link SetExpression}.
+	 * 
+	 * @param typeSystem
+	 *        The {@link TypeSystem} the types of the given expression are taken from.
+	 * @param search
+	 *        The expression to simplify. Its types must have been computed.
 	 */
-	public static final ConstantFolding INSTANCE = new ConstantFolding();
-	
-	private static final Void none = null;
-
-	private ConstantFolding() {
-		// Singleton constructor.
+	public static SetExpression foldConstants(TypeSystem typeSystem, SetExpression search) {
+		return search.visitSetExpr(new ConstantFolding(typeSystem), Boolean.FALSE);
 	}
 
-	public static SetExpression foldConstants(SetExpression search) {
-		return search.visitSetExpr(INSTANCE, none);
-	}
-	
-	public static Expression foldConstants(Expression search) {
-		return search.visit(INSTANCE, none);
-	}
-	
-	
 	@Override
-	protected Expression processBinary(BinaryOperation expr, Expression left, Expression right, Void arg) {
+	protected Expression processBinary(BinaryOperation expr, Expression left, Expression right, Boolean arg) {
 		switch (expr.getOperator()) {
 		case AND: {
 			if (LiteralValue.isLiteralTrue(left)) {
@@ -117,7 +126,7 @@ public class ConstantFolding extends InlineExpressionTransformer<Void> {
 	}
 	
 	@Override
-	protected Expression process(UnaryOperation expr, Expression expression, Void arg) {
+	protected Expression process(UnaryOperation expr, Expression expression, Boolean arg) {
 		switch (expr.getOperator()) {
 			case NOT: {
 				if (LiteralValue.isLiteralTrue(expression)) {
@@ -151,6 +160,11 @@ public class ConstantFolding extends InlineExpressionTransformer<Void> {
 	@Override
 	protected Expression process(InSet expr, Expression testExpr, SetExpression set) {
 		if (set instanceof None) {
+			return literal(false);
+		}
+		if (!_typeSystem.hasCommonInstances(expr.getContext().getPolymorphicType(),
+			expr.getSetExpr().getPolymorphicType())) {
+			// The set can never contain the value.
 			return literal(false);
 		}
 		if (testExpr instanceof Literal && set instanceof SetLiteral) {
@@ -239,7 +253,7 @@ public class ConstantFolding extends InlineExpressionTransformer<Void> {
 	}
 	
 	@Override
-	public SetExpression visitSetLiteral(SetLiteral expr, Void arg) {
+	public SetExpression visitSetLiteral(SetLiteral expr, Boolean arg) {
 		if (expr.getValues().isEmpty()) {
 			return none();
 		}
@@ -247,29 +261,79 @@ public class ConstantFolding extends InlineExpressionTransformer<Void> {
 	}
 	
 	@Override
-	protected Expression processHasType(HasType expr, Expression context, Void arg) {
+	protected SetExpression descendSet(QueryPart parent, SetExpression expr, Boolean arg) {
+		// Null is not part of a set.
+		return super.descendSet(parent, expr, Boolean.FALSE);
+	}
+
+	@Override
+	public Expression visitEval(Eval expr, Boolean arg) {
+		Boolean potentiallyNull = Boolean.valueOf(isPotentiallyNull(expr.getContext(), arg.booleanValue()));
+		Expression context = descendExpr(expr, expr.getContext(), arg);
+		Expression expression = descendExpr(expr, expr.getExpr(), potentiallyNull);
+		return process(expr, context, expression);
+	}
+
+	/**
+	 * Whether the given expression of item type may deliver no object.
+	 * 
+	 * @param contextPotentiallyNull
+	 *        Whether there may be no object in whose context the expression is evaluated.
+	 */
+	private static boolean isPotentiallyNull(Expression expr, boolean contextPotentiallyNull) {
+		if (expr instanceof ContextAccess) {
+			return contextPotentiallyNull;
+		} else if (expr instanceof Reference reference) {
+			return !reference.getAttribute().isMandatory()
+				|| isPotentiallyNull(reference.getContext(), contextPotentiallyNull);
+		} else if (expr instanceof Eval eval) {
+			return isPotentiallyNull(eval.getExpr(), isPotentiallyNull(eval.getContext(), contextPotentiallyNull));
+		} else {
+			return false;
+		}
+	}
+
+	/**
+	 * The result of a type check for an object of a statically known type.
+	 * 
+	 * @param check
+	 *        The check to evaluate.
+	 * @param typeMatches
+	 *        Whether the known type is accepted by the check.
+	 * @return <code>null</code>, if the result depends on whether there is an object at all.
+	 */
+	private static Expression foldTypeCheck(TypeCheck check, boolean typeMatches, Boolean contextPotentiallyNull) {
+		if (typeMatches && isPotentiallyNull(check.getContext(), contextPotentiallyNull.booleanValue())) {
+			return null;
+		}
+		return literal(typeMatches);
+	}
+
+	@Override
+	protected Expression processHasType(HasType expr, Expression context, Boolean arg) {
 		Set<? extends MetaObject> potentialContextTypes = expr.getContext().getConcreteTypes();
 		if (potentialContextTypes != null && potentialContextTypes.size() < 2) {
-			boolean value = potentialContextTypes.contains(expr.getDeclaredType());
-			return literal(value);
-		} else {
-			return super.processHasType(expr, context, arg);
+			Expression result =
+				foldTypeCheck(expr, potentialContextTypes.contains(expr.getDeclaredType()), arg);
+			if (result != null) {
+				return result;
+			}
 		}
+		return super.processHasType(expr, context, arg);
 	}
 	
 	@Override
-	protected Expression processInstanceOf(InstanceOf expr, Expression context, Void arg) {
+	protected Expression processInstanceOf(InstanceOf expr, Expression context, Boolean arg) {
 		Set<? extends MetaObject> potentialContextTypes = expr.getContext().getConcreteTypes();
 		if (potentialContextTypes != null && potentialContextTypes.size() < 2) {
-			if (potentialContextTypes.isEmpty()) {
-				return literal(false);
-			} else {
-				boolean value = potentialContextTypes.iterator().next().isSubtypeOf(expr.getDeclaredType());
-				return literal(value);
+			boolean typeMatches = !potentialContextTypes.isEmpty()
+				&& potentialContextTypes.iterator().next().isSubtypeOf(expr.getDeclaredType());
+			Expression result = foldTypeCheck(expr, typeMatches, arg);
+			if (result != null) {
+				return result;
 			}
-		} else {
-			return super.processInstanceOf(expr, context, arg);
 		}
+		return super.processInstanceOf(expr, context, arg);
 	}
 
 }

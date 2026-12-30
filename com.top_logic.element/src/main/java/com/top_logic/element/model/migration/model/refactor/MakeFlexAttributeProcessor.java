@@ -64,6 +64,12 @@ import com.top_logic.model.migration.data.Type;
  * application stores it.
  * </p>
  * 
+ * <p>
+ * If the database does not have the table, there are no objects whose values could be moved. This is
+ * the case for the table of a module the application did not contain so far: it is created after the
+ * migrations, with all its columns.
+ * </p>
+ * 
  * @see AbstractFlexDataManager#textDataType(int, int)
  * @see MakeColumnAttributeProcessor
  * @see MigrationUtil#flexTextLimit(PooledConnection, MOStructure)
@@ -157,7 +163,12 @@ public class MakeFlexAttributeProcessor extends AbstractConfiguredInstance<MakeF
 				+ "' to flex attribute '" + attributeName + "'. ");
 
 		MORepository repository = context.getPersistentRepository();
-		MOStructure table = (MOStructure) repository.getMetaObject(tableName);
+		MOStructure table = (MOStructure) repository.getTypeOrNull(tableName);
+		if (table == null) {
+			log.info("Table '" + tableName + "' does not exist, no values to move for attribute '" + attributeName
+				+ "'.", Log.WARN);
+			return;
+		}
 		MOStructure flexTable = (MOStructure) repository.getMetaObject(AbstractFlexDataManager.FLEX_DATA);
 		MOReference typeRef = (MOReference) table.getAttribute(PersistentObject.TYPE_REF);
 

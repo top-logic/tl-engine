@@ -73,7 +73,7 @@ public final class BackendRun {
 		ExecutionHandle handle = new ExecutionHandle();
 		handle.setWaiting(waiting);
 		try (ConversationLogListenerBinding.Binding binding = ConversationLogListenerBinding.bind(logListener);
-				CancelSignalObserver cancelObserver = new CancelSignalObserver(handle, cancel)) {
+				CancelSignalObserver cancelObserver = new CancelSignalObserver(handle, cancel, turn.session())) {
 			String agentName = backend.agentName();
 			Logger.info("Chat " + turn.sessionId() + " is answered by the backend '" + agentName + "'.",
 				BackendRun.class);

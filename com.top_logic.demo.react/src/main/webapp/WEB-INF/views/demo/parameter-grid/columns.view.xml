@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	The columns the grids of the parameter demo show, edited row by row: a changed width is the width of
+	the column in all grids, and a column whose width is removed becomes as wide as its content. The
+	grids observe the type of the columns, so a grid displayed in another window follows as well.
+-->
+<view>
+	<channels>
+		<channel name="table"
+			init="all(`demo.parameters:ParameterTable`).firstElement()"
+			type="demo.parameters:ParameterTable"
+		/>
+		<channel name="column"
+			type="demo.parameters:ParameterColumn"
+		/>
+	</channels>
+	<panel>
+		<title>
+			<en>Columns</en>
+			<de>Spalten</de>
+		</title>
+		<inset>
+			<text>
+				<label>
+					<en>The width is given in pixels. Without a width, a column is as wide as its content.</en>
+					<de>Die Breite wird in Pixeln angegeben. Ohne Breite ist eine Spalte so breit wie ihr Inhalt.</de>
+				</label>
+			</text>
+		</inset>
+		<table
+			inputs="table"
+			observed-types="demo.parameters:ParameterTable,demo.parameters:ParameterColumn"
+			personalization-key="parameter-grid-demo-columns"
+			row-edit="SELECTED"
+			selection="column"
+			types="demo.parameters:ParameterColumn"
+		>
+			<columns>
+				<column attribute="name"/>
+				<column attribute="width"/>
+				<column attribute="editable"/>
+			</columns>
+			<rows>$table.get(`demo.parameters:ParameterTable#columns`)</rows>
+		</table>
+	</panel>
+</view>

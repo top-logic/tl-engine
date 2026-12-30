@@ -217,11 +217,13 @@ public class TestElementSuppliedScripts extends BasicTestCase {
 			"<data-grid inputs='factor as f' element-as='card' column-as='lane'"
 				+ " columns=\"[$f + 'x', $f + 'y']\" items=\"['a', 'y', 'b']\""
 				+ " column=\"$f + if($card == 'y', 'y', 'x')\" column-label=\"$lane + '!' + $f\""
+				+ " column-width=\"if($lane == $f + 'x', 80, null)\""
 				+ " on-reorder=\"throw($lane + ':' + $objects.size() + ':' + $f)\">"
 				+ "<card><text input='element'/></card>"
 				+ "</data-grid>");
 		assertScope(List.of("f", "card"), grid, DataGridElement.Config.COLUMN);
 		assertScope(List.of("f", "lane"), grid, DataGridElement.Config.COLUMN_LABEL);
+		assertScope(List.of("f", "lane"), grid, DataGridElement.Config.COLUMN_WIDTH);
 		assertScope(List.of("f", "lane", DataGridElement.Config.DEFAULT_ROW_AS, DataGridElement.Config.OBJECTS_VARIABLE),
 			grid, DataGridElement.Config.ON_REORDER);
 

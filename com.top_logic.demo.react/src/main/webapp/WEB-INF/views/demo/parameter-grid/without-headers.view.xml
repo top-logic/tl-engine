@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	The grid of inputs without headers: show-column-headers="false" and show-row-headers="false". A
+	screen reader still names each cell by its column and its parameter. Widths, input fields and
+	dragging are the same as in with-headers.view.xml.
+-->
+<view>
+	<channels>
+		<channel name="table"
+			init="all(`demo.parameters:ParameterTable`).firstElement()"
+			type="demo.parameters:ParameterTable"
+		/>
+	</channels>
+	<panel>
+		<title>
+			<en>Parameters</en>
+			<de>Parameter</de>
+		</title>
+		<inset>
+			<text>
+				<label>
+					<en>The same parameters without headers. The columns keep their widths.</en>
+					<de>Dieselben Parameter ohne Köpfe. Die Spalten behalten ihre Breiten.</de>
+				</label>
+			</text>
+		</inset>
+		<data-grid
+			column="$value.get(`demo.parameters:ParameterValue#column`)"
+			column-sizing="content"
+			columns="$table.get(`demo.parameters:ParameterTable#columns`)"
+			element-as="value"
+			element-channel="value"
+			inputs="table"
+			items="$table.get(`demo.parameters:ParameterTable#parameters`).map(p -> $p.get(`demo.parameters:Parameter#values`)).flatten()"
+			observed-types="demo.parameters:ParameterTable, demo.parameters:ParameterColumn, demo.parameters:Parameter, demo.parameters:ParameterValue"
+			row="$value.container()"
+			rows="$table.get(`demo.parameters:ParameterTable#parameters`)"
+			show-column-headers="false"
+			show-row-headers="false"
+		>
+			<column-width>$column.get(`demo.parameters:ParameterColumn#width`)</column-width>
+			<card>
+				<view-ref view="demo/parameter-grid/value-card.view.xml">
+					<bind
+						channel="parameterValue"
+						to="value"
+					/>
+				</view-ref>
+			</card>
+			<drag kind="parameter-value"/>
+			<drop
+				accept="parameter-value"
+				as="values"
+			>
+				<refuse-if><![CDATA[if($values.filter(v -> $v.get(`demo.parameters:ParameterValue#column`) != $column).size() > 0, #('A value stays in its column.'@en, 'Ein Wert bleibt in seiner Spalte.'@de), if($values.size() > 1 || $row.get(`demo.parameters:Parameter#values`).filter(v -> $v.get(`demo.parameters:ParameterValue#column`) == $column).size() > 0, #('The parameter already has a value here.'@en, 'Der Parameter hat hier schon einen Wert.'@de), null))]]></refuse-if>
+				<with-transaction>
+					<execute-script>
+						<function>$values.foreach(v -&gt; { $v.container().remove(`demo.parameters:Parameter#values`, $v); $row.add(`demo.parameters:Parameter#values`, $v); })</function>
+					</execute-script>
+				</with-transaction>
+			</drop>
+		</data-grid>
+	</panel>
+</view>

@@ -322,6 +322,11 @@ public class ExpressionFactory {
 	 * {@link Expression} is contained within the resulting set of the given
 	 * {@link SetExpression}.
 	 * 
+	 * <p>
+	 * A <code>null</code> value is not contained in any set. Therefore, it fulfills the
+	 * {@link #not(Expression) negated} test.
+	 * </p>
+	 * 
 	 * @param expr
 	 *        The {@link Expression} that delivers the value that is checked for
 	 *        being member of the set.

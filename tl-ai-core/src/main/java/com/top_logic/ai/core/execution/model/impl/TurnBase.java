@@ -264,13 +264,6 @@ public interface TurnBase extends com.top_logic.model.TLObject {
 	}
 
 	/**
-	 * Setter for part {@link #EXECUTION_ATTR}.
-	 */
-	default void setExecution(com.top_logic.ai.core.execution.model.AgentExecution newValue) {
-		tUpdateByName(EXECUTION_ATTR, newValue);
-	}
-
-	/**
 	 * Getter for part {@link #INPUT_TOKENS_ATTR}.
 	 */
 	default Long getInputTokens() {

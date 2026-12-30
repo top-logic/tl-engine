@@ -46,7 +46,7 @@ import com.top_logic.basic.thread.ExecutorShutdown;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.dob.DataObject;
-import com.top_logic.element.meta.MetaElementUtil;
+import com.top_logic.element.meta.AttributeOperations;
 import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.service.KnowledgeBase;
@@ -791,15 +791,8 @@ public class PageArchive extends ConfiguredManagedClass<PageArchive.Config<?>> {
 	 * @return How many copies were deleted.
 	 */
 	public int purgeOlderThan(Instant cutoff) {
-		List<ArchivedPage> expired = new ArrayList<>();
-		for (TLObject object : MetaElementUtil.getAllInstancesOf(TlAiExecutionFactory.getArchivedPageType(),
-			TLObject.class)) {
-			ArchivedPage page = (ArchivedPage) object;
-			Date fetchedAt = page.getFetchedAt();
-			if (fetchedAt != null && fetchedAt.toInstant().isBefore(cutoff)) {
-				expired.add(page);
-			}
-		}
+		List<ArchivedPage> expired = AttributeOperations.instancesInRange(TlAiExecutionFactory.getArchivedPageType(),
+			ArchivedPage.FETCHED_AT_ATTR, null, Date.from(cutoff), ArchivedPage.class);
 		if (expired.isEmpty()) {
 			return 0;
 		}

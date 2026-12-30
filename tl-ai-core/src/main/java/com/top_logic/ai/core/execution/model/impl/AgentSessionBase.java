@@ -99,6 +99,15 @@ public interface AgentSessionBase extends com.top_logic.model.TLObject {
 	String ERROR_COUNT_ATTR = "errorCount";
 
 	/**
+	 * Part <code>executions</code> of <code>AgentSession</code>
+	 * 
+	 * <p>
+	 * Declared as <code>tl.ai.execution:AgentExecution</code> in configuration.
+	 * </p>
+	 */
+	String EXECUTIONS_ATTR = "executions";
+
+	/**
 	 * Part <code>files</code> of <code>AgentSession</code>
 	 * 
 	 * <p>
@@ -198,15 +207,6 @@ public interface AgentSessionBase extends com.top_logic.model.TLObject {
 	String SCREENSHOTS_ATTR = "screenshots";
 
 	/**
-	 * Part <code>status</code> of <code>AgentSession</code>
-	 * 
-	 * <p>
-	 * Declared as <code>tl.core:String</code> in configuration.
-	 * </p>
-	 */
-	String STATUS_ATTR = "status";
-
-	/**
 	 * Part <code>subject</code> of <code>AgentSession</code>
 	 * 
 	 * <p>
@@ -214,6 +214,15 @@ public interface AgentSessionBase extends com.top_logic.model.TLObject {
 	 * </p>
 	 */
 	String SUBJECT_ATTR = "subject";
+
+	/**
+	 * Part <code>tasks</code> of <code>AgentSession</code>
+	 * 
+	 * <p>
+	 * Declared as <code>tl.ai.execution:AgentTask</code> in configuration.
+	 * </p>
+	 */
+	String TASKS_ATTR = "tasks";
 
 	/**
 	 * Part <code>title</code> of <code>AgentSession</code>
@@ -414,6 +423,49 @@ public interface AgentSessionBase extends com.top_logic.model.TLObject {
 	 */
 	default Integer getErrorCount() {
 		return (Integer) tValueByName(ERROR_COUNT_ATTR);
+	}
+
+	/**
+	 * Getter for part {@link #EXECUTIONS_ATTR}.
+	 */
+	@SuppressWarnings("unchecked")
+	default java.util.Set<? extends com.top_logic.ai.core.execution.model.AgentExecution> getExecutions() {
+		return (java.util.Set<? extends com.top_logic.ai.core.execution.model.AgentExecution>) tValueByName(EXECUTIONS_ATTR);
+	}
+
+	/**
+	 * Live view of the {@link #EXECUTIONS_ATTR} part.
+	 * <p>
+	 * Changes to this {@link java.util.Collection} change directly the attribute value.
+	 * The caller has to take care of the transaction handling.
+	 * </p>
+	 */
+	default java.util.Set<com.top_logic.ai.core.execution.model.AgentExecution> getExecutionsModifiable() {
+		com.top_logic.model.TLStructuredTypePart attribute = tType().getPart(EXECUTIONS_ATTR);
+		@SuppressWarnings("unchecked")
+		java.util.Set<com.top_logic.ai.core.execution.model.AgentExecution> result = (java.util.Set<com.top_logic.ai.core.execution.model.AgentExecution>) com.top_logic.element.meta.kbbased.WrapperMetaAttributeUtil.getLiveCollection(this, attribute);
+		return result;
+	}
+
+	/**
+	 * Setter for part {@link #EXECUTIONS_ATTR}.
+	 */
+	default void setExecutions(java.util.Set<com.top_logic.ai.core.execution.model.AgentExecution> newValue) {
+		tUpdateByName(EXECUTIONS_ATTR, newValue);
+	}
+
+	/**
+	 * Adds a value to the {@link #EXECUTIONS_ATTR} reference.
+	 */
+	default void addExecution(com.top_logic.ai.core.execution.model.AgentExecution newValue) {
+		tAddByName(EXECUTIONS_ATTR, newValue);
+	}
+
+	/**
+	 * Removes the given value from the {@link #EXECUTIONS_ATTR} reference.
+	 */
+	default void removeExecution(com.top_logic.ai.core.execution.model.AgentExecution oldValue) {
+		tRemoveByName(EXECUTIONS_ATTR, oldValue);
 	}
 
 	/**
@@ -630,20 +682,6 @@ public interface AgentSessionBase extends com.top_logic.model.TLObject {
 	}
 
 	/**
-	 * Getter for part {@link #STATUS_ATTR}.
-	 */
-	default String getStatus() {
-		return (String) tValueByName(STATUS_ATTR);
-	}
-
-	/**
-	 * Setter for part {@link #STATUS_ATTR}.
-	 */
-	default void setStatus(String newValue) {
-		tUpdateByName(STATUS_ATTR, newValue);
-	}
-
-	/**
 	 * Getter for part {@link #SUBJECT_ATTR}.
 	 */
 	default com.top_logic.model.TLObject getSubject() {
@@ -655,6 +693,49 @@ public interface AgentSessionBase extends com.top_logic.model.TLObject {
 	 */
 	default void setSubject(com.top_logic.model.TLObject newValue) {
 		tUpdateByName(SUBJECT_ATTR, newValue);
+	}
+
+	/**
+	 * Getter for part {@link #TASKS_ATTR}.
+	 */
+	@SuppressWarnings("unchecked")
+	default java.util.Set<? extends com.top_logic.ai.core.execution.model.AgentTask> getTasks() {
+		return (java.util.Set<? extends com.top_logic.ai.core.execution.model.AgentTask>) tValueByName(TASKS_ATTR);
+	}
+
+	/**
+	 * Live view of the {@link #TASKS_ATTR} part.
+	 * <p>
+	 * Changes to this {@link java.util.Collection} change directly the attribute value.
+	 * The caller has to take care of the transaction handling.
+	 * </p>
+	 */
+	default java.util.Set<com.top_logic.ai.core.execution.model.AgentTask> getTasksModifiable() {
+		com.top_logic.model.TLStructuredTypePart attribute = tType().getPart(TASKS_ATTR);
+		@SuppressWarnings("unchecked")
+		java.util.Set<com.top_logic.ai.core.execution.model.AgentTask> result = (java.util.Set<com.top_logic.ai.core.execution.model.AgentTask>) com.top_logic.element.meta.kbbased.WrapperMetaAttributeUtil.getLiveCollection(this, attribute);
+		return result;
+	}
+
+	/**
+	 * Setter for part {@link #TASKS_ATTR}.
+	 */
+	default void setTasks(java.util.Set<com.top_logic.ai.core.execution.model.AgentTask> newValue) {
+		tUpdateByName(TASKS_ATTR, newValue);
+	}
+
+	/**
+	 * Adds a value to the {@link #TASKS_ATTR} reference.
+	 */
+	default void addTask(com.top_logic.ai.core.execution.model.AgentTask newValue) {
+		tAddByName(TASKS_ATTR, newValue);
+	}
+
+	/**
+	 * Removes the given value from the {@link #TASKS_ATTR} reference.
+	 */
+	default void removeTask(com.top_logic.ai.core.execution.model.AgentTask oldValue) {
+		tRemoveByName(TASKS_ATTR, oldValue);
 	}
 
 	/**

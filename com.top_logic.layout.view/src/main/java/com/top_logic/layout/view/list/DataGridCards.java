@@ -60,6 +60,9 @@ public class DataGridCards {
 
 	private boolean _hideEmptyColumns;
 
+	/** Computes the width of a column in pixels, see {@link #setColumnWidth(Function)}. */
+	private Function<Object, Double> _columnWidthFunction = column -> null;
+
 	private ItemSelectionBinding _selectionBinding;
 
 	/**
@@ -130,6 +133,18 @@ public class DataGridCards {
 	public void setHideEmpty(boolean rows, boolean columns) {
 		_hideEmptyRows = rows;
 		_hideEmptyColumns = columns;
+	}
+
+	/**
+	 * Sets the function computing the widths of the columns the next time the grid is
+	 * {@link #show(List, List, List) shown}, see {@link DataGridElement.Config#getColumnWidth()}.
+	 *
+	 * @param columnWidth
+	 *        Computes the width in pixels of the column of a column value, {@code null} for a column
+	 *        without a width of its own.
+	 */
+	public void setColumnWidth(Function<Object, Double> columnWidth) {
+		_columnWidthFunction = columnWidth;
 	}
 
 	/**
@@ -216,6 +231,14 @@ public class DataGridCards {
 			}
 		}
 
+		// Before the cards are updated: a column whose width cannot be computed leaves the grid as it is.
+		List<ColumnHeader> headers = new ArrayList<>(shownColumns.size());
+		for (int c : shownColumns) {
+			Object column = columnValues.get(c);
+			headers.add(
+				new ColumnHeader(column, _columnLabelFunction.apply(column), _columnWidthFunction.apply(column)));
+		}
+
 		List<Object> displayed = new ArrayList<>(items.size());
 		for (int r : shownRows) {
 			for (int c : shownColumns) {
@@ -225,11 +248,6 @@ public class DataGridCards {
 		_cards.update(_templateContext, displayed);
 
 		if (hasRows) {
-			List<ColumnHeader> headers = new ArrayList<>(shownColumns.size());
-			for (int c : shownColumns) {
-				Object column = columnValues.get(c);
-				headers.add(new ColumnHeader(column, _columnLabelFunction.apply(column)));
-			}
 			List<Row> gridRows = new ArrayList<>(shownRows.size());
 			for (int r : shownRows) {
 				List<List<Card>> rowCells = new ArrayList<>(shownColumns.size());
@@ -242,9 +260,10 @@ public class DataGridCards {
 			_grid.setRows(headers, gridRows);
 		} else {
 			List<Column> gridColumns = new ArrayList<>(shownColumns.size());
-			for (int c : shownColumns) {
-				Object column = columnValues.get(c);
-				gridColumns.add(new Column(column, _columnLabelFunction.apply(column), cards(cells.get(0).get(c))));
+			for (int n = 0; n < shownColumns.size(); n++) {
+				ColumnHeader header = headers.get(n);
+				gridColumns.add(new Column(header.value(), header.label(), header.width(),
+					cards(cells.get(0).get(shownColumns.get(n)))));
 			}
 			_grid.setColumns(gridColumns);
 		}

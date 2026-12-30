@@ -19,6 +19,9 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TimeZone;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.IntConsumer;
 
@@ -69,13 +72,17 @@ import com.top_logic.ai.core.message.TextContent;
 import com.top_logic.ai.core.message.TokenUsage;
 import com.top_logic.ai.core.message.ToolCall;
 import com.top_logic.ai.core.message.UserMessage;
+import com.top_logic.ai.core.provider.LLMProvider;
 import com.top_logic.ai.core.provider.ModelRef;
+import com.top_logic.ai.core.provider.ProviderException;
 import com.top_logic.ai.core.provider.ScriptedModel.Reply;
 import com.top_logic.ai.core.provider.ScriptedModel;
+import com.top_logic.ai.core.provider.StreamEvent;
 import com.top_logic.ai.core.provider.catalog.ModelInfo.ModelCost;
 import com.top_logic.ai.core.security.RunAuthorization;
 import com.top_logic.ai.core.security.RunEntryPoint;
 import com.top_logic.ai.core.security.RunPrincipal;
+import com.top_logic.ai.core.session.ConversationLog;
 import com.top_logic.ai.core.session.persist.messages.PersistedTurn;
 import com.top_logic.ai.core.tools.ToolCatalog;
 import com.top_logic.ai.core.tools.ToolStubs;
@@ -124,6 +131,12 @@ public class TestUsageLedger extends BasicTestCase {
 
 	/** What {@link #USAGE} counts against a budget: the thinking tokens are part of the output. */
 	private static final long TOKENS = 157;
+
+	/** What arrived of an answer before it was cut off. */
+	private static final String PARTIAL_ANSWER = "word".repeat(50);
+
+	/** The estimated size of {@link #PARTIAL_ANSWER}. */
+	private static final int PARTIAL_ANSWER_TOKENS = 50;
 
 	private static final ToolSchema LOOK = new ToolSchema("look", "Looks.", "{\"type\":\"object\"}");
 
@@ -721,6 +734,94 @@ public class TestUsageLedger extends BasicTestCase {
 		assertSpendWithoutSession(account, 3 * TOKENS);
 	}
 
+	/**
+	 * Deleting the chat while an answer arrives ends the answer. What the provider charged until then is
+	 * booked: the prompt as the provider counted it, and the output that arrived.
+	 */
+	public void testAnAnswerCutOffByTheDeletionIsBooked() {
+		Person account = freshAccount();
+		AgentSession session = newSession(account);
+		ToolContext context = contextOf(account, session, RunEntryPoint.CHAT);
+
+		RunCompleted end = runRecorded(context, session, (request, handler) -> {
+			handler.onEvent(new StreamEvent.StreamStart());
+			handler.onEvent(new StreamEvent.UsageReported(new TokenUsage(100, 1, 0, 30, 7)));
+			handler.onEvent(new StreamEvent.TextDelta(0, PARTIAL_ANSWER));
+			ScriptDeletion.delete(session);
+			awaitCancelled(handler.cancellation());
+			throw cancelled();
+		});
+
+		assertEquals(StopReason.ABORTED, end.reason());
+		assertEquals(new TokenUsage(100, PARTIAL_ANSWER_TOKENS, 0, 30, 7), end.totalUsage());
+		assertEquals("100 input tokens at 10 000 USD per million.", 1.0, end.totalCost().amount(), 1e-9);
+		assertSpendWithoutSession(account, 100 + PARTIAL_ANSWER_TOKENS + 30 + 7);
+	}
+
+	/** The same for a stopped run and a provider that counts at the end only: the prompt is estimated. */
+	public void testAnAnswerCutOffWithoutCountsIsBooked() {
+		Person account = freshAccount();
+		AgentSession session = newSession(account);
+		ToolContext context = contextOf(account, session, RunEntryPoint.CHAT);
+		AtomicInteger prompt = new AtomicInteger();
+
+		RunCompleted end = runRecorded(context, session, (request, handler) -> {
+			prompt.set(new ByteBasedTokenEstimator().estimateTokens(request.messages()));
+			handler.onEvent(new StreamEvent.StreamStart());
+			handler.onEvent(new StreamEvent.ThinkingDelta(0, PARTIAL_ANSWER));
+			context.cancellationToken().cancel();
+			throw cancelled();
+		});
+
+		assertEquals(StopReason.ABORTED, end.reason());
+		assertEquals(PARTIAL_ANSWER_TOKENS, end.totalUsage().outputTokens());
+		assertTrue("The prompt counts with its messages, the system prompt and the tools.",
+			end.totalUsage().inputTokens() > prompt.get());
+		UsageRecord record = onlyRecord(account);
+		assertEquals(end.totalUsage().totalTokens(), tokensOf(record));
+		assertEquals(session, record.getSession());
+	}
+
+	/** An answer that breaks off and is requested again was paid for twice. */
+	public void testAnAnswerThatBreaksOffIsBooked() {
+		Person account = freshAccount();
+		AgentSession session = newSession(account);
+		ScriptedModel answer = new ScriptedModel((request, turn) -> Reply.text("Done.").withUsage(USAGE));
+		AtomicInteger requests = new AtomicInteger();
+
+		RunCompleted end =
+			runRecorded(contextOf(account, session, RunEntryPoint.CHAT), session, (request, handler) -> {
+				if (requests.incrementAndGet() > 1) {
+					answer.stream(request, handler);
+					return;
+				}
+				handler.onEvent(new StreamEvent.StreamStart());
+				handler.onEvent(new StreamEvent.UsageReported(new TokenUsage(100, 1, 0, 0, 0)));
+				handler.onEvent(new StreamEvent.TextDelta(0, PARTIAL_ANSWER));
+				handler.onEvent(new StreamEvent.Error("Overloaded", ProviderException.Kind.OVERLOADED));
+			});
+
+		assertEquals(StopReason.COMPLETE, end.reason());
+		assertEquals(100 + PARTIAL_ANSWER_TOKENS + TOKENS, end.totalUsage().totalTokens());
+		assertEquals(100 + PARTIAL_ANSWER_TOKENS + TOKENS, tokensOf(onlyRecord(account)));
+	}
+
+	/** A request the provider refuses is not charged. */
+	public void testARefusedRequestIsNotBooked() {
+		Person account = freshAccount();
+		AgentSession session = newSession(account);
+
+		RunCompleted end =
+			runRecorded(contextOf(account, session, RunEntryPoint.CHAT), session, (request, handler) -> {
+				handler.onEvent(new StreamEvent.StreamStart());
+				handler.onEvent(new StreamEvent.Error("Invalid", ProviderException.Kind.INVALID_REQUEST));
+			});
+
+		assertEquals(StopReason.ERROR, end.reason());
+		assertEquals(TokenUsage.EMPTY, end.totalUsage());
+		assertEquals(List.of(), records(account));
+	}
+
 	/** A run whose purpose and conversation are stated is booked on them, without having a session. */
 	public void testTheStatedScopeIsBooked() {
 		Person account = freshAccount();
@@ -874,6 +975,36 @@ public class TestUsageLedger extends BasicTestCase {
 			});
 		}
 		return end.get();
+	}
+
+	/** Runs an agent on the given model as the chat does, with a record that watches its session. */
+	private static RunCompleted runRecorded(ToolContext context, AgentSession session, LLMProvider model) {
+		Conversation conversation = new Conversation();
+		conversation.add(userMessage("Write a report."));
+		AtomicReference<RunCompleted> end = new AtomicReference<>();
+		try (RunLimitSettings.Overridden prices = RunCosts.overridePrices(TestUsageLedger::price)) {
+			AgentRunner.run(new AgentLoop(params(1), model, catalog()), AGENT, conversation, context, event -> {
+				if (event instanceof RunCompleted completed) {
+					end.set(completed);
+				}
+			}, new ConversationLog(), session, null);
+		}
+		return end.get();
+	}
+
+	/** What a provider reports whose stream was closed by the cancellation of the run. */
+	private static ProviderException cancelled() {
+		return new ProviderException(ProviderException.Kind.UNKNOWN, 0, "Stream cancelled.");
+	}
+
+	private static void awaitCancelled(CancellationToken token) {
+		CountDownLatch cancelled = new CountDownLatch(1);
+		token.onCancel(cancelled::countDown);
+		try {
+			assertTrue("The run did not see the deletion.", cancelled.await(30, TimeUnit.SECONDS));
+		} catch (InterruptedException ex) {
+			throw new RuntimeException(ex);
+		}
 	}
 
 	private static UsageRecord ofPurpose(List<UsageRecord> records, TLClassifier purpose) {

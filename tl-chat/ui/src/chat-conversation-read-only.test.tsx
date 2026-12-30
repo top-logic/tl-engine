@@ -149,6 +149,7 @@ describe('a conversation element without a chosen chat', () => {
     render({ [STATE_CONVERSATION]: { key: '', sessionId: '', seq: 0 }, [STATE_NONE_CHOSEN]: true })
 
     await eventually(() => expect(container!.textContent).toContain(LABELS.noneChosen))
+    expect(container!.querySelector('h1')!.textContent).toBe(LABELS.chats)
     expect(container!.querySelector('.composer')).toBeNull()
   })
 

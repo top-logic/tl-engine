@@ -271,6 +271,15 @@ public class AgentLoop {
 	 */
 	private int _lastOutputLimit = OutputLimit.NONE;
 
+	/**
+	 * What the attempts of the latest {@link #requestReply request} used whose answer was cut off, see
+	 * {@link #bookCutOff}.
+	 */
+	private TokenUsage _cutOffUsage = TokenUsage.EMPTY;
+
+	/** The cost of {@link #_cutOffUsage}. */
+	private Money _cutOffCost = RunCosts.zero();
+
 	/** Ids of the messages {@link #logChangedPrefixes} has reported on info level. */
 	private final Set<String> _reportedChangedPrefixes = ConcurrentHashMap.newKeySet();
 
@@ -1097,9 +1106,13 @@ public class AgentLoop {
 		AssistantMessage assistantMsg = null;
 		UserMessage answerRequest = null;
 		while (true) {
+			_cutOffUsage = TokenUsage.EMPTY;
+			_cutOffCost = RunCosts.zero();
 			try {
 				assistantMsg = callRouted(request, context, listener, runId, turn);
 			} catch (ProviderException e) {
+				totalUsage = totalUsage.add(_cutOffUsage);
+				totalCost = totalCost.plus(_cutOffCost);
 				if (answerRequest != null && stopReasonFor(e, context) == StopReason.ERROR) {
 					// The run ends with the reply it has, as it did before it asked once more.
 					withdrawFinalAnswerRequest(conversation, answerRequest, e, runId);
@@ -1115,11 +1128,11 @@ public class AgentLoop {
 			}
 			conversation.add(assistantMsg);
 			emit(listener, new AgentEvent.AnswerReceived(runId, turn, now(), assistantMsg.content()));
-			totalUsage = totalUsage.add(assistantMsg.usage());
+			totalUsage = totalUsage.add(_cutOffUsage).add(assistantMsg.usage());
 			// Priced per request and with the model that answered it: a failover moves the run to
 			// another price list, and a tiered price depends on this request's prompt alone.
 			Money turnCost = RunCosts.costOf(_config.modelRef(), assistantMsg.usage());
-			totalCost = totalCost.plus(turnCost);
+			totalCost = totalCost.plus(_cutOffCost).plus(turnCost);
 			recordUsage(context, () -> UsageAttribution.ofRun(context, providerId(), _config.model()),
 				assistantMsg.usage(), turnCost);
 			if (afterReply != null) {
@@ -1133,6 +1146,24 @@ public class AgentLoop {
 			_finalTurn = true;
 		}
 		return new TurnReply(assistantMsg, totalUsage, totalCost, null);
+	}
+
+	/**
+	 * Books a request whose answer was cut off, because the run was stopped, its conversation was
+	 * deleted, or the connection broke: the provider charges what it read and wrote until then.
+	 *
+	 * @param usage
+	 *        What the request used, see {@link ResponseCollector#cutOffUsage}; <code>null</code> when no
+	 *        part of an answer arrived.
+	 */
+	private void bookCutOff(ToolContext context, TokenUsage usage) {
+		if (usage == null) {
+			return;
+		}
+		Money cost = RunCosts.costOf(_config.modelRef(), usage);
+		_cutOffUsage = _cutOffUsage.add(usage);
+		_cutOffCost = _cutOffCost.plus(cost);
+		recordUsage(context, () -> UsageAttribution.ofRun(context, providerId(), _config.model()), usage, cost);
 	}
 
 	/** Ends a run between two turns, because nothing is left of the given budget or limit. */
@@ -1150,7 +1181,7 @@ public class AgentLoop {
 	}
 
 	/**
-	 * Takes one answered request from the {@link ToolContext#budgetAllowance() budget} of the run and
+	 * Takes one request from the {@link ToolContext#budgetAllowance() budget} of the run and
 	 * books it in the {@link UsageLedger}. A failure to book is logged and does not disturb the run.
 	 */
 	private static void recordUsage(ToolContext context, Supplier<UsageAttribution> attribution, TokenUsage usage,
@@ -1204,7 +1235,7 @@ public class AgentLoop {
 			emit(listener,
 				new AgentEvent.ProviderError(runId, turn, now(), e.kind().name(), e.getMessage(), e.errorKey()));
 		}
-		emit(listener, new AgentEvent.TurnCompleted(runId, turn, now(), TokenUsage.EMPTY, List.of()));
+		emit(listener, new AgentEvent.TurnCompleted(runId, turn, now(), _cutOffUsage, List.of()));
 		emit(listener, new AgentEvent.RunCompleted(runId, turn, now(), stopReason, totalUsage, totalCost));
 		// The kind and the message travel on the result, not only in the event stream: an entry
 		// point without a listener of its own (the TL-Script functions) must still be able to tell
@@ -2228,6 +2259,10 @@ public class AgentLoop {
 							AgentExecutionStore.InteractionType.APPROVAL, approvalRequestId,
 							tool.name(), displayReason, toolCall.arguments());
 						approvalResult = wait.await();
+						if (context.executionHandle().isStopRequested()) {
+							// Stopped from elsewhere, or its conversation deleted, before the answer came.
+							approvalResult = new ApprovalResult.Cancelled();
+						}
 					}
 					if (confirmEveryCall && approvalResult instanceof ApprovalResult.ApprovedForSession once) {
 						// The answer reaches no further than the question: this one call.
@@ -3091,9 +3126,14 @@ public class AgentLoop {
 
 		ResponseCollector collector = new ResponseCollector(listener, runId, turn, context.cancellationToken());
 		long startNanos = System.nanoTime();
+		AssistantMessage reply = null;
 		try {
 			_provider.stream(request, collector);
+			reply = collector.toAssistantMessage();
 		} finally {
+			if (reply == null) {
+				bookCutOff(context, collector.cutOffUsage(composition, context.cancellationToken().isCancelled()));
+			}
 			if (Logger.isDebugEnabled(AgentLoop.class)) {
 				// Provider call latency is operational signal that is not persisted (the KB stores
 				// only the run's token totals, not per-turn timing). Logged even on failure so a
@@ -3102,7 +3142,7 @@ public class AgentLoop {
 					+ (System.nanoTime() - startNanos) / 1_000_000L, AgentLoop.class);
 			}
 		}
-		return sanitized.stamp(collector.toAssistantMessage());
+		return sanitized.stamp(reply);
 	}
 
 	/**
@@ -3127,9 +3167,12 @@ public class AgentLoop {
 		if (OutputLimit.isSet(limit) || !_provider.requiresOutputLimit(_config.model())) {
 			return limit;
 		}
-		int input = composition.systemPromptTokens() + composition.toolDefinitionTokens()
-			+ composition.messageTokens();
-		return OutputLimit.room(_config.contextWindowTokens(), input);
+		return OutputLimit.room(_config.contextWindowTokens(), estimatedInput(composition));
+	}
+
+	/** The estimated size of the prompt of a request. */
+	private static int estimatedInput(AgentEvent.ContextComposition composition) {
+		return composition.systemPromptTokens() + composition.toolDefinitionTokens() + composition.messageTokens();
 	}
 
 	/**
@@ -3328,6 +3371,21 @@ public class AgentLoop {
 
 		private List<ContentPart> _content;
 
+		/** Whether the provider has accepted the request. */
+		private boolean _accepted;
+
+		/** Whether a part of the answer has arrived. */
+		private boolean _answering;
+
+		/** What the provider has counted before the end of the answer, <code>null</code> if nothing. */
+		private TokenUsage _reported;
+
+		/** The text and the thinking that have arrived. */
+		private final StringBuilder _streamedText = new StringBuilder();
+
+		/** The arguments of tool calls that have arrived. */
+		private final StringBuilder _streamedArguments = new StringBuilder();
+
 		/**
 		 * Stream-level error received via
 		 * {@link com.top_logic.ai.core.provider.StreamEvent.Error}, if any.
@@ -3349,10 +3407,21 @@ public class AgentLoop {
 
 		@Override
 		public void onEvent(StreamEvent event) {
+			if (event instanceof StreamEvent.StreamStart) {
+				_accepted = true;
+			} else if (!(event instanceof StreamEvent.Error)) {
+				_answering = true;
+			}
 			if (event instanceof StreamEvent.TextDelta delta) {
+				_streamedText.append(delta.text());
 				_listener.onEvent(new AgentEvent.TextDelta(_runId, _turnNumber, Instant.now(), delta.text()));
 			} else if (event instanceof StreamEvent.ThinkingDelta delta) {
+				_streamedText.append(delta.text());
 				_listener.onEvent(new AgentEvent.ThinkingDelta(_runId, _turnNumber, Instant.now(), delta.text()));
+			} else if (event instanceof StreamEvent.ToolCallDelta delta) {
+				_streamedArguments.append(delta.partialJson());
+			} else if (event instanceof StreamEvent.UsageReported reported) {
+				_reported = reported.usage();
 			} else if (event instanceof StreamEvent.MessageComplete complete) {
 				_id = complete.id();
 				_finishReason = complete.finishReason();
@@ -3363,8 +3432,39 @@ public class AgentLoop {
 				_streamError =
 					new ProviderException(error.kind(), 0, error.message(), null, null, error.limitEnd(), null);
 			}
-			// ToolCallStart, ToolCallDelta, and lifecycle *Start/*End events:
+			// ToolCallStart and lifecycle *Start/*End events:
 			// accumulated in MessageComplete or not needed here.
+		}
+
+		/**
+		 * What the request used when its answer did not complete, or <code>null</code> when the
+		 * provider did not start to answer.
+		 *
+		 * <p>
+		 * The counts of the provider, as far as it stated them before the end. A provider that states
+		 * them with the end only leaves none, and none knows the length of an unfinished answer: the
+		 * rest is estimated, the prompt from the request and the output from what was streamed.
+		 * </p>
+		 *
+		 * @param composition
+		 *        The estimated size of the request.
+		 * @param cancelled
+		 *        Whether the caller ended the request. The provider was at work on it then, also if it
+		 *        had sent nothing yet; a request the provider ended itself before that is not charged.
+		 */
+		TokenUsage cutOffUsage(AgentEvent.ContextComposition composition, boolean cancelled) {
+			if (_usage != null) {
+				return _usage;
+			}
+			if (!_answering && !(cancelled && _accepted)) {
+				return null;
+			}
+			TokenUsage reported = _reported != null ? _reported : TokenUsage.EMPTY;
+			int input = reported.promptTokens() > 0 ? reported.inputTokens() : estimatedInput(composition);
+			int output = CONTEXT_ESTIMATOR.estimateText(_streamedText.toString())
+				+ CONTEXT_ESTIMATOR.estimateJson(_streamedArguments.toString());
+			return new TokenUsage(input, Math.max(reported.outputTokens(), output), reported.thinkingTokens(),
+				reported.cacheReadTokens(), reported.cacheWriteTokens());
 		}
 
 		/**

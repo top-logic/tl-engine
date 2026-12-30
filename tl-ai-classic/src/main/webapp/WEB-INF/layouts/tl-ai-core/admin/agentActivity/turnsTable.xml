@@ -15,7 +15,7 @@
 		supportsModel="model -> $model.instanceOf(`tl.ai.execution:AgentExecution`)"
 	>
 		<elements><![CDATA[
-			model -> $model.referers(`tl.ai.execution:Turn#execution`)
+			model -> $model.get(`tl.ai.execution:AgentExecution#turns`)
 		]]></elements>
 		<supportsElement><![CDATA[
 			element -> model -> $element.instanceOf(`tl.ai.execution:Turn`)

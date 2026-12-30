@@ -4,6 +4,7 @@ import { DropHint, NO_DRAG_IMAGE, useFileDrop } from 'tl-react-bridge';
 import type { DropVerdict, HintAnchor } from 'tl-react-bridge';
 import { useOptionSelection, ATTR_OPTION_KEY } from './option-selection';
 import { useRovingFocus } from './useRovingFocus';
+import { useInputCardNames } from './cardName';
 
 const { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } = React;
 
@@ -46,6 +47,18 @@ const GRID_CARD_SELECTOR = [
 /** The word of `data-tl-state` of a card that cannot be selected. */
 const CARD_LOCKED = 'locked';
 
+/** The column sizing making a column as wide as its content (ColumnSizing.CONTENT). */
+const SIZING_CONTENT = 'content';
+
+/**
+ * The gap between two columns and the bounds of a column sharing the available width, the same as the
+ * columns of a grid without rows have in the design system (data-grid.css); the column template of a
+ * grid with rows is made of them. Kept equal to the stylesheet by a test of the package
+ * (engine-classes.test.mjs).
+ */
+const COLUMN_GAP = 'var(--tl-space-md)';
+const COLUMN_FILL = 'minmax(var(--tl-size-12), var(--tl-size-13))';
+
 /** A card as the server describes it. */
 interface CardDescriptor {
   /** Stable key of the card, kept while its object is displayed. */
@@ -71,6 +84,9 @@ interface ColumnDescriptor {
 
   /** The number of cards in the column, over all rows. */
   count: number;
+
+  /** The width of the column in pixels; absent where the column sizing of the grid decides. */
+  width?: number;
 
   /** The cards of the column, in display order; in a grid without rows only. */
   cards?: CardDescriptor[];
@@ -110,6 +126,9 @@ interface GridCell {
 
   /** The label the cell is announced with: that of its column, with rows also that of its row. */
   label: string;
+
+  /** The label of the row of the cell, `null` in a grid without rows. */
+  rowLabel: string | null;
 
   /** The cards of the cell, in display order. */
   cards: CardDescriptor[];
@@ -199,14 +218,18 @@ function moveOf(key: string): MoveDirection | null {
 
 /**
  * Where Alt + arrow moves the given cards of a cell, named as a drag dropping them there names it
- * - the server resolves it like any drop (ReactDataGridControl.cellOf): down after the card
- * following the last of them, up before the card preceding the first of them, left and right into
- * the neighbouring cell of the row, before the card standing there at the position of the moved
- * card, or at the cell's end where there is none. A grid that does not reorder its cells takes a
- * drop on a cell as a whole only, as the pointer makes it: left and right then name the cell.
+ * - the server resolves it like any drop (ReactDataGridControl.cellOf).
  *
- * @param cells The cells of the row the cards are in.
- * @param cellIndex The position of the cell the cards are in, within its row.
+ * Down is after the card following the last of them, up before the card preceding the first of them.
+ * Where there is none, the cards go on into the cell of the same column in the next or previous row:
+ * down before its first card, up to its end. Left and right lead into the neighbouring cell of the
+ * row, before the card standing there at the position of the moved card, or at the cell's end where
+ * there is none. A grid that does not reorder its cells takes a drop on a cell as a whole only, as the
+ * pointer makes it: every direction then names the neighbouring cell.
+ *
+ * @param grid The cells of the grid, by row and column.
+ * @param rowIndex The position of the row the cards are in.
+ * @param columnIndex The position of the cell the cards are in, within its row.
  * @param cardIndex The position of the card the key was pressed on, within its cell.
  * @param moved The keys of the moved cards, in display order.
  * @param direction The direction of the move.
@@ -214,32 +237,56 @@ function moveOf(key: string): MoveDirection | null {
  * @returns The drop target, `null` where the cards cannot move in that direction.
  */
 function keyboardDrop(
-  cells: readonly GridCell[],
-  cellIndex: number,
+  grid: readonly (readonly GridCell[])[],
+  rowIndex: number,
+  columnIndex: number,
   cardIndex: number,
   moved: readonly string[],
   direction: MoveDirection,
   reorder: boolean,
 ): DropTarget | null {
-  const cards = cells[cellIndex].cards;
+  const cards = grid[rowIndex][columnIndex].cards;
+  // The place in the neighbouring cell: before its card with the given index, or its end.
+  const into = (cell: GridCell | undefined, index: number): DropTarget | null => {
+    if (!cell) {
+      return null;
+    }
+    const card = reorder ? cell.cards[index] : undefined;
+    return card ? { target: card.key, position: 'before' } : { target: cell.key, position: 'none' };
+  };
   switch (direction) {
     case 'down': {
-      const next = cards[cards.findIndex((card) => card.key === moved[moved.length - 1]) + 1];
-      return next ? { target: next.key, position: 'after' } : null;
+      const next = reorder && cards[cards.findIndex((card) => card.key === moved[moved.length - 1]) + 1];
+      return next ? { target: next.key, position: 'after' } : into(grid[rowIndex + 1]?.[columnIndex], 0);
     }
     case 'up': {
-      const first = cards.findIndex((card) => card.key === moved[0]);
-      return first > 0 ? { target: cards[first - 1].key, position: 'before' } : null;
+      const previous = reorder && cards[cards.findIndex((card) => card.key === moved[0]) - 1];
+      const above = grid[rowIndex - 1]?.[columnIndex];
+      return previous ? { target: previous.key, position: 'before' } : into(above, above?.cards.length ?? 0);
     }
-    default: {
-      const neighbour = cells[cellIndex + (direction === 'left' ? -1 : 1)];
-      if (!neighbour) {
-        return null;
-      }
-      const card = reorder ? neighbour.cards[cardIndex] : undefined;
-      return card ? { target: card.key, position: 'before' } : { target: neighbour.key, position: 'none' };
-    }
+    case 'left':
+      return into(grid[rowIndex][columnIndex - 1], cardIndex);
+    case 'right':
+      return into(grid[rowIndex][columnIndex + 1], cardIndex);
   }
+}
+
+/**
+ * The column template (`grid-template-columns`) all rows of a grid with rows share: a track per
+ * column, a track for the gap between two of them, and a last track taking the width the columns
+ * leave, so that the header of a row spans the whole width. The gaps are tracks because a gap of the
+ * grid would also stand before the last track.
+ */
+function columnTemplate(columns: readonly ColumnDescriptor[], sizing: string): string {
+  const tracks = columns.map((column) => (column.width != null
+    ? `${column.width}px`
+    : (sizing === SIZING_CONTENT ? 'max-content' : COLUMN_FILL)));
+  return [tracks.join(` ${COLUMN_GAP} `), 'minmax(0, 1fr)'].filter(Boolean).join(' ');
+}
+
+/** The place of the column with the given index in the {@link columnTemplate}. */
+function columnPlace(index: number): React.CSSProperties {
+  return { gridColumn: 2 * index + 1 };
 }
 
 /** Fills the placeholders {0}, {1}, ... of a translated text. */
@@ -256,6 +303,12 @@ interface GridCellProps {
    * by the header. Otherwise it is a cell of a row, below the headers of its column and its row.
    */
   header?: React.ReactNode;
+
+  /** How wide the column of a grid without rows is: a modifier of its class, and its width. */
+  sizing?: { modifier: string; style?: React.CSSProperties };
+
+  /** The place of the cell of a grid with rows in its row. */
+  place?: React.CSSProperties;
 
   /** The IDs of the labels naming the card list. */
   labelledBy: string;
@@ -307,13 +360,19 @@ function revealFocusedCard(card: Element) {
   }
 }
 
+/** The elements of all cards of the grid with the given root. */
+function cardElements(root: Element | null): HTMLElement[] {
+  return Array.from(root?.querySelectorAll<HTMLElement>(GRID_CARD_SELECTOR) ?? []);
+}
+
 /**
  * A cell of the grid - a column of a grid without rows: its cards as the options of a list box -
  * one tab stop, the arrow keys moving the focus among the cards (useRovingFocus), the selection as
- * among any options (useOptionSelection).
+ * among any options (useOptionSelection). A card is named by its content, one that consists of inputs
+ * by their labels and values and by the row (useInputCardNames).
  */
 const GridCellView: React.FC<GridCellProps> = ({
-  cell, header, labelledBy, selected, multiSelect, dragEnabled, select, cellState, cardState,
+  cell, header, sizing, place, labelledBy, selected, multiSelect, dragEnabled, select, cellState, cardState,
   onCardDragStart, onCardDragEnd, onCellDragOver, onCellDrop, onMoveKey,
 }) => {
   const listRef = useRef<HTMLDivElement | null>(null);
@@ -322,6 +381,7 @@ const GridCellView: React.FC<GridCellProps> = ({
   const firstSelected = cards.findIndex((card) => selected.has(card.key));
   const roving = useRovingFocus(listRef, CARD_SELECTOR, cards.length, firstSelected, { linear: true });
   const selection = useOptionSelection(listRef, select, multiSelect);
+  useInputCardNames(listRef, cell.rowLabel);
 
   const handleFocus = (event: React.FocusEvent) => {
     roving.onFocus(event);
@@ -371,7 +431,8 @@ const GridCellView: React.FC<GridCellProps> = ({
   };
   if (header !== undefined) {
     return (
-      <section className="tl-data-grid__column" aria-labelledby={labelledBy} data-tl-state={cellState}
+      <section className={'tl-data-grid__column' + (sizing?.modifier ?? '')} style={sizing?.style}
+        aria-labelledby={labelledBy} data-tl-state={cellState}
         data-drop-cell={cell.key} {...dropHandlers}>
         {header}
         {list}
@@ -379,21 +440,58 @@ const GridCellView: React.FC<GridCellProps> = ({
     );
   }
   return (
-    <div className="tl-data-grid__cell" data-tl-state={cellState} data-drop-cell={cell.key} {...dropHandlers}>
+    <div className="tl-data-grid__cell" style={place} data-tl-state={cellState} data-drop-cell={cell.key}
+      {...dropHandlers}>
       {list}
     </div>
   );
 };
 
-/** The header of a column or a row: its label and the number of its cards. */
-const GridHeader: React.FC<{ className: string; labelId: string; label: string; count: number }> = ({
-  className, labelId, label, count,
+/** The header of a column or a row, see {@link GridHeader}. */
+interface GridHeaderProps {
+  className: string;
+
+  /**
+   * The class of an element around the label and the number of cards, which stays in view while the
+   * header scrolls; without it they stand in the header itself.
+   */
+  titleClass?: string;
+
+  /** The ID the cells and rows refer to the label by. */
+  labelId: string;
+
+  label: string;
+
+  /** The number of cards, `null` for a header without it. */
+  count: number | null;
+
+  /** Whether the header is displayed. */
+  visible: boolean;
+
+  /** The place of the header of a column in a grid with rows. */
+  place?: React.CSSProperties;
+}
+
+/**
+ * The header of a column or a row: its label and the number of its cards. Of a header that is not
+ * displayed, the label stays in the document, visually hidden: the cells and rows are named by it.
+ */
+const GridHeader: React.FC<GridHeaderProps> = ({
+  className, titleClass, labelId, label, count, visible, place,
 }) => {
   const Badge = usePart('Badge');
-  return (
-    <header className={className + ' tl-type-body-strong'}>
+  if (!visible) {
+    return <span id={labelId} className="tl-visually-hidden">{label}</span>;
+  }
+  const title = (
+    <>
       <span id={labelId} className="tl-data-grid__label">{label}</span>
-      <Badge content={String(count)} />
+      {count !== null && <Badge content={String(count)} />}
+    </>
+  );
+  return (
+    <header className={className + ' tl-type-body-strong'} style={place}>
+      {titleClass ? <div className={titleClass}>{title}</div> : title}
     </header>
   );
 };
@@ -405,6 +503,10 @@ const GridHeader: React.FC<{ className: string; labelId: string; label: string; 
  * - columns: ColumnDescriptor[] - the columns, in display order
  * - rows: RowDescriptor[] - the rows, in display order; empty for a grid without rows, whose
  *   columns hold the cards
+ * - showCounts, showColumnHeaders, showRowHeaders: boolean - whether the headers show the number of
+ *   cards, and whether the headers of the columns and rows are displayed; without the state they are
+ * - columnSizing: "fill" | "content" - whether the columns without a width of their own share the
+ *   available width or are as wide as their content
  * - selected: string[] - the keys of the selected cards
  * - multiSelect: boolean - whether several cards may be selected
  * - dragEnabled: boolean, dragKind: string | null - whether cards are dragged, and the kind of such a
@@ -418,7 +520,9 @@ const GridHeader: React.FC<{ className: string; labelId: string; label: string; 
  * Without rows, the columns are placed side by side and scroll horizontally where they do not fit;
  * each column scrolls its cards vertically. With rows, the headers of the columns stand once on
  * top, and each row below them is a header across the grid above the row's cells, one per column;
- * the rows scroll as a whole. The cards of a cell - a column without rows - are the options of a
+ * the rows scroll as a whole. The headers and the cells of all rows share the columns of one grid
+ * ({@link columnTemplate}), so that they stand on top of each other also where a column is as wide as
+ * its content. The cards of a cell - a column without rows - are the options of a
  * list box with one tab stop; the arrow keys move the focus among them. A card is selected by a
  * click or by Enter / Space while it has the focus; a click on an interactive element inside the
  * card is left to that element. With `Ctrl` (or `Cmd`) the card is toggled instead, with `Shift`
@@ -437,11 +541,14 @@ const GridHeader: React.FC<{ className: string; labelId: string; label: string; 
  *
  * Alt + arrow moves the focused card - with the other selected cards of its cell, where it is
  * selected - by the drop a drag would make, and only where the pointer could drag the card and drop
- * it on the grid: up and down by one place within its cell, while the grid reorders its cells;
- * left and right into the neighbouring cell of its row, at the same position or at its end - on a
- * grid not reordering its cells onto the cell as a whole, as a drop there is made. Once the new
- * state shows the card at its new place, it has the focus, and its place is announced; a move the
- * server refuses leaves the focus where it is.
+ * it on the grid. Up and down move it by one place within its cell, while the grid reorders its cells,
+ * and from the first or last place - on a grid not reordering its cells from any - into the cell of its
+ * column in the previous or next row; left and right move it into the neighbouring cell of its row, at
+ * the same position or at its end. A grid not reordering its cells takes the card onto the cell as a
+ * whole, as a drop there is made. Once the new state shows the card at its new place, it has the focus,
+ * and its place is announced; a move the server refuses leaves the focus where it is. The announcement
+ * is emptied when the next move or a drop is made. A card dropped by
+ * the pointer has the focus at its new place as well, where the focus was on it or in it before.
  *
  * The grid always fills the height its container offers, and each card list is a fill barrier.
  */
@@ -462,6 +569,10 @@ const TLDataGrid: React.FC<TLCellProps> = ({ controlId }) => {
   const dropAcceptsAny = (state.dropAcceptsAny as boolean) ?? false;
   const dropAccepts = (state.dropAccepts as string[]) ?? [];
   const reorder = state.reorder === true;
+  const showCounts = state.showCounts !== false;
+  const showColumnHeaders = state.showColumnHeaders !== false;
+  const showRowHeaders = state.showRowHeaders !== false;
+  const columnSizing = (state.columnSizing as string | undefined) ?? 'fill';
   const dropVerdicts = (state.dropVerdicts as Record<string, DropVerdict>) ?? {};
 
   // The cells of the grid, by row and column; without rows, a single row of the columns.
@@ -469,9 +580,10 @@ const TLDataGrid: React.FC<TLCellProps> = ({ controlId }) => {
     ? rows.map((row) => row.cells.map((cell, index) => ({
       key: cell.key,
       label: columns[index] ? columns[index].label + ', ' + row.label : row.label,
+      rowLabel: row.label,
       cards: cell.cards,
     })))
-    : [columns.map((column) => ({ key: column.key, label: column.label, cards: column.cards ?? [] }))]),
+    : [columns.map((column) => ({ key: column.key, label: column.label, rowLabel: null, cards: column.cards ?? [] }))]),
   [columns, rows, hasRows]);
 
   const select = useCallback(
@@ -609,6 +721,18 @@ const TLDataGrid: React.FC<TLCellProps> = ({ controlId }) => {
     event.dataTransfer.dropEffect = 'move';
   }, [dropAcceptsAny, dropAccepts, dropTargetAt, dropVerdicts, sendCommand]);
 
+  // -- After a move by the keyboard, or a drop of the card that had the focus, the focus follows the
+  //    moved card. Its element is keyed by the card, so React moves it - within the cell - or creates
+  //    it anew - in another cell - once the new state arrives, and the browser drops the focus of a
+  //    node it moves. The card, where it stood then, and whether its new place is announced; null while
+  //    no move is pending. --
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const pendingMoveRef = useRef<{ key: string; cell: string; index: number; announce: boolean } | null>(null);
+
+  // The place of the card moved last by the keyboard. The next move or drop empties it: the place may
+  // be outdated then, and a place announced twice in a row would be no change to announce.
+  const [announcement, setAnnouncement] = useState('');
+
   const handleCellDrop = useCallback((cell: GridCell, event: React.DragEvent) => {
     if (!dragKindAccepted(event.dataTransfer, dropAcceptsAny, dropAccepts)) {
       return;
@@ -622,6 +746,21 @@ const TLDataGrid: React.FC<TLCellProps> = ({ controlId }) => {
     event.stopPropagation();
     const payload = readDragPayload(event.dataTransfer);
     if (payload) {
+      pendingMoveRef.current = null;
+      setAnnouncement('');
+      if (payload.source === controlId) {
+        const focused = cardElements(rootRef.current).find((card) => card.contains(document.activeElement))
+          ?.getAttribute(ATTR_OPTION_KEY);
+        const from = grid.flat().find((c) => c.cards.some((card) => card.key === focused));
+        if (focused && from && payload.keys.includes(focused)) {
+          pendingMoveRef.current = {
+            key: focused,
+            cell: from.key,
+            index: from.cards.findIndex((card) => card.key === focused),
+            announce: false,
+          };
+        }
+      }
       void sendCommand(CMD_DROP, {
         source: payload.source,
         keys: payload.keys,
@@ -630,7 +769,7 @@ const TLDataGrid: React.FC<TLCellProps> = ({ controlId }) => {
         zone: ZONE_OF_POSITION[target.position],
       });
     }
-  }, [dropAcceptsAny, dropAccepts, dropTargetAt, sendCommand]);
+  }, [grid, controlId, dropAcceptsAny, dropAccepts, dropTargetAt, sendCommand]);
 
   const handleRootDragLeave = useCallback((event: React.DragEvent) => {
     // Moving among the grid's own descendants fires a leave on each one left behind; only leaving
@@ -643,13 +782,6 @@ const TLDataGrid: React.FC<TLCellProps> = ({ controlId }) => {
   // Files dragged from outside the browser, by operations of their own.
   const fileDrop = useFileDrop(filePlaceAt);
 
-  // -- After a keyboard move the focus follows the moved card. Its element is keyed by the card, so
-  //    React moves it - within the cell - or creates it anew - in another cell - once the new state
-  //    arrives, and the browser drops the focus of a node it moves. The card it was pressed on, and
-  //    where it stood then; null while no move is pending. --
-  const rootRef = useRef<HTMLDivElement | null>(null);
-  const pendingMoveRef = useRef<{ key: string; cell: string; index: number } | null>(null);
-  const [announcement, setAnnouncement] = useState('');
   const movedText = i18n['js.dataGrid.moved'];
 
   useLayoutEffect(() => {
@@ -659,22 +791,31 @@ const TLDataGrid: React.FC<TLCellProps> = ({ controlId }) => {
     }
     const cell = grid.flat().find((c) => c.cards.some((card) => card.key === pending.key));
     const index = cell ? cell.cards.findIndex((card) => card.key === pending.key) : -1;
-    const element = Array.from(rootRef.current?.querySelectorAll<HTMLElement>(GRID_CARD_SELECTOR) ?? [])
+    const element = cardElements(rootRef.current)
       .find((card) => card.getAttribute(ATTR_OPTION_KEY) === pending.key);
-    if (cell && element && (cell.key !== pending.cell || index !== pending.index)) {
-      pendingMoveRef.current = null;
-      element.focus();
-      // A card moved within its cell keeps the focus without a focus event.
-      revealFocusedCard(element);
-      setAnnouncement(format(movedText, cell.label, String(index + 1), String(cell.cards.length)));
-      return;
-    }
     // The card is gone, or the user went on before the new state arrived: the focus is not the
     // grid's to take back.
     const active = document.activeElement;
-    if (!cell || (active !== null && active !== document.body && active !== element)) {
+    if (!cell || !element || (active !== null && active !== document.body && !element.contains(active))) {
       pendingMoveRef.current = null;
+      return;
     }
+    if (cell.key === pending.cell && index === pending.index) {
+      return;
+    }
+    pendingMoveRef.current = null;
+    if (!pending.announce) {
+      // The user sees where the card was dropped: it is not scrolled. An element in a card that was
+      // moved within its cell still has the focus.
+      if (!element.contains(active)) {
+        element.focus({ preventScroll: true });
+      }
+      return;
+    }
+    element.focus();
+    // A card moved within its cell keeps the focus without a focus event.
+    revealFocusedCard(element);
+    setAnnouncement(format(movedText, cell.label, String(index + 1), String(cell.cards.length)));
   }, [grid, movedText]);
 
   const handleMoveKey = useCallback((cell: GridCell, event: React.KeyboardEvent): boolean => {
@@ -688,8 +829,9 @@ const TLDataGrid: React.FC<TLCellProps> = ({ controlId }) => {
     const index = target.parentElement === event.currentTarget
       ? cell.cards.findIndex((card) => card.key === target.getAttribute(ATTR_OPTION_KEY))
       : -1;
-    const vertical = direction === 'up' || direction === 'down';
-    if (index < 0 || !dragEnabled || (vertical && !reorder) || event.ctrlKey || event.metaKey || event.shiftKey) {
+    // Without rows there is no cell above or below: up and down move a card among those of its cell only.
+    const immovable = (direction === 'up' || direction === 'down') && !reorder && grid.length < 2;
+    if (index < 0 || !dragEnabled || immovable || event.ctrlKey || event.metaKey || event.shiftKey) {
       return true;
     }
     const card = cell.cards[index];
@@ -704,12 +846,14 @@ const TLDataGrid: React.FC<TLCellProps> = ({ controlId }) => {
     const moved = selected.has(card.key)
       ? cell.cards.map((c) => c.key).filter((key) => selected.has(key))
       : [card.key];
-    const row = grid.find((cells) => cells.some((c) => c.key === cell.key)) ?? [cell];
-    const drop = keyboardDrop(row, row.findIndex((c) => c.key === cell.key), index, moved, direction, reorder);
+    const row = grid.findIndex((cells) => cells.some((c) => c.key === cell.key));
+    const drop = keyboardDrop(grid, row, grid[row].findIndex((c) => c.key === cell.key), index, moved,
+      direction, reorder);
     if (drop === null) {
       return true;
     }
-    pendingMoveRef.current = { key: card.key, cell: cell.key, index };
+    pendingMoveRef.current = { key: card.key, cell: cell.key, index, announce: true };
+    setAnnouncement('');
     // The drop a drag of these cards would make there: the keys, not the selection, as in a drag.
     void sendCommand(CMD_DROP, {
       source: controlId,
@@ -722,7 +866,11 @@ const TLDataGrid: React.FC<TLCellProps> = ({ controlId }) => {
   }, [grid, controlId, dragEnabled, dragKind, dropAcceptsAny, dropAccepts, reorder, selected, sendCommand]);
 
   /** The cell view of the given cell. */
-  const renderCell = (cell: GridCell, labelledBy: string, header?: React.ReactNode) => {
+  const renderCell = (
+    cell: GridCell,
+    labelledBy: string,
+    layout: Pick<GridCellProps, 'header' | 'sizing' | 'place'>,
+  ) => {
     const hovered = dropState !== null && dropState.cell === cell.key ? dropState : null;
     // The cell under the drag is marked as the target whenever it takes the drop, or as refusing
     // it; where the card lands beside another one, the insertion line at that card shows it in
@@ -735,7 +883,7 @@ const TLDataGrid: React.FC<TLCellProps> = ({ controlId }) => {
       <GridCellView
         key={cell.key}
         cell={cell}
-        header={header}
+        {...layout}
         labelledBy={labelledBy}
         selected={selected}
         multiSelect={multiSelect}
@@ -759,6 +907,19 @@ const TLDataGrid: React.FC<TLCellProps> = ({ controlId }) => {
 
   const labelId = (key: string) => `${controlId}-${key}`;
 
+  const columnHeader = (column: ColumnDescriptor, place?: React.CSSProperties) => (
+    <GridHeader key={column.key} className="tl-data-grid__header" labelId={labelId(column.key)}
+      label={column.label} count={showCounts ? column.count : null} visible={showColumnHeaders} place={place} />
+  );
+
+  /** How wide the given column of a grid without rows is. */
+  const sizingOf = (column: ColumnDescriptor): GridCellProps['sizing'] => {
+    if (column.width != null) {
+      return { modifier: ' tl-data-grid__column--fixed', style: { width: column.width } };
+    }
+    return columnSizing === SIZING_CONTENT ? { modifier: ' tl-data-grid__column--content' } : undefined;
+  };
+
   return (
     <div id={controlId} ref={rootRef} className={rootClassName(state, 'tl-data-grid', fillClass)}
       data-tl-state={fileDrop.rootState}
@@ -776,27 +937,27 @@ const TLDataGrid: React.FC<TLCellProps> = ({ controlId }) => {
         <DropHint reason={dropVerdict.reason} start={hintAnchorRef.current} moveRef={hintMoveRef} />
       )}
       {hasRows ? (
-        <div className="tl-data-grid__rows">
-          <div className="tl-data-grid__heads">
-            {columns.map((column) => (
-              <GridHeader key={column.key} className="tl-data-grid__header" labelId={labelId(column.key)}
-                label={column.label} count={column.count} />
-            ))}
-          </div>
+        <div className="tl-data-grid__rows" style={{ gridTemplateColumns: columnTemplate(columns, columnSizing) }}>
+          {showColumnHeaders ? (
+            <div className="tl-data-grid__heads">
+              {columns.map((column, c) => columnHeader(column, columnPlace(c)))}
+            </div>
+          ) : columns.map((column) => columnHeader(column))}
           {rows.map((row, r) => (
             <section key={row.key} className="tl-data-grid__row" aria-labelledby={labelId(row.key)}>
-              <GridHeader className="tl-data-grid__row-header" labelId={labelId(row.key)} label={row.label}
-                count={row.count} />
+              <GridHeader className="tl-data-grid__row-header" titleClass="tl-data-grid__row-title"
+                labelId={labelId(row.key)} label={row.label}
+                count={showCounts ? row.count : null} visible={showRowHeaders} />
               <div className="tl-data-grid__cells">
                 {grid[r].map((cell, c) => renderCell(cell,
-                  columns[c] ? labelId(columns[c].key) + ' ' + labelId(row.key) : labelId(row.key)))}
+                  columns[c] ? labelId(columns[c].key) + ' ' + labelId(row.key) : labelId(row.key),
+                  { place: columnPlace(c) }))}
               </div>
             </section>
           ))}
         </div>
       ) : columns.map((column, c) => renderCell(grid[0][c], labelId(column.key),
-        <GridHeader className="tl-data-grid__header" labelId={labelId(column.key)} label={column.label}
-          count={column.count} />))}
+        { header: columnHeader(column), sizing: sizingOf(column) }))}
       <div className="tl-data-grid__live tl-visually-hidden" role="status">{announcement}</div>
     </div>
   );

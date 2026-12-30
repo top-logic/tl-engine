@@ -92,8 +92,7 @@ public class ChatScriptFunctions extends TLScriptFunctions {
 		boolean working = false;
 		boolean queued = false;
 		boolean news = false;
-		for (TLObject referer : chat.tReferers(TlAiExecutionFactory.getSessionAgentExecutionAttr())) {
-			AgentExecution execution = (AgentExecution) referer;
+		for (AgentExecution execution : chat.getExecutions()) {
 			if (running.equals(execution.getStatus())) {
 				if (waitsFor(execution, user)) {
 					return WAITING;
@@ -218,8 +217,7 @@ public class ChatScriptFunctions extends TLScriptFunctions {
 	/** Whether a question or an approval of the given run waits for the given account. */
 	private static boolean waitsFor(AgentExecution execution, Person user) {
 		TLClassifier pending = TlAiExecutionFactory.getPENDINGInteractionStateClassifier();
-		for (TLObject referer : execution.tReferers(TlAiExecutionFactory.getExecutionInteractionRequestAttr())) {
-			InteractionRequest request = (InteractionRequest) referer;
+		for (InteractionRequest request : execution.getInteractions()) {
 			if (pending.equals(request.getState())
 				&& (request.getResponder() == null || request.getResponder().equals(user))) {
 				return true;

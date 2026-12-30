@@ -22,6 +22,7 @@ import java.util.function.BinaryOperator;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
+import java.util.function.UnaryOperator;
 
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.col.CloseableIterator;
@@ -61,11 +62,14 @@ import com.top_logic.element.meta.kbbased.filtergen.Generator;
 import com.top_logic.element.meta.kbbased.storage.ColumnStorage;
 import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.knowledge.objects.KnowledgeObject;
+import com.top_logic.knowledge.search.BranchParam;
 import com.top_logic.knowledge.search.CompiledQuery;
 import com.top_logic.knowledge.search.Expression;
 import com.top_logic.knowledge.search.ExpressionFactory;
 import com.top_logic.knowledge.search.InstancesQueryBuilder;
 import com.top_logic.knowledge.search.MonomorphicQueryBuilder;
+import com.top_logic.knowledge.search.RangeParam;
+import com.top_logic.knowledge.search.RevisionQuery;
 import com.top_logic.knowledge.search.SetExpression;
 import com.top_logic.knowledge.service.AssociationQueryUtil;
 import com.top_logic.knowledge.service.KBUtils;
@@ -144,6 +148,9 @@ import com.top_logic.util.model.check.InstanceCheck;
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
 public class AttributeOperations {
+
+	/** @see #firstInstance(TLClass, String, boolean, UnaryOperator, Class) */
+	private static final int PAGE_GROWTH = 4;
 
 	/** {@link ConfigType} of single-line texts. */
 	private static final String CONFIG_TYPE_NAME = "NAME";
@@ -749,6 +756,136 @@ public class AttributeOperations {
 	}
 
 	/**
+	 * The instance of the given type and its subtypes with the oldest or newest value of a date
+	 * attribute, among those a filter accepts.
+	 *
+	 * <p>
+	 * The {@link KnowledgeBase} orders the instances, and they are loaded in growing pages until the
+	 * filter accepts one: With a filter that accepts the first instance, no other one is loaded. The
+	 * values are compared in the storage of the attribute, and only committed objects are found, as in
+	 * {@link #instancesWithValue(TLClass, String, Object, Class)}.
+	 * </p>
+	 *
+	 * @param type
+	 *        The type of the objects to find.
+	 * @param attributeName
+	 *        The name of a date attribute of the type, stored in a column or as flex attribute of the
+	 *        objects. Instances without a value are not considered.
+	 * @param newest
+	 *        Whether to find the newest value instead of the oldest one.
+	 * @param filter
+	 *        Reduces a page of instances to the accepted ones, in the same order.
+	 * @param expectedType
+	 *        The Java type of the result.
+	 * @return The first accepted instance, {@code null} if there is none.
+	 */
+	public static <T extends TLObject> T firstInstance(TLClass type, String attributeName, boolean newest,
+			UnaryOperator<List<T>> filter, Class<T> expectedType) {
+		KnowledgeBase kb = PersistencyLayer.getKnowledgeBase();
+		T result = null;
+		Date resultValue = null;
+		for (StoredAttribute stored : storedAttributes(type, attributeName)) {
+			Expression value = stored.value(MOPrimitive.LONG);
+			RevisionQuery<T> query = queryResolved(BranchParam.single, RangeParam.head, NO_QUERY_PARAMETERS,
+				filter(stored.instances(), not(isNull(value))), order(value, newest), expectedType);
+			// Each query starts at the first instance: The order of instances with the same value may
+			// differ from query to query, so that a page starting later could miss one of them.
+			Set<T> rejected = new HashSet<>();
+			int limit = 1;
+			while (true) {
+				List<T> instances = kb.search(query, revisionArgs().setStopRow(limit));
+				List<T> page = instances.stream().filter(instance -> !rejected.contains(instance)).toList();
+				List<T> accepted = filter.apply(page);
+				if (!accepted.isEmpty()) {
+					T candidate = accepted.get(0);
+					Date candidateValue = (Date) candidate.tValueByName(attributeName);
+					if (result == null
+						|| (newest ? candidateValue.after(resultValue) : candidateValue.before(resultValue))) {
+						result = candidate;
+						resultValue = candidateValue;
+					}
+					break;
+				}
+				if (instances.size() < limit) {
+					break;
+				}
+				rejected.addAll(page);
+				limit *= PAGE_GROWTH;
+			}
+		}
+		return result;
+	}
+
+	/**
+	 * A primitive attribute in the table of some of its instances.
+	 *
+	 * @param table
+	 *        The table of the instances.
+	 * @param types
+	 *        The concrete types of the instances in the table.
+	 * @param part
+	 *        The attribute of these types.
+	 */
+	private record StoredAttribute(MOClass table, Set<TLClass> types, TLStructuredTypePart part) {
+
+		/** The instances in the table. */
+		SetExpression instances() {
+			return tableQuery(table, types);
+		}
+
+		/** The type of the attribute. */
+		TLPrimitive type() {
+			return (TLPrimitive) part.getType();
+		}
+
+		/** The column of the attribute, {@code null} for a flex attribute. */
+		MOAttribute column() {
+			return table.getAttributeOrNull(storageAttribute());
+		}
+
+		/**
+		 * The stored value of the attribute.
+		 *
+		 * @param flexType
+		 *        The type of the value in the storage of a flex attribute, which stores a date as
+		 *        number.
+		 */
+		Expression value(MOPrimitive flexType) {
+			MOAttribute column = column();
+			return column == null ? flex(flexType, storageAttribute()) : attribute(column);
+		}
+
+		private String storageAttribute() {
+			return ((ColumnStorage) part.getStorageImplementation()).getStorageAttribute(table);
+		}
+	}
+
+	/**
+	 * The given primitive attribute in each table with instances of the given type.
+	 */
+	private static List<StoredAttribute> storedAttributes(TLClass type, String attributeName) {
+		MORepository repository = PersistencyLayer.getKnowledgeBase().getMORepository();
+		List<StoredAttribute> result = new ArrayList<>();
+		for (Entry<String, Set<TLClass>> tableEntry : typesByTableName(type).entrySet()) {
+			MOClass table;
+			try {
+				table = (MOClass) repository.getType(tableEntry.getKey());
+			} catch (UnknownTypeException ex) {
+				Logger.error("Undefined table '" + tableEntry.getKey() + "' for type '" + type + "'.", ex);
+				continue;
+			}
+			TLStructuredTypePart attribute = tableEntry.getValue().iterator().next().getPartOrFail(attributeName);
+			if (!(attribute.getType() instanceof TLPrimitive)
+				|| !(attribute.getStorageImplementation() instanceof ColumnStorage)) {
+				throw new IllegalArgumentException(
+					"Not a primitive attribute stored with its object: '" + attributeName + "' of '" + type + "'.");
+			}
+			result.add(new StoredAttribute(table, tableEntry.getValue(), attribute));
+		}
+		return result;
+	}
+
+	/**
 	 * The stored value of an attribute in a query.
 	 *
 	 * @see AttributeOperations#search(TLClass, String, Class, Function, Predicate)
@@ -777,40 +914,21 @@ public class AttributeOperations {
 	private static <T extends TLObject> List<T> search(TLClass type, String attributeName, Class<T> expectedType,
 			Function<StoredValue, Expression> condition, Predicate<Object> test) {
 		KnowledgeBase kb = PersistencyLayer.getKnowledgeBase();
-		MORepository repository = kb.getMORepository();
 		List<T> result = new ArrayList<>();
-		for (Entry<String, Set<TLClass>> tableEntry : typesByTableName(type).entrySet()) {
-			MOClass table;
-			try {
-				table = (MOClass) repository.getType(tableEntry.getKey());
-			} catch (UnknownTypeException ex) {
-				Logger.error("Undefined table '" + tableEntry.getKey() + "' for type '" + type + "'.", ex);
-				continue;
-			}
-			TLStructuredTypePart attribute = tableEntry.getValue().iterator().next().getPartOrFail(attributeName);
-			if (!(attribute.getType() instanceof TLPrimitive primitive)
-				|| !(attribute.getStorageImplementation() instanceof ColumnStorage storage)) {
-				throw new IllegalArgumentException(
-					"Not a primitive attribute stored with its object: '" + attributeName + "' of '" + type + "'.");
-			}
-			String storageAttribute = storage.getStorageAttribute(table);
-			MOAttribute column = table.getAttributeOrNull(storageAttribute);
+		for (StoredAttribute attribute : storedAttributes(type, attributeName)) {
 			StoredValue stored = (operation, value) -> {
-				Object storageValue = primitive.getStorageMapping().getStorageObject(value);
-				if (column != null) {
-					return operation.apply(attribute(column), literal(storageValue));
+				Object storageValue = attribute.type().getStorageMapping().getStorageObject(value);
+				if (attribute.column() == null && storageValue instanceof Date date) {
+					storageValue = Long.valueOf(date.getTime());
 				}
-				// A flex attribute stores a date as number.
-				Object flexValue = storageValue instanceof Date date ? Long.valueOf(date.getTime()) : storageValue;
-				return operation.apply(
-					flex(MOPrimitive.getPrimitive(flexValue.getClass()), storageAttribute), literal(flexValue));
+				return operation.apply(attribute.value(MOPrimitive.getPrimitive(storageValue.getClass())),
+					literal(storageValue));
 			};
-			SetExpression query =
-				filter(tableQuery(table, tableEntry.getValue()), condition.apply(stored));
+			SetExpression query = filter(attribute.instances(), condition.apply(stored));
 			List<T> candidates = kb.search(queryResolved(query, expectedType));
 			try (PreloadContext context = new PreloadContext()) {
 				// A flex attribute is not loaded with the row of its object.
-				MetaElementUtil.preloadAttribute(context, candidates, attribute);
+				MetaElementUtil.preloadAttribute(context, candidates, attribute.part());
 				for (T candidate : candidates) {
 					if (test.test(candidate.tValueByName(attributeName))) {
 						result.add(candidate);

@@ -741,11 +741,12 @@ public class ToolContext implements ToolExecutionContext {
 	/**
 	 * A {@link #childExecutionHandle() child handle} for a delegation this run waits for, whose
 	 * {@link ExecutionHandle#checkpoint() checkpoint} before an approval writes this run's transcript
-	 * - the turn on the user's screen (#598).
+	 * - the turn on the user's screen (#598) - and that is to stop when this run is.
 	 */
 	private ExecutionHandle waitedForExecutionHandle() {
 		ExecutionHandle child = childExecutionHandle();
 		child.checkpointThrough(_executionHandle);
+		child.stopCheckThrough(_executionHandle);
 		return child;
 	}
 

@@ -12,6 +12,7 @@ import java.lang.invoke.MethodHandles.Lookup;
 import java.lang.invoke.MethodHandles;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
@@ -23,6 +24,7 @@ import com.top_logic.layout.view.command.ActionScope;
 import com.top_logic.basic.config.annotation.defaults.StringDefault;
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.CalledByReflection;
+import com.top_logic.basic.StringServices;
 import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.InstantiationContext;
@@ -47,6 +49,7 @@ import com.top_logic.layout.form.model.FieldModel;
 import com.top_logic.layout.form.model.FieldModelListener;
 import com.top_logic.layout.form.model.SelectFieldModel;
 import com.top_logic.layout.form.model.SimpleSelectFieldModel;
+import com.top_logic.layout.form.model.utility.MaskedValues;
 import com.top_logic.layout.form.values.edit.AllInAppImplementations;
 import com.top_logic.layout.form.values.edit.annotation.Options;
 import com.top_logic.layout.react.LabelDescription;
@@ -79,6 +82,7 @@ import com.top_logic.layout.view.form.FormModelListener;
 import com.top_logic.layout.view.form.TLAttributeView;
 import com.top_logic.layout.view.model.ObservedTypes;
 import com.top_logic.layout.view.model.RowSourceObserver;
+import com.top_logic.layout.view.table.AbstractColumnDeclaration;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
@@ -91,6 +95,7 @@ import com.top_logic.model.annotate.TLValueNormalizer;
 import com.top_logic.model.annotate.util.ValueCountConstraintCheck;
 import com.top_logic.model.annotate.util.ValueNormalizer;
 import com.top_logic.model.config.AttributeConfigBase;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.util.TLModelPartRef;
 import com.top_logic.util.Resources;
 import com.top_logic.util.error.TopLogicException;
@@ -244,6 +249,9 @@ public class ValueInputElement implements UIElement {
 		/** Configuration name for {@link #getLabel()}. */
 		String LABEL = "label";
 
+		/** Configuration name for {@link #getLabelExpr()}. */
+		String LABEL_EXPR = "label-expr";
+
 		/** Configuration name for {@link #getPlaceholder()}. */
 		String PLACEHOLDER = "placeholder";
 
@@ -349,8 +357,9 @@ public class ValueInputElement implements UIElement {
 
 		/**
 		 * Types whose object changes (create / update / delete) compute the {@link #getOptions()
-		 * options} again while the input is displayed, so that an object created after the input
-		 * was built is offered, and a deleted one is no longer.
+		 * options} and the {@link #getLabelExpr() computed label} again while the input is displayed,
+		 * so that an object created after the input was built is offered, and a deleted one is no
+		 * longer.
 		 *
 		 * <p>
 		 * When empty, the {@link #getType() type} of the value is observed if it is a class: the
@@ -417,6 +426,26 @@ public class ValueInputElement implements UIElement {
 		@Name(LABEL)
 		@Nullable
 		ResKey getLabel();
+
+		/**
+		 * The label of the input, computed from the values of the {@link #getInputs() inputs}.
+		 *
+		 * <p>
+		 * For an input whose meaning depends on what is displayed, e.g. the input in the card of a
+		 * grid, named by its column. The result is a text, an internationalized text written as
+		 * <code>#('Text'@en, 'Text'@de)</code>, or any other value shown by its label. Where the
+		 * expression yields nothing - no value, or an empty text - the fixed {@link #getLabel()
+		 * label} is shown.
+		 * </p>
+		 *
+		 * <p>
+		 * While the input is displayed, the label is computed again when an input takes a new value
+		 * or the object it holds is changed, and when an object of one of the
+		 * {@link #getObservedTypes() observed types} is changed.
+		 * </p>
+		 */
+		@Name(LABEL_EXPR)
+		PolymorphicConfiguration<? extends InputFunction> getLabelExpr();
 
 		/**
 		 * The text shown in the input while it is empty.
@@ -664,6 +693,9 @@ public class ValueInputElement implements UIElement {
 
 	private final ResKey _label;
 
+	/** The function computing the label, {@code null} where the label is fixed. */
+	private final InputFunction _labelExpr;
+
 	private final ResKey _placeholder;
 
 	private final String _icon;
@@ -720,6 +752,7 @@ public class ValueInputElement implements UIElement {
 		_annotations = config;
 		_normalizer = ValueNormalizer.annotated(config);
 		_label = config.getLabel();
+		_labelExpr = context.getInstance(config.getLabelExpr());
 		_placeholder = config.getPlaceholder();
 		_icon = config.getIcon();
 		_clearable = config.getClearable();
@@ -742,8 +775,8 @@ public class ValueInputElement implements UIElement {
 	public IReactControl createControl(ViewContext context) {
 		TLType type = _typeRef.resolveType();
 
-		List<ViewChannel> optionInputs = ChannelInputs.resolve(context, _inputRefs);
-		List<?> options = options(type, ChannelInputs.arguments(optionInputs));
+		List<ViewChannel> inputs = ChannelInputs.resolve(context, _inputRefs);
+		List<?> options = options(type, ChannelInputs.arguments(inputs));
 
 		AbstractFieldModel field = options == null
 			? new AbstractFieldModel(null)
@@ -765,7 +798,7 @@ public class ValueInputElement implements UIElement {
 		FieldModelListener valueCheck = _mandatory || _valueCount != null ? checkValue(field, binding) : null;
 
 		Resources resources = Resources.getInstance();
-		String label = _label == null ? null : resources.getString(_label);
+		String label = label(ChannelInputs.arguments(inputs));
 		FieldSpec spec = FieldControlService.fieldSpec(type, _annotations, label, _multiple, field);
 		spec.setOrdered(_ordered);
 		if (_optionOrder != null) {
@@ -779,9 +812,10 @@ public class ValueInputElement implements UIElement {
 			// The options expression computes the order the options are offered in.
 			spec.setOptionOrder(null);
 		}
+		boolean labelInInput = _placeholder == null && spec.getPlaceholder() == null;
 		if (_placeholder != null) {
 			spec.setPlaceholder(resources.getString(_placeholder));
-		} else if (spec.getPlaceholder() == null) {
+		} else if (labelInInput) {
 			spec.setPlaceholder(AttributeFieldControl.labelPlaceholder(_labelPosition, label));
 		}
 		spec.setIcon(_icon).setClearable(_clearable).setDebounce(_debounce);
@@ -793,14 +827,14 @@ public class ValueInputElement implements UIElement {
 		}
 
 		if (options != null) {
-			followOptions(type, optionInputs, options, (SelectFieldModel) field, input);
+			followOptions(type, inputs, options, (SelectFieldModel) field, input);
 		}
 
 		if (_submitCommand != null) {
 			followSubmit(context, input, field, binding);
 		}
 
-		if (_label == null && _labelPosition == null) {
+		if (_label == null && _labelExpr == null && _labelPosition == null) {
 			input.setCssClass(_cssClass);
 			followEditMode(editModeChannel, form, field, input, null);
 			return input;
@@ -813,7 +847,59 @@ public class ValueInputElement implements UIElement {
 		chrome.setTooltipText(description);
 		chrome.setCssClass(_cssClass);
 		followEditMode(editModeChannel, form, field, input, chrome);
+		if (_labelExpr != null) {
+			followLabel(inputs, label, input, chrome, labelInInput);
+		}
 		return chrome;
+	}
+
+	/**
+	 * The label of the input: what the {@link Config#getLabelExpr() label expression} computes, or the
+	 * fixed {@link Config#getLabel() label} where it yields nothing. {@code null} for neither.
+	 *
+	 * @param inputValues
+	 *        The values of the inputs, in declaration order; an object that was deleted is passed on
+	 *        as nothing.
+	 * @return The {@link MaskedValues#placeholder()} where the expression reads a value the user must
+	 *         not read ({@link ReadDenied}).
+	 */
+	private String label(Object[] inputValues) {
+		if (_labelExpr != null) {
+			String computed = ReadDenied.orElseGet(
+				() -> AbstractColumnDeclaration.tooltipText(_labelExpr.compute(inputValues(inputValues))),
+				MaskedValues::placeholder);
+			if (!StringServices.isEmpty(computed)) {
+				return computed;
+			}
+		}
+		return _label == null ? null : Resources.getInstance().getString(_label);
+	}
+
+	/**
+	 * Computes the label again whenever one of the inputs changes or an object of one of the
+	 * {@link Config#getObservedTypes() observed types} does, while the input is displayed.
+	 *
+	 * @param label
+	 *        The label displayed at first.
+	 * @param labelInInput
+	 *        Whether the input shows the label as placeholder, if the {@link Config#getLabelPosition()
+	 *        label position} asks for it.
+	 */
+	private void followLabel(List<ViewChannel> inputs, String label, ReactControl input,
+			ReactFormFieldChromeControl chrome, boolean labelInInput) {
+		new RowSourceObserver<String>(
+			Collections.singletonList(label),
+			args -> Collections.singletonList(label(args)),
+			ObservedTypes.resolve(_observedTypes),
+			inputs,
+			labels -> {
+				String current = labels.get(0);
+				chrome.setLabel(current);
+				if (labelInInput && _labelPosition == LabelPosition.PLACEHOLDER
+					&& input instanceof ReactFormFieldControl fieldControl) {
+					fieldControl.setPlaceholder(current);
+				}
+			}).observeWhileAttached(input);
 	}
 
 	/**
@@ -1040,12 +1126,17 @@ public class ValueInputElement implements UIElement {
 		if (_options == null) {
 			return AttributeOptions.optionsFor(type);
 		}
+		InputValues inputs = inputValues(inputValues);
+		return AttributeOptions.optionsFor(type, () -> _options.compute(inputs));
+	}
+
+	/** The given values of the inputs by their names, without the objects that were deleted. */
+	private InputValues inputValues(Object[] inputValues) {
 		Object[] values = new Object[inputValues.length];
 		for (int n = 0, cnt = values.length; n < cnt; n++) {
 			values[n] = DeletedObjects.withoutDeleted(inputValues[n]);
 		}
-		InputValues inputs = InputValues.of(InputRef.names(_inputRefs), values);
-		return AttributeOptions.optionsFor(type, () -> _options.compute(inputs));
+		return InputValues.of(InputRef.names(_inputRefs), values);
 	}
 
 }

@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	The grid of inputs with headers: show-counts="false" leaves the number of cards out of them, since
+	every cell holds one card at most.
+	
+	The width of a column is the one its object states; a column without a width is as wide as its
+	content (column-sizing="content"): "Description" in the demo data. The columns stand on top of each
+	other in all rows.
+	
+	The card of a value can be dragged into an empty cell of its column, or moved to the row above or
+	below with Alt and the up or down key: the value then belongs to the parameter of that row.
+-->
+<view>
+	<channels>
+		<channel name="table"
+			init="all(`demo.parameters:ParameterTable`).firstElement()"
+			type="demo.parameters:ParameterTable"
+		/>
+	</channels>
+	<panel>
+		<title>
+			<en>Parameters</en>
+			<de>Parameter</de>
+		</title>
+		<inset>
+			<text>
+				<label>
+					<en>Each value is stored when its field is left. Drag a unit to a parameter without one to move it there.</en>
+					<de>Jeder Wert wird gespeichert, sobald sein Feld verlassen wird. Eine Einheit lässt sich auf einen Parameter ohne Einheit ziehen und wechselt dorthin.</de>
+				</label>
+			</text>
+		</inset>
+		<data-grid
+			column="$value.get(`demo.parameters:ParameterValue#column`)"
+			column-sizing="content"
+			columns="$table.get(`demo.parameters:ParameterTable#columns`)"
+			element-as="value"
+			element-channel="value"
+			inputs="table"
+			items="$table.get(`demo.parameters:ParameterTable#parameters`).map(p -> $p.get(`demo.parameters:Parameter#values`)).flatten()"
+			observed-types="demo.parameters:ParameterTable, demo.parameters:ParameterColumn, demo.parameters:Parameter, demo.parameters:ParameterValue"
+			row="$value.container()"
+			rows="$table.get(`demo.parameters:ParameterTable#parameters`)"
+			show-counts="false"
+		>
+			<column-width>$column.get(`demo.parameters:ParameterColumn#width`)</column-width>
+			<card>
+				<view-ref view="demo/parameter-grid/value-card.view.xml">
+					<bind
+						channel="parameterValue"
+						to="value"
+					/>
+				</view-ref>
+			</card>
+			<drag kind="parameter-value"/>
+			<drop
+				accept="parameter-value"
+				as="values"
+			>
+				<refuse-if><![CDATA[if($values.filter(v -> $v.get(`demo.parameters:ParameterValue#column`) != $column).size() > 0, #('A value stays in its column.'@en, 'Ein Wert bleibt in seiner Spalte.'@de), if($values.size() > 1 || $row.get(`demo.parameters:Parameter#values`).filter(v -> $v.get(`demo.parameters:ParameterValue#column`) == $column).size() > 0, #('The parameter already has a value here.'@en, 'Der Parameter hat hier schon einen Wert.'@de), null))]]></refuse-if>
+				<with-transaction>
+					<execute-script>
+						<function>$values.foreach(v -&gt; { $v.container().remove(`demo.parameters:Parameter#values`, $v); $row.add(`demo.parameters:Parameter#values`, $v); })</function>
+					</execute-script>
+				</with-transaction>
+			</drop>
+		</data-grid>
+	</panel>
+</view>

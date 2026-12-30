@@ -320,7 +320,7 @@
 							<executability>
 								<visible-if>
 									<expr><![CDATA[isEmpty($session)
-											|| $session.referers(`tl.ai.execution:AgentExecution#session`)
+											|| $session.get(`tl.ai.execution:AgentSession#executions`)
 												.filter(e -> {
 													status = $e.get(`tl.ai.execution:AgentExecution#status`);
 													$status == `tl.ai.execution:ExecutionStatus#RUNNING`
@@ -547,7 +547,7 @@
 										</line>
 									</lines>
 									<rows><![CDATA[session -> ifElse(isEmpty($session), list(),
-											$session.referers(`tl.ai.execution:AgentTask#session`)
+											$session.get(`tl.ai.execution:AgentSession#tasks`)
 												.sort((t -> $t.get(`tl.ai.execution:AgentTask#ordinal`)).comparator()))]]></rows>
 								</data-list>
 							</section>

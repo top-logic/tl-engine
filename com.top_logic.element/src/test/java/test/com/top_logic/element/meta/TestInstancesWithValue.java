@@ -10,13 +10,16 @@ import java.util.Collections;
 import java.util.Date;
 import java.util.List;
 import java.util.Set;
+import java.util.function.UnaryOperator;
 
 import junit.framework.Test;
 
+import test.com.top_logic.KBTestUtils;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.element.model.util.TLModelTest;
 import test.com.top_logic.knowledge.KBSetup;
 
+import com.top_logic.dob.identifier.ObjectKey;
 import com.top_logic.dob.meta.MOClass;
 import com.top_logic.element.meta.AttributeOperations;
 import com.top_logic.element.meta.kbbased.storage.ColumnStorage;
@@ -34,7 +37,8 @@ import com.top_logic.util.model.ModelService;
  * Test of {@link AttributeOperations#instancesWithValue(TLClass, String, Object, Class)}: the
  * instances of a type with a value of a primitive attribute stored in a column of the table or as
  * flex attribute, including the instances of subtypes; and of
- * {@link AttributeOperations#instancesInRange(TLClass, String, Date, Date, Class)}.
+ * {@link AttributeOperations#instancesInRange(TLClass, String, Date, Date, Class)} and
+ * {@link AttributeOperations#firstInstance(TLClass, String, boolean, UnaryOperator, Class)}.
  */
 @SuppressWarnings("javadoc")
 public class TestInstancesWithValue extends TLModelTest {
@@ -197,6 +201,69 @@ public class TestInstancesWithValue extends TLModelTest {
 		assertTrue("Without limits, every instance is found.",
 			inRange(null, null).containsAll(List.of(before, atStart, inside, atEnd, without)));
 		assertEquals(Set.of(), inRange(end, start));
+	}
+
+	/**
+	 * The oldest and the newest instance a filter accepts are found, and no other one than those the
+	 * filter had to look at is loaded.
+	 */
+	public void testFirstInstance() throws Exception {
+		KnowledgeBase kb = PersistencyLayer.getKnowledgeBase();
+		// Before and after everything another test may have left.
+		long early = -1_000_000_000_000L;
+		long late = 100_000_000_000_000L;
+		List<TLObject> objects = new ArrayList<>();
+		for (int n = 0; n < 10; n++) {
+			objects.add(newDated(new Date(early + n)));
+			objects.add(newDated(new Date(late - n)));
+		}
+		// Instances with the same value.
+		for (int n = 0; n < 10; n++) {
+			objects.add(newDated(new Date(0)));
+		}
+		TLObject without = newDated(null);
+		commit();
+		List<ObjectKey> keys = objects.stream().map(TLObject::tId).toList();
+		ObjectKey withoutKey = without.tId();
+		List<ObjectKey> all = new ArrayList<>(keys);
+		all.add(withoutKey);
+
+		KBTestUtils.removeFromCache(kb, all);
+		assertEquals(keys.get(0), first(false, page -> page).tId());
+		assertEquals("Only the oldest one is loaded.", List.of(keys.get(0)), loaded(kb, keys));
+
+		KBTestUtils.removeFromCache(kb, all);
+		assertEquals(keys.get(1), first(true, page -> page).tId());
+		assertEquals("Only the newest one is loaded.", List.of(keys.get(1)), loaded(kb, keys));
+
+		KBTestUtils.removeFromCache(kb, all);
+		assertEquals("The fourth one is on the second page.", keys.get(6), first(false,
+			page -> page.stream().filter(object -> date(object).getTime() >= early + 3).toList()).tId());
+		assertEquals("The four oldest ones are loaded.",
+			keys.stream().filter(key -> keys.indexOf(key) % 2 == 0 && keys.indexOf(key) < 8).toList(),
+			loaded(kb, keys));
+		assertFalse("An instance without a value is not considered.", KBTestUtils.isLoaded(kb, withoutKey));
+
+		List<TLObject> seen = new ArrayList<>();
+		assertNull(first(true, page -> {
+			seen.addAll(page);
+			return List.of();
+		}));
+		assertEquals("Each instance is looked at once.", seen.size(), Set.copyOf(seen).size());
+		assertTrue(seen.stream().map(TLObject::tId).toList().containsAll(keys));
+		assertFalse(seen.stream().map(TLObject::tId).toList().contains(withoutKey));
+	}
+
+	private TLObject first(boolean newest, UnaryOperator<List<TLObject>> filter) {
+		return AttributeOperations.firstInstance(_typeA, "date", newest, filter, TLObject.class);
+	}
+
+	private static Date date(TLObject object) {
+		return (Date) object.tValueByName("date");
+	}
+
+	private static List<ObjectKey> loaded(KnowledgeBase kb, List<ObjectKey> keys) {
+		return keys.stream().filter(key -> KBTestUtils.isLoaded(kb, key)).toList();
 	}
 
 	private TLObject newDated(Date date) {

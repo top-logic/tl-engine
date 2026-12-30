@@ -10,7 +10,6 @@ import static com.top_logic.basic.db.sql.SQLFactory.*;
 import com.top_logic.basic.db.sql.SQLExpression;
 import com.top_logic.dob.MetaObject;
 import com.top_logic.dob.attr.MOPrimitive;
-import com.top_logic.knowledge.search.ExpressionVisitor;
 import com.top_logic.knowledge.service.db2.AbstractFlexDataManager;
 import com.top_logic.knowledge.service.db2.expr.sym.FlexAttributeSymbol;
 import com.top_logic.knowledge.service.db2.expr.sym.LiteralItemSymbol;
@@ -32,11 +31,9 @@ import com.top_logic.knowledge.service.db2.expr.sym.TupleSymbol;
  */
 final class DeReferencer implements SymbolVisitor<SQLExpression, Void> {
 	
-	private static final Void none = null;
-
-	private ExpressionVisitor<SQLExpression, Void> _expressionEvaluator;
+	private ExpressionEvaluator _expressionEvaluator;
 	
-	public void initExpressionEvaluator(ExpressionVisitor<SQLExpression, Void> expressionEvaluator) {
+	public void initExpressionEvaluator(ExpressionEvaluator expressionEvaluator) {
 		this._expressionEvaluator = expressionEvaluator;
 	}
 
@@ -62,7 +59,7 @@ final class DeReferencer implements SymbolVisitor<SQLExpression, Void> {
 
 	@Override
 	public SQLExpression visitPrimitiveSymbol(PrimitiveSymbol sym, Void arg) {
-		return sym.getDefinition().visit(_expressionEvaluator, none);
+		return _expressionEvaluator.evaluateValue(sym.getDefinition());
 	}
 
 	@Override

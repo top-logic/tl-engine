@@ -135,6 +135,12 @@ public abstract class SQLInlineTransformation<A> extends SQLTransformation<A> {
 	}
 
 	@Override
+	protected SQLPart composeSQLExists(SQLExists sql, SQLSelect select, A arg) {
+		sql.setSelect(select);
+		return sql;
+	}
+
+	@Override
 	protected SQLPart composeSQLTuple(SQLTuple sql, List<SQLExpression> expressions, A arg) {
 		sql.setExpressions(expressions);
 		return sql;

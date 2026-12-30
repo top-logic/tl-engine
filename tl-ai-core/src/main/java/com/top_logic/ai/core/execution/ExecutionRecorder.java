@@ -357,7 +357,7 @@ public final class ExecutionRecorder implements AgentEventListener {
 	 *
 	 * <p>
 	 * A run that failed before its {@code RunStarted} gets its row created first. No-op when the
-	 * store is inactive or creating the row failed.
+	 * store is inactive, creating the row failed, or the run is deleted.
 	 * </p>
 	 *
 	 * @param transcript

@@ -191,6 +191,8 @@ public class AnthropicMessagesProvider extends AbstractStreamingProvider {
 						outputTokens = u.getOutputTokens();
 						cacheReadTokens = u.getCacheReadInputTokens();
 						cacheWriteTokens = u.getCacheCreationInputTokens();
+						handler.onEvent(new StreamEvent.UsageReported(
+							new TokenUsage(inputTokens, outputTokens, 0, cacheReadTokens, cacheWriteTokens)));
 					}
 				}
 

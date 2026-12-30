@@ -34,6 +34,7 @@ Gewicht, keine Zeilenhöhe.
 | Abstand über einer Überschrift | `--tl-space-md`; das erste Kind steht bündig |
 | Link, gezeigt | `--tl-text-link`, `--tl-text-link-hover` |
 | Code und Code-Block | Fläche `--tl-surface-layer-nested`, Ecke `--tl-radius-sm`; der Block scrollt (`overflow: auto`) |
+| Tabelle | so breit wie ihr Inhalt, höchstens wie der Text; eine breitere rollt in sich (`overflow-x: auto`), nicht in der Schreibfläche (`contenteditable`) |
 | Zellen von Tabellen | Linie `--tl-border-width-sm` in `--tl-border-separator`, Innenabstand `--tl-space-2xs` `--tl-space-xs` |
 | Umbruch und Sprungziel | lange Wörter brechen um (`overflow-wrap: break-word`); die Wurzel und jedes Element mit `id` halten beim Springen Abstand zur Oberkante (`scroll-margin-block-start` `--tl-space-lg`, #29765) |
 | Bild | höchstens so breit wie der Behälter (`max-width: 100%`), Höhe aus dem Seitenverhältnis (`height: auto`): eine gespeicherte `width` gilt bis zur Breite des Texts, eine gespeicherte `height` verzerrt nicht |

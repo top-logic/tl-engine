@@ -70,6 +70,12 @@ import com.top_logic.util.Resources;
  * </p>
  *
  * <p>
+ * While its page is covered by another one, the guard builds nothing. What does not fit anymore is
+ * given up as soon as the guard learns of it, whatever it learns it by: content the user must not see
+ * is not kept. What is needed is built when the guard is displayed again.
+ * </p>
+ *
+ * <p>
  * The displayed control is the {@link #showContent(ReactControl) content} of a
  * {@link ReactDeckPaneControl} without cards.
  * </p>
@@ -111,8 +117,6 @@ public class AccessGuardControl extends ReactDeckPaneControl {
 	 * the content was taken away and what replaces it is not decided.
 	 */
 	private boolean _pending = true;
-
-	private boolean _disposed;
 
 	/**
 	 * Creates a {@link AccessGuardControl}.
@@ -158,7 +162,7 @@ public class AccessGuardControl extends ReactDeckPaneControl {
 	}
 
 	/**
-	 * How the content is currently displayed.
+	 * How the content is currently displayed, or will be when the guard is displayed again.
 	 */
 	public Display getDisplay() {
 		return _display;
@@ -166,10 +170,17 @@ public class AccessGuardControl extends ReactDeckPaneControl {
 
 	/**
 	 * The control currently displayed: the content, an empty content, or the placeholder;
-	 * {@code null} between the retirement of the content and the display of what replaces it.
+	 * {@code null} between the retirement of the content and the display of what replaces it, also
+	 * while the guard is not displayed.
 	 */
 	public ReactControl getActive() {
 		return _current;
+	}
+
+	@Override
+	protected void beforeContentDisplayed() {
+		super.beforeContentDisplayed();
+		update();
 	}
 
 	/**
@@ -181,7 +192,7 @@ public class AccessGuardControl extends ReactDeckPaneControl {
 	 * </p>
 	 */
 	private void retireRefusedContent() {
-		if (_disposed || _content == null || mayLearnUpcomingObject()) {
+		if (isDisposed() || _content == null || mayLearnUpcomingObject()) {
 			return;
 		}
 		boolean displayed = _current == _content;
@@ -216,7 +227,7 @@ public class AccessGuardControl extends ReactDeckPaneControl {
 	}
 
 	private void update() {
-		if (_disposed) {
+		if (isDisposed()) {
 			return;
 		}
 		boolean visible = isVisible();
@@ -233,6 +244,10 @@ public class AccessGuardControl extends ReactDeckPaneControl {
 			return;
 		}
 		_display = display;
+		if (isDisplayPending()) {
+			giveUpCovered(visible && display != Display.CONTENT);
+			return;
+		}
 		_pending = false;
 
 		ReactControl shown = build(display);
@@ -252,6 +267,27 @@ public class AccessGuardControl extends ReactDeckPaneControl {
 		}
 		if (old != null && old != shown && old != _content) {
 			ContentControls.retire(old);
+		}
+	}
+
+	/**
+	 * Takes away what does not correspond to the decision anymore, while the page of this control is
+	 * covered by another one. What replaces it is built when the guard is displayed again.
+	 *
+	 * @param refused
+	 *        Whether the content is not allowed anymore. Otherwise it is kept, since only the visibility
+	 *        condition does not hold.
+	 */
+	private void giveUpCovered(boolean refused) {
+		_pending = true;
+		ReactControl old = _current;
+		_current = null;
+		showContent(null);
+		if (old != null && old != _content) {
+			ContentControls.retire(old);
+		}
+		if (refused && _content != null) {
+			retireContent();
 		}
 	}
 
@@ -338,12 +374,6 @@ public class AccessGuardControl extends ReactDeckPaneControl {
 		if (_content != null) {
 			_content.cleanupTree();
 		}
-	}
-
-	@Override
-	protected void onCleanup() {
-		_disposed = true;
-		super.onCleanup();
 	}
 
 }

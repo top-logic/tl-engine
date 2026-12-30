@@ -1,6 +1,7 @@
 import {
   React, useTLState, useTLCommand, TLChild, useI18N, useStandaloneKeyboardScope, FillBarrier,
   rootClassName, useFocusTrap, usePart, ICON_CLOSE, SurfaceProvider, firstFocusable,
+  useBarFocus,
 } from 'tl-react-bridge';
 import type { TLCellProps, Surface } from 'tl-react-bridge';
 
@@ -111,6 +112,7 @@ const TLDrawer: React.FC<TLCellProps> = ({ controlId }) => {
 
   const closeButton = useCallback(() => open && rootRef.current ? drawerFocus(rootRef.current) : null, [open]);
   const commandFocus = useCommandFocus(controlId, subject, !!toolbar, closeButton);
+  const barFocus = useBarFocus(controlId, closeButton);
 
   const handleClose = useCallback(() => {
     sendCommand('close');
@@ -191,7 +193,7 @@ const TLDrawer: React.FC<TLCellProps> = ({ controlId }) => {
       style={style}
     >
       {(title !== null || !!toolbar) && (
-        <div className="tl-titlebar">
+        <div ref={barFocus} className="tl-titlebar">
           {title !== null && <h2 className="tl-titlebar__title tl-type-heading-sm" id={titleId}>{title}</h2>}
           {!!toolbar && (
             <div className={ACTIONS_CLASS} {...commandFocus}>

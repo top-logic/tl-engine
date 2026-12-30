@@ -1,6 +1,6 @@
-import { BACKGROUND_COMMAND, BACKGROUND_REPORT, React, isCommandKeyHeld, useTLState, useTLCommand, registerPendingFlush, unregisterPendingFlush, TLChild, useI18N, KeyboardScopeProvider, useKeyboardBinding, writeDragPayload, runningDrag, onDragEnd, afterDragImage, readDragPayload, dragKindAccepted, dragModes, DROP_MODE_ORDERED, flatZoneSplit, treeZoneSplit, dropItemAt, dropZoneAt, startPointerDrag, useFill, useFlowRegion, rootClassName, stateAttr, tokenPx, useTokenPx, useListReorder, reorderState, usePendingValue, usePopover, ThemeIcon, tooltipProps, TOOLTIP_WHEN_CLIPPED, createPortal, isEditorTarget, useFocusAfterRemove, usePart, StateBadge, ICON_SORT_ASC, ICON_SORT_DESC, ICON_FILTER, ICON_GROUP, ICON_SAVE, ICON_CONFIRM, ICON_CANCEL, ICON_TRANSFER, useDisplayClass, separatorMove, separatorStep, movedSize, isInteractiveTarget, isOperableTarget, useTableViewPreferences, isCompositionKey, scrollingAncestor, useFocusEntry } from 'tl-react-bridge';
+import { BACKGROUND_COMMAND, BACKGROUND_REPORT, React, isCommandKeyHeld, useTLState, useTLCommand, registerPendingFlush, unregisterPendingFlush, TLChild, useI18N, KeyboardScopeProvider, useKeyboardBinding, writeDragPayload, runningDrag, onDragEnd, afterDragImage, readDragPayload, dragKindAccepted, dragModes, DROP_MODE_ORDERED, flatZoneSplit, treeZoneSplit, dropItemAt, dropZoneAt, startPointerDrag, useFill, useFlowRegion, rootClassName, stateAttr, tokenPx, useTokenPx, useListReorder, reorderState, usePendingValue, usePopover, ThemeIcon, tooltipProps, TOOLTIP_WHEN_CLIPPED, createPortal, isEditorTarget, useFocusAfterRemove, usePart, StateBadge, ICON_SORT_ASC, ICON_SORT_DESC, ICON_FILTER, ICON_GROUP, ICON_SAVE, ICON_CONFIRM, ICON_CANCEL, ICON_TRANSFER, useDisplayClass, separatorMove, separatorStep, movedSize, isInteractiveTarget, isOperableTarget, useTableViewPreferences, isCompositionKey, scrollingAncestor, useFocusEntry, useChoiceReplacesSelector, answeredEventsDelivered, nextFocusable } from 'tl-react-bridge';
 import { ButtonDefaults, TLControlContext, isContextMenuKey, useMenuTarget, REPORTS_CONTEXT_MENU, MENU_TARGET_STATE } from 'tl-react-bridge';
-import { FOCUSABLE_SELECTOR, editableInRow, focusTargetInRow, focusablesIn, rowCells } from './tableRowFocus';
+import { FOCUSABLE_SELECTOR, editableInRow, focusTargetInRow, tabStopsInRow } from './tableRowFocus';
 import type { FileDropPlace, TLCellProps, TLDropZone, TLRunningDrag } from 'tl-react-bridge';
 import { DropHint, DROP_MARKER_STATE, NO_DRAG_IMAGE, useFileDrop } from 'tl-react-bridge';
 import { fullCount as fullCountOf, fullIndex, shownColumns, shownCount } from './compactColumns';
@@ -17,7 +17,8 @@ import { FilterPresets } from './table/FilterPresets';
  * Registers the table's keyboard row-navigation bindings into the enclosing (focus-gated) scope.
  * Rendered inside the table's {@link KeyboardScopeProvider} so the bindings only fire while the
  * table has focus. Navigation is resolved on the server (see {@code moveSelection}); the client
- * only sends the direction plus the Shift (extend) / Ctrl (move-cursor-only) modifiers.
+ * only sends the direction plus the Shift (extend) / Ctrl (move-cursor-only) modifiers. Where
+ * choosing a row replaces the table by what the row shows, every key moves the cursor alone.
  */
 const TableKeyBindings: React.FC<{
   isMulti: boolean;
@@ -35,10 +36,13 @@ const TableKeyBindings: React.FC<{
   onMoveRow?: (direction: string) => void;
 }> = ({ isMulti, cursorIndex, onMove, onToggle, onSelectAll, onActivate, onExpand, onGrid, inEditor, expandable, onMoveRow }) => {
   // The names of the keys in the overview of the keyboard shortcuts; a key that does nothing of its
-  // own in this table (Shift and Ctrl in a single selection) is not listed.
+  // own in this table (Shift and Ctrl in a single selection, or where every key moves the cursor
+  // alone) is not listed.
+  const choiceReplacesTable = useChoiceReplacesSelector();
   const i18n = useI18N(TABLE_KEY_I18N);
   const name = (key: keyof typeof TABLE_KEY_I18N, when = true) => () => (when ? i18n[key] : null);
   const multi = (key: keyof typeof TABLE_KEY_I18N) => name(key, isMulti);
+  const multiMove = (key: keyof typeof TABLE_KEY_I18N) => name(key, isMulti && !choiceReplacesTable);
   // An editor in a cell - a text input, a dropdown, a checkbox, an editable text - keeps every key
   // it answers itself: the grid declines them, so the arrows move the caret or the option and Space
   // and Enter reach the editor.
@@ -46,7 +50,7 @@ const TableKeyBindings: React.FC<{
     if (inEditor()) {
       return false;
     }
-    onMove(direction, extend, cursorOnly);
+    onMove(direction, extend && !choiceReplacesTable, cursorOnly || choiceReplacesTable);
     return true;
   };
   // Right opens the cursor row of a tree or group, left closes it - as in the tree. Where there is
@@ -64,15 +68,15 @@ const TableKeyBindings: React.FC<{
   useKeyboardBinding('PageUp', () => move('pageUp', false, false), name(KEY_PAGE_UP));
   useKeyboardBinding('PageDown', () => move('pageDown', false, false), name(KEY_PAGE_DOWN));
   // Shift extends the range (multi only); in single selection it behaves like a plain move.
-  useKeyboardBinding('Shift+ArrowUp', () => move(DIR_UP, isMulti, false), multi(KEY_EXTEND));
-  useKeyboardBinding('Shift+ArrowDown', () => move(DIR_DOWN, isMulti, false), multi(KEY_EXTEND));
-  useKeyboardBinding('Shift+Home', () => move('home', isMulti, false), multi(KEY_EXTEND));
-  useKeyboardBinding('Shift+End', () => move('end', isMulti, false), multi(KEY_EXTEND));
-  useKeyboardBinding('Shift+PageUp', () => move('pageUp', isMulti, false), multi(KEY_EXTEND));
-  useKeyboardBinding('Shift+PageDown', () => move('pageDown', isMulti, false), multi(KEY_EXTEND));
+  useKeyboardBinding('Shift+ArrowUp', () => move(DIR_UP, isMulti, false), multiMove(KEY_EXTEND));
+  useKeyboardBinding('Shift+ArrowDown', () => move(DIR_DOWN, isMulti, false), multiMove(KEY_EXTEND));
+  useKeyboardBinding('Shift+Home', () => move('home', isMulti, false), multiMove(KEY_EXTEND));
+  useKeyboardBinding('Shift+End', () => move('end', isMulti, false), multiMove(KEY_EXTEND));
+  useKeyboardBinding('Shift+PageUp', () => move('pageUp', isMulti, false), multiMove(KEY_EXTEND));
+  useKeyboardBinding('Shift+PageDown', () => move('pageDown', isMulti, false), multiMove(KEY_EXTEND));
   // Ctrl moves the focus cursor without changing the selection (multi only).
-  useKeyboardBinding('Ctrl+ArrowUp', () => move(DIR_UP, false, isMulti), multi(KEY_CURSOR));
-  useKeyboardBinding('Ctrl+ArrowDown', () => move(DIR_DOWN, false, isMulti), multi(KEY_CURSOR));
+  useKeyboardBinding('Ctrl+ArrowUp', () => move(DIR_UP, false, isMulti), multiMove(KEY_CURSOR));
+  useKeyboardBinding('Ctrl+ArrowDown', () => move(DIR_DOWN, false, isMulti), multiMove(KEY_CURSOR));
   // Space toggles the cursor row - on the grid only: on a button or a checkbox in the table it is
   // that control's. Ctrl+A selects all (multi only).
   useKeyboardBinding('Space', () => { if (cursorIndex < 0 || !onGrid()) { return false; } onToggle(); return true; },
@@ -260,6 +264,17 @@ function visiblePart(body: HTMLElement): { top: number; bottom: number } | null 
     bottom = Math.min(bottom, scrollerTop + scroller.clientHeight);
   }
   return bottom > top ? { top: top - origin, bottom: bottom - origin } : null;
+}
+
+/** Focuses an element of a cell as Tab does, which selects the text of an input. */
+function focusReached(element: HTMLElement, reveal: boolean): void {
+  if (reveal) {
+    element.closest('[data-row][data-col]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+  element.focus({ preventScroll: true });
+  if (element instanceof HTMLInputElement) {
+    element.select();
+  }
 }
 
 interface ColumnState {
@@ -568,6 +583,49 @@ function groupingOf(state: Record<string, unknown>): string[] {
 const SELECT_ON_EDITOR_FOCUS = 'selectOnEditorFocus';
 
 /**
+ * State key (TableViewControl.EDIT_ON_SELECT) telling whether a row is edited by selecting it, so that
+ * Tab at the end of a row selects the next one.
+ */
+const EDIT_ON_SELECT = 'editOnSelect';
+
+/** The element taking the focus in a row that is shown now or will be, see TLTableView. */
+interface PendingFocus {
+  /** The index of the row. */
+  index: number;
+
+  /** The column whose editor takes the focus, absent for the first editor or, with `last`, the last stop. */
+  col?: string;
+
+  last?: boolean;
+
+  /** Whether the server asked for the focus. */
+  requested?: boolean;
+
+  /** Whether the cell taking the focus is scrolled into view. */
+  reveal?: boolean;
+
+  /**
+   * What Tab waits for: `edit` for the row to show its editors after it was selected, `rows` for the server
+   * to send the row. Absent for a focus that Tab did not ask for.
+   */
+  tab?: 'edit' | 'rows';
+
+  /** With `tab: 'edit'`: whether the table shows everything the selection of the row led to. */
+  settled?: boolean;
+}
+
+/** Where Tab goes from the end of a row, see TLTableView. */
+type TabTarget =
+  /** To an element of a row on the page. */
+  | { kind: 'stop'; element: HTMLElement }
+  /** To the editors a row shows once it is selected; without an id, the server has not sent the row. */
+  | { kind: 'edit'; index: number; id?: string }
+  /** On in the rows the server has not sent. */
+  | { kind: 'rows'; index: number }
+  /** Out of the table. */
+  | { kind: 'out' };
+
+/**
  * State key (TableViewControl.ROW_EDIT_KEYS) telling whether Enter and Escape in an editor of a row
  * save the row and discard its changes.
  */
@@ -856,7 +914,12 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
   const rowCount = (state.rowCount as string) ?? '';
   /** How many rows are selected; empty while nothing is or the table selects a single row only. */
   const rowCountSelected = (state.rowCountSelected as string) ?? '';
-  const selectOnEditorFocus = (state[SELECT_ON_EDITOR_FOCUS] as boolean) ?? false;
+  // Where choosing a row replaces the table by what the row shows, neither the keys moving the cursor nor the focus of
+  // an editor choose one.
+  const choiceReplacesTable = useChoiceReplacesSelector();
+  const selectOnEditorFocus = ((state[SELECT_ON_EDITOR_FOCUS] as boolean) ?? false) && !choiceReplacesTable;
+  // Nor does Tab, which goes on in the rows without selecting them there.
+  const editOnSelect = ((state[EDIT_ON_SELECT] as boolean) ?? false) && !choiceReplacesTable;
   const rowEditKeys = (state[ROW_EDIT_KEYS] as boolean) ?? false;
   const transferTargets = (state[TRANSFER_TARGETS] as number | undefined) ?? 0;
 
@@ -931,7 +994,9 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
   // virtual scrolling) rather than the transient row id. With reveal, the cell that takes the focus
   // is brought into view, horizontally as well: Tab-wrap lands on a cell that may lie outside the
   // visible part, whereas a clicked cell is on screen.
-  const pendingFocusRef = React.useRef<{ index: number; col?: string; last?: boolean; requested?: boolean; reveal?: boolean } | null>(null);
+  const pendingFocusRef = React.useRef<PendingFocus | null>(null);
+  // Counts the selections by Tab whose consequences have arrived, for the focus effect to look again.
+  const [settledTabs, tabSettled] = React.useReducer((count: number) => count + 1, 0);
 
   // A focus request of the server becomes the pending focus, answered by the effect below once the
   // row is shown: the server changed the rows on behalf of the user (saved or added a row) and moves
@@ -1757,15 +1822,12 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
   // all its rows does not scroll itself: the scroller around it brings the row into view. Only the
   // vertical position changes: a row is wider than the visible part of a table whose columns do not
   // fit, and the horizontal position stays where the user has scrolled it.
-  const revealCursorRow = React.useCallback(() => {
-    if (cursorIndex < 0) {
-      return;
-    }
+  const revealRow = React.useCallback((index: number) => {
     const el = scrollContainerRef.current;
     if (!el) {
       return;
     }
-    const rowTop = cursorIndex * rowHeight;
+    const rowTop = index * rowHeight;
     const rowBottom = rowTop + rowHeight;
     if (isBoundedBody(el)) {
       if (rowTop < el.scrollTop) {
@@ -1787,7 +1849,12 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
     } else if (top + rowHeight > scroller.clientHeight) {
       scroller.scrollTop += top + rowHeight - scroller.clientHeight;
     }
-  }, [cursorIndex, rowHeight]);
+  }, [rowHeight]);
+  const revealCursorRow = React.useCallback(() => {
+    if (cursorIndex >= 0) {
+      revealRow(cursorIndex);
+    }
+  }, [revealRow, cursorIndex]);
 
   // The table scrolls when the user is at another row, not when their row is at another place - after
   // sorting, say, or when it is displayed again after a filter was removed. A server giving the row the
@@ -1807,6 +1874,84 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
     revealCursorRow();
   }, [revealCursorRow, cursorIndex, cursorId, rowHeight, focusRequestId]);
 
+  // Where Tab goes from the given row on, itself included: rows without anything to stop at are passed.
+  const tabTarget = React.useCallback((from: number, forward: boolean): TabTarget => {
+    const body = scrollContainerRef.current;
+    const step = forward ? 1 : -1;
+    for (let index = from; body && index >= 0 && index < totalRowCount; index += step) {
+      const row = rows.find((r) => r.index === index);
+      if (!row) {
+        // The step from the cursor row is the keyboard's "next row", which the server resolves.
+        return editOnSelect && index === cursorIndex + step && cursorIndex >= 0
+          ? { kind: 'edit', index } : { kind: 'rows', index };
+      }
+      const stops = tabStopsInRow(body, row.id);
+      if (editOnSelect && row.groupCount == null && !row.locked && !editableInRow(body, row.id)) {
+        return { kind: 'edit', index, id: row.id };
+      }
+      if (stops.length > 0) {
+        return { kind: 'stop', element: forward ? stops[0] : stops[stops.length - 1] };
+      }
+    }
+    return { kind: 'out' };
+  }, [rows, totalRowCount, cursorIndex, editOnSelect]);
+
+  // Selects the row whose editors Tab goes to, or brings rows into view that the server has not sent yet, and
+  // leaves the rest to the focus effect below. Answers false for a target reached without waiting, and where
+  // the rows cannot be brought into view.
+  const awaitTabTarget = React.useCallback((target: TabTarget, forward: boolean): boolean => {
+    if (target.kind === 'rows') {
+      revealRow(target.index);
+      const body = scrollContainerRef.current;
+      const part = body && visiblePart(body);
+      const top = target.index * rowHeight;
+      if (!part || top + rowHeight <= part.top || top >= part.bottom) {
+        return false;
+      }
+      pendingFocusRef.current = { index: target.index, last: !forward, reveal: true, tab: 'rows' };
+      return true;
+    }
+    if (target.kind !== 'edit') {
+      return false;
+    }
+    const pending: PendingFocus = { index: target.index, last: !forward, reveal: true, tab: 'edit' };
+    pendingFocusRef.current = pending;
+    const answer = cursorIndex >= 0 && target.index === cursorIndex + (forward ? 1 : -1)
+      ? sendCommand(CMD_MOVE_SELECTION, { direction: forward ? DIR_DOWN : DIR_UP, extend: false, move: false })
+      : sendCommand(CMD_SELECT, { [ARG_ROW_ID]: target.id, ctrlKey: false, shiftKey: false });
+    void answer.then(async (result) => {
+      if (result === undefined || result.success === false) {
+        // The row the focus is in is not left: its input is to be corrected first.
+        if (pendingFocusRef.current === pending) {
+          pendingFocusRef.current = null;
+        }
+        return;
+      }
+      await answeredEventsDelivered();
+      pending.settled = true;
+      tabSettled();
+    });
+    return true;
+  }, [revealRow, rowHeight, cursorIndex, sendCommand]);
+
+  // Moves the focus to where Tab goes from the given row on, when the browser cannot do it any more: the row the
+  // key was pressed in is left already.
+  const continueTab = React.useCallback((from: number, forward: boolean) => {
+    const target = tabTarget(from, forward);
+    if (awaitTabTarget(target, forward)) {
+      return;
+    }
+    if (target.kind === 'stop') {
+      focusReached(target.element, true);
+      return;
+    }
+    const body = scrollContainerRef.current;
+    if (body) {
+      // Backward, a body that scrolls is a stop itself.
+      (!forward && bodyScrollsRef.current ? body : nextFocusable(body, forward))?.focus();
+    }
+  }, [tabTarget, awaitTabTarget]);
+
   // Once a row has re-rendered as editable (selected via cell-click or reached via Tab-wrap), move
   // the caret into the intended cell. Runs on every server state update; a no-op until the target
   // row is both rendered and editable, so it naturally waits out the select round-trip.
@@ -1821,8 +1966,13 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
       return;
     }
     // The row has to be editable first; until then this is a no-op and waits out the select
-    // round-trip. Once it is, the request is answered - successfully or not.
-    if (!editableInRow(body, row.id)) {
+    // round-trip. Once it is, the request is answered - successfully or not. Tab waits only for what
+    // it asked for: a row that stays without editors when it is selected - it is locked by another
+    // user, or a group -, and one that was only to be sent, are left by their stops or passed.
+    const editable = editableInRow(body, row.id);
+    const passing = pending.tab === 'rows'
+      || (!editable && pending.tab === 'edit' && pending.settled === true && cursorIndex === row.index);
+    if (!editable && !passing) {
       return;
     }
     pendingFocusRef.current = null;
@@ -1834,6 +1984,16 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
     if (!pending.requested && active && active !== document.body && !gridRef.current?.contains(active)) {
       return;
     }
+    if (passing) {
+      const forward = !pending.last;
+      const stops = tabStopsInRow(body, row.id);
+      if (pending.tab === 'edit' && stops.length > 0) {
+        focusReached(forward ? stops[0] : stops[stops.length - 1], true);
+      } else {
+        continueTab(pending.tab === 'edit' ? row.index + (forward ? 1 : -1) : row.index, forward);
+      }
+      return;
+    }
     const input = focusTargetInRow(body, row.id, { col: pending.col, last: pending.last });
     if (!input) {
       return;
@@ -1843,22 +2003,21 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
     // columns do not fit. The scroll padding of the body keeps it clear of the frozen and the pinned
     // columns. A clicked cell is on screen: scrolling to it could only move the viewport away from
     // where the user is looking.
-    if (pending.reveal || pending.requested) {
-      input.closest('[data-row][data-col]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-    }
-    input.focus({ preventScroll: true });
-    if (input instanceof HTMLInputElement) {
-      input.select();
-    }
-  }, [rows, selectedRows, focusRequest]);
+    focusReached(input, !!pending.reveal || !!pending.requested);
+  }, [rows, selectedRows, cursorIndex, focusRequest, settledTabs, continueTab]);
 
-  // Tab at a row boundary wraps to the neighbouring row: forward from the last editable cell to the
-  // start of the next row, backward from the first to the end of the previous row. In a single-row-
-  // editing table the neighbour must first be selected to become editable; when it is already
-  // editable (all rows editable) native Tab handles the move and this steps aside. From the cursor
-  // row the step is the keyboard's "next row", resolved on the server, so it reaches a neighbour the
-  // client has not been sent yet; the viewport follows the cursor, and the focus moves once the row
-  // has arrived editable.
+  // The user goes on by something else than what Tab is still on the way to. What is typed after Tab into a row being
+  // selected is meant for that row and stops nothing.
+  const stopTabbing = React.useCallback((e: React.PointerEvent | React.KeyboardEvent) => {
+    const tab = pendingFocusRef.current?.tab;
+    if (tab === 'rows' || (tab === 'edit' && !('key' in e))) {
+      pendingFocusRef.current = null;
+    }
+  }, []);
+
+  // Tab at the end of a row, Shift+Tab at its start. Where the browser finds the next stop - in a row on the page,
+  // or out of the table behind the last row - it moves the focus. The table does it where a row is edited by
+  // selecting it, and where the next row has not been sent yet: the focus follows once the row is there.
   const handleBodyKeyDown = React.useCallback((e: React.KeyboardEvent) => {
     if (rowEditKeys && rowEditKey(e)) {
       // Enter saves the row of the editor, Escape discards its changes - in an editor of a row only,
@@ -1890,40 +2049,22 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
     if (!row) {
       return;
     }
-    const focusables = focusablesIn(rowCells(body, rowId), FOCUSABLE_SELECTOR);
-    const pos = focusables.indexOf(active);
-    if (pos < 0) {
-      return;
-    }
+    const stops = tabStopsInRow(body, rowId);
     const forward = !e.shiftKey;
-    const atRowEnd = forward ? pos === focusables.length - 1 : pos === 0;
-    if (!atRowEnd) {
+    if (active !== (forward ? stops[stops.length - 1] : stops[0])) {
       // Still room to move within the row: let native Tab handle it.
       return;
     }
-    const targetIndex = forward ? row.index + 1 : row.index - 1;
-    if (targetIndex < 0 || targetIndex >= totalRowCount) {
-      return;
-    }
-    const neighbour = rows.find((r) => r.index === targetIndex);
-    if (neighbour && editableInRow(body, neighbour.id)) {
-      // Neighbour already editable (all-rows-editable table): native Tab flows into it.
-      return;
-    }
-    if (row.index === cursorIndex) {
+    const pending = pendingFocusRef.current;
+    if (pending?.tab === 'edit' && !pending.settled) {
+      // A key held down waits for the row it has selected.
       e.preventDefault();
-      pendingFocusRef.current = { index: targetIndex, last: !forward, reveal: true };
-      sendCommand(CMD_MOVE_SELECTION, { direction: forward ? DIR_DOWN : DIR_UP, extend: false, move: false });
       return;
     }
-    // Off the cursor row, the neighbour is named by its id; one not sent yet is left to native Tab.
-    if (!neighbour) {
-      return;
+    if (awaitTabTarget(tabTarget(row.index + (forward ? 1 : -1), forward), forward)) {
+      e.preventDefault();
     }
-    e.preventDefault();
-    pendingFocusRef.current = { index: targetIndex, last: !forward, reveal: true };
-    sendCommand('select', { [ARG_ROW_ID]: neighbour.id, ctrlKey: false, shiftKey: false });
-  }, [rows, totalRowCount, cursorIndex, sendCommand, rowEditKeys]);
+  }, [rows, tabTarget, awaitTabTarget, sendCommand, rowEditKeys]);
 
   const handleCheckboxClick = React.useCallback((row: RowState) => {
     // The box is no stop of its own (tabindex -1): the keyboard stays with the grid, whose cursor
@@ -2672,6 +2813,8 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
         aria-activedescendant={cursorRendered ? rowId(cursorIndex) : undefined}
         tabIndex={0}
         onKeyDown={handleContextKey}
+        onKeyDownCapture={stopTabbing}
+        onPointerDownCapture={stopTabbing}
         {...keepFocus}
       >
       <div className="tl-table__header" ref={headerRef} role="rowgroup" onScroll={handleHeaderScroll}

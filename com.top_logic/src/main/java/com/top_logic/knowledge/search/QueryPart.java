@@ -32,7 +32,7 @@ public abstract class QueryPart {
 	}
 
 	/**
-	 * Polymorphic return type of an {@link Expression} or {@link Function}, the
+	 * Polymorphic return type of an {@link Expression}, the
 	 * polymorphic content type of a {@link SetExpression}. Undefined otherwise.
 	 */
 	public MetaObject getPolymorphicType() {
@@ -80,6 +80,6 @@ public abstract class QueryPart {
 	 *        An argument to the visit.
 	 * @return The result of the visit.
 	 */
-	public abstract <RQ, RE extends RQ,RS extends RQ,RF extends RQ,RO extends RQ,A> RQ visitQuery(QueryVisitor<RQ,RE,RS,RF,RO,A> v, A arg);
+	public abstract <RQ, RE extends RQ,RS extends RQ,RO extends RQ,A> RQ visitQuery(QueryVisitor<RQ,RE,RS,RO,A> v, A arg);
 
 }

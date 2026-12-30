@@ -179,6 +179,35 @@ public class TestSessionScriptFunctions extends BasicTestCase {
 		assertEquals("Von der Verwaltung umbenannt", session.getTitle());
 	}
 
+	/** An administrator deletes a session of any kind that is not theirs, also one without an owner. */
+	public void testAdministratorDeletesAnySession() throws Exception {
+		Person admin = PersonManager.getManager().getRoot();
+		for (SessionKind kind : SessionKind.values()) {
+			for (Person owner : new Person[] { _anna, null }) {
+				AgentSession session = _store.createSession(kind, owner, "Annas Sitzung");
+				advance();
+
+				as(admin, () -> assertTrue(AIScriptFunctions.sessionDelete(session)));
+				advance();
+
+				assertFalse(kind + ", " + owner, session.tValid());
+			}
+		}
+	}
+
+	/** Nobody but an administrator deletes a session without an owner. */
+	public void testSessionWithoutOwnerRefused() throws Exception {
+		AgentSession session = _store.createSession(SessionKind.BACKGROUND, null, "Ohne Eigentümer");
+		advance();
+
+		as(_ben, () -> assertRefused(I18NConstants.ERROR_SESSION_WRITE_DENIED,
+			() -> AIScriptFunctions.sessionDelete(session)));
+		advance();
+
+		assertTrue(session.tValid());
+		_store.deleteSession(session);
+	}
+
 	/** A run still in progress is asked to stop, one that ended is not. */
 	public void testALiveRunIsAskedToStop() throws Exception {
 		AgentSession session = _store.createSession(SessionKind.CHAT, _anna, "Läuft noch");

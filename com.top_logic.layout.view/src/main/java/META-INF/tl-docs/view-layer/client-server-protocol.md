@@ -50,7 +50,7 @@ one task, so that React renders what they change once.
 | `ContentReplacement`, `ElementReplacement`, `PropertyUpdate`, `CssClassUpdate`, `FragmentInsertion`, `RangeReplacement`, `JSSnipplet`, `FunctionCall` | DOM updates of classic (non-React) controls in the same window, see below |
 | `RouteChangeEvent`, `RouteResumeEvent` | updates the address bar, resumes a history move refused over unsaved changes |
 | `PageNavigationEvent` | leaves the page: reload it, or load another address (login, logout) |
-| `WindowOpenEvent`, `WindowCloseEvent`, `WindowFocusEvent` | manage windows the application opened |
+| `WindowOpenEvent`, `WindowCloseEvent`, `WindowFocusEvent` | manage windows the application opened, through the window that opened them. Asked to focus a window the user has closed without the server knowing yet, the opener opens it again and tells the server with the command `windowReopened`, so that the content is built anew |
 | `DownloadEvent` | fetches a file a command prepared (`react-api/download`) |
 | `OpenUrlEvent` | opens an address a command computed, in a window of its own or by leaving the page (`SSEUpdateQueue.openUrl`); a window the browser refuses is reported back with the command `openUrlRefused` and offered as a link (`SSEUpdateQueue.offerRefusedUrl`) |
 | `CopyTextEvent` | copies a text a command computed to the clipboard (`SSEUpdateQueue.copyText`); the client reports the outcome with the command `copyTextOutcome` (a success only if it is to be confirmed), and the server confirms a success with a notice and offers a text the browser refused to copy in a dialog with a copy button (`SSEUpdateQueue.handleCopyOutcome`) |

@@ -13,6 +13,24 @@ import { closesWithOpener } from './page-leave';
 /** Registry of windows opened from this page. */
 const openWindows: Map<string, Window> = new Map();
 
+/**
+ * The number of the last request to focus a window this page has handled, by window ID (see
+ * {@link WindowFocusEventData.focusCount}).
+ */
+const handledFocus: Map<string, number> = new Map();
+
+/**
+ * Command name for telling the server that a closed window was opened again. Must match
+ * {@code ReactServlet#CMD_WINDOW_REOPENED}.
+ */
+export const CMD_WINDOW_REOPENED = 'windowReopened';
+
+/**
+ * Argument of the report of a closed window: the number of the last request to focus it this page
+ * has handled. Must match {@code ReactServlet#ARG_FOCUS_COUNT}.
+ */
+export const ARG_FOCUS_COUNT = 'focusCount';
+
 /** Interval ID for polling closed windows. */
 let pollIntervalId: ReturnType<typeof setInterval> | null = null;
 
@@ -26,8 +44,8 @@ function getPageLoad(): string | undefined {
   return document.body.dataset.pageLoad;
 }
 
-/** Convert WindowOpenEvent options to window.open() features string. */
-function buildFeatureString(event: WindowOpenEventData): string {
+/** Convert the display options of an event to a window.open() features string. */
+function buildFeatureString(event: WindowFeatures): string {
   const parts: string[] = [];
   if (event.width > 0) parts.push(`width=${event.width}`);
   if (event.height > 0) parts.push(`height=${event.height}`);
@@ -41,8 +59,8 @@ function ensurePolling(): void {
   pollIntervalId = setInterval(() => {
     for (const [windowId, ref] of openWindows) {
       if (ref.closed) {
-        openWindows.delete(windowId);
         notifyWindowClosed(windowId);
+        forgetWindow(windowId);
       }
     }
     if (openWindows.size === 0 && pollIntervalId !== null) {
@@ -52,8 +70,16 @@ function ensurePolling(): void {
   }, 2000);
 }
 
+/** Forgets a window that is closed. */
+function forgetWindow(windowId: string): void {
+  openWindows.delete(windowId);
+  handledFocus.delete(windowId);
+}
+
 /**
- * Notify server that a window was closed by the user. Best-effort: transport failures are only
+ * Notify server that a window was closed by the user. The report names the last request to focus the
+ * window this page has handled: with a later one on its way, the window is about to be opened again,
+ * and the server keeps it. Best-effort: transport failures are only
  * logged; the server cleans up via heartbeat timeout if the notification is lost.
  */
 function notifyWindowClosed(windowId: string): void {
@@ -63,18 +89,22 @@ function notifyWindowClosed(windowId: string): void {
     controlId: '',
     command: 'windowClosed',
     windowName: myWindowId,
-    arguments: { windowId },
+    arguments: { windowId, [ARG_FOCUS_COUNT]: handledFocus.get(windowId) ?? 0 },
   }, BACKGROUND_COMMAND);
 }
 
 // Data types matching msgbuf-generated event shapes.
-export interface WindowOpenEventData {
-  targetWindowId: string;
-  windowId: string;
+/** How the browser displays a window it opens. */
+interface WindowFeatures {
   width: number;
   height: number;
-  title: string;
   resizable: boolean;
+}
+
+export interface WindowOpenEventData extends WindowFeatures {
+  targetWindowId: string;
+  windowId: string;
+  title: string;
 }
 
 export interface WindowCloseEventData {
@@ -82,9 +112,11 @@ export interface WindowCloseEventData {
   windowId: string;
 }
 
-export interface WindowFocusEventData {
+export interface WindowFocusEventData extends WindowFeatures {
   targetWindowId: string;
   windowId: string;
+  /** The number of this request among those to focus the window. */
+  focusCount: number;
 }
 
 export interface WindowTitleEventData {
@@ -117,55 +149,78 @@ export function handleWindowOpen(event: WindowOpenEventData): void {
   }
 }
 
-/**
- * The handle to a window this page opened, also one a previous load of this page opened: the
- * browser finds a window by its name, which is the window ID. Only a window that is still open
- * is answered; asking the browser for one that is gone would open an empty one, which is closed
- * again.
- */
-function windowRef(windowId: string): Window | undefined {
-  const known = openWindows.get(windowId);
-  if (known && !known.closed) {
-    return known;
-  }
-  openWindows.delete(windowId);
-  // Opening an empty address under the name of an open window answers that window and leaves its
-  // page alone. Without a click of the user the browser may refuse.
-  const found = window.open('', windowId);
-  if (!found) {
-    return undefined;
-  }
-  let empty: boolean;
-  try {
-    empty = found.location.href === 'about:blank';
-  } catch {
-    // A page of another origin: not a window of the application.
-    empty = true;
-  }
-  if (empty) {
-    found.close();
-    return undefined;
-  }
-  openWindows.set(windowId, found);
-  ensurePolling();
-  return found;
-}
-
 /** Handle a WindowCloseEvent from SSE. */
 export function handleWindowClose(event: WindowCloseEventData): void {
-  const ref = windowRef(event.windowId);
-  if (ref) {
-    ref.close();
-  }
-  openWindows.delete(event.windowId);
+  // The browser finds a window by its name, which is the window ID, also one a previous load of this
+  // page opened. One that is gone answers an empty window, which is closed again.
+  const ref = openWindows.get(event.windowId) ?? window.open('', event.windowId);
+  ref?.close();
+  forgetWindow(event.windowId);
 }
 
-/** Handle a WindowFocusEvent from SSE. */
+/**
+ * Handle a WindowFocusEvent from SSE: brings the window to the front, or opens it again if it is
+ * closed.
+ *
+ * The server asks for the focus of a window it takes to be open. The user may have closed it without
+ * the server knowing yet: the poll has not found it closed, or this page was loaded again since it
+ * opened the window and does not poll it. A window that is reloading is open.
+ */
 export function handleWindowFocus(event: WindowFocusEventData): void {
-  const ref = windowRef(event.windowId);
-  if (ref) {
-    ref.focus();
+  const { windowId } = event;
+  handledFocus.set(windowId, event.focusCount);
+
+  const known = openWindows.get(windowId);
+  if (known && !known.closed) {
+    known.focus();
+    return;
   }
+
+  // Opening an empty address under the name of an open window answers that window and leaves its page
+  // and its size alone; for a closed one the browser opens an empty window. It is asked only once,
+  // because it opens no more than one window for a click of the user.
+  const ref = window.open('', windowId, buildFeatureString(event));
+  if (!ref) {
+    forgetWindow(windowId);
+    notifyWindowBlocked(windowId);
+    return;
+  }
+  openWindows.set(windowId, ref);
+  ensurePolling();
+  if (showsApplication(ref)) {
+    ref.focus();
+  } else {
+    void loadReopened(windowId, ref);
+  }
+}
+
+/** Whether the given window shows a page of the application, not an empty or a foreign one. */
+function showsApplication(ref: Window): boolean {
+  try {
+    return ref.location.href !== 'about:blank';
+  } catch {
+    // A page of another origin.
+    return false;
+  }
+}
+
+/**
+ * Loads the page of a window opened again into the empty window, once the server has learned that the
+ * window starts anew. A window the server does not know any more is closed.
+ */
+async function loadReopened(windowId: string, ref: Window): Promise<void> {
+  const answer = await enqueueCommand(`${getContextPath()}/react-api/command`, {
+    controlId: '',
+    command: CMD_WINDOW_REOPENED,
+    windowName: getWindowName(),
+    arguments: { windowId },
+  }, BACKGROUND_COMMAND);
+  if (answer === undefined) {
+    ref.close();
+    forgetWindow(windowId);
+    return;
+  }
+  ref.location.replace(windowUrl(windowId));
 }
 
 /** Handle a WindowTitleEvent from SSE: the window shows a new title. */

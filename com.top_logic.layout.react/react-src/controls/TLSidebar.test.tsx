@@ -168,7 +168,9 @@ describe('the focus', () => {
     const content = document.querySelector<HTMLElement>('.tl-sidebar__content')!;
     expect(document.activeElement).toBe(content);
 
+    // A later press on its background does not focus it.
     act(() => content.blur());
+    act(() => { content.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); });
     expect(content.hasAttribute('tabindex')).toBe(false);
   });
 });

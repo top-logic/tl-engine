@@ -182,6 +182,9 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 	 */
 	private volatile boolean _attached;
 
+	/** See {@link #isDisplayPending()}. */
+	private boolean _displayPending;
+
 	/**
 	 * Whether this control has been disposed via {@link #cleanupTree()}.
 	 *
@@ -756,7 +759,7 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 
 	/**
 	 * The names of commands this control handles that are UI chrome rather than meaningful agent
-	 * actions (e.g. {@code toggleCollapse}, {@code reportDisplayClass}), and which the headless
+	 * actions (e.g. {@code toggleCollapse}), and which the headless
 	 * projection omits from a node's advertised actions.
 	 *
 	 * <p>
@@ -1681,14 +1684,12 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 	 * </p>
 	 *
 	 * <p>
-	 * A control the client has already unmounted is not attached again; a trailing render of a
-	 * disposed control must not resurrect its listeners.
+	 * A trailing render of a {@link #isDisposed() disposed} control does not resurrect its listeners:
+	 * attaching it does nothing.
 	 * </p>
 	 */
 	private void attachOnRender() {
-		if (!_disposed) {
-			attach();
-		}
+		attach();
 	}
 
 	/**
@@ -1708,12 +1709,18 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 	 * rendered (see {@link #attachOnRender()}); an explicit call is needed only to attach a control
 	 * that becomes displayed without being rendered again.
 	 * </p>
+	 *
+	 * <p>
+	 * A {@link #isDisposed() disposed} control is not attached: the call is a no-op as well, so that a
+	 * container may attach children one of which was disposed in the meantime.
+	 * </p>
 	 */
 	public final void attach() {
-		if (_attached) {
+		if (_attached || _disposed) {
 			return;
 		}
 		_attached = true;
+		_displayPending = true;
 		SSEUpdateQueue queue = _sseQueue;
 		if (queue != null) {
 			queue.registerControl(this);
@@ -1722,6 +1729,12 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 		for (Runnable l : _attachListeners) {
 			l.run();
 		}
+		if (!_attached) {
+			// A listener took this control from the display.
+			return;
+		}
+		_displayPending = false;
+		beforeContentDisplayed();
 		propagateAttach();
 	}
 
@@ -1744,6 +1757,7 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 		if (!_attached) {
 			return;
 		}
+		_displayPending = true;
 		propagateDetach();
 		_attached = false;
 		onDetach();
@@ -1834,6 +1848,44 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 	 */
 	public final Object anchoredValue(String key) {
 		return _anchoredValues == null ? null : _anchoredValues.get(key);
+	}
+
+	/**
+	 * Whether this control waits for its next display: it has been displayed, but its page is covered
+	 * by another one, or it is just being {@link #attach() attached} and the channels of its view may
+	 * not have their current values yet.
+	 *
+	 * <p>
+	 * What a control builds in this state is built over outdated values, and in vain if it is not
+	 * displayed again before the next change. A control choosing its content by a changing value
+	 * therefore builds nothing while this holds, and checks what it needs in
+	 * {@link #beforeContentDisplayed()}.
+	 * </p>
+	 *
+	 * <p>
+	 * A control that has not been displayed at all does not wait: whoever reveals an object in a page
+	 * that is not rendered yet finds the content showing it.
+	 * </p>
+	 */
+	protected final boolean isDisplayPending() {
+		return _displayPending;
+	}
+
+	/**
+	 * Hook for subclasses to bring their content up to date each time this control is displayed,
+	 * before the content is attached.
+	 *
+	 * <p>
+	 * Called after {@link #onAttach()} and all {@link #addAttachListener(Runnable) attach listeners},
+	 * and before {@link #propagateAttach()}. Only then, the channels of the view have their current
+	 * values: where this control is the outermost one of a view, they get them in attach listeners of
+	 * this control.
+	 * </p>
+	 *
+	 * @see #isDisplayPending()
+	 */
+	protected void beforeContentDisplayed() {
+		// Nothing to update by default.
 	}
 
 	/**

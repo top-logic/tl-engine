@@ -1093,6 +1093,192 @@ public class TestAdaptiveDetailElement extends BasicTestCase {
 	}
 
 	/**
+	 * Tests that a page that is not displayed keeps its presentation when the width changes and has its
+	 * former value again when the page is displayed.
+	 */
+	public void testCoveredKeepsPresentationForFormerWidth() throws Exception {
+		for (DetailDisplay display : DetailDisplay.values()) {
+			Coverable page = new Coverable(display, DisplayClass.REGULAR);
+			page._selection.set("a");
+			Class<? extends ReactControl> type =
+				display == DetailDisplay.DRAWER ? ReactDrawerControl.class : ReactSplitPanelControl.class;
+			ReactControl presentation = find(page._control, type);
+
+			page._control.detach();
+			setDisplayClass(DisplayClass.COMPACT);
+			setDisplayClass(DisplayClass.REGULAR);
+			page._control.attach();
+
+			assertSame(presentation, find(page._control, type));
+			assertFalse(presentation.isDisposed());
+			assertEquals(1, page._built.size());
+			page._control.cleanupTree();
+		}
+	}
+
+	/**
+	 * Tests that a page built but not displayed yet takes its presentation for a changed width when it
+	 * is displayed for the first time.
+	 */
+	public void testWidthChangesBeforeFirstDisplay() throws Exception {
+		Coverable page = new Coverable(DetailDisplay.SPLIT, DisplayClass.REGULAR, false);
+		setDisplayClass(DisplayClass.COMPACT);
+		assertNotNull(find(page._control, ReactSplitPanelControl.class));
+
+		page._control.attach();
+		assertNull(findOrNull(page._control, ReactSplitPanelControl.class));
+		assertSame(page._list, page._control.visibleChildren().get(0));
+		page._control.cleanupTree();
+	}
+
+	/**
+	 * Tests that an object selected in a narrow window while the page is not displayed gets its detail
+	 * when the page is displayed again: once, and with the current value of a channel observing the
+	 * model.
+	 */
+	public void testSelectionWhileCovered() throws Exception {
+		Coverable page = new Coverable(DetailDisplay.SPLIT, DisplayClass.COMPACT);
+		page._control.detach();
+		page._stored = "new";
+		page._selection.set("a");
+		assertEquals("Nothing is built while the page is covered.", List.of(), page._built);
+
+		page._control.attach();
+		assertEquals(List.of("new"), page._built);
+		assertFalse(page._control.visibleChildren().contains(page._list));
+		page._control.cleanupTree();
+	}
+
+	/**
+	 * Tests that a selection dropped in a narrow window while the page is not displayed shows the list
+	 * when the page is displayed again.
+	 */
+	public void testSelectionDroppedWhileCovered() throws Exception {
+		Coverable page = new Coverable(DetailDisplay.SPLIT, DisplayClass.COMPACT);
+		page._selection.set("a");
+		ReactControl detail = page._control.visibleChildren().get(0);
+
+		page._control.detach();
+		page._selection.set(null);
+		page._control.attach();
+
+		assertSame(page._list, page._control.visibleChildren().get(0));
+		assertTrue(detail.isDisposed());
+		page._control.cleanupTree();
+	}
+
+	/**
+	 * Tests that a detail disposed while its page is being displayed again - the list drops the
+	 * selection on being attached - does not come back.
+	 */
+	public void testSelectionDroppedWhileDisplayedAgain() throws Exception {
+		Coverable page = new Coverable(DetailDisplay.SPLIT, DisplayClass.COMPACT);
+		page._selection.set("a");
+		ReactControl detail = page._control.visibleChildren().get(0);
+
+		page._control.detach();
+		// Runs only now, since a list that is displayed already tells a listener at once.
+		page._list.addAttachListener(() -> page._selection.set(null));
+		page._control.attach();
+
+		assertSame(page._list, page._control.visibleChildren().get(0));
+		assertTrue(detail.isDisposed());
+		assertFalse("A disposed detail is not displayed again.", detail.isAttached());
+		assertTrue(page._list.isAttached());
+		page._control.cleanupTree();
+	}
+
+	/**
+	 * Tests that the detail of an object that a channel selects at the moment the page is displayed is
+	 * built after all channels of the view have their current value.
+	 */
+	public void testSelectionByObservingChannel() throws Exception {
+		Object[] selected = { null };
+		DerivedViewChannel selection = new DerivedViewChannel("selection");
+		selection.bind(List.of(), values -> selected[0]);
+		Coverable page = new Coverable(DetailDisplay.SPLIT, DisplayClass.COMPACT, selection);
+		page._control.attach();
+
+		page._control.detach();
+		selected[0] = "a";
+		page._stored = "new";
+		page._control.attach();
+
+		assertEquals(List.of("new"), page._built);
+		page._control.cleanupTree();
+	}
+
+	/**
+	 * Tests that an open drawer follows a selection changed while the page is not displayed.
+	 */
+	public void testDrawerFollowsSelectionWhileCovered() throws Exception {
+		Coverable page = new Coverable(DetailDisplay.DRAWER, DisplayClass.REGULAR);
+		page._selection.set("a");
+		ReactDrawerControl drawer = find(page._control, ReactDrawerControl.class);
+		assertTrue(drawer.isOpen());
+
+		page._control.detach();
+		page._selection.set(null);
+		page._control.attach();
+		assertSame(drawer, find(page._control, ReactDrawerControl.class));
+		assertFalse(drawer.isOpen());
+
+		page._control.detach();
+		page._selection.set("b");
+		page._control.attach();
+		assertTrue(drawer.isOpen());
+		page._control.cleanupTree();
+	}
+
+	/**
+	 * A view whose content is an element with a list and a detail reading a channel that observes the
+	 * model.
+	 */
+	private final class Coverable {
+
+		/** What the observing channel computes its value from. */
+		Object _stored = "old";
+
+		final ViewChannel _selection;
+
+		/** The value of the observing channel at each build of the detail. */
+		final List<Object> _built = new ArrayList<>();
+
+		ReactControl _list;
+
+		final ReactAdaptiveDetailControl _control;
+
+		/** A displayed page. */
+		Coverable(DetailDisplay display, DisplayClass displayClass) throws Exception {
+			this(display, displayClass, true);
+		}
+
+		Coverable(DetailDisplay display, DisplayClass displayClass, boolean displayed) throws Exception {
+			this(display, displayClass, new DefaultViewChannel("selection"));
+			if (displayed) {
+				_control.attach();
+			}
+		}
+
+		/** A page that is not displayed yet. */
+		Coverable(DetailDisplay display, DisplayClass displayClass, ViewChannel selection) throws Exception {
+			setDisplayClass(displayClass);
+			_selection = selection;
+			DerivedViewChannel rows = new DerivedViewChannel("rows");
+			rows.bind(List.of(), values -> _stored);
+			UIElement list = context -> _list = new ReactTextControl(context, "List");
+			UIElement detail = context -> {
+				_built.add(rows.get());
+				return new ReactTextControl(context, "Detail");
+			};
+			ChildConstraint half = ChildConstraint.percent(50);
+			_control = new ReactAdaptiveDetailControl(_context, (AdaptiveDetailElement) content(BAR_VIEW),
+				List.of(list), List.of(detail), selection, List.of(), false, null, null, display, 400, half, half);
+			ObservingChannels.observeWhileDisplayed(_control, List.of(selection, rows), _context);
+		}
+	}
+
+	/**
 	 * Tests that an empty set of selected objects shows the list, as no selection does.
 	 */
 	public void testEmptySetIsNoSelection() throws Exception {

@@ -49,11 +49,7 @@ public class TestExpressionCopy extends TestCase implements KnowledgeBaseTestSce
 							allOf(C_NAME), matches("*", attribute(A_NAME, A1_NAME))),
 						none())), 
 				setLiteralOfEntries("a1", "a2", "a3"),
-				partition(allOf(B_NAME), tuple(attribute(A_NAME, A1_NAME), flex(MOPrimitive.LONG, "f1")),
-					max(attribute(A_NAME, A2_NAME))),
-				partition(allOf(B_NAME), attribute(A_NAME, A2_NAME), min(attribute(A_NAME, A2_NAME))),
-				partition(allOf(B_NAME), attribute(A_NAME, A2_NAME), count()),
-				partition(allOf(B_NAME), attribute(A_NAME, A2_NAME), sum(attribute(B_NAME, B1_NAME)))
+				map(allOf(B_NAME), tuple(attribute(A_NAME, A1_NAME), flex(MOPrimitive.LONG, "f1")))
 			);
 		
 		SetExpression result = ExpressionCopy.copy(language);

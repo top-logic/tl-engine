@@ -1,6 +1,6 @@
 import { React, focusIfLost, focusIfLostAfterUpdate, isOperable, useNotedFocus } from 'tl-react-bridge';
 
-const { useEffect, useRef } = React;
+const { useCallback, useEffect, useRef } = React;
 
 /**
  * Handler for a press on the commands in a bar that has other elements as well - the link back, the
@@ -25,31 +25,53 @@ export function focusPressedInBar(event: React.MouseEvent<HTMLElement>): void {
  *
  * <p>Whoever else moves the focus wins: the hand-over runs after the updates arriving together have
  * rendered, and only takes a focus that has no other place. While a modal surface is open it waits (see
- * {@link focusIfLostAfterUpdate}). A container that is gone itself takes nothing.</p>
+ * {@link focusIfLost}). A container that is gone itself takes nothing; `around` then names who does.</p>
  *
  * @param controlId The control the container belongs to.
  * @param containerRef The container, whose own focus is not kept.
  * @param target The element taking the focus, `null` for none.
+ * @param around Finds the element taking the focus when the container is gone as well. Asked with the element that gets
+ *        the focus, while it is on the page.
  * @returns The handlers for the container.
  */
 export function useKeepFocus(
-  controlId: string, containerRef: React.RefObject<HTMLElement | null>, target: () => HTMLElement | null) {
-  const { notedRef, onFocus, onBlur } = useNotedFocus(controlId, containerRef);
+  controlId: string, containerRef: React.RefObject<HTMLElement | null>, target: () => HTMLElement | null,
+  around?: (focused: HTMLElement) => () => HTMLElement | null) {
+  const { notedRef, onFocus: noteFocus, onBlur } = useNotedFocus(controlId, containerRef);
   const targetRef = useRef(target);
   targetRef.current = target;
+
+  const aroundRef = useRef<(() => HTMLElement | null) | null>(null);
+  const onFocus = useCallback((e: React.FocusEvent) => {
+    noteFocus(e);
+    const focused = notedRef.current?.element;
+    if (focused === e.target) {
+      aroundRef.current = around?.(focused) ?? null;
+    }
+  }, [noteFocus, notedRef, around]);
+
+  /** Hands the focus on when the container is gone. */
+  const leave = useCallback(() => {
+    const isNoted = notedRef.current !== null;
+    notedRef.current = null;
+    if (isNoted && aroundRef.current) focusIfLostAfterUpdate(aroundRef.current);
+  }, [notedRef]);
 
   // After each render, since a command changes with the state of its own, which the container follows.
   useEffect(() => {
     const focused = notedRef.current;
     if (!focused) return;
     if (!containerRef.current || focused.controlId !== controlId) {
-      notedRef.current = null;
+      leave();
       return;
     }
     if (isOperable(focused.element)) return;
 
     return focusIfLostAfterUpdate(() => targetRef.current(), active => active === focused.element);
   });
+
+  // The control leaves the page while what is around it stays.
+  useEffect(() => leave, [leave]);
 
   return { onFocus, onBlur };
 }

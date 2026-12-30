@@ -301,7 +301,8 @@ public class LiveExecutability {
 	 *
 	 * <p>
 	 * Idempotent: attaching again while attached changes nothing. Attaching after a
-	 * {@link #detach()} runs the change callback once, since the objects may have changed unseen.
+	 * {@link #detach()}, or after objects were stored since this instance was created, runs the
+	 * change callback once, since the objects may have changed unseen.
 	 * The state is not evaluated here: the caller reads {@link #getState()} when it needs it.
 	 * </p>
 	 *

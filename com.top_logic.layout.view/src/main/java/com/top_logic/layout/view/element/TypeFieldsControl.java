@@ -69,6 +69,12 @@ public class TypeFieldsControl extends ReactContentSwapControl implements FormMo
 		update();
 	}
 
+	@Override
+	protected void beforeContentDisplayed() {
+		super.beforeContentDisplayed();
+		update();
+	}
+
 	private void update() {
 		if (isDisposed()) {
 			return;
@@ -77,6 +83,10 @@ public class TypeFieldsControl extends ReactContentSwapControl implements FormMo
 		TLStructuredType type = object == null ? null : object.tType();
 		if (hasContent() && type == _shownType) {
 			// The content of the same type shows the new object by itself.
+			return;
+		}
+		if (isDisplayPending()) {
+			dropContent();
 			return;
 		}
 		_shownType = type;

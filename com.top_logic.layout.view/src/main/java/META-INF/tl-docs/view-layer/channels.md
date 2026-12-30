@@ -1,5 +1,5 @@
 ---
-description: Read before declaring or connecting channels in a .view.xml - <channels> with <channel> (optionally declaring the class of its values with type for the access check of commands on an empty channel, optionally initialized from other channels with inputs, init, observed-types, and remembered per user with personalize, personalization-key), <derived-channel> (inputs, expr, reverse, observed-types), inputs naming channels declared later and channels reading each other in a cycle that comes to rest (a channel emptied when a channel depending on it changes), how channel scripts see their inputs as named variables (`as`, no lambda header), the overview of which variables every script of the view layer sees and which attribute renames them (row, node, element, column, value, entry, step, objects, target, result, job, …) and <source-channel> (a ChannelSource pushing values from a bus listener, queue or timer, and a source that keeps recording while its view is hidden, bound to the window's sub-session), how elements read and write channels, how a <view-ref> or <open-dialog> shares channels with the view it embeds through <bind channel to> (a bound channel must be declared by the referenced view, otherwise the placeholder of a view that cannot be loaded is shown), how <open-window> writes values computed in the opener into channels of the window's view (<channel-values>, <channel-value channel value>), also into an open singleton window, how the application shell declares window channels with <app-shell><window-channels> that every view of the browser window references as window:name (inputs, <write-channel>, <bind to>), and how a page, also a tile-stack frame that no <bind> reaches, writes the object it shows into a channel while it is on screen with <feed-channel channel inputs> (WindowChannels.channel(name) from Java), and <dynamic-view> embedding a view configuration stored in a model attribute of the datatype tl.view:ViewDefinition, edited with <open-view-designer> and written by a script with viewParse.
+description: Read before declaring or connecting channels in a .view.xml - <channels> with <channel> (optionally declaring the class of its values with type for the access check of commands on an empty channel, optionally initialized from other channels with inputs, init, observed-types, and remembered per user with personalize, personalization-key), <derived-channel> (inputs, expr, reverse, observed-types), inputs naming channels declared later and channels reading each other in a cycle that comes to rest (a channel emptied when a channel depending on it changes), how channel scripts see their inputs as named variables (`as`, no lambda header), the overview of which variables every script of the view layer sees and which attribute renames them (row, node, element, column, value, entry, step, objects, target, result, job, …) and <source-channel> (a ChannelSource pushing values from a bus listener, queue or timer, and a source that keeps recording while its view is hidden, bound to the window's sub-session), <display-class-channel> (whether the window is compact or regular, for a script), how elements read and write channels, how a <view-ref> or <open-dialog> shares channels with the view it embeds through <bind channel to> (a bound channel must be declared by the referenced view, otherwise the placeholder of a view that cannot be loaded is shown), how <open-window> writes values computed in the opener into channels of the window's view (<channel-values>, <channel-value channel value>), also into an open singleton window, how the application shell declares window channels with <app-shell><window-channels> that every view of the browser window references as window:name (inputs, <write-channel>, <bind to>), and how a page, also a tile-stack frame that no <bind> reaches, writes the object it shows into a channel while it is on screen with <feed-channel channel inputs> (WindowChannels.channel(name) from Java), and <dynamic-view> embedding a view configuration stored in a model attribute of the datatype tl.view:ViewDefinition, edited with <open-view-designer> and written by a script with viewParse.
 order: 15
 ---
 
@@ -9,11 +9,12 @@ A channel is a named value of one view instance. Elements read the object they d
 
 ## Declaring channels: `<channels>`
 
-The channels of a view are declared in the `<channels>` section of its `<view>` element (`ViewElement.Config.getChannels()`). Every name is unique within the view. Three kinds exist:
+The channels of a view are declared in the `<channels>` section of its `<view>` element (`ViewElement.Config.getChannels()`). Every name is unique within the view. Four kinds exist:
 
 - **`<channel name="…"/>`** (`ValueChannelConfig`) is a writable value. It starts empty and holds whatever an element or an action writes into it last. With an `init` function it is filled from other channels instead, see [below](#a-writable-channel-initialized-from-other-channels-init).
 - **`<derived-channel name="…" inputs="…" expr="…"/>`** (`DerivedChannelConfig`) computes its value from other channels with a TL-Script expression. The values of the `inputs` channels are variables of `expr`, named after their channels: with `inputs="a, b"` the expression reads `$a` and `$b`, without declaring them (see [named inputs](#named-inputs-variables-instead-of-parameters)). The value is computed when the view is built and computed again whenever one of the inputs takes a new value; listeners are told only when the result differs from the previous one. A derived channel is read-only: an element writing it fails (`UnsupportedOperationException`) unless the channel has a `reverse` function (below).
 - **`<source-channel name="…"><source class="…"/></source-channel>`** (`SourceChannelConfig`) is a writable value that additionally receives what a server-side source publishes, see [below](#channels-fed-by-a-server-side-source-source-channel).
+- **`<display-class-channel name="…"/>`** (`DisplayClassChannelConfig`) holds the display class of the browser window, `"compact"` or `"regular"`, and is read-only, see [below](#the-display-class-of-the-window-display-class-channel).
 
 ```xml
 <channels>
@@ -188,7 +189,7 @@ A `<channel>` with `personalize="true"` remembers the value last written into it
 
 ### Declaring the class of the values: `type`
 
-Every channel kind - `<channel>`, `<derived-channel>`, `<source-channel>` - may declare the model class of its values (`ChannelConfig#getType()`):
+Every channel kind - `<channel>`, `<derived-channel>`, `<source-channel>`, `<display-class-channel>` - may declare the model class of its values (`ChannelConfig#getType()`):
 
 ```xml
 <channel name="project" type="tl.demo.projectManagement:ProjectScope"/>
@@ -255,6 +256,27 @@ Polling the `ReactWindowRegistry` for the window is not needed.
 Java code that has a `ViewContext` and a channel at hand - an action starting background work, an element of its own - does not need a declared source: a `ChannelPublisher` created on a request thread delivers values into the channel from any thread with the same threading, throttling and conflation; `close()` ends it.
 
 Demo: `com.top_logic.demo.react/src/main/webapp/WEB-INF/views/demo/live-channel-demo.view.xml` with the source `com.top_logic.demo.react.channel.DemoTickerSource`.
+
+## The display class of the window: `<display-class-channel>`
+
+A value may depend on whether the window is narrow or wide ([the display classes](doc:view-layer/mobile#the-display-classes)). A `<display-class-channel>` (`DisplayClassChannelConfig`) holds the class as a text, `"compact"` or `"regular"` - the names of the two contents of `<display-switch>` -, and a script compares it with one of these words. The help window marks the entry of its start page in a wide window only, where that page is shown beside the tree without being chosen:
+
+```xml
+<channels>
+	<channel name="doc"/>
+	<display-class-channel name="display"/>
+	<derived-channel name="marked"
+		expr="$doc == null &amp;&amp; $display == &quot;regular&quot; ? docsHelpRoot() : $doc"
+		inputs="doc, display"
+		reverse="$value"
+	/>
+</channels>
+```
+
+- **The value is right on the first display**, and changes when the window crosses the breakpoint. The channel follows the window while the view declaring it is displayed, like a derived channel, and catches up when the view is displayed again.
+- **It is read-only:** an element writing it fails (`UnsupportedOperationException`).
+- **It names the window its view is shown in.** Declare the channel in the view that needs it: a dialog and a view embedded with `<view-ref>` have the class of the window around them, and a view embedded in a panel that the user moved into a window of its own has the class of that window. A channel of the page around such a panel keeps naming the window of the page.
+- **It rebuilds nothing.** The content reading a value computed from it stays the same control and keeps its state. For content arranged differently per class, use [`<display-switch>`](doc:view-layer/navigation#different-arrangements-per-display-class-display-switch).
 
 ## How elements use channels
 
@@ -353,7 +375,7 @@ A view can also be data: the datatype `tl.view:ViewDefinition` (module `tl.view`
 </dynamic-view>
 ```
 
-The expression is evaluated again on a new input value and on a change of an input object (an expression reaching beyond the input objects names the types it reads in `observed-types`). The embedded view is replaced only by a configuration that differs by value - an attribute parses its stored view on every read, so an edit of another attribute of the object keeps the embedded view and its state; the replaced one is disposed at once, so that the channel notification in progress does not reach it anymore. While the expression yields `null`, the element is hidden. A configuration that cannot be instantiated renders the error placeholder of `<view-ref>`.
+The expression is evaluated again on a new input value and on a change of an input object (an expression reaching beyond the input objects names the types it reads in `observed-types`). The embedded view is replaced only by a configuration that differs by value - an attribute parses its stored view on every read, so an edit of another attribute of the object keeps the embedded view and its state; the replaced one is disposed at once, so that the channel notification in progress does not reach it anymore. While another page is in front, no view is built; the one needed is built when the page is displayed again (see [`<visible-if>`](doc:view-layer/layout#content-shown-under-one-condition-visible-if)). While the expression yields `null`, the element is hidden. A configuration that cannot be instantiated renders the error placeholder of `<view-ref>`.
 
 A script stores a view in such an attribute with the TL-Script function `viewParse(xml)`
 (`ViewFunctions`), which reads the XML text of a view - written like a `.view.xml` file with the root
@@ -394,7 +416,7 @@ A `<bind>` connects a view with the view directly around it. A channel of the ap
 
 For this, the application shell declares **window channels**, and every view of the browser window references them with the prefix `window:`:
 
-- `<app-shell><window-channels>` (`AppShellElement.Config#getWindowChannels`) declares them, with the same `<channel>`, `<derived-channel>` and `<source-channel>` entries as the `<channels>` of a view - name, `type`, `init`, `inputs`. The view containing the shell creates them together with its own `<channels>` and registers them in the window before it binds any channel: the inputs of a derived window channel name channels of that view or, with the prefix, other window channels, and the channels of that view - a `<derived-channel inputs="window:pageSelection">` beside the shell, say - read window channels like everything inside the shell. They are withdrawn when that view goes away. Only the shell declares window channels; a window without an `<app-shell>` has none.
+- `<app-shell><window-channels>` (`AppShellElement.Config#getWindowChannels`) declares them, with the same `<channel>`, `<derived-channel>`, `<source-channel>` and `<display-class-channel>` entries as the `<channels>` of a view - name, `type`, `init`, `inputs`. The view containing the shell creates them together with its own `<channels>` and registers them in the window before it binds any channel: the inputs of a derived window channel name channels of that view or, with the prefix, other window channels, and the channels of that view - a `<derived-channel inputs="window:pageSelection">` beside the shell, say - read window channels like everything inside the shell. They are withdrawn when that view goes away. Only the shell declares window channels; a window without an `<app-shell>` has none.
 - `window:<name>` (`ChannelRef.WINDOW_PREFIX`) references a window channel wherever a channel is named: an input, the channel of an element, `<write-channel name="window:…">`, the `to` of a `<bind>`, a `<feed-channel>`. The shell itself references its window channels with the prefix too; only its declaration has none. An unknown window name, and `window:` in a window without shell, fail with "Unknown channel" like an undeclared name of the view.
 - Each browser window has its own window channels: they belong to the window's sub-session (`WindowChannels`), and work derived from that sub-session (an agent run for the window, for example) reaches the same ones. Java code gets a window channel with `WindowChannels.channel(name)`.
 

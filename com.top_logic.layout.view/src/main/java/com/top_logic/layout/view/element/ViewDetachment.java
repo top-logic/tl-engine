@@ -286,6 +286,7 @@ public class ViewDetachment {
 		if (registry != null) {
 			registry.setWindowTitle(windowId, getTitle());
 		}
+		_panels.titleChanged(this);
 	}
 
 	/**

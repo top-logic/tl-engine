@@ -44,6 +44,7 @@ Einträge, Kopfzeilen, der Kopf mit der Identität und Trenner werden übersprun
 
 ## Verhalten
 
+- Ein offenes Menü folgt seinen Einträgen: Erscheint, verschwindet oder ändert sich der Befehl eines Eintrags, zeigt es das sofort; mit dem letzten Eintrag schließt es. Verschwindet der fokussierte Eintrag, geht der Fokus an den ersten wählbaren (`useMenuFocusKept`). Wählt der Benutzer einen Eintrag, den es auf dem Server nicht mehr gibt, schließt das Menü mit einer Meldung.
 - Die Rail der Sidebar (`tl-sidebar`) trägt ihre Einträge in derselben Anatomie (`tl-menu__item`, `tl-menu__header`, `tl-menu__separator`); dort heißt `aria-current="page"` „hier bist du“ und bekommt zusätzlich die Fläche der Auswahl.
 
 - Eine Seite ersetzt die erste Ebene im selben Menü an derselben Stelle. Das Menü wird beim Blättern nie schmaler, nur breiter. Die Höhe folgt dem Inhalt.

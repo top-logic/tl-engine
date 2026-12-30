@@ -245,6 +245,31 @@ public class TestTypeFields extends AbstractModelAccessTest {
 	}
 
 	/**
+	 * While the page of the form is covered, an object of another type builds nothing: the fields of the
+	 * former type are given up, and those needed are built when the page is displayed again.
+	 */
+	public void testTypeChangeWhileCovered() throws Exception {
+		TLObject first = newObject(qualifiedTypeFields(SUB), "first");
+		TLObject second = newObject(qualifiedTypeFields(SUB), "second");
+		TLObject documented = newObject(qualifiedTypeFields(DOCUMENTED_SUB), "documented");
+		_input.set(first);
+		FormControl form = display();
+		TypeFieldsControl typeFields = typeFields(form);
+		ReactControl content = content(typeFields);
+
+		form.detach();
+		_input.set(second);
+		assertSame("An object of the same type keeps the content.", content, content(typeFields));
+		_input.set(documented);
+		assertTrue(content.isDisposed());
+		assertEquals("Nothing is built while the page is covered.", List.of(), typeFields.visibleChildren());
+
+		form.attach();
+		assertEquals(List.of(NAME), List.copyOf(fields(typeFields).keySet()));
+		assertEquals("documented", value(fields(typeFields).get(NAME)));
+	}
+
+	/**
 	 * The fields of an embedded <code>&lt;form-view&gt;</code> edit the object of the form: a value
 	 * entered there is stored by the form's save command.
 	 */

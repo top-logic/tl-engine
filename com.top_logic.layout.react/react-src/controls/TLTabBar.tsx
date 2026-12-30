@@ -57,7 +57,7 @@ const TLTabBar: React.FC<TLCellProps> = ({ controlId }) => {
   const panelRef = useRef<HTMLDivElement>(null);
   const entryFocus = useEntryFocus(controlId, rootRef, ids, () => tabs.length > 0
     ? rootRef.current?.querySelector<HTMLElement>(':scope > .tl-tabs__strip [role="tab"][tabindex="0"]') ?? null
-    : asFocusTarget(panelRef.current));
+    : panelRef.current && asFocusTarget(panelRef.current));
 
   return (
     <div id={controlId} ref={rootRef} className={rootClassName(state, 'tl-tabs ' + fillClass)} {...entryFocus}>

@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
@@ -141,6 +142,21 @@ public final class RouteManager {
 	 * is reported.
 	 */
 	private int _navigationDepth;
+
+	/** The {@link #beginPassage(Function) passages} open, each of them counted as a navigation, too. */
+	private final List<Passage> _passages = new ArrayList<>();
+
+	/**
+	 * Whether a passage waits for the navigation around it to report its address, see
+	 * {@link Passage#announce()}.
+	 */
+	private boolean _announcePassage;
+
+	/**
+	 * Whether the URL reported when the navigations open have ended replaces the one the client shows,
+	 * see {@link Passage#endReplacing()}.
+	 */
+	private boolean _replaceNext;
 
 	private String _lastNotifiedUrl;
 
@@ -840,14 +856,11 @@ public final class RouteManager {
 	 *        The change to apply.
 	 */
 	public void settle(Runnable displayChange) {
-		_navigationDepth++;
+		Navigation navigation = beginNavigation();
 		try {
 			displayChange.run();
 		} finally {
-			_navigationDepth--;
-			if (!_adopting) {
-				notifyUrlChange(true);
-			}
+			navigation.end(true);
 		}
 	}
 
@@ -889,9 +902,79 @@ public final class RouteManager {
 	}
 
 	/**
+	 * Begins a passage: a state of the display that the user is only led through and that is no address
+	 * of its own.
+	 *
+	 * <p>
+	 * A passage is a {@link #beginNavigation() navigation} lasting as long as the state is displayed:
+	 * the address bar keeps the URL it shows, and the URL the display arrives at becomes the next
+	 * history entry. In addition, the passage says how the display is addressed meanwhile: the
+	 * {@link #currentUrl() current URL} names the state the given function describes instead of the one
+	 * passed through. A page that comes into view during the passage has that URL reported with
+	 * {@link Passage#announce()}.
+	 * </p>
+	 *
+	 * @param address
+	 *        The segment a participant contributes during the passage in place of its
+	 *        {@link RoutingParticipant#activeRouteSegment() active} one, {@code null} for a participant
+	 *        the passage does not concern.
+	 * @return The passage, to be {@link Navigation#end() ended} when the state is left.
+	 */
+	public Passage beginPassage(Function<RoutingParticipant, RouteSegment> address) {
+		Passage passage = new Passage(address);
+		_navigationDepth++;
+		_passages.add(passage);
+		return passage;
+	}
+
+	/**
+	 * A state of the display without an address of its own, begun by
+	 * {@link RouteManager#beginPassage(Function)}.
+	 */
+	public final class Passage extends Navigation {
+
+		private final Function<RoutingParticipant, RouteSegment> _address;
+
+		Passage(Function<RoutingParticipant, RouteSegment> address) {
+			_address = address;
+		}
+
+		/**
+		 * Reports the URL of the display during this passage, for a page that comes into view with it:
+		 * the address bar still names what was displayed before.
+		 *
+		 * <p>
+		 * Within a navigation - the page is opened by the user - the URL is reported when that navigation
+		 * ends, as its history entry. Otherwise it replaces the one shown.
+		 * </p>
+		 */
+		public void announce() {
+			if (_navigationDepth > _passages.size()) {
+				_announcePassage = true;
+			} else if (!_adopting) {
+				reportUrl(true);
+			}
+		}
+
+		/**
+		 * {@link #end() Ends} this passage, the URL the display arrives at replacing the one shown: for a
+		 * passage whose own address was reported, so that the way back does not lead into it.
+		 */
+		public void endReplacing() {
+			_replaceNext = true;
+			end();
+		}
+
+		@Override
+		void ending() {
+			_passages.remove(this);
+		}
+	}
+
+	/**
 	 * A change of the display that navigates, begun by {@link RouteManager#beginNavigation()}.
 	 */
-	public final class Navigation {
+	public class Navigation {
 
 		private boolean _ended;
 
@@ -909,20 +992,46 @@ public final class RouteManager {
 		 * </p>
 		 */
 		public void end() {
+			end(false);
+		}
+
+		/**
+		 * {@link #end() Ends} this navigation.
+		 *
+		 * @param settling
+		 *        Whether the URL replaces the one the client shows, if this navigation reports it. A
+		 *        navigation still open around it reports a history entry nevertheless.
+		 */
+		final void end(boolean settling) {
 			if (_ended) {
 				return;
 			}
 			_ended = true;
+			ending();
 			_navigationDepth--;
-			if (_navigationDepth > 0) {
+			if (_navigationDepth > _passages.size()) {
 				return;
 			}
+			boolean announce = _announcePassage;
+			_announcePassage = false;
+			if (_navigationDepth > 0 && !announce) {
+				return;
+			}
+			boolean replace = _replaceNext || settling;
+			_replaceNext = false;
 			if (_adopting) {
 				// The display settles into the URL the client shows; finishAdoption() reports what it
 				// composes once it is complete.
 				return;
 			}
-			notifyUrlChange(false);
+			reportUrl(replace);
+		}
+
+		/**
+		 * Called when this navigation ends, before the URL is reported.
+		 */
+		void ending() {
+			// Nothing to release.
 		}
 	}
 
@@ -1140,6 +1249,11 @@ public final class RouteManager {
 	 * shows.
 	 * </p>
 	 *
+	 * <p>
+	 * During a {@link #beginPassage(Function) passage}, the URL names the state the passage gives as
+	 * address, not the one the display passes through.
+	 * </p>
+	 *
 	 * @return The composed URL (without leading slash, with the page path and the query string), or
 	 *         empty string if neither a page path is set nor segments are active.
 	 *
@@ -1153,7 +1267,7 @@ public final class RouteManager {
 		StringBuilder sb = new StringBuilder(_pagePath);
 		Map<String, String> query = new LinkedHashMap<>();
 		for (RoutingParticipant participant : composingParticipants()) {
-			RouteSegment segment = participant.activeRouteSegment();
+			RouteSegment segment = addressSegment(participant);
 			if (segment == null) {
 				continue;
 			}
@@ -1167,6 +1281,20 @@ public final class RouteManager {
 		}
 		appendQuery(sb, query);
 		return sb.toString();
+	}
+
+	/**
+	 * The segment the given participant contributes to the URL: its active one, unless a
+	 * {@link #beginPassage(Function) passage} replaces it.
+	 */
+	private RouteSegment addressSegment(RoutingParticipant participant) {
+		for (Passage passage : _passages) {
+			RouteSegment segment = passage._address.apply(participant);
+			if (segment != null) {
+				return segment;
+			}
+		}
+		return participant.activeRouteSegment();
 	}
 
 	/**

@@ -35,6 +35,7 @@ import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.dnd.DraggedObject;
 import com.top_logic.layout.react.control.html.FollowLinkArguments;
 import com.top_logic.layout.react.control.html.ReactHtmlControl;
+import com.top_logic.layout.react.control.tree.ActivateNodeArguments;
 import com.top_logic.layout.react.control.tree.ExpandNodeArguments;
 import com.top_logic.layout.react.control.tree.ReactTreeControl;
 import com.top_logic.layout.react.control.tree.SelectNodeArguments;
@@ -46,6 +47,7 @@ import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.ViewLoader;
 import com.top_logic.layout.view.channel.ChannelRef;
 import com.top_logic.layout.view.channel.ViewChannel;
+import com.top_logic.layout.view.element.ReactAdaptiveDetailControl;
 import com.top_logic.layout.view.command.CommandCliqueService;
 import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.layout.responsive.DisplayClass;
@@ -344,6 +346,128 @@ public class TestDocsWindows extends AbstractModelAccessTest {
 	}
 
 	/**
+	 * A wide window that becomes narrow and wide again shows the same tree: the chapters the user
+	 * opened and closed and the keyboard cursor stay, also while the narrow window hides the tree
+	 * behind the opened page.
+	 */
+	public void testWidthChangeKeepsTree() throws Exception {
+		writeApproval();
+		open(HELP_VIEW, "doc/settings");
+		ReactTreeControl tree = tree();
+		toggle(ReactTreeControl.EXPAND_COMMAND, APPROVAL);
+		moveCursor(LIMITS);
+		List<String> opened = List.of(HOME, ORDERS, APPROVAL, LIMITS, "1.2 Editing", SETTINGS);
+
+		_display.setDisplayClass(DisplayClass.COMPACT);
+		assertTree(tree, opened, List.of(SETTINGS), LIMITS);
+		_display.setDisplayClass(DisplayClass.REGULAR);
+		assertTree(tree, opened, List.of(SETTINGS), LIMITS);
+
+		toggle(ReactTreeControl.COLLAPSE_COMMAND, ORDERS);
+		moveCursor(ORDERS);
+		_display.setDisplayClass(DisplayClass.COMPACT);
+		_display.setDisplayClass(DisplayClass.REGULAR);
+		assertTree(tree, List.of(HOME, ORDERS, SETTINGS), List.of(SETTINGS), ORDERS);
+	}
+
+	/**
+	 * A narrow window that becomes wide and narrow again shows the same tree, with the chapters the
+	 * user opened, the cursor on the page opened there, and that page marked.
+	 */
+	public void testWidthChangeOfNarrowWindowKeepsTree() throws Exception {
+		writeApproval();
+		_display.setDisplayClass(DisplayClass.COMPACT);
+		open(HELP_VIEW, "");
+		ReactTreeControl tree = tree();
+		toggle(ReactTreeControl.EXPAND_COMMAND, APPROVAL);
+		List<String> opened = List.of(HOME, ORDERS, APPROVAL, LIMITS, "1.2 Editing", SETTINGS);
+		click(LIMITS);
+
+		_display.setDisplayClass(DisplayClass.REGULAR);
+		assertTree(tree, opened, List.of(LIMITS), LIMITS);
+
+		_display.setDisplayClass(DisplayClass.COMPACT);
+		channel(DOC).set(null);
+		assertTree(tree, opened, List.of(), LIMITS);
+	}
+
+	/**
+	 * A window without an opened page that becomes narrow keeps the cursor and no longer marks the
+	 * home page. Becoming wide again, it marks the home page, and the cursor goes to the marked
+	 * entry.
+	 */
+	public void testWidthChangeWithoutPage() throws Exception {
+		writeApproval();
+		open(HELP_VIEW, "");
+		ReactTreeControl tree = tree();
+		toggle(ReactTreeControl.EXPAND_COMMAND, APPROVAL);
+		List<String> opened = entries();
+		moveCursor(LIMITS);
+
+		_display.setDisplayClass(DisplayClass.COMPACT);
+		assertTree(tree, opened, List.of(), LIMITS);
+		assertNull(value(DOC));
+
+		_display.setDisplayClass(DisplayClass.REGULAR);
+		assertTree(tree, opened, List.of(HOME), HOME);
+		assertNull("Marking the entry opens no page.", value(DOC));
+		assertEquals("", _routeManager.currentUrl());
+	}
+
+	/**
+	 * Search, hits and cursor survive a change of the width in both directions.
+	 */
+	public void testWidthChangeKeepsSearch() throws Exception {
+		writeApproval();
+		for (DisplayClass before : DisplayClass.values()) {
+			_display.setDisplayClass(before);
+			open(HELP_VIEW, "");
+			ReactTreeControl tree = tree();
+			channel(SEARCH).set("amount");
+			moveCursor(LIMITS);
+
+			for (DisplayClass next : List.of(other(before), before)) {
+				_display.setDisplayClass(next);
+				assertEquals("amount", value(SEARCH));
+				assertTree(tree, List.of(ORDERS, APPROVAL, LIMITS), List.of(), LIMITS);
+			}
+			channel(SEARCH).set("");
+			assertEquals(List.of(HOME, ORDERS, APPROVAL, "1.2 Editing", SETTINGS), entries());
+		}
+	}
+
+	/**
+	 * The documentation window keeps its tree like the help window.
+	 */
+	public void testWidthChangeKeepsDocumentationTree() throws Exception {
+		open(DOCS_VIEW, "");
+		ReactTreeControl tree = tree();
+		List<String> before = entries();
+
+		_display.setDisplayClass(DisplayClass.COMPACT);
+		assertSame(tree, tree());
+		assertEquals(before, entries());
+		assertEquals(List.of(), marked());
+
+		click(before.get(0));
+		_display.setDisplayClass(DisplayClass.REGULAR);
+		assertSame(tree, tree());
+		assertEquals(before.subList(0, 1), marked());
+	}
+
+	private void assertTree(ReactTreeControl tree, List<String> entries, List<String> marked, String cursor)
+			throws Exception {
+		assertSame("The window keeps its tree.", tree, tree());
+		assertEquals(entries, entries());
+		assertEquals(marked, marked());
+		assertEquals(cursor, cursor());
+	}
+
+	private static DisplayClass other(DisplayClass displayClass) {
+		return displayClass == DisplayClass.COMPACT ? DisplayClass.REGULAR : DisplayClass.COMPACT;
+	}
+
+	/**
 	 * The tooltip of an entry shows the inline code of its description as code, and a tag it names as
 	 * text.
 	 */
@@ -443,6 +567,31 @@ public class TestDocsWindows extends AbstractModelAccessTest {
 		assertEquals("a~b", pageName());
 		assertEquals(List.of("3 Tilde"), marked());
 		assertEquals(url, _routeManager.currentUrl());
+	}
+
+	/**
+	 * Where a page replaces the contents, the contents say so to the client, whose arrow keys then
+	 * only move the cursor; where both are visible, the selection follows the cursor. Moving the
+	 * cursor opens no page and keeps the contents.
+	 */
+	public void testArrowKeysOpenNoPageOnNarrowScreen() throws Exception {
+		open(HELP_VIEW, "");
+		assertEquals(Boolean.FALSE, detailState().get(ReactAdaptiveDetailControl.REPLACING));
+
+		_display.setDisplayClass(DisplayClass.COMPACT);
+		assertEquals(Boolean.TRUE, detailState().get(ReactAdaptiveDetailControl.REPLACING));
+		moveCursor(SETTINGS);
+		assertNull(value(DOC));
+		assertEquals(SETTINGS, cursor());
+		assertEquals("", _routeManager.currentUrl());
+
+		tree().executeClientCommand(ReactTreeControl.ACTIVATE_COMMAND,
+			Map.of(ActivateNodeArguments.NODE_ID, nodeId(SETTINGS)));
+		assertEquals("settings", pageName());
+	}
+
+	private Map<?, ?> detailState() throws Exception {
+		return (Map<?, ?>) JSON.fromString(find(_window, ReactAdaptiveDetailControl.class).stateAsJSON());
 	}
 
 	/**
@@ -549,6 +698,18 @@ public class TestDocsWindows extends AbstractModelAccessTest {
 	/** Opens or closes the given chapter in the tree. */
 	private void toggle(String command, String chapter) throws Exception {
 		tree().executeClientCommand(command, Map.of(ExpandNodeArguments.NODE_ID, nodeId(chapter)));
+	}
+
+	/** Moves the keyboard cursor of the tree to the given entry without opening its page. */
+	private void moveCursor(String entry) throws Exception {
+		tree().executeClientCommand(ReactTreeControl.MOVE_CURSOR_COMMAND,
+			Map.of(ReactTreeControl.CURSOR_NODE, nodeId(entry)));
+	}
+
+	/** The entry carrying the keyboard cursor. */
+	private String cursor() throws Exception {
+		Map<?, ?> cursor = (Map<?, ?>) treeState().get(ReactTreeControl.CURSOR);
+		return entries().get(nodeIds().indexOf(cursor.get(ReactTreeControl.CURSOR_NODE)));
 	}
 
 	private String nodeId(String entry) throws Exception {

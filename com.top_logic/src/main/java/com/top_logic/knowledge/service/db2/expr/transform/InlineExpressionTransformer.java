@@ -15,14 +15,12 @@ import com.top_logic.knowledge.search.BinaryOperation;
 import com.top_logic.knowledge.search.BinarySetExpression;
 import com.top_logic.knowledge.search.ContextAccess;
 import com.top_logic.knowledge.search.ContextExpression;
-import com.top_logic.knowledge.search.CountFunction;
 import com.top_logic.knowledge.search.CrossProduct;
 import com.top_logic.knowledge.search.Eval;
 import com.top_logic.knowledge.search.Expression;
 import com.top_logic.knowledge.search.ExpressionTuple;
 import com.top_logic.knowledge.search.Filter;
 import com.top_logic.knowledge.search.Flex;
-import com.top_logic.knowledge.search.Function;
 import com.top_logic.knowledge.search.GetEntry;
 import com.top_logic.knowledge.search.HasType;
 import com.top_logic.knowledge.search.HistoryQuery;
@@ -32,17 +30,13 @@ import com.top_logic.knowledge.search.Intersection;
 import com.top_logic.knowledge.search.IsCurrent;
 import com.top_logic.knowledge.search.Literal;
 import com.top_logic.knowledge.search.MapTo;
-import com.top_logic.knowledge.search.MappingFunction;
 import com.top_logic.knowledge.search.Matches;
-import com.top_logic.knowledge.search.MaxFunction;
-import com.top_logic.knowledge.search.MinFunction;
 import com.top_logic.knowledge.search.None;
 import com.top_logic.knowledge.search.Order;
 import com.top_logic.knowledge.search.OrderSpec;
 import com.top_logic.knowledge.search.OrderTuple;
 import com.top_logic.knowledge.search.Parameter;
 import com.top_logic.knowledge.search.ParameterDeclaration;
-import com.top_logic.knowledge.search.Partition;
 import com.top_logic.knowledge.search.QueryPart;
 import com.top_logic.knowledge.search.Reference;
 import com.top_logic.knowledge.search.RequestedHistoryContext;
@@ -51,7 +45,6 @@ import com.top_logic.knowledge.search.SetExpression;
 import com.top_logic.knowledge.search.SetLiteral;
 import com.top_logic.knowledge.search.SetParameter;
 import com.top_logic.knowledge.search.Substraction;
-import com.top_logic.knowledge.search.SumFunction;
 import com.top_logic.knowledge.search.UnaryOperation;
 import com.top_logic.knowledge.search.Union;
 import com.top_logic.knowledge.service.db2.expr.visit.DescendingQueryVisitor;
@@ -63,7 +56,7 @@ import com.top_logic.knowledge.service.db2.expr.visit.DescendingQueryVisitor;
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
-public class InlineExpressionTransformer<A> extends DescendingQueryVisitor<QueryPart, Expression, SetExpression, Function, Order, A> {
+public class InlineExpressionTransformer<A> extends DescendingQueryVisitor<QueryPart, Expression, SetExpression, Order, A> {
 
 	@Override
 	protected SetExpression process(CrossProduct expr, List<SetExpression> expressions) {
@@ -106,14 +99,6 @@ public class InlineExpressionTransformer<A> extends DescendingQueryVisitor<Query
 	protected SetExpression process(MapTo expr, SetExpression source, Expression mapping) {
 		expr.setSource(source);
 		expr.setMapping(mapping);
-		return expr;
-	}
-
-	@Override
-	protected SetExpression process(Partition expr, SetExpression source, Expression equivalence, Function representative) {
-		expr.setSource(source);
-		expr.setEquivalence(equivalence);
-		expr.setRepresentative(representative);
 		return expr;
 	}
 
@@ -164,36 +149,6 @@ public class InlineExpressionTransformer<A> extends DescendingQueryVisitor<Query
 	protected Expression process(UnaryOperation expr, Expression expression, A arg) {
 		expr.setExpr(expression);
 		return expr;
-	}
-
-	@Override
-	protected Function process(MaxFunction expr, Expression expression) {
-		return processMappingFunction(expr, expression);
-	}
-
-	/**
-	 * Processes the result of the visit of {@link MappingFunction#getExpr()}
-	 * 
-	 * @param expr
-	 *        the visited {@link MappingFunction}
-	 * @param expression
-	 *        the result of the descent into {@link MappingFunction#getExpr()}
-	 * 
-	 * @return the final result of the visit
-	 */
-	protected Function processMappingFunction(MappingFunction expr, Expression expression) {
-		expr.setExpr(expression);
-		return expr;
-	}
-
-	@Override
-	protected Function process(MinFunction expr, Expression expression) {
-		return processMappingFunction(expr, expression);
-	}
-
-	@Override
-	protected Function process(SumFunction expr, Expression expression) {
-		return processMappingFunction(expr, expression);
 	}
 
 	@Override
@@ -293,11 +248,6 @@ public class InlineExpressionTransformer<A> extends DescendingQueryVisitor<Query
 	 */
 	protected Expression processContextExpression(ContextExpression expr, Expression context, A arg) {
 		expr.setContext(context);
-		return expr;
-	}
-
-	@Override
-	public Function visitCount(CountFunction expr, A arg) {
 		return expr;
 	}
 

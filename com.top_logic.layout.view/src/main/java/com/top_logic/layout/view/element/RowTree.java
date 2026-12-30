@@ -18,6 +18,7 @@ import com.top_logic.layout.tree.model.DefaultTreeUINodeModel.DefaultTreeUINode;
 import com.top_logic.layout.tree.model.TreeBuilder;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.model.ChannelObjects;
+import com.top_logic.layout.view.model.DisplayedInputs;
 import com.top_logic.layout.view.model.NodeLocator;
 import com.top_logic.layout.view.model.ObservableTreeModel;
 import com.top_logic.layout.view.model.TreeNodes;
@@ -75,6 +76,9 @@ public final class RowTree {
 
 	/** The selection bound to the rows, {@code null} without one. */
 	private TreeSelectionBinding _selectionBinding;
+
+	/** The values of the channels the table was computed with, {@code null} where they are not known. */
+	private DisplayedInputs _displayedInputs;
 
 	/** The observation of the model, {@code null} before {@link #observe}. */
 	private ObservableTreeModel _observation;
@@ -392,6 +396,15 @@ public final class RowTree {
 	}
 
 	/**
+	 * Sets the values of the channels the table was computed with, for an
+	 * {@link #observe observation} set up afterwards to take up an input that changed before it
+	 * begins, see {@link ObservableTreeModel#withDisplayedInputs(DisplayedInputs)}.
+	 */
+	public void setDisplayedInputs(DisplayedInputs displayedInputs) {
+		_displayedInputs = displayedInputs;
+	}
+
+	/**
 	 * Keeps the tree in sync with the model and the input channels, telling the given display about
 	 * every change.
 	 *
@@ -455,6 +468,7 @@ public final class RowTree {
 		}, _structure.model(), _functions::root, _builder, _parentFunction, observedTypes, _inputChannels)
 			.withRowIndependentInputs(rowIndependentInputs)
 			.withCellInputs(cellInputs)
+			.withDisplayedInputs(_displayedInputs)
 			.withInitialExpansionDepth(_initialExpansionDepth);
 		_observation.addRebuildListener(() -> {
 			if (_selectionBinding != null) {

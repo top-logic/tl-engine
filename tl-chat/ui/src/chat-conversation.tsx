@@ -1,4 +1,4 @@
-import { BACKGROUND_REPORT, React, rootClassName, TLChild, usePart, useTLCommand, useTLState } from 'tl-react-bridge'
+import { BACKGROUND_REPORT, React, rootClassName, TLChild, useBarFocus, usePart, useTLCommand, useTLState } from 'tl-react-bridge'
 import type { TLCellProps } from 'tl-react-bridge'
 import type { InteractionRequest } from './types'
 import { composerSettings, readBootstrap, useChat } from './chat-store'
@@ -337,6 +337,8 @@ function PromptCards({
  * model object or passage into it as one atomic token; pressing send is still the user's.
  */
 export function TLChatConversation({ controlId }: TLCellProps) {
+  // The commands at the head of the transcript leave the page with their last one.
+  const barFocus = useBarFocus(controlId)
   const state = useTLState()
   const command = useTLCommand()
   const boot = useMemo(() => readBootstrap(state), [state])
@@ -526,7 +528,7 @@ export function TLChatConversation({ controlId }: TLCellProps) {
 
   if (noConversation(state)) {
     return (
-      <div id={controlId} className={rootClassName(state, 'tl-chat-conversation')}>
+      <div ref={barFocus} id={controlId} className={rootClassName(state, 'tl-chat-conversation')}>
         <div className="stage is-empty">
           <div className="thread-shell">
             <div className="thread-bar">
@@ -551,7 +553,7 @@ export function TLChatConversation({ controlId }: TLCellProps) {
   }
 
   return (
-    <div id={controlId} className={rootClassName(state, 'tl-chat-conversation')}>
+    <div ref={barFocus} id={controlId} className={rootClassName(state, 'tl-chat-conversation')}>
       <div className={`stage${chat.messages.length === 0 ? ' is-empty' : ''}`}>
         <Thread
           conversationId={chat.sessionId}

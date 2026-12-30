@@ -55,7 +55,7 @@ Verschieben und Länge ändern sind Zeiger-Bedienung, nicht Tastatur (Spec 5c §
 
 | Element | Rolle und Attribute |
 |---|---|
-| Leiste | `tl-toolbar` mit `tl-calendar__toolbar`, `role="toolbar"`, Name `js.calendar.toolbar`; Heute, zurück, vor als Part `Button` (`toolbar.contract.md`); nach der Ansichtswahl in einer eigenen Gruppe „+“ (`js.calendar.newEvent`, nur `editable`); kompakt (`data-tl-display~="compact"`) bricht die Leiste um: die Knöpfe in der ersten Zeile, darunter der Titel und die Ansichtswahl je in einer Zeile für sich |
+| Leiste | `tl-toolbar` mit `tl-calendar__toolbar`, `role="toolbar"`, Name `js.calendar.toolbar`; Heute, zurück, vor als Part `Button` (`toolbar.contract.md`); nach der Ansichtswahl in einer eigenen Gruppe „+“ (`js.calendar.newEvent`, nur `editable`); Ansichtswahl und „+“ stehen in `tl-calendar__actions`. Die Leiste bricht nach der Breite des Kalenders um, nicht nach der des Fensters: reicht eine Zeile nicht für den ganzen Text, gehen Ansichtswahl und „+“ zusammen in die zweite; bis `26rem` Breite (ein Telefon, ein schmaler Bereich) stehen die Knöpfe und „+“ in der ersten Zeile, darunter der Titel und die Ansichtswahl je in einer Zeile für sich, und die Ansichtswahl bricht zwischen den Ansichten um, statt ihre Namen zu kürzen |
 | Ansichtswahl | `tl-segmented` mit `role="radiogroup"`, Name `js.calendar.view`; je Ansicht `tl-segmented__segment` mit `aria-checked` |
 | Termin-Liste | `role="listbox"`, Name `js.calendar.events`; eine je Raster: `tl-calendar__events` in Ganztagszeile und Zeitraster, `tl-calendar__layer` im Monat. Sie enthält nur Termine — keine Tagesknöpfe, kein „+n weitere“, kein Anlegen-Feld |
 | Tage des Monats | `tl-calendar__days` mit `role="group"`, Name: Monat und Jahr (Intl, `locale`) |
@@ -70,8 +70,9 @@ Verschieben und Länge ändern sind Zeiger-Bedienung, nicht Tastatur (Spec 5c §
 
 | Klasse | Element |
 |---|---|
-| `tl-calendar` | die Wurzel, füllt ihren Behälter |
+| `tl-calendar` | die Wurzel, füllt ihren Behälter; benannter Größenbehälter `tl-calendar` (`container-type: inline-size`) für die Leiste |
 | `tl-calendar__toolbar` | am `tl-toolbar` der Leiste |
+| `tl-calendar__actions` | Ansichtswahl und „+“ in der Leiste, eine Einheit beim Umbruch |
 | `tl-calendar__title` | der Titel, mit `tl-type-heading-sm`; endet mit Ellipse |
 | `tl-calendar__body` | der Bereich unter der Leiste |
 | `tl-calendar__events` | die Termin-Liste; nur Semantik, keine Box (`display: contents`) — im Zeitraster umschließt sie die Spalten, in der Ganztagszeile stehen ihre Termine im Raster von `tl-calendar__all-day-days` |

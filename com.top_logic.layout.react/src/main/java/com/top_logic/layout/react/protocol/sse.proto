@@ -173,7 +173,8 @@ message PickEvent extends SSEEvent {
 }
 
 /**
- * Instructs the target window to focus a previously opened window.
+ * Instructs the target window to focus a previously opened window, or to open it again if the user
+ * has closed it.
  */
 message WindowFocusEvent extends SSEEvent {
 	/** The window ID of the window that opened the target. */
@@ -181,6 +182,18 @@ message WindowFocusEvent extends SSEEvent {
 
 	/** The window ID to focus. */
 	string windowId;
+
+	/** The number of this request among those to focus the window, starting with one. */
+	int focusCount;
+
+	/** Width in pixels of the window if it is opened again. */
+	int width;
+
+	/** Height in pixels of the window if it is opened again. */
+	int height;
+
+	/** Whether the window is resizable if it is opened again. */
+	boolean resizable;
 }
 
 /**

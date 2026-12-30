@@ -1900,14 +1900,14 @@ describe('the calendar (spec §3: tl-calendar)', () => {
     expect(toolbar.getAttribute('aria-label')).toBe('js.calendar.toolbar');
     expect(toolbar.querySelectorAll(':scope > .tl-toolbar__group:first-child button')).toHaveLength(3);
     // The "+" stands alone in a group of its own after the view choice.
-    const add = toolbar.querySelectorAll(':scope > div.tl-segmented ~ .tl-toolbar__group button');
+    const add = toolbar.querySelectorAll(':scope > .tl-calendar__actions > div.tl-segmented ~ .tl-toolbar__group button');
     expect(add).toHaveLength(1);
     expect(add[0].getAttribute('aria-label')).toBe('js.calendar.newEvent');
     const title = toolbar.querySelector(':scope > .tl-calendar__title')!;
     expect(title.classList).toContain('tl-type-heading-sm');
     expect(title.textContent).toBe('Zeitraum');
 
-    const views = toolbar.querySelector<HTMLElement>(':scope > div.tl-segmented')!;
+    const views = toolbar.querySelector<HTMLElement>(':scope > .tl-calendar__actions > div.tl-segmented')!;
     expect(views.getAttribute('role')).toBe('radiogroup');
     expect(views.getAttribute('aria-label')).toBe('js.calendar.view');
     const segments = Array.from(views.querySelectorAll<HTMLElement>(':scope > button.tl-segmented__segment'));

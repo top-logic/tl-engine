@@ -20,8 +20,14 @@ import { MOUNT_ATTRIBUTE, findMountPoint, mount, unmount } from '../bridge/tl-re
 import { React, register, registerPart, TLChild, useFocusTrap, useTLState } from 'tl-react-bridge';
 import type { TLCellProps } from 'tl-react-bridge';
 import TLToolbar from './TLToolbar';
+import TLAccordion from './TLAccordion';
+import TLAppBar from './TLAppBar';
 import TLButton from './TLButton';
+import TLMenu from './TLMenu';
+import TLPanel from './TLPanel';
+import TLWindow from './TLWindow';
 import ButtonPart from './button/ButtonPart';
+import CardPart from './card/CardPart';
 import DividerPart from './divider/DividerPart';
 import MenuTriggerPart from './button/MenuTriggerPart';
 
@@ -32,6 +38,11 @@ declare global {
 
 const ROOT_ID = 'root';
 const TOOLBAR_ID = 'commands';
+const BAR_ID = 'bar';
+const MENU_ID = 'menu';
+
+/** The content of a window. */
+const CONTENT = { controlId: 'content', module: 'TLButton', state: { label: 'content' } };
 
 /** A page with a toolbar over a field, and a modal question while there is one. */
 const Page: React.FC<TLCellProps> = ({ controlId }) => {
@@ -45,6 +56,17 @@ const Page: React.FC<TLCellProps> = ({ controlId }) => {
   );
 };
 
+/** An application shell: its app bar, and the menu opened from it. */
+const Shell: React.FC<TLCellProps> = ({ controlId }) => {
+  const state = useTLState();
+  return (
+    <div id={controlId}>
+      <TLChild control={state.bar} />
+      <TLChild control={state.menu} />
+    </div>
+  );
+};
+
 /** A modal question. */
 const Question: React.FC = () => {
   const ref = React.useRef<HTMLDivElement>(null);
@@ -53,16 +75,28 @@ const Question: React.FC = () => {
 };
 
 beforeAll(() => {
+  vi.stubGlobal('ResizeObserver', class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  });
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
   if (typeof globalThis.CSS === 'undefined') {
     globalThis.CSS = { escape: (value: string) => value } as unknown as typeof CSS;
   }
   registerPart('Button', ButtonPart);
   registerPart('Divider', DividerPart);
+  registerPart('Card', CardPart);
   registerPart('MenuTrigger', MenuTriggerPart);
   register('TLButton', TLButton);
   register('TLToolbar', TLToolbar);
   register('TestPage', Page);
+  register('TLAppBar', TLAppBar);
+  register('TLMenu', TLMenu);
+  register('TLPanel', TLPanel);
+  register('TLWindow', TLWindow);
+  register('TLAccordion', TLAccordion);
+  register('TestShell', Shell);
 });
 
 afterEach(async () => {
@@ -100,6 +134,25 @@ function mountFocused(...items: Record<string, unknown>[]): void {
   document.body.appendChild(element);
   act(() => mount(ROOT_ID, 'TestPage', { toolbar: toolbar(TOOLBAR_ID, ...items) }, 'w', '/ctx'));
   focus(byId(items[0].controlId as string));
+}
+
+/** An app bar with the given commands and a button of its own beside them, and the menu of the page. */
+function mountInBar(...items: Record<string, unknown>[]): void {
+  mountShell({
+    controlId: BAR_ID, module: 'TLAppBar',
+    state: { title: 'App', actions: toolbar(TOOLBAR_ID, ...items), trailing: button('beside') },
+  });
+}
+
+/** The given control and the menu of the page. */
+function mountShell(bar: Record<string, unknown>): void {
+  const element = document.createElement('div');
+  element.setAttribute(MOUNT_ATTRIBUTE, ROOT_ID);
+  document.body.appendChild(element);
+  act(() => mount(ROOT_ID, 'TestShell', {
+    bar,
+    menu: { controlId: MENU_ID, module: 'TLMenu', state: { open: false } },
+  }, 'w', '/ctx'));
 }
 
 function deliver(controlId: string, patch: Record<string, unknown>): void {
@@ -283,6 +336,145 @@ describe('the focus of a command of the toolbar', () => {
     await settle();
     expect(byId('copy')).not.toBeNull();
     expect(document.activeElement).toBe(document.body);
+  });
+
+  it('goes to the bar around the toolbar when the toolbar leaves with its last command', async () => {
+    mountInBar(button('list'));
+    focus(byId('list'));
+
+    update(TOOLBAR_ID, { groups: [] });
+    await settle();
+
+    expect(document.activeElement).toBe(byId(BAR_ID));
+    expect(byId('beside')).not.toBeNull();
+  });
+
+  it('goes to the bar when the last command hides itself, and when the bar drops the toolbar', async () => {
+    mountInBar(button('list'));
+    focus(byId('list'));
+    update('list', { hidden: true });
+    await settle();
+    expect(document.activeElement).toBe(byId(BAR_ID));
+
+    update('list', { hidden: false });
+    focus(byId('list'));
+    update(BAR_ID, { actions: null });
+    await settle();
+    expect(document.activeElement).toBe(byId(BAR_ID));
+  });
+
+  it.each([
+    ['the title bar of a panel', 'TLPanel', { title: 'Panel' }, 'toolbar', '.tl-titlebar'],
+    ['the button bar of a panel', 'TLPanel', { title: 'Panel' }, 'buttonBar', '.tl-button-bar'],
+    ['the title bar of a window', 'TLWindow', { title: 'Window', child: CONTENT }, 'toolbar', '.tl-titlebar'],
+    ['the button bar of a window', 'TLWindow', { title: 'Window', child: CONTENT }, 'footer', '.tl-button-bar'],
+  ])('goes to %s', async (_name, module, state, slot, bar) => {
+    mountShell({ controlId: BAR_ID, module, state: { ...state, [slot]: toolbar(TOOLBAR_ID, button('list')) } });
+    focus(byId('list'));
+
+    update(TOOLBAR_ID, { groups: [] });
+    await settle();
+
+    expect(document.activeElement).toBe(byId(BAR_ID).querySelector(bar));
+  });
+
+  it('goes to the panel when its title bar disappears together with the toolbar', async () => {
+    mountShell({ controlId: BAR_ID, module: 'TLPanel', state: { toolbar: toolbar(TOOLBAR_ID, button('list')) } });
+    focus(byId('list'));
+
+    update(BAR_ID, { toolbar: null });
+    await settle();
+
+    expect(document.activeElement).toBe(byId(BAR_ID));
+  });
+
+  it('goes to the header of the section in an accordion', async () => {
+    mountShell({
+      controlId: BAR_ID, module: 'TLAccordion',
+      state: { sections: ['a', 'b'].map(id => ({ id, label: id, actions: toolbar('actions-' + id, button('list-' + id)) })) },
+    });
+    focus(byId('list-b'));
+
+    update('actions-b', { groups: [] });
+    await settle();
+
+    expect(document.activeElement).toBe(byId(BAR_ID).querySelectorAll('.tl-accordion__header')[1]);
+  });
+
+  it('goes to the header of the next section when the section of the command disappears', async () => {
+    const section = (id: string, hidden = false) =>
+      ({ id, label: id, hidden, actions: toolbar('actions-' + id, button('list-' + id)) });
+    mountShell({ controlId: BAR_ID, module: 'TLAccordion', state: { sections: ['a', 'b', 'c'].map(id => section(id)) } });
+    focus(byId('list-b'));
+
+    update(BAR_ID, { sections: [section('a'), section('b', true), section('c')] });
+    await settle();
+
+    expect(document.activeElement).toBe(byId(BAR_ID).querySelectorAll('.tl-accordion__trigger')[1]);
+    expect(document.activeElement!.textContent).toBe('c');
+  });
+
+  it('leaves the bar once a press beside the commands follows', async () => {
+    mountInBar(button('list'));
+    focus(byId('list'));
+    update(TOOLBAR_ID, { groups: [] });
+    await settle();
+    focus(byId('beside'));
+
+    byId(BAR_ID).dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+
+    expect(byId(BAR_ID).hasAttribute('tabindex')).toBe(false);
+  });
+
+  it('goes to the bar when the menu closes with its last command and its trigger is gone', async () => {
+    mountInBar(button('list'));
+    // Opened with the mouse: the trigger never had the focus.
+    update(MENU_ID, { open: true, anchorId: 'list', items: [{ type: 'item', id: '0:0', label: 'Panel' }] });
+    await settle();
+    expect(document.activeElement?.closest('[role="menu"]')).not.toBeNull();
+
+    act(() => {
+      deliver(TOOLBAR_ID, { groups: [] });
+      deliver(MENU_ID, { open: false, items: [] });
+    });
+    await settle();
+
+    expect(document.activeElement).toBe(byId(BAR_ID));
+  });
+
+  it('goes to the toolbar when the menu closes and other commands stay', async () => {
+    mountInBar(button('list'), button('help'));
+    focus(byId('list'));
+    update(MENU_ID, { open: true, anchorId: 'list', items: [{ type: 'item', id: '0:0', label: 'Panel' }] });
+    await settle();
+
+    act(() => {
+      deliver(TOOLBAR_ID, { groups: groups(button('help')) });
+      deliver(MENU_ID, { open: false, items: [] });
+    });
+    await settle();
+
+    expect(document.activeElement).toBe(byId(TOOLBAR_ID));
+  });
+
+  it('returns from the closed menu to a trigger that stays, and to a table the menu was opened from', async () => {
+    mountInBar(button('list'));
+    focus(byId('list'));
+    update(MENU_ID, { open: true, anchorId: 'list', items: [{ type: 'item', id: '0:0', label: 'Panel' }] });
+    await settle();
+    update(MENU_ID, { open: false });
+    await settle();
+    expect(document.activeElement).toBe(byId('list'));
+
+    focus(byId('beside'));
+    update(MENU_ID, { open: true, anchorId: 'list', items: [{ type: 'item', id: '0:0', label: 'Panel' }] });
+    await settle();
+    act(() => {
+      deliver(TOOLBAR_ID, { groups: [] });
+      deliver(MENU_ID, { open: false, items: [] });
+    });
+    await settle();
+    expect(document.activeElement).toBe(byId('beside'));
   });
 
   it('is not taken by the toolbar of a page shown instead', async () => {

@@ -4,7 +4,7 @@
  */
 import type React from 'react';
 import { useCallback, useEffect, useRef } from 'react';
-import { focusIfLost } from './focus-after-remove';
+import { focusIfLostAfterUpdate, isInert } from './focus-after-remove';
 import { isBehindTrap } from './focus-trap';
 
 /** The element inside a container that has the focus, or had it before a modal surface took it. */
@@ -65,41 +65,6 @@ export function useNotedFocus(controlId: string, containerRef: React.RefObject<H
 }
 
 /**
- * Hands a lost focus on like {@link focusIfLost}, once the updates arriving together have rendered:
- * whoever else moves the focus meanwhile wins.
- *
- * @returns A function giving the hand-over up.
- */
-export function focusIfLostAfterUpdate(target: () => HTMLElement | null, isLost?: (active: Element) => boolean): () => void {
-  let stop = () => {};
-  const timer = setTimeout(() => {
-    stop = focusIfLost(target, isLost);
-  }, 0);
-  return () => {
-    clearTimeout(timer);
-    stop();
-  };
-}
-
-/**
- * Makes a region that is no tab stop able to take the focus from a script, until the focus leaves it:
- * a press on its background is not to focus it.
- */
-export function asFocusTarget(region: HTMLElement | null): HTMLElement | null {
-  if (region && !region.hasAttribute('tabindex')) {
-    region.setAttribute('tabindex', '-1');
-    const onFocusOut = (e: FocusEvent) => {
-      if (e.target === region) {
-        region.removeAttribute('tabindex');
-        region.removeEventListener('focusout', onFocusOut);
-      }
-    };
-    region.addEventListener('focusout', onFocusOut);
-  }
-  return region;
-}
-
-/**
  * Keeps the keyboard user in a navigation element - a tab bar, a sidebar, an accordion - when one of
  * its entries disappears together with what has the focus: the entry itself, or an element of its
  * content. Without a hand-over the focus falls to the document body.
@@ -128,9 +93,11 @@ export function useEntryFocus(
     const index = former.ids.findIndex(id => !ids.includes(id));
     const noted = notedRef.current;
     if (index < 0 || noted?.controlId !== controlId || noted.element.isConnected) return;
-    return focusIfLostAfterUpdate(() => targetRef.current(index));
+    // The container itself has it in place of the bar of a command that went with the entry (see useBarFocus).
+    return focusIfLostAfterUpdate(
+      () => targetRef.current(index), active => active === containerRef.current || isInert(active));
     // The key stands for the IDs, whose list is another one in each rendering.
-  }, [controlId, key, notedRef]);
+  }, [controlId, key, notedRef, containerRef]);
 
   return { onFocus, onBlur };
 }

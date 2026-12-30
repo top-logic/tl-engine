@@ -9,6 +9,14 @@ public class WindowFocusEvent_Impl extends com.top_logic.layout.react.protocol.i
 
 	private String _windowId = "";
 
+	private int _focusCount = 0;
+
+	private int _width = 0;
+
+	private int _height = 0;
+
+	private boolean _resizable = false;
+
 	/**
 	 * Creates a {@link WindowFocusEvent_Impl} instance.
 	 *
@@ -56,6 +64,70 @@ public class WindowFocusEvent_Impl extends com.top_logic.layout.react.protocol.i
 	}
 
 	@Override
+	public final int getFocusCount() {
+		return _focusCount;
+	}
+
+	@Override
+	public com.top_logic.layout.react.protocol.WindowFocusEvent setFocusCount(int value) {
+		internalSetFocusCount(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #getFocusCount()} without chain call utility. */
+	protected final void internalSetFocusCount(int value) {
+		_focusCount = value;
+	}
+
+	@Override
+	public final int getWidth() {
+		return _width;
+	}
+
+	@Override
+	public com.top_logic.layout.react.protocol.WindowFocusEvent setWidth(int value) {
+		internalSetWidth(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #getWidth()} without chain call utility. */
+	protected final void internalSetWidth(int value) {
+		_width = value;
+	}
+
+	@Override
+	public final int getHeight() {
+		return _height;
+	}
+
+	@Override
+	public com.top_logic.layout.react.protocol.WindowFocusEvent setHeight(int value) {
+		internalSetHeight(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #getHeight()} without chain call utility. */
+	protected final void internalSetHeight(int value) {
+		_height = value;
+	}
+
+	@Override
+	public final boolean isResizable() {
+		return _resizable;
+	}
+
+	@Override
+	public com.top_logic.layout.react.protocol.WindowFocusEvent setResizable(boolean value) {
+		internalSetResizable(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #isResizable()} without chain call utility. */
+	protected final void internalSetResizable(boolean value) {
+		_resizable = value;
+	}
+
+	@Override
 	public String jsonType() {
 		return WINDOW_FOCUS_EVENT__TYPE;
 	}
@@ -67,6 +139,14 @@ public class WindowFocusEvent_Impl extends com.top_logic.layout.react.protocol.i
 		out.value(getTargetWindowId());
 		out.name(WINDOW_ID__PROP);
 		out.value(getWindowId());
+		out.name(FOCUS_COUNT__PROP);
+		out.value(getFocusCount());
+		out.name(WIDTH__PROP);
+		out.value(getWidth());
+		out.name(HEIGHT__PROP);
+		out.value(getHeight());
+		out.name(RESIZABLE__PROP);
+		out.value(isResizable());
 	}
 
 	@Override
@@ -74,6 +154,10 @@ public class WindowFocusEvent_Impl extends com.top_logic.layout.react.protocol.i
 		switch (field) {
 			case TARGET_WINDOW_ID__PROP: setTargetWindowId(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			case WINDOW_ID__PROP: setWindowId(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
+			case FOCUS_COUNT__PROP: setFocusCount(in.nextInt()); break;
+			case WIDTH__PROP: setWidth(in.nextInt()); break;
+			case HEIGHT__PROP: setHeight(in.nextInt()); break;
+			case RESIZABLE__PROP: setResizable(in.nextBoolean()); break;
 			default: super.readField(in, field);
 		}
 	}

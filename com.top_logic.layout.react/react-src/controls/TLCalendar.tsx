@@ -360,18 +360,20 @@ const Toolbar: React.FC<{
         />
       </div>
       <div className="tl-calendar__title tl-type-heading-sm">{title}</div>
-      <ViewChoice granularity={granularity} i18n={i18n} send={send} />
-      {editable && (
-        <div className="tl-toolbar__group">
-          <Button
-            label={i18n['js.calendar.newEvent']}
-            image={ICON_ADD}
-            display="icon-only"
-            appearance="ghost"
-            onClick={onNew}
-          />
-        </div>
-      )}
+      <div className="tl-calendar__actions">
+        <ViewChoice granularity={granularity} i18n={i18n} send={send} />
+        {editable && (
+          <div className="tl-toolbar__group">
+            <Button
+              label={i18n['js.calendar.newEvent']}
+              image={ICON_ADD}
+              display="icon-only"
+              appearance="ghost"
+              onClick={onNew}
+            />
+          </div>
+        )}
+      </div>
     </div>
   );
 };

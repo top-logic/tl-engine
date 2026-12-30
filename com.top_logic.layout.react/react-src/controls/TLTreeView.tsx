@@ -1,6 +1,6 @@
 import { BACKGROUND_COMMAND, React, isCommandKeyHeld, useTLState, useTLCommand, TLChild, rootClassName, stateAttr, useTokenPx, afterDragImage, useI18N, usePart, isEditorTarget, writeDragPayload, runningDrag, onDragEnd, readDragPayload, dragKindAccepted, dragModes, treeZoneSplit, dropItemAt, dropZoneAt } from 'tl-react-bridge';
 import type { FileDropPlace, TLCellProps, TLDropZone } from 'tl-react-bridge';
-import { DropHint, DROP_MARKER_STATE, NO_DRAG_IMAGE, useFileDrop, useFill } from 'tl-react-bridge';
+import { DropHint, DROP_MARKER_STATE, NO_DRAG_IMAGE, useFileDrop, useFill, useChoiceReplacesSelector } from 'tl-react-bridge';
 import { isContextMenuKey, useMenuTarget, REPORTS_CONTEXT_MENU, MENU_TARGET_STATE } from 'tl-react-bridge';
 import type { HintAnchor, DropVerdict } from 'tl-react-bridge';
 import { useCursorNode, useTreeCursor } from './treeCursor';
@@ -450,20 +450,20 @@ const TLTreeView: React.FC<TLCellProps> = ({ controlId }) => {
   // in single selection the node the cursor lands on becomes the selection (a locked node leaves
   // nothing selected, as the server decides), in multi selection a
   // plain move leaves the selection untouched and Shift selects the range from its anchor up to the node.
+  // Where choosing a node replaces the tree by what the node shows, the cursor moves alone.
+  const choiceReplacesTree = useChoiceReplacesSelector();
   const moveCursor = React.useCallback((index: number, extend: boolean) => {
     const node = nodes[index];
     if (node == null) {
       return;
     }
     setCursorNodeId(node.id);
-    if (!isMulti) {
-      sendCommand(SELECT_COMMAND, { nodeId: node.id, ctrlKey: false, shiftKey: false, cursorMove: true });
-    } else if (extend) {
-      sendCommand(SELECT_COMMAND, { nodeId: node.id, ctrlKey: false, shiftKey: true, cursorMove: true });
-    } else {
+    if (choiceReplacesTree || (isMulti && !extend)) {
       void sendCommand(MOVE_CURSOR_COMMAND, { node: node.id }, BACKGROUND_COMMAND);
+    } else {
+      sendCommand(SELECT_COMMAND, { nodeId: node.id, ctrlKey: false, shiftKey: isMulti, cursorMove: true });
     }
-  }, [nodes, isMulti, sendCommand]);
+  }, [nodes, isMulti, choiceReplacesTree, sendCommand]);
 
   // The node the cursor names. Every node in the list is rendered with its id, so the tree points
   // aria-activedescendant at a rendered node or leaves the attribute out (no cursor, empty tree) -

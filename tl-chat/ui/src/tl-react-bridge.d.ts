@@ -691,6 +691,12 @@ declare module 'tl-react-bridge' {
    */
   export function useResizeGesture(options: ResizeGestureOptions): ResizeGesture
 
+  /** The `ref` of a bar that takes the focus when the toolbar in it leaves with its last command. */
+  export function useBarFocus(
+    controlId: string,
+    target?: () => HTMLElement | null,
+  ): (element: HTMLElement | null) => void
+
   /** The display class of the browser window: `compact` on a small screen, `regular` otherwise. */
   export function useDisplayClass(): 'compact' | 'regular'
 

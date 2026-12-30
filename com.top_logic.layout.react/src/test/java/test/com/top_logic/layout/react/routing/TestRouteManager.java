@@ -506,6 +506,52 @@ public class TestRouteManager extends TestCase {
 	}
 
 	/**
+	 * Tests that a page beginning a passage while the display settles has its address reported, as a
+	 * replacement: a sidebar opens an item by itself, whose page leads the user through a state without
+	 * an address.
+	 */
+	public void testPassageBegunWhileSettling() {
+		RouteManager rm = new RouteManager();
+		List<String> urls = new ArrayList<>();
+		List<Boolean> replaceFlags = new ArrayList<>();
+		MockParticipant sidebar = new MockParticipant(List.of(
+			RoutePattern.compile("/wizard", "wizard"),
+			RoutePattern.compile("/people", "people")));
+		MockParticipant steps = new MockParticipant(List.of(
+			RoutePattern.compile("/waiting", "waiting"),
+			RoutePattern.compile("/result", "result")));
+		rm.register(sidebar);
+		rm.setUrlChangeHandler((url, title, replace) -> {
+			urls.add(url);
+			replaceFlags.add(replace);
+		});
+
+		List<RouteManager.Passage> passages = new ArrayList<>();
+		rm.settle(() -> {
+			sidebar.simulateNavigation("wizard", Map.of());
+			steps.simulateNavigation("waiting", Map.of());
+			rm.register(steps);
+			RouteManager.Passage passage =
+				rm.beginPassage(participant -> participant == steps ? new RouteSegment("result") : null);
+			passage.announce();
+			passages.add(passage);
+		});
+		assertEquals(List.of("wizard/result"), urls);
+		assertEquals(List.of(Boolean.TRUE), replaceFlags);
+
+		steps.simulateNavigation("result", Map.of());
+		passages.get(0).endReplacing();
+		assertEquals("The address stays.", List.of("wizard/result"), urls);
+
+		rm.navigate(() -> {
+			rm.unregister(steps);
+			sidebar.simulateNavigation("people", Map.of());
+		});
+		assertEquals(List.of("wizard/result", "people"), urls);
+		assertEquals("The user navigated.", List.of(Boolean.TRUE, Boolean.FALSE), replaceFlags);
+	}
+
+	/**
 	 * Tests that a navigation arriving where the display started reports nothing.
 	 */
 	public void testNavigationWithoutChangeReportsNothing() {

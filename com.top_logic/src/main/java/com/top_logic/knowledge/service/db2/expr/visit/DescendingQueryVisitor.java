@@ -12,22 +12,17 @@ import com.top_logic.knowledge.search.AbstractQuery;
 import com.top_logic.knowledge.search.CrossProduct;
 import com.top_logic.knowledge.search.Expression;
 import com.top_logic.knowledge.search.Filter;
-import com.top_logic.knowledge.search.Function;
 import com.top_logic.knowledge.search.HistoryQuery;
 import com.top_logic.knowledge.search.Intersection;
 import com.top_logic.knowledge.search.MapTo;
-import com.top_logic.knowledge.search.MaxFunction;
-import com.top_logic.knowledge.search.MinFunction;
 import com.top_logic.knowledge.search.Order;
 import com.top_logic.knowledge.search.OrderSpec;
 import com.top_logic.knowledge.search.OrderTuple;
-import com.top_logic.knowledge.search.Partition;
 import com.top_logic.knowledge.search.QueryPart;
 import com.top_logic.knowledge.search.QueryVisitor;
 import com.top_logic.knowledge.search.RevisionQuery;
 import com.top_logic.knowledge.search.SetExpression;
 import com.top_logic.knowledge.search.Substraction;
-import com.top_logic.knowledge.search.SumFunction;
 import com.top_logic.knowledge.search.Union;
 
 /**
@@ -36,7 +31,7 @@ import com.top_logic.knowledge.search.Union;
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
-public abstract class DescendingQueryVisitor<RQ, RE extends RQ, RS extends RQ, RF extends RQ, RO extends RQ, A> extends DescendingExpressionVisitor<RE, RS, A> implements QueryVisitor<RQ, RE, RS, RF, RO, A> {
+public abstract class DescendingQueryVisitor<RQ, RE extends RQ, RS extends RQ, RO extends RQ, A> extends DescendingExpressionVisitor<RE, RS, A> implements QueryVisitor<RQ, RE, RS, RO, A> {
 
 	/**
 	 * Default constructor.
@@ -127,30 +122,6 @@ public abstract class DescendingQueryVisitor<RQ, RE extends RQ, RS extends RQ, R
 	protected abstract RS process(MapTo expr, RS source, RE mapping);
 
 	@Override
-	public RS visitPartition(Partition expr, A arg) {
-		RS source = descendSet(expr, expr.getSource(), arg);
-		RE equivalence = descendExpr(expr, expr.getEquivalence(), arg);
-		RF representative = descendFun(expr, expr.getRepresentative(), arg);
-		return process(expr, source, equivalence, representative);
-	}
-
-	/**
-	 * Processes the result of the descent within a {@link Partition}
-	 * 
-	 * @param expr
-	 *        the expression that was visited
-	 * @param source
-	 *        the results of the descent in {@link Partition#getSource()}
-	 * @param equivalence
-	 *        the results of the descent in {@link Partition#getEquivalence()}
-	 * @param representative
-	 *        the results of the descent in {@link Partition#getRepresentative()}
-	 * 
-	 * @return final result of {@link #visitPartition(Partition, Object)}
-	 */
-	protected abstract RS process(Partition expr, RS source, RE equivalence, RF representative);
-
-	@Override
 	public RS visitSubstraction(Substraction expr, A arg) {
 		RS left = descendSet(expr, expr.getLeftExpr(), arg);
 		RS right = descendSet(expr, expr.getRightExpr(), arg);
@@ -191,60 +162,6 @@ public abstract class DescendingQueryVisitor<RQ, RE extends RQ, RS extends RQ, R
 	 * @return final result of {@link #visitUnion(Union, Object)}
 	 */
 	protected abstract RS process(Union expr, RS left, RS right);
-
-	@Override
-	public RF visitMax(MaxFunction expr, A arg) {
-		RE expression = descendExpr(expr, expr.getExpr(), arg);
-		return process(expr, expression);
-	}
-
-	/**
-	 * Processes the result of the descent within a {@link MaxFunction}
-	 * 
-	 * @param orig
-	 *        the function that was visited
-	 * @param expression
-	 *        the results of the descent in {@link MaxFunction#getExpr()}
-	 * 
-	 * @return final result of {@link #visitMax(MaxFunction, Object)}
-	 */
-	protected abstract RF process(MaxFunction orig, RE expression);
-
-	@Override
-	public RF visitMin(MinFunction expr, A arg) {
-		RE expression = descendExpr(expr, expr.getExpr(), arg);
-		return process(expr, expression);
-	}
-
-	/**
-	 * Processes the result of the descent within a {@link MinFunction}
-	 * 
-	 * @param orig
-	 *        the function that was visited
-	 * @param expression
-	 *        the results of the descent in {@link MinFunction#getExpr()}
-	 * 
-	 * @return final result of {@link #visitMin(MinFunction, Object)}
-	 */
-	protected abstract RF process(MinFunction orig, RE expression);
-
-	@Override
-	public RF visitSum(SumFunction expr, A arg) {
-		RE expression = descendExpr(expr, expr.getExpr(), arg);
-		return process(expr, expression);
-	}
-
-	/**
-	 * Processes the result of the descent within a {@link SumFunction}
-	 * 
-	 * @param orig
-	 *        the function that was visited
-	 * @param expression
-	 *        the results of the descent in {@link SumFunction#getExpr()}
-	 * 
-	 * @return final result of {@link #visitSum(SumFunction, Object)}
-	 */
-	protected abstract RF process(SumFunction orig, RE expression);
 
 	@Override
 	public RO visitOrderSpec(OrderSpec expr, A arg) {
@@ -329,22 +246,6 @@ public abstract class DescendingQueryVisitor<RQ, RE extends RQ, RS extends RQ, R
 		return expr.visitSetExpr(this, arg);
 	}
 
-	/**
-	 * Descends into the given function.
-	 * 
-	 * @param parent
-	 *        {@link QueryPart} which defines the given list as content.
-	 * @param fun
-	 *        the {@link Function} to descent into
-	 * @param arg
-	 *        the visit argument
-	 * 
-	 * @return result of the decent
-	 */
-	protected RF descendFun(QueryPart parent, Function fun, A arg) {
-		return fun.visitFunction(this, arg);
-	}
-	
 	/**
 	 * Descends into the given order.
 	 * 

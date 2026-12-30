@@ -80,7 +80,7 @@ Addresses do not depend on the mode, except the segments of items (rows, tree no
 
 ## Actions
 
-A node's actions are its `@ReactCommandHandler` commands minus the ones that are UI chrome rather than user intent, and minus the ones that are not executable in the control's current state (see [What the observation contains](#what-the-observation-contains)). A command is chrome when its handler says `technical = true` (closing a snackbar, popping out a panel, reporting a display class) or when the control lists it in `scriptingHiddenCommands()`. Chrome is neither advertised nor recorded; `nonRecordableCommands()` adds commands that are advertised but not recorded (scrolling, column resizing).
+A node's actions are its `@ReactCommandHandler` commands minus the ones that are UI chrome rather than user intent, and minus the ones that are not executable in the control's current state (see [What the observation contains](#what-the-observation-contains)). A command is chrome when its handler says `technical = true` (closing a snackbar, popping out a panel) or when the control lists it in `scriptingHiddenCommands()`. Chrome is neither advertised nor recorded; `nonRecordableCommands()` adds commands that are advertised but not recorded (scrolling, column resizing).
 
 Each action carries the schema of its arguments:
 

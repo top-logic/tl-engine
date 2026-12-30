@@ -519,7 +519,7 @@ const TLSidebar: React.FC<TLCellProps> = ({ controlId }) => {
   const entryFocus = useEntryFocus(controlId, rootRef, focusableEntries.map(entry => entry.id), () => {
     const element = (id: string | null | undefined) => (id ? itemRefs.current.get(id) : undefined);
     return element(activeItemId) ?? element(focusableEntries.find(entry => entry.type !== 'command')?.id)
-      ?? asFocusTarget(contentRef.current);
+      ?? (contentRef.current && asFocusTarget(contentRef.current));
   });
 
   // Keyboard handler on the items container.

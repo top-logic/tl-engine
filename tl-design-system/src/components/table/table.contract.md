@@ -79,7 +79,7 @@ rechnet sie aus `--tl-size-row` (`useTokenPx`).
 | `contextMenu` | Rechtsklick auf eine Datenzeile, `Shift+F10` und Kontextmenü-Taste am Cursor; nur mit `reportsContextMenu`. Die Auswahl bleibt; das umgebende Menü öffnet danach selbst |
 | `select` | Klick auf eine Zeile oder ihr Kästchen, Leertaste am Cursor |
 | `selectAll` | Kopf-Kästchen, Strg + A |
-| `moveSelection` | Pfeile, Pos1/Ende, Bild auf/ab — mit Richtung, Umschalt (erweitern), Strg (nur Cursor) |
+| `moveSelection` | Pfeile, Pos1/Ende, Bild auf/ab — mit Richtung, Umschalt (erweitern), Strg (nur Cursor). Wo die gewählte Zeile an die Stelle der Tabelle tritt (`useChoiceReplacesSelector`: `tl-adaptive-detail` kompakt, ein Rahmen von `tl-tile-stack`), bewegt jede dieser Tasten nur den Cursor; Enter und Leertaste wählen |
 | `activate` | Doppelklick, Enter |
 | `expand` | Toggle, Pfeil rechts/links an einer Baum- oder Gruppenzeile |
 | `sort` | Sortierknopf; mit Umschalt eine Stufe dazu. Das Kontextmenü einer sortierten Kopfzelle („Sortierung nach dieser Spalte aufheben“) sendet `sort` mit `mode` `remove`: die Spalte verlässt die Sortierung, die übrigen Stufen bleiben; ohne Stufe stehen die Zeilen in der Ordnung, mit der die Tabelle definiert ist. Der Klick auf die Überschrift wechselt weiter nur die Richtung |

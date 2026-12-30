@@ -139,11 +139,26 @@ public class DocumentViewControl extends ReactContentSwapControl {
 		update();
 	}
 
+	@Override
+	protected void beforeContentDisplayed() {
+		super.beforeContentDisplayed();
+		update();
+	}
+
 	/**
 	 * Shows what the input channel holds now.
 	 */
 	private void update() {
+		if (isDisposed()) {
+			return;
+		}
 		GeneratedDocument document = document(_input.get());
+		if (isDisplayPending()) {
+			if (document != _shown) {
+				dropContent();
+			}
+			return;
+		}
 		if (document == null) {
 			_shown = null;
 			_shownKind = null;
@@ -157,7 +172,7 @@ public class DocumentViewControl extends ReactContentSwapControl {
 			+ (file == null ? "" : ":" + DocumentFormat.ofFile(file).name());
 		_file.set(file);
 		_view.set(isPdf(file) ? null : render(document));
-		if (document != _shown || !Objects.equals(kind, _shownKind)) {
+		if (!hasContent() || document != _shown || !Objects.equals(kind, _shownKind)) {
 			_shown = document;
 			_shownKind = kind;
 			build(document, isPdf(file));

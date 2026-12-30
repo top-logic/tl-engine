@@ -25,6 +25,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -42,6 +43,7 @@ import com.top_logic.basic.module.ConfiguredManagedClass;
 import com.top_logic.basic.module.ServiceCategory;
 import com.top_logic.basic.module.ServiceDependencies;
 import com.top_logic.basic.module.TypedRuntimeModule;
+import com.top_logic.basic.sched.SchedulerService;
 import com.top_logic.basic.thread.ExecutorShutdown;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.util.ResKey;
@@ -56,6 +58,7 @@ import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLObject;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
 import com.top_logic.ai.core.execution.ExecutionRecorder;
+import com.top_logic.ai.core.execution.ExpiredObjects;
 import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.ai.core.execution.model.ArchivedPage;
 import com.top_logic.ai.core.execution.model.TlAiExecutionFactory;
@@ -114,6 +117,7 @@ import com.top_logic.util.model.ModelService;
 @ServiceDependencies({
 	ModelService.Module.class,
 	PersistencyLayer.Module.class,
+	SchedulerService.Module.class,
 })
 @ServiceCategory.Of(AICategory.class)
 public class PageArchive extends ConfiguredManagedClass<PageArchive.Config<?>> {
@@ -240,6 +244,9 @@ public class PageArchive extends ConfiguredManagedClass<PageArchive.Config<?>> {
 
 	private ScheduledExecutorService _worker;
 
+	/** The daily {@link #purgeQuietly()}, <code>null</code> when nothing is purged. */
+	private ScheduledFuture<?> _purge;
+
 	/**
 	 * A stored copy, with what decides whether a run may extend it.
 	 *
@@ -290,12 +297,17 @@ public class PageArchive extends ConfiguredManagedClass<PageArchive.Config<?>> {
 		worker.setExecuteExistingDelayedTasksAfterShutdownPolicy(false);
 		_worker = worker;
 		if (getConfig().getRetentionDays() > 0) {
-			_worker.scheduleWithFixedDelay(this::purgeQuietly, 1, 24 * 60, TimeUnit.MINUTES);
+			_purge = SchedulerService.getInstance().scheduleWithFixedDelay(this::purgeQuietly, 1, 24 * 60,
+				TimeUnit.MINUTES);
 		}
 	}
 
 	@Override
 	protected void shutDown() {
+		if (_purge != null) {
+			_purge.cancel(false);
+			_purge = null;
+		}
 		if (_worker != null) {
 			flush(pendingHandles());
 			ExecutorShutdown.stop(_worker, "page archive");
@@ -786,36 +798,67 @@ public class PageArchive extends ConfiguredManagedClass<PageArchive.Config<?>> {
 	}
 
 	/**
-	 * Deletes every copy read before {@code cutoff}.
+	 * Deletes every copy read before {@code cutoff}, each in a transaction of its own.
+	 *
+	 * <p>
+	 * The worker deletes one copy at a time, so that a run storing a page in the meantime waits for a
+	 * single deletion only.
+	 * </p>
 	 *
 	 * @return How many copies were deleted.
+	 *
+	 * @see ExpiredObjects#deleteEach
 	 */
 	public int purgeOlderThan(Instant cutoff) {
-		List<ArchivedPage> expired = AttributeOperations.instancesInRange(TlAiExecutionFactory.getArchivedPageType(),
-			ArchivedPage.FETCHED_AT_ATTR, null, Date.from(cutoff), ArchivedPage.class);
-		if (expired.isEmpty()) {
-			return 0;
-		}
-		try (Transaction tx = PersistencyLayer.getKnowledgeBase()
-			.beginTransaction(ResKey.text("Delete " + expired.size() + " expired archived web pages"))) {
-			for (ArchivedPage page : expired) {
-				page.tDelete();
-			}
-			tx.commit();
-		}
+		int deleted = ExpiredObjects.deleteEach(PageArchive.class,
+			() -> AttributeOperations.instancesInRange(TlAiExecutionFactory.getArchivedPageType(),
+				ArchivedPage.FETCHED_AT_ATTR, null, Date.from(cutoff), ArchivedPage.class),
+			this::isRunning, this::deleteOnWorker);
+		// Also when nothing was deleted here: another node may have deleted copies remembered here.
 		synchronized (_recent) {
 			_recent.clear();
 		}
 		synchronized (_known) {
 			_known.clear();
 		}
-		return expired.size();
+		return deleted;
+	}
+
+	private boolean isRunning() {
+		ScheduledExecutorService worker = _worker;
+		return worker != null && !worker.isShutdown();
+	}
+
+	private boolean deleteOnWorker(ArchivedPage page) {
+		Future<Boolean> result =
+			_worker.submit(() -> ThreadContext.inSystemContext(PageArchive.class, () -> delete(page)));
+		try {
+			return result.get(WRITE_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS).booleanValue();
+		} catch (InterruptedException ex) {
+			Thread.currentThread().interrupt();
+			return false;
+		} catch (ExecutionException | TimeoutException ex) {
+			throw new IllegalStateException("Deleting an archived web page failed.", ex);
+		}
+	}
+
+	/** Whether the copy still existed and was deleted. */
+	private static Boolean delete(ArchivedPage page) {
+		if (!page.tValid()) {
+			return Boolean.FALSE;
+		}
+		try (Transaction tx = PersistencyLayer.getKnowledgeBase()
+			.beginTransaction(ResKey.text("Delete expired archived web page"))) {
+			page.tDelete();
+			tx.commit();
+		}
+		return Boolean.TRUE;
 	}
 
 	private void purgeQuietly() {
 		try {
 			Instant cutoff = Instant.now().minus(Duration.ofDays(getConfig().getRetentionDays()));
-			int deleted = ThreadContext.inSystemContext(PageArchive.class, () -> purgeOlderThan(cutoff));
+			int deleted = purgeOlderThan(cutoff);
 			if (deleted > 0) {
 				Logger.info("Deleted " + deleted + " archived web pages read before " + cutoff + ".",
 					PageArchive.class);

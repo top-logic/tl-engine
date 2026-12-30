@@ -312,3 +312,15 @@ describe('a popover in a table row (ButtonDefaults small)', () => {
     expect(trigger().hasAttribute('data-tooltip')).toBe(true);
   });
 });
+
+describe('a popover opened from a compact toolbar', () => {
+  it('shows the labels of the buttons in its surface', () => {
+    const content = {
+      controlId: 'save', module: 'TLButton',
+      state: { label: 'Speichern', image: 'css:bi bi-check', displayMode: 'icon-label' },
+    };
+    mountAdapter(TLPopover, popoverState({ open: true, label: 'Details', content }), { buttonDefaults: { iconOnly: true } });
+
+    expect(document.getElementById('save')!.textContent).toBe('Speichern');
+  });
+});

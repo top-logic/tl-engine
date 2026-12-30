@@ -82,6 +82,8 @@ import com.top_logic.layout.react.routing.RouteManager;
 import com.top_logic.layout.react.window.ElementPicker;
 import com.top_logic.layout.react.window.Interaction;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
+import com.top_logic.layout.responsive.DisplayClass;
+import com.top_logic.layout.responsive.DisplayClassModel;
 import com.top_logic.util.Resources;
 import com.top_logic.util.TopLogicServlet;
 
@@ -258,6 +260,36 @@ public class ReactServlet extends TopLogicServlet {
 	 * match {@code ARG_COPIED} in {@code copy-text.ts}.
 	 */
 	private static final String ARG_COPIED = "copied";
+
+	/**
+	 * Window command telling that the opener of a window has opened it again, before it loads the page
+	 * of the window. Must match {@code CMD_WINDOW_REOPENED} in {@code window-manager.ts}.
+	 *
+	 * @see ReactWindowRegistry#windowReopened(String)
+	 */
+	private static final String CMD_WINDOW_REOPENED = "windowReopened";
+
+	/**
+	 * Name of the argument of a report of a closed window giving the number of the last request to
+	 * focus it the opener has handled. Must match {@code ARG_FOCUS_COUNT} in
+	 * {@code window-manager.ts}.
+	 *
+	 * @see ReactWindowRegistry#windowClosed(String, int)
+	 */
+	private static final String ARG_FOCUS_COUNT = "focusCount";
+
+	/**
+	 * Global command reporting the {@link DisplayClass} of the browser window. Must match
+	 * {@code CMD_REPORT_DISPLAY_CLASS} in {@code display-class-report.ts}.
+	 */
+	private static final String CMD_REPORT_DISPLAY_CLASS = "reportDisplayClass";
+
+	/**
+	 * Name of the {@link #CMD_REPORT_DISPLAY_CLASS} argument holding the name of the
+	 * {@link DisplayClass} constant. Must match {@code ARG_DISPLAY_CLASS} in
+	 * {@code display-class-report.ts}.
+	 */
+	private static final String ARG_DISPLAY_CLASS = "displayClass";
 
 	/**
 	 * Name of the {@link #CMD_UPLOAD_REJECTED} argument holding the
@@ -745,9 +777,23 @@ public class ReactServlet extends TopLogicServlet {
 			// opener's snackbar state, which must not race with concurrent commands and is delivered
 			// when the interaction completes.
 			try (Interaction interaction = registry.beginInteraction()) {
-				registry.windowClosed(closedWindowId);
+				registry.windowClosed(closedWindowId, focusCount(arguments));
 			}
 			sendSuccess(response);
+			return;
+		}
+		if (CMD_WINDOW_REOPENED.equals(commandName)) {
+			String reopenedWindowId = arguments != null ? (String) arguments.get("windowId") : null;
+			ReactWindowRegistry registry = ReactWindowRegistry.forSession(request.getSession());
+			boolean known;
+			try (Interaction interaction = registry.beginInteraction()) {
+				known = registry.windowReopened(reopenedWindowId);
+			}
+			if (known) {
+				sendSuccess(response);
+			} else {
+				sendError(response, HttpServletResponse.SC_BAD_REQUEST, "Unknown window: " + reopenedWindowId);
+			}
 			return;
 		}
 		if ("windowBlocked".equals(commandName)) {
@@ -782,6 +828,10 @@ public class ReactServlet extends TopLogicServlet {
 		}
 		if (CMD_COPY_TEXT_OUTCOME.equals(commandName)) {
 			handleCopyTextOutcome(request, response, session, windowName, arguments);
+			return;
+		}
+		if (CMD_REPORT_DISPLAY_CLASS.equals(commandName)) {
+			handleReportDisplayClass(request, response, session, windowName, arguments);
 			return;
 		}
 
@@ -1403,6 +1453,89 @@ public class ReactServlet extends TopLogicServlet {
 			window.queue().handleCopyOutcome(key, copied.booleanValue());
 		}
 		sendSuccess(response);
+	}
+
+	/**
+	 * Handles the {@link #CMD_REPORT_DISPLAY_CLASS} global command: the client reports the
+	 * {@link DisplayClass} of its browser window when its page loads and whenever the window crosses
+	 * the breakpoint.
+	 *
+	 * <p>
+	 * The value is stored in the {@link DisplayClassModel} of the window's subsession, from where the
+	 * displayed controls observe it and switch their presentation. An unknown value is refused and
+	 * leaves the model as it is. The command belongs to no control, so it is not recorded.
+	 * </p>
+	 *
+	 * <p>
+	 * A page of a window the session does not know is told so with {@link #ERROR_CODE_STALE_UI}: it
+	 * loads itself again and reports anew.
+	 * </p>
+	 */
+	private void handleReportDisplayClass(HttpServletRequest request, HttpServletResponse response,
+			HttpSession session, String windowName, Map<String, Object> arguments) throws IOException {
+		Object reported = arguments != null ? arguments.get(ARG_DISPLAY_CLASS) : null;
+		DisplayClass displayClass = displayClass(reported);
+		if (displayClass == null) {
+			sendError(response, HttpServletResponse.SC_BAD_REQUEST, "Unknown display class: " + reported);
+			return;
+		}
+
+		WindowContext window = resolveWindow(request, session, windowName);
+		SSEUpdateQueue queue = window.queue();
+		ReactWindowRegistry registry = ReactWindowRegistry.forSession(session);
+		if (queue == null) {
+			registry.reportStaleWindow(windowName, "Command '" + CMD_REPORT_DISPLAY_CLASS + "'");
+			sendError(response, HttpServletResponse.SC_BAD_REQUEST, ERROR_CODE_STALE_UI,
+				"Unknown window: " + windowName);
+			return;
+		}
+
+		SubsessionWindow rootHandler = window.rootHandler();
+		String answer;
+		try (Interaction interaction = registry.beginInteraction()) {
+			// A presentation built for the new class shows the current state of the knowledge base, see
+			// handleCommand(HttpServletRequest, HttpServletResponse, HttpSession).
+			registry.synthesizeModelEvents(windowName);
+
+			ReactControl root = queue.getRootControl();
+			Throwable failure = null;
+			boolean updateBefore = rootHandler != null ? rootHandler.enableUpdate(true) : false;
+			try {
+				DisplayClassModel.forCurrentSubSession().setDisplayClass(displayClass);
+			} catch (RuntimeException | Error ex) {
+				failure = ex;
+			} finally {
+				if (rootHandler != null) {
+					rootHandler.enableUpdate(updateBefore);
+				}
+			}
+			forwardPendingUpdates(window.displayContext(), rootHandler, queue, root);
+			registry.synthesizeModelEvents(windowName);
+			answer = answer(root, failure, null, null, "Switching to display class " + displayClass.getExternalName());
+		}
+		// See handleCommand(HttpServletRequest, HttpServletResponse, HttpSession).
+		response.setHeader(LAST_EVENT_HEADER, Long.toString(queue.lastSeq()));
+		sendJson(response, answer);
+	}
+
+	/**
+	 * The {@link #ARG_FOCUS_COUNT} of the given arguments, {@code 0} if there is none.
+	 */
+	private static int focusCount(Map<String, Object> arguments) {
+		Object count = arguments == null ? null : arguments.get(ARG_FOCUS_COUNT);
+		return count instanceof Number number ? number.intValue() : 0;
+	}
+
+	/**
+	 * The {@link DisplayClass} of the given {@link DisplayClass#getExternalName() name}, {@code null} if there is none.
+	 */
+	private static DisplayClass displayClass(Object name) {
+		for (DisplayClass displayClass : DisplayClass.values()) {
+			if (displayClass.getExternalName().equals(name)) {
+				return displayClass;
+			}
+		}
+		return null;
 	}
 
 	/**

@@ -39,6 +39,11 @@ let failOn: string | null;
 let resized: (() => void) | null;
 let style: HTMLStyleElement;
 
+/** The answer to a media query, which stays as it is. */
+function mediaQuery(matches: boolean) {
+  return { matches, addEventListener: () => {}, removeEventListener: () => {} };
+}
+
 /** A 2d context that records what is drawn. */
 function fakeContext() {
   const check = (name: string) => {
@@ -71,7 +76,7 @@ beforeEach(() => {
   failOn = null;
   resized = null;
   vi.stubGlobal('ResizeObserver', FakeResizeObserver);
-  vi.stubGlobal('matchMedia', () => ({ matches: false }));
+  vi.stubGlobal('matchMedia', () => mediaQuery(false));
   vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => frames.push(callback));
   vi.stubGlobal('cancelAnimationFrame', () => {});
   style = document.createElement('style');
@@ -241,7 +246,7 @@ describe('the grid', () => {
   });
 
   it('makes no ripple and no frame with reduced motion', () => {
-    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    vi.stubGlobal('matchMedia', () => mediaQuery(true));
     sizeAndContext();
     const root = mountBackdrop({});
     act(() => { root.querySelector('.tl-login-backdrop')!.dispatchEvent(new MouseEvent('click', { bubbles: true })); });
@@ -258,7 +263,7 @@ describe('the grid', () => {
     pointerEvent(backdrop, 'pointermove');
     runToRest();
     // The highlight stands at full strength, the pointer inside.
-    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    vi.stubGlobal('matchMedia', () => mediaQuery(true));
     fills.length = 0;
     drawn.length = 0;
     pointerEvent(backdrop, 'pointermove');
@@ -275,7 +280,7 @@ describe('the grid', () => {
     runToRest();
     pointerEvent(backdrop, 'pointerleave');
     expect(frames).toHaveLength(1);
-    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    vi.stubGlobal('matchMedia', () => mediaQuery(true));
     fills.length = 0;
     drawn.length = 0;
     act(() => { frames.shift()!(performance.now() + 16); });

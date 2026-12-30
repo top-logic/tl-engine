@@ -90,6 +90,7 @@
 			/>
 		</columns>
 	</table>
+	<selectionModelFactory multiple="true"/>
 	<buttons>
 		<button id="refreshSessions"
 			class="com.top_logic.layout.form.component.InvalidateCommand"
@@ -97,5 +98,32 @@
 		<button id="exportExcel"
 			class="com.top_logic.layout.table.export.ExcelExportHandler"
 		/>
+		<!--
+			Without a transaction of the command: aiSessionDelete writes through AgentExecutionStore, which
+			commits each deletion itself.
+		-->
+		<button id="deleteSessions"
+			class="com.top_logic.model.search.providers.CommandHandlerByExpression"
+			clique="delete"
+			image="theme:ICONS_DELETE_MENU"
+			resourceKey="admin.ai.agentActivity.sessions.delete"
+			target="selection(self())"
+			transaction="false"
+		>
+			<operation><![CDATA[sessions -> $sessions.foreach(session -> aiSessionDelete($session))]]></operation>
+			<executability>
+				<rule class="com.top_logic.tool.execution.NoSelectionDisabled"/>
+				<rule>
+					<is-executable><![CDATA[sessions -> if ($sessions.filter(session -> !$session.canExecute("Write")).isEmpty(),
+	null,
+	#"class.com.top_logic.ai.core.scripting.I18NConstants.ERROR_SESSION_WRITE_DENIED")]]></is-executable>
+				</rule>
+			</executability>
+			<confirmation class="com.top_logic.tool.boundsec.confirm.ScriptedConfirmation">
+				<function><![CDATA[message -> sessions -> command -> if ($sessions.size() == 1,
+	#"admin.ai.agentActivity.sessions.delete.confirmOne".fill($sessions.singleElement().get(`tl.ai.execution:AgentSession#displayName`)),
+	#"admin.ai.agentActivity.sessions.delete.confirmMany".fill($sessions.size()))]]></function>
+			</confirmation>
+		</button>
 	</buttons>
 </tableView>

@@ -7,7 +7,7 @@ import { useCallback, useEffect, useRef } from 'react';
 import { isBehindTrap, onTrapReleased } from './focus-trap';
 
 /** Whether the element became inert. */
-function isInert(element: Element): boolean {
+export function isInert(element: Element): boolean {
   return element.closest('[inert]') !== null;
 }
 
@@ -57,6 +57,24 @@ export function focusIfLost(
     };
   }
   return () => stop();
+}
+
+/**
+ * Hands a lost focus on like {@link focusIfLost}, once the updates arriving together have rendered: whoever else moves
+ * the focus meanwhile wins.
+ *
+ * @returns A function giving the hand-over up.
+ */
+export function focusIfLostAfterUpdate(
+  target: () => HTMLElement | null, isLost?: (active: Element) => boolean): () => void {
+  let stop = () => {};
+  const timer = setTimeout(() => {
+    stop = focusIfLost(target, isLost);
+  }, 0);
+  return () => {
+    clearTimeout(timer);
+    stop();
+  };
 }
 
 /**

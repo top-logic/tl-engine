@@ -1,7 +1,8 @@
-import { React, useTLState, useTLCommand, useI18N, TLChild, rootClassName, ThemeIcon, ICON_PREVIOUS, FillGate, stateAttr, focusIfLost, useNotedFocus, isEditorTarget, tabStops } from 'tl-react-bridge';
+import { React, useTLState, useTLCommand, useI18N, TLChild, rootClassName, ThemeIcon, ICON_PREVIOUS, FillGate, stateAttr, focusIfLost, useNotedFocus, isEditorTarget, ChoiceReplacesSelector, useBarFocus } from 'tl-react-bridge';
 import type { TLCellProps } from 'tl-react-bridge';
 import { buttonClassName } from './button/buttonClassName';
 import { useCommandFocus } from './barFocus';
+import { returnFocus } from './listFocus';
 import { DrawerFocusByContainerContext, DrawerFocusFallbackContext, DrawerSubjectContext, drawerFocus } from './TLDrawer';
 
 const { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef } = React;
@@ -21,19 +22,6 @@ interface Crumb {
  */
 const BackLinkContext = createContext<() => HTMLElement | null>(() => null);
 
-/** The elements showing the objects of a list, which the arrow keys work in: a table, a tree, a card grid. */
-const LIST_SELECTOR = ['grid', 'treegrid', 'tree', 'listbox'].map(role => `[role="${role}"]`).join(',');
-
-/**
- * The element in the region of a list where the keyboard continues: its table or tree, otherwise the first stop of the
- * Tab key that is neither a command of a toolbar nor an input, which would open the keyboard of a phone over the list;
- * `null` for none.
- */
-function focusInList(pane: HTMLElement): HTMLElement | null {
-  const stops = tabStops(pane).filter(stop => !isEditorTarget(stop) && !stop.closest('[role="toolbar"]'));
-  return stops.find(stop => stop.closest(LIST_SELECTOR)) ?? stops[0] ?? null;
-}
-
 /** The ID of the given child control, empty for none. */
 function idOf(control: unknown): string {
   return (control as { controlId?: string } | null | undefined)?.controlId ?? '';
@@ -43,9 +31,10 @@ function idOf(control: unknown): string {
  * The region displaying the given child, identified by the child's control, covered while the child is parked. Only the
  * child that is displayed reports its fill to the container of the element.
  *
+ * @param isReplaced whether the child is a selector the detail replaces, see {@link ChoiceReplacesSelector}.
  * @param onFocus told the ID of the displayed control and the element in it that takes the focus.
  */
-function region(control: unknown, isParked: boolean,
+function region(control: unknown, isParked: boolean, isReplaced: boolean,
     onFocus: (controlId: string, focused: HTMLElement) => void): React.ReactElement {
   const controlId = idOf(control);
   return (
@@ -60,7 +49,9 @@ function region(control: unknown, isParked: boolean,
         }
       }}
     >
-      <FillGate open={!isParked}><TLChild control={control} /></FillGate>
+      <ChoiceReplacesSelector value={isReplaced}>
+        <FillGate open={!isParked}><TLChild control={control} /></FillGate>
+      </ChoiceReplacesSelector>
     </div>
   );
 }
@@ -110,6 +101,9 @@ function region(control: unknown, isParked: boolean,
  * State:
  * - content:    ChildDescriptor        - the active presentation control (split, selector, or detail)
  * - parked:     ChildDescriptor | null - the selector kept hidden while the compact presentation shows the detail
+ * - replacing:  boolean                - whether the detail replaces the selector (compact) instead of standing beside or
+ *                                        above it: choosing an entry then takes Enter, Space or a click, while the arrow
+ *                                        keys only move the cursor, see {@link ChoiceReplacesSelector}
  * - overlay:    ChildDescriptor | null - the part overlaying the content (the detail drawer)
  * - breadcrumb: Crumb[] | null         - the levels from the first one to the shown one (compact, coordinator only)
  * - toolbar:    ChildDescriptor | null - the commands on the shown object, present only if there are any
@@ -125,6 +119,7 @@ const TLAdaptiveDetail: React.FC<TLCellProps> = ({ controlId }) => {
   const parked = state.parked as unknown;
   const overlay = state.overlay as unknown;
   const toolbar = state.toolbar as unknown;
+  const isReplacing = state.replacing === true;
   const crumbs = (state.breadcrumb as Crumb[] | null) ?? [];
   // The last crumb is the shown level itself.
   const previous = crumbs.length > 1 ? crumbs[crumbs.length - 2] : null;
@@ -136,6 +131,7 @@ const TLAdaptiveDetail: React.FC<TLCellProps> = ({ controlId }) => {
   /** The link leading back from this level. */
   const backLink = useCallback((): HTMLElement | null => ownLinkRef.current ?? outerLink(), [outerLink]);
   const commandFocus = useCommandFocus(controlId, state.subject, !!toolbar, backLink);
+  const barFocus = useBarFocus(controlId, () => ownLinkRef.current);
   // The element focused last in each region, by the control the region displays.
   const lastFocusedRef = useRef(new Map<string, HTMLElement>());
   const noteFocus = (id: string, focused: HTMLElement) => {
@@ -146,18 +142,11 @@ const TLAdaptiveDetail: React.FC<TLCellProps> = ({ controlId }) => {
   const parkedId = idOf(parked);
 
   /**
-   * The element in the displayed list taking the focus: the one that had it last, otherwise the table or tree (see
-   * {@link focusInList}), and the region of the list if it has nothing that takes the focus.
+   * The element in the displayed list taking the focus, see {@link returnFocus}.
    */
   const focusInContent = useCallback((): HTMLElement | null => {
     const pane = contentRef.current?.querySelector<HTMLElement>(':scope > .tl-adaptive-detail__pane') ?? null;
-    const last = lastFocusedRef.current.get(contentId);
-    // Not into an input: that would open the keyboard of a phone over the list.
-    if (last?.isConnected && !isEditorTarget(last)) return last;
-    const target = pane && focusInList(pane);
-    if (target) return target;
-    if (pane && !pane.hasAttribute('tabindex')) pane.setAttribute('tabindex', '-1');
-    return pane;
+    return returnFocus(pane, lastFocusedRef.current.get(contentId));
   }, [contentId]);
 
   /**
@@ -226,7 +215,7 @@ const TLAdaptiveDetail: React.FC<TLCellProps> = ({ controlId }) => {
     <BackLinkContext.Provider value={backLink}>
       <div id={controlId} ref={rootRef} className={rootClassName(state, 'tl-adaptive-detail')} onFocus={onFocus} onBlur={onBlur}>
         {previous && (
-          <div className="tl-adaptive-detail__bar">
+          <div ref={barFocus} className="tl-adaptive-detail__bar">
             <button
               ref={ownLinkRef}
               type="button"
@@ -247,8 +236,8 @@ const TLAdaptiveDetail: React.FC<TLCellProps> = ({ controlId }) => {
         <div ref={contentRef} className="tl-adaptive-detail__content tl-region">
           {/* The parked selector first: it keeps its place when it is parked and when it is shown again, since moving its
               element in the document would lose its scroll positions. */}
-          {!!parked && region(parked, true, noteFocus)}
-          {!!content && region(content, false, noteFocus)}
+          {!!parked && region(parked, true, isReplacing, noteFocus)}
+          {!!content && region(content, false, isReplacing && !parked, noteFocus)}
         </div>
         {overlay ? (
           <DrawerFocusFallbackContext.Provider value={focusInContent}>

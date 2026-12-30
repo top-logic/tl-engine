@@ -147,6 +147,35 @@ public class TestTreeSelectable extends AbstractSelectableTest {
 		assertEquals("The node is unlocked.", B, _selected.get());
 	}
 
+	/** An input written between building and displaying the tree locks a node of the same tree. */
+	public void testInputChangedBeforeDisplay() throws Exception {
+		for (String channel : List.of(BOUND, "")) {
+			ReactTreeControl tree = (ReactTreeControl) createdControl(NAMES.formatted(channel));
+			select(tree, 0);
+			_locked.set(A);
+			tree.attach();
+			assertEquals(List.of(0), lockedNodes(tree));
+			assertEquals(List.of(), selectedNodes(tree));
+			assertNull(_selected.get());
+			dispose(tree);
+			_locked.set(null);
+		}
+	}
+
+	/** The children follow an input written between building and displaying the tree. */
+	public void testChildrenFollowInputChangedBeforeDisplay() throws Exception {
+		ReactTreeControl tree = (ReactTreeControl) createdControl("""
+			<view>
+				<tree inputs="locked" root='"root"'>
+					<children>if($node == "root", ["a", "b"].filter(x -> $x != $locked), [])</children>
+				</tree>
+			</view>
+			""");
+		_locked.set(A);
+		tree.attach();
+		assertEquals(1, nodes(tree).size());
+	}
+
 	/** An input change takes only the locked node out of several, and keeps foreign objects. */
 	public void testInputChangeMulti() throws Exception {
 		_selected.set(Set.of(A1, A2, FOREIGN));

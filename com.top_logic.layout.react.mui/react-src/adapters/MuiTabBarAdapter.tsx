@@ -122,7 +122,7 @@ const MuiTabBarAdapter: React.FC<TLCellProps> = ({ controlId }) => {
   const panelRef = useRef<HTMLDivElement>(null);
   const entryFocus = useEntryFocus(controlId, rootRef, tabs.map(tab => tab.id), () => tabs.length > 0
     ? stripRef.current?.querySelector<HTMLElement>('[role="tab"][tabindex="0"]') ?? null
-    : asFocusTarget(panelRef.current));
+    : panelRef.current && asFocusTarget(panelRef.current));
 
   if (hidden) {
     return null;

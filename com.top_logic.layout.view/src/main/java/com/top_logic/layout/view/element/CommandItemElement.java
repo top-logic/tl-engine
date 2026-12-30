@@ -10,6 +10,7 @@ import java.util.Objects;
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
+import com.top_logic.basic.config.annotation.DefaultContainer;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.TagName;
@@ -20,6 +21,7 @@ import com.top_logic.layout.basic.ThemeImage;
 import com.top_logic.layout.form.values.edit.AllInAppImplementations;
 import com.top_logic.layout.form.values.edit.annotation.Options;
 import com.top_logic.layout.react.ReactImages;
+import com.top_logic.layout.react.control.button.CommandIds;
 import com.top_logic.layout.react.control.common.BadgeDisplay;
 import com.top_logic.layout.react.control.sidebar.CommandItem;
 import com.top_logic.layout.react.control.sidebar.SidebarItem;
@@ -67,13 +69,17 @@ public class CommandItemElement implements SidebarItemElement {
 		 * The command this item executes.
 		 *
 		 * <p>
-		 * Configured as {@code <action class="..." .../>} inside the {@code <command-item>} element.
+		 * Written directly inside the {@code <command-item>} element with the tag of the command, e.g.
+		 * {@code <generic-command>}, or as {@code <action class="..." .../>} for a command without a
+		 * tag. A {@link com.top_logic.layout.view.command.CommandReference} offers a command of an
+		 * enclosing element.
 		 * Its label and icon are what the item displays, and its executability rules decide whether
 		 * the item is offered.
 		 * </p>
 		 */
 		@Name(ACTION)
 		@Nullable
+		@DefaultContainer
 		@Options(fun = AllInAppImplementations.class)
 		@TreeProperty
 		PolymorphicConfiguration<? extends ViewCommand> getAction();
@@ -114,6 +120,7 @@ public class CommandItemElement implements SidebarItemElement {
 		item.setTooltip(model.getTooltip());
 		item.setBadge(model.getBadge());
 		item.setFileChooser(FileChooserDisplay.of(model));
+		item.setCommandId(CommandIds.idOf(model));
 
 		site.addBinding(sidebar -> {
 			sidebar.addAttachListener(() -> model.attach(context.getModelScope()));

@@ -50,8 +50,8 @@ const TLSnackbar: React.FC<TLCellProps> = ({ controlId }) => {
 /**
  * One message of the snackbar, from its appearance to its dismissal.
  *
- * Hovering the message and the keyboard focus within it hold it (useDisplayTime). A close button at the end of the
- * message dismisses it right away; the next queued message, if any, is shown afterwards.
+ * Pointing at the message with a mouse and the keyboard focus within it hold it (useDisplayTime). A close button at
+ * the end of the message dismisses it right away; the next queued message, if any, is shown afterwards.
  *
  * A message higher than the window scrolls below its title. While it does, the scrolling part is a tab stop with a
  * name, so that the keyboard reaches the rest of the text.

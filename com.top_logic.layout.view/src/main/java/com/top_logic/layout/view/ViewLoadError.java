@@ -57,6 +57,7 @@ public class ViewLoadError {
 	 * @return A control to render instead of the view.
 	 */
 	public static ReactControl createControl(ReactContext context, String viewPath, Throwable problem) {
+		ViewBuildObserver.reportFailure(context, viewPath, problem);
 		String title = Resources.getInstance().getString(I18NConstants.ERROR_VIEW_NOT_LOADED);
 		return new ReactInsetControl(context, createAlert(context, title, viewPath, problem));
 	}

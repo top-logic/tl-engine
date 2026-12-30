@@ -112,7 +112,7 @@ public abstract class CommandScopeElement extends CommandCarrierElement {
 		List<ViewCommandModel> commandModels = buildCommandModels(context);
 
 		// Phase 2: Create command scope and derived context.
-		CommandScope scope = new CommandScope(commandModels);
+		CommandScope scope = new CommandScope(outerContext.getScope(CommandScope.class), commandModels);
 		scope.setDropSurface();
 		ViewContext derivedContext = context.withScope(CommandScope.class, scope);
 

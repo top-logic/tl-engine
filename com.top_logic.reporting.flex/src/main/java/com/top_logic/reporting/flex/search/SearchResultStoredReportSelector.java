@@ -41,6 +41,7 @@ import com.top_logic.reporting.flex.search.handler.ResetReportCommand;
 import com.top_logic.reporting.flex.search.handler.SaveReportCommand;
 import com.top_logic.reporting.flex.search.model.FlexReport;
 import com.top_logic.tool.boundsec.CommandHandlerFactory;
+import com.top_logic.tool.boundsec.HandlerResult;
 import com.top_logic.util.Resources;
 import com.top_logic.util.TLContext;
 
@@ -253,14 +254,21 @@ public class SearchResultStoredReportSelector extends ExpressionSelectorComponen
 	}
 
 	/**
-	 * Compatibility redirect to {@link #loadExpression(FlexReport)}.
+	 * Compatibility redirect to {@link #showExpression}.
 	 */
-	public void loadReport(FlexReport report) {
-		loadExpression(report);
+	public HandlerResult loadReport(FlexReport report) {
+		return showExpression(report);
 	}
 
 	@Override
-	public void loadExpression(FlexReport report) {
+	protected void clearDisplay(FlexReport unreadable) {
+		SearchResultChartConfigComponent target = getTarget();
+		target.resetGUI();
+		target.removeFormContext();
+	}
+
+	@Override
+	public void loadExpression(FlexReport report) throws ConfigurationException {
 		if (report != null) {
 			String string = (String) report.tValueByName(FlexReport.ATTRIBUTE_REPORT);
 			getTarget().loadConfig(string);

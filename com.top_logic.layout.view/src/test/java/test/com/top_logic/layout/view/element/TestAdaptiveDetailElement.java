@@ -489,6 +489,16 @@ public class TestAdaptiveDetailElement extends BasicTestCase {
 	}
 
 	/**
+	 * Tests that the bar offers a command once although a panel of the list references it, by the
+	 * reference only where the original has no button of its own.
+	 */
+	public void testBarWithReferencedCommands() throws Exception {
+		_selected.set("a");
+		assertEquals(Set.of("Delete", "Offered"),
+			buttons(compact("adaptive-detail-bar-reference.view.xml")).keySet());
+	}
+
+	/**
 	 * Tests that a command in the bar that clears the selection leads back to the list.
 	 */
 	public void testDeletingLeadsBackToTheList() throws Exception {

@@ -91,20 +91,6 @@ public class TestTLScriptVariableScope extends BasicTestCase {
 	}
 
 	/**
-	 * A coordinate of a tuple, optional (<code>a? -&gt; ...</code>) or not, is in scope in the
-	 * following coordinates, but not in its own expression, which is evaluated before.
-	 */
-	public void testTuple() {
-		assertEquals(set(), scope("tuple(a -> $"));
-		assertEquals(set(), scope("tuple(a? -> $"));
-		assertEquals(set("a"), scope("tuple(a -> [1], b -> $"));
-		assertEquals(set("a"), scope("tuple(a? -> [1], b? -> $"));
-		assertEquals(set("x"), scope("tuple(a -> [1].map(x -> $"));
-		assertEquals(set("a", "x"), scope("tuple(a? -> [1], b -> [1].map(x -> $"));
-		assertEquals(set("t"), scope("tuple(a -> [1], b -> [2]).map(t -> $"));
-	}
-
-	/**
 	 * The <code>:</code> of a condition, a case or a dictionary around a function ends the function;
 	 * the one of a condition in its body does not.
 	 */

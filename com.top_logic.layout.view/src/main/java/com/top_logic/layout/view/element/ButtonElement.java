@@ -13,6 +13,7 @@ import com.top_logic.layout.form.values.edit.AllInAppImplementations;
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
+import com.top_logic.basic.config.annotation.DefaultContainer;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.TagName;
@@ -82,11 +83,15 @@ public class ButtonElement implements UIElement {
 		 * The command this button executes.
 		 *
 		 * <p>
-		 * Configured as {@code <action class="..." .../>} inside the {@code <button>} element.
+		 * Written directly inside the {@code <button>} element with the tag of the command, e.g.
+		 * {@code <generic-command>}, or as {@code <action class="..." .../>} for a command without a
+		 * tag. A {@link com.top_logic.layout.view.command.CommandReference} offers a command of an
+		 * enclosing element.
 		 * </p>
 		 */
 		@Name(ACTION)
 		@Nullable
+		@DefaultContainer
 		@Options(fun = AllInAppImplementations.class)
 		@TreeProperty
 		PolymorphicConfiguration<? extends ViewCommand> getAction();

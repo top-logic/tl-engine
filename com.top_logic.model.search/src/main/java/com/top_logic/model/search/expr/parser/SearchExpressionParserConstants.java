@@ -40,107 +40,105 @@ public interface SearchExpressionParserConstants {
   /** RegularExpression Id. */
   int THIS = 12;
   /** RegularExpression Id. */
-  int TUPLE = 13;
+  int SWITCH = 13;
   /** RegularExpression Id. */
-  int SWITCH = 14;
+  int DEFAULT_KEYWORRD = 14;
   /** RegularExpression Id. */
-  int DEFAULT_KEYWORRD = 15;
+  int NAME = 15;
   /** RegularExpression Id. */
-  int NAME = 16;
+  int CHAIN = 16;
   /** RegularExpression Id. */
-  int CHAIN = 17;
+  int ACCESS = 17;
   /** RegularExpression Id. */
-  int ACCESS = 18;
+  int VAR = 18;
   /** RegularExpression Id. */
-  int VAR = 19;
+  int STRING = 19;
   /** RegularExpression Id. */
-  int STRING = 20;
+  int TEXTBLOCK = 20;
   /** RegularExpression Id. */
-  int TEXTBLOCK = 21;
+  int RESKEY = 21;
   /** RegularExpression Id. */
-  int RESKEY = 22;
+  int LANGTAG = 22;
   /** RegularExpression Id. */
-  int LANGTAG = 23;
+  int QUOTE = 23;
   /** RegularExpression Id. */
-  int QUOTE = 24;
+  int INT = 24;
   /** RegularExpression Id. */
-  int INT = 25;
+  int NUM = 25;
   /** RegularExpression Id. */
-  int NUM = 26;
+  int FLOAT = 26;
   /** RegularExpression Id. */
-  int FLOAT = 27;
+  int MODEL_NAME = 27;
   /** RegularExpression Id. */
-  int MODEL_NAME = 28;
+  int MODULE = 28;
   /** RegularExpression Id. */
-  int MODULE = 29;
+  int TYPE = 29;
   /** RegularExpression Id. */
-  int TYPE = 30;
+  int PART = 30;
   /** RegularExpression Id. */
-  int PART = 31;
+  int SINGLETON = 31;
   /** RegularExpression Id. */
-  int SINGLETON = 32;
+  int BLOCK_START = 32;
   /** RegularExpression Id. */
-  int BLOCK_START = 33;
+  int BLOCK_END = 33;
   /** RegularExpression Id. */
-  int BLOCK_END = 34;
+  int SCRIPT_END = 34;
   /** RegularExpression Id. */
-  int SCRIPT_END = 35;
+  int HTML_START = 35;
   /** RegularExpression Id. */
-  int HTML_START = 36;
+  int JSP_COMMENT_START = 36;
   /** RegularExpression Id. */
-  int JSP_COMMENT_START = 37;
+  int JSP_COMMENT = 37;
   /** RegularExpression Id. */
-  int JSP_COMMENT = 38;
+  int XML_COMMENT_START = 38;
   /** RegularExpression Id. */
-  int XML_COMMENT_START = 39;
+  int XML_COMMENT = 39;
   /** RegularExpression Id. */
-  int XML_COMMENT = 40;
+  int EMBEDD = 40;
   /** RegularExpression Id. */
-  int EMBEDD = 41;
+  int SCRIPT = 41;
   /** RegularExpression Id. */
-  int SCRIPT = 42;
+  int TAG_START = 42;
   /** RegularExpression Id. */
-  int TAG_START = 43;
+  int END_TAG = 43;
   /** RegularExpression Id. */
-  int END_TAG = 44;
+  int TAG_NAME = 44;
   /** RegularExpression Id. */
-  int TAG_NAME = 45;
+  int HTML_STOP = 45;
   /** RegularExpression Id. */
-  int HTML_STOP = 46;
+  int TEXT_CONTENT = 46;
   /** RegularExpression Id. */
-  int TEXT_CONTENT = 47;
+  int WS = 47;
   /** RegularExpression Id. */
-  int WS = 48;
+  int WS_OPT = 48;
   /** RegularExpression Id. */
-  int WS_OPT = 49;
+  int TEXT_EMBEDD = 49;
   /** RegularExpression Id. */
-  int TEXT_EMBEDD = 50;
+  int PLAIN_TEXT = 50;
   /** RegularExpression Id. */
-  int PLAIN_TEXT = 51;
+  int TAG_SPACE = 51;
   /** RegularExpression Id. */
-  int TAG_SPACE = 52;
+  int TAG_TAB = 52;
   /** RegularExpression Id. */
-  int TAG_TAB = 53;
+  int TAG_CR = 53;
   /** RegularExpression Id. */
-  int TAG_CR = 54;
+  int TAG_NL = 54;
   /** RegularExpression Id. */
-  int TAG_NL = 55;
+  int ATTRIBUTE_NAME = 55;
   /** RegularExpression Id. */
-  int ATTRIBUTE_NAME = 56;
+  int EQ = 56;
   /** RegularExpression Id. */
-  int EQ = 57;
+  int QUOT_START = 57;
   /** RegularExpression Id. */
-  int QUOT_START = 58;
+  int TAG_END = 58;
   /** RegularExpression Id. */
-  int TAG_END = 59;
+  int END_EMPTY_TAG = 59;
   /** RegularExpression Id. */
-  int END_EMPTY_TAG = 60;
+  int EMBEDD_ATTR = 60;
   /** RegularExpression Id. */
-  int EMBEDD_ATTR = 61;
+  int QUOT_END = 61;
   /** RegularExpression Id. */
-  int QUOT_END = 62;
-  /** RegularExpression Id. */
-  int ATTRIBUTE_TEXT = 63;
+  int ATTRIBUTE_TEXT = 62;
 
   /** Lexical state. */
   int DEFAULT = 0;
@@ -168,7 +166,6 @@ public interface SearchExpressionParserConstants {
     "<AND>",
     "<OR>",
     "\"this\"",
-    "\"tuple\"",
     "\"switch\"",
     "\"default\"",
     "<NAME>",

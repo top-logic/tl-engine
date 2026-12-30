@@ -137,14 +137,6 @@ all(`my.module:MyType`).filter(x -> $x.get(`T:other`).get(`TLObject:tType`).get(
   />
 </config>
 
-===== Tuples
-tuple(
-	a -> all(`test:A`), 
-	b? -> all(`test:B`).filter(
-		x -> $a.get(`test:A#values`).contains(
-			$x.get(`test:B#value`))))
------
-tuple(a -> all(`test:A`), b? -> all(`test:B`).filter(x -> $a.get(`test:A#values`).contains($x.get(`test:B#value`))))
 ===== HTML
 x -> foo({{{<p class="important {$css}">Some value <b>'{$x}'</b> being output.</p>}}})
 -----
@@ -391,8 +383,10 @@ switch ($x) { 1: $a; }.size() + switch ($y) { 1: $f; }(2)[0]
 [`my-module:Größe#a/b`, `my.module#ROOT`, `tl.model:tl.model$x`, `1:2#3`]
 ===== Escapes in strings
 ['\\ \' \" \t\n \u00e4', "", '', #'a\'b']
-===== Tuple with functions
-tuple(a -> 1, b? -> $a, c -> x -> y -> $x)
+===== Function named tuple
+tuple(1, tuple: $tuple)
+===== Variable named tuple
+{tuple = 1; tuple -> $tuple}
 ===== Numbers with exponent
 [1e10, 1e-10, 1E+3, 2.5e-7, 0e0]
 -----

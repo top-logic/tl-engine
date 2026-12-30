@@ -58,8 +58,6 @@ import com.top_logic.model.search.expr.StringEndsWith;
 import com.top_logic.model.search.expr.StringOperation;
 import com.top_logic.model.search.expr.StringStartsWith;
 import com.top_logic.model.search.expr.Try;
-import com.top_logic.model.search.expr.TupleExpression;
-import com.top_logic.model.search.expr.TupleExpression.Coord;
 import com.top_logic.model.search.expr.Union;
 import com.top_logic.model.search.expr.Update;
 import com.top_logic.model.search.expr.Var;
@@ -85,25 +83,9 @@ public abstract class GenericDescendingVisitor<R, A> extends AbstractDescendingV
 		return compose(expr, arg, wrap(expr.getInstanceType()), wrap(expr.usesSecurity()));
 	}
 
-	@Override
-	public R visitTuple(TupleExpression expr, A arg) {
-		Coord[] coords = expr.getCoords();
-		int length = coords.length;
-		List<R> coordNodes = new ArrayList<>(length);
-		for (int n = 0; n < length; n++) {
-			Coord coord = coords[n];
-			coordNodes.add(
-				compose(Coord.class, arg,
-					Arrays.asList(
-						wrap(coord.isOptional()),
-						wrap(coord.getName()),
-						descendPart(expr, arg, coord.getExpr()))));
-		}
-		return compose(expr, arg, coordNodes);
-	}
-
 	/**
-	 * Combines a structured value that is not a {@link SearchExpression}, e.g. a {@link Coord}.
+	 * Combines a structured value that is not a {@link SearchExpression}, e.g. a call together with its
+	 * security flag, see {@link #visitGenericMethod(GenericMethod, Object)}.
 	 */
 	protected abstract R compose(Class<?> type, A arg, List<R> contents);
 

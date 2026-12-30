@@ -38,11 +38,6 @@ public interface SubSearch extends SearchPart {
 		R visit(AbstractTypeSearch search, A args);
 
 		/**
-		 * Visit case for {@link TupleSearch}
-		 */
-		R visit(TupleSearch search, A args);
-
-		/**
 		 * Visit case for {@link UnionSearch}
 		 */
 		R visit(UnionSearch search, A args);

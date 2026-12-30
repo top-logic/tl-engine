@@ -63,7 +63,8 @@ export interface TLButtonProps {
  * corner of the icon of a button showing its icon alone, and part of the accessible name.</p>
  *
  * <p>The button sends its command through {@link useGuardedCommand}: a click (or keyboard gesture)
- * while the command of an earlier one still awaits its answer is ignored.</p>
+ * while the command of an earlier one still awaits its answer is ignored, also when the earlier one
+ * was at another control offering the same command ({@code state.commandId}).</p>
  */
 const TLButton: React.FC<TLCellProps & TLButtonProps> = ({ controlId, command, label, image, disabled, displayMode, appearance, danger }) => {
   const state = useTLState<Partial<ButtonStateJson>>();
@@ -98,6 +99,7 @@ const TLButton: React.FC<TLCellProps & TLButtonProps> = ({ controlId, command, l
   const navigateNewWindow = state.navigateNewWindow === true;
   // The file chooser a click opens, for a command that uploads files.
   const fileChooser = state.fileChooser;
+  const commandId = state.commandId;
 
   const handleClick = useCallback(() => {
     if (navigateUrl) {
@@ -110,8 +112,8 @@ const TLButton: React.FC<TLCellProps & TLButtonProps> = ({ controlId, command, l
       }
       return;
     }
-    sendCommand(resolvedCommand, undefined, fileChooser ? { fileChooser } : undefined);
-  }, [sendCommand, resolvedCommand, navigateUrl, navigateNewWindow, fileChooser]);
+    sendCommand(resolvedCommand, undefined, { fileChooser, commandId });
+  }, [sendCommand, resolvedCommand, navigateUrl, navigateNewWindow, fileChooser, commandId]);
 
   // Trigger this button when its declared keyboard gesture fires within the enclosing scope.
   // A hidden or disabled button declines (returns false) so the gesture falls through.

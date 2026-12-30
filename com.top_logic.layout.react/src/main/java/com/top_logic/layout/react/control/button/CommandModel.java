@@ -311,6 +311,19 @@ public interface CommandModel {
 	}
 
 	/**
+	 * The model of the command where it is declared, for a model offering that command at a further
+	 * place; this model itself by default.
+	 *
+	 * <p>
+	 * All models with the same original are one command: while it is processed, its activation at
+	 * another place is ignored, see {@link CommandIds}.
+	 * </p>
+	 */
+	default CommandModel getOriginal() {
+		return this;
+	}
+
+	/**
 	 * Registers a listener that is notified when any visible state (label, executability) changes.
 	 *
 	 * @param listener

@@ -138,7 +138,10 @@ public class SerializingTransformer implements DataTransformation {
 		}
 	}
 
-	private static final String ENCODED_ATTRIBUTE = "_";
+	/**
+	 * Name of the binary attribute storing the serialized values of an object.
+	 */
+	public static final String ENCODED_ATTRIBUTE = "_";
 
 	/**
 	 * {@link Mapping} of type names to attribute name {@link Filter}s.

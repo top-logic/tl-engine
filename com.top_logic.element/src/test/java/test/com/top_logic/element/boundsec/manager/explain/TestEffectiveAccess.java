@@ -39,6 +39,7 @@ import com.top_logic.knowledge.wrap.person.PersonManager;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.security.AccessParentFunction;
+import com.top_logic.model.security.ApplicableOperations;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.tool.boundsec.BoundCommandGroup;
 import com.top_logic.tool.boundsec.manager.AccessManager;
@@ -248,6 +249,20 @@ public class TestEffectiveAccess extends BasicTestCase {
 		assertSame(_assigned, source.object());
 		assertEquals(_directHolder.getRepresentativeGroup(), source.group());
 		assertFalse(explanation.isInherited(source));
+	}
+
+	/** The built-in operations are listed first, followed by the declared ones by their names. */
+	public void testOrderOfOperations() {
+		for (TLObject object : List.of(_covered, _part, _entry)) {
+			List<BoundCommandGroup> operations =
+				explain(_owner, object).operations().stream().map(OperationDecision::operation).toList();
+
+			int builtIn = ApplicableOperations.BUILT_IN.size();
+			assertEquals(List.copyOf(ApplicableOperations.BUILT_IN), operations.subList(0, builtIn));
+			List<String> declared =
+				operations.subList(builtIn, operations.size()).stream().map(BoundCommandGroup::getID).toList();
+			assertEquals(declared.stream().sorted().toList(), declared);
+		}
 	}
 
 	public void testRoleRule() {

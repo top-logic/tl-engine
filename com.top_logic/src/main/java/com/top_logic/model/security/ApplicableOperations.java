@@ -6,10 +6,13 @@
 package com.top_logic.model.security;
 
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -53,6 +56,15 @@ public final class ApplicableOperations {
 			SimpleBoundCommandGroup.EXPORT)));
 
 	/**
+	 * The order operations are listed in: the {@link #BUILT_IN built-in operations} in the order
+	 * given there, followed by the declared ones ordered by their {@link BoundCommandGroup#getID()
+	 * names}.
+	 */
+	public static final Comparator<BoundCommandGroup> ORDER =
+		Comparator.<BoundCommandGroup> comparingInt(ApplicableOperations::builtInIndex)
+			.thenComparing(BoundCommandGroup::getID);
+
+	/**
 	 * The operations of a type without any declaration: the {@link #BUILT_IN built-in operations}
 	 * alone, none of them implied by another one.
 	 */
@@ -88,7 +100,13 @@ public final class ApplicableOperations {
 			}
 			impliedBy.put(entry.getKey(), Collections.unmodifiableSet(direct));
 		}
-		_impliedBy = Collections.unmodifiableMap(impliedBy);
+		List<BoundCommandGroup> operations = new ArrayList<>(impliedBy.keySet());
+		operations.sort(ORDER);
+		Map<BoundCommandGroup, Set<BoundCommandGroup>> ordered = new LinkedHashMap<>();
+		for (BoundCommandGroup operation : operations) {
+			ordered.put(operation, impliedBy.get(operation));
+		}
+		_impliedBy = Collections.unmodifiableMap(ordered);
 
 		Map<BoundCommandGroup, Set<BoundCommandGroup>> implying = new HashMap<>();
 		for (BoundCommandGroup operation : impliedBy.keySet()) {
@@ -113,6 +131,21 @@ public final class ApplicableOperations {
 	}
 
 	/**
+	 * The position of the given operation in {@link #BUILT_IN}, the number of the built-in
+	 * operations for a declared one.
+	 */
+	private static int builtInIndex(BoundCommandGroup operation) {
+		int index = 0;
+		for (BoundCommandGroup builtIn : BUILT_IN) {
+			if (builtIn.equals(operation)) {
+				break;
+			}
+			index++;
+		}
+		return index;
+	}
+
+	/**
 	 * Whether the given operation is one of the {@link #BUILT_IN built-in operations}.
 	 */
 	public static boolean isBuiltIn(BoundCommandGroup operation) {
@@ -120,7 +153,8 @@ public final class ApplicableOperations {
 	}
 
 	/**
-	 * All operations applying, the {@link #BUILT_IN built-in operations} included.
+	 * All operations applying, the {@link #BUILT_IN built-in operations} included, iterated in the
+	 * defined {@link #ORDER}.
 	 */
 	public Set<BoundCommandGroup> getOperations() {
 		return _impliedBy.keySet();

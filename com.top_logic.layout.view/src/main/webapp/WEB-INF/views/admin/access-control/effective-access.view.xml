@@ -18,7 +18,9 @@
 	the account field: the bypasses that apply to the account (administrator, restricted user) and to
 	the type of the object (without access control, internal), the object deciding for an object
 	delegating to an access parent, and whether the sources of the roles are available from the
-	security storage of the access manager.
+	security storage of the access manager. Without an object, they tell which role assignments are
+	listed: those on the objects of the selected class, or on any object while a module or nothing is
+	selected.
 	
 	With an object, the access panel shows two tables, one above the other: the decision for every
 	operation applying to the object - allowed or not, the granting roles (the admitting roles the
@@ -49,8 +51,8 @@
 			inputs="account, object, reload"
 		/>
 		<derived-channel name="info"
-			expr="effectiveAccessInfo($account, $explanation)"
-			inputs="account, explanation"
+			expr="effectiveAccessInfo($account, $explanation, $selection)"
+			inputs="account, explanation, selection"
 		/>
 	</channels>
 	<adaptive-detail id="main"

@@ -12,7 +12,7 @@ ace.define('ace/mode/tlscript', function(require, exports, module) {
 					// Not a TL-Script editor.
 					return;
 				}
-				ace.tlscriptCompletionCallback = callback;
+				services.tlscriptsearch.startRequest(editor, callback);
 				
 				var editorID = editor.container.id;
 				var controlID = editorID.substring(0, editorID.lastIndexOf('-editor'));
@@ -20,9 +20,7 @@ ace.define('ace/mode/tlscript', function(require, exports, module) {
 				var line = session.getLine(pos.row);
 				var prefixLine = line.substring(0, pos.column);
 
-				var fullText = session.getValue();
-				var cursorOffset = session.doc.positionToIndex(pos);
-				var textToCursor = fullText.substring(0, cursorOffset);
+				var textToCursor = services.tlscriptsearch.textToCursor(editor);
 
 				// Delegates the computation of suggestions to the server.
 				services.ajax.execute('dispatchControlCommand', {controlCommand: 'tlScriptAutoCompletion', controlID: controlID, prefix: prefix, line: prefixLine, textToCursor: textToCursor });
@@ -284,10 +282,40 @@ ace.define('ace/mode/tlscript_highlight_rules', function(require, exports, modul
 services.tlscriptsearch = {
 		
 	/**
-	 * Shows the given completions in a popup.
+	 * The editor waiting for completions and the callback receiving them, null if there is none.
 	 */
-	showCompletions: function(completions) {
-		ace.tlscriptCompletionCallback(null, JSON.parse(completions));
+	_request: null,
+	
+	/**
+	 * Remembers a request for completions, which replaces the one before.
+	 */
+	startRequest: function(editor, callback) {
+		this._request = {editor: editor, callback: callback};
+	},
+	
+	/**
+	 * The text of the given editor before the cursor.
+	 */
+	textToCursor: function(editor) {
+		var session = editor.session;
+		return session.getValue().substring(0, session.doc.positionToIndex(editor.getCursorPosition()));
+	},
+	
+	/**
+	 * Shows the given completions in a popup.
+	 *
+	 * Completions that arrive late are ignored: the user has typed on since they were requested, and
+	 * the editor waits for those of another request.
+	 *
+	 * @param textToCursor The text before the cursor the completions were computed for.
+	 */
+	showCompletions: function(completions, textToCursor) {
+		var request = this._request;
+		if (request == null || this.textToCursor(request.editor) !== textToCursor) {
+			return;
+		}
+		this._request = null;
+		request.callback(null, JSON.parse(completions));
 	}
 
 }

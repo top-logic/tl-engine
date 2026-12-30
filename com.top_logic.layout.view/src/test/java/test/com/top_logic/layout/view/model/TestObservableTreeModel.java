@@ -812,6 +812,29 @@ public class TestObservableTreeModel extends TestCase {
 	}
 
 	/**
+	 * Tests that a filter set before the observation begins is one change for a display that also
+	 * declares the values it was computed with: the tree is built anew once, open down to the hits,
+	 * and is open as before once the filter is cleared.
+	 */
+	public void testFilterSetBeforeAttachIsCaughtUpOnce() {
+		ViewChannel filter = new DefaultViewChannel("filter");
+		List<ViewChannel> inputs = List.of(_input, filter);
+		_children.put(_a1, new ArrayList<>(List.of(_a2)));
+		RecordingDisplay recorder = new RecordingDisplay();
+		createTree(Set.of(), null, inputs, List.of(), recorder);
+		_observer.withFilter(filter).withDisplayedInputs(DisplayedInputs.of(inputs));
+
+		filter.set("a");
+		_observer.attach(_scope);
+		assertEquals("The tree is replaced once.", 1, recorder._replaced);
+		assertTrue(node(_a).isExpanded());
+		assertTrue(node(_a1).isExpanded());
+
+		filter.set("");
+		assertFalse("Open as before the filter.", node(_a).isExpanded());
+	}
+
+	/**
 	 * Tests that a change of an object the tree does not display leaves it alone: no child list is
 	 * computed for an object nobody displays.
 	 */

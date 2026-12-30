@@ -89,6 +89,12 @@ ace.define('ace/mode/tlscript_highlight_rules', function(require, exports, modul
 		this.$rules = {
 			"start": [
 				{
+					include: "comment"
+				},
+				{
+					include: "number"
+				},
+				{
 					include: "function"
 				},
 				{
@@ -101,11 +107,6 @@ ace.define('ace/mode/tlscript_highlight_rules', function(require, exports, modul
 					token: "text",
 					regex: "\\s+|^$"
 				},
-				{
-					// Integer and floats
-					token: "constant.numeric",
-					regex: /(?:[1-9]\d*|0)(?:.\d+)?/
-				}, 
 				{
 					token: "constant.language.boolean",
 					regex: "true|false"
@@ -184,7 +185,47 @@ ace.define('ace/mode/tlscript_highlight_rules', function(require, exports, modul
 	                regex : /[)}]/
 				}
 			],
+			"comment": [
+				{
+					// Line comment
+					token: "comment.line",
+					regex: /\/\/.*$/
+				},
+				{
+					// Block comment, may span several lines
+					token: "comment.block",
+					regex: /\/\*/,
+					push: [
+						{
+							token: "comment.block",
+							regex: /\*\//,
+							next: "pop"
+						},
+						{
+							defaultToken: "comment.block"
+						}
+					]
+				}
+			],
+			"number": [
+				{
+					// Floats: 3.14, 1e10, 2.5e-3
+					token: "constant.numeric",
+					regex: /\b(?:[1-9]\d*|0)(?:\.\d+(?:[eE][+-]?\d+)?|[eE][+-]?\d+)/
+				},
+				{
+					// Integers: 42, 1_000
+					token: "constant.numeric",
+					regex: /\b(?:[1-9](?:_?\d)*|0)/
+				}
+			],
 			"function": [
+				{
+					include: "comment"
+				},
+				{
+					include: "number"
+				},
 				{
 					// Function begin
 					token: ["support.function", "paren.lparen"],

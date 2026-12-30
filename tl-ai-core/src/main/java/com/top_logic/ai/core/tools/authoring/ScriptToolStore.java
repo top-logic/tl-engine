@@ -111,7 +111,7 @@ public class ScriptToolStore {
 		/**
 		 * How the model is told what a parameter declaration consists of.
 		 */
-		public static final String SCHEMA_DESCRIPTION = "Declared parameters, bound as $name in the body. "
+		public static final String SCHEMA_DESCRIPTION = "Declared parameters, `$name` in the body. "
 			+ "Each object has: " + NAME + " (string), " + DESCRIPTION + " (string, tells the caller what to "
 			+ "pass), " + MANDATORY + " (boolean). For a value: " + TYPE + " - String (default), int, long, "
 			+ "double, boolean, or the qualified class name of a Java enum, whose constants are the allowed "

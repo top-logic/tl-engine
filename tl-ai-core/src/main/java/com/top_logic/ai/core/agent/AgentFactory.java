@@ -98,12 +98,6 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 	private static final AgentFactory INSTANCE = new AgentFactory();
 
 	/**
-	 * Placeholder marker for the tool catalog in system prompts. When present, the catalog of
-	 * available tools replaces this marker. Otherwise, the catalog is appended at the end.
-	 */
-	public static final String TOOLS_PLACEHOLDER = "<<AVAILABLE_TOOLS>>";
-
-	/**
 	 * Placeholder marker for the delegation catalog in system prompts. When present, the catalog
 	 * of delegation targets replaces this marker. Otherwise, the catalog is appended at the end.
 	 */
@@ -759,7 +753,7 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 	 * @param prompt
 	 *        The base prompt text.
 	 * @param placeholder
-	 *        The placeholder marker to search for (e.g. {@code "<<AVAILABLE_TOOLS>>"}).
+	 *        The placeholder marker to search for (e.g. {@link #DELEGATES_PLACEHOLDER}).
 	 * @param section
 	 *        The content to inject, or empty string if nothing to inject.
 	 * @return The prompt with the placeholder replaced or section appended.

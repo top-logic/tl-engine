@@ -13,7 +13,7 @@
 <h3>Bedingungskette</h3>
 
 <pre>
-<code>$value -&gt; switch { 
+<code>switch { 
    $condition1: $expr1;
    ...
    $conditionN: $exprN; 
@@ -24,7 +24,7 @@
 
 <p>Wenn ein Wert über mehrere Fallunterscheidungen bestimmt werden muss, führt die Verschachtelung von mehreren <a class="tlObject" data-custom="true" href="?page=if&amp;uuid=c1d156e8-1eb4-452a-acc2-e334bce44ca9">if-Bedingungen</a> zu schwer lesbarem Script. Stattdessen kann eine Bedingungskette mit Hilfe von switch definiert werden.</p>
 
-<p>Der Wert einer solchen Bedingungskette ist die Auswertung des ersten Ausdrucks <code class="hljs inlineCode">exprX</code>, dessen Bedingung <code class="hljs inlineCode">conditionX</code> zu <code class="hljs inlineCode">true</code> auswertet. Wenn alle Bedingungen <code class="hljs inlineCode">conditionX</code> zu <code class="hljs inlineCode">false</code> auswerten, ist das Endergebnis die Auswertung von <code class="hljs inlineCode">exprDefault</code>. Der Default-Zweig der Kette kann entfallen. In diesem Fall ist der Wert des Gesamtausdrucks <code class="hljs inlineCode">null</code>, wenn alle Bedingungen zu <code class="hljs inlineCode">false</code> auswerten.</p>
+<p>Der Wert einer solchen Bedingungskette ist die Auswertung des ersten Ausdrucks <code class="hljs inlineCode">exprX</code>, dessen Bedingung <code class="hljs inlineCode">conditionX</code> zu <code class="hljs inlineCode">true</code> auswertet. Wenn alle Bedingungen <code class="hljs inlineCode">conditionX</code> zu <code class="hljs inlineCode">false</code> auswerten, ist das Endergebnis die Auswertung von <code class="hljs inlineCode">exprDefault</code>. Der Default-Zweig der Kette kann entfallen. In diesem Fall ist der Wert des Gesamtausdrucks <code class="hljs inlineCode">null</code>, wenn alle Bedingungen zu <code class="hljs inlineCode">false</code> auswerten. Jeder Fall endet mit einem Semikolon, auch der letzte.</p>
 
 <p>Wenn alle Bedingungen aus einem Gleichheitstest bestehen, kann die Pattern-Schreibweise verwendet werden. In dieser Form wertet sich die Bedingungskette zu demjenigen Ausdruck <code class="hljs inlineCode">exprX</code> mit kleinstem <code class="hljs inlineCode">X</code> aus, dessen Pattern <code class="hljs inlineCode">patternX</code> gleich dem Wert der Auswertung von <code class="hljs inlineCode">value</code> ist.</p>
 
@@ -42,8 +42,8 @@
 <pre>
 <code>x -&gt; switch ($x) {
   1: "one"; 
-  2: "two"; 
-  3: "three"; 
+  2: "a group"; 
+  3: "a crowd"; 
   default: "unknown";
 }
 </code></pre>
@@ -65,13 +65,13 @@
 			<td>value</td>
 			<td>Zahl/Zeichenkette/Wahrheitswert/Fachobjekt/Menge</td>
 			<td>Ein Wert, der an die Funktion <code class="hljs inlineCode">switch</code> übergeben wird, um die Fallunterscheidungen vorzunehmen.</td>
-			<td>ja</td>
+			<td>nur mit <code class="hljs inlineCode">pattern</code></td>
 			<td> </td>
 		</tr>
 		<tr>
 			<td>condition</td>
 			<td>Wahrheitswert</td>
-			<td>Eine Bedingung, die für <code class="hljs inlineCode">value</code> überprüft wird.</td>
+			<td>Eine Bedingung. Die erste, die <code class="hljs inlineCode">true</code> ergibt, bestimmt das Ergebnis.</td>
 			<td colspan="1" rowspan="2">Eins von beiden muss definiert sein.</td>
 			<td> </td>
 		</tr>

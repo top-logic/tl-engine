@@ -192,7 +192,7 @@ public final class Presentation {
 			ReadFilter readFilter, String title, String query, ReadingHelp help) {
 		if (children == null || children.isBlank()) {
 			throw new IllegalArgumentException("a TREE_TABLE needs 'children', a TL-Script function of one object"
-				+ " computing its children, e.g. n -> $n.get(`module:Type#children`).");
+				+ " with its children, e.g. ``n -> $n.get(`module:Part#parts`)``.");
 		}
 		QueryExecutor function;
 		try {
@@ -293,7 +293,7 @@ public final class Presentation {
 	private static QueryExecutor function(String name, String source, ReadingHelp help) {
 		if (source == null || source.isBlank()) {
 			throw new IllegalArgumentException("The chart has no " + name + " function. Pass a TL-Script function"
-				+ " of one object, e.g. e -> $e.get(`module:Type#attribute`).");
+				+ " of one object, e.g. ``e -> $e.get(`module:Type#attr`)``.");
 		}
 		try {
 			return TLScriptExecutor.compileReadOnly(source);

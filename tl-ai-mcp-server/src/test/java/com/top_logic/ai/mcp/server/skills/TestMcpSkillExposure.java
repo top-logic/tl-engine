@@ -16,6 +16,7 @@ import test.com.top_logic.basic.ModuleTestSetup;
 
 import com.top_logic.ai.core.agent.AgentSource;
 import com.top_logic.ai.core.agent.SkillDefinition;
+import com.top_logic.ai.core.tools.script.QueryLanguage;
 import com.top_logic.ai.mcp.server.authentication.McpCaller;
 import com.top_logic.ai.mcp.server.publication.McpSkill;
 import com.top_logic.basic.config.TypedConfiguration;
@@ -27,7 +28,9 @@ public class TestMcpSkillExposure extends TestCase {
 
 	private static final Map<String, SkillDefinition> SKILLS = Map.of(
 		"queryingData", skill("queryingData"),
-		"QueryingData", skill("QueryingData"));
+		"QueryingData", skill("QueryingData"),
+		"scripting", skill("scripting", "Rules:\n" + QueryLanguage.RULES_PLACEHOLDER + "\nSheet:\n"
+			+ QueryLanguage.CHEAT_SHEET_PLACEHOLDER));
 
 	private static final McpSkillExposure.SkillLookup LOOKUP = new McpSkillExposure.SkillLookup() {
 		@Override
@@ -109,6 +112,17 @@ public class TestMcpSkillExposure extends TestCase {
 		assertEquals("Its content.\n", skill.body());
 	}
 
+	/**
+	 * The client gets the texts of the query language, not the placeholders the application writes.
+	 */
+	public void testPlaceholdersAreExpanded() {
+		McpSkill skill = McpSkillExposure.resolve(List.of(entry("scripting", null, null)), List.of(), LOOKUP)
+			.skill(null, "scripting");
+
+		assertEquals("Rules:\n" + QueryLanguage.RULES.strip() + "\nSheet:\n" + QueryLanguage.CHEAT_SHEET.strip() + "\n",
+			skill.body());
+	}
+
 	private static void assertRefused(List<ExposedSkill> entries, String expected) {
 		try {
 			McpSkillExposure.resolve(entries, List.of(), LOOKUP);
@@ -127,6 +141,10 @@ public class TestMcpSkillExposure extends TestCase {
 	}
 
 	private static SkillDefinition skill(String name) {
-		return new SkillDefinition(name, "Its description.", "Its content.", List.of(), AgentSource.CONFIG);
+		return skill(name, "Its content.");
+	}
+
+	private static SkillDefinition skill(String name, String content) {
+		return new SkillDefinition(name, "Its description.", content, List.of(), AgentSource.CONFIG);
 	}
 }

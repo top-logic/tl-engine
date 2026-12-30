@@ -102,6 +102,22 @@
               <arguments>run build</arguments>
             </configuration>
           </execution>
+
+          <!--
+            The JS tests, run like the Java tests: with -DskipTests=false, failing the build unless
+            failures are ignored, reported into target/surefire-reports (see vitest.config.ts). The
+            execution is explained in the pom of tl-layout-react.
+          -->
+          <execution>
+            <id>npm-test</id>
+            <phase>test</phase>
+            <goals>
+              <goal>npm</goal>
+            </goals>
+            <configuration>
+              <arguments>test</arguments>
+            </configuration>
+          </execution>
         </executions>
       </plugin>
 

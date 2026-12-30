@@ -1,5 +1,6 @@
 import { styleTags, tags as t } from 'tl-code-editor';
 
+/** The highlighting of the nodes of tlscript.grammar. */
 export const highlighting = styleTags({
   Number: t.number,
   String: t.string,
@@ -11,16 +12,18 @@ export const highlighting = styleTags({
   LanguageTag: t.annotation,
   LineComment: t.lineComment,
   BlockComment: t.blockComment,
-  'identifier': t.variableName,
-  'FunctionCall/identifier': t.function(t.variableName),
-  'MethodAccess/identifier': t.function(t.propertyName),
-  'Arrow': t.punctuation,
-  '"(" ")" "[" "]" "{" "}"': t.paren,
-  '"." ".."': t.derefOperator,
-  'orOp andOp': t.logicOperator,
-  'compareOp': t.compareOperator,
-  'Plus Minus multiplicativeOp': t.arithmeticOperator,
-  'NotOp': t.logicOperator,
-  '"switch" "default" "tuple"': t.keyword,
-  '"?" ":"': t.punctuation,
+  Identifier: t.variableName,
+  'FunctionCall/Identifier': t.function(t.variableName),
+  'MethodCall/Identifier ChainCall/Identifier': t.function(t.propertyName),
+  Arrow: t.punctuation,
+  'OrOp AndOp NotOp': t.logicOperator,
+  CompareOp: t.compareOperator,
+  'Plus Minus MultiplicativeOp': t.arithmeticOperator,
+  'switch default tuple': t.keyword,
+  'HtmlStart HtmlStop': t.processingInstruction,
+  'StartTag EndTag TagEnd EmptyTagEnd ScriptTagStart ScriptTagEnd': t.tagName,
+  AttributeName: t.attributeName,
+  AttributeText: t.attributeValue,
+  HtmlText: t.content,
+  'XmlComment JspComment': t.blockComment,
 });

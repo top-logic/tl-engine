@@ -1,5 +1,5 @@
 // Jeder Kopf ist size-bar hoch, mit und ohne Toolbar (Spec 2026-10-16 Welle 4c §3, §9), und eine überlaufende
-// Toolbar gibt vor dem Titel nach. Gemessen im Browser an panel.spec.html und dialog.spec.html, beide Dichten.
+// Toolbar gibt ihre Beschriftungen vor dem Titel her. Gemessen im Browser an panel.spec.html und dialog.spec.html, beide Dichten.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { specimenServer } from '../tools/serve.mjs';

@@ -9,7 +9,8 @@ import { connect, subscribe, unsubscribe } from './sse-client';
 import { getApiBase, setMountContext } from './page-context';
 import { createScope, registerScope, addBinding, pageScope, isCompositionKey, type BindingDescription, type GestureHandler, type KeyboardScope } from './keyboard-dispatcher';
 import { useI18N } from './i18n';
-import { pushTrap, firstFocusable } from './focus-trap';
+import { pushTrap, firstFocusable, isBehindTrap } from './focus-trap';
+import { focusIfLost } from './focus-after-remove';
 import { FOCUS_STATE, useFocusRequest } from './focus-request';
 import { CMD_COMMIT, CMD_SUBMIT, CMD_UPLOAD_REJECTED, CMD_VALUE_CHANGED, enqueueCommand, registerPendingFlush, unregisterPendingFlush } from './command-channel';
 import type { CommandArguments, CommandOptions, CommandResponse } from './command-channel';
@@ -1293,7 +1294,10 @@ const EscapeToClose: React.FC<{ onClose: () => void }> = ({ onClose }) => {
  *        {@code restoreTo} picks the element that gets the focus on deactivation instead of the
  *        previously focused one; it is called when the surface closes, so it can depend on how it was
  *        closed (a menu closed with Escape answers its trigger), and answering {@code null} keeps the
- *        previously focused element.
+ *        previously focused element. {@code fallback} picks the element that gets a lost focus when
+ *        the previously focused one has left the page, or nothing had the focus.
+ *        <p>While another modal surface covers the element the focus returns to - the question a
+ *        command asked before it closed this surface - the return waits until that one is closed.</p>
  */
 function useFocusTrap(
   active: boolean,
@@ -1304,11 +1308,14 @@ function useFocusTrap(
     preventScroll?: boolean;
     restore?: 'always' | 'from-inside';
     restoreTo?: () => HTMLElement | null;
+    fallback?: () => HTMLElement | null;
   } = {}
 ): void {
   // Read when the surface closes, so it is the one of the latest render.
   const restoreToRef = React.useRef(options.restoreTo);
   restoreToRef.current = options.restoreTo;
+  const fallbackRef = React.useRef(options.fallback);
+  fallbackRef.current = options.fallback;
   React.useEffect(() => {
     if (!active) {
       return;
@@ -1357,8 +1364,13 @@ function useFocusTrap(
       }
       const redirect = restoreToRef.current?.();
       const target = redirect && redirect.isConnected ? redirect : previous;
-      if (target && target.isConnected && typeof target.focus === 'function') {
-        target.focus();
+      const available = () => target && target.isConnected && target !== document.body
+        && typeof target.focus === 'function' ? target : null;
+      const now = available();
+      if (now && !isBehindTrap(now)) {
+        now.focus();
+      } else {
+        focusIfLost(() => available() ?? fallbackRef.current?.() ?? null);
       }
     };
   }, [active]);

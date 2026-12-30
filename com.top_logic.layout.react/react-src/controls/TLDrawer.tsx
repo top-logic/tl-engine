@@ -1,8 +1,10 @@
 import {
   React, useTLState, useTLCommand, TLChild, useI18N, useStandaloneKeyboardScope, FillBarrier,
-  rootClassName, useFocusTrap, usePart, ICON_CLOSE, SurfaceProvider,
+  rootClassName, useFocusTrap, usePart, ICON_CLOSE, SurfaceProvider, firstFocusable,
 } from 'tl-react-bridge';
 import type { TLCellProps, Surface } from 'tl-react-bridge';
+
+import { useCommandFocus } from './barFocus';
 
 const { createContext, useCallback, useContext, useRef } = React;
 
@@ -30,6 +32,33 @@ export interface DrawerPlacement {
 export const DrawerPlacementContext = createContext<DrawerPlacement | null>(null);
 
 /**
+ * The element that gets the focus when the drawer rendered inside closes and what had the focus
+ * before it opened is gone, or did not open it: the page was shown with the drawer open. Given by a
+ * control that knows what the drawer lies over; {@code null} for none.
+ */
+export const DrawerFocusFallbackContext = createContext<(() => HTMLElement | null) | null>(null);
+
+/**
+ * Whether the container of the drawer rendered inside takes care of the focus while the drawer comes and
+ * goes with another presentation of the container: the drawer then neither takes the focus nor gives it back.
+ */
+export const DrawerFocusByContainerContext = createContext<() => boolean>(() => false);
+
+/**
+ * A value that changes whenever the commands in the head of the drawer rendered inside begin to work on
+ * another object. The focus then leaves them for the close button.
+ */
+export const DrawerSubjectContext = createContext<unknown>(undefined);
+
+/** The class of the part of the header holding the commands. */
+const ACTIONS_CLASS = 'tl-titlebar__actions';
+
+/** The element of an open drawer that takes the focus, none of the commands in its header: the close button. */
+export function drawerFocus(drawer: HTMLElement): HTMLElement | null {
+  return firstFocusable(drawer, false, drawer.querySelector<HTMLElement>(`:scope > .tl-titlebar > .${ACTIONS_CLASS}`));
+}
+
+/**
  * A slide-in panel from the edge of the viewport or of the container it is rendered in.
  *
  * Without `modal`, the content the drawer overlays stays scrollable and clickable, so focus is moved
@@ -44,7 +73,9 @@ export const DrawerPlacementContext = createContext<DrawerPlacement | null>(null
  * - size: "narrow" | "medium" | "wide"  (default: "medium")
  * - anchor: "viewport" | "container"  (default: "viewport")
  * - width: number | null  - explicit extent in pixels, overriding the named size
- * - title: string | null  (null = no header)
+ * - title: string | null  (null, and no toolbar = no header)
+ * - toolbar: ChildDescriptor | null  - the commands between the title and the close button, shown
+ *   only while the drawer is open
  * - modal: boolean  (default: false)
  * - label: string | null  - the accessible name of a drawer without title
  * - child: ChildDescriptor
@@ -55,6 +86,9 @@ const TLDrawer: React.FC<TLCellProps> = ({ controlId }) => {
   const i18n = useI18N(I18N_KEYS);
   const rootRef = useRef<HTMLElement | null>(null);
   const placement = useContext(DrawerPlacementContext);
+  const focusFallback = useContext(DrawerFocusFallbackContext);
+  const isFocusByContainer = useContext(DrawerFocusByContainerContext);
+  const subject = useContext(DrawerSubjectContext);
 
   const open = state.open === true;
   const position = (state.position as string) ?? 'right';
@@ -63,8 +97,12 @@ const TLDrawer: React.FC<TLCellProps> = ({ controlId }) => {
   const width = typeof state.width === 'number' ? state.width : null;
   const title = (state.title as string) ?? null;
   const child = state.child;
+  const toolbar = open ? state.toolbar : null;
   const modal = state.modal === true;
   const label = typeof state.label === 'string' && state.label ? state.label : undefined;
+
+  const closeButton = useCallback(() => open && rootRef.current ? drawerFocus(rootRef.current) : null, [open]);
+  const commandFocus = useCommandFocus(controlId, subject, !!toolbar, closeButton);
 
   const handleClose = useCallback(() => {
     sendCommand('close');
@@ -83,10 +121,26 @@ const TLDrawer: React.FC<TLCellProps> = ({ controlId }) => {
     },
   });
 
+  // A page shown with the drawer open: what had the focus then - the entry of the navigation leading to
+  // the page - is not where the drawer came from.
+  const isShownOpenRef = useRef(open);
+
   // Opening hands the keyboard to the drawer, closing gives it back to wherever it came from (typically
   // the list the drawer details). Without a trap unless modal: what lies underneath stays reachable.
   // Without scrolling: the drawer is still parked outside the clipped box of its area while it slides in.
-  useFocusTrap(open, rootRef, 'first', { trap: modal, preventScroll: true });
+  // Not on a command of the header: the Enter that opened the drawer must not be one key away from
+  // deleting the shown object.
+  useFocusTrap(open, rootRef, drawer => isFocusByContainer() ? document.activeElement as HTMLElement : drawerFocus(drawer), {
+    trap: modal,
+    preventScroll: true,
+    restoreTo: () => {
+      if (isFocusByContainer()) return document.activeElement as HTMLElement;
+      const isShownOpen = isShownOpenRef.current;
+      isShownOpenRef.current = false;
+      return isShownOpen ? focusFallback?.() ?? null : null;
+    },
+    fallback: () => isFocusByContainer() ? null : focusFallback?.() ?? null,
+  });
 
   const side = position === 'left' ? 'start' : position === 'bottom' ? 'bottom' : 'end';
   const className = [
@@ -127,9 +181,14 @@ const TLDrawer: React.FC<TLCellProps> = ({ controlId }) => {
       ref={rootRef}
       style={style}
     >
-      {title !== null && (
+      {(title !== null || !!toolbar) && (
         <div className="tl-titlebar">
-          <h2 className="tl-titlebar__title tl-type-heading-sm" id={titleId}>{title}</h2>
+          {title !== null && <h2 className="tl-titlebar__title tl-type-heading-sm" id={titleId}>{title}</h2>}
+          {!!toolbar && (
+            <div className={ACTIONS_CLASS} {...commandFocus}>
+              <TLChild control={toolbar} />
+            </div>
+          )}
           <Button
             label={i18n['js.drawer.close']}
             image={ICON_CLOSE}
@@ -143,9 +202,15 @@ const TLDrawer: React.FC<TLCellProps> = ({ controlId }) => {
       <div className="tl-drawer__body tl-region">
         <SurfaceProvider value={OVERLAY_SURFACE}>
           <DrawerPlacementContext.Provider value={null}>
-            <FillBarrier>
-              {!!child && <TLChild control={child} />}
-            </FillBarrier>
+            <DrawerFocusFallbackContext.Provider value={null}>
+              <DrawerSubjectContext.Provider value={undefined}>
+                <DrawerFocusByContainerContext.Provider value={() => false}>
+                  <FillBarrier>
+                    {!!child && <TLChild control={child} />}
+                  </FillBarrier>
+                </DrawerFocusByContainerContext.Provider>
+              </DrawerSubjectContext.Provider>
+            </DrawerFocusFallbackContext.Provider>
           </DrawerPlacementContext.Provider>
         </SurfaceProvider>
       </div>

@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 
 import com.top_logic.basic.listener.EventType;
 import com.top_logic.basic.listener.NoBubblingEventType;
@@ -222,6 +223,40 @@ public class ReactToolbarControl extends ReactControl implements PropertyObserva
 	 */
 	public boolean isEmpty() {
 		return _allChildren.isEmpty() && _pinnedChildren.isEmpty();
+	}
+
+	/**
+	 * Displays this toolbar in the given host while it holds a command, now and whenever that
+	 * changes, so that a host with no command to offer draws no toolbar.
+	 *
+	 * <p>
+	 * An empty toolbar is not part of the state of its host and therefore detached. It belongs to
+	 * the host either way and is disposed with it.
+	 * </p>
+	 *
+	 * @param host
+	 *        The control displaying this toolbar.
+	 * @param display
+	 *        Puts the toolbar it receives into the state of the host, {@code null} for none.
+	 */
+	public void displayWhileFilled(ReactControl host, Consumer<ReactToolbarControl> display) {
+		EmptyListener publish = (toolbar, wasEmpty, empty) -> {
+			if (empty) {
+				display.accept(null);
+				toolbar.detach();
+			} else {
+				display.accept(toolbar);
+				if (host.isAttached()) {
+					toolbar.attach();
+				}
+			}
+		};
+		addListener(EMPTY_PROPERTY, publish);
+		host.addCleanupAction(() -> {
+			removeListener(EMPTY_PROPERTY, publish);
+			cleanupTree();
+		});
+		publish.handleEmptyChanged(this, isEmpty(), isEmpty());
 	}
 
 	/**

@@ -12,6 +12,7 @@ import TLTableView from '../../../com.top_logic.layout.react/react-src/controls/
 import TLValueList from '../../../com.top_logic.layout.react/react-src/controls/TLValueList';
 import TLColumnSelect from '../../../com.top_logic.layout.react/react-src/controls/TLColumnSelect';
 import TLDrawerToggle from '../../../com.top_logic.layout.react/react-src/controls/TLDrawerToggle';
+import TLButton from '../../../com.top_logic.layout.react/react-src/controls/TLButton';
 import TLToolbar from '../../../com.top_logic.layout.react/react-src/controls/TLToolbar';
 import TLWindow from '../../../com.top_logic.layout.react/react-src/controls/TLWindow';
 import MuiButtonAdapter from './MuiButtonAdapter';
@@ -157,6 +158,30 @@ describe('the close button of a drawer as MUI icon button', () => {
     await settle();
 
     expect(sent).toHaveBeenCalledWith(CMD_CLOSE, expect.anything());
+  });
+
+  it('stands behind the commands of the drawer, which are buttons of Material UI as well', async () => {
+    vi.stubGlobal('ResizeObserver', NoResizeObserver);
+    register('InlineButtonsToolbar', TLToolbar);
+    register('InlineButtonsCommand', TLButton);
+    const command = { controlId: 'delete', module: 'InlineButtonsCommand', state: { label: 'Entfernen' } };
+    const toolbar = {
+      controlId: 'tb', module: 'InlineButtonsToolbar',
+      state: { overflow: 'trailing', groups: [{ name: 'g', display: 'inline', items: [command] }] },
+    };
+    mountAdapter(TLDrawer, { open: true, title: 'Details', toolbar, child: childControl('x', 'Inhalt') });
+    await settle();
+
+    const button = screen.getByRole('button', { name: 'Entfernen' });
+    expect(button.classList).toContain('MuiButtonBase-root');
+    expect(button.classList).not.toContain('tl-button');
+    const close = screen.getByRole('button', { name: LABEL_DRAWER_CLOSE });
+    expectMuiIconButton(close);
+    expect(button.compareDocumentPosition(close) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    patchState({ open: false });
+    await settle();
+    expect(document.getElementById('delete')).toBeNull();
   });
 });
 

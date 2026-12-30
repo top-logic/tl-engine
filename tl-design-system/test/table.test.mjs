@@ -124,6 +124,10 @@ test('der Körper isoliert seinen Stapel, Spaltenwahl und Fixiergrenze sind so h
   // Zeilen ab, die unter den Kopf rollen. Darum braucht der Kopf keine eigene Ebene (table.contract.md „Stapel“).
   assert.match(declarationsOf(css, '.tl-table__body') ?? '', /overflow:\s*auto/);
   assert.doesNotMatch(declarationsOfAll(css, '.tl-table__header'), /z-index|position/);
+  // Der Ring des Rasters ohne Cursor liegt über Kopfzellen, fixierten Zellen und Spaltenwahl (#31058).
+  const ring = declarationsOf(css, '.tl-table__frame:has(> .tl-table__grid:not([aria-activedescendant]):focus-visible)::after') ?? '';
+  assert.match(ring, /z-index:\s*var\(--tl-layer-sticky\)/);
+  assert.match(ring, /pointer-events:\s*none/);
   assert.match(declarationsOf(css, '.tl-table__columns') ?? '', /height:\s*var\(--tl-size-bar\)/);
   assert.match(declarationsOf(css, '.tl-table__freeze') ?? '', /height:\s*var\(--tl-size-bar\)/);
   assert.match(declarationsOf(readGenerated('drag', 'drag.css'), '.tl-popover.tl-drop-hint') ?? '', /status-error-border/);

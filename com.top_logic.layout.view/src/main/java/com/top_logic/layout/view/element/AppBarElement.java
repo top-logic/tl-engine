@@ -38,6 +38,7 @@ import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.command.CommandCliqueService;
 import com.top_logic.layout.view.command.CommandScope;
+import com.top_logic.layout.view.command.SelectionCommands;
 import com.top_logic.layout.view.command.ToolbarBuilder;
 import com.top_logic.layout.view.command.ViewCommand;
 import com.top_logic.layout.view.command.ViewCommandModel;
@@ -285,6 +286,10 @@ public class AppBarElement implements UIElement {
 		// also remove our contributed commands.
 		final CommandScope cleanupScope = scope;
 		final boolean usingSharedScope = (parentScope != null);
+		if (!usingSharedScope) {
+			// A shared scope is made known by the element that created it.
+			SelectionCommands.contribute(context, scope, appBar);
+		}
 		appBar.addCleanupAction(() -> {
 			if (usingSharedScope) {
 				for (ViewCommandModel model : commandModels) {

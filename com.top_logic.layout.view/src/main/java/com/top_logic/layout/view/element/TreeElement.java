@@ -273,8 +273,8 @@ public class TreeElement implements UIElement {
 		 * {@code Ctrl} adds a node to it or takes it out again, and a click with {@code Shift}
 		 * selects the range from the node the selection started at. The arrow keys then move the
 		 * keyboard cursor alone, leaving the selection where it is; {@code Space} adds the node the
-		 * cursor is on to the selection or takes it out again, and an arrow with {@code Shift} grows
-		 * the range from the node the selection started at.
+		 * cursor is on to the selection or takes it out again, and an arrow with {@code Shift} selects
+		 * exactly the range from the node the selection started at up to the cursor.
 		 * </p>
 		 *
 		 * <p>

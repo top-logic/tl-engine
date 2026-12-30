@@ -905,6 +905,15 @@ public final class RowSetEditor implements FormModelListener {
 	}
 
 	/**
+	 * Whether the user has entered something in the rows of a session this editor owns, also while
+	 * they are not displayed.
+	 */
+	boolean holdsInput() {
+		RowSetEditSession session = _session != null ? _session : _withheldSession;
+		return _ownsSession && session != null && session.holdsInput();
+	}
+
+	/**
 	 * Stops following the form and ends the session this editor owns; stops displaying a session
 	 * it does not own.
 	 *

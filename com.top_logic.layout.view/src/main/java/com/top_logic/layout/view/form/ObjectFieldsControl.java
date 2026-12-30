@@ -15,58 +15,57 @@ import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.layout.ReactFormGroupControl;
+import com.top_logic.model.TLFormObjectBase;
 import com.top_logic.model.TLObject;
-import com.top_logic.model.TLReference;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
-import com.top_logic.model.TLType;
-import com.top_logic.model.annotate.DisplayAnnotations;
-import com.top_logic.model.annotate.Visibility;
 import com.top_logic.model.form.definition.FormVisibility;
 import com.top_logic.model.listen.ModelChangeEvent;
 import com.top_logic.model.listen.ModelListener;
 import com.top_logic.model.listen.ModelScope;
 
 /**
- * Fields of the object a single-valued reference of a form's object points to, edited together
- * with the form's object.
+ * Fields of another object than the form's one, edited together with the form's object: of the
+ * object a single-valued reference of it points to, or of a computed one, see
+ * {@link ObjectFieldsSource}.
  *
  * <p>
  * The control is the {@link FormModel} of the fields nested into it: they display the
- * {@link #getReferencedObject() referenced object} and, while the form is edited, a
+ * {@link #getDisplayedObject() displayed object} and, while the form is edited, a
  * {@link TLObjectOverlay} of it. The overlay belongs to the edit session of the enclosing
  * {@link FormControl}: it is registered in the form's {@link FormValidationModel} (so that
  * constraints of either object see the values entered for the other one), and this control takes
  * part in the form's editing lifecycle as {@link FormParticipant}. Dirty state, validation, the
  * write-rights check, cancel and save are therefore those of the form; a save stores the changes of
- * the referenced object in the transaction storing the form's object. A form editing on top of
+ * the displayed object in the transaction storing the form's object. A form editing on top of
  * the {@link FormControl#setParentLevel(EditLevel) level of its object} - the dialog of a table
- * cell, say - edits the referenced object in a buffer of its own level and commits it into that
+ * cell, say - edits the displayed object in a buffer of its own level and commits it into that
  * level with its object.
  * </p>
  *
  * <p>
- * The reference may be a forward or a backward reference. The control follows the display mode of
- * the reference on the form's object: a reference that is hidden (statically, on creation, by a
- * dynamic visibility, or because the user may not read it) displays nothing, a reference that is
- * read-only by its visibility displays the referenced object without editing it. That the
- * reference itself cannot be changed (a backward reference, or one the user may not write) does not
- * make the referenced object read-only: the control does not replace the referenced object, it
- * edits it, and the rights on its attributes are checked by its fields.
+ * All editors of a form edit an object through one buffer, see {@link FormControl#rowLevel()}: two
+ * controls displaying the same object, or a control displaying an object that is a row of a table in
+ * the form, show each input of the other one. A control displaying the form's object itself edits
+ * the {@link FormControl#getOverlay() overlay of the form}, which the form stores.
  * </p>
  *
  * <p>
- * A reference that becomes hidden or read-only while the form is edited keeps the changes entered
- * in the fields of the referenced object: they are saved with the form as far as the user may write
- * the attributes, and displayed again with the reference.
+ * The {@link ObjectFieldsSource source} decides whether the object is hidden or displayed without
+ * being edited. The rights on the attributes of the object are checked by its fields.
  * </p>
  *
  * <p>
- * Without a referenced object, the control is hidden. It follows the referenced object: when the
- * form displays another object, or when the reference points to another object after a change
- * stored outside the form (e.g. a command creating or deleting the referenced object), the fields
- * are bound to the new object. The fields are created once and rebind themselves, so no subtree is
- * disposed while a notification is running.
+ * An object that becomes hidden or read-only while the form is edited keeps the changes entered in
+ * its fields: they are saved with the form as far as the user may write the attributes, and
+ * displayed again with the object.
+ * </p>
+ *
+ * <p>
+ * Without an object, the control is hidden. It follows its object: when the form displays another
+ * object, or when the source yields another one, e.g. after a change stored outside the form, the
+ * fields are bound to the new object. The fields are created once and rebind themselves, so no
+ * subtree is disposed while a notification is running.
  * </p>
  */
 public class ObjectFieldsControl extends ReactFormGroupControl
@@ -76,7 +75,7 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 
 	private final FormControl _form;
 
-	private final String _attribute;
+	private final ObjectFieldsSource _source;
 
 	private final boolean _readOnly;
 
@@ -84,28 +83,22 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 
 	private final List<FormModelListener> _listeners = new ArrayList<>();
 
-	/** Computes the dynamic mode of the reference. */
-	private final AttributeModeTracker _modeTracker;
-
-	/** The reference on the type of the form's current object, {@code null} if it has none. */
-	private TLStructuredTypePart _reference;
-
 	/**
-	 * The object the reference points to, {@code null} for none, and for a hidden reference without
-	 * an {@link #_overlay}.
+	 * The object of the {@link #_source}, {@code null} for none, and for a hidden object without an
+	 * {@link #_overlay}.
 	 */
 	private TLObject _base;
 
-	/** The controls displaying the fields of the referenced object. */
+	/** The controls displaying the fields of the {@link #_base object}. */
 	private List<? extends ReactControl> _content = List.of();
 
 	/**
-	 * Whether the {@link #_content} is kept without being displayed, because the reference was hidden
-	 * while its object is edited.
+	 * Whether the {@link #_content} is kept without being displayed, because the object was hidden while
+	 * it is edited.
 	 */
 	private boolean _withheld;
 
-	/** Whether the {@link #_base referenced object} is edited. */
+	/** Whether the {@link #_base object} is edited. */
 	private boolean _editMode;
 
 	/**
@@ -117,6 +110,25 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 	/** The validation model of the edit session {@link #_overlay} is registered in. */
 	private FormValidationModel _session;
 
+	/**
+	 * The level {@link #_overlay} is a buffer of, {@code null} while there is none and for the overlay
+	 * of the form.
+	 */
+	private EditLevel _level;
+
+	/** Tells the other editors of the {@link #_level} that this control edits the {@link #_overlay}. */
+	private final EditLevel.Listener _holder = new EditLevel.Listener() {
+		@Override
+		public void onBufferChanged(TLObject buffer, Collection<TLStructuredTypePart> parts) {
+			// The fields follow the values of the buffer.
+		}
+
+		@Override
+		public boolean holds(TLObject buffer) {
+			return buffer == _overlay;
+		}
+	};
+
 	private TLStructuredType _observedType;
 
 	private Registration _modelRegistration = Registration.NONE;
@@ -124,46 +136,67 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 	private boolean _disposed;
 
 	/**
+	 * Creates an {@link ObjectFieldsControl} for the object a reference points to.
+	 *
+	 * @param attribute
+	 *        The name of the single-valued reference on the object of the parent model, see
+	 *        {@link ReferencedObjectSource}.
+	 *
+	 * @see #ObjectFieldsControl(ReactContext, FormModel, ObjectFieldsSource, boolean, ModelScope)
+	 */
+	public ObjectFieldsControl(ReactContext context, FormModel parent, String attribute, boolean readOnly,
+			ModelScope modelScope) {
+		this(context, parent, new ReferencedObjectSource(attribute), readOnly, modelScope);
+	}
+
+	/**
 	 * Creates an {@link ObjectFieldsControl}.
 	 *
 	 * @param context
 	 *        The React context for ID allocation and SSE registration.
 	 * @param parent
-	 *        The model of the form (or of the enclosing {@link ObjectFieldsControl}) whose object
-	 *        holds the reference.
-	 * @param attribute
-	 *        The name of the single-valued reference on the object of the parent model.
+	 *        The model of the form (or of the enclosing {@link ObjectFieldsControl}) the object is
+	 *        edited with.
+	 * @param source
+	 *        Provides the object, for this control alone.
 	 * @param readOnly
-	 *        Whether the referenced object is displayed without being edited, also while the form is
-	 *        edited.
+	 *        Whether the object is displayed without being edited, also while the form is edited.
 	 * @param modelScope
 	 *        The scope reporting changes stored outside the form, {@code null} to not observe
 	 *        changes.
 	 */
-	public ObjectFieldsControl(ReactContext context, FormModel parent, String attribute, boolean readOnly,
+	public ObjectFieldsControl(ReactContext context, FormModel parent, ObjectFieldsSource source, boolean readOnly,
 			ModelScope modelScope) {
 		super(context, null, false, false, GroupBorder.NONE, true, List.of(), List.of());
 		_parent = parent;
 		_form = parent.getFormControl();
-		_attribute = attribute;
+		_source = source;
 		_readOnly = readOnly;
 		_modelScope = modelScope;
-		_modeTracker = new AttributeModeTracker(_form, this::onModeDependencyChanged);
-		_modeTracker.followCommits(this, _form);
+		_source.connect(this);
 
 		_parent.addFormModelListener(this);
 		addAttachListener(this::onDisplayed);
 		addDetachListener(this::stopObserving);
 
-		update();
+		boolean created = false;
+		try {
+			update();
+			created = true;
+		} finally {
+			if (!created) {
+				// Nobody disposes a control that was not created.
+				cleanupTree();
+			}
+		}
 	}
 
 	/**
-	 * Sets the controls displaying the fields of the referenced object.
+	 * Sets the controls displaying the fields of the object.
 	 *
 	 * <p>
 	 * The controls are created in a context whose form model is this control, and bind themselves
-	 * to the current referenced object.
+	 * to the current object.
 	 * </p>
 	 */
 	public void setContent(List<? extends ReactControl> children) {
@@ -185,10 +218,9 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 	}
 
 	/**
-	 * The object the reference points to, {@code null} if there is none or the reference is
-	 * hidden.
+	 * The object whose fields are displayed, {@code null} if there is none or it is hidden.
 	 */
-	public TLObject getReferencedObject() {
+	public TLObject getDisplayedObject() {
 		return _withheld ? null : _base;
 	}
 
@@ -200,6 +232,13 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 	@Override
 	public boolean isEditMode() {
 		return _editMode;
+	}
+
+	/**
+	 * The scope reporting changes stored outside the form, {@code null} to not observe changes.
+	 */
+	ModelScope getModelScope() {
+		return _modelScope;
 	}
 
 	@Override
@@ -237,15 +276,18 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 		}
 	}
 
-	private void onModeDependencyChanged() {
+	/**
+	 * Called by the {@link ObjectFieldsSource} when the object or its mode may have changed.
+	 */
+	void onSourceChanged() {
 		if (!_disposed) {
 			update();
 		}
 	}
 
 	/**
-	 * Binds this control to the object the reference currently points to, in the mode the parent
-	 * form and the reference allow, and announces the result to the nested fields.
+	 * Binds this control to the current object of its source, in the mode the parent form and the
+	 * source allow, and announces the result to the nested fields.
 	 *
 	 * <p>
 	 * When the edited object was deleted, the user is told if input for it is lost.
@@ -258,35 +300,21 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 			// whether input is lost, so the input is kept until then.
 			return;
 		}
-		TLStructuredTypePart reference = owner == null || !owner.tValid() ? null : owner.tType().getPart(_attribute);
-		FormVisibility mode;
-		if (reference == null) {
-			_modeTracker.detach();
-			_modeTracker.forgetRights();
-			mode = FormVisibility.HIDDEN;
-		} else {
-			mode = mode(owner, reference);
-		}
-
-		boolean hidden = mode == FormVisibility.HIDDEN;
-		TLObject target = reference == null ? null : referenced(owner, reference);
+		ObjectFieldsSource.Target resolved = _source.resolve(owner, _parent.isEditMode());
+		boolean hidden = resolved.mode() == FormVisibility.HIDDEN;
+		TLObject target = resolved.object();
 		FormValidationModel session = _form.getValidationModel();
 		boolean editing = target != null && !hidden && session != null && _parent.isEditMode() && !_readOnly
-			&& mode != FormVisibility.READ_ONLY;
+			&& resolved.mode() != FormVisibility.READ_ONLY;
 
 		if (_overlay == null || target != _base || session != _session) {
-			if (isEditing() && owner != null && !_overlay.tValid() && holdsInput()) {
+			if (isEditing() && owner != null && !_overlay.tValid() && losesInput()) {
 				_form.inputLost();
 			}
 			dropOverlay();
 			_base = hidden ? null : target;
 			if (editing) {
-				EditLevel level = _form.editLevel();
-				// A form editing on top of the level of its object commits the overlay into that
-				// level, see levelBuffers().
-				_overlay = level != null ? (TLObjectOverlay) level.buffer(target) : TLObjectOverlay.newOverlay(target);
-				_session = session;
-				session.addOverlay(_overlay, target);
+				createOverlay(target, session);
 			}
 		}
 		_editMode = editing;
@@ -295,8 +323,7 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 			_form.registerParticipant(this);
 		}
 
-		_reference = reference;
-		observe(reference);
+		observe(resolved.observedType());
 		setHidden(hidden || target == null);
 
 		boolean withheld = hidden && _overlay != null;
@@ -312,65 +339,86 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 		}
 	}
 
-	/**
-	 * The display mode of the reference on the given object: {@link FormVisibility#HIDDEN},
-	 * {@link FormVisibility#READ_ONLY}, or {@link FormVisibility#EDITABLE}.
-	 */
-	private FormVisibility mode(TLObject owner, TLStructuredTypePart reference) {
-		if (!_modeTracker.checkDisplayable(owner, reference)) {
-			_modeTracker.detach();
-			return FormVisibility.HIDDEN;
-		}
-
-		_modeTracker.attach(reference);
-		switch (_modeTracker.computeDynamicMode(owner, _parent.isEditMode())) {
-			case HIDDEN:
-				return FormVisibility.HIDDEN;
-			case READ_ONLY:
-			case DISABLED:
-				return FormVisibility.READ_ONLY;
-			case EDITABLE:
-			case MANDATORY:
-				return FormVisibility.EDITABLE;
-			case DEFAULT:
-			default:
-				Visibility visibility = AttributeModeTracker.isNewObject(owner)
-					? DisplayAnnotations.getCreateVisibility(reference)
-					: DisplayAnnotations.getVisibility(reference);
-				switch (visibility) {
-					case HIDDEN:
-						return FormVisibility.HIDDEN;
-					case READ_ONLY:
-						return FormVisibility.READ_ONLY;
-					default:
-						return FormVisibility.EDITABLE;
-				}
-		}
-	}
-
-	private static TLObject referenced(TLObject owner, TLStructuredTypePart reference) {
-		Object value = owner.tValue(reference);
-		if (value instanceof TLObject target && target.tValid()) {
-			return target;
-		}
-		return null;
-	}
-
-	/** Whether the referenced object is edited in the current edit session of the form. */
+	/** Whether the object is edited in the current edit session of the form. */
 	private boolean isEditing() {
 		return _overlay != null && _session != null && _session == _form.getValidationModel();
 	}
 
+	/**
+	 * Starts editing the given object in the buffer the form edits it through, see
+	 * {@link FormControl#rowLevel()}.
+	 */
+	private void createOverlay(TLObject target, FormValidationModel session) {
+		_session = session;
+		TLObjectOverlay formOverlay = _form.getOverlay();
+		if (TLFormObjectBase.editedObject(target) == TLFormObjectBase.editedObject(formOverlay)) {
+			_overlay = formOverlay;
+			return;
+		}
+		_level = _form.rowLevel();
+		_overlay = (TLObjectOverlay) _level.buffer(target);
+		_level.addListener(_holder);
+		if (session.getExistingOverlay(_overlay) != _overlay) {
+			session.addOverlay(_overlay, _overlay.getBase());
+		}
+	}
+
 	private void dropOverlay() {
-		if (isEditing()) {
-			_session.removeOverlay(_overlay);
-			EditLevel level = _form.editLevel();
-			if (level != null) {
-				level.release(_overlay);
+		if (_level != null) {
+			_level.removeListener(_holder);
+			if (isEditing() && !isHeldElsewhere()) {
+				_session.removeOverlay(_overlay);
+				_level.release(_overlay);
 			}
 		}
+		_level = null;
 		_overlay = null;
 		_session = null;
+	}
+
+	/** Whether another editor of the form edits the object through the same buffer. */
+	private boolean isHeldElsewhere() {
+		return _level.isHeld(_overlay, _holder);
+	}
+
+	/**
+	 * Whether input is lost when this control stops editing its object. Input in a buffer that
+	 * another editor holds as well is lost with the last of them.
+	 */
+	private boolean losesInput() {
+		return _level != null && holdsInput() && !(_overlay.holdsInput() && isHeldElsewhere());
+	}
+
+	/**
+	 * The object edited, if it exists and its {@link #contentHoldsInput() fields hold input}, which
+	 * would be lost if another object was displayed; {@code null} otherwise.
+	 */
+	TLObject objectWithInput() {
+		return isEditing() && _overlay.tValid() && contentHoldsInput() ? _base : null;
+	}
+
+	/**
+	 * Whether the user has entered something in the content of this control: in a field, in a table,
+	 * or in the fields of a further object displayed in it.
+	 */
+	boolean contentHoldsInput() {
+		if (_level != null && _overlay.holdsInput()) {
+			return true;
+		}
+		for (FormModelListener listener : _listeners) {
+			if (listener instanceof ObjectFieldsControl nested) {
+				if (nested.contentHoldsInput()) {
+					return true;
+				}
+			} else if (listener instanceof RowSetEditor rows) {
+				if (rows.holdsInput()) {
+					return true;
+				}
+			} else if (_overlay != null && listener instanceof FormParticipant field && field.holdsInput()) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	// -- Changes stored outside the form --
@@ -384,11 +432,10 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 	}
 
 	/**
-	 * Observes the objects of the type the reference points to, so that a referenced object
-	 * created, changed or deleted outside the form is displayed.
+	 * Observes the objects of the given type, so that an object created, changed or deleted outside
+	 * the form is displayed.
 	 */
-	private void observe(TLStructuredTypePart reference) {
-		TLStructuredType type = targetType(reference);
+	private void observe(TLStructuredType type) {
 		if (type == _observedType && _modelRegistration.isActive()) {
 			return;
 		}
@@ -398,14 +445,6 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 		}
 		_observedType = type;
 		_modelRegistration = _modelScope.addModelListener(type, this);
-	}
-
-	private static TLStructuredType targetType(TLStructuredTypePart reference) {
-		if (!(reference instanceof TLReference)) {
-			return null;
-		}
-		TLType type = reference.getType();
-		return type instanceof TLStructuredType structured ? structured : null;
 	}
 
 	private void stopObserving() {
@@ -419,8 +458,7 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 		if (_disposed) {
 			return;
 		}
-		TLObject owner = _parent.getCurrentObject();
-		TLObject target = _reference == null || owner == null || !owner.tValid() ? null : referenced(owner, _reference);
+		TLObject target = _source.object(_parent.getCurrentObject());
 		if (target != _base) {
 			update();
 			return;
@@ -453,13 +491,14 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 	// -- FormParticipant --
 
 	/**
-	 * Gives up the edit of a referenced object that was deleted, so that the save does not pass over
+	 * Gives up the edit of an object that was deleted, so that the save does not pass over
 	 * the input in its fields silently, and takes deleted parts out of the edited one.
 	 */
 	@Override
 	public void commitPendingInput() {
 		TLObjectOverlay overlay = _overlay;
-		if (overlay == null) {
+		if (_level == null) {
+			// Nothing is edited, or the object of the form, which the form checks itself.
 			return;
 		}
 		if (overlay.tValid()) {
@@ -490,13 +529,13 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 
 	@Override
 	public boolean validate() {
-		// The fields of the referenced object validate themselves as participants of the form.
+		// The fields of the object validate themselves as participants of the form.
 		return true;
 	}
 
 	@Override
 	public void checkApplyState() {
-		if (_overlay != null) {
+		if (_level != null) {
 			// The store deletes each part taken out of a composition, see BufferSave.
 			_form.editedBuffers().checkApply(List.of(_overlay));
 		}
@@ -509,7 +548,7 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 
 	@Override
 	public List<TLObjectOverlay> storedBuffers() {
-		return _overlay != null && _overlay.isDirty() && !_base.tTransient() ? List.of(_overlay) : List.of();
+		return _level != null && _overlay.isDirty() && !_overlay.getBase().tTransient() ? List.of(_overlay) : List.of();
 	}
 
 	@Override
@@ -518,10 +557,10 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 	}
 
 	/**
-	 * Stores the changes of the referenced object.
+	 * Stores the changes of the object, unless it is the one of the form.
 	 *
 	 * <p>
-	 * A new (transient) referenced object receives the changes and becomes persistent with the
+	 * A new (transient) object receives the changes and becomes persistent with the
 	 * object that makes it so. A persistent one is stored through the {@link BufferSave} of the
 	 * form's save in a transaction that joins the transaction storing the form's object. Its buffer
 	 * keeps the changes until the outermost transaction is committed, so that they are still unsaved
@@ -531,19 +570,19 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 	 */
 	@Override
 	public void applyState() {
-		if (_overlay != null) {
+		if (_level != null) {
 			_form.storeAlong(_overlay);
 		}
 	}
 
 	/**
-	 * The buffer of the referenced object, when the form edits on top of the level of its object:
+	 * The buffer of the object, when the form edits on top of the level of its object:
 	 * the form commits it with its object, see {@link FormControl#setParentLevel(EditLevel)}.
 	 */
 	@Override
 	public Collection<TLObjectOverlay> levelBuffers() {
 		EditLevel level = _form.editLevel();
-		if (_overlay == null || level == null || !level.owns(_overlay)) {
+		if (_level == null || level == null || !level.owns(_overlay)) {
 			return List.of();
 		}
 		return List.of(_overlay);
@@ -551,7 +590,7 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 
 	@Override
 	public void onObjectChanged() {
-		// The form's object was stored by someone else: the reference may point elsewhere now.
+		// The form's object was stored by someone else: another object may be displayed now.
 		update();
 	}
 
@@ -564,7 +603,7 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 
 	@Override
 	public void revealAll() {
-		// The fields of the referenced object reveal their errors as participants of the form.
+		// The fields of the object reveal their errors as participants of the form.
 	}
 
 	@Override
@@ -576,7 +615,7 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 	protected void onCleanup() {
 		_disposed = true;
 		stopObserving();
-		_modeTracker.detach();
+		_source.disconnect();
 		_parent.removeFormModelListener(this);
 		_form.unregisterParticipant(this);
 		dropOverlay();

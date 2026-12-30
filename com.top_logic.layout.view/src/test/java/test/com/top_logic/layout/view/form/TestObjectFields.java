@@ -5,11 +5,22 @@
  */
 package test.com.top_logic.layout.view.form;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
 import junit.framework.Test;
 
+import test.com.top_logic.layout.view.model.CommittedModelChanges;
 import test.com.top_logic.layout.view.security.AbstractModelAccessTest;
 
+import com.top_logic.base.locking.LockService;
 import com.top_logic.base.locking.handler.NoTokenHandling;
+import com.top_logic.basic.config.ConfigurationException;
+import com.top_logic.basic.config.ConfigurationReader;
+import com.top_logic.basic.config.DefaultInstantiationContext;
+import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.basic.reflect.TypeIndex;
 import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.gui.ThemeFactory;
@@ -19,23 +30,39 @@ import com.top_logic.layout.form.model.AbstractFieldModel;
 import com.top_logic.layout.provider.LabelProviderService;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.ReactContext;
+import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.form.ReactFormFieldControl;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
+import com.top_logic.layout.view.DefaultViewContext;
+import com.top_logic.layout.view.channel.ChannelVetoException;
+import com.top_logic.layout.view.channel.DefaultViewChannel;
+import com.top_logic.layout.view.element.FormElement;
 import com.top_logic.layout.view.form.AttributeFieldControl;
+import com.top_logic.layout.view.form.AttributeFieldModel;
+import com.top_logic.layout.view.form.ComputedObjectSource;
+import com.top_logic.layout.view.form.EditLevel;
 import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.layout.view.form.FormControl;
 import com.top_logic.layout.view.form.FormModel;
 import com.top_logic.layout.view.form.ObjectFieldsControl;
+import com.top_logic.layout.view.form.RowSetTableControl;
 import com.top_logic.layout.view.form.TLObjectOverlay;
+import com.top_logic.layout.view.table.ColumnProviderService;
+import com.top_logic.mig.html.layout.GlobalModelEventForwarder;
+import com.top_logic.model.TLClass;
+import com.top_logic.model.TLFormObjectBase;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredType;
+import com.top_logic.model.impl.TransientObjectFactory;
 import com.top_logic.model.search.expr.config.SearchBuilder;
 import com.top_logic.util.error.TopLogicException;
 
 /**
  * Tests the {@link ObjectFieldsControl}: the fields of the object a single-valued reference of the
- * form's object points to, edited in the edit session of the form.
+ * form's object points to, or of a computed object, edited in the edit session of the form.
+ *
+ * @see TestInputsFollowRights The rights on the displayed object.
  */
 @SuppressWarnings("javadoc")
 public class TestObjectFields extends AbstractModelAccessTest {
@@ -58,6 +85,14 @@ public class TestObjectFields extends AbstractModelAccessTest {
 	/** The backward reference of a detail to its holder, the inverse of {@link #DETAIL}. */
 	private static final String HOLDER_REF = "holder";
 
+	/** The channel {@link #_selection}. */
+	private static final String SELECTION = "selection";
+
+	/** The channel with the object of a configured form. */
+	private static final String INPUT = "input";
+
+	private static final String FORM = "form";
+
 	private ReactContext _reactContext;
 
 	private RecordingScope _scope;
@@ -65,6 +100,15 @@ public class TestObjectFields extends AbstractModelAccessTest {
 	private TLObject _holder;
 
 	private TLObject _detail;
+
+	/** An object of the type {@link #DETAIL_TYPE} nothing refers to. */
+	private TLObject _other;
+
+	/** The input of the computed objects. */
+	private DefaultViewChannel _selection;
+
+	/** The controls to dispose after the test. */
+	private final List<ReactControl> _controls = new ArrayList<>();
 
 	@Override
 	protected void setUp() throws Exception {
@@ -74,6 +118,9 @@ public class TestObjectFields extends AbstractModelAccessTest {
 		_holder = newObject(HOLDER, "holder");
 		_detail = newObject(DETAIL_TYPE, "detail");
 		store(_holder, DETAIL, _detail);
+		_other = newObject(DETAIL_TYPE, "other");
+		_selection = new DefaultViewChannel(SELECTION);
+		_selection.set(_other);
 	}
 
 	/**
@@ -86,6 +133,10 @@ public class TestObjectFields extends AbstractModelAccessTest {
 
 	@Override
 	protected void tearDown() throws Exception {
+		_controls.forEach(ReactControl::cleanupTree);
+		_controls.clear();
+		_selection = null;
+		_other = null;
 		_reactContext = null;
 		_scope = null;
 		_holder = null;
@@ -360,6 +411,556 @@ public class TestObjectFields extends AbstractModelAccessTest {
 		assertSame(nested.getCurrentObject(), form.getValidationModel().getExistingOverlay(_detail));
 	}
 
+	// -- A computed object --
+
+	/**
+	 * The fields show a computed object the form's object does not refer to, and a save stores the
+	 * changes of both.
+	 */
+	public void testComputedObject() {
+		FormControl form = newForm(_holder);
+		AttributeFieldControl holderName = field(form, NAME);
+		ObjectFieldsControl computed = computedFields(form);
+		AttributeFieldControl otherName = field(computed, NAME);
+		assertFalse(computed.isHidden());
+		assertEquals("other", fieldValue(otherName));
+		assertFalse(isEditable(otherName));
+
+		assertTrue(form.enterEditMode());
+		assertTrue(isEditable(otherName));
+		setValue(holderName, "new holder");
+		setValue(otherName, "new other");
+		assertEquals("other", _other.tValueByName(NAME));
+		long before = kb().getHistoryManager().getLastRevision();
+
+		form.executeSave();
+		assertFalse(form.isEditMode());
+		assertEquals("new holder", _holder.tValueByName(NAME));
+		assertEquals("new other", _other.tValueByName(NAME));
+		assertEquals("Stored in one transaction.", before + 1, kb().getHistoryManager().getLastRevision());
+	}
+
+	/** An invalid value of the computed object prevents that anything is stored. */
+	public void testComputedObjectInvalid() {
+		FormControl form = newForm(_holder);
+		AttributeFieldControl holderName = field(form, NAME);
+		AttributeFieldControl otherName = field(computedFields(form), NAME);
+		assertTrue(form.enterEditMode());
+		setValue(holderName, "new holder");
+		setValue(otherName, null);
+
+		try {
+			form.executeSave();
+			fail("The name is mandatory.");
+		} catch (TopLogicException ex) {
+			// Expected.
+		}
+		assertTrue(form.isEditMode());
+		assertEquals("holder", _holder.tValueByName(NAME));
+		assertEquals("other", _other.tValueByName(NAME));
+	}
+
+	/** A cancel discards the changes of both objects. */
+	public void testComputedObjectCancel() {
+		FormControl form = newForm(_holder);
+		AttributeFieldControl holderName = field(form, NAME);
+		AttributeFieldControl otherName = field(computedFields(form), NAME);
+		assertTrue(form.enterEditMode());
+		setValue(holderName, "new holder");
+		setValue(otherName, "new other");
+
+		form.executeCancel();
+		assertEquals("holder", _holder.tValueByName(NAME));
+		assertEquals("other", _other.tValueByName(NAME));
+		assertEquals("other", fieldValue(otherName));
+
+		assertTrue(form.enterEditMode());
+		assertFalse(form.isDirty());
+		assertEquals("other", fieldValue(otherName));
+	}
+
+	/** Without a result, or without an object of the form, nothing is displayed. */
+	public void testComputedObjectMissing() {
+		_selection.set(null);
+		FormControl form = newForm(_holder);
+		ObjectFieldsControl computed = computedFields(form);
+		AttributeFieldControl otherName = field(computed, NAME);
+		assertTrue(computed.isHidden());
+		assertNull(computed.getCurrentObject());
+		assertTrue(form.enterEditMode());
+		assertTrue(computed.isHidden());
+
+		_selection.set(_other);
+		assertFalse(computed.isHidden());
+		assertTrue(isEditable(otherName));
+		form.executeCancel();
+
+		_selection.set(List.of(_other));
+		assertSame(_other, computed.getDisplayedObject());
+
+		ObjectFieldsControl withoutOwner = computedFields(newForm(null));
+		assertTrue(withoutOwner.isHidden());
+	}
+
+	/** A result that is no single object is reported. */
+	public void testComputedObjectAmbiguous() {
+		for (Object value : new Object[] { List.of(_other, _detail), "text" }) {
+			_selection.set(value);
+			FormControl form = newForm(_holder);
+			try {
+				computedFields(form);
+				fail("No single object: " + value);
+			} catch (TopLogicException ex) {
+				assertEquals(com.top_logic.layout.view.I18NConstants.ERROR_OBJECT_FIELDS_NEED_SINGLE_OBJECT,
+					ex.getErrorKey());
+			}
+			assertTrue(form.enterEditMode());
+		}
+	}
+
+	/** The fields of a read-only element are not edited. */
+	public void testComputedObjectReadOnly() {
+		FormControl form = newForm(_holder);
+		ObjectFieldsControl computed = new ObjectFieldsControl(_reactContext, form, selection(), true, _scope);
+		AttributeFieldControl otherName = field(computed, NAME);
+		assertTrue(form.enterEditMode());
+		assertFalse(computed.isHidden());
+		assertFalse(isEditable(otherName));
+	}
+
+	/** A form creating an object stores the computed object along with it. */
+	public void testComputedObjectOfNewObject() {
+		TLObject created = TransientObjectFactory.INSTANCE.createObject((TLClass) _holder.tType());
+		FormControl form = newForm(created);
+		AttributeFieldControl holderName = field(form, NAME);
+		AttributeFieldControl otherName = field(computedFields(form), NAME);
+		assertTrue(form.enterEditMode());
+		setValue(holderName, "created");
+		setValue(otherName, "new other");
+
+		form.executeStoreState();
+		assertEquals("created", created.tValueByName(NAME));
+		assertEquals("new other", _other.tValueByName(NAME));
+	}
+
+	/** Computed objects nest in the fields of another object. */
+	public void testComputedObjectNested() {
+		FormControl form = newForm(_holder);
+		ObjectFieldsControl detail = objectFields(form, DETAIL);
+		AttributeFieldControl detailName = field(detail, NAME);
+		ObjectFieldsControl computed = computedFields(detail);
+		AttributeFieldControl otherName = field(computed, NAME);
+		TLObject outerHolder = newObject(HOLDER, "outer");
+		store(outerHolder, DETAIL, _other);
+		ObjectFieldsControl reference = objectFields(computed, HOLDER_REF);
+		AttributeFieldControl outerName = field(reference, NAME);
+
+		assertTrue(form.enterEditMode());
+		setValue(detailName, "new detail");
+		setValue(otherName, "new other");
+		setValue(outerName, "new outer");
+		form.executeSave();
+		assertEquals("new detail", _detail.tValueByName(NAME));
+		assertEquals("new other", _other.tValueByName(NAME));
+		assertEquals("new outer", outerHolder.tValueByName(NAME));
+	}
+
+	/**
+	 * Another input displays another object. Before input in the fields is lost, the form asks.
+	 */
+	public void testComputedObjectInputChanged() {
+		FormControl form = newForm(_holder);
+		AttributeFieldControl holderName = field(form, NAME);
+		ObjectFieldsControl computed = computedFields(form);
+		AttributeFieldControl otherName = field(computed, NAME);
+		TLObject next = newObject(DETAIL_TYPE, "next");
+		_selection.set(next);
+		assertEquals("next", fieldValue(otherName));
+
+		assertTrue(form.enterEditMode());
+		setValue(holderName, "new holder");
+		_selection.set(_other);
+		assertEquals("Input for the form's object is not affected.", "new holder", fieldValue(holderName));
+		assertEquals("other", fieldValue(otherName));
+		assertTrue(isEditable(otherName));
+
+		setValue(otherName, "new other");
+		assertEquals(List.of(form), _selection.dirtyHandlers());
+		try {
+			_selection.set(next);
+			fail("The input would be lost.");
+		} catch (ChannelVetoException ex) {
+			assertEquals(List.of(form), ex.getDirtyHandlers());
+			assertEquals("new other", fieldValue(otherName));
+
+			form.executeSave();
+			ex.getContinuation().run();
+		}
+		assertEquals("new other", _other.tValueByName(NAME));
+		assertSame(next, computed.getDisplayedObject());
+	}
+
+	/** A rejected input is input as well. */
+	public void testComputedObjectRejectedInput() {
+		FormControl form = newForm(_holder);
+		AttributeFieldControl otherName = field(computedFields(form), NAME);
+		assertTrue(form.enterEditMode());
+		fieldModel(otherName).setError(com.top_logic.layout.react.I18NConstants.ERROR_COMMAND_FAILED);
+		assertEquals(List.of(form), _selection.dirtyHandlers());
+	}
+
+	/** Input in fields nested deeper is lost with the computed object as well. */
+	public void testComputedObjectNestedInput() {
+		TLObject outerHolder = newObject(HOLDER, "outer");
+		store(outerHolder, DETAIL, _other);
+		FormControl form = newForm(_holder);
+		ObjectFieldsControl reference = objectFields(computedFields(form), HOLDER_REF);
+		AttributeFieldControl outerName = field(reference, NAME);
+		assertTrue(form.enterEditMode());
+		assertEquals(List.of(), _selection.dirtyHandlers());
+		setValue(outerName, "new outer");
+		assertEquals(List.of(form), _selection.dirtyHandlers());
+	}
+
+	/** A disposed control does not ask any longer. */
+	public void testComputedObjectDisposed() {
+		FormControl form = newForm(_holder);
+		ObjectFieldsControl computed = computedFields(form);
+		AttributeFieldControl otherName = field(computed, NAME);
+		assertTrue(form.enterEditMode());
+		setValue(otherName, "new other");
+		computed.cleanupTree();
+		_controls.remove(computed);
+		assertEquals(List.of(), _selection.dirtyHandlers());
+		_selection.set(null);
+	}
+
+	/** A commit changing what the computation read displays another object. */
+	public void testComputedObjectFollowsCommits() {
+		TLObject source = newObject(HOLDER, "source");
+		store(source, DETAIL, _detail);
+		GlobalModelEventForwarder scope = CommittedModelChanges.modelScope();
+		FormControl form = newForm(_holder);
+		form.setModelScope(scope);
+		ObjectFieldsControl computed = new ObjectFieldsControl(_reactContext, form,
+			new ComputedObjectSource(List.of(), () -> source.tValueByName(DETAIL)), false, scope);
+		AttributeFieldControl name = field(computed, NAME);
+		display(form, computed);
+		assertEquals("detail", fieldValue(name));
+
+		store(source, DETAIL, _other);
+		scope.synthesizeModelEvents();
+		assertEquals("other", fieldValue(name));
+
+		store(_other, NAME, "stored outside");
+		scope.synthesizeModelEvents();
+		assertEquals("stored outside", fieldValue(name));
+
+		// Nobody can be asked: the edited object stays until its input is stored.
+		assertTrue(form.enterEditMode());
+		setValue(name, "entered");
+		store(source, DETAIL, _detail);
+		scope.synthesizeModelEvents();
+		assertSame(_other, computed.getDisplayedObject());
+		assertEquals("entered", fieldValue(name));
+		form.executeSave();
+		scope.synthesizeModelEvents();
+		assertEquals("entered", _other.tValueByName(NAME));
+		assertSame(_detail, computed.getDisplayedObject());
+
+		// Without input, the other object is displayed at once.
+		assertTrue(form.enterEditMode());
+		store(source, DETAIL, _other);
+		scope.synthesizeModelEvents();
+		assertSame(_other, computed.getDisplayedObject());
+		assertTrue(isEditable(name));
+	}
+
+	/** Input for a computed object that was deleted is lost, which is told once. */
+	public void testComputedObjectDeleted() {
+		for (boolean twice : new boolean[] { false, true }) {
+			TLObject deleted = newObject(DETAIL_TYPE, "deleted");
+			_selection.set(deleted);
+			GlobalModelEventForwarder scope = CommittedModelChanges.modelScope();
+			RecordingErrorSink messages = new RecordingErrorSink();
+			_reactContext = new DefaultViewContext(new CommittedModelChanges.ScopedReactContext(scope))
+				.withErrorSink(messages);
+			FormControl form = newForm(_holder);
+			form.setModelScope(scope);
+			ObjectFieldsControl computed = new ObjectFieldsControl(_reactContext, form, selection(), false, scope);
+			AttributeFieldControl name = field(computed, NAME);
+			display(form, computed);
+			if (twice) {
+				ObjectFieldsControl second = new ObjectFieldsControl(_reactContext, form, selection(), false, scope);
+				field(second, NAME);
+				display(form, second);
+			}
+			assertTrue(form.enterEditMode());
+			setValue(name, "entered");
+			try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+				deleted.tDelete();
+				tx.commit();
+			}
+			scope.synthesizeModelEvents();
+			assertNull(computed.getDisplayedObject());
+			assertEquals(1, messages.shown().size());
+			assertFalse(form.isDirty());
+			form.executeCancel();
+		}
+	}
+
+	// -- One object in several places --
+
+	/** Two elements displaying the same object edit it through one buffer. */
+	public void testSameObjectTwice() {
+		_selection.set(_detail);
+		FormControl form = newForm(_holder);
+		ObjectFieldsControl reference = objectFields(form, DETAIL);
+		AttributeFieldControl referenceName = field(reference, NAME);
+		ObjectFieldsControl computed = computedFields(form);
+		AttributeFieldControl computedName = field(computed, NAME);
+		assertTrue(form.enterEditMode());
+		assertSame(reference.getCurrentObject(), computed.getCurrentObject());
+
+		setValue(referenceName, "first");
+		assertEquals("first", fieldValue(computedName));
+		setValue(computedName, "second");
+		assertEquals("second", fieldValue(referenceName));
+		form.executeApply();
+		assertEquals("second", _detail.tValueByName(NAME));
+		assertFalse(form.isDirty());
+
+		// One of them turns to another object, the other one goes on.
+		setValue(referenceName, "third");
+		form.executeCancel();
+		assertTrue(form.enterEditMode());
+		_selection.set(_other);
+		assertEquals("other", fieldValue(computedName));
+		assertSame("Still checked.", reference.getCurrentObject(),
+			form.getValidationModel().getExistingOverlay(_detail));
+		setValue(referenceName, null);
+		try {
+			form.executeSave();
+			fail("The name is mandatory.");
+		} catch (TopLogicException ex) {
+			// Expected.
+		}
+		setValue(referenceName, "fourth");
+		form.executeSave();
+		assertEquals("fourth", _detail.tValueByName(NAME));
+		assertEquals("other", _other.tValueByName(NAME));
+	}
+
+	/** Fields of the form's object itself edit the buffer of the form. */
+	public void testFormObjectItself() {
+		_selection.set(_holder);
+		FormControl form = newForm(_holder);
+		AttributeFieldControl name = field(form, NAME);
+		ObjectFieldsControl computed = computedFields(form);
+		AttributeFieldControl computedName = field(computed, NAME);
+		assertTrue(form.enterEditMode());
+		assertSame(form.getOverlay(), computed.getCurrentObject());
+
+		setValue(name, "first");
+		assertEquals("first", fieldValue(computedName));
+		setValue(computedName, "second");
+		assertEquals("second", fieldValue(name));
+		assertTrue(form.isDirty());
+
+		computed.cleanupTree();
+		_controls.remove(computed);
+		assertEquals("second", fieldValue(name));
+		assertSame(form.getOverlay(), form.getValidationModel().getExistingOverlay(_holder));
+
+		form.executeSave();
+		assertEquals("second", _holder.tValueByName(NAME));
+	}
+
+	/** A row of a table in the form is edited through the same buffer in the fields next to it. */
+	public void testRowOfTable() throws ConfigurationException {
+		_selection.set(_task);
+		FormControl form = display(_project, """
+			<form input='input'>
+				<object-fields inputs='selection' object='$selection'>
+					<field attribute='name'/>
+				</object-fields>
+				<attribute-table attribute='tasks'/>
+			</form>""");
+		assertTrue(form.enterEditMode());
+		ObjectFieldsControl computed = find(form, ObjectFieldsControl.class);
+		AttributeFieldModel name = input(computed, _task);
+		AttributeFieldModel cell = input(find(form, RowSetTableControl.class), _task);
+		assertNotNull(cell);
+		assertSame(name.getObject(), cell.getObject());
+
+		name.setValue("first");
+		assertEquals("first", cell.getValue());
+		cell.setValue("second");
+		assertEquals("second", name.getValue());
+
+		form.executeSave();
+		assertEquals("second", _task.tValueByName(NAME));
+
+		// The row stays checked and stored when the fields turn to another object.
+		assertTrue(form.enterEditMode());
+		_selection.set(null);
+		assertTrue(computed.isHidden());
+		input(form, _task).setValue("third");
+		form.executeSave();
+		assertEquals("third", _task.tValueByName(NAME));
+	}
+
+	/**
+	 * A form editing on top of the level of its object, as a dialog does, commits the computed object
+	 * into that level.
+	 */
+	public void testComputedObjectInDialog() {
+		EditLevel level = new EditLevel();
+		TLObject buffer = level.buffer(_holder);
+		FormControl form = newForm(buffer);
+		form.setParentLevel(level);
+		AttributeFieldControl holderName = field(form, NAME);
+		AttributeFieldControl otherName = field(computedFields(form), NAME);
+		assertTrue(form.enterEditMode());
+		setValue(holderName, "new holder");
+		setValue(otherName, "new other");
+
+		form.executeStoreState();
+		assertEquals("new holder", buffer.tValueByName(NAME));
+		assertEquals("new other", level.current(_other).tValueByName(NAME));
+		assertEquals("Stored with the outer level.", "other", _other.tValueByName(NAME));
+	}
+
+	// -- Configuration --
+
+	/** The content of the element displays and stores the attributes of the computed object. */
+	public void testConfiguredContent() throws ConfigurationException {
+		_selection.set(_project);
+		FormControl form = display(_holder, """
+			<form input='input'>
+				<field attribute='name'/>
+				<object-fields inputs='selection' object='$selection'>
+					<group><field attribute='name'/></group>
+					<fields/>
+					<attribute-table attribute='tasks'/>
+				</object-fields>
+			</form>""");
+		assertTrue(form.enterEditMode());
+		ObjectFieldsControl computed = find(form, ObjectFieldsControl.class);
+		assertSame(_project, computed.getDisplayedObject());
+
+		AttributeFieldModel projectName = input(form, _project);
+		assertNotNull("The field of the computed object.", projectName);
+		projectName.setValue("new project");
+		AttributeFieldModel taskName = input(form, _task);
+		assertNotNull("The row of the table.", taskName);
+		taskName.setValue("new task");
+		assertEquals("The input of a table is lost with the object.", List.of(form), _selection.dirtyHandlers());
+
+		form.executeSave();
+		assertEquals("new project", _project.tValueByName(NAME));
+		assertEquals("new task", _task.tValueByName(NAME));
+	}
+
+	/** Exactly one of the reference and the expression is configured, and inputs have a reader. */
+	public void testConfigurationErrors() throws ConfigurationException {
+		formElement("<form input='input'><object-fields attribute='detail'/></form>");
+		formElement("<form input='input'><object-fields object='null'/></form>");
+		formElement("<form input='input'><object-fields inputs='selection' object='$selection'/></form>");
+
+		assertRefused("exactly one of them is required", "<object-fields/>");
+		assertRefused("exactly one of them is required", "<object-fields attribute='detail' object='null'/>");
+		assertRefused("expression only, which is missing", "<object-fields attribute='detail' inputs='selection'/>");
+	}
+
+	private static void assertRefused(String message, String element) {
+		try {
+			formElement("<form input='input'>" + element + "</form>");
+		} catch (Exception ex) {
+			for (Throwable cause = ex; cause != null; cause = cause.getCause()) {
+				if (cause.getMessage() != null && cause.getMessage().contains(message)) {
+					return;
+				}
+			}
+			throw new AssertionError("Expected '" + message + "'.", ex);
+		}
+		fail("Expected '" + message + "': " + element);
+	}
+
+	/** Displays the given form on the given object. */
+	private FormControl display(TLObject object, String xml) throws ConfigurationException {
+		DefaultViewContext context = new DefaultViewContext(_reactContext);
+		DefaultViewChannel input = new DefaultViewChannel(INPUT);
+		input.set(object);
+		context.registerChannel(INPUT, input);
+		context.registerChannel(SELECTION, _selection);
+		FormControl result = (FormControl) formElement(xml).createControl(context);
+		_controls.add(result);
+		result.attach();
+		return result;
+	}
+
+	private static FormElement formElement(String xml) throws ConfigurationException {
+		DefaultInstantiationContext context = new DefaultInstantiationContext(TestObjectFields.class);
+		ConfigurationReader reader = new ConfigurationReader(context,
+			Collections.singletonMap(FORM, TypedConfiguration.getConfigurationDescriptor(FormElement.Config.class)));
+		reader.setSource(CharacterContents.newContent(xml));
+		FormElement.Config config = (FormElement.Config) reader.read();
+		context.checkErrors();
+		FormElement result = (FormElement) context.getInstance(config);
+		context.checkErrors();
+		return result;
+	}
+
+	private static <T> T find(ReactControl control, Class<T> type) {
+		if (type.isInstance(control)) {
+			return type.cast(control);
+		}
+		for (ReactControl child : control.visibleChildren()) {
+			T result = find(child, type);
+			if (result != null) {
+				return result;
+			}
+		}
+		return null;
+	}
+
+	/** The editable input displayed for the name of the given object. */
+	private static AttributeFieldModel input(ReactControl control, TLObject object) {
+		if (control instanceof ReactFormFieldControl field && field.getFieldModel() instanceof AttributeFieldModel model
+			&& model.isEditable() && model.getPart().getName().equals(NAME)
+			&& TLFormObjectBase.editedObject(model.getObject()) == object) {
+			return model;
+		}
+		for (ReactControl child : control.visibleChildren()) {
+			AttributeFieldModel result = input(child, object);
+			if (result != null) {
+				return result;
+			}
+		}
+		return null;
+	}
+
+	/** Computes the value of {@link #_selection}. */
+	private ComputedObjectSource selection() {
+		return new ComputedObjectSource(List.of(_selection), _selection::get);
+	}
+
+	private ObjectFieldsControl computedFields(FormModel form) {
+		ObjectFieldsControl result = new ObjectFieldsControl(_reactContext, form, selection(), false, _scope);
+		_controls.add(result);
+		return result;
+	}
+
+	private void display(FormControl form, ObjectFieldsControl fields) {
+		form.attach();
+		fields.attach();
+		_controls.add(fields);
+		if (!_controls.contains(form)) {
+			_controls.add(form);
+		}
+	}
+
 	private FormControl newForm(TLObject object) {
 		FormControl result = new FormControl(_reactContext, object, "no model", NoTokenHandling.INSTANCE);
 		result.setModelScope(_scope);
@@ -410,7 +1011,8 @@ public class TestObjectFields extends AbstractModelAccessTest {
 	public static Test suite() {
 		return suiteWith(TestObjectFields.class, TypeIndex.Module.INSTANCE,
 			ThemeFactory.Module.INSTANCE, ResourcesModule.Module.INSTANCE, FieldControlService.Module.INSTANCE,
-			LabelProviderService.Module.INSTANCE, SearchBuilder.Module.INSTANCE);
+			LabelProviderService.Module.INSTANCE, SearchBuilder.Module.INSTANCE, LockService.Module.INSTANCE,
+			ColumnProviderService.Module.INSTANCE);
 	}
 
 }

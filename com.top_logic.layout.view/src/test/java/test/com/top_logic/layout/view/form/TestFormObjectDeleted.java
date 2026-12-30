@@ -511,7 +511,7 @@ public class TestFormObjectDeleted extends AbstractModelAccessTest {
 
 				_scope.synthesizeModelEvents();
 				assertTrue(form.isDirty());
-				assertNull(nested.getReferencedObject());
+				assertNull(nested.getDisplayedObject());
 				assertEquals(input.messages(), _messages.shown());
 
 				form.executeSave();
@@ -560,7 +560,7 @@ public class TestFormObjectDeleted extends AbstractModelAccessTest {
 		}
 
 		_scope.synthesizeModelEvents();
-		assertEquals(other, nested.getReferencedObject());
+		assertEquals(other, nested.getDisplayedObject());
 		assertEquals(List.of(), _messages.shown());
 	}
 
@@ -596,7 +596,7 @@ public class TestFormObjectDeleted extends AbstractModelAccessTest {
 						form.executeSave();
 						_scope.synthesizeModelEvents();
 						assertEnded(form, input == Input.NONE ? detailInput.messages() : input.messages());
-						assertNull(nested.getReferencedObject());
+						assertNull(nested.getDisplayedObject());
 					}
 				}
 			}

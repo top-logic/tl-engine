@@ -65,6 +65,7 @@ import com.top_logic.layout.view.channel.DirtyChannel;
 import com.top_logic.layout.view.element.AttributeViewControl;
 import com.top_logic.layout.view.element.AttributeViewEditing;
 import com.top_logic.layout.view.element.AttributeTableElement;
+import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.form.AttributeFieldControl;
 import com.top_logic.layout.view.form.AttributeFieldModel;
 import com.top_logic.layout.view.form.AttributeModeTracker;
@@ -72,6 +73,7 @@ import com.top_logic.layout.view.form.AttributeRowSetBinding;
 import com.top_logic.layout.view.form.CompositionEditing;
 import com.top_logic.layout.view.form.DialogCellModel;
 import com.top_logic.layout.view.form.FieldControlService;
+import com.top_logic.layout.view.form.ComputedObjectSource;
 import com.top_logic.layout.view.form.FormControl;
 import com.top_logic.layout.view.form.FormModel;
 import com.top_logic.layout.view.form.ObjectFieldsControl;
@@ -95,7 +97,9 @@ import com.top_logic.mig.html.layout.GlobalModelEventForwarder;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.impl.TransientObjectFactory;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.config.SearchBuilder;
+import com.top_logic.model.security.ModelAccessRights;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.table.GroupSpec;
 import com.top_logic.table.SelectionMode;
@@ -239,7 +243,7 @@ public class TestInputsFollowRights extends AbstractModelAccessTest {
 
 		setRoles(_outsider, _responsible);
 		assertTrue(sponsor.isHidden());
-		assertNull(sponsor.getReferencedObject());
+		assertNull(sponsor.getDisplayedObject());
 		assertTrue("Nothing of the object is displayed.", sponsor.visibleChildren().isEmpty());
 		assertTrue("The input is kept.", _form.isDirty());
 
@@ -252,6 +256,84 @@ public class TestInputsFollowRights extends AbstractModelAccessTest {
 		setRoles(_outsider, _responsible);
 		_form.executeSave();
 		assertEquals(ENTERED, _category.tValueByName(NAME));
+	}
+
+	/**
+	 * Without the right to write a computed object, only its fields are read-only.
+	 */
+	public void testComputedObjectNotWritable() {
+		editProject();
+		AttributeFieldControl projectName = field(_form, NAME);
+		setRoles(_responsible, _responsible);
+		TLObject viewed = newOwnProject("viewed");
+		set(viewed, RESPONSIBLE, null);
+		set(viewed, VIEWER, _responsible);
+		ObjectFieldsControl fields = computedFields(new DefaultViewChannel("viewed"), viewed);
+		AttributeFieldControl name = nameOf(fields);
+
+		assertFalse(fields.isHidden());
+		assertEquals("viewed", model(name).getValue());
+		assertFalse(model(name).isEditable());
+		enter(projectName, ENTERED);
+		_form.executeSave();
+		assertEquals(ENTERED, _project.tValueByName(NAME));
+		assertEquals("viewed", viewed.tValueByName(NAME));
+	}
+
+	/**
+	 * Nothing is displayed of a computed object the user may not discover, or may only discover, or
+	 * whose computation reads something the user must not read.
+	 */
+	public void testComputedObjectNotReadable() {
+		setRoles(_responsible, _responsible);
+		setReader(_category, _outsider);
+		editProject();
+		assertTrue(ModelAccessRights.getInstance().isDiscoverAllowed(_category));
+		for (TLObject object : List.of(_hiddenCategory, _category)) {
+			assertNothingShown(computedFields(new DefaultViewChannel("object"), object));
+		}
+		assertNothingShown(new ObjectFieldsControl(_reactContext, _form,
+			new ComputedObjectSource(List.of(), () -> {
+				throw ReadDenied.INSTANCE;
+			}), false, _scope));
+	}
+
+	private void assertNothingShown(ObjectFieldsControl fields) {
+		nameOf(fields);
+		assertTrue(fields.isHidden());
+		assertNull(fields.getDisplayedObject());
+		assertNull(fields.getCurrentObject());
+	}
+
+	/**
+	 * A computed object follows the right to read it; the input the user may still write is kept
+	 * while the object is not displayed.
+	 */
+	public void testComputedObjectReadLost() {
+		DefaultViewChannel channel = new DefaultViewChannel("object");
+		editProject();
+		ObjectFieldsControl fields = computedFields(channel, _task);
+		AttributeFieldControl name = nameOf(fields);
+		enter(name, ENTERED);
+
+		setRoles(_outsider, null);
+		assertTrue(fields.isHidden());
+		assertNull(fields.getDisplayedObject());
+		assertTrue("Nothing of the object is displayed.", fields.visibleChildren().isEmpty());
+
+		setRoles(_responsible, null);
+		assertFalse(fields.isHidden());
+		assertFalse(fields.visibleChildren().isEmpty());
+		assertTrue(model(name).isEditable());
+	}
+
+	private ObjectFieldsControl computedFields(DefaultViewChannel channel, TLObject object) {
+		channel.set(object);
+		ObjectFieldsControl result = new ObjectFieldsControl(_reactContext, _form,
+			new ComputedObjectSource(List.of(channel), channel::get), false, _scope);
+		result.attach();
+		_controls.add(result);
+		return result;
 	}
 
 	/**
@@ -1272,7 +1354,7 @@ public class TestInputsFollowRights extends AbstractModelAccessTest {
 
 		set(_project, SPONSOR, other);
 		_scope.synthesizeModelEvents();
-		assertSame(other, sponsor.getReferencedObject());
+		assertSame(other, sponsor.getDisplayedObject());
 		assertNull(model(name).getInputError());
 		assertEquals("other", model(name).getValue());
 	}

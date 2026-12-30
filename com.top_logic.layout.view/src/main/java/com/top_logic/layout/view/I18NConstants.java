@@ -421,6 +421,12 @@ public class I18NConstants extends I18NConstantsBase {
 	 */
 	public static ResKey2 ERROR_ATTRIBUTE_VIEW_ON_VALUE_INPUT__ANNOTATION_LOCATION;
 
+	/**
+	 * @en The fields cannot be displayed, because the expression computing their object yields a value
+	 *     that is no single object.
+	 */
+	public static ResKey ERROR_OBJECT_FIELDS_NEED_SINGLE_OBJECT;
+
 	static {
 		initConstants(I18NConstants.class);
 	}

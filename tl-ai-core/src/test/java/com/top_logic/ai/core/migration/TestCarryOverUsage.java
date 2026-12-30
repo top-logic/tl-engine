@@ -240,7 +240,10 @@ public class TestCarryOverUsage extends BasicTestCase {
 			.toList();
 	}
 
-	private static void deleteAll() {
+	private void deleteAll() {
+		// A run books its last request without waiting for the write. The ledger reads after all queued
+		// bookings, so that the one of an earlier test is not written after the deletion.
+		_store.usageLedger().spentSince(_owner, null);
 		HistoryUtils.updateSessionRevision();
 		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
 			for (TLClass type : List.of(TlAiExecutionFactory.getUsageRecordType(),

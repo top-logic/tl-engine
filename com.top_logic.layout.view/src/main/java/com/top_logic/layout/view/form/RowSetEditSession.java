@@ -3862,11 +3862,22 @@ public class RowSetEditSession implements FormParticipant {
 	 *
 	 * <p>
 	 * A nested session creates the rows of its owner within the editing buffer of the owner. A row
-	 * without a place is created without a container, as it is stored.
+	 * without a place is created without a container, as it is stored. A stored container is the buffer
+	 * the form edits it in, or, in a session saving its rows one by one, a buffer of the session: what the
+	 * code of the row writes into its container is not stored before the row, see
+	 * {@link #changedWith(TLObject)}.
 	 * </p>
 	 */
 	private TLObject newRowContainer(RowPlace place) {
-		return isNested() && _binding.getBoundPart() != null ? _owner.object() : place.container();
+		if (isNested() && _binding.getBoundPart() != null) {
+			return _owner.object();
+		}
+		TLObject container = place.container();
+		if (!insertsAt(place) || !container.tValid() || container.tTransient()) {
+			return container;
+		}
+		TLObject buffer = savesRowsAlone() ? editObject(container) : formBuffer(container);
+		return buffer == null ? container : buffer;
 	}
 
 	/**
@@ -4198,11 +4209,48 @@ public class RowSetEditSession implements FormParticipant {
 
 	private TLObject createRow(TLClass type, TLObject container, RowPlace place, Consumer<TLObject> initializer) {
 		TLObjectOverlay row = _level.create(type, container);
-		if (initializer != null) {
-			// The initial values are values of the new object, not changes of the row.
-			initializer.accept(row.getBase());
+		// The initial values are values of the new object, not changes of the row.
+		Map<TLObjectOverlay, Map<TLStructuredTypePart, Object>> written =
+			initializer == null ? Map.of() : initialize(row.getBase(), initializer);
+		TLObject result = insertRow(row, place, -1);
+		if (!written.isEmpty()) {
+			try {
+				recordChangesWith(row.getBase(), written);
+				checkChangesWith(result);
+			} catch (RuntimeException ex) {
+				withdrawNewRow(result);
+				throw ex;
+			}
 		}
-		return insertRow(row, place, -1);
+		return result;
+	}
+
+	/**
+	 * Initializes the given new object.
+	 *
+	 * @return The attributes of other buffers the initializer has written, in a session saving its rows one
+	 *         by one, with the values they had before: to be stored with the row, see
+	 *         {@link #changedWith(TLObject)}.
+	 */
+	private Map<TLObjectOverlay, Map<TLStructuredTypePart, Object>> initialize(TLObject newObject,
+			Consumer<TLObject> initializer) {
+		if (!savesRowsAlone()) {
+			initializer.accept(newObject);
+			return Map.of();
+		}
+		Map<TLObjectOverlay, Map<TLStructuredTypePart, Object>> written = new LinkedHashMap<>();
+		boolean initialized = false;
+		_writtenWithRow = written;
+		try {
+			initializer.accept(newObject);
+			initialized = true;
+		} finally {
+			_writtenWithRow = null;
+			if (!initialized) {
+				takeBack(written);
+			}
+		}
+		return written;
 	}
 
 	/**

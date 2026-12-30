@@ -101,6 +101,7 @@ import com.top_logic.layout.view.form.RowSetTableControl;
 import com.top_logic.layout.view.form.TLObjectOverlay;
 import com.top_logic.layout.view.table.ColumnProviderService;
 import com.top_logic.mig.html.layout.GlobalModelEventForwarder;
+import com.top_logic.model.TLFormObjectBase;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.impl.TransientObjectFactory;
 import com.top_logic.element.model.copy.CopyOperation;
@@ -1127,7 +1128,7 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 		Window w1 = new Window(containerTable(STEP, ITEMS, ITEM), step);
 
 		TLObject discarded = w1.add();
-		assertSame("The new row knows its container.", _step, discarded.tContainer());
+		assertSame("The new row knows its container.", _step, TLFormObjectBase.editedObject(discarded.tContainer()));
 		w1.type(discarded, "discarded");
 		w1.discard(discarded);
 		assertEquals(List.of(_x, _y, _z), _step.tValueByName(ITEMS));
@@ -1938,6 +1939,14 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 		return table("$" + STEP_CHANNEL + ".get(`" + qualified(STEP) + "#" + ITEMS + "`)", qualified(ITEM), "SELECTED",
 			"<column attribute='" + NAME + "'/>", STEP_CHANNEL, null,
 			container(STEP_CHANNEL, STEP, ITEMS) + onCreate("$row.set(" + nameAndValue));
+	}
+
+	/** A table whose script names a new item "initial" and sets the given attribute of its container. */
+	private static TableElement tableInitializingContainer(String attribute) throws ConfigurationException {
+		return table("$" + STEP_CHANNEL + ".get(" + step(ITEMS) + ")", qualified(ITEM), "SELECTED",
+			"<column attribute='" + NAME + "'/>", STEP_CHANNEL, null, container(STEP_CHANNEL, STEP, ITEMS)
+				+ onCreate("{ $row.set(" + NAME_OF_ITEM + ", 'initial'); $row.container().set(" + step(attribute)
+					+ ", 'noted') }"));
 	}
 
 	private static String onCreate(String script) {
@@ -4059,6 +4068,168 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 		assertEquals("noted", _step.tValueByName(NOTE));
 		assertEquals(List.of("child", "z", "x"), names(_step, ITEMS));
 		TestFormLocking.assertNotLocked(_step);
+	}
+
+	/**
+	 * What a value listener of a new or copied row of a flat table writes into the container is stored with
+	 * the row, under the lock of the container, not before.
+	 */
+	public void testListenerChangesContainer() throws Exception {
+		for (boolean copied : new boolean[] { false, true }) {
+			String message = "copied: " + copied;
+			set(_step, NOTE, null);
+			set(_step, ITEMS, List.of(_x, _y, _z));
+			Window w1 = new Window(containerTable(STEP, ITEMS, ITEM), stepChannel(_step));
+			TLObject row = copied ? w1.copy(_x) : w1.add();
+			w1.type(row, "row");
+			TestFormLocking.assertNotLocked(_step);
+			act(w1, row, "note");
+			assertNull(message + ", stored with the row.", _step.tValueByName(NOTE));
+			assertEquals(message, "noted", row.tContainer().tValueByName(NOTE));
+			TestFormLocking.assertLocked(_step);
+			assertSame(message, row, w1.edit().editedRow());
+			insert(_step, ITEMS, 0, "other");
+			set(_step, SECRET, "changed");
+
+			w1.commit(row);
+			assertEquals(message, "noted", _step.tValueByName(NOTE));
+			assertEquals(message, "changed", _step.tValueByName(SECRET));
+			assertEquals(message, copied ? List.of("other", "x", "row", "y", "z") : List.of("other", "x", "y", "z", "row"),
+				names(_step, ITEMS));
+			TestFormLocking.assertNotLocked(_step);
+			assertEquals(message, List.of(), w1._messages.shown());
+		}
+		_log.assertNoErrorLogged("");
+	}
+
+	/** Objects of the container a value listener takes out or reorders are stored as a delta. */
+	public void testListenerChangesSiblingsInContainer() throws Exception {
+		Window w1 = new Window(containerTable(STEP, ITEMS, ITEM), stepChannel(_step));
+		TLObject row = w1.add();
+		w1.type(row, "row");
+		act(w1, row, "change");
+		assertEquals(List.of(_x, _y, _z), _step.tValueByName(ITEMS));
+		insert(_step, ITEMS, 1, "other");
+		w1.commit(row);
+		assertEquals(List.of("z", "other", "x", "row"), names(_step, ITEMS));
+		assertFalse(_y.tValid());
+		_log.assertNoErrorLogged("");
+	}
+
+	/** Discarding the row takes back what its value listener has written into the container. */
+	public void testListenerInContainerDiscarded() throws Exception {
+		Window w1 = new Window(containerTable(STEP, ITEMS, ITEM), stepChannel(_step));
+		TLObject discarded = w1.add();
+		w1.type(discarded, "discarded");
+		act(w1, discarded, "note");
+		w1.discard(discarded);
+		TestFormLocking.assertNotLocked(_step);
+		assertNull(_step.tValueByName(NOTE));
+
+		TLObject next = w1.add();
+		assertNull(next.tContainer().tValueByName(NOTE));
+		w1.type(next, "next");
+		w1.commit(next);
+		assertNull(_step.tValueByName(NOTE));
+		assertEquals(List.of("x", "y", "z", "next"), names(_step, ITEMS));
+	}
+
+	/**
+	 * A write into the container is taken back while someone else holds its lock, or without the right to
+	 * write; the row stays. A value violating a constraint refuses the save.
+	 */
+	public void testListenerInContainerRefused() throws Exception {
+		set(_step, "state", "mandatory");
+		set(_step, "remark", "remark");
+		becomeUser(_responsible);
+		Window w1 = new Window(containerTable(STEP, ITEMS, ITEM), stepChannel(_step));
+		TLObject row = w1.add();
+		w1.type(row, "row");
+		try {
+			act(w1, row, "secret");
+			fail("The user may not write the value.");
+		} catch (TopLogicException expected) {
+			// The missing right.
+		}
+		assertNull(_step.tValueByName(SECRET));
+		assertNull(row.tContainer().tValueByName(SECRET));
+		TestFormLocking.assertNotLocked(_step);
+
+		Window w2 = new Window(childTable(ITEMS), projectChannel(_project));
+		w2.click(_step);
+		w2.type(_step, "renamed");
+		act(w1, row, "note");
+		assertEquals(List.of(TestFormLocking.lockConflictInfo(
+			com.top_logic.layout.view.I18NConstants.CELL_VALUE_NOT_SAVED, _step)), w1._messages.shown());
+		assertNull(row.tContainer().tValueByName(NOTE));
+		assertSame(row, w1.edit().editedRow());
+		w2.commit(_step);
+
+		act(w1, row, "no remark");
+		assertEquals("remark", _step.tValueByName("remark"));
+		try {
+			w1.interaction(() -> w1.edit().saveEditedRow());
+			fail("The remark is mandatory.");
+		} catch (TopLogicException expected) {
+			assertEquals("remark", _step.tValueByName("remark"));
+			assertEquals(List.of("x", "y", "z"), names(_step, ITEMS));
+			assertSame(row, w1.edit().editedRow());
+		}
+	}
+
+	/**
+	 * What the script filling a new row writes into the container is stored with the row as well. The row
+	 * is not added while someone else holds the lock of the container, or without the right to write.
+	 */
+	public void testInitializationChangesContainer() throws Exception {
+		Window w1 = new Window(tableInitializingContainer(NOTE), stepChannel(_step));
+		TLObject discarded = w1.add();
+		TestFormLocking.assertLocked(_step);
+		assertNull(_step.tValueByName(NOTE));
+		w1.discard(discarded);
+		TestFormLocking.assertNotLocked(_step);
+		assertNull(_step.tValueByName(NOTE));
+
+		Window w2 = new Window(childTable(ITEMS), projectChannel(_project));
+		w2.click(_step);
+		w2.type(_step, "renamed");
+		w1.interaction(() -> assertNull(w1._table.addRow()));
+		assertEquals(
+			List.of(TestFormLocking.lockConflictInfo(com.top_logic.layout.view.I18NConstants.ROW_NOT_ADDED, _step)),
+			w1._messages.shown());
+		assertEquals(3, w1._table.session().currentRows().size());
+		w2.commit(_step);
+
+		TLObject added = w1.add();
+		w1.commit(added);
+		assertEquals("noted", _step.tValueByName(NOTE));
+		assertEquals(List.of("x", "y", "z", "initial"), names(_step, ITEMS));
+
+		becomeUser(_responsible);
+		Window denied = new Window(tableInitializingContainer(SECRET), stepChannel(_step));
+		try {
+			denied.interaction(() -> denied._table.addRow());
+			fail("The user may not write the value.");
+		} catch (TopLogicException expected) {
+			assertEquals(4, denied._table.session().currentRows().size());
+			assertNull(_step.tValueByName(SECRET));
+			TestFormLocking.assertNotLocked(_step);
+		}
+	}
+
+	/** In a form that edits the container, a value listener of a new row writes into the form. */
+	public void testListenerChangesContainerInForm() throws Exception {
+		TableElement table = containerTable(STEP, ITEMS, ITEM);
+		Window w1 = new Window(_step, context -> (RowSetTableControl) table.createControl(context), stepChannel(_step));
+		assertTrue(w1._form.enterEditMode());
+		TLObject row = w1.add();
+		w1.type(row, "row");
+		act(w1, row, "note");
+		assertNull(_step.tValueByName(NOTE));
+		assertEquals("noted", w1._form.getOverlay().tValueByName(NOTE));
+		w1.interaction(w1._form::executeSave);
+		assertEquals("noted", _step.tValueByName(NOTE));
+		assertEquals(List.of("x", "y", "z", "row"), names(_step, ITEMS));
 	}
 
 	/** Lets the value listener of the given new item do what the given value stands for. */

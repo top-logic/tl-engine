@@ -44,9 +44,11 @@ import com.top_logic.knowledge.service.migration.Version;
  * </p>
  *
  * <p>
- * Each case here is a database state some installation has: the stored versions are what tl-ai
- * 2.0.4 on 8.0.0-alpha8 wrote, and the application's own migration is modelled after the ones an
- * application wrote on 2.0.4 and after its move to {@code Issue_487} on 2.0.5.
+ * Each case here is a database state some installation has. In most cases, the stored versions are
+ * what tl-ai 2.0.4 on 8.0.0-alpha8 wrote, and the application's own migration is modelled after the
+ * ones an application wrote on 2.0.4 and after its move to {@code Issue_487} on 2.0.5.
+ * {@link #testApplicationMigrationOn81Alpha3()} and the cases after it start from the versions of the
+ * 8.1.0 preview releases.
  * </p>
  */
 public class TestMigrationScheduling extends BasicTestCase {
@@ -137,6 +139,48 @@ public class TestMigrationScheduling extends BasicTestCase {
 	}
 
 	/**
+	 * The engine versions a database created or last started by 8.1.0-alpha3 stores: the newest
+	 * migration of each engine module at the tag of this release.
+	 */
+	private static final Map<String, String> ALPHA3_OF_8_1 = alpha3Of81();
+
+	private static Map<String, String> alpha3Of81() {
+		Map<String, String> result = new LinkedHashMap<>();
+		result.put("tl", "Ticket_29715_index_overflow");
+		result.put("tl-element", "Ticket_29715_binary_attribute_values");
+		result.put("tl-model-search", "Ticket_30419_changelog_storage_algorithms");
+		result.put("tl-contact", TICKET_30084);
+		result.put("tl-layout-formeditor", TICKET_30084);
+		result.put("tl-layout-view", "Ticket_30039_delete_password_reset_input");
+		result.put("tl-model-wysiwyg", "Ticket_29715_binary_inline");
+		result.put("tl-monitoring", "Ticket_27736_Upgrade_layout");
+		result.put("tl-security-auth-pac4j", "Ticket_30419_tl_security_auth_pac4j_migration_module");
+		return result;
+	}
+
+	/** The engine versions a database created or last started by 8.1.0-alpha4 stores. */
+	private static final Map<String, String> ALPHA4_OF_8_1 = alpha4Of81();
+
+	private static Map<String, String> alpha4Of81() {
+		Map<String, String> result = new LinkedHashMap<>(ALPHA3_OF_8_1);
+		result.put("tl", "Ticket_29721_widen_flex_varchar");
+		return result;
+	}
+
+	/** The engine versions a database created or last started by 8.1.0-alpha5 stores. */
+	private static final Map<String, String> ALPHA5_OF_8_1 = alpha5Of81();
+
+	private static Map<String, String> alpha5Of81() {
+		Map<String, String> result = new LinkedHashMap<>(ALPHA4_OF_8_1);
+		result.put("tl", "Ticket_30973_Generic_type_of_stored_layouts");
+		result.put("tl-element", TICKET_30712);
+		result.put("tl-model-search", TICKET_30712);
+		result.put("tl-layout-view", "Ticket_30712_delete_reindexing");
+		result.put("tl-security-auth-pac4j", TICKET_30712);
+		return result;
+	}
+
+	/**
 	 * The case of #594: an application wrote a migration of its own on tl-ai 2.0.4, and the database
 	 * has not started on anything newer yet. Before the fix the engine took {@code Issue_487} for
 	 * applied because of that application migration and ran nothing.
@@ -210,9 +254,61 @@ public class TestMigrationScheduling extends BasicTestCase {
 	}
 
 	/**
+	 * A database left on 8.1.0-alpha3 by an application whose migration written on that release has
+	 * been executed (#31001): the dependencies of the application migration are not moved up, and
+	 * every {@code tl-ai-core} migration since runs, starting with {@code Ticket_30843}.
+	 */
+	public void testApplicationMigrationOn81Alpha3() throws Exception {
+		List<String> pending = pending(ALPHA3_OF_8_1, CONVERSATION_PROMPT, CONVERSATION_PROMPT);
+
+		assertEquals(List.of(AGENT_FILE, TICKET_30712, USAGE_RECORD, USAGE_PURPOSE_COLUMN, SESSION_FILES), pending);
+	}
+
+	/**
+	 * The same for an application migration written on 8.1.0-alpha4, which has a newer version of
+	 * {@code tl} and the same version of {@code tl-ai-core} as 8.1.0-alpha3.
+	 */
+	public void testApplicationMigrationOn81Alpha4() throws Exception {
+		List<String> pending = pending(ALPHA4_OF_8_1, CONVERSATION_PROMPT, CONVERSATION_PROMPT);
+
+		assertEquals(List.of(AGENT_FILE, TICKET_30712, USAGE_RECORD, USAGE_PURPOSE_COLUMN, SESSION_FILES), pending);
+	}
+
+	/**
+	 * The same for an application migration written on 8.1.0-alpha5: the migrations of the usage
+	 * records and of the files of a session run.
+	 */
+	public void testApplicationMigrationOn81Alpha5() throws Exception {
+		List<String> pending = pending(ALPHA5_OF_8_1, TICKET_30712, TICKET_30712);
+
+		assertEquals(List.of(USAGE_RECORD, USAGE_PURPOSE_COLUMN, SESSION_FILES), pending);
+	}
+
+	/**
+	 * A database that has executed all migrations since 8.1.0-alpha3: none of them runs again.
+	 */
+	public void testAllMigrationsExecuted() throws Exception {
+		assertEquals(List.of(), pending(ALPHA5_OF_8_1, SESSION_FILES, null));
+		assertEquals(List.of(), pending(ALPHA5_OF_8_1, SESSION_FILES, SESSION_FILES));
+	}
+
+	/**
+	 * The {@code tl-ai-core} migrations the engine schedules on a database with the engine versions
+	 * {@link #ALPHA8}.
+	 *
+	 * @see #pending(Map, String, String)
+	 */
+	private List<String> pending(String storedVersion, String appDependency) throws Exception {
+		return pending(ALPHA8, storedVersion, appDependency);
+	}
+
+	/**
 	 * The {@code tl-ai-core} migrations the engine schedules on a database with the given stored
 	 * versions.
 	 *
+	 * @param engineVersions
+	 *        The stored version of each engine module, which the application's migration depends on,
+	 *        too.
 	 * @param storedVersion
 	 *        The {@code tl-ai-core} version stored in the database.
 	 * @param appDependency
@@ -220,7 +316,8 @@ public class TestMigrationScheduling extends BasicTestCase {
 	 *        {@code null} for an application without migrations. The database is at that
 	 *        migration.
 	 */
-	private List<String> pending(String storedVersion, String appDependency) throws Exception {
+	private List<String> pending(Map<String, String> engineVersions, String storedVersion, String appDependency)
+			throws Exception {
 		List<String> modules = new ArrayList<>(MigrationUtil.getMigrationModules());
 		assertTrue("Not a migration module in this setup: " + modules, modules.contains(MODULE));
 
@@ -230,7 +327,7 @@ public class TestMigrationScheduling extends BasicTestCase {
 
 		Map<String, Version> dbVersion = new HashMap<>();
 		for (String module : scripts.keySet()) {
-			String name = ALPHA8.get(module);
+			String name = engineVersions.get(module);
 			if (name != null) {
 				dbVersion.put(module, MigrationUtil.newVersion(module, name));
 			}
@@ -239,7 +336,7 @@ public class TestMigrationScheduling extends BasicTestCase {
 		dbVersion.put(MODULE, MigrationUtil.newVersion(MODULE, storedVersion));
 
 		if (appDependency != null) {
-			Version appVersion = addApplicationMigration(scripts, appDependency);
+			Version appVersion = addApplicationMigration(scripts, engineVersions, appDependency);
 			modules.add(APP);
 			dbVersion.put(APP, appVersion);
 		}
@@ -268,10 +365,11 @@ public class TestMigrationScheduling extends BasicTestCase {
 
 	/**
 	 * Adds the application's one migration, as the migration template of the engine writes it: a
-	 * dependency on the given {@code tl-ai-core} version and on the head of every engine module.
+	 * dependency on the given {@code tl-ai-core} version and on the given version of every engine
+	 * module.
 	 */
 	private static Version addApplicationMigration(Map<String, Map<Version, MigrationConfig>> scripts,
-			String tlAiDependency) {
+			Map<String, String> engineVersions, String tlAiDependency) {
 		Version initial = MigrationUtil.initialVersion(APP);
 		MigrationConfig none = TypedConfiguration.newConfigItem(MigrationConfig.class);
 		none.setVersion(initial);
@@ -281,7 +379,7 @@ public class TestMigrationScheduling extends BasicTestCase {
 		migration.setVersion(version);
 		Map<String, Version> dependencies = migration.getDependencies();
 		dependencies.put(APP, initial);
-		for (Map.Entry<String, String> engineVersion : ALPHA8.entrySet()) {
+		for (Map.Entry<String, String> engineVersion : engineVersions.entrySet()) {
 			// Also the engine modules this setup reads no migrations of: tl-ai-core depends on them.
 			dependencies.put(engineVersion.getKey(),
 				MigrationUtil.newVersion(engineVersion.getKey(), engineVersion.getValue()));

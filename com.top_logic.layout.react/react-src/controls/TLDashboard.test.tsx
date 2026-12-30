@@ -11,7 +11,7 @@ vi.mock('../bridge/sse-client', async (importOriginal) => ({
 // The bridge first, as the page loads it.
 import { MOUNT_ATTRIBUTE, findMountPoint, mount, unmount } from '../bridge/tl-react-bridge';
 import { React, register, registerPart } from 'tl-react-bridge';
-import type { TLCellProps } from 'tl-react-bridge';
+import type { ActivationAction, TLCellProps } from 'tl-react-bridge';
 import TLDashboard from './TLDashboard';
 
 declare global {
@@ -78,7 +78,7 @@ async function settle(): Promise<void> {
 }
 
 /** Mounts a dashboard of the given width with two tiles of half the width. */
-function mountDashboard(width: number): void {
+function mountDashboard(width: number, action?: ActivationAction): void {
   mounted = [];
   resized = [];
   dashboardWidth = width;
@@ -92,10 +92,32 @@ function mountDashboard(width: number): void {
   element.setAttribute(MOUNT_ATTRIBUTE, DASHBOARD_ID);
   document.body.appendChild(element);
   const tile = (id: string) => ({
-    id, width: 'half', rowSpan: 1, control: { controlId: id, module: 'DashboardTestContent', state: {} },
+    id, width: 'half', rowSpan: 1, action, control: { controlId: id, module: 'DashboardTestContent', state: {} },
   });
   act(() => mount(DASHBOARD_ID, 'TLDashboard', { children: [tile('a'), tile('b')] }, 'w', '/ctx'));
 }
+
+describe('the command of a tile', () => {
+  it('runs once when the tile is opened again before the answer', async () => {
+    const sent: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => {
+      const { command, arguments: args } = JSON.parse(String(init?.body ?? '{}'));
+      if (args?.tileId) sent.push(`${command} ${args.tileId}`);
+      return new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }));
+    mountDashboard(1300, { label: 'Create', disabled: false, commandId: 'command-1' });
+    const open = document.querySelectorAll<HTMLElement>('.tl-activatable__action')[0];
+
+    act(() => open.click());
+    act(() => open.click());
+    await act(settle);
+    expect(sent).toHaveLength(1);
+
+    act(() => open.click());
+    await act(settle);
+    expect(sent).toHaveLength(2);
+  });
+});
 
 describe('the columns of a dashboard', () => {
   it('are known when the content of the tiles is mounted', () => {

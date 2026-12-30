@@ -17,7 +17,9 @@
  * moving before the element is picked up scrolls the page as usual, and a short tap stays a click.
  * Near the edge of a scrolled container the drag scrolls it, so a drop target outside the visible
  * area is reached. A press on an interactive element within a draggable one (a button on a card)
- * is that element's and picks up nothing.</p>
+ * is that element's and picks up nothing - unless the element carries {@code draggable="false"}, as a
+ * link does: like the browser's own drag, the gesture then belongs to the draggable element around
+ * it, while a tap still reaches the element.</p>
  *
  * <p>A finger lifted from a picked-up element without having moved is a long press: the element
  * receives a {@link LONG_PRESS_EVENT}. An element that is not draggable takes part in the gesture
@@ -28,7 +30,7 @@
  * drag source sees exactly one {@code dragstart}.</p>
  */
 
-import { isInteractiveWithin } from './interactive';
+import { INTERACTIVE_SELECTOR, isInteractiveWithin } from './interactive';
 
 /**
  * Time in milliseconds a finger rests on a draggable element until it is picked up. A touch held
@@ -156,7 +158,7 @@ function handleTouchStart(event: TouchEvent): void {
   const touch = event.changedTouches[0];
   const target = event.target instanceof Element ? event.target : null;
   const source = target?.closest<HTMLElement>(`[draggable="true"], [${ATTR_LONG_PRESS}]`) ?? null;
-  if (source === null || isInteractiveWithin(target, source)) {
+  if (source === null || ownsPress(target, source)) {
     return;
   }
   _gesture = {
@@ -167,6 +169,22 @@ function handleTouchStart(event: TouchEvent): void {
     startY: touch.clientY,
     timer: window.setTimeout(pickUp, LONG_PRESS_MS),
   };
+}
+
+/**
+ * Whether an interactive element within the drag source keeps the press on the target for itself:
+ * one around the target that does not hand its drag to its surroundings by {@code draggable="false"}.
+ */
+function ownsPress(target: Element | null, source: Element): boolean {
+  let element = target;
+  while (element !== null && isInteractiveWithin(element, source)) {
+    const hit: Element = element.closest(INTERACTIVE_SELECTOR)!;
+    if (hit.getAttribute('draggable') !== 'false') {
+      return true;
+    }
+    element = hit.parentElement;
+  }
+  return false;
 }
 
 /** Picks up the element the finger has rested on long enough. */

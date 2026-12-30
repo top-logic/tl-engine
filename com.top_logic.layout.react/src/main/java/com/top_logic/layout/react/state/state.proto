@@ -340,6 +340,13 @@ message ButtonState extends ControlState {
 	 * uploads files. Absent: a click opens none.
 	 */
 	FileChooser fileChooser;
+
+	/**
+	 * The ID of the command the button runs, the same at every button and {@link MenuState.Entry menu
+	 * entry} offering that command. While the command is processed, its activation at any of them is
+	 * ignored. Absent for a button without a command of its own.
+	 */
+	string commandId;
 }
 
 /**
@@ -407,6 +414,12 @@ message CheckboxState extends FieldState {
 	 * The shape of the field. Absent means {@link Display#CHECKBOX}, a box that is ticked.
 	 */
 	Display display;
+
+	/**
+	 * The content displayed beside the box as its label: a click on it changes the value like a
+	 * click on the box. Absent for a box standing alone.
+	 */
+	ChildControl labelContent;
 }
 
 /**
@@ -1569,6 +1582,11 @@ message MenuState extends ControlState {
 		 * Absent: choosing the item opens none.
 		 */
 		FileChooser fileChooser;
+
+		/**
+		 * The ID of the command the item runs, see {@link ButtonState#commandId}.
+		 */
+		string commandId;
 	}
 
 	/**

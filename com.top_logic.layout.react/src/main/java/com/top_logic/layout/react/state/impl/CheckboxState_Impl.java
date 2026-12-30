@@ -9,6 +9,8 @@ public class CheckboxState_Impl extends com.top_logic.layout.react.state.impl.Fi
 
 	private com.top_logic.layout.react.state.CheckboxState.Display _display = com.top_logic.layout.react.state.CheckboxState.Display.CHECKBOX;
 
+	private com.top_logic.layout.react.state.ChildControl _labelContent = null;
+
 	/**
 	 * Creates a {@link CheckboxState_Impl} instance.
 	 *
@@ -49,6 +51,27 @@ public class CheckboxState_Impl extends com.top_logic.layout.react.state.impl.Fi
 	protected final void internalSetDisplay(com.top_logic.layout.react.state.CheckboxState.Display value) {
 		if (value == null) throw new IllegalArgumentException("Property 'display' cannot be null.");
 		_display = value;
+	}
+
+	@Override
+	public final com.top_logic.layout.react.state.ChildControl getLabelContent() {
+		return _labelContent;
+	}
+
+	@Override
+	public com.top_logic.layout.react.state.CheckboxState setLabelContent(com.top_logic.layout.react.state.ChildControl value) {
+		internalSetLabelContent(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #getLabelContent()} without chain call utility. */
+	protected final void internalSetLabelContent(com.top_logic.layout.react.state.ChildControl value) {
+		_labelContent = value;
+	}
+
+	@Override
+	public final boolean hasLabelContent() {
+		return _labelContent != null;
 	}
 
 	@Override
@@ -159,6 +182,10 @@ public class CheckboxState_Impl extends com.top_logic.layout.react.state.impl.Fi
 		out.value(isTriState());
 		out.name(DISPLAY__PROP);
 		getDisplay().writeTo(out);
+		if (hasLabelContent()) {
+			out.name(LABEL_CONTENT__PROP);
+			getLabelContent().writeTo(out);
+		}
 	}
 
 	@Override
@@ -166,6 +193,7 @@ public class CheckboxState_Impl extends com.top_logic.layout.react.state.impl.Fi
 		switch (field) {
 			case TRI_STATE__PROP: setTriState(in.nextBoolean()); break;
 			case DISPLAY__PROP: setDisplay(com.top_logic.layout.react.state.CheckboxState.Display.readDisplay(in)); break;
+			case LABEL_CONTENT__PROP: setLabelContent(com.top_logic.layout.react.state.ChildControl.readChildControl(in)); break;
 			default: super.readField(in, field);
 		}
 	}

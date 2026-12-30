@@ -32,8 +32,8 @@ zu sehen ist, sonst am Link zurück, nie auf einem Befehl oder in einem Eingabef
 
 Mit dem Weg zurück verschwindet, was den Fokus trug: der Link, oder der Knopf des Befehls, der das Objekt gelöscht hat.
 Der Fokus geht dann an das Element der Auswahl, das ihn zuletzt hatte (nicht in ein Eingabefeld, das die Tastatur des
-Telefons öffnete), sonst an ihre Tabelle oder ihren Baum, sonst an das erste, was ihn nimmt und weder Befehl noch
-Eingabefeld ist, und nur ohne all das an die Region der Auswahl. Ebenso, wenn sich der Detail-Drawer über der Auswahl
+Telefons öffnete), sonst an die Stelle, die ihre Darstellung als Einstieg der Tastatur nennt (`data-tl-keyboard-entry`,
+unter Attribute), sonst an das erste, was ihn nimmt und weder Befehl noch Eingabefeld ist, und nur ohne all das an die Region der Auswahl. Ebenso, wenn sich der Detail-Drawer über der Auswahl
 schließt und das, wovon er aufging, fehlt oder die Seite schon mit offenem Drawer gezeigt wurde. Einen Fokus, den der Benutzer inzwischen woanders hat, lässt die
 Anzeige dort. Bleibt der Link stehen, weil darüber noch eine Ebene liegt, gilt dasselbe für den Weg zurück in die
 verschachtelte Auswahl. Über einem offenen Dialog wartet sie, bis er geschlossen ist.
@@ -68,5 +68,6 @@ Region der Auswahl den Fokus, liegt ihr Ring innen am `::after` von `tl-adaptive
 | `tl-adaptive-detail__commands` | Hülle um die `tl-toolbar` am Ende der Leiste; nur da, wenn es Befehle gibt, und ohne Platz, wenn alle für das Objekt verborgen sind. Zuerst zeigt die Toolbar Icons statt Beschriftungen, dann kürzt der Name im Link; brauchen die Icons mehr als die halbe Leiste, gehen Befehle in ihr Überlaufmenü. Die Knöpfe sind auf reinen Finger-Geräten `--tl-size-touch-target` hoch zu treffen wie in jeder Toolbar |
 | `tl-adaptive-detail__content` | Inhalt, eine begrenzte Region (`tl-region`); beendet die Füllkette nicht: ein füllender Inhalt meldet sein Füllen an den Behälter von `<adaptive-detail>` |
 | `tl-adaptive-detail__pane tl-region` | je Kind (Auswahl, Detail) eine eigene begrenzte Region in der einen Zelle des Inhalts, die ihr Kind auf die Höhe des Inhalts hält; je Kind eine eigene Scrollposition |
+| `data-tl-keyboard-entry` | in der Auswahl, von ihrer Darstellung gesetzt (`keyboardEntryProps`): hier geht die Tastatur weiter. Tabelle, Baumtabelle und Baum setzen es an ihr Raster, Objektliste, Datengitter, Dashboard und Kalender an ihren Behälter mit einem Tab-Halt je Eintrag oder Liste, die Datenliste an den gewählten oder zuletzt gewählten Eintrag, sonst den ersten. Nimmt das Element den Fokus nicht selbst, bekommt ihn sein erster Tab-Halt |
 | `data-tl-state~="covered"` | an der Region der Auswahl, die kompakt hinter dem Detail stehen bleibt: unsichtbar (`visibility: hidden`, damit weder sicht- noch fokussierbar) und auf die Box des Inhalts gelegt, wie ein verdeckter Rahmen des Kachelstapels; sie bestimmt weder die Höhe des Inhalts noch, ob `<adaptive-detail>` füllt; zurück aus dem Detail zeigt sie sich unverändert, samt Scrollposition |
 | `tl-drawer--container` | der Detail-Drawer, im Behälter verankert. Sein Kopf trägt neben dem Titel die Befehle der Auswahl, über der er liegt, zu dem Objekt, das der Titel nennt (`drawer.contract.md`) |

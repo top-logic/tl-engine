@@ -4,6 +4,30 @@ import Checkbox from '@mui/material/Checkbox';
 import Switch from '@mui/material/Switch';
 import FormControlLabel from '@mui/material/FormControlLabel';
 import { createSvgIcon } from '@mui/material/utils';
+import { TEXT_PAD_BLOCK, inCompactDensity } from '../density';
+
+/** The padding of a line of label text that makes it as high as the box, per shape of the box. */
+const LABEL_PAD_BLOCK: Record<'checkbox' | 'switch', string> = { checkbox: '9px', switch: '7px' };
+
+/**
+ * The style of a box with a label: a long label wraps, breaking also a word too long for a line, and
+ * the box stands at its first line. A read-only value in the label wraps like a text.
+ */
+function labelledSx(shape: 'checkbox' | 'switch') {
+  return {
+    alignItems: 'flex-start',
+    // The first line of the label gives the baseline a text beside the whole is aligned at.
+    verticalAlign: 'baseline',
+    '& .MuiFormControlLabel-label': {
+      alignSelf: 'baseline',
+      minWidth: 0,
+      overflowWrap: 'anywhere',
+      paddingBlock: LABEL_PAD_BLOCK[shape],
+      ...inCompactDensity({ paddingBlock: TEXT_PAD_BLOCK }),
+    },
+    '& .MuiFormControlLabel-label .MuiTypography-noWrap': { whiteSpace: 'normal' },
+  };
+}
 
 /** The MUI color of the box for the state of its value; `primary` for a valid one. */
 const COLOR: Record<FieldValidation, 'error' | 'warning'> = {
@@ -29,7 +53,8 @@ const IndeterminateCheckBoxOutlinedIcon = createSvgIcon(
 
 /**
  * Draws the part `Checkbox` ({@link CheckboxPartProps}) with Material UI: the MUI `Checkbox`, or the
- * MUI `Switch` for display `switch`; a box with a label stands in a `FormControlLabel`.
+ * MUI `Switch` for display `switch`; a box with a label stands in a `FormControlLabel`, at the first
+ * line of a label that wraps.
  *
  * <p>Mapping from the props to the MUI props:</p>
  * <ul>
@@ -95,7 +120,10 @@ const MuiCheckboxAdapter: React.FC<CheckboxPartProps> = ({
   if (label === undefined) {
     return box;
   }
-  return <FormControlLabel className={className} control={box} label={label} disabled={disabled} />;
+  return (
+    <FormControlLabel className={className} control={box} label={label} disabled={disabled}
+      sx={labelledSx(asSwitch ? 'switch' : 'checkbox')} />
+  );
 };
 
 export default MuiCheckboxAdapter;

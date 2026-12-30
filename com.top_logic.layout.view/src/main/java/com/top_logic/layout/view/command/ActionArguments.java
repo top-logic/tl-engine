@@ -215,7 +215,7 @@ public final class ActionArguments {
 	 * Whether the command these arguments belong to is possible now, evaluated anew on every call.
 	 *
 	 * <p>
-	 * It is not possible when an object among the arguments is deleted, or when the
+	 * It is not possible when an object among the arguments {@link #hasDeleted() is deleted}, or when the
 	 * {@link #withRules(Supplier) rules} of the command forbid it. Arguments without rules, those of
 	 * a drop, say, are only checked for deleted objects.
 	 * </p>
@@ -223,12 +223,27 @@ public final class ActionArguments {
 	 * @return The state, with the reason to tell the user.
 	 */
 	public ExecutableState executability() {
-		for (Object value : _values.values()) {
-			if (DeletedObjects.withoutDeleted(value) != value) {
-				return ExecutableState.createDisabledState(I18NConstants.ERROR_OBJECT_DELETED_MEANWHILE);
-			}
+		if (hasDeleted()) {
+			return ExecutableState.createDisabledState(I18NConstants.ERROR_OBJECT_DELETED_MEANWHILE);
 		}
 		return _rules.get();
+	}
+
+	/**
+	 * Whether an object among the arguments is deleted, evaluated anew on every call.
+	 *
+	 * <p>
+	 * What an action asked the user about is then not what it would process: it tells
+	 * {@link I18NConstants#ERROR_OBJECT_DELETED_MEANWHILE} instead of going on.
+	 * </p>
+	 */
+	public boolean hasDeleted() {
+		for (Object value : _values.values()) {
+			if (DeletedObjects.withoutDeleted(value) != value) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**

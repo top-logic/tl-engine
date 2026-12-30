@@ -4,7 +4,7 @@ import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import React from 'react';
 import { render, screen, cleanup, waitFor, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { ANCHORED_OVERLAY_ATTR, pressClosedSurface, registerPart, useBarFocus } from 'tl-react-bridge';
+import { ANCHORED_OVERLAY_ATTR, pressClosedSurface, registerPart, runCommandOnce, useBarFocus } from 'tl-react-bridge';
 import type { MenuStateJson } from 'tl-react-bridge';
 import MuiMenuAdapter from './MuiMenuAdapter';
 import MuiAvatarAdapter from './MuiAvatarAdapter';
@@ -121,6 +121,25 @@ describe('TLMenu as MUI Menu', () => {
     await userEvent.keyboard('{Enter}');
     expect(opened).toHaveLength(2);
     await settle();
+  });
+
+  it('does not choose an item whose command runs from another place', async () => {
+    const sent = mountMenu({
+      items: [{ type: 'item', id: 'create', label: 'Create', commandId: 'command-1' }] as MenuStateJson.Entry[],
+    });
+    const item = screen.getByRole('menuitem');
+    let finish = () => {};
+    const run = runCommandOnce('command-1', () => new Promise<void>(resolve => { finish = resolve; }));
+
+    act(() => item.click());
+    await settle();
+    expect(sent).not.toHaveBeenCalled();
+
+    finish();
+    await run;
+    act(() => item.click());
+    await settle();
+    expect(sent.mock.calls).toEqual([chosen('create')]);
   });
 
   it('renders a toggle as a menuitemcheckbox that is on or off, not as the choice in force', () => {

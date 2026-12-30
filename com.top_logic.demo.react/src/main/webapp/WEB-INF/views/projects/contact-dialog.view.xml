@@ -9,6 +9,10 @@
 	Below the contact, the tickets assigned to it: the tickets whose assignee reference points to the
 	contact, found through referers(), since the contact type itself knows nothing of tickets. The
 	table observes tickets, so a ticket assigned or unassigned elsewhere is reflected in its rows.
+	
+	The milestone of each ticket is a link to its place in the project drill-down, which the dialog
+	would cover: following the link closes the dialog - after asking about input of the contact form
+	that is not saved, and leaving everything as it is when the user cancels.
 -->
 <view>
 	<channels>

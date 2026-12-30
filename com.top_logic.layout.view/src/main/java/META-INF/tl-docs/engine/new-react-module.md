@@ -283,6 +283,11 @@ const MyControl: React.FC<TLCellProps> = ({ controlId, state }) => {
 export default MyControl;
 ```
 
+A control that displays objects to choose from says where the keyboard enters it, with
+`{...keyboardEntryProps()}` of `tl-react-bridge` on its grid, list box or preferred entry. When the user
+comes back to it from the detail that replaced it (`<adaptive-detail>` on a phone, `<tile-stack>`), the
+focus goes to the marked element, or to the first tab stop within it if it takes no focus itself.
+
 ### 8. Java UIElement + ReactControl
 
 Step by step in [A new `UIElement` with a client component of its own](doc:view-layer/new-ui-element). For a full pattern see `ChartElement.java`

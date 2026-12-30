@@ -267,21 +267,6 @@
 						<template-provider value="com.top_logic.layout.form.template.util.EmbeddedResourceDisplay"/>
 					</annotations>
 				</type>
-				<type name="com.top_logic.model.search.ui.model.TupleSearch">
-					<annotations>
-						<template-provider value="com.top_logic.layout.form.template.util.ResourceDisplay"/>
-					</annotations>
-				</type>
-				<type name="com.top_logic.model.search.ui.model.TupleSearch$CoordDef">
-					<annotations>
-						<template-provider value="com.top_logic.layout.form.template.util.ResourceDisplay"/>
-					</annotations>
-				</type>
-				<type name="com.top_logic.model.search.ui.model.TupleSearch$CoordDef$InlineTypeSearch">
-					<annotations>
-						<template-provider value="com.top_logic.layout.form.template.util.SpanResourceDisplay"/>
-					</annotations>
-				</type>
 				<type name="com.top_logic.model.search.ui.model.TypeSearch">
 					<annotations>
 						<template-provider value="com.top_logic.layout.form.template.util.ResourceDisplay"/>

@@ -28,6 +28,11 @@ import com.top_logic.layout.view.ViewContext;
  * closed as soon as no command of it is running any more. That close addresses the dialog this
  * action runs in (see {@link DialogScope}), not whatever dialog is on top by then.
  * </p>
+ *
+ * <p>
+ * Where the dialog this action runs in is closed already - because an action before it displayed a
+ * place in the page the dialog would cover, for instance - nothing is closed.
+ * </p>
  */
 @InApp
 public class CloseDialogAction implements ViewAction {
@@ -56,9 +61,14 @@ public class CloseDialogAction implements ViewAction {
 		DialogManager mgr = context.getDialogManager();
 		if (mgr != null) {
 			ViewContext viewContext = context instanceof ViewContext view ? view : null;
+			DialogScope dialog = viewContext != null ? viewContext.getScope(DialogScope.class) : null;
+			if (dialog != null && dialog.isClosed()) {
+				// The dialog this action belongs to is gone already, the topmost one is another.
+				return input;
+			}
 			SuspendedCommands suspended = viewContext != null ? viewContext.getScope(SuspendedCommands.class) : null;
 			if (suspended != null && suspended.hasSuspended()) {
-				closeWhenSettled(mgr, viewContext.getScope(DialogScope.class), suspended);
+				closeWhenSettled(mgr, dialog, suspended);
 			} else {
 				mgr.closeTopDialog(DialogResult.cancelled());
 			}

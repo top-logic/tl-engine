@@ -12,14 +12,12 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
-import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.form.model.utility.MaskedValues;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactCommandHandler;
 import com.top_logic.layout.react.control.ReactControl;
-import com.top_logic.layout.view.command.ViewCommand;
-import com.top_logic.layout.view.command.ViewCommands;
+import com.top_logic.layout.view.command.ViewCommandModel;
 import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.util.TLContext;
 import com.top_logic.util.Resources;
@@ -55,7 +53,7 @@ public class ReactChartJsControl extends ReactControl {
 
 	private final InputFunction _dataFun;
 
-	private final Map<String, ClickHandlerConfig> _handlers;
+	private final Map<String, ViewCommandModel> _handlers;
 
 	private final Map<String, ItemFunction> _tooltips;
 
@@ -92,7 +90,8 @@ public class ReactChartJsControl extends ReactControl {
 	 * @param dataFun
 	 *        Compiled TL-Script expression producing the chart configuration.
 	 * @param handlers
-	 *        Named click handler configurations keyed by name.
+	 *        The commands run by a click, keyed by the name of their handler. The main argument is the
+	 *        metadata object of the clicked element.
 	 * @param tooltips
 	 *        Named tooltip expressions keyed by name, each taking the input values followed by the
 	 *        metadata object of the data point.
@@ -106,7 +105,7 @@ public class ReactChartJsControl extends ReactControl {
 	 *        The initial input channel values to evaluate the data function with.
 	 */
 	public ReactChartJsControl(ReactContext context, InputFunction dataFun,
-			Map<String, ClickHandlerConfig> handlers, Map<String, ItemFunction> tooltips,
+			Map<String, ViewCommandModel> handlers, Map<String, ItemFunction> tooltips,
 			boolean zoomEnabled, String cssClass, ResKey noDataMessage,
 			InputValues initialInputValues) {
 		super(context, null, "TLChart");
@@ -140,7 +139,7 @@ public class ReactChartJsControl extends ReactControl {
 			Object rawConfig = _dataFun.compute(inputValues);
 
 			ChartConfigExtractor extractor =
-				new ChartConfigExtractor(_handlers, _tooltips.keySet());
+				new ChartConfigExtractor(_handlers.keySet(), _tooltips.keySet());
 			extractor.extract(rawConfig);
 
 			_snapshot = new ChartDataSnapshot(
@@ -163,6 +162,11 @@ public class ReactChartJsControl extends ReactControl {
 
 	/**
 	 * Handles click events from the React component.
+	 *
+	 * <p>
+	 * A click asks for the command explicitly: a command its rules reject is refused with the reason,
+	 * see {@link ViewCommandModel#execute(Object)}.
+	 * </p>
 	 *
 	 * @param arguments
 	 *        Contains {@code datasetIndex} (int), {@code index} (int), and
@@ -187,20 +191,12 @@ public class ReactChartJsControl extends ReactControl {
 			return;
 		}
 
-		ClickHandlerConfig handlerConfig = _handlers.get(handlerName);
-		if (handlerConfig == null) {
+		ViewCommandModel command = _handlers.get(handlerName);
+		if (command == null) {
 			return;
 		}
 
-		Object targetObject = resolveMetadata(snapshot, datasetIndex, index);
-
-		try {
-			ViewCommand command = ViewCommands.instantiate(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY,
-				handlerConfig.getAction(), handlerConfig.getAs());
-			command.execute(getReactContext(), targetObject);
-		} catch (RuntimeException ex) {
-			putState(ERROR, ex.getMessage());
-		}
+		command.execute(resolveMetadata(snapshot, datasetIndex, index));
 	}
 
 	/**

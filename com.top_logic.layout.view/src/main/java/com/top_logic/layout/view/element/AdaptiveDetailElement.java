@@ -18,6 +18,7 @@ import com.top_logic.layout.form.values.edit.AllInAppImplementations;
 import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.config.InstantiationContext;
+import com.top_logic.basic.config.Location;
 import com.top_logic.basic.config.annotation.DefaultContainer;
 import com.top_logic.basic.config.annotation.Format;
 import com.top_logic.basic.config.annotation.Mandatory;
@@ -358,6 +359,8 @@ public class AdaptiveDetailElement implements UIElement {
 
 	private final ItemFunction _label;
 
+	private final Location _location;
+
 	/**
 	 * Creates a new {@link AdaptiveDetailElement} from configuration.
 	 */
@@ -381,6 +384,7 @@ public class AdaptiveDetailElement implements UIElement {
 		}
 		_cssClass = config.getCssClass();
 		_label = context.getInstance(config.getLabel());
+		_location = config.location();
 	}
 
 	/**
@@ -451,6 +455,11 @@ public class AdaptiveDetailElement implements UIElement {
 		return List.of(
 			ChildGroup.keyed(Config.SELECTOR, _selector),
 			ChildGroup.keyed(Config.DETAIL, _detail));
+	}
+
+	/** Where this element is configured. */
+	Location getLocation() {
+		return _location;
 	}
 
 	@Override

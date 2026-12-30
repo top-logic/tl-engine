@@ -267,6 +267,13 @@ export interface ButtonStateJson extends ControlStateJson {
 	 * uploads files. Absent: a click opens none.
 	 */
 	fileChooser?: FileChooserJson;
+
+	/**
+	 * The ID of the command the button runs, the same at every button and {@link MenuStateJson.Entry menu
+	 * entry} offering that command. While the command is processed, its activation at any of them is
+	 * ignored. Absent for a button without a command of its own.
+	 */
+	commandId: string;
 }
 
 export namespace ButtonStateJson {
@@ -378,6 +385,12 @@ export interface CheckboxStateJson extends FieldStateJson {
 	 * The shape of the field. Absent means `'checkbox'`, a box that is ticked.
 	 */
 	display: CheckboxStateJson.Display;
+
+	/**
+	 * The content displayed beside the box as its label: a click on it changes the value like a
+	 * click on the box. Absent for a box standing alone.
+	 */
+	labelContent?: ChildControlJson;
 }
 
 export namespace CheckboxStateJson {
@@ -1594,6 +1607,11 @@ export namespace MenuStateJson {
 		 * Absent: choosing the item opens none.
 		 */
 		fileChooser?: FileChooserJson;
+
+		/**
+		 * The ID of the command the item runs, see {@link ButtonStateJson.commandId}.
+		 */
+		commandId: string;
 	}
 }
 

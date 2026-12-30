@@ -28,7 +28,7 @@ public class DialogScope {
 
 	private DialogHandle _handle;
 
-	private boolean _open;
+	private boolean _closed;
 
 	private final List<Runnable> _whenClosed = new ArrayList<>();
 
@@ -49,7 +49,6 @@ public class DialogScope {
 	public void opened(ReactControl content, DialogHandle handle) {
 		synchronized (this) {
 			_handle = handle;
-			_open = true;
 		}
 		content.addCleanupAction(this::closed);
 	}
@@ -59,7 +58,7 @@ public class DialogScope {
 	 */
 	public void whenClosed(Runnable action) {
 		synchronized (this) {
-			if (_open) {
+			if (_handle != null && !_closed) {
 				_whenClosed.add(action);
 				return;
 			}
@@ -73,10 +72,18 @@ public class DialogScope {
 	private void closed() {
 		List<Runnable> actions;
 		synchronized (this) {
-			_open = false;
+			_closed = true;
 			actions = List.copyOf(_whenClosed);
 			_whenClosed.clear();
 		}
 		actions.forEach(Runnable::run);
+	}
+
+	/**
+	 * Whether the dialog was displayed and is closed by now, e.g. because a command of it led the
+	 * user to a place in the page.
+	 */
+	public synchronized boolean isClosed() {
+		return _closed;
 	}
 }

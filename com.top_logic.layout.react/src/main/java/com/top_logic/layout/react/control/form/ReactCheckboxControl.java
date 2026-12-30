@@ -11,6 +11,7 @@ import com.top_logic.layout.form.I18NConstants;
 import com.top_logic.layout.form.model.FieldModel;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactCommandHandler;
+import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.select.ReactDropdownSelectControl;
 import com.top_logic.layout.react.field.FieldControlRegistry;
 import com.top_logic.layout.react.state.CheckboxState;
@@ -84,6 +85,29 @@ public class ReactCheckboxControl extends ReactFormFieldControl {
 		}
 		if (_presentation == BooleanPresentation.SWITCH) {
 			putState(CheckboxState.DISPLAY__PROP, BooleanPresentation.SWITCH.getExternalName());
+		}
+	}
+
+	/**
+	 * Displays the given control as the label of the box: beside it, a click on it changing the
+	 * value like a click on the box.
+	 *
+	 * <p>
+	 * For a value that is more than a text, e.g. with an icon or a color. The name of the field for
+	 * assistive technology remains the label of the form field around this control, if any.
+	 * </p>
+	 *
+	 * @param label
+	 *        The label, owned by this control from now on; {@code null} for none.
+	 */
+	public void setLabelContent(ReactControl label) {
+		ReactControl former = (ReactControl) getState(CheckboxState.LABEL_CONTENT__PROP);
+		if (former == label) {
+			return;
+		}
+		putState(CheckboxState.LABEL_CONTENT__PROP, label);
+		if (former != null) {
+			former.cleanupTree();
 		}
 	}
 

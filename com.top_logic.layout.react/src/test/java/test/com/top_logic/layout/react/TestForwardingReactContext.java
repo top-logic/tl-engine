@@ -11,6 +11,7 @@ import junit.framework.TestCase;
 
 import com.top_logic.layout.react.ForwardingReactContext;
 import com.top_logic.layout.react.ReactContext;
+import com.top_logic.layout.react.navigation.ObjectNavigator;
 import com.top_logic.layout.react.routing.RouteManager;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
@@ -94,5 +95,24 @@ public class TestForwardingReactContext extends TestCase {
 		StubContext delegate = new StubContext();
 		ForwardingReactContext wrapper = new ForwardingReactContext(delegate);
 		assertSame(delegate._routeManager, wrapper.getRouteManager());
+	}
+
+	/**
+	 * {@link ForwardingReactContext#withoutObjectLinks()} takes away the links only, not what the
+	 * wrapper overrides.
+	 */
+	public void testWithoutObjectLinksKeepsOverrides() {
+		RouteManager own = new StubContext()._routeManager;
+		ReactContext wrapper = new ForwardingReactContext(new StubContext()) {
+			@Override
+			public RouteManager getRouteManager() {
+				return own;
+			}
+		};
+
+		ReactContext withoutLinks = wrapper.withoutObjectLinks();
+
+		assertSame(own, withoutLinks.getRouteManager());
+		assertSame(ObjectNavigator.NONE, withoutLinks.getObjectNavigator());
 	}
 }

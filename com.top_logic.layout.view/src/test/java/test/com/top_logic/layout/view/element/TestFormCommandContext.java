@@ -16,6 +16,7 @@ import test.com.top_logic.ModuleLicenceTestSetup;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.layout.react.control.TextPart;
 import test.com.top_logic.layout.view.command.ArgumentsProbe;
+import test.com.top_logic.layout.view.command.ContributedCommands;
 
 import com.top_logic.basic.config.ConfigurationDescriptor;
 import com.top_logic.basic.config.ConfigurationException;
@@ -158,10 +159,10 @@ public class TestFormCommandContext extends TestCase {
 
 		FormElement form = element("<form input='" + INPUT + "'><commands>" + command + "</commands></form>");
 		IReactControl control = form.createControl(panel);
-		assertNull("The form offers nothing while it is not displayed.", _scope.resolveCommand(name));
+		assertNull("The form offers nothing while it is not displayed.", ContributedCommands.find(_scope, name));
 		((ReactControl) control).attach();
 
-		CommandModel offered = _scope.resolveCommand(name);
+		CommandModel offered = ContributedCommands.find(_scope, name);
 		assertNotNull("The displayed form offers its command.", offered);
 		return offered;
 	}

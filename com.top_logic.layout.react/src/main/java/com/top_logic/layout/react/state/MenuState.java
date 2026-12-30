@@ -142,6 +142,9 @@ public interface MenuState extends com.top_logic.layout.react.state.ControlState
 		/** @see #getFileChooser() */
 		String FILE_CHOOSER__PROP = "fileChooser";
 
+		/** @see #getCommandId() */
+		String COMMAND_ID__PROP = "commandId";
+
 		/**
 		 * The kind of the entry.
 		 */
@@ -309,6 +312,16 @@ public interface MenuState extends com.top_logic.layout.react.state.ControlState
 		 * Checks, whether {@link #getFileChooser()} has a value.
 		 */
 		boolean hasFileChooser();
+
+		/**
+		 * The ID of the command the item runs, see {@link ButtonState#getCommandId()}.
+		 */
+		String getCommandId();
+
+		/**
+		 * @see #getCommandId()
+		 */
+		com.top_logic.layout.react.state.MenuState.Entry setCommandId(String value);
 
 		/** Reads a new instance from the given reader. */
 		static com.top_logic.layout.react.state.MenuState.Entry readEntry(de.haumacher.msgbuf.json.JsonReader in) throws java.io.IOException {

@@ -5,25 +5,16 @@
  */
 package com.top_logic.model.search.expr.interpreter;
 
-import java.util.ArrayList;
-import java.util.Iterator;
 import java.util.List;
 
 import com.top_logic.basic.col.TypedAnnotatable;
-import com.top_logic.basic.config.TypedConfiguration;
-import com.top_logic.basic.util.ResKey;
 import com.top_logic.element.meta.TypeSpec;
 import com.top_logic.model.ModelKind;
 import com.top_logic.model.TLClass;
-import com.top_logic.model.TLClassProperty;
 import com.top_logic.model.TLModel;
-import com.top_logic.model.TLModelPart;
 import com.top_logic.model.TLModule;
 import com.top_logic.model.TLType;
-import com.top_logic.model.annotate.TLI18NKey;
-import com.top_logic.model.config.annotation.MainProperties;
 import com.top_logic.model.impl.TLUnionType;
-import com.top_logic.model.impl.TransientModelFactory;
 import com.top_logic.model.search.expr.Access;
 import com.top_logic.model.search.expr.All;
 import com.top_logic.model.search.expr.And;
@@ -69,8 +60,6 @@ import com.top_logic.model.search.expr.StringContains;
 import com.top_logic.model.search.expr.StringEndsWith;
 import com.top_logic.model.search.expr.StringStartsWith;
 import com.top_logic.model.search.expr.Try;
-import com.top_logic.model.search.expr.TupleExpression;
-import com.top_logic.model.search.expr.TupleExpression.Coord;
 import com.top_logic.model.search.expr.Union;
 import com.top_logic.model.search.expr.Update;
 import com.top_logic.model.search.expr.Var;
@@ -127,72 +116,6 @@ public class TypeResolver extends DescendingVisitor<TLType, TLType> {
 	 */
 	public TypeResolver(TLModel model) {
 		_model = model;
-	}
-
-	@Override
-	protected TLType composeTuple(TupleExpression expr, TLType arg, List<TLType> results) {
-		// A coordinate whose type cannot be derived has the type "any".
-		List<TLType> coordTypes = new ArrayList<>(results.size());
-		for (int cnt = expr.getCoords().length, n = 0; n < cnt; n++) {
-			coordTypes.add(setType(expr.getCoords()[n], results.get(n)));
-		}
-		return setType(expr, tupleType(expr, coordTypes));
-	}
-
-	private TLType tupleType(TupleExpression expr, List<TLType> coordTypes) {
-		TLClass result = TransientModelFactory.createTransientClass(_model, tupleTypeName(coordTypes));
-
-		MainProperties mainProperties = TypedConfiguration.newConfigItem(MainProperties.class);
-
-		StringBuilder buffer = new StringBuilder();
-		buffer.append("(");
-		boolean first = true;
-		Iterator<TLType> types = coordTypes.iterator();
-		for (Coord coord : expr.getCoords()) {
-			String name = coord.getName().toString();
-
-			mainProperties.getProperties().add(name);
-
-			if (first) {
-				first = false;
-			} else {
-				buffer.append(", ");
-			}
-			buffer.append(name);
-
-			TLType coordType = types.next();
-			if (coordType == null) {
-				return null;
-			}
-			TLClassProperty property = TransientModelFactory.addClassProperty(result, name, coordType);
-			setLabel(property, name);
-		}
-		buffer.append(")");
-		result.setAnnotation(mainProperties);
-		setLabel(result, buffer.toString());
-		return result;
-	}
-
-	private void setLabel(TLModelPart part, String label) {
-		TLI18NKey key = TypedConfiguration.newConfigItem(TLI18NKey.class);
-		key.setValue(ResKey.text(label));
-		part.setAnnotation(key);
-	}
-
-	private String tupleTypeName(List<TLType> coordTypes) {
-		StringBuilder buffer = new StringBuilder();
-		buffer.append("Tuple<");
-		boolean first = true;
-		for (TLType type : coordTypes) {
-			if (first) {
-				first = false;
-			} else {
-				buffer.append(",");
-			}
-			buffer.append(String.valueOf(type));
-		}
-		buffer.append(">");
-		return buffer.toString();
 	}
 
 	@Override

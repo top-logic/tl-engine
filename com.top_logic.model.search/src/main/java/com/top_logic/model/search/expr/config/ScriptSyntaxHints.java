@@ -8,6 +8,7 @@ package com.top_logic.model.search.expr.config;
 import java.util.Collection;
 import java.util.List;
 import java.util.function.Function;
+import java.util.regex.Pattern;
 
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.model.search.expr.config.ScriptScope.Level;
@@ -37,6 +38,9 @@ final class ScriptSyntaxHints {
 	private static final String DIVIDE = "/";
 
 	private static final String COMMENT_START = "/*";
+
+	/** The text after a parameter marked as optional. */
+	private static final Pattern OPTIONAL_PARAMETER = Pattern.compile("\\?\\s*->");
 
 	/**
 	 * How far the parser gets with a source.
@@ -96,7 +100,10 @@ final class ScriptSyntaxHints {
 		if (result == null) {
 			result = hints.variableHint();
 		}
-		return result != null ? result : hints.bracketHint();
+		if (result == null) {
+			result = hints.bracketHint();
+		}
+		return result != null ? result : hints.functionHint();
 	}
 
 	/**
@@ -173,6 +180,28 @@ final class ScriptSyntaxHints {
 			}
 		}
 		return null;
+	}
+
+	/**
+	 * The hint for an argument <code>name? -&gt; ...</code> of a function that does not exist.
+	 *
+	 * <p>
+	 * No expression has this form, it could only be meant as a syntax of the called function.
+	 * </p>
+	 */
+	private ResKey functionHint() {
+		Token last = _scope.last();
+		if (last == null || last.kind != SearchExpressionParserConstants.NAME
+			|| !OPTIONAL_PARAMETER.matcher(_source).region(offset(_error), _source.length()).lookingAt()
+			|| !SearchBuilder.Module.INSTANCE.isActive()) {
+			return null;
+		}
+		Token function = _scope.innermost().function();
+		if (function == null || SearchBuilder.getInstance().getBuilder(function.image) != null) {
+			return null;
+		}
+		return I18NConstants.HINT_UNKNOWN_FUNCTION__NAME_LINE_COLUMN.fill(function.image, function.beginLine,
+			function.beginColumn);
 	}
 
 	private static List<Level> brackets(Collection<Level> levels) {

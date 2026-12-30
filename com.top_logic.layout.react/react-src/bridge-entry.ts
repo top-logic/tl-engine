@@ -27,7 +27,8 @@ export {
   EscapeToClose,
   VALUE_DEBOUNCE_MS,
 } from './bridge/tl-react-bridge';
-export type { TLTypingField, TLTypingFieldOptions } from './bridge/tl-react-bridge';
+export type { TLTypingField, TLTypingFieldOptions, GuardedCommandOptions } from './bridge/tl-react-bridge';
+export { isCommandRunning, runCommandOnce } from './bridge/command-guard';
 // Whether a key belongs to an input method composition, including the Enter that ends it, which
 // Safari reports after the end of the composition: a control's own key handler leaves such a key alone.
 export { isCompositionKey } from './bridge/keyboard-dispatcher';
@@ -145,7 +146,7 @@ export {
 export type {
   ActivationAction, ActivationButtonProps, ActivationMode, ActivationOpenButtonProps, ActivationProps,
 } from './bridge/activatable';
-export { INTERACTIVE_SELECTOR, isInteractiveWithin, isInteractiveTarget, isOperableTarget, operableSelector } from './bridge/interactive';
+export { INTERACTIVE_SELECTOR, isInteractiveWithin, isInteractiveTarget, isOperableTarget, isLinkTarget, isRepeatedClick, operableSelector } from './bridge/interactive';
 export { ATTR_LONG_PRESS, LONG_PRESS_EVENT } from './bridge/touch-drag';
 export type { PointerDragOptions } from './bridge/pointer-drag';
 export { useResizeGesture, RESIZE_EDGES, RESIZE_EDGE_ATTR, RESIZE_CURSORS } from './bridge/resize-gesture';
@@ -246,7 +247,8 @@ export type {
 export { useI18N } from './bridge/i18n';
 export { useCopyToClipboard, COPIED_DISPLAY_MS } from './bridge/clipboard';
 export type { CopyToClipboard, CopyOutcome } from './bridge/clipboard';
-export { scrollToAnchor, scrollingAncestor, revealInBox } from './bridge/scroll';
+export { scrollToAnchor, scrollingAncestor, scrollBox, isOverflowHidden, revealInBox } from './bridge/scroll';
+export { KEYBOARD_ENTRY_ATTR, keyboardEntryProps, keyboardEntry } from './bridge/keyboard-entry';
 export { resolveAddress, isScriptAddress, opensPage } from './bridge/address';
 export { useSystemPrefersDark } from './bridge/system-appearance';
 export { lockMode, THEME_CLIENT_API, LOCK_MODE_FUNCTION } from './bridge/theme-mode';

@@ -24,6 +24,7 @@ import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.wrap.person.TestPerson;
 
+import com.top_logic.ai.core.document.GeneratedDocuments;
 import com.top_logic.ai.core.execution.AgentExecutionStore.InteractionState;
 import com.top_logic.ai.core.execution.AgentExecutionStore.InteractionType;
 import com.top_logic.ai.core.execution.AgentExecutionStore.MemoryKind;
@@ -34,12 +35,15 @@ import com.top_logic.ai.core.execution.model.AgentExecution;
 import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.ai.core.execution.model.AgentTask;
 import com.top_logic.ai.core.execution.model.ExecutionStatus;
+import com.top_logic.ai.core.execution.model.GeneratedDocument;
 import com.top_logic.ai.core.execution.model.InteractionRequest;
 import com.top_logic.ai.core.execution.model.TlAiExecutionFactory;
 import com.top_logic.ai.core.execution.model.Turn;
 import com.top_logic.ai.core.execution.model.UsagePurpose;
 import com.top_logic.ai.core.execution.model.UsageRecord;
 import com.top_logic.ai.core.execution.model.UserMemory;
+import com.top_logic.ai.core.screenshots.model.Screenshot;
+import com.top_logic.ai.core.screenshots.model.TlAiScreenshotsFactory;
 import com.top_logic.ai.core.session.persist.messages.PersistedTurn;
 import com.top_logic.ai.core.tools.task.TaskStore;
 import com.top_logic.ai.core.tools.script.TLScriptExecutor;
@@ -78,7 +82,8 @@ public class TestSessionParts extends BasicTestCase {
 	private static List<TLClass> partTypes() {
 		return List.of(TlAiExecutionFactory.getAgentExecutionType(), TlAiExecutionFactory.getAgentTaskType(),
 			TlAiExecutionFactory.getInteractionRequestType(), TlAiExecutionFactory.getTurnType(),
-			TlAiExecutionFactory.getAgentFileType());
+			TlAiExecutionFactory.getAgentFileType(), TlAiExecutionFactory.getGeneratedDocumentType(),
+			TlAiScreenshotsFactory.getScreenshotType());
 	}
 
 	private static int _accounts;
@@ -126,6 +131,12 @@ public class TestSessionParts extends BasicTestCase {
 				List.of(BinaryDataFactory.createBinaryData("Hi".getBytes(StandardCharsets.UTF_8), "text/plain", "1.txt")),
 				files -> turn("waiting", 3), WaitingMessage.KEEP_ALL, Set.of()));
 		_memory = _store.createMemory(_owner, MemoryKind.FACT, "A fact", _run);
+		HistoryUtils.updateSessionRevision();
+		inTransaction(() -> {
+			_session.addDocument(document());
+			_session.addScreenshot(screenshot());
+			return null;
+		});
 		HistoryUtils.updateSessionRevision();
 		_usage = inTransaction(() -> {
 			UsageRecord result = TlAiExecutionFactory.getInstance().createUsageRecord();
@@ -340,11 +351,13 @@ public class TestSessionParts extends BasicTestCase {
 		List<TLObject> parts = new ArrayList<>(_session.getExecutions());
 		parts.addAll(_session.getTasks());
 		parts.addAll(_session.getFiles());
+		parts.addAll(_session.getDocuments());
+		parts.addAll(_session.getScreenshots());
 		for (AgentExecution run : _session.getExecutions()) {
 			parts.addAll(run.getTurns());
 			parts.addAll(run.getInteractions());
 		}
-		assertEquals("3 runs, 2 tasks, 1 file, 5 turns, 2 questions.", 13, parts.size());
+		assertEquals("3 runs, 2 tasks, 1 file, 1 document, 1 screenshot, 5 turns, 2 questions.", 15, parts.size());
 		assertEquals(Set.copyOf(parts), Set.copyOf(remaining()));
 		assertTrue(_store.isWaiting(_waiting));
 
@@ -410,6 +423,27 @@ public class TestSessionParts extends BasicTestCase {
 		return partTypes().stream()
 			.flatMap(type -> MetaElementUtil.getAllInstancesOf(type, TLObject.class).stream())
 			.toList();
+	}
+
+	/** A text an agent wrote for the user. */
+	private GeneratedDocument document() {
+		GeneratedDocument result = TlAiExecutionFactory.getInstance().createGeneratedDocument();
+		result.setTitle("Report");
+		result.setKind(GeneratedDocuments.kind("markdown"));
+		result.setSource("# Report");
+		result.setCreatedAt(new Date());
+		result.setOwner(_owner);
+		return result;
+	}
+
+	/** A picture an agent took of a page. */
+	private Screenshot screenshot() {
+		Screenshot result = TlAiScreenshotsFactory.getInstance().createScreenshot();
+		result.setId("parts-screenshot");
+		result.setName("page.png");
+		result.setImage(BinaryDataFactory.createBinaryData(new byte[] { 1, 2, 3 }, "image/png", "page.png"));
+		result.setOwner(_owner);
+		return result;
 	}
 
 	private static void deleteWithScript(TLObject object) {

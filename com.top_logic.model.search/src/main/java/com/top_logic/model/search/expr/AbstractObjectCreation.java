@@ -37,4 +37,9 @@ public abstract class AbstractObjectCreation extends GenericMethodWithSecurity {
 		return false;
 	}
 
+	@Override
+	public SideEffect getSideEffect() {
+		return SideEffect.DATABASE;
+	}
+
 }

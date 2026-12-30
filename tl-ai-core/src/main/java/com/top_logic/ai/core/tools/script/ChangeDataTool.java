@@ -77,8 +77,8 @@ import com.top_logic.util.TLContext;
  * the turn's transaction would fail the turn, and a separate interaction has a transaction context
  * of its own.</li>
  * <li>It runs only a script whose every effect is a write to the knowledge base ({@link SideEffects}),
- * because that is all a rollback takes back. A script that also sends a mail, draws a number or calls
- * another system is checked and not run.</li>
+ * because that is all a rollback takes back. A script that also sends a mail or calls another system
+ * is checked and not run.</li>
  * <li>It runs with the user's rights: the engine checks them inside the script, so a dry run refuses
  * what the real run would refuse.</li>
  * </ul>

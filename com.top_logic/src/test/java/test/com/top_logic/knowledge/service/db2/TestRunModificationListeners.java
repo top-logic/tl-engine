@@ -12,6 +12,9 @@ import java.util.stream.Collectors;
 
 import junit.framework.Test;
 
+import com.top_logic.basic.thread.DryRun;
+import com.top_logic.basic.thread.DryRun.SkippedCall;
+import com.top_logic.basic.thread.ThreadLocalBinding;
 import com.top_logic.dob.identifier.ObjectKey;
 import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.knowledge.objects.KnowledgeObject;
@@ -131,6 +134,58 @@ public class TestRunModificationListeners extends AbstractDBKnowledgeBaseTest {
 		assertEquals(0, executions.size());
 		assertEquals(2, _listener._calls.size());
 		assertCall(1, set(b2.tId()), set(), null);
+	}
+
+	/**
+	 * What a handler defers to the time after the commit is never executed in a {@link DryRun}, also
+	 * if the script under test commits a transaction of its own.
+	 */
+	public void testAfterCommitActionNotExecutedInDryRun() throws Throwable {
+		List<String> executions = new ArrayList<>();
+		_listener._reaction = actions -> actions.afterCommit(changes -> executions.add("x"));
+
+		DryRun dryRun = new DryRun();
+		try (ThreadLocalBinding<DryRun>.Handle handle = DryRun.bind(dryRun)) {
+			Transaction tx = begin();
+			newB("b1");
+			Transaction nested = begin();
+			newB("b2");
+			commit(nested);
+			kb().runModificationListeners();
+			rollback(tx);
+		}
+		_listener._reaction = null;
+
+		Transaction tx2 = begin();
+		newB("b3");
+		commit(tx2);
+		assertEquals(List.of(), executions);
+	}
+
+	/**
+	 * A listener is passed values independent of the rights of the user, therefore a {@link DryRun}
+	 * does not tell the arguments of the operations it skips.
+	 */
+	public void testDryRunHidesArgumentsOfListeners() throws Throwable {
+		Transaction setup = begin();
+		KnowledgeObject b1 = newB("b1");
+		commit(setup);
+
+		DryRun dryRun = new DryRun();
+		_listener._reaction = actions -> dryRun.skip("change", List.of("x"));
+		_listener._deletionReaction = actions -> dryRun.skip("delete", List.of("x"));
+
+		Transaction tx = begin();
+		newB("b2");
+		kb().runModificationListeners();
+		kb().delete(b1);
+		dryRun.skip("user", List.of("x"));
+		rollback(tx);
+
+		assertEquals(List.of(
+			new SkippedCall("change", false, List.of()),
+			new SkippedCall("delete", false, List.of()),
+			new SkippedCall("user", true, List.of("x"))), dryRun.getSkippedCalls());
 	}
 
 	public void testNestedTransaction() throws Throwable {
@@ -257,6 +312,8 @@ public class TestRunModificationListeners extends AbstractDBKnowledgeBaseTest {
 
 		Reaction _reaction;
 
+		Reaction _deletionReaction;
+
 		int _recorded;
 
 		@Override
@@ -265,7 +322,10 @@ public class TestRunModificationListeners extends AbstractDBKnowledgeBaseTest {
 			_calls.add(new Call(created,
 				created.stream().filter(changes::isReported).collect(Collectors.toSet()),
 				changes.getReportedState(this)));
-			Reaction reaction = _reaction;
+			return toModification(_reaction, commitActions);
+		}
+
+		private static Modification toModification(Reaction reaction, CommitActions commitActions) {
 			if (reaction == null) {
 				return Modification.NONE;
 			}
@@ -288,7 +348,7 @@ public class TestRunModificationListeners extends AbstractDBKnowledgeBaseTest {
 
 		@Override
 		public Modification notifyUpcomingDeletion(KnowledgeBase kb, CommitActions commitActions, KnowledgeItem item) {
-			return Modification.NONE;
+			return toModification(_deletionReaction, commitActions);
 		}
 	}
 

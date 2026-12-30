@@ -59,6 +59,11 @@ public class CreateProcessInstance extends GenericMethodWithSecurity {
 		return TLModelUtil.findType(TypeSpec.OBJECT_TYPE);
 	}
 
+	@Override
+	public boolean isSideEffectFree() {
+		return false;
+	}
+
 	/**
 	 * Instantiates and initializes a process for the given {@link StartEvent}
 	 * 

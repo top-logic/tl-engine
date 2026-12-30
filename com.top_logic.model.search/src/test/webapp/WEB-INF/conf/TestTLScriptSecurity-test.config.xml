@@ -174,11 +174,49 @@
 						</parameters>
 						<implementation>$target</implementation>
 					</privileged-script>
+					<!-- Acts outside the database with a value the caller may not see. -->
+					<privileged-script name="testPrivilegedSend"
+						command-group="Approve"
+						security-object="$proposal"
+					>
+						<parameters>
+							<parameter name="proposal"/>
+						</parameters>
+						<implementation>testDryRunSend($proposal.get(`TestTLScriptSecurity:PathNode#name`))</implementation>
+					</privileged-script>
 					<configured-script name="testPlainScript">
 						<parameters>
 							<parameter name="proposal"/>
 						</parameters>
 						<implementation>$proposal.get(`TestTLScriptSecurity:PathNode#name`)</implementation>
+					</configured-script>
+					<!-- Writes to the database and acts outside of it (TestDryRunFunctions). -->
+					<configured-script name="testNotify">
+						<parameters>
+							<parameter name="value"/>
+						</parameters>
+						<implementation>{ testDryRunWrite($value); testDryRunSend($value); toString('notified:', $value); }</implementation>
+					</configured-script>
+					<!-- Acts outside the database through another configured function. -->
+					<configured-script name="testCallsNotify">
+						<parameters>
+							<parameter name="value"/>
+						</parameters>
+						<implementation>testNotify($value)</implementation>
+					</configured-script>
+					<!-- Writes to the database only. -->
+					<configured-script name="testStore">
+						<parameters>
+							<parameter name="value"/>
+						</parameters>
+						<implementation>testDryRunWrite($value)</implementation>
+					</configured-script>
+					<!-- Calls a function the compiler must not re-order, but that has no lasting effect. -->
+					<configured-script name="testConvert">
+						<parameters>
+							<parameter name="value"/>
+						</parameters>
+						<implementation>toUserCalendar($value)</implementation>
 					</configured-script>
 				</scripts>
 			</instance>

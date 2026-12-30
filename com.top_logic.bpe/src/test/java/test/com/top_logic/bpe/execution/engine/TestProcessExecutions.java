@@ -57,7 +57,9 @@ import com.top_logic.model.impl.TransientModelFactory;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.model.search.expr.config.ExprFormat;
 import com.top_logic.model.search.expr.config.SearchBuilder;
+import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.query.QueryExecutor;
+import com.top_logic.model.search.readonly.SideEffects;
 import com.top_logic.model.search.persistency.attribute.expr.ExprStorageMapping;
 import com.top_logic.tool.boundsec.wrap.Group;
 import com.top_logic.util.TLContextManager;
@@ -161,6 +163,26 @@ public class TestProcessExecutions extends BasicTestCase {
 		assertEquals("Review", review.getNode().getName());
 		assertTrue(ProcessExecutions.tasks(_actor).contains(review));
 		assertFalse(ProcessExecutions.tasks(_other).contains(review));
+	}
+
+	/**
+	 * Executing a process may send mails, therefore it is not free of side effects, and a dry run
+	 * does not do it. Editing a workflow writes to the database only.
+	 */
+	public void testSideEffects() throws ConfigurationException {
+		assertSideEffects("createProcessInstance", "createProcessInstance(null)");
+		assertSideEffects("executeTransition", "executeTransition(null, null)");
+		assertSideEffects("bpeStart", "bpeStart(null)");
+		assertSideEffects("bpeFinish", "bpeFinish(null, null)");
+		assertSideEffects(null, "forceTransition(null, null)");
+		assertSideEffects(null, "bpmlRelease(null)");
+		assertSideEffects(null, "bpmlCopy(null, null)");
+	}
+
+	private static void assertSideEffects(String expectedOutside, String script) throws ConfigurationException {
+		SearchExpression expression = compile(script).getSearch();
+		assertNotNull(script, SideEffects.firstEffect(expression));
+		assertEquals(script, expectedOutside, SideEffects.outsideKnowledgeBase(expression));
 	}
 
 	public void testOptions() {

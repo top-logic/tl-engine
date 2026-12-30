@@ -164,6 +164,14 @@ commitActions.afterCommit(changes -> InfoService.showInfo(I18NConstants.OWNER_UP
 
 TL-Script has no access to the `CommitActions`. A TL-Script handler showing a message with `info()` shows it immediately, also if the commit fails afterwards.
 
+## Effects outside the database
+
+A change can be tried in a [dry run](doc:script-side-effects#the-dry-run): its handlers run, and then the transaction is rolled back. The rollback takes back what a handler wrote to the knowledge base, but not a mail it sent, a system it called, a file it wrote or a thread it started.
+
+- An `AfterCommitAction` never runs in a dry run, because nothing is committed. Therefore, register such an effect with `CommitActions.afterCommit()`. This is also right without a dry run, since the commit may still fail.
+- A handler in Java that must act before the commit asks `DryRun.current()` and records the operation with `DryRun.skip(name)` instead of performing it.
+- In a handler in TL-Script, the functions with an effect outside the database are skipped automatically and return `null`.
+
 ## Writing a `ModificationListener`
 
 A rule that spans several types or needs all changes of a commit at once is a `ModificationListener` added to the `KnowledgeBase` (`addModificationListener()`). Its `createModification(KnowledgeBase, CommitActions, PendingChanges)` receives the changes of the commit on the level of database rows:

@@ -34,6 +34,8 @@ import com.top_logic.basic.col.InlineSet;
 import com.top_logic.basic.exception.I18NRuntimeException;
 import com.top_logic.basic.sql.CommitContext;
 import com.top_logic.basic.sql.PooledConnection;
+import com.top_logic.basic.thread.DryRun;
+import com.top_logic.basic.thread.ThreadLocalBinding;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.dob.DataObjectException;
 import com.top_logic.dob.MOAttribute;
@@ -506,11 +508,7 @@ public class DefaultDBContext extends DBContext {
 
 		beginAuto();
 
-		List<Modification> modifications = helper.executeCollectedChanges();
-
-		for (Modification modification : modifications) {
-			modification.execute();
-		}
+		executeDeletion(helper);
 	}
 
 	@Override
@@ -522,10 +520,17 @@ public class DefaultDBContext extends DBContext {
 
 		beginAuto();
 
-		List<Modification> modifications = helper.executeCollectedChanges();
+		executeDeletion(helper);
+	}
 
-		for (Modification modification : modifications) {
-			modification.execute();
+	private static void executeDeletion(ReferenceDeletionHelper helper) throws DataObjectException {
+		// The reactions to the deletion see the deleted objects independent of the user's rights.
+		try (ThreadLocalBinding<Boolean>.Handle hidden = DryRun.hideArguments()) {
+			List<Modification> modifications = helper.executeCollectedChanges();
+
+			for (Modification modification : modifications) {
+				modification.execute();
+			}
 		}
 	}
 
@@ -1167,17 +1172,20 @@ public class DefaultDBContext extends DBContext {
 			// Everything has been reported.
 			return;
 		}
-		List<Modification> modifications = kb.fireKBChangeEvent(this, pendingChanges());
-		if (modifications.isEmpty()) {
-			return;
-		}
-		_reacting = true;
-		try {
-			for (Modification modification : modifications) {
-				modification.execute();
+		// The reactions are passed the changed values independent of the user's rights.
+		try (ThreadLocalBinding<Boolean>.Handle hidden = DryRun.hideArguments()) {
+			List<Modification> modifications = kb.fireKBChangeEvent(this, pendingChanges());
+			if (modifications.isEmpty()) {
+				return;
 			}
-		} finally {
-			_reacting = false;
+			_reacting = true;
+			try {
+				for (Modification modification : modifications) {
+					modification.execute();
+				}
+			} finally {
+				_reacting = false;
+			}
 		}
 	}
 

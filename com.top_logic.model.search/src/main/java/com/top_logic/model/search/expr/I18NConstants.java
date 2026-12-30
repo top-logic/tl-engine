@@ -19,6 +19,12 @@ public class I18NConstants extends I18NConstantsBase {
 
 	public static ResKey3 ERROR_EVALUATION_FAILED__EXPR_ARGS_DEFS;
 
+	/**
+	 * @en Evaluation of "{0}" failed in the dry run. The following functions have an effect outside
+	 *     the database, were therefore not executed, and returned no value: {1}
+	 */
+	public static ResKey2 ERROR_EVALUATION_FAILED_IN_DRY_RUN__EXPR_FUNCTIONS;
+
 	public static ResKey2 ERROR_NOT_A_DATE__VAL_EXPR;
 
 	public static ResKey2 ERROR_NOT_A_CALENDAR__VAL_EXPR;

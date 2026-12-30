@@ -19,6 +19,7 @@ import com.top_logic.model.instance.importer.schema.ObjectsConf;
 import com.top_logic.model.search.expr.EvalContext;
 import com.top_logic.model.search.expr.GenericMethod;
 import com.top_logic.model.search.expr.SearchExpression;
+import com.top_logic.model.search.expr.SideEffect;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.config.operations.AbstractSimpleMethodBuilder;
 import com.top_logic.model.search.expr.config.operations.ArgumentDescriptor;
@@ -50,6 +51,16 @@ public class InstanceImport extends GenericMethod {
 	@Override
 	public TLType getType(List<TLType> argumentTypes) {
 		return null;
+	}
+
+	@Override
+	public boolean isSideEffectFree() {
+		return false;
+	}
+
+	@Override
+	public SideEffect getSideEffect() {
+		return SideEffect.DATABASE;
 	}
 
 	@Override

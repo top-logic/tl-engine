@@ -1,11 +1,12 @@
 <?xml version="1.0" encoding="utf-8" ?>
 
 <!--
-	Tree grid demo: a tree table whose rows are edited in a form.
+	Tree grid demo: a tree table whose rows are edited, in a form or one by one.
 	
-	Both tabs show the project scopes, their milestones and deliverables, and the tickets of each
-	milestone in a <tree-table row-edit="..."> inside a <form>. "Edit" in the toolbar of the panel puts
-	the form into edit mode, "Save" stores all changes made since, "Cancel" discards them.
+	All tabs show the project scopes, their milestones and deliverables, and the tickets of each
+	milestone in a <tree-table row-edit="...">. In the tabs "All rows" and "Selected row", it stands in a
+	<form>: "Edit" in the toolbar of the panel puts the form into edit mode, "Save" stores all changes
+	made since, "Cancel" discards them.
 	
 	The columns are attribute columns of the four types: "Name" is held by scopes, milestones and
 	deliverables, "Due date" and "Approved" by milestones, "Title" and "Assignee" by tickets. Each cell
@@ -33,11 +34,15 @@
 	channel, so the selected row stays selected across the switches between view and edit mode. "Add"
 	adds a deliverable to the selected scope: the type is the abstract "Deliverable", so the menu of
 	the button offers its concrete types (prototype, report, specification).
+	- "Row by row" has no form: the selected row is edited at once and saved when another row is
+	selected or Enter is pressed. "Add" adds a milestone to the selected scope, which is entered into
+	the milestones of the scope when its row is saved; a copied milestone is entered directly after the
+	copied one. Milestones others have added to the scope meanwhile stay.
 	
 	The copy button at the end of a row adds a copy of the row as its next sibling, wherever "Add"
-	could add a row of its type to the row's parent: a milestone in "All rows", a deliverable in
-	"Selected row". The copy is created and inserted like a row added there, holds the values entered
-	in its source, and is stored on "Save" or dropped on "Cancel". A scope and a ticket get no copy,
+	could add a row of its type to the row's parent: a milestone in "All rows" and "Row by row", a
+	deliverable in "Selected row". The copy is created and inserted like a row added there, holds the values entered
+	in its source, and is stored or dropped like that row. A scope and a ticket get no copy,
 	because their parent gets no new row of their type; the tickets of a milestone are no parts of it
 	(a backwards reference) and stay with the source.
 -->
@@ -133,6 +138,47 @@
 							</columns>
 						</tree-table>
 					</form>
+				</panel>
+			</tab>
+			<tab id="row-by-row"
+				icon="css:bi bi-list-check"
+			>
+				<label>
+					<en>Row by row</en>
+					<de>Zeile für Zeile</de>
+				</label>
+				<panel>
+					<title>
+						<en>Editing a tree table row by row</en>
+						<de>Zeilenweises Bearbeiten einer Baumtabelle</de>
+					</title>
+					<tree-table
+						observed-types="tl.demo.projectManagement:ProjectScope,tl.demo.projectManagement:Milestone,tl.demo.projectManagement:Ticket,tl.demo.projectManagement:Deliverable"
+						on-remove="DELETE"
+						personalization-key="tree-grid-demo-row-by-row"
+						row-edit="SELECTED"
+						types="tl.demo.projectManagement:ProjectScope,tl.demo.projectManagement:Milestone,tl.demo.projectManagement:Ticket,tl.demo.projectManagement:Deliverable"
+					>
+						<root>`tl.demo.projectManagement:ProjectScope`</root>
+						<children>if($node == `tl.demo.projectManagement:ProjectScope`, all(`tl.demo.projectManagement:ProjectScope`), if($node.instanceOf(`tl.demo.projectManagement:ProjectScope`), concat($node.get(`tl.demo.projectManagement:ProjectScope#milestones`), $node.get(`tl.demo.projectManagement:ProjectScope#deliverables`)), if($node.instanceOf(`tl.demo.projectManagement:Milestone`), $node.get(`tl.demo.projectManagement:Milestone#tickets`), [])))</children>
+						<parents>if($node.instanceOf(`tl.demo.projectManagement:Ticket`), $node.get(`tl.demo.projectManagement:Ticket#milestone`), if($node.instanceOf(`tl.demo.projectManagement:Milestone`) || $node.instanceOf(`tl.demo.projectManagement:Deliverable`), $node.container(), if($node.instanceOf(`tl.demo.projectManagement:ProjectScope`), `tl.demo.projectManagement:ProjectScope`, null)))</parents>
+						<!-- A scope only groups its rows and is neither edited nor removed. -->
+						<row-editable>$row.instanceOf(`tl.demo.projectManagement:Milestone`) || $row.instanceOf(`tl.demo.projectManagement:Ticket`) || $row.instanceOf(`tl.demo.projectManagement:Deliverable`)</row-editable>
+						<!-- A scope gets a milestone, inserted into its milestones when the row is saved. -->
+						<add-child
+							create-type="if($parent.instanceOf(`tl.demo.projectManagement:ProjectScope`), `tl.demo.projectManagement:Milestone`, null)"
+							insert="$parent.add(`tl.demo.projectManagement:ProjectScope#milestones`, $child)"
+						/>
+						<columns>
+							<column attribute="name"/>
+							<column attribute="dueDate">
+								<can-update>!$row.get(`tl.demo.projectManagement:Milestone#approved`)</can-update>
+							</column>
+							<column attribute="approved"/>
+							<column attribute="title"/>
+							<column attribute="assignee"/>
+						</columns>
+					</tree-table>
 				</panel>
 			</tab>
 		</tabs>

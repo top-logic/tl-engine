@@ -6,13 +6,13 @@
 package com.top_logic.layout.view.dnd;
 
 import com.top_logic.model.search.script.ImplicitVariables;
+import com.top_logic.layout.view.command.ActionArguments;
 import com.top_logic.layout.view.command.ActionScope;
 import com.top_logic.layout.view.command.ViewActions;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
@@ -239,35 +239,22 @@ public record DeclaredDrop(DropOperationConfig config, DropSignature signature, 
 	}
 
 	/**
-	 * The refusal function of this drop over what is dropped and the objects the drop refers to,
-	 * {@code null} for a drop without one.
+	 * The refusal function of this drop over its {@link DropArguments arguments}, {@code null} for a
+	 * drop without one.
 	 *
 	 * <p>
 	 * Where the refusal function reads a value the user must not read ({@link ReadDenied}), the
 	 * drop is refused, explained by {@link ReadDenied#getErrorKey()}.
 	 * </p>
 	 */
-	private <T> BiFunction<T, List<?>, Object> refusal() {
+	private Function<ActionArguments, Object> refusal() {
 		QueryExecutor compiledRefuseIf = refuseIf;
 		if (compiledRefuseIf == null) {
 			return null;
 		}
-		return (dropped, references) -> compiledRefuseIf.executeWithOr(Args.some(arguments(dropped, references)),
+		List<String> names = names();
+		return arguments -> compiledRefuseIf.executeWithOr(Args.some(arguments.values(names).toArray()),
 			ReadDenied.INSTANCE.getErrorKey());
-	}
-
-	/**
-	 * The values of the variables of the refusal function: what is dropped, followed by the
-	 * referenced objects and the value of the input, see
-	 * {@link DropArguments#names(DropOperationConfig, DropSignature)}.
-	 */
-	private static Object[] arguments(Object dropped, List<?> references) {
-		Object[] result = new Object[references.size() + 1];
-		result[0] = dropped;
-		for (int n = 0; n < references.size(); n++) {
-			result[n + 1] = references.get(n);
-		}
-		return result;
 	}
 
 }

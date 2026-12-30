@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<view>
+	<table>
+		<drop
+			accept="value"
+			paths-as="places"
+			refuse-if="$places == [[$target]]"
+			target="row"
+		>
+			<execute-script function="$places.map(path -> $path.size())">
+				<with-result as="depths">
+					<action class="test.com.top_logic.layout.view.command.ArgumentsProbe"/>
+				</with-result>
+			</execute-script>
+		</drop>
+		<columns>
+			<computed-column name="value"
+				type="tl.core:String"
+			>
+				<value>$row</value>
+			</computed-column>
+		</columns>
+		<rows>['free', 'locked']</rows>
+	</table>
+</view>

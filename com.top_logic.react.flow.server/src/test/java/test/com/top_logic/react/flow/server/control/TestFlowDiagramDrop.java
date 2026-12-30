@@ -48,7 +48,6 @@ import com.top_logic.layout.view.command.ArgumentsViewAction;
 import com.top_logic.layout.view.command.Continuation;
 import com.top_logic.layout.view.command.ViewExecutabilityRule;
 import com.top_logic.layout.view.dnd.DropBinding;
-import com.top_logic.layout.view.dnd.DropReference;
 import com.top_logic.layout.view.dnd.DropSignature;
 import com.top_logic.react.flow.data.Box;
 import com.top_logic.react.flow.data.Diagram;
@@ -150,23 +149,24 @@ public class TestFlowDiagramDrop extends TestCase {
 		_diagram.setDropTarget(new DropBinding(_context, List.of(
 			new DropBinding.Drop(AcceptedKinds.of(List.of(ROW_KIND)), DropSignature.ONTO, Map.of(), List.of(_onNode),
 				() -> ExecutableState.EXECUTABLE, ViewExecutabilityRule.ALWAYS_EXECUTABLE,
-				(objects, references) -> REFUSED_REGION.equals(references.get(0)) ? REASON : null),
+				arguments -> REFUSED_REGION.equals(arguments.get(com.top_logic.layout.view.dnd.DropArguments.TARGET))
+					? REASON : null),
 			new DropBinding.Drop(AcceptedKinds.of(List.of(ROW_KIND)), DropSignature.CONTROL, Map.of(),
 				List.of(_onDiagram))),
-			List.of(fileDrop(DropSignature.ONTO, _fileOnNode, references -> REFUSED_REGION.equals(references.get(0))),
+			List.of(fileDrop(DropSignature.ONTO, _fileOnNode,
+					arguments -> REFUSED_REGION.equals(arguments.get(com.top_logic.layout.view.dnd.DropArguments.TARGET))),
 				fileDrop(DropSignature.CONTROL, _fileOnDiagram,
-					references -> ((Number) references.get(DropSignature.CONTROL.references().indexOf(DropReference.X)))
-						.doubleValue() < 0))));
+					arguments -> ((Number) arguments.get(com.top_logic.layout.view.dnd.DropArguments.X)).doubleValue() < 0))));
 	}
 
-	/** A drop of PDF files run by the given action, refused where the given test applies to its references. */
+	/** A drop of PDF files run by the given action, refused where the given test applies to its arguments. */
 	private static DropBinding.FileDrop fileDrop(DropSignature signature, ArgumentsRecorder action,
-			Predicate<List<?>> refused) {
+			Predicate<ActionArguments> refused) {
 		List<String> names = new ArrayList<>(com.top_logic.layout.view.dnd.DropArguments.defaultNames(signature));
 		names.set(0, FILE);
 		return new DropBinding.FileDrop(".pdf", true, signature, Map.of(), List.of(action),
 			() -> ExecutableState.EXECUTABLE, ViewExecutabilityRule.ALWAYS_EXECUTABLE,
-			(file, references) -> refused.test(references) ? REASON : null, names, null);
+			arguments -> refused.test(arguments) ? REASON : null, names, null);
 	}
 
 	/**
@@ -240,6 +240,8 @@ public class TestFlowDiagramDrop extends TestCase {
 		assertNotNull("The node drop applies.", _onNode._arguments);
 		assertNull("The diagram drop does not apply.", _onDiagram._arguments);
 		assertEquals(List.of(SOURCE_ROWS.get(0)), _onNode._arguments.value());
+		assertEquals("A row of a table is dragged without a tree.", List.of(List.of(SOURCE_ROWS.get(0))),
+			_onNode._arguments.get(com.top_logic.layout.view.dnd.DropArguments.PATHS));
 		assertEquals(NODE, _onNode._arguments.get(com.top_logic.layout.view.dnd.DropArguments.TARGET));
 		assertEquals(Double.valueOf(3.5), _onNode._arguments.get(com.top_logic.layout.view.dnd.DropArguments.X));
 		assertEquals(Double.valueOf(4.0), _onNode._arguments.get(com.top_logic.layout.view.dnd.DropArguments.Y));

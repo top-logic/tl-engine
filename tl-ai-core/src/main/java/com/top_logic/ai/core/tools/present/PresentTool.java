@@ -131,12 +131,12 @@ public abstract class PresentTool {
 			+ "display or chart something, and for any answer that is a set of objects - never write such "
 			+ "a set as a Markdown table. Pass a TL-Script 'query'; the server evaluates it with the "
 			+ "user's rights, so do not list or fetch anything yourself first. The query returns either "
-			+ "(1) objects, e.g. all(`module:Type`).filter(x -> ...): 'as' TABLE (columns come from the "
+			+ "(1) objects, e.g. ``all(`module:Type`)``: 'as' TABLE (columns come from the "
 			+ "type), TREE_TABLE with 'children' (the query returns the top-level objects, the rows below "
 			+ "each are its children - for objects in a hierarchy, such as parts of parts or folders of "
 			+ "folders), FORM (exactly one object) or CHART with chart={kind, label, value}; or (2) data: "
-			+ "{label: number}, e.g. a count per group all(`module:Type`).groupBy(x -> "
-			+ "$x.get(`module:Type#status`), g -> $g.size()), or {label: {series: number}} or a list of "
+			+ "{label: number}, e.g. a count per group ``all(`module:Type`).groupBy(x -> "
+			+ "$x.get(`module:Type#status`), g -> $g.size())``, or {label: {series: number}} or a list of "
 			+ "records [{\"label\": ..., \"a\": 1, \"b\": 2}] for several series - as CHART with "
 			+ "chart={kind} or as TABLE; or (3) for any other chart (stacked, bars with a line, two axes) "
 			+ "a whole Chart.js configuration {'type': 'bar', 'data': {'labels': [...], 'datasets': "
@@ -144,16 +144,15 @@ public abstract class PresentTool {
 			+ "chart component's script returns it - then omit 'chart'. Pass 'ids' instead of a query only "
 			+ "for objects you already hold. Omitted, 'as' is TREE_TABLE with 'children', otherwise FORM "
 			+ "for one object, TABLE for several and CHART for data. To show rows that are not stored - an evaluation, a comparison - the query may "
-			+ "create transient objects of a model type and set their attributes, e.g. list(1, 2, 3).map(n -> "
-			+ "{o = new(`module:Type`, transient: true); $o.set(`module:Type#name`, ...); $o;}). Where no "
+			+ "create transient objects of a model type and set their attributes, e.g. ``list(1, 2).map(n -> "
+			+ "new(`module:Type`, transient: true)..set(`module:Type#size`, $n))``. Where no "
 			+ "model type fits the rows, define one with modelInstantiateModule(definition), which takes a "
 			+ "<module> element written as in a *.model.xml (with a name no module of the model has) and "
-			+ "returns a transient module: {m = modelInstantiateModule('<module name=\"tmp.figures\"><class "
+			+ "returns a transient module: ``{m = modelInstantiateModule('<module name=\"tmp.figures\"><class "
 			+ "name=\"Figure\"><attributes><property name=\"name\" type=\"tl.core:String\"/><property "
 			+ "name=\"amount\" type=\"tl.core:Double\"/></attributes></class></module>'); t = "
 			+ "$m.moduleType('Figure'); "
-			+ "list(1, 2, 3).map(n -> {o = new($t); $o.set($t.attribute('name'), ...); "
-			+ "$o;})} - the table shows its attributes as columns, in this order; a reference between "
+			+ "list(1, 2).map(n -> new($t)..set($t.attribute('amount'), $n))}`` - the table shows its attributes as columns, in this order; a reference between "
 			+ "classes of the module gives the children of a TREE_TABLE, and 'types' may name its "
 			+ "classes, e.g. tmp.figures:Figure. Creating or changing "
 			+ "stored objects is refused. Transient objects have no id: they are shown, but cannot be "
@@ -163,9 +162,9 @@ public abstract class PresentTool {
 		marking = AnswerMarking.TOOL, unavailable = "noPlaceToShow")
 	public String present(
 			@P(value = "TL-Script expression evaluating to the objects or the data to show, e.g. "
-				+ "all(`crm:Customer`).filter(c -> $c.get(`crm:Customer#active`)), or "
-				+ "all(`crm:Customer`).groupBy(c -> $c.get(`crm:Customer#region`), g -> $g.size()). "
-				+ "Use the qualified names outlineModel or searchModel reported.",
+				+ "``all(`crm:Customer`).filter(c -> $c.get(`crm:Customer#active`))`` or "
+				+ "``all(`crm:Customer`).groupBy(c -> $c.get(`crm:Customer#region`), g -> $g.size())``. "
+				+ "Use the names outlineModel or searchModel reported.",
 				required = false) String query,
 			@P(value = "Ids of objects you already hold: the " + ReadFilter.TID + " of each, as tool results "
 				+ "wrote it. Instead of 'query'.", required = false) List<String> ids,
@@ -173,15 +172,15 @@ public abstract class PresentTool {
 				+ "a form for one object, a table for several and a chart of data.",
 				required = false) PresentAs as,
 			@P(value = "For as=CHART: kind (BAR, LINE or PIE); for objects also label and value - each a "
-				+ "TL-Script function of one object, e.g. label: c -> $c.get(`crm:Customer#name`), value: "
-				+ "c -> $c.get(`crm:Customer#revenue`). For data only kind. Omit it for a whole Chart.js "
+				+ "TL-Script function of one object, e.g. ``c -> $c.get(`crm:Customer#name`)`` and "
+				+ "``c -> $c.get(`crm:Customer#revenue`)``. For data only kind. Omit it for a whole Chart.js "
 				+ "configuration.", required = false) ChartSpec chart,
 			@P(value = "For as=TREE_TABLE: TL-Script function of one object computing its children, e.g. "
-				+ "n -> $n.get(`module:Part#parts`). It is applied to the objects of every level: for levels "
-				+ "of different types tell them apart, e.g. n -> ifElse($n.instanceOf(`module:Order`), "
-				+ "$n.get(`module:Order#lines`), list()), list() being no children. Like the query, it may "
-				+ "create transient children, n -> list(1, 2).map(i -> {c = new(`module:Type`, transient: "
-				+ "true); ...; $c;}). The tree shows each row by its label, plus the attributes the top "
+				+ "``n -> $n.get(`module:Part#parts`)``. It is applied to the objects of every level: for levels "
+				+ "of different types tell them apart, e.g. ``n -> ifElse($n.instanceOf(`module:Order`), "
+				+ "$n.get(`module:Order#lines`), list())``, list() being no children. Like the query, it may "
+				+ "create transient children, ``n -> list(1, 2).map(i -> new(`module:Type`, transient: "
+				+ "true))``. The tree shows each row by its label, plus the attributes the top "
 				+ "levels share.", required = false) String children,
 			@P(value = "For as=TREE_TABLE: the qualified names of the types on all levels of the tree, e.g. "
 				+ "[\"module:Order\", \"module:OrderLine\"]. The user can then show any of their attributes "

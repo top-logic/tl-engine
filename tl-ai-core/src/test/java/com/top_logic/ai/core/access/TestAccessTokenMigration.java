@@ -92,8 +92,8 @@ public class TestAccessTokenMigration extends BasicTestCase {
 				<create-module name="tl.ai.access"/>
 				<update-class name="tl.accounts:AccessToken" new-name="tl.ai.access:AccessToken"/>
 				<update-class name="tl.accounts:AccessTokenRequest" new-name="tl.ai.access:AccessTokenRequest"/>
-				<delete-property name="tl.ai.access:AccessToken#permissions" type-tables="PersonalAccessToken"/>
-				<delete-property name="tl.ai.access:AccessToken#sessionKey" type-tables="PersonalAccessToken"/>
+				<delete-property name="tl.ai.access:AccessToken#permissions"/>
+				<delete-property name="tl.ai.access:AccessToken#sessionKey"/>
 				<drop-column table="PersonalAccessToken" column="permissions"/>
 				<drop-column table="PersonalAccessToken" column="sessionKey"/>
 			</processors>

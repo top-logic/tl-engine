@@ -29,6 +29,7 @@ import com.top_logic.ai.core.tools.authoring.messages.OperationResult;
 import com.top_logic.ai.core.tools.authoring.messages.SkillDetail;
 import com.top_logic.ai.core.tools.authoring.messages.SkillListResult;
 import com.top_logic.ai.core.tools.authoring.messages.SkillSummary;
+import com.top_logic.ai.core.tools.script.QueryLanguage;
 import com.top_logic.ai.core.tools.util.DataClassSerializer;
 
 /**
@@ -49,6 +50,13 @@ public class FrameworkWiringTool {
 	public interface Config extends PolymorphicConfiguration<FrameworkWiringTool> {
 		// no additional properties
 	}
+
+	/**
+	 * What a model is told about the text of a definition, which it reads to write one of its own:
+	 * the text is delivered as it is stored, see {@link QueryLanguage#expand(String)}.
+	 */
+	private static final String KEEP_PLACEHOLDERS =
+		"A name in << >> stands for a text that is filled in at use: keep it in a copy.";
 
 	private final Consumer<Consumer<TopLogicAgentDefinitions.Config<?>>> _wireThenPersist;
 
@@ -95,7 +103,8 @@ public class FrameworkWiringTool {
 	/**
 	 * Gets a framework agent's tools, skills, and delegations.
 	 */
-	@ToolMethod(description = "Get a framework agent's tools, skills, and delegations",
+	@ToolMethod(description = "Get a framework agent's system prompt, tools, skills, and delegations. "
+		+ KEEP_PLACEHOLDERS,
 		mode = ToolMode.READ, group = ToolGroups.AGENT_META)
 	public String getFrameworkAgent(@P("Framework agent name") String agentName) {
 		AgentDetail detail = AgentDetail.create();
@@ -135,7 +144,10 @@ public class FrameworkWiringTool {
 	/**
 	 * Gets a framework skill's tools.
 	 */
-	@ToolMethod(description = "Get a framework skill's content and tools. notOffered says why no agent offers it at present", mode = ToolMode.READ, group = ToolGroups.AGENT_META)
+	@ToolMethod(
+		description = "Get a framework skill's content and tools. notOffered says why no agent offers it at present. "
+			+ KEEP_PLACEHOLDERS,
+		mode = ToolMode.READ, group = ToolGroups.AGENT_META)
 	public String getFrameworkSkill(@P("Framework skill name") String skillName) {
 		SkillDetail detail = SkillDetail.create();
 		detail.setName(skillName);

@@ -5,11 +5,8 @@
  */
 package com.top_logic.element.meta.kbbased.storage;
 
-import java.util.Collections;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
-import java.util.function.BiConsumer;
 
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.CollectionUtil;
@@ -23,9 +20,9 @@ import com.top_logic.dob.ex.NoSuchAttributeException;
 import com.top_logic.dob.meta.MOReference;
 import com.top_logic.dob.meta.MOStructure;
 import com.top_logic.element.config.annotation.TLStorage;
+import com.top_logic.element.meta.AssociationStorageDescriptor;
 import com.top_logic.element.meta.AttributeException;
 import com.top_logic.element.meta.AttributeOperations;
-import com.top_logic.element.meta.ChangeLocator;
 import com.top_logic.element.meta.ReferenceStorage;
 import com.top_logic.element.meta.SeparateTableStorage;
 import com.top_logic.element.meta.kbbased.AttributeUtil;
@@ -37,7 +34,6 @@ import com.top_logic.knowledge.wrap.AbstractWrapper;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLReference;
 import com.top_logic.model.TLStructuredTypePart;
-import com.top_logic.model.annotate.util.TLAnnotations;
 import com.top_logic.model.composite.CompositeStorage;
 import com.top_logic.model.composite.ContainerStorage;
 import com.top_logic.model.composite.MonomorphicContainerColumn;
@@ -61,7 +57,7 @@ import com.top_logic.util.error.TopLogicException;
 @InApp(classifiers = TLStorage.REFERENCE_CLASSIFIER)
 @Label("Storage in the target table")
 public class ReverseForeignKeyStorage<C extends ReverseForeignKeyStorage.Config<?>> extends TLItemStorage<C>
-		implements ReferenceStorage, CompositeStorage {
+		implements ReferenceStorage, CompositeStorage, SeparateTableStorage {
 
 	/**
 	 * {@link ReverseForeignKeyStorage} configuration options.
@@ -75,6 +71,8 @@ public class ReverseForeignKeyStorage<C extends ReverseForeignKeyStorage.Config<
 	}
 
 	private AssociationSetQuery<TLObject> _outgoingQuery;
+
+	private StoreInTargetDescriptor _descriptor;
 
 	/**
 	 * Creates a {@link ReverseForeignKeyStorage} from configuration.
@@ -92,15 +90,11 @@ public class ReverseForeignKeyStorage<C extends ReverseForeignKeyStorage.Config<
 	@Override
 	public void init(TLStructuredTypePart attribute) {
 		super.init(attribute);
-		String table = TLAnnotations.getTable(attribute.getType());
-		Map<String, KnowledgeItem> filter;
-		if (getConfig().getReferenceColumn() != null) {
-			filter = Collections.singletonMap(getConfig().getReferenceColumn(), attribute.getDefinition().tHandle());
-		} else {
-			filter = Collections.emptyMap();
-		}
-		_outgoingQuery = AssociationQuery.createQuery(attribute.getName() + " in target", TLObject.class, table,
-			getConfig().getContainerColumn(), filter);
+		_outgoingQuery = AssociationQuery.createQuery(attribute.getName() + " in target", TLObject.class,
+			InlineCollectionStorage.targetTable(getConfig(), attribute), getConfig().getContainerColumn(),
+			InlineCollectionStorage.targetFilter(getConfig(), attribute));
+		_descriptor = new StoreInTargetDescriptor(getTable(), getConfig(), attribute);
+		InlineCollectionStorage.checkTargetKeyAttributes(getConfig(), attribute, _descriptor);
 	}
 
 	private KnowledgeItem attributeDefinition(TLStructuredTypePart attribute) {
@@ -240,19 +234,12 @@ public class ReverseForeignKeyStorage<C extends ReverseForeignKeyStorage.Config<
 	}
 
 	/**
-	 * Registers a locator for the target table: A changed container column of a target row
-	 * changes the value of the old and the new container.
+	 * The descriptor for the target table: A changed container column of a target row changes the
+	 * value of the old and the new container.
 	 */
 	@Override
-	public void addChangeLocators(TLStructuredTypePart attribute,
-			BiConsumer<? super MetaObject, ? super ChangeLocator> locators) {
-		SeparateTableStorage.addChangeLocators(attribute,
-			List.of(new StoreInTargetDescriptor(getTable(), getConfig(), attribute)), locators);
-	}
-
-	@Override
-	public boolean canDetectValueChanges() {
-		return true;
+	public List<? extends AssociationStorageDescriptor> getStorageDescriptors() {
+		return List.of(_descriptor);
 	}
 
 	@Override

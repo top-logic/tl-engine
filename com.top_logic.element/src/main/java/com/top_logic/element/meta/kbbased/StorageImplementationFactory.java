@@ -25,14 +25,21 @@ import com.top_logic.element.meta.AttributeOperations;
 import com.top_logic.element.meta.StorageImplementation;
 import com.top_logic.element.meta.kbbased.storage.BinaryCollectionStorage;
 import com.top_logic.element.meta.kbbased.storage.DocumentStorage;
+import com.top_logic.element.meta.kbbased.storage.ForeignKeyStorage;
 import com.top_logic.element.meta.kbbased.storage.ImageGalleryStorage;
+import com.top_logic.element.meta.kbbased.storage.InlineCollectionStorage.StoreInTargetConfig;
+import com.top_logic.element.meta.kbbased.storage.InlineListStorage;
+import com.top_logic.element.meta.kbbased.storage.InlineSetStorage;
 import com.top_logic.element.meta.kbbased.storage.ListStorage;
 import com.top_logic.element.meta.kbbased.storage.PrimitiveStorage;
+import com.top_logic.element.meta.kbbased.storage.ReverseForeignKeyStorage;
 import com.top_logic.element.meta.kbbased.storage.ReverseStorage;
 import com.top_logic.element.meta.kbbased.storage.SetStorage;
 import com.top_logic.element.meta.kbbased.storage.SingletonLinkStorage;
 import com.top_logic.element.model.imagegallery.GalleryImage;
 import com.top_logic.knowledge.objects.KnowledgeItem;
+import com.top_logic.knowledge.service.xml.annotation.InlineReferences;
+import com.top_logic.knowledge.service.xml.annotation.InlineReferences.InlineReference;
 import com.top_logic.knowledge.wrap.Document;
 import com.top_logic.model.ModelKind;
 import com.top_logic.model.TLAssociationEnd;
@@ -87,7 +94,10 @@ public class StorageImplementationFactory extends AnnotationsBasedCacheValueFact
 					// Back reference.
 					config = ReverseStorage.defaultConfig();
 				} else {
-					config = defaultReferenceStorage(model, unversionedStorage(model));
+					config = inlineReferenceStorage(model);
+					if (config == null) {
+						config = defaultReferenceStorage(model, unversionedStorage(model));
+					}
 				}
 				return SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY.getInstance(config);
 			}
@@ -184,6 +194,55 @@ public class StorageImplementationFactory extends AnnotationsBasedCacheValueFact
 			return TypedConfiguration.newConfigItem(DocumentStorage.Config.class);
 		}
 		return SingletonLinkStorage.singletonLinkConfig(composite, historyType, deletionPolicy, unversioned);
+	}
+
+	/**
+	 * The configuration of the storage in the {@link InlineReferences columns of a table}, if the
+	 * tables store the values of the given reference.
+	 *
+	 * @return <code>null</code>, if the reference is stored in a link table.
+	 */
+	private static PolymorphicConfiguration<? extends StorageImplementation> inlineReferenceStorage(
+			TLReference reference) {
+		if (reference.tTransient()) {
+			return null;
+		}
+		String name = TLModelUtil.qualifiedName(reference);
+		for (MetaObject table : reference.tKnowledgeBase().getMORepository().getMetaObjects()) {
+			for (InlineReference columns : InlineReferences.of(table)) {
+				if (columns.getName().equals(name)) {
+					return inlineReferenceStorage(reference, table.getName(), columns);
+				}
+			}
+		}
+		return null;
+	}
+
+	private static PolymorphicConfiguration<? extends StorageImplementation> inlineReferenceStorage(
+			TLReference reference, String table, InlineReference columns) {
+		if (!InlineReference.isStoredInTarget(columns)) {
+			ForeignKeyStorage.Config<?> result = TypedConfiguration.newConfigItem(ForeignKeyStorage.Config.class);
+			result.setStorageAttribute(columns.getColumn());
+			return result;
+		}
+		if (!reference.isMultiple()) {
+			return storeInTarget(ReverseForeignKeyStorage.Config.class, table, columns);
+		}
+		if (!reference.isOrdered()) {
+			return storeInTarget(InlineSetStorage.Config.class, table, columns);
+		}
+		InlineListStorage.Config<?> result = storeInTarget(InlineListStorage.Config.class, table, columns);
+		result.setOrderColumn(columns.getOrderColumn());
+		return result;
+	}
+
+	private static <C extends StoreInTargetConfig> C storeInTarget(Class<C> storage, String table,
+			InlineReference columns) {
+		C result = TypedConfiguration.newConfigItem(storage);
+		result.setTargetTable(table);
+		result.setContainerColumn(columns.getColumn());
+		result.setReferenceColumn(columns.getReferenceColumn());
+		return result;
 	}
 
 	/**

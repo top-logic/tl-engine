@@ -92,6 +92,15 @@ import com.top_logic.util.error.TopLogicException;
 @FrameworkInternal
 public class ExprFactory {
 
+	/**
+	 * Name of the variable that holds the value of a <code>switch</code> with a value. No variable of
+	 * a script can have this name.
+	 */
+	public static final String SWITCH_VALUE = "<synthetic>";
+
+	/** Name of the function that a case of a <code>switch</code> is expressed with. */
+	public static final String SWITCH_CASE = "ifElse";
+
 	private SearchExpressionParser _parser;
 
 	/**
@@ -839,8 +848,6 @@ public class ExprFactory {
 		 * Creates the resulting expression.
 		 */
 		public Expr toExpr() {
-			String var = "<synthetic>";
-
 			Expr result = _defaultResult == null ? nullLiteral() : _defaultResult;
 
 			for (int n = _cases.size() - 1; n >= 0; n--) {
@@ -850,18 +857,18 @@ public class ExprFactory {
 				if (_value == null) {
 					test = current.getTest();
 				} else {
-					test = eq(internalVar(var), current.getTest());
+					test = eq(internalVar(SWITCH_VALUE), current.getTest());
 				}
 				args.add(arg(test));
 				args.add(arg(current.getResult()));
 				args.add(arg(result));
-				result = method("ifElse", args);
+				result = method(SWITCH_CASE, args);
 			}
 
 			if (_value == null) {
 				return result;
 			} else {
-				Expr lambda = lambda(var, result);
+				Expr lambda = lambda(SWITCH_VALUE, result);
 				return apply(lambda, _value);
 			}
 		}

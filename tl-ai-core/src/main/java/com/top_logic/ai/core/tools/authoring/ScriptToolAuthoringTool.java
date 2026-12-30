@@ -60,8 +60,8 @@ public class ScriptToolAuthoringTool {
 
 	/** How the model is told what the {@code commitMessage} argument of a script tool is. */
 	private static final String COMMIT_MESSAGE_DESCRIPTION = "TL-Script saying what a call changed, for the"
-		+ " revision log; parameters are bound as $name like in the body (e.g. \"Contact \" + $name +"
-		+ " \" created\"). Without it, a call is logged with the tool's label.";
+		+ " revision log; parameters are `$name` like in the body (``\"Contact \" + $name +"
+		+ " \" created\"``). Without it, a call is logged with the tool's label.";
 
 	/** How the model is told what the {@code confirmEveryCall} argument of a script tool is. */
 	private static final String CONFIRM_EVERY_CALL_DESCRIPTION = "Whether the user confirms every single call,"
@@ -124,7 +124,7 @@ public class ScriptToolAuthoringTool {
 			@P("Description telling the model when and how to call the tool") String description,
 			@P(value = ScriptToolStore.ParamSpec.SCHEMA_DESCRIPTION,
 				required = false) List<ScriptToolStore.ParamSpec> parameters,
-			@P("TL-Script body; parameters are bound as $name (e.g. \"Hello \" + $name)") String implementation,
+			@P("TL-Script body; parameters are `$name` (``\"Hello \" + $name``)") String implementation,
 			@P(value = "Tool mode: READ (only reads data, no side effects), USER_SCOPED (reads user-specific state), DATA_WRITE (modifies data, default), STRUCTURAL (changes system config, requires approval), EXTERNAL (calls a system outside this application, requires approval)",
 				required = false) String mode,
 			@P(value = "Whether the tool may run in parallel with other concurrency-safe tools (default true)",

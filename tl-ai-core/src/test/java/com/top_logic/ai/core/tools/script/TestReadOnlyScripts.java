@@ -227,16 +227,14 @@ public class TestReadOnlyScripts extends BasicTestCase {
 		assertContains(QueryLanguage.READING, other);
 	}
 
-	/** The change skill gets the whole verified sheet where its content asks for it. */
-	public void testTheSheetReplacesItsPlaceholder() {
-		String content = "<cheat_sheet>\n" + QueryLanguage.PLACEHOLDER + "\n</cheat_sheet>";
-
-		String expanded = QueryLanguage.expand(content);
-
-		assertContains("all(`m:T`)", expanded);
-		assertContains("Writing (changeData only):", expanded);
-		assertFalse(expanded.contains(QueryLanguage.PLACEHOLDER));
+	/** A text gets the whole sheet, or the rules alone, where it asks for them. */
+	public void testTheSharedTextsReplaceTheirPlaceholders() {
+		assertEquals("<sheet>\n" + QueryLanguage.CHEAT_SHEET.strip() + "\n</sheet>",
+			QueryLanguage.expand("<sheet>\n" + QueryLanguage.CHEAT_SHEET_PLACEHOLDER + "\n</sheet>"));
+		assertEquals("<rules>\n" + QueryLanguage.RULES.strip() + "\n</rules>",
+			QueryLanguage.expand("<rules>\n" + QueryLanguage.RULES_PLACEHOLDER + "\n</rules>"));
 		assertEquals("no placeholder", QueryLanguage.expand("no placeholder"));
+		assertNull(QueryLanguage.expand(null));
 	}
 
 	private static void assertNotReadOnly(String script) {

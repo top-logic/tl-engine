@@ -178,6 +178,9 @@
 							<property key="diff">
 								<string value="Diff"/>
 							</property>
+							<property key="tlscript">
+								<string value="TL-Script"/>
+							</property>
 						</struct>
 					</property>
 					<property key="templates_replaceContent">

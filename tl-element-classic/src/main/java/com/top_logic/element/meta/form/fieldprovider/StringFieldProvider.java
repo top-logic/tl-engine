@@ -12,9 +12,11 @@ import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.format.IdentityFormat;
 import com.top_logic.element.meta.AttributeOperations;
+import com.top_logic.element.meta.SimpleEditContext;
 import com.top_logic.element.meta.form.AbstractFieldProvider;
 import com.top_logic.element.meta.form.EditContext;
 import com.top_logic.element.meta.form.FieldProvider;
+import com.top_logic.element.meta.form.constraint.ColumnSizeCheck;
 import com.top_logic.element.meta.kbbased.filtergen.Generator;
 import com.top_logic.layout.LabelProvider;
 import com.top_logic.layout.form.Constraint;
@@ -104,7 +106,7 @@ public class StringFieldProvider extends AbstractFieldProvider {
 			if (isMandatory) {
 				minLength = Math.max(minLength, 1);
 			}
-			int maxLength = AttributeOperations.getUpperBound(size);
+			int maxLength = Math.min(AttributeOperations.getUpperBound(size), columnSize(editContext));
 			constraint = createLengthConstraint(minLength, maxLength);
 		} else {
 			constraint = null;
@@ -125,6 +127,12 @@ public class StringFieldProvider extends AbstractFieldProvider {
 			return FormFactory.newStringField(fieldName, StringField.EMPTY_STRING_VALUE, isMandatory, isDisabled,
 				constraint);
 		}
+	}
+
+	private static int columnSize(EditContext editContext) {
+		return editContext instanceof SimpleEditContext context
+			? ColumnSizeCheck.getMaxLength(context.getType(), context.getAttribute())
+			: Integer.MAX_VALUE;
 	}
 
 	/**

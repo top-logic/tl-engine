@@ -123,6 +123,7 @@ public class SchemaExtraction {
 		String metaDataTableName = sqlDialect.tablePattern(tableName);
 		try (ResultSet columns =
 			metaData.getColumns(sourceCatalog, sourceSchema, metaDataTableName, "%")) {
+			int TABLE_NAME = 3;
 			int COLUMN_NAME = 4;
 			int DATA_TYPE = 5;
 			int TYPE_NAME = 6;
@@ -133,6 +134,10 @@ public class SchemaExtraction {
 			int CHAR_OCTET_LENGTH = 16;
 			
 			while (columns.next()) {
+				// Note: The table name argument is a pattern in which '_' matches any character.
+				if (!metaDataTableName.equalsIgnoreCase(columns.getString(TABLE_NAME))) {
+					continue;
+				}
 				String columnName = columns.getString(COLUMN_NAME);
 				String comment = columns.getString(REMARKS);
 				
@@ -213,8 +218,11 @@ public class SchemaExtraction {
 			table.setPrimaryKey(primaryKey);
 		}
 		
+		boolean primaryKeyIndexSkipped = false;
+		// Note: Requesting exact statistics lets some databases (e.g. Oracle) analyze the whole table,
+		// but only the definitions of the indexes are used.
 		try (ResultSet indexInfo = metaData.getIndexInfo(sourceCatalog, sourceSchema, metaDataTableName, /* unique */ false,
-			/* approximate */ false)) {
+			/* approximate */ true)) {
 			Object currentIndexName = NONE;
 			DBIndex currentIndex = null;
 			while (indexInfo.next()) {
@@ -235,6 +243,7 @@ public class SchemaExtraction {
 				
 				// Skip primary key.
 				if (StringServices.equals(indexName, pkName)) {
+					primaryKeyIndexSkipped = true;
 					continue;
 				}
 				
@@ -257,6 +266,9 @@ public class SchemaExtraction {
 				}
 				currentIndex.getColumnRefs().add(ref(column));
 			}
+		}
+		if (!primaryKeyIndexSkipped) {
+			removePrimaryKeyIndex(table);
 		}
 		
 		// TODO: Import foreign keys.
@@ -282,5 +294,26 @@ public class SchemaExtraction {
 		schema.getTables().add(table);
 		
 		return table;
+	}
+
+	/**
+	 * Removes the index that implements the primary key of the given table from its indexes.
+	 * 
+	 * <p>
+	 * Some databases (e.g. H2) name this index differently than the constraint. Dropping it like
+	 * another index would drop the primary key.
+	 * </p>
+	 */
+	private static void removePrimaryKeyIndex(DBTable table) {
+		DBPrimary primaryKey = table.getPrimaryKey();
+		if (primaryKey == null) {
+			return;
+		}
+		for (DBIndex index : table.getIndices()) {
+			if (index.isUnique() && index.getColumns().equals(primaryKey.getColumns())) {
+				table.getIndices().remove(index);
+				return;
+			}
+		}
 	}
 }

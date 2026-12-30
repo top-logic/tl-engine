@@ -79,11 +79,9 @@
 <p>The name of the property must be specified fully qualified. The same syntax can be used in the annotations as in the model files.</p>
 <h2>Deleting a property</h2>
 <p>If a <code class="hljs inlineCode">TLProperty</code> is to be deleted, this can be done with <code class="hljs inlineCode">&lt;delete-property .../&gt;</code>, e.g.:</p>
-<pre><code>&lt;delete-property name="test.module:TestType#prop1"
-	type-tables="MyTable1, MyTable2,..."
-/&gt;</code></pre>
+<pre><code>&lt;delete-property name="test.module:TestType#prop1"/&gt;</code></pre>
 <p>The name of the property must be specified fully qualified.</p>
-<p><code class="hljs inlineCode">type-tables</code> are the tables in which the type <code class="hljs inlineCode">test.module:TestType</code> and its specializations store their data. If these tables are specified, the Flex data belonging to these tables and the attribute <code class="hljs inlineCode">prop1</code> are also deleted. <strong>Attention:</strong> It must be ensured that there is no other type with an attribute of the same name that stores in one of the specified tables.</p>
+<p>The values of all objects of the type <code class="hljs inlineCode">test.module:TestType</code> and its specializations are deleted in all revisions. An attribute of the same name in another type keeps its values. A column derived from the model is dropped, if no other property uses it. A column declared in the table definition stays, it is removed with <code class="hljs inlineCode">&lt;drop-column .../&gt;</code>.</p>
 <h2>Adding a reference to a subject object type</h2>
 <p>If a <code class="hljs inlineCode">TLReference</code>, i.e. the reference to a subject object type is to be created, this can be done <code class="hljs inlineCode">&lt;create-reference ... /&gt;</code>, e.g.:</p>
 <pre><code>&lt;create-reference name="test.module:TestType#ref1"

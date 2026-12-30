@@ -90,11 +90,13 @@ its properties and an example from this application.
   element: your tool call would end at the text `</function>`.
 - Root `<view>` with `<channels>` and one content element. Channels connect elements: a table writes
   `selection="selectedX"`, a form reads `input="selectedX"`. Declare every channel you name.
-- `rows` is TL-Script: `all(`module:Type`)`, filtered with `.filter(x -> $x.get(`module:Type#attr`) == ...)`.
+- `rows` is TL-Script: ``all(`module:Type`)``, filtered ``all(`module:Type`).filter(x -> $x.get(`module:Type#attr`) == 5)``.
   Model references are backquoted: `module:Type`, `module:Type#attribute`, `module:Enum#VALUE`.
 - A dialog view has a `<window width="640px">` with a `<title>` as its content.
-- A composition part is never a `<field>`: a single part gets its own `<form>` over a
-  `<derived-channel name="plan" inputs="thing"><expr>$thing.get(`module:Type#plan`)</expr></derived-channel>`.
+- A composition part is never a `<field>`: a single part gets its own `<form>` over a derived channel:
+  ```xml
+  <derived-channel name="plan" inputs="thing"><expr>$thing.get(`module:Type#plan`)</expr></derived-channel>
+  ```
 - A script of the view has no lambda header (`x -> ...` at its top is an error): it reads its values as
   variables. A derived channel and a command read their `inputs` by channel name, renamed with `as`
   (`inputs="selectedThing as thing"` gives `$thing`); a column `<value>` reads its row as `$row`.

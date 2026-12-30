@@ -87,6 +87,9 @@ public interface DropOperationConfig extends InputExecutabilityConfig, ConfigPar
 	/** Configuration name for {@link #getAs()}. */
 	String AS = "as";
 
+	/** Configuration name for {@link #getPathsAs()}. */
+	String PATHS_AS = "paths-as";
+
 	/** Configuration name for {@link #getTargetAs()}. */
 	String TARGET_AS = "target-as";
 
@@ -115,6 +118,23 @@ public interface DropOperationConfig extends InputExecutabilityConfig, ConfigPar
 	@Name(AS)
 	@Nullable
 	String getAs();
+
+	/**
+	 * The name of the argument holding the paths of what is dropped in the tree it is dragged from.
+	 *
+	 * <p>
+	 * Without a name, the argument is called {@value DropArguments#PATHS}. It holds a list for each
+	 * dropped object, in the same order as the objects: the objects from the topmost displayed node
+	 * down to the dropped object, which tells the places of an object displayed at several places of
+	 * the tree apart. A root that the tree hides is not part of a path. The path of an object dragged
+	 * from an element that displays no tree, such as a table or a data grid, consists of that object
+	 * only, and so does the path of a file dragged from outside the browser. While files are dragged,
+	 * they are unknown and the argument is an empty list.
+	 * </p>
+	 */
+	@Name(PATHS_AS)
+	@Nullable
+	String getPathsAs();
 
 	/**
 	 * The name of the argument holding the item the drop is made onto.
@@ -315,17 +335,18 @@ public interface DropOperationConfig extends InputExecutabilityConfig, ConfigPar
 	 *
 	 * <p>
 	 * Uses the arguments of the drop as variables, without declaring them: what is dropped (see
-	 * {@link #getAs()}) and the objects the drop refers to,
-	 * which depend on what the drop is made on. A drop on the element as a whole or onto a single
-	 * item has the target ({@value DropArguments#TARGET}, see {@link #getTargetAs()}), which is the
-	 * item dropped onto, or {@code null} for a drop on the element as a whole; an insertion into a
-	 * list has the item something is inserted before ({@value DropArguments#BEFORE}, see
-	 * {@link #getBeforeAs()}), which is {@code null} for an insertion at the end; an insertion into
-	 * a tree has in addition the object something is inserted under ({@value DropArguments#PARENT},
-	 * see {@link #getParentAs()}). A drop onto a cell of a grid has instead of a target the column
-	 * value ({@value DropArguments#COLUMN}, see {@link #getColumnAs()}) and the row value
-	 * ({@value DropArguments#ROW}, see {@link #getRowAs()}) of the cell. A drop on the element as a
-	 * whole, onto a single item or onto a cell has in addition the coordinates of the point it is made at ({@value DropArguments#X} and
+	 * {@link #getAs()}), its paths in the tree it is dragged from ({@value DropArguments#PATHS}, see
+	 * {@link #getPathsAs()}) and the objects the drop refers to, which depend on what the drop is
+	 * made on. A drop on the element as a whole or onto a single item has the target
+	 * ({@value DropArguments#TARGET}, see {@link #getTargetAs()}), which is the item dropped onto, or
+	 * {@code null} for a drop on the element as a whole; an insertion into a list has the item
+	 * something is inserted before ({@value DropArguments#BEFORE}, see {@link #getBeforeAs()}), which
+	 * is {@code null} for an insertion at the end; an insertion into a tree has in addition the object
+	 * something is inserted under ({@value DropArguments#PARENT}, see {@link #getParentAs()}). A drop
+	 * onto a cell of a grid has instead of a target the column value ({@value DropArguments#COLUMN},
+	 * see {@link #getColumnAs()}) and the row value ({@value DropArguments#ROW}, see
+	 * {@link #getRowAs()}) of the cell. A drop on the element as a whole, onto a single item or onto a
+	 * cell has in addition the coordinates of the point it is made at ({@value DropArguments#X} and
 	 * {@value DropArguments#Y}, see {@link #getXAs()} and {@link #getYAs()}), which are {@code null}
 	 * where the element reports no point. A drop with an {@link #getInput() input} has in addition
 	 * the value of the input channel, under the name of the input.
@@ -346,8 +367,8 @@ public interface DropOperationConfig extends InputExecutabilityConfig, ConfigPar
 	 *
 	 * <p>
 	 * The actions run with the arguments of the drop: what is dropped as main argument (see
-	 * {@link #getAs()}) and the objects the drop refers to at its place, together with the value
-	 * of the {@link #getInput() input}, see {@link #getRefuseIf()}.
+	 * {@link #getAs()}), its paths (see {@link #getPathsAs()}) and the objects the drop refers to at
+	 * its place, together with the value of the {@link #getInput() input}, see {@link #getRefuseIf()}.
 	 * </p>
 	 */
 	@Name(ACTIONS)

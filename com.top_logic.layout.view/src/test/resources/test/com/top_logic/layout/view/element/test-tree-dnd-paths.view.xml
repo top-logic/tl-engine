@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<view>
+	<tree
+		children="if($node == 'root', ['a', 'b'], if($node == 'a' || $node == 'b', ['shared'], []))"
+		root="'root'"
+	>
+		<drag kind="item"/>
+		<drop
+			accept="item"
+			refuse-if="$paths[0][0] == $target"
+			target="node"
+		>
+			<execute-script function="$paths.map(path -> $path.reverse())">
+				<with-result as="upwards">
+					<action class="test.com.top_logic.layout.view.command.ArgumentsProbe"/>
+				</with-result>
+			</execute-script>
+		</drop>
+	</tree>
+</view>

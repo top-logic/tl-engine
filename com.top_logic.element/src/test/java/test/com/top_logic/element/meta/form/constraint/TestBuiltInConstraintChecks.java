@@ -9,7 +9,11 @@ import java.util.Collections;
 
 import junit.framework.TestCase;
 
+import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.config.misc.TypedConfigUtil;
+import com.top_logic.element.meta.form.constraint.GreaterThanConstraint;
 import com.top_logic.element.meta.form.constraint.MandatoryConstraintCheck;
+import com.top_logic.element.meta.form.constraint.NumberPatternConstraint;
 import com.top_logic.element.meta.form.constraint.RangeConstraintCheck;
 import com.top_logic.element.meta.form.constraint.SizeConstraintCheck;
 
@@ -81,5 +85,28 @@ public class TestBuiltInConstraintChecks extends TestCase {
 		RangeConstraintCheck check = new RangeConstraintCheck(null, 100.0);
 		assertNull(check.checkValue(-1000.0));
 		assertNotNull(check.checkValue(101.0));
+	}
+
+	public void testGreaterThan() {
+		GreaterThanConstraint.Config<?> config = TypedConfiguration.newConfigItem(GreaterThanConstraint.Config.class);
+		GreaterThanConstraint check = TypedConfigUtil.createInstance(config);
+		assertNotNull(check.checkValue(-1.0));
+		assertNotNull(check.checkValue(0.0));
+		assertNotNull(check.checkValue(0L));
+		assertNotNull(check.checkValue(Double.NaN));
+		assertNull(check.checkValue(0.0062));
+		assertNull(check.checkValue(null));
+	}
+
+	public void testNumberPattern() {
+		NumberPatternConstraint.Config<?> config =
+			TypedConfiguration.newConfigItem(NumberPatternConstraint.Config.class);
+		NumberPatternConstraint check = TypedConfigUtil.createInstance(config);
+		assertNotNull(check.checkValue("abc;;0.0.0"));
+		assertNotNull(check.checkValue("0.0.0"));
+		assertNotNull("No place for a digit.", check.checkValue("abc"));
+		assertNull(check.checkValue("#,##0.00"));
+		assertNull(check.checkValue("0.00 'EUR'"));
+		assertNull(check.checkValue(null));
 	}
 }

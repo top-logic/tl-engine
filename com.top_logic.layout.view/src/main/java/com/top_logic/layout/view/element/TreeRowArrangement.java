@@ -27,6 +27,7 @@ import com.top_logic.layout.view.form.RowSetTableControl;
 import com.top_logic.layout.view.form.TLObjectOverlay;
 import com.top_logic.layout.view.model.ChannelObjects;
 import com.top_logic.layout.view.model.ObservableTreeModel;
+import com.top_logic.layout.view.model.TreePlaces;
 import com.top_logic.layout.view.model.TreeSelectionBinding;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredType;
@@ -40,7 +41,8 @@ import com.top_logic.table.impl.TreeRowSource;
 
 /**
  * {@link RowArrangement} of a {@link RowSetTableControl} whose rows form a tree: the rows are the
- * nodes of a {@link RowTree}, keyed by the stored objects of their nodes.
+ * nodes of a {@link RowTree}, keyed by the {@link TreePlaces places} of their nodes in the tree.
+ * Several rows of the same object are edited through the same buffer.
  *
  * <p>
  * The edit session reads no rows when it starts. A row joins it when the table shows it: while the
@@ -64,7 +66,7 @@ import com.top_logic.table.impl.TreeRowSource;
  * While the session runs, the tree shows the edited state: the children of a node are computed in
  * a {@link TracingScope} over the {@link RowSetEditSession#overlays() overlays} of the form, so the
  * children function reads the buffers of the session - a new row inserted into the buffered
- * composition of its parent is a child, keyed by its new object -, and a row
+ * composition of its parent is a child -, and a row
  * {@link RowSetEditSession#isRemoved(TLObject) removed} in the session is no child. The attributes
  * each computation of a child list read are recorded; when a value is written into one of them
  * ({@link RowSetEditSession.Listener#onValueWritten(RowSetEditSession, TLObject, TLStructuredTypePart)}),
@@ -212,7 +214,7 @@ public class TreeRowArrangement implements RowArrangement {
 	 * which records what they read; they hold the same children, since nothing is edited yet. When
 	 * it ends, the child lists are computed from the stored objects again where the session changed
 	 * the tree: the new rows it added are stored or discarded, and the rows it removed are deleted
-	 * or back. A new row that was saved is then keyed by its stored object, which takes over its
+	 * or back. The row of a new object that was saved stays the row of its stored object, with its
 	 * expansion and its selection, see {@link #currentKey(Object)}.
 	 * </p>
 	 */
@@ -232,14 +234,23 @@ public class TreeRowArrangement implements RowArrangement {
 			session.addListener(_sessionListener);
 			_tree.setChildList(this::childrenOverBuffers);
 			_changedInSession = false;
-			_tree.reconcileAll();
+			_tree.reconcileAll(this::savedObject);
 		} else {
 			_tree.setChildList(null);
 			if (_changedInSession) {
 				_changedInSession = false;
-				_tree.reconcileAll();
+				_tree.reconcileAll(this::savedObject);
 			}
 		}
+	}
+
+	/**
+	 * The stored object of a new object that was saved with the {@link #_ended session} followed
+	 * before, any other object itself.
+	 */
+	private Object savedObject(Object object) {
+		TLObject saved = _ended != null && object instanceof TLObject newObject ? _ended.savedObject(newObject) : null;
+		return saved != null ? saved : object;
 	}
 
 	/**
@@ -322,7 +333,7 @@ public class TreeRowArrangement implements RowArrangement {
 	}
 
 	/**
-	 * Computes the children of the node of the given object again over the buffers of the running
+	 * Computes the children of the nodes of the given object again over the buffers of the running
 	 * session: the object whose composition received a new row, say.
 	 *
 	 * @param parent
@@ -333,22 +344,19 @@ public class TreeRowArrangement implements RowArrangement {
 		if (_followed == null) {
 			return;
 		}
-		DefaultTreeUINode node = _tree.findNode(storedObject(parent));
-		if (node != null) {
-			reconcile(List.of(node));
-		}
+		reconcile(_tree.findNodes(storedObject(parent)));
 	}
 
 	/**
 	 * The object the node of the given row is a child of: the business object of the parent node,
 	 * the {@link #rootObject() object the tree is built from} for a top-level row.
 	 *
-	 * @param row
-	 *        The object of a row, or a buffer of one.
-	 * @return The parent, {@code null} if the tree has no node of the given row.
+	 * @param rowKey
+	 *        The key of the row.
+	 * @return The parent, {@code null} if the tree has no such row.
 	 */
-	public Object parentObject(TLObject row) {
-		DefaultTreeUINode node = _tree.findNode(storedObject(row));
+	public Object parentObject(Object rowKey) {
+		DefaultTreeUINode node = _tree.places().node(rowKey);
 		if (node == null || node.getParent() == null) {
 			return null;
 		}
@@ -541,44 +549,60 @@ public class TreeRowArrangement implements RowArrangement {
 	 * {@inheritDoc}
 	 *
 	 * <p>
-	 * The rows above the row of the given object in the tree, from the top-level row down.
+	 * The rows above the given one in the tree, from the top-level row down.
 	 * </p>
 	 */
 	@Override
-	public Collection<?> ancestorKeys(TLObject row) {
-		DefaultTreeUINode node = _tree.findNode(storedObject(row));
-		if (node == null) {
-			return List.of();
-		}
-		List<Object> result = new ArrayList<>();
-		for (DefaultTreeUINode parent = node.getParent(); parent != null && parent.getParent() != null;
-				parent = parent.getParent()) {
-			result.add(0, parent.getBusinessObject());
-		}
-		return result;
+	public Collection<?> ancestorKeys(Object rowKey) {
+		DefaultTreeUINode node = _tree.places().node(rowKey);
+		return node == null ? List.of() : _tree.places().ancestorKeys(node);
 	}
 
 	@Override
-	public Object key(TLObject row) {
-		return storedObject(row);
+	public Collection<Object> keys(TLObject row) {
+		return _tree.places().keysOf(storedObject(row));
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>
+	 * Where the parent of the added row is displayed at several places, so is the added row. The one
+	 * at the place the user works at is the child of the given origin, or its sibling; without
+	 * origin, the top-level one.
+	 * </p>
+	 */
+	@Override
+	public Object addedKey(TLObject row, Object origin) {
+		TreePlaces places = _tree.places();
+		DefaultTreeUINode originNode = origin == null ? null : places.node(origin);
+		List<DefaultTreeUINode> nodes = _tree.findNodes(storedObject(row));
+		if (originNode != null) {
+			for (DefaultTreeUINode node : nodes) {
+				if (node.getParent() == originNode) {
+					return places.key(node);
+				}
+			}
+		}
+		for (DefaultTreeUINode node : nodes) {
+			DefaultTreeUINode parent = node.getParent();
+			if (originNode == null ? parent != null && parent.getParent() == null : parent == originNode.getParent()) {
+				return places.key(node);
+			}
+		}
+		return nodes.isEmpty() ? storedObject(row) : places.key(nodes.get(0));
 	}
 
 	@Override
 	public Object currentKey(Object object) {
-		Object key = storedObject(object);
-		if (_ended != null && key instanceof TLObject newObject) {
-			TLObject saved = _ended.savedObject(newObject);
-			if (saved != null) {
-				return saved;
-			}
-		}
-		return key;
+		// The key of a place names it across the builds of the table.
+		return savedObject(storedObject(object));
 	}
 
 	@Override
 	public TLObject row(Object key) {
 		RowSetEditSession session = _session;
-		if (!(key instanceof TLObject stored)) {
+		if (!(TreePlaces.object(key) instanceof TLObject stored)) {
 			return null;
 		}
 		if (session != null && session.isRunning()) {

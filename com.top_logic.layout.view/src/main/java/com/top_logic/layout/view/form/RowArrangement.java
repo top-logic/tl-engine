@@ -154,13 +154,13 @@ public interface RowArrangement {
 
 	/**
 	 * The {@link Row#key() keys} of the rows to expand, from the top down, so that the row of the
-	 * given row object is displayed.
+	 * row with the given key is displayed.
 	 *
 	 * <p>
 	 * Empty for rows that are no parts of other rows, as those of a flat table.
 	 * </p>
 	 */
-	default Collection<?> ancestorKeys(TLObject row) {
+	default Collection<?> ancestorKeys(Object rowKey) {
 		return List.of();
 	}
 
@@ -232,9 +232,23 @@ public interface RowArrangement {
 	void selectabilityChanged();
 
 	/**
-	 * The {@link Row#key() key} of the row displaying the given row object.
+	 * The {@link Row#key() keys} of the rows displaying the given row object: a tree may hold an
+	 * object at several places.
 	 */
-	Object key(TLObject row);
+	Collection<Object> keys(TLObject row);
+
+	/**
+	 * The {@link Row#key() key} of the row displaying a row object that was just added.
+	 *
+	 * @param row
+	 *        The added row object.
+	 * @param origin
+	 *        The key of the row the user added it from: the selected row, or the copied one;
+	 *        {@code null} for none. It decides between several rows displaying the added object.
+	 */
+	default Object addedKey(TLObject row, Object origin) {
+		return keys(row).iterator().next();
+	}
 
 	/**
 	 * The {@link Row#key() key} of the row standing for the given object in the source

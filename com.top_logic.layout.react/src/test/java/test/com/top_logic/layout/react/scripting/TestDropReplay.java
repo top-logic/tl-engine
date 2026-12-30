@@ -38,6 +38,8 @@ import com.top_logic.layout.react.control.datagrid.ReactDataGridControl.ColumnHe
 import com.top_logic.layout.react.control.datagrid.ReactDataGridControl.Row;
 import com.top_logic.layout.react.control.layout.ReactStackControl;
 import com.top_logic.layout.react.control.table.TableViewControl;
+import com.top_logic.layout.react.control.identity.ProjectionMode;
+import com.top_logic.layout.react.control.tree.ExpandNodeArguments;
 import com.top_logic.layout.react.control.tree.ReactTreeControl;
 import com.top_logic.layout.react.scripting.ScriptingAction;
 import com.top_logic.layout.react.scripting.ScriptingNodeView;
@@ -82,6 +84,9 @@ public class TestDropReplay extends TestCase {
 
 	private static final String LATER = "later";
 
+	/** An object the tree displays below each of its nodes. */
+	private static final String SHARED = "shared";
+
 	/** The number of {@link Screen}s built, to give each one other ids. */
 	private static int _screens;
 
@@ -120,6 +125,7 @@ public class TestDropReplay extends TestCase {
 			model.setRootVisible(false);
 			_tree = new ReactTreeControl(context, model, new DefaultMultiSelectionModel<>(SelectionModelOwner.NO_OWNER),
 				(ctx, node) -> new ReactTextControl(ctx, String.valueOf(node)));
+			_tree.setDragSource(ITEM, null);
 			_tree.setDropTarget(new DropOperations(AcceptedKinds.of(List.of(ITEM)), _ontoNode));
 
 			_grid = new ReactDataGridControl(context);
@@ -133,6 +139,24 @@ public class TestDropReplay extends TestCase {
 			// The window displays the screen.
 			context.getSSEQueue().setRootControl(_root);
 			_root.attach();
+		}
+
+		/** Opens both nodes of the tree, each displaying {@link TestDropReplay#SHARED} below it. */
+		void expandNodes() {
+			for (String node : List.of("n1", "n2")) {
+				_tree.executeCommand(ReactTreeControl.EXPAND_COMMAND,
+					Map.of(ExpandNodeArguments.NODE_ID, _tree.objectIdentities().idOf(node)));
+			}
+		}
+
+		/** The arguments of a drop of the displayed tree node at the given index. */
+		Map<String, Object> dropOfNode(int index, String targetKey) {
+			List<?> nodes = (List<?>) _tree.scriptingScalarState(ProjectionMode.AGENT).get(ReactTreeControl.NODES);
+			Map<String, Object> arguments = dropOf("r1", targetKey, DropZone.NONE);
+			arguments.put(DropArguments.SOURCE, _tree.getID());
+			arguments.put(DropArguments.KEYS,
+				List.of(((Map<?, ?>) nodes.get(index)).get(ScriptingModelKey.ID)));
+			return arguments;
 		}
 
 		/** Makes the grid one with rows: two rows of two cells, the card in the first one. */
@@ -195,6 +219,25 @@ public class TestDropReplay extends TestCase {
 		assertEquals(new DropLocation.Onto("n2"), event.location());
 		assertSame("The replayed drop names the table of the fresh session.", fresh._table, event.source());
 		assertEquals(ITEM, event.kind());
+	}
+
+	/**
+	 * A tree node dragged from the second place its object is displayed at is recorded by the keys of
+	 * the objects on its path, and replays in a fresh session with the path of that place.
+	 */
+	public void testPathOfADraggedNodeReplaysInAFreshSession() {
+		Screen recording = new Screen(List.of("r1"));
+		recording.expandNodes();
+		DropArguments recorded = DropRecording.record(recording._root, recording._grid,
+			recording.dropOfNode(3, recording._grid.objectIdentities().idOf(DONE)));
+
+		Screen fresh = new Screen(List.of("r1"));
+		fresh.expandNodes();
+		assertNull("The replay applies the drop.", DropRecording.replay(fresh._root, recorded));
+
+		DropEvent event = fresh._ontoColumn.applied().get(0);
+		assertEquals(List.of(SHARED), event.objects());
+		assertEquals(List.of(List.of("n2", SHARED)), event.paths());
 	}
 
 	/**
@@ -289,10 +332,11 @@ public class TestDropReplay extends TestCase {
 	}
 
 	/**
-	 * The builder of the test tree: two nodes below the invisible root.
+	 * The builder of the test tree: two nodes below the invisible root, both holding {@link #SHARED}.
 	 */
 	private static TreeBuilder<DefaultTreeUINode> builder() {
-		Map<Object, List<Object>> children = Map.of(ROOT, List.of("n1", "n2"));
+		Map<Object, List<Object>> children = Map.of(ROOT, List.of("n1", "n2"),
+			"n1", List.of(SHARED), "n2", List.of(SHARED));
 		return new TreeBuilder<>() {
 			@Override
 			public DefaultTreeUINode createNode(AbstractMutableTLTreeModel<DefaultTreeUINode> model,

@@ -539,6 +539,27 @@ public class TestInputsFollowRights extends AbstractModelAccessTest {
 	}
 
 	/**
+	 * A row that the edit moves to another composition is not deleted: losing the right to delete it
+	 * does not bring it back.
+	 */
+	public void testMovedRowWithDeleteVetoed() {
+		TLObject moved = newPart(_project, OPEN_TASKS, TASK);
+		editProject();
+		RowSetTableControl table = table(OPEN_TASKS);
+		table.removeRow(table.session().findRow(moved));
+		_form.getOverlay().tUpdateByName(CLOSED_TASKS, List.of(moved));
+
+		renameAndNotify(moved, LOCKED_TASK);
+		assertEquals(List.of(), _messages.shown());
+		assertEquals(List.of(), table.session().currentRows());
+
+		_form.executeSave();
+		assertTrue(moved.tValid());
+		assertEquals(List.of(), _project.tValueByName(OPEN_TASKS));
+		assertEquals(List.of(moved), _project.tValueByName(CLOSED_TASKS));
+	}
+
+	/**
 	 * Linking and unlinking an object in the table of an ordinary reference neither creates nor
 	 * deletes it: a rule refusing the creation in the owner, or the deletion of the object, does not
 	 * apply.

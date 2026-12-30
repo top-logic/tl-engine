@@ -77,6 +77,20 @@ public interface Column<R, V> {
 	}
 
 	/**
+	 * Renders the cell content for the given data row of the table.
+	 *
+	 * <p>
+	 * The default implementation {@link #renderCell(Object) renders} the cell for the row object. A
+	 * column whose cells act on the row itself, not on its object, overrides this method: several
+	 * rows of a tree may display the same object, which only their {@link Row#key() keys} tell
+	 * apart.
+	 * </p>
+	 */
+	default CellContent renderRowCell(Row<R> row) {
+		return renderCell(row.data());
+	}
+
+	/**
 	 * Brings the display of a cell up to date after the rows or their objects changed, instead of
 	 * {@link #renderCell(Object) rendering} the cell again.
 	 *

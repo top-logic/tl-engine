@@ -151,8 +151,8 @@ public class TestFlowDiagramScript extends BasicTestCase {
 		assertInstanceof(drops.get(1), FlowFileDropConfig.class);
 		assertEquals(List.of(FlowDropTargetMode.NODE, FlowDropTargetMode.DIAGRAM, FlowDropTargetMode.NODE),
 			drops.stream().map(FlowDropOperationConfig::getTarget).toList());
-		assertEquals(List.of("file", "target", "x", "y"), ActionScopes.scopeAt(drops.get(1)).names());
-		assertEquals(List.of("file", "target", "x", "y"), ActionScopes.scopeAt(drops.get(2)).names());
+		assertEquals(List.of("file", "paths", "target", "x", "y"), ActionScopes.scopeAt(drops.get(1)).names());
+		assertEquals(List.of("file", "paths", "target", "x", "y"), ActionScopes.scopeAt(drops.get(2)).names());
 
 		DefaultInstantiationContext instantiation = new DefaultInstantiationContext(TestFlowDiagramScript.class);
 		assertNotNull(instantiation.getInstance(config));

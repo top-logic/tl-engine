@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<objects>
+	<!--
+		The parts of the tab "Paths" of the drag-and-drop demo: the motor is used in the drive unit of the
+		mixer, which is sealed, and in the pump; the bearing in the motor and in the stirring head.
+	-->
+	<object id="dnd-part-1"
+		type="demo.dnd:Part"
+	>
+		<attribute name="name"
+			value="Bearing"
+		/>
+	</object>
+	<object id="dnd-part-2"
+		type="demo.dnd:Part"
+	>
+		<attribute name="name"
+			value="Rotor"
+		/>
+	</object>
+	<object id="dnd-part-3"
+		type="demo.dnd:Part"
+	>
+		<attribute name="name"
+			value="Motor"
+		/>
+		<attribute name="parts">
+			<ref id="dnd-part-2"/>
+			<ref id="dnd-part-1"/>
+		</attribute>
+	</object>
+	<object id="dnd-part-4"
+		type="demo.dnd:Part"
+	>
+		<attribute name="name"
+			value="Gearbox"
+		/>
+	</object>
+	<object id="dnd-part-5"
+		type="demo.dnd:Part"
+	>
+		<attribute name="name"
+			value="Drive unit"
+		/>
+		<attribute name="sealed"
+			value="true"
+		/>
+		<attribute name="parts">
+			<ref id="dnd-part-3"/>
+			<ref id="dnd-part-4"/>
+		</attribute>
+	</object>
+	<object id="dnd-part-6"
+		type="demo.dnd:Part"
+	>
+		<attribute name="name"
+			value="Blade"
+		/>
+	</object>
+	<object id="dnd-part-7"
+		type="demo.dnd:Part"
+	>
+		<attribute name="name"
+			value="Stirring head"
+		/>
+		<attribute name="parts">
+			<ref id="dnd-part-6"/>
+			<ref id="dnd-part-1"/>
+		</attribute>
+	</object>
+	<object id="dnd-part-8"
+		type="demo.dnd:Part"
+	>
+		<attribute name="name"
+			value="Housing"
+		/>
+	</object>
+	<object id="dnd-part-9"
+		type="demo.dnd:Part"
+	>
+		<attribute name="name"
+			value="Mixer"
+		/>
+		<attribute name="parts">
+			<ref id="dnd-part-5"/>
+			<ref id="dnd-part-7"/>
+		</attribute>
+	</object>
+	<object id="dnd-part-10"
+		type="demo.dnd:Part"
+	>
+		<attribute name="name"
+			value="Pump"
+		/>
+		<attribute name="parts">
+			<ref id="dnd-part-3"/>
+			<ref id="dnd-part-8"/>
+		</attribute>
+	</object>
+</objects>

@@ -106,6 +106,43 @@ public class TestTransientObjectValidity extends AbstractDBKnowledgeBaseTest {
 	}
 
 	/**
+	 * An object moved to another container dies with that one, not with the one it was created in.
+	 */
+	public void testMovedDiesWithNewContainer() throws DataObjectException {
+		TLObject before = newPersistentObject();
+		TLObject after = newPersistentObject();
+		TransientTLObjectImpl element = (TransientTLObjectImpl) newTransient(before);
+		TLObject part = newTransient(element);
+
+		element.moveTo(after);
+		assertSame(after, element.tContainer());
+
+		delete(before);
+		assertTrue("The former container is deleted.", element.tValid());
+		assertTrue(part.tValid());
+
+		delete(after);
+		assertFalse("The container is deleted.", element.tValid());
+		assertFalse(part.tValid());
+	}
+
+	/**
+	 * An object cannot be moved into one of its own parts.
+	 */
+	public void testNotMovedIntoItself() {
+		TransientTLObjectImpl element = (TransientTLObjectImpl) newTransient(null);
+		TLObject part = newTransient(element);
+		for (TLObject container : List.of(element, part)) {
+			try {
+				element.moveTo(container);
+				fail("Must be refused.");
+			} catch (IllegalArgumentException expected) {
+				assertNull(element.tContainer());
+			}
+		}
+	}
+
+	/**
 	 * An object added to a composite reference has the referer as container.
 	 */
 	public void testContainerByCompositeAdd() {

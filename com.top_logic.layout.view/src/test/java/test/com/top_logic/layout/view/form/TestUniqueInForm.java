@@ -271,6 +271,102 @@ public class TestUniqueInForm extends AbstractModelAccessTest {
 		assertEquals(List.of("o", "i"), names(outer));
 	}
 
+	/**
+	 * A part moved out of a removed row is saved and keeps its value, while the parts that stay in the
+	 * row give theirs up.
+	 */
+	public void testPartMovedOutOfRemovedRow() {
+		TLObject moved;
+		TLObject inner;
+		TLObject outer;
+		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+			outer = rack("outer", slot("o", "o"));
+			moved = slot("i", "i");
+			inner = rack("inner", moved, slot("j", "j"));
+			outer.tUpdateByName(RACKS, List.of(inner));
+			tx.commit();
+		}
+		FormControl form = form(outer);
+		FormRows slots = new FormRows(form, new AttributeRowSetBinding(SLOTS));
+		RowSetProbe racks = new RowSetProbe(context(), form, RACKS);
+		slots.init();
+		racks.init();
+		assertTrue(form.enterEditMode());
+		TLObject first = add(slots, "i");
+		TLObject second = add(slots, "j");
+		assertFalse(valid(form, first));
+		assertFalse(valid(form, second));
+
+		TLObject innerRow = row(racks, inner);
+		innerRow.tUpdateByName(SLOTS, List.of());
+		List<TLObject> rows = new ArrayList<>(slots.session().currentRows());
+		rows.add(moved);
+		form.getOverlay().tUpdateByName(SLOTS, rows);
+		racks.removeRow(innerRow);
+		assertTrue("Deleted with the row.", valid(form, second));
+		assertConflict(slots, first, row(slots, moved));
+
+		first.tUpdateByName(NAME, "x");
+		assertConflict(slots);
+		form.executeSave();
+		assertFalse(inner.tValid());
+		assertEquals(outer, moved.tContainer());
+		assertEquals(List.of("o", "x", "j", "i"), names(outer));
+	}
+
+	/**
+	 * A value unique within the container is compared with the ones in the container the row is moved
+	 * to, whichever container changes first, until the move is taken back.
+	 */
+	public void testScopeOfMovedRow() {
+		TLObject moved;
+		TLObject inner;
+		TLObject outer;
+		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+			outer = rack("outer", slot("o", "same"));
+			moved = slot("i", "same");
+			inner = rack("inner", moved);
+			outer.tUpdateByName(RACKS, List.of(inner));
+			tx.commit();
+		}
+		for (boolean sourceFirst : new boolean[] { true, false }) {
+			FormControl form = form(outer);
+			FormRows slots = new FormRows(form, new AttributeRowSetBinding(SLOTS));
+			RowSetProbe racks = new RowSetProbe(context(), form, RACKS);
+			slots.init();
+			racks.init();
+			assertTrue(form.enterEditMode());
+			assertConflict(slots);
+			TLObject innerRow = row(racks, inner);
+			TLObject target = form.getOverlay();
+			List<TLObject> before = slots.session().currentRows();
+			List<TLObject> after = new ArrayList<>(before);
+			after.add(moved);
+
+			inOrder(sourceFirst, () -> innerRow.tUpdateByName(SLOTS, List.of()),
+				() -> target.tUpdateByName(SLOTS, after));
+			assertConflict(slots, before.get(0), row(slots, moved));
+
+			inOrder(sourceFirst, () -> innerRow.tUpdateByName(SLOTS, List.of(moved)),
+				() -> target.tUpdateByName(SLOTS, before));
+			assertConflict(slots);
+
+			// The container it leaves does not count any more.
+			TLObject added = add(slots, "new");
+			added.tUpdateByName(LABEL, "free");
+			target.tUpdateByName(SLOTS, List.of(added));
+			innerRow.tUpdateByName(SLOTS, List.of(moved, before.get(0)));
+			added.tUpdateByName(LABEL, "same");
+			assertTrue(valid(form, added));
+			form.executeCancel();
+		}
+	}
+
+	private static void inOrder(boolean keep, Runnable first, Runnable second) {
+		(keep ? first : second).run();
+		(keep ? second : first).run();
+	}
+
 	/** A row only taken out of a table keeps its object, and with it the value. */
 	public void testUnlinkedRowKeepsValue() {
 		for (RemoveMode mode : List.of(RemoveMode.UNLINK, RemoveMode.DELETE)) {

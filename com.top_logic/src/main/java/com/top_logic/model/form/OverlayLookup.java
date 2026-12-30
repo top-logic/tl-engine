@@ -5,7 +5,10 @@
  */
 package com.top_logic.model.form;
 
+import java.util.function.Function;
+
 import com.top_logic.model.TLObject;
+import com.top_logic.model.util.Pointer;
 
 /**
  * Lookup for form overlay objects. Replaces {@code FormContext} in constraint and tracing APIs.
@@ -56,5 +59,23 @@ public interface OverlayLookup {
 	 */
 	default boolean isDeleted(TLObject object) {
 		return false;
+	}
+
+	/**
+	 * The compositions that saving the edit puts objects into.
+	 *
+	 * <p>
+	 * An object moved in the edit still has its former {@link TLObject#tContainer() container} until
+	 * the edit is saved, and a new object the one it was created within.
+	 * </p>
+	 *
+	 * @return A function to be used as long as nothing is edited further. It gets a stored object, a
+	 *         new object, or an overlay standing for one of them, and returns the composition and the
+	 *         object (no overlay) holding it; {@code null} if the edit adds the given object to no
+	 *         composition: a stored object stays where it is, unless it is
+	 *         {@link #isDeleted(TLObject) deleted}.
+	 */
+	default Function<TLObject, Pointer> getPlaces() {
+		return object -> null;
 	}
 }

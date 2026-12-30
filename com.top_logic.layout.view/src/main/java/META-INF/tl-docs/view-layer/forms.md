@@ -466,6 +466,13 @@ an attribute that states neither unit nor format:
 </field>
 ```
 
+A format used at several places is declared once, in the `<formats>` of the `FormatterService`, and
+referred to by `<format><format-ref format-id="…"/></format>` - in a field, among the `<annotations>`
+of a table column and at an attribute alike. The view layer declares `ungrouped-integer`
+for a whole number that is no quantity, e.g. a sort order, and `all-decimals`: every decimal place the
+number has, for a value such as a conversion factor that two places would falsify. Neither has grouping,
+so that `0.0062` typed in a German number format is refused instead of being read as 62 (`views/admin/system/currencies.view.xml`).
+
 Demo: *Attributes* (`views/attributes.view.xml` in `com.top_logic.demo.react`) - the group
 *Numbers* of the form of the tab *Selector + Form* and of the edit dialog of the tab *Table*.
 
@@ -839,7 +846,7 @@ A `<form>` in edit mode checks the constraints of the model on the server: it cr
 - `mandatory="true"` of the attribute (`MandatoryConstraintCheck`),
 - `<size-constraint lower-bound upper-bound/>` (`SizeConstraintCheck`) and `<value-range min max/>` (`RangeConstraintCheck`),
 - `<value-count max/>` of a multi-valued attribute (`ValueCountConstraintCheck`), see [the maximum number of values](#the-maximum-number-of-values),
-- every `ConstraintCheck` of the attribute's `<constraints>` annotation, e.g. `<unique/>` or a `<constraint>` implemented by a script.
+- every `ConstraintCheck` of the attribute's `<constraints>` annotation, e.g. `<unique/>`, `<greater-than bound="0"/>` for a number that must exceed a bound, `<number-pattern/>` for a text that is a number format, or a `<constraint>` implemented by a script.
 
 ```xml
 <property name="sizedString"
@@ -872,9 +879,9 @@ A `<form>` in edit mode checks the constraints of the model on the server: it cr
 
 A check reads the values entered in the form, not the stored ones: it receives the form's overlay of the object, and an expression navigating to another object that the form also edits reads that object's entered values as well (`OverlayLookup`). Which attributes a check reads is recorded each time it runs, so a check depending on another field - a total compared with a limit, a code unique within a category - runs again when that field changes, including dependencies that only arise from the values currently entered.
 
-**A unique value among the rows of a form.** `<unique/>` compares the values as saving the form leaves them: the entered values of all objects the form edits - its object, the rows of its tables, new rows included, and the parts confirmed in a dialog of a row - and the stored values of all other objects. A value used twice is reported at both rows, and the message goes away at both when one of them is corrected or removed. Two rows may swap their values; a row the save deletes gives its value up, a row that is only unlinked keeps it. An unset value counts like any other, in the form as on commit: only one object may have it. With `additional-attributes`, the value is unique among the objects with the same values of these attributes; a scope given by the reference of a part to its container works for a new part as well. A part edited in a dialog that is closed has no row to show the message: the conflict is reported where the value was entered last.
+**A unique value among the rows of a form.** `<unique/>` compares the values as saving the form leaves them: the entered values of all objects the form edits - its object, the rows of its tables, new rows included, and the parts confirmed in a dialog of a row - and the stored values of all other objects. A value used twice is reported at both rows, and the message goes away at both when one of them is corrected or removed. Two rows may swap their values; a row the save deletes gives its value up, a row that is only unlinked keeps it. An unset value counts like any other, in the form as on commit: only one object may have it. With `additional-attributes`, the value is unique among the objects with the same values of these attributes; a scope given by the reference of a part to its container works for a new part as well, and for a part [moved](#reacting-to-a-field-change-value-listeners) to another container in the form, which counts in the new one. A part edited in a dialog that is closed has no row to show the message: the conflict is reported where the value was entered last.
 
-A `ConstraintCheck` of your own finds these objects through `TracingScope.current().getOverlays()`: `getOverlays()` lists the edited objects, `isDeleted(object)` tells whether the save deletes one. When a check fails and names the same attribute of another object as dependency (`traceDependencies(...)`), the checks of that object run as well, so that both show the error. A script searching with `all(...)` sees stored objects only.
+A `ConstraintCheck` of your own finds these objects through `TracingScope.current().getOverlays()`: `getOverlays()` lists the edited objects, `isDeleted(object)` tells whether the save deletes one, and `getPlaces()` which composition the save puts one into: an object moved out of a removed row is not deleted. When a check fails and names the same attribute of another object as dependency (`traceDependencies(...)`), the checks of that object run as well, so that both show the error. A script searching with `all(...)` sees stored objects only.
 
 **Errors and warnings.** A check is of type `error` (the default) or `warning`. All checks of an attribute run and their results are collected, except that a failed mandatory check skips the others (a length or a range of an empty value says nothing useful). The field displays its first error and all of its warnings. Model checks report at a field only once it is revealed - after its value was changed within the edit (by the user, or by a value listener reacting to an input), or after an attempt to save; the checks of a composition edited in rows (an `<attribute-table>`, an own presentation on `RowSetEditor`) report once a row was added or removed (`RowSetEditSession#addRow`, `#removeRows`) - so a create form does not open covered with "mandatory" errors, and a field that takes over a value stored by someone else does not report it; an input the field cannot parse (a number field holding text) is reported at once.
 
@@ -1577,6 +1584,8 @@ A listener may write a composition, e.g. take out the parts that no longer fit t
 ```
 
 The React demo shows it in "Views on the model", tab "Own presentation": removing a category of a product - in the form or in the edited row of the table - removes the feature of that category.
+
+A part the listener takes out of one composition and adds to another one of the same object is moved: the save stores the same part there and deletes nothing. In the React demo, "Views on the model", tab "In composition tables", two inputs of a travel plan move a trip between the trips and the alternative trips.
 
 A listener written in Java implements `AttributeValueListener` and receives the edited object as `TLFormObjectBase`. The annotation applies to the classic UI as well, where the listeners react to the change of the attribute's form field. The constraint test of the React demo (Demos, Constraint Test) clears the code of an object when its category changes, and the unit price of an item when the item is renamed.
 

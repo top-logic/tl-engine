@@ -1,7 +1,7 @@
 ---
 description: Die Ansicht „Aktivität“ im Bereich „KI“ der Verwaltung – was die Agenten gerade tun und getan haben – laufende und fehlgeschlagene Durchläufe, Sitzungen, auf eine Antwort wartende Fragen, Token und Kosten eines Zeitraums sowie das Abbrechen eines Durchlaufs.
 order: 55
-translated-from: dcace0feb9a4e077f4fcd038422483db49ed99875c22dfc7385d02362cffe433
+translated-from: d12c9bdea2da8c2587253ba545c3f987916c1231b4a55d0c2916d63dc9d4ecca
 ---
 
 # Aktivität
@@ -59,4 +59,4 @@ Token und Kosten decken den gesamten Verbrauch ab, so wie er von Budgets und Lim
 
 Die Tab-Seite *„Verbrauch nach Monat“* zeigt denselben Verbrauch in Form einer Tabelle an, mit einer Zeile für jeden Monat, jedes Konto, jeden Agenten, jeden Anbieter, jedes Modell und jeden Zweck. Die Zeilen können nach jeder Spalte gefiltert und gruppiert werden, eine Gruppe zeigt ihre Summen an, und die Tabelle kann nach Excel exportiert werden. Vom ersten und vom letzten Monat zählen nur die Tage im ausgewählten Zeitraum.
 
-Die Kosten werden in der Währung der Anwendung angezeigt. Ist für eine Währung kein Wechselkurs gespeichert, werden die Kosten in der Währung des Anbieters angezeigt, und dies wird im Überblick vermerkt.
+Die Kosten werden in der Währung der Anwendung angezeigt. Ist für eine Währung kein Wechselkurs gespeichert, werden die Kosten in der Währung des Anbieters angezeigt, und dies wird im Überblick vermerkt. Geben Sie den Kurs als Umrechnungsfaktor dieser Währung auf der Seite [Währungen](doc:admin/system/currencies) ein; solange der Kurs fehlt, bietet der Überblick den Befehl *Währungen*, der dorthin führt.

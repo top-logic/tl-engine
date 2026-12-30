@@ -267,6 +267,11 @@
 							multiple="true"
 							type="PathNote"
 						/>
+						<reference name="keeps"
+							deletion-policy="veto"
+							multiple="true"
+							type="PathC"
+						/>
 						<reference name="writers"
 							multiple="true"
 							type="Employee"

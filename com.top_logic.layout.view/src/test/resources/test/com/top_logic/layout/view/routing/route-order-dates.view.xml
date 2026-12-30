@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<view>
+	<tab-bar active-tab="list">
+		<tab id="list">
+			<label>
+				<en>List</en>
+			</label>
+			<child class="test.com.top_logic.layout.view.routing.TestRouteOrder$Probe"
+				name="list"
+			/>
+		</tab>
+		<tab id="calendar">
+			<label>
+				<en>Calendar</en>
+			</label>
+			<view-ref view="route-order-day.view.xml"/>
+		</tab>
+	</tab-bar>
+</view>

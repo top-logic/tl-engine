@@ -12,7 +12,6 @@ import java.util.List;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Predicate;
-import java.util.function.Supplier;
 
 import com.top_logic.basic.col.filter.FilterFactory;
 import com.top_logic.basic.listener.Registration;
@@ -36,7 +35,7 @@ import com.top_logic.table.TableView;
  * <p>
  * The selection is expressed on the nodes of a {@link DefaultTreeUINodeModel}, whatever the display
  * draws them as - the nodes of a {@link #of(ReactTreeControl, SelectionModel) tree} or the rows of a
- * {@link #of(TableViewControl, Supplier) table displaying a tree}.
+ * {@link #of(TableViewControl, TreePlaces, Function) table displaying a tree}.
  * </p>
  */
 public interface TreeSelectionDisplay {
@@ -57,10 +56,34 @@ public interface TreeSelectionDisplay {
 	}
 
 	/**
+	 * Computes what a context menu opened on a node of a {@link TreeSelectionDisplay} acts on.
+	 */
+	@FunctionalInterface
+	interface ContextMenuTargets {
+
+		/**
+		 * What a context menu opened on a node acts on.
+		 *
+		 * @param businessObject
+		 *        The {@link TLTreeModelUtil#getInnerBusinessObject(Object) business object} of the
+		 *        node.
+		 * @param selected
+		 *        Whether the node is selected. Another node of the same object may be selected
+		 *        without this one.
+		 */
+		ContextMenuTarget target(Object businessObject, boolean selected);
+	}
+
+	/**
 	 * The {@link TLTreeModelUtil#getInnerBusinessObject(Object) business objects} of the nodes
 	 * displayed as selected.
 	 */
 	Set<Object> getSelectedObjects();
+
+	/**
+	 * The nodes displayed as selected, as far as the tree displayed now holds them.
+	 */
+	Collection<DefaultTreeUINode> getSelectedNodes();
 
 	/**
 	 * Whether the display shows several selected nodes at once.
@@ -116,11 +139,10 @@ public interface TreeSelectionDisplay {
 	 * Sets what a context menu opened on a node acts on.
 	 *
 	 * @param targets
-	 *        Computes the {@link ContextMenuTarget} from the
-	 *        {@link TLTreeModelUtil#getInnerBusinessObject(Object) business object} of the node,
-	 *        {@code null} for a menu acting on that object alone.
+	 *        Computes the {@link ContextMenuTarget} of a node, {@code null} for a menu acting on the
+	 *        business object of the node alone.
 	 */
-	void setContextMenuTargets(Function<Object, ContextMenuTarget> targets);
+	void setContextMenuTargets(ContextMenuTargets targets);
 
 	/**
 	 * The {@link TreeSelectionDisplay} of a tree control.
@@ -136,6 +158,11 @@ public interface TreeSelectionDisplay {
 			@Override
 			public Set<Object> getSelectedObjects() {
 				return businessObjects(selectionModel.getSelection());
+			}
+
+			@Override
+			public Collection<DefaultTreeUINode> getSelectedNodes() {
+				return nodes(selectionModel.getSelection());
 			}
 
 			@Override
@@ -177,57 +204,41 @@ public interface TreeSelectionDisplay {
 			}
 
 			@Override
-			public void setContextMenuTargets(Function<Object, ContextMenuTarget> targets) {
-				tree.setContextMenuTargets(
-					targets == null ? null : node -> targets.apply(TLTreeModelUtil.getInnerBusinessObject(node)));
+			public void setContextMenuTargets(ContextMenuTargets targets) {
+				tree.setContextMenuTargets(targets == null ? null
+					: node -> targets.target(TLTreeModelUtil.getInnerBusinessObject(node),
+						selectionModel.isSelected(node)));
 			}
 		};
-	}
-
-	/**
-	 * The {@link TreeSelectionDisplay} of a table displaying a tree as its rows.
-	 *
-	 * <p>
-	 * The {@link Row#key() key} of a row is the business object of its node. Revealing a node opens
-	 * the rows above it, and selecting a row scrolls it into view.
-	 * </p>
-	 *
-	 * @param table
-	 *        The table displaying the tree.
-	 * @param treeModel
-	 *        The tree the table displays now, which is another one after the tree was built anew.
-	 */
-	static TreeSelectionDisplay of(TableViewControl<?> table, Supplier<DefaultTreeUINodeModel> treeModel) {
-		return ofUntyped(table, treeModel);
-	}
-
-	@SuppressWarnings("unchecked")
-	private static TreeSelectionDisplay ofUntyped(TableViewControl<?> table,
-			Supplier<DefaultTreeUINodeModel> treeModel) {
-		// The row objects are the business objects.
-		return of((TableViewControl<Object>) table, treeModel, Function.identity());
 	}
 
 	/**
 	 * The {@link TreeSelectionDisplay} of a table displaying a tree as its rows, whose row objects
 	 * are computed from the business objects of the nodes.
 	 *
+	 * <p>
+	 * Revealing a node opens the rows above it, and selecting a row scrolls it into view.
+	 * </p>
+	 *
 	 * @param table
 	 *        The table displaying the tree. The nodes that can be selected are the ones whose row
 	 *        the table lets the user {@link TableViewControl#setSelectable(Predicate) select}.
-	 * @param treeModel
-	 *        The tree the table displays now, which is another one after the tree was built anew.
+	 * @param places
+	 *        The {@link Row#key() keys} of the rows.
 	 * @param rowObject
 	 *        Computes the {@link Row#data() row object} of a node from its business object.
-	 *
-	 * @see #of(TableViewControl, Supplier)
 	 */
-	static <R> TreeSelectionDisplay of(TableViewControl<R> table, Supplier<DefaultTreeUINodeModel> treeModel,
+	static <R> TreeSelectionDisplay of(TableViewControl<R> table, TreePlaces places,
 			Function<Object, ? extends R> rowObject) {
 		return new TreeSelectionDisplay() {
 			@Override
 			public Set<Object> getSelectedObjects() {
-				return new LinkedHashSet<>(table.getSelectedKeys());
+				return TreePlaces.objects(table.getSelectedKeys());
+			}
+
+			@Override
+			public Collection<DefaultTreeUINode> getSelectedNodes() {
+				return nodesOf(table.getSelectedKeys());
 			}
 
 			@Override
@@ -237,9 +248,13 @@ public interface TreeSelectionDisplay {
 
 			@Override
 			public void showSelection(Set<DefaultTreeUINode> nodes, Set<DefaultTreeUINode> revealed) {
-				Set<Object> keys = businessObjects(nodes);
+				Set<Object> keys = new LinkedHashSet<>(places.keys(nodes));
 				if (!revealed.isEmpty()) {
-					table.expandRows(ancestorKeys(revealed));
+					Set<Object> opened = new LinkedHashSet<>();
+					for (DefaultTreeUINode node : revealed) {
+						opened.addAll(places.ancestorKeys(node));
+					}
+					table.expandRows(opened);
 				} else if (keys.equals(table.getSelectedKeys())) {
 					// Selecting the rows again would scroll the table back to them.
 					return;
@@ -249,7 +264,7 @@ public interface TreeSelectionDisplay {
 
 			@Override
 			public boolean isRevealed(DefaultTreeUINode node) {
-				Object key = TLTreeModelUtil.getInnerBusinessObject(node);
+				Object key = places.key(node);
 				TableView<?> view = table.getView();
 				for (Row<?> row : view.rows(0, view.rowCount())) {
 					if (key.equals(row.key())) {
@@ -277,8 +292,9 @@ public interface TreeSelectionDisplay {
 			}
 
 			@Override
-			public void setContextMenuTargets(Function<Object, ContextMenuTarget> targets) {
-				table.setContextMenuTargets(targets);
+			public void setContextMenuTargets(ContextMenuTargets targets) {
+				table.setContextMenuTargets(targets == null ? null
+					: key -> targets.target(TreePlaces.object(key), table.getSelectedKeys().contains(key)));
 			}
 
 			/**
@@ -286,36 +302,12 @@ public interface TreeSelectionDisplay {
 			 * for.
 			 */
 			private List<DefaultTreeUINode> nodesOf(Set<Object> keys) {
-				DefaultTreeUINodeModel model = treeModel.get();
 				List<DefaultTreeUINode> result = new ArrayList<>(keys.size());
-				if (model == null) {
-					return result;
-				}
 				for (Object key : keys) {
 					// A row is displayed, so the child list holding its node is computed.
-					DefaultTreeUINode node = TreeNodes.findComputedNode(model.getRoot(), key);
+					DefaultTreeUINode node = places.node(key);
 					if (node != null) {
 						result.add(node);
-					}
-				}
-				return result;
-			}
-
-			/**
-			 * The row keys of the nodes above the given ones, the root - which has no row - left
-			 * out.
-			 */
-			private Set<Object> ancestorKeys(Set<DefaultTreeUINode> nodes) {
-				Set<Object> result = new LinkedHashSet<>();
-				for (DefaultTreeUINode node : nodes) {
-					List<Object> ancestors = new ArrayList<>();
-					for (DefaultTreeUINode parent = node.getParent(); parent != null
-						&& parent.getParent() != null; parent = parent.getParent()) {
-						ancestors.add(parent.getBusinessObject());
-					}
-					// Top-down, so every row is opened below an open one.
-					for (int n = ancestors.size() - 1; n >= 0; n--) {
-						result.add(ancestors.get(n));
 					}
 				}
 				return result;
@@ -363,6 +355,11 @@ public interface TreeSelectionDisplay {
 			}
 
 			@Override
+			public Collection<DefaultTreeUINode> getSelectedNodes() {
+				return display.getSelectedNodes();
+			}
+
+			@Override
 			public boolean canDisplaySeveral() {
 				return display.canDisplaySeveral();
 			}
@@ -383,7 +380,7 @@ public interface TreeSelectionDisplay {
 			}
 
 			@Override
-			public void setContextMenuTargets(Function<Object, ContextMenuTarget> targets) {
+			public void setContextMenuTargets(ContextMenuTargets targets) {
 				display.setContextMenuTargets(targets);
 			}
 

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<view>
+	<channels>
+		<channel name="day"/>
+	</channels>
+	<param-bindings>
+		<bind
+			channel="day"
+			route-param="day"
+		/>
+	</param-bindings>
+	<stack>
+		<child class="test.com.top_logic.layout.view.routing.TestRouteOrder$Probe"
+			name="day"
+		/>
+	</stack>
+</view>

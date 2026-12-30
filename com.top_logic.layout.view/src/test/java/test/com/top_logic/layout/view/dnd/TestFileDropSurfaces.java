@@ -194,7 +194,7 @@ public class TestFileDropSurfaces extends AbstractSelectableTest {
 
 		dropWhole(panel, "one.pdf", "two.png");
 		assertEquals(List.of("two.png"), processed());
-		assertEquals(List.of("file", "target", "x", "y"), ArgumentsProbe.SEEN.get(0).names());
+		assertEquals(List.of("file", "paths", "target", "x", "y"), ArgumentsProbe.SEEN.get(0).names());
 		assertShown("one.pdf", "Never.");
 	}
 

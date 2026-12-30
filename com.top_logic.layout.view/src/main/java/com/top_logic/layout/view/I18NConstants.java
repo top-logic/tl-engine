@@ -72,6 +72,11 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey CELL_VALUE_NOT_SAVED;
 
 	/**
+	 * @en The row was not added.
+	 */
+	public static ResKey ROW_NOT_ADDED;
+
+	/**
 	 * @en The unsaved input is lost, because the object was deleted.
 	 */
 	public static ResKey INPUT_LOST_OBJECT_DELETED;

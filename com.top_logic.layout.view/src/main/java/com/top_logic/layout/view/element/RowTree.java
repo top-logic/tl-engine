@@ -21,6 +21,7 @@ import com.top_logic.layout.view.model.ChannelObjects;
 import com.top_logic.layout.view.model.NodeLocator;
 import com.top_logic.layout.view.model.ObservableTreeModel;
 import com.top_logic.layout.view.model.TreeNodes;
+import com.top_logic.layout.view.model.TreePlaces;
 import com.top_logic.layout.view.model.TreeSelectionBinding;
 import com.top_logic.layout.view.model.TreeSelectionDisplay;
 import com.top_logic.model.TLStructuredType;
@@ -36,8 +37,9 @@ import com.top_logic.table.impl.TreeRowSource;
  * <p>
  * The tree is held in a {@link DefaultTreeUINodeModel}; the rows see it through a
  * {@link TreeStructure} whose top-level rows are the children of the root node and whose rows are
- * keyed by their business objects, so that the expansion and the selection of a row survive a
- * rebuild of the tree. A table built over {@link #createSource(List) its row source} follows the
+ * keyed by {@link TreePlaces}: a row stands for a place in the tree, so two rows of the same object
+ * are expanded and selected each on its own, and the expansion and the selection of a row survive a
+ * rebuild of the tree and a move of its object. A table built over {@link #createSource(List) its row source} follows the
  * model through an {@link ObservableTreeModel} once it {@link #observe(ObservableTreeModel.Display,
  * Set, Collection, Collection) observes} it, and selects its rows through a
  * {@link TreeSelectionBinding} {@link #bindSelection(TableViewControl, ViewChannel) bound} to it.
@@ -57,6 +59,9 @@ public final class RowTree {
 	private final TreeBuilder<DefaultTreeUINode> _builder;
 
 	private final NodeStructure _structure;
+
+	/** The keys of the rows. */
+	private final TreePlaces _places;
 
 	/**
 	 * What holds an object in the tree, {@code null} where the tree does not say.
@@ -114,15 +119,8 @@ public final class RowTree {
 		_structure = new NodeStructure(functions.treeModel(_builder, inputChannels), finite);
 		_parentFunction = functions.parentFunction(inputChannels);
 		_initialExpansionDepth = initialExpansionDepth;
-		_initiallyExpanded = keys(TreeNodes.openToDepth(_structure.model().getRoot(), initialExpansionDepth, Set.of()));
-	}
-
-	private List<Object> keys(List<DefaultTreeUINode> nodes) {
-		List<Object> result = new ArrayList<>(nodes.size());
-		for (DefaultTreeUINode node : nodes) {
-			result.add(_structure.key(node));
-		}
-		return result;
+		_places = _structure.places();
+		_initiallyExpanded = _places.keys(TreeNodes.openToDepth(_structure.model().getRoot(), initialExpansionDepth, Set.of()));
 	}
 
 	/**
@@ -194,24 +192,18 @@ public final class RowTree {
 	}
 
 	/**
-	 * The node of the given business object among the {@link #computedNodes() computed nodes} and
-	 * their children, the root node for the {@link #rootObject() root object}.
-	 *
-	 * @return The node, {@code null} where the tree has none computed for the object.
+	 * The nodes of the given business object among the {@link #computedNodes() computed nodes} and
+	 * their children, the root node included for the {@link #rootObject() root object}.
 	 */
-	public DefaultTreeUINode findNode(Object businessObject) {
-		DefaultTreeUINode root = _structure.model().getRoot();
-		if (businessObject == root.getBusinessObject()) {
-			return root;
-		}
-		for (DefaultTreeUINode node : computedNodes()) {
-			for (DefaultTreeUINode child : node.getChildren()) {
-				if (child.getBusinessObject() == businessObject) {
-					return child;
-				}
-			}
-		}
-		return null;
+	public List<DefaultTreeUINode> findNodes(Object businessObject) {
+		return TreeNodes.findComputedNodes(_structure.model().getRoot(), businessObject);
+	}
+
+	/**
+	 * The keys of the rows.
+	 */
+	public TreePlaces places() {
+		return _places;
 	}
 
 	/**
@@ -256,6 +248,7 @@ public final class RowTree {
 			changed |= ObservableTreeModel.reconcileChildren(node, _builder);
 		}
 		if (changed) {
+			_places.update();
 			structureChanged();
 		}
 		return changed;
@@ -271,10 +264,15 @@ public final class RowTree {
 	 * bound anew, which applies the selection channel to the tree as it is then.
 	 * </p>
 	 *
+	 * @param currentObject
+	 *        Computes the object that took the place of a business object, see
+	 *        {@link TreePlaces#update(Function)}.
 	 * @return Whether the tree changed.
 	 */
-	public boolean reconcileAll() {
-		return ObservableTreeModel.reconcileSubtree(_structure.model().getRoot(), _builder);
+	public boolean reconcileAll(Function<Object, Object> currentObject) {
+		boolean changed = ObservableTreeModel.reconcileSubtree(_structure.model().getRoot(), _builder);
+		_places.update(currentObject);
+		return changed;
 	}
 
 	/**
@@ -312,7 +310,7 @@ public final class RowTree {
 	 * row objects are computed from the business objects of the nodes.
 	 *
 	 * <p>
-	 * The rows stay keyed by the business objects of their nodes, whatever their row objects are.
+	 * The keys of the rows do not depend on their row objects.
 	 * A row object is computed whenever the source hands out the row, sorts or filters it, so the
 	 * function sees exactly the nodes that are displayed or searched. Opening a row computes the
 	 * children of its node, whose objects the {@link #observe observation} follows from then on.
@@ -375,7 +373,7 @@ public final class RowTree {
 		// The node of an object read from the channel is looked for in the tree displayed now,
 		// which is another one after a rebuild.
 		TreeSelectionBinding binding = new TreeSelectionBinding(
-			TreeSelectionDisplay.of((TableViewControl<Object>) table, _structure::model, _rowObject), _structure::model,
+			TreeSelectionDisplay.of((TableViewControl<Object>) table, _places, _rowObject), _structure::model,
 			TreeFunctions.nodeLocator(_parentFunction), channel, channelObjects);
 		table.addCleanupAction(binding::dispose);
 		_selectionBinding = binding;
@@ -429,6 +427,7 @@ public final class RowTree {
 
 			@Override
 			public void nodesChanged() {
+				_places.update();
 				display.nodesChanged();
 				// The condition deciding which rows can be selected may read what changed.
 				selectabilityChanged();
@@ -438,11 +437,12 @@ public final class RowTree {
 			public void treeReplaced(DefaultTreeUINodeModel newModel, List<DefaultTreeUINode> opened,
 					boolean rootChanged) {
 				_structure.setModel(newModel);
+				_places.update();
 				if (_source != null) {
 					if (rootChanged) {
-						_source.setExpandedKeys(keys(opened));
+						_source.setExpandedKeys(_places.keys(opened));
 					} else if (!opened.isEmpty()) {
-						_source.expand(keys(opened));
+						_source.expand(_places.keys(opened));
 					}
 				}
 				display.treeReplaced(newModel, opened, rootChanged);
@@ -500,8 +500,7 @@ public final class RowTree {
 
 	/**
 	 * The tree a {@link DefaultTreeUINodeModel} holds, as the rows of a table see it: the children
-	 * of the root node are the top-level rows, and a row is keyed by its business object, so that
-	 * its expansion and its selection survive a rebuild of the tree.
+	 * of the root node are the top-level rows, and a row is keyed by its {@link TreePlaces place}.
 	 */
 	private static final class NodeStructure implements TreeStructure<DefaultTreeUINode, Object> {
 
@@ -509,9 +508,18 @@ public final class RowTree {
 
 		private final boolean _finite;
 
+		private final TreePlaces _places = new TreePlaces(this::model);
+
 		NodeStructure(DefaultTreeUINodeModel model, boolean finite) {
 			_model = model;
 			_finite = finite;
+		}
+
+		/**
+		 * The keys of the nodes.
+		 */
+		TreePlaces places() {
+			return _places;
 		}
 
 		/**
@@ -555,7 +563,7 @@ public final class RowTree {
 
 		@Override
 		public Object key(DefaultTreeUINode node) {
-			return node.getBusinessObject();
+			return _places.key(node);
 		}
 
 		@Override

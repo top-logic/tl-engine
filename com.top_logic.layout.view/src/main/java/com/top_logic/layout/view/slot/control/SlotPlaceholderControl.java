@@ -149,14 +149,19 @@ public class SlotPlaceholderControl extends ReactControl implements SlotPlacehol
 		super.onDetach();
 	}
 
-	/**
-	 * Settles the routing of the {@link SlotRegistry}, so that the state written shows the
-	 * contributions the display routes to this placeholder.
-	 */
 	@Override
 	protected void onBeforeWrite() {
 		super.onBeforeWrite();
-		_slotRegistry.settleRouting();
+		createDisplayedContent();
+	}
+
+	/**
+	 * Settles the routing of the {@link SlotRegistry}, so that the state shows the contributions the
+	 * display routes to this placeholder.
+	 */
+	@Override
+	public boolean createDisplayedContent() {
+		return _slotRegistry.settleRouting();
 	}
 
 	// Note: attach and detach do reach the routed controls and the displayed fallback controls through

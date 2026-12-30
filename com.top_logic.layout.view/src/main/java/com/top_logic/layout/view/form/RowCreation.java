@@ -11,6 +11,7 @@ import java.util.function.BiConsumer;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
+import com.top_logic.table.Row;
 
 /**
  * How the {@link RowSetTableControl#getAddRowCommand() add command} of a row-editing table creates
@@ -69,12 +70,12 @@ public interface RowCreation {
 			}
 
 			@Override
-			public boolean offersCopy(RowSetEditSession session, TLObject row) {
+			public boolean offersCopy(RowSetEditSession session, TLObject row, Object rowKey) {
 				return session.offersCopy(row);
 			}
 
 			@Override
-			public TLObject copyRow(RowSetEditSession session, TLObject row) {
+			public TLObject copyRow(RowSetEditSession session, TLObject row, Object rowKey) {
 				return session.copyRow(row);
 			}
 		};
@@ -144,8 +145,11 @@ public interface RowCreation {
 	 *        The running edit session.
 	 * @param row
 	 *        The row object to copy, a row the session edits.
+	 * @param rowKey
+	 *        The {@link Row#key() key} of the row the user copies: one of several rows displaying the
+	 *        same row object.
 	 */
-	boolean offersCopy(RowSetEditSession session, TLObject row);
+	boolean offersCopy(RowSetEditSession session, TLObject row, Object rowKey);
 
 	/**
 	 * Adds a copy of the given row, created and placed as a new row of its type goes where the row
@@ -155,9 +159,12 @@ public interface RowCreation {
 	 *        The running edit session.
 	 * @param row
 	 *        The row object to copy, a row the session edits.
+	 * @param rowKey
+	 *        The {@link Row#key() key} of the row the user copies: one of several rows displaying the
+	 *        same row object.
 	 * @return The copy, the buffer the session edits it through; {@code null} if the row is not
-	 *         {@link #offersCopy(RowSetEditSession, TLObject) copied}.
+	 *         {@link #offersCopy(RowSetEditSession, TLObject, Object) copied}.
 	 */
-	TLObject copyRow(RowSetEditSession session, TLObject row);
+	TLObject copyRow(RowSetEditSession session, TLObject row, Object rowKey);
 
 }

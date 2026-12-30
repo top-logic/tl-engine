@@ -837,7 +837,7 @@ The form reacts as soon as it learns about the deletion:
 
 Cancelling the edit shows no message. A command of the same view that deletes the object while the form holds unsaved input shows it, whereas input the command stores before it deletes the object is not lost. Within a transaction that deletes the object itself, the edit session ends at the commit; after a rollback, the form still holds its input.
 
-The object edited in the fields of a reference (`<object-fields>`) may be deleted as well: the user is told at once when input for it is lost, and the form goes on with everything else. A reference pointing to another object is no deletion. The table of an attribute (`<attribute-table>`) drops a deleted row as soon as the form learns that its object changed, and tells the user when input in the row is lost. Any other row-editing table in the form keeps a deleted row with its input until the form is saved. Either way the save stores everything else and tells the user about input it drops, see [editing rows](doc:view-layer/tables#without-a-form-row-by-row). When these objects are deleted together with the object of the form, there is a single message.
+The object edited in the fields of a reference (`<object-fields>`) may be deleted as well: the user is told at once when input for it is lost, and the form goes on with everything else. A reference pointing to another object is no deletion, see [which object the fields show](#which-object-the-fields-show). The table of an attribute (`<attribute-table>`) drops a deleted row as soon as the form learns that its object changed, and tells the user when input in the row is lost. Any other row-editing table in the form keeps a deleted row with its input until the form is saved. Either way the save stores everything else and tells the user about input it drops, see [editing rows](doc:view-layer/tables#without-a-form-row-by-row). When these objects are deleted together with the object of the form, there is a single message.
 
 ## Validation
 
@@ -1130,7 +1130,16 @@ The referenced object is part of the form's edit session (`ObjectFieldsControl`,
 
 The element follows the display mode of the reference on the form's object: a reference that is hidden (by its visibility, on creation, by a `dynamic-visibility`, or because the user may not read it) displays nothing, one that is read-only by its visibility - or an element with `readonly="true"` - displays the referenced object without editing it. That the reference itself cannot be changed - a backward reference, or one the user may not write - does not make the referenced object read-only: the element edits the referenced object, it does not replace it; the rights on its attributes apply to its fields as usual.
 
-Without a referenced object, the element displays nothing. It follows the reference: when the form displays another object, or when a command outside the edit mode creates or deletes the referenced object (it observes the objects of the reference's target type), the fields are bound to the new object. An `<attribute-table>` inside `<object-fields>` - and the `<field>` of a composition, which is the table of its parts - lists the parts of the referenced object; the parts added, changed and removed there are saved with the form.
+Without a referenced object, the element displays nothing. It follows the reference: when the form displays another object, or when a command outside the edit mode creates or deletes the referenced object (it observes the objects of the reference's target type), the fields are bound to the new object. What happens during the edit is described in [which object the fields show](#which-object-the-fields-show). An `<attribute-table>` inside `<object-fields>` - and the `<field>` of a composition, which is the table of its parts - lists the parts of the referenced object; the parts added, changed and removed there are saved with the form.
+
+### Which object the fields show
+
+While the form is edited, the reference may get another value: the user selects another object in the field of the reference in the same form, a value listener writes it, or a commit changes it. Two rules decide what the fields show:
+
+- **Without input in the fields, they follow at once**, at the end of the interaction that changed the reference: they show and edit the new object, also one created in the form that is not stored yet, and nothing if the reference is empty. An object the user has selected is shown only if the user may discover and read it.
+- **With input in the fields, the edited object stays**, without a question. Save stores the input together with the new reference, and the fields then show the new object. When the input is taken back before - the user restores the old values, or a table in the fields drops its new rows -, the fields follow then. Selecting the first object again changes nothing.
+
+Input in a further `<object-fields>` nested in the fields counts as well. If the edited object is deleted meanwhile, its input is lost, and the user is told once.
 
 ### Fields of a computed object
 
@@ -1154,7 +1163,9 @@ With `object` instead of `attribute`, the element displays an object the form's 
 
 ### The same object in several places
 
-All editors of a form edit an object through one buffer. Two `<object-fields>` displaying the same object, or one displaying an object that is also a row of an `<attribute-table>` in the form, show each other's input at once, and the object is stored once. An `<object-fields>` whose object is the object of the form itself edits the buffer of the form.
+All editors of a form edit an object through one buffer. Two `<object-fields>` displaying the same object, or one displaying an object that is also a row of an `<attribute-table>` in the form, show each other's input at once, and the object is stored once. An `<object-fields>` whose object is the object of the form itself edits the buffer of the form, and so does an `<attribute-table>` listing the object of the form as a row.
+
+An `<object-fields>` that does not edit its object - with `readonly="true"`, or for a read-only reference - shows what is entered for the object elsewhere in the same form. Its fields stay read-only, and the rights on the attributes apply to them as usual.
 
 ## Derived fields
 
@@ -1584,7 +1595,7 @@ The object a listener receives is the form's overlay of the edited object, so a 
 
 The listeners run when the user changes the value, and when another listener writes it. They do not run when the form starts editing, when the form saves (with `<store-form-state/>` as well), when a field the user left alone takes over a value another command stored meanwhile, or for the values a dialog stores into the buffer it edits on top of (the listeners already ran in the dialog). Within the chain of listeners one change starts, the listeners of an attribute of an object run once: a listener writing the attribute it listens to, directly or through a cycle of listeners, sets the value without running them again.
 
-In an `<attribute-table>` (see [tables](doc:view-layer/tables)), an attribute of the row type runs its listeners with the row as object - the buffer the row is edited in, for an existing row as for a new one - so a cell edit writes the other cells of the same row, which show the written values. A new row runs no listener for the values it is created with.
+In an `<attribute-table>` (see [tables](doc:view-layer/tables)), an attribute of the row type runs its listeners with the row as object - the buffer the row is edited in, for an existing row as for a new one - so a cell edit writes the other cells of the same row, which show the written values. A new row runs no listener for the values it is created with. The same holds for the object of an [`<object-fields>`](#fields-of-a-referenced-object). An object edited in several places of a form runs its listeners once per change.
 
 A listener may write a composition, e.g. take out the parts that no longer fit the new value. The parts it takes out are deleted when the edit is saved, as parts the user removes; cancelling the edit keeps them. This holds wherever the attribute is edited:
 

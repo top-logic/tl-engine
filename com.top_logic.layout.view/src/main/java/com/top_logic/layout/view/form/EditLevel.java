@@ -382,6 +382,20 @@ public class EditLevel implements OverlayLookup {
 	}
 
 	/**
+	 * Whether the given listener is the first one of those that {@link Listener#holds(TLObject) hold}
+	 * the given buffer. What a change of the buffer causes once, however many editors show it, is done
+	 * for the first one: calling the listeners of the changed attribute, for instance.
+	 */
+	boolean isFirstHolder(TLObject buffer, Listener listener) {
+		for (Listener candidate : _listeners) {
+			if (candidate.holds(buffer)) {
+				return candidate == listener;
+			}
+		}
+		return false;
+	}
+
+	/**
 	 * The object the given object is edited through on this level: the innermost buffer of this
 	 * level or of a parent level that buffers it, the object itself if none does.
 	 *
@@ -452,6 +466,14 @@ public class EditLevel implements OverlayLookup {
 		TLObjectOverlay result = TLObjectOverlay.newOverlay(current);
 		add(result);
 		return result;
+	}
+
+	/**
+	 * Makes the given overlay the buffer of this level for the object it edits, for an object that is
+	 * edited before the level exists.
+	 */
+	void adopt(TLObjectOverlay overlay) {
+		add(overlay);
 	}
 
 	private void add(TLObject buffer) {

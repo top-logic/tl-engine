@@ -134,6 +134,22 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 	/** See {@link #rowLevel()}, {@code null} until asked for in the current edit session. */
 	private EditLevel _rowLevel;
 
+	/** Tells the editors in this form that the form edits, checks and stores its {@link #_overlay}. */
+	private final EditLevel.Listener _overlayHolder = new EditLevel.Listener() {
+		@Override
+		public void onBufferChanged(TLObject buffer, Collection<TLStructuredTypePart> parts) {
+			// The fields follow the values of the overlay.
+		}
+
+		@Override
+		public boolean holds(TLObject buffer) {
+			return buffer == _overlay;
+		}
+	};
+
+	/** See {@link #addInputListener(Runnable)}. */
+	private final List<Runnable> _inputListeners = new ArrayList<>();
+
 	private boolean _editMode;
 
 	private boolean _autoEditMode;
@@ -354,7 +370,8 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 	 * one is a row of the other. For a form editing on top of the level of its object, this is the
 	 * {@link #editLevel()}. For a form that stores its object itself, it is a root level created
 	 * for the edit session when first asked for, whose buffers the participants store through the
-	 * {@link #bufferSave() save of the form}; the next edit session gets a new one.
+	 * {@link #bufferSave() save of the form}; the next edit session gets a new one. Either way, the
+	 * {@link #getOverlay() overlay} is the buffer of the object of the form.
 	 * </p>
 	 *
 	 * @return {@code null} outside edit mode.
@@ -368,6 +385,7 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 		}
 		if (_rowLevel == null) {
 			_rowLevel = new EditLevel();
+			_rowLevel.adopt(_overlay);
 			connect(_rowLevel, _validationModel);
 		}
 		return _rowLevel;
@@ -377,7 +395,8 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 	 * Lets the checks of the form see what is edited on the given level, and the checks of a dialog
 	 * on top of the level what is edited in the form.
 	 */
-	private static void connect(EditLevel level, FormValidationModel validationModel) {
+	private void connect(EditLevel level, FormValidationModel validationModel) {
+		level.addListener(_overlayHolder);
 		level.setValidation(validationModel);
 		validationModel.addEdits(level);
 	}
@@ -2000,6 +2019,24 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 	 * </p>
 	 */
 	public void updateDirtyState() {
+		showDirtyState();
+		for (Runnable listener : new ArrayList<>(_inputListeners)) {
+			listener.run();
+		}
+	}
+
+	/**
+	 * Adds a listener called whenever the input in this form may have changed, wherever it was made or
+	 * taken back: in a field, in a table, or by code writing a value.
+	 *
+	 * @return Removes the listener.
+	 */
+	Runnable addInputListener(Runnable listener) {
+		_inputListeners.add(listener);
+		return () -> _inputListeners.remove(listener);
+	}
+
+	private void showDirtyState() {
 		boolean dirty = hasUnsavedChanges();
 		putState(DIRTY, Boolean.valueOf(dirty));
 		if (_dirtyChannel != null) {

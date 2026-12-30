@@ -6,8 +6,10 @@
 package test.com.top_logic.layout.view.form;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
+import java.util.Set;
 
 import junit.framework.Test;
 
@@ -32,6 +34,7 @@ import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.form.ReactFormFieldControl;
+import com.top_logic.layout.react.servlet.DeliveryScope;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.view.DefaultViewContext;
@@ -40,12 +43,16 @@ import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.element.FormElement;
 import com.top_logic.layout.view.form.AttributeFieldControl;
 import com.top_logic.layout.view.form.AttributeFieldModel;
+import com.top_logic.layout.view.form.AttributeRowSetBinding;
 import com.top_logic.layout.view.form.ComputedObjectSource;
 import com.top_logic.layout.view.form.EditLevel;
 import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.layout.view.form.FormControl;
 import com.top_logic.layout.view.form.FormModel;
+import com.top_logic.layout.view.form.FormModelListener;
 import com.top_logic.layout.view.form.ObjectFieldsControl;
+import com.top_logic.layout.view.form.RowSetEditSession;
+import com.top_logic.layout.view.form.RowSetOwner;
 import com.top_logic.layout.view.form.RowSetTableControl;
 import com.top_logic.layout.view.form.TLObjectOverlay;
 import com.top_logic.layout.view.table.ColumnProviderService;
@@ -300,7 +307,7 @@ public class TestObjectFields extends AbstractModelAccessTest {
 		assertTrue(form.enterEditMode());
 		assertFalse(nested.isHidden());
 		assertFalse(nested.isEditMode());
-		assertSame(_detail, nested.getCurrentObject());
+		assertSame(_detail, TLFormObjectBase.editedObject(nested.getCurrentObject()));
 		assertFalse(isEditable(detailName));
 	}
 
@@ -829,6 +836,366 @@ public class TestObjectFields extends AbstractModelAccessTest {
 		assertEquals("new holder", buffer.tValueByName(NAME));
 		assertEquals("new other", level.current(_other).tValueByName(NAME));
 		assertEquals("Stored with the outer level.", "other", _other.tValueByName(NAME));
+	}
+
+	/** A table listing the object of the form edits it in the buffer of the form. */
+	public void testFormObjectAsRow() throws ConfigurationException {
+		for (boolean tableFirst : new boolean[] { false, true }) {
+			TLObject other = newObject(HOLDER, "other holder");
+			store(_holder, "related", List.of(_holder, other));
+			String field = "<field attribute='name'/>";
+			String table = "<table inputs='input' rows='$input.get(`" + HOLDER + "#related`)' types='" + HOLDER
+				+ "' row-edit='ALL'><columns><column attribute='name'/></columns></table>";
+			FormControl form = display(_holder,
+				"<form input='input'>" + (tableFirst ? table + field : field + table) + "</form>");
+			assertTrue(form.enterEditMode());
+			RowSetTableControl rows = find(form, RowSetTableControl.class);
+			AttributeFieldModel name = fieldOf(form, NAME);
+			AttributeFieldModel cell = input(rows, _holder);
+			assertNotNull(cell);
+			assertSame(form.getOverlay(), name.getObject());
+			assertSame(form.getOverlay(), cell.getObject());
+
+			name.setValue("first");
+			assertEquals("first", cell.getValue());
+			cell.setValue("second");
+			assertEquals("second", name.getValue());
+			input(rows, other).setValue("new other");
+			form.executeSave();
+			assertEquals("second", _holder.tValueByName(NAME));
+			assertEquals("new other", other.tValueByName(NAME));
+			assertEquals(Set.of(_holder, other), Set.copyOf((Collection<?>) _holder.tValueByName("related")));
+
+			// The form still checks its object when the table is gone.
+			assertTrue(form.enterEditMode());
+			find(form, RowSetTableControl.class).cleanupTree();
+			assertSame(form.getOverlay(), form.getValidationModel().getExistingOverlay(_holder));
+			form.executeCancel();
+			store(_holder, NAME, "holder");
+		}
+	}
+
+	/** The same in a form editing on top of the level of its object. */
+	public void testFormObjectAsRowInDialog() {
+		store(_holder, "related", List.of(_holder));
+		EditLevel level = new EditLevel();
+		FormControl form = newForm(level.buffer(_holder));
+		form.setParentLevel(level);
+		AttributeRowSetBinding binding = new AttributeRowSetBinding("related");
+		assertTrue(binding.resolve(_holder));
+		RowSetEditSession session = new RowSetEditSession(RowSetOwner.ofForm(form), binding);
+		assertTrue(form.enterEditMode());
+		session.start();
+		assertSame(form.getOverlay(), session.findRow(_holder));
+		session.end();
+		assertSame(form.getOverlay(), form.getValidationModel().getExistingOverlay(form.getOverlay()));
+	}
+
+	/** The fields that are not edited show what is entered for their object elsewhere in the form. */
+	public void testReadOnlyShowsInput() {
+		_selection.set(_detail);
+		for (boolean readOnlyFirst : new boolean[] { false, true }) {
+			FormControl form = newForm(_holder);
+			ObjectFieldsControl readOnly = readOnlyFirst ? readOnlyFields(form) : null;
+			ObjectFieldsControl edited = objectFields(form, DETAIL);
+			AttributeFieldControl name = field(edited, NAME);
+			if (!readOnlyFirst) {
+				readOnly = readOnlyFields(form);
+			}
+			AttributeFieldControl shown = field(readOnly, NAME);
+			assertTrue(form.enterEditMode());
+			assertFalse(readOnly.isEditMode());
+			setValue(name, "entered");
+			assertEquals("entered", fieldValue(shown));
+			assertFalse(isEditable(shown));
+
+			form.executeCancel();
+			assertEquals("detail", fieldValue(shown));
+		}
+	}
+
+	/** The object of the form displayed read-only shows what is entered in the form. */
+	public void testReadOnlyShowsInputForFormObject() {
+		_selection.set(_holder);
+		FormControl form = newForm(_holder);
+		AttributeFieldControl name = field(form, NAME);
+		AttributeFieldControl shown = field(readOnlyFields(form), NAME);
+		assertTrue(form.enterEditMode());
+		setValue(name, "entered");
+		assertEquals("entered", fieldValue(shown));
+		assertFalse(isEditable(shown));
+	}
+
+	private ObjectFieldsControl readOnlyFields(FormModel form) {
+		ObjectFieldsControl result = new ObjectFieldsControl(_reactContext, form, selection(), true, _scope);
+		_controls.add(result);
+		return result;
+	}
+
+	// -- Values written by others --
+
+	/**
+	 * The value listeners of an attribute of the object are called once, also when the object is
+	 * edited in several places.
+	 */
+	public void testValueListeners() throws ConfigurationException {
+		_selection.set(_task);
+		String fields = "<object-fields inputs='selection' object='$selection'><field attribute='kind'/></object-fields>";
+		String table = "<attribute-table attribute='tasks'><columns><column attribute='name'/></columns></attribute-table>";
+		for (String content : List.of(fields, fields + fields, fields + table, table + fields)) {
+			FormControl form = display(_project, "<form input='input'>" + content + "</form>");
+			assertTrue(form.enterEditMode());
+			TLObject buffer = find(form, ObjectFieldsControl.class).getCurrentObject();
+			int[] calls = { 0 };
+			form.addFieldChangeListener((object, part) -> {
+				if (object == buffer && part.getName().equals("detail")) {
+					calls[0]++;
+				}
+			});
+			fieldOf(form, "kind").setValue("x");
+			assertEquals(content, "for x", buffer.tValueByName("detail"));
+			assertTrue(calls[0] > 0);
+			form.executeCancel();
+		}
+	}
+
+	/** A value written to an attribute without a field updates the form. */
+	public void testValueWrittenWithoutField() {
+		FormControl form = newForm(_holder);
+		ObjectFieldsControl detail = objectFields(form, DETAIL);
+		assertTrue(form.enterEditMode());
+		List<Object> changed = new ArrayList<>();
+		form.addFieldChangeListener((object, part) -> changed.add(object));
+		assertFalse(form.isDirty());
+		detail.getCurrentObject().tUpdateByName(NAME, null);
+		assertEquals(List.of(detail.getCurrentObject()), changed);
+		assertTrue(form.isDirty());
+		assertFalse("The name is mandatory.", form.getValidationModel().isValid());
+	}
+
+	// -- Another referenced object during the edit --
+
+	/** A commit changing the reference keeps the edited object as long as it holds input. */
+	public void testReferenceChangedByCommit() {
+		GlobalModelEventForwarder scope = CommittedModelChanges.modelScope();
+		for (TLObject next : new TLObject[] { _other, null }) {
+			store(_holder, DETAIL, _detail);
+			scope.synthesizeModelEvents();
+			FormControl form = newForm(_holder);
+			form.setModelScope(scope);
+			ObjectFieldsControl detail = new ObjectFieldsControl(_reactContext, form, DETAIL, false, scope);
+			AttributeFieldControl name = field(detail, NAME);
+			display(form, detail);
+			assertTrue(form.enterEditMode());
+			setValue(name, "entered " + next);
+			store(_holder, DETAIL, next);
+			scope.synthesizeModelEvents();
+			assertSame(_detail, detail.getDisplayedObject());
+			assertEquals("entered " + next, fieldValue(name));
+
+			form.executeSave();
+			scope.synthesizeModelEvents();
+			assertEquals("entered " + next, _detail.tValueByName(NAME));
+			assertSame(next, detail.getDisplayedObject());
+			assertSame(next, _holder.tValueByName(DETAIL));
+
+			// Without input, the other object is displayed at once.
+			assertTrue(form.enterEditMode());
+			store(_holder, DETAIL, _detail);
+			scope.synthesizeModelEvents();
+			assertSame(_detail, detail.getDisplayedObject());
+			form.executeCancel();
+		}
+	}
+
+	/** Input of a computed object nested in the fields of a reference that becomes empty. */
+	public void testReferenceEmptiedWithNestedInput() {
+		GlobalModelEventForwarder scope = CommittedModelChanges.modelScope();
+		FormControl form = newForm(_holder);
+		form.setModelScope(scope);
+		ObjectFieldsControl detail = new ObjectFieldsControl(_reactContext, form, DETAIL, false, scope);
+		ObjectFieldsControl computed = new ObjectFieldsControl(_reactContext, detail, selection(), false, scope);
+		AttributeFieldControl otherName = field(computed, NAME);
+		detail.setContent(List.of(computed));
+		display(form, detail);
+		assertTrue(form.enterEditMode());
+		setValue(otherName, "entered");
+		store(_holder, DETAIL, null);
+		scope.synthesizeModelEvents();
+		assertEquals("entered", fieldValue(otherName));
+		form.executeSave();
+		assertEquals("entered", _other.tValueByName(NAME));
+		scope.synthesizeModelEvents();
+		assertTrue(detail.isHidden());
+	}
+
+	/** Without input, the fields follow the reference the user selects in the same form at once. */
+	public void testReferenceSelected() {
+		FormControl form = newForm(_holder);
+		AttributeFieldControl reference = field(form, DETAIL);
+		ObjectFieldsControl detail = objectFields(form, DETAIL);
+		AttributeFieldControl name = field(detail, NAME);
+		assertTrue(form.enterEditMode());
+		setValue(reference, _other);
+		assertSame(_other, detail.getDisplayedObject());
+		assertEquals("other", fieldValue(name));
+		assertTrue(isEditable(name));
+
+		// Nothing is shown for an empty reference.
+		setValue(reference, null);
+		assertTrue(detail.isHidden());
+		assertNull(detail.getDisplayedObject());
+
+		setValue(reference, _other);
+		assertFalse(detail.isHidden());
+		setValue(name, "entered");
+		form.executeSave();
+		assertEquals("entered", _other.tValueByName(NAME));
+		assertEquals("detail", _detail.tValueByName(NAME));
+		assertSame(_other, _holder.tValueByName(DETAIL));
+	}
+
+	/**
+	 * With input, the edited object stays when the user selects another one: the save stores the input
+	 * with the new reference, and then the fields show the new object.
+	 */
+	public void testReferenceSelectedWithInput() {
+		for (TLObject next : new TLObject[] { _other, null }) {
+			store(_holder, DETAIL, _detail);
+			FormControl form = newForm(_holder);
+			AttributeFieldControl reference = field(form, DETAIL);
+			ObjectFieldsControl detail = objectFields(form, DETAIL);
+			AttributeFieldControl name = field(detail, NAME);
+			assertTrue(form.enterEditMode());
+			setValue(name, "entered " + next);
+			setValue(reference, next);
+			assertSame(_detail, detail.getDisplayedObject());
+			assertEquals("entered " + next, fieldValue(name));
+
+			// Selecting the first object again changes nothing.
+			setValue(reference, _detail);
+			assertSame(_detail, detail.getDisplayedObject());
+			assertEquals("entered " + next, fieldValue(name));
+
+			setValue(reference, next);
+			form.executeSave();
+			assertEquals("entered " + next, _detail.tValueByName(NAME));
+			assertSame(next, _holder.tValueByName(DETAIL));
+			assertSame(next, detail.getDisplayedObject());
+			assertEquals(next == null, detail.isHidden());
+		}
+	}
+
+	/** The fields follow the selected reference as soon as the user takes back the input. */
+	public void testReferenceFollowedWhenInputIsTakenBack() {
+		FormControl form = newForm(_holder);
+		AttributeFieldControl reference = field(form, DETAIL);
+		ObjectFieldsControl detail = objectFields(form, DETAIL);
+		AttributeFieldControl name = field(detail, NAME);
+		assertTrue(form.enterEditMode());
+		setValue(name, "entered");
+		setValue(reference, _other);
+		assertSame(_detail, detail.getDisplayedObject());
+		setValue(name, "detail");
+		assertSame(_other, detail.getDisplayedObject());
+		assertEquals("other", fieldValue(name));
+	}
+
+	/** The same for a table in the fields whose new row is removed again. */
+	public void testReferenceFollowedWhenRowsAreDropped() throws ConfigurationException {
+		FormControl form = display(_holder, "<form input='input'><field attribute='detail'/>"
+			+ "<object-fields attribute='detail'><attribute-table attribute='parts'/></object-fields></form>");
+		assertTrue(form.enterEditMode());
+		ObjectFieldsControl detail = find(form, ObjectFieldsControl.class);
+		RowSetEditSession rows = find(form, RowSetTableControl.class).session();
+		TLObject row = rows.addRow(null);
+		AttributeFieldModel reference = fieldOf(form, DETAIL);
+		reference.setValue(_other);
+		assertSame(_detail, detail.getDisplayedObject());
+		rows.removeRow(row);
+		assertSame(_other, detail.getDisplayedObject());
+	}
+
+	/** An object created in the form that is not stored yet. */
+	public void testNewObjectSelected() {
+		TLObject created = TransientObjectFactory.INSTANCE.createObject((TLClass) _detail.tType());
+		assertTrue(created.tTransient());
+		created.tUpdateByName(NAME, "created");
+		FormControl form = newForm(_holder);
+		AttributeFieldControl reference = field(form, DETAIL);
+		ObjectFieldsControl detail = objectFields(form, DETAIL);
+		AttributeFieldControl name = field(detail, NAME);
+		assertTrue(form.enterEditMode());
+		setValue(reference, created);
+		assertSame(created, detail.getDisplayedObject());
+		assertEquals("created", fieldValue(name));
+		assertTrue(isEditable(name));
+		setValue(name, "entered");
+		form.executeSave();
+		TLObject stored = (TLObject) _holder.tValueByName(DETAIL);
+		assertFalse(stored.tTransient());
+		assertEquals("entered", stored.tValueByName(NAME));
+	}
+
+	/** The fields turn to another object once, at the end of the interaction. */
+	public void testReferenceFollowedAtEndOfInteraction() {
+		FormControl form = newForm(_holder);
+		AttributeFieldControl reference = field(form, DETAIL);
+		ObjectFieldsControl detail = objectFields(form, DETAIL);
+		assertTrue(form.enterEditMode());
+		List<TLObject> shown = new ArrayList<>();
+		detail.addFormModelListener(new FormModelListener() {
+			@Override
+			public void onFormStateChanged(FormModel source) {
+				shown.add(detail.getDisplayedObject());
+			}
+		});
+		DeliveryScope.enter();
+		try {
+			setValue(reference, null);
+			setValue(reference, _other);
+			assertEquals(List.of(), shown);
+			assertSame(_detail, detail.getDisplayedObject());
+		} finally {
+			DeliveryScope.exit();
+		}
+		assertEquals(List.of(_other), shown);
+	}
+
+	/** The listeners of a value are called once, in however many places the object is edited. */
+	public void testValueListenersCalledOnce() throws ConfigurationException {
+		TLObject part = newObject(DETAIL_TYPE, "part");
+		store(_detail, "parts", List.of(part));
+		_selection.set(part);
+		String fields = "<object-fields inputs='selection' object='$selection'><field attribute='code'/></object-fields>";
+		String table = "<attribute-table attribute='parts'><columns><column attribute='name'/></columns></attribute-table>";
+		for (String content : List.of(fields, fields + fields, fields + table, table + fields, table + table)) {
+			FormControl form = display(_detail, "<form input='input'>" + content + "</form>");
+			assertTrue(form.enterEditMode());
+			TLObject buffer = (TLObject) form.rowLevel().current(part);
+			TestFallbackValueChanges.CALLS.clear();
+			buffer.tUpdateByName("code", "x");
+			assertEquals(content, List.of("code:null->x"), TestFallbackValueChanges.CALLS);
+			form.executeCancel();
+		}
+	}
+
+	/** The model of the displayed field of the given attribute. */
+	private static AttributeFieldModel fieldOf(ReactControl control, String attribute) {
+		if (control instanceof RowSetTableControl) {
+			return null;
+		}
+		if (control instanceof ReactFormFieldControl field && field.getFieldModel() instanceof AttributeFieldModel model
+			&& model.getPart().getName().equals(attribute)) {
+			return model;
+		}
+		for (ReactControl child : control.visibleChildren()) {
+			AttributeFieldModel result = fieldOf(child, attribute);
+			if (result != null) {
+				return result;
+			}
+		}
+		return null;
 	}
 
 	// -- Configuration --

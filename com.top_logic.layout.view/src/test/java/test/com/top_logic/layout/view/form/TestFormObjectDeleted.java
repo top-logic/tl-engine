@@ -543,7 +543,7 @@ public class TestFormObjectDeleted extends AbstractModelAccessTest {
 		}
 	}
 
-	/** The reference pointing to another object is no deletion. */
+	/** The reference pointing to another object is no deletion: the edited object stays with its input. */
 	public void testReferenceChanged() {
 		init();
 		FormControl form = newForm();
@@ -560,8 +560,14 @@ public class TestFormObjectDeleted extends AbstractModelAccessTest {
 		}
 
 		_scope.synthesizeModelEvents();
-		assertEquals(other, nested.getDisplayedObject());
+		assertEquals(_detail, nested.getDisplayedObject());
 		assertEquals(List.of(), _messages.shown());
+
+		// Once it is deleted, its input is lost, which is reported once.
+		delete(_detail);
+		_scope.synthesizeModelEvents();
+		assertEquals(other, nested.getDisplayedObject());
+		assertEquals(Input.CHANGED.messages(), _messages.shown());
 	}
 
 	/**

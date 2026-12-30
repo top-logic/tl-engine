@@ -1376,9 +1376,17 @@ public class RowSetEditSession implements FormParticipant {
 	/**
 	 * Calls the {@link com.top_logic.model.annotate.AttributeValueListener}s of a written attribute. What
 	 * they write into other buffers belongs to the edit of a new row, if the value written does.
+	 *
+	 * <p>
+	 * For a buffer edited in several places, the first one calls them, see
+	 * {@link EditLevel#isFirstHolder(TLObject, EditLevel.Listener)}.
+	 * </p>
 	 */
 	private void callValueListeners(TLObjectOverlay buffer, TLStructuredTypePart part, Object oldValue,
 			Object newValue) {
+		if (!_level.isFirstHolder(buffer, _levelListener)) {
+			return;
+		}
 		Runnable listeners =
 			() -> _owner.valueListenerDispatch().valueChanged(buffer, part, oldValue, newValue);
 		TLObject newRow = newRowWritten(buffer, part);

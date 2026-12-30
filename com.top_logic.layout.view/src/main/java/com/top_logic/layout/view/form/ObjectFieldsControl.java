@@ -15,7 +15,7 @@ import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.layout.ReactFormGroupControl;
-import com.top_logic.model.TLFormObjectBase;
+import com.top_logic.layout.react.servlet.DeliveryScope;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
@@ -47,7 +47,9 @@ import com.top_logic.model.listen.ModelScope;
  * All editors of a form edit an object through one buffer, see {@link FormControl#rowLevel()}: two
  * controls displaying the same object, or a control displaying an object that is a row of a table in
  * the form, show each input of the other one. A control displaying the form's object itself edits
- * the {@link FormControl#getOverlay() overlay of the form}, which the form stores.
+ * the {@link FormControl#getOverlay() overlay of the form}, which the form stores. A control that
+ * only displays its object while the form is edited displays the buffer as well, and thereby what is
+ * entered elsewhere in the form.
  * </p>
  *
  * <p>
@@ -63,9 +65,15 @@ import com.top_logic.model.listen.ModelScope;
  *
  * <p>
  * Without an object, the control is hidden. It follows its object: when the form displays another
- * object, or when the source yields another one, e.g. after a change stored outside the form, the
- * fields are bound to the new object. The fields are created once and rebind themselves, so no
- * subtree is disposed while a notification is running.
+ * object, or when the source yields another one, e.g. after a change stored outside the form or
+ * because the user selects another object in the reference, the fields are bound to the new object.
+ * The fields are created once and rebind themselves, so no subtree is disposed while a notification
+ * is running.
+ * </p>
+ *
+ * <p>
+ * An edited object whose fields hold input stays until the input is saved or taken back: only then,
+ * at the end of that interaction, the control turns to the object its source yields.
  * </p>
  */
 public class ObjectFieldsControl extends ReactFormGroupControl
@@ -89,6 +97,9 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 	 */
 	private TLObject _base;
 
+	/** The object the {@link #_source} yielded last, also a hidden one. */
+	private TLObject _target;
+
 	/** The controls displaying the fields of the {@link #_base object}. */
 	private List<? extends ReactControl> _content = List.of();
 
@@ -102,19 +113,29 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 	private boolean _editMode;
 
 	/**
-	 * The overlay editing {@link #_base}, {@code null} outside editing. It is kept until the edit
-	 * session of the form ends, also while the object is displayed only or hidden.
+	 * The buffer {@link #_base} is edited or displayed through, {@code null} while the form is not
+	 * edited. It is kept until the edit session of the form ends, also while the object is displayed
+	 * only or, once it was edited, hidden.
 	 */
 	private TLObjectOverlay _overlay;
 
-	/** The validation model of the edit session {@link #_overlay} is registered in. */
+	/** The validation model of the edit session {@link #_overlay} belongs to. */
 	private FormValidationModel _session;
 
 	/**
-	 * The level {@link #_overlay} is a buffer of, {@code null} while there is none and for the overlay
-	 * of the form.
+	 * The level this control edits the {@link #_overlay} on, {@code null} for an overlay it does not
+	 * check and store itself: the one of the form, and one that is only displayed.
 	 */
 	private EditLevel _level;
+
+	/** Follows a value written to the {@link #_overlay} while this control edits it. */
+	private final TLObjectOverlay.ValueChangeListener _valueListener = this::onValueWritten;
+
+	/** Removes the {@link FormControl#addInputListener(Runnable) listener} calling {@link #onInput()}. */
+	private final Runnable _unfollowInput;
+
+	/** Whether {@link #followSource()} runs at the end of the interaction. */
+	private boolean _following;
 
 	/** Tells the other editors of the {@link #_level} that this control edits the {@link #_overlay}. */
 	private final EditLevel.Listener _holder = new EditLevel.Listener() {
@@ -174,6 +195,7 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 		_readOnly = readOnly;
 		_modelScope = modelScope;
 		_source.connect(this);
+		_unfollowInput = _form.addInputListener(this::onInput);
 
 		_parent.addFormModelListener(this);
 		addAttachListener(this::onDisplayed);
@@ -294,6 +316,10 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 	 * </p>
 	 */
 	private void update() {
+		_form.reportLossOnce(this::doUpdate);
+	}
+
+	private void doUpdate() {
 		TLObject owner = _parent.getCurrentObject();
 		if (isEditing() && owner != null && !owner.tValid()) {
 			// The parent ends the edit of its deleted object and then notifies this control. It asks
@@ -304,18 +330,25 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 		boolean hidden = resolved.mode() == FormVisibility.HIDDEN;
 		TLObject target = resolved.object();
 		FormValidationModel session = _form.getValidationModel();
-		boolean editing = target != null && !hidden && session != null && _parent.isEditMode() && !_readOnly
-			&& resolved.mode() != FormVisibility.READ_ONLY;
+		boolean displaying = target != null && !hidden;
+		boolean buffered = displaying && session != null && _parent.isEditMode();
+		boolean editing = buffered && !_readOnly && resolved.mode() != FormVisibility.READ_ONLY;
+		_target = target;
 
-		if (_overlay == null || target != _base || session != _session) {
-			if (isEditing() && owner != null && !_overlay.tValid() && losesInput()) {
+		boolean onlyDisplayed = _level == null && _overlay != _form.getOverlay();
+		if (_overlay == null || target != _base || session != _session || (hidden && onlyDisplayed)) {
+			if (isEditing() && losesInput()) {
 				_form.inputLost();
 			}
 			dropOverlay();
 			_base = hidden ? null : target;
-			if (editing) {
-				createOverlay(target, session);
+			if (buffered) {
+				_session = session;
+				_overlay = (TLObjectOverlay) _form.rowLevel().buffer(target);
 			}
+		}
+		if (editing) {
+			editOverlay();
 		}
 		_editMode = editing;
 		if (_overlay != null) {
@@ -345,35 +378,95 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 	}
 
 	/**
-	 * Starts editing the given object in the buffer the form edits it through, see
-	 * {@link FormControl#rowLevel()}.
+	 * Makes this control check and store the {@link #_overlay}, unless it is the one of the form, which
+	 * does that itself.
 	 */
-	private void createOverlay(TLObject target, FormValidationModel session) {
-		_session = session;
-		TLObjectOverlay formOverlay = _form.getOverlay();
-		if (TLFormObjectBase.editedObject(target) == TLFormObjectBase.editedObject(formOverlay)) {
-			_overlay = formOverlay;
+	private void editOverlay() {
+		if (_level != null || _overlay == _form.getOverlay()) {
 			return;
 		}
 		_level = _form.rowLevel();
-		_overlay = (TLObjectOverlay) _level.buffer(target);
 		_level.addListener(_holder);
-		if (session.getExistingOverlay(_overlay) != _overlay) {
-			session.addOverlay(_overlay, _overlay.getBase());
+		_overlay.addValueChangeListener(_valueListener);
+		if (_session.getExistingOverlay(_overlay) != _overlay) {
+			_session.addOverlay(_overlay, _overlay.getBase());
 		}
 	}
 
 	private void dropOverlay() {
 		if (_level != null) {
 			_level.removeListener(_holder);
+			_overlay.removeValueChangeListener(_valueListener);
 			if (isEditing() && !isHeldElsewhere()) {
 				_session.removeOverlay(_overlay);
-				_level.release(_overlay);
+				discardInput();
 			}
 		}
 		_level = null;
 		_overlay = null;
 		_session = null;
+	}
+
+	/**
+	 * Empties the buffer nobody stores any longer. It stays the buffer of its object, which others may
+	 * display.
+	 */
+	private void discardInput() {
+		if (!_overlay.tValid()) {
+			_level.release(_overlay);
+			return;
+		}
+		for (TLStructuredTypePart part : new ArrayList<>(_overlay.getChangedParts())) {
+			_overlay.revert(part);
+		}
+	}
+
+	/**
+	 * Follows a value written to the edited object, in the same way as the form follows one written to
+	 * its own object: the change of an attribute without a field is announced here, and the
+	 * {@link com.top_logic.model.annotate.AttributeValueListener}s of the attribute are called. Of
+	 * several editors of the object, the first one does that.
+	 */
+	private void onValueWritten(TLObjectOverlay overlay, TLStructuredTypePart part, Object oldValue,
+			Object newValue) {
+		if (!isEditing() || !_level.isFirstHolder(overlay, _holder)) {
+			return;
+		}
+		if (!_form.isDisplayed(overlay, part)) {
+			_form.updateDirtyState();
+			_session.onValueChanged(overlay, part);
+			_form.notifyFieldChanged(overlay, part);
+		}
+		_form.getValueListenerDispatch().valueChanged(overlay, part, oldValue, newValue);
+	}
+
+	/**
+	 * Turns to the object the source yields at the end of the interaction, after an input in the form:
+	 * the user may have selected another object, or taken back the input that kept the edited one.
+	 */
+	private void onInput() {
+		if (_following || _disposed || !_parent.isEditMode()) {
+			return;
+		}
+		_following = true;
+		DeliveryScope.afterInteraction(() -> {
+			try {
+				followSource();
+			} finally {
+				_following = false;
+			}
+		});
+	}
+
+	private void followSource() {
+		TLObject owner = _parent.getCurrentObject();
+		if (_disposed || !_parent.isEditMode() || _form.getValidationModel() == null || owner == null
+			|| !owner.tValid()) {
+			return;
+		}
+		if (_source.object(owner) != _target) {
+			update();
+		}
 	}
 
 	/** Whether another editor of the form edits the object through the same buffer. */
@@ -405,6 +498,7 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 		if (_level != null && _overlay.holdsInput()) {
 			return true;
 		}
+		boolean edits = _level != null || _editMode;
 		for (FormModelListener listener : _listeners) {
 			if (listener instanceof ObjectFieldsControl nested) {
 				if (nested.contentHoldsInput()) {
@@ -414,7 +508,7 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 				if (rows.holdsInput()) {
 					return true;
 				}
-			} else if (_overlay != null && listener instanceof FormParticipant field && field.holdsInput()) {
+			} else if (edits && listener instanceof FormParticipant field && field.holdsInput()) {
 				return true;
 			}
 		}
@@ -513,11 +607,11 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 
 	@Override
 	public boolean holdsInput() {
-		if (_overlay == null) {
-			return false;
-		}
-		if (_overlay.holdsInput()) {
+		if (_level != null && _overlay.holdsInput()) {
 			return true;
+		}
+		if (_level == null && !_editMode) {
+			return false;
 		}
 		for (FormModelListener listener : _listeners) {
 			if (listener instanceof FormParticipant field && field.holdsInput()) {
@@ -596,7 +690,7 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 
 	@Override
 	public void cancel() {
-		if (_overlay != null) {
+		if (_level != null) {
 			_overlay.reset();
 		}
 	}
@@ -608,7 +702,7 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 
 	@Override
 	public boolean isDirty() {
-		return _overlay != null && _base != null && _base.tValid() && _overlay.isDirty();
+		return _level != null && _base != null && _base.tValid() && _overlay.isDirty();
 	}
 
 	@Override
@@ -616,6 +710,7 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 		_disposed = true;
 		stopObserving();
 		_source.disconnect();
+		_unfollowInput.run();
 		_parent.removeFormModelListener(this);
 		_form.unregisterParticipant(this);
 		dropOverlay();

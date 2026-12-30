@@ -298,6 +298,72 @@ public class TestInputsFollowRights extends AbstractModelAccessTest {
 			}), false, _scope));
 	}
 
+	/**
+	 * An object the user selects in the reference is shown only if the user may discover and read it,
+	 * and follows these rights while it is shown.
+	 */
+	public void testSelectedObjectNotReadable() {
+		setReader(_category, _outsider);
+		set(_project, SPONSOR, null);
+		editProject();
+		AttributeFieldControl reference = field(_form, SPONSOR);
+		ObjectFieldsControl sponsor = objectFields(_form, SPONSOR);
+		AttributeFieldControl name = nameOf(sponsor);
+		for (TLObject object : List.of(_hiddenCategory, _category)) {
+			enter(reference, object);
+			assertTrue(sponsor.isHidden());
+			assertNull(sponsor.getDisplayedObject());
+			assertNull(sponsor.getCurrentObject());
+		}
+
+		setReader(_category, _responsible);
+		assertFalse(sponsor.isHidden());
+		assertEquals("category", model(name).getValue());
+		setReader(_category, _outsider);
+		assertTrue(sponsor.isHidden());
+		assertNull(sponsor.getDisplayedObject());
+	}
+
+	/** An object created in the form is shown to the user who created it. */
+	public void testNewObjectSelectedWithRights() {
+		editProject();
+		TLObject created = TransientObjectFactory.INSTANCE.createObject(type(CATEGORY));
+		created.tUpdateByName(NAME, "created");
+		AttributeFieldControl reference = field(_form, SPONSOR);
+		ObjectFieldsControl sponsor = objectFields(_form, SPONSOR);
+		AttributeFieldControl name = nameOf(sponsor);
+		enter(reference, created);
+		assertFalse(sponsor.isHidden());
+		assertEquals("created", model(name).getValue());
+	}
+
+	/**
+	 * Fields that only display an object edited elsewhere in the form check the rights on its
+	 * attributes: a value the user may not read is not shown, also when it is edited.
+	 */
+	public void testReadOnlyFieldsCheckRights() {
+		editProject();
+		TLObject own = newOwnProject("own");
+		ObjectFieldsControl edited = computedFields(new DefaultViewChannel("edited"), own);
+		enter(nameOf(edited), ENTERED);
+		DefaultViewChannel channel = new DefaultViewChannel("shown");
+		channel.set(own);
+		ObjectFieldsControl shown = new ObjectFieldsControl(_reactContext, _form,
+			new ComputedObjectSource(List.of(channel), channel::get), true, _scope);
+		shown.attach();
+		_controls.add(shown);
+		AttributeFieldControl name = nameOf(shown);
+		AttributeFieldControl classified =
+			new AttributeFieldControl(_reactContext, shown, _form, CLASSIFIED, null, false, null);
+		shown.setContent(List.of(name.createChromeControl(), classified.createChromeControl()));
+		assertEquals(ENTERED, model(name).getValue());
+		assertFalse(model(name).isEditable());
+
+		edited.getCurrentObject().tUpdateByName(CLASSIFIED, "concealed");
+		assertTrue(state(shown), state(shown).contains(ENTERED));
+		assertFalse(state(shown), state(shown).contains("concealed"));
+	}
+
 	private void assertNothingShown(ObjectFieldsControl fields) {
 		nameOf(fields);
 		assertTrue(fields.isHidden());
@@ -1342,7 +1408,10 @@ public class TestInputsFollowRights extends AbstractModelAccessTest {
 		assertEquals("renamed", model(name).getValue());
 	}
 
-	/** The text of a rejected input is dropped when the reference points to another object. */
+	/**
+	 * A rejected input keeps the edited object when the reference points to another one. The fields of
+	 * the other object, shown when the input is corrected to the old value, have nothing of it.
+	 */
 	public void testRejectedTextOfOtherObject() {
 		TLObject other = newObject(qualified(CATEGORY), "other");
 		setReader(other, _responsible);
@@ -1354,6 +1423,10 @@ public class TestInputsFollowRights extends AbstractModelAccessTest {
 
 		set(_project, SPONSOR, other);
 		_scope.synthesizeModelEvents();
+		assertSame(_category, sponsor.getDisplayedObject());
+		assertRejected(name);
+
+		model(name).discardRejectedInput();
 		assertSame(other, sponsor.getDisplayedObject());
 		assertNull(model(name).getInputError());
 		assertEquals("other", model(name).getValue());

@@ -19,10 +19,8 @@ import com.top_logic.layout.view.channel.ChannelInputs;
 import com.top_logic.layout.view.channel.InputScript;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.channel.ViewChannel.VetoListener;
-import com.top_logic.model.TLFormObjectBase;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.form.definition.FormVisibility;
-import com.top_logic.model.security.ModelAccessRights;
 import com.top_logic.util.error.TopLogicException;
 
 /**
@@ -47,8 +45,6 @@ public class ComputedObjectSource extends ObjectFieldsSource {
 
 	private final Supplier<?> _function;
 
-	private ObjectFieldsControl _control;
-
 	/** Keeps {@link #_computed} up to date with commits. */
 	private ObservedComputation<TLObject> _computation;
 
@@ -60,12 +56,6 @@ public class ComputedObjectSource extends ObjectFieldsSource {
 
 	/** Whether the form has an object, so that something may be displayed. */
 	private boolean _active;
-
-	/** The object {@link #_visible} was decided for, {@code null} for none. */
-	private TLObject _checked;
-
-	/** Whether the user may see {@link #_checked}. */
-	private boolean _visible;
 
 	private final List<Registration> _registrations = new ArrayList<>();
 
@@ -85,7 +75,7 @@ public class ComputedObjectSource extends ObjectFieldsSource {
 
 	@Override
 	void connect(ObjectFieldsControl control) {
-		_control = control;
+		super.connect(control);
 		_computation = new ObservedComputation<>(control, control::getModelScope, () -> true, this::evaluate,
 			() -> true, this::onComputed);
 		_registrations.add(ChannelInputs.observe(_inputs, control::onSourceChanged));
@@ -98,15 +88,14 @@ public class ComputedObjectSource extends ObjectFieldsSource {
 				_registrations.add(Registration.onDispose(() -> input.removeVetoListener(veto)));
 			}
 		}
-		_registrations.add(Registration.onDispose(control.getFormControl().rights().follow(this::recheckRights)));
 	}
 
 	/**
 	 * The form, if the fields hold input that is lost when they display another object.
 	 */
 	private List<StateHandler> unsavedInput() {
-		FormControl form = _control.getFormControl();
-		return _control.contentHoldsInput() && form.isDirty() ? List.of(form) : List.of();
+		FormControl form = control().getFormControl();
+		return control().contentHoldsInput() && form.isDirty() ? List.of(form) : List.of();
 	}
 
 	private TLObject evaluate() {
@@ -124,7 +113,7 @@ public class ComputedObjectSource extends ObjectFieldsSource {
 		boolean changed = object != _computed;
 		_computed = object;
 		if (changed && !_computing) {
-			_control.onSourceChanged();
+			control().onSourceChanged();
 		}
 	}
 
@@ -141,66 +130,35 @@ public class ComputedObjectSource extends ObjectFieldsSource {
 	@Override
 	Target resolve(TLObject owner, boolean editMode) {
 		_active = existing(owner) != null;
-		if (!_active) {
-			_checked = null;
-			return Target.NONE;
+		if (_active) {
+			compute();
 		}
-		compute();
 		TLObject object = object(owner);
-		_checked = object;
-		if (object == null) {
-			return Target.NONE;
-		}
-		_visible = isVisible(object);
-		return new Target(object, _visible ? FormVisibility.EDITABLE : FormVisibility.HIDDEN, object.tType());
+		boolean visible = checkVisible(object);
+		return object == null ? Target.NONE
+			: new Target(object, visible ? FormVisibility.EDITABLE : FormVisibility.HIDDEN, object.tType());
 	}
 
 	@Override
-	TLObject object(TLObject owner) {
-		if (existing(owner) == null) {
-			return null;
-		}
-		TLObject edited = _control.objectWithInput();
-		return edited != null ? edited : existing(_computed);
+	TLObject currentObject(TLObject owner) {
+		return _computed;
 	}
 
 	/**
-	 * Whether the current user may see the given object.
-	 */
-	private static boolean isVisible(TLObject object) {
-		ModelAccessRights rights = ModelAccessRights.getInstance();
-		TLObject edited = TLFormObjectBase.editedObject(object);
-		return rights.isDiscoverAllowed(edited) && rights.isReadAllowed(edited);
-	}
-
-	/**
-	 * Follows a change of the rights of the user after a commit.
-	 *
-	 * <p>
 	 * A computation may have yielded no object, because the user could not discover it.
-	 * </p>
-	 *
-	 * @return Whether another object is displayed, or the object is not displayed any longer.
 	 */
-	private boolean recheckRights() {
+	@Override
+	boolean recheckMissing() {
 		if (!_active) {
 			return false;
 		}
-		boolean changed;
-		if (_checked == null) {
-			compute();
-			changed = existing(_computed) != null;
-		} else {
-			changed = _checked.tValid() && isVisible(_checked) != _visible;
-		}
-		if (changed) {
-			_control.onSourceChanged();
-		}
-		return changed;
+		compute();
+		return existing(_computed) != null;
 	}
 
 	@Override
 	void disconnect() {
+		super.disconnect();
 		_registrations.forEach(Registration::dispose);
 		_registrations.clear();
 		_computation.dispose();

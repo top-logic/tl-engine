@@ -5,9 +5,11 @@
  */
 package com.top_logic.layout.view.form;
 
+import com.top_logic.model.TLFormObjectBase;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.form.definition.FormVisibility;
+import com.top_logic.model.security.ModelAccessRights;
 
 /**
  * Where an {@link ObjectFieldsControl} takes the object from whose fields it displays.
@@ -41,10 +43,70 @@ public abstract class ObjectFieldsSource {
 		static final Target NONE = new Target(null, FormVisibility.HIDDEN, null);
 	}
 
+	private ObjectFieldsControl _control;
+
+	/** Ends the {@link #recheckRights()} after each commit. */
+	private Runnable _unfollowRights;
+
+	/** The object {@link #_visible} was decided for, {@code null} for none. */
+	private TLObject _checked;
+
+	/** Whether the user may see {@link #_checked}. */
+	private boolean _visible;
+
 	/**
 	 * Connects this source to the control it belongs to, before anything else is asked.
 	 */
-	abstract void connect(ObjectFieldsControl control);
+	void connect(ObjectFieldsControl control) {
+		_control = control;
+		_unfollowRights = control.getFormControl().rights().follow(this::recheckRights);
+	}
+
+	/** The control this source belongs to. */
+	final ObjectFieldsControl control() {
+		return _control;
+	}
+
+	/**
+	 * Whether the current user may discover and read the given object. The answer is checked again
+	 * after each commit, until another object is asked for.
+	 *
+	 * @param object
+	 *        The object to display, {@code null} for one whose own rights do not decide.
+	 */
+	final boolean checkVisible(TLObject object) {
+		_checked = object;
+		_visible = object == null || isVisible(object);
+		return _visible;
+	}
+
+	private static boolean isVisible(TLObject object) {
+		ModelAccessRights rights = ModelAccessRights.getInstance();
+		TLObject edited = TLFormObjectBase.editedObject(object);
+		return rights.isDiscoverAllowed(edited) && rights.isReadAllowed(edited);
+	}
+
+	/**
+	 * Follows a change of the rights of the user after a commit.
+	 *
+	 * @return Whether another object is displayed, or the object is not displayed any longer.
+	 */
+	private boolean recheckRights() {
+		boolean changed = _checked == null ? recheckMissing()
+			: _checked.tValid() && isVisible(_checked) != _visible;
+		if (changed) {
+			_control.onSourceChanged();
+		}
+		return changed;
+	}
+
+	/**
+	 * Whether there is an object now, after the rights of the user may have changed while there was
+	 * none.
+	 */
+	boolean recheckMissing() {
+		return false;
+	}
 
 	/**
 	 * Determines the object to display and its mode.
@@ -60,15 +122,36 @@ public abstract class ObjectFieldsSource {
 	 * The object to display according to what was {@link #resolve(TLObject, boolean) resolved} last,
 	 * whether it is hidden or not.
 	 *
+	 * <p>
+	 * An edited object whose {@link ObjectFieldsControl#objectWithInput() fields hold input} stays,
+	 * whatever the source yields meanwhile.
+	 * </p>
+	 *
 	 * @param owner
 	 *        The current object of the form model containing the control, {@code null} for none.
 	 */
-	abstract TLObject object(TLObject owner);
+	final TLObject object(TLObject owner) {
+		if (existing(owner) == null) {
+			return null;
+		}
+		TLObject edited = _control.objectWithInput();
+		return edited != null ? edited : existing(currentObject(owner));
+	}
+
+	/**
+	 * The object this source yields, no matter whether it exists.
+	 *
+	 * @param owner
+	 *        The current object of the form model containing the control.
+	 */
+	abstract TLObject currentObject(TLObject owner);
 
 	/**
 	 * Ends all observations.
 	 */
-	abstract void disconnect();
+	void disconnect() {
+		_unfollowRights.run();
+	}
 
 	/**
 	 * The given object, {@code null} for one that does not exist any longer.

@@ -90,6 +90,7 @@
 					<executability>
 						<delete-veto-disabled/>
 					</executability>
+					<confirm expr="#(&quot;Delete the comment?&quot;@en, &quot;Den Kommentar löschen?&quot;@de)"/>
 					<remove-element/>
 				</generic-command>
 			</commands>

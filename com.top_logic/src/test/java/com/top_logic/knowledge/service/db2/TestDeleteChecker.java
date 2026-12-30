@@ -154,7 +154,9 @@ public class TestDeleteChecker extends TestCase {
 		assertSame(ExecutableState.EXECUTABLE, state("no object"));
 		assertSame(ExecutableState.EXECUTABLE, state(List.of()));
 		assertDisabled(BASE_VETO, state(violating));
-		assertDisabled(BASE_VETO, state(List.of(new Obj(_base), violating)));
+		assertDisabled(BASE_VETO, state(List.of(violating)));
+		assertDisabled(I18NConstants.ERROR_DELETE_REFUSED__OBJECT_REASON.fill(violating, BASE_VETO),
+			state(List.of(new Obj(_base), violating)));
 	}
 
 	/** A failing constraint disables the command. */

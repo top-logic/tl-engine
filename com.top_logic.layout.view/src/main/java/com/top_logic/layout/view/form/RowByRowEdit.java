@@ -1130,14 +1130,36 @@ public class RowByRowEdit implements StateHandler {
 	/**
 	 * Checks that the objects of the given rows do not {@link #deleteVeto(Object) refuse} their
 	 * deletion.
+	 *
+	 * @throws TopLogicException
+	 *         If one is refused, see {@link #rowRefusal(TLObject, ResKey, int)}.
 	 */
 	private void checkDeleteVeto(List<? extends TLObject> rows) {
 		for (TLObject row : rows) {
 			ResKey veto = deleteVeto(row);
 			if (veto != null) {
-				throw new TopLogicException(veto);
+				throw new TopLogicException(rowRefusal(row, veto, rows.size()));
 			}
 		}
+	}
+
+	/**
+	 * The reason telling the user why the given row cannot be deleted together with other ones: among
+	 * several rows, it names the row.
+	 *
+	 * @param row
+	 *        The row that is refused.
+	 * @param refusal
+	 *        Why it is refused, {@code null} if there is no reason to tell.
+	 * @param rowCount
+	 *        The number of rows to delete.
+	 */
+	static ResKey rowRefusal(TLObject row, ResKey refusal, int rowCount) {
+		if (refusal == null || rowCount == 1 || StoreRights.isDeleteDenied(refusal)) {
+			return refusal;
+		}
+		return com.top_logic.tool.execution.I18NConstants.ERROR_DELETE_REFUSED__OBJECT_REASON.fill(rowLabel(row),
+			refusal);
 	}
 
 	/**

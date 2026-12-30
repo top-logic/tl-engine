@@ -36,6 +36,7 @@ import com.top_logic.model.TLObject;
 import com.top_logic.model.access.DeleteConstraint;
 import com.top_logic.model.annotate.persistency.TLDeleteConstraints;
 import com.top_logic.tool.execution.ExecutableState;
+import com.top_logic.util.Resources;
 import com.top_logic.util.error.TopLogicException;
 
 /**
@@ -118,12 +119,19 @@ public class TestDeleteVetoDisabled extends AbstractModelAccessTest {
 	}
 
 	/**
-	 * One object that must not be deleted disables a command deleting several ones.
+	 * One object that must not be deleted disables a command deleting several ones. The reason names
+	 * it.
 	 */
 	public void testMultipleObjects() {
 		TLObject other = newObject(DOCUMENT, "other");
 		assertSame(ExecutableState.EXECUTABLE, _rule.isExecutable(List.of(_document, other)));
-		assertDisabled(LOCKED_REASON, _rule.isExecutable(List.of(_document, _lockedDocument, other)));
+		assertDisabled(LOCKED_REASON, _rule.isExecutable(List.of(_lockedDocument)));
+
+		ExecutableState refused = _rule.isExecutable(List.of(_document, _lockedDocument, other));
+		assertTrue("Got: " + refused, refused.isDisabled());
+		Resources resources = Resources.getInstance();
+		assertEquals("lockedDocument: " + resources.getString(ResKey.internalCreate(LOCKED_REASON)),
+			resources.getString(refused.getI18NReasonKey()));
 	}
 
 	/**

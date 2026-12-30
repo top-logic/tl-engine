@@ -63,7 +63,8 @@ public final class DeleteVetoDisabledRule implements ExecutabilityCheck {
 	 *        the stored one. A value that is no object, and an object already deleted, is nothing to
 	 *        check.
 	 * @return {@link ExecutableState#EXECUTABLE}, or a disabled state giving the reason of the first
-	 *         object that cannot be deleted.
+	 *         object that cannot be deleted. Among several objects, the reason
+	 *         {@link I18NConstants#ERROR_DELETE_REFUSED__OBJECT_REASON names} that object.
 	 */
 	public static ExecutableState deletability(Object model) {
 		return deletability(new DeleteChecker(), model);
@@ -91,7 +92,9 @@ public final class DeleteVetoDisabledRule implements ExecutabilityCheck {
 			for (TLObject object : objects) {
 				Optional<ResKey> veto = checker.findVeto(object);
 				if (veto.isPresent()) {
-					return ExecutableState.createDisabledState(veto.get());
+					ResKey reason = objects.size() == 1 ? veto.get()
+						: I18NConstants.ERROR_DELETE_REFUSED__OBJECT_REASON.fill(object, veto.get());
+					return ExecutableState.createDisabledState(reason);
 				}
 			}
 			return ExecutableState.EXECUTABLE;

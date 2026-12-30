@@ -1803,7 +1803,8 @@ public class RowSetTableControl extends ReactPanelControl {
 	 * The command is offered in edit mode of a table that removes rows and lets the user
 	 * {@link SelectionMode#MULTI select several rows} (the header checkbox selects all of them);
 	 * it is executable while rows are selected that can all be {@link #isRemovable(Object)
-	 * removed}. While the user may not remove one of them, the disabled command gives the reason. Like
+	 * removed}. While the user may not remove one of them, the disabled command gives the reason and,
+	 * among several rows, the row. Without a selection, it says that there is none. Like
 	 * the {@link #getAddRowCommand() add-row command}, a {@link #setFramed framed}
 	 * table shows it in its own toolbar, the creator of a frameless table offers it through the
 	 * enclosing command scope.
@@ -1837,12 +1838,13 @@ public class RowSetTableControl extends ReactPanelControl {
 			return ExecutableState.NOT_EXEC_HIDDEN;
 		}
 		if (_selectedKeys.isEmpty()) {
-			return ExecutableState.NOT_EXEC_DISABLED;
+			return ExecutableState.NO_EXEC_NO_MODEL;
 		}
-		for (TLObject row : selectedRows()) {
+		List<TLObject> rows = selectedRows();
+		for (TLObject row : rows) {
 			Removal removal = removal(row);
 			if (!removal.offered() || removal.refusal() != null) {
-				return disabledState(removal.refusal());
+				return disabledState(RowByRowEdit.rowRefusal(row, removal.refusal(), rows.size()));
 			}
 		}
 		return ExecutableState.EXECUTABLE;

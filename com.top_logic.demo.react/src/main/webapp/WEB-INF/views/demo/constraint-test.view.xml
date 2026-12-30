@@ -84,7 +84,7 @@
 								<en>Delete</en>
 								<de>Löschen</de>
 							</label>
-							<confirm expr="#(&quot;Delete the object?&quot;@en, &quot;Das Objekt löschen?&quot;@de)"/>
+							<confirm expr="#(&quot;Delete {0}?&quot;@en, &quot;{0} löschen?&quot;@de).fill($row)"/>
 							<delete-object/>
 						</command>
 					</row-commands>
@@ -127,7 +127,7 @@
 							<en>Delete</en>
 							<de>Löschen</de>
 						</label>
-						<confirm expr="if($selectedObject != null, #(&quot;Delete the selected object?&quot;@en, &quot;Das ausgewählte Objekt löschen?&quot;@de), null)"/>
+						<confirm expr="if($selectedObject != null, #(&quot;Delete {0}?&quot;@en, &quot;{0} löschen?&quot;@de).fill($selectedObject), null)"/>
 						<delete-object/>
 						<write-channel name="selectedObject"
 							clear="true"

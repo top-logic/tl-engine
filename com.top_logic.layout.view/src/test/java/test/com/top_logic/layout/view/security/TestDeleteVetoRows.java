@@ -55,6 +55,7 @@ import com.top_logic.model.search.expr.config.SearchBuilder;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.table.ColumnView;
 import com.top_logic.table.Row;
+import com.top_logic.tool.execution.ExecutableState;
 import com.top_logic.util.Resources;
 import com.top_logic.util.error.TopLogicException;
 
@@ -185,15 +186,32 @@ public class TestDeleteVetoRows extends AbstractModelAccessTest {
 	}
 
 	/**
-	 * The command removing the selected rows is disabled with the reason of the row refusing it.
+	 * The command removing the selected rows is disabled with the reason of the row refusing it, which
+	 * is named among several rows. Without a selection, that is the reason.
 	 */
 	public void testRemoveSelectedRows() throws Exception {
 		RowSetTableControl table = display(editedTable());
 		CommandModel command = table.getRemoveSelectedRowsCommand();
+		assertFalse(command.isExecutable());
+		assertEquals(Resources.getInstance().getString(ExecutableState.NO_EXEC_NO_MODEL.getI18NReasonKey()),
+			command.getTooltip());
+
+		TLObject lockedRow = table.session().findRow(_lockedDocument);
+		interaction(() -> table.getTableControl().selectRows(List.of(lockedRow)));
+		assertFalse(command.isExecutable());
+		assertEquals("A single row is not named.", text(LOCKED_REASON), command.getTooltip());
+
 		interaction(() -> table.getTableControl().selectRows(
 			List.of(table.session().findRow(_document), table.session().findRow(_lockedDocument))));
 		assertFalse(command.isExecutable());
-		assertEquals(text(LOCKED_REASON), command.getTooltip());
+		assertEquals("lockedDocument: " + text(LOCKED_REASON), command.getTooltip());
+		try {
+			interaction(() -> table.getRowEdit().delete(List.of(table.session().findRow(_document), lockedRow)));
+			fail("Expected the deletion to be refused.");
+		} catch (TopLogicException ex) {
+			assertEquals("lockedDocument: " + text(LOCKED_REASON),
+				Resources.getInstance().getString(ex.getErrorKey()));
+		}
 
 		update(_lockedDocument, LOCKED, false);
 		interaction(_scope::synthesizeModelEvents);

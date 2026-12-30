@@ -13,7 +13,6 @@
 			initial-edit-mode="true"
 			input="model"
 			mode-switch="false"
-			with-inset="true"
 		>
 			<tab-bar active-tab="general">
 				<tabs>
@@ -22,10 +21,12 @@
 							<en>General</en>
 							<de>Allgemein</de>
 						</label>
-						<field attribute="name"/>
-						<field attribute="deletionProtected"/>
-						<field attribute="sizedString"/>
-						<field attribute="rangedInt"/>
+						<fields with-inset="true">
+							<field attribute="name"/>
+							<field attribute="deletionProtected"/>
+							<field attribute="sizedString"/>
+							<field attribute="rangedInt"/>
+						</fields>
 					</tab>
 					<tab id="items">
 						<label>

@@ -45,7 +45,7 @@ public class TestDataListFunctions extends AbstractConfiguredFunctionTest {
 	 */
 	public static class Constant implements Config.RowValue {
 		@Override
-		public Object getValue(TLObject row) {
+		public Object getValue(TLObject row, Object... inputs) {
 			return "constant";
 		}
 	}
@@ -109,6 +109,44 @@ public class TestDataListFunctions extends AbstractConfiguredFunctionTest {
 		assertNull(readList("", "").getSelectable());
 	}
 
+	/**
+	 * A function of the row alone ignores the values of the inputs passed after it.
+	 */
+	public void testFunctionsOfTheRowAlone() throws ConfigurationException {
+		assertFunctions(readAllFunctions(), "r", "is-done", "root", "css:bi bi-box", "3", "a b", "a", "b");
+	}
+
+	/**
+	 * Every function sees the values of the inputs after the row, in their order, and may leave out
+	 * the last ones.
+	 */
+	public void testFunctionsOfTheInputs() throws ConfigurationException {
+		String both = "row -> first -> second -> $row.get(`tl.accounts:Person#name`) + '-' + $first + '-' + $second";
+		String image = "row -> first -> second -> 'css:bi bi-' + $first + $second";
+		assertFunctions(readFunctions(both, both, both, image, both, both),
+			"root-a-b", "root-a-b", "root-a-b", "css:bi bi-ab", "root-a-b", "root-a-b", "a", "b");
+
+		String first = "row -> first -> $first";
+		assertFunctions(readFunctions(first, first, first, "row -> first -> 'css:bi bi-' + $first", first, first),
+			"a", "a", "a", "css:bi bi-a", "a", "a", "a", "b");
+	}
+
+	private void assertFunctions(Config config, String group, String cssClass, String name, String image,
+			String trailing, String line, Object... inputs) throws ConfigurationException {
+		TLObject root = root();
+		assertEquals(group, instance(config.getGroupBy()).getValue(root, inputs));
+		assertEquals(cssClass, instance(config.getRowCssClass()).getCssClass(root, inputs));
+		assertEquals(name, instance(config.getLeading().getName()).getValue(root, inputs));
+		assertEquals(image, instance(config.getLeading().getImage()).getImage(root, inputs).toEncodedForm());
+		assertEquals(trailing, label(instance(config.getTrailing().getValue()).getValue(root, inputs)));
+		assertEquals(line, instance(config.getLines().getLines().get(0).getValue()).getValue(root, inputs));
+	}
+
+	/** The text of a value, a number without fraction. */
+	private static String label(Object value) {
+		return value instanceof Number number ? String.valueOf(number.intValue()) : (String) value;
+	}
+
 	private static Config readSelectable(String script) throws ConfigurationException {
 		return readList(attribute(Config.SELECTABLE, script), "");
 	}
@@ -141,14 +179,20 @@ public class TestDataListFunctions extends AbstractConfiguredFunctionTest {
 	}
 
 	private static Config readAllFunctions() throws ConfigurationException {
-		return readList(attribute(Config.GROUP_BY, GROUP_BY_SCRIPT) + attribute(Config.ROW_CSS_CLASS, CSS_CLASS_SCRIPT)
+		return readFunctions(GROUP_BY_SCRIPT, CSS_CLASS_SCRIPT, NAME_SCRIPT, IMAGE_SCRIPT, TRAILING_SCRIPT,
+			LINE_SCRIPT);
+	}
+
+	private static Config readFunctions(String groupBy, String cssClass, String name, String image, String trailing,
+			String line) throws ConfigurationException {
+		return readList(attribute(Config.GROUP_BY, groupBy) + attribute(Config.ROW_CSS_CLASS, cssClass)
 			+ attribute(Config.SELECTABLE, SELECTABLE_SCRIPT),
 			"<" + Config.LEADING
-				+ attribute(DataListElement.LeadingConfig.NAME, NAME_SCRIPT)
-				+ attribute(DataListElement.LeadingConfig.IMAGE, IMAGE_SCRIPT) + "/>"
-				+ "<" + Config.TRAILING + attribute(DataListElement.TrailingConfig.VALUE, TRAILING_SCRIPT) + "/>"
+				+ attribute(DataListElement.LeadingConfig.NAME, name)
+				+ attribute(DataListElement.LeadingConfig.IMAGE, image) + "/>"
+				+ "<" + Config.TRAILING + attribute(DataListElement.TrailingConfig.VALUE, trailing) + "/>"
 				+ "<" + Config.LINES + ">"
-				+ "<line" + attribute(DataListElement.LineConfig.VALUE, LINE_SCRIPT) + "/>"
+				+ "<line" + attribute(DataListElement.LineConfig.VALUE, line) + "/>"
 				+ "<line" + attribute(DataListElement.LineConfig.ATTRIBUTE, "name") + "/>"
 				+ "</" + Config.LINES + ">");
 	}

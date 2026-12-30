@@ -16,12 +16,12 @@ import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.equal.ConfigEquality;
 import com.top_logic.basic.listener.Registration;
 import com.top_logic.layout.react.control.ReactControl;
-import com.top_logic.layout.react.control.layout.ReactDeckPaneControl;
 import com.top_logic.layout.view.channel.ChannelBindingConfig;
 import com.top_logic.layout.view.channel.InputScript;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.channel.ViewChannel.ChannelListener;
 import com.top_logic.layout.view.element.ContentControls;
+import com.top_logic.layout.view.element.ReactContentSwapControl;
 import com.top_logic.layout.view.model.ChannelObjectObserver;
 import com.top_logic.model.TLStructuredType;
 
@@ -41,14 +41,13 @@ import com.top_logic.model.TLStructuredType;
  * </p>
  *
  * <p>
- * The view is the {@link #showContent(ReactControl) content} of a {@link ReactDeckPaneControl}
- * without cards. While the expression yields {@code null}, the control is
- * {@link #setHidden(boolean) hidden}, so that it takes no place in its container.
+ * While the page of this control is covered by another one, no view is built: the view needed is
+ * built when the control is displayed again, see {@link ReactContentSwapControl}. While the
+ * expression yields {@code null}, the control is {@link #setHidden(boolean) hidden}, so that it takes
+ * no place in its container.
  * </p>
  */
-public class DynamicViewControl extends ReactDeckPaneControl {
-
-	private final ViewContext _context;
+public class DynamicViewControl extends ReactContentSwapControl {
 
 	private final List<ViewChannel> _inputs;
 
@@ -58,12 +57,8 @@ public class DynamicViewControl extends ReactDeckPaneControl {
 
 	private final String _source;
 
-	private ReactControl _current;
-
-	/** The configuration the {@link #_current} content was built for. */
+	/** The configuration the shown content was built for. */
 	private Object _shownView;
-
-	private boolean _disposed;
 
 	/**
 	 * Creates a new {@link DynamicViewControl}.
@@ -86,7 +81,6 @@ public class DynamicViewControl extends ReactDeckPaneControl {
 	public DynamicViewControl(ViewContext context, List<ViewChannel> inputs, Supplier<Object> view,
 			List<ChannelBindingConfig> bindings, Set<TLStructuredType> observedTypes, String source) {
 		super(context);
-		_context = context;
 		_inputs = inputs;
 		_view = view;
 		_bindings = bindings;
@@ -98,37 +92,46 @@ public class DynamicViewControl extends ReactDeckPaneControl {
 			addCleanupAction(registration::dispose);
 		}
 
-		ChannelObjectObserver observer = new ChannelObjectObserver(inputs, observedTypes, this::update);
-		addAttachListener(() -> observer.attach(_context.getModelScope()));
+		ChannelObjectObserver observer = new ChannelObjectObserver(inputs, observedTypes, this::inputObjectChanged);
+		addAttachListener(() -> observer.attach(getViewContext().getModelScope()));
 		addDetachListener(observer::detach);
 
 		update();
 	}
 
+	/**
+	 * Evaluates the expression again after a change of an input object, which the shown view is not told
+	 * by its channels: it may stay until this control is displayed.
+	 */
+	private void inputObjectChanged() {
+		if (!isDisplayPending()) {
+			update();
+		}
+	}
+
+	@Override
+	protected void beforeContentDisplayed() {
+		super.beforeContentDisplayed();
+		update();
+	}
+
 	private void update() {
-		if (_disposed) {
+		if (isDisposed()) {
 			return;
 		}
 		// A denied read shows no view, see InputScript.valueOrNone(...).
 		Object view = InputScript.valueOrNone(_view);
-		if (_current != null && isShown(view)) {
+		if (hasContent() && isShown(view)) {
 			// The same configuration is shown; its content updates itself from its channels.
+			return;
+		}
+		if (isDisplayPending()) {
+			dropContent();
 			return;
 		}
 		_shownView = view;
 
-		ReactControl built = build(view);
-		ReactControl old = _current;
-		_current = built;
-
-		Object token = beginUpdate();
-		showContent(built);
-		setHidden(view == null);
-		commitUpdate(token);
-
-		if (old != null) {
-			ContentControls.retire(old);
-		}
+		exchangeContent(build(view), view == null);
 	}
 
 	/**
@@ -151,10 +154,10 @@ public class DynamicViewControl extends ReactDeckPaneControl {
 
 	private ReactControl build(Object view) {
 		if (view == null) {
-			return ContentControls.combine(_context, List.of());
+			return ContentControls.combine(getViewContext(), List.of());
 		}
 		if (!(view instanceof ViewElement.Config config)) {
-			return ViewLoadError.createControl(_context, _source,
+			return ViewLoadError.createControl(getViewContext(), _source,
 				new IllegalArgumentException("Not a view configuration: " + view));
 		}
 
@@ -165,19 +168,13 @@ public class DynamicViewControl extends ReactDeckPaneControl {
 			// A defective view replaces only itself, the enclosing view keeps rendering.
 			Logger.error("Rendering a placeholder for the view that could not be instantiated: " + _source, ex,
 				DynamicViewControl.class);
-			return ViewLoadError.createControl(_context, _source, ex);
+			return ViewLoadError.createControl(getViewContext(), _source, ex);
 		}
-		return ViewUnitControl.create(_context, ctx -> {
+		return ViewUnitControl.create(getViewContext(), ctx -> {
 			// A view not declaring a bound channel is reported like a view that cannot be loaded.
 			ViewBindings.checkDeclared(element, _source, ViewBindings.boundChannels(_bindings));
 			return (ReactControl) ViewBindings.embeddedContext(ctx, _bindings).createControl(element);
 		});
-	}
-
-	@Override
-	protected void onCleanup() {
-		_disposed = true;
-		super.onCleanup();
 	}
 
 }

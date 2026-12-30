@@ -45,12 +45,15 @@ public class TestCalendarSelectable extends AbstractSelectableTest {
 		""".replace("PROJECT", qualified(PROJECT)).replace("STEPS", STEPS).replace("STEP", qualified(STEP))
 		.replace("NAME", NAME);
 
+	private DefaultViewChannel _day;
+
 	private DefaultViewChannel _created;
 
 	@Override
 	protected void setUp() throws Exception {
 		super.setUp();
-		register(DAY).set(noon());
+		_day = register(DAY);
+		_day.set(noon());
 		_created = register(CREATED);
 	}
 
@@ -63,6 +66,7 @@ public class TestCalendarSelectable extends AbstractSelectableTest {
 
 	@Override
 	protected void tearDown() throws Exception {
+		_day = null;
 		_created = null;
 		super.tearDown();
 	}
@@ -128,6 +132,26 @@ public class TestCalendarSelectable extends AbstractSelectableTest {
 			dispose(calendar);
 			_selected.set(null);
 		}
+	}
+
+	/**
+	 * An input written between building and displaying the calendar locks and moves the events of the
+	 * same objects.
+	 */
+	public void testInputChangedBeforeDisplay() throws Exception {
+		CalendarViewControl calendar = (CalendarViewControl) createdControl(VIEW.formatted(BOUND));
+		select(calendar, "first");
+		_locked.set(_first);
+		calendar.attach();
+		assertNull(_selected.get());
+		assertEquals(Set.of("first"), titles(calendar, CalendarViewControl.EVENT_LOCKED));
+		dispose(calendar);
+
+		calendar = (CalendarViewControl) createdControl(VIEW.formatted(BOUND));
+		assertEquals(2, events(calendar).size());
+		_day.set(new Date(0));
+		calendar.attach();
+		assertEquals("The events are not in the displayed interval.", List.of(), events(calendar));
 	}
 
 	/** A change of the object locks its event. */

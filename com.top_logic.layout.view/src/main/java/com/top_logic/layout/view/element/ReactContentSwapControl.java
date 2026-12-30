@@ -28,6 +28,25 @@ import com.top_logic.layout.view.ViewUnitControl;
  * </p>
  *
  * <p>
+ * <b>Covered by another page.</b> A control that is {@link #isDisplayPending() not displayed at the
+ * moment} builds no content. What it built then would read outdated values - the channels of a view
+ * follow the model only while the view is displayed - and would be built in vain when the choice
+ * changes again. The branch needed is built once in {@link #beforeContentDisplayed()}, over the
+ * current values. What happens to the shown content until then depends on whether it may hear of the
+ * change:
+ * </p>
+ * <ul>
+ * <li>Where a new value of a channel chooses another branch, the content is
+ * {@link #dropContent() given up} at once. It may listen to the same channel, and must not evaluate
+ * anything over a value it was not built for, see {@link ContentControls#retire(ReactControl)}. The
+ * question about unsaved input in it is asked at that moment, too, before the channel takes the
+ * value.</li>
+ * <li>Where the choice depends on something the content is not told - an attribute of the input
+ * object, the width of the window -, the content stays and is compared with what is needed when the
+ * control is displayed again. It is kept if it still fits then.</li>
+ * </ul>
+ *
+ * <p>
  * The shown branch is the {@link #showContent(ReactControl) content} of a
  * {@link ReactDeckPaneControl} without cards. While the shown branch is empty, the control is
  * {@link #setHidden(boolean) hidden}, so that it takes no place in its container.
@@ -61,7 +80,8 @@ public abstract class ReactContentSwapControl extends ReactDeckPaneControl {
 	}
 
 	/**
-	 * Whether a branch has been {@link #showContent(List, ViewContext, String) shown} yet.
+	 * Whether a branch is shown: one has been {@link #showContent(List, ViewContext, String) built} and
+	 * was not {@link #dropContent() dropped}.
 	 */
 	protected final boolean hasContent() {
 		return _current != null;
@@ -81,22 +101,52 @@ public abstract class ReactContentSwapControl extends ReactDeckPaneControl {
 	 *        the branch, {@code null} for a branch without id.
 	 */
 	protected final void showContent(List<UIElement> elements, ViewContext contentContext, String partId) {
-		ReactControl built =
-			ViewUnitControl.create(contentContext, ctx -> ContentControls.toControl(elements, ctx, partId));
+		// With nothing to show, the control takes no place among its siblings - no gap of the
+		// enclosing container on either side of it.
+		exchangeContent(
+			ViewUnitControl.create(contentContext, ctx -> ContentControls.toControl(elements, ctx, partId)),
+			elements.isEmpty());
+	}
+
+	/**
+	 * Shows the given control as content and retires the previously shown content.
+	 *
+	 * @param built
+	 *        The control of the branch to show.
+	 * @param hidden
+	 *        Whether this control is {@link #setHidden(boolean) hidden} with this content, as it is for
+	 *        a branch showing nothing.
+	 */
+	protected final void exchangeContent(ReactControl built, boolean hidden) {
 		ReactControl old = _current;
 		_current = built;
 		_withheld = false;
 
 		Object token = beginUpdate();
 		showContent(built);
-		// With nothing to show, the control takes no place among its siblings - no gap of the
-		// enclosing container on either side of it.
-		setHidden(elements.isEmpty());
+		setHidden(hidden);
 		commitUpdate(token);
 
 		if (old != null && old != built) {
 			ContentControls.retire(old);
 		}
+	}
+
+	/**
+	 * Retires the shown content without building another one, for a control that is not displayed and
+	 * whose content does not fit anymore.
+	 *
+	 * @see #isDisplayPending()
+	 */
+	protected final void dropContent() {
+		ReactControl old = _current;
+		if (old == null) {
+			return;
+		}
+		_current = null;
+		_withheld = false;
+		showContent(null);
+		ContentControls.retire(old);
 	}
 
 	/**

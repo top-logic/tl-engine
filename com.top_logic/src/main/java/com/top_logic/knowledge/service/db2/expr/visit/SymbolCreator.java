@@ -25,14 +25,12 @@ import com.top_logic.knowledge.search.Attribute;
 import com.top_logic.knowledge.search.BinaryOperation;
 import com.top_logic.knowledge.search.ContextAccess;
 import com.top_logic.knowledge.search.ContextExpression;
-import com.top_logic.knowledge.search.CountFunction;
 import com.top_logic.knowledge.search.CrossProduct;
 import com.top_logic.knowledge.search.Eval;
 import com.top_logic.knowledge.search.Expression;
 import com.top_logic.knowledge.search.ExpressionTuple;
 import com.top_logic.knowledge.search.Filter;
 import com.top_logic.knowledge.search.Flex;
-import com.top_logic.knowledge.search.Function;
 import com.top_logic.knowledge.search.GetEntry;
 import com.top_logic.knowledge.search.HasType;
 import com.top_logic.knowledge.search.HistoryQuery;
@@ -43,8 +41,6 @@ import com.top_logic.knowledge.search.IsCurrent;
 import com.top_logic.knowledge.search.Literal;
 import com.top_logic.knowledge.search.MapTo;
 import com.top_logic.knowledge.search.Matches;
-import com.top_logic.knowledge.search.MaxFunction;
-import com.top_logic.knowledge.search.MinFunction;
 import com.top_logic.knowledge.search.None;
 import com.top_logic.knowledge.search.Operator;
 import com.top_logic.knowledge.search.Order;
@@ -52,7 +48,6 @@ import com.top_logic.knowledge.search.OrderSpec;
 import com.top_logic.knowledge.search.OrderTuple;
 import com.top_logic.knowledge.search.Parameter;
 import com.top_logic.knowledge.search.ParameterDeclaration;
-import com.top_logic.knowledge.search.Partition;
 import com.top_logic.knowledge.search.QueryPart;
 import com.top_logic.knowledge.search.QueryVisitor;
 import com.top_logic.knowledge.search.Reference;
@@ -62,7 +57,6 @@ import com.top_logic.knowledge.search.SetExpression;
 import com.top_logic.knowledge.search.SetLiteral;
 import com.top_logic.knowledge.search.SetParameter;
 import com.top_logic.knowledge.search.Substraction;
-import com.top_logic.knowledge.search.SumFunction;
 import com.top_logic.knowledge.search.UnaryOperation;
 import com.top_logic.knowledge.search.Union;
 import com.top_logic.knowledge.service.db2.expr.sym.ErrorSymbol;
@@ -85,7 +79,7 @@ import com.top_logic.knowledge.service.db2.expr.transform.ExpressionCompileProto
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
-public class SymbolCreator implements QueryVisitor<Symbol, Symbol, Symbol, Symbol, Symbol, Symbol> {
+public class SymbolCreator implements QueryVisitor<Symbol, Symbol, Symbol, Symbol, Symbol> {
 
 	private static final Symbol INITIAL_ARG = null;
 	private static final Symbol NO_SYMBOL = null;
@@ -204,16 +198,6 @@ public class SymbolCreator implements QueryVisitor<Symbol, Symbol, Symbol, Symbo
 		throw new IllegalArgumentException("Substraction should have been eliminated before.");
 	}
 	
-	@Override
-	public Symbol visitPartition(Partition expr, Symbol arg) {
-		Symbol sourceSymbol = expr.getSource().visitSetExpr(this, arg);
-		expr.getEquivalence().visit(this, sourceSymbol);
-		Function representativeExpr = expr.getRepresentative();
-		Symbol symbol = representativeExpr.visitFunction(this, sourceSymbol);
-		// TODO: symbol = makeDefinition(representativeExpr, symbol);
-		return setSymbol(expr, symbol);
-	}
-
 	@Override
 	public Symbol visitMapTo(MapTo expr, Symbol arg) {
 		Symbol sourceSymbol = expr.getSource().visitSetExpr(this, arg);
@@ -413,33 +397,6 @@ public class SymbolCreator implements QueryVisitor<Symbol, Symbol, Symbol, Symbo
 	}
 
 
-	@Override
-	public Symbol visitCount(CountFunction fun, Symbol contextSymbol) {
-		return setSymbol(fun, NO_SYMBOL);
-	}
-
-
-	@Override
-	public Symbol visitMax(MaxFunction fun, Symbol contextSymbol) {
-		fun.getExpr().visit(this, contextSymbol);
-		return setSymbol(fun, NO_SYMBOL);
-	}
-
-
-	@Override
-	public Symbol visitMin(MinFunction fun, Symbol contextSymbol) {
-		fun.getExpr().visit(this, contextSymbol);
-		return setSymbol(fun, NO_SYMBOL);
-	}
-
-
-	@Override
-	public Symbol visitSum(SumFunction fun, Symbol contextSymbol) {
-		fun.getExpr().visit(this, contextSymbol);
-		return setSymbol(fun, NO_SYMBOL);
-	}
-
-	
 	private static Symbol makeDefinition(Expression expr, Symbol intrinsicSymbol, Symbol contextSymbol) {
 		if (intrinsicSymbol == null) {
 			Symbol definitionSymbol = new PrimitiveSymbol(expr, contextSymbol);

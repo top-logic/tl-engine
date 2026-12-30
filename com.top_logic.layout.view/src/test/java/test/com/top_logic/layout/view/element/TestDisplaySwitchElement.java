@@ -38,6 +38,9 @@ import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.ChannelRef;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
+import com.top_logic.layout.view.channel.DerivedViewChannel;
+import com.top_logic.layout.view.channel.ObservingChannels;
+import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.element.DisplaySwitchElement;
 import com.top_logic.model.listen.ModelScope;
 
@@ -69,6 +72,8 @@ public class TestDisplaySwitchElement extends TestCase {
 
 	private DefaultViewChannel _value;
 
+	private ViewContext _viewContext;
+
 	@Override
 	protected void setUp() throws Exception {
 		super.setUp();
@@ -82,6 +87,7 @@ public class TestDisplaySwitchElement extends TestCase {
 		PROBED.clear();
 		_display = null;
 		_value = null;
+		_viewContext = null;
 		super.tearDown();
 	}
 
@@ -195,11 +201,102 @@ public class TestDisplaySwitchElement extends TestCase {
 		assertEquals(List.of(REGULAR), probedNames());
 	}
 
+	/**
+	 * Tests that a switch on a page that is not displayed builds nothing when the display class
+	 * changes, and builds the other content exactly once when the page is displayed again.
+	 */
+	public void testCoveredSwitchIsBuiltWhenDisplayedAgain() throws Exception {
+		ReactControl control = createSwitch(BOTH_FIXTURE);
+		ReactControl regular = PROBED.get(0)._control();
+
+		control.detach();
+		_display.setDisplayClass(DisplayClass.COMPACT);
+		assertEquals("Nothing is built while the page is covered.", List.of(REGULAR), probedNames());
+		assertFalse(regular.isDisposed());
+
+		control.attach();
+		assertEquals(List.of(REGULAR, COMPACT), probedNames());
+		assertTrue(regular.isDisposed());
+		assertTrue(PROBED.get(1)._control().isAttached());
+
+		control.detach();
+		control.attach();
+		assertEquals("Without a change, the content stays.", List.of(REGULAR, COMPACT), probedNames());
+
+		_display.setDisplayClass(DisplayClass.REGULAR);
+		assertEquals("A displayed switch follows at once.", List.of(REGULAR, COMPACT, REGULAR), probedNames());
+	}
+
+	/**
+	 * Tests that a window that has its former width again when the page is displayed keeps the content.
+	 */
+	public void testCoveredSwitchKeepsContentForFormerWidth() throws Exception {
+		ReactControl control = createSwitch(BOTH_FIXTURE);
+
+		control.detach();
+		_display.setDisplayClass(DisplayClass.COMPACT);
+		_display.setDisplayClass(DisplayClass.REGULAR);
+		control.attach();
+
+		assertEquals(List.of(REGULAR), probedNames());
+		assertTrue(PROBED.get(0)._control().isAttached());
+	}
+
+	/**
+	 * Tests that a switch built for a page that is not displayed yet follows the display class when
+	 * the page is displayed for the first time.
+	 */
+	public void testSwitchNotDisplayedYet() throws Exception {
+		ReactControl control = newSwitch(BOTH_FIXTURE, _value);
+
+		_display.setDisplayClass(DisplayClass.COMPACT);
+		assertEquals(List.of(REGULAR), probedNames());
+
+		control.attach();
+		assertEquals(List.of(REGULAR, COMPACT), probedNames());
+	}
+
+	/**
+	 * Tests that the content built when the page is displayed again reads the current value of a
+	 * channel observing the model, whether the switch is the outermost control of the view declaring
+	 * the channel or stands inside of it.
+	 */
+	public void testCoveredSwitchReadsCurrentChannelValue() throws Exception {
+		for (boolean outermost : new boolean[] { true, false }) {
+			PROBED.clear();
+			_display.setDisplayClass(DisplayClass.REGULAR);
+			String[] stored = { "old" };
+			DerivedViewChannel observing = new DerivedViewChannel(VALUE_CHANNEL);
+			observing.bind(List.of(), values -> stored[0]);
+			ReactControl control = newSwitch(BOTH_FIXTURE, observing);
+			ReactControl root = outermost ? control : new ReactStackControl(_viewContext, List.of(control));
+			ObservingChannels.observeWhileDisplayed(root, List.of(observing), _viewContext);
+			root.attach();
+
+			root.detach();
+			stored[0] = "new";
+			_display.setDisplayClass(DisplayClass.COMPACT);
+			root.attach();
+
+			assertEquals(List.of(REGULAR, COMPACT), probedNames());
+			assertEquals("Outermost: " + outermost, "new", PROBED.get(1)._valueAtBuild());
+			root.cleanupTree();
+		}
+	}
+
 	private static List<String> probedNames() {
 		return PROBED.stream().map(Probed::_name).toList();
 	}
 
+	/** The displayed control of the given fixture. */
 	private ReactControl createSwitch(String resource) throws Exception {
+		ReactControl result = newSwitch(resource, _value);
+		result.attach();
+		return result;
+	}
+
+	/** The control of the given fixture, not displayed yet. */
+	private ReactControl newSwitch(String resource, ViewChannel value) throws Exception {
 		DefaultInstantiationContext context = new DefaultInstantiationContext(TestDisplaySwitchElement.class);
 		ConfigurationReader reader = new ConfigurationReader(context, Collections.singletonMap(
 			"display-switch", TypedConfiguration.getConfigurationDescriptor(DisplaySwitchElement.Config.class)));
@@ -209,7 +306,7 @@ public class TestDisplaySwitchElement extends TestCase {
 		UIElement element = context.getInstance(config);
 		context.checkErrors();
 
-		ViewContext viewContext = new DefaultViewContext(new DefaultReactContext("", "test", new SSEUpdateQueue(),
+		_viewContext = new DefaultViewContext(new DefaultReactContext("", "test", new SSEUpdateQueue(),
 			new ReactWindowRegistry("test")) {
 			@Override
 			public DisplayClassModel getDisplayClassModel() {
@@ -221,11 +318,8 @@ public class TestDisplaySwitchElement extends TestCase {
 				return null;
 			}
 		});
-		viewContext.registerChannel(VALUE_CHANNEL, _value);
-
-		ReactControl result = (ReactControl) element.createControl(viewContext);
-		result.attach();
-		return result;
+		_viewContext.registerChannel(VALUE_CHANNEL, value);
+		return (ReactControl) element.createControl(_viewContext);
 	}
 
 	/**

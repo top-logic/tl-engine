@@ -13,7 +13,6 @@ import com.top_logic.knowledge.search.Filter;
 import com.top_logic.knowledge.search.Intersection;
 import com.top_logic.knowledge.search.MapTo;
 import com.top_logic.knowledge.search.None;
-import com.top_logic.knowledge.search.Partition;
 import com.top_logic.knowledge.search.SetExpression;
 import com.top_logic.knowledge.search.SetExpressionVisitor;
 import com.top_logic.knowledge.search.SetLiteral;
@@ -63,11 +62,6 @@ public class DefaultSetExpressionVisitor<RS, RE, A> extends DefaultExpressionVis
 
 	@Override
 	public RS visitNone(None expr, A arg) {
-		return visitSetExpression(expr, arg);
-	}
-
-	@Override
-	public RS visitPartition(Partition expr, A arg) {
 		return visitSetExpression(expr, arg);
 	}
 

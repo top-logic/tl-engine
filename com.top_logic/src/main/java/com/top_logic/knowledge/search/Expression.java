@@ -24,7 +24,7 @@ public abstract class Expression extends QueryPart {
 	public abstract <R,A> R visit(ExpressionVisitor<R,A> v, A arg);
 	
 	@Override
-	public final <RQ, RE extends RQ,RS extends RQ,RF extends RQ,RO extends RQ,A> RQ visitQuery(QueryVisitor<RQ,RE,RS,RF,RO,A> v, A arg) {
+	public final <RQ, RE extends RQ,RS extends RQ,RO extends RQ,A> RQ visitQuery(QueryVisitor<RQ,RE,RS,RO,A> v, A arg) {
 		return this.visit(v, arg);
 	}
 	

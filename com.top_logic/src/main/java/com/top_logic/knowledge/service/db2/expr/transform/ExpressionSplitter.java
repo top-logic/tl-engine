@@ -33,7 +33,6 @@ import com.top_logic.knowledge.search.MapTo;
 import com.top_logic.knowledge.search.Matches;
 import com.top_logic.knowledge.search.Operator;
 import com.top_logic.knowledge.search.Parameter;
-import com.top_logic.knowledge.search.Partition;
 import com.top_logic.knowledge.search.QueryPart;
 import com.top_logic.knowledge.search.Reference;
 import com.top_logic.knowledge.search.RequestedHistoryContext;
@@ -110,12 +109,6 @@ public class ExpressionSplitter extends ExpressionTransformer<Void> {
 		return transformedMap;
 	}
 	
-	@Override
-	public SetExpression visitPartition(Partition expr, Void arg) {
-		//  TODO bhu Automatically created
-		throw new UnsupportedOperationException();
-	}
-		
 	private static final class ExpressionMonomorpher extends DescendingExpressionVisitor<Set<MetaObject>, Void, Void> {
 		
 		/**

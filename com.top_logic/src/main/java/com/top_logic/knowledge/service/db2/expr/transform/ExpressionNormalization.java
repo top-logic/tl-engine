@@ -19,7 +19,6 @@ import com.top_logic.knowledge.search.Filter;
 import com.top_logic.knowledge.search.InSet;
 import com.top_logic.knowledge.search.MapTo;
 import com.top_logic.knowledge.search.Operator;
-import com.top_logic.knowledge.search.Partition;
 import com.top_logic.knowledge.search.QueryPart;
 import com.top_logic.knowledge.search.SetExpression;
 import com.top_logic.knowledge.search.UnaryOperation;
@@ -35,7 +34,7 @@ import com.top_logic.knowledge.service.db2.expr.visit.DefaultDescendingQueryVisi
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
-public class ExpressionNormalization extends DefaultDescendingQueryVisitor<Object, List<List<Expression>>, Void, Void, Void, Boolean> {
+public class ExpressionNormalization extends DefaultDescendingQueryVisitor<Object, List<List<Expression>>, Void, Void, Boolean> {
 
 	/**
 	 * Singleton {@link ExpressionNormalization} instance.
@@ -82,12 +81,6 @@ public class ExpressionNormalization extends DefaultDescendingQueryVisitor<Objec
 	protected Void process(Filter expr, Void source, List<List<Expression>> filter) {
 		expr.setFilter(compose(expr.getFilter(), filter));
 		return super.process(expr, source, filter);
-	}
-	
-	@Override
-	protected Void process(Partition expr, Void source, List<List<Expression>> equivalence, Void representative) {
-		expr.setEquivalence(compose(expr.getEquivalence(), equivalence));
-		return super.process(expr, source, equivalence, representative);
 	}
 	
 	@Override

@@ -48,6 +48,7 @@ import com.top_logic.layout.view.form.QueryRowSetBinding;
 import com.top_logic.layout.view.form.RowEditPolicy;
 import com.top_logic.layout.view.form.RowSetBinding;
 import com.top_logic.layout.view.form.RowSetTableControl;
+import com.top_logic.layout.view.model.DisplayedInputs;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.layout.view.model.ObservableTreeModel;
@@ -485,10 +486,13 @@ public class TreeTableElement extends AbstractTableElement<TreeTableElement.Conf
 	@Override
 	public IReactControl createControl(ViewContext context) {
 		List<ViewChannel> inputChannels = ChannelInputs.resolve(context, _config.getInputs());
+		InputRoles roles = inputRoles(context, inputChannels);
+		DisplayedInputs displayedInputs = DisplayedInputs.of(inputChannels, roles.columnOnly());
 		RowTree tree = new RowTree(_functions, inputChannels, _config.getCanExpandAll(),
 			_config.getInitialExpansionDepth());
+		tree.setDisplayedInputs(displayedInputs);
 		if (_config.getRowEdit() != RowEditPolicy.NONE) {
-			return createEditableControl(context, inputChannels, tree);
+			return createEditableControl(context, inputChannels, roles, tree);
 		}
 
 		Function<Object, String> rowCssClass = _rowClass.bind(inputChannels);
@@ -512,7 +516,6 @@ public class TreeTableElement extends AbstractTableElement<TreeTableElement.Conf
 			source.refresh();
 			control.refreshData();
 		};
-		InputRoles roles = inputRoles(context, inputChannels);
 		tree.observe(new ObservableTreeModel.Display() {
 			@Override
 			public void invalidateNode(DefaultTreeUINode node) {
@@ -586,7 +589,7 @@ public class TreeTableElement extends AbstractTableElement<TreeTableElement.Conf
 	 * </p>
 	 */
 	private IReactControl createEditableControl(ViewContext context, List<ViewChannel> inputChannels,
-			RowTree tree) {
+			InputRoles roles, RowTree tree) {
 		FormModel formModel = rowEditForm(context);
 
 		RowTypes types = types(ChannelInputs.arguments(inputChannels));
@@ -604,7 +607,6 @@ public class TreeTableElement extends AbstractTableElement<TreeTableElement.Conf
 		if (readsInputsForSubtrees()) {
 			control.setSubtreeSelection(subtreeSelection(inputChannels));
 		}
-		InputRoles roles = inputRoles(context, inputChannels);
 		TreeRowArrangement arrangement = new TreeRowArrangement(tree,
 			ObservedTypes.resolve(_config.getObservedTypes()), roles.rowIndependent(), roles.columnOnly());
 		control.setRowArrangement(arrangement);

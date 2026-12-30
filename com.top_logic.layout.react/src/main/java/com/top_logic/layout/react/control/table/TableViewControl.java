@@ -684,6 +684,14 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 */
 	private static final String SELECT_ON_EDITOR_FOCUS = "selectOnEditorFocus";
 
+	/**
+	 * State key telling the client whether a row is edited by selecting it, so that {@code Tab} at
+	 * the end of a row selects the next one.
+	 *
+	 * @see #setEditOnSelect(boolean)
+	 */
+	private static final String EDIT_ON_SELECT = "editOnSelect";
+
 	/** @see ContextMenuSupport#REPORTS_CONTEXT_MENU */
 	private static final String REPORTS_CONTEXT_MENU = ContextMenuSupport.REPORTS_CONTEXT_MENU;
 
@@ -1297,6 +1305,22 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 */
 	public void setSelectOnEditorFocus(boolean selectOnEditorFocus) {
 		putState(SELECT_ON_EDITOR_FOCUS, Boolean.valueOf(selectOnEditorFocus));
+	}
+
+	/**
+	 * Whether exactly the selected row shows editors, so that a row is edited by selecting it.
+	 *
+	 * <p>
+	 * {@code Tab} at the end of a row then selects the next one and goes to its first editor,
+	 * {@code Shift+Tab} at the start the previous one. A row that shows no editors when it is selected
+	 * - it is locked by another user, say - is passed. Without it, {@code Tab} leaves the selection
+	 * alone and goes to the next control in a cell, or out of the table behind the last one.
+	 * </p>
+	 *
+	 * @see #EDIT_ON_SELECT
+	 */
+	public void setEditOnSelect(boolean editOnSelect) {
+		putState(EDIT_ON_SELECT, Boolean.valueOf(editOnSelect));
 	}
 
 	/**

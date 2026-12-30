@@ -35,6 +35,7 @@ import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.dnd.DraggedObject;
 import com.top_logic.layout.react.control.html.FollowLinkArguments;
 import com.top_logic.layout.react.control.html.ReactHtmlControl;
+import com.top_logic.layout.react.control.tree.ExpandNodeArguments;
 import com.top_logic.layout.react.control.tree.ReactTreeControl;
 import com.top_logic.layout.react.control.tree.SelectNodeArguments;
 import com.top_logic.layout.react.routing.RouteManager;
@@ -82,6 +83,12 @@ public class TestDocsWindows extends AbstractModelAccessTest {
 	private static final String EDITING = "1.1 Editing";
 
 	private static final String SETTINGS = "2 Settings";
+
+	/** The chapter in the chapter {@link #ORDERS} written by {@link #writeApproval()}. */
+	private static final String APPROVAL = "1.1 Approval";
+
+	/** The page in the chapter {@link #APPROVAL}. */
+	private static final String LIMITS = "1.1.1 Limits";
 
 	private File _webapp;
 
@@ -262,6 +269,87 @@ public class TestDocsWindows extends AbstractModelAccessTest {
 	}
 
 	/**
+	 * A search shows its hits also below a chapter that is closed, and clearing it opens and closes
+	 * the chapters as they were before.
+	 */
+	public void testSearchShowsHitsInClosedChapters() throws Exception {
+		writeApproval();
+		open(HELP_VIEW, "");
+		assertEquals(List.of(HOME, ORDERS, APPROVAL, "1.2 Editing", SETTINGS), entries());
+
+		channel(SEARCH).set("amount");
+		assertEquals(List.of(ORDERS, APPROVAL, LIMITS), entries());
+		channel(SEARCH).set("");
+		assertEquals("The chapter is closed again.",
+			List.of(HOME, ORDERS, APPROVAL, "1.2 Editing", SETTINGS), entries());
+
+		toggle(ReactTreeControl.EXPAND_COMMAND, APPROVAL);
+		toggle(ReactTreeControl.COLLAPSE_COMMAND, ORDERS);
+		channel(SEARCH).set("am");
+		channel(SEARCH).set("amount");
+		assertEquals(List.of(ORDERS, APPROVAL, LIMITS), entries());
+		toggle(ReactTreeControl.COLLAPSE_COMMAND, APPROVAL);
+		channel(SEARCH).set("");
+		assertEquals("The chapter the user closed is closed.", List.of(HOME, ORDERS, SETTINGS), entries());
+	}
+
+	/**
+	 * A hit opened during the search stays visible once the search is cleared.
+	 */
+	public void testOpenedHitStaysVisible() throws Exception {
+		writeApproval();
+		open(HELP_VIEW, "");
+		channel(SEARCH).set("amount");
+		click(LIMITS);
+		channel(SEARCH).set("");
+		assertEquals(List.of(HOME, ORDERS, APPROVAL, LIMITS, "1.2 Editing", SETTINGS), entries());
+		assertEquals(List.of(LIMITS), marked());
+	}
+
+	/**
+	 * A window that becomes narrow and wide again during a search keeps showing the hits, and the
+	 * page the user has opened.
+	 */
+	public void testWidthChangeDuringSearch() throws Exception {
+		writeApproval();
+		open(HELP_VIEW, "");
+		channel(SEARCH).set("amount");
+
+		_display.setDisplayClass(DisplayClass.COMPACT);
+		assertEquals(List.of(ORDERS, APPROVAL, LIMITS), entries());
+		click(LIMITS);
+
+		_display.setDisplayClass(DisplayClass.REGULAR);
+		assertEquals(List.of(ORDERS, APPROVAL, LIMITS), entries());
+		assertEquals(List.of(LIMITS), marked());
+		channel(SEARCH).set("");
+		assertEquals(List.of(HOME, ORDERS, APPROVAL, LIMITS, "1.2 Editing", SETTINGS), entries());
+	}
+
+	/**
+	 * The tooltip of an entry shows the inline code of its description as code, and a tag it names as
+	 * text.
+	 */
+	public void testTooltip() throws Exception {
+		write(_help, "settings.md", "---\ndescription: The `list` of <b>.\n---\n\n# Settings\n");
+		assertEquals("The <code>list</code> of &lt;b&gt;.",
+			DocResourceProvider.INSTANCE.getTooltip(DocsFunctions.helpRoot().getTree().find("settings")));
+	}
+
+	/**
+	 * A search without a hit is told to the tree, which then shows a text in place of its entries.
+	 */
+	public void testSearchWithoutHit() throws Exception {
+		open(HELP_VIEW, "");
+		assertEquals(Boolean.FALSE, treeState().get(ReactTreeControl.FILTERED));
+		channel(SEARCH).set("nothing like this");
+		assertEquals(List.of(), entries());
+		assertEquals(Boolean.TRUE, treeState().get(ReactTreeControl.FILTERED));
+		channel(SEARCH).set("");
+		assertEquals(Boolean.FALSE, treeState().get(ReactTreeControl.FILTERED));
+	}
+
+	/**
 	 * Returning to the address without a page while the search hides the home page leaves no other
 	 * entry marked.
 	 */
@@ -426,15 +514,30 @@ public class TestDocsWindows extends AbstractModelAccessTest {
 		Thread.sleep(DocTreeCache.DEFAULT_CHECK_INTERVAL + 100);
 	}
 
+	/** Writes a chapter with a page of its own into the chapter {@link #ORDERS}. */
+	private void writeApproval() throws IOException {
+		write(_help, "orders/approval/index.md", "# Approval\n");
+		write(_help, "orders/approval/limits.md", "# Limits\n\nThe amount.\n");
+	}
+
 	private String html() {
 		return (String) value(PAGE_HTML);
 	}
 
 	private void click(String entry) throws Exception {
+		tree().executeClientCommand(ReactTreeControl.SELECT_COMMAND,
+			Map.of(SelectNodeArguments.NODE_ID, nodeId(entry)));
+	}
+
+	/** Opens or closes the given chapter in the tree. */
+	private void toggle(String command, String chapter) throws Exception {
+		tree().executeClientCommand(command, Map.of(ExpandNodeArguments.NODE_ID, nodeId(chapter)));
+	}
+
+	private String nodeId(String entry) throws Exception {
 		int index = entries().indexOf(entry);
 		assertTrue("No entry '" + entry + "' in " + entries(), index >= 0);
-		tree().executeClientCommand(ReactTreeControl.SELECT_COMMAND,
-			Map.of(SelectNodeArguments.NODE_ID, nodeIds().get(index)));
+		return nodeIds().get(index);
 	}
 
 	/** The labels of the displayed entries. */
@@ -451,10 +554,13 @@ public class TestDocsWindows extends AbstractModelAccessTest {
 		return entries.stream().map(entry -> DocResourceProvider.INSTANCE.getLabel(entry.object())).toList();
 	}
 
+	private Map<?, ?> treeState() throws Exception {
+		return (Map<?, ?>) JSON.fromString(tree().stateAsJSON());
+	}
+
 	private List<String> nodeIds() throws Exception {
-		Map<?, ?> state = (Map<?, ?>) JSON.fromString(tree().stateAsJSON());
 		List<String> result = new ArrayList<>();
-		for (Object node : (List<?>) state.get(ReactTreeControl.NODES)) {
+		for (Object node : (List<?>) treeState().get(ReactTreeControl.NODES)) {
 			result.add((String) ((Map<?, ?>) node).get(ReactTreeControl.NODE_ID));
 		}
 		return result;

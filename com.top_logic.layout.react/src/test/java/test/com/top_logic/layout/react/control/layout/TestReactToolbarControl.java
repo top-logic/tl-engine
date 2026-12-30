@@ -115,6 +115,31 @@ public class TestReactToolbarControl extends TestCase {
 		assertEquals("Losing the last command is a change.", List.of(Boolean.FALSE, Boolean.TRUE), events);
 	}
 
+	/**
+	 * A toolbar {@link ReactToolbarControl#displayWhileFilled displayed while filled} is part of its
+	 * host exactly while it holds a command, and is disposed with it in any case.
+	 */
+	public void testDisplayedWhileFilled() {
+		ReactControl host = item();
+		host.attach();
+		ReactToolbarControl toolbar = new ReactToolbarControl(_context);
+		List<ReactToolbarControl> shown = new ArrayList<>();
+		toolbar.displayWhileFilled(host, shown::add);
+		assertNull("An empty toolbar is not displayed.", shown.get(0));
+
+		toolbar.replaceGroups(withCommand());
+		assertSame(toolbar, shown.get(1));
+		assertTrue(toolbar.isAttached());
+
+		toolbar.replaceGroups(new ReactToolbarControl(_context));
+		assertNull(shown.get(2));
+		assertFalse(toolbar.isAttached());
+		assertEquals(3, shown.size());
+
+		host.cleanupTree();
+		assertTrue(toolbar.isDisposed());
+	}
+
 	/** A rebuilt toolbar holding a single command. */
 	private ReactToolbarControl withCommand() {
 		ReactToolbarControl rebuilt = new ReactToolbarControl(_context);

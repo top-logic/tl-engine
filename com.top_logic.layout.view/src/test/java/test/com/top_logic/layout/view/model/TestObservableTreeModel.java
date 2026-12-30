@@ -76,6 +76,9 @@ public class TestObservableTreeModel extends TestCase {
 	/** The objects a child list was computed for, to see which parts of the tree were touched. */
 	private final List<Object> _childListsComputed = new ArrayList<>();
 
+	/** Whether the tree says to be of bounded depth. */
+	private boolean _finite = true;
+
 	private TLClass _itemType;
 
 	private ReportingScope _scope;
@@ -474,6 +477,105 @@ public class TestObservableTreeModel extends TestCase {
 	}
 
 	/**
+	 * Tests that a tree narrowed by its filter is open completely, that what the user closes in it
+	 * stays closed until the filter changes, and that the expansion from before is back once the
+	 * filter is cleared.
+	 */
+	public void testFilterShowsHits() {
+		ViewChannel filter = new DefaultViewChannel("filter");
+		ViewChannel other = new DefaultViewChannel("other");
+		_children.put(_a1, new ArrayList<>(List.of(_a2)));
+		_children.put(_b, new ArrayList<>(List.of(item("b1"))));
+		startTree(Set.of(), null, List.of(_input, filter, other), List.of(), Function.identity());
+		_observer.withFilter(filter);
+		expand(_b);
+
+		filter.set("a");
+		assertTrue(node(_a).isExpanded());
+		assertTrue(node(_a1).isExpanded());
+
+		node(_a1).setExpanded(false);
+		other.set("changed");
+		assertFalse("Another input leaves closed what the user closed.", node(_a1).isExpanded());
+		assertTrue(node(_a).isExpanded());
+
+		filter.set("a2");
+		assertTrue("Another filter has other hits.", node(_a1).isExpanded());
+
+		filter.set(" ");
+		assertFalse(node(_a).isExpanded());
+		assertTrue("Open as before the filter.", node(_b).isExpanded());
+	}
+
+	/**
+	 * Tests that an object appearing in a tree narrowed by its filter is displayed with what is below
+	 * it, while a node the user closed stays closed.
+	 */
+	public void testAppearingHitIsShown() {
+		ViewChannel filter = new DefaultViewChannel("filter");
+		startTree(Set.of(), null, List.of(_input, filter), List.of(), Function.identity());
+		_observer.withFilter(filter);
+		filter.set("a");
+		node(_a).setExpanded(false);
+
+		_children.put(_b, new ArrayList<>(List.of(_a1)));
+		_children.put(_a1, new ArrayList<>(List.of(_a2)));
+		_scope.report(ModelChangeEvent.ChangeType.UPDATED, _b);
+
+		assertFalse(node(_a).isExpanded());
+		assertTrue(node(_b).isExpanded());
+		assertTrue(node(_b).getChildAt(0).isExpanded());
+	}
+
+	/**
+	 * Tests that a tree narrowed by its filter that is built from another root object starts afresh
+	 * once the filter is cleared.
+	 */
+	public void testFilterClearedAfterRootChange() {
+		ViewChannel filter = new DefaultViewChannel("filter");
+		startTree(Set.of(), null, List.of(_input, filter), List.of(), Function.identity());
+		_observer.withFilter(filter);
+		expand(_a);
+		filter.set("a");
+
+		Item otherRoot = item("otherRoot");
+		_children.put(otherRoot, new ArrayList<>(List.of(_a, _b)));
+		_input.set(otherRoot);
+		assertTrue("The hits of the other tree are shown.", node(_a).isExpanded());
+
+		filter.set(null);
+		assertFalse(node(_a).isExpanded());
+	}
+
+	/**
+	 * Tests that a filter set while the tree is not displayed shows its hits when it is displayed
+	 * again.
+	 */
+	public void testFilterChangeWhileDetachedIsCaughtUp() {
+		ViewChannel filter = new DefaultViewChannel("filter");
+		startTree(Set.of(), null, List.of(_input, filter), List.of(), Function.identity());
+		_observer.withFilter(filter);
+		_observer.detach();
+		filter.set("a");
+		_observer.attach(_scope);
+		assertTrue(node(_a).isExpanded());
+	}
+
+	/**
+	 * Tests that a tree of unbounded depth is not opened by its filter.
+	 */
+	public void testFilterOfUnboundedTree() {
+		ViewChannel filter = new DefaultViewChannel("filter");
+		_children.put(_a1, new ArrayList<>(List.of(_a)));
+		_finite = false;
+		startTree(Set.of(), null, List.of(_input, filter), List.of(), Function.identity());
+		_observer.withFilter(filter);
+		expand(_b);
+		filter.set("a");
+		assertFalse(node(_a).isExpanded());
+	}
+
+	/**
 	 * Tests that a change of a row-independent input builds nothing: the tree, its nodes and its
 	 * open subtrees stay, and the display is only told that the inputs changed.
 	 */
@@ -795,7 +897,7 @@ public class TestObservableTreeModel extends TestCase {
 
 			@Override
 			public boolean isFinite() {
-				return true;
+				return _finite;
 			}
 		};
 	}

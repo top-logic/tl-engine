@@ -1,7 +1,7 @@
 /* Titelleiste — Spec 2026-10-13 Welle 4a §3 (Q3), Spec 2026-10-16 Welle 4c §3. Der eine Kopf über einer Fläche:
    Titel links mit Ellipse, daneben frei gestalteter Inhalt, Aktionen (Toolbar) und Kopfknöpfe (tl-button--icon --sm)
    am Ende, eine Linie darunter. Dialog, Drawer, Panel und Karte tragen ihn. Er ist size-bar hoch, mit und ohne
-   Toolbar; eine überlaufende Toolbar gibt vor dem Titel nach. Die Typo-Klasse des Titels setzt das Markup. */
+   Toolbar; eine überlaufende Toolbar gibt ihre Beschriftungen vor dem Titel her. Die Typo-Klasse des Titels setzt das Markup. */
 
 .tl-titlebar {
   display: flex;
@@ -51,6 +51,9 @@
   min-width: 0;
 }
 
+/* Eine Toolbar, deren Befehle alle verborgen sind, rendert nichts: der Kopf sieht aus wie ohne Toolbar. */
+.tl-titlebar__actions:empty { display: none; }
+
 /* Eine Toolbar im Kopf bringt keine eigene Leistenhöhe mit: der Kopf misst size-bar (Control plus space-2xs oben und
    unten), ob er eine Toolbar trägt oder nicht — Köpfe nebeneinander stehen auf einer Linie. */
 .tl-titlebar__actions > .tl-toolbar {
@@ -98,11 +101,13 @@
   margin-inline-start: auto;
 }
 
-/* Wer nachgibt (wie die AppBar, 4b): eine überlaufende Toolbar nimmt nur den Rest und hält an ihrem Überlaufknopf;
-   erst dann kürzt der Titel. */
+/* Wer nachgibt (wie die AppBar, 4b): eine überlaufende Toolbar nimmt nur den Rest und verzichtet vor dem Titel auf ihre
+   Beschriftungen. Ein Titel, der auch den Icons keinen Platz ließe, kürzt: --tl-size-toolbar-compact ist deren Breite, von der
+   Toolbar genannt, und so viel hält der Kopf frei, höchstens aber ein Drittel (#31058). Was darüber hinausgeht, steht im
+   Überlauf. */
 .tl-titlebar__actions:has(> .tl-toolbar[data-tl-overflow]) {
   flex: 1 1 0;
-  min-width: var(--tl-size-control);
+  min-width: max(var(--tl-size-control), min(var(--tl-size-toolbar-compact), 100% / 3));
 }
 
 .tl-titlebar:has(> .tl-titlebar__actions > .tl-toolbar[data-tl-overflow]) > .tl-titlebar__title {

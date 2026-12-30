@@ -606,6 +606,9 @@
   flex-direction: column;
   min-height: 0;
 }
+/* Ebenso trägt der Rahmen den Ring des Rasters, das ihn ohne Cursor selbst zeigt (die leere Tabelle): Kopfzellen,
+   fixierte Zellen und die Spaltenwahl deckten den eigenen Umriss des Rasters. */
+.tl-table__frame:has(> .tl-table__grid:not([aria-activedescendant]):focus-visible)::after,
 .tl-table__viewport:has(> .tl-table__body:focus-visible)::after {
   content: "";
   position: absolute;

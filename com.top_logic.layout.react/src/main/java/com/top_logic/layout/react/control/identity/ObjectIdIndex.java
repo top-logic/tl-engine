@@ -90,6 +90,23 @@ public class ObjectIdIndex implements ObjectIdentities {
 	}
 
 	/**
+	 * Gives the ids of indexed objects to the objects taking their places.
+	 *
+	 * @param replacements
+	 *        The replacing objects by the replaced ones. The replacing ones are different from each
+	 *        other and not indexed yet; a replaced one that is not indexed is ignored.
+	 */
+	public void replace(Map<?, ?> replacements) {
+		for (Map.Entry<?, ?> replacement : replacements.entrySet()) {
+			String id = _ids.remove(replacement.getKey());
+			if (id != null) {
+				_ids.put(replacement.getValue(), id);
+				_objects.put(id, replacement.getValue());
+			}
+		}
+	}
+
+	/**
 	 * Drops the indexed objects that are not among the given ones; the others keep their ids.
 	 *
 	 * <p>

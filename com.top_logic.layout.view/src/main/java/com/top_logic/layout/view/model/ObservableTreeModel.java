@@ -85,6 +85,14 @@ import com.top_logic.model.listen.ModelScope;
  * </p>
  *
  * <p>
+ * An input that {@link #withFilter(ViewChannel) narrows the tree} to the hits of a search opens the
+ * tree completely while it holds a value, so that every hit is displayed, also below a node the user
+ * had closed. A node the user closes meanwhile stays closed until the value changes. Once the filter
+ * is cleared, the tree is open as it was before the search. An unbounded tree
+ * ({@link TreeBuilder#isFinite()}) is opened as without a filter.
+ * </p>
+ *
+ * <p>
  * A change of a persistent object held by a channel - the channel keeps its value, but an attribute
  * of the object it points to is edited (see {@link ChannelObjectObserver}) - is answered as a change
  * of that channel's value would be, except for an ordinary input: where the root object the input
@@ -141,7 +149,8 @@ public class ObservableTreeModel implements ModelListener, ViewChannel.ChannelLi
 		 *        The model displayed from now on.
 		 * @param opened
 		 *        The nodes of the given model opened down to the
-		 *        {@link ObservableTreeModel#withInitialExpansionDepth(int) initial expansion depth}.
+		 *        {@link ObservableTreeModel#withInitialExpansionDepth(int) initial expansion depth},
+		 *        or to show the hits of its {@link ObservableTreeModel#withFilter(ViewChannel) filter}.
 		 * @param rootChanged
 		 *        Whether the tree was built from another root object. Such a tree starts afresh: the
 		 *        given nodes are the only open ones. A tree built from the same root object keeps
@@ -210,6 +219,38 @@ public class ObservableTreeModel implements ModelListener, ViewChannel.ChannelLi
 
 	/** @see #withInitialExpansionDepth(int) */
 	private int _initialExpansionDepth;
+
+	/** The input narrowing the tree, {@code null} without one, see {@link #withFilter(ViewChannel)}. */
+	private ViewChannel _filter;
+
+	/** The value of {@link #_filter} the tree was built for. */
+	private Object _appliedFilter;
+
+	/**
+	 * What was open before the tree was narrowed by {@link #_filter}, {@code null} while it is not
+	 * narrowed and for a tree that has been narrowed since it was built from its root object.
+	 */
+	private Opened _openedBeforeFilter;
+
+	/**
+	 * The state of a tree a tree built anew takes over.
+	 *
+	 * @param expansion
+	 *        What is open.
+	 * @param known
+	 *        The objects whose nodes are not opened to the
+	 *        {@link ObservableTreeModel#withInitialExpansionDepth(int) initial expansion depth}, see
+	 *        {@link TreeNodes#collectComputedObjects(DefaultTreeUINode)}.
+	 */
+	private record Opened(TreeExpansion expansion, Set<Object> known) {
+
+		/** The state of a tree that starts afresh. */
+		static final Opened NONE = new Opened(TreeExpansion.NONE, Set.of());
+
+		static Opened of(DefaultTreeUINode root) {
+			return new Opened(TreeExpansion.of(root), TreeNodes.collectComputedObjects(root));
+		}
+	}
 
 	private DefaultTreeUINodeModel _treeModel;
 
@@ -346,6 +387,68 @@ public class ObservableTreeModel implements ModelListener, ViewChannel.ChannelLi
 	public ObservableTreeModel withInitialExpansionDepth(int depth) {
 		_initialExpansionDepth = depth;
 		return this;
+	}
+
+	/**
+	 * Declares the input channel that narrows the tree to the hits of a search.
+	 *
+	 * <p>
+	 * To be called for a tree {@link #openInitially(DefaultTreeUINode, int, Object) opened} for the
+	 * value the channel holds now.
+	 * </p>
+	 *
+	 * @param filter
+	 *        One of the input channels, {@code null} for a tree without a filter. The tree is
+	 *        narrowed while the channel holds a {@link #isFiltering(Object) filter value}.
+	 * @return This instance, for call chaining.
+	 */
+	public ObservableTreeModel withFilter(ViewChannel filter) {
+		_filter = filter;
+		_appliedFilter = filterValue();
+		return this;
+	}
+
+	/**
+	 * Whether the given value of a {@link #withFilter(ViewChannel) filter} narrows a tree:
+	 * {@code null}, a blank text, an empty collection and {@code false} do not.
+	 */
+	public static boolean isFiltering(Object filterValue) {
+		if (filterValue instanceof CharSequence text) {
+			return !text.toString().isBlank();
+		}
+		if (filterValue instanceof Collection<?> values) {
+			return !values.isEmpty();
+		}
+		return filterValue != null && !Boolean.FALSE.equals(filterValue);
+	}
+
+	/**
+	 * Opens a tree built for the first time: completely where the given value of its
+	 * {@link #withFilter(ViewChannel) filter} narrows it, down to the given depth otherwise.
+	 *
+	 * @param root
+	 *        The root of the tree.
+	 * @param initialExpansionDepth
+	 *        See {@link #withInitialExpansionDepth(int)}.
+	 * @param filterValue
+	 *        The value of the filter, {@code null} for a tree without a filter.
+	 */
+	public static void openInitially(DefaultTreeUINode root, int initialExpansionDepth, Object filterValue) {
+		boolean showHits = showsHits(root.getModel().getBuilder(), filterValue);
+		TreeNodes.openToDepth(root, showHits ? TreeNodes.ALL_LEVELS : initialExpansionDepth, Set.of());
+	}
+
+	private static boolean showsHits(TreeBuilder<?> builder, Object filterValue) {
+		return builder.isFinite() && isFiltering(filterValue);
+	}
+
+	private Object filterValue() {
+		return _filter == null ? null : _filter.get();
+	}
+
+	/** Whether the tree displayed now is opened to show the hits of its filter. */
+	private boolean showsHits() {
+		return showsHits(_builder, _appliedFilter);
 	}
 
 	/**
@@ -549,7 +652,7 @@ public class ObservableTreeModel implements ModelListener, ViewChannel.ChannelLi
 		boolean resumed = _suspended;
 		_suspended = false;
 
-		if (!rootUpToDate()) {
+		if (!rootUpToDate() || !Objects.equals(filterValue(), _appliedFilter)) {
 			reEvaluateTree();
 			return;
 		}
@@ -571,9 +674,11 @@ public class ObservableTreeModel implements ModelListener, ViewChannel.ChannelLi
 	 */
 	private void reconcileDisplayed(boolean announceUnchanged) {
 		boolean changed;
+		Set<Object> closed = closedHits();
 		boolean before = beginUpdate();
 		try {
 			changed = reconcileSubtree(_treeModel.getRoot());
+			openHits(closed);
 		} finally {
 			endUpdate(before);
 		}
@@ -644,6 +749,7 @@ public class ObservableTreeModel implements ModelListener, ViewChannel.ChannelLi
 		Set<DefaultTreeUINode> toReconcile = new LinkedHashSet<>();
 		boolean changed;
 
+		Set<Object> closed = closedHits();
 		boolean before = beginUpdate();
 		try {
 			changed = removeDeleted(event, toReconcile);
@@ -652,6 +758,9 @@ public class ObservableTreeModel implements ModelListener, ViewChannel.ChannelLi
 
 			for (DefaultTreeUINode node : toReconcile) {
 				changed |= reconcileChildren(node);
+			}
+			if (changed) {
+				openHits(closed);
 			}
 		} finally {
 			endUpdate(before);
@@ -854,6 +963,26 @@ public class ObservableTreeModel implements ModelListener, ViewChannel.ChannelLi
 		}
 	}
 
+	/**
+	 * The objects whose nodes the user closed in a tree {@link #showsHits() showing the hits} of its
+	 * filter, to be left closed by {@link #openHits(Set)}.
+	 */
+	private Set<Object> closedHits() {
+		return showsHits() ? TreeNodes.collectClosedObjects(_treeModel.getRoot()) : Set.of();
+	}
+
+	/**
+	 * Opens the nodes that appeared in a tree {@link #showsHits() showing the hits} of its filter.
+	 *
+	 * @param closed
+	 *        The {@link #closedHits()} before the nodes appeared.
+	 */
+	private void openHits(Set<Object> closed) {
+		if (showsHits()) {
+			TreeNodes.openToDepth(_treeModel.getRoot(), TreeNodes.ALL_LEVELS, closed);
+		}
+	}
+
 	// --- Reconciliation ---
 
 	/**
@@ -1005,6 +1134,11 @@ public class ObservableTreeModel implements ModelListener, ViewChannel.ChannelLi
 	 * {@link TreeExpansion}, and the nodes of the objects the tree had no node for down to the initial
 	 * expansion depth.
 	 * </p>
+	 *
+	 * <p>
+	 * A tree narrowed by another value of its {@link #withFilter(ViewChannel) filter} is opened
+	 * completely, a tree no longer narrowed as it was before.
+	 * </p>
 	 */
 	private void reEvaluateTree() {
 		for (Runnable listener : new ArrayList<>(_rebuildListeners)) {
@@ -1014,8 +1148,36 @@ public class ObservableTreeModel implements ModelListener, ViewChannel.ChannelLi
 		DefaultTreeUINode oldRoot = _treeModel.getRoot();
 		Object newRoot = _rootFunction.apply(readChannelValues());
 		boolean rootChanged = !Objects.equals(newRoot, oldRoot.getBusinessObject());
-		TreeExpansion expansion = rootChanged ? TreeExpansion.NONE : TreeExpansion.of(oldRoot);
-		Set<Object> known = rootChanged ? new HashSet<>() : TreeNodes.collectComputedObjects(oldRoot);
+		Object oldFilter = _appliedFilter;
+		boolean hitsShown = showsHits();
+		Set<Object> closedHits = closedHits();
+		_appliedFilter = filterValue();
+		boolean showHits = showsHits();
+
+		if (rootChanged) {
+			_openedBeforeFilter = null;
+		} else if (showHits && !hitsShown) {
+			_openedBeforeFilter = Opened.of(oldRoot);
+		}
+
+		Opened takenOver;
+		int depth;
+		if (showHits) {
+			// Another filter has other hits, all of which are displayed.
+			boolean sameHits = !rootChanged && Objects.equals(oldFilter, _appliedFilter);
+			takenOver = new Opened(TreeExpansion.NONE, sameHits ? closedHits : Set.of());
+			depth = TreeNodes.ALL_LEVELS;
+		} else {
+			if (rootChanged) {
+				takenOver = Opened.NONE;
+			} else if (hitsShown) {
+				takenOver = _openedBeforeFilter == null ? Opened.NONE : _openedBeforeFilter;
+			} else {
+				takenOver = Opened.of(oldRoot);
+			}
+			_openedBeforeFilter = null;
+			depth = _initialExpansionDepth;
+		}
 
 		_treeModel.removeTreeModelListener(this);
 		deregisterObjectListeners();
@@ -1025,8 +1187,8 @@ public class ObservableTreeModel implements ModelListener, ViewChannel.ChannelLi
 		List<DefaultTreeUINode> opened;
 		boolean before = beginUpdate();
 		try {
-			expansion.restore(_treeModel.getRoot());
-			opened = TreeNodes.openToDepth(_treeModel.getRoot(), _initialExpansionDepth, known);
+			takenOver.expansion().restore(_treeModel.getRoot());
+			opened = TreeNodes.openToDepth(_treeModel.getRoot(), depth, takenOver.known());
 		} finally {
 			endUpdate(before);
 		}

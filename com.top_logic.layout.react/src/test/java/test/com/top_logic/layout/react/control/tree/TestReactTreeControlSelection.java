@@ -28,6 +28,7 @@ import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.common.ReactTextControl;
 import com.top_logic.layout.react.control.tree.ActivateNodeArguments;
+import com.top_logic.layout.react.control.tree.ExpandNodeArguments;
 import com.top_logic.layout.react.control.tree.ReactTreeControl;
 import com.top_logic.layout.react.control.identity.ProjectionMode;
 import com.top_logic.layout.react.control.tree.SelectNodeArguments;
@@ -88,6 +89,12 @@ public class TestReactTreeControlSelection extends TestCase {
 
 	/** The selections the model reported, one entry per selection event, in notification order. */
 	private List<Set<?>> _selections;
+
+	/** The controls created to display the nodes. */
+	private final List<ReactTextControl> _contents = new ArrayList<>();
+
+	/** Those of the {@link #_contents} that were disposed. */
+	private final List<ReactTextControl> _disposed = new ArrayList<>();
 
 	/** The id the tree gave each node, keyed by the node's business object. */
 	private Map<Object, String> _nodeIds;
@@ -280,6 +287,54 @@ public class TestReactTreeControlSelection extends TestCase {
 	}
 
 	/**
+	 * Tests that the range follows the cursor moved with {@code Shift} in both directions: a node the
+	 * cursor leaves on its way back to the start of the range is no longer selected, and beyond the
+	 * start the range grows to the other side. Each step is one event.
+	 */
+	public void testRangeByCursorShrinks() {
+		build(true);
+		click(B);
+		_selections.clear();
+
+		moveCursor(C, true);
+		moveCursor(D, true);
+		moveCursor(C, true);
+		moveCursor(B, true);
+		moveCursor(A, true);
+
+		assertEquals(List.of(
+			Set.of(node(B), node(C)),
+			Set.of(node(B), node(C), node(D)),
+			Set.of(node(B), node(C)),
+			Set.of(node(B)),
+			Set.of(node(A), node(B))), _selections);
+	}
+
+	/**
+	 * Tests that the range by the cursor is the whole selection, whatever was selected before, also
+	 * when it starts at a node a {@code Ctrl} click took out, while a {@code Shift} click adds its
+	 * range.
+	 */
+	public void testRangeByCursorReplacesSelection() {
+		build(true);
+		click(A);
+		ctrlClick(C);
+		moveCursor(D, true);
+		assertEquals(Set.of(node(C), node(D)), _selectionModel.getSelection());
+
+		click(A);
+		ctrlClick(C);
+		shiftClick(D);
+		assertEquals(Set.of(node(A), node(C), node(D)), _selectionModel.getSelection());
+
+		ctrlClick(C);
+		moveCursor(D, true);
+		assertEquals(Set.of(node(C), node(D)), _selectionModel.getSelection());
+		shiftClick(B);
+		assertEquals(Set.of(node(B), node(C), node(D)), _selectionModel.getSelection());
+	}
+
+	/**
 	 * Tests that the state names the locked nodes only, for the client and for an agent.
 	 */
 	public void testLockedState() {
@@ -321,6 +376,265 @@ public class TestReactTreeControlSelection extends TestCase {
 		lockedObjects.addAll(List.of(A, B));
 		_treeControl.dropLockedNodes();
 		assertEquals(List.of(Set.of(node(C))), _selections);
+	}
+
+	/**
+	 * Tests that a selected node keeps its id while its parent is collapsed, so that the client
+	 * recognizes it when it is displayed again, and that no command reaches it meanwhile.
+	 */
+	public void testSelectedNodeKeepsItsIdWhileHidden() {
+		buildNested();
+		String a1 = displayedIds().get(1);
+		String a2 = displayedIds().get(2);
+		select(a1);
+		Object selected = _selectionModel.getSelection().iterator().next();
+
+		expand(false);
+		assertNull("The node is not displayed.", _treeControl.objectIdentities().objectOf(a1));
+		select(a1);
+		assertEquals(Set.of(selected), _selectionModel.getSelection());
+
+		expand(true);
+		assertEquals(a1, displayedIds().get(1));
+		assertFalse("Only the selected node keeps its id.", a2.equals(displayedIds().get(2)));
+	}
+
+	/**
+	 * Tests that a node given up as the selection while it is hidden has another id when it is
+	 * displayed again.
+	 */
+	public void testNodeDeselectedWhileHiddenLosesItsId() {
+		buildNested();
+		String a1 = displayedIds().get(1);
+		select(a1);
+		Object selected = _selectionModel.getSelection().iterator().next();
+
+		expand(false);
+		select(displayedIds().get(1));
+		_selectionModel.setSelection(Set.of(selected));
+		expand(true);
+
+		assertFalse(a1.equals(displayedIds().get(1)));
+	}
+
+	/**
+	 * Tests that a node selected by the server takes the keyboard cursor, each time anew, and is where
+	 * a range starts from. Only then the revision changes.
+	 */
+	public void testNodeSelectedByServerTakesCursor() {
+		build(true);
+		click(A);
+		assertCursor(A);
+		Object none = revision();
+
+		serverSelects(C);
+		Map<?, ?> first = cursor();
+		assertFalse("The client takes the cursor from the server.", none.equals(revision()));
+		assertEquals(nodeId(C), first.get(ReactTreeControl.CURSOR_NODE));
+		assertFalse(_treeControl.scriptingScalarState(ProjectionMode.KEY).containsKey(ReactTreeControl.CURSOR));
+
+		_treeControl.updateVisibleState();
+		assertEquals("The selection is the same.", first, cursor());
+
+		shiftClick(D);
+		assertEquals(Set.of(node(C), node(D)), _selectionModel.getSelection());
+		click(B);
+		assertCursor(B);
+		assertEquals(first.get(ReactTreeControl.CURSOR_REVISION), revision());
+
+		serverSelects(C);
+		assertCursor(C);
+		assertFalse(first.equals(cursor()));
+	}
+
+	/**
+	 * Tests that the server follows the cursor of a gesture without giving it back to the client, which
+	 * has moved it already, also when something following the selection displays the tree anew meanwhile.
+	 */
+	public void testGestureKeepsCursor() {
+		build(true);
+		_selectionModel.addSelectionListener((model, event) -> _treeControl.updateVisibleState());
+		click(A);
+		ctrlClick(C);
+		shiftClick(D);
+		assertCursor(D);
+		moveCursor(B, true);
+		assertCursor(B);
+		activate(A);
+		assertCursor(A);
+		_treeControl.executeCommand(ReactTreeControl.MOVE_CURSOR_COMMAND,
+			Map.of(ReactTreeControl.CURSOR_NODE, nodeId(C)));
+		assertCursor(C);
+		assertEquals("The selection stays.", Set.of(node(A)), _selectionModel.getSelection());
+		assertEquals(0, ((Number) revision()).intValue());
+
+		lock(D);
+		click(D);
+		assertCursor(D);
+	}
+
+	/**
+	 * Tests that the cursor stays at the gap a hidden or deleted node leaves, moves with the nodes
+	 * around it, and is on the node again when that is displayed again.
+	 */
+	public void testCursorAtGap() {
+		buildNested();
+		String a1 = displayedIds().get(1);
+		_treeControl.executeCommand(ReactTreeControl.MOVE_CURSOR_COMMAND, Map.of(ReactTreeControl.CURSOR_NODE, a1));
+		assertNull(cursor().get(ReactTreeControl.CURSOR_GAP));
+
+		expand(false);
+		assertEquals(a1, cursor().get(ReactTreeControl.CURSOR_NODE));
+		assertEquals("Behind the parent.", 1, ((Number) cursor().get(ReactTreeControl.CURSOR_GAP)).intValue());
+
+		expand(true);
+		assertEquals(a1, displayedIds().get(1));
+		assertEquals(a1, cursor().get(ReactTreeControl.CURSOR_NODE));
+		assertNull(cursor().get(ReactTreeControl.CURSOR_GAP));
+		assertEquals(0, ((Number) revision()).intValue());
+	}
+
+	private void assertCursor(Object businessObject) {
+		assertEquals(nodeId(businessObject), cursor().get(ReactTreeControl.CURSOR_NODE));
+		assertNull(cursor().get(ReactTreeControl.CURSOR_GAP));
+	}
+
+	private Object revision() {
+		return cursor().get(ReactTreeControl.CURSOR_REVISION);
+	}
+
+	/**
+	 * Tests that the cursor stays on its object when the tree is built anew for a search: the node of
+	 * the object keeps its id, a selection expressed on the nodes built anew does not take the cursor,
+	 * and an object that is no hit has the cursor again when the search is cleared.
+	 */
+	public void testCursorInTreeBuiltAnew() {
+		build(true);
+		click(A);
+		cursorTo(C);
+		String cursorId = nodeId(C);
+		Object revision = revision();
+
+		rebuild(A, C);
+		_selectionModel.setSelection(Set.of(node(A)));
+		_treeControl.updateVisibleState();
+		assertEquals(cursorId, nodeId(C));
+		assertCursor(C);
+		assertEquals("The client keeps the cursor.", revision, revision());
+
+		rebuild(A, D);
+		assertEquals(cursorId, cursor().get(ReactTreeControl.CURSOR_NODE));
+		assertEquals("Behind the node displayed before it.", 1,
+			((Number) cursor().get(ReactTreeControl.CURSOR_GAP)).intValue());
+
+		rebuild(A, B, C, D);
+		assertEquals(cursorId, nodeId(C));
+		assertCursor(C);
+	}
+
+	/**
+	 * Tests that a range begins at the node it was started at, also in a tree built anew that
+	 * displays other nodes before it, and at the clicked node if that node is gone.
+	 */
+	public void testRangeInTreeBuiltAnew() {
+		build(true);
+		click(C);
+
+		rebuild(B, C, D);
+		_selectionModel.setSelection(Set.of());
+		shiftClick(D);
+		assertEquals(Set.of(node(C), node(D)), _selectionModel.getSelection());
+
+		rebuild(A, B, D);
+		_selectionModel.setSelection(Set.of());
+		shiftClick(B);
+		assertEquals(Set.of(node(B)), _selectionModel.getSelection());
+	}
+
+	/**
+	 * Tests that the controls displaying the nodes are disposed when the tree is built anew.
+	 */
+	public void testNodeControlsDisposedInTreeBuiltAnew() {
+		build(false);
+		int created = _contents.size();
+
+		rebuild(A, B);
+
+		assertEquals(created + 2, _contents.size());
+		assertEquals("Disposed are the controls of the former nodes.", created, _disposed.size());
+	}
+
+	/** Builds the tree anew with the given objects at its root, as another input value does. */
+	private void rebuild(Object... objects) {
+		_children.put(ROOT, new ArrayList<>(List.of(objects)));
+		_tree = new DefaultTreeUINodeModel(builder(), ROOT);
+		_tree.setRootVisible(false);
+		_treeControl.setTreeModel(_tree);
+		_nodeIds = readNodeIds();
+	}
+
+	/** Sends the arrow key moving the cursor alone in a tree selecting any number of nodes. */
+	private void cursorTo(Object businessObject) {
+		_treeControl.executeCommand(ReactTreeControl.MOVE_CURSOR_COMMAND,
+			Map.of(ReactTreeControl.CURSOR_NODE, nodeId(businessObject)));
+	}
+
+	/**
+	 * Tests that a selected node displayed again does not take the cursor, nor one the user finds
+	 * selected when expanding its parent.
+	 */
+	public void testNodeDisplayedAgainDoesNotTakeCursor() {
+		buildNested();
+		select(displayedIds().get(1));
+		Object cursor = cursor();
+		expand(false);
+		expand(true);
+		assertEquals(cursor, cursor());
+
+		buildNested();
+		Object hidden = node(A).getChildren().get(0);
+		expand(false);
+		_selectionModel.setSelection(Set.of(hidden));
+		_treeControl.updateVisibleState();
+		expand(true);
+		assertNull(cursor());
+	}
+
+	/** Selects the node of the given business object like a command writing to the selection. */
+	private void serverSelects(Object businessObject) {
+		_selectionModel.setSelection(Set.of(node(businessObject)));
+		_treeControl.updateVisibleState();
+	}
+
+	private Map<?, ?> cursor() {
+		return (Map<?, ?>) state().get(ReactTreeControl.CURSOR);
+	}
+
+	/** Builds a tree whose first node is expanded and has two children. */
+	private void buildNested() {
+		_children.put(A, List.of("a1", "a2"));
+		build(false);
+		expand(true);
+	}
+
+	/** Expands or collapses the first node. */
+	private void expand(boolean expanded) {
+		_treeControl.executeCommand(
+			expanded ? ReactTreeControl.EXPAND_COMMAND : ReactTreeControl.COLLAPSE_COMMAND,
+			Map.of(ExpandNodeArguments.NODE_ID, displayedIds().get(0)));
+	}
+
+	private void select(String id) {
+		_treeControl.executeCommand(ReactTreeControl.SELECT_COMMAND, Map.of(SelectNodeArguments.NODE_ID, id));
+	}
+
+	/** The ids of the displayed nodes, in display order. */
+	private List<String> displayedIds() {
+		List<String> result = new ArrayList<>();
+		for (Object node : (List<?>) state().get(ReactTreeControl.NODES)) {
+			result.add((String) ((Map<?, ?>) node).get(ReactTreeControl.NODE_ID));
+		}
+		return result;
 	}
 
 	/**
@@ -395,7 +709,12 @@ public class TestReactTreeControlSelection extends TestCase {
 		_selectionModel.addSelectionListener(
 			(model, event) -> _selections.add(new LinkedHashSet<>(event.getNewSelection())));
 		_treeControl = new ReactTreeControl(reactContext, _tree, _selectionModel,
-			(context, model) -> new ReactTextControl(context, String.valueOf(model)));
+			(context, model) -> {
+				ReactTextControl content = new ReactTextControl(context, String.valueOf(model));
+				_contents.add(content);
+				content.addCleanupAction(() -> _disposed.add(content));
+				return content;
+			});
 		if (multi) {
 			_treeControl.setSelectionMode(SelectionMode.MULTI);
 		}

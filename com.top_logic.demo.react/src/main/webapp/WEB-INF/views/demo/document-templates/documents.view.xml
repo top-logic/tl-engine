@@ -50,6 +50,24 @@
 							</with-result>
 						</create-transient>
 					</generic-command>
+					<generic-command
+						image="css:bi bi-trash"
+						inputs="document"
+						placement="TOOLBAR"
+					>
+						<label>
+							<en>Delete</en>
+							<de>Löschen</de>
+						</label>
+						<executability>
+							<null-input-disabled/>
+						</executability>
+						<confirm expr="#('Delete document &quot;{0}&quot;?'@en, 'Dokument „{0}“ löschen?'@de).fill($document.get(`demo.templates:DocumentBase#heading`))"/>
+						<delete-object/>
+						<write-channel name="document"
+							clear="true"
+						/>
+					</generic-command>
 				</commands>
 				<inset>
 					<text>
@@ -91,26 +109,6 @@
 					<en>Document</en>
 					<de>Dokument</de>
 				</title>
-				<commands>
-					<generic-command
-						image="css:bi bi-trash"
-						inputs="document"
-						placement="TOOLBAR"
-					>
-						<label>
-							<en>Delete</en>
-							<de>Löschen</de>
-						</label>
-						<executability>
-							<null-input-disabled/>
-						</executability>
-						<confirm expr="#('Delete document &quot;{0}&quot;?'@en, 'Dokument „{0}“ löschen?'@de).fill($document.get(`demo.templates:DocumentBase#heading`))"/>
-						<delete-object/>
-						<write-channel name="document"
-							clear="true"
-						/>
-					</generic-command>
-				</commands>
 				<form
 					input="document"
 					with-inset="true"

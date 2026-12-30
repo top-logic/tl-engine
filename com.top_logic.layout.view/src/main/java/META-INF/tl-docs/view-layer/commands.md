@@ -450,6 +450,8 @@ While `selectedScope` is empty, the opener is visible but disabled: with `refere
 </generic-command>
 ```
 
+A command on the object selected in a list stands in the `<commands>` of the list's panel, not in those of the detail; an `<adaptive-detail>` offers it at the detail as well where that covers the list, see [commands on the selected object](doc:view-layer/mobile#commands-on-the-selected-object-belong-to-the-list).
+
 ## Moving the keyboard focus: `<focus>`
 
 `<focus element="…"/>` (`FocusAction`) moves the keyboard focus to the element of the view whose `id` it names, so that the user can type right away - into the name field of an object a command has just created, say. Every run of the action moves the focus, also when the element had it before.

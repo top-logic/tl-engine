@@ -11,16 +11,20 @@
 		<derived-channel name="mcpEndpoint"
 			expr="mcpEndpointUrl()"
 		/>
-		<derived-channel name="mcpCommand"
-			expr="mcpClaudeCommand($model.get(`tl.accounts:AccessTokenRequest#token`))"
+		<derived-channel name="token"
+			expr="$model.get(`tl.accounts:AccessTokenRequest#token`)"
 			inputs="model"
+		/>
+		<derived-channel name="mcpCommand"
+			expr="com.top_logic.ai.mcp.server.discovery.AccessTokenCreatedPage#claudeCommand"
+			inputs="token"
 		/>
 	</channels>
 	<window>
 		<switch id="mcp-connection"
-			input="model"
+			input="token"
 		>
-			<case test="mcpAcceptsAccessToken($model.get(`tl.accounts:AccessTokenRequest#token`))">
+			<case test="com.top_logic.ai.mcp.server.discovery.AccessTokenCreatedPage#acceptsAccessToken">
 				<form
 					input="model"
 					mode-switch="false"

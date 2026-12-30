@@ -21,11 +21,11 @@
 		</source-channel>
 		<channel name="reload"/>
 		<derived-channel name="stopped"
-			expr="$state != null &amp;&amp; !aiToolAccessRunning($state)"
+			expr="com.top_logic.ai.core.security.report.ToolAccessPage#stopped"
 			inputs="state"
 		/>
 		<derived-channel name="pending"
-			expr="aiToolAccessPending($state)"
+			expr="com.top_logic.ai.core.security.report.ToolAccessPage#pending"
 			inputs="state, reload"
 		/>
 	</channels>
@@ -52,7 +52,7 @@
 					<show frame="service">
 						<bind
 							channel="module"
-							expr="aiToolAccessService()"
+							expr="com.top_logic.ai.core.security.report.ToolAccessPage#service"
 						/>
 					</show>
 				</show-views>
@@ -69,7 +69,7 @@
 					<en>Reads the tools, the accounts, their roles and the policy again.</en>
 					<de>Liest die Tools, die Konten, ihre Rollen und die Richtlinie neu ein.</de>
 				</tooltip>
-				<execute-script function="aiToolAccessState()">
+				<execute-script function="com.top_logic.ai.core.security.report.ToolAccessPage#state">
 					<with-result>
 						<write-channel name="state"/>
 					</with-result>

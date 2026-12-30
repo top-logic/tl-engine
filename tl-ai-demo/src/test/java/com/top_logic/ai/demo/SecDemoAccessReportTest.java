@@ -28,7 +28,9 @@ import com.top_logic.ai.core.security.report.EffectiveAccessRow.RunSection;
 import com.top_logic.ai.core.security.report.EffectiveAccessRow.ToolRow;
 import com.top_logic.ai.core.security.report.I18NConstants;
 import com.top_logic.ai.core.security.report.RunMode;
+import com.top_logic.ai.core.security.report.ToolAccessPage;
 import com.top_logic.ai.core.security.report.ToolAccessReportFunctions;
+import com.top_logic.ai.core.security.report.ToolAccessState;
 import com.top_logic.ai.core.security.report.ToolCatalogEntry;
 import com.top_logic.ai.core.security.report.ToolReachability;
 import com.top_logic.ai.mcp.server.upload.FileUploadTool;
@@ -39,6 +41,7 @@ import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.layout.view.channel.InputValues;
 import com.top_logic.model.search.expr.config.operations.FunctionOperations;
 import com.top_logic.util.Resources;
 
@@ -258,10 +261,15 @@ public class SecDemoAccessReportTest extends SecDemoPersonaTest {
 		assertEquals(List.of(), rows(null));
 		assertEquals(List.of(), notes(null));
 		assertNull(heldRoles(null));
-		assertFalse(running(null));
-		assertFalse(pending(null));
-		assertTrue(running(state()));
-		assertFalse("Nobody changed the policy since the start of the service.", pending(state()));
+		InputValues noState = InputValues.of(List.of(ToolAccessPage.STATE), (Object) null);
+		assertFalse(ToolAccessPage.stopped(noState));
+		assertFalse(ToolAccessPage.pending(noState));
+		InputValues inputs = InputValues.of(List.of(ToolAccessPage.STATE), ToolAccessState.current());
+		assertFalse(ToolAccessPage.stopped(inputs));
+		assertFalse("Nobody changed the policy since the start of the service.", ToolAccessPage.pending(inputs));
+
+		ToolAccessState stopped = new ToolAccessState(ToolAccessState.current().saved(), null);
+		assertTrue(ToolAccessPage.stopped(InputValues.of(List.of(ToolAccessPage.STATE), stopped)));
 	}
 
 	/**

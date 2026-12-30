@@ -546,9 +546,9 @@ type under *Administration → Access control → Grants* (`admin/access-control
 - The left side is the type tree of the security coverage (`SecurityCoverageTable`); "Apply
   configuration" makes the stored changes effective.
 - The right side shows the grants of the selected type as a matrix (`TypeGrants` of
-  `com.top_logic.element`, presented by the TL-Script functions `securityGrants…` of
-  `SecurityGrantFunctions`): a row per role a user can hold on objects of the type - delivered by a
-  role rule or a role parent rule, or assigned to such an object directly
+  `com.top_logic.element`, presented by the static methods of `SecurityGrantFunctions`, which the
+  view references as `class#method`): a row per role a user can hold on objects of the type -
+  delivered by a role rule or a role parent rule, or assigned to such an object directly
   (`SecurityCoverageAnalysis.getHoldableRoles`) - or holding a grant that takes effect
   (`SecurityCoverageAnalysis.isLiveGrant`: a `Create` grant counts where an object is created, on
   its container or, for a type no composition holds, on the security root) - and a row per such

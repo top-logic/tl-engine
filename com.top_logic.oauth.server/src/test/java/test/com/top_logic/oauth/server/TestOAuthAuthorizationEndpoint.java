@@ -468,32 +468,32 @@ public class TestOAuthAuthorizationEndpoint extends AbstractOAuthServerTest {
 	}
 
 	/**
-	 * The TL-Script functions of the refusal page name the reason with the given detail, and fall
+	 * The texts of the refusal page name the reason with the given detail, and fall
 	 * back to a general text for a reason that is not known.
 	 */
 	public void testRefusalPageFunctions() {
 		assertEquals(I18NConstants.ERROR_AUTHORIZATION_WITHOUT_TLS__URL.fill(NETWORK_HOST),
-			OAuthFunctions.refusalMessage(AuthorizationRefusal.INSECURE_CONNECTION.name(), NETWORK_HOST));
+			AuthorizationRefusal.messageFor(AuthorizationRefusal.INSECURE_CONNECTION.name(), NETWORK_HOST));
 		assertEquals(I18NConstants.REFUSAL_HINT_INSECURE_CONNECTION__LOCAL_URL.fill("http://localhost:8080/app"),
-			OAuthFunctions.refusalHint(AuthorizationRefusal.INSECURE_CONNECTION.name(), "http://ai:8080/app"));
+			AuthorizationRefusal.hintFor(AuthorizationRefusal.INSECURE_CONNECTION.name(), "http://ai:8080/app"));
 		assertEquals(I18NConstants.REFUSAL_HINT_INSECURE_CONNECTION,
-			OAuthFunctions.refusalHint(AuthorizationRefusal.INSECURE_CONNECTION.name(), null));
+			AuthorizationRefusal.hintFor(AuthorizationRefusal.INSECURE_CONNECTION.name(), null));
 		assertEquals(I18NConstants.REFUSAL_UNKNOWN_CLIENT__CLIENT.fill("client"),
-			OAuthFunctions.refusalMessage(AuthorizationRefusal.UNKNOWN_CLIENT.name(), "client"));
+			AuthorizationRefusal.messageFor(AuthorizationRefusal.UNKNOWN_CLIENT.name(), "client"));
 		assertEquals(I18NConstants.REFUSAL_UNREGISTERED_REDIRECT_URI__URI.fill(REDIRECT_URI.toString()),
-			OAuthFunctions.refusalMessage(AuthorizationRefusal.UNREGISTERED_REDIRECT_URI.name(),
+			AuthorizationRefusal.messageFor(AuthorizationRefusal.UNREGISTERED_REDIRECT_URI.name(),
 				REDIRECT_URI.toString()));
 		assertEquals(I18NConstants.REFUSAL_MALFORMED_REQUEST,
-			OAuthFunctions.refusalMessage(AuthorizationRefusal.MALFORMED_REQUEST.name(), null));
+			AuthorizationRefusal.messageFor(AuthorizationRefusal.MALFORMED_REQUEST.name(), null));
 		assertEquals(I18NConstants.REFUSAL_HINT_RETRY,
-			OAuthFunctions.refusalHint(AuthorizationRefusal.UNKNOWN_CLIENT.name(), "client"));
+			AuthorizationRefusal.hintFor(AuthorizationRefusal.UNKNOWN_CLIENT.name(), "client"));
 
 		// Missing detail, unknown or missing reason.
 		assertEquals(I18NConstants.REFUSAL_UNKNOWN_REASON,
-			OAuthFunctions.refusalMessage(AuthorizationRefusal.UNKNOWN_CLIENT.name(), null));
-		assertEquals(I18NConstants.REFUSAL_UNKNOWN_REASON, OAuthFunctions.refusalMessage("garbled", "x"));
-		assertEquals(I18NConstants.REFUSAL_UNKNOWN_REASON, OAuthFunctions.refusalMessage(null, null));
-		assertEquals(I18NConstants.REFUSAL_HINT_RETRY, OAuthFunctions.refusalHint("garbled", null));
+			AuthorizationRefusal.messageFor(AuthorizationRefusal.UNKNOWN_CLIENT.name(), null));
+		assertEquals(I18NConstants.REFUSAL_UNKNOWN_REASON, AuthorizationRefusal.messageFor("garbled", "x"));
+		assertEquals(I18NConstants.REFUSAL_UNKNOWN_REASON, AuthorizationRefusal.messageFor(null, null));
+		assertEquals(I18NConstants.REFUSAL_HINT_RETRY, AuthorizationRefusal.hintFor("garbled", null));
 	}
 
 	private AuthorizationRequest request(String clientId, URI redirectUri, CodeVerifier verifier, URI resource,

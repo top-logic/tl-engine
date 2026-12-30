@@ -17,6 +17,12 @@
 			model observe object changes. -->
 		<config config:interface="com.top_logic.basic.db.schema.setup.config.ApplicationTypes">
 			<type-systems>
+				<!-- The table of the parts TestMoveBetweenCompositions moves. -->
+				<type-system name="Default">
+					<declarations>
+						<declaration resource="webinf://kbase/TestViewCompositionMoveMeta.xml"/>
+					</declarations>
+				</type-system>
 				<type-system name="TestTypes" class="com.top_logic.knowledge.service.TypeSystemSetup">
 					<declarations>
 						<declaration resource="webinf://kbase/BasicMeta.xml"/>

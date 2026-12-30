@@ -45,6 +45,16 @@ public class I18NConstants extends I18NConstantsBase {
 	 */
 	public static ResKey1 ERROR_VALUE_NOT_UNIQUE__CONFLICT;
 
+	/**
+	 * @en The value must be greater than {0}, actual: {1}.
+	 */
+	public static ResKey2 ERROR_VALUE_NOT_GREATER__BOUND_ACTUAL;
+
+	/**
+	 * @en "{0}" is not a valid number format. Example: #,##0.00
+	 */
+	public static ResKey1 ERROR_NO_NUMBER_PATTERN__VALUE;
+
 	static {
 		initConstants(I18NConstants.class);
 	}

@@ -1,0 +1,322 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	The tab "Folders" of the file drop demo (demo/file-drop-demo.view.xml): the tree of folders, and
+	beside it the documents of the selected folder (demo/file-drop-demo/documents.view.xml) and the
+	selected document (demo/file-drop-demo/document-detail.view.xml).
+	
+	Files dropped on a folder become documents of it, one after the other. A locked folder refuses them
+	while they hover it (target-executability, deciding over the folder), an empty file is refused after
+	the drop (refuse-if, where $file is null while the files are dragged). Beside the folders, the tree
+	takes no files.
+	
+	The documents of the table are dragged onto another folder as well. That is the business of the
+	<drop>, which never gets files.
+	
+	The menu of a folder offers "Upload files": an upload command as entry of a menu.
+-->
+<view>
+	<channels>
+		<channel name="folder"
+			type="demo.files:Folder"
+		/>
+		<channel name="document"
+			type="demo.files:Document"
+		/>
+	</channels>
+	<adaptive-detail selection="folder">
+		<home-label>
+			<en>Folders</en>
+			<de>Ordner</de>
+		</home-label>
+		<selector
+			min-size="260"
+			size="25"
+			unit="%"
+		>
+			<panel>
+				<title>
+					<en>Folders</en>
+					<de>Ordner</de>
+				</title>
+				<commands>
+					<generic-command
+						image="css:bi bi-plus-lg"
+						placement="TOOLBAR"
+					>
+						<label>
+							<en>New folder</en>
+							<de>Neuer Ordner</de>
+						</label>
+
+						<create-transient type="demo.files:Folder">
+							<with-result>
+								<open-dialog
+									bind-input-to="model"
+									dialog-view="demo/file-drop-demo/create-folder.view.xml"
+								>
+									<bind
+										channel="selection"
+										to="folder"
+									/>
+								</open-dialog>
+							</with-result>
+						</create-transient>
+					</generic-command>
+					<generic-command
+						image="css:bi bi-folder-plus"
+						inputs="folder"
+						placement="TOOLBAR"
+					>
+						<label>
+							<en>New subfolder</en>
+							<de>Neuer Unterordner</de>
+						</label>
+						<executability>
+							<disabled-if expr="if($folder == null, #&quot;demo.fileDrop.noFolder&quot;, if($folder.get(`demo.files:Folder#locked`) == true, #&quot;demo.fileDrop.folderLocked&quot;.fill($folder.get(`demo.files:Folder#name`)), null))"/>
+						</executability>
+						<create-transient
+							container="folder"
+							reference="folders"
+							type="demo.files:Folder"
+						>
+							<with-result>
+								<open-dialog
+									bind-input-to="model"
+									dialog-view="demo/file-drop-demo/create-folder.view.xml"
+								>
+									<bind
+										channel="container"
+										to="folder"
+									/>
+									<bind
+										channel="selection"
+										to="folder"
+									/>
+								</open-dialog>
+							</with-result>
+						</create-transient>
+					</generic-command>
+					<generic-command
+						image="css:bi bi-pencil"
+						inputs="folder"
+						placement="TOOLBAR"
+					>
+						<label>
+							<en>Edit</en>
+							<de>Bearbeiten</de>
+						</label>
+						<executability>
+							<null-input-disabled/>
+						</executability>
+						<open-dialog
+							bind-input-to="model"
+							close-on-backdrop="true"
+							dialog-view="demo/file-drop-demo/edit-folder.view.xml"
+						/>
+					</generic-command>
+					<generic-command
+						image="css:bi bi-trash"
+						inputs="folder"
+						placement="TOOLBAR"
+					>
+						<label>
+							<en>Delete</en>
+							<de>Löschen</de>
+						</label>
+						<executability>
+							<disabled-if expr="if($folder == null, #&quot;demo.fileDrop.noFolder&quot;, if($folder.get(`demo.files:Folder#locked`) == true, #&quot;demo.fileDrop.folderLocked&quot;.fill($folder.get(`demo.files:Folder#name`)), null))"/>
+						</executability>
+						<confirm expr="#('Delete the folder {0} with everything in it?'@en, 'Den Ordner {0} mit seinem gesamten Inhalt löschen?'@de).fill($folder.get(`demo.files:Folder#name`))"/>
+						<delete-object/>
+					</generic-command>
+				</commands>
+				<context-menu target-channel="target">
+					<commands>
+						<upload-command
+							image="css:bi bi-upload"
+							inputs="target as folder"
+							placement="CONTEXT_MENU"
+						>
+							<label>
+								<en>Upload files</en>
+								<de>Dateien hochladen</de>
+							</label>
+							<access>
+								<create
+									in="$folder"
+									reference="demo.files:Folder#documents"
+								/>
+							</access>
+							<executability>
+								<disabled-if expr="if($folder == null, #&quot;demo.fileDrop.noFolder&quot;, if($folder.get(`demo.files:Folder#locked`) == true, #&quot;demo.fileDrop.folderLocked&quot;.fill($folder.get(`demo.files:Folder#name`)), null))"/>
+							</executability>
+							<with-transaction>
+								<commitMessage>
+									<en>Uploaded document {0}.</en>
+									<de>Dokument {0} hochgeladen.</de>
+								</commitMessage>
+								<execute-script>
+									<function><![CDATA[{ document = new(`demo.files:Document`, $folder); $document.set(`demo.files:Document#name`, label($file)); $document.set(`demo.files:Document#data`, $file); $folder.add(`demo.files:Folder#documents`, $document); $document; }]]></function>
+								</execute-script>
+							</with-transaction>
+						</upload-command>
+
+						<generic-command
+							image="css:bi bi-folder-plus"
+							inputs="target as folder"
+							placement="CONTEXT_MENU"
+						>
+							<label>
+								<en>New subfolder</en>
+								<de>Neuer Unterordner</de>
+							</label>
+							<executability>
+								<disabled-if expr="if($folder == null, #&quot;demo.fileDrop.noFolder&quot;, if($folder.get(`demo.files:Folder#locked`) == true, #&quot;demo.fileDrop.folderLocked&quot;.fill($folder.get(`demo.files:Folder#name`)), null))"/>
+							</executability>
+							<create-transient
+								container="target"
+								reference="folders"
+								type="demo.files:Folder"
+							>
+								<with-result>
+									<open-dialog
+										bind-input-to="model"
+										dialog-view="demo/file-drop-demo/create-folder.view.xml"
+									>
+										<bind
+											channel="container"
+											to="target"
+										/>
+										<bind
+											channel="selection"
+											to="folder"
+										/>
+									</open-dialog>
+								</with-result>
+							</create-transient>
+						</generic-command>
+						<generic-command
+							image="css:bi bi-pencil"
+							inputs="target as folder"
+							placement="CONTEXT_MENU"
+						>
+							<label>
+								<en>Edit</en>
+								<de>Bearbeiten</de>
+							</label>
+							<executability>
+								<null-input-disabled/>
+							</executability>
+							<open-dialog
+								bind-input-to="model"
+								close-on-backdrop="true"
+								dialog-view="demo/file-drop-demo/edit-folder.view.xml"
+							/>
+						</generic-command>
+						<generic-command
+							image="css:bi bi-trash"
+							inputs="target as folder"
+							placement="CONTEXT_MENU"
+						>
+							<label>
+								<en>Delete</en>
+								<de>Löschen</de>
+							</label>
+							<executability>
+								<disabled-if expr="if($folder == null, #&quot;demo.fileDrop.noFolder&quot;, if($folder.get(`demo.files:Folder#locked`) == true, #&quot;demo.fileDrop.folderLocked&quot;.fill($folder.get(`demo.files:Folder#name`)), null))"/>
+							</executability>
+							<confirm expr="#('Delete the folder {0} with everything in it?'@en, 'Den Ordner {0} mit seinem gesamten Inhalt löschen?'@de).fill($folder.get(`demo.files:Folder#name`))"/>
+							<delete-object/>
+						</generic-command>
+					</commands>
+					<tree
+						initial-expansion-depth="2"
+						observed-types="demo.files:Folder,demo.files:Document"
+						selection="folder"
+					>
+						<root>`demo.files:Folder`</root>
+						<children>if($node == `demo.files:Folder`, all(`demo.files:Folder`).filter(f -&gt; $f.container() == null).sort(comparator(f -&gt; $f.get(`demo.files:Folder#name`))), $node.get(`demo.files:Folder#folders`))</children>
+						<parents><![CDATA[if($node.instanceOf(`demo.files:Folder`), if($node.container() == null, `demo.files:Folder`, $node.container()), null)]]></parents>
+						<nodeContent class="com.top_logic.layout.view.element.ResourceDisplayByExpression">
+							<label>$value.get(`demo.files:Folder#name`) + ' (' + $value.get(`demo.files:Folder#documentCount`) + ')'</label>
+							<icon>$value.get(`demo.files:Folder#icon`)</icon>
+						</nodeContent>
+						<file-drop
+							target="node"
+							target-as="folder"
+						>
+							<target-executability>
+								<disabled-if expr="if($folder.get(`demo.files:Folder#locked`) == true, #&quot;demo.fileDrop.folderLocked&quot;.fill($folder.get(`demo.files:Folder#name`)), null)"/>
+							</target-executability>
+							<refuse-if><![CDATA[if($file != null && $file.binarySize() == 0, #"demo.fileDrop.fileEmpty".fill(label($file)), null)]]></refuse-if>
+							<with-transaction>
+								<commitMessage>
+									<en>Uploaded document {0}.</en>
+									<de>Dokument {0} hochgeladen.</de>
+								</commitMessage>
+								<execute-script>
+									<function><![CDATA[{ document = new(`demo.files:Document`, $folder); $document.set(`demo.files:Document#name`, label($file)); $document.set(`demo.files:Document#data`, $file); $folder.add(`demo.files:Folder#documents`, $document); $document; }]]></function>
+								</execute-script>
+							</with-transaction>
+						</file-drop>
+						<drop
+							accept="document"
+							as="documents"
+							target="node"
+							target-as="folder"
+						>
+							<target-executability>
+								<disabled-if expr="if($folder.get(`demo.files:Folder#locked`) == true, #&quot;demo.fileDrop.folderLocked&quot;.fill($folder.get(`demo.files:Folder#name`)), null)"/>
+							</target-executability>
+							<refuse-if><![CDATA[{
+	locked = $documents.map(d -> $d.container()).filter(f -> $f.get(`demo.files:Folder#locked`) == true).firstElement();
+	if($locked == null, null, #"demo.fileDrop.folderLocked".fill($locked.get(`demo.files:Folder#name`)))
+}]]></refuse-if>
+							<with-transaction>
+								<execute-script>
+									<function><![CDATA[$documents.foreach(d -> { $d.container().remove(`demo.files:Folder#documents`, $d); $folder.add(`demo.files:Folder#documents`, $d); })]]></function>
+								</execute-script>
+							</with-transaction>
+						</drop>
+					</tree>
+				</context-menu>
+			</panel>
+		</selector>
+		<detail>
+			<adaptive-detail
+				reset-on="folder"
+				selection="document"
+			>
+				<selector
+					min-size="340"
+					size="60"
+					unit="%"
+				>
+					<view-ref view="demo/file-drop-demo/documents.view.xml">
+						<bind
+							channel="folder"
+							to="folder"
+						/>
+						<bind
+							channel="document"
+							to="document"
+						/>
+					</view-ref>
+				</selector>
+				<detail
+					min-size="260"
+					size="40"
+					unit="%"
+				>
+					<view-ref view="demo/file-drop-demo/document-detail.view.xml">
+						<bind
+							channel="document"
+							to="document"
+						/>
+					</view-ref>
+				</detail>
+			</adaptive-detail>
+		</detail>
+	</adaptive-detail>
+</view>

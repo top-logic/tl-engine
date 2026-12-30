@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<model xmlns="http://www.top-logic.com/ns/dynamic-types/6.0">
+	<modules>
+		<module name="demo.racks">
+			<class name="Rack">
+				<annotations>
+					<instance-presentation icon="css:bi bi-hdd-rack"/>
+					<main-properties properties="name, location"/>
+				</annotations>
+				<attributes>
+					<property name="name"
+						mandatory="true"
+						type="tl.core:String"
+					/>
+					<property name="location"
+						type="tl.core:String"
+					/>
+					<reference name="devices"
+						composite="true"
+						kind="forwards"
+						multiple="true"
+						ordered="true"
+						type="Device"
+					/>
+				</attributes>
+			</class>
+			<class name="Device">
+				<annotations>
+					<instance-presentation icon="css:bi bi-hdd"/>
+					<main-properties properties="position, name, serialNumber"/>
+				</annotations>
+				<attributes>
+					<!-- The order number of the device in its rack. The tables of the demo preset it for a new device. -->
+					<property name="position"
+						mandatory="true"
+						type="tl.core:Integer"
+					/>
+					<!-- Unique among the devices of all racks. -->
+					<property name="name"
+						mandatory="true"
+						type="tl.core:String"
+					>
+						<annotations>
+							<constraints>
+								<unique/>
+							</constraints>
+						</annotations>
+					</property>
+					<property name="serialNumber"
+						type="tl.core:String"
+					/>
+					<property name="description"
+						type="tl.core:Text"
+					/>
+				</attributes>
+			</class>
+		</module>
+	</modules>
+</model>

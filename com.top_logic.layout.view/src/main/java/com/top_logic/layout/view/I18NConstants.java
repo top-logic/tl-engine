@@ -72,6 +72,11 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey CELL_VALUE_NOT_SAVED;
 
 	/**
+	 * @en The row was not added.
+	 */
+	public static ResKey ROW_NOT_ADDED;
+
+	/**
 	 * @en The unsaved input is lost, because the object was deleted.
 	 */
 	public static ResKey INPUT_LOST_OBJECT_DELETED;
@@ -120,6 +125,16 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey2 ERROR_ROW_ATTRIBUTE_NO_REFERENCE__ATTRIBUTE_TYPE;
 
 	/**
+	 * @en The new row cannot be saved: "{0}" of "{1}" already has a value.
+	 */
+	public static ResKey2 ERROR_ROW_REFERENCE_HAS_VALUE__REFERENCE_CONTAINER;
+
+	/**
+	 * @en The row "{0}" cannot be saved with this form: it refers to "{1}", which is not stored yet.
+	 */
+	public static ResKey2 ERROR_ROW_REFERS_TO_NEW_OBJECT__ROW_OBJECT;
+
+	/**
 	 * @en Delete selected
 	 */
 	public static ResKey TABLE_REMOVE_SELECTED_ROWS;
@@ -157,7 +172,36 @@ public class I18NConstants extends I18NConstantsBase {
 	/**
 	 * @en Delete {0}?
 	 */
+	public static ResKey1 TABLE_DELETE_ROW__ROW;
+
+	/**
+	 * @en Delete the new row?
+	 */
+	public static ResKey TABLE_DELETE_NEW_ROW;
+
+	/**
+	 * @en Delete the row without a name?
+	 */
+	public static ResKey TABLE_DELETE_UNNAMED_ROW;
+
+	/**
+	 * @en Delete the following rows: {0}?
+	 */
 	public static ResKey1 TABLE_DELETE_ROWS__ROWS;
+
+	/**
+	 * @en new row
+	 *
+	 * @see #TABLE_DELETE_ROWS__ROWS
+	 */
+	public static ResKey TABLE_NEW_ROW;
+
+	/**
+	 * @en row without a name
+	 *
+	 * @see #TABLE_DELETE_ROWS__ROWS
+	 */
+	public static ResKey TABLE_UNNAMED_ROW;
 
 	/**
 	 * @en Deleted {0} rows of a table.
@@ -332,6 +376,11 @@ public class I18NConstants extends I18NConstantsBase {
 	 * @en This target does not accept the dragged objects.
 	 */
 	public static ResKey ERROR_DROP_REFUSED;
+
+	/**
+	 * @en This target does not accept the file.
+	 */
+	public static ResKey ERROR_FILE_REFUSED;
 
 	/**
 	 * @en The entry "{0}" contains a comma. The values of this field are stored separated by commas,

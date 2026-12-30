@@ -17,12 +17,15 @@ import java.util.function.Function;
 
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.config.ConfigurationDescriptor;
+import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.json.JsonConfigSchemaBuilder;
 import com.top_logic.basic.json.JSON;
 import com.top_logic.basic.json.schema.JsonSchemaWriter;
 import com.top_logic.basic.json.schema.model.Schema;
 import com.top_logic.layout.form.model.utility.MaskedValues;
 import com.top_logic.layout.provider.MetaLabelProvider;
+import com.top_logic.layout.react.UploadHandler;
+import com.top_logic.layout.react.control.ReactCommand;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.ReactParam;
 import com.top_logic.layout.react.control.ScriptingControl;
@@ -30,6 +33,7 @@ import com.top_logic.layout.react.control.ScriptingItem;
 import com.top_logic.layout.react.control.ScriptingModelKey;
 import com.top_logic.layout.react.control.identity.ObjectIdentities;
 import com.top_logic.layout.react.control.identity.ProjectionMode;
+import com.top_logic.layout.react.control.upload.UploadArguments;
 import com.top_logic.model.security.DiscoverRight;
 
 /**
@@ -579,9 +583,28 @@ public final class ScriptingTreeProjector {
 
 	/**
 	 * The actions a control offers: its {@link ReactControl#scriptingCommands() commands} that are
-	 * {@link ReactControl#scriptingCommandState(String) executable} in its current state.
+	 * {@link ReactControl#scriptingCommandState(String) executable} in its current state, and the
+	 * upload of files to an {@link UploadHandler}.
 	 */
 	private static List<ScriptingAction> actionsOf(ReactControl control) {
+		List<ScriptingAction> result = commandActionsOf(control);
+		if (control instanceof UploadHandler handler && control.isRecordable(UploadArguments.COMMAND_NAME)
+			&& control.scriptingCommandState(UploadArguments.COMMAND_NAME).isExecutable()) {
+			result.add(uploadAction(handler));
+		}
+		return result;
+	}
+
+	/**
+	 * The action uploading files to the given handler, see {@link UploadArguments}.
+	 */
+	static ScriptingAction uploadAction(UploadHandler handler) {
+		return new ScriptingAction(UploadArguments.COMMAND_NAME, UploadArguments.COMMAND_NAME, argsSchemaOf(
+			TypedConfiguration.getConfigurationDescriptor(handler.uploadArgumentsType()), UploadArguments.COMMAND_NAME,
+			handler.getClass()));
+	}
+
+	private static List<ScriptingAction> commandActionsOf(ReactControl control) {
 		if (control instanceof ScriptingNode node) {
 			List<ScriptingAction> actions = node.scriptingActions();
 			if (actions != null) {
@@ -599,7 +622,7 @@ public final class ScriptingTreeProjector {
 			if (!control.scriptingCommandState(command).isExecutable()) {
 				continue;
 			}
-			ArgsSchema argsSchema = argsSchemaOf(control, command);
+			ArgsSchema argsSchema = argsSchemaOf(control.scriptingCommandArgsType(command), command, control.getClass());
 			if (argsSchema == null) {
 				argsSchema = paramsSchemaOf(control, command);
 			}
@@ -629,14 +652,13 @@ public final class ScriptingTreeProjector {
 	 * displayed controls needs such a property.
 	 * </p>
 	 */
-	private static ArgsSchema argsSchemaOf(ReactControl control, String command) {
-		ConfigurationDescriptor argType = control.scriptingCommandArgsType(command);
+	private static ArgsSchema argsSchemaOf(ConfigurationDescriptor argType, String command, Class<?> targetType) {
 		if (argType == null) {
 			return null;
 		}
 		return SCHEMA_CACHE.computeIfAbsent(argType, descriptor -> {
 			String id = schemaId(descriptor.getConfigurationInterface().getSimpleName(), descriptor);
-			return new ArgsSchema(id, relocateReferences(buildArgsSchema(control, command, descriptor), id));
+			return new ArgsSchema(id, relocateReferences(buildArgsSchema(targetType, command, descriptor), id));
 		});
 	}
 
@@ -702,19 +724,20 @@ public final class ScriptingTreeProjector {
 		}
 	}
 
-	private static Object buildArgsSchema(ReactControl control, String command, ConfigurationDescriptor argType) {
+	private static Object buildArgsSchema(Class<?> targetType, String command, ConfigurationDescriptor argType) {
 		try {
 			Schema schema = new JsonConfigSchemaBuilder().buildConfigSchema(argType);
 			@SuppressWarnings("unchecked")
 			Map<String, Object> parsed = (Map<String, Object>) JSON.read(new StringReader(JsonSchemaWriter.toJson(schema)));
-			stripEnvelopeProperties(parsed);
-			return simplify(parsed, argType.getConfigurationInterface().getName());
+			Map<String, Object> result = simplify(parsed, argType.getConfigurationInterface().getName());
+			stripEnvelopeProperties(result);
+			return result;
 		} catch (Exception | LinkageError ex) {
 			// The schema builder reflects over every registered subtype of every item-valued
 			// property; a subtype that cannot even link in this environment (LinkageError) must
 			// degrade the advertised schema, not break observation.
 			Logger.info("No full argument schema for command '" + command + "' on "
-				+ control.getClass().getName() + " (unbounded value space): " + ex.getMessage(),
+				+ targetType.getName() + " (unbounded value space): " + ex.getMessage(),
 				ScriptingTreeProjector.class);
 			return minimalArgsSchema(argType);
 		}
@@ -741,7 +764,7 @@ public final class ScriptingTreeProjector {
 	 *        The name of the argument interface.
 	 */
 	@SuppressWarnings("unchecked")
-	private static Object simplify(Map<String, Object> schema, String typeName) {
+	private static Map<String, Object> simplify(Map<String, Object> schema, String typeName) {
 		Object defsValue = schema.get(SCHEMA_DEFS);
 		Map<String, Object> defs = defsValue instanceof Map<?, ?> map ? (Map<String, Object>) map : Map.of();
 		Object body = schema;
@@ -957,33 +980,49 @@ public final class ScriptingTreeProjector {
 	private static final String SCHEMA_TYPE_PROPERTY = "$type";
 
 	/**
-	 * Removes the {@link com.top_logic.layout.react.control.ReactCommand} envelope properties from
-	 * every {@code properties} object and {@code required} list of the given parsed JSON Schema, in
-	 * place.
+	 * Removes the {@link ReactCommand} envelope properties from the given parsed JSON Schema of an
+	 * argument interface and from the definition of the envelope it refers to, in place.
+	 *
+	 * <p>
+	 * Properties of the same name in the value of an argument - the name of a file, say - belong to
+	 * that value and stay.
+	 * </p>
 	 */
-	private static void stripEnvelopeProperties(Object schema) {
+	private static void stripEnvelopeProperties(Map<String, Object> schema) {
+		stripEnvelopeMembers(schema);
+		if (schema.get(SCHEMA_DEFS) instanceof Map<?, ?> defs) {
+			for (Map.Entry<?, ?> definition : defs.entrySet()) {
+				if (String.valueOf(definition.getKey()).startsWith(ReactCommand.class.getName())) {
+					stripAllEnvelopeMembers(definition.getValue());
+				}
+			}
+		}
+	}
+
+	private static void stripAllEnvelopeMembers(Object schema) {
 		if (schema instanceof Map<?, ?> map) {
-			Object properties = map.get(SCHEMA_PROPERTIES);
-			if (properties instanceof Map<?, ?> propertyMap) {
-				propertyMap.keySet().removeAll(ENVELOPE_PROPERTIES);
-			}
-			Object required = map.get(SCHEMA_REQUIRED);
-			if (required instanceof List<?> requiredList) {
-				requiredList.removeAll(ENVELOPE_PROPERTIES);
-			}
-			for (Object value : map.values()) {
-				stripEnvelopeProperties(value);
-			}
+			stripEnvelopeMembers(map);
+			map.values().forEach(ScriptingTreeProjector::stripAllEnvelopeMembers);
 		} else if (schema instanceof List<?> list) {
-			for (Object element : list) {
-				stripEnvelopeProperties(element);
+			list.forEach(ScriptingTreeProjector::stripAllEnvelopeMembers);
+		}
+	}
+
+	private static void stripEnvelopeMembers(Map<?, ?> schema) {
+		if (schema.get(SCHEMA_PROPERTIES) instanceof Map<?, ?> properties) {
+			properties.keySet().removeAll(ENVELOPE_PROPERTIES);
+		}
+		if (schema.get(SCHEMA_REQUIRED) instanceof List<?> required) {
+			required.removeAll(ENVELOPE_PROPERTIES);
+			if (required.isEmpty()) {
+				schema.remove(SCHEMA_REQUIRED);
 			}
 		}
 	}
 
 	/**
 	 * The {@link com.top_logic.layout.react.control.ReactCommand} base property names stripped from
-	 * advertised argument schemas by {@link #stripEnvelopeProperties(Object)}.
+	 * advertised argument schemas by {@link #stripEnvelopeProperties(Map)}.
 	 */
 	private static final Set<String> ENVELOPE_PROPERTIES = Set.of(
 		com.top_logic.layout.react.control.ReactCommand.ADDRESS,

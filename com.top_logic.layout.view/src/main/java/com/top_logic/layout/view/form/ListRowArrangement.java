@@ -225,9 +225,9 @@ public class ListRowArrangement implements RowArrangement {
 	}
 
 	@Override
-	public Object key(TLObject row) {
+	public Collection<Object> keys(TLObject row) {
 		// The row source keys rows by identity.
-		return row;
+		return List.of(row);
 	}
 
 	@Override

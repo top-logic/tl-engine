@@ -8,6 +8,7 @@ package com.top_logic.layout.view.form;
 import java.util.function.Supplier;
 
 import com.top_logic.layout.view.model.ChannelObjects;
+import com.top_logic.layout.view.model.TreePlaces;
 import com.top_logic.model.TLObject;
 
 /**
@@ -42,7 +43,7 @@ public class RowChannelObjects implements ChannelObjects {
 
 	@Override
 	public Object toChannel(Object key) {
-		Object object = TLObjectOverlay.originalObject(key);
+		Object object = TLObjectOverlay.originalObject(TreePlaces.object(key));
 		RowSetEditSession session = _session.get();
 		if (session != null && object instanceof TLObject row && session.isAdded(row)) {
 			return null;

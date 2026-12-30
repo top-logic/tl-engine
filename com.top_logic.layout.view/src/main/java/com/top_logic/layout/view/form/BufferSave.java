@@ -5,10 +5,15 @@
  */
 package com.top_logic.layout.view.form;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Deque;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -35,9 +40,16 @@ import com.top_logic.util.error.TopLogicException;
  * Starting at the buffers to store, the store follows the compositions the buffers hold values
  * for, and the new (transient) objects in their other references, and nothing else: an overlay
  * writes the attributes whose values it changed into its base object, a new object is created once
- * as persistent object with its values, and a part taken out of a composition is deleted. An
- * object no buffer edits is neither visited nor written, so the cost is that of the touched
- * objects.
+ * as persistent object with its values, and a part taken out of a composition is deleted, unless
+ * the save moves it. An object no buffer edits is neither visited nor written, so the cost is that
+ * of the touched objects.
+ * </p>
+ *
+ * <p>
+ * A part that a buffer of the save adds to a composition is moved there, whichever buffer took it
+ * out of the composition holding it so far: it is taken out of that one before it is added, since a
+ * part has one container at a time, and is not deleted. It moves out of a container that the save
+ * deletes as well. The deletes therefore wait until all announced buffers are stored.
  * </p>
  *
  * <p>
@@ -59,17 +71,24 @@ import com.top_logic.util.error.TopLogicException;
  * right to create each new object in the context it is created in, which for an object without
  * context is the global security root; the values of a new object are not checked attribute by
  * attribute, they were entered through fields following the rights of the attributes. The user
- * also needs the right to delete each part taken out of a composition, which the store deletes.
+ * also needs the right to delete each part taken out of a composition, which the store deletes. A
+ * moved part needs the right to write both compositions, not the one to delete it.
+ * </p>
+ *
+ * <p>
  * Creating and deleting also needs the approval of the {@link CommandApprovalService}, see
  * {@link StoreRights}: a creation on the container of the new object, unless the container is
  * created by the same save, and a deletion on the deleted part. Changing an existing object needs
  * the approval of the write on the object, which {@link #checkApply(List)} asks for in the state
  * the object has before the save. {@link #save(List)} asks for it itself. A save whose parts
  * {@link #store(List, TLObject, TLReference) store} one after the other calls it for all of them
- * before the first one stores: later, a rule would see what the save has written. A refusal of a
- * write or a delete is reported before anything is written, a refusal of a creation aborts the
- * store; either way the enclosing transaction is to be rolled back. The store must run within a
- * transaction.
+ * before the first one stores: later, a rule would see what the save has written.
+ * </p>
+ *
+ * <p>
+ * A refusal of a write or a delete of any announced buffer is reported before the values of the
+ * first one are written, a refusal of a creation aborts the store; either way the enclosing
+ * transaction is to be rolled back. The store must run within a transaction.
  * </p>
  *
  * <p>
@@ -91,10 +110,10 @@ import com.top_logic.util.error.TopLogicException;
  * <p>
  * Before the first of them stores, each part {@link #add(List, TLObject, TLReference) announces}
  * its buffers. The save thereby knows the composition holding a new object when it creates the
- * object, whichever part reaches it first: a new row of a table that a reference of another buffer
- * points to is created as part of its container, also when the buffer with the reference is stored
- * before the table. A composition announced for a new object that was already created without one
- * is refused.
+ * object and which parts are moved, whichever part reaches them first: a new row of a table that a
+ * reference of another buffer points to is created as part of its container, also when the buffer
+ * with the reference is stored before the table. A composition announced for a new object that was
+ * already created without one is refused.
  * </p>
  */
 public class BufferSave {
@@ -105,8 +124,35 @@ public class BufferSave {
 	/** The context each new object reached through a composition is created in. */
 	private final Map<TLObject, Context> _contexts = new IdentityHashMap<>();
 
+	/** The overlays and new objects this save has reached, all of which it stores. */
+	private final Set<TLObject> _announced = Collections.newSetFromMap(new IdentityHashMap<>());
+
+	/** The {@link #_announced} buffers whose compositions are not in {@link #_places} yet. */
+	private final List<TLObject> _unread = new ArrayList<>();
+
+	/**
+	 * The place each object gets that a buffer adds to a composition: a stored object by the
+	 * object itself, a new one by its transient object.
+	 */
+	private final Map<TLObject, Place> _places = new HashMap<>();
+
+	/** The objects in {@link #_places} whose move is not checked yet. */
+	private final List<TLObject> _uncheckedMoves = new ArrayList<>();
+
+	/** The announced overlays, whose changes are checked before the first one is written. */
+	private final List<TLObjectOverlay> _overlays = new ArrayList<>();
+
+	/** The changed attributes of each overlay that were checked already. */
+	private final Map<TLObjectOverlay, Set<TLStructuredTypePart>> _checked = new IdentityHashMap<>();
+
 	/** The overlays and new objects whose values this save has written. */
 	private final Set<TLObject> _written = Collections.newSetFromMap(new IdentityHashMap<>());
+
+	/** The parts taken out of a composition, deleted when all buffers are written. */
+	private final Set<TLObject> _takenOut = new LinkedHashSet<>();
+
+	/** What {@link #whenStored(Runnable) waits} for all buffers to be written. */
+	private final List<Runnable> _whenStored = new ArrayList<>();
 
 	/**
 	 * Whether {@link #store(List, TLObject, TLReference)} asks for the approval to modify the changed
@@ -129,6 +175,24 @@ public class BufferSave {
 
 		Reach() {
 			// Nothing reached yet.
+		}
+	}
+
+	/**
+	 * A composition that a buffer of the save adds an object to.
+	 *
+	 * @param container
+	 *        The stored object, or the transient object of a new one, holding the added object.
+	 * @param reference
+	 *        The composition of the container.
+	 */
+	record Place(TLObject container, TLReference reference) {
+
+		/**
+		 * Whether this is the given composition of the given object.
+		 */
+		boolean isAt(TLObject object, TLStructuredTypePart part) {
+			return part != null && container.equals(object) && reference.getDefinition().equals(part.getDefinition());
 		}
 	}
 
@@ -197,6 +261,18 @@ public class BufferSave {
 	}
 
 	/**
+	 * Creates a {@link BufferSave} that knows where the given one has moved objects to.
+	 *
+	 * <p>
+	 * This is for the buffers of an edit that a save has stored already, but that goes on because
+	 * the transaction is not committed: the buffers no longer differ from what is stored.
+	 * </p>
+	 */
+	BufferSave(BufferSave earlier) {
+		_places.putAll(earlier._places);
+	}
+
+	/**
 	 * Stores the given buffer as part of this save, see {@link #store(List, TLObject, TLReference)}.
 	 *
 	 * @param buffer
@@ -214,7 +290,9 @@ public class BufferSave {
 	 * <p>
 	 * The save learns the composition holding each new object reachable from the buffers. All parts
 	 * of a save announce their buffers before the first of them stores, so that a new object is
-	 * created as part of its container, whichever part reaches it first.
+	 * created as part of its container, whichever part reaches it first, and a part that one of them
+	 * takes out of a composition and another one adds to a composition is moved. The save deletes
+	 * parts when all announced buffers are stored, so whoever announces buffers stores them.
 	 * </p>
 	 *
 	 * @param buffers
@@ -260,11 +338,13 @@ public class BufferSave {
 		for (TLObject newObject : reach._newObjects) {
 			created(newObject);
 		}
-		checkWrite(reach);
-		checkDelete(reach);
+		checkChanges();
 		write(reach);
 		_written.addAll(reach._overlays);
 		_written.addAll(reach._newObjects);
+		if (isStored()) {
+			completed();
+		}
 		List<TLObject> result = new ArrayList<>(buffers.size());
 		for (TLObject buffer : buffers) {
 			result.add((TLObject) resolve(buffer));
@@ -279,11 +359,241 @@ public class BufferSave {
 	 * <p>
 	 * A save that stores its buffers once more within the same transaction - after the user changed
 	 * them further - calls this before, so that the new objects stored before are not created a
-	 * second time.
+	 * second time. All parts of the save announce their buffers again.
 	 * </p>
 	 */
 	void storeAgain() {
 		_written.clear();
+		_announced.clear();
+		_unread.clear();
+		_uncheckedMoves.clear();
+		_overlays.clear();
+		_checked.clear();
+		_takenOut.clear();
+		_whenStored.clear();
+	}
+
+	/**
+	 * Runs the given action when all announced buffers are stored, at once if they are.
+	 *
+	 * <p>
+	 * This is for an action deleting objects: before, an object it deletes may still hold a part
+	 * that the save moves elsewhere.
+	 * </p>
+	 */
+	void whenStored(Runnable action) {
+		if (isStored()) {
+			action.run();
+		} else {
+			_whenStored.add(action);
+		}
+	}
+
+	/**
+	 * Ends the save after its last store: what waits for the announced buffers waits no longer for
+	 * one that was announced but not stored, such as a buffer without changes.
+	 */
+	void finish() {
+		completed();
+	}
+
+	/** Whether something still waits for the announced buffers, see {@link #finish()}. */
+	boolean isPending() {
+		return !_takenOut.isEmpty() || !_whenStored.isEmpty();
+	}
+
+	/** Whether every announced buffer is written. */
+	private boolean isStored() {
+		return _written.size() == _announced.size();
+	}
+
+	/**
+	 * Deletes the parts taken out of compositions that were not moved, and runs what waited for all
+	 * buffers to be written.
+	 */
+	private void completed() {
+		for (TLObject part : _takenOut) {
+			if (part.tValid() && place(part) == null) {
+				part.tDelete();
+			}
+		}
+		_takenOut.clear();
+		List<Runnable> actions = new ArrayList<>(_whenStored);
+		_whenStored.clear();
+		for (Runnable action : actions) {
+			action.run();
+		}
+	}
+
+	/**
+	 * The composition an announced buffer adds the given object to.
+	 *
+	 * @param object
+	 *        A stored object, or the transient object of a new one.
+	 * @return {@code null} if no buffer adds the object to a composition: a stored one stays where it
+	 *         is, unless a buffer takes it out.
+	 */
+	Place place(TLObject object) {
+		readPlaces();
+		return _places.get(object);
+	}
+
+	/**
+	 * The objects holding the given one after the save, from the direct container up to the root.
+	 *
+	 * @param object
+	 *        A stored object, or the transient object of a new one.
+	 * @return The stored objects and the transient objects of new ones, no buffers. A buffer may add
+	 *         an object to one of its own parts: each container is listed once.
+	 */
+	Collection<TLObject> containers(TLObject object) {
+		Set<TLObject> result = new LinkedHashSet<>();
+		TLObject container = container(object);
+		while (container != null && result.add(container)) {
+			container = container(container);
+		}
+		return result;
+	}
+
+	private TLObject container(TLObject object) {
+		Place place = place(object);
+		return (TLObject) storedObjects(place != null ? place.container() : object.tContainer());
+	}
+
+	/**
+	 * Reads which objects the announced buffers add to compositions. The buffers must not be written
+	 * yet: a written one adds nothing to what is stored.
+	 */
+	private void readPlaces() {
+		if (_unread.isEmpty()) {
+			return;
+		}
+		for (TLObject buffer : _unread) {
+			TLObject container = (TLObject) storedObjects(buffer);
+			for (TLStructuredTypePart part : EditLevel.bufferedParts(buffer)) {
+				if (!(part instanceof TLReference reference) || !reference.isComposite()) {
+					continue;
+				}
+				Set<Object> before = Collections.newSetFromMap(new IdentityHashMap<>());
+				if (buffer instanceof TLObjectOverlay overlay) {
+					if (!overlay.isModified(part)) {
+						continue;
+					}
+					before.addAll(asCollection(storedObjects(overlay.getBaseValue(part))));
+				}
+				for (Object element : asCollection(storedObjects(buffer.tValue(part)))) {
+					if (element instanceof TLObject object && !before.remove(object)) {
+						_places.put(object, new Place(container, reference));
+						_uncheckedMoves.add(object);
+					}
+				}
+				for (Object left : before) {
+					// Moved here by an earlier store of the same transaction.
+					Place place = _places.get(left);
+					if (place != null && place.isAt(container, reference)) {
+						_places.remove(left);
+					}
+				}
+			}
+		}
+		_unread.clear();
+	}
+
+	/**
+	 * The new objects a {@link #save(List) save} of the given buffers reaches, and would create.
+	 *
+	 * @param buffers
+	 *        Buffers of a root level, or originals.
+	 * @return The new objects themselves, not their buffers, compared by identity.
+	 */
+	static Set<TLObject> newObjects(List<? extends TLObject> buffers) {
+		Set<TLObject> result = Collections.newSetFromMap(new IdentityHashMap<>());
+		result.addAll(new BufferSave().reach(buffers, null, null)._newObjects);
+		return result;
+	}
+
+	/**
+	 * The new objects among the given buffers and in their compositions, at any depth: unlike
+	 * {@link #newObjects(List)}, without the ones the buffers only refer to.
+	 *
+	 * @param buffers
+	 *        Buffers of a root level, or originals.
+	 * @return The new objects themselves, not their buffers, compared by identity.
+	 */
+	static Set<TLObject> newParts(List<? extends TLObject> buffers) {
+		Set<TLObject> visited = Collections.newSetFromMap(new IdentityHashMap<>());
+		Deque<TLObject> pending = new ArrayDeque<>(buffers);
+		while (!pending.isEmpty()) {
+			TLObject buffer = pending.pop();
+			boolean overlay = buffer instanceof TLObjectOverlay;
+			if (!(overlay || buffer.tTransient()) || !visited.add(buffer)) {
+				continue;
+			}
+			if (overlay) {
+				pending.push(((TLObjectOverlay) buffer).getBase());
+			}
+			for (TLStructuredTypePart part : EditLevel.bufferedParts(buffer)) {
+				if (part instanceof TLReference reference && reference.isComposite()) {
+					for (Object element : asCollection(buffer.tValue(part))) {
+						if (element instanceof TLObject held) {
+							pending.push(held);
+						}
+					}
+				}
+			}
+		}
+		visited.removeIf(object -> object instanceof TLObjectOverlay);
+		return visited;
+	}
+
+	/**
+	 * Makes a new object that this save does not store, and its parts, refer to the persistent objects
+	 * created by this save in place of the new objects they stand for.
+	 *
+	 * @param newObject
+	 *        The new object, which holds its values itself.
+	 * @return Gives the objects their values back, for a transaction that is not committed.
+	 */
+	Runnable referToCreated(TLObject newObject) {
+		List<Runnable> undo = new ArrayList<>();
+		if (!_created.isEmpty()) {
+			for (TLObject holder : newParts(List.of(newObject))) {
+				for (TLStructuredTypePart part : EditLevel.bufferedParts(holder)) {
+					if (!(part instanceof TLReference)) {
+						continue;
+					}
+					Object value = holder.tValue(part);
+					Object replaced = replaceCreated(value);
+					if (replaced != value) {
+						holder.tUpdate(part, replaced);
+						undo.add(() -> holder.tUpdate(part, value));
+					}
+				}
+			}
+		}
+		return () -> undo.forEach(Runnable::run);
+	}
+
+	/**
+	 * The given value with the persistent objects created by this save in place of the new ones, the
+	 * value itself if it holds none of them.
+	 */
+	private Object replaceCreated(Object value) {
+		if (value instanceof Collection<?> collection) {
+			List<Object> result = new ArrayList<>(collection.size());
+			boolean replaced = false;
+			for (Object element : collection) {
+				Object replacement = replaceCreated(element);
+				replaced |= replacement != element;
+				result.add(replacement);
+			}
+			if (!replaced) {
+				return value;
+			}
+			return collection instanceof Set<?> ? new LinkedHashSet<>(result) : result;
+		}
+		TLObject created = _created.get(value instanceof TLObjectOverlay overlay ? overlay.getBase() : value);
+		return created == null ? value : created;
 	}
 
 	/**
@@ -301,7 +611,13 @@ public class BufferSave {
 	/**
 	 * Checks every change that a {@link #save(List) save} of the given buffers makes, before
 	 * anything is written: {@link TLObjectOverlay#checkApply()} of each overlay that the save
-	 * reaches, and the right to delete each part that the save deletes.
+	 * reaches, the right to delete each part that the save deletes, and the right to take each part
+	 * that it moves out of its container.
+	 *
+	 * <p>
+	 * Whether a part is moved is decided by all buffers {@link #add(List, TLObject, TLReference)
+	 * announced} to this save, the given ones included.
+	 * </p>
 	 *
 	 * <p>
 	 * The save reaches the buffers in the compositions of the given ones: also a buffer that a
@@ -316,15 +632,22 @@ public class BufferSave {
 	 * @throws TopLogicException
 	 *         If the current user may not make one of the changes, see
 	 *         {@link TLObjectOverlay#checkApply()}, or may not delete a part that the save deletes,
-	 *         see {@link StoreRights#checkRemovedParts(TLObject, TLStructuredTypePart, Object)}.
+	 *         see {@link StoreRights#checkRemovedParts(TLObject, TLStructuredTypePart, Object)}, or
+	 *         may not write the composition a part is moved out of.
 	 */
-	static void checkApply(List<? extends TLObject> buffers) {
-		BufferSave save = new BufferSave();
-		Reach reach = save.reach(buffers, null, null);
+	void checkApply(List<? extends TLObject> buffers) {
+		Reach reach = reach(buffers, null, null);
 		for (TLObjectOverlay overlay : reach._overlays) {
 			overlay.checkApply();
 		}
-		save.checkDelete(reach);
+		checkMoves(true);
+		for (TLObjectOverlay overlay : reach._overlays) {
+			for (TLStructuredTypePart part : overlay.getChangedParts()) {
+				if (overlay.isModified(part)) {
+					checkDelete(overlay, part);
+				}
+			}
+		}
 	}
 
 	/**
@@ -380,27 +703,53 @@ public class BufferSave {
 
 	/**
 	 * Ensures that the current user {@link StoreRights#mayDelete(TLObject) may delete} each part that
-	 * {@link #write(Reach)} deletes: each part that a changed composition of an existing object no
-	 * longer holds.
+	 * this save deletes, because the given changed composition no longer holds it and no buffer adds
+	 * it to another one.
 	 *
 	 * <p>
 	 * The save deletes such a part. A remove from a composition in TL-Script keeps the part and
 	 * needs no right to delete it; the delete is a decision of the user interface.
 	 * </p>
 	 */
-	private void checkDelete(Reach reach) {
-		for (TLObjectOverlay overlay : reach._overlays) {
-			TLObject target = (TLObject) storedObjects(overlay);
-			if (target.tTransient()) {
-				// A new object holds no stored part.
-				continue;
-			}
-			for (TLStructuredTypePart part : overlay.getChangedParts()) {
-				if (overlay.isModified(part)) {
-					StoreRights.checkRemovedParts(target, part, storedObjects(overlay.tValue(part)));
-				}
+	private void checkDelete(TLObjectOverlay overlay, TLStructuredTypePart part) {
+		TLObject target = (TLObject) storedObjects(overlay);
+		if (target.tTransient()) {
+			// A new object holds no stored part.
+			return;
+		}
+		List<Object> kept = new ArrayList<>(asCollection(storedObjects(overlay.tValue(part))));
+		for (TLObject removed : DeleteRight.removedParts(target, part, kept)) {
+			if (place(removed) != null) {
+				kept.add(removed);
 			}
 		}
+		StoreRights.checkRemovedParts(target, part, kept);
+	}
+
+	/**
+	 * Ensures that the current user may take each part that this save moves out of the composition
+	 * holding it so far. That composition need not be among the changes: a buffer may add a part
+	 * that no other buffer has taken out.
+	 *
+	 * @param approval
+	 *        Whether to ask for the approval to modify the container as well.
+	 */
+	private void checkMoves(boolean approval) {
+		readPlaces();
+		for (TLObject object : _uncheckedMoves) {
+			if (object.tTransient() || !object.tValid()) {
+				continue;
+			}
+			TLObject container = object.tContainer();
+			if (container == null) {
+				continue;
+			}
+			Update.checkWritePermission(container, object.tContainerReference());
+			if (approval) {
+				StoreRights.checkModification(container);
+			}
+		}
+		_uncheckedMoves.clear();
 	}
 
 	/**
@@ -445,6 +794,9 @@ public class BufferSave {
 			// An overlay of a buffer stores into what its base is stored as.
 			visit(reach, overlay.getBase(), container, reference);
 			reach._overlays.add(overlay);
+			if (announced(overlay)) {
+				_overlays.add(overlay);
+			}
 		} else if (buffer.tTransient()) {
 			if (reference != null) {
 				// Reached through a composition, also after having been reached through a reference
@@ -464,6 +816,7 @@ public class BufferSave {
 				return;
 			}
 			reach._newObjects.add(buffer);
+			announced(buffer);
 		} else {
 			// An original: nothing below it is edited.
 			return;
@@ -482,6 +835,19 @@ public class BufferSave {
 				}
 			}
 		}
+	}
+
+	/**
+	 * Remembers a reached buffer.
+	 *
+	 * @return Whether the buffer was not reached before.
+	 */
+	private boolean announced(TLObject buffer) {
+		if (!_announced.add(buffer)) {
+			return false;
+		}
+		_unread.add(buffer);
+		return true;
 	}
 
 	/**
@@ -544,31 +910,50 @@ public class BufferSave {
 	}
 
 	/**
-	 * Ensures that the current user may write every attribute an overlay modifies, and that no
-	 * approval rule refuses to modify its object, if the save {@link #_checksApproval asks for that}.
+	 * Checks the changes of all announced buffers that were not checked yet: the right to write each
+	 * changed attribute, to delete each part the save deletes and to move each part it moves, and
+	 * the approval to modify the changed objects, if the save {@link #_checksApproval asks for that}.
+	 *
+	 * <p>
+	 * All buffers are checked before the first one is written: what the save has written may change
+	 * the rights, a part taken out of its container, for example, has lost the rights derived from
+	 * that container until it is added to the other one.
+	 * </p>
 	 */
-	private void checkWrite(Reach reach) {
-		for (TLObjectOverlay overlay : reach._overlays) {
-			TLObject target = (TLObject) resolve(overlay);
-			if (_created.containsValue(target)) {
+	private void checkChanges() {
+		readPlaces();
+		Map<TLObjectOverlay, List<TLStructuredTypePart>> changes = new LinkedHashMap<>();
+		for (TLObjectOverlay overlay : _overlays) {
+			if (_written.contains(overlay) || ((TLObject) storedObjects(overlay)).tTransient()) {
 				// The values of a new object are not checked attribute by attribute.
 				continue;
 			}
-			boolean modified = false;
+			Set<TLStructuredTypePart> checked = _checked.computeIfAbsent(overlay, x -> new HashSet<>());
+			List<TLStructuredTypePart> modified = new ArrayList<>();
 			for (TLStructuredTypePart part : overlay.getChangedParts()) {
-				if (overlay.isModified(part)) {
-					Update.checkWritePermission(target, part);
-					modified = true;
+				if (overlay.isModified(part) && checked.add(part)) {
+					modified.add(part);
 				}
 			}
-			if (modified && _checksApproval) {
-				StoreRights.checkModification(target);
+			if (!modified.isEmpty()) {
+				changes.put(overlay, modified);
 			}
 		}
+		changes.forEach((overlay, parts) -> {
+			TLObject target = (TLObject) storedObjects(overlay);
+			for (TLStructuredTypePart part : parts) {
+				Update.checkWritePermission(target, part);
+			}
+			if (_checksApproval) {
+				StoreRights.checkModification(target);
+			}
+		});
+		checkMoves(_checksApproval);
+		changes.forEach((overlay, parts) -> parts.forEach(part -> checkDelete(overlay, part)));
 	}
 
 	/**
-	 * Writes the values of the collected buffers and deletes the parts taken out of compositions.
+	 * Writes the values of the collected buffers, and remembers the parts taken out of compositions.
 	 */
 	private void write(Reach reach) {
 		for (TLObject newObject : reach._newObjects) {
@@ -580,12 +965,12 @@ public class BufferSave {
 				}
 				Object value = resolve(newObject.tValue(part));
 				if (TLObjectOverlay.isChange(part, value, target.tValue(part))) {
+					moveOut(target, part, value);
 					target.tUpdate(part, value);
 				}
 			}
 		}
 		// Overlays of new objects write their changes over the values of the new objects.
-		List<TLObject> removed = new ArrayList<>();
 		for (TLObjectOverlay overlay : reach._overlays) {
 			TLObject target = (TLObject) resolve(overlay);
 			for (TLStructuredTypePart part : overlay.getChangedParts()) {
@@ -593,13 +978,41 @@ public class BufferSave {
 					continue;
 				}
 				Object value = resolve(overlay.tValue(part));
-				removed.addAll(DeleteRight.removedParts(target, part, value));
+				_takenOut.addAll(DeleteRight.removedParts(target, part, value));
+				moveOut(target, part, value);
 				target.tUpdate(part, value);
 			}
 		}
-		for (TLObject part : removed) {
-			if (part.tValid()) {
-				part.tDelete();
+	}
+
+	/**
+	 * Takes the parts that the given value adds to the given composition out of the compositions
+	 * holding them: the storage of a composition refuses a part that has another container.
+	 */
+	private void moveOut(TLObject target, TLStructuredTypePart part, Object value) {
+		if (!(part instanceof TLReference reference) || !reference.isComposite()) {
+			return;
+		}
+		Place place = new Place(target, reference);
+		for (Object element : asCollection(value)) {
+			if (!(element instanceof TLObject object) || !_places.containsKey(object)) {
+				continue;
+			}
+			TLObject container = object.tContainer();
+			if (container == null) {
+				continue;
+			}
+			TLReference source = object.tContainerReference();
+			if (place.isAt(container, source)) {
+				continue;
+			}
+			Object remaining = container.tValue(source);
+			if (remaining instanceof Collection<?> parts) {
+				List<Object> others = new ArrayList<>(parts);
+				others.remove(object);
+				container.tUpdate(source, parts instanceof Set<?> ? new LinkedHashSet<>(others) : others);
+			} else {
+				container.tUpdate(source, null);
 			}
 		}
 	}

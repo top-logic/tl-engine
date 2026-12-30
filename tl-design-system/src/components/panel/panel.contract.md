@@ -54,6 +54,7 @@ Das Control ist `TLPanel` (`ReactPanelControl`).
 | `tl-panel__help-text` | der Hilfetext der Erklärung unter dem Kopf, `hidden` solange eingeklappt |
 | `tl-button-bar` | um die Knopfleiste |
 | `data-tl-state~="minimized"`, `data-tl-state~="maximized"` | Zustand |
+| `data-tl-state~="drop-possible"`, `~="drop-onto"`, `~="drop-refused"` | Ziel für Dateien von außerhalb des Browsers, an der Wurzel (`drag.contract.md`): Kopf und Körper zusammen, minimiert der Kopf; dazu `aria-busy="true"`, solange abgelegte Dateien hochgeladen werden |
 
 ## Maximierungswurzel
 

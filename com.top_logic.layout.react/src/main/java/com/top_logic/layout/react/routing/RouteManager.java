@@ -19,6 +19,7 @@ import java.util.WeakHashMap;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
+import com.top_logic.basic.Logger;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.react.I18NConstants;
 import com.top_logic.layout.react.dirty.ChannelVetoException;
@@ -29,8 +30,8 @@ import com.top_logic.util.Resources;
  *
  * <p>
  * Manages the set of registered {@link RoutingParticipant}s, composes the current URL from their
- * active segments, and resolves pending (deep-link) URLs by matching segments against participant
- * route declarations.
+ * active segments, and resolves the URL a page is opened with or moved to by matching its segments
+ * against participant route declarations.
  * </p>
  *
  * <p>
@@ -46,10 +47,17 @@ import com.top_logic.util.Resources;
  * Registration follows the display: a participant registers when its control is attached and
  * unregisters when it is detached. The composed URL is built from the participants the display
  * currently contains, in the order in which the display contains them - see
- * {@link #setDisplayedParticipants(Supplier)}. A deep link, in contrast, is resolved in registration
- * order, because its segments are consumed by the participants as they appear. Only a registered
- * participant contributes: one that is detached has left the display, even where the container
- * that showed it still holds it in its state at that moment.
+ * {@link #setDisplayedParticipants(Supplier)}. Only a registered participant contributes: one that is
+ * detached has left the display, even where the container that showed it still holds it in its state
+ * at that moment.
+ * </p>
+ *
+ * <p>
+ * A URL is read in the same order it is composed in, see {@link #resolvePending()}: the
+ * participants are asked for its segments in display order, and where one that took up a segment
+ * changes what is displayed, the reading goes on with what is displayed behind it then. The order in
+ * which participants register has no influence. That holds for a page opened with a URL, for a
+ * reload, and for a move through the browser history alike.
  * </p>
  *
  * <p>
@@ -97,6 +105,20 @@ public final class RouteManager {
 	private static final char PATH_SEPARATOR = '/';
 
 	/**
+	 * The number of routes in a row that may be activated without taking up a segment of the URL
+	 * being resolved.
+	 *
+	 * <p>
+	 * A route matching without taking up a segment - a {@link RoutePattern#isWildcard() wildcard} -
+	 * leaves the URL as it is. A display exchanging its participants over each such activation would
+	 * have the URL offered to it forever.
+	 * </p>
+	 *
+	 * @see #resolvePending()
+	 */
+	private static final int MAX_ACTIVATIONS_WITHOUT_PROGRESS = 100;
+
+	/**
 	 * The path naming the page whose display the participants form, empty for the application's
 	 * default page.
 	 */
@@ -134,6 +156,8 @@ public final class RouteManager {
 
 	private Supplier<List<RoutingParticipant>> _titlingParticipants;
 
+	private Predicate<RoutingParticipant> _contentCreator;
+
 	private Predicate<RoutingParticipant> _outsidePage;
 
 	private boolean _adopting;
@@ -144,17 +168,34 @@ public final class RouteManager {
 
 	private long _adoptionId;
 
-	/**
-	 * The failure of a participant that registered while the URL was adopted to take up its segment
-	 * - a {@link ChannelVetoException} where unsaved changes refuse the URL -, {@code null} while
-	 * nothing failed.
-	 *
-	 * @see #register(RoutingParticipant)
-	 * @see #resolvePending()
-	 */
-	private RuntimeException _refusal;
-
 	private int _activationDepth;
+
+	/**
+	 * Whether the query of the URL being adopted was offered to the participants registered. One
+	 * registering afterwards is offered the query when it registers.
+	 */
+	private boolean _queryOffered;
+
+	/**
+	 * Whether the URL being adopted was read, see {@link #resolvePending()}. Until then, a
+	 * participant may still be told to display something else than the one it starts with.
+	 */
+	private boolean _resolved;
+
+	/** The participants the path of the URL being adopted was offered to. */
+	private final Set<RoutingParticipant> _asked = Collections.newSetFromMap(new IdentityHashMap<>());
+
+	/**
+	 * What the participants still to be asked display once it is known what the URL names for them,
+	 * see {@link #postponeContent(RoutingParticipant, Runnable)}.
+	 */
+	private final Map<RoutingParticipant, Runnable> _postponedContent = new LinkedHashMap<>();
+
+	/**
+	 * The number of routes activated in a row without taking up a segment of the pending URL, see
+	 * {@link #MAX_ACTIVATIONS_WITHOUT_PROGRESS}.
+	 */
+	private int _activationsWithoutProgress;
 
 	private final Set<RoutingParticipant> _activatedWhileAdopting =
 		Collections.newSetFromMap(new IdentityHashMap<>());
@@ -184,9 +225,8 @@ public final class RouteManager {
 	 * Registers a {@link RoutingParticipant} and subscribes to its route changes.
 	 *
 	 * <p>
-	 * If there is a pending URL with unresolved segments, the manager attempts to match the next
-	 * unresolved segment against the new participant's declared routes. If matched, the participant
-	 * is activated, which may trigger lazy materialization of child views.
+	 * Registering takes up nothing of the path of a URL being adopted: the participant is asked for
+	 * its segment at its place in the display, by {@link #resolvePending()}.
 	 * </p>
 	 *
 	 * <p>
@@ -196,16 +236,6 @@ public final class RouteManager {
 	 * loaded into the control tree its window still holds - is
 	 * {@link RoutingParticipant#resetRoute() reset} where the URL names none for it, see
 	 * {@link #finishAdoption()}.
-	 * </p>
-	 *
-	 * <p>
-	 * A participant registering while a URL is adopted takes up its segment at once, and may refuse
-	 * it - the display holds unsaved changes the URL would leave ({@link ChannelVetoException}) - or
-	 * fail to take it up. The registration is part of attaching a display, which must not end
-	 * halfway, so the exception is recorded rather than thrown: nothing more of the URL is taken up,
-	 * and {@link #resolvePending()} reports the exception to the caller adopting the URL. A
-	 * participant registering from inside the activation of another one - a display the activation
-	 * brings in - passes the exception on to that activation, which is where the URL is taken up.
 	 * </p>
 	 *
 	 * @param participant
@@ -239,40 +269,25 @@ public final class RouteManager {
 			_registeredWhileAdopting.add(participant);
 		}
 
-		// The query of the URL being adopted reaches a participant appearing while it is adopted, too:
-		// what the display materializes into is the state the URL describes as a whole, and a query
-		// parameter belongs to whichever participant declares it, wherever in the display that is.
-		offerPendingQuery(participant);
-
-		if (_pendingUrl != null && !_pendingUrl.isEmpty()) {
-			// Nothing is reported here: the display is still materializing into the URL, and what it
-			// composes in the middle of that describes neither the state the client asked for nor one
-			// it should be told about. The URL the display arrives at is reported once, by
-			// finishAdoption().
-			if (_activationDepth > 0) {
-				tryResolvePending(participant);
-			} else {
-				try {
-					tryResolvePending(participant);
-				} catch (RuntimeException ex) {
-					// The display keeps what it shows: nothing more of the URL is taken up, neither by
-					// the rest of the display attaching nor by resolvePending().
-					_pendingUrl = null;
-					_pendingQuery = Map.of();
-					_refusal = ex;
-				}
-			}
-		} else if (!_adopting) {
-			// A participant with a route of its own where no URL is being adopted - the item a sidebar
-			// selects by default. The address bar is completed with it as a replacement rather than a
-			// history entry, because nobody navigated there.
+		if (_adopting) {
+			// The path is offered to the participant at its place in the display. The query names its
+			// parameters itself: once it was offered to the display, it reaches a participant
+			// appearing later at once, wherever in the display that is.
 			//
-			// While a URL is adopted, nothing is reported: the display is still being built, and what
-			// it composes halfway through describes neither the state the client asked for nor one it
-			// should be told about. The URL the display arrives at is reported by finishAdoption().
-			if (contributes(participant.activeRouteSegment()) || participant.activeRouteLabel() != null) {
-				notifyUrlChange(true);
+			// Nothing is reported: the display is still being built, and what it composes halfway
+			// through describes neither the state the client asked for nor one it should be told
+			// about. The URL the display arrives at is reported by finishAdoption().
+			if (_queryOffered) {
+				offerPendingQuery(participant);
 			}
+			return;
+		}
+
+		// A participant with a route of its own where no URL is being adopted - the item a sidebar
+		// selects by default. The address bar is completed with it as a replacement rather than a
+		// history entry, because nobody navigated there.
+		if (contributes(participant.activeRouteSegment()) || participant.activeRouteLabel() != null) {
+			notifyUrlChange(true);
 		}
 	}
 
@@ -336,6 +351,67 @@ public final class RouteManager {
 	 */
 	public void setDisplayedParticipants(Supplier<List<RoutingParticipant>> source) {
 		_displayedParticipants = source;
+	}
+
+	/**
+	 * Installs what creates the content the display creates lazily, as far as reading a URL needs it.
+	 *
+	 * <p>
+	 * A container may create what it displays only when it is written. The participants inside it are
+	 * then missing in the {@link #setDisplayedParticipants(Supplier) displayed participants}, and a
+	 * segment meant for one of them would be offered to a participant behind the container.
+	 * {@link #resolvePending()} therefore has the content created before it goes on behind the
+	 * container - but not before it asked the container itself, which would create the content of the
+	 * start item where the URL names another one.
+	 * </p>
+	 *
+	 * @param creator
+	 *        Creates missing content in front of the given participant - anywhere in the display, if
+	 *        called with {@code null} - and answers whether it did. Called again until nothing is
+	 *        missing. {@code null} for a display that creates nothing lazily.
+	 */
+	public void setContentCreator(Predicate<RoutingParticipant> creator) {
+		_contentCreator = creator;
+	}
+
+	/**
+	 * Postpones creating the content a participant starts with until it is known whether the URL being
+	 * adopted names another one.
+	 *
+	 * <p>
+	 * A container that is a participant asks before it creates its content. The content is postponed
+	 * while the URL has segments left and the participant was not asked for one yet.
+	 * </p>
+	 *
+	 * @param participant
+	 *        The participant about to create its content.
+	 * @param createContent
+	 *        Creates the content of the participant unless it exists. Called at the latest when the
+	 *        URL was read or refused, if the participant is registered then.
+	 * @return Whether the content is postponed. If not, the caller creates it now.
+	 */
+	public boolean postponeContent(RoutingParticipant participant, Runnable createContent) {
+		if (!_adopting || _resolved || computeUnresolvedSegment().isEmpty()
+			|| _asked.contains(participant) || !_participants.contains(participant)) {
+			return false;
+		}
+		_postponedContent.put(participant, createContent);
+		return true;
+	}
+
+	/**
+	 * Creates the {@link #postponeContent(RoutingParticipant, Runnable) postponed} content.
+	 */
+	private void createPostponedContent() {
+		while (!_postponedContent.isEmpty()) {
+			Map<RoutingParticipant, Runnable> postponed = new LinkedHashMap<>(_postponedContent);
+			_postponedContent.clear();
+			postponed.forEach((participant, createContent) -> {
+				if (_participants.contains(participant)) {
+					createContent.run();
+				}
+			});
+		}
 	}
 
 	/**
@@ -419,9 +495,8 @@ public final class RouteManager {
 	 *
 	 * <p>
 	 * Records the URL as the one the client shows, so that the display materializing into it is not
-	 * reported back as a navigation, and queues its segments for resolution: they are consumed
-	 * incrementally as participants register, and by {@link #resolvePending()} for the participants
-	 * that are registered already. Pass the empty URL for a client that displays no route at all -
+	 * reported back as a navigation, and keeps its segments for {@link #resolvePending()}, which hands
+	 * them to the display once it is built. Pass the empty URL for a client that displays no route at all -
 	 * the address bar is then completed from the display, in {@link #finishAdoption()}.
 	 * </p>
 	 *
@@ -464,7 +539,11 @@ public final class RouteManager {
 		_heldUrl = "";
 		_adopting = true;
 		_adoptionId++;
-		_refusal = null;
+		_activationsWithoutProgress = 0;
+		_queryOffered = false;
+		_resolved = false;
+		_asked.clear();
+		_postponedContent.clear();
 		_activatedWhileAdopting.clear();
 		_registeredWhileAdopting.clear();
 	}
@@ -500,7 +579,8 @@ public final class RouteManager {
 		_adopting = false;
 		_activatedWhileAdopting.clear();
 		_registeredWhileAdopting.clear();
-		_refusal = null;
+		_asked.clear();
+		_postponedContent.clear();
 		_holding = true;
 		_heldUrl = held;
 		_lastNotifiedUrl = held;
@@ -540,27 +620,21 @@ public final class RouteManager {
 	}
 
 	/**
-	 * Resolves the pending URL against the participants that are registered now.
+	 * Resolves the pending URL against the participants the display contains.
 	 *
 	 * <p>
-	 * Registration resolves the pending URL as participants appear, which is what a display being
-	 * built up for the first time does. A display that already exists - the control tree a reloaded
-	 * page is rendered into - has its participants registered before the URL to adopt is known, so
-	 * nothing appears to consume it. This pass hands the pending segments to those participants,
-	 * whose activation in turn materializes the display below them.
+	 * Called once the display is built, that is, its control tree is attached. The participants are
+	 * asked in display order, the order {@link #currentUrl()} composes their segments in, each of them
+	 * at most once. An activation changes the display, so the order is read anew after it, and the
+	 * resolution goes on behind the participants asked already: a participant the activation brought
+	 * into the display is asked at its place, and one it removed is not asked any more. Content the
+	 * display creates lazily is created on the way, see {@link #setContentCreator(Predicate)}.
 	 * </p>
 	 *
 	 * <p>
-	 * A registered participant the display does not contain at the moment it is reached - one below a
-	 * frame a tile stack keeps covered - is passed over: the URL describes what the user sees, so a
-	 * route it names belongs to a participant that is shown. Checked when the participant is reached
-	 * rather than once for the pass, because an activation changes the display, and a participant
-	 * covered before it may be the one shown afterwards.
-	 * </p>
-	 *
-	 * <p>
-	 * A refusal or failure of a participant that registered while the URL was adopted - recorded by
-	 * {@link #register(RoutingParticipant)} - is thrown here, and nothing more is resolved.
+	 * A registered participant the display does not contain - one below a frame a tile stack keeps
+	 * covered - is passed over: the URL describes what the user sees, so a route it names belongs to
+	 * a participant that is shown.
 	 * </p>
 	 *
 	 * @throws ChannelVetoException
@@ -575,35 +649,87 @@ public final class RouteManager {
 			return;
 		}
 
-		if (_refusal != null) {
-			// Refused or failed already by a participant registering while the URL was adopted.
-			throw _refusal;
-		}
-
-		for (RoutingParticipant participant : new ArrayList<>(_participants)) {
-			offerPendingQuery(participant);
-		}
-
-		if (_pendingUrl == null || _pendingUrl.isEmpty()) {
-			return;
-		}
-
-		boolean before = _suppressNotifications;
+		boolean suppressBefore = _suppressNotifications;
 		_suppressNotifications = true;
 		try {
-			for (RoutingParticipant participant : new ArrayList<>(_participants)) {
-				if (_pendingUrl == null || _pendingUrl.isEmpty()) {
-					break;
+			try {
+				readPending();
+			} catch (RuntimeException ex) {
+				// The display is kept, and is displayed completely.
+				_resolved = true;
+				try {
+					createPostponedContent();
+				} catch (RuntimeException inner) {
+					ex.addSuppressed(inner);
 				}
-				if (!_participants.contains(participant) || !isDisplayed(participant)) {
-					// Gone from the display over an earlier activation, or not shown by it.
-					continue;
-				}
-				tryResolvePending(participant);
+				throw ex;
 			}
+			_resolved = true;
+			createPostponedContent();
 		} finally {
-			_suppressNotifications = before;
+			_suppressNotifications = suppressBefore;
 		}
+	}
+
+	/**
+	 * Offers the pending query and the pending path to the participants of the display.
+	 */
+	private void readPending() {
+		if (!_queryOffered) {
+			_queryOffered = true;
+			for (RoutingParticipant participant : new ArrayList<>(_participants)) {
+				if (_participants.contains(participant)) {
+					offerPendingQuery(participant);
+				}
+			}
+		}
+
+		while (!computeUnresolvedSegment().isEmpty()) {
+			RoutingParticipant participant = nextToAsk();
+			if (participant == null) {
+				return;
+			}
+			_asked.add(participant);
+			tryResolvePending(participant);
+			if (participant.acceptsRouteSequence() && _activatedWhileAdopting.contains(participant)
+				&& _participants.contains(participant)) {
+				participant.endRouteSequence();
+			}
+			// What the participant shows without being named is gone before the URL is read on: the
+			// segments left are meant for the display without it, not for what it displays.
+			resetIfUnnamed(participant);
+		}
+	}
+
+	/**
+	 * The first participant of the display behind all those asked already, or {@code null} if there is
+	 * none. What the display creates lazily in front of it exists then.
+	 *
+	 * <p>
+	 * A participant an activation brought into the display in front of one asked already is not asked:
+	 * its segment would stand in front of the ones taken up, so what is left of the URL is meant for
+	 * someone behind it.
+	 * </p>
+	 */
+	private RoutingParticipant nextToAsk() {
+		while (true) {
+			RoutingParticipant next = nextDisplayed();
+			if (_contentCreator == null || !_contentCreator.test(next)) {
+				return next;
+			}
+		}
+	}
+
+	private RoutingParticipant nextDisplayed() {
+		RoutingParticipant next = null;
+		for (RoutingParticipant participant : composingParticipants()) {
+			if (_asked.contains(participant)) {
+				next = null;
+			} else if (next == null) {
+				next = participant;
+			}
+		}
+		return next;
 	}
 
 	/**
@@ -629,8 +755,8 @@ public final class RouteManager {
 	}
 
 	/**
-	 * Navigates to the given URL by setting it as pending and attempting resolution on all currently
-	 * registered participants.
+	 * Navigates to the given URL by setting it as pending and {@link #resolvePending() resolving} it
+	 * against the display.
 	 *
 	 * <p>
 	 * Begins an adoption, which the caller ends with {@link #finishAdoption()} or, where the display
@@ -786,11 +912,20 @@ public final class RouteManager {
 	 * </p>
 	 *
 	 * <p>
+	 * A participant that entered the display since {@link #resolvePending()} - with content that comes
+	 * into existence only while the page is written - is asked for a segment left before, in display
+	 * order as well. A failure of such a participant to take it up is logged: the page is written
+	 * already, and the address bar is corrected to what it displays.
+	 * </p>
+	 *
+	 * <p>
 	 * Conversely, a participant of the display that shows a route the URL neither activated nor
 	 * brought into the display by one of its activations is asked to
 	 * {@link RoutingParticipant#resetRoute() return to the state without a route}: a URL naming fewer
 	 * segments than the display shows - the way back from a drilled-down path to the view it started
-	 * in - activates nothing, and what it leaves out is what the user navigated away from.
+	 * in - activates nothing, and what it leaves out is what the user navigated away from. A
+	 * participant asked for a segment is reset when it takes up none, before those behind it are
+	 * asked; this method resets the ones the URL ended in front of.
 	 * </p>
 	 */
 	public void finishAdoption() {
@@ -801,9 +936,16 @@ public final class RouteManager {
 			return;
 		}
 
+		String remaining = computeUnresolvedSegment();
+		try {
+			resolvePending();
+		} catch (RuntimeException ex) {
+			Logger.warn("The display does not take up '" + remaining + "' of the URL it was loaded for.", ex,
+				RouteManager.class);
+		}
+
 		_pendingUrl = null;
 		_pendingQuery = Map.of();
-		_refusal = null;
 		resetUnnamedRoutes();
 		// Reported even while a navigation is open: the client moved to the URL adopted, and the
 		// address bar has to name the display that URL arrived at.
@@ -811,6 +953,7 @@ public final class RouteManager {
 		_adopting = false;
 		_activatedWhileAdopting.clear();
 		_registeredWhileAdopting.clear();
+		_asked.clear();
 	}
 
 	/**
@@ -855,12 +998,16 @@ public final class RouteManager {
 	}
 
 	private void endRefusedAdoption() {
-		_refusal = null;
+		// A URL refused before it was read: the display is kept, and is displayed completely.
+		_resolved = true;
+		createPostponedContent();
+
 		_pendingUrl = null;
 		_pendingQuery = Map.of();
 		_adopting = false;
 		_activatedWhileAdopting.clear();
 		_registeredWhileAdopting.clear();
+		_asked.clear();
 	}
 
 	/**
@@ -878,23 +1025,29 @@ public final class RouteManager {
 		_suppressNotifications = true;
 		try {
 			for (RoutingParticipant participant : displayed) {
-				if (_activatedWhileAdopting.contains(participant)
-					|| _registeredWhileAdopting.contains(participant)) {
-					continue;
-				}
-				if (!_participants.contains(participant)) {
-					// Gone from the display while an earlier reset was applied.
-					continue;
-				}
-				RouteSegment segment = participant.activeRouteSegment();
-				if (segment == null || segment.path().isEmpty()) {
-					continue;
-				}
-				participant.resetRoute();
+				resetIfUnnamed(participant);
 			}
 		} finally {
 			_suppressNotifications = before;
 		}
+	}
+
+	/**
+	 * Resets the given participant if it shows a route the adopted URL did not name.
+	 */
+	private void resetIfUnnamed(RoutingParticipant participant) {
+		if (_activatedWhileAdopting.contains(participant) || _registeredWhileAdopting.contains(participant)) {
+			return;
+		}
+		if (!_participants.contains(participant)) {
+			// Gone from the display while another participant was activated or reset.
+			return;
+		}
+		RouteSegment segment = participant.activeRouteSegment();
+		if (segment == null || segment.path().isEmpty()) {
+			return;
+		}
+		participant.resetRoute();
 	}
 
 	/**
@@ -1202,6 +1355,15 @@ public final class RouteManager {
 				return;
 			}
 
+			if (match.remainingPath().length() < segmentToResolve.length()) {
+				_activationsWithoutProgress = 0;
+			} else if (++_activationsWithoutProgress > MAX_ACTIVATIONS_WITHOUT_PROGRESS) {
+				Logger.warn("Giving up on '" + segmentToResolve + "': the display activates route after "
+					+ "route without taking up a segment.", RouteManager.class);
+				_pendingUrl = null;
+				return;
+			}
+
 			_pendingUrl = match.remainingPath();
 			if (_pendingUrl.isEmpty()) {
 				_pendingUrl = null;
@@ -1283,15 +1445,6 @@ public final class RouteManager {
 			}
 		}
 		return result;
-	}
-
-	/**
-	 * Whether the display contains the given participant, as far as the display is known - see
-	 * {@link #setDisplayedParticipants(Supplier)}.
-	 */
-	private boolean isDisplayed(RoutingParticipant participant) {
-		Supplier<List<RoutingParticipant>> source = _displayedParticipants;
-		return source == null || source.get().contains(participant);
 	}
 
 	private void notifyUrlChange(boolean replace) {

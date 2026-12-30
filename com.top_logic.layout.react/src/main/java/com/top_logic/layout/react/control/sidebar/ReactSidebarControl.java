@@ -246,13 +246,28 @@ public class ReactSidebarControl extends ReactControl implements RoutingParticip
 	@Override
 	protected void onBeforeWrite() {
 		super.onBeforeWrite();
-		if (getState(ACTIVE_CONTENT) == null && _activeItemId != null) {
-			ReactControl activeContent = getOrCreateContent(_activeItemId);
-			putState(ACTIVE_CONTENT, activeContent);
-			if (isAttached()) {
-				activeContent.attach();
-			}
+		createDisplayedContent();
+	}
+
+	/**
+	 * Creates the content of the selected item, unless a URL being adopted may still name another
+	 * item.
+	 */
+	@Override
+	public boolean createDisplayedContent() {
+		if (getState(ACTIVE_CONTENT) != null || _activeItemId == null) {
+			return false;
 		}
+		RouteManager routeManager = getReactContext().getRouteManager();
+		if (routeManager != null && routeManager.postponeContent(this, this::createDisplayedContent)) {
+			return false;
+		}
+		ReactControl activeContent = getOrCreateContent(_activeItemId);
+		putState(ACTIVE_CONTENT, activeContent);
+		if (isAttached()) {
+			activeContent.attach();
+		}
+		return true;
 	}
 
 	/**
@@ -270,6 +285,11 @@ public class ReactSidebarControl extends ReactControl implements RoutingParticip
 
 	/**
 	 * Selects the navigation item with the given ID.
+	 *
+	 * <p>
+	 * An item selected is visible: the groups enclosing it are expanded. The user may collapse them
+	 * afterwards, which stands until another item is selected.
+	 * </p>
 	 */
 	public void selectItem(String itemId) {
 		if (itemId.equals(_activeItemId)) {
@@ -280,33 +300,22 @@ public class ReactSidebarControl extends ReactControl implements RoutingParticip
 		}
 		ReactControl previousContent = _contentCache.get(_activeItemId);
 
-		// The page being left goes first, before this sidebar reports the new item. Everything the
-		// old page contributed to its surroundings - a routing participant naming the tab it showed,
-		// above all - is contributed for the page it belongs to. Left in place while the sidebar
-		// already names the new one, it is read as belonging to that: the composed URL then carries a
-		// segment of a page no longer displayed, and the address bar is written with it.
-		if (previousContent != null) {
-			previousContent.detach();
-		}
-
-		_activeItemId = itemId;
-
 		if (!isSSEAttached()) {
-			putState(ACTIVE_ITEM_ID, _activeItemId);
-
 			// Nothing is rendered yet, so the selection is applied by dropping the content of the item
 			// left behind: onBeforeWrite() then mounts the content of the selected one, instead of
 			// writing the display of the item the highlight no longer names.
+			leaveItem(previousContent);
+			_activeItemId = itemId;
+			putState(ACTIVE_ITEM_ID, _activeItemId);
+			expandGroupsOf(itemId);
 			putState(ACTIVE_CONTENT, null);
-			if (previousContent != null) {
-				previousContent.detach();
-			}
 			return;
 		}
 
 		// Exchanging the display is how the navigation is carried out, so it is applied as one: the
 		// address bar gains a history entry for the item now selected, and not a correction for every
-		// participant that appears or disappears on the way there.
+		// participant that appears or disappears on the way there. That includes the content left: the
+		// history entry the user comes from keeps the address of what it displayed.
 		RouteManager routeManager = getReactContext().getRouteManager();
 		if (routeManager != null) {
 			routeManager.navigate(() -> displayItem(itemId, previousContent));
@@ -324,10 +333,14 @@ public class ReactSidebarControl extends ReactControl implements RoutingParticip
 	 *        The content displayed until now, or {@code null} if there was none.
 	 */
 	private void displayItem(String itemId, ReactControl previousContent) {
+		leaveItem(previousContent);
+		_activeItemId = itemId;
+
 		ReactControl content = getOrCreateContent(itemId);
 
 		Object tx = beginUpdate();
 		putState(ACTIVE_ITEM_ID, itemId);
+		expandGroupsOf(itemId);
 		putState(ACTIVE_CONTENT, content);
 		closeDrawerIfOpen();
 		commitUpdate(tx);
@@ -337,6 +350,72 @@ public class ReactSidebarControl extends ReactControl implements RoutingParticip
 		}
 
 		notifyRouteListeners();
+	}
+
+	/**
+	 * Takes the content of the active item out of the display, while this sidebar still names that
+	 * item.
+	 *
+	 * <p>
+	 * Everything the content contributed to its surroundings - a routing participant naming the tab
+	 * it showed, above all - is contributed for the page it belongs to. Left in place while the
+	 * sidebar already names another item, it is read as belonging to that: the composed URL then
+	 * carries a segment of a page no longer displayed.
+	 * </p>
+	 *
+	 * @param content
+	 *        The content of the active item, or {@code null} if there is none.
+	 */
+	private static void leaveItem(ReactControl content) {
+		if (content != null) {
+			content.detach();
+		}
+	}
+
+	/**
+	 * Expands the groups enclosing the given item, at any depth.
+	 *
+	 * <p>
+	 * Not reported to the callback for toggled groups: what is stored for the user is what they chose
+	 * themselves.
+	 * </p>
+	 */
+	private void expandGroupsOf(String itemId) {
+		List<GroupItem> collapsed = new ArrayList<>();
+		collectCollapsedGroups(itemId, _items, collapsed);
+		if (collapsed.isEmpty()) {
+			return;
+		}
+		for (GroupItem group : collapsed) {
+			_groupStates.put(group.getId(), Boolean.TRUE);
+		}
+		refreshItems();
+	}
+
+	/**
+	 * Adds the collapsed groups enclosing the given item to the result.
+	 *
+	 * @return Whether the item is among the given ones or inside one of them.
+	 */
+	private boolean collectCollapsedGroups(String itemId, List<SidebarItem> items, List<GroupItem> result) {
+		for (SidebarItem item : items) {
+			if (item.getId().equals(itemId)) {
+				return true;
+			}
+			if (item instanceof ContainerItem container
+				&& collectCollapsedGroups(itemId, container.getChildren(), result)) {
+				if (item instanceof GroupItem group && !isExpanded(group)) {
+					result.add(group);
+				}
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private boolean isExpanded(GroupItem group) {
+		Boolean tracked = _groupStates.get(group.getId());
+		return tracked != null ? tracked.booleanValue() : group.isInitiallyExpanded();
 	}
 
 	/**
@@ -434,11 +513,8 @@ public class ReactSidebarControl extends ReactControl implements RoutingParticip
 		List<Map<String, Object>> itemList = new ArrayList<>();
 		for (SidebarItem item : items) {
 			Map<String, Object> itemMap = item.toStateMap();
-			if (item instanceof GroupItem) {
-				Boolean tracked = _groupStates.get(item.getId());
-				if (tracked != null) {
-					itemMap.put(GroupItem.EXPANDED, tracked);
-				}
+			if (item instanceof GroupItem group) {
+				itemMap.put(GroupItem.EXPANDED, Boolean.valueOf(isExpanded(group)));
 			}
 			if (item instanceof ContainerItem) {
 				itemMap.put(ContainerItem.CHILDREN, serializeItems(((ContainerItem) item).getChildren()));
@@ -660,10 +736,20 @@ public class ReactSidebarControl extends ReactControl implements RoutingParticip
 	 * {@link ChannelVetoException} reaches whoever resolves the URL, which ends its adoption and
 	 * leaves the sidebar showing the item it shows.
 	 * </p>
+	 *
+	 * <p>
+	 * The groups enclosing the item are expanded, also where the URL a sidebar is first displayed
+	 * with names the item it starts with. A URL naming the item displayed already - a reload, a step
+	 * within its page - leaves the groups as the user has them.
+	 * </p>
 	 */
 	@Override
 	public void activateRoute(RouteMatch match) {
+		boolean displayed = getState(ACTIVE_CONTENT) != null;
 		revealChild(match.itemId());
+		if (!displayed) {
+			expandGroupsOf(match.itemId());
+		}
 	}
 
 	/**
@@ -898,12 +984,17 @@ public class ReactSidebarControl extends ReactControl implements RoutingParticip
 
 	/**
 	 * Handles group expand/collapse toggle from the client.
+	 *
+	 * <p>
+	 * The choice becomes part of the state of the sidebar, which a reload of the page is written from.
+	 * </p>
 	 */
 	@ReactCommandHandler(value = TOGGLE_GROUP_COMMAND, technical = true)
 	void handleToggleGroup(ToggleGroupArguments args) {
 		String itemId = args.getItemId();
 		boolean expanded = args.isExpanded();
 		_groupStates.put(itemId, Boolean.valueOf(expanded));
+		refreshItems();
 		if (_onGroupToggled != null) {
 			_onGroupToggled.accept(itemId, Boolean.valueOf(expanded));
 		}

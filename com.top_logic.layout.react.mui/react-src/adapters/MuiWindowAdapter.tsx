@@ -1,6 +1,7 @@
 import {
   React, useTLState, useTLCommand, useI18N, TLChild, KeyboardScopeProvider, EscapeToClose, useFocusTrap,
   FillBarrier, ButtonDefaults, rootClassName, tooltipProps, useFloatingFrame, FloatingFrame, FloatingRail,
+  useFileDrop, WHOLE_CONTROL,
 } from 'tl-react-bridge';
 import type { TLCellProps, WindowStateJson } from 'tl-react-bridge';
 import Paper from '@mui/material/Paper';
@@ -126,6 +127,8 @@ const HANDLE_STYLE: React.CSSProperties = { position: 'absolute' };
  *     reached by a double click on the title bar;</li>
  * <li>closable → the close `IconButton` sends `close`, as does Escape; a window that cannot be
  *     closed shows the button disabled and leaves Escape to the scope around it;</li>
+ * <li>fileDrops, fileDropVerdicts → files dropped anywhere on the `Paper` ({@link useFileDrop}), which
+ *     shows the state of the drop in `data-tl-state`;</li>
  * <li>hidden → the window is not rendered; the configured CSS class → className of the `Paper`.</li>
  * </ul>
  *
@@ -137,6 +140,7 @@ const MuiWindowAdapter: React.FC<TLCellProps> = ({ controlId }) => {
   const i18n = useI18N(I18N_KEYS);
   const frame = useWindowFrame(state, sendCommand);
   const floating = useFloatingFrame();
+  const fileDrop = useFileDrop(WHOLE_CONTROL);
 
   const resizable = state.resizable === true;
   const closable = state.closable !== false;
@@ -170,7 +174,13 @@ const MuiWindowAdapter: React.FC<TLCellProps> = ({ controlId }) => {
         className={rootClassName(state)}
         style={frame.style}
         sx={[WINDOW_SX, maximized && MAXIMIZED_SX].filter(Boolean) as SxProps<Theme>}
+        data-tl-state={fileDrop.rootState}
+        aria-busy={fileDrop.busy || undefined}
+        onDragOver={fileDrop.onDragOver}
+        onDragLeave={fileDrop.onDragLeave}
+        onDrop={fileDrop.onDrop}
       >
+        {fileDrop.overlay}
         <DialogTitle
           component="div"
           sx={[TITLE_SX, maximized && TITLE_MAXIMIZED_SX].filter(Boolean) as SxProps<Theme>}

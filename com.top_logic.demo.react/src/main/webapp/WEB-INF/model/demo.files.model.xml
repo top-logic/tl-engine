@@ -1,0 +1,169 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<model xmlns="http://www.top-logic.com/ns/dynamic-types/6.0">
+	<modules>
+		<module name="demo.files">
+			<enum name="DocumentStatus">
+				<classifier name="draft"/>
+				<classifier name="review"/>
+				<classifier name="released"/>
+			</enum>
+			<class name="Folder">
+				<annotations>
+					<main-properties properties="name, locked, documentCount"/>
+					<instance-presentation icon="css:bi bi-folder2"/>
+					<dynamic-icon icon-provider="folder -> $folder.get(`demo.files:Folder#icon`)"/>
+				</annotations>
+				<attributes>
+					<property name="name"
+						mandatory="true"
+						type="tl.core:String"
+					/>
+					<property name="locked"
+						type="tl.core:Boolean"
+					/>
+					<reference name="folders"
+						composite="true"
+						kind="forwards"
+						multiple="true"
+						ordered="true"
+						type="Folder"
+					/>
+					<reference name="documents"
+						composite="true"
+						kind="forwards"
+						multiple="true"
+						ordered="true"
+						type="Document"
+					/>
+					<property name="documentCount"
+						type="tl.core:Integer"
+					>
+						<annotations>
+							<storage-algorithm>
+								<query>
+									<expr>folder -&gt; $folder.get(`demo.files:Folder#documents`).size()</expr>
+								</query>
+							</storage-algorithm>
+						</annotations>
+					</property>
+					<property name="icon"
+						type="tl.core:String"
+					>
+						<annotations>
+							<visibility value="hidden"/>
+							<storage-algorithm>
+								<query>
+									<expr>folder -&gt; if($folder.get(`demo.files:Folder#locked`) == true, 'css:bi bi-folder-x', 'css:bi bi-folder2')</expr>
+								</query>
+							</storage-algorithm>
+						</annotations>
+					</property>
+				</attributes>
+			</class>
+			<class name="Document">
+				<annotations>
+					<main-properties properties="name, status, contentType, size"/>
+					<instance-presentation icon="css:bi bi-file-earmark"/>
+					<dynamic-icon icon-provider="document -> $document.get(`demo.files:Document#icon`)"/>
+				</annotations>
+				<attributes>
+					<property name="name"
+						mandatory="true"
+						type="tl.core:String"
+					/>
+					<!-- An empty file is refused, whichever way it is uploaded. -->
+					<property name="data"
+						mandatory="true"
+						type="tl.core:Binary"
+					>
+						<annotations>
+							<constraints>
+								<constraint>
+									<check><![CDATA[document -> attribute -> {
+	file = $document.get($attribute);
+	if($file != null && $file.binarySize() == 0, #"demo.fileDrop.fileEmpty".fill(label($file)), null)
+}]]></check>
+								</constraint>
+							</constraints>
+						</annotations>
+					</property>
+					<reference name="status"
+						kind="forwards"
+						mandatory="true"
+						type="DocumentStatus"
+					>
+						<annotations>
+							<default-value>
+								<classifier value="draft"/>
+							</default-value>
+						</annotations>
+					</reference>
+					<property name="contentType"
+						type="tl.core:String"
+					>
+						<annotations>
+							<storage-algorithm>
+								<query>
+									<expr>document -&gt; $document.get(`demo.files:Document#data`).binaryContentType()</expr>
+								</query>
+							</storage-algorithm>
+						</annotations>
+					</property>
+					<property name="size"
+						type="tl.core:Long"
+					>
+						<annotations>
+							<storage-algorithm>
+								<query>
+									<expr>document -&gt; $document.get(`demo.files:Document#data`).binarySize()</expr>
+								</query>
+							</storage-algorithm>
+						</annotations>
+					</property>
+					<property name="icon"
+						type="tl.core:String"
+					>
+						<annotations>
+							<visibility value="hidden"/>
+							<storage-algorithm>
+								<query>
+									<expr><![CDATA[document -> {
+	type = $document.get(`demo.files:Document#contentType`);
+	if($type == null, 'css:bi bi-file-earmark',
+		if($type.stringStartsWith('image/'), 'css:bi bi-file-earmark-image',
+			if($type.stringStartsWith('application/pdf'), 'css:bi bi-file-earmark-pdf',
+				if($type.stringStartsWith('text/'), 'css:bi bi-file-earmark-text', 'css:bi bi-file-earmark'))))
+}]]></expr>
+								</query>
+							</storage-algorithm>
+						</annotations>
+					</property>
+				</attributes>
+			</class>
+			<!-- A picture on the pinboard, at the point it was dropped at. -->
+			<class name="Pin">
+				<annotations>
+					<main-properties properties="name"/>
+					<instance-presentation icon="css:bi bi-pin-angle"/>
+				</annotations>
+				<attributes>
+					<property name="name"
+						mandatory="true"
+						type="tl.core:String"
+					/>
+					<property name="picture"
+						mandatory="true"
+						type="tl.core:Binary"
+					/>
+					<property name="x"
+						type="tl.core:Double"
+					/>
+					<property name="y"
+						type="tl.core:Double"
+					/>
+				</attributes>
+			</class>
+		</module>
+	</modules>
+</model>

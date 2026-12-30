@@ -5,7 +5,6 @@
  */
 package com.top_logic.model.search.react;
 
-import java.io.StringReader;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -22,12 +21,12 @@ import com.top_logic.layout.basic.DefaultDisplayContext;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactCommandHandler;
 import com.top_logic.layout.react.control.ReactControl;
-import com.top_logic.model.search.expr.parser.ParseException;
-import com.top_logic.model.search.expr.parser.SearchExpressionParser;
-import com.top_logic.model.search.expr.parser.TokenMgrError;
+import com.top_logic.model.search.expr.config.ScriptParser;
+import com.top_logic.model.search.expr.config.ScriptSyntaxException;
 import com.top_logic.model.search.ui.CodeCompletion;
 import com.top_logic.model.search.ui.TLScriptCompletionService;
 import com.top_logic.model.search.ui.TLScriptDocumentation;
+import com.top_logic.util.Resources;
 
 /**
  * React control for editing TL-Script expressions using <code>CodeMirror</code> 6.
@@ -59,7 +58,7 @@ public class TLScriptEditorReactControl extends ReactControl {
 	private static final String CMD_VALUE_CHANGED = "valueChanged";
 
 	/** Command parsing a script; argument {@link #ARG_TEXT}, answer in {@link #DIAGNOSTICS}. */
-	private static final String CMD_VALIDATE = "validate";
+	static final String CMD_VALIDATE = "validate";
 
 	/**
 	 * Command telling that the user left the editor, sent after the last edit was published by
@@ -81,7 +80,7 @@ public class TLScriptEditorReactControl extends ReactControl {
 	private static final String CMD_HOVER = "hover";
 
 	/** Argument of {@link #CMD_VALIDATE}: the script source to parse. */
-	private static final String ARG_TEXT = "text";
+	static final String ARG_TEXT = "text";
 
 	/** Argument of {@link #CMD_COMPLETE}: the text of the line up to the cursor. */
 	private static final String ARG_LINE = "line";
@@ -111,7 +110,7 @@ public class TLScriptEditorReactControl extends ReactControl {
 	private static final String READ_ONLY = "readOnly";
 
 	/** State key of the problems found by {@link #CMD_VALIDATE}. */
-	private static final String DIAGNOSTICS = "diagnostics";
+	static final String DIAGNOSTICS = "diagnostics";
 
 	/**
 	 * State key of the answer to {@link #CMD_COMPLETE}: a map with {@link #ARG_REQUEST_ID} and
@@ -150,22 +149,19 @@ public class TLScriptEditorReactControl extends ReactControl {
 	private static final String DOC_HTML = "docHTML";
 
 	/** Diagnostic key: the one-based line of the problem. */
-	private static final String DIAGNOSTIC_LINE = "line";
+	static final String DIAGNOSTIC_LINE = "line";
 
 	/** Diagnostic key: the one-based column of the problem. */
-	private static final String DIAGNOSTIC_COL = "col";
+	static final String DIAGNOSTIC_COL = "col";
 
 	/** Diagnostic key: the severity of the problem. */
 	private static final String DIAGNOSTIC_SEVERITY = "severity";
 
 	/** Diagnostic key: the problem description. */
-	private static final String DIAGNOSTIC_MESSAGE = "message";
+	static final String DIAGNOSTIC_MESSAGE = "message";
 
 	/** Value of {@link #DIAGNOSTIC_SEVERITY} for a parse error. */
 	private static final String SEVERITY_ERROR = "error";
-
-	private static final Pattern TOKEN_MGR_ERROR_PATTERN =
-		Pattern.compile("line (\\d+), column (\\d+)");
 
 	private static final Pattern ACE_TAB_STOP_PATTERN = Pattern.compile("\\$\\d+");
 
@@ -373,24 +369,12 @@ public class TLScriptEditorReactControl extends ReactControl {
 			return Collections.emptyList();
 		}
 		try {
-			SearchExpressionParser parser =
-				new SearchExpressionParser(new StringReader(text));
-			parser.expr();
+			ScriptParser.parseExpression(text);
 			return Collections.emptyList();
-		} catch (ParseException ex) {
-			if (ex.currentToken != null && ex.currentToken.next != null) {
-				return diagnostic(ex.currentToken.next.beginLine, ex.currentToken.next.beginColumn, ex.getMessage());
-			}
-			return diagnostic(1, 1, ex.getMessage());
-		} catch (TokenMgrError ex) {
-			int errorLine = 1;
-			int errorCol = 1;
-			Matcher m = TOKEN_MGR_ERROR_PATTERN.matcher(ex.getMessage());
-			if (m.find()) {
-				errorLine = Integer.parseInt(m.group(1));
-				errorCol = Integer.parseInt(m.group(2));
-			}
-			return diagnostic(errorLine, errorCol, ex.getMessage());
+		} catch (ScriptSyntaxException ex) {
+			// An error without a place is shown at the start of the script.
+			return diagnostic(Math.max(1, ex.getLine()), Math.max(1, ex.getColumn()),
+				Resources.getInstance().getString(ex.getDetail()));
 		}
 	}
 

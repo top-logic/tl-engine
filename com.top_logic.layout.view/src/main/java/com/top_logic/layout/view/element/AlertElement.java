@@ -413,6 +413,7 @@ public class AlertElement implements UIElement {
 			}
 			button.setAppearance(COMMAND_APPEARANCE);
 			button.setSize(COMMAND_SIZE);
+			button.setDropSurface();
 			buttons.add(button);
 		}
 		ViewCommands.registerLifecycle(context, models, alert);

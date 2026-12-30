@@ -19,6 +19,7 @@ import com.top_logic.basic.config.ConfigurationReader;
 import com.top_logic.basic.config.DefaultInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.io.character.CharacterContents;
+import com.top_logic.layout.react.control.dnd.DraggedObject;
 import com.top_logic.layout.react.control.dnd.DropLocation;
 import com.top_logic.layout.react.control.dnd.DropMode;
 import com.top_logic.layout.react.control.dnd.DropPoint;
@@ -31,9 +32,9 @@ import com.top_logic.layout.view.command.ViewActionChain;
 import com.top_logic.layout.view.dnd.DeclaredDrop;
 import com.top_logic.layout.view.dnd.DropArguments;
 import com.top_logic.layout.view.dnd.DropBinding;
-import com.top_logic.layout.view.dnd.DropConfig;
+import com.top_logic.layout.view.dnd.DropOperationConfig;
 import com.top_logic.layout.view.dnd.DropSignature;
-import com.top_logic.layout.view.element.TreeDropConfig;
+import com.top_logic.layout.view.element.TreeDropOperationConfig;
 import com.top_logic.layout.view.element.TreeElement;
 
 /**
@@ -41,6 +42,12 @@ import com.top_logic.layout.view.element.TreeElement;
  * {@link DropSignature} refers to, see {@link DropArguments}.
  */
 public class TestDropArguments extends AbstractModelAccessTest {
+
+	/** An object dragged from a tree, where it is displayed below another one. */
+	private static final List<DraggedObject> DRAGGED = List.of(new DraggedObject(List.of("p", "a")));
+
+	/** The paths of the {@link #DRAGGED} object. */
+	private static final List<?> PATHS = List.of(List.of("p", "a"));
 
 	@Override
 	protected void setUp() throws Exception {
@@ -58,23 +65,23 @@ public class TestDropArguments extends AbstractModelAccessTest {
 	 * Tests the names of the arguments of each signature, by default and renamed.
 	 */
 	public void testNamesPerSignature() throws Exception {
-		DropConfig plain = drops("<drop target='node'/>").get(0);
-		assertEquals(List.of("objects", "target", "x", "y"), DropArguments.names(plain, DropSignature.CONTROL));
-		assertEquals(List.of("objects", "target", "x", "y"), DropArguments.names(plain, DropSignature.ONTO));
-		assertEquals(List.of("objects", "before"), DropArguments.names(plain, DropSignature.ORDERED_LIST));
-		assertEquals(List.of("objects", "parent", "before"), DropArguments.names(plain, DropSignature.ORDERED_TREE));
+		DropOperationConfig plain = drops("<drop target='node'/>").get(0);
+		assertEquals(List.of("objects", "paths", "target", "x", "y"), DropArguments.names(plain, DropSignature.CONTROL));
+		assertEquals(List.of("objects", "paths", "target", "x", "y"), DropArguments.names(plain, DropSignature.ONTO));
+		assertEquals(List.of("objects", "paths", "before"), DropArguments.names(plain, DropSignature.ORDERED_LIST));
+		assertEquals(List.of("objects", "paths", "parent", "before"), DropArguments.names(plain, DropSignature.ORDERED_TREE));
 
-		DropConfig renamed =
+		DropOperationConfig renamed =
 			drops("<drop target='ordered' as='nodes' parent-as='folder' before-as='next' target-as='onto'/>").get(0);
-		assertEquals(List.of("nodes", "onto", "x", "y"), DropArguments.names(renamed, DropSignature.ONTO));
+		assertEquals(List.of("nodes", "paths", "onto", "x", "y"), DropArguments.names(renamed, DropSignature.ONTO));
 
-		DropConfig pointRenamed = drops("<drop target='node' x-as='left' y-as='top'/>").get(0);
-		assertEquals(List.of("objects", "target", "left", "top"),
+		DropOperationConfig pointRenamed = drops("<drop target='node' x-as='left' y-as='top'/>").get(0);
+		assertEquals(List.of("objects", "paths", "target", "left", "top"),
 			DropArguments.names(pointRenamed, DropSignature.ONTO));
-		assertEquals(List.of("objects", "target", "left", "top"),
+		assertEquals(List.of("objects", "paths", "target", "left", "top"),
 			DropArguments.names(pointRenamed, DropSignature.CONTROL));
-		assertEquals(List.of("nodes", "next"), DropArguments.names(renamed, DropSignature.ORDERED_LIST));
-		assertEquals(List.of("nodes", "folder", "next"), DropArguments.names(renamed, DropSignature.ORDERED_TREE));
+		assertEquals(List.of("nodes", "paths", "next"), DropArguments.names(renamed, DropSignature.ORDERED_LIST));
+		assertEquals(List.of("nodes", "paths", "folder", "next"), DropArguments.names(renamed, DropSignature.ORDERED_TREE));
 		assertEquals("nodes", DropArguments.scope(renamed, DropSignature.ORDERED_TREE).defaultName());
 	}
 
@@ -87,14 +94,14 @@ public class TestDropArguments extends AbstractModelAccessTest {
 				+ "refuse-if=\"$folder == 'locked' || $before == 'last' || $nodes.size() != 1\"/>",
 			DropSignature.ORDERED_TREE);
 
-		assertFalse(isTrue(insert.refuseIf().execute(List.of("a"), "open", "first")));
-		assertTrue(isTrue(insert.refuseIf().execute(List.of("a"), "locked", "first")));
-		assertTrue(isTrue(insert.refuseIf().execute(List.of("a"), "open", "last")));
-		assertTrue(isTrue(insert.refuseIf().execute(List.of("a", "b"), "open", "first")));
+		assertFalse(isTrue(insert.refuseIf().execute(List.of("a"), PATHS, "open", "first")));
+		assertTrue(isTrue(insert.refuseIf().execute(List.of("a"), PATHS, "locked", "first")));
+		assertTrue(isTrue(insert.refuseIf().execute(List.of("a"), PATHS, "open", "last")));
+		assertTrue(isTrue(insert.refuseIf().execute(List.of("a", "b"), PATHS, "open", "first")));
 
 		DeclaredDrop onto = compile("<drop target='node' refuse-if=\"$target == $objects[0]\"/>", DropSignature.ONTO);
-		assertTrue(isTrue(onto.refuseIf().execute(List.of("a"), "a", null, null)));
-		assertFalse(isTrue(onto.refuseIf().execute(List.of("a"), "b", null, null)));
+		assertTrue(isTrue(onto.refuseIf().execute(List.of("a"), PATHS, "a", null, null)));
+		assertFalse(isTrue(onto.refuseIf().execute(List.of("a"), PATHS, "b", null, null)));
 	}
 
 	/**
@@ -104,16 +111,16 @@ public class TestDropArguments extends AbstractModelAccessTest {
 	public void testRefuseIfUsesPoint() throws Exception {
 		DeclaredDrop plain = compile("<drop target='node' refuse-if=\"$x == null || $y == null || $x > $y\"/>",
 			DropSignature.ONTO);
-		assertFalse(isTrue(plain.refuseIf().execute(List.of("a"), "t", 1.0, 2.0)));
-		assertTrue(isTrue(plain.refuseIf().execute(List.of("a"), "t", 3.0, 2.0)));
+		assertFalse(isTrue(plain.refuseIf().execute(List.of("a"), PATHS, "t", 1.0, 2.0)));
+		assertTrue(isTrue(plain.refuseIf().execute(List.of("a"), PATHS, "t", 3.0, 2.0)));
 		assertTrue("Without a point the coordinates are null.",
-			isTrue(plain.refuseIf().execute(List.of("a"), "t", null, null)));
+			isTrue(plain.refuseIf().execute(List.of("a"), PATHS, "t", null, null)));
 
 		DeclaredDrop renamed = compile(
 			"<drop target='tree' x-as='left' y-as='top' refuse-if=\"$left &lt; 0 || $top &lt; 0\"/>",
 			DropSignature.CONTROL);
-		assertFalse(isTrue(renamed.refuseIf().execute(List.of("a"), null, 0.0, 5.0)));
-		assertTrue(isTrue(renamed.refuseIf().execute(List.of("a"), null, -1.0, 5.0)));
+		assertFalse(isTrue(renamed.refuseIf().execute(List.of("a"), PATHS, null, 0.0, 5.0)));
+		assertTrue(isTrue(renamed.refuseIf().execute(List.of("a"), PATHS, null, -1.0, 5.0)));
 	}
 
 	/**
@@ -121,32 +128,95 @@ public class TestDropArguments extends AbstractModelAccessTest {
 	 * from its location.
 	 */
 	public void testActionsSeePoint() throws Exception {
-		TreeDropConfig config = drops(
+		TreeDropOperationConfig config = drops(
 			"<drop target='node' y-as='top'>"
 				+ "<action class='" + ArgumentsProbe.class.getName() + "'/>"
 				+ "</drop>").get(0);
 		DeclaredDrop drop = compile(config, DropSignature.ONTO);
 
 		ViewActionChain.run(new DefaultViewContext(null), drop.actions(), DropArguments.arguments(drop.names(),
-			DropSignature.ONTO, List.of("a"), new DropLocation.Onto("n", new DropPoint(4.5, 6))), null);
+			DropSignature.ONTO, DRAGGED, new DropLocation.Onto("n", new DropPoint(4.5, 6))), null);
 		ActionArguments seen = ArgumentsProbe.SEEN.get(0);
-		assertEquals(List.of("objects", "target", "x", "top"), seen.names());
+		assertEquals(List.of("objects", "paths", "target", "x", "top"), seen.names());
 		assertEquals("n", seen.get("target"));
 		assertEquals(Double.valueOf(4.5), seen.get("x"));
 		assertEquals(Double.valueOf(6), seen.get("top"));
 
 		ViewActionChain.run(new DefaultViewContext(null), drop.actions(), DropArguments.arguments(drop.names(),
-			DropSignature.ONTO, List.of("a"), new DropLocation.Onto("n")), null);
+			DropSignature.ONTO, DRAGGED, new DropLocation.Onto("n")), null);
 		ActionArguments withoutPoint = ArgumentsProbe.SEEN.get(1);
 		assertNull(withoutPoint.get("x"));
 		assertNull(withoutPoint.get("top"));
 	}
 
 	/**
+	 * Tests that the refusal function and the actions of a drop see the paths of the dragged objects,
+	 * in the order of the objects, by their default name and renamed.
+	 */
+	public void testPaths() throws Exception {
+		checkPaths("", "paths");
+		checkPaths(" paths-as='places'", "places");
+	}
+
+	private void checkPaths(String option, String name) throws Exception {
+		ArgumentsProbe.reset();
+		TreeDropOperationConfig config = drops("<drop target='node'" + option + " refuse-if='$" + name
+			+ ".containsSome([[$target]])'>"
+			+ "<execute-script function=\"$" + name + ".map(path -> $path[0])\"><with-result as='tops'>"
+			+ "<action class='" + ArgumentsProbe.class.getName() + "'/>"
+			+ "</with-result></execute-script>"
+			+ "</drop>").get(0);
+		DeclaredDrop drop = compile(config, DropSignature.ONTO);
+		assertEquals(List.of("objects", name, "target", "x", "y"), drop.names());
+		assertEquals("The editor offers the paths.", drop.names(), ActionScopes.scopeAt(config).names());
+
+		DropBinding binding = DeclaredDrop.bind(new DefaultViewContext(null), null, () -> {
+			// Nothing to announce.
+		}, List.of(drop));
+		List<DraggedObject> dragged =
+			List.of(new DraggedObject(List.of("p", "a")), new DraggedObject(List.of("q", "r", "a")));
+		DropRequest request = DropRequest.at(null, null, dragged, new DropLocation.Onto("a"));
+		assertTrue(binding.check(request).isAccepted());
+		binding.onDrop(request.event(request.location(DropMode.ONTO)));
+
+		ActionArguments seen = ArgumentsProbe.SEEN.get(0);
+		assertEquals(List.of("a", "a"), seen.get("objects"));
+		assertEquals(List.of(List.of("p", "a"), List.of("q", "r", "a")), seen.get(name));
+		assertEquals(List.of("p", "q"), seen.get("tops"));
+
+		assertFalse("The refusal function sees the path of the object without tree.",
+			binding.check(DropRequest.at(null, null, List.of(DraggedObject.withoutTree("a")),
+				new DropLocation.Onto("a"))).isAccepted());
+	}
+
+	/**
+	 * Tests that giving the name of the paths to another argument or to the input is a configuration
+	 * error, and that naming the paths differently resolves it.
+	 */
+	public void testNameOfPathsUsedTwiceIsError() throws Exception {
+		for (String option : List.of("as='paths'", "target-as='paths'", "x-as='paths'", "input='paths'",
+			"input='shown as paths'", "target-as='onto' paths-as='onto'", "paths-as='objects'")) {
+			assertTrue(option, hasErrors("<drop target='node' " + option + "/>", DropSignature.ONTO));
+		}
+		for (String option : List.of("as='paths'", "target-as='paths'", "input='paths'", "input='shown as paths'")) {
+			assertFalse(option,
+				hasErrors("<drop target='node' " + option + " paths-as='places'/>", DropSignature.ONTO));
+		}
+		assertTrue(hasErrors("<drop target='ordered' parent-as='paths'/>", DropSignature.ORDERED_TREE));
+		assertTrue(hasErrors("<drop target='ordered' before-as='paths'/>", DropSignature.ORDERED_TREE));
+	}
+
+	private static boolean hasErrors(String dropXml, DropSignature signature) throws ConfigurationException {
+		DefaultInstantiationContext context = new DefaultInstantiationContext(TestDropArguments.class);
+		DeclaredDrop.compile(context, drops(dropXml).get(0), signature);
+		return context.hasErrors();
+	}
+
+	/**
 	 * Tests that naming a coordinate of an insertion, which has no point, is a configuration error.
 	 */
 	public void testNamingPointOfInsertionIsError() throws Exception {
-		DropConfig config = drops("<drop target='ordered' x-as='left'/>").get(0);
+		DropOperationConfig config = drops("<drop target='ordered' x-as='left'/>").get(0);
 		DefaultInstantiationContext context = new DefaultInstantiationContext(TestDropArguments.class);
 		DeclaredDrop.compile(context, config, DropSignature.ORDERED_TREE);
 		assertTrue(context.hasErrors());
@@ -157,7 +227,7 @@ public class TestDropArguments extends AbstractModelAccessTest {
 	 * error.
 	 */
 	public void testRenamingMissingReferenceIsError() throws Exception {
-		DropConfig config = drops("<drop target='node' before-as='next'/>").get(0);
+		DropOperationConfig config = drops("<drop target='node' before-as='next'/>").get(0);
 		DefaultInstantiationContext context = new DefaultInstantiationContext(TestDropArguments.class);
 		DeclaredDrop.compile(context, config, DropSignature.ONTO);
 		assertTrue(context.hasErrors());
@@ -168,28 +238,28 @@ public class TestDropArguments extends AbstractModelAccessTest {
 	 * being the main argument, and that the script editor offers the same names.
 	 */
 	public void testActionsSeeReferences() throws Exception {
-		List<TreeDropConfig> drops = drops(
+		List<TreeDropOperationConfig> drops = drops(
 			"<drop target='ordered' parent-as='folder'>"
 				+ "<execute-script function=\"[$folder, $before]\"><with-result as='places'>"
 				+ "<action class='" + ArgumentsProbe.class.getName() + "'/>"
 				+ "</with-result></execute-script>"
 				+ "</drop>");
-		TreeDropConfig config = drops.get(0);
+		TreeDropOperationConfig config = drops.get(0);
 		DeclaredDrop drop = compile(config, DropSignature.ORDERED_TREE);
 
 		ActionArguments arguments = DropArguments.arguments(drop.names(), DropSignature.ORDERED_TREE,
-			List.of("a"), new DropLocation.Insert("p", "b"));
+			DRAGGED, new DropLocation.Insert("p", "b"));
 		ViewActionChain.run(new DefaultViewContext(null), drop.actions(), arguments, null);
 
 		ActionArguments seen = ArgumentsProbe.SEEN.get(0);
-		assertEquals(List.of("objects", "folder", "before", "places"), seen.names());
+		assertEquals(List.of("objects", "paths", "folder", "before", "places"), seen.names());
 		assertEquals(List.of("p", "b"), seen.get("places"));
 		assertEquals(List.of("a"), seen.get("objects"));
 		assertEquals("objects", arguments.defaultName());
 
-		assertEquals("The editor offers the names of the drop.", List.of("objects", "folder", "before"),
+		assertEquals("The editor offers the names of the drop.", List.of("objects", "paths", "folder", "before"),
 			ActionScopes.scopeAt(config).names());
-		assertEquals(List.of("objects", "folder", "before"),
+		assertEquals(List.of("objects", "paths", "folder", "before"),
 			ActionScopes.scopeAt(config.getActions().get(0)).names());
 	}
 
@@ -198,13 +268,13 @@ public class TestDropArguments extends AbstractModelAccessTest {
 	 * value of the input channel under the name of the input.
 	 */
 	public void testRefuseIfAndActionsSeeInput() throws Exception {
-		TreeDropConfig config = drops(
+		TreeDropOperationConfig config = drops(
 			"<drop target='node' input='shown as pinned' refuse-if='$objects.containsSome($pinned)'>"
 				+ "<action class='" + ArgumentsProbe.class.getName() + "'/>"
 				+ "</drop>").get(0);
 		DeclaredDrop drop = compile(config, DropSignature.ONTO);
-		assertEquals(List.of("objects", "target", "x", "y", "pinned"), drop.names());
-		assertEquals("The editor offers the input.", List.of("objects", "target", "x", "y", "pinned"),
+		assertEquals(List.of("objects", "paths", "target", "x", "y", "pinned"), drop.names());
+		assertEquals("The editor offers the input.", List.of("objects", "paths", "target", "x", "y", "pinned"),
 			ActionScopes.scopeAt(config).names());
 
 		DefaultViewContext context = new DefaultViewContext(null);
@@ -225,7 +295,7 @@ public class TestDropArguments extends AbstractModelAccessTest {
 		DropRequest accepted = request("a");
 		binding.onDrop(accepted.event(accepted.location(DropMode.ONTO)));
 		ActionArguments seen = ArgumentsProbe.SEEN.get(0);
-		assertEquals(List.of("objects", "target", "x", "y", "pinned"), seen.names());
+		assertEquals(List.of("objects", "paths", "target", "x", "y", "pinned"), seen.names());
 		assertEquals(List.of("b"), seen.get("pinned"));
 		assertEquals("t", seen.get("target"));
 	}
@@ -235,11 +305,11 @@ public class TestDropArguments extends AbstractModelAccessTest {
 	 * an input the drop does not declare is a configuration error.
 	 */
 	public void testNoInputNoArgument() throws Exception {
-		TreeDropConfig config = drops("<drop target='node' refuse-if='$objects.isEmpty()'/>").get(0);
-		assertEquals(List.of("objects", "target", "x", "y"), compile(config, DropSignature.ONTO).names());
-		assertEquals(List.of("objects", "target", "x", "y"), ActionScopes.scopeAt(config).names());
+		TreeDropOperationConfig config = drops("<drop target='node' refuse-if='$objects.isEmpty()'/>").get(0);
+		assertEquals(List.of("objects", "paths", "target", "x", "y"), compile(config, DropSignature.ONTO).names());
+		assertEquals(List.of("objects", "paths", "target", "x", "y"), ActionScopes.scopeAt(config).names());
 
-		DropConfig undeclared = drops("<drop target='node' refuse-if='$objects.containsSome($pinned)'/>").get(0);
+		DropOperationConfig undeclared = drops("<drop target='node' refuse-if='$objects.containsSome($pinned)'/>").get(0);
 		DefaultInstantiationContext context = new DefaultInstantiationContext(TestDropArguments.class);
 		try {
 			DeclaredDrop.compile(context, undeclared, DropSignature.ONTO);
@@ -250,7 +320,7 @@ public class TestDropArguments extends AbstractModelAccessTest {
 	}
 
 	private static DropRequest request(String object) {
-		return DropRequest.at(null, null, List.of(object), new DropLocation.Onto("t"));
+		return DropRequest.at(null, null, List.of(DraggedObject.withoutTree(object)), new DropLocation.Onto("t"));
 	}
 
 	private static boolean isTrue(Object value) {
@@ -261,7 +331,7 @@ public class TestDropArguments extends AbstractModelAccessTest {
 		return compile(drops(dropXml).get(0), signature);
 	}
 
-	private static DeclaredDrop compile(DropConfig config, DropSignature signature) throws ConfigurationException {
+	private static DeclaredDrop compile(DropOperationConfig config, DropSignature signature) throws ConfigurationException {
 		DefaultInstantiationContext context = new DefaultInstantiationContext(TestDropArguments.class);
 		DeclaredDrop result = DeclaredDrop.compile(context, config, signature);
 		context.checkErrors();
@@ -269,7 +339,7 @@ public class TestDropArguments extends AbstractModelAccessTest {
 	}
 
 	/** The drops of a tree declaring the given drop. */
-	private static List<TreeDropConfig> drops(String dropXml) throws ConfigurationException {
+	private static List<TreeDropOperationConfig> drops(String dropXml) throws ConfigurationException {
 		DefaultInstantiationContext context = new DefaultInstantiationContext(TestDropArguments.class);
 		ConfigurationReader reader = new ConfigurationReader(context,
 			Collections.singletonMap("tree", TypedConfiguration.getConfigurationDescriptor(TreeElement.Config.class)));

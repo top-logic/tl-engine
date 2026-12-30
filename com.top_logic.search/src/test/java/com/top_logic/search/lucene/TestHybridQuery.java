@@ -155,6 +155,132 @@ public class TestHybridQuery extends TestCase {
 	}
 
 	/**
+	 * A word is found with and without the article an apostrophe joins to it, whichever form the text
+	 * and the query have and whichever apostrophe they use.
+	 */
+	public void testArticleWithApostrophe() throws IOException {
+		putTexts("voir l'échéancier", "un échéancier", "voir l\u2019échéancier", "une pénalité", "l'avion",
+			"dell'acqua");
+		Set<String> schedules = Set.of("T:0", "T:1", "T:2");
+
+		assertEquals(List.of("T:3"), objects(words("pénalité", true)));
+		for (String query : List.of("échéancier", "l'échéancier", "l\u2019échéancier", "L'ÉCHÉANCIER", "d'échéancier")) {
+			assertEquals(query, schedules, Set.copyOf(objects(words(query, true))));
+			assertEquals(query, schedules, covering(query, true).keySet());
+		}
+		assertEquals(List.of("T:5"), objects(words("acqua", true)));
+		assertEquals(List.of("T:5"), objects(words("dell\u2019acqua", true)));
+	}
+
+	/** While typing, the article changes nothing, neither alone nor before the beginning of a word. */
+	public void testArticleWhileTyping() throws IOException {
+		putTexts("voir l'échéancier", "voir échéancier", "l'avion");
+
+		for (String query : List.of("voir", "voir l'", "voir l'é", "voir l'éch", "voir l\u2019échéancier")) {
+			assertEquals(query, Set.of("T:0", "T:1"), covering(query, false).keySet());
+		}
+		assertEquals(Set.of("T:0", "T:1"), Set.copyOf(objects(words("l'éch", false))));
+		assertEquals(List.of(), objects(words("l'éch", true)));
+	}
+
+	/** The words an apostrophe separates are found together and alone, a possessive form by its word. */
+	public void testOtherApostrophes() throws IOException {
+		putTexts("Mr. O'Neill", "Mr. O\u2019Neill", "the company's report", "the company report", "1'000 parts",
+			"1\u2019000 parts", "geht's gut");
+
+		assertEquals(Set.of("T:0", "T:1"), Set.copyOf(objects(words("Neill", true))));
+		for (String query : List.of("O'Neill", "O\u2019Neill")) {
+			assertEquals(query, Set.of("T:0", "T:1"), covering(query, true).keySet());
+		}
+		for (String query : List.of("company", "company's", "company\u2019s", "\"company's report\"")) {
+			assertEquals(query, Set.of("T:2", "T:3"), Set.copyOf(objects(words(query, true))));
+		}
+		for (String query : List.of("1'000", "1\u2019000")) {
+			assertEquals(query, Set.of("T:4", "T:5"), covering(query, true).keySet());
+		}
+		for (String query : List.of("geht", "geht's", "geht\u2019s")) {
+			assertEquals(query, List.of("T:6"), objects(words(query, true)));
+		}
+	}
+
+	/**
+	 * Where one word suffices, a single letter an apostrophe splits off a longer part finds no text on
+	 * its own, neither exactly nor as the beginning of a word.
+	 */
+	public void testSplitOffLetterFindsNothingAlone() throws IOException {
+		putTexts("Mr. O'Neill", "Mr. Neill", "Mr. O'Brien", "I don't", "I can't", "a t junction", "rock'n'roll", "n values",
+			"tea room", "don");
+
+		for (boolean exact : new boolean[] { true, false }) {
+			assertEquals(Set.of("T:0", "T:1"), Set.copyOf(objects(words("O'Neill", exact))));
+			assertEquals(Set.of("T:3", "T:9"), Set.copyOf(objects(words("don't", exact))));
+			assertEquals(Set.of("T:3", "T:9"), Set.copyOf(objects(words("don\u2019t", exact))));
+			assertEquals(List.of("T:6"), objects(words("rock'n'roll", exact)));
+			assertEquals(Set.of("T:0", "T:1", "T:3", "T:9"), Set.copyOf(objects(words("O'Neill don't", exact))));
+		}
+		assertEquals(Set.of("T:0", "T:1"), Set.copyOf(objects(words("O'Nei", false))));
+
+		assertEquals("The letter raises the rank.", "T:0", objects(words("O'Neill", true)).get(0));
+		assertEquals("The letter raises the rank.", "T:3", objects(words("don't", true)).get(0));
+	}
+
+	/** All words still require the letter an apostrophe splits off. */
+	public void testAllWordsRequiresSplitOffLetter() throws IOException {
+		putTexts("Mr. O'Neill", "Mr. Neill", "Mr. O'Brien", "I don't", "don");
+
+		assertEquals(Set.of("T:0"), covering("O'Neill", true).keySet());
+		assertEquals(Set.of("T:3"), covering("don't", true).keySet());
+	}
+
+	/** A letter finds texts where it is a word of its own or where there is nothing else to search. */
+	public void testSingleLetterStillFinds() throws IOException {
+		putTexts("Mr. O'Brien", "x'y", "vitamin k", "that'd");
+
+		assertEquals(Set.of("T:0"), Set.copyOf(objects(words("O Neill", true))));
+		assertEquals(Set.of("T:2"), Set.copyOf(objects(words("k", true))));
+		assertEquals(Set.of("T:0", "T:1"), Set.copyOf(objects(words("O'x", true))));
+		assertEquals("The longer part is a stop word.", Set.of("T:3"), Set.copyOf(objects(words("that'd", true))));
+	}
+
+	/** The meaning side finds a text by its vector alone; the split off letter gives it no word rank. */
+	public void testSplitOffLetterInHybridSearch() throws IOException {
+		put("Name:1", "A", "Mr. O'Neill", away());
+		put("Near:1", "A", "Mr. O'Brien", near(0.05));
+
+		List<HybridSearch.ObjectHit> hits = search("O'Neill", IndexFilter.NONE);
+
+		assertEquals(1, find(hits, "Name:1").wordRank());
+		assertEquals(1, find(hits, "Near:1").meaningRank());
+		assertEquals(0, find(hits, "Near:1").wordRank());
+	}
+
+	/** A split off letter does not make two texts similar. */
+	public void testLikeQueryIgnoresSplitOffLetter() throws IOException {
+		putTexts("Mr. O'Neill", "Neill", "O'Brien", "can't");
+		List<HybridSearch.ObjectHit> hits = _index.search(searcher -> HybridSearch.search(searcher,
+			new HybridSearch.Request(HybridSearch.like(searcher, _index.analyzer(), List.of("O'Neill don't")), null,
+				IndexFilter.NONE, 10, 2_000, 4, Rrf.DEFAULT, 0f)).hits());
+		assertEquals(Set.of("T:0", "T:1"), Set.copyOf(objects(hits)));
+	}
+
+	/** A text with an article is like one with the same word without it. */
+	public void testLikeQueryWithArticle() throws IOException {
+		putTexts("l'échéancier", "un échéancier", "l'avion");
+		List<HybridSearch.ObjectHit> hits = _index.search(searcher -> HybridSearch.search(searcher,
+			new HybridSearch.Request(HybridSearch.like(searcher, _index.analyzer(), List.of("d\u2019échéancier")), null,
+				IndexFilter.NONE, 10, 2_000, 4, Rrf.DEFAULT, 0f)).hits());
+		assertEquals(Set.of("T:0", "T:1"), Set.copyOf(objects(hits)));
+	}
+
+	/** Adds one object <code>T:n</code> per text. */
+	private void putTexts(String... texts) throws IOException {
+		for (int n = 0; n < texts.length; n++) {
+			_index.replace("T:" + n, List.of(chunk("T:" + n, 0, "text", texts[n])));
+		}
+		_index.refresh();
+	}
+
+	/**
 	 * An object both sides find ranks above objects only one side finds.
 	 */
 	public void testAgreementRanksFirst() throws IOException {

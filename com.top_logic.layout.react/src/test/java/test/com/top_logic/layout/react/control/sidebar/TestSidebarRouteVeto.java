@@ -5,9 +5,17 @@
  */
 package test.com.top_logic.layout.react.control.sidebar;
 
+import java.util.ArrayList;
 import java.util.List;
 
+import junit.framework.Test;
 import junit.framework.TestCase;
+import junit.framework.TestSuite;
+
+import test.com.top_logic.basic.ModuleTestSetup;
+import test.com.top_logic.basic.module.ServiceTestSetup;
+
+import com.top_logic.basic.util.ResourcesModule;
 
 import test.com.top_logic.layout.react.dirty.UnsavedChanges;
 
@@ -111,6 +119,32 @@ public class TestSidebarRouteVeto extends TestCase {
 	}
 
 	/**
+	 * Tests that a page loaded for another item into the display holding unsaved changes is refused
+	 * when the URL is read, not while the display attaches, and that the page kept is reported.
+	 */
+	public void testPageLoadIsRefusedByUnsavedChanges() {
+		StateHandler changes = new UnsavedChanges();
+		_dirtyChannel.updateState(changes, true);
+		RouteManager routeManager = _context.getRouteManager();
+		List<String> reported = new ArrayList<>();
+		routeManager.setUrlChangeHandler((url, title, replace) -> reported.add(url));
+
+		routeManager.unreported(_sidebar::detach);
+		routeManager.adoptUrl(SECOND);
+		_sidebar.attach();
+		try {
+			routeManager.resolvePending();
+			fail("A URL must not take the user off a page holding unsaved changes.");
+		} catch (ChannelVetoException ex) {
+			assertEquals(List.of(changes), ex.getDirtyHandlers());
+		}
+		routeManager.refuseAdoption();
+
+		assertEquals(FIRST, activeSegment());
+		assertEquals("The address of the page kept is reported.", List.of(FIRST), reported);
+	}
+
+	/**
 	 * Tests that the same URL switches the sidebar once the unsaved changes are resolved, which is
 	 * what the retry after a save or a discard does.
 	 */
@@ -187,6 +221,20 @@ public class TestSidebarRouteVeto extends TestCase {
 		routeManager.navigateToRoute(FIRST);
 		routeManager.finishAdoption();
 		assertEquals(FIRST, activeSegment());
+	}
+
+	/**
+	 * The suite of tests.
+	 *
+	 * <p>
+	 * The page title is resolved by {@link com.top_logic.util.Resources}, which the services of the
+	 * test setup provide.
+	 * </p>
+	 */
+	public static Test suite() {
+		return ModuleTestSetup.setupModule(
+			ServiceTestSetup.createSetup(new TestSuite(TestSidebarRouteVeto.class),
+				ResourcesModule.Module.INSTANCE));
 	}
 
 }

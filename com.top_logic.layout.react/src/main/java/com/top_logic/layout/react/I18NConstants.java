@@ -43,6 +43,11 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey1 ERROR_UPLOAD_TOO_LARGE__LIMIT;
 
 	/**
+	 * @en Folders cannot be uploaded: {0}
+	 */
+	public static ResKey1 ERROR_UPLOAD_FOLDER__NAMES;
+
+	/**
 	 * @en React button clicked.
 	 */
 	public static ResKey REACT_BUTTON_CLICK;
@@ -1909,6 +1914,31 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey ERROR_DROP_NOT_DRAGGABLE;
 
 	/**
+	 * @en Files cannot be dropped here.
+	 */
+	public static ResKey ERROR_FILE_DROP_NOT_ACCEPTED;
+
+	/**
+	 * @en Only files of the following types are accepted here: {0}
+	 */
+	public static ResKey1 ERROR_FILE_TYPE_NOT_ACCEPTED__TYPES;
+
+	/**
+	 * @en Upload of "{0}" failed.
+	 */
+	public static ResKey1 ERROR_UPLOAD_FAILED__FILE;
+
+	/**
+	 * @en {0} uploads failed.
+	 */
+	public static ResKey1 ERROR_UPLOADS_FAILED__COUNT;
+
+	/**
+	 * @en Only a single file can be uploaded here, but {0} files were selected.
+	 */
+	public static ResKey1 ERROR_SINGLE_FILE_EXPECTED__COUNT;
+
+	/**
 	 * @en Assertion at ''{0}'' failed: mismatching state keys {1}
 	 */
 	public static ResKey2 ERROR_ASSERTION_FAILED__ADDRESS_KEYS;
@@ -2110,6 +2140,20 @@ public class I18NConstants extends I18NConstantsBase {
 	 * @see com.top_logic.layout.react.servlet.SSEUpdateQueue#handleCopyOutcome(String, boolean)
 	 */
 	public static ResKey COPY_TEXT_REFUSED_MESSAGE;
+
+	/**
+	 * @en This command asks for files, which only a user can choose in the browser.
+	 *
+	 * @see com.top_logic.layout.react.control.upload.FileRequest
+	 */
+	public static ResKey ERROR_FILE_REQUEST_WITHOUT_USER;
+
+	/**
+	 * @en The browser did not open the file chooser. Please run the command again.
+	 *
+	 * @see com.top_logic.layout.react.control.upload.FileRequest#ARG_BLOCKED
+	 */
+	public static ResKey ERROR_FILE_CHOOSER_BLOCKED;
 
 	static {
 		initConstants(I18NConstants.class);

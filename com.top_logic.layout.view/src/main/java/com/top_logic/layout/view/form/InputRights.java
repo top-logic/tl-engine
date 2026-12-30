@@ -18,6 +18,7 @@ import java.util.Set;
 import java.util.function.BiPredicate;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
+import java.util.function.Supplier;
 
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.model.TLClass;
@@ -66,14 +67,20 @@ final class InputRights {
 
 	private final BiPredicate<TLObject, TLStructuredTypePart> _displayed;
 
+	private final Supplier<BufferSave> _buffers;
+
 	/**
 	 * Creates a {@link InputRights}.
 	 *
 	 * @param displayed
 	 *        Whether the user sees the given attribute of the given object.
+	 * @param buffers
+	 *        The buffers the save stores as they are now: an object taken out of a set of objects that
+	 *        one of them adds to another composition is moved there and not deleted.
 	 */
-	InputRights(BiPredicate<TLObject, TLStructuredTypePart> displayed) {
+	InputRights(BiPredicate<TLObject, TLStructuredTypePart> displayed, Supplier<BufferSave> buffers) {
 		_displayed = displayed;
+		_buffers = buffers;
 	}
 
 	/**
@@ -180,7 +187,7 @@ final class InputRights {
 		List<TLObject> parts = objects(value);
 		List<TLObject> permitted =
 			checkMembers(overlay, composition, objects(overlay.getBaseValue(composition)), parts,
-				type -> StoreRights.createRefusal(type, stored, composition),
+				part -> StoreRights.createRefusal((TLClass) part.tType(), stored, composition),
 				true);
 		if (permitted == null) {
 			return false;
@@ -212,7 +219,7 @@ final class InputRights {
 	 * @param current
 	 *        The objects as they are edited.
 	 * @param createRefusal
-	 *        Why the user may not create an object of a type in the set, {@code null} if the user
+	 *        Why the user may not create the given new object in the set, {@code null} if the user
 	 *        may.
 	 * @param deletes
 	 *        Whether the save deletes an object removed from the set.
@@ -221,7 +228,7 @@ final class InputRights {
 	 *         meanwhile is no change either: it stays as it is, and does not come back.
 	 */
 	List<TLObject> checkMembers(TLObject holder, TLStructuredTypePart part, List<TLObject> original,
-			List<TLObject> current, Function<TLClass, ResKey> createRefusal, boolean deletes) {
+			List<TLObject> current, Function<TLObject, ResKey> createRefusal, boolean deletes) {
 		if (!TLObjectOverlay.isChange(part, existingObjects(original), existingObjects(current))) {
 			return null;
 		}
@@ -247,12 +254,12 @@ final class InputRights {
 		Set<TLObject> notCreatable = Collections.newSetFromMap(new IdentityHashMap<>());
 		for (TLObject member : current) {
 			TLObject object = TLFormObjectBase.editedObject(member);
-			if (!object.tTransient()) {
+			if (!object.tTransient() || !object.tValid()) {
 				continue;
 			}
 			TLClass type = (TLClass) object.tType();
-			if (isLost(holder, object, () -> createRefusal.apply(type) == null)) {
-				_dropped.addCreation(type, createRefusal.apply(type));
+			if (isLost(holder, object, () -> createRefusal.apply(object) == null)) {
+				_dropped.addCreation(type, createRefusal.apply(object));
 				notCreatable.add(object);
 			}
 		}
@@ -266,6 +273,14 @@ final class InputRights {
 				if (!currentByObject.containsKey(object) && object.tValid() && !object.tTransient()) {
 					removed.add(object);
 				}
+			}
+			if (!removed.isEmpty()) {
+				BufferSave buffers = _buffers.get();
+				TLObject container = holder == null ? null : TLFormObjectBase.editedObject(holder);
+				removed.removeIf(object -> {
+					BufferSave.Place place = buffers.place(object);
+					return place != null && !place.isAt(container, part);
+				});
 			}
 			for (TLObject object : removed) {
 				// A part removed together with its container is deleted with it without being checked
@@ -313,6 +328,14 @@ final class InputRights {
 		(isRechecking() ? _rechecked : _known).computeIfAbsent(holder, x -> new HashMap<>()).put(input,
 			Boolean.valueOf(granted));
 		return !granted && Boolean.TRUE.equals(before);
+	}
+
+	/**
+	 * Forgets the right to create the given new object, which is recorded again with the next check: it
+	 * was put into the object it is created in only now.
+	 */
+	void placed(TLObject newObject) {
+		_known.values().forEach(known -> known.remove(newObject));
 	}
 
 	private boolean isKnown(TLObject holder, Object input) {

@@ -191,13 +191,23 @@ public class ReactDeckPaneControl extends ReactControl {
 	@Override
 	protected void onBeforeWrite() {
 		super.onBeforeWrite();
-		if (getState(ACTIVE_CHILD) == null && !_childFactories.isEmpty()) {
-			ReactControl activeChild = getOrCreateChild(_activeIndex);
-			putState(ACTIVE_CHILD, activeChild);
-			if (isAttached()) {
-				activeChild.attach();
-			}
+		createDisplayedContent();
+	}
+
+	/**
+	 * Creates the active card.
+	 */
+	@Override
+	public boolean createDisplayedContent() {
+		if (getState(ACTIVE_CHILD) != null || _childFactories.isEmpty()) {
+			return false;
 		}
+		ReactControl activeChild = getOrCreateChild(_activeIndex);
+		putState(ACTIVE_CHILD, activeChild);
+		if (isAttached()) {
+			activeChild.attach();
+		}
+		return true;
 	}
 
 	/**

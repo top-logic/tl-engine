@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<model xmlns="http://www.top-logic.com/ns/dynamic-types/6.0">
+	<modules>
+		<module name="TestViewTreeHolders">
+			<types>
+				<!-- An object that knows its holders, so that the children of an object are known from their side only. -->
+				<class name="Part">
+					<annotations>
+						<table name="GenericObject"/>
+					</annotations>
+					<generalizations>
+						<generalization type="tl.model:TLObject"/>
+					</generalizations>
+					<attributes>
+						<property name="name"
+							type="tl.core:String"
+						/>
+						<reference name="usedIn"
+							multiple="true"
+							ordered="true"
+							type="Part"
+						/>
+						<reference name="parts"
+							inverse-reference="usedIn"
+							kind="backwards"
+							multiple="true"
+							type="Part"
+						/>
+					</attributes>
+				</class>
+			</types>
+		</module>
+	</modules>
+</model>

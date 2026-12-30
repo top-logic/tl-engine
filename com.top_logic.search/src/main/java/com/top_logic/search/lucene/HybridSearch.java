@@ -261,6 +261,12 @@ public final class HybridSearch {
 	 * </p>
 	 *
 	 * <p>
+	 * A single letter that an apostrophe {@link QueryText.Word#splitOff() splits off} a longer part of a
+	 * word raises the rank of a chunk, but does not find one, unless the text has nothing else to
+	 * search: "O'Neill" finds "Neill", but not "O'Brien".
+	 * </p>
+	 *
+	 * <p>
 	 * The query does not require a phrase: which objects hold every phrase decide
 	 * {@link #phraseClauses(Analyzer, String)} and {@link AllWords}.
 	 * </p>
@@ -278,13 +284,27 @@ public final class HybridSearch {
 	 */
 	public static Query words(Analyzer analyzer, String text, boolean exact, WordWeights weights,
 			Languages languages, Query textOnly) {
-		List<Query> clauses = wordClauses(analyzer, text, exact, weights, languages, textOnly);
+		List<Clause> clauses = clauses(analyzer, text, exact, weights, languages, textOnly);
 		if (clauses.isEmpty()) {
 			return null;
 		}
+		List<Query> finding = clauses.stream().filter(clause -> !clause.splitOff()).map(Clause::query).toList();
+		if (finding.isEmpty() || finding.size() == clauses.size()) {
+			return anyOf(clauses.stream().map(Clause::query).toList());
+		}
+		BooleanQuery.Builder result = new BooleanQuery.Builder().add(anyOf(finding), Occur.MUST);
+		for (Clause clause : clauses) {
+			if (clause.splitOff()) {
+				result.add(clause.query(), Occur.SHOULD);
+			}
+		}
+		return result.build();
+	}
+
+	private static Query anyOf(List<Query> queries) {
 		BooleanQuery.Builder result = new BooleanQuery.Builder();
-		for (Query clause : clauses) {
-			result.add(clause, Occur.SHOULD);
+		for (Query query : queries) {
+			result.add(query, Occur.SHOULD);
 		}
 		return result.build();
 	}
@@ -326,7 +346,22 @@ public final class HybridSearch {
 	 */
 	public static List<Query> wordClauses(Analyzer analyzer, String text, boolean exact, WordWeights weights,
 			Languages languages, Query textOnly) {
-		List<Query> result = new ArrayList<>();
+		return clauses(analyzer, text, exact, weights, languages, textOnly).stream().map(Clause::query).toList();
+	}
+
+	/**
+	 * The query for a word or a phrase.
+	 *
+	 * @param splitOff
+	 *        See {@link QueryText.Word#splitOff()}.
+	 */
+	private record Clause(Query query, boolean splitOff) {
+		// A plain carrier.
+	}
+
+	private static List<Clause> clauses(Analyzer analyzer, String text, boolean exact, WordWeights weights,
+			Languages languages, Query textOnly) {
+		List<Clause> result = new ArrayList<>();
 		if (text == null) {
 			return result;
 		}
@@ -357,10 +392,12 @@ public final class HybridSearch {
 				}
 			}
 			if (!perField.isEmpty()) {
-				result.add(new DisjunctionMaxQuery(perField, LANGUAGE_TIE_BREAKER));
+				result.add(new Clause(new DisjunctionMaxQuery(perField, LANGUAGE_TIE_BREAKER), word.splitOff()));
 			}
 		}
-		result.addAll(phraseClauses(builder, query));
+		for (Query phrase : phraseClauses(builder, query)) {
+			result.add(new Clause(phrase, false));
+		}
 		return result;
 	}
 
@@ -476,7 +513,8 @@ public final class HybridSearch {
 
 	/**
 	 * The word query for "objects like these texts": the most characteristic terms of the texts, by
-	 * Lucene's {@link MoreLikeThis}, on both language fields.
+	 * Lucene's {@link MoreLikeThis}, on both language fields. A single letter that an apostrophe splits
+	 * off a longer part of a word is not characteristic.
 	 *
 	 * @return The query, or <code>null</code> when the texts have no characteristic term.
 	 */
@@ -494,7 +532,7 @@ public final class HybridSearch {
 			mlt.setFieldNames(new String[] { field });
 			StringReader[] readers = new StringReader[texts.size()];
 			for (int i = 0; i < readers.length; i++) {
-				readers[i] = new StringReader(texts.get(i));
+				readers[i] = new StringReader(Apostrophes.withoutSplitOffLetters(texts.get(i)));
 			}
 			Query query = mlt.like(field, readers);
 			if (query instanceof BooleanQuery bool && bool.clauses().isEmpty()) {

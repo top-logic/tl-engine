@@ -92,11 +92,12 @@ die Zeilen oben. Ziehen und Ablegen zeichnet `drag.css` (`drag.contract.md`), de
 |---|---|
 | `aria-selected` | an jedem Knoten, der sich auswählen lässt: `"true"` ausgewählt, sonst `"false"`; an einem gesperrten Knoten (`locked`) fehlt es, das heißt für Hilfstechnik: nicht auswählbar |
 | `aria-expanded` | an aufklappbaren Knoten und ihrem `tl-toggle` |
-| `aria-busy` | am Knoten, dessen Kinder kommen |
+| `aria-busy` | am Knoten, dessen Kinder kommen; am Baum, solange abgelegte Dateien hochgeladen werden |
 | `data-tl-state~="cursor"` | am Cursorknoten (genau einer, die Id aus `aria-activedescendant`) |
 | `data-tl-state~="locked"` | an einem Knoten, der sich nicht auswählen lässt: gezeigt behält er seine Fläche, der Zeiger bleibt der gewöhnliche (`cursor: default`; ist er ziehbar, der Griff) |
 | `data-tl-state~="menu-target"` | am Knoten, an dem ein umgebendes Kontextmenü offen ist (`menu.contract.md`) |
 | `data-tl-state~="dragging"`, `"drop-before"`, `"drop-after"`, `"drop-onto"` | am Knoten (`drag.contract.md`) |
+| `data-tl-state~="drop-possible"` | am Baum, solange Dateien über das Fenster gezogen werden und er welche annimmt (`drag.contract.md`) |
 | `draggable="true"` | an ziehbaren Knoten |
 | `hidden` | an jedem Element, das gerade nicht steht |
 

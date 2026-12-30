@@ -175,7 +175,8 @@ export function useItems(state: Record<string, unknown>, wrapper?: ItemWrapper):
   const itemActions = state[STATE_ITEM_ACTIONS] as (ActivationAction | null)[] | undefined;
   const activationButton = state[STATE_ACTIVATION_BUTTON] !== false;
   const activate = React.useCallback(
-    (key: string) => sendCommand(CMD_ACTIVATE_ITEM, { [ARG_ACTIVATE_KEY]: key }),
+    (key: string, action: ActivationAction) =>
+      sendCommand(CMD_ACTIVATE_ITEM, { [ARG_ACTIVATE_KEY]: key }, { fileChooser: action.fileChooser }),
     [sendCommand],
   );
 
@@ -184,7 +185,7 @@ export function useItems(state: Record<string, unknown>, wrapper?: ItemWrapper):
     const content = children.map((child, i) => {
       const key = itemKeys[i];
       const action = key !== undefined ? itemActions[i] : null;
-      const activation = activationProps(action, () => activate(key), 'click');
+      const activation = activationProps(action, () => activate(key, action!), 'click');
       return (
         <div
           key={i}
@@ -193,7 +194,7 @@ export function useItems(state: Record<string, unknown>, wrapper?: ItemWrapper):
           data-tl-state={stateAttr(locked.has(key) && ITEM_LOCKED)}
           style={wrapperStyle(wrapper, i)}
         >
-          {action && <ActivationButton action={action} activate={() => activate(key)} />}
+          {action && <ActivationButton action={action} activate={() => activate(key, action)} />}
           <TLChild control={child} />
         </div>
       );
@@ -222,7 +223,7 @@ export function useItems(state: Record<string, unknown>, wrapper?: ItemWrapper):
     const isLocked = key !== undefined && locked.has(key);
     const action = key !== undefined && itemActions ? itemActions[i] : null;
     // Selectable and activatable: a click selects, a double-click and Enter open the item.
-    const activation = activationProps(action, () => activate(key), 'double');
+    const activation = activationProps(action, () => activate(key, action!), 'double');
     const check = isSelected && <span className="tl-item__check" aria-hidden="true" />;
     return (
       <div
@@ -236,7 +237,7 @@ export function useItems(state: Record<string, unknown>, wrapper?: ItemWrapper):
         <TLChild control={child} />
         {action && activationButton
           // The check stands beside the open button in the corner they share.
-          ? <ActivationOpenButton action={action} activate={() => activate(key)}>{check}</ActivationOpenButton>
+          ? <ActivationOpenButton action={action} activate={() => activate(key, action)}>{check}</ActivationOpenButton>
           : check}
       </div>
     );

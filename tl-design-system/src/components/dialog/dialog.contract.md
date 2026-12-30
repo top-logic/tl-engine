@@ -65,6 +65,7 @@ Zwei Controls, ein Baustein: `TLDialog` (`ReactDialogControl`) rendert den Scrim
 | `data-tl-state~="entering"` / `~="exiting"` | am Scrim, während er kommt bzw. als Kopie geht |
 | `data-tl-state~="maximized"` | an der Fläche, maximiert; bei kompakter Darstellung immer |
 | `data-tl-state~="movable"` | an der Fläche, die sich am Kopf ziehen lässt; nur dann zeigt der Kopf den Greif-Cursor |
+| `data-tl-state~="drop-possible"`, `~="drop-onto"`, `~="drop-refused"` | an der Fläche: Ziel für Dateien von außerhalb des Browsers (`drag.contract.md`); dazu `aria-busy="true"`, solange abgelegte Dateien hochgeladen werden |
 | `tl-dialog__body`, `tl-button-bar` | Körper; Fuß als direktes Kind der Fläche (ohne Knopf verborgen, Vertrag `button-bar`) |
 | `tl-dialog__resize` + `data-tl-edge` | Griff je Kante und Ecke: `n`, `ne`, `e`, `se`, `s`, `sw`, `w`, `nw` |
 

@@ -16,6 +16,7 @@ import com.top_logic.layout.react.control.button.ButtonAppearance;
 import com.top_logic.layout.react.control.button.ButtonDisplayMode;
 import com.top_logic.layout.react.control.button.ButtonSize;
 import com.top_logic.layout.react.control.button.ReactButtonControl;
+import com.top_logic.layout.react.control.upload.FileChooserDisplay;
 import com.top_logic.layout.react.control.table.CellControlFactory;
 import com.top_logic.layout.view.command.ViewCommandModel;
 import com.top_logic.table.CellContent;
@@ -187,6 +188,7 @@ public class RowCommandColumn {
 		button.setAppearance(ButtonAppearance.GHOST);
 		button.setSize(ButtonSize.SMALL);
 		button.setDisabled(!state.isExecutable());
+		button.setFileChooser(FileChooserDisplay.of(model));
 		return button;
 	}
 

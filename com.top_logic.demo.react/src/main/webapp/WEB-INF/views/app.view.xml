@@ -109,10 +109,15 @@
 							<de>Schlagwörter</de>
 						</label>
 					</nav-item>
+					<!--
+						The page of the administration, opened to every user: the members of the "user"
+						group are granted Read on tl.units only, so they see the currencies, but are
+						offered no editing, creating and deleting. An administrator maintains them.
+					-->
 					<nav-item id="currencies"
 						icon="css:bi bi-currency-exchange"
 					>
-						<view-ref view="currencies.view.xml"/>
+						<view-ref view="admin/system/currencies.view.xml"/>
 						<label>
 							<en>Currencies</en>
 							<de>Währungen</de>
@@ -167,6 +172,15 @@
 						<label>
 							<en>Table columns</en>
 							<de>Tabellenspalten</de>
+						</label>
+					</nav-item>
+					<nav-item id="parts-table"
+						icon="css:bi bi-hdd-rack"
+					>
+						<view-ref view="demo/parts-table-demo.view.xml"/>
+						<label>
+							<en>Table of parts</en>
+							<de>Tabelle der Teile</de>
 						</label>
 					</nav-item>
 					<nav-item id="tree-demo"
@@ -655,6 +669,15 @@
 						<label>
 							<en>Drag and drop</en>
 							<de>Drag and Drop</de>
+						</label>
+					</nav-item>
+					<nav-item id="file-drop-demo"
+						icon="css:bi bi-file-earmark-arrow-up"
+					>
+						<view-ref view="demo/file-drop-demo.view.xml"/>
+						<label>
+							<en>File drop</en>
+							<de>Dateien ablegen</de>
 						</label>
 					</nav-item>
 					<nav-item id="temperature-demo"

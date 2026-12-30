@@ -293,7 +293,7 @@ describe('the file chips (TLFileChips) as a drop zone', () => {
     const uploads = recordUploads();
 
     fireEvent.dragOver(group());
-    fireEvent.drop(group(), { dataTransfer: { files: twoFiles() } });
+    fireEvent.drop(group(), { dataTransfer: { types: ['Files'], files: twoFiles() } });
     await settle();
 
     expect(group().hasAttribute('data-tl-state')).toBe(false);
@@ -307,14 +307,14 @@ describe('the file chips (TLFileChips) as a drop zone', () => {
     const pending = pendingAnswer();
     const uploads = recordUploads(pending.answer);
 
-    fireEvent.drop(group(), { dataTransfer: { files: [new File(['c'], 'erste.txt')] } });
+    fireEvent.drop(group(), { dataTransfer: { types: ['Files'], files: [new File(['c'], 'erste.txt')] } });
     await settle();
     expect(uploads).toHaveLength(1);
     const add = screen.getByRole('button', { name: LABEL_UPLOADING });
     expect(add.getAttribute('aria-busy')).toBe('true');
 
     fireEvent.dragOver(group());
-    fireEvent.drop(group(), { dataTransfer: { files: twoFiles() } });
+    fireEvent.drop(group(), { dataTransfer: { types: ['Files'], files: twoFiles() } });
     await settle();
 
     expect(uploads).toHaveLength(1);
@@ -332,7 +332,7 @@ describe('the file chips (TLFileChips) as a drop zone', () => {
 
     fireEvent.dragOver(group());
     expect(group().hasAttribute('data-tl-state')).toBe(false);
-    fireEvent.drop(group(), { dataTransfer: { files: twoFiles() } });
+    fireEvent.drop(group(), { dataTransfer: { types: ['Files'], files: twoFiles() } });
     await settle();
 
     expect(uploads).toHaveLength(0);

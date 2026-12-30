@@ -5,25 +5,35 @@
  */
 package test.com.top_logic.layout.react.control.sidebar;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+import junit.framework.Test;
 import junit.framework.TestCase;
+import junit.framework.TestSuite;
+
+import test.com.top_logic.basic.ModuleTestSetup;
+import test.com.top_logic.basic.module.ServiceTestSetup;
 
 import com.top_logic.basic.json.JSON;
+import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.ReactContext;
+import com.top_logic.layout.react.control.layout.ReactStackControl;
 import com.top_logic.layout.react.control.sidebar.GroupItem;
+import com.top_logic.layout.react.control.sidebar.NavigationItem;
 import com.top_logic.layout.react.control.sidebar.ReactSidebarControl;
 import com.top_logic.layout.react.control.sidebar.SectionItem;
 import com.top_logic.layout.react.control.sidebar.SidebarItem;
 import com.top_logic.layout.react.control.sidebar.ToggleGroupArguments;
+import com.top_logic.layout.react.routing.RouteManager;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 
 /**
  * Tests that a {@link ReactSidebarControl} restores the expansion state of its groups at every
- * depth.
+ * depth, and expands the groups around an item that is selected.
  *
  * <p>
  * A group may hold a group of its own, and the user collapses and expands the inner ones just as
@@ -51,11 +61,18 @@ public class TestSidebarGroupState extends TestCase {
 
 	private static final String INNER = "inner";
 
+	private static final String INNER_ITEM = "inner-item";
+
+	private static final String TOP_ITEM = "top-item";
+
 	private static final String SIBLING = "sibling";
 
 	private static final String SECTION = "section";
 
 	private static final String SECTIONED = "sectioned";
+
+	/** The choices handed over for storing, as {@code group=expanded}. */
+	private final List<String> _stored = new ArrayList<>();
 
 	/** A group nested in a group starts out in the state that was persisted for it. */
 	public void testANestedGroupIsRestored() {
@@ -88,6 +105,100 @@ public class TestSidebarGroupState extends TestCase {
 			+ "reports it as expanded again.", Boolean.FALSE, expanded(sidebar, OUTER, INNER));
 		assertEquals("Only the group the user toggled changes.",
 			Boolean.TRUE, expanded(sidebar, OUTER, SIBLING));
+	}
+
+	/**
+	 * What the user chose is part of the state a reload of the page is written from, whether or not
+	 * anything else changes in the sidebar.
+	 */
+	public void testAReloadKeepsTheGroupState() {
+		ReactSidebarControl sidebar = sidebar(Map.of());
+
+		toggle(sidebar, INNER, false);
+		assertEquals(Boolean.FALSE, expanded(sidebar, OUTER, INNER));
+
+		toggle(sidebar, INNER, true);
+		assertEquals(Boolean.TRUE, expanded(sidebar, OUTER, INNER));
+	}
+
+	/**
+	 * An item an address selects is visible: all groups around it are expanded, and no other one. This
+	 * is no choice of the user, so it is not stored.
+	 */
+	public void testAnAddressExpandsTheGroupsOfItsItem() {
+		ReactSidebarControl sidebar =
+			sidebar(Map.of(OUTER, Boolean.FALSE, INNER, Boolean.FALSE, SIBLING, Boolean.FALSE));
+
+		open(sidebar, INNER_ITEM);
+
+		assertEquals(INNER_ITEM, sidebar.getActiveItemId());
+		assertEquals(Boolean.TRUE, expanded(sidebar, OUTER));
+		assertEquals(Boolean.TRUE, expanded(sidebar, OUTER, INNER));
+		assertEquals(Boolean.FALSE, expanded(sidebar, OUTER, SIBLING));
+		assertEquals("Only a choice of the user is stored.", List.of(), _stored);
+	}
+
+	/**
+	 * An address naming the item the sidebar starts with makes it visible as well when the sidebar is
+	 * displayed first.
+	 */
+	public void testAnAddressExpandsTheGroupsOfTheStartItem() {
+		ReactSidebarControl sidebar = sidebar(Map.of(OUTER, Boolean.FALSE), INNER_ITEM);
+
+		open(sidebar, INNER_ITEM);
+
+		assertEquals(Boolean.TRUE, expanded(sidebar, OUTER));
+	}
+
+	/** Without an address, the group of the start item stays as the user left it. */
+	public void testTheStartItemKeepsTheStoredState() {
+		ReactSidebarControl sidebar = sidebar(Map.of(OUTER, Boolean.FALSE), INNER_ITEM);
+
+		open(sidebar, "");
+
+		assertEquals(Boolean.FALSE, expanded(sidebar, OUTER));
+	}
+
+	/**
+	 * A group the user collapses around the current item stays collapsed over a reload, and is expanded
+	 * again when an address leads back to the item from another one.
+	 */
+	public void testACollapsedGroupOfTheCurrentItem() {
+		ReactSidebarControl sidebar = sidebar(Map.of());
+		open(sidebar, INNER_ITEM);
+		toggle(sidebar, OUTER, false);
+
+		sidebar.detach();
+		open(sidebar, INNER_ITEM);
+		assertEquals("The reload changes the choice of the user.", Boolean.FALSE, expanded(sidebar, OUTER));
+
+		navigate(sidebar, TOP_ITEM);
+		assertEquals(Boolean.FALSE, expanded(sidebar, OUTER));
+		navigate(sidebar, INNER_ITEM);
+		assertEquals(Boolean.TRUE, expanded(sidebar, OUTER));
+		assertEquals(List.of(OUTER + "=false"), _stored);
+	}
+
+	/** Loads a page with the given URL. */
+	private static void open(ReactSidebarControl sidebar, String url) {
+		RouteManager routes = sidebar.getReactContext().getRouteManager();
+		routes.adoptUrl(url);
+		sidebar.attach();
+		routes.resolvePending();
+		sidebar.createDisplayedContent();
+		routes.finishAdoption();
+	}
+
+	/** Moves to the given URL in the browser history. */
+	private static void navigate(ReactSidebarControl sidebar, String url) {
+		RouteManager routes = sidebar.getReactContext().getRouteManager();
+		routes.navigateToRoute(url);
+		routes.finishAdoption();
+	}
+
+	private static void toggle(ReactSidebarControl sidebar, String group, boolean expanded) {
+		sidebar.executeCommand(ReactSidebarControl.TOGGLE_GROUP_COMMAND,
+			Map.of(ToggleGroupArguments.ITEM_ID, group, ToggleGroupArguments.EXPANDED, Boolean.valueOf(expanded)));
 	}
 
 	/** A group within a section starts out in the state that was persisted for it. */
@@ -139,17 +250,40 @@ public class TestSidebarGroupState extends TestCase {
 	 * @param initialGroupStates
 	 *        The expansion states persisted for an earlier visit.
 	 */
-	private static ReactSidebarControl sidebar(Map<String, Boolean> initialGroupStates) {
+	private ReactSidebarControl sidebar(Map<String, Boolean> initialGroupStates) {
+		return sidebar(initialGroupStates, TOP_ITEM);
+	}
+
+	private ReactSidebarControl sidebar(Map<String, Boolean> initialGroupStates, String startItem) {
 		ReactContext context =
 			new DefaultReactContext("", "test", new SSEUpdateQueue(), new ReactWindowRegistry("test"));
-		GroupItem inner = new GroupItem(INNER, "Inner", null, List.of(), true);
+		GroupItem inner = new GroupItem(INNER, "Inner", null, List.of(item(context, INNER_ITEM)), true);
 		GroupItem sibling = new GroupItem(SIBLING, "Sibling", null, List.of(), true);
 		GroupItem sectioned = new GroupItem(SECTIONED, "Sectioned", null, List.of(), true);
 		List<SidebarItem> items = List.of(
+			item(context, TOP_ITEM),
 			new GroupItem(OUTER, "Outer", null, List.of(inner, sibling), true),
 			new SectionItem(SECTION, null, null, List.of(sectioned)));
-		return new ReactSidebarControl(context, items, null, false, initialGroupStates,
-			null, null, null, null, null, null);
+		return new ReactSidebarControl(context, items, startItem, false, initialGroupStates,
+			null, (group, expanded) -> _stored.add(group + "=" + expanded), null, null, null, null);
+	}
+
+	private static NavigationItem item(ReactContext context, String id) {
+		return new NavigationItem(id, id, null, () -> new ReactStackControl(context, List.of())).withRoute(id);
+	}
+
+	/**
+	 * The suite of tests.
+	 *
+	 * <p>
+	 * The page title is resolved by {@link com.top_logic.util.Resources}, which the services of the
+	 * test setup provide.
+	 * </p>
+	 */
+	public static Test suite() {
+		return ModuleTestSetup.setupModule(
+			ServiceTestSetup.createSetup(new TestSuite(TestSidebarGroupState.class),
+				ResourcesModule.Module.INSTANCE));
 	}
 
 }

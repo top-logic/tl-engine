@@ -498,15 +498,18 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 	public void checkApplyState() {
 		if (_overlay != null) {
 			// The store deletes each part taken out of a composition, see BufferSave.
-			BufferSave.checkApply(List.of(_overlay));
+			_form.editedBuffers().checkApply(List.of(_overlay));
 		}
 	}
 
 	@Override
 	public void announceBuffers(BufferSave save) {
-		if (_overlay != null && _overlay.isDirty() && !_base.tTransient()) {
-			save.add(List.of(_overlay), null, null);
-		}
+		save.add(storedBuffers(), null, null);
+	}
+
+	@Override
+	public List<TLObjectOverlay> storedBuffers() {
+		return _overlay != null && _overlay.isDirty() && !_base.tTransient() ? List.of(_overlay) : List.of();
 	}
 
 	@Override

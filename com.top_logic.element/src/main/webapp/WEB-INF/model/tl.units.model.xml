@@ -46,6 +46,17 @@
 				<table name="Currency"/>
 			</annotations>
 			<attributes>
+				<property name="name"
+					mandatory="true"
+					override="true"
+					type="tl.core:String"
+				>
+					<annotations>
+						<constraints>
+							<unique/>
+						</constraints>
+					</annotations>
+				</property>
 				<reference name="baseUnit"
 					kind="forwards"
 					navigate="true"
@@ -61,10 +72,14 @@
 					</annotations>
 				</reference>
 				<property name="factor"
+					mandatory="true"
 					type="tl.core:Double"
 				>
 					<annotations>
 						<delete-protected/>
+						<constraints>
+							<greater-than bound="0.0"/>
+						</constraints>
 					</annotations>
 				</property>
 				<property name="format"
@@ -75,6 +90,9 @@
 						<default-value>
 							<string value="###,###,###,##0.00"/>
 						</default-value>
+						<constraints>
+							<number-pattern/>
+						</constraints>
 					</annotations>
 				</property>
 				<property name="sortOrder"

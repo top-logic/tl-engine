@@ -6,7 +6,7 @@
  * dividers and headings appear follows from the sections that currently show something.
  */
 
-import type { BadgeJson } from 'tl-react-bridge';
+import type { BadgeJson, FileChooserJson } from 'tl-react-bridge';
 
 export interface SidebarItemBase {
   id: string;
@@ -29,6 +29,8 @@ export interface CommandItemInfo extends SidebarItemBase {
   disabled?: boolean;
   /** Explaining text, the reason for the disabling where a rule gave one. */
   tooltip?: string;
+  /** The file chooser choosing the item opens, for a command that uploads files. */
+  fileChooser?: Partial<FileChooserJson>;
 }
 
 export interface GroupItemInfo extends SidebarItemBase {
@@ -49,6 +51,30 @@ export type SidebarItemData =
 /** The items the given item holds: those of a group or a section, none for any other item. */
 export function childrenOf(item: SidebarItemData): SidebarItemData[] {
   return item.type === 'group' || item.type === 'section' ? item.children : [];
+}
+
+/** The expansion state of every group in the given items, at any depth, by the ID of the group. */
+export function groupExpansion(items: SidebarItemData[]): Map<string, boolean> {
+  const result = new Map<string, boolean>();
+  const collect = (list: SidebarItemData[]) => {
+    for (const item of list) {
+      if (item.type === 'group') {
+        result.set(item.id, item.expanded);
+      }
+      collect(childrenOf(item));
+    }
+  };
+  collect(items);
+  return result;
+}
+
+/** The command item with the given ID, wherever it stands in the given items. */
+export function findCommandItem(items: SidebarItemData[], id: string): CommandItemInfo | undefined {
+  for (const item of items) {
+    const found = item.type === 'command' && item.id === id ? item : findCommandItem(childrenOf(item), id);
+    if (found) return found;
+  }
+  return undefined;
 }
 
 /**

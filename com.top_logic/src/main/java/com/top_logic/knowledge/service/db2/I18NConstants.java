@@ -24,6 +24,16 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey2 DELETE_FAILED_REFERER_HAS_VETO__ITEMS_REFERERS;
 
 	/**
+	 * @en "{0}" cannot be deleted, because it is used by the following objects: {1}
+	 */
+	public static ResKey2 DELETE_FAILED_REFERER_HAS_VETO__ITEM_REFERERS;
+
+	/**
+	 * @en "{0}" cannot be deleted, because it is used by "{1}".
+	 */
+	public static ResKey2 DELETE_FAILED_REFERER_HAS_VETO__ITEM_REFERER;
+
+	/**
 	 * @en Nested transaction {1} rolled back: {2}
 	 */
 	public static ResKey2 NESTED_TRANSACTION_ROLLED_BACK__COMMIT_REASON;

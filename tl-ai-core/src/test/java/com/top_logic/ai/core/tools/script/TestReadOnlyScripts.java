@@ -5,6 +5,11 @@
  */
 package com.top_logic.ai.core.tools.script;
 
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.function.Supplier;
+
 import junit.framework.Test;
 import junit.framework.TestSuite;
 
@@ -12,10 +17,22 @@ import test.com.top_logic.PersonManagerSetup;
 import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
+import com.top_logic.ai.core.agent.ScriptLimitScope;
 import com.top_logic.ai.core.agent.ToolContext;
 import com.top_logic.ai.core.agent.TransactionScope;
+import com.top_logic.ai.core.message.ToolCall;
+import com.top_logic.ai.core.message.ToolResultMessage;
+import com.top_logic.ai.core.message.ToolState;
+import com.top_logic.ai.core.tools.ToolCatalog;
 import com.top_logic.ai.core.tools.present.PresentTool;
 import com.top_logic.ai.core.tools.present.Presentation;
+import com.top_logic.ai.tool.api.Tool;
+import com.top_logic.ai.tool.api.ToolExecutionContext;
+import com.top_logic.ai.tool.api.ToolMode;
+import com.top_logic.ai.tool.api.ToolResult;
+import com.top_logic.ai.tool.api.ToolSchema;
+import com.top_logic.basic.ExceptionUtil;
+import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.util.model.ModelService;
 
 /**
@@ -52,6 +69,111 @@ public class TestReadOnlyScripts extends BasicTestCase {
 		assertContains(QueryLanguage.READING, uncompiled);
 		assertTrue(failed, failed.startsWith("Error: "));
 		assertContains(QueryLanguage.READING, failed);
+	}
+
+	/**
+	 * A script that cannot be read is answered with the place of the error, counted in the script as
+	 * the model sent it, with its leading white space.
+	 */
+	public void testAnUnreadableQueryNamesThePlace() {
+		String query = "\n all(`tl.ai.core:Agent`).size())";
+		String queried = new QueryTool().query(query, ToolContext.EMPTY);
+		String presented = new TestPresentTool().present(query, null, null, null, null, null, null, null,
+			ToolContext.unrestricted());
+		String children = new TestPresentTool().present(
+			"list(new(`tl.ai.core:Agent`, transient: true))", null, null, null, "\n x -> [])", null, null, null,
+			ToolContext.unrestricted());
+
+		assertContains("line 2 column 32: The closing bracket", queried);
+		assertContains("line 2 column 32: The closing bracket", presented);
+		assertContains("line 2 column 9: The closing bracket", children);
+	}
+
+	/**
+	 * A script that names an unknown type or function, or fails while it runs, is answered in English
+	 * also to a German user, as is the failure of the tool that ran it: the answer of a tool is an
+	 * English text.
+	 */
+	public void testFailuresAreAnsweredInEnglish() {
+		for (String script : List.of("all(`no.such.module:Type`)", "noSuchFunction(1)", "today().withDayAdded(30)")) {
+			String german = inLocale(Locale.GERMAN, () -> new QueryTool().query(script, ToolContext.EMPTY));
+			String english = inLocale(Locale.ENGLISH, () -> new QueryTool().query(script, ToolContext.EMPTY));
+			assertEquals(english, german);
+
+			RuntimeException failure = failure(script);
+			String user = inLocale(Locale.GERMAN, () -> ExceptionUtil.reason(failure));
+			assertFalse("A user reads the own language: " + user, english.contains(user));
+
+			ToolCatalog catalog = new ToolCatalog();
+			catalog.register(failingTool(failure));
+			ToolResultMessage result = inLocale(Locale.GERMAN,
+				() -> catalog.execute(new ToolCall("1", "failing", "{}"), ToolContext.EMPTY));
+			assertContains(TLScriptExecutor.messageOf(failure), ((ToolState.Failed) result.state()).error());
+		}
+	}
+
+	/** A script may fail with a message of its own that has no English text. */
+	public void testMessageWithoutEnglishTextIsKept() {
+		assertEquals("Nur deutsch", TLScriptExecutor.messageOf(failure("throw(#('Nur deutsch'@de))")));
+	}
+
+	private static RuntimeException failure(String script) {
+		try {
+			TLScriptExecutor.evaluate(TLScriptExecutor.compileReadOnly(script));
+		} catch (RuntimeException ex) {
+			return ex;
+		}
+		throw new AssertionError("Must fail: " + script);
+	}
+
+	private static Tool failingTool(RuntimeException failure) {
+		return new Tool() {
+			@Override
+			public String name() {
+				return "failing";
+			}
+
+			@Override
+			public String description() {
+				return "Fails";
+			}
+
+			@Override
+			public ToolSchema schema() {
+				return new ToolSchema(name(), description(), "{}");
+			}
+
+			@Override
+			public ToolMode mode() {
+				return ToolMode.READ;
+			}
+
+			@Override
+			public ToolResult execute(Map<String, Object> args, ToolExecutionContext context) {
+				throw failure;
+			}
+		};
+	}
+
+	private static <T> T inLocale(Locale locale, Supplier<T> action) {
+		ThreadContext context = ThreadContext.getThreadContext();
+		Locale before = context.getCurrentLocale();
+		context.setCurrentLocale(locale);
+		try {
+			return action.get();
+		} finally {
+			context.setCurrentLocale(before);
+		}
+	}
+
+	/** A query whose result is above the limit for collections fails with a message naming the limit. */
+	public void testAQueryOverTheLimitFails() {
+		String answer;
+		try (ScriptLimitScope limits = ScriptLimitScope.open(null, new ScriptLimitScope.Limits(null, 10, 0, 0))) {
+			answer = new QueryTool().query("list(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11)", ToolContext.EMPTY);
+		}
+		assertTrue(answer, answer.startsWith("Error: "));
+		assertContains("exceeds the limit of 10 elements", answer);
 	}
 
 	/** A query refused for changing data is told where changes go, and given no cheat sheet. */

@@ -18,6 +18,7 @@ Bild passen will, liest die Tokens.
 | `dropAcceptsAny`, `dropAccepts` | boolean, Liste | welche Nutzlast eine Zelle annimmt |
 | `reorder` | boolean | Karten lassen sich in ihrer Zelle umordnen (Ablegen vor oder hinter einer Karte) |
 | `dropVerdicts` | Objekt | Antwort des Servers je Probe: angenommen oder abgelehnt mit Grund (`tl-drop-hint`) |
+| `fileDrops`, `fileDropVerdicts` | Liste, Objekt | was eine Zelle an Dateien von außerhalb des Browsers annimmt, und die Antwort des Servers je Probe |
 
 ## Aktionen
 
@@ -25,6 +26,7 @@ Bild passen will, liest die Tokens.
 |---|---|
 | `selectCard` | Klick auf eine Karte (`toggle` mit Strg/Cmd, `range` mit Umschalt), Enter oder Leertaste auf der fokussierten Karte, langes Drücken (Touch, mehrfach wählbar); nicht an einer gesperrten Karte |
 | `dropProbe` | Ziehen über einer Zelle: fragt, ob dort abgelegt werden darf (`targetKey` ist die Karte oder die Zelle, ohne Zeilen die Spalte) |
+| `fileDropProbe` | Ziehen von Dateien über einer Zelle: fragt, ob sie dort abgelegt werden dürfen; das Ablegen lädt sie hoch |
 | `drop` | Ablegen mit dem Zeiger; Alt+Pfeil auf der fokussierten Karte (derselbe Befehl, `selection: false`, die Schlüsselliste wie beim Ziehen) |
 
 ## Tastatur
@@ -93,6 +95,8 @@ Die Schrift setzen die Typo-Klassen im TSX; `data-grid.css` setzt keine.
 | `data-tl-state~="drop-before"`, `~="drop-after"` | an der Karte, vor bzw. hinter der abgelegt wird (Einfügelinie) |
 | `data-tl-state~="drop-onto"` | an der Zelle (ohne Zeilen der Spalte) unter dem Ziehen, solange sie annimmt (Hendrik 19.10., wie zuvor); landet die Karte neben einer anderen, trägt diese zusätzlich die Einfügelinie |
 | `data-tl-state~="drop-refused"` | an der Zelle, die ablehnt; dazu `tl-drop-hint` mit dem Grund |
+| `data-tl-state~="drop-possible"` | an `tl-data-grid`, solange Dateien über das Fenster gezogen werden und es welche annimmt (`drag.contract.md`) |
+| `aria-busy` | an `tl-data-grid`, solange abgelegte Dateien hochgeladen werden |
 | `hidden` | verbirgt Raster, Spalte, Zeile, Zelle, Kopf oder Liste |
 
 Die Ziehen-Zustände zeichnet allein `drag.css` (`drag.contract.md`). Die Ablageposition rechnet das Raster wie bisher:

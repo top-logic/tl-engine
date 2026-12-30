@@ -42,6 +42,8 @@ import com.top_logic.ai.core.agent.ToolContext;
 import com.top_logic.ai.core.agent.TransactionScope;
 import com.top_logic.ai.core.agent.approval.ApprovalCallback;
 import com.top_logic.ai.core.message.ToolCall;
+import com.top_logic.ai.core.message.ToolResultMessage;
+import com.top_logic.ai.core.message.ToolState;
 import com.top_logic.ai.core.model.Agent;
 import com.top_logic.ai.core.model.TlAiCoreFactory;
 import com.top_logic.ai.core.security.ModelSecurity;
@@ -349,6 +351,44 @@ public class TestChangeDataTool extends BasicTestCase {
 		}
 	}
 
+	/**
+	 * The model reads why the change failed, in English, and that it was rolled back - for a script
+	 * that fails with a translated message or an untranslated one, and for a rule of the
+	 * application.
+	 */
+	public void testTheModelReadsThatAFailedChangeIsRolledBack() {
+		ToolCatalog catalog = new ToolCatalog();
+		catalog.register(_tool);
+		Agent agent = agent("before");
+		String change = resolve(agent) + ".set(" + DESCRIPTION + ", ";
+
+		String translated = failure(catalog, change + "today().withDayAdded(30))");
+		assertContains("The script failed: ", translated);
+		assertContains(ChangeAnswers.ROLLED_BACK, translated);
+
+		String untranslated = failure(catalog, change + "throw('broken'))");
+		assertContains("The script failed: broken", untranslated);
+		assertContains(ChangeAnswers.ROLLED_BACK, untranslated);
+
+		String refused = failure(catalog, resolve(agent) + ".set(`tl.ai.core:Agent#name`, null)");
+		assertEquals(List.of("name"), refusedAttributes(refused));
+		assertContains(ChangeAnswers.ROLLED_BACK, refused);
+	}
+
+	/** What the model reads about a call of the tool that fails, for a German user. */
+	private static String failure(ToolCatalog catalog, String script) {
+		ThreadContext thread = ThreadContext.getThreadContext();
+		Locale before = thread.getCurrentLocale();
+		thread.setCurrentLocale(Locale.GERMAN);
+		try (Transaction turn = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
+			String arguments = ReadFilter.json(Map.of("script", script));
+			ToolResultMessage result = catalog.execute(new ToolCall("1", "changeData", arguments), context());
+			return ((ToolState.Failed) result.state()).error();
+		} finally {
+			thread.setCurrentLocale(before);
+		}
+	}
+
 	/** Making a change costs the right to change data; its dry run does not. */
 	public void testAChangeNeedsTheRightToChangeData() {
 		Agent agent = agent("before");
@@ -375,6 +415,24 @@ public class TestChangeDataTool extends BasicTestCase {
 		String refusal = _tool.refusal("all(`tl.ai.core:NoSuchType`).foreach(x -> $x.delete())", null, context());
 
 		assertContains("does not compile", refusal);
+	}
+
+	/** The answer to a script that cannot be read names the line and the column of the error. */
+	public void testAnUnreadableScriptIsRefusedWithThePlaceOfTheError() {
+		Agent agent = agent("kept");
+
+		String script = set(agent, "x");
+		ToolResult trailing = _tool.changeData("\n" + script + ")", null, context());
+		ToolResult unknown = _tool.changeData("1 +\n  ~2", null, context());
+		ToolResult syntax = _tool.changeData("n -> n.toLowerCase()", null, context());
+
+		assertTrue(trailing.failed());
+		assertContains("line 2 column " + (script.length() + 1) + ": The closing bracket \")\"", trailing.text());
+		assertTrue(unknown.failed());
+		assertContains("line 2 column 3: ", unknown.text());
+		assertTrue(syntax.failed());
+		assertContains("line 1 column 7: ", syntax.text());
+		assertEquals("kept", agent.getDescription());
 	}
 
 	/** The tool writes, needs the script capability, and its dry run is a read. */

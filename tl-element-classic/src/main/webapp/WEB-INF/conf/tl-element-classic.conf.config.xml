@@ -280,15 +280,8 @@
 					<scheme class="com.top_logic.element.layout.scripting.ChildNamingScheme"/>
 					<scheme class="com.top_logic.element.layout.scripting.StructurePathNamingScheme"/>
 					<scheme class="com.top_logic.element.layout.scripting.MetaAttributeNaming"/>
-					<scheme class="com.top_logic.element.layout.scripting.StructuredElementNaming"/>
 					<scheme class="com.top_logic.element.layout.scripting.GridNewObjectNaming"/>
 					<scheme class="com.top_logic.element.layout.scripting.SearchResultNamingScheme"/>
-					<!-- Position the TLObjectByLabelNaming at the beginning
-					     to reduce its priority below that of the IndexedObjectNaming. -->
-					<scheme class="com.top_logic.element.layout.scripting.TLObjectByLabelNaming"
-						priority="fallback"
-						config:position="begin"/>
-
 					<scheme class="com.top_logic.element.layout.grid.GridBusinessObjectNaming" priority="resolve-only"/>
 					<scheme class="com.top_logic.element.meta.form.fieldprovider.CompositionFieldProvider$OpenDetailsCommand$Naming"/>
 				</schemes>

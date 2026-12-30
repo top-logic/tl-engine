@@ -179,6 +179,11 @@ public final class TreeFunctions {
 	 * What holds a business object in the tree, {@code null} without a
 	 * {@link TreeStructureConfig#getParents()} function.
 	 *
+	 * <p>
+	 * The function yields a single object, or a {@link Collection} of all holders of an object
+	 * displayed at several places, see {@link NodeLocator#byParents(Function)}.
+	 * </p>
+	 *
 	 * @param inputChannels
 	 *        The channels whose values the function sees, besides the object.
 	 */
@@ -187,8 +192,8 @@ public final class TreeFunctions {
 			return null;
 		}
 		InputValues inputValues = ChannelInputs.values(_inputs, inputChannels);
-		return businessObject -> singleObject(
-			InputScript.valueOrNone(() -> _parentsExecutor.apply(inputValues, businessObject)));
+		return businessObject -> InputScript
+			.valueOrNone(() -> _parentsExecutor.apply(inputValues, businessObject));
 	}
 
 	/**
@@ -207,17 +212,6 @@ public final class TreeFunctions {
 	 */
 	public static Object businessObject(Object node) {
 		return node instanceof DefaultTreeUINode uiNode ? uiNode.getBusinessObject() : node;
-	}
-
-	/**
-	 * The object a function returning a single object yielded, taking the first element of a
-	 * collection the script produced instead and {@code null} from an empty one.
-	 */
-	private static Object singleObject(Object result) {
-		if (result instanceof Collection<?> collection) {
-			return collection.isEmpty() ? null : collection.iterator().next();
-		}
-		return result;
 	}
 
 	private static Collection<?> toCollection(Object result) {

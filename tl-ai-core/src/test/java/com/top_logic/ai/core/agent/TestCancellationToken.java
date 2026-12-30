@@ -37,6 +37,13 @@ public class TestCancellationToken extends TestCase {
 		}
 	}
 
+	/** A reason does not cancel the token that cannot be cancelled. */
+	public void testUncancellableIgnoresReason() {
+		CancellationToken.UNCANCELLABLE.cancel("reason");
+		assertFalse(CancellationToken.UNCANCELLABLE.isCancelled());
+		CancellationToken.UNCANCELLABLE.checkCancelled();
+	}
+
 	/** A registered listener fires exactly once when the token is later cancelled. */
 	public void testOnCancelListenerFiresOnCancel() {
 		CancellationToken token = new CancellationToken();

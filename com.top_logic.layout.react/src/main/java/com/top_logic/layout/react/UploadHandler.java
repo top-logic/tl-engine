@@ -10,6 +10,7 @@ import java.util.Collection;
 import jakarta.servlet.http.Part;
 
 import com.top_logic.layout.DisplayContext;
+import com.top_logic.layout.react.control.upload.UploadArguments;
 import com.top_logic.layout.react.control.upload.UploadSupport;
 import com.top_logic.layout.react.servlet.ReactServlet;
 
@@ -60,6 +61,42 @@ public interface UploadHandler {
 	 */
 	default long maxUploadSize() {
 		return UploadSupport.maxUploadSize();
+	}
+
+	/**
+	 * The arguments an upload to this control is recorded with, and which the headless interface
+	 * takes for one.
+	 *
+	 * <p>
+	 * A control reading text parts besides the files declares them as properties of a sub-interface.
+	 * Text parts it does not declare are recorded as they are, see
+	 * {@link UploadArguments#getParameters()}.
+	 * </p>
+	 *
+	 * <p>
+	 * Whether a control currently takes uploads from the headless interface, it tells by its
+	 * {@link com.top_logic.layout.react.control.ScriptingControl#scriptingCommandState(String) state}
+	 * of the command {@link UploadArguments#COMMAND_NAME}.
+	 * </p>
+	 */
+	default Class<? extends UploadArguments> uploadArgumentsType() {
+		return UploadArguments.class;
+	}
+
+	/**
+	 * Translates the arguments of an upload that is about to be handled into the form a script
+	 * records them in, which holds in every session.
+	 *
+	 * <p>
+	 * The ids in {@link com.top_logic.layout.react.control.identity.DisplayedObjectId} properties are
+	 * replaced by the recorder and need no translation here.
+	 * </p>
+	 *
+	 * @param arguments
+	 *        The arguments to record, modified in place.
+	 */
+	default void recordUpload(UploadArguments arguments) {
+		// Recorded as transmitted.
 	}
 
 }

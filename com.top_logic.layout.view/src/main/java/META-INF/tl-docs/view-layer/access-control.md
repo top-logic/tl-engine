@@ -384,6 +384,7 @@ operation as command group:
 | `<create>`, `<create-transient>`, `<persist-transient>` | `Create` on the container; with a `reference` also `Write` on the container, as adding the object modifies it |
 | adding a row in a table, or a part to a composition in a form | the same as a `<create>` in the object holding the row or part; nothing for a row of a `<table>` whose `rows` are computed, which has no container |
 | removing a stored row or part that is deleted by the removal | `Delete` on the row or part, as for `<delete-object>` |
+| moving a part from one composition to another in one save | `Write` on both containers; not `Delete` on the part, which is not deleted |
 | editing a value in a form or a row-editing table | `Write` on the object holding the attribute |
 | saving a form or a row of a table | `Write` on every changed stored object, once for all its changed attributes; the creations and deletions as above |
 
@@ -495,7 +496,9 @@ object by themselves; a view configures nothing for it (`ModelAccessPolicy.onAtt
   refusal in its tooltip. A table edits only the cells the user may write.
 - **Saving.** Saving a form checks `Write` for every changed attribute of an existing object before
   anything is written, the right to delete every part taken out of a composition, and the right to
-  create every new object in its context; a refusal rolls the save back (`BufferSave`). A row-editing
+  create every new object in its context; a refusal rolls the save back (`BufferSave`). A part that
+  the same save adds to another composition is moved, not deleted: it needs the right to write the
+  composition it leaves, whether the user took it out there or only added it to the other one. A row-editing
   table checks the same for its changed, added and removed rows (`RowSetEditSession`). For writing,
   creating and deleting, the [approval rules](#approval-rules-commandapprovalservice) are asked as
   well, and their refusal reports the reason of the rule. The values and parts of an object that is

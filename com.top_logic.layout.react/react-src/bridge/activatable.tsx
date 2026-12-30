@@ -3,6 +3,7 @@ import { isInteractiveWithin } from './interactive';
 import { tooltipProps } from './tooltip-host';
 import { usePart } from './parts';
 import { ICON_OPEN } from './icons';
+import type { FileChooserJson } from '../state/control-state';
 
 /**
  * Elements the user opens: a tile of a dashboard with an action, an item of an activatable list.
@@ -39,6 +40,9 @@ export interface ActivationAction {
 
   /** The text explaining the action, for a disabled one why it is refused. */
   tooltip?: string | null;
+
+  /** The file chooser opening the element shows, for a command that uploads files. */
+  fileChooser?: Partial<FileChooserJson>;
 }
 
 /** How an element is opened, see the description of this module. */

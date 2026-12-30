@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<view>
+	<channels>
+		<channel name="note"/>
+	</channels>
+	<param-bindings>
+		<bind
+			channel="note"
+			prefix="note"
+			route-param="note"
+		/>
+	</param-bindings>
+	<stack>
+		<child class="test.com.top_logic.layout.view.routing.TestRouteOrder$Probe"
+			name="note"
+		/>
+	</stack>
+</view>

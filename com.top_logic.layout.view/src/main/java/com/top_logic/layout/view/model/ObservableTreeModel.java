@@ -61,11 +61,12 @@ import com.top_logic.model.listen.ModelScope;
  * <p>
  * An object the tree has no node for is followed only where its type is observed. Such an object
  * that is created or changed is placed through the function saying what holds an object: the child
- * list of the node of what holds it now is reconciled, and the object appears there. Where nothing
- * holds it, or the node of what holds it has no computed children, nothing is done - that child
- * list is computed when somebody opens the node. A deleted object the tree has no node for was in
- * no displayed child list and needs nothing. The tree is never reconciled as a whole in answer to a
- * change, since that computes every open child list of a tree that may be large.
+ * lists of the nodes of everything that holds it now are reconciled, and the object appears at each
+ * of these places. Where nothing holds it, or the node of a holder has no computed children, nothing
+ * is done - that child list is computed when somebody opens the node. A deleted object the tree has
+ * no node for was in no displayed child list and needs nothing. The tree is never reconciled as a
+ * whole in answer to a change, since that computes every open child list of a tree that may be
+ * large.
  * </p>
  *
  * <p>
@@ -257,8 +258,9 @@ public class ObservableTreeModel implements ModelListener, ViewChannel.ChannelLi
 	 * @param builder
 	 *        Computes the children of a node, and creates the nodes of the tree.
 	 * @param parentFunction
-	 *        What holds a business object in the tree, {@code null} where the tree does not say. It
-	 *        is what tells where an object that moved went, see {@link NodeLocator#byParents(Function)},
+	 *        What holds a business object in the tree - a single object or a {@link Collection} of all
+	 *        holders -, {@code null} where the tree does not say. It is what tells where an object
+	 *        that moved went, see {@link NodeLocator#byParents(Function)},
 	 *        and where an object of an observed type the tree has no node for belongs.
 	 * @param observedTypes
 	 *        Types whose created or changed objects are placed through the given parent function
@@ -671,21 +673,20 @@ public class ObservableTreeModel implements ModelListener, ViewChannel.ChannelLi
 	private boolean removeDeleted(ModelChangeEvent event, Set<DefaultTreeUINode> toReconcile) {
 		boolean changed = false;
 		for (TLObject deleted : observedObjects(event.getDeleted())) {
-			DefaultTreeUINode node = TreeNodes.findComputedNode(_treeModel.getRoot(), deleted);
-			if (node == null) {
-				continue;
+			for (DefaultTreeUINode node : TreeNodes.findComputedNodes(_treeModel.getRoot(), deleted)) {
+				DefaultTreeUINode parent = node.getParent();
+				if (parent == null || !TreeNodes.isBelow(parent, _treeModel.getRoot())) {
+					// The root itself is gone, the tree is rebuilt when the input names another root;
+					// or the node hung below another one that was just removed.
+					continue;
+				}
+				int index = parent.getChildren().indexOf(node);
+				if (index >= 0) {
+					parent.removeChild(index);
+					changed = true;
+				}
+				toReconcile.add(parent);
 			}
-			DefaultTreeUINode parent = node.getParent();
-			if (parent == null) {
-				// The root itself is gone. The tree is rebuilt when the input names another root.
-				continue;
-			}
-			int index = parent.getChildren().indexOf(node);
-			if (index >= 0) {
-				parent.removeChild(index);
-				changed = true;
-			}
-			toReconcile.add(parent);
 		}
 		return changed;
 	}
@@ -709,19 +710,21 @@ public class ObservableTreeModel implements ModelListener, ViewChannel.ChannelLi
 				// and nothing can be computed over it any more.
 				continue;
 			}
-			DefaultTreeUINode node = TreeNodes.findComputedNode(_treeModel.getRoot(), updated);
-			if (node == null) {
+			List<DefaultTreeUINode> nodes = TreeNodes.findComputedNodes(_treeModel.getRoot(), updated);
+			if (nodes.isEmpty()) {
 				continue;
 			}
-			_display.invalidateNode(node);
-			toReconcile.add(node);
+			for (DefaultTreeUINode node : nodes) {
+				_display.invalidateNode(node);
+				toReconcile.add(node);
 
-			DefaultTreeUINode parent = node.getParent();
-			if (parent != null) {
-				// The change may have taken the object out of the list it hung in, or moved it
-				// inside that list - the list of the node it hangs in is the only thing that says
-				// so, and nobody reports that node as changed.
-				toReconcile.add(parent);
+				DefaultTreeUINode parent = node.getParent();
+				if (parent != null) {
+					// The change may have taken the object out of the list it hung in, or moved it
+					// inside that list - the list of the node it hangs in is the only thing that says
+					// so, and nobody reports that node as changed.
+					toReconcile.add(parent);
+				}
 			}
 			collectHolder(updated, toReconcile);
 			changed = true;
@@ -747,8 +750,8 @@ public class ObservableTreeModel implements ModelListener, ViewChannel.ChannelLi
 	}
 
 	/**
-	 * Collects the node of what holds the given object now, so that an object that moved or
-	 * appeared is displayed where it belongs.
+	 * Collects the nodes of everything that holds the given object now, so that an object that moved
+	 * or appeared is displayed at each place it belongs to.
 	 */
 	private void collectHolder(TLObject object, Set<DefaultTreeUINode> toReconcile) {
 		if (_parentFunction == null) {
@@ -756,13 +759,8 @@ public class ObservableTreeModel implements ModelListener, ViewChannel.ChannelLi
 			// came from loses it, and the place it went to is computed when somebody opens it.
 			return;
 		}
-		Object parentObject = _parentFunction.apply(object);
-		if (parentObject == null) {
-			return;
-		}
-		DefaultTreeUINode parentNode = TreeNodes.findComputedNode(_treeModel.getRoot(), parentObject);
-		if (parentNode != null) {
-			toReconcile.add(parentNode);
+		for (Object holder : HolderLocator.holders(_parentFunction, object)) {
+			toReconcile.addAll(TreeNodes.findComputedNodes(_treeModel.getRoot(), holder));
 		}
 	}
 
@@ -1003,8 +1001,9 @@ public class ObservableTreeModel implements ModelListener, ViewChannel.ChannelLi
 	 * <p>
 	 * A tree built from another root object opens its nodes down to the
 	 * {@link #withInitialExpansionDepth(int) initial expansion depth}. A tree built from the same
-	 * root object opens the subtrees that were open again, and the nodes of the objects the tree had
-	 * no node for down to the initial expansion depth.
+	 * root object opens the subtrees that were open again, each at its place, see
+	 * {@link TreeExpansion}, and the nodes of the objects the tree had no node for down to the initial
+	 * expansion depth.
 	 * </p>
 	 */
 	private void reEvaluateTree() {
@@ -1015,8 +1014,8 @@ public class ObservableTreeModel implements ModelListener, ViewChannel.ChannelLi
 		DefaultTreeUINode oldRoot = _treeModel.getRoot();
 		Object newRoot = _rootFunction.apply(readChannelValues());
 		boolean rootChanged = !Objects.equals(newRoot, oldRoot.getBusinessObject());
-		Set<Object> expanded = rootChanged ? Set.of() : TreeNodes.collectExpanded(oldRoot);
-		Set<Object> known = rootChanged ? Set.of() : TreeNodes.collectComputedObjects(oldRoot);
+		TreeExpansion expansion = rootChanged ? TreeExpansion.NONE : TreeExpansion.of(oldRoot);
+		Set<Object> known = rootChanged ? new HashSet<>() : TreeNodes.collectComputedObjects(oldRoot);
 
 		_treeModel.removeTreeModelListener(this);
 		deregisterObjectListeners();
@@ -1026,7 +1025,7 @@ public class ObservableTreeModel implements ModelListener, ViewChannel.ChannelLi
 		List<DefaultTreeUINode> opened;
 		boolean before = beginUpdate();
 		try {
-			TreeNodes.restoreExpansion(_treeModel.getRoot(), expanded);
+			expansion.restore(_treeModel.getRoot());
 			opened = TreeNodes.openToDepth(_treeModel.getRoot(), _initialExpansionDepth, known);
 		} finally {
 			endUpdate(before);

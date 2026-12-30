@@ -7,18 +7,23 @@ package com.top_logic.base.locking.token;
 
 import java.util.Collection;
 import java.util.Date;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 import com.top_logic.base.locking.Lock;
 import com.top_logic.base.locking.LockService;
 import com.top_logic.basic.CalledByReflection;
+import com.top_logic.basic.Logger;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.exception.ErrorSeverity;
+import com.top_logic.basic.listener.Registration;
 import com.top_logic.basic.module.ManagedClass;
 import com.top_logic.basic.module.ServiceCategory;
 import com.top_logic.basic.module.TypedRuntimeModule;
 import com.top_logic.basic.module.category.PersistenceCategory;
 import com.top_logic.model.TLObject;
+import com.top_logic.util.TLContext;
 import com.top_logic.util.error.TopLogicException;
 
 /**
@@ -31,6 +36,27 @@ import com.top_logic.util.error.TopLogicException;
 @Label("Token service")
 @ServiceCategory.Of(PersistenceCategory.class)
 public abstract class TokenService extends ManagedClass {
+
+	/**
+	 * Observer of the locks held through a {@link TokenService}.
+	 *
+	 * @see TokenService#addLockListener(LockListener)
+	 */
+	public interface LockListener {
+
+		/**
+		 * Called after {@link Token}s were {@link TokenService#acquire(Date, Collection) acquired} or
+		 * {@link TokenService#release(Collection) released}.
+		 *
+		 * <p>
+		 * The call happens in the thread acquiring or releasing the {@link Token}s, which may belong
+		 * to any session.
+		 * </p>
+		 */
+		void locksChanged();
+	}
+
+	private final List<LockListener> _lockListeners = new CopyOnWriteArrayList<>();
 
 	/**
 	 * Creates a {@link TokenService} from configuration.
@@ -114,6 +140,38 @@ public abstract class TokenService extends ManagedClass {
 	public abstract LockInfo getConflictingLock(Collection<Token> tokens);
 
 	/**
+	 * Observes the {@link Token}s acquired and released through this service on this node.
+	 *
+	 * <p>
+	 * The expiry of a {@link Token} is not reported, and neither are the {@link Token}s acquired and
+	 * released on another node of a cluster.
+	 * </p>
+	 *
+	 * @param listener
+	 *        The listener to inform.
+	 * @return The handle that ends the registration when {@link Registration#dispose() disposed}.
+	 */
+	public final Registration addLockListener(LockListener listener) {
+		_lockListeners.add(listener);
+		return Registration.onDispose(() -> _lockListeners.remove(listener));
+	}
+
+	/**
+	 * Informs the {@link #addLockListener(LockListener) listeners} after {@link Token}s were acquired
+	 * or released. To be called by the implementation outside of its own synchronization.
+	 */
+	protected final void notifyLocksChanged() {
+		for (LockListener listener : _lockListeners) {
+			try {
+				listener.locksChanged();
+			} catch (RuntimeException ex) {
+				// The lock is acquired or released already, whatever an observer makes of it.
+				Logger.error("Failed to inform about changed locks.", ex, TokenService.class);
+			}
+		}
+	}
+
+	/**
 	 * Creates the error that {@link #acquire(Date, Collection)} reports for the given conflict.
 	 *
 	 * <p>
@@ -132,10 +190,35 @@ public abstract class TokenService extends ManagedClass {
 
 	/**
 	 * Creates a lock conflict error with lock owner details.
+	 *
+	 * <p>
+	 * A lock the current user holds is reported as such, see
+	 * {@link I18NConstants#ERROR_LOCK_CONFLICT_OWN}.
+	 * </p>
 	 */
 	protected TopLogicException createDetailedLockConflictError(TLObject owner, long timeout, Long nodeId) {
+		if (isCurrentUser(owner)) {
+			return createOwnLockConflictError();
+		}
 		TopLogicException ex = new TopLogicException(
 			I18NConstants.ERROR_LOCK_CONFLICT__OWNER_TIMEOUT_NODE.fill(owner, new Date(timeout), nodeId));
+		ex.initSeverity(ErrorSeverity.INFO);
+		return ex;
+	}
+
+	/**
+	 * Whether the given owner of a lock is the current user, who edits the locked object in another
+	 * place.
+	 */
+	protected static boolean isCurrentUser(TLObject owner) {
+		return owner != null && owner.equals(TLContext.currentUser());
+	}
+
+	/**
+	 * Creates the error for a conflict with a lock of the current user.
+	 */
+	protected TopLogicException createOwnLockConflictError() {
+		TopLogicException ex = new TopLogicException(I18NConstants.ERROR_LOCK_CONFLICT_OWN);
 		ex.initSeverity(ErrorSeverity.INFO);
 		return ex;
 	}

@@ -437,21 +437,29 @@ public class TestReactTreeControlRecording extends TestCase {
 	}
 
 	/**
-	 * A key names an object, not a node: a gesture recorded on the second node of an object
-	 * replays on the first displayed node of that object.
+	 * A gesture on the second node of an object is recorded by the path of that node, and replays on
+	 * the same node; one on the first node is recorded by the key of the object.
 	 */
-	public void testKeyOfObjectShownTwiceResolvesToFirstDisplayedNode() {
+	public void testGestureOnAnObjectShownTwiceReplaysOnTheSameNode() {
 		ReactCommand expandA = _recording.expand(A);
 		ReactCommand expandB = _recording.expand(B);
 		ReactCommand select = _recording.gestureOnId(ReactTreeControl.SELECT_COMMAND, _recording.nodeId(A1, 1),
 			Map.of());
-		assertKey(A1, ((SelectNodeArguments) select).getNodeId());
+		assertEquals(ScriptingModelKey.toJson(null, List.of(B, A1)), ((SelectNodeArguments) select).getNodeId());
 		DefaultTreeUINode selected = (DefaultTreeUINode) _recording.selectedNodes().iterator().next();
 		assertEquals("The second node of the object is selected.", B, selected.getParent().getBusinessObject());
 
 		_replay.assertReplayed(expandA);
 		_replay.assertReplayed(expandB);
 		_replay.assertReplayed(select);
+		DefaultTreeUINode replayed = (DefaultTreeUINode) _replay.selectedNodes().iterator().next();
+		assertEquals(A1, replayed.getBusinessObject());
+		assertEquals(B, replayed.getParent().getBusinessObject());
+
+		ReactCommand selectFirst = _recording.gestureOnId(ReactTreeControl.SELECT_COMMAND, _recording.nodeId(A1, 0),
+			Map.of());
+		assertKey(A1, ((SelectNodeArguments) selectFirst).getNodeId());
+		_replay.assertReplayed(selectFirst);
 		assertEquals(Set.of(_replay.node(A1)), _replay.selectedNodes());
 	}
 

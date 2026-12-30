@@ -28,6 +28,7 @@ import {
   type RouteChangeEventData,
   type RouteResumeEventData,
 } from './route-sync';
+import { readTabStorage, removeTabStorage, writeTabStorage } from './tab-storage';
 import { handlePick, type PickEventData } from './element-picker';
 import { handleDownload, type DownloadEventData } from './download';
 import { handleCopyText, type CopyTextEventData } from './copy-text';
@@ -126,7 +127,7 @@ export function connect(url: string): void {
     clearInterval(_heartbeatCheckInterval);
   }
 
-  if (readStorage(POLLING_KEY)) {
+  if (readTabStorage(POLLING_KEY)) {
     usePolling('this tab had to poll before');
     return;
   }
@@ -302,7 +303,7 @@ function usePolling(reason: string): void {
   if (_polling || isPageLeaving() || mayBeNavigating() || !isConnected()) return;
   _polling = true;
   console.warn('[TLReact] polling: ' + reason);
-  writeStorage(POLLING_KEY, '1');
+  writeTabStorage(POLLING_KEY, '1');
   if (_firstMessageTimer) {
     clearTimeout(_firstMessageTimer);
     _firstMessageTimer = null;
@@ -502,35 +503,8 @@ function reloadForLostSession(): void {
   if (isPageLeaving()) return;
   // The server itself answered that the session or the window is gone, so no proxy held the
   // stream back: a tab reloaded for a lost session or window tries the stream first again.
-  removeStorage(POLLING_KEY);
+  removeTabStorage(POLLING_KEY);
   reloadForStaleUi({ waitForGuard: true });
-}
-
-/** A value of the tab's session storage, `null` where there is none or no storage. */
-function readStorage(key: string): string | null {
-  try {
-    return sessionStorage.getItem(key);
-  } catch {
-    return null;
-  }
-}
-
-/** Writes to the tab's session storage, where there is one. */
-function writeStorage(key: string, value: string): void {
-  try {
-    sessionStorage.setItem(key, value);
-  } catch {
-    // No storage: the next page finds out again.
-  }
-}
-
-/** Removes a value from the tab's session storage, where there is one. */
-function removeStorage(key: string): void {
-  try {
-    sessionStorage.removeItem(key);
-  } catch {
-    // No storage: there is nothing to remove.
-  }
 }
 
 /**

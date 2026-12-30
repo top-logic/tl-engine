@@ -294,6 +294,23 @@ public class TestDocsWindows extends AbstractModelAccessTest {
 	}
 
 	/**
+	 * A chapter opened in one that was closed afterwards is open again when the outer one is opened
+	 * after a search.
+	 */
+	public void testSearchKeepsChaptersOpenBelowClosedOne() throws Exception {
+		writeApproval();
+		open(HELP_VIEW, "");
+		toggle(ReactTreeControl.EXPAND_COMMAND, APPROVAL);
+		toggle(ReactTreeControl.COLLAPSE_COMMAND, ORDERS);
+
+		channel(SEARCH).set("amount");
+		channel(SEARCH).set("");
+		assertEquals(List.of(HOME, ORDERS, SETTINGS), entries());
+		toggle(ReactTreeControl.EXPAND_COMMAND, ORDERS);
+		assertEquals(List.of(HOME, ORDERS, APPROVAL, LIMITS, "1.2 Editing", SETTINGS), entries());
+	}
+
+	/**
 	 * A hit opened during the search stays visible once the search is cleared.
 	 */
 	public void testOpenedHitStaysVisible() throws Exception {

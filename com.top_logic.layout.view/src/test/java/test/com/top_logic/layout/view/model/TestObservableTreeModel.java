@@ -508,6 +508,54 @@ public class TestObservableTreeModel extends TestCase {
 	}
 
 	/**
+	 * Tests that a node opened below one the user has closed is open again once the filter is
+	 * cleared, and after another input has built the tree anew.
+	 */
+	public void testExpansionBelowClosedNodeIsKept() {
+		ViewChannel filter = new DefaultViewChannel("filter");
+		ViewChannel other = new DefaultViewChannel("other");
+		_children.put(_a1, new ArrayList<>(List.of(_a2)));
+		startTree(Set.of(), null, List.of(_input, filter, other), List.of(), Function.identity());
+		_observer.withFilter(filter);
+		expand(_a);
+		expand(_a1);
+		node(_a).setExpanded(false);
+
+		filter.set("a");
+		assertTrue(node(_a).isExpanded());
+		filter.set("");
+		assertFalse(node(_a).isExpanded());
+		assertTrue(node(_a1).isExpanded());
+		assertFalse("Nothing was open in this node.", node(_b).isExpanded());
+
+		other.set("changed");
+		assertFalse(node(_a).isExpanded());
+		node(_a).setExpanded(true);
+		assertTrue(node(_a1).isExpanded());
+	}
+
+	/**
+	 * Tests that an object displayed at two places stays closed where it was closed when the place
+	 * where it was open is gone.
+	 */
+	public void testClosedPlaceTakesOverNothing() {
+		Item shared = item("shared");
+		_children.put(shared, new ArrayList<>(List.of(item("below"))));
+		_children.put(_b, new ArrayList<>(List.of(item("b1"), shared)));
+		_children.put(_a, new ArrayList<>(List.of(shared)));
+		ViewChannel other = new DefaultViewChannel("other");
+		startTree(Set.of(), null, List.of(_input, other), List.of(), Function.identity());
+		expand(_a);
+		expand(_b);
+		node(_a).getChildAt(0).setExpanded(true);
+
+		_children.put(_a, new ArrayList<>());
+		other.set("changed");
+		assertTrue(node(_b).isExpanded());
+		assertFalse(node(_b).getChildAt(1).isExpanded());
+	}
+
+	/**
 	 * Tests that an object appearing in a tree narrowed by its filter is displayed with what is below
 	 * it, while a node the user closed stays closed.
 	 */

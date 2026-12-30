@@ -241,7 +241,7 @@ export type {
 export { useI18N } from './bridge/i18n';
 export { useCopyToClipboard, COPIED_DISPLAY_MS } from './bridge/clipboard';
 export type { CopyToClipboard, CopyOutcome } from './bridge/clipboard';
-export { scrollToAnchor, scrollingAncestor } from './bridge/scroll';
+export { scrollToAnchor, scrollingAncestor, revealInBox } from './bridge/scroll';
 export { resolveAddress, isScriptAddress, opensPage } from './bridge/address';
 export { useSystemPrefersDark } from './bridge/system-appearance';
 export { lockMode, THEME_CLIENT_API, LOCK_MODE_FUNCTION } from './bridge/theme-mode';

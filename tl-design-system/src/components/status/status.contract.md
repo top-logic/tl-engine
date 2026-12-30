@@ -36,7 +36,7 @@ der Zeile füllt sie.
 | Ort | Form |
 |---|---|
 | Select-Popup | eine `tl-status`-Zeile statt der Optionen |
-| Baum, leer | eine `li` mit `role="treeitem"` und `aria-level="1"`, Text `js.tree.empty`, bei einer Suche `js.tree.noMatch` |
+| Baum, leer | eine `li` mit `role="none"`, Text `js.tree.empty`, bei einer Suche `js.tree.noMatch`; der Baum nennt sie mit `aria-describedby` |
 | Baum | eine `li` mit `role="treeitem"`, eine Ebene unter einem Knoten mit `aria-busy`; im Baum mit `aria-multiselectable` trägt sie `aria-selected="false"` (sie ist nie wählbar); die `li` trägt den Namen (`aria-label` aus `js.tree.loading`), der `tl-progress` darin ist `aria-hidden="true"` |
 | Icon-Picker | alle drei Zustände an der Stelle des Rasters: laden mit dem Spinner und dem Text `js.iconSelect.loading`, leer mit `js.iconSelect.noResults`, Fehler mit `js.iconSelect.loadError` und dem Part `Button` (`tl-button--link`) `js.iconSelect.retry` |
 | Tabelle | nur leer: eine `role="row"` (im `treegrid` mit `aria-level="1"`), deren einzige `role="gridcell"` selbst die `tl-status`-Zeile ist, Text `js.table.empty`. Laden zeigt die Tabelle mit Platzhalterzeilen (`tl-skeleton`), nicht mit einer Statuszeile (`table.contract.md`). |

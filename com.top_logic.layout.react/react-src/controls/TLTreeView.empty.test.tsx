@@ -85,16 +85,19 @@ describe('a tree without entries', () => {
     ['says that nothing matches while it is narrowed', true, 'No matching entries.'],
   ])('%s', (_name, filtered, text) => {
     mountControl(TREE_ID, 'TLTreeView', { nodes: [], [FILTERED]: filtered });
-    const items = tree().querySelectorAll('[role="treeitem"]');
-    expect(items).toHaveLength(1);
-    expect(items[0].textContent).toBe(text);
-    expect(items[0].classList).toContain('tl-status');
+    expect(tree().querySelectorAll('[role="treeitem"]')).toHaveLength(0);
+    const status = tree().querySelector('.tl-status')!;
+    expect(status.textContent).toBe(text);
+    expect(status.getAttribute('role')).toBe('none');
+    // The text describes the tree, which has the focus.
+    expect(document.getElementById(tree().getAttribute('aria-describedby')!)).toBe(status);
     expect(tree().hasAttribute('aria-activedescendant')).toBe(false);
   });
 
   it('shows no text beside entries', () => {
     mountControl(TREE_ID, 'TLTreeView', { nodes: [NODE], [FILTERED]: true });
     expect(tree().querySelector('.tl-status')).toBeNull();
+    expect(tree().hasAttribute('aria-describedby')).toBe(false);
   });
 });
 

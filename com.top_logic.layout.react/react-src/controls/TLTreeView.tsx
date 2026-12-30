@@ -5,6 +5,7 @@ import { isContextMenuKey, useMenuTarget, REPORTS_CONTEXT_MENU, MENU_TARGET_STAT
 import type { HintAnchor, DropVerdict } from 'tl-react-bridge';
 import { useCursorNode, useTreeCursor } from './treeCursor';
 import type { ServerCursor } from './treeCursor';
+import { useRevealSelected } from './treeReveal';
 
 interface NodeState {
   id: string;
@@ -123,6 +124,7 @@ const TLTreeView: React.FC<TLCellProps> = ({ controlId }) => {
   const { openedOn: menuOpenedOn, announce: announceMenuTarget } = useMenuTarget();
 
   const isMulti = selectionMode === MULTI_SELECTION;
+  const isFiltered = state[STATE_FILTERED] === true;
   const fillClass = useFill(true, true);
 
   // The node carrying the keyboard cursor: set by a click, by the navigation keys and by the server when it
@@ -139,6 +141,7 @@ const TLTreeView: React.FC<TLCellProps> = ({ controlId }) => {
   // ref is attached when the hook first measures: the token is read at the tree, not at the root.
   const indent = useTokenPx(listRef, '--tl-size-control-sm', INDENT_FALLBACK_PX);
   const domId = (id: string) => `${controlId}-node-${id}`;
+  const statusId = `${controlId}-status`;
 
   // The nodes a drag started here carries, faded by drag.css (data-tl-state~="dragging") while it
   // runs: the grabbed node, or the whole selection when the grabbed node is part of it.
@@ -151,9 +154,13 @@ const TLTreeView: React.FC<TLCellProps> = ({ controlId }) => {
   // Scroll the selected node into view when the selection changes (e.g. set externally by the
   // "select view" picker). block:'nearest' scrolls minimally, so it is a no-op when the node is
   // already visible (normal clicks). A selected node displayed again, because its parent is expanded,
-  // is no change of the selection: the tree stays where it is.
+  // is no change of the selection: the tree stays where it is. The first display is the matter of
+  // useRevealSelected, which leaves the page around the tree where it is.
+  const isDisplayedRef = React.useRef(false);
   React.useEffect(() => {
-    if (newlySelected == null) {
+    const isFirst = !isDisplayedRef.current;
+    isDisplayedRef.current = true;
+    if (newlySelected == null || isFirst) {
       return;
     }
     const selectedEl = listRef.current?.querySelector('[role="treeitem"][aria-selected="true"]');
@@ -162,12 +169,15 @@ const TLTreeView: React.FC<TLCellProps> = ({ controlId }) => {
     }
   }, [newlySelected]);
 
+  useRevealSelected(listRef, state.nodes, isFiltered);
+
   // Keep the node carrying the keyboard cursor visible as the navigation keys move it.
   // block:'nearest' scrolls minimally, so it is a no-op for a node that is on screen anyway. A node the
   // server has selected is scrolled to as the selected one, see above.
   const cursorRevision = serverCursor?.revision ?? 0;
-  const seenRevisionRef = React.useRef(cursorRevision);
+  const seenRevisionRef = React.useRef<number | null>(null);
   React.useEffect(() => {
+    // The cursor a tree begins with is the one of the server as well.
     const isServerMove = seenRevisionRef.current !== cursorRevision;
     seenRevisionRef.current = cursorRevision;
     if (cursorNodeId == null || isServerMove) {
@@ -556,6 +566,7 @@ const TLTreeView: React.FC<TLCellProps> = ({ controlId }) => {
       role="tree"
       aria-label={i18n['js.tree.label']}
       aria-multiselectable={isMulti || undefined}
+      aria-describedby={nodes.length === 0 ? statusId : undefined}
       aria-activedescendant={cursorNode ? domId(cursorNode.id) : undefined}
       className={rootClassName(state, 'tl-tree', 'tl-type-body', fillClass)}
       aria-busy={fileDrop.busy || undefined}
@@ -585,17 +596,11 @@ const TLTreeView: React.FC<TLCellProps> = ({ controlId }) => {
       {dropRefused && dropVerdict?.reason && (
         <DropHint reason={dropVerdict.reason} start={hintAnchorRef.current} moveRef={hintMoveRef} />
       )}
-      {/* A tree owns tree items only, so the text shown in place of the nodes is one. Like the line for loading
-          children, it is no cursor stop. */}
+      {/* The text shown in place of the nodes is no entry of the tree: its element has no role, and the text is the
+          description of the tree, announced with the name when the tree takes the focus. */}
       {nodes.length === 0 && (
-        <li
-          role="treeitem"
-          aria-level={1}
-          // In a multi-selectable tree every item states whether it is selected; this one never is.
-          aria-selected={isMulti ? false : undefined}
-          className="tl-status"
-        >
-          {i18n[state[STATE_FILTERED] === true ? 'js.tree.noMatch' : 'js.tree.empty']}
+        <li id={statusId} role="none" className="tl-status">
+          {i18n[isFiltered ? 'js.tree.noMatch' : 'js.tree.empty']}
         </li>
       )}
       {nodes.map((node, index) => (

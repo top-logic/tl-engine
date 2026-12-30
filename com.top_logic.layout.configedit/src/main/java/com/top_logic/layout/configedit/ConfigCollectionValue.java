@@ -14,6 +14,7 @@ import java.util.Map;
 import com.top_logic.basic.config.ConfigurationAccess;
 import com.top_logic.basic.config.ConfigurationDescriptor;
 import com.top_logic.basic.config.ConfigurationItem;
+import com.top_logic.basic.config.ConfigurationOverlay;
 import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.basic.config.PropertyDescriptorImpl;
 import com.top_logic.basic.config.PropertyKind;
@@ -199,21 +200,17 @@ public final class ConfigCollectionValue implements ConfigCollection {
 	}
 
 	/**
-	 * Whether the collection has an order the user can rearrange.
+	 * Whether the user can rearrange the entries, which is the case for an
+	 * {@link PropertyDescriptor#isOrdered() ordered} property.
 	 *
 	 * <p>
-	 * A {@link PropertyKind#MAP} property counts, even though {@code setKindMap} sets its
-	 * {@link PropertyDescriptor#isOrdered() ordered} flag to {@code false}: a {@link Map} has no
-	 * <em>positional</em> index for {@link PropertyDescriptor#isOrdered()} to promise, but the value
-	 * a MAP property actually holds is a {@code PropertyMap}, backed by a {@link LinkedHashMap} - so
-	 * it does have a stable iteration order, that order is what {@link #elements()} returns and what
-	 * a configuration is written out in, and {@link #store(List)} rebuilds the map in exactly the
-	 * order it is handed. Rearranging that order is therefore both meaningful and persistent.
+	 * The order of the entries of any other property - a {@link Map}, a {@link Collection} - has no
+	 * meaning. {@link ConfigurationOverlay} does not store it, so a move would be lost on saving.
 	 * </p>
 	 */
 	@Override
 	public boolean isReorderable() {
-		return _property.isOrdered() || _property.kind() == PropertyKind.MAP;
+		return _property.isOrdered();
 	}
 
 	@Override

@@ -194,6 +194,7 @@ import com.top_logic.knowledge.service.db2.expr.transform.sql.SQLBuilder;
 import com.top_logic.knowledge.service.db2.expr.visit.ConcreteTypeComputation;
 import com.top_logic.knowledge.service.db2.expr.visit.ExpressionPrinter;
 import com.top_logic.knowledge.service.db2.expr.visit.PolymorphicTypeComputation;
+import com.top_logic.knowledge.service.db2.expr.visit.SetTestCheck;
 import com.top_logic.knowledge.service.db2.expr.visit.SimpleExpressionEvaluator;
 import com.top_logic.knowledge.service.db2.expr.visit.SymbolCreator;
 import com.top_logic.knowledge.service.db2.expr.visit.TypeBinding;
@@ -2295,6 +2296,8 @@ public class DBKnowledgeBase extends AbstractKnowledgeBase
 
 		TypeBinding.bindTypes(this.moRepository, protocol, query);
 		protocol.checkErrors();
+		SetTestCheck.checkSetTests(this.moRepository, protocol, query);
+		protocol.checkErrors();
 		
 		query.setSearch(AnyExpansion.expandAny(this.moRepository, query.getSearch()));
 		if (debugEnabled) {
@@ -2326,7 +2329,7 @@ public class DBKnowledgeBase extends AbstractKnowledgeBase
 
 		typeAnalysis(query, protocol);
 
-		query.setSearch(ConstantFolding.foldConstants(query.getSearch()));
+		query.setSearch(ConstantFolding.foldConstants(this.moRepository, query.getSearch()));
 		if (debugEnabled) {
 			Logger.debug("Query simplified: " + ExpressionPrinter.toString(query.getSearch()), DBKnowledgeBase.class);
 		}

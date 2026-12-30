@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Set;
 
 import com.top_logic.dob.MetaObject;
+import com.top_logic.dob.meta.TypeSystem;
 import com.top_logic.knowledge.search.BinaryOperation;
 import com.top_logic.knowledge.search.ContextAccess;
 import com.top_logic.knowledge.search.CrossProduct;
@@ -49,24 +50,24 @@ import com.top_logic.util.Utils;
  */
 public class ConstantFolding extends InlineExpressionTransformer<Boolean> {
 
-	/**
-	 * Singleton {@link ConstantFolding} instance.
-	 */
-	public static final ConstantFolding INSTANCE = new ConstantFolding();
-	
-	private ConstantFolding() {
-		// Singleton constructor.
+	private final TypeSystem _typeSystem;
+
+	private ConstantFolding(TypeSystem typeSystem) {
+		_typeSystem = typeSystem;
 	}
 
-	public static SetExpression foldConstants(SetExpression search) {
-		return search.visitSetExpr(INSTANCE, Boolean.FALSE);
+	/**
+	 * Evaluates operations on constants in the given {@link SetExpression}.
+	 * 
+	 * @param typeSystem
+	 *        The {@link TypeSystem} the types of the given expression are taken from.
+	 * @param search
+	 *        The expression to simplify. Its types must have been computed.
+	 */
+	public static SetExpression foldConstants(TypeSystem typeSystem, SetExpression search) {
+		return search.visitSetExpr(new ConstantFolding(typeSystem), Boolean.FALSE);
 	}
-	
-	public static Expression foldConstants(Expression search) {
-		return search.visit(INSTANCE, Boolean.FALSE);
-	}
-	
-	
+
 	@Override
 	protected Expression processBinary(BinaryOperation expr, Expression left, Expression right, Boolean arg) {
 		switch (expr.getOperator()) {
@@ -159,6 +160,11 @@ public class ConstantFolding extends InlineExpressionTransformer<Boolean> {
 	@Override
 	protected Expression process(InSet expr, Expression testExpr, SetExpression set) {
 		if (set instanceof None) {
+			return literal(false);
+		}
+		if (!_typeSystem.hasCommonInstances(expr.getContext().getPolymorphicType(),
+			expr.getSetExpr().getPolymorphicType())) {
+			// The set can never contain the value.
 			return literal(false);
 		}
 		if (testExpr instanceof Literal && set instanceof SetLiteral) {

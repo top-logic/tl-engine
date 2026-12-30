@@ -42,8 +42,8 @@ import com.top_logic.knowledge.service.db2.expr.visit.PolymorphicTypeComputation
 import com.top_logic.knowledge.service.db2.expr.visit.TypeBinding;
 
 /**
- * Tests that {@link ConstantFolding} decides the type check of a referenced object only, if there is
- * always an object.
+ * Tests that {@link ConstantFolding} decides tests that depend only on types. The type check of a
+ * referenced object is decided only, if there is always an object.
  */
 @SuppressWarnings("javadoc")
 public class TestConstantFolding extends AbstractDBKnowledgeBaseTest {
@@ -114,6 +114,17 @@ public class TestConstantFolding extends AbstractDBKnowledgeBaseTest {
 		assertFolded(None.class, not(hasType(OWNER_NAME)));
 	}
 
+	/**
+	 * A set that cannot contain the tested object due to its type is not searched.
+	 */
+	public void testDisjointTypes() {
+		Expression inSet = inSet(filter(allOf(B_NAME), eqBinary(attribute(A_NAME, A1_NAME), literal("v"))));
+
+		assertFolded(None.class, deepClone(inSet));
+		assertFolded(AllOf.class, not(deepClone(inSet)));
+		assertFolded(AllOf.class, eqBinary(deepClone(inSet), literal(false)));
+	}
+
 	public void testSearch() {
 		Transaction tx = begin();
 		KnowledgeObject target = newD("target");
@@ -142,7 +153,7 @@ public class TestConstantFolding extends AbstractDBKnowledgeBaseTest {
 		PolymorphicTypeComputation.computeTypes(typeSystem(), log, search);
 		ConcreteTypeComputation.computeTypes(typeSystem(), log, search);
 		log.checkErrors();
-		assertInstanceof(ConstantFolding.foldConstants(search), expected);
+		assertInstanceof(ConstantFolding.foldConstants(typeSystem(), search), expected);
 	}
 
 	public static Test suite() {

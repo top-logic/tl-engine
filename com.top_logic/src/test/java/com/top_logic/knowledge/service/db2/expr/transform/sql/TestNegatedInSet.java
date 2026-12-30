@@ -29,6 +29,7 @@ import junit.framework.Test;
 
 import test.com.top_logic.knowledge.service.db2.AbstractDBKnowledgeBaseClusterTest;
 
+import com.top_logic.basic.AbortExecutionException;
 import com.top_logic.dob.attr.MOPrimitive;
 import com.top_logic.dob.meta.MOCollectionImpl;
 import com.top_logic.knowledge.objects.KnowledgeAssociation;
@@ -67,6 +68,11 @@ public class TestNegatedInSet extends AbstractDBKnowledgeBaseClusterTest {
 	private static final String Y = "y";
 
 	private static final String EMPTY_SET = "empty set";
+
+	private static final String OTHER_TYPES = "referenced polymorphic objects in set of other types";
+
+	/** Variants whose set contains none of the tested objects. */
+	private static final Set<String> WITHOUT_MEMBERS = Set.of(EMPTY_SET, OTHER_TYPES);
 
 	private static final String FLEX = "flexAttribute";
 
@@ -338,6 +344,11 @@ public class TestNegatedInSet extends AbstractDBKnowledgeBaseClusterTest {
 		return map(filter(allOf(AB_NAME), linkFilter), source());
 	}
 
+	/** All objects of the given type including its sub-types with the value "v". */
+	private static SetExpression withA2V(String type) {
+		return filter(anyOf(type), eqBinary(attribute(A_NAME, A2_NAME), literal("v")));
+	}
+
 	private static Variant objects(SetExpression set, Function<Data, Set<Object>> members) {
 		return new Variant(allOf(B_NAME), Data::bs, context(), b -> b, set, members);
 	}
@@ -423,6 +434,41 @@ public class TestNegatedInSet extends AbstractDBKnowledgeBaseClusterTest {
 		result.put("polymorphic set",
 			objects(filter(anyOf(B_NAME), eqBinary(attribute(A_NAME, A2_NAME), literal("v"))),
 				d -> toObjects(d.bs().stream().filter(b -> eq(b, A2_NAME, "v")))));
+		result.put("polymorphic objects in polymorphic set",
+			new Variant(anyOf(A_NAME), Data::as, context(), a -> a, withA2V(A_NAME),
+				d -> toObjects(d.as().stream().filter(a -> eq(a, A2_NAME, "v")))));
+		result.put("polymorphic objects in polymorphic set of a sub-type",
+			new Variant(anyOf(A_NAME), Data::as, context(), a -> a, withA2V(B_NAME),
+				d -> toObjects(Stream.concat(d.bs().stream(), d._cs.stream()).filter(a -> eq(a, A2_NAME, "v")))));
+		result.put("polymorphic objects in monomorphic set",
+			new Variant(anyOf(A_NAME), Data::as, context(), a -> a, dsWithD1("v"),
+				d -> toObjects(d.ds().stream().filter(o -> eq(o, D1_NAME, "v")))));
+		result.put("polymorphic objects in union",
+			new Variant(anyOf(A_NAME), Data::as, context(), a -> a, union(dsWithD1("v"), sourcesOf(attrEq(X))),
+				d -> {
+					Set<Object> members = d.sources(attr(X));
+					d.ds().stream().filter(o -> eq(o, D1_NAME, "v")).forEach(members::add);
+					return members;
+				}));
+		Function<Data, List<KnowledgeObject>> sources =
+			d -> d.sources(attr(X)).stream().map(o -> (KnowledgeObject) o).collect(Collectors.toList());
+		result.put("referenced polymorphic objects in polymorphic set",
+			new Variant(sourcesOf(attrEq(X)), sources, context(), a -> a, withA2V(A_NAME),
+				d -> toObjects(d.as().stream().filter(a -> eq(a, A2_NAME, "v")))));
+		result.put(OTHER_TYPES,
+			new Variant(sourcesOf(attrEq(X)), sources, context(), a -> a, dsWithD1("v"),
+				d -> toObjects(d.ds().stream().filter(o -> eq(o, D1_NAME, "v")))));
+		result.put("union in monomorphic set",
+			new Variant(union(allOf(B_NAME), allOf(D_NAME)),
+				d -> Stream.concat(d.bs().stream(), d.ds().stream()).collect(Collectors.toList()), context(), a -> a,
+				dsWithD1("v"), d -> toObjects(d.ds().stream().filter(o -> eq(o, D1_NAME, "v")))));
+		result.put("polymorphic reference in polymorphic set",
+			new Variant(allOf(E_NAME), Data::es, reference(E_NAME, REF2), e -> e.getAttributeValue(REF2),
+				withA2V(A_NAME), d -> toObjects(d.as().stream().filter(a -> eq(a, A2_NAME, "v")))));
+		result.put("polymorphic objects in polymorphic set containing a polymorphic set",
+			new Variant(anyOf(A_NAME), Data::as, context(), a -> a,
+				filter(anyOf(A_NAME), not(inSet(withA2V(A_NAME)))),
+				d -> toObjects(d.as().stream().filter(a -> !eq(a, A2_NAME, "v")))));
 		result.put("simple values of polymorphic set",
 			new Variant(allOf(D_NAME), Data::ds, attribute(D_NAME, D2_NAME), d -> d.getAttributeValue(D2_NAME),
 				map(filter(anyOf(B_NAME), eqBinary(attribute(A_NAME, A2_NAME), literal("v"))),
@@ -551,6 +597,15 @@ public class TestNegatedInSet extends AbstractDBKnowledgeBaseClusterTest {
 			es(inSet(reference(E_NAME, REF1), setLiteral(some)), e -> some.contains(ref(e, REF1))));
 		result.put("reference in parameter",
 			es(inSet(reference(E_NAME, REF1), setParam(OBJECTS_PARAM)), e -> some.contains(ref(e, REF1))));
+		result.put("polymorphic objects in literals",
+			new Condition(anyOf(A_NAME), Data::as, inSet(setLiteral(some)), d -> some::contains));
+		List<KnowledgeObject> mixed = Arrays.asList(data._bs.get(0), data._cs.get(0), data._ds.get(0));
+		result.put("polymorphic objects in literals of different types",
+			new Condition(anyOf(A_NAME), Data::as, inSet(setLiteral(mixed)), d -> mixed::contains));
+		result.put("monomorphic objects in literals of different types",
+			new Condition(allOf(B_NAME), Data::bs, inSet(setLiteral(mixed)), d -> mixed::contains));
+		result.put("polymorphic objects in parameter",
+			new Condition(anyOf(A_NAME), Data::as, inSet(setParam(OBJECTS_PARAM)), d -> some::contains));
 		result.put("reference of reference in literals",
 			es(inSet(reference(reference(E_NAME, REF1), D_NAME, REF1), setLiteral(data._ds)),
 				e -> ref(ref(e, REF1), REF1) != null));
@@ -674,7 +729,7 @@ public class TestNegatedInSet extends AbstractDBKnowledgeBaseClusterTest {
 		for (Map.Entry<String, Variant> entry : variants().entrySet()) {
 			// Otherwise, the variant tests nothing.
 			assertFalse(entry.getKey(), entry.getValue().expected(_data, false).isEmpty());
-			assertEquals(entry.getKey(), entry.getKey().equals(EMPTY_SET),
+			assertEquals(entry.getKey(), WITHOUT_MEMBERS.contains(entry.getKey()),
 				entry.getValue().expected(_data, true).isEmpty());
 		}
 		assertVariants(_data, Revision.CURRENT);
@@ -722,6 +777,56 @@ public class TestNegatedInSet extends AbstractDBKnowledgeBaseClusterTest {
 
 		assertFalse(expected.isEmpty());
 		assertEquals(expected, actual);
+	}
+
+	/**
+	 * Polymorphic objects can also be searched in a polymorphic set in the history.
+	 */
+	public void testHistoryQueryWithPolymorphicSet() {
+		createData();
+		Transaction tx = begin();
+		for (KnowledgeObject a : Arrays.asList(_data._bs.get(0), _data._bs.get(1), _data._cs.get(0), _data._es.get(0))) {
+			a.setAttributeValue(A2_NAME, eq(a, A2_NAME, "v") ? "w" : "v");
+		}
+		commit(tx);
+
+		for (String type : Arrays.asList(A_NAME, B_NAME, D_NAME)) {
+			Map<?, ?> actual =
+				kb().search(historyQuery(filter(anyOf(A_NAME), inSet(withA2V(type)))), historyArgs());
+			Map<?, ?> expected = kb().search(historyQuery(withA2V(type)), historyArgs());
+
+			assertFalse(expected.isEmpty());
+			assertEquals(expected, actual);
+		}
+	}
+
+	/**
+	 * A set whose declared type has no instance in common with the type of the tested value is an
+	 * error in the query.
+	 */
+	public void testIncompatibleTypes() {
+		createData();
+		assertIncompatible(filter(allOf(B_NAME), inSet(withA2V(D_NAME))));
+		assertIncompatible(filter(anyOf(B_NAME), not(inSet(withA2V(D_NAME)))));
+		assertIncompatible(filter(anyOf(B_NAME), inSet(union(withA2V(D_NAME), dsWithD1("v")))));
+		assertIncompatible(filter(anyOf(B_NAME), inSet(setLiteral(_data._ds))));
+		assertIncompatible(filter(anyOf(B_NAME), inSet(setParam(OBJECTS_PARAM))));
+		assertIncompatible(filter(anyOf(B_NAME), inSet(map(withA2V(D_NAME), attribute(A_NAME, A1_NAME)))));
+
+		// The set of all objects of a type is a type check, which is possible for each type.
+		assertEquals(Collections.emptySet(),
+			search(filter(allOf(B_NAME), inSet(allOf(D_NAME))), Revision.CURRENT));
+		assertEquals(new HashSet<>(_data._bs),
+			search(filter(allOf(B_NAME), not(inSet(union(allOf(D_NAME), anyOf(E_NAME))))), Revision.CURRENT));
+	}
+
+	private void assertIncompatible(SetExpression expr) {
+		try {
+			search(expr, Revision.CURRENT);
+			fail("Incompatible types must be rejected.");
+		} catch (AbortExecutionException ex) {
+			assertContains("Contains test with incompatible types", ex.getMessage());
+		}
 	}
 
 	public void testFormerRevision() {

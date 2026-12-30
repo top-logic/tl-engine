@@ -95,7 +95,10 @@ public class PolymorphicTypeComputation implements QueryVisitor<MetaObject, Meta
 	private final TypeSystem typeSystem;
 	private final ExpressionCompileProtocol log;
 
-	private PolymorphicTypeComputation(TypeSystem typeSystem, ExpressionCompileProtocol log) {
+	/**
+	 * Creates a {@link PolymorphicTypeComputation}.
+	 */
+	PolymorphicTypeComputation(TypeSystem typeSystem, ExpressionCompileProtocol log) {
 		this.typeSystem = typeSystem;
 		this.log = log;
 	}
@@ -106,6 +109,13 @@ public class PolymorphicTypeComputation implements QueryVisitor<MetaObject, Meta
 
 	/**
 	 * Computes the {@link QueryPart#getPolymorphicType() polymorphic type} of the given query.
+	 * 
+	 * <p>
+	 * An {@link InSet} test with types that have no common instances is no error, since such a test may
+	 * result from the expansion of polymorphic sets.
+	 * </p>
+	 * 
+	 * @see SetTestCheck#checkSetTests(TypeSystem, ExpressionCompileProtocol, QueryPart)
 	 */
 	public static void computeTypes(TypeSystem typeSystem, ExpressionCompileProtocol log, QueryPart query) {
 		PolymorphicTypeComputation visitor = new PolymorphicTypeComputation(typeSystem, log);
@@ -475,13 +485,9 @@ public class PolymorphicTypeComputation implements QueryVisitor<MetaObject, Meta
 	@Override
 	public MetaObject visitInSet(InSet expr, MetaObject contextType) {
 		descendContext(expr, contextType);
-		MetaObject exprType = expr.getContext().getPolymorphicType();
 		// the context type must not be used in an SetExpression.
 		MetaObject invalidType = MetaObject.INVALID_TYPE;
-		MetaObject setType = expr.getSetExpr().visitSetExpr(this, invalidType);
-		if (!typeSystem.hasCommonInstances(exprType, setType)) {
-			error(expr, "Contains test with incompatible types ({0} vs. {1}).", exprType, setType);
-		}
+		expr.getSetExpr().visitSetExpr(this, invalidType);
 		assign(expr, MOPrimitive.BOOLEAN); 
 		return contextType;
 	}

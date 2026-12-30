@@ -18,6 +18,7 @@ die Tokens.
 | `nodes[].selected` | boolean | `aria-selected="true"`. |
 | `nodes[].locked` | boolean | Der Knoten lässt sich nicht auswählen (`<selectable>` am `<tree>`): `data-tl-state~="locked"`, kein `aria-selected`; fehlt an jedem anderen Knoten. |
 | `nodes[].content` | Server-Control | Inhalt des Knotens (`tl-tree__content`). |
+| `cursor` | `{node, revision}` | Der Knoten (`nodes[].id`), der den Cursor bekommt, weil der Server ihn ausgewählt hat; `revision` ändert sich bei jeder solchen Auswahl. Fehlt vorher. Bei Klick und Tasten setzt der Client den Cursor selbst. |
 | `selectionMode` | `single` \| `multi` | Bei `multi` `aria-multiselectable="true"`. |
 | `reportsContextMenu` | boolean | Ein umgebendes Kontextmenü erfährt den Knoten, an dem es geöffnet wird. |
 | `ownContextMenu` | boolean | Der Baum öffnet am Knoten ein eigenes Kontextmenü statt des umgebenden. |
@@ -46,7 +47,7 @@ Der Baum `tl-tree` ist fokussierbar (`tabindex="0"`) und hält den Fokus; der Cu
 
 | Taste | im Baum |
 |---|---|
-| `ArrowUp` / `ArrowDown` | Cursor einen Knoten; ist sein Knoten nicht mehr da, an dessen Stelle weiter: ab zum nachgerückten, auf zu dem davor; ein ausgewählter Knoten hat den Cursor wieder, sobald er wieder angezeigt wird, und der Baum rollt dabei nicht zu ihm |
+| `ArrowUp` / `ArrowDown` | Cursor einen Knoten; ist sein Knoten nicht mehr da, an dessen Stelle weiter: ab zum nachgerückten, auf zu dem davor; ein ausgewählter Knoten hat den Cursor wieder, sobald er wieder angezeigt wird, und der Baum rollt dabei nicht zu ihm; wählt der Server einen Knoten aus (ein Befehl hat ihn angelegt), geht der Cursor an ihn |
 | `ArrowRight` | klappt einen zugeklappten Knoten auf; an einem aufgeklappten springt der Cursor zum ersten Kind |
 | `ArrowLeft` | klappt einen aufgeklappten Knoten zu; an einem zugeklappten springt der Cursor zum Elternknoten |
 | `Home` / `End` | erster bzw. letzter Knoten |

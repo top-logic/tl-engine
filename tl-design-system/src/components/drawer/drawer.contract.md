@@ -39,7 +39,8 @@ Das Control ist `TLDrawer` (`ReactDrawerControl`).
   oder der letzte von ihnen verschwindet.
 - **Rückkehr des Fokus:** an das Element, das ihn vor dem Öffnen hatte. Gibt es das nicht mehr (die gelöschte Zeile), an
   die Liste, über der die Schublade liegt (`adaptive-detail.contract.md`). Über einem offenen Dialog wartet die Rückkehr,
-  bis er geschlossen ist.
+  bis er geschlossen ist. Kommt oder geht die offene Schublade mit einer anderen Darstellung ihres Behälters (die Breite
+  überschreitet die Schwelle), sorgt der Behälter für den Fokus; die Schublade nimmt ihn nicht und gibt ihn nicht zurück.
 - Escape schließt.
 - **Im Behälter** hat die geschlossene Schublade keine Box (`display: none`, gesetzt am Ende des Schließens): aus dem
   Rand geschoben, vergrößerte sie den rollbaren Bereich ihres Ankers, und ein Fokus rollte ihn seitwärts.

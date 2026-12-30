@@ -363,6 +363,78 @@ public class TestReactTreeControlSelection extends TestCase {
 		assertFalse(a1.equals(displayedIds().get(1)));
 	}
 
+	/**
+	 * Tests that a node selected by the server takes the keyboard cursor, each time anew, and is where
+	 * a range starts from.
+	 */
+	public void testNodeSelectedByServerTakesCursor() {
+		build(true);
+		click(A);
+		assertNull("The client moves the cursor of a gesture itself.", cursor());
+
+		serverSelects(C);
+		Map<?, ?> first = cursor();
+		assertEquals(nodeId(C), first.get(ReactTreeControl.CURSOR_NODE));
+		assertFalse(_treeControl.scriptingScalarState(ProjectionMode.KEY).containsKey(ReactTreeControl.CURSOR));
+
+		_treeControl.updateVisibleState();
+		assertEquals("The selection is the same.", first, cursor());
+
+		shiftClick(D);
+		assertEquals(Set.of(node(C), node(D)), _selectionModel.getSelection());
+		click(B);
+		assertEquals(first, cursor());
+
+		serverSelects(C);
+		assertEquals(nodeId(C), cursor().get(ReactTreeControl.CURSOR_NODE));
+		assertFalse(first.equals(cursor()));
+	}
+
+	/**
+	 * Tests that no gesture of the user moves the cursor from the server, also when something
+	 * following the selection displays the tree anew meanwhile.
+	 */
+	public void testGestureKeepsCursor() {
+		build(true);
+		_selectionModel.addSelectionListener((model, event) -> _treeControl.updateVisibleState());
+		click(A);
+		ctrlClick(C);
+		shiftClick(D);
+		moveCursor(B, true);
+		activate(B);
+		assertNull(cursor());
+	}
+
+	/**
+	 * Tests that a selected node displayed again does not take the cursor, nor one the user finds
+	 * selected when expanding its parent.
+	 */
+	public void testNodeDisplayedAgainDoesNotTakeCursor() {
+		buildNested();
+		select(displayedIds().get(1));
+		expand(false);
+		expand(true);
+		assertNull(cursor());
+
+		buildNested();
+		Object hidden = node(A).getChildren().get(0);
+		expand(false);
+		_selectionModel.setSelection(Set.of(hidden));
+		_treeControl.updateVisibleState();
+		expand(true);
+		assertNull(cursor());
+	}
+
+	/** Selects the node of the given business object like a command writing to the selection. */
+	private void serverSelects(Object businessObject) {
+		_selectionModel.setSelection(Set.of(node(businessObject)));
+		_treeControl.updateVisibleState();
+	}
+
+	private Map<?, ?> cursor() {
+		return (Map<?, ?>) state().get(ReactTreeControl.CURSOR);
+	}
+
 	/** Builds a tree whose first node is expanded and has two children. */
 	private void buildNested() {
 		_children.put(A, List.of("a1", "a2"));

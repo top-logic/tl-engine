@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -277,6 +278,19 @@ public class ReactTreeControl extends ReactControl implements DragSourceControl,
 	/** Index into the flat visible node list of the last anchor-setting click, or -1. */
 	private int _selectionAnchor = -1;
 
+	/**
+	 * State: the node that takes the keyboard cursor because the server selected it, a map with
+	 * {@link #CURSOR_NODE} and {@link #CURSOR_REVISION}. Absent until the server selects a node. The
+	 * client moves the cursor of a gesture itself.
+	 */
+	public static final String CURSOR = "cursor";
+
+	/** Key in {@link #CURSOR}: the {@link #NODE_ID} of the node. */
+	public static final String CURSOR_NODE = "node";
+
+	/** Key in {@link #CURSOR}: a number that differs each time the server selects a node. */
+	public static final String CURSOR_REVISION = "revision";
+
 	/** Whether the last anchor-setting action was an add or remove. */
 	private boolean _anchorAdded = true;
 
@@ -291,6 +305,16 @@ public class ReactTreeControl extends ReactControl implements DragSourceControl,
 	 * keep their ids, by which the client recognizes a node displayed again.
 	 */
 	private Set<Object> _hiddenSelection = new LinkedHashSet<>();
+
+	/**
+	 * The selected nodes the client knows as such, or selects by itself: those displayed last, the
+	 * {@link #_hiddenSelection} and the ones of the running gesture. A displayed selected node beyond
+	 * them was selected by the server and takes the {@link #CURSOR}.
+	 */
+	private Set<Object> _knownSelection = new HashSet<>();
+
+	/** The value of {@link #CURSOR_REVISION} sent last. */
+	private int _cursorRevision;
 
 	/** @see #objectIdentities() */
 	private final ObjectIdentities _identities = new NodeIdentities();
@@ -593,7 +617,28 @@ public class ReactTreeControl extends ReactControl implements DragSourceControl,
 		identified.addAll(_hiddenSelection);
 		_nodeIds.setObjects(identified);
 
+		Object token = beginUpdate();
 		putState(NODES, nodeStates);
+		updateCursor(newVisibleNodes);
+		commitUpdate(token);
+	}
+
+	/**
+	 * Gives the keyboard cursor to the first of the given displayed nodes that is selected if the
+	 * server has selected a node since they were displayed last. A range starts there, too.
+	 */
+	@SuppressWarnings("unchecked")
+	private void updateCursor(Set<Object> visibleNodes) {
+		List<Object> selected = visibleNodes.stream().filter(_selectionModel::isSelected).toList();
+		if (!_knownSelection.containsAll(selected)) {
+			Object node = selected.get(0);
+			_cursorRevision++;
+			putState(CURSOR, Map.of(CURSOR_NODE, nodeId(node), CURSOR_REVISION, Integer.valueOf(_cursorRevision)));
+			_selectionAnchor = new ArrayList<>(visibleNodes).indexOf(node);
+			_anchorAdded = true;
+		}
+		_knownSelection = new HashSet<>(selected);
+		_knownSelection.addAll(_hiddenSelection);
 	}
 
 	/** The new value of {@link #_hiddenSelection} when the given nodes are displayed. */
@@ -881,6 +926,8 @@ public class ReactTreeControl extends ReactControl implements DragSourceControl,
 
 	private void expand(Object node) {
 		if (node != null && !_treeModel.isLeaf(node) && !_treeModel.isExpanded(node)) {
+			// A selected node that comes into view leaves the cursor where the user has it.
+			_knownSelection.addAll(_selectionModel.getSelection());
 			_treeModel.setExpanded(node, true);
 
 			// Prefetch grandchildren: trigger getChildren on each child.
@@ -945,6 +992,7 @@ public class ReactTreeControl extends ReactControl implements DragSourceControl,
 		}
 		// The whole change is applied in one step, so that a single SelectionEvent carries it to
 		// everything following the selection.
+		_knownSelection.addAll(selection);
 		_selectionModel.setSelection(selection);
 
 		buildFullState();
@@ -1038,6 +1086,7 @@ public class ReactTreeControl extends ReactControl implements DragSourceControl,
 	 */
 	@SuppressWarnings("unchecked")
 	private void selectOnly(Object node) {
+		_knownSelection.add(node);
 		_selectionModel.setSelection(Set.of(node));
 		_anchorAdded = true;
 		_selectionAnchor = collectVisibleNodes().indexOf(node);
@@ -1266,13 +1315,14 @@ public class ReactTreeControl extends ReactControl implements DragSourceControl,
 	/**
 	 * The answer to a drop probe names a node by its client-side id and is only of use to the client
 	 * rendering the drag, and who answers a request for a context menu only directs the gesture on
-	 * the client, so both are left out of the headless projection.
+	 * the client, so both are left out of the headless projection. The {@link #CURSOR} is a position of
+	 * the keyboard, not what the tree shows.
 	 */
 	@Override
 	protected Set<String> scriptingPresentationKeys() {
 		return presentationKeys(super.scriptingPresentationKeys(), DROP_VERDICTS, FILE_DROP_VERDICTS,
 			REPORTS_CONTEXT_MENU,
-			OWN_CONTEXT_MENU);
+			OWN_CONTEXT_MENU, CURSOR);
 	}
 
 }

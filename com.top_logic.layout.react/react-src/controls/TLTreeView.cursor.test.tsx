@@ -157,6 +157,55 @@ describe('the arrow keys after the node carrying the cursor is deleted', () => {
   });
 });
 
+describe('a node selected by the server', () => {
+  /** The server gives the cursor to a node it has selected. */
+  function select(ids: string[], selected: string[], node: string, revision: number): void {
+    act(() => listeners.get(TREE_ID)!({ nodes: nodeStates(ids, selected), cursor: { node, revision } }));
+  }
+
+  it('takes the cursor from a node that is still displayed', () => {
+    mountTree(['a', 'b']);
+    click('a');
+    show(['a', 'b'], ['a']);
+
+    select(['a', 'a1', 'b'], ['a1'], 'a1', 1);
+    expect(cursor()).toBe('a1');
+    const tree = document.querySelector('[role="tree"]')!;
+    expect(document.getElementById(tree.getAttribute('aria-activedescendant')!)!.querySelector('#text-a1')).not.toBeNull();
+
+    press('ArrowDown');
+    expect(cursor()).toBe('b');
+    show(['a', 'a1', 'b'], ['b']);
+    expect(cursor()).toBe('b');
+
+    select(['a', 'a1', 'b'], ['a1'], 'a1', 2);
+    expect(cursor()).toBe('a1');
+  });
+
+  it('is scrolled to once', () => {
+    mountTree(['a', 'b', 'c']);
+    click('a');
+    show(['a', 'b', 'c'], ['a']);
+    const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView');
+    try {
+      select(['a', 'b', 'c'], ['b'], 'b', 1);
+      expect(scrolled).toHaveBeenCalledTimes(1);
+      press('ArrowDown');
+      expect(scrolled).toHaveBeenCalledTimes(2);
+    } finally {
+      scrolled.mockRestore();
+    }
+  });
+
+  it('does not take it when a late answer selects the node an arrow key has left', () => {
+    mountTree(['a', 'b', 'c'], ['a']);
+    press('ArrowDown');
+    press('ArrowDown');
+    show(['a', 'b', 'c'], ['b']);
+    expect(cursor()).toBe('c');
+  });
+});
+
 describe('a selected node whose parent is collapsed and expanded again', () => {
   it.each(['single', 'multi'])('has the cursor again in a tree of selection mode %s', (mode) => {
     const others = mode === 'multi' ? ['c'] : [];

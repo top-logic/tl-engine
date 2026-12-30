@@ -714,6 +714,104 @@ describe('the focus of a command when the detail shows another object', () => {
   });
 });
 
+describe('the focus when the width crosses the threshold', () => {
+  beforeEach(() => {
+    vi.spyOn(Element.prototype, 'getClientRects').mockReturnValue([new DOMRect()] as unknown as DOMRectList);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    document.querySelector('.test-elsewhere')?.remove();
+  });
+
+  const byClass = (name: string) => document.querySelector<HTMLElement>('.' + name)!;
+  const focus = (name: string) => act(() => byClass(name).focus());
+  /** A list built anew: another control. */
+  const rebuilt = { ...list(), controlId: 'rebuilt' };
+  const drawer = {
+    controlId: 'drawer', module: 'TLDrawer',
+    state: { open: true, anchor: 'container', title: 'Milestone 1', toolbar: toolbar([button('delete', 'Delete')]) },
+  };
+  const WIDE = { content: rebuilt, parked: null, overlay: null, breadcrumb: null, toolbar: null };
+  const PHONE = { ...shown(), parked: rebuilt, overlay: null };
+
+  function elsewhere(): HTMLElement {
+    const result = document.body.appendChild(document.createElement('button'));
+    result.className = 'test-elsewhere';
+    act(() => result.focus());
+    return result;
+  }
+
+  it.each([
+    ['link back', 'tl-adaptive-detail__back'],
+    ['command', 'tl-button:not(.tl-adaptive-detail__back)'],
+  ])('goes from the %s to the list that is shown', (_name, former) => {
+    mountDetail(shown());
+    focus(former);
+    act(() => sse.deliver(DETAIL_ID, WIDE));
+    expect(document.activeElement).toBe(byClass('test-grid'));
+  });
+
+  it('goes from the search field of the list to the table of the list built anew', () => {
+    mountDetail({ content: list(), parked: null, overlay: null, breadcrumb: null });
+    focus('test-search');
+    act(() => sse.deliver(DETAIL_ID, WIDE));
+    expect(document.activeElement).toBe(byClass('test-grid'));
+  });
+
+  it('goes to the link back where only the detail is shown', () => {
+    mountDetail({ content: list(), parked: null, overlay: null, breadcrumb: null });
+    focus('test-grid');
+    act(() => sse.deliver(DETAIL_ID, PHONE));
+    expect(document.activeElement).toBe(byClass('tl-adaptive-detail__back'));
+  });
+
+  it('goes to the close button of the drawer, and from there to the link back', () => {
+    mountDetail(shown());
+    focus('tl-adaptive-detail__back');
+    act(() => sse.deliver(DETAIL_ID, { ...WIDE, overlay: drawer }));
+    expect(document.activeElement).toBe(byClass('tl-titlebar').lastElementChild);
+
+    act(() => sse.deliver(DETAIL_ID, { ...PHONE, parked: list() }));
+    expect(document.activeElement).toBe(byClass('tl-adaptive-detail__back'));
+  });
+
+  it('stays elsewhere, also when an open drawer comes and goes', () => {
+    mountDetail(shown());
+    const outside = elsewhere();
+    act(() => sse.deliver(DETAIL_ID, { ...WIDE, overlay: drawer }));
+    expect(document.activeElement).toBe(outside);
+    act(() => sse.deliver(DETAIL_ID, { ...PHONE, parked: list() }));
+    expect(document.activeElement).toBe(outside);
+    act(() => sse.deliver(DETAIL_ID, WIDE));
+    expect(document.activeElement).toBe(outside);
+  });
+
+  it('is not taken when nothing had it', () => {
+    mountDetail({ content: list(), parked: null, overlay: null, breadcrumb: null });
+    act(() => sse.deliver(DETAIL_ID, PHONE));
+    expect(document.activeElement).toBe(document.body);
+    act(() => sse.deliver(DETAIL_ID, { ...WIDE, content: list(), overlay: drawer }));
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it('waits for the question that covers the element', async () => {
+    mountDetail(shown());
+    focus('tl-adaptive-detail__back');
+    const element = document.createElement('div');
+    element.setAttribute(MOUNT_ATTRIBUTE, 'question');
+    document.body.appendChild(element);
+    act(() => mount('question', 'AdaptiveTestQuestion', {}, 'w', '/ctx'));
+    const inQuestion = document.activeElement;
+    act(() => sse.deliver(DETAIL_ID, { ...WIDE, overlay: drawer }));
+    expect(document.activeElement).toBe(inQuestion);
+
+    act(() => unmount('question'));
+    element.remove();
+    await act(settle);
+    expect(document.activeElement).toBe(byClass('tl-titlebar').lastElementChild);
+  });
+});
+
 describe('the focus when the detail opens', () => {
   const link = () => document.querySelector<HTMLElement>('.tl-adaptive-detail__back');
 

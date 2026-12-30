@@ -34,6 +34,32 @@ export interface TreeCursor extends CursorPlace {
   newlySelected: string | null;
 }
 
+/** The node the server gives the cursor to because it has selected it. */
+export interface ServerCursor {
+  /** The ID of the node. */
+  node: string;
+
+  /** Differs each time the server selects a node. */
+  revision: number;
+}
+
+/**
+ * The ID of the node the cursor was moved to last: by the user, or by the server selecting a node, which happens
+ * once for each revision of the given cursor; `null` before.
+ *
+ * @returns The ID, and the function moving the cursor for the user.
+ */
+export function useCursorNode(serverCursor: ServerCursor | null): [string | null, (id: string) => void] {
+  const [cursorId, setCursorId] = React.useState<string | null>(null);
+  const revision = serverCursor?.revision ?? 0;
+  const [takenRevision, setTakenRevision] = React.useState(revision);
+  if (serverCursor && revision !== takenRevision) {
+    setTakenRevision(revision);
+    setCursorId(serverCursor.node);
+  }
+  return [cursorId, setCursorId];
+}
+
 /** The nodes as displayed last, with the place of the cursor among them. */
 interface Displayed {
   ids: string[];

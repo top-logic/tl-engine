@@ -39,10 +39,24 @@ export const DrawerPlacementContext = createContext<DrawerPlacement | null>(null
 export const DrawerFocusFallbackContext = createContext<(() => HTMLElement | null) | null>(null);
 
 /**
+ * Whether the container of the drawer rendered inside takes care of the focus while the drawer comes and
+ * goes with another presentation of the container: the drawer then neither takes the focus nor gives it back.
+ */
+export const DrawerFocusByContainerContext = createContext<() => boolean>(() => false);
+
+/**
  * A value that changes whenever the commands in the head of the drawer rendered inside begin to work on
  * another object. The focus then leaves them for the close button.
  */
 export const DrawerSubjectContext = createContext<unknown>(undefined);
+
+/** The class of the part of the header holding the commands. */
+const ACTIONS_CLASS = 'tl-titlebar__actions';
+
+/** The element of an open drawer that takes the focus, none of the commands in its header: the close button. */
+export function drawerFocus(drawer: HTMLElement): HTMLElement | null {
+  return firstFocusable(drawer, false, drawer.querySelector<HTMLElement>(`:scope > .tl-titlebar > .${ACTIONS_CLASS}`));
+}
 
 /**
  * A slide-in panel from the edge of the viewport or of the container it is rendered in.
@@ -73,6 +87,7 @@ const TLDrawer: React.FC<TLCellProps> = ({ controlId }) => {
   const rootRef = useRef<HTMLElement | null>(null);
   const placement = useContext(DrawerPlacementContext);
   const focusFallback = useContext(DrawerFocusFallbackContext);
+  const isFocusByContainer = useContext(DrawerFocusByContainerContext);
   const subject = useContext(DrawerSubjectContext);
 
   const open = state.open === true;
@@ -86,11 +101,8 @@ const TLDrawer: React.FC<TLCellProps> = ({ controlId }) => {
   const modal = state.modal === true;
   const label = typeof state.label === 'string' && state.label ? state.label : undefined;
 
-  /** The element of the header that takes the focus, none of its commands: the close button. */
-  const closeButton = useCallback(
-    () => open && rootRef.current ? firstFocusable(rootRef.current, false, actionsRef.current) : null, [open]);
+  const closeButton = useCallback(() => open && rootRef.current ? drawerFocus(rootRef.current) : null, [open]);
   const commandFocus = useCommandFocus(controlId, subject, !!toolbar, closeButton);
-  const actionsRef = commandFocus.ref;
 
   const handleClose = useCallback(() => {
     sendCommand('close');
@@ -118,15 +130,16 @@ const TLDrawer: React.FC<TLCellProps> = ({ controlId }) => {
   // Without scrolling: the drawer is still parked outside the clipped box of its area while it slides in.
   // Not on a command of the header: the Enter that opened the drawer must not be one key away from
   // deleting the shown object.
-  useFocusTrap(open, rootRef, drawer => firstFocusable(drawer, false, actionsRef.current), {
+  useFocusTrap(open, rootRef, drawer => isFocusByContainer() ? document.activeElement as HTMLElement : drawerFocus(drawer), {
     trap: modal,
     preventScroll: true,
     restoreTo: () => {
+      if (isFocusByContainer()) return document.activeElement as HTMLElement;
       const isShownOpen = isShownOpenRef.current;
       isShownOpenRef.current = false;
       return isShownOpen ? focusFallback?.() ?? null : null;
     },
-    fallback: focusFallback ?? undefined,
+    fallback: () => isFocusByContainer() ? null : focusFallback?.() ?? null,
   });
 
   const side = position === 'left' ? 'start' : position === 'bottom' ? 'bottom' : 'end';
@@ -172,7 +185,7 @@ const TLDrawer: React.FC<TLCellProps> = ({ controlId }) => {
         <div className="tl-titlebar">
           {title !== null && <h2 className="tl-titlebar__title tl-type-heading-sm" id={titleId}>{title}</h2>}
           {!!toolbar && (
-            <div className="tl-titlebar__actions" {...commandFocus}>
+            <div className={ACTIONS_CLASS} {...commandFocus}>
               <TLChild control={toolbar} />
             </div>
           )}
@@ -191,9 +204,11 @@ const TLDrawer: React.FC<TLCellProps> = ({ controlId }) => {
           <DrawerPlacementContext.Provider value={null}>
             <DrawerFocusFallbackContext.Provider value={null}>
               <DrawerSubjectContext.Provider value={undefined}>
-                <FillBarrier>
-                  {!!child && <TLChild control={child} />}
-                </FillBarrier>
+                <DrawerFocusByContainerContext.Provider value={() => false}>
+                  <FillBarrier>
+                    {!!child && <TLChild control={child} />}
+                  </FillBarrier>
+                </DrawerFocusByContainerContext.Provider>
               </DrawerSubjectContext.Provider>
             </DrawerFocusFallbackContext.Provider>
           </DrawerPlacementContext.Provider>

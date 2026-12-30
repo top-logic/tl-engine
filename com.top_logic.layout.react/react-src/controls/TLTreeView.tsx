@@ -3,7 +3,8 @@ import type { FileDropPlace, TLCellProps, TLDropZone } from 'tl-react-bridge';
 import { DropHint, DROP_MARKER_STATE, NO_DRAG_IMAGE, useFileDrop } from 'tl-react-bridge';
 import { isContextMenuKey, useMenuTarget, REPORTS_CONTEXT_MENU, MENU_TARGET_STATE } from 'tl-react-bridge';
 import type { HintAnchor, DropVerdict } from 'tl-react-bridge';
-import { useTreeCursor } from './treeCursor';
+import { useCursorNode, useTreeCursor } from './treeCursor';
+import type { ServerCursor } from './treeCursor';
 
 interface NodeState {
   id: string;
@@ -114,11 +115,12 @@ const TLTreeView: React.FC<TLCellProps> = ({ controlId }) => {
 
   const isMulti = selectionMode === MULTI_SELECTION;
 
-  // The node carrying the keyboard cursor, tracked on the client: set by a click and by the
-  // navigation keys, read by the keys that act on it (Enter, Space, the expand/collapse arrows).
+  // The node carrying the keyboard cursor, tracked on the client: set by a click, by the
+  // navigation keys and by the server when it selects a node, read by the keys that act on it (Enter, Space, the expand/collapse arrows).
   // Held as a node id rather than as a position, so it keeps naming its node when the flat list of
   // visible nodes changes underneath it (a node is expanded, the model pushes other nodes).
-  const [cursorNodeId, setCursorNodeId] = React.useState<string | null>(null);
+  const serverCursor = (state.cursor as ServerCursor | undefined) ?? null;
+  const [cursorNodeId, setCursorNodeId] = useCursorNode(serverCursor);
   const listRef = React.useRef<HTMLUListElement>(null);
 
   // One level indents by the width of the toggle, so each child stands under its parent's label; read
@@ -150,13 +152,18 @@ const TLTreeView: React.FC<TLCellProps> = ({ controlId }) => {
   }, [newlySelected]);
 
   // Keep the node carrying the keyboard cursor visible as the navigation keys move it.
-  // block:'nearest' scrolls minimally, so it is a no-op for a node that is on screen anyway.
+  // block:'nearest' scrolls minimally, so it is a no-op for a node that is on screen anyway. A node the
+  // server has selected is scrolled to as the selected one, see above.
+  const cursorRevision = serverCursor?.revision ?? 0;
+  const seenRevisionRef = React.useRef(cursorRevision);
   React.useEffect(() => {
-    if (cursorNodeId == null) {
+    const isServerMove = seenRevisionRef.current !== cursorRevision;
+    seenRevisionRef.current = cursorRevision;
+    if (cursorNodeId == null || isServerMove) {
       return;
     }
     listRef.current?.querySelector('[data-tl-state~="cursor"]')?.scrollIntoView({ block: 'nearest' });
-  }, [cursorNodeId]);
+  }, [cursorNodeId, cursorRevision]);
 
   const handleToggle = React.useCallback((nodeId: string, expanded: boolean) => {
     sendCommand(expanded ? COLLAPSE_COMMAND : EXPAND_COMMAND, { nodeId });

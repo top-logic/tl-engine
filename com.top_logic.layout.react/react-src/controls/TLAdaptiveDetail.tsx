@@ -1,10 +1,10 @@
 import { React, useTLState, useTLCommand, useI18N, TLChild, rootClassName, ThemeIcon, ICON_PREVIOUS, FillGate, stateAttr, focusIfLost, isEditorTarget, tabStops } from 'tl-react-bridge';
 import type { TLCellProps } from 'tl-react-bridge';
 import { buttonClassName } from './button/buttonClassName';
-import { useCommandFocus } from './barFocus';
-import { DrawerFocusFallbackContext, DrawerSubjectContext } from './TLDrawer';
+import { useCommandFocus, useNotedFocus } from './barFocus';
+import { DrawerFocusByContainerContext, DrawerFocusFallbackContext, DrawerSubjectContext, drawerFocus } from './TLDrawer';
 
-const { createContext, useCallback, useContext, useEffect, useRef } = React;
+const { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef } = React;
 
 const I18N_KEYS = {
   'js.adaptiveDetail.back': 'Back to {0}',
@@ -91,6 +91,10 @@ function region(control: unknown, isParked: boolean,
  * leads to the level before from then on. The focus returns there as well when a drawer closes and the element it was opened from
  * is gone.
  *
+ * When the width crosses the threshold, the server builds the other presentation, and what had the focus in the element
+ * is gone. The focus then stays in the element: on the close button of an open drawer, in the list where that is
+ * displayed, otherwise on the link back. A focus outside the element stays where it is, also when a drawer comes or goes.
+ *
  * The content area below the bar is a bounded region (tl-region) that holds a region of its own per child, both
  * in its one cell: it gives the child its height, so that a filling detail ends at the bottom of the screen and scrolls
  * inside itself. It does not end the fill chain: the fill request of the displayed child reaches the container of the
@@ -156,8 +160,33 @@ const TLAdaptiveDetail: React.FC<TLCellProps> = ({ controlId }) => {
     return pane;
   }, [contentId]);
 
+  /**
+   * The element taking the focus in a presentation built anew: the close button of an open drawer, the displayed list,
+   * where only the detail is displayed the link back.
+   */
+  const focusInPresentation = useCallback((): HTMLElement | null => {
+    const drawer = rootRef.current?.querySelector<HTMLElement>(':scope > .tl-drawer:not([inert])');
+    if (drawer) return drawerFocus(drawer);
+    return parkedId ? backLink() : focusInContent();
+  }, [parkedId, backLink, focusInContent]);
+
   // The selector parked in the former rendering, `null` in the first one.
   const wasParkedRef = useRef<string | null>(null);
+  // What of this element has the focus, or had it before its presentation was exchanged.
+  const { notedRef, onFocus, onBlur } = useNotedFocus(controlId, rootRef);
+  // The control displayed in the former rendering, empty for none.
+  const formerRef = useRef({ controlId, contentId });
+  // Whether the presentation was exchanged in the rendering whose effects are running: known before the ones of a
+  // drawer that comes or goes with it.
+  const isExchangedRef = useRef(false);
+  const isFocusByContainer = useCallback(() => isExchangedRef.current, []);
+  useLayoutEffect(() => {
+    const former = formerRef.current;
+    formerRef.current = { controlId, contentId };
+    isExchangedRef.current = former.controlId === controlId && former.contentId !== '' && former.contentId !== contentId
+      && former.contentId !== parkedId && wasParkedRef.current !== contentId;
+  }, [controlId, contentId, parkedId]);
+
   useEffect(() => {
     const wasParked = wasParkedRef.current;
     const isBack = !!wasParked && wasParked === contentId;
@@ -166,6 +195,12 @@ const TLAdaptiveDetail: React.FC<TLCellProps> = ({ controlId }) => {
     const lastFocused = lastFocusedRef.current;
     for (const id of [...lastFocused.keys()]) {
       if (id !== contentId && id !== parkedId) lastFocused.delete(id);
+    }
+    const isExchanged = isExchangedRef.current;
+    isExchangedRef.current = false;
+    if (isExchanged) {
+      if (notedRef.current?.controlId !== controlId) return;
+      return focusIfLost(focusInPresentation);
     }
     if (isBack) {
       // The link the user has pressed stays where a level above is left to go back to.
@@ -183,11 +218,11 @@ const TLAdaptiveDetail: React.FC<TLCellProps> = ({ controlId }) => {
         return !!rootRef.current?.contains(active) && !isInField;
       });
     }
-  }, [contentId, parkedId, focusInContent, backLink]);
+  }, [controlId, contentId, parkedId, focusInContent, focusInPresentation, backLink, notedRef]);
 
   return (
     <BackLinkContext.Provider value={backLink}>
-      <div id={controlId} ref={rootRef} className={rootClassName(state, 'tl-adaptive-detail')}>
+      <div id={controlId} ref={rootRef} className={rootClassName(state, 'tl-adaptive-detail')} onFocus={onFocus} onBlur={onBlur}>
         {previous && (
           <div className="tl-adaptive-detail__bar">
             <button
@@ -216,7 +251,9 @@ const TLAdaptiveDetail: React.FC<TLCellProps> = ({ controlId }) => {
         {overlay ? (
           <DrawerFocusFallbackContext.Provider value={focusInContent}>
             <DrawerSubjectContext.Provider value={state.subject}>
-              <TLChild control={overlay} />
+              <DrawerFocusByContainerContext.Provider value={isFocusByContainer}>
+                <TLChild control={overlay} />
+              </DrawerFocusByContainerContext.Provider>
             </DrawerSubjectContext.Provider>
           </DrawerFocusFallbackContext.Provider>
         ) : null}

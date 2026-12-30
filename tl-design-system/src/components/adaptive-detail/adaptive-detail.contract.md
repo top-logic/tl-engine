@@ -22,6 +22,10 @@ Fokus den Befehl, damit das nächste Enter ihn nicht dort ausführt: Er geht an 
 Schließen-Knopf. Das gilt auch, wenn erst ein Dialog des Befehls den Fokus genommen hat, und wenn der letzte Befehl
 verschwindet. Bleibt das Objekt dasselbe, gilt die Regel der Toolbar (`toolbar.contract.md`).
 
+Überschreitet die Breite die Schwelle, baut der Server die andere Darstellung, und das Element mit dem Fokus verschwindet.
+Lag der Fokus in `tl-adaptive-detail`, bleibt er darin: am Schließen-Knopf eines offenen Drawers, sonst in der Auswahl, wo sie
+zu sehen ist, sonst am Link zurück, nie auf einem Befehl oder in einem Eingabefeld. Lag er außerhalb, bleibt er dort.
+
 Mit dem Weg zurück verschwindet, was den Fokus trug: der Link, oder der Knopf des Befehls, der das Objekt gelöscht hat.
 Der Fokus geht dann an das Element der Auswahl, das ihn zuletzt hatte (nicht in ein Eingabefeld, das die Tastatur des
 Telefons öffnete), sonst an ihre Tabelle oder ihren Baum, sonst an das erste, was ihn nimmt und weder Befehl noch

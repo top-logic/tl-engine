@@ -1,0 +1,299 @@
+/*
+ * SPDX-FileCopyrightText: 2026 (c) Business Operation Systems GmbH <info@top-logic.com>
+ *
+ * SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-BOS-TopLogic-1.0
+ */
+package test.com.top_logic.knowledge.service.db2;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
+
+import junit.framework.Test;
+
+import com.top_logic.dob.identifier.ObjectKey;
+import com.top_logic.knowledge.objects.KnowledgeItem;
+import com.top_logic.knowledge.objects.KnowledgeObject;
+import com.top_logic.knowledge.service.CommitActions;
+import com.top_logic.knowledge.service.KnowledgeBase;
+import com.top_logic.knowledge.service.Transaction;
+import com.top_logic.knowledge.service.event.Modification;
+import com.top_logic.knowledge.service.event.ModificationListener;
+import com.top_logic.knowledge.service.event.PendingChanges;
+
+/**
+ * Test case for {@link KnowledgeBase#runModificationListeners()}.
+ */
+@SuppressWarnings("javadoc")
+public class TestRunModificationListeners extends AbstractDBKnowledgeBaseTest {
+
+	private RecordingListener _listener;
+
+	@Override
+	protected void setUp() throws Exception {
+		super.setUp();
+		_listener = new RecordingListener();
+		kb().addModificationListener(_listener);
+	}
+
+	@Override
+	protected void tearDown() throws Exception {
+		kb().removeModificationListener(_listener);
+		_listener = null;
+		super.tearDown();
+	}
+
+	public void testCommitWithoutEarlyRun() throws Throwable {
+		Transaction tx = begin();
+		KnowledgeObject b1 = newB("b1");
+		commit(tx);
+
+		assertEquals(1, _listener._calls.size());
+		assertCall(0, set(b1.tId()), set(), null);
+		assertEquals("No state is recorded in the commit.", 0, _listener._recorded);
+	}
+
+	public void testNoFurtherCallWithoutFurtherChange() throws Throwable {
+		Transaction tx = begin();
+		KnowledgeObject b1 = newB("b1");
+		assertFalse(kb().isCreationReported(b1));
+
+		kb().runModificationListeners();
+		assertEquals(1, _listener._calls.size());
+		assertCall(0, set(b1.tId()), set(), null);
+		assertTrue(kb().isCreationReported(b1));
+
+		kb().runModificationListeners();
+		commit(tx);
+		assertEquals(1, _listener._calls.size());
+	}
+
+	public void testFurtherChange() throws Throwable {
+		Transaction tx = begin();
+		KnowledgeObject b1 = newB("b1");
+		kb().runModificationListeners();
+		KnowledgeObject b2 = newB("b2");
+		commit(tx);
+
+		assertEquals(2, _listener._calls.size());
+		assertCall(1, set(b1.tId(), b2.tId()), set(b1.tId()), 1);
+
+		// Nothing is left for the next transaction.
+		Transaction tx2 = begin();
+		KnowledgeObject b3 = newB("b3");
+		commit(tx2);
+		assertEquals(3, _listener._calls.size());
+		assertCall(2, set(b3.tId()), set(), null);
+	}
+
+	public void testItemCreatedByReactionIsReported() throws Throwable {
+		List<KnowledgeObject> implicit = new ArrayList<>();
+		_listener._reaction = actions -> implicit.add(newB("implicit"));
+
+		Transaction tx = begin();
+		KnowledgeObject b1 = newB("b1");
+		kb().runModificationListeners();
+		assertEquals(1, implicit.size());
+		_listener._reaction = null;
+
+		setA2(b1, "a2");
+		commit(tx);
+		assertCall(1, set(b1.tId(), implicit.get(0).tId()), set(b1.tId(), implicit.get(0).tId()), 1);
+	}
+
+	public void testAfterCommitActionExecutedOnce() throws Throwable {
+		List<String> executions = new ArrayList<>();
+		_listener._reaction = actions -> actions.afterCommit(changes -> executions.add("x"));
+
+		Transaction tx = begin();
+		newB("b1");
+		kb().runModificationListeners();
+		kb().runModificationListeners();
+		assertEquals("Action executed before the commit.", 0, executions.size());
+		commit(tx);
+		assertEquals(1, executions.size());
+	}
+
+	public void testAfterCommitActionDroppedOnRollback() throws Throwable {
+		List<String> executions = new ArrayList<>();
+		_listener._reaction = actions -> actions.afterCommit(changes -> executions.add("x"));
+
+		Transaction tx = begin();
+		newB("b1");
+		kb().runModificationListeners();
+		rollback(tx);
+		_listener._reaction = null;
+
+		Transaction tx2 = begin();
+		KnowledgeObject b2 = newB("b2");
+		commit(tx2);
+		assertEquals(0, executions.size());
+		assertEquals(2, _listener._calls.size());
+		assertCall(1, set(b2.tId()), set(), null);
+	}
+
+	public void testNestedTransaction() throws Throwable {
+		Transaction tx = begin();
+		KnowledgeObject b1 = newB("b1");
+		Transaction nested = begin();
+		KnowledgeObject b2 = newB("b2");
+		kb().runModificationListeners();
+		assertCall(0, set(b1.tId(), b2.tId()), set(), null);
+		commit(nested);
+
+		assertTrue(kb().isCreationReported(b1));
+		commit(tx);
+		assertEquals(1, _listener._calls.size());
+	}
+
+	public void testNestedRollback() throws Throwable {
+		Transaction tx = begin();
+		newB("b1");
+		Transaction nested = begin();
+		newB("b2");
+		kb().runModificationListeners();
+		rollback(nested);
+
+		// The rollback of a nested transaction invalidates the outer one.
+		commit(tx, true);
+		assertEquals(1, _listener._calls.size());
+
+		Transaction tx2 = begin();
+		KnowledgeObject b3 = newB("b3");
+		commit(tx2);
+		assertCall(1, set(b3.tId()), set(), null);
+	}
+
+	/**
+	 * The listeners also see that everything they have reacted to has been undone.
+	 */
+	public void testReportedCreationUndone() throws Throwable {
+		Transaction tx = begin();
+		KnowledgeObject b1 = newB("b1");
+		kb().runModificationListeners();
+		b1.delete();
+		commit(tx);
+
+		assertEquals(2, _listener._calls.size());
+		assertCall(1, set(), set(), 1);
+		assertNull("Nothing to store.", tx.getCommitRevision());
+	}
+
+	public void testNoReactionToReaction() throws Throwable {
+		_listener._reaction = actions -> {
+			newB("implicit");
+			kb().runModificationListeners();
+		};
+		Transaction tx = begin();
+		newB("b1");
+		kb().runModificationListeners();
+		commit(tx);
+		assertEquals(1, _listener._calls.size());
+
+		Transaction tx2 = begin();
+		newB("b2");
+		commit(tx2);
+		assertEquals(2, _listener._calls.size());
+	}
+
+	public void testFailureInvalidatesTransaction() throws Throwable {
+		_listener._reaction = actions -> {
+			throw new IllegalArgumentException("Expected failure of a reaction.");
+		};
+		Transaction tx = begin();
+		KnowledgeObject b1 = newB("b1");
+		try {
+			kb().runModificationListeners();
+			fail("Failure of the listener must be passed to the caller.");
+		} catch (IllegalArgumentException ex) {
+			// Expected.
+		}
+		_listener._reaction = null;
+		commit(tx, true);
+		assertFalse(b1.isAlive());
+	}
+
+	public void testWithoutTransaction() {
+		try {
+			kb().runModificationListeners();
+			fail("Must not be called without a transaction.");
+		} catch (IllegalStateException ex) {
+			// Expected.
+		}
+	}
+
+	public void testWithoutChanges() throws Throwable {
+		Transaction tx = begin();
+		kb().runModificationListeners();
+		commit(tx);
+		assertEquals(0, _listener._calls.size());
+	}
+
+	private void assertCall(int index, Set<?> created, Set<?> reported, Object state) {
+		assertEquals(new Call(created, reported, state), _listener._calls.get(index));
+	}
+
+	/**
+	 * The {@link PendingChanges} of a call of the {@link RecordingListener}.
+	 */
+	record Call(Set<?> created, Set<?> reported, Object state) {
+		// Pure data.
+	}
+
+	/**
+	 * Reaction of the {@link RecordingListener}.
+	 */
+	interface Reaction {
+		void execute(CommitActions actions) throws Exception;
+	}
+
+	/**
+	 * {@link ModificationListener} recording its calls and the number of calls as its state.
+	 */
+	private static class RecordingListener implements ModificationListener {
+
+		final List<Call> _calls = new ArrayList<>();
+
+		Reaction _reaction;
+
+		int _recorded;
+
+		@Override
+		public Modification createModification(KnowledgeBase kb, CommitActions commitActions, PendingChanges changes) {
+			Set<ObjectKey> created = Set.copyOf(changes.getCreated().keySet());
+			_calls.add(new Call(created,
+				created.stream().filter(changes::isReported).collect(Collectors.toSet()),
+				changes.getReportedState(this)));
+			Reaction reaction = _reaction;
+			if (reaction == null) {
+				return Modification.NONE;
+			}
+			return () -> {
+				try {
+					reaction.execute(commitActions);
+				} catch (RuntimeException ex) {
+					throw ex;
+				} catch (Exception ex) {
+					throw new RuntimeException(ex);
+				}
+			};
+		}
+
+		@Override
+		public Object recordState(KnowledgeBase kb, PendingChanges changes) {
+			assertTrue(changes.getCreated().keySet().stream().allMatch(changes::isReported));
+			return ++_recorded;
+		}
+
+		@Override
+		public Modification notifyUpcomingDeletion(KnowledgeBase kb, CommitActions commitActions, KnowledgeItem item) {
+			return Modification.NONE;
+		}
+	}
+
+	public static Test suite() {
+		return suite(TestRunModificationListeners.class);
+	}
+
+}

@@ -7,6 +7,7 @@ package com.top_logic.model.annotate;
 
 import com.top_logic.knowledge.service.AfterCommitAction;
 import com.top_logic.knowledge.service.CommitActions;
+import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.event.Modification;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.initializer.TLObjectInitializer;
@@ -24,8 +25,9 @@ import com.top_logic.model.initializer.TLObjectInitializer;
  * </p>
  *
  * <p>
- * The creation is reported once in the commit (see {@link #created(TLObject, CommitActions)}),
- * the deletion immediately with each delete (see {@link #deleting(TLObject, CommitActions)}).
+ * The creation is reported once, in the commit or in an earlier
+ * {@link KnowledgeBase#runModificationListeners() call of the listeners} (see
+ * {@link #created(TLObject, CommitActions)}), the deletion immediately with each delete (see {@link #deleting(TLObject, CommitActions)}).
  * </p>
  *
  * <p>
@@ -49,6 +51,12 @@ public interface TLLifecycleHandler {
 	 * {@link TLObjectInitializer}s of all objects created in this transaction have run and before
 	 * the commit checks (e.g. the model constraints). An object that is deleted in the same
 	 * transaction that created it is not reported.
+	 * </p>
+	 *
+	 * <p>
+	 * If {@link KnowledgeBase#runModificationListeners()} is called before the commit, the call
+	 * happens there, and the commit does not report the object again. The object can still be
+	 * changed or deleted in the same transaction afterwards.
 	 * </p>
 	 *
 	 * <p>
@@ -80,8 +88,8 @@ public interface TLLifecycleHandler {
 	 * </p>
 	 *
 	 * <p>
-	 * An object that is deleted in the same transaction that created it is not reported (its
-	 * creation is not reported either).
+	 * An object that is deleted in the same transaction that created it is not reported, unless its
+	 * creation has already been reported, see {@link KnowledgeBase#runModificationListeners()}.
 	 * </p>
 	 *
 	 * <p>

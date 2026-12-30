@@ -29,6 +29,11 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey2 NESTED_TRANSACTION_ROLLED_BACK__COMMIT_REASON;
 
 	/**
+	 * @en The changes cannot be saved, because the application failed to react to them.
+	 */
+	public static ResKey REACTION_TO_CHANGES_FAILED;
+
+	/**
 	 * @en Illegal modification access. Currently no changes are allowed. Arguments: {0}
 	 */
 	public static ResKey1 ACCESS_TO_IMMUTABLE_CONTEXT__ARGS;

@@ -325,17 +325,24 @@ public class ModelService extends ConfiguredManagedClass<ModelService.Config<?>>
 	 * {@link PendingChanges#isReplayed(ObjectKey) re-created from recorded changes}: Its state is
 	 * restored from the recorded changes. The handlers are informed about all created objects.
 	 * </p>
+	 * 
+	 * <p>
+	 * An object whose creation was {@link PendingChanges#isReported(ObjectKey) reported before} in
+	 * the same transaction is neither initialized nor reported as created again. It is treated like
+	 * an object that existed before the transaction: the change of its values calls the
+	 * {@link TLChangeHandler}s, and its deletion the {@link TLLifecycleHandler}s.
+	 * </p>
 	 */
 	@Override
 	public Modification createModification(KnowledgeBase kb, CommitActions commitActions, PendingChanges changes) {
 		return applyInitializers(changes)
-			.andThen(notifyCreated(commitActions, changes.getCreated()))
+			.andThen(notifyCreated(commitActions, changes))
 			.andThen(createChangeHandling(kb, commitActions, changes));
 	}
 
 	/**
 	 * Creates the {@link Modification} that calls the {@link TLChangeHandler}s of the attributes
-	 * changed in the transaction being committed.
+	 * changed in the current transaction since the handlers were called last.
 	 * 
 	 * <p>
 	 * The resulting {@link Modification} runs after the {@link TLObjectInitializer}s of the created
@@ -365,7 +372,7 @@ public class ModelService extends ConfiguredManagedClass<ModelService.Config<?>>
 		List<TLObject> objects = new ArrayList<>();
 		List<List<TLObjectInitializer>> initializersByObject = new ArrayList<>();
 		for (Entry<ObjectKey, ? extends KnowledgeItem> created : changes.getCreated().entrySet()) {
-			if (changes.isReplayed(created.getKey())) {
+			if (changes.isReplayed(created.getKey()) || changes.isReported(created.getKey())) {
 				continue;
 			}
 			TLObject object = created.getValue().getWrapper();
@@ -413,8 +420,8 @@ public class ModelService extends ConfiguredManagedClass<ModelService.Config<?>>
 	 * 
 	 * @see TLLifecycleHandler#created(TLObject, CommitActions)
 	 */
-	private Modification notifyCreated(CommitActions commitActions,
-			Map<ObjectKey, ? extends KnowledgeItem> createdObjects) {
+	private Modification notifyCreated(CommitActions commitActions, PendingChanges changes) {
+		Map<ObjectKey, ? extends KnowledgeItem> createdObjects = changes.getCreated();
 		if (getModel() == null || createdObjects.isEmpty()) {
 			// The model itself is being created, no handlers are annotated yet.
 			return Modification.NONE;
@@ -422,8 +429,11 @@ public class ModelService extends ConfiguredManagedClass<ModelService.Config<?>>
 		TLModelOperations operations = TLModelCacheService.getOperations();
 		List<TLObject> objects = new ArrayList<>();
 		List<List<TLLifecycleHandler>> handlersByObject = new ArrayList<>();
-		for (KnowledgeItem created : createdObjects.values()) {
-			TLObject object = created.getWrapper();
+		for (Entry<ObjectKey, ? extends KnowledgeItem> created : createdObjects.entrySet()) {
+			if (changes.isReported(created.getKey())) {
+				continue;
+			}
+			TLObject object = created.getValue().getWrapper();
 			TLStructuredType type = object.tType();
 			if (type == null) {
 				continue;
@@ -459,22 +469,27 @@ public class ModelService extends ConfiguredManagedClass<ModelService.Config<?>>
 	 * the type of an attribute whose reference vetoes the deletion.
 	 * </p>
 	 *
+	 * <p>
+	 * The deletion of an object created in the same transaction is only reported, if its creation
+	 * was, see {@link KnowledgeBase#isCreationReported(KnowledgeItem)}. The handlers of such an object
+	 * are those that were informed about its creation: the ones of the model in the transaction.
+	 * </p>
+	 *
 	 * @see TLLifecycleHandler#deleting(TLObject, CommitActions)
 	 */
 	@Override
 	public Modification notifyUpcomingDeletion(KnowledgeBase kb, CommitActions commitActions, KnowledgeItem item) {
-		if (getModel() == null || item.getState() == State.NEW) {
-			// No handlers without model, and the creation of a new object has not been reported.
+		if (getModel() == null) {
+			// No handlers without model.
+			return Modification.NONE;
+		}
+		boolean isNew = item.getState() == State.NEW;
+		if (isNew && !kb.isCreationReported(item)) {
 			return Modification.NONE;
 		}
 		TLObject object = item.getWrapper();
-		List<TLLifecycleHandler> handlers = kb.withoutModifications(() -> {
-			TLStructuredType type = object.tType();
-			if (type == null) {
-				return Collections.<TLLifecycleHandler> emptyList();
-			}
-			return TLModelCacheService.getOperations().getLifecycleHandlers(type);
-		});
+		List<TLLifecycleHandler> handlers =
+			isNew ? lifecycleHandlers(object) : kb.withoutModifications(() -> lifecycleHandlers(object));
 		if (handlers.isEmpty()) {
 			return Modification.NONE;
 		}
@@ -493,6 +508,14 @@ public class ModelService extends ConfiguredManagedClass<ModelService.Config<?>>
 				modification.execute();
 			}
 		};
+	}
+
+	private static List<TLLifecycleHandler> lifecycleHandlers(TLObject object) {
+		TLStructuredType type = object.tType();
+		if (type == null) {
+			return Collections.emptyList();
+		}
+		return TLModelCacheService.getOperations().getLifecycleHandlers(type);
 	}
 
 	@Override

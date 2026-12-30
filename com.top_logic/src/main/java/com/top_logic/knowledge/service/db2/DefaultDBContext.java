@@ -67,6 +67,7 @@ import com.top_logic.knowledge.service.UpdateEvent;
 import com.top_logic.knowledge.service.UpdateListener;
 import com.top_logic.knowledge.service.event.CommitVetoException;
 import com.top_logic.knowledge.service.event.Modification;
+import com.top_logic.knowledge.service.event.ModificationListener;
 import com.top_logic.knowledge.service.event.PendingChanges;
 import com.top_logic.knowledge.service.merge.ChangedDeleted;
 import com.top_logic.knowledge.service.merge.ConcurrentChange;
@@ -178,6 +179,42 @@ public class DefaultDBContext extends DBContext {
 	 * @see PendingChanges#isReplayed(ObjectKey)
 	 */
 	private Set<ObjectKey> _replayed = new HashSet<>();
+
+	/**
+	 * Keys of the created items that existed when the listeners were called last before the commit.
+	 *
+	 * <p>
+	 * <code>null</code>, as long as the listeners were not called in the current transaction. The
+	 * state belongs to the outermost transaction, since all (pseudo) nested transactions share this
+	 * context.
+	 * </p>
+	 *
+	 * @see #runModificationListeners()
+	 * @see PendingChanges#isReported(ObjectKey)
+	 */
+	private Set<ObjectKey> _reported;
+
+	/**
+	 * The states recorded by the listeners when they were called last before the commit.
+	 *
+	 * @see PendingChanges#getReportedState(ModificationListener)
+	 */
+	private Map<ModificationListener, Object> _reportedStates = Collections.emptyMap();
+
+	/**
+	 * Whether a modification was started since the listeners were called last.
+	 *
+	 * <p>
+	 * Set by each modification in {@link #checkLocked()}, no matter whether it finally changes
+	 * something.
+	 * </p>
+	 */
+	private boolean _modified;
+
+	/**
+	 * Whether the reactions of the listeners are currently executed.
+	 */
+	private boolean _reacting;
 
 	/**
 	 * Counts the transactions completed in this context.
@@ -433,6 +470,9 @@ public class DefaultDBContext extends DBContext {
 			/* Remove marker that this DBContext is the creation context.(see #isCreationContext()) */
 			newObjectsById.remove(identity);
 			_replayed.remove(identity);
+			if (_reported != null) {
+				_reported.remove(identity);
+			}
 			anObject.invalidateNew();
 			/* remove local change as this is the indicator whether the object is alive in this
 			 * context. */
@@ -790,8 +830,16 @@ public class DefaultDBContext extends DBContext {
 	        	return null;
 	        }
 	        
-	        if (hasChanges()) {
+			boolean alreadyReported = _reported != null;
+			if (alreadyReported) {
+				// The listeners must also see that reported changes have been undone completely.
 				executeCallbackModifications();
+			}
+
+	        if (hasChanges()) {
+				if (!alreadyReported) {
+					executeCallbackModifications();
+				}
 		        PooledConnection commitConnection = internalGetConnection();
 		        
 				result = internalStartCommit(commitConnection);
@@ -1076,19 +1124,71 @@ public class DefaultDBContext extends DBContext {
 		}
 	}
 
+	@Override
+	void runModificationListeners() {
+		if (innermostTransaction == null) {
+			throw new IllegalStateException("No transaction active whose changes could be reported.");
+		}
+		if (_reacting) {
+			// Changes made by the reaction of a listener are not reported.
+			return;
+		}
+		if (locked) {
+			throw new IllegalStateException("Context is currently locked. Listeners cannot react to its changes.");
+		}
+		if (_reported == null && !hasChanges()) {
+			return;
+		}
+
+		TransactionImpl transaction = getOutermostTransaction();
+		boolean success = false;
+		try {
+			executeCallbackModifications();
+
+			_reported = new HashSet<>(newObjectsById.keySet());
+			_reportedStates = kb.recordListenerStates(this, pendingChanges());
+			_modified = false;
+			success = true;
+		} finally {
+			if (!success && !transaction.hasError()) {
+				// Some of the reactions are missing, and the others would be executed again.
+				transaction.setError(I18NConstants.REACTION_TO_CHANGES_FAILED);
+			}
+		}
+	}
+
+	@Override
+	boolean isReported(ObjectKey key) {
+		return _reported != null && _reported.contains(key);
+	}
+
 	private void executeCallbackModifications() throws KnowledgeBaseException {
-		PendingChanges changes = new DBPendingChanges(
-			unmodifyableCopy(newObjectsById),
-			unmodifyableCopy(changedObjectsById),
-			unmodifyableCopy(removedObjectsById),
-			_replayed.isEmpty() ? Collections.emptySet() : Collections.unmodifiableSet(new HashSet<>(_replayed)));
-		List<Modification> modifications = kb.fireKBChangeEvent(this, changes);
+		if (_reported != null && !_modified) {
+			// Everything has been reported.
+			return;
+		}
+		List<Modification> modifications = kb.fireKBChangeEvent(this, pendingChanges());
 		if (modifications.isEmpty()) {
 			return;
 		}
-		for (Modification modification : modifications) {
-			modification.execute();
+		_reacting = true;
+		try {
+			for (Modification modification : modifications) {
+				modification.execute();
+			}
+		} finally {
+			_reacting = false;
 		}
+	}
+
+	private PendingChanges pendingChanges() {
+		return new DBPendingChanges(
+			unmodifyableCopy(newObjectsById),
+			unmodifyableCopy(changedObjectsById),
+			unmodifyableCopy(removedObjectsById),
+			_replayed.isEmpty() ? Collections.emptySet() : Collections.unmodifiableSet(new HashSet<>(_replayed)),
+			_reported == null ? Collections.emptySet() : Collections.unmodifiableSet(new HashSet<>(_reported)),
+			_reportedStates);
 	}
 
 	protected long getCommitStartTime() {
@@ -1448,6 +1548,9 @@ public class DefaultDBContext extends DBContext {
 		this._afterCommitActions = new ArrayList<>();
 		this._replayDepth = 0;
 		this._replayed = new HashSet<>();
+		this._reported = null;
+		this._reportedStates = Collections.emptyMap();
+		this._modified = false;
 		this._completedTransactions++;
 		this.changedObjectsById = cleanupChangedObjectsById(this.changedObjectsById);
 		this.newObjectsById = cleanupNewObjectsById(this.newObjectsById);
@@ -1881,10 +1984,14 @@ public class DefaultDBContext extends DBContext {
 		checkLocked();
 	}
 
+	/**
+	 * Called before each modification of this context or of an item in it.
+	 */
 	private void checkLocked() {
 		if (locked) {
 			throw new IllegalStateException("Context is currently locked. No modification allowed.");
 		}
+		_modified = true;
 	}
     
 	@Override

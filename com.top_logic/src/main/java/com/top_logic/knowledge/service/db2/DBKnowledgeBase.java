@@ -21,6 +21,7 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
@@ -2925,6 +2926,21 @@ public class DBKnowledgeBase extends AbstractKnowledgeBase
 		}
 		return context.openReplaySection();
 	}
+
+	@Override
+	public void runModificationListeners() {
+		DBContext context = lookupDBContext();
+		if (context == null) {
+			throw new IllegalStateException("No transaction active whose changes could be reported.");
+		}
+		context.runModificationListeners();
+	}
+
+	@Override
+	public boolean isCreationReported(KnowledgeItem item) {
+		DBContext context = lookupDBContext();
+		return context != null && context.isReported(item.tId());
+	}
     
     /**
 	 * TODO #2829: Delete TL 6 deprecation
@@ -3277,6 +3293,27 @@ public class DBKnowledgeBase extends AbstractKnowledgeBase
 				}
 			}
 			return modifications;
+		} finally {
+			modifiedContext.unlock();
+		}
+	}
+
+	/**
+	 * Lets the listeners record the state they have reacted to.
+	 * 
+	 * @see ModificationListener#recordState(KnowledgeBase, PendingChanges)
+	 */
+	Map<ModificationListener, Object> recordListenerStates(DBContext modifiedContext, PendingChanges changes) {
+		modifiedContext.lock();
+		try {
+			Map<ModificationListener, Object> states = new IdentityHashMap<>();
+			for (ModificationListener listener : modificationListeners) {
+				Object state = listener.recordState(this, changes);
+				if (state != null) {
+					states.put(listener, state);
+				}
+			}
+			return states;
 		} finally {
 			modifiedContext.unlock();
 		}

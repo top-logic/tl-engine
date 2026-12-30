@@ -1,5 +1,5 @@
 ---
-description: Read before reacting in the model to changes of persistent objects, independent of the source of the change (form, import, service, script) - <change-handlers> on an attribute (TLChangeHandlers, TLChangeHandler, a TL-Script <handler without-security="true" changed="...">), <lifecycle-handlers> on a type (TLLifecycleHandlers, TLLifecycleHandler with created() and the two-phase deleting(), the TL-Script <script created="..." deleting="..."> of LifecycleHandlerByExpression), their timing within the commit, reporting to the user with an AfterCommitAction, and the PendingChanges of a hand-written ModificationListener.
+description: Read before reacting in the model to changes of persistent objects, independent of the source of the change (form, import, service, script) - <change-handlers> on an attribute (TLChangeHandlers, TLChangeHandler, a TL-Script <handler without-security="true" changed="...">), <lifecycle-handlers> on a type (TLLifecycleHandlers, TLLifecycleHandler with created() and the two-phase deleting(), the TL-Script <script created="..." deleting="..."> of LifecycleHandlerByExpression), their timing within the commit, reporting to the user with an AfterCommitAction, the PendingChanges of a hand-written ModificationListener, and calling handlers and listeners before the commit (KnowledgeBase.runModificationListeners).
 order: 20
 ---
 
@@ -15,7 +15,7 @@ An application often keeps data consistent by a rule of the form "when X changes
 | `<object-initializers>` | type | in the commit of a creation, before all other reactions | only creations |
 | `<change-handlers>` | attribute | in the commit of a transaction changing the value | every stored change of an existing object |
 | `<lifecycle-handlers>` | type | in the commit of a creation, at each deletion | every creation and deletion |
-| `ModificationListener` | Java, registered at the `KnowledgeBase` | in every commit | all changed rows of all tables |
+| `ModificationListener` | Java, registered at the `KnowledgeBase` | in every commit, and before it [on request](#calling-the-handlers-before-the-commit) | all changed rows of all tables |
 
 Use a form-level `<value-listeners>` when the user should see the consequence while editing (resetting a dependent field) and may still change it. Use `<change-handlers>` and `<lifecycle-handlers>` when the rule must hold however the data is changed: by a form, an import, a REST call, a scheduled task or a TL-Script. Write a `ModificationListener` only for a rule that is not tied to one attribute or type, e.g. one that inspects all changes of a commit at once.
 
@@ -122,15 +122,37 @@ TL-Script has no functions without parameter, so the returned function is called
 
 All handlers run within the transaction whose changes they react to. Their changes become part of it and are rolled back with it if the commit fails.
 
-- **Creation and change** are reported once, in the commit, before the commit checks (e.g. the model constraints) run. The order is: the `<object-initializers>` of all created objects, then the `created` handlers, then the change handlers. A rule established by a handler is therefore checked by the constraints of the same commit.
+- **Creation and change** are reported once, in the commit (or [before it](#calling-the-handlers-before-the-commit)), before the commit checks (e.g. the model constraints) run. The order is: the `<object-initializers>` of all created objects, then the `created` handlers, then the change handlers. A rule established by a handler is therefore checked by the constraints of the same commit.
 - **Reverting recorded changes** (the revert, undo and redo commands of the change log, reverting a selected revision in the transaction monitor, the TL-Script function `revertChanges()`) re-creates deleted objects with their recorded state, including the objects and values their initializers produced when they were created originally. The `<object-initializers>` do not run for these objects; they run for every other object created in the same transaction, e.g. by a script that calls `revertChanges()` and creates objects of its own. The `created` handlers, the change handlers and the commit checks run for all objects as in any other commit.
-- **The old value** of a change is the committed value, the value before the transaction. Setting a value and setting it back within the transaction is no change. For a multiple reference, old and new value are the whole collections.
+- **The old value** of a change is the committed value, the value before the transaction, unless the handlers were already called in it. Setting a value and setting it back within the transaction is no change. For a multiple reference, old and new value are the whole collections.
 - **Created and deleted objects** are not reported to change handlers. An object that is created and deleted in the same transaction is reported neither to `created` nor to `deleting`.
 - **Changes made by handlers** do not trigger change or `created` handlers again; nothing loops. Deletions are the exception: they are reported with each delete, so an object a handler deletes is reported to the `deleting` handlers of its type as well.
 - **Deletion** is reported immediately with each delete, not in the commit (see [the two phases of deleting](#the-two-phases-of-deleting)).
 - **The model** that defines the change handlers and the `deleting` handlers is the model as committed before the transaction, since the changes of the transaction are not yet checked when they are reported (a deletion that a reference vetoes is only rejected later in the commit). A transaction that annotates or removes such a handler changes the handlers called from the next transaction on. The `created` handlers are those of the types of the created objects in the transaction.
 
 The object initializers and the TL-Script lifecycle handlers run without security checks, like the model constraints checked in the same commit: they are consistency logic declared in the model and may read and modify any object, independent of the rights of the user committing the transaction (an unsecured evaluation in the sense of R12 of [the Discover specification](doc:access-discover-spec#r12---secured-and-unsecured-script-kinds)). A TL-Script change handler does so with `without-security="true"`; without the option it runs with the rights of the user committing the transaction.
+
+### Calling the handlers before the commit
+
+Code that must know the final state of a transaction before the commit, e.g. to check the constraints of the model and to report a violation without losing control of the transaction, calls `KnowledgeBase.runModificationListeners()` in the open transaction. It runs the object initializers, the `created` handlers, the change handlers and all other `ModificationListener`s for the changes made so far:
+
+```java
+try (Transaction tx = kb.beginTransaction(commitMessage)) {
+	document.tUpdateByName("area", area);
+	kb.runModificationListeners();
+	// The transaction includes the changes of the handlers.
+	tx.commit();
+}
+```
+
+The commit, and each further call, only reacts to what was changed since the last call:
+
+- An object whose creation was reported is neither initialized nor reported as created again. From then on it is treated like an existing object: a change of its values calls the change handlers, its deletion the `deleting` handlers.
+- The old value of a further change is the value after the last call, including the changes the handlers made. A value that is set back to the committed value after a handler has reacted to it calls the handler again, with the value in between as old value.
+- An `AfterCommitAction` registered by a handler is executed once, after the commit, and dropped with a rollback.
+- What the handlers have seen belongs to the outermost transaction, also if the call is made in a nested one.
+
+If a handler fails, the exception is passed to the caller, and the transaction can no longer be committed. A call made by a handler does nothing, since changes made by handlers are not reported to handlers.
 
 ## Reporting to the user
 
@@ -151,3 +173,8 @@ A rule that spans several types or needs all changes of a commit at once is a `M
 - `getCommittedValue(item, name)` - the value before the transaction of an updated or removed item.
 
 Like a handler's `deleting`, the listener must not change anything while it is called: it collects what to do and returns it as a `Modification`, which the commit executes afterwards. `notifyUpcomingDeletion(KnowledgeBase, CommitActions, KnowledgeItem)` is the corresponding call for each deleted item. The answers of the `PendingChanges` are only valid during the call.
+
+A listener can be called several times in one transaction, see [calling the handlers before the commit](#calling-the-handlers-before-the-commit). The `PendingChanges` always describe all changes since the begin of the transaction, so the listener must find out itself what it has already reacted to:
+
+- `isReported(key)` - whether a created item already existed at the end of the last call;
+- `recordState(KnowledgeBase, PendingChanges)` - called after the modifications of all listeners have been executed before the commit. What the listener returns here, e.g. the values it has seen, is available as `getReportedState(listener)` in its next call. Both are dropped with the transaction.

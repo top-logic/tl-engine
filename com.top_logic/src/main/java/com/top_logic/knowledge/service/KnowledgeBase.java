@@ -311,6 +311,62 @@ public interface KnowledgeBase extends KABasedCacheManager, ObjectNameSource {
 		return ReplaySection.NONE;
 	}
 
+	/**
+	 * Lets the {@link ModificationListener}s react to the changes of the current transaction before
+	 * it is committed.
+	 *
+	 * <p>
+	 * Afterwards, the transaction has the state the commit would check if it happened now: it
+	 * includes the changes made by the object initializers and by the lifecycle and change handlers
+	 * of the model.
+	 * </p>
+	 *
+	 * <p>
+	 * The operation can be called any number of times. Each further call and the commit only report
+	 * what was changed since the last call. An {@link AfterCommitAction} registered by a listener is
+	 * executed once after the commit and dropped with a rollback. What the listeners have seen
+	 * belongs to the outermost transaction, also if the operation is called in a nested one.
+	 * </p>
+	 *
+	 * <p>
+	 * If a listener fails, its reaction is incomplete. The failure is passed to the caller and the
+	 * current transaction can no longer be committed.
+	 * </p>
+	 *
+	 * <p>
+	 * Nothing happens, if the operation is called by a reaction of a listener: Changes made by a
+	 * reaction are not reported to the listeners.
+	 * </p>
+	 *
+	 * <p>
+	 * A {@link KnowledgeBase} that does not inform {@link ModificationListener}s about its commits
+	 * does nothing.
+	 * </p>
+	 *
+	 * @throws IllegalStateException
+	 *         If there is no current transaction.
+	 *
+	 * @see PendingChanges#isReported(ObjectKey)
+	 */
+	default void runModificationListeners() {
+		// No listeners to inform.
+	}
+
+	/**
+	 * Whether the creation of the given item in the current transaction has already been reported to
+	 * the {@link ModificationListener}s.
+	 *
+	 * @param item
+	 *        An item created in the current transaction.
+	 * @return Whether the item existed at the end of the last call of
+	 *         {@link #runModificationListeners()} in the current transaction.
+	 *
+	 * @see PendingChanges#isReported(ObjectKey)
+	 */
+	default boolean isCreationReported(KnowledgeItem item) {
+		return false;
+	}
+
     /**
 	 * Explicitly begin a (nested) Transaction in the {@link KnowledgeBase}.
 	 * <p>

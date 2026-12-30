@@ -106,6 +106,9 @@ public class TestFormDemandsEnterableValues extends AbstractModelAccessTest {
 	/** Mandatory attribute written by the responsible, but read by the viewer only. */
 	private static final String FINDING = "finding";
 
+	/** Attribute of a {@link #STEP} computed from its {@link #NAME}. */
+	private static final String SUMMARY = "summary";
+
 	private static final String VALUE = "value";
 
 	/** Value a new object is created with. */
@@ -281,6 +284,24 @@ public class TestFormDemandsEnterableValues extends AbstractModelAccessTest {
 		_form.validateOrThrow();
 	}
 
+	/** Nor is a computed attribute, although the model declares it mandatory. */
+	public void testDerivedAttribute() {
+		TLObject step = stepWithoutName();
+		setMandatory(true, STEP, SUMMARY);
+		try {
+			edit(step);
+			AttributeFieldControl summary = field(SUMMARY);
+
+			assertFalse(model(summary).isEditable());
+			assertFalse("The field is not marked.", required(summary));
+			assertFalse("The input is not marked.", model(summary).isMandatory());
+			assertFalse("The form demands no value.", _form.hasErrors());
+			_form.validateOrThrow();
+		} finally {
+			setMandatory(false, STEP, SUMMARY);
+		}
+	}
+
 	/** Nor is an attribute displayed in a part of the form that is not edited. */
 	public void testReadOnlyPartOfForm() {
 		edit(inspection(RESULT, FINDING));
@@ -452,7 +473,7 @@ public class TestFormDemandsEnterableValues extends AbstractModelAccessTest {
 			// No display.
 		}, () -> {
 			// No display.
-		}, rights), new QueryRowSetBinding(() -> List.of(stored), type(INSPECTION), List.of(type(INSPECTION)),
+		}, rights, null), new QueryRowSetBinding(() -> List.of(stored), type(INSPECTION), List.of(type(INSPECTION)),
 			RowSetBinding.RemoveMode.NONE));
 		session.start();
 		TLObject row = session.findRow(stored);
@@ -872,10 +893,24 @@ public class TestFormDemandsEnterableValues extends AbstractModelAccessTest {
 		}
 	}
 
-	private static void setMandatory(boolean mandatory) {
+	/** A stored step of the project, whose {@link #SUMMARY} is empty, since it has no name. */
+	private TLObject stepWithoutName() {
 		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
-			for (String attribute : List.of(VERDICT, RESULT, FINDING)) {
-				part(INSPECTION, attribute).setMandatory(mandatory);
+			TLObject result = DynamicModelService.getFactoryFor(MODULE).createObject(type(STEP));
+			_project.tUpdateByName(STEPS, List.of(result));
+			tx.commit();
+			return result;
+		}
+	}
+
+	private static void setMandatory(boolean mandatory) {
+		setMandatory(mandatory, INSPECTION, VERDICT, RESULT, FINDING);
+	}
+
+	private static void setMandatory(boolean mandatory, String type, String... attributes) {
+		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+			for (String attribute : attributes) {
+				part(type, attribute).setMandatory(mandatory);
 			}
 			tx.commit();
 		}

@@ -27,6 +27,7 @@
 	ends all sessions, this one included. The maintenance window stays active.
 -->
 <view help="admin/system/database">
+	<access-control operation="Administration"/>
 	<channels>
 		<derived-channel name="modes">
 			<expr><![CDATA[list(#("Date"@en, "Datum"@de), #("Revision"@en, "Revision"@de))]]></expr>

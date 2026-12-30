@@ -55,7 +55,8 @@ import com.top_logic.util.Resources;
  *
  * @implNote The properties of the page reference the public methods (<code>class#method</code>).
  *           They reveal the access rights of every account without checking the rights of the
- *           current user: the page is offered to an administrator only.
+ *           current user: every view referencing them demands the operation
+ *           <code>Administration</code> itself, by its <code>access-control</code>.
  */
 public class EffectiveAccessFunctions {
 

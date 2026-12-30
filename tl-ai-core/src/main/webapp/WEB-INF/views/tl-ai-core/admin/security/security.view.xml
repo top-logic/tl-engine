@@ -15,6 +15,7 @@
 	A same-path overlay addresses the tab bar by the id "ai-security-views".
 -->
 <view help="admin/ai-security">
+	<access-control operation="Administration"/>
 	<channels>
 		<source-channel name="state">
 			<source class="com.top_logic.ai.core.security.report.ToolAccessStateSource"/>

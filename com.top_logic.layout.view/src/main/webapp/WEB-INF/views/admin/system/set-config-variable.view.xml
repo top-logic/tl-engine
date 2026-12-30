@@ -17,6 +17,7 @@
 	closes the dialog.
 -->
 <view help="admin/system/environment">
+	<access-control operation="Administration"/>
 	<channels>
 		<channel name="entry"/>
 		<channel name="entries"/>

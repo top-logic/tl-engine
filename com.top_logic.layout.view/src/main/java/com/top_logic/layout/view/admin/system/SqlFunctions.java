@@ -15,6 +15,7 @@ import java.util.List;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.defaults.IntDefault;
+import com.top_logic.basic.exception.ErrorSeverity;
 import com.top_logic.basic.sql.ConnectionPool;
 import com.top_logic.basic.sql.DBHelper;
 import com.top_logic.basic.sql.PooledConnection;
@@ -240,7 +241,7 @@ public class SqlFunctions extends TLScriptFunctions {
 			result.sort(String.CASE_INSENSITIVE_ORDER);
 			return result;
 		} catch (SQLException ex) {
-			throw rejected(ex);
+			throw failed(ex);
 		} finally {
 			pool.releaseReadConnection(connection);
 		}
@@ -398,9 +399,25 @@ public class SqlFunctions extends TLScriptFunctions {
 	}
 
 	/**
-	 * The failure reported for a statement the database rejects, with the message of the database.
+	 * The failure reported for a statement of the user the database rejects, with the message of the
+	 * database.
+	 *
+	 * <p>
+	 * The statement is the input of the user: the failure is a message to them and no malfunction of
+	 * the application.
+	 * </p>
 	 */
-	static TopLogicException rejected(SQLException ex) {
+	private static TopLogicException rejected(SQLException ex) {
+		TopLogicException result = failed(ex);
+		result.initSeverity(ErrorSeverity.ERROR);
+		return result;
+	}
+
+	/**
+	 * The failure reported for an access to the database that is no statement of the user, with the
+	 * message of the database.
+	 */
+	static TopLogicException failed(SQLException ex) {
 		String message = ex.getMessage();
 		return new TopLogicException(
 			I18NConstants.ERROR_SQL_REJECTED__MESSAGE.fill(message == null ? ex.toString() : message), ex);

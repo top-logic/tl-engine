@@ -37,6 +37,7 @@
 	follows the picked object, so the assignments without an object are listed on a wide screen only.
 -->
 <view help="admin/access-control/effective-access">
+	<access-control operation="Administration"/>
 	<channels>
 		<channel name="selection"/>
 		<derived-channel name="selectedType"

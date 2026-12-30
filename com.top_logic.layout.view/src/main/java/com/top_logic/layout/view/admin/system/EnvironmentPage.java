@@ -18,8 +18,8 @@ import com.top_logic.util.Resources;
  * dialog <code>admin/system/set-config-variable.view.xml</code>.
  *
  * @implNote The properties of the page reference the public methods (<code>class#method</code>).
- *           They do not check the rights of the current user: the page is offered to an
- *           administrator only.
+ *           They do not check the rights of the current user: every view referencing them demands the
+ *           operation <code>Administration</code> itself, by its <code>access-control</code>.
  */
 public class EnvironmentPage {
 

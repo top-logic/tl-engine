@@ -28,6 +28,7 @@ import com.top_logic.layout.view.channel.InputValues;
 import com.top_logic.layout.view.command.ActionArguments;
 import com.top_logic.layout.view.command.ActionValues;
 import com.top_logic.layout.view.form.ScriptSuggestionSource;
+import com.top_logic.util.error.ErrorReporting;
 import com.top_logic.util.error.TopLogicException;
 import com.top_logic.util.model.ModelService;
 
@@ -118,6 +119,7 @@ public class TestSqlFunctions extends BasicTestCase {
 		} catch (TopLogicException ex) {
 			assertEquals(I18NConstants.ERROR_SQL_REJECTED__MESSAGE.fill("x").plain(), ex.getErrorKey().plain());
 			assertTrue(ex.getMessage(), ex.getMessage().contains("SELEC"));
+			assertFalse("A message to the user, no malfunction.", ErrorReporting.isInternalError(ex));
 		}
 
 		// The connection of the failed statement does not disturb the next one.
@@ -130,6 +132,7 @@ public class TestSqlFunctions extends BasicTestCase {
 			fail("Constraint violation not reported.");
 		} catch (TopLogicException ex) {
 			assertEquals(I18NConstants.ERROR_SQL_REJECTED__MESSAGE.fill("x").plain(), ex.getErrorKey().plain());
+			assertFalse("A message to the user, no malfunction.", ErrorReporting.isInternalError(ex));
 		}
 		assertEquals(5, SqlFunctions.rows(SqlFunctions.query("SELECT * FROM " + TABLE, 10)).size());
 	}

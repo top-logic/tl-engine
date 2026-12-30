@@ -60,7 +60,8 @@ import com.top_logic.util.error.TopLogicException;
  *
  * @implNote The properties of the page reference the public methods (<code>class#method</code>).
  *           They write the access definition of the application without checking the rights of the
- *           current user: the page is offered to an administrator only.
+ *           current user: every view referencing them demands the operation
+ *           <code>Administration</code> itself, by its <code>access-control</code>.
  */
 public class SecurityGrantFunctions {
 

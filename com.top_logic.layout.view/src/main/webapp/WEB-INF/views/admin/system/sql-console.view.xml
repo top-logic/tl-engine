@@ -33,6 +33,7 @@
 	carry toolbar commands.
 -->
 <view help="admin/system/sql-console">
+	<access-control operation="Administration"/>
 	<channels>
 		<channel name="statement"/>
 		<channel name="maxRows"

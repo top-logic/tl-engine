@@ -35,6 +35,7 @@
 	commands.
 -->
 <view help="admin/system/environment">
+	<access-control operation="Administration"/>
 	<channels>
 		<channel name="entries"/>
 		<channel name="selection"/>

@@ -1,12 +1,12 @@
 ---
-description: Read before restricting who sees a part of a .view.xml or who runs a command - <access-control> on <nav-item>, sidebar <group> and <section>, <tab>, accordion <section> and <tile> (operation, inputs, object, type, denied), the hidden / empty / "no access" decision, hiding a denied unit (UnitHiding) or showing a placeholder, showing a unit only for some objects or types with <visibility inputs expr> instead of a type mismatch, the Administration operation on the security root, the SecuredObject a unit publishes to its content, the <access> of a command with <operation name object type> and <create type in reference> (CommandAccess, OperationAccess, CreateAccess, hidden / disabled), the approval rules of the CommandApprovalService and exempting a command from one with command-id, the checks actions bring (<link-access> / <remove-access> of an <object-list>), the edit-operation of a <form>, and how fields, columns, form saves and option lists follow the Read / Write rights of an attribute (ModelAccessPolicy.onAttribute, BufferSave, isAllowedInitial for drafts).
+description: Read before restricting who sees a part of a .view.xml or who runs a command - <access-control> on a whole <view>, on <nav-item>, sidebar <group> and <section>, <tab>, accordion <section> and <tile> (operation, inputs, object, type, denied), the hidden / empty / "no access" decision, hiding a denied unit (UnitHiding) or showing a placeholder, showing a unit only for some objects or types with <visibility inputs expr> instead of a type mismatch, the Administration operation on the security root, the SecuredObject a unit publishes to its content, the <access> of a command with <operation name object type> and <create type in reference> (CommandAccess, OperationAccess, CreateAccess, hidden / disabled), the approval rules of the CommandApprovalService and exempting a command from one with command-id, the checks actions bring (<link-access> / <remove-access> of an <object-list>), the edit-operation of a <form>, and how fields, columns, form saves and option lists follow the Read / Write rights of an attribute (ModelAccessPolicy.onAttribute, BufferSave, isAllowedInitial for drafts).
 order: 75
 ---
 
 # Access control of UI units
 
-A navigation item, a sidebar group or section, a tab of a `<tab-bar>`, a section of an `<accordion>` and a tile
-of a `<dashboard>` take an `<access-control>`. It states **which operation** the user needs **on which
+A navigation item, a sidebar group or section, a tab of a `<tab-bar>`, a section of an `<accordion>`, a tile
+of a `<dashboard>` and a whole `<view>` take an `<access-control>`. It states **which operation** the user needs **on which
 object** to see the content of the unit. It has no grants of its own: the decision is made by the model
 access rights, i.e. the grants of the `<security-config>` of the `SecurityConfigurationService` (see
 [access configuration](doc:access-configuration)), with `ModelAccessRights.isAllowed(person, object,
@@ -88,6 +88,38 @@ dashboard in their state maps (`ReactTabBarControl.setTabHidden`, `ReactAccordio
 
 A unit whose expression yields no object is displayed empty with either setting.
 
+## A view protecting itself
+
+An `<access-control>` at the container guards one way to a view. A view that must not be shown without the
+right wherever it is displayed - embedded by a `<view-ref>`, as page, in a dialog or in a window - carries the
+check itself, as child of its `<view>`:
+
+```xml
+<view>
+	<access-control operation="Administration"/>
+	<channels>
+		<channel name="statement"/>
+	</channels>
+	<panel fill="true">
+		...
+	</panel>
+</view>
+```
+
+- **Checked on the security root**, the decision comes before everything else: while the operation is refused,
+  the channels of the view are not created, so none of its scripts and none of the Java methods it calls runs.
+- **With an `object`**, the check guards the content, and its `inputs` name channels of the view itself, also
+  those its container binds: `<access-control operation="Read" inputs="project" object="$project"
+  type="…"/>`. The channels of the view exist while the content is refused.
+
+While the operation is refused, no control of the content exists, so a request made by hand finds no command
+to execute. The view shows nothing, or the "no access" placeholder with `denied="placeholder"`. It does not
+withdraw the unit it is displayed in: the tab leading to a refused view stays, with empty content. Therefore the
+unit leading to the view carries the same check, which leaves out its entry.
+
+A Java method a view calls (`expr="my.app.MyPage#rows"`) is not checked by itself. A view calling methods that
+show or change something not everybody may see demands the right itself.
+
 ## Following the rights of the session
 
 Whether a unit is offered at all follows the rights of the user during the session, not only at
@@ -155,7 +187,17 @@ the tab of every view in a section. A module contributing a section or a view gi
 check; `TestAdministrationTabs` fails for a tab of the administration without an `<access-control>`
 (an application runs it from its test suite with a class whose `suite()` method returns
 `TestAdministrationTabs.suite(<that class>)`, which checks the administration as merged from all
-its modules). Without a grant, only the technical super user (`root`) holds the operation. An
+its modules).
+
+The views calling Java methods that do not check the rights themselves
+[demand the operation themselves](#a-view-protecting-itself), including their frames and dialogs:
+`grants` and `effective-access` below `admin/access-control`, and `sql-console`, `secrets`, `environment`,
+`database`, `compact-history`, `scheduler` and `services` below `admin/system`, and in `tl-ai-core` the page on
+the tool access of the agents. An application can embed them anywhere. `TestProtectedViews` fails for a view
+that calls a method of such a class and carries no check; a module with page classes of its own runs it with
+`TestProtectedViews.suite(<test class>, "my.app.admin.")`, naming their packages.
+
+Without a grant, only the technical super user (`root`) holds the operation. An
 application grants it to its administrator roles:
 
 ```xml
@@ -231,6 +273,20 @@ implied-by="ManageInvitations"/>` and `<operation name="OpenAccessControl"
 implied-by="ManageRegistrations"/>`; `Administration` implies it through them). The role also needs the rights on the objects the view
 shows, here `Read`, `Write` and `Create` on the invitations. The demo `tl-demo-react` shows the
 case with its group `demoInviters`.
+
+A view that [demands the operation itself](#the-administration) needs its own check replaced as well, by an
+overlay of the view:
+
+```xml
+<!-- WEB-INF/views/admin/access-control/grants.view.xml -->
+<view>
+	<access-control operation="ShowGrants"/>
+</view>
+```
+
+The frames and dialogs of a view that has some get the same overlay. A TL-Script function the view calls that
+[requires an operation](doc:access-script-functions) of its caller - the functions of the scheduler and of the
+services, for instance - still demands its own.
 
 ## The object of a unit in its content
 

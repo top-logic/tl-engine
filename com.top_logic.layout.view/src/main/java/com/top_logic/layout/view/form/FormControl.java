@@ -39,6 +39,7 @@ import com.top_logic.layout.view.security.ModelAccessPolicy;
 import com.top_logic.layout.view.channel.ViewChannel.VetoListener;
 import com.top_logic.layout.view.model.AnyChangeObserver;
 import com.top_logic.layout.view.model.RowSourceObserver;
+import com.top_logic.element.meta.form.validation.AttributeInputs;
 import com.top_logic.element.meta.form.validation.FormValidationModel;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
@@ -640,6 +641,16 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 	}
 
 	/**
+	 * Announces that a participant {@link FormParticipant#display(TLObject, TLStructuredTypePart)
+	 * displays} the given attribute of the given object in another way, or not any longer.
+	 */
+	public void inputsChanged(TLObject object, TLStructuredTypePart part) {
+		if (_validationModel != null) {
+			_validationModel.inputsChanged(object, part);
+		}
+	}
+
+	/**
 	 * Makes hidden validation errors visible on all registered participants.
 	 */
 	public void revealAllValidation() {
@@ -863,7 +874,12 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 	 * attributes, and the {@link #editPermission() permission to edit} the object.
 	 */
 	private void recheckRights() {
-		if (_rights.recheck() && _editMode) {
+		boolean changed = _rights.recheck();
+		if (_validationModel != null) {
+			// Also for attributes no part of the form displays.
+			_validationModel.inputsChanged();
+		}
+		if (changed && _editMode) {
 			// An input may have been dropped.
 			fireValidityChanged();
 		}
@@ -1974,7 +1990,8 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 		_validityListener = (overlay, attribute, result) -> {
 			putState(VALID, Boolean.valueOf(_validationModel.isValid()));
 		};
-		_validationModel = new FormValidationModel();
+		_validationModel = new FormValidationModel(AttributeModeTracker::isInputPermitted);
+		_validationModel.addInputs((object, part) -> AttributeInputs.display(_participants, object, part));
 		if (_level != null) {
 			connect(_level, _validationModel);
 		}

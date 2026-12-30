@@ -10,6 +10,7 @@ import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.layout.basic.fragments.Fragments;
 import com.top_logic.layout.form.format.CommonMark;
 import com.top_logic.model.search.expr.config.operations.ScriptPrefix;
+import com.top_logic.model.search.expr.config.operations.SideEffectFree;
 import com.top_logic.model.search.expr.config.operations.TLScriptFunctions;
 
 /**
@@ -26,6 +27,7 @@ public class Converters extends TLScriptFunctions {
 	 * @return HTML fragment that can be rendered. Sanitized, see
 	 *         {@link #markdownToHtmlString(String)}.
 	 */
+	@SideEffectFree
 	public static HTMLFragment markdownToHtml(@Mandatory String markdown) {
 		return Fragments.htmlSource(markdownToHtmlString(markdown));
 	}
@@ -50,6 +52,7 @@ public class Converters extends TLScriptFunctions {
 	 *        Text in <i>Markdown</i> format.
 	 * @return HTML string.
 	 */
+	@SideEffectFree
 	public static String markdownToHtmlString(@Mandatory String markdown) {
 		return HtmlSanitizer.sanitize(CommonMark.toHtml(markdown, true));
 	}
@@ -63,6 +66,7 @@ public class Converters extends TLScriptFunctions {
 	 *
 	 * @see HtmlToMarkdown
 	 */
+	@SideEffectFree
 	public static String htmlToMarkdown(@Mandatory String html) {
 		return HtmlToMarkdown.convert(html);
 	}

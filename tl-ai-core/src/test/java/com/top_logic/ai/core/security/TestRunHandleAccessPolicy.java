@@ -241,7 +241,9 @@ public class TestRunHandleAccessPolicy extends BasicTestCase {
 				evalAs(account, withSecurity, RESULT, handle.getValue());
 				fail(form + ": a failed run must not report its absent answer as a value.");
 			} catch (RuntimeException ex) {
-				assertTrue(form + ": " + ex.getMessage(), String.valueOf(ex.getMessage()).contains(FAILURE));
+				// A script without access checks hides the values of its failure: they are in the log only.
+				assertEquals(form + ": " + ex.getMessage(), withSecurity,
+					String.valueOf(ex.getMessage()).contains(FAILURE));
 			}
 		}
 		for (Map.Entry<String, Object> handle : sessionHandles(queuedSession).entrySet()) {

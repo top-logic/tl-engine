@@ -142,6 +142,11 @@ public class InstanceResolverByAttribute extends AbstractConfiguredInstance<Inst
 	}
 
 	@Override
+	public TLStructuredTypePart getIdAttribute(TLStructuredType type) {
+		return _resolver.getIdAttribute(type);
+	}
+
+	@Override
 	public void initType(TLStructuredType type) {
 		TLStructuredTypePart part = (TLStructuredTypePart) getConfig().getAttribute().resolvePart();
 

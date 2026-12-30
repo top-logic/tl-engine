@@ -35,9 +35,6 @@
 		<dependency name="Ticket_29410_filename_binary"
 			module="tl-model-wysiwyg"
 		/>
-		<dependency name="Ticket_27736_Upgrade_layout"
-			module="tl-monitoring"
-		/>
 	</dependencies>
 	<processors>
 		<add-class-generalizations name="tl.oauth.server:OAuthGrant">

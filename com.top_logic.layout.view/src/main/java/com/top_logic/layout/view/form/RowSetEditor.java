@@ -9,6 +9,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.function.Consumer;
 
+import com.top_logic.element.meta.form.validation.AttributeInputs.Display;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.view.form.AttributeModeTracker.AttributeMode;
 import com.top_logic.model.TLClass;
@@ -124,6 +125,16 @@ public final class RowSetEditor implements FormModelListener {
 		 */
 		default void rightsChecked() {
 			// No reaction by default.
+		}
+
+		/**
+		 * How the presentation displays the given attribute of an edited row, beside the fields of the
+		 * session: the form demands no value for a mandatory attribute displayed read-only.
+		 *
+		 * @see RowSetEditSession.Listener#display(RowSetEditSession, TLObject, TLStructuredTypePart)
+		 */
+		default Display display(TLObject row, TLStructuredTypePart part) {
+			return Display.NONE;
 		}
 
 		/**
@@ -310,6 +321,11 @@ public final class RowSetEditor implements FormModelListener {
 			} else {
 				_presentation.rightsChecked();
 			}
+		}
+
+		@Override
+		public Display display(RowSetEditSession session, TLObject row, TLStructuredTypePart part) {
+			return _presentation.display(row, part);
 		}
 
 	};

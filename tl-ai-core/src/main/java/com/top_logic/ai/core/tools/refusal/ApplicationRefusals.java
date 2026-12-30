@@ -32,7 +32,7 @@ public final class ApplicationRefusals {
 	/**
 	 * How a tool's description explains an {@link ApplicationRefusal} to the model.
 	 */
-	public static final String DESCRIPTION = "If the application refuses, the answer is a JSON object"
+	public static final String DESCRIPTION = "If the application refuses, the answer contains a JSON object"
 		+ " {\"refused\": true, ..., \"reasons\": [{\"attribute\": ..., \"text\": ...}]}: nothing took effect,"
 		+ " and each text is the application's own, in the user's language - relay it, do not translate it.";
 

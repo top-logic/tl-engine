@@ -60,6 +60,7 @@ import com.top_logic.layout.view.form.RowSetTableControl;
 import com.top_logic.layout.view.form.ValidationErrors;
 import com.top_logic.layout.view.table.AttributeColumn;
 import com.top_logic.layout.view.table.ColumnDeclaration;
+import com.top_logic.layout.view.table.ComputedColumn;
 import com.top_logic.layout.view.table.ColumnProviderService;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.search.expr.config.SearchBuilder;
@@ -359,11 +360,11 @@ public class TestFormErrorMessage extends AbstractModelAccessTest {
 	public void testRowAttributeWithoutColumn() throws ConfigurationException {
 		becomeUser(_root);
 		FormControl form = newForm(_step);
-		// A column that is not edited: no cell shows an error of the name.
-		RowSetTableControl table = table(form, List.of(column("<column attribute='" + NAME + "' readonly='true'/>")));
+		// The only column shows no attribute, so no cell shows an error of the name.
+		RowSetTableControl table = table(form, List.of(column(ComputedColumn.Config.class,
+			"<column name='" + INPUT + "' type='tl.core:String' value='null'/>")));
 		assertTrue(form.enterEditMode());
 		RowSetEditSession session = table.session();
-		renderRows(table);
 		TLObject added = session.addRow(row -> {
 			// Without a name.
 		});
@@ -654,9 +655,15 @@ public class TestFormErrorMessage extends AbstractModelAccessTest {
 
 	/** The column declaration read from the given {@value #COLUMN} tag. */
 	private static ColumnDeclaration column(String xml) throws ConfigurationException {
+		return column(AttributeColumn.Config.class, xml);
+	}
+
+	/** The column declaration of the given kind read from the given {@value #COLUMN} tag. */
+	private static ColumnDeclaration column(Class<? extends PolymorphicConfiguration<? extends ColumnDeclaration>> type, String xml)
+			throws ConfigurationException {
 		DefaultInstantiationContext context = new DefaultInstantiationContext(TestFormErrorMessage.class);
 		ConfigurationReader reader = new ConfigurationReader(context, Collections.singletonMap(COLUMN,
-			TypedConfiguration.getConfigurationDescriptor(AttributeColumn.Config.class)));
+			TypedConfiguration.getConfigurationDescriptor(type)));
 		reader.setSource(CharacterContents.newContent(xml));
 		ColumnDeclaration result =
 			(ColumnDeclaration) context.getInstance((PolymorphicConfiguration<?>) reader.read());

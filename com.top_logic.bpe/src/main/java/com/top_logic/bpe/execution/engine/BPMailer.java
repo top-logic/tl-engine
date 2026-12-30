@@ -16,8 +16,10 @@ import java.util.Set;
 
 import com.top_logic.base.mail.MailHelper;
 import com.top_logic.base.mail.MailHelper.SendMailResult;
+import com.top_logic.base.mail.MailSenderService;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.StringServices;
+import com.top_logic.basic.thread.DryRun;
 import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.bpe.bpml.model.SendTask;
 import com.top_logic.bpe.execution.model.ProcessExecution;
@@ -51,8 +53,19 @@ public class BPMailer {
 
 	/**
 	 * Sends the mail with subject and content computed from the templates of the {@link SendTask}.
+	 *
+	 * <p>
+	 * In a {@link DryRun}, the mail is recorded without its receivers and its text instead, which are
+	 * computed without the rights of the user.
+	 * </p>
 	 */
 	public void sendMail() {
+		DryRun dryRun = DryRun.current();
+		if (dryRun != null) {
+			dryRun.skip(MailSenderService.SEND_OPERATION);
+			return;
+		}
+
 		MailHelper mailHelper = MailHelper.getInstance();
 		List<String> receivers = getReceivers();
 		String subject = getSubject();

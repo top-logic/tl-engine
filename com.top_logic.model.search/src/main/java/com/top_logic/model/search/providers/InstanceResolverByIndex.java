@@ -62,6 +62,11 @@ public class InstanceResolverByIndex implements InstanceResolver {
 	}
 
 	@Override
+	public TLStructuredTypePart getIdAttribute(TLStructuredType type) {
+		return type.getPart(_part.getName());
+	}
+
+	@Override
 	public TLObject resolve(I18NLog log, Object context, String kind, String id) {
 		Object value = XMLInstanceImporter.parse(log, _idType, id);
 

@@ -24,6 +24,12 @@
 	<packaging>tl-app</packaging>
 #end
 
+	<!--
+		The license of this project. When changing it, for example by switching between the editions of
+		TopLogic, also adapt the copyright header of the Java files: change the copyright-header in
+		src/test/webapp/WEB-INF/conf/\${projectName}.test.config.xml, and run the tests once with
+		-DskipTests=false -DTestComment.doRepair=true to write it into all files.
+	-->
 #if ($ProfessionalEdition == "false")
 	<licenses>
 		<license>
@@ -77,14 +83,22 @@
 	<dependencies>
 #if ($moduleType != "fragment")
 #if ($ProfessionalEdition == "true")
-		<!-- Using TopLogic Professional Edition. -->
+		<!--
+			Using TopLogic Professional Edition. To switch to TopLogic OpenSource Edition, remove the
+			following dependency, enter the license AGPL-3.0-only in the element licenses above, and
+			adapt the copyright-header as described there.
+		-->
 		<dependency>
 			<groupId>com.top-logic</groupId>
 			<artifactId>tl-license-professional</artifactId>
 		</dependency>
 #else
 		<!-- Using TopLogic OpenSource Edition. AGPL license conditions apply. -->
-		<!-- To switch to TopLogic Professional Edition, uncomment the following dependency: -->
+		<!--
+			To switch to TopLogic Professional Edition, uncomment the following dependency, enter the
+			license BOS-TopLogic-1.0 in the element licenses above, and adapt the copyright-header as
+			described there.
+		-->
 		<!--
 		<dependency>
 			<groupId>com.top-logic</groupId>

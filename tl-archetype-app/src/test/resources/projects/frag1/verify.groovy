@@ -68,3 +68,27 @@ def metaConf = new File(project, "src/main/webapp/WEB-INF/conf/metaConf.txt").re
 if (metaConf != ["myfragment.conf.xml"]) {
 	throw new AssertionError("Expected only the fragment's own configuration in metaConf.txt, found " + metaConf + ".");
 }
+
+// The license of the POM, the header of the source files and the header checked by the tests fit the edition.
+def normalize = { it.readLines()*.trim().findAll { line -> !line.isEmpty() } };
+def license = text(child(child(pom, "licenses"), "license"), "name");
+if (license != "BOS-TopLogic-1.0") {
+	throw new AssertionError("Expected license BOS-TopLogic-1.0, found '" + license + "' in " + project + "/pom.xml.");
+}
+def year = java.time.Year.now().toString();
+def testApp = new File(project, "src/test/java/com/foo/bar/myfragment/TestApp.java").getText("UTF-8");
+def sourceHeader = normalize(testApp.substring(testApp.indexOf("/*") + 2, testApp.indexOf("*/")))
+	.collect { it.replaceFirst(/^\*\s*/, "") }.findAll { !it.isEmpty() };
+def expectedHeader = ["Copyright (c) {year} My Company. All Rights Reserved"];
+if (sourceHeader != expectedHeader.collect { it.replace("{year}", year) }) {
+	throw new AssertionError("Unexpected copyright header " + sourceHeader + " in TestApp.java of " + project + ".");
+}
+def testConfig = javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder()
+	.parse(new File(project, "src/test/webapp/WEB-INF/conf/myfragment.test.config.xml")).documentElement;
+def headers = testConfig.getElementsByTagName("copyright-header");
+if (headers.length != 1 || normalize(headers.item(0).textContent) != expectedHeader) {
+	throw new AssertionError("Unexpected copyright-header in the test configuration of " + project + ".");
+}
+if (testConfig.getElementsByTagName("copyright-pattern").length != 0) {
+	throw new AssertionError("Unexpected copyright-pattern in the test configuration of " + project + ".");
+}

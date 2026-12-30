@@ -444,7 +444,7 @@ if($steps.containsElement($step),
 							<en>Delete</en>
 							<de>Löschen</de>
 						</label>
-						<confirm expr="#('Delete {0}?'@en, '{0} löschen?'@de).fill($selectedNode)"/>
+						<confirm expr="if($selectedNode.size() == 1, #('Delete {0}?'@en, '{0} löschen?'@de).fill($selectedNode.singleElement()), #('Delete the selected objects ({0})?'@en, 'Ausgewählte Objekte löschen ({0})?'@de).fill($selectedNode.size()))"/>
 						<delete-object/>
 						<write-channel name="selectedNode"
 							clear="true"

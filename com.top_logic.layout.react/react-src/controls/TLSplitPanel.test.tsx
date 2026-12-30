@@ -63,6 +63,9 @@ const FillingContent: React.FC<TLCellProps> = ({ controlId }) => <div id={contro
 /** The stand-in for content that fills and has a natural height of its own, like a table. */
 const TableContent: React.FC<TLCellProps> = ({ controlId }) => <div id={controlId} className={useFill(true, true)} />;
 
+/** The stand-in for content that can have the focus. */
+const ButtonContent: React.FC<TLCellProps> = ({ controlId }) => <button id={controlId} />;
+
 function content(controlId: string): Record<string, unknown> {
   return { controlId, module: 'SplitTestContent', state: {} };
 }
@@ -101,6 +104,7 @@ beforeAll(() => {
   register('SplitTestContent', PaneContent);
   register('SplitTestFilling', FillingContent);
   register('SplitTestTable', TableContent);
+  register('SplitTestButton', ButtonContent);
   register('TLSplitPanel', TLSplitPanel);
 });
 
@@ -541,6 +545,36 @@ describe('a split panel in a pane of a stacked split panel', () => {
     expect(innerRoot().classList.contains('tl-fill')).toBe(true);
     expect(document.getElementById('list')!.classList.contains('tl-fill')).toBe(true);
     expect(sent).toEqual([]);
+  });
+});
+
+describe('the content of a split panel whose panes stack and stand side by side again', () => {
+  const button = (controlId: string) => ({ controlId, module: 'SplitTestButton', state: {} });
+
+  const pane = (control: unknown, minSize: number) =>
+    ({ control, size: 50, unit: '%', minSize, scrolling: 'auto', collapsed: false });
+
+  const nested = {
+    controlId: 'nested',
+    module: 'TLSplitPanel',
+    state: { orientation: 'horizontal', resizable: true, children: [pane(button('b'), 0), pane(button('c'), 0)] },
+  };
+
+  it('stays mounted and keeps the focus, also in a split panel inside', () => {
+    observeResizes();
+    mountSplit({ orientation: 'horizontal', resizable: true, children: [pane(button('a'), 200), pane(nested, 200)] });
+    resize(1000);
+    const before = ['a', 'b', 'c'].map(id => document.getElementById(id)!);
+
+    for (const focused of before) {
+      focused.focus();
+      for (const width of [300, 1000]) {
+        resize(width);
+        expect(root().getAttribute('data-tl-state')).toBe(width === 300 ? 'stacked' : null);
+        expect(['a', 'b', 'c'].map(id => document.getElementById(id))).toEqual(before);
+        expect(document.activeElement).toBe(focused);
+      }
+    }
   });
 });
 

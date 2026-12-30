@@ -9,7 +9,7 @@ const SOLL = {
     'tl-titlebar__title', 'data-tl-state~="entering"', 'data-tl-state~="maximized"', 'tl-dialog__resize', 'data-tl-edge',
     '--tl-surface-scrim', '--tl-layer-overlay', '--tl-shadow-dialog', 'close', 'resize', 'resetSize'],
   'drawer/drawer.contract.md': ['tl-drawer', 'tl-drawer--start', 'tl-drawer--container', 'data-tl-state~="open"', 'inert',
-    'role="dialog"', 'aria-modal="true"', '--tl-size-drawer-medium', '--tl-layer-raised', 'close'],
+    'role="dialog"', 'aria-modal="true"', '--tl-size-drawer-medium', '--tl-layer-raised', 'close', 'toolbar', 'tl-titlebar__actions'],
   'snackbar/snackbar.contract.md': ['tl-snackbar', 'tl-alert', 'data-tl-role', 'role="alert"', 'role="status"',
     'data-tl-state~="exiting"', '--tl-layer-toast', '--tl-shadow-drag', 'dismiss', 'generation'],
   'notice-bar/notice-bar.contract.md': ['tl-notice-bar', 'tl-alert', 'data-tl-role', 'role="button"', 'role="alert"', 'div[role="status"]',
@@ -34,6 +34,13 @@ test('notice-bar.spec.html: Hülle div[role=status|alert] um den Balken, role="b
   }
   assert.equal(baren.filter(([, , , r]) => r.includes('role="button"')).length, 1, 'genau ein klickbarer Balken');
   assert.ok(!/<div class="tl-alert tl-notice-bar[^>]*role="(status|alert)"/.test(html), 'keine Live-Rolle am Balken selbst');
+});
+// Ticket #31058: die Befehle zum gezeigten Objekt stehen im Kopf zwischen Titel und Schließen-Knopf; ohne sie bleibt er.
+test('drawer.spec.html: Kopf mit und ohne Befehle', () => {
+  const html = datei('drawer', 'drawer.spec.html');
+  assert.match(html, /<\/h2>\s*<div class="tl-titlebar__actions"><div class="tl-toolbar"[\s\S]*?<\/div>\s*<button [^>]*aria-label="Schließen"/);
+  assert.match(html, /id="dr1-title">Details<\/h2>\s*<button [^>]*aria-label="Schließen"/);
+  assert.match(datei('titlebar', 'titlebar.css'), /\.tl-titlebar__actions:empty \{ display: none; \}/);
 });
 for (const name of ['dialog', 'drawer', 'snackbar', 'notice-bar', 'overlay'])
   test(`${name}.spec.html besteht den Specimen-Harness`, () => assert.deepEqual(specimenProblems(datei(name, `${name}.spec.html`)), []));

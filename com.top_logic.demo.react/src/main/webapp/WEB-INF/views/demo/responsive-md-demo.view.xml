@@ -24,7 +24,9 @@
 	
 	The size of the milestone's tile on the milestone board is a rarely used setting. It is not part
 	of the form but of a dialog (demo/milestone-settings.view.xml), which the command "Display
-	settings" in the toolbar of the form opens; on a phone the dialog takes the whole screen.
+	settings" in the toolbar of the milestone list opens for the selected milestone. On a phone, where
+	the milestone covers its list, the command is offered beside the link back, and the dialog takes
+	the whole screen.
 	
 	The tables, the form and the preview are each written exactly once and shared by both
 	presentations.
@@ -152,6 +154,23 @@
 										</with-result>
 									</create-transient>
 								</generic-command>
+								<generic-command
+									image="css:bi bi-sliders"
+									inputs="selectedMilestone"
+									placement="TOOLBAR"
+								>
+									<label>
+										<en>Display settings</en>
+										<de>Anzeigeeinstellungen</de>
+									</label>
+									<executability>
+										<null-input-disabled/>
+									</executability>
+									<open-dialog
+										bind-input-to="model"
+										dialog-view="demo/milestone-settings.view.xml"
+									/>
+								</generic-command>
 							</commands>
 							<table
 								observed-types="tl.demo.projectManagement:Milestone"
@@ -184,25 +203,6 @@
 											<en>Milestone</en>
 											<de>Meilenstein</de>
 										</title>
-										<commands>
-											<generic-command
-												image="css:bi bi-sliders"
-												inputs="selectedMilestone"
-												placement="TOOLBAR"
-											>
-												<label>
-													<en>Display settings</en>
-													<de>Anzeigeeinstellungen</de>
-												</label>
-												<executability>
-													<null-input-disabled/>
-												</executability>
-												<open-dialog
-													bind-input-to="model"
-													dialog-view="demo/milestone-settings.view.xml"
-												/>
-											</generic-command>
-										</commands>
 										<form
 											input="selectedMilestone"
 											label-position="side"

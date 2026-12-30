@@ -4,6 +4,60 @@
  * body, and the keyboard user starts over at the top of the page.
  */
 import { useCallback, useEffect, useRef } from 'react';
+import { isBehindTrap, onTrapReleased } from './focus-trap';
+
+/** Whether the element became inert. */
+function isInert(element: Element): boolean {
+  return element.closest('[inert]') !== null;
+}
+
+/**
+ * Hands the focus to the given element if what had it has left the page or became inert,
+ * without scrolling there. A focus that is still on another element stays.
+ *
+ * <p>While a modal surface covers the element - the question a command asked before it removed what
+ * had the focus - the hand-over waits until the surface is closed and has given its focus back.</p>
+ *
+ * @param target The element taking the focus, asked when it is handed over; `null` for none.
+ * @param isLost Whether the given element, which has the focus, no longer is where the user continues; by default,
+ *        whether it became inert. Without a focused element the focus is lost anyway.
+ * @returns A function giving the hand-over up, for a target that is gone before the surface closes.
+ */
+export function focusIfLost(
+  target: () => HTMLElement | null, isLost: (active: Element) => boolean = isInert): () => void {
+  let stop = () => {};
+  /** Whether nothing is left to do. */
+  const attempt = (): boolean => {
+    const element = target();
+    if (!element) {
+      return true;
+    }
+    if (isBehindTrap(element)) {
+      return false;
+    }
+    const active = document.activeElement;
+    if (!active || active === document.body || isLost(active)) {
+      element.focus({ preventScroll: true });
+    }
+    return true;
+  };
+  if (!attempt()) {
+    let done = false;
+    const release = onTrapReleased(() => {
+      // The closing surface gives the focus back right after releasing its trap.
+      setTimeout(() => {
+        if (!done && attempt()) {
+          stop();
+        }
+      }, 0);
+    });
+    stop = () => {
+      done = true;
+      release();
+    };
+  }
+  return () => stop();
+}
 
 /**
  * Notes a removal: the position of the removed item among the remaining targets' list as it stood,

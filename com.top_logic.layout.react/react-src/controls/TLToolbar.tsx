@@ -1,6 +1,7 @@
-import { React, useTLState, TLChild, useI18N, rootClassName, createPortal, usePopupSurface, usePopupTrigger, anchoredOverlayProps, ButtonDefaults, useButtonDefaults, usePart, tokenPx, useChildStates } from 'tl-react-bridge';
+import { React, useTLState, TLChild, useI18N, rootClassName, createPortal, usePopupSurface, usePopupTrigger, anchoredOverlayProps, ButtonDefaults, useButtonDefaults, usePart, tokenPx, useChildStates, focusIfLost, isBehindTrap } from 'tl-react-bridge';
 import type { TLCellProps } from 'tl-react-bridge';
 import { MenuSeparator, useRovingMenu } from 'tl-react-bridge';
+import { isOperable, useNotedFocus } from './barFocus';
 
 const { createContext, useCallback, useContext, useRef, useState, useEffect, useLayoutEffect, useMemo } = React;
 
@@ -95,6 +96,14 @@ interface ToolbarLayout {
   width: number | null;
 }
 
+/**
+ * The custom property a collapsing toolbar sets on its host: the width it needs to show every command in its narrowest
+ * presentation. A host that shares its row with a text - a title, a link back - keeps this much for the toolbar, up to a
+ * share of the row, so that the text is cut off before the commands disappear in the overflow menu. The value does not
+ * depend on what the toolbar currently shows.
+ */
+export const COMPACT_WIDTH_PROPERTY = '--tl-size-toolbar-compact';
+
 const INITIAL_LAYOUT: ToolbarLayout = { compact: false, overflowCount: 0, width: null };
 
 /**
@@ -111,6 +120,63 @@ interface FullWidths {
 }
 
 /**
+ * The key an item is rendered with: the control it shows. The element of a button never becomes the one of another
+ * command, so that the focus on it does not end up on a command the user has not chosen.
+ */
+function itemKey(item: unknown, index: number): string {
+  return (item as { controlId?: string } | null | undefined)?.controlId ?? String(index);
+}
+
+/**
+ * Keeps the focus at the toolbar when the command having it disables or removes itself: the toolbar element
+ * takes it, so that Tab continues there. Never a command beside it, which the next Enter would run.
+ *
+ * <p>Whoever else moves the focus wins: the hand-over runs after the updates arriving together have rendered,
+ * and only takes a focus that has no other place. While a modal surface is open it waits (see
+ * {@link focusIfLost}). A toolbar that is gone itself takes nothing.</p>
+ *
+ * @returns The handlers for the toolbar element.
+ */
+function useKeepFocus(controlId: string, rootRef: React.RefObject<HTMLDivElement | null>) {
+  const { notedRef: focusedRef, onFocus, onBlur } = useNotedFocus(controlId, rootRef);
+
+  // After each render, since a command changes with the state of its own, which the toolbar follows.
+  useEffect(() => {
+    const focused = focusedRef.current;
+    if (!focused) return;
+    if (!rootRef.current || focused.controlId !== controlId) {
+      focusedRef.current = null;
+      return;
+    }
+    if (isOperable(focused.element)) return;
+
+    let stop = () => {};
+    const timer = setTimeout(() => {
+      stop = focusIfLost(() => {
+        const root = rootRef.current;
+        root?.setAttribute('tabindex', '-1');
+        return root;
+      }, active => active === focused.element);
+    }, 0);
+    return () => {
+      clearTimeout(timer);
+      stop();
+    };
+  });
+
+  // Once the focus has gone on, a press beside the commands does not focus the toolbar. Until then it stays
+  // focusable, so that a dialog can give the focus back to it.
+  const onMouseDown = useCallback((e: React.MouseEvent) => {
+    const root = rootRef.current;
+    if (root?.contains(e.target as Node) && document.activeElement !== root) {
+      root.removeAttribute('tabindex');
+    }
+  }, [rootRef]);
+
+  return { onFocus, onBlur, onMouseDown };
+}
+
+/**
  * Renders the given items of a clique group inline (side by side).
  */
 const InlineGroup: React.FC<{ units: PlacedUnit[] }> = ({ units }) => {
@@ -119,7 +185,7 @@ const InlineGroup: React.FC<{ units: PlacedUnit[] }> = ({ units }) => {
   return (
     <div className="tl-toolbar__group">
       {units.map(placed => (
-        <span key={placed.index} data-tlunit={placed.index}>
+        <span key={itemKey(placed.unit.item, placed.index)} data-tlunit={placed.index}>
           <TLChild control={placed.unit.item} />
         </span>
       ))}
@@ -218,11 +284,11 @@ const MenuGroup: React.FC<{ group: CliqueGroup; align?: 'start' | 'end'; unitInd
           {...anchoredOverlayProps}
         >
           <ButtonDefaults appearance="menu-item" iconOnly={false} small={false}>
-            {visibleItems.map((item, i) => <TLChild key={i} control={item} />)}
+            {visibleItems.map((item, i) => <TLChild key={itemKey(item, i)} control={item} />)}
             {sections.map((items, si) => (
               <React.Fragment key={`sub-${si}`}>
                 {(visibleItems.length > 0 || si > 0) && <MenuSeparator />}
-                {items.map((item, i) => <TLChild key={i} control={item} />)}
+                {items.map((item, i) => <TLChild key={itemKey(item, i)} control={item} />)}
               </React.Fragment>
             ))}
           </ButtonDefaults>
@@ -244,11 +310,14 @@ const MenuGroup: React.FC<{ group: CliqueGroup; align?: 'start' | 'end'; unitInd
  * it - the host sizes itself from that stated width - does not depend on what it currently shows.
  * Granted less, it first drops the labels of the buttons that carry an icon, then moves the units
  * that still do not fit - single items of an inline group, whole menu groups - into an overflow
- * menu at the collapsing end. In a button bar ({@link ToolbarKeepsLabels}) the buttons keep their
+ * menu at the collapsing end. It also tells its host the width it needs without labels
+ * ({@link COMPACT_WIDTH_PROPERTY}). In a button bar ({@link ToolbarKeepsLabels}) the buttons keep their
  * labels: the units that do not fit go into the overflow menu at once.
  *
- * A menu group whose entries are all hidden offers nothing: it shows no trigger and takes no place,
- * until one of its entries is shown again.
+ * A group whose entries are all hidden offers nothing: it shows no trigger, no divider and takes no
+ * place, until one of its entries is shown again. A toolbar without any other group renders nothing.
+ *
+ * When the command having the focus disables or removes itself, the toolbar element takes the focus.
  *
  * The buttons drop their labels themselves: the toolbar tells them through ButtonDefaults
  * (`iconOnly`). The widths of both presentations are therefore read in two passes, one render
@@ -273,6 +342,7 @@ const TLToolbar: React.FC<TLCellProps> = ({ controlId }) => {
   const keepLabels = useContext(ToolbarKeepsLabels);
 
   const rootRef = useRef<HTMLDivElement>(null);
+  const keepFocus = useKeepFocus(controlId, rootRef);
   const metricsRef = useRef<Metrics | null>(null);
   const measuredRef = useRef<CliqueGroup[] | null>(null);
   const fullRef = useRef<FullWidths | null>(null);
@@ -286,29 +356,34 @@ const TLToolbar: React.FC<TLCellProps> = ({ controlId }) => {
   const unitObserverRef = useRef<ResizeObserver | null>(null);
   const observedUnitsRef = useRef<Set<Element>>(new Set());
 
-  // The live states of the entries of the menu groups: a menu whose entries are all hidden offers
-  // nothing, so it shows no trigger. The entries render inside the closed dropdown only, so the
-  // toolbar reads their states itself.
-  const menuEntries = useMemo(
-    () => groups.filter(g => g.display === 'menu').flatMap(g => g.items.filter(item => item != null)),
-    [groups]);
-  const menuEntryStates = useChildStates(menuEntries);
+  // The host that was told the compact width.
+  const hostRef = useRef<HTMLElement | null>(null);
+  const tellHost = useCallback((host: HTMLElement | null, compactWidth: number) => {
+    if (hostRef.current !== host) hostRef.current?.style.removeProperty(COMPACT_WIDTH_PROPERTY);
+    hostRef.current = host;
+    host?.style.setProperty(COMPACT_WIDTH_PROPERTY, compactWidth + 'px');
+  }, []);
+  useLayoutEffect(() => () => tellHost(null, 0), [tellHost]);
+
+  // The live states of the entries: a group whose entries are all hidden offers nothing. The entries
+  // of such a group are not rendered, so the toolbar reads their states itself.
+  const entries = useMemo(() => groups.flatMap(g => g.items.filter(item => item != null)), [groups]);
+  const entryStates = useChildStates(entries);
   // Keyed by which entries are hidden, so that another change of an entry (e.g. its enablement)
   // leaves the groups shown - and with them the measurement - as they are.
-  const hiddenKey = menuEntryStates.map(entryState => (entryState.hidden === true ? '1' : '0')).join('');
+  const hiddenKey = entryStates.map(entryState => (entryState.hidden === true ? '1' : '0')).join('');
   const hiddenEntries = useMemo(() => {
     const hidden = new Set<unknown>();
-    menuEntries.forEach((entry, i) => {
+    entries.forEach((entry, i) => {
       if (hiddenKey[i] === '1') hidden.add(entry);
     });
     return hidden;
-  }, [menuEntries, hiddenKey]);
+  }, [entries, hiddenKey]);
 
   // Groups with at least one item offered, and the unit sequence they decompose into. An inline
-  // group keeps its hidden buttons, which take no width (see widthOf).
+  // group with another button shown keeps its hidden buttons, which take no width (see widthOf).
   const { visibleGroups, units } = useMemo(() => {
-    const shown = groups.filter(g => g.items.some(item => item != null
-      && !(g.display === 'menu' && hiddenEntries.has(item))));
+    const shown = groups.filter(g => g.items.some(item => item != null && !hiddenEntries.has(item)));
     const sequence: ToolbarUnit[] = [];
     shown.forEach((group, groupIndex) => {
       if (group.display === 'menu') {
@@ -373,6 +448,7 @@ const TLToolbar: React.FC<TLCellProps> = ({ controlId }) => {
     if (!root || !collapsible) {
       // Nothing to measure: a pass begun before must not leave the buttons compact.
       if (measurePhase !== null) setMeasurePhase(null);
+      tellHost(null, 0);
       return;
     }
 
@@ -417,6 +493,7 @@ const TLToolbar: React.FC<TLCellProps> = ({ controlId }) => {
       root.style.width = stated + 'px';
       root.style.flexShrink = '';
     }
+    tellHost(root.parentElement, Math.ceil(widthOf(metrics, metrics.compact, 0, units.length, false)));
     const available = root.getBoundingClientRect().width;
     // A toolbar of a hidden host measures zero - keep the presentation it has.
     if (available <= 0) return;
@@ -575,6 +652,7 @@ const TLToolbar: React.FC<TLCellProps> = ({ controlId }) => {
         data-tl-overflow={collapsible ? overflowEnd : undefined}
         data-tl-compact={compact ? '' : undefined}
         style={toolbarStyle}
+        {...keepFocus}
       >
         {overflowEnd === 'leading' && trigger}
         {shownGroups.map((shown, i) => (

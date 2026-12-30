@@ -127,6 +127,40 @@ public class TestDerivedViewChannelObservation extends AbstractDBKnowledgeBaseTe
 	}
 
 	/**
+	 * Tests that a detached channel answers no deleted object, and reports the deletion when it is
+	 * attached again.
+	 */
+	public void testDetachedChannelAnswersNoDeletedObject() throws Exception {
+		BObj b1 = create(OPEN);
+		_input.set(b1);
+		DerivedViewChannel derived = new DerivedViewChannel("derived");
+		derived.bind(List.of(_input), values -> values[0]);
+		derived.attach(_scope);
+		derived.detach();
+		derived.addListener(this::record);
+
+		Transaction tx = begin();
+		try {
+			b1.tDelete();
+			tx.commit();
+		} finally {
+			tx.rollback();
+		}
+		deliverChanges();
+
+		assertNull("A deleted object is no value.", derived.get());
+		assertEquals("Nothing is reported while detached.", 0, _reported);
+
+		derived.attach(_scope);
+
+		assertNull(derived.get());
+		assertEquals(1, _reported);
+		assertSame(b1, _oldValue);
+		assertNull(_newValue);
+		derived.detach();
+	}
+
+	/**
 	 * Tests that a detached channel does not recompute: its view is off screen, so the value it
 	 * would show is nobody's concern until the view is displayed again.
 	 */

@@ -83,10 +83,17 @@ const FIELD = [
     .map(role => `[role=${role}][tabindex]:not([tabindex="-1"])`),
 ].join(',');
 
-/** Returns the first visible focusable (or, when {@code fieldsOnly}, the first form field) in the container. */
-export function firstFocusable(container: HTMLElement, fieldsOnly = false): HTMLElement | null {
+/**
+ * Returns the first visible focusable (or, when {@code fieldsOnly}, the first form field) in the container.
+ *
+ * @param except A part of the container that is left out; absent: none.
+ */
+export function firstFocusable(container: HTMLElement, fieldsOnly = false, except?: HTMLElement | null): HTMLElement | null {
   const candidates = container.querySelectorAll<HTMLElement>(fieldsOnly ? FIELD : FOCUSABLE);
   for (const el of candidates) {
+    if (except?.contains(el)) {
+      continue;
+    }
     // getClientRects() is empty for display:none / detached elements but non-empty for
     // position:fixed ones (unlike offsetParent, which is null for fixed elements).
     if (el.getClientRects().length > 0 || el === document.activeElement) {
@@ -110,7 +117,7 @@ function sameRadioGroup(a: Element | null, b: Element): boolean {
  * order. Of the items sharing a roving tab stop only the one holding it is a stop, and so is the
  * checked button of a radio group.
  */
-function tabStops(root: ParentNode): HTMLElement[] {
+export function tabStops(root: ParentNode): HTMLElement[] {
   const stops = Array.from(root.querySelectorAll<HTMLElement>(TAB_STOP_CANDIDATE)).filter(el =>
     (el.tabIndex >= 0 || (!el.hasAttribute('tabindex') && el.matches(EDITING_HOST)))
     && el.getClientRects().length > 0

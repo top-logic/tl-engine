@@ -1830,6 +1830,21 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 	}
 
 	/**
+	 * Registers a listener that fires before the {@link #addAttachListener(Runnable) attach listeners}
+	 * registered so far: for what they rely on when this control becomes attached.
+	 *
+	 * <p>
+	 * If this control is already attached at registration time, the listener is invoked immediately.
+	 * </p>
+	 */
+	public final void addFirstAttachListener(Runnable listener) {
+		_attachListeners.add(0, listener);
+		if (_attached) {
+			listener.run();
+		}
+	}
+
+	/**
 	 * Unregisters a previously added attach listener.
 	 */
 	public final void removeAttachListener(Runnable listener) {

@@ -64,6 +64,100 @@
 							</with-result>
 						</create-transient>
 					</generic-command>
+					<generic-command name="completeSteps"
+						image="css:bi bi-check2-all"
+						inputs="plan"
+						placement="TOOLBAR"
+					>
+						<label>
+							<en>Complete all steps</en>
+							<de>Alle Schritte erledigen</de>
+						</label>
+						<access>
+							<operation name="Write"
+								object="$plan"
+								type="demo.approval:Plan"
+							/>
+						</access>
+						<executability>
+							<null-input-disabled/>
+						</executability>
+						<with-transaction>
+							<commitMessage>
+								<en>Completed all steps of plan {0}.</en>
+								<de>Alle Schritte des Plans {0} erledigt.</de>
+							</commitMessage>
+							<execute-script function="$plan.get(`demo.approval:Plan#steps`).foreach(step -> $step.set(`demo.approval:Step#done`, true))"/>
+						</with-transaction>
+					</generic-command>
+					<generic-command name="lockPlan"
+						image="css:bi bi-lock"
+						inputs="plan"
+						placement="TOOLBAR"
+					>
+						<label>
+							<en>Lock</en>
+							<de>Sperren</de>
+						</label>
+						<access>
+							<operation name="Write"
+								object="$plan"
+								type="demo.approval:Plan"
+							/>
+						</access>
+						<executability>
+							<visible-if expr="$plan != null &amp;&amp; $plan.get(`demo.approval:Plan#locked`) != true"/>
+						</executability>
+						<with-transaction>
+							<commitMessage>
+								<en>Locked plan {0}.</en>
+								<de>Plan {0} gesperrt.</de>
+							</commitMessage>
+							<execute-script function="$plan.set(`demo.approval:Plan#locked`, true)"/>
+						</with-transaction>
+					</generic-command>
+					<generic-command name="unlockPlan"
+						image="css:bi bi-unlock"
+						inputs="plan"
+						placement="TOOLBAR"
+					>
+						<label>
+							<en>Unlock</en>
+							<de>Entsperren</de>
+						</label>
+						<access>
+							<operation name="Write"
+								command-id="unlockPlan"
+								object="$plan"
+								type="demo.approval:Plan"
+							/>
+						</access>
+						<executability>
+							<visible-if expr="$plan != null &amp;&amp; $plan.get(`demo.approval:Plan#locked`) == true"/>
+						</executability>
+						<with-transaction>
+							<commitMessage>
+								<en>Unlocked plan {0}.</en>
+								<de>Plan {0} entsperrt.</de>
+							</commitMessage>
+							<execute-script function="$plan.set(`demo.approval:Plan#locked`, false)"/>
+						</with-transaction>
+					</generic-command>
+					<generic-command
+						image="css:bi bi-trash"
+						inputs="plan"
+						placement="TOOLBAR"
+					>
+						<label>
+							<en>Delete</en>
+							<de>Löschen</de>
+						</label>
+						<confirm expr="#('Delete plan &quot;{0}&quot; with its steps?'@en, 'Plan „{0}“ mit seinen Schritten löschen?'@de).fill($plan.get(`demo.approval:Plan#name`))"/>
+						<delete-object/>
+						<write-channel name="plan"
+							clear="true"
+						/>
+					</generic-command>
 				</commands>
 				<inset>
 					<text>
@@ -102,99 +196,6 @@
 								<en>Plan</en>
 								<de>Plan</de>
 							</title>
-							<commands>
-								<generic-command name="completeSteps"
-									image="css:bi bi-check2-all"
-									inputs="plan"
-									placement="TOOLBAR"
-								>
-									<label>
-										<en>Complete all steps</en>
-										<de>Alle Schritte erledigen</de>
-									</label>
-									<access>
-										<operation name="Write"
-											object="$plan"
-											type="demo.approval:Plan"
-										/>
-									</access>
-									<with-transaction>
-										<commitMessage>
-											<en>Completed all steps of plan {0}.</en>
-											<de>Alle Schritte des Plans {0} erledigt.</de>
-										</commitMessage>
-										<execute-script function="$plan.get(`demo.approval:Plan#steps`).foreach(step -> $step.set(`demo.approval:Step#done`, true))"/>
-									</with-transaction>
-								</generic-command>
-								<generic-command name="lockPlan"
-									image="css:bi bi-lock"
-									inputs="plan"
-									placement="TOOLBAR"
-								>
-									<label>
-										<en>Lock</en>
-										<de>Sperren</de>
-									</label>
-									<access>
-										<operation name="Write"
-											object="$plan"
-											type="demo.approval:Plan"
-										/>
-									</access>
-									<executability>
-										<visible-if expr="$plan != null &amp;&amp; $plan.get(`demo.approval:Plan#locked`) != true"/>
-									</executability>
-									<with-transaction>
-										<commitMessage>
-											<en>Locked plan {0}.</en>
-											<de>Plan {0} gesperrt.</de>
-										</commitMessage>
-										<execute-script function="$plan.set(`demo.approval:Plan#locked`, true)"/>
-									</with-transaction>
-								</generic-command>
-								<generic-command name="unlockPlan"
-									image="css:bi bi-unlock"
-									inputs="plan"
-									placement="TOOLBAR"
-								>
-									<label>
-										<en>Unlock</en>
-										<de>Entsperren</de>
-									</label>
-									<access>
-										<operation name="Write"
-											command-id="unlockPlan"
-											object="$plan"
-											type="demo.approval:Plan"
-										/>
-									</access>
-									<executability>
-										<visible-if expr="$plan != null &amp;&amp; $plan.get(`demo.approval:Plan#locked`) == true"/>
-									</executability>
-									<with-transaction>
-										<commitMessage>
-											<en>Unlocked plan {0}.</en>
-											<de>Plan {0} entsperrt.</de>
-										</commitMessage>
-										<execute-script function="$plan.set(`demo.approval:Plan#locked`, false)"/>
-									</with-transaction>
-								</generic-command>
-								<generic-command
-									image="css:bi bi-trash"
-									inputs="plan"
-									placement="TOOLBAR"
-								>
-									<label>
-										<en>Delete</en>
-										<de>Löschen</de>
-									</label>
-									<confirm expr="#('Delete plan &quot;{0}&quot; with its steps?'@en, 'Plan „{0}“ mit seinen Schritten löschen?'@de).fill($plan.get(`demo.approval:Plan#name`))"/>
-									<delete-object/>
-									<write-channel name="plan"
-										clear="true"
-									/>
-								</generic-command>
-							</commands>
 							<form
 								input="plan"
 								with-inset="true"

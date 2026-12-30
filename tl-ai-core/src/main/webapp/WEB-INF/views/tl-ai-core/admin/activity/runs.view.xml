@@ -68,6 +68,43 @@
 							</with-result>
 						</execute-script>
 					</generic-command>
+					<generic-command name="show-parent-run"
+						image="css:bi bi-arrow-90deg-up"
+						inputs="run"
+						placement="TOOLBAR"
+					>
+						<label>
+							<en>Show parent run</en>
+							<de>Übergeordneten Lauf anzeigen</de>
+						</label>
+						<executability>
+							<visible-if expr="$run != null &amp;&amp; $run.get(`tl.ai.execution:AgentExecution#parentExecution`) != null"/>
+						</executability>
+						<execute-script function="$run.get(`tl.ai.execution:AgentExecution#parentExecution`)">
+							<with-result>
+								<write-channel name="run"/>
+							</with-result>
+						</execute-script>
+					</generic-command>
+					<generic-command name="show-session"
+						image="css:bi bi-chat-left-text"
+						inputs="run"
+						placement="TOOLBAR"
+					>
+						<label>
+							<en>Show session</en>
+							<de>Sitzung anzeigen</de>
+						</label>
+						<executability>
+							<visible-if expr="$run != null &amp;&amp; $run.get(`tl.ai.execution:AgentExecution#session`) != null"/>
+						</executability>
+						<show-view view="tl-ai-core/admin/activity/sessions.view.xml">
+							<bind
+								channel="session"
+								expr="$run.get(`tl.ai.execution:AgentExecution#session`)"
+							/>
+						</show-view>
+					</generic-command>
 				</commands>
 				<table id="table"
 					filter-bar="true"
@@ -213,45 +250,6 @@
 					<en>Run details</en>
 					<de>Laufdetail</de>
 				</title>
-				<commands>
-					<generic-command name="show-parent-run"
-						image="css:bi bi-arrow-90deg-up"
-						inputs="run"
-						placement="TOOLBAR"
-					>
-						<label>
-							<en>Show parent run</en>
-							<de>Übergeordneten Lauf anzeigen</de>
-						</label>
-						<executability>
-							<visible-if expr="$run != null &amp;&amp; $run.get(`tl.ai.execution:AgentExecution#parentExecution`) != null"/>
-						</executability>
-						<execute-script function="$run.get(`tl.ai.execution:AgentExecution#parentExecution`)">
-							<with-result>
-								<write-channel name="run"/>
-							</with-result>
-						</execute-script>
-					</generic-command>
-					<generic-command name="show-session"
-						image="css:bi bi-chat-left-text"
-						inputs="run"
-						placement="TOOLBAR"
-					>
-						<label>
-							<en>Show session</en>
-							<de>Sitzung anzeigen</de>
-						</label>
-						<executability>
-							<visible-if expr="$run != null &amp;&amp; $run.get(`tl.ai.execution:AgentExecution#session`) != null"/>
-						</executability>
-						<show-view view="tl-ai-core/admin/activity/sessions.view.xml">
-							<bind
-								channel="session"
-								expr="$run.get(`tl.ai.execution:AgentExecution#session`)"
-							/>
-						</show-view>
-					</generic-command>
-				</commands>
 				<tab-bar id="details"
 					active-tab="run-data"
 				>

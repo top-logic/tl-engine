@@ -257,6 +257,36 @@ public class TestTreeSelectionBinding extends TestCase {
 	}
 
 	/**
+	 * Tests that the node of an object written to the channel takes the keyboard cursor, also when
+	 * another node was clicked before. Only then the client is told to move the cursor, which it moves
+	 * itself for a click.
+	 */
+	public void testChannelValueTakesCursor() throws Exception {
+		bind(false, NodeLocator.SEARCHING);
+		click(nodeIds(), A, false);
+		assertEquals(nodeIds().get(A), cursorNode());
+		Object ofClick = cursor(ReactTreeControl.CURSOR_REVISION);
+
+		_channel.set(C);
+		assertEquals(nodeIds().get(C), cursorNode());
+		assertFalse(ofClick.equals(cursor(ReactTreeControl.CURSOR_REVISION)));
+
+		Object former = cursorNode();
+		_channel.set(A1);
+		assertFalse("The revealed node has the cursor.", former.equals(cursorNode()));
+	}
+
+	private Object cursorNode() throws Exception {
+		return cursor(ReactTreeControl.CURSOR_NODE);
+	}
+
+	private Object cursor(String key) throws Exception {
+		Map<?, ?> state = (Map<?, ?>) JSON.fromString(_treeControl.stateAsJSON());
+		Map<?, ?> cursor = (Map<?, ?>) state.get(ReactTreeControl.CURSOR);
+		return cursor == null ? null : cursor.get(key);
+	}
+
+	/**
 	 * Tests that a set on the channel of a tree selecting any number of nodes selects the nodes of
 	 * its objects.
 	 */
@@ -550,6 +580,8 @@ public class TestTreeSelectionBinding extends TestCase {
 		bind(false, recordingLocator(lookedFor));
 		_selectionModel.setSelected(node(item), true);
 		assertEquals(item, _channel.get());
+		// Displayed, but not told of the deletion yet.
+		_channel.attach(null);
 
 		item.markDeleted();
 		removeChild(node(A), item);

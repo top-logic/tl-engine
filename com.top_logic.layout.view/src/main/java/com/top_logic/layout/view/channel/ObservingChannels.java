@@ -47,8 +47,8 @@ public final class ObservingChannels {
 	 * {@link ObservingChannel#attach(ModelScope) attached} to the {@link ReactContext#getModelScope()
 	 * model scope} of the given context; each time it is {@link ReactControl#detach() detached},
 	 * the channels are {@link ObservingChannel#detach() detached}. The channels are attached before
-	 * the children of the control, so the content displays the values the channels validate on
-	 * attaching. Nothing is registered when no channel observes, or when the control is no
+	 * the control's own attach listeners run and before its children, so the content displays the
+	 * values the channels validate on attaching. Nothing is registered when no channel observes, or when the control is no
 	 * {@link ReactControl}, which reports no display.
 	 * </p>
 	 *
@@ -74,7 +74,7 @@ public final class ObservingChannels {
 		if (observing.isEmpty()) {
 			return;
 		}
-		control.addAttachListener(() -> {
+		control.addFirstAttachListener(() -> {
 			ModelScope scope = context.getModelScope();
 			for (ObservingChannel channel : observing) {
 				channel.attach(scope);

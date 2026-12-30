@@ -1,0 +1,140 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	A list with commands of every kind, and a detail that is a list with a detail of its own. The
+	channels are registered by the test.
+-->
+<view>
+	<adaptive-detail selection="selected">
+		<selector>
+			<panel
+				detachable="true"
+				title="List"
+			>
+				<commands>
+					<generic-command name="new"
+						label="New"
+						placement="TOOLBAR"
+					/>
+					<generic-command name="on-other"
+						inputs="other"
+						label="On another channel"
+						placement="TOOLBAR"
+					/>
+					<generic-command name="delete"
+						inputs="selected"
+						label="Delete"
+						placement="TOOLBAR"
+					/>
+					<generic-command name="on-derived"
+						inputs="derivedTwice"
+						label="Over derived channels"
+						placement="TOOLBAR"
+					/>
+					<generic-command name="on-initialized"
+						inputs="initialized"
+						label="Over an initialized channel"
+						placement="TOOLBAR"
+					/>
+					<generic-command name="second-input"
+						inputs="other, selected as object"
+						label="Second input"
+						placement="BUTTON_BAR"
+					/>
+					<upload-command name="upload"
+						inputs="selected"
+						label="Upload"
+						placement="TOOLBAR"
+					/>
+				</commands>
+				<form input="item">
+					<commands>
+						<generic-command name="of-form"
+							inputs="selected"
+							label="Declared at a form"
+							placement="TOOLBAR"
+						/>
+					</commands>
+				</form>
+				<accordion personalize="false">
+					<section id="shown"
+						label="Shown"
+					>
+						<commands>
+							<generic-command name="section-new"
+								label="New"
+								placement="TOOLBAR"
+							/>
+							<generic-command name="section-delete"
+								inputs="selected"
+								label="Delete"
+								placement="TOOLBAR"
+							/>
+						</commands>
+					</section>
+				</accordion>
+				<tab-bar>
+					<tabs>
+						<tab id="active"
+							label="Active"
+						>
+							<panel>
+								<commands>
+									<generic-command name="in-active-tab"
+										inputs="selected"
+										label="In the active tab"
+										placement="TOOLBAR"
+									/>
+								</commands>
+							</panel>
+						</tab>
+						<tab id="inactive"
+							label="Inactive"
+						>
+							<panel>
+								<commands>
+									<generic-command name="in-inactive-tab"
+										inputs="selected"
+										label="In the inactive tab"
+										placement="TOOLBAR"
+									/>
+								</commands>
+							</panel>
+						</tab>
+					</tabs>
+				</tab-bar>
+			</panel>
+		</selector>
+		<detail>
+			<adaptive-detail selection="inner">
+				<selector>
+					<panel title="Inner list">
+						<commands>
+							<generic-command name="inner-new"
+								inputs="selected"
+								label="New"
+								placement="TOOLBAR"
+							/>
+							<generic-command name="inner-delete"
+								inputs="inner"
+								label="Delete"
+								placement="TOOLBAR"
+							/>
+						</commands>
+					</panel>
+				</selector>
+				<detail>
+					<panel title="Inner detail">
+						<commands>
+							<generic-command name="inner-detail"
+								inputs="inner, selected"
+								label="Of the detail"
+								placement="TOOLBAR"
+							/>
+						</commands>
+					</panel>
+				</detail>
+			</adaptive-detail>
+		</detail>
+	</adaptive-detail>
+</view>

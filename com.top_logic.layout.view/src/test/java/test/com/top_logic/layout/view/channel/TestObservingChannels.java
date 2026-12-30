@@ -82,6 +82,18 @@ public class TestObservingChannels extends TestCase {
 	}
 
 	/**
+	 * Tests that the channels are attached before the control reacts to being displayed, so that it
+	 * reads validated values.
+	 */
+	public void testAttachedBeforeTheControlReacts() {
+		_root.addAttachListener(() -> _protocol.add("control"));
+		ObservingChannels.observeWhileDisplayed(_root, List.of(observing("a")), _context);
+
+		_root.attach();
+		assertEquals(List.of("attach a", "control"), _protocol);
+	}
+
+	/**
 	 * Tests that the channels are attached again when the control is displayed again.
 	 */
 	public void testAttachAfterDetach() {

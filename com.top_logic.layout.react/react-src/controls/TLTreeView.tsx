@@ -3,6 +3,8 @@ import type { FileDropPlace, TLCellProps, TLDropZone } from 'tl-react-bridge';
 import { DropHint, DROP_MARKER_STATE, NO_DRAG_IMAGE, useFileDrop, useFill } from 'tl-react-bridge';
 import { isContextMenuKey, useMenuTarget, REPORTS_CONTEXT_MENU, MENU_TARGET_STATE } from 'tl-react-bridge';
 import type { HintAnchor, DropVerdict } from 'tl-react-bridge';
+import { useCursorNode, useTreeCursor } from './treeCursor';
+import type { ServerCursor } from './treeCursor';
 
 interface NodeState {
   id: string;
@@ -70,6 +72,7 @@ const COLLAPSE_COMMAND = 'collapse';
 const SELECT_COMMAND = 'select';
 const ACTIVATE_COMMAND = 'activate';
 const CONTEXT_MENU_COMMAND = 'contextMenu';
+const MOVE_CURSOR_COMMAND = 'moveCursor';
 
 /**
  * State key telling that the tree opens a context menu of its own on a node (ReactTreeControl.OWN_CONTEXT_MENU),
@@ -122,11 +125,13 @@ const TLTreeView: React.FC<TLCellProps> = ({ controlId }) => {
   const isMulti = selectionMode === MULTI_SELECTION;
   const fillClass = useFill(true, true);
 
-  // The node carrying the keyboard cursor, tracked on the client: set by a click and by the
-  // navigation keys, read by the keys that act on it (Enter, Space, the expand/collapse arrows).
+  // The node carrying the keyboard cursor: set by a click, by the navigation keys and by the server when it
+  // selects a node, read by the keys that act on it (Enter, Space, the expand/collapse arrows). The client moves
+  // it at once and tells the server, from which the tree has it when it is displayed at another place.
   // Held as a node id rather than as a position, so it keeps naming its node when the flat list of
   // visible nodes changes underneath it (a node is expanded, the model pushes other nodes).
-  const [cursorNodeId, setCursorNodeId] = React.useState<string | null>(null);
+  const serverCursor = (state.cursor as ServerCursor | undefined) ?? null;
+  const [cursorNodeId, setCursorNodeId] = useCursorNode(serverCursor);
   const listRef = React.useRef<HTMLUListElement>(null);
 
   // One level indents by the width of the toggle, so each child stands under its parent's label; read
@@ -140,36 +145,36 @@ const TLTreeView: React.FC<TLCellProps> = ({ controlId }) => {
   const [draggedNode, setDraggedNode] = React.useState<{ id: string; selection: boolean } | null>(null);
   React.useEffect(() => (draggedNode ? onDragEnd(() => setDraggedNode(null)) : undefined), [draggedNode]);
 
-  // Where the keyboard navigation continues. Without a cursor of its own it continues at the
-  // selected node, so that the keys take up a selection made elsewhere (a click on another view
-  // writing the tree's selection channel).
-  const cursorIndex = React.useMemo(() => {
-    const index = cursorNodeId == null ? -1 : nodes.findIndex((n) => n.id === cursorNodeId);
-    return index >= 0 ? index : nodes.findIndex((n) => n.selected);
-  }, [nodes, cursorNodeId]);
+  // Where the keyboard navigation continues.
+  const { index: cursorIndex, gap: cursorGap, newlySelected } = useTreeCursor(nodes, cursorNodeId, serverCursor);
 
   // Scroll the selected node into view when the selection changes (e.g. set externally by the
   // "select view" picker). block:'nearest' scrolls minimally, so it is a no-op when the node is
-  // already visible (normal clicks).
-  const selectedNodeId = nodes.find(n => n.selected)?.id ?? null;
+  // already visible (normal clicks). A selected node displayed again, because its parent is expanded,
+  // is no change of the selection: the tree stays where it is.
   React.useEffect(() => {
-    if (selectedNodeId == null) {
+    if (newlySelected == null) {
       return;
     }
     const selectedEl = listRef.current?.querySelector('[role="treeitem"][aria-selected="true"]');
     if (selectedEl) {
       selectedEl.scrollIntoView({ block: 'nearest' });
     }
-  }, [selectedNodeId]);
+  }, [newlySelected]);
 
   // Keep the node carrying the keyboard cursor visible as the navigation keys move it.
-  // block:'nearest' scrolls minimally, so it is a no-op for a node that is on screen anyway.
+  // block:'nearest' scrolls minimally, so it is a no-op for a node that is on screen anyway. A node the
+  // server has selected is scrolled to as the selected one, see above.
+  const cursorRevision = serverCursor?.revision ?? 0;
+  const seenRevisionRef = React.useRef(cursorRevision);
   React.useEffect(() => {
-    if (cursorNodeId == null) {
+    const isServerMove = seenRevisionRef.current !== cursorRevision;
+    seenRevisionRef.current = cursorRevision;
+    if (cursorNodeId == null || isServerMove) {
       return;
     }
     listRef.current?.querySelector('[data-tl-state~="cursor"]')?.scrollIntoView({ block: 'nearest' });
-  }, [cursorNodeId]);
+  }, [cursorNodeId, cursorRevision]);
 
   const handleToggle = React.useCallback((nodeId: string, expanded: boolean) => {
     sendCommand(expanded ? COLLAPSE_COMMAND : EXPAND_COMMAND, { nodeId });
@@ -434,7 +439,7 @@ const TLTreeView: React.FC<TLCellProps> = ({ controlId }) => {
   // Moves the keyboard cursor onto the node at the given index, with the selection following it:
   // in single selection the node the cursor lands on becomes the selection (a locked node leaves
   // nothing selected, as the server decides), in multi selection a
-  // plain move leaves the selection untouched and Shift grows the range from its anchor.
+  // plain move leaves the selection untouched and Shift selects the range from its anchor up to the node.
   const moveCursor = React.useCallback((index: number, extend: boolean) => {
     const node = nodes[index];
     if (node == null) {
@@ -445,6 +450,8 @@ const TLTreeView: React.FC<TLCellProps> = ({ controlId }) => {
       sendCommand(SELECT_COMMAND, { nodeId: node.id, ctrlKey: false, shiftKey: false, cursorMove: true });
     } else if (extend) {
       sendCommand(SELECT_COMMAND, { nodeId: node.id, ctrlKey: false, shiftKey: true, cursorMove: true });
+    } else {
+      void sendCommand(MOVE_CURSOR_COMMAND, { node: node.id }, BACKGROUND_COMMAND);
     }
   }, [nodes, isMulti, sendCommand]);
 
@@ -467,11 +474,11 @@ const TLTreeView: React.FC<TLCellProps> = ({ controlId }) => {
     switch (e.key) {
       case 'ArrowDown':
         e.preventDefault();
-        newIndex = Math.min(cursorIndex + 1, nodes.length - 1);
+        newIndex = Math.min(cursorGap >= 0 ? cursorGap : cursorIndex + 1, nodes.length - 1);
         break;
       case 'ArrowUp':
         e.preventDefault();
-        newIndex = Math.max(cursorIndex - 1, 0);
+        newIndex = Math.max((cursorGap >= 0 ? cursorGap : cursorIndex) - 1, 0);
         break;
       case 'ArrowRight':
         e.preventDefault();
@@ -533,7 +540,7 @@ const TLTreeView: React.FC<TLCellProps> = ({ controlId }) => {
     if (newIndex !== cursorIndex) {
       moveCursor(newIndex, e.shiftKey);
     }
-  }, [cursorIndex, cursorNode, nodes, sendCommand, isMulti, handleActivate, moveCursor]);
+  }, [cursorIndex, cursorGap, cursorNode, nodes, sendCommand, isMulti, handleActivate, moveCursor]);
 
   // The marker the server's verdict names, at the node it names; a refusal at the hovered node.
   const dropWord = (node: NodeState) => {

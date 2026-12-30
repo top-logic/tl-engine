@@ -68,6 +68,7 @@ export type { StripEdge, StripGeometry, StripExtent, StripInsets, StripOverflow,
 export { Menu, MenuItem, MenuHeader, MenuIdentity, MenuSeparator, useEscapeClose, useRovingMenu, useMenuPages, menuItemClassName } from './bridge/menu';
 export type { MenuProps, MenuPagesOptions, MenuPages } from './bridge/menu';
 export { ButtonDefaults, useButtonDefaults, menuItemProps } from './bridge/button-defaults';
+export { MENU_TRIGGER_ATTR, popupAnchorOf } from './bridge/menu-trigger';
 export type { ButtonAppearance, ButtonDefaultsValue } from './bridge/button-defaults';
 export { useMenuTarget, useMenuTargetRegion, REPORTS_CONTEXT_MENU, MENU_TARGET_STATE } from './bridge/menu-target';
 export { isContextMenuKey } from './bridge/context-menu-key';

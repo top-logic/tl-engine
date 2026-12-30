@@ -95,6 +95,11 @@ const ACTS_ON_TAP_SELECTOR = operableSelector(INTERACTIVE_SELECTOR
   + ', [contenteditable]:not([contenteditable="false"]), label[for], summary'
   + ', [role="tab"], [role="treeitem"], [aria-selected]');
 
+/**
+ * The interactive elements that only hold the ones a tap acts on: a menu does nothing on a tap on its disabled entry.
+ */
+const HOLDS_ENTRIES_SELECTOR = '[role="menu"], [role="listbox"]';
+
 const CLOSE_DELAY_MS_PASSIVE = 150;
 /**
  * How long a surface the pointer can enter - an interactive tooltip, a popover opened by hovering -
@@ -374,12 +379,17 @@ function movesAnchor(e: Event, anchor: Element): boolean {
 
 /**
  * Whether a tap on the given element does something of its own, so that it must not show a tooltip:
- * the element or one around it is one of {@link ACTS_ON_TAP_SELECTOR}, or it shows the hand cursor,
+ * the element or one around it is one of {@link ACTS_ON_TAP_SELECTOR} other than a mere
+ * {@link HOLDS_ENTRIES_SELECTOR holder of entries}, or it shows the hand cursor,
  * with which the design system marks every element a click acts on (a tile that opens, the title
  * bar of a minimized panel). The click handler of such an element is not visible in the document.
  */
 function actsOnTap(target: Element): boolean {
-  return target.closest(ACTS_ON_TAP_SELECTOR) != null || getComputedStyle(target).cursor === 'pointer';
+  let acting = target.closest(ACTS_ON_TAP_SELECTOR);
+  while (acting?.matches(HOLDS_ENTRIES_SELECTOR)) {
+    acting = acting.parentElement?.closest(ACTS_ON_TAP_SELECTOR) ?? null;
+  }
+  return acting != null || getComputedStyle(target).cursor === 'pointer';
 }
 
 function onPointerOver(e: PointerEvent): void {

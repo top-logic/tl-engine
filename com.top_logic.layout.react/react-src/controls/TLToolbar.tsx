@@ -1,9 +1,9 @@
-import { React, useTLState, TLChild, useI18N, rootClassName, createPortal, usePopupSurface, usePopupTrigger, anchoredOverlayProps, ButtonDefaults, useButtonDefaults, usePart, tokenPx, useChildStates } from 'tl-react-bridge';
+import { React, useTLState, TLChild, useI18N, rootClassName, createPortal, usePopupSurface, usePopupTrigger, anchoredOverlayProps, ButtonDefaults, useButtonDefaults, MENU_TRIGGER_ATTR, usePart, tokenPx, useChildStates } from 'tl-react-bridge';
 import type { TLCellProps } from 'tl-react-bridge';
 import { MenuSeparator, useRovingMenu } from 'tl-react-bridge';
 import { useKeepFocus } from './barFocus';
 
-const { createContext, useCallback, useContext, useRef, useState, useEffect, useLayoutEffect, useMemo } = React;
+const { createContext, useCallback, useContext, useId, useRef, useState, useEffect, useLayoutEffect, useMemo } = React;
 
 /**
  * Whether the toolbars inside keep the labels of their buttons when short of room: they then move
@@ -174,12 +174,14 @@ const InlineGroup: React.FC<{ units: PlacedUnit[] }> = ({ units }) => {
  * Renders a clique group as a dropdown menu: the part `MenuTrigger` opening a tl-menu, whose
  * entries are the group's buttons, presented as menu items (ButtonDefaults `menu-item`). The menu
  * is in the shell of every floating surface (usePopupSurface) and stays mounted while closed; the
- * shell binds Escape, the focus trap and the outside press to the open state only.
+ * shell binds Escape, the focus trap and the outside press to the open state only. Choosing an entry
+ * closes the menu; an entry opening a surface of its own stands it at the trigger (popupAnchorOf).
  */
 const MenuGroup: React.FC<{ group: CliqueGroup; align?: 'start' | 'end'; unitIndex?: number }> =
     ({ group, align = 'end', unitIndex }) => {
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const triggerId = useId();
   // The trigger looks like the buttons beside it.
   const inheritedAppearance = useButtonDefaults().appearance ?? 'ghost';
   const MenuTrigger = usePart('MenuTrigger');
@@ -230,6 +232,7 @@ const MenuGroup: React.FC<{ group: CliqueGroup; align?: 'start' | 'end'; unitInd
   return (
     <div className="tl-toolbar__group" data-tlunit={unitIndex}>
       <MenuTrigger
+        id={triggerId}
         ref={triggerRef}
         appearance={inheritedAppearance}
         expanded={trigger.expanded}
@@ -258,6 +261,7 @@ const MenuGroup: React.FC<{ group: CliqueGroup; align?: 'start' | 'end'; unitInd
           style={open ? style : undefined}
           onClick={close}
           onKeyDown={onKeyDown}
+          {...{ [MENU_TRIGGER_ATTR]: triggerId }}
           {...anchoredOverlayProps}
         >
           <ButtonDefaults appearance="menu-item" iconOnly={false} small={false}>

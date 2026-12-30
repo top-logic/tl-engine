@@ -3,7 +3,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { screen, cleanup, within, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { ANCHORED_OVERLAY_ATTR, CMD_VALUE_CHANGED, OPTION_TOOLTIP_PREFIX, TOOLTIP_ATTR, fieldLabel, register, replacePart } from 'tl-react-bridge';
+import { ANCHORED_OVERLAY_ATTR, CMD_VALUE_CHANGED, MENU_TRIGGER_ATTR, OPTION_TOOLTIP_PREFIX, TOOLTIP_ATTR, fieldLabel, register, replacePart } from 'tl-react-bridge';
 import { deDE } from '@mui/material/locale';
 import MuiDropdownSelectAdapter from './MuiDropdownSelectAdapter';
 import { CONTROL_ID, mountAdapter, patchState, settle } from './wire-test-support';
@@ -826,6 +826,23 @@ describe('TLDropdownSelect in the shape of a button, as MUI', () => {
 
     expect(screen.queryByRole('listbox')).toBeNull();
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Add entry' }));
+  });
+
+  it('gives the focus to the button of the menu it is an entry of', async () => {
+    const menuButton = document.createElement('button');
+    menuButton.id = 'menu-button';
+    document.body.appendChild(menuButton);
+    mountDropdown({ ...BUTTON, optionsLoaded: true, options: OPTIONS }, { buttonDefaults: { appearance: 'menu-item' } });
+    document.getElementById(CONTROL_ID)!.parentElement!.setAttribute(MENU_TRIGGER_ATTR, menuButton.id);
+
+    await userEvent.click(screen.getByText('Add entry'));
+    await screen.findByRole('listbox');
+    expect(document.activeElement).toBe(screen.getByRole('combobox'));
+    await userEvent.keyboard('{Escape}');
+
+    expect(screen.queryByRole('listbox')).toBeNull();
+    expect(document.activeElement).toBe(menuButton);
+    menuButton.remove();
   });
 
   it('is disabled while the field is not editable', () => {

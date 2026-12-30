@@ -226,6 +226,10 @@ export function createMuiRoot(themes: PageThemes) {
   `<ButtonDefaults appearance=… iconOnly=…>`. A menu entry carries the role and the roving tabindex
   `menuItemProps` returns (part of `buttonPartAttributes`), by which the menu's keyboard navigation
   (arrows, Escape) finds it.
+- **`popupAnchorOf(element)`** (`bridge/menu-trigger.ts`) answers where the popup opened by a button
+  stands, and which element takes the focus when it closes: the button itself, or for an entry of the
+  overflow menu of a toolbar, which closes when an entry is chosen, the button of that menu. A
+  replacement of a control that opens a popup from a button places the popup there.
 - **`useFloatingFrame()`**, **`FloatingFrame`**, **`FloatingRail`** (`bridge/floating-anchor.ts`)
   make a container a frame for floating elements: the rails around its body take an element floating
   over a corner of the body (a floating action button), which then stays in place while the body

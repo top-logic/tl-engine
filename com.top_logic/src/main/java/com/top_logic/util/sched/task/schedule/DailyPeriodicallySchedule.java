@@ -7,6 +7,7 @@ package com.top_logic.util.sched.task.schedule;
 
 import java.util.Calendar;
 import java.util.Date;
+import java.util.concurrent.TimeUnit;
 
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.annotation.InApp;
@@ -134,6 +135,9 @@ public class DailyPeriodicallySchedule<C extends DailyPeriodicallySchedule.Confi
 			Calendar startTime = calcStartTimeToday(now);
 			return startTime.getTimeInMillis();
 		}
+		if (isOncePerDay()) {
+			return calcStartTimeTomorrow(now).getTimeInMillis();
+		}
 		Calendar nextInterval = calcNextInterval(now);
 		if (nextInterval.after(calcStopTimeToday(now))) {
 			Calendar calendar = calcStartTimeTomorrow(now);
@@ -160,6 +164,22 @@ public class DailyPeriodicallySchedule<C extends DailyPeriodicallySchedule.Confi
 		return stopTime;
 	}
 
+	/**
+	 * Whether the interval does not fit between start and stop time.
+	 * 
+	 * <p>
+	 * On a day with 25 hours at the end of daylight saving time, it may fit nevertheless. This must
+	 * not cause a second run.
+	 * </p>
+	 */
+	private boolean isOncePerDay() {
+		return getConfig().getInterval() > millisOfDay(getStopTime()) - millisOfDay(getStartTime());
+	}
+
+	private static long millisOfDay(Date timeOfDay) {
+		return TimeUnit.HOURS.toMillis(timeOfDay.getHours()) + TimeUnit.MINUTES.toMillis(timeOfDay.getMinutes());
+	}
+
 	private Calendar calcNextInterval(Calendar now) {
 		return CalendarUtil.createCalendar(calcNextIntervalLongs(now));
 	}
@@ -177,9 +197,9 @@ public class DailyPeriodicallySchedule<C extends DailyPeriodicallySchedule.Confi
 	}
 
 	private Calendar calcStartTimeTomorrow(Calendar now) {
-		Calendar calendar = calcStartTimeToday(now);
-		calendar.add(Calendar.DAY_OF_YEAR, 1);
-		return calendar;
+		Calendar tomorrow = CalendarUtil.clone(now);
+		tomorrow.add(Calendar.DAY_OF_YEAR, 1);
+		return calcStartTimeToday(tomorrow);
 	}
 
 	private Calendar calcStartTimeToday(Calendar now) {

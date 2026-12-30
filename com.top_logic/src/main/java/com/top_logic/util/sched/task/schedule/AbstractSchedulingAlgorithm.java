@@ -14,6 +14,7 @@ import com.top_logic.basic.config.AbstractConfiguredInstance;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.time.CalendarUtil;
 import com.top_logic.util.sched.task.Task;
 
 /**
@@ -87,13 +88,15 @@ public abstract class AbstractSchedulingAlgorithm<C extends PolymorphicConfigura
 
 	/**
 	 * Util: Apply the time of day (hour and minute) from the {@link Date} to the {@link Calendar}.
+	 * 
+	 * @see CalendarUtil#setTimeOfDay(Calendar, int, int) The handling of a time that does not exist
+	 *      or exists twice, because the clocks are changed on that day.
 	 */
 	protected static void applyTimeOfDay(Date timeOfDay, Calendar calendar) {
-		calendar.set(Calendar.HOUR_OF_DAY, timeOfDay.getHours());
-		calendar.set(Calendar.MINUTE, timeOfDay.getMinutes());
 		/* Clear these fields, as the time is expected to be exactly the given one. */
 		calendar.set(Calendar.SECOND, 0);
 		calendar.set(Calendar.MILLISECOND, 0);
+		CalendarUtil.setTimeOfDay(calendar, timeOfDay.getHours(), timeOfDay.getMinutes());
 	}
 
 }

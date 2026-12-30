@@ -7,9 +7,11 @@ package com.top_logic.util.sched.task.schedule.legacy;
 
 import java.util.Calendar;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 
 import com.top_logic.basic.Day;
 import com.top_logic.basic.Log;
+import com.top_logic.basic.time.CalendarUtil;
 import com.top_logic.util.Resources;
 
 /**
@@ -34,8 +36,7 @@ public class LegacySchedulesCommon {
 	 *        time here.
 	 */
 	public static void calcStartTime(Calendar next, int hour, int minute) {
-		next.set(Calendar.HOUR_OF_DAY, hour);
-		next.set(Calendar.MINUTE, minute);
+		CalendarUtil.setTimeOfDay(next, hour, minute);
 	}
 
 	/**
@@ -48,6 +49,11 @@ public class LegacySchedulesCommon {
 	 */
 	public static boolean calcNextTime(Calendar next, int daytype, long interval, int stopHour, int stopMinute) {
 		if (0 == (daytype & PERIODICALLY)) {
+			return false;
+		}
+
+		if (interval >= TimeUnit.DAYS.toMillis(1)) {
+			// Not on the same day, even if it has 25 hours at the end of daylight saving time.
 			return false;
 		}
 
@@ -89,22 +95,13 @@ public class LegacySchedulesCommon {
 			&& (theHour > stopHour // to late for today
 			|| (theHour == stopHour && theMinute >= stopMinute))) {
 			next.add(Calendar.DAY_OF_YEAR, 1);
-			next.set(Calendar.HOUR_OF_DAY, hour);
-			next.set(Calendar.MINUTE, minute);
+			calcStartTime(next, hour, minute);
 			return;
 		}
-		if (theHour < hour) {
-			theHour = hour; // start later
-			theMinute = minute;
-		}
-		else if (theHour == hour) // check the minute in the current hour, too
-		{
-			if (theMinute < minute)
-				theMinute = minute; // start later in that hour
+		if (theHour < hour || (theHour == hour && theMinute < minute)) {
+			calcStartTime(next, hour, minute); // start later
 		}
 		// else start immediately
-		next.set(Calendar.HOUR_OF_DAY, theHour);
-		next.set(Calendar.MINUTE, theMinute);
 	}
 
 	/** Converts a {@link Day} to the corresponding {@link Calendar#DAY_OF_WEEK} value. */

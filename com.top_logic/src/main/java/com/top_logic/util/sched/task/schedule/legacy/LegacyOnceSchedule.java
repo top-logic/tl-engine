@@ -126,6 +126,7 @@ public class LegacyOnceSchedule extends AbstractSchedulingAlgorithm<LegacyOnceSc
 			if (lnow > nextShed) {
 				// do it next day
 				calc.add(Calendar.DAY_OF_YEAR, 1);
+				calcStartTime(calc, hour, minute);
 				nextShed = calc.getTimeInMillis();
 			}
 		}

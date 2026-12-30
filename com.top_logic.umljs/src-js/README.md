@@ -6,7 +6,9 @@ Install npm, it is distributed with Node.js. You can download it from [NPM](http
 After npm is installed you need to install all dependencies for umljs. Open a shell and navigate to the source directory, here _src-js_.
 Execute the following command to install all umljs dependencies which are mentioned in the __package.json__ file:
 
-`npm install`
+`npm ci`
+
+It installs exactly the versions of _package-lock.json_. To change a dependency, follow the article `engine/new-react-module`, section "Changing an NPM dependency" (in _com.top_logic.layout.view/src/main/java/META-INF/tl-docs_).
 
 Now you should see a new directory **node_modules** which contains all necessary (recursive) dependencies. With
 
@@ -14,7 +16,7 @@ Now you should see a new directory **node_modules** which contains all necessary
 
 you can start a script which is defined in the _scripts_ section of the JSON object in _package.json_.
 
-The Maven build of the module runs `npm install` and `npm run build` (see the `frontend-maven-plugin` in _pom.xml_), so a regular `mvn install` produces the bundles. They are build products and not under version control.
+The Maven build of the module runs `npm ci` and `npm run build` (see the `frontend-maven-plugin` in _pom.xml_), so a regular `mvn install` produces the bundles. They are build products and not under version control.
 
 In umljs exists the following scripts:
 

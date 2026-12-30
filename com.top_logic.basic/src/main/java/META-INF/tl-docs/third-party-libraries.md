@@ -68,6 +68,9 @@ The `package.json` needs a `version`, because `npm sbom`, which the goal runs, f
 only be generated for "version" types`). The number has no meaning for a package that is never published: use
 `0.0.0` and leave it unchanged. The versions of the libraries listed come from the installed packages.
 
+How to add or update a package (`package-lock.json`, waiting time for new versions, approval of install
+scripts) is described in the article `engine/new-react-module`, section "Changing an NPM dependency".
+
 ### Scripts from a webjar
 
 A script or style sheet that a module uses unchanged comes from a webjar, a Maven dependency that

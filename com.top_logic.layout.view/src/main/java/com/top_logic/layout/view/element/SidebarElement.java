@@ -124,10 +124,9 @@ public class SidebarElement implements UIElement {
 		 * The ID of the initially active item, or empty for the first navigation item.
 		 *
 		 * <p>
-		 * The item is opened only for a user who sees it. An item whose {@code <access-control>}
-		 * the user can never pass is not built, and an item whose {@code <visibility>} condition does
-		 * not hold when the sidebar is built is not drawn (nor is one in a group or section that is
-		 * not drawn). For such a user, the sidebar opens the first navigation item the user sees
+		 * The item is opened only for a user who sees it. An item that is hidden by its
+		 * {@code <access-control>} or its {@code <visibility>} condition when the sidebar is built is
+		 * not drawn (nor is one in a group or section that is not drawn). For such a user, the sidebar opens the first navigation item the user sees
 		 * instead, in the order the items are listed, as it does without this setting. For a user who
 		 * sees no navigation item at all, it opens none and shows its {@link #getEmpty() empty
 		 * content}. An item that is open when its entry is left out later stays open.

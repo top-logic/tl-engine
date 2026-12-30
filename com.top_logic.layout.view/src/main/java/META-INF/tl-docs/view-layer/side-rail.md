@@ -1,5 +1,5 @@
 ---
-description: Read before putting a collapsible column beside other content in a .view.xml with <side-rail> (SideRailElement, ReactSideRailControl, client TLSideRail) - sections with name / label / icon / badge / open / width / max-height / header / <visibility> / reveal / dismiss-on, the strip, open-channel / badge-channel / shown, the modal drawer below drawer-below, a rail in a <split-panel>, what is remembered per user, and a collapsible <data-list>.
+description: Read before putting a collapsible column beside other content in a .view.xml with <side-rail> (SideRailElement, ReactSideRailControl, client TLSideRail) - sections with name / label / icon / badge / open / width / max-height / header / <visibility> / <access-control> / reveal / dismiss-on, the strip, open-channel / badge-channel / shown, the modal drawer below drawer-below, a rail in a <split-panel>, what is remembered per user, and a collapsible <data-list>.
 order: 22
 ---
 
@@ -72,18 +72,31 @@ chat. The demo application shows it under *Side rail* (`demo/side-rail-demo.view
 - `badge`, `badge-role`, `badge-label` - as on every [badged element](doc:view-layer/badges): on the
   strip icon and in the header of the section.
 - `<visibility>` - the section is left out of the rail, strip icon included, while its condition
-  does not hold.
+  does not hold. Its badge keeps counting.
+- `<access-control>` - the section shows its content only while the user holds an operation on an object
+  (see [access control of UI units](doc:view-layer/access-control)). While the check does not allow the
+  content, the section is left out or shows a placeholder, and its content is neither created nor sent.
+  Its badge is withheld then: it is shown and counted only while the check allows the content and the
+  `<visibility>` holds. When the right comes back, content and badge do as well, and what was seen of the
+  badge is not counted again.
 - `header="false"` - the section has no header and is always expanded, for content that brings a
   title bar of its own; its label still names its strip icon and the section.
 - `reveal="true"` - whenever an input of the `<visibility>` condition takes a new value for which the
   condition holds, the rail opens with the section expanded, e.g. for what an agent presents. This is
-  no choice of the user and is not remembered.
+  no choice of the user and is not remembered. A section whose `<access-control>` does not allow its
+  content does not show itself.
 - `dismiss-on` (channels) - while the rail is a drawer, a new value of one of these channels closes
   the drawer, e.g. the selection of a list in the section, so that a pick ends the visit. The column of
   a rail that is no drawer stays as it is, and nothing is remembered.
 
 The content of a section is built at once and stays mounted while the section is collapsed or the
-rail closed, so it keeps what the user did there and keeps reporting its badge.
+rail closed, so it keeps what the user did there and keeps reporting its badge. That includes a section
+hidden by its `<visibility>`: its content writes its channels, e.g. the `count` of a list. The content of
+a section with an `<access-control>` is built when the check allows it and the `<visibility>` holds for
+the first time; a channel only this content writes holds no value before.
+
+The section that is open when it is hidden disappears, the rail stays open, and the section is open again
+when it is shown again. A hidden section is not opened by a command.
 
 ## Channels
 

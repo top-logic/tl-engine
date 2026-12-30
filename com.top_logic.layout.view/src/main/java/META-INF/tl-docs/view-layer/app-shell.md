@@ -77,9 +77,27 @@ Four kinds of item:
 - `<section id icon>` sets the items written inside it off from the ones around it by a divider and heads them by its `label` where it has one. A section does not fold: its items stand in the rail as if they were written at the level of the section, all of them visible, where a group would fold them away. Which dividers and headings are drawn follows from the sections that currently show something: a divider stands between two neighbouring entries of which at least one is a section, never at the start of a list, and a section none of whose items is drawn — every item denied, hidden or not written yet — is left out together with its heading and its divider. A section nests in a section and in a group; on a folded rail only its icon stays of the heading, and in the flyout of a group it is drawn under its label between dividers. Like the menu groups of a `<menu>` (see [commands](doc:view-layer/commands)), a section is how an extensible list offers its contributors a place: a fragment names the section's `id` and adds its items to it.
 - `<command-item id>` runs a command instead of leading somewhere. The `<action>` it hosts is a `ViewCommand`, whose label, image and [badge](doc:view-layer/badges) the item displays, so the item reads like the button of the same command elsewhere. The item follows the command's executability for as long as the rail stands: invisible is not displayed, not executable is displayed out of reach (greyed), and the item takes its place back as soon as the rules allow it. The reason a rule gives for disabling the command (the text of a `<disabled-if>` expression, say) is what the item shows when the pointer rests on it, as the button of the same command does. The control refuses an activation of an item in either state, so a client addressing the command directly does not bypass the rules.
 
-`<nav-item>`, `<group>` and `<section>` take an `<access-control operation="…"/>` (see [access control of UI units](doc:view-layer/access-control)): an item the current user can never reach is not built at all, a group or section whose access is denied withholds everything inside it, and the check of a group or section applies to the content of every item in it. A `<visibility>` condition shows an item, group or section only for some objects (see [showing a unit only for some objects](doc:view-layer/access-control#showing-a-unit-only-for-some-objects-visibility)).
+`<nav-item>`, `<group>` and `<section>` take an `<access-control operation="…"/>` (see [access control of UI units](doc:view-layer/access-control)): the entry of an item the current user can never reach is not drawn and its content is not created, a group or section whose access is denied withholds everything inside it, and the check of a group or section applies to the content of every item in it. A `<visibility>` condition shows an item, group or section only for some objects (see [showing a unit only for some objects](doc:view-layer/access-control#showing-a-unit-only-for-some-objects-visibility)).
 
-`active-item` names the navigation item the sidebar opens with; without it, the first navigation item. The sidebar opens it only for a user who sees it: an item not built because of its `<access-control>`, or withheld by its `<visibility>` (or by that of a group or section around it) when the sidebar is built, is replaced by the first navigation item the user sees, in the order the items are listed. An application shell whose start page is meant for accounts - a chat, say - therefore needs no second shell for anonymous visitors: their sidebar opens the first page they may see. This decides the start only; an item that is open when its entry is withheld later stays open.
+`active-item` names the navigation item the sidebar opens with; without it, the first navigation item. The sidebar opens it only for a user who sees it: an item withheld by its `<access-control>` or its `<visibility>` (or by that of a group or section around it) when the sidebar is built is replaced by the first navigation item the user sees, in the order the items are listed. An application shell whose start page is meant for accounts - a chat, say - therefore needs no second shell for anonymous visitors: their sidebar opens the first page they may see. This decides the start only; an item that is open when its entry is withheld later stays open.
+
+`<empty>` holds what the sidebar shows beside its items while the user sees no navigation item, e.g. whom to ask for access. No item is open then, no content of a withheld item is created, and the sidebar contributes nothing to the URL. As soon as a navigation item is shown, the sidebar opens it in place of the empty content: the `active-item` if the user sees it, otherwise the first item the user sees. Empty content in which the user entered something stays until the user chooses an item. Without `<empty>`, the area beside the items is blank. A `<tab-bar>` behaves the same way, see [no visible entry](doc:view-layer/access-control#no-visible-entry-empty).
+
+```xml
+<sidebar active-item="plans">
+    <empty>
+        <inset>
+            <alert severity="info">
+                <message>
+                    <en>No area has been released for your account yet.</en>
+                    <de>Für Ihr Konto ist noch kein Bereich freigegeben.</de>
+                </message>
+            </alert>
+        </inset>
+    </empty>
+    ...
+</sidebar>
+```
 
 An item whose entry is withheld is not opened at all while it is: a URL naming it is taken up like a URL naming nothing (the sidebar keeps the item it shows, and the address bar is corrected to it), and the select command of the client and a `<show-view>` leading through it are refused with the message that the view is not available - the show stops there and writes no channel of the view behind the item. Its route stays declared, so the same URL opens the item once its entry is drawn again.
 

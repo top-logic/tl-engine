@@ -24,7 +24,6 @@ import com.top_logic.basic.config.annotation.Format;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.TagName;
-import com.top_logic.basic.db.model.util.DBSchemaUtils;
 import com.top_logic.basic.db.sql.CompiledStatement;
 import com.top_logic.basic.db.sql.SQLColumnDefinition;
 import com.top_logic.basic.sql.DBType;
@@ -58,13 +57,6 @@ import com.top_logic.model.migration.data.Type;
  */
 public class MoveObjectsProcessor extends AbstractConfiguredInstance<MoveObjectsProcessor.Config<?>>
 		implements MigrationProcessor {
-
-	/**
-	 * The database tables of dynamic attribute values, whose rows name the table of the object they
-	 * belong to.
-	 */
-	private static final List<String> FLEX_TABLES =
-		List.of(AbstractFlexDataManager.FLEX_DATA_DB_NAME, AbstractFlexDataManager.FLEX_BINARY_DATA_DB_NAME);
 
 	/**
 	 * Configuration options for {@link MoveObjectsProcessor}.
@@ -266,7 +258,7 @@ public class MoveObjectsProcessor extends AbstractConfiguredInstance<MoveObjects
 			int cntCopy = copy.executeUpdate(connection);
 			log.info("Copied " + cntCopy + " rows from table '" + sourceTableName + "' to '" + destTableName + "'.");
 
-			for (String flexTable : FLEX_TABLES) {
+			for (String flexTable : Util.getFlexTables(connection)) {
 				moveDynamicValues(log, connection, sourceTable, destTableName, typeRef, movedTypes, flexTable);
 			}
 
@@ -294,21 +286,11 @@ public class MoveObjectsProcessor extends AbstractConfiguredInstance<MoveObjects
 	/**
 	 * Re-assigns the rows of a table of dynamic attribute values that belong to moved objects to the
 	 * destination table.
-	 *
-	 * <p>
-	 * A table that does not exist in the database is skipped.
-	 * </p>
 	 */
 	private void moveDynamicValues(Log log, PooledConnection connection, MOStructure sourceTable,
 			String destTableName, MOReference typeRef, Set<TLID> movedTypes, String flexTable)
 			throws SQLException {
 		String sourceTableName = sourceTable.getName();
-		if (!DBSchemaUtils.exists(connection, flexTable)) {
-			log.info("No table '" + flexTable + "', no dynamic attribute values to move from table '"
-				+ sourceTableName + "' to '" + destTableName + "'.");
-			return;
-		}
-
 		CompiledStatement update = query(
 			update(
 				table(flexTable),

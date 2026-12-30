@@ -12,6 +12,7 @@ import java.sql.Statement;
 import com.top_logic.basic.Protocol;
 import com.top_logic.knowledge.service.Revision;
 import com.top_logic.knowledge.service.db2.MOKnowledgeItem;
+import com.top_logic.model.migration.Util;
 
 /**
  * Rolls back the knowledge base to a given revision number.
@@ -52,7 +53,9 @@ public class RollbackOperation extends DBOperation {
 		for (MOKnowledgeItem type : concreteTypes()) {
 			dropAllAfter(type.getDBName());
 		}
-		dropAllAfter("flex_data");
+		for (String flexTable : Util.getFlexTables(connection())) {
+			dropAllAfter(flexTable);
+		}
 
 		final long lastExisitingBranch = dropBranchTables();
 		updateSequenceTable(lastExisitingBranch);

@@ -330,8 +330,15 @@ public class TestFormLocking extends AbstractModelAccessTest {
 	 * several ones.
 	 */
 	public static String namedReadOnly(TLObject object) {
-		return info(com.top_logic.layout.view.I18NConstants.FORM_SHOWN_READ_ONLY,
-			ViewMessages.namingObject(lockConflict(object), object));
+		return namedConflictInfo(com.top_logic.layout.view.I18NConstants.FORM_SHOWN_READ_ONLY, object);
+	}
+
+	/**
+	 * Like {@link #lockConflictInfo(ResKey, TLObject)}, with a message naming the object, which is not
+	 * the one the user works on.
+	 */
+	public static String namedConflictInfo(ResKey title, TLObject object) {
+		return info(title, ViewMessages.namingObject(lockConflict(object), object));
 	}
 
 	private static String info(ResKey title, TopLogicException conflict) {

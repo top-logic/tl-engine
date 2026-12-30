@@ -149,22 +149,28 @@ public class TestEditLocks extends AbstractModelAccessTest {
 
 	/** Locks that expired are acquired again, unless someone else has the object now. */
 	public void testExpired() throws InterruptedException {
-		_strategy.put(_a, tokens("a", "common"));
-		_strategy.put(_b, tokens("b", "common"));
+		becomeUser(_responsible);
+		_strategy.put(_project, tokens("a", "common"));
+		_strategy.put(_category, tokens("b", "common"));
 		EditLocks locks = new EditLocks(TokenHandler::new);
 		_timeout = 1;
-		locks.acquire("1", _a);
-		locks.acquire("2", _b);
+		locks.acquire("1", _project);
+		locks.acquire("2", _category);
 		Thread.sleep(20);
 		assertHeld();
 		_timeout = TIMEOUT;
 
 		Lock foreign = Lock.createLock(TIMEOUT, tokens("b"));
 		foreign.lock();
-		assertConflict(locks::ensureLocked);
-		assertConflict(locks::ensureLocked);
+		String present = conflict(() -> locks.ensureLocked(_category)).getErrorKey().getKey();
+		assertEquals(com.top_logic.base.locking.token.I18NConstants.ERROR_LOCK_CONFLICT_OWN.getKey(), present);
+		// The user edits another object: the message names the one that is locked.
+		for (TLObject edited : new TLObject[] { _project, null }) {
+			assertEquals(com.top_logic.layout.view.I18NConstants.ERROR_LOCK_CONFLICT_OWN__TYPE_OBJECT.getKey(),
+				conflict(() -> locks.ensureLocked(edited)).getErrorKey().getKey());
+		}
 		foreign.unlock();
-		locks.ensureLocked();
+		locks.ensureLocked(_project);
 		assertHeld("a", "b", "common");
 		locks.releaseAll();
 		assertHeld();
@@ -191,12 +197,16 @@ public class TestEditLocks extends AbstractModelAccessTest {
 	}
 
 	private static void assertConflict(Runnable action) {
+		conflict(action);
+	}
+
+	private static TopLogicException conflict(Runnable action) {
 		try {
 			action.run();
 		} catch (TopLogicException ex) {
-			return;
+			return ex;
 		}
-		fail("Someone else holds the lock.");
+		throw new AssertionError("Someone else holds the lock.");
 	}
 
 	private static void assertHeld(String... names) {

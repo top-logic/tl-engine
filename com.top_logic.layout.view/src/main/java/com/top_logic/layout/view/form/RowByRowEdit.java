@@ -719,7 +719,12 @@ public class RowByRowEdit implements StateHandler {
 					continue;
 				}
 				Object holder = new Object();
-				_locks.acquire(holder, changed);
+				try {
+					_locks.acquire(holder, changed);
+				} catch (TopLogicException ex) {
+					// Not the row the user works on.
+					throw ViewMessages.namingObject(ex, changed);
+				}
 				acquired.put(changed, holder);
 			}
 		} catch (TopLogicException ex) {
@@ -760,7 +765,7 @@ public class RowByRowEdit implements StateHandler {
 	 *         If someone else holds one of them.
 	 */
 	private void ensureLocked(TLObject stored) {
-		_locks.ensureLocked();
+		_locks.ensureLocked(stored);
 		_locks.acquire(this, stored);
 	}
 
@@ -825,7 +830,7 @@ public class RowByRowEdit implements StateHandler {
 		if (stored != null) {
 			ensureLocked(stored);
 		} else {
-			_locks.ensureLocked();
+			_locks.ensureLocked(null);
 		}
 		_display.session().saveRow(row, _commitMessage);
 		setEditedRow(null, false);
@@ -1009,7 +1014,8 @@ public class RowByRowEdit implements StateHandler {
 	 * Checks that no one else holds a lock on the object of a row to delete.
 	 *
 	 * @throws TopLogicException
-	 *         If a row is locked, naming the holder of the lock.
+	 *         If a row is locked, naming the holder of the lock, and the object of the row if there are
+	 *         several rows.
 	 */
 	private void checkDeleteLocks(List<TLObject> rows) {
 		for (TLObject row : rows) {
@@ -1021,9 +1027,15 @@ public class RowByRowEdit implements StateHandler {
 			LockInfo conflict =
 				TokenService.getInstance().getConflictingLock(_locks.missingTokens(stored));
 			if (conflict != null) {
-				throw TokenService.getInstance().createLockConflictError(conflict);
+				throw lockedAmong(rows, stored, TokenService.getInstance().createLockConflictError(conflict));
 			}
 		}
+	}
+
+	/** The given conflict on the object of one of the given rows, naming it if there are several. */
+	private static TopLogicException lockedAmong(List<? extends TLObject> rows, TLObject stored,
+			TopLogicException conflict) {
+		return rows.size() == 1 ? conflict : ViewMessages.namingObject(conflict, stored);
 	}
 
 	private static ResKey deleteQuestion(List<TLObject> rows) {
@@ -1125,7 +1137,11 @@ public class RowByRowEdit implements StateHandler {
 		try {
 			for (TLObject object : stored) {
 				Lock lock = _lockHandler.createLock(object);
-				lock.lock();
+				try {
+					lock.lock();
+				} catch (TopLogicException ex) {
+					throw lockedAmong(rows, object, ex);
+				}
 				locks.add(lock);
 			}
 			// The rows leave the edit before their objects are gone.

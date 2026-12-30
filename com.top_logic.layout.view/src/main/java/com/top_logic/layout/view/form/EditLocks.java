@@ -18,6 +18,7 @@ import java.util.function.Supplier;
 import com.top_logic.base.locking.Lock;
 import com.top_logic.base.locking.handler.LockHandler;
 import com.top_logic.base.locking.token.Token;
+import com.top_logic.layout.view.ViewMessages;
 import com.top_logic.model.TLObject;
 import com.top_logic.util.error.TopLogicException;
 
@@ -259,7 +260,7 @@ public final class EditLocks {
 
 	/**
 	 * Extends the validity of all locks. One that has expired is left alone, see
-	 * {@link #ensureLocked()}.
+	 * {@link #ensureLocked(TLObject)}.
 	 */
 	void renew() {
 		_entries.values().forEach(Entry::renew);
@@ -268,10 +269,13 @@ public final class EditLocks {
 	/**
 	 * Extends the validity of all locks, and acquires those again that have expired.
 	 *
+	 * @param edited
+	 *        The object the user knows to be edited, {@code null} if it needs no lock.
 	 * @throws TopLogicException
-	 *         If someone else holds one of them now.
+	 *         If someone else holds one of them now. The message names the object, unless it is the
+	 *         edited one.
 	 */
-	void ensureLocked() throws TopLogicException {
+	void ensureLocked(TLObject edited) throws TopLogicException {
 		for (Map.Entry<TLObject, Entry> locked : _entries.entrySet()) {
 			TLObject object = locked.getKey();
 			Entry entry = locked.getValue();
@@ -284,7 +288,11 @@ public final class EditLocks {
 				}
 				entry.unlock();
 			}
-			acquireMissing(object, entry);
+			try {
+				acquireMissing(object, entry);
+			} catch (TopLogicException ex) {
+				throw object == edited ? ex : ViewMessages.namingObject(ex, object);
+			}
 		}
 	}
 

@@ -296,6 +296,12 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	private static final String SCROLL_START = "scrollStart";
 
 	/**
+	 * The number of rows in the window the client body showed last, from {@link #SCROLL_START} on: a
+	 * body mounted again keeps the selected row in view if it was among them.
+	 */
+	private static final String SCROLL_ROWS = "scrollRows";
+
+	/**
 	 * State key of the rows the client renders: the window of the rows around the displayed ones,
 	 * starting at {@link #VIEWPORT_START}, each with its cell controls.
 	 *
@@ -684,6 +690,14 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 * @see #setSelectOnEditorFocus(boolean)
 	 */
 	private static final String SELECT_ON_EDITOR_FOCUS = "selectOnEditorFocus";
+
+	/**
+	 * State key telling the client whether a row is edited by selecting it, so that {@code Tab} at
+	 * the end of a row selects the next one.
+	 *
+	 * @see #setEditOnSelect(boolean)
+	 */
+	private static final String EDIT_ON_SELECT = "editOnSelect";
 
 	/** @see ContextMenuSupport#REPORTS_CONTEXT_MENU */
 	private static final String REPORTS_CONTEXT_MENU = ContextMenuSupport.REPORTS_CONTEXT_MENU;
@@ -1298,6 +1312,22 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 */
 	public void setSelectOnEditorFocus(boolean selectOnEditorFocus) {
 		putState(SELECT_ON_EDITOR_FOCUS, Boolean.valueOf(selectOnEditorFocus));
+	}
+
+	/**
+	 * Whether exactly the selected row shows editors, so that a row is edited by selecting it.
+	 *
+	 * <p>
+	 * {@code Tab} at the end of a row then selects the next one and goes to its first editor,
+	 * {@code Shift+Tab} at the start the previous one. A row that shows no editors when it is selected
+	 * - it is locked by another user, say - is passed. Without it, {@code Tab} leaves the selection
+	 * alone and goes to the next control in a cell, or out of the table behind the last one.
+	 * </p>
+	 *
+	 * @see #EDIT_ON_SELECT
+	 */
+	public void setEditOnSelect(boolean editOnSelect) {
+		putState(EDIT_ON_SELECT, Boolean.valueOf(editOnSelect));
 	}
 
 	/**
@@ -2296,6 +2326,7 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 
 		putState(VIEWPORT_START, Integer.valueOf(bufferedStart));
 		putState(SCROLL_START, Integer.valueOf(start));
+		putState(SCROLL_ROWS, Integer.valueOf(count));
 		putState(ROWS, rowStates);
 		pushSelectionState();
 	}
@@ -3720,8 +3751,9 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 * Arguments: {@link MoveSelectionArguments#getDirection()} ({@link #DIR_UP}, {@link #DIR_DOWN},
 	 * {@link #DIR_HOME}, {@link #DIR_END}, {@link #DIR_PAGE_UP}, {@link #DIR_PAGE_DOWN});
 	 * {@link MoveSelectionArguments#isExtend()} (Shift: extend the range from the anchor);
-	 * {@link MoveSelectionArguments#isMove()} (Ctrl: move the focus cursor without changing the
-	 * selection, multi only). The target index is resolved against the full row list, so it is correct
+	 * {@link MoveSelectionArguments#isMove()} (move the cursor without changing the
+	 * selection, which asks no selection listener: Ctrl in a multiple selection, and every key where choosing a
+	 * row replaces the table by what the row shows). The target index is resolved against the full row list, so it is correct
 	 * even when the target row is outside the rendered window; the window is then scrolled to include
 	 * it.
 	 * </p>
@@ -3736,10 +3768,13 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 		if (move.anchor() != _anchor.index()) {
 			_anchor = placeAt(move.anchor());
 		}
-		_selectedKeys.clear();
-		_selectedKeys.addAll(move.selection());
-
-		pushSelection(true);
+		if (args.isMove()) {
+			commitSelection();
+		} else {
+			_selectedKeys.clear();
+			_selectedKeys.addAll(move.selection());
+			pushSelection(true);
+		}
 		scrollIntoView(move.cursor());
 	}
 
@@ -3825,8 +3860,8 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 
 		int anchor = _anchor.index();
 		Set<Object> selection = new LinkedHashSet<>();
-		if (multiSelection() && move) {
-			// Ctrl: move the focus cursor only; leave the selection untouched.
+		if (move) {
+			// Move the cursor only; leave the selection untouched.
 			selection.addAll(_selectedKeys);
 		} else if (multiSelection() && extend) {
 			if (anchor < 0) {

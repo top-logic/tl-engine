@@ -1,6 +1,7 @@
 import {
   React, useTLState, useTLCommand, TLChild, FillBarrier, rootClassName, ThemeIcon, useSurface, SurfaceProvider,
   cardSurfaceClass, paintedLevel,
+  useBarFocus,
 } from 'tl-react-bridge';
 import type { TLCellProps, AccordionStateJson, Surface } from 'tl-react-bridge';
 
@@ -49,6 +50,7 @@ const TLAccordion: React.FC<TLCellProps> = ({ controlId }) => {
   const sections = ((state.sections ?? []) as SectionInfo[]).filter(section => !section.hidden);
   const triggers = useRef<(HTMLButtonElement | null)[]>([]);
   const surface = useSurface();
+  const barFocus = useBarFocus(controlId);
   // The accordion is a surface; its sections keep the insets of where it stands, and on a floating surface its level.
   const inner = useMemo<Surface>(
     () => ({ level: paintedLevel(surface.level), inset: surface.inset }), [surface.level, surface.inset]);
@@ -86,7 +88,7 @@ const TLAccordion: React.FC<TLCellProps> = ({ controlId }) => {
             key={section.id}
             className="tl-accordion__section"
           >
-            <div className="tl-accordion__header">
+            <div ref={barFocus} className="tl-accordion__header">
               <div className="tl-accordion__heading" role="heading" aria-level={3}>
                 <button
                   ref={el => { triggers.current[index] = el; }}

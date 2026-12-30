@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { missingInContract, specimenProblems } from './lib/component.mjs';
 const datei = (d, f) => readFileSync(new URL(`../src/components/${d}/${f}`, import.meta.url), 'utf8');
 const SOLL = {
-  'app-shell/app-shell.contract.md': ['tl-app-shell', 'tl-app-shell__content', 'data-tl-display', '<main>', 'reportDisplayClass', 'useDisplayClass'],
+  'app-shell/app-shell.contract.md': ['tl-app-shell', 'tl-app-shell__content', 'data-tl-display', '<main>', 'useDisplayClass'],
   'app-bar/app-bar.contract.md': ['tl-app-bar', 'tl-app-bar--elevated', 'tl-app-bar__title', 'tl-app-bar__actions', 'data-tl-overflow', '--tl-size-shell-bar'],
   'sidebar/sidebar.contract.md': ['tl-sidebar', 'tl-sidebar__nav', 'tl-menu__item', 'aria-current="page"', 'data-tl-state~="collapsed"',
     'data-tl-state~="contains-current"', 'aria-expanded', 'aria-controls', 'tl-drawer', 'role="dialog"', '--tl-size-sidebar',

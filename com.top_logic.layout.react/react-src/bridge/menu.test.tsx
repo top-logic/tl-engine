@@ -4,6 +4,7 @@ import type { Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { Menu, MenuHeader, MenuItem, useMenuPages } from './menu';
 import { registerPart } from './parts';
+import { ButtonDefaults, useButtonDefaults } from './button-defaults';
 import { initKeyboardDispatcher } from './keyboard-dispatcher';
 import { initFocusTrap } from './focus-trap';
 import { initOutsidePress } from './outside-press';
@@ -328,6 +329,29 @@ describe('useMenuPages', () => {
   });
 });
 
+describe('an open menu whose entries change', () => {
+  const show = (...ids: string[]) => act(() => root.render(
+    <Menu open anchor={{ x: 0, y: 0 }} onClose={() => {}}>
+      {ids.map(id => <MenuItem key={id} id={id} label={id} onSelect={() => {}} />)}
+    </Menu>,
+  ));
+
+  it('hands the focus of a vanished entry to the first one left', () => {
+    show('a', 'b', 'c');
+    act(() => byId('a').focus());
+    show('b', 'c');
+    expect(document.activeElement).toBe(byId('b'));
+    expect(byId('b').tabIndex).toBe(0);
+  });
+
+  it('leaves the focus where it is when another entry vanishes', () => {
+    show('a', 'b', 'c');
+    act(() => byId('c').focus());
+    show('b', 'c');
+    expect(document.activeElement).toBe(byId('c'));
+  });
+});
+
 describe('MenuItem description', () => {
   it('stands as a second line below the label', () => {
     act(() => root.render(<MenuItem id="described" label="Model" description="model-id" onSelect={() => {}} />));
@@ -346,5 +370,23 @@ describe('MenuItem description', () => {
 
     expect(byId('plain').innerHTML).toBe('<span class="tl-menu__label">Plain</span>');
     expect(byId('plain').hasAttribute('aria-describedby')).toBe(false);
+  });
+});
+
+describe('a menu opened from a compact toolbar in a table row', () => {
+  it('leaves the look of its buttons to itself', () => {
+    let seen: ReturnType<typeof useButtonDefaults> | undefined;
+    const Probe = () => {
+      seen = useButtonDefaults();
+      return null;
+    };
+
+    act(() => root.render(
+      <ButtonDefaults small iconOnly>
+        <Menu open anchor={{ x: 0, y: 0 }} onClose={() => {}}><Probe /></Menu>
+      </ButtonDefaults>,
+    ));
+
+    expect(seen).toMatchObject({ small: false, iconOnly: false });
   });
 });

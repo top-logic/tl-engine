@@ -13,5 +13,9 @@
   "devDependencies": {
     "typescript": "^5.7.0",
     "vite": "^6.4.4"
+  },
+  "allowScripts": {
+    "esbuild": true,
+    "fsevents": false
   }
 }

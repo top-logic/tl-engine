@@ -18,6 +18,8 @@ kann: füllen (`tl-fill`) und erst beim Zeigen erscheinen (`tl-reveal-on-hover`)
 | Auswahl unter den Einträgen | `selectable`, `itemKeys`, `selected`, `multiSelect` | der Behälter `role="listbox"` (mehrfach: `aria-multiselectable`), jede Hülle `role="option"` mit `aria-selected`; kein Modifier |
 | Gesperrte Einträge | `locked` (Liste der Schlüssel; fehlt ohne `<selectable>`) | `data-tl-state~="locked"` an der Hülle: der Eintrag lässt sich weder auswählen noch öffnen; an einer Option fehlt `aria-selected`, das heißt für Hilfstechnik: nicht auswählbar. Den Fokus nimmt sie wie jede andere |
 
+**Auswahl im Blick.** Wie der Baum (`tree.contract.md`): beim ersten Anzeigen rollt eine Objektliste (Stack, Grid, Spalten mit Auswahl) die Fläche, die sie allein füllt (den Körper eines Panels), zum ersten gewählten Eintrag, so wenig wie nötig, ohne den Fokus zu nehmen. Eine Seite, in der sie neben anderem steht, bewegt sie nicht. Ab der nächsten Eingabe des Benutzers bleibt alles, wo es ist.
+
 ## Füllen
 
 Ein Kind, das die übrige Höhe seines Behälters nehmen soll, trägt `tl-fill` (`FILL_CLASS` in `bridge/fill.ts`):

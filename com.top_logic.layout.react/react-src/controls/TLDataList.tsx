@@ -2,9 +2,12 @@ import {
   React, useTLState, useTLCommand, useI18N, usePart, TLChild, rootClassName, ThemeIcon, ICON_ROW_MENU,
   isInteractiveTarget, VisibleText, visibleString, isContextMenuKey, stateAttr, useMenuTarget, MENU_TARGET_STATE, REPORTS_CONTEXT_MENU,
   useFileDrop, dropItemAt, DROP_MODE_ONTO, useFill, FillBarrier,
+  keyboardEntryProps,
 } from 'tl-react-bridge';
 import type { TLCellProps, DataListStateJson, ChildControlJson, FileDropPlace } from 'tl-react-bridge';
 import { SearchField } from './SearchField';
+import { useEntryKey } from './entryKey';
+import { useRevealSelected } from './revealSelected';
 
 const { useEffect, useMemo, useRef, useState } = React;
 
@@ -88,6 +91,9 @@ function placeAt(event: React.DragEvent, modes: readonly string[]): FileDropPlac
   return key === undefined ? { key: null, zone: 'none' } : { key, zone: 'middle' };
 }
 
+/** Selects the selected entry within the body of the list. */
+const SELECTED_ENTRY = '.tl-list__main[aria-current="true"]';
+
 /** What the parts of the list need. */
 interface ListPartsProps {
   labels: Labels;
@@ -99,6 +105,8 @@ interface ListPartsProps {
   groups: RowGroup[];
   emptyText: string;
   selectedId: string;
+  /** The entry the keyboard enters the list at; `undefined` in a list without entries, which takes the focus itself. */
+  entryId: string | undefined;
   onSelect: (row: Row) => void;
   /**
    * The menu requested on a row by the mouse or the keyboard, before the event goes on to a context menu region
@@ -153,7 +161,8 @@ function ListParts(props: ListPartsProps) {
       ) : null}
 
       {
-        <div className="tl-list__body" aria-live="polite" tabIndex={-1} ref={props.bodyRef}>
+        <div className="tl-list__body" aria-live="polite" tabIndex={-1} ref={props.bodyRef}
+          {...keyboardEntryProps(props.entryId === undefined)}>
           {props.groups.length === 0 ? (
             <p className="tl-list__message tl-type-label">
               {query ? labels['js.dataList.noMatch'] : props.emptyText}
@@ -194,6 +203,7 @@ function ListParts(props: ListPartsProps) {
                       aria-current={row.id === props.selectedId ? 'true' : undefined}
                       aria-disabled={row.locked ? 'true' : undefined}
                       title={firstText(row)}
+                      {...keyboardEntryProps(row.id === props.entryId)}
                       onClick={() => props.onSelect(row)}
                     >
                       {row.leading ? (
@@ -347,6 +357,11 @@ const TLDataList: React.FC<TLCellProps> = ({ controlId }) => {
     else body.current?.focus(FOCUS_VISIBLE);
   }, [rows]);
 
+  const isEntry = (id: string) => groups.some((group) => group.rows.some((row) => row.id === id));
+  const entryId = useEntryKey(selectedId || undefined, isEntry) ?? groups[0]?.rows[0]?.id;
+  const revealed = useMemo(() => ({}), [rows, selectedId]);
+  useRevealSelected(body, revealed, { selected: SELECTED_ENTRY, isFiltered: search && query.trim() !== '' });
+
   const menuTargetKey = (row: Row) => `${controlId}:${row.id}`;
 
   const shared = {
@@ -359,6 +374,7 @@ const TLDataList: React.FC<TLCellProps> = ({ controlId }) => {
     groups,
     emptyText,
     selectedId,
+    entryId,
     onSelect: (row: Row) => {
       if (row.locked) return;
       void command(CMD_SELECT, { [ARG_ID]: row.id });

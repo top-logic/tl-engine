@@ -69,6 +69,17 @@ test('AppBar kompakt: Ende ohne Labels, kurzer Titel ganz, Kinder abgeschnitten 
   assert.ok(m.trailingRight <= m.barRight + 0.5, `Ende läuft über die Leiste: ${m.trailingRight} > ${m.barRight}`);
 });
 
+test('AppBar kompakt: ein Knopf am Ende ohne Bild behält sein Label', async () => {
+  await browser.goto(origin + '/src/components/app-bar/app-bar.spec.html');
+  const m = await browser.evaluate(`(() => {
+    const labels = [...document.querySelectorAll('#compact-no-icon .tl-app-bar__trailing .tl-button__label')];
+    return Object.fromEntries(labels.map((l) => [l.textContent, l.getBoundingClientRect().width]));
+  })()`);
+  assert.ok(m.Hilfe <= 1, `Label neben dem Bild sichtbar: ${m.Hilfe} px`);
+  assert.ok(m.Anmelden > 20, `Knopf ohne Bild zeigt nichts: ${m.Anmelden} px`);
+  assert.ok(m.Sprache > 20, `Auslöser ohne Bild zeigt nur seinen Pfeil: ${m.Sprache} px`);
+});
+
 // Ein Feld in den Kindern (#30940): freier Platz geht erst an den Titel. Wird die Leiste schmaler, gibt erst das Feld
 // nach, bis auf size-app-bar-content-min, dann der Titel bis auf size-app-bar-title-min, dann das Feld unter sein Minimum. Darunter läuft sein Inhalt über die Hülle - das Zeichen, an dem TLAppBar die Kinder ganz
 // verbirgt (data-tl-state="clipped"): unsichtbar, und kein Punkt der Leiste trifft das Feld.

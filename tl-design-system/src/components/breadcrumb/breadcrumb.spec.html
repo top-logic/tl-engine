@@ -27,7 +27,7 @@
   <template id="rows">
     <div class="specimen__row specimen__row--top">
       <span class="tl-type-label">drei Stufen</span>
-      <nav class="tl-breadcrumb" aria-label="Pfad">
+      <nav class="tl-breadcrumb" data-tl-way-back="link" aria-label="Pfad">
         <ol class="tl-breadcrumb__list">
           <li class="tl-breadcrumb__entry"><button type="button" class="tl-button tl-button--link tl-type-body"><span class="tl-button__label">Start</span></button><i class="tl-breadcrumb__separator tl-icon-sm bi bi-chevron-right" aria-hidden="true"></i></li>
           <li class="tl-breadcrumb__entry"><button type="button" class="tl-button tl-button--link tl-type-body"><span class="tl-button__label">Projekte</span></button><i class="tl-breadcrumb__separator tl-icon-sm bi bi-chevron-right" aria-hidden="true"></i></li>
@@ -51,8 +51,21 @@
     </div>
     <div class="stage back-row" id="back-row-tiles" data-tl-display="compact">
       <div class="tl-stack tl-stack--column tl-stack--gap-default">
-        <div class="tl-inset"><nav class="tl-breadcrumb" aria-label="Pfad"><ol class="tl-breadcrumb__list"><li class="tl-breadcrumb__entry"><button type="button" class="tl-button tl-button--link tl-type-body"><i class="bi bi-chevron-left tl-breadcrumb__back tl-button__icon tl-icon-sm" aria-hidden="true"></i><span class="tl-button__label">Dokumente</span></button></li><li class="tl-breadcrumb__entry"><i class="bi bi-chevron-right tl-breadcrumb__separator tl-icon-sm" aria-hidden="true"></i><span class="tl-breadcrumb__current tl-type-body" aria-current="page">Rechnung</span></li></ol></nav></div>
+        <div class="tl-inset"><nav class="tl-breadcrumb" data-tl-way-back="link" aria-label="Pfad"><ol class="tl-breadcrumb__list"><li class="tl-breadcrumb__entry"><button type="button" class="tl-button tl-button--link tl-type-body"><i class="bi bi-chevron-left tl-breadcrumb__back tl-button__icon tl-icon-sm" aria-hidden="true"></i><span class="tl-button__label">Dokumente</span></button></li><li class="tl-breadcrumb__entry"><i class="bi bi-chevron-right tl-breadcrumb__separator tl-icon-sm" aria-hidden="true"></i><span class="tl-breadcrumb__current tl-type-body" aria-current="page">Rechnung</span></li></ol></nav></div>
         <div class="tl-panel"><div class="tl-titlebar"><h2 class="tl-titlebar__title tl-type-heading-sm">Rechnung</h2></div><div class="tl-panel__body"><div class="tl-inset tl-inset--panel"><p class="tl-type-body">Inhalt des Details.</p></div></div></div>
+      </div>
+    </div>
+    <p class="tl-type-label">Breadcrumb mit eigener Darstellung (nur das Attribut), und ohne Weg zurück: keine Zeile</p>
+    <div class="stage back-row" id="back-row-foreign" data-tl-display="compact">
+      <div class="tl-stack tl-stack--column tl-stack--gap-default">
+        <div class="tl-inset"><nav data-tl-way-back="link" aria-label="Pfad"><button type="button" class="tl-button tl-button--link tl-type-body"><span class="tl-button__label">Dokumente</span></button></nav></div>
+        <div class="tl-panel"><div class="tl-titlebar"><h2 class="tl-titlebar__title tl-type-heading-sm">Rechnung</h2></div></div>
+      </div>
+    </div>
+    <div class="stage back-row" id="back-row-none" data-tl-display="compact">
+      <div class="tl-stack tl-stack--column tl-stack--gap-default">
+        <div class="tl-inset"><nav class="tl-breadcrumb" data-tl-way-back="none" aria-label="Pfad"><ol class="tl-breadcrumb__list"><li class="tl-breadcrumb__entry"><span class="tl-breadcrumb__current tl-type-body" aria-current="page">Dokumente</span></li></ol></nav></div>
+        <div class="tl-panel"><div class="tl-titlebar"><h2 class="tl-titlebar__title tl-type-heading-sm">Dokumente</h2></div></div>
       </div>
     </div>
   </section>

@@ -54,8 +54,10 @@ import com.top_logic.model.TLObject;
 import com.top_logic.model.search.expr.config.SearchBuilder;
 
 /**
- * Tests that the focus of a cell editor selects its row exactly in a table whose rows are all
- * edited, and that this selection leaves the cells of the rows as they are.
+ * Tests what a table tells the client about editing and selecting its rows: that the focus of a cell
+ * editor selects its row exactly in a table whose rows are all edited, that this selection leaves the
+ * cells of the rows as they are, and that selecting a row edits it exactly in a table editing the
+ * selected row.
  */
 public class TestRowSetSelectOnEditorFocus extends AbstractModelAccessTest {
 
@@ -64,6 +66,9 @@ public class TestRowSetSelectOnEditorFocus extends AbstractModelAccessTest {
 
 	/** The state key of the table telling the client to select the row of a focused editor. */
 	private static final String SELECT_ON_EDITOR_FOCUS = "selectOnEditorFocus";
+
+	/** The state key of the table telling the client that a row is edited by selecting it. */
+	private static final String EDIT_ON_SELECT = "editOnSelect";
 
 	/** The state key of the table holding the rows sent to the client. */
 	private static final String ROWS = "rows";
@@ -129,6 +134,22 @@ public class TestRowSetSelectOnEditorFocus extends AbstractModelAccessTest {
 	}
 
 	/**
+	 * Only a table editing its selected row tells the client that a row is edited by selecting it, and
+	 * only in edit mode.
+	 */
+	public void testEditOnSelect() {
+		becomeUser(_root);
+		for (RowEditPolicy policy : RowEditPolicy.values()) {
+			FormControl form = newForm();
+			RowSetTableControl table = table(form, policy);
+			assertFalse("No editor in view mode: " + policy, flag(table, EDIT_ON_SELECT));
+
+			assertTrue(form.enterEditMode());
+			assertEquals(policy.name(), policy == RowEditPolicy.SELECTED, flag(table, EDIT_ON_SELECT));
+		}
+	}
+
+	/**
 	 * Selecting a row of a table whose rows are all edited sends no row again: the editor that
 	 * took the focus is not built anew.
 	 */
@@ -180,8 +201,12 @@ public class TestRowSetSelectOnEditorFocus extends AbstractModelAccessTest {
 	}
 
 	private static Object selectOnEditorFocus(RowSetTableControl table) {
-		Object value = state(table.getTableControl()).get(SELECT_ON_EDITOR_FOCUS);
-		return value == null ? Boolean.FALSE : value;
+		return Boolean.valueOf(flag(table, SELECT_ON_EDITOR_FOCUS));
+	}
+
+	/** Whether the given flag is set in the state of the table. */
+	private static boolean flag(RowSetTableControl table, String key) {
+		return Boolean.TRUE.equals(state(table.getTableControl()).get(key));
 	}
 
 	/** The patches the given control sent to the client, joined. */

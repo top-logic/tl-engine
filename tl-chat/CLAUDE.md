@@ -304,10 +304,10 @@ API and the React chat in React pages.
 | Sources | `ui/src` (TypeScript, `.tsx`, `jsx: "react"` - the classic runtime, because React comes from the host) |
 | Bundler | Vite library build, entries `ui/src/main.tsx` (`tl-chat-ui.js`) and `ui/src/index.ts` (`tl-chat-seams.js`) |
 | Output | `src/main/webapp/script/tl-chat-ui.js`, `tl-chat-ui.css`, `tl-chat-seams.js` and the chunk both entries import, `tl-chat-shared-<hash>.js` - **git-ignored build output, never commit it**. The chunk's name changes with its content: the page loads the entries with a content version, but they import the chunk by name, and a fixed name kept a browser on an old copy, because the server answers the revalidation of a file of a jar with "not modified". The build deletes the chunks of earlier builds (`dropEarlierChunks` in `vite.config.ts`). |
-| Node | installed by `frontend-maven-plugin` into `ui/node/` (v20.20.2 - 20.19 or newer, because jsdom 29 reaches `@exodus/bytes` through a `require()` of an ES module); a local Node 20.19+ works too. After a version bump, delete `ui/node/` once: the plugin swaps the binary but keeps the old bundled npm, which then fails with "Class extends value undefined is not a constructor or null". |
+| Node | the version of the engine (`node.version` in the root `pom.xml`), installed by `frontend-maven-plugin` into `node/<version>/` of the workspace and shared by all frontend modules. A local Node works too if its npm is 11.17 or later: an older one ignores settings of `ui/.npmrc`. |
 | Dependencies | `marked` (MIT) + `dompurify` (Apache-2.0 or MPL-2.0) for markdown, `highlight.js` (BSD-3-Clause) for code blocks - core plus 13 registered grammars. All three are bundled into `tl-chat-ui.js`, so their licences travel with the WAR. |
 
-`mvn -pl tl-chat install` runs, in `generate-resources`: `npm install`, then `npm run typecheck`
+`mvn -pl tl-chat install` runs, in `generate-resources`: `npm ci`, then `npm run typecheck`
 (`tsc --noEmit`), then `npm run build`. The type check is a build step of its own because the Vite
 library build strips types without checking them. `vitest run` comes later, in the `test` phase -
 see below.
@@ -367,10 +367,13 @@ instead, because a focused field opens the keyboard.
 
 ```bash
 cd tl-chat/ui
-npm install
+npm ci                     # exactly the versions of package-lock.json
 npm run typecheck          # tsc --noEmit
 npm run build              # writes the bundle into src/main/webapp/script/
 ```
+
+To change a dependency, follow the article `engine/new-react-module`, section "Changing an NPM dependency"
+(`com.top_logic.layout.view/src/main/java/META-INF/tl-docs/`).
 
 The bundle is served out of the `tl-chat` web-fragment WAR, so a demo application picks up a change
 only after `mvn -pl tl-chat -am -DskipTests install` and a restart of the application.
@@ -504,7 +507,7 @@ width they need together (688 px in the demo) the row overflowed into the engine
 The list has no collapse of its own: the chat's session lists stand in a `<panel>` in the
 `<selector>` of an `<adaptive-detail>`, with "New chat" in its title bar. The panel minimizes to a
 strip, the split panel remembers this per user, and the conversation takes the room. In the display
-class `COMPACT` (a phone) the list and the conversation replace each other, with a link back to the
+class `compact` (a phone) the list and the conversation replace each other, with a link back to the
 list. The page opens with a new chat, so there it opens with the conversation.
 
 - The conversation's floor gives way by `--chat-conversation-floor-reserve` (two strips and two

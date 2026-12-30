@@ -88,7 +88,8 @@ function mountField(component: string, state: Record<string, unknown>): HTMLInpu
   sent = [];
   vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => {
     const body = JSON.parse(String(init?.body ?? '{}'));
-    if (body.command !== undefined) {
+    // A command without a control is one of the page: the report of its display class.
+    if (body.command !== undefined && body.controlId !== '') {
       sent.push({ command: body.command, arguments: body.arguments ?? {} });
     }
     return new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } });

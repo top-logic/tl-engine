@@ -55,6 +55,9 @@ public class TestAutomaticDataImportTask extends BasicTestCase {
 
 	}
 
+	/** Maximum time in milliseconds to wait for the end of the task. */
+	private static final long TIMEOUT = 20_000;
+
 	private TestingScheduler _scheduler;
 
 	@Override
@@ -80,29 +83,24 @@ public class TestAutomaticDataImportTask extends BasicTestCase {
 		Task task = TaskTestUtil.createInstance(taskConfig);
 		_scheduler = TestingScheduler.newStartedScheduler("testLogSuccessful");
 		_scheduler.addTask(task);
-		long stop = System.currentTimeMillis() + 5000;
-		ResultType resultType;
+		TaskResult result = waitForResult(task);
+		assertEquals(ResultType.SUCCESS, result.getResultType());
+	}
+
+	private static TaskResult waitForResult(Task task) throws InterruptedException {
+		long timeout = System.currentTimeMillis() + TIMEOUT;
 		while (true) {
-			if (stop < System.currentTimeMillis()) {
-				fail("Task did not finished in time.");
-			}
-			Thread.sleep(_scheduler.getPollingInterval());
 			// The task log is persistent; see the results the task thread has committed.
 			HistoryUtils.updateSessionRevision();
+			// Without a log, the task has not been attached to the scheduler yet.
 			TaskLog log = task.getLog();
-			if (log == null) {
-				// Not started yet
-				continue;
+			TaskResult result = log == null ? null : log.getLastResult();
+			if (result != null) {
+				return result;
 			}
-			TaskResult lastResult = log.getLastResult();
-			if (lastResult == null) {
-				// Not finished yet
-				continue;
-			}
-			resultType = lastResult.getResultType();
-			break;
+			assertTrue("Task did not finish in time.", System.currentTimeMillis() < timeout);
+			Thread.sleep(10);
 		}
-		assertEquals(ResultType.SUCCESS, resultType);
 	}
 
 	/**

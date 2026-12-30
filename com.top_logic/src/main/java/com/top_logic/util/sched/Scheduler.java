@@ -203,16 +203,24 @@ public class Scheduler extends ConfiguredManagedClass<SchedulerConfig> implement
 		long getPastTaskTime();
 
 		/**
-		 * Polling interval.
+		 * The longest time after which the {@link Scheduler} checks its plan.
+		 * 
+		 * <p>
+		 * The {@link Scheduler} waits until the next {@link Task} is due, no matter how long this
+		 * interval is. The check is only needed for changes that the {@link Scheduler} is not
+		 * informed about, e.g. a change of the system clock. A short interval causes load without
+		 * starting any {@link Task} earlier.
+		 * </p>
 		 * 
 		 * @implNote The configuration value is given in milliseconds.
 		 */
 		@LongDefault(DEFAULT_POLLING_INTERVAL)
 		@Format(MillisFormat.class)
+		@Label("Safety interval")
 		long getPollingInterval();
 
 		/**
-		 * Maximum amount of time that a task may run until it is forcefully stopped.
+		 * Maximum amount of time that a task may run until it is signaled to stop.
 		 * 
 		 * @implNote The configuration value is given in milliseconds.
 		 */
@@ -224,7 +232,8 @@ public class Scheduler extends ConfiguredManagedClass<SchedulerConfig> implement
 		 * Maximum time that a {@link Task} may ignore a stop request.
 		 * 
 		 * <p>
-		 * If this time is exceeded, a {@link Task} is killed.
+		 * If this time is exceeded, an error is logged. The {@link Task} keeps running, other
+		 * {@link Task}s are started meanwhile.
 		 * </p>
 		 * 
 		 * @implNote The configuration value is given in milliseconds.

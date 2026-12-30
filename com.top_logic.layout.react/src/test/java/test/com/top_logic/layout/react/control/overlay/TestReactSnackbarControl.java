@@ -236,6 +236,27 @@ public class TestReactSnackbarControl extends TestCase {
 		assertEquals("Run once.", 2, closed[0]);
 	}
 
+	/** Whoever waits for the messages is told so, although another one waiting fails. */
+	public void testEachWaitingActionIsRun() {
+		ReactSnackbarControl snackbar = snackbar();
+		snackbar.attach();
+		int[] closed = new int[1];
+		snackbar.showHtml("first", Variant.INFO);
+		snackbar.whenHidden(() -> {
+			throw new IllegalStateException("Failure provoked by the test.");
+		});
+		snackbar.whenHidden(() -> closed[0]++);
+
+		try {
+			snackbar.detach();
+			fail("The failure is reported.");
+		} catch (IllegalStateException ex) {
+			assertEquals("Failure provoked by the test.", ex.getMessage());
+		}
+
+		assertEquals(1, closed[0]);
+	}
+
 	/** A message nobody sees, because the page is gone, is not waited for. */
 	public void testMessagesOfClosedPage() {
 		ReactSnackbarControl snackbar = snackbar();

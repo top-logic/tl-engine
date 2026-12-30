@@ -13,6 +13,7 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 
 import com.top_logic.base.context.TLSubSessionContext;
+import com.top_logic.basic.Logger;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
@@ -321,7 +322,7 @@ public class ReactViewComponent extends LayoutComponent implements ControlRepres
 			// configuration the tree was built from was discarded: build it anew, as a React page does.
 			ReactControl outdated = _root;
 			_root = null;
-			outdated.cleanupTree();
+			disposeReplaced(outdated);
 		}
 
 		// The classic window's name, which every React request of the tree carries: its sub-session
@@ -397,7 +398,19 @@ public class ReactViewComponent extends LayoutComponent implements ControlRepres
 	private static void releaseReplacedTree(WindowEntry windowEntry) {
 		ReactControl replaced = windowEntry.getRootControl();
 		if (replaced != null && !replaced.isDisposed()) {
+			disposeReplaced(replaced);
+		}
+	}
+
+	/**
+	 * Disposes a tree the window no longer displays. A failure is logged and does not keep the tree
+	 * replacing it from being displayed.
+	 */
+	private static void disposeReplaced(ReactControl replaced) {
+		try {
 			replaced.cleanupTree();
+		} catch (RuntimeException | Error ex) {
+			Logger.error("Failed to dispose the replaced content of a window.", ex, ReactViewComponent.class);
 		}
 	}
 

@@ -192,6 +192,51 @@ public class TestLanguageCommands extends AbstractModelAccessTest {
 	}
 
 	/**
+	 * Tests that windows failing to take the language keep neither the remaining windows nor a display
+	 * outside of the registry from taking it.
+	 */
+	public void testEachWindowIsReached() {
+		displayWindow();
+		int[] attempts = new int[1];
+		TLContext failing = new TLContext() {
+			@Override
+			public void setCurrentLocale(Locale locale) {
+				if (_registry != null && _registry.getWindow("failing1") != null) {
+					attempts[0]++;
+					throw new IllegalStateException("Failure provoked by the test.");
+				}
+				super.setCurrentLocale(locale);
+			}
+		};
+		TLContext display = new TLContext();
+		display.setSessionContext(session());
+		display.setPerson(_responsible);
+		SSEUpdateQueue queue = new SSEUpdateQueue();
+		failing.setSessionContext(session());
+		failing.setPerson(_responsible);
+		TLSubSessionContext other = window("other", _responsible);
+		for (String name : List.of("failing1", "failing2")) {
+			_registry.getOrCreateWindow(name);
+			session().setIfAbsent(name, failing);
+			_windows.add(name);
+		}
+		try {
+			ReactContext context = new DefaultReactContext("", "unregistered", queue, _registry);
+			ThreadContextManager.inContext(display, () -> LanguageCommands.applyLanguage(context, target()));
+			fail("The failure is reported.");
+		} catch (IllegalStateException ex) {
+			assertEquals("Failure provoked by the test.", ex.getMessage());
+		} finally {
+			queue.shutdown();
+		}
+
+		assertEquals("Each failing window was tried.", 2, attempts[0]);
+		assertSwitched();
+		assertEquals(target().getLanguage(), other.getCurrentLocale().getLanguage());
+		assertEquals(target().getLanguage(), display.getCurrentLocale().getLanguage());
+	}
+
+	/**
 	 * Tests that a window left behind in the former language can be switched to the language the
 	 * account has already.
 	 */

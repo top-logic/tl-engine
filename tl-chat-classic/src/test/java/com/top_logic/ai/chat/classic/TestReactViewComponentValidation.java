@@ -258,6 +258,26 @@ public class TestReactViewComponentValidation extends BasicTestCase {
 	}
 
 	/**
+	 * The tree is built anew although the one it replaces fails to be disposed.
+	 */
+	public void testRebuildDespiteFailingDisposal() throws Exception {
+		_agent.makeVisible();
+		validate();
+		render();
+		ReactControl replaced = root();
+		replaced.addCleanupAction(() -> {
+			throw new IllegalStateException("Failure provoked by the test.");
+		});
+
+		window().requestRebuildKeepingUnsaved();
+		validate();
+
+		assertNotSame(replaced, root());
+		assertTrue(replaced.isDisposed());
+		assertFalse(root().isDisposed());
+	}
+
+	/**
 	 * A tree showing a running job is kept until the job no longer needs it, and is replaced at once
 	 * where what it was built from is gone.
 	 */

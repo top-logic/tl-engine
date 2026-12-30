@@ -24,6 +24,7 @@ import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ErrorSink;
 import com.top_logic.layout.react.control.ReactCommandHandler;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.TeardownScope;
 import com.top_logic.layout.react.state.SnackbarState;
 
 /**
@@ -324,7 +325,7 @@ public class ReactSnackbarControl extends ReactControl {
 
 		List<Runnable> actions = new ArrayList<>(_whenHidden);
 		_whenHidden.clear();
-		actions.forEach(Runnable::run);
+		TeardownScope.run(() -> actions.forEach(TeardownScope::run));
 	}
 
 	/**

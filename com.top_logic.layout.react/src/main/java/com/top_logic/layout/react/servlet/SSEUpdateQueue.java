@@ -2045,6 +2045,7 @@ public class SSEUpdateQueue {
 		_outsidePageRoots.clear();
 		_rootControl = null;
 		_dialogManager = null;
+		_pendingQuestion = null;
 		_routeManager = null;
 		_sessionContext = null;
 		_windowRegistry = null;

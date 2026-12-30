@@ -10,6 +10,7 @@ import java.util.List;
 import com.top_logic.basic.Logger;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.TeardownScope;
 import com.top_logic.layout.react.control.overlay.CoveringDialogs;
 import com.top_logic.layout.react.control.overlay.DialogHandle;
 import com.top_logic.layout.react.control.overlay.DialogManager;
@@ -196,18 +197,35 @@ public class RefusedNavigation {
 		List<StateHandler> handlers =
 			List.copyOf(CoveringDialogs.ofPage(dialogManager).dirtyHandlersWith(veto.getDirtyHandlers()));
 
-		DialogHandle pending = queue.getPendingQuestion();
-		if (pending != null) {
-			pending.close(DialogResult.cancelled());
-		}
+		closePendingQuestion(queue);
 
 		DialogHandle question = DirtyConfirmDialogControl.openQuestion(context, dialogManager, handlers, () -> {
 			// The user decided to leave the page: a dialog whose input was saved or discarded has
 			// nothing left to show, and must not stay behind should the move be refused once more.
-			closeDialogs(queue);
-			queue.enqueue(resume);
+			// A dialog that fails to close does not keep the browser from moving on.
+			TeardownScope.run(() -> {
+				closeDialogs(queue);
+				queue.enqueue(resume);
+			});
 		}, null);
 		queue.setPendingQuestion(question);
+	}
+
+	/**
+	 * Closes the question about an earlier move. A failure is logged and does not keep the question
+	 * about the current move from being asked.
+	 */
+	private static void closePendingQuestion(SSEUpdateQueue queue) {
+		DialogHandle pending = queue.getPendingQuestion();
+		if (pending == null) {
+			return;
+		}
+		try {
+			pending.close(DialogResult.cancelled());
+		} catch (RuntimeException | Error ex) {
+			Logger.error("Failed to close the question about an earlier move of the browser.", ex,
+				RefusedNavigation.class);
+		}
 	}
 
 }

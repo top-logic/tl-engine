@@ -7,6 +7,8 @@ package com.top_logic.layout.react.window;
 
 import java.util.List;
 
+import com.top_logic.layout.react.control.TeardownScope;
+
 /**
  * Keeps a window from being built anew while it shows work that would be lost with its page: the
  * progress of a job, and the message telling how the job ended.
@@ -55,12 +57,18 @@ public final class RebuildHold {
 
 	/**
 	 * Lets the windows be built anew. Has no effect when called again.
+	 *
+	 * <p>
+	 * A window whose rebuild fails to start does not keep the others waiting, see {@link TeardownScope}.
+	 * </p>
 	 */
 	public void release() {
 		_running = false;
-		for (WindowEntry window : _windows) {
-			window.removeHold(this);
-		}
+		TeardownScope.run(() -> {
+			for (WindowEntry window : _windows) {
+				TeardownScope.run(() -> window.removeHold(this));
+			}
+		});
 	}
 
 }

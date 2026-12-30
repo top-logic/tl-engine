@@ -31,6 +31,7 @@ import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.TeardownScope;
 import com.top_logic.layout.react.controlprovider.ReactControlProvider;
 import com.top_logic.layout.react.protocol.PageNavigationEvent;
 import com.top_logic.layout.react.protocol.WindowCloseEvent;
@@ -1422,6 +1423,11 @@ public class ReactWindowRegistry implements HttpSessionBindingListener {
 	 * it is built anew. Once the opener is gone, it is a window like any other.
 	 * </p>
 	 *
+	 * <p>
+	 * A window that fails to take the settings does not keep the others from taking them. The failure is
+	 * thrown at the end, see {@link TeardownScope}.
+	 * </p>
+	 *
 	 * @param session
 	 *        The session of this registry.
 	 * @param user
@@ -1429,17 +1435,24 @@ public class ReactWindowRegistry implements HttpSessionBindingListener {
 	 */
 	public void applyRegionalSettings(TLSessionContext session, Person user) {
 		RegionalSettings settings = RegionalSettings.of(session, user);
-		for (WindowEntry entry : _windows.values()) {
-			if (openerDisplaying(entry) != null) {
-				continue;
+		TeardownScope.run(() -> {
+			for (WindowEntry entry : _windows.values()) {
+				TeardownScope.run(() -> applyRegionalSettings(session, user, settings, entry));
 			}
-			TLSubSessionContext subSession = session.getSubSession(entry.getWindowId());
-			if (subSession == null || !user.equals(subSession.getPerson())) {
-				// A window that has not displayed a page yet takes the settings when it does.
-				continue;
-			}
-			entry.requestSettings(subSession, settings, () -> requestReload(entry.getQueue()));
+		});
+	}
+
+	private void applyRegionalSettings(TLSessionContext session, Person user, RegionalSettings settings,
+			WindowEntry entry) {
+		if (openerDisplaying(entry) != null) {
+			return;
 		}
+		TLSubSessionContext subSession = session.getSubSession(entry.getWindowId());
+		if (subSession == null || !user.equals(subSession.getPerson())) {
+			// A window that has not displayed a page yet takes the settings when it does.
+			return;
+		}
+		entry.requestSettings(subSession, settings, () -> requestReload(entry.getQueue()));
 	}
 
 	/**

@@ -16,6 +16,7 @@ import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.basic.fragments.Fragments;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ErrorSink;
+import com.top_logic.layout.react.control.TeardownScope;
 import com.top_logic.layout.react.protocol.PageNavigationEvent;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
@@ -79,6 +80,11 @@ public class ApplyRegionalSettingsAction implements ViewAction {
 	 * windows of the registry, so its settings are set here, and its client is told to load the page.
 	 * </p>
 	 *
+	 * <p>
+	 * A window that fails to take the settings keeps neither the other ones nor the display of the
+	 * context from taking them; the failure is thrown at the end.
+	 * </p>
+	 *
 	 * @param context
 	 *        The context of the window the settings were changed in.
 	 */
@@ -89,9 +95,19 @@ public class ApplyRegionalSettingsAction implements ViewAction {
 		if (registry == null || session == null) {
 			return;
 		}
-		registry.applyRegionalSettings(session, account);
+		TeardownScope.run(() -> {
+			registry.applyRegionalSettings(session, account);
+			applyToDisplay(context, registry, current, RegionalSettings.of(session, account));
+		});
+	}
+
+	/**
+	 * Applies the settings to the display of the given context if it is no window of the registry, and
+	 * otherwise says so if the window waits for a job.
+	 */
+	private static void applyToDisplay(ReactContext context, ReactWindowRegistry registry, TLContext current,
+			RegionalSettings settings) {
 		if (registry.getWindow(context.getWindowName()) == null) {
-			RegionalSettings settings = RegionalSettings.of(session, account);
 			if (!settings.equals(RegionalSettings.of(current))) {
 				settings.applyTo(current);
 				SSEUpdateQueue queue = context.getSSEQueue();

@@ -104,6 +104,34 @@ public class TestJobKeepsWindow extends BasicTestCase {
 		assertFalse(_window.isRebuildHeld());
 	}
 
+	/** The job gives the window up when its dialog closes, although another action waiting for it fails. */
+	public void testDialogClosedWithFailure() throws Exception {
+		DialogScope dialog = new DialogScope();
+		ReactDialogManagerControl dialogs = new ReactDialogManagerControl(_context);
+		ReactControl content = new ReactControl(_context, null, "Demo");
+		dialog.opened(content, dialogs.openDialog(false, content, result -> {
+			// Not observed.
+		}));
+		dialog.whenClosed(() -> {
+			throw new IllegalStateException("Failure provoked by the test.");
+		});
+		runner(_context.withScope(DialogScope.class, dialog), JobRunner.SILENCE_LIMIT)
+			.start(this::silent, List.of());
+		_mayEnd.countDown();
+		await(() -> !_window.isWorkRunning());
+		Thread.sleep(100);
+
+		try {
+			dialog.handle().close(null);
+			fail("The failure is reported.");
+		} catch (IllegalStateException ex) {
+			assertEquals("Failure provoked by the test.", ex.getMessage());
+		}
+
+		assertTrue(dialog.isClosed());
+		assertFalse(_window.isRebuildHeld());
+	}
+
 	/** A job that never ends and says nothing gives the window up. */
 	public void testSilentJobGivesWindowUp() throws Exception {
 		runner(_context, 200).start(this::silent, List.of());

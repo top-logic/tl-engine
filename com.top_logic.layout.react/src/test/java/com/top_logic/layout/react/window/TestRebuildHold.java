@@ -180,6 +180,32 @@ public class TestRebuildHold extends TestCase {
 		assertEquals(1, _reloads);
 	}
 
+	/** A window whose rebuild fails to start does not keep the page it came from waiting. */
+	public void testReleaseReachesEachWindow() {
+		String panel = _registry.openWindow(
+			new DefaultReactContext("", WINDOW, _registry.getOrCreateQueue(WINDOW), _registry),
+			(context, model) -> new ReactControl(context, null, "Demo"), null,
+			new WindowOptions().setCloseWithOpener(true));
+		RebuildHold hold = _registry.holdRebuild(panel);
+		SubSessionContext panelSession = new ThreadSafeSubSessionContext();
+		ENGLISH.applyTo(panelSession);
+		IllegalStateException failure = new IllegalStateException("Failure provoked by the test.");
+		_registry.getWindow(panel).requestSettings(panelSession, GERMAN, () -> {
+			throw failure;
+		});
+		demand(GERMAN);
+
+		try {
+			hold.release();
+			fail("The failure is reported.");
+		} catch (IllegalStateException ex) {
+			assertSame(failure, ex);
+		}
+
+		assertEquals("The opener is told to reload.", 1, _reloads);
+		assertFalse(_window.isRebuildHeld());
+	}
+
 	/** A window that goes its own way does not keep the one it was opened from. */
 	public void testOpenerOfIndependentWindow() {
 		String other = _registry.openWindow(

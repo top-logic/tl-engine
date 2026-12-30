@@ -28,12 +28,14 @@ import com.top_logic.layout.react.control.button.MessageButtonType;
 import com.top_logic.layout.react.control.button.ReactButtonControl;
 import com.top_logic.layout.react.control.common.ReactTextControl;
 import com.top_logic.layout.react.control.overlay.DialogHandle;
+import com.top_logic.layout.react.control.overlay.DialogManager;
 import com.top_logic.layout.react.control.overlay.ReactDialogManagerControl;
 import com.top_logic.layout.react.control.overlay.ReactWindowControl;
 import com.top_logic.layout.react.dirty.ChannelVetoException;
 import com.top_logic.layout.react.dirty.DirtyChannel;
 import com.top_logic.layout.react.dirty.StateHandler;
 import com.top_logic.layout.react.protocol.RouteResumeEvent;
+import com.top_logic.layout.react.protocol.SSEEvent;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.util.Resources;
@@ -252,6 +254,72 @@ public class TestRefusedNavigation extends TestCase {
 		RefusedNavigation.askAndResume(_queue, veto, resume());
 		assertEquals(2, openDialogs());
 		assertEquals("The dialog has never been closed.", List.of(), _closed);
+	}
+
+	/**
+	 * Tests that a question about an earlier move that cannot be closed does not keep the current one
+	 * from being asked, and that a queue shut down no longer refers to it.
+	 */
+	public void testQuestionInPlaceOfFailingOne() {
+		StubHandler form = new StubHandler("form");
+		DialogHandle failing = _dialogs.openDialog(false, new ReactTextControl(_context, "earlier"), result -> {
+			throw new IllegalStateException("Failure provoked by the test.");
+		});
+		_queue.setPendingQuestion(failing);
+
+		RefusedNavigation.askAndResume(_queue, new ChannelVetoException(List.of(form), () -> {
+			// Not retried.
+		}), resume());
+
+		assertEquals(1, openDialogs());
+		assertEquals(List.of("\u2022 form"), entries(topDialog()));
+		assertNotSame(failing, _queue.getPendingQuestion());
+
+		_queue.shutdown();
+		assertNull(_queue.getPendingQuestion());
+	}
+
+	/**
+	 * Tests that the browser makes its move once the user has decided, although a dialog of the page
+	 * fails to be disposed.
+	 */
+	public void testResumeDespiteFailingDialog() {
+		StubHandler form = new StubHandler("form");
+		ReactTextControl content = new ReactTextControl(_context, "failing");
+		content.addCleanupAction(() -> {
+			throw new IllegalStateException("Failure provoked by the test.");
+		});
+		_dialogs.openDialog(false, content, result -> _closed.add("failing"));
+		List<SSEEvent> sent = new ArrayList<>();
+		SSEEvent resume = resume();
+		RefusedNavigation.askAndResume(new SSEUpdateQueue() {
+			@Override
+			public DialogManager getDialogManager() {
+				return _dialogs;
+			}
+
+			@Override
+			public ReactControl getRootControl() {
+				return _dialogs;
+			}
+
+			@Override
+			public void enqueue(SSEEvent event) {
+				sent.add(event);
+			}
+		}, new ChannelVetoException(List.of(form), () -> {
+			// Not retried.
+		}), resume);
+
+		try {
+			click(topDialog(), Resources.getInstance().getString(I18NConstants.BUTTON_DISCARD));
+		} catch (IllegalStateException ex) {
+			assertEquals("Failure provoked by the test.", ex.getMessage());
+		}
+
+		assertEquals(List.of(resume), sent);
+		assertEquals(0, openDialogs());
+		assertEquals(List.of("failing"), _closed);
 	}
 
 	/**

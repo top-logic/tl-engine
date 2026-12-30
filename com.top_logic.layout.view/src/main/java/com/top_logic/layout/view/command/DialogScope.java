@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.TeardownScope;
 import com.top_logic.layout.react.control.overlay.DialogHandle;
 import com.top_logic.layout.view.ViewContext;
 
@@ -67,7 +68,8 @@ public class DialogScope {
 	}
 
 	/**
-	 * Reports that the opened dialog is gone, whichever way it was left.
+	 * Reports that the opened dialog is gone, whichever way it was left. An action that fails does not
+	 * keep the others from being run, see {@link TeardownScope}.
 	 */
 	private void closed() {
 		List<Runnable> actions;
@@ -76,7 +78,7 @@ public class DialogScope {
 			actions = List.copyOf(_whenClosed);
 			_whenClosed.clear();
 		}
-		actions.forEach(Runnable::run);
+		TeardownScope.run(() -> actions.forEach(TeardownScope::run));
 	}
 
 	/**

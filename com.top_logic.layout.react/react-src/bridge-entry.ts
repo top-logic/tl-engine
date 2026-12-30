@@ -162,6 +162,7 @@ export { usePopupSurface } from './bridge/popup-surface';
 export type { PopupSurface, PopupSurfaceOptions, PopupInitialFocus } from './bridge/popup-surface';
 export { usePopupTrigger } from './bridge/popup-trigger';
 export type { PopupTrigger, PopupKind } from './bridge/popup-trigger';
+export { useBarFocus, barFocusAround, focusBarIfLost, useBarFocusOfTrigger, isDisplayed } from './bridge/bar-focus';
 export { useBarTitleHidden } from './bridge/bar-title';
 export type { BarTitle } from './bridge/bar-title';
 export { WAY_BACK_ATTR, wayBackProps } from './bridge/way-back';

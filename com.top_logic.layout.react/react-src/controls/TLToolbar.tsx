@@ -1,4 +1,4 @@
-import { React, useTLState, TLChild, useI18N, rootClassName, createPortal, usePopupSurface, usePopupTrigger, anchoredOverlayProps, ButtonDefaults, useButtonDefaults, ToolbarKeepsLabels, usePart, tokenPx, useChildStates, focusIfLost, isBehindTrap } from 'tl-react-bridge';
+import { React, useTLState, TLChild, useI18N, rootClassName, createPortal, usePopupSurface, usePopupTrigger, anchoredOverlayProps, ButtonDefaults, useButtonDefaults, ToolbarKeepsLabels, usePart, tokenPx, useChildStates, focusIfLost, useBarFocus, barFocusAround, focusBarIfLost, useBarFocusOfTrigger } from 'tl-react-bridge';
 import type { TLCellProps } from 'tl-react-bridge';
 import { MenuSeparator, useRovingMenu } from 'tl-react-bridge';
 import { isOperable, useNotedFocus } from './barFocus';
@@ -125,12 +125,26 @@ function itemKey(item: unknown, index: number): string {
  *
  * <p>Whoever else moves the focus wins: the hand-over runs after the updates arriving together have rendered,
  * and only takes a focus that has no other place. While a modal surface is open it waits (see
- * {@link focusIfLost}). A toolbar that is gone itself takes nothing.</p>
+ * {@link focusIfLost}). With its last command the toolbar itself is gone; then the bar around it takes the focus
+ * (see {@link useBarFocus}).</p>
  *
- * @returns The handlers for the toolbar element.
+ * @returns The properties of the toolbar element.
  */
 function useKeepFocus(controlId: string, rootRef: React.RefObject<HTMLDivElement | null>) {
-  const { notedRef: focusedRef, onFocus, onBlur } = useNotedFocus(controlId, rootRef);
+  const { notedRef: focusedRef, onFocus: noteFocus, onBlur } = useNotedFocus(controlId, rootRef);
+  const setBar = useBarFocus(controlId);
+  // The bars around the focused command, looked up while it is on the page; the toolbar is the innermost.
+  const aroundRef = useRef<() => HTMLElement | null>(() => null);
+  const onFocus = useCallback((e: React.FocusEvent) => {
+    noteFocus(e);
+    if (focusedRef.current?.element === e.target) {
+      aroundRef.current = barFocusAround(e.target);
+    }
+  }, [noteFocus, focusedRef]);
+  const setRoot = useCallback((element: HTMLDivElement | null) => {
+    rootRef.current = element;
+    setBar(element);
+  }, [rootRef, setBar]);
 
   // After each render, since a command changes with the state of its own, which the toolbar follows.
   useEffect(() => {
@@ -138,17 +152,14 @@ function useKeepFocus(controlId: string, rootRef: React.RefObject<HTMLDivElement
     if (!focused) return;
     if (!rootRef.current || focused.controlId !== controlId) {
       focusedRef.current = null;
+      focusBarIfLost(aroundRef.current);
       return;
     }
     if (isOperable(focused.element)) return;
 
     let stop = () => {};
     const timer = setTimeout(() => {
-      stop = focusIfLost(() => {
-        const root = rootRef.current;
-        root?.setAttribute('tabindex', '-1');
-        return root;
-      }, active => active === focused.element);
+      stop = focusIfLost(aroundRef.current, active => active === focused.element);
     }, 0);
     return () => {
       clearTimeout(timer);
@@ -156,16 +167,12 @@ function useKeepFocus(controlId: string, rootRef: React.RefObject<HTMLDivElement
     };
   });
 
-  // Once the focus has gone on, a press beside the commands does not focus the toolbar. Until then it stays
-  // focusable, so that a dialog can give the focus back to it.
-  const onMouseDown = useCallback((e: React.MouseEvent) => {
-    const root = rootRef.current;
-    if (root?.contains(e.target as Node) && document.activeElement !== root) {
-      root.removeAttribute('tabindex');
-    }
-  }, [rootRef]);
+  // The toolbar leaves the page while the bar around it stays.
+  useEffect(() => () => {
+    if (focusedRef.current) focusBarIfLost(aroundRef.current);
+  }, [focusedRef]);
 
-  return { onFocus, onBlur, onMouseDown };
+  return { ref: setRoot, onFocus, onBlur };
 }
 
 /**
@@ -218,6 +225,8 @@ const MenuGroup: React.FC<{ group: CliqueGroup; align?: 'start' | 'end'; unitInd
 
   // Arrows, Home, End move between the entries.
   const { onKeyDown } = useRovingMenu(surfaceRef, open);
+
+  useBarFocusOfTrigger(open, () => triggerRef.current);
 
   const visibleItems = group.items.filter(item => item != null);
   const sections = (group.subGroups ?? [])
@@ -309,7 +318,8 @@ const MenuGroup: React.FC<{ group: CliqueGroup; align?: 'start' | 'end'; unitInd
  * A group whose entries are all hidden offers nothing: it shows no trigger, no divider and takes no
  * place, until one of its entries is shown again. A toolbar without any other group renders nothing.
  *
- * When the command having the focus disables or removes itself, the toolbar element takes the focus.
+ * When the command having the focus disables or removes itself, the toolbar element takes the focus, and the bar
+ * around the toolbar when it leaves with its last command.
  *
  * The buttons drop their labels themselves: the toolbar tells them through ButtonDefaults
  * (`iconOnly`). The widths of both presentations are therefore read in two passes, one render
@@ -637,7 +647,6 @@ const TLToolbar: React.FC<TLCellProps> = ({ controlId }) => {
     <ButtonDefaults appearance={appearance} iconOnly={collapsible && !keepLabels && (phase === 'compact' || compact)}>
       <div
         id={controlId}
-        ref={rootRef}
         className={rootClassName(state, 'tl-toolbar')}
         role="toolbar"
         aria-label={i18n['js.toolbar.label']}

@@ -395,6 +395,7 @@ const TLWysiwygEditor: React.FC<TLCellProps> = ({ controlId }) => {
   return (
     <div id={controlId} className={rootClassName(state, FRAME_CLASS)} aria-invalid={hasError ? true : undefined}>
       <WysiwygToolbar
+        controlId={controlId}
         editor={editor}
         onImageUpload={images ? handleImageUpload : undefined}
         toolbar={toolbar}

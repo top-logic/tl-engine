@@ -2,6 +2,7 @@ import {
   React, useTLState, useTLCommand, useI18N, TLChild, KeyboardScopeProvider, EscapeToClose, useFocusTrap,
   FillBarrier, ButtonDefaults, ToolbarKeepsLabels, rootClassName, tooltipProps, useFloatingFrame, FloatingFrame, FloatingRail,
   useFileDrop, WHOLE_CONTROL,
+  useBarFocus,
 } from 'tl-react-bridge';
 import type { TLCellProps, WindowStateJson } from 'tl-react-bridge';
 import Paper from '@mui/material/Paper';
@@ -154,6 +155,7 @@ const MuiWindowAdapter: React.FC<TLCellProps> = ({ controlId }) => {
     sendCommand(CMD_CLOSE);
   }, [sendCommand]);
 
+  const barFocus = useBarFocus(controlId);
   useFocusTrap(!hidden, frame.windowRef, 'field');
 
   if (hidden) {
@@ -187,6 +189,7 @@ const MuiWindowAdapter: React.FC<TLCellProps> = ({ controlId }) => {
       >
         {fileDrop.overlay}
         <DialogTitle
+          ref={barFocus}
           component="div"
           sx={[TITLE_SX, fullscreen && TITLE_FULLSCREEN_SX].filter(Boolean) as SxProps<Theme>}
           onPointerDown={fullscreen ? undefined : frame.onTitlePointerDown}
@@ -219,7 +222,7 @@ const MuiWindowAdapter: React.FC<TLCellProps> = ({ controlId }) => {
         </DialogContent>
         <FloatingRail host={floating} edge="bottom" />
         {!!state.footer && (
-          <DialogActions sx={FOOTER_SX}>
+          <DialogActions ref={barFocus} sx={FOOTER_SX}>
             <ButtonDefaults appearance="secondary">
               <ToolbarKeepsLabels.Provider value>
                 <TLChild control={state.footer} />

@@ -464,7 +464,11 @@ it generic and parameterized by configuration, not tailored to one view.
   the provider `<ChoiceReplacesSelector value={true}>` around the selector.
 - **A menu of your own** keeps the keyboard with `useMenuFocusKept(ref, open)`: the entries of an open menu
   follow their commands, and when the focused entry vanishes, the first one takes the focus. `Menu` of the
-  bridge does this itself.
+  bridge does this itself. `useBarFocusOfTrigger(open, () => trigger)` covers the trigger that leaves the
+  page with the last command of the menu.
+- **A bar of your own** (an app bar, a title bar, a button bar) takes the `ref` returned by
+  `useBarFocus(controlId)`: when the toolbar in it leaves with its last command, the bar takes the keyboard
+  focus of that command, and Tab continues there. Without it the focus falls to the page body.
 
 - **Wrapper order.** The wrapper with the lowest `order` is the outermost one; wrappers of equal
   order nest in registration order, the first registered outermost (default order

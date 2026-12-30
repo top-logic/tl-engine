@@ -3,7 +3,7 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { screen, cleanup, act } from '@testing-library/react';
 import React from 'react';
-import { register, replacePart, useButtonDefaults, TOOLTIP_ATTR } from 'tl-react-bridge';
+import { register, replacePart, useButtonDefaults, TOOLTIP_ATTR, barFocusAround } from 'tl-react-bridge';
 import type { TLCellProps, ChildControlJson, AppBarStateJson, ButtonStateJson, DisplayClass } from 'tl-react-bridge';
 import TLButton from '../../../com.top_logic.layout.react/react-src/controls/TLButton';
 import MuiAppBarAdapter from './MuiAppBarAdapter';
@@ -89,6 +89,13 @@ describe('TLAppBar as MUI AppBar', () => {
     mountBar({ variant: 'elevated' });
 
     expect(root().classList).toContain('MuiPaper-elevation4');
+  });
+
+  it('takes the focus of a command leaving with its toolbar', () => {
+    mountBar({ actions: button('list', { label: 'Panels' }) });
+
+    expect(barFocusAround(document.getElementById('list')!)()).toBe(root());
+    expect(root().getAttribute('tabindex')).toBe('-1');
   });
 
   it('renders leading, children, actions and trailing in their slots, in this order', () => {

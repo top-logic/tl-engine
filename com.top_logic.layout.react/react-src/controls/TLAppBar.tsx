@@ -1,4 +1,4 @@
-import { React, useTLState, TLChild, rootClassName, ButtonDefaults, stateAttr, useBarTitleHidden } from 'tl-react-bridge';
+import { React, useTLState, TLChild, rootClassName, ButtonDefaults, stateAttr, useBarTitleHidden, useBarFocus } from 'tl-react-bridge';
 import type { TLCellProps, AppBarStateJson, ChildControlJson } from 'tl-react-bridge';
 
 /**
@@ -18,6 +18,9 @@ import type { TLCellProps, AppBarStateJson, ChildControlJson } from 'tl-react-br
  * The title is readable or not shown: when the bar leaves it less room than the design system's readable
  * minimum and cuts it, the bar hides it visually and gives its room away ({@link useBarTitleHidden}); it shows it
  * again as soon as the room beside the other areas suffices.
+ *
+ * When a toolbar leaves with its last command, the bar takes the focus of the command ({@link useBarFocus}), so that Tab
+ * continues in the bar.
  */
 const TLAppBar: React.FC<TLCellProps> = ({ controlId }) => {
   const state = useTLState<Partial<AppBarStateJson>>();
@@ -52,8 +55,14 @@ const TLAppBar: React.FC<TLCellProps> = ({ controlId }) => {
   const { barRef, titleRef, titleHidden } = useBarTitleHidden<HTMLElement>(
     [title, hasChildren, children, leading, trailing, actions]);
 
+  const setBar = useBarFocus(controlId);
+  const setRoot = React.useCallback((element: HTMLElement | null) => {
+    barRef.current = element;
+    setBar(element);
+  }, [barRef, setBar]);
+
   return (
-    <header ref={barRef} id={controlId} className={rootClassName(state, className)}>
+    <header ref={setRoot} id={controlId} className={rootClassName(state, className)}>
       {!!leading && (
         <div className="tl-app-bar__leading">
           <TLChild control={leading} />

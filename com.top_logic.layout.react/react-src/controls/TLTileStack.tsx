@@ -1,6 +1,6 @@
 import {
   React, useTLState, TLChild, useFillHost, FillProvider, rootClassName, useKeyedTransition, scrollingAncestor,
-  ChoiceReplacesSelector, WAY_BACK_ATTR,
+  ChoiceReplacesSelector, WAY_BACK_ATTR, isDisplayed,
 } from 'tl-react-bridge';
 import type { TLCellProps, ChildDescriptor } from 'tl-react-bridge';
 import { focusWhileSettling, returnFocus } from './listFocus';
@@ -9,11 +9,6 @@ const { useRef, useEffect, useLayoutEffect } = React;
 
 /** The surface a stack looks for its navigation trail in: the page or the window around it. */
 const SURFACE_SELECTOR = '[role="dialog"], [role="alertdialog"]';
-
-/** Whether the element is displayed. An environment without the check (a test DOM without layout) displays everything. */
-function isDisplayed(element: Element): boolean {
-  return typeof element.checkVisibility !== 'function' || element.checkVisibility({ visibilityProperty: true });
-}
 
 /** Whether the element lies in a frame another one covers, or in the copy of one leaving. */
 function isCovered(element: Element): boolean {

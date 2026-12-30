@@ -1,4 +1,4 @@
-import { React, useTLState, useTLCommand, useI18N, TLChild, rootClassName, ThemeIcon, ICON_PREVIOUS, FillGate, stateAttr, focusIfLost, isEditorTarget, ChoiceReplacesSelector } from 'tl-react-bridge';
+import { React, useTLState, useTLCommand, useI18N, TLChild, rootClassName, ThemeIcon, ICON_PREVIOUS, FillGate, stateAttr, focusIfLost, isEditorTarget, ChoiceReplacesSelector, useBarFocus } from 'tl-react-bridge';
 import type { TLCellProps } from 'tl-react-bridge';
 import { buttonClassName } from './button/buttonClassName';
 import { useCommandFocus, useNotedFocus } from './barFocus';
@@ -131,6 +131,7 @@ const TLAdaptiveDetail: React.FC<TLCellProps> = ({ controlId }) => {
   /** The link leading back from this level. */
   const backLink = useCallback((): HTMLElement | null => ownLinkRef.current ?? outerLink(), [outerLink]);
   const commandFocus = useCommandFocus(controlId, state.subject, !!toolbar, backLink);
+  const barFocus = useBarFocus(controlId, () => ownLinkRef.current);
   // The element focused last in each region, by the control the region displays.
   const lastFocusedRef = useRef(new Map<string, HTMLElement>());
   const noteFocus = (id: string, focused: HTMLElement) => {
@@ -214,7 +215,7 @@ const TLAdaptiveDetail: React.FC<TLCellProps> = ({ controlId }) => {
     <BackLinkContext.Provider value={backLink}>
       <div id={controlId} ref={rootRef} className={rootClassName(state, 'tl-adaptive-detail')} onFocus={onFocus} onBlur={onBlur}>
         {previous && (
-          <div className="tl-adaptive-detail__bar">
+          <div ref={barFocus} className="tl-adaptive-detail__bar">
             <button
               ref={ownLinkRef}
               type="button"

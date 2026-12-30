@@ -1,4 +1,4 @@
-import { React, useTLState, TLChild, ButtonDefaults, rootClassName, stateAttr, useBarTitleHidden, useDisplayClass } from 'tl-react-bridge';
+import { React, useTLState, TLChild, ButtonDefaults, rootClassName, stateAttr, useBarTitleHidden, useDisplayClass, useBarFocus } from 'tl-react-bridge';
 import type { TLCellProps, AppBarStateJson, ChildControlJson } from 'tl-react-bridge';
 import AppBar from '@mui/material/AppBar';
 import Toolbar from '@mui/material/Toolbar';
@@ -107,6 +107,8 @@ const TITLE_HIDDEN_SX: SxProps<Theme> = VISUALLY_HIDDEN;
  * bar show their icon alone, as in TLAppBar: a button becomes an icon button named by its label, which is also its
  * tooltip ({@link ButtonDefaults} `iconOnly`), the label in a menu trigger is hidden visually. What shows no icon
  * keeps its label. The title gives way before the children, so that the way back of a breadcrumb stays.</p>
+ *
+ * <p>When a toolbar leaves with its last command, the `AppBar` takes the focus of the command ({@link useBarFocus}).</p>
  */
 const MuiAppBarAdapter: React.FC<TLCellProps> = ({ controlId }) => {
   const state = useTLState<Partial<AppBarStateJson>>();
@@ -116,6 +118,8 @@ const MuiAppBarAdapter: React.FC<TLCellProps> = ({ controlId }) => {
   const { barRef, titleRef, titleHidden } = useBarTitleHidden<HTMLDivElement>(
     [title, leading, children, actions, trailing, compact, state.hidden]);
 
+  const barFocus = useBarFocus(controlId);
+
   if (state.hidden === true) {
     return null;
   }
@@ -124,7 +128,7 @@ const MuiAppBarAdapter: React.FC<TLCellProps> = ({ controlId }) => {
   const titleSx = titleHidden ? TITLE_HIDDEN_SX : compact ? TITLE_COMPACT_SX : TITLE_SX;
 
   return (
-    <AppBar id={controlId} position="static" color={COLOR} className={rootClassName(state)}
+    <AppBar ref={barFocus} id={controlId} position="static" color={COLOR} className={rootClassName(state)}
       elevation={state.variant === 'elevated' ? ELEVATION : 0} sx={APP_BAR_SX}>
       <Toolbar ref={barRef} sx={TOOLBAR_SX}>
         {!!leading && (

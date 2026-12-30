@@ -62,11 +62,14 @@ import com.top_logic.layout.view.table.AttributeColumn;
 import com.top_logic.layout.view.table.ColumnDeclaration;
 import com.top_logic.layout.view.table.ColumnProviderService;
 import com.top_logic.mig.html.layout.GlobalModelEventForwarder;
+import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
+import com.top_logic.model.annotate.DisplayAnnotations;
 import com.top_logic.model.annotate.TLAttributeAnnotation;
 import com.top_logic.model.annotate.TLConstraints;
 import com.top_logic.model.annotate.TLSize;
+import com.top_logic.model.annotate.TLVisibility;
 import com.top_logic.model.impl.TransientObjectFactory;
 import com.top_logic.model.search.expr.config.SearchBuilder;
 import com.top_logic.model.util.TLModelI18N;
@@ -302,6 +305,106 @@ public class TestFormDemandsEnterableValues extends AbstractModelAccessTest {
 		}
 	}
 
+	/** A computed attribute is not demanded without a field either. */
+	public void testDerivedAttributeUndisplayed() {
+		TLObject step = stepWithoutName();
+		setMandatory(true, STEP, SUMMARY);
+		try {
+			edit(step);
+			assertFalse(_form.hasErrors());
+			_form.validateOrThrow();
+		} finally {
+			setMandatory(false, STEP, SUMMARY);
+		}
+	}
+
+	/** Nor is it in the rows of a table, whether or not a column displays it. */
+	public void testDerivedAttributeOfRow() {
+		stepWithoutName();
+		setMandatory(true, STEP, SUMMARY);
+		try {
+			edit(_project);
+			for (String column : List.of(NAME, SUMMARY)) {
+				RowSetTableControl table =
+					newTable(STEPS, AttributeColumn.derived(type(STEP).getPartOrFail(column)));
+				table.init();
+				assertEquals(1, table.session().currentRows().size());
+				assertFalse(column, _form.hasErrors());
+				table.cleanupTree();
+			}
+		} finally {
+			setMandatory(false, STEP, SUMMARY);
+		}
+	}
+
+	/** Nor is it in the rows of a table that edits them without a form. */
+	public void testDerivedAttributeOfRowWithoutForm() {
+		TLObject stored = stepWithoutName();
+		setMandatory(true, STEP, SUMMARY);
+		try {
+			becomeUser(_responsible);
+			RowSetEditSession session = sessionWithoutForm(new RightsRecheck(_context), stored);
+			assertTrue(valid(session, session.findRow(stored), SUMMARY));
+			session.end();
+		} finally {
+			setMandatory(false, STEP, SUMMARY);
+		}
+	}
+
+	/** The other checks of a computed attribute stay, also for an empty value. */
+	public void testOtherChecksOfDerivedAttribute() {
+		TLObject step = stepWithoutName();
+		TLSize size = TypedConfiguration.newConfigItem(TLSize.class);
+		size.setLowerBound(2);
+		size.setUpperBound(VALUE.length());
+		annotate(STEP, SUMMARY, size);
+		setMandatory(true, STEP, SUMMARY);
+		try {
+			edit(step);
+			AttributeFieldControl summary = field(SUMMARY);
+			AbstractFieldModel name = model(field(NAME));
+			assertTrue("Too short.", _form.hasErrors());
+
+			name.setValue(VALUE);
+			assertFalse(_form.hasErrors());
+
+			name.setValue(VALUE + VALUE);
+			assertTrue("Too long.", _form.hasErrors());
+
+			summary.getChromeControl().cleanupTree();
+			assertTrue("Also without a field.", _form.hasErrors());
+		} finally {
+			becomeUser(_root);
+			setMandatory(false, STEP, SUMMARY);
+			removeAnnotation(STEP, SUMMARY, TLSize.class);
+		}
+	}
+
+	/**
+	 * An attribute that is stored, but displayed read-only by its visibility, is no computed one:
+	 * the form leaves its empty value to the check at commit, which refuses it.
+	 */
+	public void testStoredReadOnlyAttribute() {
+		TLObject stored = inspection(RESULT, FINDING);
+		annotate(VERDICT, DisplayAnnotations.readOnly());
+		try {
+			edit(stored);
+			model(field(NAME)).setValue(VALUE);
+			assertFalse(_form.hasErrors());
+			try {
+				_form.executeSave();
+			} catch (TopLogicException ex) {
+				assertEquals(INSPECTION, stored.tValueByName(NAME));
+				assertTrue(_form.isEditMode());
+				return;
+			}
+			fail("The commit refuses the empty value.");
+		} finally {
+			becomeUser(_root);
+			removeAnnotation(VERDICT, TLVisibility.class);
+		}
+	}
+
 	/** Nor is an attribute displayed in a part of the form that is not edited. */
 	public void testReadOnlyPartOfForm() {
 		edit(inspection(RESULT, FINDING));
@@ -467,15 +570,7 @@ public class TestFormDemandsEnterableValues extends AbstractModelAccessTest {
 		TLObject stored = inspection(FINDING);
 		becomeUser(_responsible);
 		RightsRecheck rights = new RightsRecheck(_context);
-		RowSetEditSession session = new RowSetEditSession(RowSetOwner.ofTable(() -> {
-			// No display.
-		}, () -> {
-			// No display.
-		}, () -> {
-			// No display.
-		}, rights, null), new QueryRowSetBinding(() -> List.of(stored), type(INSPECTION), List.of(type(INSPECTION)),
-			RowSetBinding.RemoveMode.NONE));
-		session.start();
+		RowSetEditSession session = sessionWithoutForm(rights, stored);
 		TLObject row = session.findRow(stored);
 		FormValidationModel validation = session.owner().validationModel();
 
@@ -486,6 +581,21 @@ public class TestFormDemandsEnterableValues extends AbstractModelAccessTest {
 		rights.recheck();
 		assertFalse(validation.getValidation(row, part(INSPECTION, RESULT)).isValid());
 		session.end();
+	}
+
+	/** Starts the edit of the given stored row in a table without a form. */
+	private static RowSetEditSession sessionWithoutForm(RightsRecheck rights, TLObject stored) {
+		TLClass type = (TLClass) stored.tType();
+		RowSetEditSession result = new RowSetEditSession(RowSetOwner.ofTable(() -> {
+			// No display.
+		}, () -> {
+			// No display.
+		}, () -> {
+			// No display.
+		}, rights, null), new QueryRowSetBinding(() -> List.of(stored), type, List.of(type),
+			RowSetBinding.RemoveMode.NONE));
+		result.start();
+		return result;
 	}
 
 	private void assertDialogErrors(RowSetTableControl table, TLObject stored, List<String> expected,
@@ -682,7 +792,8 @@ public class TestFormDemandsEnterableValues extends AbstractModelAccessTest {
 	}
 
 	private static boolean valid(RowSetEditSession session, TLObject row, String attribute) {
-		return session.owner().validationModel().getValidation(row, part(INSPECTION, attribute)).isValid();
+		return session.owner().validationModel().getValidation(row, row.tType().getPartOrFail(attribute))
+			.isValid();
 	}
 
 	// -- Violations at a value the user may not read --
@@ -826,17 +937,26 @@ public class TestFormDemandsEnterableValues extends AbstractModelAccessTest {
 	}
 
 	private static void removeAnnotation(String attribute, Class<? extends TLAttributeAnnotation> annotation) {
-		if (part(INSPECTION, attribute).getAnnotationLocal(annotation) != null) {
+		removeAnnotation(INSPECTION, attribute, annotation);
+	}
+
+	private static void removeAnnotation(String type, String attribute,
+			Class<? extends TLAttributeAnnotation> annotation) {
+		if (part(type, attribute).getAnnotationLocal(annotation) != null) {
 			try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
-				part(INSPECTION, attribute).removeAnnotation(annotation);
+				part(type, attribute).removeAnnotation(annotation);
 				tx.commit();
 			}
 		}
 	}
 
 	private static void annotate(String attribute, TLAttributeAnnotation annotation) {
+		annotate(INSPECTION, attribute, annotation);
+	}
+
+	private static void annotate(String type, String attribute, TLAttributeAnnotation annotation) {
 		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
-			part(INSPECTION, attribute).setAnnotation(annotation);
+			part(type, attribute).setAnnotation(annotation);
 			tx.commit();
 		}
 	}
@@ -942,8 +1062,12 @@ public class TestFormDemandsEnterableValues extends AbstractModelAccessTest {
 	}
 
 	private RowSetTableControl newTable(ColumnDeclaration... columns) {
+		return newTable(INSPECTIONS, columns);
+	}
+
+	private RowSetTableControl newTable(String composition, ColumnDeclaration... columns) {
 		RowSetTableControl result = new RowSetTableControl(new DefaultViewContext(_context), _form,
-			new AttributeRowSetBinding(INSPECTIONS), List.of(columns), RowEditPolicy.ALL);
+			new AttributeRowSetBinding(composition), List.of(columns), RowEditPolicy.ALL);
 		_controls.add(result);
 		return result;
 	}

@@ -920,6 +920,7 @@ The rule counts only errors on display: an error the user cannot see yet leaves 
 
 **A form demands only values the user can enter.** What decides the mandatory mark of the field decides the mandatory check of the form (`FormValidationModel`). No value is demanded for a mandatory attribute
 
+- that is computed (`TLStructuredTypePart.isDerived`), whether the form displays it or not; its other checks, such as a size or a constraint, apply to the computed value as usual,
 - that is displayed `read-only` or `hidden` on the object by its visibility (`DynamicVisibility.isMandatory`),
 - that the user has no right to read or to write on the object (`AttributeModeTracker.isInputPermitted`); a value whose right the user gets while the form is edited is demanded from then on,
 - that the view displays read-only only: by a `<field readonly="true"/>`, a column with `readonly="true"` or a `can-update` that refuses the row, or in a table or a part of the form that is not edited. One editable display of the attribute is enough for the value to be demanded.

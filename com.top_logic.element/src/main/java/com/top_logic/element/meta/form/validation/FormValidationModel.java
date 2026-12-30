@@ -470,7 +470,8 @@ public class FormValidationModel implements OverlayLookup {
 
 			// Mandatory check: follows the same rule as the field of the attribute. An attribute
 			// displayed read-only or hidden requires no value here, since the user cannot enter one;
-			// the check at commit reports it, if nothing else sets it.
+			// the check at commit reports it, if nothing else sets it. A derived attribute is never
+			// mandatory, its other checks apply.
 			ModeSelector modeSelector = DynamicVisibility.modeSelector(part);
 			if (modeSelector != null) {
 				entries.add(new ConstraintEntry(new DynamicMandatoryConstraintCheck(modeSelector), overlay, part));

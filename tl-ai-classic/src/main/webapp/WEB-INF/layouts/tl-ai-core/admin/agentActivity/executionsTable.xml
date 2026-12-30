@@ -5,7 +5,7 @@
 	the last 7 days because some columns walk references per row and the table's own filters
 	run after the rows exist. The measurement in the pull request says the bound was the more
 	expensive half of that trade: loading all 3874 runs takes 2 ms, applying the 7-day filter takes
-	8 ms, and both referers() columns evaluated over every row take 12 ms - which the table does not
+	8 ms, and both counting columns evaluated over every row take 12 ms - which the table does not
 	do anyway, because a column value is fetched per rendered cell and only the current page is
 	rendered. Which runs a reader wants is a question for the column filters.
 	

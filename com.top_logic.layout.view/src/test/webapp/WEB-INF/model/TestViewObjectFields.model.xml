@@ -18,6 +18,11 @@
 						<reference name="detail"
 							type="Detail"
 						/>
+						<!-- Holders shown in a table, possibly with the holder itself. -->
+						<reference name="related"
+							multiple="true"
+							type="Holder"
+						/>
 						<reference name="fixedDetail"
 							type="Detail"
 						>
@@ -46,6 +51,21 @@
 						<property name="name"
 							mandatory="true"
 							type="tl.core:String"
+						/>
+						<!-- Each change of the value is recorded once. -->
+						<property name="code"
+							type="tl.core:String"
+						>
+							<annotations>
+								<value-listeners>
+									<listener class="test.com.top_logic.layout.view.form.TestFallbackValueChanges$RecordValue"/>
+								</value-listeners>
+							</annotations>
+						</property>
+						<reference name="parts"
+							composite="true"
+							multiple="true"
+							type="Detail"
 						/>
 						<reference name="holder"
 							inverse-reference="detail"

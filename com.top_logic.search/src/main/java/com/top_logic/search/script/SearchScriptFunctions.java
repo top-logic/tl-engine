@@ -94,7 +94,11 @@ public class SearchScriptFunctions extends TLScriptFunctions {
 	 * </p>
 	 *
 	 * @param query
-	 *        What to look for.
+	 *        What to look for. Of a very long text, the word search evaluates only the beginning: about the
+	 *        first 160 different words and phrases, fewer in an application with more than two languages. The
+	 *        other words neither find an object nor are they required, and the last word then finds no words
+	 *        it begins. A word of more than 255 characters does not find words it begins either. The search
+	 *        by meaning uses the whole text.
 	 * @param types
 	 *        Optional: a type, a qualified type name or a list of them; a hit has one of them or a
 	 *        specialization of one. Without it, every indexed type is searched.

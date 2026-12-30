@@ -112,7 +112,7 @@ Every script of the view layer sees the values of its inputs (the `inputs` or `i
 | `<match>` of a scripted filter | `params`, `value`, `row` | `value-as`, `row-as` |
 | `<tree>` / `<tree-table>` `children`, `parents`, `<tree>` `selectable` | `node` | `node-as` on the tree |
 | `<object-list>` `link`, `remove`, `selectable`; `<data-grid>` `column`, `row`, `selectable` | `element` | `element-as` on the list / grid |
-| `<data-grid>` `column-label` / `row-label` / `on-reorder` | `column` / `row` / `column`, `row`, `objects` | `column-as`, `row-as` on the grid |
+| `<data-grid>` `column-label`, `column-width` / `row-label` / `on-reorder` | `column` / `row` / `column`, `row`, `objects` | `column-as`, `row-as` on the grid |
 | `<calendar>` event `start`, `end`, `all-day`, `title`, `tooltip`, `category`, `color`, `movable`, `resizable`; `<calendar>` `selectable` | `entry` | `entry-as` on the calendar |
 | `<calendar>` `on-move` / `on-resize` / `on-create` | `entry`, `start`, `end` / `entry`, `end` / `start`, `end`, `allDay`, `title` | `entry-as` on the calendar |
 | `<dynamic-steps>` `label`, `icon`, `auto-advance` | `step` | `step-as` on the dynamic steps |

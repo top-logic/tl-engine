@@ -126,6 +126,11 @@ public class DynamicVisibility {
 	 * {@link FormVisibility#isMandatory(boolean)} for the other modes.
 	 * </p>
 	 *
+	 * <p>
+	 * A {@link TLStructuredTypePart#isDerived() derived} attribute requires no value in any mode: its
+	 * value is computed and never stored, so nobody can enter one. The commit does not check it either.
+	 * </p>
+	 *
 	 * @param mode
 	 *        The mode of the attribute on the object, {@link FormVisibility#DEFAULT} for an
 	 *        attribute without dynamic visibility.
@@ -135,6 +140,9 @@ public class DynamicVisibility {
 	 *        The attribute.
 	 */
 	public static boolean isMandatory(FormVisibility mode, TLObject object, TLStructuredTypePart part) {
+		if (part.isDerived()) {
+			return false;
+		}
 		return mode.isMandatory(isNewObject(object)
 			? DisplayAnnotations.isMandatoryInCreate(part)
 			: DisplayAnnotations.isMandatory(part));

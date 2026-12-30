@@ -91,7 +91,7 @@ import { bundle, providerErrorText, toLanguage, type Language } from './i18n'
 import { effortLevelsOf, modelsFor } from './models'
 import { parseTasksJson, type AgentTask } from './progress-model'
 import { argsSummary } from './plain-text'
-import { chatReducer, deadlineOf, isOpenPrompt, isOwnOpenApproval, keepMissing, promptId, type ChatAction, type Prompt } from './reducer'
+import { chatReducer, deadlineOf, isOpenPrompt, isOwnOpenApproval, keepMissing, parseToolInput, promptId, type ChatAction, type Prompt } from './reducer'
 import { composeOutboundText } from './send-prefix'
 import { keepUnsent, takeUnsent } from './unsent'
 import { citedSources, latestAnswerSources, type CitedSource } from './sources'
@@ -154,16 +154,6 @@ function parseJson<T>(raw: string, fallback: T): T {
 /** A frame's payload as the shape its handler reads, or `fallback` when the server sent no object. */
 function frameData<T>(data: unknown, fallback: T): T {
   return data !== null && typeof data === 'object' ? (data as T) : fallback
-}
-
-/** Tool arguments arrive as a JSON string; a tool that sends something else keeps it as text. */
-function parseToolInput(argsJson: string | undefined): unknown {
-  if (argsJson == null) return ''
-  try {
-    return JSON.parse(argsJson)
-  } catch {
-    return argsJson
-  }
 }
 
 /**
@@ -1593,9 +1583,15 @@ export class ChatStore {
         this.dispatch({ type: 'ADD_TOOL_RESULT', toolUseId: data.toolCallId, output: data.result ?? '' })
       })
       on('tool_failed', (e) => {
-        const data = frameData<{ toolCallId?: string; errorMessage?: string; durationMs?: number }>(e.data, {})
+        const data = frameData<{ toolCallId?: string; toolName?: string; errorMessage?: string; durationMs?: number }>(e.data, {})
         if (!data.toolCallId) return
-        this.dispatch({ type: 'UPDATE_TOOL', toolUseId: data.toolCallId, status: 'error', durationMs: data.durationMs })
+        this.dispatch({
+          type: 'UPDATE_TOOL',
+          toolUseId: data.toolCallId,
+          status: 'error',
+          durationMs: data.durationMs,
+          name: data.toolName,
+        })
         this.dispatch({
           type: 'ADD_TOOL_RESULT',
           toolUseId: data.toolCallId,
@@ -1604,9 +1600,9 @@ export class ChatStore {
         })
       })
       on('tool_denied', (e) => {
-        const data = frameData<{ toolCallId?: string; reason?: string }>(e.data, {})
+        const data = frameData<{ toolCallId?: string; toolName?: string; reason?: string }>(e.data, {})
         if (!data.toolCallId) return
-        this.dispatch({ type: 'UPDATE_TOOL', toolUseId: data.toolCallId, status: 'error' })
+        this.dispatch({ type: 'UPDATE_TOOL', toolUseId: data.toolCallId, status: 'error', name: data.toolName })
         this.dispatch({
           type: 'ADD_TOOL_RESULT',
           toolUseId: data.toolCallId,

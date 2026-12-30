@@ -15,7 +15,9 @@ import com.top_logic.basic.Logger;
 import com.top_logic.basic.sched.SchedulerService;
 import com.top_logic.ai.core.agent.event.AgentEvent;
 import com.top_logic.ai.core.agent.event.AgentEventListener;
+import com.top_logic.ai.core.execution.AgentExecutionStore.StopSignal;
 import com.top_logic.ai.core.execution.model.AgentExecution;
+import com.top_logic.ai.core.execution.model.AgentSession;
 
 /**
  * {@link AgentEventListener} that turns a persisted cancel request into a local
@@ -28,8 +30,9 @@ import com.top_logic.ai.core.execution.model.AgentExecution;
  * {@link AgentExecutionStore#requestCancel(AgentExecution)}). This observer runs on the very node
  * executing the job - it holds that run's {@link CancellationToken} - and reads the marker at KB
  * HEAD (see {@link AgentExecutionStore#isCancelRequested(AgentExecution)}). When it finds the marker
- * set it cancels the token, which the agent loop already honors between turns, during tool execution
- * and during backoff waits: the run stops and finalizes as {@code CANCELLED}.
+ * set, or the execution or its session deleted, it cancels the token, which the agent loop already
+ * honors between turns, during tool execution and during backoff waits: the run stops and finalizes as
+ * {@code CANCELLED}.
  * </p>
  *
  * <p>
@@ -41,7 +44,9 @@ import com.top_logic.ai.core.execution.model.AgentExecution;
  * forever. The time-based poll guarantees the token flips within a bounded delay regardless of
  * where the run currently is. As an optimization the marker is additionally polled on each
  * {@link AgentEvent.TurnStarted}, so a cancel that lands right before a boundary takes effect
- * immediately rather than waiting for the next tick.
+ * immediately rather than waiting for the next tick. The same holds after a person answered what the
+ * run asked ({@link ExecutionHandle#isStopRequested()}): nothing is executed on an approval of a run
+ * that is to stop.
  * </p>
  *
  * <p>
@@ -78,7 +83,12 @@ public final class CancelSignalObserver implements AgentEventListener, AutoClose
 	 * The marker read that the last tick queued, until a tick takes its result. Only the ticks of
 	 * {@link #_pollTask} set it, and they never overlap; {@link #close()} cancels it.
 	 */
-	private volatile Future<Boolean> _queuedRead;
+	private volatile Future<StopSignal> _queuedRead;
+
+	private final AgentSession _session;
+
+	/** Whether the session of the run was found deleted. */
+	private volatile boolean _sessionDeleted;
 
 	/**
 	 * Creates a {@link CancelSignalObserver}.
@@ -89,10 +99,15 @@ public final class CancelSignalObserver implements AgentEventListener, AutoClose
 	 * @param token
 	 *        The local cancellation token of the run to flip when a cancel is observed. Must not be
 	 *        <code>null</code>.
+	 * @param session
+	 *        The session the run is recorded in, whose deletion stops the run also when the run has no
+	 *        record; <code>null</code> when the run is not recorded or its session is not known.
 	 */
-	public CancelSignalObserver(ExecutionHandle handle, CancellationToken token) {
+	public CancelSignalObserver(ExecutionHandle handle, CancellationToken token, AgentSession session) {
 		_handle = handle;
 		_token = token;
+		_session = session;
+		handle.setStopCheck(this::checkStop);
 	}
 
 	@Override
@@ -125,14 +140,22 @@ public final class CancelSignalObserver implements AgentEventListener, AutoClose
 	 * an external backend that throws or returns early sends none either. Close the observer when
 	 * the run is over, so that the poll does not go on for the life of the application.
 	 * </p>
+	 *
+	 * <p>
+	 * A run that was stopped because its session is deleted lets go of what the process holds of the
+	 * conversation here, on its own thread: {@link AgentExecutionStore#forgetDeletedSession(AgentSession)}.
+	 * </p>
 	 */
 	@Override
 	public void close() {
 		stopPolling();
 		// A read still queued on the writer is of no use any more.
-		Future<Boolean> read = _queuedRead;
+		Future<StopSignal> read = _queuedRead;
 		if (read != null) {
 			read.cancel(false);
+		}
+		if (_sessionDeleted && AgentExecutionStore.Module.INSTANCE.isActive()) {
+			AgentExecutionStore.getInstance().forgetDeletedSession(_session);
 		}
 	}
 
@@ -156,11 +179,18 @@ public final class CancelSignalObserver implements AgentEventListener, AutoClose
 		}
 	}
 
+	/** The answer to {@link ExecutionHandle#isStopRequested()}. */
+	private boolean checkStop() {
+		pollCancelMarker();
+		return _token.isCancelled();
+	}
+
 	/**
-	 * Reads the marker at the start of a turn, and waits for the read.
+	 * Reads the marker at the start of a turn and after the answer of a person, and waits for the read.
 	 *
 	 * <p>
-	 * Runs on the run's own thread, before the turn's model call, which a set marker then saves.
+	 * Runs on the run's own thread, before the turn's model call or the approved tool, which a set
+	 * marker then saves.
 	 * </p>
 	 */
 	private void pollCancelMarker() {
@@ -169,13 +199,11 @@ public final class CancelSignalObserver implements AgentEventListener, AutoClose
 			return;
 		}
 		AgentExecution execution = _handle.get();
-		if (execution == null || !AgentExecutionStore.Module.INSTANCE.isActive()) {
+		if (!isRecorded(execution)) {
 			return;
 		}
 		try {
-			if (AgentExecutionStore.getInstance().isCancelRequested(execution)) {
-				cancelRun();
-			}
+			cancelRunOn(AgentExecutionStore.getInstance().stopSignal(execution, _session));
 		} catch (RuntimeException ex) {
 			warnReadFailed(ex);
 		}
@@ -198,10 +226,10 @@ public final class CancelSignalObserver implements AgentEventListener, AutoClose
 			return;
 		}
 		AgentExecution execution = _handle.get();
-		if (execution == null || !AgentExecutionStore.Module.INSTANCE.isActive()) {
+		if (!isRecorded(execution)) {
 			return;
 		}
-		Future<Boolean> read = _queuedRead;
+		Future<StopSignal> read = _queuedRead;
 		if (read != null && !read.isDone()) {
 			return;
 		}
@@ -212,11 +240,10 @@ public final class CancelSignalObserver implements AgentEventListener, AutoClose
 		}
 		try {
 			// A read that is done: get() does not wait.
-			if (read != null && read.get().booleanValue()) {
-				cancelRun();
+			if (read != null && cancelRunOn(read.get())) {
 				return;
 			}
-			_queuedRead = AgentExecutionStore.getInstance().readCancelMarker(execution);
+			_queuedRead = AgentExecutionStore.getInstance().queueStopSignal(execution, _session);
 		} catch (ExecutionException ex) {
 			warnReadFailed(ex.getCause());
 		} catch (InterruptedException ex) {
@@ -226,9 +253,22 @@ public final class CancelSignalObserver implements AgentEventListener, AutoClose
 		}
 	}
 
-	private void cancelRun() {
+	/** Whether there is something to read a stop from. */
+	private boolean isRecorded(AgentExecution execution) {
+		return (execution != null || _session != null) && AgentExecutionStore.Module.INSTANCE.isActive();
+	}
+
+	/** Stops the run if the given signal says so; answers whether it does. */
+	private boolean cancelRunOn(StopSignal signal) {
+		if (signal == StopSignal.NONE) {
+			return false;
+		}
+		if (signal == StopSignal.SESSION_DELETED) {
+			_sessionDeleted = true;
+		}
 		_token.cancel();
 		stopPolling();
+		return true;
 	}
 
 	/** Observing the marker is best-effort: a failed read must not disturb the run. */

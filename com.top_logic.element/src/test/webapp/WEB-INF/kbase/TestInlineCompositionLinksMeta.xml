@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!-- Tables of the container and the parts of TestInlineCompositionLinks. -->
+<objectlist xmlns="http://www.top-logic.com/ns/meta/5.8">
+	<metaobjects>
+		<metaobject
+			object_name="TestInlineWhole"
+			super_class="TLObject"
+		/>
+		<metaobject
+			object_name="TestInlinePart"
+			super_class="TLObject"
+		>
+			<reference
+				att_name="whole"
+				branch-global="false"
+				deletion-policy="delete-referer"
+				history-type="current"
+				mandatory="false"
+				monomorphic="false"
+				target-type="TLObject"
+			/>
+			<reference
+				att_name="wholeReference"
+				branch-global="true"
+				history-type="current"
+				mandatory="false"
+				monomorphic="true"
+				target-type="MetaAttribute"
+			/>
+			<mo_attribute
+				att_name="wholeOrder"
+				att_type="Integer"
+				mandatory="false"
+			/>
+		</metaobject>
+	</metaobjects>
+</objectlist>

@@ -71,6 +71,47 @@ public class TestBasicChallenge extends TestCase {
 		assertChallenged(technicalAuthenticator(), request(null), I18NConstants.AUTH_FAILED_MISSING_AUTHENTICATION_DATA);
 	}
 
+	public void testNoSeparator() throws IOException {
+		assertUnreadable("Basic eA==");
+	}
+
+	public void testInvalidBase64() throws IOException {
+		String valid = AuthorizationUtil.createBasicAuthAuthorizationHeader(USER, PASSWORD);
+		assertUnreadable("Basic *" + valid.substring("Basic ".length()));
+		assertUnreadable("Basic " + USER + ":" + PASSWORD);
+	}
+
+	public void testEmptyValue() throws IOException {
+		assertUnreadable("Basic ");
+
+		// A servlet container strips the trailing blank.
+		assertChallenged(technicalAuthenticator(), request("Basic"), I18NConstants.AUTH_FAILED_NO_BASIC_AUTH);
+	}
+
+	public void testPasswordWithSeparator() throws Exception {
+		String password = "valid:pass:word";
+		technicalAuthenticator(password).authenticate(basicRequest(USER, password), new CapturingHttpServletResponse());
+		assertChallenged(technicalAuthenticator(password), basicRequest(USER, "valid"),
+			I18NConstants.AUTH_FAILED_WRONG_AUTHENTICATION_DATA);
+	}
+
+	/** The name of the scheme is case-insensitive (RFC 7235, section 2.1). */
+	public void testSchemeInLowerCase() throws Exception {
+		String header = AuthorizationUtil.createBasicAuthAuthorizationHeader(USER, PASSWORD);
+		technicalAuthenticator().authenticate(request("basic" + header.substring("basic".length())),
+			new CapturingHttpServletResponse());
+	}
+
+	/**
+	 * Asserts that a header without readable credentials is answered like wrong credentials.
+	 */
+	private static void assertUnreadable(String authorization) throws IOException {
+		assertChallenged(technicalAuthenticator(), request(authorization),
+			I18NConstants.AUTH_FAILED_WRONG_AUTHENTICATION_DATA);
+		assertChallenged(userAuthenticator(), request(authorization),
+			I18NConstants.AUTH_FAILED_WRONG_AUTHENTICATION_DATA);
+	}
+
 	private static void assertChallenged(Authenticator authenticator, HttpServletRequest request, ResKey expectedError)
 			throws IOException {
 		CapturingHttpServletResponse response = new CapturingHttpServletResponse();
@@ -94,9 +135,13 @@ public class TestBasicChallenge extends TestCase {
 	}
 
 	private static Authenticator technicalAuthenticator() {
+		return technicalAuthenticator(PASSWORD);
+	}
+
+	private static Authenticator technicalAuthenticator(String password) {
 		LoginCredentials login = TypedConfiguration.newConfigItem(LoginCredentials.class);
 		login.setUser(USER);
-		login.setPassword(FixedSecretSource.config(PASSWORD));
+		login.setPassword(FixedSecretSource.config(password));
 		return new BasicTechnicalAuthenticator(List.of(login));
 	}
 

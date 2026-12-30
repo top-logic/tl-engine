@@ -35,6 +35,9 @@ public abstract class DialogCellSession implements EditorSession {
 	/** Closes the dialog when the edit of the row ends, {@code null} while not registered. */
 	private Runnable _onDispose;
 
+	/** Tells the locks of the row that the dialog is closed, {@code null} while it is not open. */
+	private Runnable _onClose;
+
 	/**
 	 * Creates a {@link DialogCellSession}.
 	 *
@@ -66,10 +69,26 @@ public abstract class DialogCellSession implements EditorSession {
 	public final ReactControl createEditor(ReactContext context, Runnable closeDialog) {
 		_onDispose = () -> {
 			discard();
+			closed();
 			closeDialog.run();
 		};
 		_model.addDisposeAction(_onDispose);
-		return createContent(context);
+		if (_editable) {
+			RowSetOwner owner = _model.getOwner();
+			EditLocks locks = owner == null ? null : owner.locks();
+			_onClose = locks == null ? null : locks.openDialog();
+		}
+		boolean created = false;
+		try {
+			ReactControl result = createContent(context);
+			created = true;
+			return result;
+		} finally {
+			if (!created) {
+				detach();
+				closed();
+			}
+		}
 	}
 
 	@Override
@@ -83,6 +102,8 @@ public abstract class DialogCellSession implements EditorSession {
 		// The edit reached the row: the field of the cell and the owner of the rows show the change.
 		_model.refreshFromObject();
 		_model.getOwner().updateDirtyState();
+		// At last: the edit of the row has begun, which keeps what the dialog has locked.
+		closed();
 		return true;
 	}
 
@@ -90,6 +111,7 @@ public abstract class DialogCellSession implements EditorSession {
 	public final void revert() {
 		discard();
 		detach();
+		closed();
 	}
 
 	/**
@@ -118,6 +140,13 @@ public abstract class DialogCellSession implements EditorSession {
 		if (_onDispose != null) {
 			_model.removeDisposeAction(_onDispose);
 			_onDispose = null;
+		}
+	}
+
+	private void closed() {
+		if (_onClose != null) {
+			_onClose.run();
+			_onClose = null;
 		}
 	}
 

@@ -159,6 +159,20 @@ test('der Abstand des Formular-Rasters im TSX ist der des Stylesheets', async ()
   assert.equal(imTsx, gap);
 });
 
+test('Abstand und Grenzen der Spalten des Rasters im TSX sind die des Stylesheets', async () => {
+  const { readGenerated, declarationsOf } = await import('./lib/component.mjs');
+  const tsx = readFileSync(join(M, 'react-src/controls/TLDataGrid.tsx'), 'utf8');
+  const css = readGenerated('data-grid', 'data-grid.css');
+  const token = (sel, property) =>
+    new RegExp(`(?:^|[\\s;{])${property}:[^;]*var\\((--tl-[a-z0-9-]+)\\)`).exec(declarationsOf(css, sel) ?? '')?.[1];
+  const gap = token('.tl-data-grid', 'gap');
+  const min = token('.tl-data-grid__column', 'min-width');
+  const max = token('.tl-data-grid__column', 'max-width');
+  assert.ok(gap && min && max, 'Abstand oder Grenzen fehlen in data-grid.css');
+  assert.equal(/const COLUMN_GAP = 'var\((--tl-[a-z0-9-]+)\)'/.exec(tsx)?.[1], gap);
+  assert.deepEqual(/const COLUMN_FILL = 'minmax\(var\((--tl-[a-z0-9-]+)\), var\((--tl-[a-z0-9-]+)\)\)'/.exec(tsx)?.slice(1), [min, max]);
+});
+
 // Welle 5a (#29875): keine alte Klasse der Eingaben mehr — Farbfeld, Icon-Feld, Slider samt --tlSlider-*.
 const ALT_5A = /\btl(ColorInput|IconSelect|Slider)(__|--|\b)|--tlSlider-/;
 

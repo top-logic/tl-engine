@@ -346,6 +346,7 @@ public class ChatCompletionsProvider extends AbstractStreamingProvider {
 									json.skipValue();
 								} else {
 									usage.read(json);
+									handler.onEvent(new StreamEvent.UsageReported(usage.toTokenUsage()));
 								}
 							}
 							default -> json.skipValue();

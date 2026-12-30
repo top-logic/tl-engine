@@ -12,10 +12,13 @@ import java.sql.SQLException;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Iterator;
+import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Set;
 
+import com.top_logic.basic.CollectionUtil;
 import com.top_logic.basic.Log;
 import com.top_logic.basic.LongID;
 import com.top_logic.basic.TLID;
@@ -179,7 +182,10 @@ public abstract class AbstractMoveCompositionLinks<C extends AbstractMoveComposi
 			Long branch = e.getKey();
 			for (Entry<String, Set<TLID>> f : e.getValue().entrySet()) {
 				String table = f.getKey();
-				moveLinks(log, connection, branch, composition.getDefinition(), table, f.getValue());
+				Iterator<List<TLID>> chunks = CollectionUtil.chunk(sql.getMaxSetSize(), f.getValue().iterator());
+				while (chunks.hasNext()) {
+					moveLinks(log, connection, branch, composition.getDefinition(), table, new HashSet<>(chunks.next()));
+				}
 			}
 		}
 	}

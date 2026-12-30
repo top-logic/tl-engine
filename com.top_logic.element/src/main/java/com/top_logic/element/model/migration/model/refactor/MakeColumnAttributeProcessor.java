@@ -61,6 +61,12 @@ import com.top_logic.model.migration.data.MigrationException;
  * revisions of a row, the row is split. The values are moved in chunks.
  * </p>
  * 
+ * <p>
+ * If the database does not have the table, there are no objects whose values could be moved. This is
+ * the case for the table of a module the application did not contain so far: it is created after the
+ * migrations, with all its columns.
+ * </p>
+ * 
  * @see MakeFlexAttributeProcessor
  */
 public class MakeColumnAttributeProcessor extends AbstractConfiguredInstance<MakeColumnAttributeProcessor.Config<?>>
@@ -164,7 +170,12 @@ public class MakeColumnAttributeProcessor extends AbstractConfiguredInstance<Mak
 				+ columnName + "' in table '" + tableName + "'.");
 
 		MORepository repository = context.getPersistentRepository();
-		MOStructure table = (MOStructure) repository.getMetaObject(tableName);
+		MOStructure table = (MOStructure) repository.getTypeOrNull(tableName);
+		if (table == null) {
+			log.info("Table '" + tableName + "' does not exist, no values to move for attribute '" + attributeName
+				+ "'.", Log.WARN);
+			return;
+		}
 		MOStructure flexTable = (MOStructure) repository.getMetaObject(AbstractFlexDataManager.FLEX_DATA);
 
 		MOAttribute column = table.getAttribute(columnName);

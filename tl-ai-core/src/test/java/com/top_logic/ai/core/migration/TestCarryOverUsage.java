@@ -5,8 +5,6 @@
  */
 package com.top_logic.ai.core.migration;
 
-import java.sql.PreparedStatement;
-import java.sql.SQLException;
 import java.util.Comparator;
 import java.util.Date;
 import java.util.List;
@@ -29,23 +27,13 @@ import com.top_logic.ai.core.execution.model.ExecutionStatus;
 import com.top_logic.ai.core.execution.model.TlAiExecutionFactory;
 import com.top_logic.ai.core.execution.model.UsagePurpose;
 import com.top_logic.ai.core.execution.model.UsageRecord;
-import com.top_logic.basic.sql.ConnectionPool;
-import com.top_logic.basic.sql.DBHelper;
-import com.top_logic.basic.sql.DBType;
-import com.top_logic.basic.sql.PooledConnection;
 import com.top_logic.basic.time.TimeZones;
-import com.top_logic.dob.meta.MOReference;
-import com.top_logic.dob.meta.MOReference.ReferencePart;
-import com.top_logic.dob.meta.MOStructure;
 import com.top_logic.element.meta.MetaElementUtil;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.service.KBUtils;
-import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
-import com.top_logic.knowledge.service.db2.DBKnowledgeAssociation;
 import com.top_logic.knowledge.wrap.person.Person;
-import com.top_logic.layout.scripting.recorder.ref.ApplicationObjectUtil;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
 import com.top_logic.util.model.ModelService;
@@ -84,7 +72,9 @@ public class TestCarryOverUsage extends BasicTestCase {
 		super.tearDown();
 	}
 
-	/** Runs with the same characteristics in the same hour share a record, others have their own. */
+	/**
+	 * Runs with the same characteristics in the same hour share a record, others have their own.
+	 */
 	public void testStoredRunsAreBooked() throws Exception {
 		AgentSession session = session(SessionKind.CHAT, _owner, _owner);
 		run(session, "agent", at(1), 2.0);
@@ -138,7 +128,7 @@ public class TestCarryOverUsage extends BasicTestCase {
 	/** The kind of the session tells whether a script started the run. */
 	public void testPurposeOfAScriptSession() throws Exception {
 		run(session(SessionKind.SCRIPT, _owner, null), "agent", at(1), 2.0);
-		run(session(SessionKind.SCHEDULED, _owner, null), "agent", at(1), 1.0);
+		run(session(SessionKind.BACKGROUND, _owner, null), "agent", at(1), 1.0);
 
 		migrate(CREATE_USAGE);
 
@@ -146,9 +136,8 @@ public class TestCarryOverUsage extends BasicTestCase {
 			records().stream().map(UsageRecord::getPurpose).toList());
 	}
 
-	/** A run without a session, an account or a cost is booked with what is known. */
+	/** A run without an account or a cost is booked with what is known. */
 	public void testMissingValues() throws Exception {
-		deleteSessionLink(run(session(SessionKind.CHAT, _owner, null), "no-session", at(1), 1.0));
 		run(session(SessionKind.BACKGROUND, null, null), "no-account", at(1), 2.0);
 		run(session(SessionKind.CHAT, _owner, null), "no-cost", at(1), null);
 		inTransaction(run(session(SessionKind.CHAT, _owner, null), "no-usage", at(1), null), run -> {
@@ -162,15 +151,13 @@ public class TestCarryOverUsage extends BasicTestCase {
 		migrate(CREATE_USAGE);
 
 		List<UsageRecord> records = records();
-		assertEquals(List.of("no-cost", "no-session", "no-account"),
+		assertEquals(List.of("no-cost", "no-account"),
 			records.stream().map(UsageRecord::getAgent).toList());
 		assertEquals(_owner, records.get(0).getAccount());
-		assertNull(records.get(1).getSession());
+		assertNotNull(records.get(1).getSession());
 		assertNull(records.get(1).getAccount());
 		assertNull(records.get(1).getAccountName());
-		assertNotNull(records.get(2).getSession());
-		assertNull(records.get(2).getAccount());
-		assertNull(records.get(2).getSubject());
+		assertNull(records.get(1).getSubject());
 	}
 
 	/**
@@ -213,7 +200,7 @@ public class TestCarryOverUsage extends BasicTestCase {
 		AgentExecution result;
 		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
 			result = TlAiExecutionFactory.getInstance().createAgentExecution();
-			result.setSession(session);
+			session.addExecution(result);
 			result.setRunId("migration-30871-run");
 			result.setAgentName(agent);
 			result.setProvider("provider");
@@ -229,31 +216,6 @@ public class TestCarryOverUsage extends BasicTestCase {
 			tx.commit();
 		}
 		return result;
-	}
-
-	/** Leaves the run without its session, in the database only, since the model demands one. */
-	private static void deleteSessionLink(AgentExecution run) throws SQLException {
-		KnowledgeBase kb = PersistencyLayer.getKnowledgeBase();
-		MOStructure table = (MOStructure) kb.getMORepository()
-			.getMetaObject(ApplicationObjectUtil.WRAPPER_ATTRIBUTE_ASSOCIATION);
-		MOReference source = (MOReference) table.getAttributeOrNull(DBKnowledgeAssociation.REFERENCE_SOURCE_NAME);
-		MOReference dest = (MOReference) table.getAttributeOrNull(DBKnowledgeAssociation.REFERENCE_DEST_NAME);
-		ConnectionPool pool = KBUtils.getConnectionPool(kb);
-		PooledConnection connection = pool.borrowWriteConnection();
-		try {
-			DBHelper sql = pool.getSQLDialect();
-			try (PreparedStatement statement = connection.prepareStatement(
-				"DELETE FROM " + sql.tableRef(table.getDBMapping().getDBName())
-					+ " WHERE " + sql.columnRef(source.getColumn(ReferencePart.name).getDBName()) + " = ?"
-					+ " AND " + sql.columnRef(dest.getColumn(ReferencePart.name).getDBName()) + " = ?")) {
-				sql.setFromJava(statement, run.tIdLocal(), 1, DBType.ID);
-				sql.setFromJava(statement, run.getSession().tIdLocal(), 2, DBType.ID);
-				assertEquals(1, statement.executeUpdate());
-			}
-			connection.commit();
-		} finally {
-			pool.releaseWriteConnection(connection);
-		}
 	}
 
 	private static <T> void inTransaction(T object, Consumer<T> change) {
@@ -278,7 +240,10 @@ public class TestCarryOverUsage extends BasicTestCase {
 			.toList();
 	}
 
-	private static void deleteAll() {
+	private void deleteAll() {
+		// A run books its last request without waiting for the write. The ledger reads after all queued
+		// bookings, so that the one of an earlier test is not written after the deletion.
+		_store.usageLedger().spentSince(_owner, null);
 		HistoryUtils.updateSessionRevision();
 		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
 			for (TLClass type : List.of(TlAiExecutionFactory.getUsageRecordType(),

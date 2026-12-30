@@ -496,7 +496,7 @@ export function TLChatConversation({ controlId }: TLCellProps) {
         <div className="stage is-empty">
           <div className="thread-shell">
             <div className="thread-bar">
-              <h1 />
+              <h1>{labels.chats}</h1>
               {state[HEADER_COMMANDS] ? (
                 <div className="thread-bar-end">
                   <TLChild control={state[HEADER_COMMANDS]} />

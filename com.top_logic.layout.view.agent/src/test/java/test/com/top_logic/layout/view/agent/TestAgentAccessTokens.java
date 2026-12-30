@@ -133,6 +133,18 @@ public class TestAgentAccessTokens extends BasicTestCase {
 	}
 
 	/**
+	 * The name of the scheme is case-insensitive (RFC 7235, section 2.1), another scheme admits
+	 * nobody.
+	 */
+	public void testSchemeName() throws Exception {
+		String token = token(List.of(AccessTokenAuthenticator.UI_OBSERVE_PERMISSION), SESSION_KEY);
+
+		assertEquals(HttpServletResponse.SC_OK, statusOf(get(PATH_WINDOWS), "bearer " + token));
+		assertEquals(HttpServletResponse.SC_OK, statusOf(get(PATH_WINDOWS), "BEARER " + token));
+		assertEquals(HttpServletResponse.SC_UNAUTHORIZED, statusOf(get(PATH_WINDOWS), "Basic " + token));
+	}
+
+	/**
 	 * A token with a permission of another endpoint only admits nobody.
 	 */
 	public void testOtherPermissionAdmitsNobody() throws Exception {
@@ -177,7 +189,11 @@ public class TestAgentAccessTokens extends BasicTestCase {
 	}
 
 	private int status(WebRequest request, String token) throws Exception {
-		request.setHeaderField(AgentAccess.AUTHORIZATION_HEADER, AgentAccess.BEARER_PREFIX + token);
+		return statusOf(request, AgentAccess.BEARER_PREFIX + token);
+	}
+
+	private int statusOf(WebRequest request, String authorization) throws Exception {
+		request.setHeaderField(AgentAccess.AUTHORIZATION_HEADER, authorization);
 		return _agent.getResponse(request).getResponseCode();
 	}
 

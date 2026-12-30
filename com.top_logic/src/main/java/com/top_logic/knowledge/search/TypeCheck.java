@@ -31,5 +31,17 @@ public abstract class TypeCheck extends TypedExpression {
 	public void setConcreteTrueTypes(Set<? extends MetaObject> concreteTypes) {
 		this.concreteTrueTypes = concreteTypes;
 	}
-	
+
+	/**
+	 * Whether the type of the object is checked, in whose context this expression is evaluated.
+	 * 
+	 * <p>
+	 * Otherwise, the type of another object is checked, e.g. of a referenced one. The result of such a
+	 * check says nothing about the type of the object in whose context the check is evaluated.
+	 * </p>
+	 */
+	public final boolean isContextCheck() {
+		return getContext() instanceof ContextAccess;
+	}
+
 }

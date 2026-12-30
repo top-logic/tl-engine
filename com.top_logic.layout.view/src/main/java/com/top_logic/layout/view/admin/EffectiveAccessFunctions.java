@@ -27,6 +27,8 @@ import com.top_logic.element.boundsec.manager.explain.RoleSource;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.model.TLClass;
+import com.top_logic.model.TLModule;
+import com.top_logic.model.TLNamedPart;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.search.expr.config.operations.FunctionOperations;
 import com.top_logic.model.search.expr.config.operations.RequiresOperation;
@@ -71,10 +73,10 @@ public class EffectiveAccessFunctions extends TLScriptFunctions {
 	/** Separator between the roles listed in a text. */
 	private static final String SEPARATOR = ", ";
 
-	/** Starts a paragraph of {@link #info(Person, AccessExplanation)}. */
+	/** Starts a paragraph of {@link #info(Person, AccessExplanation, TLNamedPart)}. */
 	private static final String HTML_PARAGRAPH_START = "<p>";
 
-	/** Ends a paragraph of {@link #info(Person, AccessExplanation)}. */
+	/** Ends a paragraph of {@link #info(Person, AccessExplanation, TLNamedPart)}. */
 	private static final String HTML_PARAGRAPH_END = "</p>";
 
 	/**
@@ -133,8 +135,8 @@ public class EffectiveAccessFunctions extends TLScriptFunctions {
 	/**
 	 * What a view tells above the access of the given account, as paragraphs of HTML: the bypasses
 	 * applying to the account and to the type of the object, the object deciding for an object
-	 * delegating to an access parent, an access parent combining its candidates itself, and
-	 * whether the sources of the roles are available.
+	 * delegating to an access parent, an access parent combining its candidates itself, whether the
+	 * sources of the roles are available, and without an object, which role assignments are listed.
 	 *
 	 * @param account
 	 *        The account whose access is shown.
@@ -142,11 +144,15 @@ public class EffectiveAccessFunctions extends TLScriptFunctions {
 	 *        The explanation of the account's access to an object, see
 	 *        {@link #explain(Person, TLObject)}, <code>null</code> when the view lists the
 	 *        {@link #assignments(Person, Collection) role assignments} of the account.
+	 * @param selection
+	 *        The class or module selected without an object: with a class, the view lists the role
+	 *        assignments on its objects only. <code>null</code> when nothing is selected. Has
+	 *        no effect when an explanation is given.
 	 * @return The paragraphs in the language of the user, <code>null</code> for nothing to tell.
 	 */
 	@Label("Explanation of the effective access")
 	@SideEffectFree
-	public static String info(Person account, AccessExplanation explanation) {
+	public static String info(Person account, AccessExplanation explanation, TLNamedPart selection) {
 		List<ResKey> texts = new ArrayList<>();
 		if (account == null) {
 			texts.add(I18NConstants.EFFECTIVE_ACCESS_NO_ACCOUNT);
@@ -155,7 +161,7 @@ public class EffectiveAccessFunctions extends TLScriptFunctions {
 			if (!sourcesAvailable()) {
 				texts.add(I18NConstants.EFFECTIVE_ACCESS_SOURCES_UNAVAILABLE);
 			}
-			texts.add(I18NConstants.EFFECTIVE_ACCESS_NO_OBJECT);
+			texts.add(noObject(selection));
 		} else {
 			addAccountInfo(texts, explanation.person());
 			TLObject object = explanation.object();
@@ -196,6 +202,25 @@ public class EffectiveAccessFunctions extends TLScriptFunctions {
 			result.append(HTML_PARAGRAPH_END);
 		}
 		return result.toString();
+	}
+
+	/**
+	 * The paragraph telling which role assignments are listed without an object, and what to choose
+	 * to see the operations.
+	 *
+	 * @param selection
+	 *        The selected class or module, <code>null</code> when nothing is selected.
+	 */
+	private static ResKey noObject(TLNamedPart selection) {
+		if (selection instanceof TLClass type) {
+			return I18NConstants.EFFECTIVE_ACCESS_NO_OBJECT_OF_TYPE__TYPE
+				.fill(MetaLabelProvider.INSTANCE.getLabel(type));
+		}
+		if (selection instanceof TLModule module) {
+			return I18NConstants.EFFECTIVE_ACCESS_NO_TYPE_OF_MODULE__MODULE
+				.fill(MetaLabelProvider.INSTANCE.getLabel(module));
+		}
+		return I18NConstants.EFFECTIVE_ACCESS_NO_OBJECT;
 	}
 
 	/**

@@ -74,10 +74,17 @@ final class Apostrophes {
 	/** One of the articles and pronouns, without its apostrophe. */
 	private static final String ARTICLE = articles();
 
-	/** What an apostrophe joins to a word without being a part of its meaning. */
+	/**
+	 * What an apostrophe joins to a word without being a part of its meaning.
+	 *
+	 * <p>
+	 * The repetition is possessive: Java matches a greedy one by a recursion per article, which a long chain
+	 * of articles does not survive.
+	 * </p>
+	 */
 	private static final Pattern DROPPED = Pattern.compile(
 		// The articles before a word.
-		WORD_START + "(?:" + ARTICLE + "(?!" + POSSESSIVE + ")" + APOSTROPHE + "(?=" + WORD_CHAR + "))+"
+		WORD_START + "(?:" + ARTICLE + "(?!" + POSSESSIVE + ")" + APOSTROPHE + "(?=" + WORD_CHAR + "))++"
 			+ "|(?<=" + WORD_CHAR + ")" + POSSESSIVE,
 		Pattern.CASE_INSENSITIVE);
 
@@ -92,7 +99,7 @@ final class Apostrophes {
 			Pattern.CASE_INSENSITIVE);
 
 	/** Replaces what is {@link #DROPPED}: no word on either side grows together with the other. */
-	private static final String SPACE = " ";
+	private static final char SPACE = ' ';
 
 	/**
 	 * Replaces an {@link #INNER} apostrophe: the unit separator, which separates words like a space, but
@@ -100,8 +107,16 @@ final class Apostrophes {
 	 */
 	private static final String SEPARATOR = "\u001F";
 
-	/** A written word with the parts its apostrophes separate. */
-	private static final Pattern PARTS = Pattern.compile(WORD_CHAR + "+(?:" + SEPARATOR + WORD_CHAR + "+)+");
+	/**
+	 * A written word with the parts its apostrophes separate, or a word without such an apostrophe.
+	 *
+	 * <p>
+	 * It matches at the beginning of every word, so that no part of a word is read twice. The repetitions are
+	 * possessive for the same reason as in {@link #DROPPED}.
+	 * </p>
+	 */
+	private static final Pattern PARTS =
+		Pattern.compile(WORD_CHAR + "++(?:" + SEPARATOR + WORD_CHAR + "++)*+");
 
 	private static final Pattern SINGLE_LETTER = Pattern.compile("\\p{L}\\p{M}*");
 
@@ -128,7 +143,7 @@ final class Apostrophes {
 	 */
 	static CharFilter filter(Reader text) {
 		Reader uniform = new PatternReplaceCharFilter(VARIANT, "'", text);
-		return new PatternReplaceCharFilter(INNER, SEPARATOR, new PatternReplaceCharFilter(DROPPED, SPACE, uniform));
+		return new PatternReplaceCharFilter(INNER, SEPARATOR, new PatternReplaceCharFilter(DROPPED, String.valueOf(SPACE), uniform));
 	}
 
 	/**
@@ -170,6 +185,9 @@ final class Apostrophes {
 		Matcher words = PARTS.matcher(prepared);
 		while (words.find()) {
 			String[] parts = words.group().split(SEPARATOR);
+			if (parts.length == 1) {
+				continue;
+			}
 			if (Stream.of(parts).allMatch(part -> SINGLE_CHAR.matcher(part).matches())) {
 				continue;
 			}
@@ -193,8 +211,9 @@ final class Apostrophes {
 		for (Integer letter : splitOffLetters(result.toString())) {
 			int start = letter.intValue();
 			// A combining mark left over belongs to no word.
-			result.replace(start, start + Character.charCount(result.codePointAt(start)),
-				SPACE.repeat(Character.charCount(result.codePointAt(start))));
+			for (int end = start + Character.charCount(result.codePointAt(start)); start < end; start++) {
+				result.setCharAt(start, SPACE);
+			}
 		}
 		return result.toString();
 	}

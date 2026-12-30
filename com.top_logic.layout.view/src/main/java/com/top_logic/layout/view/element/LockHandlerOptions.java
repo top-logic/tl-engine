@@ -38,10 +38,11 @@ public interface LockHandlerOptions extends ConfigurationItem {
 	 * Algorithm for locking the persistent object being edited.
 	 *
 	 * <p>
-	 * A form locks the persistent object it displays while it is in edit mode; a table edited in
+	 * A form locks the persistent object it displays while it is in edit mode, and with it the objects
+	 * its {@link ObjectFieldsElement}s compute; a table edited in
 	 * place locks the object of a row while it writes a value of its cells. A transient object
 	 * (e.g. the draft of a create dialog) is not locked. Every displayed form or table creates its
-	 * own handler, so that the locks of different forms, tables, windows and users are
+	 * own handler for each lock, so that the locks of different forms, tables, windows and users are
 	 * independent. Defaults to {@link DefaultLockHandler} which uses the application-wide
 	 * {@link com.top_logic.base.locking.LockService LockService}. To disable locking, configure
 	 * {@link NoTokenHandling}.

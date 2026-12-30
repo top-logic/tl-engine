@@ -66,14 +66,14 @@
 						</goals>
 					</execution>
 
-					<!-- npm install -->
+					<!-- Install the NPM packages -->
 					<execution>
 						<id>npm-install</id>
 						<goals>
 							<goal>npm</goal>
 						</goals>
 						<configuration>
-							<arguments>install</arguments>
+							<arguments>${tl.npm.install}</arguments>
 						</configuration>
 					</execution>
 

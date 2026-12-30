@@ -1,5 +1,5 @@
 ---
-description: Read before showing a selectable list of objects in a .view.xml in the style of a contact or message list - <data-list> (DataListElement, client TLDataList, design system tl-list) with rows, inputs, observed-types, lines (attribute / value / emphasis), <leading> avatar or icon, <trailing> metadata text or badge or a template with element-channel (e.g. a status pill with a tooltip), group-by, selection and count channels, excluding rows from the selection with selectable, search, a list in a collapsible <side-rail>, header commands, row-commands / row-channel / row-actions, files dropped on the list or an entry (<drops> with <file-drop>), row-css-class, and a <context-menu> around the list.
+description: Read before showing a selectable list of objects in a .view.xml in the style of a contact or message list - <data-list> (DataListElement, client TLDataList, design system tl-list) with rows, inputs (also as further arguments of the functions of an entry, to switch what the entries show), observed-types, lines (attribute / value / emphasis), <leading> avatar or icon, <trailing> metadata text or badge or a template with element-channel (e.g. a status pill with a tooltip), group-by, selection and count channels, excluding rows from the selection with selectable, search, a list in a collapsible <side-rail>, header commands, row-commands / row-channel / row-actions, files dropped on the list or an entry (<drops> with <file-drop>), row-css-class, and a <context-menu> around the list.
 order: 62
 ---
 
@@ -13,7 +13,8 @@ a master-detail picker of moderate size. It renders all of its entries - for lar
 use a [table](doc:view-layer/tables), which loads its rows as they scroll into view.
 
 The demo application shows it under *List* (`demo/data-list-demo.view.xml` of
-`com.top_logic.demo.react`).
+`com.top_logic.demo.react`), and under *Status list* (`demo/data-list-status-demo.view.xml`) with a
+switch changing what the entries show.
 
 ```xml
 <channels>
@@ -57,7 +58,7 @@ The demo application shows it under *List* (`demo/data-list-demo.view.xml` of
   changed or deleted object of one of these types runs `rows` again, as does a new value of an
   input channel. An expression reading objects of other types - the tickets counted for a contact -
   names those types too, so that a change there updates the entry.
-- `row-css-class` is a function of one row computing additional CSS classes for the entry
+- `row-css-class` is a function of the row computing additional CSS classes for the entry
   (`tl-list__item`) - the hook for a state the application styles itself (a done step, a running
   job). `css-class` is the class of the list itself, as on every element.
 
@@ -78,6 +79,35 @@ The demo application shows it under *List* (`demo/data-list-demo.view.xml` of
   status. An empty value - and `0` as badge - shows nothing. A number is written in the number
   format of the user. This short form shows a value; for more, the slot takes a template, see
   below.
+
+### Functions of an entry and the inputs of the list
+
+Every function of an entry - `value` of `<line>` and `<trailing>`, `name` and `image` of
+`<leading>`, `group-by`, `row-css-class` and `selectable` - takes the row object, followed by the
+values of the `<inputs>` in the order `rows` takes them. So one list shows the same objects
+differently, depending on a channel of the view:
+
+```xml
+<data-list selection="selected">
+	<inputs>
+		<input channel="items"/>
+		<input channel="mode"/>
+	</inputs>
+	<rows>items -> mode -> $items</rows>
+	<lines>
+		<line attribute="name"/>
+		<line value="row -> items -> mode -> $mode == 'due' ? $row.get(`my.module:Task#due`) : $row.get(`my.module:Task#received`)"/>
+	</lines>
+</data-list>
+```
+
+- A function may take fewer parameters than there are arguments: `row -> …` sees the row alone,
+  `row -> items -> …` also the first input.
+- A new value of an input computes the entries again, also where `rows` yields the same objects. The
+  selection and the scroll position stay, and the search finds the new texts.
+- A deleted object on an input is `null` for the functions and for `rows`.
+- The [template](#a-template-after-the-lines) after the lines is no function: it reads the channels of the view itself. The
+  `<row-commands>` name the channels they read in their own `inputs`.
 
 ### A template after the lines
 
@@ -128,7 +158,7 @@ A change of the row object recomputes the text, its color and the tooltip togeth
 
 ## Groups, search, a collapsible list
 
-- `group-by` is a function of one row computing the heading of its group. The groups stand in the
+- `group-by` is a function of the row computing the heading of its group. The groups stand in the
   order of their first row, so `rows` sorted by the same key gives sorted groups. Without it the
   list is flat.
 - `search` (default on) shows a search field filtering the entries by the text of their lines, in
@@ -158,8 +188,8 @@ A change of the row object recomputes the text, its color and the tooltip togeth
 - `selection` is a two-way channel holding the selected object: a click on an entry writes it, a
   value written from elsewhere is shown as selected. `count` is a channel receiving the number of
   entries whenever they change.
-- `selectable` excludes single entries from the selection: a function of the row, which takes the
-  values of the `<inputs>` as further arguments, in the order `rows` takes them:
+- `selectable` excludes single entries from the selection: a function of the row and the
+  [inputs of the list](#functions-of-an-entry-and-the-inputs-of-the-list):
   ``selectable="row -> $row.get(`demo.tickets:Ticket#status`) != `demo.tickets:TicketStatus#closed`"``,
   or `row -> project -> …` with an input. It follows the rules of
   [rows that cannot be selected](doc:view-layer/tables#rows-that-cannot-be-selected-selectable). The

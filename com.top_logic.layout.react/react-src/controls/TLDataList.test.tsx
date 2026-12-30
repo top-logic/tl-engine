@@ -210,6 +210,27 @@ describe('the search', () => {
     type(input, 'zzz');
     expect(list().querySelector('.tl-list__message')!.textContent).toBe('No matching entries.');
   });
+
+  it('follows new texts and groups of the same rows, and keeps the selection and the scrolled body', async () => {
+    await mountList({ search: true, selectedId: 'r3' });
+    const input = list().querySelector<HTMLInputElement>('.tl-list__search input')!;
+    const body = list().querySelector('.tl-list__body')!;
+    body.scrollTop = 40;
+    type(input, '555');
+    expect(mains()).toEqual([]);
+
+    const phone = (id: string, name: string, text: string) => ({ id, group: 'Phone', lines: [{ text: name }, { text }] });
+    act(() => updates.get(LIST_ID)!({
+      rows: [phone('r1', 'Anna', '555-1'), phone('r2', 'Arne', '777-2'), phone('r3', 'Berta', '555-3')],
+    }));
+
+    expect(mains().map((b) => b.title)).toEqual(['Anna', 'Berta']);
+    expect([...list().querySelectorAll('.tl-list__subheader')].map((h) => h.textContent)).toEqual(['Phone']);
+    expect(mains()[1].getAttribute('aria-current')).toBe('true');
+    expect(list().querySelector('.tl-list__body')).toBe(body);
+    expect(body.scrollTop).toBe(40);
+    expect(sent).toEqual([]);
+  });
 });
 
 describe('the commands of the list', () => {

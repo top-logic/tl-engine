@@ -7,7 +7,13 @@
 	channel named by element-channel.
 	
 	A click on the pill selects the entry like a click on its lines; the search filters the entries
-	by their lines (name and key), not by the status.
+	by their lines (name and category or key), not by the status.
+	
+	The switch "Group by category" above the list is an input of the list, which its functions get
+	after the row: while it is off, the tickets are grouped by their status and the second line shows
+	the category; while it is on, they are grouped by their category and the second line shows the
+	key. The rows are the same in both modes, so the selected ticket stays selected. The search finds
+	what the lines show at the moment: "bug" while the switch is off, "dark-mode" while it is on.
 	
 	Beside the list, the selected ticket: the same pill on its own, and a form to edit the ticket.
 	Changing the status there - or in the generic instance editor - recolours the pill in the list
@@ -20,6 +26,9 @@
 		<channel name="ticket"
 			type="demo.tickets:Ticket"
 		/>
+		<channel name="byCategory"
+			init="false"
+		/>
 	</channels>
 
 	<panel>
@@ -27,6 +36,22 @@
 			<en>Status list</en>
 			<de>Statusliste</de>
 		</title>
+		<inset>
+			<fields>
+				<value-input
+					type="tl.core:Boolean"
+					value="byCategory"
+				>
+					<label>
+						<en>Group by category</en>
+						<de>Nach Kategorie gruppieren</de>
+					</label>
+					<input-control class="com.top_logic.layout.view.form.BooleanControlProvider"
+						display="switch"
+					/>
+				</value-input>
+			</fields>
+		</inset>
 		<stack
 			css-class="tlDemoMasterDetail"
 			direction="row"
@@ -43,16 +68,23 @@
 						<en>Tickets</en>
 						<de>Tickets</de>
 					</title>
-					<rows><![CDATA[all(`demo.tickets:Ticket`)
+					<inputs>
+						<input channel="byCategory"/>
+					</inputs>
+					<rows><![CDATA[byCategory -> all(`demo.tickets:Ticket`)
 	.sort(comparator(t -> {
 		name = $t.get(`demo.tickets:Ticket#name`);
 		if(isEmpty($name), '', $name.toLowerCase())
 	}))]]></rows>
+					<group-by><![CDATA[t -> byCategory -> if($byCategory == true, {
+	category = $t.get(`demo.tickets:Ticket#category`);
+	if(isEmpty($category), #('Without category'@en, 'Ohne Kategorie'@de), $category)
+}, $t.get(`demo.tickets:Ticket#status`))]]></group-by>
 					<lines>
 						<line attribute="name"/>
 						<line
-							attribute="key"
 							emphasis="secondary"
+							value="t -> byCategory -> if($byCategory == true, $t.get(`demo.tickets:Ticket#key`), $t.get(`demo.tickets:Ticket#category`))"
 						/>
 					</lines>
 					<trailing element-channel="entry">
@@ -117,6 +149,7 @@
 					<form input="ticket">
 						<field attribute="name"/>
 						<field attribute="key"/>
+						<field attribute="category"/>
 						<field attribute="status"/>
 					</form>
 				</stack>

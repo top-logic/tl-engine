@@ -31,8 +31,8 @@ Heute, zurück, vor als Part `Button`, der Titel `tl-calendar__title` und die An
 Die Toolbar hat keine eigene Tastenbelegung: jeder Knopf liegt in der Tab-Reihenfolge, in der Reihenfolge
 des Dokuments; der Überlauf-Trigger ist der letzte (oder erste) Knopf. Das Überlauf-Menü
 folgt `menu.contract.md`. Sperrt oder entfernt sich der fokussierte Befehl selbst, nimmt die Toolbar den Fokus
-(`tabindex="-1"`, nur solange sie ihn hat), nie ein Nachbar: `Tab` geht dort weiter. Wer den Fokus sonst
-bewegt, hat Vorrang.
+(`tabindex="-1"`, bis neben die Knöpfe gedrückt wird, ohne dass sie ihn hat), nie ein Nachbar: `Tab` geht
+dort weiter, und ein Dialog gibt ihn ihr zurück. Wer den Fokus sonst bewegt, hat Vorrang.
 
 | Taste | Wirkung |
 |---|---|

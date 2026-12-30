@@ -563,6 +563,34 @@ describe('the focus when the detail opens', () => {
     elsewhere.remove();
   });
 
+  it('returns to the menu a command was started from after its question, not to the link back', async () => {
+    mountList();
+    act(() => document.querySelector<HTMLElement>('.test-grid')!.focus());
+    act(() => sse.deliver(DETAIL_ID, shown({
+      controlId: 'commands',
+      module: 'TLToolbar',
+      state: { groups: [{ name: 'More', display: 'menu', items: [button('copy', 'Copy'), button('delete', 'Delete')] }] },
+    })));
+    expect(document.activeElement).toBe(link());
+    const trigger = document.querySelector<HTMLElement>('.tl-adaptive-detail__commands [aria-haspopup]')!;
+
+    act(() => {
+      trigger.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+      trigger.click();
+    });
+    act(() => document.getElementById('delete')!.click());
+    const element = document.createElement('div');
+    element.setAttribute(MOUNT_ATTRIBUTE, 'question');
+    document.body.appendChild(element);
+    act(() => mount('question', 'AdaptiveTestQuestion', {}, 'w', '/ctx'));
+    expect(element.contains(document.activeElement)).toBe(true);
+    act(() => unmount('question'));
+    element.remove();
+    await act(settle);
+
+    expect(document.activeElement).toBe(trigger);
+  });
+
   it('is not on a command of another page that opens with its detail in place of this one', () => {
     // React keeps the elements of a page for the same components of the page shown instead.
     const page = (id: string, command: string) => ({

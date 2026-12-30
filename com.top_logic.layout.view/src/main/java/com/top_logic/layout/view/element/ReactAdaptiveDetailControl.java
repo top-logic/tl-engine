@@ -102,9 +102,8 @@ import com.top_logic.layout.view.channel.ViewChannel.ChannelListener;
  *
  * <p>
  * While this control is not displayed - its page is covered by another one -, a change of the display
- * class only marks the presentation as outdated: the channels of the page observe no deletion then, so
- * a selected object may be gone. The other presentation is built when the control is displayed again,
- * after its channels have dropped what was deleted.
+ * class only marks the presentation as outdated. The other presentation is built when the control is
+ * displayed again, for what is selected then: a channel answers no object that was deleted meanwhile.
  * </p>
  *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>

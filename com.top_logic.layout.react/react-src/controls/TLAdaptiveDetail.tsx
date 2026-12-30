@@ -1,6 +1,7 @@
 import { React, useTLState, useTLCommand, useI18N, TLChild, rootClassName, ThemeIcon, ICON_PREVIOUS, FillGate, stateAttr, focusIfLost, isEditorTarget } from 'tl-react-bridge';
 import type { TLCellProps } from 'tl-react-bridge';
 import { buttonClassName } from './button/buttonClassName';
+import { focusPressedInBar } from './barFocus';
 import { DrawerFocusFallbackContext } from './TLDrawer';
 
 const { createContext, useCallback, useContext, useEffect, useRef } = React;
@@ -177,7 +178,11 @@ const TLAdaptiveDetail: React.FC<TLCellProps> = ({ controlId }) => {
               <ThemeIcon encoded={ICON_PREVIOUS} className="tl-button__icon tl-icon-sm" />
               <span className="tl-button__label">{previous.label}</span>
             </button>
-            {!!toolbar && <div className="tl-adaptive-detail__commands"><TLChild control={toolbar} /></div>}
+            {!!toolbar && (
+              <div className="tl-adaptive-detail__commands" onMouseDown={focusPressedInBar}>
+                <TLChild control={toolbar} />
+              </div>
+            )}
           </div>
         )}
         <div ref={contentRef} className="tl-adaptive-detail__content tl-region">

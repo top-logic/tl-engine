@@ -4,6 +4,8 @@ import {
 } from 'tl-react-bridge';
 import type { TLCellProps, Surface } from 'tl-react-bridge';
 
+import { focusPressedInBar } from './barFocus';
+
 const { createContext, useCallback, useContext, useRef } = React;
 
 /** What a drawer is for the components inside: a surface floating above the page, with the insets of a page. */
@@ -31,8 +33,8 @@ export const DrawerPlacementContext = createContext<DrawerPlacement | null>(null
 
 /**
  * The element that gets the focus when the drawer rendered inside closes and what had the focus
- * before it opened is gone, given by a control that knows what the drawer lies over; {@code null}
- * for none.
+ * before it opened is gone, or did not open it: the page was shown with the drawer open. Given by a
+ * control that knows what the drawer lies over; {@code null} for none.
  */
 export const DrawerFocusFallbackContext = createContext<(() => HTMLElement | null) | null>(null);
 
@@ -95,13 +97,25 @@ const TLDrawer: React.FC<TLCellProps> = ({ controlId }) => {
     },
   });
 
+  // A page shown with the drawer open: what had the focus then - the entry of the navigation leading to
+  // the page - is not where the drawer came from.
+  const isShownOpenRef = useRef(open);
+
   // Opening hands the keyboard to the drawer, closing gives it back to wherever it came from (typically
   // the list the drawer details). Without a trap unless modal: what lies underneath stays reachable.
   // Without scrolling: the drawer is still parked outside the clipped box of its area while it slides in.
   // Not on a command of the header: the Enter that opened the drawer must not be one key away from
   // deleting the shown object.
-  useFocusTrap(open, rootRef, drawer => firstFocusable(drawer, false, actionsRef.current),
-    { trap: modal, preventScroll: true, fallback: focusFallback ?? undefined });
+  useFocusTrap(open, rootRef, drawer => firstFocusable(drawer, false, actionsRef.current), {
+    trap: modal,
+    preventScroll: true,
+    restoreTo: () => {
+      const isShownOpen = isShownOpenRef.current;
+      isShownOpenRef.current = false;
+      return isShownOpen ? focusFallback?.() ?? null : null;
+    },
+    fallback: focusFallback ?? undefined,
+  });
 
   const side = position === 'left' ? 'start' : position === 'bottom' ? 'bottom' : 'end';
   const className = [
@@ -145,7 +159,11 @@ const TLDrawer: React.FC<TLCellProps> = ({ controlId }) => {
       {(title !== null || !!toolbar) && (
         <div className="tl-titlebar">
           {title !== null && <h2 className="tl-titlebar__title tl-type-heading-sm" id={titleId}>{title}</h2>}
-          {!!toolbar && <div ref={actionsRef} className="tl-titlebar__actions"><TLChild control={toolbar} /></div>}
+          {!!toolbar && (
+            <div ref={actionsRef} className="tl-titlebar__actions" onMouseDown={focusPressedInBar}>
+              <TLChild control={toolbar} />
+            </div>
+          )}
           <Button
             label={i18n['js.drawer.close']}
             image={ICON_CLOSE}

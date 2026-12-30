@@ -6,6 +6,7 @@
 package test.com.top_logic.layout.react.control.table;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -109,6 +110,11 @@ public class TestTableSelectionState extends TestCase {
 
 	private TestTable _table;
 
+	/** The rows of the table. */
+	private List<String> _elements;
+
+	private ListRowSource<String> _rows;
+
 	/** Whether the selection listener refuses the next change. */
 	private boolean _veto;
 
@@ -122,16 +128,16 @@ public class TestTableSelectionState extends TestCase {
 	protected void setUp() throws Exception {
 		super.setUp();
 
-		List<String> elements = new ArrayList<>();
+		_elements = new ArrayList<>();
 		for (int n = 0; n < ROW_COUNT; n++) {
-			elements.add(name(n));
+			_elements.add(name(n));
 		}
 		ReactContext context = new DefaultReactContext("", "test", new SSEUpdateQueue(),
 			new ReactWindowRegistry("test"));
-		ListRowSource<String> rows = new ListRowSource<>(elements, columns());
+		_rows = new ListRowSource<>(_elements, columns());
 		TableViewState state = DefaultTableView.initialState(columns(), SortSpec.NONE, List.of());
 		state.setSelection(Selection.none(SelectionMode.MULTI));
-		_table = new TestTable(context, new DefaultTableView<>(columns(), rows, state));
+		_table = new TestTable(context, new DefaultTableView<>(columns(), _rows, state));
 		_byUser = new ArrayList<>();
 		_table.addSelectionListener(selectedKeys -> {
 			_byUser.add(Boolean.valueOf(_table.isUserSelectionChange()));
@@ -161,6 +167,143 @@ public class TestTableSelectionState extends TestCase {
 		_table.executeClientCommand(TableViewControl.CMD_MOVE_SELECTION,
 			Map.of(MoveSelectionArguments.DIRECTION, "down"));
 		assertSelectedRows(4);
+	}
+
+	/**
+	 * Tests that the arrow keys continue at the place a deleted row has left: down at the row that
+	 * moved up into it, up at the row before.
+	 */
+	public void testArrowsContinueWhereTheRowWasDeleted() {
+		click(3, false, false);
+		delete(3);
+		assertEquals("No row is marked as the one the user is at.", Integer.valueOf(-1),
+			_table.clientState(CURSOR_INDEX));
+		move("down");
+		assertSelected(4);
+
+		click(3, false, false);
+		assertSelected(4);
+		delete(4);
+		move("up");
+		assertSelected(2);
+	}
+
+	/**
+	 * Tests that a row deleted at an end of the table is continued from at that end.
+	 */
+	public void testArrowsAfterDeletingTheFirstAndTheLastRow() {
+		click(0, false, false);
+		delete(0);
+		move("down");
+		assertSelected(1);
+
+		move("end");
+		assertSelected(ROW_COUNT - 1);
+		delete(ROW_COUNT - 1);
+		move("down");
+		assertSelected(ROW_COUNT - 2);
+		delete(ROW_COUNT - 2);
+		move("up");
+		assertSelected(ROW_COUNT - 3);
+	}
+
+	/**
+	 * Tests that the place of a deleted row follows its neighbours while other rows come and go, also
+	 * when the row before and the rows behind it are deleted with it.
+	 */
+	public void testPlaceOfDeletedRowFollowsItsNeighbours() {
+		click(5, false, false);
+		delete(0, 4, 5, 6);
+		delete(1, 7);
+		_table.refreshData();
+		move("down");
+		assertSelected(8);
+
+		click(3, false, false);
+		assertSelected(9);
+		delete(9);
+		move("up");
+		assertSelected(8);
+	}
+
+	/**
+	 * Tests that the cursor stays on its row when a row above it is deleted.
+	 */
+	public void testCursorFollowsItsRow() {
+		click(5, false, false);
+		delete(2);
+
+		assertSelected(5);
+		assertEquals(Integer.valueOf(4), _table.clientState(CURSOR_INDEX));
+		move("down");
+		assertSelected(6);
+	}
+
+	/**
+	 * Tests that the cursor is on the row the user has moved to when the selection refreshes the table.
+	 */
+	public void testCursorWhenTheSelectionRefreshesTheTable() {
+		click(3, false, false);
+		_table.addSelectionListener(selectedKeys -> _table.refreshData());
+
+		move("down");
+		assertEquals(Integer.valueOf(4), _table.clientState(CURSOR_INDEX));
+		move("down");
+		assertSelected(5);
+	}
+
+	/**
+	 * Tests that a range started after a deletion starts at the row the arrow key leads to.
+	 */
+	public void testRangeAfterDeletion() {
+		click(3, false, false);
+		delete(3);
+		extend("down");
+		assertSelected(4);
+		extend("down");
+		assertSelected(4, 5);
+	}
+
+	/**
+	 * Tests that a refused step from the place of a deleted row leaves the place as it is.
+	 */
+	public void testRefusedStepAfterDeletion() {
+		click(3, false, false);
+		delete(3);
+		_veto = true;
+		move("down");
+		assertSelected();
+		_veto = false;
+		move("down");
+		assertSelected(4);
+	}
+
+	/** Deletes the rows with the given original positions, as a command clearing the selection does. */
+	private void delete(int... rows) {
+		for (int row : rows) {
+			_elements.remove(name(row));
+		}
+		_rows.setElements(new ArrayList<>(_elements));
+		_table.refreshData();
+	}
+
+	private void move(String direction) {
+		_table.executeClientCommand(TableViewControl.CMD_MOVE_SELECTION,
+			Map.of(MoveSelectionArguments.DIRECTION, direction));
+	}
+
+	private void extend(String direction) {
+		_table.executeClientCommand(TableViewControl.CMD_MOVE_SELECTION,
+			Map.of(MoveSelectionArguments.DIRECTION, direction, MoveSelectionArguments.EXTEND, Boolean.TRUE));
+	}
+
+	/** Checks that exactly the rows with the given original positions are selected. */
+	private void assertSelected(int... rows) {
+		Set<Object> expected = new HashSet<>();
+		for (int row : rows) {
+			expected.add(name(row));
+		}
+		assertEquals(expected, new HashSet<>(_table.getSelectedKeys()));
 	}
 
 	/**

@@ -3,6 +3,7 @@ import type { FileDropPlace, TLCellProps, TLDropZone } from 'tl-react-bridge';
 import { DropHint, DROP_MARKER_STATE, NO_DRAG_IMAGE, useFileDrop } from 'tl-react-bridge';
 import { isContextMenuKey, useMenuTarget, REPORTS_CONTEXT_MENU, MENU_TARGET_STATE } from 'tl-react-bridge';
 import type { HintAnchor, DropVerdict } from 'tl-react-bridge';
+import { useTreeCursor } from './treeCursor';
 
 interface NodeState {
   id: string;
@@ -131,13 +132,8 @@ const TLTreeView: React.FC<TLCellProps> = ({ controlId }) => {
   const [draggedNode, setDraggedNode] = React.useState<{ id: string; selection: boolean } | null>(null);
   React.useEffect(() => (draggedNode ? onDragEnd(() => setDraggedNode(null)) : undefined), [draggedNode]);
 
-  // Where the keyboard navigation continues. Without a cursor of its own it continues at the
-  // selected node, so that the keys take up a selection made elsewhere (a click on another view
-  // writing the tree's selection channel).
-  const cursorIndex = React.useMemo(() => {
-    const index = cursorNodeId == null ? -1 : nodes.findIndex((n) => n.id === cursorNodeId);
-    return index >= 0 ? index : nodes.findIndex((n) => n.selected);
-  }, [nodes, cursorNodeId]);
+  // Where the keyboard navigation continues.
+  const { index: cursorIndex, gap: cursorGap } = useTreeCursor(nodes, cursorNodeId);
 
   // Scroll the selected node into view when the selection changes (e.g. set externally by the
   // "select view" picker). block:'nearest' scrolls minimally, so it is a no-op when the node is
@@ -458,11 +454,11 @@ const TLTreeView: React.FC<TLCellProps> = ({ controlId }) => {
     switch (e.key) {
       case 'ArrowDown':
         e.preventDefault();
-        newIndex = Math.min(cursorIndex + 1, nodes.length - 1);
+        newIndex = Math.min(cursorGap >= 0 ? cursorGap : cursorIndex + 1, nodes.length - 1);
         break;
       case 'ArrowUp':
         e.preventDefault();
-        newIndex = Math.max(cursorIndex - 1, 0);
+        newIndex = Math.max((cursorGap >= 0 ? cursorGap : cursorIndex) - 1, 0);
         break;
       case 'ArrowRight':
         e.preventDefault();
@@ -524,7 +520,7 @@ const TLTreeView: React.FC<TLCellProps> = ({ controlId }) => {
     if (newIndex !== cursorIndex) {
       moveCursor(newIndex, e.shiftKey);
     }
-  }, [cursorIndex, cursorNode, nodes, sendCommand, isMulti, handleActivate, moveCursor]);
+  }, [cursorIndex, cursorGap, cursorNode, nodes, sendCommand, isMulti, handleActivate, moveCursor]);
 
   // The marker the server's verdict names, at the node it names; a refusal at the hovered node.
   const dropWord = (node: NodeState) => {

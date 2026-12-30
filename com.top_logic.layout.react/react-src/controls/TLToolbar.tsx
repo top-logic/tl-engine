@@ -196,15 +196,21 @@ function useKeepFocus(controlId: string, rootRef: React.RefObject<HTMLDivElement
   const onBlur = useCallback((e: React.FocusEvent) => {
     const root = rootRef.current;
     if (!root || document.activeElement === e.target) return;
-    if (e.target === root) {
-      // A press beside the commands does not focus the toolbar.
-      root.removeAttribute('tabindex');
-    } else if (e.target === focusedRef.current?.element && isOperable(focusedRef.current.element) && !isBehindTrap(root)) {
+    if (e.target === focusedRef.current?.element && isOperable(focusedRef.current.element) && !isBehindTrap(root)) {
       focusedRef.current = null;
     }
   }, [rootRef]);
 
-  return { onFocus, onBlur };
+  // Once the focus has gone on, a press beside the commands does not focus the toolbar. Until then it stays
+  // focusable, so that a dialog can give the focus back to it.
+  const onMouseDown = useCallback((e: React.MouseEvent) => {
+    const root = rootRef.current;
+    if (root?.contains(e.target as Node) && document.activeElement !== root) {
+      root.removeAttribute('tabindex');
+    }
+  }, [rootRef]);
+
+  return { onFocus, onBlur, onMouseDown };
 }
 
 /** Whether the element is on the page and not disabled. */

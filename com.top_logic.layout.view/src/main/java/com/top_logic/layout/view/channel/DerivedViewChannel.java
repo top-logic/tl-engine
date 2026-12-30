@@ -30,6 +30,12 @@ import com.top_logic.model.listen.ModelScope;
  * </p>
  *
  * <p>
+ * While the channel is detached, its value may be outdated, but it holds no object that is deleted: what
+ * is built from {@link #get()} is never built for an object that is gone. Attaching recomputes the value
+ * and announces the change.
+ * </p>
+ *
+ * <p>
  * By default, a derived channel is read-only: it is not {@link #isWritable() writable}, and calling
  * {@link #set(Object)} throws {@link UnsupportedOperationException}. When bound with a reverse function via
  * {@link #bind(List, Function, Function)}, the channel becomes bidirectional: setting a value
@@ -57,6 +63,8 @@ public class DerivedViewChannel implements ObservingChannel {
 	private final TLClass _valueType;
 
 	private Object _value;
+
+	private boolean _attached;
 
 	private final ChannelListeners _listeners = new ChannelListeners(this);
 
@@ -188,6 +196,7 @@ public class DerivedViewChannel implements ObservingChannel {
 	 */
 	@Override
 	public void release() {
+		_attached = false;
 		if (_binding != null) {
 			_binding.release();
 		}
@@ -198,6 +207,7 @@ public class DerivedViewChannel implements ObservingChannel {
 	 */
 	@Override
 	public void attach(ModelScope scope) {
+		_attached = true;
 		_binding.attach(scope);
 		recompute();
 	}
@@ -207,12 +217,16 @@ public class DerivedViewChannel implements ObservingChannel {
 	 */
 	@Override
 	public void detach() {
+		_attached = false;
 		_binding.detach();
 	}
 
+	/**
+	 * The computed value, without its deleted objects while this channel is detached.
+	 */
 	@Override
 	public Object get() {
-		return _value;
+		return _attached ? _value : DeletedObjects.withoutDeleted(_value);
 	}
 
 	/**

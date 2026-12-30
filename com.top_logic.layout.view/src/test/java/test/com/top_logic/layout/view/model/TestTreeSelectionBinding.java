@@ -550,6 +550,8 @@ public class TestTreeSelectionBinding extends TestCase {
 		bind(false, recordingLocator(lookedFor));
 		_selectionModel.setSelected(node(item), true);
 		assertEquals(item, _channel.get());
+		// Displayed, but not told of the deletion yet.
+		_channel.attach(null);
 
 		item.markDeleted();
 		removeChild(node(A), item);

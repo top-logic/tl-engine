@@ -154,14 +154,35 @@ describe('the focus of a command of the toolbar', () => {
     expect(document.activeElement).toBe(byId(TOOLBAR_ID));
   });
 
-  it('leaves the toolbar unfocusable by a press beside the commands once the focus has gone on', async () => {
+  it('returns to the toolbar when a dialog opened over it closes', async () => {
+    mountFocused(button('save'), button('delete'));
+    update(TOOLBAR_ID, { groups: groups(button('edit')) });
+    await settle();
+    expect(document.activeElement).toBe(byId(TOOLBAR_ID));
+
+    update(ROOT_ID, { question: true });
+    await settle();
+    expect(document.activeElement).toBe(document.querySelector('.test-question'));
+
+    update(ROOT_ID, { question: false });
+    await settle();
+    expect(document.activeElement).toBe(byId(TOOLBAR_ID));
+  });
+
+  it('is not moved to the toolbar by a press beside the commands once the focus has gone on', async () => {
     mountFocused(button('detach'), button('delete'));
     expect(byId(TOOLBAR_ID).hasAttribute('tabindex')).toBe(false);
     update('detach', { disabled: true });
     await settle();
+    const press = () => act(() => {
+      byId(TOOLBAR_ID).dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+    });
+    press();
+    expect(document.activeElement).toBe(byId(TOOLBAR_ID));
     expect(byId(TOOLBAR_ID).getAttribute('tabindex')).toBe('-1');
 
     focus(byId('delete'));
+    press();
 
     expect(byId(TOOLBAR_ID).hasAttribute('tabindex')).toBe(false);
   });

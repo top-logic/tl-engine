@@ -92,6 +92,22 @@ function toolbar(state: Record<string, unknown> = {}): Record<string, unknown> {
   };
 }
 
+/** A toolbar whose commands are in a menu. */
+function menuToolbar(): Record<string, unknown> {
+  return {
+    controlId: 'commands',
+    module: 'TLToolbar',
+    state: { groups: [{ name: 'More', display: 'menu', items: [command('delete'), command('copy')] }] },
+  };
+}
+
+/** Presses the mouse button on the element; the trigger of a menu prevents that the press focuses it. */
+function pressDown(element: HTMLElement): void {
+  act(() => {
+    element.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+  });
+}
+
 /** How often the Escape of the frame around the drawer closed that frame. */
 let frameClosed = 0;
 
@@ -133,8 +149,8 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-/** Mounts a container-anchored drawer into a host, closed. */
-function mountDrawer(modal: boolean, host = 'TestHost'): void {
+/** Mounts a container-anchored drawer into a host, closed unless the given state says otherwise. */
+function mountDrawer(modal: boolean, host = 'TestHost', state: Record<string, unknown> = {}): void {
   sent = [];
   clicked = [];
   vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => {
@@ -151,7 +167,7 @@ function mountDrawer(modal: boolean, host = 'TestHost'): void {
     module: 'TLDrawer',
     state: {
       open: false, position: 'left', size: 'narrow', anchor: 'container', modal,
-      child: { controlId: 'content', module: 'TestContent', state: {} },
+      child: { controlId: 'content', module: 'TestContent', state: {} }, ...state,
     },
   };
   const element = document.createElement('div');
@@ -384,6 +400,72 @@ describe('the commands in the header of a drawer', () => {
     row.remove();
     update({ open: false, toolbar: null });
     expect(document.activeElement).toBe(document.querySelector('.list'));
+  });
+
+  it('give the focus to the list when the page was shown with the drawer open', () => {
+    const navigation = document.body.appendChild(document.createElement('button'));
+    navigation.focus();
+    mountDrawer(false, 'TestListHost', { open: true, title: 'Ticket' });
+    expect(aside().contains(document.activeElement)).toBe(true);
+
+    update({ open: false });
+    expect(document.activeElement).toBe(document.querySelector('.list'));
+
+    act(() => opener().focus());
+    update({ open: true });
+    update({ open: false });
+    expect(document.activeElement).toBe(opener());
+  });
+
+  it.each([
+    ['first', true],
+    ['last', false],
+  ])('give the focus back to the list when the question about unsaved changes closes %s', async (_name, isQuestionFirst) => {
+    // jsdom focuses inert elements, a browser does not.
+    const focusElement = HTMLElement.prototype.focus;
+    vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(function (this: HTMLElement, options) {
+      if (!this.closest('[inert]')) focusElement.call(this, options);
+    });
+    const element = document.createElement('div');
+    element.setAttribute(MOUNT_ATTRIBUTE, 'question');
+    const ask = () => act(() => mount('question', 'TestQuestion', {}, 'w', '/ctx'));
+    const answer = () => act(() => unmount('question'));
+    mountDrawer(false, 'TestListHost');
+    document.body.appendChild(element);
+    opener().focus();
+    update({ open: true, title: 'Ticket' });
+    const close = titlebar().lastElementChild as HTMLElement;
+    act(() => close.focus());
+    ask();
+    answer();
+    await settle();
+    expect(document.activeElement).toBe(close);
+
+    element.setAttribute(MOUNT_ATTRIBUTE, 'question');
+    ask();
+    if (isQuestionFirst) {
+      answer();
+      update({ open: false });
+    } else {
+      update({ open: false });
+      answer();
+    }
+    await settle();
+    expect(document.activeElement).toBe(opener());
+  });
+
+  it('take the focus on a press from the close button, which only has it since the drawer opened', () => {
+    mountDrawer(false);
+    update({ open: true, title: 'Ticket', toolbar: menuToolbar() });
+    const trigger = titlebar().querySelector<HTMLElement>('.tl-titlebar__actions [aria-haspopup]')!;
+    act(() => (titlebar().lastElementChild as HTMLElement).focus());
+    pressDown(trigger);
+    expect(document.activeElement).toBe(trigger);
+
+    const field = document.querySelector<HTMLElement>('.content-search')!;
+    act(() => field.focus());
+    pressDown(trigger);
+    expect(document.activeElement).toBe(field);
   });
 
   it.each([

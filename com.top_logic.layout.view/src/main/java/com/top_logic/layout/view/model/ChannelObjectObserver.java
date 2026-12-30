@@ -58,8 +58,8 @@ import com.top_logic.model.listen.ObservedObjects;
  * object too and drops it with an ordinary change (see {@link DefaultViewChannel}), which reaches
  * the holder through its channel listener. The model listeners of the channel and of this observer
  * are called in no defined order, so an event may arrive here before the channel had its turn;
- * delivering it would make the holder read the deleted object. A channel nobody attached keeps a
- * deleted object, and the holder keeps its display until that channel delivers its next value.
+ * delivering it would make the holder read the deleted object. A channel nobody attached answers no
+ * deleted object, so the event is delivered and the holder reads what is left.
  * </p>
  *
  * @see RowSourceObserver

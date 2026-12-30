@@ -54,7 +54,8 @@ const ROW_TOLERANCE_PX = 1;
  *        The number of items.
  * @param preferred
  *        The position of the item in the tab order while none was focused, e.g. the selected one;
- *        `-1` for the first. A change of it moves the tab stop to it.
+ *        `-1` for the first. A change of it moves the tab stop to it. When there is none any more, the
+ *        tab stop keeps its position: after the selected item is deleted, it is the one that moved up.
  * @param options
  *        See {@link RovingFocusOptions}.
  */
@@ -70,11 +71,13 @@ export function useRovingFocus(
 
   React.useEffect(() => {
     // The preferred item (a new selection) becomes the tab stop.
-    setFocused(-1);
+    if (preferred >= 0) {
+      setFocused(-1);
+    }
   }, [preferred]);
 
-  const tabStop = focused >= 0 && focused < count
-    ? focused
+  const tabStop = focused >= 0 && count > 0
+    ? Math.min(focused, count - 1)
     : (preferred >= 0 && preferred < count ? preferred : 0);
 
   const items = React.useCallback((): HTMLElement[] => {

@@ -44,6 +44,7 @@ import com.top_logic.layout.react.control.button.ReactButtonControl;
 import com.top_logic.layout.react.control.common.ReactTextControl;
 import com.top_logic.layout.react.control.layout.ReactPanelControl;
 import com.top_logic.layout.react.control.layout.ReactSplitPanelControl;
+import com.top_logic.layout.react.control.layout.ReactSplitPanelControl.ChildConstraint;
 import com.top_logic.layout.react.control.layout.ReactToolbarControl;
 import com.top_logic.layout.react.control.overlay.ReactDialogManagerControl;
 import com.top_logic.layout.react.control.overlay.ReactDrawerControl;
@@ -64,6 +65,7 @@ import com.top_logic.layout.view.channel.ChannelRef;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.channel.DerivedViewChannel;
 import com.top_logic.layout.view.channel.InitializedViewChannel;
+import com.top_logic.layout.view.channel.ObservingChannels;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.command.ChannelCommandModel;
 import com.top_logic.layout.view.command.CommandCliqueService;
@@ -839,6 +841,59 @@ public class TestAdaptiveDetailElement extends BasicTestCase {
 	}
 
 	/**
+	 * Tests that no presentation is built with an object deleted while the page was covered, in a view
+	 * whose content is the element itself: its control learns that it is displayed before the channels
+	 * of the view do.
+	 */
+	public void testNothingIsBuiltWithDeletedObject() throws Exception {
+		for (DetailDisplay display : DetailDisplay.values()) {
+			for (DisplayClass before : DisplayClass.values()) {
+				for (DisplayClass after : DisplayClass.values()) {
+					checkNothingIsBuiltWithDeletedObject(display, before, after);
+				}
+			}
+		}
+	}
+
+	private void checkNothingIsBuiltWithDeletedObject(DetailDisplay display, DisplayClass before,
+			DisplayClass after) throws Exception {
+		String message = display + ", " + before + " to " + after;
+		setDisplayClass(before);
+		DefaultViewChannel selection = new DefaultViewChannel("selection");
+		DerivedViewChannel derived = new DerivedViewChannel("derivedSelection");
+		derived.bind(List.of(selection), values -> values[0]);
+		List<Object> built = new ArrayList<>();
+		UIElement list = context -> new ReactTextControl(context, "List");
+		UIElement detail = context -> {
+			built.add(selection.get());
+			built.add(derived.get());
+			return new ReactTextControl(context, "Detail");
+		};
+		ChildConstraint half = ChildConstraint.percent(50);
+		ReactAdaptiveDetailControl control = new ReactAdaptiveDetailControl(_context,
+			(AdaptiveDetailElement) content(BAR_VIEW), List.of(list), List.of(detail), selection, List.of(), false,
+			null, null, display, 400, half, half);
+		ObservingChannels.observeWhileDisplayed(control, List.of(selection, derived), _context);
+		control.attach();
+		NamedObject object = new NamedObject("Deleted");
+		selection.set(object);
+		control.write(new TagWriter());
+
+		control.detach();
+		object.delete();
+		built.clear();
+		setDisplayClass(after);
+		control.attach();
+		control.write(new TagWriter());
+
+		assertFalse(message, built.contains(object));
+		assertNull(message, selection.get());
+		assertNull(message, derived.get());
+		control.detach();
+		control.cleanupTree();
+	}
+
+	/**
 	 * Tests that an empty set of selected objects shows the list, as no selection does.
 	 */
 	public void testEmptySetIsNoSelection() throws Exception {
@@ -1030,11 +1085,15 @@ public class TestAdaptiveDetailElement extends BasicTestCase {
 	 * The attached control of the {@code <adaptive-detail>} that is the content of the given view.
 	 */
 	private ReactAdaptiveDetailControl display(String viewRef) throws Exception {
-		ViewElement view = new FixtureViews(TestAdaptiveDetailElement.class).getView(viewRef);
-		UIElement content = ((ChildGroup.Elements) view.getChildGroups().get(0)).children().get(0);
-		ReactAdaptiveDetailControl result = (ReactAdaptiveDetailControl) content.createControl(_context);
+		ReactAdaptiveDetailControl result =
+			(ReactAdaptiveDetailControl) content(viewRef).createControl(_context);
 		result.attach();
 		return result;
+	}
+
+	private static UIElement content(String viewRef) throws Exception {
+		ViewElement view = new FixtureViews(TestAdaptiveDetailElement.class).getView(viewRef);
+		return ((ChildGroup.Elements) view.getChildGroups().get(0)).children().get(0);
 	}
 
 	private static List<String> names(ReactAdaptiveDetailControl control) {

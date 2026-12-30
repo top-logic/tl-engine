@@ -26,6 +26,7 @@ import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 
+import com.top_logic.element.meta.form.validation.AttributeInputs.Display;
 import com.top_logic.layout.view.model.AnyChangeObserver;
 import com.top_logic.layout.view.model.ChannelObjectObserver;
 import com.top_logic.tool.execution.ExecutableState;
@@ -2205,6 +2206,33 @@ public class RowSetTableControl extends ReactPanelControl {
 		setTitle(title);
 	}
 
+	/**
+	 * Tells the session that the columns {@link #display(TLObject, TLStructuredTypePart) displaying}
+	 * its rows changed.
+	 */
+	private void displayChanged() {
+		if (isEditing()) {
+			session().inputsChanged();
+		}
+	}
+
+	/**
+	 * How the columns of the table display the given attribute of a row, whether or not the user has
+	 * chosen to show them.
+	 */
+	private Display display(TLObject row, TLStructuredTypePart part) {
+		Display result = Display.NONE;
+		Set<String> absent = _tableControl == null ? Set.of() : _tableControl.getView().absentColumns();
+		for (ColumnSetup setup : _dataSetups) {
+			if (setup.type().part() == null || !setup.name().equals(part.getName()) || absent.contains(setup.name())) {
+				continue;
+			}
+			CellEditing editing = setup.editing();
+			result = result.and(editing != null && editing.canEdit(row) ? Display.EDITABLE : Display.READ_ONLY);
+		}
+		return result;
+	}
+
 	// -- Table Building --
 
 	private void buildContent(List<? extends TLObject> rowObjects, boolean editMode) {
@@ -2323,6 +2351,7 @@ public class RowSetTableControl extends ReactPanelControl {
 			// A notification in progress may still reach the observation of a replaced table.
 			if (_tableControl == shown) {
 				shown.setAbsentColumns(absent);
+				displayChanged();
 			}
 		});
 		_headers = ColumnHeader.observe(setups, () -> {
@@ -2373,6 +2402,7 @@ public class RowSetTableControl extends ReactPanelControl {
 		}
 
 		setChild(_tableControl);
+		displayChanged();
 
 		offerRowsToContextMenu(_tableControl);
 		_tableControl.addSelectionListener(this::handleSelectionChanged);
@@ -4123,6 +4153,11 @@ public class RowSetTableControl extends ReactPanelControl {
 		@Override
 		public void rightsChecked() {
 			RowSetTableControl.this.rightsChecked();
+		}
+
+		@Override
+		public Display display(TLObject row, TLStructuredTypePart part) {
+			return RowSetTableControl.this.display(row, part);
 		}
 
 		@Override

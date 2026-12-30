@@ -212,6 +212,12 @@
 							ordered="true"
 							type="Step"
 						/>
+						<reference name="inspections"
+							composite="true"
+							multiple="true"
+							ordered="true"
+							type="Inspection"
+						/>
 						<reference name="deliverables"
 							composite="true"
 							multiple="true"
@@ -490,6 +496,39 @@
 						<property name="name"
 							mandatory="true"
 							type="tl.core:String"
+						/>
+					</attributes>
+				</class>
+
+				<!-- A type with mandatory attributes of different rights, see TestFormDemandsEnterableValues. -->
+				<class name="Inspection">
+					<annotations>
+						<table name="GenericObject"/>
+					</annotations>
+					<generalizations>
+						<generalization type="tl.model:TLObject"/>
+					</generalizations>
+					<attributes>
+						<property name="name"
+							type="tl.core:String"
+						/>
+						<property name="verdict"
+							mandatory="true"
+							type="tl.core:String"
+						/>
+						<property name="result"
+							mandatory="true"
+							type="tl.core:String"
+						/>
+						<property name="finding"
+							mandatory="true"
+							type="tl.core:String"
+						/>
+						<reference name="checks"
+							composite="true"
+							multiple="true"
+							ordered="true"
+							type="Inspection"
 						/>
 					</attributes>
 				</class>

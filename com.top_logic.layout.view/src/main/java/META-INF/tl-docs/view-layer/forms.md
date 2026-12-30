@@ -909,7 +909,15 @@ The rule counts only errors on display: an error the user cannot see yet leaves 
 
 **A new object shows its create visibility.** While the form displays a new object that is not stored yet - the transient draft of a create dialog (`<create-transient>`) or an edit overlay of it - a field follows the `<create-visibility>` of its attribute instead of its `<visibility>` (hidden, read-only, editable, mandatory; without a create visibility the visibility applies), as in the classic user interface: an attribute that is `read-only` but `<create-visibility value="editable"/>` is entered in the create dialog and read-only once stored. A `<dynamic-visibility>` of the attribute takes precedence over both (`AttributeFieldControl`).
 
-**A form demands only values the user can enter.** The mandatory check of the form (`FormValidationModel`) follows the same visibility as the field (`DynamicVisibility.isMandatory`): a mandatory attribute that is displayed `read-only` or `hidden` on the object does not keep the form from being saved, and an attribute with `<visibility value="mandatory"/>` needs a value although the model does not require one. The check of the model at commit stays: a mandatory attribute displayed read-only must be set otherwise, for example by a [change handler](doc:model/change-handlers), or saving the object is refused with a message naming the attribute.
+**A form demands only values the user can enter.** What decides the mandatory mark of the field decides the mandatory check of the form (`FormValidationModel`). No value is demanded for a mandatory attribute
+
+- that is displayed `read-only` or `hidden` on the object by its visibility (`DynamicVisibility.isMandatory`),
+- that the user has no right to read or to write on the object (`AttributeModeTracker.isInputPermitted`); a value whose right the user gets while the form is edited is demanded from then on,
+- that the view displays read-only only: by a `<field readonly="true"/>`, a column with `readonly="true"` or a `can-update` that refuses the row, or in a table or a part of the form that is not edited. One editable display of the attribute is enough for the value to be demanded.
+
+An attribute that the form does not display at all, but that the user may write, stays demanded. An attribute with `<visibility value="mandatory"/>` needs a value although the model does not require one. The same holds for the rows of a table, with or without a form, and for the dialog of a cell. The check of the model at commit stays in every case: such a mandatory attribute must be set otherwise, for example by a [change handler](doc:model/change-handlers), or saving the object is refused with a message naming the attribute.
+
+A control of its own that displays attributes in a form tells the form so with `FormParticipant.display(...)`, a presentation of edited rows with `RowSetEditor.Presentation.display(...)`.
 
 ### The maximum number of values
 

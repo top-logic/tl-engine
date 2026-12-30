@@ -9,6 +9,7 @@ import java.util.Collection;
 import java.util.List;
 
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.element.meta.form.validation.AttributeInputs;
 import com.top_logic.knowledge.service.AfterCommitAction;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.layout.react.control.form.PendingInput;
@@ -26,7 +27,7 @@ import com.top_logic.util.error.TopLogicException;
  * composition tables, sub-forms, etc.).
  * </p>
  */
-public interface FormParticipant {
+public interface FormParticipant extends AttributeInputs {
 
 	/**
 	 * Whether this participant's content is free of validation errors visible to the user.
@@ -232,6 +233,20 @@ public interface FormParticipant {
 	 */
 	default boolean displays(TLObject object, TLStructuredTypePart part) {
 		return false;
+	}
+
+	/**
+	 * How this participant displays the given attribute of the given object: the form demands no
+	 * value for a mandatory attribute that all its participants display read-only.
+	 *
+	 * <p>
+	 * A participant whose answer changes tells the form, see
+	 * {@link FormControl#inputsChanged(TLObject, TLStructuredTypePart)}.
+	 * </p>
+	 */
+	@Override
+	default Display display(TLObject object, TLStructuredTypePart part) {
+		return Display.NONE;
 	}
 
 	/**

@@ -15,9 +15,12 @@ import test.com.top_logic.TLTestSetup;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
 import com.top_logic.basic.StringID;
+import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.dob.identifier.DefaultObjectKey;
 import com.top_logic.dob.identifier.ObjectKey;
 import com.top_logic.dob.meta.MOClassImpl;
+import com.top_logic.element.meta.form.validation.AttributeInputs;
+import com.top_logic.element.meta.form.validation.AttributeInputs.Display;
 import com.top_logic.element.meta.form.validation.FormValidationModel;
 import com.top_logic.knowledge.service.Revision;
 import com.top_logic.model.TLClass;
@@ -31,6 +34,7 @@ import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.TransientObject;
 import com.top_logic.model.access.IdentityMapping;
 import com.top_logic.model.annotate.DisplayAnnotations;
+import com.top_logic.model.annotate.TLSize;
 import com.top_logic.model.annotate.TLVisibility;
 import com.top_logic.model.annotate.Visibility;
 import com.top_logic.model.annotate.util.AttributeSettings;
@@ -135,6 +139,77 @@ public class TestFormValidationModel extends TestCase {
 
 		model.addOverlay(overlay, base);
 		assertTrue(model.isValid());
+	}
+
+	/**
+	 * Tests that a mandatory attribute demands a value only while the user has the right to enter one,
+	 * and not while all its displays are read-only.
+	 */
+	public void testDemandsOnlyEnterableValues() {
+		TLModelImpl types = new TLModelImpl();
+		TLModule module = TLModelUtil.addModule(types, "test");
+		TLPrimitive string = TLModelUtil.addDatatype(module, module, "String", Kind.STRING, IdentityMapping.INSTANCE);
+		TLClass type = TLModelUtil.addClass(module, "Type");
+		TLStructuredTypePart name = TLModelUtil.addProperty(type, "name", string);
+		name.setMandatory(true);
+		TLSize size = TypedConfiguration.newConfigItem(TLSize.class);
+		size.setLowerBound(2);
+		name.setAnnotation(size);
+		MockTypedObject object = new MockTypedObject(type);
+		boolean[] permitted = { false };
+		int[] asked = { 0 };
+		FormValidationModel model = new FormValidationModel((checked, attribute) -> {
+			assertSame(object, checked);
+			assertSame(name, attribute);
+			asked[0]++;
+			return permitted[0];
+		});
+		List<Boolean> announced = new ArrayList<>();
+		model.addConstraintValidationListener((overlay, attribute, result) -> announced.add(result.isValid()));
+
+		object._name = "initial";
+		model.addOverlay(object, null);
+		model.inputsChanged();
+		assertEquals("A value that is present needs no right.", 0, asked[0]);
+
+		object._name = null;
+		model.onValueChanged(object, name);
+		assertTrue("Without the right, no value is demanded.", model.isValid());
+		object._name = "x";
+		model.onValueChanged(object, name);
+		assertFalse("A value that is present is checked as before.", model.isValid());
+		object._name = null;
+		model.onValueChanged(object, name);
+		assertTrue(model.isValid());
+		permitted[0] = true;
+		model.inputsChanged();
+		assertFalse("With the right, the value is demanded.", model.isValid());
+
+		Display[] displays = { Display.NONE, Display.NONE };
+		AttributeInputs first = (displayed, attribute) -> displays[0];
+		AttributeInputs second = (displayed, attribute) -> displays[1];
+		model.addInputs(first);
+		model.addInputs(second);
+		model.inputsChanged();
+		assertFalse("An attribute without display stays demanded.", model.isValid());
+
+		displays[0] = Display.READ_ONLY;
+		model.inputsChanged(object, name);
+		assertTrue("A read-only display demands no value.", model.isValid());
+
+		displays[1] = Display.EDITABLE;
+		model.inputsChanged(object, name);
+		assertFalse("One editable display is enough.", model.isValid());
+
+		model.removeInputs(second);
+		model.inputsChanged();
+		assertTrue(model.isValid());
+
+		permitted[0] = false;
+		displays[0] = Display.EDITABLE;
+		model.inputsChanged();
+		assertTrue("An editable display does not replace the right.", model.isValid());
+		assertEquals("Only changes are announced.", List.of(false, true, false, true, false, true), announced);
 	}
 
 	/**

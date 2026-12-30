@@ -15,7 +15,6 @@ import java.util.TreeSet;
 
 import com.top_logic.ai.core.security.report.SecurityRoleKind;
 import com.top_logic.ai.core.security.EffectiveToolAccess;
-import com.top_logic.ai.core.security.RoleToolAccess;
 import com.top_logic.ai.classic.security.layout.PolicyDraft.BackgroundChoice;
 import com.top_logic.ai.classic.security.layout.PolicyDraft.BaselineChoice;
 import com.top_logic.ai.classic.security.layout.PolicyDraft.CellState;
@@ -243,28 +242,16 @@ public final class PolicyMatrix {
 
 	/**
 	 * Whether the basic permissions grant the given capability group, as the baseline row shows it.
-	 *
-	 * <p>
-	 * Under {@link BaselineChoice#DEFAULT} that is the shipped default, which no cell of the policy
-	 * says; the row shows it locked.
-	 * </p>
 	 */
 	public boolean baselineCell(String group) {
-		switch (_draft.baselineChoice()) {
-			case DEFAULT:
-				return RoleToolAccess.DEFAULT_BASELINE.contains(group);
-			case NOTHING:
-				return false;
-			default:
-				return _draft.baselineGroups().contains(group);
-		}
+		return _draft.baselineGroups().contains(group);
 	}
 
 	/**
 	 * Grants the given capability group to everybody, or stops doing so.
 	 *
 	 * <p>
-	 * Only while the basic permissions are an own list; the other two states say nothing a cell could
+	 * Only while the basic permissions are an own list; the other state says nothing a cell could
 	 * change.
 	 * </p>
 	 *

@@ -41,8 +41,7 @@ import com.top_logic.ai.core.security.ToolAccessPolicy.ToolPermissions;
  * <li>An explicit deny from <em>any</em> held role rejects the tool outright.</li>
  * <li>Every capability in {@link #IMPLICIT_BASELINE} is granted to every user without being
  * configured.</li>
- * <li>The baseline grants apply to every user - the configured ones, or {@link #DEFAULT_BASELINE}
- * when the policy declares no {@code <all-users>} at all.</li>
+ * <li>The grants of {@code <all-users>} apply to every user.</li>
  * <li>The grants of all held roles are unioned.</li>
  * <li>Anything not reached by the above is denied.</li>
  * </ol>
@@ -143,62 +142,6 @@ public class RoleToolAccess {
 	public static final Set<String> IMPLICIT_BASELINE =
 		Set.of(ToolGroups.INTERACTION, ToolGroups.INTROSPECTION);
 
-	/**
-	 * The capabilities every user gets when the policy declares no {@code <all-users>} at all.
-	 *
-	 * <p>
-	 * The point of this default is that an application which has configured nothing should look
-	 * <em>unconfigured</em> rather than broken. Without it, the only capability left after #288 removed
-	 * the permissive security mode is {@link #IMPLICIT_BASELINE} - the agent boots, answers questions,
-	 * can say what it carries and can do nothing useful, which reads as a defect.
-	 * </p>
-	 *
-	 * <p>
-	 * Exactly two groups, and the list must stay exactly these two:
-	 * </p>
-	 * <ul>
-	 * <li>{@link ToolGroups#MODEL_READ} - browse the meta-model: modules, types, attributes. No
-	 * business data.</li>
-	 * <li>{@link ToolGroups#DATA_READ} - read business instances.</li>
-	 * </ul>
-	 *
-	 * <p>
-	 * An application that writes a {@code <all-users>} replaces this entirely, and
-	 * {@code <all-users/>} says "nothing beyond {@link #IMPLICIT_BASELINE}".
-	 * </p>
-	 *
-	 * @see ToolAccessPolicy#getAllUsers()
-	 */
-	/*
-	 * Issue #293. What is excluded, and why, so that nobody widens this casually:
-	 *
-	 *   data.write, model.structure, agent.authoring, agent.meta, workspace
-	 *       All of them mutate something. A default must not.
-	 *   egress
-	 *       Web fetch and the browser tools send data outward. A default that can exfiltrate is not a
-	 *       read-only default.
-	 *   script
-	 *       TL-Script reaches every type; its enumeration results were the leak #289 closed; and
-	 *       changeData is a path to a persisted write. Never a default.
-	 *
-	 * A word on why data.read is defensible here. The justification is that L1 grants the *ability to
-	 * ask* and L2 decides per object what is actually visible - so an application with no
-	 * <security-config> is answered "nothing" by the engine's deny-all rights, and one with a
-	 * <security-config> gets exactly what it configured.
-	 *
-	 * That argument holds since #289/#295. The data tools do consult L2: every TLObject they render
-	 * passes ReadFilter, which cannot be constructed without the run's ModelSecurity, and TidResolver
-	 * is itself the read check - so InstanceBrowserTool's identities, counts and attribute values and
-	 * a TL-Script result are all filtered per object and per attribute. Two values no output-boundary
-	 * filter can reach - a cardinality TL-Script reduced to a number before the filter saw it and a
-	 * label reached through string coercion - are bounded by the secured evaluation of the script
-	 * instead, which delivers only the objects the account may discover. Both are stated in the
-	 * developer article ai/security/data-authorization and asserted in SecDemoReadFilterTest, and
-	 * nothing in the documentation may claim more than that.
-	 */
-	public static final List<String> DEFAULT_BASELINE =
-		List.of(ToolGroups.MODEL_READ, ToolGroups.DATA_READ);
-
 	private final ToolAccessPolicy _policy;
 
 	private final DeclaredGroups _declaredGroups;
@@ -235,9 +178,7 @@ public class RoleToolAccess {
 	private static Set<String> namedTools(ToolAccessPolicy policy, Set<String> groupedTools) {
 		// Sorted, so that the same policy explains a decision with the same rule every time.
 		Set<String> result = new TreeSet<>(groupedTools);
-		if (policy.getAllUsers() != null) {
-			result.addAll(TopLogicAgentDefinitions.toNames(policy.getAllUsers().getTools()));
-		}
+		result.addAll(TopLogicAgentDefinitions.toNames(policy.getAllUsers().getTools()));
 		for (RoleAccess role : policy.getToolAccess().values()) {
 			result.addAll(TopLogicAgentDefinitions.toNames(role.getGrants().getTools()));
 		}
@@ -422,7 +363,6 @@ public class RoleToolAccess {
 				return new Decision.Denied("Permission denied: tool '" + label
 					+ "' is explicitly denied to your role '" + rule.roleName() + "'.");
 			case IMPLICIT_BASELINE:
-			case DEFAULT_BASELINE:
 			case BASELINE:
 				return new Decision.Granted(BASELINE_ROLE, group);
 			case ROLE_GRANT:
@@ -529,15 +469,6 @@ public class RoleToolAccess {
 	/**
 	 * The rule that grants the given tool, ignoring every refusal.
 	 *
-	 * <p>
-	 * One of the two places the {@code <all-users>} element's three states are read, together with
-	 * {@link #grantingCapabilityRule(List, String)}: a declared list is evaluated as written, and an
-	 * absent one means {@link #DEFAULT_BASELINE}. An explicitly empty list is a declared list, so it
-	 * grants nothing - which is what makes "no extra grants" sayable at all. The default names groups
-	 * only, so an ungrouped tool is not reached by it - deliberately: a tool nobody classified must
-	 * not become callable because nobody configured a baseline either.
-	 * </p>
-	 *
 	 * @return The granting rule in the order the decision applies them - implicit baseline, baseline,
 	 *         role grants - or <code>null</code> if nothing grants the tool.
 	 */
@@ -545,14 +476,9 @@ public class RoleToolAccess {
 		if (isImplicitBaseline(group)) {
 			return ToolAccessRule.implicitBaseline(group);
 		}
-		ToolPermissions declared = _policy.getAllUsers();
-		if (declared != null) {
-			Match baseline = firstMatch(declared, tool, group);
-			if (baseline != null) {
-				return ToolAccessRule.baseline(baseline.group(), baseline.namedTool());
-			}
-		} else if (group != null && DEFAULT_BASELINE.contains(group)) {
-			return ToolAccessRule.defaultBaseline(group);
+		Match baseline = firstMatch(_policy.getAllUsers(), tool, group);
+		if (baseline != null) {
+			return ToolAccessRule.baseline(baseline.group(), baseline.namedTool());
 		}
 		for (String roleName : roleNames) {
 			RoleAccess role = _policy.getToolAccess().get(roleName);
@@ -610,13 +536,8 @@ public class RoleToolAccess {
 	 * The rule that grants the given capability as such, ignoring every refusal.
 	 */
 	private ToolAccessRule grantingCapabilityRule(List<String> roleNames, String capability) {
-		ToolPermissions declared = _policy.getAllUsers();
-		if (declared != null) {
-			if (grantsGroup(declared, capability)) {
-				return ToolAccessRule.baseline(capability, null);
-			}
-		} else if (DEFAULT_BASELINE.contains(capability)) {
-			return ToolAccessRule.defaultBaseline(capability);
+		if (grantsGroup(_policy.getAllUsers(), capability)) {
+			return ToolAccessRule.baseline(capability, null);
 		}
 		for (String roleName : roleNames) {
 			RoleAccess role = _policy.getToolAccess().get(roleName);
@@ -721,7 +642,6 @@ public class RoleToolAccess {
 				return new Decision.Denied("Permission denied: " + operation + " requires the '"
 					+ capability + "' capability, which is explicitly denied to your role '"
 					+ rule.roleName() + "'.");
-			case DEFAULT_BASELINE:
 			case BASELINE:
 				return new Decision.Granted(BASELINE_ROLE, capability);
 			case ROLE_GRANT:
@@ -858,31 +778,10 @@ public class RoleToolAccess {
 	}
 
 	/**
-	 * The capabilities the baseline grants every user under this policy, for a boot log or a
-	 * diagnostic.
-	 *
-	 * @return {@link #DEFAULT_BASELINE} when the policy declares no {@code <all-users>}, otherwise the
-	 *         groups it lists; never <code>null</code>.
+	 * The capability groups the policy grants every user, for a boot log or a diagnostic.
 	 */
 	public List<String> baselineGroups() {
-		ToolPermissions declared = _policy.getAllUsers();
-		if (declared == null) {
-			return DEFAULT_BASELINE;
-		}
-		return TopLogicAgentDefinitions.toNames(declared.getGroups());
-	}
-
-	/**
-	 * Whether the policy leaves the baseline to {@link #DEFAULT_BASELINE}.
-	 *
-	 * <p>
-	 * Told apart from a declared baseline so that the boot log can say which of the two an
-	 * administrator is looking at - {@code baseline=default} and {@code baseline=0} mean very different
-	 * things and used to be spelled the same.
-	 * </p>
-	 */
-	public boolean usesDefaultBaseline() {
-		return _policy.getAllUsers() == null;
+		return TopLogicAgentDefinitions.toNames(_policy.getAllUsers().getGroups());
 	}
 
 	/**

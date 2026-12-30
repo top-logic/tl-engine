@@ -71,9 +71,6 @@ public class PolicyDraft {
 	 * What every account gets in addition to what its roles grant.
 	 */
 	/*
-	 * The three states of the <all-users> element, which the raw editor renders as "an empty box" and "a
-	 * box with entries" and cannot distinguish "absent" from "empty" at all.
-	 *
 	 * The choice is held here rather than derived from the element on every read, because CUSTOM with
 	 * nothing chosen yet and NOTHING are the same element. Deriving it made the "own list" button
 	 * unclickable: it wrote an empty element, the next read called that NOTHING, and the form came back
@@ -81,13 +78,10 @@ public class PolicyDraft {
 	 */
 	public enum BaselineChoice {
 
-		/** The shipped read-only default: every account may read the model and the data. */
-		DEFAULT,
-
 		/** Nothing. Only what a role grants, plus the two capabilities no policy can withhold. */
 		NOTHING,
 
-		/** Exactly the chosen capabilities, replacing the default entirely. */
+		/** Exactly the chosen capabilities. */
 		CUSTOM;
 	}
 
@@ -708,7 +702,7 @@ public class PolicyDraft {
 
 	// ------------------------------------------------------- basic permissions
 
-	/** Which of the three baseline states the draft is in. */
+	/** Which of the two baseline states the draft is in. */
 	public BaselineChoice baselineChoice() {
 		return _baselineChoice;
 	}
@@ -717,9 +711,8 @@ public class PolicyDraft {
 	 * Puts the baseline into the given state.
 	 *
 	 * <p>
-	 * {@link BaselineChoice#DEFAULT} removes the element, which is what makes the shipped default apply;
-	 * {@link BaselineChoice#NOTHING} writes it empty, which is the explicit "nothing for everyone". An
-	 * own list with nothing chosen writes the same empty element and therefore grants nothing either.
+	 * {@link BaselineChoice#NOTHING} takes back every permission of all users. An own list with nothing
+	 * chosen grants nothing either.
 	 * </p>
 	 *
 	 * @param choice
@@ -727,42 +720,29 @@ public class PolicyDraft {
 	 */
 	public void setBaselineChoice(BaselineChoice choice) {
 		_baselineChoice = choice;
-		switch (choice) {
-			case DEFAULT:
-				_config.setAllUsers(null);
-				break;
-			case NOTHING:
-				if (_config.getAllUsers() == null || !isEmpty(_config.getAllUsers())) {
-					_config.setAllUsers(TypedConfiguration.newConfigItem(ToolPermissions.class));
-				}
-				break;
-			default:
-				if (_config.getAllUsers() == null) {
-					_config.setAllUsers(TypedConfiguration.newConfigItem(ToolPermissions.class));
-				}
-				break;
+		if (choice == BaselineChoice.NOTHING) {
+			_config.getAllUsers().getGroups().clear();
+			_config.getAllUsers().getTools().clear();
 		}
 	}
 
-	/** The capability groups the declared baseline grants, empty when it declares none. */
+	/** The capability groups the baseline grants. */
 	public Set<String> baselineGroups() {
-		ToolPermissions baseline = _config.getAllUsers();
-		return baseline == null ? Set.of() : groupsOf(baseline);
+		return groupsOf(_config.getAllUsers());
 	}
 
-	/** The single tools the declared baseline grants, empty when it names none. */
+	/** The single tools the baseline grants. */
 	public Set<String> baselineTools() {
-		ToolPermissions baseline = _config.getAllUsers();
-		return baseline == null ? Set.of() : toolsOf(baseline);
+		return toolsOf(_config.getAllUsers());
 	}
 
-	/** Makes the declared baseline grant exactly the given capability groups. */
+	/** Makes the baseline grant exactly the given capability groups. */
 	public void setBaselineGroups(List<String> groups) {
 		setBaselineChoice(BaselineChoice.CUSTOM);
 		setGroups(_config.getAllUsers(), groups);
 	}
 
-	/** Makes the declared baseline grant exactly the given single tools. */
+	/** Makes the baseline grant exactly the given single tools. */
 	public void setBaselineTools(List<String> tools) {
 		setBaselineChoice(BaselineChoice.CUSTOM);
 		setTools(_config.getAllUsers(), tools);
@@ -996,11 +976,7 @@ public class PolicyDraft {
 	// ----------------------------------------------------------------- helpers
 
 	private BaselineChoice readBaselineChoice() {
-		ToolPermissions baseline = _config.getAllUsers();
-		if (baseline == null) {
-			return BaselineChoice.DEFAULT;
-		}
-		return isEmpty(baseline) ? BaselineChoice.NOTHING : BaselineChoice.CUSTOM;
+		return isEmpty(_config.getAllUsers()) ? BaselineChoice.NOTHING : BaselineChoice.CUSTOM;
 	}
 
 	private BackgroundChoice readBackgroundChoice() {

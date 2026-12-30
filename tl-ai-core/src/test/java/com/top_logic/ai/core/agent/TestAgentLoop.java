@@ -2120,9 +2120,6 @@ public class TestAgentLoop extends TestCase {
 		role.setName("Reviewer");
 		PolicyItems.add(role.getGrants(), PolicyItems.groups(ToolGroups.EGRESS));
 		policy.getToolAccess().put(role.getName(), role);
-		// An explicitly empty baseline, so that a grant this test does not make cannot come from
-		// RoleToolAccess.DEFAULT_BASELINE.
-		policy.setAllUsers(PolicyItems.none());
 		return policy;
 	}
 

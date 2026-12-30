@@ -96,9 +96,7 @@ public class AllToolNames extends Function0<List<String>> {
 			for (GroupMembership group : policy.getToolGroups().values()) {
 				names.addAll(TopLogicAgentDefinitions.toNames(group.getTools()));
 			}
-			if (policy.getAllUsers() != null) {
-				addNamedTools(names, policy.getAllUsers());
-			}
+			addNamedTools(names, policy.getAllUsers());
 			BackgroundAllowlist allowlist = policy.getBackgroundAllowlist();
 			if (allowlist != null) {
 				addNamedTools(names, allowlist);

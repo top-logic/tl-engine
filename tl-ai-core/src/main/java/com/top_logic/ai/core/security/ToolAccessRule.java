@@ -43,9 +43,9 @@ public record ToolAccessRule(ToolAccessRule.Kind kind, String roleName, String g
 	 * which the editor's safe-HTML renderer rejects as unknown tags. TestConfigPresentation enforces
 	 * both.
 	 *
-	 * One constant per sentence an administrator has to be able to read, which is why the three
-	 * baseline states and the two "nothing reached it" cases are told apart rather than collapsed:
-	 * "the shipped default applies", "your baseline lists it" and "nobody classified this tool" send an
+	 * One constant per sentence an administrator has to be able to read, which is why the two baselines
+	 * and the two "nothing reached it" cases are told apart rather than collapsed: "nobody can withhold
+	 * it", "the permissions of all users list it" and "nobody classified this tool" send an
 	 * administrator to three different places.
 	 */
 
@@ -60,13 +60,6 @@ public record ToolAccessRule(ToolAccessRule.Kind kind, String roleName, String g
 		 * @see RoleToolAccess#IMPLICIT_BASELINE
 		 */
 		IMPLICIT_BASELINE,
-
-		/**
-		 * The read-only default that applies because the policy states no baseline of its own.
-		 *
-		 * @see RoleToolAccess#DEFAULT_BASELINE
-		 */
-		DEFAULT_BASELINE,
 
 		/** An entry of the policy's own baseline, which reaches every account. */
 		BASELINE,
@@ -99,11 +92,6 @@ public record ToolAccessRule(ToolAccessRule.Kind kind, String roleName, String g
 	/** The implicit grant of {@link ToolGroups#INTERACTION} and {@link ToolGroups#INTROSPECTION}. */
 	static ToolAccessRule implicitBaseline(String group) {
 		return new ToolAccessRule(Kind.IMPLICIT_BASELINE, null, group, null);
-	}
-
-	/** The shipped read-only baseline, applying because the policy declares none. */
-	static ToolAccessRule defaultBaseline(String group) {
-		return new ToolAccessRule(Kind.DEFAULT_BASELINE, null, group, null);
 	}
 
 	/** An entry of the declared {@code <all-users>}. */

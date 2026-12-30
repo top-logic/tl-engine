@@ -174,8 +174,8 @@
 						switchable: a policy present while the module was off would be silently
 						ignored, which is the failure mode this layer must never have.
 
-						With no <tool-access> configured, every user holds the read-only default
-						baseline below and nothing more.
+						With no <tool-access> configured, every user holds the read-only <all-users>
+						below and nothing more.
 
 						See the developer article ai/security/tool-access-configuration.
 					-->
@@ -185,17 +185,21 @@
 		</config>
 
 		<!--
-			The role-to-tool policy. As shipped it grants nothing, which is not the same as unenforced: the policy is
-			evaluated for every run, and an empty one grants each user only the implicit "interaction" and
-			"introspection" capabilities plus the read-only default baseline - model.read and data.read -
-			so that an application which has configured nothing still has a working, read-only agent
-			(#293).
+			The role-to-tool policy. As shipped it names no role, which is not the same as unenforced: the
+			policy is evaluated for every run, and this one grants each user the implicit "interaction"
+			and "introspection" capabilities and what <all-users> lists - so that an application which has
+			configured nothing still has a working, read-only agent (#293).
 
-			The default baseline lives in Java (RoleToolAccess.DEFAULT_BASELINE), deliberately not as a
-			<all-users> element here: the entries of several configuration files add up, so a shipped
-			element would be unioned with an application's own rather than replaced by it. Resolving it
-			in Java keeps "an application that writes <all-users> replaces the default" exactly true,
-			and lets <all-users/> mean "grant nothing to everyone".
+			The <all-users> of an application adds to the two groups. An application that wants to grant
+			less replaces them: <all-users config:override="true"/> grants nothing, a single entry is taken
+			back with config:operation="remove".
+
+			The two groups are the whole default, and nothing may be added to it: data.write,
+			model.structure, agent.authoring, agent.meta and workspace change something, egress sends data
+			outward, and script reaches every type and can persist a write. "data.read" is only the ability
+			to ask: what an answer discloses is bounded by the model access rights of the account, see the
+			developer article ai/security/data-authorization. An unattended run reaches the two groups only
+			if <background-allowlist> admits them.
 
 			The <tool-groups> entries give the groups of the framework their label, their description and
 			whether a person connecting an application finds them preselected; they assign no tools, the
@@ -330,6 +334,12 @@
 						</description>
 					</group>
 				</tool-groups>
+				<all-users>
+					<groups>
+						<group name="model.read"/>
+						<group name="data.read"/>
+					</groups>
+				</all-users>
 			</instance>
 		</config>
 

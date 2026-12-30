@@ -81,8 +81,8 @@ import com.top_logic.layout.form.values.edit.annotation.Options;
  * group out of an otherwise broad grant without re-enumerating.
  *
  * There is no switch that turns this off. An application that writes no policy at all does not get an
- * unchecked agent; it gets one whose principal holds RoleToolAccess.DEFAULT_BASELINE - the read-only
- * default of #293 - and nothing else. See the developer article ai/security/tool-access-configuration.
+ * unchecked agent; it gets one whose principal holds the read-only <all-users> of
+ * tl-ai-core.conf.config.xml and nothing else. See the developer article ai/security/tool-access-configuration.
  *
  * This is static application configuration, deliberately shaped like the engine's <security-config>
  * (ticket #29088) so administrators meet one idiom rather than two.
@@ -184,39 +184,23 @@ public interface ToolAccessPolicy extends ConfigurationItem {
 	 *
 	 * <p>
 	 * Conversing with the user and reporting the agent's own toolset need no entry - both are granted
-	 * anyway. Write nothing and everyone may also read the model and the business data. Write this
-	 * element empty to grant nothing further.
+	 * anyway. As delivered, everyone may also read the model and the business data. Further entries
+	 * add to that.
 	 * </p>
-	 *
-	 * @see RoleToolAccess#DEFAULT_BASELINE
 	 */
 	/*
 	 * The two capabilities that need no entry are RoleToolAccess.IMPLICIT_BASELINE: "interaction" -
 	 * asking a question, loading a skill, delegating - and "introspection" - listTools, the agent
 	 * saying which tools and skills it carries. Both reach every role and every run, unattended ones
-	 * included; an explicit <deny> still wins over either.
+	 * included; an explicit deny still wins over either.
 	 *
-	 * Nullable, for the same reason getBackgroundAllowlist() is: three states have to stay
-	 * distinguishable.
-	 *
-	 *   absent  -> RoleToolAccess.DEFAULT_BASELINE, the read-only default an unconfigured application
-	 *              gets so that it looks unconfigured rather than broken (#293).
-	 *   <all-users/>  -> nothing beyond RoleToolAccess.IMPLICIT_BASELINE. An explicit "no extra
-	 *              grants", which the secdemo fixture depends on to keep demonstrating deny-by-default.
-	 *   <all-users>..</all-users> -> exactly what is listed, replacing the default entirely.
-	 *
-	 * Reading an *empty* element as "absent" would make the middle state unsayable, and the default would
-	 * then silently widen a policy that had explicitly asked for nothing - the failure mode this layer
-	 * refuses to have.
+	 * Never null and empty by default: without the delivered configuration, nobody gets anything here.
+	 * The delivered groups are entries of tl-ai-core.conf.config.xml like those of any other file, so
+	 * the entries of an application add to them. <all-users config:override="true"/> takes them back.
 	 */
 	@Name(ALL_USERS)
-	@Nullable
+	@ItemDefault
 	ToolPermissions getAllUsers();
-
-	/**
-	 * Setter for {@link #getAllUsers()}.
-	 */
-	void setAllUsers(ToolPermissions value);
 
 	/**
 	 * Capability groups and single tools.

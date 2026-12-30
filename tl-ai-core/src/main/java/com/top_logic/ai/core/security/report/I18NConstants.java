@@ -25,14 +25,6 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey RULE_IMPLICIT_BASELINE;
 
 	/**
-	 * Provenance: the shipped read-only baseline applies because the policy declares none.
-	 *
-	 * @en Default basic permissions, because the policy declares none
-	 * @de Standard-Grundberechtigung, weil die Richtlinie keine eigene festlegt
-	 */
-	public static ResKey RULE_DEFAULT_BASELINE;
-
-	/**
 	 * Provenance: an entry of the policy's declared baseline, which reaches every account.
 	 *
 	 * @en Basic permissions, granted to every account
@@ -103,14 +95,6 @@ public class I18NConstants extends I18NConstantsBase {
 	 * @de Die implizite Grundberechtigung
 	 */
 	public static ResKey SUBJECT_IMPLICIT_BASELINE;
-
-	/**
-	 * Names the shipped default baseline inside a sentence about another rule.
-	 *
-	 * @en The default basic permissions
-	 * @de Die Standard-Grundberechtigung
-	 */
-	public static ResKey SUBJECT_DEFAULT_BASELINE;
 
 	/**
 	 * Names the declared baseline inside a sentence about another rule.

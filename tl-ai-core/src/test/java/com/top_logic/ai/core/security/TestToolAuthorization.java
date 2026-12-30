@@ -534,22 +534,12 @@ public class TestToolAuthorization extends TestCase {
 		for (RoleAccess role : roles) {
 			policy.getToolAccess().put(role.getName(), role);
 		}
-		baseline(policy);
 		return policy;
 	}
 
-	/**
-	 * Declares the policy's baseline with the given entries.
-	 *
-	 * <p>
-	 * Called with no entries by {@link #policy(RoleAccess...)}, so that these tests assert role grants
-	 * against an explicitly empty baseline rather than against
-	 * {@link RoleToolAccess#DEFAULT_BASELINE}. The default is what an <em>absent</em> element means, and
-	 * it is tested where it belongs - see {@code TestDefaultBaseline}.
-	 * </p>
-	 */
+	/** Adds the given entries to what the policy grants all users. */
 	private static void baseline(ToolAccessPolicy policy, ToolPermissions... entries) {
-		policy.setAllUsers(PolicyItems.union(entries));
+		PolicyItems.add(policy.getAllUsers(), entries);
 	}
 
 

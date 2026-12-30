@@ -158,6 +158,25 @@ public class TestStoredToolAccessPolicyLayers extends BasicTestCase {
 		assertEffective(List.of("data.read", "workspace"), List.of("a", "b"));
 	}
 
+	/** An administrator takes back what the delivery grants all users: it stays so after a restart. */
+	public void testDeliveredDefaultOfAllUsersIsTakenBack() throws Exception {
+		deliver(groups("data.read"), servers("a"));
+		restart();
+		assertEquals(List.of(ToolGroups.MODEL_READ, ToolGroups.DATA_READ), baselineGroups());
+
+		AiToolAccessService.Config<?> edited = edit();
+		edited.getAllUsers().getGroups().clear();
+		TLServiceUtils.storeServiceConfiguration(MODULE, edited);
+		restart();
+		assertEquals(List.of(), baselineGroups());
+
+		edited = edit();
+		edited.getAllUsers().getGroups().addAll(PolicyItems.refs(ToolGroupRef.class, List.of("workspace")));
+		TLServiceUtils.storeServiceConfiguration(MODULE, edited);
+		restart();
+		assertEquals(List.of(ToolGroups.WORKSPACE), baselineGroups());
+	}
+
 	/** The start warns about a tool two groups list, and names the groups and the one that applies. */
 	public void testStartWarnsAboutAmbiguousAssignment() throws Exception {
 		deliver(groups("data.read"), servers("a"), """
@@ -204,6 +223,10 @@ public class TestStoredToolAccessPolicyLayers extends BasicTestCase {
 		assertEquals(groups, sorted(TopLogicAgentDefinitions.toNames(role.getGrants().getGroups())));
 		assertEquals(servers,
 			sorted(TopLogicAgentDefinitions.toNames(policy.getMcpAccess().getRoles().get(ROLE).getGrants())));
+	}
+
+	private static List<String> baselineGroups() {
+		return AiToolAccessService.getInstance().getAccess().baselineGroups();
 	}
 
 	private static List<String> sorted(List<String> names) {

@@ -5,6 +5,7 @@
  */
 package com.top_logic.ai.core.security;
 
+import java.util.Collections;
 import java.util.List;
 import java.util.Set;
 
@@ -15,26 +16,26 @@ import junit.framework.TestSuite;
 import test.com.top_logic.basic.ModuleTestSetup;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
-import com.top_logic.ai.tool.api.ToolGroups;
-import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.ai.core.agent.TopLogicAgentDefinitions;
 import com.top_logic.ai.core.security.RoleToolAccess.Decision;
-import com.top_logic.ai.core.security.ToolAccessPolicy.RoleAccess;
-import com.top_logic.ai.core.security.ToolAccessPolicy.ToolPermissions;
+import com.top_logic.ai.tool.api.ToolGroups;
+import com.top_logic.basic.BufferingProtocol;
+import com.top_logic.basic.config.ApplicationConfig;
+import com.top_logic.basic.config.ConfigurationException;
+import com.top_logic.basic.config.ConfigurationReader;
+import com.top_logic.basic.config.DefaultInstantiationContext;
+import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.io.character.CharacterContents;
 
 /**
- * Tests the read-only default baseline an application gets when it configures nothing (issue #293).
+ * Tests what the delivered configuration grants all users of an application that configures nothing,
+ * and how an application changes it.
  *
  * <p>
- * The three states of the {@code <all-users>} element are what this is about, because they are easy to
- * conflate and only two of them are reachable by accident:
+ * The delivered {@code <all-users>} is an entry like that of any other configuration file: what an
+ * application writes adds to it, and only {@code config:override} or {@code config:operation="remove"}
+ * takes something back.
  * </p>
- * <ul>
- * <li><b>absent</b> - {@link RoleToolAccess#DEFAULT_BASELINE}, so an unconfigured application has a
- * usable, read-only agent rather than one that can do nothing.</li>
- * <li><b>empty</b> - nothing beyond {@link RoleToolAccess#IMPLICIT_BASELINE}. An explicit "grant
- * nobody anything", which the {@code secdemo} fixture depends on.</li>
- * <li><b>declared</b> - exactly what is listed, replacing the default entirely.</li>
- * </ul>
  *
  * <p>
  * What this deliberately does <b>not</b> assert is that a default {@code data.read} discloses nothing.
@@ -42,46 +43,40 @@ import com.top_logic.ai.core.security.ToolAccessPolicy.ToolPermissions;
  * reduced to a number and a label reached through string coercion are outside any output-boundary
  * filter and bounded by the secured evaluation of the script instead; that is asserted where it
  * belongs, in {@code TestReadFilter} and {@code SecDemoReadFilterTest}.
- * {@link #testTheDefaultIsReadOnly()} pins the property this class is about - that nothing in the
- * default can change or export anything.
  * </p>
  */
 public class TestDefaultBaseline extends TestCase {
 
-	/** Instantiating a {@link ToolAccessPolicy} resolves nested config types through the TypeIndex. */
+	private static final String POLICY = "policy";
+
+	/** The delivered configuration, without starting the service that applies it. */
 	public static Test suite() {
 		return ModuleTestSetup.setupModule(
 			ServiceTestSetup.withThreadContext(new TestSuite(TestDefaultBaseline.class)));
 	}
 
-	/** The default is exactly the two read groups - a change here is a change of security posture. */
-	public void testTheDefaultIsExactlyTwoReadGroups() {
-		assertEquals(List.of(ToolGroups.MODEL_READ, ToolGroups.DATA_READ),
-			RoleToolAccess.DEFAULT_BASELINE);
-	}
-
 	/**
-	 * Nothing in the default mutates, exports or reaches every type.
+	 * The default is exactly the two read groups - a change here is a change of security posture.
 	 *
 	 * <p>
-	 * The predicate a reviewer of a future widening has to break: {@code data.write},
-	 * {@code model.structure}, {@code agent.authoring}, {@code agent.meta} and {@code workspace} all
-	 * change something; {@code egress} sends data outward; {@code script} reaches every type and can
-	 * persist a write through its own argument.
+	 * {@code data.write}, {@code model.structure}, {@code agent.authoring}, {@code agent.meta} and
+	 * {@code workspace} all change something, {@code egress} sends data outward, and {@code script}
+	 * reaches every type and can persist a write.
 	 * </p>
 	 */
-	public void testTheDefaultIsReadOnly() {
-		for (String group : List.of(ToolGroups.DATA_WRITE, ToolGroups.MODEL_STRUCTURE,
-			ToolGroups.AGENT_AUTHORING, ToolGroups.AGENT_META, ToolGroups.WORKSPACE,
-			ToolGroups.EGRESS, ToolGroups.SCRIPT)) {
-			assertFalse("The default baseline must not carry '" + group + "'.",
-				RoleToolAccess.DEFAULT_BASELINE.contains(group));
-		}
+	public void testTheDefaultIsExactlyTwoReadGroups() throws Exception {
+		assertAllUsers(delivered(), ToolGroups.MODEL_READ, ToolGroups.DATA_READ);
+	}
+
+	/** Nothing else is delivered that grants anything. */
+	public void testNothingElseIsGranted() throws Exception {
+		assertEquals(Set.of(), delivered().getToolAccess().keySet());
+		assertNull(delivered().getBackgroundAllowlist());
 	}
 
 	/** An application that configures nothing can read the model and the data, and nothing else. */
-	public void testUnconfiguredApplicationCanRead() {
-		RoleToolAccess access = access(unconfigured());
+	public void testUnconfiguredApplicationCanRead() throws Exception {
+		RoleToolAccess access = access(delivered());
 
 		assertGranted(access, "model-browser.listModules", ToolGroups.MODEL_READ);
 		assertGranted(access, "instance-browser.listInstances", ToolGroups.DATA_READ);
@@ -89,94 +84,115 @@ public class TestDefaultBaseline extends TestCase {
 		assertDenied(access, "script.changeData", ToolGroups.SCRIPT);
 		assertDenied(access, "web.webFetch", ToolGroups.EGRESS);
 		assertDenied(access, "model-editor.createClass", ToolGroups.MODEL_STRUCTURE);
+		assertDenied(access, "nowhere.unclassified", null);
 	}
 
-	/** The grant is attributed to the baseline, so a log line says where it came from. */
-	public void testTheDefaultGrantIsAttributedToTheBaseline() {
-		Decision decision = access(unconfigured())
-			.check(Set.of(), new ToolIdentity("listModules", "model-browser.listModules",
-				ToolGroups.MODEL_READ));
+	/** The grant is attributed to all users, so a report says where it comes from. */
+	public void testTheGrantIsAttributedToAllUsers() throws Exception {
+		ToolIdentity tool = identity("model-browser.listModules", ToolGroups.MODEL_READ);
+		RoleToolAccess access = access(delivered());
 
-		assertTrue(String.valueOf(decision), decision instanceof Decision.Granted);
-		assertEquals("(baseline)", ((Decision.Granted) decision).byRole());
+		assertEquals("(baseline)", ((Decision.Granted) access.check(Set.of(), tool)).byRole());
+		assertEquals(ToolAccessRule.baseline(ToolGroups.MODEL_READ, null),
+			access.explain(Set.of(), tool).decidedBy());
 	}
 
-	/** It reaches a user who holds no role at all - that is the case it exists for. */
-	public void testTheDefaultReachesAUserWithoutRoles() {
-		ToolAccessPolicy policy = unconfigured();
-		policy.getToolAccess().put("Clerk", role("Clerk"));
+	/** It reaches a user who holds no role at all, also when the application grants something to roles. */
+	public void testTheDefaultReachesAUserWithoutRoles() throws Exception {
+		ToolAccessPolicy policy = onTop("""
+			<tool-access><role name="Clerk"/></tool-access>
+			""");
 
 		assertGranted(access(policy), "instance-browser.listInstances", ToolGroups.DATA_READ);
 	}
 
-	/** An explicit {@code <all-users/>} grants nothing beyond asking a question. */
-	public void testAnEmptyDeclarationGrantsNothing() {
-		ToolAccessPolicy policy = unconfigured();
-		policy.setAllUsers(PolicyItems.none());
+	/** What a further file grants all users adds to the default. */
+	public void testAContributionKeepsTheDefault() throws Exception {
+		ToolAccessPolicy policy = onTop("""
+			<all-users>
+				<groups><group name="workspace"/></groups>
+				<tools><tool name="my.tool"/></tools>
+			</all-users>
+			""");
+
+		assertEquals(List.of(ToolGroups.MODEL_READ, ToolGroups.DATA_READ, ToolGroups.WORKSPACE),
+			access(policy).baselineGroups());
+		assertEquals(List.of("my.tool"), TopLogicAgentDefinitions.toNames(policy.getAllUsers().getTools()));
+	}
+
+	/** An element that says nothing takes nothing back. */
+	public void testAnEmptyElementKeepsTheDefault() throws Exception {
+		assertAllUsers(onTop("<all-users/>"), ToolGroups.MODEL_READ, ToolGroups.DATA_READ);
+	}
+
+	/** Overriding the element with nothing grants nothing beyond the implicit capabilities. */
+	public void testOverridingWithNothingGrantsNothing() throws Exception {
+		ToolAccessPolicy policy = onTop("<all-users config:override=\"true\"/>");
 		RoleToolAccess access = access(policy);
 
+		assertAllUsers(policy);
 		assertDenied(access, "model-browser.listModules", ToolGroups.MODEL_READ);
 		assertDenied(access, "instance-browser.listInstances", ToolGroups.DATA_READ);
 		assertGranted(access, "user-interaction.askUser", ToolGroups.INTERACTION);
+		assertGranted(access, "self.listTools", ToolGroups.INTROSPECTION);
 	}
 
-	/**
-	 * A declared baseline replaces the default rather than adding to it.
-	 *
-	 * <p>
-	 * The property the whole design rests on: an application asking for one capability must not
-	 * silently also get the two the default carries.
-	 * </p>
-	 */
-	public void testADeclaredBaselineReplacesTheDefault() {
-		ToolAccessPolicy policy = unconfigured();
-		policy.setAllUsers(baseline(group(ToolGroups.WORKSPACE)));
-		RoleToolAccess access = access(policy);
+	/** Overriding the element with an own list grants exactly this list. */
+	public void testOverridingWithAnOwnList() throws Exception {
+		RoleToolAccess access = access(onTop("""
+			<all-users config:override="true">
+				<groups><group name="workspace"/></groups>
+			</all-users>
+			"""));
 
 		assertGranted(access, "task.createTask", ToolGroups.WORKSPACE);
 		assertDenied(access, "model-browser.listModules", ToolGroups.MODEL_READ);
 		assertDenied(access, "instance-browser.listInstances", ToolGroups.DATA_READ);
 	}
 
-	/** A refusal of a role still wins over the default, as it does over a configured baseline. */
-	public void testADenyWinsOverTheDefault() {
-		ToolAccessPolicy policy = unconfigured();
-		RoleAccess clerk = role("Clerk");
-		PolicyItems.add(clerk.getDenies(), group(ToolGroups.DATA_READ));
-		policy.getToolAccess().put("Clerk", clerk);
+	/** An application takes back one of the two groups and keeps the other. */
+	public void testRemovingOneGroup() throws Exception {
+		assertAllUsers(onTop("""
+			<all-users>
+				<groups><group name="data.read" config:operation="remove"/></groups>
+			</all-users>
+			"""), ToolGroups.MODEL_READ);
+	}
+
+	/** A refusal of a role wins over the default. */
+	public void testADenyWinsOverTheDefault() throws Exception {
+		ToolAccessPolicy policy = onTop("""
+			<tool-access>
+				<role name="Clerk">
+					<denies><groups><group name="data.read"/></groups></denies>
+				</role>
+			</tool-access>
+			""");
 
 		Decision decision = access(policy).check(Set.of("Clerk"),
-			new ToolIdentity("listInstances", "instance-browser.listInstances", ToolGroups.DATA_READ));
+			identity("instance-browser.listInstances", ToolGroups.DATA_READ));
 
 		assertTrue(String.valueOf(decision), decision instanceof Decision.Denied);
 	}
 
 	/**
-	 * The default does not widen an unattended run.
-	 *
-	 * <p>
-	 * An absent {@code <background-allowlist>} admits nothing beyond
-	 * {@link RoleToolAccess#IMPLICIT_BASELINE}, and the background ceiling is applied on top of the
-	 * baseline rather than instead of it - so a run with nobody to approve anything reaches neither
-	 * read capability in an application that configured nothing.
-	 * </p>
+	 * The default does not reach a run that has nobody to approve anything: no background allowlist is
+	 * delivered, and an absent one admits nothing beyond {@link RoleToolAccess#IMPLICIT_BASELINE}.
 	 */
-	public void testTheDefaultDoesNotReachAnUnattendedRun() {
-		RoleToolAccess access = access(unconfigured());
+	public void testTheDefaultDoesNotReachAnUnattendedRun() throws Exception {
+		RoleToolAccess access = access(delivered());
 
-		assertFalse(access.allowedInBackground("model-browser.listModules"));
-		assertFalse(access.allowedInBackground("instance-browser.listInstances"));
+		assertFalse(access.allowedInBackground(identity("model-browser.listModules", ToolGroups.MODEL_READ)));
+		assertFalse(access.allowedInBackground(identity("instance-browser.listInstances", ToolGroups.DATA_READ)));
+		assertFalse(access.capabilityAllowedInBackground(ToolGroups.MODEL_READ));
+		assertFalse(access.capabilityAllowedInBackground(ToolGroups.DATA_READ));
 		assertTrue("Asking a question survives, as it always does.",
-			access.allowedInBackground(new ToolIdentity("askUser", "user-interaction.askUser",
-				ToolGroups.INTERACTION)));
+			access.allowedInBackground(identity("user-interaction.askUser", ToolGroups.INTERACTION)));
 	}
 
-	/**
-	 * The default costs a run nothing it would not otherwise be denied: it grants the capability, and
-	 * the capability check agrees with the tool check.
-	 */
-	public void testTheCapabilityCheckAgreesWithTheToolCheck() {
-		RoleToolAccess access = access(unconfigured());
+	/** The capability check agrees with the tool check. */
+	public void testTheCapabilityCheckAgreesWithTheToolCheck() throws Exception {
+		RoleToolAccess access = access(delivered());
 
 		assertTrue(access.checkCapability(Set.of(), ToolGroups.DATA_READ,
 			"reading") instanceof Decision.Granted);
@@ -184,30 +200,22 @@ public class TestDefaultBaseline extends TestCase {
 			"committing") instanceof Decision.Denied);
 	}
 
-	/** The boot log tells the default apart from a configured baseline. */
-	public void testTheBootLogTellsTheTwoApart() {
-		RoleToolAccess byDefault = access(unconfigured());
-		assertTrue(byDefault.usesDefaultBaseline());
-		assertEquals(RoleToolAccess.DEFAULT_BASELINE, byDefault.baselineGroups());
-
-		ToolAccessPolicy declared = unconfigured();
-		declared.setAllUsers(baseline(group(ToolGroups.WORKSPACE)));
-		RoleToolAccess configured = access(declared);
-
-		assertFalse(configured.usesDefaultBaseline());
-		assertEquals(List.of(ToolGroups.WORKSPACE), configured.baselineGroups());
+	/** The delivered policy names no role, so it need not say what unattended runs may reach. */
+	public void testTheDeliveredPolicyStarts() throws Exception {
+		assertFalse(AiToolAccessService.needsBackgroundAllowlist(delivered()));
 	}
 
-	/**
-	 * An application that configures nothing still boots.
-	 *
-	 * <p>
-	 * The default baseline is not a grant table, so it does not trip the rule that a policy naming
-	 * roles must also declare what unattended runs may reach.
-	 * </p>
-	 */
-	public void testAnUnconfiguredPolicyStillBoots() {
-		assertFalse(AiToolAccessService.needsBackgroundAllowlist(unconfigured()));
+	/** Without the delivered configuration, all users get nothing. */
+	public void testWithoutConfigurationNothingIsGranted() {
+		ToolAccessPolicy policy = TypedConfiguration.newConfigItem(ToolAccessPolicy.class);
+
+		assertAllUsers(policy);
+		assertDenied(access(policy), "model-browser.listModules", ToolGroups.MODEL_READ);
+	}
+
+	private static void assertAllUsers(ToolAccessPolicy policy, String... groups) {
+		assertEquals(List.of(groups), TopLogicAgentDefinitions.toNames(policy.getAllUsers().getGroups()));
+		assertEquals(List.of(), policy.getAllUsers().getTools());
 	}
 
 	private static void assertGranted(RoleToolAccess access, String qualifiedName, String group) {
@@ -229,27 +237,23 @@ public class TestDefaultBaseline extends TestCase {
 		return new RoleToolAccess(policy, RoleToolAccess.DeclaredGroups.NONE);
 	}
 
-	/** A policy an application that configured nothing has: no roles, no baseline, no allowlist. */
-	private static ToolAccessPolicy unconfigured() {
-		ToolAccessPolicy policy = TypedConfiguration.newConfigItem(ToolAccessPolicy.class);
-		assertNull("An unconfigured policy must arrive with no baseline at all, not an empty one.",
-			policy.getAllUsers());
-		assertNull(policy.getBackgroundAllowlist());
-		return policy;
+	/** The policy of an application that configured nothing. */
+	private static ToolAccessPolicy delivered() throws ConfigurationException {
+		return (ToolAccessPolicy) ApplicationConfig.getInstance().getServiceConfiguration(AiToolAccessService.class);
 	}
 
-	private static RoleAccess role(String name) {
-		RoleAccess role = TypedConfiguration.newConfigItem(RoleAccess.class);
-		role.setName(name);
-		return role;
+	/** The policy of an application whose own configuration file has the given content. */
+	private static ToolAccessPolicy onTop(String content) throws ConfigurationException {
+		BufferingProtocol log = new BufferingProtocol();
+		ToolAccessPolicy base = delivered();
+		ToolAccessPolicy result = (ToolAccessPolicy) new ConfigurationReader(new DefaultInstantiationContext(log),
+			Collections.singletonMap(POLICY, base.descriptor()))
+				.setBaseConfig(base)
+				.setSource(CharacterContents.newContent("<" + POLICY
+					+ " xmlns:config=\"http://www.top-logic.com/ns/config/6.0\">" + content + "</" + POLICY + ">"))
+				.read();
+		assertEquals(List.of(), log.getErrors());
+		return result;
 	}
 
-	/** A declared baseline carrying the given entries. */
-	private static ToolPermissions baseline(ToolPermissions... entries) {
-		return PolicyItems.union(entries);
-	}
-
-	private static ToolPermissions group(String group) {
-		return PolicyItems.groups(group);
-	}
 }

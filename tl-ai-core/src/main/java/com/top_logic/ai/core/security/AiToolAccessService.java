@@ -81,9 +81,8 @@ import com.top_logic.util.autoconf.ServiceConfigurationCheck;
  * ai/security/administration for the precise semantics.
  *
  * Enforcement is unconditional: there is no mode, no opt-in and no way to switch this layer off. An
- * application that authors no <tool-access> matrix has not opted out - its users hold
- * RoleToolAccess.DEFAULT_BASELINE, the read-only default of #293, and nothing else. Every decision
- * inside a policy fails closed too, including the <background-allowlist>, whose absence in a policy
+ * application that authors no <tool-access> matrix has not opted out - its users hold the read-only
+ * <all-users> of tl-ai-core.conf.config.xml and nothing else. Every decision inside a policy fails closed too, including the <background-allowlist>, whose absence in a policy
  * that names roles is a boot error rather than a permissive default.
  */
 
@@ -186,7 +185,7 @@ public class AiToolAccessService extends ConfiguredManagedClass<AiToolAccessServ
 
 		Logger.info("Agent tool access:"
 			+ " roles=" + policy.getToolAccess().size()
-			+ " baseline=" + describeBaseline() + "(+" + describeImplicitBaseline() + ")"
+			+ " baseline=" + _access.baselineGroups() + "(+" + describeImplicitBaseline() + ")"
 			+ " backgroundAllowlist=" + describeBackgroundAllowlist(policy)
 			+ " agents=" + describeSection(policy.getAgentAccess().getDefault().getExternalName(),
 				_agentAccess)
@@ -458,7 +457,7 @@ public class AiToolAccessService extends ConfiguredManagedClass<AiToolAccessServ
 	 * Keyed on the presence of a {@code <tool-access>} matrix rather than on enforcement, which is now
 	 * unconditional: the rule protects an administrator who authored grants from having forgotten the
 	 * one control that bounds runs nobody watches. An application that authored no grants has nothing
-	 * to forget, and the read-only default baseline does not change that - an absent
+	 * to forget, and the delivered {@code <all-users>} does not change that - an absent
 	 * {@code <background-allowlist>} admits nothing beyond {@link RoleToolAccess#IMPLICIT_BASELINE},
 	 * so an unattended run in an unconfigured application reaches neither
 	 * {@code model.read} nor {@code data.read}.
@@ -473,27 +472,11 @@ public class AiToolAccessService extends ConfiguredManagedClass<AiToolAccessServ
 	}
 
 	/**
-	 * What the baseline grants every user, for the boot log line.
-	 *
-	 * <p>
-	 * Says <em>default</em> rather than a count when the policy declares no {@code <all-users>}, because
-	 * "the shipped read-only default" and "an explicitly empty list" are different answers and used to
-	 * be spelled the same way.
-	 * </p>
-	 */
-	private String describeBaseline() {
-		if (_access.usesDefaultBaseline()) {
-			return "default" + RoleToolAccess.DEFAULT_BASELINE;
-		}
-		return String.valueOf(_access.baselineGroups().size());
-	}
-
-	/**
 	 * The implicitly granted capabilities, as the boot log names them.
 	 *
 	 * <p>
 	 * Joined with {@code "+"} rather than printed as a collection, so the log line reads
-	 * {@code baseline=0(+interaction+introspection)} - "the declared baseline, plus these".
+	 * {@code baseline=[](+interaction+introspection)} - "the declared baseline, plus these".
 	 * </p>
 	 */
 	private static String describeImplicitBaseline() {
@@ -569,9 +552,7 @@ public class AiToolAccessService extends ConfiguredManagedClass<AiToolAccessServ
 			collectMalformed(group.getTools(), where, problems);
 			collectMalformed(group.getServers(), where, problems);
 		}
-		if (policy.getAllUsers() != null) {
-			collectMalformed(policy.getAllUsers(), I18NConstants.WHERE_ALL_USERS, problems);
-		}
+		collectMalformed(policy.getAllUsers(), I18NConstants.WHERE_ALL_USERS, problems);
 		if (policy.getBackgroundAllowlist() != null) {
 			collectMalformed(policy.getBackgroundAllowlist(), I18NConstants.WHERE_BACKGROUND_ALLOWLIST, problems);
 		}
@@ -635,8 +616,7 @@ public class AiToolAccessService extends ConfiguredManagedClass<AiToolAccessServ
 		ToolAuthorization.Identities identities = identities();
 		List<ToolIdentity> tools = PolicyTools.getTools().stream().map(identities::identify).toList();
 		List<ResKey> result = new ArrayList<>();
-		for (RoleToolAccess.AmbiguousAssignment assignment : new RoleToolAccess(policy,
-			AiToolAccessService::declaredGroupOf).ambiguousAssignments(tools)) {
+		for (RoleToolAccess.AmbiguousAssignment assignment : evaluate(policy).ambiguousAssignments(tools)) {
 			String groups = String.join(", ", assignment.groups());
 			result.add(assignment.server()
 				? I18NConstants.WARN_SERVER_IN_SEVERAL_GROUPS__SERVER_GROUPS_EFFECTIVE.fill(assignment.name(),
@@ -686,10 +666,7 @@ public class AiToolAccessService extends ConfiguredManagedClass<AiToolAccessServ
 	 */
 	static Set<String> unknownGroups(ToolAccessPolicy policy, Set<String> known) {
 		Set<String> unknown = new TreeSet<>();
-		ToolPermissions allUsers = policy.getAllUsers();
-		if (allUsers != null) {
-			collectGroups(allUsers, known, unknown);
-		}
+		collectGroups(policy.getAllUsers(), known, unknown);
 		ToolAccessPolicy.BackgroundAllowlist background = policy.getBackgroundAllowlist();
 		if (background != null) {
 			collectGroups(background, known, unknown);
@@ -1319,9 +1296,8 @@ public class AiToolAccessService extends ConfiguredManagedClass<AiToolAccessServ
 	 * Whether the given tool is reachable without holding any role at all.
 	 *
 	 * <p>
-	 * True for the implicit baseline and for whatever the policy's {@code <all-users>} - or, if it
-	 * declares none, {@link RoleToolAccess#DEFAULT_BASELINE} - grants. The catalog needs it to tell
-	 * "everyone" from "the two roles that happen to be configured".
+	 * True for the implicit baseline and for whatever the policy's {@code <all-users>} grants. The
+	 * catalog needs it to tell "everyone" from "the two roles that happen to be configured".
 	 * </p>
 	 *
 	 * @param tool

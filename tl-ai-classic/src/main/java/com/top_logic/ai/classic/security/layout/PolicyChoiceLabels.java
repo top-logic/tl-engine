@@ -17,20 +17,14 @@ public class PolicyChoiceLabels {
 	}
 
 	/**
-	 * The name of one of the three baseline states.
+	 * The name of one of the two baseline states.
 	 *
 	 * @param choice
 	 *        The state to name. Never <code>null</code>.
 	 */
 	public static ResKey baselineChoice(PolicyDraft.BaselineChoice choice) {
-		switch (choice) {
-			case DEFAULT:
-				return I18NConstants.BASELINE_DEFAULT;
-			case NOTHING:
-				return I18NConstants.BASELINE_NOTHING;
-			default:
-				return I18NConstants.BASELINE_CUSTOM;
-		}
+		return choice == PolicyDraft.BaselineChoice.NOTHING ? I18NConstants.BASELINE_NOTHING
+			: I18NConstants.BASELINE_CUSTOM;
 	}
 
 	/**

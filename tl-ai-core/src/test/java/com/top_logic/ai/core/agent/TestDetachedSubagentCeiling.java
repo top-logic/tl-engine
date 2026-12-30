@@ -33,7 +33,6 @@ import com.top_logic.ai.core.security.RoleToolAccess;
 import com.top_logic.ai.core.security.RoleToolAccess.DeclaredGroups;
 import com.top_logic.ai.core.security.ToolAccessPolicy;
 import com.top_logic.ai.core.security.ToolAccessPolicy.BackgroundAllowlist;
-import com.top_logic.ai.core.security.ToolAccessPolicy.ToolPermissions;
 import com.top_logic.ai.core.security.ToolAccessPolicy.RoleAccess;
 import com.top_logic.ai.core.security.ToolAuthorization;
 
@@ -234,20 +233,7 @@ public class TestDetachedSubagentCeiling extends TestCase {
 		BackgroundAllowlist allowlist = TypedConfiguration.newConfigItem(BackgroundAllowlist.class);
 		PolicyItems.add(allowlist, PolicyItems.groups(ToolGroups.DATA_READ));
 		policy.setBackgroundAllowlist(allowlist);
-		policy.setAllUsers(noBaseline());
 		return policy;
-	}
-
-	/**
-	 * An explicitly empty baseline, so these tests see only the role grants they configure.
-	 *
-	 * <p>
-	 * An <em>absent</em> {@code <all-users>} would mean {@link RoleToolAccess#DEFAULT_BASELINE} - the
-	 * read-only default of #293 - and would grant every capability in it to every persona here.
-	 * </p>
-	 */
-	private static ToolPermissions noBaseline() {
-		return PolicyItems.none();
 	}
 
 	/** Resolves the three fixture tools by name, like the tool registry would. */

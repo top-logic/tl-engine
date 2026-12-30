@@ -675,20 +675,15 @@ public class TestRoleToolAccess extends TestCase {
 		assertNull(explanation.overridden());
 	}
 
-	/** The three baseline states are three different rules, not one. */
-	public void testExplainTellsTheBaselineStatesApart() {
+	/** An entry of all users is the deciding rule; without one, nothing is granted. */
+	public void testExplainNamesTheBaseline() {
 		ToolAccessPolicy declared = policy();
 		baseline(declared, group(ToolGroups.DATA_READ));
 		assertEquals(ToolAccessRule.Kind.BASELINE,
 			access(declared).explain(Set.of(), identity("instance-browser.listInstances")).kind());
 
-		// policy() declares an empty <all-users>, which grants nothing.
 		assertEquals(ToolAccessRule.Kind.NOT_GRANTED,
 			access(policy()).explain(Set.of(), identity("instance-browser.listInstances")).kind());
-
-		ToolAccessPolicy absent = TypedConfiguration.newConfigItem(ToolAccessPolicy.class);
-		assertEquals(ToolAccessRule.Kind.DEFAULT_BASELINE,
-			access(absent).explain(Set.of(), identity("instance-browser.listInstances")).kind());
 	}
 
 	/** The implicit baseline is its own rule: nobody configured it and nobody can take it away. */
@@ -811,22 +806,12 @@ public class TestRoleToolAccess extends TestCase {
 		for (RoleAccess role : roles) {
 			policy.getToolAccess().put(role.getName(), role);
 		}
-		baseline(policy);
 		return policy;
 	}
 
-	/**
-	 * Declares the policy's baseline with the given entries.
-	 *
-	 * <p>
-	 * Called with no entries by {@link #policy(RoleAccess...)}, so that these tests assert role grants
-	 * against an explicitly empty baseline rather than against
-	 * {@link RoleToolAccess#DEFAULT_BASELINE}. The default is what an <em>absent</em> element means, and
-	 * it is tested where it belongs - see {@code TestDefaultBaseline}.
-	 * </p>
-	 */
+	/** Adds the given entries to what the policy grants all users. */
 	private static void baseline(ToolAccessPolicy policy, ToolPermissions... entries) {
-		policy.setAllUsers(PolicyItems.union(entries));
+		PolicyItems.add(policy.getAllUsers(), entries);
 	}
 
 

@@ -16,15 +16,6 @@ import com.top_logic.basic.util.ResKey2;
 public class I18NConstants extends I18NConstantsBase {
 
 	/**
-	 * Baseline state: the shipped read-only default applies.
-	 *
-	 * @en Standard: read the model and the data
-	 * @de Standard: Modell und Daten lesen
-	 * @tooltip No element is written, so every account may read the model and the business data.
-	 */
-	public static ResKey BASELINE_DEFAULT;
-
-	/**
 	 * Baseline state: nothing is granted to everyone.
 	 *
 	 * @en Nothing
@@ -35,11 +26,11 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey BASELINE_NOTHING;
 
 	/**
-	 * Baseline state: an own list of capabilities, replacing the default.
+	 * Baseline state: an own list of capabilities.
 	 *
 	 * @en Own list
 	 * @de Eigene Liste
-	 * @tooltip Exactly what is chosen below, replacing the standard. An empty list is the same as Nothing.
+	 * @tooltip Exactly what is chosen in this row. An empty list is the same as Nothing.
 	 */
 	public static ResKey BASELINE_CUSTOM;
 

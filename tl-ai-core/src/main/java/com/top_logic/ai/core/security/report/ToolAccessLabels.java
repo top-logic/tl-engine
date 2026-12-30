@@ -97,8 +97,6 @@ public class ToolAccessLabels {
 		switch (rule.kind()) {
 			case IMPLICIT_BASELINE:
 				return I18NConstants.RULE_IMPLICIT_BASELINE;
-			case DEFAULT_BASELINE:
-				return I18NConstants.RULE_DEFAULT_BASELINE;
 			case BASELINE:
 				return I18NConstants.RULE_BASELINE;
 			case ROLE_GRANT:
@@ -129,8 +127,6 @@ public class ToolAccessLabels {
 		switch (rule.kind()) {
 			case IMPLICIT_BASELINE:
 				return resources().getString(I18NConstants.SUBJECT_IMPLICIT_BASELINE);
-			case DEFAULT_BASELINE:
-				return resources().getString(I18NConstants.SUBJECT_DEFAULT_BASELINE);
 			case BASELINE:
 				return resources().getString(I18NConstants.SUBJECT_BASELINE);
 			case ROLE_GRANT:

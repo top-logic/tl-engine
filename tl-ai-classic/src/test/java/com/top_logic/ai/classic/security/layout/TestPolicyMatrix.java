@@ -214,7 +214,6 @@ public class TestPolicyMatrix extends TestCase {
 	public void testBaselineAndBackgroundCellsNeedAnOwnList() {
 		PolicyMatrix capabilities = new PolicyMatrix(draft(), MatrixDimension.CAPABILITIES);
 
-		assertTrue("The shipped default shows.", capabilities.baselineCell(ToolGroups.MODEL_READ));
 		assertFalse(capabilities.setBaselineCell(ToolGroups.SCRIPT, true));
 
 		capabilities.draft().setBaselineChoice(BaselineChoice.CUSTOM);

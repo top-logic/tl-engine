@@ -1465,31 +1465,51 @@ public class TestScheduler extends BasicTestCase {
 	}
 
 	/**
-	 * A run of another node that started shortly before the due date counts as the due run: The
-	 * clocks of the nodes may differ by {@link Scheduler#CLOCK_TOLERANCE}.
+	 * A run shortly before the due date does not replace the due run, no matter which node has
+	 * executed it.
 	 */
-	public void testRunOfOtherNodeShortlyBeforeDate() {
-		assertClusterRun(OTHER_NODE, beforeEleven(50), calendar(11, 0), false);
-		assertClusterRun(OTHER_NODE, beforeEleven(Scheduler.CLOCK_TOLERANCE), calendar(11, 0), false);
-		assertClusterRun(OTHER_NODE, beforeEleven(Scheduler.CLOCK_TOLERANCE + 1), calendar(11, 0), true);
+	public void testRunShortlyBeforeDate() {
+		assertClusterRun(OTHER_NODE, afterEleven(-50), calendar(11, 0), true);
+		assertClusterRun(afterEleven(-50), calendar(11, 0), true);
 	}
 
 	/**
-	 * A run of this node shortly before the due date, e.g. one started manually, does not replace
-	 * the due run: Both dates are from the same clock.
+	 * A run of another node, whose clock is ahead of the one of this node, replaces the due run.
 	 */
-	public void testOwnRunShortlyBeforeDate() {
-		assertClusterRun(beforeEleven(50), calendar(11, 0), true);
+	public void testRunOfOtherNodeWithClockAhead() {
+		assertClusterRun(OTHER_NODE, afterEleven(TimeUnit.SECONDS.toMillis(30)), calendar(11, 0), false);
 	}
 
 	/**
 	 * A recorded run in the future has been executed before the clock was set back. It does not
-	 * prevent the due run, unless the difference is explained by the clocks of the nodes.
+	 * prevent the due run.
 	 */
 	public void testRecordedRunInFuture() {
-		assertClusterRun(OTHER_NODE, beforeEleven(-Scheduler.CLOCK_TOLERANCE), calendar(11, 0), false);
-		assertClusterRun(OTHER_NODE, beforeEleven(-Scheduler.CLOCK_TOLERANCE - 1), calendar(11, 0), true);
+		assertClusterRun(OTHER_NODE, afterEleven(TimeUnit.MINUTES.toMillis(2)), calendar(11, 0), true);
 		assertClusterRun(calendar(14, 0), calendar(11, 0), true);
+	}
+
+	/**
+	 * A small correction of the clock after a run makes the {@link Scheduler} wait for the next date
+	 * without checking its plan all the time.
+	 */
+	public void testIdleAfterSmallCorrection() throws InterruptedException {
+		createIdleScheduler(getName());
+		scheduler.accelCal = calendar(11, 0);
+		CallbackTestTask task = createCallbackTask(getName(), periodically(5 * 1000));
+		task.setClock(scheduler::now);
+		scheduler.addTask(task);
+		waitForRuns(task, 1);
+		waitUntilIdle();
+
+		scheduler.accelCal = afterEleven(TimeUnit.SECONDS.toMillis(-30));
+		CallbackTestTask other = createCallbackTask(getName() + "Other", null);
+		scheduler.addTask(other);
+		scheduler.startTask(other);
+		waitForRuns(other, 1);
+		assertIdle();
+		assertEquals(1, task.getRuns());
+		assertEquals(afterEleven(5 * 1000).getTimeInMillis(), task.getNextShed());
 	}
 
 	/**
@@ -1529,8 +1549,8 @@ public class TestScheduler extends BasicTestCase {
 		}
 	}
 
-	private static Calendar beforeEleven(long millis) {
-		return CalendarUtil.createCalendar(calendar(11, 0).getTimeInMillis() - millis);
+	private static Calendar afterEleven(long millis) {
+		return CalendarUtil.createCalendar(calendar(11, 0).getTimeInMillis() + millis);
 	}
 
 	private void assertClusterRun(Calendar otherRun, Calendar now, boolean expectStart) {
@@ -1550,7 +1570,7 @@ public class TestScheduler extends BasicTestCase {
 	 *        Whether the task must be started in this round.
 	 */
 	private void assertClusterRun(String nodeName, Calendar otherRun, Calendar now, boolean expectStart) {
-		String name = getName() + "-" + otherRun.getTimeInMillis() + "-" + now.getTimeInMillis();
+		String name = getName() + "-" + nodeName + "-" + otherRun.getTimeInMillis() + "-" + now.getTimeInMillis();
 		CyclicBarrier schedulerBarrier = new CyclicBarrier(2);
 		createSchedulerWaitingOnBarrier(name, schedulerBarrier);
 		try {
@@ -1601,10 +1621,14 @@ public class TestScheduler extends BasicTestCase {
 	}
 
 	private static DailyPeriodicallySchedule.Config<?> hourly() {
+		return periodically(60 * 60 * 1000);
+	}
+
+	private static DailyPeriodicallySchedule.Config<?> periodically(int interval) {
 		DailyPeriodicallySchedule.Config<?> schedule =
 			TypedConfiguration.newConfigItem(DailyPeriodicallySchedule.Config.class);
 		schedule.update(schedule.descriptor().getProperty(DailyPeriodicallySchedule.Config.PROPERTY_NAME_INTERVAL),
-			Integer.valueOf(60 * 60 * 1000));
+			Integer.valueOf(interval));
 		return schedule;
 	}
 

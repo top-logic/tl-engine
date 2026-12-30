@@ -553,9 +553,9 @@ public abstract class TaskImpl<C extends TaskImpl.Config<?>> extends BatchImpl i
 	 * 
 	 * <p>
 	 * A last run in the future has happened before the system clock was set back. The task does not
-	 * have to wait until the clock reaches that time again: The dates in between are scheduled as if
-	 * the task had run just now. A task that is not to be run any more after its last run is not run
-	 * again by a change of the clock.
+	 * have to wait until the clock reaches that time again: The current time becomes its last run, so
+	 * that the dates in between are scheduled. A task that is not to be run any more after its last
+	 * run is not run again by a change of the clock.
 	 * </p>
 	 */
 	private long nextScheduleAfterLastRun(long notBefore) {
@@ -563,7 +563,8 @@ public abstract class TaskImpl<C extends TaskImpl.Config<?>> extends BatchImpl i
 		long lastRun = getLastSchedule();
 		long next = algorithm.nextSchedule(notBefore, lastRun);
 		if (next != SchedulingAlgorithm.NO_SCHEDULE && isBeforeClockSetBack(lastRun)) {
-			return algorithm.nextSchedule(notBefore, now());
+			lastSched = now();
+			return algorithm.nextSchedule(notBefore, lastSched);
 		}
 		return next;
 	}

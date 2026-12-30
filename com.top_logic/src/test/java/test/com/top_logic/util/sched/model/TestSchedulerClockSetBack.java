@@ -106,11 +106,36 @@ public class TestSchedulerClockSetBack extends BasicTestCase {
 		assertRunAndNext(task, 1, 6, 12, 0);
 
 		long noon = date(5, 12, 0).getTimeInMillis();
-		_scheduler.accelCal = CalendarUtil.createCalendar(noon - 50);
+		_scheduler.accelCal = CalendarUtil.createCalendar(noon - TimeUnit.SECONDS.toMillis(30));
 		assertNoFurtherRun(task, 1);
 		_scheduler.accelCal = CalendarUtil.createCalendar(noon);
 		assertNoFurtherRun(task, 1);
 		assertEquals(date(6, 12, 0).getTimeInMillis(), task.getNextShed());
+	}
+
+	/**
+	 * A task with a short interval pauses at most for the {@link Scheduler#CLOCK_TOLERANCE}, after
+	 * the clock has been set back.
+	 */
+	public void testShortInterval() {
+		setTime(5, 12, 0);
+		CallbackTestTask task = addTask(periodically(TimeUnit.SECONDS.toMillis(5)));
+		assertRunAndNext(task, 1, 5, 12, 0, 5);
+
+		// Within the tolerance: The task continues, when the clock reaches the next date.
+		setTime(5, 11, 59, 30);
+		assertNoFurtherRun(task, 1);
+		setTime(5, 12, 0, 4);
+		assertNoFurtherRun(task, 1);
+		setTime(5, 12, 0, 5);
+		assertRunAndNext(task, 2, 5, 12, 0, 10);
+
+		// Beyond the tolerance: The task continues at once.
+		setTime(5, 11, 59, 3);
+		waitForNext(task, 5, 11, 59, 5);
+		assertNoFurtherRun(task, 2);
+		setTime(5, 11, 59, 5);
+		assertRunAndNext(task, 3, 5, 11, 59, 10);
 	}
 
 	/**
@@ -205,10 +230,14 @@ public class TestSchedulerClockSetBack extends BasicTestCase {
 	}
 
 	private static DailyPeriodicallySchedule.Config<?> hourly() {
+		return periodically(TimeUnit.HOURS.toMillis(1));
+	}
+
+	private static DailyPeriodicallySchedule.Config<?> periodically(long interval) {
 		DailyPeriodicallySchedule.Config<?> schedule =
 			TypedConfiguration.newConfigItem(DailyPeriodicallySchedule.Config.class);
 		schedule.update(schedule.descriptor().getProperty(DailyPeriodicallySchedule.Config.PROPERTY_NAME_INTERVAL),
-			Integer.valueOf((int) TimeUnit.HOURS.toMillis(1)));
+			Integer.valueOf((int) interval));
 		return schedule;
 	}
 
@@ -220,17 +249,29 @@ public class TestSchedulerClockSetBack extends BasicTestCase {
 	}
 
 	private void setTime(int day, int hour, int minute) {
-		_scheduler.accelCal = date(day, hour, minute);
+		setTime(day, hour, minute, 0);
+	}
+
+	private void setTime(int day, int hour, int minute, int second) {
+		_scheduler.accelCal = date(day, hour, minute, second);
 	}
 
 	private static Calendar date(int day, int hour, int minute) {
+		return date(day, hour, minute, 0);
+	}
+
+	private static Calendar date(int day, int hour, int minute, int second) {
 		return CalendarUtil.createCalendar(
-			new GregorianCalendar(2000, Calendar.JANUARY, day, hour, minute).getTimeInMillis());
+			new GregorianCalendar(2000, Calendar.JANUARY, day, hour, minute, second).getTimeInMillis());
 	}
 
 	private void assertRunAndNext(CallbackTestTask task, int runs, int day, int hour, int minute) {
+		assertRunAndNext(task, runs, day, hour, minute, 0);
+	}
+
+	private void assertRunAndNext(CallbackTestTask task, int runs, int day, int hour, int minute, int second) {
 		waitForRuns(task, runs);
-		waitForNext(task, day, hour, minute);
+		waitForNext(task, day, hour, minute, second);
 		assertNoFurtherRun(task, runs);
 	}
 
@@ -239,7 +280,11 @@ public class TestSchedulerClockSetBack extends BasicTestCase {
 	}
 
 	private static void waitForNext(CallbackTestTask task, int day, int hour, int minute) {
-		long expected = date(day, hour, minute).getTimeInMillis();
+		waitForNext(task, day, hour, minute, 0);
+	}
+
+	private static void waitForNext(CallbackTestTask task, int day, int hour, int minute, int second) {
+		long expected = date(day, hour, minute, second).getTimeInMillis();
 		waitFor("Unexpected next schedule.", () -> task.getNextShed() == expected);
 	}
 

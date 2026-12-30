@@ -269,15 +269,22 @@ public class Scheduler extends ConfiguredManagedClass<SchedulerConfig> implement
 	}
 
 	/**
-	 * Difference in milliseconds between two dates that may be caused by the clocks they have been
-	 * taken from: the clocks of two cluster nodes, or the clock of this node before and after it
-	 * has been synchronized.
+	 * Time in milliseconds by which the start of a past run may be in the future.
 	 * 
 	 * <p>
-	 * The clocks of the cluster nodes are expected to be synchronized with at least this accuracy.
+	 * Such a start has been taken from the clock of another cluster node that is ahead of this one,
+	 * or from the clock of this node before it was set back a little: The run counts as executed. A
+	 * start further in the future shows that the clock has been set back: The dates in between are
+	 * scheduled again.
+	 * </p>
+	 * 
+	 * <p>
+	 * The clocks of the cluster nodes must be synchronized with at least this accuracy. A task that
+	 * is to run only once in the cluster may run twice for the same date, if the clocks of the nodes
+	 * are further apart.
 	 * </p>
 	 */
-	public static final long CLOCK_TOLERANCE = 5 * 1000;
+	public static final long CLOCK_TOLERANCE = 60 * 1000;
 
 	private enum TaskStartResponse {
 
@@ -1075,8 +1082,9 @@ public class Scheduler extends ConfiguredManagedClass<SchedulerConfig> implement
 	 * recorded in its log.
 	 * 
 	 * <p>
-	 * A start in the future is ignored: It has been recorded before the system clock was set back,
-	 * and does not tell when the {@link Task} has run according to the current time.
+	 * A start in the future by more than {@link #CLOCK_TOLERANCE} is ignored: It has been recorded
+	 * before the system clock was set back, and does not tell when the {@link Task} has run
+	 * according to the current time.
 	 * </p>
 	 * 
 	 * @return The last run, or <code>null</code>, if there is none with a usable start.
@@ -1144,9 +1152,7 @@ public class Scheduler extends ConfiguredManagedClass<SchedulerConfig> implement
 	 * 
 	 * <p>
 	 * A run that started before the due date, e.g. one started manually, does not replace the due
-	 * run. For a run of another cluster node, this holds only if it started more than
-	 * {@link #CLOCK_TOLERANCE} before the due date: Its start has been taken from another clock, so
-	 * that a smaller distance does not tell which date is the earlier one.
+	 * run.
 	 * </p>
 	 */
 	private boolean runRecently(Task task) {
@@ -1156,9 +1162,7 @@ public class Scheduler extends ConfiguredManagedClass<SchedulerConfig> implement
 			return false;
 		}
 		long start = lastRun.getStartDate().getTime();
-		boolean ownRun = getCurrentClusterNodeName().equals(lastRun.getClusterNode());
-		boolean replacesDueRun = start >= (ownRun ? dueDate : dueDate - CLOCK_TOLERANCE);
-		long notBefore = replacesDueRun ? Math.max(start, dueDate) + 1 : dueDate;
+		long notBefore = start >= dueDate ? start + 1 : dueDate;
 		long nextSchedule = task.calcNextShed(notBefore);
 		if (nextSchedule == SchedulingAlgorithm.NO_SCHEDULE) {
 			// If the task does not want to run any more, something changed,

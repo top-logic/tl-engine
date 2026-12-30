@@ -6,6 +6,11 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { isBehindTrap, onTrapReleased } from './focus-trap';
 
+/** Whether the element became inert. */
+function isInert(element: Element): boolean {
+  return element.closest('[inert]') !== null;
+}
+
 /**
  * Hands the focus to the given element if what had it has left the page or became inert,
  * without scrolling there. A focus that is still on another element stays.
@@ -14,9 +19,12 @@ import { isBehindTrap, onTrapReleased } from './focus-trap';
  * had the focus - the hand-over waits until the surface is closed and has given its focus back.</p>
  *
  * @param target The element taking the focus, asked when it is handed over; `null` for none.
+ * @param isLost Whether the given element, which has the focus, no longer is where the user continues; by default,
+ *        whether it became inert. Without a focused element the focus is lost anyway.
  * @returns A function giving the hand-over up, for a target that is gone before the surface closes.
  */
-export function focusIfLost(target: () => HTMLElement | null): () => void {
+export function focusIfLost(
+  target: () => HTMLElement | null, isLost: (active: Element) => boolean = isInert): () => void {
   let stop = () => {};
   /** Whether nothing is left to do. */
   const attempt = (): boolean => {
@@ -28,7 +36,7 @@ export function focusIfLost(target: () => HTMLElement | null): () => void {
       return false;
     }
     const active = document.activeElement;
-    if (!active || active === document.body || active.closest('[inert]')) {
+    if (!active || active === document.body || isLost(active)) {
       element.focus({ preventScroll: true });
     }
     return true;

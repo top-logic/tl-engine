@@ -6,6 +6,7 @@
 package com.top_logic.layout.view.element;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -31,6 +32,7 @@ import com.top_logic.layout.structure.OrientationAware.Orientation;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.ViewUnitControl;
+import com.top_logic.layout.view.channel.DeletedObjects;
 import com.top_logic.layout.view.channel.VetoForwarder;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.command.CommandScope;
@@ -38,6 +40,7 @@ import com.top_logic.layout.view.command.SelectionCommands;
 import com.top_logic.layout.view.element.AdaptiveDetailElement.Config;
 import com.top_logic.layout.view.navigation.RevealPath;
 import com.top_logic.layout.view.navigation.RevealRegistry;
+import com.top_logic.model.listen.ObservedObjects;
 import com.top_logic.util.Resources;
 import com.top_logic.layout.view.channel.ViewChannel.ChannelListener;
 
@@ -90,6 +93,18 @@ import com.top_logic.layout.view.channel.ViewChannel.ChannelListener;
  * element has a drawer of its own, which stays displayed when an object is selected further down. Its
  * head therefore always offers the commands on the object it is titled with; those on an object
  * selected inside the drawer are in the drawer: at their list, and in the head of its own drawer.
+ * </p>
+ *
+ * <p>
+ * The title of the drawer and the names in the bar follow the objects they name: an object that is
+ * edited shows under its present name at once.
+ * </p>
+ *
+ * <p>
+ * While this control is not displayed - its page is covered by another one -, a change of the display
+ * class only marks the presentation as outdated: the channels of the page observe no deletion then, so
+ * a selected object may be gone. The other presentation is built when the control is displayed again,
+ * after its channels have dropped what was deleted.
  * </p>
  *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
@@ -188,6 +203,15 @@ public class ReactAdaptiveDetailControl extends ReactControl implements ChildRev
 
 	private boolean _disposed;
 
+	/** Whether this control was displayed and is not any more. */
+	private boolean _covered;
+
+	/** Whether the display class changed while this control was {@link #_covered}. */
+	private boolean _outdated;
+
+	/** The selected objects named in the head of the drawer or in the bar. */
+	private final ObservedObjects _named = new ObservedObjects(event -> updateNames());
+
 	/**
 	 * Creates a new {@link ReactAdaptiveDetailControl}.
 	 *
@@ -262,7 +286,13 @@ public class ReactAdaptiveDetailControl extends ReactControl implements ChildRev
 			addCleanupAction(() -> outermost.removeLevelCommands(selectionChannel, getSelectionCommands()));
 		}
 
-		_displayListener = (sender, oldValue, newValue) -> renderPresentation();
+		_displayListener = (sender, oldValue, newValue) -> {
+			if (_covered) {
+				_outdated = true;
+			} else {
+				renderPresentation();
+			}
+		};
 		_displayModel.addListener(DisplayClassModel.DISPLAY_CLASS, _displayListener);
 		addCleanupAction(() -> _displayModel.removeListener(DisplayClassModel.DISPLAY_CLASS, _displayListener));
 
@@ -301,6 +331,59 @@ public class ReactAdaptiveDetailControl extends ReactControl implements ChildRev
 		}
 
 		renderPresentation();
+
+		addAttachListener(this::onDisplayed);
+		addDetachListener(() -> {
+			_covered = true;
+			_named.detach();
+		});
+	}
+
+	/**
+	 * Catches up with what happened while this control was not displayed.
+	 */
+	private void onDisplayed() {
+		_covered = false;
+		if (_outdated) {
+			_outdated = false;
+			renderPresentation();
+		} else {
+			updateNames();
+		}
+		_named.attach(_context.getModelScope());
+	}
+
+	/**
+	 * The value of the given selection channel, {@code null} when nothing is selected: no object, an
+	 * empty set of objects, or none that still exists.
+	 */
+	private static Object selected(ViewChannel selection) {
+		Object value = DeletedObjects.withoutDeleted(selection.get());
+		return value instanceof Collection<?> objects && objects.isEmpty() ? null : value;
+	}
+
+	private boolean hasSelection() {
+		return selected(_selectionChannel) != null;
+	}
+
+	/**
+	 * Names the selected objects as they are called now, and observes them for a change of the name.
+	 */
+	private void updateNames() {
+		if (_disposed) {
+			return;
+		}
+		List<Object> named = new ArrayList<>();
+		Object selection = selected(_selectionChannel);
+		if (_drawer != null && selection != null) {
+			_drawer.setTitle(_label.apply(selection));
+			named.addAll(ObservedObjects.objects(selection));
+		}
+		for (int n = 0, shown = shownLevels(); n < shown; n++) {
+			named.addAll(ObservedObjects.objects(selected(_chain.get(n).selection())));
+		}
+		putStateIfChanged(BREADCRUMB, buildBreadcrumb());
+		_named.observeValue(named);
 	}
 
 	/**
@@ -343,7 +426,7 @@ public class ReactAdaptiveDetailControl extends ReactControl implements ChildRev
 		// selection with the panel it is shown in.
 		if (_displayModel.getDisplayClass() == DisplayClass.COMPACT) {
 			boolean detailShown = _parked != null;
-			if (detailShown && _selectionChannel.get() != null) {
+			if (detailShown && hasSelection()) {
 				updateBar();
 			} else {
 				renderPresentation();
@@ -363,14 +446,12 @@ public class ReactAdaptiveDetailControl extends ReactControl implements ChildRev
 	 * </p>
 	 */
 	private void updateDrawer() {
-		Object selection = _selectionChannel.get();
-		if (selection == null) {
-			_drawer.close();
-			updateDrawerCommands();
-		} else {
-			_drawer.setTitle(_label.apply(selection));
-			updateDrawerCommands();
+		updateNames();
+		updateDrawerCommands();
+		if (hasSelection()) {
 			_drawer.open();
+		} else {
+			_drawer.close();
 		}
 	}
 
@@ -380,7 +461,7 @@ public class ReactAdaptiveDetailControl extends ReactControl implements ChildRev
 	private void updateDrawerCommands() {
 		if (_drawer != null) {
 			_drawerCommands.setCommands(
-				_selectionChannel.get() == null ? List.of() : getSelectionCommands().getAllCommands());
+				hasSelection() ? getSelectionCommands().getAllCommands() : List.of());
 		}
 	}
 
@@ -391,7 +472,6 @@ public class ReactAdaptiveDetailControl extends ReactControl implements ChildRev
 			return;
 		}
 		boolean compact = _displayModel.getDisplayClass() == DisplayClass.COMPACT;
-		boolean hasSelection = _selectionChannel.get() != null;
 
 		ReactControl built;
 		ReactControl parked = null;
@@ -400,7 +480,7 @@ public class ReactAdaptiveDetailControl extends ReactControl implements ChildRev
 		if (compact) {
 			// The selector of a compact presentation already displayed is kept, see the class comment.
 			compactSelector = _compactSelector != null ? _compactSelector : buildSelector();
-			if (hasSelection) {
+			if (hasSelection()) {
 				built = buildDetail();
 				parked = compactSelector;
 			} else {
@@ -422,17 +502,17 @@ public class ReactAdaptiveDetailControl extends ReactControl implements ChildRev
 		_parked = parked;
 		_compactSelector = compactSelector;
 		_drawer = drawer;
+		Object token = beginUpdate();
 		if (drawer == null) {
 			_drawerCommands = null;
 		} else {
 			_drawerCommands = new SelectionToolbar(_context, drawer, drawer::setToolbar);
 			updateDrawer();
 		}
-		Object token = beginUpdate();
 		putState(CONTENT, built);
 		putState(PARKED, parked);
 		putState(OVERLAY, drawer);
-		putState(BREADCRUMB, buildBreadcrumb());
+		updateNames();
 		updateBarCommands();
 		commitUpdate(token);
 		retireUnless(oldContent, built, parked);
@@ -471,7 +551,7 @@ public class ReactAdaptiveDetailControl extends ReactControl implements ChildRev
 	 */
 	private void updateBar() {
 		Object token = beginUpdate();
-		putState(BREADCRUMB, buildBreadcrumb());
+		updateNames();
 		updateBarCommands();
 		commitUpdate(token);
 	}
@@ -516,7 +596,7 @@ public class ReactAdaptiveDetailControl extends ReactControl implements ChildRev
 			return 0;
 		}
 		int result = 0;
-		while (result < _chain.size() && _chain.get(result).selection().get() != null) {
+		while (result < _chain.size() && selected(_chain.get(result).selection()) != null) {
 			result++;
 		}
 		return result;
@@ -537,7 +617,7 @@ public class ReactAdaptiveDetailControl extends ReactControl implements ChildRev
 		items.add(crumb(0, _homeLabel != null ? _homeLabel : Resources.getInstance().getString(I18NConstants.ADAPTIVE_DETAIL_HOME)));
 		for (int i = 0; i < shown; i++) {
 			Level level = _chain.get(i);
-			items.add(crumb(i + 1, level.label().apply(level.selection().get())));
+			items.add(crumb(i + 1, level.label().apply(selected(level.selection()))));
 		}
 		return items;
 	}

@@ -20,6 +20,8 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.KBSetup;
 import test.com.top_logic.layout.react.control.CommandFailures;
 import test.com.top_logic.layout.view.command.FakeCommandModelBase;
+import test.com.top_logic.layout.view.form.IdentifiedObject;
+import test.com.top_logic.layout.view.form.RecordingScope;
 import test.com.top_logic.layout.view.navigation.FixtureViews;
 
 import com.top_logic.basic.config.ConfigurationDescriptor;
@@ -41,6 +43,7 @@ import com.top_logic.layout.react.control.button.CommandModel;
 import com.top_logic.layout.react.control.button.ReactButtonControl;
 import com.top_logic.layout.react.control.common.ReactTextControl;
 import com.top_logic.layout.react.control.layout.ReactPanelControl;
+import com.top_logic.layout.react.control.layout.ReactSplitPanelControl;
 import com.top_logic.layout.react.control.layout.ReactToolbarControl;
 import com.top_logic.layout.react.control.overlay.ReactDialogManagerControl;
 import com.top_logic.layout.react.control.overlay.ReactDrawerControl;
@@ -73,6 +76,7 @@ import com.top_logic.layout.view.element.DetachedPanels;
 import com.top_logic.layout.view.element.DetailDisplay;
 import com.top_logic.layout.view.element.ReactAdaptiveDetailControl;
 import com.top_logic.layout.view.form.StateHandler;
+import com.top_logic.model.listen.ModelScope;
 import com.top_logic.model.search.expr.config.SearchBuilder;
 
 /**
@@ -101,6 +105,8 @@ public class TestAdaptiveDetailElement extends BasicTestCase {
 
 	private ViewContext _context;
 
+	private RecordingScope _scope;
+
 	private ViewChannel _selected;
 
 	private ViewChannel _inner;
@@ -113,8 +119,14 @@ public class TestAdaptiveDetailElement extends BasicTestCase {
 	protected void setUp() throws Exception {
 		super.setUp();
 		_registry = new ReactWindowRegistry("test-session");
+		_scope = new RecordingScope();
 		_context = new DefaultViewContext(
-			new DefaultReactContext("", WINDOW, _registry.getOrCreateQueue(WINDOW), _registry));
+			new DefaultReactContext("", WINDOW, _registry.getOrCreateQueue(WINDOW), _registry) {
+				@Override
+				public ModelScope getModelScope() {
+					return _scope;
+				}
+			});
 		_dialogs = new ReactDialogManagerControl(_context);
 		_registry.getOrCreateQueue(WINDOW).setDialogManager(_dialogs);
 		_selected = register(new DefaultViewChannel("selected"), "selected");
@@ -749,6 +761,115 @@ public class TestAdaptiveDetailElement extends BasicTestCase {
 		control.write(new TagWriter());
 		assertNull(bar(control));
 		assertEquals(BAR_OF_LIST, buttons(find(control, ReactDrawerControl.class)).keySet());
+	}
+
+	/**
+	 * Tests that the title of an open drawer is the present name of the object shown, also after it was
+	 * renamed while the drawer was open or while the page was covered.
+	 */
+	public void testDrawerTitleFollowsTheObject() throws Exception {
+		NamedObject object = new NamedObject("Old name");
+		ReactAdaptiveDetailControl control = drawer();
+		ReactDrawerControl drawer = find(control, ReactDrawerControl.class);
+		select(control, _selected, object);
+		assertEquals("Old name", state(drawer).get("title"));
+
+		object.rename("New name");
+		_scope.reportUpdate(object);
+		assertEquals("New name", state(drawer).get("title"));
+
+		control.detach();
+		assertEquals("Nothing is observed while the page is covered.", List.of(), _scope.listeners(object));
+		object.rename("Latest name");
+		control.attach();
+		assertEquals("Latest name", state(drawer).get("title"));
+
+		select(control, _selected, null);
+		assertEquals(List.of(), _scope.listeners(object));
+	}
+
+	/**
+	 * Tests that the link back is named by the present name of the object of the level before.
+	 */
+	public void testLinkBackFollowsTheObject() throws Exception {
+		NamedObject object = new NamedObject("Old name");
+		ReactAdaptiveDetailControl control = compact(BAR_VIEW);
+		select(control, _selected, object);
+		select(control, _inner, "x");
+		assertEquals("Old name", levelName(control, 1));
+
+		object.rename("New name");
+		_scope.reportUpdate(object);
+		assertEquals("New name", levelName(control, 1));
+	}
+
+	private static Object levelName(ReactControl control, int level) throws Exception {
+		return ((Map<?, ?>) ((List<?>) state(control).get("breadcrumb")).get(level)).get("label");
+	}
+
+	/**
+	 * Tests that a page covered by another one builds nothing for an object deleted meanwhile when the
+	 * width changes: the other presentation is built when the page is displayed again, without the
+	 * object.
+	 */
+	public void testWidthChangesWhileCoveredAndObjectIsDeleted() throws Exception {
+		NamedObject object = new NamedObject("Deleted");
+		ReactAdaptiveDetailControl control = compact(BAR_VIEW);
+		((DefaultViewChannel) _selected).attach(_scope);
+		select(control, _selected, object);
+		ReactControl detail = control.visibleChildren().get(0);
+
+		control.detach();
+		control.attach();
+		assertSame("Shown again without a change of the width, the detail stays.", detail,
+			control.visibleChildren().get(0));
+		assertNotNull(bar(control));
+
+		control.detach();
+		((DefaultViewChannel) _selected).detach();
+		object.delete();
+		setDisplayClass(DisplayClass.REGULAR);
+		assertSame("Nothing is built while the page is covered.", detail, control.visibleChildren().get(0));
+
+		((DefaultViewChannel) _selected).attach(_scope);
+		control.attach();
+		assertNull(_selected.get());
+		assertNotNull(find(control, ReactSplitPanelControl.class));
+		assertTrue(detail.isDisposed());
+	}
+
+	/**
+	 * Tests that an empty set of selected objects shows the list, as no selection does.
+	 */
+	public void testEmptySetIsNoSelection() throws Exception {
+		ReactAdaptiveDetailControl control = compact(BAR_VIEW);
+		select(control, _selected, Set.of("a"));
+		assertNotNull(bar(control));
+
+		select(control, _selected, Set.of());
+		assertNull(bar(control));
+		assertNull(state(control).get("parked"));
+	}
+
+	/** A stored object with a name that changes. */
+	private static final class NamedObject extends IdentifiedObject {
+
+		private String _name;
+
+		NamedObject(String name) {
+			super(null);
+			_name = name;
+		}
+
+		void rename(String name) {
+			_name = name;
+		}
+
+		@Override
+		public String toString() {
+			return _name;
+		}
+
 	}
 
 	/** Unsaved changes of a form. */

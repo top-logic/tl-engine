@@ -34,10 +34,10 @@ test('tl-titlebar: Inhalt neben dem Titel, Kopfknöpfe in einer Hülle, ohne Tit
     /\.tl-titlebar > :first-child:not\(\.tl-titlebar__title, \.tl-titlebar__content\)\s*\{[^}]*margin-inline-start:\s*auto/);
 });
 
-test('tl-titlebar: eine überlaufende Toolbar gibt vor dem Titel nach, ohne 100000', () => {
+test('tl-titlebar: eine überlaufende Toolbar gibt ihre Beschriftungen vor dem Titel her, die Icons bis zu einem Drittel nicht', () => {
   const a = decl('titlebar', '.tl-titlebar__actions:has(> .tl-toolbar[data-tl-overflow])');
   assert.match(a, /flex:\s*1 1 0/);
-  assert.match(a, /min-width:\s*var\(--tl-size-control\)/);
+  assert.match(a, /min-width:\s*max\(var\(--tl-size-control\), min\(var\(--tl-size-toolbar-compact\), 100% \/ 3\)\)/);
   assert.match(decl('titlebar', '.tl-titlebar:has(> .tl-titlebar__actions > .tl-toolbar[data-tl-overflow]) > .tl-titlebar__title'),
     /flex:\s*0 1 auto/);
   assert.doesNotMatch(ohneKommentar(readGenerated('titlebar', 'titlebar.css')), /100000/);
@@ -322,12 +322,12 @@ test('AdaptiveDetail: Behälter des Drawers, Leiste auf size-bar mit Linie', () 
   assert.match(b, /border-bottom:\s*var\(--tl-border-width-sm\) solid var\(--tl-border-separator\)/);
 });
 
-// Ticket #31058: neben den Befehlen kürzt zuerst der Name im Link; die Toolbar gibt erst nach, wenn der Link so schmal
-// ist wie ein Ziel für den Finger.
-test('AdaptiveDetail: die Befehle geben erst nach dem Link nach', () => {
+// Ticket #31058: zuerst geben die Befehle ihre Beschriftungen her, dann kürzt der Name im Link; die Icons nehmen
+// höchstens die halbe Leiste. Im Browser gemessen in toolbar-beside-text.test.mjs.
+test('AdaptiveDetail: die Befehle nehmen den Rest neben dem Link und halten Platz für ihre Icons', () => {
   const commands = decl('adaptive-detail', '.tl-adaptive-detail__commands');
-  assert.match(commands, /flex:\s*none/);
-  assert.match(commands, /max-width:\s*calc\(100% - var\(--tl-size-touch-target\) - var\(--tl-space-xs\)\)/);
+  assert.match(commands, /flex:\s*1 1 0/);
+  assert.match(commands, /min-width:\s*max\(var\(--tl-size-control\), min\(var\(--tl-size-toolbar-compact\), 50%\)\)/);
   assert.match(decl('adaptive-detail', '.tl-adaptive-detail__bar'), /gap:\s*var\(--tl-space-xs\)/);
   assert.match(decl('adaptive-detail', '.tl-adaptive-detail__bar .tl-adaptive-detail__back'),
     /min-width:\s*min\(100%, var\(--tl-size-touch-target\)\)/);

@@ -249,7 +249,7 @@ public class ReactDrawerControl extends ReactControl {
 	 *        The new title, or {@code null} to remove the header.
 	 */
 	public void setTitle(String title) {
-		putState(TITLE, title);
+		putStateIfChanged(TITLE, title);
 	}
 
 	/**

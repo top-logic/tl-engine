@@ -1874,7 +1874,8 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 * A row of the data that is not displayed - hidden by a filter, or inside a collapsed group or
 	 * tree node - is selected as well (see {@link TableView#containedKeys(Collection)}); it shows as
 	 * selected once it is displayed again. The keyboard cursor and the range anchor go to the first
-	 * displayed selected row, and to no row when none of the selected rows is displayed.
+	 * displayed selected row, and to no row when none of the selected rows is displayed. Clearing the
+	 * selection leaves the cursor where it is, so that the arrow keys continue from there.
 	 * </p>
 	 *
 	 * <p>
@@ -1892,12 +1893,14 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 		}
 		// The first displayed selected row carries the cursor and is the range anchor, so a
 		// keyboard range extension continues from where the selection starts.
-		_cursorIndex = firstSelectedRowIndex();
+		if (!keys.isEmpty()) {
+			_cursorIndex = firstSelectedRowIndex();
+		}
 		_selectionAnchor = _cursorIndex;
 		pushSelection(false);
 		// Scroll the selected row into view when it lies outside the current viewport (e.g. a row
 		// selected programmatically after a create), centering it; keep the viewport otherwise.
-		if (_cursorIndex >= 0 && (_cursorIndex < _viewportStart || _cursorIndex >= _viewportStart + _viewportCount)) {
+		if (!keys.isEmpty() && _cursorIndex >= 0 && (_cursorIndex < _viewportStart || _cursorIndex >= _viewportStart + _viewportCount)) {
 			updateViewport(Math.max(0, _cursorIndex - _viewportCount / 2), _viewportCount);
 		}
 	}

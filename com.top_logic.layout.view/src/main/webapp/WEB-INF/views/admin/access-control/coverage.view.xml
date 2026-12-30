@@ -16,7 +16,8 @@
 	them is written to the selectedFindings channel alone. The group itself selected (groupSelected),
 	the findings panel explains what the group collects.
 	
-	The detail side holds two panels, one above the other: the findings of the selected type, and
+	The detail side holds two panels, one above the other: the findings of the selected type, the type
+	or module named in its head since a narrow screen shows the detail without the tree, and
 	the rules in effect for it. Each is a panel of its own because the rule table is a filling
 	child and a panel bounds the height of a single one.
 	
@@ -71,6 +72,11 @@
 		<derived-channel name="groupSelected"
 			expr="$selectedNode != null and $selection == null and $selectedModule == null and $selectedFindings == null"
 			inputs="selectedNode, selection, selectedModule, selectedFindings"
+		/>
+		<!-- The type or module the detail describes, named in the head of the findings; none for a finding of no type and for their group. -->
+		<derived-channel name="described"
+			expr="if($selectedType != null, $selectedType, $selectedModule)"
+			inputs="selectedType, selectedModule"
 		/>
 		<channel name="pending"/>
 	</channels>
@@ -352,6 +358,12 @@
 								<en>Findings</en>
 								<de>Befunde</de>
 							</title>
+							<title-content>
+								<text
+									input="described"
+									overflow="ellipsis"
+								/>
+							</title-content>
 							<visible-if
 								expr="$pending != null"
 								input="pending"

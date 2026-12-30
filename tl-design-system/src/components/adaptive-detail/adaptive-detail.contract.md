@@ -11,10 +11,15 @@ Konfiguration „Übersicht“. Die Leiste zeigt nur die vorletzte Ebene als Lin
 
 ## Fokus
 
+Öffnet sich kompakt das Detail anstelle der Auswahl, geht der Fokus an den Link zurück, gleich wodurch es sich geöffnet
+hat; bei verschachtelten Elementen ist das der Link in der Leiste des äußersten. Nur ein Eingabefeld des Details, das ihn
+schon trägt, behält ihn. Nie steht der Fokus nach dem Öffnen auf einem Befehl.
+
 Mit dem Weg zurück verschwindet, was den Fokus trug: der Link, oder der Knopf des Befehls, der das Objekt gelöscht hat.
 Der Fokus geht dann an das Element der Auswahl, das ihn zuletzt hatte (nicht in ein Eingabefeld, das die Tastatur des
 Telefons öffnete), sonst an die Region der Auswahl. Einen Fokus, den der Benutzer inzwischen woanders hat, lässt die
-Anzeige dort. Über einem offenen Dialog wartet sie, bis er geschlossen ist.
+Anzeige dort. Bleibt der Link stehen, weil darüber noch eine Ebene liegt, gilt dasselbe für den Weg zurück in die
+verschachtelte Auswahl. Über einem offenen Dialog wartet sie, bis er geschlossen ist.
 
 ## Aktionen
 
@@ -27,7 +32,7 @@ Anzeige dort. Über einem offenen Dialog wartet sie, bis er geschlossen ist.
 | Teil | Token |
 |---|---|
 | Leiste | Mindesthöhe `--tl-size-bar`, seitlicher Abstand `--tl-space-md`, Linie unten `--tl-border-width-sm` in `--tl-border-separator` |
-| Befehle | Abstand zum Link `--tl-space-xs`; höchstens so breit, dass der Link `--tl-size-touch-target` breit bleibt; sonst die Tokens von `tl-toolbar` |
+| Befehle | Abstand zum Link `--tl-space-xs`; mindestens so breit wie ihre Icons (`--tl-size-toolbar-compact`, `toolbar.contract.md`), dafür aber höchstens die halbe Leiste, und immer `--tl-size-control` für das Überlaufmenü; sonst die Tokens von `tl-toolbar` |
 | Link zurück | Mindesthöhe `--tl-size-8` (Ziel für den Finger), seitlicher Abstand `--tl-space-2xs`, sonst die Tokens von `tl-button--link` |
 
 Die Leiste gibt es nur in der kompakten Anzeige. Dort ist sie so hoch wie der Link: `--tl-size-8` und die Linie unten.
@@ -42,7 +47,7 @@ Den Fokusring liefert `base.css` über `:focus-visible`; am Link zurück liegt e
 | `tl-adaptive-detail` | Wurzel, Behälter und Anker des Drawers |
 | `tl-adaptive-detail__bar` | Leiste um den Link zurück; nur da, wenn etwas gewählt ist. Sie ist eine Zeile mit dem Sprung zurück wie die Breadcrumb allein in einem `tl-inset` (eine Regel in `breadcrumb.css`): zur Seite `--tl-space-md` wie der Titel eines Panels, oben und unten nichts, der Link `--tl-size-touch-target` hoch mit innen liegendem Ring, eine Linie `--tl-border-separator` darunter, der Inhalt ohne Abstand |
 | `tl-adaptive-detail__back` | der Link zurück, ein `<button type="button">` mit `tl-button tl-button--link tl-type-body`: Chevron (`aria-hidden`) und Name der vorigen Ebene in `tl-button__label`, auf eine Zeile gekürzt; `aria-label` aus `js.adaptiveDetail.back` mit dem Namen |
-| `tl-adaptive-detail__commands` | Hülle um die `tl-toolbar` am Ende der Leiste; nur da, wenn es Befehle gibt, und ohne Platz, wenn alle für das Objekt verborgen sind. Zuerst kürzt der Name im Link, dann zeigt die Toolbar Icons statt Beschriftungen, dann gehen Befehle in ihr Überlaufmenü. Die Knöpfe sind auf reinen Finger-Geräten `--tl-size-touch-target` hoch zu treffen wie in jeder Toolbar |
+| `tl-adaptive-detail__commands` | Hülle um die `tl-toolbar` am Ende der Leiste; nur da, wenn es Befehle gibt, und ohne Platz, wenn alle für das Objekt verborgen sind. Zuerst zeigt die Toolbar Icons statt Beschriftungen, dann kürzt der Name im Link; brauchen die Icons mehr als die halbe Leiste, gehen Befehle in ihr Überlaufmenü. Die Knöpfe sind auf reinen Finger-Geräten `--tl-size-touch-target` hoch zu treffen wie in jeder Toolbar |
 | `tl-adaptive-detail__content` | Inhalt, eine begrenzte Region (`tl-region`); beendet die Füllkette nicht: ein füllender Inhalt meldet sein Füllen an den Behälter von `<adaptive-detail>` |
 | `tl-adaptive-detail__pane tl-region` | je Kind (Auswahl, Detail) eine eigene begrenzte Region in der einen Zelle des Inhalts, die ihr Kind auf die Höhe des Inhalts hält; je Kind eine eigene Scrollposition |
 | `data-tl-state~="covered"` | an der Region der Auswahl, die kompakt hinter dem Detail stehen bleibt: unsichtbar (`visibility: hidden`, damit weder sicht- noch fokussierbar) und auf die Box des Inhalts gelegt, wie ein verdeckter Rahmen des Kachelstapels; sie bestimmt weder die Höhe des Inhalts noch, ob `<adaptive-detail>` füllt; zurück aus dem Detail zeigt sie sich unverändert, samt Scrollposition |

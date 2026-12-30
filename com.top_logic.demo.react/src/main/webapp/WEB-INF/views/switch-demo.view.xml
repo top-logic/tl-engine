@@ -95,6 +95,7 @@
 							<en>Delete</en>
 							<de>Löschen</de>
 						</label>
+						<confirm expr="#('Delete {0}?'@en, '{0} löschen?'@de).fill($selectedDemo)"/>
 						<delete-object/>
 						<write-channel name="selectedDemo"
 							clear="true"

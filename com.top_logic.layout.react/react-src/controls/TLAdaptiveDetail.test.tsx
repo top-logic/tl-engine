@@ -72,6 +72,19 @@ const List: React.FC<TLCellProps> = ({ controlId }) => {
   );
 };
 
+/** A form taking the focus when it is shown. */
+const Form: React.FC<TLCellProps> = ({ controlId }) => {
+  const ref = React.useRef<HTMLInputElement>(null);
+  React.useEffect(() => ref.current?.focus(), []);
+  return <div id={controlId}><input ref={ref} className="test-field" /></div>;
+};
+
+/** The place showing one page at a time. */
+const Pages: React.FC<TLCellProps> = ({ controlId }) => {
+  const state = useTLState();
+  return <div id={controlId}><TLChild control={state.page} /></div>;
+};
+
 /** A modal question. */
 const Question: React.FC = () => {
   const ref = React.useRef<HTMLDivElement>(null);
@@ -102,6 +115,8 @@ beforeAll(() => {
   register('AdaptiveTestContent', Content);
   register('AdaptiveTestList', List);
   register('AdaptiveTestQuestion', Question);
+  register('AdaptiveTestForm', Form);
+  register('AdaptiveTestPages', Pages);
   register('TLAdaptiveDetail', TLAdaptiveDetail);
 });
 
@@ -445,6 +460,38 @@ describe('the focus after the way back', () => {
     expect(document.activeElement).toBe(paneOf('selector'));
   });
 
+  it('is in the list of the level before, when the link back stays for the levels above', () => {
+    mountNested();
+    openInner('.test-grid');
+    const link = document.querySelector<HTMLElement>('.tl-adaptive-detail__back')!;
+    act(() => link.focus());
+
+    act(() => {
+      sse.deliver('inner', { content: list(), parked: null });
+      sse.deliver(DETAIL_ID, { breadcrumb: LEVELS });
+    });
+
+    expect(link.isConnected).toBe(true);
+    expect(document.activeElement).toBe(grid());
+  });
+
+  it('is in the list of the level before, when the toolbar of the bar has taken it from the command that deleted the object', async () => {
+    mountNested();
+    openInner('.test-grid');
+    act(() => sse.deliver(DETAIL_ID, { toolbar: toolbar([button('delete-inner', 'Delete sensor')]) }));
+    act(() => document.querySelector<HTMLElement>('.tl-adaptive-detail__commands button')!.focus());
+
+    act(() => sse.deliver('commands', { groups: [{ name: 'g0', display: 'inline', items: [button('delete-outer', 'Delete')] }] }));
+    await act(settle);
+    expect(document.activeElement).toBe(document.querySelector('.tl-adaptive-detail__commands .tl-toolbar'));
+
+    act(() => {
+      sse.deliver('inner', { content: list(), parked: null });
+      sse.deliver(DETAIL_ID, { breadcrumb: LEVELS });
+    });
+    expect(document.activeElement).toBe(grid());
+  });
+
   it('is left alone when the width changes', () => {
     drillIn('.test-grid');
     act(() => (document.activeElement as HTMLElement).blur());
@@ -452,5 +499,91 @@ describe('the focus after the way back', () => {
     act(() => sse.deliver(DETAIL_ID, { ...BACK, content: content('split') }));
 
     expect(document.activeElement).toBe(document.body);
+  });
+});
+
+/** Shows the detail of the outer level, a nested element showing its list. */
+function mountNested(): void {
+  mountDetail({
+    content: { controlId: 'inner', module: 'TLAdaptiveDetail', state: { content: list(), parked: null } },
+    parked: content('sites'), breadcrumb: LEVELS, toolbar: null,
+  });
+}
+
+/** Opens the detail of the nested element while the given element has the focus. */
+function openInner(focused: string): void {
+  act(() => document.querySelector<HTMLElement>(focused)!.focus());
+  act(() => {
+    sse.deliver('inner', { content: content('sensor'), parked: list() });
+    sse.deliver(DETAIL_ID, { breadcrumb: [...LEVELS, { depth: 2, label: 'Sensor 1' }] });
+  });
+}
+
+describe('the focus when the detail opens', () => {
+  const link = () => document.querySelector<HTMLElement>('.tl-adaptive-detail__back');
+
+  function mountList(): void {
+    mountDetail({ content: list(), parked: null, overlay: null, breadcrumb: null });
+  }
+
+  it('is on the link back when it was in the list', () => {
+    mountList();
+    act(() => document.querySelector<HTMLElement>('.test-grid')!.focus());
+
+    act(() => sse.deliver(DETAIL_ID, shown()));
+
+    expect(document.activeElement).toBe(link());
+  });
+
+  it('is on the link back in the bar of the outermost element when a nested detail opens', () => {
+    mountNested();
+    openInner('.test-grid');
+
+    expect(link()!.textContent).toBe('Milestone 1');
+    expect(document.activeElement).toBe(link());
+  });
+
+  it('stays in a field of the detail that has taken it', () => {
+    mountList();
+    act(() => sse.deliver(DETAIL_ID, {
+      ...shown(), content: { controlId: 'form', module: 'AdaptiveTestForm', state: {} },
+    }));
+
+    expect(document.activeElement).toBe(document.querySelector('.test-field'));
+  });
+
+  it('stays outside the element', () => {
+    const elsewhere = document.body.appendChild(document.createElement('button'));
+    mountList();
+    act(() => elsewhere.focus());
+
+    act(() => sse.deliver(DETAIL_ID, shown()));
+
+    expect(document.activeElement).toBe(elsewhere);
+    elsewhere.remove();
+  });
+
+  it('is not on a command of another page that opens with its detail in place of this one', () => {
+    // React keeps the elements of a page for the same components of the page shown instead.
+    const page = (id: string, command: string) => ({
+      controlId: id,
+      module: 'TLAdaptiveDetail',
+      state: {
+        content: content(id + '-detail'), parked: content(id + '-list'), breadcrumb: LEVELS,
+        toolbar: { ...toolbar([button(id + '-command', command)]), controlId: id + '-toolbar' },
+      },
+    });
+    const element = document.createElement('div');
+    element.setAttribute(MOUNT_ATTRIBUTE, DETAIL_ID);
+    document.body.appendChild(element);
+    act(() => mount(DETAIL_ID, 'AdaptiveTestPages', { page: page('board', 'Show in ticket list') }, 'w', '/ctx'));
+    const command = document.querySelector<HTMLElement>('.tl-adaptive-detail__commands button')!;
+    act(() => command.focus());
+
+    act(() => sse.deliver(DETAIL_ID, { page: page('tickets', 'Delete') }));
+
+    expect(document.querySelector('.tl-adaptive-detail__commands')!.textContent).toBe('Delete');
+    expect(command.isConnected).toBe(false);
+    expect(document.activeElement).toBe(link());
   });
 });

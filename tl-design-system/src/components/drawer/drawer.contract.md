@@ -52,7 +52,7 @@ Das Control ist `TLDrawer` (`ReactDrawerControl`).
 | Scrim am Viewport | `--tl-surface-scrim`, Ebene `--tl-layer-overlay` |
 | Maße | `--tl-size-drawer-narrow`, `--tl-size-drawer-medium`, `--tl-size-drawer-wide` |
 | Bewegung | `transform` über `--tl-duration-base`, kommend `--tl-easing-entrance`, gehend `--tl-easing-exit` |
-| Kopf | `tl-titlebar`; eine überlaufende Toolbar gibt vor dem Titel nach (`titlebar.contract.md`) |
+| Kopf | `tl-titlebar`; eine überlaufende Toolbar gibt ihre Beschriftungen vor dem Titel her, ihre Icons nicht (`titlebar.contract.md`) |
 | Körper | Innenabstand `--tl-space-md` |
 | Sicherer Bereich am Viewport | Die Fläche reicht bis an den Rand; der Innenabstand der Schublade ist der sichere Bereich (`safe-area-inset-*`) ihrer Ränder. Seitliche Schublade: oben, unten und ihr Rand; untere Schublade: links, rechts und unten. Die Breite bleibt. Im Behälter nichts. |
 | Ring im Behälter | innen, um `--tl-focus-offset` eingerückt |

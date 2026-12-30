@@ -3,7 +3,7 @@ import type { TLCellProps } from 'tl-react-bridge';
 import { buttonClassName } from './button/buttonClassName';
 import { DrawerFocusFallbackContext } from './TLDrawer';
 
-const { useCallback, useEffect, useRef } = React;
+const { createContext, useCallback, useContext, useEffect, useRef } = React;
 
 const I18N_KEYS = {
   'js.adaptiveDetail.back': 'Back to {0}',
@@ -13,6 +13,12 @@ interface Crumb {
   depth: number;
   label: string;
 }
+
+/**
+ * The link back in the bar of the outermost element, for the elements nested in its detail: they have no bar of their
+ * own.
+ */
+const BackLinkContext = createContext<() => HTMLElement | null>(() => null);
 
 /** The ID of the given child control, empty for none. */
 function idOf(control: unknown): string {
@@ -56,12 +62,18 @@ function region(control: unknown, isParked: boolean,
  * shows only a link back to the previous level: on a phone the full path wraps over several lines,
  * and the shown level names itself. The link sends a `navigate` command that clears the selections
  * from that level down. At the end of the bar stands the `toolbar` with the commands of the hidden
- * list that work on the shown object. The name in the link is cut off before the toolbar gives up a
- * button; what does not fit beside the shortened link goes into the overflow menu of the toolbar.
+ * list that work on the shown object. Where the row is short of room, the commands first show their
+ * icons alone, then the name in the link is cut off. The commands take at most half of the bar, the
+ * rest of them goes into the overflow menu of the toolbar.
+ *
+ * When the detail opens in place of the list, the focus goes to the link back, whatever opened it:
+ * what had it is hidden with the list, or gone. Only a field in the detail that has taken the focus
+ * keeps it. The focus never lands on a command.
  *
  * Going back - by the link, or by a command that deletes the shown object - removes what had the
  * focus. The focus then returns to where it was in the selector (see {@link focusIfLost}), so that
- * the keyboard continues in the list. It returns there as well when a drawer closes and the element it was opened from
+ * the keyboard continues in the list. This holds as well in a nested element, where the link stays and
+ * leads to the level before from then on. The focus returns there as well when a drawer closes and the element it was opened from
  * is gone.
  *
  * The content area below the bar is a bounded region (tl-region) that holds a region of its own per child, both
@@ -96,7 +108,12 @@ const TLAdaptiveDetail: React.FC<TLCellProps> = ({ controlId }) => {
   // The last crumb is the shown level itself.
   const previous = crumbs.length > 1 ? crumbs[crumbs.length - 2] : null;
 
+  const rootRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
+  const ownLinkRef = useRef<HTMLButtonElement>(null);
+  const outerLink = useContext(BackLinkContext);
+  /** The link leading back from this level. */
+  const backLink = useCallback((): HTMLElement | null => ownLinkRef.current ?? outerLink(), [outerLink]);
   // The element focused last in each region, by the control the region displays.
   const lastFocusedRef = useRef(new Map<string, HTMLElement>());
   const noteFocus = (id: string, focused: HTMLElement) => {
@@ -116,46 +133,66 @@ const TLAdaptiveDetail: React.FC<TLCellProps> = ({ controlId }) => {
     return pane;
   }, [contentId]);
 
-  const wasParkedRef = useRef('');
+  // The selector parked in the former rendering, `null` in the first one.
+  const wasParkedRef = useRef<string | null>(null);
   useEffect(() => {
-    const isBack = wasParkedRef.current !== '' && wasParkedRef.current === contentId;
+    const wasParked = wasParkedRef.current;
+    const isBack = !!wasParked && wasParked === contentId;
+    const isOpened = wasParked !== null && parkedId !== '' && parkedId !== wasParked;
     wasParkedRef.current = parkedId;
     const lastFocused = lastFocusedRef.current;
     for (const id of [...lastFocused.keys()]) {
       if (id !== contentId && id !== parkedId) lastFocused.delete(id);
     }
-    if (!isBack) return;
-    return focusIfLost(focusInContent);
-  }, [contentId, parkedId, focusInContent]);
+    if (isBack) {
+      // The link the user has pressed stays where a level above is left to go back to.
+      // The toolbar beside it only has the focus of a command that is gone.
+      return focusIfLost(focusInContent, active => {
+        const link = backLink();
+        const isBarToolbar = active.getAttribute('role') === 'toolbar' && !!link?.parentElement?.contains(active);
+        return active === link || isBarToolbar || !!active.closest('[inert]');
+      });
+    }
+    if (isOpened) {
+      return focusIfLost(backLink, active => {
+        const pane = contentRef.current?.querySelector(':scope > .tl-adaptive-detail__pane:last-child');
+        const isInField = !!pane?.contains(active) && isEditorTarget(active);
+        return !!rootRef.current?.contains(active) && !isInField;
+      });
+    }
+  }, [contentId, parkedId, focusInContent, backLink]);
 
   return (
-    <div id={controlId} className={rootClassName(state, 'tl-adaptive-detail')}>
-      {previous && (
-        <div className="tl-adaptive-detail__bar">
-          <button
-            type="button"
-            className={buttonClassName({ appearance: 'link', extra: 'tl-adaptive-detail__back' })}
-            aria-label={i18n['js.adaptiveDetail.back'].replace('{0}', () => previous.label)}
-            onClick={() => sendCommand('navigate', { depth: previous.depth })}
-          >
-            <ThemeIcon encoded={ICON_PREVIOUS} className="tl-button__icon tl-icon-sm" />
-            <span className="tl-button__label">{previous.label}</span>
-          </button>
-          {!!toolbar && <div className="tl-adaptive-detail__commands"><TLChild control={toolbar} /></div>}
+    <BackLinkContext.Provider value={backLink}>
+      <div id={controlId} ref={rootRef} className={rootClassName(state, 'tl-adaptive-detail')}>
+        {previous && (
+          <div className="tl-adaptive-detail__bar">
+            <button
+              ref={ownLinkRef}
+              type="button"
+              className={buttonClassName({ appearance: 'link', extra: 'tl-adaptive-detail__back' })}
+              aria-label={i18n['js.adaptiveDetail.back'].replace('{0}', () => previous.label)}
+              onClick={() => sendCommand('navigate', { depth: previous.depth })}
+            >
+              <ThemeIcon encoded={ICON_PREVIOUS} className="tl-button__icon tl-icon-sm" />
+              <span className="tl-button__label">{previous.label}</span>
+            </button>
+            {!!toolbar && <div className="tl-adaptive-detail__commands"><TLChild control={toolbar} /></div>}
+          </div>
+        )}
+        <div ref={contentRef} className="tl-adaptive-detail__content tl-region">
+          {/* The parked selector first: it keeps its place when it is parked and when it is shown again, since moving its
+              element in the document would lose its scroll positions. */}
+          {!!parked && region(parked, true, noteFocus)}
+          {!!content && region(content, false, noteFocus)}
         </div>
-      )}
-      <div ref={contentRef} className="tl-adaptive-detail__content tl-region">
-        {/* The parked selector first: it keeps its place when it is parked and when it is shown again, since moving its
-            element in the document would lose its scroll positions. */}
-        {!!parked && region(parked, true, noteFocus)}
-        {!!content && region(content, false, noteFocus)}
+        {overlay ? (
+          <DrawerFocusFallbackContext.Provider value={focusInContent}>
+            <TLChild control={overlay} />
+          </DrawerFocusFallbackContext.Provider>
+        ) : null}
       </div>
-      {overlay ? (
-        <DrawerFocusFallbackContext.Provider value={focusInContent}>
-          <TLChild control={overlay} />
-        </DrawerFocusFallbackContext.Provider>
-      ) : null}
-    </div>
+    </BackLinkContext.Provider>
   );
 };
 

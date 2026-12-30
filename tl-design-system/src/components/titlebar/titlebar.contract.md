@@ -11,7 +11,7 @@ rechts, eine Linie darunter. Kein Control für sich — die Fläche rendert ihn.
 | Abstand | `--tl-space-2xs` oben und unten, `--tl-space-md` vor dem Titel, `--tl-space-xs` hinter den Aktionen und zwischen ihnen |
 | Linie | `--tl-border-width-sm` `--tl-border-separator` unten |
 | Titel | `tl-type-heading-sm`, Ellipse |
-| Platz für das Überlaufmenü | Mindestbreite der Aktionen `--tl-size-control` |
+| Platz für die Befehle | Mindestbreite der Aktionen: die Icons der Toolbar (`--tl-size-toolbar-compact`, `toolbar.contract.md`), dafür aber höchstens ein Drittel des Kopfs; immer `--tl-size-control` für das Überlaufmenü |
 | Hilfeknopf der Erklärung | `--tl-icon-secondary`, unter dem Zeiger `--tl-icon-primary` |
 | Trefffläche der Kopfknöpfe auf Finger-Geräten | `--tl-size-touch-target` (Vertrag des Buttons), oben und unten auf die Höhe des Kopfs begrenzt, der dort `--tl-size-touch-target` hoch ist (ohne Innenabstand oben und unten); zwischen Nachbarn (Maximieren, Schließen) wächst sie nicht |
 
@@ -35,4 +35,6 @@ mit `ThemeIcon` (`tl-icon-sm`), `aria-label` und Tooltip.
 
 Eine Titelleiste besteht den Vertrag, wenn der Titel ein `h2` mit `id` ist, auf den die Fläche zeigt, und die
 Kopfknöpfe `--tl-size-control-sm` groß (24 px normal, 20 px kompakt) und benannt sind.
-Ein Kopf ist `--tl-size-bar` hoch, mit und ohne Toolbar; eine Toolbar mit `data-tl-overflow` gibt vor dem Titel nach.
+Ein Kopf ist `--tl-size-bar` hoch, mit und ohne Toolbar; eine Toolbar mit `data-tl-overflow` gibt
+ihre Beschriftungen vor dem Titel her. Ein langer Titel kürzt, bevor die Icons ins Überlaufmenü gehen, solange sie nicht
+mehr als ein Drittel des Kopfs brauchen.

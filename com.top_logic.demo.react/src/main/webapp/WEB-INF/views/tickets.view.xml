@@ -328,6 +328,7 @@
 						<executability>
 							<disabled-if expr="if($ticket.get(`demo.tickets:Ticket#status`) == `demo.tickets:TicketStatus#closed`, #('Closed tickets cannot be deleted.'@en, 'Geschlossene Tickets können nicht gelöscht werden.'@de), null)"/>
 						</executability>
+						<confirm expr="#('Delete {0}?'@en, '{0} löschen?'@de).fill($ticket)"/>
 						<delete-object/>
 						<write-channel name="ticket"
 							clear="true"

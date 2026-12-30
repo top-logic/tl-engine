@@ -18,6 +18,9 @@
 	its title too, and on a narrow screen they stand beside the link back. "Detach from milestone"
 	is disabled, with the reason, for a ticket without a milestone; "Delete", also on the key F8, asks
 	first and clears the selection, which closes the drawer.
+	
+	The panel around the form holds the commands of the form - Edit, Save, Cancel - in the drawer.
+	Without it, they would stand in the toolbar of the panel around the whole element.
 -->
 <view>
 	<channels>
@@ -105,18 +108,24 @@
 				</panel>
 			</selector>
 			<detail>
-				<form
-					input="selectedTicket"
-					label-position="side"
-					max-columns="1"
-					with-inset="true"
-				>
-					<field attribute="title"/>
-					<field attribute="description"/>
-					<field attribute="milestone"/>
-					<field attribute="assignee"/>
-					<field attribute="watchers"/>
-				</form>
+				<panel>
+					<title>
+						<en>Details</en>
+						<de>Details</de>
+					</title>
+					<form
+						input="selectedTicket"
+						label-position="side"
+						max-columns="1"
+						with-inset="true"
+					>
+						<field attribute="title"/>
+						<field attribute="description"/>
+						<field attribute="milestone"/>
+						<field attribute="assignee"/>
+						<field attribute="watchers"/>
+					</form>
+				</panel>
 			</detail>
 		</adaptive-detail>
 	</panel>

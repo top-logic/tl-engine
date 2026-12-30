@@ -21,6 +21,7 @@ import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.ReactContext;
+import com.top_logic.layout.react.control.table.MoveSelectionArguments;
 import com.top_logic.layout.react.control.table.ScrollArguments;
 import com.top_logic.layout.react.control.table.SelectAllArguments;
 import com.top_logic.layout.react.control.table.SelectRowArguments;
@@ -144,6 +145,22 @@ public class TestTableSelectionState extends TestCase {
 			}
 		});
 		_table.clearPushed();
+	}
+
+	/**
+	 * Tests that clearing the selection leaves the keyboard cursor on its row, so that the arrow keys
+	 * continue from there: the list shown again after the detail of a row was closed.
+	 */
+	public void testClearingKeepsTheCursor() {
+		click(3, false, false);
+
+		_table.selectRow(null);
+
+		assertSelectedRows();
+		assertEquals(Integer.valueOf(3), _table.clientState(CURSOR_INDEX));
+		_table.executeClientCommand(TableViewControl.CMD_MOVE_SELECTION,
+			Map.of(MoveSelectionArguments.DIRECTION, "down"));
+		assertSelectedRows(4);
 	}
 
 	/**

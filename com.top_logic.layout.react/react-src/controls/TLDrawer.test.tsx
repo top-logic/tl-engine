@@ -359,6 +359,21 @@ describe('the commands in the header of a drawer', () => {
     expect(document.activeElement).toBe(opener());
   });
 
+  it('keep the focus at the toolbar when one disables itself, and give it back to the list when one closes the drawer', async () => {
+    mountDrawer(false, 'TestListHost');
+    opener().focus();
+    update({ open: true, title: 'Ticket', toolbar: toolbar() });
+    act(() => deleteButton().focus());
+
+    act(() => updates.get('delete')!({ disabled: true }));
+    await act(settle);
+    expect(document.activeElement).toBe(document.getElementById('commands'));
+
+    update({ open: false, toolbar: null });
+    await act(settle);
+    expect(document.activeElement).toBe(opener());
+  });
+
   it('give the focus to the list when the row the drawer was opened from is deleted', () => {
     mountDrawer(false, 'TestListHost');
     const row = document.querySelector('.list')!.appendChild(document.createElement('button'));

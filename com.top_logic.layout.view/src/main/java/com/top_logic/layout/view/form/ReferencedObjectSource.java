@@ -5,7 +5,6 @@
  */
 package com.top_logic.layout.view.form;
 
-import com.top_logic.model.TLFormObjectBase;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLReference;
 import com.top_logic.model.TLStructuredType;
@@ -28,8 +27,9 @@ import com.top_logic.model.form.definition.FormVisibility;
  * </p>
  *
  * <p>
- * While the form is edited, the reference has the value entered in the form. An object the user has
- * selected is displayed if the user may discover and read it.
+ * While the form is edited, the reference has the value entered in the form. An object is displayed
+ * if the user may discover it, no matter whether the reference is stored or only entered; each field
+ * checks the right on its own attribute.
  * </p>
  */
 public class ReferencedObjectSource extends ObjectFieldsSource {
@@ -60,6 +60,14 @@ public class ReferencedObjectSource extends ObjectFieldsSource {
 		_modeTracker.followCommits(control, form);
 	}
 
+	/**
+	 * The object is edited under the lock of the object referring to it.
+	 */
+	@Override
+	boolean isLocked() {
+		return false;
+	}
+
 	@Override
 	Target resolve(TLObject owner, boolean editMode) {
 		_reference = existing(owner) == null ? null : owner.tType().getPart(_attribute);
@@ -71,17 +79,8 @@ public class ReferencedObjectSource extends ObjectFieldsSource {
 		}
 		TLObject object = object(owner);
 		FormVisibility mode = mode(owner, editMode);
-		boolean visible = checkVisible(isSelected(owner, object) ? object : null);
+		boolean visible = checkVisible(object);
 		return new Target(object, visible ? mode : FormVisibility.HIDDEN, targetType());
-	}
-
-	/**
-	 * Whether the reference points to the given object only in the form.
-	 */
-	private boolean isSelected(TLObject owner, TLObject object) {
-		TLObject stored = TLFormObjectBase.editedObject(owner);
-		return object != null && stored != owner && object == currentObject(owner)
-			&& TLFormObjectBase.editedObject(object) != stored.tValue(_reference);
 	}
 
 	@Override

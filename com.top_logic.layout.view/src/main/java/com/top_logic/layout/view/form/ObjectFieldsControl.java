@@ -8,6 +8,7 @@ package com.top_logic.layout.view.form;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 
 import com.top_logic.basic.listener.Registration;
 import com.top_logic.element.meta.form.validation.FormValidationModel;
@@ -16,6 +17,9 @@ import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.layout.ReactFormGroupControl;
 import com.top_logic.layout.react.servlet.DeliveryScope;
+import com.top_logic.layout.view.I18NConstants;
+import com.top_logic.layout.view.ViewMessages;
+import com.top_logic.model.TLFormObjectBase;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
@@ -23,6 +27,7 @@ import com.top_logic.model.form.definition.FormVisibility;
 import com.top_logic.model.listen.ModelChangeEvent;
 import com.top_logic.model.listen.ModelListener;
 import com.top_logic.model.listen.ModelScope;
+import com.top_logic.util.error.TopLogicException;
 
 /**
  * Fields of another object than the form's one, edited together with the form's object: of the
@@ -75,6 +80,13 @@ import com.top_logic.model.listen.ModelScope;
  * An edited object whose fields hold input stays until the input is saved or taken back: only then,
  * at the end of that interaction, the control turns to the object its source yields.
  * </p>
+ *
+ * <p>
+ * An object the source wants {@link ObjectFieldsSource#isLocked() locked} is locked with the object
+ * of the form: the form does not start editing if one of them is locked by someone else. When the
+ * object changes during the edit, the new one is locked before the lock of the old one is released. If the next object is locked by someone
+ * else, it is displayed read-only until the next edit, and the user is told.
+ * </p>
  */
 public class ObjectFieldsControl extends ReactFormGroupControl
 		implements FormModel, FormModelListener, FormParticipant, ModelListener {
@@ -104,8 +116,7 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 	private List<? extends ReactControl> _content = List.of();
 
 	/**
-	 * Whether the {@link #_content} is kept without being displayed, because the object was hidden while
-	 * it is edited.
+	 * Whether the {@link #_content} is kept without being displayed, because the object is hidden.
 	 */
 	private boolean _withheld;
 
@@ -115,7 +126,7 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 	/**
 	 * The buffer {@link #_base} is edited or displayed through, {@code null} while the form is not
 	 * edited. It is kept until the edit session of the form ends, also while the object is displayed
-	 * only or, once it was edited, hidden.
+	 * only or, once its fields hold input, hidden.
 	 */
 	private TLObjectOverlay _overlay;
 
@@ -136,6 +147,9 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 
 	/** Whether {@link #followSource()} runs at the end of the interaction. */
 	private boolean _following;
+
+	/** The object displayed read-only in this edit because someone else has locked it, or {@code null}. */
+	private TLObject _refused;
 
 	/** Tells the other editors of the {@link #_level} that this control edits the {@link #_overlay}. */
 	private final EditLevel.Listener _holder = new EditLevel.Listener() {
@@ -335,6 +349,9 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 		boolean editing = buffered && !_readOnly && resolved.mode() != FormVisibility.READ_ONLY;
 		_target = target;
 
+		if (!editing && _level != null && target == _base && !contentHoldsInput()) {
+			endEdit();
+		}
 		boolean onlyDisplayed = _level == null && _overlay != _form.getOverlay();
 		if (_overlay == null || target != _base || session != _session || (hidden && onlyDisplayed)) {
 			if (isEditing() && losesInput()) {
@@ -347,8 +364,10 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 				_overlay = (TLObjectOverlay) _form.rowLevel().buffer(target);
 			}
 		}
-		if (editing) {
+		if (followLock(target, editing)) {
 			editOverlay();
+		} else {
+			editing = false;
 		}
 		_editMode = editing;
 		if (_overlay != null) {
@@ -359,7 +378,7 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 		observe(resolved.observedType());
 		setHidden(hidden || target == null);
 
-		boolean withheld = hidden && _overlay != null;
+		boolean withheld = hidden && target != null;
 		if (withheld) {
 			setWithheld(true);
 		}
@@ -369,6 +388,67 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 		if (!withheld) {
 			// Only now that the content shows the current values.
 			setWithheld(false);
+		}
+	}
+
+	/**
+	 * Adds the objects this control and the ones nested in it are going to edit when the form starts
+	 * editing, and that must be locked for that.
+	 *
+	 * @param owner
+	 *        The object of the parent model.
+	 */
+	void collectLocked(TLObject owner, Map<ObjectFieldsControl, TLObject> result) {
+		ObjectFieldsSource.Target resolved = _source.resolve(owner, true);
+		TLObject target = resolved.object();
+		if (target == null || _readOnly || resolved.mode() == FormVisibility.HIDDEN
+			|| resolved.mode() == FormVisibility.READ_ONLY) {
+			return;
+		}
+		if (needsLock(target)) {
+			result.put(this, TLFormObjectBase.editedObject(target));
+		}
+		for (FormModelListener listener : new ArrayList<>(_listeners)) {
+			if (listener instanceof ObjectFieldsControl nested) {
+				nested.collectLocked(target, result);
+			}
+		}
+	}
+
+	/** A transient object is visible to no other session. */
+	private boolean needsLock(TLObject target) {
+		return _source.isLocked() && !TLFormObjectBase.editedObject(target).tTransient();
+	}
+
+	/**
+	 * Locks the given object if it is going to be edited, and releases the lock of an object that is
+	 * not edited any longer. An object hidden or read-only meanwhile stays locked as long as its
+	 * fields hold input, which this control stores.
+	 *
+	 * @return Whether the object is edited: not if it should not be, or if someone else has locked it.
+	 */
+	private boolean followLock(TLObject target, boolean editing) {
+		EditLocks locks = _form.locks();
+		TLObject object = target == null ? null : TLFormObjectBase.editedObject(target);
+		if (object != _refused || !_parent.isEditMode()) {
+			_refused = null;
+		}
+		if (!editing || !needsLock(target)) {
+			if (locks.lockedBy(this) != object || _level == null) {
+				locks.release(this);
+			}
+			return editing;
+		}
+		if (_refused != null) {
+			return false;
+		}
+		try {
+			locks.acquire(this, object);
+			return true;
+		} catch (TopLogicException ex) {
+			_refused = object;
+			ViewMessages.lockConflict(getReactContext(), I18NConstants.FORM_SHOWN_READ_ONLY, ex);
+			return false;
 		}
 	}
 
@@ -394,6 +474,13 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 	}
 
 	private void dropOverlay() {
+		endEdit();
+		_overlay = null;
+		_session = null;
+	}
+
+	/** Leaves the check and the store of the {@link #_overlay} to others, if there are any. */
+	private void endEdit() {
 		if (_level != null) {
 			_level.removeListener(_holder);
 			_overlay.removeValueChangeListener(_valueListener);
@@ -403,8 +490,6 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 			}
 		}
 		_level = null;
-		_overlay = null;
-		_session = null;
 	}
 
 	/**
@@ -432,12 +517,16 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 		if (!isEditing() || !_level.isFirstHolder(overlay, _holder)) {
 			return;
 		}
-		if (!_form.isDisplayed(overlay, part)) {
-			_form.updateDirtyState();
+		boolean announced = _form.isDisplayed(overlay, part);
+		if (!announced) {
 			_session.onValueChanged(overlay, part);
 			_form.notifyFieldChanged(overlay, part);
 		}
 		_form.getValueListenerDispatch().valueChanged(overlay, part, oldValue, newValue);
+		if (!announced) {
+			// At last: without this input, the control may turn to another object.
+			_form.updateDirtyState();
+		}
 	}
 
 	/**
@@ -464,7 +553,7 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 			|| !owner.tValid()) {
 			return;
 		}
-		if (_source.object(owner) != _target) {
+		if (_source.object(owner) != _target || (_level != null && !_editMode && !contentHoldsInput())) {
 			update();
 		}
 	}
@@ -714,6 +803,7 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 		_parent.removeFormModelListener(this);
 		_form.unregisterParticipant(this);
 		dropOverlay();
+		_form.locks().release(this);
 		if (_withheld) {
 			// Content that is displayed is disposed as part of the state.
 			for (ReactControl child : _content) {

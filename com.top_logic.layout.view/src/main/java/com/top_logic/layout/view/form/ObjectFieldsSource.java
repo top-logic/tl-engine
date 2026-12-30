@@ -68,11 +68,11 @@ public abstract class ObjectFieldsSource {
 	}
 
 	/**
-	 * Whether the current user may discover and read the given object. The answer is checked again
-	 * after each commit, until another object is asked for.
+	 * Whether the current user {@link #isVisible(TLObject) may see} the given object. The answer is
+	 * checked again after each commit, until another object is asked for.
 	 *
 	 * @param object
-	 *        The object to display, {@code null} for one whose own rights do not decide.
+	 *        The object to display, {@code null} for none.
 	 */
 	final boolean checkVisible(TLObject object) {
 		_checked = object;
@@ -80,10 +80,12 @@ public abstract class ObjectFieldsSource {
 		return _visible;
 	}
 
-	private static boolean isVisible(TLObject object) {
-		ModelAccessRights rights = ModelAccessRights.getInstance();
-		TLObject edited = TLFormObjectBase.editedObject(object);
-		return rights.isDiscoverAllowed(edited) && rights.isReadAllowed(edited);
+	/**
+	 * Whether the rights of the current user on the given object allow to display it. The fields check
+	 * the rights on the attributes themselves.
+	 */
+	boolean isVisible(TLObject object) {
+		return ModelAccessRights.getInstance().isDiscoverAllowed(TLFormObjectBase.editedObject(object));
 	}
 
 	/**
@@ -107,6 +109,11 @@ public abstract class ObjectFieldsSource {
 	boolean recheckMissing() {
 		return false;
 	}
+
+	/**
+	 * Whether the form locks the object while it is edited.
+	 */
+	abstract boolean isLocked();
 
 	/**
 	 * Determines the object to display and its mode.

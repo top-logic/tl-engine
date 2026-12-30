@@ -925,28 +925,36 @@ public class AttributeFieldControl implements FormModelListener, FormParticipant
 		_modelListener = new FieldModelListener() {
 			@Override
 			public void onValueChanged(FieldModel source, Object oldValue, Object newValue) {
-				_formControl.updateDirtyState();
+				AttributeFieldModel model = _model;
+				if (model == null) {
+					return;
+				}
+				TLObject object = model.getObject();
+				TLStructuredTypePart part = model.getPart();
 				if (_chrome != null) {
-					_chrome.setDirty(_model.isDirty());
+					_chrome.setDirty(model.isDirty());
 				}
 				applyCssClass();
 
 				// Reveal validation errors after user interaction.
-				_model.revealUnlessStoredValue();
+				model.revealUnlessStoredValue();
 
 				// Trigger constraint validation.
 				FormValidationModel validationModel = _formControl.getValidationModel();
 				// The overlay the field edits: the form's own, or that of an object nested into it.
 				TLObject current = _formModel.getCurrentObject();
-				if (validationModel != null && _model != null && current instanceof TLObjectOverlay overlay) {
-					validationModel.onValueChanged(overlay, _model.getPart());
+				if (validationModel != null && current instanceof TLObjectOverlay overlay) {
+					validationModel.onValueChanged(overlay, part);
 				}
 
 				// Let option-based fields recompute options that depend on this field. The same values
 				// in another order are no change of an unordered attribute.
-				if (_model != null && TLObjectOverlay.isChange(_model.getPart(), newValue, oldValue)) {
-					_formControl.notifyFieldChanged(_model.getObject(), _model.getPart());
+				if (TLObjectOverlay.isChange(part, newValue, oldValue)) {
+					_formControl.notifyFieldChanged(object, part);
 				}
+
+				// At last: the change may let the form model turn to another object.
+				_formControl.updateDirtyState();
 			}
 
 			@Override

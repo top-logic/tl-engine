@@ -16,8 +16,10 @@ import junit.framework.Test;
 import test.com.top_logic.layout.view.model.CommittedModelChanges;
 import test.com.top_logic.layout.view.security.AbstractModelAccessTest;
 
+import com.top_logic.base.locking.Lock;
 import com.top_logic.base.locking.LockService;
 import com.top_logic.base.locking.handler.NoTokenHandling;
+import com.top_logic.base.locking.token.Token;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.ConfigurationReader;
 import com.top_logic.basic.config.DefaultInstantiationContext;
@@ -38,6 +40,7 @@ import com.top_logic.layout.react.servlet.DeliveryScope;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.view.DefaultViewContext;
+import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.ChannelVetoException;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.element.FormElement;
@@ -103,6 +106,9 @@ public class TestObjectFields extends AbstractModelAccessTest {
 	private ReactContext _reactContext;
 
 	private RecordingScope _scope;
+
+	/** The messages of the forms displayed from their configuration. */
+	private final RecordingErrorSink _messages = new RecordingErrorSink();
 
 	private TLObject _holder;
 
@@ -1180,6 +1186,238 @@ public class TestObjectFields extends AbstractModelAccessTest {
 		}
 	}
 
+	// -- Locks --
+
+	private static final String SELECTED_FIELDS =
+		"<object-fields inputs='selection' object='$selection'><field attribute='name'/></object-fields>";
+
+	/** The form locks its object and the computed one, and releases both. */
+	public void testLocks() throws ConfigurationException {
+		FormControl form = displayForm("", SELECTED_FIELDS + SELECTED_FIELDS);
+		TestFormLocking.assertNotLocked(_other);
+		for (Runnable end : List.<Runnable> of(form::executeCancel, form::executeSave, form::cleanupTree)) {
+			assertTrue(form.enterEditMode());
+			TestFormLocking.assertLocked(_holder);
+			TestFormLocking.assertLocked(_other);
+
+			// A further edit session is no new edit.
+			fieldOf(form, NAME).setValue("applied " + System.identityHashCode(end));
+			form.executeApply();
+			assertTrue(form.isEditMode());
+			TestFormLocking.assertLocked(_holder);
+			TestFormLocking.assertLocked(_other);
+
+			end.run();
+			TestFormLocking.assertNotLocked(_holder);
+			TestFormLocking.assertNotLocked(_other);
+		}
+		assertEquals(List.of(), _messages.shown());
+	}
+
+	/** Someone else edits the computed object: the edit does not start, and nothing stays locked. */
+	public void testLockedByOther() throws ConfigurationException {
+		Lock foreign = lock(_other);
+		FormControl form = displayForm("", SELECTED_FIELDS);
+		try {
+			form.enterEditMode();
+			fail("The computed object is locked.");
+		} catch (TopLogicException ex) {
+			assertEquals(TestFormLocking.lockConflict(_other).getDetails().getKey(), ex.getDetails().getKey());
+		}
+		assertFalse(form.isEditMode());
+		assertFalse(find(form, ObjectFieldsControl.class).isEditMode());
+		TestFormLocking.assertNotLocked(_holder);
+
+		// The form starting the edit by itself shows its object read-only.
+		assertFalse(form.enterEditModeByItself());
+		assertEquals(List.of(TestFormLocking.shownReadOnly(_other)), _messages.shown());
+		TestFormLocking.assertNotLocked(_holder);
+
+		foreign.unlock();
+		assertTrue(form.enterEditMode());
+		TestFormLocking.assertLocked(_other);
+	}
+
+	/** Someone else edits the object of the form: the computed one is not locked. */
+	public void testFormObjectLockedByOther() throws ConfigurationException {
+		Lock foreign = lock(_holder);
+		FormControl form = displayForm("", SELECTED_FIELDS);
+		assertFalse(form.enterEditModeByItself());
+		TestFormLocking.assertNotLocked(_other);
+		foreign.unlock();
+	}
+
+	/** The lock follows the computed object during the edit. */
+	public void testLockFollowsObject() throws ConfigurationException {
+		FormControl form = displayForm("", SELECTED_FIELDS + SELECTED_FIELDS);
+		assertTrue(form.enterEditMode());
+		_selection.set(_detail);
+		TestFormLocking.assertNotLocked(_other);
+		TestFormLocking.assertLocked(_detail);
+		_selection.set(null);
+		TestFormLocking.assertNotLocked(_detail);
+		_selection.set(_holder);
+		TestFormLocking.assertLocked(_holder);
+		_selection.set(_other);
+		TestFormLocking.assertLocked(_holder);
+		TestFormLocking.assertLocked(_other);
+		assertTrue(find(form, ObjectFieldsControl.class).isEditMode());
+		form.executeCancel();
+		TestFormLocking.assertNotLocked(_other);
+		TestFormLocking.assertNotLocked(_holder);
+		assertEquals(List.of(), _messages.shown());
+	}
+
+	/** The next object is locked by someone else: it is displayed read-only, the edit goes on. */
+	public void testNextObjectLockedByOther() throws ConfigurationException {
+		Lock foreign = lock(_detail);
+		FormControl form = displayForm("", "<field attribute='name'/>" + SELECTED_FIELDS);
+		ObjectFieldsControl fields = find(form, ObjectFieldsControl.class);
+		assertTrue(form.enterEditMode());
+		_selection.set(_detail);
+		assertTrue(form.isEditMode());
+		assertFalse(fields.isEditMode());
+		assertSame(_detail, fields.getDisplayedObject());
+		assertFalse(fieldOf(fields, NAME).isEditable());
+		TestFormLocking.assertNotLocked(_other);
+		assertEquals(List.of(TestFormLocking.shownReadOnly(_detail)), _messages.shown());
+
+		// Told once, also in the next edit session.
+		fieldOf(form, NAME).setValue("applied");
+		form.executeApply();
+		assertFalse(fields.isEditMode());
+		assertEquals(1, _messages.shown().size());
+
+		// Back to the first object, and once more to the locked one: a conflict of its own.
+		_selection.set(_other);
+		assertTrue(fields.isEditMode());
+		TestFormLocking.assertLocked(_other);
+		_selection.set(_detail);
+		assertFalse(fields.isEditMode());
+		assertEquals(2, _messages.shown().size());
+
+		// Nothing written to the object meanwhile is stored.
+		fields.getCurrentObject().tUpdateByName(NAME, "not locked");
+		form.executeApply();
+		assertEquals("detail", _detail.tValueByName(NAME));
+
+		_selection.set(_other);
+		assertTrue(fields.isEditMode());
+		foreign.unlock();
+		_selection.set(_detail);
+		assertTrue(fields.isEditMode());
+		TestFormLocking.assertLocked(_detail);
+	}
+
+	/** An object another place in the form edits stays locked, and editable there. */
+	public void testObjectUsedElsewhereStaysLocked() throws ConfigurationException {
+		String detailFields = "<object-fields inputs='input' object='$input.get(`" + HOLDER
+			+ "#detail`)'><field attribute='name'/></object-fields>";
+		FormControl form = displayForm("", SELECTED_FIELDS + detailFields);
+		assertTrue(form.enterEditMode());
+		_selection.set(_detail);
+		assertTrue(find(form, ObjectFieldsControl.class).isEditMode());
+		TestFormLocking.assertNotLocked(_other);
+		_selection.set(_other);
+		TestFormLocking.assertLocked(_detail);
+		TestFormLocking.assertLocked(_other);
+		form.executeCancel();
+		TestFormLocking.assertNotLocked(_detail);
+
+		// Someone else locks the object of a reference, which the form edits without a lock.
+		Lock foreign = lock(_detail);
+		form = displayForm("", SELECTED_FIELDS
+			+ "<object-fields attribute='detail'><field attribute='name'/></object-fields>");
+		assertTrue(form.enterEditMode());
+		_selection.set(_detail);
+		assertFalse(find(form, ObjectFieldsControl.class).isEditMode());
+		AttributeFieldModel elsewhere = input(form, _detail);
+		assertNotNull("Still edited through the reference.", elsewhere);
+		elsewhere.setValue("entered");
+		form.executeSave();
+		assertEquals("entered", _detail.tValueByName(NAME));
+		foreign.unlock();
+	}
+
+	/** Closing the page and the end of the session release all locks, whatever was entered. */
+	public void testLocksReleasedWithWindow() throws ConfigurationException {
+		for (boolean endOfSession : new boolean[] { false, true }) {
+			ReactWindowRegistry registry = new ReactWindowRegistry("locks");
+			FormControl form = displayForm("", SELECTED_FIELDS);
+			registry.getOrCreateWindow("window").setRootControl(form);
+			assertTrue(form.enterEditMode());
+			fieldOf(form, NAME).setValue("entered");
+			TestFormLocking.assertLocked(_holder);
+			TestFormLocking.assertLocked(_other);
+			if (endOfSession) {
+				registry.valueUnbound(null);
+			} else {
+				registry.windowClosed("window");
+			}
+			TestFormLocking.assertNotLocked(_holder);
+			TestFormLocking.assertNotLocked(_other);
+		}
+	}
+
+	/** Nothing is locked that is not edited, or that is not stored yet. */
+	public void testNotLocked() throws ConfigurationException {
+		String readOnly =
+			"<object-fields inputs='selection' object='$selection' readonly='true'><field attribute='name'/></object-fields>";
+		for (String content : List.of(readOnly, "<object-fields attribute='detail' readonly='true'>" + SELECTED_FIELDS + "</object-fields>",
+			"<object-fields attribute='fixedDetail'>" + SELECTED_FIELDS + "</object-fields>")) {
+			FormControl form = displayForm("", content);
+			assertTrue(form.enterEditMode());
+			TestFormLocking.assertNotLocked(_other);
+			form.executeCancel();
+		}
+
+		_selection.set(_detail);
+		FormControl form = displayForm("", "<object-fields attribute='detail'><field attribute='name'/></object-fields>");
+		assertTrue(form.enterEditMode());
+		TestFormLocking.assertNotLocked(_detail);
+		form.executeCancel();
+
+		_selection.set(TransientObjectFactory.INSTANCE.createObject((TLClass) _detail.tType()));
+		form = displayForm("", SELECTED_FIELDS);
+		assertTrue(form.enterEditMode());
+		assertTrue(find(form, ObjectFieldsControl.class).isEditMode());
+		form.executeCancel();
+
+		_selection.set(_other);
+		form = displayForm("<lockHandler class='" + NoTokenHandling.class.getName() + "'/>", SELECTED_FIELDS);
+		assertTrue(form.enterEditMode());
+		TestFormLocking.assertNotLocked(_other);
+	}
+
+	/** The computed object nested in another one, and the one in the form of a new object. */
+	public void testLockedNestedAndWithNewObject() throws ConfigurationException {
+		FormControl form = displayForm("", "<object-fields attribute='detail'>" + SELECTED_FIELDS + "</object-fields>");
+		Lock foreign = lock(_other);
+		assertFalse(form.enterEditModeByItself());
+		foreign.unlock();
+		assertTrue(form.enterEditMode());
+		TestFormLocking.assertLocked(_other);
+		form.executeCancel();
+
+		TLObject created = TransientObjectFactory.INSTANCE.createObject((TLClass) _holder.tType());
+		form = display(created, "<form input='input'>" + SELECTED_FIELDS + "</form>");
+		assertTrue(form.enterEditMode());
+		TestFormLocking.assertLocked(_other);
+		form.executeCancel();
+		TestFormLocking.assertNotLocked(_other);
+	}
+
+	private FormControl displayForm(String options, String content) throws ConfigurationException {
+		return display(_holder, "<form input='input'>" + options + content + "</form>");
+	}
+
+	/** Locks the given object as someone else does. */
+	private static Lock lock(TLObject object) {
+		Lock result = LockService.getInstance().createLock(Token.DEFAULT_OPERATION, object);
+		result.lock();
+		return result;
+	}
+
 	/** The model of the displayed field of the given attribute. */
 	private static AttributeFieldModel fieldOf(ReactControl control, String attribute) {
 		if (control instanceof RowSetTableControl) {
@@ -1256,7 +1494,7 @@ public class TestObjectFields extends AbstractModelAccessTest {
 
 	/** Displays the given form on the given object. */
 	private FormControl display(TLObject object, String xml) throws ConfigurationException {
-		DefaultViewContext context = new DefaultViewContext(_reactContext);
+		ViewContext context = new DefaultViewContext(_reactContext).withErrorSink(_messages);
 		DefaultViewChannel input = new DefaultViewChannel(INPUT);
 		input.set(object);
 		context.registerChannel(INPUT, input);

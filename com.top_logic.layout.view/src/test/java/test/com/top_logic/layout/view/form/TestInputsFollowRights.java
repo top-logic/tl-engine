@@ -21,7 +21,9 @@ import junit.framework.Test;
 import test.com.top_logic.layout.view.model.CommittedModelChanges;
 import test.com.top_logic.layout.view.security.AbstractModelAccessTest;
 
+import com.top_logic.base.locking.handler.DefaultLockHandler;
 import com.top_logic.base.locking.handler.NoTokenHandling;
+import com.top_logic.base.locking.token.Token;
 import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.ConfigurationItem;
@@ -299,10 +301,10 @@ public class TestInputsFollowRights extends AbstractModelAccessTest {
 	}
 
 	/**
-	 * An object the user selects in the reference is shown only if the user may discover and read it,
-	 * and follows these rights while it is shown.
+	 * An object the user selects in the reference is shown only if the user may discover it, and
+	 * follows this right while it is shown.
 	 */
-	public void testSelectedObjectNotReadable() {
+	public void testSelectedObjectNotDiscoverable() {
 		setReader(_category, _outsider);
 		set(_project, SPONSOR, null);
 		editProject();
@@ -322,6 +324,42 @@ public class TestInputsFollowRights extends AbstractModelAccessTest {
 		setReader(_category, _outsider);
 		assertTrue(sponsor.isHidden());
 		assertNull(sponsor.getDisplayedObject());
+	}
+
+	/**
+	 * An object the user may discover but not read is displayed in the same way when it is selected
+	 * and when it is stored: with the attributes the user may read.
+	 */
+	public void testSelectedObjectShownAsStored() {
+		setRoles(_responsible, _responsible);
+		setReader(_category, _outsider);
+		set(_category, VALUATION_NAME, STORED);
+		set(_project, SPONSOR, null);
+		editProject();
+		assertTrue(ModelAccessRights.getInstance().isDiscoverAllowed(_category));
+		assertFalse(ModelAccessRights.getInstance().isReadAllowed(_category));
+		AttributeFieldControl reference = field(_form, SPONSOR);
+		ObjectFieldsControl sponsor = objectFields(_form, SPONSOR);
+		AttributeFieldControl name = new AttributeFieldControl(_reactContext, sponsor, _form, NAME, null, false, null);
+		AttributeFieldControl valuation =
+			new AttributeFieldControl(_reactContext, sponsor, _form, VALUATION_NAME, null, false, null);
+		sponsor.setContent(List.of(name.createChromeControl(), valuation.createChromeControl()));
+
+		enter(reference, _category);
+		assertShownPartly(sponsor);
+		_form.executeSave();
+		_scope.synthesizeModelEvents();
+		assertSame(_category, _project.tValueByName(SPONSOR));
+		assertShownPartly(sponsor);
+		assertTrue(_form.enterEditMode());
+		assertShownPartly(sponsor);
+	}
+
+	private void assertShownPartly(ObjectFieldsControl fields) {
+		assertFalse(fields.isHidden());
+		assertSame(_category, fields.getDisplayedObject());
+		assertTrue(state(fields), state(fields).contains(STORED));
+		assertFalse(state(fields), state(fields).contains("category"));
 	}
 
 	/** An object created in the form is shown to the user who created it. */
@@ -391,6 +429,79 @@ public class TestInputsFollowRights extends AbstractModelAccessTest {
 		assertFalse(fields.isHidden());
 		assertFalse(fields.visibleChildren().isEmpty());
 		assertTrue(model(name).isEditable());
+	}
+
+	/**
+	 * An object that is not displayed any longer is not locked, unless its fields hold input.
+	 */
+	public void testComputedObjectLockedWhileDisplayed() {
+		editProject();
+		_form.executeCancel();
+		_form.cleanupTree();
+		_form = lockingForm();
+		ObjectFieldsControl fields = computedFields(new DefaultViewChannel("object"), _task);
+		AttributeFieldControl name = nameOf(fields);
+		assertTrue(_form.enterEditMode());
+		TestFormLocking.assertLocked(_task);
+
+		// Without input.
+		setRoles(_outsider, null);
+		assertTrue(fields.isHidden());
+		assertTrue("Nothing of the object is displayed.", fields.visibleChildren().isEmpty());
+		TestFormLocking.assertNotLocked(_task);
+		setRoles(_responsible, null);
+		assertTrue(model(name).isEditable());
+		TestFormLocking.assertLocked(_task);
+	}
+
+	/** The same for fields nested in the ones of a reference that is hidden dynamically. */
+	public void testNestedObjectLockedWithInput() {
+		set(_project, APPROVED_SPONSOR, _category);
+		set(_project, APPROVED, Boolean.TRUE);
+		editProject();
+		_form.executeCancel();
+		_form.cleanupTree();
+		_form = lockingForm();
+		AttributeFieldControl approved = field(_form, APPROVED);
+		ObjectFieldsControl sponsor = objectFields(_form, APPROVED_SPONSOR);
+		DefaultViewChannel channel = new DefaultViewChannel("object");
+		channel.set(_task);
+		ObjectFieldsControl fields = new ObjectFieldsControl(_reactContext, sponsor,
+			new ComputedObjectSource(List.of(channel), channel::get), false, _scope);
+		AttributeFieldControl name = nameOf(fields);
+		sponsor.setContent(List.of(fields));
+		assertTrue(_form.enterEditMode());
+		TestFormLocking.assertLocked(_task);
+
+		enter(approved, Boolean.FALSE);
+		TestFormLocking.assertNotLocked(_task);
+		enter(approved, Boolean.TRUE);
+		TestFormLocking.assertLocked(_task);
+
+		enter(name, ENTERED);
+		TLObjectOverlay buffer = (TLObjectOverlay) fields.getCurrentObject();
+		enter(approved, Boolean.FALSE);
+		assertTrue(sponsor.isHidden());
+		TestFormLocking.assertLocked(_task);
+
+		buffer.revert(_task.tType().getPartOrFail(NAME));
+		TestFormLocking.assertNotLocked(_task);
+
+		// The save stores the input that is hidden, and releases the lock.
+		enter(approved, Boolean.TRUE);
+		enter(name, ENTERED);
+		enter(approved, Boolean.FALSE);
+		_form.executeSave();
+		assertEquals(ENTERED, _task.tValueByName(NAME));
+		TestFormLocking.assertNotLocked(_task);
+	}
+
+	private FormControl lockingForm() {
+		FormControl result = new FormControl(_reactContext, _project, "no model",
+			() -> DefaultLockHandler.newInstance(Token.DEFAULT_OPERATION));
+		result.setModelScope(_scope);
+		result.attach();
+		return result;
 	}
 
 	private ObjectFieldsControl computedFields(DefaultViewChannel channel, TLObject object) {

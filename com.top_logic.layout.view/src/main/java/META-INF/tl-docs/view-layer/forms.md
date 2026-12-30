@@ -772,6 +772,8 @@ A `<form>` locks the object it displays when it enters edit mode, and releases t
 
 Every form displayed creates a handler of its own from this configuration, so forms of the same view in different windows, sessions and `<tile-stack>` frames lock independently, and releasing one lock touches no other.
 
+The objects its [`<object-fields object>`](#fields-of-a-computed-object) compute are locked together with the object of the form, all or nothing.
+
 Only a persistent object is locked: a transient draft, such as the object of a create dialog, is visible to no other session and is edited without a lock. A form starting in edit mode (`initial-edit-mode="true"`, or an `editMode` channel holding `true`) locks a persistent object just as the Edit button does.
 
 A form entering edit mode by itself - when it is displayed with `initial-edit-mode="true"` or an `editMode` channel holding `true`, and when a form with `initial-edit-mode="true"` switches to another object - does not fail on an object someone else has locked: it shows the object read-only, sets its `editMode` channel to `false`, and tells the user in passing that the object is shown read-only, with the details of the conflict. Whether these name the holder of the lock is decided by `report-lock-owner-details` of the application's `TokenService`. The Edit button and `<enter-edit-mode/>` still fail with the message of the lock held there.
@@ -1136,7 +1138,7 @@ Without a referenced object, the element displays nothing. It follows the refere
 
 While the form is edited, the reference may get another value: the user selects another object in the field of the reference in the same form, a value listener writes it, or a commit changes it. Two rules decide what the fields show:
 
-- **Without input in the fields, they follow at once**, at the end of the interaction that changed the reference: they show and edit the new object, also one created in the form that is not stored yet, and nothing if the reference is empty. An object the user has selected is shown only if the user may discover and read it.
+- **Without input in the fields, they follow at once**, at the end of the interaction that changed the reference: they show and edit the new object, also one created in the form that is not stored yet, and nothing if the reference is empty. An object is shown if the user may discover it, and each field checks the right on its own attribute, no matter whether the reference is stored or only entered. So Save changes nothing about what is displayed.
 - **With input in the fields, the edited object stays**, without a question. Save stores the input together with the new reference, and the fields then show the new object. When the input is taken back before - the user restores the old values, or a table in the fields drops its new rows -, the fields follow then. Selecting the first object again changes nothing.
 
 Input in a further `<object-fields>` nested in the fields counts as well. If the edited object is deleted meanwhile, its input is lost, and the user is told once.
@@ -1160,6 +1162,7 @@ With `object` instead of `attribute`, the element displays an object the form's 
 - Exactly one of `attribute` and `object` is given, `inputs` only together with `object`; anything else is a configuration error. The expression yields a single object, or nothing, which displays nothing.
 - There is no reference whose visibility would apply: the object is displayed if the user may discover and read it, and edited unless `readonly="true"` is set. The rights on its attributes apply to its fields.
 - The object is computed again when an input changes, and when a commit changes something the expression read. While the fields hold unsaved input, the form asks before one of the `inputs` is written, as before a switch of its own object. Where nobody can be asked - a commit changed the result - the edited object stays until its input is saved or discarded.
+- The computed object is locked for the edit together with the object of the form, each with a lock handler of its own from the `<lockHandler>` of the form. If one of them is locked by someone else, the edit does not start and nothing stays locked. When the object changes during the edit, the new object is locked and then the old one released, unless another place in the form still edits it. If someone else has locked the new object, it is displayed read-only, the user is told once, and the rest of the form stays in edit mode; the lock is tried again when the object changes again, and with the next edit. An object that is only displayed (`readonly="true"`) or not stored yet is not locked, and an object shown several times is locked once. The object of a reference (`attribute`) is edited under the lock of the object referring to it.
 
 ### The same object in several places
 

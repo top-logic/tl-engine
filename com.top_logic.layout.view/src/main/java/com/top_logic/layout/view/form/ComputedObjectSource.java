@@ -19,7 +19,9 @@ import com.top_logic.layout.view.channel.ChannelInputs;
 import com.top_logic.layout.view.channel.InputScript;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.channel.ViewChannel.VetoListener;
+import com.top_logic.model.TLFormObjectBase;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.security.ModelAccessRights;
 import com.top_logic.model.form.definition.FormVisibility;
 import com.top_logic.util.error.TopLogicException;
 
@@ -127,6 +129,14 @@ public class ComputedObjectSource extends ObjectFieldsSource {
 		}
 	}
 
+	/**
+	 * The object is independent of the one of the form, whose lock therefore does not protect it.
+	 */
+	@Override
+	boolean isLocked() {
+		return true;
+	}
+
 	@Override
 	Target resolve(TLObject owner, boolean editMode) {
 		_active = existing(owner) != null;
@@ -142,6 +152,15 @@ public class ComputedObjectSource extends ObjectFieldsSource {
 	@Override
 	TLObject currentObject(TLObject owner) {
 		return _computed;
+	}
+
+	/**
+	 * No reference leads to the object, so that the user must be allowed to read the object itself.
+	 */
+	@Override
+	boolean isVisible(TLObject object) {
+		return super.isVisible(object)
+			&& ModelAccessRights.getInstance().isReadAllowed(TLFormObjectBase.editedObject(object));
 	}
 
 	/**

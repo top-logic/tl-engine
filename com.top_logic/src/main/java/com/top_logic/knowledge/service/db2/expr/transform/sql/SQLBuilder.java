@@ -141,10 +141,12 @@ public class SQLBuilder implements SymbolVisitor<SQLExpression, Symbol>, OrderVi
 		
 		DeReferencer dereferencer = new DeReferencer();
 		WhereBuilder whereBuilder = new WhereBuilder();
-		_expressionEvaluator = new ExpressionEvaluator(this, _joinBuilder, this, dereferencer, whereBuilder);
-		dereferencer.initExpressionEvaluator(_expressionEvaluator);
+		ExpressionEvaluator expressionEvaluator =
+			new ExpressionEvaluator(this, _joinBuilder, this, dereferencer, whereBuilder);
+		_expressionEvaluator = expressionEvaluator;
+		dereferencer.initExpressionEvaluator(expressionEvaluator);
 		_dereferencer = dereferencer;
-		whereBuilder.initExpressionEvaluator(_expressionEvaluator);
+		whereBuilder.initExpressionEvaluator(expressionEvaluator);
 		_whereBuilder = whereBuilder;
 		
 		this.needsBranchCheck = needsBranchCheck;

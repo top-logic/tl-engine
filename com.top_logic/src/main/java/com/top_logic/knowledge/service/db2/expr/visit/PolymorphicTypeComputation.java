@@ -355,20 +355,20 @@ public class PolymorphicTypeComputation implements QueryVisitor<MetaObject, Meta
 
 	@Override
 	public MetaObject visitHasType(HasType expr, MetaObject arg) {
-		descendContext(expr, arg);
+		MetaObject contextType = descendContext(expr, arg);
 		MetaObject accessedType = expr.getContext().getPolymorphicType();
 		ensureItemContext(expr, accessedType);
 		assign(expr, MOPrimitive.BOOLEAN); 
-		return expr.getDeclaredType();
+		return expr.isContextCheck() ? expr.getDeclaredType() : contextType;
 	}
 
 	@Override
 	public MetaObject visitInstanceOf(InstanceOf expr, MetaObject arg) {
-		descendContext(expr, arg);
+		MetaObject contextType = descendContext(expr, arg);
 		MetaObject accessedType = expr.getContext().getPolymorphicType();
 		ensureItemContext(expr, accessedType);
 		assign(expr, MOPrimitive.BOOLEAN); 
-		return expr.getDeclaredType();
+		return expr.isContextCheck() ? expr.getDeclaredType() : contextType;
 	}
 
 	private boolean ensureItemContext(QueryPart expr, MetaObject contextType) {

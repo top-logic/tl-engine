@@ -91,15 +91,38 @@ public class TestSQLExistsSyntax extends BasicTestCase {
 	 * A set parameter within the sub-query prevents creating a statement before its value is known.
 	 */
 	public void testSetParameterInSubQuery() {
+		assertBindsSetParameter(exists(subSelect(inSetParameter("s"))));
+	}
+
+	/**
+	 * Same as {@link #testSetParameterInSubQuery()} for a sub-query that provides the values of a
+	 * set.
+	 */
+	public void testSetParameterInSelectedSet() {
+		assertBindsSetParameter(inSetSelect(column("t", "A"), subSelect(inSetParameter("s"))));
+	}
+
+	/**
+	 * Same as {@link #testSetParameterInSubQuery()} for the argument of a function.
+	 */
+	public void testSetParameterInFunction() {
+		assertBindsSetParameter(function(SQLFun.isTrue, inSetParameter("t")));
+	}
+
+	private static SQLExpression inSetParameter(String table) {
+		return inSet(column(table, "B"), setParameter("p", DBType.INT));
+	}
+
+	private static void assertBindsSetParameter(SQLExpression filter) {
 		CompiledStatement statement = query(
 			parameters(setParameterDef("p", DBType.INT)),
 			select(
 				columns(columnDef(column("t", "A"))),
 				table("TAB", "t"),
-				exists(subSelect(inSet(column("s", "B"), setParameter("p", DBType.INT))))))
+				filter))
 					.toSql(dialect(H2Helper.Config.class, H2Helper.class));
 
-		assertContains("\"s\".\"B\" IN (1, 2)", statement.bind(Arrays.asList(1, 2)).toString());
+		assertContains("\"B\" IN (1, 2)", statement.bind(Arrays.asList(1, 2)).toString());
 	}
 
 	/**

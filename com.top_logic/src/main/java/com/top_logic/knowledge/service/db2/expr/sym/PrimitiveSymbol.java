@@ -14,10 +14,22 @@ import com.top_logic.knowledge.search.Expression;
  */
 public class PrimitiveSymbol extends AbstractSymbol {
 
+	private final Symbol _contextSymbol;
+
 	private TupleSymbol parentSymbol;
 
-	public PrimitiveSymbol(Expression definition) {
+	/**
+	 * Creates a {@link PrimitiveSymbol}.
+	 * 
+	 * @param definition
+	 *        See {@link #getDefinition()}.
+	 * @param contextSymbol
+	 *        The {@link Symbol} of the objects for which the value is computed, <code>null</code> for
+	 *        a value that is an entry of a tuple.
+	 */
+	public PrimitiveSymbol(Expression definition, Symbol contextSymbol) {
 		super(definition);
+		_contextSymbol = contextSymbol;
 	}
 	
 	@Override
@@ -26,8 +38,8 @@ public class PrimitiveSymbol extends AbstractSymbol {
 	}
 
 	@Override
-	public TupleSymbol getParent() {
-		return parentSymbol;
+	public Symbol getParent() {
+		return parentSymbol != null ? parentSymbol : _contextSymbol;
 	}
 
 	@Override

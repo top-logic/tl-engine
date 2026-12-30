@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -37,6 +38,7 @@ import com.top_logic.knowledge.search.BranchParam;
 import com.top_logic.knowledge.search.Expression;
 import com.top_logic.knowledge.search.InSet;
 import com.top_logic.knowledge.search.Order;
+import com.top_logic.knowledge.search.ParameterDeclaration;
 import com.top_logic.knowledge.search.RangeParam;
 import com.top_logic.knowledge.search.RevisionQuery;
 import com.top_logic.knowledge.search.RevisionQuery.LoadStrategy;
@@ -48,7 +50,8 @@ import com.top_logic.knowledge.service.Revision;
 import com.top_logic.knowledge.service.Transaction;
 
 /**
- * Tests searching objects that are not {@link InSet in a set}.
+ * Tests searching objects that are not {@link InSet in a set}, and other conditions whose negation
+ * must find exactly the remaining objects.
  * 
  * <p>
  * The expected result of each query is computed in Java from the same objects.
@@ -71,6 +74,14 @@ public class TestNegatedInSet extends AbstractDBKnowledgeBaseClusterTest {
 
 	private static final String REF2 = REFERENCE_POLY_CUR_GLOBAL_NAME;
 
+	/** Set parameter with the value {@link #STRINGS}. */
+	private static final String STRINGS_PARAM = "strings";
+
+	/** Set parameter with the first two {@link Data#ds()}. */
+	private static final String OBJECTS_PARAM = "objects";
+
+	private static final List<String> STRINGS = Arrays.asList("v", "z");
+
 	/**
 	 * The objects a query operates on, as seen in a certain revision.
 	 */
@@ -82,6 +93,9 @@ public class TestNegatedInSet extends AbstractDBKnowledgeBaseClusterTest {
 		final List<KnowledgeObject> _ds = new ArrayList<>();
 
 		final List<KnowledgeObject> _es = new ArrayList<>();
+
+		/** Object of a sub-type of the type of {@link #_ds}. */
+		final List<KnowledgeObject> _others = new ArrayList<>();
 
 		final List<KnowledgeAssociation> _links = new ArrayList<>();
 
@@ -103,7 +117,7 @@ public class TestNegatedInSet extends AbstractDBKnowledgeBaseClusterTest {
 
 		/** All instances of {@link #A_NAME}. */
 		List<KnowledgeObject> as() {
-			return Stream.of(_bs, _cs, _ds, _es).flatMap(List::stream).collect(Collectors.toList());
+			return Stream.of(_bs, _cs, _ds, _es, _others).flatMap(List::stream).collect(Collectors.toList());
 		}
 
 		Data inRevision(Revision revision) {
@@ -112,6 +126,7 @@ public class TestNegatedInSet extends AbstractDBKnowledgeBaseClusterTest {
 			copy(revision, _cs, result._cs);
 			copy(revision, _ds, result._ds);
 			copy(revision, _es, result._es);
+			copy(revision, _others, result._others);
 			copy(revision, _links, result._links);
 			return result;
 		}
@@ -135,6 +150,50 @@ public class TestNegatedInSet extends AbstractDBKnowledgeBaseClusterTest {
 	}
 
 	/**
+	 * A condition for the objects of a set and its counterpart in Java.
+	 */
+	private record Condition(SetExpression base, Function<Data, List<KnowledgeObject>> objects, Expression test,
+			Function<Data, Predicate<KnowledgeObject>> expected) {
+
+		Set<KnowledgeObject> expected(Data data, boolean result) {
+			Predicate<KnowledgeObject> predicate = expected().apply(data);
+			return objects().apply(data).stream().filter(o -> predicate.test(o) == result)
+				.collect(Collectors.toSet());
+		}
+
+		Expression expr() {
+			return deepClone(test());
+		}
+
+		SetExpression filtered(Expression filter) {
+			return filter(deepClone(base()), filter);
+		}
+
+		/** Queries for the objects that fulfill the condition. */
+		Map<String, SetExpression> positive() {
+			Map<String, SetExpression> result = new LinkedHashMap<>();
+			result.put("test", filtered(expr()));
+			result.put("not not", filtered(not(not(expr()))));
+			result.put("is true", filtered(eqBinary(expr(), literal(true))));
+			result.put("not is false", filtered(not(eqBinary(expr(), literal(false)))));
+			result.put("(not) is false", filtered(eqBinary(not(expr()), literal(false))));
+			return result;
+		}
+
+		/** Queries for the objects that do not fulfill the condition. */
+		Map<String, SetExpression> negative() {
+			Map<String, SetExpression> result = new LinkedHashMap<>();
+			result.put("not", filtered(not(expr())));
+			result.put("not not not", filtered(not(not(not(expr())))));
+			result.put("is false", filtered(eqBinary(expr(), literal(false))));
+			result.put("false is", filtered(eqBinary(literal(false), expr())));
+			result.put("not is true", filtered(not(eqBinary(expr(), literal(true)))));
+			result.put("(not) is true", filtered(eqBinary(not(expr()), literal(true))));
+			return result;
+		}
+	}
+
+	/**
 	 * A set, a value that is searched in the set and their counterparts in Java.
 	 */
 	private record Variant(SetExpression base, Function<Data, List<KnowledgeObject>> objects,
@@ -145,13 +204,19 @@ public class TestNegatedInSet extends AbstractDBKnowledgeBaseClusterTest {
 			return inSet(deepClone(context()), deepClone(set()));
 		}
 
+		Condition condition() {
+			return new Condition(base(), objects(), inSetExpr(), data -> {
+				Set<Object> members = members().apply(data);
+				return o -> {
+					Object value = value().apply(o);
+					// The null value is not part of a set.
+					return value != null && members.contains(value);
+				};
+			});
+		}
+
 		Set<KnowledgeObject> expected(Data data, boolean contained) {
-			Set<Object> members = members().apply(data);
-			return objects().apply(data).stream().filter(o -> {
-				Object value = value().apply(o);
-				// The null value is not part of a set.
-				return (value != null && members.contains(value)) == contained;
-			}).collect(Collectors.toSet());
+			return condition().expected(data, contained);
 		}
 	}
 
@@ -205,6 +270,12 @@ public class TestNegatedInSet extends AbstractDBKnowledgeBaseClusterTest {
 			d.setAttributeValue(D2_NAME, n % 2 == 0 ? "b" + n : null);
 			_data._ds.add(d);
 		}
+		for (int n = 0; n < 6; n += 2) {
+			_data._ds.get(n).setAttributeValue(REF1, _data._ds.get((n + 1) % 6));
+		}
+		KnowledgeObject other = kb().createKnowledgeObject(D_OVERRIDE_NAME);
+		other.setAttributeValue(A1_NAME, "other");
+		_data._others.add(other);
 		for (int n = 0; n < 16; n++) {
 			KnowledgeObject b = newB("b" + n);
 			b.setAttributeValue(A2_NAME, values[n % 3]);
@@ -223,7 +294,7 @@ public class TestNegatedInSet extends AbstractDBKnowledgeBaseClusterTest {
 			KnowledgeObject e = newE("e" + n);
 			e.setAttributeValue(A2_NAME, values[n % 3]);
 			e.setAttributeValue(REF1, n % 4 == 0 ? null : _data._ds.get(n % 6));
-			e.setAttributeValue(REF2, n % 5 == 0 ? null : _data._ds.get((n * 2 + 1) % 6));
+			e.setAttributeValue(REF2, n % 5 == 0 ? null : n % 5 == 1 ? other : _data._ds.get((n * 2 + 1) % 6));
 			_data._es.add(e);
 		}
 		commit(tx);
@@ -374,6 +445,16 @@ public class TestNegatedInSet extends AbstractDBKnowledgeBaseClusterTest {
 			new Variant(allOf(E_NAME), Data::es, reference(E_NAME, REF1), e -> e.getAttributeValue(REF1),
 				dsWithD1("v"), d -> toObjects(d.ds().stream().filter(o -> eq(o, D1_NAME, "v")))));
 
+		// Sets of computed values.
+		result.put("identifiers",
+			new Variant(allOf(B_NAME), Data::bs, identifier(context()), b -> b.getObjectName(),
+				map(filter(allOf(B_NAME), eqBinary(attribute(A_NAME, A2_NAME), literal("v"))), identifier(context())),
+				d -> toObjects(d.bs().stream().filter(b -> eq(b, A2_NAME, "v")).map(b -> b.getObjectName()))));
+		result.put("identifiers of referenced objects",
+			new Variant(allOf(B_NAME), Data::bs, identifier(context()), b -> b.getObjectName(),
+				map(filter(allOf(AB_NAME), attrEq(X)), identifier(source())),
+				d -> toObjects(d.sources(attr(X)).stream().map(b -> ((KnowledgeObject) b).getObjectName()))));
+
 		// Sets of simple values.
 		result.put("simple values",
 			new Variant(allOf(B_NAME), Data::bs, attribute(A_NAME, A1_NAME), b -> b.getAttributeValue(A1_NAME),
@@ -393,14 +474,111 @@ public class TestNegatedInSet extends AbstractDBKnowledgeBaseClusterTest {
 		return result;
 	}
 
+	// The conditions without a searched set.
+
+	private static KnowledgeItem ref(KnowledgeItem item, String reference) {
+		return item == null ? null : (KnowledgeItem) item.getAttributeValue(reference);
+	}
+
+	private static Condition es(Expression test, Predicate<KnowledgeObject> expected) {
+		return new Condition(allOf(E_NAME), Data::es, test, d -> expected);
+	}
+
+	private static boolean hasTypeD(KnowledgeItem item) {
+		return item != null && item.tTable().getName().equals(D_NAME);
+	}
+
+	/** Tests for the type of a referenced object, where the reference may be empty. */
+	private static Map<String, Condition> typeConditions() {
+		Map<String, Condition> result = new LinkedHashMap<>();
+		Map<String, Expression> contexts = new LinkedHashMap<>();
+		Map<String, Function<KnowledgeItem, KnowledgeItem>> values = new HashMap<>();
+		contexts.put("monomorphic", reference(E_NAME, REF1));
+		values.put("monomorphic", e -> ref(e, REF1));
+		contexts.put("polymorphic", reference(E_NAME, REF2));
+		values.put("polymorphic", e -> ref(e, REF2));
+		contexts.put("two steps", reference(reference(E_NAME, REF1), D_NAME, REF1));
+		values.put("two steps", e -> ref(ref(e, REF1), REF1));
+		contexts.put("two steps with eval", eval(reference(E_NAME, REF1), reference(D_NAME, REF1)));
+		values.put("two steps with eval", e -> ref(ref(e, REF1), REF1));
+
+		for (Map.Entry<String, Expression> context : contexts.entrySet()) {
+			String name = context.getKey() + ": ";
+			Expression expr = context.getValue();
+			Function<KnowledgeItem, KnowledgeItem> value = values.get(context.getKey());
+
+			result.put(name + "hasType", es(hasType(deepClone(expr), D_NAME), e -> hasTypeD(value.apply(e))));
+			result.put(name + "hasType in eval",
+				es(eval(deepClone(expr), hasType(D_NAME)), e -> hasTypeD(value.apply(e))));
+			result.put(name + "not hasType in eval",
+				es(eval(deepClone(expr), not(hasType(D_NAME))), e -> !hasTypeD(value.apply(e))));
+			result.put(name + "in allOf",
+				es(inSet(deepClone(expr), allOf(D_NAME)), e -> hasTypeD(value.apply(e))));
+			result.put(name + "hasType of other type", es(hasType(deepClone(expr), B_NAME), e -> false));
+			result.put(name + "instanceOf",
+				es(instanceOf(deepClone(expr), D_NAME), e -> value.apply(e) != null));
+			result.put(name + "instanceOf super type",
+				es(instanceOf(deepClone(expr), A_NAME), e -> value.apply(e) != null));
+			result.put(name + "in anyOf",
+				es(inSet(deepClone(expr), anyOf(A_NAME)), e -> value.apply(e) != null));
+			result.put(name + "hasType and attribute",
+				es(and(hasType(deepClone(expr), D_NAME), eqBinary(attribute(A_NAME, A2_NAME), literal("v"))),
+					e -> hasTypeD(value.apply(e)) && eq(e, A2_NAME, "v")));
+		}
+		return result;
+	}
+
+	/** Tests for literal values and parameters, where the tested value may be <code>null</code>. */
+	private static Map<String, Condition> valueConditions(Data data) {
+		Map<String, Condition> result = new LinkedHashMap<>();
+		Expression a2 = attribute(A_NAME, A2_NAME);
+		List<KnowledgeObject> some = data._ds.subList(0, 2);
+
+		result.put("equal to literal", es(eqBinary(a2, literal("v")), e -> eq(e, A2_NAME, "v")));
+		result.put("in literals",
+			es(inSet(a2, setLiteral(STRINGS)), e -> eq(e, A2_NAME, "v")));
+		result.put("in parameter", es(inSet(a2, setParam(STRINGS_PARAM)), e -> eq(e, A2_NAME, "v")));
+		result.put("flex attribute in literals",
+			new Condition(allOf(B_NAME), Data::bs, inSet(flex(MOPrimitive.STRING, FLEX), setLiteral(Arrays.asList("v"))),
+				d -> b -> eq(b, FLEX, "v")));
+		result.put("flex attribute in parameter",
+			new Condition(allOf(B_NAME), Data::bs, inSet(flex(MOPrimitive.STRING, FLEX), setParam(STRINGS_PARAM)),
+				d -> b -> eq(b, FLEX, "v")));
+		result.put("attribute of reference in literals",
+			es(inSet(attribute(reference(E_NAME, REF1), D_NAME, D1_NAME), setLiteral(Arrays.asList("v"))),
+				e -> ref(e, REF1) != null && eq(ref(e, REF1), D1_NAME, "v")));
+		result.put("reference in literals",
+			es(inSet(reference(E_NAME, REF1), setLiteral(some)), e -> some.contains(ref(e, REF1))));
+		result.put("reference in parameter",
+			es(inSet(reference(E_NAME, REF1), setParam(OBJECTS_PARAM)), e -> some.contains(ref(e, REF1))));
+		result.put("reference of reference in literals",
+			es(inSet(reference(reference(E_NAME, REF1), D_NAME, REF1), setLiteral(data._ds)),
+				e -> ref(ref(e, REF1), REF1) != null));
+		result.put("reference of reference in parameter",
+			es(eval(reference(E_NAME, REF1), inSet(reference(D_NAME, REF1), setParam(OBJECTS_PARAM))),
+				e -> some.contains(ref(ref(e, REF1), REF1))));
+		result.put("set of objects with literal test",
+			new Condition(allOf(B_NAME), Data::bs,
+				inSet(sourcesOf(not(inSet(attribute(AB_NAME, AB1_NAME), setLiteral(Arrays.asList(X)))))),
+				d -> d.sources(attr(X).negate())::contains));
+		return result;
+	}
+
 	// The tests.
 
-	private static RevisionQueryArguments at(Revision revision) {
-		return revisionArgs().setRequestedRevision(revision.getCommitNumber());
+	private List<ParameterDeclaration> parameters() {
+		return params(
+			paramDecl(MOCollectionImpl.createCollectionType(MOPrimitive.STRING), STRINGS_PARAM),
+			paramDecl(MOCollectionImpl.createCollectionType(type(D_NAME)), OBJECTS_PARAM));
+	}
+
+	private RevisionQueryArguments at(Revision revision) {
+		return revisionArgs().setRequestedRevision(revision.getCommitNumber())
+			.setArguments(STRINGS, _data._ds.isEmpty() ? _data._ds : _data._ds.subList(0, 2));
 	}
 
 	private Set<KnowledgeObject> search(SetExpression expr, Revision revision) {
-		return search(queryUnresolved(expr), revision);
+		return search(queryUnresolved(parameters(), expr, NO_ORDER), revision);
 	}
 
 	private Set<KnowledgeObject> search(RevisionQuery<KnowledgeObject> query, Revision revision) {
@@ -411,37 +589,63 @@ public class TestNegatedInSet extends AbstractDBKnowledgeBaseClusterTest {
 	}
 
 	private void assertVariants(Data data, Revision revision) {
-		List<String> failures = new ArrayList<>();
+		Failures failures = new Failures();
 		for (Map.Entry<String, Variant> entry : variants().entrySet()) {
 			String name = entry.getKey();
 			Variant variant = entry.getValue();
-			Set<KnowledgeObject> in = variant.expected(data, true);
-			Set<KnowledgeObject> notIn = variant.expected(data, false);
-
-			Map<String, SetExpression> queries = new LinkedHashMap<>();
-			queries.put("in", filter(deepClone(variant.base()), variant.inSetExpr()));
-			queries.put("not not in", filter(deepClone(variant.base()), not(not(variant.inSetExpr()))));
-			queries.put("not in", filter(deepClone(variant.base()), not(variant.inSetExpr())));
-			queries.put("not not not in", filter(deepClone(variant.base()), not(not(not(variant.inSetExpr())))));
+			Condition condition = variant.condition();
+			Map<String, SetExpression> positive = condition.positive();
+			Map<String, SetExpression> negative = condition.negative();
 			if (variant.context().getClass() == context().getClass()) {
-				queries.put("substraction", substraction(deepClone(variant.base()), deepClone(variant.set())));
-				queries.put("intersection", intersection(deepClone(variant.base()), deepClone(variant.set())));
+				positive.put("intersection", intersection(deepClone(variant.base()), deepClone(variant.set())));
+				negative.put("substraction", substraction(deepClone(variant.base()), deepClone(variant.set())));
 			}
+			failures.check(name, positive, condition.expected(data, true), revision);
+			failures.check(name, negative, condition.expected(data, false), revision);
+		}
+		failures.assertNone();
+	}
+
+	private void assertConditions(Map<String, Condition> conditions, Data data, Revision revision) {
+		Failures failures = new Failures();
+		for (Map.Entry<String, Condition> entry : conditions.entrySet()) {
+			String name = entry.getKey();
+			Condition condition = entry.getValue();
+			failures.check(name, condition.positive(), condition.expected(data, true), revision);
+			failures.check(name, condition.negative(), condition.expected(data, false), revision);
+		}
+		failures.assertNone();
+	}
+
+	/**
+	 * Collects the wrong results of many queries.
+	 */
+	private class Failures {
+		private final List<String> _messages = new ArrayList<>();
+
+		Failures() {
+			super();
+		}
+
+		void check(String name, Map<String, SetExpression> queries, Set<KnowledgeObject> expected,
+				Revision revision) {
 			for (Map.Entry<String, SetExpression> query : queries.entrySet()) {
-				String kind = query.getKey();
-				boolean positive = kind.equals("in") || kind.equals("not not in") || kind.equals("intersection");
 				for (LoadStrategy strategy : LoadStrategy.values()) {
-					RevisionQuery<KnowledgeObject> revisionQuery = queryUnresolved(deepClone(query.getValue()));
+					RevisionQuery<KnowledgeObject> revisionQuery =
+						queryUnresolved(parameters(), deepClone(query.getValue()), NO_ORDER);
 					revisionQuery.setLoadStrategy(strategy);
 					try {
-						assertEquals(positive ? in : notIn, search(revisionQuery, revision));
+						assertEquals(expected, search(revisionQuery, revision));
 					} catch (RuntimeException | AssertionError ex) {
-						failures.add(name + ", " + kind + ", " + strategy + ": " + ex);
+						_messages.add(name + ", " + query.getKey() + ", " + strategy + ": " + ex);
 					}
 				}
 			}
 		}
-		assertTrue(failures.size() + " failures:\n" + String.join("\n", failures), failures.isEmpty());
+
+		void assertNone() {
+			assertTrue(_messages.size() + " failures:\n" + String.join("\n", _messages), _messages.isEmpty());
+		}
 	}
 
 	public void testNoLink() {
@@ -474,6 +678,50 @@ public class TestNegatedInSet extends AbstractDBKnowledgeBaseClusterTest {
 				entry.getValue().expected(_data, true).isEmpty());
 		}
 		assertVariants(_data, Revision.CURRENT);
+	}
+
+	public void testTypeOfReference() {
+		createData();
+		assertConditions(typeConditions(), _data, Revision.CURRENT);
+	}
+
+	public void testLiteralValues() {
+		createData();
+		assertConditions(valueConditions(_data), _data, Revision.CURRENT);
+	}
+
+	/**
+	 * Tests that the results of two set tests can be compared.
+	 */
+	public void testComparedTests() {
+		createData();
+		Set<Object> x = _data.sources(attr(X));
+		Set<Object> y = _data.sources(attr(Y));
+
+		assertBs(b -> x.contains(b) == y.contains(b), () -> eqBinary(inX(), inY()));
+		assertBs(b -> x.contains(b) != y.contains(b), () -> not(eqBinary(inX(), inY())));
+		assertBs(b -> x.contains(b) != y.contains(b), () -> eqBinary(inX(), not(inY())));
+		assertBs(b -> x.contains(b) == eq(b, A2_NAME, "v"), () -> eqBinary(inX(), a2("v")));
+		assertBs(b -> !(x.contains(b) && y.contains(b)), () -> eqBinary(and(inX(), inY()), literal(false)));
+		assertBs(b -> !x.contains(b) && !y.contains(b), () -> eqBinary(or(inX(), inY()), literal(false)));
+		assertBs(b -> x.contains(b) && !y.contains(b), () -> and(inX(), eqBinary(inY(), literal(false))));
+		assertBs(b -> true, () -> not(isNull(inX())));
+		assertBs(b -> false, () -> isNull(inX()));
+	}
+
+	/**
+	 * A set of computed values can also be searched in the history.
+	 */
+	public void testHistoryQueryWithComputedValues() {
+		createData();
+		SetExpression set =
+			map(filter(allOf(B_NAME), eqBinary(attribute(A_NAME, A2_NAME), literal("v"))), identifier());
+		Map<?, ?> actual =
+			kb().search(historyQuery(filter(allOf(B_NAME), inSet(identifier(), set))), historyArgs());
+		Map<?, ?> expected = kb().search(historyQuery(filter(allOf(B_NAME), a2("v"))), historyArgs());
+
+		assertFalse(expected.isEmpty());
+		assertEquals(expected, actual);
 	}
 
 	public void testFormerRevision() {
@@ -630,6 +878,12 @@ public class TestNegatedInSet extends AbstractDBKnowledgeBaseClusterTest {
 		try {
 			kb().search(historyQuery(filter(allOf(B_NAME), not(inSet(sourcesOf(attrEq(X)))))), historyArgs());
 			fail("Negated set in history query must be rejected.");
+		} catch (IllegalArgumentException ex) {
+			assertContains("not in an inSet expression", ex.getMessage());
+		}
+		try {
+			kb().search(historyQuery(filter(allOf(B_NAME), eqBinary(inX(), literal(false)))), historyArgs());
+			fail("Compared set test in history query must be rejected.");
 		} catch (IllegalArgumentException ex) {
 			assertContains("not in an inSet expression", ex.getMessage());
 		}

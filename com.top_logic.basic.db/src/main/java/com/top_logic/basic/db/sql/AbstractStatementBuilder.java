@@ -124,7 +124,10 @@ abstract class AbstractStatementBuilder<E extends SimpleSQLBuffer> implements SQ
 		
 		@Override
 		public Boolean visitSQLInSetSelect(SQLInSetSelect sql, DBHelper arg) {
-			return mayUsePrepStatement;
+			Boolean result = mayUsePrepStatement;
+			result = descend(sql.getExpr(), arg, result);
+			result = descend(sql.getSelect(), arg, result);
+			return result;
 		}
 
 		@Override
@@ -247,7 +250,7 @@ abstract class AbstractStatementBuilder<E extends SimpleSQLBuffer> implements SQ
 
 		@Override
 		public Boolean visitSQLFunction(SQLFunction sql, DBHelper arg) {
-			return mayUsePrepStatement;
+			return descend(sql.getArguments(), arg, mayUsePrepStatement);
 		}
 
 		@Override

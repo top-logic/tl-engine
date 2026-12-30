@@ -8,6 +8,7 @@ package com.top_logic.layout.view.table;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.basic.ThemeImage;
@@ -47,6 +48,8 @@ import com.top_logic.util.Resources;
  * table's activation command activates the row through its table instead, so the row becomes the
  * selection before the command runs, exactly as for the activation gesture.
  * </p>
+ *
+ * @see RowCommands
  */
 public class RowCommandColumn {
 
@@ -127,9 +130,16 @@ public class RowCommandColumn {
 	public static <R> List<Column<R, R>> columns(List<? extends RowCommand<R>> commands) {
 		List<Column<R, R>> result = new ArrayList<>(commands.size());
 		for (int n = 0, cnt = commands.size(); n < cnt; n++) {
-			result.add(column(COLUMN_NAME_PREFIX + n, commands.get(n)));
+			result.add(column(columnName(n), commands.get(n)));
 		}
 		return result;
+	}
+
+	/**
+	 * The name of the column offering the command at the given index.
+	 */
+	static String columnName(int index) {
+		return COLUMN_NAME_PREFIX + index;
 	}
 
 	/**
@@ -143,11 +153,22 @@ public class RowCommandColumn {
 	 * @see #columns(List)
 	 */
 	public static <R> Column<R, R> column(String name, RowCommand<R> command) {
+		return column(name, command, command.model()::executability);
+	}
+
+	/**
+	 * Builds the column offering a single command.
+	 *
+	 * @param executability
+	 *        The executability of the command for a row, asked when its cell is built.
+	 */
+	static <R> Column<R, R> column(String name, RowCommand<R> command,
+			Function<? super R, ExecutableState> executability) {
 		return DefaultColumn.<R, R> builder(name, row -> row)
 			// A button column carries no header label - it would not fit the narrow width, and the
 			// button in the cell names the command itself.
 			.label(ResKey.text(""))
-			.renderer(row -> renderCell(command, row))
+			.renderer(row -> renderCell(command, row, executability.apply(row)))
 			.width(WIDTH)
 			.cssClass(CSS_CLASS)
 			.pinnedEnd(true)
@@ -158,8 +179,7 @@ public class RowCommandColumn {
 	 * The cell content for one row: the button, or nothing where the command is hidden for that
 	 * row.
 	 */
-	private static <R> CellContent renderCell(RowCommand<R> command, R row) {
-		ExecutableState state = command.model().executability(row);
+	private static <R> CellContent renderCell(RowCommand<R> command, R row, ExecutableState state) {
 		if (state.isHidden()) {
 			return CellContent.EMPTY;
 		}

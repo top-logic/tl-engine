@@ -183,7 +183,7 @@ public class TestContextMenuVeto extends TestCase {
 		open(target);
 		item.markDeleted();
 
-		assertEquals(I18NConstants.ERROR_MENU_TARGET_DELETED,
+		assertEquals(I18NConstants.ERROR_OBJECT_DELETED_MEANWHILE,
 			CommandFailures.failure("The object is deleted.", () -> _window.dialogs.discard()).getErrorKey());
 		assertNotOpened();
 	}

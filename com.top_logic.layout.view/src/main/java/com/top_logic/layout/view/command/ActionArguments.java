@@ -10,9 +10,12 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 
+import com.top_logic.layout.view.channel.DeletedObjects;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.model.TLClass;
+import com.top_logic.tool.execution.ExecutableState;
 
 /**
  * The named values an action chain runs with.
@@ -33,6 +36,11 @@ import com.top_logic.model.TLClass;
  * </p>
  *
  * <p>
+ * The arguments of a command carry the rules of the command, so that a chain waiting for the user
+ * can ask whether the command is still possible, see {@link #executability()}.
+ * </p>
+ *
+ * <p>
  * Instances are immutable; every extension creates new arguments.
  * </p>
  *
@@ -43,7 +51,8 @@ public final class ActionArguments {
 	/**
 	 * Arguments without any value, for a trigger that supplies nothing.
 	 */
-	public static final ActionArguments NONE = new ActionArguments(Collections.emptyMap(), null, Collections.emptyMap());
+	public static final ActionArguments NONE = new ActionArguments(Collections.emptyMap(), null, Collections.emptyMap(),
+		() -> ExecutableState.EXECUTABLE);
 
 	private final Map<String, Object> _values;
 
@@ -55,10 +64,15 @@ public final class ActionArguments {
 	 */
 	private final Map<String, TLClass> _valueTypes;
 
-	private ActionArguments(Map<String, Object> values, String defaultName, Map<String, TLClass> valueTypes) {
+	/** The state the rules of the command assign at the time of the call. */
+	private final Supplier<ExecutableState> _rules;
+
+	private ActionArguments(Map<String, Object> values, String defaultName, Map<String, TLClass> valueTypes,
+			Supplier<ExecutableState> rules) {
 		_values = values;
 		_defaultName = defaultName;
 		_valueTypes = valueTypes;
+		_rules = rules;
 	}
 
 	/**
@@ -104,7 +118,7 @@ public final class ActionArguments {
 		if (!map.containsKey(defaultName)) {
 			throw new IllegalArgumentException("Default '" + defaultName + "' is not among " + names + ".");
 		}
-		return new ActionArguments(Collections.unmodifiableMap(map), defaultName, Collections.emptyMap());
+		return new ActionArguments(Collections.unmodifiableMap(map), defaultName, Collections.emptyMap(), NONE._rules);
 	}
 
 	/**
@@ -132,7 +146,7 @@ public final class ActionArguments {
 			valueTypes.remove(name);
 			valueTypes = Collections.unmodifiableMap(valueTypes);
 		}
-		return new ActionArguments(Collections.unmodifiableMap(values), name, valueTypes);
+		return new ActionArguments(Collections.unmodifiableMap(values), name, valueTypes, _rules);
 	}
 
 	/**
@@ -162,7 +176,7 @@ public final class ActionArguments {
 		} else {
 			valueTypes.put(_defaultName, type);
 		}
-		return new ActionArguments(_values, _defaultName, Collections.unmodifiableMap(valueTypes));
+		return new ActionArguments(_values, _defaultName, Collections.unmodifiableMap(valueTypes), _rules);
 	}
 
 	/**
@@ -182,7 +196,39 @@ public final class ActionArguments {
 		if (name.equals(_defaultName)) {
 			return this;
 		}
-		return new ActionArguments(_values, name, _valueTypes);
+		return new ActionArguments(_values, name, _valueTypes, _rules);
+	}
+
+	/**
+	 * These arguments with the given rules deciding whether the command they belong to is possible.
+	 *
+	 * @param rules
+	 *        Computes the state the rules of the command assign at the time of the call.
+	 *
+	 * @see #executability()
+	 */
+	public ActionArguments withRules(Supplier<ExecutableState> rules) {
+		return new ActionArguments(_values, _defaultName, _valueTypes, rules);
+	}
+
+	/**
+	 * Whether the command these arguments belong to is possible now, evaluated anew on every call.
+	 *
+	 * <p>
+	 * It is not possible when an object among the arguments is deleted, or when the
+	 * {@link #withRules(Supplier) rules} of the command forbid it. Arguments without rules, those of
+	 * a drop, say, are only checked for deleted objects.
+	 * </p>
+	 *
+	 * @return The state, with the reason to tell the user.
+	 */
+	public ExecutableState executability() {
+		for (Object value : _values.values()) {
+			if (DeletedObjects.withoutDeleted(value) != value) {
+				return ExecutableState.createDisabledState(I18NConstants.ERROR_OBJECT_DELETED_MEANWHILE);
+			}
+		}
+		return _rules.get();
 	}
 
 	/**

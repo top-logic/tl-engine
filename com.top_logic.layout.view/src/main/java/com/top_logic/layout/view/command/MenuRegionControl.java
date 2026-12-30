@@ -224,7 +224,7 @@ public class MenuRegionControl extends ReactControl {
 						return;
 					}
 					if (isDeleted(target)) {
-						throw TopLogicException.warning(I18NConstants.ERROR_MENU_TARGET_DELETED);
+						throw TopLogicException.warning(I18NConstants.ERROR_OBJECT_DELETED_MEANWHILE);
 					}
 					open(target, arguments);
 				});

@@ -17,6 +17,7 @@
 			with-inset="true"
 		>
 			<field attribute="name"/>
+			<field attribute="deletionProtected"/>
 			<field attribute="uniqueName"/>
 			<field attribute="sizedString"/>
 			<field attribute="mandatorySizedString"/>

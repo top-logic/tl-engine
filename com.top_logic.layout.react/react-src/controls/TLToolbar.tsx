@@ -1,6 +1,7 @@
-import { React, useTLState, TLChild, useI18N, rootClassName, createPortal, usePopupSurface, usePopupTrigger, anchoredOverlayProps, ButtonDefaults, useButtonDefaults, usePart, tokenPx, useChildStates, focusIfLostAfterUpdate, isOperable, useNotedFocus } from 'tl-react-bridge';
+import { React, useTLState, TLChild, useI18N, rootClassName, createPortal, usePopupSurface, usePopupTrigger, anchoredOverlayProps, ButtonDefaults, useButtonDefaults, usePart, tokenPx, useChildStates } from 'tl-react-bridge';
 import type { TLCellProps } from 'tl-react-bridge';
 import { MenuSeparator, useRovingMenu } from 'tl-react-bridge';
+import { useKeepFocus } from './barFocus';
 
 const { createContext, useCallback, useContext, useRef, useState, useEffect, useLayoutEffect, useMemo } = React;
 
@@ -127,33 +128,17 @@ function itemKey(item: unknown, index: number): string {
 }
 
 /**
- * Keeps the focus at the toolbar when the command having it disables or removes itself: the toolbar element
- * takes it, so that Tab continues there. Never a command beside it, which the next Enter would run.
- *
- * <p>Whoever else moves the focus wins: the hand-over runs after the updates arriving together have rendered,
- * and only takes a focus that has no other place. While a modal surface is open it waits (see
- * {@link focusIfLostAfterUpdate}). A toolbar that is gone itself takes nothing.</p>
+ * Keeps the focus at the toolbar when the command having it disables or removes itself (see
+ * {@link useKeepFocus}): the toolbar element takes it, so that Tab continues there. Never a command
+ * beside it, which the next Enter would run.
  *
  * @returns The handlers for the toolbar element.
  */
-function useKeepFocus(controlId: string, rootRef: React.RefObject<HTMLDivElement | null>) {
-  const { notedRef: focusedRef, onFocus, onBlur } = useNotedFocus(controlId, rootRef);
-
-  // After each render, since a command changes with the state of its own, which the toolbar follows.
-  useEffect(() => {
-    const focused = focusedRef.current;
-    if (!focused) return;
-    if (!rootRef.current || focused.controlId !== controlId) {
-      focusedRef.current = null;
-      return;
-    }
-    if (isOperable(focused.element)) return;
-
-    return focusIfLostAfterUpdate(() => {
-      const root = rootRef.current;
-      root?.setAttribute('tabindex', '-1');
-      return root;
-    }, active => active === focused.element);
+function useKeepToolbarFocus(controlId: string, rootRef: React.RefObject<HTMLDivElement | null>) {
+  const { onFocus, onBlur } = useKeepFocus(controlId, rootRef, () => {
+    const root = rootRef.current;
+    root?.setAttribute('tabindex', '-1');
+    return root;
   });
 
   // Once the focus has gone on, a press beside the commands does not focus the toolbar. Until then it stays
@@ -334,7 +319,7 @@ const TLToolbar: React.FC<TLCellProps> = ({ controlId }) => {
   const keepLabels = useContext(ToolbarKeepsLabels);
 
   const rootRef = useRef<HTMLDivElement>(null);
-  const keepFocus = useKeepFocus(controlId, rootRef);
+  const keepFocus = useKeepToolbarFocus(controlId, rootRef);
   const metricsRef = useRef<Metrics | null>(null);
   const measuredRef = useRef<CliqueGroup[] | null>(null);
   const fullRef = useRef<FullWidths | null>(null);

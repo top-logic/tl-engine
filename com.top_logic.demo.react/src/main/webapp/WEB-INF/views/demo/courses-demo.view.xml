@@ -1,0 +1,140 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	One form editing several objects: a course, its trainer, and the booking rules of all courses.
+	
+	The booking rules are a single object no course refers to. The form computes it with
+	<object-fields object="...">, edits it together with the course, and one Save stores both. The form
+	locks both: while one window edits a course, no other window can edit another course, since that
+	would edit the same rules.
+	
+	The fields of the trainer belong to the object the reference "trainer" points to
+	(<object-fields attribute="...">). They follow the field "trainer" while the form is edited.
+	
+	"New course" opens the dialog demo/create-course.view.xml.
+-->
+<view>
+	<channels>
+		<channel name="course"
+			type="demo.courses:Course"
+		/>
+	</channels>
+	<adaptive-detail selection="course">
+		<home-label>
+			<en>Courses</en>
+			<de>Kurse</de>
+		</home-label>
+		<selector>
+			<panel>
+				<title>
+					<en>Courses</en>
+					<de>Kurse</de>
+				</title>
+				<commands>
+					<generic-command
+						image="css:bi bi-plus-lg"
+						placement="TOOLBAR"
+					>
+						<label>
+							<en>New course</en>
+							<de>Neuer Kurs</de>
+						</label>
+						<create-transient type="demo.courses:Course">
+							<with-result>
+								<open-dialog
+									bind-input-to="model"
+									dialog-view="demo/create-course.view.xml"
+								>
+									<bind
+										channel="selection"
+										to="course"
+									/>
+								</open-dialog>
+							</with-result>
+						</create-transient>
+					</generic-command>
+				</commands>
+				<inset>
+					<text>
+						<label>
+							<en>The form of a course also edits its trainer and the booking rules that apply to all courses. One Save stores everything. While a course is edited, the booking rules are locked with it, so no other window can edit a course.</en>
+							<de>Das Formular eines Kurses bearbeitet auch seine Kursleitung und die Buchungsregeln, die für alle Kurse gelten. Ein Speichern sichert alles. Solange ein Kurs bearbeitet wird, sind die Buchungsregeln mit ihm gesperrt, daher kann kein anderes Fenster einen Kurs bearbeiten.</de>
+						</label>
+					</text>
+				</inset>
+				<table
+					observed-types="demo.courses:Course,demo.courses:Trainer"
+					selection="course"
+					types="demo.courses:Course"
+				>
+					<columns>
+						<column
+							attribute="name"
+							sort="ASC"
+						/>
+						<column attribute="start"/>
+						<column attribute="trainer"/>
+					</columns>
+					<rows>all(`demo.courses:Course`)</rows>
+				</table>
+			</panel>
+		</selector>
+		<detail>
+			<panel>
+				<title>
+					<en>Course</en>
+					<de>Kurs</de>
+				</title>
+				<commands>
+					<generic-command
+						image="css:bi bi-trash"
+						inputs="course"
+						placement="TOOLBAR"
+					>
+						<label>
+							<en>Delete</en>
+							<de>Löschen</de>
+						</label>
+						<executability>
+							<null-input-disabled/>
+						</executability>
+						<confirm expr="#('Delete course &quot;{0}&quot;?'@en, 'Kurs „{0}“ löschen?'@de).fill($course.get(`demo.courses:Course#name`))"/>
+						<delete-object/>
+						<write-channel name="course"
+							clear="true"
+						/>
+					</generic-command>
+				</commands>
+				<form
+					input="course"
+					with-inset="true"
+				>
+					<field attribute="name"/>
+					<field attribute="start"/>
+					<field attribute="places"/>
+					<field attribute="trainer"/>
+					<object-fields attribute="trainer">
+						<group>
+							<label>
+								<en>Contact of the trainer</en>
+								<de>Kontakt der Kursleitung</de>
+							</label>
+							<field attribute="phone"/>
+							<field attribute="email"/>
+						</group>
+					</object-fields>
+					<object-fields object="all(`demo.courses:BookingRules`).firstElement()">
+						<group>
+							<label>
+								<en>Booking rules of all courses</en>
+								<de>Buchungsregeln aller Kurse</de>
+							</label>
+							<field attribute="deadline"/>
+							<field attribute="contact"/>
+						</group>
+					</object-fields>
+				</form>
+			</panel>
+		</detail>
+	</adaptive-detail>
+</view>

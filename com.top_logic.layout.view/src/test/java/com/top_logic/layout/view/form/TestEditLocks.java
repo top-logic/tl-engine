@@ -11,14 +11,21 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
-import junit.framework.TestCase;
+import junit.framework.Test;
+
+import test.com.top_logic.layout.view.security.AbstractModelAccessTest;
 
 import com.top_logic.base.locking.Lock;
+import com.top_logic.base.locking.LockService;
 import com.top_logic.base.locking.handler.LockHandler;
 import com.top_logic.base.locking.token.I18NConstants;
 import com.top_logic.base.locking.token.Token;
 import com.top_logic.base.locking.token.Token.Kind;
+import com.top_logic.base.locking.token.TokenService;
 import com.top_logic.model.TLObject;
 import com.top_logic.util.error.TopLogicException;
 
@@ -26,7 +33,12 @@ import com.top_logic.util.error.TopLogicException;
  * Tests {@link EditLocks} with objects whose lock includes the one of another object.
  */
 @SuppressWarnings("javadoc")
-public class TestEditLocks extends TestCase {
+public class TestEditLocks extends AbstractModelAccessTest {
+
+	private static final long TIMEOUT = 60000;
+
+	/** The validity of the locks a {@link TokenHandler} acquires. */
+	private long _timeout = TIMEOUT;
 
 	private final TLObject _a = object("a");
 
@@ -88,14 +100,114 @@ public class TestEditLocks extends TestCase {
 		assertEquals(List.of("+a", "+b", "-a"), _log);
 	}
 
-	/** The lock of the object before stands in the way of the next one. */
+	/** Of an object locked in part with another one, only the rest is locked. */
 	public void testOverlappingObjects() {
-		_strategy.put(_a, tokens("a", "shared"));
-		_strategy.put(_b, tokens("b", "shared"));
-		_locks.acquire("1", _a);
-		_locks.acquire("1", _b);
-		assertEquals(List.of(_b), _locked);
-		assertSame(_b, _locks.lockedBy("1"));
+		_strategy.put(_a, tokens("a", "common"));
+		_strategy.put(_b, tokens("b", "common"));
+		EditLocks locks = new EditLocks(TokenHandler::new);
+		locks.acquire("1", _a);
+		assertHeld("a", "common");
+		locks.acquire("2", _b);
+		assertHeld("a", "common", "b");
+
+		// The common part stays locked while one of them needs it.
+		locks.release("1");
+		assertTrue(held().containsAll(Set.of("b", "common")));
+		locks.release("2");
+		assertHeld();
+
+		// The other way round.
+		locks.acquire("1", _a);
+		locks.acquire("2", _b);
+		locks.release("2");
+		assertHeld("a", "common");
+
+		// One holder turning to the other object.
+		locks.acquire("1", _b);
+		assertSame(_b, locks.lockedBy("1"));
+		assertTrue(held().containsAll(Set.of("b", "common")));
+		locks.releaseAll();
+		assertHeld();
+	}
+
+	/** Someone else holds the rest: nothing is acquired. */
+	public void testOverlappingObjectLockedByOther() {
+		_strategy.put(_a, tokens("a", "common"));
+		_strategy.put(_b, tokens("b", "common"));
+		EditLocks locks = new EditLocks(TokenHandler::new);
+		Lock foreign = Lock.createLock(TIMEOUT, tokens("b"));
+		foreign.lock();
+		locks.acquire("1", _a);
+		assertConflict(() -> locks.acquire("2", _b));
+		assertNull(locks.lockedBy("2"));
+		foreign.unlock();
+		assertHeld("a", "common");
+		locks.acquire("2", _b);
+		assertHeld("a", "b", "common");
+		locks.releaseAll();
+	}
+
+	/** Locks that expired are acquired again, unless someone else has the object now. */
+	public void testExpired() throws InterruptedException {
+		_strategy.put(_a, tokens("a", "common"));
+		_strategy.put(_b, tokens("b", "common"));
+		EditLocks locks = new EditLocks(TokenHandler::new);
+		_timeout = 1;
+		locks.acquire("1", _a);
+		locks.acquire("2", _b);
+		Thread.sleep(20);
+		assertHeld();
+		_timeout = TIMEOUT;
+
+		Lock foreign = Lock.createLock(TIMEOUT, tokens("b"));
+		foreign.lock();
+		assertConflict(locks::ensureLocked);
+		assertConflict(locks::ensureLocked);
+		foreign.unlock();
+		locks.ensureLocked();
+		assertHeld("a", "b", "common");
+		locks.releaseAll();
+		assertHeld();
+	}
+
+	/** What a dialog locks stays locked until the outer edit ends. */
+	public void testNestedLocks() {
+		_strategy.put(_a, tokens("a"));
+		_strategy.put(_b, tokens("b"));
+		_strategy.put(_c, tokens("c"));
+		_locks.acquire("form", _a);
+		EditLocks dialog = new EditLocks(_locks);
+		dialog.acquire("1", _a);
+		dialog.acquire("1", _b);
+		assertSame(_b, dialog.lockedBy("1"));
+		EditLocks inner = new EditLocks(dialog);
+		inner.acquire("1", _c);
+		inner.releaseAll();
+		dialog.releaseAll();
+		_locks.release("form");
+		assertEquals(List.of(_a, _b, _c), _locked);
+		_locks.releaseAll();
+		assertEquals(List.of(), _locked);
+	}
+
+	private static void assertConflict(Runnable action) {
+		try {
+			action.run();
+		} catch (TopLogicException ex) {
+			return;
+		}
+		fail("Someone else holds the lock.");
+	}
+
+	private static void assertHeld(String... names) {
+		assertEquals(Set.of(names), held());
+	}
+
+	/** Those of the names used in the tests that are locked. */
+	private static Set<String> held() {
+		return Stream.of("a", "b", "common")
+			.filter(name -> TokenService.getInstance().getConflictingLock(tokens(name)) != null)
+			.collect(Collectors.toSet());
 	}
 
 	private static List<Token> tokens(String... names) {
@@ -108,6 +220,7 @@ public class TestEditLocks extends TestCase {
 				case "equals" -> Boolean.valueOf(self == arguments[0]);
 				case "hashCode" -> Integer.valueOf(System.identityHashCode(self));
 				case "toString" -> name;
+				case "tValid" -> Boolean.TRUE;
 				default -> throw new UnsupportedOperationException(method.getName());
 			});
 	}
@@ -157,6 +270,51 @@ public class TestEditLocks extends TestCase {
 		public void updateLock() {
 			// Never expires.
 		}
+	}
+
+	/** Acquires what the strategy defines from the {@link TokenService}. */
+	private class TokenHandler implements LockHandler {
+
+		private Lock _lock;
+
+		@Override
+		public boolean hasLock() {
+			return _lock != null;
+		}
+
+		@Override
+		public Lock getLock() {
+			return _lock;
+		}
+
+		@Override
+		public void acquireLock(Object model) {
+			Lock lock = createLock(model);
+			lock.lock();
+			_lock = lock;
+		}
+
+		@Override
+		public Lock createLock(Object model) {
+			return Lock.createLock(_timeout, _strategy.get(model));
+		}
+
+		@Override
+		public void releaseLock() {
+			_lock.unlock();
+			_lock = null;
+		}
+
+		@Override
+		public void updateLock() {
+			if (!_lock.renew()) {
+				throw new TopLogicException(I18NConstants.ERROR_LOCK_CONFLICT_OWN);
+			}
+		}
+	}
+
+	public static Test suite() {
+		return suiteWith(TestEditLocks.class, LockService.Module.INSTANCE);
 	}
 
 }

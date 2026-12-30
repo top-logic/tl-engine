@@ -15,34 +15,47 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Supplier;
 
+import com.top_logic.base.locking.Lock;
 import com.top_logic.base.locking.handler.LockHandler;
 import com.top_logic.base.locking.token.Token;
 import com.top_logic.model.TLObject;
 import com.top_logic.util.error.TopLogicException;
 
 /**
- * The locks of the objects edited in one {@link FormControl}, each held by a {@link LockHandler} of
- * its own.
+ * The locks of the objects edited together: in one {@link FormControl}, or with one row of a table
+ * editing its rows without a form, see {@link RowByRowEdit}.
  *
  * <p>
- * Every editor of the form is a holder of at most one object. An object with several holders is
- * locked once, until the last of them releases it. An object that the lock of another one includes,
- * because the lock strategy of the application locks both together, is not locked again: the form
- * would stand in its own way.
+ * Every editor is a holder of at most one object. An object with several holders is locked once,
+ * until the last of them releases it. Where the lock strategy of the application locks an object
+ * together with others, only those {@link Token}s are acquired that are not held already: the edit
+ * would stand in its own way otherwise.
+ * </p>
+ *
+ * <p>
+ * A dialog that edits on top of another edit has {@link #EditLocks(EditLocks) nested} locks. An
+ * object locked there is locked by the outer edit until that edit ends, however the dialog is
+ * closed: once confirmed, its changes are unsaved changes of the outer edit.
  * </p>
  */
-class EditLocks {
+public final class EditLocks {
 
 	/**
-	 * An object locked by the form.
+	 * A locked object.
 	 */
 	private static final class Entry {
 
-		/** Holds the lock, {@code null} while the locks of other entries include it. */
-		LockHandler _handler;
-
 		/** What must be locked for the object. */
 		final List<Token> _tokens;
+
+		/** What is locked by this entry: the {@link #_tokens} other entries did not hold. */
+		List<Token> _held = List.of();
+
+		/** Holds all {@link #_tokens}, or {@code null}. */
+		LockHandler _handler;
+
+		/** Holds {@link #_held} if there is no {@link #_handler}, {@code null} if that is nothing. */
+		Lock _lock;
 
 		/** Empty for an object that stays locked only because other entries need its lock. */
 		final Set<Object> _holders = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -51,23 +64,76 @@ class EditLocks {
 			_tokens = tokens;
 		}
 
-		boolean isIncluded() {
-			return _handler == null && !_holders.isEmpty();
+		boolean isLocked() {
+			return _handler != null || _lock != null;
+		}
+
+		/** Extends the validity of the lock, unless it has expired. */
+		boolean renew() {
+			if (_handler != null) {
+				try {
+					_handler.updateLock();
+					return true;
+				} catch (TopLogicException ex) {
+					return false;
+				}
+			}
+			return _lock == null || _lock.renew();
+		}
+
+		void unlock() {
+			if (_handler != null) {
+				_handler.releaseLock();
+			} else if (_lock != null) {
+				_lock.unlock();
+			}
+			_handler = null;
+			_lock = null;
+			_held = List.of();
 		}
 	}
 
 	private final Supplier<? extends LockHandler> _handlers;
 
+	/** The locks of the edit this one is confirmed into, {@code null} for none. */
+	private final EditLocks _outer;
+
 	private final Map<TLObject, Entry> _entries = new LinkedHashMap<>();
+
+	/** The holders of nested locks by their object: they never release it. */
+	private final Map<TLObject, Object> _kept = new IdentityHashMap<>();
+
+	/** The open dialogs, see {@link #openDialog()}. */
+	private int _dialogs;
+
+	/** See {@link #setDialogsClosed(Runnable)}. */
+	private Runnable _dialogsClosed = () -> {
+		// The edit goes on.
+	};
 
 	/**
 	 * Creates {@link EditLocks}.
 	 *
 	 * @param handlers
-	 *        Creates the handler of a lock.
+	 *        Creates the handler of a lock. A handler that is given out again while it
+	 *        {@link LockHandler#hasLock() holds a lock} only {@link LockHandler#createLock(Object)
+	 *        defines} the further locks.
 	 */
 	EditLocks(Supplier<? extends LockHandler> handlers) {
 		_handlers = handlers;
+		_outer = null;
+	}
+
+	/**
+	 * Creates {@link EditLocks} of a dialog.
+	 *
+	 * @param outer
+	 *        The locks of the edit the dialog is confirmed into. They keep each object locked here
+	 *        until they are {@link #releaseAll() all released}.
+	 */
+	EditLocks(EditLocks outer) {
+		_handlers = null;
+		_outer = outer;
 	}
 
 	/**
@@ -98,7 +164,6 @@ class EditLocks {
 		Entry left = _entries.get(before);
 		entry._holders.add(holder);
 		left._holders.remove(holder);
-		dropUnlocked(before, left);
 		releaseUnused();
 	}
 
@@ -106,15 +171,47 @@ class EditLocks {
 	private Entry lock(TLObject object) {
 		Entry entry = _entries.get(object);
 		if (entry == null) {
-			LockHandler handler = _handlers.get();
-			entry = new Entry(handler.createLock(object).getTokens());
-			if (entry._tokens.isEmpty() || !isIncluded(entry, _entries.values())) {
-				handler.acquireLock(object);
-				entry._handler = handler;
+			if (_outer != null) {
+				_outer.keep(object);
+				entry = new Entry(List.of());
+			} else {
+				entry = new Entry(_handlers.get().createLock(object).getTokens());
+				acquireMissing(object, entry);
 			}
 			_entries.put(object, entry);
 		}
 		return entry;
+	}
+
+	/** Locks the given object until {@link #releaseAll()}. */
+	private void keep(TLObject object) {
+		if (!_kept.containsKey(object)) {
+			Object holder = new Object();
+			acquire(holder, object);
+			_kept.put(object, holder);
+		}
+	}
+
+	/** Locks what the given entry needs and no other entry holds. */
+	private void acquireMissing(TLObject object, Entry entry) {
+		LockHandler handler = _handlers.get();
+		List<Token> missing = missing(entry, _entries.values());
+		if (missing.size() == entry._tokens.size() && !handler.hasLock()) {
+			handler.acquireLock(object);
+			entry._handler = handler;
+		} else if (!missing.isEmpty()) {
+			Lock lock = Lock.createLock(handler.createLock(object).getLockTimeout(), missing);
+			lock.lock();
+			entry._lock = lock;
+		}
+		entry._held = missing;
+	}
+
+	/**
+	 * What would have to be locked for the given object in addition to the locks held already.
+	 */
+	List<Token> missingTokens(TLObject object) {
+		return missing(new Entry(_handlers.get().createLock(object).getTokens()), _entries.values());
 	}
 
 	/**
@@ -137,16 +234,8 @@ class EditLocks {
 		if (object == null) {
 			return;
 		}
-		Entry released = _entries.get(object);
-		released._holders.remove(holder);
-		dropUnlocked(object, released);
+		_entries.get(object)._holders.remove(holder);
 		releaseUnused();
-	}
-
-	private void dropUnlocked(TLObject object, Entry entry) {
-		if (entry._holders.isEmpty() && entry._handler == null) {
-			_entries.remove(object);
-		}
 	}
 
 	/**
@@ -160,10 +249,42 @@ class EditLocks {
 			}
 			List<Entry> others = new ArrayList<>(_entries.values());
 			others.remove(unused);
-			if (others.stream().filter(Entry::isIncluded).allMatch(entry -> isIncluded(entry, others))) {
+			if (others.stream().filter(entry -> !entry._holders.isEmpty())
+				.allMatch(entry -> missing(entry, others).isEmpty())) {
 				_entries.remove(candidate.getKey());
-				unused._handler.releaseLock();
+				unused.unlock();
 			}
+		}
+	}
+
+	/**
+	 * Extends the validity of all locks. One that has expired is left alone, see
+	 * {@link #ensureLocked()}.
+	 */
+	void renew() {
+		_entries.values().forEach(Entry::renew);
+	}
+
+	/**
+	 * Extends the validity of all locks, and acquires those again that have expired.
+	 *
+	 * @throws TopLogicException
+	 *         If someone else holds one of them now.
+	 */
+	void ensureLocked() throws TopLogicException {
+		for (Map.Entry<TLObject, Entry> locked : _entries.entrySet()) {
+			TLObject object = locked.getKey();
+			Entry entry = locked.getValue();
+			if (!object.tValid()) {
+				continue;
+			}
+			if (entry.isLocked()) {
+				if (entry.renew()) {
+					continue;
+				}
+				entry.unlock();
+			}
+			acquireMissing(object, entry);
 		}
 	}
 
@@ -173,20 +294,53 @@ class EditLocks {
 	void releaseAll() {
 		List<Entry> entries = new ArrayList<>(_entries.values());
 		_entries.clear();
-		for (Entry entry : entries) {
-			if (entry._handler != null) {
-				entry._handler.releaseLock();
-			}
-		}
+		_kept.clear();
+		entries.forEach(Entry::unlock);
 	}
 
-	/** Whether the locks held for the given entries include everything the given one needs. */
-	private static boolean isIncluded(Entry entry, Collection<Entry> entries) {
-		return entry._tokens.stream().allMatch(token -> entries.stream()
-			.filter(other -> other._handler != null)
-			.flatMap(other -> other._tokens.stream())
-			.anyMatch(held -> held.getKey().equals(token.getKey())
-				&& (held.getKind() == Token.Kind.EXCLUSIVE || token.getKind() == Token.Kind.SHARED)));
+	/**
+	 * Announces a dialog that may be confirmed into this edit.
+	 *
+	 * @return To be called when the dialog is closed. A further call has no effect.
+	 */
+	Runnable openDialog() {
+		_dialogs++;
+		return new Runnable() {
+			private boolean _closed;
+
+			@Override
+			public void run() {
+				if (_closed) {
+					return;
+				}
+				_closed = true;
+				_dialogs--;
+				if (_dialogs == 0) {
+					_dialogsClosed.run();
+				}
+			}
+		};
+	}
+
+	/** Whether a {@link #openDialog() dialog} is open. */
+	boolean hasOpenDialog() {
+		return _dialogs > 0;
+	}
+
+	/**
+	 * Sets the action called when the last {@link #openDialog() open dialog} is closed.
+	 */
+	void setDialogsClosed(Runnable action) {
+		_dialogsClosed = action;
+	}
+
+	/** What the given entry needs and none of the given ones holds. */
+	private static List<Token> missing(Entry entry, Collection<Entry> entries) {
+		return entry._tokens.stream().filter(token -> entries.stream()
+			.flatMap(other -> other._held.stream())
+			.noneMatch(held -> held.getKey().equals(token.getKey())
+				&& (held.getKind() == Token.Kind.EXCLUSIVE || token.getKind() == Token.Kind.SHARED)))
+			.toList();
 	}
 
 }

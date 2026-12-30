@@ -19,8 +19,10 @@ import test.com.top_logic.layout.view.form.TestFormLocking;
 import test.com.top_logic.layout.view.form.RecordingErrorSink;
 import test.com.top_logic.layout.view.security.AbstractModelAccessTest;
 
+import com.top_logic.base.locking.Lock;
 import com.top_logic.base.locking.LockService;
 import com.top_logic.base.locking.handler.LockHandler;
+import com.top_logic.base.locking.token.Token;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.ConfigurationReader;
 import com.top_logic.basic.config.DefaultInstantiationContext;
@@ -97,7 +99,8 @@ import com.top_logic.util.error.TopLogicException;
  * object. The view <code>test/attribute-view/column.view.xml</code> (a field for <code>name</code> and
  * one for <code>plain</code>) is named by table columns over their own annotations. The attribute
  * <code>tracked</code> names the view <code>test/attribute-view/self.view.xml</code>, binding the
- * owner to its channel <code>self</code>.
+ * owner to its channel <code>self</code>. The views of the attributes <code>settings</code> and
+ * <code>itself</code> show the fields of a computed object: of the contact, and of the owner itself.
  * </p>
  */
 public class TestAttributeViewCell extends AbstractModelAccessTest {
@@ -124,6 +127,10 @@ public class TestAttributeViewCell extends AbstractModelAccessTest {
 
 	private static final String CONTACT = "contact";
 
+	private static final String SETTINGS = "settings";
+
+	private static final String ITSELF = "itself";
+
 	private static final String SUB_PARTS = "subParts";
 
 	private static final String PLAIN = "plain";
@@ -140,7 +147,8 @@ public class TestAttributeViewCell extends AbstractModelAccessTest {
 	private static final String OWNERS_TABLE = "<form input='" + INPUT + "'><attribute-table attribute='" + OWNERS
 		+ "'><columns><column attribute='" + NAME + "'/><column attribute='" + NOTE + "'/><column attribute='"
 		+ FIXED + "'/><column attribute='" + PARTS + "'/><column attribute='" + PLAIN_PARTS
-		+ "'/><column attribute='" + CONTACT + "'/></columns></attribute-table></form>";
+		+ "'/><column attribute='" + CONTACT + "'/><column attribute='" + SETTINGS + "'/><column attribute='" + ITSELF
+		+ "'/></columns></attribute-table></form>";
 
 	/** The view the columns of {@link #COLUMN_VIEW_TABLE} name among their own annotations. */
 	private static final String COLUMN_VIEW = "test/attribute-view/column.view.xml";
@@ -603,6 +611,134 @@ public class TestAttributeViewCell extends AbstractModelAccessTest {
 			assertEquals(renamed ? "renamed" : "owner", _owner.tValueByName(NAME));
 			assertEquals(List.of(inputLost()), _messages.shown());
 		}
+	}
+
+	/**
+	 * A computed object edited in the dialog of a row is locked by the form from the opening of the
+	 * dialog until the edit of the form ends, also after the dialog was cancelled.
+	 */
+	public void testComputedObjectOfFormRowLocked() throws Exception {
+		for (int action : new int[] { 0, 1 }) {
+			RowSetTableControl table = editOwners();
+			FormControl form = (FormControl) _controls.get(_controls.size() - 1);
+			TLObject row = single(table.session().currentRows());
+			TestFormLocking.assertNotLocked(_contact);
+
+			ReactCompactFieldControl cell = cell(table, row, SETTINGS);
+			open(cell);
+			TestFormLocking.assertLocked(_contact);
+			String note = "entered " + action;
+			setValue(fields(dialogForm()).get(NOTE), note);
+			press(dialogActions().get(action));
+			assertTrue(_dialogs._open.isEmpty());
+			TestFormLocking.assertLocked(_contact);
+
+			// Once more, with the lock held already.
+			open(cell);
+			assertTrue(fieldModel(fields(dialogForm()).get(NOTE)).isEditable());
+			press(dialogActions().get(0));
+			TestFormLocking.assertLocked(_contact);
+
+			form.executeSave();
+			TestFormLocking.assertNotLocked(_contact);
+			TestFormLocking.assertNotLocked(_holder);
+			assertEquals(action == 1 ? note : "contact note", _contact.tValueByName(NOTE));
+		}
+		assertEquals(List.of(), _messages.shown());
+	}
+
+	/**
+	 * Someone else has locked the computed object: the dialog opens and edits the row, the fields of
+	 * the object are read-only, and the user is told.
+	 */
+	public void testComputedObjectOfFormRowLockedByOther() throws Exception {
+		RowSetTableControl table = editOwners();
+		FormControl form = (FormControl) _controls.get(0);
+		assertComputedObjectLockedByOther(table);
+		form.executeSave();
+		assertEquals("renamed", _owner.tValueByName(NAME));
+		assertEquals("contact note", _contact.tValueByName(NOTE));
+	}
+
+	/** The same in a table saving its rows one by one. */
+	public void testComputedObjectOfRowByRowTableLockedByOther() {
+		RowSetTableControl table = rowByRowTable();
+		assertComputedObjectLockedByOther(table);
+		table.getSaveRowCommand().executeCommand(_context);
+		assertNotEdited(table);
+		assertEquals("renamed", _owner.tValueByName(NAME));
+	}
+
+	private void assertComputedObjectLockedByOther(RowSetTableControl table) {
+		Lock foreign = LockService.getInstance().createLock(Token.DEFAULT_OPERATION, _contact);
+		foreign.lock();
+		open(cell(table, single(table.session().currentRows()), SETTINGS));
+		Map<String, ReactFormFieldChromeControl> fields = fields(dialogForm());
+		assertTrue(dialogForm().isEditMode());
+		assertFalse(fieldModel(fields.get(NOTE)).isEditable());
+		assertEquals(List.of(TestFormLocking.shownReadOnly(_contact)), _messages.shown());
+		setValue(fields.get(NAME), "renamed");
+		press(dialogActions().get(1));
+		assertTrue(_dialogs._open.isEmpty());
+		foreign.unlock();
+		TestFormLocking.assertNotLocked(_contact);
+	}
+
+	/**
+	 * In a table saving its rows one by one, the computed object is locked with the row: until the
+	 * dialog is closed without a change, or the row is saved or discarded.
+	 */
+	public void testComputedObjectOfRowByRowTableLocked() {
+		RowSetTableControl table = rowByRowTable();
+		TLObject row = single(table.session().currentRows());
+		open(cell(table, row, SETTINGS));
+		TestFormLocking.assertLocked(_contact);
+		press(dialogActions().get(0));
+		TestFormLocking.assertNotLocked(_contact);
+		assertNotEdited(table);
+
+		for (boolean save : new boolean[] { false, true }) {
+			row = single(table.session().currentRows());
+			open(cell(table, row, SETTINGS));
+			setValue(fields(dialogForm()).get(NOTE), "new contact note");
+			press(dialogActions().get(1));
+			assertRowEdited(table, row);
+			TestFormLocking.assertLocked(_contact);
+
+			// A dialog closed without a change does not end the edit of the row.
+			open(cell(table, row, SETTINGS));
+			press(dialogActions().get(0));
+			assertRowEdited(table, row);
+			TestFormLocking.assertLocked(_contact);
+
+			(save ? table.getSaveRowCommand() : table.getDiscardRowCommand()).executeCommand(_context);
+			assertNotEdited(table);
+			TestFormLocking.assertNotLocked(_contact);
+			assertEquals(save ? "new contact note" : "contact note", _contact.tValueByName(NOTE));
+		}
+		assertEquals(List.of(), _messages.shown());
+	}
+
+	/** The computed object is the one of the row: the locks of the row do not stand in their own way. */
+	public void testComputedObjectIsRow() throws Exception {
+		RowSetTableControl table = rowByRowTable();
+		table.getRowEdit().observeLocks();
+		TLObject row = single(table.session().currentRows());
+		open(cell(table, row, ITSELF));
+		TestFormLocking.assertLocked(_owner);
+		setValue(fields(dialogForm()).get(PLAIN), "entered");
+		press(dialogActions().get(1));
+		assertRowEdited(table, row);
+		table.getSaveRowCommand().executeCommand(_context);
+		assertNotEdited(table);
+		assertEquals("entered", _owner.tValueByName(PLAIN));
+
+		RowSetTableControl formTable = editOwners();
+		open(cell(formTable, single(formTable.session().currentRows()), ITSELF));
+		TestFormLocking.assertLocked(_owner);
+		assertTrue(fieldModel(fields(dialogForm()).get(PLAIN)).isEditable());
+		press(dialogActions().get(0));
+		assertEquals(List.of(), _messages.shown());
 	}
 
 	private static String inputLost() {

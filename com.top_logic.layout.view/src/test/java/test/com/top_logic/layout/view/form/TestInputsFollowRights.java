@@ -21,6 +21,8 @@ import junit.framework.Test;
 import test.com.top_logic.layout.view.model.CommittedModelChanges;
 import test.com.top_logic.layout.view.security.AbstractModelAccessTest;
 
+import com.top_logic.base.locking.Lock;
+import com.top_logic.base.locking.LockService;
 import com.top_logic.base.locking.handler.DefaultLockHandler;
 import com.top_logic.base.locking.handler.NoTokenHandling;
 import com.top_logic.base.locking.token.Token;
@@ -496,8 +498,72 @@ public class TestInputsFollowRights extends AbstractModelAccessTest {
 		TestFormLocking.assertNotLocked(_task);
 	}
 
+	/**
+	 * A computed object the user may only read is not locked, and the lock of someone else does not
+	 * keep the user from editing. When the right to write appears or disappears, the lock follows.
+	 */
+	public void testReaderDoesNotLockComputedObject() {
+		editProject();
+		_form.executeCancel();
+		_form.cleanupTree();
+		// A viewer of a project may read its open tasks.
+		TLObject viewed = newPart(_project, "openTasks", TASK);
+		setRoles(_outsider, _responsible);
+		_form = lockingForm(newOwnProject("own"));
+		ObjectFieldsControl fields = computedFields(new DefaultViewChannel("object"), viewed);
+		AttributeFieldControl name = nameOf(fields);
+
+		Lock foreign = LockService.getInstance().createLock(Token.DEFAULT_OPERATION, viewed);
+		foreign.lock();
+		assertTrue(_form.enterEditMode());
+		assertFalse(fields.isHidden());
+		assertFalse(model(name).isEditable());
+		foreign.unlock();
+		TestFormLocking.assertNotLocked(viewed);
+
+		// The lock follows the right.
+		setRoles(_responsible, null);
+		assertTrue(model(name).isEditable());
+		TestFormLocking.assertLocked(viewed);
+		enter(name, ENTERED);
+		setRoles(_outsider, _responsible);
+		assertFalse(model(name).isEditable());
+		assertFalse("The input is dropped.", _form.isDirty());
+		TestFormLocking.assertNotLocked(viewed);
+
+		// Someone else has locked the object when the right appears.
+		foreign.lock();
+		setRoles(_responsible, null);
+		assertFalse(model(name).isEditable());
+		foreign.unlock();
+		_form.executeCancel();
+		assertTrue(_form.enterEditMode());
+		TestFormLocking.assertLocked(viewed);
+		assertTrue(model(name).isEditable());
+	}
+
+	/** A computed object is locked for an attribute the user may write, also if it is not displayed. */
+	public void testAttributeNotDisplayedLocksComputedObject() {
+		editProject();
+		_form.executeCancel();
+		_form.cleanupTree();
+		TLObject viewed = newOwnProject("viewed");
+		_form = lockingForm();
+		// A viewer may write some attributes only, the name is none of them.
+		set(viewed, RESPONSIBLE, null);
+		set(viewed, VIEWER, _responsible);
+		AttributeFieldControl name = nameOf(computedFields(new DefaultViewChannel("object"), viewed));
+		assertTrue(_form.enterEditMode());
+		assertFalse(model(name).isEditable());
+		TestFormLocking.assertLocked(viewed);
+	}
+
 	private FormControl lockingForm() {
-		FormControl result = new FormControl(_reactContext, _project, "no model",
+		return lockingForm(_project);
+	}
+
+	private FormControl lockingForm(TLObject object) {
+		FormControl result = new FormControl(_reactContext, object, "no model",
 			() -> DefaultLockHandler.newInstance(Token.DEFAULT_OPERATION));
 		result.setModelScope(_scope);
 		result.attach();

@@ -662,6 +662,15 @@
 							<de>Dokumente aus Vorlagen</de>
 						</label>
 					</nav-item>
+					<nav-item id="courses"
+						icon="css:bi bi-mortarboard"
+					>
+						<view-ref view="demo/courses-demo.view.xml"/>
+						<label>
+							<en>Several objects in a form</en>
+							<de>Mehrere Objekte im Formular</de>
+						</label>
+					</nav-item>
 					<nav-item id="dnd-demo"
 						icon="css:bi bi-arrows-move"
 					>

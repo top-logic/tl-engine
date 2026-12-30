@@ -556,7 +556,7 @@ public class RowSetTableControl extends ReactPanelControl {
 			List<ColumnDeclaration> columns, RowEditPolicy policy) {
 		RowByRowEdit rowEdit = new RowByRowEdit(context, lockHandler);
 		RowSetOwner owner = RowSetOwner.ofTable(rowEdit::rowStateChanged, rowEdit::rowStateChanged,
-			rowEdit::inputLost, rowEdit.rights());
+			rowEdit::inputLost, rowEdit.rights(), rowEdit.locks());
 		return new RowSetTableControl(context, owner, rowEdit, binding, columns, policy);
 	}
 

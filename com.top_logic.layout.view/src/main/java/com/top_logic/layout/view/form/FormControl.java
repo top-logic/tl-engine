@@ -158,7 +158,7 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 	private boolean _autoEditMode;
 
 	/** The locks of the objects edited in the current edit session. */
-	private final EditLocks _locks;
+	private EditLocks _locks;
 
 	private ViewChannel _inputChannel;
 
@@ -364,7 +364,7 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 	 * {@link #executeSave()}, {@link #executeStoreState()} - validates it and
 	 * {@link EditLevel#commit(TLObjectOverlay, Collection) confirms} that level into the given one,
 	 * with the {@link FormParticipant#levelBuffers() buffers its participants edit along}: nothing is
-	 * written to the knowledge base, no lock is acquired, and the write rights are checked when the
+	 * written to the knowledge base, the object is not locked, and the write rights are checked when the
 	 * root level is stored. Cancelling drops the level.
 	 * </p>
 	 *
@@ -374,6 +374,27 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 	 */
 	public void setParentLevel(EditLevel parentLevel) {
 		_parentLevel = parentLevel;
+	}
+
+	/**
+	 * As {@link #setParentLevel(EditLevel)}, for an object that is a row of the given owner.
+	 *
+	 * <p>
+	 * The further objects this form edits in an {@link ObjectFieldsControl} are locked with the edit
+	 * of the row: from the start of the edit session until the edit of the owner ends, also if this
+	 * form is cancelled. An object someone else has locked is displayed read-only, while the rest of
+	 * the form is edited.
+	 * </p>
+	 *
+	 * @param rowOwner
+	 *        The owner of the row set the object of the form is a row of, {@code null} if there is none.
+	 */
+	public void setParentLevel(EditLevel parentLevel, RowSetOwner rowOwner) {
+		setParentLevel(parentLevel);
+		EditLocks outer = rowOwner == null ? null : rowOwner.locks();
+		if (outer != null) {
+			_locks = new EditLocks(outer);
+		}
 	}
 
 	/**
@@ -1153,12 +1174,16 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 
 		// Acquire lock first -- if this fails, no overlay is created. A transient object (e.g. the
 		// draft of a create dialog) is invisible to other sessions and needs no lock, nor does an
-		// object edited on top of another level, whose edit holds the lock.
+		// object edited on top of another level, whose edit holds the lock. There, the further objects
+		// are locked one by one when they are displayed: a conflict does not keep the object of the
+		// form from being edited.
 		Map<Object, TLObject> locked = new LinkedHashMap<>();
-		if (!_currentObject.tTransient() && _parentLevel == null) {
-			locked.put(this, _currentObject);
+		if (_parentLevel == null) {
+			if (!_currentObject.tTransient()) {
+				locked.put(this, _currentObject);
+			}
+			locked.putAll(lockedObjectFields());
 		}
-		locked.putAll(lockedObjectFields());
 		try {
 			acquireLocks(locked);
 		} catch (TopLogicException ex) {

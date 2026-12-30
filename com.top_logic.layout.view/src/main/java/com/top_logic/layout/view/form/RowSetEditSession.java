@@ -3656,7 +3656,7 @@ public class RowSetEditSession implements FormParticipant {
 	 * <p>
 	 * This is for a session whose rows are saved one by one - those of a table editing its rows
 	 * without a form, see
-	 * {@link RowSetOwner#ofTable(Runnable, Runnable, Runnable, RightsRecheck)} -, so the row set itself
+	 * {@link RowSetOwner#ofTable(Runnable, Runnable, Runnable, RightsRecheck, EditLocks)} -, so the row set itself
 	 * is not written: a binding over a computed row set has no attribute to write it to. A new row is
 	 * created and inserted, in the same transaction, where the binding said when the row was added,
 	 * see {@link RowSetBinding#getRowPlace(TLObject)}, or into the references of other objects the row

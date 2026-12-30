@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Training courses and the booking rules that apply to all of them.
+	
+	There is a single object of type BookingRules, delivered with the application. A course does not
+	refer to it: the form of a course computes it and edits it together with the course.
+-->
+<model xmlns="http://www.top-logic.com/ns/dynamic-types/6.0">
+	<modules>
+		<module name="demo.courses">
+			<class name="Course">
+				<annotations>
+					<instance-presentation icon="css:bi bi-mortarboard"/>
+					<main-properties properties="name, start, places, trainer"/>
+				</annotations>
+				<attributes>
+					<property name="name"
+						mandatory="true"
+						type="tl.core:String"
+					/>
+					<property name="start"
+						type="tl.core:Date"
+					/>
+					<property name="places"
+						type="tl.core:Integer"
+					>
+						<annotations>
+							<value-range min="1.0"/>
+						</annotations>
+					</property>
+					<reference name="trainer"
+						kind="forwards"
+						type="Trainer"
+					/>
+				</attributes>
+			</class>
+			<class name="Trainer">
+				<annotations>
+					<instance-presentation icon="css:bi bi-person-video3"/>
+					<main-properties properties="name, phone, email"/>
+				</annotations>
+				<attributes>
+					<property name="name"
+						mandatory="true"
+						type="tl.core:String"
+					/>
+					<property name="phone"
+						type="tl.core:String"
+					/>
+					<property name="email"
+						type="tl.core:String"
+					/>
+				</attributes>
+			</class>
+			<class name="BookingRules">
+				<annotations>
+					<instance-presentation icon="css:bi bi-calendar-check"/>
+					<main-properties properties="name, deadline, contact"/>
+				</annotations>
+				<attributes>
+					<property name="name"
+						mandatory="true"
+						type="tl.core:String"
+					/>
+					<!-- Number of days before the start of a course. -->
+					<property name="deadline"
+						mandatory="true"
+						type="tl.core:Integer"
+					>
+						<annotations>
+							<value-range min="0.0"/>
+						</annotations>
+					</property>
+					<property name="contact"
+						type="tl.core:String"
+					/>
+				</attributes>
+			</class>
+		</module>
+	</modules>
+</model>

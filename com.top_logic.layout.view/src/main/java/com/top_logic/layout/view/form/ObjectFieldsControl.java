@@ -84,8 +84,11 @@ import com.top_logic.util.error.TopLogicException;
  * <p>
  * An object the source wants {@link ObjectFieldsSource#isLocked() locked} is locked with the object
  * of the form: the form does not start editing if one of them is locked by someone else. When the
- * object changes during the edit, the new one is locked before the lock of the old one is released. If the next object is locked by someone
- * else, it is displayed read-only until the next edit, and the user is told.
+ * object changes during the edit, the new one is locked before the lock of the old one is released.
+ * If the next object is locked by someone else, it is displayed read-only until the next edit, and
+ * the user is told. The same happens in a form editing on top of another level, whose edit then holds
+ * the lock, see {@link FormControl#setParentLevel(EditLevel, RowSetOwner)}. An object none of whose
+ * attributes the user may write is not locked.
  * </p>
  */
 public class ObjectFieldsControl extends ReactFormGroupControl
@@ -144,6 +147,9 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 
 	/** Removes the {@link FormControl#addInputListener(Runnable) listener} calling {@link #onInput()}. */
 	private final Runnable _unfollowInput;
+
+	/** Ends {@link #recheckLock()} after each commit. */
+	private final Runnable _unfollowRights;
 
 	/** Whether {@link #followSource()} runs at the end of the interaction. */
 	private boolean _following;
@@ -210,6 +216,7 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 		_modelScope = modelScope;
 		_source.connect(this);
 		_unfollowInput = _form.addInputListener(this::onInput);
+		_unfollowRights = _form.rights().follow(this::recheckLock);
 
 		_parent.addFormModelListener(this);
 		addAttachListener(this::onDisplayed);
@@ -415,14 +422,51 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 		}
 	}
 
-	/** A transient object is visible to no other session. */
+	/**
+	 * Whether the given object must be locked to be edited: a transient object is visible to no other
+	 * session, and an object none of whose attributes the user may write is displayed only.
+	 *
+	 * <p>
+	 * All attributes of the type count, whether they are displayed or not.
+	 * </p>
+	 */
 	private boolean needsLock(TLObject target) {
-		return _source.isLocked() && !TLFormObjectBase.editedObject(target).tTransient();
+		if (!_source.isLocked()) {
+			return false;
+		}
+		TLObject object = TLFormObjectBase.editedObject(target);
+		return !object.tTransient() && object.tType().getAllParts().stream()
+			.anyMatch(part -> AttributeModeTracker.isWritable(object, part));
+	}
+
+	/**
+	 * Whether the edited object is locked without need, or needs a lock it does not have, because the
+	 * rights of the user changed.
+	 */
+	private boolean isLockOutdated() {
+		if (!_editMode || !_base.tValid()) {
+			return false;
+		}
+		boolean locked = _form.locks().lockedBy(this) != null;
+		return needsLock(_base) ? !locked : locked && !contentHoldsInput();
+	}
+
+	/**
+	 * Lets the lock follow the rights of the user after a commit, once the fields have followed them.
+	 *
+	 * @return Whether the lock changes.
+	 */
+	private boolean recheckLock() {
+		boolean outdated = isLockOutdated();
+		if (outdated) {
+			onInput();
+		}
+		return outdated;
 	}
 
 	/**
 	 * Locks the given object if it is going to be edited, and releases the lock of an object that is
-	 * not edited any longer. An object hidden or read-only meanwhile stays locked as long as its
+	 * not edited any longer, or that the user may not write any longer. It stays locked as long as its
 	 * fields hold input, which this control stores.
 	 *
 	 * @return Whether the object is edited: not if it should not be, or if someone else has locked it.
@@ -434,7 +478,8 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 			_refused = null;
 		}
 		if (!editing || !needsLock(target)) {
-			if (locks.lockedBy(this) != object || _level == null) {
+			boolean storesInput = _level != null && (!editing || contentHoldsInput());
+			if (locks.lockedBy(this) != object || !storesInput) {
 				locks.release(this);
 			}
 			return editing;
@@ -553,7 +598,8 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 			|| !owner.tValid()) {
 			return;
 		}
-		if (_source.object(owner) != _target || (_level != null && !_editMode && !contentHoldsInput())) {
+		if (_source.object(owner) != _target || (_level != null && !_editMode && !contentHoldsInput())
+			|| isLockOutdated()) {
 			update();
 		}
 	}
@@ -800,6 +846,7 @@ public class ObjectFieldsControl extends ReactFormGroupControl
 		stopObserving();
 		_source.disconnect();
 		_unfollowInput.run();
+		_unfollowRights.run();
 		_parent.removeFormModelListener(this);
 		_form.unregisterParticipant(this);
 		dropOverlay();

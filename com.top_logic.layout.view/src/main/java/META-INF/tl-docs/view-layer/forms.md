@@ -772,7 +772,7 @@ A `<form>` locks the object it displays when it enters edit mode, and releases t
 
 Every form displayed creates a handler of its own from this configuration, so forms of the same view in different windows, sessions and `<tile-stack>` frames lock independently, and releasing one lock touches no other.
 
-The objects its [`<object-fields object>`](#fields-of-a-computed-object) compute are locked together with the object of the form, all or nothing.
+The objects its [`<object-fields object>`](#fields-of-a-computed-object) compute are locked together with the object of the form, all or nothing. A computed object the user may write no attribute of is not locked.
 
 Only a persistent object is locked: a transient draft, such as the object of a create dialog, is visible to no other session and is edited without a lock. A form starting in edit mode (`initial-edit-mode="true"`, or an `editMode` channel holding `true`) locks a persistent object just as the Edit button does.
 
@@ -1162,7 +1162,13 @@ With `object` instead of `attribute`, the element displays an object the form's 
 - Exactly one of `attribute` and `object` is given, `inputs` only together with `object`; anything else is a configuration error. The expression yields a single object, or nothing, which displays nothing.
 - There is no reference whose visibility would apply: the object is displayed if the user may discover and read it, and edited unless `readonly="true"` is set. The rights on its attributes apply to its fields.
 - The object is computed again when an input changes, and when a commit changes something the expression read. While the fields hold unsaved input, the form asks before one of the `inputs` is written, as before a switch of its own object. Where nobody can be asked - a commit changed the result - the edited object stays until its input is saved or discarded.
-- The computed object is locked for the edit together with the object of the form, each with a lock handler of its own from the `<lockHandler>` of the form. If one of them is locked by someone else, the edit does not start and nothing stays locked. When the object changes during the edit, the new object is locked and then the old one released, unless another place in the form still edits it. If someone else has locked the new object, it is displayed read-only, the user is told once, and the rest of the form stays in edit mode; the lock is tried again when the object changes again, and with the next edit. An object that is only displayed (`readonly="true"`) or not stored yet is not locked, and an object shown several times is locked once. The object of a reference (`attribute`) is edited under the lock of the object referring to it.
+- The computed object is locked for the edit together with the object of the form, each with a lock handler of its own from the `<lockHandler>` of the form. If one of them is locked by someone else, the edit does not start and nothing stays locked.
+- When the object changes during the edit, the new object is locked and then the old one released, unless another place in the form still edits it. If someone else has locked the new object, it is displayed read-only, the user is told once, and the rest of the form stays in edit mode; the lock is tried again when the object changes again, and with the next edit.
+- Not locked is an object that is only displayed (`readonly="true"`), one that is not stored yet, and one none of whose attributes the user may write. All attributes of its type count for that, not only the displayed ones. When the right appears or disappears during the edit, the lock follows.
+- An object shown several times is locked once. Where the lock strategy of the application locks two of the objects partly together, only what is missing is locked for the second one. The object of a reference (`attribute`) is edited under the lock of the object referring to it.
+- In the dialog a table cell opens for an attribute with an [`<attribute-view>`](#the-view-of-an-attribute-attribute-view), the computed object is locked when the dialog opens, and stays locked until the form of the table is saved or cancelled, however the dialog is closed. If someone else has locked it, the dialog opens with its fields read-only, and the user is told. In a table [saving its rows one by one](doc:view-layer/tables#without-a-form-row-by-row), it stays locked until the row is saved or discarded, or until the dialog is closed without having changed the row.
+
+The page *Several objects in a form* of `com.top_logic.demo.react` (`WEB-INF/views/demo/courses-demo.view.xml`) edits a course together with the booking rules of all courses and with its trainer.
 
 ### The same object in several places
 

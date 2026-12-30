@@ -29,6 +29,8 @@ import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.command.ActionArguments;
 import com.top_logic.layout.view.command.ActionScope;
 import com.top_logic.layout.view.command.CloseDialogAction;
+import com.top_logic.layout.view.command.ConfirmAction;
+import com.top_logic.layout.view.command.ConfirmedContinuation;
 import com.top_logic.layout.view.command.Continuation;
 import com.top_logic.layout.view.command.DialogScope;
 import com.top_logic.layout.view.command.GenericViewCommand;
@@ -195,6 +197,45 @@ public class TestShowViewAction extends AbstractNavigationTest {
 				ViewActionChain.nest(context, List.of(show), args(input), continuation);
 			}
 		});
+	}
+
+	/**
+	 * The same holds for an action that asked the user something else before, whose continuation checks
+	 * the command again after the answer.
+	 */
+	public void testConfirmedContinuationAsksAndCloses() throws ConfigurationException {
+		ViewAction show = action(SHOW_ITEM);
+		assertAsksAndCloses(new InterruptibleViewAction() {
+			@Override
+			public void execute(ReactContext context, Object input, Continuation continuation) {
+				ActionArguments arguments = args(input);
+				show.execute(context, arguments, new ConfirmedContinuation(arguments, continuation));
+			}
+		});
+	}
+
+	/**
+	 * A command of a dialog that is confirmed first asks about the input of the dialog after that, and
+	 * then leaves the dialog.
+	 */
+	public void testConfirmedCommandOfDialogAsksAndCloses() throws ConfigurationException {
+		withDialogs();
+		ViewContext dialog = openDialog(_root, DIALOG_VIEW);
+		Input input = enter(dialog, "dialog");
+
+		command(action("<confirm expr=\"'Really?'\"/>"), action(SHOW_ITEM), complete()).execute(dialog, args(INPUT));
+		assertEquals("The first question is not about the input.", List.of(), asked());
+		assertEquals(TAB_FIRST, activeTab());
+
+		answerYes();
+		assertEquals(List.of("dialog"), asked());
+		assertEquals(TAB_FIRST, activeTab());
+
+		answerDiscard();
+		assertTrue(input._discarded);
+		assertEquals(0, openDialogs());
+		assertEquals(INPUT, itemOf(TAB_SECOND));
+		assertEquals("The command went on.", List.of(INPUT), _completions);
 	}
 
 	private void assertAsksAndCloses(ViewAction show) {
@@ -372,6 +413,8 @@ public class TestShowViewAction extends AbstractNavigationTest {
 			TypedConfiguration.getConfigurationDescriptor(ShowViewAction.Config.class));
 		descriptors.put(ShowViewsAction.Config.TAG_NAME,
 			TypedConfiguration.getConfigurationDescriptor(ShowViewsAction.Config.class));
+		descriptors.put("confirm",
+			TypedConfiguration.getConfigurationDescriptor(ConfirmAction.Config.class));
 		descriptors.put("close-dialog",
 			TypedConfiguration.getConfigurationDescriptor(CloseDialogAction.Config.class));
 

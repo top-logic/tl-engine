@@ -73,11 +73,6 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey3 ERROR_FRAME_PARAMETERS__FRAME_GIVEN_EXPECTED;
 
 	/**
-	 * @en The object to display has been deleted in the meantime.
-	 */
-	public static ResKey ERROR_OBJECT_DELETED_MEANWHILE;
-
-	/**
 	 * @en The object cannot be displayed.
 	 */
 	public static ResKey ERROR_CANNOT_SHOW_OBJECT;

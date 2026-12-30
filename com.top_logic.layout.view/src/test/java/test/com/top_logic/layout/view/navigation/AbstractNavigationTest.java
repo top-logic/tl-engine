@@ -377,6 +377,11 @@ public abstract class AbstractNavigationTest extends BasicTestCase {
 		answer(MessageButtonType.CANCEL.getButtonLabelKey());
 	}
 
+	/** Confirms the question of a command. */
+	protected void answerYes() {
+		answer(MessageButtonType.YES.getButtonLabelKey());
+	}
+
 	private void answer(ResKey button) {
 		String label = Resources.getInstance().getString(button);
 		ReactButtonControl control = findButton(topDialog(), label);

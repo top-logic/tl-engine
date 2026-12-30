@@ -51,7 +51,6 @@ import com.top_logic.layout.view.element.TabBarElement;
 import com.top_logic.layout.view.navigation.Binding;
 import com.top_logic.layout.view.navigation.DisplayTarget;
 import com.top_logic.layout.view.navigation.DisplayTargets;
-import com.top_logic.layout.view.navigation.I18NConstants;
 import com.top_logic.layout.view.navigation.ObjectNavigation;
 import com.top_logic.layout.view.navigation.RevealPath;
 import com.top_logic.layout.view.navigation.ShowObjectAction;
@@ -850,7 +849,8 @@ public class TestObjectNavigation extends AbstractNavigationTest {
 			answerSave();
 			fail("There is no object to display any more.");
 		} catch (TopLogicException expected) {
-			assertEquals(I18NConstants.ERROR_OBJECT_DELETED_MEANWHILE, expected.getErrorKey());
+			assertEquals(com.top_logic.layout.view.command.I18NConstants.ERROR_OBJECT_DELETED_MEANWHILE,
+				 expected.getErrorKey());
 		}
 
 		assertEquals("The dialog stays open, only the question is closed.", 1, openDialogs());
@@ -872,7 +872,8 @@ public class TestObjectNavigation extends AbstractNavigationTest {
 			answerSave();
 			fail("There is no object to display any more.");
 		} catch (TopLogicException expected) {
-			assertEquals(I18NConstants.ERROR_OBJECT_DELETED_MEANWHILE, expected.getErrorKey());
+			assertEquals(com.top_logic.layout.view.command.I18NConstants.ERROR_OBJECT_DELETED_MEANWHILE,
+				 expected.getErrorKey());
 		}
 		assertUntouched(chain);
 	}

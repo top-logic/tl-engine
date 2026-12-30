@@ -27,7 +27,6 @@ import com.top_logic.layout.react.routing.RouteManager;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.ViewLoader;
 import com.top_logic.layout.view.channel.ChannelRef;
-import com.top_logic.layout.view.channel.DeletedObjects;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.command.ActionArguments;
 import com.top_logic.layout.view.command.Continuation;
@@ -444,11 +443,12 @@ public final class ObjectNavigation {
 		 */
 		private void ask(DialogManager dialogs, Collection<? extends StateHandler> dirtyHandlers,
 				Runnable onDecided, Runnable rollback) {
-			boolean existed = !DeletedObjects.isDeleted(_arguments.value());
+			boolean existed = !_arguments.hasDeleted();
 			DirtyConfirmDialogControl.openDialog(_origin, dialogs, List.copyOf(dirtyHandlers),
 				() -> _continuation.proceed(() -> proceed(() -> {
-					if (existed && DeletedObjects.isDeleted(_arguments.value())) {
-						throw new TopLogicException(I18NConstants.ERROR_OBJECT_DELETED_MEANWHILE);
+					if (existed && _arguments.hasDeleted()) {
+						throw new TopLogicException(
+							com.top_logic.layout.view.command.I18NConstants.ERROR_OBJECT_DELETED_MEANWHILE);
 					}
 					onDecided.run();
 				})),

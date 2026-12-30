@@ -19,6 +19,8 @@ import TLTableView from '../../../com.top_logic.layout.react/react-src/controls/
 import TLValueList from '../../../com.top_logic.layout.react/react-src/controls/TLValueList';
 import TLDashboard from '../../../com.top_logic.layout.react/react-src/controls/TLDashboard';
 import TLDataGrid from '../../../com.top_logic.layout.react/react-src/controls/TLDataGrid';
+import TLFormField from '../../../com.top_logic.layout.react/react-src/controls/TLFormField';
+import TLTextInput from '../../../com.top_logic.layout.react/react-src/controls/TLTextInput';
 import TLCalendar from '../../../com.top_logic.layout.react/react-src/controls/TLCalendar';
 import TLWindow from '../../../com.top_logic.layout.react/react-src/controls/TLWindow';
 import MonthGridPart from '../../../com.top_logic.layout.react/react-src/controls/calendar/MonthGridPart';
@@ -30,6 +32,7 @@ import MuiDisclosureToggleAdapter from './MuiDisclosureToggleAdapter';
 import MuiCheckboxAdapter from './MuiCheckboxAdapter';
 import MuiTextInputAdapter from './MuiTextInputAdapter';
 import MuiChipAdapter from './MuiChipAdapter';
+import MuiFieldValueAdapter from './MuiFieldValueAdapter';
 import MuiSkeletonAdapter from './MuiSkeletonAdapter';
 import { CONTROL_ID, childControl, mountAdapter, patchState, settle, resetTableView } from './wire-test-support';
 
@@ -46,6 +49,7 @@ replacePart('Skeleton', MuiSkeletonAdapter);
 // The counter of a column of a data grid is the part Badge; its TopLogic drawing is the badge of the design system (tl-badge),
 // which the grid's test asks for.
 replacePart('Badge', BadgePart);
+replacePart('FieldValue', MuiFieldValueAdapter);
 // The months of the year view are drawn by the part MonthGrid, also under Material UI.
 replacePart('MonthGrid', MonthGridPart);
 
@@ -704,6 +708,8 @@ describe('the nearest boundary between the items of a vertical list', () => {
 });
 
 // A card of a data grid: its title, and a button of its own, which a click must be left to (review focus 1).
+register('TLFormField', TLFormField);
+register('TLTextInput', TLTextInput);
 register('PlanenTestCard', () => {
   const state = useTLState() as { text?: string };
   return (
@@ -1645,6 +1651,83 @@ describe('the data grid (spec §5: tl-data-grid)', () => {
       await settle();
 
       expect(document.activeElement).toBe(button);
+    });
+
+    it('empties the announcement when the next move or a drop starts, and announces the same place again', async () => {
+      clearI18NCache();
+      mountAdapter(TLDataGrid, rowState({ R1: [['a1'], []], R2: [[], ['b1']] }));
+      englishTexts({ 'js.dataGrid.moved': MOVED });
+      await settle();
+      const show = async (rows: Record<string, string[][]>) => {
+        patchState({ rows: rowState(rows).rows });
+        await settle();
+      };
+      const PLACE = 'Moved to Spalte B, Zeile R1, position 1 of 1.';
+      await altArrow('a1', 'ArrowRight');
+      await show({ R1: [[], ['a1']], R2: [[], ['b1']] });
+      expect(live().textContent).toBe(PLACE);
+
+      // The server refuses this move: no new state arrives.
+      await altArrow('a1', 'ArrowLeft');
+      expect(live().textContent).toBe('');
+
+      await show({ R1: [['a1'], []], R2: [[], ['b1']] });
+      await altArrow('a1', 'ArrowRight');
+      await show({ R1: [[], ['a1']], R2: [[], ['b1']] });
+      expect(live().textContent).toBe(PLACE);
+
+      const data = await startDrag('a1');
+      const target = listOf(cellElements(rowElements()[1])[0]);
+      dragAt('dragOver', target, 10, data);
+      dragAt('drop', target, 10, data);
+      await settle();
+      expect(live().textContent).toBe('');
+    });
+
+    describe('with a card holding an input', () => {
+      const FIELD = 'c-a1';
+      const INPUT = 'i-a1';
+
+      const inputCard = (value: string, field: Record<string, unknown> = {}) => ({
+        controlId: FIELD,
+        module: 'TLFormField',
+        state: {
+          label: 'Unit', labelPosition: 'hidden', visible: true, ...field,
+          field: { controlId: INPUT, module: 'TLTextInput', state: { value, editable: true } },
+        },
+      });
+
+      function mountInput(content: Record<string, unknown>) {
+        const state = rowState({ R1: [['a1'], []], R2: [[], ['b1']] });
+        state.rows[0].cells[0].cards[0].content = content as never;
+        mountAdapter(TLDataGrid, state);
+      }
+
+      const option = () => document.querySelector<HTMLElement>('[data-tl-item="a1"]')!;
+
+      it('names the card by the label and the value of the input and by its row, also while it is edited', async () => {
+        mountInput(inputCard('22'));
+        await settle();
+        expect(option().getAttribute('aria-label')).toBe('Unit 22, Zeile R1');
+        expect(screen.getByRole('option', { name: 'Unit 22, Zeile R1' })).toBe(option());
+
+        fireEvent.change(option().querySelector('input')!, { target: { value: '23' } });
+        await settle();
+        expect(option().getAttribute('aria-label')).toBe('Unit 23, Zeile R1');
+      });
+
+      it('names a card with an empty input by its label and its row', async () => {
+        mountInput(inputCard(''));
+        await settle();
+        expect(option().getAttribute('aria-label')).toBe('Unit, Zeile R1');
+      });
+
+      it('leaves a card with a text to that text', async () => {
+        mountInput(inputCard('22'));
+        await settle();
+        expect(cardOf('b1').hasAttribute('aria-label')).toBe(false);
+        expect(screen.getByRole('option', { name: /^b1/ })).toBe(cardOf('b1'));
+      });
     });
 
     it('drags the selected cards of all cells in display order: the rows from top to bottom', async () => {

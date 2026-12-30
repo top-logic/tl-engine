@@ -4,6 +4,7 @@ import { DropHint, NO_DRAG_IMAGE, useFileDrop } from 'tl-react-bridge';
 import type { DropVerdict, HintAnchor } from 'tl-react-bridge';
 import { useOptionSelection, ATTR_OPTION_KEY } from './option-selection';
 import { useRovingFocus } from './useRovingFocus';
+import { useInputCardNames } from './cardName';
 
 const { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } = React;
 
@@ -125,6 +126,9 @@ interface GridCell {
 
   /** The label the cell is announced with: that of its column, with rows also that of its row. */
   label: string;
+
+  /** The label of the row of the cell, `null` in a grid without rows. */
+  rowLabel: string | null;
 
   /** The cards of the cell, in display order. */
   cards: CardDescriptor[];
@@ -364,7 +368,8 @@ function cardElements(root: Element | null): HTMLElement[] {
 /**
  * A cell of the grid - a column of a grid without rows: its cards as the options of a list box -
  * one tab stop, the arrow keys moving the focus among the cards (useRovingFocus), the selection as
- * among any options (useOptionSelection).
+ * among any options (useOptionSelection). A card is named by its content, one that consists of inputs
+ * by their labels and values and by the row (useInputCardNames).
  */
 const GridCellView: React.FC<GridCellProps> = ({
   cell, header, sizing, place, labelledBy, selected, multiSelect, dragEnabled, select, cellState, cardState,
@@ -376,6 +381,7 @@ const GridCellView: React.FC<GridCellProps> = ({
   const firstSelected = cards.findIndex((card) => selected.has(card.key));
   const roving = useRovingFocus(listRef, CARD_SELECTOR, cards.length, firstSelected, { linear: true });
   const selection = useOptionSelection(listRef, select, multiSelect);
+  useInputCardNames(listRef, cell.rowLabel);
 
   const handleFocus = (event: React.FocusEvent) => {
     roving.onFocus(event);
@@ -540,7 +546,8 @@ const GridHeader: React.FC<GridHeaderProps> = ({
  * column in the previous or next row; left and right move it into the neighbouring cell of its row, at
  * the same position or at its end. A grid not reordering its cells takes the card onto the cell as a
  * whole, as a drop there is made. Once the new state shows the card at its new place, it has the focus,
- * and its place is announced; a move the server refuses leaves the focus where it is. A card dropped by
+ * and its place is announced; a move the server refuses leaves the focus where it is. The announcement
+ * is emptied when the next move or a drop is made. A card dropped by
  * the pointer has the focus at its new place as well, where the focus was on it or in it before.
  *
  * The grid always fills the height its container offers, and each card list is a fill barrier.
@@ -573,9 +580,10 @@ const TLDataGrid: React.FC<TLCellProps> = ({ controlId }) => {
     ? rows.map((row) => row.cells.map((cell, index) => ({
       key: cell.key,
       label: columns[index] ? columns[index].label + ', ' + row.label : row.label,
+      rowLabel: row.label,
       cards: cell.cards,
     })))
-    : [columns.map((column) => ({ key: column.key, label: column.label, cards: column.cards ?? [] }))]),
+    : [columns.map((column) => ({ key: column.key, label: column.label, rowLabel: null, cards: column.cards ?? [] }))]),
   [columns, rows, hasRows]);
 
   const select = useCallback(
@@ -721,6 +729,10 @@ const TLDataGrid: React.FC<TLCellProps> = ({ controlId }) => {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const pendingMoveRef = useRef<{ key: string; cell: string; index: number; announce: boolean } | null>(null);
 
+  // The place of the card moved last by the keyboard. The next move or drop empties it: the place may
+  // be outdated then, and a place announced twice in a row would be no change to announce.
+  const [announcement, setAnnouncement] = useState('');
+
   const handleCellDrop = useCallback((cell: GridCell, event: React.DragEvent) => {
     if (!dragKindAccepted(event.dataTransfer, dropAcceptsAny, dropAccepts)) {
       return;
@@ -735,6 +747,7 @@ const TLDataGrid: React.FC<TLCellProps> = ({ controlId }) => {
     const payload = readDragPayload(event.dataTransfer);
     if (payload) {
       pendingMoveRef.current = null;
+      setAnnouncement('');
       if (payload.source === controlId) {
         const focused = cardElements(rootRef.current).find((card) => card.contains(document.activeElement))
           ?.getAttribute(ATTR_OPTION_KEY);
@@ -769,7 +782,6 @@ const TLDataGrid: React.FC<TLCellProps> = ({ controlId }) => {
   // Files dragged from outside the browser, by operations of their own.
   const fileDrop = useFileDrop(filePlaceAt);
 
-  const [announcement, setAnnouncement] = useState('');
   const movedText = i18n['js.dataGrid.moved'];
 
   useLayoutEffect(() => {
@@ -841,6 +853,7 @@ const TLDataGrid: React.FC<TLCellProps> = ({ controlId }) => {
       return true;
     }
     pendingMoveRef.current = { key: card.key, cell: cell.key, index, announce: true };
+    setAnnouncement('');
     // The drop a drag of these cards would make there: the keys, not the selection, as in a drag.
     void sendCommand(CMD_DROP, {
       source: controlId,

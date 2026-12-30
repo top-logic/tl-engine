@@ -45,6 +45,8 @@ Bild passen will, liest die Tokens.
 Nach dem Verschieben hat die Karte den Fokus, und `tl-data-grid__live` sagt ihre neue Lage an (Spalte, mit Zeilen auch
 die Zeile, Position). Lehnt der Server ab, kommt seine Warnung wie beim Ziehen, und der Fokus bleibt. Auch eine mit dem
 Zeiger abgelegte Karte hat an ihrem neuen Platz den Fokus, wenn er vorher auf ihr oder in ihr lag; angesagt wird das nicht.
+Beim nächsten Verschieben oder Ablegen wird die Ansage geleert: die alte Lage steht nicht länger im Dokument, und dieselbe
+Lage wird ein zweites Mal angesagt.
 
 Eine Karte, die den Tastaturfokus bekommt (Pfeiltasten, `Tab`, nach dem Verschieben), rollt an den nächsten Rand
 jedes Rollbereichs um sie (`scrollIntoView`, `nearest`); `scroll-padding` `--tl-space-xs` an `tl-data-grid`,
@@ -61,6 +63,7 @@ fokussiert, rollt nicht: das Rollen schöbe vor dem Ziehen eine andere Karte unt
 | Beschriftung ohne Kopf | statt des Kopfs das `span` der Beschriftung mit `tl-visually-hidden`: Spalten, Zeilen und Zellen verweisen weiter mit `aria-labelledby` darauf |
 | Karten-Liste | `tl-data-grid__cards` mit `role="listbox"`, Name über `aria-labelledby`, `aria-multiselectable` bei `multiSelect` |
 | Karte | `tl-item` mit `tl-data-grid__card`, `role="option"`, `aria-selected` (nicht an einer gesperrten Karte); gewählt mit `tl-item__check` (`aria-hidden`), Markup wie `useItems` |
+| Name der Karte | ihr Inhalt; besteht er nur aus Eingaben, ein `aria-label` aus Beschriftung und Wert jeder Eingabe und der Beschriftung der Zeile („Unit 22, Flow temperature“), das dem Wert folgt |
 | Zähler | `tl-badge` (Part `Badge`) mit `tl-type-label-strong tl-nums` im Kopf; fehlt ohne `showCounts` |
 | Ansage | `tl-data-grid__live` mit `tl-visually-hidden`, `role="status"` |
 | Grund einer Ablehnung | `tl-popover` mit `tl-drop-hint`, `role="status"` (`DropHint`, `drag.contract.md`) |

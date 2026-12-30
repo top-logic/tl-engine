@@ -16,11 +16,14 @@ import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.annotation.DefaultContainer;
 import com.top_logic.basic.config.annotation.Key;
+import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.TreeProperty;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.config.annotation.TypeIcon;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
+import com.top_logic.layout.form.values.edit.AllInAppImplementations;
+import com.top_logic.layout.form.values.edit.annotation.Options;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.IReactControl;
 import com.top_logic.layout.react.control.tabbar.ReactTabBarControl;
@@ -64,6 +67,9 @@ public class TabBarElement implements UIElement {
 		/** Configuration name for {@link #getActiveTab()}. */
 		String ACTIVE_TAB = "active-tab";
 
+		/** Configuration name for {@link #getEmpty()}. */
+		String EMPTY = "empty";
+
 		/**
 		 * The tab definitions.
 		 *
@@ -80,9 +86,35 @@ public class TabBarElement implements UIElement {
 
 		/**
 		 * The ID of the initially active tab, or empty for the first tab.
+		 *
+		 * <p>
+		 * A tab is active only for a user who sees it. In place of a tab that is left out, the nearest
+		 * visible tab is active: the next one, or the previous one at the end of the tab bar. For a
+		 * user who sees no tab at all, none is active and the tab bar shows its {@link #getEmpty()
+		 * empty content}. This also holds when the active tab is left out later.
+		 * </p>
 		 */
 		@Name(ACTIVE_TAB)
 		String getActiveTab();
+
+		/**
+		 * What the tab bar shows while the user sees no tab, e.g. a hint whom to ask for access.
+		 *
+		 * <p>
+		 * As soon as a tab is shown, the tab bar displays it in place of this content: the
+		 * {@link #getActiveTab() initially active tab} if the user sees it, otherwise the first tab the
+		 * user sees. Left empty, the tab bar stays empty while the user sees no tab.
+		 * </p>
+		 *
+		 * @implNote Created when it is displayed, and disposed when a tab is displayed. Keyed by
+		 *           {@link UIElement.Config#ID} so that a same-path overlay can address an element.
+		 */
+		@Key(UIElement.Config.ID)
+		@Name(EMPTY)
+		@Label("Content without tabs")
+		@TreeProperty
+		@Options(fun = AllInAppImplementations.class)
+		List<UIElement.Config> getEmpty();
 	}
 
 	/**
@@ -111,9 +143,17 @@ public class TabBarElement implements UIElement {
 	/** Personalization key segment of the content of a tab. */
 	private static final String TAB_SEGMENT = "tab";
 
+	/**
+	 * Segment naming the {@link Config#getEmpty() empty content} of the tab bar in the context it is
+	 * built in.
+	 */
+	private static final String EMPTY_SEGMENT = "tab-empty";
+
 	private final List<TabEntry> _tabs;
 
 	private final String _activeTab;
+
+	private final List<UIElement> _empty;
 
 	private final String _cssClass;
 
@@ -128,14 +168,21 @@ public class TabBarElement implements UIElement {
 				tabConfig.getFinalTitle(), tabConfig));
 		}
 		_activeTab = config.getActiveTab();
+		_empty = config.getEmpty().stream().map(context::getInstance).collect(Collectors.toList());
 		_cssClass = config.getCssClass();
 	}
 
 	@Override
 	public List<ChildGroup> getChildGroups() {
-		return _tabs.stream()
-			.map(tab -> ChildGroup.keyed(tab._section().getId(), tab._section().getChildren()))
-			.collect(Collectors.toList());
+		List<ChildGroup> result = new ArrayList<>();
+		for (TabEntry tab : _tabs) {
+			result.add(ChildGroup.keyed(tab._section().getId(), tab._section().getChildren()));
+		}
+		if (!_empty.isEmpty()) {
+			// Shown while no tab is active, so there is no key that would open it.
+			result.add(ChildGroup.elements(_empty));
+		}
+		return result;
 	}
 
 	@Override
@@ -178,6 +225,8 @@ public class TabBarElement implements UIElement {
 		String activeTab = _activeTab != null && !_activeTab.isEmpty() ? _activeTab : null;
 		ReactTabBarControl tabBar = new ReactTabBarControl(context, null, tabDefs, activeTab);
 		tabBar.setCssClass(_cssClass);
+		tabBar.setEmptyContent(ContentControls.emptyContent(_empty, context, EMPTY_SEGMENT,
+			emptyContext -> ContentControls.toControl(_empty, emptyContext)));
 		hidings.forEach((id, hiding) -> hiding.bind(tabBar, hidden -> tabBar.setTabHidden(id, hidden)));
 		badges.forEach((id, badge) -> badge.bind(tabBar, display -> tabBar.setTabBadge(id, display)));
 

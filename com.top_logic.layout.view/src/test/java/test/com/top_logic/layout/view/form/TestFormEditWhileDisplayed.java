@@ -31,6 +31,7 @@ import com.top_logic.layout.view.DefaultViewContext;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
+import com.top_logic.layout.view.channel.DirtyChannel;
 import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.layout.view.form.FormControl;
 
@@ -55,6 +56,15 @@ public class TestFormEditWhileDisplayed extends AbstractModelAccessTest {
 	private static final String TABS = "form-tabs.view.xml";
 
 	private static final String SIDEBAR = "form-sidebar.view.xml";
+
+	/** A tab bar whose tabs are shown depending on {@link #SHOWN} and {@link #OTHER}. */
+	private static final String HIDDEN_TABS = "form-tabs-hidden.view.xml";
+
+	/** Channel deciding whether the tab {@link #FIRST} is shown. */
+	private static final String SHOWN = "shown";
+
+	/** ID of the start tab, and channel deciding whether it is shown. */
+	private static final String OTHER = "other";
 
 	private ViewContext _context;
 
@@ -171,6 +181,42 @@ public class TestFormEditWhileDisplayed extends AbstractModelAccessTest {
 		_display.attach();
 		assertTrue(first.isEditMode());
 		assertLocked(_project);
+	}
+
+	/**
+	 * Input in the last visible tab is kept when the tab is hidden: the page reports it as unsaved while
+	 * the empty content or the start tab is displayed, and it is there when the user returns.
+	 */
+	public void testInputInHiddenTab() throws Exception {
+		DefaultViewChannel shown = channel(SHOWN, Boolean.TRUE);
+		DefaultViewChannel other = channel(OTHER, Boolean.FALSE);
+		DirtyChannel page = new DirtyChannel();
+		_context.setDirtyChannel(page);
+		ReactTabBarControl tabs = (ReactTabBarControl) display(HIDDEN_TABS);
+		FormControl form = shownForm();
+		form.getOverlay().tUpdateByName(NAME, "Entered");
+		form.updateDirtyState();
+
+		shown.set(Boolean.FALSE);
+		assertNull(tabs.getActiveTabId());
+		assertTrue("Leaving the page asks about the input.", page.hasDirtyHandlers());
+
+		other.set(Boolean.TRUE);
+		shown.set(Boolean.TRUE);
+		assertEquals("The start tab is opened.", OTHER, tabs.getActiveTabId());
+		assertTrue("Leaving the page asks about the input.", page.hasDirtyHandlers());
+
+		tabs.revealChild(FIRST);
+		assertSame(form, shownForm());
+		assertTrue(form.isDirty());
+		assertEquals("Entered", form.getOverlay().tValueByName(NAME));
+	}
+
+	private DefaultViewChannel channel(String name, Object value) {
+		DefaultViewChannel result = new DefaultViewChannel(name);
+		result.set(value);
+		_context.registerChannel(name, result);
+		return result;
 	}
 
 	private ReactControl display(String view) throws ConfigurationException, IOException {

@@ -24,6 +24,7 @@ import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.ReactContext;
+import com.top_logic.layout.react.control.EmptyContent;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.sidebar.NavigationItem;
 import com.top_logic.layout.react.control.sidebar.ReactSidebarControl;
@@ -178,7 +179,7 @@ public class TestSidebarWithheldItem extends TestCase {
 	/** Without an empty content, the sidebar displays nothing while the user sees no item. */
 	public void testNoItemShownWithoutEmptyContent() {
 		withoutShownItem();
-		_sidebar.setEmptyContent(null, null);
+		_sidebar.setEmptyContent(EmptyContent.NONE);
 		display();
 
 		assertNull(_sidebar.getActiveItemId());
@@ -348,8 +349,8 @@ public class TestSidebarWithheldItem extends TestCase {
 	/** What the empty content displays has no URL. */
 	public void testEmptyContentHasNoUrl() {
 		withoutShownItem();
-		_sidebar.setEmptyContent(() -> new ReactTabBarControl(_context, null,
-			List.of(new TabDefinition("tab", "Tab", () -> content("tab"), null).withRoute("tab"))), null);
+		_sidebar.setEmptyContent(new EmptyContent(() -> new ReactTabBarControl(_context, null,
+			List.of(new TabDefinition("tab", "Tab", () -> content("tab"), null).withRoute("tab"))), null));
 		display();
 
 		assertEquals("", _routes.currentUrl());
@@ -377,11 +378,11 @@ public class TestSidebarWithheldItem extends TestCase {
 		NavigationItem byUrlOnly = item(BY_URL_ONLY);
 		byUrlOnly.withHidden(true);
 		_sidebar = new ReactSidebarControl(_context, List.of(byUrlOnly, other, start), WITHHELD, false, null, null);
-		_sidebar.setEmptyContent(() -> {
+		_sidebar.setEmptyContent(new EmptyContent(() -> {
 			ReactControl result = new ReactControl(_context, null, "TestContent");
 			_emptyContents.add(result);
 			return result;
-		}, _emptyDirtyChannel);
+		}, _emptyDirtyChannel));
 	}
 
 	private NavigationItem item(String id) {

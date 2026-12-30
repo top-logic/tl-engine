@@ -72,6 +72,30 @@ describe('TLTabBar as MUI Tabs', () => {
     expect(screen.getByRole('tabpanel').hasAttribute('aria-labelledby')).toBe(false);
   });
 
+  it('leaves a hidden tab out of the strip, also for the keyboard', async () => {
+    const sent = mountTabBar({
+      tabs: [TABS[0], { ...TABS[1], hidden: true }, TABS[2]], activeTabId: 'a',
+    });
+
+    expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual(['Allgemein', 'Verlauf']);
+    screen.getByRole('tab', { name: 'Allgemein' }).focus();
+    await userEvent.keyboard('{ArrowRight}');
+    await settle();
+
+    expect(sent.mock.calls).toEqual([selected('c')]);
+  });
+
+  it('draws the content without a strip while the user sees no tab', () => {
+    mountTabBar({
+      tabs: TABS.map(tab => ({ ...tab, hidden: true })), activeTabId: null as unknown as string,
+      activeContent: childControl('hint', 'Hinweis'),
+    });
+
+    expect(screen.queryByRole('tablist')).toBeNull();
+    expect(screen.queryByRole('tabpanel')).toBeNull();
+    expect(document.getElementById('hint')!.textContent).toBe('Hinweis');
+  });
+
   it('sends selectTab with the ID of the tab clicked', async () => {
     const sent = mountTabBar({ activeTabId: 'a' });
 

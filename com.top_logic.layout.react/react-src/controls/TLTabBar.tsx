@@ -17,6 +17,9 @@ const { useCallback } = React;
  * height, and a filling control inside a tab resolves its height against the region and scrolls
  * internally.
  *
+ * While the user sees no tab, there is no strip, and the content region shows what the server sends
+ * for this case.
+ *
  * The badge of a tab is drawn through the part `Badge` after its label, as text of the tab read with
  * the label; a dot is an image named by the label of the badge.
  *
@@ -29,7 +32,7 @@ const TLTabBar: React.FC<TLCellProps> = ({ controlId }) => {
   const state = useTLState<Partial<TabBarStateJson>>();
   const sendCommand = useTLCommand();
   const fillClass = useFill(true);
-  // A hidden tab is left out of the strip; the server never keeps it selected while another is visible.
+  // A hidden tab is left out of the strip; the server never keeps it selected.
   const tabs = ((state.tabs ?? []) as TabInfo[]).filter(tab => !tab.hidden);
   const activeTabId = state.activeTabId;
   const ids = tabs.map(tab => tab.id);
@@ -40,32 +43,36 @@ const TLTabBar: React.FC<TLCellProps> = ({ controlId }) => {
     }
   }, [sendCommand, activeTabId]);
 
-  // One panel serves all tabs: it belongs to the selected tab, or to the first while none is.
+  // One panel serves all tabs: it belongs to the selected tab. While none is selected, it shows what is
+  // configured for this case, which no tab names; without tabs, it is no tab panel at all.
   const list = useTabList({ idPrefix: controlId, ids, selected: activeTabId ?? '', onSelect: select });
-  const panelKey = ids.includes(activeTabId ?? '') ? activeTabId! : ids[0];
+  const selected = ids.includes(activeTabId ?? '');
+  const panelKey = selected ? activeTabId! : ids[0];
   const panel = panelKey === undefined ? undefined : list.panelProps(panelKey);
 
   return (
     <div id={controlId} className={rootClassName(state, 'tl-tabs ' + fillClass)}>
-      <TabStrip selected={activeTabId ?? ''} onKeyDown={list.onListKeyDown}>
-        {tabs.map(tab => (
-          <button
-            key={tab.id}
-            {...list.tabProps(tab.id, panel && { controls: panel.id })}
-            className="tl-tabs__tab tl-type-body"
-          >
-            {tab.icon && <ThemeIcon encoded={tab.icon} className="tl-icon-sm" />}
-            <span>{tab.label}</span>
-            {/* The space separates label and count in the accessible name; the flex layout does not draw it. */}
-            {tab.badge && <>{' '}<StateBadge badge={tab.badge} alone={false} /></>}
-          </button>
-        ))}
-      </TabStrip>
+      {tabs.length > 0 && (
+        <TabStrip selected={activeTabId ?? ''} onKeyDown={list.onListKeyDown}>
+          {tabs.map(tab => (
+            <button
+              key={tab.id}
+              {...list.tabProps(tab.id, panel && { controls: panel.id })}
+              className="tl-tabs__tab tl-type-body"
+            >
+              {tab.icon && <ThemeIcon encoded={tab.icon} className="tl-icon-sm" />}
+              <span>{tab.label}</span>
+              {/* The space separates label and count in the accessible name; the flex layout does not draw it. */}
+              {tab.badge && <>{' '}<StateBadge badge={tab.badge} alone={false} /></>}
+            </button>
+          ))}
+        </TabStrip>
+      )}
       <div
         {...panel}
+        aria-labelledby={selected ? panel?.['aria-labelledby'] : undefined}
         hidden={false}
         className="tl-tabs__panel tl-region"
-        role="tabpanel"
       >
         <FillBarrier>
           {!!state.activeContent && <TLChild control={state.activeContent} />}

@@ -22,6 +22,7 @@ import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.DefaultContainer;
 import com.top_logic.basic.config.annotation.GlobalKey;
 import com.top_logic.basic.config.annotation.Key;
+import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.config.annotation.TreeProperty;
@@ -151,6 +152,7 @@ public class SidebarElement implements UIElement {
 		 */
 		@Key(UIElement.Config.ID)
 		@Name(EMPTY)
+		@Label("Content without items")
 		@TreeProperty
 		@Options(fun = AllInAppImplementations.class)
 		List<UIElement.Config> getEmpty();
@@ -832,13 +834,10 @@ public class SidebarElement implements UIElement {
 			createChrome(_footer, context, FOOTER_SEGMENT),
 			createChrome(_footerCollapsed, context, FOOTER_COLLAPSED_SEGMENT));
 
-		if (!_empty.isEmpty()) {
-			DirtyChannel emptyDirtyChannel = new DirtyChannel(context.getDirtyChannel());
-			ViewContext emptyContext = context.withChildSlotPath(EMPTY_SEGMENT);
-			sidebar.setEmptyContent(
-				() -> ViewUnitControl.create(emptyContext, ctx -> createEmptyContent(ctx, emptyDirtyChannel)),
-				emptyDirtyChannel);
-		}
+		// Laid out like the content of an item, see createContent().
+		sidebar.setEmptyContent(ContentControls.emptyContent(_empty, context, EMPTY_SEGMENT,
+			emptyContext -> MaximizeArea.create(emptyContext,
+				areaContext -> ContentControls.toControl(_empty, areaContext))));
 
 		for (Consumer<ReactSidebarControl> binding : bindings) {
 			binding.accept(sidebar);
@@ -925,17 +924,6 @@ public class SidebarElement implements UIElement {
 			return null;
 		}
 		return ContentControls.toControl(elements, context.childContext(segment).withChildSlotPath(segment));
-	}
-
-	/**
-	 * Creates what is shown while no navigation item is open, laid out like the
-	 * {@link #createContent(List, ViewContext, String, DirtyChannel, List, ChannelCondition) content
-	 * of an item}.
-	 */
-	private ReactControl createEmptyContent(ViewContext context, DirtyChannel dirtyChannel) {
-		ViewContext emptyContext = context.childContext(EMPTY_SEGMENT);
-		emptyContext.setDirtyChannel(dirtyChannel);
-		return MaximizeArea.create(emptyContext, areaContext -> ContentControls.toControl(_empty, areaContext));
 	}
 
 	/**

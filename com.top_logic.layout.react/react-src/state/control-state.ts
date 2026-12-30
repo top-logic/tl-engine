@@ -1095,12 +1095,14 @@ export interface TabBarStateJson extends ControlStateJson {
 	tabs: TabBarStateJson.Tab[];
 
 	/**
-	 * The {@link TabBarStateJson.Tab.id} of the selected tab.
+	 * The {@link TabBarStateJson.Tab.id} of the selected tab. Absent while no tab is selected, because the user
+	 * sees none.
 	 */
 	activeTabId: string;
 
 	/**
-	 * The content of the selected tab.
+	 * The content of the selected tab. While no tab is selected, what is configured for this case.
+	 * Absent: the area stays empty.
 	 */
 	activeContent?: ChildControlJson;
 }
@@ -1127,8 +1129,7 @@ export namespace TabBarStateJson {
 
 		/**
 		 * Whether the tab is left out of the strip, e.g. because the current user may not see it
-		 * for the object displayed. A hidden tab is never the {@link TabBarStateJson.activeTabId}
-		 * while another tab is visible.
+		 * for the object displayed. A hidden tab is never the {@link TabBarStateJson.activeTabId}.
 		 */
 		hidden: boolean;
 

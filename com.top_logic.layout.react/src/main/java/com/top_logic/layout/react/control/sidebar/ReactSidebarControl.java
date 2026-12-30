@@ -14,13 +14,13 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
-import java.util.function.Supplier;
 
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.react.I18NConstants;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.CommandErrors;
 import com.top_logic.layout.react.control.ScriptingControl;
+import com.top_logic.layout.react.control.EmptyContent;
 import com.top_logic.layout.react.control.ReactCommandHandler;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.common.BadgeDisplay;
@@ -50,7 +50,7 @@ import com.top_logic.util.error.TopLogicException;
  *
  * <p>
  * While the user sees no navigation item, none is open: the sidebar then shows the
- * {@link #setEmptyContent(Supplier, DirtyChannel) empty content} and contributes nothing to the
+ * {@link #setEmptyContent(EmptyContent) empty content} and contributes nothing to the
  * URL. As soon as an item is shown, the sidebar opens it, see
  * {@link #setItemWithheld(String, boolean)}.
  * </p>
@@ -137,14 +137,8 @@ public class ReactSidebarControl extends ReactControl implements RoutingParticip
 	/** The ID of the open navigation item, {@code null} while none is open. */
 	private String _activeItemId;
 
-	/** Creates what is shown while no item is open, {@code null} for an empty area. */
-	private Supplier<ReactControl> _emptyContentFactory;
-
-	/** Holds what the {@link #_emptyContent} holds unsaved, {@code null} for none. */
-	private DirtyChannel _emptyDirtyChannel;
-
-	/** What is shown while no item is open; {@code null} unless it is displayed. */
-	private ReactControl _emptyContent;
+	/** What is shown while no item is open. */
+	private EmptyContent _emptyContent = EmptyContent.NONE;
 
 	private boolean _collapsed;
 
@@ -251,19 +245,14 @@ public class ReactSidebarControl extends ReactControl implements RoutingParticip
 	 * Must be called before the sidebar is rendered.
 	 *
 	 * <p>
-	 * The content is created when it is displayed, disposed when an item is opened, and created anew
-	 * when it is displayed again. It has no URL, see {@link #routesContent()}.
+	 * It has no URL, see {@link #routesContent()}.
 	 * </p>
 	 *
-	 * @param contentFactory
-	 *        Creates the content, {@code null} to leave the area empty.
-	 * @param dirtyChannel
-	 *        The channel holding the unsaved changes made in the content, {@code null} for none.
-	 *        The content is not left while there are any, unless the user agrees.
+	 * @param emptyContent
+	 *        The content, {@link EmptyContent#NONE} to leave the area empty.
 	 */
-	public void setEmptyContent(Supplier<ReactControl> contentFactory, DirtyChannel dirtyChannel) {
-		_emptyContentFactory = contentFactory;
-		_emptyDirtyChannel = dirtyChannel;
+	public void setEmptyContent(EmptyContent emptyContent) {
+		_emptyContent = emptyContent;
 	}
 
 	/**
@@ -295,12 +284,12 @@ public class ReactSidebarControl extends ReactControl implements RoutingParticip
 	}
 
 	/**
-	 * Creates the content of the open item - the {@link #setEmptyContent(Supplier, DirtyChannel) empty
+	 * Creates the content of the open item - the {@link #setEmptyContent(EmptyContent) empty
 	 * content} while none is open -, unless a URL being adopted may still name another item.
 	 */
 	@Override
 	public boolean createDisplayedContent() {
-		if (getState(ACTIVE_CONTENT) != null || (_activeItemId == null && _emptyContentFactory == null)) {
+		if (getState(ACTIVE_CONTENT) != null) {
 			return false;
 		}
 		RouteManager routeManager = getReactContext().getRouteManager();
@@ -308,6 +297,9 @@ public class ReactSidebarControl extends ReactControl implements RoutingParticip
 			return false;
 		}
 		ReactControl activeContent = getOrCreateContent(_activeItemId);
+		if (activeContent == null) {
+			return false;
+		}
 		putState(ACTIVE_CONTENT, activeContent);
 		if (isAttached()) {
 			activeContent.attach();
@@ -326,15 +318,7 @@ public class ReactSidebarControl extends ReactControl implements RoutingParticip
 			cached.cleanupTree();
 		}
 		_contentCache.clear();
-		disposeEmptyContent();
-	}
-
-	private void disposeEmptyContent() {
-		ReactControl emptyContent = _emptyContent;
-		if (emptyContent != null) {
-			_emptyContent = null;
-			emptyContent.cleanupTree();
-		}
+		_emptyContent.dispose();
 	}
 
 	/**
@@ -383,7 +367,7 @@ public class ReactSidebarControl extends ReactControl implements RoutingParticip
 	 *
 	 * @param itemId
 	 *        The item to display, {@code null} to open none and display the
-	 *        {@link #setEmptyContent(Supplier, DirtyChannel) empty content}.
+	 *        {@link #setEmptyContent(EmptyContent) empty content}.
 	 * @param previousContent
 	 *        The content displayed until now, or {@code null} if there was none.
 	 */
@@ -420,7 +404,7 @@ public class ReactSidebarControl extends ReactControl implements RoutingParticip
 	 *
 	 * <p>
 	 * The content of an item is kept for when the item is selected again. The
-	 * {@link #setEmptyContent(Supplier, DirtyChannel) empty content}, displayed while no item is
+	 * {@link #setEmptyContent(EmptyContent) empty content}, displayed while no item is
 	 * open, is disposed.
 	 * </p>
 	 *
@@ -431,7 +415,7 @@ public class ReactSidebarControl extends ReactControl implements RoutingParticip
 		if (content != null) {
 			content.detach();
 		}
-		disposeEmptyContent();
+		_emptyContent.dispose();
 	}
 
 	/**
@@ -449,7 +433,7 @@ public class ReactSidebarControl extends ReactControl implements RoutingParticip
 	 * </p>
 	 */
 	private void openStartItem() {
-		if (isDisposed() || _activeItemId != null || hasUnsavedChanges(_emptyDirtyChannel)) {
+		if (isDisposed() || _activeItemId != null || _emptyContent.hasUnsavedChanges()) {
 			return;
 		}
 		String itemId = initialActiveItemId(_items, _startItemId);
@@ -458,7 +442,7 @@ public class ReactSidebarControl extends ReactControl implements RoutingParticip
 		}
 		if (!isAttached()) {
 			// Not displayed: the content of the item is created when the sidebar is.
-			disposeEmptyContent();
+			_emptyContent.dispose();
 			_activeItemId = itemId;
 			putState(ACTIVE_ITEM_ID, _activeItemId);
 			expandGroupsOf(itemId);
@@ -662,15 +646,12 @@ public class ReactSidebarControl extends ReactControl implements RoutingParticip
 	 *
 	 * @param itemId
 	 *        The ID of the item, {@code null} for the
-	 *        {@link #setEmptyContent(Supplier, DirtyChannel) empty content}.
+	 *        {@link #setEmptyContent(EmptyContent) empty content}.
 	 * @return The content, {@code null} for no item without an empty content.
 	 */
 	private ReactControl getOrCreateContent(String itemId) {
 		if (itemId == null) {
-			if (_emptyContent == null && _emptyContentFactory != null) {
-				_emptyContent = _emptyContentFactory.get();
-			}
-			return _emptyContent;
+			return _emptyContent.getOrCreate();
 		}
 		ReactControl cached = _contentCache.get(itemId);
 		if (cached != null) {
@@ -883,7 +864,7 @@ public class ReactSidebarControl extends ReactControl implements RoutingParticip
 	 * Closes an item only a URL or a link leads to, if the user sees no item in the sidebar.
 	 *
 	 * <p>
-	 * A URL naming no item is the address of the {@link #setEmptyContent(Supplier, DirtyChannel) empty
+	 * A URL naming no item is the address of the {@link #setEmptyContent(EmptyContent) empty
 	 * content} then, which the way back from a {@link NavigationItem#isHidden() hidden} item leads to.
 	 * Otherwise, the sidebar keeps the item it shows, also an open item whose entry was withheld
 	 * later.
@@ -1001,14 +982,11 @@ public class ReactSidebarControl extends ReactControl implements RoutingParticip
 	 */
 	private void checkUnsavedChanges(Runnable continuation) {
 		NavigationItem currentItem = findNavItem(_activeItemId, _items);
-		DirtyChannel dirtyChannel = currentItem == null ? _emptyDirtyChannel : currentItem.getDirtyChannel();
-		if (hasUnsavedChanges(dirtyChannel)) {
+		DirtyChannel dirtyChannel =
+			currentItem == null ? _emptyContent.getDirtyChannel() : currentItem.getDirtyChannel();
+		if (dirtyChannel != null && dirtyChannel.hasDirtyHandlers()) {
 			throw new ChannelVetoException(dirtyChannel.getDirtyHandlers(), continuation);
 		}
-	}
-
-	private static boolean hasUnsavedChanges(DirtyChannel dirtyChannel) {
-		return dirtyChannel != null && dirtyChannel.hasDirtyHandlers();
 	}
 
 	/**

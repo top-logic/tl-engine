@@ -1108,8 +1108,7 @@ message TabBarState extends ControlState {
 
 		/**
 		 * Whether the tab is left out of the strip, e.g. because the current user may not see it
-		 * for the object displayed. A hidden tab is never the {@link TabBarState#activeTabId}
-		 * while another tab is visible.
+		 * for the object displayed. A hidden tab is never the {@link TabBarState#activeTabId}.
 		 */
 		bool hidden;
 
@@ -1125,12 +1124,14 @@ message TabBarState extends ControlState {
 	repeated Tab tabs;
 
 	/**
-	 * The {@link Tab#id} of the selected tab.
+	 * The {@link Tab#id} of the selected tab. Absent while no tab is selected, because the user
+	 * sees none.
 	 */
 	string activeTabId;
 
 	/**
-	 * The content of the selected tab.
+	 * The content of the selected tab. While no tab is selected, what is configured for this case.
+	 * Absent: the area stays empty.
 	 */
 	ChildControl activeContent;
 }

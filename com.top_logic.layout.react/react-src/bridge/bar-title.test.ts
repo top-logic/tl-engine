@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { barTitleHidden } from './bar-title';
 
 describe('the title of a bar', () => {
@@ -42,6 +42,30 @@ describe('the title of a bar', () => {
     expect(barTitleHidden(short.root, short.heading, false)).toBe(false);
   });
 
+  it('is hidden when the bar cuts it within its first word, and shown with a cut behind that word', () => {
+    // jsdom lays out no text: the first word is 78 px wide, the ellipsis counts with the font size.
+    const range = { setStart: () => {}, setEnd: () => {}, getBoundingClientRect: () => ({ width: 78 }) };
+    const createRange = vi.spyOn(document, 'createRange').mockReturnValue(range as unknown as Range);
+    try {
+      const hiddenAt = (width: number) => {
+        document.body.innerHTML = '';
+        const { root, heading } = bar(width, 160);
+        root.style.setProperty('--tl-size-app-bar-title-min', '96px');
+        heading.textContent = 'Example Application';
+        heading.style.fontSize = '16px';
+        return barTitleHidden(root, heading, false);
+      };
+      expect(hiddenAt(72)).toBe(true);
+      expect(hiddenAt(94)).toBe(false);
+      // A long word is telling from the width on that a title keeps.
+      range.getBoundingClientRect = () => ({ width: 140 });
+      expect(hiddenAt(94)).toBe(true);
+      expect(hiddenAt(96)).toBe(false);
+    } finally {
+      createRange.mockRestore();
+    }
+  });
+
   it('stays hidden while the room beside the other areas is short, and shows again once it suffices', () => {
     // 320 - 24 padding - 74 children - 156 end - 2 gaps = 50 px: room for the readable minimum.
     const wide = bar(1, 120);
@@ -51,6 +75,18 @@ describe('the title of a bar', () => {
     const narrow = bar(1, 120);
     size(narrow.root.lastElementChild as HTMLElement, 176);
     expect(barTitleHidden(narrow.root, narrow.heading, true)).toBe(true);
+  });
+
+  it('counts the room a negative margin gives back, and no room of an automatic margin', () => {
+    // An end wider by 10 px leaves 40 px; a negative margin gives 8 px of them back.
+    const { root, heading } = bar(1, 120);
+    size(root.lastElementChild as HTMLElement, 166);
+    expect(barTitleHidden(root, heading, true)).toBe(true);
+    (root.children[1] as HTMLElement).style.marginLeft = '-4px';
+    (root.children[1] as HTMLElement).style.marginRight = '-4px';
+    // The browser computes an automatic margin as the free room it takes.
+    (root.lastElementChild as HTMLElement).style.marginLeft = '40px';
+    expect(barTitleHidden(root, heading, true)).toBe(false);
   });
 
   it('counts an area growing from nothing with its minimum, and one that does not grow with its width', () => {

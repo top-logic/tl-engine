@@ -30,7 +30,6 @@ import com.top_logic.knowledge.search.Attribute;
 import com.top_logic.knowledge.search.BinaryOperation;
 import com.top_logic.knowledge.search.ContextAccess;
 import com.top_logic.knowledge.search.ContextExpression;
-import com.top_logic.knowledge.search.CountFunction;
 import com.top_logic.knowledge.search.CrossProduct;
 import com.top_logic.knowledge.search.Eval;
 import com.top_logic.knowledge.search.Expression;
@@ -47,8 +46,6 @@ import com.top_logic.knowledge.search.IsCurrent;
 import com.top_logic.knowledge.search.Literal;
 import com.top_logic.knowledge.search.MapTo;
 import com.top_logic.knowledge.search.Matches;
-import com.top_logic.knowledge.search.MaxFunction;
-import com.top_logic.knowledge.search.MinFunction;
 import com.top_logic.knowledge.search.None;
 import com.top_logic.knowledge.search.Operator;
 import com.top_logic.knowledge.search.Order;
@@ -56,7 +53,6 @@ import com.top_logic.knowledge.search.OrderSpec;
 import com.top_logic.knowledge.search.OrderTuple;
 import com.top_logic.knowledge.search.Parameter;
 import com.top_logic.knowledge.search.ParameterDeclaration;
-import com.top_logic.knowledge.search.Partition;
 import com.top_logic.knowledge.search.QueryPart;
 import com.top_logic.knowledge.search.QueryVisitor;
 import com.top_logic.knowledge.search.Reference;
@@ -66,7 +62,6 @@ import com.top_logic.knowledge.search.SetExpression;
 import com.top_logic.knowledge.search.SetLiteral;
 import com.top_logic.knowledge.search.SetParameter;
 import com.top_logic.knowledge.search.Substraction;
-import com.top_logic.knowledge.search.SumFunction;
 import com.top_logic.knowledge.search.TypeCheck;
 import com.top_logic.knowledge.search.UnaryOperation;
 import com.top_logic.knowledge.search.Union;
@@ -106,7 +101,7 @@ import com.top_logic.knowledge.service.db2.expr.transform.ExpressionCompileProto
  */
 public class ConcreteTypeComputation
 		implements
-		QueryVisitor<Set<MetaObject>, Set<MetaObject>, Set<MetaObject>, Set<MetaObject>, Set<MetaObject>, Set<MetaObject>> {
+		QueryVisitor<Set<MetaObject>, Set<MetaObject>, Set<MetaObject>, Set<MetaObject>, Set<MetaObject>> {
 
 	private static final Set<MetaObject> BOOLEAN = Collections.<MetaObject> singleton(MOPrimitive.BOOLEAN);
 
@@ -503,12 +498,6 @@ public class ConcreteTypeComputation
 	}
 
 	@Override
-	public Set<MetaObject> visitPartition(Partition expr, Set<MetaObject> arg) {
-		// TODO bhu Automatically created
-		throw new UnsupportedOperationException();
-	}
-
-	@Override
 	public Set<MetaObject> visitSetLiteral(SetLiteral expr, Set<MetaObject> arg) {
 		Collection<? extends Object> values = expr.getValues();
 		Set<MetaObject> result = new HashSet<>();
@@ -573,26 +562,6 @@ public class ConcreteTypeComputation
 			order.visitQuery(this, arg);
 		}
 		return none;
-	}
-
-	@Override
-	public Set<MetaObject> visitCount(CountFunction fun, Set<MetaObject> arg) {
-		throw new UnsupportedOperationException();
-	}
-
-	@Override
-	public Set<MetaObject> visitSum(SumFunction fun, Set<MetaObject> arg) {
-		throw new UnsupportedOperationException();
-	}
-
-	@Override
-	public Set<MetaObject> visitMin(MinFunction fun, Set<MetaObject> arg) {
-		throw new UnsupportedOperationException();
-	}
-
-	@Override
-	public Set<MetaObject> visitMax(MaxFunction fun, Set<MetaObject> arg) {
-		throw new UnsupportedOperationException();
 	}
 
 }

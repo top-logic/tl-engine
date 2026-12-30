@@ -14,6 +14,7 @@ import java.util.function.Function;
 import com.top_logic.layout.react.control.table.TableViewControl;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.model.ChannelObjects;
+import com.top_logic.layout.view.model.DisplayedInputs;
 import com.top_logic.layout.view.model.RowSourceObserver;
 import com.top_logic.layout.view.model.TableSelectionBinding;
 import com.top_logic.model.TLObject;
@@ -72,6 +73,9 @@ public class ListRowArrangement implements RowArrangement {
 	/** The observation of the model for {@link #_source}, {@code null} while there is none. */
 	private RowSourceObserver<TLObject> _observer;
 
+	/** The values of the channels the table over {@link #_source} is computed with. */
+	private DisplayedInputs _displayedInputs;
+
 	/**
 	 * Creates a {@link ListRowArrangement} whose rows do not follow the model.
 	 */
@@ -124,6 +128,7 @@ public class ListRowArrangement implements RowArrangement {
 			_ended = _session;
 			_session = session;
 		}
+		_displayedInputs = DisplayedInputs.of(_inputChannels, _cellInputs);
 		_source = new ListRowSource<>(new ArrayList<>(rows), columns);
 		return _source;
 	}
@@ -152,7 +157,8 @@ public class ListRowArrangement implements RowArrangement {
 			})
 				.withRowIndependentInputs(_rowIndependentInputs)
 				.withCellInputs(_cellInputs)
-				.onInputsChanged(_cellIndependentInputs, display::inputsChanged);
+				.onInputsChanged(_cellIndependentInputs, display::inputsChanged)
+				.withDisplayedInputs(_displayedInputs);
 	}
 
 	@Override
@@ -171,7 +177,8 @@ public class ListRowArrangement implements RowArrangement {
 			rows -> display.rowsReplaced())
 				.withRowIndependentInputs(_rowIndependentInputs)
 				.withCellInputs(_cellInputs)
-				.onInputsChanged(_cellIndependentInputs, display::inputsChanged);
+				.onInputsChanged(_cellIndependentInputs, display::inputsChanged)
+				.withDisplayedInputs(_displayedInputs);
 	}
 
 	@Override

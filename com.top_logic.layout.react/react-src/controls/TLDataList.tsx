@@ -1,7 +1,7 @@
 import {
   React, useTLState, useTLCommand, useI18N, usePart, TLChild, rootClassName, ThemeIcon, ICON_ROW_MENU,
   isInteractiveTarget, isContextMenuKey, stateAttr, useMenuTarget, MENU_TARGET_STATE, REPORTS_CONTEXT_MENU,
-  useFileDrop, dropItemAt, DROP_MODE_ONTO,
+  useFileDrop, dropItemAt, DROP_MODE_ONTO, useFill, FillBarrier,
 } from 'tl-react-bridge';
 import type { TLCellProps, DataListStateJson, ChildControlJson, FileDropPlace } from 'tl-react-bridge';
 import { SearchField } from './SearchField';
@@ -72,11 +72,6 @@ function firstText(row: Row): string {
  */
 const FOCUS_VISIBLE = { focusVisible: true } as FocusOptions;
 
-/** The ID of the heading of a group, unique in the page for the given prefix. */
-function groupId(prefix: string, label: string): string {
-  return `${prefix}-group-${label}`;
-}
-
 /** The word of the state attribute of an entry that cannot be selected. */
 const STATE_LOCKED = 'locked';
 
@@ -90,8 +85,6 @@ function placeAt(event: React.DragEvent, modes: readonly string[]): FileDropPlac
 
 /** What the parts of the list need. */
 interface ListPartsProps {
-  /** Prefix of the IDs inside, unique per list. */
-  idPrefix: string;
   labels: Labels;
   title: string;
   buttons: ChildControlJson[];
@@ -161,22 +154,26 @@ function ListParts(props: ListPartsProps) {
               {query ? labels['js.dataList.noMatch'] : props.emptyText}
             </p>
           ) : null}
-          {props.groups.map((group) => (
-            <section
-              className="tl-list__group"
-              key={group.label}
-              aria-labelledby={group.label ? groupId(props.idPrefix, group.label) : undefined}
-              aria-label={group.label ? undefined : title || undefined}
-            >
-              {group.label ? (
-                <h2 className="tl-list__subheader tl-type-label-strong" id={groupId(props.idPrefix, group.label)}>
-                  {group.label}
-                </h2>
-              ) : null}
-              <ul className="tl-list__items">
-                {group.rows.map((row) => (
+          {/*
+            * One list for all groups, the head of a group an item of its own among the entries: an entry that moves
+            * to another group stays the same element, and React gives an element it moves the focus back without
+            * scrolling. The entry, its trigger and the content of its template so keep the focus, and a menu
+            * opened from the entry finds the element it returns the focus to.
+            */}
+          {props.groups.length > 0 ? (
+            <ul className="tl-list__items" aria-label={title || undefined}>
+              {props.groups.flatMap((group, index) => [
+                group.label ? (
+                  <li key={`group:${group.label}`} className="tl-list__group">
+                    <h2 className="tl-list__subheader tl-type-label-strong">{group.label}</h2>
+                  </li>
+                ) : index > 0 ? (
+                  // Entries without a group: only the gap to the group before them.
+                  <li key="group:" className="tl-list__group" role="presentation" />
+                ) : null,
+                ...group.rows.map((row) => (
                   <li
-                    key={row.id}
+                    key={`row:${row.id}`}
                     className={['tl-list__item', row.cssClass].filter(Boolean).join(' ')}
                     data-drop-row={row.id}
                     data-tl-state={stateAttr(row.locked && STATE_LOCKED, props.isMenuTarget(row) && MENU_TARGET_STATE,
@@ -236,7 +233,7 @@ function ListParts(props: ListPartsProps) {
                           if (!isInteractiveTarget(event.target)) props.onSelect(row);
                         }}
                       >
-                        <TLChild control={row.trailing.control} />
+                        <FillBarrier><TLChild control={row.trailing.control} /></FillBarrier>
                       </span>
                     ) : null}
                     {props.showRowMenu ? (
@@ -252,10 +249,10 @@ function ListParts(props: ListPartsProps) {
                       />
                     ) : null}
                   </li>
-                ))}
-              </ul>
-            </section>
-          ))}
+                )),
+              ])}
+            </ul>
+          ) : null}
         </div>
       }
     </>
@@ -276,6 +273,9 @@ function ListParts(props: ListPartsProps) {
  * Files dragged from outside the browser are dropped on the list or on one of its rows, a locked one included, as its
  * state offers ({@link useFileDrop}).
  *
+ * The list takes the height its container has left and scrolls its rows itself; in a flow region it is as high as all
+ * its rows ({@link useFill}).
+ *
  * A locked row cannot be selected: a click on it does nothing. Its own trigger, the control of its template
  * and the menu of a region around the list stay available.
  */
@@ -285,6 +285,7 @@ const TLDataList: React.FC<TLCellProps> = ({ controlId }) => {
   const { openedOn: menuOpenedOn, announce: announceMenuTarget } = useMenuTarget();
   const labels = useI18N(I18N_KEYS) as Labels;
   const fileDrop = useFileDrop(placeAt);
+  const fillClass = useFill(state.hidden !== true, true);
 
   const rows = useMemo(() => (Array.isArray(state.rows) ? state.rows : []), [state.rows]);
   const buttons = useMemo(() => (Array.isArray(state.buttons) ? state.buttons : []), [state.buttons]);
@@ -386,7 +387,7 @@ const TLDataList: React.FC<TLCellProps> = ({ controlId }) => {
   return (
     <div
       id={controlId}
-      className={rootClassName(state, 'tl-list')}
+      className={rootClassName(state, 'tl-list', fillClass)}
       aria-label={title || undefined}
       aria-busy={fileDrop.busy || undefined}
       data-tl-state={fileDrop.rootState}
@@ -395,7 +396,7 @@ const TLDataList: React.FC<TLCellProps> = ({ controlId }) => {
       onDrop={fileDrop.onDrop}
     >
       {fileDrop.overlay}
-      <ListParts {...shared} idPrefix={controlId} bodyRef={body} />
+      <ListParts {...shared} bodyRef={body} />
     </div>
   );
 };

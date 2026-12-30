@@ -604,7 +604,7 @@ public class FilterCompiler extends Rewriter<Void> {
 		 * Retrieves the unique table name that is accessed by a certain {@link SetExpression}, or
 		 * <code>null</code> if unknown or not unique.
 		 */
-		static class QueryType extends DefaultDescendingQueryVisitor<String, String, String, String, String, Void> {
+		static class QueryType extends DefaultDescendingQueryVisitor<String, String, String, String, Void> {
 
 			@SuppressWarnings("hiding")
 			public static final GetTableType.QueryType INSTANCE = new GetTableType.QueryType();

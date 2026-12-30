@@ -39,8 +39,9 @@ Keine eigenen; die Kinder senden ihre.
   ohne Beitrag oder der Platz des Menüknopfs auf einem breiten Bildschirm; kompakt auch eine Breadcrumb ohne Stufe vor
   der aktuellen Seite. Ohne Kinder, die etwas zeigen, hält der Titel sein Minimum gegen niemanden und kürzt mit
   Ellipse auf den Platz, den die Leiste hat: das Ende steht ganz in der Leiste, innerhalb ihres Innenabstands.
-- Der Titel ist lesbar oder nicht zu sehen: bleibt ihm weniger als `--tl-size-app-bar-title-readable` und wird er
-  gekürzt, verbirgt das Control ihn visuell (`data-tl-state="hidden"` am `h1`, er bleibt die Überschrift für
+- Der Titel ist lesbar oder nicht zu sehen: lesbar ist er, wenn sein erstes Wort ganz dasteht, mindestens aber
+  `--tl-size-app-bar-title-readable` breit; bei einem langen Wort genügt `--tl-size-app-bar-title-min`. Bleibt ihm weniger
+  und wird er gekürzt, verbirgt das Control ihn visuell (`data-tl-state="hidden"` am `h1`, er bleibt die Überschrift für
   Screenreader) und gibt seinen Platz ganz ab. Es zeigt ihn wieder, sobald der Platz neben den übrigen Bereichen
   reicht, gemessen an deren Minimum (Kinder mit ihrer Basis), nicht an dem, was sie im frei gewordenen Platz
   einnehmen.
@@ -70,7 +71,7 @@ Keine eigenen; die Kinder senden ihre.
 | `tl-app-bar__leading`, `tl-app-bar__children`, `tl-app-bar__trailing` | um die Kinder |
 | `tl-app-bar__title` | am `h1`, mit `tl-type-heading-sm` |
 | `tl-app-bar__actions` | um die Toolbar; mit `data-tl-overflow` an der Toolbar gibt sie zuerst nach |
-| `data-tl-state="hidden"` | am Titel, wenn der Platz für `--tl-size-app-bar-title-readable` fehlt: visuell verborgen, ohne Platz |
+| `data-tl-state="hidden"` | am Titel, wenn der Platz fehlt, ihn lesbar zu zeigen (siehe oben): visuell verborgen, ohne Platz |
 | `data-tl-state="clipped"` (mit `inert`) | an `__children`, wenn ihr Inhalt nicht mehr hineinpasst: verborgen, behält seinen Platz zum Messen |
 
 ## Konformität

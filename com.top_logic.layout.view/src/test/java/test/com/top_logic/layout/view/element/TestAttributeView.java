@@ -42,8 +42,8 @@ import com.top_logic.layout.view.ViewUnitControl;
 import com.top_logic.layout.view.channel.ChannelRef;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.channel.ViewChannel;
-import com.top_logic.layout.view.element.FieldElement;
 import com.top_logic.layout.view.element.AttributeViewControl;
+import com.top_logic.layout.view.element.FieldElement;
 import com.top_logic.layout.view.element.FormElement;
 import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.layout.view.form.FormControl;
@@ -231,6 +231,38 @@ public class TestAttributeView extends AbstractModelAccessTest {
 		_input.set(owner);
 		assertNotNull("The view again.", find(form, ReactFormGroupControl.class));
 		assertEquals(List.of(NOTE, NAME), List.copyOf(fields(form).keySet()));
+	}
+
+	/**
+	 * While the page of the form is covered, an object whose attribute is displayed another way builds
+	 * nothing; what is needed is built when the page is displayed again.
+	 */
+	public void testFollowsTypeOfObjectWhileCovered() throws Exception {
+		TLObject owner = newObject(attributeViewType(OWNER), "owner");
+		TLObject other = newObject(attributeViewType(OTHER), "other");
+		_input.set(owner);
+		FormControl form = display(field(NOTE, ""));
+		AttributeViewControl attributeView = find(form, AttributeViewControl.class);
+
+		form.detach();
+		_input.set(other);
+		assertEquals("Nothing is built while the page is covered.", List.of(), attributeView.visibleChildren());
+		form.attach();
+		assertNull(find(form, ReactFormGroupControl.class));
+		assertEquals(List.of(NOTE), List.copyOf(fields(form).keySet()));
+
+		form.detach();
+		_input.set(owner);
+		assertEquals("Nothing is built while the page is covered.", List.of(), attributeView.visibleChildren());
+		form.attach();
+		assertNotNull("The view again.", find(form, ReactFormGroupControl.class));
+		assertEquals(List.of(NOTE, NAME), List.copyOf(fields(form).keySet()));
+
+		form.executeCommand(FormControl.CMD_EDIT, Map.of());
+		setValue(fields(form).get(NAME), "renamed");
+		form.executeSave();
+		assertEquals("The view built on the return edits the object of the form.", "renamed",
+			owner.tValueByName(NAME));
 	}
 
 	/**

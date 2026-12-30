@@ -107,9 +107,9 @@
   min-width: 0;
 }
 
-/* Lesbar oder gar nicht: reicht der Platz der Leiste dem Titel nicht für size-app-bar-title-readable (und ist er länger),
-   verbirgt TLAppBar ihn (data-tl-state="hidden") und gibt seinen Platz ganz ab, statt einen Stummel von wenigen
-   Buchstaben zu zeigen. Er bleibt die Überschrift für Screenreader. TLAppBar zeigt ihn wieder, sobald der Platz neben
+/* Lesbar oder gar nicht: reicht der Platz der Leiste dem Titel nicht für sein erstes Wort (mindestens
+   size-app-bar-title-readable, höchstens size-app-bar-title-min; und ist er länger), verbirgt TLAppBar ihn
+   (data-tl-state="hidden") und gibt seinen Platz ganz ab, statt einen Stummel von wenigen Buchstaben zu zeigen. Er bleibt die Überschrift für Screenreader. TLAppBar zeigt ihn wieder, sobald der Platz neben
    den übrigen Bereichen (Kinder mit ihrer Basis, Aktionen mit ihrem Minimum) reicht (#30940). */
 .tl-app-bar__title[data-tl-state~="hidden"] {
   position: absolute;

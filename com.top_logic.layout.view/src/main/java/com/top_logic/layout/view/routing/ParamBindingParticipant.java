@@ -46,7 +46,7 @@ import com.top_logic.layout.view.tiles.TileLabelProvider;
  * manager of a display, that is - so that the page title changes with them.
  * </p>
  */
-public class ParamBindingParticipant implements RoutingParticipant {
+public class ParamBindingParticipant implements ChannelRouteParticipant {
 
 	private final String _routeParamName;
 
@@ -197,18 +197,9 @@ public class ParamBindingParticipant implements RoutingParticipant {
 		_channel.set(null);
 	}
 
-	/**
-	 * {@inheritDoc}
-	 *
-	 * <p>
-	 * The segment is the value the channel holds, not the one the URL delivered: a segment the
-	 * binding resolved to nothing - a deleted object, a mistyped link - has no value to describe and
-	 * must not stay in the address bar beside a view that does not display it.
-	 * </p>
-	 */
 	@Override
-	public RouteSegment activeRouteSegment() {
-		return segment(_channel.get());
+	public ViewChannel getChannel() {
+		return _channel;
 	}
 
 	/**
@@ -242,10 +233,8 @@ public class ParamBindingParticipant implements RoutingParticipant {
 		return !_finalTitle || activeRouteSegment() == null;
 	}
 
-	/**
-	 * The segment describing the given channel value, or {@code null} if the value contributes none.
-	 */
-	private RouteSegment segment(Object value) {
+	@Override
+	public RouteSegment segment(Object value) {
 		if (value == null) {
 			return null;
 		}

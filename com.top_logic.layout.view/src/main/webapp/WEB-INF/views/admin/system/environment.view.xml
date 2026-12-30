@@ -26,11 +26,11 @@
 	row that is no configuration variable, a protected variable, a variable set by its environment
 	(setting only; a stored value that is shadowed by the environment can still be removed), no
 	stored value (removing only), or a file that cannot be written. "Set value" opens the dialog
-	set-config-variable.view.xml with the entry and the entries and selection channels bound into it.
+	set-config-variable.view.xml with the entry and the entries channel bound into it.
 	"Remove stored value" asks for confirmation, removes the value (environmentRemove) and writes a
-	new snapshot to the entries channel. A snapshot consists of new entries, which the table does not
-	take for the selected one; so after writing it, both commands select the configuration variable
-	of the new snapshot with the name of the selected one.
+	new snapshot to the entries channel. A snapshot consists of new entries, and the table reads one
+	each time the view is displayed again; the row-key of the table (section and name) keeps the
+	selection on the same entry.
 	- A titled <panel> is used (not the chrome-less <full-page>) because the view carries toolbar
 	commands.
 -->
@@ -95,10 +95,6 @@
 						channel="entries"
 						to="entries"
 					/>
-					<bind
-						channel="selection"
-						to="selection"
-					/>
 				</open-dialog>
 			</generic-command>
 			<generic-command
@@ -122,13 +118,8 @@
 				<confirm expr="#('Remove the stored value of {0}? It takes effect after a restart of the application.'@en, 'Den gespeicherten Wert von {0} entfernen? Dies wird nach einem Neustart der Anwendung wirksam.'@de).fill(environmentName($entry))"/>
 				<execute-script function="environmentRemove($entry)"/>
 				<execute-script function="environmentEntries()">
-					<with-result as="snapshot">
+					<with-result>
 						<write-channel name="entries"/>
-						<execute-script function="$snapshot.filter(e -> environmentVariable($e) != null).filter(e -> environmentName($e) == environmentName($entry)).firstElement()">
-							<with-result>
-								<write-channel name="selection"/>
-							</with-result>
-						</execute-script>
 					</with-result>
 				</execute-script>
 			</generic-command>
@@ -144,6 +135,7 @@
 				filter-bar="true"
 				inputs="entries"
 				personalization-key="admin-environment"
+				row-key="[environmentSection($row), environmentName($row)]"
 				selection="selection"
 			>
 				<columns>

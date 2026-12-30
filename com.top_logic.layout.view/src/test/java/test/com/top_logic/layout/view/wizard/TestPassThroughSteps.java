@@ -280,6 +280,92 @@ public class TestPassThroughSteps extends TestCase {
 	}
 
 	/**
+	 * Tests that a page left during a pass-through step and opened again reports its address at once:
+	 * the one of the step a move back reaches. The step the flow arrives at afterwards is a history
+	 * entry of its own.
+	 */
+	public void testReturnDuringPassThroughStep() throws Exception {
+		_currentStep.set("profile");
+		TwoPages pages = new TwoPages(_wizards.get(0), _currentStep);
+		pages.showWizard();
+		pages.wizard().getScope().next();
+		assertEquals(List.of("profile"), _reports);
+
+		pages.showOther();
+		assertEquals(List.of("profile", "other"), _reports);
+
+		pages.showWizard();
+		assertEquals("ready", _currentStep.get());
+		assertEquals(List.of("profile", "other", "profile"), _reports);
+		assertEquals("profile", _routes.currentUrl());
+
+		pages.wizard().getScope().next();
+		assertEquals(List.of("profile", "other", "profile", "role"), _reports);
+	}
+
+	/**
+	 * Tests that the address reported on return names the step before the pass-through step the
+	 * wizard moved onto while its page was covered.
+	 */
+	public void testReturnToPassThroughStepReachedWhileCovered() throws Exception {
+		_currentStep.set("profile");
+		TwoPages pages = new TwoPages(_wizards.get(0), _currentStep);
+		pages.showWizard();
+		pages.showOther();
+
+		_currentStep.set("checked");
+		pages.showWizard();
+
+		assertEquals(List.of("profile", "other", "role"), _reports);
+	}
+
+	/**
+	 * Tests that a wizard displayed again outside a navigation corrects the address instead of
+	 * adding a history entry.
+	 */
+	public void testReturnWithoutNavigation() throws Exception {
+		_currentStep.set("ready");
+		TwoPages pages = new TwoPages(_wizards.get(0), _currentStep);
+		pages.showOther();
+		_reports.clear();
+
+		pages.exchangeForWizard();
+
+		assertEquals("profile", _routes.currentUrl());
+		assertEquals("profile" + REPLACED, _reports.get(_reports.size() - 1));
+		assertFalse("The pass-through step reaches no address bar.", _reports.contains("ready" + REPLACED));
+	}
+
+	/**
+	 * Tests that opening a page whose wizard starts with a pass-through step reports the address of
+	 * that step, there being none to return to, and that the step the flow arrives at replaces it:
+	 * the way back leads to the page before the wizard, not into the running step.
+	 */
+	public void testOpenLeadingPassThroughStep() throws Exception {
+		TwoPages pages = new TwoPages(_wizards.get(1), _introStep);
+		pages.showOther();
+		_introStep.set("intro");
+		pages.showWizard();
+		assertEquals(List.of("other", "intro"), _reports);
+
+		pages.wizard().executeCommand(ReactWizardControl.ADVANCE_STEP_COMMAND,
+			Map.of(AdvanceStepArguments.STEP_ID, "intro"));
+		assertEquals(List.of("other", "intro", "form" + REPLACED), _reports);
+	}
+
+	/**
+	 * Tests that a page left during a leading pass-through step stays in the history.
+	 */
+	public void testLeaveLeadingPassThroughStep() throws Exception {
+		_introStep.set("intro");
+		TwoPages pages = new TwoPages(_wizards.get(1), _introStep);
+		pages.showWizard();
+		pages.showOther();
+
+		assertEquals(List.of("intro", "other"), _reports);
+	}
+
+	/**
 	 * Tests that an address naming a pass-through step displays the step a move back from it
 	 * reaches, and that the address bar is corrected to that step.
 	 */
@@ -336,6 +422,49 @@ public class TestPassThroughSteps extends TestCase {
 			Map.of(AdvanceStepArguments.STEP_ID, "intro"));
 		assertEquals("form", _introStep.get());
 		assertEquals(List.of("form"), _reports);
+	}
+
+	/**
+	 * A display showing either a wizard or another page, exchanged as a sidebar does it. The step of
+	 * the wizard is bound to the address like in a view whose outermost control is the wizard: the
+	 * binding registers in an attach listener of the wizard.
+	 */
+	private class TwoPages {
+
+		private final ParamBindingParticipant _other;
+
+		private final ReactWizardControl _wizard;
+
+		TwoPages(WizardElement.Config config, DefaultViewChannel stepChannel) throws Exception {
+			DefaultViewChannel page = new DefaultViewChannel("page");
+			page.set("other");
+			_other = new ParamBindingParticipant("page", page);
+
+			ParamBindingParticipant binding = new ParamBindingParticipant(STEP_PARAM, stepChannel);
+			_wizard = control(config);
+			_wizard.addAttachListener(() -> _routes.register(binding));
+			_wizard.addDetachListener(() -> _routes.unregister(binding));
+		}
+
+		ReactWizardControl wizard() {
+			return _wizard;
+		}
+
+		void showWizard() {
+			_routes.navigate(this::exchangeForWizard);
+		}
+
+		void exchangeForWizard() {
+			_routes.unregister(_other);
+			_wizard.attach();
+		}
+
+		void showOther() {
+			_routes.navigate(() -> {
+				_wizard.detach();
+				_routes.register(_other);
+			});
+		}
 	}
 
 	/**

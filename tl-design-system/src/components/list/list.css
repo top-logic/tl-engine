@@ -1,12 +1,13 @@
 /* Liste — eine auswählbare, gruppierbare, durchsuchbare Liste von Objekten im Stil einer Kontakt- oder
    Nachrichtenliste (MUI: List, ListItem, ListItemButton, ListItemAvatar, ListItemText, ListSubheader). Leser ist
-   TLDataList. Oben ein Kopf (Titel), Befehle und die Suche; darunter rollt der Körper mit den Gruppen,
-   je Gruppe eine Zwischenüberschrift und die Einträge. Ein Eintrag ist ein Knopf (tl-list__main) mit vorn dem
+   TLDataList. Oben ein Kopf (Titel), Befehle und die Suche; darunter rollt der Körper mit einer
+   Liste, darin je Gruppe ihr Kopf (Zwischenüberschrift) und die Einträge. Ein Eintrag ist ein Knopf (tl-list__main) mit vorn dem
    Avatar oder Icon, dann den Zeilen (primär, sekundär) und hinten Metadaten oder einem Badge; neben dem Knopf steht
    der Auslöser der Befehle des Eintrags, ein Icon-Knopf, der über tl-reveal-on-hover (layout.css) beim Zeigen und
    bei Tastaturfokus erscheint. Zustände sind Attribute: aria-current="true" am Knopf des gewählten Eintrags (Markenton
    und Kante, wie Baum, Tabelle und Sidebar), data-tl-state~="locked" am Eintrag, der sich nicht auswählen lässt. Einklappen und Schublade hat die Liste nicht selbst: sie steht dafür in
-   einer tl-side-rail. Die Liste setzt keine Fläche und keinen Rand: sie füllt, was ihr Ort ihr gibt. Die Typo tragen die Elemente (tl-type-*), von außen. */
+   einer tl-side-rail. Die Liste setzt keine Fläche und keinen Rand: sie füllt, was ihr Ort ihr
+   gibt (tl-fill), und behält dabei die brauchbare Höhe füllender Inhalte (layout.css). Die Typo tragen die Elemente (tl-type-*), von außen. */
 
 .tl-list {
   display: flex;
@@ -14,7 +15,6 @@
   box-sizing: border-box;
   height: 100%;
   min-width: 0;
-  min-height: 0;
   color: var(--tl-text-primary);
 }
 .tl-list[hidden] { display: none; }
@@ -61,16 +61,19 @@
 /* --- Körper und Gruppen --------------------------------------------------------- */
 
 /* Der Körper rollt in sich; ein Wischen, das das Ende erreicht, läuft nicht in die Seite weiter. Weil er rollt,
-   liegen die Ringe der Knöpfe darin innen (unten). */
+   liegen die Ringe der Knöpfe darin innen (unten). Er verankert seine Rollposition nicht an einem Eintrag
+   (overflow-anchor): wechselt der fokussierte oder der oberste sichtbare Eintrag die Gruppe, rollte der Browser ihm
+   nach, und der Nutzer verlöre die Stelle, die er liest. */
 .tl-list__body {
   flex: 1 1 auto;
   min-height: 0;
   padding: 0 var(--tl-space-2xs) var(--tl-space-xs);
   overflow-y: auto;
+  overflow-anchor: none;
   overscroll-behavior: contain;
 }
 
-.tl-list__group + .tl-list__group {
+.tl-list__item + .tl-list__group {
   margin-top: var(--tl-space-xs);
 }
 
@@ -125,6 +128,10 @@
   flex: none;
   margin-inline-end: var(--tl-space-2xs);
 }
+
+/* Auf reinen Finger-Geräten reicht die Trefffläche des Auslösers am Ende der Zeile nur bis an den Rand des Körpers: über
+   seinen eigenen Abstand und den Innenabstand des Körpers. Darüber hinaus rollte der Körper zur Seite. */
+/* @tl-touch-target: .tl-list__item > .tl-button within none calc(2 * var(--tl-space-2xs)) none none */
 
 /* Reset ohne Spezifität: die Typo-Klasse am Knopf gewinnt. */
 :where(.tl-list__main) { font: inherit; }

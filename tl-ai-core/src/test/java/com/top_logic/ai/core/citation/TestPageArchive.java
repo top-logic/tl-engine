@@ -10,6 +10,10 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Date;
 import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 import junit.framework.Test;
 import junit.framework.TestSuite;
@@ -23,6 +27,7 @@ import com.top_logic.ai.core.execution.AgentExecutionStore;
 import com.top_logic.ai.core.execution.model.ArchivedPage;
 import com.top_logic.ai.core.execution.model.TlAiExecutionFactory;
 import com.top_logic.basic.io.binary.BinaryDataFactory;
+import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.dob.identifier.ObjectKey;
 import com.top_logic.dob.meta.MOClass;
 import com.top_logic.element.meta.MetaElementUtil;
@@ -31,6 +36,7 @@ import com.top_logic.knowledge.service.KBUtils;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
+import com.top_logic.knowledge.service.event.CommitChecker;
 import com.top_logic.util.model.ModelService;
 
 /**
@@ -74,6 +80,79 @@ public class TestPageArchive extends BasicTestCase {
 		assertEquals("Nothing is left to delete.", 0, PageArchive.getInstance().purgeOlderThan(CUTOFF));
 	}
 
+	/** A copy that cannot be deleted is kept, and the others are deleted nevertheless. */
+	public void testAFailureDoesNotStopThePurge() throws Exception {
+		ObjectKey refused = page("refused", CUTOFF.minus(Duration.ofDays(2)));
+		page("first", CUTOFF.minus(Duration.ofDays(3)));
+		page("last", CUTOFF.minus(Duration.ofDays(1)));
+		KnowledgeBase kb = PersistencyLayer.getKnowledgeBase();
+		CommitChecker veto = event -> {
+			if (event.getDeletedObjectKeys().contains(refused)) {
+				throw new IllegalStateException("Refused by the test.");
+			}
+		};
+		kb.addCommitChecker(veto);
+		try {
+			assertEquals(2, purgeAsTheScheduler());
+		} finally {
+			kb.removeCommitChecker(veto);
+		}
+
+		assertEquals(List.of("refused"), handles());
+	}
+
+	/** A copy that somebody else deleted since the search is skipped. */
+	public void testACopyDeletedSinceTheSearch() throws Exception {
+		page("first", CUTOFF.minus(Duration.ofDays(2)));
+		page("second", CUTOFF.minus(Duration.ofDays(1)));
+		ArchivedPage deleted = PageArchive.find("first").get();
+		inOtherThread(() -> {
+			try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
+				PageArchive.find("first").get().tDelete();
+				tx.commit();
+			}
+			return null;
+		});
+		assertTrue("The search of this thread still finds the copy.", deleted.tValid());
+
+		assertEquals(1, PageArchive.getInstance().purgeOlderThan(CUTOFF));
+		HistoryUtils.updateSessionRevision();
+
+		assertEquals(List.of(), handles());
+	}
+
+	/** Purges on a thread without a context, as the scheduler does. */
+	private static int purgeAsTheScheduler() throws Exception {
+		int result = onThreadWithoutContext(() -> PageArchive.getInstance().purgeOlderThan(CUTOFF)).intValue();
+		HistoryUtils.updateSessionRevision();
+		return result;
+	}
+
+	private static <T> T inOtherThread(Callable<T> job) {
+		return onThreadWithoutContext(() -> ThreadContext.inSystemContext(TestPageArchive.class, () -> {
+			try {
+				return job.call();
+			} catch (Exception ex) {
+				throw new IllegalStateException(ex);
+			}
+		}));
+	}
+
+	private static <T> T onThreadWithoutContext(Callable<T> job) {
+		ExecutorService executor = Executors.newSingleThreadExecutor();
+		try {
+			return executor.submit(job).get();
+		} catch (InterruptedException | ExecutionException ex) {
+			throw new IllegalStateException(ex);
+		} finally {
+			executor.shutdown();
+		}
+	}
+
+	private static List<String> handles() {
+		return pages().stream().map(ArchivedPage::getHandle).toList();
+	}
+
 	/** A copy is looked up by its handle, which has an index. */
 	public void testHandleHasAnIndex() throws Exception {
 		MOClass table = (MOClass) PersistencyLayer.getKnowledgeBase().getMORepository()
@@ -111,6 +190,7 @@ public class TestPageArchive extends BasicTestCase {
 		}
 		HistoryUtils.updateSessionRevision();
 	}
+
 
 	/**
 	 * The suite, against a knowledge base with the model.

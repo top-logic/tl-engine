@@ -458,8 +458,9 @@ not a breakpoint of the MUI theme:
   counting as the label is the one with `css-class="tl-button__label"`.
 - `TLWindow` fills the browser window and is neither moved nor resized.
 
-In every display class, the title of the app bar is readable or not shown: with less room than
-`--tl-size-app-bar-title-readable`, `MuiAppBarAdapter` hides it visually and it stays the heading of the
+In every display class, the title of the app bar is readable or not shown: where the bar would cut it
+within its first word or below `--tl-size-app-bar-title-readable` (for a long word, below
+`--tl-size-app-bar-title-min`), `MuiAppBarAdapter` hides it visually and it stays the heading of the
 page. An app bar of your own gets the same decision from `useBarTitleHidden`. The buttons in the footer
 of a window keep their labels: what does not fit goes into the overflow menu of the footer
 (`ToolbarKeepsLabels`).

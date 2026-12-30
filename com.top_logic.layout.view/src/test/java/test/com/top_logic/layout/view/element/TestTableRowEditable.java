@@ -193,6 +193,46 @@ public class TestTableRowEditable extends AbstractModelAccessTest {
 	}
 
 	/**
+	 * An input written between building and displaying the table locks a selected row, in view mode
+	 * and while the rows are edited.
+	 */
+	public void testInputChangedBeforeDisplay() throws Exception {
+		DefaultViewChannel locked = new DefaultViewChannel("locked");
+		_context.registerChannel("locked", locked);
+		for (boolean editing : new boolean[] { false, true }) {
+			DefaultViewChannel selected = new DefaultViewChannel("selected-" + editing);
+			_context.registerChannel(selected.getName(), selected);
+			locked.set(null);
+			TableElement element = table("<table inputs='" + STEPS_CHANNEL + ",locked' rows='$" + STEPS_CHANNEL + "'"
+				+ " row-edit='ALL' selection='" + selected.getName() + "'>"
+				+ "<selectable>$row.get(`" + STEP_NAME + "`) != $locked</selectable>"
+				+ "<columns><column attribute='" + NAME + "'/></columns></table>");
+			FormControl form = new FormControl(_reactContext, _project, "no model", NoTokenHandling.INSTANCE);
+			_context.setFormModel(form);
+			RowSetTableControl control = (RowSetTableControl) element.createControl(_context);
+			if (editing) {
+				assertTrue(form.enterEditMode());
+			}
+			control.getTableControl().selectRows(List.of(row(control, _fixed).key()));
+			assertEquals(_fixed, selected.get());
+
+			locked.set(FIXED);
+			control.attach();
+			assertNull("Editing: " + editing, selected.get());
+
+			// The same while the table is not displayed for a time.
+			control.getTableControl().selectRows(List.of(row(control, _open).key()));
+			assertEquals(_open, selected.get());
+			control.detach();
+			locked.set("open");
+			control.attach();
+			assertNull("Editing: " + editing, selected.get());
+			control.detach();
+			control.cleanupTree();
+		}
+	}
+
+	/**
 	 * Without a row condition, every row is edited and removed as its columns and the table offer.
 	 */
 	public void testWithoutCondition() throws Exception {

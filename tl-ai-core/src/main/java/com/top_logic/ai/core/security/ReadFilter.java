@@ -26,9 +26,11 @@ import java.util.Objects;
 import java.util.RandomAccess;
 import java.util.Set;
 
+import com.top_logic.basic.StringServices;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.time.TimeZones;
 import com.top_logic.dob.identifier.ObjectKey;
+import com.top_logic.layout.provider.FormerLabel;
 import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.layout.wysiwyg.ui.StructuredText;
 import com.top_logic.layout.wysiwyg.ui.TLObjectLinkUtil;
@@ -621,7 +623,7 @@ public final class ReadFilter {
 		return DATE_TIME.format(date.toInstant().atZone(ThreadContext.getTimeZone().toZoneId()));
 	}
 
-	private static Object asJsonData(Object value) {
+	private Object asJsonData(Object value) {
 		if (value == null) {
 			return null;
 		}
@@ -642,7 +644,7 @@ public final class ReadFilter {
 			return isoDate(calendar.getTime());
 		}
 		if (value instanceof TLObject obj) {
-			return identity(obj);
+			return identity(obj, labelOf(obj));
 		}
 		if (value instanceof Collection<?> collection) {
 			List<Object> result = new ArrayList<>(collection.size());
@@ -674,10 +676,6 @@ public final class ReadFilter {
 	 * this class writes {@link #TID}, {@link #TYPE} or {@link #DISPLAY}.
 	 * </p>
 	 */
-	private static Map<String, Object> identity(TLObject obj) {
-		return identity(obj, null);
-	}
-
 	private static Map<String, Object> identity(TLObject obj, String display) {
 		Map<String, Object> result = new LinkedHashMap<>();
 		String id = idOf(obj);
@@ -689,10 +687,37 @@ public final class ReadFilter {
 		}
 		TLStructuredType type = obj.tType();
 		result.put(TYPE, type == null ? null : TLModelUtil.qualifiedName(type));
-		String label = display != null ? display : MetaLabelProvider.INSTANCE.getLabel(obj);
+		String label = display != null ? display : label(obj);
 		result.put(DISPLAY, label);
 		read(obj, id, label);
 		return result;
+	}
+
+	/**
+	 * What the given object is called: its label. An object that the open transaction left without a
+	 * label is called by its {@link FormerLabel}, if the principal could discover the object with it.
+	 * Without that, the object is called by its type and identifier, so the text is never empty.
+	 *
+	 * @param obj
+	 *        The object to name; must be one the principal may discover.
+	 */
+	public String labelOf(TLObject obj) {
+		String label = StringServices.nonEmpty(MetaLabelProvider.INSTANCE.getLabel(obj));
+		String former = label != null ? label : FormerLabel.get(obj, _security::canDiscover);
+		return former != null ? former : typeAndId(obj);
+	}
+
+	/** {@link #labelOf(TLObject)} where the rights of the principal are not at hand. */
+	private static String label(TLObject obj) {
+		String label = StringServices.nonEmpty(MetaLabelProvider.INSTANCE.getLabel(obj));
+		return label != null ? label : typeAndId(obj);
+	}
+
+	private static String typeAndId(TLObject obj) {
+		TLStructuredType type = obj.tType();
+		String name = type == null ? "" : TLModelUtil.qualifiedName(type);
+		String id = idOf(obj);
+		return id == null ? name : (name + " " + id).strip();
 	}
 
 	/**
@@ -700,7 +725,7 @@ public final class ReadFilter {
 	 *
 	 * <p>
 	 * Here, because this is where an object becomes something the model sees: every rendering that
-	 * discloses an identifier goes through {@link #identity(TLObject)} - also behind
+	 * discloses an identifier goes through {@link #identity(TLObject, String)} - also behind
 	 * {@link #identityJson(TLObject)},
 	 * so every read tool registers what it showed without a line of its own, and the answer may point
 	 * at it with {@code [label](tl:id)}. Outside a tool call nothing is bound and nothing is recorded.
@@ -731,7 +756,7 @@ public final class ReadFilter {
 		if (obj == null) {
 			return;
 		}
-		read(obj, idOf(obj), MetaLabelProvider.INSTANCE.getLabel(obj), aliases);
+		read(obj, idOf(obj), label(obj), aliases);
 	}
 
 	/**
@@ -751,7 +776,7 @@ public final class ReadFilter {
 			return;
 		}
 		ReadingListBinding.read(ReadSource.of(CitationKinds.objectKind(obj), id,
-			MetaLabelProvider.INSTANCE.getLabel(obj)).withText(text), aliases);
+			label(obj)).withText(text), aliases);
 	}
 
 	/**

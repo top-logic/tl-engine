@@ -13,7 +13,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.regex.Pattern;
 
 import com.top_logic.ai.tool.api.CancellationToken;
 import com.top_logic.base.locking.Lock;
@@ -21,6 +20,7 @@ import com.top_logic.base.locking.LockService;
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.exception.I18NRuntimeException;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.knowledge.service.FailedTransactionException;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.KnowledgeBaseException;
 import com.top_logic.knowledge.service.PersistencyLayer;
@@ -30,6 +30,7 @@ import com.top_logic.model.TLModelPart;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.ai.core.tools.model.LockHolderLookup;
+import com.top_logic.ai.core.tools.model.ModelReactions;
 import com.top_logic.util.Resources;
 
 /**
@@ -54,12 +55,6 @@ public class TransactionScope implements AutoCloseable {
 
 	/** No-op scope for read-only agents and tests. All methods are safe no-ops. */
 	public static final TransactionScope NOOP = new NoOp();
-
-	/** How the engine marks an encoded {@link ResKey} it embedded in an exception message. */
-	private static final String ENCODED_RES_KEY_PREFIX = "msg:";
-
-	/** A {@code {0}}-style placeholder a resolved message left standing. */
-	private static final Pattern UNFILLED_PLACEHOLDER = Pattern.compile("\\{\\d+\\}");
 
 	/** How much of a cause message may reach the model and the user. */
 	private static final int MAX_CAUSE_LENGTH = 500;
@@ -235,6 +230,7 @@ public class TransactionScope implements AutoCloseable {
 		}
 		KnowledgeBase kb = PersistencyLayer.getKnowledgeBase();
 		_transaction = kb.beginTransaction(I18NConstants.AGENT_CHANGE);
+		ModelReactions.conceal(kb);
 	}
 
 	/**
@@ -316,11 +312,9 @@ public class TransactionScope implements AutoCloseable {
 	 *
 	 * <p>
 	 * A transaction that was poisoned - typically by a nested transaction of a tool rolling back -
-	 * fails with an <em>encoded</em> {@link ResKey} in its message rather than with a sentence: the
-	 * engine writes {@code "msg:" + ResKey.encode(reason)}. Passing that on verbatim puts
-	 * {@code msg:class.com.top_logic....} in front of the model and of the user, where it says
-	 * nothing at all, so it is resolved here - in the acting user's locale, falling back to the
-	 * deployment's default.
+	 * fails with a {@link FailedTransactionException}, whose message contains the reason of that
+	 * rollback. It is resolved in the acting user's locale. The causes only tell the developer where
+	 * the transaction failed.
 	 * </p>
 	 *
 	 * <p>
@@ -339,17 +333,10 @@ public class TransactionScope implements AutoCloseable {
 		if (failure instanceof I18NRuntimeException veto) {
 			return describeVeto(veto);
 		}
-		String message = failure.getMessage();
-		if (message == null || !message.startsWith(ENCODED_RES_KEY_PREFIX)) {
-			return nonEmpty(appendRootCause(message, failure));
+		if (failure instanceof FailedTransactionException failed) {
+			return nonEmpty(Resources.getInstance().getString(failed.getErrorKey()));
 		}
-		ResKey reason = ResKey.decode(message.substring(ENCODED_RES_KEY_PREFIX.length()));
-		Resources resources = Resources.getInstance();
-		String resolved = resources.getString(reason);
-		if (UNFILLED_PLACEHOLDER.matcher(resolved).find()) {
-			return nonEmpty(describeArguments(resources, reason));
-		}
-		return nonEmpty(resolved);
+		return nonEmpty(appendRootCause(failure.getMessage(), failure));
 	}
 
 	private static List<String> nonEmpty(String reason) {
@@ -437,33 +424,6 @@ public class TransactionScope implements AutoCloseable {
 			cause = next;
 		}
 		return cause;
-	}
-
-	/**
-	 * What a {@link ResKey} was filled with, for a key whose own text cannot render it.
-	 *
-	 * <p>
-	 * The reason a nested rollback poisons its outer transaction with is
-	 * {@code NESTED_TRANSACTION_ROLLED_BACK__COMMIT_REASON}, whose translations number their
-	 * placeholders from one ({@code "Nested transaction {1} rolled back: {2}"}) while the arguments
-	 * are counted from zero. Resolving it therefore yields a sentence with a literal <code>{2}</code>
-	 * in it and the actual reason in the wrong slot. Rather than ship that, the arguments the key
-	 * carries are reported directly - they are the two things worth knowing, and they are already
-	 * translated. Should the text ever be corrected upstream, the resolved sentence is used again
-	 * without a change here.
-	 * </p>
-	 */
-	private static String describeArguments(Resources resources, ResKey reason) {
-		List<String> parts = new ArrayList<>();
-		for (Object argument : reason.arguments()) {
-			String part = argument instanceof ResKey key ? resources.getString(key)
-				: String.valueOf(argument);
-			if (!StringServices.isEmpty(part)) {
-				parts.add(part);
-			}
-		}
-		return parts.isEmpty() ? resources.getString(reason.plain())
-			: StringServices.join(parts, " - ");
 	}
 
 	/**

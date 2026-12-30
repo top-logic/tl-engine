@@ -53,6 +53,7 @@ import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.annotate.TLConstraints;
 import com.top_logic.model.annotate.util.ConstraintCheck;
+import com.top_logic.model.annotate.util.ToConstraintMessage;
 import com.top_logic.model.form.OverlayLookup;
 import com.top_logic.model.form.TracingScope;
 import com.top_logic.model.util.Pointer;
@@ -167,7 +168,7 @@ public class UniqueConstraint extends AbstractConfiguredInstance<UniqueConstrain
 		if (conflict == null) {
 			return null;
 		}
-		return I18NConstants.ERROR_VALUE_NOT_UNIQUE__CONFLICT.fill(conflict);
+		return ToConstraintMessage.maskUndiscoverable(I18NConstants.ERROR_VALUE_NOT_UNIQUE__CONFLICT.fill(conflict));
 	}
 
 	@Override

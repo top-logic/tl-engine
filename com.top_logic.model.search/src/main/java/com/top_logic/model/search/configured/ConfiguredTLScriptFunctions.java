@@ -38,6 +38,7 @@ import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.form.values.edit.annotation.CollapseEntries;
 import com.top_logic.model.TLModel;
 import com.top_logic.model.search.expr.SearchExpression;
+import com.top_logic.model.search.expr.SideEffect;
 import com.top_logic.model.search.expr.config.MethodResolver;
 import com.top_logic.model.search.expr.config.SearchBuilder;
 import com.top_logic.model.search.expr.config.operations.MethodBuilder;
@@ -117,8 +118,8 @@ public class ConfiguredTLScriptFunctions<C extends ConfiguredTLScriptFunctions.C
 	private volatile Map<String, Factory> _factories = Collections.emptyMap();
 
 	/**
-	 * Which configured functions are free of side effects, computed on demand from the current
-	 * {@link #_executors}, see {@link #isSideEffectFree(String)}.
+	 * The side effects of the configured functions, computed on demand from the current
+	 * {@link #_executors}, see {@link #getSideEffect(String)}.
 	 *
 	 * <p>
 	 * The analysis belongs to the executors it was computed from. Compiling the scripts again
@@ -300,15 +301,27 @@ public class ConfiguredTLScriptFunctions<C extends ConfiguredTLScriptFunctions.C
 	}
 
 	/**
-	 * Whether the configured function with the given name is free of side effects.
+	 * Whether the configured function with the given name has {@link SideEffect#NONE no side effect}.
+	 *
+	 * @return <code>false</code> for a name that is no configured function, and for a function
+	 *         whose body could not be compiled.
+	 *
+	 * @see #getSideEffect(String)
+	 */
+	public boolean isSideEffectFree(String functionName) {
+		return getSideEffect(functionName) == SideEffect.NONE;
+	}
+
+	/**
+	 * The strongest side effect of the functions that the configured function with the given name
+	 * calls, directly or through other configured functions.
 	 *
 	 * <p>
 	 * The answer is read from the compiled bodies of all configured functions, see
-	 * {@link ConfiguredFunctionSideEffects}: a function has a side effect, iff its body contains a
-	 * built-in function with a side effect or calls a configured function with a side effect.
-	 * Functions calling each other or themselves are free of side effects, if none of their bodies
-	 * contains an effect. The analysis is computed on the first request after the scripts were
-	 * compiled, so a change of the configuration takes effect with the next request.
+	 * {@link ConfiguredFunctionSideEffects}. Functions calling each other or themselves have no side
+	 * effect, if none of their bodies contains one. The analysis is computed on the first request
+	 * after the scripts were compiled, so a change of the configuration takes effect with the next
+	 * request.
 	 * </p>
 	 *
 	 * <p>
@@ -316,17 +329,33 @@ public class ConfiguredTLScriptFunctions<C extends ConfiguredTLScriptFunctions.C
 	 * {@link QueryExecutorMethod#isSideEffectFree()}.
 	 * </p>
 	 *
-	 * @return <code>false</code> for a name that is no configured function, and for a function
-	 *         whose body could not be compiled.
+	 * @return {@link SideEffect#OUTSIDE} for a name that is no configured function, and for a
+	 *         function whose body could not be compiled.
 	 */
-	public boolean isSideEffectFree(String functionName) {
+	public SideEffect getSideEffect(String functionName) {
+		return sideEffects().getSideEffect(functionName);
+	}
+
+	/**
+	 * The name of a built-in function with an effect {@link SideEffect#OUTSIDE outside the database}
+	 * that the configured function with the given name calls, directly or through other configured
+	 * functions.
+	 *
+	 * @return <code>null</code>, if there is none, or if it is not known, because a body could not be
+	 *         compiled or calls a function that does not exist.
+	 */
+	public String getOutsideFunction(String functionName) {
+		return sideEffects().getOutsideFunction(functionName);
+	}
+
+	private ConfiguredFunctionSideEffects sideEffects() {
 		Map<String, QueryExecutor> executors = _executors;
 		ConfiguredFunctionSideEffects analysis = _sideEffects;
 		if (analysis == null || !analysis.isBasedOn(executors)) {
 			analysis = new ConfiguredFunctionSideEffects(executors);
 			_sideEffects = analysis;
 		}
-		return analysis.isSideEffectFree(functionName);
+		return analysis;
 	}
 
 	/**

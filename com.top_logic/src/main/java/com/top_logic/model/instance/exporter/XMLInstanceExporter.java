@@ -171,8 +171,9 @@ public class XMLInstanceExporter {
 	 */
 	public ObjectsConf getExportConfig() {
 		processQueue();
+		_exportIds.values().stream().filter(ref -> !ref.isExported()).forEach(Ref::removeUses);
 		List<ResKey> errors = _exportIds.entrySet().stream()
-			.filter(e -> !e.getValue().isExported() && !e.getValue().isGlobalRef())
+			.filter(e -> !e.getValue().isExported() && !e.getValue().isGlobalRef() && !e.getValue().isUnidentified())
 			.map(e -> new Pair<>(e.getValue().getContainer(), e.getKey().tType()))
 			.distinct()
 			.map(p -> I18NConstants.REFERENCED_OBJECT_NOT_INCLUDED__TYPE_ATTR
@@ -229,7 +230,7 @@ public class XMLInstanceExporter {
 		conf.setId(Integer.toString(ref.getId()));
 		conf.setType(typeName(obj.tType()));
 		if (resolver != null) {
-			conf.setGlobalId(resolver.buildId(obj));
+			conf.setGlobalId(buildId(resolver, obj));
 		}
 
 		exportAttributes(conf.getAttributes(), obj);
@@ -239,7 +240,7 @@ public class XMLInstanceExporter {
 
 	private void exportAttributes(List<AttributeValueConf> attributes, TLObject obj) {
 		for (TLStructuredTypePart part : obj.tType().getAllParts()) {
-			if (isConcealed(part) || isExluded(part) || isStorageExported(obj.tType(), part)) {
+			if (isConcealed(part) || isExluded(part) || !isReadable(obj, part) || isInStorage(obj, part)) {
 				continue;
 			}
 
@@ -252,16 +253,52 @@ public class XMLInstanceExporter {
 	}
 
 	/**
-	 * Whether the explicit value of an attribute with fallback is exported with one of its storage
-	 * attributes. The value it inherits belongs to the attribute it is taken from.
+	 * Whether the explicit value of an attribute with fallback is the matter of one of its storage
+	 * attributes: The value is exported with it, or must not be exported, because it is not
+	 * {@link #isReadable(TLObject, TLStructuredTypePart) readable} there. The value the attribute
+	 * inherits belongs to the attribute it is taken from.
 	 */
-	private boolean isStorageExported(TLStructuredType type, TLStructuredTypePart part) {
-		for (TLStructuredTypePart storageAttr : StorageWithFallback.getStorageAttributes(type, part)) {
-			if (!isConcealed(storageAttr) && !isExluded(storageAttr)) {
+	private boolean isInStorage(TLObject obj, TLStructuredTypePart part) {
+		for (TLStructuredTypePart storageAttr : StorageWithFallback.getStorageAttributes(obj.tType(), part)) {
+			if (!isReadable(obj, storageAttr) || !isConcealed(storageAttr) && !isExluded(storageAttr)) {
 				return true;
 			}
 		}
 		return false;
+	}
+
+	/**
+	 * Whether the export may contain the value of the given attribute.
+	 * 
+	 * <p>
+	 * An attribute that is not readable is left out, so that an import updating the object keeps its
+	 * value. An export is not restricted, unless a subclass overrides this,
+	 * {@link #visible(Object)} and {@link #buildId(InstanceResolver, TLObject)}.
+	 * </p>
+	 */
+	protected boolean isReadable(TLObject obj, TLStructuredTypePart part) {
+		return true;
+	}
+
+	/**
+	 * Restricts the given value of a reference to the objects the export may mention.
+	 * 
+	 * @return The value without the other objects, <code>null</code> for a single one.
+	 * @see #isReadable(TLObject, TLStructuredTypePart)
+	 */
+	protected Object visible(Object value) {
+		return value;
+	}
+
+	/**
+	 * The global ID of the given object.
+	 * 
+	 * @return <code>null</code>, if the export must not contain the ID. The object is then described
+	 *         without ID, and a reference to it is left out, if it is not part of the export.
+	 * @see #isReadable(TLObject, TLStructuredTypePart)
+	 */
+	protected String buildId(InstanceResolver resolver, TLObject obj) {
+		return resolver.buildId(obj);
 	}
 
 	/**
@@ -316,8 +353,13 @@ public class XMLInstanceExporter {
 		Object value = StorageWithFallback.getStoredValue(obj, part);
 
 		if (part.getModelKind() == ModelKind.REFERENCE) {
-			List<ValueConf> references = valueConf.getCollectionValue();
-			exportRef(part, references, value, ((TLReference) part).isComposite() || isIncluded(part));
+			Object visible = visible(value);
+			if (visible == null && value != null) {
+				// Without a value, the attribute would be cleared by an import.
+				return;
+			}
+			exportRef(new Target(part, attributes, valueConf), visible,
+				((TLReference) part).isComposite() || isIncluded(part));
 		} else {
 			ValueResolver valueResolver = _resolvers.valueResolver(part);
 			if (valueResolver != NoValueResolver.INSTANCE) {
@@ -354,22 +396,23 @@ public class XMLInstanceExporter {
 		attributes.add(valueConf);
 	}
 
-	private void exportRef(TLStructuredTypePart container, List<ValueConf> references, Object value,
-			boolean composite) {
+	private void exportRef(Target target, Object value, boolean composite) {
 		if (value instanceof Collection<?> collection) {
 			for (Object entry : collection) {
-				exportRefEntry(container, references, entry, composite);
+				exportRefEntry(target, entry, composite);
 			}
 		} else {
-			exportRefEntry(container, references, value, composite);
+			exportRefEntry(target, value, composite);
 		}
 	}
 
-	private void exportRefEntry(TLStructuredTypePart container, List<ValueConf> references, Object value,
-			boolean composite) {
+	private void exportRefEntry(Target location, Object value, boolean composite) {
 		if (value == null) {
 			return;
 		}
+
+		TLStructuredTypePart container = location.part();
+		List<ValueConf> references = location.valueConf().getCollectionValue();
 
 		if (value instanceof TLModelPart modelPart) {
 			ModelRefConf ref = TypedConfiguration.newConfigItem(ModelRefConf.class);
@@ -383,7 +426,7 @@ public class XMLInstanceExporter {
 				if (composite && !existingRef.isExported()) {
 					references.add(exportObject(target, existingRef));
 				} else {
-					references.add(refConfig(existingRef));
+					references.add(refConfig(existingRef, location));
 				}
 			} else {
 				if (isExluded(target.tType())) {
@@ -396,8 +439,8 @@ public class XMLInstanceExporter {
 				}
 
 				InstanceResolver resolver = _resolvers.resolver(target.tType());
-				if (resolver != null) {
-					String globalId = resolver.buildId(target);
+				String globalId = resolver == null ? null : buildId(resolver, target);
+				if (globalId != null) {
 					Ref localRef = newRef(container, target);
 
 					GlobalRefConf globalRef = TypedConfiguration.newConfigItem(GlobalRefConf.class);
@@ -411,15 +454,25 @@ public class XMLInstanceExporter {
 				} else {
 					// The object may be exported later on when it occurs in some composition
 					// reference.
-					references.add(refConfig(newRef(container, target)));
+					Ref localRef = newRef(container, target);
+					if (resolver != null) {
+						localRef.markUnidentified();
+					}
+					references.add(refConfig(localRef, location));
 				}
 			}
 		}
 	}
 
-	private InstanceRefConf refConfig(Ref newRef) {
+	private InstanceRefConf refConfig(Ref ref, Target location) {
+		InstanceRefConf result = refConfig(ref);
+		ref.addUse(location, result);
+		return result;
+	}
+
+	private InstanceRefConf refConfig(Ref ref) {
 		InstanceRefConf result = TypedConfiguration.newConfigItem(InstanceRefConf.class);
-		result.setId(Integer.toString(newRef.getId()));
+		result.setId(Integer.toString(ref.getId()));
 		return result;
 	}
 
@@ -556,9 +609,42 @@ public class XMLInstanceExporter {
 		throw new IllegalArgumentException("Not expected for binary data: " + value.getClass());
 	}
 
+	/**
+	 * The value of a reference being exported.
+	 * 
+	 * @param part
+	 *        The exported reference.
+	 * @param attributes
+	 *        The exported values of the object.
+	 * @param valueConf
+	 *        The exported value of the reference.
+	 */
+	private record Target(TLStructuredTypePart part, List<AttributeValueConf> attributes,
+			AttributeValueConf valueConf) {
+
+		/**
+		 * Leaves out the given element of the value. A single reference is left out as a whole:
+		 * without a value, it would be cleared by an import.
+		 */
+		void remove(InstanceRefConf element) {
+			if (part.isMultiple()) {
+				valueConf.getCollectionValue().removeIf(conf -> conf == element);
+			} else {
+				attributes.removeIf(conf -> conf == valueConf);
+			}
+		}
+	}
+
 	private static class Ref {
 
 		private int _id;
+
+		private boolean _unidentified;
+
+		/**
+		 * @see #removeUses()
+		 */
+		private final List<Runnable> _uses = new ArrayList<>();
 
 		private boolean _exported;
 
@@ -602,6 +688,40 @@ public class XMLInstanceExporter {
 			assert !_exported : "Must not export twice.";
 
 			_exported = true;
+		}
+
+		/**
+		 * Whether the export must not contain the global ID of the object, so that it can only be
+		 * referenced, if it is part of the export.
+		 * 
+		 * @see XMLInstanceExporter#buildId(InstanceResolver, TLObject)
+		 */
+		public boolean isUnidentified() {
+			return _unidentified;
+		}
+
+		/**
+		 * @see #isUnidentified()
+		 */
+		public void markUnidentified() {
+			_unidentified = true;
+		}
+
+		/**
+		 * Remembers a reference to the object.
+		 */
+		public void addUse(Target location, InstanceRefConf ref) {
+			if (isUnidentified()) {
+				_uses.add(() -> location.remove(ref));
+			}
+		}
+
+		/**
+		 * Leaves out all references to the object, if it is {@link #isUnidentified() unidentified}.
+		 */
+		public void removeUses() {
+			_uses.forEach(Runnable::run);
+			_uses.clear();
 		}
 
 		/**

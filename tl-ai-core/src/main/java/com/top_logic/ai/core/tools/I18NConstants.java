@@ -78,6 +78,18 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey DATA_CHANGED_BY_SCRIPT;
 
 	/**
+	 * Why a change is refused, if a handler of the model failed: its message may contain values that
+	 * the user must not see.
+	 *
+	 * @en A rule of the application that reacts to this change has failed. An administrator finds the
+	 *     reason in the log of the application.
+	 * @de Eine Regel der Anwendung, die auf diese Änderung reagiert, ist fehlgeschlagen. Ein
+	 *     Administrator findet den Grund im Protokoll der Anwendung.
+	 * @see com.top_logic.ai.core.tools.model.ModelReactions
+	 */
+	public static ResKey ERROR_REACTION_FAILED;
+
+	/**
 	 * Commit message of an agent tool call: skill created.
 	 *
 	 * @en Skill ''{0}'' created

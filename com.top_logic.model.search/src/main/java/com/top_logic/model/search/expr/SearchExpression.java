@@ -23,6 +23,7 @@ import java.util.RandomAccess;
 import java.util.Set;
 import java.util.TimeZone;
 import java.util.function.Predicate;
+import java.util.stream.Collectors;
 
 import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.Logger;
@@ -31,6 +32,8 @@ import com.top_logic.basic.config.XmlDateTimeFormat;
 import com.top_logic.basic.exception.I18NRuntimeException;
 import com.top_logic.basic.io.binary.BinaryDataSource;
 import com.top_logic.basic.shared.collection.CollectionUtilShared;
+import com.top_logic.basic.thread.DryRun;
+import com.top_logic.basic.thread.DryRun.SkippedCall;
 import com.top_logic.basic.thread.StackTrace;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.time.TimeZones;
@@ -143,6 +146,18 @@ public abstract class SearchExpression extends LazyTypedAnnotatable implements S
 			if (context.isCancelled()) {
 				// The cancellation, or a failure it caused: not an evaluation failure.
 				throw ex;
+			}
+			DryRun dryRun = DryRun.current();
+			if (dryRun != null && ex instanceof Exception) {
+				Set<String> skipped = dryRun.getSkippedCalls().stream()
+					.map(SkippedCall::operation).collect(Collectors.toCollection(LinkedHashSet::new));
+				if (!skipped.isEmpty()) {
+					// The most likely reason is the missing result of a function that was not executed.
+					throw new TopLogicException(
+						I18NConstants.ERROR_EVALUATION_FAILED_IN_DRY_RUN__EXPR_FUNCTIONS.fill(this,
+							String.join(", ", skipped)),
+						ex);
+				}
 			}
 			// The variables are rendered immediately: the context is modified by further
 			// evaluation, e.g. when the catch function of try() binds this message to a variable.

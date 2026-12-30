@@ -51,10 +51,8 @@ import com.top_logic.layout.react.control.button.ButtonAppearance;
 import com.top_logic.layout.react.control.button.ButtonDisplayMode;
 import com.top_logic.layout.react.control.button.ButtonSize;
 import com.top_logic.layout.react.control.button.CommandModel;
-import com.top_logic.layout.react.control.button.CommandPlacement;
 import com.top_logic.layout.react.control.button.CommandTrigger;
 import com.top_logic.layout.react.control.button.ReactButtonControl;
-import com.top_logic.layout.react.control.button.SimpleCommandModel;
 import com.top_logic.layout.react.control.dnd.AcceptedKinds;
 import com.top_logic.layout.react.control.dnd.DropEvent;
 import com.top_logic.layout.react.control.dnd.DropLocation;
@@ -463,7 +461,7 @@ public class RowSetTableControl extends ReactPanelControl {
 	private RowSetCommandModel _removeSelectedRowsCommand;
 
 	/** The command switching the transfer of values on and off, see {@link #getTransferValuesCommand()}. */
-	private SimpleCommandModel _transferValuesCommand;
+	private RowSetCommandModel _transferValuesCommand;
 
 	/** Whether values are transferred, see {@link #getTransferValuesCommand()}. */
 	private boolean _valueTransfer;
@@ -782,16 +780,13 @@ public class RowSetTableControl extends ReactPanelControl {
 			Resources.getInstance().getString(I18NConstants.TABLE_REMOVE_SELECTED_ROWS),
 			Icons.ATTRIBUTE_TABLE_DELETE, this::selectedRowsRemovalState, context -> removeSelectedRows());
 		updateRemoveCommand();
-		_transferValuesCommand = SimpleCommandModel.create(COMMAND_TRANSFER_VALUES,
-			Resources.getInstance().getString(I18NConstants.TABLE_TRANSFER_VALUES),
-			context -> setValueTransfer(!_valueTransfer))
-			.setTooltip(Resources.getInstance().getString(I18NConstants.TABLE_TRANSFER_VALUES.tooltip()))
-			.setImage(Icons.TABLE_TRANSFER_VALUES)
-			.setPlacement(CommandPlacement.TOOLBAR)
-			.setToggle(true)
-			.setActive(() -> _valueTransfer)
-			.setExecutable(() -> _valueTransfer || hasRows())
-			.setVisible(this::offersValueTransfer);
+		String transferValues = Resources.getInstance().getString(I18NConstants.TABLE_TRANSFER_VALUES);
+		_transferValuesCommand = new RowSetCommandModel(COMMAND_TRANSFER_VALUES, transferValues,
+			Icons.TABLE_TRANSFER_VALUES, this::valueTransferState, context -> setValueTransfer(!_valueTransfer));
+		_transferValuesCommand.setDisplay(transferValues,
+			Resources.getInstance().getString(I18NConstants.TABLE_TRANSFER_VALUES.tooltip()),
+			Icons.TABLE_TRANSFER_VALUES);
+		_transferValuesCommand.setToggle(() -> _valueTransfer);
 
 		// Row-set tables should span the full form row.
 		setFullLine(true);
@@ -1522,7 +1517,7 @@ public class RowSetTableControl extends ReactPanelControl {
 			return Removal.POSSIBLE;
 		}
 		if (_rowEditable != null && !_rowEditable.test(row)) {
-			return new Removal(false, null);
+			return new Removal(false, I18NConstants.ERROR_ROW_NOT_EDITABLE);
 		}
 		ResKey denied = removeRefusal(row);
 		if (denied != null) {
@@ -1538,8 +1533,7 @@ public class RowSetTableControl extends ReactPanelControl {
 	 *        Whether the row has a button for its removal. Without the right to remove it, there is
 	 *        none.
 	 * @param refusal
-	 *        Why the row cannot be removed, {@code null} if it can be, or if there is no reason to
-	 *        tell.
+	 *        Why the row cannot be removed, {@code null} if it can be.
 	 */
 	private record Removal(boolean offered, ResKey refusal) {
 		static final Removal POSSIBLE = new Removal(true, null);
@@ -1847,7 +1841,8 @@ public class RowSetTableControl extends ReactPanelControl {
 		for (TLObject row : rows) {
 			Removal removal = removal(row);
 			if (!removal.offered() || removal.refusal() != null) {
-				return disabledState(RowByRowEdit.rowRefusal(row, removal.refusal(), rows.size()));
+				return ExecutableState
+					.createDisabledState(RowByRowEdit.rowRefusal(row, removal.refusal(), rows.size()));
 			}
 		}
 		return ExecutableState.EXECUTABLE;
@@ -1861,13 +1856,24 @@ public class RowSetTableControl extends ReactPanelControl {
 			return ExecutableState.NOT_EXEC_HIDDEN;
 		}
 		if (createTypes().isEmpty()) {
-			return disabledState(_creation.createRefusal(session(), selectedRows()));
+			ResKey refusal = _creation.createRefusal(session(), selectedRows());
+			return ExecutableState
+				.createDisabledState(refusal != null ? refusal : I18NConstants.ERROR_NO_ROW_CREATION);
 		}
 		return ExecutableState.EXECUTABLE;
 	}
 
-	private static ExecutableState disabledState(ResKey reason) {
-		return reason == null ? ExecutableState.NOT_EXEC_DISABLED : ExecutableState.createDisabledState(reason);
+	/**
+	 * The state of the {@link #getTransferValuesCommand() transfer of values}.
+	 */
+	private ExecutableState valueTransferState() {
+		if (!offersValueTransfer()) {
+			return ExecutableState.NOT_EXEC_HIDDEN;
+		}
+		if (!_valueTransfer && !hasRows()) {
+			return ExecutableState.createDisabledState(I18NConstants.ERROR_TABLE_HAS_NO_ROWS);
+		}
+		return ExecutableState.EXECUTABLE;
 	}
 
 	/**

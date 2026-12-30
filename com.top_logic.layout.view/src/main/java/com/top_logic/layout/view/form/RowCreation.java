@@ -103,10 +103,11 @@ public interface RowCreation {
 	List<TLClass> createTypes(RowSetEditSession session, List<TLObject> selectedRows);
 
 	/**
-	 * Why {@link #createTypes(RowSetEditSession, List) no type} is offered for the given selection,
-	 * although a row could be created: the refusal of the access rights or of an approval rule.
+	 * Why {@link #createTypes(RowSetEditSession, List) no type} is offered for the given selection: the
+	 * refusal of the access rights or of an approval rule, or what the selection lacks.
 	 *
-	 * @return The reason the disabled add command gives, {@code null} for none.
+	 * @return The reason the disabled add command gives; {@code null} if there is no particular one, the
+	 *         command then says that no row can be added.
 	 */
 	default ResKey createRefusal(RowSetEditSession session, List<TLObject> selectedRows) {
 		return null;

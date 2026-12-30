@@ -1,4 +1,4 @@
-import { React, useTLState, useTLCommand, useGuardedCommand, rootClassName, popupAnchorOf, ThemeIcon, ICON_NEXT } from 'tl-react-bridge';
+import { React, useTLState, useTLCommand, useGuardedCommand, rootClassName, displayedAnchor, ThemeIcon, ICON_NEXT } from 'tl-react-bridge';
 import type { TLCellProps, MenuStateJson } from 'tl-react-bridge';
 import { Menu, MenuItem, MenuHeader, MenuIdentity, MenuSeparator, useMenuPages, useSystemPrefersDark } from 'tl-react-bridge';
 
@@ -10,12 +10,6 @@ const ARG_ITEM_ID = 'itemId';
 
 // An identity has no ID; it is never addressed.
 type MenuItemState = Partial<MenuStateJson.Entry> & Required<Pick<MenuStateJson.Entry, 'type' | 'id' | 'label'>>;
-
-/** The element with the given ID, or, while it is hidden in a closed menu, the button of that menu. */
-function displayedAnchor(id: string): HTMLElement | null {
-  const element = document.getElementById(id);
-  return element !== null && element.closest('[hidden]') !== null ? popupAnchorOf(element) : element;
-}
 
 /**
  * A popup menu the server opens at an anchor element (anchorId) or a viewport point (anchorX/Y).

@@ -16,3 +16,12 @@ export function popupAnchorOf(element: HTMLElement): HTMLElement {
   const triggerId = element.closest(`[${MENU_TRIGGER_ATTR}]`)?.getAttribute(MENU_TRIGGER_ATTR);
   return (triggerId ? document.getElementById(triggerId) : null) ?? element;
 }
+
+/**
+ * The element a menu stands at that the server opens at the element with the given ID: that element, or, while it is
+ * hidden in a closed menu, the button of that menu (see {@link popupAnchorOf}).
+ */
+export function displayedAnchor(id: string): HTMLElement | null {
+  const element = document.getElementById(id);
+  return element !== null && element.closest('[hidden]') !== null ? popupAnchorOf(element) : element;
+}

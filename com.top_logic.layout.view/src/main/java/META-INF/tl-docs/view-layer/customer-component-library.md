@@ -230,6 +230,8 @@ export function createMuiRoot(themes: PageThemes) {
   stands, and which element takes the focus when it closes: the button itself, or for an entry of the
   overflow menu of a toolbar, which closes when an entry is chosen, the button of that menu. A
   replacement of a control that opens a popup from a button places the popup there.
+  **`displayedAnchor(id)`** gives the same answer for a menu the server opens at the element with that
+  ID (`anchorId` of `TLMenu`), as long as that element is hidden in a closed menu.
 - **`useFloatingFrame()`**, **`FloatingFrame`**, **`FloatingRail`** (`bridge/floating-anchor.ts`)
   make a container a frame for floating elements: the rails around its body take an element floating
   over a corner of the body (a floating action button), which then stays in place while the body
@@ -307,6 +309,11 @@ Text that the library cuts off with `text-overflow: ellipsis` (or a `line-clamp`
 declaration: the tooltip host offers the full text of a cut-off element by itself; `TOOLTIP_ATTR`
 with `TOOLTIP_WHEN_ATTR` = `WHEN_TRUNCATED` is for a label that is hidden or clipped without an
 ellipsis.
+
+The tooltip of a disabled button or menu entry says why it is disabled. A library that turns off the
+pointer on a disabled button (`pointer-events: none`) hides that reason: turn the pointer on again for
+a disabled element carrying `TOOLTIP_ATTR`, and drop the press yourself where the element is no
+`<button>` (`buttonBaseRootStyle` in `react-src/adapters/button-look.ts`).
 
 A field adapter reads and writes its value through `useTLFieldValue()`, which sends `valueChanged`
 and so makes the library component part of the form's edit and save cycle. A field that is not

@@ -1,7 +1,7 @@
 import {
   React, useTLState, useTLCommand, useGuardedCommand, useCloseOnOutsidePress, useFocusTrap, usePopover, createPortal,
   rootClassName, ThemeIcon, anchoredOverlayProps, useEscapeClose, ICON_NEXT, ICON_PREVIOUS, usePart,
-  useSystemPrefersDark,
+  useSystemPrefersDark, displayedAnchor, tooltipProps,
 } from 'tl-react-bridge';
 import type { TLCellProps, MenuStateJson, PopoverAnchor } from 'tl-react-bridge';
 import Paper from '@mui/material/Paper';
@@ -137,14 +137,15 @@ function availableHeight(anchor: PopoverAnchor): number {
  * <p>Mapping from the control state to the MUI props:</p>
  * <ul>
  * <li>open → the menu is shown;</li>
- * <li>anchorId → the anchor is the element with that ID. Without anchorId, anchorX/anchorY → the
+ * <li>anchorId → the anchor is the element with that ID, or the button of the closed menu it is in
+ *     ({@link displayedAnchor}). Without anchorId, anchorX/anchorY → the
  *     anchor is that point of the viewport (a context menu at the pointer). A menu whose anchor is
  *     not in the page is not shown;</li>
  * <li>items → an entry per item: an item → `MenuItem` with the label, the icon in a
  *     `ListItemIcon` rendered by the bridge's {@link ThemeIcon}, disabled → `disabled`, active →
  *     `selected`, `aria-current` and a strong label (a toggle: role `menuitemcheckbox` and `aria-checked`, no
  *     `selected`), tone `danger` → the error color, cssClasses →
- *     className; a separator → `Divider`; a header → `ListSubheader` on the background of the menu
+ *     className, tooltip → the tooltip of the page (of a disabled item: why it cannot be chosen); a separator → `Divider`; a header → `ListSubheader` on the background of the menu
  *     surface, which can neither be chosen nor focused;</li>
  * <li>choosing an item → the command `selectItem` with the argument `itemId`, sent through
  *     `useGuardedCommand`, so that choosing again while the choice awaits its answer is ignored, with the
@@ -190,7 +191,7 @@ const MuiMenuAdapter: React.FC<TLCellProps> = ({ controlId }) => {
   const point: PopoverAnchor | null = useMemo(
     () => anchorX != null && anchorY != null ? { x: anchorX, y: anchorY } : null,
     [anchorX, anchorY]);
-  const anchor = state.anchorId ? document.getElementById(state.anchorId) : point;
+  const anchor = state.anchorId ? displayedAnchor(state.anchorId) : point;
   const open = state.open === true && state.hidden !== true && anchor !== null;
 
   // The levels: the ID of the page that shows (`null`: the first level), the width the menu holds, and what takes
@@ -353,8 +354,9 @@ const MuiMenuAdapter: React.FC<TLCellProps> = ({ controlId }) => {
               role={toggle ? 'menuitemcheckbox' : undefined}
               aria-checked={toggle ? item.active === true : undefined}
               className={item.cssClasses}
+              {...tooltipProps(item.tooltip)}
               sx={item.tone === 'danger' ? DANGER_SX : undefined}
-              onClick={() => selectItem(CMD_SELECT_ITEM, { [ARG_ITEM_ID]: item.id }, { fileChooser: item.fileChooser, commandId: item.commandId })}
+              onClick={item.disabled === true ? undefined : () => selectItem(CMD_SELECT_ITEM, { [ARG_ITEM_ID]: item.id }, { fileChooser: item.fileChooser, commandId: item.commandId })}
             >
               {item.icon && (
                 <ListItemIcon><ThemeIcon encoded={item.icon} className={ICON_CLASS} /></ListItemIcon>

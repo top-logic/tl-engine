@@ -104,3 +104,6 @@ def appView = new File(project, "src/main/webapp/WEB-INF/views/app.view.xml").te
 if (appView.contains("tl-chat/albert.view.xml")) {
 	throw new AssertionError("Unexpected Albert page in the sidebar of " + project + "/src/main/webapp/WEB-INF/views/app.view.xml.");
 }
+
+// The license and the copyright header fit the edition.
+evaluate(new File(basedir.parentFile, "verifyLicense.groovy")).call(project, "com/foo/bar/bothapp", "bothapp", false);

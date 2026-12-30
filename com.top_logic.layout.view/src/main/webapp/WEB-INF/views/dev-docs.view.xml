@@ -19,12 +19,14 @@
 	the list of its chapters - and marks the entry of the home page, if there is one (the channel
 	marked). A narrow window shows the tree then, where no entry is marked, so that a click on any
 	entry, also on the home page, opens it. While the search hides the shown entry, no entry is
-	marked.
+	marked. The tree is the same one in both, so it keeps its opened chapters, the search and the
+	hits when the window crosses the breakpoint.
 -->
 <view>
 	<channels>
 		<channel name="search"/>
 		<channel name="doc"/>
+		<display-class-channel name="display"/>
 		<derived-channel name="page"
 			expr="$doc == null ? docsDevRoot() : $doc"
 			inputs="doc"
@@ -34,7 +36,7 @@
 			inputs="page"
 		/>
 		<derived-channel name="docSource"
-			expr="docsSource($page)"
+			expr="com.top_logic.layout.view.docs.DevDocsPage#source"
 			inputs="page"
 		/>
 		<derived-channel name="docTitle"
@@ -42,14 +44,14 @@
 			inputs="page"
 		/>
 		<derived-channel name="marked"
-			inputs="doc, search"
+			inputs="doc, search, display"
 			reverse="$value"
 		>
 			<expr><![CDATA[{
-	shown = $doc == null ? docsDevRoot() : $doc;
+	shown = $doc == null && $display == "regular" ? docsDevRoot() : $doc;
 	chapter = docsParent($shown);
 	listed = $chapter == null ? docsContents($shown, $search) : docsChildren($chapter, $search);
-	$listed.containsElement($shown) ? $shown : null;
+	$shown != null && $listed.containsElement($shown) ? $shown : null;
 }]]></expr>
 		</derived-channel>
 		<derived-channel name="docKey"
@@ -90,32 +92,16 @@
 						</placeholder>
 					</value-input>
 				</title-content>
-				<display-switch>
-					<regular>
-						<view-ref view="dev-docs-contents.view.xml">
-							<bind
-								channel="search"
-								to="search"
-							/>
-							<bind
-								channel="selection"
-								to="marked"
-							/>
-						</view-ref>
-					</regular>
-					<compact>
-						<view-ref view="dev-docs-contents.view.xml">
-							<bind
-								channel="search"
-								to="search"
-							/>
-							<bind
-								channel="selection"
-								to="doc"
-							/>
-						</view-ref>
-					</compact>
-				</display-switch>
+				<view-ref view="dev-docs-contents.view.xml">
+					<bind
+						channel="search"
+						to="search"
+					/>
+					<bind
+						channel="selection"
+						to="marked"
+					/>
+				</view-ref>
 			</panel>
 		</selector>
 		<detail>

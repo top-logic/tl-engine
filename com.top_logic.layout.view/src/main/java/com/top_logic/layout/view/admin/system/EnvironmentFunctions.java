@@ -220,51 +220,6 @@ public class EnvironmentFunctions extends TLScriptFunctions {
 	}
 
 	/**
-	 * The label of the section of the given entry.
-	 *
-	 * @param entry
-	 *        The entry.
-	 * @return The label of its {@link EnvironmentSection}, <code>null</code> without an entry.
-	 *
-	 * @see #sectionCompare(String, String)
-	 */
-	@Label("Section of an environment entry")
-	@SideEffectFree
-	public static String section(EnvironmentEntry entry) {
-		return entry == null ? null : label(entry.getSection());
-	}
-
-	/**
-	 * Compares two section labels by the order of their sections.
-	 *
-	 * @param left
-	 *        The label of the first section, see {@link #section(EnvironmentEntry)}.
-	 * @param right
-	 *        The label of the second section.
-	 * @return A negative number, zero, or a positive number, if the first section comes before, at
-	 *         the same position as, or after the second. A label that names no section comes after
-	 *         all sections.
-	 */
-	@Label("Compare environment sections")
-	@SideEffectFree
-	public static double sectionCompare(String left, String right) {
-		return Integer.signum(Integer.compare(position(left), position(right)));
-	}
-
-	private static int position(String label) {
-		for (EnvironmentSection section : EnvironmentSection.values()) {
-			if (label(section).equals(label)) {
-				return section.ordinal();
-			}
-		}
-		return EnvironmentSection.values().length;
-	}
-
-	private static String label(EnvironmentSection section) {
-		return Resources.getInstance().getString(ResKey.forEnum(section));
-	}
-
-	/**
 	 * The name of the given entry.
 	 *
 	 * @param entry

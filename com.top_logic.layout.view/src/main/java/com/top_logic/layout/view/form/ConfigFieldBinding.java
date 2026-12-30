@@ -15,6 +15,7 @@ import com.top_logic.layout.form.model.FieldModel;
 import com.top_logic.layout.form.model.FieldModelListener;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.TeardownScope;
 import com.top_logic.layout.react.control.form.PendingInput;
 import com.top_logic.layout.react.control.layout.ReactStackControl;
 import com.top_logic.util.error.TopLogicException;
@@ -176,12 +177,14 @@ final class ConfigFieldBinding {
 	}
 
 	private void rebuild() {
-		for (ReactControl child : _holder.displayedChildren()) {
-			child.cleanupTree();
-		}
-		_builtFor = _identity == null ? null : _identity.get();
-		_index = null;
-		_holder.setChildren(List.of(_build.get()));
+		TeardownScope.run(() -> {
+			for (ReactControl child : _holder.displayedChildren()) {
+				child.cleanupTree();
+			}
+			_builtFor = _identity == null ? null : _identity.get();
+			_index = null;
+			_holder.setChildren(List.of(_build.get()));
+		});
 	}
 
 	/**

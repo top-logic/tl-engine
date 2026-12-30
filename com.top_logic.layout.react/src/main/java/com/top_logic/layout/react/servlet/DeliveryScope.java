@@ -98,8 +98,7 @@ public final class DeliveryScope {
 	 * Whether an interaction is open on the current thread.
 	 *
 	 * <p>
-	 * Outside an interaction, the control trees have no point at which a change to them is complete:
-	 * a session that ends, for instance, disposes them one control after another.
+	 * Outside an interaction, the control trees have no point at which a change to them is complete.
 	 * </p>
 	 */
 	public static boolean isOpen() {

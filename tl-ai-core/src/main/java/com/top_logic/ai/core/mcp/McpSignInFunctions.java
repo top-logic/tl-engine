@@ -21,11 +21,10 @@ import com.top_logic.util.TLContext;
  * in the context of the person, for the settings of the person under "Connected applications".
  *
  * <p>
- * They only read: which servers there are, what a person calls them, how a person signs in there
- * and where a person gets a token. None of them takes or returns a token, and none of them starts
- * or completes a sign-in. A script runs as the person, also the script of an agent, so a function
- * that stored a sign-in would let an agent store a token of an account of its choice for the
- * person. The dialog of the settings signs in through the {@link McpSignInWithTokenAction} and the
+ * They only read: which servers there are, how a person signs in there and where a person gets a
+ * token. None of them takes or returns a token, and none of them starts or completes a sign-in. A
+ * script runs as the person, also the script of an agent, so a function that stored a sign-in would
+ * let an agent store a token of an account of its choice for the person. The dialog of the settings signs in through the {@link McpSignInWithTokenAction} and the
  * {@link McpSignInWithOAuthAction} instead.
  * </p>
  */
@@ -57,8 +56,9 @@ public class McpSignInFunctions extends TLScriptFunctions {
 	 * Example: <code>mcpSignInServers()</code>
 	 * </p>
 	 *
-	 * @return The names of the servers as configured, see {@link #label(String)} for what the
-	 *         person calls them.
+	 * @return The names of the servers as configured.
+	 *
+	 * @see McpServerRegistry#getLabel(String)
 	 */
 	@Label("MCP servers to sign in to")
 	@SideEffectFree
@@ -97,24 +97,6 @@ public class McpSignInFunctions extends TLScriptFunctions {
 	}
 
 	/**
-	 * What a person calls the given MCP server.
-	 *
-	 * <p>
-	 * Example: <code>mcpSignInLabel($server)</code>
-	 * </p>
-	 *
-	 * @param server
-	 *        The name of the server as configured.
-	 * @return The label of the sign-in of the server, else its name.
-	 */
-	@Label("Name of an MCP server for the person")
-	@SideEffectFree
-	public static ResKey label(String server) {
-		McpServerRegistry registry = registry();
-		return registry == null ? ResKey.text(server) : registry.getLabel(server);
-	}
-
-	/**
 	 * Where a person gets the token or account to sign in at the given MCP server with.
 	 *
 	 * <p>
@@ -132,7 +114,10 @@ public class McpSignInFunctions extends TLScriptFunctions {
 		return registry == null || server == null ? null : registry.getHint(server);
 	}
 
-	private static McpServerRegistry registry() {
+	/**
+	 * The running {@link McpServerRegistry}, <code>null</code> if there is none.
+	 */
+	static McpServerRegistry registry() {
 		return McpServerRegistry.Module.INSTANCE.isActive() ? McpServerRegistry.getInstance() : null;
 	}
 

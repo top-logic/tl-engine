@@ -14,6 +14,7 @@ import com.top_logic.layout.react.ReactImages;
 import com.top_logic.layout.react.control.ReactCommandHandler;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.ReactParam;
+import com.top_logic.layout.react.control.TeardownScope;
 import com.top_logic.layout.react.control.ToolbarControl;
 
 /**
@@ -380,11 +381,13 @@ public class ReactPanelControl extends ToolbarControl implements CollapsibleChil
 	 *        The title content control, or {@code null} for none.
 	 */
 	public void setTitleContent(ReactControl titleContent) {
-		if (_titleContent != null) {
-			_titleContent.cleanupTree();
-		}
-		_titleContent = titleContent;
-		putState(TITLE_CONTENT, titleContent);
+		TeardownScope.run(() -> {
+			if (_titleContent != null) {
+				_titleContent.cleanupTree();
+			}
+			_titleContent = titleContent;
+			putState(TITLE_CONTENT, titleContent);
+		});
 	}
 
 	/**
@@ -400,11 +403,13 @@ public class ReactPanelControl extends ToolbarControl implements CollapsibleChil
 	 *        The header content control, or {@code null} for none.
 	 */
 	public void setHeaderContent(ReactControl headerContent) {
-		if (_headerContent != null) {
-			_headerContent.cleanupTree();
-		}
-		_headerContent = headerContent;
-		putState(HEADER_CONTENT, headerContent);
+		TeardownScope.run(() -> {
+			if (_headerContent != null) {
+				_headerContent.cleanupTree();
+			}
+			_headerContent = headerContent;
+			putState(HEADER_CONTENT, headerContent);
+		});
 	}
 
 	/**

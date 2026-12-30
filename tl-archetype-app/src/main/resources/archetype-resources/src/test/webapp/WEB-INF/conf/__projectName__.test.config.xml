@@ -12,7 +12,20 @@
 		/>
 		
 		<config config:interface="test.com.top_logic.basic.TestComment$Config">
-			<copyright-pattern>\W*Copyright \([c,C]\) (\d\d\d\d(?:\s?-\s?\d\d\d\d)?) \Q${CopyrightHolder}\E\. All Rights Reserved</copyright-pattern>
+#set ($holder = $CopyrightHolder.replace("&", "&amp;").replace("<", "&lt;"))
+			<!--
+				The copyright header each Java file must have, with {year} in place of the year. Running the
+				tests with -DTestComment.doRepair=true writes it into the files without it. The Java binding
+				generated for the model gets the same header.
+			-->
+#if ($ProfessionalEdition == "false")
+			<copyright-header>
+				SPDX-FileCopyrightText: {year} (c) ${holder}
+				SPDX-License-Identifier: AGPL-3.0-only
+			</copyright-header>
+#else
+			<copyright-header>Copyright (c) {year} ${holder}. All Rights Reserved</copyright-header>
+#end
 		</config>
 	</configs>
 </application>

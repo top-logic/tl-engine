@@ -68,3 +68,6 @@ def metaConf = new File(project, "src/main/webapp/WEB-INF/conf/metaConf.txt").re
 if (metaConf != ["myfragment.conf.xml"]) {
 	throw new AssertionError("Expected only the fragment's own configuration in metaConf.txt, found " + metaConf + ".");
 }
+
+// The license and the copyright header fit the edition.
+evaluate(new File(basedir.parentFile, "verifyLicense.groovy")).call(project, "com/foo/bar/myfragment", "myfragment", true);

@@ -12,6 +12,7 @@ import java.util.function.Predicate;
 
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.TeardownScope;
 import com.top_logic.layout.react.control.common.ReactTextControl;
 import com.top_logic.layout.react.control.layout.ReactLayoutControl;
 import com.top_logic.layout.react.control.layout.ReactLayoutControl.Item;
@@ -369,6 +370,11 @@ public class ObjectListItems {
 	 *        The current list elements, in display order.
 	 */
 	public void showElements(List<Object> elements) {
+		// The new elements are displayed completely even if one that is dropped fails to be disposed.
+		TeardownScope.run(() -> replaceElements(elements));
+	}
+
+	private void replaceElements(List<Object> elements) {
 		List<Object> inputValues = AliveValues.of(_inputs);
 		if (!inputValues.equals(_lastInputValues)) {
 			_lastInputValues = inputValues;

@@ -17,7 +17,8 @@ export type ButtonAppearance = 'primary' | 'secondary' | 'ghost' | 'link' | 'men
  * - `radio`: the toggle buttons inside are the alternatives of one choice, of which exactly one is checked
  *   (paragraph format): in a menu each is a `menuitemradio` instead of a `menuitemcheckbox`.
  * - `iconOnly`: a compact toolbar says `true`; every button that shows its icon drops its label
- *   then and becomes a square icon button, its label moving to the tooltip.
+ *   then and becomes a square icon button, its label moving to the tooltip. A surface that opens from
+ *   the toolbar (menu, popover) says `false` again.
  * - `small`: a table row says `true`: every icon button inside is drawn small (24 px). A surface that
  *   opens from the row (menu, popover) says `false` again, its buttons are normal ones.
  */
@@ -46,6 +47,14 @@ export function ButtonDefaults({ children, ...value }: React.PropsWithChildren<B
 export function useButtonDefaults(): ButtonDefaultsValue {
   return useContext(ButtonDefaultsContext);
 }
+
+/**
+ * Whether the toolbars inside keep the labels of their buttons when short of room: they then move
+ * buttons into the overflow menu at once, without showing them as icons first. Set by a button bar
+ * (the footer of a window, the button bar of a panel), whose buttons say what they do in words - a
+ * row of bare icons there leaves the user guessing which one confirms and which one deletes.
+ */
+export const ToolbarKeepsLabels = createContext(false);
 
 /**
  * What an entry of a menu carries besides its look: the role and the roving tabindex, by which the

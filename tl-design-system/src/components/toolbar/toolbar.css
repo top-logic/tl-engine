@@ -84,3 +84,9 @@
   flex-shrink: 1;
   min-width: 0;
 }
+
+/* Eine Leiste, ein Panel oder ein Fenster, die den Fokus eines verschwundenen Befehls tragen (toolbar.contract.md): sie
+   reichen bis an den Rand der Seite oder ihres Behälters, der einen Ring außen abschnitte. Er liegt deshalb innen. */
+[data-tl-takes-focus]:focus-visible {
+  outline-offset: calc(-1 * var(--tl-focus-offset));
+}

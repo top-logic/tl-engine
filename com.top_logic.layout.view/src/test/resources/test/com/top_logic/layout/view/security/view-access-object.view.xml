@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<view>
+	<access-control denied="placeholder"
+		inputs="project"
+		object="$project"
+		operation="Read"
+		type="TestViewModelAccess:Project"
+	/>
+	<channels>
+		<channel name="project"/>
+	</channels>
+	<panel>
+		<title>
+			<en>Project</en>
+		</title>
+	</panel>
+</view>

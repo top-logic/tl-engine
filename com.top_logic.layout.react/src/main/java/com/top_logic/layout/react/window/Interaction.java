@@ -104,7 +104,8 @@ public final class Interaction implements AutoCloseable {
 	 *
 	 * <p>
 	 * A thread that already holds the lock gets the interaction at once. A thread interrupted while
-	 * it waits gets none, and its interrupt flag stays set.
+	 * it waits gets none, and its interrupt flag stays set. With a time of {@code 0} there is nothing
+	 * to interrupt: an interrupted thread gets the interaction, too, if the lock is free.
 	 * </p>
 	 *
 	 * @param lock
@@ -118,7 +119,9 @@ public final class Interaction implements AutoCloseable {
 	 */
 	static Interaction tryBegin(ReentrantLock lock, long timeoutMillis, DeferredWork deferredWork) {
 		try {
-			if (!lock.tryLock(timeoutMillis, TimeUnit.MILLISECONDS)) {
+			boolean locked =
+				timeoutMillis == 0 ? lock.tryLock() : lock.tryLock(timeoutMillis, TimeUnit.MILLISECONDS);
+			if (!locked) {
 				return null;
 			}
 		} catch (InterruptedException ex) {

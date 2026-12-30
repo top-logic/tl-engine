@@ -16,8 +16,6 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 import com.top_logic.basic.config.ConfigurationException;
-import com.top_logic.basic.config.annotation.Label;
-import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.basic.xml.TagUtil;
@@ -28,21 +26,19 @@ import com.top_logic.element.boundsec.manager.coverage.TypeGrants;
 import com.top_logic.element.boundsec.manager.coverage.TypeGrants.Cell;
 import com.top_logic.element.boundsec.manager.coverage.TypeGrants.Row;
 import com.top_logic.layout.provider.MetaLabelProvider;
+import com.top_logic.layout.view.channel.InputValues;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.annotate.ui.ValueColor;
+import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.security.AccessParentFunction;
 import com.top_logic.model.security.AnyOfRelation;
 import com.top_logic.model.security.ApplicableOperations;
+import com.top_logic.model.security.DiscoverRight;
 import com.top_logic.model.security.ModelAccessRights;
 import com.top_logic.model.security.OperationRestriction;
 import com.top_logic.model.security.RefererRelation;
-import com.top_logic.model.search.expr.config.operations.FunctionOperations;
-import com.top_logic.model.search.expr.config.operations.RequiresOperation;
-import com.top_logic.model.search.expr.config.operations.ScriptPrefix;
-import com.top_logic.model.search.expr.config.operations.SideEffectFree;
-import com.top_logic.model.search.expr.config.operations.TLScriptFunctions;
 import com.top_logic.tool.boundsec.BoundCommandGroup;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
 import com.top_logic.tool.boundsec.wrap.BoundedRole;
@@ -50,25 +46,30 @@ import com.top_logic.util.Resources;
 import com.top_logic.util.error.TopLogicException;
 
 /**
- * TL-Script functions presenting and editing the grants on a type: which role holds which operation
- * on the objects of the type and on their attributes.
+ * The functions of the page <code>admin/access-control/grants.view.xml</code>, which presents and
+ * edits the grants on a type: which role holds which operation on the objects of the type and on
+ * their attributes.
  *
  * <p>
- * The grants of a type are computed once by {@link #of(TLClass)} and handed to the other functions,
- * so that a table showing them as a matrix - a row per role, a column per operation - asks one
- * analysis for all of its cells. A changed grant is stored in the application configuration and
- * takes effect when the stored access definition is applied, see {@link TypeGrants}.
+ * The grants of a type are computed once by {@link #of(InputValues)} into the channel
+ * {@link #GRANTS}, from which the other functions read them, so that the table showing them as a
+ * matrix - a row per role, a column per operation - asks one analysis for all of its cells. A
+ * changed grant is stored in the application configuration and takes effect when the stored access
+ * definition is applied, see {@link TypeGrants}.
  * </p>
  *
- * <p>
- * The functions write the access definition of the application. In a script evaluated with the
- * access rights of the current user, they therefore require the operation
- * {@link FunctionOperations#ADMINISTRATION} on the security root.
- * </p>
+ * @implNote The properties of the page reference the public methods (<code>class#method</code>).
+ *           They write the access definition of the application without checking the rights of the
+ *           current user: every view referencing them demands the operation
+ *           <code>Administration</code> itself, by its <code>access-control</code>.
  */
-@ScriptPrefix("securityGrants")
-@RequiresOperation(FunctionOperations.ADMINISTRATION)
-public class SecurityGrantFunctions extends TLScriptFunctions {
+public class SecurityGrantFunctions {
+
+	/** Name of the input holding the type whose grants are edited, a {@link TLClass}. */
+	public static final String SELECTED_TYPE = "selectedType";
+
+	/** Name of the input holding the {@link TypeGrants} computed by {@link #of(InputValues)}. */
+	public static final String GRANTS = "grants";
 
 	/**
 	 * Name of the color role of a cell whose state is stored but not yet in effect, and of a row
@@ -85,10 +86,10 @@ public class SecurityGrantFunctions extends TLScriptFunctions {
 	/** The number of places listed in the tooltip of an operation before the list is cut. */
 	private static final int MAX_LISTED_USES = 20;
 
-	/** Starts the paragraph of {@link #info(TypeGrants)}. */
+	/** Starts the paragraph of {@link #info(InputValues)}. */
 	private static final String HTML_PARAGRAPH_START = "<p>";
 
-	/** Ends the paragraph of {@link #info(TypeGrants)}. */
+	/** Ends the paragraph of {@link #info(InputValues)}. */
 	private static final String HTML_PARAGRAPH_END = "</p>";
 
 	/** Marks a list of places that was cut. */
@@ -102,12 +103,12 @@ public class SecurityGrantFunctions extends TLScriptFunctions {
 	 * applied. Compute them again to see a change made elsewhere.
 	 * </p>
 	 *
-	 * @param type
-	 *        The type whose grants are edited, typically the selected one of the security coverage.
+	 * @param inputs
+	 *        The inputs of the page, of which {@link #SELECTED_TYPE} is read.
 	 * @return The grants, <code>null</code> for no type.
 	 */
-	@Label("Grants on a type")
-	public static TypeGrants of(TLClass type) {
+	public static TypeGrants of(InputValues inputs) {
+		TLClass type = (TLClass) inputs.get(SELECTED_TYPE);
 		if (type == null) {
 			return null;
 		}
@@ -119,16 +120,15 @@ public class SecurityGrantFunctions extends TLScriptFunctions {
 	 * Why the given type has no grants of its own, or none for some operations, as a paragraph of
 	 * HTML.
 	 *
-	 * @param grants
-	 *        The grants, see {@link #of(TLClass)}.
+	 * @param inputs
+	 *        The inputs of the page, of which {@link #GRANTS} is read.
 	 * @return The explanation in the language of the user, <code>null</code> for a type deciding
 	 *         all operations by grants of its own.
 	 *
-	 * @see #hasOwn(TypeGrants)
+	 * @see #hasOwn(InputValues)
 	 */
-	@Label("Explanation of a type without grants")
-	@SideEffectFree
-	public static String info(TypeGrants grants) {
+	public static String info(InputValues inputs) {
+		TypeGrants grants = grants(inputs);
 		if (grants == null) {
 			return null;
 		}
@@ -149,14 +149,13 @@ public class SecurityGrantFunctions extends TLScriptFunctions {
 	 * Whether the given type has grants of its own, for all operations or for the operations its
 	 * access parent does not decide.
 	 *
-	 * @param grants
-	 *        The grants, see {@link #of(TLClass)}.
-	 * @return Whether there are {@link #operations(TypeGrants) operations} to grant on the type,
+	 * @param inputs
+	 *        The inputs of the page, of which {@link #GRANTS} is read.
+	 * @return Whether there are {@link #operations(InputValues) operations} to grant on the type,
 	 *         <code>false</code> for no grants.
 	 */
-	@Label("Whether a type has grants of its own")
-	@SideEffectFree
-	public static boolean hasOwn(TypeGrants grants) {
+	public static boolean hasOwn(InputValues inputs) {
+		TypeGrants grants = grants(inputs);
 		return grants != null && !grants.getOperations().isEmpty();
 	}
 
@@ -222,13 +221,12 @@ public class SecurityGrantFunctions extends TLScriptFunctions {
 	 * The rows of the grants: one per role a user can hold on the objects of the type, followed by
 	 * one per such role on each attribute.
 	 *
-	 * @param grants
-	 *        The grants, see {@link #of(TLClass)}.
+	 * @param inputs
+	 *        The inputs of the page, of which {@link #GRANTS} is read.
 	 * @return The rows, empty for no grants or a type without grants of its own.
 	 */
-	@Label("Rows of the grants on a type")
-	@SideEffectFree
-	public static List<Row> rows(TypeGrants grants) {
+	public static List<Row> rows(InputValues inputs) {
+		TypeGrants grants = grants(inputs);
 		return grants == null ? List.of() : grants.getRows();
 	}
 
@@ -236,27 +234,26 @@ public class SecurityGrantFunctions extends TLScriptFunctions {
 	 * The operations applying to the type: the built-in operations first, the declared ones after
 	 * them.
 	 *
-	 * @param grants
-	 *        The grants, see {@link #of(TLClass)}.
+	 * @param inputs
+	 *        The inputs of the page, of which {@link #GRANTS} is read.
 	 * @return The operations, empty for no grants or a type without grants of its own.
 	 */
-	@Label("Operations of the grants on a type")
-	@SideEffectFree
-	public static List<BoundCommandGroup> operations(TypeGrants grants) {
+	public static List<BoundCommandGroup> operations(InputValues inputs) {
+		TypeGrants grants = grants(inputs);
 		return grants == null ? List.of() : grants.getOperations();
 	}
 
 	/**
 	 * The name of the given operation, which stays the same across sessions.
 	 *
+	 * @param inputs
+	 *        The inputs of the page, which are not used.
 	 * @param operation
-	 *        An operation, see {@link #operations(TypeGrants)}.
+	 *        An operation, see {@link #operations(InputValues)}.
 	 * @return The name of the command group of the operation.
 	 */
-	@Label("Name of an operation")
-	@SideEffectFree
-	public static String operationName(@Mandatory BoundCommandGroup operation) {
-		return operation.getID();
+	public static String operationName(InputValues inputs, Object operation) {
+		return ((BoundCommandGroup) operation).getID();
 	}
 
 	/**
@@ -276,15 +273,15 @@ public class SecurityGrantFunctions extends TLScriptFunctions {
 	 * the operation: what a role granted it may do.
 	 * </p>
 	 *
-	 * @param grants
-	 *        The grants, see {@link #of(TLClass)}.
-	 * @param operation
-	 *        An operation, see {@link #operations(TypeGrants)}.
+	 * @param inputs
+	 *        The inputs of the page, of which {@link #GRANTS} is read.
+	 * @param column
+	 *        The operation the column stands for, see {@link #operations(InputValues)}.
 	 * @return An internationalized label in all supported languages.
 	 */
-	@Label("Label of an operation with its description")
-	@SideEffectFree
-	public static ResKey operationLabel(@Mandatory TypeGrants grants, @Mandatory BoundCommandGroup operation) {
+	public static ResKey operationLabel(InputValues inputs, Object column) {
+		TypeGrants grants = grants(inputs);
+		BoundCommandGroup operation = (BoundCommandGroup) column;
 		boolean singletonOperation = grants.isSingletonOperation(operation);
 		List<OperationUse> uses = grants.getUses(operation);
 		List<String> declared = new ArrayList<>();
@@ -359,54 +356,50 @@ public class SecurityGrantFunctions extends TLScriptFunctions {
 	/**
 	 * The role of the given row.
 	 *
+	 * @param inputs
+	 *        The inputs of the page, which are not used.
 	 * @param row
-	 *        A row, see {@link #rows(TypeGrants)}.
-	 * @return The role the row is about.
+	 *        A row, see {@link #rows(InputValues)}.
+	 * @return The role the row is about, <code>null</code> if the user must not discover it.
 	 */
-	@Label("Role of a row of the grants")
-	@SideEffectFree
-	public static BoundedRole role(@Mandatory Row row) {
-		return row.role();
+	public static BoundedRole role(InputValues inputs, Object row) {
+		return (BoundedRole) DiscoverRight.filter(((Row) row).role());
 	}
 
 	/**
 	 * What the grants of the given row are on: the attribute, the module singleton, or the type for
 	 * a row about the objects of the type.
 	 *
-	 * @param grants
-	 *        The grants, see {@link #of(TLClass)}.
+	 * @param inputs
+	 *        The inputs of the page, of which {@link #GRANTS} is read.
 	 * @param row
-	 *        A row, see {@link #rows(TypeGrants)}.
+	 *        A row, see {@link #rows(InputValues)}.
 	 * @return The attribute or the singleton of the row, or the type for a row about the objects of
-	 *         the type.
+	 *         the type; <code>null</code> for a singleton the user must not discover.
 	 */
-	@Label("Model part of a row of the grants")
-	@SideEffectFree
-	public static TLObject part(@Mandatory TypeGrants grants, @Mandatory Row row) {
-		if (row.singleton() != null) {
-			return row.singleton();
+	public static TLObject part(InputValues inputs, Object row) {
+		Row grantRow = (Row) row;
+		if (grantRow.singleton() != null) {
+			return (TLObject) DiscoverRight.filter(grantRow.singleton());
 		}
-		return row.attribute() != null ? row.attribute() : grants.getType();
+		return grantRow.attribute() != null ? grantRow.attribute() : grants(inputs).getType();
 	}
 
 	/**
 	 * Whether the role of the given row holds the given operation, directly or through an implying
 	 * operation, once the stored changes are applied.
 	 *
-	 * @param grants
-	 *        The grants, see {@link #of(TLClass)}.
+	 * @param inputs
+	 *        The inputs of the page, of which {@link #GRANTS} is read.
 	 * @param row
-	 *        A row, see {@link #rows(TypeGrants)}.
+	 *        A row, see {@link #rows(InputValues)}.
 	 * @param operation
-	 *        An operation, see {@link #operations(TypeGrants)}.
+	 *        An operation, see {@link #operations(InputValues)}.
 	 * @return <code>null</code> where the operation cannot be granted, and for an attribute that is
 	 *         not restricted.
 	 */
-	@Label("Whether a grant is given")
-	@SideEffectFree
-	public static Boolean granted(@Mandatory TypeGrants grants, @Mandatory Row row,
-			@Mandatory BoundCommandGroup operation) {
-		Cell cell = cell(grants, row, operation);
+	public static Boolean granted(InputValues inputs, Object row, Object operation) {
+		Cell cell = cell(inputs, row, operation);
 		if (!cell.applies() || !cell.restricted()) {
 			return null;
 		}
@@ -418,20 +411,17 @@ public class SecurityGrantFunctions extends TLScriptFunctions {
 	 * applies there, the role does not hold it through an implying operation, and the row is not
 	 * about a module singleton, whose grants are shown as they are in effect.
 	 *
-	 * @param grants
-	 *        The grants, see {@link #of(TLClass)}.
+	 * @param inputs
+	 *        The inputs of the page, of which {@link #GRANTS} is read.
 	 * @param row
-	 *        A row, see {@link #rows(TypeGrants)}.
+	 *        A row, see {@link #rows(InputValues)}.
 	 * @param operation
-	 *        An operation, see {@link #operations(TypeGrants)}.
+	 *        An operation, see {@link #operations(InputValues)}.
 	 * @return Whether a click on the cell changes the grant.
 	 */
-	@Label("Whether a grant can be changed")
-	@SideEffectFree
-	public static boolean editable(@Mandatory TypeGrants grants, @Mandatory Row row,
-			@Mandatory BoundCommandGroup operation) {
+	public static boolean editable(InputValues inputs, Object row, Object operation) {
 		try {
-			return grants.isEditable(row, operation);
+			return grants(inputs).isEditable((Row) row, (BoundCommandGroup) operation);
 		} catch (ConfigurationException ex) {
 			throw new TopLogicException(I18NConstants.ERROR_READING_ACCESS_DEFINITION__FILE
 				.fill(new SecurityDefinitionEditor().getGrantsFile().getPath()), ex);
@@ -446,20 +436,20 @@ public class SecurityGrantFunctions extends TLScriptFunctions {
 	 * configuration".
 	 * </p>
 	 *
-	 * @param grants
-	 *        The grants, see {@link #of(TLClass)}.
+	 * @param inputs
+	 *        The inputs of the page, of which {@link #GRANTS} is read.
 	 * @param row
-	 *        A row, see {@link #rows(TypeGrants)}.
+	 *        A row, see {@link #rows(InputValues)}.
 	 * @param operation
-	 *        An operation, see {@link #operations(TypeGrants)}.
+	 *        An operation, see {@link #operations(InputValues)}.
 	 * @param granted
-	 *        Whether to grant the operation.
+	 *        Whether to grant the operation, no value revokes it.
+	 * @return Always <code>null</code>.
 	 */
-	@Label("Change a grant")
-	public static void set(@Mandatory TypeGrants grants, @Mandatory Row row, @Mandatory BoundCommandGroup operation,
-			boolean granted) {
+	public static Object set(InputValues inputs, Object row, Object operation, Object granted) {
 		try {
-			grants.setGranted(row, operation, granted);
+			grants(inputs).setGranted((Row) row, (BoundCommandGroup) operation, SearchExpression.isTrue(granted));
+			return null;
 		} catch (IOException ex) {
 			throw new TopLogicException(I18NConstants.ERROR_WRITING_ACCESS_DEFINITION__FILE
 				.fill(new SecurityDefinitionEditor().getGrantsFile().getPath()), ex);
@@ -474,19 +464,18 @@ public class SecurityGrantFunctions extends TLScriptFunctions {
 	 * holds it - on the type, or on which attributes -, whether the shown state is still to be applied, whether the attribute is
 	 * restricted at all.
 	 *
-	 * @param grants
-	 *        The grants, see {@link #of(TLClass)}.
+	 * @param inputs
+	 *        The inputs of the page, of which {@link #GRANTS} is read.
 	 * @param row
-	 *        A row, see {@link #rows(TypeGrants)}.
+	 *        A row, see {@link #rows(InputValues)}.
 	 * @param operation
-	 *        An operation, see {@link #operations(TypeGrants)}.
+	 *        An operation, see {@link #operations(InputValues)}.
+	 * @param value
+	 *        The value of the cell, which is not used.
 	 * @return The tooltip in the language of the user, <code>null</code> for nothing to tell.
 	 */
-	@Label("Tooltip of a grant")
-	@SideEffectFree
-	public static String tooltip(@Mandatory TypeGrants grants, @Mandatory Row row,
-			@Mandatory BoundCommandGroup operation) {
-		Cell cell = cell(grants, row, operation);
+	public static String tooltip(InputValues inputs, Object row, Object operation, Object value) {
+		Cell cell = cell(inputs, row, operation);
 		if (!cell.applies()) {
 			return null;
 		}
@@ -520,35 +509,32 @@ public class SecurityGrantFunctions extends TLScriptFunctions {
 	 * The color role marking a cell of the given grant: {@link ValueColor#WARNING warning} for a
 	 * state that is stored but not yet in effect.
 	 *
-	 * @param grants
-	 *        The grants, see {@link #of(TLClass)}.
+	 * @param inputs
+	 *        The inputs of the page, of which {@link #GRANTS} is read.
 	 * @param row
-	 *        A row, see {@link #rows(TypeGrants)}.
+	 *        A row, see {@link #rows(InputValues)}.
 	 * @param operation
-	 *        An operation, see {@link #operations(TypeGrants)}.
+	 *        An operation, see {@link #operations(InputValues)}.
+	 * @param value
+	 *        The value of the cell, which is not used.
 	 * @return The name of the role, <code>null</code> for a cell in effect as it is shown.
 	 */
-	@Label("Color role of a grant")
-	@SideEffectFree
-	public static String cellRole(@Mandatory TypeGrants grants, @Mandatory Row row,
-			@Mandatory BoundCommandGroup operation) {
-		return cell(grants, row, operation).pending() ? PENDING_ROLE : null;
+	public static String cellRole(InputValues inputs, Object row, Object operation, Object value) {
+		return cell(inputs, row, operation).pending() ? PENDING_ROLE : null;
 	}
 
 	/**
 	 * The color role marking the given row: {@link ValueColor#WARNING warning} for a role that
 	 * cannot be held on the type, whose grants never take effect.
 	 *
-	 * @param grants
-	 *        The grants, see {@link #of(TLClass)}.
+	 * @param inputs
+	 *        The inputs of the page, of which {@link #GRANTS} is read.
 	 * @param row
-	 *        A row, see {@link #rows(TypeGrants)}.
+	 *        A row, see {@link #rows(InputValues)}.
 	 * @return The name of the role, <code>null</code> for a row of a role that can be held.
 	 */
-	@Label("Color role of a row of the grants")
-	@SideEffectFree
-	public static String rowRole(@Mandatory TypeGrants grants, @Mandatory Row row) {
-		return grants.isIneffective(row) ? PENDING_ROLE : null;
+	public static String rowRole(InputValues inputs, Object row) {
+		return grants(inputs).isIneffective((Row) row) ? PENDING_ROLE : null;
 	}
 
 	/**
@@ -556,30 +542,36 @@ public class SecurityGrantFunctions extends TLScriptFunctions {
 	 * description} of the role, and, for a role that cannot be held on the type, that its grants
 	 * never take effect and can only be revoked.
 	 *
-	 * @param grants
-	 *        The grants, see {@link #of(TLClass)}.
+	 * @param inputs
+	 *        The inputs of the page, of which {@link #GRANTS} is read.
 	 * @param row
-	 *        A row, see {@link #rows(TypeGrants)}.
+	 *        A row, see {@link #rows(InputValues)}.
+	 * @param value
+	 *        The value of the cell, which is not used.
 	 * @return The tooltip in the language of the user, <code>null</code> for a role without a
 	 *         description that can be held.
 	 */
-	@Label("Tooltip of the role of a row of the grants")
-	@SideEffectFree
-	public static String roleTooltip(@Mandatory TypeGrants grants, @Mandatory Row row) {
+	public static String roleTooltip(InputValues inputs, Object row, Object value) {
+		Row grantRow = (Row) row;
 		List<String> parts = new ArrayList<>();
-		String description = row.role().getDescription();
+		String description = grantRow.role().getDescription();
 		if (!description.isEmpty()) {
 			parts.add(description);
 		}
-		if (grants.isIneffective(row)) {
+		if (grants(inputs).isIneffective(grantRow)) {
 			parts.add(Resources.getInstance().getString(I18NConstants.GRANTS_INEFFECTIVE));
 		}
 		return parts.isEmpty() ? null : String.join(PARAGRAPH, parts);
 	}
 
-	private static Cell cell(TypeGrants grants, Row row, BoundCommandGroup operation) {
+	/** The {@link #GRANTS} among the given inputs, <code>null</code> without a selected type. */
+	private static TypeGrants grants(InputValues inputs) {
+		return (TypeGrants) inputs.get(GRANTS);
+	}
+
+	private static Cell cell(InputValues inputs, Object row, Object operation) {
 		try {
-			return grants.getCell(row, operation);
+			return grants(inputs).getCell((Row) row, (BoundCommandGroup) operation);
 		} catch (ConfigurationException ex) {
 			throw new TopLogicException(I18NConstants.ERROR_READING_ACCESS_DEFINITION__FILE
 				.fill(new SecurityDefinitionEditor().getGrantsFile().getPath()), ex);

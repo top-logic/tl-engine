@@ -120,3 +120,6 @@ def leaked = classicOnly.findAll { resolved.contains(it) };
 if (!leaked.isEmpty()) {
 	throw new AssertionError("Classic UI modules " + leaked + " in the dependencies of the React-only application " + project + ".");
 }
+
+// The license and the copyright header fit the edition.
+evaluate(new File(basedir.parentFile, "verifyLicense.groovy")).call(project, "com/foo/bar/myapp", "myapp", false);

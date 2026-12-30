@@ -226,6 +226,10 @@ framework module `com.top_logic.layout.react` itself.
     "@vitejs/plugin-react": "^4.3.0",
     "typescript": "^5.7.0",
     "vite": "^6.0.0"
+  },
+  "allowScripts": {
+    "esbuild": true,
+    "fsevents": false
   }
 }
 ```
@@ -233,6 +237,18 @@ framework module `com.top_logic.layout.react` itself.
 Do **not** depend on `react` / `react-dom` — they come from `tl-react-bridge`. Third-party React
 libraries go under `dependencies` and then need the shim aliases described in
 [New React control module](doc:engine/new-react-module).
+
+`allowScripts` names the packages whose install scripts may run. Next to the `package.json` belongs an
+`.npmrc`:
+
+```
+min-release-age=7
+strict-allow-scripts=true
+```
+
+The first build of the module creates the `package-lock.json`; it is committed with the `package.json`. How to
+create it, and what to do when a dependency changes, is described in
+[Changing an NPM dependency](doc:engine/new-react-module#changing-an-npm-dependency).
 
 `tsconfig.json` is the same in every module; the `paths` entry is what makes `tl-react-bridge`
 resolvable for the type checker:
@@ -267,17 +283,15 @@ export default defineConfig({
     <plugin>
       <groupId>com.github.eirslett</groupId>
       <artifactId>frontend-maven-plugin</artifactId>
-      <version>1.15.4</version>
       <executions>
         <execution>
           <id>install-node</id>
           <goals><goal>install-node-and-npm</goal></goals>
-          <configuration><nodeVersion>v20.10.0</nodeVersion></configuration>
         </execution>
         <execution>
           <id>npm-install</id>
           <goals><goal>npm</goal></goals>
-          <configuration><arguments>install</arguments></configuration>
+          <configuration><arguments>${tl.npm.install}</arguments></configuration>
         </execution>
         <execution>
           <id>npm-build</id>
@@ -290,6 +304,9 @@ export default defineConfig({
   </plugins>
 </build>
 ```
+
+The plugin version, the Node version and `tl.npm.install` come from the TopLogic parent POMs, see
+[New React control module](doc:engine/new-react-module), step 5.
 
 Never run `npx vite build` by hand; the build runs it, and only the build knows the module layout.
 

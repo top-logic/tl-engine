@@ -10,15 +10,12 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.defaults.IntDefault;
+import com.top_logic.basic.exception.ErrorSeverity;
 import com.top_logic.basic.sql.ConnectionPool;
 import com.top_logic.basic.sql.DBHelper;
 import com.top_logic.basic.sql.PooledConnection;
@@ -28,10 +25,8 @@ import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.SimpleDBExecutor;
 import com.top_logic.knowledge.service.db2.DBKnowledgeBase;
 import com.top_logic.knowledge.wrap.person.Person;
-import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.layout.view.admin.system.SqlResult.Column;
 import com.top_logic.layout.view.admin.system.SqlResult.Row;
-import com.top_logic.layout.view.form.ScriptSuggestionSource;
 import com.top_logic.model.TLType;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.config.operations.FunctionOperations;
@@ -88,19 +83,9 @@ public class SqlFunctions extends TLScriptFunctions {
 	public static final int DEFAULT_MAX_ROWS = 1000;
 
 	/**
-	 * Number of statements {@link #remember(List, String, SqlStatementKind)} keeps in a history.
-	 */
-	public static final int MAX_HISTORY = 256;
-
-	/**
 	 * Prefix of the {@link #columnName(Column) name of a column}, followed by its position.
 	 */
 	private static final String COLUMN_NAME_PREFIX = "c";
-
-	/**
-	 * The greatest whole number a {@link Double} represents exactly, and with it every smaller one.
-	 */
-	private static final double MAX_EXACT_WHOLE_NUMBER = 1L << 53;
 
 	/**
 	 * Kinds of tables {@link #tables()} lists.
@@ -112,14 +97,6 @@ public class SqlFunctions extends TLScriptFunctions {
 	 * table name.
 	 */
 	private static final int TABLE_NAME_COLUMN = 3;
-
-	/**
-	 * The end of a statement where a table name is expected: a word introducing a table, followed
-	 * by what is typed of the name (group 1), which is an optional opening quote and the start of
-	 * the name itself (group 2).
-	 */
-	private static final Pattern TABLE_NAME_POSITION =
-		Pattern.compile("\\b(?:FROM|JOIN)\\s+([\"`\\[]?([\\w$]*))$", Pattern.CASE_INSENSITIVE);
 
 	/**
 	 * Runs a query against the database of the application.
@@ -265,58 +242,10 @@ public class SqlFunctions extends TLScriptFunctions {
 			result.sort(TLCollator.newCachingInstance());
 			return result;
 		} catch (SQLException ex) {
-			throw rejected(ex);
+			throw failed(ex);
 		} finally {
 			pool.releaseReadConnection(connection);
 		}
-	}
-
-	/**
-	 * Suggestions for a table name completing an SQL statement being typed.
-	 *
-	 * <p>
-	 * A table name is suggested where one is expected: after the word <code>FROM</code> or
-	 * <code>JOIN</code>, ignoring case. The suggestions are the {@link #tables() tables} whose
-	 * name starts with what is typed of it, ignoring case and an opening quote. A suggestion
-	 * replaces what is typed of the name by the name quoted for the database.
-	 * </p>
-	 *
-	 * @param text
-	 *        The statement typed so far.
-	 * @param caret
-	 *        The position of the caret in the statement.
-	 * @return The suggestions as expected by the suggestions of a text input, empty where no
-	 *         table name is expected.
-	 */
-	@SideEffectFree
-	@Label("Table name suggestions for an SQL statement")
-	public static List<Map<String, Object>> tableSuggestions(String text, int caret) {
-		if (text == null || caret < 0 || caret > text.length()) {
-			return List.of();
-		}
-		Matcher matcher = TABLE_NAME_POSITION.matcher(text.substring(0, caret));
-		if (!matcher.find()) {
-			return List.of();
-		}
-		String prefix = matcher.group(2);
-		DBHelper sqlDialect;
-		try {
-			sqlDialect = pool().getSQLDialect();
-		} catch (SQLException ex) {
-			throw rejected(ex);
-		}
-		List<Map<String, Object>> result = new ArrayList<>();
-		for (String table : tables()) {
-			if (table.regionMatches(true, 0, prefix, 0, prefix.length())) {
-				Map<String, Object> suggestion = new HashMap<>();
-				suggestion.put(ScriptSuggestionSource.LABEL, table);
-				suggestion.put(ScriptSuggestionSource.TEXT, sqlDialect.tableRef(table));
-				suggestion.put(ScriptSuggestionSource.FROM, Integer.valueOf(matcher.start(1)));
-				suggestion.put(ScriptSuggestionSource.TO, Integer.valueOf(caret));
-				result.add(suggestion);
-			}
-		}
-		return result;
 	}
 
 	/**
@@ -375,19 +304,6 @@ public class SqlFunctions extends TLScriptFunctions {
 	}
 
 	/**
-	 * The name the database gives the given column.
-	 *
-	 * @param column
-	 *        A column of a query result.
-	 * @return The label of the column in the query.
-	 */
-	@SideEffectFree
-	@Label("Label of a result column")
-	public static String columnLabel(Column column) {
-		return column == null ? null : column.label();
-	}
-
-	/**
 	 * The type of the values in the given column.
 	 *
 	 * @param column
@@ -426,39 +342,6 @@ public class SqlFunctions extends TLScriptFunctions {
 	}
 
 	/**
-	 * The text a cell of a query result shows for the given value.
-	 *
-	 * <p>
-	 * A whole number is written with its digits alone, since the columns of a query hold keys,
-	 * revisions and time stamps in milliseconds as often as amounts, and a grouped key is hard to
-	 * compare and to copy into the next statement. Every other value is written as its type writes
-	 * it.
-	 * </p>
-	 *
-	 * @param value
-	 *        The value of a cell, see {@link #value(Row, Column)}.
-	 * @return The text, <code>null</code> for an SQL <code>NULL</code>.
-	 */
-	@SideEffectFree
-	@Label("Text of a value of a query result")
-	public static String text(Object value) {
-		if (value == null) {
-			return null;
-		}
-		if (value instanceof Double number && isWhole(number.doubleValue())) {
-			return Long.toString(number.longValue());
-		}
-		return MetaLabelProvider.INSTANCE.getLabel(value);
-	}
-
-	/**
-	 * Whether the given number is a whole number a {@link Double} represents exactly.
-	 */
-	private static boolean isWhole(double number) {
-		return number == Math.rint(number) && Math.abs(number) <= MAX_EXACT_WHOLE_NUMBER;
-	}
-
-	/**
 	 * What the given result says about the statement: the number of rows read or affected, and
 	 * the time the statement took.
 	 *
@@ -494,84 +377,6 @@ public class SqlFunctions extends TLScriptFunctions {
 		return Resources.getInstance().getString(message);
 	}
 
-	/**
-	 * Adds a statement to a history of statements.
-	 *
-	 * @param history
-	 *        The statements run so far, the newest first. Elements that are no
-	 *        {@link SqlHistoryEntry} are dropped.
-	 * @param statement
-	 *        The statement to add.
-	 * @param kind
-	 *        How the statement is run.
-	 * @return The history with the statement in front, holding at most the {@link #MAX_HISTORY}
-	 *         newest statements. A statement run before is taken out of its old place, so that
-	 *         the history holds each statement once. The given history unchanged, if no statement
-	 *         is given.
-	 */
-	@SideEffectFree
-	@Label("Add a statement to a history")
-	public static List<SqlHistoryEntry> remember(List<?> history, String statement, SqlStatementKind kind) {
-		List<SqlHistoryEntry> entries = new ArrayList<>();
-		if (history != null) {
-			for (Object entry : history) {
-				if (entry instanceof SqlHistoryEntry sqlEntry) {
-					entries.add(sqlEntry);
-				}
-			}
-		}
-		if (statement == null || statement.isBlank() || kind == null) {
-			return entries;
-		}
-		int number = entries.isEmpty() ? 1 : entries.get(0).number() + 1;
-		String sql = statement.strip();
-		entries.removeIf(entry -> entry.statement().equals(sql));
-		entries.add(0, new SqlHistoryEntry(number, kind, sql));
-		while (entries.size() > MAX_HISTORY) {
-			entries.remove(entries.size() - 1);
-		}
-		return entries;
-	}
-
-	/**
-	 * The running number of the given statement in its history.
-	 *
-	 * @param entry
-	 *        A statement of a history.
-	 * @return The number, <code>null</code> without an entry.
-	 */
-	@SideEffectFree
-	@Label("Number of a statement in the history")
-	public static Double historyNumber(SqlHistoryEntry entry) {
-		return entry == null ? null : SearchExpression.toNumber(entry.number());
-	}
-
-	/**
-	 * How the given statement of a history was run.
-	 *
-	 * @param entry
-	 *        A statement of a history.
-	 * @return The kind, <code>null</code> without an entry.
-	 */
-	@SideEffectFree
-	@Label("Kind of a statement in the history")
-	public static SqlStatementKind historyKind(SqlHistoryEntry entry) {
-		return entry == null ? null : entry.kind();
-	}
-
-	/**
-	 * The text of the given statement of a history.
-	 *
-	 * @param entry
-	 *        A statement of a history.
-	 * @return The statement, <code>null</code> without an entry.
-	 */
-	@SideEffectFree
-	@Label("Text of a statement in the history")
-	public static String historyStatement(SqlHistoryEntry entry) {
-		return entry == null ? null : entry.statement();
-	}
-
 	private static String checkStatement(String statement) {
 		String sql = statement == null ? "" : statement.strip();
 		if (sql.isEmpty()) {
@@ -580,7 +385,13 @@ public class SqlFunctions extends TLScriptFunctions {
 		return sql;
 	}
 
-	private static ConnectionPool pool() {
+	/**
+	 * The connections to the database of the application.
+	 *
+	 * @throws TopLogicException
+	 *         If the application stores its objects in no database.
+	 */
+	static ConnectionPool pool() {
 		KnowledgeBase kb = PersistencyLayer.getKnowledgeBase();
 		if (!(kb instanceof DBKnowledgeBase db)) {
 			throw new TopLogicException(I18NConstants.ERROR_SQL_NO_DATABASE);
@@ -588,7 +399,26 @@ public class SqlFunctions extends TLScriptFunctions {
 		return db.getConnectionPool();
 	}
 
+	/**
+	 * The failure reported for a statement of the user the database rejects, with the message of the
+	 * database.
+	 *
+	 * <p>
+	 * The statement is the input of the user: the failure is a message to them and no malfunction of
+	 * the application.
+	 * </p>
+	 */
 	private static TopLogicException rejected(SQLException ex) {
+		TopLogicException result = failed(ex);
+		result.initSeverity(ErrorSeverity.ERROR);
+		return result;
+	}
+
+	/**
+	 * The failure reported for an access to the database that is no statement of the user, with the
+	 * message of the database.
+	 */
+	static TopLogicException failed(SQLException ex) {
 		String message = ex.getMessage();
 		return new TopLogicException(
 			I18NConstants.ERROR_SQL_REJECTED__MESSAGE.fill(message == null ? ex.toString() : message), ex);

@@ -11,7 +11,7 @@
 	<channels>
 		<channel name="part"/>
 		<derived-channel name="i18n"
-			expr="modelPartI18n($part)"
+			expr="com.top_logic.dev.tools.model.ModelPartFunctions#i18n"
 			inputs="part"
 		/>
 	</channels>

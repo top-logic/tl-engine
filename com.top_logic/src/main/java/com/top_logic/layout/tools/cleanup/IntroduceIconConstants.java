@@ -10,7 +10,6 @@ import java.io.IOException;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.util.ArrayList;
-import java.util.Calendar;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -22,8 +21,8 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import com.top_logic.basic.generate.CodeUtil;
+import com.top_logic.basic.generate.CopyrightHeader;
 import com.top_logic.basic.io.FileUtilities;
-import com.top_logic.basic.time.CalendarUtil;
 import com.top_logic.basic.tooling.ModuleLayoutConstants;
 import com.top_logic.layout.tools.FileHandler;
 import com.top_logic.layout.tools.FileUtil;
@@ -370,13 +369,9 @@ public class IntroduceIconConstants implements FileHandler {
 			i18nSource = SourceFile.read(i18n);
 		} else {
 			String pkg = getPackage(i18n);
-			int year = CalendarUtil.createCalendar().get(Calendar.YEAR);
+			CopyrightHeader header = CopyrightHeader.forGeneratedFile(i18n);
 			i18nSource = new SourceFile(i18n,
-				"/*" + NL +
-				" * SPDX-FileCopyrightText: " + year + " (c) Business Operation Systems GmbH <info@top-logic.com>" + NL +
-				" *" + NL +
-				" * SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-BOS-TopLogic-1.0" + NL +
-				" */" + NL +
+				(header == null ? "" : header.toComment()) +
 					"package " + pkg + ";" + NL +
 				"" + NL +
 				"import com.top_logic.layout.basic.IconsBase;" + NL +
@@ -402,7 +397,7 @@ public class IntroduceIconConstants implements FileHandler {
 		File path = file.getCanonicalFile().getParentFile();
 
 		String result = "";
-		while (!path.getName().equals(ModuleLayoutConstants.SRC_MAIN_DIR)) {
+		while (!path.toPath().endsWith(ModuleLayoutConstants.SRC_MAIN_DIR)) {
 			result = path.getName() + (result.isEmpty() ? "" : "." + result);
 			path = path.getParentFile();
 

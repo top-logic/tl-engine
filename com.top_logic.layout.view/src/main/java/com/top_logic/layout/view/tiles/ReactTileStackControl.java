@@ -20,6 +20,7 @@ import com.top_logic.layout.react.control.CommandErrors;
 import com.top_logic.layout.react.control.ErrorSink;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.ScriptingControl;
+import com.top_logic.layout.react.control.TeardownScope;
 import com.top_logic.layout.react.reveal.ChildRevealer;
 import com.top_logic.layout.react.routing.RouteManager;
 import com.top_logic.layout.view.DefaultViewContext;
@@ -90,6 +91,13 @@ public class ReactTileStackControl extends ReactControl implements ChildRevealer
 	private static final String FRAMES = "frames";
 
 	private static final String ACTIVE_INDEX = "activeIndex";
+
+	/**
+	 * For each of the {@link #FRAMES}, whether a selection made in it opens the next frame over it:
+	 * its selectors then leave choosing an entry to Enter, Space and a click, and their arrow keys
+	 * only move the cursor.
+	 */
+	public static final String REPLACED = "replaced";
 
 	/** Addresses a frame by its position on the stack, the initial view being position 0. */
 	private static final String FRAME_SLOT = "frame";
@@ -330,13 +338,15 @@ public class ReactTileStackControl extends ReactControl implements ChildRevealer
 
 		publishFrames();
 
-		dropped.forEach(ContentControls::retire);
+		TeardownScope.run(() -> {
+			dropped.forEach(ContentControls::retire);
 
-		if (_frames.size() < path.size()) {
-			// A frame could not be built. The path is shortened to the frames displayed, otherwise
-			// every later navigation would try to build the failing frame again before its own.
-			_scope.popTo(_frames.size());
-		}
+			if (_frames.size() < path.size()) {
+				// A frame could not be built. The path is shortened to the frames displayed, otherwise
+				// every later navigation would try to build the failing frame again before its own.
+				_scope.popTo(_frames.size());
+			}
+		});
 	}
 
 	/**
@@ -346,7 +356,26 @@ public class ReactTileStackControl extends ReactControl implements ChildRevealer
 		Object tx = beginUpdate();
 		putState(FRAMES, new ArrayList<>(_frameControls));
 		putState(ACTIVE_INDEX, Integer.valueOf(_frames.size()));
+		putState(REPLACED, replacedFrames());
 		commitUpdate(tx);
+	}
+
+	/**
+	 * The {@link #REPLACED} state: a frame is replaced by a selection if one of the declarations that
+	 * may come next {@link FrameRoute#follow() follows} a channel.
+	 */
+	private List<Boolean> replacedFrames() {
+		List<Boolean> result = new ArrayList<>(_frameControls.size());
+		result.add(opensBySelection(_scope.root()));
+		for (TileFrame frame : _frames) {
+			result.add(opensBySelection(_scope.declaration(frame.getFrameId())));
+		}
+		return result;
+	}
+
+	private static Boolean opensBySelection(FrameRoute declaration) {
+		return Boolean.valueOf(
+			declaration != null && declaration.successors().stream().anyMatch(next -> next.follow() != null));
 	}
 
 	/**

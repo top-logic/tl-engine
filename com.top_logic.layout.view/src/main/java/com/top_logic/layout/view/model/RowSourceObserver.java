@@ -25,6 +25,7 @@ import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.listen.ModelChangeEvent;
 import com.top_logic.model.listen.ModelListener;
 import com.top_logic.model.listen.ModelScope;
+import com.top_logic.model.listen.SeenRevision;
 import com.top_logic.table.impl.ListRowSource;
 
 /**
@@ -101,6 +102,13 @@ public class RowSourceObserver<R> implements ModelListener, ViewChannel.ChannelL
 	private Runnable _onInputsChanged;
 
 	/**
+	 * The values the display was computed with, {@code null} once the observation began.
+	 *
+	 * @see #withDisplayedInputs(DisplayedInputs)
+	 */
+	private DisplayedInputs _displayedInputs;
+
+	/**
 	 * The registrations observing the persistent objects among {@link #_elements}, one per object.
 	 */
 	private final Map<ObjectKey, Registration> _objectRegistrations = new HashMap<>();
@@ -128,6 +136,9 @@ public class RowSourceObserver<R> implements ModelListener, ViewChannel.ChannelL
 
 	/** Whether the observation was stopped and has not begun again. */
 	private boolean _suspended;
+
+	/** The state of the objects the display was built from. */
+	private final SeenRevision _builtFrom = new SeenRevision();
 
 	/**
 	 * Creates a {@link RowSourceObserver} pushing fresh elements into a {@link ListRowSource}.
@@ -249,20 +260,42 @@ public class RowSourceObserver<R> implements ModelListener, ViewChannel.ChannelL
 	}
 
 	/**
+	 * Declares that the display computes something from the inputs apart from the elements.
+	 *
+	 * <p>
+	 * When the observation begins for the first time, an input that changed since the given values
+	 * were read is answered as its change is answered while the observation runs, though the elements
+	 * stay equal. Without this declaration, such an input is taken up only through the elements.
+	 * </p>
+	 *
+	 * @param displayedInputs
+	 *        The values the display was computed with, of all channels this instance follows.
+	 * @return This instance, for call chaining.
+	 */
+	public RowSourceObserver<R> withDisplayedInputs(DisplayedInputs displayedInputs) {
+		_displayedInputs = displayedInputs;
+		return this;
+	}
+
+	/**
 	 * Begins observing on the given {@link ModelScope}, and re-reads the elements.
 	 *
 	 * <p>
 	 * The elements are re-read because what happened before the observation began is unknown here: an
 	 * object created, an input channel written - a channel bound to the URL taking up the value a
 	 * deep link carries, for instance - between the construction of the observer and this call
-	 * reached no listener, so the elements at hand describe a state that may already be gone.
+	 * reached no listener, so the elements at hand describe a state that may already be gone. Elements
+	 * equal to the ones at hand are delivered only where a
+	 * {@link #withDisplayedInputs(DisplayedInputs) declared} input changed meanwhile.
 	 * </p>
 	 *
 	 * <p>
 	 * An observation that resumes - one that was stopped by {@link #detach()} - delivers the elements
 	 * it read in any case, even where they are the ones at hand: the objects in that list are the
 	 * ones nobody followed while the display was suspended, so what they carry is unknown and the
-	 * display rebuilds from them.
+	 * display rebuilds from them. So does an observation that begins after objects were
+	 * {@link SeenRevision#isOutdated() stored} since this instance was created: the display was
+	 * built from objects nobody followed until now.
 	 * </p>
 	 *
 	 * @param scope
@@ -359,7 +392,7 @@ public class RowSourceObserver<R> implements ModelListener, ViewChannel.ChannelL
 			return;
 		}
 		List<R> elements = readElements();
-		if (_handledInputs.contains(sender) && elements.equals(_elements)) {
+		if (isHandled(sender) && elements.equals(_elements)) {
 			inputsChanged();
 			return;
 		}
@@ -416,25 +449,51 @@ public class RowSourceObserver<R> implements ModelListener, ViewChannel.ChannelL
 	}
 
 	/**
-	 * Re-reads the elements and delivers them where they differ from the ones at hand, and in any case
-	 * where the observation resumes.
+	 * Re-reads the elements and delivers them where they differ from the ones at hand, where the
+	 * display reads an input that changed since it was
+	 * {@link #withDisplayedInputs(DisplayedInputs) computed}, and in any case where the observation
+	 * resumes or objects were stored since the display was built.
 	 *
 	 * <p>
-	 * Silent for an observation beginning on an unchanged list: nothing was missed then, and a display
-	 * that was just built from those elements has nothing to rebuild. A resumed observation says
-	 * nothing about the objects in the list, though - every change they saw while nobody followed them
-	 * passed unnoticed - so their list is delivered as it is read.
+	 * Silent for an observation beginning on an unchanged list right after the display was built:
+	 * nothing was missed then, and there is nothing to rebuild. Otherwise, an equal list says nothing
+	 * about the objects in it - every change they saw while nobody followed them passed unnoticed -
+	 * so their list is delivered as it is read.
 	 * </p>
 	 */
 	private void catchUp() {
-		boolean resumed = _suspended;
+		boolean unfollowed = _suspended || _builtFrom.isOutdated();
 		_suspended = false;
+		Set<ViewChannel> changedInputs = inputsChangedBefore();
 		List<R> elements = readElements();
-		if (!resumed && elements.equals(_elements)) {
+		if (!unfollowed && elements.equals(_elements)
+			&& changedInputs.stream().allMatch(this::isHandled)) {
+			if (!changedInputs.isEmpty()) {
+				inputsChanged();
+			}
 			return;
 		}
 		replaceElements(elements);
 		_sink.accept(elements);
+	}
+
+	/**
+	 * Whether a change of the given channel that leaves the elements equal only runs the
+	 * {@link #onInputsChanged(Collection, Runnable) inputs-changed handler}.
+	 */
+	private boolean isHandled(ViewChannel channel) {
+		return _rowIndependentInputs.contains(channel) || _handledInputs.contains(channel);
+	}
+
+	/**
+	 * The channels that changed since the display was computed, empty where the display did not
+	 * {@link #withDisplayedInputs(DisplayedInputs) declare} the values it was computed with, and for
+	 * an observation that began before.
+	 */
+	private Set<ViewChannel> inputsChangedBefore() {
+		DisplayedInputs displayedInputs = _displayedInputs;
+		_displayedInputs = null;
+		return displayedInputs == null ? Set.of() : displayedInputs.changed();
 	}
 
 	/**

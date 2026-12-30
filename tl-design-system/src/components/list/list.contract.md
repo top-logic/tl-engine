@@ -57,9 +57,9 @@ am fokussierten Eintrag.
 | `tl-list` | `div`; der Titel ist der Name der Liste (`aria-label`), wenn es einen gibt |
 | `tl-list__header` | `div`; steht kein Titel, trägt er `hidden` |
 | `tl-list__body` | `div` mit `aria-live="polite"` und `tabindex="-1"` (Ziel des Fokus, wenn der letzte Eintrag verschwindet) |
-| `tl-list__group` | `section`, benannt über ihre Zwischenüberschrift (`aria-labelledby`); die einzige Gruppe ohne Überschrift über `aria-label` = Titel |
-| `tl-list__subheader` | `h2` |
-| `tl-list__items` | `ul` |
+| `tl-list__items` | `ul` mit allen Gruppen; der Titel ist ihr Name (`aria-label`), wenn es einen gibt |
+| `tl-list__group` | `li` vor dem ersten Eintrag der Gruppe, mit ihrer Zwischenüberschrift; vor Einträgen ohne Gruppe, die auf eine Gruppe folgen, leer mit `role="presentation"`; stehen sie zuerst, fehlt es |
+| `tl-list__subheader` | `h2` im `tl-list__group` |
 | `tl-list__item` | `li` |
 | `tl-list__main` | `button`; am gewählten Eintrag `aria-current="true"`; an einem gesperrten `aria-disabled="true"` (er behält Platz und Fokus in der Tab-Folge); `title` = die erste Zeile |
 | Auslöser der Befehle | Part `MenuTrigger` (ghost, klein, icon-only) mit `aria-haspopup="menu"` und dem Namen `js.dataList.rowActions` + „: “ + erste Zeile, bei `rowActions` = `hover` mit `tl-reveal-on-hover` |
@@ -67,6 +67,13 @@ am fokussierten Eintrag.
 
 Verschwindet der Eintrag, dessen Befehle offen waren (Löschen), geht der Fokus auf den Auslöser des Nachbarn davor,
 sonst dahinter, sonst auf `tl-list__body`.
+
+Wechselt ein Eintrag die Gruppe, bleibt er dasselbe Element: deshalb stehen alle Gruppen in einem `ul`. Der Fokus
+bleibt am Eintrag, an seinem Auslöser oder im Inhalt seiner Vorlage, ohne dass der Körper rollt.
+
+`tl-list__body` verankert seine Rollposition nicht an einem Eintrag (`overflow-anchor: none`): der Browser rollte sonst
+dem fokussierten oder dem obersten sichtbaren Eintrag nach, wenn er die Gruppe wechselt oder neu gruppiert wird. Kommt
+über dem sichtbaren Ausschnitt ein Eintrag dazu oder fällt einer weg, verschiebt sich der Ausschnitt um dessen Höhe, wie in der Tabelle.
 
 ## Tokens
 
@@ -79,11 +86,15 @@ sonst dahinter, sonst auf `tl-list__body`.
 | Zwischenüberschrift, Meldung | innen `--tl-space-xs`, `--tl-space-2xs` und `--tl-space-control-x`; Abstand der Gruppen `--tl-space-xs` |
 | Eintrag | Form `--tl-radius-sm`, Lücke `--tl-space-2xs`; gezeigt `--tl-surface-interactive-hover`, gewählt `--tl-surface-selected`, gewählt und gezeigt `--tl-surface-selected-hover`, dazu die Kante (innerer Schatten `--tl-border-width-accent` an der Anfangsseite in `--tl-border-selected`) |
 | Knopf des Eintrags | mindestens `--tl-size-row` hoch, innen `--tl-space-2xs` und `--tl-space-control-x`, Lücke zwischen Avatar, Text und Metadaten `--tl-space-sm`; Ring innen (`--tl-focus-offset` nach innen) |
+| Trefffläche des Auslösers auf Finger-Geräten | `--tl-size-touch-target` (Vertrag des Buttons), am Ende der Zeile bis an den Rand des Körpers (2 × `--tl-space-2xs`), damit er nicht zur Seite rollt |
 | Eingeklappt | so breit wie ein Icon-Knopf mit Rand: `--tl-size-control` + 2 × `--tl-space-2xs`; die Beschriftung eines Befehls ist nur noch sein Name (`--tl-size-hidden`) |
 
 Typo, von außen gesetzt: Titel `.tl-type-heading-sm`, primäre Zeile `.tl-type-body`, sekundäre Zeile, Metadaten und
 Meldung `.tl-type-label`, Zwischenüberschrift `.tl-type-label-strong`. Jede Zeile steht auf einer Zeile und endet mit
 Ellipse. Die Liste setzt keine Fläche und keinen Rand: Breite, Fläche und Linie gibt ihr Ort.
+
+Die Liste nimmt die Höhe, die ihr Behälter übrig lässt (`tl-fill`), und rollt in `tl-list__body`; in einem Fließbereich
+ist sie so hoch wie ihre Einträge.
 
 ## Attribute
 
@@ -111,15 +122,15 @@ Klassen:
 
 | Klasse | Element |
 |---|---|
-| `tl-list` | die Wurzel |
+| `tl-list` | die Wurzel; füllt sie ihren Behälter, mit `tl-fill` |
 | `tl-list__header` | Kopf: der Titel |
 | `tl-list__title` | Titel, auf einer Zeile mit Ellipse |
 | `tl-list__commands` | die Befehle der Liste, untereinander |
 | `tl-list__search` | Hülle der Suche |
 | `tl-list__body` | der rollende Körper |
-| `tl-list__group` | eine Gruppe |
+| `tl-list__group` | der Kopf einer Gruppe, ein eigenes Element der Liste vor ihren Einträgen |
 | `tl-list__subheader` | Zwischenüberschrift einer Gruppe |
-| `tl-list__items` | die Einträge einer Gruppe |
+| `tl-list__items` | die Liste: die Köpfe der Gruppen und die Einträge |
 | `tl-list__item` | ein Eintrag: Knopf und Auslöser |
 | `tl-list__main` | der Knopf des Eintrags: Avatar, Text, Metadaten |
 | `tl-list__leading` | vorn: Avatar oder Icon |

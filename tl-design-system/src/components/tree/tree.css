@@ -12,7 +12,9 @@
    umgekehrt: eine Spur wächst über ihr Minimum nur in freien Platz, und ein Rollkasten hat keinen —
    minmax(100%, max-content) bliebe bei 100 %. So ist max-content das Minimum; liegt 100 % darunter, zählt
    als Maximum das Minimum, und ein schmalerer Inhalt wächst bis 100 % in die sichtbare Breite.
-   align-content: start hält die Zeilen oben, wenn der Baum kürzer ist als sein Kasten. Ziehen und
+   align-content: start hält die Zeilen oben, wenn der Baum kürzer ist als sein Kasten. Der Baum verankert seine
+   Rollposition nicht an einem Knoten (overflow-anchor): bekommt der oberste sichtbare einen anderen Platz, rollte der
+   Browser ihm nach. Ziehen und
    Ablegen zeichnet drag.css. */
 
 .tl-tree {
@@ -23,6 +25,7 @@
   margin: 0;
   padding: 0;
   overflow: auto;
+  overflow-anchor: none;
   isolation: isolate;
   list-style: none;
   color: var(--tl-text-primary);

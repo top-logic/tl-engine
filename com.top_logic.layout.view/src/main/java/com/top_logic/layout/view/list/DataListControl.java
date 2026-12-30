@@ -64,6 +64,7 @@ import com.top_logic.layout.view.list.DataListElement.RowFunctions;
 import com.top_logic.layout.view.list.DataListElement.TrailingConfig;
 import com.top_logic.layout.view.list.DataListElement.TrailingDisplay;
 import com.top_logic.layout.view.model.ChannelObjects;
+import com.top_logic.layout.view.model.DisplayedInputs;
 import com.top_logic.layout.view.model.ItemSelectionBinding;
 import com.top_logic.layout.view.model.ObservedTypes;
 import com.top_logic.layout.view.model.RowSourceObserver;
@@ -210,8 +211,8 @@ public class DataListControl extends ReactControl implements ItemSelector, Uploa
 	/** The binding to the {@link #_selectionChannel}, {@code null} without one. */
 	private final ItemSelectionBinding _selectionBinding;
 
-	/** Accepts the rows that can be selected, {@code null} for all. */
-	private final Predicate<Object> _selectable;
+	/** The condition a row that can be selected fulfills, {@code null} for none. */
+	private final Config.RowCondition _selectable;
 
 	private final ViewChannel _countChannel;
 
@@ -300,7 +301,7 @@ public class DataListControl extends ReactControl implements ItemSelector, Uploa
 		for (ChannelRef ref : config.getInputs()) {
 			_inputChannels.add(context.resolveChannel(ref));
 		}
-		_selectable = selectable(rowFunctions.selectable());
+		_selectable = rowFunctions.selectable();
 
 		setCssClass(config.getCssClass());
 		putState(DataListState.SEARCH__PROP, Boolean.valueOf(config.getSearch()));
@@ -374,7 +375,8 @@ public class DataListControl extends ReactControl implements ItemSelector, Uploa
 		_selectionChannel = selectionRef == null ? null : context.resolveChannel(selectionRef);
 		putState(DataListState.SELECTED_ID__PROP, "");
 
-		List<Object> initial = new ArrayList<>(executeRowsQuery(_rowsExecutor, readChannelValues(_inputChannels)));
+		DisplayedInputs displayedInputs = DisplayedInputs.of(_inputChannels);
+		List<Object> initial = new ArrayList<>(executeRowsQuery(_rowsExecutor, inputValues()));
 		serialize(initial);
 		if (_selectionChannel == null) {
 			_selectionBinding = null;
@@ -385,21 +387,31 @@ public class DataListControl extends ReactControl implements ItemSelector, Uploa
 
 		RowSourceObserver<Object> observer = new RowSourceObserver<>(
 			initial,
-			args -> new ArrayList<>(executeRowsQuery(_rowsExecutor, args)),
+			args -> new ArrayList<>(executeRowsQuery(_rowsExecutor, AliveValues.alive(args))),
 			_observedTypes,
 			_inputChannels,
-			this::refresh);
+			this::refresh)
+				.withDisplayedInputs(displayedInputs);
 		addAttachListener(() -> observer.attach(context.getModelScope()));
 		addDetachListener(observer::detach);
 	}
 
-	/** Which rows can be selected, as the given condition over a row and the inputs says. */
-	private Predicate<Object> selectable(Config.RowCondition condition) {
-		return RowFunction.selectable(condition == null ? null
-			: row -> ReadDenied.orElse(
-				() -> Boolean.valueOf(
-					condition.test((TLObject) row, AliveValues.alive(readChannelValues(_inputChannels)))),
+	/**
+	 * Accepts the rows that can be selected with the given values of the inputs, {@code null} when
+	 * every row can be.
+	 */
+	private Predicate<Object> selectable(Object[] inputs) {
+		return RowFunction.selectable(_selectable == null ? null
+			: row -> ReadDenied.orElse(() -> Boolean.valueOf(_selectable.test((TLObject) row, inputs)),
 				Boolean.FALSE));
+	}
+
+	/**
+	 * The current values of the inputs, as the rows expression takes them, and the functions of an
+	 * entry after the row: a deleted object is no value.
+	 */
+	private Object[] inputValues() {
+		return AliveValues.alive(readChannelValues(_inputChannels));
 	}
 
 	/**
@@ -511,7 +523,7 @@ public class DataListControl extends ReactControl implements ItemSelector, Uploa
 	 */
 	@Override
 	public boolean isLocked(Object item) {
-		return _selectable != null && displays(item) && !_selectable.test(item);
+		return _selectable != null && displays(item) && !selectable(inputValues()).test(item);
 	}
 
 	@Override
@@ -637,7 +649,10 @@ public class DataListControl extends ReactControl implements ItemSelector, Uploa
 		}
 	}
 
-	/** Serialises the rows to browser state and re-indexes them by id. */
+	/**
+	 * Serialises the rows to browser state and re-indexes them by id. The functions of all entries
+	 * see the same values of the inputs.
+	 */
 	private void serialize(Collection<?> rows) {
 		Map<String, TLObject> byId = new LinkedHashMap<>();
 		for (Object row : rows) {
@@ -655,31 +670,33 @@ public class DataListControl extends ReactControl implements ItemSelector, Uploa
 		List<ReactControl> trailingControls =
 			_trailingTemplate == null ? null : _trailingTemplate.update(_context, objects);
 
+		Object[] inputs = inputValues();
+		Predicate<Object> selectable = selectable(inputs);
 		List<Map<String, Object>> out = new ArrayList<>();
 		for (int n = 0; n < objects.size(); n++) {
 			TLObject object = objects.get(n);
 			String id = idOf(object);
 			Map<String, Object> entry = new LinkedHashMap<>();
 			entry.put(DataListState.Row.ID__PROP, id);
-			entry.put(DataListState.Row.LINES__PROP, lines(object));
+			entry.put(DataListState.Row.LINES__PROP, lines(object, inputs));
 			if (_groupBy != null) {
 				entry.put(DataListState.Row.GROUP__PROP,
-					label(ReadDenied.orElseGet(() -> _groupBy.getValue(object), MaskedValues::placeholder)));
+					label(ReadDenied.orElseGet(() -> _groupBy.getValue(object, inputs), MaskedValues::placeholder)));
 			}
 			if (_cssClass != null) {
 				entry.put(DataListState.Row.CSS_CLASS__PROP,
-					text(ReadDenied.orElse(() -> _cssClass.getCssClass(object), null)));
+					text(ReadDenied.orElse(() -> _cssClass.getCssClass(object, inputs), null)));
 			}
-			Map<String, Object> leading = leading(object);
+			Map<String, Object> leading = leading(object, inputs);
 			if (leading != null) {
 				entry.put(DataListState.Row.LEADING__PROP, leading);
 			}
 			Map<String, Object> trailing =
-				trailingControls == null ? trailing(object) : trailingControl(trailingControls.get(n));
+				trailingControls == null ? trailing(object, inputs) : trailingControl(trailingControls.get(n));
 			if (trailing != null) {
 				entry.put(DataListState.Row.TRAILING__PROP, trailing);
 			}
-			if (isLocked(object)) {
+			if (selectable != null && !selectable.test(object)) {
 				entry.put(DataListState.Row.LOCKED__PROP, Boolean.TRUE);
 			}
 			out.add(entry);
@@ -755,11 +772,11 @@ public class DataListControl extends ReactControl implements ItemSelector, Uploa
 	 * picture of the avatar, see {@link ReactImages#encode(com.top_logic.layout.react.ReactContext, ThemeImage)}.
 	 * </p>
 	 */
-	private Map<String, Object> leading(TLObject object) {
+	private Map<String, Object> leading(TLObject object, Object[] inputs) {
 		String name = _leadingName == null ? ""
-			: label(ReadDenied.orElseGet(() -> _leadingName.getValue(object), MaskedValues::placeholder));
+			: label(ReadDenied.orElseGet(() -> _leadingName.getValue(object, inputs), MaskedValues::placeholder));
 		ThemeImage image = _leadingImage == null ? null
-			: ReadDenied.orElse(() -> _leadingImage.getImage(object), null);
+			: ReadDenied.orElse(() -> _leadingImage.getImage(object, inputs), null);
 		String encoded = image == null ? null : ReactImages.encode(getReactContext(), image);
 		if (NO_IMAGE.equals(encoded)) {
 			encoded = null;
@@ -804,11 +821,11 @@ public class DataListControl extends ReactControl implements ItemSelector, Uploa
 	 * What stands after the lines of the given row, see {@link DataListState.Trailing}, or
 	 * {@code null} for nothing: no value, or an empty value or {@code 0} as badge.
 	 */
-	private Map<String, Object> trailing(TLObject object) {
+	private Map<String, Object> trailing(TLObject object, Object[] inputs) {
 		if (_trailing == null) {
 			return null;
 		}
-		String text = text(_trailing, object);
+		String text = text(_trailing, object, inputs);
 		if (text.isEmpty() || (_trailingBadge && NO_COUNT.equals(text))) {
 			return null;
 		}
@@ -821,9 +838,9 @@ public class DataListControl extends ReactControl implements ItemSelector, Uploa
 	}
 
 	/** The text the given line or trailing value shows for the given row. */
-	private static String text(LineSpec spec, TLObject object) {
+	private static String text(LineSpec spec, TLObject object, Object[] inputs) {
 		if (spec.value() != null) {
-			return label(ReadDenied.orElseGet(() -> spec.value().getValue(object), MaskedValues::placeholder));
+			return label(ReadDenied.orElseGet(() -> spec.value().getValue(object, inputs), MaskedValues::placeholder));
 		}
 		TLStructuredTypePart part = attribute(object, spec.attribute());
 		return attributeLabel(part, part == null ? null : ColumnProviderService.attributeValue(object, spec.attribute()));
@@ -834,10 +851,10 @@ public class DataListControl extends ReactControl implements ItemSelector, Uploa
 	}
 
 	/** The display lines for a row, honouring the configured attributes / values and emphasis. */
-	private List<Map<String, Object>> lines(TLObject object) {
+	private List<Map<String, Object>> lines(TLObject object, Object[] inputs) {
 		List<Map<String, Object>> lines = new ArrayList<>();
 		for (LineSpec spec : _lineSpecs) {
-			String text = text(spec, object);
+			String text = text(spec, object, inputs);
 			Map<String, Object> line = new LinkedHashMap<>();
 			line.put(DataListState.Line.TEXT__PROP, text);
 			if (spec.emphasis() != null) {

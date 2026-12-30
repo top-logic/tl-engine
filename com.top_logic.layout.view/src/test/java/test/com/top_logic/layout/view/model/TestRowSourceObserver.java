@@ -6,6 +6,7 @@
 package test.com.top_logic.layout.view.model;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Stream;
@@ -18,6 +19,7 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 
 import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.channel.ViewChannel;
+import com.top_logic.layout.view.model.DisplayedInputs;
 import com.top_logic.layout.view.model.RowSourceObserver;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLModule;
@@ -87,6 +89,46 @@ public class TestRowSourceObserver extends TestCase {
 		observer.attach(null);
 
 		assertEquals(List.of(), _delivered);
+	}
+
+	/**
+	 * Tests that an input written before the observation begins is answered as a change of it is
+	 * answered later, though the elements are equal, where the display declares the values it was
+	 * computed with: by delivering the elements for an ordinary input and a cell input, by the
+	 * handler for a row-independent input and one declared to the handler. An unchanged input is
+	 * answered by nothing, and an observation that begins again does not ask for it once more.
+	 */
+	public void testDisplayedInputChangeBeforeAttachIsCaughtUp() {
+		List<String> elements = List.of("a", "b");
+		ViewChannel ordinary = new DefaultViewChannel("ordinary");
+		ViewChannel handled = new DefaultViewChannel("handled");
+		ViewChannel independent = new DefaultViewChannel("independent");
+		ViewChannel cell = new DefaultViewChannel("cell");
+		List<ViewChannel> inputs = List.of(ordinary, handled, independent);
+		for (ViewChannel changed : Arrays.asList(ordinary, cell, handled, independent, null)) {
+			_delivered.clear();
+			int[] calls = { 0 };
+			RowSourceObserver<String> observer =
+				new RowSourceObserver<>(elements, args -> elements, Set.of(), inputs, _delivered::add)
+					.withDisplayedInputs(DisplayedInputs.of(inputs, List.of(cell)))
+					.withRowIndependentInputs(List.of(independent))
+					.withCellInputs(List.of(cell))
+					.onInputsChanged(List.of(handled), () -> calls[0]++);
+			if (changed != null) {
+				changed.set("changed");
+			}
+			observer.attach(null);
+
+			boolean delivers = changed == ordinary || changed == cell;
+			assertEquals("" + changed, delivers ? List.of(elements) : List.of(), _delivered);
+			assertEquals("" + changed, changed == null || delivers ? 0 : 1, calls[0]);
+
+			observer.detach();
+			_delivered.clear();
+			observer.attach(null);
+			assertEquals("Resumed, whatever changed.", List.of(elements), _delivered);
+			observer.detach();
+		}
 	}
 
 	/**

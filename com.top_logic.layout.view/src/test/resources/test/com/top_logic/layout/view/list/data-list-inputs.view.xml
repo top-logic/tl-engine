@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<view>
+	<data-list
+		observed-types="tl.model:TLModule"
+		selection="selection"
+	>
+		<inputs>
+			<input channel="reference"/>
+			<input channel="mode"/>
+		</inputs>
+		<rows><![CDATA[reference -> mode -> all(`tl.model:TLModule`).filter(m -> $m.get(`tl.model:TLNamedPart#name`).stringStartsWith('test.datalist.') && ($reference == null || $reference.get(`tl.model:TLNamedPart#name`) != ''))
+	.sort(comparator(m -> $m.get(`tl.model:TLNamedPart#name`)))]]></rows>
+		<group-by><![CDATA[m -> reference -> mode -> if($mode == 'long', 'all', $m.get(`tl.model:TLNamedPart#name`).subString(14, 15))]]></group-by>
+		<row-css-class><![CDATA[m -> reference -> mode -> if($m == $reference, 'is-reference is-' + $mode, 'is-' + $mode)]]></row-css-class>
+		<lines>
+			<line attribute="name"/>
+			<line value="m -> reference -> mode -> $mode == 'long' ? $m.get(`tl.model:TLNamedPart#name`) : $m.get(`tl.model:TLNamedPart#name`).subString(14)"/>
+			<line value="m -> reference -> if($reference == null, 'no reference', $reference.get(`tl.model:TLNamedPart#name`))"/>
+			<line value="m -> 'Module'"/>
+		</lines>
+		<leading name="m -> reference -> mode -> $mode + ' ' + $m.get(`tl.model:TLNamedPart#name`).subString(14)"
+			image="m -> reference -> mode -> if($mode == 'long', 'css:bi bi-boxes', 'css:bi bi-box')"
+		/>
+		<trailing value="m -> reference -> mode -> if($mode == 'long', $m.get(`tl.model:TLNamedPart#name`).length(), 'short')"/>
+	</data-list>
+</view>

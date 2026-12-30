@@ -8,6 +8,7 @@ package com.top_logic.element.model.migration.model;
 import static com.top_logic.basic.db.sql.SQLFactory.*;
 
 import java.sql.SQLException;
+import java.util.List;
 
 import org.w3c.dom.Document;
 
@@ -121,7 +122,7 @@ public class DeleteTLReferenceProcessor extends TLModelBaseLineMigrationProcesso
 		super(context, config);
 	}
 
-	private boolean internalDoMigration(Log log, PooledConnection connection, Document tlModel)
+	private boolean internalDoMigration(MigrationContext context, Log log, PooledConnection connection, Document tlModel)
 			throws SQLException, MigrationException {
 		QualifiedPartName partToDelete = getConfig().getName();
 
@@ -168,6 +169,8 @@ public class DeleteTLReferenceProcessor extends TLModelBaseLineMigrationProcesso
 				int deletedRows = delete.executeUpdate(connection, typePart.getBranch(), typePart.getID());
 				log.info("Deleted " + deletedRows + " assignments for deleted part " + _util.toString(typePart));
 			}
+			new InlineReferenceMigration(context, log, connection).deleteReferences(typePart.getBranch(),
+				List.of(typePart));
 		}
 		return updateModelBaseline;
 	}
@@ -176,7 +179,7 @@ public class DeleteTLReferenceProcessor extends TLModelBaseLineMigrationProcesso
 	public boolean migrateTLModel(MigrationContext context, Log log, PooledConnection connection, Document tlModel) {
 		try {
 			_util = context.getSQLUtils();
-			return internalDoMigration(log, connection, tlModel);
+			return internalDoMigration(context, log, connection, tlModel);
 		} catch (Exception ex) {
 			log.error("Delete tl reference migration failed at " + getConfig().location(), ex);
 			return false;

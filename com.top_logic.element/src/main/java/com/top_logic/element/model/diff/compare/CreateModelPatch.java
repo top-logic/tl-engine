@@ -504,7 +504,7 @@ public class CreateModelPatch {
 
 	void addPartUpdate(TLStructuredTypePart left, TLStructuredTypePart right, TLClassPart rightSuccessor) {
 		if (!isCompatiblePart(left, right)) {
-			deleteForRecreate(left);
+			deleteForRecreate(left, isConvertible(left, right) ? TLModelUtil.qualifiedName(right) : null);
 
 			createStructuredTypePart(right, rightSuccessor);
 			reCreateInverseReference(left, right);
@@ -516,7 +516,7 @@ public class CreateModelPatch {
 
 	void addPartMove(TLStructuredTypePart left, TLStructuredTypePart right, TLStructuredTypePart before) {
 		if (!isCompatiblePart(left, right)) {
-			deleteForRecreate(left);
+			deleteForRecreate(left, isConvertible(left, right) ? TLModelUtil.qualifiedName(right) : null);
 
 			createStructuredTypePart(right, before);
 			reCreateInverseReference(left, right);
@@ -803,7 +803,33 @@ public class CreateModelPatch {
 		addDiff(result);
 	}
 
+	/**
+	 * Whether the values of the left property can be converted to the data type of the right one.
+	 *
+	 * <p>
+	 * The values of an override are converted with its definition.
+	 * </p>
+	 */
+	private static boolean isConvertible(TLStructuredTypePart left, TLStructuredTypePart right) {
+		return hasStoredValues(left) && hasStoredValues(right);
+	}
+
+	private static boolean hasStoredValues(TLStructuredTypePart part) {
+		return part.getModelKind() == ModelKind.PROPERTY && part.getType() instanceof TLPrimitive
+			&& part.getOwner() instanceof TLClass && !part.isDerived() && part.getDefinition() == part;
+	}
+
 	final void deleteForRecreate(TLNamedPart deleted) {
+		deleteForRecreate(deleted, null);
+	}
+
+	/**
+	 * Deletes the given part to create it again.
+	 *
+	 * @param replacement
+	 *        See {@link Delete#getReplacement()}.
+	 */
+	private void deleteForRecreate(TLNamedPart deleted, String replacement) {
 		// First rename to new unique name to allow first create the new part with the same name and
 		// delete the outdated version at the end. This is required to have a chance to update
 		// usages of the deleted part with the new part.
@@ -813,15 +839,16 @@ public class CreateModelPatch {
 		result.setNewName(tmpName);
 		addDiff(result);
 
-		delete(deleted, tmpName);
+		delete(deleted, tmpName, replacement);
 	}
 
 	final void delete(TLNamedPart deleted) {
-		delete(deleted, null);
+		delete(deleted, null, null);
 	}
 
-	final void delete(TLNamedPart deleted, String tmpName) {
+	private void delete(TLNamedPart deleted, String tmpName, String replacement) {
 		Delete result = TypedConfiguration.newConfigItem(Delete.class);
+		result.setReplacement(replacement);
 
 		String qualifiedName = TLModelUtil.qualifiedName(deleted);
 		if (tmpName != null) {

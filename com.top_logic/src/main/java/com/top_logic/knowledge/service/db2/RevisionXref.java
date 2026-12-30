@@ -20,8 +20,13 @@ import java.sql.SQLException;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
+import java.util.Map.Entry;
 import java.util.Set;
+import java.util.TreeSet;
 
 import com.top_logic.basic.db.sql.Batch;
 import com.top_logic.basic.db.sql.CompiledStatement;
@@ -38,6 +43,9 @@ import com.top_logic.basic.db.sql.SQLTable;
 import com.top_logic.basic.db.sql.SQLTableReference;
 import com.top_logic.basic.sql.CollationHint;
 import com.top_logic.basic.sql.DBHelper;
+import com.top_logic.basic.sql.DBType;
+import com.top_logic.basic.sql.PooledConnection;
+import com.top_logic.basic.sql.SQLH;
 import com.top_logic.dob.MetaObject;
 import com.top_logic.dob.attr.MOAttributeImpl;
 import com.top_logic.dob.meta.MORepository;
@@ -436,6 +444,91 @@ public class RevisionXref {
 		Collections.sort(relevantTypes);
 		
 		return new IteratorTypeResult(relevantTypes.iterator());
+	}
+
+	/**
+	 * Marks tables as touched in the given revisions, unless they are marked already.
+	 *
+	 * <p>
+	 * A migration that starts a row in a revision, in which its table was not touched before, must
+	 * call this method: Without the entry, the changes of the revision are missing in a dump of the
+	 * {@link com.top_logic.knowledge.service.KnowledgeBase} (e.g. for a replay migration).
+	 * </p>
+	 *
+	 * @param branch
+	 *        The branch of the changed rows.
+	 * @param revisionsByType
+	 *        For each {@link MetaObject#getName() type} the revisions in which it is touched. Not
+	 *        modified.
+	 */
+	public static void addEntries(PooledConnection connection, long branch,
+			Map<String, ? extends Set<Long>> revisionsByType) throws SQLException {
+		DBHelper sqlDialect = connection.getSQLDialect();
+		Map<String, Set<Long>> missing = new HashMap<>();
+		for (Entry<String, ? extends Set<Long>> entry : revisionsByType.entrySet()) {
+			if (!entry.getValue().isEmpty()) {
+				missing.put(entry.getKey(), new TreeSet<>(entry.getValue()));
+			}
+		}
+		if (missing.isEmpty()) {
+			return;
+		}
+
+		/* Remove revisions already contained in RevisionXRef table. This is necessary to avoid
+		 * "Duplicate-Key" failure, during insert. */
+		// Note: in RevisionXRef there is always a "branch" column
+		CompiledStatement existingRevsInXRef = query(
+			parameters(
+				parameterDef(DBType.LONG, "branch"),
+				setParameterDef("table", DBType.STRING)),
+			selectDistinct(
+				columns(
+					columnDef(SQLH.mangleDBName(XREF_TYPE_ATTRIBUTE)),
+					columnDef(SQLH.mangleDBName(XREF_REV_ATTRIBUTE))),
+				table(SQLH.mangleDBName(REVISION_XREF_TYPE_NAME)),
+				and(
+					eqSQL(
+						column(SQLH.mangleDBName(XREF_BRANCH_ATTRIBUTE)),
+						parameter(DBType.LONG, "branch")),
+					inSet(
+						column(SQLH.mangleDBName(XREF_TYPE_ATTRIBUTE)),
+						setParameter("table", DBType.STRING))))).toSql(sqlDialect);
+		try (ResultSet result = existingRevsInXRef.executeQuery(connection, branch, missing.keySet())) {
+			while (result.next()) {
+				missing.get(result.getString(1)).remove(result.getLong(2));
+			}
+		}
+
+		for (Iterator<Set<Long>> revs = missing.values().iterator(); revs.hasNext();) {
+			if (revs.next().isEmpty()) {
+				revs.remove();
+			}
+		}
+		if (missing.isEmpty()) {
+			return;
+		}
+		/* Mark the tables as touched. */
+		CompiledStatement insertXRefs = query(
+			parameters(
+				parameterDef(DBType.LONG, "branch"),
+				parameterDef(DBType.LONG, "rev"),
+				parameterDef(DBType.STRING, "table")),
+			insert(
+				table(SQLH.mangleDBName(REVISION_XREF_TYPE_NAME)),
+				Arrays.asList(
+					SQLH.mangleDBName(XREF_REV_ATTRIBUTE),
+					SQLH.mangleDBName(XREF_BRANCH_ATTRIBUTE),
+					SQLH.mangleDBName(XREF_TYPE_ATTRIBUTE)),
+				Arrays.asList(
+					parameter(DBType.LONG, "rev"),
+					parameter(DBType.LONG, "branch"),
+					parameter(DBType.STRING, "table")))).toSql(sqlDialect);
+		for (Entry<String, Set<Long>> entry : missing.entrySet()) {
+			String table = entry.getKey();
+			for (Long revMin : entry.getValue()) {
+				insertXRefs.executeUpdate(connection, branch, revMin, table);
+			}
+		}
 	}
 
 }

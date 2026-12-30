@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Create dialog for a course, see demo/courses-demo.view.xml.
+	
+	The opening command creates a transient course and binds it to "model". "Create" stores it and
+	writes it to "selection" (bound to the selected course).
+-->
+<view>
+	<channels>
+		<channel name="model"/>
+		<channel name="selection"/>
+	</channels>
+	<window>
+		<title>
+			<en>New course</en>
+			<de>Neuer Kurs</de>
+		</title>
+		<form
+			initial-edit-mode="true"
+			input="model"
+			mode-switch="false"
+			with-inset="true"
+		>
+			<field attribute="name"/>
+			<field attribute="start"/>
+			<field attribute="places"/>
+			<field attribute="trainer"/>
+			<commands>
+				<generic-command
+					image="css:bi bi-check-lg"
+					inputs="model"
+					placement="BUTTON_BAR"
+				>
+					<label>
+						<en>Create</en>
+						<de>Erstellen</de>
+					</label>
+					<with-transaction>
+						<commitMessage>
+							<en>Created course {0}.</en>
+							<de>Kurs {0} angelegt.</de>
+						</commitMessage>
+						<store-form-state/>
+						<persist-transient/>
+						<with-result>
+							<write-channel name="selection"/>
+						</with-result>
+					</with-transaction>
+					<close-dialog/>
+				</generic-command>
+			</commands>
+		</form>
+		<actions>
+			<button>
+				<action class="com.top_logic.layout.view.command.CancelDialogCommand"
+					image="css:bi bi-x-lg"
+				>
+					<label>
+						<en>Cancel</en>
+						<de>Abbrechen</de>
+					</label>
+				</action>
+			</button>
+		</actions>
+	</window>
+</view>

@@ -47,6 +47,26 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey FORM_SHOWN_READ_ONLY;
 
 	/**
+	 * @en Currently not editable
+	 * @tooltip You are already editing the object "{1}" ({0}) somewhere else, e.g. in another form,
+	 *          table or window. Save or cancel the edit there first.
+	 */
+	public static ResKey2 ERROR_LOCK_CONFLICT_OWN__TYPE_OBJECT;
+
+	/**
+	 * @en Currently not editable
+	 * @tooltip The object "{1}" ({0}) is currently being edited by another user, please try again
+	 *          later.
+	 */
+	public static ResKey2 ERROR_LOCK_CONFLICT__TYPE_OBJECT;
+
+	/**
+	 * @en Currently not editable
+	 * @tooltip The object "{1}" ({0}) is currently being edited by {2}, please try again later.
+	 */
+	public static ResKey3 ERROR_LOCK_CONFLICT__TYPE_OBJECT_OWNER;
+
+	/**
 	 * @en Your input was discarded because you are not allowed to save it.
 	 */
 	public static ResKey INPUT_DISCARDED;
@@ -420,6 +440,12 @@ public class I18NConstants extends I18NConstantsBase {
 	 *     annotation from the input at {1}.
 	 */
 	public static ResKey2 ERROR_ATTRIBUTE_VIEW_ON_VALUE_INPUT__ANNOTATION_LOCATION;
+
+	/**
+	 * @en The fields cannot be displayed, because the expression computing their object yields a value
+	 *     that is no single object.
+	 */
+	public static ResKey ERROR_OBJECT_FIELDS_NEED_SINGLE_OBJECT;
 
 	static {
 		initConstants(I18NConstants.class);

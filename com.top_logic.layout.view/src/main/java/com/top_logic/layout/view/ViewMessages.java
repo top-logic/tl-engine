@@ -8,12 +8,16 @@ package com.top_logic.layout.view;
 import java.util.List;
 
 import com.top_logic.base.services.simpleajax.HTMLFragment;
+import com.top_logic.base.locking.token.TokenService;
 import com.top_logic.basic.exception.ErrorSeverity;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.basic.fragments.Fragments;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.CommandErrors;
 import com.top_logic.layout.react.control.ErrorSink;
+import com.top_logic.model.TLObject;
+import com.top_logic.model.TLStructuredType;
+import com.top_logic.model.security.ModelAccessRights;
 import com.top_logic.util.Resources;
 import com.top_logic.util.error.TopLogicException;
 
@@ -86,6 +90,46 @@ public class ViewMessages {
 		info.initDetails(conflict.getDetails());
 		info.initSeverity(ErrorSeverity.INFO);
 		CommandErrors.show(context == null ? null : context.getErrorSink(), info);
+	}
+
+	/**
+	 * The given lock conflict with a message naming the type and the label of the object, for an edit
+	 * of several objects, where "the selected object" does not tell which one is locked.
+	 *
+	 * <p>
+	 * An object the current user may not discover is not named. Neither is one in a message the
+	 * application's {@link TokenService} has created in its own way.
+	 * </p>
+	 *
+	 * @param conflict
+	 *        The failure of acquiring the lock of the object.
+	 * @param object
+	 *        The object the user wanted to edit.
+	 * @return The conflict to report, the given one if the object is not named.
+	 */
+	public static TopLogicException namingObject(TopLogicException conflict, TLObject object) {
+		ResKey message = conflict.getErrorKey();
+		if (!message.hasKey() || !ModelAccessRights.getInstance().isDiscoverAllowed(object)) {
+			return conflict;
+		}
+		String key = message.getKey();
+		TLStructuredType type = object.tType();
+		ResKey naming;
+		if (key.equals(com.top_logic.base.locking.token.I18NConstants.ERROR_LOCK_CONFLICT_OWN.getKey())) {
+			naming = I18NConstants.ERROR_LOCK_CONFLICT_OWN__TYPE_OBJECT.fill(type, object);
+		} else if (key.equals(com.top_logic.base.locking.token.I18NConstants.ERROR_LOCK_CONFLICT.getKey())) {
+			naming = I18NConstants.ERROR_LOCK_CONFLICT__TYPE_OBJECT.fill(type, object);
+		} else if (key.equals(
+			com.top_logic.base.locking.token.I18NConstants.ERROR_LOCK_CONFLICT__OWNER_TIMEOUT_NODE.getKey())) {
+			naming = I18NConstants.ERROR_LOCK_CONFLICT__TYPE_OBJECT_OWNER.fill(type, object, message.arguments()[0]);
+		} else {
+			return conflict;
+		}
+		TopLogicException result = new TopLogicException(naming);
+		// As the cause, it would be listed below the message.
+		result.addSuppressed(conflict);
+		result.initSeverity(conflict.getSeverity());
+		return result;
 	}
 
 	private static void show(ReactContext context, ResKey message, Report report) {

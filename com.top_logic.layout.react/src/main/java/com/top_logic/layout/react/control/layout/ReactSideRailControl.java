@@ -28,6 +28,7 @@ import com.top_logic.layout.react.control.overlay.ReactDrawerControl.Anchor;
 import com.top_logic.layout.react.control.overlay.ReactDrawerControl.Position;
 import com.top_logic.layout.react.control.overlay.ReactDrawerControl.Size;
 import com.top_logic.layout.react.state.SideRailState;
+import com.top_logic.layout.react.dirty.ChannelVetoException;
 import com.top_logic.util.error.TopLogicException;
 
 /**
@@ -170,7 +171,16 @@ public class ReactSideRailControl extends ReactControl implements CollapsibleChi
 	public interface Listener {
 
 		/**
-		 * The state the user sees changed: the rail opened or closed, as a column or as a drawer.
+		 * The state the user sees is about to change: the rail opens or closes, as a column or as a
+		 * drawer.
+		 *
+		 * <p>
+		 * Called before the rail changes. A listener that refuses the change with an exception leaves
+		 * the rail as it is, and nothing about the change is reported to the other methods. With a
+		 * {@link ChannelVetoException}, the whole change - also the section it shows - is made once
+		 * the user has saved or discarded the unsaved changes. A listener that
+		 * {@link ReactSideRailControl#setOpen(boolean) sets} the open state itself decides it.
+		 * </p>
 		 */
 		default void openChanged(boolean open) {
 			// Nothing to do.
@@ -232,6 +242,12 @@ public class ReactSideRailControl extends ReactControl implements CollapsibleChi
 	private CollapseContainer _container;
 
 	private boolean _columnOpen;
+
+	/**
+	 * The open state the {@link Listener#openChanged(boolean) listener} is being told, or the one it
+	 * decided for; {@code null} while it is told none.
+	 */
+	private Boolean _announced;
 
 	private boolean _drawerMode;
 
@@ -385,12 +401,20 @@ public class ReactSideRailControl extends ReactControl implements CollapsibleChi
 	public void reveal(String name) {
 		checkSection(name);
 		checkNotHidden(name);
+		try {
+			changeOpen(true, false);
+		} catch (ChannelVetoException ex) {
+			throw ex.withContinuation(() -> {
+				if (!_hidden.contains(name)) {
+					reveal(name);
+				}
+			});
+		}
 		if (_expanded.add(name)) {
 			writeSections();
 			reportLayout();
 			updateSeen();
 		}
-		changeOpen(true, false);
 	}
 
 	/**
@@ -407,9 +431,45 @@ public class ReactSideRailControl extends ReactControl implements CollapsibleChi
 	}
 
 	private void changeOpen(boolean open, boolean choice) {
+		if (_announced != null) {
+			_announced = Boolean.valueOf(open);
+			return;
+		}
 		if (isOpen() == open) {
 			return;
 		}
+		boolean accepted = announceOpen(open, () -> changeOpen(open, choice));
+		if (isOpen() == accepted) {
+			return;
+		}
+		applyOpen(accepted);
+		if (choice && !_drawerMode) {
+			_listener.columnOpenChanged(accepted);
+		}
+	}
+
+	/**
+	 * Tells the listener the open state the rail is about to take.
+	 *
+	 * @param open
+	 *        The open state to take.
+	 * @param retry
+	 *        Makes the whole change once the unsaved changes the listener asks about are settled.
+	 * @return The open state to take, which the listener may have decided differently.
+	 */
+	private boolean announceOpen(boolean open, Runnable retry) {
+		_announced = Boolean.valueOf(open);
+		try {
+			_listener.openChanged(open);
+			return _announced.booleanValue();
+		} catch (ChannelVetoException ex) {
+			throw ex.withContinuation(retry);
+		} finally {
+			_announced = null;
+		}
+	}
+
+	private void applyOpen(boolean open) {
 		if (_drawerMode) {
 			if (open) {
 				_drawer.open();
@@ -422,10 +482,6 @@ public class ReactSideRailControl extends ReactControl implements CollapsibleChi
 		putState(SideRailState.OPEN__PROP, Boolean.valueOf(open));
 		reportLayout();
 		updateSeen();
-		if (choice && !_drawerMode) {
-			_listener.columnOpenChanged(open);
-		}
-		_listener.openChanged(open);
 	}
 
 	/**
@@ -519,8 +575,17 @@ public class ReactSideRailControl extends ReactControl implements CollapsibleChi
 			}
 			return;
 		}
+		show(name);
+	}
+
+	private void show(String name) {
+		checkNotHidden(name);
+		try {
+			setOpen(true);
+		} catch (ChannelVetoException ex) {
+			throw ex.withContinuation(() -> show(name));
+		}
 		setExpanded(name, true);
-		setOpen(true);
 	}
 
 	/**
@@ -540,7 +605,9 @@ public class ReactSideRailControl extends ReactControl implements CollapsibleChi
 	 *
 	 * <p>
 	 * Entering the drawer state leaves the column choice alone and starts with a closed drawer;
-	 * leaving it gives the rail the column choice back.
+	 * leaving it gives the rail the column choice back. The room the rail has is a fact, which the
+	 * {@link Listener#openChanged(boolean) listener} cannot refuse; where it refuses opening or closing
+	 * the rail with it, the rail stays open or closed in its other state.
 	 * </p>
 	 */
 	@ReactCommandHandler(value = SET_DRAWER_COMMAND, technical = true, params = @ReactParam(name = DRAWER_ARG,
@@ -557,14 +624,22 @@ public class ReactSideRailControl extends ReactControl implements CollapsibleChi
 			return;
 		}
 		boolean wasOpen = isOpen();
+		boolean open = !drawer && _columnOpen;
+		RuntimeException refusal = null;
+		if (open != wasOpen) {
+			boolean wanted = open;
+			try {
+				open = announceOpen(wanted, () -> changeOpen(wanted, false));
+			} catch (RuntimeException ex) {
+				refusal = ex;
+				open = wasOpen;
+			}
+		}
 		_drawer.close();
 		_drawerMode = drawer;
-		boolean open = isOpen();
-		putState(SideRailState.OPEN__PROP, Boolean.valueOf(open));
-		reportLayout();
-		updateSeen();
-		if (open != wasOpen) {
-			_listener.openChanged(open);
+		applyOpen(open);
+		if (refusal != null) {
+			throw refusal;
 		}
 	}
 

@@ -120,6 +120,10 @@ a closed rail or a collapsed section contributes nothing to the address of the p
   </generic-command>
   ```
 
+  Where the channel refuses the value, e.g. because a form bound to it holds unsaved input, the rail
+  stays as it is until the user has answered the question: *Discard* and *Save* open or close it. This
+  also holds for an opening by `reveal` and a closing by `dismiss-on`.
+
 - `badge-channel` - receives what the badges of the sections count beyond what the user has seen, as
   a number. A badge counts as seen while its section is shown: the rail open, the section expanded and
   not hidden. A collapsed section therefore counts as new also while the rail is open; a dot adds

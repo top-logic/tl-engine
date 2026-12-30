@@ -3471,6 +3471,9 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 *
 	 * @param row
 	 *        The business object of the row to activate.
+	 * @throws ChannelVetoException
+	 *         If selecting the row asks about unsaved changes; the row is activated by the
+	 *         {@link ChannelVetoException#getContinuation() continuation}.
 	 * @throws TopLogicException
 	 *         The failure of the {@link ActivationHandler}.
 	 */
@@ -3481,6 +3484,14 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 		activateRow(rowIndexOfData(row));
 	}
 
+	/**
+	 * Activates the row at the given index.
+	 *
+	 * <p>
+	 * Where the selection of the row asks about unsaved changes, the row is activated as a whole
+	 * once they are saved or discarded, wherever it is displayed then.
+	 * </p>
+	 */
 	private void activateRow(int rowIndex) {
 		Row<R> row = rowAt(rowIndex);
 		if (row == null) {
@@ -3496,7 +3507,12 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 		if (isLocked(row)) {
 			return;
 		}
-		selectOnly(rowIndex);
+		try {
+			selectOnly(rowIndex);
+		} catch (ChannelVetoException ex) {
+			Object key = row.key();
+			throw ex.withContinuation(() -> activateRow(rowIndexOfKey(key)));
+		}
 		ActivationHandler<R> handler = _activationHandler;
 		if (handler == null) {
 			return;

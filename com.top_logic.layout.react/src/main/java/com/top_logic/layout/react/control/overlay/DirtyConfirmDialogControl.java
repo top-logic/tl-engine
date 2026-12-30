@@ -59,6 +59,11 @@ public class DirtyConfirmDialogControl {
 	/**
 	 * Opens a dirty-check confirmation dialog.
 	 *
+	 * <p>
+	 * A former confirmation the user has not answered yet is cancelled, see
+	 * {@link DialogManager#openQuestion(ReactControl, DialogResultHandler)}.
+	 * </p>
+	 *
 	 * @param context
 	 *        The React context.
 	 * @param dialogManager
@@ -127,7 +132,7 @@ public class DirtyConfirmDialogControl {
 
 		// Open via DialogManager. The result handler runs rollback on cancel — this covers ALL
 		// cancel paths: Cancel button, X button, Escape key, and backdrop click.
-		dialogManager.openDialog(false, window, result -> {
+		dialogManager.openQuestion(window, result -> {
 			if (result.isCancelled() && rollback != null) {
 				rollback.run();
 			}

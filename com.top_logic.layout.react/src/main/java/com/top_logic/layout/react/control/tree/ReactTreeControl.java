@@ -51,6 +51,7 @@ import com.top_logic.layout.react.control.overlay.ContextMenuSupport;
 import com.top_logic.layout.react.control.overlay.ContextMenuTarget;
 import com.top_logic.layout.react.control.upload.UploadArguments;
 import com.top_logic.layout.react.controlprovider.ReactControlProvider;
+import com.top_logic.layout.react.dirty.ChannelVetoException;
 import com.top_logic.layout.tree.model.TreeUIModel;
 import com.top_logic.mig.html.SelectionModel;
 import com.top_logic.table.SelectionMode;
@@ -287,7 +288,7 @@ public class ReactTreeControl extends ReactControl implements DragSourceControl,
 	private final ObjectIdIndex _nodeIds = new ObjectIdIndex(() -> getReactContext().allocateId());
 
 	/** @see #objectIdentities() */
-	private final ObjectIdentities _identities = new NodeIdentities();
+	private final NodeIdentities _identities = new NodeIdentities();
 
 	/** Cache of content controls for visible nodes. Keyed by node object. */
 	private final Map<Object, ReactControl> _nodeControlCache = new LinkedHashMap<>();
@@ -991,12 +992,26 @@ public class ReactTreeControl extends ReactControl implements DragSourceControl,
 		activate(findNodeById(args.getNodeId()));
 	}
 
+	/**
+	 * Makes the given node the selection and runs the activation handler with it.
+	 *
+	 * <p>
+	 * Where the selection asks about unsaved changes, the node is activated as a whole once they are
+	 * saved or discarded. The tree may have built its nodes anew then, so the node is found again by
+	 * the objects on its path.
+	 * </p>
+	 */
 	@SuppressWarnings("unchecked")
 	private void activate(Object node) {
 		if (node == null || !_selectionModel.isSelectable(node)) {
 			return;
 		}
-		selectOnly(node);
+		List<Object> path = path(node);
+		try {
+			selectOnly(node);
+		} catch (ChannelVetoException ex) {
+			throw ex.withContinuation(() -> activate(findNodeById(_identities.idOfPath(path))));
+		}
 		buildFullState();
 
 		ActivationHandler handler = _activationHandler;

@@ -26,6 +26,7 @@ import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.overlay.DialogHandle;
 import com.top_logic.layout.react.control.overlay.DialogResult;
+import com.top_logic.layout.react.control.overlay.DialogResultHandler;
 import com.top_logic.layout.react.control.overlay.ReactDialogControl;
 import com.top_logic.layout.react.control.overlay.ReactDialogManagerControl;
 import com.top_logic.layout.react.control.overlay.ReactWindowControl;
@@ -275,16 +276,50 @@ public class TestReactDialogManagerControl extends TestCase {
 		assertEquals(2, openDialogs());
 	}
 
+	/** A question takes the place of the one the user has not answered yet. */
+	public void testQuestionReplacesTheUnansweredOne() {
+		open("page");
+		ask("first");
+		ask("second");
+		assertEquals("The former question is cancelled.", List.of("first:cancelled"), _closed);
+		assertEquals("The dialog below the question stays.", 2, openDialogs());
+
+		_manager.closeTopDialog(DialogResult.ok(null));
+		ask("third");
+		assertEquals("An answered question is not cancelled.", List.of("first:cancelled", "second:ok"), _closed);
+		assertEquals(2, openDialogs());
+	}
+
+	/** A question covered by another dialog stays until it is answered. */
+	public void testCoveredQuestionStays() {
+		ask("first");
+		open("dialog");
+		ask("second");
+
+		assertEquals(List.of(), _closed);
+		assertEquals(3, openDialogs());
+	}
+
+	private DialogHandle ask(String name) {
+		return _manager.openQuestion(window(name), report(name));
+	}
+
 	private DialogHandle open(String name) {
 		return open(name, null);
 	}
 
 	private DialogHandle open(String name, DirtyChannel dirtyChannel) {
-		ReactWindowControl window = new ReactWindowControl(_context, name, DisplayDimension.px(450), () -> {
+		return _manager.openDialog(true, window(name), dirtyChannel, report(name));
+	}
+
+	private ReactWindowControl window(String name) {
+		return new ReactWindowControl(_context, name, DisplayDimension.px(450), () -> {
 			// The window's own close button is not exercised here.
 		});
-		return _manager.openDialog(true, window, dirtyChannel,
-			result -> _closed.add(name + (result.isOk() ? ":ok" : ":cancelled")));
+	}
+
+	private DialogResultHandler<Void> report(String name) {
+		return result -> _closed.add(name + (result.isOk() ? ":ok" : ":cancelled"));
 	}
 
 	/**

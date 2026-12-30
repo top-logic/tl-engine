@@ -33,6 +33,9 @@ public class AnsweredDialogs extends Assert implements DialogManager {
 	/** The open dialogs, the topmost last. */
 	private final List<Dialog> _open = new ArrayList<>();
 
+	/** The last question; closing it again does nothing. */
+	private DialogHandle _question;
+
 	private int _opened;
 
 	@Override
@@ -59,6 +62,15 @@ public class AnsweredDialogs extends Assert implements DialogManager {
 				return true;
 			}
 		};
+	}
+
+	@Override
+	public DialogHandle openQuestion(ReactControl child, DialogResultHandler<Void> handler) {
+		if (_question != null) {
+			_question.close(DialogResult.cancelled());
+		}
+		_question = openDialog(false, child, handler);
+		return _question;
 	}
 
 	@Override

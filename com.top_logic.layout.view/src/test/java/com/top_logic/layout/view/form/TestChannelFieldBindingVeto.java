@@ -8,6 +8,7 @@ package com.top_logic.layout.view.form;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 
 import junit.framework.Test;
 import junit.framework.TestCase;
@@ -16,6 +17,11 @@ import test.com.top_logic.ModuleLicenceTestSetup;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.layout.react.control.TextPart;
 
+import com.top_logic.basic.io.binary.BinaryDataFactory;
+import com.top_logic.layout.react.control.form.ImageValues;
+import com.top_logic.layout.react.control.form.ReactImageFieldControl;
+import com.top_logic.layout.react.control.photo.ReactPhotoCaptureControl;
+import com.top_logic.layout.react.control.upload.ReactFileUploadControl;
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.io.binary.BinaryDataValue;
 import com.top_logic.basic.io.binary.SimpleBinaryDataValue;
@@ -280,6 +286,125 @@ public class TestChannelFieldBindingVeto extends TestCase {
 		_window.dialogs.discard();
 		assertNotNull(_channel.get());
 		assertSame(_channel.get(), recording.getData());
+	}
+
+	/** A file dropped on a plain upload field. */
+	public void testPlainUploadAsks() {
+		_channel = _window.channel("file", null);
+		_field = new AbstractFieldModel(null);
+		ChannelFieldBinding.bind(_channel, _field, false, false);
+		ReactFileUploadControl input = new ReactFileUploadControl(_window.context, _field);
+
+		checkUpload(() -> upload(input), () -> {
+			assertUploadOver(input);
+			return _field.getValue();
+		});
+		assertEquals("a.txt", ((BinaryData) _channel.get()).getName());
+	}
+
+	/** A photo taken with the camera. */
+	public void testPhotoAsks() {
+		_channel = _window.channel("photo", null);
+		BinaryDataValue photo = new SimpleBinaryDataValue();
+		BinaryChannelBinding.bind(_channel, photo);
+		ReactPhotoCaptureControl input = new ReactPhotoCaptureControl(_window.context, photo);
+
+		checkUpload(() -> UploadSupport.handleUpload(input, null, List.of(new TextPart("photo", "a.png", "content"))),
+			() -> {
+				assertUploadOver(input);
+				return photo.getData();
+			});
+	}
+
+	/** The image of a field holding one. */
+	public void testImageAsks() {
+		_channel = _window.channel("image", null);
+		_field = new AbstractFieldModel(null);
+		ChannelFieldBinding.bind(_channel, _field, false, false);
+		ReactImageFieldControl input =
+			new ReactImageFieldControl(_window.context, _field, ImageValues.FILES, false, false);
+
+		checkUpload(() -> upload(input), () -> {
+			assertEquals("A tile for each image.", _field.getValue() == null ? 0 : 1, tiles(input).size());
+			return _field.getValue();
+		});
+	}
+
+	/**
+	 * The images of a field holding several: the tiles keep their keys and their order while adding
+	 * an image is refused.
+	 */
+	public void testAddedImageAsks() {
+		BinaryData first = BinaryDataFactory.createBinaryData(new byte[] { 1 }, "image/png", "first.png");
+		_channel = _window.channel("images", List.of(first));
+		_field = new AbstractFieldModel(null);
+		ChannelFieldBinding.bind(_channel, _field, false, true);
+		ReactImageFieldControl input =
+			new ReactImageFieldControl(_window.context, _field, ImageValues.FILES, true, true);
+		List<?> before = tiles(input);
+
+		_window.refuseFinally = true;
+		assertRefused(() -> upload(input));
+		assertEquals(before, tiles(input));
+		_window.refuseFinally = false;
+
+		upload(input);
+		assertEquals(before, tiles(input));
+		_window.dialogs.cancel();
+		assertEquals(before, tiles(input));
+		assertEquals(List.of(first), _channel.get());
+
+		upload(input);
+		_window.dialogs.discard();
+		assertEquals(2, ((List<?>) _channel.get()).size());
+		assertEquals(_channel.get(), _field.getValue());
+		assertEquals("The first image keeps its tile.", before.get(0), tiles(input).get(0));
+		assertEquals(2, tiles(input).size());
+	}
+
+	private static List<?> tiles(ReactImageFieldControl input) {
+		return (List<?>) input.scriptingScalarState(ProjectionMode.AGENT).get(ReactImageFieldControl.IMAGES);
+	}
+
+	private static void assertUploadOver(ReactControl input) {
+		assertEquals("The upload is over.", "idle", input.scriptingScalarState().get("status"));
+	}
+
+	/**
+	 * Uploads to an input that holds nothing yet: refused for good, kept back by the user, and
+	 * performed.
+	 *
+	 * @param shown
+	 *        What the input holds.
+	 */
+	private void checkUpload(Runnable upload, Supplier<Object> shown) {
+		_window.refuseFinally = true;
+		assertRefused(upload);
+		assertNull(_channel.get());
+		assertNull(shown.get());
+		assertFalse(_window.dialogs.isOpen());
+		_window.refuseFinally = false;
+
+		upload.run();
+		assertNull("Nothing is shown while the user is asked.", shown.get());
+		_window.dialogs.cancel();
+		assertNull(_channel.get());
+		assertNull(shown.get());
+
+		upload.run();
+		_window.dialogs.discard();
+		assertNotNull(_channel.get());
+		assertSame(_channel.get(), shown.get());
+		assertEquals(2, _window.dialogs.opened());
+	}
+
+	private static void assertRefused(Runnable action) {
+		try {
+			action.run();
+		} catch (VetoFixture.Refused ex) {
+			return;
+		}
+		fail("The refusal is the failure of the upload.");
 	}
 
 	/**

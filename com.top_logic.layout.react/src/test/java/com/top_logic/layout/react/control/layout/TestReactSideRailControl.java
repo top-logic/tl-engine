@@ -67,12 +67,12 @@ public class TestReactSideRailControl extends TestCase {
 		assertTrue(rail.isOpen());
 		assertTrue(rail.isExpanded(SOURCES));
 		assertEquals(Boolean.TRUE, state(rail).get(SideRailState.OPEN__PROP));
-		assertEquals(List.of("expanded sources true", "column true", "open true"), _events);
+		assertEquals(List.of("open true", "column true", "expanded sources true"), _events);
 
 		show(rail, SOURCES);
 		assertTrue("Collapsing a section does not close the rail.", rail.isOpen());
 		assertFalse(rail.isExpanded(SOURCES));
-		assertEquals(List.of("expanded sources true", "column true", "open true", "expanded sources false"),
+		assertEquals(List.of("open true", "column true", "expanded sources true", "expanded sources false"),
 			_events);
 
 		show(rail, SOURCES);
@@ -139,6 +139,27 @@ public class TestReactSideRailControl extends TestCase {
 		assertFalse(drawer(rail).isOpen());
 		assertFalse(rail.isOpen());
 		assertFalse("Nothing about the column is reported.", _events.contains("column false"));
+	}
+
+	/** A listener that sets the open state itself while it is told one decides it. */
+	public void testListenerDecides() {
+		ReactSideRailControl rail = rail(false, Set.of(TASKS));
+		rail.setListener(new ReactSideRailControl.Listener() {
+			@Override
+			public void openChanged(boolean open) {
+				rail.setOpen(open);
+				rail.setOpen(false);
+			}
+
+			@Override
+			public void columnOpenChanged(boolean open) {
+				fail("Nothing changed.");
+			}
+		});
+
+		rail.setOpen(true);
+		assertFalse(rail.isOpen());
+		assertEquals(Boolean.FALSE, state(rail).get(SideRailState.OPEN__PROP));
 	}
 
 	/**

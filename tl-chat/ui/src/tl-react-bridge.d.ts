@@ -56,6 +56,11 @@ declare module 'tl-react-bridge' {
 
   export function useTLState(): Record<string, unknown>
 
+  /** The control the component renders, with the store of its state; `null` outside a control. */
+  export const TLControlContext: ReactTypes.Context<{
+    store: { applyPatch(patch: Record<string, unknown>): void }
+  } | null>
+
   /**
    * Listens to the patches the window's event stream addresses to `controlId`, each one as it
    * arrives. The id need not belong to a mounted control: the chat's frames travel under an id of

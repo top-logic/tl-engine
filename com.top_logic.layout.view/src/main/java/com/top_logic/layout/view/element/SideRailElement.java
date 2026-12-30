@@ -35,10 +35,12 @@ import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.wrap.person.PersonalConfiguration;
 import com.top_logic.layout.form.values.edit.AllInAppImplementations;
 import com.top_logic.layout.form.values.edit.annotation.Options;
+import com.top_logic.layout.react.control.overlay.DirtyConfirmDialogControl;
 import com.top_logic.layout.react.control.IReactControl;
 import com.top_logic.layout.react.control.layout.ReactSideRailControl;
 import com.top_logic.layout.react.control.layout.ReactSideRailControl.Section;
 import com.top_logic.layout.react.control.layout.ReactSideRailControl.Side;
+import com.top_logic.layout.react.dirty.ChannelVetoException;
 import com.top_logic.layout.view.ChildGroup;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
@@ -537,7 +539,7 @@ public class SideRailElement implements UIElement {
 			}
 			for (ChannelRef dismissRef : entry._config().getDismissOn()) {
 				ViewChannel dismiss = context.resolveChannel(dismissRef);
-				ViewChannel.ChannelListener listener = (sender, oldValue, newValue) -> rail.dismissDrawer();
+				ViewChannel.ChannelListener listener = (sender, oldValue, newValue) -> change(context, rail::dismissDrawer);
 				rail.addCleanupAction(dismiss.addListener(listener)::dispose);
 			}
 			if (visible != null && entry._config().getReveal()) {
@@ -546,7 +548,7 @@ public class SideRailElement implements UIElement {
 				// Decided when all channels have their new values: the access check may read others than
 				// the condition.
 				Registration reveal = ChannelCondition.observe(List.of(visible),
-					() -> ChannelNotificationScope.current().afterNotification(() -> {
+					() -> change(context, () -> {
 						if (rail.isDisposed() || hiding.isHidden() || (withholding != null && withholding.isHidden())) {
 							return;
 						}
@@ -607,6 +609,24 @@ public class SideRailElement implements UIElement {
 			badgeChannel.set(Integer.valueOf(rail.getUnseen()));
 		}
 		return rail;
+	}
+
+	/**
+	 * Changes the rail once the channel being written has told all of its listeners.
+	 *
+	 * <p>
+	 * The write of the channel is done, so a change of the rail that asks about unsaved input asks on
+	 * its own, instead of being the failure of the write.
+	 * </p>
+	 */
+	private static void change(ViewContext context, Runnable change) {
+		ChannelNotificationScope.current().afterNotification(() -> {
+			try {
+				change.run();
+			} catch (ChannelVetoException ex) {
+				DirtyConfirmDialogControl.openDialog(context, ex);
+			}
+		});
 	}
 
 	private static ViewChannel resolve(ViewContext context, ChannelRef ref) {

@@ -64,6 +64,29 @@ public interface DialogManager {
 	}
 
 	/**
+	 * Opens a dialog asking the user whether an action is to be performed after all, in place of the
+	 * former question the user has not answered yet.
+	 *
+	 * <p>
+	 * One gesture of the user may consist of several actions - a double click selects before it opens
+	 * -, and actions may arrive before the question about an earlier one is displayed. The user is
+	 * asked about the last one only: the former question is closed with
+	 * {@link DialogResult#cancelled()}. A question covered by another dialog stays, as answering it
+	 * is still possible once that dialog is closed.
+	 * </p>
+	 *
+	 * @param child
+	 *        The question to display inside the dialog overlay. A click on the backdrop does not
+	 *        answer it.
+	 * @param handler
+	 *        Called when the dialog is closed with a result.
+	 * @return A handle that can be used to close this specific dialog.
+	 */
+	default DialogHandle openQuestion(ReactControl child, DialogResultHandler<Void> handler) {
+		return openDialog(false, child, handler);
+	}
+
+	/**
 	 * The handlers of the unsaved changes in all open dialogs.
 	 *
 	 * @return The dirty handlers reported to the {@link DirtyChannel}s the open dialogs were

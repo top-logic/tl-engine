@@ -42,6 +42,9 @@ public class ReactDialogManagerControl extends ReactControl implements DialogMan
 
 	private final List<DialogEntry> _stack = new ArrayList<>();
 
+	/** The dialog opened by the last {@link #openQuestion(ReactControl, DialogResultHandler)}. */
+	private DialogHandle _question;
+
 	/**
 	 * Creates a dialog manager control.
 	 *
@@ -89,6 +92,17 @@ public class ReactDialogManagerControl extends ReactControl implements DialogMan
 		}
 
 		return entry;
+	}
+
+	@Override
+	public DialogHandle openQuestion(ReactControl child, DialogResultHandler<Void> handler) {
+		DialogHandle former = _question;
+		if (former != null && !_stack.isEmpty() && _stack.get(_stack.size() - 1) == former) {
+			former.close(DialogResult.cancelled());
+		}
+		DialogHandle result = openDialog(false, child, handler);
+		_question = result;
+		return result;
 	}
 
 	@Override

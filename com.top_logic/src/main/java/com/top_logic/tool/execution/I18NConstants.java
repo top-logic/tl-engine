@@ -60,6 +60,11 @@ public class I18NConstants extends I18NConstantsBase {
 
 	public static ResKey ERROR_TRANSIENT_OBJECT;
 
+	/**
+	 * @en Whether the object can be deleted could not be determined because of an internal error.
+	 */
+	public static ResKey ERROR_DELETE_CHECK_FAILED;
+
 	public static ResKey ERROR_LICENSE_INVALID;
 
 	public static ResKey ERROR_NO_SELECTION;

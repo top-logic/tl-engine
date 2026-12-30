@@ -55,6 +55,7 @@
 						</label>
 						<executability>
 							<null-input-disabled/>
+							<delete-veto-disabled/>
 						</executability>
 						<confirm expr="#('Delete role {0}?'@en, 'Rolle {0} löschen?'@de).fill($selectedRole.get(`tl.accounts:Role#name`))"/>
 						<with-transaction>

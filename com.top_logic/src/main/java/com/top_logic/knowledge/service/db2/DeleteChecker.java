@@ -14,7 +14,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Optional;
-import java.util.function.Consumer;
+import java.util.function.Function;
 
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
@@ -32,8 +32,15 @@ import com.top_logic.util.error.TopLogicException;
  * Algorithm for applying annotated {@link DeleteConstraint}s to potentially large sets of objects
  * to be deleted.
  * 
+ * <p>
+ * An object must not be deleted, if it {@link TLObject#tDeleteVeto() vetoes} its deletion, or if one
+ * of the {@link TLDeleteConstraints} annotated to its type or - unless
+ * {@link TLDeleteConstraints#getOverride() overridden} - to a generalization of its type does.
+ * </p>
+ *
  * @see DeleteChecker#DeleteChecker(Iterable)
  * @see #checkAll()
+ * @see #findVeto()
  *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
@@ -44,7 +51,7 @@ public class DeleteChecker {
 
 	private final Map<TLStructuredType, List<DeleteConstraint>> _localConstraints = new HashMap<>();
 
-	private final Map<TLStructuredType, Consumer<TLObject>> _checks = new HashMap<>();
+	private final Map<TLStructuredType, Function<TLObject, Optional<ResKey>>> _checks = new HashMap<>();
 
 	/**
 	 * Creates a {@link DeleteChecker} that is able to check all given objects.
@@ -52,6 +59,7 @@ public class DeleteChecker {
 	 * @param deletions
 	 *        All objects to analyze.
 	 * @see #checkAll()
+	 * @see #findVeto()
 	 */
 	public DeleteChecker(Iterable<? extends TLObject> deletions) {
 		_deletions = deletions;
@@ -114,23 +122,42 @@ public class DeleteChecker {
 
 	/**
 	 * Invokes the check for all objects passed to the constructor.
+	 *
+	 * @throws TopLogicException
+	 *         If one of the objects must not be deleted, see {@link #findVeto()}.
 	 */
 	public void checkAll() {
-		for (TLObject deleted : _deletions) {
-			check(deleted);
+		Optional<ResKey> veto = findVeto();
+		if (veto.isPresent()) {
+			throw new TopLogicException(veto.get());
 		}
 	}
 
-	private void check(TLObject obj) {
+	/**
+	 * Searches the objects passed to the constructor for one that must not be deleted.
+	 *
+	 * @return The reason why the first such object must not be deleted, {@link Optional#empty()} if
+	 *         all of them can be deleted.
+	 */
+	public Optional<ResKey> findVeto() {
+		for (TLObject deleted : _deletions) {
+			Optional<ResKey> veto = veto(deleted);
+			if (veto.isPresent()) {
+				return veto;
+			}
+		}
+		return Optional.empty();
+	}
+
+	private Optional<ResKey> veto(TLObject obj) {
 		TLStructuredType type = obj.tType();
 		if (type == null || !type.tValid()) {
 			// In the process of setting up the system, table types have not yet been created,
 			// therefore, they cannot be returned from legacy objects. If an object is being
 			// deleted together with it's type, the type also can no longer be accessed.
-			return;
+			return Optional.empty();
 		}
-		Consumer<TLObject> check = _checks.get(type);
-		check.accept(obj);
+		return _checks.get(type).apply(obj);
 	}
 
 	private void createChecks() {
@@ -141,20 +168,19 @@ public class DeleteChecker {
 		}
 	}
 
-	private Consumer<TLObject> toCheck(List<DeleteConstraint> constraints) {
-		return (obj) -> {
-			{
-				Optional<ResKey> veto = obj.tDeleteVeto();
-				if (veto.isPresent()) {
-					throw new TopLogicException(veto.get());
-				}
+	private Function<TLObject, Optional<ResKey>> toCheck(List<DeleteConstraint> constraints) {
+		return obj -> {
+			Optional<ResKey> objectVeto = obj.tDeleteVeto();
+			if (objectVeto.isPresent()) {
+				return objectVeto;
 			}
 			for (DeleteConstraint constraint : constraints) {
 				Optional<ResKey> veto = constraint.getDeleteVeto(obj);
 				if (veto.isPresent()) {
-					throw new TopLogicException(veto.get());
+					return veto;
 				}
 			}
+			return Optional.empty();
 		};
 	}
 

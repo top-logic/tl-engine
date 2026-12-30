@@ -23,6 +23,7 @@
 							<de>Allgemein</de>
 						</label>
 						<field attribute="name"/>
+						<field attribute="deletionProtected"/>
 						<field attribute="sizedString"/>
 						<field attribute="rangedInt"/>
 					</tab>

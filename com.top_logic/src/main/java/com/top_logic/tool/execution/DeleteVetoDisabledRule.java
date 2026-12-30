@@ -5,15 +5,25 @@
  */
 package com.top_logic.tool.execution;
 
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+import com.top_logic.basic.Logger;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.knowledge.service.db2.DeleteChecker;
+import com.top_logic.model.TLFormObjectBase;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.annotate.persistency.TLDeleteConstraints;
 import com.top_logic.tool.execution.service.ApprovalContext;
 
 /**
- * {@link ExecutabilityCheck} checking for {@link TLObject#tDeleteVeto()}.
+ * {@link ExecutabilityCheck} disabling a command whose model must not be deleted.
+ *
+ * @see #deletability(Object)
  *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
@@ -30,13 +40,57 @@ public final class DeleteVetoDisabledRule implements ExecutabilityCheck {
 
 	@Override
 	public ExecutableState isExecutable(ApprovalContext context, Object model, Map<String, Object> someValues) {
-		if (model instanceof TLObject) {
-			Optional<ResKey> veto = ((TLObject) model).tDeleteVeto();
-			if (veto.isPresent()) {
-				return ExecutableState.createDisabledState(veto.get());
+		return deletability(model);
+	}
+
+	/**
+	 * Whether the given object, or each object of the given collection, can be deleted.
+	 *
+	 * <p>
+	 * An object cannot be deleted, if it {@link TLObject#tDeleteVeto() vetoes} its deletion, or if one
+	 * of the {@link TLDeleteConstraints} annotated to its type does. This is what a commit deleting
+	 * the object checks for the object itself. The constraints of the parts deleted with it are not
+	 * considered.
+	 * </p>
+	 *
+	 * <p>
+	 * If the check itself fails, the problem is logged and deleting is reported as not possible.
+	 * </p>
+	 *
+	 * @param model
+	 *        The object or the collection of objects to delete. The object edited in a form stands for
+	 *        the stored one. A value that is no object, and an object already deleted, is nothing to
+	 *        check.
+	 * @return {@link ExecutableState#EXECUTABLE}, or a disabled state giving the reason of the first
+	 *         object that cannot be deleted.
+	 */
+	public static ExecutableState deletability(Object model) {
+		List<TLObject> objects = objects(model);
+		if (objects.isEmpty()) {
+			return ExecutableState.EXECUTABLE;
+		}
+		Optional<ResKey> veto;
+		try {
+			veto = new DeleteChecker(objects).findVeto();
+		} catch (RuntimeException ex) {
+			Logger.error("Checking whether an object can be deleted failed.", ex, DeleteVetoDisabledRule.class);
+			return ExecutableState.createDisabledState(I18NConstants.ERROR_DELETE_CHECK_FAILED);
+		}
+		return veto.map(ExecutableState::createDisabledState).orElse(ExecutableState.EXECUTABLE);
+	}
+
+	private static List<TLObject> objects(Object model) {
+		Collection<?> elements = model instanceof Collection<?> collection ? collection : Collections.singletonList(model);
+		List<TLObject> result = new ArrayList<>();
+		for (Object element : elements) {
+			if (element instanceof TLObject object) {
+				TLObject edited = TLFormObjectBase.editedObject(object);
+				if (edited.tValid()) {
+					result.add(edited);
+				}
 			}
 		}
-		return ExecutableState.EXECUTABLE;
+		return result;
 	}
 
 }

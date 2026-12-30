@@ -636,6 +636,7 @@
 						</access>
 						<executability>
 							<visible-if expr="$ticket != null"/>
+							<delete-veto-disabled/>
 						</executability>
 						<confirm expr="#('Delete ticket {0}?'@en, 'Ticket {0} löschen?'@de).fill($ticket.get(`demo.tickets:Ticket#name`))"/>
 						<with-transaction>

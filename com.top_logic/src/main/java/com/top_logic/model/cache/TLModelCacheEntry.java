@@ -149,6 +149,9 @@ public class TLModelCacheEntry extends TLModelOperations implements AbstractTLMo
 	private final ConcurrentMap<TLStructuredType, ConcurrentMap<TLStructuredTypePart, PartAccess>> _partAccess =
 		new ConcurrentHashMap<>();
 
+	/** @see #getModelState() */
+	private volatile Object _modelState = new Object();
+
 	/** Cached for performance. */
 	private final TLModel _appModel = ModelService.getApplicationModel();
 
@@ -182,6 +185,8 @@ public class TLModelCacheEntry extends TLModelOperations implements AbstractTLMo
 	 * Initializes this {@link TLModelCacheEntry} from the given one.
 	 */
 	protected void initFrom(TLModelCacheEntry otherEntry) {
+		_modelState = otherEntry._modelState;
+
 		/* Just reusing the Map values of the other entry without copying them, too, is correct, as
 		 * they are immutable and can therefore be safely shared. */
 		_superClasses.putAll(otherEntry._superClasses);
@@ -207,6 +212,11 @@ public class TLModelCacheEntry extends TLModelOperations implements AbstractTLMo
 		TLModelCacheEntry copy = new TLModelCacheEntry(_knowledgeBase);
 		copy.initFrom(this);
 		return copy;
+	}
+
+	@Override
+	public Object getModelState() {
+		return _modelState;
 	}
 
 	@Override
@@ -591,6 +601,7 @@ public class TLModelCacheEntry extends TLModelOperations implements AbstractTLMo
 
 	@Override
 	public void clear() {
+		_modelState = new Object();
 		_superClasses.clear();
 		_subClasses.clear();
 		_potentialTables.clear();

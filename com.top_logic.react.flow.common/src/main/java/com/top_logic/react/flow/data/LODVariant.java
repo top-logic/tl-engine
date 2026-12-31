@@ -15,6 +15,9 @@ public interface LODVariant extends com.top_logic.react.flow.data.Widget, com.to
 	/** Identifier for the {@link com.top_logic.react.flow.data.LODVariant} type in JSON format. */
 	String LODVARIANT__TYPE = "LODVariant";
 
+	/** @see #getOwner() */
+	String OWNER__PROP = "owner";
+
 	/** @see #getContent() */
 	String CONTENT__PROP = "content";
 
@@ -26,6 +29,16 @@ public interface LODVariant extends com.top_logic.react.flow.data.Widget, com.to
 
 	/** @see #getMinHeight() */
 	String MIN_HEIGHT__PROP = "minHeight";
+
+	/**
+	 * The box choosing between its variants.
+	 */
+	com.top_logic.react.flow.data.LOD getOwner();
+
+	/**
+	 * Checks, whether {@link #getOwner()} has a value.
+	 */
+	boolean hasOwner();
 
 	/**
 	 * The content rendered when this variant is selected.

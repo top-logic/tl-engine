@@ -341,7 +341,23 @@ public class DisplayAnnotations {
 	 */
 	public static String getFormatPattern(AnnotationLookup modelPart)
 			throws ConfigurationException {
-		Format formatAnnotation = getFormatAnnotation(modelPart);
+		return toFormatPattern(getFormatAnnotation(modelPart));
+	}
+
+	/**
+	 * The pattern of the given {@link Format}.
+	 * 
+	 * @param formatAnnotation
+	 *        The format configuration, or <code>null</code>.
+	 * 
+	 * @return <code>null</code> if there is no format, or the format does not base on a pattern.
+	 * 
+	 * @throws ConfigurationException
+	 *         iff the configured format is invalid.
+	 * 
+	 * @see #getFormatPattern(AnnotationLookup)
+	 */
+	public static String toFormatPattern(Format formatAnnotation) throws ConfigurationException {
 		if (formatAnnotation == null) {
 			return null;
 		}

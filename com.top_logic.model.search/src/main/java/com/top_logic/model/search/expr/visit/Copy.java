@@ -109,8 +109,8 @@ public class Copy extends DescendingVisitor<SearchExpression, Void> {
 	@Override
 	protected SearchExpression composeSource(KBQuery expr, Void arg, List<SearchExpression> filtersResult,
 			SearchExpression unrestrictedResult) {
-		return query(expr.getClassType(), expr.getQuery(), expr.getDynamicFilters(), filtersResult,
-			(KBQuery) unrestrictedResult, expr.usesSecurity());
+		return query(expr.getInstances(), expr.getQuery(), expr.getConditions(), expr.getDynamicFilters(),
+			filtersResult, (KBQuery) unrestrictedResult, expr.usesSecurity());
 	}
 
 	@Override

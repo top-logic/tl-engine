@@ -839,6 +839,61 @@ public interface ModelAccessRights {
 	Set<TLClass> getAccessibleTypes(Person person, BoundCommandGroup commandGroup);
 
 	/**
+	 * On which stored objects of the given type the given person may perform the given operation,
+	 * without looking at the single objects.
+	 *
+	 * <p>
+	 * The answer {@link AccessScope#ALL} means that {@link #isAllowed(Person, TLObject, BoundCommandGroup)}
+	 * allows the operation on every object the question is about, {@link AccessScope#NONE} that it denies
+	 * the operation on each of them. In doubt, the answer is {@link AccessScope#DIFFERS}.
+	 * </p>
+	 *
+	 * <p>
+	 * The question is about the committed current objects of exactly the given type on which the
+	 * references of the given context lead to the given targets. A specialization of the type is asked
+	 * for separately, since its rights may be different. The answer is given for the committed state, it
+	 * does not hold for a transaction with uncommitted changes.
+	 * </p>
+	 *
+	 * <p>
+	 * The answer may change with every commit and with the configuration of the roles. It must not be
+	 * kept longer than for the evaluation it was requested for.
+	 * </p>
+	 *
+	 * @param person
+	 *        The person to check.
+	 * @param type
+	 *        The concrete type of the objects.
+	 * @param commandGroup
+	 *        The operation to check.
+	 * @param context
+	 *        The references leading to a known target on all objects the question is about.
+	 */
+	default AccessScope getAccessScope(Person person, TLClass type, BoundCommandGroup commandGroup,
+			ReferenceContext context) {
+		return AccessScope.DIFFERS;
+	}
+
+	/**
+	 * On which stored objects of the given type the given person may perform the given operation on the
+	 * given attribute, without looking at the single objects.
+	 *
+	 * <p>
+	 * The answer corresponds to
+	 * {@link #isAllowed(Person, TLObject, TLStructuredTypePart, BoundCommandGroup)} in the same way as
+	 * {@link #getAccessScope(Person, TLClass, BoundCommandGroup, ReferenceContext)} corresponds to
+	 * {@link #isAllowed(Person, TLObject, BoundCommandGroup)}.
+	 * </p>
+	 *
+	 * @param attribute
+	 *        The attribute, as defined or overridden in the type or one of its generalizations.
+	 */
+	default AccessScope getAccessScope(Person person, TLClass type, TLStructuredTypePart attribute,
+			BoundCommandGroup commandGroup, ReferenceContext context) {
+		return AccessScope.DIFFERS;
+	}
+
+	/**
 	 * Determines the single {@link ModelAccessRights} instance.
 	 *
 	 * <p>

@@ -17,6 +17,7 @@ import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import com.top_logic.base.services.simpleajax.HTMLFragment;
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
@@ -27,11 +28,14 @@ import com.top_logic.basic.config.annotation.defaults.BooleanDefault;
 import com.top_logic.basic.config.annotation.defaults.NullDefault;
 import com.top_logic.basic.config.constraint.annotation.Constraint;
 import com.top_logic.basic.config.constraint.impl.NonNegative;
+import com.top_logic.basic.exception.I18NException;
+import com.top_logic.basic.html.SafeHTML;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.xml.TagUtil;
 import com.top_logic.layout.form.model.utility.MaskedValues;
 import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.layout.react.controlprovider.ReactControlProvider;
+import com.top_logic.layout.view.HtmlValues;
 import com.top_logic.layout.view.I18NConstants;
 import com.top_logic.layout.view.channel.ChannelCondition;
 import com.top_logic.layout.view.channel.ChannelInputs;
@@ -530,6 +534,11 @@ public abstract class AbstractColumnDeclaration implements ColumnDeclaration {
 		 * </p>
 		 *
 		 * <p>
+		 * The display is also given a value that is not of the type of the column. The rest of the
+		 * column treats such a value as empty, and a warning in the log names the column.
+		 * </p>
+		 *
+		 * <p>
 		 * Example showing a device by its icon and a label of its own, computed with
 		 * {@link com.top_logic.layout.view.element.ResourceDisplayByExpression}:
 		 * </p>
@@ -642,6 +651,9 @@ public abstract class AbstractColumnDeclaration implements ColumnDeclaration {
 	/** The display annotations the declaration states, {@code null} where it states none. */
 	private final AnnotationLookup _annotations;
 
+	/** Reports the values not fitting their type, {@code null} for a column no configuration declares. */
+	private final ValueMismatches _mismatches;
+
 	/**
 	 * Creates an {@link AbstractColumnDeclaration} from configuration.
 	 *
@@ -681,6 +693,7 @@ public abstract class AbstractColumnDeclaration implements ColumnDeclaration {
 		_sortable = config.getSortable();
 		_export = ColumnExport.of(context, config);
 		_annotations = config.getAnnotations().isEmpty() ? null : config;
+		_mismatches = ValueMismatches.of(config);
 
 		if (!_sortable && (_sort != null || _comparator != null)) {
 			context.error("A column that is not '" + Config.SORTABLE + "' has neither a '" + Config.SORT
@@ -755,6 +768,7 @@ public abstract class AbstractColumnDeclaration implements ColumnDeclaration {
 		_sortable = true;
 		_export = ColumnExport.DEFAULT;
 		_annotations = null;
+		_mismatches = null;
 	}
 
 	/**
@@ -834,7 +848,7 @@ public abstract class AbstractColumnDeclaration implements ColumnDeclaration {
 			_hiddenByDefault, _export, tooltip(_tooltip, values),
 			AnnotationCssClassProvider.join(attributeClass(annotatedType), cellClass(_cellClass, values)),
 			cellRole(_cellRole, values), _display, _sortable, _align, exists(_existsIf, _existsInputs, scope),
-			cellExists, header(scope), ChannelCondition.ALWAYS, _emptyGroupLabel);
+			cellExists, header(scope), ChannelCondition.ALWAYS, _emptyGroupLabel, _mismatches);
 	}
 
 	/**
@@ -1094,8 +1108,23 @@ public abstract class AbstractColumnDeclaration implements ColumnDeclaration {
 	 * The tooltip a script computed, written as HTML: the {@link #tooltipText(Object) text} of the
 	 * result with a line break for each line break of the text, {@code null} for an empty or no
 	 * text.
+	 *
+	 * <p>
+	 * Markup in a text is shown as text. Only an {@link HTMLFragment} - what an HTML literal
+	 * <code>{{{ … }}}</code> evaluates to - is HTML, which the application's safety check
+	 * ({@link SafeHTML}) must accept. The tooltip is the message of the check otherwise.
+	 * </p>
 	 */
 	public static String tooltipHtml(Object result) {
+		if (result instanceof HTMLFragment fragment) {
+			String html = HtmlValues.toHtml(fragment);
+			try {
+				SafeHTML.getInstance().check(html);
+			} catch (I18NException ex) {
+				return tooltipHtml(ex.getErrorKey());
+			}
+			return StringServices.nonEmpty(html);
+		}
 		String text = tooltipText(result);
 		return text == null || text.isEmpty() ? null : HTMLUtil.encodeBRforNewLine(TagUtil.encodeXML(text));
 	}

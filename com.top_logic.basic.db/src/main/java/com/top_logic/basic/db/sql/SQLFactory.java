@@ -716,6 +716,24 @@ public class SQLFactory {
 	}
 
 	/**
+	 * Computes the sum of the given expression in the whole result.
+	 *
+	 * @see SQLFun#sum
+	 */
+	public static SQLExpression sum(SQLExpression expr) {
+		return function(SQLFun.sum, expr);
+	}
+
+	/**
+	 * Computes the average of the given expression in the whole result.
+	 *
+	 * @see SQLFun#avg
+	 */
+	public static SQLExpression avg(SQLExpression expr) {
+		return function(SQLFun.avg, expr);
+	}
+
+	/**
 	 * Counts the rows of the whole result in which the given expression is not <code>null</code>.
 	 * 
 	 * @see SQLFun#count
@@ -1161,7 +1179,24 @@ public class SQLFactory {
 	 *         Hint for the collation to use for sorting.
 	 */
 	public static SQLOrder order(boolean descending, CollationHint collationHint, SQLExpression expr) {
-		return new SQLOrder(descending, collationHint, expr);
+		return order(descending, NullOrder.UNSPECIFIED, collationHint, expr);
+	}
+
+	/**
+	 * Creates a {@link SQLOrder} by the given expression.
+	 *
+	 * @param descending
+	 *        See {@link SQLOrder#isDescending()}.
+	 * @param nullOrder
+	 *        See {@link SQLOrder#getNullOrder()}.
+	 * @param collationHint
+	 *        See {@link SQLOrder#getCollationHint()}.
+	 * @param expr
+	 *        See {@link SQLOrder#getExpr()}.
+	 */
+	public static SQLOrder order(boolean descending, NullOrder nullOrder, CollationHint collationHint,
+			SQLExpression expr) {
+		return new SQLOrder(descending, nullOrder, collationHint, expr);
 	}
 	
 	/**

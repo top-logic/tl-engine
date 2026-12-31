@@ -65,6 +65,7 @@ import com.top_logic.layout.view.ViewLoader;
 import com.top_logic.layout.view.ViewUnitControl;
 import com.top_logic.layout.view.channel.ChannelRef;
 import com.top_logic.layout.view.channel.ViewChannel;
+import com.top_logic.layout.view.command.CommandCliqueService;
 import com.top_logic.layout.view.element.ReactAdaptiveDetailControl;
 import com.top_logic.model.listen.ModelScope;
 import com.top_logic.model.search.expr.ReadDenied;
@@ -99,7 +100,13 @@ public class TestViewUnitControl extends BasicTestCase {
 	/** A master-detail element whose detail fails while it is built. */
 	private static final String ADAPTIVE_VIEW = "unit-adaptive.view.xml";
 
-	/** The selection channel of {@link #ADAPTIVE_VIEW}. */
+	/** A master-detail element whose sides reference {@link #MINIMIZABLE_VIEW}. */
+	private static final String ADAPTIVE_REF_VIEW = "unit-adaptive-ref.view.xml";
+
+	/** A view showing a panel declared as minimizable. */
+	private static final String MINIMIZABLE_VIEW = "unit-minimizable.view.xml";
+
+	/** The selection channel of {@link #ADAPTIVE_VIEW} and {@link #ADAPTIVE_REF_VIEW}. */
 	private static final String SELECTED = "selected";
 
 	/** Name of the probe embedded directly in the outer views. */
@@ -176,6 +183,12 @@ public class TestViewUnitControl extends BasicTestCase {
 			+ "<selector><test-unit-probe name='" + SIBLING + "'/></selector>"
 			+ "<detail><test-unit-probe name='" + BROKEN + "'/></detail>"
 			+ "</adaptive-detail></view>");
+		write(views, ADAPTIVE_REF_VIEW, "<view><channels><channel name='" + SELECTED + "'/></channels>"
+			+ "<adaptive-detail selection='" + SELECTED + "'>"
+			+ "<selector><view-ref view='" + MINIMIZABLE_VIEW + "'/></selector>"
+			+ "<detail><view-ref view='" + MINIMIZABLE_VIEW + "'/></detail>"
+			+ "</adaptive-detail></view>");
+		write(views, MINIMIZABLE_VIEW, "<view><panel minimizable='true' title='Panel'/></view>");
 		_fileManagerBefore = FileManager.getInstanceOrNull();
 		FileManager.setInstance(new DefaultFileManager(_webapp));
 
@@ -496,11 +509,106 @@ public class TestViewUnitControl extends BasicTestCase {
 		assertFalse("The pane comes back with the panel.", paneHidden(split, 0));
 	}
 
+	/**
+	 * Tests that a panel included with a view reference learns that it is shown alone, also after the
+	 * unit was built anew, and offers to minimize it again when it is not alone any longer.
+	 */
+	public void testContentShownAlone() {
+		ViewContext context = new DefaultViewContext(new PageContext(_sseQueue), "unit-alone");
+		List<ReactPanelControl> built = new ArrayList<>();
+		ViewUnitControl inner = new ViewUnitControl(context, ctx -> {
+			ReactPanelControl panel = new ReactPanelControl(ctx, "Panel",
+				new ReactTextControl(ctx, "content"), null, null, true, false, false);
+			built.add(panel);
+			return panel;
+		});
+		ViewUnitControl unit = new ViewUnitControl(context, ctx -> inner);
+		_root = unit;
+		assertEquals(Boolean.TRUE, offersMinimize(built.get(0)));
+
+		unit.setShownAlone(true);
+		assertEquals(Boolean.FALSE, offersMinimize(built.get(0)));
+
+		inner.rebuild();
+		assertEquals(2, built.size());
+		assertEquals(Boolean.FALSE, offersMinimize(built.get(1)));
+
+		unit.setShownAlone(false);
+		assertEquals(Boolean.TRUE, offersMinimize(built.get(1)));
+		inner.rebuild();
+		assertEquals(Boolean.TRUE, offersMinimize(built.get(2)));
+	}
+
+	/**
+	 * Tests that the referenced list and detail of a master-detail element offer to minimize them only
+	 * while they stand side by side, also when their view is built anew.
+	 */
+	public void testReferencedSidesShownAlone() {
+		inDisplayClass(DisplayClass.COMPACT, () -> {
+			_root = build(ADAPTIVE_REF_VIEW);
+			render();
+			ReactAdaptiveDetailControl adaptive = find(_root, ReactAdaptiveDetailControl.class);
+			assertEquals(Boolean.FALSE, offersMinimize(find(adaptive.visibleChildren().get(0), ReactPanelControl.class)));
+
+			_viewContext.resolveChannel(new ChannelRef(SELECTED)).set("item");
+			ViewUnitControl detail = find(adaptive.visibleChildren().get(0), ViewUnitControl.class);
+			assertEquals(Boolean.FALSE, offersMinimize(find(detail, ReactPanelControl.class)));
+			detail.rebuild();
+			assertEquals(Boolean.FALSE, offersMinimize(find(detail, ReactPanelControl.class)));
+
+			DisplayClassModel.forCurrentSubSession().setDisplayClass(DisplayClass.REGULAR);
+			assertEquals(Boolean.TRUE, offersMinimize(find(detail, ReactPanelControl.class)));
+			detail.rebuild();
+			assertEquals(Boolean.TRUE, offersMinimize(find(detail, ReactPanelControl.class)));
+		});
+	}
+
+	/**
+	 * Tests that the pane of a minimized panel opens when building the unit anew fails: the placeholder
+	 * could not be opened again.
+	 */
+	public void testPlaceholderOpensThePane() {
+		ViewContext context = new DefaultViewContext(new PageContext(_sseQueue), "unit-placeholder");
+		boolean[] fails = { false };
+		ViewUnitControl unit = new ViewUnitControl(context, ctx -> {
+			if (fails[0]) {
+				throw new IllegalStateException(FAILURE_MESSAGE);
+			}
+			return new ReactPanelControl(ctx, "Panel",
+				new ReactTextControl(ctx, "content"), null, null, true, false, false);
+		});
+		ReactSplitPanelControl split = new ReactSplitPanelControl(context, Orientation.VERTICAL, true);
+		split.addChild(unit, ChildConstraint.percent(50));
+		split.addChild(new ReactTextControl(context, SIBLING), ChildConstraint.percent(50));
+		_root = split;
+		find(unit, ReactPanelControl.class).executeCommand(ReactPanelControl.TOGGLE_MINIMIZE_COMMAND, Map.of());
+		assertEquals(Boolean.TRUE, pane(split, 0).get("collapsed"));
+
+		unit.rebuild();
+		assertEquals("The same panel stays minimized.", Boolean.TRUE, pane(split, 0).get("collapsed"));
+
+		fails[0] = true;
+		unit.rebuild();
+		assertNotNull(find(unit, ReactAlertControl.class));
+		assertFalse(Boolean.TRUE.equals(pane(split, 0).get("collapsed")));
+	}
+
+	private static Object offersMinimize(ReactPanelControl panel) {
+		try {
+			return ((Map<?, ?>) JSON.fromString(panel.stateAsJSON())).get("showMinimize");
+		} catch (JSON.ParseException ex) {
+			throw new AssertionError("The state of the panel is not JSON.", ex);
+		}
+	}
+
 	private static boolean paneHidden(ReactSplitPanelControl split, int index) {
+		return Boolean.TRUE.equals(pane(split, index).get("hidden"));
+	}
+
+	private static Map<?, ?> pane(ReactSplitPanelControl split, int index) {
 		try {
 			Map<?, ?> state = (Map<?, ?>) JSON.fromString(split.stateAsJSON());
-			Map<?, ?> pane = (Map<?, ?>) ((List<?>) state.get("children")).get(index);
-			return Boolean.TRUE.equals(pane.get("hidden"));
+			return (Map<?, ?>) ((List<?>) state.get("children")).get(index);
 		} catch (JSON.ParseException ex) {
 			throw new AssertionError("The state of the split panel is not JSON.", ex);
 		}
@@ -651,6 +759,7 @@ public class TestViewUnitControl extends BasicTestCase {
 	 */
 	public static Test suite() {
 		return TLTestSetup.createTLTestSetup(ServiceTestSetup.createSetup(TestViewUnitControl.class,
-			TypeIndex.Module.INSTANCE, ThemeFactory.Module.INSTANCE, ResourcesModule.Module.INSTANCE));
+			TypeIndex.Module.INSTANCE, ThemeFactory.Module.INSTANCE, ResourcesModule.Module.INSTANCE,
+			CommandCliqueService.Module.INSTANCE));
 	}
 }

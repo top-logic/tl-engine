@@ -28,7 +28,7 @@ import com.top_logic.layout.react.control.ReactControl;
  * {@link InsetSize}</li>
  * </ul>
  */
-public class ReactInsetControl extends ReactControl {
+public class ReactInsetControl extends ReactControl implements CollapsibleChild {
 
 	private static final String REACT_MODULE = "TLInset";
 
@@ -65,6 +65,8 @@ public class ReactInsetControl extends ReactControl {
 
 	private final ReactControl _child;
 
+	private final CollapseForwarder _collapse = new CollapseForwarder();
+
 	/**
 	 * Creates a new {@link ReactInsetControl}.
 	 *
@@ -85,6 +87,23 @@ public class ReactInsetControl extends ReactControl {
 	 */
 	public final void setSize(InsetSize size) {
 		putState(SIZE, size.getExternalName());
+	}
+
+	/**
+	 * Hands the given container on to the content: the inset takes no room in a collapsed
+	 * place.
+	 */
+	@Override
+	public void setCollapseContainer(CollapseContainer container) {
+		_collapse.setCollapseContainer(container, _child);
+	}
+
+	/**
+	 * Hands the information on to the content, the only one shown in the place of this control.
+	 */
+	@Override
+	public void setShownAlone(boolean shownAlone) {
+		_collapse.setShownAlone(shownAlone, _child);
 	}
 
 	/**

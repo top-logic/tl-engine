@@ -33,6 +33,7 @@ Vom Server über `useTLState()`, gemeinsam aus `ReactFormFieldControl`:
 | `submitOnEnter` | boolean, optional | Enter im Feld sendet `submit`. |
 | `commitOnBlur` | boolean, optional | Verlässt der Fokus das Feld, sendet es `commit`. |
 | `sendValueOnBlur` | boolean, optional | Der getippte Wert wird bis zum Verlassen des Feldes oder bis Enter im einzeiligen Feld zurückgehalten, statt schon beim Tippen gesendet zu werden. |
+| `sendWhileTyping` | boolean, optional | Mit `sendValueOnBlur: true`: Nach jeder Tipppause von `debounceMs` meldet das Feld zusätzlich den bisher getippten Text. Der Text im Feld bleibt, wie er getippt wurde. |
 
 Zusätze je Control:
 
@@ -51,6 +52,7 @@ Zusätze je Control:
 | Auslöser | Aktion |
 |---|---|
 | Eingabe | `sendCommand('valueChanged', { value })`, entprellt um `debounceMs`; bei `sendValueOnBlur: true` erst beim Verlassen des Feldes oder mit Enter im einzeiligen Feld. |
+| Tipppause von `debounceMs` | `sendCommand('valueTyped', { value })`, wenn `sendValueOnBlur: true` und `sendWhileTyping: true`. |
 | Verlassen des Feldes (Blur) | `sendCommand('commit')`, wenn `commitOnBlur: true`. |
 | Enter | `sendCommand('submit')`, wenn `submitOnEnter: true`. |
 

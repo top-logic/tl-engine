@@ -431,7 +431,8 @@ public class EmbeddedColumns implements ColumnDeclaration {
 			embeddedExistence(setup.cellExists(), navigation),
 			setup.header(),
 			setup.released(),
-			setup.emptyGroupLabel());
+			setup.emptyGroupLabel(),
+			setup.mismatches());
 	}
 
 	/**

@@ -15,6 +15,8 @@ import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactCommandHandler;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.button.CommandModel;
+import com.top_logic.layout.react.control.layout.CollapseForwarder;
+import com.top_logic.layout.react.control.layout.CollapsibleChild;
 import com.top_logic.layout.react.control.overlay.ContextMenuContribution;
 import com.top_logic.layout.react.control.overlay.ContextMenuOpener;
 import com.top_logic.layout.react.control.overlay.ContextMenuOpener.Targeted;
@@ -50,7 +52,7 @@ import com.top_logic.layout.react.control.overlay.ReactMenuControl.MenuEntry;
  * @see com.top_logic.layout.view.element.ContextMenuElement
  * @see com.top_logic.layout.view.element.MenuElement
  */
-public class MenuRegionControl extends ReactControl {
+public class MenuRegionControl extends ReactControl implements CollapsibleChild {
 
 	private static final String REACT_MODULE = "TLMenuRegion";
 
@@ -80,6 +82,10 @@ public class MenuRegionControl extends ReactControl {
 
 	/** State key for whether the menu this region opened is open, see {@link MenuTrigger#CLICK}. */
 	private static final String MENU_OPEN = "menuOpen";
+
+	private final ReactControl _child;
+
+	private final CollapseForwarder _collapse = new CollapseForwarder();
 
 	private final List<ContextMenuContribution> _contributions;
 
@@ -124,6 +130,7 @@ public class MenuRegionControl extends ReactControl {
 			MenuTrigger trigger, Supplier<MenuEntry> header, ContextMenuChannels targetChannels,
 			boolean hideWhileEmpty) {
 		super(context, null, REACT_MODULE);
+		_child = child;
 		_header = header;
 		_targetChannels = targetChannels;
 		_contributions = List.copyOf(contributions);
@@ -161,6 +168,22 @@ public class MenuRegionControl extends ReactControl {
 			}
 		}
 		return false;
+	}
+
+	/**
+	 * Hands the given container on to the content: the region adds nothing to it.
+	 */
+	@Override
+	public void setCollapseContainer(CollapseContainer container) {
+		_collapse.setCollapseContainer(container, _child);
+	}
+
+	/**
+	 * Hands the information on to the content, the only one shown in the place of this control.
+	 */
+	@Override
+	public void setShownAlone(boolean shownAlone) {
+		_collapse.setShownAlone(shownAlone, _child);
 	}
 
 	private void updateHidden() {

@@ -1024,7 +1024,7 @@ public class AttributeOperations {
 	 *        The concrete types of objects to resolve (excluding subtypes). See
 	 *        {@link #typesByTableName(TLClass)}.
 	 */
-	private static Expression instancesFilter(MOClass tableType, Set<TLClass> types) {
+	public static Expression instancesFilter(MOClass tableType, Set<TLClass> types) {
 		if (tableType instanceof MOKnowledgeItem) {
 			InstancesQueryBuilder builder = ((MOKnowledgeItem) tableType).getInstancesQueryBuilder();
 			if (builder == null ) {

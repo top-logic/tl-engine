@@ -572,15 +572,6 @@
 	<icon name="com.top_logic.common.webfolder.ui.mail.Icons.MAIL_FORWARD_DISABLED_16"
 		expr="%com.top_logic.common.webfolder.ui.mail.Icons.MAIL_FORWARD_16%"
 	/>
-	<icon name="com.top_logic.common.webfolder.ui.similar.Icons.DOCUMENT_SIMILAR_60"
-		value="css:fa-solid fa-equals"
-	/>
-	<icon name="com.top_logic.common.webfolder.ui.similar.Icons.SIMILAR_OBJECTS"
-		expr="%com.top_logic.common.webfolder.ui.similar.Icons.DOCUMENT_SIMILAR_60%"
-	/>
-	<icon name="com.top_logic.common.webfolder.ui.similar.Icons.SIMILAR_OBJECTS_DISABLED"
-		expr="%com.top_logic.common.webfolder.ui.similar.Icons.DOCUMENT_SIMILAR_60%"
-	/>
 	<icon name="BOOKMARK_LINK"
 		value="css:fa-solid fa-bookmark"
 	/>

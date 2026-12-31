@@ -116,6 +116,9 @@ public interface NumberInputState extends com.top_logic.layout.react.state.Clear
 	com.top_logic.layout.react.state.NumberInputState setSendValueOnBlur(boolean value);
 
 	@Override
+	com.top_logic.layout.react.state.NumberInputState setSendWhileTyping(boolean value);
+
+	@Override
 	com.top_logic.layout.react.state.NumberInputState setCommitEdits(boolean value);
 
 	@Override

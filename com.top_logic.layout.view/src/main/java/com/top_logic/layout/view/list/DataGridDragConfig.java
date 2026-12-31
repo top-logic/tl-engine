@@ -20,9 +20,9 @@ import com.top_logic.layout.view.dnd.DragConfig;
  *
  * <p>
  * The {@link #getExecutability() executability} rules decide for the grid as a whole over the
- * value of the {@link #getInput() input} channel, and are followed live: while they refuse, no card
+ * values of the {@link #getInputs() inputs}, and are followed live: while they refuse, no card
  * can be dragged. The {@link #getCardExecutability() card executability} rules decide for each card
- * separately, with the card's object as their input.
+ * separately, with the card's object as the value they decide over beside the inputs.
  * </p>
  */
 public interface DataGridDragConfig extends DragConfig {
@@ -31,13 +31,13 @@ public interface DataGridDragConfig extends DragConfig {
 	String CARD_EXECUTABILITY = "card-executability";
 
 	/**
-	 * Rules deciding which cards may be dragged, each card's object being the input they decide
+	 * Rules deciding which cards may be dragged, each card's object being the value they decide
 	 * over.
 	 *
 	 * <p>
 	 * A script rule sees the card's object as the variable
 	 * {@value ElementAsConfig#DEFAULT_ELEMENT_AS}, or by the name the grid gives it with
-	 * {@value ElementAsConfig#ELEMENT_AS}.
+	 * {@value ElementAsConfig#ELEMENT_AS}, beside the {@link #getInputs() inputs}.
 	 * </p>
 	 *
 	 * <p>

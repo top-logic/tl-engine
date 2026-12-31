@@ -35,11 +35,19 @@ public class TreeConnection_Impl extends com.top_logic.react.flow.data.impl.Widg
 	private final java.util.List<com.top_logic.react.flow.data.EdgeDecoration> _decorations = new de.haumacher.msgbuf.util.ReferenceList<com.top_logic.react.flow.data.EdgeDecoration>() {
 		@Override
 		protected void beforeAdd(int index, com.top_logic.react.flow.data.EdgeDecoration element) {
+			com.top_logic.react.flow.data.impl.EdgeDecoration_Impl added = (com.top_logic.react.flow.data.impl.EdgeDecoration_Impl) element;
+			com.top_logic.react.flow.data.Widget oldContainer = added.getOwner();
+			if (oldContainer != null && oldContainer != TreeConnection_Impl.this) {
+				throw new IllegalStateException("Object may not be part of two different containers.");
+			}
 			_listener.beforeAdd(TreeConnection_Impl.this, DECORATIONS__PROP, index, element);
+			added.internalSetOwner(TreeConnection_Impl.this);
 		}
 
 		@Override
 		protected void afterRemove(int index, com.top_logic.react.flow.data.EdgeDecoration element) {
+			com.top_logic.react.flow.data.impl.EdgeDecoration_Impl removed = (com.top_logic.react.flow.data.impl.EdgeDecoration_Impl) element;
+			removed.internalSetOwner(null);
 			_listener.afterRemove(TreeConnection_Impl.this, DECORATIONS__PROP, index, element);
 		}
 

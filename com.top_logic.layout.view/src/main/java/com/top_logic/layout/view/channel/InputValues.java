@@ -5,7 +5,9 @@
  */
 package com.top_logic.layout.view.channel;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 /**
  * The current values of the {@link Inputs inputs} of a configuration, the environment a function
@@ -48,6 +50,40 @@ public interface InputValues {
 	default Object get(String name) {
 		int index = names().lastIndexOf(name);
 		return index < 0 ? null : get(index);
+	}
+
+	/**
+	 * These values followed by the given ones.
+	 *
+	 * @param names
+	 *        The names of the values to add.
+	 * @param values
+	 *        The values by name; a name without value is {@code null}.
+	 */
+	default InputValues with(List<String> names, Map<String, ?> values) {
+		if (names.isEmpty()) {
+			return this;
+		}
+		InputValues first = this;
+		int offset = first.names().size();
+		List<String> allNames = new ArrayList<>(first.names());
+		allNames.addAll(names);
+		return new InputValues() {
+			@Override
+			public List<String> names() {
+				return allNames;
+			}
+
+			@Override
+			public Object get(int index) {
+				return index < offset ? first.get(index) : values.get(allNames.get(index));
+			}
+
+			@Override
+			public String toString() {
+				return InputValues.toString(this);
+			}
+		};
 	}
 
 	/**

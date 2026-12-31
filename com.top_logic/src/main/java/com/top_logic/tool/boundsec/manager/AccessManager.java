@@ -39,6 +39,7 @@ import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.component.ComponentUtil;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.cs.TLObjectChangeSet;
+import com.top_logic.model.security.ReferenceContext;
 import com.top_logic.tool.boundsec.BoundObject;
 import com.top_logic.tool.boundsec.BoundRole;
 import com.top_logic.tool.boundsec.wrap.BoundedRole;
@@ -265,6 +266,63 @@ public class AccessManager extends ConfiguredManagedClass<AccessManager.Config> 
 	 */
 	protected boolean internalHasRoleOnAnyObject(Person person, Collection<? extends BoundRole> roles) {
 		return true;
+	}
+
+	/**
+	 * Whether the given person is known to hold one of the given roles on every object of the given
+	 * type, without looking at the single objects.
+	 * <p>
+	 * The answer <code>true</code> means that {@link #hasRole(Person, BoundObject, Collection)} answers
+	 * <code>true</code> for every object the question is about. The reverse does not hold: when it
+	 * cannot tell cheaply, this method answers <code>false</code>.
+	 * </p>
+	 * <p>
+	 * The question is about the committed current objects of exactly the given type on which the
+	 * references of the given context lead to the given targets.
+	 * </p>
+	 *
+	 * @param person
+	 *        The person to check, <code>null</code> holds no role.
+	 * @param type
+	 *        The concrete type of the objects.
+	 * @param roles
+	 *        The roles to look for. Without roles, the answer is <code>false</code>.
+	 * @param context
+	 *        The references leading to a known target on all objects the question is about.
+	 */
+	public final boolean hasRoleOnAllObjects(Person person, TLClass type, Collection<? extends BoundRole> roles,
+			ReferenceContext context) {
+		if (person == null) {
+			return false;
+		}
+		if (person.isAdmin()) {
+			return true;
+		}
+		if (CollectionUtil.isEmptyOrNull(roles)) {
+			return false;
+		}
+		return internalHasRoleOnAllObjects(person, type, roles, context);
+	}
+
+	/**
+	 * Implementation of
+	 * {@link #hasRoleOnAllObjects(Person, TLClass, Collection, ReferenceContext)} without (again)
+	 * checking for admin access and empty roles.
+	 * <p>
+	 * This implementation computes the roles of a person per object, so it answers <code>false</code>.
+	 * An implementation answering <code>true</code> must agree with
+	 * {@link #internalHasRole(Person, BoundObject, Collection)}: whoever overrides one of these methods
+	 * must check the other one.
+	 * </p>
+	 *
+	 * @param person
+	 *        The person to check, not <code>null</code>.
+	 * @param roles
+	 *        The roles to look for, not empty.
+	 */
+	protected boolean internalHasRoleOnAllObjects(Person person, TLClass type,
+			Collection<? extends BoundRole> roles, ReferenceContext context) {
+		return false;
 	}
 
 	/**

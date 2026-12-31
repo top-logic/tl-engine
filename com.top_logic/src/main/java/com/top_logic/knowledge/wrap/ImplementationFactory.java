@@ -17,6 +17,7 @@ import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.knowledge.service.xml.annotation.ImplementationBindingAnnotation;
 import com.top_logic.knowledge.wrap.binding.ImplementationBinding;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.TLType;
 
 /**
  * Strategy for binding implementation classes to persistent object types.
@@ -124,6 +125,24 @@ public class ImplementationFactory {
 		}
 
 		return wrapperBinding.getDefaultImplementationClassForTable();
+	}
+
+	/**
+	 * The implementation class of all stored objects of exactly the given type.
+	 *
+	 * @param staticType
+	 *        The table storing the objects of the given type.
+	 * @param type
+	 *        The type of the objects, not one of its generalizations.
+	 * @return <code>null</code>, if the implementation class is unknown or depends on the single
+	 *         object.
+	 */
+	public Class<? extends TLObject> getImplementationClass(MetaObject staticType, TLType type) {
+		ImplementationBinding binding;
+		synchronized (_lock) {
+			binding = _bindingForStaticType.get(staticType);
+		}
+		return binding == null ? null : binding.getImplementationClass(type);
 	}
 
 }

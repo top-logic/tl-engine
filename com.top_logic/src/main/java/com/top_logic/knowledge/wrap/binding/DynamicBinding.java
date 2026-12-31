@@ -200,6 +200,11 @@ public class DynamicBinding extends AbstractImplementationBinding implements Con
 		return defaultApplicationType();
 	}
 
+	@Override
+	public Class<? extends TLObject> getImplementationClass(TLType type) {
+		return findImplClass(type);
+	}
+
 	private TLType type(KnowledgeItem item) {
 		KnowledgeItem typeHandle = (KnowledgeItem) item.getValue(_typeAttr);
 		if (typeHandle == null) {

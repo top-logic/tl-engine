@@ -45,6 +45,7 @@ import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.ViewLoader;
 import com.top_logic.layout.view.ViewUnitControl;
 import com.top_logic.layout.view.command.DialogScope;
+import com.top_logic.layout.view.command.DialogSize;
 import com.top_logic.layout.view.command.SuspendedCommands;
 import com.top_logic.util.Resources;
 
@@ -232,8 +233,11 @@ public class WindowElement extends CommandScopeElement {
 		// Qualified like the keys of the other stateful elements: a dialog's view context is rooted
 		// in a path of its own, so each dialog remembers its own size.
 		ConfigKey configKey = ConfigKey.named(context.getPersonalizationKey() + "." + PERSONALIZATION_SEGMENT);
-		ReactWindowControl window = new ReactWindowControl(context, title, _width, closeHandler, configKey);
-		window.setHeight(_height);
+		DialogScope dialog = context.getScope(DialogScope.class);
+		DialogSize size = dialog != null ? dialog.size() : DialogSize.OF_WINDOW;
+		ReactWindowControl window = new ReactWindowControl(context, title,
+			size.width() != null ? size.width() : _width, closeHandler, configKey);
+		window.setHeight(size.height() != null ? size.height() : _height);
 		window.setResizable(_resizable);
 		window.setChild(content);
 		window.setToolbar(toolbar);
@@ -255,7 +259,7 @@ public class WindowElement extends CommandScopeElement {
 			window.setActions(actionControls);
 		}
 
-		if (context.getScope(DialogScope.class) != null) {
+		if (dialog != null) {
 			addDialogTitleViews(context, window, toolbar);
 		}
 

@@ -102,6 +102,11 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey INPUT_LOST_OBJECT_DELETED;
 
 	/**
+	 * @en The unsaved input is lost, because the form or table this dialog was opened from is no longer being edited.
+	 */
+	public static ResKey INPUT_LOST_EDIT_ENDED;
+
+	/**
 	 * @en No configuration to edit.
 	 */
 	public static ResKey CONFIG_FORM_NO_MODEL;

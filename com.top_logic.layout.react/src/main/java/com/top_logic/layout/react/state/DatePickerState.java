@@ -287,6 +287,9 @@ public interface DatePickerState extends com.top_logic.layout.react.state.Typing
 	com.top_logic.layout.react.state.DatePickerState setSendValueOnBlur(boolean value);
 
 	@Override
+	com.top_logic.layout.react.state.DatePickerState setSendWhileTyping(boolean value);
+
+	@Override
 	com.top_logic.layout.react.state.DatePickerState setCommitEdits(boolean value);
 
 	@Override

@@ -47,14 +47,14 @@ public interface AttributeChanges {
 	 * The edit of the object of the given form: the overlays of the form and the changes of its
 	 * fields.
 	 *
-	 * @see FormControl#getValidationModel()
+	 * @see FormControl#overlays()
 	 * @see FormControl#addFieldChangeListener(FormControl.FieldChangeListener)
 	 */
 	static AttributeChanges of(FormControl form) {
 		return new AttributeChanges() {
 			@Override
 			public OverlayLookup overlays() {
-				return form.getValidationModel();
+				return form.overlays();
 			}
 
 			@Override

@@ -20,6 +20,7 @@ import com.top_logic.base.office.excel.ExcelDates;
 import com.top_logic.base.office.excel.ExcelValue;
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.format.DecimalFormatDefinition;
 import com.top_logic.basic.format.PatternBasedFormatDefinition;
 import com.top_logic.basic.format.SimpleDateFormatDefinition;
 import com.top_logic.basic.format.configured.FormatterService;
@@ -38,12 +39,15 @@ import com.top_logic.model.TLPrimitive;
 import com.top_logic.model.TLPrimitive.Kind;
 import com.top_logic.model.TLProperty;
 import com.top_logic.model.TLStructuredTypePart;
+import com.top_logic.model.annotate.AnnotationContainer;
+import com.top_logic.model.annotate.AnnotationLookup;
 import com.top_logic.model.annotate.ui.Format;
 import com.top_logic.model.annotate.ui.FormatBase;
 import com.top_logic.model.impl.TLModelImpl;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.tool.export.DateExcelCellRenderer;
 import com.top_logic.tool.export.ExcelCellRenderer;
+import com.top_logic.tool.export.FormattedValueExcelRenderer;
 
 /**
  * Test for {@link ColumnExport#rendererFor(ColumnType)}: a date is exported as the column displays
@@ -106,6 +110,23 @@ public class TestColumnExport extends BasicTestCase {
 		assertPattern();
 	}
 
+	/** A column of a view has annotations of its own, which say nothing about the format. */
+	public void testPatternOfNumberType() {
+		TLPrimitive amount = TLModelUtil.addDatatype(_type.getModule(), _type.getModule(), "Amount", Kind.FLOAT, null);
+		ColumnType column = new ColumnType(amount, false, AnnotationContainer.EMPTY, null, null);
+		assertFalse(renderer(column) instanceof FormattedValueExcelRenderer);
+
+		amount.setAnnotation(pattern(DecimalFormatDefinition.Config.class, "#,##0.00"));
+		assertEquals("#,##0.00", numberFormat(column));
+
+		AnnotationLookup own = AnnotationContainer.EMPTY.with(pattern(DecimalFormatDefinition.Config.class, "0.0"));
+		assertEquals("The one of the column wins.", "0.0", numberFormat(column.annotatedBy(own)));
+	}
+
+	private static String numberFormat(ColumnType column) {
+		return renderer(column).renderCell(new ValueRenderContext(Double.valueOf(1.5))).getDataFormat();
+	}
+
 	private void assertPattern() {
 		ExcelValue value = export();
 		assertEquals(DAY, ExcelDates.toLocalDateTime(value.getValue()));
@@ -131,7 +152,10 @@ public class TestColumnExport extends BasicTestCase {
 	}
 
 	private ExcelCellRenderer renderer() {
-		ColumnType type = ColumnType.of((TLStructuredTypePart) _attribute);
+		return renderer(ColumnType.of((TLStructuredTypePart) _attribute));
+	}
+
+	private static ExcelCellRenderer renderer(ColumnType type) {
 		return new ColumnSetup("date", ResKey.forTest("date"), type, row -> row, null, ColumnBinding.TYPE_DERIVED, 0,
 			null, null, null, false, ColumnExport.DEFAULT).exportRenderer();
 	}
@@ -143,7 +167,11 @@ public class TestColumnExport extends BasicTestCase {
 	}
 
 	private static Format pattern(String pattern) {
-		ConfigurationItem definition = TypedConfiguration.newConfigItem(SimpleDateFormatDefinition.Config.class);
+		return pattern(SimpleDateFormatDefinition.Config.class, pattern);
+	}
+
+	private static Format pattern(Class<? extends ConfigurationItem> definitionType, String pattern) {
+		ConfigurationItem definition = TypedConfiguration.newConfigItem(definitionType);
 		definition.update(definition.descriptor().getProperty(PatternBasedFormatDefinition.Config.PATTERN), pattern);
 		Format annotation = TypedConfiguration.newConfigItem(Format.class);
 		annotation.update(annotation.descriptor().getProperty(FormatBase.DEFINITION), definition);

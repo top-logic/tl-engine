@@ -18,6 +18,7 @@ import com.top_logic.base.security.util.CryptSupport;
 import com.top_logic.base.security.util.Password;
 import com.top_logic.base.security.util.Secret;
 import com.top_logic.basic.ConcealedValue;
+import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.reflect.TypeIndex;
 import com.top_logic.element.meta.kbbased.storage.mappings.PasswordMapping;
 import com.top_logic.element.meta.kbbased.storage.mappings.SecretMapping;
@@ -27,10 +28,12 @@ import com.top_logic.layout.react.control.form.MappedFieldModel;
 import com.top_logic.layout.react.control.form.ReactFormFieldControl;
 import com.top_logic.layout.react.control.form.ReactConcealedPasswordInputControl;
 import com.top_logic.layout.react.state.PasswordInputState;
+import com.top_logic.layout.view.form.TLInputControl;
 import com.top_logic.model.TLModule;
 import com.top_logic.model.TLPrimitive;
 import com.top_logic.model.TLPrimitive.Kind;
 import com.top_logic.model.util.TLModelUtil;
+import com.top_logic.util.error.TopLogicException;
 import com.top_logic.util.model.ModelService;
 
 /**
@@ -48,6 +51,12 @@ public class TestSecretAttributeField extends AbstractTicketFormTest {
 	/** Name of the attribute holding a {@link Password}. */
 	private static final String PASSWORD = "password";
 
+	/**
+	 * Name of the attribute holding a {@link Password} that is annotated to be entered in the
+	 * browser only.
+	 */
+	private static final String API_KEY = "apiKey";
+
 	private static final String SECRET_VALUE = "secret-hash-4711";
 
 	/** The plain text of the password the ticket holds initially. */
@@ -61,6 +70,16 @@ public class TestSecretAttributeField extends AbstractTicketFormTest {
 			TLModelUtil.addDatatype(module, module, "Password", Kind.STRING, PasswordMapping.INSTANCE);
 		TLModelUtil.addProperty(_ticketType, SECRET, secret);
 		TLModelUtil.addProperty(_ticketType, PASSWORD, password);
+		TLModelUtil.addProperty(_ticketType, API_KEY, password).setAnnotation(browserOnly());
+	}
+
+	private static TLInputControl browserOnly() {
+		PasswordValueControlProvider.Config provider =
+			TypedConfiguration.newConfigItem(PasswordValueControlProvider.Config.class);
+		provider.update(provider.descriptor().getProperty(PasswordInputConfig.BROWSER_ONLY), Boolean.TRUE);
+		TLInputControl annotation = TypedConfiguration.newConfigItem(TLInputControl.class);
+		annotation.setImpl(provider);
+		return annotation;
 	}
 
 	@Override
@@ -144,6 +163,33 @@ public class TestSecretAttributeField extends AbstractTicketFormTest {
 		_form.executeSave();
 
 		assertNull(_ticket.tValueByName(PASSWORD));
+	}
+
+	/**
+	 * An attribute annotated with an input control that takes its value from the browser only is
+	 * neither recorded nor entered by an agent, but by the user. Without the annotation, the input
+	 * is recorded.
+	 */
+	public void testBrowserOnly() {
+		AttributeFieldControl password = field(PASSWORD);
+		AttributeFieldControl apiKey = field(API_KEY);
+		assertTrue(_form.enterEditMode());
+
+		assertTrue(password.getInnerControl().isRecordable(ReactFormFieldControl.CMD_VALUE_CHANGED));
+		assertFalse(apiKey.getInnerControl().isRecordable(ReactFormFieldControl.CMD_VALUE_CHANGED));
+		try {
+			enter(apiKey, "of-an-agent");
+			fail("Input of an agent taken.");
+		} catch (TopLogicException ex) {
+			assertEquals(Boolean.FALSE, concealed(apiKey));
+		}
+
+		apiKey.getInnerControl().executeClientCommand(ReactFormFieldControl.CMD_VALUE_CHANGED,
+			Map.of(FieldValueArguments.VALUE, "key-0815"));
+		assertNoPasswordInState(apiKey, "key-0815");
+		_form.executeSave();
+
+		assertEquals("key-0815", ((Password) _ticket.tValueByName(API_KEY)).decrypt());
 	}
 
 	private static void enter(AttributeFieldControl field, String text) {

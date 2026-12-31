@@ -294,6 +294,26 @@
 					</annotations>
 				</property>
 
+				<!-- Computed from the two numbers above, as they are entered -->
+				<property name="total"
+					type="tl.core:Double"
+				>
+					<annotations>
+						<format>
+							<decimal pattern="#,##0.00"/>
+						</format>
+						<storage-algorithm>
+							<query>
+								<expr><![CDATA[item -> {
+	quantity = $item.get(`test.constraints:ConstraintTestItem#quantity`);
+	unitPrice = $item.get(`test.constraints:ConstraintTestItem#unitPrice`);
+	if ($quantity == null or $unitPrice == null, null, $quantity * $unitPrice)
+}]]></expr>
+							</query>
+						</storage-algorithm>
+					</annotations>
+				</property>
+
 				<!-- Selection with an expression constraint: the status "blocked" is rejected -->
 				<reference name="status"
 					kind="forwards"

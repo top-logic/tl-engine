@@ -25,12 +25,15 @@ import com.top_logic.knowledge.service.I18NConstants;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.layout.provider.LabelProviderService;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.datagrid.ReactDataGridControl;
 import com.top_logic.layout.react.control.table.TableViewControl;
+import com.top_logic.layout.react.control.tree.ReactTreeControl;
 import com.top_logic.layout.view.DefaultViewContext;
 import com.top_logic.layout.view.ViewElement;
 import com.top_logic.layout.view.ViewLoader;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.form.FieldControlService;
+import com.top_logic.layout.view.form.TLObjectOverlay;
 import com.top_logic.layout.view.table.ColumnProviderService;
 import com.top_logic.mig.html.layout.GlobalModelEventForwarder;
 import com.top_logic.model.TLObject;
@@ -100,6 +103,14 @@ public class TestDeletedRowRedraw extends AbstractModelAccessTest {
 		withAttributes(TABLE, "types='" + qualified(PROJECT) + "' row-edit='SELECTED'");
 
 	private static final String ROW_EDIT_TREE_TABLE = withAttributes(TREE_TABLE, "row-edit='SELECTED'");
+
+	/** The children of the root object are read from a channel, none is computed for any other object. */
+	private static final String ROOT_AND_CHILDREN =
+		"<root>$root</root><children>if($root != null &amp;&amp; $node == $root, $children, [])</children>";
+
+	private static final String ROOT_TREE_TABLE = "<tree-table types='" + qualified(ITEM)
+		+ "' inputs='root, children' selection='selected'>" + ROOT_AND_CHILDREN
+		+ "<columns><column attribute='" + NAME + "'/></columns></tree-table>";
 
 	private GlobalModelEventForwarder _scope;
 
@@ -251,6 +262,174 @@ public class TestDeletedRowRedraw extends AbstractModelAccessTest {
 		}
 	}
 
+	/**
+	 * Tests tree tables and a tree whose root object is deleted, while each of the channels deciding
+	 * about columns, filters and dragging changes before and after the one of the root object.
+	 */
+	public void testRootDeleted() throws Exception {
+		checkRootDeleted(withAttributes(ROOT_TREE_TABLE, "filter-bar='true' search-term='" + TERM + "'"), "i", "r");
+		checkRootDeleted(
+			withContent(withAttributes(ROOT_TREE_TABLE, "filter-bar='true' active-preset='" + TERM + "'"),
+				"<presets><preset name='before'/><preset name='after'>"
+					+ "<criterion column='" + NAME + "' expr=\"'r'\"/></preset></presets>"),
+			"before", "after");
+		for (String value : List.of("before", "after")) {
+			checkRootDeleted(
+				ROOT_TREE_TABLE.replace("</columns>", CHANNEL_COLUMN.formatted(value).replace(qualified(PROJECT), qualified(ITEM))
+					+ "</columns>"),
+				"before", "after");
+		}
+		checkRootDeletions(withContent(ROOT_TREE_TABLE, DRAG), "before", "after");
+		// The channel only the cells read.
+		checkRootDeleted(ROOT_TREE_TABLE.replace("</columns>", "<computed-column name='cell' type='tl.core:String'"
+			+ " inputs='" + TERM + "'><value>$" + TERM + "</value></computed-column></columns>"), "before", "after");
+	}
+
+	/**
+	 * Tests a <code>tree</code> whose nodes become draggable with the deletion of its root object.
+	 */
+	public void testRootOfTreeDeleted() throws Exception {
+		checkRootDeletions("<tree inputs='root, children' selection='selected'>" + ROOT_AND_CHILDREN
+			+ DRAG.replace("</drag>", "<node-executability><disabled-if expr=\"if($node.get(`" + qualified(ITEM) + "#"
+				+ NAME + "`) == 'none', #('no'@en), null)\"/></node-executability></drag>")
+			+ "</tree>", "before", "after");
+	}
+
+	/**
+	 * Tests a <code>data-grid</code> whose cards become draggable with the deletion of the object
+	 * naming them and of a card.
+	 */
+	public void testDragOfCards() throws Exception {
+		checkRootDeletions("<data-grid inputs='root, children' items='if($root != null, $children, [])'"
+			+ " columns=\"['x']\" column=\"'x'\" element-as='p' element-channel='element' selection='selected'>"
+			+ "<card><text input='element'/></card>" + DRAG + "</data-grid>", "before", "after");
+	}
+
+	private void checkRootDeleted(String element, String before, String after) throws Exception {
+		checkRootDeletions(element, before, after);
+		checkRootDeletions(withAttributes(element, "row-edit='SELECTED'"), before, after);
+	}
+
+	/**
+	 * Checks the deletion of the root object, with and without a part and a living object below it.
+	 */
+	private void checkRootDeletions(String element, String before, String after) throws Exception {
+		for (boolean termFirst : new boolean[] { true, false }) {
+			for (boolean parts : new boolean[] { true, false }) {
+				for (boolean living : new boolean[] { true, false }) {
+					if (parts || living) {
+						checkRootDeletion(element, before, after, termFirst, parts, living);
+					}
+				}
+			}
+		}
+	}
+
+	private void checkRootDeletion(String element, String before, String after, boolean termFirst, boolean parts,
+			boolean living) throws Exception {
+		String message = "term first: " + termFirst + ", parts: " + parts + ", living: " + living + ": " + element;
+		becomeUser(_root);
+		TLObject rootObject = newObject(qualified(STEP), "root");
+		TLObject part = newObject(qualified(ITEM), "first");
+		TLObject other = newObject(qualified(ITEM), "third");
+		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+			rootObject.tUpdateByName(ITEMS, List.of(part));
+			tx.commit();
+		}
+		_scope.synthesizeModelEvents();
+
+		DefaultViewContext context = new DefaultViewContext(new ScopedReactContext(_scope));
+		List<TLObject> children = new ArrayList<>();
+		if (parts) {
+			children.add(part);
+		}
+		if (living) {
+			children.add(other);
+		}
+		DefaultViewChannel root = channel(context, "root", rootObject);
+		channel(context, "children", children);
+		DefaultViewChannel term = channel(context, TERM, before);
+		DefaultViewChannel selected = channel(context, "selected", null);
+
+		ReactControl control = (ReactControl) parseView("<view>" + element + "</view>").createControl(context);
+		AssertNoErrorLogListener errors = new AssertNoErrorLogListener(false);
+		errors.activate();
+		control.attach();
+		try {
+			assertEquals(message, children, objects(control));
+			selected.set(children.get(0));
+
+			try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+				rootObject.tDelete();
+				tx.commit();
+			}
+			assertFalse(part.tValid());
+
+			if (termFirst) {
+				term.set(after);
+				control.stateAsJSON();
+				if (!element.contains("row-edit")) {
+					assertEquals(message, living ? List.of(other) : List.of(), objects(control));
+				}
+				assertEquals(message, parts ? null : other, selected.get());
+				if (!element.contains("row-edit") && element.startsWith("<tree-table")) {
+					assertEquals(message, parts ? 0 : 1, find(control).getSelectedKeys().size());
+				}
+				root.set(null);
+			} else {
+				root.set(null);
+				control.stateAsJSON();
+				assertEquals(message, List.of(), objects(control));
+				term.set(after);
+			}
+			_scope.synthesizeModelEvents();
+
+			control.stateAsJSON();
+			assertEquals(message, List.of(), objects(control));
+			errors.assertNoErrorLogged(message);
+		} finally {
+			errors.deactivate();
+			control.cleanupTree();
+		}
+	}
+
+	private static DefaultViewChannel channel(DefaultViewContext context, String name, Object value) {
+		DefaultViewChannel result = new DefaultViewChannel(name);
+		result.set(value);
+		context.registerChannel(name, result);
+		return result;
+	}
+
+	/** The objects displayed by the table or the tree in the given control. */
+	private static List<Object> objects(ReactControl control) {
+		List<Object> result = new ArrayList<>();
+		if (control instanceof ReactTreeControl tree) {
+			tree.scriptingItems().forEach(item -> result.add(item.object()));
+			return result;
+		}
+		if (control instanceof ReactDataGridControl grid) {
+			grid.scriptingItems().forEach(item -> result.add(item.object()));
+			return result;
+		}
+		if (control instanceof TableViewControl<?> table) {
+			for (Row<?> row : table.getView().rows(0, table.getView().rowCount())) {
+				result.add(TLObjectOverlay.originalObject(row.data()));
+			}
+			return result;
+		}
+		control.displayedChildren().forEach(child -> result.addAll(objects(child)));
+		return result;
+	}
+
+	private static ViewElement parseView(String view) throws Exception {
+		ViewElement.Config config =
+			ViewLoader.parseConfig(List.of(CharacterContents.newContent(view, INLINE_VIEW)));
+		DefaultInstantiationContext instantiation = new DefaultInstantiationContext(TestDeletedRowRedraw.class);
+		ViewElement result = (ViewElement) instantiation.getInstance(config);
+		instantiation.checkErrors();
+		return result;
+	}
+
 	private static String withAttributes(String element, String attributes) {
 		return element.replaceFirst(" ", " " + attributes + " ");
 	}
@@ -268,11 +447,7 @@ public class TestDeletedRowRedraw extends AbstractModelAccessTest {
 			+ ".sort(comparator(p -> $p.get(`" + qualified(PROJECT) + "#" + NAME + "`)))"
 			+ ".map(p -> {'row': $p, 'balance': 'balance'})\"/>"
 			+ channels + "</channels>" + element + "</view>";
-		ViewElement.Config config =
-			ViewLoader.parseConfig(List.of(CharacterContents.newContent(view, INLINE_VIEW)));
-		DefaultInstantiationContext instantiation = new DefaultInstantiationContext(TestDeletedRowRedraw.class);
-		ViewElement viewElement = (ViewElement) instantiation.getInstance(config);
-		instantiation.checkErrors();
+		ViewElement viewElement = parseView(view);
 
 		DefaultViewContext context = new DefaultViewContext(new ScopedReactContext(_scope));
 		DefaultViewChannel selected = new DefaultViewChannel("selected");

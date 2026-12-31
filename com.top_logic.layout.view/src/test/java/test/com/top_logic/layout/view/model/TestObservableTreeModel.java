@@ -12,6 +12,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BiConsumer;
 import java.util.function.Function;
 import java.util.stream.Stream;
 
@@ -402,6 +403,66 @@ public class TestObservableTreeModel extends TestCase {
 
 		assertEquals(List.of(_a2), childObjects(node(_b)));
 		assertTrue(node(_b).isExpanded());
+	}
+
+	/**
+	 * Tests that the nodes of deleted objects below a deleted root object are dropped before a change
+	 * of a cell input is told.
+	 */
+	public void testDeletedNodesGoneBelowDeletedRootOnCellInputChange() {
+		checkGoneBelowDeletedRoot((cell, independent) -> cell.set("changed"));
+	}
+
+	/**
+	 * Tests that the nodes of deleted objects below a deleted root object are dropped before a change
+	 * of a row-independent input is told.
+	 */
+	public void testDeletedNodesGoneBelowDeletedRootOnRowIndependentInputChange() {
+		checkGoneBelowDeletedRoot((cell, independent) -> independent.set("changed"));
+	}
+
+	/**
+	 * Tests that the nodes of deleted objects below a deleted root object are dropped on request.
+	 */
+	public void testDeletedNodesGoneBelowDeletedRootOnRequest() {
+		checkGoneBelowDeletedRoot((cell, independent) -> _observer.dropDeletedNodes());
+	}
+
+	/**
+	 * Checks that the given trigger drops the nodes of the deleted objects below the deleted root
+	 * only, without computing the children of the root.
+	 *
+	 * @param trigger
+	 *        Receives the channel only the cells read and the one the tree does not depend on.
+	 */
+	private void checkGoneBelowDeletedRoot(BiConsumer<ViewChannel, ViewChannel> trigger) {
+		ViewChannel cell = new DefaultViewChannel("cell");
+		ViewChannel independent = new DefaultViewChannel("independent");
+		_cellInputs = List.of(cell);
+		RecordingDisplay display = new RecordingDisplay();
+		startTree(Set.of(), null, List.of(_input, independent), List.of(independent), display);
+		expand(_a);
+		display.clear();
+		_childListsComputed.clear();
+
+		_root.markDeleted();
+		_b.markDeleted();
+		_a1.markDeleted();
+		trigger.accept(cell, independent);
+
+		assertEquals(List.of(_a), childObjects(root()));
+		assertEquals(List.of(_a2), childObjects(node(_a)));
+		assertTrue(node(_a).isExpanded());
+		assertEquals(1, display._nodesChanged);
+		assertEquals(0, display._inputsChanged);
+
+		_scope.report(ModelChangeEvent.ChangeType.DELETED, _b);
+		assertEquals("The living child stays.", List.of(_a), childObjects(root()));
+		assertFalse("Nothing is computed over the deleted root.", _childListsComputed.contains(_root));
+
+		_input.set(null);
+		assertEquals(1, display._replaced);
+		assertEquals(List.of(), childObjects(root()));
 	}
 
 	/**

@@ -90,8 +90,10 @@ import com.top_logic.model.listen.SeenRevision;
  * <p>
  * A channel may announce its change before a deletion that caused it is reported. The nodes of the
  * objects that are deleted are therefore taken out before the display is told about an input change
- * that builds nothing, as they are when the deletion is reported. Where the root object is deleted,
- * the display is told nothing: the tree is built anew as soon as its input names another root.
+ * that builds nothing, as they are when the deletion is reported. Below a deleted root object,
+ * the nodes of deleted objects are taken out as well; the other ones stay, and the children function
+ * is not asked about the deleted object. The display is then told about the nodes taken out only:
+ * the tree is built anew as soon as its input names another root.
  * </p>
  *
  * <p>
@@ -863,20 +865,23 @@ public class ObservableTreeModel implements ModelListener, ViewChannel.ChannelLi
 	 */
 	private boolean removeDeletedNodes() {
 		List<DefaultTreeUINode> deleted = new ArrayList<>();
-		collectDeleted(_treeModel.getRoot(), deleted);
+		collectDeletedBelow(_treeModel.getRoot(), deleted);
 		return !deleted.isEmpty() && updateTree(toReconcile -> removeNodes(deleted, toReconcile));
 	}
 
 	/**
-	 * Collects the topmost nodes standing for deleted objects, from the given node down to the nodes
-	 * computed already.
+	 * Collects the topmost nodes standing for deleted objects below the given node, as far as they
+	 * are computed already.
 	 */
-	private static void collectDeleted(DefaultTreeUINode node, List<DefaultTreeUINode> deleted) {
-		if (DeletedObjects.isDeleted(node.getBusinessObject())) {
-			deleted.add(node);
-		} else if (node.isInitialized()) {
-			for (DefaultTreeUINode child : node.getChildren()) {
-				collectDeleted(child, deleted);
+	private static void collectDeletedBelow(DefaultTreeUINode node, List<DefaultTreeUINode> deleted) {
+		if (!node.isInitialized()) {
+			return;
+		}
+		for (DefaultTreeUINode child : node.getChildren()) {
+			if (DeletedObjects.isDeleted(child.getBusinessObject())) {
+				deleted.add(child);
+			} else {
+				collectDeletedBelow(child, deleted);
 			}
 		}
 	}
@@ -1037,10 +1042,12 @@ public class ObservableTreeModel implements ModelListener, ViewChannel.ChannelLi
 
 	/**
 	 * Tells the display that its nodes changed, after a change of a
-	 * {@link #withCellInputs(Collection) cell input}, without the nodes of deleted objects.
+	 * {@link #withCellInputs(Collection) cell input}, without the nodes of deleted objects. Below a
+	 * deleted root object, it is told only where there were such nodes.
 	 */
 	private void cellInputsChanged() {
 		if (isRootDeleted()) {
+			dropDeletedNodes();
 			return;
 		}
 		boolean removed = removeDeletedNodes();
@@ -1053,14 +1060,13 @@ public class ObservableTreeModel implements ModelListener, ViewChannel.ChannelLi
 	/**
 	 * Tells the display that its inputs changed, after a change of a
 	 * {@link #withRowIndependentInputs(Collection) row-independent input}, and before that its nodes
-	 * where some of them stood for deleted objects.
+	 * where some of them stood for deleted objects. Below a deleted root object, only the latter.
 	 */
 	private void rowIndependentInputsChanged() {
-		if (isRootDeleted()) {
-			return;
-		}
 		dropDeletedNodes();
-		_display.inputsChanged();
+		if (!isRootDeleted()) {
+			_display.inputsChanged();
+		}
 	}
 
 	/**
@@ -1069,12 +1075,12 @@ public class ObservableTreeModel implements ModelListener, ViewChannel.ChannelLi
 	 *
 	 * <p>
 	 * To be called before the display draws the nodes again for a reason this observation does not
-	 * know, while the deletion may not have been reported yet. A tree whose root object is deleted
-	 * stays as it is until its input names another one.
+	 * know, while the deletion may not have been reported yet. The nodes below a
+	 * deleted root object whose own objects live stay until the input names another root.
 	 * </p>
 	 */
 	public void dropDeletedNodes() {
-		if (!isRootDeleted() && removeDeletedNodes()) {
+		if (removeDeletedNodes()) {
 			_display.nodesChanged();
 			notifyStructureChanged();
 		}
@@ -1206,11 +1212,15 @@ public class ObservableTreeModel implements ModelListener, ViewChannel.ChannelLi
 
 	/**
 	 * Brings the children of the given node in line with the child list computed for it now, keeping
-	 * the nodes of the objects that are still in that list.
+	 * the nodes of the objects that are still in that list. The children of a deleted object, which
+	 * only the root can stand for, stay: nothing can be computed over it.
 	 *
 	 * @return Whether the children changed.
 	 */
 	private boolean reconcileChildren(DefaultTreeUINode node) {
+		if (DeletedObjects.isDeleted(node.getBusinessObject())) {
+			return false;
+		}
 		return reconcileChildren(node, _builder);
 	}
 

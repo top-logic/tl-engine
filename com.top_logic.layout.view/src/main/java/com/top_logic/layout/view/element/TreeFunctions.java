@@ -17,6 +17,7 @@ import com.top_logic.layout.tree.model.DefaultTreeUINodeModel;
 import com.top_logic.layout.tree.model.DefaultTreeUINodeModel.DefaultTreeUINode;
 import com.top_logic.layout.tree.model.TreeBuilder;
 import com.top_logic.layout.view.channel.ChannelInputs;
+import com.top_logic.layout.view.channel.DeletedObjects;
 import com.top_logic.layout.view.channel.InputFunction;
 import com.top_logic.layout.view.channel.InputRef;
 import com.top_logic.layout.view.channel.InputScript;
@@ -112,6 +113,11 @@ public final class TreeFunctions {
 	 * The builder computing the children of a node with the children function, as the given
 	 * {@link ChildList} applies it.
 	 *
+	 * <p>
+	 * A deleted object is no child, though the function yields it from a channel that has not
+	 * announced its new value yet.
+	 * </p>
+	 *
 	 * @param inputChannels
 	 *        The channels whose values the function sees, besides the node's business object.
 	 * @param childList
@@ -136,6 +142,9 @@ public final class TreeFunctions {
 
 				List<DefaultTreeUINode> childNodes = new ArrayList<>(children.size());
 				for (Object childObj : children) {
+					if (DeletedObjects.isDeleted(childObj)) {
+						continue;
+					}
 					DefaultTreeUINode childNode = createNode(node.getModel(), node, childObj);
 					if (childNode != null) {
 						childNodes.add(childNode);

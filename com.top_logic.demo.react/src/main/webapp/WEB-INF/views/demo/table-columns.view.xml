@@ -27,7 +27,9 @@
 	export by that label. "Header roles" tints column headings in color roles and marks one with a
 	class of the application's stylesheet, beside a cell role and a row role; the Excel export fills
 	headings and cells in these roles. "Column filters" shows the lists of values of the column
-	filters: "no value" in every column that can be empty, and a search for many values.
+	filters: "no value" in every column that can be empty, and a search for many values. "Computed
+	once" reads the values of a column from a channel computed once for all rows, while books are
+	created and deleted.
 	
 	A column declared with visible="false" ("Share" in "Map rows", "Due date" in "Transient rows"),
 	and a dynamic column its column-visible function rejects ("M3" in "Dynamic columns"), starts out
@@ -50,6 +52,31 @@
 		>
 			<expr><![CDATA[$rows.filter(row -> $selection.containsElement($row))]]></expr>
 		</derived-channel>
+		<!-- The sample books of the "Computed once" tab, each with its share of the pages of all of them. -->
+		<derived-channel name="bookLines"
+			observed-types="demo.library:Book"
+		>
+			<expr><![CDATA[{
+	books = all(`demo.library:Book`).filter(b -> $b.get(`demo.library:Book#shelfMark`).stringStartsWith('SB '));
+	total = $books.map(b -> $b.get(`demo.library:Book#pages`)).sum();
+	$books.map(b -> {
+		"row": $b,
+		"share": if($total == 0, 0, 100 * $b.get(`demo.library:Book#pages`) / $total)
+	});
+}]]></expr>
+		</derived-channel>
+		<!-- The lines by their book, which only the cells read, and the books. -->
+		<derived-channel name="bookShares"
+			expr="$bookLines.indexBy(line -> $line['row'])"
+			inputs="bookLines"
+		/>
+		<derived-channel name="bookRows"
+			expr="$bookLines.map(line -> $line['row'])"
+			inputs="bookLines"
+		/>
+		<channel name="sampleBook"
+			type="demo.library:Book"
+		/>
 	</channels>
 	<tab-bar active-tab="map-rows">
 		<tabs>
@@ -1281,6 +1308,119 @@
 	"notes": if($n % 8 == 0, null, if($n % 8 == 4, htmlText('<p></p>'), htmlText('<p>Note ' + $n + '</p>'))),
 	"done": $n % 2 == 0
 })]]></rows>
+					</table>
+				</panel>
+			</tab>
+			<tab id="computed-once"
+				icon="css:bi bi-pie-chart"
+			>
+				<label>
+					<en>Computed once</en>
+					<de>Einmal berechnet</de>
+				</label>
+				<panel>
+					<title>
+						<en>Column values from a channel computed once for all rows</en>
+						<de>Spaltenwerte aus einem Kanal, einmal für alle Zeilen berechnet</de>
+					</title>
+					<commands>
+						<generic-command name="addSampleBook"
+							image="css:bi bi-plus-lg"
+							placement="TOOLBAR"
+						>
+							<label>
+								<en>Add book</en>
+								<de>Buch hinzufügen</de>
+							</label>
+							<with-transaction>
+								<execute-script>
+									<function><![CDATA[{
+	number = all(`demo.library:Book`).filter(b -> $b.get(`demo.library:Book#shelfMark`) == 'SB new').size() + 1;
+	new(`demo.library:Book`, transient: false)
+		..set(`demo.library:Book#title`, 'Added book ' + $number)
+		..set(`demo.library:Book#shelfMark`, 'SB new')
+		..set(`demo.library:Book#pages`, 50 * $number);
+}]]></function>
+								</execute-script>
+							</with-transaction>
+						</generic-command>
+						<generic-command name="deleteSampleBook"
+							image="css:bi bi-trash"
+							inputs="sampleBook as book"
+							placement="TOOLBAR"
+						>
+							<label>
+								<en>Delete</en>
+								<de>Löschen</de>
+							</label>
+							<executability>
+								<null-input-disabled/>
+							</executability>
+							<delete-object/>
+						</generic-command>
+						<generic-command name="restoreSampleBooks"
+							image="css:bi bi-arrow-counterclockwise"
+							placement="TOOLBAR"
+						>
+							<label>
+								<en>Restore sample books</en>
+								<de>Beispielbücher wiederherstellen</de>
+							</label>
+							<with-transaction>
+								<execute-script>
+									<function><![CDATA[{
+	books = all(`demo.library:Book`);
+	$books.filter(b -> $b.get(`demo.library:Book#shelfMark`) == 'SB new').foreach(b -> $b.delete());
+	[['SB 1', 'Bread', 80], ['SB 2', 'Cheese', 120], ['SB 3', 'Soup', 200]].foreach(sample -> {
+		stored = $books.filter(b -> $b.get(`demo.library:Book#shelfMark`) == $sample[0]).firstElement();
+		book = if($stored == null, new(`demo.library:Book`, transient: false), $stored);
+		$book.set(`demo.library:Book#shelfMark`, $sample[0]);
+		$book.set(`demo.library:Book#title`, $sample[1]);
+		$book.set(`demo.library:Book#pages`, $sample[2]);
+	});
+	null;
+}]]></function>
+								</execute-script>
+							</with-transaction>
+						</generic-command>
+					</commands>
+					<!--
+						The share of a book needs the pages of all books. The channel "bookShares" computes
+						the shares of all books at once, and the column only looks up the one of its row,
+						instead of adding up all pages again in each cell. The channel is an input of the
+						column alone, so its change draws the cells anew without reading the rows again.
+						
+						Both channels are computed from "bookLines", which follows the books. The order in
+						which they are declared does not matter: a deleted book is out of the table before a
+						cell is drawn, also where the channel of the column changes before the one of the rows.
+						
+						"Restore sample books" brings back the three books delivered with the demo and
+						removes the added ones.
+					-->
+					<table
+						inputs="bookRows"
+						personalization-key="table-columns-computed-once"
+						selection="sampleBook"
+						types="demo.library:Book"
+					>
+						<columns>
+							<column
+								attribute="title"
+								sort="ASC"
+							/>
+							<column attribute="pages"/>
+							<computed-column name="share"
+								inputs="bookShares"
+								type="tl.core:Double"
+							>
+								<label>
+									<en>Share of all pages (%)</en>
+									<de>Anteil an allen Seiten (%)</de>
+								</label>
+								<value><![CDATA[$bookShares[$row]['share']]]></value>
+							</computed-column>
+						</columns>
+						<rows><![CDATA[$bookRows]]></rows>
 					</table>
 				</panel>
 			</tab>

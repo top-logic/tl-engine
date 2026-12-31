@@ -40,7 +40,6 @@ import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.basic.config.annotation.defaults.FormattedDefault;
 import com.top_logic.basic.config.annotation.defaults.ImplementationClassDefault;
 import com.top_logic.basic.config.annotation.defaults.NullDefault;
-import com.top_logic.basic.config.format.MillisFormat;
 import com.top_logic.basic.listener.Registration;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.element.meta.form.constraint.MandatoryConstraintCheck;
@@ -192,7 +191,8 @@ public class ValueInputElement implements UIElement {
 	 */
 	@TagName(Config.TAG_NAME)
 	@TypeIcon("css:bi bi-input-cursor-text")
-	public interface Config extends UIElement.Config, Inputs, AttributeConfigBase, ActionScopeDefinition {
+	public interface Config extends UIElement.Config, Inputs, AttributeConfigBase, ActionScopeDefinition,
+			DebounceOptions {
 
 	/** Access to the default methods of this interface for the configuration proxy. */
 	Lookup LOOKUP = MethodHandles.lookup();
@@ -261,9 +261,6 @@ public class ValueInputElement implements UIElement {
 
 		/** Configuration name for {@link #getClearable()}. */
 		String CLEARABLE = "clearable";
-
-		/** Configuration name for {@link #getDebounce()}. */
-		String DEBOUNCE = "debounce";
 
 		/** Configuration name for {@link #getReadonly()}. */
 		String READONLY = "readonly";
@@ -501,39 +498,6 @@ public class ValueInputElement implements UIElement {
 		 */
 		@Name(CLEARABLE)
 		boolean getClearable();
-
-		/**
-		 * How long the input waits after the last keystroke before the typed value reaches the
-		 * channel, written as a duration ({@code 300ms}, {@code 1s}).
-		 *
-		 * <p>
-		 * A shorter wait makes whatever is computed from the value - the rows a search narrows to -
-		 * follow the typing more closely, at the price of one round-trip per pause; a longer one
-		 * waits for the user to stop. Empty for the default behavior of the input.
-		 * </p>
-		 *
-		 * <p>
-		 * Only a value that is typed waits at all; a value that is picked - from a dropdown, a date
-		 * picker, a checkbox - reaches the channel with the choice.
-		 * </p>
-		 *
-		 * <p>
-		 * A number, also a duration or a number with a unit, reaches the channel when the input is
-		 * left or Enter is pressed. With a wait stated here, it does so after each pause in typing as
-		 * well: the text stays as typed until the input is left, and a text that is no number yet
-		 * leaves the channel as it is. An empty input means no value.
-		 * </p>
-		 *
-		 * <p>
-		 * A date, a stored password, a web address and a text with a value normalizer reach the channel
-		 * when the input is left or Enter is pressed, since a value typed halfway cannot be told from
-		 * a complete one.
-		 * </p>
-		 */
-		@Name(DEBOUNCE)
-		@Nullable
-		@Format(MillisFormat.class)
-		Long getDebounce();
 
 		/**
 		 * Whether the value is displayed but cannot be changed here.

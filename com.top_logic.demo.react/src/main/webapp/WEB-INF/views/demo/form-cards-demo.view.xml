@@ -104,9 +104,24 @@
 									max-columns="1"
 									with-inset="true"
 								>
-									<field attribute="count"/>
+									<!--
+										The total follows the count and the price while they are typed, and so
+										does the check of the ratio, which is a number up to 100.
+									-->
+									<field
+										attribute="count"
+										debounce="300ms"
+									/>
+									<field
+										attribute="price"
+										debounce="300ms"
+									/>
+									<field attribute="total"/>
+									<field
+										attribute="ratio"
+										debounce="300ms"
+									/>
 									<field attribute="amount"/>
-									<field attribute="price"/>
 								</fields>
 							</panel>
 							<panel appearance="card">

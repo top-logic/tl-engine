@@ -40,6 +40,8 @@ import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.basic.format.DateStyle;
+import com.top_logic.basic.format.DecimalFormatDefinition;
+import com.top_logic.basic.format.PatternBasedFormatDefinition;
 import com.top_logic.basic.format.TimeFormatDefinition;
 import com.top_logic.basic.io.BinaryContent;
 import com.top_logic.basic.json.JSON;
@@ -124,6 +126,7 @@ import com.top_logic.model.TLPrimitive.Kind;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.TLType;
 import com.top_logic.model.access.StorageMapping;
+import com.top_logic.model.annotate.AnnotationContainer;
 import com.top_logic.model.annotate.DisplayAnnotations;
 import com.top_logic.model.annotate.ui.BinaryDisplay;
 import com.top_logic.model.annotate.ui.BinaryDisplay.BinaryPresentation;
@@ -570,6 +573,57 @@ public class TestValueInputElement extends TestCase {
 
 		assertEquals("The format of the type must decide the precision.", Precision.MINUTES, expected);
 		assertEquals(expected, timePicker(type, null).getPrecision());
+	}
+
+	/**
+	 * A number without a {@link Format} of its own is written as an attribute of its type writes it: in
+	 * the format of the type, in the user's number format where the type has none.
+	 */
+	public void testANumberWithoutFormatFollowsTheFormatOfItsType() throws ConfigurationException {
+		TLType duration = TLModelUtil.findType("tl.core:Duration");
+		java.text.Format expected = DisplayAnnotations.toFormat(duration.getAnnotation(Format.class));
+		assertNotNull("The attribute settings must give a duration a format.", expected);
+
+		Long value = Long.valueOf(90 * 60 * 1000);
+		assertEquals(expected.format(value), numberText(duration, null, value));
+		assertFalse("No raw milliseconds.", expected.format(value).equals(value.toString()));
+		assertEquals("A column showing the type alone writes the same.", expected.format(value),
+			FieldControlService.numberFormat(AnnotationContainer.EMPTY, duration).format(value));
+
+		TLPrimitive annotated = datatype("Weight", Kind.INT, Long.class);
+		annotated.setAnnotation(numberPattern("0000"));
+		assertEquals("0012", numberText(annotated, null, Long.valueOf(12)));
+
+		assertEquals("Without a format of the type, the one of the user is used.",
+			FieldControlService.numberFormat(AnnotationContainer.EMPTY, TLModelUtil.findType("tl.core:Long"))
+				.format(Long.valueOf(12)),
+			numberText(datatype("Plain", Kind.INT, Long.class), null, Long.valueOf(12)));
+	}
+
+	/** The {@link Format} stated at the input wins over the one of the type. */
+	public void testAStatedNumberFormatWinsOverTheType() throws ConfigurationException {
+		assertEquals("0012",
+			numberText(TLModelUtil.findType("tl.core:Duration"), numberPattern("0000"), Long.valueOf(12)));
+	}
+
+	/** The text a value of the given type is written as in an input declared with the given format. */
+	private static String numberText(TLType type, Format format, Object value) {
+		ValueInputElement.Config declared = TypedConfiguration.newConfigItem(ValueInputElement.Config.class);
+		if (format != null) {
+			declared.getAnnotations().add(format);
+		}
+		FieldSpec spec = FieldControlService.fieldSpec(type, declared, LABEL, false, new AbstractFieldModel(value));
+		return spec.getNumberFormat().format(value);
+	}
+
+	/** A {@link Format} annotation writing a number in the given pattern. */
+	private static Format numberPattern(String pattern) {
+		DecimalFormatDefinition.Config<?> definition =
+			TypedConfiguration.newConfigItem(DecimalFormatDefinition.Config.class);
+		definition.update(definition.descriptor().getProperty(PatternBasedFormatDefinition.Config.PATTERN), pattern);
+		Format format = TypedConfiguration.newConfigItem(Format.class);
+		format.update(format.descriptor().getProperty(FormatBase.DEFINITION), definition);
+		return format;
 	}
 
 	/**

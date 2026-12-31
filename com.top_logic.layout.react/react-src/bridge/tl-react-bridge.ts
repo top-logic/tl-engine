@@ -13,7 +13,10 @@ import { pushTrap, firstFocusable, isBehindTrap } from './focus-trap';
 import { focusIfLost } from './focus-after-remove';
 import { FOCUS_STATE, useFocusRequest } from './focus-request';
 import type { PendingFlush } from './command-channel';
-import { BACKGROUND_COMMAND, CMD_COMMIT, CMD_SUBMIT, CMD_UPLOAD_REJECTED, CMD_VALUE_CHANGED, CMD_VALUE_TYPED, enqueueCommand, registerPendingFlush, unregisterPendingFlush } from './command-channel';
+import {
+  BACKGROUND_COMMAND, CMD_COMMIT, CMD_SUBMIT, CMD_UPLOAD_REJECTED, CMD_VALUE_CHANGED, CMD_VALUE_TYPED,
+  enqueueCommand, registerPendingFlush, unregisterPendingFlush,
+} from './command-channel';
 import { runCommandOnce } from './command-guard';
 import type { CommandArguments, CommandOptions, CommandResponse } from './command-channel';
 import { ARG_FILE_NAMES, ARG_REASON, sendUpload } from './upload-request';
@@ -885,7 +888,8 @@ export function useTLFieldValue(
       pendingRef.current = null;
       const typedSent = typedSentRef.current;
       typedSentRef.current = false;
-      if (sendOnBlur && !typedSent && sameInput(pending.value, editedRef.current) && !sameInput(baseRef.current, editedRef.current)) {
+      if (sendOnBlur && !typedSent && sameInput(pending.value, editedRef.current)
+          && !sameInput(baseRef.current, editedRef.current)) {
         // The user has changed nothing in the end, the server has: its value must not be overwritten.
         ctx?.store.applyPatch({ value: baseRef.current });
         return Promise.resolve();

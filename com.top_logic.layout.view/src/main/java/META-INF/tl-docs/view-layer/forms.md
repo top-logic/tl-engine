@@ -468,6 +468,10 @@ an attribute that states neither unit nor format:
 </field>
 ```
 
+Where nothing states a format, a number is written in the format of its type: `<value-input
+type="tl.core:Duration">` and a table column of that `type` show `1h 30min`, as an attribute of the
+type does. A number of a type without a format is written in the number format of the user.
+
 A format used at several places is declared once, in the `<formats>` of the `FormatterService`, and
 referred to by `<format><format-ref format-id="…"/></format>` - in a field, among the `<annotations>`
 of a table column and at an attribute alike. The view layer declares `ungrouped-integer`

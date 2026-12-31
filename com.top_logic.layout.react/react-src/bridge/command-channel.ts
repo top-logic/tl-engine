@@ -9,8 +9,8 @@
  * <p>The channel also tracks form fields that hold a debounced, not-yet-transmitted value (see
  * {@link registerPendingFlush}). Enqueueing an action command (any command except
  * {@link CMD_VALUE_CHANGED} and {@link CMD_VALUE_TYPED}) first flushes those pending values into the
- * chain, so the action always operates on the complete form state — e.g. submitting a login dialog with Enter
- * while the password field still holds its latest keystrokes in the debounce window.</p>
+ * chain, so the action always operates on the complete form state — e.g. submitting a login dialog
+ * with Enter while the password field still holds its latest keystrokes in the debounce window.</p>
  *
  * <p>A page that is leaving (see {@link isPageLeaving}) sends no command any more: the server it
  * would reach may already hold the state the navigation brings, and an answer to such a command
@@ -305,9 +305,9 @@ const TIDY_UP: Readonly<CommandOptions> = Object.freeze({ ...BACKGROUND_REPORT, 
  * Enqueues a command into the strict FIFO chain.
  *
  * <p>For an action command (anything but {@link CMD_VALUE_CHANGED} and {@link CMD_VALUE_TYPED}), all
- * pending debounced field values are flushed first, unless {@link CommandOptions.flushFields} says otherwise. The flushes
- * enqueue their sends synchronously, so they precede the action in the
- * chain and are processed by the server before the action runs.</p>
+ * pending debounced field values are flushed first, unless {@link CommandOptions.flushFields} says
+ * otherwise. The flushes enqueue their sends synchronously, so they precede the action in the chain
+ * and are processed by the server before the action runs.</p>
  *
  * <p>A command whose answer asks for files gets them uploaded, see {@link serveFileRequest}; the
  * returned promise does not wait for that.</p>
@@ -318,8 +318,8 @@ const TIDY_UP: Readonly<CommandOptions> = Object.freeze({ ...BACKGROUND_REPORT, 
  * <p>A command sent with {@link CommandOptions.ignoreStaleUi} carries {@link FIELD_IGNORE_STALE_UI} in
  * its payload. So does every value of a field ({@link CMD_VALUE_CHANGED}, {@link CMD_VALUE_TYPED}): a
  * value for a field that left the display was abandoned with its field, which is no error. Unlike a
- * command sent with the option, such a command answered with {@link ERROR_CODE_STALE_UI} still loads the page
- * again.</p>
+ * command sent with the option, such a command answered with {@link ERROR_CODE_STALE_UI} still loads
+ * the page again.</p>
  *
  * @param payload the command; its arguments may be given as a function, see {@link CommandArguments}.
  * @returns a promise resolving with this command's answer once it has arrived, or with

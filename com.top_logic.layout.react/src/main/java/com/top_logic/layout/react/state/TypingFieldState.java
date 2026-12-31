@@ -41,7 +41,8 @@ public interface TypingFieldState extends com.top_logic.layout.react.state.Field
 	/**
 	 * Whether a typed value is held back until the field loses focus or Enter is pressed in a
 	 * single-line input, instead of being sent while the user is still typing. Takes precedence over
-	 * {@link #getDebounceMs()}, unless the field also {@link #isSendWhileTyping() sends while typing}.
+	 * {@link #getDebounceMs()}, unless the field also reports what is typed, see
+	 * {@link #isSendWhileTyping()}.
 	 */
 	boolean isSendValueOnBlur();
 
@@ -51,9 +52,10 @@ public interface TypingFieldState extends com.top_logic.layout.react.state.Field
 	com.top_logic.layout.react.state.TypingFieldState setSendValueOnBlur(boolean value);
 
 	/**
-	 * Whether a field with {@link #isSendValueOnBlur()} additionally reports what is typed so far with
-	 * the command {@code valueTyped}, each time the typing pauses for {@link #getDebounceMs()}. The text
-	 * stays held back: it is shown as typed, and the finished edit sends it as the value.
+	 * Whether a field with {@link #isSendValueOnBlur()} additionally reports what is typed so far
+	 * with the command {@code valueTyped}, each time the typing pauses for
+	 * {@link #getDebounceMs()}. The text stays held back: it is shown as typed, and the finished edit
+	 * sends it as the value.
 	 */
 	boolean isSendWhileTyping();
 

@@ -223,6 +223,25 @@
 							</format>
 						</annotations>
 					</property>
+					<!-- Computed from the count and the price, empty while one of them is missing. -->
+					<property name="total"
+						type="tl.core:Double"
+					>
+						<annotations>
+							<format>
+								<decimal pattern="#,##0.00"/>
+							</format>
+							<storage-algorithm>
+								<query>
+									<expr><![CDATA[obj -> {
+	count = $obj.get(`demo.react:Demo#count`);
+	price = $obj.get(`demo.react:Demo#price`);
+	if ($count == null or $price == null, null, $count * $price)
+}]]></expr>
+								</query>
+							</storage-algorithm>
+						</annotations>
+					</property>
 					<property name="ratio"
 						type="tl.core:Double"
 					>

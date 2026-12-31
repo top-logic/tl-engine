@@ -923,11 +923,6 @@
 					<en>Working time</en>
 					<de>Arbeitszeit</de>
 				</label>
-				<annotations>
-					<format>
-						<definition class="com.top_logic.layout.form.format.DurationFormat$Factory"/>
-					</format>
-				</annotations>
 			</value-input>
 		</fields>
 		<stack
@@ -941,10 +936,7 @@
 					<de>Noch zu verteilen:</de>
 				</label>
 			</text>
-			<text
-				css-class="tlDemoRest"
-				input="rest"
-			/>
+			<text input="rest"/>
 			<button>
 				<action class="com.top_logic.layout.view.command.GenericViewCommand"
 					image="css:bi bi-check-lg"

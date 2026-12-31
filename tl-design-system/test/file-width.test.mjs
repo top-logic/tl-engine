@@ -37,6 +37,7 @@ const MESSEN = (id, width, stem) => `(() => {
   const zeile = status && parseFloat(getComputedStyle(status).lineHeight);
   return {
     feld: feld.right,
+    links: Math.min(...[...stage.querySelectorAll('.tl-file, .tl-file *, .tl-button')].filter((e) => e.getClientRects().length > 0).map((e) => box(e).left)) - feld.left,
     // Der rechteste Punkt, den ein Teil der Zeile zeichnet, und der Inhalt, der über das Feld rollt.
     rechts: Math.max(...[...stage.querySelectorAll('*')].map((e) => box(e).right)),
     rollt: stage.scrollWidth > stage.clientWidth,
@@ -60,6 +61,7 @@ async function messen(id, width, stem) {
 
 function imFeld(m) {
   assert.ok(m.rechts <= m.feld + 0.5, `endet bei ${m.rechts} px, das Feld bei ${m.feld} px`);
+  assert.ok(m.links >= -0.5, `beginnt ${-m.links} px vor dem Feld`);
   assert.equal(m.rollt, false, 'der Inhalt ist breiter als das Feld');
 }
 
@@ -113,4 +115,67 @@ test('Tabellenzelle: der Name endet mit Ellipse in der Zelle; eine Fehlermeldung
   assert.equal(m.zeilen, 1);
   assert.equal(m.hoehe, lesen.hoehe, 'die Meldung macht die Zelle höher');
   assert.deepEqual(m.knoepfe, [...lesen.knoepfe, ...lesen.knoepfe]);
+});
+
+// Eine Seite von rechts nach links: die Orte des ersten Zeichens des Stamms und des Punkts und des letzten Zeichens der
+// Endung, dazu die Richtung, in der der Name steht.
+const FOLGE = (id, width, stem) => `(() => {
+  const stage = document.getElementById('${id}');
+  stage.style.width = '${width}px';
+  const name = stage.querySelector('.tl-file__stem');
+  if (${JSON.stringify(stem ?? null)}) name.textContent = ${JSON.stringify(stem ?? null)};
+  const extension = stage.querySelector('.tl-file__extension');
+  const zeichen = (e, i) => {
+    const range = document.createRange();
+    range.setStart(e.firstChild, i);
+    range.setEnd(e.firstChild, i + 1);
+    const r = range.getBoundingClientRect();
+    return { left: r.left, right: r.right };
+  };
+  const box = ({ left, right }) => ({ left, right });
+  return {
+    stamm: box(name.getBoundingClientRect()), anfang: zeichen(name, 0),
+    endung: extension && box(extension.getBoundingClientRect()),
+    punkt: extension && zeichen(extension, 0), schluss: extension && zeichen(extension, extension.textContent.length - 1),
+    gekuerzt: name.scrollWidth > name.clientWidth + 0.5,
+    richtung: getComputedStyle(name).direction, bidi: getComputedStyle(name).unicodeBidi,
+  };
+})()`;
+
+async function folge(id, width, stem) {
+  const m = await messen(id, width, stem);
+  imFeld(m);
+  return browser.evaluate(FOLGE(id, width, stem));
+}
+
+/** Der Stamm steht links von der Endung, deren Punkt neben ihm. */
+function stammVorEndung(m) {
+  assert.ok(m.stamm.right <= m.endung.left + 0.5, `Stamm bis ${m.stamm.right} px, Endung ab ${m.endung.left} px`);
+  assert.ok(m.punkt.right <= m.schluss.left + 0.5, 'der Punkt steht nicht vor der Endung');
+}
+
+for (const [id, was, rechtsBeginnend] of [['rtl-view', 'Anzeigen', false], ['rtl-edit', 'Bearbeiten', false],
+  ['rtl-hebrew', 'hebräischer Name', true], ['rtl-arabic', 'arabischer Name', true]]) {
+  test(`Von rechts nach links, ${was}: die Endung steht rechts vom Stamm, gekürzt wie ganz, der Anfang des Namens bleibt sichtbar`, async () => {
+    for (const [width, gekuerzt] of [[SCHMAL, true], [BREIT, false]]) {
+      const m = await folge(id, width);
+      assert.equal(m.gekuerzt, gekuerzt, `bei ${width} px`);
+      stammVorEndung(m);
+      const abstand = rechtsBeginnend ? m.stamm.right - m.anfang.right : m.anfang.left - m.stamm.left;
+      assert.ok(Math.abs(abstand) < 2, `bei ${width} px beginnt der Name ${abstand} px neben dem Rand des Stamms`);
+    }
+  });
+}
+
+test('Von rechts nach links: ein Name aus Ziffern und Klammern behält seine Folge', async () => {
+  const m = await folge('rtl-view', BREIT, '2026 (1)');
+  stammVorEndung(m);
+  assert.ok(Math.abs(m.anfang.left - m.stamm.left) < 2, 'die Jahreszahl steht nicht am Anfang');
+});
+
+test('Von rechts nach links: der Leer-Hinweis behält die Richtung der Seite', async () => {
+  const m = await folge('rtl-empty', BREIT);
+  assert.equal(m.richtung, 'rtl');
+  assert.equal(m.bidi, 'normal');
+  assert.ok(Math.abs(m.anfang.right - m.stamm.right) < 2, 'der Hinweis beginnt nicht rechts');
 });

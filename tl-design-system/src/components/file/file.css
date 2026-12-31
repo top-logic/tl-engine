@@ -18,6 +18,15 @@
   display: flex;
   min-inline-size: 0;
 }
+/* Die Endung steht auch auf einer Seite von rechts nach links rechts vom Stamm („Bericht.pdf“), mit ihrem Punkt vorn. Der
+   Stamm liest sich in der Richtung seiner Schrift: ein hebräischer oder arabischer beginnt neben der Endung, und die
+   Ellipse steht an seinem Ende, links. Der Leer-Hinweis ist Text der Seite und behält deren Richtung. */
+.tl-file:not([data-tl-state~="empty"]) > .tl-file__name {
+  direction: ltr;
+}
+.tl-file:not([data-tl-state~="empty"]) > .tl-file__name > .tl-file__stem {
+  unicode-bidi: plaintext;
+}
 .tl-file__stem {
   overflow: hidden;
   text-overflow: ellipsis;

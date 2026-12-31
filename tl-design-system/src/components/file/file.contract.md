@@ -15,8 +15,8 @@ Leer-Zustand; die Knöpfe sind Parts `Button` (`button.contract.md`).
 | Klasse | Teil |
 |---|---|
 | `tl-file` | Wurzel; Zeile aus Name und Knöpfen, mindestens so hoch wie ein Knopf, höchstens so breit wie das Feld; die Knöpfe behalten ihre Größe |
-| `tl-file__name` | der Dateiname oder der Leer-Hinweis; einzeilig, so breit wie der Text, höchstens so breit wie der Platz neben den Knöpfen |
-| `tl-file__stem` | der Name ohne seine Endung, oder der Leer-Hinweis; schrumpft und endet mit Ellipse. Der Tooltip nennt den ganzen Namen, wenn er abgeschnitten ist |
+| `tl-file__name` | der Dateiname oder der Leer-Hinweis; einzeilig, so breit wie der Text, höchstens so breit wie der Platz neben den Knöpfen. Der Dateiname steht auch auf einer Seite mit `dir="rtl"` in der Folge Stamm, Endung von links nach rechts; der Leer-Hinweis behält die Richtung der Seite |
+| `tl-file__stem` | der Name ohne seine Endung, oder der Leer-Hinweis; schrumpft und endet mit Ellipse. Er liest sich in der Richtung seiner Schrift: ein hebräischer oder arabischer Name beginnt rechts, neben der Endung, und seine Ellipse steht links. Der Tooltip nennt den ganzen Namen, wenn er abgeschnitten ist |
 | `tl-file__extension` | die Endung mit ihrem Punkt; schrumpft nicht, damit die Art der Datei immer lesbar ist |
 | `tl-invisible-character` | ein unsichtbares Zeichen im Namen, als Code genannt (`text.contract.md`) |
 
@@ -37,5 +37,5 @@ Leer-Zustand; die Knöpfe sind Parts `Button` (`button.contract.md`).
 
 ## Konformität
 
-Eine Dateizeile besteht den Vertrag, wenn der Name einzeilig bleibt, sein Stamm am Rand des Felds mit Ellipse endet (und nur dort) und seine Endung stehen bleibt, die Knöpfe ganz sichtbar bleiben, „leer“ ein Attribut an `tl-file` ist
+Eine Dateizeile besteht den Vertrag, wenn der Name einzeilig bleibt, sein Stamm am Rand des Felds mit Ellipse endet (und nur dort) und seine Endung stehen bleibt, die Knöpfe ganz sichtbar bleiben, die Endung in jeder Richtung der Seite rechts vom Stamm steht, „leer“ ein Attribut an `tl-file` ist
 und im Klassen-Gate keine Klasse ohne `tl-`-Präfix bleibt.

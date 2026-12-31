@@ -180,7 +180,7 @@ A rule that spans several types or needs all changes of a commit at once is a `M
 
 - `getCreated()`, `getUpdated()`, `getRemoved()` - the items by their key, and `getCreated(table)`, `getUpdated(table)`, `getRemoved(table)` for the items of one table (`getTables()` names the tables with changes);
 - `getChangedAttributes(item)` and `isChanged(item, name)` - the attributes of an updated item whose value differs from the committed one;
-- `getCommittedValue(item, name)` - the value before the transaction of an updated or removed item.
+- `getCommittedValue(item, name)` - the value before the transaction of an updated or removed item. For a reference, this is the referenced item, also if it is deleted in the same transaction. Of such a deleted item, only the key (`tId()`) and the table (`tTable()`) can be read directly, and its former values with `getCommittedValue()`. A referenced item that is not in memory is loaded with a statement of its own. If only its key is needed, `kb.withoutModifications(() -> item.getReferencedKey(name))` reads it without loading the item; for the referenced items of many changed items, pass these keys to `KBUtils.bulkLoad()` first.
 
 Like a handler's `deleting`, the listener must not change anything while it is called: it collects what to do and returns it as a `Modification`, which the commit executes afterwards. `notifyUpcomingDeletion(KnowledgeBase, CommitActions, KnowledgeItem)` is the corresponding call for each deleted item. The answers of the `PendingChanges` are only valid during the call.
 

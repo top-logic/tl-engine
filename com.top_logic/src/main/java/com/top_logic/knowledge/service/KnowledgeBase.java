@@ -507,6 +507,12 @@ public interface KnowledgeBase extends KABasedCacheManager, ObjectNameSource {
 	 * transaction.
 	 * </p>
 	 * 
+	 * <p>
+	 * The method can be called at any time from any thread. A listener that is already registered is
+	 * not added again. A commit of another thread running at the same time may already call the given
+	 * listener or not yet.
+	 * </p>
+	 * 
 	 * @param listener
 	 *        The listener to add
 	 * 
@@ -516,6 +522,11 @@ public interface KnowledgeBase extends KABasedCacheManager, ObjectNameSource {
 
 	/**
 	 * Removes the given {@link ModificationListener} from this {@link KnowledgeBase}.
+	 * 
+	 * <p>
+	 * The method can be called at any time from any thread. It does not wait for running commits: A
+	 * commit of another thread running at the same time may still call the given listener once more.
+	 * </p>
 	 * 
 	 * @param listener
 	 *        The listener to remove.
@@ -528,6 +539,12 @@ public interface KnowledgeBase extends KABasedCacheManager, ObjectNameSource {
 	 * Adds the given {@link CommitChecker} to this {@link KnowledgeBase} to be able to stop a
 	 * commit depending on the made changes.
 	 * 
+	 * <p>
+	 * The method can be called at any time from any thread. A checker that is already registered is
+	 * not added again. A commit of another thread running at the same time may already call the given
+	 * checker or not yet.
+	 * </p>
+	 * 
 	 * @param checker
 	 *        The checker to add.
 	 * 
@@ -537,6 +554,11 @@ public interface KnowledgeBase extends KABasedCacheManager, ObjectNameSource {
 
 	/**
 	 * Removes the given {@link CommitChecker} from this {@link KnowledgeBase}.
+	 * 
+	 * <p>
+	 * The method can be called at any time from any thread. It does not wait for running commits: A
+	 * commit of another thread running at the same time may still call the given checker once more.
+	 * </p>
 	 * 
 	 * @param checker
 	 *        The listener to remove.

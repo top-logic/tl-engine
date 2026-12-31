@@ -17,9 +17,11 @@ import jakarta.servlet.http.HttpServletResponse;
 import junit.framework.Test;
 import junit.framework.TestCase;
 
+import test.com.top_logic.base.accesscontrol.FailedLoginCounts;
 import test.com.top_logic.service.openapi.server.impl.CapturingHttpServletResponse;
 
 import com.top_logic.base.accesscontrol.AuthorizationUtil;
+import com.top_logic.base.accesscontrol.FailedLoginMetric;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.misc.TypedConfigUtil;
@@ -153,6 +155,33 @@ public class TestAccessTokenAuthentication extends TestCase {
 
 		assertNotNull(caller);
 		assertEquals(Set.of(ADMIN, SUBMIT), caller.scopes());
+	}
+
+	/**
+	 * A refused token is a failed login, a request without a token is not.
+	 */
+	public void testFailedLogins() throws AuthenticationFailure {
+		String valid = _tokens.create(SUBMIT);
+		try (FailedLoginCounts failedLogins = new FailedLoginCounts()) {
+			assertNotNull(resolve(MY_ENDPOINT, valid));
+			failedLogins.assertNone();
+
+			assertResolveFails(request(AccessTokens.newToken()));
+			failedLogins.assertOne(FailedLoginMetric.API);
+
+			assertResolveFails(AccessTokenFixture.request(null));
+			failedLogins.assertNone();
+		}
+	}
+
+	private static void assertResolveFails(HttpServletRequest request) {
+		try {
+			EndpointAuthentication.resolve(authenticator(MY_ENDPOINT), request, new CapturingHttpServletResponse(),
+				TestAccessTokenAuthentication.class);
+			fail("The request must be refused.");
+		} catch (AuthenticationFailure ex) {
+			// Expected.
+		}
 	}
 
 	private static EndpointAuthentication.Caller resolve(String scopePrefix, String token)

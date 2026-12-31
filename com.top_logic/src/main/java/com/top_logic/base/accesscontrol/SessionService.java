@@ -635,6 +635,27 @@ public final class SessionService extends ConfiguredManagedClass<SessionService.
     }
 
 	/**
+	 * The number of different users with at least one session on this cluster node.
+	 *
+	 * <p>
+	 * Visitors who have not logged in are not counted.
+	 * </p>
+	 */
+	public int getLoggedInUserCount() {
+		return ThreadContext.inSystemContext(SessionService.class, () -> {
+			PersonManager personManager = PersonManager.getManager();
+			Set<ObjectKey> users = new HashSet<>();
+			for (Registration registration : _sessionMap.values()) {
+				Person user = registration.info().getUser();
+				if (user != null && user.isAlive() && !personManager.isAnonymous(user)) {
+					users.add(user.tId());
+				}
+			}
+			return users.size();
+		});
+	}
+
+	/**
 	 * Logs the given user in for the whole session of the given request.
 	 *
 	 * <p>

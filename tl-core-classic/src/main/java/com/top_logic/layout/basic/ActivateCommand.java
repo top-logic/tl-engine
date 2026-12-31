@@ -13,7 +13,6 @@ import com.top_logic.layout.Control;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.ProcessingInfo;
 import com.top_logic.layout.ProcessingKind;
-import com.top_logic.layout.admin.component.PerformanceMonitor;
 import com.top_logic.layout.form.FormMember;
 import com.top_logic.layout.form.component.FormComponent;
 import com.top_logic.layout.form.control.ButtonControl;
@@ -70,16 +69,14 @@ public class ActivateCommand extends ControlCommand {
 		// install executing control into the context
 		commandContext.set(Command.EXECUTING_CONTROL, theButtonControl);
 
-		if (PerformanceMonitor.isEnabled()) {
-			ProcessingInfo processingInfo = commandContext.getProcessingInfo();
-			processingInfo.setCommandName(ResKey.text(theButtonControl.getModel().getLabel()));
-			processingInfo.setProcessingKind(ProcessingKind.COMMAND_EXECUTION);
-			if (commandModel instanceof AbstractFormMember) {
-				LayoutComponent componentForMember =
-						FormComponent.componentForMember((FormMember) commandModel);
-				if (componentForMember != null) {
-					processingInfo.setComponentName(componentForMember.getName());
-				}
+		ProcessingInfo processingInfo = commandContext.getProcessingInfo();
+		processingInfo.setCommandName(ResKey.text(theButtonControl.getModel().getLabel()));
+		processingInfo.setProcessingKind(ProcessingKind.COMMAND_EXECUTION);
+		if (commandModel instanceof AbstractFormMember) {
+			LayoutComponent componentForMember =
+					FormComponent.componentForMember((FormMember) commandModel);
+			if (componentForMember != null) {
+				processingInfo.setComponentName(componentForMember.getName());
 			}
 		}
 

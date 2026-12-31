@@ -917,6 +917,19 @@ public class DBKnowledgeBase extends AbstractKnowledgeBase
 		this._trunk = getBranch(TLContext.TRUNK_ID);
 	}
 
+	/**
+	 * The number of objects in the cache.
+	 *
+	 * <p>
+	 * An object that is no longer used is included until its entry has been removed.
+	 * </p>
+	 */
+	public int getCacheSize() {
+		synchronized (cache) {
+			return cache.size();
+		}
+	}
+
 	boolean isItemType(MetaObject table) {
 		return table.isSubtypeOf(getItemType());
 	}

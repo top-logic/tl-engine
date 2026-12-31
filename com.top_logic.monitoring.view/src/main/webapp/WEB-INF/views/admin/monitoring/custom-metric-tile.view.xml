@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!-- Tile of a metric defined by the application, whose name is on the channel "metric". -->
+<view>
+	<channels>
+		<channel name="metric"/>
+		<channel name="period"/>
+		<channel name="node"/>
+		<channel name="recorded"/>
+		<derived-channel name="chart"
+			expr="{'title': monitorMetrics().filter(m -> $m['name'] == $metric).map(m -> $m['label']).firstElement(), 'metrics': [$metric], 'value': 'mean'}"
+			inputs="metric"
+		/>
+	</channels>
+	<view-ref view="admin/monitoring/metric-tile.view.xml">
+		<bind
+			channel="chart"
+			to="chart"
+		/>
+		<bind
+			channel="period"
+			to="period"
+		/>
+		<bind
+			channel="node"
+			to="node"
+		/>
+		<bind
+			channel="recorded"
+			to="recorded"
+		/>
+	</view-ref>
+</view>

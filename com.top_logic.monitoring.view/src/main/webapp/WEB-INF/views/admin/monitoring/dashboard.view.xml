@@ -1,0 +1,778 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Dashboard: the metrics the application records (service "Metrics") as charts, with their current values
+	in the color of the limit they have reached.
+	
+	The charts show the period selected above them, of one cluster node or with a line for each node. The
+	channel "recorded" receives a new value after each recording, so that the open view follows. The command
+	"Refresh" does the same at once.
+	
+	Each tile displays the chart described by a channel of its own: its title, the metrics, the displayed
+	value and the tag values, see the function monitorMetricChart(). Metrics defined by the application have a
+	tile each, without being named here. An administrator arranges and hides the tiles with the commands of
+	the toolbar.
+	
+	A same-path overlay addresses the dashboard "metrics" and its tiles by their ids.
+-->
+<view help="admin/monitoring/dashboard">
+	<channels>
+		<source-channel name="recorded">
+			<source class="com.top_logic.monitoring.view.RecordingSource"/>
+		</source-channel>
+		<channel name="period"
+			init="'hour'"
+		/>
+		<channel name="node"/>
+		<derived-channel name="nodes"
+			expr="monitorMetricNodes($period)"
+			inputs="period, recorded"
+		/>
+		<derived-channel name="slowCommands"
+			expr="monitorSlowCommands($period, $node)"
+			inputs="period, node, recorded"
+		/>
+		<derived-channel name="runningCommands"
+			expr="monitorRunningCommands()"
+			inputs="recorded"
+		/>
+		<derived-channel name="memoryChart">
+			<expr><![CDATA[{'title': #('Memory'@en, 'Speicher'@de), 'metrics': ['jvm.memory.used', 'jvm.memory.committed'], 'value': 'mean', 'tags': {'area': ['heap']}}]]></expr>
+		</derived-channel>
+		<derived-channel name="memoryAfterGcChart">
+			<expr><![CDATA[{'title': #('Long-lived memory'@en, 'Langlebiger Speicher'@de), 'metrics': ['jvm.memory.usage.after.gc'], 'value': 'mean'}]]></expr>
+		</derived-channel>
+		<derived-channel name="garbageCollectionChart">
+			<expr><![CDATA[{'title': #('Share of garbage collection'@en, 'Anteil der Garbage Collection'@de), 'metrics': ['jvm.gc.overhead'], 'value': 'mean'}]]></expr>
+		</derived-channel>
+		<derived-channel name="cpuChart">
+			<expr><![CDATA[{'title': #('Processor load'@en, 'Prozessorlast'@de), 'metrics': ['process.cpu.usage', 'system.cpu.usage'], 'value': 'mean'}]]></expr>
+		</derived-channel>
+		<derived-channel name="threadsChart">
+			<expr><![CDATA[{'title': #('Threads'@en, 'Threads'@de), 'metrics': ['jvm.threads.live', 'jvm.threads.deadlocked'], 'value': 'max'}]]></expr>
+		</derived-channel>
+		<derived-channel name="usersChart">
+			<expr><![CDATA[{'title': #('Users and sessions'@en, 'Nutzer und Sitzungen'@de), 'metrics': ['tl.users.active', 'tl.sessions.active', 'tl.windows.open'], 'value': 'max'}]]></expr>
+		</derived-channel>
+		<derived-channel name="failedLoginsChart">
+			<expr><![CDATA[{'title': #('Failed logins'@en, 'Fehlgeschlagene Anmeldungen'@de), 'metrics': ['tl.logins.failed'], 'value': 'sum'}]]></expr>
+		</derived-channel>
+		<derived-channel name="commandsChart">
+			<expr><![CDATA[{'title': #('Executed commands'@en, 'Ausgeführte Befehle'@de), 'metrics': ['tl.commands'], 'value': 'count'}]]></expr>
+		</derived-channel>
+		<derived-channel name="commandDurationChart">
+			<expr><![CDATA[{'title': #('Duration of commands'@en, 'Dauer der Befehle'@de), 'metrics': ['tl.commands'], 'value': 'mean'}]]></expr>
+		</derived-channel>
+		<derived-channel name="connectionsChart">
+			<expr><![CDATA[{'title': #('Use of database connections'@en, 'Auslastung der Datenbankverbindungen'@de), 'metrics': ['tl.db.connections.usage'], 'value': 'max'}]]></expr>
+		</derived-channel>
+		<derived-channel name="connectionCountChart">
+			<expr><![CDATA[{'title': #('Database connections'@en, 'Datenbankverbindungen'@de), 'metrics': ['tl.db.connections.active', 'tl.db.connections.idle'], 'value': 'mean'}]]></expr>
+		</derived-channel>
+		<derived-channel name="connectionWaitChart">
+			<expr><![CDATA[{'title': #('Waiting time for a database connection'@en, 'Wartezeit auf eine Datenbankverbindung'@de), 'metrics': ['tl.db.connections.wait'], 'value': 'max'}]]></expr>
+		</derived-channel>
+		<derived-channel name="commitsChart">
+			<expr><![CDATA[{'title': #('Stored changes'@en, 'Speichervorgänge'@de), 'metrics': ['tl.db.commit'], 'value': 'count'}]]></expr>
+		</derived-channel>
+		<derived-channel name="commitDurationChart">
+			<expr><![CDATA[{'title': #('Duration of storing changes'@en, 'Dauer der Speichervorgänge'@de), 'metrics': ['tl.db.commit'], 'value': 'mean'}]]></expr>
+		</derived-channel>
+		<derived-channel name="cacheChart">
+			<expr><![CDATA[{'title': #('Objects in the cache'@en, 'Objekte im Cache'@de), 'metrics': ['tl.db.cache.size'], 'value': 'mean'}]]></expr>
+		</derived-channel>
+		<derived-channel name="runningTasksChart">
+			<expr><![CDATA[{'title': #('Running tasks'@en, 'Laufende Aufgaben'@de), 'metrics': ['tl.tasks.running'], 'value': 'max'}]]></expr>
+		</derived-channel>
+		<derived-channel name="failedTasksChart">
+			<expr><![CDATA[{'title': #('Failed tasks'@en, 'Fehlgeschlagene Aufgaben'@de), 'metrics': ['tl.tasks.run'], 'value': 'count', 'tags': {'result': ['failure', 'error']}}]]></expr>
+		</derived-channel>
+		<derived-channel name="taskDelayChart">
+			<expr><![CDATA[{'title': #('Delay of tasks'@en, 'Verspätung der Aufgaben'@de), 'metrics': ['tl.tasks.delay'], 'value': 'max'}]]></expr>
+		</derived-channel>
+		<derived-channel name="logChart">
+			<expr><![CDATA[{'title': #('Errors and warnings in the log'@en, 'Fehler und Warnungen im Log'@de), 'metrics': ['log4j2.events'], 'value': 'sum', 'tags': {'level': ['warn', 'error', 'fatal']}}]]></expr>
+		</derived-channel>
+	</channels>
+	<panel id="panel"
+		fill="true"
+	>
+		<title>
+			<en>Dashboard</en>
+			<de>Dashboard</de>
+		</title>
+		<commands>
+			<generic-command
+				image="css:bi bi-arrow-clockwise"
+				placement="TOOLBAR"
+			>
+				<label>
+					<en>Refresh</en>
+					<de>Aktualisieren</de>
+				</label>
+				<execute-script function="now()">
+					<with-result>
+						<write-channel name="recorded"/>
+					</with-result>
+				</execute-script>
+			</generic-command>
+		</commands>
+		<inset>
+			<stack id="filter"
+				direction="row"
+				gap="default"
+				wrap="true"
+			>
+				<fields
+					label-position="top"
+					max-columns="1"
+				>
+					<value-input
+						mandatory="true"
+						options="['hour', 'day', 'week', 'month', 'year']"
+						type="tl.core:String"
+						value="period"
+					>
+						<label>
+							<en>Period</en>
+							<de>Zeitraum</de>
+						</label>
+						<input-control class="com.top_logic.layout.view.form.SelectControlProvider"
+							display="segmented"
+						>
+							<option-labels class="com.top_logic.model.search.providers.LabelProviderByExpression">
+								<label><![CDATA[period -> {'hour': #('Hour'@en, 'Stunde'@de), 'day': #('Day'@en, 'Tag'@de), 'week': #('Week'@en, 'Woche'@de), 'month': #('Month'@en, 'Monat'@de), 'year': #('Year'@en, 'Jahr'@de)}[$period]]]></label>
+							</option-labels>
+						</input-control>
+					</value-input>
+				</fields>
+				<visible-if
+					expr="$nodes.size() > 1"
+					input="nodes"
+				>
+					<fields
+						label-position="top"
+						max-columns="1"
+					>
+						<value-input
+							inputs="nodes"
+							options="$nodes"
+							type="tl.core:String"
+							value="node"
+						>
+							<label>
+								<en>Node (empty for all)</en>
+								<de>Knoten (leer für alle)</de>
+							</label>
+						</value-input>
+					</fields>
+				</visible-if>
+			</stack>
+		</inset>
+		<dashboard id="metrics"
+			inputs="recorded"
+		>
+			<tile id="memory"
+				row-span="2"
+				width="third"
+			>
+				<label>
+					<en>Memory</en>
+					<de>Speicher</de>
+				</label>
+				<view-ref view="admin/monitoring/metric-tile.view.xml">
+					<bind
+						channel="chart"
+						to="memoryChart"
+					/>
+					<bind
+						channel="period"
+						to="period"
+					/>
+					<bind
+						channel="node"
+						to="node"
+					/>
+					<bind
+						channel="recorded"
+						to="recorded"
+					/>
+				</view-ref>
+			</tile>
+			<tile id="memory-after-gc"
+				row-span="2"
+				width="third"
+			>
+				<label>
+					<en>Long-lived memory</en>
+					<de>Langlebiger Speicher</de>
+				</label>
+				<view-ref view="admin/monitoring/metric-tile.view.xml">
+					<bind
+						channel="chart"
+						to="memoryAfterGcChart"
+					/>
+					<bind
+						channel="period"
+						to="period"
+					/>
+					<bind
+						channel="node"
+						to="node"
+					/>
+					<bind
+						channel="recorded"
+						to="recorded"
+					/>
+				</view-ref>
+			</tile>
+			<tile id="garbage-collection"
+				row-span="2"
+				width="third"
+			>
+				<label>
+					<en>Share of garbage collection</en>
+					<de>Anteil der Garbage Collection</de>
+				</label>
+				<view-ref view="admin/monitoring/metric-tile.view.xml">
+					<bind
+						channel="chart"
+						to="garbageCollectionChart"
+					/>
+					<bind
+						channel="period"
+						to="period"
+					/>
+					<bind
+						channel="node"
+						to="node"
+					/>
+					<bind
+						channel="recorded"
+						to="recorded"
+					/>
+				</view-ref>
+			</tile>
+			<tile id="cpu"
+				row-span="2"
+				width="third"
+			>
+				<label>
+					<en>Processor load</en>
+					<de>Prozessorlast</de>
+				</label>
+				<view-ref view="admin/monitoring/metric-tile.view.xml">
+					<bind
+						channel="chart"
+						to="cpuChart"
+					/>
+					<bind
+						channel="period"
+						to="period"
+					/>
+					<bind
+						channel="node"
+						to="node"
+					/>
+					<bind
+						channel="recorded"
+						to="recorded"
+					/>
+				</view-ref>
+			</tile>
+			<tile id="threads"
+				row-span="2"
+				width="third"
+			>
+				<label>
+					<en>Threads</en>
+					<de>Threads</de>
+				</label>
+				<view-ref view="admin/monitoring/metric-tile.view.xml">
+					<bind
+						channel="chart"
+						to="threadsChart"
+					/>
+					<bind
+						channel="period"
+						to="period"
+					/>
+					<bind
+						channel="node"
+						to="node"
+					/>
+					<bind
+						channel="recorded"
+						to="recorded"
+					/>
+				</view-ref>
+			</tile>
+			<tile id="users"
+				row-span="2"
+				width="third"
+			>
+				<label>
+					<en>Users and sessions</en>
+					<de>Nutzer und Sitzungen</de>
+				</label>
+				<view-ref view="admin/monitoring/metric-tile.view.xml">
+					<bind
+						channel="chart"
+						to="usersChart"
+					/>
+					<bind
+						channel="period"
+						to="period"
+					/>
+					<bind
+						channel="node"
+						to="node"
+					/>
+					<bind
+						channel="recorded"
+						to="recorded"
+					/>
+				</view-ref>
+			</tile>
+			<tile id="failed-logins"
+				row-span="2"
+				width="third"
+			>
+				<label>
+					<en>Failed logins</en>
+					<de>Fehlgeschlagene Anmeldungen</de>
+				</label>
+				<view-ref view="admin/monitoring/metric-tile.view.xml">
+					<bind
+						channel="chart"
+						to="failedLoginsChart"
+					/>
+					<bind
+						channel="period"
+						to="period"
+					/>
+					<bind
+						channel="node"
+						to="node"
+					/>
+					<bind
+						channel="recorded"
+						to="recorded"
+					/>
+				</view-ref>
+			</tile>
+			<tile id="commands"
+				row-span="2"
+				width="third"
+			>
+				<label>
+					<en>Executed commands</en>
+					<de>Ausgeführte Befehle</de>
+				</label>
+				<view-ref view="admin/monitoring/metric-tile.view.xml">
+					<bind
+						channel="chart"
+						to="commandsChart"
+					/>
+					<bind
+						channel="period"
+						to="period"
+					/>
+					<bind
+						channel="node"
+						to="node"
+					/>
+					<bind
+						channel="recorded"
+						to="recorded"
+					/>
+				</view-ref>
+			</tile>
+			<tile id="command-duration"
+				row-span="2"
+				width="third"
+			>
+				<label>
+					<en>Duration of commands</en>
+					<de>Dauer der Befehle</de>
+				</label>
+				<view-ref view="admin/monitoring/metric-tile.view.xml">
+					<bind
+						channel="chart"
+						to="commandDurationChart"
+					/>
+					<bind
+						channel="period"
+						to="period"
+					/>
+					<bind
+						channel="node"
+						to="node"
+					/>
+					<bind
+						channel="recorded"
+						to="recorded"
+					/>
+				</view-ref>
+			</tile>
+			<tile id="slow-commands"
+				row-span="2"
+				width="third"
+			>
+				<label>
+					<en>Slowest commands</en>
+					<de>Langsamste Befehle</de>
+				</label>
+				<panel
+					fill="true"
+					with-inset="true"
+				>
+					<title>
+						<en>Slowest commands</en>
+						<de>Langsamste Befehle</de>
+					</title>
+					<data-list>
+						<inputs>
+							<input channel="slowCommands"/>
+						</inputs>
+						<rows>rows -&gt; $rows</rows>
+						<lines>
+							<line value="row -> $row['command']"/>
+							<line value="row -> $row['view']"/>
+							<line>
+								<value><![CDATA[row -> #('{0} on average, at most {1}, executed {2} times'@en, 'durchschnittlich {0}, höchstens {1}, {2}-mal ausgeführt'@de).fill($row['duration'], $row['maxDuration'], $row['count'])]]></value>
+							</line>
+						</lines>
+					</data-list>
+				</panel>
+			</tile>
+			<tile id="running-commands"
+				row-span="2"
+				width="third"
+			>
+				<label>
+					<en>Running commands</en>
+					<de>Laufende Befehle</de>
+				</label>
+				<panel
+					fill="true"
+					with-inset="true"
+				>
+					<title>
+						<en>Running commands</en>
+						<de>Laufende Befehle</de>
+					</title>
+					<data-list>
+						<inputs>
+							<input channel="runningCommands"/>
+						</inputs>
+						<rows>rows -&gt; $rows</rows>
+						<lines>
+							<line value="row -> $row['command']"/>
+							<line value="row -> $row['view']"/>
+							<line>
+								<value><![CDATA[row -> #('{0} times, for {1}'@en, '{0}-mal, seit {1}'@de).fill($row['count'], $row['maxDuration'])]]></value>
+							</line>
+						</lines>
+					</data-list>
+				</panel>
+			</tile>
+			<tile id="connections"
+				row-span="2"
+				width="third"
+			>
+				<label>
+					<en>Use of database connections</en>
+					<de>Auslastung der Datenbankverbindungen</de>
+				</label>
+				<view-ref view="admin/monitoring/metric-tile.view.xml">
+					<bind
+						channel="chart"
+						to="connectionsChart"
+					/>
+					<bind
+						channel="period"
+						to="period"
+					/>
+					<bind
+						channel="node"
+						to="node"
+					/>
+					<bind
+						channel="recorded"
+						to="recorded"
+					/>
+				</view-ref>
+			</tile>
+			<tile id="connection-count"
+				row-span="2"
+				width="third"
+			>
+				<label>
+					<en>Database connections</en>
+					<de>Datenbankverbindungen</de>
+				</label>
+				<view-ref view="admin/monitoring/metric-tile.view.xml">
+					<bind
+						channel="chart"
+						to="connectionCountChart"
+					/>
+					<bind
+						channel="period"
+						to="period"
+					/>
+					<bind
+						channel="node"
+						to="node"
+					/>
+					<bind
+						channel="recorded"
+						to="recorded"
+					/>
+				</view-ref>
+			</tile>
+			<tile id="connection-wait"
+				row-span="2"
+				width="third"
+			>
+				<label>
+					<en>Waiting time for a database connection</en>
+					<de>Wartezeit auf eine Datenbankverbindung</de>
+				</label>
+				<view-ref view="admin/monitoring/metric-tile.view.xml">
+					<bind
+						channel="chart"
+						to="connectionWaitChart"
+					/>
+					<bind
+						channel="period"
+						to="period"
+					/>
+					<bind
+						channel="node"
+						to="node"
+					/>
+					<bind
+						channel="recorded"
+						to="recorded"
+					/>
+				</view-ref>
+			</tile>
+			<tile id="commits"
+				row-span="2"
+				width="third"
+			>
+				<label>
+					<en>Stored changes</en>
+					<de>Speichervorgänge</de>
+				</label>
+				<view-ref view="admin/monitoring/metric-tile.view.xml">
+					<bind
+						channel="chart"
+						to="commitsChart"
+					/>
+					<bind
+						channel="period"
+						to="period"
+					/>
+					<bind
+						channel="node"
+						to="node"
+					/>
+					<bind
+						channel="recorded"
+						to="recorded"
+					/>
+				</view-ref>
+			</tile>
+			<tile id="commit-duration"
+				row-span="2"
+				width="third"
+			>
+				<label>
+					<en>Duration of storing changes</en>
+					<de>Dauer der Speichervorgänge</de>
+				</label>
+				<view-ref view="admin/monitoring/metric-tile.view.xml">
+					<bind
+						channel="chart"
+						to="commitDurationChart"
+					/>
+					<bind
+						channel="period"
+						to="period"
+					/>
+					<bind
+						channel="node"
+						to="node"
+					/>
+					<bind
+						channel="recorded"
+						to="recorded"
+					/>
+				</view-ref>
+			</tile>
+			<tile id="cache"
+				row-span="2"
+				width="third"
+			>
+				<label>
+					<en>Objects in the cache</en>
+					<de>Objekte im Cache</de>
+				</label>
+				<view-ref view="admin/monitoring/metric-tile.view.xml">
+					<bind
+						channel="chart"
+						to="cacheChart"
+					/>
+					<bind
+						channel="period"
+						to="period"
+					/>
+					<bind
+						channel="node"
+						to="node"
+					/>
+					<bind
+						channel="recorded"
+						to="recorded"
+					/>
+				</view-ref>
+			</tile>
+			<tile id="running-tasks"
+				row-span="2"
+				width="third"
+			>
+				<label>
+					<en>Running tasks</en>
+					<de>Laufende Aufgaben</de>
+				</label>
+				<view-ref view="admin/monitoring/metric-tile.view.xml">
+					<bind
+						channel="chart"
+						to="runningTasksChart"
+					/>
+					<bind
+						channel="period"
+						to="period"
+					/>
+					<bind
+						channel="node"
+						to="node"
+					/>
+					<bind
+						channel="recorded"
+						to="recorded"
+					/>
+				</view-ref>
+			</tile>
+			<tile id="failed-tasks"
+				row-span="2"
+				width="third"
+			>
+				<label>
+					<en>Failed tasks</en>
+					<de>Fehlgeschlagene Aufgaben</de>
+				</label>
+				<view-ref view="admin/monitoring/metric-tile.view.xml">
+					<bind
+						channel="chart"
+						to="failedTasksChart"
+					/>
+					<bind
+						channel="period"
+						to="period"
+					/>
+					<bind
+						channel="node"
+						to="node"
+					/>
+					<bind
+						channel="recorded"
+						to="recorded"
+					/>
+				</view-ref>
+			</tile>
+			<tile id="task-delay"
+				row-span="2"
+				width="third"
+			>
+				<label>
+					<en>Delay of tasks</en>
+					<de>Verspätung der Aufgaben</de>
+				</label>
+				<view-ref view="admin/monitoring/metric-tile.view.xml">
+					<bind
+						channel="chart"
+						to="taskDelayChart"
+					/>
+					<bind
+						channel="period"
+						to="period"
+					/>
+					<bind
+						channel="node"
+						to="node"
+					/>
+					<bind
+						channel="recorded"
+						to="recorded"
+					/>
+				</view-ref>
+			</tile>
+			<tile id="log"
+				row-span="2"
+				width="third"
+			>
+				<label>
+					<en>Errors and warnings in the log</en>
+					<de>Fehler und Warnungen im Log</de>
+				</label>
+				<view-ref view="admin/monitoring/metric-tile.view.xml">
+					<bind
+						channel="chart"
+						to="logChart"
+					/>
+					<bind
+						channel="period"
+						to="period"
+					/>
+					<bind
+						channel="node"
+						to="node"
+					/>
+					<bind
+						channel="recorded"
+						to="recorded"
+					/>
+				</view-ref>
+			</tile>
+			<tiles id="custom"
+				inputs="recorded"
+				items="monitorMetrics().filter(m -> $m['custom']).map(m -> $m['name'])"
+				label="monitorMetrics().filter(m -> $m['name'] == $element).map(m -> $m['label']).firstElement()"
+				row-span="2"
+				width="'third'"
+			>
+				<view-ref view="admin/monitoring/custom-metric-tile.view.xml">
+					<bind
+						channel="metric"
+						to="element"
+					/>
+					<bind
+						channel="period"
+						to="period"
+					/>
+					<bind
+						channel="node"
+						to="node"
+					/>
+					<bind
+						channel="recorded"
+						to="recorded"
+					/>
+				</view-ref>
+			</tiles>
+		</dashboard>
+	</panel>
+</view>

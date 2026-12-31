@@ -100,6 +100,11 @@ public class I18NConstants extends I18NConstantsBase {
 	 */
 	public static ResKey2 ERROR_DELETING_SCRIPT_RESULT_NOT_A_FUNCTION__OBJECT_RESULT;
 
+	/**
+	 * @en Reaction to the metric "{0}"
+	 */
+	public static ResKey1 METRIC_ACTION__METRIC;
+
 	static {
 		initConstants(I18NConstants.class);
 	}

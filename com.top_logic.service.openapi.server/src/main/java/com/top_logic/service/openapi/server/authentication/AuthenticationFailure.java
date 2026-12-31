@@ -10,6 +10,7 @@ import java.util.Objects;
 
 import jakarta.servlet.http.HttpServletResponse;
 
+import com.top_logic.base.accesscontrol.FailedLoginMetric;
 import com.top_logic.basic.exception.I18NException;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.service.openapi.server.authentication.impl.DefaultResponseEnhancer;
@@ -23,6 +24,8 @@ public class AuthenticationFailure extends I18NException {
 
 	private ResponseEnhancer _responseEnhancer = new DefaultResponseEnhancer();
 
+	private boolean _credentialsRejected = true;
+
 	/**
 	 * Creates a new {@link AuthenticationFailure}.
 	 */
@@ -35,6 +38,30 @@ public class AuthenticationFailure extends I18NException {
 	 */
 	public AuthenticationFailure(ResKey errorKey) {
 		super(errorKey);
+	}
+
+	/**
+	 * Marks this failure as the answer to a request for which no credentials were checked, because it
+	 * contains none of the expected kind.
+	 *
+	 * @return This instance for call chaining.
+	 * @see #isCredentialsRejected()
+	 */
+	public AuthenticationFailure withoutCredentials() {
+		_credentialsRejected = false;
+		return this;
+	}
+
+	/**
+	 * Whether the request contains credentials that were not accepted.
+	 *
+	 * <p>
+	 * Only such a request is a {@link FailedLoginMetric#API failed login}. A client that sends its
+	 * credentials only when asked for them starts with a request without any.
+	 * </p>
+	 */
+	public boolean isCredentialsRejected() {
+		return _credentialsRejected;
 	}
 
 	/**

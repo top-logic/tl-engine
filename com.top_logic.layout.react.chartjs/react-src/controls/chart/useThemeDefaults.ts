@@ -30,13 +30,17 @@ const TEXT = '--tl-text-secondary';
  */
 const LAYER = '--tl-surface-layer';
 
-/** The colours of the theme a chart paints with, as `#RRGGBB`; undefined where a token is not declared or not a colour. */
+/** The colours of the theme a chart paints with, as `#RRGGBB`, or `#RRGGBBAA` where the property says so; undefined where a token is not declared or not a colour. */
 interface ThemeColors {
   /** The mark colours, one entry per category: the series index stays aligned with the category. */
   palette: (string | undefined)[];
   /** The colours of {@link ROLE_TOKENS} and of the categories, by the name of the role. */
   roles: Record<string, string | undefined>;
+  /** The separator with its own alpha: thin lines, which may be translucent. */
   gridColor?: string;
+  /** The separator without alpha: the series whose category has no readable colour. */
+  neutralColor?: string;
+  /** The secondary text with its own alpha. */
   textColor?: string;
   /** The layer surface with the alpha of {@link BACKDROP_ALPHA}: the backdrop of the tick labels of a radial scale. */
   backdropColor?: string;
@@ -51,7 +55,7 @@ const AREA_ALPHA = '33';
 const BACKDROP_ALPHA = 'bf';
 
 const HEX = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i;
-const RGB = /^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)\s*(?:[,/]\s*[\d.]+%?\s*)?\)$/i;
+const RGB = /^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)\s*(?:[,/]\s*([\d.]+)(%?)\s*)?\)$/i;
 
 /**
  * A token value as `#rrggbb` - the form the package declares its colours in, which takes a hex alpha suffix. A short hex
@@ -74,10 +78,22 @@ function toHex(value: string): string | undefined {
   return undefined;
 }
 
+/** A token value as {@link toHex}, followed by the alpha of a translucent `rgb()`, for a colour that takes no suffix. */
+function toHexWithAlpha(value: string): string | undefined {
+  const color = toHex(value);
+  const rgb = RGB.exec(value.trim());
+  if (color === undefined || rgb === null || rgb[4] === undefined) {
+    return color;
+  }
+  const alpha = Math.min(1, Number(rgb[4]) / (rgb[5] === '%' ? 100 : 1));
+  return alpha === 1 ? color : color + Math.round(alpha * 255).toString(16).padStart(2, '0');
+}
+
 /** The colours of the theme, read from the custom properties at the document root as the browser computes them now. */
 function readThemeColors(): ThemeColors {
   const root = getComputedStyle(document.documentElement);
   const read = (name: string) => toHex(root.getPropertyValue(name));
+  const readTranslucent = (name: string) => toHexWithAlpha(root.getPropertyValue(name));
   const layer = read(LAYER);
   const palette = Array.from({ length: CATEGORIES }, (_, i) => read(`--tl-category-${i + 1}-mark`));
   const roles: ThemeColors['roles'] = {};
@@ -90,8 +106,9 @@ function readThemeColors(): ThemeColors {
   return {
     palette,
     roles,
-    gridColor: read(GRID),
-    textColor: read(TEXT),
+    gridColor: readTranslucent(GRID),
+    neutralColor: read(GRID),
+    textColor: readTranslucent(TEXT),
     backdropColor: layer === undefined ? undefined : layer + BACKDROP_ALPHA,
     layerColor: layer,
   };
@@ -199,7 +216,7 @@ export function useThemeDefaults(config: any): any {
   return React.useMemo(() => {
     if (!config) return config;
 
-    const { palette, roles, gridColor, textColor, layerColor } = theme;
+    const { palette, roles, neutralColor, textColor, layerColor } = theme;
     const merged = { ...config };
     const data = merged.data ? { ...merged.data } : {};
 
@@ -210,7 +227,7 @@ export function useThemeDefaults(config: any): any {
       // Each dataset is painted by its own type; the type of the chart is the default of a dataset without one.
       const PIE_TYPES = ['pie', 'doughnut', 'polarArea'];
       const LINE_TYPES = ['line', 'radar'];
-      const categoryColor = (i: number) => palette[i % palette.length] ?? gridColor;
+      const categoryColor = (i: number) => palette[i % palette.length] ?? neutralColor;
 
       data.datasets = data.datasets.map((ds: any, i: number) => {
         const { colorRole, ...result } = ds;

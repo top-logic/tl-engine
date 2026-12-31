@@ -8,7 +8,10 @@ package com.top_logic.knowledge.service.migration;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 import junit.framework.Test;
 
@@ -19,6 +22,7 @@ import test.com.top_logic.knowledge.service.db2.AbstractDBKnowledgeBaseTest;
 import test.com.top_logic.knowledge.service.db2.SetupKBHelper;
 
 import com.top_logic.basic.BufferingProtocol;
+import com.top_logic.basic.Log;
 import com.top_logic.basic.config.ApplicationConfig;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.InstantiationContext;
@@ -38,6 +42,7 @@ import com.top_logic.basic.sql.ConnectionPoolRegistry;
 import com.top_logic.basic.sql.DBHelper;
 import com.top_logic.basic.sql.DBType;
 import com.top_logic.basic.sql.PooledConnection;
+import com.top_logic.dsa.DatabaseAccessException;
 import com.top_logic.knowledge.service.InitialTableSetup;
 import com.top_logic.knowledge.service.KnowledgeBaseConfiguration;
 import com.top_logic.knowledge.service.KnowledgeBaseException;
@@ -54,7 +59,8 @@ import com.top_logic.knowledge.service.db2.KBSchemaUtil;
  * <p>
  * Each test starts a {@link MigrationService} on a separate knowledge base in the database
  * {@link DatabaseTestSetup#MIGRATION_POOL_NAME}, whose stored version is the one before the
- * migration.
+ * migration. The service does not know the migrations that are based on the tested one: the tables of
+ * the knowledge base already have the current schema, so that those migrations cannot be applied.
  * </p>
  */
 @SuppressWarnings("javadoc")
@@ -115,7 +121,9 @@ public class TestRemoveJournalMigration extends AbstractDBKnowledgeBaseTest {
 		try {
 			KBSchemaUtil.storeSchema(connection, PersistencyLayer.DEFAULT_KNOWLEDGE_BASE_NAME,
 				new MigrationContext(log, connection).getApplicationSchema());
-			MigrationUtil.updateStoredVersions(log, connection, MigrationUtil.maximalVersions(log));
+			MigrationUtil.updateStoredVersions(log, connection,
+				MigrationUtil.getMaximalVersions(MigrationUtil.getVersionsByModule(log,
+					withoutSuccessors(MigrationUtil.readMigrationScripts(log, MigrationUtil.getMigrationModules())))));
 			MigrationUtil.updateStoredVersions(log, connection, List.of(migration.getDependencies().get(MODULE)));
 			connection.commit();
 		} finally {
@@ -225,10 +233,8 @@ public class TestRemoveJournalMigration extends AbstractDBKnowledgeBaseTest {
 
 		PooledConnection connection = _pool.borrowReadConnection();
 		try {
-			// All migrations of the module are executed.
-			Version latest = MigrationUtil.maximalVersions(new BufferingProtocol()).stream()
-				.filter(version -> MODULE.equals(version.getModule())).findFirst().get();
-			assertEquals(latest, MigrationUtil.readStoredVersions(connection, List.of(MODULE)).get(MODULE));
+			// Later migrations are not executed, see withoutSuccessors().
+			assertEquals(_version, MigrationUtil.readStoredVersions(connection, List.of(MODULE)).get(MODULE));
 		} finally {
 			_pool.releaseReadConnection(connection);
 		}
@@ -414,6 +420,25 @@ public class TestRemoveJournalMigration extends AbstractDBKnowledgeBaseTest {
 		}
 	}
 
+	/**
+	 * Removes the migrations of all modules that directly or indirectly depend on {@link #MIGRATION}.
+	 */
+	static Map<String, Map<Version, MigrationConfig>> withoutSuccessors(
+			Map<String, Map<Version, MigrationConfig>> migrations) {
+		Set<Version> removed = new HashSet<>();
+		Version tested = MigrationUtil.newVersion(MODULE, MIGRATION);
+		boolean changed;
+		do {
+			changed = false;
+			for (Map<Version, MigrationConfig> module : migrations.values()) {
+				changed |= module.entrySet().removeIf(entry -> entry.getValue().getDependencies().values().stream()
+					.anyMatch(dependency -> dependency.equals(tested) || removed.contains(dependency))
+					&& removed.add(entry.getKey()));
+			}
+		} while (changed);
+		return migrations;
+	}
+
 	private static KnowledgeBaseConfiguration migrationKBConfig() throws ConfigurationException {
 		KnowledgeBaseFactoryConfig factoryConfig = (KnowledgeBaseFactoryConfig) ApplicationConfig.getInstance()
 			.getServiceConfiguration(KnowledgeBaseFactory.class);
@@ -436,6 +461,12 @@ public class TestRemoveJournalMigration extends AbstractDBKnowledgeBaseTest {
 		@Override
 		protected void startUp() {
 			super.startUp();
+		}
+
+		@Override
+		protected Map<String, Map<Version, MigrationConfig>> readMigrationScripts(Log log,
+				List<String> migrationModules) throws DatabaseAccessException {
+			return withoutSuccessors(super.readMigrationScripts(log, migrationModules));
 		}
 
 	}

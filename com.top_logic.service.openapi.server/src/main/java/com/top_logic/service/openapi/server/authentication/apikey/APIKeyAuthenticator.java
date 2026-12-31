@@ -110,13 +110,15 @@ public class APIKeyAuthenticator implements Authenticator {
 						}
 					}
 				}
-				throw new AuthenticationFailure(I18NConstants.AUTH_FAILED_NO_COOKIE__PARAMETER.fill(_parameterName));
+				throw new AuthenticationFailure(I18NConstants.AUTH_FAILED_NO_COOKIE__PARAMETER.fill(_parameterName))
+						.withoutCredentials();
 			}
 			case HEADER -> {
 				String header = req.getHeader(_parameterName);
 				if (header == null) {
 					throw new AuthenticationFailure(
-						I18NConstants.AUTH_FAILED_NO_HEADER__PARAMETER.fill(_parameterName));
+						I18NConstants.AUTH_FAILED_NO_HEADER__PARAMETER.fill(_parameterName))
+						.withoutCredentials();
 				}
 				yield header;
 			}
@@ -124,7 +126,8 @@ public class APIKeyAuthenticator implements Authenticator {
 				String parameter = req.getParameter(_parameterName);
 				if (parameter == null) {
 					throw new AuthenticationFailure(
-						I18NConstants.AUTH_FAILED_NO_QUERY_PARAM__PARAMETER.fill(_parameterName));
+						I18NConstants.AUTH_FAILED_NO_QUERY_PARAM__PARAMETER.fill(_parameterName))
+						.withoutCredentials();
 				}
 				yield parameter;
 			}

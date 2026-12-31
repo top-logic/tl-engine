@@ -8,6 +8,7 @@
 	%><%@page import="java.util.Date"
 	%><%@page import="com.top_logic.mig.html.HTMLFormatter"
 	%><%@page import="com.top_logic.basic.version.Version"
+	%><%@page import="com.top_logic.basic.xml.TagUtil"
 	%><%@page import="com.top_logic.util.Resources"
 	%><%@page import="com.top_logic.util.monitor.ApplicationMonitor"
 	%><%@page import="com.top_logic.util.monitor.MonitorResult"
@@ -153,10 +154,10 @@
 								style="white-space: nowrap"
 								valign="top"
 							>
-								<%=theName %>
+								<%=TagUtil.encodeXML(theName) %>
 							</td>
 							<td valign="top">
-								<%=theMessage.getMessage() %>
+								<%=TagUtil.encodeXML(theMessage.getMessage()) %>
 							</td>
 							<%
 						}

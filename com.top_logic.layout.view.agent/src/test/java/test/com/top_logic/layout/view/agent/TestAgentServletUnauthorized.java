@@ -13,6 +13,7 @@ import junit.framework.TestSuite;
 import jakarta.servlet.http.HttpServletResponse;
 
 import test.com.top_logic.PersonManagerSetup;
+import test.com.top_logic.base.accesscontrol.FailedLoginCounts;
 import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.CustomPropertiesDecorator;
 import test.com.top_logic.basic.CustomPropertiesSetup;
@@ -25,6 +26,7 @@ import com.meterware.httpunit.WebResponse;
 import com.meterware.servletunit.ServletRunner;
 import com.meterware.servletunit.ServletUnitClient;
 
+import com.top_logic.base.accesscontrol.FailedLoginMetric;
 import com.top_logic.base.accesscontrol.SessionService;
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.config.AbstractConfiguredInstance;
@@ -121,16 +123,23 @@ public class TestAgentServletUnauthorized extends BasicTestCase {
 	 * A request without a credential is unauthorized.
 	 */
 	public void testNoCredential() throws Exception {
-		assertUnauthorized(get(PATH_WINDOWS));
-		assertUnauthorized(post(PATH_ACT));
+		try (FailedLoginCounts failedLogins = new FailedLoginCounts()) {
+			assertUnauthorized(get(PATH_WINDOWS));
+			assertUnauthorized(post(PATH_ACT));
+			failedLogins.assertNone();
+		}
 	}
 
 	/**
 	 * A request with a credential no authenticator recognizes is unauthorized.
 	 */
 	public void testForgedCredential() throws Exception {
-		assertUnauthorized(withCredential(get(PATH_WINDOWS), "forged-credential"));
-		assertUnauthorized(withCredential(post(PATH_ACT), "forged-credential"));
+		try (FailedLoginCounts failedLogins = new FailedLoginCounts()) {
+			assertUnauthorized(withCredential(get(PATH_WINDOWS), "forged-credential"));
+			failedLogins.assertOne(FailedLoginMetric.API);
+			assertUnauthorized(withCredential(post(PATH_ACT), "forged-credential"));
+			failedLogins.assertOne(FailedLoginMetric.API);
+		}
 	}
 
 	/**

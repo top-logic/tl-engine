@@ -35,11 +35,11 @@ public abstract class BasicAuthenticator implements Authenticator {
 	public Person authenticate(HttpServletRequest req, HttpServletResponse resp)
 			throws AuthenticationFailure {
 		if (!AuthorizationUtil.authorizationSent(req)) {
-			throw authenticationFailure(I18NConstants.AUTH_FAILED_MISSING_AUTHENTICATION_DATA);
+			throw authenticationFailure(I18NConstants.AUTH_FAILED_MISSING_AUTHENTICATION_DATA).withoutCredentials();
 		}
 		String authenticationHeader = AuthorizationUtil.getAuthorizationHeader(req);
 		if (!AuthorizationUtil.isBasicAuthentiation(authenticationHeader)) {
-			throw authenticationFailure(I18NConstants.AUTH_FAILED_NO_BASIC_AUTH);
+			throw authenticationFailure(I18NConstants.AUTH_FAILED_NO_BASIC_AUTH).withoutCredentials();
 		}
 		Entry<String, char[]> sentCredentials;
 		try {

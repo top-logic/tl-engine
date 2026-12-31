@@ -26,6 +26,7 @@ import com.top_logic.ai.tool.api.Tool;
 import com.top_logic.ai.tool.api.ToolGroups;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.util.TLCollator;
 
 /**
  * What the agents of one account or role may use in one run mode, and which rule of the policy decided.
@@ -77,9 +78,11 @@ public class EffectiveAccessReport {
 		return new EffectiveAccessReport(subject, mode == null ? RunMode.INTERACTIVE : mode);
 	}
 
-	/** The names of the roles the subject holds, sorted. */
+	/** The names of the roles the subject holds, sorted in the language of the user. */
 	public Set<String> roleNames() {
-		return new TreeSet<>(_access.roleNames());
+		Set<String> result = new TreeSet<>(new TLCollator());
+		result.addAll(_access.roleNames());
+		return result;
 	}
 
 	/**
@@ -296,10 +299,15 @@ public class EffectiveAccessReport {
 		}
 	}
 
-	/** The names of one dimension the application has, in a stable order. */
+	/** The names of one dimension the application has, sorted in the language of the user. */
 	private static List<String> names(Dimension dimension) {
 		Set<String> known = AiToolAccessService.knownNames(dimension);
-		return known == null ? List.of() : new ArrayList<>(known);
+		if (known == null) {
+			return List.of();
+		}
+		List<String> result = new ArrayList<>(known);
+		result.sort(new TLCollator());
+		return result;
 	}
 
 	/**

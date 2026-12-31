@@ -31,6 +31,7 @@ import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.TeardownScope;
 import com.top_logic.layout.react.controlprovider.ReactControlProvider;
 import com.top_logic.layout.react.protocol.PageNavigationEvent;
 import com.top_logic.layout.react.protocol.WindowCloseEvent;
@@ -1402,6 +1403,107 @@ public class ReactWindowRegistry implements HttpSessionBindingListener {
 		}
 		entry.requestRebuild();
 		requestReload(entry.getQueue());
+	}
+
+	/**
+	 * Displays the windows of the given user with the {@link RegionalSettings regional settings} the
+	 * user has now: language, formats of numbers and dates, time zone.
+	 *
+	 * <p>
+	 * A control resolves its labels and formats when it is created, so each window is built anew: it is
+	 * {@link WindowEntry#requestRebuildKeepingUnsaved() marked} and told to reload. A window holding
+	 * unsaved changes asks about them first and keeps its page and its settings until the user has
+	 * decided. A window showing a running job waits, see {@link #holdRebuild(String)}.
+	 * </p>
+	 *
+	 * <p>
+	 * A window displayed with these settings already is left alone, and so is one in which another user
+	 * is logged in. A window that {@link WindowOptions#isCloseWithOpener() goes with its opener} is left
+	 * alone as well: it shows a part of the page of its opener, which decides what becomes of it when
+	 * it is built anew. Once the opener is gone, it is a window like any other.
+	 * </p>
+	 *
+	 * <p>
+	 * A window that fails to take the settings does not keep the others from taking them. The failure is
+	 * thrown at the end, see {@link TeardownScope}.
+	 * </p>
+	 *
+	 * @param session
+	 *        The session of this registry.
+	 * @param user
+	 *        The user whose settings have changed.
+	 */
+	public void applyRegionalSettings(TLSessionContext session, Person user) {
+		RegionalSettings settings = RegionalSettings.of(session, user);
+		TeardownScope.run(() -> {
+			for (WindowEntry entry : _windows.values()) {
+				TeardownScope.run(() -> applyRegionalSettings(session, user, settings, entry));
+			}
+		});
+	}
+
+	private void applyRegionalSettings(TLSessionContext session, Person user, RegionalSettings settings,
+			WindowEntry entry) {
+		if (openerDisplaying(entry) != null) {
+			return;
+		}
+		TLSubSessionContext subSession = session.getSubSession(entry.getWindowId());
+		if (subSession == null || !user.equals(subSession.getPerson())) {
+			// A window that has not displayed a page yet takes the settings when it does.
+			return;
+		}
+		entry.requestSettings(subSession, settings, () -> requestReload(entry.getQueue()));
+	}
+
+	/**
+	 * Keeps the given window from being built anew with other
+	 * {@link #applyRegionalSettings(TLSessionContext, Person) regional settings} while it shows work
+	 * that would be lost with its page.
+	 *
+	 * <p>
+	 * A window that {@link WindowOptions#isCloseWithOpener() goes with its opener} is closed when its
+	 * opener is built anew, so its opener waits as well.
+	 * </p>
+	 *
+	 * @param windowId
+	 *        The window showing the work.
+	 * @return The hold, to be {@link RebuildHold#release() released} once nothing is lost any more.
+	 */
+	public RebuildHold holdRebuild(String windowId) {
+		return new RebuildHold(windowsSharingPage(windowId));
+	}
+
+	/**
+	 * Whether the given window will be built anew, or closed by its opener being built anew, once the
+	 * work shown no longer needs the page.
+	 *
+	 * @see #holdRebuild(String)
+	 */
+	public boolean isRebuildHeld(String windowId) {
+		return windowsSharingPage(windowId).stream().anyMatch(WindowEntry::isRebuildHeld);
+	}
+
+	/**
+	 * The given window, followed by the windows it goes away with.
+	 */
+	private List<WindowEntry> windowsSharingPage(String windowId) {
+		List<WindowEntry> result = new ArrayList<>();
+		WindowEntry window = windowId == null ? null : getWindow(windowId);
+		while (window != null && !result.contains(window)) {
+			result.add(window);
+			window = openerDisplaying(window);
+		}
+		return result;
+	}
+
+	/**
+	 * The opener whose page the given window shows a part of, <code>null</code> if the window stands
+	 * for itself, because it does not {@link WindowOptions#isCloseWithOpener() go with its opener} or
+	 * because the opener is gone.
+	 */
+	private WindowEntry openerDisplaying(WindowEntry window) {
+		String opener = window.getOptions().isCloseWithOpener() ? window.getOpenerWindowId() : null;
+		return opener == null ? null : getWindow(opener);
 	}
 
 	/**

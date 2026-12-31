@@ -23,6 +23,7 @@ import com.top_logic.basic.config.constraint.annotation.Constraint;
 import com.top_logic.basic.func.Function0;
 import com.top_logic.layout.form.values.edit.annotation.Options;
 import com.top_logic.ai.core.security.AllAgentNames;
+import com.top_logic.util.TLCollator;
 
 /**
  * The agents that an entry of the agent application knowledge is for.
@@ -75,7 +76,9 @@ public interface AgentFilter extends ConfigurationItem {
 
 		@Override
 		public List<String> apply() {
-			return List.copyOf(new TreeSet<>(AllAgentNames.existingAgentNames()));
+			Set<String> names = new TreeSet<>(new TLCollator());
+			names.addAll(AllAgentNames.existingAgentNames());
+			return List.copyOf(names);
 		}
 	}
 

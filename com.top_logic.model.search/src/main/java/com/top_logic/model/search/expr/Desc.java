@@ -42,19 +42,11 @@ public class Desc extends UnaryOperation {
 		return visitor.visitDesc(this, arg);
 	}
 
-	private static class Descending extends Number implements Comparable<Descending> {
+	static class Descending extends Number implements Comparable<Descending> {
 
-		private static Comparator<Object> DESC = new Compare.Cmp() {
-			@Override
-			protected int compareValues(Object o1, Object o2) {
-				return -super.compareValues(o1, o2);
-			}
+		private static final Comparator<Object> LANGUAGE = new Inverse(TextOrder.LANGUAGE);
 
-			@Override
-			protected int nullCompareValue() {
-				return 1;
-			}
-		};
+		private static final Comparator<Object> CODE = new Inverse(TextOrder.CODE);
 
 		private Object _key;
 
@@ -62,9 +54,23 @@ public class Desc extends UnaryOperation {
 			_key = key;
 		}
 
+		/**
+		 * The value whose order is inverted.
+		 */
+		Object getKey() {
+			return _key;
+		}
+
 		@Override
 		public int compareTo(Descending other) {
-			return DESC.compare(_key, other._key);
+			return compareTo(other, TextOrder.LANGUAGE);
+		}
+
+		/**
+		 * Compares the keys in inverse order, texts by the given {@link TextOrder}.
+		 */
+		int compareTo(Descending other, TextOrder textOrder) {
+			return (textOrder == TextOrder.CODE ? CODE : LANGUAGE).compare(_key, other._key);
 		}
 
 		@Override
@@ -85,6 +91,26 @@ public class Desc extends UnaryOperation {
 		@Override
 		public double doubleValue() {
 			return -((Number) _key).doubleValue();
+		}
+
+		/**
+		 * The inverse order of values, in which <code>null</code> stays the largest value.
+		 */
+		private static final class Inverse extends Compare.Cmp {
+
+			Inverse(TextOrder textOrder) {
+				super(textOrder);
+			}
+
+			@Override
+			protected int compareValues(Object o1, Object o2) {
+				return -super.compareValues(o1, o2);
+			}
+
+			@Override
+			protected int nullCompareValue() {
+				return 1;
+			}
 		}
 	}
 

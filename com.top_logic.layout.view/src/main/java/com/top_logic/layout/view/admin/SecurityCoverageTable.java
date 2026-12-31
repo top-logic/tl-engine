@@ -87,6 +87,7 @@ import com.top_logic.tool.boundsec.BoundRole;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
 import com.top_logic.tool.boundsec.wrap.BoundedRole;
 import com.top_logic.util.Resources;
+import com.top_logic.util.TLCollator;
 
 /**
  * Table of the model based access definition, one row per analyzed type with the roles that may
@@ -570,7 +571,7 @@ public class SecurityCoverageTable implements UIElement {
 				types.computeIfAbsent(type.getModule(), module -> new ArrayList<>()).add(type);
 			}
 			List<TLModule> modules = new ArrayList<>(types.keySet());
-			modules.sort(Comparator.comparing(TLModule::getName));
+			modules.sort(Comparator.comparing(TLModule::getName, TLCollator.newCachingInstance()));
 			_modules = modules;
 			_types = types;
 			_coverages = coverages;
@@ -1083,9 +1084,9 @@ public class SecurityCoverageTable implements UIElement {
 	/**
 	 * The roles that may read the type, ordered by name.
 	 */
-	private static List<BoundedRole> readRoles(TypeCoverage coverage) {
+	static List<BoundedRole> readRoles(TypeCoverage coverage) {
 		return coverage.readRoles().stream()
-			.sorted(Comparator.comparing(BoundedRole::getName))
+			.sorted(Comparator.comparing(BoundedRole::getName, new TLCollator()))
 			.toList();
 	}
 
@@ -1320,6 +1321,16 @@ public class SecurityCoverageTable implements UIElement {
 	}
 
 	/**
+	 * The names of the roles the given finding is about, as a text listing them.
+	 */
+	static String roleNames(CoverageFinding finding) {
+		return finding.getRoles().stream()
+			.map(BoundedRole::getName)
+			.sorted(new TLCollator())
+			.collect(Collectors.joining(VALUE_SEPARATOR));
+	}
+
+	/**
 	 * The short description of the problem the given finding reports.
 	 */
 	private static ResKey problem(CoverageFinding finding) {
@@ -1330,13 +1341,12 @@ public class SecurityCoverageTable implements UIElement {
 				? I18NConstants.COVERAGE_PROBLEM_DEAD_CREATE_GRANT__OPERATION_ROLES
 				: I18NConstants.COVERAGE_PROBLEM_DEAD_GRANT__OPERATION_ROLES).fill(
 					finding.getOperationLabel(),
-					finding.getRoles().stream().map(BoundedRole::getName).sorted()
-						.collect(Collectors.joining(VALUE_SEPARATOR)));
+					roleNames(finding));
 			case SHADOWED_RULES -> I18NConstants.COVERAGE_PROBLEM_SHADOWED_RULES__RULES
 				.fill(String.join(VALUE_SEPARATOR, finding.getRuleIds()));
 			case IGNORED_GRANT -> I18NConstants.COVERAGE_PROBLEM_IGNORED_GRANT__OPERATION_ROLES.fill(
 				finding.getOperationLabel(),
-				finding.getRoles().stream().map(BoundedRole::getName).sorted().collect(Collectors.joining(VALUE_SEPARATOR)));
+				roleNames(finding));
 			case UNGRANTED_OPERATION -> I18NConstants.COVERAGE_PROBLEM_UNGRANTED_OPERATION__OPERATION
 				.fill(finding.getOperationLabel());
 			case INAPPLICABLE_OPERATION -> I18NConstants.COVERAGE_PROBLEM_INAPPLICABLE_OPERATION__OPERATION_USERS
@@ -1345,7 +1355,7 @@ public class SecurityCoverageTable implements UIElement {
 				.fill(finding.getOperationLabel(), users(finding));
 			case UNCHECKED_GRANT -> I18NConstants.COVERAGE_PROBLEM_UNCHECKED_GRANT__OPERATION_ROLES.fill(
 				finding.getOperationLabel(),
-				finding.getRoles().stream().map(BoundedRole::getName).sorted().collect(Collectors.joining(VALUE_SEPARATOR)));
+				roleNames(finding));
 			// A finding about the rules for historic versions names the rules and what to change.
 			case ANCHOR_NEVER_COVERS, ANCHOR_WITHOUT_INDEX, ROLE_CYCLE, ANCHOR_STEP_FROM_CURRENT, NO_CURRENT_ROLE_SOURCE,
 					RULE_NOT_STORED, MIXED_BACKWARDS_STEP ->
@@ -1456,7 +1466,7 @@ public class SecurityCoverageTable implements UIElement {
 		return DefaultColumn.<Object, String> builder(id, value)
 			.label(label)
 			.renderer(CellContent::text)
-			.sort(() -> Comparator.<String> naturalOrder())
+			.sort(TLCollator::newCachingInstance)
 			.filter(new TextColumnFilter<>(t -> t))
 			.width(width)
 			.build();

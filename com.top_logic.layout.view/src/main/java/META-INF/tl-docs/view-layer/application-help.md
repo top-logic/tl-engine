@@ -155,6 +155,9 @@ application, file by file. A translation may therefore leave out pages, and an i
 text is stored only once, in the folder of the default language. An image showing text is stored
 in each language folder under the same name.
 
+When the user changes the language of the application, an open help window shows the same page in the
+new language, see [the language of a session](doc:view-layer/app-shell#the-language-of-a-session).
+
 ## Overriding a page of a module
 
 The pages are read through the `FileManager`, like every web application resource: the help of an

@@ -13,6 +13,7 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.Comparator;
+import java.util.Locale;
 import java.util.Map;
 
 import junit.framework.Test;
@@ -562,6 +563,19 @@ public class TestReferenceValueOrder extends AbstractTicketFormTest {
 
 		assertEquals(List.of(_ant, _zebra, _monday, _saturday, ticket, "y", "x"),
 			ValueOrder.sorted(Arrays.asList("y", _saturday, _zebra, ticket, "x", _monday, _ant), new ValueOrder()));
+	}
+
+	/** An order that is kept compares the labels in the language at the time of the sort. */
+	public void testOrderFollowsLanguage() throws Exception {
+		IdentifiedObject doctors = newTicket("Ärzte", "open");
+		IdentifiedObject zoo = newTicket("Zoo", "open");
+		ValueOrder order = new ValueOrder(new TitleLabels());
+		List<Object> stored = List.of(zoo, doctors);
+
+		executeInLocale(Locale.GERMAN,
+			() -> assertEquals(List.of(doctors, zoo), ValueOrder.sorted(stored, order)));
+		executeInLocale(Locale.forLanguageTag("sv"),
+			() -> assertEquals(List.of(zoo, doctors), ValueOrder.sorted(stored, order)));
 	}
 
 	/** The order of objects of the same label does not depend on the order they are stored in. */

@@ -25,6 +25,7 @@ import com.top_logic.layout.provider.label.I18NClassNameProvider;
 import com.top_logic.layout.view.channel.InputValues;
 import com.top_logic.layout.view.command.ActionValues;
 import com.top_logic.util.Resources;
+import com.top_logic.util.TLCollator;
 
 /**
  * The functions of the pages <code>admin/system/services/overview.view.xml</code>, which lists the
@@ -72,7 +73,7 @@ public class ServicesPage {
 		if (byOrder != 0) {
 			return byOrder;
 		}
-		return String.valueOf(left).compareTo(String.valueOf(right));
+		return TLCollator.current().compare(String.valueOf(left), String.valueOf(right));
 	}
 
 	/**

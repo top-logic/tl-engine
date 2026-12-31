@@ -40,6 +40,7 @@ import com.top_logic.table.filter.TextColumnFilter;
 import com.top_logic.table.impl.DefaultColumn;
 import com.top_logic.table.impl.DefaultTableView;
 import com.top_logic.table.impl.ListRowSource;
+import com.top_logic.util.TLCollator;
 
 /**
  * Table of the files in the application log directory, one row per file with its name, size and last
@@ -142,7 +143,7 @@ public class LogFileTable implements UIElement {
 				result.add(file);
 			}
 		}
-		result.sort(Comparator.comparing(File::getName));
+		result.sort(Comparator.comparing(File::getName, TLCollator.newCachingInstance()));
 		return result;
 	}
 
@@ -182,7 +183,7 @@ public class LogFileTable implements UIElement {
 		return DefaultColumn.<File, String> builder(id, value)
 			.label(label)
 			.renderer(CellContent::text)
-			.sort(() -> Comparator.<String> naturalOrder())
+			.sort(TLCollator::newCachingInstance)
 			.filter(new TextColumnFilter<>(text -> text))
 			.width(width)
 			.build();

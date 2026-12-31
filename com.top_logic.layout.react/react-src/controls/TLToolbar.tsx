@@ -1,17 +1,9 @@
-import { React, useTLState, TLChild, useI18N, rootClassName, createPortal, usePopupSurface, usePopupTrigger, anchoredOverlayProps, ButtonDefaults, useButtonDefaults, usePart, tokenPx, useChildStates } from 'tl-react-bridge';
+import { React, useTLState, TLChild, useI18N, rootClassName, createPortal, usePopupSurface, usePopupTrigger, anchoredOverlayProps, ButtonDefaults, useButtonDefaults, ToolbarKeepsLabels, MENU_TRIGGER_ATTR, usePart, tokenPx, useChildStates, useBarFocus, barFocusAround, asFocusTarget, useBarFocusOfTrigger } from 'tl-react-bridge';
 import type { TLCellProps } from 'tl-react-bridge';
 import { MenuSeparator, useRovingMenu } from 'tl-react-bridge';
 import { useKeepFocus } from './barFocus';
 
-const { createContext, useCallback, useContext, useRef, useState, useEffect, useLayoutEffect, useMemo } = React;
-
-/**
- * Whether the toolbars inside keep the labels of their buttons when short of room: they then move
- * buttons into the overflow menu at once, without showing them as icons first. Set by a button bar
- * (the footer of a window, the button bar of a panel), whose buttons say what they do in words - a
- * row of bare icons there leaves the user guessing which one confirms and which one deletes.
- */
-export const ToolbarKeepsLabels = createContext(false);
+const { useCallback, useContext, useId, useRef, useState, useEffect, useLayoutEffect, useMemo } = React;
 
 const I18N_KEYS = {
   'js.toolbar.label': 'Toolbar',
@@ -130,27 +122,21 @@ function itemKey(item: unknown, index: number): string {
 /**
  * Keeps the focus at the toolbar when the command having it disables or removes itself (see
  * {@link useKeepFocus}): the toolbar element takes it, so that Tab continues there. Never a command
- * beside it, which the next Enter would run.
+ * beside it, which the next Enter would run. With its last command the toolbar itself is gone; then the bar
+ * around it takes the focus (see {@link useBarFocus}).
  *
- * @returns The handlers for the toolbar element.
+ * @returns The properties of the toolbar element.
  */
 function useKeepToolbarFocus(controlId: string, rootRef: React.RefObject<HTMLDivElement | null>) {
-  const { onFocus, onBlur } = useKeepFocus(controlId, rootRef, () => {
-    const root = rootRef.current;
-    root?.setAttribute('tabindex', '-1');
-    return root;
-  });
+  const setBar = useBarFocus(controlId);
+  const setRoot = useCallback((element: HTMLDivElement | null) => {
+    rootRef.current = element;
+    setBar(element);
+  }, [rootRef, setBar]);
+  const keepFocus = useKeepFocus(
+    controlId, rootRef, () => rootRef.current && asFocusTarget(rootRef.current), barFocusAround);
 
-  // Once the focus has gone on, a press beside the commands does not focus the toolbar. Until then it stays
-  // focusable, so that a dialog can give the focus back to it.
-  const onMouseDown = useCallback((e: React.MouseEvent) => {
-    const root = rootRef.current;
-    if (root?.contains(e.target as Node) && document.activeElement !== root) {
-      root.removeAttribute('tabindex');
-    }
-  }, [rootRef]);
-
-  return { onFocus, onBlur, onMouseDown };
+  return { ref: setRoot, ...keepFocus };
 }
 
 /**
@@ -174,12 +160,14 @@ const InlineGroup: React.FC<{ units: PlacedUnit[] }> = ({ units }) => {
  * Renders a clique group as a dropdown menu: the part `MenuTrigger` opening a tl-menu, whose
  * entries are the group's buttons, presented as menu items (ButtonDefaults `menu-item`). The menu
  * is in the shell of every floating surface (usePopupSurface) and stays mounted while closed; the
- * shell binds Escape, the focus trap and the outside press to the open state only.
+ * shell binds Escape, the focus trap and the outside press to the open state only. Choosing an entry
+ * closes the menu; an entry opening a surface of its own stands it at the trigger (popupAnchorOf).
  */
 const MenuGroup: React.FC<{ group: CliqueGroup; align?: 'start' | 'end'; unitIndex?: number }> =
     ({ group, align = 'end', unitIndex }) => {
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const triggerId = useId();
   // The trigger looks like the buttons beside it.
   const inheritedAppearance = useButtonDefaults().appearance ?? 'ghost';
   const MenuTrigger = usePart('MenuTrigger');
@@ -203,6 +191,8 @@ const MenuGroup: React.FC<{ group: CliqueGroup; align?: 'start' | 'end'; unitInd
 
   // Arrows, Home, End move between the entries.
   const { onKeyDown } = useRovingMenu(surfaceRef, open);
+
+  useBarFocusOfTrigger(open, () => triggerRef.current);
 
   const visibleItems = group.items.filter(item => item != null);
   const sections = (group.subGroups ?? [])
@@ -230,6 +220,7 @@ const MenuGroup: React.FC<{ group: CliqueGroup; align?: 'start' | 'end'; unitInd
   return (
     <div className="tl-toolbar__group" data-tlunit={unitIndex}>
       <MenuTrigger
+        id={triggerId}
         ref={triggerRef}
         appearance={inheritedAppearance}
         expanded={trigger.expanded}
@@ -258,6 +249,7 @@ const MenuGroup: React.FC<{ group: CliqueGroup; align?: 'start' | 'end'; unitInd
           style={open ? style : undefined}
           onClick={close}
           onKeyDown={onKeyDown}
+          {...{ [MENU_TRIGGER_ATTR]: triggerId }}
           {...anchoredOverlayProps}
         >
           <ButtonDefaults appearance="menu-item" iconOnly={false} small={false}>
@@ -294,7 +286,8 @@ const MenuGroup: React.FC<{ group: CliqueGroup; align?: 'start' | 'end'; unitInd
  * A group whose entries are all hidden offers nothing: it shows no trigger, no divider and takes no
  * place, until one of its entries is shown again. A toolbar without any other group renders nothing.
  *
- * When the command having the focus disables or removes itself, the toolbar element takes the focus.
+ * When the command having the focus disables or removes itself, the toolbar element takes the focus, and the bar
+ * around the toolbar when it leaves with its last command.
  *
  * The buttons drop their labels themselves: the toolbar tells them through ButtonDefaults
  * (`iconOnly`). The widths of both presentations are therefore read in two passes, one render
@@ -622,7 +615,6 @@ const TLToolbar: React.FC<TLCellProps> = ({ controlId }) => {
     <ButtonDefaults appearance={appearance} iconOnly={collapsible && !keepLabels && (phase === 'compact' || compact)}>
       <div
         id={controlId}
-        ref={rootRef}
         className={rootClassName(state, 'tl-toolbar')}
         role="toolbar"
         aria-label={i18n['js.toolbar.label']}

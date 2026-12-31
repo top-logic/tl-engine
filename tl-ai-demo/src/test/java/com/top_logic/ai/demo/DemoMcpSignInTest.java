@@ -32,6 +32,7 @@ import com.top_logic.ai.core.mcp.McpSignInService;
 import com.top_logic.ai.mcp.server.MCPServerService;
 import com.top_logic.ai.mcp.server.MCPTransportServlet;
 import com.top_logic.ai.mcp.server.authentication.McpAuthenticationFilter;
+import com.top_logic.ai.mcp.server.discovery.AccessTokenCreatedPage;
 import com.top_logic.ai.tool.api.ToolGroups;
 import com.top_logic.basic.Logger.LogEntry;
 import com.top_logic.basic.config.SimpleInstantiationContext;
@@ -47,6 +48,7 @@ import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.layout.view.channel.InputValues;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.util.TLModelUtil;
@@ -108,6 +110,15 @@ public class DemoMcpSignInTest extends SecDemoPersonaTest {
 	private static final List<String> READING = List.of(
 		AgentEndpointPermissions.permissionName(ToolGroups.MODEL_READ),
 		AgentEndpointPermissions.permissionName(ToolGroups.DATA_READ));
+
+	/**
+	 * A permission of another endpoint, contributed by the test configuration
+	 * <code>tl-ai-demo.test.config.xml</code>.
+	 */
+	private static final String OTHER_ENDPOINT_PERMISSION = "test-ui";
+
+	/** The session a token with {@link #OTHER_ENDPOINT_PERMISSION} is bound to. */
+	private static final String SESSION_KEY = "test-session";
 
 	private Server _server;
 
@@ -245,6 +256,31 @@ public class DemoMcpSignInTest extends SecDemoPersonaTest {
 		KeyGenerator generator = KeyGenerator.getInstance("AES");
 		generator.init(256);
 		return new String(Base64.getEncoder().encode(generator.generateKey().getEncoded()), StandardCharsets.US_ASCII);
+	}
+
+	/**
+	 * The dialog showing a new token tells how to connect Claude Code for a token with a tool group
+	 * only, and the command names the endpoint and the token.
+	 */
+	public void testTheDialogTellsHowToConnectWithANewToken() {
+		Person owner = Person.byName(PLANNER);
+		String agentToken = AccessTokens.create(owner, "agent", null, READING, null).plain();
+		String otherToken =
+			AccessTokens.create(owner, "other", null, List.of(OTHER_ENDPOINT_PERMISSION), SESSION_KEY).plain();
+
+		assertTrue(AccessTokenCreatedPage.acceptsAccessToken(newToken(agentToken)));
+		assertFalse("No tool group.", AccessTokenCreatedPage.acceptsAccessToken(newToken(otherToken)));
+		assertFalse("Not stored.", AccessTokenCreatedPage.acceptsAccessToken(newToken(AccessTokens.newToken())));
+		assertFalse("No token.", AccessTokenCreatedPage.acceptsAccessToken(newToken(null)));
+
+		String command = AccessTokenCreatedPage.claudeCommand(newToken(agentToken));
+		assertTrue(command, command.contains(MCPServerService.MCP_ENDPOINT));
+		assertTrue(command, command.contains("Bearer " + agentToken));
+		assertNull("No token.", AccessTokenCreatedPage.claudeCommand(newToken(null)));
+	}
+
+	private static InputValues newToken(String token) {
+		return InputValues.of(List.of(AccessTokenCreatedPage.TOKEN), token);
 	}
 
 	/** The registry of the demo file, started and stopped by the test instead of the module system. */

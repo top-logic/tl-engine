@@ -1,6 +1,7 @@
 // The look of a TopLogic button in Material UI, shared by the parts drawn as MUI buttons (a button,
 // the trigger of a menu), so that a menu trigger looks like the buttons beside it.
 
+import { TOOLTIP_ATTR } from 'tl-react-bridge';
 import type { ButtonAppearance } from 'tl-react-bridge';
 import type { ButtonProps } from '@mui/material/Button';
 import type { IconButtonProps } from '@mui/material/IconButton';
@@ -19,6 +20,9 @@ export const ICON_WITH_LABEL_CLASS = 'tl-icon-sm';
 
 /** Size class of the design system for an icon standing alone. */
 export const ICON_ALONE_CLASS = 'tl-icon-md';
+
+/** The least width and height of what a finger presses on a phone: the touch target of the design system. */
+export const TOUCH_TARGET = 'var(--tl-size-touch-target)';
 
 /** The look of a pressed button: the alternative in force, or a pressed toggle. */
 export const ACTIVE_SX: SxProps<Theme> = { bgcolor: 'action.selected' };
@@ -75,3 +79,29 @@ export function iconButtonRootStyle({ theme }: { theme: Theme }): CSSObject {
     [ACTIVE_FILTER_SELECTOR]: { color: (theme.vars ?? theme).palette.primary.main },
   };
 }
+
+/** The selector of a disabled MUI button that has a tooltip, relative to its root. */
+const DISABLED_WITH_TOOLTIP = `&.Mui-disabled[${TOOLTIP_ATTR}]`;
+
+/**
+ * The style the root of an MUI `ButtonBase` - of every button and every entry of a list or a menu - has before the
+ * theme's `styleOverrides` of `MuiButtonBase`: a disabled button with a tooltip takes the pointer, which MUI turns off
+ * for a disabled button, so that the tooltip can say why it is disabled. An MUI `Button` keeps the look it has without
+ * the pointer.
+ */
+export const buttonBaseRootStyle: CSSObject = {
+  [DISABLED_WITH_TOOLTIP]: {
+    pointerEvents: 'auto',
+    '--variant-textBg': 'transparent',
+    '--variant-outlinedBg': 'transparent',
+  },
+};
+
+/**
+ * The style the root of an MUI component based on `ButtonBase` has whose hover background MUI also shows while it is
+ * disabled (an entry of a menu or a list, a toggle button): none under the pointer that {@link buttonBaseRootStyle}
+ * lets through.
+ */
+export const disabledHoverRootStyle: CSSObject = {
+  [`${DISABLED_WITH_TOOLTIP}:not(.Mui-selected):hover`]: { backgroundColor: 'transparent' },
+};

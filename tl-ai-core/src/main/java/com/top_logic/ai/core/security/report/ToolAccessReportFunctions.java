@@ -7,10 +7,8 @@ package com.top_logic.ai.core.security.report;
 
 import java.util.List;
 
-import com.top_logic.ai.core.security.AiToolAccessService;
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.config.annotation.Label;
-import com.top_logic.basic.module.BasicRuntimeModule;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.config.operations.FunctionOperations;
 import com.top_logic.model.search.expr.config.operations.RequiresOperation;
@@ -34,54 +32,6 @@ public class ToolAccessReportFunctions extends TLScriptFunctions {
 
 	/** Prefix all function names of this class start with. */
 	public static final String PREFIX = "aiToolAccess";
-
-	/**
-	 * The policies the tool catalog and the effective rights answer for.
-	 *
-	 * @return The saved and the applied policy, as they are now.
-	 */
-	@SideEffectFree
-	@Label("State of the tool access policy")
-	public static ToolAccessState state() {
-		return ToolAccessState.current();
-	}
-
-	/**
-	 * Whether the service applying the tool access policy is running.
-	 *
-	 * @param state
-	 *        The state to ask about.
-	 * @return <code>false</code> also without a state.
-	 */
-	@SideEffectFree
-	@Label("Tool access service running")
-	public static boolean running(ToolAccessState state) {
-		return state != null && state.isRunning();
-	}
-
-	/**
-	 * Whether a policy is saved that is not yet in effect.
-	 *
-	 * @param state
-	 *        The state to ask about.
-	 * @return <code>true</code> until the service is restarted after a change of the policy.
-	 */
-	@SideEffectFree
-	@Label("Saved policy not yet in effect")
-	public static boolean pending(ToolAccessState state) {
-		return state != null && state.isPending();
-	}
-
-	/**
-	 * The application service holding the tool access policy, e.g. to open its configuration in the
-	 * services administration.
-	 * @return The service, whether it is running or not.
-	 */
-	@SideEffectFree
-	@Label("Service of the tool access policy")
-	public static BasicRuntimeModule<?> service() {
-		return AiToolAccessService.Module.INSTANCE;
-	}
 
 	/**
 	 * The catalog of all registered tools and of the tools only the clients of an endpoint use, as the

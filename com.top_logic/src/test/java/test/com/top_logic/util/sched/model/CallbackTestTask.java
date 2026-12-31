@@ -5,7 +5,9 @@
  */
 package test.com.top_logic.util.sched.model;
 
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
+import java.util.function.LongSupplier;
 
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.config.InstantiationContext;
@@ -44,6 +46,10 @@ public class CallbackTestTask extends StateHandlingTask<CallbackTestTask.Config<
 
 	private volatile Consumer<? super CallbackTestTask> _callback;
 
+	private volatile LongSupplier _clock = System::currentTimeMillis;
+
+	private final AtomicInteger _runs = new AtomicInteger();
+
 	/**
 	 * Creates a {@link CallbackTestTask} from configuration.
 	 */
@@ -62,8 +68,27 @@ public class CallbackTestTask extends StateHandlingTask<CallbackTestTask.Config<
 		_callback = callback;
 	}
 
+	/**
+	 * Sets the time source for the {@link #getLastSchedule() last run}, e.g. the one of a
+	 * {@link com.top_logic.util.sched.Scheduler} with a changed clock.
+	 */
+	public void setClock(LongSupplier clock) {
+		_clock = clock;
+	}
+
+	@Override
+	protected long now() {
+		return _clock.getAsLong();
+	}
+
+	/** The number of runs that have begun. */
+	public int getRuns() {
+		return _runs.get();
+	}
+
 	@Override
 	protected void runHook() {
+		_runs.incrementAndGet();
 		Consumer<? super CallbackTestTask> callback = _callback;
 		if (callback != null) {
 			callback.accept(this);

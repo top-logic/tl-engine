@@ -13,7 +13,7 @@ import 'dayjs/locale/en';
 import { CSS_LAYER, MODE_ATTRIBUTE } from './themeProperties';
 import type { SchemeName } from './themeProperties';
 import { avatarRootStyle } from './adapters/MuiAvatarAdapter';
-import { iconButtonRootStyle } from './adapters/button-look';
+import { buttonBaseRootStyle, disabledHoverRootStyle, iconButtonRootStyle } from './adapters/button-look';
 import { withCompactMetrics } from './density';
 
 /** The language of the MUI texts and the date format while the page names none this bundle has. */
@@ -88,7 +88,11 @@ function withModeSelector(options: ThemeOptions): ThemeOptions {
  */
 const ROOT_STYLE_DEFAULTS: Readonly<Record<string, unknown>> = {
   MuiAvatar: avatarRootStyle,
+  MuiButtonBase: buttonBaseRootStyle,
   MuiIconButton: iconButtonRootStyle,
+  MuiListItemButton: disabledHoverRootStyle,
+  MuiMenuItem: disabledHoverRootStyle,
+  MuiToggleButton: disabledHoverRootStyle,
 };
 
 /** The part of the theme options a component's {@link ROOT_STYLE_DEFAULTS} goes into. */

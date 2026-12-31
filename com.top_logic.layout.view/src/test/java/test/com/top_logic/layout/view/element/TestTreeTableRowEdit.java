@@ -27,6 +27,7 @@ import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.basic.json.JSON;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.element.meta.MetaElementUtil;
 import com.top_logic.element.model.DynamicModelService;
@@ -67,7 +68,9 @@ import com.top_logic.model.listen.ModelScope;
 import com.top_logic.model.search.expr.config.SearchBuilder;
 import com.top_logic.table.CellContent;
 import com.top_logic.table.Row;
+import com.top_logic.table.SelectionMode;
 import com.top_logic.table.TableView;
+import com.top_logic.util.Resources;
 
 /**
  * Tests a {@code <tree-table>} with {@code row-edit} inside a form: the rows join the edit session
@@ -867,7 +870,15 @@ public class TestTreeTableRowEdit extends AbstractModelAccessTest {
 		assertEquals(List.of(), table.createTypes());
 		assertFalse(table.getAddRowCommand().isExecutable());
 		assertTrue("Offered, though not for this row.", table.getAddRowCommand().isVisible());
-		assertNull("Nothing is refused.", table.getAddRowCommand().getTooltip());
+		assertEquals(label(com.top_logic.layout.view.I18NConstants.ERROR_NO_ROW_CREATION),
+			table.getAddRowCommand().getTooltip());
+
+		table.setSelectionMode(SelectionMode.MULTI);
+		table.getTableControl().setSelectionMode(SelectionMode.MULTI);
+		table.getTableControl().selectRows(List.of(_stepA, _stepB));
+		assertFalse(table.getAddRowCommand().isExecutable());
+		assertEquals(label(com.top_logic.layout.view.I18NConstants.ERROR_NO_PARENT_ROW_SELECTED),
+			table.getAddRowCommand().getTooltip());
 		assertNull(table.addRowOfType(type(ITEM)));
 		assertFalse(form.isDirty());
 	}
@@ -1100,6 +1111,25 @@ public class TestTreeTableRowEdit extends AbstractModelAccessTest {
 		table = editableTable(form, RowEditPolicy.ALL, "", plans);
 		assertTrue(form.enterEditMode());
 		assertEquals("Allowed nowhere.", List.of(), table.createTypes());
+	}
+
+	/**
+	 * A tree that takes no new top-level row asks for the selection of a row while none is selected.
+	 */
+	public void testAddChildAsksForParent() throws Exception {
+		becomeUser(_root);
+		FormControl form = newForm();
+		String itemOnly = "<add-child create-type=\"if($parent.instanceOf(`" + qualified(STEP) + "`), `" + qualified(ITEM)
+			+ "`, null)\" insert=\"$parent.add(`" + qualified(STEP) + "#" + ITEMS + "`, $child)\"/>";
+		RowSetTableControl table = editableTable(form, RowEditPolicy.ALL, "", itemOnly);
+		assertTrue(form.enterEditMode());
+		assertFalse(table.getAddRowCommand().isExecutable());
+		assertEquals(label(com.top_logic.layout.view.I18NConstants.ERROR_NO_PARENT_ROW_SELECTED),
+			table.getAddRowCommand().getTooltip());
+
+		table.getTableControl().selectRow(_stepA);
+		assertTrue(table.getAddRowCommand().isExecutable());
+		assertNull(table.getAddRowCommand().getTooltip());
 	}
 
 	/**
@@ -2315,6 +2345,10 @@ public class TestTreeTableRowEdit extends AbstractModelAccessTest {
 		ConfigurationItem result = reader.read();
 		context.checkErrors();
 		return result;
+	}
+
+	private static String label(ResKey key) {
+		return Resources.getInstance().getString(key);
 	}
 
 	/**

@@ -10,6 +10,7 @@
 	exists.
 -->
 <view>
+	<access-control operation="Administration"/>
 	<channels>
 		<channel name="result"/>
 		<derived-channel name="type"

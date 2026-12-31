@@ -1,6 +1,6 @@
-import { React, useTLState, useTLCommand, useGuardedCommand, rootClassName, ThemeIcon, ICON_NEXT } from 'tl-react-bridge';
+import { React, useTLState, useTLCommand, useGuardedCommand, rootClassName, displayedAnchor, ThemeIcon, ICON_NEXT } from 'tl-react-bridge';
 import type { TLCellProps, MenuStateJson } from 'tl-react-bridge';
-import { Menu, MenuItem, MenuHeader, MenuIdentity, MenuSeparator, useMenuPages, useSystemPrefersDark } from 'tl-react-bridge';
+import { Menu, MenuItem, MenuHeader, MenuIdentity, MenuSeparator, useMenuPages, useSystemPrefersDark, useBarFocusOfTrigger } from 'tl-react-bridge';
 
 /** Command choosing an entry of the menu. Must match {@code ReactMenuControl#SELECT_ITEM_COMMAND}. */
 const CMD_SELECT_ITEM = 'selectItem';
@@ -31,6 +31,9 @@ type MenuItemState = Partial<MenuStateJson.Entry> & Required<Pick<MenuStateJson.
  * <p>An entry is chosen through {@link useGuardedCommand}: choosing an entry again while the choice
  * of an earlier one still awaits its answer is ignored. An item whose command uploads files (`fileChooser`) opens the
  * file chooser when it is chosen; the upload does not depend on the menu, which closes.</p>
+ *
+ * <p>Opened by the entry of a menu that has closed with the choice - a command in the overflow menu of a toolbar -,
+ * the menu stands at the button of that menu, see {@link displayedAnchor}.</p>
  */
 const TLMenu: React.FC<TLCellProps> = ({ controlId }) => {
   const state = useTLState<Partial<MenuStateJson>>();
@@ -39,10 +42,11 @@ const TLMenu: React.FC<TLCellProps> = ({ controlId }) => {
   const open = state.open === true;
   const items = (state.items ?? []) as MenuItemState[];
   const anchor = state.anchorId
-    ? document.getElementById(state.anchorId)
+    ? displayedAnchor(state.anchorId)
     : state.anchorX != null && state.anchorY != null ? { x: state.anchorX, y: state.anchorY } : null;
   const close = React.useCallback(() => sendCommand('close'), [sendCommand]);
   const systemDark = useSystemPrefersDark();
+  useBarFocusOfTrigger(open, () => anchor instanceof Element ? anchor : null);
 
   // A page the server dropped from the items shows nothing: the menu stays on the first level.
   const pages = useMenuPages({ open, id: controlId, hasPage: id => items.some(item => item.type === 'page' && item.id === id) });

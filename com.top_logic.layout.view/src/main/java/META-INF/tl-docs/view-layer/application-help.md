@@ -107,9 +107,12 @@ are open as they were before.
 
 The opened page is part of the address of the window (`view/doc/orders~editing`, the start page is
 `view/doc/~`), so Back, forward and a reload lead to it. An address without a page (`view/doc/`)
-chooses none: a wide window then shows the start page and marks its entry. In the address, `~` stands
+chooses none: a wide window then shows the start page and marks its entry. On a phone, the window
+shows the opened page alone, with a link back to the tree; an address without a page shows the tree,
+where no entry is marked. In the address, `~` stands
 for the `/` of a page name, `~~0` for a `~` of the name itself. While the search hides the entry of
-the opened page, the page stays open and no entry is marked.
+the opened page, the page stays open and no entry is marked. A window becoming narrow or wide keeps
+the tree with its opened chapters, the search and the pages found.
 
 An application showing such a tree in a view of its own gets its top level with
 `docsContents(root, search)` and the entries of a chapter with `docsChildren(chapter, search)`.

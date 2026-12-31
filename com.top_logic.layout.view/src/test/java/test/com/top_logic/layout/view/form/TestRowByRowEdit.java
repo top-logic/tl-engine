@@ -610,6 +610,12 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 		w1.interaction(() -> w1._table.getTableControl().selectRows(List.of(w1.row(_x), w1.row(_y))));
 		assertTrue("Among several rows, the refused one is named: " + command.getTooltip(),
 			command.getTooltip().endsWith(": " + STEP_IS_LOCKED));
+
+		w1._table.setRowEditable(row -> false);
+		assertFalse(command.isExecutable());
+		assertTrue("A row the table does not let the user edit: " + command.getTooltip(), command.getTooltip()
+			.endsWith(": " + Resources.getInstance()
+				.getString(com.top_logic.layout.view.I18NConstants.ERROR_ROW_NOT_EDITABLE)));
 	}
 
 	private Window displayed(AbstractTableElement<?> element) {
@@ -2714,6 +2720,9 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 			assertTrue(command.isVisible());
 		}
 		assertFalse("No row is edited.", w1.edit().getSaveCommand().isExecutable());
+		String reason = Resources.getInstance().getString(com.top_logic.layout.view.I18NConstants.ERROR_NO_ROW_EDITED);
+		assertEquals(reason, w1.edit().getSaveCommand().getTooltip());
+		assertEquals(reason, w1.edit().getDiscardCommand().getTooltip());
 	}
 
 	/**

@@ -129,11 +129,17 @@ export function tabStops(root: ParentNode): HTMLElement[] {
 }
 
 /**
- * Returns the visible element the Tab key leads to from behind the given container: the first one
- * after the container in document order that is in the tab order.
+ * Returns the visible element the Tab key leads to out of the given container: the first one after the
+ * container in document order that is in the tab order, or backward, as Shift+Tab, the last one before it.
+ * In the topmost trap it wraps at the ends as the Tab key does.
  */
-export function nextFocusable(container: HTMLElement): HTMLElement | null {
-  return tabStops(document).find(el => !container.contains(el) && follows(container, el)) ?? null;
+export function nextFocusable(container: HTMLElement, forward = true): HTMLElement | null {
+  const trap = topmostTrap()?.getElement();
+  const surface = trap?.contains(container) ? trap : null;
+  const stops = tabStops(surface ?? document).filter(el => !container.contains(el));
+  const ordered = forward ? stops : stops.reverse();
+  return ordered.find(el => forward ? follows(container, el) : follows(el, container))
+    ?? (surface ? ordered[0] : undefined) ?? null;
 }
 
 /** Whether the element stands behind the given one in document order. */

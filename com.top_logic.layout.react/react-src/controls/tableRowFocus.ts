@@ -56,6 +56,19 @@ export function editableInRow(body: HTMLElement, rowId: string): HTMLElement | n
   return focusablesIn(rowCells(body, rowId), EDITABLE_SELECTOR)[0] ?? null;
 }
 
+/** What may be a stop of the Tab key in a cell, a control displaying its value only included. */
+const TAB_STOP_SELECTOR = 'input, textarea, select, button, a[href], [contenteditable="true"], [tabindex]';
+
+/**
+ * The elements of a row the Tab key stops at, in document order: as the browser does, also at a control
+ * that is read-only, but at none out of the tab order, such as the toggle of a tree row.
+ */
+export function tabStopsInRow(body: HTMLElement, rowId: string): HTMLElement[] {
+  return focusablesIn(rowCells(body, rowId), TAB_STOP_SELECTOR)
+    .filter((element) => !element.matches(':disabled')
+      && (element.tabIndex >= 0 || (element.isContentEditable && !element.hasAttribute('tabindex'))));
+}
+
 /**
  * Where the focus goes in a row that was entered: the editable element of the given column; without
  * a column, the first editable element - where Tab into the row from above lands -, or with `last`
@@ -75,8 +88,8 @@ export function focusTargetInRow(
     return focusablesIn(target, EDITABLE_SELECTOR)[0] ?? null;
   }
   if (opts.last) {
-    const focusables = focusablesIn(cells, FOCUSABLE_SELECTOR);
-    return focusables[focusables.length - 1] ?? null;
+    const stops = tabStopsInRow(body, rowId);
+    return stops[stops.length - 1] ?? null;
   }
   return focusablesIn(cells, EDITABLE_SELECTOR)[0] ?? null;
 }

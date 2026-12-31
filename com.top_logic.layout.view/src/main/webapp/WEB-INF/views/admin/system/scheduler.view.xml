@@ -16,6 +16,7 @@
 	crumb by the label of the task.
 -->
 <view help="admin/system/scheduler">
+	<access-control operation="Administration"/>
 	<channels>
 		<channel name="tasks"/>
 		<channel name="schedulerNavPath"/>

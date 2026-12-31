@@ -1,7 +1,7 @@
 import {
   React, useTLState, useTLCommand, useGuardedCommand, useCloseOnOutsidePress, useFocusTrap, usePopover, createPortal,
   rootClassName, ThemeIcon, anchoredOverlayProps, useEscapeClose, ICON_NEXT, ICON_PREVIOUS, usePart,
-  useSystemPrefersDark,
+  useSystemPrefersDark, displayedAnchor, tooltipProps, useMenuFocusKept, useBarFocusOfTrigger,
 } from 'tl-react-bridge';
 import type { TLCellProps, MenuStateJson, PopoverAnchor } from 'tl-react-bridge';
 import Paper from '@mui/material/Paper';
@@ -131,20 +131,23 @@ function availableHeight(anchor: PopoverAnchor): number {
  *     which keeps the key from the keyboard scopes around it (a window). The focus then goes to the
  *     anchor element, the trigger of the menu; a menu at a point gives it back to where it was;</li>
  * <li>the `MenuList` moves the focus with the arrow keys, Home, End and the first letters of a
- *     label; Enter and Space choose the focused item.</li>
+ *     label; Enter and Space choose the focused item. When the focused item vanishes from the open menu, the first
+ *     one that can be chosen takes the focus ({@link useMenuFocusKept}). When the trigger leaves the page with the
+ *     last command of the menu, the bar around it takes the focus ({@link useBarFocusOfTrigger}).</li>
  * </ul>
  *
  * <p>Mapping from the control state to the MUI props:</p>
  * <ul>
  * <li>open → the menu is shown;</li>
- * <li>anchorId → the anchor is the element with that ID. Without anchorId, anchorX/anchorY → the
+ * <li>anchorId → the anchor is the element with that ID, or the button of the closed menu it is in
+ *     ({@link displayedAnchor}). Without anchorId, anchorX/anchorY → the
  *     anchor is that point of the viewport (a context menu at the pointer). A menu whose anchor is
  *     not in the page is not shown;</li>
  * <li>items → an entry per item: an item → `MenuItem` with the label, the icon in a
  *     `ListItemIcon` rendered by the bridge's {@link ThemeIcon}, disabled → `disabled`, active →
  *     `selected`, `aria-current` and a strong label (a toggle: role `menuitemcheckbox` and `aria-checked`, no
  *     `selected`), tone `danger` → the error color, cssClasses →
- *     className; a separator → `Divider`; a header → `ListSubheader` on the background of the menu
+ *     className, tooltip → the tooltip of the page (of a disabled item: why it cannot be chosen); a separator → `Divider`; a header → `ListSubheader` on the background of the menu
  *     surface, which can neither be chosen nor focused;</li>
  * <li>choosing an item → the command `selectItem` with the argument `itemId`, sent through
  *     `useGuardedCommand`, so that choosing again while the choice awaits its answer is ignored, with the
@@ -190,7 +193,7 @@ const MuiMenuAdapter: React.FC<TLCellProps> = ({ controlId }) => {
   const point: PopoverAnchor | null = useMemo(
     () => anchorX != null && anchorY != null ? { x: anchorX, y: anchorY } : null,
     [anchorX, anchorY]);
-  const anchor = state.anchorId ? document.getElementById(state.anchorId) : point;
+  const anchor = state.anchorId ? displayedAnchor(state.anchorId) : point;
   const open = state.open === true && state.hidden !== true && anchor !== null;
 
   // The levels: the ID of the page that shows (`null`: the first level), the width the menu holds, and what takes
@@ -212,6 +215,7 @@ const MuiMenuAdapter: React.FC<TLCellProps> = ({ controlId }) => {
   // focus back to where it was.
   const anchorElement = anchor instanceof HTMLElement ? anchor : null;
   const trigger = useCallback(() => anchorElement, [anchorElement]);
+  useBarFocusOfTrigger(open, trigger);
   const { onKeyDown: handleCloseKey, restoreTo } = useEscapeClose(open, close, trigger);
 
   const rowId = (item: MenuEntry) => controlId + '-' + item.id;
@@ -267,6 +271,7 @@ const MuiMenuAdapter: React.FC<TLCellProps> = ({ controlId }) => {
     }
   }, [open, pageId]);
   useFocusTrap(open, surfaceRef, 'first', { restoreTo });
+  useMenuFocusKept(surfaceRef, open);
 
   // The focus trap moves the focus to the first item only if the item is laid out when the menu
   // opens; a menu at the pointer is placed in a later frame. Once placed, the focus moves to the
@@ -353,8 +358,9 @@ const MuiMenuAdapter: React.FC<TLCellProps> = ({ controlId }) => {
               role={toggle ? 'menuitemcheckbox' : undefined}
               aria-checked={toggle ? item.active === true : undefined}
               className={item.cssClasses}
+              {...tooltipProps(item.tooltip)}
               sx={item.tone === 'danger' ? DANGER_SX : undefined}
-              onClick={() => selectItem(CMD_SELECT_ITEM, { [ARG_ITEM_ID]: item.id }, { fileChooser: item.fileChooser, commandId: item.commandId })}
+              onClick={item.disabled === true ? undefined : () => selectItem(CMD_SELECT_ITEM, { [ARG_ITEM_ID]: item.id }, { fileChooser: item.fileChooser, commandId: item.commandId })}
             >
               {item.icon && (
                 <ListItemIcon><ThemeIcon encoded={item.icon} className={ICON_CLASS} /></ListItemIcon>

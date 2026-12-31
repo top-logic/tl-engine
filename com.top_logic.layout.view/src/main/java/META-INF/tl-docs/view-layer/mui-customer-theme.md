@@ -455,6 +455,26 @@ call: the installation is made once per page and cannot be changed afterwards. `
 is exported, so a selection can also be written as "all but":
 `COMPONENT_NAMES.filter(name => name !== 'TLDatePicker')`.
 
+On a phone ([the display class](doc:view-layer/mobile#the-display-classes) `compact`) the MUI
+components take the same form as the TopLogic ones. `useDisplayClass` of `tl-react-bridge` decides it,
+not a breakpoint of the MUI theme:
+
+- `TLBreadcrumb` shows only the way back, the link to the item before the last. Alone in an `<inset>`
+  it becomes a row with a line below it, and the row disappears where there is no way back. The design
+  system recognizes the breadcrumb by the attribute `data-tl-way-back`, which a component of your own
+  sets with `{...wayBackProps(items.length)}` on its root element.
+- `TLAppBar` shows the buttons and menu triggers at its end by their icon alone, with the label as
+  accessible name; one without an icon keeps its label. In the trigger of a `<menu>`, the text
+  counting as the label is the one with `css-class="tl-button__label"`.
+- `TLWindow` fills the browser window and is neither moved nor resized.
+
+In every display class, the title of the app bar is readable or not shown: where the bar would cut it
+within its first word or below `--tl-size-app-bar-title-readable` (for a long word, below
+`--tl-size-app-bar-title-min`), `MuiAppBarAdapter` hides it visually and it stays the heading of the
+page. An app bar of your own gets the same decision from `useBarTitleHidden`. The buttons in the footer
+of a window keep their labels: what does not fit goes into the overflow menu of the footer
+(`ToolbarKeepsLabels`).
+
 ### What of the theme reaches the TopLogic components
 
 The derived properties cover the palette (brand, text, surfaces, actions, status colors, divider),

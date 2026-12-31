@@ -48,6 +48,7 @@ import com.top_logic.ai.core.message.TextContent;
 import com.top_logic.ai.core.message.ToolCall;
 import com.top_logic.ai.core.provider.LLMProviderService;
 import com.top_logic.ai.core.provider.ProviderException;
+import com.top_logic.ai.core.scripting.AIScriptFunctions;
 import com.top_logic.ai.core.security.AiToolAccessService;
 import com.top_logic.ai.tool.api.CancellationToken;
 import com.top_logic.ai.tool.api.registry.ToolRegistryService;
@@ -172,7 +173,11 @@ public class TestHeadlessChatRun extends BasicTestCase {
 
 	/** A recorded run creates a session of its account, with the requested title and subject. */
 	public void testRecordedRun() throws Exception {
-		ScriptedModel.install((request, turn) -> List.<ContentPart> of(new TextContent(ANSWER)));
+		AtomicReference<TLObject> runSubject = new AtomicReference<>();
+		ScriptedModel.install((request, turn) -> {
+			runSubject.set(AIScriptFunctions.runSubject());
+			return List.<ContentPart> of(new TextContent(ANSWER));
+		});
 		AgentSession subject = AgentExecutionStore.getInstance().createSession(SessionKind.CHAT, account,
 			"headless-run-subject");
 		HistoryUtils.updateSessionRevision();
@@ -195,6 +200,7 @@ public class TestHeadlessChatRun extends BasicTestCase {
 		assertEquals(account, recorded.tValueByName("owner"));
 		assertEquals("Nightly report", recorded.tValueByName("title"));
 		assertEquals(subject, recorded.getSubject());
+		assertEquals("A script of the chat run reads the subject of the conversation.", subject, runSubject.get());
 	}
 
 	/** A run without a session record leaves no session behind. */

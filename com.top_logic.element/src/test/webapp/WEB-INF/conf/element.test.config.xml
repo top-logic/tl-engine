@@ -79,24 +79,6 @@
 					<structure name="projElement"/>
 				</structures>
 
-				<meta-elements>
-					<meta-element name="projElement.All"
-						role-root="projElement"
-					/>
-					<meta-element name="prodElement.RootElement"
-						role-root="prodElement"
-					/>
-					<meta-element name="prodElement.Product"
-						role-root="prodElement"
-					/>
-					<meta-element name="prodElement.ProductType"
-						role-root="prodElement"
-					/>
-					<meta-element name="prodElement.ProductVersion"
-						role-root="prodElement"
-					/>
-				</meta-elements>
-
 				<!-- Role sources analyzed by TestSecurityCoverageAnalysis and TestAccessParentCheck. -->
 				<role-rules>
 					<rules>

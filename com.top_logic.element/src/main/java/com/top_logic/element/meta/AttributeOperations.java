@@ -44,8 +44,6 @@ import com.top_logic.dob.ex.NoSuchAttributeException;
 import com.top_logic.dob.ex.UnknownTypeException;
 import com.top_logic.dob.meta.MOClass;
 import com.top_logic.dob.meta.MORepository;
-import com.top_logic.element.boundsec.attribute.AttributeClassifierManager;
-import com.top_logic.element.boundsec.manager.ElementAccessHelper;
 import com.top_logic.element.config.annotation.ConfigType;
 import com.top_logic.element.config.annotation.FolderType;
 import com.top_logic.element.config.annotation.TLConstraint;
@@ -61,7 +59,6 @@ import com.top_logic.element.meta.kbbased.filtergen.AttributedValueFilter;
 import com.top_logic.element.meta.kbbased.filtergen.Generator;
 import com.top_logic.element.meta.kbbased.storage.ColumnStorage;
 import com.top_logic.knowledge.objects.KnowledgeItem;
-import com.top_logic.knowledge.objects.KnowledgeObject;
 import com.top_logic.knowledge.search.BranchParam;
 import com.top_logic.knowledge.search.CompiledQuery;
 import com.top_logic.knowledge.search.Expression;
@@ -71,14 +68,11 @@ import com.top_logic.knowledge.search.MonomorphicQueryBuilder;
 import com.top_logic.knowledge.search.RangeParam;
 import com.top_logic.knowledge.search.RevisionQuery;
 import com.top_logic.knowledge.search.SetExpression;
-import com.top_logic.knowledge.service.AssociationQueryUtil;
-import com.top_logic.knowledge.service.KBUtils;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.db2.MOKnowledgeItem;
 import com.top_logic.knowledge.service.db2.SimpleQuery;
 import com.top_logic.knowledge.service.xml.annotation.InstancesQueryAnnotation;
-import com.top_logic.knowledge.wrap.AbstractWrapper;
 import com.top_logic.knowledge.wrap.Document;
 import com.top_logic.knowledge.wrap.WebFolder;
 import com.top_logic.knowledge.wrap.WebFolderFactory;
@@ -93,7 +87,6 @@ import com.top_logic.layout.scripting.recorder.ref.ApplicationObjectUtil;
 import com.top_logic.model.ModelKind;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLClassPart;
-import com.top_logic.model.TLClassifier;
 import com.top_logic.model.TLEnumeration;
 import com.top_logic.model.TLFormObjectBase;
 import com.top_logic.model.TLModelPart;
@@ -134,9 +127,6 @@ import com.top_logic.model.export.PreloadContext;
 import com.top_logic.model.export.PreloadContribution;
 import com.top_logic.model.form.TracingScope;
 import com.top_logic.model.util.TLModelUtil;
-import com.top_logic.tool.boundsec.BoundCommandGroup;
-import com.top_logic.tool.boundsec.BoundRole;
-import com.top_logic.tool.boundsec.wrap.BoundedRole;
 import com.top_logic.util.error.TopLogicException;
 import com.top_logic.util.model.check.InstanceCheck;
 
@@ -1746,40 +1736,6 @@ public class AttributeOperations {
 	}
 
 	/**
-	 * Whether {@link #getClassifiers(TLStructuredTypePart)} exist.
-	 */
-	public static boolean isClassified(TLStructuredTypePart attribute) {
-		return KBBasedMetaAttribute.USE_ATTRIBUTE_CLASSIFIERS && !AttributeOperations.getClassifiers(attribute).isEmpty();
-	}
-
-	/**
-	 * Get a set of objects classifying the meta attribute.
-	 * 
-	 * @return never null;
-	 */
-	public static Set<TLClassifier> getClassifiers(TLStructuredTypePart attribute) {
-		if (!KBBasedMetaAttribute.USE_ATTRIBUTE_CLASSIFIERS) {
-			return Collections.emptySet();
-		} else {
-			return AssociationQueryUtil.resolveWrappers((KnowledgeObject) attribute.tHandle(), TLClassifier.class,
-				KBBasedMetaAttribute.CLASSIFIER_QUERY);
-		}
-	}
-
-	/**
-	 * Sets the new {@link #getClassifiers(TLStructuredTypePart)}.
-	 */
-	public static void setClassifiers(TLStructuredTypePart attribute, Collection<? extends TLClassifier> classifiers) {
-		KnowledgeObject handle = (KnowledgeObject) attribute.tHandle();
-		KBUtils.deleteAllKI(handle.getOutgoingAssociations(AttributeClassifierManager.KA_CLASSIFIED_BY));
-		if (classifiers != null) {
-			for (TLClassifier classifier : classifiers) {
-				AbstractWrapper.associateWith(attribute, classifier, AttributeClassifierManager.KA_CLASSIFIED_BY);
-			}
-		}
-	}
-
-	/**
 	 * @deprecated Use {@link TLStructuredTypePart#getOwner()}
 	 */
 	@Deprecated
@@ -1796,31 +1752,6 @@ public class AttributeOperations {
 	 */
 	public static ValidityCheck getValidityCheck(TLStructuredTypePart attribute) {
 		return (ValidityCheck) attribute.tGetData(ConfiguredAttributeImpl.VALIDITY_CHECK_ATTRIBUTE);
-	}
-
-	/**
-	 * Get the ids of all access rights on of the given to one of the given roles
-	 * 
-	 * @param roles
-	 *        the roles to consider, may be null
-	 * @return the set of access right ids, never null
-	 */
-	public static Set<BoundCommandGroup> getAccess(TLStructuredTypePart attribute,
-			Collection<? extends BoundRole> roles) {
-		if (roles == null || roles.isEmpty()) {
-			return Collections.emptySet();
-		}
-		
-		Map<BoundedRole, Set<BoundCommandGroup>> rightsByRole = ElementAccessHelper.getAccessRights(attribute);
-
-		Set<BoundCommandGroup> result = new HashSet<>();
-		for (BoundRole theRole : roles) {
-			Collection<BoundCommandGroup> rights = rightsByRole.get(theRole);
-			if (rights != null) {
-				result.addAll(rights);
-		    }
-		}
-		return result;
 	}
 
 	/**

@@ -5,10 +5,8 @@
  */
 package com.top_logic.tool.export;
 
-import java.util.Collections;
 import java.util.Date;
 import java.util.List;
-import java.util.Set;
 
 import junit.framework.Test;
 
@@ -25,15 +23,11 @@ import com.top_logic.layout.form.model.FormFactory;
 import com.top_logic.layout.form.model.StringField;
 import com.top_logic.layout.provider.LabelProviderService;
 import com.top_logic.layout.provider.MetaResourceProvider;
-import com.top_logic.layout.security.ProtectedValue;
-import com.top_logic.layout.security.ProtectedValueRenderer;
 import com.top_logic.layout.table.TableModel;
 import com.top_logic.layout.table.model.Column;
 import com.top_logic.layout.table.model.ObjectTableModel;
 import com.top_logic.layout.table.model.TableConfiguration;
 import com.top_logic.layout.table.model.TableConfigurationFactory;
-import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
-import com.top_logic.util.Resources;
 
 /**
  * Test for {@link TableRenderContext}: what the {@link DefaultExcelCellRenderer} writes for the
@@ -75,25 +69,6 @@ public class TestTableRenderContext extends BasicTestCase {
 
 		field.setValue(null);
 		assertEquals("", export(control));
-	}
-
-	/** A value the user must not export stays masked, also one held by a form field. */
-	public void testProtectedValue() {
-		String blocked = ProtectedValueRenderer.getBlockedText(Resources.getInstance());
-		StringField field = FormFactory.newStringField("field");
-		field.setValue("secret");
-
-		Set<?> none = Collections.emptySet();
-		Set<?> read = Collections.singleton(SimpleBoundCommandGroup.READ);
-		Set<?> export = Collections.singleton(SimpleBoundCommandGroup.EXPORT);
-
-		assertExport(blocked, new ProtectedValue(none, "secret"));
-		assertExport(blocked, new ProtectedValue(read, "secret"));
-		assertExport("secret", new ProtectedValue(export, "secret"));
-
-		assertEquals(blocked, export(new ProtectedValue(none, field)));
-		assertEquals(blocked, export(new ProtectedValue(read, field)));
-		assertEquals("secret", export(new ProtectedValue(export, field)));
 	}
 
 	/** A renderer gets the exported table and column, also through a proxy. */

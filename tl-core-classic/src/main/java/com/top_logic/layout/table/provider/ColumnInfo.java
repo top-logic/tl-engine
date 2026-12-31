@@ -18,7 +18,6 @@ import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.Accessor;
 import com.top_logic.layout.form.template.ControlProvider;
 import com.top_logic.layout.provider.LabelProviderService;
-import com.top_logic.layout.security.SecurityAddingTableConfiguration;
 import com.top_logic.layout.table.CellClassProvider;
 import com.top_logic.layout.table.filter.AllCellsExist;
 import com.top_logic.layout.table.filter.LabelFilterProvider;
@@ -69,8 +68,6 @@ public abstract class ColumnInfo implements ColumnConfigurator {
 	private final ResKey _headerI18NKey;
 
 	private final Accessor _accessor;
-
-	private boolean _needSecurity;
 
 	private DisplayMode _visibility;
 
@@ -193,9 +190,6 @@ public abstract class ColumnInfo implements ColumnConfigurator {
 	 * Implementation of {@link #adapt(ColumnConfiguration)}.
 	 */
 	protected void internalAdapt(ColumnConfiguration column) {
-		if (_needSecurity) {
-			SecurityAddingTableConfiguration.protectColumn(column);
-		}
 		if (column.getColumnLabelKey() == null) {
 			column.setColumnLabelKey(_headerI18NKey);
 		}
@@ -281,30 +275,13 @@ public abstract class ColumnInfo implements ColumnConfigurator {
 	 * @return the joined {@link ColumnInfo} describing the resulting column.
 	 */
 	public final ColumnInfo join(ColumnInfo other) {
-		boolean thisNeedsSecurity = _needSecurity;
-		boolean otherNeedsSecurity = other._needSecurity;
-		ColumnInfo join = internalJoin(other);
-		if (thisNeedsSecurity || otherNeedsSecurity) {
-			join.ensureSecurity();
-		}
-		return join;
+		return internalJoin(other);
 	}
 
 	/**
 	 * Algorithm for {@link #join(ColumnInfo) joining} {@link ColumnInfo}s.
 	 */
 	protected abstract ColumnInfo internalJoin(ColumnInfo other);
-
-	/**
-	 * Forces the column to configured the represented {@link ColumnConfiguration} with security,
-	 * i.e. the values for this column can not be seen by the user if he has not enough access
-	 * rights.
-	 * 
-	 * @see SecurityAddingTableConfiguration
-	 */
-	public void ensureSecurity() {
-		_needSecurity = true;
-	}
 
 	/**
 	 * Determines the {@link PDFRenderer} annotated at the given {@link TLModelPart}.

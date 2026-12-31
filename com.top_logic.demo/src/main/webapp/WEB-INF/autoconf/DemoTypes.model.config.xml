@@ -12,8 +12,6 @@
 					<classification name="demo.systemList" mode="use" />
 					<classification name="demo.nonSystemList" mode="use" />
 					<classification name="tl.beacon.three" mode="use" />
-					<classification name="demo.attribute.classifier.global" mode="use" />
-					<classification name="demo.attribute.classifier.local" mode="use" />
 				</classifications>
 			</instance>
 		</config>
@@ -40,10 +38,6 @@
 	            <structures>
 	            	<structure name="DemoTypes"/>
 				</structures>
-				<meta-elements>
-					<meta-element name="DemoTypes:DemoTypes.A" role-root="DemoTypes"/>
-					<meta-element name="DemoTypes:DemoTypes.X" role-root="DemoTypes"/>
-				</meta-elements>
 			</instance>
 		</config>
 		
@@ -65,14 +59,6 @@
 							predicate="self -> value -> $value.get(`DemoTypes:DemoTypes.C.All#isAssignable`)"/>
 					</filter>
 				</filters>
-			</instance>
-		</config>
-		
-		<config service-class="com.top_logic.element.boundsec.attribute.AttributeClassifierManager">
-			<instance global-classifications="demo.attribute.classifier.global">
-				<type-classifications>
-					<type-classification type="DemoTypes:DemoTypes.A" classifications="demo.attribute.classifier.local" />
-				</type-classifications>
 			</instance>
 		</config>
 		

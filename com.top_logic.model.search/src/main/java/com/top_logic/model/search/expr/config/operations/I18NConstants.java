@@ -106,6 +106,12 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey4 ERROR_WRONG_ARGUMENT__FUN_ARG_EXPECTED_VAL;
 
 	/**
+	 * @en The function passed to parameter "{1}" of function "{0}" returned a wrong result. A value
+	 *     of type "{2}" was expected, but the value was: {3}
+	 */
+	public static ResKey4 ERROR_WRONG_ARGUMENT_RESULT__FUN_ARG_EXPECTED_VAL;
+
+	/**
 	 * @en The TL-Script implementation of method "{1}" of "{0}" returned a wrong result. A value of
 	 *     type "{2}" was expected, but the value was: {3}
 	 */

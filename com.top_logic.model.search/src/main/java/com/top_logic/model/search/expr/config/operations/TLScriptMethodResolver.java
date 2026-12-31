@@ -10,11 +10,13 @@ import java.io.IOException;
 import java.io.StringWriter;
 import java.io.UncheckedIOException;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Map.Entry;
 import java.util.Optional;
-import java.util.stream.Collectors;
+import java.util.TreeMap;
 
 import com.top_logic.base.services.simpleajax.HTMLFragment;
 import com.top_logic.basic.config.AbstractConfiguredInstance;
@@ -27,6 +29,7 @@ import com.top_logic.basic.reflect.TypeIndex;
 import com.top_logic.basic.treexf.TreeMaterializer.Factory;
 import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.layout.DisplayContext;
+import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.config.MethodResolver;
 import com.top_logic.model.search.expr.config.SearchBuilder;
 import com.top_logic.model.search.expr.config.operations.TLScriptMethod.Builder;
@@ -99,11 +102,34 @@ public class TLScriptMethodResolver extends AbstractConfiguredInstance<TLScriptM
 			}
 		}
 		_buildersByName = buildersByName;
-		_factories = _buildersByName.values()
-			.stream()
-			.collect(Collectors.toMap(
-				builder -> builder.getId(),
-				builder -> new SearchBuilder.BuilderFactory(builder)));
+		_factories = createFactories(context, buildersByName);
+	}
+
+	private static Map<Object, Factory> createFactories(InstantiationContext context,
+			Map<String, TLScriptMethod.Builder> buildersByName) {
+		Map<Object, Factory> factories = new HashMap<>();
+		Map<Object, String> nameById = new HashMap<>();
+		for (Entry<String, TLScriptMethod.Builder> entry : new TreeMap<>(buildersByName).entrySet()) {
+			TLScriptMethod.Builder builder = entry.getValue();
+			Object id = builder.getId();
+			if (id == null) {
+				Class<?> expressionType = builder.getExpressionType();
+				if (Modifier.isAbstract(expressionType.getModifiers())) {
+					// The function does not re-create expressions of a certain type.
+					continue;
+				}
+				id = expressionType;
+			}
+			String clash = nameById.putIfAbsent(id, entry.getKey());
+			if (clash != null) {
+				context.error("The functions '" + clash + "' and '" + entry.getKey() + "' both declare the result type '"
+					+ id + "'. Only the function that re-creates such an expression from its parts may declare it,"
+					+ " all others must declare '" + SearchExpression.class.getSimpleName() + "'.");
+				continue;
+			}
+			factories.put(id, new SearchBuilder.BuilderFactory(builder));
+		}
+		return factories;
 	}
 
 	private String prefixLocalName(String scriptPrefix, String localScriptName) {

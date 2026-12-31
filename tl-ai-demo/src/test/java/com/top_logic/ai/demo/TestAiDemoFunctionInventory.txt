@@ -1,0 +1,422 @@
+accessTokenCreate(name?, validForDays?, permissions) [3] effect=OUTSIDE constant=- operation=- security=no filtered=no type=tl.core:String
+accessTokenInvitation(token) [1] effect=FREE constant=- operation=- security=no filtered=no type=tl.core:String
+accessTokenPermissionCategories() [0] effect=FREE constant=- operation=- security=no filtered=yes type=-
+accessTokenPermissions(category?) [0..1] effect=FREE constant=- operation=- security=no filtered=yes type=-
+accessTokenRevoke(token) [1] effect=OUTSIDE constant=- operation=- security=no filtered=no type=tl.core:Boolean
+agentRef(object?) [0..1] effect=OUTSIDE constant=- operation=- security=no filtered=yes type=-
+agentRepresentation(object?, level?="full") [0..2] effect=OUTSIDE constant=- operation=- security=no filtered=no type=tl.core:String
+aiActivityCancelObstacle(run?) [0..1] effect=FREE constant=- operation=- security=no filtered=yes type=-
+aiActivityCostByAccountChart(period?, colors?=false) [0..2] effect=FREE constant=- operation=- security=yes filtered=yes type=-
+aiActivityCostByAgentChart(period?, colors?=false) [0..2] effect=FREE constant=- operation=- security=yes filtered=yes type=-
+aiActivityCostByModelChart(period?, colors?=false) [0..2] effect=FREE constant=- operation=- security=yes filtered=yes type=-
+aiActivityCostPerDayChart(period?, colors?=false) [0..2] effect=FREE constant=- operation=- security=yes filtered=yes type=-
+aiActivityCurrentFigures() [0] effect=FREE constant=- operation=- security=yes filtered=yes type=-
+aiActivityFailedRuns(period?) [0..1] effect=FREE constant=- operation=- security=yes filtered=yes type=-
+aiActivityPeriod(preset?, current?) [0..2] effect=FREE constant=- operation=- security=yes filtered=yes type=-
+aiActivityPeriodFigures(period?) [0..1] effect=FREE constant=- operation=- security=yes filtered=yes type=-
+aiActivityPeriodFrom(period?, day?) [0..2] effect=FREE constant=- operation=- security=no filtered=yes type=-
+aiActivityPeriodLabel(period?) [0..1] effect=FREE constant=- operation=- security=no filtered=no type=tl.core:String
+aiActivityPeriodPresetLabel(preset) [1] effect=FREE constant=- operation=- security=no filtered=no type=tl.core:String
+aiActivityPeriodPresets() [0] effect=FREE constant=- operation=- security=no filtered=yes type=tl.core:Integer
+aiActivityPeriodUntil(period?, day?) [0..2] effect=FREE constant=- operation=- security=no filtered=yes type=-
+aiActivityRequestCancel(run?) [0..1] effect=OUTSIDE constant=- operation=- security=no filtered=yes type=-
+aiActivityRequests(period?) [0..1] effect=FREE constant=- operation=- security=yes filtered=yes type=-
+aiActivityRequestsAndWaiting(period?) [0..1] effect=FREE constant=- operation=- security=yes filtered=yes type=-
+aiActivityRunningRuns() [0] effect=FREE constant=- operation=- security=yes filtered=yes type=-
+aiActivityRuns(period?) [0..1] effect=FREE constant=- operation=- security=yes filtered=yes type=-
+aiActivityRunsPerDayChart(period?, colors?=false) [0..2] effect=FREE constant=- operation=- security=yes filtered=yes type=-
+aiActivitySessions(period?) [0..1] effect=FREE constant=- operation=- security=yes filtered=yes type=-
+aiActivityTokensByAgentChart(period?, colors?=false) [0..2] effect=FREE constant=- operation=- security=yes filtered=yes type=-
+aiActivityTokensByModelChart(period?, colors?=false) [0..2] effect=FREE constant=- operation=- security=yes filtered=yes type=-
+aiActivityTokensPerDayChart(period?, colors?=false) [0..2] effect=FREE constant=- operation=- security=yes filtered=yes type=-
+aiActivityTopAgentsChart(period?, colors?=false) [0..2] effect=FREE constant=- operation=- security=yes filtered=yes type=-
+aiActivityUsage(period?) [0..1] effect=FREE constant=- operation=- security=yes filtered=yes type=-
+aiActivityWaitingRequests() [0] effect=FREE constant=- operation=- security=yes filtered=yes type=-
+aiAgentChat(agentName?, userMessage?, subject?) [0..3] effect=OUTSIDE constant=- operation=- security=no filtered=no type=tl.core:String
+aiAgentChatAsync(agentName?, userMessage?, subject?) [0..3] effect=OUTSIDE constant=- operation=- security=no filtered=no type=tl.core:String
+aiAgentRunCancel(handle?) [0..1] effect=OUTSIDE constant=- operation=- security=yes filtered=no type=tl.core:Boolean
+aiAgentRunError(handle?) [0..1] effect=OUTSIDE constant=- operation=- security=yes filtered=no type=tl.core:String
+aiAgentRunResult(handle?) [0..1] effect=OUTSIDE constant=- operation=- security=yes filtered=no type=tl.core:String
+aiAgentRunStatus(handle?) [0..1] effect=OUTSIDE constant=- operation=- security=yes filtered=no type=tl.core:String
+aiAgentRunTranscript(handle?) [0..1] effect=OUTSIDE constant=- operation=- security=yes filtered=no type=tl.core:String
+aiCallTool(toolName?, parameters?) [0..2] effect=OUTSIDE constant=- operation=- security=no filtered=no type=tl.core:String
+aiChat(messages?, model?, responseFormat?, tools?, maxTokens?, reasoningEffort?) [0..6] effect=OUTSIDE constant=- operation=- security=no filtered=no type=tl.core:String
+aiCost(execution?) [0..1] effect=OUTSIDE constant=- operation=- security=no filtered=no type=tl.core:Double
+aiCostCurrency(execution?) [0..1] effect=OUTSIDE constant=- operation=- security=no filtered=no type=tl.core:String
+aiCostTotal(executions?) [0..1] effect=OUTSIDE constant=- operation=- security=no filtered=no type=tl.core:String
+aiCostWarning() [0] effect=OUTSIDE constant=- operation=- security=no filtered=no type=tl.core:String
+aiDocumentDelete(document?) [0..1] effect=OUTSIDE constant=- operation=- security=no filtered=no type=tl.core:Boolean
+aiDocumentExport(document, format?) [1..2] effect=FREE constant=- operation=- security=yes filtered=yes type=tl.core:Binary
+aiDocumentFormatLabel(document, format?) [1..2] effect=FREE constant=- operation=- security=yes filtered=no type=tl.core:String
+aiDocumentFormats(document) [1] effect=FREE constant=- operation=- security=yes filtered=yes type=tl.core:String
+aiMemoryDelete(memory?) [0..1] effect=OUTSIDE constant=- operation=- security=no filtered=no type=tl.core:Boolean
+aiModelCatalog() [0] effect=FREE constant=- operation=- security=no filtered=yes type=-
+aiModelCatalogReset() [0] effect=OUTSIDE constant=- operation=- security=no filtered=yes type=-
+aiModelCatalogStatus() [0] effect=FREE constant=- operation=- security=no filtered=yes type=-
+aiModelCatalogUpdate() [0] effect=OUTSIDE constant=- operation=- security=no filtered=yes type=-
+aiModelHealth() [0] effect=OUTSIDE constant=- operation=- security=no filtered=yes type=-
+aiModelHealthReset(model?) [0..1] effect=OUTSIDE constant=- operation=- security=no filtered=no type=tl.core:Double
+aiModels() [0] effect=OUTSIDE constant=- operation=- security=no filtered=yes type=tl.core:String
+aiResearch(question?, effort?, owner?) [0..3] effect=OUTSIDE constant=- operation=- security=no filtered=no type=tl.core:String
+aiRunInfo() [0] effect=OUTSIDE constant=- operation=- security=no filtered=yes type=-
+aiSessionDelete(session?) [0..1] effect=OUTSIDE constant=- operation=- security=no filtered=no type=tl.core:Boolean
+aiSessionRename(session?, title?) [0..2] effect=OUTSIDE constant=- operation=- security=no filtered=yes type=-
+aiToolAccessCatalog() [0] effect=FREE constant=- operation=Administration security=no filtered=yes type=-
+aiToolAccessChildren(row?) [0..1] effect=FREE constant=- operation=Administration security=no filtered=yes type=-
+aiToolAccessHeldRoles(report?) [0..1] effect=FREE constant=- operation=Administration security=no filtered=no type=tl.core:String
+aiToolAccessNoteText(note?) [0..1] effect=FREE constant=- operation=Administration security=no filtered=no type=tl.core:String
+aiToolAccessNoteWarning(note?) [0..1] effect=FREE constant=- operation=Administration security=no filtered=no type=tl.core:Boolean
+aiToolAccessNotes(report?) [0..1] effect=FREE constant=- operation=Administration security=no filtered=yes type=-
+aiToolAccessReport(subject?, mode?=INTERACTIVE) [0..2] effect=FREE constant=- operation=Administration security=no filtered=yes type=-
+aiToolAccessRiskLabel(risk?=PRIVILEGED) [0..1] effect=FREE constant=- operation=Administration security=no filtered=no type=tl.core:String
+aiToolAccessRiskNeedsCare(risk?=PRIVILEGED) [0..1] effect=FREE constant=- operation=Administration security=no filtered=no type=tl.core:Boolean
+aiToolAccessRowAllowed(row?) [0..1] effect=FREE constant=- operation=Administration security=no filtered=no type=tl.core:Boolean
+aiToolAccessRowCount(row?) [0..1] effect=FREE constant=- operation=Administration security=no filtered=no type=tl.core:Double
+aiToolAccessRowLabel(row?) [0..1] effect=FREE constant=- operation=Administration security=no filtered=no type=tl.core:String
+aiToolAccessRowProvenance(row?) [0..1] effect=FREE constant=- operation=Administration security=no filtered=no type=tl.core:String
+aiToolAccessRowRisk(row?) [0..1] effect=FREE constant=- operation=Administration security=no filtered=yes type=-
+aiToolAccessRowVerdict(row?) [0..1] effect=FREE constant=- operation=Administration security=no filtered=no type=tl.core:String
+aiToolAccessRows(report?) [0..1] effect=FREE constant=- operation=Administration security=no filtered=yes type=-
+aiToolAccessRunModeLabel(mode?=INTERACTIVE) [0..1] effect=FREE constant=- operation=Administration security=no filtered=no type=tl.core:String
+aiToolAccessRunModes() [0] effect=FREE constant=- operation=Administration security=no filtered=yes type=-
+aiToolAccessSubjectLabel(subject?) [0..1] effect=FREE constant=- operation=Administration security=no filtered=no type=tl.core:String
+aiToolAccessSubjects() [0] effect=FREE constant=- operation=Administration security=no filtered=yes type=-
+aiToolAccessToolDescription(entry?) [0..1] effect=FREE constant=- operation=Administration security=no filtered=no type=tl.core:String
+aiToolAccessToolGroup(entry?) [0..1] effect=FREE constant=- operation=Administration security=no filtered=no type=tl.core:String
+aiToolAccessToolGroupSource(entry?) [0..1] effect=FREE constant=- operation=Administration security=no filtered=no type=tl.core:String
+aiToolAccessToolName(entry?) [0..1] effect=FREE constant=- operation=Administration security=no filtered=no type=tl.core:String
+aiToolAccessToolReachableFor(entry?) [0..1] effect=FREE constant=- operation=Administration security=no filtered=no type=tl.core:String
+aiToolAccessToolRisk(entry?) [0..1] effect=FREE constant=- operation=Administration security=no filtered=yes type=-
+aiToolAccessToolUnclassified(entry?) [0..1] effect=FREE constant=- operation=Administration security=no filtered=no type=tl.core:Boolean
+aiToolInfo(toolName?) [0..1] effect=OUTSIDE constant=- operation=- security=no filtered=yes type=-
+aiTools() [0] effect=OUTSIDE constant=- operation=- security=no filtered=yes type=tl.core:String
+bpeDefaultOption(token) [1] effect=FREE constant=- operation=- security=no filtered=yes type=-
+bpeDefaultStepView(task) [1] effect=FREE constant=- operation=- security=no filtered=yes type=-
+bpeErrors(token, option) [2] effect=FREE constant=- operation=- security=no filtered=yes type=tl.core:String
+bpeFinish(token, option?, additional?) [1..3] effect=OUTSIDE constant=- operation=- security=no filtered=yes type=-
+bpeFinishRefusal(token) [1] effect=FREE constant=- operation=- security=no filtered=yes type=-
+bpeFormType(token, option) [2] effect=FREE constant=- operation=- security=no filtered=yes type=tl.model:TLClass
+bpeModelType(startEvent) [1] effect=FREE constant=- operation=- security=no filtered=yes type=tl.model:TLClass
+bpeOptionLabel(token, option) [2] effect=FREE constant=- operation=- security=no filtered=yes type=-
+bpeOptions(token) [1] effect=FREE constant=- operation=- security=no filtered=yes type=-
+bpeProcessFields(type) [1] effect=FREE constant=- operation=- security=no filtered=yes type=-
+bpeStart(startEvent, process?) [1..2] effect=OUTSIDE constant=- operation=- security=no filtered=yes type=-
+bpeStartEvent(workflowName, eventName?) [1..2] effect=FREE constant=- operation=- security=no filtered=yes type=-
+bpeStartEventLabel(startEvent) [1] effect=FREE constant=- operation=- security=no filtered=no type=tl.core:String
+bpeStartEvents(person?) [0..1] effect=FREE constant=- operation=- security=no filtered=yes type=-
+bpeStartTask(execution) [1] effect=FREE constant=- operation=- security=no filtered=yes type=-
+bpeTasks(person?) [0..1] effect=FREE constant=- operation=- security=no filtered=yes type=-
+bpeWarnings(token, option) [2] effect=FREE constant=- operation=- security=no filtered=yes type=tl.core:String
+bpmlCanDelete(workflow) [1] effect=FREE constant=- operation=- security=no filtered=no type=tl.core:Boolean
+bpmlCanRelease(workflow) [1] effect=FREE constant=- operation=- security=no filtered=no type=tl.core:Boolean
+bpmlCanRevoke(workflow) [1] effect=FREE constant=- operation=- security=no filtered=no type=tl.core:Boolean
+bpmlCopy(workflow, name) [2] effect=DATABASE constant=- operation=- security=no filtered=yes type=-
+bpmlCreate(name) [1] effect=DATABASE constant=- operation=- security=no filtered=yes type=-
+bpmlExport(workflow, pretty?=true) [1..2] effect=FREE constant=- operation=- security=no filtered=yes type=tl.core:Binary
+bpmlImport(data) [1] effect=DATABASE constant=- operation=- security=no filtered=yes type=-
+bpmlRelease(workflow) [1] effect=DATABASE constant=- operation=- security=no filtered=yes type=-
+bpmlRevoke(workflow) [1] effect=DATABASE constant=- operation=- security=no filtered=yes type=-
+bpmlUpdate(workflow, data, updateExtensions?=false) [2..3] effect=DATABASE constant=- operation=- security=no filtered=yes type=-
+bpmlUpdateFromDiagram(workflow, xml) [2] effect=DATABASE constant=- operation=- security=no filtered=yes type=-
+changeLogOfCurrentUser(maxEntries?) [0..1] effect=NONE constant=- operation=- security=yes filtered=no type=-
+chatActivity(session?) [0..1] effect=OUTSIDE constant=- operation=- security=no filtered=no type=tl.core:String
+chatNew(subject?, text?) [0..2] effect=OUTSIDE constant=- operation=- security=no filtered=yes type=-
+chatStart(subject?, text) [2] effect=OUTSIDE constant=- operation=- security=no filtered=yes type=-
+configVariableChangePending(variable?) [0..1] effect=FREE constant=- operation=Administration security=no filtered=no type=tl.core:Boolean
+configVariableDefaultValue(variable?) [0..1] effect=FREE constant=- operation=Administration security=no filtered=no type=tl.core:String
+configVariableDefinition(variable?) [0..1] effect=FREE constant=- operation=Administration security=no filtered=no type=tl.core:String
+configVariableDefinitions() [0] effect=OUTSIDE constant=- operation=Administration security=no filtered=yes type=-
+configVariableEnvironmentNames(variable?) [0..1] effect=FREE constant=- operation=Administration security=no filtered=no type=tl.core:String
+configVariableName(variable?) [0..1] effect=FREE constant=- operation=Administration security=no filtered=no type=tl.core:String
+configVariableRemovable(variable?) [0..1] effect=OUTSIDE constant=- operation=Administration security=no filtered=no type=tl.core:Boolean
+configVariableRemove(variable?) [0..1] effect=OUTSIDE constant=- operation=Administration security=no filtered=no type=-
+configVariableRemoveProblem(variable?) [0..1] effect=OUTSIDE constant=- operation=Administration security=no filtered=yes type=-
+configVariableSource(variable?) [0..1] effect=FREE constant=- operation=Administration security=no filtered=no type=tl.core:String
+configVariableStorable(variable?) [0..1] effect=OUTSIDE constant=- operation=Administration security=no filtered=no type=tl.core:Boolean
+configVariableStore(variable?, value?) [0..2] effect=OUTSIDE constant=- operation=Administration security=no filtered=no type=-
+configVariableStoreProblem(variable?) [0..1] effect=OUTSIDE constant=- operation=Administration security=no filtered=yes type=-
+configVariableStoredValue(variable?) [0..1] effect=FREE constant=- operation=Administration security=no filtered=no type=tl.core:String
+configVariableStoredValuesFile() [0] effect=OUTSIDE constant=- operation=Administration security=no filtered=no type=tl.core:String
+configVariableValue(variable?) [0..1] effect=FREE constant=- operation=Administration security=no filtered=no type=tl.core:String
+connectionRevoke(connection) [1] effect=OUTSIDE constant=- operation=- security=no filtered=no type=tl.core:Boolean
+convertHtmlToMarkdown(html) [1] effect=FREE constant=- operation=- security=no filtered=no type=tl.core:String
+convertMarkdownToHtml(markdown) [1] effect=FREE constant=- operation=- security=no filtered=yes type=-
+convertMarkdownToHtmlString(markdown) [1] effect=FREE constant=- operation=- security=no filtered=no type=tl.core:String
+createProcessInstance(startEvent, name?) [1..2] effect=OUTSIDE constant=- operation=- security=yes filtered=no type=tl.util:Any
+databaseAnalyzeHistory(before) [1] effect=OUTSIDE constant=- operation=Administration security=no filtered=yes type=-
+databaseCheckMaintenance() [0] effect=OUTSIDE constant=- operation=Administration security=no filtered=no type=-
+databaseCompactHistory(before) [1] effect=OUTSIDE constant=- operation=Administration security=no filtered=yes type=-
+databaseCompactionRevision(before?) [0..1] effect=FREE constant=- operation=Administration security=no filtered=no type=tl.core:Double
+databaseDump() [0] effect=OUTSIDE constant=- operation=Administration security=no filtered=yes type=tl.core:Binary
+databaseDumpInfo(dump?) [0..1] effect=FREE constant=- operation=Administration security=no filtered=yes type=-
+databaseDumpToLoaderScript(dump) [1] effect=OUTSIDE constant=- operation=Administration security=no filtered=yes type=tl.core:Binary
+databaseDumpToSql(dump) [1] effect=OUTSIDE constant=- operation=Administration security=no filtered=yes type=tl.core:Binary
+databaseReplaceData(sqlScript) [1] effect=OUTSIDE constant=- operation=Administration security=no filtered=no type=-
+databaseRestartPersistency() [0] effect=OUTSIDE constant=- operation=Administration security=no filtered=no type=-
+demoMessengerCheck(invoice) [1] effect=OUTSIDE constant=- operation=- security=no filtered=no type=-
+demoMessengerRespond(message, response, comment?) [2..3] effect=OUTSIDE constant=- operation=- security=no filtered=no type=-
+docsByRouteKey(key?, context?) [0..2] effect=FREE constant=- operation=- security=no filtered=yes type=-
+docsChildren(node?, search?) [0..2] effect=FREE constant=- operation=- security=no filtered=yes type=-
+docsContents(root?, search?) [0..2] effect=FREE constant=- operation=- security=no filtered=yes type=-
+docsDevRoot() [0] effect=FREE constant=- operation=- security=no filtered=yes type=-
+docsGet(link?, context?) [0..2] effect=FREE constant=- operation=- security=no filtered=yes type=-
+docsHasHelp() [0] effect=FREE constant=- operation=- security=no filtered=no type=tl.core:Boolean
+docsHelpRoot() [0] effect=FREE constant=- operation=- security=no filtered=yes type=-
+docsHtml(node?) [0..1] effect=FREE constant=- operation=- security=no filtered=no type=tl.core:String
+docsParent(node?) [0..1] effect=FREE constant=- operation=- security=no filtered=yes type=-
+docsResource(node?, key?) [0..2] effect=FREE constant=- operation=- security=no filtered=yes type=tl.core:Binary
+docsRouteKey(node?) [0..1] effect=FREE constant=- operation=- security=no filtered=no type=tl.core:String
+docsTitle(node?) [0..1] effect=FREE constant=- operation=- security=no filtered=no type=tl.core:String
+environmentEntries() [0] effect=OUTSIDE constant=- operation=Administration security=no filtered=yes type=-
+environmentName(entry?) [0..1] effect=FREE constant=- operation=Administration security=no filtered=no type=tl.core:String
+environmentRemove(entry?) [0..1] effect=OUTSIDE constant=- operation=Administration security=no filtered=no type=-
+environmentRemoveProblem(entry?) [0..1] effect=OUTSIDE constant=- operation=Administration security=no filtered=yes type=-
+environmentSource(entry?) [0..1] effect=FREE constant=- operation=Administration security=no filtered=no type=tl.core:String
+environmentStore(entry?, value?) [0..2] effect=OUTSIDE constant=- operation=Administration security=no filtered=no type=-
+environmentStoreProblem(entry?) [0..1] effect=OUTSIDE constant=- operation=Administration security=no filtered=yes type=-
+environmentValue(entry?) [0..1] effect=FREE constant=- operation=Administration security=no filtered=no type=tl.core:String
+environmentVariable(entry?) [0..1] effect=FREE constant=- operation=Administration security=no filtered=yes type=-
+executeTransition(currentToken, target) [2] effect=OUTSIDE constant=- operation=- security=yes filtered=no type=tl.core:Boolean
+flowAlign(content, hAlign?=START, vAlign?=START, cssClass?, userObject?) [1..5] effect=NONE constant=- operation=- security=no filtered=yes type=-
+flowBorder(content?, top?=true, left?=true, right?=true, bottom?=true, thickness?=1.0, stroke?="black", dashes?, cssClass?, userObject?) [0..10] effect=NONE constant=- operation=- security=no filtered=yes type=-
+flowChart(root?, cssClass?, userObject?) [0..3] effect=NONE constant=- operation=- security=no filtered=yes type=-
+flowClickTarget(content, clickHandler, buttons?, doubleClick?=false, cssClass?, userObject?) [2..6] effect=NONE constant=- operation=- security=no filtered=yes type=-
+flowClipbox(content, cssClass?, userObject?) [1..3] effect=NONE constant=- operation=- security=no filtered=yes type=-
+flowCompass(center, north?, west?, east?, south?, cssClass?, userObject?) [1..7] effect=NONE constant=- operation=- security=no filtered=yes type=-
+flowConnection(parent, child, thickness?, strokeStyle?, dashes?, decorations?, columnOffset?=0.0) [2..7] effect=NONE constant=- operation=- security=no filtered=yes type=-
+flowConnector(anchor, pos?=0.5, symbol?=NONE, cssClass?, userObject?) [1..5] effect=NONE constant=- operation=- security=no filtered=yes type=-
+flowContextMenu(content, menu, cssClass?, userObject?) [2..4] effect=NONE constant=- operation=- security=no filtered=yes type=-
+flowDecoration(content?, cssClass?, userObject?, linePosition?=0.0, offsetPosition?=CENTER) [0..5] effect=NONE constant=- operation=- security=no filtered=yes type=-
+flowDropRegion(content, dropHandler, cssClass?, userObject?) [2..4] effect=NONE constant=- operation=- security=no filtered=yes type=-
+flowEmpty(minWidth?=0.0, minHeight?=0.0, cssClass?, userObject?) [0..4] effect=FREE constant=- operation=- security=no filtered=yes type=-
+flowFill(content?, fill?="gray", cssClass?, userObject?) [0..4] effect=NONE constant=- operation=- security=no filtered=yes type=-
+flowFloating(contents, cssClass?, userObject?) [1..3] effect=NONE constant=- operation=- security=no filtered=yes type=-
+flowGrid(contents, gapX?=0.0, gapY?=0.0, cssClass?, userObject?) [1..5] effect=NONE constant=- operation=- security=no filtered=yes type=-
+flowHorizontal(contents, gap?=0.0, distribution?=NONE, cssClass?, userObject?) [1..5] effect=NONE constant=- operation=- security=no filtered=yes type=-
+flowImage(data, width?, height?, align?=X_MID_YMID, scale?=MEET, orientation?=NORMAL, cssClass?, userObject?) [1..8] effect=FREE constant=- operation=- security=no filtered=yes type=-
+flowPadding(content, all?, horizontal?, vertical?, top?, left?, right?, bottom?, cssClass?, userObject?) [1..10] effect=NONE constant=- operation=- security=no filtered=yes type=-
+flowPoint(x?=0.0, y?=0.0) [0..2] effect=FREE constant=- operation=- security=no filtered=yes type=-
+flowPolygon(points?, fillStyle?="none", stroke?="black", thickness?=1.0, dashes?, cssClass?, userObject?) [0..7] effect=NONE constant=- operation=- security=no filtered=yes type=-
+flowPolyline(points?, fillStyle?="none", stroke?="black", thickness?=1.0, dashes?, cssClass?, userObject?) [0..7] effect=NONE constant=- operation=- security=no filtered=yes type=-
+flowPosition(content, x?, y?, minWidth?, maxWidth?, width?, minHeight?, maxHeight?, height?, preserveAspectRatio?=false, userObject?) [1..11] effect=NONE constant=- operation=- security=no filtered=yes type=-
+flowSelection(content, cssClass?, userObject?) [1..3] effect=NONE constant=- operation=- security=no filtered=yes type=-
+flowStack(contents?, cssClass?, userObject?) [0..3] effect=NONE constant=- operation=- security=no filtered=yes type=-
+flowText(text, strokeStyle?, fillStyle?, fontFamily?, fontSize?, fontWeight?, cssClass?, userObject?) [1..8] effect=FREE constant=- operation=- security=no filtered=yes type=-
+flowToSvg(diagram, filename?="diagram.svg", textSize?=12.0, width?, height?) [1..5] effect=NONE constant=- operation=- security=no filtered=yes type=tl.core:Binary
+flowTooltip(text, content, cssClass?, userObject?) [2..4] effect=NONE constant=- operation=- security=no filtered=yes type=-
+flowTree(nodes, connections, gapX?=40.0, gapY?, sibblingGapY?, subtreeGapY?, direction?=LTR, stroke?="black", strokeWidth?=1.0, compact?=false, parentAlign?=0.5, parentOffset?=0.0, childSplitThreshold?=0.0, rowWise?=false, subGridCols?=0.0, subGridStartCol?=0.0, bridgeGapY?, cssClass?, userObject?, columnAlign?=START) [2..*] effect=NONE constant=- operation=- security=no filtered=yes type=-
+flowVertical(contents, gap?=0.0, distribution?=NONE, cssClass?, userObject?) [1..5] effect=NONE constant=- operation=- security=no filtered=yes type=-
+forceTransition(processInstance, node) [2] effect=DATABASE constant=- operation=- security=yes filtered=no type=tl.core:Boolean
+htmlImages(content?) [0..1] effect=FREE constant=- operation=- security=no filtered=yes type=-
+htmlObjectLink(object, label?) [1..2] effect=FREE constant=- operation=- security=no filtered=no type=tl.core:String
+htmlSource(content?) [0..1] effect=FREE constant=- operation=- security=no filtered=no type=tl.core:String
+htmlText(source?, images?) [0..2] effect=FREE constant=- operation=- security=no filtered=yes type=-
+jobError(job) [1] effect=FREE constant=- operation=- security=no filtered=yes type=-
+jobErrorDetails(job) [1] effect=FREE constant=- operation=- security=no filtered=yes type=-
+jobIndeterminate(job) [1] effect=OUTSIDE constant=- operation=- security=no filtered=no type=-
+jobIsFinished(job) [1] effect=FREE constant=- operation=- security=no filtered=no type=tl.core:Boolean
+jobIsRunning(job) [1] effect=FREE constant=- operation=- security=no filtered=no type=tl.core:Boolean
+jobMessage(job, message) [2] effect=OUTSIDE constant=- operation=- security=no filtered=no type=-
+jobPhase(job, name) [2] effect=OUTSIDE constant=- operation=- security=no filtered=no type=-
+jobPhases(job, phases) [2] effect=OUTSIDE constant=- operation=- security=no filtered=no type=-
+jobProgress(job, done, total) [3] effect=OUTSIDE constant=- operation=- security=no filtered=no type=-
+jobResult(job) [1] effect=FREE constant=- operation=- security=no filtered=yes type=-
+jobStatus(job) [1] effect=FREE constant=- operation=- security=no filtered=no type=tl.core:String
+jobUncancelable(job) [1] effect=OUTSIDE constant=- operation=- security=no filtered=no type=-
+logCurrentSessionMark() [0] effect=OUTSIDE constant=- operation=- security=no filtered=no type=tl.core:String
+logDump(entry) [1] effect=OUTSIDE constant=- operation=Administration security=no filtered=no type=-
+logSessionMark(session?) [0..1] effect=OUTSIDE constant=- operation=Administration security=no filtered=no type=tl.core:String
+loginMethodLabel(id) [1] effect=FREE constant=- operation=- security=no filtered=yes type=-
+mcpEndpointUrl() [0] effect=FREE constant=- operation=- security=no filtered=no type=tl.core:String
+mcpSignInAvailable() [0] effect=FREE constant=- operation=- security=no filtered=no type=tl.core:Boolean
+mcpSignInHint(server?) [0..1] effect=FREE constant=- operation=- security=no filtered=yes type=-
+mcpSignInServers() [0] effect=FREE constant=- operation=- security=no filtered=yes type=tl.core:String
+mcpSignInTakesToken(server?) [0..1] effect=FREE constant=- operation=- security=no filtered=no type=tl.core:Boolean
+monitorMemoryUsage() [0] effect=OUTSIDE constant=- operation=Administration security=no filtered=yes type=-
+monitorSessionLogins(from?, to?, period?="day") [0..3] effect=OUTSIDE constant=- operation=Administration security=no filtered=yes type=-
+oauthApprove(pending, scopes?) [1..2] effect=OUTSIDE constant=- operation=- security=no filtered=no type=tl.core:String
+oauthDeny(pending) [1] effect=OUTSIDE constant=- operation=- security=no filtered=no type=tl.core:String
+oauthPreselectedScopes(pending?) [0..1] effect=FREE constant=- operation=- security=no filtered=yes type=-
+oauthRefusal(pending?) [0..1] effect=FREE constant=- operation=- security=no filtered=yes type=-
+oauthRequest(pending?) [0..1] effect=FREE constant=- operation=- security=no filtered=yes type=-
+oauthRevoke(grant) [1] effect=OUTSIDE constant=- operation=- security=no filtered=no type=tl.core:Boolean
+oauthScopes(pending?) [0..1] effect=FREE constant=- operation=- security=no filtered=yes type=-
+oidcClients() [0] effect=FREE constant=- operation=- security=no filtered=yes type=tl.core:String
+oidcIdentities() [0] effect=FREE constant=- operation=- security=no filtered=yes type=-
+oidcRemove(identity) [1] effect=OUTSIDE constant=- operation=- security=no filtered=no type=-
+oidcRemoveRefusal(identity) [1] effect=FREE constant=- operation=- security=no filtered=yes type=-
+pdfExport(input, name?="export.pdf") [1..2] effect=FREE constant=null operation=- security=no filtered=no type=tl.core:Binary
+pptAgenda(entries, title?, notes?) [1..3] effect=FREE constant=- operation=- security=no filtered=yes type=-
+pptAnalyze(template) [1] effect=FREE constant=- operation=- security=no filtered=yes type=-
+pptArrow(direction?, role?, x?, y?, width?, height?, weight?, style?) [0..8] effect=FREE constant=- operation=- security=no filtered=yes type=-
+pptBadge(label, role?, x?, y?, width?, height?, weight?, style?) [1..8] effect=FREE constant=- operation=- security=no filtered=yes type=-
+pptBanner(text, role?, x?, y?, width?, height?, weight?, style?) [1..8] effect=FREE constant=- operation=- security=no filtered=yes type=-
+pptBarChart(categories, series, stacked?, labels?, legend?, max?, gap?, format?, title?, x?, y?, width?, height?, weight?) [2..14] effect=FREE constant=- operation=- security=no filtered=yes type=-
+pptBullets(items, role?, split?, x?, y?, width?, height?, weight?) [1..8] effect=FREE constant=- operation=- security=no filtered=yes type=-
+pptCard(heading?, body?, role?, x?, y?, width?, height?, weight?, style?) [0..9] effect=FREE constant=- operation=- security=no filtered=yes type=-
+pptCell(text?, fill?, font?, size?, color?, bold?, italic?, underline?, caps?, spacing?, align?, anchor?, insets?, overflow?) [0..14] effect=FREE constant=- operation=- security=no filtered=yes type=-
+pptClosing(title, subtitle?, notes?) [1..3] effect=FREE constant=- operation=- security=no filtered=yes type=-
+pptColor(color, lumMod?, lumOff?, alpha?, tint?, shade?, satMod?, satOff?) [1..8] effect=FREE constant=- operation=- security=no filtered=yes type=-
+pptColumn(children, gap?, weights?, align?, x?, y?, width?, height?, weight?, split?) [1..10] effect=FREE constant=- operation=- security=no filtered=yes type=-
+pptColumnChart(categories, series, stacked?, labels?, legend?, max?, gap?, format?, title?, x?, y?, width?, height?, weight?) [2..14] effect=FREE constant=- operation=- security=no filtered=yes type=-
+pptContent(title, subtitle?, content?, notes?) [1..4] effect=FREE constant=- operation=- security=no filtered=yes type=-
+pptDeck(template?, slides, footer?, profile?, name?="presentation.pptx") [2..5] effect=FREE constant=- operation=- security=no filtered=yes type=tl.core:Binary
+pptFlow(steps, role?, x?, y?, width?, height?, weight?) [1..7] effect=FREE constant=- operation=- security=no filtered=yes type=-
+pptGradient(stops, angle?, path?) [1..3] effect=FREE constant=- operation=- security=no filtered=yes type=-
+pptHtml(html?, font?, size?, color?, gap?) [0..5] effect=FREE constant=- operation=- security=no filtered=yes type=-
+pptImage(data, x?, y?, width?, height?, weight?, fit?) [1..7] effect=FREE constant=- operation=- security=no filtered=yes type=-
+pptLegend(items, x?, y?, width?, height?, weight?) [1..6] effect=FREE constant=- operation=- security=no filtered=yes type=-
+pptLine(color?, width?, dash?) [0..3] effect=FREE constant=- operation=- security=no filtered=yes type=-
+pptMeasureText(text, font?="SansSerif", size?=18.0, width?, bold?=false, italic?=false, spacing?=0.0, caps?=false) [1..8] effect=FREE constant=- operation=- security=no filtered=yes type=-
+pptParagraph(runs, align?, level?, bullet?, spaceBefore?, spaceAfter?, lineSpacing?, font?, size?, color?, bold?, italic?, underline?, caps?, spacing?, keepWithNext?) [1..16] effect=FREE constant=- operation=- security=no filtered=yes type=-
+pptProCon(pros, cons, prosTitle?, consTitle?, x?, y?, width?, height?, weight?) [2..9] effect=FREE constant=- operation=- security=no filtered=yes type=-
+pptProfile(template?) [0..1] effect=FREE constant=- operation=- security=no filtered=yes type=-
+pptRating(word, text?) [1..2] effect=FREE constant=- operation=- security=no filtered=yes type=-
+pptRender(presentation, slides?, width?=1280.0) [1..3] effect=FREE constant=- operation=- security=no filtered=yes type=tl.core:Binary
+pptRenderLayouts(template, layouts?, width?=1280.0) [1..3] effect=FREE constant=- operation=- security=no filtered=yes type=tl.core:Binary
+pptRow(children, gap?, weights?, align?, x?, y?, width?, height?, weight?) [1..9] effect=FREE constant=- operation=- security=no filtered=yes type=-
+pptRun(text, font?, size?, color?, bold?, italic?, underline?, caps?, spacing?, hyperlink?) [1..10] effect=FREE constant=- operation=- security=no filtered=yes type=-
+pptSection(title, subtitle?, notes?) [1..3] effect=FREE constant=- operation=- security=no filtered=yes type=-
+pptSeries(name?, values, role?) [2..3] effect=FREE constant=- operation=- security=no filtered=yes type=-
+pptShadow(color?, blur?, distance?, direction?) [0..4] effect=FREE constant=- operation=- security=no filtered=yes type=-
+pptShape(geometry?, x?, y?, width?, height?, weight?, fill?, line?, shadow?, text?, cornerRadius?, adjust?, font?, size?, color?, bold?, italic?, underline?, caps?, spacing?, align?, anchor?, insets?, overflow?, split?, wrap?, style?, role?) [0..*] effect=FREE constant=- operation=- security=no filtered=yes type=-
+pptSlide(layout?, title?, subtitle?, content?, notes?, placeholders?, hidden?) [0..7] effect=FREE constant=- operation=- security=no filtered=yes type=-
+pptStat(value, label?, caption?, role?, x?, y?, width?, height?, weight?, style?) [1..10] effect=FREE constant=- operation=- security=no filtered=yes type=-
+pptTable(rows, x?, y?, width?, height?, weight?, columnWeights?, columnWidths?, headerRows?, rowHeight?) [1..10] effect=FREE constant=- operation=- security=no filtered=yes type=-
+pptTextBox(text, x?, y?, width?, height?, weight?, font?, size?, color?, bold?, italic?, underline?, caps?, spacing?, align?, anchor?, insets?, overflow?, split?, wrap?, role?) [1..*] effect=FREE constant=- operation=- security=no filtered=yes type=-
+pptTimeline(milestones, role?, x?, y?, width?, height?, weight?) [1..7] effect=FREE constant=- operation=- security=no filtered=yes type=-
+pptTitle(title, subtitle?, notes?) [1..3] effect=FREE constant=- operation=- security=no filtered=yes type=-
+reachableNodes(currentToken) [1] effect=FREE constant=any operation=- security=no filtered=no type=tl.util:Any
+reactFlowAlign(content, hAlign?=START, vAlign?=START, cssClass?, userObject?) [1..5] effect=NONE constant=- operation=- security=no filtered=yes type=-
+reactFlowBorder(content?, top?=true, left?=true, right?=true, bottom?=true, thickness?=1.0, stroke?="black", dashes?, cssClass?, userObject?) [0..10] effect=NONE constant=- operation=- security=no filtered=yes type=-
+reactFlowChart(root?, cssClass?, userObject?, fixedView?=false) [0..4] effect=NONE constant=- operation=- security=no filtered=yes type=-
+reactFlowClickTarget(content, clickHandler, buttons?, doubleClick?=false, cssClass?, userObject?, arguments?) [2..7] effect=NONE constant=- operation=- security=no filtered=yes type=-
+reactFlowClipbox(content, cssClass?, userObject?) [1..3] effect=NONE constant=- operation=- security=no filtered=yes type=-
+reactFlowCompass(center, north?, west?, east?, south?, cssClass?, userObject?) [1..7] effect=NONE constant=- operation=- security=no filtered=yes type=-
+reactFlowConnection(parent, child, thickness?, strokeStyle?, dashes?, decorations?, columnOffset?=0.0) [2..7] effect=NONE constant=- operation=- security=no filtered=yes type=-
+reactFlowConnector(anchor, pos?=0.5, symbol?=NONE, cssClass?, userObject?) [1..5] effect=NONE constant=- operation=- security=no filtered=yes type=-
+reactFlowDecoration(content?, cssClass?, userObject?, linePosition?=0.0, offsetPosition?=CENTER) [0..5] effect=NONE constant=- operation=- security=no filtered=yes type=-
+reactFlowDropRegion(content, cssClass?, userObject?, arguments?) [1..4] effect=NONE constant=- operation=- security=no filtered=yes type=-
+reactFlowEmpty(minWidth?=0.0, minHeight?=0.0, cssClass?, userObject?) [0..4] effect=FREE constant=- operation=- security=no filtered=yes type=-
+reactFlowFill(content?, fill?="gray", cssClass?, userObject?) [0..4] effect=NONE constant=- operation=- security=no filtered=yes type=-
+reactFlowFloating(contents, cssClass?, userObject?) [1..3] effect=NONE constant=- operation=- security=no filtered=yes type=-
+reactFlowGantt(rootRows, items, edges?, decorations?, rangeMin?=0.0, rangeMax?=0.0, initialZoom?, snapTo?, frozenRows?) [2..9] effect=NONE constant=- operation=- security=no filtered=yes type=-
+reactFlowGanttEdge(model, sourceModel, sourceEndpoint, targetModel, targetEndpoint, enforce?=NONE, strokeColor?, strokeWidth?, dashes?, violatedStrokeColor?, violatedStrokeWidth?, violatedDashes?, sourceSymbol?=NONE, targetSymbol?=NONE, strokeRole?, violatedStrokeRole?) [5..16] effect=FREE constant=- operation=- security=no filtered=yes type=-
+reactFlowGanttLineDeco(model, at?=0.0, color?, label?, relevantFor?, canMove?, strokeWidth?, dashes?, colorRole?) [1..9] effect=NONE constant=- operation=- security=no filtered=yes type=-
+reactFlowGanttPoint(model, rowModel, box, at?=0.0, canMove?, canMoveTime?, canMoveRow?, canBeEdge?, canBeEdgeSource?, canBeEdgeTarget?) [3..10] effect=NONE constant=- operation=- security=no filtered=yes type=-
+reactFlowGanttRangeDeco(model, from?=0.0, to?=0.0, color?, label?, relevantFor?, canMove?, canResize?, colorRole?) [1..9] effect=NONE constant=- operation=- security=no filtered=yes type=-
+reactFlowGanttRow(model, label, children?, acceptsDrop?, backgroundColor?, borderColor?, rowPadding?, minContentHeight?) [2..8] effect=NONE constant=- operation=- security=no filtered=yes type=-
+reactFlowGanttSpan(model, rowModel, box, start?=0.0, end?=0.0, canMove?, canMoveTime?, canMoveRow?, canResize?, canResizeStart?, canResizeEnd?, canBeEdge?, canBeEdgeSource?, canBeEdgeTarget?, validDropTargets?) [3..15] effect=NONE constant=- operation=- security=no filtered=yes type=-
+reactFlowGraphEdge(source, target, priority?=0.0, sourceSymbol?=NONE, targetSymbol?=NONE, strokeStyle?="black", thickness?=1.0, dashes?, decorations?, selectable?=false, userObject?) [2..11] effect=NONE constant=- operation=- security=no filtered=yes type=-
+reactFlowGraphLayout(nodes, edges, layerGap?=60.0, nodeGap?=30.0, cssClass?, userObject?) [2..6] effect=NONE constant=- operation=- security=no filtered=yes type=-
+reactFlowGrid(contents, gapX?=0.0, gapY?=0.0, cssClass?, userObject?) [1..5] effect=NONE constant=- operation=- security=no filtered=yes type=-
+reactFlowHorizontal(contents, gap?=0.0, distribution?=NONE, cssClass?, userObject?) [1..5] effect=NONE constant=- operation=- security=no filtered=yes type=-
+reactFlowImage(data, width?, height?, align?=X_MID_YMID, scale?=MEET, orientation?=NORMAL, cssClass?, userObject?) [1..8] effect=FREE constant=- operation=- security=no filtered=yes type=-
+reactFlowLod(variants?, fixedHeight?=0.0, cssClass?, userObject?) [0..4] effect=NONE constant=- operation=- security=no filtered=yes type=-
+reactFlowLodVariant(content?, minZoom?=0.0, minWidth?=0.0, minHeight?=0.0) [0..4] effect=NONE constant=- operation=- security=no filtered=yes type=-
+reactFlowPadding(content, all?, horizontal?, vertical?, top?, left?, right?, bottom?, cssClass?, userObject?) [1..10] effect=NONE constant=- operation=- security=no filtered=yes type=-
+reactFlowPoint(x?=0.0, y?=0.0) [0..2] effect=FREE constant=- operation=- security=no filtered=yes type=-
+reactFlowPolygon(points?, fillStyle?="none", stroke?="black", thickness?=1.0, dashes?, cssClass?, userObject?) [0..7] effect=NONE constant=- operation=- security=no filtered=yes type=-
+reactFlowPolyline(points?, fillStyle?="none", stroke?="black", thickness?=1.0, dashes?, cssClass?, userObject?) [0..7] effect=NONE constant=- operation=- security=no filtered=yes type=-
+reactFlowPosition(content, x?, y?, minWidth?, maxWidth?, width?, minHeight?, maxHeight?, height?, preserveAspectRatio?=false, userObject?) [1..11] effect=NONE constant=- operation=- security=no filtered=yes type=-
+reactFlowSelection(content, cssClass?, userObject?) [1..3] effect=NONE constant=- operation=- security=no filtered=yes type=-
+reactFlowStack(contents?, cssClass?, userObject?) [0..3] effect=NONE constant=- operation=- security=no filtered=yes type=-
+reactFlowSticky(content, cssClass?, userObject?) [1..3] effect=NONE constant=- operation=- security=no filtered=yes type=-
+reactFlowText(text, strokeStyle?, fillStyle?, fontFamily?, fontSize?=0.0, fontWeight?, cssClass?, userObject?, ellipsis?=false) [1..9] effect=FREE constant=- operation=- security=no filtered=yes type=-
+reactFlowToSvg(diagram, filename?="diagram.svg", textSize?=12.0, width?, height?) [1..5] effect=NONE constant=- operation=- security=no filtered=yes type=tl.core:Binary
+reactFlowTooltip(text, content, cssClass?, userObject?) [2..4] effect=NONE constant=- operation=- security=no filtered=yes type=-
+reactFlowTree(nodes, connections, gapX?=40.0, gapY?, sibblingGapY?, subtreeGapY?, direction?=LTR, stroke?="black", strokeWidth?=1.0, compact?=false, parentAlign?=0.5, parentOffset?=0.0, childSplitThreshold?=0.0, rowWise?=false, subGridCols?=0.0, subGridStartCol?=0.0, bridgeGapY?, cssClass?, userObject?, columnAlign?=START) [2..*] effect=NONE constant=- operation=- security=no filtered=yes type=-
+reactFlowVertical(contents, gap?=0.0, distribution?=NONE, cssClass?, userObject?) [1..5] effect=NONE constant=- operation=- security=no filtered=yes type=-
+reloadableFailed(outcome?) [0..1] effect=OUTSIDE constant=- operation=Administration security=no filtered=no type=tl.core:Boolean
+reloadableOfService(module?) [0..1] effect=OUTSIDE constant=- operation=Administration security=no filtered=no type=tl.core:String
+reloadableReload(keys?) [0..1] effect=OUTSIDE constant=- operation=Administration security=no filtered=yes type=-
+response(statusCode, content?, contentType?, headers?) [1..4] effect=FREE constant=any operation=- security=no filtered=no type=-
+schedulerActive(task?) [0..1] effect=FREE constant=- operation=Administration security=no filtered=no type=tl.core:Boolean
+schedulerActiveOverride(task?) [0..1] effect=FREE constant=- operation=Administration security=no filtered=no type=tl.core:Boolean
+schedulerByName(name?) [0..1] effect=FREE constant=- operation=Administration security=no filtered=yes type=-
+schedulerChildren(node?) [0..1] effect=FREE constant=- operation=Administration security=no filtered=yes type=-
+schedulerClusterLock(task?) [0..1] effect=FREE constant=- operation=Administration security=no filtered=no type=tl.core:String
+schedulerClusterLockReleasable(task?) [0..1] effect=FREE constant=- operation=Administration security=no filtered=no type=tl.core:Boolean
+schedulerConfiguration(task?) [0..1] effect=FREE constant=- operation=Administration security=no filtered=yes type=-
+schedulerExecution(task?) [0..1] effect=FREE constant=- operation=Administration security=no filtered=no type=tl.core:String
+schedulerImplementation(task?) [0..1] effect=FREE constant=- operation=Administration security=no filtered=no type=tl.core:String
+schedulerLabel(task?) [0..1] effect=FREE constant=- operation=Administration security=no filtered=no type=tl.core:String
+schedulerLastResult(task?) [0..1] effect=FREE constant=- operation=Administration security=no filtered=no type=tl.core:String
+schedulerLastRun(task?) [0..1] effect=FREE constant=- operation=Administration security=no filtered=no type=tl.core:DateTime
+schedulerName(task?) [0..1] effect=FREE constant=- operation=Administration security=no filtered=no type=tl.core:String
+schedulerNeedsMaintenanceMode(task?) [0..1] effect=FREE constant=- operation=Administration security=no filtered=no type=tl.core:Boolean
+schedulerNextRun(task?) [0..1] effect=FREE constant=- operation=Administration security=no filtered=no type=tl.core:DateTime
+schedulerNodeLocal(task?) [0..1] effect=FREE constant=- operation=Administration security=no filtered=no type=tl.core:Boolean
+schedulerPersistent(task?) [0..1] effect=FREE constant=- operation=Administration security=no filtered=no type=tl.core:Boolean
+schedulerPosition(task?) [0..1] effect=FREE constant=- operation=Administration security=no filtered=no type=tl.core:DateTime
+schedulerPositionRemembered(task?) [0..1] effect=FREE constant=- operation=Administration security=no filtered=no type=tl.core:Boolean
+schedulerPositionResetProblem(task?) [0..1] effect=FREE constant=- operation=Administration security=no filtered=yes type=-
+schedulerResetPosition(task?, time?) [0..2] effect=OUTSIDE constant=- operation=Administration security=no filtered=no type=-
+schedulerResultClusterNode(result?) [0..1] effect=FREE constant=- operation=Administration security=no filtered=no type=tl.core:String
+schedulerResultDuration(result?) [0..1] effect=FREE constant=- operation=Administration security=no filtered=no type=tl.core:String
+schedulerResultEnd(result?) [0..1] effect=FREE constant=- operation=Administration security=no filtered=no type=tl.core:DateTime
+schedulerResultException(result?) [0..1] effect=FREE constant=- operation=Administration security=no filtered=no type=tl.core:String
+schedulerResultKind(result?) [0..1] effect=FREE constant=- operation=Administration security=no filtered=no type=tl.core:String
+schedulerResultLogFile(result?) [0..1] effect=FREE constant=- operation=Administration security=no filtered=yes type=tl.core:Binary
+schedulerResultMessage(result?) [0..1] effect=FREE constant=- operation=Administration security=no filtered=no type=tl.core:String
+schedulerResultStart(result?) [0..1] effect=FREE constant=- operation=Administration security=no filtered=no type=tl.core:DateTime
+schedulerResultType(result?) [0..1] effect=FREE constant=- operation=Administration security=no filtered=no type=tl.core:String
+schedulerResultWarnings(result?) [0..1] effect=FREE constant=- operation=Administration security=no filtered=no type=tl.core:String
+schedulerResults(task?) [0..1] effect=FREE constant=- operation=Administration security=no filtered=yes type=-
+schedulerRunning(task?) [0..1] effect=FREE constant=- operation=Administration security=no filtered=no type=tl.core:Boolean
+schedulerSchedule(task?) [0..1] effect=FREE constant=- operation=Administration security=no filtered=no type=tl.core:String
+schedulerSnapshot(snapshot?) [0..1] effect=FREE constant=- operation=Administration security=no filtered=yes type=-
+schedulerState(task?) [0..1] effect=FREE constant=- operation=Administration security=no filtered=no type=tl.core:String
+schedulerTopLevel(task?) [0..1] effect=FREE constant=- operation=Administration security=no filtered=no type=tl.core:Boolean
+searchIndex(query, types?, filters?, mode?=HYBRID, limit?) [1..5] effect=OUTSIDE constant=- operation=- security=no filtered=yes type=-
+searchSimilar(object, types?, filters?, mode?=HYBRID, limit?) [1..5] effect=OUTSIDE constant=- operation=- security=no filtered=yes type=-
+searchStatus() [0] effect=OUTSIDE constant=- operation=- security=no filtered=yes type=-
+secondFactorEnrolled(account) [1] effect=FREE constant=- operation=- security=no filtered=yes type=tl.core:String
+secretAvailable(reference?) [0..1] effect=OUTSIDE constant=- operation=Administration security=no filtered=no type=tl.core:Boolean
+secretKind(reference?) [0..1] effect=OUTSIDE constant=- operation=Administration security=no filtered=no type=tl.core:String
+secretMessage(reference?) [0..1] effect=OUTSIDE constant=- operation=Administration security=no filtered=no type=tl.core:String
+secretMissing(reference?) [0..1] effect=OUTSIDE constant=- operation=Administration security=no filtered=no type=tl.core:Boolean
+secretOptional(reference?) [0..1] effect=OUTSIDE constant=- operation=Administration security=no filtered=no type=tl.core:Boolean
+secretPath(reference?) [0..1] effect=OUTSIDE constant=- operation=Administration security=no filtered=no type=tl.core:String
+secretReference(reference?) [0..1] effect=OUTSIDE constant=- operation=Administration security=no filtered=no type=tl.core:String
+secretReferences() [0] effect=OUTSIDE constant=- operation=Administration security=no filtered=yes type=-
+secretRemovable(reference?) [0..1] effect=FREE constant=- operation=Administration security=no filtered=no type=tl.core:Boolean
+secretRemove(reference?) [0..1] effect=OUTSIDE constant=- operation=Administration security=no filtered=no type=tl.core:Boolean
+secretRemoveProblem(reference?) [0..1] effect=FREE constant=- operation=Administration security=no filtered=yes type=-
+secretResolvedBy(reference?) [0..1] effect=OUTSIDE constant=- operation=Administration security=no filtered=no type=tl.core:String
+secretService(reference?) [0..1] effect=OUTSIDE constant=- operation=Administration security=no filtered=no type=tl.core:String
+secretStorable(reference?) [0..1] effect=FREE constant=- operation=Administration security=no filtered=no type=tl.core:Boolean
+secretStore(reference?, secret?) [0..2] effect=OUTSIDE constant=- operation=Administration security=no filtered=no type=-
+secretStoreProblem(reference?) [0..1] effect=FREE constant=- operation=Administration security=no filtered=yes type=-
+securityStorageRebuild() [0] effect=OUTSIDE constant=- operation=Administration security=no filtered=no type=-
+sendMail(subject, to, body, attachments?, cc?, bcc?) [3..6] effect=OUTSIDE constant=- operation=ExternalCommunication security=yes filtered=no type=-
+serviceActive(module?) [0..1] effect=OUTSIDE constant=- operation=Administration security=no filtered=no type=tl.core:Boolean
+serviceByName(name?) [0..1] effect=OUTSIDE constant=- operation=Administration security=no filtered=yes type=-
+serviceCategory(module?) [0..1] effect=OUTSIDE constant=- operation=Administration security=no filtered=no type=tl.core:String
+serviceConfigurationChanged(module?) [0..1] effect=OUTSIDE constant=- operation=Administration security=no filtered=no type=tl.core:Boolean
+serviceConfigurationStored(module?) [0..1] effect=OUTSIDE constant=- operation=Administration security=no filtered=no type=tl.core:Boolean
+serviceDependents(module?) [0..1] effect=OUTSIDE constant=- operation=Administration security=no filtered=no type=tl.core:String
+serviceInstanceOf(module?, type?) [0..2] effect=OUTSIDE constant=- operation=Administration security=no filtered=no type=tl.core:Boolean
+serviceLabel(module?) [0..1] effect=OUTSIDE constant=- operation=Administration security=no filtered=no type=tl.core:String
+serviceList(snapshot?) [0..1] effect=OUTSIDE constant=- operation=Administration security=no filtered=yes type=-
+serviceModule(module?) [0..1] effect=OUTSIDE constant=- operation=Administration security=no filtered=no type=tl.core:String
+serviceName(module?) [0..1] effect=OUTSIDE constant=- operation=Administration security=no filtered=no type=tl.core:String
+serviceStatus(snapshot?, module?) [0..2] effect=OUTSIDE constant=- operation=Administration security=no filtered=no type=tl.core:String
+sqlColumnName(column?) [0..1] effect=FREE constant=- operation=Administration security=no filtered=no type=tl.core:String
+sqlColumnType(column?) [0..1] effect=FREE constant=- operation=Administration security=no filtered=yes type=-
+sqlColumns(result?) [0..1] effect=FREE constant=- operation=Administration security=no filtered=yes type=-
+sqlIsQuery(result?) [0..1] effect=FREE constant=- operation=Administration security=no filtered=no type=tl.core:Boolean
+sqlMessage(result?) [0..1] effect=FREE constant=- operation=Administration security=no filtered=no type=tl.core:String
+sqlMonitorRunning() [0] effect=FREE constant=- operation=Administration security=no filtered=no type=tl.core:Boolean
+sqlMonitorStart() [0] effect=OUTSIDE constant=- operation=Administration security=no filtered=yes type=-
+sqlMonitorStatistics() [0] effect=FREE constant=- operation=Administration security=no filtered=yes type=-
+sqlMonitorStop() [0] effect=OUTSIDE constant=- operation=Administration security=no filtered=yes type=-
+sqlQuery(statement?, maxRows?=1000.0) [0..2] effect=OUTSIDE constant=- operation=Administration security=no filtered=yes type=-
+sqlRows(result?) [0..1] effect=FREE constant=- operation=Administration security=no filtered=yes type=-
+sqlSimulate(statement?) [0..1] effect=OUTSIDE constant=- operation=Administration security=no filtered=yes type=-
+sqlTables() [0] effect=FREE constant=- operation=Administration security=no filtered=yes type=tl.core:String
+sqlUpdate(statement?) [0..1] effect=OUTSIDE constant=- operation=Administration security=no filtered=yes type=-
+sqlValue(row?, column?) [0..2] effect=FREE constant=- operation=Administration security=no filtered=yes type=-
+viewFields(type, without?) [1..2] effect=FREE constant=- operation=- security=no filtered=yes type=-
+viewParse(xml) [1] effect=FREE constant=- operation=- security=no filtered=yes type=-
+windowDisplayedValue(key) [1] effect=FREE constant=- operation=- security=no filtered=yes type=-

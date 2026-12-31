@@ -115,7 +115,7 @@ public class TestSideEffectFree extends AbstractSearchExpressionTest {
 	private static TLScriptMethod call(String function) throws Exception {
 		TLScriptMethod.Builder builder = (TLScriptMethod.Builder) SearchBuilder.getInstance().getBuilder(function);
 		assertNotNull("Function '" + function + "' not registered.", builder);
-		return builder.build(null, new SearchExpression[] { SearchExpressionFactory.literal("a") });
+		return (TLScriptMethod) builder.build(null, new SearchExpression[] { SearchExpressionFactory.literal("a") });
 	}
 
 	public static Test suite() {

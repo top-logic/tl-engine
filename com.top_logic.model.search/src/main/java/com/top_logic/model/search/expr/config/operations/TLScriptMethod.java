@@ -5,19 +5,24 @@
  */
 package com.top_logic.model.search.expr.config.operations;
 
+import java.lang.annotation.Annotation;
 import java.lang.reflect.Executable;
-import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.GenericArrayType;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.lang.reflect.Parameter;
 import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
+import java.lang.reflect.TypeVariable;
 import java.lang.reflect.WildcardType;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BiFunction;
+import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 import com.top_logic.base.services.simpleajax.HTMLFragment;
@@ -38,7 +43,6 @@ import com.top_logic.basic.config.annotation.defaults.LongDefault;
 import com.top_logic.basic.config.annotation.defaults.NullDefault;
 import com.top_logic.basic.config.annotation.defaults.ShortDefault;
 import com.top_logic.basic.config.annotation.defaults.StringDefault;
-import com.top_logic.basic.config.script.ValueConverter;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.html.i18n.DefaultHtmlResKey;
 import com.top_logic.model.TLType;
@@ -57,7 +61,8 @@ import com.top_logic.tool.boundsec.BoundCommandGroup;
  * 
  * <p>
  * A parameter of the Java method annotated with {@link UsesSecurity} is not a script argument, but
- * receives the {@link #usesSecurity() security flag} of this expression.
+ * receives the {@link #usesSecurity() security flag} of this expression, a parameter of type
+ * {@link EvalContext} the context of the call.
  * </p>
  *
  * <p>
@@ -69,121 +74,67 @@ import com.top_logic.tool.boundsec.BoundCommandGroup;
  */
 public class TLScriptMethod extends GenericMethodWithSecurity {
 
-	/**
-	 * Marker for {@link #_securityIndex}, if the Java method has no {@link UsesSecurity} parameter.
-	 */
-	private static final int NO_SECURITY_PARAMETER = -1;
-
-	private final Method _java;
-
-	private final Converter[] _conversions;
-
-	/**
-	 * Index of the {@link UsesSecurity} parameter in the parameter list of {@link #_java}, or
-	 * {@link #NO_SECURITY_PARAMETER}.
-	 */
-	private final int _securityIndex;
-
-	private final boolean _sideEffectFree;
-
-	private final SideEffect _sideEffect;
-
-	private final boolean _canEvaluateAtCompileTime;
-
-	/**
-	 * The id of the operation the Java method {@link RequiresOperation declares} to require, or
-	 * <code>null</code>.
-	 */
-	private final String _declaredOperation;
+	private final JavaFunction _function;
 
 	/**
 	 * Creates a {@link TLScriptMethod}.
 	 */
-	protected TLScriptMethod(String name, Method java, boolean sideEffectFree, SideEffect sideEffect,
-			boolean canEvaluateAtCompileTime, String declaredOperation, Converter[] conversions, int securityIndex,
-			SearchExpression[] arguments, boolean usesSecurity) {
+	TLScriptMethod(String name, JavaFunction function, SearchExpression[] arguments, boolean usesSecurity) {
 		super(name, arguments, usesSecurity);
-		_java = java;
-		_declaredOperation = declaredOperation;
-		_canEvaluateAtCompileTime = canEvaluateAtCompileTime;
-		_conversions = conversions;
-		_securityIndex = securityIndex;
-		_sideEffectFree = sideEffectFree;
-		_sideEffect = sideEffect;
+		_function = function;
+	}
+
+	/**
+	 * The called Java method.
+	 */
+	JavaFunction getFunction() {
+		return _function;
 	}
 
 	@Override
 	public GenericMethod copy(SearchExpression[] arguments) {
-		return new TLScriptMethod(getName(), _java, _sideEffectFree, _sideEffect, _canEvaluateAtCompileTime,
-			_declaredOperation, _conversions, _securityIndex, arguments, usesSecurity());
+		return new TLScriptMethod(getName(), _function, arguments, usesSecurity());
 	}
 
 	@Override
 	public TLType getType(List<TLType> argumentTypes) {
-		return null;
+		return _function.getType(argumentTypes);
 	}
 
 	@Override
 	public boolean isSideEffectFree() {
-		return _sideEffectFree;
+		return _function.isSideEffectFree();
 	}
 
 	@Override
 	public SideEffect getSideEffect() {
-		return _sideEffect;
+		return _function.getSideEffect();
 	}
 
 	@Override
 	public boolean canEvaluateAtCompileTime(Object[] arguments) {
-		return _canEvaluateAtCompileTime && super.canEvaluateAtCompileTime(arguments);
+		return _function.canEvaluateAtCompileTime(arguments) && super.canEvaluateAtCompileTime(arguments);
 	}
 
 	@Override
 	public String getDeclaredOperation() {
-		return _declaredOperation;
+		return _function.getDeclaredOperation();
+	}
+
+	@Override
+	public Object getId() {
+		return _function.getMethod();
 	}
 
 	@Override
 	protected Object eval(Object[] arguments, EvalContext definitions) {
-		for (Converter conversion : _conversions) {
-			conversion.convert(arguments);
-		}
-		try {
-			return ScriptConversions.toScript(_java.invoke(null, parameters(arguments)), usesSecurity());
-		} catch (InvocationTargetException ex) {
-			// The function itself failed: report its failure, not the reflective call.
-			Throwable cause = ex.getCause();
-			if (cause instanceof RuntimeException runtimeException) {
-				throw runtimeException;
-			}
-			if (cause instanceof Error error) {
-				throw error;
-			}
-			throw new RuntimeException(cause);
-		} catch (IllegalAccessException | IllegalArgumentException ex) {
-			throw new RuntimeException(ex);
-		}
-	}
-
-	/**
-	 * The parameters of the Java method call for the given (converted) script arguments.
-	 */
-	private Object[] parameters(Object[] arguments) {
-		if (_securityIndex == NO_SECURITY_PARAMETER) {
-			return arguments;
-		}
-		Object[] parameters = new Object[arguments.length + 1];
-		System.arraycopy(arguments, 0, parameters, 0, _securityIndex);
-		parameters[_securityIndex] = Boolean.valueOf(usesSecurity());
-		System.arraycopy(arguments, _securityIndex, parameters, _securityIndex + 1,
-			arguments.length - _securityIndex);
-		return parameters;
+		return _function.call(arguments, definitions, usesSecurity());
 	}
 
 	/**
 	 * Builder for {@link TLScriptMethod}.
 	 */
-	public static final class Builder extends AbstractSimpleMethodBuilder<TLScriptMethod> {
+	public static final class Builder extends AbstractSimpleMethodBuilder<SearchExpression> {
 
 		/** Separator between class name and method name. */
 		public static final char METHOD_SEPARATOR = '#';
@@ -196,6 +147,12 @@ public class TLScriptMethod extends GenericMethodWithSecurity {
 
 		/** Separator between the parameter types in the parameter type list. */
 		public static final char PARAMETER_SEPARATOR = ',';
+
+		/** Description of the type of a value that is not restricted. */
+		private static final String ANY_TYPE = Object.class.getSimpleName();
+
+		/** Suffix of the type of a parameter receiving any number of arguments. */
+		private static final String VAR_ARGS = "...";
 
 		/**
 		 * Primitive types by their {@link Class#getName()}, which {@link Class#forName(String)} does
@@ -213,19 +170,9 @@ public class TLScriptMethod extends GenericMethodWithSecurity {
 
 		private final Method _method;
 
+		private final JavaFunction _function;
+
 		private final ArgumentDescriptor _descriptor;
-
-		private final Converter[] _conversions;
-
-		private final int _securityIndex;
-
-		private final boolean _sideEffectFree;
-
-		private final SideEffect _sideEffect;
-
-		private final boolean _canEvaluateAtCompileTime;
-
-		private final String _declaredOperation;
 
 		private final List<DocumentationParameter> _documentationParams = new ArrayList<>();
 
@@ -273,85 +220,30 @@ public class TLScriptMethod extends GenericMethodWithSecurity {
 			try {
 				_method = resolveMethod(method);
 
-				ArgumentDescriptorBuilder descriptor = ArgumentDescriptor.builder();
-				Parameter[] parameters = _method.getParameters();
-				List<Converter> conversions = new ArrayList<>();
-				int securityIndex = NO_SECURITY_PARAMETER;
-				for (int n = 0; n < parameters.length; n++) {
-					Parameter p = parameters[n];
-					if (p.getAnnotation(UsesSecurity.class) != null) {
-						if (p.getType() != boolean.class) {
-							throw new IllegalArgumentException("Parameter '" + p.getName() + "' of '" + method
-								+ "' annotated with @" + UsesSecurity.class.getSimpleName()
-								+ " must be of type boolean, not '" + p.getType().getName() + "'.");
-						}
-						if (securityIndex != NO_SECURITY_PARAMETER) {
-							throw new IllegalArgumentException("Method '" + method + "' has more than one parameter"
-								+ " annotated with @" + UsesSecurity.class.getSimpleName() + ".");
-						}
-						securityIndex = n;
-						continue;
-					}
+				_function = new JavaFunction(getName(), _method);
 
-					// Index of the parameter in the script arguments.
-					int argIndex = securityIndex == NO_SECURITY_PARAMETER ? n : n - 1;
+				ArgumentDescriptorBuilder descriptor = ArgumentDescriptor.builder();
+				for (Parameter p : _function.getScriptParameters()) {
 					DocumentationParameter docuParam = new DocumentationParameter(p.getName());
 					docuParam.setDescription(parameterDescription(p));
-					docuParam.setType(typeString(p.getParameterizedType()));
-					{
-						ValueConverter converter = ScriptConversions.fromScript(p.getParameterizedType(), p,
-							new ConversionSite.FunctionArgument(getName(), p.getName()));
-
-						if (converter != null) {
-							conversions.add(new Converter(argIndex, converter));
-						}
-
-						if (p.getAnnotation(Mandatory.class) != null) {
-							descriptor.mandatory(p.getName());
-							docuParam.setMandatory();
-						} else {
-							Object defaultValue = defaultValue(p);
-							descriptor.optional(p.getName(),
-								() -> SearchExpressionFactory.literal(SearchExpression.normalizeValue(defaultValue)));
-							docuParam.setOptional(asString(defaultValue));
-						}
+					docuParam.setType(p.isVarArgs()
+						? typeString(JavaResultType.elementType(p.getParameterizedType())) + VAR_ARGS
+						: typeString(p.getParameterizedType()));
+					if (p.isVarArgs()) {
+						descriptor.varArgs();
+						docuParam.setOptional(null);
+					} else if (p.getAnnotation(Mandatory.class) != null) {
+						descriptor.mandatory(p.getName());
+						docuParam.setMandatory();
+					} else {
+						Object defaultValue = defaultValue(p);
+						descriptor.optional(p.getName(),
+							() -> SearchExpressionFactory.literal(SearchExpression.normalizeValue(defaultValue)));
+						docuParam.setOptional(asString(defaultValue));
 					}
 					_documentationParams.add(docuParam);
 				}
 				_descriptor = descriptor.build();
-				_conversions = conversions.toArray(new Converter[0]);
-				_securityIndex = securityIndex;
-
-				RequiresOperation requiresOperation = _method.getAnnotation(RequiresOperation.class);
-				_declaredOperation = requiresOperation != null ? requiresOperation.value()
-					: FunctionOperations.declaredOperation(_method.getDeclaringClass());
-				if (_declaredOperation != null) {
-					// An unknown operation is a configuration error.
-					FunctionOperations.resolve(getName(), _declaredOperation);
-				}
-
-				SideEffectFree sideEffectFree = _method.getAnnotation(SideEffectFree.class);
-				if (sideEffectFree != null) {
-					_sideEffectFree = true;
-					// The result of a function receiving the security flag or requiring an
-					// operation depends on the current user.
-					_canEvaluateAtCompileTime = sideEffectFree.canEvaluateAtCompileTime()
-						&& securityIndex == NO_SECURITY_PARAMETER && _declaredOperation == null;
-				} else {
-					_sideEffectFree = false;
-					_canEvaluateAtCompileTime = false;
-				}
-
-				Effect effect = _method.getAnnotation(Effect.class);
-				if (effect == null) {
-					_sideEffect = _sideEffectFree ? SideEffect.NONE : SideEffect.OUTSIDE;
-				} else if (_sideEffectFree) {
-					throw new IllegalArgumentException("Method '" + method + "' annotated with @"
-						+ SideEffectFree.class.getSimpleName() + " must not declare an effect with @"
-						+ Effect.class.getSimpleName() + ".");
-				} else {
-					_sideEffect = effect.value();
-				}
 			} catch (ClassNotFoundException | SecurityException ex) {
 				throw new RuntimeException(ex);
 			}
@@ -488,35 +380,33 @@ public class TLScriptMethod extends GenericMethodWithSecurity {
 
 		private String typeString(Type type) {
 			if (type instanceof Class<?> classType) {
+				if (classType == SearchExpression.class) {
+					// The value of the expression.
+					return ANY_TYPE;
+				}
 				return classType.getSimpleName();
-			} else if (type instanceof ParameterizedType paramType) {
-				Type rawType = paramType.getRawType();
-				if (rawType instanceof Class rawClassType) {
-					if (rawClassType.isAssignableFrom(List.class)) {
-						String typeString = typeString(List.class);
-						String contentType = typeString(paramType.getActualTypeArguments()[0]);
-						if (!"Object".equals(contentType)) {
-							typeString += "<" + contentType + ">";
-						}
-						return typeString;
-					}
-					if (rawClassType.isAssignableFrom(Set.class)) {
-						String typeString = typeString(Set.class);
-						String contentType = typeString(paramType.getActualTypeArguments()[0]);
-						if (!"Object".equals(contentType)) {
-							typeString += "<" + contentType + ">";
-						}
-						return typeString;
-					}
+			} else if (type instanceof ParameterizedType paramType && paramType.getRawType() instanceof Class<?> rawType) {
+				List<String> arguments =
+					Arrays.stream(paramType.getActualTypeArguments()).map(this::typeString).toList();
+				if (rawType.isAssignableFrom(List.class)) {
+					rawType = List.class;
+				} else if (rawType.isAssignableFrom(Set.class)) {
+					rawType = Set.class;
+				} else if (rawType == BiFunction.class || rawType == Predicate.class) {
+					// Tells the script author only that a function is expected.
+					rawType = Function.class;
+					arguments = List.of();
 				}
-				return type.toString();
-			} else if(type instanceof WildcardType wildType) {
-				Type[] upperBounds = wildType.getUpperBounds();
-				if (upperBounds.length == 0) {
-					return typeString(Object.class);
-				} else {
-					return typeString(upperBounds[0]);
+				if (arguments.stream().allMatch(ANY_TYPE::equals)) {
+					return typeString(rawType);
 				}
+				return typeString(rawType) + arguments.stream().collect(Collectors.joining(", ", "<", ">"));
+			} else if (type instanceof WildcardType wildType) {
+				return typeString(wildType.getUpperBounds()[0]);
+			} else if (type instanceof TypeVariable<?> variable) {
+				return typeString(variable.getBounds()[0]);
+			} else if (type instanceof GenericArrayType arrayType) {
+				return typeString(arrayType.getGenericComponentType()) + "[]";
 			} else {
 				return type.toString();
 			}
@@ -575,11 +465,34 @@ public class TLScriptMethod extends GenericMethodWithSecurity {
 			} else if (type == String.class) {
 				StringDefault defAnnotation = p.getAnnotation(StringDefault.class);
 				return defAnnotation == null ? null : defAnnotation.value();
+			} else if (type == SearchExpression.class) {
+				return expressionDefault(p);
 			} else if (type.isEnum()) {
 				return enumDefault(p);
 			} else {
 				return null;
 			}
+		}
+
+		/**
+		 * The value of the expression passed to an omitted parameter of a method that builds an
+		 * expression.
+		 */
+		private Object expressionDefault(Parameter p) {
+			for (Annotation annotation : p.getAnnotations()) {
+				if (annotation instanceof BooleanDefault def) {
+					return Boolean.valueOf(def.value());
+				} else if (annotation instanceof StringDefault def) {
+					return def.value();
+				} else if (annotation instanceof IntDefault def) {
+					return Integer.valueOf(def.value());
+				} else if (annotation instanceof LongDefault def) {
+					return Long.valueOf(def.value());
+				} else if (annotation instanceof DoubleDefault def) {
+					return Double.valueOf(def.value());
+				}
+			}
+			return null;
 		}
 
 		/**
@@ -618,19 +531,39 @@ public class TLScriptMethod extends GenericMethodWithSecurity {
 		}
 
 		@Override
-		public TLScriptMethod build(Expr expr, SearchExpression[] args) throws ConfigurationException {
-			return new TLScriptMethod(getName(), _method, _sideEffectFree, _sideEffect, _canEvaluateAtCompileTime,
-				_declaredOperation, _conversions, _securityIndex, args, true);
+		public SearchExpression build(Expr expr, SearchExpression[] args) throws ConfigurationException {
+			if (_function.buildsExpression()) {
+				return _function.build(expr, args);
+			}
+			return new TLScriptMethod(getName(), _function, args, true);
+		}
+
+		/**
+		 * {@inheritDoc}
+		 *
+		 * <p>
+		 * A method that returns the expression to evaluate has no identifier: the type of the
+		 * expression identifies its builder.
+		 * </p>
+		 *
+		 * @see #getExpressionType()
+		 */
+		@Override
+		public Object getId() {
+			return _function.buildsExpression() ? null : _method;
 		}
 
 		@Override
-		public Object getId() {
-			return _method;
+		public Class<? extends SearchExpression> getExpressionType() {
+			if (!_function.buildsExpression()) {
+				return TLScriptMethod.class;
+			}
+			return _method.getReturnType().asSubclass(SearchExpression.class);
 		}
 
 		@Override
 		public String getDeclaredOperation() {
-			return _declaredOperation;
+			return _function.getDeclaredOperation();
 		}
 
 		/**
@@ -645,26 +578,4 @@ public class TLScriptMethod extends GenericMethodWithSecurity {
 		}
 	}
 
-	@Override
-	public Object getId() {
-		return _java;
-	}
-
-	private static class Converter {
-		private final int _index;
-
-		private final ValueConverter _conversion;
-
-		/**
-		 * Creates a {@link TLScriptMethod.Converter}.
-		 */
-		public Converter(int index, ValueConverter converter) {
-			_index = index;
-			_conversion = converter;
-		}
-
-		public void convert(Object[] args) {
-			args[_index] = _conversion.fromScript(args[_index]);
-		}
-	}
 }

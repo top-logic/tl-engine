@@ -102,7 +102,7 @@ public class TestUsesSecurity extends AbstractSearchExpressionTest {
 
 	public void testNoCompileTimeEvaluation() throws Exception {
 		TLScriptMethod.Builder builder = (TLScriptMethod.Builder) SearchBuilder.getInstance().getBuilder(FUNCTION);
-		TLScriptMethod call = builder.build(null, new SearchExpression[] {
+		TLScriptMethod call = (TLScriptMethod) builder.build(null, new SearchExpression[] {
 			SearchExpressionFactory.literal("a"),
 			SearchExpressionFactory.literal(3.0) });
 		assertTrue(call.usesSecurity());

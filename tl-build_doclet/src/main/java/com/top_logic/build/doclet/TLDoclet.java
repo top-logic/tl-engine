@@ -1080,6 +1080,10 @@ public class TLDoclet implements Doclet {
 	 */
 	private class ResourcesWriter {
 
+		/** A preformatted text in HTML: the opening tag, the text, and the closing tag. */
+		private static final Pattern PREFORMATTED =
+			Pattern.compile("(<pre\\b[^>]*>)(.*?)(</pre>)", Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
+
 		private final Pattern METHOD_NAME_PATTERN =
 			Pattern.compile("^(?:is|should|has|can|must|get|set|)(.*)$");
 
@@ -1977,7 +1981,53 @@ public class TLDoclet implements Doclet {
 				scanner.scan(new DocTreePath(parentPath, tag), bufferArg);
 			}
 
-			return adjustCase(stripTodo(bufferArg.toString().replaceAll("\\s+", " ")), true);
+			return adjustCase(stripTodo(normalizeWhitespace(bufferArg.toString())), true);
+		}
+
+		/**
+		 * Replaces each sequence of white space by a single blank, except in preformatted text.
+		 */
+		private String normalizeWhitespace(String html) {
+			StringBuilder result = new StringBuilder();
+			int pos = 0;
+			Matcher matcher = PREFORMATTED.matcher(html);
+			while (matcher.find()) {
+				result.append(collapseWhitespace(html.substring(pos, matcher.start())));
+				result.append(collapseWhitespace(matcher.group(1)));
+				result.append(stripCommentIndent(matcher.group(2)));
+				result.append(matcher.group(3));
+				pos = matcher.end();
+			}
+			result.append(collapseWhitespace(html.substring(pos)));
+			return result.toString();
+		}
+
+		private String collapseWhitespace(String text) {
+			return text.replaceAll("\\s+", " ");
+		}
+
+		/**
+		 * Removes the indentation that all lines have in common from a preformatted text: at least the
+		 * blank following the asterisk in the source of the comment.
+		 */
+		private String stripCommentIndent(String text) {
+			String[] lines = text.stripTrailing().split("\\R");
+			int indent = Integer.MAX_VALUE;
+			// The first line starts directly after the opening tag.
+			for (int n = 1; n < lines.length; n++) {
+				String line = lines[n];
+				if (!line.isBlank()) {
+					indent = Math.min(indent, line.length() - line.stripLeading().length());
+				}
+			}
+			StringBuilder result = new StringBuilder(lines[0]);
+			for (int n = 1; n < lines.length; n++) {
+				result.append('\n');
+				if (!lines[n].isBlank()) {
+					result.append(lines[n].substring(indent).stripTrailing());
+				}
+			}
+			return result.toString();
 		}
 
 		private String adjustCase(String value, boolean startOfSentence) {
@@ -2269,8 +2319,9 @@ public class TLDoclet implements Doclet {
 				Function<String, String> parameterKey = paramName -> methodKey + ".param." + paramName;
 				Map<String, VariableElement> parametersByName = method.getParameters()
 					.stream()
-					// A parameter receiving the security flag is not a script argument.
-					.filter(p -> !_wellKnown.hasUsesSecurityAnnotation(p))
+					// A parameter receiving the security flag, the context of the call, or its
+					// source is not a script argument.
+					.filter(p -> !_wellKnown.hasUsesSecurityAnnotation(p) && !_wellKnown.isScriptContext(p))
 					.collect(Collectors.toMap(p -> p.getSimpleName().toString(), Function.identity()));
 
 				// Write label for parameters

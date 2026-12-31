@@ -1,0 +1,97 @@
+bpeDefaultOption(token) [1] effect=FREE constant=- operation=- security=no filtered=yes type=-
+bpeErrors(token, option) [2] effect=FREE constant=- operation=- security=no filtered=yes type=tl.core:String
+bpeFinish(token, option?, additional?) [1..3] effect=OUTSIDE constant=- operation=- security=no filtered=yes type=-
+bpeFinishRefusal(token) [1] effect=FREE constant=- operation=- security=no filtered=yes type=-
+bpeFormType(token, option) [2] effect=FREE constant=- operation=- security=no filtered=yes type=tl.model:TLClass
+bpeModelType(startEvent) [1] effect=FREE constant=- operation=- security=no filtered=yes type=tl.model:TLClass
+bpeOptionLabel(token, option) [2] effect=FREE constant=- operation=- security=no filtered=yes type=-
+bpeOptions(token) [1] effect=FREE constant=- operation=- security=no filtered=yes type=-
+bpeStart(startEvent, process?) [1..2] effect=OUTSIDE constant=- operation=- security=no filtered=yes type=-
+bpeStartEvent(workflowName, eventName?) [1..2] effect=FREE constant=- operation=- security=no filtered=yes type=-
+bpeStartEventLabel(startEvent) [1] effect=FREE constant=- operation=- security=no filtered=no type=tl.core:String
+bpeStartEvents(person?) [0..1] effect=FREE constant=- operation=- security=no filtered=yes type=-
+bpeStartTask(execution) [1] effect=FREE constant=- operation=- security=no filtered=yes type=-
+bpeTasks(person?) [0..1] effect=FREE constant=- operation=- security=no filtered=yes type=-
+bpeWarnings(token, option) [2] effect=FREE constant=- operation=- security=no filtered=yes type=tl.core:String
+bpmlCanDelete(workflow) [1] effect=FREE constant=- operation=- security=no filtered=no type=tl.core:Boolean
+bpmlCanRelease(workflow) [1] effect=FREE constant=- operation=- security=no filtered=no type=tl.core:Boolean
+bpmlCanRevoke(workflow) [1] effect=FREE constant=- operation=- security=no filtered=no type=tl.core:Boolean
+bpmlCopy(workflow, name) [2] effect=DATABASE constant=- operation=- security=no filtered=yes type=-
+bpmlCreate(name) [1] effect=DATABASE constant=- operation=- security=no filtered=yes type=-
+bpmlExport(workflow, pretty?=true) [1..2] effect=FREE constant=- operation=- security=no filtered=yes type=tl.core:Binary
+bpmlImport(data) [1] effect=DATABASE constant=- operation=- security=no filtered=yes type=-
+bpmlRelease(workflow) [1] effect=DATABASE constant=- operation=- security=no filtered=yes type=-
+bpmlRevoke(workflow) [1] effect=DATABASE constant=- operation=- security=no filtered=yes type=-
+bpmlUpdate(workflow, data, updateExtensions?=false) [2..3] effect=DATABASE constant=- operation=- security=no filtered=yes type=-
+bpmlUpdateFromDiagram(workflow, xml) [2] effect=DATABASE constant=- operation=- security=no filtered=yes type=-
+createProcessInstance(startEvent, name?) [1..2] effect=OUTSIDE constant=- operation=- security=yes filtered=no type=tl.util:Any
+demoCType(parent) [1] effect=NONE constant=- operation=- security=yes filtered=no type=-
+demoElementsWithName(type, names) [2] effect=NONE constant=- operation=- security=yes filtered=no type=-
+demoNewA(name, parent?) [1..2] effect=NONE constant=- operation=- security=yes filtered=no type=-
+executeTransition(currentToken, target) [2] effect=OUTSIDE constant=- operation=- security=yes filtered=no type=tl.core:Boolean
+flowAlign(content, hAlign?=START, vAlign?=START, cssClass?, userObject?) [1..5] effect=NONE constant=- operation=- security=no filtered=yes type=-
+flowBorder(content?, top?=true, left?=true, right?=true, bottom?=true, thickness?=1.0, stroke?="black", dashes?, cssClass?, userObject?) [0..10] effect=NONE constant=- operation=- security=no filtered=yes type=-
+flowChart(root?, cssClass?, userObject?) [0..3] effect=NONE constant=- operation=- security=no filtered=yes type=-
+flowClickTarget(content, clickHandler, buttons?, doubleClick?=false, cssClass?, userObject?) [2..6] effect=NONE constant=- operation=- security=no filtered=yes type=-
+flowClipbox(content, cssClass?, userObject?) [1..3] effect=NONE constant=- operation=- security=no filtered=yes type=-
+flowCompass(center, north?, west?, east?, south?, cssClass?, userObject?) [1..7] effect=NONE constant=- operation=- security=no filtered=yes type=-
+flowConnection(parent, child, thickness?, strokeStyle?, dashes?, decorations?, columnOffset?=0.0) [2..7] effect=NONE constant=- operation=- security=no filtered=yes type=-
+flowConnector(anchor, pos?=0.5, symbol?=NONE, cssClass?, userObject?) [1..5] effect=NONE constant=- operation=- security=no filtered=yes type=-
+flowContextMenu(content, menu, cssClass?, userObject?) [2..4] effect=NONE constant=- operation=- security=no filtered=yes type=-
+flowDecoration(content?, cssClass?, userObject?, linePosition?=0.0, offsetPosition?=CENTER) [0..5] effect=NONE constant=- operation=- security=no filtered=yes type=-
+flowDropRegion(content, dropHandler, cssClass?, userObject?) [2..4] effect=NONE constant=- operation=- security=no filtered=yes type=-
+flowEmpty(minWidth?=0.0, minHeight?=0.0, cssClass?, userObject?) [0..4] effect=FREE constant=- operation=- security=no filtered=yes type=-
+flowFill(content?, fill?="gray", cssClass?, userObject?) [0..4] effect=NONE constant=- operation=- security=no filtered=yes type=-
+flowFloating(contents, cssClass?, userObject?) [1..3] effect=NONE constant=- operation=- security=no filtered=yes type=-
+flowGrid(contents, gapX?=0.0, gapY?=0.0, cssClass?, userObject?) [1..5] effect=NONE constant=- operation=- security=no filtered=yes type=-
+flowHorizontal(contents, gap?=0.0, distribution?=NONE, cssClass?, userObject?) [1..5] effect=NONE constant=- operation=- security=no filtered=yes type=-
+flowImage(data, width?, height?, align?=X_MID_YMID, scale?=MEET, orientation?=NORMAL, cssClass?, userObject?) [1..8] effect=FREE constant=- operation=- security=no filtered=yes type=-
+flowPadding(content, all?, horizontal?, vertical?, top?, left?, right?, bottom?, cssClass?, userObject?) [1..10] effect=NONE constant=- operation=- security=no filtered=yes type=-
+flowPoint(x?=0.0, y?=0.0) [0..2] effect=FREE constant=- operation=- security=no filtered=yes type=-
+flowPolygon(points?, fillStyle?="none", stroke?="black", thickness?=1.0, dashes?, cssClass?, userObject?) [0..7] effect=NONE constant=- operation=- security=no filtered=yes type=-
+flowPolyline(points?, fillStyle?="none", stroke?="black", thickness?=1.0, dashes?, cssClass?, userObject?) [0..7] effect=NONE constant=- operation=- security=no filtered=yes type=-
+flowPosition(content, x?, y?, minWidth?, maxWidth?, width?, minHeight?, maxHeight?, height?, preserveAspectRatio?=false, userObject?) [1..11] effect=NONE constant=- operation=- security=no filtered=yes type=-
+flowSelection(content, cssClass?, userObject?) [1..3] effect=NONE constant=- operation=- security=no filtered=yes type=-
+flowStack(contents?, cssClass?, userObject?) [0..3] effect=NONE constant=- operation=- security=no filtered=yes type=-
+flowText(text, strokeStyle?, fillStyle?, fontFamily?, fontSize?, fontWeight?, cssClass?, userObject?) [1..8] effect=FREE constant=- operation=- security=no filtered=yes type=-
+flowToSvg(diagram, filename?="diagram.svg", textSize?=12.0, width?, height?) [1..5] effect=NONE constant=- operation=- security=no filtered=yes type=tl.core:Binary
+flowTooltip(text, content, cssClass?, userObject?) [2..4] effect=NONE constant=- operation=- security=no filtered=yes type=-
+flowTree(nodes, connections, gapX?=40.0, gapY?, sibblingGapY?, subtreeGapY?, direction?=LTR, stroke?="black", strokeWidth?=1.0, compact?=false, parentAlign?=0.5, parentOffset?=0.0, childSplitThreshold?=0.0, rowWise?=false, subGridCols?=0.0, subGridStartCol?=0.0, bridgeGapY?, cssClass?, userObject?, columnAlign?=START) [2..*] effect=NONE constant=- operation=- security=no filtered=yes type=-
+flowVertical(contents, gap?=0.0, distribution?=NONE, cssClass?, userObject?) [1..5] effect=NONE constant=- operation=- security=no filtered=yes type=-
+forceTransition(processInstance, node) [2] effect=DATABASE constant=- operation=- security=yes filtered=no type=tl.core:Boolean
+htmlImages(content?) [0..1] effect=FREE constant=- operation=- security=no filtered=yes type=-
+htmlObjectLink(object, label?) [1..2] effect=FREE constant=- operation=- security=no filtered=no type=tl.core:String
+htmlSource(content?) [0..1] effect=FREE constant=- operation=- security=no filtered=no type=tl.core:String
+htmlText(source?, images?) [0..2] effect=FREE constant=- operation=- security=no filtered=yes type=-
+invitationEmailRefusal(email?) [0..1] effect=FREE constant=- operation=- security=no filtered=yes type=-
+invitationExistingAccount(email?) [0..1] effect=FREE constant=- operation=- security=yes filtered=yes type=tl.accounts:Person
+invitationRefusal(token?) [0..1] effect=FREE constant=- operation=- security=no filtered=yes type=-
+invitationRenew(invitation) [1] effect=OUTSIDE constant=- operation=- security=yes filtered=no type=-
+invitationResend(invitation) [1] effect=OUTSIDE constant=- operation=- security=yes filtered=yes type=-
+jmsReceive(connection) [1] effect=OUTSIDE constant=- operation=- security=no filtered=no type=-
+jmsSend(connection, message) [2] effect=OUTSIDE constant=- operation=- security=no filtered=no type=-
+kafkaSend(producer, message, key?, headers?, topic?, timeout?, partition?) [2..7] effect=OUTSIDE constant=- operation=- security=no filtered=no type=-
+loginMessagesConfirm(display) [1] effect=OUTSIDE constant=- operation=- security=no filtered=no type=-
+loginMessagesDisplay(account) [1] effect=FREE constant=- operation=- security=no filtered=yes type=-
+loginMessagesDue(account) [1] effect=FREE constant=- operation=- security=no filtered=yes type=-
+makeResponsibleAdmin(a) [1] effect=NONE constant=- operation=- security=yes filtered=no type=-
+oidcClients() [0] effect=FREE constant=- operation=- security=no filtered=yes type=tl.core:String
+oidcIdentities() [0] effect=FREE constant=- operation=- security=no filtered=yes type=-
+oidcRemove(identity) [1] effect=OUTSIDE constant=- operation=- security=no filtered=no type=-
+oidcRemoveRefusal(identity) [1] effect=FREE constant=- operation=- security=no filtered=yes type=-
+parseLibrary(data, context?, transient?=false, logCreations?=true) [1..4] effect=DATABASE constant=- operation=- security=yes filtered=no type=-
+passwordResetEnabled() [0] effect=FREE constant=- operation=- security=no filtered=no type=tl.core:Boolean
+pdfExport(input, name?="export.pdf") [1..2] effect=FREE constant=null operation=- security=no filtered=no type=tl.core:Binary
+reachableNodes(currentToken) [1] effect=FREE constant=any operation=- security=no filtered=no type=tl.util:Any
+registrationApprove(registration) [1] effect=OUTSIDE constant=- operation=- security=yes filtered=yes type=-
+registrationCaptcha() [0] effect=FREE constant=- operation=- security=no filtered=no type=tl.core:Boolean
+registrationEnabled() [0] effect=FREE constant=- operation=- security=no filtered=no type=tl.core:Boolean
+registrationPending(account?) [0..1] effect=FREE constant=- operation=- security=yes filtered=yes type=-
+registrationReject(registration) [1] effect=OUTSIDE constant=- operation=- security=yes filtered=no type=-
+response(statusCode, content?, contentType?, headers?) [1..4] effect=FREE constant=any operation=- security=no filtered=no type=-
+searchIndex(query, types?, filters?, mode?=HYBRID, limit?) [1..5] effect=OUTSIDE constant=- operation=- security=no filtered=yes type=-
+searchSimilar(object, types?, filters?, mode?=HYBRID, limit?) [1..5] effect=OUTSIDE constant=- operation=- security=no filtered=yes type=-
+searchStatus() [0] effect=OUTSIDE constant=- operation=- security=no filtered=yes type=-
+sendInvitation(invitation) [1] effect=OUTSIDE constant=- operation=- security=yes filtered=no type=-
+sendMail(subject, to, body, attachments?, cc?, bcc?) [3..6] effect=OUTSIDE constant=- operation=ExternalCommunication security=yes filtered=no type=-
+withOptionsBaseOptions(obj) [1] effect=NONE constant=- operation=- security=yes filtered=no type=-

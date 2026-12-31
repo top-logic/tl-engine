@@ -22,6 +22,8 @@ public class ArgumentDescriptorBuilderImpl implements ArgumentDescriptorBuilder 
 
 	private int _argCnt = 0;
 
+	private boolean _varArgs;
+
 	private final Map<String, Integer> _argIndex = new LinkedHashMap<>();
 
 	private final List<Provider<SearchExpression>> _defaultProvider = new ArrayList<>();
@@ -30,6 +32,9 @@ public class ArgumentDescriptorBuilderImpl implements ArgumentDescriptorBuilder 
 
 	@Override
 	public ArgumentDescriptor build() {
+		if (_varArgs) {
+			return new VarArgsDescriptor(_names, _defaultProvider);
+		}
 		return new ArgumentDescriptorImpl(_argCnt) {
 			@Override
 			public int getArgumentIndex(String argumentName) {
@@ -75,6 +80,7 @@ public class ArgumentDescriptorBuilderImpl implements ArgumentDescriptorBuilder 
 	@Override
 	public ArgumentDescriptorBuilder optional(String name, Provider<SearchExpression> defaultProvider) {
 		if (name == null) {
+			checkNoVarArgs();
 			_argCnt++;
 		} else {
 			addArg(name);
@@ -83,7 +89,21 @@ public class ArgumentDescriptorBuilderImpl implements ArgumentDescriptorBuilder 
 		return this;
 	}
 
+	@Override
+	public ArgumentDescriptorBuilder varArgs() {
+		checkNoVarArgs();
+		_varArgs = true;
+		return this;
+	}
+
+	private void checkNoVarArgs() {
+		if (_varArgs) {
+			throw new IllegalStateException("No argument can be added after varArgs().");
+		}
+	}
+
 	private void addArg(String name) {
+		checkNoVarArgs();
 		_names.add(name);
 		_argIndex.put(name, Integer.valueOf(_argCnt++));
 	}

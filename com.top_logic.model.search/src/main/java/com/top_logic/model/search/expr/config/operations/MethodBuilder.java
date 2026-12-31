@@ -91,6 +91,17 @@ public interface MethodBuilder<E extends SearchExpression> {
 	}
 
 	/**
+	 * The type of the expressions this builder creates.
+	 *
+	 * <p>
+	 * An abstract type tells that expressions of different types are created.
+	 * </p>
+	 */
+	default Class<?> getExpressionType() {
+		return JavaTypeUtil.getTypeBound(getClass(), MethodBuilder.class, 0);
+	}
+
+	/**
 	 * The id of the operation the built function declares to require: the one the current user
 	 * must hold on the security root to call the function from a script that is evaluated with the
 	 * user's access rights, unless the configuration of the functions assigns the function another
@@ -108,6 +119,6 @@ public interface MethodBuilder<E extends SearchExpression> {
 	 * @see SearchBuilder#getRequiredOperation(String)
 	 */
 	default String getDeclaredOperation() {
-		return FunctionOperations.declaredOperation(JavaTypeUtil.getTypeBound(getClass(), MethodBuilder.class, 0));
+		return FunctionOperations.declaredOperation(getExpressionType());
 	}
 }

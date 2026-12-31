@@ -53,7 +53,6 @@ import com.top_logic.basic.module.ServiceCategory;
 import com.top_logic.basic.module.ServiceDependencies;
 import com.top_logic.basic.module.TypedRuntimeModule;
 import com.top_logic.basic.module.category.ScriptingCategory;
-import com.top_logic.basic.reflect.JavaTypeUtil;
 import com.top_logic.basic.treexf.FactoryResolver;
 import com.top_logic.basic.treexf.TreeMaterializer;
 import com.top_logic.basic.treexf.TreeMaterializer.Factory;
@@ -420,7 +419,7 @@ public class SearchBuilder<C extends SearchBuilder.Config<?>> extends Configured
 				continue;
 			}
 			String name = entry.getKey();
-			Class<?> expressionType = JavaTypeUtil.getTypeBound(builder.getClass(), MethodBuilder.class, 0);
+			Class<?> expressionType = builder.getExpressionType();
 			String other = nameByExpressionType.putIfAbsent(expressionType, name);
 			if (other == null) {
 				continue;
@@ -437,7 +436,7 @@ public class SearchBuilder<C extends SearchBuilder.Config<?>> extends Configured
 	 * Whether the function of the given builder checks the operation it requires.
 	 */
 	private static boolean checksOperation(MethodBuilder<?> builder) {
-		Class<?> expressionType = JavaTypeUtil.getTypeBound(builder.getClass(), MethodBuilder.class, 0);
+		Class<?> expressionType = builder.getExpressionType();
 		return GenericMethodWithSecurity.class.isAssignableFrom(expressionType);
 	}
 
@@ -567,7 +566,7 @@ public class SearchBuilder<C extends SearchBuilder.Config<?>> extends Configured
 		if (id != null) {
 			factories.put(id, new BuilderFactory(builder));
 		} else {
-			Class<?> binding = JavaTypeUtil.getTypeBound(builder.getClass(), MethodBuilder.class, 0);
+			Class<?> binding = builder.getExpressionType();
 			if (!Modifier.isAbstract(binding.getModifiers())) {
 				factories.put(binding, new BuilderFactory(builder));
 			}

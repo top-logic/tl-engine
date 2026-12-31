@@ -400,6 +400,158 @@ public class TestExecutionEngine extends BasicTestCase {
 		}
 	}
 
+	/**
+	 * A task that leads back to itself: The timer of the first pass ends with the pass, the one of the
+	 * next pass starts with the new entry.
+	 */
+	public void testTaskLeadingToItself() throws ParseException {
+		Node task = boundaryEvent(DAY);
+		connect(task, task);
+		ProcessExecution byUser = createExecution(task);
+		checkNextPass(byUser, task, () -> finishTask(byUser));
+		checkNextPass(byUser, task, () -> finishTask(byUser));
+
+		ProcessExecution byScript = createExecution(task);
+		forceTransition(byScript, task);
+		assertActiveNodes(byScript, withBoundaryEvents(task));
+	}
+
+	/** Like {@link #testTaskLeadingToItself()} with a parallel gateway on the way. */
+	public void testTaskLeadingToItselfThroughParallelGateway() {
+		Node task = boundaryEvent(DAY);
+		Node waiting = manualTask();
+		Node fork = before(parallelGateway(), task);
+		connect(task, fork);
+		ProcessExecution execution = createExecution(task);
+		checkNextPass(execution, task, () -> finishTask(execution));
+
+		connect(fork, waiting);
+		ProcessExecution withBranch = createExecution(task);
+		checkNextPass(withBranch, task, () -> finishTask(withBranch), waiting);
+	}
+
+	/** A timer at the boundary of a task that leads back to the task ends the pass it belongs to. */
+	public void testBoundaryTimerLeadingToItsTask() {
+		Node task = manualTask();
+		connect(boundaryTimer(task, 0, true), task);
+		checkTimerRestartsTask(task);
+	}
+
+	/** Like {@link #testBoundaryTimerLeadingToItsTask()} with a parallel gateway on the way. */
+	public void testBoundaryTimerLeadingToItsTaskThroughParallelGateway() {
+		Node task = manualTask();
+		Node waiting = manualTask();
+		Node fork = before(parallelGateway(), task);
+		connect(fork, waiting);
+		connect(boundaryTimer(task, 0, true), fork);
+		checkTimerRestartsTask(task, waiting);
+	}
+
+	/** Lets the timer of the given task expire once. */
+	private static void checkTimerRestartsTask(Node task, Node... others) {
+		ProcessExecution execution = createExecution(task);
+		// The timer of the new pass is not stored during the update, so it does not expire in it.
+		checkNextPass(execution, task, () -> update(execution), others);
+	}
+
+	/** A timer that does not cancel its task starts a second pass beside the first one. */
+	public void testBoundaryTimerWithoutCancel() {
+		Node task = manualTask();
+		connect(boundaryTimer(task, 0, false), task);
+		ProcessExecution execution = createExecution(task);
+		Token first = activeToken(execution, task);
+		update(execution);
+		assertActiveNodes(execution, task, task, boundaryEventOf(task));
+		assertTrue(isActive(execution, first));
+
+		// The timer belongs to the second pass.
+		inTransaction(() -> {
+			ExecutionEngine.move(execution, first, manualTask());
+			return null;
+		});
+		assertTrue(isActive(execution, boundaryEventOf(task)));
+	}
+
+	/** Leaving a task at an event that is no timer ends the pass the event belongs to. */
+	public void testOtherBoundaryEventLeadingToItsTask() {
+		Node task = taskWithBoundaryEvents();
+		Node message = inTransaction(() -> {
+			BoundaryEvent event = TlBpeBpmlFactory.getInstance().createBoundaryEvent();
+			event.setDefinition(TlBpeBpmlFactory.getInstance().createMessageEventDefinition());
+			event.setCancelActivity(true);
+			event.setAttachedTo((Task) task);
+			return event;
+		});
+		Edge edge = connect(message, task);
+		ProcessExecution execution = createExecution(task);
+		checkNextPass(execution, task, () -> inTransaction(() -> {
+			ExecutionEngine.getInstance().execute(activeToken(execution, message), List.of(edge), null);
+			return null;
+		}));
+	}
+
+	/** Of two passes of a task in parallel branches, a timer only ends its own one. */
+	public void testBoundaryTimerWithParallelPasses() {
+		Node task = manualTask();
+		Node afterTimer = manualTask();
+		connect(boundaryTimer(task, DAY, true), afterTimer);
+		Node fork = before(parallelGateway(), before(serviceTask("p -> null"), task));
+		connect(fork, before(serviceTask("p -> null"), task));
+		ProcessExecution execution = createExecution(before(startEventWithoutTimer(), fork));
+		update(execution);
+		Node event = boundaryEventOf(task);
+		assertActiveNodes(execution, task, task, event, event);
+
+		Token timer = activeToken(execution, event);
+		Token own = inSystemContext(() -> execution.getActiveTokens().stream()
+			.filter(t -> t.getNode() == task && Set.copyOf(t.getPrevious()).equals(Set.copyOf(timer.getPrevious())))
+			.findFirst().get());
+		inTransaction(() -> {
+			ExecutionEngine.move(execution, timer, afterTimer);
+			return null;
+		});
+		assertActiveNodes(execution, task, event, afterTimer);
+		assertFalse(isActive(execution, own));
+	}
+
+	/**
+	 * Checks that after the given step, exactly the given task with its boundary events (and the other
+	 * given nodes) are active, all with tokens created by the step.
+	 */
+	private static void checkNextPass(ProcessExecution execution, Node task, Runnable step, Node... others) {
+		Set<Token> before = inSystemContext(() -> Set.copyOf(execution.getActiveTokens()));
+		step.run();
+		assertActiveNodes(execution,
+			Stream.concat(Stream.of(withBoundaryEvents(task)), Stream.of(others)).toArray(Node[]::new));
+		inSystemContext(() -> {
+			for (Token token : before) {
+				assertFalse("Token of the first pass.", execution.getActiveTokens().contains(token));
+				assertNotNull(token.getFinishDate());
+			}
+			return null;
+		});
+	}
+
+	private static Token activeToken(ProcessExecution execution, Node node) {
+		return inSystemContext(
+			() -> execution.getActiveTokens().stream().filter(t -> t.getNode() == node).findFirst().get());
+	}
+
+	private static boolean isActive(ProcessExecution execution, Token token) {
+		return inSystemContext(() -> execution.getActiveTokens().contains(token)).booleanValue();
+	}
+
+	/** Adds a timer without an outgoing edge to the boundary of the given task. */
+	private static Node boundaryTimer(Node task, long delay, boolean cancelActivity) {
+		return inTransaction(() -> {
+			BoundaryEvent result = TlBpeBpmlFactory.getInstance().createBoundaryEvent();
+			result.setDefinition(timer(delay).get());
+			result.setCancelActivity(cancelActivity);
+			result.setAttachedTo((Task) task);
+			return result;
+		});
+	}
+
 	/** Each way to a task creates a token for each of its boundary events. */
 	public void testBoundaryEventsOnEachWay() {
 		Node afterStep = taskWithBoundaryEvents();
@@ -694,12 +846,12 @@ public class TestExecutionEngine extends BasicTestCase {
 			.toArray(Node[]::new));
 	}
 
-	/** Checks that there is exactly one active token for each of the given nodes. */
+	/** Checks that there is exactly one active token for each given occurrence of a node. */
 	private static void assertActiveNodes(ProcessExecution execution, Node... nodes) {
 		List<Node> active =
 			inSystemContext(() -> execution.getActiveTokens().stream().<Node> map(Token::getNode).toList());
 		assertEquals(active.toString(), nodes.length, active.size());
-		assertEquals(Set.of(nodes), Set.copyOf(active));
+		assertEquals(Set.copyOf(List.of(nodes)), Set.copyOf(active));
 	}
 
 	private static void forceTransition(ProcessExecution execution, Node task) throws ParseException {

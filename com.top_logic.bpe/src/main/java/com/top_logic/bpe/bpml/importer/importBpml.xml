@@ -485,7 +485,17 @@
 													<ref-linking name="tl.bpe.bpml:Event#definition"/>
 												</linking>
 												
-												<dispatch/>
+												<dispatch>
+													<tag name="timeDuration">
+														<entry class="com.top_logic.bpe.bpml.importer.HandleTimerDelay"/>
+													</tag>
+													<tag name="timeDate">
+														<entry class="com.top_logic.bpe.bpml.importer.HandleTimerDelay"/>
+													</tag>
+													<tag name="timeCycle">
+														<entry class="com.top_logic.bpe.bpml.importer.HandleTimerDelay"/>
+													</tag>
+												</dispatch>
 											</object>
 										</tag>
 										<tag name="escalationEventDefinition">

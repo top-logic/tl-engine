@@ -6,6 +6,7 @@
 package com.top_logic.bpe.bpml.exporter;
 
 import java.io.StringReader;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -95,6 +96,11 @@ public class BPMLExporter
 	private static final String TL_EXTENSIONS_PREFIX = "tl";
 
 	private static final String EXTENSION_ELEMENTS = "extensionElements";
+
+	/**
+	 * The BPMN element of a timer with its duration in the format of ISO 8601.
+	 */
+	public static final String BPMN_TIME_DURATION = "timeDuration";
 
 	private static final String BPMN_BOUNDARY_EVENT = "boundaryEvent";
 
@@ -458,7 +464,18 @@ public class BPMLExporter
 
 	@Override
 	public Void visit(TimerEventDefinition model, Void arg) throws XMLStreamException {
-		writeEventDefinition(BPMN, "timerEventDefinition", model);
+		String tag = "timerEventDefinition";
+		Long delay = model.getDelayInMillis();
+		if (delay == null || !_exportExtensions) {
+			// The diagram does not show the delay.
+			writeEventDefinition(BPMN, tag, model);
+			return null;
+		}
+		_out.writeStartElement(BPMN, tag);
+		_out.writeStartElement(BPMN, BPMN_TIME_DURATION);
+		_out.writeCharacters(Duration.ofMillis(delay.longValue()).toString());
+		_out.writeEndElement();
+		_out.writeEndElement();
 		return null;
 	}
 

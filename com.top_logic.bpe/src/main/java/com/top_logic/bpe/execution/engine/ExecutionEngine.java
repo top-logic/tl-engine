@@ -12,6 +12,7 @@ import java.util.Date;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -313,20 +314,12 @@ public class ExecutionEngine extends ManagedClass {
 		else if (node instanceof BoundaryEvent) {
 			BoundaryEvent event = (BoundaryEvent) node;
 
-			// has the holder of the BoundaryEvent an active token?
-			Task task = event.getAttachedTo();
-			if (isActive(processExecution, task)) {
-				EventDefinition definition = event.getDefinition();
-				if (definition instanceof TimerEventDefinition) {
-					return handleBoundaryTimerEvent(processExecution, event, token);
-				}
-			}
-			else {
-				// the task of the BoundaryEvent is not active any more
-				// cancel the Boundary event
+			if (getTaskTokens(processExecution, token).isEmpty()) {
+				// The task the event accompanies is not active any more.
 				complete(processExecution, token);
+			} else if (event.getDefinition() instanceof TimerEventDefinition) {
+				return handleTimerEvent(processExecution, event, token);
 			}
-
 		}
 		else if (node instanceof SendTask) {
 			executeSendTask(processExecution, (SendTask) node, token);
@@ -392,40 +385,32 @@ public class ExecutionEngine extends ManagedClass {
 	}
 
 	/**
-	 * Whether there is an active {@link Token} pointing to the given {@link Task} in the given
-	 * {@link ProcessExecution}.
+	 * The active {@link Token}s of the task whose pass the given {@link Token} at a
+	 * {@link BoundaryEvent} belongs to.
+	 *
+	 * <p>
+	 * A process may be at the same task several times: in parallel branches, or because an event at
+	 * the boundary of the task leads back to it without cancelling it. The tokens of a pass are
+	 * created together, therefore they have the same {@link Token#getPrevious() previous} tokens.
+	 * </p>
+	 *
+	 * @return More than one token only if several edges lead from the previous node to the task.
 	 */
-	private boolean isActive(ProcessExecution processExecution, Task task) {
-		for (Token token : processExecution.getActiveTokens()) {
-			if (token.getNode() == task) {
-				return true;
-			}
-		}
-		return false;
+	private static List<Token> getTaskTokens(ProcessExecution processExecution, Token boundaryToken) {
+		Task task = ((BoundaryEvent) boundaryToken.getNode()).getAttachedTo();
+		return getActiveTokens(processExecution, node -> node == task, boundaryToken.getPrevious());
 	}
 
-	private Token getActiveTokenForTask(ProcessExecution processExecution, Task task) {
-		for (Token token : processExecution.getAllTokens()) {
-			if (token.getNode() == task) {
-				if (token.getActive()) {
-					return token;
-				}
-			}
-		}
-		return null;
-	}
-
-	private boolean handleBoundaryTimerEvent(ProcessExecution processExecution, BoundaryEvent event,
-			Token previousToken) {
-		boolean timerReached = handleTimerEvent(processExecution, event, previousToken);
-		if (timerReached) {
-			if (event.getCancelActivity()) {
-				Task task = event.getAttachedTo();
-				Token taskToken = getActiveTokenForTask(processExecution, task);
-				complete(processExecution, taskToken);
-			}
-		}
-		return timerReached;
+	/**
+	 * The active {@link Token}s at matching {@link Node}s that have the given
+	 * {@link Token#getPrevious() previous} tokens.
+	 */
+	private static List<Token> getActiveTokens(ProcessExecution processExecution, Predicate<Node> filter,
+			Set<? extends Token> previous) {
+		return processExecution.getActiveTokens().stream()
+			.filter(token -> filter.test(token.getNode()) && token.getPrevious().equals(previous))
+			.<Token> map(token -> token)
+			.toList();
 	}
 
 	private void executeSendTask(ProcessExecution processExecution, SendTask sendTask, Token previousToken) {
@@ -474,7 +459,7 @@ public class ExecutionEngine extends ManagedClass {
 			arrive(processExecution, edge.getTarget(), previousTokens);
 		}
 		for (Token previousToken : previousTokens) {
-			complete(processExecution, previousToken);
+			leave(processExecution, previousToken);
 		}
 	}
 
@@ -654,7 +639,7 @@ public class ExecutionEngine extends ManagedClass {
 	public static Token move(ProcessExecution execution, Token previousToken, Node node) {
 		Token result = arrive(execution, node, BPEUtil.asSet(previousToken));
 		if (previousToken != null) {
-			complete(execution, previousToken);
+			leave(execution, previousToken);
 		}
 		return result;
 	}
@@ -683,7 +668,44 @@ public class ExecutionEngine extends ManagedClass {
 		return tokensPointingTo.size() == numberOfTokensNeededToComplete;
 	}
 
+	/**
+	 * Completes the given {@link Token}, because the process goes on from there.
+	 *
+	 * <p>
+	 * An event at the boundary of a task cancels the task, if it is
+	 * {@link BoundaryEvent#getCancelActivity() configured} to do so.
+	 * </p>
+	 */
+	private static void leave(ProcessExecution processExecution, Token token) {
+		List<Token> cancelled = token.getNode() instanceof BoundaryEvent event && event.getCancelActivity()
+			? getTaskTokens(processExecution, token)
+			: List.of();
+
+		complete(processExecution, token);
+		for (Token taskToken : cancelled) {
+			complete(processExecution, taskToken);
+		}
+	}
+
+	/**
+	 * Completes the given {@link Token}, for a {@link Task} together with the tokens of the
+	 * {@link BoundaryEvent}s of the same pass.
+	 */
 	private static void complete(ProcessExecution processExecution, Token token) {
+		finish(processExecution, token);
+
+		if (token.getNode() instanceof Task task) {
+			Set<? extends Token> previous = token.getPrevious();
+			if (getActiveTokens(processExecution, node -> node == task, previous).isEmpty()) {
+				Set<? extends BoundaryEvent> events = boundaryEvents(task);
+				for (Token boundaryToken : getActiveTokens(processExecution, events::contains, previous)) {
+					finish(processExecution, boundaryToken);
+				}
+			}
+		}
+	}
+
+	private static void finish(ProcessExecution processExecution, Token token) {
 		token.setFinishDate(new Date());
 		token.setFinishBy(TLContext.currentUser());
 

@@ -27,6 +27,20 @@ No operation opens a transaction: an operation modifying the knowledge base runs
 
 The modifying TL-Script functions result in the workflow they created or changed. An invalid BPMN file and a refused state transition fail with a `TopLogicException` the user can read.
 
+## The delay of a timer
+
+The delay of a timer event (`tl.bpe.bpml:TimerEventDefinition#delayInMillis`) is exchanged as BPMN 2.0 defines it: `export` writes it as a `timeDuration` in the format of ISO 8601, and an import reads the `timeDuration` of any tool:
+
+```xml
+<bpmn:timerEventDefinition>
+	<bpmn:timeDuration>P1DT12H</bpmn:timeDuration>
+</bpmn:timerEventDefinition>
+```
+
+A duration consists of weeks, days, hours, minutes and seconds. A `timerEventDefinition` without a `timeDuration`, or with an empty one, is a timer without a delay. Any other time - a `timeDate`, a `timeCycle`, an expression such as `${delay}`, a duration in months or years, which have no fixed length - refuses the import with an error naming the event and the time.
+
+The delay is an application specific extension like the actors and the rules: a diagram editor does not get it, `updateFromDiagram` keeps the delay of an existing event, and `updateCollaboration` replaces it only with `updateExtensions`.
+
 ## State transitions
 
 The approval state is the attribute `state` of type `tl.bpe.bpml:ApprovalState`. `releaseTransition()` and `revokeTransition()` describe the two transitions as `StateTransition` (`com.top_logic.bpe.util`): a type, an enumeration attribute, the allowed source states and the target state. `isApplicable(obj)` tests a transition, `apply(obj)` performs it or refuses it. The classic `StateBasedHandler` of the modeler builds the same `StateTransition` from its configuration.

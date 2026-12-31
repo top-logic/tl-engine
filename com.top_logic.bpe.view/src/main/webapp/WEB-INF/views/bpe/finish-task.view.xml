@@ -3,7 +3,8 @@
 <!--
 	Dialog of the task screen (bpe/task.view.xml) choosing how a task is finished. The model channel
 	holds the task (a tl.bpe.execution:Token), the table lists its options (bpeOptions) with the
-	errors blocking each of them; the default option is preselected.
+	errors blocking each of them; the default option is preselected. A button in the cell of the errors
+	opens a text that is longer than the cell.
 
 	An option with a form type (bpeFormType) asks for additional data: the form below the table
 	edits a transient object of that type (the channel additional) with a field for each attribute
@@ -63,13 +64,13 @@
 				</computed-column>
 				<computed-column name="errors"
 					inputs="model as token"
-					type="tl.core:String"
+					type="tl.core:Text"
 				>
 					<label>
 						<en>Not possible because</en>
 						<de>Nicht möglich, weil</de>
 					</label>
-					<value>bpeErrors($token, $row).join(', ')</value>
+					<value>bpeErrors($token, $row).join('\n')</value>
 				</computed-column>
 			</columns>
 			<rows>$token == null ? list() : bpeOptions($token)</rows>

@@ -71,7 +71,7 @@ The conditions of a sequence flow (`rule` of `tl.bpe.bpml:SequenceFlow`, `Sequen
 ## Events in the flow
 
 - A timer (`TimerEventDefinition`) at a start event, at the boundary of a task or at an intermediate catch event fires when its delay has elapsed since the process arrived there. The scheduler task `ProcessTimerTask` starts at exactly that time.
-- The events at the boundary of a task start whenever the process arrives at the task: by a step of a user, an automatic step, a parallel gateway or `forceTransition`.
+- The events at the boundary of a task start whenever the process arrives at the task: by a step of a user, an automatic step, a parallel gateway or `forceTransition`. They end when the process leaves the task. If the process arrives at the task again - also directly from the task itself, or from an event at its boundary - they start anew: a timer counts from the last arrival. An event at the boundary with `cancelActivity` ends the pass of the task it belongs to, not a later or a parallel one.
 - An intermediate throw event with a message starts the process its message flow leads to. An intermediate throw event with another definition, or without one, is passed.
 - Other events have no trigger: an intermediate catch event or boundary event that is no timer, a message without a message flow, a timer without a delay. A user cannot choose an event without a trigger as next step: the option is blocked by an error. If an automatic step leads there, or if a timer has no delay, only this branch of the process waits, and an error naming the process and the event is logged once.
 

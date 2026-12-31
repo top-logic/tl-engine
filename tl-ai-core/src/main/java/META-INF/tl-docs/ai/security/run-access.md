@@ -10,15 +10,15 @@ The [tool access policy](doc:ai/security/tool-access-configuration) decides what
 ```xml
 <agent-access default="all">            <!-- all | none -->
     <role name="SalesUser">
-        <grants><grant agents="sales-assistant, planner"/></grants>
-        <denies><deny agents="framework-wiring-agent"/></denies>
+        <grants><agent name="sales-assistant"/><agent name="planner"/></grants>
+        <denies><agent name="framework-wiring-agent"/></denies>
     </role>
 </agent-access>
 <model-access default="assigned">       <!-- assigned | all | none -->
-    <role name="SalesUser"><grants><grant models="claude-haiku-4-5"/></grants></role>
+    <role name="SalesUser"><grants><model name="claude-haiku-4-5"/></grants></role>
 </model-access>
 <mcp-access default="agent">            <!-- agent | all | none -->
-    <role name="SalesUser"><grants><grant servers="internal-docs"/></grants></role>
+    <role name="SalesUser"><grants><server name="internal-docs"/></grants></role>
 </mcp-access>
 ```
 
@@ -46,7 +46,7 @@ Asked about one name a request asks for, against the roles the account holds on 
 | 4 | Any held role is named in this section | Denied |
 | 5 | Otherwise | The section's `default` decides |
 
-Rule 3 keeps the rule set usable: every chat client sends the model it shows with its `send`, which is the agent's own until the user picks another, and a rule that called that a *choice* would refuse every request of a restricted role. Its consequence: **a `<grant>` is a floor, never a ceiling.** It adds to what the role's agents already use and cannot take anything away - a role granted only the small model still runs on the large one when that is what its agent is assigned. Bounding a role downwards is a `<deny>` or a different agent assignment, never a narrower grant.
+Rule 3 keeps the rule set usable: every chat client sends the model it shows with its `send`, which is the agent's own until the user picks another, and a rule that called that a *choice* would refuse every request of a restricted role. Its consequence: **a grant is a floor, never a ceiling.** It adds to what the role's agents already use and cannot take anything away - a role granted only the small model still runs on the large one when that is what its agent is assigned. Bounding a role downwards is an entry in `<denies>` or a different agent assignment, never a narrower grant.
 
 Rule 4 is the allowlist reading of a role entry, and it is why `default="all"` and a role entry do not contradict each other: naming a role restricts its holders and leaves everybody else where they were, so one role is restricted in a running application without touching anyone. A role entry with no `<grants>` says "this role may use none of them".
 
@@ -59,8 +59,8 @@ A request asks about very little - the chat sends a model and, when the user att
 Only the agents a user is meant to **talk to** need a grant. These agents the chat runs *for* the user are outside `<agent-access>`, because it decides which persona **answers**, and none of them is chosen to answer:
 
 - **The chat entry point.** A request that names no agent runs the configured entry point when the account may run it, and otherwise the first agent it may run - `AgentFactory.defaultAgentFor`, which the chat's capabilities report and `ChatProcessor` runs, so the menu and the run cannot name different agents. A restricted role therefore gets its own agent, not a refusal naming one it was never offered. An account that may run none at all is refused with a sentence of its own.
-- **The prompt improver**, and every agent a client hides from its picker. Its run is built with `SecurityContext.withoutAgentChoice()`, which drops the agent dimension and nothing else - the model, the MCP servers and every tool it calls stay decided. A `<deny>` on the model the improver is assigned therefore switches it off for that role, and the chat stops offering the "improve prompt" button rather than offering a refusal.
-- **The chat titler** (`TL_ChatTitler`), which [names a chat](doc:ai/chat-ui#the-title-of-a-chat) after its first answer. It runs the same way; a `<deny>` on its model leaves the chats of that role with the beginning of their first message as title.
+- **The prompt improver**, and every agent a client hides from its picker. Its run is built with `SecurityContext.withoutAgentChoice()`, which drops the agent dimension and nothing else - the model, the MCP servers and every tool it calls stay decided. An entry in `<denies>` for the model the improver is assigned therefore switches it off for that role, and the chat stops offering the "improve prompt" button rather than offering a refusal.
+- **The chat titler** (`TL_ChatTitler`), which [names a chat](doc:ai/chat-ui#the-title-of-a-chat) after its first answer. It runs the same way; an entry in `<denies>` for its model leaves the chats of that role with the beginning of their first message as title.
 
 ### Infrastructure agents
 
@@ -85,7 +85,7 @@ The product's own call path still works: what makes the improve-prompt run legal
 `aiChat(messages, model, ...)` runs one exchange with a model and has no agent. So the default model of the installation takes the place of the model of the agent: the `default-model` of `AgentRuntimeService`, or the first model of the first available provider when none is configured. The five rules apply with that model in rule 3:
 
 - a call that names no model, or names the default model, runs, unless a role denies the default model (rule 1);
-- a call that names another model needs a `<grant>` of a held role (rule 2), or `default="all"` for an account whose roles the section does not name;
+- a call that names another model needs a grant of a held role (rule 2), or `default="all"` for an account whose roles the section does not name;
 - while no default model can be resolved - no `default-model` and no available provider - the call fails with the error of the providers, which names the missing secrets.
 
 The call acts as the account that executed the script. A refused call stops with a `TopLogicException` before any request is sent, and its message is the reason of the policy in the language of the user. Under the shipped default it is *"The model … is not available to you. A call without an agent runs on the default model of the application."* Administrators are not restricted. The failover chain of a permitted model is configuration of the administrator and is not checked against `<model-access>`, as for an agent run.
@@ -100,24 +100,24 @@ The chat's capabilities (the state of a `<chat-conversation>`) list the agents a
 
 **Delegation is bounded by the acting principal too**, not only by the parent agent's `delegations` list: `buildAgentLoop` and `buildSubagentLoop` refuse an agent the account may not run, and `AgentCapabilities` drops such an agent from the delegate catalogue and from `list_agents`, so the model does not ask for it. The same holds for an agent whose own model or own server a role denies, and for an `infrastructure` agent, which is nobody's delegate. To let an orchestrator delegate to a specialist, grant the specialist to the same role.
 
-**Names are checked at boot.** An agent, a model or an MCP server the application does not have refuses the start, with the name in the log - unlike an unknown capability group, which is only a warning: these are closed sets the application can enumerate, so a name outside one of them is a typo, and a misspelled `<deny>` refuses nothing while reading like a prohibition. Agents can be configured or records in the knowledge base that the initial data import creates (for example `WEB-INF/data/agents.objects.xml`, which "Apply to development environment" in the administration of the agents writes), so the agent names are checked after that import, by the service `AgentNameCheck`.
+**Names are checked at boot.** An agent, a model or an MCP server the application does not have refuses the start, with the name in the log - unlike an unknown capability group, which is only a warning: these are closed sets the application can enumerate, so a name outside one of them is a typo, and a misspelled entry in `<denies>` refuses nothing while reading like a prohibition. Agents can be configured or records in the knowledge base that the initial data import creates (for example `WEB-INF/data/agents.objects.xml`, which "Apply to development environment" in the administration of the agents writes), so the agent names are checked after that import, by the service `AgentNameCheck`.
 
 ## Recipe: one role, one agent, one model, no MCP server
 
 ```xml
 <agent-access default="all">
     <role name="ticketReader">
-        <grants><grant agents="TL_ModelExplorer"/></grants>
+        <grants><agent name="TL_ModelExplorer"/></grants>
     </role>
 </agent-access>
 <model-access default="assigned">
     <role name="ticketReader">
-        <grants><grant models="claude-haiku-4-5"/></grants>
+        <grants><model name="claude-haiku-4-5"/></grants>
     </role>
 </model-access>
 <mcp-access default="agent">
     <role name="ticketReader">
-        <denies><deny servers="internal-docs"/></denies>
+        <denies><server name="internal-docs"/></denies>
     </role>
 </mcp-access>
 ```

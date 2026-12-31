@@ -284,7 +284,7 @@ public class SecDemoBackgroundAccessTest extends SecDemoPersonaTest {
 			AiToolAccessService.policy().getBackgroundAllowlist());
 		assertFalse("The demo allowlist is neither the opt-out nor empty.",
 			AiToolAccessService.policy().getBackgroundAllowlist().isAll());
-		assertFalse(AiToolAccessService.policy().getBackgroundAllowlist().getGrants().isEmpty());
+		assertFalse(AiToolAccessService.policy().getBackgroundAllowlist().getGroups().isEmpty());
 	}
 
 	/**

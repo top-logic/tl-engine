@@ -291,45 +291,56 @@ Write the policy in `autoconf/com.top_logic.ai.core.security.AiToolAccessService
 				<tool-access>
 					<role name="SecurityStructure.Reader">
 						<grants>
-							<grant group="model.read"/>
-							<grant group="data.read"/>
+							<groups>
+								<group name="model.read"/>
+								<group name="data.read"/>
+							</groups>
 						</grants>
 						<denies>
-							<deny group="data.write"/>
-							<deny group="script"/>
-							<deny group="egress"/>
-							<deny group="model.structure"/>
-							<deny group="agent.authoring"/>
+							<groups>
+								<group name="data.write"/>
+								<group name="script"/>
+								<group name="egress"/>
+								<group name="model.structure"/>
+								<group name="agent.authoring"/>
+							</groups>
 						</denies>
 					</role>
 					<role name="SecurityStructure.Writer">
 						<grants>
-							<grant group="model.read"/>
-							<grant group="data.read"/>
-							<grant group="data.write"/>
+							<groups>
+								<group name="model.read"/>
+								<group name="data.read"/>
+								<group name="data.write"/>
+							</groups>
 						</grants>
 						<denies>
-							<deny group="script"/>
-							<deny group="egress"/>
-							<deny group="model.structure"/>
-							<deny group="agent.authoring"/>
+							<groups>
+								<group name="script"/>
+								<group name="egress"/>
+								<group name="model.structure"/>
+								<group name="agent.authoring"/>
+							</groups>
 						</denies>
 					</role>
 				</tool-access>
-				<!-- Nothing for all accounts: tools only through a role. -->
-				<baseline/>
+				<!-- Nothing for all accounts: tools only through a role. Without config:override, the
+				     two groups tl-ai-core grants all users (model.read, data.read) would stay. -->
+				<all-users config:override="true"/>
 				<!-- Mandatory when a role is named: the limit of a run without a person. -->
 				<background-allowlist>
-					<grant group="model.read"/>
-					<grant group="data.read"/>
+					<groups>
+						<group name="model.read"/>
+						<group name="data.read"/>
+					</groups>
 				</background-allowlist>
 				<!-- Only these roles talk to Albert. -->
 				<agent-access default="none">
 					<role name="SecurityStructure.Reader">
-						<grants><grant agents="TL_SingleAgent"/></grants>
+						<grants><agent name="TL_SingleAgent"/></grants>
 					</role>
 					<role name="SecurityStructure.Writer">
-						<grants><grant agents="TL_SingleAgent"/></grants>
+						<grants><agent name="TL_SingleAgent"/></grants>
 					</role>
 				</agent-access>
 			</instance>

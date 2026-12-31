@@ -16,8 +16,8 @@
  * <li><b>Tool-Katalog</b> - every registered tool with its capability group, where that group
  * comes from, and which roles reach it. Answers "what am I granting with {@code data.read}", which the
  * raw policy editor cannot: it shows names, never the catalog behind them.</li>
- * <li><b>Richtlinie</b> - the editor: per role and capability a tri-state, three named states for the
- * baseline and for the background limit, and one either-or per entry that names single tools. The one
+ * <li><b>Richtlinie</b> - the editor: per role and capability a tri-state, a yes or no per capability for
+ * all users, three named states for the background limit, and one either-or per entry that names single tools. The one
  * view here that writes, and the one that refuses to save a policy the next start would reject.</li>
  * <li><b>Effektive Rechte</b> - one row per capability group for a chosen account or role set, in
  * either run mode, each row naming the rule that decided and the rule it overrode. Answers "what can

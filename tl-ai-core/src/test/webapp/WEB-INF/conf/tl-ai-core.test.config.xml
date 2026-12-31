@@ -150,12 +150,16 @@
 		<config service-class="com.top_logic.ai.core.security.AiToolAccessService">
 			<instance>
 				<tool-groups>
-					<group name="data.read"
-						tools="test-run-subject.readSubject"
-					/>
-					<group name="data.write"
-						tools="test-run-subject.renameSubject"
-					/>
+					<group name="data.read">
+						<tools>
+							<tool name="test-run-subject.readSubject"/>
+						</tools>
+					</group>
+					<group name="data.write">
+						<tools>
+							<tool name="test-run-subject.renameSubject"/>
+						</tools>
+					</group>
 				</tool-groups>
 			</instance>
 		</config>

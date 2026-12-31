@@ -5,7 +5,6 @@
  */
 package com.top_logic.ai.core.security;
 
-import java.util.Collection;
 import java.util.List;
 
 import junit.framework.Test;
@@ -20,9 +19,11 @@ import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.layout.form.values.edit.annotation.OptionLabels;
 import com.top_logic.layout.form.values.edit.annotation.Options;
-import com.top_logic.ai.core.security.ToolAccessPolicy.Grant;
+import com.top_logic.ai.core.security.ToolAccessPolicy.PolicyServerRef;
+import com.top_logic.ai.core.security.ToolAccessPolicy.PolicyToolRef;
 import com.top_logic.ai.core.security.ToolAccessPolicy.GroupMembership;
 import com.top_logic.ai.core.security.ToolAccessPolicy.RoleAccess;
+import com.top_logic.ai.core.security.ToolAccessPolicy.ToolGroupRef;
 
 /**
  * How the choices of the policy editor present themselves: tool groups, roles and tools.
@@ -46,7 +47,7 @@ public class TestToolGroupPresentation extends TestCase {
 
 	/** A grant's group is a choice, not free text, and the choice is explained. */
 	public void testGrantGroupIsAnExplainedChoice() {
-		assertOptionsWithLabels(property(Grant.class, Grant.GROUP));
+		assertOptionsWithLabels(property(ToolGroupRef.class, ToolGroupRef.NAME_ATTRIBUTE));
 	}
 
 	/** So is the group a {@code <tool-groups>} entry assigns tools to. */
@@ -101,12 +102,12 @@ public class TestToolGroupPresentation extends TestCase {
 
 	/** A grant's tools are picked from the registered ones, and each explains itself. */
 	public void testGrantToolsAreAnExplainedChoice() {
-		assertToolOptions(property(Grant.class, Grant.TOOLS));
+		assertToolOptions(property(PolicyToolRef.class, PolicyToolRef.NAME_ATTRIBUTE));
 	}
 
 	/** So are the tools a {@code <tool-groups>} entry classifies. */
 	public void testGroupMembershipToolsAreAnExplainedChoice() {
-		assertToolOptions(property(GroupMembership.class, GroupMembership.TOOLS));
+		assertEquals(PolicyToolRef.class, property(GroupMembership.class, GroupMembership.TOOLS).getElementType());
 	}
 
 	/**
@@ -121,26 +122,24 @@ public class TestToolGroupPresentation extends TestCase {
 		ToolAccessPolicy policy = TypedConfiguration.newConfigItem(ToolAccessPolicy.class);
 		GroupMembership egress = TypedConfiguration.newConfigItem(GroupMembership.class);
 		egress.setName(ToolGroups.EGRESS);
-		egress.setTools(List.of("mcp__offline__doThing"));
+		egress.getTools().addAll(PolicyItems.refs(PolicyToolRef.class, List.of("mcp__offline__doThing")));
 		policy.getToolGroups().put(egress.getName(), egress);
 
 		RoleAccess role = TypedConfiguration.newConfigItem(RoleAccess.class);
 		role.setName("Clerk");
-		Grant grant = TypedConfiguration.newConfigItem(Grant.class);
-		grant.setTools(List.of("not-yet-written.aTool"));
-		role.getGrants().add(grant);
+		PolicyItems.add(role.getGrants(), PolicyItems.tools("not-yet-written.aTool"));
 		policy.getToolAccess().put(role.getName(), role);
 
 		assertEquals(List.of("mcp__offline__doThing", "not-yet-written.aTool", "registry.aTool"),
 			AllToolNames.union(List.of("registry.aTool"), policy));
 	}
 
-	/** The MCP servers of a {@code <tool-groups>} entry are a choice of the configured servers, several at once. */
+	/** The MCP servers of a {@code <tool-groups>} entry are a choice of the configured servers. */
 	public void testGroupMembershipServersAreAChoice() {
-		PropertyDescriptor property = property(GroupMembership.class, GroupMembership.SERVERS);
-
-		assertTrue(Collection.class.isAssignableFrom(property.getType()));
-		Options options = property.getAnnotation(Options.class);
+		assertEquals(PolicyServerRef.class,
+			property(GroupMembership.class, GroupMembership.SERVERS).getElementType());
+		Options options =
+			property(PolicyServerRef.class, PolicyServerRef.NAME_ATTRIBUTE).getAnnotation(Options.class);
 		assertNotNull("The servers of a group must offer options.", options);
 		assertEquals(AllMcpServerNames.class, options.fun());
 	}
@@ -153,7 +152,7 @@ public class TestToolGroupPresentation extends TestCase {
 		ToolAccessPolicy policy = TypedConfiguration.newConfigItem(ToolAccessPolicy.class);
 		GroupMembership egress = TypedConfiguration.newConfigItem(GroupMembership.class);
 		egress.setName(ToolGroups.EGRESS);
-		egress.setServers(List.of("removed"));
+		egress.getServers().addAll(PolicyItems.refs(PolicyServerRef.class, List.of("removed")));
 		policy.getToolGroups().put(egress.getName(), egress);
 
 		assertEquals(List.of("configured", "removed"), AllMcpServerNames.union(List.of("configured"), policy));
@@ -167,20 +166,8 @@ public class TestToolGroupPresentation extends TestCase {
 		assertNull(resources.getTooltip("mcp__offline__doThing"));
 	}
 
-	/**
-	 * A tool property offers the registered tools, explains each of them, and takes several at once.
-	 *
-	 * <p>
-	 * A collection type is what makes the editor render a selection popup rather than a single choice
-	 * ({@code ValueEditor} asks exactly this question), so it is the thing to assert - the popup itself
-	 * is not reachable from a unit test.
-	 * </p>
-	 */
+	/** The property offers the registered tools and explains each of them. */
 	private static void assertToolOptions(PropertyDescriptor property) {
-		assertTrue("Property '" + property.getPropertyName() + "' must accept several tools, so that the"
-			+ " editor offers a selection rather than one choice; its type is " + property.getType(),
-			Collection.class.isAssignableFrom(property.getType()));
-
 		Options options = property.getAnnotation(Options.class);
 		assertNotNull("Property '" + property.getPropertyName() + "' must offer options.", options);
 		assertEquals(AllToolNames.class, options.fun());

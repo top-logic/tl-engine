@@ -35,12 +35,25 @@ import com.top_logic.basic.config.script.ScriptImplementations;
  * <li>An updated item is written with its changed properties only and merged into the base
  * item.</li>
  * <li>A changed entry of a keyed list or map is written with the operation
- * ({@link ConfigurationSchemaConstants#LIST_OPERATION}) {@link ListOperation#ADD} with its complete
- * content, {@link ListOperation#UPDATE} with its key and changed properties only (or completely
+ * ({@link ConfigurationSchemaConstants#LIST_OPERATION}) {@link ListOperation#ADD_OR_UPDATE} with its
+ * complete content if it is not part of the base, {@link ListOperation#UPDATE} with its key and changed properties only (or completely
  * and marked with {@link ConfigurationSchemaConstants#CONFIG_OVERLOADING_OVERRIDE} if it replaces
  * the base entry), or {@link ListOperation#REMOVE} with its key only. A moved or inserted list
  * entry states its position ({@link ConfigurationSchemaConstants#LIST_POSITION},
  * {@link ConfigurationSchemaConstants#LIST_REFERENCE_ATTR_NAME}).</li>
+ * </ul>
+ *
+ * <p>
+ * The base an overlay is applied to may differ from the one it was created for, e.g. after an
+ * application is updated. The two operations react differently:
+ * </p>
+ * <ul>
+ * <li>An added entry that has become part of the base is no conflict: the added entry is merged into
+ * the one of the base. Its values win, values it leaves at their default are those of the base, and
+ * the entries of its own keyed lists are combined with those of the base. It takes the position the
+ * overlay states, or keeps the one of the base if the overlay states none.</li>
+ * <li>An updated entry that is no longer part of the base is an error. The overlay only holds the
+ * changed properties: creating the entry from them would hide that the rest of it is lost.</li>
  * </ul>
  *
  * @see #writeOverlay(String, ConfigurationOverlay)
@@ -238,7 +251,7 @@ public class ConfigurationOverlayWriter extends ConfigurationWriter {
 		ConfigurationItem entry = change.getEntry();
 		String tag = getElementTag(property, entry);
 		writeStartElement(tag);
-		writeOperation(property, change.getOperation());
+		writeOperation(property, writtenOperation(change));
 		switch (change.getOperation()) {
 			case REMOVE: {
 				writeKey(property, change.getKey());
@@ -266,6 +279,19 @@ public class ConfigurationOverlayWriter extends ConfigurationWriter {
 				throw new XMLStreamException("Unsupported entry operation: " + change.getOperation());
 		}
 		getXMLWriter().writeEndElement();
+	}
+
+	/**
+	 * The operation to write for the given change.
+	 *
+	 * <p>
+	 * An added entry may have become part of the base when the overlay is read, which
+	 * {@link ListOperation#ADD} would reject.
+	 * </p>
+	 */
+	private static ListOperation writtenOperation(EntryChange change) {
+		ListOperation operation = change.getOperation();
+		return operation == ListOperation.ADD ? ListOperation.ADD_OR_UPDATE : operation;
 	}
 
 	private void writeOperation(PropertyDescriptor property, ListOperation operation) throws XMLStreamException {

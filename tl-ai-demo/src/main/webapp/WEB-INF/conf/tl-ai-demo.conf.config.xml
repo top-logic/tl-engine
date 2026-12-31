@@ -209,28 +209,30 @@
 			tasks, the memories and the documents the agent creates for it) and report problems to the
 			issue tracker, each report after a confirmation.
 
-			The baseline replaces the engine's read-only default (model.read, data.read) - a policy that
-			writes <baseline> gets exactly what it lists.
+			<all-users> adds to what the engine delivers (model.read, data.read), so reading is not
+			repeated here. A module or an aspect that contributes a grant of its own does the same.
 
 			The background allowlist bounds the unattended runs the demo starts itself - a scheduled task,
 			a detached subagent, a script - to reading; the aspects in metaConf.txt add their own grants
 			to it. A call over MCP or A2A is not bounded by it: there the tool groups the person chose for
 			the client bound it (Settings - Connected applications - New token, or the consent page of the OAuth sign-in). The
-			security test bed (secdemo.config.xml) replaces both the baseline and the allowlist by its own.
+			security test bed (secdemo.config.xml) replaces both <all-users> and the allowlist by its own.
 		-->
 		<config service-class="com.top_logic.ai.core.security.AiToolAccessService">
 			<instance>
-				<baseline>
-					<grant group="model.read"/>
-					<grant group="data.read"/>
-					<grant group="data.write"/>
-					<grant group="script"/>
-					<grant group="workspace"/>
-					<grant group="feedback"/>
-				</baseline>
+				<all-users>
+					<groups>
+						<group name="data.write"/>
+						<group name="script"/>
+						<group name="workspace"/>
+						<group name="feedback"/>
+					</groups>
+				</all-users>
 				<background-allowlist>
-					<grant group="model.read"/>
-					<grant group="data.read"/>
+					<groups>
+						<group name="model.read"/>
+						<group name="data.read"/>
+					</groups>
 				</background-allowlist>
 			</instance>
 		</config>

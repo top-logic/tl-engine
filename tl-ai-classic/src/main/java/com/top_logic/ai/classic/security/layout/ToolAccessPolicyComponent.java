@@ -74,9 +74,9 @@ import com.top_logic.model.security.SecurityConfigurationService;
 import com.top_logic.ai.core.security.AiToolAccessService;
 import com.top_logic.ai.core.security.AllToolNames;
 import com.top_logic.ai.core.security.RoleAccessPolicy.Dimension;
+import com.top_logic.ai.core.security.ToolAccessPolicy;
 import com.top_logic.ai.core.security.ToolGroupResources;
 import com.top_logic.ai.classic.security.layout.PolicyDraft.BackgroundChoice;
-import com.top_logic.ai.classic.security.layout.PolicyDraft.BaselineChoice;
 import com.top_logic.ai.classic.security.layout.PolicyDraft.CellState;
 import com.top_logic.ai.classic.security.layout.PolicyMatrix.RowState;
 import com.top_logic.tool.boundsec.BoundChecker;
@@ -216,8 +216,8 @@ public class ToolAccessPolicyComponent extends FormComponent {
 		 */
 		public enum Kind {
 
-			/** What the basic permissions grant every account. Only in the capability matrix. */
-			BASELINE,
+			/** What all users may use without holding a role. Only in the capability matrix. */
+			ALL_USERS,
 
 			/** What an unattended run may reach at most. Only in the capability matrix. */
 			BACKGROUND,
@@ -702,7 +702,7 @@ public class ToolAccessPolicyComponent extends FormComponent {
 	private List<MatrixRow> rows() {
 		List<MatrixRow> result = new ArrayList<>();
 		if (_dimension == MatrixDimension.CAPABILITIES) {
-			result.add(new MatrixRow(MatrixRow.Kind.BASELINE, null));
+			result.add(new MatrixRow(MatrixRow.Kind.ALL_USERS, null));
 			result.add(new MatrixRow(MatrixRow.Kind.BACKGROUND, null));
 		}
 		PolicyMatrix matrix = matrix();
@@ -753,14 +753,14 @@ public class ToolAccessPolicyComponent extends FormComponent {
 	/** The role, as its label with the technical name under it, or one of the two special rows. */
 	private HTMLFragment roleLabel(MatrixRow row) {
 		switch (row.kind()) {
-			case BASELINE:
+			case ALL_USERS:
 				return Fragments.div("aiPolicyRole",
-					Fragments.div("aiPolicyRoleLabel", Fragments.message(I18NConstants.ROW_BASELINE)),
-					Fragments.div("aiPolicyRoleName", Fragments.text("<baseline>")));
+					Fragments.div("aiPolicyRoleLabel", Fragments.message(I18NConstants.ROW_ALL_USERS)),
+					Fragments.div("aiPolicyRoleName", Fragments.text("<" + ToolAccessPolicy.ALL_USERS + ">")));
 			case BACKGROUND:
 				return Fragments.div("aiPolicyRole",
 					Fragments.div("aiPolicyRoleLabel", Fragments.message(I18NConstants.ROW_BACKGROUND)),
-					Fragments.div("aiPolicyRoleName", Fragments.text("<background-allowlist>")));
+					Fragments.div("aiPolicyRoleName", Fragments.text("<" + ToolAccessPolicy.BACKGROUND_ALLOWLIST + ">")));
 			default:
 				String roleName = row.roleName();
 				String label = roleLabelText(roleName);
@@ -840,8 +840,9 @@ public class ToolAccessPolicyComponent extends FormComponent {
 	// ------------------------------------------------------------- row states
 
 	/**
-	 * The row-state field of one row: whether the section names the role, or which of their three
-	 * states the two rows no role owns are in.
+	 * The row-state field of one row: whether the section names the role, or which of its three states
+	 * the background limit is in. The policy always has an entry for all users, so there is nothing to
+	 * choose in their row.
 	 */
 	private final class RowStateFieldProvider extends AbstractFieldProvider {
 
@@ -866,7 +867,7 @@ public class ToolAccessPolicyComponent extends FormComponent {
 					refreshAll();
 				}
 			});
-			if (!mayWrite()) {
+			if (!mayWrite() || row.kind() == MatrixRow.Kind.ALL_USERS) {
 				field.setImmutable(true);
 			}
 			_rowStateFields.put(row, field);
@@ -881,8 +882,8 @@ public class ToolAccessPolicyComponent extends FormComponent {
 
 	private static List<?> rowStateOptions(MatrixRow row) {
 		switch (row.kind()) {
-			case BASELINE:
-				return List.of(BaselineChoice.values());
+			case ALL_USERS:
+				return List.of(RowState.NAMED);
 			case BACKGROUND:
 				return List.of(BackgroundChoice.values());
 			default:
@@ -892,8 +893,8 @@ public class ToolAccessPolicyComponent extends FormComponent {
 
 	private Object rowStateValue(MatrixRow row) {
 		switch (row.kind()) {
-			case BASELINE:
-				return draft().baselineChoice();
+			case ALL_USERS:
+				return RowState.NAMED;
 			case BACKGROUND:
 				return draft().backgroundChoice();
 			default:
@@ -902,9 +903,7 @@ public class ToolAccessPolicyComponent extends FormComponent {
 	}
 
 	private void setRowState(MatrixRow row, Object value) {
-		if (value instanceof BaselineChoice choice) {
-			draft().setBaselineChoice(choice);
-		} else if (value instanceof BackgroundChoice choice) {
+		if (value instanceof BackgroundChoice choice) {
 			draft().setBackgroundChoice(choice);
 		} else if (value instanceof RowState state && row.isRole()) {
 			matrix().setRowState(row.roleName(), state);
@@ -912,9 +911,6 @@ public class ToolAccessPolicyComponent extends FormComponent {
 	}
 
 	private String rowStateLabel(Object option) {
-		if (option instanceof BaselineChoice choice) {
-			return resources().getString(PolicyChoiceLabels.baselineChoice(choice));
-		}
 		if (option instanceof BackgroundChoice choice) {
 			return resources().getString(PolicyChoiceLabels.backgroundChoice(choice));
 		}
@@ -928,8 +924,8 @@ public class ToolAccessPolicyComponent extends FormComponent {
 
 	private ResKey rowStateTooltip(MatrixRow row) {
 		switch (row.kind()) {
-			case BASELINE:
-				return I18NConstants.ROW_BASELINE.tooltip();
+			case ALL_USERS:
+				return I18NConstants.ROW_ALL_USERS.tooltip();
 			case BACKGROUND:
 				return I18NConstants.ROW_BACKGROUND.tooltip();
 			default:
@@ -948,11 +944,9 @@ public class ToolAccessPolicyComponent extends FormComponent {
 		String name = cell.name();
 		PolicyMatrix matrix = matrix();
 		switch (row.kind()) {
-			case BASELINE: {
-				boolean custom = draft().baselineChoice() == BaselineChoice.CUSTOM;
-				return PolicyCellControl.Look.of(matrix.baselineCell(name) ? CellState.GRANTED : CellState.ABSENT,
-					!custom, DraftAccess.Mark.NONE, baselineTooltip(name));
-			}
+			case ALL_USERS:
+				return PolicyCellControl.Look.of(matrix.allUsersCell(name) ? CellState.GRANTED : CellState.ABSENT,
+					false, DraftAccess.Mark.NONE, ToolAccessLabels.groupLabel(name));
 			case BACKGROUND: {
 				boolean custom = draft().backgroundChoice() == BackgroundChoice.CUSTOM;
 				return PolicyCellControl.Look.of(matrix.backgroundCell(name) ? CellState.GRANTED : CellState.ABSENT,
@@ -1021,13 +1015,6 @@ public class ToolAccessPolicyComponent extends FormComponent {
 		return result.toString();
 	}
 
-	private String baselineTooltip(String group) {
-		if (draft().baselineChoice() != BaselineChoice.CUSTOM) {
-			return resources().getString(I18NConstants.CELL_BASELINE_LOCKED);
-		}
-		return ToolAccessLabels.groupLabel(group);
-	}
-
 	private String backgroundTooltip(String group) {
 		if (draft().backgroundChoice() != BackgroundChoice.CUSTOM) {
 			return resources().getString(I18NConstants.CELL_BACKGROUND_LOCKED);
@@ -1054,8 +1041,8 @@ public class ToolAccessPolicyComponent extends FormComponent {
 		PolicyEditSession session = session();
 		int before = session.revision();
 		switch (row.kind()) {
-			case BASELINE:
-				session.edit(() -> matrix().setBaselineCell(name, !matrix().baselineCell(name)));
+			case ALL_USERS:
+				session.edit(() -> matrix().setAllUsersCell(name, !matrix().allUsersCell(name)));
 				break;
 			case BACKGROUND:
 				session.edit(() -> matrix().setBackgroundCell(name, !matrix().backgroundCell(name)));
@@ -1114,8 +1101,8 @@ public class ToolAccessPolicyComponent extends FormComponent {
 		List<String> granted;
 		List<String> denied;
 		switch (row.kind()) {
-			case BASELINE:
-				granted = new ArrayList<>(draft().baselineTools());
+			case ALL_USERS:
+				granted = new ArrayList<>(draft().allUsersTools());
 				denied = List.of();
 				break;
 			case BACKGROUND:
@@ -1143,8 +1130,6 @@ public class ToolAccessPolicyComponent extends FormComponent {
 	/** Whether the single tools of the given row can be edited right now. */
 	boolean mayEditTools(MatrixRow row) {
 		switch (row.kind()) {
-			case BASELINE:
-				return mayWrite() && draft().baselineChoice() == BaselineChoice.CUSTOM;
 			case BACKGROUND:
 				return mayWrite() && draft().backgroundChoice() == BackgroundChoice.CUSTOM;
 			default:
@@ -1161,8 +1146,8 @@ public class ToolAccessPolicyComponent extends FormComponent {
 	void setTools(MatrixRow row, List<String> granted, List<String> denied) {
 		session().edit(() -> {
 			switch (row.kind()) {
-				case BASELINE:
-					draft().setBaselineTools(granted);
+				case ALL_USERS:
+					draft().setAllUsersTools(granted);
 					break;
 				case BACKGROUND:
 					draft().setBackgroundTools(granted);

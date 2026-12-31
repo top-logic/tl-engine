@@ -6,7 +6,9 @@
 package com.top_logic.basic.config;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.Set;
 
 import com.top_logic.basic.Log;
 
@@ -68,8 +70,14 @@ public class SimpleListStorage<K, V> extends AbstractListStorage<K, V> {
 	}
 
 	@Override
-	void remove(K reference) {
+	boolean remove(K reference) {
 		noReference(reference);
+		return false;
+	}
+
+	@Override
+	Set<Object> keys() {
+		return Collections.emptySet();
 	}
 
 	@Override

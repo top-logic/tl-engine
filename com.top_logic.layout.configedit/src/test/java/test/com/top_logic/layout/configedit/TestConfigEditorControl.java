@@ -2846,17 +2846,8 @@ public class TestConfigEditorControl extends TestCase {
 		assertTrue("The map must be keyed by the entry's key value.", index.containsKey("alpha"));
 	}
 
-	/**
-	 * A map's entries can be reordered, even though a MAP property is not
-	 * {@link PropertyDescriptor#isOrdered() ordered}.
-	 *
-	 * <p>
-	 * The flag only says a {@link Map} has no positional index of its own; the value a MAP
-	 * property holds is backed by a {@link java.util.LinkedHashMap}, so it does have an iteration
-	 * order - the one the editor renders and a configuration is written out in.
-	 * </p>
-	 */
-	public void testMapEntriesCanBeReordered() {
+	/** The entries of a map have no order to store, so the editor offers no move, but the removal. */
+	public void testMapEntriesOfferNoMove() {
 		TestConfig config = TypedConfiguration.newConfigItem(TestConfig.class);
 		config.getIndex().put("Apple", newListItem("Apple"));
 		config.getIndex().put("Banana", newListItem("Banana"));
@@ -2865,30 +2856,11 @@ public class TestConfigEditorControl extends TestCase {
 		TestableConfigListEditorControl editor =
 			new TestableConfigListEditorControl(createTestContext(), config, property);
 
-		ReactButtonControl moveUp = findHeaderButton(elementGroups(editor).get(1), I18NConstants.MOVE_ENTRY_UP);
-		assertNotNull("A map's iteration order is stable, so its entries can be reordered.", moveUp);
-		click(moveUp);
-
-		Map<?, ?> index = (Map<?, ?>) config.value(property);
-		assertEquals("Reordering must not lose or add entries.", 2, index.size());
-		assertEquals("The moved entry must come first now.",
-			Arrays.asList("Banana", "Apple"), new ArrayList<>(index.keySet()));
-	}
-
-	/** The first entry of a map cannot be moved further up. */
-	public void testFirstMapEntryCannotMoveUp() {
-		TestConfig config = TypedConfiguration.newConfigItem(TestConfig.class);
-		config.getIndex().put("Apple", newListItem("Apple"));
-		config.getIndex().put("Banana", newListItem("Banana"));
-
-		PropertyDescriptor property = config.descriptor().getProperty(TestConfig.INDEX);
-		TestableConfigListEditorControl editor =
-			new TestableConfigListEditorControl(createTestContext(), config, property);
-
-		ReactButtonControl moveUp = findHeaderButton(elementGroups(editor).get(0), I18NConstants.MOVE_ENTRY_UP);
-		assertNotNull("A map entry must offer the button at all.", moveUp);
-		assertEquals("The first entry has nowhere to move up to.",
-			Boolean.TRUE, moveUp.scriptingScalarState().get("disabled"));
+		for (ReactControl group : elementGroups(editor)) {
+			assertNull(findHeaderButton(group, I18NConstants.MOVE_ENTRY_UP));
+			assertNull(findHeaderButton(group, I18NConstants.MOVE_ENTRY_DOWN));
+			assertNotNull(findHeaderButton(group, I18NConstants.REMOVE_ENTRY));
+		}
 	}
 
 	/**

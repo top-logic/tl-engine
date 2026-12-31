@@ -23,6 +23,7 @@ import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellType;
 import org.apache.poi.ss.usermodel.DateUtil;
 import org.apache.poi.ss.usermodel.Font;
+import org.apache.poi.ss.usermodel.HorizontalAlignment;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
@@ -48,6 +49,7 @@ import com.top_logic.layout.provider.LabelProviderService;
 import com.top_logic.table.Aggregator;
 import com.top_logic.table.CellContent;
 import com.top_logic.table.Column;
+import com.top_logic.table.ColumnAlignment;
 import com.top_logic.table.Group;
 import com.top_logic.table.GroupSpec;
 import com.top_logic.table.SortSpec;
@@ -635,6 +637,80 @@ public class TestTableViewExcelExport extends BasicTestCase {
 				assertVisibleNotCollapsed(sheet.getRow(n + 1), n + 1);
 			}
 		}
+	}
+
+	/**
+	 * Tests that a column stands on its side in every format, and that a cell Excel aligns that way by
+	 * itself gets no alignment.
+	 */
+	public void testAlignment() throws IOException {
+		List<Column<Ticket, ?>> columns = new ArrayList<>();
+		columns.add(DefaultColumn.<Ticket, String> builder("name", Ticket::name)
+			.label(ResKey.text("Name"))
+			.build());
+		columns.add(DefaultColumn.<Ticket, String> builder("status", t -> t.effort() == 1 ? "" : t.status())
+			.label(ResKey.text("Status"))
+			.alignment(ColumnAlignment.END)
+			.build());
+		columns.add(DefaultColumn.<Ticket, Integer> builder("effort", Ticket::effort)
+			.label(ResKey.text("Effort"))
+			.alignment(ColumnAlignment.END)
+			.build());
+		columns.add(DefaultColumn.<Ticket, Integer> builder("priority", Ticket::effort)
+			.label(ResKey.text("Priority"))
+			.build());
+		columns.add(DefaultColumn.<Ticket, Date> builder("due", Ticket::due)
+			.label(ResKey.text("Due"))
+			.build());
+		// Written as its label, a text.
+		columns.add(DefaultColumn.<Ticket, Boolean> builder("large", t -> t.effort() > 4)
+			.label(ResKey.text("Large"))
+			.build());
+		columns.add(DefaultColumn.<Ticket, String> builder("centered", Ticket::name)
+			.label(ResKey.text("Centered"))
+			.alignment(ColumnAlignment.END)
+			.build());
+		DefaultTableView<Ticket> view = DefaultTableView.create(columns, new ListRowSource<>(tickets(), columns));
+		ExcelCellRenderer centered = new AbstractExcelCellRenderer() {
+			@Override
+			protected ExcelValue renderValue(RenderContext context, Object cellValue, int excelRow,
+					int excelColumn) {
+				ExcelValue result = new ExcelValue(excelRow, excelColumn, cellValue);
+				result.setCellAlignment(HorizontalAlignment.CENTER);
+				return result;
+			}
+		};
+		TableViewExcelExport export = new TableViewExcelExport(column -> "centered".equals(column) ? centered : null);
+
+		HorizontalAlignment none = HorizontalAlignment.GENERAL;
+		HorizontalAlignment left = HorizontalAlignment.LEFT;
+		HorizontalAlignment right = HorizontalAlignment.RIGHT;
+		for (String name : new String[] { "tickets.xlsx", "tickets.xls" }) {
+			for (boolean streaming : new boolean[] { true, false }) {
+				Workbook workbook = write(export.setStreaming(streaming), view, name).workbook();
+				Sheet sheet = workbook.getSheetAt(0);
+
+				assertEquals(List.of(none, right, right, none, none, none, right), alignments(sheet, 0));
+				assertTrue(isBold(sheet, 0));
+				for (int n = 1; n <= 5; n++) {
+					HorizontalAlignment status = text(sheet, n, 1).isEmpty() ? none : right;
+					assertEquals(List.of(none, status, none, left, left, none, HorizontalAlignment.CENTER),
+						alignments(sheet, n));
+				}
+				Cell due = sheet.getRow(1).getCell(4);
+				assertTrue("Alignment keeps the date format.", DateUtil.isCellDateFormatted(due));
+				assertEquals("Cells of a column share their style.", due.getCellStyle().getIndex(),
+					sheet.getRow(5).getCell(4).getCellStyle().getIndex());
+			}
+		}
+	}
+
+	private static List<HorizontalAlignment> alignments(Sheet sheet, int row) {
+		List<HorizontalAlignment> result = new ArrayList<>();
+		for (Cell cell : sheet.getRow(row)) {
+			result.add(cell.getCellStyle().getAlignment());
+		}
+		return result;
 	}
 
 	private record ExportFileCheck(String name, Workbook workbook) {

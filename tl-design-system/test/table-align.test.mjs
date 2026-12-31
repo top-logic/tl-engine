@@ -66,6 +66,27 @@ for (const density of DENSITIES)
     }
   });
 
+// Ein Knopf, dessen Breite aus Glyphe und Innenabstand kommt (der MUI-Knopf), fährt von null auf wie der eigene: der
+// Titel springt nicht erst um die Breite der Glyphe.
+test('Zahlenspalte: ein Trichter ohne feste Breite fährt beim Fokus von null auf', async () => {
+  await browser.goto(origin + '/src/components/table/table.spec.html');
+  const { anfang, ende } = await browser.evaluate(`(() => {
+    document.head.insertAdjacentHTML('beforeend',
+      '<style>.tl-table__header-cell > .tl-table__filter { width: auto; padding-inline: 5px; }</style>');
+    const head = document.querySelector('.tl-table__header-cell[data-tl-align="end"]');
+    const breite = () => head.querySelector('.tl-table__filter').getBoundingClientRect().width;
+    for (const a of document.getAnimations()) if (a instanceof CSSTransition) a.finish();
+    head.querySelector('.tl-table__sort').focus({ focusVisible: true });
+    const laufend = document.getAnimations().filter((a) => a instanceof CSSTransition);
+    for (const a of laufend) { a.pause(); a.currentTime = 0; }
+    const anfang = breite();
+    for (const a of laufend) a.finish();
+    return { anfang, ende: breite() };
+  })()`);
+  assert.ok(anfang < 1, `Trichter beginnt mit ${anfang} px`);
+  assert.ok(ende > 20, `Trichter endet mit ${ende} px`);
+});
+
 // Mit der Tastatur im Kopf fährt der Trichter auf: er ist zu sehen und so breit wie ein kleiner Icon-Knopf.
 test('Zahlenspalte: Fokus auf dem Sortierknopf deckt den Trichter in voller Breite auf', async () => {
   await browser.goto(origin + '/src/components/table/table.spec.html');

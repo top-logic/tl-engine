@@ -17,7 +17,7 @@ order: 70
 
 The detail is built once and follows the `selection` channel: selecting another object does not build it anew, in any presentation. In the split presentation, a `<panel>` with a title as content of a side can be [minimized](doc:view-layer/layout) without configuration. The drill-in and the drawer do not offer it, not even with `minimizable="true"`: a side is shown alone there, and nothing would take its room.
 
-A plain `<split-panel>` adapts as well, but only by its arrangement: on a `compact` viewport its panes stand below each other, all of them visible at once (see [split panels](doc:view-layer/layout#panes-the-user-resizes-split-panel)). That suits panes that belong together, such as an input above its result. For a master and its detail, where the detail only matters once something is selected, `<adaptive-detail>` gives each side the whole screen instead.
+A plain `<split-panel>` adapts as well, but only by its arrangement: on a `compact` viewport its panes stand below each other in one scrolling column (see [split panels](doc:view-layer/layout#panes-the-user-resizes-split-panel)). That suits panes that belong together, such as an input above its result. For a master and its detail, where the detail only matters once something is selected, `<adaptive-detail>` gives each side the whole screen instead.
 
 ```xml
 <adaptive-detail

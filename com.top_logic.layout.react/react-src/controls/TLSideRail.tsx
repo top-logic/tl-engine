@@ -145,6 +145,8 @@ const TLSideRail: React.FC<TLCellProps> = ({ controlId }) => {
   /** What the server was told last; it starts as a column. */
   const reported = useRef(false);
 
+  // Measured again whenever the rail opens or closes: no observer reports a strip that the elements around
+  // it moved without changing its size.
   useLayoutEffect(() => {
     const element = root.current;
     if (drawerBelow <= 0 || !element) {
@@ -182,7 +184,7 @@ const TLSideRail: React.FC<TLCellProps> = ({ controlId }) => {
     observer.observe(element);
     measure();
     return () => observer.disconnect();
-  }, [drawerBelow, end]);
+  }, [drawerBelow, end, open]);
 
   useLayoutEffect(() => {
     if (reported.current === narrow) return;

@@ -382,6 +382,25 @@ describe('the rail in a narrow area', () => {
     expect(drawer()!.style.bottom).toBe(style.bottom);
   });
 
+  it('leaves a strip free that moved into the area without changing its size before the rail opens', async () => {
+    await mountRail({ side: 'right', drawerBelow: 80, open: false }, 390);
+    const area = rail().offsetParent as HTMLElement ?? rail().parentElement!;
+    Object.defineProperty(area, 'clientHeight', { configurable: true, get: () => 700 });
+    const strip = rail().querySelector<HTMLElement>(':scope > .tl-side-rail__strip')!;
+    const placeStrip = (top: number) => {
+      strip.getBoundingClientRect = () => ({ left: 0, right: 390, top, bottom: top + 40 }) as DOMRect;
+    };
+    // Below the visible part of a scrolling column.
+    placeStrip(700);
+    act(() => observers.filter((observer) => observer.targets.includes(rail())).forEach((observer) => observer.fire()));
+    expect(drawer()!.style.bottom).toBe('');
+
+    placeStrip(660);
+    patch(RAIL_ID, { open: true });
+    patch(DRAWER_ID, { open: true });
+    expect(drawer()!.style.bottom).toBe('40px');
+  });
+
   it('opens the drawer of a rail without strip at the edge, over the whole area', async () => {
     await mountRail({ strip: false, drawerBelow: 80 }, 500);
     // The rail spans the area, as where the panes of a split panel stand below each other.

@@ -119,6 +119,22 @@ function withRootStyleDefaults(options: ThemeOptions): ThemeOptions {
 }
 
 /**
+ * The ring around an MUI component with the keyboard focus: the focus ring of the design system. The
+ * design system cannot draw it itself, as MUI removes the outline of its buttons in a cascade layer
+ * that wins against it, and shows the focus of most of them by a ripple alone.
+ */
+const FOCUS_RING: NonNullable<ThemeOptions['focusVisible']> = {
+  outlineWidth: 'var(--tl-focus-width)',
+  outlineColor: 'var(--tl-focus-ring)',
+  outlineOffset: 'var(--tl-focus-offset)',
+};
+
+/** The given options with the {@link FOCUS_RING}, unless they say themselves how MUI shows the focus. */
+function withFocusRing(options: ThemeOptions): ThemeOptions {
+  return options.focusVisible === undefined ? { ...options, focusVisible: FOCUS_RING } : options;
+}
+
+/**
  * Creates the {@link PageThemes} from the options of the application's theme, as `createTheme`
  * takes them (they may contain functions, e.g. a typography computed from the palette).
  *
@@ -129,6 +145,9 @@ function withRootStyleDefaults(options: ThemeOptions): ThemeOptions {
  * <p>The style the adapters give the roots of their MUI components comes first, the theme's
  * `styleOverrides` follow it (see {@link withRootStyleDefaults}).</p>
  *
+ * <p>A component with the keyboard focus has the focus ring of the design system (see
+ * {@link withFocusRing}); a theme changes it, or turns it off, with its option `focusVisible`.</p>
+ *
  * <p>In the compact density of the design system the MUI components take its metrics (see
  * {@link withCompactMetrics}): a rule of their own for each slot in that density, as specific as
  * the slot alone. In the compact density they win against a property the theme sets for the slot
@@ -136,7 +155,7 @@ function withRootStyleDefaults(options: ThemeOptions): ThemeOptions {
  * override for the same selector (`COMPACT_SELECTOR`), which follows them.</p>
  */
 export function createPageThemes(options: ThemeOptions): PageThemes {
-  const themeOptions = withModeSelector(withCompactMetrics(withRootStyleDefaults(options)));
+  const themeOptions = withModeSelector(withCompactMetrics(withRootStyleDefaults(withFocusRing(options))));
   return {
     de: createTheme(themeOptions, pickersDeDE, coreDeDE),
     en: createTheme(themeOptions, pickersEnUS, coreEnUS),

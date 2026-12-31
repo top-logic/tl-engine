@@ -121,7 +121,8 @@ function drag(edge: string, dx: number, dy: number): void {
 
 /** The size the panel is shown at. */
 function shown(): { width: string; height: string } {
-  return { width: panel().style.width, height: panel().style.height }
+  const size = (name: string) => panel().style.getPropertyValue(name)
+  return { width: size('--chat-dock-width'), height: size('--chat-dock-height') }
 }
 
 describe('resizing the dock', () => {
@@ -158,6 +159,21 @@ describe('resizing the dock', () => {
     expect(shown()).toEqual({ width: `${MAX.width}px`, height: `${MAX.height}px` })
   })
 
+  it('stops at the largest height of the stylesheet, which knows the safe areas of the screen', () => {
+    const sheet = document.createElement('style')
+    sheet.textContent = '.tl-chat-dock__panel { max-height: 650px; }'
+    document.head.append(sheet)
+    try {
+      render()
+      drag('n', 0, -2000)
+      expect(shown().height).toBe('650px')
+      const sent = tlCommands().filter((c) => c.name === CMD_RESIZE)
+      expect(sent.map((c) => c.args?.[ARG_HEIGHT])).toEqual([650])
+    } finally {
+      sheet.remove()
+    }
+  })
+
   it('opens at the remembered size', () => {
     render({ [DOCK_SAVED_WIDTH]: 700, [DOCK_SAVED_HEIGHT]: 500 })
     expect(shown()).toEqual({ width: '700px', height: '500px' })
@@ -169,21 +185,35 @@ describe('resizing the dock', () => {
     expect(tlCommands().filter((c) => c.name === CMD_RESIZE)).toEqual([])
   })
 
+  it('limits the size it was dragged to when the browser window becomes smaller, and returns to it', () => {
+    render()
+    drag('w', -300, 0)
+    expect(shown().width).toBe('1100px')
+    act(() => {
+      vi.stubGlobal('innerWidth', 900)
+      window.dispatchEvent(new Event('resize'))
+    })
+    expect(shown().width).toBe(`${900 - 2 * 24}px`)
+    act(() => {
+      vi.stubGlobal('innerWidth', VIEWPORT.width)
+      window.dispatchEvent(new Event('resize'))
+    })
+    expect(shown().width).toBe('1100px')
+  })
+
   it('returns to the configured size on a double click on a grip', () => {
     render({ [DOCK_WIDTH]: '700px', [DOCK_SAVED_WIDTH]: 900, [DOCK_SAVED_HEIGHT]: 500 })
     drag('w', -50, 0)
     act(() => {
       grip('n').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
     })
-    expect(shown()).toEqual({ width: '', height: '' })
-    expect(panel().style.getPropertyValue('--chat-dock-width')).toBe('min(700px, var(--chat-dock-max-width))')
+    expect(shown()).toEqual({ width: 'min(700px, var(--chat-dock-max-width))', height: '' })
     expect(tlCommands().filter((c) => c.name === CMD_RESET_SIZE)).toHaveLength(1)
   })
 
   it('takes the stylesheet size without a configured one', () => {
     render()
     expect(shown()).toEqual({ width: '', height: '' })
-    expect(panel().style.getPropertyValue('--chat-dock-width')).toBe('')
   })
 
   describe('from right to left', () => {

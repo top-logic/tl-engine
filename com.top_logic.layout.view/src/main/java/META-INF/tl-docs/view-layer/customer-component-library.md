@@ -800,6 +800,11 @@ of the design system (24px controls and rows, 13px body text, see
 [the two densities](doc:view-layer/theme-tokens#the-two-densities)), so that a switch of the density
 needs no new stylesheet.
 
+An MUI component with the keyboard focus gets the focus ring of the design system (`--tl-focus-ring`,
+`--tl-focus-width`, `--tl-focus-offset`): MUI removes the outline of its buttons and shows the focus of
+most of them by a ripple alone, so `installMui` sets the theme option `focusVisible`. A theme that sets
+`focusVisible` itself keeps its own ring, and `focusVisible: false` turns the ring off.
+
 The MUI components follow in the compact density by a table of metrics (`COMPACT_METRICS` of
 `density.ts`): for each component and slot the sizes in tokens of the design system - fields
 (`MuiInputBase`, `MuiOutlinedInput`, `MuiAutocomplete`, the fields of the date and time pickers,

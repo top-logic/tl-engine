@@ -28,6 +28,7 @@ import com.top_logic.element.meta.TypeSpec;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.search.expr.I18NConstants;
+import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.SideEffect;
 import com.top_logic.model.search.expr.config.operations.Effect;
 import com.top_logic.model.search.expr.config.operations.ResultType;
@@ -167,14 +168,16 @@ public class ProcessFunctions extends TLScriptFunctions {
 	 *
 	 * @param currentToken
 	 *        Current token of a process instance
-	 * @return Returns a set of reachable nodes. Returns false if no token is given. Type: Set&lt;Node&gt;.
+	 * @return Returns a set of reachable nodes that the current user is allowed to see. Returns false if no
+	 *         token is given. Type: Set&lt;Node&gt;.
 	 */
 	@Label("Reachable Nodes")
-	@SideEffectFree(canEvaluateAtCompileTime = true)
+	@SideEffectFree
 	@Unfiltered
 	@ResultType(TypeSpec.OBJECT_TYPE)
-	public static Object reachableNodes(@Mandatory Token currentToken) {
-		return currentToken == null ? false : BPEUtil.getPossibleTransitions(currentToken).keySet();
+	public static Object reachableNodes(@Mandatory Token currentToken, @UsesSecurity boolean withSecurity) {
+		return currentToken == null ? false
+			: SearchExpression.discoverable(BPEUtil.getPossibleTransitions(currentToken).keySet(), withSecurity);
 	}
 
 	/**

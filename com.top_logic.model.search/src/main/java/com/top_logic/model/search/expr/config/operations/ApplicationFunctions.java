@@ -85,12 +85,14 @@ public class ApplicationFunctions extends TLScriptFunctions {
 	 * @param persistent
 	 *        Whether the value should be read from the user's personal settings (<code>true</code>) or from
 	 *        the session state (<code>false</code>).
-	 * @return The stored value. Type: Number/string/truth value/subject object/list.
+	 * @return The stored value without the business objects that the current user is not allowed to see
+	 *         (any more). Type: Number/string/truth value/subject object/list.
 	 */
 	@Label("Read session state")
 	@SideEffectFree
 	@Unfiltered
-	public static Object loadFromSession(@Mandatory Object key, boolean persistent) {
+	public static Object loadFromSession(@Mandatory Object key, boolean persistent,
+			@UsesSecurity boolean withSecurity) {
 		String name = asString(key);
 		Object result;
 		if (persistent) {
@@ -108,7 +110,7 @@ public class ApplicationFunctions extends TLScriptFunctions {
 				return null;
 			}
 		}
-		return normalizeValue(result);
+		return discoverable(normalizeValue(result), withSecurity);
 	}
 
 	/** Whether the value does not contain objects that are deleted in the meantime. */
@@ -139,12 +141,14 @@ public class ApplicationFunctions extends TLScriptFunctions {
 	 *        Character string.
 	 * @param persistent
 	 *        Whether the value should be retained after a logout/login of the user.
-	 * @return The value that was previously saved under the specified key. Type: Number, character string,
-	 *         truth value, specialized object or list of these values.
+	 * @return The value that was previously saved under the specified key, without the business objects
+	 *         that the current user is not allowed to see (any more). Type: Number, character string, truth
+	 *         value, specialized object or list of these values.
 	 */
 	@Label("Set session state")
 	@Unfiltered
-	public static Object storeInSession(@Mandatory Object value, @Mandatory Object key, boolean persistent) {
+	public static Object storeInSession(@Mandatory Object value, @Mandatory Object key, boolean persistent,
+			@UsesSecurity boolean withSecurity) {
 		String name = asString(key);
 		Object before;
 		if (persistent) {
@@ -154,7 +158,7 @@ public class ApplicationFunctions extends TLScriptFunctions {
 		} else {
 			before = DefaultDisplayContext.getDisplayContext().getSessionContext().mkMap(SCRIPT_STATE).put(name, value);
 		}
-		return normalizeValue(before);
+		return discoverable(normalizeValue(before), withSecurity);
 	}
 
 	/**

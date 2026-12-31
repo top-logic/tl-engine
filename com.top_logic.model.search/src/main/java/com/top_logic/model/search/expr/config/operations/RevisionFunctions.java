@@ -228,7 +228,7 @@ public class RevisionFunctions extends TLScriptFunctions {
 	 *        The revision or commit number in which the business object should be displayed. The commit
 	 *        number must be &gt;=0 and must exist. Type: Revision or number.
 	 * @return The business object in the given revision or <code>null</code> if the business object does not
-	 *         exist in the revision.
+	 *         exist in the revision or if the current user is not allowed to see it in that revision.
 	 */
 	@Label("Object in a revision")
 	@SideEffectFree
@@ -263,14 +263,14 @@ public class RevisionFunctions extends TLScriptFunctions {
 	 * @param object
 	 *        Business object for which the current version is to be determined.
 	 * @return The current version of the business object, or <code>null</code> if the business object does
-	 *         not currently exist.
+	 *         not currently exist or if the current user is not allowed to see its current version.
 	 */
 	@Label("Object in current revision")
-	@SideEffectFree(canEvaluateAtCompileTime = true)
+	@SideEffectFree
 	@Unfiltered
 	@ResultType(ofArgument = 0)
-	public static Object inCurrent(@Mandatory Object object) {
-		return evalPotentialFlatMap(object, value -> version(value, Revision.CURRENT));
+	public static Object inCurrent(@Mandatory Object object, @UsesSecurity boolean withSecurity) {
+		return evalPotentialFlatMap(object, value -> discoverable(version(value, Revision.CURRENT), withSecurity));
 	}
 
 	/**

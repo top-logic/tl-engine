@@ -286,7 +286,7 @@ pptTable(rows, x?, y?, width?, height?, weight?, columnWeights?, columnWidths?, 
 pptTextBox(text, x?, y?, width?, height?, weight?, font?, size?, color?, bold?, italic?, underline?, caps?, spacing?, align?, anchor?, insets?, overflow?, split?, wrap?, role?) [1..*] effect=FREE constant=- operation=- security=no filtered=yes type=-
 pptTimeline(milestones, role?, x?, y?, width?, height?, weight?) [1..7] effect=FREE constant=- operation=- security=no filtered=yes type=-
 pptTitle(title, subtitle?, notes?) [1..3] effect=FREE constant=- operation=- security=no filtered=yes type=-
-reachableNodes(currentToken) [1] effect=FREE constant=any operation=- security=no filtered=no type=tl.util:Any
+reachableNodes(currentToken) [1] effect=FREE constant=- operation=- security=yes filtered=no type=tl.util:Any
 reactFlowAlign(content, hAlign?=START, vAlign?=START, cssClass?, userObject?) [1..5] effect=NONE constant=- operation=- security=no filtered=yes type=-
 reactFlowBorder(content?, top?=true, left?=true, right?=true, bottom?=true, thickness?=1.0, stroke?="black", dashes?, cssClass?, userObject?) [0..10] effect=NONE constant=- operation=- security=no filtered=yes type=-
 reactFlowChart(root?, cssClass?, userObject?, fixedView?=false) [0..4] effect=NONE constant=- operation=- security=no filtered=yes type=-

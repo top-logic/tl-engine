@@ -82,7 +82,7 @@ oidcRemoveRefusal(identity) [1] effect=FREE constant=- operation=- security=no f
 parseLibrary(data, context?, transient?=false, logCreations?=true) [1..4] effect=DATABASE constant=- operation=- security=yes filtered=no type=-
 passwordResetEnabled() [0] effect=FREE constant=- operation=- security=no filtered=no type=tl.core:Boolean
 pdfExport(input, name?="export.pdf") [1..2] effect=FREE constant=null operation=- security=no filtered=no type=tl.core:Binary
-reachableNodes(currentToken) [1] effect=FREE constant=any operation=- security=no filtered=no type=tl.util:Any
+reachableNodes(currentToken) [1] effect=FREE constant=- operation=- security=yes filtered=no type=tl.util:Any
 registrationApprove(registration) [1] effect=OUTSIDE constant=- operation=- security=yes filtered=yes type=-
 registrationCaptcha() [0] effect=FREE constant=- operation=- security=no filtered=no type=tl.core:Boolean
 registrationEnabled() [0] effect=FREE constant=- operation=- security=no filtered=no type=tl.core:Boolean

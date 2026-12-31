@@ -39,6 +39,7 @@ import com.top_logic.model.impl.TransientModelFactory;
 import com.top_logic.model.search.expr.parser.ParseException;
 import com.top_logic.model.search.expr.parser.SearchExpressionParser;
 import com.top_logic.model.search.expr.query.QueryExecutor;
+import com.top_logic.model.security.DiscoverRight;
 import com.top_logic.model.security.ModelAccessRights;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
 import com.top_logic.tool.boundsec.wrap.Group;
@@ -63,6 +64,8 @@ public class TestStepSecurity extends BasicTestCase {
 	private static final String NOTE = MODULE + ":" + CASE + "#note";
 
 	private static final String EXECUTE_TRANSITION = "t -> n -> executeTransition($t, $n)";
+
+	private static final String REACHABLE_NODES = "t -> reachableNodes($t)";
 
 	private static final String FORCE_TRANSITION = "e -> n -> forceTransition($e, $n)";
 
@@ -157,6 +160,20 @@ public class TestStepSecurity extends BasicTestCase {
 		assertDenied(I18NConstants.ERROR_TASK_NOT_ACTIVE__TASK,
 			() -> as(_author, () -> secured(EXECUTE_TRANSITION, write, _review)));
 		assertTrue("Nothing changed.", review.getActive());
+	}
+
+	/**
+	 * The nodes of a workflow are delivered to a user who may see them, and to a script without
+	 * security.
+	 */
+	public void testReachableNodesAreFiltered() {
+		Token write = start();
+		Person root = PersonManager.getManager().getRoot();
+
+		assertEquals(set(_review), as(root, () -> secured(REACHABLE_NODES, write)));
+		assertFalse(as(_author, () -> DiscoverRight.isDiscoverable(_review)));
+		assertEquals(set(), as(_author, () -> secured(REACHABLE_NODES, write)));
+		assertEquals(set(_review), as(_author, () -> unsecured(REACHABLE_NODES, write)));
 	}
 
 	public void testForceTransitionByNonAdministratorDenied() {

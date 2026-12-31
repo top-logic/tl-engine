@@ -95,7 +95,7 @@ hour12(calendar) [1] effect=FREE constant=any operation=- security=no filtered=n
 icon(iconSource) [1] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:Icon
 if(test, then, else?) [2..3] => IfElse:($arg1 ? $arg2 : null) => IfElse:($arg1 ? $arg2 : $arg3)
 ifElse(test, then, else?) [2..3] => IfElse:($arg1 ? $arg2 : null) => IfElse:($arg1 ? $arg2 : $arg3)
-inCurrent(object) [1] effect=FREE constant=any operation=- security=no filtered=no type=arg1
+inCurrent(object) [1] effect=FREE constant=- operation=- security=yes filtered=no type=arg1
 inRevision(object, revision) [2] effect=FREE constant=- operation=- security=yes filtered=no type=arg1
 indexBy(collection, keyFun, clashFun?, mapFun?) [2..4] effect=FREE constant=any operation=- security=no filtered=no type=-
 indexReduce(list, indexFun, unit, reduceFun) [4] effect=FREE constant=any operation=- security=no filtered=no type=-
@@ -123,7 +123,7 @@ lastElement(set) [1] effect=FREE constant=any operation=- security=no filtered=n
 le(e1, e2) [2] => CompareOp:$arg1 <= $arg2
 length(string) [1] => Length:length($arg1)
 list(...) [0..*] => ListExpr:list() => ListExpr:list($arg1) => ListExpr:list($arg1, $arg2)
-loadFromSession(key, persistent?=false) [1..2] effect=FREE constant=- operation=- security=no filtered=no type=-
+loadFromSession(key, persistent?=false) [1..2] effect=FREE constant=- operation=- security=yes filtered=no type=-
 localize(input, lang?) [1..2] effect=FREE constant=- operation=- security=no filtered=no type=tl.core:String
 log(...) [1..*] effect=OUTSIDE constant=- operation=- security=no filtered=no type=-
 lt(e1, e2) [2] => CompareOp:$arg1 < $arg2
@@ -229,7 +229,7 @@ size(expr) [1] => Size:size($arg1)
 sleep(timeInMillis) [1] effect=OUTSIDE constant=- operation=- security=no filtered=no type=-
 sort(set, comparator?) [1..2] => Sort:sort($arg1, (x -> (x -> compare($x, $x)))) => Sort:sort($arg1, $arg2)
 split(input, separator?=",", trim?=true, limit?=0.0) [1..4] effect=FREE constant=any operation=- security=no filtered=no type=-
-storeInSession(value, key, persistent?=false) [2..3] effect=OUTSIDE constant=- operation=- security=no filtered=no type=-
+storeInSession(value, key, persistent?=false) [2..3] effect=OUTSIDE constant=- operation=- security=yes filtered=no type=-
 stringContains(string1, string2, caseSensitive?=false) [2..3] => IfElse:(false ? stringContains($arg1, $arg2, true) : stringContains($arg1, $arg2, false)) => IfElse:($arg3 ? stringContains($arg1, $arg2, true) : stringContains($arg1, $arg2, false))
 stringEndsWith(string1, string2, caseSensitive?=false) [2..3] => IfElse:(false ? stringEndsWith($arg1, $arg2, true) : stringEndsWith($arg1, $arg2, false)) => IfElse:($arg3 ? stringEndsWith($arg1, $arg2, true) : stringEndsWith($arg1, $arg2, false))
 stringStartsWith(string1, string2, caseSensitive?=false) [2..3] => IfElse:(false ? stringStartsWith($arg1, $arg2, true) : stringStartsWith($arg1, $arg2, false)) => IfElse:($arg3 ? stringStartsWith($arg1, $arg2, true) : stringStartsWith($arg1, $arg2, false))

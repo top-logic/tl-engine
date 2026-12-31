@@ -18,7 +18,8 @@ import com.top_logic.basic.config.order.DisplayOrder;
  * Configuration specifying an <i>OpenAPI</i> document.
  *
  * <p>
- * The configuration currently specifies version {@value #VERSION_3_0_3}.
+ * The configuration specifies version {@value #VERSION_3_0_3} and, for event streams, a part of
+ * version {@value #VERSION_3_2_0}.
  * </p>
  *
  * @see "https://spec.openapis.org/oas/v3.0.3.html"
@@ -40,6 +41,12 @@ public interface OpenapiDocument extends WithServers, WithSecurity {
 
 	/** Version of an <i>OpenAPI</i> document: 3.0.3 */
 	String VERSION_3_0_3 = "3.0.3";
+
+	/**
+	 * Version of an <i>OpenAPI</i> document: 3.2.0, required for an
+	 * {@link MediaTypeObject#getItemSchema() event stream}
+	 */
+	String VERSION_3_2_0 = "3.2.0";
 
 	/** Configuration name for the value of {@link #getComponents()}. */
 	String COMPONENTS = "components";

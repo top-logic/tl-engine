@@ -3,7 +3,7 @@
  *
  * SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-BOS-TopLogic-1.0
  */
-package com.top_logic.layout.react.servlet;
+package com.top_logic.layout.servlet;
 
 import java.io.IOException;
 
@@ -29,7 +29,7 @@ import com.top_logic.basic.Logger;
  * Whatever is bound to the request is released in {@link #requestEnded()}.
  * </p>
  */
-class AsyncRequestListener implements AsyncListener {
+public class AsyncRequestListener implements AsyncListener {
 
 	private final AsyncContext _context;
 
@@ -43,7 +43,7 @@ class AsyncRequestListener implements AsyncListener {
 	 * @param description
 	 *        What the request is for, to name it in the log.
 	 */
-	AsyncRequestListener(AsyncContext context, String description) {
+	public AsyncRequestListener(AsyncContext context, String description) {
 		_context = context;
 		_description = description;
 	}
@@ -112,7 +112,7 @@ class AsyncRequestListener implements AsyncListener {
 	/**
 	 * Completes the given request, unless it is already completed.
 	 */
-	static void complete(AsyncContext context) {
+	public static void complete(AsyncContext context) {
 		try {
 			context.complete();
 		} catch (RuntimeException ex) {

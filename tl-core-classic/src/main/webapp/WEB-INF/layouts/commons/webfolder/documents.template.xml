@@ -20,7 +20,6 @@
 					<property name="deleteDocuments"/>
 					<property name="hasClipboardCommand"/>
 					<property name="hasZipDownloadCommand"/>
-					<property name="analyzeDocuments"/>
 
 					<property name="isSecurityMaster"/>
 					<property name="securityObject"/>
@@ -66,14 +65,9 @@
 			default="true"
 			type="Boolean"
 		/>
-		<property name="analyzeDocuments"
-			default="false"
-			type="Boolean"
-		/>
 	</properties>
 
 	<component class="com.top_logic.common.webfolder.ui.WebFolderComponent"
-		analyzeDocuments="${analyzeDocuments}"
 		deleteDocuments="${deleteDocuments}"
 		dialogs="${dialogs}"
 		hasClipboardCommand="${hasClipboardCommand}"

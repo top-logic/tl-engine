@@ -1,5 +1,5 @@
 ---
-description: Read before searching the objects of an application by their text with tl-search - which objects and attributes the search index holds (decided by the model through <fulltext-relevant> at attribute, class and module, and the access configuration's internal), the filters every enumeration, reference and truth-value attribute offers automatically, derived attributes as computed texts and filter values, which texts are embedded and found by meaning, object and type labels in every language in the word search, the label in the language of the reader, prefix search on the last word, phrases in double quotes (QueryText), how much of a long query is evaluated, the TL-Script functions searchIndex / searchSimilar / searchStatus and their arguments (types, filters, mode, limit; no limit answers every object found), the quick search, full-text filter and similar documents of the classic UI (IndexSearchEngine, IndexAnalyzeService), the configuration of SearchIndexService (location, the named embedders and the one selected by tl_search_embedder, the entries remote and onnx, the variables tl_search_embed_url, tl_search_embed_model, tl_search_embed_dimensions, tl_search_min_similarity, tl_search_embed_api_key, tl_search_model_dir, tl_search_model_download, chunking, label-boost, type-boost, other-language-factor, fusion-depth, the min-similarity of an embedder, OpenAiCompatibleEmbedder, the in-process OnnxEmbedder, its model files and their download by ModelDownloader), generations and rebuild (also after a change of the model), and the status, the rebuild and the model download in the React administration (tl-search-view, RebuildSearchIndexJob, ModelDownloadJob, the rule model-files-missing).
+description: Read before searching the objects of an application by their text with tl-search - which objects and attributes the search index holds (decided by the model through <fulltext-relevant> at attribute, class and module, and the access configuration's internal), the filters every enumeration, reference and truth-value attribute offers automatically, derived attributes as computed texts and filter values, which texts are embedded and found by meaning, object and type labels in every language in the word search, the label in the language of the reader, prefix search on the last word, phrases in double quotes (QueryText), how much of a long query is evaluated, the TL-Script functions searchIndex / searchSimilar / searchStatus and their arguments (types, filters, mode, limit; no limit answers every object found), the quick search and full-text filter of the classic UI (IndexSearchEngine), the configuration of SearchIndexService (location, the named embedders and the one selected by tl_search_embedder, the entries remote and onnx, the variables tl_search_embed_url, tl_search_embed_model, tl_search_embed_dimensions, tl_search_min_similarity, tl_search_embed_api_key, tl_search_model_dir, tl_search_model_download, chunking, label-boost, type-boost, other-language-factor, fusion-depth, the min-similarity of an embedder, OpenAiCompatibleEmbedder, the in-process OnnxEmbedder, its model files and their download by ModelDownloader), generations and rebuild (also after a change of the model), and the status, the rebuild and the model download in the React administration (tl-search-view, RebuildSearchIndexJob, ModelDownloadJob, the rule model-files-missing).
 ---
 
 # The search index
@@ -216,11 +216,10 @@ In Java, `SearchIndexService.getInstance().index()` answers `search(SearchReques
 and `similar(...)` with `Hits` carrying the matched chunk, its locator (attribute, offsets, page) and
 the ranks.
 
-### Quick search, full-text filter and similar documents
+### Quick search and full-text filter
 
-The module switches on the search service (`SearchFactory`) with the engine `IndexSearchEngine` and
-the document analysis (`DefaultAnalyzeService`) with `IndexAnalyzeService`. So the classic UI searches
-the index too:
+The module switches on the search service (`SearchFactory`) with the engine `IndexSearchEngine`. So the
+classic UI searches the index too:
 
 - **Quick search.** What the user types finds the objects the user may read, of the configured
   `include-types`. Every word must occur in a text of the object, the last one may be the beginning

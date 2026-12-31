@@ -41,7 +41,6 @@ import com.top_logic.common.webfolder.ui.commands.UploadExecutable;
 import com.top_logic.common.webfolder.ui.commands.ZipDownloadExecutable;
 import com.top_logic.common.webfolder.ui.commands.ZipDownloadLabelProvider;
 import com.top_logic.common.webfolder.ui.commands.ZipFolderNameProvider;
-import com.top_logic.knowledge.analyze.DefaultAnalyzeService;
 import com.top_logic.knowledge.wrap.WebFolder;
 import com.top_logic.layout.Control;
 import com.top_logic.layout.LabelProvider;
@@ -407,22 +406,16 @@ public class WebFolderUIFactory extends ConfiguredManagedClass<WebFolderUIFactor
 	 * Creates the full columns list.
 	 */
 	public String[] defaultColumns() {
-		boolean withAnalyze = DefaultAnalyzeService.isAvailable();
 		boolean withClipboard = true;
 		boolean withUpdate = true;
 		boolean withDelete = true;
-		return defaultColumns(withUpdate, withDelete, withClipboard, withAnalyze);
+		return defaultColumns(withUpdate, withDelete, withClipboard);
 	}
 
 	/**
 	 * Creates a customized columns list.
 	 */
-	public String[] defaultColumns(boolean withUpdate, boolean withDelete, boolean withClipboard,
-			boolean withAnalyze) {
-		if (withAnalyze && withClipboard && withDelete) {
-			return WebFolderAccessor.DEFAULT_COLUMNS;
-		}
-
+	public String[] defaultColumns(boolean withUpdate, boolean withDelete, boolean withClipboard) {
 		ArrayList<String> columns = CollectionUtil.toList(WebFolderAccessor.DEFAULT_COLUMNS);
 		if (!withUpdate) {
 			columns.remove(WebFolderAccessor.UPDATE);
@@ -432,9 +425,6 @@ public class WebFolderUIFactory extends ConfiguredManagedClass<WebFolderUIFactor
 		}
 		if (!withClipboard) {
 			columns.remove(WebFolderAccessor.CLIPBOARD);
-		}
-		if (!withAnalyze) {
-			columns.remove(WebFolderAccessor.SIMILAR_DOCUMENTS);
 		}
 		return columns.toArray(new String[columns.size()]);
 	}

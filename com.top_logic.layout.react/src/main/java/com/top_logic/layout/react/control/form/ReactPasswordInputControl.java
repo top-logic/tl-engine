@@ -5,8 +5,11 @@
  */
 package com.top_logic.layout.react.control.form;
 
+import java.util.Set;
+
 import com.top_logic.layout.form.model.FieldModel;
 import com.top_logic.layout.react.ReactContext;
+import com.top_logic.layout.react.state.FieldState;
 
 /**
  * A {@link ReactFormFieldControl} for password input fields.
@@ -49,6 +52,15 @@ public class ReactPasswordInputControl extends ReactFormFieldControl {
 	@Override
 	public boolean commitsEdits() {
 		return true;
+	}
+
+	/**
+	 * The password is left out of what an agent reads of the page and a script checks of it: like
+	 * the user looking at the masked input, they learn nothing of it.
+	 */
+	@Override
+	protected Set<String> scriptingPresentationKeys() {
+		return presentationKeys(super.scriptingPresentationKeys(), FieldState.VALUE__PROP);
 	}
 
 }

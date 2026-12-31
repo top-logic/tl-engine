@@ -353,6 +353,15 @@ lets the pointer take the cursor only when `usePointerMoved` says the pointer it
 control sending the whole value an edit leads to (the order of tiles, the columns of a grouping) gets
 the same from `usePendingValue(read)`.
 
+Options may come in groups (`groups` of the state, `group` of an option). An adapter showing every
+option divides them with `optionBlocks(options, groups)` and wraps the options of a group in an
+`OptionGroupBlock`, which shows the heading and names the group by it, as `MuiChoiceGroupAdapter` and
+`MuiSegmentedChoiceAdapter` do; `optionGroupsClass(horizontal)` lays the blocks out. A list takes the
+grouping of its library, see `groupProps` in `MuiDropdownSelectAdapter`. Chosen values are shown group by
+group by `OptionValues` with `groups`, or by `valueBlocks`, `ValuesLead` and `ValuesBreak` where the
+adapter draws them itself. `useRadioSegments` is the keyboard operation of a bar of segments, across the
+bars of all groups.
+
 The label of the surrounding form field refers to the input through `useFieldLabelProps`.
 `showsValueOnly` and `fieldAriaProps` are shared helpers of the module
 (`react-src/adapters/field.tsx`) deciding whether a field shows its value only and mapping the
@@ -511,9 +520,8 @@ it generic and parameterized by configuration, not tailored to one view.
   input (an attribute whose dynamic visibility computes "disabled" in edit mode) — map that to the
   library's disabled prop. A field is never both editable and disabled.
 - **A partial adapter is legitimate.** An adapter maps what the library can express and documents
-  what it drops (the MUI date picker has no warning color; the MUI segmented choice does not
-  reproduce the radio keyboard pattern of `TLSegmentedChoice`, since the MUI button group has no
-  such mode). The server state stays complete regardless.
+  what it drops (the MUI date picker has no warning color). The server state stays complete
+  regardless.
 
 ## Extending the contract (engine developers)
 

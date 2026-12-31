@@ -216,3 +216,43 @@ describe('TLChoiceGroup of several options as MUI checkboxes', () => {
     expect(sent).not.toHaveBeenCalled();
   });
 });
+
+/** Two options below "Greek", one below "Latin", one belonging to no group. */
+const GROUPS = [{ label: 'Greek' }, { label: 'Latin' }, {}];
+const GROUPED = [
+  { value: 'a', label: 'Alpha', group: 0 }, { value: 'b', label: 'Beta', group: 0 },
+  { value: 'l', label: 'Lambda', group: 1 }, { value: 'x', label: 'Other', group: 2 },
+];
+
+describe('TLChoiceGroup with grouped options as MUI', () => {
+  /** The labels of the options in the group of the given heading. */
+  const labelsIn = (name: string) =>
+    Array.from(screen.getByRole('group', { name }).querySelectorAll('label')).map(label => label.textContent);
+
+  it('shows the checkboxes below the headings of their groups', () => {
+    mountGroup({ options: GROUPED, groups: GROUPS, value: [GROUPED[2]], multiSelect: true });
+
+    expect(labelsIn('Greek')).toEqual(['Alpha', 'Beta']);
+    expect(labelsIn('Latin')).toEqual(['Lambda']);
+    expect(document.querySelectorAll('.tl-option-groups__group')).toHaveLength(3);
+    expect((screen.getByRole('checkbox', { name: 'Lambda' }) as HTMLInputElement).checked).toBe(true);
+  });
+
+  it('shows the radios in blocks after the one of no option, all of one name', () => {
+    mountGroup({ options: GROUPED, groups: GROUPS, value: [] });
+
+    expect(labelsIn('Greek')).toEqual(['Alpha', 'Beta']);
+    const radios = screen.getAllByRole('radio') as HTMLInputElement[];
+    expect(radios).toHaveLength(5);
+    expect(new Set(radios.map(radio => radio.name)).size).toBe(1);
+    expect(document.querySelector('.tl-option-groups__group')!.contains(radios[0])).toBe(true);
+    expect(document.querySelector('.tl-option-groups__group')!.contains(radios[1])).toBe(false);
+  });
+
+  it('shows the chosen values group by group while read-only', () => {
+    mountGroup({ options: [], groups: GROUPS, value: [GROUPED[0], GROUPED[2]], multiSelect: true, editable: false });
+
+    expect(Array.from(document.querySelectorAll('.tl-select__values-heading')).map(e => e.textContent))
+      .toEqual(['Greek: ', 'Latin: ']);
+  });
+});

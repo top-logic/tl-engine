@@ -96,6 +96,9 @@ public class TestReferenceValueOrder extends AbstractTicketFormTest {
 	/** Like {@link #DAYS}, with options computed in an order of their own. */
 	private static final String COMPUTED_DAYS = "computedDays";
 
+	/** Like {@link #DAYS}, with computed options no order is asked for. */
+	private static final String DEFAULT_DAYS = "defaultDays";
+
 	/** Reference to an enumeration without order. */
 	private static final String TAGS = "tags";
 
@@ -133,6 +136,7 @@ public class TestReferenceValueOrder extends AbstractTicketFormTest {
 		addMultiple(DAYS, weekday);
 		addMultiple(ARRANGED_DAYS, weekday).setOrdered(true);
 		addMultiple(COMPUTED_DAYS, weekday).setAnnotation(computedOptions(null));
+		addMultiple(DEFAULT_DAYS, weekday).setAnnotation(computedOptions(null, null));
 		addMultiple(DAY_BAG, weekday).setBag(true);
 		addMultiple(TAGS, tag);
 		addMultiple(RELATED, _ticketType).setAnnotation(computedOptions(TitleLabels.class));
@@ -188,6 +192,25 @@ public class TestReferenceValueOrder extends AbstractTicketFormTest {
 		assertEquals(labels(_wednesday, _saturday, _monday),
 			labels(descriptors(field.getInnerControl(), DropdownSelectState.OPTIONS__PROP)));
 		assertEquals(labels(_monday, _wednesday, _saturday), shownLabels(field));
+	}
+
+	/**
+	 * Classifiers computed as options without a stated order are offered in the order the chosen ones
+	 * are displayed in: the one of their enumeration, in view and edit mode and in a table cell.
+	 */
+	public void testComputedClassifiersAreOfferedAsTheyAreDisplayed() {
+		List<String> expected = labels(_monday, _wednesday, _saturday);
+		AttributeFieldControl field = field(DEFAULT_DAYS, _saturday, _wednesday, _monday);
+		assertEquals(expected, shownLabels(field));
+
+		_form.enterEditMode();
+		((SelectFieldModel) model(field)).setOptions(List.of(_wednesday, _saturday, _monday));
+		field.getInnerControl().executeCommand(ReactDropdownSelectControl.CMD_LOAD_OPTIONS, Map.of());
+		assertEquals(expected, labels(descriptors(field.getInnerControl(), DropdownSelectState.OPTIONS__PROP)));
+		assertEquals(expected, shownLabels(field));
+
+		Column<Object, ?> column = setup(DEFAULT_DAYS, null, null).buildColumn();
+		assertEquals(expected, cellLabels(column.renderCell(List.of(_saturday, _wednesday, _monday))));
 	}
 
 	/** The classifiers of an enumeration without order are sorted by label. */
@@ -642,13 +665,24 @@ public class TestReferenceValueOrder extends AbstractTicketFormTest {
 	 */
 	@SuppressWarnings({ "rawtypes", "unchecked" })
 	private static TLOptions computedOptions(Class<? extends LabelProvider> labels) {
+		return computedOptions(labels, Boolean.FALSE);
+	}
+
+	/**
+	 * @param alphabetical
+	 *        Whether the options are asked to be sorted alphabetically, {@code null} to state nothing.
+	 */
+	@SuppressWarnings({ "rawtypes", "unchecked" })
+	private static TLOptions computedOptions(Class<? extends LabelProvider> labels, Boolean alphabetical) {
 		try {
 			OptionsByExpression.Config<?> generator =
 				TypedConfiguration.newConfigItem(OptionsByExpression.Config.class);
 			generator.update(generator.descriptor().getProperty(OptionsByExpression.Config.FUNCTION),
 				ExprFormat.INSTANCE.getValue(OptionsByExpression.Config.FUNCTION, "x -> []"));
-			generator.update(generator.descriptor().getProperty(OptionsByExpression.Config.ALPHABETICAL_ORDER),
-				Boolean.FALSE);
+			if (alphabetical != null) {
+				generator.update(generator.descriptor().getProperty(OptionsByExpression.Config.ALPHABETICAL_ORDER),
+					alphabetical);
+			}
 			if (labels != null) {
 				generator.update(generator.descriptor().getProperty(OptionsByExpression.Config.OPTION_LABELS),
 					TypedConfiguration.createConfigItemForImplementationClass(labels));

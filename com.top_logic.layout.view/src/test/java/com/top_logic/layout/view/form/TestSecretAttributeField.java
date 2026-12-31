@@ -14,7 +14,6 @@ import test.com.top_logic.knowledge.KBSetup;
 import test.com.top_logic.layout.view.form.AbstractTicketFormTest;
 import test.com.top_logic.layout.view.form.IdentifiedObject;
 
-import com.top_logic.base.security.util.CryptSupport;
 import com.top_logic.base.security.util.Password;
 import com.top_logic.base.security.util.Secret;
 import com.top_logic.basic.ConcealedValue;
@@ -252,7 +251,6 @@ public class TestSecretAttributeField extends AbstractTicketFormTest {
 	public static Test suite() {
 		return KBSetup.getSingleKBTest(TestSecretAttributeField.class,
 			ServiceTestSetup.createStarterFactoryForModules(
-				TypeIndex.Module.INSTANCE, ModelService.Module.INSTANCE, FieldControlService.Module.INSTANCE,
-				CryptSupport.Module.INSTANCE));
+				TypeIndex.Module.INSTANCE, ModelService.Module.INSTANCE, FieldControlService.Module.INSTANCE));
 	}
 }

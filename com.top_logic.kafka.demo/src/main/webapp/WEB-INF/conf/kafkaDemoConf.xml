@@ -10,9 +10,5 @@
 
 
 	<properties>
-		<section name="ConfiguredAttributedTooltips" comment="Attributes to show in ConfiguredAttributedTooltipProvider">
-            <entry name="me:kafka.demo:Node" value="name, tl.type" />
-            <entry name="me:kafka.demo:RemoteNode" value="name, tl.type, externalId" />
-		</section>
 	</properties>
 </root>

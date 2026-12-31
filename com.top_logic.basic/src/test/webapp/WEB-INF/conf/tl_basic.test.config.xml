@@ -39,15 +39,6 @@
 			/>
 		</config>
 		
-		<config service-class="com.top_logic.basic.SystemProperties">
-			<instance class="com.top_logic.basic.SystemProperties">
-				<system-properties>
-					<system-property key="sun.net.client.defaultConnectTimeout" value="2000" />
-					<system-property key="sun.net.client.defaultReadTimeout" value="8000" />
-				</system-properties>
-			</instance>
-		</config>
-	
         <config service-class="com.top_logic.basic.format.configured.FormatterService">
 			<instance>
 				<lenient>false</lenient>

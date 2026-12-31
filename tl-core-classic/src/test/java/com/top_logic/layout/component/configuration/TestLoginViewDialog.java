@@ -49,7 +49,6 @@ import com.top_logic.base.accesscontrol.SessionService;
 import com.top_logic.base.accesscontrol.loginmethod.LoginMethod;
 import com.top_logic.base.accesscontrol.loginmethod.LoginMethodProvider;
 import com.top_logic.base.administration.MaintenanceWindowManager;
-import com.top_logic.base.security.util.CryptSupport;
 import com.top_logic.base.security.util.Password;
 import com.top_logic.base.services.simpleajax.JSSnipplet;
 import com.top_logic.basic.config.ApplicationConfig;
@@ -857,7 +856,7 @@ public class TestLoginViewDialog extends TestControl {
 	public static Test suite() {
 		Test test = ServiceTestSetup.createSetup(new TestSuite(TestLoginViewDialog.class),
 			SessionService.Module.INSTANCE, Login.Module.INSTANCE, MaintenanceWindowManager.Module.INSTANCE,
-			LoginFailuresModule.Module.INSTANCE, CryptSupport.Module.INSTANCE);
+			LoginFailuresModule.Module.INSTANCE);
 		test = PersonManagerSetup.createPersonManagerSetup(test);
 		return TestControl.suite(new CustomPropertiesSetup(test,
 			CustomPropertiesDecorator.createFileName(TestLoginViewDialog.class), true));

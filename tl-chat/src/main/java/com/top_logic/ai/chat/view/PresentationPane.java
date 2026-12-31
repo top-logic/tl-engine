@@ -24,7 +24,6 @@ import com.top_logic.basic.config.script.ScriptImplementations;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.layout.react.chartjs.ChartElement;
-import com.top_logic.layout.react.chartjs.ClickHandlerConfig;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.TeardownScope;
 import com.top_logic.layout.react.control.button.ButtonDisplayMode;
@@ -39,6 +38,7 @@ import com.top_logic.layout.view.channel.InputRef;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.channel.Inputs;
 import com.top_logic.layout.view.channel.ViewChannel;
+import com.top_logic.layout.view.command.ClickHandlerConfig;
 import com.top_logic.layout.view.command.CommandCliqueService;
 import com.top_logic.layout.view.command.CommandScope;
 import com.top_logic.layout.view.command.GenericViewCommand;
@@ -799,7 +799,7 @@ final class PresentationPane {
 		GenericViewCommand.Config command = TypedConfiguration.newConfigItem(GenericViewCommand.Config.class);
 		set(command, "actions", List.of(write));
 		ClickHandlerConfig handler = TypedConfiguration.newConfigItem(ClickHandlerConfig.class);
-		set(handler, ClickHandlerConfig.NAME, OPEN_HANDLER);
+		set(handler, ClickHandlerConfig.NAME_ATTRIBUTE, OPEN_HANDLER);
 		set(handler, ClickHandlerConfig.ACTION, command);
 
 		ChartElement.Config chart = TypedConfiguration.newConfigItem(ChartElement.Config.class);

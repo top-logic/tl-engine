@@ -8,11 +8,19 @@ public class GraphLayout_Impl extends com.top_logic.react.flow.data.impl.Floatin
 	private final java.util.List<com.top_logic.react.flow.data.GraphEdge> _edges = new de.haumacher.msgbuf.util.ReferenceList<com.top_logic.react.flow.data.GraphEdge>() {
 		@Override
 		protected void beforeAdd(int index, com.top_logic.react.flow.data.GraphEdge element) {
+			com.top_logic.react.flow.data.impl.GraphEdge_Impl added = (com.top_logic.react.flow.data.impl.GraphEdge_Impl) element;
+			com.top_logic.react.flow.data.GraphLayout oldContainer = added.getOwner();
+			if (oldContainer != null && oldContainer != GraphLayout_Impl.this) {
+				throw new IllegalStateException("Object may not be part of two different containers.");
+			}
 			_listener.beforeAdd(GraphLayout_Impl.this, EDGES__PROP, index, element);
+			added.internalSetOwner(GraphLayout_Impl.this);
 		}
 
 		@Override
 		protected void afterRemove(int index, com.top_logic.react.flow.data.GraphEdge element) {
+			com.top_logic.react.flow.data.impl.GraphEdge_Impl removed = (com.top_logic.react.flow.data.impl.GraphEdge_Impl) element;
+			removed.internalSetOwner(null);
 			_listener.afterRemove(GraphLayout_Impl.this, EDGES__PROP, index, element);
 		}
 

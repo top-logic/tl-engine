@@ -394,6 +394,13 @@ public class TestDropVeto extends TestCase {
 			DropReference.COLUMN, new DropLocation.Onto(new DropCell("column", row)));
 	}
 
+	/** A drop on a place with a further value that is deleted by the time of the answer is refused. */
+	public void testArgumentDeletedMeanwhile() {
+		DeletableItem argument = new DeletableItem("the argument");
+		assertRefusedAsDeleted(argument, List.of(DraggedObject.withoutTree(A)), DropSignature.ONTO,
+			DropReference.TARGET, new DropLocation.Onto(B, null, Map.of("row", List.of(argument))));
+	}
+
 	private void assertRefusedAsDeleted(DeletableItem deleted, List<DraggedObject> items, DropSignature signature,
 			DropReference published, DropLocation location) {
 		DropBinding binding = acceptObjects(signature, Map.of(published, _target));
@@ -469,7 +476,7 @@ public class TestDropVeto extends TestCase {
 		DropBinding binding = new DropBinding(_context, List.of(), List.of(new DropBinding.FileDrop("*", true,
 			DropSignature.ONTO, Map.of(DropReference.TARGET, _target), actions, this::state,
 			ViewExecutabilityRule.ALWAYS_EXECUTABLE, arguments -> _refusal,
-			com.top_logic.layout.view.dnd.DropArguments.defaultNames(DropSignature.ONTO), null)));
+			com.top_logic.layout.view.dnd.DropArguments.defaultNames(DropSignature.ONTO), List::of)));
 		_table.setDropTarget(binding);
 		return binding;
 	}

@@ -8,7 +8,6 @@ package com.top_logic.layout.view.dnd;
 import com.top_logic.layout.view.channel.Supplies;
 import java.util.List;
 
-import com.top_logic.basic.config.container.ConfigPart;
 import com.top_logic.model.search.ui.ScriptContextVariables;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Abstract;
@@ -41,7 +40,7 @@ import com.top_logic.model.search.expr.config.dom.Expr;
  * dropped onto, the object something is inserted under as its parent (in a tree), the item it is
  * inserted before. A drop is restricted in stages, each asked only after the previous one accepted:
  * the {@link #getExecutability() executability} rules decide for the element as a whole over the
- * value of the {@link #getInput() input} channel, and are followed live - while they refuse, the
+ * values of the {@link #getInputs() inputs}, and are followed live - while they refuse, the
  * drop is not offered at all; the {@link #getTargetExecutability() target executability} rules
  * decide over the item a drop is made on; the {@link #getRefuseIf() refusal function} decides over
  * what is dropped and the target together. While the user drags, the first refusal is shown at
@@ -49,16 +48,16 @@ import com.top_logic.model.search.expr.config.dom.Expr;
  * </p>
  *
  * <p>
- * The value of the {@link #getInput() input} channel is also a variable of the refusal function
- * and an argument of the {@link #getActions() actions}, under the name of the input, so they can
- * decide over the state of the view: which objects a diagram shows, say. A drop without input has
- * no such variable.
+ * The values of the {@link #getInputs() inputs} are also variables of the
+ * {@link #getTargetExecutability() target executability} rules and the refusal function and arguments
+ * of the {@link #getActions() actions}, under the names of the inputs, so they can decide over the
+ * state of the view: which objects a diagram shows, say.
  * </p>
  *
  * @see DropBinding
  */
 @Abstract
-public interface DropOperationConfig extends InputExecutabilityConfig, ConfigPart {
+public interface DropOperationConfig extends InputExecutabilityConfig {
 
 	/** Configuration name for {@link #getTargetChannel()}. */
 	String TARGET_CHANNEL = "target-channel";
@@ -314,12 +313,13 @@ public interface DropOperationConfig extends InputExecutabilityConfig, ConfigPar
 	ChannelRef getRowChannel();
 
 	/**
-	 * Rules deciding on which items the drop may be made, each target item being the input they
+	 * Rules deciding on which items the drop may be made, each target item being the value they
 	 * decide over.
 	 *
 	 * <p>
 	 * A script rule sees the target item as the variable {@value DropArguments#TARGET}, or by the
-	 * name given with {@link #getTargetAs()}. Only a drop onto a single item has a target to decide
+	 * name given with {@link #getTargetAs()}, and the values of the {@link #getInputs() inputs} under
+	 * their names. Only a drop onto a single item has a target to decide
 	 * over; declaring rules here for any other drop, including a drop onto a cell of a grid, is a
 	 * configuration error. Empty (default) accepts every item.
 	 * </p>
@@ -348,8 +348,8 @@ public interface DropOperationConfig extends InputExecutabilityConfig, ConfigPar
 	 * {@link #getRowAs()}) of the cell. A drop on the element as a whole, onto a single item or onto a
 	 * cell has in addition the coordinates of the point it is made at ({@value DropArguments#X} and
 	 * {@value DropArguments#Y}, see {@link #getXAs()} and {@link #getYAs()}), which are {@code null}
-	 * where the element reports no point. A drop with an {@link #getInput() input} has in addition
-	 * the value of the input channel, under the name of the input.
+	 * where the element reports no point. The values of the {@link #getInputs() inputs} of the drop
+	 * follow, under the names of the inputs.
 	 * </p>
 	 *
 	 * <p>
@@ -368,7 +368,7 @@ public interface DropOperationConfig extends InputExecutabilityConfig, ConfigPar
 	 * <p>
 	 * The actions run with the arguments of the drop: what is dropped as main argument (see
 	 * {@link #getAs()}), its paths (see {@link #getPathsAs()}) and the objects the drop refers to at
-	 * its place, together with the value of the {@link #getInput() input}, see {@link #getRefuseIf()}.
+	 * its place, together with the values of the {@link #getInputs() inputs}, see {@link #getRefuseIf()}.
 	 * </p>
 	 */
 	@Name(ACTIONS)

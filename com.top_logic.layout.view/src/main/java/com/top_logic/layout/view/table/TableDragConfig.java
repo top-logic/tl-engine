@@ -22,9 +22,9 @@ import com.top_logic.layout.view.element.TreeTableElement;
  *
  * <p>
  * The {@link #getExecutability() executability} rules decide for the table as a whole over the
- * value of the {@link #getInput() input} channel, and are followed live: while they refuse, no row
+ * values of the {@link #getInputs() inputs}, and are followed live: while they refuse, no row
  * can be dragged. The {@link #getRowExecutability() row executability} rules decide for each row
- * separately, with the row as their input.
+ * separately, with the row as the value they decide over beside the inputs.
  * </p>
  */
 public interface TableDragConfig extends DragConfig {
@@ -33,11 +33,11 @@ public interface TableDragConfig extends DragConfig {
 	String ROW_EXECUTABILITY = "row-executability";
 
 	/**
-	 * Rules deciding which rows may be dragged, each row being the input they decide over.
+	 * Rules deciding which rows may be dragged, each row being the value they decide over.
 	 *
 	 * <p>
 	 * A script rule sees the row as the variable {@value RowAsConfig#DEFAULT_ROW_AS}, or by the name
-	 * the table gives it with {@value RowAsConfig#ROW_AS}.
+	 * the table gives it with {@value RowAsConfig#ROW_AS}, beside the {@link #getInputs() inputs}.
 	 * </p>
 	 *
 	 * <p>

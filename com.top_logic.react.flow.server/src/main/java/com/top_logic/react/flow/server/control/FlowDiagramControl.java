@@ -13,7 +13,9 @@ import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -24,6 +26,7 @@ import jakarta.servlet.http.Part;
 
 import com.top_logic.basic.Logger;
 import com.top_logic.layout.DisplayContext;
+import com.top_logic.layout.react.I18NConstants;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.UploadHandler;
 import com.top_logic.layout.react.control.ReactCommandHandler;
@@ -39,23 +42,28 @@ import com.top_logic.layout.react.control.dnd.DropTarget;
 import com.top_logic.layout.react.control.dnd.DropUploadArguments;
 import com.top_logic.layout.react.control.dnd.DropZone;
 import com.top_logic.layout.react.control.dnd.FileDropProbeArguments;
+import com.top_logic.layout.react.control.ScriptingModelKey;
 import com.top_logic.layout.react.control.identity.ObjectIdentities;
+import com.top_logic.layout.scripting.recorder.ref.ModelName;
 import com.top_logic.layout.react.control.overlay.ContextMenuSupport;
 import com.top_logic.layout.react.control.overlay.ContextMenuTarget;
 import com.top_logic.layout.react.control.upload.UploadArguments;
 import com.top_logic.layout.react.dirty.ChannelVetoException;
+import com.top_logic.layout.view.channel.DeletedObjects;
 import com.top_logic.react.flow.callback.ClickHandler;
+import com.top_logic.react.flow.control.DiagramScope;
 import com.top_logic.react.flow.control.FlowControlCommon;
 import com.top_logic.react.flow.data.ClickTarget;
 import com.top_logic.react.flow.data.Diagram;
+import com.top_logic.react.flow.data.DropRegion;
 import com.top_logic.react.flow.data.MouseButton;
 import com.top_logic.react.flow.data.Widget;
 import com.top_logic.react.flow.operations.SelectionUtil;
 import com.top_logic.react.flow.operations.WidgetTraversal;
 import com.top_logic.tool.execution.ExecutableState;
+import com.top_logic.util.error.TopLogicException;
 
 import de.haumacher.msgbuf.data.DataObject;
-import de.haumacher.msgbuf.graph.DefaultScope;
 import de.haumacher.msgbuf.graph.SharedGraphNode;
 import de.haumacher.msgbuf.io.StringR;
 import de.haumacher.msgbuf.io.StringW;
@@ -75,11 +83,12 @@ import de.haumacher.msgbuf.observer.Listener;
  * <p>
  * A {@link #setDropTarget(DropTarget) drop target} makes the diagram accept drops of the view
  * layer's drag and drop. The client picks the innermost element under the pointer that is a
- * {@link com.top_logic.react.flow.data.DropRegion} or has a {@link Widget#getUserObject() user
+ * {@link DropRegion} or has a {@link Widget#getUserObject() user
  * object} (told by {@link Widget#isDropTarget()}). An element with a user object it names by its
  * ID: its user object is the target of a {@link DropMode#ONTO} drop. A drop beside such elements,
  * or on a drop region without a user object, is a {@link DropMode#CONTROL} drop on the diagram as a
- * whole. The client reports the point of the drop in the coordinate system of the target: relative
+ * whole. The {@link DropRegion#getArguments() arguments} of the drop region under the pointer are part
+ * of the {@link DropLocation#arguments() location} in both cases. The client reports the point of the drop in the coordinate system of the target: relative
  * to the upper left corner of the element dropped onto, or to the origin of the diagram, in diagram
  * units. Files dragged from outside the browser are dropped on the same places, by an
  * {@link #handleUpload(DisplayContext, Collection) upload} to the control.
@@ -198,6 +207,14 @@ public class FlowDiagramControl extends ReactControl implements FlowControlCommo
 	private final List<ModelListener> _modelListeners = new CopyOnWriteArrayList<>();
 
 	private final DropSupport _dropSupport = new DropSupport(this);
+
+	/**
+	 * Whether the client was told to take back the last selection it made. Until it makes the next one,
+	 * it is unknown whether it has received that.
+	 */
+	private boolean _selectionTakenBack;
+
+	private final DropPlace.Resolver _dropPlaces = new DropPlaces();
 
 	private final ContextMenuSupport _contextMenuSupport;
 
@@ -540,7 +557,7 @@ public class FlowDiagramControl extends ReactControl implements FlowControlCommo
 			return;
 		}
 
-		syncDropTargets();
+		syncDerivedState();
 
 		// Serializing the displayed diagram again keeps the IDs its elements have: the client holds
 		// them already, and an update it sent before receiving this serialization names the same
@@ -578,15 +595,17 @@ public class FlowDiagramControl extends ReactControl implements FlowControlCommo
 	 * </p>
 	 *
 	 * <p>
-	 * The {@link Widget#isDropTarget() drop target} flags of the elements are brought up to date
-	 * first, so that a user object set or cleared since is part of the patch.
+	 * The {@link Widget#isDropTarget() drop target} flags of the elements and the
+	 * {@link ClickTarget#isActive() activity} of the click targets are brought up to date first, so
+	 * that a user object set or cleared since, or a command that is no longer executable, is part of
+	 * the patch.
 	 * </p>
 	 */
 	public void pushDiagramChanges() {
 		if (_graphScope == null) {
 			return;
 		}
-		syncDropTargets();
+		syncDerivedState();
 		if (_graphScope.hasChanges()) {
 			StringW out = new StringW();
 			try {
@@ -637,6 +656,13 @@ public class FlowDiagramControl extends ReactControl implements FlowControlCommo
 
 	/**
 	 * Handles click events sent from the client.
+	 *
+	 * <p>
+	 * The changes the client made before the click, among them the selection of the clicked element,
+	 * come with it and are {@link #processUpdate(String) applied} first, so that the handler sees
+	 * them. If the selection is refused, the handler does not run. If the selection asks about unsaved
+	 * changes, it is made and the handler runs once they are saved or discarded.
+	 * </p>
 	 */
 	@ReactCommandHandler(CMD_DISPATCH_CLICK)
 	public void handleClick(ReactContext context, Map<String, Object> args) {
@@ -645,7 +671,60 @@ public class FlowDiagramControl extends ReactControl implements FlowControlCommo
 		Set<MouseButton> buttons =
 			buttonNames.stream().map(n -> MouseButton.valueOf(n)).collect(Collectors.toSet());
 		int nodeId = ((Number) args.get(ARG_NODE_ID)).intValue();
-		processClick(nodeId, buttons);
+
+		// The new selection may replace the diagram, the click was still made on the displayed one.
+		ClickTarget target = clickTarget(nodeId);
+		String patch = (String) args.get(ARG_PATCH);
+		if (patch == null) {
+			processClick(target, buttons);
+			return;
+		}
+		try {
+			processUpdate(patch, new FollowUp() {
+				@Override
+				public boolean hasDeleted() {
+					return target != null
+						&& (containsDeleted(target.getUserObject()) || target.getArguments() instanceof Map<?, ?> values
+							&& values.values().stream().anyMatch(FlowDiagramControl::containsDeleted));
+				}
+
+				@Override
+				public void run() {
+					processClick(target, buttons);
+				}
+			});
+		} catch (IOException ex) {
+			Logger.error("Failed to update diagram before a click.", ex, FlowDiagramControl.class);
+		}
+	}
+
+	private static boolean containsDeleted(Object value) {
+		return DeletedObjects.withoutDeleted(value) != value;
+	}
+
+	/**
+	 * What a gesture of the user does after it changed the selection.
+	 */
+	private interface FollowUp {
+
+		/** The {@link FollowUp} of a gesture that only changes the selection. */
+		FollowUp NONE = new FollowUp() {
+			@Override
+			public boolean hasDeleted() {
+				return false;
+			}
+
+			@Override
+			public void run() {
+				// Nothing to do.
+			}
+		};
+
+		/** Whether an object the gesture is about is deleted. */
+		boolean hasDeleted();
+
+		/** Completes the gesture. */
+		void run();
 	}
 
 	/**
@@ -653,14 +732,14 @@ public class FlowDiagramControl extends ReactControl implements FlowControlCommo
 	 *
 	 * <p>
 	 * The element the drop names is resolved into the place the drop was made at (see
-	 * {@link #dropPlace(String, DropZone)}), everything else is
+	 * {@link DropPlaces}), everything else is
 	 * {@link DropSupport#drop(DropArguments, DropPlace.Resolver) shared} with every control accepting
 	 * drops.
 	 * </p>
 	 */
 	@ReactCommandHandler(CMD_DROP)
 	void handleDrop(DropArguments args) {
-		_dropSupport.drop(args, this::dropPlace);
+		_dropSupport.drop(args, _dropPlaces);
 	}
 
 	/**
@@ -674,7 +753,7 @@ public class FlowDiagramControl extends ReactControl implements FlowControlCommo
 	 */
 	@ReactCommandHandler(value = CMD_DROP_PROBE, technical = true)
 	void handleDropProbe(DropProbeArguments args) {
-		putState(DROP_VERDICTS, _dropSupport.probe(args, this::dropPlace));
+		putState(DROP_VERDICTS, _dropSupport.probe(args, _dropPlaces));
 	}
 
 	/**
@@ -683,7 +762,7 @@ public class FlowDiagramControl extends ReactControl implements FlowControlCommo
 	 */
 	@ReactCommandHandler(value = CMD_FILE_DROP_PROBE, technical = true)
 	void handleFileDropProbe(FileDropProbeArguments args) {
-		putState(FILE_DROP_VERDICTS, _dropSupport.probeFiles(args, this::dropPlace));
+		putState(FILE_DROP_VERDICTS, _dropSupport.probeFiles(args, _dropPlaces));
 	}
 
 	/**
@@ -696,7 +775,7 @@ public class FlowDiagramControl extends ReactControl implements FlowControlCommo
 	 */
 	@Override
 	public DataObject handleUpload(DisplayContext context, Collection<Part> parts) {
-		_dropSupport.upload(parts, this::dropPlace);
+		_dropSupport.upload(parts, _dropPlaces);
 		return null;
 	}
 
@@ -706,53 +785,54 @@ public class FlowDiagramControl extends ReactControl implements FlowControlCommo
 	}
 
 	/**
-	 * The place of a drop made onto the element with the given client-side ID, or on the diagram as
-	 * a whole.
-	 *
-	 * @return The place, {@code null} if the ID names no {@link Widget#isDropTarget() drop target}
-	 *         of the displayed diagram.
-	 *
-	 * @see DropPlace.Resolver#place(String, DropZone)
-	 */
-	private DropPlace dropPlace(String key, DropZone zone) {
-		if (key == null) {
-			return new DiagramDropPlace(null, null);
-		}
-		Widget element = dropTargetElement(key);
-		if (element == null) {
-			return null;
-		}
-		return new DiagramDropPlace(element.getUserObject(), key);
-	}
-
-	/**
 	 * The {@link Widget#isDropTarget() drop target} of the displayed diagram with the given
 	 * client-side ID, {@code null} if there is none.
 	 */
 	private Widget dropTargetElement(String key) {
+		return elementWithKey(key) instanceof Widget element && element.isDropTargetByDefinition() ? element : null;
+	}
+
+	/**
+	 * The element of the displayed diagram with the given client-side ID, {@code null} if there is
+	 * none.
+	 */
+	private SharedGraphNode elementWithKey(String key) {
 		int id;
 		try {
 			id = Integer.parseInt(key);
 		} catch (NumberFormatException ex) {
 			return null;
 		}
-		if (!(resolve(id) instanceof Widget element) || !element.isDropTargetByDefinition()) {
-			return null;
-		}
-		return element;
+		return resolve(id);
 	}
 
 	/**
-	 * Sets the {@link Widget#isDropTarget() drop target} flag of every element of the diagram to
-	 * what its {@link Widget#isDropTargetByDefinition() definition} says.
+	 * The further values for a drop made on the given element, empty for an element carrying none.
+	 *
+	 * @see DropRegion#getArguments()
+	 */
+	@SuppressWarnings("unchecked")
+	private static Map<String, ?> dropArguments(SharedGraphNode element) {
+		return element instanceof DropRegion region && region.getArguments() instanceof Map<?, ?> arguments
+			? (Map<String, ?>) arguments
+			: Map.of();
+	}
+
+	/**
+	 * Sets the {@link Widget#isDropTarget() drop target} flag of every element of the diagram, the
+	 * {@link ClickTarget#isActive() activity} of every click target and the
+	 * {@link DropRegion#isWithArguments() flag} of every drop region with arguments to what the
+	 * definition of the element says, see {@link Widget#isDropTargetByDefinition()} and
+	 * {@link ClickTarget#isActiveByDefinition()}.
 	 *
 	 * <p>
-	 * The flag tells the client the elements a drop is made onto. It is derived from the user object
-	 * and the type of an element, and brought up to date before the diagram is serialized and before
-	 * the changes to it are sent as a patch - the two ways the diagram reaches the client.
+	 * The flags tell the client the elements a drop is made onto and those that can be clicked. They
+	 * are derived from the user object, the type and the click handler of an element, and brought up
+	 * to date before the diagram is serialized and before the changes to it are sent as a patch - the
+	 * two ways the diagram reaches the client.
 	 * </p>
 	 */
-	private void syncDropTargets() {
+	private void syncDerivedState() {
 		if (_diagram == null) {
 			return;
 		}
@@ -760,6 +840,18 @@ public class FlowDiagramControl extends ReactControl implements FlowControlCommo
 			boolean dropTarget = widget.isDropTargetByDefinition();
 			if (widget.isDropTarget() != dropTarget) {
 				widget.setDropTarget(dropTarget);
+			}
+			if (widget instanceof ClickTarget clickTarget) {
+				boolean active = clickTarget.isActiveByDefinition();
+				if (clickTarget.isActive() != active) {
+					clickTarget.setActive(active);
+				}
+			}
+			if (widget instanceof DropRegion region) {
+				boolean withArguments = !dropArguments(region).isEmpty();
+				if (region.isWithArguments() != withArguments) {
+					region.setWithArguments(withArguments);
+				}
 			}
 		});
 	}
@@ -833,12 +925,25 @@ public class FlowDiagramControl extends ReactControl implements FlowControlCommo
 	 * <p>
 	 * A selection change the {@link SelectionListener}s refuse with an exception is taken back: the
 	 * diagram selects what it selected before the update, sends that to the client, which still marks
-	 * the refused selection, and rethrows the exception.
+	 * the refused selection, and rethrows the exception. After a question about unsaved changes, the
+	 * {@link ChannelVetoException#getContinuation() continuation} selects the same elements again.
 	 * </p>
 	 */
 	void processUpdate(String patch) throws IOException {
+		processUpdate(patch, FollowUp.NONE);
+	}
+
+	/**
+	 * Applies the changes the client made to the diagram, and completes the gesture that made them, see
+	 * {@link #processUpdate(String)}.
+	 *
+	 * @param followUp
+	 *        Runs once the selection is accepted, also if the user had to be asked before.
+	 */
+	private void processUpdate(String patch, FollowUp followUp) throws IOException {
 		if (_graphScope == null) {
 			// The diagram the patch was made against is not displayed any more.
+			followUp.run();
 			return;
 		}
 		JsonReader json = new JsonReader(new StringR(patch));
@@ -860,21 +965,99 @@ public class FlowDiagramControl extends ReactControl implements FlowControlCommo
 			// control replaced while the patch was on its way.
 			Logger.info("Dropped a client update for a replaced diagram: " + ex.getMessage(),
 				FlowDiagramControl.class);
+			followUp.run();
 			return;
 		} finally {
 			diagram.unregisterListener(clickKind);
 		}
 		_serializationStale = true;
 
+		boolean resend = _selectionTakenBack;
+		if (resend) {
+			// The client may have made this change before it learned that its former selection was taken
+			// back. It marks only the elements whose mark it changes, and what it is sent then concerns
+			// its former selection.
+			List<Widget> selection = new ArrayList<>(diagram.getSelection());
+			mark(selection::contains);
+			selection.forEach(widget -> SelectionUtil.setSelected(widget, true));
+			diagram.setSelection(selection);
+			_selectionTakenBack = false;
+		}
+		reportSelection(selectionBefore, replacing[0], resend, followUp);
+	}
+
+	/**
+	 * Tells the {@link SelectionListener}s about the selection a gesture of the user made, and
+	 * completes the gesture.
+	 *
+	 * @param before
+	 *        The selected elements before the gesture, which are selected again if the selection is
+	 *        refused.
+	 * @param replacing
+	 *        See {@link SelectionListener#selectionChanged(Set, boolean)}.
+	 * @param send
+	 *        Whether the client does not know the selection yet.
+	 */
+	private void reportSelection(List<Widget> before, boolean replacing, boolean send, FollowUp followUp) {
+		Diagram diagram = _diagram;
+		List<Widget> selection = new ArrayList<>(diagram.getSelection());
 		try {
-			notifySelectionChanged(replacing[0]);
+			notifySelectionChanged(replacing);
+			if (send) {
+				pushDiagramChanges();
+			}
 		} catch (RuntimeException ex) {
-			selectExactly(selectionBefore);
+			selectExactly(before);
+			_selectionTakenBack = true;
 			pushDiagramChanges();
+			if (ex instanceof ChannelVetoException veto) {
+				throw veto.withContinuation(() -> repeatSelection(diagram, before, selection, replacing, followUp));
+			}
 			throw ex;
 		} finally {
 			refreshDiagramState();
 		}
+		followUp.run();
+	}
+
+	/**
+	 * Repeats a gesture after the user was asked about unsaved changes.
+	 *
+	 * <p>
+	 * The very same elements are selected as long as their diagram is displayed. In a diagram drawn
+	 * anew since then, these are the elements of the same user objects. If it has none for what the
+	 * gesture selected, the gesture is given up.
+	 * </p>
+	 *
+	 * @param diagram
+	 *        The diagram the gesture was made in.
+	 * @param before
+	 *        The selected elements before the gesture.
+	 * @param selection
+	 *        The selected elements after the gesture.
+	 */
+	private void repeatSelection(Diagram diagram, List<Widget> before, List<Widget> selection, boolean replacing,
+			FollowUp followUp) {
+		if (isDisposed() || _diagram == null) {
+			return;
+		}
+		List<Widget> added = new ArrayList<>(selection);
+		added.removeAll(before);
+		if (followUp.hasDeleted() || added.stream().map(Widget::getUserObject).anyMatch(DeletedObjects::isDeleted)) {
+			throw TopLogicException.warning(I18NConstants.ERROR_OBJECT_DELETED_MEANWHILE);
+		}
+
+		List<Widget> selectionBefore = new ArrayList<>(_diagram.getSelection());
+		if (_diagram == diagram) {
+			selectExactly(selection);
+		} else {
+			if (!added.isEmpty() && added.stream().map(Widget::getUserObject).noneMatch(this::hasElementFor)) {
+				return;
+			}
+			markSelection(selection.stream().map(Widget::getUserObject).filter(Objects::nonNull)
+				.collect(Collectors.toSet()));
+		}
+		reportSelection(selectionBefore, replacing, true, followUp);
 	}
 
 	/**
@@ -885,13 +1068,26 @@ public class FlowDiagramControl extends ReactControl implements FlowControlCommo
 	 * </p>
 	 */
 	public void processClick(int nodeId, Set<MouseButton> buttons) {
-		if (!(resolve(nodeId) instanceof ClickTarget node)) {
-			// A click into a diagram the control no longer displays.
+		processClick(clickTarget(nodeId), buttons);
+	}
+
+	/**
+	 * The click target of the displayed diagram with the given ID, {@code null} for a click into a
+	 * diagram the control no longer displays.
+	 */
+	private ClickTarget clickTarget(int nodeId) {
+		return resolve(nodeId) instanceof ClickTarget target ? target : null;
+	}
+
+	private void processClick(ClickTarget target, Set<MouseButton> buttons) {
+		ClickHandler clickHandler = target == null ? null : target.getClickHandler();
+		if (clickHandler == null) {
 			return;
 		}
-		ClickHandler clickHandler = node.getClickHandler();
-		if (clickHandler != null) {
-			clickHandler.onClick(node, buttons);
+		try {
+			clickHandler.onClick(target, buttons);
+		} finally {
+			// Also after a refused click, the client learns which elements can be clicked.
 			pushDiagramChanges();
 		}
 	}
@@ -934,6 +1130,40 @@ public class FlowDiagramControl extends ReactControl implements FlowControlCommo
 	}
 
 	/**
+	 * Resolves the elements of the displayed diagram a drop names into the place of the drop.
+	 */
+	private final class DropPlaces implements DropPlace.Resolver {
+
+		/**
+		 * The place of a drop made onto the {@link Widget#isDropTarget() drop target} with the given
+		 * client-side ID, or on the diagram as a whole.
+		 */
+		@Override
+		public DropPlace place(String key, DropZone zone) {
+			if (key == null) {
+				return new DiagramDropPlace(null, null, Map.of());
+			}
+			Widget element = dropTargetElement(key);
+			if (element == null) {
+				return null;
+			}
+			return new DiagramDropPlace(element.getUserObject(), key, dropArguments(element));
+		}
+
+		/**
+		 * The diagram as a whole, with the {@link DropRegion#getArguments() arguments} of the
+		 * {@link DropRegion} with the given client-side ID.
+		 */
+		@Override
+		public DropPlace region(String key) {
+			return elementWithKey(key) instanceof DropRegion region
+				? new DiagramDropPlace(null, null, dropArguments(region))
+				: null;
+		}
+
+	}
+
+	/**
 	 * The place of a drop on the diagram: onto the user object of a drop target, or on the diagram
 	 * as a whole.
 	 *
@@ -942,16 +1172,18 @@ public class FlowDiagramControl extends ReactControl implements FlowControlCommo
 	 * @param key
 	 *        The client-side ID of the element dropped onto, {@code null} for a drop on the diagram
 	 *        as a whole.
+	 * @param arguments
+	 *        The further values of the {@link DropRegion} the drop is made on.
 	 */
-	private record DiagramDropPlace(Object target, String key) implements DropPlace {
+	private record DiagramDropPlace(Object target, String key, Map<String, ?> arguments) implements DropPlace {
 
 		@Override
 		public DropLocation location(DropMode mode) {
 			switch (mode) {
 				case CONTROL:
-					return target == null ? new DropLocation.Control() : null;
+					return target == null ? new DropLocation.Control(null, arguments) : null;
 				case ONTO:
-					return target == null ? null : new DropLocation.Onto(target);
+					return target == null ? null : new DropLocation.Onto(target, null, arguments);
 				case ORDERED:
 					return null;
 			}
@@ -971,8 +1203,14 @@ public class FlowDiagramControl extends ReactControl implements FlowControlCommo
 	}
 
 	/**
-	 * {@link ObjectIdentities} of the {@link Widget#isDropTarget() drop targets} of the displayed
-	 * diagram, identified by their IDs in the {@link GraphScope}.
+	 * {@link ObjectIdentities} of the {@link Widget#isDropTarget() drop targets} and drop regions of
+	 * the displayed diagram, identified by their IDs in the {@link GraphScope}.
+	 *
+	 * <p>
+	 * An element is named by the key of its user object. A {@link DropRegion} with
+	 * {@link DropRegion#getArguments() arguments} is one of several of the same user object, or has
+	 * none at all: it is named by the key of the list of its user object and its arguments.
+	 * </p>
 	 */
 	private final class DropTargetIdentities implements ObjectIdentities {
 
@@ -983,16 +1221,69 @@ public class FlowDiagramControl extends ReactControl implements FlowControlCommo
 		}
 
 		/**
-		 * The ID of the first drop target of the diagram carrying the given user object.
+		 * The ID of the first drop target of the diagram carrying the given user object, preferably
+		 * one without {@link DropRegion#getArguments() arguments}.
 		 */
 		@Override
 		public String idOf(Object object) {
-			if (object == null || _diagram == null || _graphScope == null) {
+			if (object == null) {
+				return null;
+			}
+			Predicate<Widget> carriesObject =
+				widget -> widget.isDropTargetByDefinition() && object.equals(widget.getUserObject());
+			String id = firstId(carriesObject.and(widget -> dropArguments(widget).isEmpty()));
+			return id != null ? id : firstId(carriesObject);
+		}
+
+		@Override
+		public ModelName keyOf(String id) {
+			if (elementWithKey(id) instanceof DropRegion region && !dropArguments(region).isEmpty()) {
+				ModelName key = ScriptingModelKey.name(keyContext(), regionPath(region));
+				// Another region with the same values must not be hit by the replay.
+				return key != null && id.equals(idOfKey(key)) ? key : null;
+			}
+			return ObjectIdentities.super.keyOf(id);
+		}
+
+		@Override
+		public String idOfKey(ModelName key) {
+			Object located = ScriptingModelKey.locate(keyContext(), key);
+			if (located == null) {
+				return null;
+			}
+			String id = idOf(located);
+			if (id == null && located instanceof List<?> path) {
+				return firstId(widget -> widget instanceof DropRegion region && !dropArguments(region).isEmpty()
+					&& path.equals(regionPath(region)));
+			}
+			return id;
+		}
+
+		/**
+		 * The user object of the given region, if any, followed by the values of its arguments in the
+		 * order of their names.
+		 */
+		private List<Object> regionPath(DropRegion region) {
+			List<Object> result = new ArrayList<>();
+			if (region.getUserObject() != null) {
+				result.add(region.getUserObject());
+			}
+			for (Object value : new TreeMap<>(dropArguments(region)).values()) {
+				if (value != null) {
+					result.add(value);
+				}
+			}
+			return result;
+		}
+
+		/** The ID of the first element of the diagram the given criterion accepts. */
+		private String firstId(Predicate<Widget> accept) {
+			if (_diagram == null || _graphScope == null) {
 				return null;
 			}
 			String[] result = { null };
 			WidgetTraversal.visitAll(_diagram, widget -> {
-				if (result[0] == null && widget.isDropTargetByDefinition() && object.equals(widget.getUserObject())) {
+				if (result[0] == null && accept.test(widget)) {
 					int id = _graphScope.id(widget);
 					if (id != 0) {
 						result[0] = Integer.toString(id);
@@ -1005,7 +1296,7 @@ public class FlowDiagramControl extends ReactControl implements FlowControlCommo
 	}
 
 	/**
-	 * The {@link DefaultScope} a serialization of the displayed {@link Diagram} is shared with the
+	 * The {@link DiagramScope} a serialization of the displayed {@link Diagram} is shared with the
 	 * client through.
 	 *
 	 * <p>
@@ -1017,7 +1308,7 @@ public class FlowDiagramControl extends ReactControl implements FlowControlCommo
 	 * the same diagram is serialized the same way as long as it does not change.
 	 * </p>
 	 */
-	private final class GraphScope extends DefaultScope {
+	private final class GraphScope extends DiagramScope {
 
 		private final Map<SharedGraphNode, Integer> _objectIds = new HashMap<>();
 

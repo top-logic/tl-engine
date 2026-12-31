@@ -67,8 +67,8 @@ import com.top_logic.util.error.TopLogicException;
  * declared drop is told about its location is fixed by its {@link DropSignature}: the objects the
  * location refers to, which the refusal function and the action chain receive as named arguments
  * besides the dragged objects and their paths (see {@link DropArguments}), and which are written to
- * the drop's channels before its action chain runs. A drop with an {@link Drop#input() input} adds
- * its value to these arguments.
+ * the drop's channels before its action chain runs. A drop with {@link Drop#inputs() inputs} adds
+ * their values to these arguments.
  * </p>
  *
  * <p>
@@ -119,24 +119,23 @@ public class DropBinding implements DropTarget {
 	 * @param names
 	 *        The names of the {@link DropArguments arguments} of the drop, see
 	 *        {@link DropArguments#names(DropOperationConfig, DropSignature)}.
-	 * @param input
-	 *        The current value of the {@link DropOperationConfig#getInput() input} of the drop, asked anew on
-	 *        every use; the refusal function and the action chain see it as the last of the objects
-	 *        the drop refers to, after those of the signature. {@code null} for a drop without
-	 *        input.
+	 * @param inputs
+	 *        The current values of the {@link DropOperationConfig#getInputs() inputs} of the drop, in
+	 *        their order, asked anew on every use; the refusal function and the action chain see them
+	 *        after the objects the drop refers to by its signature.
 	 */
 	public record Drop(AcceptedKinds accepted, DropSignature signature, Map<DropReference, ViewChannel> channels,
 			List<ViewAction> actions, Supplier<ExecutableState> executability, ViewExecutabilityRule targetRule,
-			Function<ActionArguments, Object> refuseIf, List<String> names, Supplier<?> input)
+			Function<ActionArguments, Object> refuseIf, List<String> names, Supplier<? extends List<?>> inputs)
 			implements DropOperation<List<DraggedObject>> {
 
 		/**
-		 * Creates a {@link Drop} without input.
+		 * Creates a {@link Drop} without inputs.
 		 */
 		public Drop(AcceptedKinds accepted, DropSignature signature, Map<DropReference, ViewChannel> channels,
 				List<ViewAction> actions, Supplier<ExecutableState> executability, ViewExecutabilityRule targetRule,
 				Function<ActionArguments, Object> refuseIf, List<String> names) {
-			this(accepted, signature, channels, actions, executability, targetRule, refuseIf, names, null);
+			this(accepted, signature, channels, actions, executability, targetRule, refuseIf, names, List::of);
 		}
 
 		/**
@@ -196,13 +195,13 @@ public class DropBinding implements DropTarget {
 	 *        See {@link DropOperation#refuseIf()}. The file is {@code null} while it is dragged.
 	 * @param names
 	 *        See {@link DropOperation#names()}.
-	 * @param input
-	 *        See {@link DropOperation#input()}.
+	 * @param inputs
+	 *        See {@link DropOperation#inputs()}.
 	 */
 	public record FileDrop(String accept, boolean multiple, DropSignature signature,
 			Map<DropReference, ViewChannel> channels, List<ViewAction> actions,
 			Supplier<ExecutableState> executability, ViewExecutabilityRule targetRule,
-			Function<ActionArguments, Object> refuseIf, List<String> names, Supplier<?> input)
+			Function<ActionArguments, Object> refuseIf, List<String> names, Supplier<? extends List<?>> inputs)
 			implements DropOperation<BinaryData> {
 
 		@Override

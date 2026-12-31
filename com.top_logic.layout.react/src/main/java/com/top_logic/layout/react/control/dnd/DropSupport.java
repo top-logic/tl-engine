@@ -465,7 +465,8 @@ public final class DropSupport {
 	 * {@link #dragged(AcceptedKinds, DropArguments)}), the place by the owner. A drop on an owner
 	 * without a {@link #setTarget(DropTarget) target}, naming an unknown zone, or naming an item
 	 * the owner no longer displays is refused. A target offering only drops on the control as a
-	 * whole ignores the item: the place is then the one beside the items. A point the client
+	 * whole ignores the item: the place is then the one beside the items. Beside the items, the place
+	 * is the one of the {@link DropPlaceArguments#getRegion() region} the drop names, if any. A point the client
 	 * reports is {@link DropLocation#at(DropPoint) attached} to the location of each mode.
 	 * </p>
 	 */
@@ -475,7 +476,7 @@ public final class DropSupport {
 			return Resolved.refused(I18NConstants.ERROR_DROP_NOT_ACCEPTED);
 		}
 		return resolve(target, dragged(target.acceptedKinds(), args), args.getTargetKey(),
-			DropZone.fromWire(args.getZone()), point(args), places);
+			DropZone.fromWire(args.getZone()), args.getRegion(), point(args), places);
 	}
 
 	/**
@@ -484,12 +485,12 @@ public final class DropSupport {
 	 * @see #resolve(DropArguments, DropPlace.Resolver)
 	 */
 	private Resolved resolve(DropTarget target, Dragged dragged, String targetKey, DropZone targetZone,
-			DropPoint point, DropPlace.Resolver places) {
+			String region, DropPoint point, DropPlace.Resolver places) {
 		if (dragged.refusal() != null) {
 			return Resolved.refused(dragged.refusal());
 		}
 
-		Placed placed = placed(target.dropModes(), targetKey, targetZone, point, places);
+		Placed placed = placed(target.dropModes(), targetKey, targetZone, region, point, places);
 		if (placed.refusal() != null) {
 			return Resolved.refused(placed.refusal());
 		}
@@ -503,7 +504,7 @@ public final class DropSupport {
 	 * operations of the given modes, see {@link #resolve(DropArguments, DropPlace.Resolver)}.
 	 */
 	private static Placed placed(Collection<DropMode> modes, String targetKey, DropZone targetZone,
-			DropPoint point, DropPlace.Resolver places) {
+			String region, DropPoint point, DropPlace.Resolver places) {
 		String itemKey = null;
 		DropZone zone = DropZone.NONE;
 		if (!modes.stream().allMatch(mode -> mode == DropMode.CONTROL)) {
@@ -517,9 +518,10 @@ public final class DropSupport {
 				zone = DropZone.NONE;
 			}
 		}
-		DropPlace place = places.place(itemKey, zone);
+		boolean onRegion = itemKey == null && region != null && !region.isEmpty();
+		DropPlace place = onRegion ? places.region(region) : places.place(itemKey, zone);
 		if (place == null) {
-			return Placed.refused(unresolved(itemKey));
+			return Placed.refused(unresolved(onRegion ? region : itemKey));
 		}
 		return new Placed(place, point == null ? place::location : mode -> {
 			DropLocation location = place.location(mode);
@@ -528,13 +530,14 @@ public final class DropSupport {
 	}
 
 	/**
-	 * Why nothing can be dropped at the item of the given key, which the control does not resolve.
+	 * Why nothing can be dropped at the item or the {@link DropPlaceArguments#getRegion() region} of the
+	 * given key, which the control does not resolve.
 	 *
-	 * @param itemKey
-	 *        The key the client names, {@code null} for a place beside the items.
+	 * @param key
+	 *        The key the client names, {@code null} for a place beside the items and the regions.
 	 */
-	public static ResKey unresolved(String itemKey) {
-		return itemKey == null ? I18NConstants.ERROR_DROP_NOT_ACCEPTED
+	public static ResKey unresolved(String key) {
+		return key == null ? I18NConstants.ERROR_DROP_NOT_ACCEPTED
 			: I18NConstants.ERROR_OBJECT_DELETED_MEANWHILE;
 	}
 
@@ -543,7 +546,7 @@ public final class DropSupport {
 	 */
 	private static Placed placed(List<FileDropOffer> offers, DropPlaceArguments args, DropPlace.Resolver places) {
 		return placed(offers.stream().map(FileDropOffer::mode).toList(), args.getTargetKey(),
-			DropZone.fromWire(args.getZone()), point(args), places);
+			DropZone.fromWire(args.getZone()), args.getRegion(), point(args), places);
 	}
 
 	/**
@@ -609,7 +612,7 @@ public final class DropSupport {
 			throw refused(I18NConstants.ERROR_DROP_NOT_ACCEPTED);
 		}
 		Resolved resolved =
-			resolve(target, dragged(target.acceptedKinds(), _owner, keys, false), targetKey, zone, null, places);
+			resolve(target, dragged(target.acceptedKinds(), _owner, keys, false), targetKey, zone, null, null, places);
 		if (resolved.refusal() != null) {
 			throw refused(resolved.refusal());
 		}

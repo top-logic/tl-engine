@@ -20,6 +20,7 @@ import junit.framework.TestCase;
 import test.com.top_logic.ModuleLicenceTestSetup;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.layout.react.control.CommandFailures;
+import test.com.top_logic.layout.view.model.DeletableItem;
 
 import com.top_logic.basic.DefaultFileManager;
 import com.top_logic.basic.FileManager;
@@ -189,6 +190,27 @@ public class TestCommandDirtyCheck extends TestCase {
 		veto.getContinuation().run();
 
 		assertEquals("Nothing is left unsaved, so the command runs.", 1, _executed);
+	}
+
+	/**
+	 * Tests that the command does not run after the answer if its input was deleted meanwhile, and that
+	 * the user learns the reason.
+	 */
+	public void testInputDeletedMeanwhile() {
+		FormControl form = editedForm();
+		ViewCommandModel model = commandModel(_window, DirtyCheckScope.VIEW);
+		DeletableItem input = new DeletableItem("the input");
+		try {
+			model.execute(input);
+			fail("A command checking the window must not run while the window holds unsaved changes.");
+		} catch (ChannelVetoException ex) {
+			form.executeDiscard();
+			input.markDeleted();
+			TopLogicException failure = CommandFailures.failure("The input is deleted.", ex.getContinuation());
+			assertEquals(com.top_logic.layout.react.I18NConstants.ERROR_OBJECT_DELETED_MEANWHILE,
+				failure.getErrorKey());
+		}
+		assertEquals(0, _executed);
 	}
 
 	/**

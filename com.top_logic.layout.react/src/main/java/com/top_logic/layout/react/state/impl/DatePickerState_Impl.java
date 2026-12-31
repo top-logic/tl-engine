@@ -138,6 +138,12 @@ public class DatePickerState_Impl extends com.top_logic.layout.react.state.impl.
 	}
 
 	@Override
+	public com.top_logic.layout.react.state.DatePickerState setSendWhileTyping(boolean value) {
+		internalSetSendWhileTyping(value);
+		return this;
+	}
+
+	@Override
 	public com.top_logic.layout.react.state.DatePickerState setCommitEdits(boolean value) {
 		internalSetCommitEdits(value);
 		return this;

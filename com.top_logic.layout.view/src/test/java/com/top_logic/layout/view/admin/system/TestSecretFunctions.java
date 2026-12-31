@@ -41,16 +41,20 @@ import com.top_logic.basic.credential.SecretSource;
 import com.top_logic.basic.credential.SecretSourceFormat;
 import com.top_logic.basic.credential.SecretStore;
 import com.top_logic.basic.credential.SecretStoreService;
+import com.top_logic.basic.encryption.SecureRandomService;
 import com.top_logic.basic.exception.I18NRuntimeException;
 import com.top_logic.basic.module.ModuleUtil;
 import com.top_logic.basic.module.RestartException;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.secret.DatabaseSecretStore;
+import com.top_logic.layout.view.command.ActionArguments;
+import com.top_logic.layout.view.command.ActionValues;
 
 /**
  * Test of the reasons {@link SecretFunctions#storeProblem(SecretReference)} and
  * {@link SecretFunctions#removeProblem(SecretReference)} why a secret cannot be written or
- * removed, each with the {@link SecretStoreService} started with an own configuration.
+ * removed, and of the random values {@link SecretsPage#generate(ActionValues)} offers as secret,
+ * each with the {@link SecretStoreService} started with an own configuration.
  */
 @SuppressWarnings("javadoc")
 public class TestSecretFunctions extends AbstractTypedConfigurationTestCase {
@@ -65,6 +69,9 @@ public class TestSecretFunctions extends AbstractTypedConfigurationTestCase {
 	private static final String SERVICE_CLASS = " class='" + SecretStoreService.class.getName() + "'";
 
 	private static final String SECRET = "test_secret_functions_secret";
+
+	/** The values of a command without inputs. */
+	private static final ActionValues NO_VALUES = ActionValues.of(null, ActionArguments.of("input", null), List.of());
 
 	public interface Config extends ConfigurationItem {
 
@@ -223,6 +230,31 @@ public class TestSecretFunctions extends AbstractTypedConfigurationTestCase {
 		assertTrue(SecretFunctions.missing(startup()));
 	}
 
+	/**
+	 * A generated value has 256 random bits, written as 64 hexadecimal digits in groups of eight,
+	 * and each call yields another one.
+	 */
+	public void testGenerate() {
+		String first = SecretsPage.generate(NO_VALUES);
+		String second = SecretsPage.generate(NO_VALUES);
+
+		assertTrue("Unexpected format.", first.matches("[0-9a-f]{8}(-[0-9a-f]{8}){7}"));
+		assertFalse("Generated twice.", first.equals(second));
+	}
+
+	/** Generating a value neither stores it nor touches a stored secret. */
+	public void testGenerateStoresNothing() throws Exception {
+		install(directoryStore());
+
+		SecretsPage.generate(NO_VALUES);
+		assertTrue(SecretFunctions.missing(named()));
+
+		SecretFunctions.store(named(), "stored");
+		SecretsPage.generate(NO_VALUES);
+		assertEquals("stored", Files.readString(_dir.resolve(SECRET)));
+		assertEquals(List.of(SECRET), List.of(_dir.toFile().list()));
+	}
+
 	public void testServiceNotStarted() throws Exception {
 		SecretReference reference = named();
 		ModuleUtil.INSTANCE.shutDown(SecretStoreService.Module.INSTANCE);
@@ -328,7 +360,8 @@ public class TestSecretFunctions extends AbstractTypedConfigurationTestCase {
 	}
 
 	public static Test suite() {
-		return suite(TestSecretFunctions.class, SecretStoreService.Module.INSTANCE);
+		return suite(TestSecretFunctions.class, SecretStoreService.Module.INSTANCE,
+			SecureRandomService.Module.INSTANCE);
 	}
 
 }

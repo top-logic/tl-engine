@@ -266,11 +266,18 @@ public interface HistoryManager {
 	 * Creates a new branch that is based on the given branch in the given
 	 * {@link Revision}.
 	 * 
+	 * <p>
+	 * The application must support branches other than the trunk, see
+	 * {@link com.top_logic.knowledge.service.db2.BranchSupport#MULTIPLE_BRANCHES_CONFIG}.
+	 * </p>
+	 *
 	 * @param branchedTypes
 	 *        The set of {@link MOKnowledgeItem types} whose instances are
 	 *        branched. Instances of other types are visible from the base
 	 *        branch. <code>null</code> means to branch instances of all
 	 *        types.
+	 * @throws UnsupportedOperationException
+	 *         If the application supports only the trunk.
 	 */
 	public Branch createBranch(Branch baseBranch, Revision baseRevision, Set<? extends MetaObject> branchedTypes);
 

@@ -1,7 +1,7 @@
 #if ($moduleType != "fragment")
 db-default.xml
-#if ($useBranches != "true")
-top-logic.singleBranch.config.xml
+#if ($useBranches == "true")
+top-logic.multipleBranches.config.xml
 #end
 #if ($useSSO == "true")
 pac4j-generic.xml

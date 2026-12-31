@@ -100,7 +100,7 @@ public class TestWrapperValueAnalyzer extends BasicTestCase {
 	 * a cumulative {@link Test} for all Tests in {@link TestWrapperValueAnalyzer}.
 	 */
 	public static Test suite() {
-		return KBSetup.getKBTest(TestWrapperValueAnalyzer.class);
+		return KBSetup.withBranches(KBSetup.getKBTest(TestWrapperValueAnalyzer.class));
 	}
 }
 

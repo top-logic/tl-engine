@@ -201,7 +201,8 @@ public class MultiProperties extends XMLProperties {
 	 * only be done during start-up.
 	 * 
 	 * @param configFiles
-	 *        {@link File}s that are used to load the additional XMLProperties.
+	 *        {@link File}s that are used to load the additional XMLProperties. A file with a typed
+	 *        configuration (see {@link #isTypedConfigName(String)}) is loaded as such.
 	 * 
 	 * @return XMLProperties based on the given files falling back to eventually preceding ones.
 	 * 
@@ -213,8 +214,13 @@ public class MultiProperties extends XMLProperties {
 		BinaryContent[] untypedConfigs = new BinaryContent[configFiles.length];
 		BinaryContent[] typedConfigs = new BinaryContent[configFiles.length];
 		for (int i = 0; i < configFiles.length; i++) {
-			untypedConfigs[i] = configFiles[i];
-			typedConfigs[i] = FileManager.getInstance().getDataOrNull(typedConfigName(configFiles[i].getName()));
+			BinaryData configFile = configFiles[i];
+			if (isTypedConfigName(configFile.getName())) {
+				typedConfigs[i] = configFile;
+			} else {
+				untypedConfigs[i] = configFile;
+				typedConfigs[i] = FileManager.getInstance().getDataOrNull(typedConfigName(configFile.getName()));
+			}
 		}
 		return pushConfigs(origConfig, untypedConfigs, typedConfigs);
 	}

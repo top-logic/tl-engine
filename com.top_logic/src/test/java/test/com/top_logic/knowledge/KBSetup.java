@@ -7,6 +7,7 @@ package test.com.top_logic.knowledge;
 
 
 import java.util.Objects;
+import java.util.function.Supplier;
 
 import junit.extensions.TestSetup;
 import junit.framework.Test;
@@ -14,6 +15,7 @@ import junit.framework.TestSuite;
 
 import test.com.top_logic.ModuleLicenceTestSetup;
 import test.com.top_logic.basic.AssertProtocol;
+import test.com.top_logic.basic.CustomPropertiesSetup;
 import test.com.top_logic.basic.DBBoundTest;
 import test.com.top_logic.basic.DatabaseTestSetup;
 import test.com.top_logic.basic.DatabaseTestSetup.DBType;
@@ -29,6 +31,7 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 import com.top_logic.basic.Environment;
 import com.top_logic.basic.col.MutableInteger;
 import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.core.workspace.ModuleLayoutConstants;
 import com.top_logic.basic.module.ModuleUtil;
 import com.top_logic.basic.sql.ConnectionPoolRegistry;
 import com.top_logic.knowledge.service.KnowledgeBase;
@@ -36,6 +39,7 @@ import com.top_logic.knowledge.service.KnowledgeBaseConfiguration;
 import com.top_logic.knowledge.service.KnowledgeBaseFactory;
 import com.top_logic.knowledge.service.KnowledgeBaseSetup;
 import com.top_logic.knowledge.service.PersistencyLayer;
+import com.top_logic.knowledge.service.db2.BranchSupport;
 import com.top_logic.knowledge.service.db2.DBKnowledgeBase;
 
 /**
@@ -474,6 +478,48 @@ public class KBSetup extends RearrangableThreadContextSetup implements DBBoundTe
 		test = new SwitchDefaultPoolSetup(test, type.db().poolName());
 		test = ServiceTestSetup.createSetup(null, test, ConnectionPoolRegistry.Module.INSTANCE);
 		return test;
+	}
+
+	/**
+	 * Runs the given test in an application that supports branches other than the trunk.
+	 *
+	 * <p>
+	 * An application works only with the trunk by default. A test creating a branch enables them the
+	 * same way as an application, see {@link BranchSupport#MULTIPLE_BRANCHES_CONFIG}.
+	 * </p>
+	 *
+	 * @param test
+	 *        The test including the setup of its {@link KnowledgeBase}, e.g. created by
+	 *        {@link #getKBTest(Class)}.
+	 */
+	public static Test withBranches(Test test) {
+		return wrapTLCommonSetups(TestUtils.doNotMerge(withBranchConfiguration(test)));
+	}
+
+	/**
+	 * Runs the given test twice: with the default configuration, where an application works only with
+	 * the trunk, and {@link #withBranches(Test) with support for multiple branches}.
+	 *
+	 * @param test
+	 *        Creates the test including the setup of its {@link KnowledgeBase}.
+	 */
+	public static Test withAndWithoutBranches(Supplier<? extends Test> test) {
+		TestSuite suite = new TestSuite();
+		suite.addTest(test.get());
+		suite.addTest(withBranches(test.get()));
+		return suite;
+	}
+
+	/**
+	 * Adds the {@link BranchSupport#MULTIPLE_BRANCHES_CONFIG} to the configuration the given test
+	 * runs with.
+	 *
+	 * @param test
+	 *        The test to run in a setup that has already loaded the configuration of the module.
+	 */
+	public static Test withBranchConfiguration(Test test) {
+		return new CustomPropertiesSetup(test,
+			ModuleLayoutConstants.CONF_RESOURCE_PREFIX + "/" + BranchSupport.MULTIPLE_BRANCHES_CONFIG, true);
 	}
 
 	/**

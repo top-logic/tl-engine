@@ -1,4 +1,4 @@
-import { React, focusIfLost, focusIfLostAfterUpdate, isOperable, useNotedFocus } from 'tl-react-bridge';
+import { React, focusIfLost, focusIfLostAfterUpdate, headBarOf, isOperable, useNotedFocus } from 'tl-react-bridge';
 
 const { useCallback, useEffect, useRef } = React;
 
@@ -14,7 +14,8 @@ export function focusPressedInBar(event: React.MouseEvent<HTMLElement>): void {
   const commands = event.currentTarget;
   const pressed = (event.target as Element).closest('button');
   // The entries of a menu are children in React, but not in the document.
-  if (pressed && commands.contains(pressed) && commands.parentElement?.contains(document.activeElement)) {
+  const bar = headBarOf(commands) ?? commands.parentElement;
+  if (pressed && commands.contains(pressed) && bar?.contains(document.activeElement)) {
     pressed.focus({ preventScroll: true });
   }
 }

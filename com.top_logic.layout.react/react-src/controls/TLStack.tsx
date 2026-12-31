@@ -1,6 +1,20 @@
-import { React, useTLState, useFillHost, FillProvider, rootClassName, useFieldLabelProps } from 'tl-react-bridge';
+import { React, useTLState, useFillHost, FillProvider, HeadOffer, rootClassName, useChildStates, useFieldLabelProps, useOfferedHead } from 'tl-react-bridge';
 import type { TLCellProps } from 'tl-react-bridge';
 import { GAPS, useItems } from './items';
+
+/** The distributions of the free space that leave the first child at the start. */
+const STARTS_AT_EDGE = new Set(['start', 'space-between']);
+
+/** No children, see {@link useChildStates}. */
+const NO_CHILDREN: readonly unknown[] = [];
+
+/**
+ * The ID of the first child that is displayed, empty for none.
+ */
+function firstDisplayed(children: readonly unknown[], states: readonly Record<string, unknown>[]): string {
+  const ids = children.map(child => (child as { controlId?: string } | null)?.controlId).filter(id => id !== undefined);
+  return ids.find((_id, i) => states[i]?.hidden !== true) ?? '';
+}
 
 /**
  * A flexbox container that arranges children with consistent spacing.
@@ -29,6 +43,9 @@ import { GAPS, useItems } from './items';
  * container, so that the child's height resolves against a definite one; a stack with fill does so
  * regardless of its children.
  *
+ * A column whose first child stands at its top edge passes a head offered to it (see useHeadBar) on to that child - the
+ * first one displayed. A row, a column of repeated items and one whose children stand elsewhere in its height do not.
+ *
  * A stack in a form field's input slot - an input together with an adornment button, say - is
  * the field's input as a whole: a group named by the field's label (see FieldLabelContext), whose
  * label click focuses the first control inside taking a value.
@@ -52,6 +69,12 @@ const TLStack: React.FC<TLCellProps> = ({ controlId }) => {
 
   const [fillClass, fillHost] = useFillHost(fill);
 
+  const offered = useOfferedHead(controlId);
+  const passesHead = offered !== null && direction === 'column' && !state.itemClass && state.selectable !== true
+    && !state.itemActions && (!fill || STARTS_AT_EDGE.has(justify));
+  const children = passesHead ? ((state.children as unknown[]) ?? NO_CHILDREN) : NO_CHILDREN;
+  const firstChild = firstDisplayed(children, useChildStates(children));
+
   const className = rootClassName(
     state,
     'tl-stack',
@@ -74,7 +97,7 @@ const TLStack: React.FC<TLCellProps> = ({ controlId }) => {
   return (
     <FillProvider host={fillHost}>
       <div id={controlId} role={role} data-tl-state={stateWords} {...labelProps} {...items.containerProps} className={className} style={style}>
-        {items.content}
+        <HeadOffer head={passesHead ? offered : null} to={firstChild}>{items.content}</HeadOffer>
       </div>
     </FillProvider>
   );

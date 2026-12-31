@@ -12,6 +12,7 @@ import {
   useElementHeight,
   usePart,
 } from 'tl-react-bridge'
+import { ConversationHead } from './conversation-head'
 import {
   cardsForTurn,
   REVEAL_CARD_EVENT,
@@ -1490,6 +1491,7 @@ function showsEnd(scroller: HTMLElement): boolean {
 }
 
 export const Thread = React.memo(function Thread({
+  controlId = '',
   conversationId,
   messages,
   traceMode,
@@ -1525,6 +1527,8 @@ export const Thread = React.memo(function Thread({
   onCancelSubagent,
   leadName,
 }: {
+  /** The control of the conversation, see {@link ConversationHead}; absent: the head stands above the transcript. */
+  controlId?: string
   /** The conversation shown, empty for a new one. */
   conversationId?: string | null
   messages: ChatMessage[]
@@ -1687,13 +1691,12 @@ export const Thread = React.memo(function Thread({
 
   return (
     <div className="thread-shell">
-      <div className="thread-bar">
-        <h1 title={visibleString(title || labels.newChat)}>
-          <VisibleText text={title || labels.newChat} />
-        </h1>
-        {headerCaption ? <div className="thread-bar-caption">{headerCaption}</div> : null}
-        {headerEnd ? <div className="thread-bar-end">{headerEnd}</div> : null}
-      </div>
+      <ConversationHead
+        controlId={controlId}
+        title={title || labels.newChat}
+        caption={headerCaption}
+        end={headerEnd}
+      />
       <div className="thread-room">
         <div
           className="thread"

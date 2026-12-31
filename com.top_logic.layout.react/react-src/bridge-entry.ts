@@ -290,6 +290,8 @@ export type { ChildDescriptor } from './bridge/TLChild';
 export { useChildContexts, useChildStates, useChildCommand } from './bridge/child-states';
 export { useFloatingFrame, FloatingFrame, FloatingRail, useFloatingAnchor, FLOATING_RAIL_CLASS } from './bridge/floating-anchor';
 export type { FloatingEdge, FloatingFrameHost, FloatingAnchor } from './bridge/floating-anchor';
+export { useHeadBar, HeadBar, HeadOffer, useOfferedHead, useHeadTitle, HeadPart, HeadName, headBarOf, HEAD_BAR_CLASS } from './bridge/head-bar';
+export type { Head, HeadPlace, HeadBarHost, HeadBarProps } from './bridge/head-bar';
 export { registerTransientOverlay, useTransientOverlay, useTransientOverlayRects, clearance, useOverlayClearance } from './bridge/transient-overlay';
 export type { ClearanceBox } from './bridge/transient-overlay';
 export { useDisplayTime, RELEASE_GRACE_MS } from './bridge/display-time';

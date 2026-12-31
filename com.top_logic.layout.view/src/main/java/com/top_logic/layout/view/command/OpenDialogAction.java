@@ -34,6 +34,7 @@ import com.top_logic.layout.react.control.overlay.DialogHandle;
 import com.top_logic.layout.react.control.overlay.DialogManager;
 import com.top_logic.layout.react.control.overlay.DialogResultHandler;
 import com.top_logic.layout.react.control.overlay.DirtyConfirmDialogControl;
+import com.top_logic.layout.responsive.DisplayClassModel;
 import com.top_logic.layout.view.DefaultViewContext;
 import com.top_logic.layout.view.ViewBindings;
 import com.top_logic.layout.view.ViewUnitControl;
@@ -333,6 +334,9 @@ public class OpenDialogAction extends InterruptibleViewAction {
 
 		// The dialog is no part of the region of a context menu around the place it is opened from.
 		dialogContext = dialogContext.withScope(ContextMenuTargetSink.class, null);
+
+		// It lies over the window, not in the element that gives the opener a display class of its own.
+		dialogContext = dialogContext.withScope(DisplayClassModel.class, null);
 
 		// A dialog is displayed on top of everything, so its content sits one step below whatever
 		// opened it - a step no configured container accounts for.

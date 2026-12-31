@@ -24,11 +24,13 @@
     <label class="tl-type-label"><input type="checkbox" id="density"> kompakt</label>
   </div>
 
-  <section class="specimen__base"><p class="tl-type-heading-sm">Kompakt: Leiste mit Link zurück, Detail im Drawer</p>
+  <section class="specimen__base"><p class="tl-type-heading-sm">Kompakt: Leiste mit Pfeil zurück und dem Namen des Objekts, Detail im Drawer</p>
     <div class="stage">
       <div class="tl-adaptive-detail">
-        <div class="tl-adaptive-detail__bar">
-          <button type="button" class="tl-button tl-button--link tl-type-body tl-adaptive-detail__back" aria-label="Zurück zu Projekte mit einem langen Namen, der nicht auf eine Zeile passt"><i class="bi bi-chevron-left tl-button__icon tl-icon-sm" aria-hidden="true"></i><span class="tl-button__label">Projekte mit einem langen Namen, der nicht auf eine Zeile passt</span></button>
+        <div class="tl-head-bar tl-adaptive-detail__bar">
+          <div class="tl-head-bar__start"><button type="button" class="tl-button tl-button--ghost tl-type-body tl-button--icon tl-adaptive-detail__back" aria-label="Zurück zu Projekte" data-tooltip="text:Zurück zu Projekte"><i class="bi bi-chevron-left tl-button__icon tl-icon-sm" aria-hidden="true"></i></button><div class="tl-head-bar__place"></div></div>
+          <div class="tl-head-bar__title"><div class="tl-head-bar__place"></div><h2 class="tl-head-bar__name tl-type-heading-sm">Projekt mit einem langen Namen, der nicht auf eine Zeile passt</h2></div>
+          <div class="tl-head-bar__end"><div class="tl-head-bar__place"></div></div>
         </div>
         <div class="tl-adaptive-detail__content tl-region"><div class="tl-adaptive-detail__pane tl-region"><p class="tl-type-body">Die Auswahl bleibt hinter dem Detail stehen.</p></div></div>
         <aside class="tl-drawer tl-drawer--end tl-drawer--medium tl-drawer--container" data-tl-state="open" aria-labelledby="ad1-title" tabindex="-1">
@@ -42,12 +44,13 @@
     </div>
   </section>
 
-  <section class="specimen__base"><p class="tl-type-heading-sm">Kompakt: Befehle der Auswahl neben dem Link, bei 390 px</p>
+  <section class="specimen__base"><p class="tl-type-heading-sm">Kompakt: Titel des Details und Befehle der Auswahl in der Leiste, bei 390 px</p>
     <div class="stage phone">
       <div class="tl-adaptive-detail" id="bar-commands">
-        <div class="tl-adaptive-detail__bar">
-          <button type="button" class="tl-button tl-button--link tl-type-body tl-adaptive-detail__back" aria-label="Zurück zu Projekte"><i class="bi bi-chevron-left tl-button__icon tl-icon-sm" aria-hidden="true"></i><span class="tl-button__label">Projekte</span></button>
-          <div class="tl-adaptive-detail__commands"><div class="tl-toolbar" role="toolbar" aria-label="Werkzeugleiste" data-tl-overflow="trailing"><div class="tl-toolbar__group"><span><button type="button" class="tl-button tl-button--ghost tl-type-body"><i class="bi bi-copy tl-button__icon tl-icon-sm" aria-hidden="true"></i><span class="tl-button__label">Kopieren</span></button></span><span><button type="button" class="tl-button tl-button--ghost tl-button--danger tl-type-body"><i class="bi bi-trash tl-button__icon tl-icon-sm" aria-hidden="true"></i><span class="tl-button__label">Löschen</span></button></span></div></div></div>
+        <div class="tl-head-bar tl-adaptive-detail__bar">
+          <div class="tl-head-bar__start"><button type="button" class="tl-button tl-button--ghost tl-type-body tl-button--icon tl-adaptive-detail__back" aria-label="Zurück zu Projekte" data-tooltip="text:Zurück zu Projekte"><i class="bi bi-chevron-left tl-button__icon tl-icon-sm" aria-hidden="true"></i></button><div class="tl-head-bar__place"></div></div>
+          <div class="tl-head-bar__title"><div class="tl-head-bar__place"><h2 class="tl-head-bar__name tl-type-heading-sm">Projekt</h2></div></div>
+          <div class="tl-head-bar__end"><div class="tl-head-bar__place"></div><div class="tl-adaptive-detail__commands"><div class="tl-toolbar" role="toolbar" aria-label="Werkzeugleiste" data-tl-overflow="trailing"><div class="tl-toolbar__group"><span><button type="button" class="tl-button tl-button--ghost tl-type-body"><i class="bi bi-copy tl-button__icon tl-icon-sm" aria-hidden="true"></i><span class="tl-button__label">Kopieren</span></button></span><span><button type="button" class="tl-button tl-button--ghost tl-button--danger tl-type-body"><i class="bi bi-trash tl-button__icon tl-icon-sm" aria-hidden="true"></i><span class="tl-button__label">Löschen</span></button></span></div></div></div></div>
         </div>
         <div class="tl-adaptive-detail__content tl-region"><div class="tl-adaptive-detail__pane tl-region"><p class="tl-type-body">Das Detail.</p></div></div>
       </div>

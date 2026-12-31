@@ -40,11 +40,13 @@
   <section class="specimen__panel" id="on-layer"><p class="tl-type-heading-sm">Auf surface-layer</p></section>
   <section class="specimen__base" id="on-base"><p class="tl-type-heading-sm">Auf surface-base</p></section>
   <section class="specimen__overlay" id="on-overlay"><p class="tl-type-heading-sm">Auf surface-overlay</p></section>
-  <section class="specimen__base"><p class="tl-type-heading-sm">Zeile mit dem Sprung zurück auf einem Telefon (back-row.test.mjs vergleicht bei 390 px): Leiste von AdaptiveDetail und Kachel-Breadcrumb in einem Inset sehen gleich aus</p>
+  <section class="specimen__base"><p class="tl-type-heading-sm">Zeile mit dem Sprung zurück auf einem Telefon (back-row.test.mjs vergleicht bei 390 px): Leiste von AdaptiveDetail und Kachel-Breadcrumb in einem Inset haben Höhe, Rand und Linie gemeinsam</p>
     <div class="stage back-row" id="back-row-detail" data-tl-display="compact">
       <div class="tl-adaptive-detail">
-        <div class="tl-adaptive-detail__bar">
-          <button type="button" class="tl-button tl-button--link tl-type-body tl-adaptive-detail__back" aria-label="Zurück zu Dokumente"><i class="bi bi-chevron-left tl-button__icon tl-icon-sm" aria-hidden="true"></i><span class="tl-button__label">Dokumente</span></button>
+        <div class="tl-head-bar tl-adaptive-detail__bar">
+          <div class="tl-head-bar__start"><button type="button" class="tl-button tl-button--ghost tl-type-body tl-button--icon tl-adaptive-detail__back" aria-label="Zurück zu Dokumente" data-tooltip="text:Zurück zu Dokumente"><i class="bi bi-chevron-left tl-button__icon tl-icon-sm" aria-hidden="true"></i></button><div class="tl-head-bar__place"></div></div>
+          <div class="tl-head-bar__title"><div class="tl-head-bar__place"></div><h2 class="tl-head-bar__name tl-type-heading-sm">Rechnung</h2></div>
+          <div class="tl-head-bar__end"><div class="tl-head-bar__place"></div></div>
         </div>
         <div class="tl-adaptive-detail__content tl-region"><div class="tl-adaptive-detail__pane tl-region"><div class="tl-panel"><div class="tl-titlebar"><h2 class="tl-titlebar__title tl-type-heading-sm">Rechnung</h2></div><div class="tl-panel__body"><div class="tl-inset tl-inset--panel"><p class="tl-type-body">Inhalt des Details.</p></div></div></div></div></div>
       </div>

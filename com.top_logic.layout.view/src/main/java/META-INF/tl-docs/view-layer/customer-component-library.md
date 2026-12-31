@@ -238,6 +238,15 @@ export function createMuiRoot(themes: PageThemes) {
   scrolls. `TLPanel` and `TLWindow` are frames; a replacement of `TLWindow` renders the rails directly
   before and after its scrolling body and the content inside `FloatingFrame`, as `MuiWindowAdapter.tsx`
   does. A floating element finds its rail with `useFloatingAnchor(edge)`.
+- **`useHeadBar()`**, **`HeadBar`**, **`HeadOffer`**, **`useOfferedHead(controlId)`**, **`HeadPart`**
+  (`bridge/head-bar.tsx`) make [one head on a phone](doc:view-layer/mobile#one-head-on-a-phone) out of
+  the bar of a container and the head of its content. A container with a bar (`TLAdaptiveDetail`,
+  `TLChatDock`) renders `HeadBar` with its way back, a title and its commands, and offers its head to
+  the control below with `<HeadOffer head={bar.head} to={controlId}>`. A control with a head (`TLPanel`)
+  asks for it with `useOfferedHead`: given one, it draws no head but puts its title and its commands
+  there with `HeadPart` and says with `useHeadTitle` that it has a title. A control that arranges
+  others passes the offer on with `HeadOffer` to the child at its upper edge. A replacement that does
+  not take part keeps working and shows its own head below the bar.
 - **`useTransientOverlay(ref, active)`** (`bridge/transient-overlay.ts`) reports the element of a
   transient overlay - a snackbar while it shows a message - so that floating actions it would cover
   move aside. A replacement of `TLSnackbar` reports its element the way `TLSnackbar` does; one whose

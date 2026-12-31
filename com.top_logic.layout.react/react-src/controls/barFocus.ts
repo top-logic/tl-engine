@@ -1,4 +1,4 @@
-import { React, focusIfLost, focusIfLostAfterUpdate, isBehindTrap } from 'tl-react-bridge';
+import { React, focusIfLost, focusIfLostAfterUpdate, headBarOf, isBehindTrap } from 'tl-react-bridge';
 
 const { useCallback, useEffect, useRef } = React;
 
@@ -14,7 +14,8 @@ export function focusPressedInBar(event: React.MouseEvent<HTMLElement>): void {
   const commands = event.currentTarget;
   const pressed = (event.target as Element).closest('button');
   // The entries of a menu are children in React, but not in the document.
-  if (pressed && commands.contains(pressed) && commands.parentElement?.contains(document.activeElement)) {
+  const bar = headBarOf(commands) ?? commands.parentElement;
+  if (pressed && commands.contains(pressed) && bar?.contains(document.activeElement)) {
     pressed.focus({ preventScroll: true });
   }
 }
@@ -38,17 +39,23 @@ export function isOperable(element: HTMLElement): boolean {
  *
  * @param controlId The control the container belongs to.
  * @param containerRef The container, whose own focus is not noted.
+ * @param containsMore Whether an element belongs to the container although it stands elsewhere on the page, e.g. in a
+ *        head around it. Need not be stable. Absent: only what is inside the container.
  * @returns The note, `null` for none, and the handlers for the container.
  */
-export function useNotedFocus(controlId: string, containerRef: React.RefObject<HTMLElement | null>) {
+export function useNotedFocus(controlId: string, containerRef: React.RefObject<HTMLElement | null>,
+  containsMore?: (element: Node | null) => boolean) {
   const notedRef = useRef<NotedFocus | null>(null);
+  const containsMoreRef = useRef(containsMore);
+  containsMoreRef.current = containsMore;
 
   // The focus has gone elsewhere: what becomes of the element does not matter any more. A modal surface
   // gives the focus back.
   useEffect(() => {
     const onFocusIn = (e: FocusEvent) => {
       const container = containerRef.current;
-      if (notedRef.current && container && !container.contains(e.target as Node) && !isBehindTrap(container)) {
+      if (notedRef.current && container && !container.contains(e.target as Node)
+        && !containsMoreRef.current?.(e.target as Node) && !isBehindTrap(container)) {
         notedRef.current = null;
       }
     };
@@ -60,7 +67,7 @@ export function useNotedFocus(controlId: string, containerRef: React.RefObject<H
     const element = e.target as HTMLElement;
     const container = containerRef.current;
     // The entries of a menu are children in React, but not in the document.
-    if (container?.contains(element)) {
+    if (container?.contains(element) || containsMoreRef.current?.(element)) {
       notedRef.current = element === container ? null : { controlId, element };
     }
   }, [controlId, containerRef]);

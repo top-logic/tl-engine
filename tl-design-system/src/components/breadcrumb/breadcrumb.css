@@ -73,15 +73,16 @@
   min-height: var(--tl-size-touch-target);
 }
 
-/* Eine Zeile mit dem Sprung zurück über dem Inhalt eines Telefons sieht überall gleich aus (#30940): die Leiste von
-   <adaptive-detail> und eine Breadcrumb, die allein in einem tl-inset steht (<tile-breadcrumb> über einem Kachelstapel).
+/* Eine Zeile mit dem Sprung zurück über dem Inhalt eines Telefons hat überall dieselbe Höhe, denselben Rand und dieselbe
+   Linie (#30940): die Leiste von <adaptive-detail> (head-bar.css) und eine Breadcrumb, die allein in einem tl-inset steht
+   (<tile-breadcrumb> über einem Kachelstapel). Die Breadcrumb nennt im Link die Stufe davor; der Titel steht darunter.
    Die Breadcrumb erkennt die Zeile am Attribut data-tl-way-back, das jede Darstellung einer Breadcrumb setzt, nicht an
    der Klasse: "link", wenn es einen Weg zurück gibt, sonst "none"; dann zeigt sie kompakt nichts, und die Zeile entfällt.
    Zur Seite space-md wie Titel und Inhalt eines Panels darunter, oben und unten nichts: die Zeile ist so hoch wie der
    Link, size-touch-target, und eine Linie trennt sie vom Inhalt, der ohne Abstand folgt. Den Abstand eines Stacks nimmt
    die Breadcrumb darum zurück. Der Link reicht so bis an den Rand eines Rollbereichs, der schneidet: sein Ring liegt
    innen, sein seitlicher Abstand hält den Ring vom Chevron und von der Auslassung fern. */
-.tl-adaptive-detail__bar,
+.tl-head-bar,
 [data-tl-display~="compact"] .tl-inset:not(:where([data-tl-display~="compact"] [data-tl-display~="regular"] *)):has(> [data-tl-way-back~="link"]):not(:has(> :not([data-tl-way-back]))) {
   padding: 0 var(--tl-space-md);
   border-bottom: var(--tl-border-width-sm) solid var(--tl-border-separator);
@@ -101,13 +102,11 @@
   display: none;
 }
 
-.tl-adaptive-detail__bar .tl-adaptive-detail__back,
 [data-tl-display~="compact"] .tl-inset:not(:where([data-tl-display~="compact"] [data-tl-display~="regular"] *)):has(> [data-tl-way-back~="link"]):not(:has(> :not([data-tl-way-back]))) .tl-breadcrumb__entry:nth-last-child(2) > .tl-button {
   min-height: var(--tl-size-touch-target);
   padding-inline: var(--tl-space-2xs);
 }
 
-.tl-adaptive-detail__bar .tl-adaptive-detail__back:focus-visible,
 [data-tl-display~="compact"] .tl-inset:not(:where([data-tl-display~="compact"] [data-tl-display~="regular"] *)):has(> [data-tl-way-back~="link"]):not(:has(> :not([data-tl-way-back]))) .tl-breadcrumb__entry:nth-last-child(2) > .tl-button:focus-visible {
   outline-offset: calc(-1 * var(--tl-focus-offset));
 }

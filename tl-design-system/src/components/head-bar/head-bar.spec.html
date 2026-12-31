@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="de" data-tl-mode="light" data-tl-density="normal">
+<head>
+<meta charset="utf-8">
+<title>TopLogic Design System — Kopfleiste</title>
+<link rel="stylesheet" href="/fonts/style/interFonts.css">
+<link rel="stylesheet" href="/fonts/style/bootstrap-icons.css">
+<link rel="stylesheet" href="/dist/primitives.css">
+<link rel="stylesheet" href="/dist/tokens.css">
+<link rel="stylesheet" href="/dist/base.css">
+<link rel="stylesheet" href="/dist/components.css">
+<link rel="stylesheet" href="/specimen/specimen.css">
+<style>
+  .stage { width: 390px; }
+  .stage.narrow { width: 320px; }
+</style>
+</head>
+<body>
+<main class="specimen">
+  <div class="specimen__bar">
+    <a class="tl-type-label" href="/">← Grundklassen</a>
+    <span class="tl-type-heading-lg">Kopfleiste</span>
+    <label class="tl-type-label"><input type="checkbox" id="mode"> dunkel</label>
+    <label class="tl-type-label"><input type="checkbox" id="density"> kompakt</label>
+  </div>
+
+  <section class="specimen__base"><p class="tl-type-heading-sm">Pfeil, Titel und Befehle des Details, dahinter die der Auswahl</p>
+    <div class="stage">
+      <div class="tl-head-bar" id="both">
+        <div class="tl-head-bar__start"><button type="button" class="tl-button tl-button--ghost tl-type-body tl-button--icon tl-adaptive-detail__back" aria-label="Zurück zu Währungen" data-tooltip="text:Zurück zu Währungen"><i class="bi bi-chevron-left tl-button__icon tl-icon-sm" aria-hidden="true"></i></button><div class="tl-head-bar__place"></div></div>
+        <div class="tl-head-bar__title"><div class="tl-head-bar__place"><h2 class="tl-head-bar__name tl-type-heading-sm">Währung</h2></div></div>
+        <div class="tl-head-bar__end"><div class="tl-head-bar__place"><div class="tl-head-bar__actions"><div class="tl-toolbar" role="toolbar" aria-label="Werkzeugleiste" data-tl-overflow="trailing"><div class="tl-toolbar__group"><span><button type="button" class="tl-button tl-button--ghost tl-type-body"><i class="bi bi-pencil tl-button__icon tl-icon-sm" aria-hidden="true"></i><span class="tl-button__label">Bearbeiten</span></button></span></div></div></div></div><div class="tl-adaptive-detail__commands"><div class="tl-toolbar" role="toolbar" aria-label="Werkzeugleiste" data-tl-overflow="trailing"><div class="tl-toolbar__group"><span><button type="button" class="tl-button tl-button--ghost tl-button--danger tl-type-body"><i class="bi bi-trash tl-button__icon tl-icon-sm" aria-hidden="true"></i><span class="tl-button__label">Löschen</span></button></span></div></div></div></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="specimen__base"><p class="tl-type-heading-sm">Ohne Weg zurück: der Kopf eines Docks</p>
+    <div class="stage">
+      <div class="tl-head-bar" id="plain">
+        <div class="tl-head-bar__start"><div class="tl-head-bar__place"></div></div>
+        <div class="tl-head-bar__title"><div class="tl-head-bar__place"></div><h2 class="tl-head-bar__name tl-type-heading-sm">Chats</h2></div>
+        <div class="tl-head-bar__end"><div class="tl-head-bar__place"><div class="tl-head-bar__actions"><div class="tl-toolbar" role="toolbar" aria-label="Werkzeugleiste" data-tl-overflow="trailing"><div class="tl-toolbar__group"><span><button type="button" class="tl-button tl-button--ghost tl-type-body"><i class="bi bi-plus tl-button__icon tl-icon-sm" aria-hidden="true"></i><span class="tl-button__label">Neuer Chat</span></button></span></div></div></div></div><div class="tl-head-bar__fixed"><button type="button" class="tl-button tl-button--ghost tl-type-body tl-button--icon" aria-label="Schließen" data-tooltip="text:Schließen"><i class="bi bi-x-lg tl-button__icon tl-icon-sm" aria-hidden="true"></i></button></div></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="specimen__base"><p class="tl-type-heading-sm">Ein langer Titel bei 320 px: der Pfeil und die Knöpfe behalten ihre Maße</p>
+    <div class="stage narrow">
+      <div class="tl-head-bar" id="narrow">
+        <div class="tl-head-bar__start"><button type="button" class="tl-button tl-button--ghost tl-type-body tl-button--icon tl-adaptive-detail__back" aria-label="Zurück zu Chats" data-tooltip="text:Zurück zu Chats"><i class="bi bi-chevron-left tl-button__icon tl-icon-sm" aria-hidden="true"></i></button><div class="tl-head-bar__place"></div></div>
+        <div class="tl-head-bar__title"><div class="tl-head-bar__place"><h2 class="tl-head-bar__name tl-type-heading-sm">Eine Frage zu den Tickets des letzten Meilensteins</h2></div></div>
+        <div class="tl-head-bar__end"><div class="tl-head-bar__place"><div class="tl-head-bar__actions"><div class="tl-toolbar" role="toolbar" aria-label="Werkzeugleiste" data-tl-overflow="trailing"><div class="tl-toolbar__group"><span><button type="button" class="tl-button tl-button--ghost tl-type-body"><i class="bi bi-layout-sidebar-reverse tl-button__icon tl-icon-sm" aria-hidden="true"></i><span class="tl-button__label">Seitenleiste</span></button></span></div></div></div></div><div class="tl-head-bar__fixed"><button type="button" class="tl-button tl-button--ghost tl-type-body tl-button--icon" aria-label="Schließen" data-tooltip="text:Schließen"><i class="bi bi-x-lg tl-button__icon tl-icon-sm" aria-hidden="true"></i></button></div></div>
+      </div>
+    </div>
+  </section>
+</main>
+<script>
+  const html = document.documentElement;
+  document.getElementById('mode').addEventListener('change', (e) => html.setAttribute('data-tl-mode', e.target.checked ? 'dark' : 'light'));
+  document.getElementById('density').addEventListener('change', (e) => html.setAttribute('data-tl-density', e.target.checked ? 'compact' : 'normal'));
+</script>
+</body>
+</html>

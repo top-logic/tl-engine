@@ -3,7 +3,7 @@ import {
   React, useTLState, useTLCommand, useI18N, TLChild, useFill, useFillHost, FillProvider, FillBarrier, FlowRegion,
   useFlowRegion, useFlowHeight, startPointerDrag, rootClassName, stateAttr,
   separatorMove, separatorStep, movedSize, useElementWidth, useElementHeight, useElementMeasurement, useTokenPx,
-  useDisplayClass, useTouchOnly,
+  useDisplayClass, useTouchOnly, HeadOffer, useOfferedHead,
 } from 'tl-react-bridge';
 import type { TLCellProps } from 'tl-react-bridge';
 
@@ -241,6 +241,10 @@ const SplitPane: React.FC<{
  * other panes share its room, as if it were not there. A split panel whose panes all left is not displayed and takes no
  * place (the server reports it hidden).
  *
+ * A head offered to the split panel (see useHeadBar) goes to the pane that adjoins it at the top over the full width:
+ * the first pane of panes below each other - in the scrolling column it names the page, the heads of the panes below
+ * stay with them - and the only open pane beside collapsed ones. Of several panes side by side, none takes it.
+ *
  * A split panel whose panes are all collapsed (`data-tl-state~="all-collapsed"`) is collapsed in the pane around it and
  * places its panes one below the other, sharing the height. A collapsed pane of a horizontal split panel is a narrow
  * strip (`data-tl-state~="collapsed"`): a minimized panel in it shows its title turned by 90 degrees and its restore
@@ -432,6 +436,14 @@ const TLSplitPanel: React.FC<TLCellProps> = ({ controlId }) => {
     sendCommand(RESET_SIZES_COMMAND);
   }, [sendCommand]);
 
+  // A head offered to the split panel (see useHeadBar) belongs to the pane that adjoins it over the full width: the
+  // first one of panes below each other, beside collapsed panes the only open one, whose strips have no head.
+  const offered = useOfferedHead(controlId);
+  const openPanes = children.filter(child => !child.collapsed);
+  const topPane = stacked || !effectiveHorizontal ? children[0]
+    : openPanes.length === 1 ? openPanes[0] : undefined;
+  const topControl = (topPane?.control as { controlId?: string } | undefined)?.controlId ?? '';
+
   const elements: React.ReactElement[] = [];
   children.forEach((child, i) => {
     elements.push(
@@ -480,7 +492,7 @@ const TLSplitPanel: React.FC<TLCellProps> = ({ controlId }) => {
       data-tl-state={stateAttr(allCollapsed && 'all-collapsed', stacked && 'stacked', flowing && 'flowing')}
       style={state.hidden === true ? { display: 'none' } : undefined}
     >
-      {elements}
+      <HeadOffer head={offered} to={topControl}>{elements}</HeadOffer>
     </div>
   );
 };

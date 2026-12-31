@@ -1,4 +1,4 @@
-import { React, useTLState, useTLCommand, useI18N, TLChild, rootClassName, ThemeIcon, ICON_PREVIOUS, FillGate, stateAttr, focusIfLost, isEditorTarget, ChoiceReplacesSelector, useBarFocus } from 'tl-react-bridge';
+import { React, useTLState, useTLCommand, useI18N, TLChild, rootClassName, ThemeIcon, ICON_PREVIOUS, FillGate, stateAttr, focusIfLost, isEditorTarget, ChoiceReplacesSelector, useBarFocus, tooltipProps, useHeadBar, HeadBar, HeadOffer, useOfferedHead, headBarOf } from 'tl-react-bridge';
 import type { TLCellProps } from 'tl-react-bridge';
 import { buttonClassName } from './button/buttonClassName';
 import { useCommandFocus, useNotedFocus } from './barFocus';
@@ -64,12 +64,18 @@ function region(control: unknown, isParked: boolean, isReplaced: boolean,
  * child. A presentation that overlays the content rather than dividing it pushes the overlaying part
  * as the `overlay` child, positioned inside this element's own area. In compact mode the outermost
  * (coordinator) control also pushes the `breadcrumb` of all nested levels. The bar above the detail
- * shows only a link back to the previous level: on a phone the full path wraps over several lines,
- * and the shown level names itself. The link sends a `navigate` command that clears the selections
- * from that level down. At the end of the bar stands the `toolbar` with the commands of the hidden
- * list that work on the shown object. Where the row is short of room, the commands first show their
- * icons alone, then the name in the link is cut off. The commands take at most half of the bar, the
- * rest of them goes into the overflow menu of the toolbar.
+ * is the one head of what is shown (see {@link useHeadBar}): an arrow back to the previous level, a
+ * title and the commands. The arrow sends a `navigate` command that clears the selections from that
+ * level down; its name, "Back to ...", is its tooltip. The displayed child puts its own head into the
+ * bar, where it has one directly below it (a panel); without a title from there, the bar shows the
+ * name of the shown object, the last level. At the end of the bar stands the `toolbar` with the
+ * commands of the hidden list that work on the shown object, behind the commands of the detail. Where
+ * the row is short of room, the title is cut off first, then the commands show their icons alone, and
+ * the rest of them goes into the overflow menu of their toolbar.
+ *
+ * Where the element itself is offered a head - directly below the head of the chat dock - its bar
+ * stands there, and while it shows the selector it passes the offer on to it. A nested element has no
+ * bar and passes on the one of the outermost.
  *
  * When the detail opens in place of the list, the focus goes to the link back, whatever opened it:
  * what had it is hidden with the list, or gone. Only a field in the detail that has taken the focus
@@ -121,8 +127,9 @@ const TLAdaptiveDetail: React.FC<TLCellProps> = ({ controlId }) => {
   const toolbar = state.toolbar as unknown;
   const isReplacing = state.replacing === true;
   const crumbs = (state.breadcrumb as Crumb[] | null) ?? [];
-  // The last crumb is the shown level itself.
+  // The last crumb is the shown level itself: the name of the shown object.
   const previous = crumbs.length > 1 ? crumbs[crumbs.length - 2] : null;
+  const shownName = crumbs.length > 1 ? crumbs[crumbs.length - 1].label : null;
 
   const rootRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
@@ -132,6 +139,9 @@ const TLAdaptiveDetail: React.FC<TLCellProps> = ({ controlId }) => {
   const backLink = useCallback((): HTMLElement | null => ownLinkRef.current ?? outerLink(), [outerLink]);
   const commandFocus = useCommandFocus(controlId, state.subject, !!toolbar, backLink);
   const barFocus = useBarFocus(controlId, () => ownLinkRef.current);
+  // The bar above the detail, in the head offered from around this element where there is one.
+  const bar = useHeadBar();
+  const outerHead = useOfferedHead(controlId);
   // The element focused last in each region, by the control the region displays.
   const lastFocusedRef = useRef(new Map<string, HTMLElement>());
   const noteFocus = (id: string, focused: HTMLElement) => {
@@ -162,7 +172,7 @@ const TLAdaptiveDetail: React.FC<TLCellProps> = ({ controlId }) => {
   // The selector parked in the former rendering, `null` in the first one.
   const wasParkedRef = useRef<string | null>(null);
   // What of this element has the focus, or had it before its presentation was exchanged.
-  const { notedRef, onFocus, onBlur } = useNotedFocus(controlId, rootRef);
+  const { notedRef, onFocus, onBlur } = useNotedFocus(controlId, rootRef, bar.contains);
   // The control displayed in the former rendering, empty for none, and whether a drawer lay over it.
   const hasOverlay = !!overlay;
   const formerRef = useRef({ controlId, contentId, hasOverlay });
@@ -198,7 +208,7 @@ const TLAdaptiveDetail: React.FC<TLCellProps> = ({ controlId }) => {
       // The toolbar beside it only has the focus of a command that is gone.
       return focusIfLost(focusInContent, active => {
         const link = backLink();
-        const isBarToolbar = active.getAttribute('role') === 'toolbar' && !!link?.parentElement?.contains(active);
+        const isBarToolbar = active.getAttribute('role') === 'toolbar' && !!headBarOf(link)?.contains(active);
         return active === link || isBarToolbar || !!active.closest('[inert]');
       });
     }
@@ -206,38 +216,49 @@ const TLAdaptiveDetail: React.FC<TLCellProps> = ({ controlId }) => {
       return focusIfLost(backLink, active => {
         const pane = contentRef.current?.querySelector(':scope > .tl-adaptive-detail__pane:last-child');
         const isInField = !!pane?.contains(active) && isEditorTarget(active);
-        return !!rootRef.current?.contains(active) && !isInField;
+        return (!!rootRef.current?.contains(active) || bar.contains(active)) && !isInField;
       });
     }
-  }, [controlId, contentId, parkedId, focusInContent, focusInPresentation, backLink, notedRef]);
+  }, [controlId, contentId, parkedId, focusInContent, focusInPresentation, backLink, notedRef, bar.contains]);
+
+  const backLabel = previous ? i18n['js.adaptiveDetail.back'].replace('{0}', () => previous.label) : '';
 
   return (
     <BackLinkContext.Provider value={backLink}>
       <div id={controlId} ref={rootRef} className={rootClassName(state, 'tl-adaptive-detail')} onFocus={onFocus} onBlur={onBlur}>
         {previous && (
-          <div ref={barFocus} className="tl-adaptive-detail__bar">
-            <button
-              ref={ownLinkRef}
-              type="button"
-              className={buttonClassName({ appearance: 'link', extra: 'tl-adaptive-detail__back' })}
-              aria-label={i18n['js.adaptiveDetail.back'].replace('{0}', () => previous.label)}
-              onClick={() => sendCommand('navigate', { depth: previous.depth })}
-            >
-              <ThemeIcon encoded={ICON_PREVIOUS} className="tl-button__icon tl-icon-sm" />
-              <span className="tl-button__label">{previous.label}</span>
-            </button>
-            {!!toolbar && (
+          <HeadBar
+            bar={bar}
+            within={outerHead}
+            barRef={barFocus}
+            className="tl-adaptive-detail__bar"
+            start={
+              <button
+                ref={ownLinkRef}
+                type="button"
+                className={buttonClassName({ appearance: 'ghost', icon: true, extra: 'tl-adaptive-detail__back' })}
+                aria-label={backLabel}
+                {...tooltipProps(backLabel)}
+                onClick={() => sendCommand('navigate', { depth: previous.depth })}
+              >
+                <ThemeIcon encoded={ICON_PREVIOUS} className="tl-button__icon tl-icon-sm" />
+              </button>
+            }
+            title={shownName}
+            end={!!toolbar && (
               <div className="tl-adaptive-detail__commands" {...commandFocus}>
                 <TLChild control={toolbar} />
               </div>
             )}
-          </div>
+          />
         )}
         <div ref={contentRef} className="tl-adaptive-detail__content tl-region">
           {/* The parked selector first: it keeps its place when it is parked and when it is shown again, since moving its
               element in the document would lose its scroll positions. */}
-          {!!parked && region(parked, true, isReplacing, noteFocus)}
-          {!!content && region(content, false, isReplacing && !parked, noteFocus)}
+          <HeadOffer head={previous ? bar.head : outerHead} to={contentId}>
+            {!!parked && region(parked, true, isReplacing, noteFocus)}
+            {!!content && region(content, false, isReplacing && !parked, noteFocus)}
+          </HeadOffer>
         </div>
         {overlay ? (
           <DrawerFocusFallbackContext.Provider value={focusInContent}>

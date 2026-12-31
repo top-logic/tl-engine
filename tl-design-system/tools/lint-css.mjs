@@ -131,6 +131,7 @@ const MODIFIERS = {
   'tl-list': new Set([]), // Gewählt: aria-current am Knopf des Eintrags; eingeklappt: data-tl-state~="collapsed".
   'tl-overlay': new Set(['fill']), // Die Anker sind Element-Modifier (tl-overlay__layer--<anker>), keine des Blocks.
   'tl-titlebar': new Set([]),
+  'tl-head-bar': new Set([]),
   'tl-dialog': new Set([]), // Ein- und Ausblenden, maximiert: data-tl-state.
   'tl-drawer': new Set(['start', 'end', 'bottom', 'narrow', 'medium', 'wide', 'container']), // offen: data-tl-state.
   'tl-snackbar': new Set([]), // Die Bedeutung trägt tl-alert (data-tl-role).

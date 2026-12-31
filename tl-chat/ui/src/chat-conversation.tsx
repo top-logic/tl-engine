@@ -4,6 +4,7 @@ import type { InteractionRequest } from './types'
 import { readBootstrap, useChat } from './chat-store'
 import { STATE_CONVERSATION } from './conversation-frames'
 import { Composer, plusMenuVisible } from './composer'
+import { ConversationHead } from './conversation-head'
 import { conversationTotals } from './context-usage'
 import type { ComposerApi, ReferenceCandidate } from './extensions'
 import { bundle } from './i18n'
@@ -495,14 +496,11 @@ export function TLChatConversation({ controlId }: TLCellProps) {
       <div ref={barFocus} id={controlId} className={rootClassName(state, 'tl-chat-conversation')}>
         <div className="stage is-empty">
           <div className="thread-shell">
-            <div className="thread-bar">
-              <h1>{labels.chats}</h1>
-              {state[HEADER_COMMANDS] ? (
-                <div className="thread-bar-end">
-                  <TLChild control={state[HEADER_COMMANDS]} />
-                </div>
-              ) : null}
-            </div>
+            <ConversationHead
+              controlId={controlId}
+              title={labels.chats}
+              end={state[HEADER_COMMANDS] ? <TLChild control={state[HEADER_COMMANDS]} /> : null}
+            />
             <div className="thread">
               <div className="thread-column">
                 <div className="welcome" role="status">
@@ -520,6 +518,7 @@ export function TLChatConversation({ controlId }: TLCellProps) {
     <div ref={barFocus} id={controlId} className={rootClassName(state, 'tl-chat-conversation')}>
       <div className={`stage${chat.messages.length === 0 ? ' is-empty' : ''}`}>
         <Thread
+          controlId={controlId}
           conversationId={chat.sessionId}
           messages={chat.messages}
           traceMode={chat.traceMode}

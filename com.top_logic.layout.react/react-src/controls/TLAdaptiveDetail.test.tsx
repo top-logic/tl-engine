@@ -40,7 +40,7 @@ vi.mock('../bridge/sse-client', async (importOriginal) => ({
 // The bridge first, as the page loads it: the bridge entry reaches it through modules that the SSE client imports
 // as well, and these must see the mocked SSE client.
 import { MOUNT_ATTRIBUTE, findMountPoint, mount, unmount } from '../bridge/tl-react-bridge';
-import { React, keyboardEntryProps, register, registerPart, TLChild, useFocusTrap, useTLState } from 'tl-react-bridge';
+import { React, keyboardEntryProps, register, registerPart, TLChild, TOOLTIP_ATTR, tooltipProps, useFocusTrap, useTLState } from 'tl-react-bridge';
 import type { TLCellProps } from 'tl-react-bridge';
 import TLAdaptiveDetail from './TLAdaptiveDetail';
 import TLButton from './TLButton';
@@ -244,7 +244,7 @@ async function sentCommand(command: string): Promise<Record<string, unknown>> {
 const LONG_NAME = 'Scope with a name that is much too long for the width of a phone';
 
 describe('the bar of the compact drill-in', () => {
-  it('shows one link back to the previous level, and goes there', async () => {
+  it('shows one arrow back to the previous level beside the name of the shown object, and goes there', async () => {
     const root = await mountLevels([
       { depth: 0, label: 'Overview' },
       { depth: 1, label: LONG_NAME },
@@ -253,8 +253,9 @@ describe('the bar of the compact drill-in', () => {
 
     const buttons = barButtons(root);
     expect(buttons).toHaveLength(1);
-    // The bar shows the previous level only: not the levels above it, and not the shown level.
-    expect(root.querySelector('.tl-adaptive-detail__bar')!.textContent).toBe(LONG_NAME);
+    // The arrow has no text; the bar names the shown object, none of the levels above it.
+    expect(buttons[0].textContent).toBe('');
+    expect(root.querySelector('.tl-adaptive-detail__bar')!.textContent).toBe('Milestone 1');
 
     act(() => buttons[0].click());
     expect(await sentCommand('navigate')).toEqual({ depth: 1 });
@@ -264,15 +265,12 @@ describe('the bar of the compact drill-in', () => {
     const root = await mountLevels([
       { depth: 0, label: 'Overview' },
       { depth: 1, label: LONG_LABEL },
-      { depth: 2, label: 'Milestone 1' },
     ]);
 
-    // The tooltip of cut-off text shows the full name only if one element holds all the text of the link.
-    const link = barButtons(root)[0];
-    const name = link.querySelector<HTMLElement>('.tl-button__label')!;
+    // The tooltip of cut-off text shows the full name only if one element holds all the text of the title.
+    const name = root.querySelector<HTMLElement>('.tl-adaptive-detail__bar h2')!;
     expect(name.textContent).toBe(LONG_LABEL);
     expect(name.children).toHaveLength(0);
-    expect(link.textContent).toBe(LONG_LABEL);
   });
 
   it('is read by a screen reader as the way back to the previous level', async () => {
@@ -282,7 +280,9 @@ describe('the bar of the compact drill-in', () => {
       { depth: 2, label: 'Milestone 1' },
     ]);
 
-    expect(barButtons(root)[0].getAttribute('aria-label')).toBe('Back to ' + LONG_NAME);
+    const back = barButtons(root)[0];
+    expect(back.getAttribute('aria-label')).toBe('Back to ' + LONG_NAME);
+    expect(back.getAttribute(TOOLTIP_ATTR)).toBe(tooltipProps('Back to ' + LONG_NAME)[TOOLTIP_ATTR]);
   });
 
   it('leads back to the first level from the first detail', async () => {
@@ -293,7 +293,8 @@ describe('the bar of the compact drill-in', () => {
 
     const buttons = barButtons(root);
     expect(buttons).toHaveLength(1);
-    expect(root.querySelector('.tl-adaptive-detail__bar')!.textContent).toBe('Overview');
+    expect(buttons[0].getAttribute('aria-label')).toBe('Back to Overview');
+    expect(root.querySelector('.tl-adaptive-detail__bar')!.textContent).toBe(LONG_NAME);
 
     act(() => buttons[0].click());
     expect(await sentCommand('navigate')).toEqual({ depth: 0 });
@@ -345,14 +346,14 @@ describe('the commands in the bar of the compact drill-in', () => {
 
     const bar = document.querySelector('.tl-adaptive-detail__bar')!;
     expect([...bar.children].map(child => child.classList[child.classList.length - 1]))
-      .toEqual(['tl-adaptive-detail__back', 'tl-adaptive-detail__commands']);
+      .toEqual(['tl-head-bar__start', 'tl-head-bar__title', 'tl-head-bar__end']);
     expect(bar.querySelector('.tl-adaptive-detail__commands .tl-toolbar')!.textContent).toBe('Delete');
   });
 
   it('have no toolbar when there are none', () => {
     mountDetail(shown(null));
 
-    expect(document.querySelector('.tl-adaptive-detail__bar')!.children).toHaveLength(1);
+    expect(document.querySelector('.tl-adaptive-detail__commands')).toBeNull();
     expect(document.querySelector('[role=toolbar]')).toBeNull();
   });
 
@@ -891,7 +892,7 @@ describe('the focus when the detail opens', () => {
     mountNested();
     openInner('.test-grid');
 
-    expect(link()!.textContent).toBe('Milestone 1');
+    expect(link()!.getAttribute('aria-label')).toBe('Back to Milestone 1');
     expect(document.activeElement).toBe(link());
   });
 

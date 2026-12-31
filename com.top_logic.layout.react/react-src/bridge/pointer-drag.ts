@@ -10,7 +10,8 @@
  * selection off the page while the pointer is dragging.</p>
  *
  * <p>A press only becomes a drag once the pointer has moved {@link DRAG_THRESHOLD_PX} away from
- * it: that is when the shield goes up, and it is what {@link PointerDragOptions.onEnd} is told
+ * it - or as far, and along the axis, as {@link PointerDragOptions.threshold} and
+ * {@link PointerDragOptions.axis} say: that is when the shield goes up, and it is what {@link PointerDragOptions.onEnd} is told
  * about the gesture it ends. A press that stays where it is, a click on the handle, therefore
  * changes nothing and reports nothing - and it sees no shield, since the browser aims a click at
  * what the pointer went down and came up on: an element covering the handle in between turns a
@@ -19,7 +20,8 @@
  *
  * <p>The gesture ends on the pointer's release, or is cancelled when the pointer goes away without
  * one - the browser taking the pointer over for a gesture of its own, or the handle leaving the
- * document. Either way the shield and the listeners go with it: a drag never outlives the pointer
+ * document - or when the user presses Escape during a drag, which then does nothing else (a dialog
+ * around the handle stays open). Either way the shield and the listeners go with it: a drag never outlives the pointer
  * that drives it.</p>
  */
 
@@ -53,14 +55,32 @@ export interface PointerDragOptions {
    */
   captureOn?: HTMLElement | null;
 
-  /** Called for every move of the dragging pointer. */
-  onMove: (event: PointerEvent) => void;
+  /**
+   * How far the pointer moves away from the press before the gesture counts as a drag, in pixels;
+   * {@link DRAG_THRESHOLD_PX} if absent. A handle that also takes a tap allows a finger more, which
+   * never rests as still as a mouse.
+   */
+  threshold?: number;
+
+  /**
+   * The only axis along which a move makes the press a drag, for a handle that moves along one axis:
+   * a move across it does nothing there. Absent: a move in any direction does.
+   */
+  axis?: 'x' | 'y';
+
+  /**
+   * Called for every move of the dragging pointer.
+   *
+   * @param event The {@code pointermove}.
+   * @param dragged Whether the press has become a drag, see {@link PointerDragOptions.onEnd}.
+   */
+  onMove: (event: PointerEvent, dragged: boolean) => void;
 
   /**
    * Called for the release that ends the gesture, after the shield is gone.
    *
    * @param event The {@code pointerup} that ended the gesture.
-   * @param dragged Whether the pointer ever moved {@link DRAG_THRESHOLD_PX} away from the press.
+   * @param dragged Whether the pointer ever moved {@link PointerDragOptions.threshold} away from the press.
    *        A release that did not is a click on the handle: it leaves what the control shows as
    *        it is and reports nothing.
    */
@@ -68,7 +88,7 @@ export interface PointerDragOptions {
 
   /**
    * Called instead of {@link PointerDragOptions.onEnd} when the pointer goes away without a
-   * release. Returns the control to the state it had before the press.
+   * release, or when the user ends the drag with Escape. Returns the control to the state it had before the press.
    */
   onCancel?: () => void;
 }
@@ -98,6 +118,7 @@ export function startPointerDrag(start: ReactPointerEvent | PointerEvent, option
 
   const startX = start.clientX;
   const startY = start.clientY;
+  const threshold = options.threshold ?? DRAG_THRESHOLD_PX;
   let dragged = false;
   let shield: HTMLElement | null = null;
 
@@ -123,6 +144,8 @@ export function startPointerDrag(start: ReactPointerEvent | PointerEvent, option
     handle.removeEventListener('pointerup', handleUp);
     handle.removeEventListener('pointercancel', handleCancel);
     handle.removeEventListener('lostpointercapture', handleLostCapture);
+    document.removeEventListener('lostpointercapture', handleLostCapture);
+    document.removeEventListener('keydown', handleKeyDown, true);
     shield?.remove();
     if (handle.hasPointerCapture(pointerId)) {
       try {
@@ -139,12 +162,12 @@ export function startPointerDrag(start: ReactPointerEvent | PointerEvent, option
       return;
     }
     if (!dragged
-      && (Math.abs(event.clientX - startX) >= DRAG_THRESHOLD_PX
-        || Math.abs(event.clientY - startY) >= DRAG_THRESHOLD_PX)) {
+      && ((options.axis !== 'y' && Math.abs(event.clientX - startX) >= threshold)
+        || (options.axis !== 'x' && Math.abs(event.clientY - startY) >= threshold))) {
       dragged = true;
       raiseShield();
     }
-    options.onMove(event);
+    options.onMove(event, dragged);
   };
 
   const handleUp = (event: PointerEvent): void => {
@@ -165,8 +188,20 @@ export function startPointerDrag(start: ReactPointerEvent | PointerEvent, option
 
   const handleLostCapture = (event: PointerEvent): void => cancel(event);
 
+  const handleKeyDown = (event: KeyboardEvent): void => {
+    // Before anything else on the page: the key ends the drag, it does not close what is around it.
+    if (dragged && event.key === 'Escape' && teardown()) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      options.onCancel?.();
+    }
+  };
+
   handle.addEventListener('pointermove', handleMove);
   handle.addEventListener('pointerup', handleUp);
   handle.addEventListener('pointercancel', handleCancel);
   handle.addEventListener('lostpointercapture', handleLostCapture);
+  // A handle that left the document hears nothing any more: the loss is then reported to the document.
+  document.addEventListener('lostpointercapture', handleLostCapture);
+  document.addEventListener('keydown', handleKeyDown, true);
 }

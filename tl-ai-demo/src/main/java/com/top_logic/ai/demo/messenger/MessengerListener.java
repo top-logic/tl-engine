@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import com.top_logic.ai.core.agent.approval.ApprovalRequest;
 import com.top_logic.ai.core.agent.approval.InteractionAnswer;
@@ -17,6 +18,7 @@ import com.top_logic.ai.core.agent.approval.InteractionListener;
 import com.top_logic.ai.core.agent.approval.InteractionOption;
 import com.top_logic.ai.core.agent.approval.PendingApproval;
 import com.top_logic.ai.core.agent.approval.UserInteractionRequest;
+import com.top_logic.ai.tool.api.ApprovalPreview;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
@@ -25,6 +27,7 @@ import com.top_logic.model.TLClass;
 import com.top_logic.model.TLClassifier;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.util.TLModelUtil;
+import com.top_logic.util.Resources;
 import com.top_logic.util.model.ModelService;
 
 /**
@@ -73,9 +76,15 @@ final class MessengerListener implements InteractionListener {
 	@Override
 	public void approvalAsked(PendingApproval approval) {
 		ApprovalRequest request = approval.request();
-		create(approval.id(), "APPROVAL", request.toolName(), message -> {
+		ApprovalPreview preview = request.preview();
+		Resources resources = Resources.getInstance(Resources.findBestLocale(_recipient));
+		String title = preview == null || preview.title() == null ? request.toolName()
+			: resources.getString(preview.title());
+		create(approval.id(), "APPROVAL", title, message -> {
 			message.tUpdateByName("text", request.displayReason());
-			message.tUpdateByName("details", details(request.arguments()));
+			message.tUpdateByName("details",
+				preview == null ? details(request.arguments()) : details(preview, resources));
+			message.tUpdateByName("everyCall", Boolean.valueOf(request.confirmEveryCall()));
 		});
 	}
 
@@ -136,6 +145,14 @@ final class MessengerListener implements InteractionListener {
 	private static String details(Map<String, Object> arguments) {
 		return arguments.entrySet().stream()
 			.map(entry -> entry.getKey() + ": " + entry.getValue())
+			.collect(Collectors.joining("\n"));
+	}
+
+	/** What the call sends, as the card of the chat shows it: the texts and the names of the files. */
+	private static String details(ApprovalPreview preview, Resources resources) {
+		return Stream.concat(
+			preview.fields().stream().map(field -> resources.getString(field.label()) + ": " + field.text()),
+			preview.files().stream().map(ApprovalPreview.File::name))
 			.collect(Collectors.joining("\n"));
 	}
 

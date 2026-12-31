@@ -41,6 +41,11 @@ mcp-sign-in-demo.config.xml
 # mcp-sign-in-demo.xml above. Comment the following line out to switch it off. See the file.
 mcp-questions-demo.config.xml
 
+# The mailbox of each person at a mail server, see the section "Mails" of the README. Needs
+# tl_mailbox_imap_host and the key tl_secret_store_key; without a host, the provider is left out.
+mail-account.xml
+mail-account.config.xml
+
 # Gmail through the MCP server of Google, for a try with an OAuth client of your own: needs
 # tl_gmail_client_id and tl_gmail_client_secret, see the section "Gmail" of the developer article
 # ai/mcp-sign-in. Without them, the server is left out.

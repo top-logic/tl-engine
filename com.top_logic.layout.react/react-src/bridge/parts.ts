@@ -464,7 +464,8 @@ export type TextInputMode = 'text' | 'numeric' | 'decimal' | 'search' | 'email' 
  * password or number field, the search of a table, the filter of a list.
  *
  * <p>The box is controlled: it shows {@link value} as given, and each keystroke reports the text
- * typed through {@link onChange}; it shows the new text only once the control passes it.</p>
+ * typed through {@link onChange}; it shows the new text only once the control passes it. Only a
+ * box without a {@link value} keeps the text typed itself.</p>
  *
  * <p>A single-line box may show an {@link icon} ahead of the text - the magnifier of a search.
  * Every box may show an {@link action} at its end - the button emptying it, the link opening what
@@ -495,8 +496,13 @@ export interface TextInputPartProps extends PartAttributes {
    */
   role?: 'combobox';
 
-  /** The text shown. */
-  value: string;
+  /**
+   * The text shown. Absent: the box keeps the text itself, and the control writes and reads it
+   * through {@link ref} - an implementation passes the missing value on to its input as it is. A
+   * control showing a secret does this: React copies the value of a controlled input into the HTML
+   * attribute `value`, which leaves the secret readable in the markup of the page.
+   */
+  value?: string;
 
   /** What the box holds; absent: `text`. Ignored for a multi-line box. */
   type?: TextInputType;

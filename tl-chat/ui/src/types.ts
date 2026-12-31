@@ -245,15 +245,18 @@ export interface InteractionOption {
 /**
  * What a card shows that asks the user to sign in at a service an agent wants to use for them.
  *
- * Holds no token and nothing that leads to one: the token goes from the dialog to the server and
- * nowhere else. The server answers the card by its request id, never by the service named here.
+ * Holds no token, no password and nothing that leads to one: what the user enters goes from the
+ * dialog to the server and nowhere else. The server answers the card by its request id, never by the service named here.
  */
 export interface SignInPrompt {
   /** The configured name of the service. */
   service: string
   /** What the user calls the service. */
   label: string
-  /** How the user signs in: {@link SIGN_IN_METHOD_TOKEN} or {@link SIGN_IN_METHOD_OAUTH}. */
+  /**
+   * How the user signs in: {@link SIGN_IN_METHOD_TOKEN}, {@link SIGN_IN_METHOD_PASSWORD} or
+   * {@link SIGN_IN_METHOD_OAUTH}.
+   */
   method: string
   /** Where the user gets a token; empty for none. */
   hint: string
@@ -261,10 +264,28 @@ export interface SignInPrompt {
   agent: string
   /** Whether the user can have several accounts at the service, and therefore enters the account. */
   multipleAccounts: boolean
+  /**
+   * Whether the user may use an account other than the one they sign in with, e.g. the mailbox of a
+   * team, and can therefore name it.
+   */
+  sharedAccounts: boolean
+  /** The account the agent needs, proposed in the dialog; empty when any account will do. */
+  account: string
+}
+
+/** The account a user names when signing in at a service that takes several. */
+export interface SignInAccount {
+  /** The account the user signs in with. */
+  user: string
+  /** The other account to use with this sign-in; absent to use the own one. */
+  shared?: string
 }
 
 /** The sign-in with a token the user enters. Must match `SignInRequest#METHOD_TOKEN`. */
 export const SIGN_IN_METHOD_TOKEN = 'token'
+
+/** The sign-in with the account and its password. Must match `SignInRequest#METHOD_PASSWORD`. */
+export const SIGN_IN_METHOD_PASSWORD = 'password'
 
 /** The sign-in at the page of the service itself (OAuth). Must match `SignInRequest#METHOD_OAUTH`. */
 export const SIGN_IN_METHOD_OAUTH = 'oauth'

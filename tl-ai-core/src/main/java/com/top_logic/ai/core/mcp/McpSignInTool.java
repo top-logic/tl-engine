@@ -146,7 +146,7 @@ public final class McpSignInTool implements Tool {
 		} catch (McpTool.McpCallFailed ex) {
 			return ToolResult.failure(ex.getMessage());
 		} catch (ServiceSignInService.KeyUnavailableException ex) {
-			return ToolResult.failure(McpTool.keyUnavailable(_registry, _serverName, ex));
+			return ToolResult.failure(McpTool.keyUnavailable(_registry, _serverName));
 		}
 		List<Tool> tools = _registry.getTools(person, _serverName);
 		String label = ServiceSignInPrompt.quoted(_registry.getLabel(_serverName));

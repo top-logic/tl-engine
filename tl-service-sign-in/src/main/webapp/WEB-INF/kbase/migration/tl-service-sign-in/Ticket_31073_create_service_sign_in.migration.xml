@@ -247,6 +247,20 @@
 				</dynamic-visibility>
 			</annotations>
 		</create-property>
+		<create-property name="tl.service.signin:SignInEntry#password"
+			type="tl.core:String"
+		>
+			<annotations>
+				<dynamic-visibility>
+					<mode-selector class="com.top_logic.model.search.providers.ModeSelectorByExpression"
+						function="e -> if(serviceSignInTakesPassword($e.get(`tl.service.signin:SignInEntry#service`)), 'mandatory', 'hidden')"
+					/>
+				</dynamic-visibility>
+				<input-control>
+					<impl class="com.top_logic.service.signin.SecretInputControlProvider"/>
+				</input-control>
+			</annotations>
+		</create-property>
 		<create-property name="tl.service.signin:SignInEntry#token"
 			type="tl.core:String"
 		>
@@ -259,6 +273,17 @@
 				<input-control>
 					<impl class="com.top_logic.service.signin.SecretInputControlProvider"/>
 				</input-control>
+			</annotations>
+		</create-property>
+		<create-property name="tl.service.signin:SignInEntry#sharedAccount"
+			type="tl.core:String"
+		>
+			<annotations>
+				<dynamic-visibility>
+					<mode-selector class="com.top_logic.model.search.providers.ModeSelectorByExpression"
+						function="e -> if(serviceSignInTakesSharedAccount($e.get(`tl.service.signin:SignInEntry#service`)), 'default', 'hidden')"
+					/>
+				</dynamic-visibility>
 			</annotations>
 		</create-property>
 	</processors>

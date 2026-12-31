@@ -108,6 +108,18 @@ public interface PersonalService {
 	}
 
 	/**
+	 * Whether a person may use an account at the service other than the one the person signs in with,
+	 * e.g. the mailbox of a team. The person can then name it when signing in. Whether the person may
+	 * use it, the service decides in the {@link #check(Person, String, SignInCredentials) check}.
+	 *
+	 * @return <code>false</code> for each service without {@link #multipleAccounts() several
+	 *         accounts}.
+	 */
+	default boolean sharedAccounts() {
+		return false;
+	}
+
+	/**
 	 * Tests credentials before they are stored: only {@link SignInCheck#ACCEPTED accepted} ones are.
 	 *
 	 * <p>
@@ -118,8 +130,9 @@ public interface PersonalService {
 	 * @param person
 	 *        The person who signs in.
 	 * @param account
-	 *        The account the person named, <code>null</code> for a service without
-	 *        {@link #multipleAccounts() several accounts}.
+	 *        The account to use at the service, <code>null</code> for a service without
+	 *        {@link #multipleAccounts() several accounts}. The account the person signs in with is
+	 *        {@link SignInCredentials#user()}.
 	 */
 	SignInCheck check(Person person, String account, SignInCredentials credentials);
 

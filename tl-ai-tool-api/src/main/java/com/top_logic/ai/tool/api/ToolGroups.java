@@ -116,6 +116,18 @@ public final class ToolGroups {
 	public static final String FEEDBACK = "feedback";
 
 	/**
+	 * Using the mailboxes at which the acting user signed in: reading, writing, sending and moving
+	 * mails.
+	 *
+	 * <p>
+	 * A group of its own beside {@link #EGRESS}: a mail leaves the application only after the user
+	 * confirmed its recipients and its text, so the group can be granted where fetching arbitrary pages
+	 * is not. A tool that reads mails discloses nothing the user could not read in the mailbox.
+	 * </p>
+	 */
+	public static final String MAIL = "mail";
+
+	/**
 	 * Every group the framework itself ships.
 	 *
 	 * <p>
@@ -124,7 +136,8 @@ public final class ToolGroups {
 	 * </p>
 	 */
 	public static final Set<String> ALL = Set.of(MODEL_READ, DATA_READ, DATA_WRITE, SCRIPT,
-		MODEL_STRUCTURE, AGENT_AUTHORING, AGENT_META, INTERACTION, INTROSPECTION, WORKSPACE, EGRESS, FEEDBACK);
+		MODEL_STRUCTURE, AGENT_AUTHORING, AGENT_META, INTERACTION, INTROSPECTION, WORKSPACE, EGRESS, FEEDBACK,
+		MAIL);
 
 	private ToolGroups() {
 		// Constant holder.

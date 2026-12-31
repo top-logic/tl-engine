@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!-- The variables of the connection to Outlook.com, see mail-outlook-com.config.xml. -->
+<root>
+	<alias>
+		<entry name="%OUTLOOK_MAIL_CLIENT_ID%"
+			comment="Application (client) ID of the app registration of this application at Microsoft, which admits personal accounts; empty to switch the connection off."
+			value="${env:tl_outlook_mail_client_id:}"
+		/>
+	</alias>
+</root>

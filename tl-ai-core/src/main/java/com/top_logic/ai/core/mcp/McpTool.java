@@ -164,7 +164,7 @@ public class McpTool implements Tool {
 		} catch (McpPermissionDeniedException ex) {
 			return ToolResult.failure(permissionDenied(_registry, _serverName, ex.getScope()));
 		} catch (ServiceSignInService.KeyUnavailableException ex) {
-			return ToolResult.failure(keyUnavailable(_registry, _serverName, ex));
+			return ToolResult.failure(keyUnavailable(_registry, _serverName));
 		} catch (CancellationException ex) {
 			if (context.cancellationToken().isCancelled()) {
 				// The stop of the run ends the run.
@@ -202,10 +202,12 @@ public class McpTool implements Tool {
 			try {
 				outcome = _registry.callTool(person, _serverName, call);
 			} catch (SignInRequiredException ex) {
+				if (ex.isRejected()) {
+					ServiceSignInService.getInstance().remove(person, _serverName, null);
+				}
 				if (signedIn) {
 					// The token was tested when the person signed in, so this is rare. The next call
 					// asks again.
-					forget(person, _serverName);
 					throw new McpCallFailed("Error: " + service()
 						+ " did not accept the new sign-in of the user. Answer without this service.");
 				}
@@ -309,26 +311,17 @@ public class McpTool implements Tool {
 	}
 
 	/**
-	 * Asks the given person to sign in at the given server, after removing a stored sign-in that is
-	 * of no use.
+	 * Asks the given person to sign in at the given server.
 	 *
 	 * @throws McpCallFailed
 	 *         If the person did not sign in, with the sentence for the model as message.
 	 */
 	static void signIn(McpServerRegistry registry, ServiceSignInPrompt prompt, Person person, String server,
 			ToolExecutionContext context) {
-		if (person != null) {
-			// A sign-in the server rejected, or one that cannot be read, is of no use to the person.
-			forget(person, server);
-		}
 		String failure = prompt.signIn(person, registry.getService(server), context);
 		if (failure != null) {
 			throw new McpCallFailed(failure);
 		}
-	}
-
-	private static void forget(Person person, String server) {
-		ServiceSignInService.getInstance().remove(person, server, null);
 	}
 
 	/**
@@ -347,17 +340,14 @@ public class McpTool implements Tool {
 
 	/**
 	 * The sentence for the model when the sign-ins cannot be read because their key is not
-	 * available. Logs the error for the administrator.
+	 * available. The {@link ServiceSignInService} logs the error for the administrator.
 	 *
 	 * <p>
 	 * The sign-in of the person stays, and the person is not asked to sign in again: the person
 	 * cannot fix the key, and the sign-in is usable again once the key is back.
 	 * </p>
 	 */
-	static String keyUnavailable(McpServerRegistry registry, String server,
-			ServiceSignInService.KeyUnavailableException ex) {
-		// The message names the secret, never its value.
-		Logger.error("Cannot read the sign-ins at MCP server '" + server + "': " + ex.getMessage(), McpTool.class);
+	static String keyUnavailable(McpServerRegistry registry, String server) {
 		return "Error: the application cannot read the sign-in of the user at " + ServiceSignInPrompt.quoted(registry.getLabel(server))
 			+ ", because its key for the sign-ins is not available. Signing in again does not help. Tell the user "
 			+ "that an administrator has to fix this, and answer without this service.";

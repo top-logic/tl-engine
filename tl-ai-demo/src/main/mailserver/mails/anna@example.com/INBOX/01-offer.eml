@@ -1,0 +1,35 @@
+From: "Lena Hoffmann" <hoffmann@stands.example.com>
+To: Anna <anna@example.com>
+Date: Mon, 2 Mar 2026 09:12:00 +0100
+Subject: =?utf-8?Q?Angebot_Messest=C3=A4nde?=
+Message-ID: <offer-1@stands.example.com>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="part"
+
+--part
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: 8bit
+
+Guten Tag,
+
+vielen Dank für Ihre Anfrage. Wir bieten Ihnen zwölf Messestände mit Tisch,
+Rückwand und Beleuchtung zum Preis von 4.320 Euro an, geliefert und aufgebaut
+am Vortag der Veranstaltung. Das Angebot gilt bis zum 31. März.
+
+Die einzelnen Posten stehen in der angehängten Aufstellung. Brauchen Sie auch
+einen Stromanschluss je Stand?
+
+Mit freundlichen Grüßen
+Lena Hoffmann
+
+--part
+Content-Type: text/csv; charset=utf-8; name="Aufstellung.csv"
+Content-Disposition: attachment; filename="Aufstellung.csv"
+Content-Transfer-Encoding: 8bit
+
+Posten;Anzahl;Einzelpreis;Summe
+Messestand 3 x 2 m;12;290,00;3480,00
+Beleuchtung;12;35,00;420,00
+Lieferung und Aufbau;1;420,00;420,00
+
+--part--

@@ -79,7 +79,7 @@ public class TestServiceOAuthSignIn extends BasicTestCase {
 			@Override
 			public SignInCheck check(Person person, String account, SignInCredentials credentials) {
 				SignInCheck answer = super.check(person, account, credentials);
-				return _authorization.accepts(CredentialProvider.BEARER + " " + credentials.accessToken())
+				return _authorization.accepts(CredentialProvider.BEARER + " " + credentials.secret())
 					&& !_refuse ? SignInCheck.ACCEPTED : answer;
 			}
 		};
@@ -105,8 +105,8 @@ public class TestServiceOAuthSignIn extends BasicTestCase {
 	 */
 	public void testTokensBelongToTheAccountOfTheLogin() {
 		List<OAuthOutcome> told = new ArrayList<>();
-		URI first = _signIns.startOAuthSignIn(_anna, MAIL, ACCOUNT, told::add);
-		URI second = _signIns.startOAuthSignIn(_anna, MAIL, OTHER_ACCOUNT, told::add);
+		URI first = _signIns.startOAuthSignIn(_anna, MAIL, SignInAccount.of(ACCOUNT), told::add);
+		URI second = _signIns.startOAuthSignIn(_anna, MAIL, SignInAccount.of(OTHER_ACCOUNT), told::add);
 
 		// The browser returns in the other order.
 		complete(second);
@@ -114,8 +114,8 @@ public class TestServiceOAuthSignIn extends BasicTestCase {
 
 		assertEquals(List.of(OAuthOutcome.SIGNED_IN, OAuthOutcome.SIGNED_IN), told);
 		assertEquals(List.of(OTHER_ACCOUNT, ACCOUNT), _mail._checked);
-		assertEquals(_authorization.issued(0).access(), stored(OTHER_ACCOUNT).accessToken());
-		assertEquals(_authorization.issued(1).access(), stored(ACCOUNT).accessToken());
+		assertEquals(_authorization.issued(0).access(), stored(OTHER_ACCOUNT).secret());
+		assertEquals(_authorization.issued(1).access(), stored(ACCOUNT).secret());
 		assertFalse(parseForm(first.getRawQuery()).containsKey(RESOURCE));
 		for (Map<String, String> request : _authorization.tokenRequests()) {
 			assertFalse(request.containsKey(RESOURCE));
@@ -131,7 +131,7 @@ public class TestServiceOAuthSignIn extends BasicTestCase {
 		CollectingLogListener log = new CollectingLogListener(EnumSet.allOf(Level.class), true);
 		OAuthCompletion completion;
 		try {
-			URI page = _signIns.startOAuthSignIn(_anna, MAIL, ACCOUNT, outcome -> fail("The card waits on."));
+			URI page = _signIns.startOAuthSignIn(_anna, MAIL, SignInAccount.of(ACCOUNT), outcome -> fail("The card waits on."));
 			completion =
 				_signIns.completeOAuthSignIn(_anna, state(page), _authorization.authorize(page), null, null);
 		} finally {
@@ -149,9 +149,9 @@ public class TestServiceOAuthSignIn extends BasicTestCase {
 	/** A due token is renewed for its account only, without naming a resource. */
 	public void testRenewalPerAccount() throws Exception {
 		_authorization.setLifetime(1);
-		complete(_signIns.startOAuthSignIn(_anna, MAIL, ACCOUNT, null));
+		complete(_signIns.startOAuthSignIn(_anna, MAIL, SignInAccount.of(ACCOUNT), null));
 		_authorization.setLifetime(3600);
-		complete(_signIns.startOAuthSignIn(_anna, MAIL, OTHER_ACCOUNT, null));
+		complete(_signIns.startOAuthSignIn(_anna, MAIL, SignInAccount.of(OTHER_ACCOUNT), null));
 		// Half of the lifetime of one second is the margin: the token is due after half a second.
 		Thread.sleep(700);
 

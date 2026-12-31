@@ -23,6 +23,7 @@ import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.service.signin.PersonalService;
 import com.top_logic.service.signin.ServiceSignInService;
 import com.top_logic.service.signin.SignInMethod;
+import com.top_logic.service.signin.SignInTarget;
 import com.top_logic.util.Resources;
 
 /**
@@ -37,13 +38,13 @@ import com.top_logic.util.Resources;
  * </p>
  *
  * <p>
- * The token never passes here: whoever stores the sign-in ends the request with the response
+ * A token or a password never passes here: whoever stores the sign-in ends the request with the response
  * {@link UserInteractionRequest#SIGNED_IN}. Every sentence of this class is a tool result for the
- * model, so none of them holds a token.
+ * model, so none of them holds one.
  * </p>
  *
- * @see ServiceSignInService#signInWithToken(Person, String, String, String)
- * @see ServiceSignInService#startOAuthSignIn(Person, String, String, java.util.function.Consumer)
+ * @see ServiceSignInService#signInWithSecret(Person, String, SignInAccount, String)
+ * @see ServiceSignInService#startOAuthSignIn(Person, String, SignInAccount, java.util.function.Consumer)
  */
 public final class ServiceSignInPrompt {
 
@@ -60,17 +61,29 @@ public final class ServiceSignInPrompt {
 	}
 
 	/**
+	 * Asks the person to sign in at the given service, with whichever account.
+	 *
+	 * @see #signIn(Person, PersonalService, String, ToolExecutionContext)
+	 */
+	public String signIn(Person person, PersonalService service, ToolExecutionContext context) {
+		return signIn(person, service, null, context);
+	}
+
+	/**
 	 * Asks the person to sign in at the given service and waits until the person signed in or the
 	 * wait ended.
 	 *
 	 * @param person
 	 *        The person of the run, <code>null</code> if the run acts for nobody.
+	 * @param account
+	 *        The account the call needs at a service that takes several, <code>null</code> if any will
+	 *        do.
 	 * @return <code>null</code> once the person is signed in; otherwise the sentence the call fails
 	 *         with, naming the reason.
 	 * @throws CancellationException
 	 *         If the run was stopped while it waited.
 	 */
-	public String signIn(Person person, PersonalService service, ToolExecutionContext context) {
+	public String signIn(Person person, PersonalService service, String account, ToolExecutionContext context) {
 		ResKey label = service.label();
 		if (person == null) {
 			return "Error: this run acts for no person, so it cannot use " + quoted(label)
@@ -89,9 +102,8 @@ public final class ServiceSignInPrompt {
 				+ "this service.";
 		}
 		ResKey agent = agentLabel(context);
-		String method = signInMethod == SignInMethod.OAUTH ? SignInRequest.METHOD_OAUTH : SignInRequest.METHOD_TOKEN;
-		SignInRequest card = new SignInRequest(service.name(), label, ServiceSignInService.getHint(service), method, agent,
-			service.multipleAccounts());
+		SignInRequest card = new SignInRequest(service.name(), label, ServiceSignInService.getHint(service),
+			cardMethod(signInMethod), agent, service.multipleAccounts(), service.sharedAccounts(), account);
 		String header = text(I18NConstants.SIGN_IN_HEADER);
 		String question = text(I18NConstants.SIGN_IN_QUESTION__AGENT_SERVICE.fill(agent, label));
 		UserInteractionRequest request = store.createSignInRequest(card, question, header);
@@ -109,10 +121,13 @@ public final class ServiceSignInPrompt {
 					// The window stored the sign-in in a commit of its own, which the run would read
 					// only from its next turn on.
 					context.catchUpWithCommits();
-					if (ServiceSignInService.getInstance().isSignedIn(person, service)) {
+					ServiceSignInService signIns = ServiceSignInService.getInstance();
+					if (signIns.isSignedIn(person, service)) {
 						InteractionRecorder.resolve(interactionId, InteractionState.RESOLVED,
 							UserInteractionRequest.SIGNED_IN);
-						return null;
+						return account == null || signIns.isUsable(person, SignInTarget.of(service, account)) ? null
+							: "Error: the user signed in at " + quoted(label) + ", but with another account than \""
+								+ account + "\". List the accounts and use one of them.";
 					}
 				}
 				InteractionRecorder.resolve(interactionId, InteractionState.CANCELLED, null);
@@ -152,6 +167,14 @@ public final class ServiceSignInPrompt {
 		return context instanceof ToolContext toolContext && toolContext.executionHandle().isStopRequested()
 			? InteractionAnswer.cancelled()
 			: answer;
+	}
+
+	private static String cardMethod(SignInMethod method) {
+		return switch (method) {
+			case TOKEN -> SignInRequest.METHOD_TOKEN;
+			case PASSWORD -> SignInRequest.METHOD_PASSWORD;
+			case OAUTH -> SignInRequest.METHOD_OAUTH;
+		};
 	}
 
 	private static String cancelledByUser(ResKey label) {

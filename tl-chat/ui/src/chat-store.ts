@@ -135,6 +135,7 @@ import {
   type Rating,
   type RunSnapshot,
   type SessionSummary,
+  type SignInAccount,
   type SubagentActivity,
   type SubagentBudget,
   type SubagentLive,
@@ -638,9 +639,9 @@ export interface ChatActions {
    */
   respond(answer: InteractionAnswer): Promise<void>
   /** See `signIn` in `api.ts`. */
-  signIn(requestId: string, token: string, account?: string): Promise<SignInOutcome>
+  signIn(requestId: string, secret: string, account?: SignInAccount): Promise<SignInOutcome>
   /** See `startSignIn` in `api.ts`. The store keeps the address nowhere. */
-  startSignIn(requestId: string, account?: string): Promise<SignInStart>
+  startSignIn(requestId: string, account?: SignInAccount): Promise<SignInStart>
   /** See `answerElicitation` in `api.ts`. The store keeps the values nowhere. */
   answerElicitation(
     requestId: string,
@@ -2859,13 +2860,13 @@ export class ChatStore {
 
       respond: (answer: InteractionAnswer) => this.answer(answer),
 
-      signIn: async (requestId: string, token: string, account?: string) => {
-        const outcome = await signIn(this.command, requestId, token, account)
+      signIn: async (requestId: string, secret: string, account?: SignInAccount) => {
+        const outcome = await signIn(this.command, requestId, secret, account)
         if (outcome === 'gone') void this.resync()
         return outcome
       },
 
-      startSignIn: async (requestId: string, account?: string) => {
+      startSignIn: async (requestId: string, account?: SignInAccount) => {
         const start = await startSignIn(this.command, requestId, account)
         if (start.kind === 'gone') void this.resync()
         return start

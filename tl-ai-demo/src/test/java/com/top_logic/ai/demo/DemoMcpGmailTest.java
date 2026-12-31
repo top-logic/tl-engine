@@ -29,6 +29,7 @@ import com.sun.net.httpserver.HttpServer;
 
 import com.top_logic.ai.core.mcp.McpServerRegistry;
 import com.top_logic.service.signin.ServiceSignInService;
+import com.top_logic.service.signin.SignInAccount;
 import com.top_logic.service.signin.SignInMethod;
 import com.top_logic.basic.FileManager;
 import com.top_logic.basic.config.SimpleInstantiationContext;
@@ -119,7 +120,7 @@ public class DemoMcpGmailTest extends SecDemoPersonaTest {
 		assertEquals(SignInMethod.OAUTH, ServiceSignInService.getSignInMethod(_registry.getService(SERVER)));
 
 		Person person = Person.byName(PERSON);
-		URI page = ServiceSignInService.getInstance().startOAuthSignIn(person, SERVER, null, outcome -> {
+		URI page = ServiceSignInService.getInstance().startOAuthSignIn(person, SERVER, SignInAccount.NONE, outcome -> {
 			// The test does not return from the page.
 		});
 

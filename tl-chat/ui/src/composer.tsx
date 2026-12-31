@@ -51,6 +51,7 @@ import type {
   SubagentBudget,
   SubagentLive,
   TraceMode,
+  SignInAccount,
 } from './types'
 import { randomId } from './ids'
 
@@ -347,9 +348,9 @@ export const Composer = React.memo(
   /** Answers an approval or a question of the cards above the field. */
   onRespond: (answer: InteractionAnswer) => Promise<void>
   /** Signs in for a sign-in card above the field with the token the user entered. */
-  onSignIn: (requestId: string, token: string, account?: string) => Promise<SignInOutcome>
+  onSignIn: (requestId: string, secret: string, account?: SignInAccount) => Promise<SignInOutcome>
   /** Starts the sign-in at the page of the service for a sign-in card above the field. */
-  onStartSignIn: (requestId: string, account?: string) => Promise<SignInStart>
+  onStartSignIn: (requestId: string, account?: SignInAccount) => Promise<SignInStart>
   /** Answers a question of a service in a card above the field. */
   onAnswerElicitation: (
     requestId: string,

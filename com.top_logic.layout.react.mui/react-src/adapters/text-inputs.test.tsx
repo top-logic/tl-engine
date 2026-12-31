@@ -673,6 +673,17 @@ describe('a password field as MUI TextField', () => {
     expect(screen.queryByRole('button')).toBeNull();
   });
 
+  it('never holds the password in the markup, whether the server sends it or the user types it', async () => {
+    mountAdapter(TLPasswordInput, { value: 'geheim' });
+    expect(inputById().value).toBe('geheim');
+    expect(document.body.innerHTML).not.toContain('geheim');
+
+    fireEvent.change(inputById(), { target: { value: 'neu-123' } });
+    await settle();
+    expect(inputById().value).toBe('neu-123');
+    expect(document.body.innerHTML).not.toContain('neu-123');
+  });
+
   it('sends the typed password after the debounce', async () => {
     fakeDebounceTimers();
     const sent = mountAdapter(TLPasswordInput, { value: '' });

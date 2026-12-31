@@ -116,6 +116,14 @@ public final class DocumentPages {
 	/** The name of a file whose document has no usable name. */
 	private static final String UNNAMED = "document";
 
+	/**
+	 * The Content-Security-Policy of a page that is opened as a file. An agent wrote the page from texts
+	 * of other people, so it loads nothing from any server and runs no script: either could carry its
+	 * content out as soon as the file is opened.
+	 */
+	static final String FILE_POLICY = "default-src 'none'; img-src data:; style-src 'unsafe-inline'; "
+		+ "font-src data:; media-src data:; base-uri 'none'; form-action 'none'";
+
 	private DocumentPages() {
 		// Static utility.
 	}
@@ -131,6 +139,40 @@ public final class DocumentPages {
 	public static String page(String title, String body) {
 		return "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>" + Entities.escape(title)
 			+ "</title><style>" + DOCUMENT_STYLE + "</style></head><body>" + body + "</body></html>";
+	}
+
+	/**
+	 * The given page without what a browser follows although nobody clicked and a
+	 * Content-Security-Policy does not refuse: a forward to another page and the links that prepare or
+	 * load a resource.
+	 *
+	 * @param html
+	 *        A complete HTML page.
+	 */
+	static String passive(String html) {
+		return passiveDocument(html).outerHtml();
+	}
+
+	/**
+	 * The given page for a file that is opened outside of this application: {@link #passive(String)}, and
+	 * with the {@link #FILE_POLICY}.
+	 *
+	 * @param html
+	 *        A complete HTML page.
+	 */
+	static String standalone(String html) {
+		Document document = passiveDocument(html);
+		document.head().prependElement("meta")
+			.attr("http-equiv", "Content-Security-Policy")
+			.attr("content", FILE_POLICY);
+		return document.outerHtml();
+	}
+
+	private static Document passiveDocument(String html) {
+		Document document = Jsoup.parse(html);
+		document.select("link, base, meta[http-equiv~=(?i)refresh]").remove();
+		document.outputSettings().prettyPrint(false);
+		return document;
 	}
 
 	/**

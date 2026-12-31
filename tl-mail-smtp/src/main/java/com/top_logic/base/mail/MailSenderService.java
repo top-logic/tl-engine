@@ -23,18 +23,15 @@ import javax.naming.directory.Attributes;
 import javax.naming.directory.DirContext;
 import javax.naming.directory.InitialDirContext;
 
+import jakarta.activation.DataSource;
 import jakarta.mail.Address;
-import jakarta.mail.BodyPart;
 import jakarta.mail.Message;
 import jakarta.mail.MessagingException;
-import jakarta.mail.Multipart;
 import jakarta.mail.SendFailedException;
 import jakarta.mail.Session;
 import jakarta.mail.Transport;
 import jakarta.mail.internet.InternetAddress;
-import jakarta.mail.internet.MimeBodyPart;
 import jakarta.mail.internet.MimeMessage;
-import jakarta.mail.internet.MimeMultipart;
 
 import org.apache.commons.pool.ObjectPool;
 import org.apache.commons.pool.PoolableObjectFactory;
@@ -505,64 +502,19 @@ public final class MailSenderService extends ConfiguredManagedClass<MailSenderSe
         } 
         else {
             try {
-                Address[] theArray = null;
-                Address[] theRecv = null;                
-                Address[] theCcRecv = null;
-                Address[] theBccRecv = null;
-                
-                // set sender of the mail
-                theMessage.setFrom(theSender);
-
-                // add primary receivers to mail (mandatory)
                 List<Address> theToList = aMail.getReceiverList();
 				List<Address> theCcList = aMail.getCcReceiverList();
 				List<Address> theBccList = aMail.getBccReceiverList();
-                
+
 				if (hasNoRecipients(aMail)) {
                     return SendMailResult.createErrorResult(aMail, I18NConstants.ERROR_NO_RECEIVER);
                 }
-                
-                theArray = new Address[theToList.size()];
-                theRecv = theToList.toArray(theArray);
-                theMessage.addRecipients(Message.RecipientType.TO, theRecv);
 
-                // add "cc" receivers to mail (optional)
-                theArray = new Address[theCcList.size()];
-                theCcRecv = theCcList.toArray(theArray);
-                theMessage.addRecipients(Message.RecipientType.CC, theCcRecv);
-                
-                // add "bcc" receivers to mail (optional)
-                theArray = new Address[theBccList.size()];
-                theBccRecv = theBccList.toArray(theArray);
-                theMessage.addRecipients(Message.RecipientType.BCC, theBccRecv);
-                
-                // add "replyTo" receivers to mail (optional)
-                List<Address> theReplyToList = aMail.getReplyToReceiverList();
-                theArray = new Address[theReplyToList.size()];
-                theRecv = theReplyToList.toArray(theArray);
-                theMessage.setReplyTo(theRecv);
-                
-                // set subject and data of mail
-				theMessage.setSubject(theTitle, "UTF-8");
-                theMessage.setSentDate(theSendDate);
+				@SuppressWarnings("unchecked")
+				List<DataSource> attachments = aMail.getAttachments();
+				new MailMessage(theSender, theToList, theCcList, theBccList, aMail.getReplyToReceiverList(), theTitle,
+					theSendDate, theContent, theType, attachments).writeTo(theMessage);
 
-                if (MailHelper.CONTENT_TYPE_TEXT.equals(theType)) {
-                	theType = MailHelper.CONTENT_TYPE_TEXT_UTF8;  // Avoid problems with encoding here.
-                }
-
-				if (aMail.getAttachments().size() == 0) { // mail without attachments.
-                    theMessage.setContent(theContent, theType);
-                } 
-                else {            // mail with one or more attachments
-                    BodyPart theTextBodyPart = new MimeBodyPart();
-                    theTextBodyPart.setContent(theContent, theType);
-                    
-                    Multipart theMultipart = new MimeMultipart();
-                    theMultipart.addBodyPart(theTextBodyPart);
-                    aMail.addAttachments(theMultipart);
-                    theMessage.setContent(theMultipart);
-                }
-            
                 List<Address>  theInvalid = new ArrayList<>();
                 
                 if (isDebug) {

@@ -26,7 +26,7 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey1 ERROR_DUPLICATE_SERVICE__NAME;
 
 	/**
-	 * Error when a service is used for a person who is not signed in there.
+	 * Error when a service is used for a person without a sign-in there that can be read.
 	 *
 	 * @en You are not signed in at the service "{0}".
 	 * @de Beim Dienst "{0}" besteht keine Anmeldung.
@@ -34,8 +34,7 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey1 ERROR_SIGN_IN_MISSING__SERVICE;
 
 	/**
-	 * Error when a service rejects the stored sign-in of the person, or the stored sign-in cannot
-	 * be read.
+	 * Error when a service rejects the stored sign-in of the person.
 	 *
 	 * @en The service "{0}" did not accept your sign-in. Sign in again.
 	 * @de Der Dienst "{0}" hat die Anmeldung nicht angenommen. Eine neue Anmeldung ist nötig.
@@ -67,6 +66,15 @@ public class I18NConstants extends I18NConstantsBase {
 	 * @de {0}, Anmeldung mit Token
 	 */
 	public static ResKey1 CONNECTION_KIND_TOKEN__KIND;
+
+	/**
+	 * How the list of connected applications names the sign-in of a person with a password. The value
+	 * is the kind of the service, e.g. "Mailbox".
+	 *
+	 * @en {0}, sign-in with password
+	 * @de {0}, Anmeldung mit Passwort
+	 */
+	public static ResKey1 CONNECTION_KIND_PASSWORD__KIND;
 
 	/**
 	 * How the list of connected applications names the sign-in of a person with OAuth. The value
@@ -105,6 +113,34 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey1 ERROR_ACCOUNT_TOO_LONG__MAX;
 
 	/**
+	 * Error when a person names a shared account at a service at which a person only uses the own
+	 * accounts.
+	 *
+	 * @en At {0}, only your own account can be used, no shared one.
+	 * @de Bei {0} lässt sich nur das eigene Konto verwenden, kein gemeinsames.
+	 */
+	public static ResKey1 ERROR_NO_SHARED_ACCOUNT__SERVICE;
+
+	/**
+	 * Error when the password a person entered to sign in at a service is refused by the service.
+	 *
+	 * @en {0} did not accept the sign-in. Check the account and enter the password again.
+	 * @de {0} hat die Anmeldung nicht angenommen. Konto prüfen und das Passwort erneut eingeben.
+	 */
+	public static ResKey1 ERROR_PASSWORD_REJECTED__SERVICE;
+
+	/**
+	 * Error when the password a person entered to sign in at a service cannot be checked, because the
+	 * service gave no answer.
+	 *
+	 * @en {0} did not answer, so the password could not be checked. Nothing was stored. Try again
+	 *     later.
+	 * @de {0} hat nicht geantwortet, daher ließ sich das Passwort nicht prüfen. Es wurde nichts
+	 *     gespeichert. Später erneut versuchen.
+	 */
+	public static ResKey1 ERROR_PASSWORD_NOT_CHECKED__SERVICE;
+
+	/**
 	 * Error when the token a person entered to sign in at a service is refused by the service.
 	 *
 	 * @en {0} did not accept the token. Check the token and enter it again.
@@ -124,13 +160,14 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey1 ERROR_TOKEN_NOT_CHECKED__SERVICE;
 
 	/**
-	 * Error when a person signs in with a token at an unknown service, or at one whose sign-in
-	 * takes no token.
+	 * Error when a person signs in with a token or a password at an unknown service, or at one whose
+	 * sign-in takes neither.
 	 *
-	 * @en There is no service "{0}" to sign in to with a token.
-	 * @de Es gibt keinen Dienst "{0}", bei dem man sich mit einem Token anmelden kann.
+	 * @en There is no service "{0}" to sign in to with a token or a password.
+	 * @de Es gibt keinen Dienst "{0}", bei dem man sich mit einem Token oder einem Passwort anmelden
+	 *     kann.
 	 */
-	public static ResKey1 ERROR_NO_TOKEN_SIGN_IN__SERVICE;
+	public static ResKey1 ERROR_NO_SECRET_SIGN_IN__SERVICE;
 
 	/**
 	 * @en There is no service "{0}" to sign in to with OAuth.
@@ -177,12 +214,13 @@ public class I18NConstants extends I18NConstantsBase {
 	 * Error when the stored credentials of a sign-in do not decrypt with the key and the person,
 	 * service and account of the sign-in.
 	 *
-	 * @en The stored sign-in of "{1}" at the service "{0}" cannot be decrypted: it was modified,
-	 *     encrypted with another key or copied from another sign-in. Remove the sign-in and sign in
-	 *     again.
+	 * @en The stored sign-in of "{1}" at the service "{0}" cannot be decrypted: the key or the address
+	 *     of the service differs from that of the sign-in, or it was modified. It stays stored and
+	 *     works again once the former key and address are back. A new sign-in replaces it.
 	 * @de Die gespeicherte Anmeldung von "{1}" beim Dienst "{0}" kann nicht entschlüsselt werden:
-	 *     Sie wurde verändert, mit einem anderen Schlüssel verschlüsselt oder von einer anderen
-	 *     Anmeldung kopiert. Die Anmeldung entfernen und neu anmelden.
+	 *     Der Schlüssel oder die Adresse des Dienstes ist ein anderer als bei der Anmeldung, oder
+	 *     sie wurde verändert. Sie bleibt gespeichert und gilt wieder, wenn Schlüssel und Adresse
+	 *     die früheren sind. Eine neue Anmeldung ersetzt sie.
 	 */
 	public static ResKey2 ERROR_SIGN_IN_NOT_AUTHENTIC__SERVICE_PERSON;
 
@@ -298,6 +336,13 @@ public class I18NConstants extends I18NConstantsBase {
 	 *     dieser Befehl läuft ohne eines.
 	 */
 	public static ResKey1 ERROR_OAUTH_NEEDS_BROWSER__SERVICE;
+
+	/**
+	 * @en All {1} connections to {0} and other services are in use. Try again in a moment.
+	 * @de Alle {1} Verbindungen zu {0} und anderen Diensten sind in Gebrauch. Versuchen Sie es gleich
+	 *     noch einmal.
+	 */
+	public static ResKey2 ERROR_CONNECTIONS_EXHAUSTED__SERVICE_MAX;
 
 	static {
 		initConstants(I18NConstants.class);

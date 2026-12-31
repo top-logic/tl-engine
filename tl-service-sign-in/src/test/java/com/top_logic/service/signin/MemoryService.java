@@ -31,7 +31,13 @@ class MemoryService implements PersonalService {
 
 	private String _address;
 
-	/** The access tokens the service accepts. */
+	/** Whether a person can use an account other than the one to sign in with. */
+	boolean _sharedAccounts;
+
+	/** The accounts the persons signed in with, one per {@link #_checked check}. */
+	final List<String> _users = new ArrayList<>();
+
+	/** The tokens and passwords the service accepts. */
 	final Set<String> _accepted = new HashSet<>();
 
 	/** Whether the service gives no answer. */
@@ -66,6 +72,11 @@ class MemoryService implements PersonalService {
 		return "<sign-in xmlns:config='http://www.top-logic.com/ns/config/6.0' config:interface='"
 			+ TokenSignIn.Config.class.getName() + "'"
 			+ (label == null ? "/>" : "><label><en>" + label + "</en><de>" + label + "</de></label></sign-in>");
+	}
+
+	/** The XML of a sign-in with a password and the given label. */
+	static String passwordSignIn(String label) {
+		return tokenSignIn(label).replace(TokenSignIn.Config.class.getName(), PasswordSignIn.Config.class.getName());
 	}
 
 	/** The XML of a sign-in with OAuth at the given authorization server. */
@@ -106,12 +117,18 @@ class MemoryService implements PersonalService {
 	}
 
 	@Override
+	public boolean sharedAccounts() {
+		return _sharedAccounts;
+	}
+
+	@Override
 	public SignInCheck check(Person person, String account, SignInCredentials credentials) {
 		_checked.add(account);
+		_users.add(credentials.user());
 		if (_unavailable) {
 			return SignInCheck.FAILED;
 		}
-		return _accepted.contains(credentials.accessToken()) ? SignInCheck.ACCEPTED : SignInCheck.REJECTED;
+		return _accepted.contains(credentials.secret()) ? SignInCheck.ACCEPTED : SignInCheck.REJECTED;
 	}
 
 	@Override

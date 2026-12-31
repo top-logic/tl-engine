@@ -165,10 +165,11 @@
 		<!--
 			What a person enters in the dialog "Sign in to service" of the connected applications
 			(tl-service-sign-in/sign-in.view.xml): the service, the account for a service that takes
-			several, and the token for a service whose sign-in takes one. Only created transient, as the
-			model of the form of that dialog, and never stored. The token reaches the service only through
-			com.top_logic.service.signin.ServiceSignInWithCredentialsAction, which removes it from the
-			object after the attempt. A service with OAuth takes no token: its sign-in opens the page of the
+			several, a shared account for a service that has them, and the token or the password for a
+			service whose sign-in takes one. Only created transient, as the model of the form of that
+			dialog, and never stored. The token and the password reach the service only through
+			com.top_logic.service.signin.ServiceSignInWithCredentialsAction, which removes them from the
+			object after the attempt. A service with OAuth takes neither: its sign-in opens the page of the
 			service (com.top_logic.service.signin.ServiceSignInWithOAuthAction).
 		-->
 		<class name="SignInEntry">
@@ -219,6 +220,21 @@
 						</dynamic-visibility>
 					</annotations>
 				</property>
+				<!-- Only for a service whose sign-in takes the password of the account, and then mandatory. -->
+				<property name="password"
+					type="tl.core:String"
+				>
+					<annotations>
+						<dynamic-visibility>
+							<mode-selector class="com.top_logic.model.search.providers.ModeSelectorByExpression"
+								function="e -> if(serviceSignInTakesPassword($e.get(`tl.service.signin:SignInEntry#service`)), 'mandatory', 'hidden')"
+							/>
+						</dynamic-visibility>
+						<input-control>
+							<impl class="com.top_logic.service.signin.SecretInputControlProvider"/>
+						</input-control>
+					</annotations>
+				</property>
 				<!--
 					Only for a service whose sign-in takes a token, and then mandatory. Hidden while no service
 					is chosen.
@@ -235,6 +251,21 @@
 						<input-control>
 							<impl class="com.top_logic.service.signin.SecretInputControlProvider"/>
 						</input-control>
+					</annotations>
+				</property>
+				<!--
+					Only for a service at which a person can use an account other than the one the person signs in
+					with, e.g. the mailbox of a team.
+				-->
+				<property name="sharedAccount"
+					type="tl.core:String"
+				>
+					<annotations>
+						<dynamic-visibility>
+							<mode-selector class="com.top_logic.model.search.providers.ModeSelectorByExpression"
+								function="e -> if(serviceSignInTakesSharedAccount($e.get(`tl.service.signin:SignInEntry#service`)), 'default', 'hidden')"
+							/>
+						</dynamic-visibility>
 					</annotations>
 				</property>
 			</attributes>

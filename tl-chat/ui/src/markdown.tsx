@@ -20,6 +20,7 @@ import DOMPurify from 'dompurify'
 import { Marked, marked } from 'marked'
 import { archivedPageHref, screenshotHref } from './api'
 import { excerptFields, kindIcon, sourceDetail, sourceHref, sourceOrigin } from './citations'
+import { loadNothing, NO_LOADING } from './foreign-content'
 import { highlight, languageLabel } from './highlight'
 import { ImagePreview, previewHook, previewOf, previewTarget, type PreviewImage } from './image-preview'
 import type { bundle } from './i18n'
@@ -156,9 +157,10 @@ export function applicationHref(contextPath: string, target: string): string | n
  * front of it, so the markup `marked` produces from it is attacker-controlled. `DOMPurify` drops
  * everything a browser could act on - scripts, event handlers, `javascript:` targets - and is the
  * only thing standing between that text and the page: every route into the answer's container
- * below goes through here, with its default configuration. The places this file writes for the copy
+ * below goes through here. Nothing that is left makes the browser ask another server by itself: a
+ * picture of another server becomes a link (`loadNothing`). The places this file writes for the copy
  * button of a code block and for the marker of a citation are empty `span`s with `data-` attributes,
- * which that configuration keeps; the buttons are parts that `Markdown` renders into them.
+ * which the filter keeps; the buttons are parts that `Markdown` renders into them.
  *
  * Every picture that survives the filter becomes a thumbnail opening in full size (`previewHook`),
  * marked after the filter so that nothing the hook adds can be smuggled in by the text.
@@ -181,10 +183,14 @@ export function renderMarkdown(text: string, labels: Labels, citations?: Citatio
   citationIds = new Map((citations ?? []).map((item) => [item.index, item.id]))
   const raw = marked.parse(text || '') as string
   const thumbnail = previewHook(labels)
+  const served = new Set<string>()
   const preview = (node: Element) => {
     if (node.nodeName === 'IMG') {
       const src = screenshotHref(dataUrl, node.getAttribute('src') ?? '')
-      if (src) node.setAttribute('src', src)
+      if (src) {
+        node.setAttribute('src', src)
+        served.add(src)
+      }
     } else if (node.nodeName === 'A') {
       const target = node.getAttribute('href') ?? ''
       const href = screenshotHref(dataUrl, target) ?? archivedPageHref(dataUrl, target) ?? applicationHref(getContextPath(), target)
@@ -194,10 +200,11 @@ export function renderMarkdown(text: string, labels: Labels, citations?: Citatio
     const tooltip = node.getAttribute('title')
     if (tooltip) node.setAttribute('title', visibleString(tooltip))
     thumbnail(node)
+    loadNothing(node, (src) => served.has(src))
   }
   DOMPurify.addHook('afterSanitizeAttributes', preview)
   try {
-    return withVisibleText(DOMPurify.sanitize(raw))
+    return withVisibleText(DOMPurify.sanitize(raw, NO_LOADING))
   } finally {
     DOMPurify.removeHook('afterSanitizeAttributes', preview)
   }

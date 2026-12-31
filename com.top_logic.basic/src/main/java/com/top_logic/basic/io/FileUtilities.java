@@ -1693,4 +1693,28 @@ public abstract class FileUtilities extends StreamUtilities {
 		return false;
 	}
 
+	/**
+	 * The given name of a file that comes from outside, reduced to a single one that can be shown and
+	 * kept: without a folder and without characters that have no visible form.
+	 *
+	 * @param name
+	 *        The name, may be <code>null</code>.
+	 * @param defaultName
+	 *        The result if nothing is left.
+	 * @return The last part of the name, if it is a path with slashes or backslashes, with a blank in
+	 *         place of each control character, for example a line break.
+	 */
+	public static String singleName(String name, String defaultName) {
+		if (name == null) {
+			return defaultName;
+		}
+		StringBuilder result = new StringBuilder();
+		for (int n = Math.max(name.lastIndexOf('/'), name.lastIndexOf('\\')) + 1; n < name.length(); n++) {
+			char ch = name.charAt(n);
+			result.append(Character.isISOControl(ch) ? ' ' : ch);
+		}
+		String last = result.toString().strip();
+		return last.isEmpty() || last.equals(".") || last.equals("..") ? defaultName : last;
+	}
+
 }

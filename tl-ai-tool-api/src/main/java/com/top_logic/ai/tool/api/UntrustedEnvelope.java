@@ -186,6 +186,17 @@ public final class UntrustedEnvelope {
 		"issues of an issue tracker, written by other people");
 
 	/**
+	 * The envelope for what a mailbox holds: subjects, names, texts and attachments of mails, which
+	 * anybody can send to the user, and the names of its folders.
+	 *
+	 * <p>
+	 * Applied by the module {@code tl-ai-mail}.
+	 * </p>
+	 */
+	public static final UntrustedEnvelope MAILS = new UntrustedEnvelope("untrusted_mails",
+		"mails of a mailbox, written by other people");
+
+	/**
 	 * Every kind, in the order the {@link #standingRule() standing rule} names them.
 	 *
 	 * <p>
@@ -197,7 +208,7 @@ public final class UntrustedEnvelope {
 	 */
 	private static final List<UntrustedEnvelope> KINDS =
 		List.of(PAGE_CONTENT, DOCUMENT_CONTENT, SEARCH_RESULTS, MODEL_DATA, MCP_TOOL_RESULT,
-			SUBAGENT_REPORT, A2A_RESULT, ISSUES);
+			SUBAGENT_REPORT, A2A_RESULT, ISSUES, MAILS);
 
 	/**
 	 * Matches an opening or closing envelope tag of <em>any</em> kind, which is what may not appear

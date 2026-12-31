@@ -56,6 +56,7 @@ A **tool group** is the unit you grant. Every tool declares which group it is in
 | `introspection` | `listTools`: which tools and skills *this agent* carries, and which of them the acting account may use. Not what the application has elsewhere - that is `agent.meta`. |
 | `workspace` | The user's own tasks and documents. |
 | `feedback` | Search the issue tracker of the application, file issues and comment on them (module `tl-ai-feedback`). The user confirms every issue and comment. |
+| `mail` | Search, read, write, sort and send the mails of the user, in the mailboxes at which the user signed in (module `tl-ai-mail`, and Gmail through its MCP server). Granted to all users by the module or the configuration that brings the mailboxes. The user confirms every mail `tl-ai-mail` sends. |
 | `egress` | Send data out of the application: web fetch and search, the browser, remote MCP servers. |
 | `script` | **Privileged.** Change data with one TL-Script (`changeData`). Alone it reaches only the dry run, which saves nothing: **making** the change requires `data.write` on top. |
 | `model.structure` | **Privileged.** Change the model, its annotations and layouts. |

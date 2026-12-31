@@ -359,6 +359,47 @@ describe('the read-only display of a password field', () => {
   });
 });
 
+describe('the markup of a password field', () => {
+  it('never holds the password, whether the server sends it or the user types it', async () => {
+    const input = mountField(PASSWORD, { value: 'geheim', clearable: true });
+    await settle();
+    expect(input.value).toBe('geheim');
+    expect(document.body.innerHTML).not.toContain('geheim');
+
+    act(() => input.focus());
+    type(input, 'neu-123');
+    await settle();
+    expect(input.value).toBe('neu-123');
+    expect(document.body.innerHTML).not.toContain('neu-123');
+
+    act(() => receivePatch({ mandatory: true }));
+    act(() => input.blur());
+    await settle();
+    expect(input.value).toBe('neu-123');
+    expect(document.body.innerHTML).not.toContain('neu-123');
+  });
+
+  it('is left without the password when the server takes it back', async () => {
+    const input = mountField(PASSWORD, { value: 'geheim' });
+    await settle();
+    act(() => receivePatch({ value: '' }));
+    await settle();
+    expect(input.value).toBe('');
+    expect(currentInput()).toBe(input);
+    expect(input.hasAttribute('value')).toBe(false);
+  });
+
+  it('never holds a password typed into a concealing field', async () => {
+    mountField(PASSWORD, { value: null, concealed: true, sendValueOnBlur: true });
+    act(() => currentInput().focus());
+    type(currentInput(), 'neu-123');
+    act(() => currentInput().blur());
+    await settle();
+    expect(currentInput().value).toBe('neu-123');
+    expect(document.body.innerHTML).not.toContain('neu-123');
+  });
+});
+
 describe('a concealed password', () => {
   const CONCEALED = { value: null, concealed: true, sendValueOnBlur: true };
 

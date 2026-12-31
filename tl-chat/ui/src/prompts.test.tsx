@@ -7,7 +7,7 @@ import { approvalOutcomeText, PromptStack } from './prompts'
 import { bundle, type Language } from './i18n'
 import type { InteractionAnswer, SignInOutcome, SignInStart } from './api'
 import type { ChatAction } from './reducer'
-import type { ApprovalRequest, InteractionRequest } from './types'
+import type { ApprovalRequest, InteractionRequest, SignInAccount } from './types'
 import { eventually } from '../test/eventually'
 
 /** An approval request as the store builds one, with whatever the test is about overwritten. */
@@ -699,6 +699,8 @@ function signInRequest(over: Partial<InteractionRequest> = {}): InteractionReque
       hint: 'Create a token under Settings > Applications.',
       agent: 'Recherche',
       multipleAccounts: false,
+      sharedAccounts: false,
+      account: '',
     },
     ...over,
   }
@@ -718,7 +720,7 @@ describe('the sign-in card', () => {
     start: () => Promise<SignInStart> = async () => ({ kind: 'gone' }),
   ) {
     const answers: InteractionAnswer[] = []
-    const signIns: { requestId: string; token: string; account?: string }[] = []
+    const signIns: { requestId: string; token: string; account?: SignInAccount }[] = []
     const starts: string[] = []
     const actions: ChatAction[] = []
     const container = document.createElement('div')
@@ -731,7 +733,7 @@ describe('the sign-in card', () => {
         onRespond: async (given: InteractionAnswer) => {
           answers.push(given)
         },
-        onSignIn: async (requestId: string, token: string, account?: string) => {
+        onSignIn: async (requestId: string, token: string, account?: SignInAccount) => {
           signIns.push(account === undefined ? { requestId, token } : { requestId, token, account })
           return outcomes.shift() ?? 'signed_in'
         },
@@ -827,7 +829,32 @@ describe('the sign-in card', () => {
       page.button('Anmelden', page.dialog()!).click()
 
       await eventually(() => expect(page.actions).toHaveLength(1))
-      expect(page.signIns).toEqual([{ requestId: 'interaction-7', token: TOKEN, account: 'anna@example.com' }])
+      expect(page.signIns).toEqual([{ requestId: 'interaction-7', token: TOKEN, account: { user: 'anna@example.com' } }])
+    } finally {
+      page.unmount()
+    }
+  })
+
+  it('signs in with account and password, as typed, and names the shared account', async () => {
+    const signIn = { ...signInRequest().signIn!, method: 'password', multipleAccounts: true, sharedAccounts: true }
+    const page = mount(signInRequest({ signIn: { ...signIn, account: 'anna@example.com' } }), ['rejected', 'signed_in'])
+    try {
+      await eventually(() => expect(page.container.querySelector('.prompt-card')).not.toBeNull())
+      page.button('Anmelden').click()
+      await eventually(() => expect(page.field()).not.toBeNull())
+      expect(page.account()!.value).toBe('anna@example.com')
+      expect(page.dialog()!.textContent).toContain('Passwort')
+      await enter(page.field()!, ' geheim ')
+      const shared = [...page.container.querySelectorAll<HTMLInputElement>('dialog input[type=text]')][1]
+      await enter(shared, 'team@example.com')
+      expect(page.container.innerHTML).not.toContain('geheim')
+      page.button('Anmelden', page.dialog()!).click()
+
+      await eventually(() => expect(page.dialog()!.textContent).toContain('Konto und Passwort prüfen'))
+      page.button('Anmelden', page.dialog()!).click()
+      await eventually(() => expect(page.actions).toHaveLength(1))
+      const sent = { requestId: 'interaction-7', token: ' geheim ', account: { user: 'anna@example.com', shared: 'team@example.com' } }
+      expect(page.signIns).toEqual([sent, sent])
     } finally {
       page.unmount()
     }
@@ -997,7 +1024,7 @@ describe('the sign-in card for a sign-in at the page of the service', () => {
       header: 'Anmeldung',
       timestamp: 0,
       interactionType: 'sign_in',
-      signIn: { service: 'gitea', label: 'Gitea', method: 'oauth', hint, agent: 'Recherche', multipleAccounts },
+      signIn: { service: 'gitea', label: 'Gitea', method: 'oauth', hint, agent: 'Recherche', multipleAccounts, sharedAccounts: false, account: '' },
     }
   }
 
@@ -1012,7 +1039,7 @@ describe('the sign-in card for a sign-in at the page of the service', () => {
 
   function mount(start: () => Promise<SignInStart>, hint = '', multipleAccounts = false) {
     const starts: string[] = []
-    const accounts: (string | undefined)[] = []
+    const accounts: (SignInAccount | undefined)[] = []
     const actions: ChatAction[] = []
     const answers: InteractionAnswer[] = []
     const container = document.createElement('div')
@@ -1027,7 +1054,7 @@ describe('the sign-in card for a sign-in at the page of the service', () => {
         },
         onSignIn: async () => 'signed_in' as const,
         onAnswerElicitation: async () => ({ kind: 'gone' }) as const,
-        onStartSignIn: (requestId: string, account?: string) => {
+        onStartSignIn: (requestId: string, account?: SignInAccount) => {
           starts.push(requestId)
           accounts.push(account)
           return start()
@@ -1121,7 +1148,7 @@ describe('the sign-in card for a sign-in at the page of the service', () => {
 
       expect(open).toHaveBeenCalledTimes(1)
       await eventually(() => expect(opened.location.href).toBe(PAGE))
-      expect(page.accounts).toEqual(['anna@example.com'])
+      expect(page.accounts).toEqual([{ user: 'anna@example.com' }])
       await eventually(() => expect(page.container.querySelector('dialog')).toBeNull())
     } finally {
       page.unmount()

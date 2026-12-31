@@ -321,6 +321,16 @@
 							<de>Im Issue-Tracker der Anwendung suchen, dort Issues anlegen und kommentieren, mit ausgewählten Dateien und dem Protokoll des Chats. Der handelnde Benutzer bestätigt jedes Issue und jeden Kommentar.</de>
 						</description>
 					</group>
+					<group name="mail">
+						<label>
+							<en>Use the mailbox</en>
+							<de>Postfach nutzen</de>
+						</label>
+						<description>
+							<en>Read, write, sort and send mails in the mailboxes at which the acting user signed in. The acting user is asked before mails are changed or sent.</en>
+							<de>Mails in den Postfächern lesen, schreiben, einordnen und senden, bei denen sich der handelnde Benutzer angemeldet hat. Bevor Mails geändert oder gesendet werden, wird der handelnde Benutzer gefragt.</de>
+						</description>
+					</group>
 					<group name="egress">
 						<label>
 							<en>Send data out</en>

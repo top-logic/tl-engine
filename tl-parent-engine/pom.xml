@@ -71,6 +71,7 @@
 		<module>../com.top_logic.credential.azure</module>
 		<module>../com.top_logic.credential.oauth</module>
 		<module>../com.top_logic.credential.tls</module>
+		<module>../tl-service-sign-in</module>
 		<module>../com.top_logic.dob</module>
 		<module>../com.top_logic.doc</module>
 		<module>../com.top_logic.doc.app</module>
@@ -171,10 +172,10 @@
 
 		<!-- AI modules -->
 		<module>../tl-ai-tool-api</module>
-		<module>../tl-service-sign-in</module>
 		<module>../tl-ai-core</module>
 		<module>../tl-ai-browser</module>
 		<module>../tl-ai-feedback</module>
+		<module>../tl-ai-mail</module>
 		<module>../tl-ai-classic</module>
 		<module>../tl-ai-mcp-server</module>
 		<module>../tl-ai-a2a</module>

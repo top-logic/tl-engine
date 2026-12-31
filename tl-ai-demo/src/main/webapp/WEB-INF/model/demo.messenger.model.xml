@@ -61,6 +61,9 @@
 				<property name="details"
 					type="tl.core:Text"
 				/>
+				<property name="everyCall"
+					type="tl.core:Boolean"
+				/>
 				<property name="options"
 					type="tl.core:Text"
 				/>

@@ -202,7 +202,7 @@ public class TestMcpSignInSettings extends BasicTestCase {
 	/**
 	 * A token the server refuses, and a token the server does not answer for, are errors that name
 	 * the service. No log line and no error holds the token. That nothing is stored then is the
-	 * rule of {@link ServiceSignInService#signInWithToken(Person, String, String, String)}, which
+	 * rule of {@link ServiceSignInService#signInWithSecret(Person, String, SignInAccount, String)}, which
 	 * {@link TestMcpUserContext#testSignInWithTokenStoresOnlyAnAcceptedToken()} checks.
 	 */
 	public void testRefusedTokenIsAnErrorThatNamesTheService() throws Exception {
@@ -245,7 +245,7 @@ public class TestMcpSignInSettings extends BasicTestCase {
 	public void testUnknownServerIsRefused() throws Exception {
 		TopLogicException ex = signInFails(_anna, "no-such-server", _annaToken);
 
-		assertEquals(com.top_logic.service.signin.I18NConstants.ERROR_NO_TOKEN_SIGN_IN__SERVICE.fill("no-such-server"), ex.getErrorKey());
+		assertEquals(com.top_logic.service.signin.I18NConstants.ERROR_NO_SECRET_SIGN_IN__SERVICE.fill("no-such-server"), ex.getErrorKey());
 		synchronized (_requests) {
 			assertEquals(List.of(), _requests);
 		}

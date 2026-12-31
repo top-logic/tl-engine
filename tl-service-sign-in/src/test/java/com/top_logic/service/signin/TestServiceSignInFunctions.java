@@ -28,7 +28,8 @@ public class TestServiceSignInFunctions extends TestCase {
 		List<String> functions = SearchBuilder.getInstance().getMethodNames().stream()
 			.filter(name -> name.startsWith("serviceSignIn")).sorted().toList();
 		assertEquals(List.of("serviceSignInAvailable", "serviceSignInHint", "serviceSignInServices",
-			"serviceSignInTakesAccount", "serviceSignInTakesToken"), functions);
+			"serviceSignInTakesAccount", "serviceSignInTakesPassword", "serviceSignInTakesSharedAccount",
+			"serviceSignInTakesToken"), functions);
 	}
 
 	/** The suite of tests. */

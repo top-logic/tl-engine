@@ -1,5 +1,5 @@
 ---
-description: Read before letting an application use an external service with the account of each person (tl-service-sign-in) - contributing a service (PersonalService, ServiceSignInService.register / unregister, one or several accounts per person, the check of the credentials, SignInTarget), using the stored sign-in for a request (SignIn.credentials, requireCredentials, SignInRequiredException, KeyUnavailableException), the ways to sign in (TokenSignIn, OAuthSignIn; label, description, hint, issuer, client-id, scope, client-authentication, authorization-parameters), how the application finds its client (client metadata document /service-sign-in/client, dynamic client registration RFC 7591, configured client-id), the redirect URI /service-sign-in/callback to register at the service (%HOST% / tl_host behind a reverse proxy, the SameSite of the session cookie), the dialog "Sign in to service" under Connected applications, the administration view Service sign-ins, the encrypted storage (tl.service.signin:ServiceSignIn, ServiceSignInSecret, key-secret), and the limits.
+description: Read before letting an application use an external service with the account of each person (tl-service-sign-in) - contributing a service (PersonalService, ServiceSignInService.register / unregister, one or several accounts per person, a shared account, the check of the credentials, SignInTarget), using the stored sign-in for a request (SignIn.credentials, requireCredentials, SignInRequiredException, KeyUnavailableException), keeping an open connection per person (PersonalConnectionPool), the ways to sign in (TokenSignIn, PasswordSignIn, OAuthSignIn; label, description, hint, issuer, client-id, scope, client-authentication, authorization-parameters), how the application finds its client (client metadata document /service-sign-in/client, dynamic client registration RFC 7591, configured client-id), the redirect URI /service-sign-in/callback to register at the service (%HOST% / tl_host behind a reverse proxy, the SameSite of the session cookie), the dialog "Sign in to service" under Connected applications, the administration view Service sign-ins, the encrypted storage (tl.service.signin:ServiceSignIn, ServiceSignInSecret, key-secret), and the limits.
 order: 80
 ---
 
@@ -12,7 +12,7 @@ person signs in there once with their own account, and the application then uses
 of this person only. The service answers with the rights of this person.
 
 A module contributes the services. `tl-ai-core` contributes the MCP servers that run in the context of
-the person (article `ai/mcp-sign-in`).
+the person (article `ai/mcp-sign-in`), `tl-ai-mail` the mail providers (article `ai/mail`).
 
 ## Contributing a service
 
@@ -30,6 +30,7 @@ A service implements `PersonalService`. The managed class that reads its configu
 | `check(person, account, credentials)` | Tests new credentials at the service before they are stored: `ACCEPTED`, `REJECTED` or `FAILED` (no answer). |
 | `disconnect(person, account)` | Closes what is open for the person, because the sign-in was removed or replaced. |
 | `multipleAccounts()` | Whether a person can sign in with several accounts. The person then names the account, and each account is a sign-in of its own. |
+| `sharedAccounts()` | Whether a person can use an account other than the one they sign in with, e.g. the mailbox of a team. The person signs in with their own account and names the shared one; the service decides whether they may use it. The sign-in belongs to the shared account, `credentials.user()` is the account that signs in. |
 | `resource()` | The resource indicator (RFC 8707) of the token requests. Most authorization servers do not know it, so by default none is sent. |
 | `discoverAuthorization()` | What the service says about its authorization server, for a sign-in without a configured `issuer` or `scope`. |
 
@@ -40,9 +41,19 @@ authenticates each request with the stored sign-in of the person, and renews an 
 it is due or was rejected. `ServiceSignInService.requireCredentials(person, SignInTarget.of(service, account))`
 returns the credentials for a protocol other than HTTP. Both throw
 
-- `SignInRequiredException`: the person has no usable sign-in. The person signs in (again).
+- `SignInRequiredException`: the person has no usable sign-in. The person signs in (again). Remove the stored
+  sign-in only if `isRejected()` says that the service rejected it: one that cannot be decrypted stays.
 - `KeyUnavailableException`: the key of the sign-ins is missing. An administrator has to fix this; the
   sign-ins stay and work again once the key is back.
+
+For a protocol other than HTTP, `signIn.usable(person, service, account, rejected)` returns credentials that
+can be used now: it renews an OAuth access token that is due, or that is the `rejected` one. `secret()` is
+the token, the access token or the password.
+
+A service that keeps connections open keeps them in a `PersonalConnectionPool`: one connection per
+person, service and account, opened when it is needed first, closed after a time without use, and at
+most a given number of them. A connection carries the sign-in of one person only. It leaves the pool when
+the service rejects the sign-in (`SignInRequiredException`), and `disconnect` closes it.
 
 The service checks no rights. The caller asks for the sign-in of the person it works for, and never
 shows or logs credentials.
@@ -66,6 +77,20 @@ The person enters a token that the service issued to them, e.g. a personal acces
 	<hint>
 		<en>In Gitea: Settings › Applications › Generate New Token</en>
 		<de>In Gitea: Einstellungen › Anwendungen › Neues Token erzeugen</de>
+	</hint>
+</sign-in>
+```
+
+### Password
+
+The person enters the name of their account at the service and its password, e.g. the address and the
+password of a mailbox. The application signs in with them each time it opens a connection:
+
+```xml
+<sign-in class="com.top_logic.service.signin.PasswordSignIn">
+	<hint>
+		<en>Use the address and the password of your mailbox.</en>
+		<de>Verwenden Sie die Adresse und das Passwort Ihres Postfachs.</de>
 	</hint>
 </sign-in>
 ```
@@ -147,13 +172,14 @@ account at a service that takes several), the kind of service with the sign-in m
 
 The command *Sign in to service* offers the services at which the person has no usable sign-in, and
 those that take several accounts. In its dialog the person picks the service, names the account where
-the service takes several, then enters the token or opens the page of the service. Until a service is
-picked, the dialog shows only this choice; the `hint` shows when the service has one, the token field
-only for a sign-in with a token. A service that takes no sign-in is not offered. An application without
+the service takes several, and a shared account where the service allows one and the person wants to use
+it, then enters the token or the password, or opens the page of the service. Until a service is picked,
+the dialog shows only this choice; the `hint` shows when the service has one, the field of the token or
+the password only for a sign-in that takes it. A service that takes no sign-in is not offered. An application without
 such a service has no such command.
 
-The credentials are tested at the service before they are stored. The dialog reports refused ones and
-stays open.
+The credentials are tested at the service before they are stored. The dialog shows a refusal at the field
+of the token or the password, which is empty then, and stays open.
 
 With OAuth, the service sends the browser back to the callback, which exchanges the code for the
 tokens. After a successful sign-in the window closes, else it shows the reason. The browser must allow
@@ -165,21 +191,25 @@ the pop-up.
   `tl.accounts:Connection`. It holds the person, the service, the account there (`-` for a service with
   one sign-in per person), the method and the time. Deleting the person deletes the sign-in. A person
   sees only their own sign-ins.
-- The credentials (with OAuth: access token, refresh token, the time to renew them and the client they
+- The credentials (the token; the password and the account that signs in; with OAuth: access token, refresh token, the time to renew them and the client they
   were issued to) are in the table `ServiceSignInSecret`, outside the model, encrypted with AES-GCM. The
   encryption binds the value to the person, the service, its address and the account: a copied value does
   not decrypt for another one.
 - A changed address makes the stored sign-ins of the service unusable: the person is asked to sign in
-  again.
+  again. The new sign-in replaces the stored one. Until then, the stored one stays, *Connected
+  applications* lists it, and it works again once the former address is back.
 - The key is the named secret `key-secret` of `ServiceSignInService`, by default `tl_secret_store_key`,
   the key of the database secret store ([secret stores](doc:credentials/secret-stores)).
 - A missing key, or one that cannot be read, deletes no sign-in. Until it is back, the services cannot be
   used on behalf of a person, and the log names the secret.
-- A different key does not decrypt the stored credentials: the persons sign in again.
+- A different key does not decrypt the stored credentials. As with a changed address, the persons sign in
+  again, and the sign-ins not yet replaced work again once the former key is back.
+- The log names each sign-in that does not decrypt once, and again only after a restart, or after it was
+  replaced or worked in between.
 - No script, view, export, agent or administrator reads credentials. No TL-Script function stores a
   sign-in: a script runs as the person, also the script of an agent, which could then store the
   credentials of an account of its choice.
-- A sign-in starts only on input from the browser of the person. In the dialog, the token field takes no
+- A sign-in starts only on input from the browser of the person. In the dialog, the fields of the token and the password take no
   input from a script or an agent, and the sign-in with OAuth starts only on a click that the browser
   sent. So an agent that operates the page can neither enter credentials nor start a sign-in with OAuth,
   which with a single sign-on at the service could complete without the person noticing.

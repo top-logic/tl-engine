@@ -52,18 +52,17 @@ final class OAuthLogins {
 	 * @param service
 	 *        The name of the service.
 	 * @param account
-	 *        The account the person named, <code>null</code> for a service without
-	 *        {@link PersonalService#multipleAccounts() several accounts}.
+	 *        The account the person named.
 	 * @param login
 	 *        The login at the authorization server.
 	 * @param answer
 	 *        Gets the outcome when the browser returned, see
-	 *        {@link ServiceSignInService#startOAuthSignIn(Person, String, String, Consumer)};
+	 *        {@link ServiceSignInService#startOAuthSignIn(Person, String, SignInAccount, Consumer)};
 	 *        <code>null</code> if nobody waits for it.
 	 * @param startedAt
 	 *        When the sign-in started, in the time of {@link System#nanoTime()}.
 	 */
-	record Pending(Person person, String service, String account, OAuthSignIn.Login login,
+	record Pending(Person person, String service, SignInAccount account, OAuthSignIn.Login login,
 			Consumer<OAuthOutcome> answer, long startedAt) {
 
 		@Override

@@ -7,19 +7,13 @@ package com.top_logic.base.mail;
 
 import java.io.File;
 import java.util.ArrayList;
-import java.util.Iterator;
 import java.util.List;
 
-import jakarta.activation.DataHandler;
 import jakarta.activation.DataSource;
 import jakarta.activation.FileDataSource;
 import jakarta.mail.Address;
-import jakarta.mail.BodyPart;
-import jakarta.mail.MessagingException;
-import jakarta.mail.Multipart;
 import jakarta.mail.internet.AddressException;
 import jakarta.mail.internet.InternetAddress;
-import jakarta.mail.internet.MimeBodyPart;
 
 import com.top_logic.base.user.UserInterface;
 import com.top_logic.basic.Logger;
@@ -338,52 +332,6 @@ public class Mail {
         }
 
         return (this.replyTo);
-    }
-
-    /**
-	 * Append all held attachments from this mail to the given multi part.
-	 * 
-	 * This method iterates through the whole attachments an appends every object found to the multi
-	 * part.
-	 * 
-	 * @param aMultipart
-	 *        The multipart to be filled.
-	 */
-    protected void addAttachments(Multipart aMultipart) {
-        String theName = null;
-
-        try {
-            DataSource  theDataSource;
-            BodyPart    theBodyPart;
-            DataHandler theHandler;
-			Iterator<?> theEntries = this.getAttachments().iterator();
-
-            while (theEntries.hasNext()) {
-                theDataSource = (DataSource) theEntries.next();
-                theBodyPart   = new MimeBodyPart();
-                theHandler    = new DataHandler(theDataSource);
-
-                theBodyPart.setDataHandler(theHandler);
-
-                if (theDataSource instanceof FileDataSource) {
-                    String theDSName = theDataSource.getName();
-                    theBodyPart.setFileName(theDSName);
-                    theBodyPart.setDescription(theDSName);
-                } 
-                else {
-                    String theDSName = theDataSource.getName();
-                    theBodyPart.setFileName(theDSName);
-                    theBodyPart.setDescription(theDSName);
-                }
-
-                // Adding the Bodypart to the multipart of the message.
-                aMultipart.addBodyPart(theBodyPart);
-            }
-        }
-        catch (MessagingException exc) {
-            Logger.error("Could not append handle attachment with name " + 
-                         theName, exc, this);
-        }
     }
 
     /**

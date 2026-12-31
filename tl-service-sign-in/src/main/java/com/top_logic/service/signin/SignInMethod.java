@@ -28,6 +28,12 @@ public enum SignInMethod {
 	TOKEN(I18NConstants.CONNECTION_KIND_TOKEN__KIND),
 
 	/**
+	 * The person entered the name of the account at the service and its password.
+	 */
+	@Label("Password")
+	PASSWORD(I18NConstants.CONNECTION_KIND_PASSWORD__KIND),
+
+	/**
 	 * The person signed in at the service with OAuth.
 	 */
 	@Label("OAuth")
@@ -37,6 +43,14 @@ public enum SignInMethod {
 
 	SignInMethod(ResKey1 connectionKind) {
 		_connectionKind = connectionKind;
+	}
+
+	/**
+	 * Whether the person enters a secret in the application, a token or a password. Otherwise the
+	 * person signs in at the page of the service.
+	 */
+	public boolean takesSecret() {
+		return this != OAUTH;
 	}
 
 	/**

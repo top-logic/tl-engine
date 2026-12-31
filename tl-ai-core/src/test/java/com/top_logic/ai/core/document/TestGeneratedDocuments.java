@@ -80,10 +80,39 @@ public class TestGeneratedDocuments extends BasicTestCase {
 		String html = text((BinaryData) eval("d -> aiDocumentExport($d, 'html')", page));
 		assertTrue(html, html.contains("<html"));
 		assertTrue(html, html.contains("<p>Hello</p>"));
-		assertEquals(html, GeneratedDocuments.view(page));
+		assertTrue(GeneratedDocuments.view(page).contains("<p>Hello</p>"));
 
 		BinaryData pdf = pdf(page);
 		assertTrue(new String(bytes(pdf), 0, 5, StandardCharsets.ISO_8859_1).startsWith("%PDF"));
+	}
+
+	/**
+	 * A page whose text an agent took from somewhere else asks no server when it is shown or when its
+	 * file is opened: the policy refuses what the page loads, and what no policy covers is removed.
+	 */
+	public void testPageAsksNoServerByItself() throws Exception {
+		String evil = "https://evil.example/p.png?d=secret";
+		String head = "<link rel=\"dns-prefetch\" href=\"" + evil + "\"><base href=\"" + evil + "\">"
+			+ "<meta http-equiv=\"Refresh\" content=\"0;url=" + evil + "\">";
+		GeneratedDocument page = html("Foreign", "<!-- <html><head> --><html><head>" + head + "</head><body>" + head
+			+ "<img src=\"" + evil + "\"><p>Hello</p></body></html>");
+
+		String file = text((BinaryData) eval("d -> aiDocumentExport($d, 'html')", page));
+		String view = GeneratedDocuments.view(page);
+		for (String html : List.of(file, view)) {
+			assertTrue(html, html.contains("<p>Hello</p>"));
+			assertFalse(html, html.toLowerCase().contains("refresh"));
+			assertFalse(html, html.contains("<link"));
+			assertFalse(html, html.contains("<base"));
+		}
+		int policy = file.indexOf(DocumentPages.FILE_POLICY);
+		assertTrue("The policy stands before everything it holds for: " + file,
+			policy > 0 && policy < file.indexOf("<body"));
+		assertFalse("No server is allowed.", DocumentPages.FILE_POLICY.contains("http"));
+
+		GeneratedDocument note = document("Foreign note", DocumentKind.markdownClassifier(), "![x](" + evil + ")");
+		assertTrue(text((BinaryData) eval("d -> aiDocumentExport($d, 'html')", note))
+			.contains(DocumentPages.FILE_POLICY));
 	}
 
 	public void testUnknownFormatIsRefused() {

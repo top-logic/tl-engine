@@ -1,0 +1,19 @@
+From: "Catering Nord" <info@catering.example.com>
+To: Anna <anna@example.com>
+Cc: events@example.com
+Date: Tue, 3 Mar 2026 14:40:00 +0100
+Subject: Re: Mittagessen am zweiten Tag
+Message-ID: <lunch-3@catering.example.com>
+In-Reply-To: <lunch-2@example.com>
+References: <lunch-1@catering.example.com> <lunch-2@example.com>
+MIME-Version: 1.0
+Content-Type: text/html; charset=utf-8
+Content-Transfer-Encoding: 8bit
+
+<html><body>
+<p>Guten Tag,</p>
+<p>vegetarisch geht selbstverständlich. Wir schlagen vor:</p>
+<ul><li>80 Portionen Gemüselasagne</li><li>40 Portionen Kürbiscurry (vegan)</li></ul>
+<p>Bitte nennen Sie uns die <b>endgültige Zahl bis Freitag</b>.</p>
+<img src="https://catering.example.com/logo.png" alt="Logo Catering Nord">
+</body></html>

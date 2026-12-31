@@ -17,9 +17,12 @@ import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CancellationException;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.FutureTask;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
@@ -42,10 +45,12 @@ import com.top_logic.basic.module.TypedRuntimeModule;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.dob.identifier.ObjectKey;
 import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.knowledge.secret.DatabaseSecretStore;
 import com.top_logic.knowledge.secret.EncryptionKeySecret;
 import com.top_logic.knowledge.service.HistoryUtils;
+import com.top_logic.knowledge.service.UpdateListener;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
@@ -62,7 +67,7 @@ import com.top_logic.util.model.ModelService;
  * the sign-ins of the persons there.
  *
  * <p>
- * Modules contribute the services. A person signs in with a token or at the page of the service. The
+ * Modules contribute the services. A person signs in with a token, with a password or at the page of the service. The
  * credentials are tested before they are stored.
  * </p>
  *
@@ -88,8 +93,8 @@ import com.top_logic.util.model.ModelService;
  * </p>
  *
  * @implNote A module contributes a service with {@link #register(PersonalService)}. A person signs in
- *           with {@link #signInWithToken(Person, String, String, String)} or
- *           {@link #startOAuthSignIn(Person, String, String, Consumer)}. The credentials for a
+ *           with {@link #signInWithSecret(Person, String, SignInAccount, String)} or
+ *           {@link #startOAuthSignIn(Person, String, SignInAccount, Consumer)}. The credentials for a
  *           request come from {@link #requireCredentials(Person, SignInTarget)}.
  *
  *           <p>
@@ -128,7 +133,7 @@ public class ServiceSignInService extends ConfiguredManagedClass<ServiceSignInSe
 		 * <p>
 		 * The default is the key of the secrets in the database, so that an installation with the
 		 * {@link DatabaseSecretStore} needs no further key. Changing the key makes the stored
-		 * sign-ins unreadable: the persons sign in again.
+		 * sign-ins unreadable until the former key is back: the persons sign in again.
 		 * </p>
 		 */
 		@Name(KEY_SECRET)
@@ -166,10 +171,47 @@ public class ServiceSignInService extends ConfiguredManagedClass<ServiceSignInSe
 	private final OAuthLogins _oauthLogins = new OAuthLogins();
 
 	/**
+	 * The rows of {@link #SECRET_TABLE} that do not decrypt and were logged. A row leaves when it
+	 * decrypts again, and when it is changed or deleted, on whichever node.
+	 */
+	private final Set<ObjectKey> _loggedUnreadable = ConcurrentHashMap.newKeySet();
+
+	/** Forgets what was {@link #_loggedUnreadable logged} for changed and deleted rows. */
+	private final UpdateListener _secretListener = (sender, event) -> {
+		if (!_loggedUnreadable.isEmpty()) {
+			event.getUpdatedObjectKeys().forEach(_loggedUnreadable::remove);
+			event.getDeletedObjectKeys().forEach(_loggedUnreadable::remove);
+		}
+	};
+
+	/** Why the key was not available the last time it was logged, <code>null</code> once it is back. */
+	private final AtomicReference<String> _loggedKeyFailure = new AtomicReference<>();
+
+	/** Where the {@link #_secretListener} is registered. */
+	private KnowledgeBase _kb;
+
+	/**
 	 * Creates a {@link ServiceSignInService} from configuration.
 	 */
 	public ServiceSignInService(InstantiationContext context, Config<?> config) {
 		super(context, config);
+	}
+
+	@Override
+	protected void startUp() {
+		super.startUp();
+		_kb = kb();
+		_kb.addUpdateListener(_secretListener);
+	}
+
+	@Override
+	protected void shutDown() {
+		if (_kb != null) {
+			_kb.removeUpdateListener(_secretListener);
+			_kb = null;
+		}
+		_loggedUnreadable.clear();
+		super.shutDown();
 	}
 
 	/**
@@ -345,44 +387,51 @@ public class ServiceSignInService extends ConfiguredManagedClass<ServiceSignInSe
 	}
 
 	/**
-	 * Signs the given person in at the named service with a token the person entered, if the service
-	 * accepts it.
+	 * Signs the given person in at the named service with the token or the password the person
+	 * entered, if the service accepts it.
 	 *
 	 * <p>
-	 * Only an accepted token is stored. Then the service closes what is open for the person, so that
-	 * the next use starts with the new token.
+	 * Only an accepted secret is stored. Then the service closes what is open for the person, so that
+	 * the next use starts with the new one.
 	 * </p>
 	 *
 	 * @param person
 	 *        The person who signs in.
 	 * @param serviceName
-	 *        The name of a service whose sign-in takes a token.
+	 *        The name of a service whose sign-in {@link SignInMethod#takesSecret() takes a token or a
+	 *        password}.
 	 * @param account
 	 *        The account at the service. Ignored for a service without
 	 *        {@link PersonalService#multipleAccounts() several accounts}.
-	 * @param token
-	 *        The token. It goes into no log line, no exception and no result.
+	 * @param secret
+	 *        The token or the password. It goes into no log line, no exception and no result.
 	 * @return How the service answered. Only {@link SignInCheck#ACCEPTED accepted} credentials are
 	 *         stored.
 	 * @throws IllegalArgumentException
-	 *         If there is no such service, or its sign-in takes no token.
+	 *         If there is no such service, or its sign-in takes neither a token nor a password.
 	 * @throws TopLogicException
-	 *         If the service needs an account and the given one is missing or too long.
+	 *         If the service needs an account and the given one is missing, too long, or no account the
+	 *         service lets a person name.
 	 */
-	public SignInCheck signInWithToken(Person person, String serviceName, String account, String token) {
+	public SignInCheck signInWithSecret(Person person, String serviceName, SignInAccount account, String secret) {
 		PersonalService service = getService(serviceName);
-		if (getSignInMethod(service) != SignInMethod.TOKEN) {
-			throw new IllegalArgumentException("Service '" + serviceName + "' takes no sign-in with a token.");
+		SignInMethod method = getSignInMethod(service);
+		if (method == null || !method.takesSecret()) {
+			throw new IllegalArgumentException(
+				"Service '" + serviceName + "' takes no sign-in with a token or a password.");
 		}
-		String checkedAccount = checkAccount(service, account);
-		if (token == null || token.isBlank()) {
+		SignInAccount checked = checkAccount(service, account);
+		if (secret == null || secret.isBlank()) {
 			return SignInCheck.REJECTED;
 		}
-		SignInCredentials credentials = SignInCredentials.token(token.strip());
-		SignInCheck check = service.check(person, checkedAccount, credentials);
+		// White space around a token comes from copying it. A password may contain it.
+		SignInCredentials credentials = method == SignInMethod.PASSWORD
+			? SignInCredentials.password(checked.user(), secret)
+			: SignInCredentials.token(secret.strip()).withUser(checked.user());
+		SignInCheck check = service.check(person, checked.account(), credentials);
 		if (check == SignInCheck.ACCEPTED) {
-			signIn(person, SignInTarget.of(service, checkedAccount), SignInMethod.TOKEN, credentials);
-			service.disconnect(person, checkedAccount);
+			signIn(person, SignInTarget.of(service, checked.account()), method, credentials);
+			service.disconnect(person, checked.account());
 		}
 		return check;
 	}
@@ -390,17 +439,29 @@ public class ServiceSignInService extends ConfiguredManagedClass<ServiceSignInSe
 	/**
 	 * The account to sign in with at the given service.
 	 *
-	 * @return The given account without surrounding white space, <code>null</code> for a service
-	 *         without {@link PersonalService#multipleAccounts() several accounts}.
+	 * @return The given account without surrounding white space, {@link SignInAccount#NONE} for a
+	 *         service without {@link PersonalService#multipleAccounts() several accounts}.
 	 */
-	private static String checkAccount(PersonalService service, String account) {
+	private static SignInAccount checkAccount(PersonalService service, SignInAccount account) {
 		if (!service.multipleAccounts()) {
-			return null;
+			return SignInAccount.NONE;
 		}
-		if (account == null || account.isBlank()) {
+		String user = checkAccountName(account.user());
+		if (user == null) {
 			throw new TopLogicException(I18NConstants.ERROR_ACCOUNT_MISSING__SERVICE.fill(service.label()));
 		}
-		String result = account.strip();
+		String shared = checkAccountName(account.shared());
+		if (shared != null && !service.sharedAccounts()) {
+			throw new TopLogicException(I18NConstants.ERROR_NO_SHARED_ACCOUNT__SERVICE.fill(service.label()));
+		}
+		return new SignInAccount(user, user.equals(shared) ? null : shared);
+	}
+
+	private static String checkAccountName(String name) {
+		if (name == null || name.isBlank()) {
+			return null;
+		}
+		String result = name.strip();
 		if (result.length() > ServiceSignIn.MAX_ACCOUNT_LENGTH) {
 			throw new TopLogicException(
 				I18NConstants.ERROR_ACCOUNT_TOO_LONG__MAX.fill(ServiceSignIn.MAX_ACCOUNT_LENGTH));
@@ -427,7 +488,7 @@ public class ServiceSignInService extends ConfiguredManagedClass<ServiceSignInSe
 	 * @param serviceName
 	 *        The name of a service whose sign-in uses OAuth.
 	 * @param account
-	 *        See {@link #signInWithToken(Person, String, String, String)}.
+	 *        See {@link #signInWithSecret(Person, String, SignInAccount, String)}.
 	 * @param answer
 	 *        Gets {@link OAuthOutcome#SIGNED_IN} once the sign-in is stored, and
 	 *        {@link OAuthOutcome#CANCELLED} when the person refused at the service; <code>null</code> if
@@ -441,13 +502,14 @@ public class ServiceSignInService extends ConfiguredManagedClass<ServiceSignInSe
 	 * @throws TopLogicException
 	 *         If the service needs an account and the given one is missing or too long.
 	 */
-	public URI startOAuthSignIn(Person person, String serviceName, String account, Consumer<OAuthOutcome> answer) {
+	public URI startOAuthSignIn(Person person, String serviceName, SignInAccount account,
+			Consumer<OAuthOutcome> answer) {
 		PersonalService service = getService(serviceName);
 		SignIn<?> effective = service == null ? null : service.effectiveSignIn();
 		if (!(effective instanceof OAuthSignIn signIn) || signIn.getMethod() != SignInMethod.OAUTH) {
 			throw new IllegalArgumentException("Service '" + serviceName + "' takes no sign-in with OAuth.");
 		}
-		String checkedAccount = checkAccount(service, account);
+		SignInAccount checkedAccount = checkAccount(service, account);
 		DiscoveryContext discovery = DiscoveryContext.current();
 		URI redirect = URI.create(discovery.url(ServiceSignInServlet.CALLBACK_PATH));
 		URI clientDocument = URI.create(discovery.url(ServiceSignInServlet.CLIENT_PATH));
@@ -506,14 +568,15 @@ public class ServiceSignInService extends ConfiguredManagedClass<ServiceSignInSe
 		}
 		SignInCredentials credentials;
 		try {
-			credentials = OAuthSignIn.completeLogin(pending.login(), code, issuer);
+			credentials =
+				OAuthSignIn.completeLogin(pending.login(), code, issuer).withUser(pending.account().user());
 		} catch (I18NRuntimeException ex) {
 			// The message names the authorization server and its answer, never the code or a token.
 			Logger.warn("The OAuth sign-in of '" + person.getName() + "' at service '" + name + "' failed: "
 				+ ex.getMessage(), ServiceSignInService.class);
 			return failed(label, ex.getErrorKey());
 		}
-		SignInCheck check = service.check(person, pending.account(), credentials);
+		SignInCheck check = service.check(person, pending.account().account(), credentials);
 		if (check != SignInCheck.ACCEPTED) {
 			Logger.info("Service '" + name + "' did not accept the OAuth sign-in of '" + person.getName() + "': "
 				+ check + ".", ServiceSignInService.class);
@@ -522,7 +585,7 @@ public class ServiceSignInService extends ConfiguredManagedClass<ServiceSignInSe
 				: I18NConstants.SIGN_IN_NOT_CHECKED);
 		}
 		try {
-			signIn(person, SignInTarget.of(service, pending.account()), SignInMethod.OAUTH, credentials);
+			signIn(person, SignInTarget.of(service, pending.account().account()), SignInMethod.OAUTH, credentials);
 		} catch (RuntimeException ex) {
 			// The code is used up, so the person starts the sign-in again. Only the cipher text of the
 			// tokens reaches the database, so the failure holds no token; its text stays in the log.
@@ -531,7 +594,7 @@ public class ServiceSignInService extends ConfiguredManagedClass<ServiceSignInSe
 			return failed(label, ex instanceof I18NRuntimeException i18n ? i18n.getErrorKey()
 				: com.top_logic.util.I18NConstants.INTERNAL_ERROR);
 		}
-		service.disconnect(person, pending.account());
+		service.disconnect(person, pending.account().account());
 		Logger.info("Signed '" + person.getName() + "' in at service '" + name + "' with OAuth.",
 			ServiceSignInService.class);
 		answer(pending, OAuthOutcome.SIGNED_IN);
@@ -727,14 +790,28 @@ public class ServiceSignInService extends ConfiguredManagedClass<ServiceSignInSe
 	 *         If the key of the sign-ins is not available.
 	 */
 	SignInCredentials credentials(Person person, SignInTarget target) {
-		String cipherText = ThreadContext.inContextOrSystem(ServiceSignInService.class, () -> {
+		StoredSecret secret = storedSecret(person, target);
+		return secret == null ? null : decrypt(person, target, secret.cipherText());
+	}
+
+	private StoredSecret storedSecret(Person person, SignInTarget target) {
+		return ThreadContext.inContextOrSystem(ServiceSignInService.class, () -> {
 			ServiceSignIn signIn = lookup(person, target.service(), target.account());
-			return signIn == null ? null : cipherText(signIn);
+			KnowledgeItem row = signIn == null ? null : secretRow(signIn);
+			return row == null ? null : new StoredSecret(row.tId(), (String) row.getAttributeValue(CIPHER_TEXT_ATTR));
 		});
-		if (cipherText == null) {
-			return null;
-		}
-		return decrypt(person, target, cipherText);
+	}
+
+	/** The number of sign-ins kept as logged because they do not decrypt, for tests. */
+	int loggedUnreadable() {
+		return _loggedUnreadable.size();
+	}
+
+	/**
+	 * A row of {@link #SECRET_TABLE}.
+	 */
+	private record StoredSecret(ObjectKey key, String cipherText) {
+		// Pure data.
 	}
 
 	/**
@@ -742,25 +819,29 @@ public class ServiceSignInService extends ConfiguredManagedClass<ServiceSignInSe
 	 *
 	 * @throws SignInRequiredException
 	 *         If the person has no sign-in there, or one that cannot be decrypted, e.g. because it was
-	 *         made for another address of the service.
+	 *         made for another address of the service. The latter stays: it is usable again once the
+	 *         former key or address is back, and a new sign-in replaces it.
 	 * @throws KeyUnavailableException
 	 *         If the key of the sign-ins is not available. The sign-in stays: it is not the fault of
 	 *         the person, and it is usable again once the key is back.
 	 */
 	public SignInCredentials requireCredentials(Person person, SignInTarget target) {
-		SignInCredentials credentials;
-		try {
-			credentials = credentials(person, target);
-		} catch (NotAuthenticException ex) {
-			// The stored sign-in does not decrypt, e.g. after a change of the key or of the address
-			// of the service. It is of no use to the person, as a rejected one is. The message names
-			// the person and the service.
-			Logger.warn(ex.getMessage(), ServiceSignInService.class);
-			throw new SignInRequiredException(target.service(), target.account(), true);
-		}
-		if (credentials == null) {
+		StoredSecret secret = storedSecret(person, target);
+		if (secret == null) {
 			throw new SignInRequiredException(target.service(), target.account(), false);
 		}
+		SignInCredentials credentials;
+		try {
+			credentials = decrypt(person, target, secret.cipherText());
+		} catch (NotAuthenticException ex) {
+			if (_loggedUnreadable.add(secret.key())) {
+				// The message names the person and the service.
+				Logger.warn(ex.getMessage(), ServiceSignInService.class);
+			}
+			// The service did not reject it, so nobody removes it.
+			throw new SignInRequiredException(target.service(), target.account(), false);
+		}
+		_loggedUnreadable.remove(secret.key());
 		return credentials;
 	}
 
@@ -921,11 +1002,19 @@ public class ServiceSignInService extends ConfiguredManagedClass<ServiceSignInSe
 	}
 
 	private AuthenticatedEncryption encryption() {
+		AuthenticatedEncryption result;
 		try {
-			return EncryptionKeySecret.encryption(getConfig().getKeySecret());
+			result = EncryptionKeySecret.encryption(getConfig().getKeySecret());
 		} catch (I18NRuntimeException ex) {
+			// Logged once per reason until the key is back. The message names the secret, never its value.
+			String failure = String.valueOf(ex.getMessage());
+			if (!failure.equals(_loggedKeyFailure.getAndSet(failure))) {
+				Logger.error("Cannot read the sign-ins of the persons at services: " + failure, ServiceSignInService.class);
+			}
 			throw new KeyUnavailableException(ex);
 		}
+		_loggedKeyFailure.set(null);
+		return result;
 	}
 
 	private static TLClass signInType() {
@@ -941,7 +1030,7 @@ public class ServiceSignInService extends ConfiguredManagedClass<ServiceSignInSe
 	 * encrypted with another key, or belong to another sign-in.
 	 *
 	 * <p>
-	 * Such a sign-in is of no use to the person, as one the service rejected is.
+	 * Such a sign-in stays stored: it is usable again once the former key or address is back.
 	 * </p>
 	 */
 	public static final class NotAuthenticException extends I18NRuntimeException {

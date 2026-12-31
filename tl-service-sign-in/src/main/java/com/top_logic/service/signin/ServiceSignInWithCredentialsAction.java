@@ -11,14 +11,17 @@ import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.view.ViewContext;
+import com.top_logic.layout.view.command.Continuation;
 import com.top_logic.layout.view.command.ViewAction;
 import com.top_logic.layout.view.command.WithValueArgument;
 import com.top_logic.layout.view.form.FormControl;
 import com.top_logic.layout.view.form.FormModel;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.util.TLContext;
 import com.top_logic.util.error.TopLogicException;
 
@@ -29,10 +32,11 @@ import com.top_logic.util.error.TopLogicException;
  * <p>
  * Expects its input to be the transient model of that dialog, a
  * <code>tl.service.signin:SignInEntry</code>, e.g. as the result of an enclosing
- * <code>&lt;store-form-state&gt;</code>: the service, the account for a service that takes several,
- * and the token. The service is asked with the credentials before anything is stored. Credentials the
- * service refuses, and a service that gives no answer, are an error naming the service, so the chain
- * stops and the dialog stays open with the message.
+ * <code>&lt;store-form-state&gt;</code>: the service, the account for a service that takes several, a
+ * shared account if the person uses one, and the token or the password. The service is asked with the
+ * credentials before anything is stored. When the service refuses them or gives no answer, the chain
+ * stops, so that the dialog stays open, and the field of the token or the password shows why. Only
+ * without such a field, the reason is the error of the command.
  * </p>
  *
  * <p>
@@ -48,7 +52,7 @@ import com.top_logic.util.error.TopLogicException;
  * the data they send go to that account.
  * </p>
  *
- * @see ServiceSignInService#signInWithToken(Person, String, String, String)
+ * @see ServiceSignInService#signInWithSecret(Person, String, SignInAccount, String)
  */
 @Label("Sign in to a service with credentials")
 public class ServiceSignInWithCredentialsAction implements ViewAction {
@@ -64,6 +68,15 @@ public class ServiceSignInWithCredentialsAction implements ViewAction {
 	 * {@link PersonalService#multipleAccounts() several accounts}.
 	 */
 	public static final String ACCOUNT_ATTR = "account";
+
+	/**
+	 * Attribute of the {@link #ENTRY_TYPE}: the account to use instead of the one the person signs in
+	 * with, for a service with {@link PersonalService#sharedAccounts() shared accounts}.
+	 */
+	public static final String SHARED_ACCOUNT_ATTR = "sharedAccount";
+
+	/** Attribute of the {@link #ENTRY_TYPE}: the password of the account. */
+	public static final String PASSWORD_ATTR = "password";
 
 	/** Attribute of the {@link #ENTRY_TYPE}: the token the service issued to the person. */
 	public static final String TOKEN_ATTR = "token";
@@ -89,15 +102,47 @@ public class ServiceSignInWithCredentialsAction implements ViewAction {
 
 	@Override
 	public Object execute(ReactContext context, Object input) {
-		if (!(input instanceof TLObject entry)) {
-			return input;
-		}
-		try {
-			signIn(text(entry, SERVICE_ATTR), text(entry, ACCOUNT_ATTR), text(entry, TOKEN_ATTR));
-		} finally {
-			forgetToken(context, entry);
+		if (input instanceof TLObject entry) {
+			ResKey refusal = signInOnce(context, entry);
+			if (refusal != null) {
+				throw new TopLogicException(refusal);
+			}
 		}
 		return input;
+	}
+
+	/**
+	 * Shows a refusal at the field of the token or the password and {@link Continuation#abort() ends}
+	 * the chain.
+	 */
+	@Override
+	public void execute(ReactContext context, Object input, Continuation continuation) {
+		if (input instanceof TLObject entry) {
+			ResKey refusal = signInOnce(context, entry);
+			if (refusal != null) {
+				FormControl form = form(context, entry);
+				if (form == null || !form.refuseInput(secretPart(entry), refusal)) {
+					throw new TopLogicException(refusal);
+				}
+				continuation.abort();
+				return;
+			}
+		}
+		continuation.resume(input);
+	}
+
+	/**
+	 * Tries to sign in with the given entry, and removes the credentials from it.
+	 *
+	 * @return Why the service did not accept the credentials, <code>null</code> if the person is
+	 *         signed in.
+	 */
+	private static ResKey signInOnce(ReactContext context, TLObject entry) {
+		try {
+			return signIn(text(entry, SERVICE_ATTR), account(entry), text(entry, secretAttribute(entry)));
+		} finally {
+			forgetSecrets(context, entry);
+		}
 	}
 
 	/**
@@ -107,45 +152,76 @@ public class ServiceSignInWithCredentialsAction implements ViewAction {
 		return entry.tValueByName(attribute) instanceof String text ? text : null;
 	}
 
-	private static void signIn(String name, String account, String token) {
+	/**
+	 * The account the person entered.
+	 */
+	static SignInAccount account(TLObject entry) {
+		return new SignInAccount(text(entry, ACCOUNT_ATTR), text(entry, SHARED_ACCOUNT_ATTR));
+	}
+
+	/**
+	 * The attribute holding what the person enters for the chosen service.
+	 */
+	private static String secretAttribute(TLObject entry) {
+		return ServiceSignInFunctions.takesPassword(text(entry, SERVICE_ATTR)) ? PASSWORD_ATTR : TOKEN_ATTR;
+	}
+
+	private static TLStructuredTypePart secretPart(TLObject entry) {
+		return entry.tType().getPart(secretAttribute(entry));
+	}
+
+	private static ResKey signIn(String name, SignInAccount account, String secret) {
 		Person person = TLContext.currentUser();
 		if (person == null) {
 			throw new TopLogicException(I18NConstants.ERROR_SIGN_IN_WITHOUT_PERSON);
 		}
-		if (!ServiceSignInFunctions.takesToken(name)) {
-			throw new TopLogicException(I18NConstants.ERROR_NO_TOKEN_SIGN_IN__SERVICE.fill(name));
+		boolean password = ServiceSignInFunctions.takesPassword(name);
+		if (!password && !ServiceSignInFunctions.takesToken(name)) {
+			throw new TopLogicException(I18NConstants.ERROR_NO_SECRET_SIGN_IN__SERVICE.fill(name));
 		}
 		ServiceSignInService signIns = ServiceSignInService.getInstance();
-		switch (signIns.signInWithToken(person, name, account, token)) {
-			case ACCEPTED:
-				return;
-			case REJECTED:
-				throw new TopLogicException(I18NConstants.ERROR_TOKEN_REJECTED__SERVICE.fill(signIns.getLabel(name)));
-			case FAILED:
-				throw new TopLogicException(I18NConstants.ERROR_TOKEN_NOT_CHECKED__SERVICE.fill(signIns.getLabel(name)));
-		}
+		return switch (signIns.signInWithSecret(person, name, account, secret)) {
+			case ACCEPTED -> null;
+			case REJECTED -> (password ? I18NConstants.ERROR_PASSWORD_REJECTED__SERVICE
+				: I18NConstants.ERROR_TOKEN_REJECTED__SERVICE).fill(signIns.getLabel(name));
+			case FAILED -> (password ? I18NConstants.ERROR_PASSWORD_NOT_CHECKED__SERVICE
+				: I18NConstants.ERROR_TOKEN_NOT_CHECKED__SERVICE).fill(signIns.getLabel(name));
+		};
 	}
 
 	/**
-	 * Removes the token from the given input, and from the form it was entered in.
+	 * Removes the token and the password from the given input, and from the form they were entered in.
 	 *
 	 * <p>
 	 * The store of the form started a new edit session over the input before this action ran. Its
-	 * token field shows the value of that session's overlay, so the token is removed there as
-	 * well: else the field would still show it, and storing the form again would not hand it over.
+	 * fields show the values of that session's overlay, so they are removed there as well: else the
+	 * fields would still show them, and storing the form again would not hand them over.
 	 * </p>
 	 */
-	private static void forgetToken(ReactContext context, TLObject entry) {
-		entry.tUpdateByName(TOKEN_ATTR, null);
-		FormModel formModel = context instanceof ViewContext view ? view.getFormModel() : null;
-		FormControl form = formModel == null ? null : formModel.getCommandForm();
-		if (form != null && form.getOverlay() != null && form.getOverlay().getEditedObject() == entry) {
-			form.getOverlay().tUpdateByName(TOKEN_ATTR, null);
+	private static void forgetSecrets(ReactContext context, TLObject entry) {
+		forgetSecretsIn(entry);
+		FormControl form = form(context, entry);
+		if (form != null) {
+			forgetSecretsIn(form.getOverlay());
 		}
 	}
 
+	private static void forgetSecretsIn(TLObject entry) {
+		entry.tUpdateByName(TOKEN_ATTR, null);
+		entry.tUpdateByName(PASSWORD_ATTR, null);
+	}
+
 	/**
-	 * Resets the form the token was entered in.
+	 * The form that edits the given entry, <code>null</code> if the action runs without one.
+	 */
+	private static FormControl form(ReactContext context, TLObject entry) {
+		FormModel formModel = context instanceof ViewContext view ? view.getFormModel() : null;
+		FormControl form = formModel == null ? null : formModel.getCommandForm();
+		return form != null && form.getOverlay() != null && form.getOverlay().getEditedObject() == entry ? form : null;
+	}
+
+	/**
+	 * Resets the form the credentials were entered in.
 	 */
 	@Override
 	public boolean changesViewState() {

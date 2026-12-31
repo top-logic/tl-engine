@@ -112,7 +112,7 @@ public final class SignInTestSupport {
 			return null;
 		}
 		OAuthClientIdentity client = credentials.client();
-		return new Stored(credentials.accessToken(), credentials.refreshToken(),
+		return new Stored(credentials.secret(), credentials.refreshToken(),
 			client == null ? null : client.issuer(), client == null ? null : client.clientId());
 	}
 

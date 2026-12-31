@@ -5,7 +5,8 @@ import {
   ARG_ACCOUNT,
   archivedPageHref,
   ARG_REQUEST_ID,
-  ARG_TOKEN,
+  ARG_SECRET,
+  ARG_SHARED_ACCOUNT,
   CMD_SIGN_IN,
   CMD_START_SIGN_IN,
   dataKey,
@@ -277,7 +278,7 @@ describe('the run state of a chat', () => {
         {
           requestId: 'r2',
           type: 'sign_in',
-          signIn: { service: 'gitea', label: 'Gitea', method: 'token', hint: 'Settings', agent: 'Recherche', multipleAccounts: false },
+          signIn: { service: 'gitea', label: 'Gitea', method: 'token', hint: 'Settings', agent: 'Recherche', multipleAccounts: false, sharedAccounts: false, account: '' },
         },
       ],
     })
@@ -289,6 +290,8 @@ describe('the run state of a chat', () => {
       hint: 'Settings',
       agent: 'Recherche',
       multipleAccounts: false,
+      sharedAccounts: false,
+      account: '',
     })
   })
 
@@ -345,15 +348,15 @@ describe('signing in at a service', () => {
 
     await signIn(server(STATUS_OK, calls), 'interaction-7', 'tok-1')
 
-    expect(calls).toEqual([{ name: CMD_SIGN_IN, args: { [ARG_REQUEST_ID]: 'interaction-7', [ARG_TOKEN]: 'tok-1' } }])
+    expect(calls).toEqual([{ name: CMD_SIGN_IN, args: { [ARG_REQUEST_ID]: 'interaction-7', [ARG_SECRET]: 'tok-1' } }])
   })
 
   it('names the account for a service that takes several', async () => {
     const calls: { name: string; args?: Record<string, unknown> }[] = []
 
-    await signIn(server(STATUS_OK, calls), 'interaction-7', 'tok-1', 'anna@example.com')
+    await signIn(server(STATUS_OK, calls), 'interaction-7', 'tok-1', { user: 'anna@example.com', shared: 'team@example.com' })
 
-    expect(calls[0].args).toEqual({ [ARG_REQUEST_ID]: 'interaction-7', [ARG_TOKEN]: 'tok-1', [ARG_ACCOUNT]: 'anna@example.com' })
+    expect(calls[0].args).toEqual({ [ARG_REQUEST_ID]: 'interaction-7', [ARG_SECRET]: 'tok-1', [ARG_ACCOUNT]: 'anna@example.com', [ARG_SHARED_ACCOUNT]: 'team@example.com' })
   })
 
   it('tells a refused token from a service that could not be asked and from a request nobody waits for', async () => {

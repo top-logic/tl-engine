@@ -75,6 +75,27 @@ public class InvisibleCharacters {
 			.collect(Collectors.joining()));
 	}
 
+	/**
+	 * The given text without its invisible characters. Line breaks and tabulators stay.
+	 *
+	 * @param text
+	 *        The text, may be {@code null}.
+	 * @return The text that is left, {@code null} for {@code null}.
+	 */
+	public static String remove(String text) {
+		return replace(text, found -> "");
+	}
+
+	/**
+	 * Whether the given text is one line that shows all of its characters.
+	 *
+	 * @param text
+	 *        The text, not {@code null}.
+	 */
+	public static boolean isVisibleLine(String text) {
+		return text.chars().noneMatch(Character::isISOControl) && remove(text).equals(text);
+	}
+
 	private static String replace(String text, UnaryOperator<String> notation) {
 		if (text == null) {
 			return null;

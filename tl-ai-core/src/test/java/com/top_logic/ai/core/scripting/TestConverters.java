@@ -167,10 +167,14 @@ public class TestConverters extends TestCase {
 		assertTrue("A mailto link must survive: " + html, html.contains("href=\"mailto:info@example.com\""));
 	}
 
-	public void testImageFromTheWebSurvives() {
-		String html = Converters.markdownToHtmlString("![chart](https://example.com/chart.png)");
+	/** A picture of another server is not loaded with the text, it is a link naming the server. */
+	public void testImageFromTheWebIsALink() {
+		String html = Converters.markdownToHtmlString("![chart](https://example.com/chart.png?d=1)");
 
-		assertTrue("An https image must survive: " + html, html.contains("src=\"https://example.com/chart.png\""));
+		assertFalse(html, html.contains("<img"));
+		assertTrue(html, html.contains("href=\"https://example.com/chart.png?d=1\""));
+		assertTrue(html, html.contains("target=\"_blank\""));
+		assertTrue(html, html.contains(">chart (example.com)</a>"));
 	}
 
 	/**

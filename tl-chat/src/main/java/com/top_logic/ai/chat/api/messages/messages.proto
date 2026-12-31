@@ -254,7 +254,8 @@ message SignInDto {
 	string label;
 
 	/**
-	 * How the person signs in: "token" for a token the person enters, "oauth" for the page of the
+	 * How the person signs in: "token" for a token the person enters, "password" for the
+	 * password of the account, "oauth" for the page of the
 	 * service in a window of its own.
 	 */
 	string method;
@@ -273,6 +274,15 @@ message SignInDto {
 	 * Whether the person can have several accounts at the service, and therefore enters the account.
 	 */
 	bool multipleAccounts;
+
+	/**
+	 * Whether the person may use an account other than the one they sign in with, and can therefore
+	 * name it.
+	 */
+	bool sharedAccounts;
+
+	/** The account the agent needs, proposed to the person; empty when any account will do. */
+	string account;
 }
 
 /**

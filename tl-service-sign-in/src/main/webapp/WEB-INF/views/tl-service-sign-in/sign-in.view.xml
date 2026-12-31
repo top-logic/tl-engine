@@ -9,15 +9,16 @@
 	can sign in now (serviceSignInServices, by what the person calls them) and preselects the only one.
 	Until a service is chosen, the form shows only this choice. The hint of the chosen service (the
 	derived attribute hint) shows only when the service has one, the account only for a service at which
-	a person can have several, and the token only for a service whose sign-in takes a token (the dynamic
-	visibility of the attributes).
+	a person can have several, the shared account only for a service that has them, and the token or the
+	password only for a service whose sign-in takes it (the dynamic visibility of the attributes).
 	
-	For a service whose sign-in takes a token (serviceSignInTakesToken), the form takes the token in a
-	masked input that only the browser of the person fills (SecretInputControlProvider). Sign in stores
-	the form state and passes the object to service-sign-in-with-credentials, which asks the service
-	with the token, stores the sign-in only once the service accepted it, and removes the token from the
-	object and the form. A refused token, or a service that does not answer, is an error of the command
-	and leaves the dialog open with an empty token field.
+	For a service whose sign-in takes a token (serviceSignInTakesToken) or a password
+	(serviceSignInTakesPassword), the form takes it in a masked input that only the browser of the person
+	fills (SecretInputControlProvider). Sign in stores the form state and passes the object to
+	service-sign-in-with-credentials, which asks the service with the credentials, stores the sign-in
+	only once the service accepted them, and removes the token and the password from the object and the
+	form. When the service refuses them or does not answer, the dialog stays open and the empty field of
+	the token or the password shows why.
 	
 	For a service with OAuth, Sign in passes the object to service-sign-in-with-oauth, which opens the
 	page of the service in a window of its own, but only on a click that the browser of the person sent.
@@ -49,8 +50,8 @@
 		>
 			<text>
 				<label>
-					<en>This application then acts as you at the service, with the rights of your account there. Some services take a token they issued to you. For the others, their own page opens in a new window to sign in there. The sign-in is stored encrypted and never shown.</en>
-					<de>Diese Anwendung handelt dann beim Dienst mit den Rechten des Kontos dort. Manche Dienste nehmen ein Token, das sie für dieses Konto ausgestellt haben. Bei den anderen öffnet sich ihre eigene Anmeldeseite in einem neuen Fenster. Die Anmeldung wird verschlüsselt gespeichert und nie angezeigt.</de>
+					<en>This application then acts as you at the service, with the rights of your account there. Some services take a token they issued to you, or the password of your account. For the others, their own page opens in a new window to sign in there. The sign-in is stored encrypted and never shown.</en>
+					<de>Diese Anwendung handelt dann beim Dienst mit den Rechten des Kontos dort. Manche Dienste nehmen ein Token, das sie für dieses Konto ausgestellt haben, oder das Passwort des Kontos. Bei den anderen öffnet sich ihre eigene Anmeldeseite in einem neuen Fenster. Die Anmeldung wird verschlüsselt gespeichert und nie angezeigt.</de>
 				</label>
 			</text>
 			<field attribute="service">
@@ -63,7 +64,9 @@
 				label-position="hide-label"
 			/>
 			<field attribute="account"/>
+			<field attribute="password"/>
 			<field attribute="token"/>
+			<field attribute="sharedAccount"/>
 			<commands>
 				<generic-command
 					image="css:bi bi-box-arrow-in-right"
@@ -75,7 +78,7 @@
 					</label>
 					<store-form-state>
 						<with-result>
-							<if test="serviceSignInTakesToken($result.get(`tl.service.signin:SignInEntry#service`))">
+							<if test="{ service = $result.get(`tl.service.signin:SignInEntry#service`); serviceSignInTakesToken($service) || serviceSignInTakesPassword($service) }">
 								<then>
 									<service-sign-in-with-credentials/>
 								</then>

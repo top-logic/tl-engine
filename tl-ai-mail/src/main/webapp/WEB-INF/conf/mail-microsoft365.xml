@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!-- The variables of the connection to Microsoft 365, see mail-microsoft365.config.xml. -->
+<root>
+	<alias>
+		<entry name="%M365_MAIL_CLIENT_ID%"
+			comment="Application (client) ID of the app registration of this application at Microsoft; empty to switch the connection off."
+			value="${env:tl_m365_mail_client_id:}"
+		/>
+		<entry name="%M365_MAIL_TENANT%"
+			comment="Directory (tenant) ID of the organization at Microsoft."
+			value="${env:tl_m365_mail_tenant:}"
+		/>
+	</alias>
+</root>

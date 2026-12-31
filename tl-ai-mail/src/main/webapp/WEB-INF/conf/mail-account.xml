@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!-- The variables of a mail provider with password, see mail-account.config.xml. -->
+<root>
+	<alias>
+		<entry name="%MAILBOX_LABEL%"
+			comment="What the users call the mail provider, e.g. the name of the organization."
+			value="${env:tl_mailbox_label:E-Mail}"
+		/>
+		<entry name="%MAILBOX_IMAP_HOST%"
+			comment="Server to read the mailboxes (IMAP); empty to switch the provider off."
+			value="${env:tl_mailbox_imap_host:}"
+		/>
+		<entry name="%MAILBOX_IMAP_PORT%"
+			comment="Port of the IMAP server."
+			value="${env:tl_mailbox_imap_port:993}"
+		/>
+		<entry name="%MAILBOX_IMAP_SECURITY%"
+			comment="Encryption of the connection to the IMAP server: TLS, STARTTLS or NONE."
+			value="${env:tl_mailbox_imap_security:TLS}"
+		/>
+		<entry name="%MAILBOX_SMTP_HOST%"
+			comment="Server to send mails (SMTP)."
+			value="${env:tl_mailbox_smtp_host:}"
+		/>
+		<entry name="%MAILBOX_SMTP_PORT%"
+			comment="Port of the SMTP server."
+			value="${env:tl_mailbox_smtp_port:465}"
+		/>
+		<entry name="%MAILBOX_SMTP_SECURITY%"
+			comment="Encryption of the connection to the SMTP server: TLS, STARTTLS or NONE."
+			value="${env:tl_mailbox_smtp_security:TLS}"
+		/>
+	</alias>
+</root>

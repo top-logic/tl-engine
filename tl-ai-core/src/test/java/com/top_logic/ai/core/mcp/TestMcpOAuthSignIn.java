@@ -80,6 +80,7 @@ import com.top_logic.service.signin.FakeAuthorizationServer;
 import com.top_logic.service.signin.OAuthOutcome;
 import com.top_logic.service.signin.OAuthSignIn;
 import com.top_logic.service.signin.ServiceSignInService;
+import com.top_logic.service.signin.SignInAccount;
 import com.top_logic.service.signin.ServiceSignInServlet;
 import com.top_logic.service.signin.SignInMethod;
 import com.top_logic.service.signin.SignInTestSupport.Completion;
@@ -199,7 +200,7 @@ public class TestMcpOAuthSignIn extends BasicTestCase {
 		Completion completion;
 		String answer;
 		try {
-			page = signIns().startOAuthSignIn(_anna, SERVER, null, told::add);
+			page = signIns().startOAuthSignIn(_anna, SERVER, SignInAccount.NONE, told::add);
 			assertEquals("Nothing is exchanged before the return.", List.of(), _authorization.tokenRequests());
 			assertFalse(registry.isSignedIn(_anna, SERVER));
 
@@ -240,7 +241,7 @@ public class TestMcpOAuthSignIn extends BasicTestCase {
 			+ "<parameter name='access_type' value='offline'/><parameter name='prompt' value='consent'/>"
 			+ "</authorization-parameters></sign-in>");
 
-		Map<String, String> query = parseForm(signIns().startOAuthSignIn(_anna, SERVER, null, null).getRawQuery());
+		Map<String, String> query = parseForm(signIns().startOAuthSignIn(_anna, SERVER, SignInAccount.NONE, null).getRawQuery());
 
 		assertEquals("offline", query.get("access_type"));
 		assertEquals("consent", query.get("prompt"));
@@ -289,7 +290,7 @@ public class TestMcpOAuthSignIn extends BasicTestCase {
 		McpServerRegistry registry = startRegistry("<sign-in/>");
 
 		assertEquals(SignInMethod.OAUTH, ServiceSignInService.getSignInMethod(registry.getService(SERVER)));
-		URI page = signIns().startOAuthSignIn(_anna, SERVER, null, null);
+		URI page = signIns().startOAuthSignIn(_anna, SERVER, SignInAccount.NONE, null);
 		Map<String, String> login = parseForm(page.getRawQuery());
 		assertEquals(FakeAuthorizationServer.registeredClientId(1), login.get("client_id"));
 		assertEquals("read write", login.get("scope"));
@@ -322,7 +323,7 @@ public class TestMcpOAuthSignIn extends BasicTestCase {
 		McpServerRegistry registry;
 		try {
 			registry = startRegistry("<sign-in/>");
-			page = signIns().startOAuthSignIn(_anna, SERVER, null, null);
+			page = signIns().startOAuthSignIn(_anna, SERVER, SignInAccount.NONE, null);
 			context = StringServices.nonNull(AliasManager.getInstance().getAlias(AliasManager.APP_CONTEXT));
 		} finally {
 			if (previous == null) {
@@ -359,7 +360,7 @@ public class TestMcpOAuthSignIn extends BasicTestCase {
 
 		registry = startRegistry("<sign-in class='" + OAuthSignIn.class.getName() + "'/>");
 		try {
-			signIns().startOAuthSignIn(_anna, SERVER, null, null);
+			signIns().startOAuthSignIn(_anna, SERVER, SignInAccount.NONE, null);
 			fail("Without an authorization server there is no OAuth sign-in.");
 		} catch (I18NRuntimeException ex) {
 			assertEquals(com.top_logic.service.signin.I18NConstants.ERROR_NO_AUTHORIZATION_SERVER__SERVICE, ex.getErrorKey().plain());
@@ -401,7 +402,7 @@ public class TestMcpOAuthSignIn extends BasicTestCase {
 		_announceResource = true;
 		McpServerRegistry registry = startRegistry("<sign-in/>");
 		try {
-			signIns().startOAuthSignIn(_anna, SERVER, null, null);
+			signIns().startOAuthSignIn(_anna, SERVER, SignInAccount.NONE, null);
 			fail("Without a client there is no sign-in.");
 		} catch (I18NRuntimeException ex) {
 			assertEquals(com.top_logic.service.signin.I18NConstants.ERROR_NO_OAUTH_CLIENT__SERVICE_ISSUER, ex.getErrorKey().plain());
@@ -420,7 +421,7 @@ public class TestMcpOAuthSignIn extends BasicTestCase {
 		AliasManager.getInstance().reload();
 		try {
 			McpServerRegistry registry = startRegistry();
-			URI page = signIns().startOAuthSignIn(_anna, SERVER, null, null);
+			URI page = signIns().startOAuthSignIn(_anna, SERVER, SignInAccount.NONE, null);
 
 			String context = StringServices.nonNull(AliasManager.getInstance().getAlias(AliasManager.APP_CONTEXT));
 			assertEquals(configured + context + ServiceSignInServlet.CALLBACK_PATH,
@@ -442,7 +443,7 @@ public class TestMcpOAuthSignIn extends BasicTestCase {
 	 */
 	public void testReturnCountsOnceAndOnlyForThePersonWhoStarted() throws Exception {
 		McpServerRegistry registry = startRegistry();
-		URI page = signIns().startOAuthSignIn(_anna, SERVER, null, null);
+		URI page = signIns().startOAuthSignIn(_anna, SERVER, SignInAccount.NONE, null);
 		String code = _authorization.authorize(page);
 
 		CollectingLogListener log = new CollectingLogListener(EnumSet.allOf(Level.class), true);
@@ -475,7 +476,7 @@ public class TestMcpOAuthSignIn extends BasicTestCase {
 		_authorization.announceIssuer();
 		McpServerRegistry registry = startRegistry();
 
-		URI page = signIns().startOAuthSignIn(_anna, SERVER, null, null);
+		URI page = signIns().startOAuthSignIn(_anna, SERVER, SignInAccount.NONE, null);
 		String code = _authorization.authorize(page);
 		Completion other =
 			completeOAuthSignIn(_anna, state(page), code, "https://evil.example.com/realm", null);
@@ -484,7 +485,7 @@ public class TestMcpOAuthSignIn extends BasicTestCase {
 		assertEquals(List.of(), _authorization.tokenRequests());
 		assertFalse(registry.isSignedIn(_anna, SERVER));
 
-		URI own = signIns().startOAuthSignIn(_anna, SERVER, null, null);
+		URI own = signIns().startOAuthSignIn(_anna, SERVER, SignInAccount.NONE, null);
 		assertEquals(OAuthOutcome.SIGNED_IN, completeOAuthSignIn(_anna, state(own), _authorization.authorize(own), _authorization.issuer(), null)
 			.outcome());
 	}
@@ -496,7 +497,7 @@ public class TestMcpOAuthSignIn extends BasicTestCase {
 	public void testRefusalAtTheServiceStoresNothing() throws Exception {
 		McpServerRegistry registry = startRegistry();
 		List<OAuthOutcome> told = new ArrayList<>();
-		URI page = signIns().startOAuthSignIn(_anna, SERVER, null, told::add);
+		URI page = signIns().startOAuthSignIn(_anna, SERVER, SignInAccount.NONE, told::add);
 
 		Completion completion = completeOAuthSignIn(_anna, state(page), null, null, "access_denied");
 
@@ -513,7 +514,7 @@ public class TestMcpOAuthSignIn extends BasicTestCase {
 	 */
 	public void testFailedStoreAfterTheExchangeIsAFailedSignIn() throws Exception {
 		McpServerRegistry registry = startRegistry();
-		URI page = signIns().startOAuthSignIn(_anna, SERVER, null, response -> fail("The card waits on, not " + response + "."));
+		URI page = signIns().startOAuthSignIn(_anna, SERVER, SignInAccount.NONE, response -> fail("The card waits on, not " + response + "."));
 		String code = _authorization.authorize(page);
 
 		String key = System.getProperty(KEY_SECRET);
@@ -539,7 +540,7 @@ public class TestMcpOAuthSignIn extends BasicTestCase {
 	/** A code the authorization server refuses stores nothing, and the failure does not name it. */
 	public void testRefusedCodeStoresNothingAndNamesNoSecret() throws Exception {
 		McpServerRegistry registry = startRegistry();
-		URI page = signIns().startOAuthSignIn(_anna, SERVER, null, response -> fail("The card waits on, not " + response + "."));
+		URI page = signIns().startOAuthSignIn(_anna, SERVER, SignInAccount.NONE, response -> fail("The card waits on, not " + response + "."));
 		String forged = "code-" + UUID.randomUUID();
 
 		CollectingLogListener log = new CollectingLogListener(EnumSet.allOf(Level.class), true);
@@ -770,7 +771,7 @@ public class TestMcpOAuthSignIn extends BasicTestCase {
 	 */
 	public void testCallbackCompletesOnlyInTheSessionOfThePerson() throws Exception {
 		McpServerRegistry registry = startRegistry();
-		URI page = signIns().startOAuthSignIn(_anna, SERVER, null, null);
+		URI page = signIns().startOAuthSignIn(_anna, SERVER, SignInAccount.NONE, null);
 		String code = _authorization.authorize(page);
 		String callback = "http://localhost" + ServiceSignInServlet.CALLBACK_PATH + "?state=" + state(page) + "&code="
 			+ code;
@@ -782,7 +783,7 @@ public class TestMcpOAuthSignIn extends BasicTestCase {
 		assertFalse(registry.isSignedIn(_anna, SERVER));
 		assertFalse(registry.isSignedIn(_bob, SERVER));
 
-		URI again = signIns().startOAuthSignIn(_anna, SERVER, null, null);
+		URI again = signIns().startOAuthSignIn(_anna, SERVER, SignInAccount.NONE, null);
 		String code2 = _authorization.authorize(again);
 		Page own = callback(
 			"http://localhost" + ServiceSignInServlet.CALLBACK_PATH + "?state=" + state(again) + "&code=" + code2, _anna);
@@ -806,7 +807,7 @@ public class TestMcpOAuthSignIn extends BasicTestCase {
 
 	/** Signs the given person in, as the browser and the page of the service do. */
 	private void signIn(Person person) {
-		URI page = signIns().startOAuthSignIn(person, SERVER, null, null);
+		URI page = signIns().startOAuthSignIn(person, SERVER, SignInAccount.NONE, null);
 		assertEquals(OAuthOutcome.SIGNED_IN,
 			completeOAuthSignIn(person, state(page), _authorization.authorize(page), null, null).outcome());
 	}

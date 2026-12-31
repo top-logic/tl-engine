@@ -115,7 +115,7 @@ import com.top_logic.util.Resources;
  * @implNote The service tells its authorization server and scope with
  *           {@link PersonalService#discoverAuthorization()}.
  *
- * @see ServiceSignInService#startOAuthSignIn(Person, String, String, java.util.function.Consumer)
+ * @see ServiceSignInService#startOAuthSignIn(Person, String, SignInAccount, java.util.function.Consumer)
  * @see ServiceSignInServlet
  */
 @InApp
@@ -275,7 +275,7 @@ public class OAuthSignIn extends SignIn<OAuthSignIn.Config<?>> {
 	private final ConcurrentHashMap<ClientKey, OAuthClient> _clients = new ConcurrentHashMap<>();
 
 	/** The renewals that run now, at most one per person, service and account. */
-	private final ConcurrentHashMap<RenewalKey, FutureTask<String>> _renewals = new ConcurrentHashMap<>();
+	private final ConcurrentHashMap<RenewalKey, FutureTask<SignInCredentials>> _renewals = new ConcurrentHashMap<>();
 
 	/**
 	 * Creates an {@link OAuthSignIn} from configuration.
@@ -540,19 +540,18 @@ public class OAuthSignIn extends SignIn<OAuthSignIn.Config<?>> {
 	}
 
 	/**
-	 * The access token to send for the given person and account to the given service.
+	 * {@inheritDoc}
 	 *
-	 * @param rejected
-	 *        The access token the service rejected last, <code>null</code> if none.
-	 * @throws SignInRequiredException
-	 *         If the person has no usable sign-in, or the authorization server refused to renew
-	 *         it.
+	 * <p>
+	 * The access token is renewed when it is about to expire, and when it is the rejected one.
+	 * </p>
 	 */
-	private String accessToken(Person person, PersonalService service, String account, String rejected) {
+	@Override
+	public SignInCredentials usable(Person person, PersonalService service, String account, String rejected) {
 		SignInCredentials tokens = ServiceSignInService.getInstance()
 			.requireCredentials(person, SignInTarget.of(service, account));
 		if (rejected == null && !isDue(tokens)) {
-			return tokens.accessToken();
+			return tokens;
 		}
 		return renew(person, service, account, rejected);
 	}
@@ -591,22 +590,22 @@ public class OAuthSignIn extends SignIn<OAuthSignIn.Config<?>> {
 	 * tokens unchanged or kept newer ones. Then the call waits for a renewal of the rejected token.
 	 * </p>
 	 */
-	private String renew(Person person, PersonalService service, String account, String rejected) {
-		String token = awaitRenewal(person, service, account, rejected);
-		if (rejected != null && rejected.equals(token)) {
-			token = awaitRenewal(person, service, account, rejected);
+	private SignInCredentials renew(Person person, PersonalService service, String account, String rejected) {
+		SignInCredentials tokens = awaitRenewal(person, service, account, rejected);
+		if (tokens.secret().equals(rejected)) {
+			tokens = awaitRenewal(person, service, account, rejected);
 		}
-		return token;
+		return tokens;
 	}
 
 	/** Starts a renewal for the given rejected token, or joins the one that runs, and waits. */
-	private String awaitRenewal(Person person, PersonalService service, String account, String rejected) {
+	private SignInCredentials awaitRenewal(Person person, PersonalService service, String account, String rejected) {
 		RenewalKey key = new RenewalKey(person.tId(), service.name(), account);
-		FutureTask<String> task = new FutureTask<>(
+		FutureTask<SignInCredentials> task = new FutureTask<>(
 			() -> ThreadContext.inSystemContext(OAuthSignIn.class, () -> renewNow(person, service, account, rejected)));
 		// A finished renewal counts as none. Its thread unregisters it only after the waiting calls
 		// woke up, and a call that got the rejected token back must not join the same renewal again.
-		FutureTask<String> running =
+		FutureTask<SignInCredentials> running =
 			_renewals.compute(key, (k, current) -> current == null || current.isDone() ? task : current);
 		if (running == task) {
 			Thread thread = new Thread(() -> {
@@ -643,22 +642,22 @@ public class OAuthSignIn extends SignIn<OAuthSignIn.Config<?>> {
 	 * so meanwhile. Tokens stored while the authorization server answered stay and are used: a
 	 * refusal of the old refresh token then removes nothing.
 	 */
-	private String renewNow(Person person, PersonalService service, String account, String rejected) {
+	private SignInCredentials renewNow(Person person, PersonalService service, String account, String rejected) {
 		String name = service.name();
 		SignInTarget target = SignInTarget.of(service, account);
 		SignInCredentials tokens = ServiceSignInService.getInstance().requireCredentials(person, target);
 		// The rejected token counts only while it is the stored one: else another connection of the
 		// person renewed it meanwhile.
-		boolean isRejected = rejected != null && rejected.equals(tokens.accessToken());
+		boolean isRejected = rejected != null && rejected.equals(tokens.secret());
 		if (!isRejected && !isDue(tokens)) {
-			return tokens.accessToken();
+			return tokens;
 		}
 		String refreshToken = tokens.refreshToken();
 		OAuthClientIdentity client = tokens.client();
 		if (refreshToken == null || client == null) {
 			if (!isRejected) {
 				// Nothing to renew it with: the token is used until the service rejects it.
-				return tokens.accessToken();
+				return tokens;
 			}
 			throw new SignInRequiredException(name, account, true);
 		}
@@ -678,13 +677,13 @@ public class OAuthSignIn extends SignIn<OAuthSignIn.Config<?>> {
 			if (newer != null) {
 				Logger.info("The authorization server of service '" + name + "' refused an old refresh token of '"
 					+ person.getName() + "', the newer sign-in stays.", OAuthSignIn.class);
-				return newer.accessToken();
+				return newer;
 			}
 			Logger.info("The authorization server of service '" + name + "' refused to renew the sign-in of '"
 				+ person.getName() + "', the sign-in is removed.", OAuthSignIn.class);
 			throw new SignInRequiredException(name, account, true);
 		}
-		SignInCredentials renewed = tokensOf(issued, refreshToken, client);
+		SignInCredentials renewed = tokensOf(issued, refreshToken, client).withUser(tokens.user());
 		SignInCredentials stored = ServiceSignInService.getInstance().replaceTokens(person, target, tokens, renewed);
 		if (stored == null) {
 			// The person removed the sign-in meanwhile.
@@ -694,7 +693,7 @@ public class OAuthSignIn extends SignIn<OAuthSignIn.Config<?>> {
 			Logger.info("Renewed the sign-in of '" + person.getName() + "' at service '" + name + "'.",
 				OAuthSignIn.class);
 		}
-		return stored.accessToken();
+		return stored;
 	}
 
 	/**
@@ -735,7 +734,7 @@ public class OAuthSignIn extends SignIn<OAuthSignIn.Config<?>> {
 		@Override
 		public void authenticate(RequestAuthentication request) {
 			String rejected = _rejected.get();
-			String token = accessToken(_person, _service, _account, rejected);
+			String token = usable(_person, _service, _account, rejected).secret();
 			if (rejected != null) {
 				// A renewal for the rejected token answers another one, see renew(...).
 				_rejected.compareAndSet(rejected, null);

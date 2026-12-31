@@ -24,6 +24,7 @@ import com.top_logic.knowledge.wrap.person.Person;
  * </p>
  *
  * @see TokenSignIn
+ * @see PasswordSignIn
  * @see OAuthSignIn
  */
 @Label("Sign-in")
@@ -153,13 +154,38 @@ public abstract class SignIn<C extends SignIn.Config<?>> extends AbstractConfigu
 	}
 
 	/**
+	 * The credentials with which the application signs in for the given person now, for a service that
+	 * does not speak HTTP. For HTTP requests, see
+	 * {@link #credentials(Person, PersonalService, String)}.
+	 *
+	 * @param account
+	 *        The account at the service, <code>null</code> for a service without
+	 *        {@link PersonalService#multipleAccounts() several accounts}.
+	 * @param rejected
+	 *        The {@link SignInCredentials#secret() secret} the service has just rejected,
+	 *        <code>null</code> for none.
+	 * @return Credentials with another secret than the rejected one.
+	 * @throws SignInRequiredException
+	 *         If the person has no usable sign-in at the service: none is stored, or there is nothing
+	 *         that replaces the rejected secret.
+	 */
+	public SignInCredentials usable(Person person, PersonalService service, String account, String rejected) {
+		SignInCredentials stored =
+			ServiceSignInService.getInstance().requireCredentials(person, SignInTarget.of(service, account));
+		if (stored.secret().equals(rejected)) {
+			throw new SignInRequiredException(service.name(), account, true);
+		}
+		return stored;
+	}
+
+	/**
 	 * Credentials that send the stored token of the person as bearer token.
 	 */
 	protected static CredentialProvider tokenCredentials(Person person, PersonalService service, String account) {
 		SignInTarget target = SignInTarget.of(service, account);
 		return request -> request.setHeader(CredentialProvider.AUTHORIZATION,
 			CredentialProvider.BEARER + " "
-				+ ServiceSignInService.getInstance().requireCredentials(person, target).accessToken());
+				+ ServiceSignInService.getInstance().requireCredentials(person, target).secret());
 	}
 
 }

@@ -33,6 +33,12 @@ public class SignInDto extends de.haumacher.msgbuf.data.AbstractDataObject imple
 	/** @see #isMultipleAccounts() */
 	public static final String MULTIPLE_ACCOUNTS__PROP = "multipleAccounts";
 
+	/** @see #isSharedAccounts() */
+	public static final String SHARED_ACCOUNTS__PROP = "sharedAccounts";
+
+	/** @see #getAccount() */
+	public static final String ACCOUNT__PROP = "account";
+
 	private String _service = "";
 
 	private String _label = "";
@@ -44,6 +50,10 @@ public class SignInDto extends de.haumacher.msgbuf.data.AbstractDataObject imple
 	private String _agent = "";
 
 	private boolean _multipleAccounts = false;
+
+	private boolean _sharedAccounts = false;
+
+	private String _account = "";
 
 	/**
 	 * Creates a {@link SignInDto} instance.
@@ -96,7 +106,8 @@ public class SignInDto extends de.haumacher.msgbuf.data.AbstractDataObject imple
 	}
 
 	/**
-	 * How the person signs in: "token" for a token the person enters, "oauth" for the page of the
+	 * How the person signs in: "token" for a token the person enters, "password" for the
+	 * password of the account, "oauth" for the page of the
 	 * service in a window of its own.
 	 */
 	public final String getMethod() {
@@ -176,6 +187,47 @@ public class SignInDto extends de.haumacher.msgbuf.data.AbstractDataObject imple
 		_multipleAccounts = value;
 	}
 
+	/**
+	 * Whether the person may use an account other than the one they sign in with, and can therefore
+	 * name it.
+	 */
+	public final boolean isSharedAccounts() {
+		return _sharedAccounts;
+	}
+
+	/**
+	 * @see #isSharedAccounts()
+	 */
+	public com.top_logic.ai.chat.api.messages.SignInDto setSharedAccounts(boolean value) {
+		internalSetSharedAccounts(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #isSharedAccounts()} without chain call utility. */
+	protected final void internalSetSharedAccounts(boolean value) {
+		_sharedAccounts = value;
+	}
+
+	/**
+	 * The account the agent needs, proposed to the person; empty when any account will do.
+	 */
+	public final String getAccount() {
+		return _account;
+	}
+
+	/**
+	 * @see #getAccount()
+	 */
+	public com.top_logic.ai.chat.api.messages.SignInDto setAccount(String value) {
+		internalSetAccount(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #getAccount()} without chain call utility. */
+	protected final void internalSetAccount(String value) {
+		_account = value;
+	}
+
 	@Override
 	public String jsonType() {
 		return SIGN_IN_DTO__TYPE;
@@ -189,7 +241,9 @@ public class SignInDto extends de.haumacher.msgbuf.data.AbstractDataObject imple
 			METHOD__PROP, 
 			HINT__PROP, 
 			AGENT__PROP, 
-			MULTIPLE_ACCOUNTS__PROP);
+			MULTIPLE_ACCOUNTS__PROP, 
+			SHARED_ACCOUNTS__PROP, 
+			ACCOUNT__PROP);
 		PROPERTIES = java.util.Collections.unmodifiableList(local);
 	}
 
@@ -220,6 +274,8 @@ public class SignInDto extends de.haumacher.msgbuf.data.AbstractDataObject imple
 			case HINT__PROP: return getHint();
 			case AGENT__PROP: return getAgent();
 			case MULTIPLE_ACCOUNTS__PROP: return isMultipleAccounts();
+			case SHARED_ACCOUNTS__PROP: return isSharedAccounts();
+			case ACCOUNT__PROP: return getAccount();
 			default: return null;
 		}
 	}
@@ -233,6 +289,8 @@ public class SignInDto extends de.haumacher.msgbuf.data.AbstractDataObject imple
 			case HINT__PROP: internalSetHint((String) value); break;
 			case AGENT__PROP: internalSetAgent((String) value); break;
 			case MULTIPLE_ACCOUNTS__PROP: internalSetMultipleAccounts((boolean) value); break;
+			case SHARED_ACCOUNTS__PROP: internalSetSharedAccounts((boolean) value); break;
+			case ACCOUNT__PROP: internalSetAccount((String) value); break;
 		}
 	}
 
@@ -263,6 +321,10 @@ public class SignInDto extends de.haumacher.msgbuf.data.AbstractDataObject imple
 		out.value(getAgent());
 		out.name(MULTIPLE_ACCOUNTS__PROP);
 		out.value(isMultipleAccounts());
+		out.name(SHARED_ACCOUNTS__PROP);
+		out.value(isSharedAccounts());
+		out.name(ACCOUNT__PROP);
+		out.value(getAccount());
 	}
 
 	@Override
@@ -274,6 +336,8 @@ public class SignInDto extends de.haumacher.msgbuf.data.AbstractDataObject imple
 			case HINT__PROP: setHint(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			case AGENT__PROP: setAgent(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			case MULTIPLE_ACCOUNTS__PROP: setMultipleAccounts(in.nextBoolean()); break;
+			case SHARED_ACCOUNTS__PROP: setSharedAccounts(in.nextBoolean()); break;
+			case ACCOUNT__PROP: setAccount(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			default: super.readField(in, field);
 		}
 	}

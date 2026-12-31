@@ -245,12 +245,14 @@ public final class GeneratedDocuments {
 					yield DocumentPages.file(title, source, format);
 				}
 				String page = markdownPage(title, source);
-				yield format.equals(DocumentFormat.HTML) ? DocumentPages.file(title, page, format)
+				yield format.equals(DocumentFormat.HTML)
+					? DocumentPages.file(title, DocumentPages.standalone(page), format)
 					: DocumentPages.pdf(title, page);
 			}
 			case DocumentKind.HTML_CLASSIFIER -> {
 				String page = htmlPage(title, source);
-				yield format.equals(DocumentFormat.HTML) ? DocumentPages.file(title, page, format)
+				yield format.equals(DocumentFormat.HTML)
+					? DocumentPages.file(title, DocumentPages.standalone(page), format)
 					: DocumentPages.pdf(title, page);
 			}
 			case DocumentKind.SCRIPT_CLASSIFIER -> file(document);
@@ -271,8 +273,8 @@ public final class GeneratedDocuments {
 		String title = title(document);
 		String source = source(document);
 		return switch (kindName(document)) {
-			case DocumentKind.MARKDOWN_CLASSIFIER -> markdownPage(title, source);
-			case DocumentKind.HTML_CLASSIFIER -> htmlPage(title, source);
+			case DocumentKind.MARKDOWN_CLASSIFIER -> DocumentPages.passive(markdownPage(title, source));
+			case DocumentKind.HTML_CLASSIFIER -> DocumentPages.passive(htmlPage(title, source));
 			case DocumentKind.SCRIPT_CLASSIFIER -> {
 				BinaryData file = file(document);
 				yield file == null ? DocumentPages.page(title,

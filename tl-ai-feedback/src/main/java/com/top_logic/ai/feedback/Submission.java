@@ -13,8 +13,6 @@ import com.top_logic.tracker.Issue;
 /**
  * An issue or a comment as the user confirms it: what is sent is this and nothing else.
  *
- * @param toolCallId
- *        The call the user is asked about.
  * @param text
  *        The complete text, with the line naming the user.
  * @param files
@@ -22,7 +20,7 @@ import com.top_logic.tracker.Issue;
  * @param commented
  *        The issue the text is a comment on, <code>null</code> for an issue of its own.
  */
-record Submission(String toolCallId, String text, List<Attachment> files, Issue commented) {
+record Submission(String text, List<Attachment> files, Issue commented) {
 
 	/**
 	 * A file of a {@link Submission}.

@@ -3,10 +3,40 @@ import type { TLCellProps, PasswordInputStateJson } from 'tl-react-bridge';
 import { showsValueOnly, validationOf } from './form/fieldState';
 import { ClearButton, offersClearOnRequest } from './form/ClearButton';
 
-const { useCallback, useEffect, useRef, useState } = React;
+const { useCallback, useEffect, useLayoutEffect, useRef, useState } = React;
 
 /** What a password field shows in place of a password that is set. */
 const MASK = '••••••••';
+
+type TextElement = HTMLInputElement | HTMLTextAreaElement;
+
+/**
+ * Shows a text in an input without leaving it in the HTML attribute `value`: sets the text of the
+ * element itself, after each rendering and when the part puts another element in its place. A text
+ * the element shows already is not written again, which keeps the caret of the user who types it.
+ *
+ * @param text The text to show.
+ * @param element Receives the element.
+ * @returns The reference to give to the input.
+ */
+function useUnmarkedText(text: string, element: React.RefObject<TextElement | null>): (node: TextElement | null) => void {
+  const textRef = useRef(text);
+  textRef.current = text;
+
+  const show = useCallback(() => {
+    const node = element.current;
+    if (node !== null && node.value !== textRef.current) {
+      node.value = textRef.current;
+    }
+  }, [element]);
+
+  useLayoutEffect(show);
+
+  return useCallback((node: TextElement | null) => {
+    element.current = node;
+    show();
+  }, [element, show]);
+}
 
 /**
  * A masked password input field rendered via React, drawn by the part `TextInput` of type
@@ -17,6 +47,10 @@ const MASK = '••••••••';
  * VALUE_DEBOUNCE_MS. With state.commitEdits each finished edit - leaving the field or pressing
  * Enter after a change - sends a 'commit' command once; with state.submitOnEnter Enter sends a
  * 'submit' command carrying the password. The typing behaviour is that of useTLTypingField.
+ *
+ * The text of the input is written to the element and never given to the part as its `value`: React
+ * copies the value of a controlled input into the HTML attribute `value`, where the password would
+ * be readable in the markup of the page (see useUnmarkedText).
  *
  * A password is emptied by deleting what is typed. state.clearable adds the ClearButton inside the
  * box, shown only while the input holds something (see offersClearOnRequest); it sends the empty
@@ -43,7 +77,7 @@ const TLPasswordInput: React.FC<TLCellProps> = ({ controlId }) => {
   const { text, setText, commit, revert, onBlur, onKeyDown } = useTLTypingField();
   const TextInput = usePart('TextInput');
   const FieldValue = usePart('FieldValue');
-  const inputRef = useRef<HTMLInputElement | HTMLTextAreaElement | null>(null);
+  const inputRef = useRef<TextElement | null>(null);
 
   // Whether the field conceals its password: the server never sends it, only whether one is set.
   const concealing = state.concealed !== undefined;
@@ -62,6 +96,7 @@ const TLPasswordInput: React.FC<TLCellProps> = ({ controlId }) => {
 
   const shown = typed !== null ? typed : text;
   const masked = state.concealed === true && !entering && shown === '';
+  const showText = useUnmarkedText(masked ? MASK : shown, inputRef);
 
   const handleChange = useCallback((t: string) => {
     if (concealing) {
@@ -113,10 +148,9 @@ const TLPasswordInput: React.FC<TLCellProps> = ({ controlId }) => {
     <span id={controlId}>
       <TextInput
         id={inputId}
-        ref={inputRef}
+        ref={showText}
         {...labelProps}
         type="password"
-        value={masked ? MASK : shown}
         placeholder={state.placeholder}
         disabled={disabled}
         required={state.mandatory === true}

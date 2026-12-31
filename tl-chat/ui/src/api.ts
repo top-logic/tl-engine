@@ -12,6 +12,7 @@ import type {
   MessageFile,
   InteractionOption,
   SessionSummary,
+  SignInAccount,
   SignInPrompt,
   ElicitationField,
   ElicitationKind,
@@ -807,7 +808,7 @@ export const CMD_CANCEL = 'cancel'
 /** Command that answers an approval or a question. Must match `ChatControl#CMD_RESPOND`. */
 export const CMD_RESPOND = 'respond'
 
-/** Command that signs in at a service with a token. Must match `ChatControl#CMD_SIGN_IN`. */
+/** Command that signs in at a service with a token or a password. Must match `ChatControl#CMD_SIGN_IN`. */
 export const CMD_SIGN_IN = 'signIn'
 
 /**
@@ -849,8 +850,11 @@ export const ARG_VALUES = 'values'
 /** Argument: the account at the service of a sign-in. Must match `ChatControl#ARG_ACCOUNT`. */
 export const ARG_ACCOUNT = 'account'
 
-/** Argument: the token of a sign-in. Must match `ChatControl#ARG_TOKEN`. */
-export const ARG_TOKEN = 'token'
+/** Argument: the shared account of a sign-in. Must match `ChatControl#ARG_SHARED_ACCOUNT`. */
+export const ARG_SHARED_ACCOUNT = 'sharedAccount'
+
+/** Argument: the token or the password of a sign-in. Must match `ChatControl#ARG_SECRET`. */
+export const ARG_SECRET = 'secret'
 
 /** Argument: why a tool call was denied. Must match `ChatControl#ARG_COMMENT`. */
 export const ARG_COMMENT = 'comment'
@@ -960,20 +964,21 @@ export async function respond(command: ChatCommand, answer: InteractionAnswer): 
 export const SIGN_IN_CANCELLED = 'cancelled'
 
 /**
- * How a sign-in with a token ended: `signed_in` once the service accepted the token and the run
- * goes on, `rejected` when the service refused the token, `failed` when the service could not be
+ * How a sign-in with a token or a password ended: `signed_in` once the service accepted it and the
+ * run goes on, `rejected` when the service refused it, `failed` when the service could not be
  * asked, and `gone` when no run waits for the sign-in any more.
  */
 export type SignInOutcome = 'signed_in' | 'rejected' | 'failed' | 'gone'
 
-/** The argument that names the account, for a service that takes several accounts of the user. */
-function ofAccount(account: string | undefined): Record<string, string> {
-  return account === undefined ? {} : { [ARG_ACCOUNT]: account }
+/** The arguments that name the account, for a service that takes several accounts of the user. */
+function ofAccount(account: SignInAccount | undefined): Record<string, string> {
+  if (account === undefined) return {}
+  return { [ARG_ACCOUNT]: account.user, ...(account.shared ? { [ARG_SHARED_ACCOUNT]: account.shared } : {}) }
 }
 
 /**
- * Signs in at the service a waiting run asked for, with the token the user entered. The token goes
- * to the server in this one command and nowhere else.
+ * Signs in at the service a waiting run asked for, with the token or the password the user
+ * entered. It goes to the server in this one command and nowhere else.
  *
  * @param account the account at the service, for a service that takes several.
  * @throws when the command did not reach the server.
@@ -981,10 +986,10 @@ function ofAccount(account: string | undefined): Record<string, string> {
 export async function signIn(
   command: ChatCommand,
   requestId: string,
-  token: string,
-  account?: string,
+  secret: string,
+  account?: SignInAccount,
 ): Promise<SignInOutcome> {
-  const reply = await command(CMD_SIGN_IN, { [ARG_REQUEST_ID]: requestId, [ARG_TOKEN]: token, ...ofAccount(account) })
+  const reply = await command(CMD_SIGN_IN, { [ARG_REQUEST_ID]: requestId, [ARG_SECRET]: secret, ...ofAccount(account) })
   switch (statusOf(reply)) {
     case STATUS_OK:
       return 'signed_in'
@@ -1017,7 +1022,7 @@ export type SignInStart = { kind: 'started'; url: string } | { kind: 'failed'; r
  * @param account the account at the service, for a service that takes several.
  * @throws when the command did not reach the server.
  */
-export async function startSignIn(command: ChatCommand, requestId: string, account?: string): Promise<SignInStart> {
+export async function startSignIn(command: ChatCommand, requestId: string, account?: SignInAccount): Promise<SignInStart> {
   const reply = await command(CMD_START_SIGN_IN, { [ARG_REQUEST_ID]: requestId, ...ofAccount(account) })
   const text = (key: string) => (typeof reply?.[key] === 'string' ? (reply[key] as string) : '')
   switch (statusOf(reply)) {
@@ -1140,6 +1145,8 @@ export function readSignIn(data: unknown): SignInPrompt | undefined {
     hint: text(raw.hint),
     agent: text(raw.agent),
     multipleAccounts: raw.multipleAccounts === true,
+    sharedAccounts: raw.sharedAccounts === true,
+    account: text(raw.account),
   }
 }
 

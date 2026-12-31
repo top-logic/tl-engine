@@ -12,7 +12,7 @@
 	- tl_host: the public address of the application, which the redirect URI starts with.
 	
 	Each person signs in with their own Google account, and the agent reaches the mailbox of this
-	person only. The tools belong to a group of their own, "mail", which is granted to all users.
+	person only. The tools belong to the group "mail", which is granted to all users.
 -->
 <application>
 	<services>
@@ -60,14 +60,6 @@
 			<instance>
 				<tool-groups>
 					<group name="mail">
-						<label>
-							<en>Use the mailbox</en>
-							<de>Postfach nutzen</de>
-						</label>
-						<description>
-							<en>Read, write and send mails in the mailbox at which the acting user signed in. Every call asks the user to approve it.</en>
-							<de>Mails im Postfach lesen, schreiben und senden, bei dem sich der handelnde Benutzer angemeldet hat. Jeder Aufruf ist vom Benutzer zu bestätigen.</de>
-						</description>
 						<servers>
 							<server name="gmail"/>
 						</servers>

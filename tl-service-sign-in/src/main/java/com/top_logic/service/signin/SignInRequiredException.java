@@ -11,9 +11,9 @@ import com.top_logic.util.error.TopLogicException;
  * The use of a service on behalf of a person needs a new sign-in of the person.
  *
  * <p>
- * Either the person has no sign-in at the service, and nothing was sent to it. Or the service
- * rejected the stored sign-in, or the stored sign-in cannot be read, see {@link #isRejected()}. In
- * both cases the person signs in, and the same call can run again.
+ * Either the person has no sign-in at the service that the application can read, and nothing was sent
+ * to it. Or the service rejected the stored sign-in, see {@link #isRejected()}. In both cases the
+ * person signs in, and the same call can run again.
  * </p>
  *
  * <p>
@@ -58,11 +58,12 @@ public class SignInRequiredException extends TopLogicException {
 	}
 
 	/**
-	 * Whether the person has a stored sign-in at the service that is of no use: the service rejected
-	 * it, or it cannot be decrypted.
+	 * Whether the service rejected the stored sign-in of the person.
 	 *
 	 * <p>
-	 * Such a sign-in stays stored. Whoever asks the person for a new one removes it.
+	 * Whoever asks the person for a new sign-in removes the rejected one, and only this: a stored
+	 * sign-in that cannot be decrypted is not rejected. It stays, because it is usable again once the
+	 * former key or address of the service is back, and a new sign-in replaces it.
 	 * </p>
 	 */
 	public boolean isRejected() {

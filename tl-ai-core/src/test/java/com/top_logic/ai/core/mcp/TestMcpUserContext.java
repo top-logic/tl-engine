@@ -85,6 +85,7 @@ import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.service.signin.ServiceSignInService;
+import com.top_logic.service.signin.SignInAccount;
 import com.top_logic.service.signin.SignInCheck;
 import com.top_logic.service.signin.SignInMethod;
 import com.top_logic.service.signin.SignInRequiredException;
@@ -414,7 +415,8 @@ public class TestMcpUserContext extends BasicTestCase {
 			registry.callTool(_bob, SERVER, "bob_tool", Map.of());
 			fail("All connections are in use.");
 		} catch (TopLogicException ex) {
-			assertEquals(I18NConstants.ERROR_USER_CONNECTIONS_EXHAUSTED__MAX.fill(1), ex.getErrorKey());
+			assertEquals(com.top_logic.service.signin.I18NConstants.ERROR_CONNECTIONS_EXHAUSTED__SERVICE_MAX.fill("", 1).plain(),
+				ex.getErrorKey().plain());
 		}
 		_callAnswered.countDown();
 		anna.join(TimeUnit.SECONDS.toMillis(10));
@@ -754,6 +756,39 @@ public class TestMcpUserContext extends BasicTestCase {
 		assertEquals(1, callsWith(bearer(newToken)));
 	}
 
+	/**
+	 * With another key, a call and the placeholder tool ask the person to sign in. The stored sign-in
+	 * stays, is logged once, and works again with the former key.
+	 */
+	public void testUnreadableSignInStays() throws Exception {
+		signIn(_anna, _annaToken);
+		McpServerRegistry registry = startRegistry(10, 300);
+		UserInteractionStore store = new UserInteractionStore();
+		String key = System.getProperty(KEY_SECRET);
+		System.setProperty(KEY_SECRET, newKey());
+		CollectingLogListener log = new CollectingLogListener(EnumSet.of(Level.WARN, Level.ERROR), true);
+		try {
+			for (int n = 0; n < 3; n++) {
+				ToolResult result = callAnswering(_anna, store, chat(new CancellationToken()),
+					card -> store.end(card.getId(), InteractionAnswer.cancelled(), null));
+				assertTrue(result.text(), result.failed());
+				toolNames(_anna);
+			}
+			ToolResult result = execute(_anna, store,
+				new McpSignInTool(SERVER, registry, new ServiceSignInPrompt(() -> Duration.ofMillis(200)),
+					tools -> fail("Not signed in.")),
+				chat(new CancellationToken()));
+			assertTrue(result.text(), result.failed());
+		} finally {
+			log.deactivate();
+			System.setProperty(KEY_SECRET, key);
+		}
+		assertEquals(1,
+			log.getLogEntries().stream().filter(entry -> entry.getMessage().contains("cannot be decrypted")).count());
+		assertNotNull(ServiceSignInService.getInstance().getSignIn(_anna, SERVER, null));
+		assertEquals("anna", call(_anna));
+	}
+
 	/** With credentials, the server is used with the account of the application, whatever the sign-in says. */
 	public void testCredentialsMakeTheServerOneForAllPersons() throws Exception {
 		String credentials = "<credentials class='" + HeaderCredentials.class.getName() + "' scheme='Bearer'>"
@@ -982,20 +1017,20 @@ public class TestMcpUserContext extends BasicTestCase {
 
 		CollectingLogListener log = new CollectingLogListener(EnumSet.allOf(Level.class), true);
 		try {
-			assertEquals(SignInCheck.REJECTED, ServiceSignInService.getInstance().signInWithToken(_bob, SERVER, null, unknown));
-			assertEquals(SignInCheck.REJECTED, ServiceSignInService.getInstance().signInWithToken(_bob, SERVER, null, "  "));
+			assertEquals(SignInCheck.REJECTED, ServiceSignInService.getInstance().signInWithSecret(_bob, SERVER, SignInAccount.NONE, unknown));
+			assertEquals(SignInCheck.REJECTED, ServiceSignInService.getInstance().signInWithSecret(_bob, SERVER, SignInAccount.NONE, "  "));
 			assertFalse(registry.isSignedIn(_bob, SERVER));
 
 			synchronized (_lock) {
 				_unavailable = true;
 			}
-			assertEquals(SignInCheck.FAILED, ServiceSignInService.getInstance().signInWithToken(_bob, SERVER, null, _bobToken));
+			assertEquals(SignInCheck.FAILED, ServiceSignInService.getInstance().signInWithSecret(_bob, SERVER, SignInAccount.NONE, _bobToken));
 			assertFalse(registry.isSignedIn(_bob, SERVER));
 
 			synchronized (_lock) {
 				_unavailable = false;
 			}
-			assertEquals(SignInCheck.ACCEPTED, ServiceSignInService.getInstance().signInWithToken(_bob, SERVER, null, " " + _bobToken + " "));
+			assertEquals(SignInCheck.ACCEPTED, ServiceSignInService.getInstance().signInWithSecret(_bob, SERVER, SignInAccount.NONE, " " + _bobToken + " "));
 			assertTrue(registry.isSignedIn(_bob, SERVER));
 		} finally {
 			log.deactivate();
@@ -1059,7 +1094,7 @@ public class TestMcpUserContext extends BasicTestCase {
 	/** Signs in with the given token at the server of the card, then answers the card, as the chat does. */
 	private static void signInInWindow(UserInteractionStore store,
 			UserInteractionRequest card, Person person, String token) {
-		assertEquals(SignInCheck.ACCEPTED, ServiceSignInService.getInstance().signInWithToken(person, card.getSignIn().service(), null, token));
+		assertEquals(SignInCheck.ACCEPTED, ServiceSignInService.getInstance().signInWithSecret(person, card.getSignIn().service(), SignInAccount.NONE, token));
 		store.end(card.getId(), InteractionAnswer.resolved(UserInteractionRequest.SIGNED_IN, null, null, "test"), null);
 	}
 

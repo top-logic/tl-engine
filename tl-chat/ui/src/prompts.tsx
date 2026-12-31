@@ -26,12 +26,14 @@ import { sizeLabel } from './attachments'
 import { ToolId } from './tool-id'
 import {
   SIGN_IN_METHOD_OAUTH,
+  SIGN_IN_METHOD_PASSWORD,
   SIGN_IN_METHOD_TOKEN,
   type ApprovalOutcome,
   type ApprovalPreview,
   type ApprovalRequest,
   type InteractionEnd,
   type InteractionRequest,
+  type SignInAccount,
   type SignInPrompt,
 } from './types'
 
@@ -56,10 +58,10 @@ export function PromptStack({
   questions: InteractionRequest[]
   /** Answers a card; throws when the answer did not reach the server. */
   onRespond: (answer: InteractionAnswer) => Promise<void>
-  /** Signs in for a sign-in card with the token entered; throws when the command did not reach the server. */
-  onSignIn: (requestId: string, token: string, account?: string) => Promise<SignInOutcome>
+  /** Signs in for a sign-in card with the token or the password entered; throws when the command did not reach the server. */
+  onSignIn: (requestId: string, secret: string, account?: SignInAccount) => Promise<SignInOutcome>
   /** Starts the sign-in at the page of the service for a sign-in card; throws when the command did not reach the server. */
-  onStartSignIn: (requestId: string, account?: string) => Promise<SignInStart>
+  onStartSignIn: (requestId: string, account?: SignInAccount) => Promise<SignInStart>
   /** Answers a question of a service; throws when the command did not reach the server. */
   onAnswerElicitation: (
     requestId: string,
@@ -649,9 +651,9 @@ function QuestionCard({
 /**
  * Asks the user to sign in at a service an agent wants to use for them.
  *
- * The server answers the card (`interaction_resolved`) once the sign-in is stored, with a token
- * from the dialog or after the return from the page of the service. The token goes to the server
- * in one command and nowhere else. Cancelling answers the card like a question.
+ * The server answers the card (`interaction_resolved`) once the sign-in is stored, with a token or
+ * a password from the dialog or after the return from the page of the service. The token or the
+ * password goes to the server in one command and nowhere else. Cancelling answers the card like a question.
  */
 function SignInCard({
   item,
@@ -665,8 +667,8 @@ function SignInCard({
   item: InteractionRequest
   signIn: SignInPrompt
   onRespond: (answer: InteractionAnswer) => Promise<void>
-  onSignIn: (requestId: string, token: string, account?: string) => Promise<SignInOutcome>
-  onStartSignIn: (requestId: string, account?: string) => Promise<SignInStart>
+  onSignIn: (requestId: string, secret: string, account?: SignInAccount) => Promise<SignInOutcome>
+  onStartSignIn: (requestId: string, account?: SignInAccount) => Promise<SignInStart>
   labels: Labels
   dispatch: React.Dispatch<ChatAction>
 }) {
@@ -691,7 +693,7 @@ function SignInCard({
    * server answered. The address holds the state of the login: it goes into that window only, not
    * into this page.
    */
-  const openServicePage = async (account?: string) => {
+  const openServicePage = async (account?: SignInAccount) => {
     if (starting) return
     const page = openBlankWindow()
     if (!page) {
@@ -739,7 +741,7 @@ function SignInCard({
           <>
             <Button label={labels.cancel} display="label-only" appearance="ghost" onClick={() => void cancel()} />
             {/* One button per way of signing in; a card for a way this page does not know offers none. */}
-            {signIn.method === SIGN_IN_METHOD_TOKEN ? (
+            {takesSecret(signIn) ? (
               <Button
                 label={labels.signInAction}
                 display="label-only"
@@ -774,7 +776,7 @@ function SignInCard({
         <SignInDialog
           signIn={signIn}
           labels={labels}
-          onToken={(token, account) => onSignIn(item.requestId, token, account)}
+          onSecret={(secret, account) => onSignIn(item.requestId, secret, account)}
           onAccount={(account) => {
             setEntering(false)
             void openServicePage(account)
@@ -809,28 +811,34 @@ function isWebAddress(url: string): boolean {
  */
 const MAX_ACCOUNT_LENGTH = 255
 
+/** Whether the user enters a token or a password in the dialog, instead of signing in at the page of the service. */
+function takesSecret(signIn: SignInPrompt): boolean {
+  return signIn.method === SIGN_IN_METHOD_TOKEN || signIn.method === SIGN_IN_METHOD_PASSWORD
+}
+
 /**
  * The dialog in which the user enters what the sign-in at a service needs, in the browser's modal
- * dialog: the account at a service that takes several, and the token at one that takes a token.
+ * dialog: the account at a service that takes several, a shared account at one that has them, and
+ * the token or the password at one that takes it.
  *
- * A refused token, and a request that ended before the token arrived, keep the dialog open with
- * the reason: nothing was stored. The field is not controlled, so the token is neither in a state
- * of the component nor written into the page as a `value` attribute.
+ * A refused token or password, and a request that ended before it arrived, keep the dialog open
+ * with the reason: nothing was stored. The field is not controlled, so what the user enters is
+ * neither in a state of the component nor written into the page as a `value` attribute.
  */
 function SignInDialog({
   signIn,
   labels,
-  onToken,
+  onSecret,
   onAccount,
   onDone,
   onClose,
 }: {
   signIn: SignInPrompt
   labels: Labels
-  /** Signs in with a token; the account only for a service that takes several. */
-  onToken: (token: string, account?: string) => Promise<SignInOutcome>
+  /** Signs in with a token or a password; the account only for a service that takes several. */
+  onSecret: (secret: string, account?: SignInAccount) => Promise<SignInOutcome>
   /** Goes on to the page of the service, inside the click of the user, and closes the dialog. */
-  onAccount: (account: string) => void
+  onAccount: (account?: SignInAccount) => void
   /** The card has ended: the user signed in, or closed the dialog of a request that has ended. */
   onDone: (end: InteractionEnd) => void
   onClose: () => void
@@ -839,10 +847,12 @@ function SignInDialog({
   const dialog = useRef<HTMLDialogElement>(null)
   const field = useRef<HTMLInputElement>(null)
   const titleId = useId()
-  const takesToken = signIn.method === SIGN_IN_METHOD_TOKEN
-  const [account, setAccount] = useState('')
+  const needsSecret = takesSecret(signIn)
+  const password = signIn.method === SIGN_IN_METHOD_PASSWORD
+  const [account, setAccount] = useState(signIn.account)
+  const [shared, setShared] = useState('')
   const [filled, setFilled] = useState(false)
-  const complete = (!signIn.multipleAccounts || account.trim() !== '') && (!takesToken || filled)
+  const complete = (!signIn.multipleAccounts || account.trim() !== '') && (!needsSecret || filled)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<'rejected' | 'failed' | 'gone' | null>(null)
   const ended = problem === 'gone'
@@ -864,17 +874,21 @@ function SignInDialog({
 
   const submit = async () => {
     if (!complete || busy || ended) return
-    const named = signIn.multipleAccounts ? account.trim() : undefined
-    if (!takesToken) {
-      onAccount(named ?? '')
+    const named = signIn.multipleAccounts
+      ? { user: account.trim(), ...(signIn.sharedAccounts && shared.trim() ? { shared: shared.trim() } : {}) }
+      : undefined
+    if (!needsSecret) {
+      onAccount(named)
       return
     }
-    const value = field.current?.value.trim() ?? ''
+    const entered = field.current?.value ?? ''
+    // White space around a token comes from copying it. A password may contain it.
+    const value = password ? entered : entered.trim()
     setBusy(true)
     setProblem(null)
     let outcome: SignInOutcome
     try {
-      outcome = await onToken(value, named)
+      outcome = await onSecret(value, named)
     } catch {
       outcome = 'failed'
     }
@@ -930,13 +944,13 @@ function SignInDialog({
               value={account}
               disabled={ended}
               onChange={(event) => setAccount(event.target.value)}
-              autoFocus
+              autoFocus={signIn.account === ''}
             />
           </label>
         ) : null}
-        {takesToken ? (
+        {needsSecret ? (
           <label className="sign-in-field">
-            <span>{labels.signInToken}</span>
+            <span>{password ? labels.signInPassword : labels.signInToken}</span>
             <input
               className="prompt-input"
               type="password"
@@ -946,17 +960,37 @@ function SignInDialog({
               disabled={ended}
               aria-invalid={problem === 'rejected'}
               onChange={(event) => setFilled(event.target.value.trim() !== '')}
-              autoFocus={!signIn.multipleAccounts}
+              autoFocus={!signIn.multipleAccounts || signIn.account !== ''}
+            />
+          </label>
+        ) : null}
+        {signIn.multipleAccounts && signIn.sharedAccounts ? (
+          <label className="sign-in-field">
+            <span>{labels.signInSharedAccount}</span>
+            <input
+              className="prompt-input"
+              type="text"
+              autoComplete="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              maxLength={MAX_ACCOUNT_LENGTH}
+              value={shared}
+              disabled={ended}
+              onChange={(event) => setShared(event.target.value)}
             />
           </label>
         ) : null}
         {problem ? (
           <p className="sign-in-problem" role="alert">
             {problem === 'rejected'
-              ? labels.signInRejected
+              ? password
+                ? labels.signInPasswordRejected
+                : labels.signInRejected
               : problem === 'gone'
                 ? labels.signInGone
-                : labels.signInFailed}
+                : password
+                  ? labels.signInPasswordFailed
+                  : labels.signInFailed}
           </p>
         ) : null}
         <footer className="prompt-card-footer">

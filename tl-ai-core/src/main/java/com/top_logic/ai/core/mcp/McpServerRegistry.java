@@ -487,9 +487,7 @@ public class McpServerRegistry extends ConfiguredManagedClass<McpServerRegistry.
 		try {
 			return isSignedIn(person, server.name());
 		} catch (ServiceSignInService.KeyUnavailableException ex) {
-			// The message names the secret, never its value.
-			Logger.error("Cannot read the sign-ins at MCP server '" + server.name() + "': " + ex.getMessage(),
-				McpServerRegistry.class);
+			// Logged where the key was read.
 			return false;
 		}
 	}

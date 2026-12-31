@@ -80,6 +80,7 @@ import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.ReactParam;
 import com.top_logic.layout.react.control.upload.UploadSupport;
 import com.top_logic.model.TLObject;
+import com.top_logic.service.signin.SignInAccount;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
 import com.top_logic.tool.execution.ExecutableState;
 import com.top_logic.ai.core.agent.approval.ApprovalMode;
@@ -452,20 +453,20 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	 * account waits for.
 	 *
 	 * <p>
-	 * Takes {@link #ARG_REQUEST_ID}, {@link #ARG_TOKEN} and, for a service that takes several accounts
-	 * of a person, {@link #ARG_ACCOUNT}. The service is the one of the waiting request, never one the
+	 * Takes {@link #ARG_REQUEST_ID}, {@link #ARG_SECRET} and, for a service that takes several accounts
+	 * of a person, {@link #ARG_ACCOUNT} and {@link #ARG_SHARED_ACCOUNT}. The service is the one of the waiting request, never one the
 	 * browser names. Answered with {@link ChatStatusReply#getStatus()}: {@link #STATUS_OK},
-	 * {@link #STATUS_REJECTED} (the service refused the token), {@link #STATUS_ERROR} (no answer from
+	 * {@link #STATUS_REJECTED} (the service refused the token or the password), {@link #STATUS_ERROR} (no answer from
 	 * the service) or {@link #STATUS_IGNORED} (no such waiting
 	 * request of the account). The sign-in is cancelled through {@link #CMD_RESPOND}.
 	 * </p>
 	 *
 	 * <p>
-	 * A technical command, so the token never reaches a recorded script. Only the browser of the
+	 * A technical command, so the token or the password never reaches a recorded script. Only the browser of the
 	 * person may send it, so that nobody but the person chooses the account to sign in with.
 	 * </p>
 	 *
-	 * @see AccountRuns#signIn(Person, String, String, String)
+	 * @see AccountRuns#signIn(Person, String, SignInAccount, String)
 	 */
 	public static final String CMD_SIGN_IN = "signIn";
 
@@ -473,7 +474,7 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	 * Command that starts the sign-in of the account at the page of a service (OAuth), for a sign-in a run of the account waits for.
 	 *
 	 * <p>
-	 * Takes {@link #ARG_REQUEST_ID} and {@link #ARG_ACCOUNT} as {@link #CMD_SIGN_IN} does. Answered
+	 * Takes {@link #ARG_REQUEST_ID}, {@link #ARG_ACCOUNT} and {@link #ARG_SHARED_ACCOUNT} as {@link #CMD_SIGN_IN} does. Answered
 	 * with a {@link SignInStartReply}: {@link #STATUS_OK}
 	 * with the address of the page of the service, which the browser opens in a window of its own;
 	 * {@link #STATUS_ERROR} with the reason; {@link #STATUS_IGNORED} as for {@link #CMD_SIGN_IN}.
@@ -485,7 +486,7 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	 * login, which no script and no agent gets.
 	 * </p>
 	 *
-	 * @see AccountRuns#startSignIn(Person, String, String)
+	 * @see AccountRuns#startSignIn(Person, String, SignInAccount)
 	 */
 	public static final String CMD_START_SIGN_IN = "startSignIn";
 
@@ -617,8 +618,14 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	 */
 	public static final String ARG_ACCOUNT = "account";
 
-	/** Argument of {@link #CMD_SIGN_IN}: the token the user entered. */
-	public static final String ARG_TOKEN = "token";
+	/**
+	 * Argument of {@link #CMD_SIGN_IN} and {@link #CMD_START_SIGN_IN}: the account to use instead of
+	 * the one the user signs in with, e.g. the mailbox of a team; absent to use the own one.
+	 */
+	public static final String ARG_SHARED_ACCOUNT = "sharedAccount";
+
+	/** Argument of {@link #CMD_SIGN_IN}: the token or the password the user entered. */
+	public static final String ARG_SECRET = "secret";
 
 	/** Argument of {@link #CMD_SET_APPROVAL_MODE}: an {@link ApprovalMode} name. */
 	public static final String ARG_MODE = "mode";
@@ -1715,10 +1722,12 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	@ReactCommandHandler(value = CMD_SIGN_IN, technical = true, params = {
 		@ReactParam(name = ARG_REQUEST_ID, type = "string", required = true,
 			description = "The id of the sign-in request."),
-		@ReactParam(name = ARG_TOKEN, type = "string", required = true,
-			description = "The token the user entered."),
+		@ReactParam(name = ARG_SECRET, type = "string", required = true,
+			description = "The token or the password the user entered."),
 		@ReactParam(name = ARG_ACCOUNT, type = "string", required = false,
-			description = "The account at the service, for a service that takes several.")
+			description = "The account at the service, for a service that takes several."),
+		@ReactParam(name = ARG_SHARED_ACCOUNT, type = "string", required = false,
+			description = "The account to use instead of the one the user signs in with.")
 	})
 	public ChatStatusReply signIn(Map<String, Object> args) {
 		refuseUnlessFromBrowser(SIGN_IN_ONLY_IN_BROWSER);
@@ -1731,7 +1740,7 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 		if (person == null) {
 			return statusReply(STATUS_IGNORED);
 		}
-		switch (AccountRuns.signIn(person, requestId, stringArg(args, ARG_ACCOUNT), stringArg(args, ARG_TOKEN))) {
+		switch (AccountRuns.signIn(person, requestId, signInAccount(args), stringArg(args, ARG_SECRET))) {
 			case SIGNED_IN:
 				return statusReply(STATUS_OK);
 			case REJECTED:
@@ -1752,7 +1761,9 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 		@ReactParam(name = ARG_REQUEST_ID, type = "string", required = true,
 			description = "The id of the sign-in request."),
 		@ReactParam(name = ARG_ACCOUNT, type = "string", required = false,
-			description = "The account at the service, for a service that takes several.")
+			description = "The account at the service, for a service that takes several."),
+		@ReactParam(name = ARG_SHARED_ACCOUNT, type = "string", required = false,
+			description = "The account to use instead of the one the user signs in with.")
 	})
 	public SignInStartReply startSignIn(Map<String, Object> args) {
 		refuseUnlessFromBrowser(SIGN_IN_ONLY_IN_BROWSER);
@@ -1765,7 +1776,7 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 		if (person == null) {
 			return SignInStartReply.create().setStatus(STATUS_IGNORED);
 		}
-		AccountRuns.SignInStart start = AccountRuns.startSignIn(person, requestId, stringArg(args, ARG_ACCOUNT));
+		AccountRuns.SignInStart start = AccountRuns.startSignIn(person, requestId, signInAccount(args));
 		if (start.page() != null) {
 			return SignInStartReply.create().setStatus(STATUS_OK).setUrl(start.page().toString());
 		}
@@ -1774,6 +1785,10 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 				.setReason(Resources.getInstance().getString(start.failure()));
 		}
 		return SignInStartReply.create().setStatus(STATUS_IGNORED);
+	}
+
+	private static SignInAccount signInAccount(Map<String, Object> args) {
+		return new SignInAccount(stringArg(args, ARG_ACCOUNT), stringArg(args, ARG_SHARED_ACCOUNT));
 	}
 
 	/**

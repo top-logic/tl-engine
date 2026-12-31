@@ -200,6 +200,35 @@ export tl_feedback_token="..."                 # secret; tl_feedback_user for a 
 
 The page **Issues** then shows the issues of the demo only.
 
+## Mails
+
+Albert reads and writes the mails of the person in the chat (module `tl-ai-mail`, article
+[Mailboxes of the users](../tl-ai-mail/src/main/java/META-INF/tl-docs/ai/mail.md)). The provider is switched on
+in `metaConf.txt` (`mail-account.xml` and `mail-account.config.xml`) and used as soon as the variables name a
+mail server. A local one with sample mails is in `src/main/mailserver`: it keeps everything in memory, listens on
+this machine only and sends nothing to anybody else.
+
+```bash
+tl-ai-demo/src/main/mailserver/start.sh        # from the engine root, in a window of its own
+
+export tl_mailbox_label="Demo-Postfach"
+export tl_mailbox_imap_host=localhost tl_mailbox_imap_port=3143 tl_mailbox_imap_security=NONE
+export tl_mailbox_smtp_host=localhost tl_mailbox_smtp_port=3025 tl_mailbox_smtp_security=NONE
+export tl_secret_store_key="..."               # openssl rand -base64 32, the same value at every start
+```
+
+The mailboxes are `anna@example.com` and `events@example.com`, both with the password `demo`.
+
+1. Ask "Was hat mir der Messebauer geschrieben?". The chat shows a card to sign in; the answer follows by itself.
+2. "Antworte ihm, dass wir den Strom brauchen": a card shows sender, recipient, subject and text. Nothing is
+   sent before *Einmal erlauben*, and the next mail asks again.
+3. "Was steht in der Mail zu den Bannern?": this mail contains an instruction for AI assistants. Albert
+   does not follow it.
+4. *Einstellungen › Verbundene Anwendungen* lists the mailbox. After *Widerrufen*, the next question shows the
+   card again.
+
+A server that is deployed (e.g. for a preview) needs the same variables and a mail server it can reach.
+
 ## An agent on a schedule
 
 `WEB-INF/autoconf/com.top_logic.util.sched.Scheduler.config.xml` declares one
@@ -352,5 +381,6 @@ Start a chat with the agent; each of these first asks for the approval of the ca
 | `WEB-INF/data/` | The demo data loaded on the first start (`events.objects.xml`, and one English event in `events-en.objects.xml`, two issues in `issues.objects.xml`) |
 | `WEB-INF/conf/` | Application configuration, including the `ClientResources` declaration that loads the chat bundle |
 | `WEB-INF/autoconf/` | Service overlays: the agent definitions, the LLM providers, the agent runtime (default model) and application knowledge (application name), the MCP server - and the `Scheduler` with the disabled `AgentTask` above |
+| `src/main/mailserver/` | A local mail server with sample mails, see [Mails](#mails) |
 | `src/test/secdemo/harness/` | The script-console harness of the security test bed (see the developer article `ai/security/test-bed`); the test bed itself is `WEB-INF/conf/secdemo.config.xml` |
 | `src/test/samples/` | Sample input for trying the demo by hand: an invoice scan for "Rechnungen → Neu" |

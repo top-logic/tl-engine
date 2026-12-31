@@ -309,6 +309,7 @@ The remaining features are single modules, declared like any other dependency (w
 | Chat tab of the AI agents | (part of `tl-starter-ai`) | `tl-chat-classic` |
 | Browser tools of the AI agents (a real Chromium through Playwright) | `tl-ai-browser` | `tl-ai-browser` |
 | Reports of the users to an issue tracker through the AI agents (article `ai/feedback`) | `tl-ai-feedback` and one of the `tl-tracker-*` modules | `tl-ai-feedback` and one of the `tl-tracker-*` modules |
+| Mailboxes of the users for the AI agents (article `ai/mail`) | `tl-ai-mail` | `tl-ai-mail` |
 | Single sign-on (pac4j) | `tl-security-auth-pac4j` | `tl-security-auth-pac4j` |
 | Issues of an external issue tracker (article `issue-trackers`) | `tl-tracker-trac`, `tl-tracker-jira`, `tl-tracker-gitea`, `tl-tracker-github` | (the same, without user interface) |
 | OpenAPI client / server | `tl-service-openapi-client` / `tl-service-openapi-server` | `tl-service-openapi-client-classic` / `tl-service-openapi-server-classic` (with the import and export in the service administration) |
@@ -334,7 +335,8 @@ are described in the article `ai/providers` of `tl-ai-core`.
 browser driver, which makes the application considerably larger, so an application opts in with
 that single module when its agents have to operate web pages (article `ai/browser` of
 `tl-ai-browser`). Neither does it contain `tl-ai-feedback`, by which the agents file issues in the
-issue tracker of the application: it needs the module connecting that kind of tracker as well.
+issue tracker of the application: it needs the module connecting that kind of tracker as well. Nor
+`tl-ai-mail`, by which the agents use the mailboxes of the users (article `ai/mail`).
 
 ## Fragment modules
 

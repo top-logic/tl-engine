@@ -606,6 +606,18 @@ public class TestFileUtilities extends BasicTestCase {
 		assertEquals("a\\b\\c", FileUtilities.getCombinedPath(path, "\\"));
 	}
 
+	/** A name from outside keeps neither a folder nor a character without a visible form. */
+	public void testSingleName() {
+		String none = "file";
+		assertEquals(".profile", FileUtilities.singleName(".profile", none));
+		assertEquals("c.txt", FileUtilities.singleName("a/b/c.txt", none));
+		assertEquals("c.txt", FileUtilities.singleName("../..\\c.txt", none));
+		assertEquals("a  b c.txt", FileUtilities.singleName("a\r\nb\u0000c.txt\n", none));
+		for (String name : new String[] { null, "", " ", "a/", "..", "a/..", ".", "\r\n" }) {
+			assertEquals(none, FileUtilities.singleName(name, none));
+		}
+	}
+
     /** 
      * Return the suite of tests to execute.
      */

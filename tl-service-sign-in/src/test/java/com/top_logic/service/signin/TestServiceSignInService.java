@@ -109,7 +109,7 @@ public class TestServiceSignInService extends BasicTestCase {
 		_service.signIn(_anna, GITEA_TARGET, SignInMethod.OAUTH, tokens);
 
 		SignInCredentials read = _service.credentials(_anna, GITEA_TARGET);
-		assertEquals(tokens.accessToken(), read.accessToken());
+		assertEquals(tokens.secret(), read.secret());
 		assertEquals(tokens.refreshToken(), read.refreshToken());
 		assertEquals(tokens.renewAt(), read.renewAt());
 	}
@@ -119,7 +119,7 @@ public class TestServiceSignInService extends BasicTestCase {
 		_service.signIn(_anna, GITEA_TARGET, SignInMethod.OAUTH, tokens);
 
 		SignInCredentials read = _service.credentials(_anna, GITEA_TARGET);
-		assertEquals(tokens.accessToken(), read.accessToken());
+		assertEquals(tokens.secret(), read.secret());
 		assertNull(read.refreshToken());
 		assertNull(read.renewAt());
 	}
@@ -301,6 +301,81 @@ public class TestServiceSignInService extends BasicTestCase {
 
 		System.setProperty(KEY_SECRET, key);
 		assertEquals(tokens, _service.credentials(_anna, GITEA_TARGET));
+	}
+
+	/**
+	 * A sign-in that does not decrypt stays: the person can revoke it, and it works again once the
+	 * former key or address is back. However often it is used meanwhile, the log names it once.
+	 */
+	public void testUnreadableSignInStays() throws Exception {
+		SignInCredentials tokens = SignInCredentials.token(newToken());
+		ServiceSignIn signIn = _service.signIn(_anna, GITEA_TARGET, SignInMethod.TOKEN, tokens);
+		String key = System.getProperty(KEY_SECRET);
+
+		System.setProperty(KEY_SECRET, newKey());
+		assertEquals(1, warningsOf(() -> assertUnreadable(GITEA_TARGET, 50)));
+		assertEquals("Listed, so that the person can revoke it.", List.of(signIn), _service.getSignIns(_anna));
+
+		System.setProperty(KEY_SECRET, key);
+		assertEquals(tokens, _service.requireCredentials(_anna, GITEA_TARGET));
+
+		SignInTarget moved = new SignInTarget(GITEA, "https://other.example.com/mcp", null);
+		assertEquals("It worked in between.", 1, warningsOf(() -> assertUnreadable(moved, 50)));
+		assertEquals(List.of(signIn), _service.getSignIns(_anna));
+		assertEquals(tokens, _service.requireCredentials(_anna, GITEA_TARGET));
+	}
+
+	/** The log names an unreadable sign-in again after it was replaced, and nothing is kept for a removed one. */
+	public void testUnreadableSignInIsLoggedAgainAfterItWasReplaced() throws Exception {
+		_service.signIn(_anna, GITEA_TARGET, SignInMethod.TOKEN, SignInCredentials.token(newToken()));
+		_service.signIn(_ben, GITEA_TARGET, SignInMethod.TOKEN, SignInCredentials.token(newToken()));
+		SignInTarget moved = new SignInTarget(GITEA, "https://other.example.com/mcp", null);
+		assertEquals(1, warningsOf(() -> assertUnreadable(moved, 3)));
+
+		_service.signIn(_anna, GITEA_TARGET, SignInMethod.TOKEN, SignInCredentials.token(newToken()));
+		assertEquals(1, warningsOf(() -> assertUnreadable(moved, 3)));
+		assertEquals(1, _service.loggedUnreadable());
+
+		_service.getSignIn(_anna, GITEA, null).revoke();
+		assertEquals(0, _service.loggedUnreadable());
+	}
+
+	/** However often the missing key is needed, the log says once that it is missing. */
+	public void testUnavailableKeyIsLoggedOnce() throws Exception {
+		_service.signIn(_anna, GITEA_TARGET, SignInMethod.TOKEN, SignInCredentials.token(newToken()));
+		System.clearProperty(KEY_SECRET);
+		assertEquals(1, warningsOf(() -> {
+			for (int n = 0; n < 50; n++) {
+				try {
+					_service.isUsable(_anna, GITEA_TARGET);
+					fail("There is no key.");
+				} catch (ServiceSignInService.KeyUnavailableException ex) {
+					// Expected.
+				}
+			}
+		}));
+	}
+
+	private void assertUnreadable(SignInTarget target, int accesses) {
+		for (int n = 0; n < accesses; n++) {
+			try {
+				_service.requireCredentials(_anna, target);
+				fail("Decrypted.");
+			} catch (SignInRequiredException ex) {
+				assertFalse("The service rejected nothing.", ex.isRejected());
+			}
+		}
+	}
+
+	/** The number of warnings and errors the given accesses log. */
+	private static int warningsOf(Runnable accesses) {
+		CollectingLogListener log = new CollectingLogListener(EnumSet.of(Level.WARN, Level.ERROR), true);
+		try {
+			accesses.run();
+		} finally {
+			log.deactivate();
+		}
+		return log.getLogEntries().size();
 	}
 
 	/**

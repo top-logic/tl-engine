@@ -5,6 +5,7 @@
  */
 package com.top_logic.tracker;
 
+import com.top_logic.basic.io.FileUtilities;
 import com.top_logic.basic.io.binary.BinaryData;
 
 /**
@@ -33,17 +34,7 @@ public final class AttachmentName {
 	 *         {@link #DEFAULT_NAME}, if nothing is left.
 	 */
 	public static String of(BinaryData file) {
-		String name = file.getName();
-		if (name == null) {
-			return DEFAULT_NAME;
-		}
-		StringBuilder result = new StringBuilder();
-		for (int n = Math.max(name.lastIndexOf('/'), name.lastIndexOf('\\')) + 1; n < name.length(); n++) {
-			char ch = name.charAt(n);
-			result.append(Character.isISOControl(ch) ? ' ' : ch);
-		}
-		String last = result.toString().strip();
-		return last.isEmpty() || last.equals(".") || last.equals("..") ? DEFAULT_NAME : last;
+		return FileUtilities.singleName(file.getName(), DEFAULT_NAME);
 	}
 
 }

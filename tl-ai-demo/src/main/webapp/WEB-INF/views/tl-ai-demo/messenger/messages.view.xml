@@ -9,7 +9,7 @@
 	approval and question of that run arrives here as a message of the current user, and the run
 	waits until it is answered here, answered in the chat, timed out or stopped. The buttons give the
 	answer to the run (demoMessengerRespond, the way "demo-messenger"); "Answered via" shows which way
-	came first.
+	came first. A tool that asks at every call offers no approval for the rest of the chat.
 -->
 <view>
 	<channels>
@@ -85,7 +85,7 @@
 								<de>In diesem Chat erlauben</de>
 							</label>
 							<executability>
-								<visible-if expr="$message != null &amp;&amp; $message.get(`demo.messenger:Message#kind`) == `demo.messenger:MessageKind#APPROVAL` &amp;&amp; $message.get(`demo.messenger:Message#status`) == `demo.messenger:MessageStatus#OPEN`"/>
+								<visible-if expr="$message != null &amp;&amp; $message.get(`demo.messenger:Message#kind`) == `demo.messenger:MessageKind#APPROVAL` &amp;&amp; $message.get(`demo.messenger:Message#status`) == `demo.messenger:MessageStatus#OPEN` &amp;&amp; !$message.get(`demo.messenger:Message#everyCall`)"/>
 							</executability>
 							<execute-script function="demoMessengerRespond($message, 'APPROVED_FOR_SESSION', null)"/>
 						</generic-command>

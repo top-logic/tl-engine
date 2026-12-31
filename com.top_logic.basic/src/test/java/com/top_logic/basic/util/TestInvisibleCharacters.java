@@ -44,6 +44,18 @@ public class TestInvisibleCharacters extends TestCase {
 	}
 
 	/** In a JSON document, the characters are escaped: they can be seen, and the values stay the same. */
+	public void testRemove() {
+		assertNull(InvisibleCharacters.remove(null));
+		assertEquals("a b\nc", InvisibleCharacters.remove("a\u202E b\nc\u200B"));
+	}
+
+	public void testVisibleLine() {
+		assertTrue(InvisibleCharacters.isVisibleLine("Gr\u00FC\u00DFe \uD83D\uDE00"));
+		for (String text : new String[] { "a\nb", "a\r\nb", "a\tb", "a\u2028b", "a\u200Bb", "\u202Ea" }) {
+			assertFalse(InvisibleCharacters.isVisibleLine(text));
+		}
+	}
+
 	public void testEscapeJson() throws Exception {
 		String text = "safe\u202Egnp.exe " + Character.toString(0xE0041) + " \uD83D\uDC4D \"\\\u200B\"";
 		String json = "{\n\t\"text\": " + JSON.toString(text) + "\n}";

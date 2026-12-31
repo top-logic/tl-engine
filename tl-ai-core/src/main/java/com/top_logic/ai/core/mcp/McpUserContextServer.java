@@ -268,13 +268,13 @@ final class McpUserContextServer implements PersonalService {
 	@Override
 	public SignInCheck check(Person person, String account, SignInCredentials credentials) {
 		return effectiveSignIn().getMethod() == SignInMethod.TOKEN
-			? checkToken(credentials.accessToken())
+			? checkToken(credentials.secret())
 			: SignInCheck.ACCEPTED;
 	}
 
 	@Override
 	public void disconnect(Person person, String account) {
-		_connections.close(person, _name);
+		_connections.close(person, _name, null);
 	}
 
 	/**

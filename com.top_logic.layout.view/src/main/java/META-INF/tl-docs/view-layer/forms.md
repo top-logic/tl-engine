@@ -841,6 +841,11 @@ the field is dirty, saving is refused, and leaving the form asks. The input is d
 enters an accepted one or empties the field, when the field takes another value, and when the edit is
 cancelled. A field that is not editable shows its value.
 
+A command that finds out later that an input is wrong, e.g. because another system refused the password,
+shows this at the field in the same way: `FormParticipant.refuseInput(...)` puts the message to the
+field of the given attribute and answers whether the form has such a field. The next input of the user
+takes the message back. Without the field, the command reports the error itself.
+
 A date or time that is incomplete or impossible when the user leaves its input (the year missing,
 February 31st) is dropped instead: the browser does not tell what was typed, and the input shows the
 stored value again.

@@ -22,13 +22,13 @@ import com.top_logic.basic.config.annotation.Label;
  * {@link ServiceSignInService}.
  *
  * <p>
- * A sign-in with a token has the token as {@link #accessToken()} only. A sign-in with OAuth adds
+ * A sign-in with a token has the token as {@link #secret()} only. A sign-in with OAuth adds
  * the refresh token, if the service issued one, the moment the access token is due for renewal,
  * and the client the tokens were issued to.
  * </p>
  *
  * <p>
- * {@link #toString()} shows no token.
+ * {@link #toString()} shows no token, no password and no account.
  * </p>
  */
 @Label("Sign-in credentials")
@@ -37,9 +37,11 @@ public final class SignInCredentials {
 	/**
 	 * Version of the {@link #encode() encoding}, the first byte of the plain text.
 	 */
-	private static final int FORMAT = 2;
+	private static final int FORMAT = 3;
 
-	private final String _accessToken;
+	private final String _user;
+
+	private final String _secret;
 
 	private final String _refreshToken;
 
@@ -47,11 +49,12 @@ public final class SignInCredentials {
 
 	private final OAuthClientIdentity _client;
 
-	private SignInCredentials(String accessToken, String refreshToken, Instant renewAt, OAuthClientIdentity client) {
-		if (accessToken == null || accessToken.isEmpty()) {
-			throw new IllegalArgumentException("A sign-in needs a token.");
+	private SignInCredentials(String user, String secret, String refreshToken, Instant renewAt, OAuthClientIdentity client) {
+		if (secret == null || secret.isEmpty()) {
+			throw new IllegalArgumentException("A sign-in needs a token or a password.");
 		}
-		_accessToken = accessToken;
+		_user = user;
+		_secret = secret;
 		_refreshToken = refreshToken;
 		_renewAt = renewAt;
 		_client = client;
@@ -61,23 +64,51 @@ public final class SignInCredentials {
 	 * The tokens of a sign-in with a token the person entered.
 	 */
 	public static SignInCredentials token(String token) {
-		return new SignInCredentials(token, null, null, null);
+		return new SignInCredentials(null, token, null, null, null);
+	}
+
+	/**
+	 * The credentials of a sign-in with a password.
+	 *
+	 * @param user
+	 *        See {@link #user()}.
+	 */
+	public static SignInCredentials password(String user, String password) {
+		return new SignInCredentials(user, password, null, null, null);
 	}
 
 	/**
 	 * The tokens of a sign-in with OAuth, see {@link #refreshToken()}, {@link #renewAt()} and
 	 * {@link #client()}.
 	 */
-	static SignInCredentials oauth(String accessToken, String refreshToken, Instant renewAt,
+	static SignInCredentials oauth(String secret, String refreshToken, Instant renewAt,
 			OAuthClientIdentity client) {
-		return new SignInCredentials(accessToken, refreshToken, renewAt, client);
+		return new SignInCredentials(null, secret, refreshToken, renewAt, client);
 	}
 
 	/**
-	 * The token sent with each request: the token the person entered, or the OAuth access token.
+	 * These credentials for the given {@link #user()}.
 	 */
-	public String accessToken() {
-		return _accessToken;
+	SignInCredentials withUser(String user) {
+		return new SignInCredentials(user, _secret, _refreshToken, _renewAt, _client);
+	}
+
+	/**
+	 * The account the person signs in with at the service, see {@link SignInAccount#user()}.
+	 *
+	 * @return <code>null</code> for a service without {@link PersonalService#multipleAccounts() several
+	 *         accounts}.
+	 */
+	public String user() {
+		return _user;
+	}
+
+	/**
+	 * What proves to the service that it is the person: the token or the password the person entered,
+	 * or the OAuth access token.
+	 */
+	public String secret() {
+		return _secret;
 	}
 
 	/**
@@ -88,7 +119,7 @@ public final class SignInCredentials {
 	}
 
 	/**
-	 * When the {@link #accessToken()} is due for renewal, or <code>null</code> if it is used until
+	 * When the {@link #secret()} is due for renewal, or <code>null</code> if it is used until
 	 * the service rejects it.
 	 */
 	Instant renewAt() {
@@ -109,7 +140,8 @@ public final class SignInCredentials {
 		ByteArrayOutputStream buffer = new ByteArrayOutputStream();
 		try (DataOutputStream out = new DataOutputStream(buffer)) {
 			out.writeByte(FORMAT);
-			writeString(out, _accessToken);
+			writeOptional(out, _user);
+			writeString(out, _secret);
 			out.writeBoolean(_refreshToken != null);
 			if (_refreshToken != null) {
 				writeString(out, _refreshToken);
@@ -144,7 +176,8 @@ public final class SignInCredentials {
 			if (format != FORMAT) {
 				throw new IOException("Unknown format " + format + ".");
 			}
-			String accessToken = readString(in);
+			String user = readOptional(in);
+			String secret = readString(in);
 			String refreshToken = in.readBoolean() ? readString(in) : null;
 			Instant renewAt = in.readBoolean() ? Instant.ofEpochSecond(in.readLong(), in.readInt()) : null;
 			OAuthClientIdentity client = in.readBoolean()
@@ -153,7 +186,7 @@ public final class SignInCredentials {
 			if (in.available() > 0) {
 				throw new IOException("Unexpected data after the tokens.");
 			}
-			return new SignInCredentials(accessToken, refreshToken, renewAt, client);
+			return new SignInCredentials(user, secret, refreshToken, renewAt, client);
 		} catch (IllegalArgumentException | DateTimeException | ArithmeticException ex) {
 			throw new IOException("Invalid encoding of the tokens.");
 		}
@@ -189,7 +222,8 @@ public final class SignInCredentials {
 	@Override
 	public boolean equals(Object obj) {
 		return obj instanceof SignInCredentials other
-			&& _accessToken.equals(other._accessToken)
+			&& Objects.equals(_user, other._user)
+			&& _secret.equals(other._secret)
 			&& Objects.equals(_refreshToken, other._refreshToken)
 			&& Objects.equals(_renewAt, other._renewAt)
 			&& Objects.equals(_client, other._client);
@@ -197,12 +231,12 @@ public final class SignInCredentials {
 
 	@Override
 	public int hashCode() {
-		return Objects.hash(_accessToken, _refreshToken, _renewAt, _client);
+		return Objects.hash(_user, _secret, _refreshToken, _renewAt, _client);
 	}
 
 	@Override
 	public String toString() {
-		// Keeps the tokens out of anything that prints this object.
+		// Keeps the secrets out of anything that prints this object.
 		return "SignInCredentials[refreshToken=" + (_refreshToken != null) + ", renewAt=" + _renewAt + "]";
 	}
 

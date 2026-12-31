@@ -142,6 +142,7 @@ import com.top_logic.service.signin.ServiceSignInServlet;
 import com.top_logic.service.signin.SignIn;
 import com.top_logic.service.signin.SignInCheck;
 import com.top_logic.service.signin.SignInCredentials;
+import com.top_logic.service.signin.SignInTarget;
 import com.top_logic.service.signin.TokenSignIn;
 import com.top_logic.tool.boundsec.manager.AccessManager;
 import com.top_logic.util.TLContextManager;
@@ -271,7 +272,7 @@ public class TestChatSignIn extends BasicTestCase {
 		run.setUserInteractionStore(_store);
 		ChatRuns.add(ConversationRuntimes.of(chatId()), run);
 		_card = _store.createSignInRequest(new SignInRequest(SERVER, ResKey.text("Test service"), null,
-			SignInRequest.METHOD_TOKEN, ResKey.text("Assistant"), false), "Assistant wants to use Test service.", "Sign-in");
+			SignInRequest.METHOD_TOKEN, ResKey.text("Assistant"), false, false, null), "Assistant wants to use Test service.", "Sign-in");
 		PendingInteractionRegistry.register(_taskId, anna, ConversationRuntimes.of(run.getSessionId()), run);
 	}
 
@@ -379,7 +380,7 @@ public class TestChatSignIn extends BasicTestCase {
 		signIns.register(service);
 		try {
 			UserInteractionRequest card = _store.createSignInRequest(new SignInRequest(service.name(), service.kind(),
-				null, SignInRequest.METHOD_TOKEN, ResKey.text("Assistant"), true), "Assistant wants to use a mailbox.",
+				null, SignInRequest.METHOD_TOKEN, ResKey.text("Assistant"), true, true, null), "Assistant wants to use a mailbox.",
 				"Sign-in");
 			Map<String, Object> arguments = signingIn(card.getId(), _annaToken);
 			arguments.put(ChatControl.ARG_ACCOUNT, "anna@example.com");
@@ -390,7 +391,19 @@ public class TestChatSignIn extends BasicTestCase {
 			HistoryUtils.updateSessionRevision();
 			assertNotNull(signIns.getSignIn(anna, service.name(), "anna@example.com"));
 			assertNull(signIns.getSignIn(anna, service.name(), "support@example.com"));
+
+			// The shared account, with the same own account to sign in with.
+			UserInteractionRequest shared = _store.createSignInRequest(card.getSignIn(), "Once more.", "Sign-in");
+			arguments.put(ChatControl.ARG_REQUEST_ID, shared.getId());
+			arguments.put(ChatControl.ARG_SHARED_ACCOUNT, "support@example.com");
+
+			assertEquals(ChatControl.STATUS_OK, status(_windowA.command(anna, ChatControl.CMD_SIGN_IN, arguments)));
+
+			assertSignedIn(shared);
+			assertEquals("anna@example.com",
+				signIns.requireCredentials(anna, SignInTarget.of(service, "support@example.com")).user());
 		} finally {
+			signIns.remove(anna, service.name(), "support@example.com");
 			signIns.remove(anna, service.name(), "anna@example.com");
 			signIns.unregister(service);
 		}
@@ -420,8 +433,13 @@ public class TestChatSignIn extends BasicTestCase {
 		}
 
 		@Override
+		public boolean sharedAccounts() {
+			return true;
+		}
+
+		@Override
 		public SignInCheck check(Person person, String account, SignInCredentials credentials) {
-			return token.equals(credentials.accessToken()) ? SignInCheck.ACCEPTED : SignInCheck.REJECTED;
+			return token.equals(credentials.secret()) ? SignInCheck.ACCEPTED : SignInCheck.REJECTED;
 		}
 
 		@Override
@@ -628,7 +646,7 @@ public class TestChatSignIn extends BasicTestCase {
 	/** A card in the store of the run that asks for the sign-in with OAuth. */
 	private UserInteractionRequest oauthCard() {
 		return _store.createSignInRequest(new SignInRequest(OAUTH_SERVER, ResKey.text("OAuth service"), null,
-			SignInRequest.METHOD_OAUTH, ResKey.text("Assistant"), false), "Assistant wants to use OAuth service.",
+			SignInRequest.METHOD_OAUTH, ResKey.text("Assistant"), false, false, null), "Assistant wants to use OAuth service.",
 			"Sign-in");
 	}
 
@@ -974,7 +992,7 @@ public class TestChatSignIn extends BasicTestCase {
 	private static Map<String, Object> signingIn(String requestId, String token) {
 		Map<String, Object> arguments = new HashMap<>();
 		arguments.put(ChatControl.ARG_REQUEST_ID, requestId);
-		arguments.put(ChatControl.ARG_TOKEN, token);
+		arguments.put(ChatControl.ARG_SECRET, token);
 		return arguments;
 	}
 

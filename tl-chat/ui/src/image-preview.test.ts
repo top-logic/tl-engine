@@ -47,13 +47,13 @@ describe('a picture in an answer', () => {
   })
 
   it('keeps its address when it refers to no screenshot', () => {
-    const img = parse(renderMarkdown('![chart](https://example.com/screenshot/a7f3b2/full.png)', labels, undefined, TL_DATA_URL))
+    const img = parse(renderMarkdown('![chart](/app/screenshot/a7f3b2/full.png)', labels, undefined, TL_DATA_URL))
       .querySelector('img')!
-    expect(img.getAttribute('src')).toBe('https://example.com/screenshot/a7f3b2/full.png')
+    expect(img.getAttribute('src')).toBe('/app/screenshot/a7f3b2/full.png')
   })
 
   it('is a thumbnail also when it is written as HTML', () => {
-    const img = parse(renderMarkdown('<img src="https://example.com/chart.png" alt="chart">', labels)).querySelector('img')!
+    const img = parse(renderMarkdown('<img src="/app/chart.png" alt="chart">', labels)).querySelector('img')!
     expect(img.classList.contains(THUMBNAIL_CLASS)).toBe(true)
     expect(img.getAttribute('alt')).toBe('chart')
   })

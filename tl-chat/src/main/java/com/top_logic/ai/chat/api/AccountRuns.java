@@ -31,6 +31,7 @@ import com.top_logic.ai.core.agent.subagent.SubagentJobRegistry;
 import com.top_logic.ai.core.agent.subagent.SubagentRegistries;
 import com.top_logic.service.signin.OAuthOutcome;
 import com.top_logic.service.signin.ServiceSignInService;
+import com.top_logic.service.signin.SignInAccount;
 
 /**
  * What an account does to its chat runs while they work: answering what a run asks, stopping a run,
@@ -87,8 +88,8 @@ public final class AccountRuns {
 	 * go: ending the request unparks the agent mid-turn, and it may call the next tool before this
 	 * call has returned. For a tool whose {@link ApprovalRequest#confirmEveryCall() every call the
 	 * user confirms}, that answer approves the one call only. An answer to a sign-in request cancels it, whatever it says: a sign-in is
-	 * completed only by {@link #signIn(Person, String, String, String)} or by the return from the page of
-	 * the service ({@link #startSignIn(Person, String, String)}). An answer to a question of an MCP server
+	 * completed only by {@link #signIn(Person, String, SignInAccount, String)} or by the return from the page of
+	 * the service ({@link #startSignIn(Person, String, SignInAccount)}). An answer to a question of an MCP server
 	 * is ignored: only {@link #answerElicitation(Person, String, String, Map)} answers it.
 	 * </p>
 	 *
@@ -176,11 +177,11 @@ public final class AccountRuns {
 	}
 
 	/**
-	 * Signs the account in with a token at the service of the sign-in request a run of the
+	 * Signs the account in with a token or a password at the service of the sign-in request a run of the
 	 * account waits for, and lets the run go on.
 	 *
 	 * <p>
-	 * A refused token leaves the request waiting, so that the person can enter another one. The
+	 * A refused token or password leaves the request waiting, so that the person can enter another one. The
 	 * listeners of the store tell the windows of the account that the request ended.
 	 * </p>
 	 *
@@ -189,15 +190,15 @@ public final class AccountRuns {
 	 * @param requestId
 	 *        The id of the sign-in request.
 	 * @param account
-	 *        The account at the service the person entered, <code>null</code> for a service that takes
-	 *        one account of a person only.
-	 * @param token
-	 *        The token the person entered. It goes into no log line and no answer.
+	 *        The account at the service the person entered, {@link SignInAccount#NONE} for a service
+	 *        that takes one account of a person only.
+	 * @param secret
+	 *        The token or the password the person entered. It goes into no log line and no answer.
 	 * @return What came of it. A request of another account is {@link SignInStatus#IGNORED}, exactly
 	 *         like one that does not exist.
-	 * @see ServiceSignInService#signInWithToken(Person, String, String, String)
+	 * @see ServiceSignInService#signInWithSecret(Person, String, SignInAccount, String)
 	 */
-	public static SignInStatus signIn(Person person, String requestId, String account, String token) {
+	public static SignInStatus signIn(Person person, String requestId, SignInAccount account, String secret) {
 		if (requestId == null || !ServiceSignInService.Module.INSTANCE.isActive()) {
 			return SignInStatus.IGNORED;
 		}
@@ -209,7 +210,7 @@ public final class AccountRuns {
 				+ ": no run of this account is waiting for such a request.", AccountRuns.class);
 			return SignInStatus.IGNORED;
 		}
-		switch (ServiceSignInService.getInstance().signInWithToken(person, signIn.service(), account, token)) {
+		switch (ServiceSignInService.getInstance().signInWithSecret(person, signIn.service(), account, secret)) {
 			case REJECTED:
 				return SignInStatus.REJECTED;
 			case FAILED:
@@ -218,7 +219,7 @@ public final class AccountRuns {
 				run.store().end(requestId, signedIn(), null);
 				return SignInStatus.SIGNED_IN;
 		}
-		throw new IllegalStateException("Unknown answer of the token check.");
+		throw new IllegalStateException("Unknown answer of the service.");
 	}
 
 	/**
@@ -235,13 +236,13 @@ public final class AccountRuns {
 	 * @param requestId
 	 *        The id of the sign-in request.
 	 * @param account
-	 *        The account at the service the person entered, <code>null</code> for a service that takes
-	 *        one account of a person only.
+	 *        The account at the service the person entered, {@link SignInAccount#NONE} for a service
+	 *        that takes one account of a person only.
 	 * @return What came of it. A request of another account is {@link SignInStart#IGNORED}, exactly
-	 *         like one that does not exist, or one whose sign-in takes a token.
-	 * @see ServiceSignInService#startOAuthSignIn(Person, String, String, java.util.function.Consumer)
+	 *         like one that does not exist, or one whose sign-in takes a token or a password.
+	 * @see ServiceSignInService#startOAuthSignIn(Person, String, SignInAccount, java.util.function.Consumer)
 	 */
-	public static SignInStart startSignIn(Person person, String requestId, String account) {
+	public static SignInStart startSignIn(Person person, String requestId, SignInAccount account) {
 		if (requestId == null || !ServiceSignInService.Module.INSTANCE.isActive()) {
 			return SignInStart.IGNORED;
 		}
@@ -376,7 +377,7 @@ public final class AccountRuns {
 	 *        Why the sign-in did not start, e.g. the authorization server cannot be reached;
 	 *        <code>null</code> unless it failed.
 	 *
-	 * @implNote The answer of {@link AccountRuns#startSignIn(Person, String, String)}.
+	 * @implNote The answer of {@link AccountRuns#startSignIn(Person, String, SignInAccount)}.
 	 */
 	public record SignInStart(URI page, ResKey failure) {
 
@@ -393,7 +394,7 @@ public final class AccountRuns {
 	/**
 	 * What came of a sign-in at a service that a running agent asked for.
 	 *
-	 * @implNote The answer of {@link AccountRuns#signIn(Person, String, String, String)}.
+	 * @implNote The answer of {@link AccountRuns#signIn(Person, String, SignInAccount, String)}.
 	 */
 	public enum SignInStatus {
 		/** The token is stored, and the run goes on. */

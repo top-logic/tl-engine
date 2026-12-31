@@ -106,7 +106,9 @@ public final class DtoMapper {
 			.setMethod(signIn.method())
 			.setHint(signIn.hint() == null ? "" : resources.getString(signIn.hint()))
 			.setAgent(resources.getString(signIn.agent()))
-			.setMultipleAccounts(signIn.multipleAccounts());
+			.setMultipleAccounts(signIn.multipleAccounts())
+			.setSharedAccounts(signIn.sharedAccounts())
+			.setAccount(StringServices.nonNull(signIn.account()));
 	}
 
 	/**

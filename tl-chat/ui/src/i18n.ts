@@ -199,6 +199,10 @@ const EN = {
   signInDialogTitle: (service: string) => `Sign in to ${service}`,
   signInAccount: 'Account',
   signInToken: 'Access token',
+  signInPassword: 'Password',
+  signInSharedAccount: 'Shared account (optional, e.g. the mailbox of a team)',
+  signInPasswordRejected: 'The service did not accept the sign-in. Please check the account and the password and try again.',
+  signInPasswordFailed: 'The password could not be checked, because the service did not answer. Please try again later.',
   signInRejected: 'The service did not accept this token. Please check it and try again.',
   signInFailed: 'The token could not be checked, because the service did not answer. Please try again later.',
   signInGone:
@@ -572,6 +576,10 @@ const DE: Bundle = {
   signInDialogTitle: (service: string) => `Bei ${service} anmelden`,
   signInAccount: 'Konto',
   signInToken: 'Zugangstoken',
+  signInPassword: 'Passwort',
+  signInSharedAccount: 'Gemeinsames Konto (optional, z. B. das Postfach eines Teams)',
+  signInPasswordRejected: 'Der Dienst hat die Anmeldung nicht angenommen. Konto und Passwort prüfen und erneut versuchen.',
+  signInPasswordFailed: 'Das Passwort ließ sich nicht prüfen, weil der Dienst nicht geantwortet hat. Später erneut versuchen.',
   signInRejected: 'Der Dienst hat dieses Token nicht angenommen. Token prüfen und erneut versuchen.',
   signInFailed: 'Das Token ließ sich nicht prüfen, weil der Dienst nicht geantwortet hat. Später erneut versuchen.',
   signInGone:

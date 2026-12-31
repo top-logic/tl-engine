@@ -127,6 +127,12 @@ public class AttributeFieldControl implements FormModelListener, FormParticipant
 
 	private FieldModelListener _modelListener;
 
+	/**
+	 * Why the value the field shows was {@link #refuseInput(TLObject, TLStructuredTypePart, ResKey)
+	 * refused}, <code>null</code> if it was not.
+	 */
+	private ResKey _refusal;
+
 	private ConstraintValidationListener _validationListener;
 
 	private ReactFormFieldChromeControl _chrome;
@@ -679,6 +685,17 @@ public class AttributeFieldControl implements FormModelListener, FormParticipant
 		return _model.isEditable() ? Display.EDITABLE : Display.READ_ONLY;
 	}
 
+	@Override
+	public boolean refuseInput(TLObject object, TLStructuredTypePart part, ResKey error) {
+		if (display(object, part) != Display.EDITABLE) {
+			return false;
+		}
+		_refusal = error;
+		_model.setError(error);
+		_innerControl.requestFocus();
+		return true;
+	}
+
 	private void clearModel() {
 		_value.stop();
 		_unit.stop();
@@ -949,6 +966,14 @@ public class AttributeFieldControl implements FormModelListener, FormParticipant
 					_chrome.setDirty(model.isDirty());
 				}
 				applyCssClass();
+
+				if (_refusal != null) {
+					// The refusal was about the former value.
+					if (_refusal.equals(model.getInputError())) {
+						model.setError(null);
+					}
+					_refusal = null;
+				}
 
 				// Reveal validation errors after user interaction.
 				model.revealUnlessStoredValue();

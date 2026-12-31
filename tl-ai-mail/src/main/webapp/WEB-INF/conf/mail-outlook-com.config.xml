@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Lets the AI agents use the mailboxes of the users at Outlook.com, for personal Microsoft accounts
+	(developer article ai/mail, section "Outlook.com"). An application switches it on by adding
+	mail-outlook-com.xml and mail-outlook-com.config.xml to its metaConf.txt. Everything else comes from
+	variables:
+	
+	- tl_outlook_mail_client_id: the client ID of the app registration at Microsoft, which admits personal
+	accounts. Without it, the provider is left out.
+	- tl_outlook_mail_client_secret: the client secret of this registration, read from the secret stores of
+	the application.
+	- tl_host: the public address of the application, which the redirect URI starts with.
+	
+	The issuer names the tenant all personal accounts belong to.
+-->
+<application>
+	<services>
+		<config service-class="com.top_logic.ai.mail.MailboxService">
+			<instance>
+				<providers>
+					<!-- The server puts each sent mail into the folder of sent mails itself. -->
+					<provider name="outlook-com"
+						stores-sent-mails="true"
+					>
+						<imap
+							host="outlook.office365.com"
+							port="993"
+							security="TLS"
+						/>
+						<smtp
+							host="smtp-mail.outlook.com"
+							port="587"
+							security="STARTTLS"
+						/>
+						<sign-in class="com.top_logic.service.signin.OAuthSignIn"
+							client-id="%OUTLOOK_MAIL_CLIENT_ID%"
+							description="A mailbox of the person at Outlook.com: search and read mails, write drafts, send and sort mails."
+							issuer="https://login.microsoftonline.com/9188040d-6c67-4c5b-b112-36a304b66dad/v2.0"
+							scope="https://outlook.office.com/IMAP.AccessAsUser.All https://outlook.office.com/SMTP.Send offline_access"
+						>
+							<label>
+								<en>Outlook.com</en>
+								<de>Outlook.com</de>
+							</label>
+							<hint>
+								<en>Enter the address of your mailbox and sign in with your personal Microsoft account. IMAP access is switched off at first: switch it on in the settings of Outlook.com, under Mail, Forwarding and IMAP.</en>
+								<de>Die Adresse des Postfachs eingeben und mit dem persönlichen Microsoft-Konto anmelden. Der IMAP-Zugriff ist anfangs ausgeschaltet: In den Einstellungen von Outlook.com unter E-Mail, Weiterleitung und IMAP einschalten.</de>
+							</hint>
+							<client-authentication class="com.top_logic.credential.oauth.ClientSecretAuthentication">
+								<secret name="tl_outlook_mail_client_secret"/>
+							</client-authentication>
+						</sign-in>
+					</provider>
+				</providers>
+			</instance>
+		</config>
+	</services>
+</application>

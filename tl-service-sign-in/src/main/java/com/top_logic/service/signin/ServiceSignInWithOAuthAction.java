@@ -43,7 +43,7 @@ import com.top_logic.util.error.TopLogicException;
  * with a single sign-on at the service, it could complete without the person noticing.
  * </p>
  *
- * @see ServiceSignInService#startOAuthSignIn(Person, String, String, java.util.function.Consumer)
+ * @see ServiceSignInService#startOAuthSignIn(Person, String, SignInAccount, java.util.function.Consumer)
  * @see ReactControl#isClientDispatchRunning()
  */
 @Label("Sign in to a service with OAuth")
@@ -81,7 +81,7 @@ public class ServiceSignInWithOAuthAction implements ViewAction {
 			throw new TopLogicException(I18NConstants.ERROR_SIGN_IN_WITHOUT_PERSON);
 		}
 		String name = ServiceSignInWithCredentialsAction.text(entry, ServiceSignInWithCredentialsAction.SERVICE_ATTR);
-		String account = ServiceSignInWithCredentialsAction.text(entry, ServiceSignInWithCredentialsAction.ACCOUNT_ATTR);
+		SignInAccount account = ServiceSignInWithCredentialsAction.account(entry);
 		ServiceSignInService signIns = ServiceSignInFunctions.signIns();
 		if (signIns == null || name == null
 			|| ServiceSignInService.getSignInMethod(signIns.getService(name)) != SignInMethod.OAUTH) {

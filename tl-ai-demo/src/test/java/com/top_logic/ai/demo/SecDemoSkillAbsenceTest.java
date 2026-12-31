@@ -255,7 +255,7 @@ public class SecDemoSkillAbsenceTest extends SecDemoPersonaTest {
 			skill(CONDITIONAL_SKILL).withheldReason());
 		for (String skillName : agent().skills()) {
 			String message = loadSkillAs(ANNA, skillName);
-			if (skillName.equals(CONDITIONAL_SKILL)) {
+			if (skill(skillName).withheldReason() != null) {
 				assertTrue("It must say that it is withheld: " + message,
 					message.contains("carried by this agent but withheld"));
 				assertTrue("...why: " + message, message.contains(skill(skillName).withheldReason()));

@@ -78,8 +78,7 @@ public class ServiceSignInFunctions extends TLScriptFunctions {
 	}
 
 	/**
-	 * Whether a person signs in at the given service with a token. Otherwise the sign-in opens the
-	 * page of the service (OAuth).
+	 * Whether a person signs in at the given service with a token the service issued to them.
 	 *
 	 * <p>
 	 * Example: <code>serviceSignInTakesToken($service)</code>
@@ -93,6 +92,43 @@ public class ServiceSignInFunctions extends TLScriptFunctions {
 	@SideEffectFree
 	public static boolean takesToken(String service) {
 		return ServiceSignInService.getSignInMethod(find(service)) == SignInMethod.TOKEN;
+	}
+
+	/**
+	 * Whether a person signs in at the given service with the name of the account there and its
+	 * password.
+	 *
+	 * <p>
+	 * Example: <code>serviceSignInTakesPassword($service)</code>
+	 * </p>
+	 *
+	 * @param service
+	 *        The name of the service as configured.
+	 * @return <code>false</code> also for an unknown service.
+	 */
+	@Label("Whether the sign-in at a service takes a password")
+	@SideEffectFree
+	public static boolean takesPassword(String service) {
+		return ServiceSignInService.getSignInMethod(find(service)) == SignInMethod.PASSWORD;
+	}
+
+	/**
+	 * Whether a person can use an account at the given service other than the one the person signs in
+	 * with, e.g. the mailbox of a team.
+	 *
+	 * <p>
+	 * Example: <code>serviceSignInTakesSharedAccount($service)</code>
+	 * </p>
+	 *
+	 * @param service
+	 *        The name of the service as configured.
+	 * @return <code>false</code> also for an unknown service.
+	 */
+	@Label("Whether the sign-in at a service can name a shared account")
+	@SideEffectFree
+	public static boolean takesSharedAccount(String service) {
+		PersonalService found = find(service);
+		return found != null && found.multipleAccounts() && found.sharedAccounts();
 	}
 
 	/**

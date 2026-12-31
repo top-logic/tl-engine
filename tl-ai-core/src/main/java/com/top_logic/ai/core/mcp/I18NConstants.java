@@ -53,16 +53,6 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey ELICITATION_HEADER;
 
 	/**
-	 * Error when all connections to MCP servers in the context of persons are in use.
-	 *
-	 * @en All {0} connections to MCP servers in the context of persons are in use. Try again in a
-	 *     moment.
-	 * @de Alle {0} Verbindungen zu MCP-Servern im Benutzerkontext sind in Gebrauch. Gleich noch
-	 *     einmal versuchen.
-	 */
-	public static ResKey1 ERROR_USER_CONNECTIONS_EXHAUSTED__MAX;
-
-	/**
 	 * What kind of service an MCP server is, in the list of connected applications.
 	 *
 	 * @en MCP server

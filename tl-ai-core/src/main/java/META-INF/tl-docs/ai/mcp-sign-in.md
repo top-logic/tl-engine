@@ -255,8 +255,8 @@ service*. A person who wants such runs signs in there once beforehand.
 for every service. For MCP servers this means:
 
 - The sign-in is bound to the `url` of the transport, without its query. After a change of the `url` the
-  next call of the person deletes the sign-in and asks for a new one, so a token never goes to another
-  address than the one the person signed in for.
+  next call of the person asks for a new sign-in, which replaces the stored one, so a token never goes to
+  another address than the one the person signed in for.
 - While the key of the sign-ins is missing, a call of a server at which the person has a stored sign-in
   fails: the agent tells the person that an administrator has to fix it.
 - The card in the chat refuses its commands from anything but the browser of the person.

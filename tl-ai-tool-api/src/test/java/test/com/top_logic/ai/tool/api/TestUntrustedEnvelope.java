@@ -56,7 +56,7 @@ public class TestUntrustedEnvelope extends TestCase {
 				+ " mentions <" + kind.tag() + ">. Add it to UntrustedEnvelope.KINDS. Rule was:\n" + rule,
 				rule.contains("<" + kind.tag() + ">"));
 		}
-		assertEquals("Expected the eight documented kinds, found " + kinds, 8, kinds.size());
+		assertEquals("Expected the nine documented kinds, found " + kinds, 9, kinds.size());
 	}
 
 	/**

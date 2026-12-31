@@ -26,10 +26,47 @@ public class TestHtmlSanitizer extends TestCase {
 	}
 
 	public void testEventHandlerIsDropped() {
-		String html = HtmlSanitizer.sanitize("<img src=\"https://example.com/a.png\" onerror=\"alert(1)\" alt=\"a\">");
+		String html = HtmlSanitizer.sanitize("<img src=\"/app/a.png\" onerror=\"alert(1)\" alt=\"a\">");
 
 		assertFalse("An event handler must not survive: " + html, html.contains("onerror"));
-		assertTrue("The image itself must survive: " + html, html.contains("src=\"https://example.com/a.png\""));
+		assertTrue("The image itself must survive: " + html, html.contains("src=\"/app/a.png\""));
+	}
+
+	/** Whatever a browser reads as the address of another server is not loaded with the text. */
+	public void testNothingOfAnotherServerIsLoaded() {
+		for (String html : new String[] {
+			"<img src=\"https://evil.example/p.png\">",
+			"<img src=\"HtTpS://EVIL.example/p.png\">",
+			"<img src=\"//evil.example/p.png\">",
+			"<img src=\"\\\\evil.example\\p.png\">",
+			"<img src=\"/\\evil.example/p.png\">",
+			"<img src=\"/\t/evil.example/p.png\">",
+			"<img src=\" //evil.example/p.png\">",
+			"<img src=\"ht\ntps://evil.example/p.png\">",
+			"<img src=\"https://localhost@evil.example/p.png\">",
+			"<img src=\"/app/go?to=https://evil.example/p.png\">",
+			"<img src=\"/app/go/evil\">",
+			"<img src=\"/x.png\" srcset=\"https://evil.example/p.png 2x\">",
+			"<picture><source srcset=\"https://evil.example/p.png\"><img src=\"/x.png\"></picture>",
+			"<video src=\"https://evil.example/v\" poster=\"https://evil.example/p.png\"></video>",
+			"<audio src=\"https://evil.example/a\"></audio>",
+			"<p style=\"background:url(https://evil.example/p.png)\">x</p>",
+			"<style>p{background:url(https://evil.example/p.png)}</style>",
+			"<table background=\"https://evil.example/p.png\"><tr><td>x</td></tr></table>",
+			"<svg><image href=\"https://evil.example/p.png\"/></svg>",
+			"<link rel=\"icon\" href=\"https://evil.example/p.png\">",
+			"<input type=\"image\" src=\"https://evil.example/p.png\">",
+		}) {
+			String clean = HtmlSanitizer.sanitize(html);
+			String withoutLinks = clean.replaceAll("<a [^>]*>.*?</a>", "").toLowerCase();
+			assertFalse(html + " -> " + clean, withoutLinks.contains("evil"));
+		}
+	}
+
+	/** A picture inside a link leaves its text, the link decides what a click opens. */
+	public void testPictureInALink() {
+		assertEquals("<a href=\"https://example.com/\">logo</a>", HtmlSanitizer
+			.sanitize("<a href=\"https://example.com/\"><img src=\"https://evil.example/p.png\" alt=\"logo\"></a>"));
 	}
 
 	public void testFrameIsDropped() {
@@ -135,15 +172,15 @@ public class TestHtmlSanitizer extends TestCase {
 		assertFalse("The resolution base must not leak into the output: " + html, html.contains("localhost"));
 	}
 
-	/** An absolute image URL is kept as well - an older answer carries one for a screenshot. */
-	public void testAbsoluteImageSurvives() {
+	/** The server does not know under which hosts a browser reaches it, so an absolute address is a link. */
+	public void testAbsoluteImageIsALink() {
 		String html = HtmlSanitizer.sanitize("<img src=\"https://apps.example.com/my-app/screenshot/a7f3b2\">");
 
-		assertTrue("The image must survive: " + html,
-			html.contains("src=\"https://apps.example.com/my-app/screenshot/a7f3b2\""));
+		assertEquals("<a href=\"https://apps.example.com/my-app/screenshot/a7f3b2\" target=\"_blank\""
+			+ " rel=\"noopener noreferrer\">(apps.example.com)</a>", html);
 	}
 
-	/** But an image whose source is a script or inline payload is not one. */
+	/** An image whose source is a script or inline payload is not one. */
 	public void testImageWithAScriptOrDataUrlLosesItsSource() {
 		for (String url : new String[] { "javascript:alert(1)", "data:text/html;base64,PHNjcmlwdD4=" }) {
 			String html = HtmlSanitizer.sanitize("<img src=\"" + url + "\">");

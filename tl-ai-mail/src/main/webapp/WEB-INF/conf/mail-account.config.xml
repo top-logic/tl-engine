@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Lets the AI agents use the mailboxes of the users at a mail server at which they sign in with address
+	and password (developer article ai/mail). An application switches it on by adding mail-account.xml and
+	mail-account.config.xml to its metaConf.txt. Everything else comes from variables:
+	
+	- tl_mailbox_imap_host, tl_mailbox_imap_port (993), tl_mailbox_imap_security (TLS): the server to read
+	the mailboxes. Without the host, the provider is left out.
+	- tl_mailbox_smtp_host, tl_mailbox_smtp_port (465), tl_mailbox_smtp_security (TLS): the server to send.
+	- tl_mailbox_label: what the users call the provider, optional.
+-->
+<application>
+	<services>
+		<config service-class="com.top_logic.ai.mail.MailboxService">
+			<instance>
+				<providers>
+					<provider name="mailbox">
+						<imap
+							host="%MAILBOX_IMAP_HOST%"
+							port="%MAILBOX_IMAP_PORT%"
+							security="%MAILBOX_IMAP_SECURITY%"
+						/>
+						<smtp
+							host="%MAILBOX_SMTP_HOST%"
+							port="%MAILBOX_SMTP_PORT%"
+							security="%MAILBOX_SMTP_SECURITY%"
+						/>
+						<sign-in class="com.top_logic.service.signin.PasswordSignIn"
+							description="A mailbox of the person: search and read mails, write drafts, send and sort mails."
+						>
+							<label>
+								<en>%MAILBOX_LABEL%</en>
+								<de>%MAILBOX_LABEL%</de>
+							</label>
+							<hint>
+								<en>Sign in with the address and the password of your mailbox.</en>
+								<de>Mit Adresse und Passwort des Postfachs anmelden.</de>
+							</hint>
+						</sign-in>
+					</provider>
+				</providers>
+			</instance>
+		</config>
+	</services>
+</application>

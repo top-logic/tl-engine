@@ -5,23 +5,20 @@
  */
 package com.top_logic.ai.feedback;
 
-import java.io.IOException;
-import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
-import java.util.WeakHashMap;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 import com.top_logic.ai.core.agent.ToolContext;
+import com.top_logic.ai.core.agent.approval.PreparedCalls;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
-import com.top_logic.ai.core.execution.ExecutionHandle;
+import com.top_logic.ai.core.execution.ConversationFiles;
+import com.top_logic.ai.core.execution.ConversationFiles.UniqueNames;
 import com.top_logic.ai.core.execution.model.AgentFile;
 import com.top_logic.ai.core.execution.model.AgentSession;
-import com.top_logic.ai.core.security.ModelSecurity;
 import com.top_logic.ai.core.security.ReadFilter;
 import com.top_logic.ai.core.security.RunPrincipal;
 import com.top_logic.ai.core.tools.registry.ToolDescriptions;
@@ -36,9 +33,8 @@ import com.top_logic.ai.tool.api.ToolMode;
 import com.top_logic.ai.tool.api.ToolResult;
 import com.top_logic.ai.tool.api.UntrustedEnvelope;
 import com.top_logic.basic.Logger;
+import com.top_logic.basic.io.FileUtilities;
 import com.top_logic.basic.io.binary.BinaryData;
-import com.top_logic.basic.io.binary.BinaryDataFactory;
-import com.top_logic.basic.io.binary.BinaryDataSource;
 import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.service.HistoryUtils;
@@ -108,8 +104,8 @@ public class FeedbackTool {
 
 	private final Supplier<FeedbackService> _service;
 
-	/** What the user is or was asked about, by run; a run asks one question of these tools at a time. */
-	private final Map<ExecutionHandle, Submission> _prepared = new WeakHashMap<>();
+	/** What the user is or was asked about. */
+	private final PreparedCalls<Submission> _prepared = new PreparedCalls<>();
 
 	/**
 	 * Creates a {@link FeedbackTool}.
@@ -206,7 +202,7 @@ public class FeedbackTool {
 			@P(FILES_DESCRIPTION) List<AgentFile> files,
 			@P(LOG_DESCRIPTION) Boolean attachSessionLog,
 			ToolExecutionContext context) {
-		Submission submission = takePrepared(context);
+		Submission submission = _prepared.take(context);
 		String refusal = unavailable(context);
 		if (refusal == null && submission == null) {
 			refusal = NOT_SHOWN;
@@ -302,7 +298,7 @@ public class FeedbackTool {
 			@P(FILES_DESCRIPTION) List<AgentFile> files,
 			@P(LOG_DESCRIPTION) Boolean attachSessionLog,
 			ToolExecutionContext context) {
-		Submission submission = takePrepared(context);
+		Submission submission = _prepared.take(context);
 		String refusal = unavailable(context);
 		if (refusal == null && submission == null) {
 			refusal = NOT_SHOWN;
@@ -382,7 +378,7 @@ public class FeedbackTool {
 			return "Only a user can report something, and this run acts for none.";
 		}
 		if (attachSessionLog.booleanValue()) {
-			if (session(toolContext) == null) {
+			if (ConversationFiles.session(toolContext) == null) {
 				return "This run belongs to no chat, so there is no log to attach.";
 			}
 			if (toolContext.transaction().isActive()) {
@@ -394,7 +390,7 @@ public class FeedbackTool {
 			return "At most " + MAX_FILES + " files can be attached.";
 		}
 		for (AgentFile file : files) {
-			if (!isAttachable(file, toolContext)) {
+			if (!ConversationFiles.isSendable(file, toolContext)) {
 				return "A given file does not belong to this chat or is no longer available. Only files the user "
 					+ "attached to this chat can be sent.";
 			}
@@ -408,13 +404,6 @@ public class FeedbackTool {
 				+ "them.";
 		}
 		return null;
-	}
-
-	private static boolean isAttachable(AgentFile file, ToolContext context) {
-		ModelSecurity security = context.modelSecurity();
-		AgentSession session = session(context);
-		return file != null && session != null && security.canRead(file) && !file.isExpired()
-			&& file.getFile() != null && session.getFiles().contains(file);
 	}
 
 	/** The refusal naming the issues that may be about the same subject, <code>null</code> for none. */
@@ -441,11 +430,12 @@ public class FeedbackTool {
 			+ Resources.getInstance().getString(
 				I18NConstants.REPORTED_BY__USER.fill(reporter(toolContext).getFullName()));
 
-		Names names = new Names();
+		UniqueNames names = new UniqueNames();
 		List<Attachment> attachments = new ArrayList<>();
 		List<ApprovalPreview.File> shown = new ArrayList<>();
 		for (AgentFile file : files) {
-			BinaryData copy = copy(file, names);
+			BinaryData copy = ConversationFiles.copy(file,
+				names.unique(FileUtilities.singleName(file.getName(), AttachmentName.DEFAULT_NAME)));
 			attachments.add(new Attachment(copy.getName(), copy));
 			shown.add(new ApprovalPreview.File(copy.getName(), copy.getSize(), copy.getContentType(),
 				ReadFilter.idOf(file), null));
@@ -459,38 +449,10 @@ public class FeedbackTool {
 			}
 		}
 
-		synchronized (_prepared) {
-			_prepared.put(toolContext.executionHandle(),
-				new Submission(toolContext.toolCallId(), complete, List.copyOf(attachments), commented));
-		}
+		_prepared.put(toolContext, new Submission(complete, List.copyOf(attachments), commented));
 		List<ApprovalPreview.Field> fields = new ArrayList<>(target);
 		fields.add(new ApprovalPreview.Field(I18NConstants.PREVIEW_TEXT, complete));
 		return new ApprovalPreview(title, fields, shown, !_service.get().issues().isExternal());
-	}
-
-	/** What the user was shown for exactly this call. */
-	private Submission takePrepared(ToolExecutionContext context) {
-		if (!(context instanceof ToolContext toolContext)) {
-			return null;
-		}
-		synchronized (_prepared) {
-			Submission prepared = _prepared.remove(toolContext.executionHandle());
-			return prepared != null && prepared.toolCallId() != null
-				&& prepared.toolCallId().equals(toolContext.toolCallId()) ? prepared : null;
-		}
-	}
-
-	/** A copy, so that what is sent stays what was shown, whatever happens to the file meanwhile. */
-	private static BinaryData copy(AgentFile file, Names names) {
-		BinaryDataSource source = file.getFile();
-		BinaryData data = source.toData();
-		String name = names.unique(AttachmentName.of(BinaryDataFactory.createBinaryData(new byte[0], null,
-			file.getName())));
-		try (InputStream in = data.getStream()) {
-			return BinaryDataFactory.createFileBasedBinaryData(in, data.getContentType(), name);
-		} catch (IOException ex) {
-			throw new IllegalStateException("The file '" + name + "' cannot be read.", ex);
-		}
 	}
 
 	private static List<BinaryData> sessionLog(ToolContext context) {
@@ -501,22 +463,12 @@ public class FeedbackTool {
 		if (ThreadContextManager.getSubSession() != null) {
 			HistoryUtils.updateSessionRevision();
 		}
-		AgentSession session = session(context);
+		AgentSession session = ConversationFiles.session(context);
 		List<BinaryData> result = session == null ? List.of() : SessionLog.files(session, context.modelSecurity());
 		if (result.isEmpty()) {
 			throw new IllegalStateException("The user may not read the log of this chat, or nothing is recorded.");
 		}
 		return result;
-	}
-
-	/** The conversation the run belongs to, also for the run of a sub-agent; <code>null</code> for none. */
-	private static AgentSession session(ToolContext context) {
-		String id = context.runInfo().root().conversationId();
-		if (isBlank(id)) {
-			id = context.runInfo().conversationId();
-		}
-		AgentSession session = isBlank(id) ? null : AgentExecutionStore.getInstance().findSessionById(id);
-		return session != null && context.modelSecurity().canRead(session) ? session : null;
 	}
 
 	private static Person reporter(ToolContext context) {
@@ -609,22 +561,6 @@ public class FeedbackTool {
 
 	private static boolean isBlank(String text) {
 		return text == null || text.isBlank();
-	}
-
-	/** Gives each attachment of an issue a name of its own. */
-	private static final class Names {
-
-		private final Set<String> _used = new HashSet<>();
-
-		String unique(String name) {
-			String result = name;
-			int dot = name.lastIndexOf('.');
-			for (int n = 2; !_used.add(result); n++) {
-				result = dot > 0 ? name.substring(0, dot) + "-" + n + name.substring(dot) : name + "-" + n;
-			}
-			return result;
-		}
-
 	}
 
 }

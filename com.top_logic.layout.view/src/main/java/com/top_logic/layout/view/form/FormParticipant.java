@@ -42,6 +42,27 @@ public interface FormParticipant extends AttributeInputs {
 	boolean validate();
 
 	/**
+	 * Shows that a value the user has entered was refused, at the field displaying it.
+	 *
+	 * <p>
+	 * For a verdict that no constraint of the model gives, such as credentials another system does not
+	 * accept. The field shows the error and takes the focus. The error counts as a
+	 * {@link #validate() validation error} until the user enters another value.
+	 * </p>
+	 *
+	 * @param object
+	 *        The object of the edit the value was entered in, an overlay in an edited form.
+	 * @param part
+	 *        The attribute the value was entered in.
+	 * @param error
+	 *        Why the value was refused.
+	 * @return Whether a field for input of this participant shows the error.
+	 */
+	default boolean refuseInput(TLObject object, TLStructuredTypePart part, ResKey error) {
+		return false;
+	}
+
+	/**
 	 * The validation errors of this participant's content that are visible to the user, each
 	 * naming where it is, e.g. "Name: Value required.".
 	 *

@@ -711,6 +711,33 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 	}
 
 	/**
+	 * Shows that a value the user has entered in this form was refused, at the field displaying it,
+	 * see {@link FormParticipant#refuseInput(TLObject, TLStructuredTypePart, ResKey)}.
+	 *
+	 * <p>
+	 * For a command that hands the input to something outside of the model, which refuses it.
+	 * </p>
+	 *
+	 * @param part
+	 *        The attribute of the {@link #getOverlay() edited object}.
+	 * @param error
+	 *        Why the value was refused.
+	 * @return Whether a field shows the error. If not, the caller has to tell the user in another
+	 *         way.
+	 */
+	public boolean refuseInput(TLStructuredTypePart part, ResKey error) {
+		if (_overlay == null) {
+			return false;
+		}
+		for (FormParticipant participant : _participants) {
+			if (participant.refuseInput(_overlay, part, error)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
 	 * Announces that a participant {@link FormParticipant#display(TLObject, TLStructuredTypePart)
 	 * displays} the given attribute of the given object in another way, or not any longer.
 	 */

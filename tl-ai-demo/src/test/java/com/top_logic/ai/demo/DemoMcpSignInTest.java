@@ -29,6 +29,7 @@ import com.top_logic.ai.core.access.AgentEndpointPermissions;
 import com.top_logic.ai.core.mcp.McpServerRegistry;
 import com.top_logic.service.signin.PersonalService;
 import com.top_logic.service.signin.ServiceSignInService;
+import com.top_logic.service.signin.SignInAccount;
 import com.top_logic.service.signin.SignInCheck;
 import com.top_logic.ai.mcp.server.MCPServerService;
 import com.top_logic.ai.mcp.server.MCPTransportServlet;
@@ -213,11 +214,11 @@ public class DemoMcpSignInTest extends SecDemoPersonaTest {
 		String plannerAnswer;
 		try {
 			ServiceSignInService signIns = ServiceSignInService.getInstance();
-			assertEquals(SignInCheck.REJECTED, signIns.signInWithToken(planner, SERVER, null, wrongToken));
+			assertEquals(SignInCheck.REJECTED, signIns.signInWithSecret(planner, SERVER, SignInAccount.NONE, wrongToken));
 			assertFalse("A refused token stores nothing.", _registry.isSignedIn(planner, SERVER));
 
-			assertEquals(SignInCheck.ACCEPTED, signIns.signInWithToken(accountant, SERVER, null, accountantToken));
-			assertEquals(SignInCheck.ACCEPTED, signIns.signInWithToken(planner, SERVER, null, plannerToken));
+			assertEquals(SignInCheck.ACCEPTED, signIns.signInWithSecret(accountant, SERVER, SignInAccount.NONE, accountantToken));
+			assertEquals(SignInCheck.ACCEPTED, signIns.signInWithSecret(planner, SERVER, SignInAccount.NONE, plannerToken));
 
 			accountantAnswer = query(accountant);
 			plannerAnswer = query(planner);

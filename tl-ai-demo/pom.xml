@@ -52,6 +52,11 @@
       <groupId>com.top-logic</groupId>
       <artifactId>tl-tracker-trac</artifactId>
     </dependency>
+    <!-- The mailboxes of the persons: a local mail server with sample mails, see the README. -->
+    <dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-ai-mail</artifactId>
+    </dependency>
     <!-- pptDeck() for document scripts: Albert writes presentations as PowerPoint files. -->
     <dependency>
       <groupId>com.top-logic</groupId>

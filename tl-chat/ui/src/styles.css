@@ -1225,6 +1225,11 @@
   cursor: zoom-in;
 }
 
+/* The server a picture would come from, in the link that stands in its place. */
+.md .md-picture-host {
+  color: var(--text-secondary);
+}
+
 /* The picture in full size, over the page in the browser's modal dialog. */
 .md-image-preview {
   max-width: 96vw;

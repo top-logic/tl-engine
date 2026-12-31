@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Lets the AI agents use the mailboxes of the users at Microsoft 365, for the accounts of one organization
+	(developer article ai/mail, section "Microsoft 365"). An application switches it on by adding
+	mail-microsoft365.xml and mail-microsoft365.config.xml to its metaConf.txt. Everything else comes from
+	variables:
+	
+	- tl_m365_mail_client_id: the client ID of the app registration at Microsoft. Without it, the provider is
+	left out.
+	- tl_m365_mail_client_secret: the client secret of this registration, read from the secret stores of the
+	application.
+	- tl_m365_mail_tenant: the tenant ID of the organization.
+	- tl_host: the public address of the application, which the redirect URI starts with.
+	
+	Accounts of another organization need a provider of their own, with another name.
+-->
+<application>
+	<services>
+		<config service-class="com.top_logic.ai.mail.MailboxService">
+			<instance>
+				<providers>
+					<!-- The server puts each sent mail into the folder of sent mails itself. -->
+					<provider name="microsoft365"
+						stores-sent-mails="true"
+					>
+						<imap
+							host="outlook.office365.com"
+							port="993"
+							security="TLS"
+						/>
+						<smtp
+							host="smtp.office365.com"
+							port="587"
+							security="STARTTLS"
+						/>
+						<sign-in class="com.top_logic.service.signin.OAuthSignIn"
+							client-id="%M365_MAIL_CLIENT_ID%"
+							description="A mailbox of the person at Microsoft 365: search and read mails, write drafts, send and sort mails."
+							issuer="https://login.microsoftonline.com/%M365_MAIL_TENANT%/v2.0"
+							scope="https://outlook.office.com/IMAP.AccessAsUser.All https://outlook.office.com/SMTP.Send offline_access"
+						>
+							<label>
+								<en>Microsoft 365</en>
+								<de>Microsoft 365</de>
+							</label>
+							<hint>
+								<en>Enter the address of your mailbox and sign in with your account of the organization.</en>
+								<de>Die Adresse des Postfachs eingeben und mit dem Konto der Organisation anmelden.</de>
+							</hint>
+							<client-authentication class="com.top_logic.credential.oauth.ClientSecretAuthentication">
+								<secret name="tl_m365_mail_client_secret"/>
+							</client-authentication>
+						</sign-in>
+					</provider>
+				</providers>
+			</instance>
+		</config>
+	</services>
+</application>

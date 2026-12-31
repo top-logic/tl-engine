@@ -1,5 +1,5 @@
 ---
-description: Read before changing the chat of tl-chat or tl-chat-classic, or a route tl-ai-core serves content on - the commands of the chat controls (ChatControl), ChatProcessor, ConversationFrames delivered as transient state of the chat controls, the React chat (tl-chat/ui, <chat-conversation>, <chat-dock>, <presentation-pane>), the documents of a chat (GeneratedDocument, PresentationPlace, the rail section documents), ReactViewComponent in classic layouts, which conversation a chat element shows (its input channel, starting one with chatNew / chatStart and <show-object/>, <model-channel> of a classic tab), the unsent text and files of a conversation (ConversationRuntime), ChatHistoryService, the title of a chat (ChatTitleService, TL_ChatTitler, tl_ai_chat_title_agent), approval, the page commands an agent may run (<agent-commands>, ChatCommandTool), a ConversationBackend answering a conversation in place of the framework's agent, and how the chat shows the files of a message, screenshots and archived web pages (data keys file/<id>, screenshot/<id> and archived-page/<handle>).
+description: Read before changing the chat of tl-chat or tl-chat-classic, or a route tl-ai-core serves content on - the commands of the chat controls (ChatControl), ChatProcessor, ConversationFrames delivered as transient state of the chat controls, the React chat (tl-chat/ui, <chat-conversation>, <chat-dock>, <presentation-pane>), the documents of a chat (GeneratedDocument, PresentationPlace, the rail section documents), ReactViewComponent in classic layouts, which conversation a chat element shows (its input channel, starting one with chatNew / chatStart and <show-object/>, <model-channel> of a classic tab), the unsent text and files of a conversation (ConversationRuntime), ChatHistoryService, the title of a chat (ChatTitleService, TL_ChatTitler, tl_ai_chat_title_agent), approval, the page commands an agent may run (<agent-commands>, ChatCommandTool), a ConversationBackend answering a conversation in place of the framework's agent, and how the chat shows the files of a message, screenshots and archived web pages (data keys file/<id>, screenshot/<id> and archived-page/<handle>). Also read it for what an answer may load by itself (foreign-content.ts, HtmlSanitizer): a picture of another server is a link that names the server.
 order: 67
 ---
 
@@ -407,6 +407,33 @@ Show it to the user by writing exactly this markdown image into your answer:
 the reference is no address to open in a browser.
 ```
 
-Both rendering paths keep it: the React chat parses with `marked`, filters with `DOMPurify` and then points the image at its control (`tl-chat/ui/src/markdown.tsx`), and the Java path renders with `CommonMark` and filters with `HtmlSanitizer`, whose allow-list keeps `img` with an `http`, `https` or relative `src` and drops `javascript:` and `data:`.
+Both rendering paths keep it: the React chat parses with `marked`, filters with `DOMPurify` and then points the image at its control (`tl-chat/ui/src/markdown.tsx`), and the Java path renders with `CommonMark` and filters with `HtmlSanitizer`, whose allow-list keeps `img` and drops `javascript:` and `data:`. Both keep only a picture of the application, see [nothing is loaded without a click](#nothing-is-loaded-without-a-click).
 
-In the React chat every picture of a message - a screenshot, a chart, a web image, written as Markdown or as HTML - is drawn as a thumbnail (`tl-chat/ui/src/image-preview.tsx`): at most `--chat-thumbnail-width` by `--chat-thumbnail-height` (`styles.css`, overridable by a theme), its aspect ratio kept. The thumbnail is a button - a click, Enter or Space opens the picture in full size in the browser's modal `<dialog>`; Escape, the close button or a click beside the picture closes it, and the focus goes back to the thumbnail. A picture inside a link is left to the link. The classic chat (`tl-chat-classic`) hosts the same React chat and shows the same thumbnails.
+In the React chat every picture of a message - a screenshot, a picture of the application, written as Markdown or as HTML - is drawn as a thumbnail (`tl-chat/ui/src/image-preview.tsx`): at most `--chat-thumbnail-width` by `--chat-thumbnail-height` (`styles.css`, overridable by a theme), its aspect ratio kept. The thumbnail is a button - a click, Enter or Space opens the picture in full size in the browser's modal `<dialog>`; Escape, the close button or a click beside the picture closes it, and the focus goes back to the thumbnail. A picture inside a link is left to the link. The classic chat (`tl-chat-classic`) hosts the same React chat and shows the same thumbnails.
+
+### Nothing is loaded without a click
+
+An agent reads mails, web pages and documents of other people, and a text in them can ask it to write
+an address with data of the user into its answer. A picture at this address would send the data to
+another server as soon as the answer is shown. So no text of a chat makes the browser ask another server
+before somebody clicked:
+
+- A picture is shown when it is a screenshot, a `data:image/…` address, or a file of the application: the
+  same origin, a path that ends like a picture (`.png`, `.jpg`, `.gif`, `.webp`, `.avif`, `.svg`, `.ico`,
+  `.bmp`), and no parameters. Any other address of the application could redirect to another server.
+- Every other picture is a link with its alternative text and the server it leads to:
+  `Sales 2026 (charts.example.com)`. Inside a link only the text stays. The address is judged as the browser
+  reads it, so `//host`, backslashes and mixed case make no difference.
+- `srcset`, `<picture>`, `<video>`, `<audio>`, `poster`, `<style>`, a `url(...)` in a style or in an
+  attribute of a drawing, and references of a drawing to another file are removed.
+
+To show pictures of another server in answers, serve them from the application, e.g. copy them to its
+web resources (`/<context path>/images/chart.png`), or let the agent use a tool that stores them.
+
+`tl-chat/ui/src/foreign-content.ts` holds the rule for the chat element, `HtmlSanitizer` for text the
+server renders (`convertMarkdownToHtml`). The server does not know under which hosts a browser reaches
+it, so there an absolute address is always a link. Texts of tools, of approval and question cards, of
+titles, of sources and of the log of a chat are shown as plain text. The page of a
+[document of a chat](#documents-of-a-chat) is displayed under `ReactServlet.DOCUMENT_POLICY`; its export as HTML
+carries a policy of its own that loads nothing and runs no script, and the PDF is made without asking a
+server.

@@ -28,6 +28,7 @@ import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.credential.CredentialProvider;
 import com.top_logic.basic.credential.TrackingHttpClientBuilder;
+import com.top_logic.service.signin.PersonalConnectionPool;
 
 import io.modelcontextprotocol.client.transport.McpHttpClientTransportAuthorizationException;
 import io.modelcontextprotocol.common.McpTransportContext;
@@ -71,7 +72,7 @@ import reactor.util.context.Context;
  * on the thread of the library.
  * </p>
  */
-class McpClientConnection {
+class McpClientConnection implements PersonalConnectionPool.Connection {
 
 	/** The name with which the application introduces itself to a server. */
 	static final String CLIENT_NAME = "tl-ai";
@@ -196,7 +197,8 @@ class McpClientConnection {
 	 * @throws RuntimeException
 	 *         if the connection or initialization fails
 	 */
-	void connect() {
+	@Override
+	public void connect() {
 		try {
 			_client = openClient();
 			refreshTools();
@@ -630,7 +632,8 @@ class McpClientConnection {
 	/**
 	 * Closes the connection gracefully.
 	 */
-	void close() {
+	@Override
+	public void close() {
 		McpProtocolClient client;
 		synchronized (this) {
 			client = _client;
@@ -685,7 +688,8 @@ class McpClientConnection {
 	/**
 	 * Whether the client is connected and initialized.
 	 */
-	boolean isConnected() {
+	@Override
+	public boolean isConnected() {
 		McpProtocolClient client = _client;
 		return client != null && client.isOpen();
 	}

@@ -5,7 +5,7 @@
 		module="tl"
 	/>
 	<dependencies>
-		<dependency name="Ticket_9788_remove_journal"
+		<dependency name="Ticket_31098_unique_personal_configuration"
 			module="tl"
 		/>
 	</dependencies>

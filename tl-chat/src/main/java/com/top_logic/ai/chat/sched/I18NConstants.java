@@ -56,16 +56,6 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey1 SUBJECT_FAILED__MESSAGE;
 
 	/**
-	 * The subject expression computed something that is not one object.
-	 *
-	 * @en The subject expression of this task computed no single object; a run is about one object or
-	 *     about none.
-	 * @de Der Ausdruck für das Bezugsobjekt dieser Aufgabe hat kein einzelnes Objekt berechnet; ein
-	 *     Lauf betrifft ein Objekt oder keines.
-	 */
-	public static ResKey SUBJECT_NOT_ONE_OBJECT;
-
-	/**
 	 * The agent run ended in an error.
 	 *
 	 * @en The agent run failed: {0}

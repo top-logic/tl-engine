@@ -250,12 +250,13 @@ A delegate and a subagent get the security context of their parent, and with it 
 
 | Run | `aiRunSubject()` |
 |---|---|
-| `aiChat`, `aiAgentChat`, `aiAgentChatAsync`, `aiCallTool` | the argument `subject`; without it `null`, or the subject of the outer run if a script of a run calls the function |
+| `aiChat`, `aiAgentChat`, `aiAgentChatAsync`, `aiResearch`, `aiCallTool` | the argument `subject`; without it `null`, or the subject of the outer run if a script of a run calls the function |
 | chat | the subject of the conversation |
 | scheduled `AgentTask` | the result of the `subject-expression`; `null` while the `prompt-expression` and the `subject-expression` are computed |
 | A2A request | the subject of the A2A context |
 | delegate, subagent | the subject of the run that starts it |
-| MCP request, `aiResearch`, the evaluation of agents (`tl-ai-eval`), and the internal agents of the chat, e.g. for titles | `null`: these runs have no subject |
+| evaluation of agents (`tl-ai-eval`) | the result of the `subject-expression` of the scenario; without it `null` |
+| MCP request, and the internal agents of the chat, e.g. for titles | `null`: these runs have no subject |
 | outside a run | `null` |
 
 The function checks Read again at each call, with the `modelSecurity()` of the run. So it also answers `null` when the object was deleted or the account lost the right during the run, and the access checks of the script do not matter: a script without access checks gets no object that the account of the run may not read.

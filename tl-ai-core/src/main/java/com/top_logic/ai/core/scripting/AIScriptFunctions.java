@@ -22,7 +22,6 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
-import com.top_logic.ai.tool.api.CancellationToken;
 import com.top_logic.ai.tool.api.RunInfo;
 import com.top_logic.ai.tool.api.Tool;
 import com.top_logic.ai.tool.api.ToolResult;
@@ -63,8 +62,6 @@ import com.top_logic.ai.core.agent.RunSecurityBinding;
 import com.top_logic.ai.core.agent.SecurityContext;
 import com.top_logic.ai.core.agent.StopReason;
 import com.top_logic.ai.core.agent.ToolContext;
-import com.top_logic.ai.core.agent.TransactionScope;
-import com.top_logic.ai.core.agent.approval.ApprovalCallback;
 import com.top_logic.ai.core.agent.approval.ApprovalMode;
 import com.top_logic.ai.core.agent.event.AgentEventListener;
 import com.top_logic.ai.core.agent.event.CompositeAgentEventListener;
@@ -112,8 +109,6 @@ import com.top_logic.ai.core.provider.health.ModelHealthMark;
 import com.top_logic.ai.core.security.RoleAccessPolicy.Cause;
 import com.top_logic.ai.core.security.RoleAccessPolicy.Decision;
 import com.top_logic.ai.core.security.RunAuthorization;
-import com.top_logic.ai.core.security.RunEntryPoint;
-import com.top_logic.ai.core.security.RunPrincipal;
 import com.top_logic.ai.core.security.RunSecurity;
 import com.top_logic.ai.core.session.ConversationLog;
 import com.top_logic.ai.core.session.Part;
@@ -1238,23 +1233,12 @@ public class AIScriptFunctions extends TLScriptFunctions {
 		conversation.add(request.message());
 
 		// Own transaction lifecycle on the background thread, detached from any caller transaction.
-		// Auto-approve every tool call: a background run has no human to answer approval prompts.
-		CancellationToken cancellationToken = new CancellationToken();
-		// Runs as the account that started it - agentChatAsync derived a sub-session of that account's
-		// on this thread - and is marked as a background run, so the policy's background allowlist applies as
-		// an additional ceiling. Auto-approval is exactly the compensating control that allowlist
-		// replaces: a run whose tool calls nobody approves must not reach write tools by default.
-		// Started by the script of a run, it keeps every limit of that run, as a detached subagent does:
-		// a context built for the account instead would lose them, for example allow-writes="false" of
-		// an A2A run.
-		SecurityContext security = outer != null
-			? RunSecurity.forNestedRun(outer, subject).withBackgroundCeiling()
-			: RunSecurity.contextFor(new RunPrincipal(TLContext.currentUser(), RunEntryPoint.SCRIPT, true,
-				ExecutionRecorder.conversationIdOf(session), subject));
-		ToolContext context = new ToolContext(security, ApprovalCallback.AUTO_APPROVE,
-			new TransactionScope(cancellationToken), cancellationToken);
+		// Runs as the account that started it: agentChatAsync derived a sub-session of that account's on
+		// this thread.
+		ToolContext context = ToolContext.forDetachedRun(outer, TLContext.currentUser(),
+			ExecutionRecorder.conversationIdOf(session), subject);
 
-		try (AgentEnvironment env = AgentEnvironment.openEphemeral(cancellationToken)) {
+		try (AgentEnvironment env = AgentEnvironment.openEphemeral(context.cancellationToken())) {
 			recordInput(env.logListener().log(), List.of(request));
 			AgentRunner.run(agentName, conversation, null, context, NO_LISTENER, null,
 				env.logListener().log(), session, null);
@@ -1327,6 +1311,14 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 * </pre>
 	 *
 	 * <p>
+	 * A research about an object names it as {@code subject}. Albert reads it in the environment block
+	 * of the run, if the owner may read it, and the script of a tool reads it with
+	 * {@code aiRunSubject()}. The chat of the research gets no subject. Started by a script of an agent
+	 * run, for example the script of a tool, the research keeps every limit of that run, and has the
+	 * subject of that run if the script names none, and the named object only if that run may read it.
+	 * </p>
+	 *
+	 * <p>
 	 * From a scheduled {@code ScriptTask}, which runs without an account, name the owner:
 	 * </p>
 	 *
@@ -1342,15 +1334,18 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 * @param owner
 	 *        The account the research acts as, whose budget it spends and whose chat list shows the
 	 *        report: an account or its login name. Empty means the calling account. Only a call
-	 *        without an account, such as a scheduled task, may name another account.
+	 *        without an account, such as a scheduled task, may name another account. In a script of an
+	 *        agent run, the owner is always the account of that run.
+	 * @param subject
+	 *        The object the research is about; optional. Without Read on it, the run has no subject.
 	 * @return The handle of the run: the persistent id of its chat, as a string.
 	 * @throws TopLogicException
-	 *         If the question is empty, the effort is unknown, no owner can be determined, or a user
-	 *         names another account.
+	 *         If the question is empty, the effort is unknown, no owner can be determined, or a user or
+	 *         a script of an agent run names another account.
 	 * @see #agentRunResult(Object, boolean)
 	 */
-	public static String research(String question, String effort, Object owner) {
-		return HeadlessResearch.start(question, effort, owner);
+	public static String research(String question, String effort, Object owner, TLObject subject) {
+		return HeadlessResearch.start(question, effort, owner, subject);
 	}
 
 	/**

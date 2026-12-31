@@ -258,6 +258,21 @@ public class TestRunSubject extends BasicTestCase {
 			messages.stream().anyMatch(message -> message.contains("Renamed " + FIRST_TITLE)));
 	}
 
+	/** The dry run of a change executes the script on a thread of its own, about the same subject. */
+	public void testDryRunOfAChange() {
+		Person root = PersonManager.getManager().getRoot();
+		ScriptedProvider.install((request, turn) -> turn == 0
+			? Reply.of(new ToolCall("call-" + newId(), "changeData",
+				"{\"script\": \"aiRunSubject().set(`tl.ai.execution:AgentSession#title`, 'Tried')\", \"dryRun\": true}"))
+			: Reply.text("Done."));
+
+		eval(root, "s -> aiChat(['Hello'], tools: ['script-exec.changeData'], subject: $s)", _first);
+
+		assertResults(FIRST_TITLE);
+		HistoryUtils.updateSessionRevision();
+		assertEquals(FIRST_TITLE, _first.getTitle());
+	}
+
 	/** A subject that is deleted while the run goes on is no longer handed out. */
 	public void testSubjectDeletedDuringTheRun() {
 		Script calling = calling(READ_SUBJECT);

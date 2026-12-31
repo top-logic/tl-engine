@@ -110,7 +110,7 @@ What a worker reads goes on its own reading list, which joins the lead's list wh
 
 ## Research without a chat window: `aiResearch`
 
-`aiResearch(question, effort, owner)` starts a research run on a background thread and returns at once, from a script or a scheduled task:
+`aiResearch(question, effort, owner, subject)` starts a research run on a background thread and returns at once, from a script or a scheduled task:
 
 ```
 aiResearch("What did our three main competitors announce this month?", "deep")
@@ -121,8 +121,11 @@ aiResearch("What did our three main competitors announce this month?", "deep")
 | `question` | - | what to research |
 | `effort` | `standard` | `quick`, `standard` or `deep` |
 | `owner` | the calling account | the account the run acts as - its rights, its budget, its chat list; an account or a login name. Only a call without an account, such as a `ScriptTask`, may name another one |
+| `subject` | none | the object the research is about, see [the subject of a run](doc:ai/environment#the-subject-of-a-run) |
 
 The function creates a chat of the owner titled "Research:" and the start of the question, and returns the chat's persistent id as the handle. On a background thread Albert gets the question, the instruction to use `tl-deep-research`, the effort and the information that nobody can answer: the run is unattended, `askUser` answers at once that nobody is there, and the `<background-allowlist>` bounds its tools. The report is the answer of the run, recorded in the chat with footnotes, and a document of the chat; the owner finds it in the chat list. The engine has no notification for an account that is not logged in; an application that wants a mail reads the report with `aiAgentRunResult` and sends it. The handle works with `aiAgentRunStatus`, `aiAgentRunResult`, `aiAgentRunError` and `aiAgentRunCancel` - read it in a later request than the one that started the run ([agents from TL-Script](doc:ai/script-and-scheduled-runs#asynchronous-runs)).
+
+In a script that an agent run executes, for example the script of a tool, the research keeps every limit of that run, as a run of `aiAgentChatAsync` does ([nested runs](doc:ai/security/tool-authorization#background-and-delegated-runs)): the credential of an external client, and each narrowing such as `allow-writes="false"` of an A2A agent. Its owner is the account of that run. Such a script may name no other account, also where it is executed in a system context. Without `subject`, the research has the subject of that run.
 
 The owner's token and money budget bound the run like a chat run ([run limits](doc:ai/limits-and-caching#run-limits)). With the budget already spent the run calls no model; the chat holds the question and the refusal as the answer, with status `REJECTED`.
 
@@ -151,5 +154,6 @@ The task returns once it started the run; the run continues on its own thread. T
 
 - `TestDeepResearchSkill` (`tl-ai-eval`) runs the shipped skill and worker on a scripted model and a fixture web (`FixtureWeb`: search results and pages under the reserved domain `.test`): the lead loads the skill, starts one worker per sub-question in one turn, waits, lists the findings, calls no web tool and writes one report that cites exactly the pages the workers read.
 - `TestHeadlessResearch` (`tl-ai-eval`) starts `aiResearch` in a system context for a named owner: the report lands in a chat of the owner with a footnote for the page the worker read, and a spent budget asks no model and records the refusal.
+- `TestNestedRunCeiling` (`tl-ai-eval`) starts `aiResearch` in the script of a run that may not write, of a run with the credential of an external client, and of a run about an object.
 - `TestHeadlessResearchArguments` (`tl-ai-core`) checks whom the run acts as and the effort levels.
 - The research eval with real models and the real web is described under [testing](doc:ai/testing#the-research-questions).

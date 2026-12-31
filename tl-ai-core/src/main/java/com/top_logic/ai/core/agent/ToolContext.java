@@ -13,6 +13,7 @@ import com.top_logic.ai.tool.api.ProgressReporter;
 import com.top_logic.ai.tool.api.ReadSource;
 import com.top_logic.ai.tool.api.RunInfo;
 import com.top_logic.ai.tool.api.ToolExecutionContext;
+import com.top_logic.basic.annotation.FrameworkInternal;
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLObject;
@@ -143,6 +144,46 @@ public class ToolContext implements ToolExecutionContext {
 		SecurityContext security = outer != null ? RunSecurity.forNestedRun(outer, subject)
 			: RunSecurity.contextFor(
 				new RunPrincipal(TLContext.currentUser(), RunEntryPoint.SCRIPT, false, null, subject));
+		return new ToolContext(security, ApprovalCallback.AUTO_APPROVE, new TransactionScope(cancellationToken),
+			cancellationToken);
+	}
+
+	/**
+	 * Creates the context of a run that a script starts and that goes on without its caller, such as
+	 * {@code aiAgentChatAsync} and {@code aiResearch}.
+	 *
+	 * <p>
+	 * The run is a {@link SecurityContext#isBackgroundRun() background run}: nobody approves its tool
+	 * calls, so they are auto-approved, and the policy's {@code <background-allowlist>} is an additional
+	 * ceiling. Started by the script of a run, it keeps every limit of that run, as a detached subagent
+	 * does, and has its account. A context built for the account instead would lose them, for example
+	 * {@code allow-writes="false"} of an A2A run or the credential of an MCP client.
+	 * </p>
+	 *
+	 * <p>
+	 * The run has a cancellation token of its own: cancelling the outer run does not end it.
+	 * </p>
+	 *
+	 * @param outer
+	 *        The security context of the run whose script starts this run, <code>null</code> for a
+	 *        script outside a run. Read it with {@link RunSecurityBinding#current()} on the thread of
+	 *        the script: the thread of the new run has no binding.
+	 * @param account
+	 *        The account the run acts as if there is no outer run.
+	 * @param conversationId
+	 *        The conversation the run is recorded in, see {@link RunPrincipal#conversationId()}.
+	 * @param subject
+	 *        The object the run is about, <code>null</code> for the subject of the outer run, if any.
+	 *        The context names it only if the run may read it.
+	 */
+	@FrameworkInternal
+	public static ToolContext forDetachedRun(SecurityContext outer, Person account, String conversationId,
+			TLObject subject) {
+		CancellationToken cancellationToken = new CancellationToken();
+		SecurityContext security = outer != null
+			? RunSecurity.forNestedRun(outer, subject).withBackgroundCeiling()
+			: RunSecurity.contextFor(
+				new RunPrincipal(account, RunEntryPoint.SCRIPT, true, conversationId, subject));
 		return new ToolContext(security, ApprovalCallback.AUTO_APPROVE, new TransactionScope(cancellationToken),
 			cancellationToken);
 	}

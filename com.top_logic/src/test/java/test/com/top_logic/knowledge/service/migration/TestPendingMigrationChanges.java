@@ -5,6 +5,7 @@
  */
 package test.com.top_logic.knowledge.service.migration;
 
+import java.sql.SQLException;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -19,6 +20,7 @@ import test.com.top_logic.knowledge.service.db2.AbstractDBKnowledgeBaseTest;
 import test.com.top_logic.knowledge.service.db2.SetupKBHelper;
 
 import com.top_logic.basic.BufferingProtocol;
+import com.top_logic.basic.Log;
 import com.top_logic.basic.config.ApplicationConfig;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.Decision;
@@ -169,6 +171,34 @@ public class TestPendingMigrationChanges extends AbstractDBKnowledgeBaseTest {
 		for (Version version : MigrationUtil.maximalVersions(new BufferingProtocol())) {
 			assertEquals("Version of module '" + version.getModule() + "' not stored.", version.getName(),
 				storedVersions.get(version.getModule()).getName());
+		}
+	}
+
+	/**
+	 * {@link MigrationUtil#dropStoredVersions(Log, PooledConnection)} reports the
+	 * {@link SQLException} of a failing access to the database, so that the failure of a downgrade
+	 * names it as cause.
+	 */
+	public void testDropStoredVersionsReportsException() throws Exception {
+		assertDropFails("SELECT");
+		assertDropFails("DELETE");
+	}
+
+	/**
+	 * Checks the exception reported while statements starting with the given keyword fail.
+	 */
+	private void assertDropFails(String keyword) {
+		SQLException problem = new SQLException("Simulated failure of " + keyword + ".");
+		BufferingProtocol log = new BufferingProtocol();
+		PooledConnection connection = _pool.borrowWriteConnection();
+		try {
+			MigrationUtil.dropStoredVersions(log, FailingConnection.onPrepare(connection, keyword, problem));
+			assertSame(problem, log.getFirstProblem());
+			connection.rollback();
+		} catch (SQLException ex) {
+			throw new AssertionError(ex);
+		} finally {
+			_pool.releaseWriteConnection(connection);
 		}
 	}
 

@@ -5,9 +5,12 @@
  */
 package test.com.top_logic.knowledge.service.migration;
 
+import java.io.File;
+import java.io.IOException;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -15,6 +18,7 @@ import java.util.Map;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
 
 import junit.framework.Test;
 
@@ -27,8 +31,10 @@ import test.com.top_logic.knowledge.service.db2.AbstractDBKnowledgeBaseTest;
 import test.com.top_logic.knowledge.service.db2.SetupKBHelper;
 
 import com.top_logic.basic.BufferingProtocol;
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.Log;
 import com.top_logic.basic.Protocol;
+import com.top_logic.basic.Settings;
 import com.top_logic.basic.config.AbstractConfiguredInstance;
 import com.top_logic.basic.config.ApplicationConfig;
 import com.top_logic.basic.config.ConfigurationException;
@@ -173,6 +179,15 @@ public class TestResumeMigration extends AbstractDBKnowledgeBaseTest {
 	/** Call of a {@link CountingProcessor} or {@link CountingPostProcessor} that throws an exception, 0 for none. */
 	static int _failAtCall;
 
+	/**
+	 * Reports to the log of the migration by the ID of the {@link CountingProcessor} or
+	 * {@link CountingPostProcessor} making them.
+	 */
+	static final Map<String, Consumer<Log>> REPORTS = new HashMap<>();
+
+	/** Constraint of the properties table that rejects a progress record. */
+	private static final String REJECT_PROGRESS_CONSTRAINT = "TEST_RESUME_REJECT_PROGRESS";
+
 	/** The table whose {@link RevisionXref} entries the processor "pre1" invalidates. */
 	static String _xrefTable;
 
@@ -199,6 +214,7 @@ public class TestResumeMigration extends AbstractDBKnowledgeBaseTest {
 		_xrefTable = null;
 		REWRITES.set(0);
 		_failReplay = false;
+		REPORTS.clear();
 
 		_kbConfig = migrationKBConfig();
 		_pool = ConnectionPoolRegistry.getConnectionPool(_kbConfig.getConnectionPool());
@@ -269,6 +285,7 @@ public class TestResumeMigration extends AbstractDBKnowledgeBaseTest {
 		STARTUP_CALLS.clear();
 		COMMITTED_OBJECTS.clear();
 		_startupKB = null;
+		REPORTS.clear();
 		super.tearDown();
 	}
 
@@ -582,6 +599,219 @@ public class TestResumeMigration extends AbstractDBKnowledgeBaseTest {
 		assertEquals("Object of the start not visible to the startup actions.", List.of(before + 1, before + 1),
 			COMMITTED_OBJECTS);
 		assertCompleted();
+	}
+
+	/**
+	 * (m) A processor reports an exception through the log: Exactly this exception is the cause of
+	 * the failure that terminates the start.
+	 */
+	public void testReportedExceptionIsCause() throws Exception {
+		Exception reason = new Exception("Reason of the failure.");
+		REPORTS.put("p2", log -> log.error("Processor failed.", reason));
+
+		assertStepFailsWith("Step 3 of the migration", reason, startFailure());
+
+		assertEquals(List.of("pre1", "p1", "p2"), CALLS);
+		assertEquals("Failed step not pending.", 3, progress().getStarted());
+	}
+
+	/**
+	 * (m) A processor reports an error without exception: The causes of the failure contain its
+	 * text.
+	 */
+	public void testReportedTextIsCause() throws Exception {
+		REPORTS.put("p2", log -> log.error("Reason without exception."));
+
+		RuntimeException failure = startFailure();
+
+		assertStepFailure("Step 3 of the migration", failure);
+		assertNotNull("No cause.", failure.getCause());
+		assertEquals("Reason without exception.", failure.getCause().getMessage());
+	}
+
+	/**
+	 * (m) A processor reports two errors: The first one is the cause of the failure.
+	 */
+	public void testFirstReportedErrorIsCause() throws Exception {
+		Exception first = new Exception("First error.");
+		Exception second = new Exception("Second error.");
+		REPORTS.put("p2", log -> {
+			log.error("Processor failed.", first);
+			log.error("Processor failed again.", second);
+		});
+
+		RuntimeException failure = startFailure();
+
+		assertStepFailsWith("Step 3 of the migration", first, failure);
+		assertFalse(ExceptionUtil.getCauseChain(failure).contains(second));
+	}
+
+	/**
+	 * (m) A processor reports an error and throws an exception afterwards: The reported error is
+	 * the cause of the failure, the thrown exception is attached to it.
+	 */
+	public void testReportedErrorBeforeExceptionIsCause() throws Exception {
+		Exception reported = new Exception("Reported error.");
+		RuntimeException thrown = new RuntimeException("Consequence of the error.");
+		REPORTS.put("p2", log -> {
+			log.error("Processor failed.", reported);
+			throw thrown;
+		});
+
+		assertStepFailsWith("Step 3 of the migration", reported, startFailure());
+
+		assertEquals(List.of(thrown), List.of(reported.getSuppressed()));
+	}
+
+	/**
+	 * (m) A processor reports an exception and throws another one caused by it: The thrown
+	 * exception is the cause of the failure, it leads to the reported one.
+	 */
+	public void testExceptionCausedByReportedError() throws Exception {
+		Exception reported = new Exception("Reported error.");
+		RuntimeException thrown = new RuntimeException("Abort.", reported);
+		REPORTS.put("p2", log -> {
+			log.error("Processor failed.", reported);
+			throw thrown;
+		});
+
+		RuntimeException failure = startFailure();
+
+		assertStepFailsWith("Step 3 of the migration", thrown, failure);
+		assertTrue(ExceptionUtil.getCauseChain(failure).contains(reported));
+		assertEquals(0, reported.getSuppressed().length);
+	}
+
+	/**
+	 * (m) A post-processor, which runs in a knowledge base transaction, reports an exception: It is
+	 * the cause of the failure.
+	 */
+	public void testExceptionReportedByPostProcessorIsCause() throws Exception {
+		Exception reason = new Exception("Reason of the failure.");
+		REPORTS.put("q2", log -> log.error("Post-processor failed.", reason));
+
+		assertStepFailsWith("post-processors", reason, startFailure());
+
+		assertNull("Post-processor results not rolled back.", results().get(RESULT_PREFIX + "q1"));
+	}
+
+	/**
+	 * (n) The progress cannot be written before the first step: The {@link SQLException} is the
+	 * cause of the failure.
+	 */
+	public void testProgressNotStoredBeforeStep() throws Exception {
+		assertProgressRejected("1=0", "Step 1 of the migration");
+
+		assertEquals("Step executed without progress.", List.of(), CALLS);
+	}
+
+	/**
+	 * (n) The progress cannot be written after a step: The {@link SQLException} is the cause of the
+	 * failure, the changes of the step are rolled back.
+	 */
+	public void testProgressNotStoredAfterStep() throws Exception {
+		String value = _pool.getSQLDialect().columnRef(DBProperties.PROP_VALUE_COLUMN_NAME);
+		assertProgressRejected(value + " NOT LIKE '%completed=\"1\"%'", "Step 1 of the migration");
+
+		assertEquals(List.of("pre1"), CALLS);
+		assertEquals("Changes of the step not rolled back.", Map.of(), results());
+	}
+
+	/**
+	 * (o) The temporary files of the migration cannot be created: The {@link IOException} is the
+	 * cause of the failure.
+	 */
+	public void testTemporaryFileNotCreated() throws Exception {
+		File tempDir = Settings.getInstance().getTempDir();
+		try {
+			Assume.assumeTrue("Requires a directory that can be made read-only.",
+				tempDir.setWritable(false) && !tempDir.canWrite());
+
+			RuntimeException failure = startFailure();
+
+			assertTrue(failure.getMessage(), failure.getMessage().contains(tempDir.getAbsolutePath()));
+			assertHasCause(IOException.class, failure);
+		} finally {
+			tempDir.setWritable(true);
+		}
+		assertEquals(List.of(), CALLS);
+		assertNull(progress());
+	}
+
+	/**
+	 * Checks that the start fails with an {@link SQLException} as cause, while the database accepts
+	 * only a progress record that fulfills the given condition.
+	 */
+	private void assertProgressRejected(String condition, String step) throws Exception {
+		assumeH2();
+		DBHelper sql = _pool.getSQLDialect();
+		String alterTable = "ALTER TABLE " + sql.tableRef(DBProperties.TABLE_NAME);
+		executeDDL(alterTable + " ADD CONSTRAINT " + REJECT_PROGRESS_CONSTRAINT + " CHECK ("
+			+ sql.columnRef(DBProperties.PROP_KEY_COLUMN_NAME) + " <> '" + MigrationProgress.PROGRESS_PROPERTY
+			+ "' OR " + condition + ")");
+		try {
+			RuntimeException failure = startFailure();
+
+			assertTrue(failure.getMessage(),
+				failure.getMessage().startsWith("Unable to record the progress of " + step));
+			assertHasCause(SQLException.class, failure);
+			assertTrue(messages(failure), messages(failure).contains(REJECT_PROGRESS_CONSTRAINT));
+		} finally {
+			executeDDL(alterTable + " DROP CONSTRAINT " + REJECT_PROGRESS_CONSTRAINT);
+		}
+	}
+
+	private void executeDDL(String sql) throws SQLException {
+		PooledConnection connection = _pool.borrowWriteConnection();
+		try {
+			try (Statement statement = connection.createStatement()) {
+				statement.execute(sql);
+			}
+			connection.commit();
+		} finally {
+			_pool.releaseWriteConnection(connection);
+		}
+	}
+
+	/**
+	 * The exception that terminates the start of the migration.
+	 */
+	private RuntimeException startFailure() throws Exception {
+		RuntimeException failure = null;
+		try {
+			startMigration(null);
+		} catch (RuntimeException ex) {
+			failure = ex;
+		}
+		assertNotNull("Start expected to fail.", failure);
+		assertNull("Lock not released.", lockHolder());
+		return failure;
+	}
+
+	private static void assertStepFailsWith(String step, Throwable expectedCause, RuntimeException failure) {
+		assertStepFailure(step, failure);
+		assertSame("Unexpected cause of the failure.", expectedCause, failure.getCause());
+	}
+
+	private static void assertStepFailure(String step, RuntimeException failure) {
+		String message = failure.getMessage();
+		assertTrue(message, message.contains(step));
+		assertTrue(message, message.endsWith(" failed."));
+	}
+
+	private static void assertHasCause(Class<? extends Throwable> expected, Throwable failure) {
+		assertTrue("No " + expected.getSimpleName() + " in the causes: " + messages(failure),
+			ExceptionUtil.getCauseChain(failure).stream().anyMatch(expected::isInstance));
+	}
+
+	/**
+	 * Reports the errors configured in {@link #REPORTS} for the given processor.
+	 */
+	static void report(String id, Log log) {
+		Consumer<Log> report = REPORTS.get(id);
+		if (report != null) {
+			report.accept(log);
+		}
 	}
 
 	/**
@@ -976,6 +1206,7 @@ public class TestResumeMigration extends AbstractDBKnowledgeBaseTest {
 			} catch (SQLException ex) {
 				throw new RuntimeException(ex);
 			}
+			report(id, log);
 			if (CALLS.size() == _failAtCall) {
 				throw new RuntimeException("Simulated abort in processor " + id + ".");
 			}
@@ -1029,6 +1260,7 @@ public class TestResumeMigration extends AbstractDBKnowledgeBaseTest {
 			} catch (SQLException ex) {
 				throw new RuntimeException(ex);
 			}
+			report(id, log);
 			if (CALLS.size() == _failAtCall) {
 				throw new RuntimeException("Simulated abort in post-processor " + id + ".");
 			}

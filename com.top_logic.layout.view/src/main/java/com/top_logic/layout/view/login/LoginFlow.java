@@ -9,6 +9,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
+import com.top_logic.base.accesscontrol.FailedLoginMetric;
 import com.top_logic.base.accesscontrol.Login;
 import com.top_logic.base.accesscontrol.Login.AccountLockedException;
 import com.top_logic.base.accesscontrol.Login.InMaintenanceModeException;
@@ -162,7 +163,7 @@ public class LoginFlow extends LazyTypedAnnotatable {
 	 * window, and runs the first applying step or, when none applies, logs the account in.
 	 *
 	 * <p>
-	 * The login entry has checked {@link #checkMayLogIn(Person) whether the account may log in} at
+	 * The login entry has checked {@link #checkMayLogIn(Person, FailedLoginMetric) whether the account may log in} at
 	 * all before, so that no step is shown to an account that is refused anyway.
 	 * </p>
 	 *
@@ -455,7 +456,9 @@ public class LoginFlow extends LazyTypedAnnotatable {
 	protected void complete(ReactContext context) {
 		String userName = _account.getName();
 		Person account = Person.byName(userName);
-		checkMayLogIn(account);
+		checkMayLogIn(account, Boolean.TRUE.equals(get(SecondFactorLoginStep.PROVEN))
+			? FailedLoginMetric.PASSKEY
+			: FailedLoginMetric.PASSWORD);
 
 		DisplayContext displayContext = DefaultDisplayContext.getDisplayContext();
 		SessionService.getInstance().loginUserInWindow(displayContext.asRequest(), displayContext.asResponse(),
@@ -472,6 +475,14 @@ public class LoginFlow extends LazyTypedAnnotatable {
 	}
 
 	/**
+	 * Checks whether the given account, authenticated with its password, may log in, see
+	 * {@link #checkMayLogIn(Person, FailedLoginMetric)}.
+	 */
+	public static void checkMayLogIn(Person account) {
+		checkMayLogIn(account, FailedLoginMetric.PASSWORD);
+	}
+
+	/**
 	 * Checks whether the given authenticated account may log in, see
 	 * {@link Login#checkMayLogIn(Person)}.
 	 *
@@ -480,17 +491,23 @@ public class LoginFlow extends LazyTypedAnnotatable {
 	 * the state of the account.
 	 * </p>
 	 *
+	 * @param account
+	 *        The authenticated account.
+	 * @param metric
+	 *        Counts the login, if it is refused.
 	 * @throws TopLogicException
 	 *         With the reason to tell the user, if the account may not log in.
 	 */
-	public static void checkMayLogIn(Person account) {
+	public static void checkMayLogIn(Person account, FailedLoginMetric metric) {
 		String userName = account.getName();
 		try {
 			Login.getInstance().checkMayLogIn(account);
 		} catch (InMaintenanceModeException ex) {
+			metric.count();
 			Logger.info("Login of '" + userName + "' rejected: maintenance mode active.", LoginFlow.class);
 			throw new TopLogicException(Login.getMaintenanceMessage(userName), ex);
 		} catch (AccountLockedException ex) {
+			metric.count();
 			Logger.info("Login of '" + userName + "' rejected: " + ex.getMessage(), LoginFlow.class);
 			throw new TopLogicException(ex.getReason(), ex);
 		}

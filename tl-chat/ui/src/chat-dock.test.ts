@@ -57,6 +57,7 @@ describe('readDockState', () => {
       height: null,
       saved: null,
       position: null,
+      filling: false,
     })
   })
 
@@ -98,6 +99,7 @@ describe('readDockState', () => {
       height: null,
       saved: null,
       position: null,
+      filling: false,
     })
   })
 })

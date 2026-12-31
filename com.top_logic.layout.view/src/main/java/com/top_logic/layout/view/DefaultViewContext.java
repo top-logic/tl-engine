@@ -309,9 +309,11 @@ public class DefaultViewContext implements ViewContext {
 
 	@Override
 	public ViewContext inWindow(ReactContext windowContext) {
-		// The region of an enclosing context menu stays in the window of this context.
+		// The region of an enclosing context menu stays in the window of this context, and so does the
+		// display class an element gives its content there.
 		Map<Class<?>, Object> scopes = new HashMap<>(_scopes);
 		scopes.remove(ContextMenuTargetSink.class);
+		scopes.remove(DisplayClassModel.class);
 		return new DefaultViewContext(windowContext, _personalizationPath, _channels,
 			_formModel, null, new DirtyChannel(_dirtyChannel), _reloadListeners, null,
 			_slotPath, new SlotRegistry(), new RevealRegistry(null), scopes);
@@ -397,9 +399,32 @@ public class DefaultViewContext implements ViewContext {
 		return _reactContext.getRouteManager();
 	}
 
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>
+	 * An element that shows its content in another display class than the one of the browser window
+	 * registers the model of its content as {@link #withScope(Class, Object) scope} of the type
+	 * {@link DisplayClassModel}. The scope {@code null} returns to the one of the window, e.g. for a
+	 * dialog opened from there.
+	 * </p>
+	 */
 	@Override
 	public DisplayClassModel getDisplayClassModel() {
+		if (_scopes.containsKey(DisplayClassModel.class)) {
+			DisplayClassModel own = getScope(DisplayClassModel.class);
+			return own != null ? own : windowDisplayClassModel();
+		}
 		return _reactContext.getDisplayClassModel();
+	}
+
+	/**
+	 * The {@link DisplayClassModel} of the browser window, whatever scope this context lies in.
+	 */
+	private DisplayClassModel windowDisplayClassModel() {
+		return _reactContext instanceof DefaultViewContext enclosing
+			? enclosing.windowDisplayClassModel()
+			: _reactContext.getDisplayClassModel();
 	}
 
 	/**

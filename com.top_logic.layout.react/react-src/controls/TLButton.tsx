@@ -1,4 +1,4 @@
-import { React, useTLState, useGuardedCommand, useKeyboardBinding, useKeyNames, rootClassName, usePart, leavePage } from 'tl-react-bridge';
+import { React, TLChild, isRepeatedClick, useTLState, useGuardedCommand, useKeyboardBinding, useKeyNames, rootClassName, usePart, leavePage } from 'tl-react-bridge';
 import type { TLCellProps, ButtonStateJson, ButtonAppearance, ButtonPartProps, buttonPartAttributes, ThemeIcon } from 'tl-react-bridge';
 import { useButtonPresentation } from './button/useButtonPresentation';
 
@@ -62,6 +62,12 @@ export interface TLButtonProps {
  * <p>The badge of the command ({@code state.badge}) is drawn by the part: after the label, at the
  * corner of the icon of a button showing its icon alone, and part of the accessible name.</p>
  *
+ * <p>A button with a content ({@code state.content}) displays that control instead of its icon and its
+ * label. The button cannot contain it, as the control may contain links, buttons or fields, which a
+ * button must not: the control stands inert beside a button covering it ({@link ButtonPartProps.cover}),
+ * which is the one element that is pressed, focused and named. A double click presses it once, like a
+ * link.</p>
+ *
  * <p>The button sends its command through {@link useGuardedCommand}: a click (or keyboard gesture)
  * while the command of an earlier one still awaits its answer is ignored, also when the earlier one
  * was at another control offering the same command ({@code state.commandId}).</p>
@@ -115,6 +121,12 @@ const TLButton: React.FC<TLCellProps & TLButtonProps> = ({ controlId, command, l
     sendCommand(resolvedCommand, undefined, { fileChooser, commandId });
   }, [sendCommand, resolvedCommand, navigateUrl, navigateNewWindow, fileChooser, commandId]);
 
+  const handleCoverClick = useCallback((event: React.MouseEvent) => {
+    if (!isRepeatedClick(event)) {
+      handleClick();
+    }
+  }, [handleClick]);
+
   // Trigger this button when its declared keyboard gesture fires within the enclosing scope.
   // A hidden or disabled button declines (returns false) so the gesture falls through.
   const keyGesture = state.keyGesture;
@@ -138,7 +150,8 @@ const TLButton: React.FC<TLCellProps & TLButtonProps> = ({ controlId, command, l
     return null;
   }
 
-  return (
+  const content = state.content;
+  const button = (
     <Button
       id={controlId}
       label={resolvedLabel}
@@ -154,9 +167,20 @@ const TLButton: React.FC<TLCellProps & TLButtonProps> = ({ controlId, command, l
       keyGesture={keyGesture || undefined}
       keyHint={state.keyHint === true}
       badge={state.badge}
-      className={rootClassName(state, cssClasses)}
-      onClick={handleClick}
+      cover={content != null}
+      className={content != null ? undefined : rootClassName(state, cssClasses)}
+      onClick={content != null ? handleCoverClick : handleClick}
     />
+  );
+  if (content == null) {
+    return button;
+  }
+  return (
+    <span className={`tl-button-cover ${rootClassName(state, cssClasses) ?? ''}`.trim()}
+      data-tl-state={resolvedDisabled ? 'disabled' : undefined}>
+      <span className="tl-button-cover__content" inert={true}><TLChild control={content} /></span>
+      {button}
+    </span>
   );
 };
 

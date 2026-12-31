@@ -4,7 +4,7 @@ import {
   ThemeIcon, ButtonDefaults, ToolbarKeepsLabels, useStandaloneKeyboardScope, usePart, SurfaceProvider, useSurface, panelSurface,
   isInteractiveWithin, useFloatingFrame, FloatingFrame, FloatingRail, FieldExplanation, explanationTooltip, tooltipProps,
   useDisplayClass, useFileDrop, WHOLE_CONTROL,
-  useBarFocus,
+  useBarFocus, useOfferedHead, useHeadTitle, HeadOffer, HeadPart, HeadName,
 } from 'tl-react-bridge';
 import type { TLCellProps, Surface } from 'tl-react-bridge';
 
@@ -83,6 +83,12 @@ function ownedByHead(event: React.MouseEvent<HTMLElement>): boolean {
  *
  * The panel is a frame for floating elements (useFloatingFrame): an element floating in its content - a floating
  * action button - is placed against the edges of its body and stays there while the body scrolls.
+ *
+ * Directly below a head that is offered to it (see useHeadBar) - the bar above the detail on a phone, the head of the
+ * chat dock - the panel puts its own head into that one: title with explanation, free content, toolbar and buttons. It
+ * offers no minimizing there, since it is what the screen shows. A panel drawn as a card or with a width of its own does
+ * not adjoin the head over the full width and keeps its head, and so does a minimized one, whose head is all there is of
+ * it, and a maximized one, which covers the head. A panel without a head of its own passes the offer on to its content.
  *
  * Handles like a window: a double click on the head maximizes and restores, Escape restores a maximized panel (through
  * the keyboard dispatcher, so a popup inside it closes first), a click anywhere on the head of a minimized panel opens
@@ -185,6 +191,14 @@ const TLPanel: React.FC<TLCellProps> = ({ controlId }) => {
   // Minimized, the head is the target; maximized, the panel as it covers its container.
   const fileDrop = useFileDrop(WHOLE_CONTROL);
 
+  // The head of the panel, on it or in the one offered to it.
+  const hasTitle = !!title && title.trim() !== '';
+  const offered = useOfferedHead(controlId);
+  const adjoinsHead = offered !== null && !card && !width && !isMinimized && !isMaximized && !isHidden && !styledAway;
+  const hasContentHead = hasTitle || !!state.titleContent || !!state.headerContent || !!state.toolbar || showDock;
+  const outerHead = adjoinsHead && hasContentHead ? offered : null;
+  useHeadTitle(outerHead, hasTitle || !!state.titleContent);
+
   if (isHidden) {
     return null;
   }
@@ -200,8 +214,8 @@ const TLPanel: React.FC<TLCellProps> = ({ controlId }) => {
 
   // Render the head only when it carries something: a title, free content, a toolbar, or a button. A chrome-less panel (a fill
   // panel whose tab already labels it) then shows just its content.
-  const hasTitle = !!title && title.trim() !== '';
-  const hasButtons = (showMinimize && !isMaximized) || (showMaximize && !isMinimized) || showPopOut || showDock;
+  const offersMinimize = showMinimize && !isMaximized && !adjoinsHead;
+  const hasButtons = offersMinimize || (showMaximize && !isMinimized) || showPopOut || showDock;
   const hasHeader = hasTitle || !!state.titleContent || !!state.headerContent || !!state.toolbar || hasButtons;
 
   // The explanation stands at the title. Without title, an info icon carries it: in the head beside the toolbar and
@@ -216,30 +230,120 @@ const TLPanel: React.FC<TLCellProps> = ({ controlId }) => {
       helpId={explanationHelp ? helpId : undefined} helpVisible={helpVisible} onToggleHelp={toggleHelp} />
   );
 
+  const childId = (state.child as { controlId?: string } | null | undefined)?.controlId ?? '';
   const body = (
     <div id={bodyId} className="tl-panel__body">
       <SurfaceProvider value={inner}>
-        <FloatingFrame host={floating}>
-          {neverFill ? (
-            <FillBarrier>
-              <FlowRegion flowing={bodyFlowing}>
-                {state.child != null && <TLChild control={state.child} />}
-              </FlowRegion>
-            </FillBarrier>
-          ) : (
-            <FillProvider host={fillHost}>
-              <FlowRegion flowing={bodyFlowing}>
-                {state.child != null && <TLChild control={state.child} />}
-              </FlowRegion>
-            </FillProvider>
-          )}
-        </FloatingFrame>
+        <HeadOffer head={adjoinsHead && !hasContentHead ? offered : null} to={childId}>
+          <FloatingFrame host={floating}>
+            {neverFill ? (
+              <FillBarrier>
+                <FlowRegion flowing={bodyFlowing}>
+                  {state.child != null && <TLChild control={state.child} />}
+                </FlowRegion>
+              </FillBarrier>
+            ) : (
+              <FillProvider host={fillHost}>
+                <FlowRegion flowing={bodyFlowing}>
+                  {state.child != null && <TLChild control={state.child} />}
+                </FlowRegion>
+              </FillProvider>
+            )}
+          </FloatingFrame>
+        </HeadOffer>
       </SurfaceProvider>
     </div>
   );
 
   const minimizeLabel = isMinimized ? i18n['js.panel.restore'] : i18n['js.panel.minimize'];
   const maximizeLabel = isMaximized ? i18n['js.panel.restore'] : i18n['js.panel.maximize'];
+
+  const headExplanation = ((hasTitle && explanationHelp) || headInfo) ? explanationIcon('tl-titlebar__help') : null;
+  const titleContent = state.titleContent ? <TLChild control={state.titleContent} /> : null;
+  const trailing = state.headerContent ? (
+    <ButtonDefaults appearance="ghost" small>
+      <TLChild control={state.headerContent} />
+    </ButtonDefaults>
+  ) : null;
+  const buttons = (className: string) => hasButtons && (
+    <div className={className}>
+      {offersMinimize && (
+        <Button
+          label={minimizeLabel}
+          image={isMinimized ? RESTORE_ICON : MINIMIZE_ICON}
+          display="icon-only"
+          appearance="ghost"
+          small
+          aria-expanded={!isMinimized}
+          aria-controls={isMinimized ? undefined : bodyId}
+          onClick={handleMinimize}
+        />
+      )}
+      {showMaximize && !isMinimized && (
+        <Button
+          label={maximizeLabel}
+          image={isMaximized ? RESTORE_ICON : MAXIMIZE_ICON}
+          display="icon-only"
+          appearance="ghost"
+          small
+          onClick={handleMaximize}
+        />
+      )}
+      {showPopOut && (
+        <Button
+          label={i18n['js.panel.popOut']}
+          image={POP_OUT_ICON}
+          display="icon-only"
+          appearance="ghost"
+          small
+          onClick={handlePopOut}
+        />
+      )}
+      {showDock && (
+        <Button
+          label={i18n['js.panel.dock']}
+          image={DOCK_ICON}
+          display="icon-only"
+          appearance="ghost"
+          small
+          onClick={handleDock}
+        />
+      )}
+    </div>
+  );
+
+  // The parts of the head stand in the offered head, the content of the panel stays where it is.
+  const ownHead = outerHead ? (
+    <>
+      <HeadPart head={outerHead} place="title">
+        {hasTitle && <HeadName {...tooltipProps(explanation)}>{title}</HeadName>}
+        {headExplanation && <span className="tl-head-bar__fixed">{headExplanation}</span>}
+        {titleContent && <div className="tl-head-bar__content">{titleContent}</div>}
+      </HeadPart>
+      <HeadPart head={outerHead} place="end">
+        {trailing && <div className="tl-head-bar__fixed">{trailing}</div>}
+        {!!state.toolbar && (
+          <div className="tl-head-bar__actions">
+            <TLChild control={state.toolbar} />
+          </div>
+        )}
+        {buttons('tl-head-bar__fixed')}
+      </HeadPart>
+    </>
+  ) : hasHeader && (
+    <div ref={barFocus} className="tl-titlebar" onDoubleClick={handleHeadDoubleClick} onClick={handleHeadClick}>
+      {hasTitle && <h2 className="tl-titlebar__title tl-type-heading-sm" {...tooltipProps(explanation)}>{title}</h2>}
+      {headExplanation && <span className="tl-titlebar__explanation">{headExplanation}</span>}
+      {titleContent && <div className="tl-titlebar__content">{titleContent}</div>}
+      {trailing && <div className="tl-titlebar__trailing">{trailing}</div>}
+      {!!state.toolbar && (
+        <div className="tl-titlebar__actions">
+          <TLChild control={state.toolbar} />
+        </div>
+      )}
+      {buttons('tl-titlebar__buttons')}
+    </div>
+  );
 
   const className = rootClassName(state, 'tl-panel', fullLine && 'tl-panel--full-line',
     hoverActions && 'tl-panel--hover-actions', fillClass);
@@ -248,77 +352,7 @@ const TLPanel: React.FC<TLCellProps> = ({ controlId }) => {
   const content = (
     <>
       {fileDrop.overlay}
-      {hasHeader && (
-        <div ref={barFocus} className="tl-titlebar" onDoubleClick={handleHeadDoubleClick} onClick={handleHeadClick}>
-          {hasTitle && <h2 className="tl-titlebar__title tl-type-heading-sm" {...tooltipProps(explanation)}>{title}</h2>}
-          {((hasTitle && explanationHelp) || headInfo) && (
-            <span className="tl-titlebar__explanation">{explanationIcon('tl-titlebar__help')}</span>
-          )}
-          {!!state.titleContent && (
-            <div className="tl-titlebar__content">
-              <TLChild control={state.titleContent} />
-            </div>
-          )}
-          {!!state.headerContent && (
-            <div className="tl-titlebar__trailing">
-              <ButtonDefaults appearance="ghost" small>
-                <TLChild control={state.headerContent} />
-              </ButtonDefaults>
-            </div>
-          )}
-          {!!state.toolbar && (
-            <div className="tl-titlebar__actions">
-              <TLChild control={state.toolbar} />
-            </div>
-          )}
-          {hasButtons && (
-            <div className="tl-titlebar__buttons">
-              {showMinimize && !isMaximized && (
-                <Button
-                  label={minimizeLabel}
-                  image={isMinimized ? RESTORE_ICON : MINIMIZE_ICON}
-                  display="icon-only"
-                  appearance="ghost"
-                  small
-                  aria-expanded={!isMinimized}
-                  aria-controls={isMinimized ? undefined : bodyId}
-                  onClick={handleMinimize}
-                />
-              )}
-              {showMaximize && !isMinimized && (
-                <Button
-                  label={maximizeLabel}
-                  image={isMaximized ? RESTORE_ICON : MAXIMIZE_ICON}
-                  display="icon-only"
-                  appearance="ghost"
-                  small
-                  onClick={handleMaximize}
-                />
-              )}
-              {showPopOut && (
-                <Button
-                  label={i18n['js.panel.popOut']}
-                  image={POP_OUT_ICON}
-                  display="icon-only"
-                  appearance="ghost"
-                  small
-                  onClick={handlePopOut}
-                />
-              )}
-              {showDock && (
-                <Button
-                  label={i18n['js.panel.dock']}
-                  image={DOCK_ICON}
-                  display="icon-only"
-                  appearance="ghost"
-                  small
-                  onClick={handleDock}
-                />
-              )}
-            </div>
-          )}
-        </div>
-      )}
+      {ownHead}
       {!isMinimized && explanationHelp && (
         <div id={helpId} className="tl-panel__help-text tl-type-label" hidden={!helpVisible}>{explanation}</div>
       )}

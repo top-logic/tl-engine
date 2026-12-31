@@ -33,7 +33,7 @@ public class ViewCharts {
 	 *
 	 * @param view
 	 *        The view, as referenced from another view, e.g.
-	 *        <code>admin/monitoring/memory.view.xml</code>.
+	 *        <code>admin/monitoring/session-activity.view.xml</code>.
 	 * @param inputs
 	 *        The values of the inputs of the chart, in the order the chart declares them.
 	 */

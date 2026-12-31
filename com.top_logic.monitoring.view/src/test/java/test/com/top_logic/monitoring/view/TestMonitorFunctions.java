@@ -8,104 +8,106 @@ package test.com.top_logic.monitoring.view;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import junit.framework.Test;
 import junit.framework.TestCase;
 
-import test.com.top_logic.TLTestSetup;
 import test.com.top_logic.basic.module.ServiceTestSetup;
+import test.com.top_logic.knowledge.KBSetup;
 
+import com.top_logic.basic.thread.ThreadContext;
+import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.monitoring.view.MonitorFunctions;
-import com.top_logic.util.sched.MemoryObserverThread;
-import com.top_logic.util.sched.MemoryObserverThread.MemoryUsageEntry;
+import com.top_logic.util.error.TopLogicException;
+import com.top_logic.util.metrics.MetricsService;
 
 /**
- * Test of {@link MonitorFunctions}.
+ * Test of {@link MonitorFunctions} with the metrics recorded by the running {@link MetricsService}.
  */
 @SuppressWarnings("javadoc")
 public class TestMonitorFunctions extends TestCase {
 
-	/**
-	 * How long the observer thread may take to record {@link #MIN_ENTRIES} entries after its start,
-	 * recording one every 100 milliseconds in the test configuration.
-	 */
-	private static final long ENTRIES_TIMEOUT = 10000;
+	private static final String MEMORY = "jvm.memory.used";
 
-	/** Number of entries a test waits for, so that it sees the differences between entries. */
-	static final int MIN_ENTRIES = 3;
+	@Override
+	protected void setUp() throws Exception {
+		super.setUp();
+		awaitRecording();
+	}
 
-	public void testMemoryUsage() throws InterruptedException {
-		List<Map<String, Object>> entries = awaitEntries();
-		assertTrue(entries.size() >= MIN_ENTRIES);
-
-		Map<String, Object> previous = null;
-		for (Map<String, Object> entry : entries) {
-			long used = number(entry, MonitorFunctions.USED);
-			long total = number(entry, MonitorFunctions.TOTAL);
-			long max = number(entry, MonitorFunctions.MAX);
-			long free = number(entry, MonitorFunctions.FREE);
-			long gcCount = number(entry, MonitorFunctions.GC_COUNT);
-			long gcTime = number(entry, MonitorFunctions.GC_TIME);
-			assertTrue(entry.get(MonitorFunctions.DATE) instanceof Date);
-			assertEquals(total - free, used);
-			assertTrue(used >= 0);
-			assertTrue(total <= max);
-			assertTrue(gcCount >= 0);
-			assertTrue(gcTime >= 0);
-
-			if (previous != null) {
-				Date before = (Date) previous.get(MonitorFunctions.DATE);
-				Date after = (Date) entry.get(MonitorFunctions.DATE);
-				assertFalse("Entries are in the order they were recorded.", after.before(before));
-				assertTrue(gcCount >= number(previous, MonitorFunctions.GC_COUNT));
-				assertTrue(gcTime >= number(previous, MonitorFunctions.GC_TIME));
-			}
-			previous = entry;
+	/** Waits until values have been recorded. */
+	public static void awaitRecording() throws Exception {
+		CountDownLatch recorded = new CountDownLatch(2);
+		Runnable listener = recorded::countDown;
+		MetricsService.addRecordingListener(listener);
+		try {
+			assertTrue("Metrics are recorded each second.", recorded.await(30, TimeUnit.SECONDS));
+		} finally {
+			MetricsService.removeRecordingListener(listener);
 		}
 	}
 
-	public void testSnapshotGarbageCollection() {
-		MemoryUsageEntry before = MemoryUsageEntry.snapshot();
-		System.gc();
-		MemoryUsageEntry after = MemoryUsageEntry.snapshot();
+	public void testHistory() throws Exception {
+		List<Map<String, Object>> history = inContext(() -> MonitorFunctions.metricHistory(MEMORY, null, null, null));
 
-		assertTrue(before.getGcCount() >= 0);
-		assertTrue(before.getGcTime() >= 0);
-		assertTrue("The garbage collection count never decreases.", after.getGcCount() >= before.getGcCount());
-		assertTrue("The garbage collection time never decreases.", after.getGcTime() >= before.getGcTime());
-	}
+		assertEquals("Heap and other memory.", 2, history.size());
+		for (Map<String, Object> entry : history) {
+			assertEquals(MetricsService.getInstance().getNode(), entry.get(MonitorFunctions.NODE));
+			assertTrue(((Map<?, ?>) entry.get(MonitorFunctions.TAGS)).containsKey("area"));
+			List<?> points = (List<?>) entry.get(MonitorFunctions.POINTS);
+			Map<?, ?> point = (Map<?, ?>) points.get(points.size() - 1);
+			assertTrue(point.get(MonitorFunctions.TIME) instanceof Date);
+			double mean = (Double) point.get(MonitorFunctions.MEAN);
+			assertTrue(mean > 0 && (Double) point.get(MonitorFunctions.MIN) <= mean
+				&& mean <= (Double) point.get(MonitorFunctions.MAX));
+		}
 
-	/**
-	 * The entries of {@link MonitorFunctions#memoryUsage()}, once the observer thread has recorded
-	 * at least {@link #MIN_ENTRIES} of them.
-	 */
-	static List<Map<String, Object>> awaitEntries() throws InterruptedException {
-		assertTrue("The memory observer runs in the test setup.", MemoryObserverThread.Module.INSTANCE.isActive());
-		long deadline = System.currentTimeMillis() + ENTRIES_TIMEOUT;
-		while (true) {
-			List<Map<String, Object>> entries = MonitorFunctions.memoryUsage();
-			if (entries.size() >= MIN_ENTRIES) {
-				return entries;
-			}
-			if (System.currentTimeMillis() > deadline) {
-				fail("The memory observer recorded " + entries.size() + " entries within " + ENTRIES_TIMEOUT
-					+ "ms, expected " + MIN_ENTRIES + ".");
-			}
-			// Garbage to collect between the entries.
-			System.gc();
-			Thread.sleep(50);
+		assertEquals("Nothing from another node.", List.of(),
+			inContext(() -> MonitorFunctions.metricHistory(MEMORY, null, null, "other")));
+		try {
+			inContext(() -> MonitorFunctions.metricHistory("unknown", null, null, null));
+			fail("Error expected.");
+		} catch (TopLogicException ex) {
+			// Expected.
 		}
 	}
 
-	private static long number(Map<String, Object> entry, String key) {
-		Object value = entry.get(key);
-		assertTrue("Value of '" + key + "' is a number: " + value, value instanceof Number);
-		return ((Number) value).longValue();
+	public void testMetrics() throws Exception {
+		List<Map<String, Object>> metrics = inContext(() -> MonitorFunctions.metrics());
+		Map<String, Object> memory = metrics.stream()
+			.filter(metric -> MEMORY.equals(metric.get(MonitorFunctions.NAME))).findFirst().get();
+		assertEquals(Boolean.FALSE, memory.get(MonitorFunctions.CUSTOM));
+		assertEquals(List.of(MetricsService.getInstance().getNode()),
+			inContext(() -> MonitorFunctions.metricNodes("hour")));
+	}
+
+	public void testChart() throws Exception {
+		Map<String, Object> result = inContext(
+			() -> MonitorFunctions.metricChart(List.of(MEMORY, "jvm.memory.committed"), "hour", null, "mean",
+				Map.of("area", List.of("heap"))));
+		Map<?, ?> data = (Map<?, ?>) ((Map<?, ?>) result.get("chart")).get("data");
+		assertEquals(2, ((List<?>) data.get("datasets")).size());
+		assertTrue(((String) result.get("value")).endsWith("MB"));
+	}
+
+	public void testCommands() throws Exception {
+		assertEquals(List.of(), inContext(() -> MonitorFunctions.slowCommands("day", null)));
+		assertEquals(List.of(), inContext(() -> MonitorFunctions.runningCommands()));
+	}
+
+	private interface Call<T> {
+		T run();
+	}
+
+	private static <T> T inContext(Call<T> call) throws Exception {
+		return ThreadContext.inSystemContext(TestMonitorFunctions.class, () -> call.run());
 	}
 
 	public static Test suite() {
-		return TLTestSetup.createTLTestSetup(
-			ServiceTestSetup.createSetup(TestMonitorFunctions.class, MemoryObserverThread.Module.INSTANCE));
+		return KBSetup.getSingleKBTest(ServiceTestSetup.createSetup(TestMonitorFunctions.class,
+			ResourcesModule.Module.INSTANCE, MetricsService.Module.INSTANCE));
 	}
 
 }

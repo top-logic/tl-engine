@@ -6,11 +6,15 @@ import { menuItemClassName } from 'tl-react-bridge';
  * classes. `icon` is a button showing only an icon: a square of the control height. A `menu-item`
  * is an entry of a menu (tl-menu__item, as MenuItem draws it): it keeps its tone - a destructive
  * entry is tl-menu__item--danger - but has no size or shape of its own; `current` marks the entry
- * in force, which reads strong.
+ * in force, which reads strong. `cover` is a button covering a display: it has no look of its own
+ * (tl-button-cover__button).
  */
 export function buttonClassName(opts: {
-  appearance: ButtonAppearance; danger?: boolean; small?: boolean; icon?: boolean; current?: boolean; extra?: string;
+  appearance: ButtonAppearance; danger?: boolean; small?: boolean; icon?: boolean; cover?: boolean; current?: boolean; extra?: string;
 }): string {
+  if (opts.cover) {
+    return ['tl-button-cover__button', opts.extra ?? ''].filter(Boolean).join(' ');
+  }
   if (opts.appearance === 'menu-item') {
     return menuItemClassName(opts.current, opts.extra, opts.danger);
   }

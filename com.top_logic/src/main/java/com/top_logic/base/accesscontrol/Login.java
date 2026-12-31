@@ -330,6 +330,7 @@ public class Login extends ConfiguredManagedClass<Login.Config> {
 	 */
 	public Login(InstantiationContext context, Config config) {
 		super(context, config);
+		FailedLoginMetric.register();
 		logFailedLogins = config.getLogFailedLogins();
 		_passwordHashing = context.getInstance(config.getPasswordHashing());
 
@@ -535,6 +536,7 @@ public class Login extends ConfiguredManagedClass<Login.Config> {
 	}
 
 	private boolean noLogin(String userName, HttpServletRequest request, String reason) {
+		FailedLoginMetric.PASSWORD.count();
 		if (logFailedLogins) {
 			FailedLogin.storeNewFailedLogin(userName, SessionService.clientHost(request), reason);
 		}

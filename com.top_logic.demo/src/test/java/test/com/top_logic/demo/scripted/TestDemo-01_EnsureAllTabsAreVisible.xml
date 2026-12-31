@@ -3209,22 +3209,6 @@
 								>
 									<selection>
 										<selectee config:interface="com.top_logic.layout.scripting.recorder.ref.value.StringValue"
-											string="/jsp/administration/maintenance/CheckMemory.jsp"
-										/>
-										<selection-state boolean="true"/>
-									</selection>
-									<selection-model-name config:interface="com.top_logic.layout.table.component.DefaultTableDataName">
-										<default-table-data-owner config:interface="com.top_logic.layout.scripting.recorder.ref.ui.FuzzyComponentNaming$Name"
-											name="com.top_logic/admin/technical/maintenancePages/maintenanceView.layout.xml#Maintenance_List"
-											tab-path="Administration > Tech. Administration > Wartung"
-										/>
-									</selection-model-name>
-								</action>
-								<action class="com.top_logic.layout.scripting.runtime.action.SelectActionOp"
-									change-kind="ABSOLUTE"
-								>
-									<selection>
-										<selectee config:interface="com.top_logic.layout.scripting.recorder.ref.value.StringValue"
 											string="/jsp/administration/maintenance/DBQuery.jsp"
 										/>
 										<selection-state boolean="true"/>
@@ -3556,26 +3540,6 @@
 									/>
 								</action>
 							</actions>
-						</action>
-						<action class="com.top_logic.layout.scripting.runtime.action.FuzzyGotoActionOp"
-							comment=""
-							failure-message=""
-							user-id="root"
-						>
-							<component config:interface="com.top_logic.layout.scripting.recorder.ref.ui.FuzzyComponentNaming$Name"
-								name=""
-								tab-path="Administration > Monitor > Speicherauslastung"
-							/>
-						</action>
-						<action class="com.top_logic.layout.scripting.runtime.action.FuzzyGotoActionOp"
-							comment=""
-							failure-message=""
-							user-id="root"
-						>
-							<component config:interface="com.top_logic.layout.scripting.recorder.ref.ui.FuzzyComponentNaming$Name"
-								name=""
-								tab-path="Administration > Monitor > Speichertrend"
-							/>
 						</action>
 						<action class="com.top_logic.layout.scripting.runtime.action.FuzzyGotoActionOp"
 							comment=""

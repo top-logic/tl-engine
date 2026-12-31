@@ -274,6 +274,13 @@ export interface ButtonStateJson extends ControlStateJson {
 	 * ignored. Absent for a button without a command of its own.
 	 */
 	commandId: string;
+
+	/**
+	 * What the button displays instead of its {@link ButtonStateJson.image} and its {@link ButtonStateJson.label}, e.g. the value of
+	 * a table cell. The display itself takes no input: a press anywhere on it presses the button,
+	 * whose {@link ButtonStateJson.label} is its accessible name. Absent: the button shows its image and label.
+	 */
+	content?: ChildControlJson;
 }
 
 export namespace ButtonStateJson {

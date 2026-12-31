@@ -60,17 +60,6 @@
 			/>
 			<SizeBasedTriggeringPolicy size="1 MB"/>
 		</RollingFile>
-		<RollingFile name="MEMORY_APPENDER"
-			fileName="${log.directory}/${filename.prefix}.memory.log"
-			filePattern="${log.directory}/${filename.prefix}.memory.%i.log"
-		>
-			<PatternLayout pattern="${pattern.long}" charset="UTF-8"/>
-			<DefaultRolloverStrategy
-				fileIndex="min"
-				max="10"
-			/>
-			<SizeBasedTriggeringPolicy size="1 MB"/>
-		</RollingFile>
 		<!-- AI logging: dedicated rolling target for the AI subsystem. -->
 		<RollingFile name="TL_AI_APPENDER"
 			fileName="${log.directory}/${filename.prefix}.tl-ai.log"
@@ -119,12 +108,6 @@
 		>
 			<AppenderRef ref="SCHEDULER_APPENDER"/>
 		</Logger>
-		<Logger name="com.top_logic.util.sched.MemoryObserverThread"
-			additivity="false"
-			level="info"
-		>
-			<AppenderRef ref="MEMORY_APPENDER"/>
-		</Logger>
 		<!--
 			AI logging: route the whole AI subsystem to its own file, out of top-logic.main.log
 			(additivity="false"). The category "com.top_logic.ai" covers all AI modules.
@@ -150,6 +133,13 @@
 		>
 			<AppenderRef ref="FILE_APPENDER"/>
 		</Logger>
+		<!--
+			The outputs of the MetricsService are attached at its start, when there are already metrics registered by
+			code. Micrometer warns that former measurements are lost, which is intended.
+		-->
+		<Logger name="io.micrometer.core.instrument.composite.CompositeMeterRegistry"
+			level="error"
+		/>
 
 		<Root level="info">
 			<AppenderRef ref="STDOUT"/>

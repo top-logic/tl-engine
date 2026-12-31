@@ -324,20 +324,18 @@ test('AdaptiveDetail: Behälter des Drawers, Leiste auf size-bar mit Linie', () 
   // Der Behälter beschneidet; der Ring der Schublade darin liegt innen (Abweichung 18, focus-clip).
   assert.match(decl('drawer', '.tl-drawer--container:focus-visible'), /outline-offset:\s*calc\(-1 \* var\(--tl-focus-offset\)\)/);
   // Abstand und Linie der Leiste teilt sie mit der Breadcrumb in einem Inset (breadcrumb.css, #30940).
-  const b = decl('breadcrumb', '.tl-adaptive-detail__bar');
+  const b = decl('breadcrumb', '.tl-head-bar');
   assert.match(b, /padding:\s*0 var\(--tl-space-md\)/);
   assert.match(b, /border-bottom:\s*var\(--tl-border-width-sm\) solid var\(--tl-border-separator\)/);
 });
 
-// Ticket #31058: zuerst geben die Befehle ihre Beschriftungen her, dann kürzt der Name im Link; die Icons nehmen
-// höchstens die halbe Leiste. Im Browser gemessen in toolbar-beside-text.test.mjs.
-test('AdaptiveDetail: die Befehle nehmen den Rest neben dem Link und halten Platz für ihre Icons', () => {
-  const commands = decl('adaptive-detail', '.tl-adaptive-detail__commands');
-  assert.match(commands, /flex:\s*1 1 0/);
-  assert.match(commands, /min-width:\s*max\(var\(--tl-size-control\), min\(var\(--tl-size-toolbar-compact\), 50%\)\)/);
-  assert.match(decl('adaptive-detail', '.tl-adaptive-detail__bar'), /gap:\s*var\(--tl-space-xs\)/);
-  assert.match(decl('adaptive-detail', '.tl-adaptive-detail__bar .tl-adaptive-detail__back'),
-    /min-width:\s*min\(100%, var\(--tl-size-touch-target\)\)/);
+// Ticket #31084: zuerst kürzt der Titel, dann zeigen die Befehle Icons, dann das Überlaufmenü. Der Pfeil gibt nie nach. Im
+// Browser gemessen in toolbar-beside-text.test.mjs.
+test('Kopfleiste: der Titel gibt vor den Befehlen nach, der Pfeil nie', () => {
+  assert.match(decl('head-bar', '.tl-head-bar__title'), /flex:\s*1 1 0/);
+  assert.match(decl('head-bar', '.tl-head-bar__actions'), /flex:\s*0 1 auto/);
+  assert.match(decl('head-bar', '.tl-head-bar__start'), /flex:\s*none/);
+  assert.match(decl('adaptive-detail', '.tl-adaptive-detail__back.tl-button--icon'), /width:\s*var\(--tl-size-touch-target\)/);
 });
 
 // Ticket #30644: kompakt rollt ein Panel höher als der Bildschirm in seinem Rumpf; der Pfad bleibt in der Breite.
@@ -345,7 +343,7 @@ test('AdaptiveDetail: der Inhalt darf unter seinen Inhalt schrumpfen, die Breadc
   const c = decl('adaptive-detail', '.tl-adaptive-detail__content');
   assert.match(c, /min-height:\s*0/);
   assert.match(c, /flex:\s*1/);
-  assert.match(decl('adaptive-detail', '.tl-adaptive-detail__bar'), /min-width:\s*0/);
+  assert.match(decl('head-bar', '.tl-head-bar'), /min-width:\s*0/);
   // Die Auswahl bleibt kompakt hinter dem Detail stehen: unsichtbar, aber mit Layout, sonst verlöre sie ihre
   // Scrollposition; auf die Box des Inhalts gelegt, damit sie dessen Höhe nicht mitbestimmt. Beide Regionen liegen in
   // derselben Zelle.

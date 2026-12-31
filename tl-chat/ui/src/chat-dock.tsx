@@ -1,8 +1,12 @@
 import {
   BACKGROUND_COMMAND,
+  BACKGROUND_REPORT,
+  DisplayClassProvider,
   EscapeToClose,
   FillBarrier,
   followedPageLink,
+  HeadBar,
+  HeadOffer,
   ICON_CLOSE,
   isRightToLeft,
   KeyboardScopeProvider,
@@ -17,7 +21,10 @@ import {
   TLChild,
   TLControlContext,
   tokenPx,
+  useBarFocus,
   useDisplayClass,
+  useFocusTrap,
+  useHeadBar,
   usePart,
   useResizeGesture,
   useTLCommand,
@@ -73,6 +80,18 @@ export const CMD_MOVE = 'move'
  * window in pixels. Must match `ChatDockControl.ARG_POSITION`.
  */
 export const ARG_POSITION = 'position'
+
+/**
+ * Reports whether the panel fills the browser window when it is open, with {@link ARG_FILLING}. Must match
+ * `ChatDockControl.CMD_SET_FILLING`.
+ */
+export const CMD_SET_FILLING = 'setFilling'
+
+/** Argument of {@link CMD_SET_FILLING}. Must match `ChatDockControl.ARG_FILLING`. */
+export const ARG_FILLING = 'filling'
+
+/** State key of what was reported last with {@link CMD_SET_FILLING}. Must match `ChatDockControl.STATE_FILLING`. */
+export const DOCK_FILLING = 'dockFilling'
 
 /**
  * State key: whether a `<chat-conversation>` outside the dock shows the dock's conversation in the
@@ -133,6 +152,11 @@ export function dockResizeEdges(at: Element | null, sides: DockSides = START_SID
   return sides.end === rtl ? LEFT_EDGES : RIGHT_EDGES
 }
 
+/** The part of the bridge's description of a child control the dock reads. */
+interface ContentDescriptor {
+  controlId?: string
+}
+
 /** The place of the launcher, as distances in pixels from the inline end edge of the browser window. */
 interface LauncherPlace {
   /** Where it is shown. */
@@ -185,6 +209,8 @@ export interface DockState {
    * for the account; `null` for the stylesheet's.
    */
   position: number | null
+  /** Whether the server knows the panel as filling the browser window. */
+  filling: boolean
 }
 
 /** Reads the frame a `<chat-dock/>` control serialized. */
@@ -206,6 +232,7 @@ export function readDockState(state: Record<string, unknown>): DockState {
         ? { width: savedWidth, height: savedHeight }
         : null,
     position: typeof savedPosition === 'number' ? savedPosition : null,
+    filling: state[DOCK_FILLING] === true,
   }
 }
 
@@ -244,6 +271,17 @@ export function dockLimits(at: Element | null, viewport: { width: number; height
     min: { width: Math.min(min.width, max.width), height: Math.min(min.height, max.height) },
     max,
   }
+}
+
+/**
+ * Whether a browser window leaves the panel less height than its smallest one, as that of a phone held
+ * sideways does: a card there would not hold a conversation.
+ *
+ * @param limits The sizes the panel may take, from {@link dockLimits} at the same element.
+ */
+function tooLowForCard(at: Element | null, limits: DockLimits): boolean {
+  // The token itself: the smallest size of the limits gives way to the largest one.
+  return limits.max.height < tokenPx(at, '--chat-dock-min-height', 320)
 }
 
 /** The given size limited to the given largest one. */
@@ -344,11 +382,18 @@ export function launcherMark(
  * the window, and both where both is the case. The other edge stays in place, so the grip stays under
  * the pointer. The size is remembered for
  * the account ({@link CMD_RESIZE}) and shown limited to the browser window while that is smaller; a
- * double click on a grip returns to the configured size ({@link CMD_RESET_SIZE}). A compact display
- * has no grips.
+ * double click on a grip returns to the configured size ({@link CMD_RESET_SIZE}).
  *
- * **On a compact display a link to a page of the application closes the dock**, which covers the page
- * there. A link to another site, or one that opens a window or a tab, leaves it open.
+ * **Where the window is too small for a card, the open panel fills it**: on a compact display, and in a
+ * window too low for the smallest card, as that of a phone held sideways. A head at the top edge takes the
+ * place of the launcher: it shows the title and the commands of the content, which draws no head of its own
+ * below it, and the button that closes the dock. The panel covers the page there and is therefore modal,
+ * and its content has the compact display class, here and on the server ({@link CMD_SET_FILLING}). It has
+ * no grips and none of the sizes configured or remembered; as soon as the window has room for a card, they
+ * apply again. The content stays mounted in between.
+ *
+ * **A link to a page of the application closes a dock that fills the window**, which covers the page. A
+ * link to another site, or one that opens a window or a tab, leaves it open.
  *
  * **A dock steps aside for a page that shows its conversation.** The page's conversation is the
  * one the user navigated to, and a second view of the same conversation in the dock says nothing
@@ -382,6 +427,12 @@ export function TLChatDock({ controlId }: TLCellProps) {
   )
 
   const panelRef = useRef<HTMLDivElement | null>(null)
+  // Rendered again with the panel, whose stylesheet gives the limits of its size.
+  const [panelElement, setPanelElement] = useState<HTMLDivElement | null>(null)
+  const setPanel = useCallback((element: HTMLDivElement | null) => {
+    panelRef.current = element
+    setPanelElement(element)
+  }, [])
   const launcherRef = useRef<HTMLElement | null>(null)
   const launcherBoxRef = useRef<HTMLDivElement | null>(null)
   const Button = usePart('Button')
@@ -473,7 +524,9 @@ export function TLChatDock({ controlId }: TLCellProps) {
    */
   const viewport = useViewportSize()
   const compact = useDisplayClass() === 'compact'
-  const limits = typeof document === 'undefined' ? null : dockLimits(panelRef.current, viewport)
+  const limits = typeof document === 'undefined' ? null : dockLimits(panelElement, viewport)
+  const fills = compact || (limits !== null && tooLowForCard(panelElement, limits))
+  const covers = open && fills
   // The remembered size, until the user resets it: the server's answer to the reset follows.
   const [savedDropped, setSavedDropped] = useState(false)
   useEffect(() => setSavedDropped(false), [dock.saved?.width, dock.saved?.height])
@@ -507,14 +560,14 @@ export function TLChatDock({ controlId }: TLCellProps) {
       void command(CMD_RESET_SIZE)
     },
   })
-  const style = panelStyle(resize.size, savedDropped ? null : dock.saved, dock, limits)
+  const style = fills ? undefined : panelStyle(resize.size, savedDropped ? null : dock.saved, dock, limits)
 
   // Which side edges are free follows from where the stylesheet puts the panel.
-  const width = (style as Record<string, string>)['--chat-dock-width']
+  const width = (style as Record<string, string> | undefined)?.['--chat-dock-width']
   useLayoutEffect(() => {
     const panel = panelRef.current
     const launcher = launcherBoxRef.current
-    if (!panel || !launcher || !open || position === null) {
+    if (!panel || !launcher || !open || fills || position === null) {
       setSides(START_SIDE)
       return
     }
@@ -525,7 +578,7 @@ export function TLChatDock({ controlId }: TLCellProps) {
     const start = taken <= room + 1
     const end = taken >= room - 1 && shown > min + 1
     setSides((now) => (now.start === start && now.end === end ? now : { start, end }))
-  }, [open, position, width, viewport, dock.shownOutside])
+  }, [open, fills, position, width, viewport, dock.shownOutside])
 
   const name = dock.label || labels.dockName
   const badge = dock.badge
@@ -549,7 +602,8 @@ export function TLChatDock({ controlId }: TLCellProps) {
   }, [open])
 
   /*
-   * Escape closes the open dock while the focus is in its panel - through the keyboard dispatcher's
+   * Escape closes the open dock while the focus is in its panel, or wherever it is while the panel covers
+   * the page - through the keyboard dispatcher's
    * stack of scopes, so that a layer opened inside answers it first: the drawer of a side rail, a
    * popover. Closing the dock with it would take the user two steps back for one key. The Escape of
    * an input method composition is the dispatcher's to ignore.
@@ -559,6 +613,7 @@ export function TLChatDock({ controlId }: TLCellProps) {
     [open],
   )
   const close = useCallback(() => setOpen(false), [setOpen])
+  const answersKeys = useCallback(() => covers || panelHasFocus(), [covers, panelHasFocus])
 
   // A page that starts showing this conversation closes an open dock: the dock stands down, and
   // its conversation must stop offering the agent its pane, the page's is the one shown. The panel
@@ -568,14 +623,44 @@ export function TLChatDock({ controlId }: TLCellProps) {
     if (standsDown && open) void command(CMD_SET_OPEN, { [ARG_OPEN]: false })
   }, [standsDown, open, command])
 
+  // The content is laid out on the server as well, which therefore learns whether the panel fills the
+  // window before it is opened. A dock that stands down has no panel to say it of.
+  const shown = chat.authenticated && !standsDown && panelElement !== null
+  const reported = useRef(dock.filling)
+  useEffect(() => {
+    if (!shown || reported.current === fills) return
+    reported.current = fills
+    // The server arranges the content anew, which may mount it again. A field reports its text when it loses
+    // the focus: what was typed a moment ago has to arrive before that.
+    const focused = panelHasFocus() ? (document.activeElement as HTMLElement) : null
+    focused?.blur()
+    void command(CMD_SET_FILLING, { [ARG_FILLING]: fills }, BACKGROUND_REPORT)
+    focused?.focus({ preventScroll: true })
+  }, [shown, fills, command, panelHasFocus])
+
+  // A panel covering the page keeps the focus. It begins and ends with the window turned while the dock
+  // is open, too: the user then goes on where they are, e.g. in the message being written.
+  const focusInPanel = (panel: HTMLElement) =>
+    panel.contains(document.activeElement) ? (document.activeElement as HTMLElement) : null
+  useFocusTrap(covers && shown, panelRef, focusInPanel, {
+    beneath: true,
+    restoreTo: () => {
+      const panel = panelRef.current
+      return open && panel ? focusInPanel(panel) ?? panel : launcherRef.current
+    },
+  })
+  const bar = useHeadBar()
+  // A command of the content leaves the page together with its toolbar: the head keeps the focus.
+  const barRef = useBarFocus(controlId)
+
   /*
-   * On a compact display the panel covers the page, so a link in it to a page of the application
+   * A panel that fills the window covers the page, so a link in it to a page of the application
    * closes the dock, as choosing an entry closes the drawer of the sidebar: the user sees the page
    * the link leads to - or, if unsaved input refuses to leave the current one, the question about it.
    */
   const followLink = useCallback(
     (event: React.MouseEvent) => {
-      const page = compact ? followedPageLink(event.nativeEvent) : null
+      const page = fills ? followedPageLink(event.nativeEvent) : null
       if (page === null) return
       // The page loaded shows the dock as the server knows it, so the server has to know first.
       event.preventDefault()
@@ -585,7 +670,7 @@ export function TLChatDock({ controlId }: TLCellProps) {
       setOpen(false)
       leavePageWhenAnswered(page)
     },
-    [compact, panelHasFocus, setOpen],
+    [fills, panelHasFocus, setOpen],
   )
 
   const panelId = `${controlId}-panel`
@@ -611,27 +696,52 @@ export function TLChatDock({ controlId }: TLCellProps) {
       <div className="tl-chat-dock__row">
         <div
           id={panelId}
-          ref={panelRef}
-          className="tl-chat-dock__panel"
+          ref={setPanel}
+          className={fills ? 'tl-chat-dock__panel is-filling' : 'tl-chat-dock__panel'}
           role="dialog"
+          aria-modal={covers || undefined}
           aria-label={name}
           tabIndex={-1}
           hidden={!open}
           style={style}
           onClick={followLink}
         >
-          {compact
+          {fills
             ? null
             : resize.handles.map(({ edge, props }) => (
                 <div key={edge} className="tl-chat-dock__resize" {...props} />
               ))}
-          <KeyboardScopeProvider active={panelHasFocus}>
+          <KeyboardScopeProvider active={answersKeys} modal={fills}>
             <EscapeToClose onClose={close} />
-            <div className="tl-chat-dock__body">
-              <FillBarrier>
-                {content != null ? <TLChild control={content} /> : null}
-              </FillBarrier>
-            </div>
+            <DisplayClassProvider value={fills ? 'compact' : 'regular'}>
+              {fills ? (
+                <HeadBar
+                  bar={bar}
+                  barRef={barRef}
+                  className="tl-chat-dock__head"
+                  title={name}
+                  end={
+                    <Button
+                      label={labels.dockClose(name)}
+                      image={ICON_CLOSE}
+                      display="icon-only"
+                      appearance="ghost"
+                      onClick={close}
+                    />
+                  }
+                />
+              ) : null}
+              <div className="tl-chat-dock__body">
+                <FillBarrier>
+                  <HeadOffer
+                    head={fills ? bar.head : null}
+                    to={(content as ContentDescriptor | null)?.controlId ?? ''}
+                  >
+                    {content != null ? <TLChild control={content} /> : null}
+                  </HeadOffer>
+                </FillBarrier>
+              </div>
+            </DisplayClassProvider>
           </KeyboardScopeProvider>
         </div>
       </div>
@@ -640,6 +750,7 @@ export function TLChatDock({ controlId }: TLCellProps) {
         <div
           ref={launcherBoxRef}
           className="tl-chat-dock__launcher tl-fab__main"
+          hidden={covers}
           onKeyDown={moveByKey}
           onKeyUp={endMoveByKey}
           onBlur={endMoveByKey}

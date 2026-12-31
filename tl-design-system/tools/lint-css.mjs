@@ -84,6 +84,7 @@ const ELEMENT_STATE_MODIFIER = /^tl-[a-z0-9-]+__[a-z0-9-]+--(active|disabled|loa
 // Punkt 11: Die Modifier eines Blocks sind entschieden (docs/skalen.md), nicht gewachsen.
 const MODIFIERS = {
   'tl-button': new Set(['primary', 'secondary', 'ghost', 'link', 'danger', 'sm', 'icon']),
+  'tl-button-cover': new Set([]), // Deaktiviert: data-tl-state~="disabled".
   'tl-text': new Set(['truncate']),
   'tl-invisible-character': new Set(),
   'tl-columns': new Set(['gap-compact', 'gap-default', 'gap-loose']),
@@ -131,6 +132,7 @@ const MODIFIERS = {
   'tl-list': new Set([]), // Gewählt: aria-current am Knopf des Eintrags; eingeklappt: data-tl-state~="collapsed".
   'tl-overlay': new Set(['fill']), // Die Anker sind Element-Modifier (tl-overlay__layer--<anker>), keine des Blocks.
   'tl-titlebar': new Set([]),
+  'tl-head-bar': new Set([]),
   'tl-dialog': new Set([]), // Ein- und Ausblenden, maximiert: data-tl-state.
   'tl-drawer': new Set(['start', 'end', 'bottom', 'narrow', 'medium', 'wide', 'container']), // offen: data-tl-state.
   'tl-snackbar': new Set([]), // Die Bedeutung trägt tl-alert (data-tl-role).

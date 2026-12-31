@@ -35,7 +35,16 @@ export { readTabStorage, removeTabStorage, writeTabStorage } from '../../../com.
 export { LINK_REL, LINK_TARGET } from '../../../com.top_logic.layout.react/react-src/bridge/address'
 export { useScrollArea } from '../../../com.top_logic.layout.react/react-src/bridge/scroll-area'
 export { useBarFocus } from '../../../com.top_logic.layout.react/react-src/bridge/bar-focus'
-export { useDisplayClass } from '../../../com.top_logic.layout.react/react-src/bridge/display-class'
+export { DisplayClassProvider, useDisplayClass } from '../../../com.top_logic.layout.react/react-src/bridge/display-class'
+export {
+  HeadBar,
+  HeadName,
+  HeadOffer,
+  HeadPart,
+  useHeadBar,
+  useHeadTitle,
+  useOfferedHead,
+} from '../../../com.top_logic.layout.react/react-src/bridge/head-bar'
 export { useViewportSize, viewportLength } from '../../../com.top_logic.layout.react/react-src/bridge/viewport-size'
 export { useElementHeight } from '../../../com.top_logic.layout.react/react-src/bridge/element-size'
 export {
@@ -60,7 +69,7 @@ const bridgeMenus =
   typeof document === 'undefined'
     ? null
     : await (async () => {
-        const [menu, trigger, surface, popover, icon, icons, parts, focusTrap, outsidePress] = await Promise.all([
+        const [menu, trigger, surface, popover, icon, icons, parts, focusTrap, outsidePress, runtime] = await Promise.all([
           import('../../../com.top_logic.layout.react/react-src/bridge/menu'),
           import('../../../com.top_logic.layout.react/react-src/bridge/popup-trigger'),
           import('../../../com.top_logic.layout.react/react-src/bridge/popup-surface'),
@@ -70,13 +79,14 @@ const bridgeMenus =
           import('../../../com.top_logic.layout.react/react-src/bridge/parts'),
           import('../../../com.top_logic.layout.react/react-src/bridge/focus-trap'),
           import('../../../com.top_logic.layout.react/react-src/bridge/outside-press'),
+          import('../../../com.top_logic.layout.react/react-src/bridge/tl-react-bridge'),
         ])
         initKeyboardDispatcher()
         focusTrap.initFocusTrap()
         outsidePress.initOutsidePress()
         // The line between the sections of a menu.
         parts.registerPart('Divider', () => RealReact.createElement('hr', { className: 'tl-divider' }))
-        return { ...menu, ...trigger, ...surface, ...popover, ...icon, ...icons, ...focusTrap }
+        return { ...menu, ...trigger, ...surface, ...popover, ...icon, ...icons, ...focusTrap, useFocusTrap: runtime.useFocusTrap }
       })()
 
 type MenuModule = typeof import('../../../com.top_logic.layout.react/react-src/bridge/menu')
@@ -85,6 +95,7 @@ type IconModule = typeof import('../../../com.top_logic.layout.react/react-src/b
 type SurfaceModule = typeof import('../../../com.top_logic.layout.react/react-src/bridge/popup-surface')
 type PopoverModule = typeof import('../../../com.top_logic.layout.react/react-src/bridge/popover')
 type FocusTrapModule = typeof import('../../../com.top_logic.layout.react/react-src/bridge/focus-trap')
+type RuntimeModule = typeof import('../../../com.top_logic.layout.react/react-src/bridge/tl-react-bridge')
 
 /**
  * A menu rendered to markup only: it is closed, as every menu is when a component is first drawn, and draws nothing.
@@ -129,6 +140,9 @@ export const usePopover: PopoverModule['usePopover'] = (options) =>
 
 export const firstFocusable: FocusTrapModule['firstFocusable'] = (container, fieldsOnly) =>
   bridgeMenus === null ? null : bridgeMenus.firstFocusable(container, fieldsOnly)
+
+/** The trap of the real bridge; without a DOM nothing has the focus. */
+export const useFocusTrap: RuntimeModule['useFocusTrap'] = (...args) => bridgeMenus?.useFocusTrap(...args)
 
 /** See `anchoredOverlayProps` of the real bridge. */
 export const anchoredOverlayProps = { 'data-tl-anchored-overlay': '' } as const
@@ -220,8 +234,10 @@ export const KeyboardScopeProvider = ({
 }) => {
   const activeRef = RealReact.useRef(active)
   activeRef.current = active
+  const modalRef = RealReact.useRef(modal)
+  modalRef.current = modal
   const scope = RealReact.useMemo(
-    () => createScope(() => (activeRef.current ? activeRef.current() : true), modal === true),
+    () => createScope(() => (activeRef.current ? activeRef.current() : true), () => modalRef.current === true),
     [],
   )
   RealReact.useEffect(() => {

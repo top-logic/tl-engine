@@ -1673,6 +1673,13 @@ Three things are load-bearing:
   stack (`KeyboardScopeProvider` with `EscapeToClose`, active while the focus is in the panel), so
   a layer opened inside - the rail's drawer, a popover - answers Escape first, and closing it does
   not close the dock with it. The panel is positioned and clips, so such a drawer stays inside it.
+- **In a window too small for a card the panel fills it** (`fills` in `chat-dock.tsx`): on a compact
+  display, and where the largest card is lower than `--chat-dock-min-height` (a phone held sideways). The
+  panel then is modal and has a head (`HeadBar`) with the close button, into which the content puts its
+  title and commands: the conversation with `ConversationHead`, the list with its panel. The content has the
+  compact display class on both sides, through `DisplayClassProvider` in the browser and a
+  `DisplayClassModel` of the dock's own on the server, which follows the command `setFilling`. The panel's
+  `max-height` stays that of the card, because the dock reads there when a card fits again.
 
 Everything a theme would restyle is a token on `.tl-chat-dock` - `--chat-dock-width`, `-height`,
 `-offset`, `-launcher`, `-gap`, `-radius`, `-shadow`, `-z`.

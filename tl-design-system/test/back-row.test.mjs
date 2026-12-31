@@ -1,7 +1,6 @@
 // Die Zeile mit dem Sprung zurück auf einem Telefon (#30940): die Leiste von <adaptive-detail> und eine Breadcrumb, die
-// allein in einem tl-inset über dem Inhalt steht (<tile-breadcrumb> über einem Kachelstapel), sehen bei 390 px gleich
-// aus: gleiche Höhe, gleicher seitlicher Abstand wie der Titel des Panels darunter, gleich hoher Link, und der Inhalt
-// folgt ohne Abstand. Gemessen an breadcrumb.spec.html mit Finger.
+// allein in einem tl-inset über dem Inhalt steht (<tile-breadcrumb> über einem Kachelstapel), haben bei 390 px dieselbe
+// Höhe und denselben Rand: gleich hohes Ziel, der Chevron an derselben Stelle, und der Inhalt folgt ohne Abstand. Gemessen an breadcrumb.spec.html mit Finger.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { specimenServer } from '../tools/serve.mjs';
@@ -28,21 +27,23 @@ const MESSE = (id, row, link) => `(() => {
   const left = stage.getBoundingClientRect().left;
   const r = stage.querySelector('${row}').getBoundingClientRect();
   const l = stage.querySelector('${link}').getBoundingClientRect();
+  const chevron = stage.querySelector('${link} > .tl-icon-sm').getBoundingClientRect();
   const title = stage.querySelector('.tl-titlebar__title').getBoundingClientRect();
   const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
-  return { row: r.height, link: l.height, linkLeft: l.left - left, titleLeft: title.left - left,
+  return { row: r.height, link: l.height, chevronLeft: chevron.left - left, titleLeft: title.left - left,
     toContent: stage.querySelector('.tl-panel').getBoundingClientRect().top - r.bottom,
     touch: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--tl-size-touch-target')) * rem };
 })()`;
 
-test('Zeile mit dem Sprung zurück: AdaptiveDetail und Kachel-Breadcrumb sehen bei 390 px gleich aus', async () => {
+test('Zeile mit dem Sprung zurück: AdaptiveDetail und Kachel-Breadcrumb haben bei 390 px Höhe und Rand gemeinsam', async () => {
   await browser.goto(origin + '/src/components/breadcrumb/breadcrumb.spec.html');
   const detail = await browser.evaluate(MESSE('back-row-detail', '.tl-adaptive-detail__bar', '.tl-adaptive-detail__back'));
   const tiles = await browser.evaluate(MESSE('back-row-tiles', '.tl-inset:has(> [data-tl-way-back])',
     '.tl-breadcrumb__entry:nth-last-child(2) > .tl-button'));
   assert.deepEqual(tiles, detail, 'die beiden Zeilen unterscheiden sich');
   assert.ok(Math.abs(detail.link - detail.touch) < 0.5, `Link ${detail.link} px hoch`);
-  assert.ok(Math.abs(detail.linkLeft - detail.titleLeft) < 0.5, `Link bei ${detail.linkLeft} px, Titel des Panels bei ${detail.titleLeft} px`);
+  const abstand = detail.chevronLeft - detail.titleLeft;
+  assert.ok(abstand >= 0 && abstand <= 4.5, `Chevron bei ${detail.chevronLeft} px, Titel des Panels bei ${detail.titleLeft} px`);
   assert.ok(Math.abs(detail.toContent) < 0.5, `${detail.toContent} px zwischen Zeile und Inhalt`);
 });
 

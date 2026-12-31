@@ -1773,26 +1773,22 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	}
 
 	/**
-	 * Drops the cached cell controls of the given rows and re-renders the current viewport, so
-	 * those rows' cells are rebuilt on the next write (e.g. after a row's editability changed).
+	 * Builds all cells of the given rows again and re-renders the current viewport (e.g. after a
+	 * row's editability changed). A cell whose content
+	 * {@link CellControlFactory#update(ReactControl) updates} its control keeps it.
 	 *
 	 * @param rowKeys
 	 *        The {@link Row#key() keys} of the rows whose cells are stale.
 	 */
 	public void invalidateRowCells(Collection<Object> rowKeys) {
-		TeardownScope.run(() -> {
-			boolean changed = false;
-			for (Object key : rowKeys) {
-				RowCells cells = _cellCache.remove(key);
-				if (cells != null) {
-					cells.dispose();
-					changed = true;
-				}
+		Map<Object, Set<String>> columnsByRow = new HashMap<>();
+		for (Object key : rowKeys) {
+			RowCells cells = _cellCache.get(key);
+			if (cells != null) {
+				columnsByRow.put(key, cells.controls().keySet());
 			}
-			if (changed) {
-				updateViewport(_viewportStart, _viewportCount);
-			}
-		});
+		}
+		rebuildCells(columnsByRow);
 	}
 
 	/**
@@ -1808,7 +1804,8 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 * </p>
 	 *
 	 * <p>
-	 * The replaced controls are disposed. A caller learning about the change from a listener must
+	 * A cell whose content {@link CellControlFactory#update(ReactControl) updates} its control keeps
+	 * it, the replaced controls are disposed. A caller learning about the change from a listener must
 	 * wait until the notification has completed, since a control being disposed may be notified as
 	 * well, see {@link com.top_logic.layout.react.servlet.DeliveryScope#afterInteraction(Runnable)}.
 	 * </p>
@@ -2749,7 +2746,7 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 		Map<String, ReactControl> controls = new LinkedHashMap<>();
 		Map<String, String> tooltips = new LinkedHashMap<>();
 		for (ColumnView column : _view.columns()) {
-			createCell(row, locked, column.name(), controls, tooltips);
+			createCell(row, locked, column.name(), null, controls, tooltips);
 		}
 		return new RowCells(controls, tooltips, cellCssClasses(row), cellRoles(row), locked);
 	}
@@ -2757,7 +2754,8 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	/**
 	 * Takes the cells built before the rows or their objects changed up to the given rows: a cell its
 	 * column {@link TableView#updateCell(Row, String, Object) updates} stays, every other one is
-	 * disposed, to be built again with the push of the rows.
+	 * outdated and taken up with the push of the rows, see {@link #rebuildCells(Map)}. The cells of
+	 * the columns no longer displayed are disposed.
 	 */
 	private void updateCells(List<Row<R>> rows) {
 		Set<String> displayed = new HashSet<>();
@@ -2769,37 +2767,34 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 			if (cells == null) {
 				continue;
 			}
-			Map<String, ReactControl> kept = new LinkedHashMap<>();
+			Map<String, ReactControl> remaining = new LinkedHashMap<>();
 			Map<String, String> tooltips = new LinkedHashMap<>();
+			Set<String> stale = new HashSet<>(displayed);
 			cells.controls().forEach((column, control) -> {
-				if (displayed.contains(column) && _view.updateCell(row, column, control)) {
-					kept.put(column, control);
+				if (!displayed.contains(column)) {
+					return;
+				}
+				remaining.put(column, control);
+				if (_view.updateCell(row, column, control)) {
+					stale.remove(column);
 					putTooltip(tooltips, column, _view.cell(row, column));
 				}
 			});
 			// Only now, so that a column failing to update its cell leaves the cells of the row complete.
-			if (kept.isEmpty()) {
-				_cellCache.remove(row.key());
-			} else {
-				_cellCache.put(row.key(), new RowCells(kept, tooltips, Map.of(), Map.of(), cells.locked()));
-			}
+			_cellCache.put(row.key(), new RowCells(remaining, tooltips, Map.of(), Map.of(), cells.locked()));
+			_staleCells.put(row.key(), stale);
 			cells.controls().forEach((column, control) -> {
-				if (!kept.containsKey(column)) {
+				if (!remaining.containsKey(column)) {
 					control.cleanupTree();
 				}
 			});
-			if (kept.isEmpty()) {
-				continue;
-			}
-			Set<String> missing = new HashSet<>(displayed);
-			missing.removeAll(kept.keySet());
-			_staleCells.put(row.key(), missing);
 		}
 	}
 
 	/**
-	 * The given cells of a row with those in the given columns built again and their former controls,
-	 * if any, disposed.
+	 * The given cells of a row with those in the given columns brought up to date: a cell whose
+	 * control its content {@link CellControlFactory#update(ReactControl) updates} keeps it, every
+	 * other one is built again and its former control, if any, disposed.
 	 *
 	 * @param locked
 	 *        See {@link #isLocked(Row)}.
@@ -2811,10 +2806,7 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 			String column = columnView.name();
 			ReactControl control = cells.controls().get(column);
 			if (columns.contains(column)) {
-				if (control != null) {
-					control.cleanupTree();
-				}
-				createCell(row, locked, column, controls, tooltips);
+				createCell(row, locked, column, control, controls, tooltips);
 			} else if (control != null) {
 				controls.put(column, control);
 			}
@@ -2828,13 +2820,25 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 *
 	 * @param locked
 	 *        See {@link #isLocked(Row)}.
+	 * @param former
+	 *        The control the cell has displayed so far, {@code null} for none. It stays if the content
+	 *        of the cell {@link CellControlFactory#update(ReactControl) updates} it, and is disposed
+	 *        otherwise.
 	 */
-	private void createCell(Row<R> row, boolean locked, String column, Map<String, ReactControl> controls,
-			Map<String, String> tooltips) {
+	private void createCell(Row<R> row, boolean locked, String column, ReactControl former,
+			Map<String, ReactControl> controls, Map<String, String> tooltips) {
 		CellContent content =
 			locked && _activationColumns.contains(column) ? CellContent.EMPTY : _view.cell(row, column);
-		String typeClass = row.kind() == RowKind.GROUP_HEADER ? GROUP_HEADER_TYPE_CLASS : null;
-		controls.put(column, CellContentReactAdapter.toControl(getReactContext(), content, typeClass));
+		if (former != null && content instanceof CellContent.Raw raw
+			&& raw.payload() instanceof CellControlFactory factory && factory.update(former)) {
+			controls.put(column, former);
+		} else {
+			if (former != null) {
+				former.cleanupTree();
+			}
+			String typeClass = row.kind() == RowKind.GROUP_HEADER ? GROUP_HEADER_TYPE_CLASS : null;
+			controls.put(column, CellContentReactAdapter.toControl(getReactContext(), content, typeClass));
+		}
 		putTooltip(tooltips, column, content);
 	}
 
@@ -2891,7 +2895,8 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 * They are built again when the row's cells are invalidated - by
 	 * {@link #invalidateRowCells(Collection)}, {@link #refreshData()} unless their column
 	 * {@link Column#updateCell(Object, Object) updates} them, or the row leaving the
-	 * buffered window; single cells of the row by {@link #rebuildCells(Map)}; the CSS classes and
+	 * buffered window; single cells of the row by {@link #rebuildCells(Map)}. A cell whose content
+	 * {@link CellControlFactory#update(ReactControl) updates} its control keeps it. The CSS classes and
 	 * the color roles alone are computed again by {@link #refreshCellStyling(Collection)}. The
 	 * {@link TableView#rowCssClass(Row) row class} and the {@link TableView#rowColor(Row) row
 	 * color}, in contrast, are evaluated with every push.

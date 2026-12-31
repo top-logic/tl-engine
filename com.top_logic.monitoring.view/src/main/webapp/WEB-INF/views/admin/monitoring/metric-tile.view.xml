@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Content of a tile of the dashboard: the title, the current value and the chart of the metrics.
+	
+	The channel "chart" describes the chart as dictionary with the keys "title", "metrics", "value" and
+	"tags", see the function monitorMetricChart(). It is computed again with each value of the channel
+	"recorded". A value with limits is displayed in the color of its state, any other as plain text.
+-->
+<view>
+	<channels>
+		<channel name="chart"/>
+		<channel name="period"/>
+		<channel name="node"/>
+		<channel name="recorded"/>
+		<derived-channel name="title"
+			expr="$chart['title']"
+			inputs="chart"
+		/>
+		<derived-channel name="result"
+			expr="monitorMetricChart($chart['metrics'], $period, $node, $chart['value'], $chart['tags'])"
+			inputs="chart, period, node, recorded"
+		/>
+	</channels>
+	<panel
+		fill="true"
+		with-inset="true"
+	>
+		<title-content>
+			<text
+				input="title"
+				overflow="ellipsis"
+				variant="heading-sm"
+			/>
+		</title-content>
+		<header-content>
+			<text
+				appearance="pill"
+				input="result"
+				tone="success"
+				tooltip="$result['values']"
+				value="if($result['state'] == 'ok', $result['value'], null)"
+			/>
+			<text
+				appearance="pill"
+				input="result"
+				tone="warning"
+				tooltip="$result['values']"
+				value="if($result['state'] == 'warning', $result['value'], null)"
+			/>
+			<text
+				appearance="pill"
+				input="result"
+				tone="error"
+				tooltip="$result['values']"
+				value="if($result['state'] == 'error', $result['value'], null)"
+			/>
+			<text
+				input="result"
+				tooltip="$result['values']"
+				value="if($result['state'] == null, $result['value'], null)"
+				variant="body-strong"
+			/>
+		</header-content>
+		<chart inputs="result">
+			<data>$result['chart']</data>
+			<noDataMessage>
+				<en>Nothing has been recorded in this period.</en>
+				<de>In diesem Zeitraum wurde nichts aufgezeichnet.</de>
+			</noDataMessage>
+		</chart>
+	</panel>
+</view>

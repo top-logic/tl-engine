@@ -52,6 +52,9 @@ public class ViewLoader {
 	/** Base path for view XML files within the webapp. */
 	public static final String VIEW_BASE_PATH = "/WEB-INF/views/";
 
+	/** Suffix of the names of view files. */
+	public static final String VIEW_SUFFIX = ".view.xml";
+
 	/**
 	 * The full path of a view file referenced from configuration.
 	 *

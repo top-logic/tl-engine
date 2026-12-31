@@ -34,6 +34,7 @@ import com.top_logic.util.error.TopLogicException;
 import com.top_logic.util.sched.Scheduler;
 import com.top_logic.util.sched.task.Task;
 import com.top_logic.util.sched.task.composite.CompositeTaskImpl;
+import com.top_logic.util.sched.task.log.TaskLog;
 import com.top_logic.util.sched.task.log.TaskLogWrapper;
 import com.top_logic.util.sched.task.result.TaskResult;
 import com.top_logic.util.sched.task.result.TaskResult.ResultType;
@@ -694,11 +695,16 @@ public class TestDueDateTask extends BasicTestCase {
 		ThreadContext.inSystemContext(TestDueDateTask.class, action::run);
 	}
 
+	/**
+	 * The result of the last run, <code>null</code> before the first run and as long as the scheduler
+	 * has not attached the task.
+	 */
 	private static TaskResult lastResult(Task task) {
 		TaskResult[] result = { null };
 		inSystemContext(() -> {
 			kb().getHistoryManager().updateSessionRevision();
-			result[0] = task.getLog().getLastResult();
+			TaskLog log = task.getLog();
+			result[0] = log == null ? null : log.getLastResult();
 		});
 		return result[0];
 	}

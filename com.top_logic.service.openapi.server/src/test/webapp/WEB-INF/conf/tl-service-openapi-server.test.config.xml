@@ -32,9 +32,24 @@
 		<config service-class="com.top_logic.base.services.InitialRolesManager">
 			<instance>
 				<roles>
-					<role name="TestEventStream.Reader"/>
-					<role name="TestEventStream.Keeper"/>
-					<role name="TestEventStream.Follower"/>
+					<role name="TestEventStream.Reader">
+						<description>
+							<en>May read a task, but not its secret.</en>
+							<de>Darf eine Aufgabe lesen, aber nicht ihr Geheimnis.</de>
+						</description>
+					</role>
+					<role name="TestEventStream.Keeper">
+						<description>
+							<en>May read the secret of a task.</en>
+							<de>Darf das Geheimnis einer Aufgabe lesen.</de>
+						</description>
+					</role>
+					<role name="TestEventStream.Follower">
+						<description>
+							<en>May read a task, also after it was deleted.</en>
+							<de>Darf eine Aufgabe lesen, auch nachdem sie gelöscht wurde.</de>
+						</description>
+					</role>
 				</roles>
 			</instance>
 		</config>

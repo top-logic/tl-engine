@@ -1059,11 +1059,25 @@ public class ObservableTreeModel implements ModelListener, ViewChannel.ChannelLi
 		if (isRootDeleted()) {
 			return;
 		}
-		if (removeDeletedNodes()) {
+		dropDeletedNodes();
+		_display.inputsChanged();
+	}
+
+	/**
+	 * Drops the nodes of deleted objects, and tells the display that its nodes changed if there were
+	 * any.
+	 *
+	 * <p>
+	 * To be called before the display draws the nodes again for a reason this observation does not
+	 * know, while the deletion may not have been reported yet. A tree whose root object is deleted
+	 * stays as it is until its input names another one.
+	 * </p>
+	 */
+	public void dropDeletedNodes() {
+		if (!isRootDeleted() && removeDeletedNodes()) {
 			_display.nodesChanged();
 			notifyStructureChanged();
 		}
-		_display.inputsChanged();
 	}
 
 	/**

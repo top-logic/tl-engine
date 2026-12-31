@@ -522,6 +522,7 @@ public class TableElement extends AbstractTableElement<TableElement.Config> {
 				.withCellInputs(roles.columnOnly())
 				.onInputsChanged(roles.cellIndependent(), inputsChanged)
 				.withDisplayedInputs(displayedInputs);
+		control.setRowCheck(observer::dropDeletedElements);
 		// Observe the model only while the table is displayed: a table that is not attached - the
 		// inactive child of a tab bar, a page nobody looks at - must not react to model changes.
 		control.addAttachListener(() -> observer.attach(context.getModelScope()));

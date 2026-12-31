@@ -76,11 +76,13 @@ import com.top_logic.table.impl.ListRowSource;
  * <p>
  * The elements never contain a deleted object, whatever the order in which the channels and the
  * objects announce a deletion: the element function receives the values of the channels without the
- * deleted objects they still hold, a deleted object it yields is left out, and those among the elements at hand are dropped before the display is told about a change
- * that does not read the elements again. Such a change then delivers the elements that are left to
- * the sink, also where only the inputs-changed handler would run otherwise, which runs afterwards.
- * Only an element that is itself an object can be deleted: a value holding a deleted object is
- * delivered as it is.
+ * deleted objects they still hold, a deleted object it yields is left out, and those among the
+ * elements at hand are dropped before the display is told about a change that does not read the
+ * elements again. Such a change then delivers the elements that are left to the sink, also where
+ * only the inputs-changed handler would run otherwise, which runs afterwards. A display drawing the
+ * elements again for a change the observer does not follow has them dropped by
+ * {@link #dropDeletedElements()} before. Only an element that is itself an object can be deleted: a
+ * value holding a deleted object is delivered as it is.
  * </p>
  *
  * <p>
@@ -205,9 +207,10 @@ public class RowSourceObserver<R> implements ModelListener, ViewChannel.ChannelL
 	 * <p>
 	 * A change of such a channel does not re-evaluate the element function and leaves the elements
 	 * as they are, except for the deleted objects among them; it only runs the
-	 * {@link #onInputsChanged(Collection, Runnable) inputs-changed handler}, so it counts among the channels declared to the handler in any case. The
-	 * element function still receives the channel's value at its declared position. A channel that
-	 * is not among the input channels is ignored.
+	 * {@link #onInputsChanged(Collection, Runnable) inputs-changed handler}, so it
+	 * counts among the channels declared to the handler in any case. The element function still
+	 * receives the channel's value at its declared position. A channel that is not among the input
+	 * channels is ignored.
 	 * </p>
 	 *
 	 * @param channels
@@ -458,11 +461,24 @@ public class RowSourceObserver<R> implements ModelListener, ViewChannel.ChannelL
 	 * delivering the elements that are left where some of them were deleted.
 	 */
 	private void inputsChanged() {
-		if (dropDeleted()) {
-			_sink.accept(_elements);
-		}
+		dropDeletedElements();
 		if (_onInputsChanged != null) {
 			_onInputsChanged.run();
+		}
+	}
+
+	/**
+	 * Drops the deleted objects among the elements at hand, and delivers the elements that are left
+	 * if there were any.
+	 *
+	 * <p>
+	 * To be called before the display draws the elements again for a reason this observer does not
+	 * know, while the deletion may not have been reported yet.
+	 * </p>
+	 */
+	public void dropDeletedElements() {
+		if (dropDeleted()) {
+			_sink.accept(_elements);
 		}
 	}
 
@@ -563,7 +579,9 @@ public class RowSourceObserver<R> implements ModelListener, ViewChannel.ChannelL
 	private void replaceElements(List<R> elements) {
 		deregisterObjectListeners();
 		_elements = elements;
-		registerObjectListeners();
+		if (_attached) {
+			registerObjectListeners();
+		}
 	}
 
 	private void registerObjectListeners() {

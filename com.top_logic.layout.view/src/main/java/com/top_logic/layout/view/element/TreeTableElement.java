@@ -548,6 +548,8 @@ public class TreeTableElement extends AbstractTableElement<TreeTableElement.Conf
 			}
 		}, ObservedTypes.resolve(_config.getObservedTypes()), roles.rowIndependent(), roles.columnOnly());
 
+		control.setRowCheck(tree::dropDeletedNodes);
+
 		// Observe the model only while the table is displayed.
 		control.addAttachListener(() -> tree.attach(context.getModelScope()));
 		control.addDetachListener(tree::detach);

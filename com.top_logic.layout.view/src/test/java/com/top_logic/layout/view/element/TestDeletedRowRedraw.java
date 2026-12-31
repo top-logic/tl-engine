@@ -8,6 +8,7 @@ package com.top_logic.layout.view.element;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.function.UnaryOperator;
 
 import junit.framework.Test;
 
@@ -52,6 +53,9 @@ public class TestDeletedRowRedraw extends AbstractModelAccessTest {
 
 	private static final String THIRD = "third";
 
+	/** Name of the channel read by nothing but the feature under test. */
+	private static final String TERM = "term";
+
 	private static final String INDEX_CHANNEL = "<derived-channel name='index' inputs='lines'"
 		+ " expr=\"$lines.indexBy(line -> $line['row'])\"/>";
 
@@ -67,6 +71,19 @@ public class TestDeletedRowRedraw extends AbstractModelAccessTest {
 		+ " exists-if=\"" + PROJECTS + ".size() == 3\"><value>$row.get(`" + qualified(PROJECT) + "#" + NAME
 		+ "`)</value></computed-column>";
 
+	/** Declaration of the channel {@link #TERM} yielding one value before the deletion, another after it. */
+	private static final String TERM_CHANNEL = "<channel name='" + TERM + "' inputs='lines'"
+		+ " init=\"if($lines.size() == 3, '%s', '%s')\"/>";
+
+	/** Column whose existence reads a channel no cell reads. */
+	private static final String CHANNEL_COLUMN = "<computed-column name='conditional' type='tl.core:String'"
+		+ " exists-if=\"$" + TERM + " == '%s'\" inputs='" + TERM + "'><value>$row.get(`" + qualified(PROJECT) + "#"
+		+ NAME + "`)</value></computed-column>";
+
+	/** Drag source following a channel the table does not read. */
+	private static final String DRAG = "<drag kind='x' input='" + TERM + "'><executability>"
+		+ "<disabled-if expr=\"if($" + TERM + " == 'before', #('no'@en), null)\"/></executability></drag>";
+
 	private static final String COLUMNS = "<columns><column attribute='" + NAME + "'/>"
 		+ "<computed-column name='balance' type='tl.core:String' inputs='index'>"
 		+ "<value>$index[$row]['balance'] + ' ' + $row.get(`" + qualified(PROJECT) + "#" + NAME + "`)</value>"
@@ -78,6 +95,11 @@ public class TestDeletedRowRedraw extends AbstractModelAccessTest {
 	private static final String TREE_TABLE = "<tree-table types='" + qualified(PROJECT)
 		+ "' inputs='rows' root='0' selection='selected'>"
 		+ "<children>if($node == 0, $rows, [])</children>" + COLUMNS + "</tree-table>";
+
+	private static final String ROW_EDIT_TABLE =
+		withAttributes(TABLE, "types='" + qualified(PROJECT) + "' row-edit='SELECTED'");
+
+	private static final String ROW_EDIT_TREE_TABLE = withAttributes(TREE_TABLE, "row-edit='SELECTED'");
 
 	private GlobalModelEventForwarder _scope;
 
@@ -158,12 +180,84 @@ public class TestDeletedRowRedraw extends AbstractModelAccessTest {
 	 * Tests a table and a tree table whose rows are edited one by one, while no row is being edited.
 	 */
 	public void testRowEditTable() throws Exception {
-		checkDeletion(INDEX_CHANNEL + ROWS_CHANNEL,
-			TABLE.replace("<table ", "<table types='" + qualified(PROJECT) + "' row-edit='SELECTED' "));
+		checkDeletion(INDEX_CHANNEL + ROWS_CHANNEL, ROW_EDIT_TABLE);
 		_projects.set(1, newObject(qualified(PROJECT), SECOND));
 		_scope.synthesizeModelEvents();
-		checkDeletion(INDEX_CHANNEL + ROWS_CHANNEL,
-			TREE_TABLE.replace("<tree-table ", "<tree-table row-edit='SELECTED' "));
+		checkDeletion(INDEX_CHANNEL + ROWS_CHANNEL, ROW_EDIT_TREE_TABLE);
+	}
+
+	/**
+	 * Tests tables whose search term changes with the deletion.
+	 */
+	public void testSearchTerm() throws Exception {
+		// The first term finds all projects, the second one the remaining projects.
+		checkRedraw(TERM_CHANNEL.formatted("balance", "r"),
+			element -> withAttributes(element, "filter-bar='true' search-term='" + TERM + "'"));
+	}
+
+	/**
+	 * Tests tables whose active preset changes with the deletion.
+	 */
+	public void testActivePreset() throws Exception {
+		checkRedraw(TERM_CHANNEL.formatted("before", "after"),
+			element -> withContent(withAttributes(element, "filter-bar='true' active-preset='" + TERM + "'"),
+				"<presets><preset name='before'/><preset name='after'>"
+					+ "<criterion column='" + NAME + "' expr=\"'r'\"/></preset></presets>"));
+	}
+
+	/**
+	 * Tests tables with a column that begins or ceases to exist with the change of a channel no cell
+	 * reads.
+	 */
+	public void testColumnExistence() throws Exception {
+		for (String value : List.of("before", "after")) {
+			checkRedraw(TERM_CHANNEL.formatted("before", "after"),
+				element -> element.replace("</columns>", CHANNEL_COLUMN.formatted(value) + "</columns>"));
+		}
+	}
+
+	/**
+	 * Tests tables whose rows become draggable with the deletion.
+	 */
+	public void testDrag() throws Exception {
+		for (String element : List.of(TABLE, TREE_TABLE)) {
+			checkOrders(TERM_CHANNEL.formatted("before", "after"), withContent(element, DRAG));
+		}
+	}
+
+	/**
+	 * Checks a table and a tree table, read-only and editing its rows one by one.
+	 *
+	 * @param termChannel
+	 *        The declaration of the channel {@link #TERM}.
+	 * @param feature
+	 *        Lets the given table read the channel.
+	 */
+	private void checkRedraw(String termChannel, UnaryOperator<String> feature) throws Exception {
+		for (String element : List.of(TABLE, TREE_TABLE, ROW_EDIT_TABLE, ROW_EDIT_TREE_TABLE)) {
+			checkOrders(termChannel, feature.apply(element));
+		}
+	}
+
+	/**
+	 * Checks the deletion with the given channel changing before and after the one of the rows.
+	 */
+	private void checkOrders(String termChannel, String element) throws Exception {
+		for (String channels : List.of(termChannel + INDEX_CHANNEL + ROWS_CHANNEL,
+			ROWS_CHANNEL + INDEX_CHANNEL + termChannel)) {
+			checkDeletion(channels, element);
+			_projects.set(1, newObject(qualified(PROJECT), SECOND));
+			_scope.synthesizeModelEvents();
+		}
+	}
+
+	private static String withAttributes(String element, String attributes) {
+		return element.replaceFirst(" ", " " + attributes + " ");
+	}
+
+	private static String withContent(String element, String content) {
+		int end = element.lastIndexOf("</");
+		return element.substring(0, end) + content + element.substring(end);
 	}
 
 	private void checkDeletion(String channels, String element) throws Exception {
@@ -206,7 +300,7 @@ public class TestDeletedRowRedraw extends AbstractModelAccessTest {
 			assertEquals("The deleted row left the selection.", Set.of(), table.getSelectedKeys());
 			assertNull(selected.get());
 			root.stateAsJSON();
-			errors.assertNoErrorLogged("Displaying the rows after a deletion.");
+			errors.assertNoErrorLogged("Displaying the rows after a deletion: " + channels + element);
 		} finally {
 			errors.deactivate();
 			root.cleanupTree();

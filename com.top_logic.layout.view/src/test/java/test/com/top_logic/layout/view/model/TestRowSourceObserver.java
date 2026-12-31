@@ -248,6 +248,41 @@ public class TestRowSourceObserver extends TestCase {
 	}
 
 	/**
+	 * Tests that the deleted elements are dropped on request, also before the observation begins and
+	 * while it is suspended, and that nothing is delivered where no element is deleted.
+	 */
+	public void testDropDeletedElements() {
+		DeletableItem first = new DeletableItem("first");
+		DeletableItem second = new DeletableItem("second");
+		DeletableItem third = new DeletableItem("third");
+		List<Object> elements = List.of(first, second, third, "value");
+		List<List<Object>> delivered = new ArrayList<>();
+		RowSourceObserver<Object> observer =
+			new RowSourceObserver<>(elements, args -> elements, Set.of(), List.of(), delivered::add);
+
+		observer.dropDeletedElements();
+		assertEquals(List.of(), delivered);
+
+		first.markDeleted();
+		observer.dropDeletedElements();
+		assertEquals(List.of(List.of(second, third, "value")), delivered);
+
+		delivered.clear();
+		observer.attach(null);
+		assertEquals("Nothing else changed.", List.of(), delivered);
+		second.markDeleted();
+		observer.dropDeletedElements();
+		assertEquals(List.of(List.of(third, "value")), delivered);
+
+		delivered.clear();
+		observer.detach();
+		third.markDeleted();
+		observer.dropDeletedElements();
+		observer.dropDeletedElements();
+		assertEquals(List.of(List.of("value")), delivered);
+	}
+
+	/**
 	 * Tests that a value holding a deleted object is an element like any other: what is in it is up to
 	 * the script computing it.
 	 */

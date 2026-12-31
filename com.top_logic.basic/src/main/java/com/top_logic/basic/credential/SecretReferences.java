@@ -46,6 +46,12 @@ import com.top_logic.basic.util.ResKey;
  * A secret is checked for the {@link SecretPhase} the annotation {@link NeededFor} declares at its
  * property or at a property around it, {@link SecretPhase#RUNTIME} without annotation.
  * </p>
+ *
+ * <p>
+ * An absent secret inside a configuration marked as {@link OptionalSecretConfig#isOptional()
+ * optional} is reported as {@link SecretReference.Status#OPTIONAL}, any other absent secret as
+ * {@link SecretReference.Status#MISSING}.
+ * </p>
  */
 public final class SecretReferences {
 
@@ -136,9 +142,12 @@ public final class SecretReferences {
 	/**
 	 * Creates the reference for the secret source configured at the given path, and checks it for the
 	 * given phase.
+	 *
+	 * @param absent
+	 *        The status of a secret its source does not hold.
 	 */
 	static SecretReference reference(BasicRuntimeModule<?> service, String path, SecretPhase phase,
-			PolymorphicConfiguration<? extends SecretSource> config) {
+			PolymorphicConfiguration<? extends SecretSource> config, SecretReference.Status absent) {
 		Class<?> kind = config.getImplementationClass();
 		if (kind == null) {
 			kind = SecretSource.class;
@@ -167,10 +176,10 @@ public final class SecretReferences {
 					return available(service, path, phase, kind, source, secretName, resolvedBy);
 				}
 				return new SecretReference(service, path, phase, kind, source.reference(), secretName, resolvedBy,
-					SecretReference.Status.MISSING, null);
+					absent, null);
 			} catch (I18NRuntimeException ex) {
 				return new SecretReference(service, path, phase, kind, source.reference(), secretName, resolvedBy,
-					SecretReference.Status.MISSING, ex.getErrorKey());
+					absent, ex.getErrorKey());
 			}
 		} catch (I18NRuntimeException ex) {
 			return new SecretReference(service, path, phase, kind, source.reference(), secretName, resolvedBy,
@@ -258,6 +267,9 @@ public final class SecretReferences {
 		/** The phase in which a secret at the current {@link #_path} is needed. */
 		private SecretPhase _phase = SecretPhase.RUNTIME;
 
+		/** The status of an absent secret at the current {@link #_path}. */
+		private SecretReference.Status _absent = SecretReference.Status.MISSING;
+
 		private final List<SecretReference> _result = new ArrayList<>();
 
 		Collector(BasicRuntimeModule<?> service) {
@@ -265,7 +277,7 @@ public final class SecretReferences {
 		}
 
 		void collect(ConfigurationItem config) {
-			handleProperties(config);
+			visitProperties(config);
 		}
 
 		List<SecretReference> getResult() {
@@ -354,8 +366,24 @@ public final class SecretReferences {
 						(PolymorphicConfiguration<? extends SecretSource>) item;
 					add(source);
 				}
-				handleProperties(item);
+				visitProperties(item);
 			});
+		}
+
+		/**
+		 * Searches the properties of the given configuration, which may declare its secrets to be
+		 * {@link OptionalSecretConfig#isOptional() optional}.
+		 */
+		private void visitProperties(ConfigurationItem item) {
+			SecretReference.Status outerAbsent = _absent;
+			if (item instanceof OptionalSecretConfig consumer && consumer.isOptional()) {
+				_absent = SecretReference.Status.OPTIONAL;
+			}
+			try {
+				handleProperties(item);
+			} finally {
+				_absent = outerAbsent;
+			}
 		}
 
 		/**
@@ -378,7 +406,7 @@ public final class SecretReferences {
 		}
 
 		private void add(PolymorphicConfiguration<? extends SecretSource> source) {
-			_result.add(reference(_service, String.join(PATH_SEPARATOR, _path), _phase, source));
+			_result.add(reference(_service, String.join(PATH_SEPARATOR, _path), _phase, source, _absent));
 		}
 
 		/**

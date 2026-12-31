@@ -432,7 +432,7 @@ public class TestFileDrop extends BasicTestCase {
 
 	/** A disabled drop is as if not declared, and is announced as soon as it is enabled. */
 	public void testDisabledDrop() throws Exception {
-		ReactControl tree = tree("<file-drop target='node' input='" + ALLOWED + "'>"
+		ReactControl tree = tree("<file-drop target='node' inputs='" + ALLOWED + "'>"
 			+ "<executability><disabled-if expr='$" + ALLOWED + " == null'/></executability>"
 			+ PROBE + "</file-drop>");
 
@@ -483,7 +483,7 @@ public class TestFileDrop extends BasicTestCase {
 			"A <" + FileDropConfig.TAG_NAME + ">", "the name 'paths'");
 		assertError("<file-drop target='node' paths-as='file'>" + PROBE + "</file-drop>",
 			"A <" + FileDropConfig.TAG_NAME + ">", "the name 'file'");
-		assertError("<file-drop target='node' input='paths'>" + PROBE + "</file-drop>",
+		assertError("<file-drop target='node' inputs='paths'>" + PROBE + "</file-drop>",
 			"A <" + FileDropConfig.TAG_NAME + ">", "the name 'paths'");
 		assertError("<drop target='node' target-as='objects'>" + PROBE + "</drop>",
 			"A <" + DropConfig.TAG_NAME + ">", "the name 'objects'");

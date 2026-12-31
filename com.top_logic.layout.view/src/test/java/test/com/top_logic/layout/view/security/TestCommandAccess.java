@@ -35,6 +35,7 @@ import com.top_logic.layout.view.channel.ChannelFactory;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.channel.ValueChannelConfig;
 import com.top_logic.layout.view.channel.ViewChannel;
+import com.top_logic.layout.view.command.ActionScope;
 import com.top_logic.layout.view.command.CommandCliqueService;
 import com.top_logic.layout.view.command.GenericViewCommand;
 import com.top_logic.layout.view.command.ObservableRule;
@@ -871,7 +872,7 @@ public class TestCommandAccess extends AbstractModelAccessTest {
 	}
 
 	private static ViewExecutabilityRule rule(String xml, ViewContext context) throws ConfigurationException {
-		return ViewExecutabilityRules.build(command(xml), null, context);
+		return ViewExecutabilityRules.build(command(xml), ActionScope.NONE, context);
 	}
 
 	private static ViewCommandModel model(String xml, ViewContext context) throws ConfigurationException {

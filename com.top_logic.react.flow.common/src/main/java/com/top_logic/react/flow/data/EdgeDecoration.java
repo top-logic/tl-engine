@@ -15,6 +15,9 @@ public interface EdgeDecoration extends com.top_logic.react.flow.data.Widget, co
 	/** Identifier for the {@link com.top_logic.react.flow.data.EdgeDecoration} type in JSON format. */
 	String EDGE_DECORATION__TYPE = "EdgeDecoration";
 
+	/** @see #getOwner() */
+	String OWNER__PROP = "owner";
+
 	/** @see #getLinePosition() */
 	String LINE_POSITION__PROP = "linePosition";
 
@@ -23,6 +26,16 @@ public interface EdgeDecoration extends com.top_logic.react.flow.data.Widget, co
 
 	/** @see #getContent() */
 	String CONTENT__PROP = "content";
+
+	/**
+	 * The {@link TreeConnection} or {@link GraphEdge} the decoration is placed on.
+	 */
+	com.top_logic.react.flow.data.Widget getOwner();
+
+	/**
+	 * Checks, whether {@link #getOwner()} has a value.
+	 */
+	boolean hasOwner();
 
 	/**
 	 * A ratio of the length of the edge that determines the position where the content is placed on the edge. 

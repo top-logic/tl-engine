@@ -5,7 +5,11 @@
  */
 package com.top_logic.react.flow.operations;
 
+import com.top_logic.react.flow.data.Box;
 import com.top_logic.react.flow.data.ClickTarget;
+import com.top_logic.react.flow.data.EdgeDecoration;
+import com.top_logic.react.flow.data.GanttDecoration;
+import com.top_logic.react.flow.data.GanttLayout;
 import com.top_logic.react.flow.data.Tooltip;
 import com.top_logic.react.flow.data.Widget;
 import com.top_logic.react.flow.svg.SvgWriter;
@@ -51,14 +55,14 @@ public class Interactivity {
 	 *
 	 * <p>
 	 * This is the case for a widget the user can {@link SelectionUtil#isSelectable(Widget)
-	 * select}, a {@link ClickTarget}, and a {@link Tooltip}.
+	 * select}, an {@link ClickTarget#isActive() active} {@link ClickTarget}, and a {@link Tooltip}.
 	 * </p>
 	 *
 	 * @see #containsInteractive(Widget)
 	 */
 	public static boolean isInteractive(Widget widget) {
 		return SelectionUtil.isSelectable(widget)
-			|| widget instanceof ClickTarget
+			|| (widget instanceof ClickTarget && ((ClickTarget) widget).isActive())
 			|| widget instanceof Tooltip;
 	}
 
@@ -73,6 +77,30 @@ public class Interactivity {
 		boolean[] result = { false };
 		WidgetTraversal.visitContents(widget, part -> result[0] |= isInteractive(part));
 		return result[0];
+	}
+
+	/**
+	 * Whether the given widget is part of a drawing whose {@link #POINTER_EVENTS_ATTR} depends on
+	 * the widgets it {@link #containsInteractive(Widget) contains}: the decoration of an edge, or
+	 * the label of a decoration in a Gantt chart.
+	 */
+	public static boolean isPartOfOverlay(Widget widget) {
+		Widget part = widget;
+		while (part instanceof Box) {
+			Widget parent = ((Box) part).getParent();
+			if (parent instanceof EdgeDecoration) {
+				return true;
+			}
+			if (parent instanceof GanttLayout) {
+				for (GanttDecoration decoration : ((GanttLayout) parent).getDecorations()) {
+					if (decoration.getLabel() == part) {
+						return true;
+					}
+				}
+			}
+			part = parent;
+		}
+		return false;
 	}
 
 	/**

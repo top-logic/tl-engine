@@ -58,6 +58,42 @@ public class ConfirmDialogControl {
 	 */
 	public static void openDialog(ReactContext context, DialogManager dialogManager, String title, String message,
 			String confirmLabel, String cancelLabel, Runnable onConfirm, Runnable onCancel, ButtonTone confirmTone) {
+		openDialog(context, dialogManager, title, message, false, confirmLabel, cancelLabel, onConfirm, onCancel,
+			confirmTone);
+	}
+
+	/**
+	 * Opens a yes/no confirmation dialog.
+	 *
+	 * @param context
+	 *        The React context.
+	 * @param dialogManager
+	 *        The dialog manager for opening/closing the dialog.
+	 * @param title
+	 *        The dialog window title.
+	 * @param message
+	 *        The confirmation question shown in the dialog body.
+	 * @param markInvisible
+	 *        Whether the message names its invisible characters, see
+	 *        {@link ReactTextControl#setMarkInvisible(boolean)}: for a question quoting a text of
+	 *        another party.
+	 * @param confirmLabel
+	 *        The affirmative button label, or {@code null} for the standard "Yes" label.
+	 * @param cancelLabel
+	 *        The declining button label, or {@code null} for the standard "No" label.
+	 * @param onConfirm
+	 *        Runs when the user confirms (presses the affirmative button).
+	 * @param onCancel
+	 *        Runs when the user declines through any path (cancel button, the window's close button,
+	 *        Escape, or backdrop). May be {@code null}.
+	 * @param confirmTone
+	 *        The tone of the affirmative button: {@link ButtonTone#DANGER} when confirming lets
+	 *        something be destroyed, so that the answer reads as destructive. The button stays the
+	 *        dialog's default (primary, Enter) either way.
+	 */
+	public static void openDialog(ReactContext context, DialogManager dialogManager, String title, String message,
+			boolean markInvisible, String confirmLabel, String cancelLabel, Runnable onConfirm, Runnable onCancel,
+			ButtonTone confirmTone) {
 		// One-shot guard so a given cancel-or-confirm outcome fires exactly once, regardless of how
 		// the dialog is dismissed (button, X, Escape, backdrop all funnel through the result handler).
 		boolean[] confirmed = { false };
@@ -69,7 +105,11 @@ public class ConfirmDialogControl {
 		window.setResizable(false);
 		// The window body is flush by design ("content owns its inset"), so a bare text would glue to
 		// the edges - wrap it in a padded inset to match the padded header/footer.
-		window.setChild(new ReactInsetControl(context, new ReactTextControl(context, message)));
+		ReactTextControl text = new ReactTextControl(context, message);
+		if (markInvisible) {
+			text.setMarkInvisible(true);
+		}
+		window.setChild(new ReactInsetControl(context, text));
 
 		List<ReactControl> actions = new ArrayList<>();
 		actions.add(MessageButtons.button(context, MessageButtonType.NO, cancelLabel, ctx -> {

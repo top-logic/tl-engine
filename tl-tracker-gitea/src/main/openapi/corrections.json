@@ -1,0 +1,10 @@
+[
+  {
+    "pointer": "/paths/~1repos~1{owner}~1{repo}~1issues~1{index}~1assets/post/parameters/4",
+    "reason": "The body is written by the class FileUpload of tl-tracker. The generated client would replace the characters of a file name that are not ASCII and leave a thread behind if the server stops reading."
+  },
+  {
+    "pointer": "/paths/~1repos~1{owner}~1{repo}~1issues~1{index}~1assets/post/consumes",
+    "reason": "The body is written by the class FileUpload of tl-tracker. The generated client would replace the characters of a file name that are not ASCII and leave a thread behind if the server stops reading."
+  }
+]

@@ -258,6 +258,25 @@ public class TestChatPendingInteraction extends BasicTestCase {
 			chat().approvedTools().contains("createObject"));
 	}
 
+	/**
+	 * The same answer for a tool that asks at every call approves the one call and is remembered
+	 * nowhere: a window that still sends it - an old page, another way of the application - opens no
+	 * way past the question.
+	 */
+	public void testSessionApprovalOfAToolThatAsksAtEveryCallHoldsForTheCall() throws Exception {
+		HistoryUtils.updateSessionRevision();
+		_run.setChatState(chat());
+		String requestId = UUID.randomUUID().toString();
+		_store.registerApproval(new ApprovalRequest(requestId, "sendReport", "call-2", Map.of(), ToolMode.EXTERNAL,
+			"Sends a report.", null, Duration.ofMinutes(30), true));
+
+		assertEquals(ChatControl.STATUS_OK, status(
+			_windowA.command(anna, ChatControl.CMD_RESPOND, answering(requestId, "APPROVED_FOR_SESSION"))));
+
+		assertEquals("APPROVED", _store.await(requestId, Duration.ZERO).response());
+		assertFalse("The next run must ask again.", chat().approvedTools().contains("sendReport"));
+	}
+
 	/** The answer of the chat window reaches the run with the way it came. */
 	public void testTheChatWindowNamesItsWay() throws Exception {
 		assertEquals(ChatControl.STATUS_OK, respond(newWindow(anna), anna, "APPROVED"));

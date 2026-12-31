@@ -378,6 +378,6 @@ The other secrets of the engine are secret source properties as well and take on
   A setter takes the configuration of a source, e.g. a `NamedSecretSource.Config` naming the secret.
 - `DataSourceConfig.getDriverOptions()` returns `Map<String, AbstractDriverOption>`; an entry is a `DriverOption` (`getValue()` as `String`) or an `EncryptedDriverOption` (`getValue()` as secret source).
 - `ServiceProviderInfo.createFromConfig(Config)` takes no device id any more and holds no credential; `LDAPAccessService` reads the master credential when it opens a context and adds it with `withCredentials(String)`.
-- `ReflectiveToolFactory` takes the tool as `<tool class="..."/>` element besides the `tool-class` attribute, so that a tool gets a configuration of its own - e.g. the `<credentials>` of `GiteaIssueTool`.
+- `ReflectiveToolFactory` takes the tool as `<tool class="..."/>` element besides the `tool-class` attribute, so that a tool gets a configuration of its own.
 - The OpenAPI client authenticates through credential providers (`CredentialEnhancer`); `HTTPAuthenticationEnhancer`, `ClientCredentialEnhancer` and `TokenBasedEnhancer` no longer exist.
 - An own HTTP consumer takes `credentials` (and an `api-key` shorthand) as described in [credential providers](doc:credentials/credential-providers#a-consumer-of-an-http-service); an own secret property as described in [secret sources](doc:credentials/secret-sources#a-secret-property-in-an-own-service).

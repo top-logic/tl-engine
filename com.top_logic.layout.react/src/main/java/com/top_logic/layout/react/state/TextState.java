@@ -323,6 +323,9 @@ public interface TextState extends com.top_logic.layout.react.state.ControlState
 	/** @see #getText() */
 	String TEXT__PROP = "text";
 
+	/** @see #isMarkInvisible() */
+	String MARK_INVISIBLE__PROP = "markInvisible";
+
 	/** @see #getOverflow() */
 	String OVERFLOW__PROP = "overflow";
 
@@ -353,6 +356,17 @@ public interface TextState extends com.top_logic.layout.react.state.ControlState
 	 * @see #getText()
 	 */
 	com.top_logic.layout.react.state.TextState setText(String value);
+
+	/**
+	 * Whether every invisible character of the text is named where it stands, e.g. one that turns the
+	 * writing direction. Ignored for a text drawn as a pill.
+	 */
+	boolean isMarkInvisible();
+
+	/**
+	 * @see #isMarkInvisible()
+	 */
+	com.top_logic.layout.react.state.TextState setMarkInvisible(boolean value);
 
 	/**
 	 * How text longer than the available width is displayed. Absent means {@link Overflow#WRAP},

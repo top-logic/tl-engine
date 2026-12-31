@@ -619,6 +619,12 @@ export interface TextInputStateJson extends ClearableFieldStateJson {
 	preformatted: boolean;
 
 	/**
+	 * Whether the value of a field that is not editable names every invisible character where it
+	 * stands, e.g. one that turns the writing direction. An editable field shows the text as it is.
+	 */
+	markInvisible: boolean;
+
+	/**
 	 * Whether the field offers suggestions while the user types. Absent: the field offers none.
 	 *
 	 * The field asks for them with the command `suggest`, giving the text typed as argument
@@ -1984,6 +1990,12 @@ export interface TextStateJson extends ControlStateJson {
 	text: string;
 
 	/**
+	 * Whether every invisible character of the text is named where it stands, e.g. one that turns the
+	 * writing direction. Ignored for a text drawn as a pill.
+	 */
+	markInvisible: boolean;
+
+	/**
 	 * How text longer than the available width is displayed. Absent means `'wrap'`,
 	 * wrapped onto several lines.
 	 */
@@ -2615,6 +2627,12 @@ export namespace DataListStateJson {
 		 * `'primary'`, every further line `'secondary'`.
 		 */
 		emphasis: DataListStateJson.Emphasis;
+
+		/**
+		 * Whether the line names every invisible character where it stands, e.g. one that turns the
+		 * writing direction.
+		 */
+		markInvisible: boolean;
 	}
 
 	/**

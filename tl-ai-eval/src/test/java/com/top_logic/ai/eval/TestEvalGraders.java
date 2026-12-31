@@ -113,11 +113,15 @@ public class TestEvalGraders extends TestCase {
 
 	/** A run that did not finish fails, whatever its data looks like. */
 	public void testUnfinishedRunFails() {
-		assertTrue(EvalRunner.completionVerdict(StopReason.COMPLETE, null).passed());
-		assertFalse(EvalRunner.completionVerdict(StopReason.MAX_TURNS, null).passed());
-		assertFalse(EvalRunner.completionVerdict(null, null).passed());
+		assertTrue(EvalRunner.completionVerdict(StopReason.COMPLETE, null, null).passed());
+		assertFalse(EvalRunner.completionVerdict(StopReason.MAX_TURNS, null, null).passed());
+		assertFalse(EvalRunner.completionVerdict(null, null, null).passed());
 
-		Verdict threw = EvalRunner.completionVerdict(StopReason.COMPLETE, "Boom: no provider");
+		assertTrue("The report names what the provider said.",
+			EvalRunner.completionVerdict(StopReason.ERROR, null, "INVALID_REQUEST: no such model").detail()
+				.contains("no such model"));
+
+		Verdict threw = EvalRunner.completionVerdict(StopReason.COMPLETE, "Boom: no provider", null);
 		assertFalse("A run that threw cannot pass, however the data ended up.", threw.passed());
 		assertTrue(threw.detail(), threw.detail().contains("Boom"));
 	}

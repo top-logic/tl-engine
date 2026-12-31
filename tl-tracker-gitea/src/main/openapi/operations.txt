@@ -1,0 +1,15 @@
+# The operations of the Gitea API the client of tl-tracker-gitea is generated for, one operationId
+# per line. See the article issue-trackers of tl-tracker, section "Updating the generated clients".
+getGeneralAttachmentSettings
+issueCreateComment
+issueCreateIssue
+issueCreateIssueAttachment
+issueCreateLabel
+issueEditIssue
+issueGetComments
+issueGetIssue
+issueListIssues
+issueListLabels
+issueReplaceLabels
+repoGet
+userCurrentListRepos

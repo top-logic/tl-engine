@@ -1,4 +1,5 @@
 import {
+  focusTargetProps,
   ICON_ADD,
   ICON_FILE,
   ICON_IMPROVE,
@@ -17,6 +18,7 @@ import {
   useMenuPages,
   usePart,
   usePopupTrigger,
+  VisibleText,
 } from 'tl-react-bridge'
 import type { ListboxEntry, ListboxPartProps } from 'tl-react-bridge'
 import { ForbiddenError } from './api'
@@ -32,6 +34,7 @@ import type { ComposerApi, ComposerMenuItem, ReferenceCandidate } from './extens
 import { draftIsEmpty, type ReferenceToken } from './reference'
 import { TokenInput, type TokenInputHandle } from './token-input'
 import { PromptStack } from './prompts'
+import { touchOnly } from './touch'
 import { subagentsWaitingForUser } from './subagent-card'
 import { SubagentActivityPanel } from './subagents'
 import type { ChatAction } from './reducer'
@@ -481,6 +484,16 @@ export const Composer = React.memo(
   const afterMenuClose = useRef<(() => void) | null>(null)
   const surface = useRef<HTMLDivElement>(null)
   const improveId = useRef<string | null>(null)
+  /** How many cards over the composer the user has answered here. */
+  const [answered, setAnswered] = useState(0)
+  // The card took the focus along with the button that answered it: the user goes on in the message box.
+  useEffect(() => {
+    if (answered === 0) return
+    const active = document.activeElement
+    if (active && active !== document.body && !active.closest('.prompt-stack')) return
+    if (touchOnly()) surface.current?.focus()
+    else area.current?.focus()
+  }, [answered])
   // No model to choose while no provider has its credentials; the run's error names the missing secret.
   const modelPicker = modelPickerEnabled && models.length > 0
   const showPlus = plusMenuVisible({
@@ -966,6 +979,7 @@ export const Composer = React.memo(
           onRespond={onRespond}
           onSignIn={onSignIn}
           onStartSignIn={onStartSignIn}
+          onAnswered={() => setAnswered((count) => count + 1)}
           labels={labels}
           dispatch={dispatch}
         />
@@ -1032,13 +1046,19 @@ export const Composer = React.memo(
         <ComposerNotice text={notice} detail={noticeDetail} tone={noticeTone} labels={labels} onDismiss={onDismissNotice} />
       ) : null}
 
-      <div className={`composer-surface${dropping ? ' is-dropping' : ''}`} ref={surface}>
+      {/* On a touch device the box takes the focus in place of its field, which would open the keyboard:
+          of two marked elements the first one is asked. */}
+      <div
+        className={`composer-surface${dropping ? ' is-dropping' : ''}`}
+        ref={surface}
+        {...(touchOnly() ? { ...focusTargetProps, tabIndex: -1 } : {})}
+      >
         {attachments.length > 0 ? (
           <div className="attach-row">
             {attachments.map((item) => (
               <Chip
                 key={item.id}
-                label={item.fileName}
+                label={<VisibleText text={item.fileName} />}
                 icon={ICON_FILE}
                 onRemove={() => onRemoveAttachment(item.id)}
                 removeLabel={labels.removeFile(item.fileName)}

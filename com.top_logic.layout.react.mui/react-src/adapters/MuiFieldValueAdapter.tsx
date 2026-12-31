@@ -1,4 +1,4 @@
-import { React, ThemeIcon, isRepeatedClick, opensPage, usePart } from 'tl-react-bridge';
+import { LINK_REL, LINK_TARGET, React, ThemeIcon, VisibleText, isRepeatedClick, opensPage, usePart } from 'tl-react-bridge';
 import type { ColorRole, FieldValuePartProps } from 'tl-react-bridge';
 import Link from '@mui/material/Link';
 import Typography from '@mui/material/Typography';
@@ -36,14 +36,8 @@ const EMPHASIS_SX = { '.tl-type-body-strong &': { fontWeight: 'inherit' } } as c
 /** What stands between a value and its suffix: a non-breaking space keeps them on one line. */
 const SUFFIX_SEPARATOR = '\u00A0';
 
-/** The browsing context a link to a page opens its address in: a window of its own. */
-const LINK_TARGET = '_blank';
-
 /** The address of a link that runs an action instead of leading to an address. */
 const ACTION_HREF = '#';
-
-/** The relation of the page opened by a link to the page it is opened from: none. */
-const LINK_REL = 'noopener noreferrer';
 
 /**
  * The value of a color role: the part `Chip` of that role, holding icon and text. The chip is looked
@@ -65,20 +59,22 @@ function RolePill({ colorRole, icon, text }: { colorRole: ColorRole; icon?: stri
  * does not follow, running the action once also for a double click; both links are not draggable themselves, so that grabbing one drags the row or card around it;
  * icon → the icon ahead of the text; role (with a text) → the part `Chip` of that role holding
  * icon and text; multiline → a `div` with one block per line; preformatted → that `div` in the code
- * font of the design system, its lines not wrapped; action (of a multi-line value) → beside the
+ * font of the design system, its lines not wrapped; markInvisible → the text drawn by `VisibleText`,
+ * which names each invisible character; action (of a multi-line value) → beside the
  * value at its top end, in a grid that gives it a column of its own, className then on the grid;
  * suffix (of a single-line value with a text) → after the text, separated by a non-breaking space.
  * id, className and the passed-through attributes → the drawn element.</p>
  */
 const MuiFieldValueAdapter: React.FC<FieldValuePartProps> = ({
-  id, text, href, sameWindow, multiline, preformatted, icon, onClick, colorRole, action, suffix, className, ...attributes
+  id, text, href, sameWindow, multiline, preformatted, markInvisible, icon, onClick, colorRole, action, suffix, className, ...attributes
 }) => {
+  const shown = (part: string) => (markInvisible ? <VisibleText text={part} /> : part);
   if (multiline) {
     const value = (
       <Typography id={id} component="div" variant="body2" sx={{ ...EMPHASIS_SX, ...(preformatted && PREFORMATTED_SX) }}
         className={action ? undefined : className} {...attributes}>
         {text.split('\n').map((line, index) => (
-          <span key={index} style={LINE_STYLE}>{line === '' ? EMPTY_LINE : line}</span>
+          <span key={index} style={LINE_STYLE}>{line === '' ? EMPTY_LINE : shown(line)}</span>
         ))}
       </Typography>
     );
@@ -98,7 +94,7 @@ const MuiFieldValueAdapter: React.FC<FieldValuePartProps> = ({
     : (
       <>
         {icon && <ThemeIcon encoded={icon} className={ICON_CLASS} />}
-        {text}
+        {shown(text)}
       </>
     );
   const withSuffix = suffix && text !== '' ? <>{content}{SUFFIX_SEPARATOR}{suffix}</> : content;

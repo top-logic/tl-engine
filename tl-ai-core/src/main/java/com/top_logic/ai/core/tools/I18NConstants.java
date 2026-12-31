@@ -260,14 +260,50 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey APPLICATION_CONTEXT_SAVED;
 
 	/**
+	 * Why a skill that writes into the source of the application is not offered.
+	 *
+	 * @en It writes into the source of the application, so it is only offered in the development
+	 *     environment: an application started from its source with tl_operation_mode=development.
+	 * @de Er schreibt in den Quellcode der Anwendung und wird deshalb nur in der Entwicklungsumgebung
+	 *     angeboten: in einer Anwendung, die mit tl_operation_mode=development aus ihrem Quellcode
+	 *     gestartet wurde.
+	 * @see com.top_logic.ai.core.tools.context.DevelopmentSourceCondition
+	 */
+	public static ResKey SKILL_NEEDS_SOURCE;
+
+	/**
 	 * Commit message of an agent tool call: memory saved, the kind of the memory, not its text,
 	 * which is the user's private matter.
 	 *
-	 * @en Memory of kind {0} kept
-	 * @de Erinnerung der Art {0} gespeichert
+	 * @en Memory kept ({0})
+	 * @de Erinnerung gespeichert ({0})
 	 * @see com.top_logic.ai.core.tools.memory.UserMemoryTool#remember
 	 */
 	public static ResKey1 MEMORY_SAVED__KIND;
+
+	/**
+	 * Commit message of an agent tool call: memory saved, whose kind is unknown.
+	 *
+	 * @en Memory kept
+	 * @de Erinnerung gespeichert
+	 */
+	public static ResKey MEMORY_SAVED;
+
+	/**
+	 * Title of the question whether something about the user may be kept.
+	 *
+	 * @en Remember something about you
+	 * @de Etwas über dich merken
+	 */
+	public static ResKey MEMORY_PREVIEW;
+
+	/**
+	 * Label of the text that is kept about the user, on the card that asks for it.
+	 *
+	 * @en What is remembered
+	 * @de Was gemerkt wird
+	 */
+	public static ResKey MEMORY_PREVIEW_TEXT;
 
 	/**
 	 * Commit message of an agent tool call: annotation added.

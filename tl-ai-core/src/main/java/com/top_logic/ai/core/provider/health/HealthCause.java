@@ -41,7 +41,7 @@ public enum HealthCause {
 	CAPACITY,
 
 	/**
-	 * The account cannot use this model at all - billing exhausted, or the key rejected.
+	 * The account cannot use this model at all - billing or usage limit exhausted, or the key rejected.
 	 *
 	 * <p>
 	 * Nothing this application does makes that go away, so the mark is sticky: it holds until the

@@ -402,7 +402,8 @@ public class ValueCellEditing implements CellEditing {
 		if (_options != null && _options.asComputed()) {
 			field.setOptionOrder(null);
 		}
-		return FieldControlService.getInstance().createFieldControl(context, _type.type(), field, model);
+		return FieldControlService.getInstance().createFieldControl(context, _type.type(), _type.annotations(), field,
+			model, null);
 	}
 
 }

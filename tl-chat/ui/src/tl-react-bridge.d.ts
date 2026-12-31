@@ -68,8 +68,36 @@ declare module 'tl-react-bridge' {
    */
   export function subscribe(controlId: string, listener: (patch: Record<string, unknown>) => void): void
 
+  /**
+   * The ref for a vertically scrolling element with the class `tl-scroll-area`: shows that its content
+   * goes on above or below the visible part, also where the browser hides its scroll bar.
+   */
+  export function useScrollArea(): (element: HTMLElement | null) => void
+
   /** Whether the page is navigating away and must not talk to the server any more. */
   export function isPageLeaving(): boolean
+
+  /** Loads the address into the window once every command sent so far has been answered. */
+  export function leavePageWhenAnswered(url?: string): void
+
+  /**
+   * The address of the page of the application that the browser loads into this window for the click
+   * on a link; `null` for a click on anything else, on a link to another site, to a place within the
+   * page or to a file, one that opens a window or a tab, and one already handled.
+   */
+  export function followedPageLink(event: MouseEvent): string | null
+  /** The value the tab keeps under the key, `null` where there is none, `undefined` without storage. */
+  export function readTabStorage(key: string): string | null | undefined
+  /** Keeps the value in the tab, for the pages loaded after this one. */
+  export function writeTabStorage(key: string, value: string): void
+  /** Forgets the value the tab keeps under the key. */
+  export function removeTabStorage(key: string): void
+  /** Lets a link of a text that leads out of the application open in a tab of its own. */
+  export function openOutsideInOwnTab(link: Element): void
+  /** The browsing context of a link that opens in a window or a tab of its own. */
+  export const LINK_TARGET: string
+  /** The relation of a page opened by such a link to the page it is opened from. */
+  export const LINK_REL: string
 
   /**
    * Whether the key belongs to an input method composition (for example for Japanese), including the
@@ -540,6 +568,24 @@ declare module 'tl-react-bridge' {
 
   /** The encoded theme image of a search, the magnifier. */
   export const ICON_SEARCH: string
+
+  /**
+   * A text of another party, or one somebody is about to approve, as plain text in which every
+   * invisible character is named where it stands (`U+202E`).
+   */
+  export const VisibleText: ReactTypes.FC<{ text: string }>
+
+  /** The given text as `VisibleText` shows it, for a place that takes text only, such as a tooltip. */
+  export function visibleString(text: string): string
+
+  /** Names the invisible characters in the text nodes below a node that React does not render. */
+  export function markInvisibleText(root: Node): void
+
+  /** The text below an element as it was before `markInvisibleText`. */
+  export function unmarkedText(element: Element): string
+
+  /** The path the application is deployed under, e.g. `/my-app`; empty for the root. */
+  export function getContextPath(): string
 
   /** Draws an encoded theme image (`css:<classes>` or an image URL), hidden from assistive technology. */
   export const ThemeIcon: ReactTypes.FC<{ encoded: string; className?: string }>

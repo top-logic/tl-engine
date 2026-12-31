@@ -1,5 +1,5 @@
-/* File — Spec 2026-10-19 Welle 5b §6. Die Dateizeile von TLDownload und TLBinaryField: der Name mit Ellipse und
-   Höchstbreite, die Knöpfe daneben (Part Button). Leer ist ein Zustand: der Hinweis steht in text-secondary, nicht
+/* File — Spec 2026-10-19 Welle 5b §6. Die Dateizeile von TLDownload und TLBinaryField: der Name mit Ellipse in der
+   Mitte und Höchstbreite, die Knöpfe daneben (Part Button). Die Endung schrumpft nicht: sie sagt, was für eine Datei es ist. Leer ist ein Zustand: der Hinweis steht in text-secondary, nicht
    kursiv und nicht in der Deaktiviert-Farbe — er ist lesbarer Text. */
 
 .tl-file {
@@ -7,14 +7,23 @@
   align-items: center;
   gap: var(--tl-space-control-gap);
   min-block-size: var(--tl-size-control);
+  max-inline-size: 100%;
 }
 .tl-file[hidden] { display: none; }
 
 .tl-file__name {
+  display: flex;
+  min-inline-size: 0;
+  max-inline-size: var(--tl-size-13);
+}
+.tl-file__stem {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  max-inline-size: var(--tl-size-13);
+}
+.tl-file__extension {
+  flex: none;
+  white-space: nowrap;
 }
 
 .tl-file[data-tl-state~="empty"] {

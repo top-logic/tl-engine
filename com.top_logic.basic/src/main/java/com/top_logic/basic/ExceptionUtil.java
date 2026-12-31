@@ -10,16 +10,25 @@ import static com.top_logic.basic.shared.string.StringServicesShared.*;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.io.Writer;
+import java.net.ConnectException;
+import java.net.NoRouteToHostException;
+import java.net.SocketTimeoutException;
+import java.net.UnknownHostException;
+import java.net.http.HttpTimeoutException;
+import java.nio.channels.UnresolvedAddressException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
+import javax.net.ssl.SSLException;
+
 import com.top_logic.basic.exception.I18NFailure;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.util.DistinctMessages;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.basic.util.ResKey1;
 import com.top_logic.basic.util.ResKeyUtil;
 
 /**
@@ -219,6 +228,11 @@ public class ExceptionUtil {
 	 * <ol>
 	 * <li>the {@link I18NFailure#getErrorKey() message} of the outermost {@link I18NFailure} of the
 	 * {@link #getCauseChain(Throwable) cause chain},</li>
+	 * <li>otherwise, if a connection over the network failed, a description of that failure: an
+	 * unknown host, a refused connection, no answer in time, or no secure connection. The
+	 * exceptions of the network often have no message, or one that says little to a user, e.g. only
+	 * the name of the unknown host. What their message tells beyond the description is part of
+	 * it,</li>
 	 * <li>otherwise the message of the innermost exception in the chain with a non-blank message
 	 * (a wrapper often only repeats the context of the failure). A message equal to the
 	 * {@link Throwable#toString() description} of the exception's cause does not count: it is the
@@ -240,6 +254,10 @@ public class ExceptionUtil {
 			return failure.getErrorKey();
 		}
 		List<Throwable> chain = getCauseChain(ex);
+		ResKey networkReason = networkReason(chain);
+		if (networkReason != null) {
+			return networkReason;
+		}
 		for (int n = chain.size() - 1; n >= 0; n--) {
 			Throwable current = chain.get(n);
 			String message = current.getMessage();
@@ -248,6 +266,50 @@ public class ExceptionUtil {
 			}
 		}
 		return ResKey.text(chain.get(chain.size() - 1).getClass().getSimpleName());
+	}
+
+	/**
+	 * The description of the network failure in the given cause chain.
+	 *
+	 * <p>
+	 * An unknown host is searched first, since the HTTP client of Java reports it as
+	 * {@link ConnectException} caused by an {@link UnresolvedAddressException}. Otherwise the
+	 * outermost exception decides: a timeout while connecting is a {@link HttpTimeoutException}
+	 * caused by a {@link ConnectException}.
+	 * </p>
+	 *
+	 * @return <code>null</code> if no exception of the chain is a known failure of the network.
+	 */
+	private static ResKey networkReason(List<Throwable> chain) {
+		for (Throwable cause : chain) {
+			if (cause instanceof UnknownHostException) {
+				return withDetail(cause, I18NConstants.REASON_UNKNOWN_HOST,
+					I18NConstants.REASON_UNKNOWN_HOST__DETAIL);
+			}
+			if (cause instanceof UnresolvedAddressException) {
+				return I18NConstants.REASON_UNKNOWN_HOST;
+			}
+		}
+		for (Throwable cause : chain) {
+			if (cause instanceof HttpTimeoutException || cause instanceof SocketTimeoutException) {
+				return I18NConstants.REASON_TIMEOUT;
+			}
+			if (cause instanceof ConnectException || cause instanceof NoRouteToHostException) {
+				return withDetail(cause, I18NConstants.REASON_NO_CONNECTION,
+					I18NConstants.REASON_NO_CONNECTION__DETAIL);
+			}
+			if (cause instanceof SSLException) {
+				return withDetail(cause, I18NConstants.REASON_NO_SECURE_CONNECTION,
+					I18NConstants.REASON_NO_SECURE_CONNECTION__DETAIL);
+			}
+		}
+		return null;
+	}
+
+	private static ResKey withDetail(Throwable ex, ResKey plain, ResKey1 detailed) {
+		String message = ex.getMessage();
+		return message == null || message.isBlank() || isCauseDescription(ex, message) ? plain
+			: detailed.fill(message);
 	}
 
 	/**

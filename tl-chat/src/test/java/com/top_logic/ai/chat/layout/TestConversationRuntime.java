@@ -28,6 +28,7 @@ import com.top_logic.ai.core.execution.AgentExecutionStore;
 import com.top_logic.basic.listener.Registration;
 import com.top_logic.basic.sched.SchedulerService;
 import com.top_logic.knowledge.service.HistoryUtils;
+import com.top_logic.ai.core.agent.approval.ApprovalMode;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLObject;
 import com.top_logic.util.model.ModelService;
@@ -209,6 +210,22 @@ public class TestConversationRuntime extends BasicTestCase {
 		assertNull("No turn runs with a value outside the scale.", stored.chatState(owner).effort());
 		assertEquals("", transientRuntime.draft(owner));
 		assertEquals(List.of(), transientRuntime.attachments(owner).entries());
+	}
+
+	/**
+	 * A chat is created with the mode its first send names. The conversation it was before says
+	 * nothing about the mode, so its default does not switch the approval off again.
+	 */
+	public void testTheFirstMessageKeepsTheModeOfTheStoredChat() {
+		TLObject created = ChatHistoryService.createSession("Automatisch", owner, ApprovalMode.AUTO_APPROVE, null);
+		HistoryUtils.updateSessionRevision();
+		ConversationRuntime transientRuntime = ConversationRuntimes.of(ChatHistoryService.newDraft(owner, null));
+		transientRuntime.chatState(owner).setEffort("high");
+
+		ConversationRuntime stored = ConversationRuntimes.of(created);
+		ConversationRuntimes.promote(transientRuntime, stored, owner);
+
+		assertEquals(ApprovalMode.AUTO_APPROVE, stored.chatState(owner).approvalMode());
 	}
 
 	/** A chat UI of a window. */

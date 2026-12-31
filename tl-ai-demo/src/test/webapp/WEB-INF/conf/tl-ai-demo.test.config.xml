@@ -41,6 +41,28 @@
 			/>
 		</config>
 
+		<!-- The description of the test tool below, which SecDemoToolDescriptionTest demands of every tool. -->
+		<config service-class="com.top_logic.basic.util.ResourcesModule">
+			<instance>
+				<bundles>
+					<bundle name="testTlAiDemoMessages"/>
+				</bundles>
+			</instance>
+		</config>
+
+		<!-- A tool that would change another system, for SecDemoMcpEndpointTest. -->
+		<config service-class="com.top_logic.ai.tool.api.registry.ToolRegistryService">
+			<instance>
+				<tool-factories>
+					<factory name="external-system">
+						<implementation class="com.top_logic.ai.tool.api.registry.ReflectiveToolFactory"
+							tool-class="com.top_logic.ai.demo.ExternalSystemTool"
+						/>
+					</factory>
+				</tool-factories>
+			</instance>
+		</config>
+
 		<!--
 			The providers tl-ai-core ships, as the demo runs on them; no test calls a provider. The
 			bundled catalog only: a test must not depend on reaching the internet.

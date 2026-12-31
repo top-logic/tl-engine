@@ -153,11 +153,13 @@ test('button: gedrückt in danger ist gefüllt rot', () => {
   assert.ok(nach >= 0 && regel > nach && regel < vor, 'Reihenfolge in button.css');
 });
 
-test('file: Name mit Ellipse, leer in text-secondary, nicht kursiv', () => {
+test('file: Name mit Ellipse vor der Endung, leer in text-secondary, nicht kursiv', () => {
   const name = decl('file', '.tl-file__name');
-  assert.match(name, /text-overflow:\s*ellipsis/);
-  assert.match(name, /overflow:\s*hidden/);
-  assert.match(name, /white-space:\s*nowrap/);
+  const stamm = decl('file', '.tl-file__stem');
+  assert.match(stamm, /text-overflow:\s*ellipsis/);
+  assert.match(stamm, /overflow:\s*hidden/);
+  assert.match(stamm, /white-space:\s*nowrap/);
+  assert.match(decl('file', '.tl-file__extension'), /flex:\s*none/);
   assert.match(name, /max-inline-size:\s*var\(--tl-size-13\)/);
   assert.match(decl('file', '.tl-file[data-tl-state~="empty"]'), /var\(--tl-text-secondary\)/);
   assert.doesNotMatch(ohneKommentar(readGenerated('file', 'file.css')), /font-style/);

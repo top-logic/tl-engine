@@ -2086,13 +2086,13 @@ public class TestAgentLoop extends TestCase {
 			AtomicInteger calls) {
 		conv.add(new UserMessage("u1", T0, List.of(new TextContent("File it"))));
 
-		ToolSchema toolSpec = new ToolSchema("createGiteaIssue", "Files an issue", "{}");
+		ToolSchema toolSpec = new ToolSchema("fileIssue", "Files an issue", "{}");
 		LLMProvider provider = mockProvider(
-			List.of(new ToolCall("tc1", "createGiteaIssue", "{}")),
+			List.of(new ToolCall("tc1", "fileIssue", "{}")),
 			List.of(new TextContent("Filed.")));
 
 		ToolCatalog registry = new ToolCatalog();
-		registry.register(ToolStubs.builder("createGiteaIssue").description("Files an issue").schema(toolSpec)
+		registry.register(ToolStubs.builder("fileIssue").description("Files an issue").schema(toolSpec)
 			.mode(ToolMode.EXTERNAL).group(ToolGroups.EGRESS).concurrencySafe(false).execute((args, ctx) -> {
 				calls.incrementAndGet();
 				return ToolResult.of("Issue #1 created.");

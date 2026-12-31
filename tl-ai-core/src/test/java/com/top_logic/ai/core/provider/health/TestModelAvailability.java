@@ -67,7 +67,7 @@ public class TestModelAvailability extends TestCase {
 
 	/** Billing and a rejected key are the sticky ones: the model is not called again. */
 	public void testQuotaBlocksTheModel() {
-		for (Kind kind : List.of(Kind.BILLING, Kind.AUTHENTICATION)) {
+		for (Kind kind : List.of(Kind.BILLING, Kind.USAGE_LIMIT, Kind.AUTHENTICATION)) {
 			_health.resetAll();
 			ModelHealthMark mark = _health.reportFailure(MODEL, kind, "no budget", TURN_1);
 
@@ -87,6 +87,20 @@ public class TestModelAvailability extends TestCase {
 		_clock.advance(Duration.ofMinutes(2));
 		assertTrue(_health.claim(MODEL, TURN_2));
 		assertNull(_health.mark(MODEL));
+	}
+
+	/** The mark ends with the limit, if that is earlier than the configured lifetime. */
+	public void testMarkEndsWithTheLimit() {
+		Instant now = _clock.instant();
+		Instant soon = now.plus(Duration.ofMinutes(10));
+		assertEquals(soon, _health.reportFailure(MODEL, Kind.USAGE_LIMIT, "limit", soon, TURN_1).expiresAt());
+
+		_health.resetAll();
+		assertEquals("An administrator may raise the limit earlier.", now.plus(Duration.ofHours(1)), _health
+			.reportFailure(MODEL, Kind.USAGE_LIMIT, "limit", now.plus(Duration.ofDays(20)), TURN_1).expiresAt());
+
+		ModelAvailability sticky = new ModelAvailability(config(0, 30, 300), _clock);
+		assertEquals(soon, sticky.reportFailure(MODEL, Kind.USAGE_LIMIT, "limit", soon, TURN_1).expiresAt());
 	}
 
 	/** A lifetime of zero means "until an administrator says otherwise". */

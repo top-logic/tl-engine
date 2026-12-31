@@ -285,10 +285,10 @@ public class TestInitSkill extends BasicTestCase {
 	}
 
 	/**
-	 * Outside the development environment there is no source to write to: the save is not offered,
-	 * a call to it is answered with the reason, and nobody is asked to approve anything.
+	 * Outside the development environment there is no source to write to: the skill is not offered,
+	 * loading it is answered with the reason, and nobody is asked to approve anything.
 	 */
-	public void testOutsideTheDevelopmentEnvironmentTheSaveIsNotOffered() throws Exception {
+	public void testOutsideTheDevelopmentEnvironmentTheSkillIsNotOffered() throws Exception {
 		Path file = copyServiceFile();
 		String before = read(file);
 		DevelopmentWorkspace.setWebappForTests(null);
@@ -308,10 +308,11 @@ public class TestInitSkill extends BasicTestCase {
 			return new ApprovalResult.Approved(null);
 		});
 
-		assertTrue(offered.get(1).contains("readApplicationContext"));
+		assertFalse(offered.get(1).contains("readApplicationContext"));
 		assertFalse(offered.get(1).contains("saveApplicationContext"));
-		String answer = text(run.results().get(1));
-		assertTrue(answer, answer.contains("only offered in the development environment"));
+		String answer = text(run.results().get(0));
+		assertTrue(answer, answer.contains("Skill 'tl-init' is carried by this agent but withheld at present."));
+		assertTrue(answer, answer.contains("development environment"));
 		assertEquals(List.of(), approvals);
 		assertEquals(before, read(file));
 	}

@@ -152,13 +152,13 @@ public class SkillTool {
 		if (preloadedSkillIds != null) {
 			for (String skillId : preloadedSkillIds) {
 				Skill skill = _skills.get(skillId);
-				if (skill != null) {
+				if (skill != null && skill.offered()) {
 					addSkillTools(skill, true);
 					// The session continues the conversation the previous run loaded this skill in,
 					// so its instructions are still in it. A compaction takes this mark away again.
 					_deliveredContent.add(skillId);
 				} else {
-					Logger.info("Skipping restore of removed skill: " + skillId, SkillTool.class);
+					Logger.info("Skipping restore of a skill that is no longer offered: " + skillId, SkillTool.class);
 				}
 			}
 		}
@@ -201,13 +201,21 @@ public class SkillTool {
 	 *
 	 * <p>
 	 * Already filtered for the run's principal, so it is a subset of what the agent declares: a skill
-	 * every tool of which the principal is denied is not in it. For {@code listTools}, which lists the
+	 * every tool of which the principal is denied is not in it, nor is one whose condition is not met
+	 * at present, unless its tools are already loaded. For {@code listTools}, which lists the
 	 * declared skills and has to mark each one - a declared skill missing from this set is one the model
 	 * must not be told to load.
 	 * </p>
 	 */
 	public Set<String> offeredSkills() {
-		return Set.copyOf(_skills.keySet());
+		Set<String> result = new LinkedHashSet<>(loadedSkills());
+		result.addAll(loadableSkills());
+		return Collections.unmodifiableSet(result);
+	}
+
+	/** The ids of the skills that a {@link #loadSkill(String)} would hand over now. */
+	private List<String> loadableSkills() {
+		return _skills.values().stream().filter(Skill::offered).map(Skill::id).toList();
 	}
 
 	/**
@@ -255,6 +263,10 @@ public class SkillTool {
 				+ "Do not call loadSkill for this skill again.");
 		}
 
+		if (!skill.offered()) {
+			return ToolResult.of(absenceMessage(skillId));
+		}
+
 		Load load = addSkillTools(skill, false);
 		_deliveredContent.add(skill.id());
 
@@ -297,11 +309,11 @@ public class SkillTool {
 	 */
 	private String absenceMessage(String skillId) {
 		String reason = _absenceReason.apply(skillId);
+		List<String> available = loadableSkills();
 		if (reason == null) {
-			return "Skill '" + skillId + "' is not available for this agent. Available: "
-				+ _skills.keySet();
+			return "Skill '" + skillId + "' is not available for this agent. Available: " + available;
 		}
-		return reason + " Available: " + _skills.keySet();
+		return reason + " Available: " + available;
 	}
 
 	/**
@@ -365,11 +377,17 @@ public class SkillTool {
 		return new Load(added, evicted);
 	}
 
-	/** The tools each of the skills hands over, by skill ID in the order of the skills. */
+	/**
+	 * The tools each of the skills hands over, by skill ID in the order of the skills. Without the
+	 * skills that are not offered at present: a model that is given the tools up front could call them
+	 * without loading the skill.
+	 */
 	private Map<String, ToolCatalog> permittedTools() {
 		Map<String, ToolCatalog> result = new LinkedHashMap<>();
 		for (Skill skill : _skills.values()) {
-			result.put(skill.id(), permittedTools(skill, false));
+			if (skill.offered()) {
+				result.put(skill.id(), permittedTools(skill, false));
+			}
 		}
 		return result;
 	}

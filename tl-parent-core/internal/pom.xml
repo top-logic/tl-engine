@@ -35,6 +35,8 @@
 		<tl.javac.doclint>-Xdoclint:reference/private</tl.javac.doclint>
 		<!-- Fail on imports that are not used. -->
 		<tl.unused-imports.skip>false</tl.unused-imports.skip>
+		<!-- Generates a client from the OpenAPI description of a server, see pluginManagement. -->
+		<openapi-generator.version>7.26.0</openapi-generator.version>
 	</properties>
 
 	<dependencies>
@@ -71,5 +73,40 @@
 			<scope>test</scope>
 		</dependency>
 	</dependencies>
+
+	<build>
+		<pluginManagement>
+			<plugins>
+				<plugin>
+					<!--
+						A client over java.net.http and Jackson. A module adds an execution of the goal
+						"generate" with inputSpec, apiPackage, modelPackage and invokerPackage.
+					-->
+					<groupId>org.openapitools</groupId>
+					<artifactId>openapi-generator-maven-plugin</artifactId>
+					<version>${openapi-generator.version}</version>
+					<configuration>
+						<generatorName>java</generatorName>
+						<library>native</library>
+						<output>${project.build.directory}/generated-sources/openapi</output>
+						<generateApiTests>false</generateApiTests>
+						<generateModelTests>false</generateModelTests>
+						<generateApiDocumentation>false</generateApiDocumentation>
+						<generateModelDocumentation>false</generateModelDocumentation>
+						<!-- The Java sources only, no build files of a stand-alone project. -->
+						<supportingFilesToGenerate>ApiClient.java,ApiException.java,ApiResponse.java,Configuration.java,JSON.java,Pair.java,RFC3339DateFormat.java,RFC3339InstantDeserializer.java,RFC3339JavaTimeModule.java,ServerConfiguration.java,ServerVariable.java,AbstractOpenApiSchema.java</supportingFilesToGenerate>
+						<configOptions>
+							<sourceFolder>src/main/java</sourceFolder>
+							<useJakartaEe>true</useJakartaEe>
+							<openApiNullable>false</openApiNullable>
+							<annotationLibrary>none</annotationLibrary>
+							<hideGenerationTimestamp>true</hideGenerationTimestamp>
+							<asyncNative>false</asyncNative>
+						</configOptions>
+					</configuration>
+				</plugin>
+			</plugins>
+		</pluginManagement>
+	</build>
 
 </project>

@@ -17,6 +17,7 @@ import com.top_logic.basic.exception.I18NRuntimeException;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
+import com.top_logic.ai.core.agent.approval.ApprovalRequest;
 import com.top_logic.ai.core.agent.approval.InteractionAnswer;
 import com.top_logic.ai.core.agent.approval.PendingApproval;
 import com.top_logic.ai.core.agent.approval.SignInRequest;
@@ -75,7 +76,8 @@ public final class AccountRuns {
 	 * way it comes. The tool of an approval {@link #APPROVED_FOR_SESSION approved for this chat} is
 	 * the tool of the request, and it is added to the run's chat before the waiting thread is let
 	 * go: ending the request unparks the agent mid-turn, and it may call the next tool before this
-	 * call has returned. An answer to a sign-in request cancels it, whatever it says: a sign-in is
+	 * call has returned. For a tool whose {@link ApprovalRequest#confirmEveryCall() every call the
+	 * user confirms}, that answer approves the one call only. An answer to a sign-in request cancels it, whatever it says: a sign-in is
 	 * completed only by {@link #signIn(Person, String, String)} or by the return from the page of
 	 * the service ({@link #startSignIn(Person, String)}).
 	 * </p>
@@ -125,6 +127,10 @@ public final class AccountRuns {
 			if (response == null || !APPROVAL_RESPONSES.contains(response)) {
 				throw new IllegalArgumentException(
 					"Not a decision on approval " + requestId + ": " + response);
+			}
+			if (approval.request().confirmEveryCall() && APPROVED_FOR_SESSION.equals(response)) {
+				// The answer reaches no further than the question: this one call.
+				return respond(responder, requestId, APPROVED, comment, ownWords, answeredVia);
 			}
 		} else {
 			UserInteractionRequest question = store.pendingRequest(requestId);

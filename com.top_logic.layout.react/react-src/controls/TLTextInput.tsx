@@ -117,6 +117,7 @@ const SuggestionList: React.FC<ListboxPartProps> = props => {
  * The state of the value is the validation of the box (see validationOf), a mandatory field a
  * required box, and the message of an error the tooltip of the input. A read-only field renders
  * no input but the value as text (part `FieldValue`), one line per line of a multi-line text.
+ * With state.markInvisible, that value names every invisible character; the input shows the text as it is.
  * A disabled field renders the input as an inactive one, without the clear button and without the
  * link (see showsValueOnly). A hidden field renders nothing.
  */
@@ -216,7 +217,7 @@ const TLTextInput: React.FC<TLCellProps> = ({ controlId }) => {
   if (showsValueOnly(state)) {
     return (
       <FieldValue id={controlId} className={rootClassName(state) || undefined} text={text} href={href ?? undefined}
-        multiline={multiline} preformatted={preformatted}
+        multiline={multiline} preformatted={preformatted} markInvisible={state.markInvisible === true}
         action={preformatted && text !== ''
           ? <ValueCopyButton text={text} label={t['js.textInput.copy']} copiedLabel={t['js.textInput.copied']}
             failedLabel={t['js.textInput.copyFailed']} />

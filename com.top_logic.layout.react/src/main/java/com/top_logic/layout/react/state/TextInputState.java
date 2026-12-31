@@ -104,6 +104,9 @@ public interface TextInputState extends com.top_logic.layout.react.state.Clearab
 	/** @see #isPreformatted() */
 	String PREFORMATTED__PROP = "preformatted";
 
+	/** @see #isMarkInvisible() */
+	String MARK_INVISIBLE__PROP = "markInvisible";
+
 	/** @see #isOffersSuggestions() */
 	String OFFERS_SUGGESTIONS__PROP = "offersSuggestions";
 
@@ -167,6 +170,17 @@ public interface TextInputState extends com.top_logic.layout.react.state.Clearab
 	 * @see #isPreformatted()
 	 */
 	com.top_logic.layout.react.state.TextInputState setPreformatted(boolean value);
+
+	/**
+	 * Whether the value of a field that is not editable names every invisible character where it
+	 * stands, e.g. one that turns the writing direction. An editable field shows the text as it is.
+	 */
+	boolean isMarkInvisible();
+
+	/**
+	 * @see #isMarkInvisible()
+	 */
+	com.top_logic.layout.react.state.TextInputState setMarkInvisible(boolean value);
 
 	/**
 	 * Whether the field offers suggestions while the user types. Absent: the field offers none.

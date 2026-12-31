@@ -749,6 +749,66 @@ describe('the hint of the upload entry', () => {
   })
 })
 
+/** The button that answered a card goes with the card; the user goes on in the message box. */
+describe('the focus after a card is answered', () => {
+  const approval = {
+    type: 'approval_request' as const, id: 'a1', approvalRequestId: 'a1', toolCallId: 't1', toolName: 'editText',
+    argsJson: '{}', displayReason: '', outcome: 'pending' as const, timestamp: 0,
+  }
+
+  /** Presses the button that refuses the call; the conversation then takes the card away. */
+  async function refuse(before: () => void = () => undefined, onRespond: () => Promise<void> = async () => undefined) {
+    const labels = bundle('en')
+    let props: Record<string, unknown> = {}
+    const dispatch = () => mounted!.root.render(React.createElement(Composer, baseProps({ ...props, pendingApprovals: [] }) as never))
+    props = { onRespond, dispatch }
+    await mount({ ...props, pendingApprovals: [approval] })
+    const button = buttonNamed(mounted!.container, labels.deny)!
+    button.focus()
+    button.click()
+    before()
+  }
+
+  const field = () => mounted!.container.querySelector<HTMLElement>('.token-input')!
+
+  it('is in the message box', async () => {
+    await refuse()
+    await eventually(() => expect(mounted!.container.querySelector('.prompt-card')).toBeNull())
+    await eventually(() => expect(document.activeElement).toBe(field()))
+  })
+
+  it('opens no keyboard on a touch device', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('pointer: coarse') }))
+    try {
+      await refuse()
+      await eventually(() => expect(document.activeElement).toBe(mounted!.container.querySelector('.composer-surface')))
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('stays where the user has moved it meanwhile', async () => {
+    const elsewhere = document.createElement('input')
+    document.body.append(elsewhere)
+    try {
+      await refuse(() => elsewhere.focus())
+      await eventually(() => expect(mounted!.container.querySelector('.prompt-card')).toBeNull())
+      expect(document.activeElement).toBe(elsewhere)
+    } finally {
+      elsewhere.remove()
+    }
+  })
+
+  it('stays at the card when the answer did not arrive', async () => {
+    await refuse(undefined, async () => {
+      throw new Error('offline')
+    })
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(mounted!.container.querySelector('.prompt-card')).not.toBeNull()
+    expect(document.activeElement).not.toBe(field())
+  })
+})
+
 describe('the chips above the composer', () => {
   /* A subagent that waits for the user's answer is said first, before the working chip (#776). */
   it('says how many subagents wait for the user', async () => {

@@ -2175,7 +2175,14 @@ public class DBKnowledgeBase extends AbstractKnowledgeBase
 		}
 	}
 
-	private <Q extends AbstractQuery<?>> Map<MetaObject, Q> preprocessSearch(Q search) {
+	/**
+	 * Transforms the given query to the form SQL can be created from.
+	 * 
+	 * @param search
+	 *        The query to process. It is modified.
+	 * @return The queries to execute, indexed by the concrete type of their results.
+	 */
+	<Q extends AbstractQuery<?>> Map<MetaObject, Q> preprocessSearch(Q search) {
 		int verbosity = Logger.isDebugEnabled(DBKnowledgeBase.class) ? Protocol.DEBUG : Protocol.INFO;
 		BufferingProtocol inner = new BufferingProtocol();
 		inner.setVerbosity(verbosity);

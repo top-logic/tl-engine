@@ -224,6 +224,11 @@ public class ChartElement implements UIElement {
 			inputValues);
 		ViewCommands.registerLifecycle(context, commands, control);
 
+		// Offer the clicks the commands of the handlers accept at the moment.
+		for (ViewCommandModel command : commands) {
+			command.followForElements(control, control::updateActivity);
+		}
+
 		// Re-evaluate on channel changes.
 		for (ViewChannel channel : channels) {
 			ViewChannel.ChannelListener listener = (sender, oldVal, newVal) -> {

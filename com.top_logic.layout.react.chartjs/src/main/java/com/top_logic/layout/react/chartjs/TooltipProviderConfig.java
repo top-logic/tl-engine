@@ -21,7 +21,7 @@ import com.top_logic.layout.view.command.ClickHandlerConfig;
  * <p>
  * The {@link #getName() name} is referenced from TL-Script dataset output via the
  * {@code tooltip} key. When a tooltip is requested, the {@link #getExpr() expression}
- * is evaluated for the metadata object of the data point and returns an HTML string.
+ * is evaluated for the metadata object of the data point and returns the content of the tooltip.
  * </p>
  */
 public interface TooltipProviderConfig extends ConfigPart, WithParameters {
@@ -46,7 +46,14 @@ public interface TooltipProviderConfig extends ConfigPart, WithParameters {
 	String getName();
 
 	/**
-	 * TL-Script expression computing the HTML of the tooltip of a data point.
+	 * TL-Script expression computing the tooltip of a data point.
+	 *
+	 * <p>
+	 * The result is a text, an internationalized text, HTML, or any other value shown by its label;
+	 * an empty text or nothing at all shows no tooltip. Markup in a text is shown as text. HTML is
+	 * the result of an HTML literal <code>{{{ … }}}</code>, which the HTML safety check of the
+	 * application must accept.
+	 * </p>
 	 *
 	 * <p>
 	 * The expression sees the values of the {@link ChartElement.Config#getInputs() inputs} of the
@@ -58,6 +65,14 @@ public interface TooltipProviderConfig extends ConfigPart, WithParameters {
 	 *
 	 * <pre>
 	 * toString($element.size()) + ' transactions'
+	 * </pre>
+	 *
+	 * <p>
+	 * With HTML, where a value inserted into the literal is shown as text:
+	 * </p>
+	 *
+	 * <pre>
+	 * {{{&lt;b&gt;{$element.size()}&lt;/b&gt; transactions}}}
 	 * </pre>
 	 */
 	@Mandatory

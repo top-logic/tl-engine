@@ -61,6 +61,18 @@ public class ChartConfigExtractor {
 	/** Key of a dataset: the name of the provider of its tooltips. */
 	public static final String TOOLTIP = "tooltip";
 
+	/** Key of the configuration: the type of the chart. */
+	private static final String TYPE = "type";
+
+	/** Key of the configuration: the labels and the datasets. */
+	private static final String DATA = "data";
+
+	/** Key of the data: the labels of the data points. */
+	private static final String LABELS = "labels";
+
+	/** The types of charts whose legend lists the data points instead of the datasets. */
+	private static final Set<String> TYPES_WITH_LEGEND_OF_POINTS = Set.of("pie", "doughnut", "polarArea");
+
 	/**
 	 * The values of the entry in the legend that stands for a dataset.
 	 *
@@ -91,6 +103,13 @@ public class ChartConfigExtractor {
 
 	/** Extracted tooltip mapping: tooltipRef[datasetIndex] -> tooltip name. */
 	private final List<String> _tooltipRefs = new ArrayList<>();
+
+	/** Number of data points, by dataset. */
+	private final List<Integer> _pointCounts = new ArrayList<>();
+
+	private boolean _legendOfPoints;
+
+	private int _labelCount;
 
 	/** The cleaned config (no TL objects, no handler/tooltip keys). */
 	private Map<String, Object> _cleanConfig;
@@ -127,13 +146,13 @@ public class ChartConfigExtractor {
 
 		Map<String, Object> config = new HashMap<>((Map<String, Object>) rawConfig);
 
-		Object type = config.get("type");
+		Object type = config.get(TYPE);
 		if (!(type instanceof CharSequence)) {
 			throw new TopLogicException(
 				I18NConstants.ERROR_INVALID_CHART_CONFIG__DETAIL.fill("Missing or invalid 'type' key."));
 		}
 
-		Object data = config.get("data");
+		Object data = config.get(DATA);
 		if (!(data instanceof Map)) {
 			throw new TopLogicException(
 				I18NConstants.ERROR_INVALID_CHART_CONFIG__DETAIL.fill("Missing or invalid 'data' key."));
@@ -150,7 +169,9 @@ public class ChartConfigExtractor {
 			dataMap.put("datasets", cleanDatasets);
 		}
 
-		config.put("data", dataMap);
+		config.put(DATA, dataMap);
+		_legendOfPoints = TYPES_WITH_LEGEND_OF_POINTS.contains(type.toString());
+		_labelCount = size(dataMap.get(LABELS));
 
 		// Validate: no TL objects remaining anywhere in the config.
 		validateNoTLObjects(config, "");
@@ -202,7 +223,15 @@ public class ChartConfigExtractor {
 
 		_arguments.add(extractArguments(dsMap.remove(ARGUMENTS), handlers.values(), tooltipRef));
 
+		_pointCounts.add(size(dsMap.get(DATA)));
+
 		return dsMap;
+	}
+
+	/** The number of entries of a list, or of an object with an entry for each data point. */
+	private static int size(Object entries) {
+		return entries instanceof Collection<?> list ? list.size()
+			: entries instanceof Map<?, ?> map ? map.size() : 0;
 	}
 
 	/**
@@ -286,6 +315,24 @@ public class ChartConfigExtractor {
 	/** The values of the entry in the legend of each dataset. */
 	public List<LegendEntry> getLegendEntries() {
 		return _legendEntries;
+	}
+
+	/** The number of data points of each dataset. */
+	public List<Integer> getPointCounts() {
+		return _pointCounts;
+	}
+
+	/**
+	 * Whether the legend of the chart lists the data points, named by the labels of the chart,
+	 * instead of the datasets.
+	 */
+	public boolean isLegendOfPoints() {
+		return _legendOfPoints;
+	}
+
+	/** The number of labels of the chart. */
+	public int getLabelCount() {
+		return _labelCount;
 	}
 
 	/** Handler references per dataset. */

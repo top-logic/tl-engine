@@ -1,6 +1,7 @@
 // react-src/controls/chart/useChartCallbacks.ts
 import { Chart as ChartJS } from 'chart.js';
 import { BACKGROUND_COMMAND, React, useTLCommand } from 'tl-react-bridge';
+import { createClickCursor, type ClickActivity } from './clickCursor';
 
 interface DatasetInteraction {
   clickable: boolean;
@@ -30,10 +31,14 @@ function defaultLegendClick(type: string): (this: unknown, event: any, legendIte
 }
 
 /**
- * Creates Chart.js callback options based on the interaction descriptor.
+ * Creates Chart.js callback options based on the interaction descriptor, and the plugin showing by the cursor which
+ * elements a click acts on now.
  */
-export function useChartCallbacks(interactions: Interactions | null) {
+export function useChartCallbacks(interactions: Interactions | null, activity?: ClickActivity | null) {
   const sendCommand = useTLCommand();
+
+  const clickCursor = React.useMemo(createClickCursor, []);
+  React.useEffect(() => clickCursor.update(activity), [clickCursor, activity]);
 
   const hasAnyClick = interactions?.datasets.some(d => d.clickable) ?? false;
   const hasAnyLegendClick = interactions?.datasets.some(d => d.legendClickable) ?? false;
@@ -97,13 +102,15 @@ export function useChartCallbacks(interactions: Interactions | null) {
     }
 
     if (hasAnyLegendClick) {
-      callbacks.plugins = { legend: { onClick: onLegendClick } };
+      callbacks.plugins = {
+        legend: { onClick: onLegendClick, onHover: clickCursor.onLegendHover, onLeave: clickCursor.onLegendLeave },
+      };
     }
 
     return { callbacks, hasAnyTooltip, onTooltip, onTooltipHide };
-  }, [hasAnyClick, hasAnyLegendClick, hasAnyTooltip, onClick, onLegendClick, onTooltip, onTooltipHide]);
+  }, [hasAnyClick, hasAnyLegendClick, hasAnyTooltip, onClick, onLegendClick, onTooltip, onTooltipHide, clickCursor]);
 
   // tooltipPos is returned separately so position changes don't
   // trigger re-creation of callbacks (which would re-render the chart).
-  return { ...result, tooltipPos };
+  return { ...result, tooltipPos, cursorPlugin: clickCursor.plugin };
 }

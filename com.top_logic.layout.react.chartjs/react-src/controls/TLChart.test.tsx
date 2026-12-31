@@ -34,7 +34,16 @@ function drawnOptions(options: object = {}): any {
   return [root(options).props.children].flat().find((child: any) => child?.type === Chart).props.options;
 }
 
+/** The plugins the chart library draws the chart with. */
+function plugins(): any[] {
+  return [root().props.children].flat().find((child: any) => child?.type === Chart).props.plugins;
+}
+
 describe('TLChart', () => {
+  it('shows by the cursor what a click acts on, beside the colours of the theme', () => {
+    expect(plugins().map((plugin) => plugin.id)).toEqual([expect.any(String), 'tlClickCursor']);
+  });
+
   it('fills the height its container offers', () => {
     expect(root().props.className).toBe('tl-chart filling');
   });

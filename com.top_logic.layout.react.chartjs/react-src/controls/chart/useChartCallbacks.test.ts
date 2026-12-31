@@ -9,7 +9,7 @@ vi.mock('tl-react-bridge', () => ({
   BACKGROUND_COMMAND: {},
   React: {
     useCallback: (callback: unknown) => callback,
-    useEffect: () => undefined,
+    useEffect: (effect: () => unknown) => void effect(),
     useMemo: (create: () => unknown) => create(),
     useRef: (value: unknown) => ({ current: value }),
     useState: (value: unknown) => [value, () => undefined],
@@ -37,6 +37,19 @@ function clickLegend(chart: object, legendItem: object) {
 
 describe('useChartCallbacks', () => {
   beforeEach(() => sendCommand.mockClear());
+
+  it('shows by the cursor which entries of the legend a click acts on', () => {
+    const interactions = { datasets: [{ clickable: false, legendClickable: true, hasTooltip: false }] };
+    const { legend } = useChartCallbacks(interactions, { points: [[]], legend: [true, false] }).callbacks.plugins;
+    const hovered = { canvas: { style: { cursor: '' } } };
+
+    legend.onHover({}, { datasetIndex: 0 }, { chart: hovered });
+    expect(hovered.canvas.style.cursor).toBe('pointer');
+    legend.onLeave({}, { datasetIndex: 0 }, { chart: hovered });
+    expect(hovered.canvas.style.cursor).toBe('');
+    legend.onHover({}, { datasetIndex: 1 }, { chart: hovered });
+    expect(hovered.canvas.style.cursor).toBe('');
+  });
 
   it.each(['bar', 'line'])('hides the dataset of an entry in the legend of a %s chart', (type) => {
     const clicked = chart(type);

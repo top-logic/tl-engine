@@ -234,6 +234,56 @@ public class TestChartClickCommands extends BasicTestCase {
 		assertEquals("June", _clicked.get());
 	}
 
+	/** The client is told which data points a click acts on: those the rules accept, with their values. */
+	public void testActivePoints() throws Exception {
+		String rule = "<executability><disabled-if expr=\"$month == 'May' or $element == 'c'\"/></executability>";
+		ReactChartJsControl chart = chart("<chart data=\"{'type': 'bar', 'data': {'labels': ['a', 'b', 'c', 'd'], "
+			+ "'datasets': [{'data': [1, 2]}, {'data': [1, 2, 3, 4], 'onClick': 'click', "
+			+ "'metadata': ['a', 'b', 'c'], 'arguments': [{'month': 'April'}, {'month': 'May'}]}]}}\"><handlers>"
+			+ "<handler name='click' parameters='month'>" + action("", rule, "") + "</handler></handlers></chart>");
+		assertActivity(List.of(List.of(), List.of(true, false, false, true)), List.of(false, false), chart);
+	}
+
+	/** The client is told which entries of the legend a click acts on, with the values of the entries. */
+	public void testActiveLegendEntries() throws Exception {
+		String rule = "<executability><disabled-if expr=\"$element == 'm0'\"/></executability>";
+		String handlers = "<handlers><handler name='legend'>" + action("", rule, "") + "</handler></handlers></chart>";
+
+		assertActivity(List.of(List.of(), List.of(), List.of()), List.of(false, false, true),
+			chart("<chart data=\"{'type': 'bar', 'data': {'labels': ['a', 'b'], 'datasets': [{'data': [1, 2]}, "
+				+ "{'data': [1, 2], 'onLegendClick': 'legend', 'legendMetadata': 'm0', 'metadata': ['m1']}, "
+				+ "{'data': [1, 2], 'onLegendClick': 'legend', 'legendMetadata': 'm1', 'metadata': ['m0']}]}}\">"
+				+ handlers));
+		for (String type : List.of("pie", "doughnut", "polarArea")) {
+			assertActivity(List.of(List.of(), List.of()), List.of(false, true),
+				chart("<chart data=\"{'type': '" + type + "', 'data': {'labels': ['a', 'b'], 'datasets': "
+					+ "[{'data': [1, 2]}, {'data': [1, 2], 'onLegendClick': 'legend', 'metadata': ['m0', 'm1']}]}}\">"
+					+ handlers));
+			assertActivity(List.of(List.of()), List.of(), chart("<chart data=\"{'type': '" + type
+				+ "', 'data': {'labels': ['a', 'b'], 'datasets': [{'data': [1, 2]}]}}\">" + handlers));
+		}
+	}
+
+	/** While the chart is displayed, the activity follows the inputs of the command without a new chart. */
+	public void testActivityFollowsRules() throws Exception {
+		ReactChartJsControl chart = chart(chartWith(action("inputs='" + FACTOR + "'",
+			"<executability><disabled-if expr=\"$" + FACTOR + " == 'closed'\"/></executability>", "")));
+		assertActivity(List.of(List.of(true)), List.of(false), chart);
+
+		// The chart is not displayed yet.
+		_factor.set("closed");
+		chart.attach();
+		assertActivity(List.of(List.of(false)), List.of(false), chart);
+
+		_factor.set("open");
+		assertActivity(List.of(List.of(true)), List.of(false), chart);
+		chart.cleanupTree();
+	}
+
+	private static void assertActivity(List<?> points, List<?> legend, ReactChartJsControl chart) {
+		assertEquals(Map.of("points", points, "legend", legend), chart.scriptingScalarState().get("activity"));
+	}
+
 	/** The command continued after discarding unsaved changes sees the same parameters. */
 	public void testUnsavedChangesKeepParameters() throws Exception {
 		Unsaved form = new Unsaved();

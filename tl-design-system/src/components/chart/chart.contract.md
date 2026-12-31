@@ -53,8 +53,8 @@ kein Feld mit Lücken.
 | Teil | Form |
 |---|---|
 | Wurzel | `tl-chart`: relativ gelegt, füllt ihren Behälter (`tl-fill`), Mindesthöhe `--tl-size-12`; Reihen darum (`tl-stack`, `tl-inset`, `tl-item`) geben die Mindesthöhe weiter (`layout.contract.md`, Füllen) |
-| Canvas | absolut über der Wurzel, gibt ihr keine Höhe; `role="img"`, der Name aus dem Resource-Key des Controls (`js.chart.label`, in der Sprache der Person); Chart.js zeichnet darin |
-| Tooltip | `tl-popover` `tl-chart__tooltip` `tl-type-label`: die Fläche des Popovers (`popover.contract.md`), absolut am Datenpunkt, ohne Zeiger. Der Inhalt ist HTML vom Server; er erscheint erst, wenn er zum Datenpunkt unter dem Zeiger gehört |
+| Canvas | absolut über der Wurzel, gibt ihr keine Höhe; `role="img"`, der Name aus dem Resource-Key des Controls (`js.chart.label`, in der Sprache der Person); Chart.js zeichnet darin. Über einem Datenpunkt oder Legendeneintrag, dessen Klick gerade einen Befehl ausführt, trägt es den Handcursor, sonst den normalen |
+| Tooltip | `tl-popover` `tl-chart__tooltip` `tl-type-label`: die Fläche des Popovers (`popover.contract.md`), absolut am Datenpunkt, ohne Zeiger. Der Inhalt ist HTML, das der Server aus einem Text maskiert oder als HTML geprüft hat; er erscheint erst, wenn er zum Datenpunkt unter dem Zeiger gehört |
 | Zurücksetzen | `tl-chart__zoom-reset` oben rechts, darin der Part `Button` (secondary, nur Text); nur bei aktivem Zoom |
 | Leer | eine `tl-status`-Zeile mit `role="status"` und der Meldung, mittig in der Wurzel |
 | Fehler | eine `tl-status`-Zeile mit `role="alert"` und der Meldung, mittig in der Wurzel |

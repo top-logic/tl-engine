@@ -6,6 +6,7 @@ import { Chart } from 'react-chartjs-2';
 import './chart/registerPlugins';
 import { useThemeDefaults } from './chart/useThemeDefaults';
 import { useChartCallbacks } from './chart/useChartCallbacks';
+import type { ClickActivity } from './chart/clickCursor';
 import ChartTooltip from './chart/ChartTooltip';
 
 const I18N_KEYS = {
@@ -21,17 +22,19 @@ const I18N_KEYS = {
  * State from server:
  *  - chartConfig: any        - Clean Chart.js config (type, data, options)
  *  - interactions: any       - Interaction descriptor per dataset
+ *  - activity: any           - Which data points and legend entries run a command when they are clicked now
  *  - zoomEnabled: boolean    - Whether zoom/pan is enabled
  *  - locale: string          - Language tag the numbers are formatted with, unless the options name a `locale`
  *  - error: string | null    - Error message to display instead of chart
  *  - noDataMessage: string | null - Message when no datasets
- *  - tooltipContent: any     - Server-provided tooltip HTML + position info
+ *  - tooltipContent: any     - Tooltip HTML, made safe by the server, + position info
  */
 const TLChart: React.FC<TLCellProps> = ({ controlId, state }) => {
   const chartRef = React.useRef<ChartJS | null>(null);
 
   const chartConfig = state.chartConfig as any;
   const interactions = state.interactions as any;
+  const activity = state.activity as ClickActivity | null | undefined;
   const zoomEnabled = state.zoomEnabled as boolean;
   const locale = state.locale as string | undefined;
   const error = state.error as string | null;
@@ -46,7 +49,7 @@ const TLChart: React.FC<TLCellProps> = ({ controlId, state }) => {
   const themedConfig = useThemeDefaults(chartConfig);
 
   // Build callbacks from interaction descriptor.
-  const { callbacks, hasAnyTooltip, onTooltip, onTooltipHide, tooltipPos } = useChartCallbacks(interactions);
+  const { callbacks, hasAnyTooltip, onTooltip, onTooltipHide, tooltipPos, cursorPlugin } = useChartCallbacks(interactions, activity);
 
   // Merge options: config options + callbacks + zoom.
   // Start from config options only; merge callbacks individually to avoid clobbering plugins.
@@ -136,7 +139,7 @@ const TLChart: React.FC<TLCellProps> = ({ controlId, state }) => {
         type={themedConfig.type}
         data={themedConfig.data}
         options={options}
-        plugins={themedConfig.plugins}
+        plugins={[...themedConfig.plugins, cursorPlugin]}
         role="img"
         aria-label={i18n['js.chart.label']}
       />

@@ -8,6 +8,7 @@ package com.top_logic.layout.react.chartjs;
 import com.top_logic.layout.view.channel.InputValues;
 import com.top_logic.layout.view.channel.ItemFunction;
 import com.top_logic.layout.view.channel.InputFunction;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -19,6 +20,7 @@ import com.top_logic.layout.react.control.ReactCommandHandler;
 import com.top_logic.layout.react.chartjs.ChartConfigExtractor.LegendEntry;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.view.command.ViewCommandModel;
+import com.top_logic.layout.view.table.AbstractColumnDeclaration;
 import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.util.TLContext;
 import com.top_logic.util.Resources;
@@ -51,6 +53,28 @@ public class ReactChartJsControl extends ReactControl {
 	private static final String NO_DATA_MESSAGE = "noDataMessage";
 
 	private static final String TOOLTIP_CONTENT = "tooltipContent";
+
+	/** Entry of {@link #TOOLTIP_CONTENT}: the content as HTML that is safe to insert into the page. */
+	private static final String HTML = "html";
+
+	/**
+	 * State key for the elements whose click runs a command now, see {@link #ACTIVE_POINTS} and
+	 * {@link #ACTIVE_LEGEND_ENTRIES}.
+	 */
+	private static final String ACTIVITY = "activity";
+
+	/**
+	 * Entry of {@link #ACTIVITY}: for each dataset, a list telling for each of its data points
+	 * whether a click on it runs a command; empty for a dataset without a handler.
+	 */
+	private static final String ACTIVE_POINTS = "points";
+
+	/**
+	 * Entry of {@link #ACTIVITY}: a list telling for each entry of the legend whether a click on it
+	 * runs a command. The entries are the datasets, or the data points in the chart types whose
+	 * {@link ChartConfigExtractor#isLegendOfPoints() legend lists the data points}.
+	 */
+	private static final String ACTIVE_LEGEND_ENTRIES = "legend";
 
 	/** Argument of a click and a tooltip request: the index of the dataset. */
 	private static final String DATASET_INDEX = "datasetIndex";
@@ -104,24 +128,33 @@ public class ReactChartJsControl extends ReactControl {
 
 	private static final class ChartDataSnapshot {
 		static final ChartDataSnapshot EMPTY = new ChartDataSnapshot(
-			List.of(), List.of(), List.of(), List.of(), List.of());
+			List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), false, 0);
 
 		final List<List<Object>> _metadata;
 		final List<List<Map<String, Object>>> _arguments;
 		final List<LegendEntry> _legendEntries;
 		final List<Map<String, String>> _handlerRefs;
 		final List<String> _tooltipRefs;
+		final List<Integer> _pointCounts;
+		final boolean _legendOfPoints;
+		final int _labelCount;
 
 		ChartDataSnapshot(List<List<Object>> metadata,
 				List<List<Map<String, Object>>> arguments,
 				List<LegendEntry> legendEntries,
 				List<Map<String, String>> handlerRefs,
-				List<String> tooltipRefs) {
+				List<String> tooltipRefs,
+				List<Integer> pointCounts,
+				boolean legendOfPoints,
+				int labelCount) {
 			_metadata = metadata;
 			_arguments = arguments;
 			_legendEntries = legendEntries;
 			_handlerRefs = handlerRefs;
 			_tooltipRefs = tooltipRefs;
+			_pointCounts = pointCounts;
+			_legendOfPoints = legendOfPoints;
+			_labelCount = labelCount;
 		}
 	}
 
@@ -191,10 +224,14 @@ public class ReactChartJsControl extends ReactControl {
 				extractor.getArguments(),
 				extractor.getLegendEntries(),
 				extractor.getHandlerRefs(),
-				extractor.getTooltipRefs());
+				extractor.getTooltipRefs(),
+				extractor.getPointCounts(),
+				extractor.isLegendOfPoints(),
+				extractor.getLabelCount());
 
 			putState(CHART_CONFIG, extractor.getCleanConfig());
 			putState(INTERACTIONS, extractor.buildInteractions());
+			updateActivity();
 			putState(ERROR, null);
 
 			if (_noDataMessage != null) {
@@ -204,6 +241,62 @@ public class ReactChartJsControl extends ReactControl {
 			putState(ERROR, ex.getMessage());
 			putState(CHART_CONFIG, null);
 		}
+	}
+
+	/**
+	 * Tells the client which elements of the chart run a command when they are clicked: those with a
+	 * handler whose command the rules accept for the values of the element.
+	 *
+	 * <p>
+	 * Called when the chart was evaluated, and whenever the rules of a command may decide differently.
+	 * </p>
+	 */
+	public void updateActivity() {
+		ChartDataSnapshot snapshot = _snapshot;
+
+		List<List<Boolean>> points = new ArrayList<>();
+		for (int dataset = 0; dataset < snapshot._handlerRefs.size(); dataset++) {
+			points.add(activePoints(snapshot, ChartConfigExtractor.ON_CLICK, dataset,
+				snapshot._pointCounts.get(dataset)));
+		}
+
+		List<Boolean> legend;
+		if (snapshot._legendOfPoints) {
+			int dataset = datasetWithLegendHandler(snapshot);
+			legend = dataset < 0 ? List.of()
+				: activePoints(snapshot, ChartConfigExtractor.ON_LEGEND_CLICK, dataset, snapshot._labelCount);
+		} else {
+			legend = new ArrayList<>();
+			for (int dataset = 0; dataset < snapshot._handlerRefs.size(); dataset++) {
+				String handler = snapshot._handlerRefs.get(dataset).get(ChartConfigExtractor.ON_LEGEND_CLICK);
+				LegendEntry entry = snapshot._legendEntries.get(dataset);
+				legend.add(handler != null && isActive(handler, entry.metadata(), entry.arguments()));
+			}
+		}
+
+		putStateIfChanged(ACTIVITY, Map.of(ACTIVE_POINTS, points, ACTIVE_LEGEND_ENTRIES, legend));
+	}
+
+	/**
+	 * For each data point of a dataset, whether the handler the dataset names under the given key
+	 * accepts it, empty without such a handler.
+	 */
+	private List<Boolean> activePoints(ChartDataSnapshot snapshot, String handlerKey, int dataset, int count) {
+		String handler = snapshot._handlerRefs.get(dataset).get(handlerKey);
+		if (handler == null) {
+			return List.of();
+		}
+		List<Boolean> result = new ArrayList<>(count);
+		for (int index = 0; index < count; index++) {
+			result.add(isActive(handler, resolveMetadata(snapshot, dataset, index),
+				resolveArguments(snapshot, dataset, index)));
+		}
+		return result;
+	}
+
+	/** Whether the command of the given handler can run with the given values. */
+	private boolean isActive(String handler, Object metadata, Map<String, Object> arguments) {
+		return _handlers.get(handler).command().executability(metadata, arguments).isExecutable();
 	}
 
 	/**
@@ -283,6 +376,8 @@ public class ReactChartJsControl extends ReactControl {
 	 *
 	 * @param arguments
 	 *        Contains {@link #DATASET_INDEX} and {@link #INDEX}.
+	 *
+	 * @see AbstractColumnDeclaration#tooltipHtml(Object)
 	 */
 	@ReactCommandHandler("tooltip")
 	void handleTooltip(Map<String, Object> arguments) {
@@ -309,15 +404,13 @@ public class ReactChartJsControl extends ReactControl {
 		InputValues values =
 			_inputValues.with(tooltip.parameters(), resolveArguments(snapshot, datasetIndex, index));
 
-		Object html =
+		Object content =
 			ReadDenied.orElseGet(() -> tooltip.expr().apply(values, targetObject), MaskedValues::placeholder);
-		if (html != null) {
-			putState(TOOLTIP_CONTENT, Map.of(
-				"html", html.toString(),
-				DATASET_INDEX, datasetIndex,
-				INDEX, index
-			));
-		}
+		String html = AbstractColumnDeclaration.tooltipHtml(content);
+		putState(TOOLTIP_CONTENT, html == null ? null : Map.of(
+			HTML, html,
+			DATASET_INDEX, datasetIndex,
+			INDEX, index));
 	}
 
 	private static Map<String, Object> resolveArguments(ChartDataSnapshot snapshot, int datasetIndex, int dataIndex) {

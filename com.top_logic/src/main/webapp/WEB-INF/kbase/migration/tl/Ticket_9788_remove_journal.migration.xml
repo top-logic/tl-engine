@@ -7,7 +7,7 @@
 		module="tl"
 	/>
 	<dependencies>
-		<dependency name="Ticket_30973_Generic_type_of_stored_layouts"
+		<dependency name="Ticket_31083_remove_analyze_documents"
 			module="tl"
 		/>
 	</dependencies>

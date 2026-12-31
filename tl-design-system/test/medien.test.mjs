@@ -88,6 +88,15 @@ test('prose: Schrift nur aus den Typo-Klassen', () => {
   assert.match(alle('prose', '.tl-prose blockquote'), /var\(--tl-border-separator\)/);
 });
 
+test('prose: Code in der Zeile erbt das Gewicht des Texts ringsum, der Block nicht', () => {
+  const regeln = [...ohneKommentar(BASE).matchAll(/([^{}]+)\{([^}]*)\}/g)].map((r) => [r[1].split(',').map((s) => s.trim()), r[2]]);
+  // Bei gleicher Spezifität gilt die letzte Regel.
+  const gewicht = (el) => regeln.filter(([sel, body]) => sel.includes(`.tl-prose ${el}`) && /font-weight:/.test(body))
+    .map(([, body]) => /font-weight:\s*([^;]+)/.exec(body)[1]).at(-1);
+  for (const el of ['code', 'kbd', 'samp', 'tt']) assert.equal(gewicht(el), 'inherit', el);
+  assert.equal(gewicht('pre'), 'var(--tl-font-weight-regular)');
+});
+
 test('prose: kbd, samp und tt sehen aus wie code', () => {
   for (const el of ['kbd', 'samp', 'tt']) {
     assert.equal(alle('prose', `.tl-prose ${el}`), alle('prose', '.tl-prose code'), `.tl-prose ${el}`);

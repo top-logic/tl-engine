@@ -52,6 +52,11 @@ test('jede oberste Gruppe von tokens.json hat eine Regel, und die Untergruppen s
         for (const e of v) assert.match(String(e), /^[a-z][a-z0-9]*( [a-z][a-z0-9]*)*$/, `prose.${n}: ${e} ist kein Elementname`);
       }
     },
+    'prose-inherit': () => {
+      assert.deepEqual(schluessel(T['prose-inherit']), ['weight'], 'prose-inherit: genau weight');
+      for (const e of T['prose-inherit'].weight)
+        assert.ok(Object.entries(T.prose).some(([n, v]) => !n.startsWith('_') && v.includes(e)), `prose-inherit.weight: ${e} steht an keiner Typo-Klasse`);
+    },
   };
   const ROLLE = { family: 'font-family', size: 'font-size', weight: 'font-weight',
     lineHeight: 'font-line-height', tracking: 'font-letter-spacing' };

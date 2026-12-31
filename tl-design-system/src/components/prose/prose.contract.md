@@ -25,7 +25,12 @@ Gewicht, keine Zeilenhöhe.
 | `h3`–`h6` | `heading-sm` |
 | `p`, `li`, `td`, `blockquote` | `body` |
 | `th`, auch ein Absatz (`p`) darin | `body-strong` |
-| `code`, `kbd`, `samp`, `tt`, `pre` | `code` |
+| `code`, `kbd`, `samp`, `tt` | `code`, das Gewicht erbt vom Text ringsum |
+| `pre` | `code` |
+
+Code in der Zeile ist fett, wo der Text es ist: in `strong`, `b`, `th`, einer Überschrift oder einem fett
+gestellten `span`. Der Generator setzt dafür nach den Typo-Klassen `font-weight: inherit` (Abschnitt `prose-inherit`
+in `src/tokens.json`). Der Code-Block behält das Gewicht seiner Klasse, Code darin erbt es von ihm.
 
 ## Abstände und Farben
 

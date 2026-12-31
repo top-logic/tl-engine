@@ -400,8 +400,6 @@ public class WebFolderComponent extends FolderComponent implements WebFolderAwar
 	protected TableConfiguration getTableConfiguration(ExecutableState canAddToClipboard, ExecutableState canUpdate,
 			ExecutableState canDelete) {
 		WebFolderColumnDescriptionBuilder builder = new WebFolderColumnDescriptionBuilder(canAddToClipboard, canUpdate, canDelete);
-		Config config = getConfig();
-		builder.setAnalysis(config.analyzeDocuments());
 		TableConfiguration columnDescriptions = builder.createWebFolderColumns();
 		return columnDescriptions;
 	}

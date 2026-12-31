@@ -50,6 +50,12 @@ public class I18NConstants extends I18NConstantsBase {
 	 */
 	public static ResKey1 REMOVED_LIST_ELEMENT__ELEMENT;
 
+	/**
+	 * @en The list cannot show the attribute "{1}" of the row "{0}", since the row is not a model
+	 *     object. Compute the text from the row with "value" instead.
+	 */
+	public static ResKey2 ERROR_ROW_WITHOUT_ATTRIBUTES__ROW_ATTRIBUTE;
+
 	static {
 		initConstants(I18NConstants.class);
 	}

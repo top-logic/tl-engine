@@ -31,6 +31,7 @@ import com.top_logic.basic.config.DefaultInstantiationContext;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
+import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.service.KnowledgeBaseRuntimeException;
 import com.top_logic.knowledge.service.merge.MergeConflictException;
@@ -69,6 +70,8 @@ public class TestingScheduler extends Scheduler {
 	private final CountDownLatch _threadInitialized = new CountDownLatch(1);
 
 	private final AtomicReference<Runnable> _beforeStartTasksHook = new AtomicReference<>();
+
+	private final AtomicReference<Runnable> _afterActiveCheckHook = new AtomicReference<>();
 
 	public TestingScheduler(InstantiationContext context, TestingScheduler.TestingSchedulerConfig config) {
     	super(context, config);
@@ -207,6 +210,26 @@ public class TestingScheduler extends Scheduler {
 		}
 	}
 
+	/**
+	 * Sets code that the dispatch thread runs once, directly after it has checked whether a task is
+	 * active.
+	 */
+	public void setAfterActiveCheckHook(Runnable hook) {
+		_afterActiveCheckHook.set(hook);
+	}
+
+	@Override
+	protected boolean isActive(SchedulerEntry entry) {
+		boolean result = super.isActive(entry);
+		if (Thread.currentThread() == getSchedulerThread()) {
+			Runnable hook = _afterActiveCheckHook.getAndSet(null);
+			if (hook != null) {
+				hook.run();
+			}
+		}
+		return result;
+	}
+
 	@Override
 	protected synchronized void startTask(SchedulerEntry entry) {
 		_startedTasks += 1;
@@ -243,7 +266,8 @@ public class TestingScheduler extends Scheduler {
 	}
 
 	/**
-	 * Stops this scheduler and waits until thread has been stopped.
+	 * Stops this scheduler, waits until thread has been stopped and {@link #removeAllTasks()
+	 * removes all tasks}.
 	 * 
 	 * @param timeout
 	 *        Expected time in milliseconds which are necessary to stop the scheduler thread. If it
@@ -256,6 +280,19 @@ public class TestingScheduler extends Scheduler {
 		if (schedulerThread.isAlive()) {
 			throw new AssertionFailedError("Scheduler '" + getName() + "' does not stop within " + timeout + "ms.");
 		}
+		removeAllTasks();
+	}
+
+	/**
+	 * Removes all tasks from this stopped scheduler, like its shutdown does.
+	 *
+	 * <p>
+	 * The persistent log of a task belongs to the name of the task. A task that stays attached
+	 * would prevent attaching another one with the same name, e.g. in the next test.
+	 * </p>
+	 */
+	public void removeAllTasks() {
+		ThreadContext.inSystemContext(TestingScheduler.class, () -> getKnownTopLevelTasks().forEach(this::removeTask));
 	}
 
 	/**

@@ -30,6 +30,7 @@ import com.top_logic.util.Resources;
 import com.top_logic.util.sched.task.schedule.AlwaysSchedule;
 import com.top_logic.util.sched.task.schedule.DailyPeriodicallySchedule;
 import com.top_logic.util.sched.task.schedule.DailySchedule;
+import com.top_logic.util.sched.task.schedule.DataDrivenSchedule;
 import com.top_logic.util.sched.task.schedule.MonthlySchedule;
 import com.top_logic.util.sched.task.schedule.NeverSchedule;
 import com.top_logic.util.sched.task.schedule.OnStartup;
@@ -73,6 +74,7 @@ public class TestScheduleDisplays extends TestCase {
 
 	public void testNoProperties() {
 		assertFields(NeverSchedule.INSTANCE);
+		assertFields(DataDrivenSchedule.INSTANCE, "class", "strategy");
 		assertFields(schedule(OnStartup.Config.class, OnStartup.class));
 		assertFields(schedule(AlwaysSchedule.Config.class, AlwaysSchedule.class), "class", "strategy");
 	}

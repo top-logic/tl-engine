@@ -18,11 +18,6 @@ import com.top_logic.layout.ResPrefix;
  */
 public class I18NConstants extends I18NConstantsBase {
 
-	/**
-	 * Key to show when button to search for similar documents is not executable
-	 */
-	public static ResKey SIMILAR_DOCUMENT_SEARCH_NOT_POSSIBLE;
-
 	public static ResKey FIELD_DISABLED;
 
 	public static ResKey ZIP_DOWNLOAD_FOLDER_TOOLTIP;

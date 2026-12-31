@@ -102,5 +102,45 @@ public interface CompiledQuery<E> {
 	 */
 	List<E> search(PooledConnection connection, RevisionQueryArguments arguments);
 
+	/**
+	 * The number of results of the compiled query without arguments.
+	 * 
+	 * @see #count(RevisionQueryArguments)
+	 * @see #search()
+	 */
+	default long count() {
+		return count(ExpressionFactory.revisionArgs());
+	}
+
+	/**
+	 * The number of results of the compiled query with the given {@link RevisionQueryArguments}.
+	 * 
+	 * @param arguments
+	 *        the actual arguments of the query.
+	 * 
+	 * @return The size of the list {@link #search(RevisionQueryArguments)} returns.
+	 */
+	default long count(RevisionQueryArguments arguments) {
+		return search(arguments).size();
+	}
+
+	/**
+	 * The number of results of the compiled query.
+	 * 
+	 * <p>
+	 * An implementation should let the database count, without loading the results.
+	 * </p>
+	 * 
+	 * @param connection
+	 *        the connection to the database to use.
+	 * @param arguments
+	 *        the actual arguments of the query.
+	 * 
+	 * @return The size of the list {@link #search(PooledConnection, RevisionQueryArguments)} returns.
+	 */
+	default long count(PooledConnection connection, RevisionQueryArguments arguments) {
+		return search(connection, arguments).size();
+	}
+
 }
 

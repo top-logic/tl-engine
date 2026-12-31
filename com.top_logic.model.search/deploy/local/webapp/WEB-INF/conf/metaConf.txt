@@ -9,3 +9,5 @@ TestTLScriptSecurity-overlay.config.xml
 TestHistoricSecurity-test.config.xml
 TestRevertChangesInitializers-test.config.xml
 TestUnreadableChangeValues-test.config.xml
+TestScriptDueDates-test.config.xml
+TestAccessScope-test.config.xml

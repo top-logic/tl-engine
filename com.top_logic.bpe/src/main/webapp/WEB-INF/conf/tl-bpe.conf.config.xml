@@ -24,16 +24,10 @@
 	
 		<config service-class="com.top_logic.util.sched.Scheduler">
 			<instance>
-				<task class="com.top_logic.bpe.execution.engine.BPETimeoutTask"
-					name="BPETimeoutTask" 
-				>
-					<schedules>
-						<periodically
-							interval="10min" 
-							start-time="00:01"
-							stop-time="23:55" />
-					</schedules>
-				</task>
+				<!-- Starts at the dates of the timers, no schedule required. -->
+				<task class="com.top_logic.bpe.execution.engine.ProcessTimerTask"
+					name="ProcessTimerTask"
+				/>
 			</instance>
 		</config>
 	

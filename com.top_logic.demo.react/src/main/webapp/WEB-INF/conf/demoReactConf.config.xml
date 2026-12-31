@@ -99,6 +99,31 @@
 						<daily time-of-day="03:30"/>
 					</schedules>
 				</task>
+				<!--
+					Reminds of a milestone three days before its due date as long as it is not approved. The task
+					remembers its position, so each milestone is reminded of once. A milestone named "Fail"
+					cannot be reminded of: its failure is noted at the milestone, and the other milestones are
+					processed nevertheless.
+				-->
+				<task class="com.top_logic.model.search.providers.ScriptDueDateTask"
+					name="DemoMilestoneReminderTask"
+					remember-position="true"
+				>
+					<objects><![CDATA[all(`tl.demo.projectManagement:Milestone`)]]></objects>
+					<date><![CDATA[milestone -> {
+	due = $milestone.get(`tl.demo.projectManagement:Milestone#dueDate`);
+	if($due == null || $milestone.get(`tl.demo.projectManagement:Milestone#approved`), null, $due.toSystemCalendar().withDayAdded(-3).toDate())
+}]]></date>
+					<action><![CDATA[milestone -> {
+	name = $milestone.get(`tl.demo.projectManagement:Milestone#name`);
+	if($name == "Fail", throw(#"demo.milestone.error.failsOnPurpose".fill($name)));
+	$milestone.set(`tl.demo.projectManagement:Milestone#remindedAt`, now());
+	$milestone.set(`tl.demo.projectManagement:Milestone#reminderProblem`, null)
+}]]></action>
+					<on-error><![CDATA[milestone -> message -> value ->
+	$milestone.set(`tl.demo.projectManagement:Milestone#reminderProblem`, #"demo.milestone.error.reminderFailed".fill($message))
+]]></on-error>
+				</task>
 			</instance>
 		</config>
 		<!--

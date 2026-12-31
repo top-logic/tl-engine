@@ -5,16 +5,16 @@
  */
 package com.top_logic.bpe.execution.script;
 
-import java.util.Date;
 import java.util.List;
 
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.thread.ThreadContext;
-import com.top_logic.bpe.BPEUtil;
+import com.top_logic.bpe.bpml.model.BoundaryEvent;
 import com.top_logic.bpe.bpml.model.Node;
 import com.top_logic.bpe.bpml.model.SequenceFlow;
 import com.top_logic.bpe.bpml.model.Task;
+import com.top_logic.bpe.execution.engine.ExecutionEngine;
 import com.top_logic.bpe.execution.engine.I18NConstants;
 import com.top_logic.bpe.execution.model.ProcessExecution;
 import com.top_logic.bpe.execution.model.Token;
@@ -29,7 +29,6 @@ import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.config.operations.AbstractSimpleMethodBuilder;
 import com.top_logic.model.search.expr.config.operations.ArgumentDescriptor;
 import com.top_logic.model.util.TLModelUtil;
-import com.top_logic.util.TLContext;
 import com.top_logic.util.error.TopLogicException;
 
 /**
@@ -82,7 +81,7 @@ public class ForceTransition extends GenericMethodWithSecurity {
 	 * 
 	 * <p>
 	 * Completes the current {@link Token} and creates a new {@link Token} at the target
-	 * {@link Task}.
+	 * {@link Task}, and one at each of its {@link BoundaryEvent}s.
 	 * </p>
 	 * 
 	 * @param arguments
@@ -107,19 +106,11 @@ public class ForceTransition extends GenericMethodWithSecurity {
 			throw new TopLogicException(
 				I18NConstants.ERROR_FORCE_TRANSITION_NOT_ALLOWED__EXECUTION.fill(processExecution));
 		}
-		Node targetNode = targetTask;
-
-		// create new Token
-		Token currentToken = processExecution.getActiveTokens().stream().iterator().next();
-		Token nextToken = BPEUtil.createFollowupToken(processExecution, targetNode, currentToken);
-
-		// Complete current Token
-		currentToken.setFinishDate(new Date());
-		currentToken.setFinishBy(TLContext.currentUser());
-		processExecution.removeActiveToken(currentToken);
-
-		// add new Token to activeToken
-		processExecution.addActiveToken(nextToken);
+		// A boundary event only accompanies the token of its task.
+		Token currentToken = processExecution.getActiveTokens().stream()
+			.filter(token -> !(token.getNode() instanceof BoundaryEvent))
+			.findFirst().orElseThrow();
+		ExecutionEngine.move(processExecution, currentToken, targetTask);
 
 		return true;
 	}

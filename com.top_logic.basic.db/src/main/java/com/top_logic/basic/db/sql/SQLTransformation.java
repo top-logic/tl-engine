@@ -26,6 +26,7 @@ public abstract class SQLTransformation<A> implements SQLVisitor<SQLPart, A> {
 		SQLTableReference tableReference = transform(sql.getTableReference(), arg);
 		List<SQLColumnDefinition> columns = transformList(sql.getColumns(), arg);
 		SQLExpression where = transform(sql.getWhere(), arg);
+		List<SQLExpression> groupBy = transformList(sql.getGroupBy(), arg);
 		List<SQLOrder> orderBy = transformList(sql.getOrderBy(), arg);
 		SQLLimit currentLimit = sql.getLimit();
 		SQLLimit limit;
@@ -35,7 +36,7 @@ public abstract class SQLTransformation<A> implements SQLVisitor<SQLPart, A> {
 			limit = transform(currentLimit, arg);
 		}
 
-		return composeSQLSelect(sql, tableReference, columns, where, orderBy, limit, arg);
+		return composeSQLSelect(sql, tableReference, columns, where, groupBy, orderBy, limit, arg);
 	}
 
 	@Override
@@ -283,6 +284,8 @@ public abstract class SQLTransformation<A> implements SQLVisitor<SQLPart, A> {
 	 *        the transformed {@link SQLSelect#getColumns()}.
 	 * @param where
 	 *        the transformed {@link SQLSelect#getWhere()}.
+	 * @param groupBy
+	 *        the transformed {@link SQLSelect#getGroupBy()}.
 	 * @param orderBy
 	 *        the transformed {@link SQLSelect#getOrderBy()}.
 	 * @param limit
@@ -292,7 +295,8 @@ public abstract class SQLTransformation<A> implements SQLVisitor<SQLPart, A> {
 	 * @return The transformation result.
 	 */
 	protected abstract SQLPart composeSQLSelect(SQLSelect sql, SQLTableReference tableReference,
-			List<SQLColumnDefinition> columns, SQLExpression where, List<SQLOrder> orderBy, SQLLimit limit, A arg);
+			List<SQLColumnDefinition> columns, SQLExpression where, List<SQLExpression> groupBy,
+			List<SQLOrder> orderBy, SQLLimit limit, A arg);
 
 	/** @see #composeSQLQuery(SQLQuery, SQLStatement, Object) */
 	protected abstract SQLPart composeSQLInsert(SQLInsert sql, SQLTable table, List<SQLExpression> values, A arg);

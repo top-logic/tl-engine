@@ -27,6 +27,7 @@ import com.top_logic.layout.form.values.edit.AllInAppImplementations;
 import com.top_logic.layout.form.values.edit.annotation.Options;
 import com.top_logic.util.Resources;
 import com.top_logic.util.sched.Scheduler;
+import com.top_logic.util.sched.task.DataDrivenTask;
 import com.top_logic.util.sched.task.Task;
 import com.top_logic.util.sched.task.composite.CompositeTaskImpl.Config;
 import com.top_logic.util.sched.task.impl.StateHandlingTask;
@@ -202,9 +203,12 @@ public class CompositeTaskImpl<C extends Config<?>> extends StateHandlingTask<C>
 			if (getShouldStop()) {
 				return combinedResultType;
 			}
-			if (!Scheduler.getSchedulerInstance().isActive(child)) {
+			if (!scheduler().isActive(child)) {
 				Logger.info("Skipping execution of subtask '" + child.getName() + "' as it is inactive.",
 					CompositeTaskImpl.class);
+				if (child instanceof DataDrivenTask) {
+					((DataDrivenTask) child).skipInactive();
+				}
 				continue;
 			}
 			Maybe<ResultType> childResultType = runChild(child);
@@ -221,7 +225,7 @@ public class CompositeTaskImpl<C extends Config<?>> extends StateHandlingTask<C>
 				break;
 			}
 			if ((child == lastMaintenanceChild) && getConfig().getLeaveMaintenanceModeEarly()) {
-				Scheduler.getSchedulerInstance().waiveMaintenanceMode(this);
+				scheduler().waiveMaintenanceMode(this);
 			}
 		}
 		return combinedResultType;
@@ -402,6 +406,11 @@ public class CompositeTaskImpl<C extends Config<?>> extends StateHandlingTask<C>
 			return false;
 		}
 		return super.getShouldStop();
+	}
+
+	/** The {@link Scheduler} running this task. */
+	private Scheduler scheduler() {
+		return getScheduler().getElse(Scheduler.getSchedulerInstance());
 	}
 
 }

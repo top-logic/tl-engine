@@ -213,7 +213,8 @@ public class TestDataListDeletedObjects extends BasicTestCase {
 	}
 
 	private void openMenu(TLObject row) {
-		_list.rowMenu(Map.of(DataListControl.ARG_ID, row.tHandle().getObjectName().toExternalForm(),
+		_list.executeCommand(DataListControl.CMD_ROW_MENU, Map.of(
+			DataListControl.ARG_ID, row.tHandle().getObjectName().toExternalForm(),
 			DataListControl.ARG_X, 0, DataListControl.ARG_Y, 0));
 	}
 

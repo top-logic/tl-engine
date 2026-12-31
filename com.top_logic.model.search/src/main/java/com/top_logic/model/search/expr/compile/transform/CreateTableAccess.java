@@ -16,13 +16,13 @@ import com.top_logic.dob.ex.UnknownTypeException;
 import com.top_logic.dob.meta.MOClass;
 import com.top_logic.dob.meta.TypeContext;
 import com.top_logic.element.meta.AttributeOperations;
-import com.top_logic.knowledge.search.SetExpression;
 import com.top_logic.model.ModelKind;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.search.expr.All;
 import com.top_logic.model.search.expr.KBQuery;
 import com.top_logic.model.search.expr.SearchExpression;
+import com.top_logic.model.search.expr.TableInstances;
 import com.top_logic.model.search.expr.SearchExpressions;
 import com.top_logic.model.search.expr.interpreter.Rewriter;
 
@@ -49,6 +49,10 @@ public class CreateTableAccess extends Rewriter<Void> {
 	@Override
 	public SearchExpression visitAll(All expr, Void arg) {
 		TLStructuredType type = expr.getInstanceType();
+		if (!type.tValid()) {
+			// The type was deleted since the expression was created. Only an evaluation of the access fails.
+			return expr;
+		}
 		if (type.getModelKind() == ModelKind.CLASS) {
 			TLClass classType = (TLClass) type;
 			Map<String, Set<TLClass>> typesByTableName = AttributeOperations.typesByTableName(classType);
@@ -59,10 +63,10 @@ public class CreateTableAccess extends Rewriter<Void> {
 
 				try {
 					MOClass tableType = (MOClass) _typeContext.getType(tableName);
-					SetExpression tableQuery = AttributeOperations.tableQuery(tableType, types);
+					TableInstances instances = new TableInstances(classType, tableType, types);
 					result = union(result,
-						query(classType, tableQuery, Collections.emptyList(), Collections.emptyList(), null,
-							expr.usesSecurity()));
+						query(instances, instances.query(), Collections.emptyList(), Collections.emptyList(),
+							Collections.emptyList(), null, expr.usesSecurity()));
 				} catch (UnknownTypeException ex) {
 					throw new IllegalArgumentException("Reference to undefined table type '" + tableName + "'.", ex);
 				}

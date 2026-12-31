@@ -479,6 +479,13 @@ public class TreeRowArrangement implements RowArrangement {
 	}
 
 	@Override
+	public void dropDeletedRows() {
+		if (_display != null) {
+			_tree.dropDeletedNodes();
+		}
+	}
+
+	@Override
 	public void attachRebuilt(ModelScope scope) {
 		if (_display != null) {
 			_tree.attachRebuilt(scope);

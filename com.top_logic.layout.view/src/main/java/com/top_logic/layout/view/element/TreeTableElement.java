@@ -510,10 +510,13 @@ public class TreeTableElement extends AbstractTableElement<TreeTableElement.Conf
 		contributeExportCommand(context, control, table::view,
 			() -> ColumnDeclarations.exportRenderers(table.setups()), inputChannels);
 
-		// The rows follow the tree, which follows the model and the input.
+		// The rows follow the tree, which follows the model and the input. They are read first, since a
+		// change of the columns draws the cells of the rows at hand. The columns are checked since the
+		// change of the model may have changed the access rights of the user.
 		Runnable refresh = () -> {
 			table.rejections().retainRows(tree::containedObjects);
 			source.refresh();
+			refreshColumnsAndPresets(table, ChannelInputs.arguments(inputChannels));
 			control.refreshData();
 		};
 		tree.observe(new ObservableTreeModel.Display() {
@@ -524,15 +527,12 @@ public class TreeTableElement extends AbstractTableElement<TreeTableElement.Conf
 
 			@Override
 			public void nodesChanged() {
-				// The model changed, and with it possibly the access rights of the user.
-				refreshColumnsAndPresets(table, ChannelInputs.arguments(inputChannels));
 				refresh.run();
 			}
 
 			@Override
 			public void treeReplaced(DefaultTreeUINodeModel newModel, List<DefaultTreeUINode> opened,
 					boolean rootChanged) {
-				refreshColumnsAndPresets(table, ChannelInputs.arguments(inputChannels));
 				refresh.run();
 			}
 
@@ -547,6 +547,8 @@ public class TreeTableElement extends AbstractTableElement<TreeTableElement.Conf
 				tree.selectabilityChanged();
 			}
 		}, ObservedTypes.resolve(_config.getObservedTypes()), roles.rowIndependent(), roles.columnOnly());
+
+		control.setRowCheck(tree::dropDeletedNodes);
 
 		// Observe the model only while the table is displayed.
 		control.addAttachListener(() -> tree.attach(context.getModelScope()));

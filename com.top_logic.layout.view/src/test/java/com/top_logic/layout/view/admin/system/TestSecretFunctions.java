@@ -33,6 +33,7 @@ import com.top_logic.basic.credential.DirectorySecretStore;
 import com.top_logic.basic.credential.EnvironmentSecretSource;
 import com.top_logic.basic.credential.EnvironmentSecretStore;
 import com.top_logic.basic.credential.NeededFor;
+import com.top_logic.basic.credential.OptionalSecretConfig;
 import com.top_logic.basic.credential.SecretPhase;
 import com.top_logic.basic.credential.SecretReference;
 import com.top_logic.basic.credential.SecretReferences;
@@ -56,6 +57,8 @@ public class TestSecretFunctions extends AbstractTypedConfigurationTestCase {
 
 	private static final String ROOT_TAG = "config";
 
+	private static final String OPTIONAL_TAG = "optional-config";
+
 	private static final String STORES_TAG = "secret-stores";
 
 	/** The implementation class of a {@link #STORES_TAG} configuration. */
@@ -78,6 +81,11 @@ public class TestSecretFunctions extends AbstractTypedConfigurationTestCase {
 		@NeededFor(SecretPhase.STARTUP)
 		PolymorphicConfiguration<? extends SecretSource> getDbPassword();
 
+	}
+
+	/** A {@link Config} whose secrets may be declared {@link OptionalSecretConfig#isOptional() optional}. */
+	public interface OptionalConfig extends Config, OptionalSecretConfig {
+		// Pure sum interface.
 	}
 
 	private Path _dir;
@@ -120,6 +128,27 @@ public class TestSecretFunctions extends AbstractTypedConfigurationTestCase {
 		assertNull(reference.getSecretName());
 
 		assertProblems(I18NConstants.ERROR_SECRET_NOT_NAMED, I18NConstants.ERROR_SECRET_NOT_NAMED, reference);
+	}
+
+	/**
+	 * An absent secret is either missing or optional, one that is set is only available. An optional
+	 * secret can be written like any other.
+	 */
+	public void testOptional() throws Exception {
+		install(directoryStore());
+		assertStatus(false, true, false, named());
+		assertStatus(false, false, true, namedOptional());
+		assertStatus(false, false, false, null);
+		assertProblems(null, I18NConstants.ERROR_SECRET_NOT_IN_WRITABLE_STORE, namedOptional());
+
+		SecretFunctions.store(namedOptional(), "value");
+		assertStatus(true, false, false, namedOptional());
+	}
+
+	private static void assertStatus(boolean available, boolean missing, boolean optional, SecretReference reference) {
+		assertEquals(available, SecretFunctions.available(reference));
+		assertEquals(missing, SecretFunctions.missing(reference));
+		assertEquals(optional, SecretFunctions.optional(reference));
 	}
 
 	public void testOverridden() throws Exception {
@@ -236,8 +265,17 @@ public class TestSecretFunctions extends AbstractTypedConfigurationTestCase {
 		return reference;
 	}
 
+	private SecretReference namedOptional() throws ConfigurationException {
+		return onlyReference("<" + OPTIONAL_TAG + " " + OptionalSecretConfig.OPTIONAL + "='true'><" + Config.API_KEY
+			+ " name='" + SECRET + "'/></" + OPTIONAL_TAG + ">");
+	}
+
 	private SecretReference reference(String apiKey) throws ConfigurationException {
-		Config config = read("<" + ROOT_TAG + ">" + apiKey + "</" + ROOT_TAG + ">");
+		return onlyReference("<" + ROOT_TAG + ">" + apiKey + "</" + ROOT_TAG + ">");
+	}
+
+	private SecretReference onlyReference(String xml) throws ConfigurationException {
+		Config config = read(xml);
 		List<SecretReference> references = SecretReferences.of(null, config);
 		assertEquals(1, references.size());
 		return references.get(0);
@@ -284,6 +322,7 @@ public class TestSecretFunctions extends AbstractTypedConfigurationTestCase {
 	protected Map<String, ConfigurationDescriptor> getDescriptors() {
 		Map<String, ConfigurationDescriptor> result = new HashMap<>();
 		result.put(ROOT_TAG, TypedConfiguration.getConfigurationDescriptor(Config.class));
+		result.put(OPTIONAL_TAG, TypedConfiguration.getConfigurationDescriptor(OptionalConfig.class));
 		result.put(STORES_TAG, TypedConfiguration.getConfigurationDescriptor(SecretStoreService.Config.class));
 		return result;
 	}

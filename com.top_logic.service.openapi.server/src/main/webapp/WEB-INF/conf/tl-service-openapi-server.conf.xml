@@ -3,5 +3,13 @@
 <!-- Main configuration file -->
 <root>
 	<alias>
+		<entry name="%OPENAPI_MAX_STREAMS%"
+			comment="Maximum number of event streams that clients can have open at the same time."
+			value="${env:tl_openapi_max_streams:200}"
+		/>
+		<entry name="%OPENAPI_MAX_STREAMS_PER_ACCOUNT%"
+			comment="Maximum number of event streams that an account can have open at the same time."
+			value="${env:tl_openapi_max_streams_per_account:20}"
+		/>
 	</alias>
 </root>

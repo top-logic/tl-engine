@@ -13,7 +13,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import com.top_logic.base.time.TimeRangeIterator;
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.DateUtil;
 import com.top_logic.basic.config.ConfigurationException;
@@ -35,7 +34,6 @@ import com.top_logic.mig.html.I18NResourceProvider;
 import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.tool.boundsec.AbstractCommandHandler;
 import com.top_logic.tool.boundsec.HandlerResult;
-import com.top_logic.util.TLContext;
 
 /**
  * Search for user sessions. More precisely passes the search parameters as selection to the
@@ -200,11 +198,8 @@ public class SessionSearchComponent extends FormComponent implements Selectable 
 	    SelectField theTimeRange = (SelectField) theContext.getMember(TIME_RANGE_FIELD);
 	    BooleanField checkField = (BooleanField)theContext.getMember(RELATIVE_RANGES_FIELD);
 
-	    Date start = (Date)theStart.getValue();
-	    Date end = (Date)theEnd.getValue();
-	    TimeRangeIterator theIter = TimeRangeIterator.createTimeRange("day", TLContext.getLocale(), start, end);
-	    start = theIter.alignToStart(start);
-	    end = theIter.alignToEnd(end);
+		Date start = DateUtil.adjustToDayBegin((Date) theStart.getValue());
+		Date end = DateUtil.adjustToDayEnd((Date) theEnd.getValue());
 
 	    Map theOptions = new HashMap(4);
 	    theOptions.put(START_DATE_FIELD, start);

@@ -166,7 +166,7 @@ public class TestAiChatRunLimits extends BasicTestCase {
 	}
 
 	private static String aiChat(List<String> tools) {
-		return AIScriptFunctions.chat(List.of("Hello"), null, null, tools, null, null);
+		return AIScriptFunctions.chat(List.of("Hello"), null, null, tools, null, null, null);
 	}
 
 	private static String aiAgentChat() {

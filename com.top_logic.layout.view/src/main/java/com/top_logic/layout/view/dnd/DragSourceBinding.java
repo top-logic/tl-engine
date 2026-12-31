@@ -5,12 +5,16 @@
  */
 package com.top_logic.layout.view.dnd;
 
+import java.util.HashSet;
+import java.util.Set;
 import java.util.function.Predicate;
 
+import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.dnd.DragSourceControl;
 import com.top_logic.layout.view.ViewContext;
-import com.top_logic.layout.view.command.ActionScope;
+import com.top_logic.layout.view.channel.InputRef;
+import com.top_logic.layout.view.command.InputExecutabilityConfig;
 import com.top_logic.layout.view.command.LiveExecutability;
 import com.top_logic.layout.view.command.ViewExecutabilityRule;
 import com.top_logic.layout.view.command.ViewExecutabilityRules;
@@ -19,7 +23,8 @@ import com.top_logic.layout.view.command.ViewExecutabilityRules;
  * Makes the items of a control draggable as a {@link DragConfig} declares.
  *
  * <p>
- * Rules for single items decide per item, with the item as their input; the control-wide
+ * Rules for single items decide per item, with the item as the value they decide over beside the
+ * {@link DragConfig#getInputs() inputs}; they are asked again when an input changes. The control-wide
  * {@link DragConfig#getExecutability() executability} is followed while the control is displayed,
  * and takes the drag away from all items while it refuses.
  * </p>
@@ -67,6 +72,35 @@ public final class DragSourceBinding {
 	}
 
 	/**
+	 * Reports two values of the rules of the given drag that have the same name: two of its
+	 * {@link DragConfig#getInputs() inputs}, or an input and the item, where there are rules for
+	 * single items.
+	 *
+	 * @param context
+	 *        Where the problems are reported.
+	 * @param drag
+	 *        The declared drag, {@code null} for none.
+	 * @param itemExecutability
+	 *        The name of the property of the drag holding the rules for a single item, see
+	 *        {@link #install(ViewContext, ReactControl, Source, DragConfig, String, String)}.
+	 */
+	public static void check(InstantiationContext context, DragConfig drag, String itemExecutability) {
+		if (drag == null) {
+			return;
+		}
+		Set<String> seen = new HashSet<>();
+		if (drag.valueSet(drag.descriptor().getProperty(itemExecutability))) {
+			seen.add(InputExecutabilityConfig.itemArguments(drag, itemExecutability).getTrigger());
+		}
+		for (InputRef input : drag.getInputs()) {
+			if (!seen.add(input.getName())) {
+				context.error("A <drag> gives two of the values its rules decide over the name '" + input.getName()
+					+ "' (at " + drag.location() + ").");
+			}
+		}
+	}
+
+	/**
 	 * Makes the items of the given control draggable.
 	 *
 	 * @param context
@@ -90,12 +124,14 @@ public final class DragSourceBinding {
 	 */
 	public static void install(ViewContext context, ReactControl control, Source source, DragConfig drag,
 			String dragKind, String itemExecutability) {
-		ViewExecutabilityRule itemRule = ViewExecutabilityRules.build(drag, itemExecutability, context);
-		ActionScope itemScope = ViewExecutabilityRules.scope(drag, itemExecutability);
-		Predicate<Object> draggable = itemRule == ViewExecutabilityRule.ALWAYS_EXECUTABLE ? null
-			: item -> itemRule.isExecutableFor(itemScope.arguments(item)).isExecutable();
+		LiveExecutability items = LiveExecutability.createForItems(drag, itemExecutability, context, source::refreshDragSource);
+		Predicate<Object> draggable = items.getRule() == ViewExecutabilityRule.ALWAYS_EXECUTABLE ? null
+			: item -> items.getState(item).isExecutable();
 		source.setDragSource(dragKind == null || dragKind.isEmpty() ? null : dragKind, draggable);
 		if (drag.getExecutability().isEmpty()) {
+			if (draggable != null && !(drag.getInputs().isEmpty() && drag.getObservedTypes().isEmpty())) {
+				items.followWhileDisplayed(context, control, source::refreshDragSource);
+			}
 			return;
 		}
 

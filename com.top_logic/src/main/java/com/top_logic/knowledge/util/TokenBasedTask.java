@@ -153,6 +153,9 @@ public abstract class TokenBasedTask<C extends TokenBasedTask.Config<?>> extends
 		try {
 			lock = this.lockToken();
 		} catch (Exception ex) {
+			if (endIfStopped(ex)) {
+				return;
+			}
 			Logger.error("Unable to lock token '" + getLockOperation() + "'.", ex, TokenBasedTask.class);
 			getLog().taskEnded(ResultType.ERROR, ResultType.ERROR.getMessageI18N(), ex);
 			return;
@@ -198,11 +201,17 @@ public abstract class TokenBasedTask<C extends TokenBasedTask.Config<?>> extends
 			}
 			message = getResultMessageKey(duration);
 		} catch (KnowledgeBaseException ex) {
+			if (endIfStopped(ex)) {
+				return;
+			}
 			Logger.error(Resources.getSystemInstance().getString(I18NConstants.TASK_COMMIT_FAILED), ex,
 				TokenBasedTask.class);
 			getLog().taskEnded(ResultType.ERROR, I18NConstants.TASK_COMMIT_FAILED, ex);
 			return;
 		} catch (Exception ex) {
+			if (endIfStopped(ex)) {
+				return;
+			}
 			Logger.error("run(): Unexpected error during execution", ex, this);
 			getLog().taskEnded(ResultType.ERROR, ResultType.ERROR.getMessageI18N(), ex);
 			return;

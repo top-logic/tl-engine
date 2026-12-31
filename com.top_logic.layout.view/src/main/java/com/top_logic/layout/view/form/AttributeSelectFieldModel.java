@@ -270,7 +270,7 @@ public class AttributeSelectFieldModel extends AttributeFieldModel implements Se
 		}
 		ReadAttributes dependencies = new ReadAttributes();
 		Sink<Pointer> sink = pointer -> dependencies.record(pointer.attribute());
-		OverlayLookup overlays = _formControl == null ? null : _formControl.getValidationModel();
+		OverlayLookup overlays = _formControl == null ? null : _formControl.overlays();
 		List<?> options = _optionSource.compute(getObject(), overlays, sink);
 		_dependencies = dependencies;
 		return options;

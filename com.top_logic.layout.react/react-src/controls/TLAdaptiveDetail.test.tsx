@@ -40,7 +40,9 @@ vi.mock('../bridge/sse-client', async (importOriginal) => ({
 // The bridge first, as the page loads it: the bridge entry reaches it through modules that the SSE client imports
 // as well, and these must see the mocked SSE client.
 import { MOUNT_ATTRIBUTE, findMountPoint, mount, unmount } from '../bridge/tl-react-bridge';
-import { React, keyboardEntryProps, register, registerPart, TLChild, useFocusTrap, useTLState } from 'tl-react-bridge';
+import {
+  FillProvider, React, keyboardEntryProps, register, registerPart, TLChild, useFill, useFillHost, useFocusTrap, useTLState,
+} from 'tl-react-bridge';
 import type { TLCellProps } from 'tl-react-bridge';
 import TLAdaptiveDetail from './TLAdaptiveDetail';
 import TLButton from './TLButton';
@@ -59,6 +61,21 @@ const DETAIL_ID = 'adaptive';
 
 /** The stand-in for the selector and the detail. */
 const Content: React.FC<TLCellProps> = ({ controlId }) => <div id={controlId} className="test-content" />;
+
+/** A list filling the height, whose entries take the focus. */
+const FillingList: React.FC<TLCellProps> = ({ controlId }) => (
+  <div id={controlId} className={useFill(true)}><div className="test-grid" tabIndex={0} {...keyboardEntryProps()} /></div>
+);
+
+/** A container that fills as soon as its child does. */
+const Container: React.FC<TLCellProps> = ({ controlId }) => {
+  const [fillClass, host] = useFillHost();
+  return (
+    <FillProvider host={host}>
+      <div id={controlId} className={`test-container ${fillClass}`}><TLChild control={useTLState().child} /></div>
+    </FillProvider>
+  );
+};
 
 /** A list with a grid taking the focus, a search field and the button of a command. */
 const List: React.FC<TLCellProps> = ({ controlId }) => {
@@ -118,6 +135,8 @@ beforeAll(() => {
   register('TLToolbar', TLToolbar);
   register('TLDrawer', TLDrawer);
   register('AdaptiveTestContent', Content);
+  register('AdaptiveTestFillingList', FillingList);
+  register('AdaptiveTestContainer', Container);
   register('AdaptiveTestList', List);
   register('AdaptiveTestQuestion', Question);
   register('AdaptiveTestForm', Form);
@@ -200,6 +219,37 @@ describe('the content of an adaptive master-detail', () => {
     expect(selectorPane.getAttribute('data-tl-state')).toBeNull();
     expect(selectorPane.scrollTop).toBe(1200);
     expect(document.getElementById('detail')).toBeNull();
+  });
+
+  it('hands the focus to the selector displayed again only once it is uncovered and the containers around the element fill', async () => {
+    const list = { controlId: 'list', module: 'AdaptiveTestFillingList', state: {} };
+    const container = (controlId: string, child: unknown) => ({ controlId, module: 'AdaptiveTestContainer', state: { child } });
+    const page = document.createElement('div');
+    page.setAttribute(MOUNT_ATTRIBUTE, 'outer');
+    document.body.appendChild(page);
+    const element = { controlId: DETAIL_ID, module: 'TLAdaptiveDetail', state: { content: list, replacing: true } };
+    act(() => mount('outer', 'AdaptiveTestContainer', { child: container('inner', element) }, 'w', '/ctx'));
+    const filling = () => document.querySelectorAll('.test-container.tl-fill').length;
+    expect(filling()).toBe(2);
+    act(() => sse.deliver(DETAIL_ID, { content: content('detail'), parked: list, breadcrumb: BREADCRUMB }));
+    expect(filling()).toBe(0);
+
+    // Focusing the selector lays it out: the browser cuts its scroll position off at the height it has then.
+    const seen: string[] = [];
+    const focus = HTMLElement.prototype.focus;
+    vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(function (this: HTMLElement, options?: FocusOptions) {
+      seen.push(`${paneOf('list').getAttribute('data-tl-state') ?? 'uncovered'}, ${filling()} filling`);
+      focus.call(this, options);
+    });
+    try {
+      act(() => sse.deliver(DETAIL_ID, { content: list, parked: null, breadcrumb: null }));
+      await act(settle);
+    } finally {
+      vi.restoreAllMocks();
+      act(() => unmount('outer'));
+      page.remove();
+    }
+    expect(seen).toEqual(['uncovered, 2 filling']);
   });
 });
 

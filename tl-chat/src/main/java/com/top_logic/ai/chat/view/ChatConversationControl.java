@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 import com.top_logic.ai.chat.api.ChatCapabilities;
@@ -41,6 +42,7 @@ import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.LabelProvider;
 import com.top_logic.layout.form.model.utility.MaskedValues;
+import com.top_logic.layout.react.dirty.ChannelVetoException;
 import com.top_logic.layout.react.control.ReactCommandHandler;
 import com.top_logic.layout.react.control.ReactParam;
 import com.top_logic.layout.react.control.button.ButtonDisplayMode;
@@ -48,6 +50,7 @@ import com.top_logic.layout.react.control.button.CommandPlacement;
 import com.top_logic.layout.react.control.layout.ReactToolbarControl;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.ChannelRef;
+import com.top_logic.layout.view.channel.ChannelWrites;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.command.CommandCliqueService;
 import com.top_logic.layout.view.command.CommandScope;
@@ -55,6 +58,7 @@ import com.top_logic.layout.view.command.ToolbarBuilder;
 import com.top_logic.layout.view.command.ViewCommand;
 import com.top_logic.layout.view.command.ViewCommandModel;
 import com.top_logic.layout.view.command.ViewCommands;
+import com.top_logic.layout.view.form.StateHandler;
 import com.top_logic.layout.view.model.RowSourceObserver;
 import com.top_logic.layout.view.model.TracedComputationObserver;
 import com.top_logic.layout.view.security.AccessChecks;
@@ -92,7 +96,7 @@ import com.top_logic.util.TLContext;
  * <p>
  * The four turn settings - {@code agent}, {@code model}, {@code effort}, {@code mcp-servers} - are
  * two-way: the browser reports what the user picked with one
- * {@code publishTurnSettings} command and this control writes it onto the channels, while a write
+ * {@link #CMD_PUBLISH_TURN_SETTINGS} command and this control writes it onto the channels, while a write
  * from outside is pushed into the control state for the composer to follow. A value the acting
  * account may not be given is refused by {@link ChatTurnChannels} and the composer's own value is
  * written back, so the channel never claims a setting the composer is not showing.
@@ -168,6 +172,36 @@ public class ChatConversationControl extends ChatControl {
 	/** State: the MCP servers written to the {@code mcp-servers} channel, for the composer to follow. */
 	public static final String STATE_MCP_SELECTED = "mcpSelected";
 
+	/**
+	 * State: all settings of the next turn the composer has to show, under the names of the arguments
+	 * of {@link #CMD_PUBLISH_TURN_SETTINGS}, with an empty name for a setting that is not made.
+	 *
+	 * <p>
+	 * Written where a channel does not take what the user picked: the composer shows the pick
+	 * already, and goes back to what is in force. The entry {@link #WRITE_SEQ} tells one write from
+	 * the next, since the composer has to go back to the same settings each time.
+	 * </p>
+	 */
+	public static final String STATE_TURN_SETTINGS_WRITE = "turnSettingsWrite";
+
+	/** Entry of a state that the composer follows whenever it is written: the number of the write. */
+	static final String WRITE_SEQ = "seq";
+
+	/** Command: the composer reports the settings of the next turn. */
+	public static final String CMD_PUBLISH_TURN_SETTINGS = "publishTurnSettings";
+
+	/** Argument of {@link #CMD_PUBLISH_TURN_SETTINGS}: the name of the agent, empty for none. */
+	public static final String ARG_AGENT = "agent";
+
+	/** Argument of {@link #CMD_PUBLISH_TURN_SETTINGS}: the name of the model, empty for none. */
+	public static final String ARG_MODEL = "model";
+
+	/** Argument of {@link #CMD_PUBLISH_TURN_SETTINGS}: the effort level, empty for none. */
+	public static final String ARG_EFFORT = "effort";
+
+	/** Argument of {@link #CMD_PUBLISH_TURN_SETTINGS}: the names of the attached MCP servers. */
+	public static final String ARG_MCP_SERVERS = "mcpServers";
+
 	private final ViewChannel _busyChannel;
 
 	/** The {@link ChatConversationElement.Config#getWritable()} function, <code>null</code> for none. */
@@ -236,15 +270,23 @@ public class ChatConversationControl extends ChatControl {
 	 * agent in force and corrected back to what the user is looking at.
 	 *
 	 * <p>
-	 * {@code null} until the browser has said - a control lives from the first render, the store from
-	 * the first mount.
+	 * {@link TurnSettings#NONE} until the browser has said - a control lives from the first render, the
+	 * store from the first mount.
 	 * </p>
 	 */
-	private String _agent;
+	private TurnSettings _shown = TurnSettings.NONE;
 
-	private String _model;
+	/** Numbers the writes of {@link #STATE_TURN_SETTINGS_WRITE}. */
+	private int _settingsWrites;
 
-	private List<String> _mcpServers;
+	/**
+	 * What the next turn runs with, {@code null} for a setting that is not made.
+	 */
+	private record TurnSettings(String agent, String model, String effort, List<String> mcpServers) {
+
+		/** Nothing was reported yet. */
+		static final TurnSettings NONE = new TurnSettings(null, null, null, null);
+	}
 
 	private Mention.Rows _mentionRows;
 
@@ -517,8 +559,28 @@ public class ChatConversationControl extends ChatControl {
 				}
 			}
 		};
+		// The question about a form on such a part comes before the conversation changes.
+		ViewChannel.VetoListener objections = new ViewChannel.VetoListener() {
+			@Override
+			public List<StateHandler> checkVeto(ViewChannel sender, Object oldValue, Object newValue) {
+				return objections(channel -> isPartOfOtherSession(channel.get(), newValue));
+			}
+
+			@Override
+			public List<StateHandler> checkDirty(ViewChannel sender) {
+				return objections(channel -> isPartOfOtherSession(channel.get(), null));
+			}
+
+			private List<StateHandler> objections(Predicate<ViewChannel> emptied) {
+				return channels.stream().filter(emptied).flatMap(channel -> channel.dirtyHandlers().stream()).toList();
+			}
+		};
 		input.addListener(leave);
-		addCleanupAction(() -> input.removeListener(leave));
+		input.addVetoListener(objections);
+		addCleanupAction(() -> {
+			input.removeListener(leave);
+			input.removeVetoListener(objections);
+		});
 	}
 
 	/**
@@ -806,31 +868,84 @@ public class ChatConversationControl extends ChatControl {
 	 * through the intermediate states of one user action.
 	 * </p>
 	 *
+	 * <p>
+	 * They are taken together as well: where one channel refuses its value - for good, or to ask about
+	 * unsaved input first -, the others get their values back, and the composer
+	 * {@link #STATE_TURN_SETTINGS_WRITE goes back} to the settings in force. Once the user has saved or
+	 * discarded the input, all of them are made and the composer shows them again.
+	 * </p>
+	 *
 	 * @param args
 	 *        {@code agent}, {@code model} and {@code effort} are names, empty for none;
 	 *        {@code mcpServers} is the list of attached server names.
 	 */
-	@ReactCommandHandler(value = "publishTurnSettings", params = {
-		@ReactParam(name = "agent", type = "string", description = "Selected agent name, or empty."),
-		@ReactParam(name = "model", type = "string", description = "Selected model name, or empty."),
-		@ReactParam(name = "effort", type = "string", description = "Selected effort level, or empty."),
-		@ReactParam(name = "mcpServers", type = "string[]", description = "Attached MCP server names.")
+	@ReactCommandHandler(value = CMD_PUBLISH_TURN_SETTINGS, params = {
+		@ReactParam(name = ARG_AGENT, type = "string", description = "Selected agent name, or empty."),
+		@ReactParam(name = ARG_MODEL, type = "string", description = "Selected model name, or empty."),
+		@ReactParam(name = ARG_EFFORT, type = "string", description = "Selected effort level, or empty."),
+		@ReactParam(name = ARG_MCP_SERVERS, type = "string[]", description = "Attached MCP server names.")
 	})
 	public void publishTurnSettings(Map<String, Object> args) {
 		if (_applyingFromChannel[0]) {
 			return;
 		}
-		_agent = stringArg(args, "agent");
-		_model = stringArg(args, "model");
-		_mcpServers = listArg(args, "mcpServers");
+		publish(new TurnSettings(stringArg(args, ARG_AGENT), stringArg(args, ARG_MODEL), stringArg(args, ARG_EFFORT),
+			listArg(args, ARG_MCP_SERVERS)));
+	}
 
-		// A value equal to what the channel holds notifies nobody, so the common case - the browser
-		// re-reporting what a channel write just told it - stops here.
-		setChannel(_agentChannel, _agent);
-		setChannel(_modelChannel, _model);
-		// No field for the effort: no role gates it, so there is never a refusal to correct.
-		setChannel(_effortChannel, stringArg(args, "effort"));
-		setChannel(_mcpChannel, _mcpServers);
+	private void publish(TurnSettings settings) {
+		TurnSettings former = _shown;
+		_shown = settings;
+		ChannelWrites writes = new ChannelWrites();
+		try {
+			// A value equal to what the channel holds notifies nobody, so the common case - the browser
+			// re-reporting what a channel write just told it - stops here.
+			writes.set(_agentChannel, settings.agent());
+			writes.set(_modelChannel, settings.model());
+			writes.set(_effortChannel, settings.effort());
+			writes.set(_mcpChannel, settings.mcpServers());
+		} catch (RuntimeException ex) {
+			if (former != TurnSettings.NONE) {
+				_shown = former;
+			}
+			writes.undo(ex);
+			show(inForce());
+			if (ex instanceof ChannelVetoException veto) {
+				throw veto.withContinuation(() -> {
+					publish(settings);
+					show(settings);
+				});
+			}
+			throw ex;
+		}
+	}
+
+	/** What the channels say, and what the composer showed for a setting no channel says anything about. */
+	private TurnSettings inForce() {
+		String agent = nameOn(_agentChannel);
+		String model = nameOn(_modelChannel);
+		String effort = nameOn(_effortChannel);
+		List<String> servers = _mcpChannel == null ? null : ChatTurnChannels.names(_mcpChannel.get());
+		return new TurnSettings(
+			agent != null ? agent : _shown.agent(),
+			model != null ? model : _shown.model(),
+			effort != null ? effort : _shown.effort(),
+			servers != null ? servers : _shown.mcpServers());
+	}
+
+	private static String nameOn(ViewChannel channel) {
+		return channel == null ? null : ChatTurnChannels.name(channel.get());
+	}
+
+	/** Lets the composer show the given settings, whatever it shows. */
+	private void show(TurnSettings settings) {
+		Map<String, Object> write = new LinkedHashMap<>();
+		write.put(WRITE_SEQ, Integer.valueOf(++_settingsWrites));
+		write.put(ARG_AGENT, StringServices.nonNull(settings.agent()));
+		write.put(ARG_MODEL, StringServices.nonNull(settings.model()));
+		write.put(ARG_EFFORT, StringServices.nonNull(settings.effort()));
+		write.put(ARG_MCP_SERVERS, settings.mcpServers() == null ? List.of() : List.copyOf(settings.mcpServers()));
+		putState(STATE_TURN_SETTINGS_WRITE, write);
 	}
 
 	/**
@@ -854,7 +969,7 @@ public class ChatConversationControl extends ChatControl {
 			return;
 		}
 		Map<String, Object> token = new LinkedHashMap<>(fields);
-		token.put("seq", Integer.valueOf(++_referenceWrites));
+		token.put(WRITE_SEQ, Integer.valueOf(++_referenceWrites));
 		applying(() -> putState("referenceWrite", token));
 	}
 
@@ -877,7 +992,7 @@ public class ChatConversationControl extends ChatControl {
 			putState("quoteWrite", null);
 			return;
 		}
-		token.put("seq", Integer.valueOf(++_quoteWrites));
+		token.put(WRITE_SEQ, Integer.valueOf(++_quoteWrites));
 		applying(() -> putState("quoteWrite", token));
 	}
 
@@ -888,7 +1003,7 @@ public class ChatConversationControl extends ChatControl {
 			return;
 		}
 		if (!ChatTurnChannels.allowsAgent(currentPerson(), name)) {
-			refuse(_agentChannel, _agent, name, STATE_AGENT_SELECTED);
+			refuse(_agentChannel, _shown.agent(), name, STATE_AGENT_SELECTED);
 			return;
 		}
 		applying(() -> putState(STATE_AGENT_SELECTED, name));
@@ -901,7 +1016,7 @@ public class ChatConversationControl extends ChatControl {
 			return;
 		}
 		if (!ChatTurnChannels.allowsModel(currentPerson(), currentAgent(), name)) {
-			refuse(_modelChannel, _model, name, STATE_MODEL_SELECTED);
+			refuse(_modelChannel, _shown.model(), name, STATE_MODEL_SELECTED);
 			return;
 		}
 		applying(() -> putState(STATE_MODEL_SELECTED, name));
@@ -923,7 +1038,7 @@ public class ChatConversationControl extends ChatControl {
 			return;
 		}
 		if (!ChatTurnChannels.allowsServers(currentPerson(), currentAgent(), names)) {
-			refuse(_mcpChannel, _mcpServers, names, STATE_MCP_SELECTED);
+			refuse(_mcpChannel, _shown.mcpServers(), names, STATE_MCP_SELECTED);
 			return;
 		}
 		applying(() -> putState(STATE_MCP_SELECTED, List.copyOf(names)));
@@ -964,8 +1079,8 @@ public class ChatConversationControl extends ChatControl {
 
 	/** The agent a model or a server write is judged against: the channel's, else the composer's. */
 	private String currentAgent() {
-		String wired = _agentChannel == null ? null : ChatTurnChannels.name(_agentChannel.get());
-		return wired != null ? wired : _agent;
+		String wired = nameOn(_agentChannel);
+		return wired != null ? wired : _shown.agent();
 	}
 
 	private void applying(Runnable action) {
@@ -974,12 +1089,6 @@ public class ChatConversationControl extends ChatControl {
 			action.run();
 		} finally {
 			_applyingFromChannel[0] = false;
-		}
-	}
-
-	private static void setChannel(ViewChannel channel, Object value) {
-		if (channel != null) {
-			channel.set(value);
 		}
 	}
 

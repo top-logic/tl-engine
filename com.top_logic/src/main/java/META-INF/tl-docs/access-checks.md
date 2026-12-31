@@ -1,5 +1,5 @@
 ---
-description: Read before checking access rights in Java or TL-Script code - the ModelAccessRights API (isAllowed, isAllowedCreate, isAllowedInitial, getAllowedRoles, getAccessibleTypes), the two conditions of creating an object, the objects exempt from checks (transient, not yet committed, deleted), the TL-Script functions canRead, canWrite, canDelete, canCreate, canReadAttribute, canWriteAttribute, canExecute and filterSecurity, and secured script evaluation in own code (QueryExecutor.disableSecurity, GenericMethodWithSecurity, WithSecurityCheck, UpdateSecurityVisitor).
+description: Read before checking access rights in Java or TL-Script code - the ModelAccessRights API (isAllowed, isAllowedCreate, isAllowedInitial, getAllowedRoles, getAccessibleTypes, getAccessScope), the two conditions of creating an object, the objects exempt from checks (transient, not yet committed, deleted), the TL-Script functions canRead, canWrite, canDelete, canCreate, canReadAttribute, canWriteAttribute, canExecute and filterSecurity, secured script evaluation in own code (QueryExecutor.disableSecurity, GenericMethodWithSecurity, WithSecurityCheck, UpdateSecurityVisitor), and when the database alone answers a secured all(...).filter(...), also with size, sort, subList, sum, average, min, max and groupBy.
 order: 23
 ---
 
@@ -27,6 +27,7 @@ endpoints, batch jobs - asks the same definition.
 | `getAllowedRoles(type, operation)` | the roles granted the operation on the type, including those holding it through an implying operation; meaningless for a type `isWithoutSecurity` |
 | `getAllowedRoles(type, attribute, operation)`, `hasGrant(type, attribute, operation)` | the attribute-level grant in effect on objects of the type, see [Attribute rights](doc:access-configuration#attribute-rights-which-types-a-part-applies-to); without one the result is empty and the decision on the object applies |
 | `getAllowedRoles(attribute, operation)`, `hasGrant(attribute, operation)` | the same for the owner of the attribute; `hasGrant` is conservative and is also true when only a specialization of the owner has an attribute-level grant |
+| `getAccessScope(person, type, operation, context)` and `getAccessScope(person, type, attribute, operation, context)` | whether the person may perform the operation on `ALL` or on `NONE` of the stored objects of exactly this type; `DIFFERS` when this is not known without looking at the single objects, see [Queries with equal rights on all hits](#queries-with-equal-rights-on-all-hits) |
 | `getAccessibleTypes(person, operation)` | the types the person holds the operation on, on the security root; a person bypassing security gets all types, a restricted person none. The objects still need their own check. |
 
 An answer of `getAllowedRoles` combined with `AccessManager.getRoles(person, object)` explains a
@@ -153,3 +154,72 @@ this:
 Running code with other rights than those of the current user - a system context, a job keeping
 the person but bypassing the checks, a job for another person - is listed in step 1 of [the access
 check](doc:access-configuration#the-access-check-in-one-sentence).
+
+### Queries with equal rights on all hits
+
+A secured `all(...)` with its filters is answered by the database alone, without checking the single
+hits, when `getAccessScope` answers `ALL` for each concrete type: for `Discover` on the type and for
+`Read` on each attribute a filter reads. A type with the answer `NONE` is not queried. With the
+answer `DIFFERS`, each hit is checked in memory. The result is the same in all cases.
+
+The answer is `ALL` in these cases:
+
+- The security is bypassed (an administrator, the system context), or the type is `without-security`.
+- The user has a role granted the operation through a role rule whose only step is a
+  `<group-with-name>`, or through an inheritance rule or a role parent whose only step is a
+  `<singleton>`.
+- The filter requires a single-valued reference to be equal to a certain object
+  (`$x.get(#project) == $project`, combined with other conditions by `and`), and the access parent
+  (`<target>`), the role parent or the inheritance rule of the type follows exactly this reference.
+  The right on that object decides.
+
+Everything else is `DIFFERS`, in particular a role assigned to single objects, a rule navigating over
+the data of the object, and a type with a singleton that has rights of its own. The hits are also
+checked in memory while the transaction has uncommitted changes, while the security storage is being
+rebuilt, on a branch, and when a part of the filter cannot be evaluated by the database exactly like
+in a script. The latter holds for the comparison of a large text (a CLOB column) with a value, and for
+an attribute whose storage converts the stored value or that a type of the hits overrides by a computed
+one. Other texts are compared exactly by the database, regardless of the collation of the column: upper
+and lower case, accents and trailing blanks make a difference, and an empty text equals `null`.
+
+A kept script (a `QueryExecutor`, e.g. of a view or of a computed attribute) is compiled again after a
+change of the model, so that its queries also find the objects of additional types.
+
+`size()` and `isEmpty()` applied directly to such a query, e.g. ``all(`my.module:MyType`).filter(x -> …).size()``,
+let the database count: no object is loaded. The same holds where only the existence of a hit matters:
+the query is the condition of an `if`, an operand of `!` or `&&`, an operand of `||` in such a
+condition, or is compared with `null` or `[]`. A query held in a variable is evaluated. A type whose specializations are stored in several tables
+is counted per table. When the hits must be checked in memory, and for a `union` that queries the same
+table twice, the result is built and counted, so the number is that of the visible objects in all cases.
+
+A filter function whose result is such a query, ``all(`my.module:A`).filter(a -> all(`my.module:B`).filter(b -> $b.get(…) == $a))``,
+is a condition, too: the inner query is counted for each object the function is applied to.
+
+`firstElement()` and `subList($begin, $end)` with bounds that are not negative, applied directly to a
+sorted query, e.g. ``all(`my.module:MyType`).sort(comparator(x -> $x.get(…))).subList(0, 20)``, load only
+the requested first objects. This holds when the comparator compares a single attribute of the object that
+is a number or a date, also with `desc`, and the user may read this attribute of all hits. Of a type stored in
+several tables, the first objects of each table are loaded and merged. Texts, enumerations and objects are
+ordered by the language of the user and thus sorted in memory, after all hits are loaded. Objects with an
+equal value are in the order of their identifiers (per table) in all these cases, so that pages requested one
+after the other neither overlap nor miss an object. Objects without a value are last, also with `desc` in
+the function of the comparator. Only `desc(comparator(…))`, the reversed order, puts them first.
+
+`sum`, `average`, `min` and `max` of a number attribute of such a query, e.g.
+``all(`my.module:MyType`).get(`my.module:MyType#amount`).sum()`` or ``….map(x -> $x.get(…)).max()``, are
+computed by the database, when the user may read the attribute of all hits. The numbers of several tables are
+combined, the average from the sums and the numbers of values. Where the database could deliver another
+result than the script in memory, all hits are loaded and the script computes it. These are:
+
+- `sum` and `average` of floating point numbers, since the last digits depend on the order of the additions,
+- `sum` and `average` of integers whose sum may exceed 2^53, the limit for an exact floating point number,
+- `min` and `max` of floating point numbers, if one of them is zero or not a number,
+- columns of the types `FLOAT` and `DECIMAL`.
+
+``all(`my.module:MyType`).groupBy(x -> $x.get(…), list -> $list.size())`` lets the database count the hits
+with the same value of an attribute, and loads one object of each group. The attribute is an integer, a
+truth value, a date, a text the database can compare, an enumeration or a single-valued reference to a
+current object. Objects whose target the user must not see are counted in the group `null`, as in memory.
+The groups are in the order of their first objects by identifier, per table. The groups are built in memory
+for every other key, for a function other than `size` for the value of a group, and for texts on Oracle,
+which stores an empty text as `null`.

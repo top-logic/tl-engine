@@ -7,6 +7,7 @@ package com.top_logic.layout.view.security;
 
 import java.util.Collections;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 
@@ -31,8 +32,8 @@ import com.top_logic.layout.view.security.UnitAccess.Display;
  * </p>
  *
  * <p>
- * The container of the unit (tab bar, accordion, sidebar, dashboard) asks for the state when it
- * builds the entry of the unit ({@link #isHidden()}), and {@link #bind(ReactControl, Consumer)
+ * The container of the unit (tab bar, accordion, sidebar, side rail, dashboard) asks for the state
+ * when it builds the entry of the unit ({@link #isHidden()}), and {@link #bind(ReactControl, Consumer)
  * binds} to its own control to follow the state for as long as that control lives: the state is
  * decided anew when an input channel of the condition or of the access check takes a new value,
  * and when an object such an input holds is changed while the container is attached. A unit with
@@ -53,6 +54,8 @@ public final class UnitHiding {
 
 	private final SecuredObject _secured;
 
+	private final Set<Display> _leftOut;
+
 	private final ViewContext _context;
 
 	private boolean _hidden;
@@ -69,15 +72,19 @@ public final class UnitHiding {
 	 *        The access check of the unit, {@code null} for a unit without one.
 	 * @param secured
 	 *        The object of the unit, bound to the channels of the session; {@code null} when the
-	 *        unit is not hidden while its operation is refused on its object.
+	 *        state does not depend on its object.
+	 * @param leftOut
+	 *        The outcomes of the access check on the given object for which the unit is left out.
 	 * @param context
 	 *        The context the unit is displayed in, providing the model scope to observe the objects
 	 *        in.
 	 */
-	UnitHiding(ChannelCondition visible, UnitAccess access, SecuredObject secured, ViewContext context) {
+	UnitHiding(ChannelCondition visible, UnitAccess access, SecuredObject secured, Set<Display> leftOut,
+			ViewContext context) {
 		_visible = visible;
 		_access = access;
 		_secured = secured;
+		_leftOut = leftOut;
 		_context = context;
 		_hidden = decide();
 	}
@@ -173,7 +180,7 @@ public final class UnitHiding {
 		if (!_access.isOffered()) {
 			return true;
 		}
-		return _secured != null && _access.decide(_secured) == Display.DENIED;
+		return _secured != null && _leftOut.contains(_access.decide(_secured));
 	}
 
 }

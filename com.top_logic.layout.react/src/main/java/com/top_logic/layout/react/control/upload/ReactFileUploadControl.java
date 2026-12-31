@@ -101,18 +101,17 @@ public class ReactFileUploadControl extends ReactFormFieldControl implements Upl
 
 			if (filePart == null) {
 				UploadSupport.showFailure(this::putState, I18NConstants.ERROR_NO_FILE_DATA_RECEIVED);
-				putState(STATUS, "idle");
 				return null;
 			}
 
 			BinaryData data = UploadSupport.toBinaryData(filePart);
-			getFieldModel().setValue(data);
-
 			putState(UploadSupport.ERROR, null);
-			putState(STATUS, "idle");
+			getFieldModel().setValue(data);
 		} catch (IOException ex) {
 			Logger.error("Failed to process file upload.", ex, ReactFileUploadControl.class);
 			UploadSupport.showFailure(this::putState, I18NConstants.FILE_UPLOAD_FAILED);
+		} finally {
+			// Also after a refusal: the client waits for the end of the upload.
 			putState(STATUS, "idle");
 		}
 		return null;

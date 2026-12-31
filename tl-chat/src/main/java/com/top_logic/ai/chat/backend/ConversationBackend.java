@@ -85,7 +85,9 @@ public interface ConversationBackend {
 	 * A stop of the user cancels {@code cancel}, on the thread of the stop request; the backend
 	 * listens with {@link CancellationToken#onCancel(Runnable)}, ends its process's work, emits
 	 * {@link AgentEvent.RunCompleted} with {@link com.top_logic.ai.core.agent.StopReason#ABORTED}
-	 * and returns what it answered so far.
+	 * and returns what it answered so far. A backend that ends with an exception instead, or returns
+	 * without the {@link AgentEvent.RunCompleted}, ends the stopped run as cancelled as well, without
+	 * an error; the usage of the run is not known then.
 	 * </p>
 	 *
 	 * @param turn

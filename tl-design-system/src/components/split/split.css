@@ -4,10 +4,11 @@
    Sind alle Flächen eingeklappt (data-tl-state~="all-collapsed"), ist der Split selbst in der Fläche um ihn
    eingeklappt und stellt seine Flächen untereinander, gleich welcher Richtung. Eine eingeklappte Fläche im waagrechten
    Split ist eine schmale Leiste: jedes Panel darin zeigt nur seinen um 90° gedrehten Titel und seinen Knopf zum
-   Wiederherstellen — auch die Panels eines darin eingeklappten Splits, die so Teile einer Leiste werden. Reicht die
-   Breite des waagrechten Splits nicht für die Mindestbreiten seiner Flächen, stehen sie untereinander
-   (data-tl-state~="stacked"); ein Split in einer solchen Fläche stellt seine Flächen ebenfalls untereinander
-   (data-tl-state~="stacked flowing"). */
+   Wiederherstellen — auch die Panels eines darin eingeklappten Splits, die so Teile einer Leiste werden. Reicht der
+   Platz nicht für die Flächen - auf dem Telefon, im zu schmalen waagrechten und im zu niedrigen senkrechten Split -,
+   stehen sie untereinander in einer scrollenden Spalte (data-tl-state~="stacked"); ein Split in einer solchen Fläche
+   stellt seine Flächen ebenfalls untereinander (data-tl-state~="stacked flowing"). Eine eingeklappte Fläche, die keine Leiste ist, ist eine Zeile so hoch wie der
+   Kopf ihres Panels (data-tl-state~="collapsed-row"). */
 
 .tl-split {
   display: flex;
@@ -20,7 +21,7 @@
 .tl-split--vertical { flex-direction: column; }
 .tl-split[data-tl-state~="all-collapsed"] { flex-direction: column; }
 
-/* Zu schmal für die Mindestbreiten der Flächen nebeneinander (TLSplitPanel misst die eigene Breite): die Flächen
+/* Kein Platz für die Flächen (TLSplitPanel kennt die Anzeigeklasse und misst die eigene Breite und Höhe): die Flächen
    stehen untereinander, jede in voller Breite, der Split scrollt senkrecht von Fläche zu Fläche; Griffe gibt es dann
    keine. Seine Flächen sind Fließbereiche (FlowRegion der Bridge): ihr ganzer Inhalt steht in dieser einen scrollenden
    Spalte. Ein Split darin, gleich welcher Richtung und wie tief, stellt seine Flächen ebenfalls untereinander
@@ -28,8 +29,8 @@
    Fläche ist so hoch wie ihr Inhalt. Ein füllender Inhalt (tl-fill) hat keine eigene Höhe: seine Fläche ist genau so
    hoch wie der sichtbare Bereich des scrollenden Splits — in der scrollenden Spalte bezieht sich 100 % auf dessen Höhe,
    in einem Split darin setzt TLSplitPanel die gemessene Höhe an die Fläche. Die Füllklasse sitzt am Wurzelelement des
-   Inhalts, dem direkten Kind der Fläche; ein Deck (tl-deck, ohne eigene Box) trägt sie, solange das Kind, das es
-   zeigt, füllt. */
+   Inhalts, dem direkten Kind der Fläche; ein Deck (tl-deck) und eine Kontextmenü-Region
+   (tl-menu-region), beide ohne eigene Box, tragen sie, solange ihr Kind füllt. */
 .tl-split[data-tl-state~="stacked"] {
   flex-direction: column;
 }
@@ -105,8 +106,8 @@
 
 /* Reine Finger-Geräte (#30940): der Griff zwischen Flächen untereinander ist size-touch-target hoch, die Linie bleibt
    in seiner Mitte. Eine unsichtbare Fläche reichte in den Inhalt der Flächen. Der Griff zwischen Flächen
-   nebeneinander behält seine Breite: TLSplitPanel rechnet mit ihr, wann die Flächen untereinander rücken, und auf
-   einem Telefon stehen alle Flächen untereinander. */
+   nebeneinander behält seine Breite. TLSplitPanel rechnet mit beiden Maßen, wann die Flächen untereinander rücken; auf
+   einem Telefon gibt es keine Griffe. */
 @media (hover: none) and (pointer: coarse) {
   .tl-split--vertical > .tl-split__handle {
     height: var(--tl-size-touch-target);
@@ -142,6 +143,19 @@
   height: 100%;
   padding: var(--tl-space-xs);
   border-bottom: 0;
+}
+
+/* Der Kopf füllt die ganze Leiste, und mit ihm reagiert sie überall auf den Klick, der das Panel öffnet: jeder
+   Behälter zwischen der Fläche und dem minimierten Panel (Stack, Inset, Formular, Anker) gibt ihm seine Höhe weiter. */
+.tl-split__pane[data-tl-state~="collapsed"] :is(.tl-panel[data-tl-state~="minimized"], :has(.tl-panel[data-tl-state~="minimized"])):not(.tl-split__pane, .tl-split__pane[data-tl-state~="collapsed"] .tl-drawer *) {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+/* Eingeklappt ist die Fläche so schmal oder so niedrig wie der Kopf des minimierten Panels: ein Inset um das Panel hält
+   dann keinen Abstand, der den Kopf beschnitte oder neben ihm leer bliebe. */
+.tl-split__pane:is([data-tl-state~="collapsed"], [data-tl-state~="collapsed-row"]) .tl-inset:not(.tl-split__pane:is([data-tl-state~="collapsed"], [data-tl-state~="collapsed-row"]) .tl-drawer *) {
+  padding: 0;
 }
 
 .tl-split__pane[data-tl-state~="collapsed"] .tl-titlebar__title:not(.tl-split__pane[data-tl-state~="collapsed"] .tl-drawer *) {

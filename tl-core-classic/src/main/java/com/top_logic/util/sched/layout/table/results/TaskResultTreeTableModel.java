@@ -86,6 +86,10 @@ public class TaskResultTreeTableModel extends IndexedTreeTableModel<DefaultTreeT
 		}
 		CompositeTaskResultCache cache = new CompositeTaskResultCache(tasks, filterNonNull(filter));
 		for (Task task : tasks) {
+			if (task.getLog() == null) {
+				// Not yet attached to the scheduler.
+				continue;
+			}
 			for (TaskResult taskResult : FilterUtil.filterList(filter, task.getLog().getResults())) {
 				buildNode(cache, getRoot(), taskResult);
 			}

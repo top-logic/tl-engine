@@ -72,9 +72,7 @@
 					size="35"
 					unit="%"
 				>
-					<full-page>
-						<tlscript-editor value-channel="script"/>
-					</full-page>
+					<tlscript-editor value-channel="script"/>
 				</pane>
 				<pane
 					min-size="120"

@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<model xmlns="http://www.top-logic.com/ns/dynamic-types/6.0">
+	<modules>
+		<module name="TestViewTypedNumber">
+			<types>
+				<class name="Position">
+					<annotations>
+						<table name="GenericObject"/>
+					</annotations>
+					<generalizations>
+						<generalization type="tl.model:TLObject"/>
+					</generalizations>
+					<attributes>
+						<property name="name"
+							type="tl.core:String"
+						/>
+						<property name="quantity"
+							type="tl.core:Long"
+						>
+							<annotations>
+								<value-range
+									max="100.0"
+									min="1.0"
+								/>
+							</annotations>
+						</property>
+						<property name="price"
+							type="tl.core:Double"
+						/>
+						<property name="effort"
+							type="tl.core:Duration"
+						/>
+						<property name="due"
+							type="tl.core:Date"
+						/>
+						<property name="done"
+							type="tl.core:Boolean"
+						/>
+						<property name="total"
+							type="tl.core:Double"
+						>
+							<annotations>
+								<storage-algorithm>
+									<query>
+										<expr><![CDATA[position -> $position.get(`TestViewTypedNumber:Position#quantity`) * $position.get(`TestViewTypedNumber:Position#price`)]]></expr>
+									</query>
+								</storage-algorithm>
+							</annotations>
+						</property>
+					</attributes>
+				</class>
+			</types>
+		</module>
+	</modules>
+</model>

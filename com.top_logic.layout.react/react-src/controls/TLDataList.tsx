@@ -104,7 +104,8 @@ interface ListPartsProps {
   onQuery: (query: string) => void;
   groups: RowGroup[];
   emptyText: string;
-  selectedId: string;
+  /** Whether the row is displayed as selected. */
+  isSelected: (row: Row) => boolean;
   /** The entry the keyboard enters the list at; `undefined` in a list without entries, which takes the focus itself. */
   entryId: string | undefined;
   onSelect: (row: Row) => void;
@@ -200,7 +201,7 @@ function ListParts(props: ListPartsProps) {
                     <button
                       type="button"
                       className="tl-list__main"
-                      aria-current={row.id === props.selectedId ? 'true' : undefined}
+                      aria-current={props.isSelected(row) ? 'true' : undefined}
                       aria-disabled={row.locked ? 'true' : undefined}
                       title={firstText(row)}
                       {...keyboardEntryProps(row.id === props.entryId)}
@@ -306,6 +307,7 @@ const TLDataList: React.FC<TLCellProps> = ({ controlId }) => {
   const rows = useMemo(() => (Array.isArray(state.rows) ? state.rows : []), [state.rows]);
   const buttons = useMemo(() => (Array.isArray(state.buttons) ? state.buttons : []), [state.buttons]);
   const selectedId = state.selectedId ?? '';
+  const alsoSelectedIds = state.alsoSelectedIds ?? [];
   const search = state.search === true;
   const title = state.title ?? '';
   const emptyText = state.emptyText || labels['js.dataList.empty'];
@@ -373,7 +375,7 @@ const TLDataList: React.FC<TLCellProps> = ({ controlId }) => {
     onQuery: setQuery,
     groups,
     emptyText,
-    selectedId,
+    isSelected: (row: Row) => row.id === selectedId || alsoSelectedIds.includes(row.id),
     entryId,
     onSelect: (row: Row) => {
       if (row.locked) return;

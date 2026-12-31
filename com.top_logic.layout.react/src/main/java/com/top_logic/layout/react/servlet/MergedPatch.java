@@ -32,7 +32,7 @@ final class MergedPatch {
 
 	/**
 	 * The entries of the patch, by their serialized name, each value serialized. Only taken apart
-	 * when a second patch is merged in, {@code null} before.
+	 * when a second patch follows, {@code null} before.
 	 */
 	private Map<String, String> _entries;
 
@@ -63,19 +63,47 @@ final class MergedPatch {
 	 */
 	boolean merge(String patch) {
 		Map<String, String> later = entries(patch);
-		if (later == null) {
+		if (later == null || !takeApart()) {
 			return false;
-		}
-		if (_entries == null) {
-			Map<String, String> entries = entries(_event.getPatch());
-			if (entries == null) {
-				return false;
-			}
-			_entries = entries;
 		}
 		_entries.putAll(later);
 		_event.setPatch(toObject(_entries));
 		return true;
+	}
+
+	/**
+	 * Takes the entries a later patch replaces out of the waiting event, for a later patch that must
+	 * keep its place in the queue.
+	 *
+	 * <p>
+	 * As with a {@link #merge(String) merge}, a value replaced before it was sent never reaches the
+	 * client: it may be a value the user is not to see.
+	 * </p>
+	 *
+	 * @param patch
+	 *        The JSON object of the later patch of the same control.
+	 * @return Whether nothing is left of the waiting event.
+	 */
+	boolean dropReplaced(String patch) {
+		Map<String, String> later = entries(patch);
+		if (later == null || !takeApart()) {
+			return false;
+		}
+		_entries.keySet().removeAll(later.keySet());
+		_event.setPatch(toObject(_entries));
+		return _entries.isEmpty();
+	}
+
+	/**
+	 * Fills {@link #_entries}.
+	 *
+	 * @return Whether the waiting patch could be taken apart.
+	 */
+	private boolean takeApart() {
+		if (_entries == null) {
+			_entries = entries(_event.getPatch());
+		}
+		return _entries != null;
 	}
 
 	private static String toObject(Map<String, String> entries) {

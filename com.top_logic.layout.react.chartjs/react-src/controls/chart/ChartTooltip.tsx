@@ -3,6 +3,7 @@ import { React } from 'tl-react-bridge';
 import type { TooltipPosition } from './useChartCallbacks';
 
 interface TooltipContent {
+  /** HTML that is safe to insert: a text is escaped, markup has passed the safety check of the server. */
   html: string;
   datasetIndex: number;
   index: number;

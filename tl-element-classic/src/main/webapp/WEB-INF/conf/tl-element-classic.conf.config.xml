@@ -213,10 +213,6 @@
 						clique="tableSelection"
 		            />
 		
-		            <handler id="attributeClassificationApply" class="com.top_logic.element.layout.security.AttributeSecurityEditComponent$AttributeClassificationApplyHandler"
-						clique="apply" group="System"/>
-		            <handler id="attributeClassifierRolesApply" class="com.top_logic.element.layout.security.AttributeClassifierRolesComponent$AttributeClassifirRolesApplyHandler"
-						clique="apply" group="System"/>
 		            <handler id="deleteMandator" class="com.top_logic.element.layout.structured.MandatorAdminComponent$MandatorDeleteCommandhandler"
 						clique="delete"/>
 					<handler id="configureCreateFormDefinitionCommand" class="com.top_logic.element.layout.formeditor.ConfigureCreateFormDefinitionCommand"

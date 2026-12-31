@@ -805,6 +805,18 @@ public final class RowSetEditor implements FormModelListener {
 	}
 
 	/**
+	 * The rows of the form object as they are stored, read anew; empty while the user may not see the
+	 * bound attribute, or there is none.
+	 */
+	List<TLObject> storedRows() {
+		if (_modeTracker == null || _modeTracker.getPart() == null) {
+			return List.of();
+		}
+		TLObject object = _formModel.getCurrentObject();
+		return object == null || !object.tValid() ? List.of() : _binding.readRows(object);
+	}
+
+	/**
 	 * Ends the session this editor owns, discarding all its state; stops displaying a session it
 	 * does not own.
 	 */

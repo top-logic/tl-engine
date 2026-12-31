@@ -99,6 +99,31 @@
 						<daily time-of-day="03:30"/>
 					</schedules>
 				</task>
+				<!--
+					Reminds of a milestone three days before its due date as long as it is not approved. The task
+					remembers its position, so each milestone is reminded of once. A milestone named "Fail"
+					cannot be reminded of: its failure is noted at the milestone, and the other milestones are
+					processed nevertheless.
+				-->
+				<task class="com.top_logic.model.search.providers.ScriptDueDateTask"
+					name="DemoMilestoneReminderTask"
+					remember-position="true"
+				>
+					<objects><![CDATA[all(`tl.demo.projectManagement:Milestone`)]]></objects>
+					<date><![CDATA[milestone -> {
+	due = $milestone.get(`tl.demo.projectManagement:Milestone#dueDate`);
+	if($due == null || $milestone.get(`tl.demo.projectManagement:Milestone#approved`), null, $due.toSystemCalendar().withDayAdded(-3).toDate())
+}]]></date>
+					<action><![CDATA[milestone -> {
+	name = $milestone.get(`tl.demo.projectManagement:Milestone#name`);
+	if($name == "Fail", throw(#"demo.milestone.error.failsOnPurpose".fill($name)));
+	$milestone.set(`tl.demo.projectManagement:Milestone#remindedAt`, now());
+	$milestone.set(`tl.demo.projectManagement:Milestone#reminderProblem`, null)
+}]]></action>
+					<on-error><![CDATA[milestone -> message -> value ->
+	$milestone.set(`tl.demo.projectManagement:Milestone#reminderProblem`, #"demo.milestone.error.reminderFailed".fill($message))
+]]></on-error>
+				</task>
 			</instance>
 		</config>
 		<!--
@@ -2289,8 +2314,19 @@
 		<!--
 			REST endpoints of the demo, served below <context>/api/. The operation /request-info shows
 			how the server sees a request, e.g. whether the forwarding headers of a reverse proxy
-			(Forwarded, X-Forwarded-*) are applied.
+			(Forwarded, X-Forwarded-*) are applied. The operation /events keeps the connection open and
+			reports changes of tickets and due milestones. It needs a personal access token with the
+			permission below, and reports only what the owner of the token may read.
 		-->
+		<config service-class="com.top_logic.element.accesstoken.AccessTokenPermissions">
+			<instance>
+				<permissions>
+					<permission name="demo-events:read"
+						label="demo.events.permission.read"
+					/>
+				</permissions>
+			</instance>
+		</config>
 		<config service-class="com.top_logic.service.openapi.server.OpenApiServer">
 			<instance class="com.top_logic.service.openapi.server.OpenApiServer"
 				base-url="/api"
@@ -2299,7 +2335,80 @@
 					title="TL-Demo-React OpenAPI Server"
 					version="1.0"
 				/>
+				<authentications>
+					<personal-access-token-authentication domain="access-token"
+						scope-prefix="demo-events:"
+					/>
+				</authentications>
 				<paths>
+					<PathItem path="/events">
+						<operations>
+							<operation
+								authentication="access-token"
+								method="GET"
+								summary="Reports changes of tickets and due milestones as they happen."
+							>
+								<description><![CDATA[Sends server-sent events and keeps the connection open. Create a personal access token with the permission "Receive demo events" in the settings of your account and call e.g.:
+
+    curl -N -H "Authorization: Bearer <token>" "http://localhost:8080/tl-demo-react/api/events?status=open"
+
+After an interruption, send the last received `id` in the header `Last-Event-ID` to get all events missed meanwhile. The button "Execute" on this page waits for the end of the response and therefore shows no events.]]></description>
+								<parameters>
+									<query-parameter name="status"
+										description="Only report changes of tickets with this status: open, inProgress or closed."
+										format="STRING"
+									/>
+								</parameters>
+								<implementation class="com.top_logic.service.openapi.server.stream.EventStreamMethodBuilder">
+									<sources>
+										<changes name="ticket"
+											description="A ticket was created, changed or deleted. The data shows the ticket after the change, for a deletion as it was last."
+											types="demo.tickets:Ticket"
+										>
+											<content><![CDATA[ticket -> change -> {
+  ticketStatus = $ticket.get(`demo.tickets:Ticket#status`);
+  statusName = $ticketStatus == null ? null : $ticketStatus.get(`tl.model:TLNamedPart#name`);
+  $status != null && $status != $statusName ? null : {
+    "change": $change.instanceOf(`tl.changelog:Creation`) ? "created" : $change.instanceOf(`tl.changelog:Deletion`) ? "deleted" : "changed",
+    "number": $ticket.get(`demo.tickets:Ticket#number`),
+    "name": $ticket.get(`demo.tickets:Ticket#name`),
+    "status": $statusName
+  }
+}]]></content>
+											<schema><![CDATA[{
+  "type": "object",
+  "properties": {
+    "change": {"enum": ["created", "changed", "deleted"]},
+    "number": {"type": "integer"},
+    "name": {"type": "string"},
+    "status": {"enum": ["open", "inProgress", "closed"]}
+  }
+}]]></schema>
+											<example><![CDATA[{"change": "changed", "number": 17, "name": "Printer out of paper", "status": "open"}]]></example>
+										</changes>
+										<due-dates name="milestone-due"
+											description="The due date of a milestone that is not approved is reached."
+										>
+											<objects><![CDATA[all(`tl.demo.projectManagement:Milestone`)]]></objects>
+											<date><![CDATA[milestone -> $milestone.get(`tl.demo.projectManagement:Milestone#approved`) ? null : $milestone.get(`tl.demo.projectManagement:Milestone#dueDate`)]]></date>
+											<content><![CDATA[milestone -> {
+  "name": $milestone.get(`tl.demo.projectManagement:Milestone#name`),
+  "dueDate": dateFormat("yyyy-MM-dd").format($milestone.get(`tl.demo.projectManagement:Milestone#dueDate`))
+}]]></content>
+											<schema><![CDATA[{
+  "type": "object",
+  "properties": {
+    "name": {"type": "string"},
+    "dueDate": {"type": "string", "format": "date"}
+  }
+}]]></schema>
+											<example><![CDATA[{"name": "Go live", "dueDate": "2030-01-31"}]]></example>
+										</due-dates>
+									</sources>
+								</implementation>
+							</operation>
+						</operations>
+					</PathItem>
 					<PathItem path="/request-info">
 						<operations>
 							<operation

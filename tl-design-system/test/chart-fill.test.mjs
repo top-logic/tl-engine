@@ -31,7 +31,7 @@ const messen = (id) => browser.evaluate(`(() => {
     scroller: rect(region.querySelector('[data-scroller]')), scrollHeight: region.scrollHeight, clientHeight: region.clientHeight };
 })()`);
 
-for (const id of ['fill-nested', 'fill-deep'])
+for (const id of ['fill-nested', 'fill-deep', 'fill-boxless'])
   test(`${id}: das Diagramm behält seine Mindesthöhe und der folgende Block steht darunter`, async () => {
     const m = await messen(id);
     assert.ok(Math.abs(m.chart.height - m.min) < 0.5, `Diagramm ${m.chart.height} px, Mindesthöhe ${m.min} px`);

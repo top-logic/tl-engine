@@ -197,6 +197,14 @@ public class AttributeTableElement implements UIElement {
 
 	/**
 	 * Configuration for the detail dialog opened from a row of an attribute table.
+	 *
+	 * <p>
+	 * While the form of the table is edited, a form in the dialog edits the row as a part of that
+	 * edit: the stored object of the row is locked for the dialog, and the changes are stored when the
+	 * form of the table is saved.
+	 * </p>
+	 *
+	 * @see com.top_logic.layout.view.form.OuterEdit
 	 */
 	@TagName("detail-dialog")
 	public interface DetailDialogConfig extends ConfigurationItem {
@@ -227,13 +235,23 @@ public class AttributeTableElement implements UIElement {
 		String getEditModeChannel();
 
 		/**
-		 * Dialog width in pixels. Zero means use the default width.
+		 * Width of the dialog in pixels, {@code 0} for the {@link WindowElement.Config#getWidth()
+		 * width} of the window in the dialog view.
+		 *
+		 * <p>
+		 * A width the user gives the dialog by dragging its edges takes precedence.
+		 * </p>
 		 */
 		@Name("width")
 		int getWidth();
 
 		/**
-		 * Dialog height in pixels. Zero means use the default height.
+		 * Height of the dialog in pixels, {@code 0} for the {@link WindowElement.Config#getHeight()
+		 * height} of the window in the dialog view: the height of its content, if the window has none.
+		 *
+		 * <p>
+		 * A height the user gives the dialog by dragging its edges takes precedence.
+		 * </p>
 		 */
 		@Name("height")
 		int getHeight();

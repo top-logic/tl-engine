@@ -35,6 +35,17 @@ public interface OperatorVisitor<R,A> {
 	R visitEqCi(Operator operator, A arg);
 
 	/**
+	 * Visits a {@link Operator#EQTEXT} operator.
+	 * 
+	 * @param operator
+	 *        The visited operator.
+	 * @param arg
+	 *        The visit argument.
+	 * @return The visit result.
+	 */
+	R visitEqText(Operator operator, A arg);
+
+	/**
 	 * Visits a {@link Operator#GT} operator.
 	 * 
 	 * @param operator

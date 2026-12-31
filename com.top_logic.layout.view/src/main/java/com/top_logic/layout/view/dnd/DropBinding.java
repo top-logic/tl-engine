@@ -10,6 +10,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -17,6 +18,7 @@ import java.util.function.Supplier;
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.react.ReactContext;
+import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.dnd.AcceptedKinds;
 import com.top_logic.layout.react.control.dnd.DraggedObject;
 import com.top_logic.layout.react.control.dnd.DropEvent;
@@ -30,6 +32,7 @@ import com.top_logic.layout.react.control.dnd.FileDropEvent;
 import com.top_logic.layout.react.control.dnd.FileDropOffer;
 import com.top_logic.layout.react.control.dnd.FileDropRequest;
 import com.top_logic.layout.react.control.upload.UploadSupport;
+import com.top_logic.layout.react.dirty.ChannelVetoException;
 import com.top_logic.layout.view.I18NConstants;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.command.ActionArguments;
@@ -64,8 +67,8 @@ import com.top_logic.util.error.TopLogicException;
  * declared drop is told about its location is fixed by its {@link DropSignature}: the objects the
  * location refers to, which the refusal function and the action chain receive as named arguments
  * besides the dragged objects and their paths (see {@link DropArguments}), and which are written to
- * the drop's channels before its action chain runs. A drop with an {@link Drop#input() input} adds
- * its value to these arguments.
+ * the drop's channels before its action chain runs. A drop with {@link Drop#inputs() inputs} adds
+ * their values to these arguments.
  * </p>
  *
  * <p>
@@ -116,24 +119,23 @@ public class DropBinding implements DropTarget {
 	 * @param names
 	 *        The names of the {@link DropArguments arguments} of the drop, see
 	 *        {@link DropArguments#names(DropOperationConfig, DropSignature)}.
-	 * @param input
-	 *        The current value of the {@link DropOperationConfig#getInput() input} of the drop, asked anew on
-	 *        every use; the refusal function and the action chain see it as the last of the objects
-	 *        the drop refers to, after those of the signature. {@code null} for a drop without
-	 *        input.
+	 * @param inputs
+	 *        The current values of the {@link DropOperationConfig#getInputs() inputs} of the drop, in
+	 *        their order, asked anew on every use; the refusal function and the action chain see them
+	 *        after the objects the drop refers to by its signature.
 	 */
 	public record Drop(AcceptedKinds accepted, DropSignature signature, Map<DropReference, ViewChannel> channels,
 			List<ViewAction> actions, Supplier<ExecutableState> executability, ViewExecutabilityRule targetRule,
-			Function<ActionArguments, Object> refuseIf, List<String> names, Supplier<?> input)
+			Function<ActionArguments, Object> refuseIf, List<String> names, Supplier<? extends List<?>> inputs)
 			implements DropOperation<List<DraggedObject>> {
 
 		/**
-		 * Creates a {@link Drop} without input.
+		 * Creates a {@link Drop} without inputs.
 		 */
 		public Drop(AcceptedKinds accepted, DropSignature signature, Map<DropReference, ViewChannel> channels,
 				List<ViewAction> actions, Supplier<ExecutableState> executability, ViewExecutabilityRule targetRule,
 				Function<ActionArguments, Object> refuseIf, List<String> names) {
-			this(accepted, signature, channels, actions, executability, targetRule, refuseIf, names, null);
+			this(accepted, signature, channels, actions, executability, targetRule, refuseIf, names, List::of);
 		}
 
 		/**
@@ -193,13 +195,13 @@ public class DropBinding implements DropTarget {
 	 *        See {@link DropOperation#refuseIf()}. The file is {@code null} while it is dragged.
 	 * @param names
 	 *        See {@link DropOperation#names()}.
-	 * @param input
-	 *        See {@link DropOperation#input()}.
+	 * @param inputs
+	 *        See {@link DropOperation#inputs()}.
 	 */
 	public record FileDrop(String accept, boolean multiple, DropSignature signature,
 			Map<DropReference, ViewChannel> channels, List<ViewAction> actions,
 			Supplier<ExecutableState> executability, ViewExecutabilityRule targetRule,
-			Function<ActionArguments, Object> refuseIf, List<String> names, Supplier<?> input)
+			Function<ActionArguments, Object> refuseIf, List<String> names, Supplier<? extends List<?>> inputs)
 			implements DropOperation<BinaryData> {
 
 		@Override
@@ -261,6 +263,9 @@ public class DropBinding implements DropTarget {
 
 	private final List<FileDrop> _fileDrops;
 
+	/** The control the drops are made on, {@code null} if it is not known. */
+	private ReactControl _owner;
+
 	/**
 	 * Creates a {@link DropBinding} taking no files.
 	 *
@@ -285,6 +290,16 @@ public class DropBinding implements DropTarget {
 		_context = context;
 		_drops = drops;
 		_fileDrops = fileDrops;
+	}
+
+	@Override
+	public void setOwner(ReactControl owner) {
+		_owner = owner;
+	}
+
+	/** Whether the control the drops are made on is gone. */
+	private boolean isOwnerGone() {
+		return _owner != null && _owner.isDisposed();
 	}
 
 	/**
@@ -364,6 +379,14 @@ public class DropBinding implements DropTarget {
 	 * place it was made at picked: a drop declared before it either has no location of the event's
 	 * mode, or refused that same location. A drop nothing accepts does nothing.
 	 * </p>
+	 *
+	 * <p>
+	 * Where a form with unsaved input depends on a channel of a reference, a
+	 * {@link ChannelVetoException} asks the user before anything of the drop happens. Once the input
+	 * is saved or discarded, the drop is checked again and applied as a whole. A drop refused by then,
+	 * or whose dragged object or target is deleted by then, is answered with the reason; one on a
+	 * control that is gone by then does nothing.
+	 * </p>
 	 */
 	@Override
 	public void onDrop(DropEvent event) {
@@ -384,8 +407,32 @@ public class DropBinding implements DropTarget {
 	public void onDrop(DropEvent event, Runnable onApplied) {
 		Match<Drop> match = match(DropRequest.of(event));
 		if (match.drop() != null) {
+			try {
+				match.drop().publish(match.location());
+			} catch (ChannelVetoException veto) {
+				InvolvedObjects objects = new InvolvedObjects(event.items(), match.location());
+				throw veto.withContinuation(() -> retry(event, objects, onApplied));
+			}
 			apply(match.drop(), event.items(), match.location(), onApplied);
 		}
+	}
+
+	/** Applies a drop the user was asked about, if it is still possible. */
+	private void retry(DropEvent event, InvolvedObjects objects, Runnable onApplied) {
+		if (isOwnerGone()) {
+			return;
+		}
+		ResKey refusal = objects.deletedRefusal();
+		if (refusal == null) {
+			refusal = DropSupport.dragRefusal(event.source(), event.items());
+		}
+		if (refusal == null) {
+			refusal = check(DropRequest.of(event)).reason();
+		}
+		if (refusal != null) {
+			throw DropSupport.refused(refusal);
+		}
+		onDrop(event, onApplied);
 	}
 
 	/**
@@ -426,7 +473,6 @@ public class DropBinding implements DropTarget {
 	}
 
 	private void apply(Drop drop, List<DraggedObject> dragged, DropLocation location, Runnable onApplied) {
-		drop.publish(location);
 		List<ViewAction> actions = drop.actions();
 		if (onApplied != null) {
 			actions = new ArrayList<>(actions);
@@ -506,6 +552,14 @@ public class DropBinding implements DropTarget {
 	 * Several files dropped where only drops for a single file apply are refused with one message.
 	 * </p>
 	 *
+	 * <p>
+	 * Where a form with unsaved input depends on a channel of a reference, the user is asked before
+	 * the file is processed. The files are kept until the answer: once the input is saved or
+	 * discarded, the decision on the file is made anew and the drop goes on; if the user cancels, the
+	 * file and those after it are given up. If the target is deleted or the control gone by then, each
+	 * of them is reported.
+	 * </p>
+	 *
 	 * @see UploadSequence
 	 */
 	@Override
@@ -528,23 +582,35 @@ public class DropBinding implements DropTarget {
 		if (countRefusal != null) {
 			throw new TopLogicException(countRefusal);
 		}
-		UploadSequence.run(_context, event.files(), file -> processing(event, file), onSettled);
+		AtomicReference<InvolvedObjects> asked = new AtomicReference<>();
+		UploadSequence.run(_context, event.files(), file -> processing(event, file, asked),
+			() -> isOwnerGone() ? com.top_logic.layout.view.command.I18NConstants.ERROR_UPLOAD_NOT_DISPLAYED
+				: asked.get().deletedRefusal(),
+			onSettled);
 	}
 
 	/**
 	 * How the given file is processed.
 	 *
+	 * @param asked
+	 *        Receives the objects of the drop, if the user has to be asked before it is made.
 	 * @throws TopLogicException
 	 *         If no declared drop accepts the file.
 	 */
-	private UploadSequence.Processing processing(FileDropEvent event, BinaryData file) {
+	private UploadSequence.Processing processing(FileDropEvent event, BinaryData file,
+			AtomicReference<InvolvedObjects> asked) {
 		Match<FileDrop> match = match(event, file);
 		FileDrop drop = match.drop();
 		if (drop == null) {
 			throw new TopLogicException(match.refusal() != null ? match.refusal()
 				: com.top_logic.layout.react.I18NConstants.ERROR_FILE_DROP_NOT_ACCEPTED);
 		}
-		drop.publish(match.location());
+		try {
+			drop.publish(match.location());
+		} catch (ChannelVetoException veto) {
+			asked.set(new InvolvedObjects(List.of(), match.location()));
+			throw veto;
+		}
 		return new UploadSequence.Processing(drop.actions(), drop.arguments(file, match.location()), null);
 	}
 

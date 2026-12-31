@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Further products of the flow diagram demo: one with a small construction plan, and one without
+	build steps.
+-->
+<objects>
+	<object id="trailer"
+		type="test.flowchart:Product"
+	>
+		<attribute name="name"
+			value="Anhänger"
+		/>
+		<attribute name="buildInstructions">
+			<object id="axle"
+				type="test.flowchart:FlowNode"
+			>
+				<attribute name="name"
+					value="Achse"
+				/>
+			</object>
+			<object id="drawbar"
+				type="test.flowchart:FlowNode"
+			>
+				<attribute name="name"
+					value="Deichsel"
+				/>
+			</object>
+			<object id="chassis"
+				type="test.flowchart:FlowNode"
+			>
+				<attribute name="name"
+					value="Fahrgestell"
+				/>
+				<attribute name="inputs">
+					<ref id="axle"/>
+					<ref id="drawbar"/>
+				</attribute>
+				<attribute name="locations">
+					<object id="wheels"
+						type="test.flowchart:Location"
+					>
+						<attribute name="part">
+							<ref id="wheel"/>
+						</attribute>
+						<attribute name="count"
+							value="2"
+						/>
+					</object>
+				</attribute>
+			</object>
+		</attribute>
+		<attribute name="parts">
+			<object id="wheel"
+				type="test.flowchart:Part"
+			>
+				<attribute name="name"
+					value="Rad"
+				/>
+				<attribute name="color"
+					value="#FFD54F"
+				/>
+			</object>
+		</attribute>
+	</object>
+	<object id="garage"
+		type="test.flowchart:Product"
+	>
+		<attribute name="name"
+			value="Garage"
+		/>
+	</object>
+</objects>

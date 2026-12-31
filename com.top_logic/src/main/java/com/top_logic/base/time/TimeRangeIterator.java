@@ -10,7 +10,6 @@ import java.text.ParseException;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.Locale;
-import java.util.Set;
 
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.col.IDRangeIterator;
@@ -27,9 +26,6 @@ import com.top_logic.basic.time.CalendarUtil;
  * <p>
  * In addition to its functions as an Iterator this class has many utility functions for date
  * Ranges. This class is designed as lightweight object and therefore not Thread safe.
- * </p>
- * <p>
- * This class is a simple factory for configured time ranges, too.
  * </p>
  * 
  * @author <a href=mailto:kha@top-logic.com>Klaus Halfmann</a>
@@ -434,57 +430,6 @@ public abstract class TimeRangeIterator implements Cloneable, IDRangeIterator {
      */
     public abstract Date alignToEnd(Date aDate);
 
-    /**
-	 * Factory method to create configured time ranges.
-	 * 
-	 * @param key
-	 *        A Key as configured in the configuration.
-	 * @param loc
-	 *        Locale to use for Formatting and for creating the internal Calendar(s)
-	 * @param aStart
-	 *        first start for the time Ranges. will be aligned to the very first allowed Date for the
-	 *        time range.
-	 * @param anEnd
-	 *        last date for the Time Ranges, will be aligned to the very last allowed Date for the
-	 *        time range.
-	 * 
-	 * @return null when key is not configured or creation fails.
-	 * 
-	 * @throws IllegalArgumentException
-	 *         when anEnd is before start.
-	 */
-    public static TimeRangeIterator createTimeRange(String key, Locale loc, Date aStart, Date anEnd) {
-        
-		Class<?> theClass = TimeRangeService.getInstance().getTimeRange(key);
-        if (theClass == null) {
-			Logger.warn("No TimeRangeIterator configured for '" + key + "'", TimeRangeIterator.class);
-            return null;
-        }
-        TimeRangeIterator result;
-        try {
-            result = (TimeRangeIterator) theClass.newInstance();
-        } catch (Exception ex) {
-			Logger.warn("Failed to create TimeRangeIterator for '" + key + "' " + theClass.getName(), ex, TimeRangeIterator.class);
-            return null;
-        }
-        result.init(loc, aStart, anEnd);
-        return result;
-    }
-    
-    /** 
-     * Return a set of valid time ranges (Strings).
-     */
-	public static Set<String> getValidTimeRanges() {
-		return TimeRangeService.getInstance().getTimeRanges().keySet();
-    }
-    
-    /** 
-     * Check if given String is a configured time range
-     */
-    public static boolean isValidTimeRange(String anID) {
-		return TimeRangeService.getInstance().getTimeRanges().containsKey(anID);
-    }
-    
     /** 
      * Use a this {@link TimeRangeIterator} to setup coordinates at String[].
      * 

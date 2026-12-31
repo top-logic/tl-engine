@@ -208,6 +208,8 @@ public class TestViewCheck extends BasicTestCase {
 			"<sidebar><items><nav-item id='a'>" + content + "</nav-item><nav-item id='b'/></items></sidebar>",
 			"<sidebar><items><nav-item id='a'/><nav-item id='b'>" + content + "</nav-item></items></sidebar>",
 			"<accordion><sections><section id='a'>" + content + "</section></sections></accordion>",
+			"<tab-bar><empty>" + content + "</empty><tabs><tab id='a'/></tabs></tab-bar>",
+			"<sidebar><empty>" + content + "</empty><items><nav-item id='a'/></items></sidebar>",
 			"<popover><trigger><button><generic-command/></button></trigger><content>" + content
 				+ "</content></popover>",
 			"<tab-bar><tabs><tab id='a'/><tab id='b'><tab-bar><tabs><tab id='c'/><tab id='d'>" + content

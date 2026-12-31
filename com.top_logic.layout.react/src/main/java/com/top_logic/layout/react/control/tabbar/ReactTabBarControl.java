@@ -11,12 +11,16 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.BiConsumer;
 
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.layout.react.I18NConstants;
 import com.top_logic.layout.react.ReactContext;
+import com.top_logic.layout.react.control.EmptyContent;
 import com.top_logic.layout.react.control.ScriptingControl;
 import com.top_logic.layout.react.control.ReactCommandHandler;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.TeardownScope;
 import com.top_logic.layout.react.control.common.BadgeDisplay;
 import com.top_logic.layout.react.dirty.ChannelVetoException;
 import com.top_logic.layout.react.dirty.DirtyChannel;
@@ -28,7 +32,9 @@ import com.top_logic.layout.react.routing.RoutePattern;
 import com.top_logic.layout.react.routing.RouteSegment;
 import com.top_logic.layout.react.reveal.ChildRevealer;
 import com.top_logic.layout.react.routing.RoutingParticipant;
+import com.top_logic.layout.react.servlet.DeliveryScope;
 import com.top_logic.layout.react.state.TabBarState;
+import com.top_logic.util.error.TopLogicException;
 
 /**
  * A {@link ReactControl} that renders a tab bar with lazily created content.
@@ -39,20 +45,25 @@ import com.top_logic.layout.react.state.TabBarState;
  * </p>
  *
  * <p>
+ * A {@link #setTabHidden(String, boolean) hidden} tab is never displayed. While the user sees no tab,
+ * none is selected, and the tab bar displays its {@link #setEmptyContent(EmptyContent) empty content}
+ * and contributes nothing to the URL.
+ * </p>
+ *
+ * <p>
  * The React component receives the following state:
  * </p>
  * <ul>
  * <li>{@code tabs} - list of {@code {id, label}} objects</li>
- * <li>{@code activeTabId} - the currently selected tab ID</li>
- * <li>{@code activeContent} - the active tab's content as a child control descriptor (or
- * {@code null})</li>
+ * <li>{@code activeTabId} - the currently selected tab ID, {@code null} while no tab is selected</li>
+ * <li>{@code activeContent} - the active tab's content as a child control descriptor; while no tab is
+ * selected, the empty content, or {@code null} without one</li>
  * </ul>
  */
 public class ReactTabBarControl extends ReactControl implements RoutingParticipant, ChildRevealer {
 
 	private static final String REACT_MODULE = "TLTabBar";
 
-	/** Command argument key for the selected tab ID. */
 	/** The {@link ReactCommandHandler} that activates a tab. */
 	public static final String SELECT_TAB_COMMAND = "selectTab";
 
@@ -60,7 +71,14 @@ public class ReactTabBarControl extends ReactControl implements RoutingParticipa
 
 	private final LinkedHashMap<String, ReactControl> _contentCache = new LinkedHashMap<>();
 
+	/** The ID of the selected tab, {@code null} while none is selected because the user sees none. */
 	private String _activeTabId;
+
+	/** The ID of the configured start tab, {@code null} for none. */
+	private final String _startTabId;
+
+	/** What is shown while no tab is selected. */
+	private EmptyContent _emptyContent = EmptyContent.NONE;
 
 	private final List<RouteChangeListener> _routeChangeListeners = new ArrayList<>();
 
@@ -70,15 +88,18 @@ public class ReactTabBarControl extends ReactControl implements RoutingParticipa
 	 * @param model
 	 *        The server-side model object.
 	 * @param tabDefinitions
-	 *        The tab definitions. Must not be empty.
+	 *        The tab definitions, may be empty.
 	 * @param initialActiveTabId
-	 *        The initially active tab ID, or {@code null} to default to the first tab.
+	 *        The initially active tab ID, or {@code null} to default to the first tab. In place of a
+	 *        hidden tab, the nearest visible one is active, none if all tabs are hidden.
 	 */
 	public ReactTabBarControl(ReactContext context, Object model, List<TabDefinition> tabDefinitions, String initialActiveTabId) {
 		super(context, model, REACT_MODULE);
 		_tabDefinitions = new ArrayList<>(tabDefinitions);
-		String initial = initialActiveTabId != null ? initialActiveTabId : tabDefinitions.get(0).getId();
-		_activeTabId = findTab(initial).isHidden() ? nearestVisible(initial) : initial;
+		_startTabId = initialActiveTabId;
+		if (!_tabDefinitions.isEmpty()) {
+			_activeTabId = _startTabId != null ? nearestVisible(_startTabId) : firstVisible();
+		}
 
 		putState(TabBarState.TABS__PROP, tabStates());
 		putState(TabBarState.ACTIVE_TAB_ID__PROP, _activeTabId);
@@ -90,6 +111,21 @@ public class ReactTabBarControl extends ReactControl implements RoutingParticipa
 	 */
 	public ReactTabBarControl(ReactContext context, Object model, List<TabDefinition> tabDefinitions) {
 		this(context, model, tabDefinitions, null);
+	}
+
+	/**
+	 * Installs what the tab bar shows while no tab is selected, because the user sees none. Must be
+	 * called before the tab bar is rendered.
+	 *
+	 * <p>
+	 * It has no URL, see {@link #routesContent()}.
+	 * </p>
+	 *
+	 * @param emptyContent
+	 *        The content, {@link EmptyContent#NONE} to leave the area empty.
+	 */
+	public void setEmptyContent(EmptyContent emptyContent) {
+		_emptyContent = emptyContent;
 	}
 
 	@Override
@@ -112,8 +148,9 @@ public class ReactTabBarControl extends ReactControl implements RoutingParticipa
 	}
 
 	/**
-	 * Creates the active tab's content unless it already exists, and displays it - but not while a URL
-	 * being adopted may still name another tab.
+	 * Creates the active tab's content - the {@link #setEmptyContent(EmptyContent) empty content} while
+	 * no tab is selected - unless it already exists, and displays it - but not while a URL being adopted
+	 * may still name another tab.
 	 */
 	@Override
 	public boolean createDisplayedContent() {
@@ -124,7 +161,13 @@ public class ReactTabBarControl extends ReactControl implements RoutingParticipa
 		if (routeManager != null && routeManager.postponeContent(this, this::createDisplayedContent)) {
 			return false;
 		}
+		// A tab may have been hidden or shown in the running interaction, whose end the selection would
+		// follow otherwise: the content of a hidden tab is not created.
+		setActiveTab(tabToShow());
 		ReactControl activeContent = getOrCreateContent(_activeTabId);
+		if (activeContent == null) {
+			return false;
+		}
 		putState(TabBarState.ACTIVE_CONTENT__PROP, activeContent);
 		if (isAttached()) {
 			activeContent.attach();
@@ -143,10 +186,11 @@ public class ReactTabBarControl extends ReactControl implements RoutingParticipa
 			cached.cleanupTree();
 		}
 		_contentCache.clear();
+		_emptyContent.dispose();
 	}
 
 	/**
-	 * The id of the tab currently displayed.
+	 * The id of the tab currently displayed, {@code null} while none is, because the user sees none.
 	 */
 	public String getActiveTabId() {
 		return _activeTabId;
@@ -203,9 +247,22 @@ public class ReactTabBarControl extends ReactControl implements RoutingParticipa
 	 * Leaves the tab with the given ID out of the strip, or shows it again.
 	 *
 	 * <p>
-	 * The tab keeps its content. Hiding the selected tab selects the nearest visible tab - the next
-	 * one in the strip, or the previous one at its end. Showing a tab again does not select it: the
-	 * selection the user has made in the meantime stays.
+	 * Hiding the selected tab selects the nearest visible tab - the next one in the strip, or the
+	 * previous one at its end. When no tab is visible, none is selected and the
+	 * {@link #setEmptyContent(EmptyContent) empty content} is displayed. Showing a tab again selects it
+	 * only while no tab is selected: the configured start tab if it is visible, otherwise the first
+	 * visible tab. In all other cases the selection the user has made in the meantime stays.
+	 * </p>
+	 *
+	 * <p>
+	 * The selection changes when the running interaction has completed, because one change may hide and
+	 * show several tabs, which are reported one after another.
+	 * </p>
+	 *
+	 * <p>
+	 * A tab left this way keeps its content, and with it what the user has entered there: the changes
+	 * stay reported to the scopes enclosing the tab bar as unsaved, and are displayed again with the
+	 * tab.
 	 * </p>
 	 *
 	 * @param tabId
@@ -220,21 +277,74 @@ public class ReactTabBarControl extends ReactControl implements RoutingParticipa
 		}
 		tab.withHidden(hidden);
 		putState(TabBarState.TABS__PROP, tabStates());
-		if (hidden && tabId.equals(_activeTabId)) {
-			String next = nearestVisible(tabId);
-			if (!next.equals(tabId)) {
-				selectTab(next);
-			}
+		DeliveryScope.afterInteraction(this::updateSelection);
+	}
+
+	/**
+	 * Selects the {@link #tabToShow()}, if it is not selected.
+	 *
+	 * <p>
+	 * Nobody navigated to the tab, so the address bar is corrected without a history entry: the back
+	 * button leads to the page before, not to a tab the user does not see.
+	 * </p>
+	 *
+	 * <p>
+	 * An empty content holding unsaved changes stays. The user selects a tab in the strip, which asks
+	 * about the changes.
+	 * </p>
+	 */
+	private void updateSelection() {
+		if (isDisposed()) {
+			return;
+		}
+		String next = tabToShow();
+		if (Objects.equals(next, _activeTabId) || (_activeTabId == null && _emptyContent.hasUnsavedChanges())) {
+			return;
+		}
+		if (isAttached()) {
+			exchangeTab(next, RouteManager::settle);
+		} else {
+			// Not displayed: the content of the tab is created when the tab bar is.
+			setActiveTab(next);
 		}
 	}
 
 	/**
-	 * The ID of the visible tab nearest to the given one: the first visible tab after it, else the
-	 * last visible tab before it; the given tab itself when no other tab is visible.
+	 * The ID of the tab to select without the user choosing one, {@code null} when the user sees none.
+	 *
+	 * <p>
+	 * The visible tab nearest to the selected one; while none is selected, the configured start tab if
+	 * the user sees it, otherwise the first tab the user sees.
+	 * </p>
+	 */
+	private String tabToShow() {
+		if (_activeTabId != null) {
+			return nearestVisible(_activeTabId);
+		}
+		boolean startVisible = _startTabId != null && !_tabDefinitions.isEmpty() && !isTabHidden(_startTabId);
+		return startVisible ? _startTabId : firstVisible();
+	}
+
+	/**
+	 * The ID of the first visible tab, {@code null} when no tab is visible.
+	 */
+	private String firstVisible() {
+		for (TabDefinition tab : _tabDefinitions) {
+			if (!tab.isHidden()) {
+				return tab.getId();
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * The ID of the visible tab nearest to the given one: the given tab itself if it is visible,
+	 * otherwise the first visible tab after it, else the last visible tab before it; {@code null} when
+	 * no tab is visible.
 	 */
 	private String nearestVisible(String tabId) {
 		int index = _tabDefinitions.indexOf(findTab(tabId));
-		for (int n = index + 1; n < _tabDefinitions.size(); n++) {
+		for (int n = index; n < _tabDefinitions.size(); n++) {
 			if (!_tabDefinitions.get(n).isHidden()) {
 				return _tabDefinitions.get(n).getId();
 			}
@@ -244,7 +354,7 @@ public class ReactTabBarControl extends ReactControl implements RoutingParticipa
 				return _tabDefinitions.get(n).getId();
 			}
 		}
-		return tabId;
+		return null;
 	}
 
 	/**
@@ -261,29 +371,53 @@ public class ReactTabBarControl extends ReactControl implements RoutingParticipa
 		if (tabId.equals(_activeTabId)) {
 			return;
 		}
-		ReactControl previousContent = _contentCache.get(_activeTabId);
-		_activeTabId = tabId;
-
 		if (!isSSEAttached()) {
 			// Not yet rendered, so the selection is applied by dropping the content of the tab left
 			// behind: onBeforeWrite() then mounts the content of the selected one, instead of writing
 			// the display of the tab that is no longer active.
-			putState(TabBarState.ACTIVE_TAB_ID__PROP, _activeTabId);
-			putState(TabBarState.ACTIVE_CONTENT__PROP, null);
-			if (previousContent != null) {
-				previousContent.detach();
-			}
+			setActiveTab(tabId);
 			return;
 		}
 
 		// Exchanging the display is how the navigation is carried out, so it is applied as one: the
 		// address bar gains a history entry for the tab now selected, and not a correction for every
 		// participant that appears or disappears on the way there.
+		exchangeTab(tabId, RouteManager::navigate);
+	}
+
+	/**
+	 * Selects the given tab without creating its content, which is created when the tab bar is
+	 * displayed.
+	 *
+	 * @param tabId
+	 *        The ID of the tab, {@code null} for none.
+	 */
+	private void setActiveTab(String tabId) {
+		if (Objects.equals(tabId, _activeTabId)) {
+			return;
+		}
+		TeardownScope.run(() -> {
+			leaveTab();
+			_activeTabId = tabId;
+			putState(TabBarState.ACTIVE_TAB_ID__PROP, _activeTabId);
+			putState(TabBarState.ACTIVE_CONTENT__PROP, null);
+		});
+	}
+
+	/**
+	 * {@link #displayTab(String) Displays} the given tab as a change of the route.
+	 *
+	 * @param tabId
+	 *        The ID of the tab, {@code null} for none.
+	 * @param routing
+	 *        How the {@link RouteManager} applies the change.
+	 */
+	private void exchangeTab(String tabId, BiConsumer<RouteManager, Runnable> routing) {
 		RouteManager routeManager = getReactContext().getRouteManager();
 		if (routeManager != null) {
-			routeManager.navigate(() -> displayTab(tabId, previousContent));
+			routing.accept(routeManager, () -> displayTab(tabId));
 		} else {
-			displayTab(tabId, previousContent);
+			displayTab(tabId);
 		}
 	}
 
@@ -291,17 +425,24 @@ public class ReactTabBarControl extends ReactControl implements RoutingParticipa
 	 * Exchanges the displayed content for the content of the given tab.
 	 *
 	 * @param tabId
-	 *        The tab to display.
-	 * @param previousContent
-	 *        The content displayed until now, or {@code null} if there was none.
+	 *        The tab to display, {@code null} to select none and display the
+	 *        {@link #setEmptyContent(EmptyContent) empty content}.
 	 */
-	private void displayTab(String tabId, ReactControl previousContent) {
+	private void displayTab(String tabId) {
 		// The tab being left goes first, before the content of the new one is created and displayed:
 		// what the old content holds while it is displayed - the lock of an object its form edits,
 		// above all - is given up before the new content asks for it.
-		if (previousContent != null) {
-			previousContent.detach();
+		try {
+			leaveTab();
+		} finally {
+			// Not in the teardown of the content left: a failure of the content created here is reported
+			// where it is created.
+			showTab(tabId);
 		}
+	}
+
+	private void showTab(String tabId) {
+		_activeTabId = tabId;
 
 		ReactControl content = getOrCreateContent(tabId);
 
@@ -310,36 +451,56 @@ public class ReactTabBarControl extends ReactControl implements RoutingParticipa
 		putState(TabBarState.ACTIVE_CONTENT__PROP, content);
 		commitUpdate(tx);
 
-		if (isAttached()) {
+		if (content != null && isAttached()) {
 			content.attach();
 		}
 
-		notifyRouteListeners(tabId);
+		notifyRouteListeners();
 	}
 
 	/**
-	 * Reports the route of the given tab to the {@link RouteChangeListener}s.
+	 * Takes the displayed content out of the display. The content of a tab is kept for when the tab is
+	 * selected again, the {@link #setEmptyContent(EmptyContent) empty content} is disposed.
+	 */
+	private void leaveTab() {
+		ReactControl content = _contentCache.get(_activeTabId);
+		TeardownScope.run(() -> {
+			if (content != null) {
+				content.detach();
+			}
+			_emptyContent.dispose();
+		});
+	}
+
+	/**
+	 * Reports the route of the selected tab to the {@link RouteChangeListener}s.
 	 *
 	 * <p>
-	 * A tab without a route is reported as well, with an empty segment: the address bar has to leave
-	 * the tab active before, whose segment no longer describes the display.
+	 * A tab without a route is reported as well, with an empty segment, and so is no tab being
+	 * selected: the address bar has to leave the tab active before, whose segment no longer describes
+	 * the display.
 	 * </p>
 	 */
-	private void notifyRouteListeners(String tabId) {
-		TabDefinition newTab = findTab(tabId);
-		RouteSegment segment;
-		if (newTab.getRoute() != null) {
-			RoutePattern pattern = RoutePattern.compile(newTab.getRoute(), newTab.getId());
-			segment = new RouteSegment(pattern.produce(Map.of()));
-		} else {
-			segment = new RouteSegment("");
-		}
+	private void notifyRouteListeners() {
+		RouteSegment segment = activeRouteSegment();
+		RouteSegment reported = segment != null ? segment : new RouteSegment("");
 		for (RouteChangeListener listener : new ArrayList<>(_routeChangeListeners)) {
-			listener.onRouteChange(this, segment);
+			listener.onRouteChange(this, reported);
 		}
 	}
 
+	/**
+	 * The content displayed for the given tab.
+	 *
+	 * @param tabId
+	 *        The ID of the tab, {@code null} for the {@link #setEmptyContent(EmptyContent) empty
+	 *        content}.
+	 * @return The content, {@code null} for no tab without an empty content.
+	 */
 	private ReactControl getOrCreateContent(String tabId) {
+		if (tabId == null) {
+			return _emptyContent.getOrCreate();
+		}
 		ReactControl cached = _contentCache.get(tabId);
 		if (cached != null) {
 			return cached;
@@ -349,6 +510,21 @@ public class ReactTabBarControl extends ReactControl implements RoutingParticipa
 		ReactControl content = tabDef.getContentFactory().get();
 		_contentCache.put(tabId, content);
 		return content;
+	}
+
+	/**
+	 * The selected tab, {@code null} while none is selected.
+	 */
+	private TabDefinition activeTab() {
+		return _activeTabId == null ? null : findTab(_activeTabId);
+	}
+
+	/**
+	 * The selected tab, if it has a route; {@code null} otherwise.
+	 */
+	private TabDefinition routedTab() {
+		TabDefinition activeTab = activeTab();
+		return activeTab != null && activeTab.getRoute() != null ? activeTab : null;
 	}
 
 	private TabDefinition findTab(String tabId) {
@@ -390,14 +566,24 @@ public class ReactTabBarControl extends ReactControl implements RoutingParticipa
 		revealChild(match.itemId());
 	}
 
+	/**
+	 * A route is accepted while the user sees a tab: the URL of a hidden tab leads to the nearest
+	 * visible one, see {@link #revealChild(String)}. While the user sees none, a URL naming a tab is
+	 * treated like one naming nothing, and the address bar is corrected.
+	 */
+	@Override
+	public boolean acceptsRoute(RouteMatch match) {
+		return nearestVisible(match.itemId()) != null;
+	}
+
 	@Override
 	public RouteSegment activeRouteSegment() {
-		TabDefinition activeTab = findTab(_activeTabId);
-		if (activeTab.getRoute() != null) {
-			RoutePattern pattern = RoutePattern.compile(activeTab.getRoute(), activeTab.getId());
-			return new RouteSegment(pattern.produce(Map.of()));
+		TabDefinition routedTab = routedTab();
+		if (routedTab == null) {
+			return null;
 		}
-		return null;
+		RoutePattern pattern = RoutePattern.compile(routedTab.getRoute(), routedTab.getId());
+		return new RouteSegment(pattern.produce(Map.of()));
 	}
 
 	/**
@@ -410,20 +596,21 @@ public class ReactTabBarControl extends ReactControl implements RoutingParticipa
 	 */
 	@Override
 	public ResKey activeRouteLabel() {
-		TabDefinition activeTab = findTab(_activeTabId);
-		if (activeTab.getRoute() == null) {
+		TabDefinition routedTab = routedTab();
+		if (routedTab == null) {
 			return null;
 		}
-		String label = activeTab.getLabel();
+		String label = routedTab.getLabel();
 		return label == null || label.isEmpty() ? null : ResKey.text(label);
 	}
 
 	/**
-	 * The content of an active tab without a route has no URL.
+	 * The content of an active tab without a route has no URL, and neither has what is displayed while
+	 * no tab is selected.
 	 */
 	@Override
 	public boolean routesContent() {
-		return findTab(_activeTabId).getRoute() != null;
+		return routedTab() != null;
 	}
 
 	/**
@@ -432,8 +619,8 @@ public class ReactTabBarControl extends ReactControl implements RoutingParticipa
 	 */
 	@Override
 	public boolean titlesContent() {
-		TabDefinition activeTab = findTab(_activeTabId);
-		return activeTab.getRoute() == null || !activeTab.isFinalTitle();
+		TabDefinition routedTab = routedTab();
+		return routedTab == null || !routedTab.isFinalTitle();
 	}
 
 	@Override
@@ -463,8 +650,12 @@ public class ReactTabBarControl extends ReactControl implements RoutingParticipa
 	 * <p>
 	 * A {@link #isTabHidden(String) hidden} tab is not activated, whoever asks for it - a URL
 	 * naming it, a link revealing its content, a command of the client: the nearest visible tab is
-	 * activated in its place, as when the selected tab is hidden.
+	 * activated in its place, as when the selected tab is hidden. While the user sees no tab, none is
+	 * activated.
 	 * </p>
+	 *
+	 * @throws TopLogicException
+	 *         With {@link I18NConstants#ERROR_NAVIGATION_NOT_AVAILABLE} while no tab is visible.
 	 */
 	@Override
 	public void revealChild(String requestedKey) {
@@ -478,7 +669,7 @@ public class ReactTabBarControl extends ReactControl implements RoutingParticipa
 	}
 
 	/**
-	 * The unsaved changes of the tab being left, none while the tab activated for the given key is
+	 * The unsaved changes of the tab being left, or of the content displayed without a tab; none while the tab activated for the given key is
 	 * the one displayed.
 	 */
 	@Override
@@ -486,15 +677,24 @@ public class ReactTabBarControl extends ReactControl implements RoutingParticipa
 		if (displayedTab(requestedKey).equals(_activeTabId)) {
 			return List.of();
 		}
-		DirtyChannel dirtyChannel = findTab(_activeTabId).getDirtyChannel();
+		TabDefinition currentTab = activeTab();
+		DirtyChannel dirtyChannel =
+			currentTab == null ? _emptyContent.getDirtyChannel() : currentTab.getDirtyChannel();
 		return dirtyChannel == null ? List.of() : dirtyChannel.getDirtyHandlers();
 	}
 
 	/**
 	 * The tab activated when the given one is asked for: the nearest visible one for a hidden tab.
+	 *
+	 * @throws TopLogicException
+	 *         With {@link I18NConstants#ERROR_NAVIGATION_NOT_AVAILABLE} if no tab is visible.
 	 */
 	private String displayedTab(String requestedKey) {
-		return findTab(requestedKey).isHidden() ? nearestVisible(requestedKey) : requestedKey;
+		String key = nearestVisible(requestedKey);
+		if (key == null) {
+			throw new TopLogicException(I18NConstants.ERROR_NAVIGATION_NOT_AVAILABLE);
+		}
+		return key;
 	}
 
 	/**
@@ -507,11 +707,12 @@ public class ReactTabBarControl extends ReactControl implements RoutingParticipa
 
 	/**
 	 * Addresses the active tab's content by the tab's stable ID (e.g. {@code tab[overview]}), so
-	 * content addresses encode which tab they belong to.
+	 * content addresses encode which tab they belong to. What is displayed while no tab is selected is
+	 * addressed as a plain child.
 	 */
 	@Override
 	public String scriptingChildSlot(ReactControl child) {
-		if (child == getState(TabBarState.ACTIVE_CONTENT__PROP)) {
+		if (_activeTabId != null && child == getState(TabBarState.ACTIVE_CONTENT__PROP)) {
 			return ScriptingControl.slotSegment("tab", _activeTabId);
 		}
 		return null;

@@ -15,6 +15,7 @@ import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
+import com.top_logic.layout.react.I18NConstants;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.ReactImages;
 import com.top_logic.layout.react.control.CommandErrors;
@@ -24,8 +25,10 @@ import com.top_logic.layout.react.control.button.CommandTrigger;
 import com.top_logic.layout.react.control.overlay.ReactMenuControl.MenuEntry;
 import com.top_logic.layout.react.control.upload.FileChooserDisplay;
 import com.top_logic.layout.react.control.upload.FileRequest;
+import com.top_logic.layout.react.dirty.ChannelVetoException;
 import com.top_logic.layout.react.state.MenuState.EntryType;
 import com.top_logic.tool.execution.ExecutableState;
+import com.top_logic.util.error.TopLogicException;
 
 /**
  * Composes a single context menu from multiple {@link ContextMenuContribution}s and dispatches
@@ -73,7 +76,7 @@ import com.top_logic.tool.execution.ExecutableState;
  * An open menu follows its commands: when one reports a
  * {@link CommandModel#addStateChangeListener(Runnable) change of its state}, the entries are composed
  * anew, and the menu closes when no command is visible any more. Choosing an entry whose command has
- * vanished meanwhile is refused with a message.
+ * vanished meanwhile, or whose object was deleted, is refused with a message.
  * </p>
  *
  * <p>
@@ -158,7 +161,26 @@ public class ContextMenuOpener {
 	 *        The concrete target value to publish into the contribution's target sink.
 	 */
 	public record Targeted(ContextMenuContribution contribution, Object target) {
-		// record
+
+		/**
+		 * Checks that the target still exists: the menu shows its entries unchanged when the object it
+		 * was opened on is deleted.
+		 *
+		 * @throws TopLogicException
+		 *         If the {@link ContextMenuTarget#isDeleted() target is deleted}.
+		 */
+		void checkTarget() {
+			if (isTargetDeleted()) {
+				throw TopLogicException.warning(I18NConstants.ERROR_OBJECT_DELETED_MEANWHILE);
+			}
+		}
+
+		/** Whether the {@link ContextMenuTarget#isDeleted() target is deleted}. */
+		boolean isTargetDeleted() {
+			ContextMenuTarget opened =
+				target instanceof ContextMenuTarget reported ? reported : ContextMenuTarget.only(target);
+			return opened.isDeleted();
+		}
 	}
 
 	private final MenuRenderer _renderer;
@@ -509,9 +531,15 @@ public class ContextMenuOpener {
 	/**
 	 * Shows the current state of the commands in the open menu, and closes it when none is visible any
 	 * more.
+	 *
+	 * <p>
+	 * A menu whose object was deleted stays as it is: its commands have lost their object and would only
+	 * say that there is none. Choosing an entry tells that the object was deleted, see
+	 * {@link Targeted#checkTarget()}.
+	 * </p>
 	 */
 	private void refresh() {
-		if (_publishing || _active.isEmpty()) {
+		if (_publishing || _active.isEmpty() || _active.stream().anyMatch(Targeted::isTargetDeleted)) {
 			return;
 		}
 		List<MenuEntry> menu = assemble(currentReactContext(), _active, _header);
@@ -579,6 +607,15 @@ public class ContextMenuOpener {
 		List<CommandModel> commands =
 			contributionIdx < _active.size() ? _active.get(contributionIdx).contribution().commands() : List.of();
 		CommandModel cmd = commandIdx < commands.size() ? commands.get(commandIdx) : null;
+		if (cmd != null) {
+			// Before the state of the command, which may have changed with the deletion.
+			try {
+				_active.get(contributionIdx).checkTarget();
+			} catch (TopLogicException ex) {
+				close();
+				throw ex;
+			}
+		}
 		if (cmd == null || !cmd.isVisible()) {
 			close();
 			throw CommandErrors.notExecutable(ExecutableState.NOT_EXEC_HIDDEN);
@@ -629,9 +666,20 @@ public class ContextMenuOpener {
 	/**
 	 * Processes the files of a command with the target it was chosen for, and gives the menu open
 	 * meanwhile its own targets back once they are settled.
+	 *
+	 * <p>
+	 * Where the target cannot be published before the user is asked about unsaved input, the files are
+	 * processed once the user has saved or discarded the input. Nothing is processed for a target that
+	 * is deleted by then.
+	 * </p>
 	 */
 	private void processFiles(Targeted chosen, Place place, Consumer<Runnable> processing) {
-		chosen.contribution().setTarget().accept(chosen.target());
+		chosen.checkTarget();
+		try {
+			chosen.contribution().setTarget().accept(chosen.target());
+		} catch (ChannelVetoException veto) {
+			throw veto.withContinuation(() -> processFiles(chosen, place, processing));
+		}
 		Place before = _uploadPlace;
 		_uploadPlace = place;
 		try {

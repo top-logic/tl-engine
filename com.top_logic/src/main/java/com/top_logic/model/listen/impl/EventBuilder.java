@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.stream.Stream;
 
 import com.top_logic.basic.Logger;
@@ -266,14 +267,31 @@ public class EventBuilder {
 	}
 
 	/**
-	 * Adds all reference ends of the given created, deleted, or updated objects to the given
-	 * collection of updated object keys.
+	 * Adds all reference ends of the given created, deleted, or updated objects to the updated
+	 * objects.
 	 * 
+	 * @see #forEachReferenceEnd(ModelEventSettings, Iterable, Consumer)
+	 */
+	private void addReferenceEnds(Iterable<? extends ItemChange> changeEvents) {
+		forEachReferenceEnd(_settings, changeEvents, this::addEndKey);
+	}
+
+	/**
+	 * Reports the objects that count as changed, because a reference to them was set, changed, or
+	 * removed.
+	 * 
+	 * @param settings
+	 *        Decides which references are relevant, see
+	 *        {@link ModelEventSettings#relevanceByReference(MetaObject)}.
 	 * @param changeEvents
 	 *        A collection of {@link ItemEvent}s. The touched reference valued attributes are
 	 *        considered.
+	 * @param ends
+	 *        Receives the keys of the former and the new values of the references. The same key may
+	 *        be reported several times.
 	 */
-	private void addReferenceEnds(Iterable<? extends ItemChange> changeEvents) {
+	public static void forEachReferenceEnd(ModelEventSettings settings, Iterable<? extends ItemChange> changeEvents,
+			Consumer<? super ObjectKey> ends) {
 		for (ItemChange change : changeEvents) {
 			MetaObject linkType = change.getObjectType();
 
@@ -283,7 +301,7 @@ public class EventBuilder {
 				continue;
 			}
 
-			Map<MOReference, Boolean> relevanceByReference = _settings.relevanceByReference(linkType);
+			Map<MOReference, Boolean> relevanceByReference = settings.relevanceByReference(linkType);
 			if (relevanceByReference == null) {
 				// nothing defined for type: treat as nothing is configured
 				relevanceByReference = Collections.emptyMap();
@@ -312,10 +330,10 @@ public class EventBuilder {
 				ObjectKey newReference = (ObjectKey) values.get(attrName);
 
 				if (formerReference != null) {
-					addEndKey(formerReference);
+					ends.accept(formerReference);
 				}
 				if (newReference != null) {
-					addEndKey(newReference);
+					ends.accept(newReference);
 				}
 			}
 		}

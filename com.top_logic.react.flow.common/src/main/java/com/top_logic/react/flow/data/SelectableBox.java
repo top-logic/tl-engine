@@ -18,9 +18,6 @@ public interface SelectableBox extends com.top_logic.react.flow.data.Decoration,
 	/** @see #isSelected() */
 	String SELECTED__PROP = "selected";
 
-	/** @see #getClickHandler() */
-	String CLICK_HANDLER__PROP = "clickHandler";
-
 	/**
 	 * Whether this element is currently selected.
 	 */
@@ -30,21 +27,6 @@ public interface SelectableBox extends com.top_logic.react.flow.data.Decoration,
 	 * @see #isSelected()
 	 */
 	com.top_logic.react.flow.data.SelectableBox setSelected(boolean value);
-
-	/**
-	 * Internal field to store the click handler registration (client-side only).
-	 */
-	com.top_logic.react.flow.svg.event.Registration getClickHandler();
-
-	/**
-	 * @see #getClickHandler()
-	 */
-	com.top_logic.react.flow.data.SelectableBox setClickHandler(com.top_logic.react.flow.svg.event.Registration value);
-
-	/**
-	 * Checks, whether {@link #getClickHandler()} has a value.
-	 */
-	boolean hasClickHandler();
 
 	@Override
 	com.top_logic.react.flow.data.SelectableBox setContent(com.top_logic.react.flow.data.Box value);

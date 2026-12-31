@@ -35,30 +35,37 @@ import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.wrap.person.PersonalConfiguration;
 import com.top_logic.layout.form.values.edit.AllInAppImplementations;
 import com.top_logic.layout.form.values.edit.annotation.Options;
+import com.top_logic.layout.react.control.overlay.DirtyConfirmDialogControl;
 import com.top_logic.layout.react.control.IReactControl;
 import com.top_logic.layout.react.control.layout.ReactSideRailControl;
 import com.top_logic.layout.react.control.layout.ReactSideRailControl.Section;
 import com.top_logic.layout.react.control.layout.ReactSideRailControl.Side;
+import com.top_logic.layout.react.dirty.ChannelVetoException;
 import com.top_logic.layout.view.ChildGroup;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.ChannelCondition;
+import com.top_logic.layout.view.channel.ChannelNotificationScope;
 import com.top_logic.layout.view.channel.ChannelRef;
 import com.top_logic.layout.view.channel.ChannelRefFormat;
 import com.top_logic.layout.view.channel.CommaSeparatedChannelRefs;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.security.AccessChecks;
+import com.top_logic.layout.view.security.UnitAccess;
 import com.top_logic.layout.view.security.UnitHiding;
+import com.top_logic.layout.view.security.WithAccessControl;
 import com.top_logic.util.Resources;
 
 /**
  * A collapsible column beside another element, with sections: {@code <side-rail>}.
  *
  * <p>
- * The rail shows a strip with the icon (and the badge) of every section. A click on an icon opens
- * the rail on that section, a second click on the shown section closes it again. While it is open,
- * the rail shows its sections stacked in a column, each with a header that expands and collapses it.
- * A rail with a single section is the collapsible column for any element, e.g. a list.
+ * The rail shows a strip with the icon (and the badge) of every section. While it is open, it shows
+ * its sections stacked in a column, each with a header that expands and collapses it. A click on an
+ * icon opens the rail on that section. A click on the icon of a section that is shown already
+ * collapses this section, as a click on its header does, and leaves the rail open. Only for a section
+ * without {@link SectionConfig#getHeader() header}, which cannot be collapsed, it closes the rail. A
+ * rail with a single section is the collapsible column for any element, e.g. a list.
  * </p>
  *
  * <pre>
@@ -215,6 +222,11 @@ public class SideRailElement implements UIElement {
 		 * section expanded. The channel holds the sum of what each section counts beyond what was
 		 * seen of it, as a number, e.g. for the {@code badge} of the button that opens the rail.
 		 * </p>
+		 *
+		 * <p>
+		 * What was seen is remembered for the object the badge is computed from: a count seen for one
+		 * object is not taken off the count for another one.
+		 * </p>
 		 */
 		@Name(BADGE_CHANNEL)
 		@Nullable
@@ -274,11 +286,17 @@ public class SideRailElement implements UIElement {
 	 * Its {@link #getBadge() badge} stands on its strip icon and in its header, and counts into the
 	 * {@link Config#getBadgeChannel() badge-channel} of the rail. Its
 	 * {@link #getVisibility() visibility condition} leaves it out of the rail, strip icon included,
-	 * e.g. while there is nothing to show in it.
+	 * e.g. while there is nothing to show in it; its badge keeps counting meanwhile.
+	 * </p>
+	 *
+	 * <p>
+	 * With an {@link #getAccessControl() access control}, the section shows its content only while the
+	 * user may see it. Its badge would tell something about that content, so it is shown and counted
+	 * only while the visibility condition holds and the access check allows the content.
 	 * </p>
 	 */
 	@TagName("section")
-	public interface SectionConfig extends WithBadge, WithVisibility {
+	public interface SectionConfig extends WithBadge, WithAccessControl, WithVisibility {
 
 		/** Configuration name for {@link #getName()}. */
 		String NAME = "name";
@@ -385,7 +403,8 @@ public class SideRailElement implements UIElement {
 		 * e.g. for a section showing what an agent presented: each new presentation shows itself,
 		 * also after the user closed the rail on the one before. This is no choice of the user: what
 		 * the user chose for the rail and the section stays remembered as it was. A section without
-		 * visibility condition never shows itself.
+		 * visibility condition never shows itself, nor does one whose access control does not allow its
+		 * content.
 		 * </p>
 		 */
 		@Name(REVEAL)
@@ -449,7 +468,8 @@ public class SideRailElement implements UIElement {
 				.map(context::getInstance)
 				.collect(Collectors.toList());
 			_sections.add(
-				new SectionEntry(section, UnitVisibility.create(context, section.getVisibility()), children));
+				new SectionEntry(section, UnitAccess.create(context, section.getAccessControl()),
+					UnitVisibility.create(context, section.getVisibility()), children));
 		}
 	}
 
@@ -478,11 +498,14 @@ public class SideRailElement implements UIElement {
 		for (SectionEntry entry : _sections) {
 			SectionConfig section = entry._config();
 			String name = section.getName();
-			ViewContext sectionContext = context.childContext(name).withChildSlotPath(name);
+			ViewContext sectionContext = AccessChecks.contentContext(entry._access(),
+				TitleScope.titled(context.childContext(name).withChildSlotPath(name), section.getLabel()));
 			String label = section.getLabel() == null ? null : resources.getString(section.getLabel(), null);
 			sections.add(new Section(name, StringServices.isEmpty(label) ? name : label,
 				StringServices.nonEmpty(section.getIcon()), Math.max(0, section.getWidth()), !section.getHeader(),
-				Math.max(0, section.getMaxHeight()), ContentControls.toControl(entry._children(), sectionContext)));
+				Math.max(0, section.getMaxHeight()),
+				AccessChecks.guard(entry._access(), UnitVisibility.bind(entry._visibility(), sectionContext),
+					sectionContext, ctx -> ContentControls.toControl(entry._children(), ctx), true)));
 			Object storedExpansion = storedSections.get(name);
 			if (storedExpansion instanceof Boolean value ? value.booleanValue() : section.getOpen()) {
 				expanded.add(name);
@@ -504,31 +527,51 @@ public class SideRailElement implements UIElement {
 
 		for (SectionEntry entry : _sections) {
 			String name = entry._config().getName();
+			ChannelCondition visible = UnitVisibility.bind(entry._visibility(), context);
+			// Before the badge, so that a badge the user must not see is not counted first.
+			UnitHiding withholding = AccessChecks.withholding(entry._access(), visible, context);
+			if (withholding != null) {
+				rail.setBadgeWithheld(name, withholding.isHidden());
+				withholding.bind(rail, withheld -> rail.setBadgeWithheld(name, withheld.booleanValue()));
+			}
 			BadgeBinding badge = BadgeBinding.create(context, entry._config());
 			if (badge != null) {
-				rail.setBadge(name, badge.current());
-				badge.bind(rail, display -> rail.setBadge(name, display));
+				rail.setBadge(name, badge.current(), badge.subject());
+				badge.bindWithSubject(rail, (display, subject) -> rail.setBadge(name, display, subject));
 			}
-			ChannelCondition visible = UnitVisibility.bind(entry._visibility(), context);
-			UnitHiding hiding = AccessChecks.hiding(null, visible, context);
+			UnitHiding hiding = AccessChecks.hiding(entry._access(), visible, context);
 			if (hiding != null) {
 				rail.setHidden(name, hiding.isHidden());
-				hiding.bind(rail, hidden -> rail.setHidden(name, hidden.booleanValue()));
+				hiding.bind(rail, hidden -> {
+					rail.setHidden(name, hidden.booleanValue());
+					if (rail.isEmpty()) {
+						// A drawer with nothing to show does not cover its neighbour. Decided when all
+						// sections have been told: another one may be shown by the same change.
+						change(context, () -> {
+							if (rail.isEmpty()) {
+								rail.dismissDrawer();
+							}
+						});
+					}
+				});
 			}
 			for (ChannelRef dismissRef : entry._config().getDismissOn()) {
 				ViewChannel dismiss = context.resolveChannel(dismissRef);
-				ViewChannel.ChannelListener listener = (sender, oldValue, newValue) -> rail.dismissDrawer();
+				ViewChannel.ChannelListener listener = (sender, oldValue, newValue) -> change(context, rail::dismissDrawer);
 				rail.addCleanupAction(dismiss.addListener(listener)::dispose);
 			}
 			if (visible != null && entry._config().getReveal()) {
 				// Every new value of an input that leaves the section visible shows it: something new
 				// to see, even while the section was visible already.
-				Registration reveal = ChannelCondition.observe(List.of(visible), () -> {
-					if (visible.holds()) {
-						rail.setHidden(name, false);
+				// Decided when all channels have their new values: the access check may read others than
+				// the condition.
+				Registration reveal = ChannelCondition.observe(List.of(visible),
+					() -> change(context, () -> {
+						if (rail.isDisposed() || hiding.isHidden() || (withholding != null && withholding.isHidden())) {
+							return;
+						}
 						rail.reveal(name);
-					}
-				});
+					}));
 				rail.addCleanupAction(reveal::dispose);
 			}
 		}
@@ -586,6 +629,24 @@ public class SideRailElement implements UIElement {
 		return rail;
 	}
 
+	/**
+	 * Changes the rail once the channel being written has told all of its listeners.
+	 *
+	 * <p>
+	 * The write of the channel is done, so a change of the rail that asks about unsaved input asks on
+	 * its own, instead of being the failure of the write.
+	 * </p>
+	 */
+	private static void change(ViewContext context, Runnable change) {
+		ChannelNotificationScope.current().afterNotification(() -> {
+			try {
+				change.run();
+			} catch (ChannelVetoException ex) {
+				DirtyConfirmDialogControl.openDialog(context, ex);
+			}
+		});
+	}
+
 	private static ViewChannel resolve(ViewContext context, ChannelRef ref) {
 		return ref == null ? null : context.resolveChannel(ref);
 	}
@@ -635,6 +696,7 @@ public class SideRailElement implements UIElement {
 	/**
 	 * A configured section, as far as it is the same for every session.
 	 */
-	private record SectionEntry(SectionConfig _config, UnitVisibility _visibility, List<UIElement> _children) {
+	private record SectionEntry(SectionConfig _config, UnitAccess _access, UnitVisibility _visibility,
+			List<UIElement> _children) {
 	}
 }

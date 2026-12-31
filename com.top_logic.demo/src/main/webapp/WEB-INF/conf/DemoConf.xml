@@ -14,10 +14,6 @@
 	</alias>
 	
 	<properties>
-		
-		<section name="ConfiguredAttributedTooltips" comment="Attributes to show in ConfiguredAttributedTooltipProvider">
-            <entry name="me:DemoTypes:A" value="name, tl.type, boolean" />
-		</section>
 
 	</properties>
 	

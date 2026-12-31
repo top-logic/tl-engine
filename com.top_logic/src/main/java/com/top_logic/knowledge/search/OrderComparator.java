@@ -11,6 +11,7 @@ import java.util.List;
 import org.apache.commons.collections4.comparators.ComparatorChain;
 
 import com.top_logic.basic.col.ComparableComparator;
+import com.top_logic.basic.db.sql.NullOrder;
 import com.top_logic.dob.DataObject;
 import com.top_logic.knowledge.service.db2.expr.visit.SimpleExpressionEvaluator;
 
@@ -40,6 +41,12 @@ public class OrderComparator {
 			Expression expr = _order.getOrderExpr();
 			Object v1 = SimpleExpressionEvaluator.evaluate(expr, o1);
 			Object v2 = SimpleExpressionEvaluator.evaluate(expr, o2);
+			if ((v1 == null || v2 == null) && _order.getNullOrder() != NullOrder.UNSPECIFIED) {
+				if (v1 == v2) {
+					return 0;
+				}
+				return (v1 == null) == (_order.getNullOrder() == NullOrder.FIRST) ? -1 : 1;
+			}
 			if (_order.isDescending()) {
 				return ComparableComparator.INSTANCE_DESCENDING.compare(v1, v2);
 			} else {

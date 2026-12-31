@@ -1,12 +1,13 @@
 import {
   React, useTLState, useTLCommand, useFill, useWheelScroll, FillBarrier, TLChild, rootClassName, ThemeIcon, StateBadge,
+  contentFocusTarget, useEntryFocus,
 } from 'tl-react-bridge';
 import type { ChildDescriptor, TLCellProps, TabBarStateJson } from 'tl-react-bridge';
 import Tabs from '@mui/material/Tabs';
 import Tab from '@mui/material/Tab';
 import type { SxProps, Theme } from '@mui/material/styles';
 
-const { useCallback, useMemo, useState } = React;
+const { useCallback, useMemo, useRef, useState } = React;
 
 /** Command a tab bar sends when another tab is chosen. */
 const CMD_SELECT_TAB = 'selectTab';
@@ -53,10 +54,12 @@ const PANEL_STYLE: React.CSSProperties = {
  * <ul>
  * <li>tabs → a `Tab` per tab: label → label, icon → `icon` at the start of the label, rendered by
  *     the bridge's {@link ThemeIcon}, badge → the part `Badge` after the label, read with it;</li>
- * <li>activeTabId → value of the `Tabs`; an ID naming no tab selects none;</li>
+ * <li>a hidden tab → left out of the strip; without a visible tab there is no strip;</li>
+ * <li>activeTabId → value of the `Tabs`; an ID naming no tab, or none, selects none;</li>
  * <li>activeContent → the content region below the strip, rendered through {@link TLChild}. The
  *     server sends the content of the selected tab only, so the content of a tab is mounted when
- *     it is selected, as a component instance of its own (its key is the control ID);</li>
+ *     it is selected, as a component instance of its own (its key is the control ID). While no tab
+ *     is selected, it is what is configured for this case;</li>
  * <li>choosing another tab (a click, or the arrow keys, Home and End on the strip, which select
  *     the tab they reach as in TLTabBar) → the command `selectTab` with the argument `tabId`.
  *     Choosing the selected tab sends nothing, and so does a tab receiving the focus without such
@@ -64,6 +67,8 @@ const PANEL_STYLE: React.CSSProperties = {
  * <li>a strip wider than the tab bar scrolls (`variant="scrollable"`), with scroll buttons while
  *     it does; the mouse wheel scrolls it sideways then, as in TLTabBar ({@link useWheelScroll} on
  *     the scroller of the `Tabs`), and never selects a tab;</li>
+ * <li>a tab disappearing while it, or something in its content, has the focus → the selected tab takes
+ *     it, without any tab the display in the content region or the region itself, as in TLTabBar ({@link useEntryFocus});</li>
  * <li>hidden → the tab bar is not rendered and does not fill; the configured CSS class →
  *     className of the root.</li>
  * </ul>
@@ -73,14 +78,14 @@ const PANEL_STYLE: React.CSSProperties = {
  * The region ends the fill chain ({@link FillBarrier}): a filling control inside a tab resolves
  * its height against the region.</p>
  *
- * <p>The contract has no closable, disabled or hidden tabs; the adapter offers none.</p>
+ * <p>The contract has no closable or disabled tabs; the adapter offers none.</p>
  */
 const MuiTabBarAdapter: React.FC<TLCellProps> = ({ controlId }) => {
   const state = useTLState<Partial<TabBarStateJson>>();
   const sendCommand = useTLCommand();
   const hidden = state.hidden === true;
   const fillClass = useFill(!hidden);
-  const tabs = (state.tabs ?? []) as TabInfo[];
+  const tabs = ((state.tabs ?? []) as TabInfo[]).filter(tab => !tab.hidden);
   const activeTabId = state.activeTabId;
 
   // The horizontally scrolling element of the strip, reached through the ref of its slot.
@@ -112,6 +117,13 @@ const MuiTabBarAdapter: React.FC<TLCellProps> = ({ controlId }) => {
     selectTab(tabs[target].id);
   }, [tabs, selectTab]);
 
+  const rootRef = useRef<HTMLDivElement>(null);
+  const stripRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const entryFocus = useEntryFocus(controlId, rootRef, tabs.map(tab => tab.id), () => tabs.length > 0
+    ? stripRef.current?.querySelector<HTMLElement>('[role="tab"][tabindex="0"]') ?? null
+    : contentFocusTarget(panelRef.current));
+
   if (hidden) {
     return null;
   }
@@ -121,38 +133,42 @@ const MuiTabBarAdapter: React.FC<TLCellProps> = ({ controlId }) => {
   const panelId = `${controlId}-panel`;
 
   return (
-    <div id={controlId} className={rootClassName(state, fillClass)} style={ROOT_STYLE}>
-      <Tabs
-        value={selected}
-        onChange={handleChange}
-        variant="scrollable"
-        scrollButtons="auto"
-        sx={TABS_SX}
-        slotProps={tabsSlotProps}
-      >
-        {tabs.map((tab, index) => (
-          <Tab
-            key={tab.id}
-            value={tab.id}
-            id={tabElementId(tab.id)}
-            aria-controls={panelId}
-            label={tab.badge ? (
-              <span style={LABEL_WITH_BADGE_STYLE}>
-                {tab.label}
-                {' '}
-                <StateBadge badge={tab.badge} alone={false} />
-              </span>
-            ) : tab.label}
-            icon={tab.icon ? <ThemeIcon encoded={tab.icon} className={ICON_CLASS} /> : undefined}
-            iconPosition="start"
-            sx={TAB_SX}
-            onKeyDown={(event: React.KeyboardEvent) => handleKeyDown(event, index)}
-          />
-        ))}
-      </Tabs>
+    <div id={controlId} ref={rootRef} className={rootClassName(state, fillClass)} style={ROOT_STYLE} {...entryFocus}>
+      {tabs.length > 0 && (
+        <Tabs
+          ref={stripRef}
+          value={selected}
+          onChange={handleChange}
+          variant="scrollable"
+          scrollButtons="auto"
+          sx={TABS_SX}
+          slotProps={tabsSlotProps}
+        >
+          {tabs.map((tab, index) => (
+            <Tab
+              key={tab.id}
+              value={tab.id}
+              id={tabElementId(tab.id)}
+              aria-controls={panelId}
+              label={tab.badge ? (
+                <span style={LABEL_WITH_BADGE_STYLE}>
+                  {tab.label}
+                  {' '}
+                  <StateBadge badge={tab.badge} alone={false} />
+                </span>
+              ) : tab.label}
+              icon={tab.icon ? <ThemeIcon encoded={tab.icon} className={ICON_CLASS} /> : undefined}
+              iconPosition="start"
+              sx={TAB_SX}
+              onKeyDown={(event: React.KeyboardEvent) => handleKeyDown(event, index)}
+            />
+          ))}
+        </Tabs>
+      )}
       <div
+        ref={panelRef}
         id={panelId}
-        role="tabpanel"
+        role={tabs.length > 0 ? 'tabpanel' : undefined}
         aria-labelledby={selected === false ? undefined : tabElementId(selected)}
         className="tl-region"
         style={PANEL_STYLE}

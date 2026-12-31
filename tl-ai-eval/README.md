@@ -101,6 +101,11 @@ to get a green matrix that means nothing:
    Alpha's two, because the interesting failure is a model that triages all three. An expectation
    that only confirms the happy path catches nothing.
 
+**A task about one object** - an agent whose tools ask `aiRunSubject()` - names the object with a
+`<subject-expression>`, TL-Script evaluated before each run with the rights of the account the run
+acts as. If it does not name exactly one object the account may read, the scenario could not be run,
+and the row does not count.
+
 Then teach the scripted model to solve it, in `EvalScripts.oracle()`, and add the near-miss you
 expect a real model to make. That is what keeps the zero-cost build honest.
 

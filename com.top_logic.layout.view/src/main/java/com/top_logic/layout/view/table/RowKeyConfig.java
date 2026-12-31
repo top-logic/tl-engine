@@ -13,7 +13,7 @@ import com.top_logic.layout.view.channel.ItemFunction;
 import com.top_logic.layout.view.channel.Supplies;
 
 /**
- * Configuration of a table whose rows are values computed anew with every update, identified by a
+ * Configuration of a table or list whose rows are values computed anew with every update, identified by a
  * key computed from the row's object.
  *
  * @implNote {@link RowFunction#rowKey(com.top_logic.basic.config.InstantiationContext, RowKeyConfig)} compiles the configured expression, and

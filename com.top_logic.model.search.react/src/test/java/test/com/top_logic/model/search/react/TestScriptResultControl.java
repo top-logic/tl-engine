@@ -17,6 +17,7 @@ import com.top_logic.gui.ThemeFactory;
 import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.layout.ReactPanelControl;
 import com.top_logic.layout.react.control.table.TableViewControl;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
@@ -96,6 +97,16 @@ public class TestScriptResultControl extends AbstractSearchExpressionTest {
 
 		assertEquals(List.of(NAME, SUBJECT), shown(view));
 		assertEquals(List.of(), offered(view));
+	}
+
+	/**
+	 * The result does not request a height of its own: it follows its table, which fills where a
+	 * height is offered, and shows all its rows in a scrolling column.
+	 */
+	public void testFollowsTable() {
+		assertNull(_control.scriptingScalarState().get(ReactPanelControl.FILL));
+		show(List.of(_memo, _item));
+		assertNull(_control.scriptingScalarState().get(ReactPanelControl.FILL));
 	}
 
 	/** Among primitive values, the type is displayed as well; a primitive value has an empty cell. */

@@ -24,9 +24,11 @@ public class ClickTarget_Impl extends com.top_logic.react.flow.data.impl.Decorat
 
 	private boolean _doubleClick = false;
 
+	private boolean _active = true;
+
 	private transient com.top_logic.react.flow.callback.ClickHandler _clickHandler = null;
 
-	private transient com.top_logic.react.flow.svg.event.Registration _handlerRegistration = null;
+	private transient java.lang.Object _arguments = null;
 
 	/**
 	 * Creates a {@link ClickTarget_Impl} instance.
@@ -95,6 +97,24 @@ public class ClickTarget_Impl extends com.top_logic.react.flow.data.impl.Decorat
 	}
 
 	@Override
+	public final boolean isActive() {
+		return _active;
+	}
+
+	@Override
+	public com.top_logic.react.flow.data.ClickTarget setActive(boolean value) {
+		internalSetActive(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #isActive()} without chain call utility. */
+	protected final void internalSetActive(boolean value) {
+		_listener.beforeSet(this, ACTIVE__PROP, value);
+		_active = value;
+		_listener.afterChanged(this, ACTIVE__PROP);
+	}
+
+	@Override
 	public final com.top_logic.react.flow.callback.ClickHandler getClickHandler() {
 		return _clickHandler;
 	}
@@ -118,26 +138,26 @@ public class ClickTarget_Impl extends com.top_logic.react.flow.data.impl.Decorat
 	}
 
 	@Override
-	public final com.top_logic.react.flow.svg.event.Registration getHandlerRegistration() {
-		return _handlerRegistration;
+	public final java.lang.Object getArguments() {
+		return _arguments;
 	}
 
 	@Override
-	public com.top_logic.react.flow.data.ClickTarget setHandlerRegistration(com.top_logic.react.flow.svg.event.Registration value) {
-		internalSetHandlerRegistration(value);
+	public com.top_logic.react.flow.data.ClickTarget setArguments(java.lang.Object value) {
+		internalSetArguments(value);
 		return this;
 	}
 
-	/** Internal setter for {@link #getHandlerRegistration()} without chain call utility. */
-	protected final void internalSetHandlerRegistration(com.top_logic.react.flow.svg.event.Registration value) {
-		_listener.beforeSet(this, HANDLER_REGISTRATION__PROP, value);
-		_handlerRegistration = value;
-		_listener.afterChanged(this, HANDLER_REGISTRATION__PROP);
+	/** Internal setter for {@link #getArguments()} without chain call utility. */
+	protected final void internalSetArguments(java.lang.Object value) {
+		_listener.beforeSet(this, ARGUMENTS__PROP, value);
+		_arguments = value;
+		_listener.afterChanged(this, ARGUMENTS__PROP);
 	}
 
 	@Override
-	public final boolean hasHandlerRegistration() {
-		return _handlerRegistration != null;
+	public final boolean hasArguments() {
+		return _arguments != null;
 	}
 
 	@Override
@@ -211,8 +231,9 @@ public class ClickTarget_Impl extends com.top_logic.react.flow.data.impl.Decorat
 		java.util.List<String> local = java.util.Arrays.asList(
 			BUTTONS__PROP, 
 			DOUBLE_CLICK__PROP, 
+			ACTIVE__PROP, 
 			CLICK_HANDLER__PROP, 
-			HANDLER_REGISTRATION__PROP);
+			ARGUMENTS__PROP);
 		java.util.List<String> tmp = new java.util.ArrayList<>();
 		tmp.addAll(com.top_logic.react.flow.data.impl.Decoration_Impl.PROPERTIES);
 		tmp.addAll(local);
@@ -226,7 +247,7 @@ public class ClickTarget_Impl extends com.top_logic.react.flow.data.impl.Decorat
 		tmp.addAll(com.top_logic.react.flow.data.impl.Decoration_Impl.TRANSIENT_PROPERTIES);
 		tmp.addAll(java.util.Arrays.asList(
 				CLICK_HANDLER__PROP, 
-				HANDLER_REGISTRATION__PROP));
+				ARGUMENTS__PROP));
 		TRANSIENT_PROPERTIES = java.util.Collections.unmodifiableSet(tmp);
 	}
 
@@ -245,8 +266,9 @@ public class ClickTarget_Impl extends com.top_logic.react.flow.data.impl.Decorat
 		switch (field) {
 			case BUTTONS__PROP: return getButtons();
 			case DOUBLE_CLICK__PROP: return isDoubleClick();
+			case ACTIVE__PROP: return isActive();
 			case CLICK_HANDLER__PROP: return getClickHandler();
-			case HANDLER_REGISTRATION__PROP: return getHandlerRegistration();
+			case ARGUMENTS__PROP: return getArguments();
 			default: return super.get(field);
 		}
 	}
@@ -256,8 +278,9 @@ public class ClickTarget_Impl extends com.top_logic.react.flow.data.impl.Decorat
 		switch (field) {
 			case BUTTONS__PROP: internalSetButtons(de.haumacher.msgbuf.util.Conversions.asList(com.top_logic.react.flow.data.MouseButton.class, value)); break;
 			case DOUBLE_CLICK__PROP: internalSetDoubleClick((boolean) value); break;
+			case ACTIVE__PROP: internalSetActive((boolean) value); break;
 			case CLICK_HANDLER__PROP: internalSetClickHandler((com.top_logic.react.flow.callback.ClickHandler) value); break;
-			case HANDLER_REGISTRATION__PROP: internalSetHandlerRegistration((com.top_logic.react.flow.svg.event.Registration) value); break;
+			case ARGUMENTS__PROP: internalSetArguments((java.lang.Object) value); break;
 			default: super.set(field, value); break;
 		}
 	}
@@ -273,6 +296,8 @@ public class ClickTarget_Impl extends com.top_logic.react.flow.data.impl.Decorat
 		out.endArray();
 		out.name(DOUBLE_CLICK__PROP);
 		out.value(isDoubleClick());
+		out.name(ACTIVE__PROP);
+		out.value(isActive());
 	}
 
 	@Override
@@ -290,6 +315,10 @@ public class ClickTarget_Impl extends com.top_logic.react.flow.data.impl.Decorat
 				out.value(isDoubleClick());
 				break;
 			}
+			case ACTIVE__PROP: {
+				out.value(isActive());
+				break;
+			}
 			case CLICK_HANDLER__PROP: {
 				if (hasClickHandler()) {
 				} else {
@@ -297,8 +326,8 @@ public class ClickTarget_Impl extends com.top_logic.react.flow.data.impl.Decorat
 				}
 				break;
 			}
-			case HANDLER_REGISTRATION__PROP: {
-				if (hasHandlerRegistration()) {
+			case ARGUMENTS__PROP: {
+				if (hasArguments()) {
 				} else {
 					out.nullValue();
 				}
@@ -322,6 +351,7 @@ public class ClickTarget_Impl extends com.top_logic.react.flow.data.impl.Decorat
 			}
 			break;
 			case DOUBLE_CLICK__PROP: setDoubleClick(in.nextBoolean()); break;
+			case ACTIVE__PROP: setActive(in.nextBoolean()); break;
 			default: super.readField(scope, in, field);
 		}
 	}

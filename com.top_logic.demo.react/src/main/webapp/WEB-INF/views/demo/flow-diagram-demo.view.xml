@@ -31,6 +31,15 @@
 	step, Delete deletes all steps the menu acts on, and New creates a step in the product the diagram
 	draws, wherever the menu was opened.
 	
+	Parts of the drawing react on clicks, by the <handlers> of the diagram, which the script attaches
+	to boxes with reactFlowClickTarget. A double click on a part in a node opens a dialog with the step
+	and that part: the step is the user object of the box, the part is passed in its arguments. The
+	boxes above the plan refer to the plans of the other products: a click selects the product and its
+	last build step, the right or the middle mouse button opens the product for editing, so no context
+	menu opens on them. A product without build steps has no plan, its box does not react on the left
+	button. The cross on a connection takes the input out of the step again. "Lock plan" switches the
+	crosses off while the diagram stays displayed. A click with Ctrl or Shift only selects.
+	
 	The Details form shows the selected step through the derived channel detailNode, which
 	has a value only while exactly one step is selected.
 	
@@ -49,7 +58,8 @@
 	Build steps are dragged out of the Build steps table (drag kind flowStep). Dropped onto a node
 	of the Construction Plan, they become inputs of that node's step; the drop is refused, with
 	the reason shown at the pointer, for the step itself, a step of another product, a step the
-	node's step is already built into, and a step built in elsewhere. Dropped onto the Layout
+	node's step is already built into, and a step built in elsewhere. Dropped onto a part in a node,
+	the step is noted as a usage of that part, shown beside it. Dropped onto the Layout
 	board, a step is placed exactly at the point of the drop: the drop's x and y are
 	diagram units, independent of zoom and scrolling, and stored in the step's x and y.
 -->
@@ -61,6 +71,8 @@
 		<channel name="selectedNode"
 			type="test.flowchart:FlowNode"
 		/>
+		<!-- Whether the connections of the construction plan are protected against changes. -->
+		<channel name="planLocked"/>
 		<derived-channel name="detailNode"
 			expr="$selectedNode.size() == 1 ? $selectedNode.singleElement() : null"
 			inputs="selectedNode"
@@ -178,12 +190,97 @@
 					<en>Construction Plan</en>
 					<de>Bauplan</de>
 				</title>
+				<commands>
+					<generic-command
+						image-expr="$planLocked == true ? 'css:bi bi-unlock' : 'css:bi bi-lock'"
+						inputs="planLocked"
+						label-expr="$planLocked == true ? #('Unlock plan'@en, 'Plan entsperren'@de) : #('Lock plan'@en, 'Plan sperren'@de)"
+						placement="TOOLBAR"
+					>
+						<label>
+							<en>Lock plan</en>
+							<de>Plan sperren</de>
+						</label>
+						<execute-script function="$planLocked != true">
+							<with-result>
+								<write-channel name="planLocked"/>
+							</with-result>
+						</execute-script>
+					</generic-command>
+				</commands>
 				<context-menu target-channel="targets">
 					<flow-diagram
-						observed-types="test.flowchart:FlowNode"
+						observed-types="test.flowchart:Product, test.flowchart:FlowNode, test.flowchart:Location, test.flowchart:Usage"
 						selection="selectedNode"
 						selection-mode="multi"
 					>
+						<handlers>
+							<!-- Double click on a part: the dialog shows the step and the part, passed as argument of the box. -->
+							<handler name="openPart"
+								as="step"
+								parameters="location"
+							>
+								<action class="com.top_logic.layout.view.command.GenericViewCommand">
+									<execute-script>
+										<function><![CDATA[{'step': $step, 'location': $location}]]></function>
+										<with-result>
+											<open-dialog
+												bind-input-to="clicked"
+												close-on-backdrop="true"
+												dialog-view="demo/edit-flow-location.view.xml"
+											/>
+										</with-result>
+									</execute-script>
+								</action>
+							</handler>
+							<!-- Click on the reference to another plan: its product is displayed, its last build step selected.
+								Unsaved input in Details is asked about before either of the two changes. -->
+							<handler name="openPlan"
+								as="product"
+							>
+								<action class="com.top_logic.layout.view.command.GenericViewCommand"
+									check-dirty="VIEW"
+								>
+									<executability>
+										<disabled-if expr="$product.get(`test.flowchart:Product#buildInstructions`).isEmpty() ? #('This product has no construction plan yet.'@en, 'Dieses Produkt hat noch keinen Bauplan.'@de) : null"/>
+									</executability>
+									<write-channel name="selectedProduct"/>
+									<execute-script function="$product.get(`test.flowchart:Product#buildInstructions`).filter(s -> $s.get(`test.flowchart:FlowNode#usedIn`) == null)">
+										<with-result>
+											<write-channel name="selectedNode"/>
+										</with-result>
+									</execute-script>
+								</action>
+							</handler>
+							<handler name="editProduct"
+								as="product"
+							>
+								<action class="com.top_logic.layout.view.command.GenericViewCommand">
+									<open-dialog
+										bind-input-to="model"
+										close-on-backdrop="true"
+										dialog-view="demo/edit-flow-product.view.xml"
+									/>
+								</action>
+							</handler>
+							<!-- Click on the cross of a connection: the input is taken out of the step, unless the plan is locked. -->
+							<handler name="removeInput"
+								as="part"
+								parameters="step"
+							>
+								<action class="com.top_logic.layout.view.command.GenericViewCommand"
+									inputs="planLocked"
+								>
+									<executability>
+										<disabled-if expr="$planLocked == true ? #('The plan is locked.'@en, 'Der Plan ist gesperrt.'@de) : null"/>
+									</executability>
+									<confirm expr="#('Take {0} out of {1}?'@en, '{0} aus {1} ausbauen?'@de).fill($part, $step)"/>
+									<with-transaction>
+										<execute-script function="$step.remove(`test.flowchart:FlowNode#inputs`, $part)"/>
+									</with-transaction>
+								</action>
+							</handler>
+						</handlers>
 						<inputs>
 							<input
 								as="product"
@@ -192,6 +289,37 @@
 						</inputs>
 						<createChart><![CDATA[{
 parts = $product == null ? list() : $product.get(`test.flowchart:Product#buildInstructions`);
+
+// A cell of the row of a part: reacts on a double click, and takes a build step dropped onto it.
+partCell = step -> location -> box -> reactFlowClickTarget(
+    clickHandler: $openPart,
+    userObject: $step,
+    arguments: {"location": $location},
+    doubleClick: true,
+    content: reactFlowDropRegion(
+        userObject: $step,
+        arguments: {"location": $location},
+        content: $box));
+
+// References to the plans of the other products.
+references = all(`test.flowchart:Product`)
+    .filter(other -> $other != $product)
+    .sort(comparator(other -> $other.get(`test.flowchart:Product#name`)))
+    .map(other -> reactFlowClickTarget(
+        clickHandler: $openPlan,
+        userObject: $other,
+        content: reactFlowClickTarget(
+            clickHandler: $editProduct,
+            userObject: $other,
+            buttons: ["RIGHT", "MIDDLE"],
+            content: reactFlowBorder(stroke: "#4a7ab5", thickness: 1,
+                content: reactFlowFill(fill: "#e3edf9",
+                content: reactFlowPadding(all: 6,
+                content: reactFlowText($other.get(`test.flowchart:Product#name`))))))));
+header = reactFlowPadding(bottom: 16, content: reactFlowHorizontal(
+    gap: 8,
+    contents: [reactFlowPadding(all: 7, content: reactFlowText(#("Other plans:"@en, "Weitere Baupläne:"@de)))]
+        .concat($references)));
 
 nodes = $parts.map(p -> reactFlowSelection(
     userObject: $p,
@@ -230,26 +358,26 @@ nodes = $parts.map(p -> reactFlowSelection(
                     $l.get(`test.flowchart:Location#count`).with(count ->
                         $count == null
                         ? reactFlowEmpty()
-                        : reactFlowBorder(
+                        : $partCell($p, $l, reactFlowBorder(
                             right: false,
-                            content: reactFlowPadding(all: 3, content: reactFlowText($count)))
+                            content: reactFlowPadding(all: 3, content: reactFlowText($count))))
                     ),
-                    reactFlowBorder(
+                    $partCell($p, $l, reactFlowBorder(
                         content: reactFlowFill(
                             fill: $l.get(`test.flowchart:Location#part`)
                                 .get(`test.flowchart:Part#color`),
                             content:
                                 reactFlowPadding(all: 3, content: reactFlowText($l.get(`test.flowchart:Location#part`)))
                         )
-                    ),
+                    )),
                     {
                         usages = $l.get(`test.flowchart:Location#usages`);
                         $usages.isEmpty()
                             ? reactFlowEmpty()
-                            : reactFlowAlign(
+                            : $partCell($p, $l, reactFlowAlign(
                                 content: reactFlowBorder(
                                     left: false,
-                                    content: reactFlowPadding(all: 3, content: reactFlowText($usages))))
+                                    content: reactFlowPadding(all: 3, content: reactFlowText($usages)))))
                     }
                 ])
             )),
@@ -267,11 +395,25 @@ nodes = $parts.map(p -> reactFlowSelection(
 
 nodeByPart = $nodes.indexBy(n -> $n["userObject"]);
 
-$parts.isEmpty()
-    ? reactFlowChart()
-    : reactFlowChart(
-        root: reactFlowPadding(all: 16,
-            content: reactFlowTree(
+// The cross on the connection of a step with one of its inputs.
+removeButton = step -> part -> reactFlowDecoration(
+    content: reactFlowClickTarget(
+        clickHandler: $removeInput,
+        userObject: $part,
+        arguments: {"step": $step},
+        content: reactFlowTooltip(
+            text: #("Take {0} out of {1}"@en, "{0} aus {1} ausbauen"@de).fill($part, $step).localize(),
+            content: reactFlowBorder(stroke: "#c62828", thickness: 1,
+                content: reactFlowFill(fill: "white",
+                content: reactFlowPadding(left: 4, right: 4, top: 1, bottom: 1,
+                content: reactFlowText("✕", fontSize: 10)))))));
+
+reactFlowChart(
+    root: reactFlowPadding(all: 16, content: reactFlowVertical(contents: [
+        $header,
+        $parts.isEmpty()
+            ? reactFlowEmpty()
+            : reactFlowTree(
                 nodes: $nodes,
                 connections: $parts
                     .filter(p -> !$p.get(`test.flowchart:FlowNode#inputs`).isEmpty())
@@ -280,26 +422,36 @@ $parts.isEmpty()
                         .filter(c -> $nodeByPart[$c] != null)
                         .map(c -> reactFlowConnection(
                             parent: $nodeByPart[$p],
-                            child: $nodeByPart[$c])))
+                            child: $nodeByPart[$c],
+                            decorations: [$removeButton($p, $c)])))
                     .flatten()
             )
-        )
-    )
+    ]))
+)
 }]]></createChart>
 						<!--
 							A build step dragged out of Build steps onto a node of the plan is built into the
-							step of that node: it becomes one of its inputs, drawn as a connection.
+							step of that node: it becomes one of its inputs, drawn as a connection. Dropped onto
+							a part in the node, which the script passes as "location", it becomes a usage of
+							that part.
 						-->
 						<drop
 							accept="flowStep"
 							as="steps"
+							parameters="location"
 							target="node"
 							target-as="step"
 						>
 							<refuse-if><![CDATA[{
 consumers = $step.recursion(n -> $n.get(`test.flowchart:FlowNode#usedIn`));
+usages = $location == null ? [] : $location.get(`test.flowchart:Location#usages`).map(u -> $u.get(`test.flowchart:Usage#name`));
+used = $steps.map(s -> $s.get(`test.flowchart:FlowNode#name`)).filter(n -> $usages.containsElement($n)).firstElement();
 cyclic = $steps.filter(s -> $consumers.containsElement($s)).firstElement();
 builtIn = $steps.filter(s -> $s.get(`test.flowchart:FlowNode#usedIn`) != null).firstElement();
+if($location != null,
+    if($used == null, null,
+        #("''{0}'' is already noted at the part ''{1}''."@en, "''{0}'' ist beim Teil ''{1}'' bereits vermerkt."@de)
+            .fill($used, $location.get(`test.flowchart:Location#part`))),
 if($steps.containsElement($step),
     #("A build step cannot be built into itself."@en, "Ein Bauschritt kann nicht in sich selbst verbaut werden."@de),
     if(!$steps.filter(s -> $s.container() != $step.container()).isEmpty(),
@@ -309,10 +461,18 @@ if($steps.containsElement($step),
             if($builtIn != null,
                 #("''{0}'' is already built into ''{1}''."@en, "''{0}'' ist bereits in ''{1}'' verbaut."@de)
                     .fill($builtIn, $builtIn.get(`test.flowchart:FlowNode#usedIn`)),
-                null))))
+                null)))))
 }]]></refuse-if>
 							<with-transaction>
-								<execute-script function="$steps.foreach(s -> $step.add(`test.flowchart:FlowNode#inputs`, $s))"/>
+								<execute-script>
+									<function><![CDATA[$steps.foreach(s -> $location == null
+    ? $step.add(`test.flowchart:FlowNode#inputs`, $s)
+    : {
+        usage = new(`test.flowchart:Usage`);
+        $usage.set(`test.flowchart:Usage#name`, $s.get(`test.flowchart:FlowNode#name`));
+        $location.add(`test.flowchart:Location#usages`, $usage);
+    })]]></function>
+								</execute-script>
 							</with-transaction>
 						</drop>
 					</flow-diagram>

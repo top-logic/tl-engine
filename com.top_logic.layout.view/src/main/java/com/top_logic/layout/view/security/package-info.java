@@ -9,7 +9,7 @@
  * <p>
  * The decisions are made by the model access rights (the grants of the
  * {@link com.top_logic.model.security.SecurityConfigurationService}). UI units (navigation items,
- * sidebar groups, tabs, accordion sections, tiles) declare with an
+ * sidebar groups, tabs, accordion sections, side rail sections, tiles) declare with an
  * {@link com.top_logic.layout.view.security.AccessControl} which operation is checked on which
  * object, and a command declares in its
  * {@link com.top_logic.layout.view.command.ViewCommand.Config#getAccess() access} the operations

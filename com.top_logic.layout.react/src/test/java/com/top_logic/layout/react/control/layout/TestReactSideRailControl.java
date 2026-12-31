@@ -12,9 +12,13 @@ import java.util.Set;
 
 import junit.framework.TestCase;
 
+import test.com.top_logic.layout.react.servlet.FakeAsyncRequest;
+
 import com.top_logic.basic.json.JSON;
+import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.layout.DisplayUnit;
 import com.top_logic.layout.react.DefaultReactContext;
+import com.top_logic.layout.react.I18NConstants;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.common.BadgeDisplay;
@@ -25,7 +29,9 @@ import com.top_logic.layout.react.control.layout.ReactSplitPanelControl.ChildCon
 import com.top_logic.layout.react.control.overlay.ReactDrawerControl;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.state.SideRailState;
+import com.top_logic.layout.react.window.Interaction;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
+import com.top_logic.util.error.TopLogicException;
 import com.top_logic.layout.structure.OrientationAware.Orientation;
 
 /**
@@ -65,12 +71,12 @@ public class TestReactSideRailControl extends TestCase {
 		assertTrue(rail.isOpen());
 		assertTrue(rail.isExpanded(SOURCES));
 		assertEquals(Boolean.TRUE, state(rail).get(SideRailState.OPEN__PROP));
-		assertEquals(List.of("expanded sources true", "column true", "open true"), _events);
+		assertEquals(List.of("open true", "column true", "expanded sources true"), _events);
 
 		show(rail, SOURCES);
 		assertTrue("Collapsing a section does not close the rail.", rail.isOpen());
 		assertFalse(rail.isExpanded(SOURCES));
-		assertEquals(List.of("expanded sources true", "column true", "open true", "expanded sources false"),
+		assertEquals(List.of("open true", "column true", "expanded sources true", "expanded sources false"),
 			_events);
 
 		show(rail, SOURCES);
@@ -139,6 +145,27 @@ public class TestReactSideRailControl extends TestCase {
 		assertFalse("Nothing about the column is reported.", _events.contains("column false"));
 	}
 
+	/** A listener that sets the open state itself while it is told one decides it. */
+	public void testListenerDecides() {
+		ReactSideRailControl rail = rail(false, Set.of(TASKS));
+		rail.setListener(new ReactSideRailControl.Listener() {
+			@Override
+			public void openChanged(boolean open) {
+				rail.setOpen(open);
+				rail.setOpen(false);
+			}
+
+			@Override
+			public void columnOpenChanged(boolean open) {
+				fail("Nothing changed.");
+			}
+		});
+
+		rail.setOpen(true);
+		assertFalse(rail.isOpen());
+		assertEquals(Boolean.FALSE, state(rail).get(SideRailState.OPEN__PROP));
+	}
+
 	/**
 	 * A section header expands and collapses its section; the change is reported.
 	 */
@@ -186,6 +213,103 @@ public class TestReactSideRailControl extends TestCase {
 
 		rail.setBadge(SOURCES, count("99+"));
 		assertEquals("An overflow counts one more than the largest count with digits.", 99, _unseen);
+	}
+
+	/**
+	 * What was seen of a section is remembered for each object its badge counts for: tickets seen of one
+	 * project are not taken off the count of another one.
+	 */
+	public void testUnseenBadgesOfAnotherObject() {
+		ReactSideRailControl rail = rail(true, Set.of(TASKS));
+		rail.setBadge(TASKS, count("2"), "P2");
+		assertEquals(0, _unseen);
+
+		rail.setExpanded(TASKS, false);
+		rail.setBadge(TASKS, count("3"), "P1");
+		assertEquals("Nothing was seen of the other object.", 3, _unseen);
+
+		rail.setBadge(TASKS, count("2"), "P2");
+		assertEquals("The first object was seen.", 0, _unseen);
+		rail.setBadge(TASKS, count("2"), "P3");
+		assertEquals("The same count of another object is not seen.", 2, _unseen);
+		rail.setBadge(TASKS, count("4"), "P2");
+		assertEquals("Two more than were seen.", 2, _unseen);
+	}
+
+	/**
+	 * A rail whose sections are all hidden takes no room in a split panel and displays nothing; with the
+	 * first section shown again it is back as it was.
+	 */
+	public void testRailWithoutSectionsTakesNoRoom() {
+		ReactSplitPanelControl split = new ReactSplitPanelControl(_context, Orientation.HORIZONTAL, true);
+		ReactSideRailControl rail = rail(true, Set.of(TASKS));
+		split.addChild(rail, ChildConstraint.pixels(300));
+		split.addChild(text(), ChildConstraint.percent(100));
+
+		rail.setHidden(TASKS, true);
+		rail.setHidden(SOURCES, true);
+		assertFalse(rail.isEmpty());
+		assertPaneHidden(split, false);
+
+		rail.setHidden(WIDE, true);
+		assertTrue(rail.isEmpty());
+		assertPaneHidden(split, true);
+		assertEquals(List.of(), rail.visibleChildren());
+
+		rail.setHidden(TASKS, false);
+		assertPaneHidden(split, false);
+		assertPane(split, 300, DisplayUnit.PIXEL, false);
+		assertTrue(rail.isOpen());
+	}
+
+	/**
+	 * A withheld badge is neither shown nor counted, also while its section is displayed; what was seen
+	 * of it before is still seen when it is shown again.
+	 */
+	public void testWithheldBadge() {
+		ReactSideRailControl rail = rail(true, Set.of(TASKS));
+		rail.setBadge(TASKS, count("4"));
+		assertEquals(0, _unseen);
+
+		rail.setBadgeWithheld(TASKS, true);
+		rail.setBadge(TASKS, count("6"));
+		rail.setOpen(false);
+		assertEquals(0, _unseen);
+		assertFalse(state(rail).toString().contains("content=6"));
+
+		rail.setBadgeWithheld(TASKS, false);
+		assertEquals("Two more than were seen.", 2, _unseen);
+		assertTrue(state(rail).toString().contains("content=6"));
+	}
+
+	/**
+	 * A hidden section is refused by the commands of the strip and of its header, and by
+	 * {@link ReactSideRailControl#reveal(String)}.
+	 */
+	public void testHiddenSectionIsRefused() {
+		ReactSideRailControl rail = rail(false, Set.of());
+		rail.setHidden(SOURCES, true);
+
+		assertRefused(() -> show(rail, SOURCES));
+		assertRefused(() -> body(rail).executeCommand(ReactSideRailControl.TOGGLE_SECTION_COMMAND,
+			Map.of(ReactSideRailControl.NAME_ARG, SOURCES)));
+		assertRefused(() -> rail.reveal(SOURCES));
+		assertFalse(rail.isOpen());
+		assertFalse(rail.isExpanded(SOURCES));
+
+		rail.setHidden(SOURCES, false);
+		show(rail, SOURCES);
+		assertTrue(rail.isOpen());
+	}
+
+	private static void assertRefused(Runnable command) {
+		try {
+			command.run();
+		} catch (TopLogicException ex) {
+			assertEquals(I18NConstants.ERROR_NAVIGATION_NOT_AVAILABLE, ex.getErrorKey());
+			return;
+		}
+		fail("A hidden section must be refused.");
 	}
 
 	/**
@@ -285,6 +409,61 @@ public class TestReactSideRailControl extends TestCase {
 	}
 
 	/**
+	 * What was seen is remembered for the objects looked at last only; an object of which nothing was
+	 * seen takes no place.
+	 */
+	public void testSeenBadgesAreBounded() {
+		ReactSideRailControl rail = rail(true, Set.of(TASKS));
+		rail.setBadge(TASKS, count("2"), "first");
+		rail.setBadge(TASKS, count("2"), "second");
+		for (int n = 0; n < ReactSideRailControl.MAX_SEEN_SUBJECTS; n++) {
+			rail.setBadge(TASKS, count("0"), "empty" + n);
+		}
+		rail.setExpanded(TASKS, false);
+		rail.setBadge(TASKS, count("2"), "first");
+		assertEquals("Objects without entries displace nothing.", 0, _unseen);
+
+		rail.setExpanded(TASKS, true);
+		for (int n = 0; n < ReactSideRailControl.MAX_SEEN_SUBJECTS - 1; n++) {
+			rail.setBadge(TASKS, count("1"), "other" + n);
+		}
+		rail.setExpanded(TASKS, false);
+		rail.setBadge(TASKS, count("2"), "first");
+		assertEquals("Among the objects looked at last.", 0, _unseen);
+		rail.setBadge(TASKS, count("2"), "second");
+		assertEquals("Not looked at for the longest time.", 2, _unseen);
+	}
+
+	/**
+	 * A badge withheld in the interaction that computed it does not reach the client: neither in the
+	 * update of the rail, nor in the one of the split panel, which is written when the rail opens.
+	 */
+	public void testWithheldBadgeIsNotSentWithTheContainer() throws Exception {
+		ReactWindowRegistry registry = new ReactWindowRegistry("test");
+		SSEUpdateQueue queue = new SSEUpdateQueue();
+		_context = new DefaultReactContext("", "test", queue, registry);
+		ReactSideRailControl rail = rail(false, Set.of(TASKS));
+		ReactSplitPanelControl split = new ReactSplitPanelControl(_context, Orientation.HORIZONTAL, true);
+		split.addChild(rail, ChildConstraint.pixels(300));
+		split.addChild(text(), ChildConstraint.percent(100));
+		split.write(new TagWriter());
+		FakeAsyncRequest stream = new FakeAsyncRequest();
+		queue.setConnection(stream.context());
+		int start = stream.body().length();
+
+		try (Interaction interaction = registry.beginInteraction()) {
+			rail.setBadge(TASKS, count("4711"));
+			rail.setOpen(true);
+			rail.setBadgeWithheld(TASKS, true);
+		}
+		String written = stream.body().substring(start);
+		queue.shutdown();
+
+		assertTrue(written, written.contains(split.getID()));
+		assertFalse(written, written.contains("4711"));
+	}
+
+	/**
 	 * Outside a split panel, the column has a width of its own; a drag reports it.
 	 */
 	public void testOwnWidthOutsideSplit() {
@@ -355,6 +534,11 @@ public class TestReactSideRailControl extends TestCase {
 
 	private static ReactControl body(ReactSideRailControl rail) {
 		return rail.getBody();
+	}
+
+	private static void assertPaneHidden(ReactSplitPanelControl split, boolean hidden) {
+		Map<?, ?> pane = (Map<?, ?>) ((List<?>) state(split).get("children")).get(0);
+		assertEquals(Boolean.valueOf(hidden), Boolean.valueOf(Boolean.TRUE.equals(pane.get("hidden"))));
 	}
 
 	private static void assertPane(ReactSplitPanelControl split, float size, DisplayUnit unit, boolean collapsed) {

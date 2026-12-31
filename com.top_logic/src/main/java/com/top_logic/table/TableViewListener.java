@@ -46,6 +46,11 @@ public interface TableViewListener {
 	 * another one active, or none at all. When this is called, the {@link TableView} already
 	 * reports the new state.
 	 * </p>
+	 *
+	 * <p>
+	 * An exception refuses the change: the table goes back to its former filters, announces that, and
+	 * passes the exception on to whoever changed the filtering.
+	 * </p>
 	 */
 	default void filterChanged() {
 		// Optional.

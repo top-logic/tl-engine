@@ -111,6 +111,14 @@ public abstract class AbstractExpressionEvaluator<EC extends AbstractExpressionE
 	}
 	
 	@Override
+	public Object visitEqText(Operator operator, EC context) {
+		Object leftResult = context.getArgument(0).visit(this, context);
+		Object rightResult = context.getArgument(1).visit(this, context);
+
+		return Boolean.valueOf(leftResult != null && leftResult.equals(rightResult));
+	}
+
+	@Override
 	public Object visitEqCi(Operator operator, EC context) {
 		Expression left = context.getArgument(0);
 		Expression right = context.getArgument(1);

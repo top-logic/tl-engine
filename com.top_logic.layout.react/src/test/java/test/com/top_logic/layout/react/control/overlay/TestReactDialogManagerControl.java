@@ -27,6 +27,7 @@ import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.overlay.CoveringDialogs;
 import com.top_logic.layout.react.control.overlay.DialogHandle;
 import com.top_logic.layout.react.control.overlay.DialogResult;
+import com.top_logic.layout.react.control.overlay.DialogResultHandler;
 import com.top_logic.layout.react.control.overlay.ReactDialogControl;
 import com.top_logic.layout.react.control.overlay.ReactDialogManagerControl;
 import com.top_logic.layout.react.control.overlay.ReactWindowControl;
@@ -325,16 +326,121 @@ public class TestReactDialogManagerControl extends TestCase {
 		assertEquals(2, openDialogs());
 	}
 
+	/** A question takes the place of the one the user has not answered yet. */
+	public void testQuestionReplacesTheUnansweredOne() {
+		open("page");
+		ask("first");
+		ask("second");
+		assertEquals("The former question is cancelled.", List.of("first:cancelled"), _closed);
+		assertEquals("The dialog below the question stays.", 2, openDialogs());
+
+		_manager.closeTopDialog(DialogResult.ok(null));
+		ask("third");
+		assertEquals("An answered question is not cancelled.", List.of("first:cancelled", "second:ok"), _closed);
+		assertEquals(2, openDialogs());
+	}
+
+	/**
+	 * The new question is shown in the dialog of the former one: a dialog of its own would stand beside
+	 * the former one while that fades out.
+	 */
+	public void testQuestionTakesOverTheDialog() {
+		_manager.attach();
+		ReactWindowControl first = window("first");
+		ReactWindowControl second = window("second");
+		DialogHandle former = _manager.openQuestion(first, report("first"));
+		ReactDialogControl dialog = dialog(0);
+
+		DialogHandle current = _manager.openQuestion(second, report("second"));
+
+		assertSame(dialog, dialog(0));
+		assertEquals(List.of(second), dialog.displayedChildren());
+		assertTrue(isOpen(dialog));
+		assertTrue(second.isAttached());
+		assertTrue("The former question is disposed.", first.isDisposed());
+
+		former.close(DialogResult.ok(null));
+		assertEquals("The former question is no longer open.", List.of("first:cancelled"), _closed);
+		current.close(DialogResult.ok(null));
+		assertEquals(List.of("first:cancelled", "second:ok"), _closed);
+		assertEquals(0, openDialogs());
+		assertTrue(second.isDisposed());
+	}
+
+	/** A former question that fails to be disposed gives way to the new one all the same. */
+	public void testFormerQuestionFailsToBeDisposed() {
+		_manager.attach();
+		RuntimeException failure = new RuntimeException("Expected failure.");
+		ReactWindowControl first = window("first");
+		first.addCleanupAction(() -> {
+			throw failure;
+		});
+		_manager.openQuestion(first, report("first"));
+		ReactWindowControl second = window("second");
+
+		try {
+			_manager.openQuestion(second, report("second"));
+			fail("The failure is reported.");
+		} catch (RuntimeException ex) {
+			assertSame(failure, ex);
+		}
+
+		assertEquals(1, openDialogs());
+		assertEquals(List.of(second), dialog(0).displayedChildren());
+		assertTrue(second.isAttached());
+		_manager.closeTopDialog(DialogResult.ok(null));
+		assertEquals(List.of("first:cancelled", "second:ok"), _closed);
+	}
+
+	/** If cancelling the former question fails, no question stays open. */
+	public void testFailureCancellingTheFormerQuestion() {
+		RuntimeException failure = new RuntimeException("Expected failure.");
+		_manager.openQuestion(window("first"), result -> {
+			throw failure;
+		});
+		ReactDialogControl dialog = dialog(0);
+
+		try {
+			ask("second");
+			fail("The failure is reported.");
+		} catch (RuntimeException ex) {
+			assertSame(failure, ex);
+		}
+
+		assertEquals(0, openDialogs());
+		assertTrue(dialog.isDisposed());
+	}
+
+	/** A question covered by another dialog stays until it is answered. */
+	public void testCoveredQuestionStays() {
+		ask("first");
+		open("dialog");
+		ask("second");
+
+		assertEquals(List.of(), _closed);
+		assertEquals(3, openDialogs());
+	}
+
+	private DialogHandle ask(String name) {
+		return _manager.openQuestion(window(name), report(name));
+	}
+
 	private DialogHandle open(String name) {
 		return open(name, null);
 	}
 
 	private DialogHandle open(String name, DirtyChannel dirtyChannel) {
-		ReactWindowControl window = new ReactWindowControl(_context, name, DisplayDimension.px(450), () -> {
+		return _manager.openDialog(true, window(name), dirtyChannel, report(name));
+	}
+
+	private ReactWindowControl window(String name) {
+		return new ReactWindowControl(_context, name, DisplayDimension.px(450), () -> {
 			// The window's own close button is not exercised here.
 		});
-		return _manager.openDialog(true, window, dirtyChannel,
-			result -> _closed.add(name + (result.isOk() ? ":ok" : ":cancelled")));
+	}
+
+	private DialogResultHandler<Void> report(String name) {
+		return result -> _closed.add(name + (result.isOk() ? ":ok" : ":cancelled"));
 	}
 
 	/**

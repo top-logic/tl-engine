@@ -42,7 +42,9 @@ import com.top_logic.basic.config.DefaultInstantiationContext;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.io.character.CharacterContents;
+import com.top_logic.basic.thread.CancelScope;
 import com.top_logic.basic.thread.ThreadContext;
+import com.top_logic.basic.thread.ThreadLocalBinding;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonManager;
@@ -142,6 +144,32 @@ public class TestScheduledAgentRun extends BasicTestCase {
 
 		assertFalse("The expression must be evaluated per run, not compiled into a fixed text: "
 			+ before, before.equals(task.prompt()));
+	}
+
+	/**
+	 * A stop of the task ends the expression that computes its prompt or its subject: the task is
+	 * canceled then. Without a stop, the end of the expression is an error.
+	 */
+	public void testStopWhileAnExpressionIsComputed() throws Exception {
+		String wait = "sleep(30000)";
+		String prompt = "<prompt-expression>" + wait + "</prompt-expression>";
+		String subject = "<prompt>Work on it.</prompt><subject-expression>" + wait + "</subject-expression>";
+		for (String expression : List.of(prompt, subject)) {
+			for (boolean stop : new boolean[] { true, false }) {
+				ProbeTask task = task("<task %s name='Nightly'>" + expression + "</task>");
+				if (stop) {
+					task.stop();
+				}
+				CancelScope scope = new CancelScope();
+				scope.cancel();
+				try (ThreadLocalBinding<CancelScope>.Handle handle = CancelScope.bind(scope)) {
+					task.drive();
+				}
+
+				assertEquals(expression, stop ? ResultType.CANCELED : ResultType.ERROR, resultType(task));
+				assertNull("No run was started.", task.request());
+			}
+		}
 	}
 
 	/**

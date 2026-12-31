@@ -84,6 +84,17 @@
 					<class name="TestHistoricSecurity:Partner"
 						without-security="true"
 					/>
+					<class name="TestHistoricSecurity:Notice">
+						<grant
+							operation="Read"
+							roles="TestHistoricSecurity.PartnerReader"
+						/>
+					</class>
+					<class name="TestHistoricSecurity:Publication">
+						<access-parent>
+							<script expr="x -> $x.get(`TestHistoricSecurity:Publication#release`)"/>
+						</access-parent>
+					</class>
 					<part name="TestHistoricSecurity:Document#sections">
 						<grant
 							operation="Read"
@@ -130,6 +141,18 @@
 						>
 							<path>
 								<step attribute="TestHistoricSecurity:Section#reviewers"/>
+							</path>
+						</rule>
+						<rule
+							anchors="TestHistoricSecurity:Publication#notice"
+							history="anchored"
+							id="histsec-N"
+							meta-element="TestHistoricSecurity:Notice"
+							role="TestHistoricSecurity.PartnerReader"
+						>
+							<path>
+								<step attribute="TestHistoricSecurity:Notice#partner"/>
+								<step attribute="TestHistoricSecurity:Partner#group"/>
 							</path>
 						</rule>
 						<rule

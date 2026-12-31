@@ -20,8 +20,10 @@ import com.top_logic.layout.react.I18NConstants;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.CommandErrors;
 import com.top_logic.layout.react.control.ScriptingControl;
+import com.top_logic.layout.react.control.EmptyContent;
 import com.top_logic.layout.react.control.ReactCommandHandler;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.TeardownScope;
 import com.top_logic.layout.react.control.common.BadgeDisplay;
 import com.top_logic.layout.react.dirty.ChannelVetoException;
 import com.top_logic.layout.react.dirty.DirtyChannel;
@@ -33,6 +35,7 @@ import com.top_logic.layout.react.routing.RoutePattern;
 import com.top_logic.layout.react.routing.RouteSegment;
 import com.top_logic.layout.react.reveal.ChildRevealer;
 import com.top_logic.layout.react.routing.RoutingParticipant;
+import com.top_logic.layout.react.servlet.DeliveryScope;
 import com.top_logic.tool.execution.ExecutableState;
 import com.top_logic.util.error.TopLogicException;
 
@@ -48,15 +51,24 @@ import com.top_logic.util.error.TopLogicException;
  * </p>
  *
  * <p>
+ * While the user sees no navigation item, none is open: the sidebar then shows the
+ * {@link #setEmptyContent(EmptyContent) empty content} and contributes nothing to the
+ * URL. As soon as an item is shown, the sidebar opens it, see
+ * {@link #setItemWithheld(String, boolean)}.
+ * </p>
+ *
+ * <p>
  * The React component {@code TLSidebar} receives the following state:
  * </p>
  * <ul>
  * <li>{@code items} - serialized item list</li>
- * <li>{@code activeItemId} - the currently selected navigation item ID</li>
+ * <li>{@code activeItemId} - the currently selected navigation item ID, {@code null} while no item is
+ * open</li>
  * <li>{@code collapsed} - whether the desktop rail is collapsed (persisted user preference)</li>
  * <li>{@code drawerOpen} - whether the drawer of the navigation is currently shown (only while the app shell is compact)
  * (transient, always starts {@code false} on page load)</li>
- * <li>{@code activeContent} - the active item's content as a child control descriptor</li>
+ * <li>{@code activeContent} - the active item's content as a child control descriptor; while no item
+ * is open, the empty content, or {@code null} without one</li>
  * <li>{@code headerContent} - optional header slot child control descriptor (expanded mode)</li>
  * <li>{@code headerCollapsedContent} - optional header slot child control descriptor (collapsed
  * mode)</li>
@@ -121,7 +133,14 @@ public class ReactSidebarControl extends ReactControl implements RoutingParticip
 
 	private final LinkedHashMap<String, ReactControl> _contentCache = new LinkedHashMap<>();
 
+	/** The ID of the configured start item, {@code null} for none. */
+	private final String _startItemId;
+
+	/** The ID of the open navigation item, {@code null} while none is open. */
 	private String _activeItemId;
+
+	/** What is shown while no item is open. */
+	private EmptyContent _emptyContent = EmptyContent.NONE;
 
 	private boolean _collapsed;
 
@@ -141,8 +160,8 @@ public class ReactSidebarControl extends ReactControl implements RoutingParticip
 	 *        The navigation item list.
 	 * @param initialActiveItemId
 	 *        The initially active navigation item ID, or {@code null} to default to the first
-	 *        navigation item. See {@link #initialActiveItemId(List, String)} for the choice when
-	 *        the user does not see the given item.
+	 *        navigation item the user sees. See {@link #initialActiveItemId(List, String)} for the
+	 *        choice when the user does not see the given item.
 	 * @param initialCollapsed
 	 *        The initial collapsed state (pre-loaded by the caller).
 	 * @param initialGroupStates
@@ -184,7 +203,8 @@ public class ReactSidebarControl extends ReactControl implements RoutingParticip
 		_groupStates = new HashMap<>(groupStates);
 
 		// Determine initial active item.
-		_activeItemId = initialActiveItemId(items, initialActiveItemId);
+		_startItemId = initialActiveItemId;
+		_activeItemId = initialActiveItemId(_items, _startItemId);
 
 		putState(ITEMS, serializeItems(_items));
 		putState(ACTIVE_ITEM_ID, _activeItemId);
@@ -223,14 +243,40 @@ public class ReactSidebarControl extends ReactControl implements RoutingParticip
 	}
 
 	/**
+	 * Installs what the sidebar shows while no navigation item is open, because the user sees none.
+	 * Must be called before the sidebar is rendered.
+	 *
+	 * <p>
+	 * It has no URL, see {@link #routesContent()}.
+	 * </p>
+	 *
+	 * @param emptyContent
+	 *        The content, {@link EmptyContent#NONE} to leave the area empty.
+	 */
+	public void setEmptyContent(EmptyContent emptyContent) {
+		_emptyContent = emptyContent;
+	}
+
+	/**
 	 * Registers the button that opens the drawer, so it can report the drawer's state.
 	 */
 	void setDrawerToggle(DrawerToggleControl toggle) {
 		_drawerToggle = toggle;
+		updateDrawerToggle();
 	}
 
+	/**
+	 * Brings the button opening the drawer in line with the navigation: a drawer with nothing to show is
+	 * not offered, and closed if it is open.
+	 */
 	private void updateDrawerToggle() {
+		boolean empty = !hasNavigation();
+		if (empty && _drawerOpen) {
+			_drawerOpen = false;
+			putState(DRAWER_OPEN, Boolean.FALSE);
+		}
 		if (_drawerToggle != null) {
+			_drawerToggle.setHidden(empty);
 			_drawerToggle.setOpen(_drawerOpen);
 		}
 	}
@@ -251,12 +297,12 @@ public class ReactSidebarControl extends ReactControl implements RoutingParticip
 	}
 
 	/**
-	 * Creates the content of the selected item, unless a URL being adopted may still name another
-	 * item.
+	 * Creates the content of the open item - the {@link #setEmptyContent(EmptyContent) empty
+	 * content} while none is open -, unless a URL being adopted may still name another item.
 	 */
 	@Override
 	public boolean createDisplayedContent() {
-		if (getState(ACTIVE_CONTENT) != null || _activeItemId == null) {
+		if (getState(ACTIVE_CONTENT) != null) {
 			return false;
 		}
 		RouteManager routeManager = getReactContext().getRouteManager();
@@ -264,6 +310,9 @@ public class ReactSidebarControl extends ReactControl implements RoutingParticip
 			return false;
 		}
 		ReactControl activeContent = getOrCreateContent(_activeItemId);
+		if (activeContent == null) {
+			return false;
+		}
 		putState(ACTIVE_CONTENT, activeContent);
 		if (isAttached()) {
 			activeContent.attach();
@@ -282,6 +331,7 @@ public class ReactSidebarControl extends ReactControl implements RoutingParticip
 			cached.cleanupTree();
 		}
 		_contentCache.clear();
+		_emptyContent.dispose();
 	}
 
 	/**
@@ -305,11 +355,13 @@ public class ReactSidebarControl extends ReactControl implements RoutingParticip
 			// Nothing is rendered yet, so the selection is applied by dropping the content of the item
 			// left behind: onBeforeWrite() then mounts the content of the selected one, instead of
 			// writing the display of the item the highlight no longer names.
-			leaveItem(previousContent);
-			_activeItemId = itemId;
-			putState(ACTIVE_ITEM_ID, _activeItemId);
-			expandGroupsOf(itemId);
-			putState(ACTIVE_CONTENT, null);
+			TeardownScope.run(() -> {
+				leaveItem(previousContent);
+				_activeItemId = itemId;
+				putState(ACTIVE_ITEM_ID, _activeItemId);
+				expandGroupsOf(itemId);
+				putState(ACTIVE_CONTENT, null);
+			});
 			return;
 		}
 
@@ -329,12 +381,22 @@ public class ReactSidebarControl extends ReactControl implements RoutingParticip
 	 * Exchanges the displayed content for the content of the given item.
 	 *
 	 * @param itemId
-	 *        The item to display.
+	 *        The item to display, {@code null} to open none and display the
+	 *        {@link #setEmptyContent(EmptyContent) empty content}.
 	 * @param previousContent
 	 *        The content displayed until now, or {@code null} if there was none.
 	 */
 	private void displayItem(String itemId, ReactControl previousContent) {
-		leaveItem(previousContent);
+		try {
+			leaveItem(previousContent);
+		} finally {
+			// Not in the teardown of the content left: a failure of the content created here is reported
+			// where it is created.
+			showItem(itemId);
+		}
+	}
+
+	private void showItem(String itemId) {
 		_activeItemId = itemId;
 
 		ReactControl content = getOrCreateContent(itemId);
@@ -346,7 +408,7 @@ public class ReactSidebarControl extends ReactControl implements RoutingParticip
 		closeDrawerIfOpen();
 		commitUpdate(tx);
 
-		if (isAttached()) {
+		if (content != null && isAttached()) {
 			content.attach();
 		}
 
@@ -364,12 +426,62 @@ public class ReactSidebarControl extends ReactControl implements RoutingParticip
 	 * carries a segment of a page no longer displayed.
 	 * </p>
 	 *
+	 * <p>
+	 * The content of an item is kept for when the item is selected again. The
+	 * {@link #setEmptyContent(EmptyContent) empty content}, displayed while no item is
+	 * open, is disposed.
+	 * </p>
+	 *
 	 * @param content
 	 *        The content of the active item, or {@code null} if there is none.
 	 */
-	private static void leaveItem(ReactControl content) {
-		if (content != null) {
-			content.detach();
+	private void leaveItem(ReactControl content) {
+		TeardownScope.run(() -> {
+			if (content != null) {
+				content.detach();
+			}
+			_emptyContent.dispose();
+		});
+	}
+
+	/**
+	 * Opens the item the sidebar {@link #initialActiveItemId(List, String) starts} with, if none is
+	 * open and the user sees one by now.
+	 *
+	 * <p>
+	 * Nobody navigated to the item, so the address bar is completed with it without a history entry:
+	 * the back button leads to the page before, not to the display without an item.
+	 * </p>
+	 *
+	 * <p>
+	 * An empty content holding unsaved changes stays. The user opens the item from the sidebar, which
+	 * asks about the changes.
+	 * </p>
+	 */
+	private void openStartItem() {
+		if (isDisposed() || _activeItemId != null || _emptyContent.hasUnsavedChanges()) {
+			return;
+		}
+		String itemId = initialActiveItemId(_items, _startItemId);
+		if (itemId == null) {
+			return;
+		}
+		if (!isAttached()) {
+			// Not displayed: the content of the item is created when the sidebar is.
+			TeardownScope.run(() -> {
+				_emptyContent.dispose();
+				_activeItemId = itemId;
+				putState(ACTIVE_ITEM_ID, _activeItemId);
+				expandGroupsOf(itemId);
+				putState(ACTIVE_CONTENT, null);
+			});
+			return;
+		}
+		RouteManager routeManager = getReactContext().getRouteManager();
+		if (routeManager != null) {
+			routeManager.settle(() -> displayItem(itemId, null));
+		} else {
+			displayItem(itemId, null);
 		}
 	}
 
@@ -423,15 +535,12 @@ public class ReactSidebarControl extends ReactControl implements RoutingParticip
 	 * Reports the route of the selected item to the {@link RouteChangeListener}s.
 	 *
 	 * <p>
-	 * An item without a route is reported as well, with an empty segment: the address bar has to
-	 * leave the item selected before, whose segment no longer describes the display.
+	 * An item without a route is reported as well, with an empty segment, and so is no item being
+	 * open: the address bar has to leave the item selected before, whose segment no longer describes
+	 * the display.
 	 * </p>
 	 */
 	private void notifyRouteListeners() {
-		NavigationItem newItem = findNavItem(_activeItemId, _items);
-		if (newItem == null) {
-			return;
-		}
 		RouteSegment segment = activeRouteSegment();
 		RouteSegment reported = segment != null ? segment : new RouteSegment("");
 		for (RouteChangeListener listener : new ArrayList<>(_routeChangeListeners)) {
@@ -464,6 +573,12 @@ public class ReactSidebarControl extends ReactControl implements RoutingParticip
 	 * keeps displaying its content.
 	 * </p>
 	 *
+	 * <p>
+	 * While no navigation item is open, drawing one opens it: the start item if the user sees it,
+	 * otherwise the first item the user sees. That is decided when the running interaction has
+	 * completed, because one change may show several items, which are reported one after another.
+	 * </p>
+	 *
 	 * @param itemId
 	 *        The ID of the item, also of an item within a group.
 	 * @param withheld
@@ -478,6 +593,9 @@ public class ReactSidebarControl extends ReactControl implements RoutingParticip
 		}
 		item.setWithheld(withheld);
 		refreshItems();
+		if (!withheld && _activeItemId == null) {
+			DeliveryScope.afterInteraction(this::openStartItem);
+		}
 	}
 
 	/**
@@ -493,6 +611,29 @@ public class ReactSidebarControl extends ReactControl implements RoutingParticip
 	 */
 	public void refreshItems() {
 		putState(ITEMS, serializeItems(_items));
+		updateDrawerToggle();
+	}
+
+	/**
+	 * Whether the navigation displays something in the drawer: an item, a header or a footer.
+	 */
+	private boolean hasNavigation() {
+		return _headerContent != null || _footerContent != null || hasDrawnItem(_items);
+	}
+
+	private static boolean hasDrawnItem(List<SidebarItem> items) {
+		for (SidebarItem item : items) {
+			if (item.isWithheld()
+				|| (item instanceof NavigationItem navigation && navigation.isHidden())
+				|| (item instanceof CommandItem command && command.isHidden())) {
+				continue;
+			}
+			// A section is a heading over its items, drawn with them only.
+			if (!(item instanceof SectionItem section) || hasDrawnItem(section.getChildren())) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**
@@ -551,7 +692,18 @@ public class ReactSidebarControl extends ReactControl implements RoutingParticip
 		return null;
 	}
 
+	/**
+	 * The content displayed for the given item.
+	 *
+	 * @param itemId
+	 *        The ID of the item, {@code null} for the
+	 *        {@link #setEmptyContent(EmptyContent) empty content}.
+	 * @return The content, {@code null} for no item without an empty content.
+	 */
 	private ReactControl getOrCreateContent(String itemId) {
+		if (itemId == null) {
+			return _emptyContent.getOrCreate();
+		}
 		ReactControl cached = _contentCache.get(itemId);
 		if (cached != null) {
 			return cached;
@@ -594,7 +746,7 @@ public class ReactSidebarControl extends ReactControl implements RoutingParticip
 	}
 
 	/**
-	 * The ID of the selected navigation item, {@code null} for a sidebar without navigation item.
+	 * The ID of the open navigation item, {@code null} while none is open because the user sees none.
 	 */
 	public String getActiveItemId() {
 		return _activeItemId;
@@ -609,30 +761,26 @@ public class ReactSidebarControl extends ReactControl implements RoutingParticip
 	 * {@link SidebarItem#isWithheld() withheld}. Otherwise, and without a configured item, the first
 	 * navigation item the user sees, in the order the items are listed, descending into groups and
 	 * sections; an item {@link NavigationItem#isHidden() hidden} from the sidebar is skipped there.
-	 * Only when the user sees no navigation item at all, the configured item stays, or the first
-	 * navigation item without one.
+	 * When the user sees no navigation item at all, the sidebar opens none.
 	 * </p>
 	 *
 	 * <p>
-	 * This decides the start only. An item that is open when its entry is withheld later stays open,
-	 * see {@link #setItemWithheld(String, boolean)}.
+	 * This decides the start, and which item is opened when one is shown while none is open. An item
+	 * that is open when its entry is withheld later stays open, see
+	 * {@link #setItemWithheld(String, boolean)}.
 	 * </p>
 	 *
 	 * @param items
 	 *        The items of the sidebar.
 	 * @param configured
 	 *        The ID of the configured start item, {@code null} for none.
-	 * @return The ID of the item to open, {@code null} for a sidebar without navigation item.
+	 * @return The ID of the item to open, {@code null} if the user sees no navigation item.
 	 */
 	static String initialActiveItemId(List<SidebarItem> items, String configured) {
 		if (configured != null && findShownNavItem(configured, items) != null) {
 			return configured;
 		}
-		String firstShown = findFirstShownNavItemId(items);
-		if (firstShown != null) {
-			return firstShown;
-		}
-		return configured != null ? configured : findFirstNavItemId(items);
+		return findFirstShownNavItemId(items);
 	}
 
 	/**
@@ -681,21 +829,6 @@ public class ReactSidebarControl extends ReactControl implements RoutingParticip
 			}
 			if (item instanceof ContainerItem) {
 				String found = findFirstShownNavItemId(((ContainerItem) item).getChildren());
-				if (found != null) {
-					return found;
-				}
-			}
-		}
-		return null;
-	}
-
-	private static String findFirstNavItemId(List<SidebarItem> items) {
-		for (SidebarItem item : items) {
-			if (item instanceof NavigationItem) {
-				return item.getId();
-			}
-			if (item instanceof ContainerItem) {
-				String found = findFirstNavItemId(((ContainerItem) item).getChildren());
 				if (found != null) {
 					return found;
 				}
@@ -760,7 +893,7 @@ public class ReactSidebarControl extends ReactControl implements RoutingParticip
 	 * The routes of withheld items stay {@link #declaredRoutes() declared}, because the item may be
 	 * shown again later and its route then has to work; whether it opens is decided when the URL is
 	 * taken up. A URL naming a withheld item is treated like one naming nothing: the sidebar keeps the
-	 * item it shows, and the address bar is corrected to it.
+	 * item it shows - or stays without one -, and the address bar is corrected to it.
 	 * </p>
 	 */
 	@Override
@@ -776,6 +909,35 @@ public class ReactSidebarControl extends ReactControl implements RoutingParticip
 			return new RouteSegment(pattern.produce(Map.of()));
 		}
 		return null;
+	}
+
+	/**
+	 * Closes an item only a URL or a link leads to, if the user sees no item in the sidebar.
+	 *
+	 * <p>
+	 * A URL naming no item is the address of the {@link #setEmptyContent(EmptyContent) empty
+	 * content} then, which the way back from a {@link NavigationItem#isHidden() hidden} item leads to.
+	 * Otherwise, the sidebar keeps the item it shows, also an open item whose entry was withheld
+	 * later.
+	 * </p>
+	 */
+	@Override
+	public void resetRoute() {
+		if (_activeItemId == null || isWithheld(_activeItemId)
+			|| initialActiveItemId(_items, _startItemId) != null) {
+			return;
+		}
+		List<StateHandler> dirtyHandlers = displayedChanges();
+		if (!dirtyHandlers.isEmpty()) {
+			throw new ChannelVetoException(dirtyHandlers, this::closeItem);
+		}
+		closeItem();
+	}
+
+	private void closeItem() {
+		if (_activeItemId != null) {
+			displayItem(null, _contentCache.get(_activeItemId));
+		}
 	}
 
 	/**
@@ -797,12 +959,14 @@ public class ReactSidebarControl extends ReactControl implements RoutingParticip
 	}
 
 	/**
-	 * The content of a selected item without a route has no URL.
+	 * The content of a selected item without a route has no URL, and neither has what is displayed
+	 * while no item is open: a segment it contributed would stand where the segment of an item
+	 * belongs.
 	 */
 	@Override
 	public boolean routesContent() {
 		NavigationItem activeItem = findNavItem(_activeItemId, _items);
-		return activeItem == null || activeItem.getRoute() != null;
+		return activeItem != null && activeItem.getRoute() != null;
 	}
 
 	/**
@@ -874,8 +1038,17 @@ public class ReactSidebarControl extends ReactControl implements RoutingParticip
 		if (isWithheld(key)) {
 			throw new TopLogicException(I18NConstants.ERROR_NAVIGATION_NOT_AVAILABLE);
 		}
+		return displayedChanges();
+	}
+
+	/**
+	 * The unsaved changes in what is displayed: the content of the open item, or the
+	 * {@link #setEmptyContent(EmptyContent) empty content} without one.
+	 */
+	private List<StateHandler> displayedChanges() {
 		NavigationItem currentItem = findNavItem(_activeItemId, _items);
-		DirtyChannel dirtyChannel = currentItem == null ? null : currentItem.getDirtyChannel();
+		DirtyChannel dirtyChannel =
+			currentItem == null ? _emptyContent.getDirtyChannel() : currentItem.getDirtyChannel();
 		return dirtyChannel == null ? List.of() : dirtyChannel.getDirtyHandlers();
 	}
 
@@ -1015,10 +1188,11 @@ public class ReactSidebarControl extends ReactControl implements RoutingParticip
 	/**
 	 * Addresses the active navigation item's content by the item's stable ID (e.g.
 	 * {@code item[administration]}), so content addresses encode which sidebar item they belong to.
+	 * What is displayed while no item is open is addressed as a plain child.
 	 */
 	@Override
 	public String scriptingChildSlot(ReactControl child) {
-		if (child == getState(ACTIVE_CONTENT)) {
+		if (_activeItemId != null && child == getState(ACTIVE_CONTENT)) {
 			return ScriptingControl.slotSegment("item", _activeItemId);
 		}
 		return null;

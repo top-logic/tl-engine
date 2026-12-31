@@ -6,7 +6,6 @@
 package com.top_logic.layout.react.chartjs;
 
 import com.top_logic.layout.view.channel.InputValues;
-import com.top_logic.layout.view.channel.ItemFunction;
 import com.top_logic.layout.view.channel.InputFunction;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import java.util.ArrayList;
@@ -18,6 +17,7 @@ import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.annotation.EntryTag;
+import com.top_logic.basic.config.annotation.Key;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Nullable;
@@ -35,7 +35,8 @@ import com.top_logic.layout.view.channel.ChannelInputs;
 import com.top_logic.layout.view.channel.InputRef;
 import com.top_logic.layout.view.channel.Inputs;
 import com.top_logic.layout.view.channel.ViewChannel;
-import com.top_logic.layout.view.command.ViewCommand;
+import com.top_logic.layout.view.command.ClickHandlerConfig;
+import com.top_logic.layout.view.command.DeclaredClickHandler;
 import com.top_logic.layout.view.command.ViewCommandModel;
 import com.top_logic.layout.view.command.ViewCommands;
 import com.top_logic.model.annotate.ui.ValueColor;
@@ -91,6 +92,25 @@ public class ChartElement implements UIElement {
 		 * </p>
 		 *
 		 * <p>
+		 * Beside {@code metadata}, a dataset may contain {@code arguments}, a list with a map for
+		 * each data point (or no value). It holds further values for the
+		 * {@link ClickHandlerConfig#getParameters() parameters} of the handlers and of the tooltip the
+		 * dataset refers to: {@code 'arguments': [{'month': $month}]}. The values may be objects, they
+		 * stay on the server. A name none of them declares is an error, a parameter missing in the
+		 * map has no value.
+		 * </p>
+		 *
+		 * <p>
+		 * A click on an entry of the legend runs the {@code onLegendClick} handler. Where the entries
+		 * stand for datasets, the values of the entry are fields of the dataset: {@code legendMetadata}
+		 * is the object passed to the handler, {@code legendArguments} the map with the values of its
+		 * parameters. Where the entries stand for data points ({@code pie}, {@code doughnut},
+		 * {@code polarArea}), the handler receives the {@code metadata} and {@code arguments} of the
+		 * data point; the handler is the one of the first dataset naming one. These values stay on the
+		 * server, too.
+		 * </p>
+		 *
+		 * <p>
 		 * A dataset without a color of its own is displayed in a color of the active theme: one of the
 		 * eight categories, by the position of the dataset. A dataset whose color has a meaning names
 		 * the {@link ValueColor role} in its field {@code colorRole} instead, e.g.
@@ -115,15 +135,18 @@ public class ChartElement implements UIElement {
 		 * that is referenced from dataset {@code onClick} / {@code onLegendClick} keys.
 		 */
 		@Name(HANDLERS)
+		@Key(ClickHandlerConfig.NAME_ATTRIBUTE)
 		@EntryTag("handler")
 		@TreeProperty
 		List<ClickHandlerConfig> getHandlers();
 
 		/**
 		 * Named tooltip providers. Each provider has a {@link TooltipProviderConfig#getName() name}
-		 * that is referenced from dataset {@code tooltip} keys.
+		 * that is referenced from dataset {@code tooltip} keys. A dataset without this key shows the
+		 * label and the value of the data point.
 		 */
 		@Name(TOOLTIPS)
+		@Key(TooltipProviderConfig.NAME)
 		@EntryTag("tooltip")
 		List<TooltipProviderConfig> getTooltips();
 
@@ -142,30 +165,11 @@ public class ChartElement implements UIElement {
 		ResKey getNoDataMessage();
 	}
 
-	/**
-	 * The command of a {@link ClickHandlerConfig}.
-	 *
-	 * @param name
-	 *        The {@link ClickHandlerConfig#getName() name} the datasets refer to.
-	 * @param command
-	 *        The command to run.
-	 * @param config
-	 *        The configuration of the command.
-	 * @param as
-	 *        The {@link ClickHandlerConfig#getAs() name} of the object of the clicked element.
-	 */
-	private record ClickHandler(String name, ViewCommand command, ViewCommand.Config config, String as) {
-
-		ViewCommandModel createModel(ViewContext context) {
-			return ViewCommandModel.forCommand(context, command, config, as);
-		}
-	}
-
 	private final InputFunction _dataFun;
 
-	private final List<ClickHandler> _handlers;
+	private final List<DeclaredClickHandler> _handlers;
 
-	private final Map<String, ItemFunction> _tooltips;
+	private final Map<String, ReactChartJsControl.Tooltip> _tooltips;
 
 	private final List<InputRef> _inputs;
 
@@ -188,22 +192,16 @@ public class ChartElement implements UIElement {
 
 		_handlers = new ArrayList<>();
 		for (ClickHandlerConfig handler : config.getHandlers()) {
-			ViewCommand command = ViewCommands.instantiate(context, handler.getAction(), handler.getAs());
-			if (command == null) {
-				// The problem is reported.
-				continue;
-			}
-			if (handler.getAction() instanceof ViewCommand.Config commandConfig) {
-				_handlers.add(new ClickHandler(handler.getName(), command, commandConfig, handler.getAs()));
-			} else {
-				context.error("The configuration of the command of the click handler '" + handler.getName()
-					+ "' must extend " + ViewCommand.Config.class.getName() + ".");
+			DeclaredClickHandler declared = DeclaredClickHandler.compile(context, handler);
+			if (declared != null) {
+				_handlers.add(declared);
 			}
 		}
 
 		_tooltips = new HashMap<>();
 		for (TooltipProviderConfig tooltip : config.getTooltips()) {
-			_tooltips.put(tooltip.getName(), context.getInstance(tooltip.getExpr()));
+			_tooltips.put(tooltip.getName(),
+				new ReactChartJsControl.Tooltip(context.getInstance(tooltip.getExpr()), tooltip.getParameters()));
 		}
 	}
 
@@ -213,16 +211,24 @@ public class ChartElement implements UIElement {
 
 		InputValues inputValues = ChannelInputs.values(_inputs, channels);
 
-		Map<String, ViewCommandModel> commands = new HashMap<>();
-		for (ClickHandler handler : _handlers) {
-			commands.put(handler.name(), handler.createModel(context));
+		Map<String, ReactChartJsControl.Handler> handlers = new HashMap<>();
+		List<ViewCommandModel> commands = new ArrayList<>();
+		for (DeclaredClickHandler handler : _handlers) {
+			ViewCommandModel command = handler.createModel(context);
+			commands.add(command);
+			handlers.put(handler.name(), new ReactChartJsControl.Handler(command, handler.parameters()));
 		}
 
 		ReactChartJsControl control = new ReactChartJsControl(
-			context, _dataFun, commands, _tooltips,
+			context, _dataFun, handlers, _tooltips,
 			_zoomEnabled, _cssClass, _noDataMessage,
 			inputValues);
-		ViewCommands.registerLifecycle(context, List.copyOf(commands.values()), control);
+		ViewCommands.registerLifecycle(context, commands, control);
+
+		// Offer the clicks the commands of the handlers accept at the moment.
+		for (ViewCommandModel command : commands) {
+			command.followForElements(control, control::updateActivity);
+		}
 
 		// Re-evaluate on channel changes.
 		for (ViewChannel channel : channels) {

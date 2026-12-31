@@ -1,8 +1,8 @@
 import {
     BACKGROUND_COMMAND, React, createPortal, rootClassName, stateAttr, subscribe, unsubscribe, useFill, useTLCommand,
     isContextMenuKey, useMenuTarget, REPORTS_CONTEXT_MENU,
-    DROP_MODE_ONTO, DropHint, NO_DRAG_IMAGE, dragKindAccepted, dragModes, dropSquareOf, onDragEnd, putDropPoint,
-    readDragPayload, runningDrag, useFileDrop,
+    DROP_ARG_REGION, DROP_ARG_TARGET_KEY, DROP_ARG_ZONE, DROP_MODE_ONTO, DropHint, NO_DRAG_IMAGE, dragKindAccepted,
+    dragModes, dropSquareOf, onDragEnd, putDropPoint, readDragPayload, runningDrag, useFileDrop,
 } from 'tl-react-bridge';
 import type { DropVerdict, FileDropPlace, HintAnchor, TLDropZone } from 'tl-react-bridge';
 
@@ -42,8 +42,6 @@ const ARG_NODE_ID = 'nodeId';
 const ARG_SOURCE = 'source';
 const ARG_KEYS = 'keys';
 const ARG_SELECTION = 'selection';
-const ARG_TARGET_KEY = 'targetKey';
-const ARG_ZONE = 'zone';
 const ARG_DRAG = 'drag';
 const ARG_PROBE = 'probe';
 
@@ -63,10 +61,12 @@ const ZONE_NONE: TLDropZone = 'none';
 /**
  * What the GWT control answers for a point of the screen (`FlowDiagramClientControl.nodeAt`): the ID of the node a
  * drop there is made onto, `null` for the diagram as a whole, the point in the coordinate system of that target in
- * diagram units, and for a node its place on the screen.
+ * diagram units, for the diagram as a whole the drop region with arguments under the pointer, and for a node its place
+ * on the screen.
  */
 interface NodeHit {
     node: string | null;
+    region?: string;
     x: number;
     y: number;
     left?: number;
@@ -300,7 +300,8 @@ function TLFlowDiagram({ controlId, state }: TLFlowDiagramProps) {
         const rect = nodeRect(hit, event.currentTarget);
         setFileRect((previous) => sameRect(previous, rect) ? previous : rect);
         const point = { x: hit.x, y: hit.y };
-        return { key: hit.node, zone: hit.node !== null ? ZONE_NODE : ZONE_NONE, point, part: dropSquareOf(point) };
+        return { key: hit.node, zone: hit.node !== null ? ZONE_NODE : ZONE_NONE, region: hit.region, point,
+            part: dropSquareOf(point) };
     });
 
     /** The arguments of a drop of the given drag at the given place. */
@@ -309,10 +310,12 @@ function TLFlowDiagram({ controlId, state }: TLFlowDiagramProps) {
             [ARG_SOURCE]: source,
             [ARG_KEYS]: keys,
             [ARG_SELECTION]: selection,
-            [ARG_ZONE]: hit.node !== null ? ZONE_NODE : ZONE_NONE,
+            [DROP_ARG_ZONE]: hit.node !== null ? ZONE_NODE : ZONE_NONE,
         };
         if (hit.node !== null) {
-            args[ARG_TARGET_KEY] = hit.node;
+            args[DROP_ARG_TARGET_KEY] = hit.node;
+        } else if (hit.region !== undefined) {
+            args[DROP_ARG_REGION] = hit.region;
         }
         return putDropPoint(args, { x: hit.x, y: hit.y });
     };
@@ -336,8 +339,8 @@ function TLFlowDiagram({ controlId, state }: TLFlowDiagramProps) {
         let probe: string | null = null;
         if (drag) {
             // The payload is unreadable here, but a drag started in this document is known: ask the server once per
-            // drag, node and square of the grid whether a drop there would be accepted.
-            probe = drag.id + '|' + (hit.node ?? '') + '|' + dropSquareOf(hit);
+            // drag, node or region, and square of the grid whether a drop there would be accepted.
+            probe = drag.id + '|' + (hit.node ?? '') + '|' + (hit.region ?? '') + '|' + dropSquareOf(hit);
             let probes = probesRef.current;
             if (!probes || probes.drag !== drag.id) {
                 probes = { drag: drag.id, sent: new Set() };

@@ -15,14 +15,15 @@ package com.top_logic.util.sched.task.schedule;
  * 
  * @author <a href="mailto:jst@top-logic.com">Jan Stolzenburg</a>
  */
-public final class NeverSchedule implements SchedulingAlgorithm {
+public class NeverSchedule implements SchedulingAlgorithm {
 
 	/**
 	 * Singleton {@link NeverSchedule} instance.
 	 */
 	public static final NeverSchedule INSTANCE = new NeverSchedule();
 
-	private NeverSchedule() {
+	/** Creates a {@link NeverSchedule}, see {@link #INSTANCE}. */
+	protected NeverSchedule() {
 		// Singleton constructor.
 	}
 

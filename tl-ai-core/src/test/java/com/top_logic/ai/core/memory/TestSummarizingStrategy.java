@@ -6,11 +6,14 @@
 package com.top_logic.ai.core.memory;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.atomic.AtomicReference;
 
 import junit.framework.TestCase;
 
+import com.top_logic.ai.core.agent.RunCancellationBinding;
 import com.top_logic.ai.core.message.AssistantMessage;
 import com.top_logic.ai.core.message.CompactionMarker;
 import com.top_logic.ai.core.message.ContentPart;
@@ -29,6 +32,8 @@ import com.top_logic.ai.core.provider.ProviderException;
 import com.top_logic.ai.core.provider.ProviderRequest;
 import com.top_logic.ai.core.provider.ScriptedModel;
 import com.top_logic.ai.core.provider.ScriptedModel.Reply;
+import com.top_logic.ai.core.provider.StreamEvent;
+import com.top_logic.ai.tool.api.CancellationToken;
 
 /**
  * Tests for {@link SummarizingStrategy}.
@@ -341,6 +346,78 @@ public class TestSummarizingStrategy extends TestCase {
 				.map(TextContent.class::cast)
 				.map(TextContent::text)
 				.anyMatch(t -> t.contains("[Tool result: someTool →")));
+	}
+
+	/** A provider that streams the given events, one after the other. */
+	private static LLMProvider streaming(Runnable afterwards, StreamEvent... events) {
+		return (request, handler) -> {
+			for (StreamEvent event : events) {
+				handler.onEvent(event);
+			}
+			afterwards.run();
+		};
+	}
+
+	private static boolean hasSummary(CompactionResult result) {
+		return result.replacementMessages().stream().anyMatch(message -> message instanceof UserMessage user
+			&& textOf(user).contains(SummarizingStrategy.SUMMARY_PREFIX));
+	}
+
+	private List<Message> longConversation() {
+		String longText = "x".repeat(400);
+		return List.of(userMsg("u1", longText), assistantMsg("a1", longText), userMsg("u2", longText),
+			assistantMsg("a2", longText), userMsg("u3", "recent"), assistantMsg("a3", "recent"));
+	}
+
+	/**
+	 * The request for a summary has the token of the run. Its cancellation is no failure to fall back
+	 * from: there is neither a truncated history nor the half of a summary, but what the request has
+	 * used is reported.
+	 */
+	public void testCancelledSummary() {
+		for (boolean providerThrows : new boolean[] { false, true }) {
+			CancellationToken run = new CancellationToken();
+			AtomicReference<CancellationToken> seen = new AtomicReference<>();
+			LLMProvider provider = (request, handler) -> {
+				seen.set(handler.cancellation());
+				streaming(() -> run.cancel(), new StreamEvent.StreamStart(), new StreamEvent.TextDelta(0, "Half a"))
+					.stream(request, handler);
+				if (providerThrows) {
+					throw new ProviderException(ProviderException.Kind.UNKNOWN, 0, "Stream closed.");
+				}
+			};
+			List<TokenUsage> booked = new ArrayList<>();
+			SummarizingStrategy strategy = new SummarizingStrategy(provider, "test-model", 4096);
+
+			try (RunCancellationBinding.Binding binding = RunCancellationBinding.bind(run)) {
+				strategy.compact(longConversation(), 50, _estimator, 500, (id, model, usage) -> booked.add(usage));
+				fail("The cancellation is not reported.");
+			} catch (CancellationException ex) {
+				// Expected.
+			}
+			assertSame(run, seen.get());
+			assertEquals(1, booked.size());
+			assertTrue("The input was sent: " + booked, booked.get(0).inputTokens() > 0);
+		}
+	}
+
+	/** An answer that ends with an error, or before it is complete, is not used as a summary. */
+	public void testHalfSummaryIsNotUsed() {
+		Runnable nothing = () -> {
+			// The stream just ends.
+		};
+		StreamEvent start = new StreamEvent.StreamStart();
+		StreamEvent half = new StreamEvent.TextDelta(0, "Half a");
+		for (LLMProvider provider : List.of(
+			streaming(nothing, start, half),
+			streaming(nothing, start, half,
+				new StreamEvent.Error("Overloaded.", ProviderException.Kind.OVERLOADED)))) {
+			CompactionResult result =
+				new SummarizingStrategy(provider, "test-model", 4096).compact(longConversation(), 50, _estimator);
+
+			assertTrue(result.replacementMessages().get(0) instanceof CompactionMarker);
+			assertFalse(hasSummary(result));
+		}
 	}
 
 	/** Falls back to truncation when the LLM returns an empty summary. */

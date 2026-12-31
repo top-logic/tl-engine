@@ -5,6 +5,10 @@
  */
 package com.top_logic.layout.view.channel;
 
+import java.util.List;
+
+import com.top_logic.basic.listener.ListenerRegistration;
+import com.top_logic.basic.listener.Registration;
 import com.top_logic.basic.util.AbstractListeners;
 import com.top_logic.layout.view.channel.ViewChannel.ChannelListener;
 
@@ -13,7 +17,7 @@ import com.top_logic.layout.view.channel.ViewChannel.ChannelListener;
  *
  * <p>
  * A notification calls the listeners whose registrations exist when it starts, and skips each one
- * whose registration is {@link com.top_logic.basic.listener.Registration#dispose() disposed}
+ * whose registration is {@link Registration#dispose() disposed}
  * before the notification reaches it. A listener registered during a notification is first called
  * by the next one. The notification runs within the {@link ChannelNotificationScope} of the
  * current thread.
@@ -36,6 +40,13 @@ final class ChannelListeners extends AbstractListeners<ChannelListener, ChannelL
 	private final ViewChannel _sender;
 
 	/**
+	 * The listeners told before the ones registered here, {@code null} while there is none.
+	 *
+	 * @see #registerGuard(ChannelListener)
+	 */
+	private ChannelListeners _guards;
+
+	/**
 	 * Creates {@link ChannelListeners}.
 	 *
 	 * @param sender
@@ -46,7 +57,20 @@ final class ChannelListeners extends AbstractListeners<ChannelListener, ChannelL
 	}
 
 	/**
-	 * Tells all listeners about a value change of the channel.
+	 * Registers a listener that is told before all others.
+	 *
+	 * @see ViewChannel#addGuardListener(ChannelListener)
+	 */
+	Registration registerGuard(ChannelListener listener) {
+		if (_guards == null) {
+			_guards = new ChannelListeners(_sender);
+		}
+		return _guards.register(listener);
+	}
+
+	/**
+	 * Tells all listeners about a value change of the channel, those
+	 * {@link #registerGuard(ChannelListener) told before all others} first.
 	 *
 	 * @param oldValue
 	 *        The value before the change.
@@ -57,7 +81,20 @@ final class ChannelListeners extends AbstractListeners<ChannelListener, ChannelL
 		ChannelNotificationScope scope = ChannelNotificationScope.current();
 		scope.enter();
 		try {
-			notifyListeners(new Change(oldValue, newValue));
+			Change change = new Change(oldValue, newValue);
+			if (_guards == null || !_guards.hasRegisteredListeners()) {
+				notifyListeners(change);
+				return;
+			}
+			// The listeners to call are the ones registered when the notification starts.
+			List<ListenerRegistration<ChannelListener>> registrations = getRegistrations();
+			_guards.notifyListeners(change);
+			for (ListenerRegistration<ChannelListener> registration : registrations) {
+				ChannelListener listener = registration.getListener();
+				if (listener != null) {
+					sendEvent(listener, change);
+				}
+			}
 		} finally {
 			scope.exit();
 		}

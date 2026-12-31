@@ -10,9 +10,14 @@ import java.util.List;
 import com.top_logic.basic.col.TypedAnnotatable;
 import com.top_logic.element.meta.TypeSpec;
 import com.top_logic.model.ModelKind;
+import com.top_logic.model.TLAssociationEnd;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLModel;
+import com.top_logic.model.TLModelPart;
 import com.top_logic.model.TLModule;
+import com.top_logic.model.TLReference;
+import com.top_logic.model.TLStructuredType;
+import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.TLType;
 import com.top_logic.model.impl.TLUnionType;
 import com.top_logic.model.search.expr.Access;
@@ -200,7 +205,8 @@ public class TypeResolver extends DescendingVisitor<TLType, TLType> {
 
 	@Override
 	protected TLType composeAccess(Access expr, TLType arg, TLType selfResult) {
-		return setType(expr, expr.getPart().getType());
+		TLStructuredTypePart part = expr.getPart();
+		return isDeleted(part) ? setNoType(expr) : setType(expr, part.getType());
 	}
 
 	@Override
@@ -210,7 +216,8 @@ public class TypeResolver extends DescendingVisitor<TLType, TLType> {
 
 	@Override
 	protected TLType composeAssociationNavigation(AssociationNavigation expr, TLType arg, TLType sourceResult) {
-		return setType(expr, expr.getDestinationEnd().getType());
+		TLAssociationEnd destination = expr.getDestinationEnd();
+		return isDeleted(destination) ? setNoType(expr) : setType(expr, destination.getType());
 	}
 
 	@Override
@@ -262,6 +269,13 @@ public class TypeResolver extends DescendingVisitor<TLType, TLType> {
 	@Override
 	protected TLType composeUpdate(Update expr, TLType arg, TLType selfResult, TLType valueResult) {
 		return setNoType(expr);
+	}
+
+	/**
+	 * Whether the model element was deleted since the expression using it was created.
+	 */
+	private static boolean isDeleted(TLModelPart part) {
+		return !part.tValid();
 	}
 
 	/**
@@ -321,7 +335,8 @@ public class TypeResolver extends DescendingVisitor<TLType, TLType> {
 
 	@Override
 	protected TLType composeAll(All expr, TLType arg) {
-		return setType(expr, expr.getInstanceType());
+		TLStructuredType type = expr.getInstanceType();
+		return isDeleted(type) ? setNoType(expr) : setType(expr, type);
 	}
 
 	@Override
@@ -337,7 +352,8 @@ public class TypeResolver extends DescendingVisitor<TLType, TLType> {
 
 	@Override
 	protected TLType composeReferers(Referers expr, TLType arg, TLType targetResult) {
-		return setType(expr, expr.getReference().getOwner());
+		TLReference reference = expr.getReference();
+		return isDeleted(reference) ? setNoType(expr) : setType(expr, reference.getOwner());
 	}
 
 	@Override

@@ -1187,6 +1187,9 @@
 						</types>
 					</initializer>
 				</object-initializers>
+				<tooltip>
+					<tooltip-provider><![CDATA[object -> {{{<b>{$object.type().label()}:</b> {$object.label()}<br/><b>{`DemoTypes:DemoTypes.A#boolean`.label()}:</b> {$object.get(`DemoTypes:DemoTypes.A#boolean`).label()}}}}]]></tooltip-provider>
+				</tooltip>
 			</annotations>
 			<attributes>
 				<reference name="children"

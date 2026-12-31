@@ -109,6 +109,17 @@ public class ChangeSetRestriction {
 		return result;
 	}
 
+	/**
+	 * Creates a copy of the given change restricted to what {@link #getUser()} may see.
+	 *
+	 * @param change
+	 *        A single change of a {@link ChangeSet}.
+	 * @return <code>null</code>, if nothing of the change is visible, see the class description.
+	 */
+	public Change restrict(Change change) {
+		return new Copy(false).restrict(change);
+	}
+
 	private void copyChanges(ChangeSet changeSet, TransientChangeSet copy) {
 		// A failure to determine the changes marks the change set as incomplete.
 		Collection<? extends Change> changes = changeSet.getChanges();

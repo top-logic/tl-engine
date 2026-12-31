@@ -20,9 +20,9 @@ import com.top_logic.layout.view.dnd.DragConfig;
  *
  * <p>
  * The {@link #getExecutability() executability} rules decide for the tree as a whole over the
- * value of the {@link #getInput() input} channel, and are followed live: while they refuse, no node
+ * values of the {@link #getInputs() inputs}, and are followed live: while they refuse, no node
  * can be dragged. The {@link #getNodeExecutability() node executability} rules decide for each node
- * separately, with the object of the node as their input.
+ * separately, with the object of the node as the value they decide over beside the inputs.
  * </p>
  */
 public interface TreeDragConfig extends DragConfig {
@@ -31,12 +31,13 @@ public interface TreeDragConfig extends DragConfig {
 	String NODE_EXECUTABILITY = "node-executability";
 
 	/**
-	 * Rules deciding which nodes may be dragged, the object of each node being the input they
+	 * Rules deciding which nodes may be dragged, the object of each node being the value they
 	 * decide over.
 	 *
 	 * <p>
 	 * A script rule sees the node object as the variable {@value NodeAsConfig#DEFAULT_NODE_AS}, or
-	 * by the name the tree gives it with {@value NodeAsConfig#NODE_AS}.
+	 * by the name the tree gives it with {@value NodeAsConfig#NODE_AS}, beside the
+	 * {@link #getInputs() inputs}.
 	 * </p>
 	 *
 	 * <p>

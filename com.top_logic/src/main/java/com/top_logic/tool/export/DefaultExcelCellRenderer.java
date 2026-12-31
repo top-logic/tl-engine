@@ -14,7 +14,6 @@ import com.top_logic.knowledge.wrap.WebFolder;
 import com.top_logic.knowledge.wrap.currency.Amount;
 import com.top_logic.layout.ResourceProvider;
 import com.top_logic.layout.provider.MetaLabelProvider;
-import com.top_logic.layout.security.ProtectedValueExportMapping;
 import com.top_logic.mig.html.HTMLFormatterFormat;
 
 /**
@@ -46,15 +45,15 @@ public final class DefaultExcelCellRenderer extends AbstractExcelCellRenderer {
 	 * Creates a default Excel representation for the given value.
 	 */
 	public static Object getExportValue(RenderContext context, Object value) {
-		return context.toExportValue(ProtectedValueExportMapping.INSTANCE.map(value));
+		return context.toExportValue(value);
 	}
 
 	/**
 	 * Converts a business value to a value an Excel cell can hold.
 	 * 
 	 * @param value
-	 *        A value the user is allowed to export, see {@link #getExportValue(RenderContext, Object)}
-	 *        for a value that may be protected.
+	 *        The value to convert, see {@link #getExportValue(RenderContext, Object)} for the content
+	 *        of a cell.
 	 */
 	static Object toSimpleValue(RenderContext context, Object value) {
 		if (value instanceof Collection collection) {

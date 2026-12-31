@@ -40,7 +40,6 @@ import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.basic.config.annotation.defaults.FormattedDefault;
 import com.top_logic.basic.config.annotation.defaults.ImplementationClassDefault;
 import com.top_logic.basic.config.annotation.defaults.NullDefault;
-import com.top_logic.basic.config.format.MillisFormat;
 import com.top_logic.basic.listener.Registration;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.element.meta.form.constraint.MandatoryConstraintCheck;
@@ -57,6 +56,7 @@ import com.top_logic.layout.react.control.CommandErrors;
 import com.top_logic.layout.react.control.IReactControl;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.form.ReactFormFieldControl;
+import com.top_logic.layout.react.control.form.ReactValueListControl;
 import com.top_logic.layout.react.control.layout.ReactFormFieldChromeControl;
 import com.top_logic.layout.react.control.select.OptionOrder;
 import com.top_logic.layout.react.field.FieldSpec;
@@ -191,7 +191,8 @@ public class ValueInputElement implements UIElement {
 	 */
 	@TagName(Config.TAG_NAME)
 	@TypeIcon("css:bi bi-input-cursor-text")
-	public interface Config extends UIElement.Config, Inputs, AttributeConfigBase, ActionScopeDefinition {
+	public interface Config extends UIElement.Config, Inputs, AttributeConfigBase, ActionScopeDefinition,
+			DebounceOptions {
 
 	/** Access to the default methods of this interface for the configuration proxy. */
 	Lookup LOOKUP = MethodHandles.lookup();
@@ -260,9 +261,6 @@ public class ValueInputElement implements UIElement {
 
 		/** Configuration name for {@link #getClearable()}. */
 		String CLEARABLE = "clearable";
-
-		/** Configuration name for {@link #getDebounce()}. */
-		String DEBOUNCE = "debounce";
 
 		/** Configuration name for {@link #getReadonly()}. */
 		String READONLY = "readonly";
@@ -500,28 +498,6 @@ public class ValueInputElement implements UIElement {
 		 */
 		@Name(CLEARABLE)
 		boolean getClearable();
-
-		/**
-		 * How long the input waits after the last keystroke before the typed value reaches the
-		 * channel, written as a duration ({@code 300ms}, {@code 1s}).
-		 *
-		 * <p>
-		 * A shorter wait makes whatever is computed from the value - the rows a search narrows to -
-		 * follow the typing more closely, at the price of one round-trip per pause; a longer one
-		 * waits for the user to stop. Empty for the wait a typed input uses by default.
-		 * </p>
-		 *
-		 * <p>
-		 * Only a value that is typed waits at all; a value that is picked - from a dropdown, a date
-		 * picker, a checkbox - reaches the channel with the choice. An input whose value the server
-		 * rewrites as it is stored, a number for instance, holds the value back until the input is
-		 * left and ignores the wait altogether.
-		 * </p>
-		 */
-		@Name(DEBOUNCE)
-		@Nullable
-		@Format(MillisFormat.class)
-		Long getDebounce();
 
 		/**
 		 * Whether the value is displayed but cannot be changed here.
@@ -969,8 +945,9 @@ public class ValueInputElement implements UIElement {
 	 * {@link SubmitOn#ENTER}, the Enter gesture of the field does, and a field without one - a text
 	 * area, in which Enter starts a new line - runs no command. In a field that is picked from,
 	 * every value the user produces is a finished one, and the binding reports it once it has
-	 * reached the channel. The command's executability rule decides per value, so the model needs
-	 * no attachment to a channel.
+	 * reached the channel. In a list of values the user types in, the command runs when the edit of a
+	 * value is finished, and on each value added, dropped or moved, whatever the submit gesture. The
+	 * command's executability rule decides per value, so the model needs no attachment to a channel.
 	 * </p>
 	 *
 	 * <p>
@@ -1010,6 +987,14 @@ public class ValueInputElement implements UIElement {
 					break;
 			}
 		} else {
+			ReactValueListControl list = input instanceof ReactValueListControl values ? values : null;
+			if (list != null) {
+				list.setElementCommitListener(value -> {
+					if (invalidValue(value) == null) {
+						model.execute(value);
+					}
+				});
+			}
 			binding.setCommitListener(value -> {
 				if (invalidValue(value) != null) {
 					// The value change reveals the problem at the field.
@@ -1021,7 +1006,7 @@ public class ValueInputElement implements UIElement {
 					// A value change is no command of the client, nothing else reports the failure.
 					CommandErrors.show(context.getErrorSink(), ex);
 				}
-			});
+			}, () -> list == null || !list.isTyping()); // A typed value is reported by the list, once finished.
 		}
 	}
 

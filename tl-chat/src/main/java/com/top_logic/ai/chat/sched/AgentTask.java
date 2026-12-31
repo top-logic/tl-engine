@@ -5,7 +5,6 @@
  */
 package com.top_logic.ai.chat.sched;
 
-import java.util.Collection;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -15,7 +14,6 @@ import com.top_logic.ai.chat.run.HeadlessChatOutcome;
 import com.top_logic.ai.chat.run.HeadlessChatRequest;
 import com.top_logic.ai.chat.run.HeadlessChatRun;
 import com.top_logic.ai.chat.run.SessionRecord;
-import com.top_logic.ai.chat.view.ChatControl;
 import com.top_logic.ai.core.agent.approval.ApprovalMode;
 import com.top_logic.ai.tool.api.CancellationToken;
 import com.top_logic.basic.CalledByReflection;
@@ -37,6 +35,7 @@ import com.top_logic.ai.core.agent.RunSecurityBinding;
 import com.top_logic.ai.core.security.RunEntryPoint;
 import com.top_logic.ai.core.security.RunPrincipal;
 import com.top_logic.ai.core.security.RunSecurity;
+import com.top_logic.ai.core.security.SubjectComputation;
 import com.top_logic.util.error.TopLogicException;
 import com.top_logic.util.sched.task.impl.StateHandlingTask;
 import com.top_logic.util.sched.task.result.TaskResult.ResultType;
@@ -201,7 +200,8 @@ public class AgentTask extends StateHandlingTask<AgentTask.Config> {
 		 * </p>
 		 *
 		 * <p>
-		 * As TL-Script an expression without arguments. Its result is one object, or nothing for a
+		 * As TL-Script an expression without arguments, evaluated without access checks in the system
+		 * context of the task. Its result is one object, or nothing for a
 		 * run without a subject. Any other result ends the run with an error, as an expression that
 		 * fails does.
 		 * </p>
@@ -209,27 +209,6 @@ public class AgentTask extends StateHandlingTask<AgentTask.Config> {
 		@Name(SUBJECT_EXPRESSION)
 		@Nullable
 		PolymorphicConfiguration<? extends SubjectComputation> getSubjectExpression();
-
-		/**
-		 * The computation of the object a run of an {@link AgentTask} is about.
-		 *
-		 * @see Config#getSubjectExpression()
-		 */
-		interface SubjectComputation {
-
-			/**
-			 * Computes the object the run is about.
-			 *
-			 * <p>
-			 * Runs without access checks, in the system context of the task. Whether the run may
-			 * read the object is decided with the rights of the {@code run-as} account.
-			 * </p>
-			 *
-			 * @return One object, or nothing for a run without a subject.
-			 */
-			Object subject();
-
-		}
 
 		/**
 		 * Login name of the account the run acts as.
@@ -307,7 +286,7 @@ public class AgentTask extends StateHandlingTask<AgentTask.Config> {
 	private final Config.PromptComputation _promptExpression;
 
 	/** The {@link Config#getSubjectExpression()} function, or <code>null</code> if none is configured. */
-	private final Config.SubjectComputation _subjectExpression;
+	private final SubjectComputation _subjectExpression;
 
 	/** Creates an {@link AgentTask} from configuration. */
 	@CalledByReflection
@@ -391,6 +370,9 @@ public class AgentTask extends StateHandlingTask<AgentTask.Config> {
 		try (RunSecurityBinding.Binding background = bindExpressionRun(account)) {
 			prompt = prompt();
 		} catch (RuntimeException ex) {
+			if (endIfStopped(ex)) {
+				return;
+			}
 			Logger.error("Task '" + getName() + "': computing the prompt failed: " + ex.getMessage(), ex,
 				AgentTask.class);
 			getLog().taskEnded(ResultType.ERROR,
@@ -406,17 +388,22 @@ public class AgentTask extends StateHandlingTask<AgentTask.Config> {
 		try (RunSecurityBinding.Binding background = bindExpressionRun(account)) {
 			computedSubject = computedSubject();
 		} catch (RuntimeException ex) {
+			if (endIfStopped(ex)) {
+				return;
+			}
 			Logger.error("Task '" + getName() + "': computing the subject failed: " + ex.getMessage(), ex,
 				AgentTask.class);
 			getLog().taskEnded(ResultType.ERROR,
 				I18NConstants.SUBJECT_FAILED__MESSAGE.fill(ExceptionUtil.reasonKey(ex)), ex);
 			return;
 		}
-		TLObject subject = ChatControl.singleObject(computedSubject);
-		if (subject == null && !isNothing(computedSubject)) {
+		TLObject subject;
+		try {
+			subject = SubjectComputation.objectOf(computedSubject);
+		} catch (TopLogicException ex) {
 			Logger.error("Task '" + getName() + "': the subject expression computed no single object.",
 				AgentTask.class);
-			getLog().taskEnded(ResultType.ERROR, I18NConstants.SUBJECT_NOT_ONE_OBJECT);
+			getLog().taskEnded(ResultType.ERROR, ex.getErrorKey());
 			return;
 		}
 
@@ -434,6 +421,9 @@ public class AgentTask extends StateHandlingTask<AgentTask.Config> {
 		try {
 			outcome = runChat(request, stop);
 		} catch (TopLogicException ex) {
+			if (endIfStopped(ex)) {
+				return;
+			}
 			Logger.error("Task '" + getName() + "': the agent run could not be started: " + ex.getMessage(), ex,
 				AgentTask.class);
 			getLog().taskEnded(ResultType.ERROR, ex.getErrorKey(), ex);
@@ -552,11 +542,6 @@ public class AgentTask extends StateHandlingTask<AgentTask.Config> {
 		// decided where the run's security context is built, with the run-as account's rights.
 		return ThreadContext.<Object, RuntimeException, RuntimeException> withoutSecurityChecks(
 			_subjectExpression::subject);
-	}
-
-	/** Whether a computed subject names no object at all, which is a run without a subject. */
-	private static boolean isNothing(Object computed) {
-		return computed == null || computed instanceof Collection<?> none && none.isEmpty();
 	}
 
 	/** The title the recorded session is created with. */

@@ -6,6 +6,7 @@
 package com.top_logic.ai.chat.sched;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 import junit.framework.Test;
@@ -32,6 +33,7 @@ import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.ai.core.message.ContentPart;
 import com.top_logic.ai.core.message.TextContent;
 import com.top_logic.ai.core.provider.LLMProviderService;
+import com.top_logic.ai.core.scripting.AIScriptFunctions;
 import com.top_logic.ai.core.security.AiToolAccessService;
 import com.top_logic.ai.core.security.ReadFilter;
 import com.top_logic.ai.tool.api.registry.ToolRegistryService;
@@ -68,6 +70,9 @@ public class TestScheduledRunSubject extends BasicTestCase {
 	/** The system prompts the scripted model was sent, in order. */
 	private final List<String> _systemPrompts = new CopyOnWriteArrayList<>();
 
+	/** What {@code aiRunSubject()} answered inside the run at each request, in order. */
+	private final List<Optional<TLObject>> _runSubjects = new CopyOnWriteArrayList<>();
+
 	@Override
 	protected void setUp() throws Exception {
 		super.setUp();
@@ -77,6 +82,7 @@ public class TestScheduledRunSubject extends BasicTestCase {
 		}
 		ScriptedModel.install((request, turn) -> {
 			_systemPrompts.add(request.systemPrompt());
+			_runSubjects.add(Optional.ofNullable(AIScriptFunctions.runSubject()));
 			return List.<ContentPart> of(new TextContent("Done."));
 		});
 	}
@@ -95,6 +101,7 @@ public class TestScheduledRunSubject extends BasicTestCase {
 		assertFalse("The model was not asked.", _systemPrompts.isEmpty());
 		assertTrue("The environment block names the subject: " + _systemPrompts.get(0),
 			_systemPrompts.get(0).contains("- " + AgentFactory.SUBJECT_FACT + ": " + ReadFilter.identityJson(subject)));
+		assertEquals("A script of the run reads the subject.", Optional.of(subject), _runSubjects.get(0));
 		assertNull("The session of a scheduled run is about the subject of the run.",
 			recordedSession().getSubject());
 	}
@@ -109,6 +116,7 @@ public class TestScheduledRunSubject extends BasicTestCase {
 		assertFalse("The model was not asked.", _systemPrompts.isEmpty());
 		assertFalse("The environment block names a subject the account may not read: " + _systemPrompts.get(0),
 			_systemPrompts.get(0).contains("- " + AgentFactory.SUBJECT_FACT + ":"));
+		assertEquals("A script of the run reads no subject.", Optional.empty(), _runSubjects.get(0));
 		assertNull("The session is about a subject the account may not read.", recordedSession().getSubject());
 	}
 

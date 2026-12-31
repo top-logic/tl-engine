@@ -77,6 +77,22 @@ public class TLModelOperations {
 	public static final TLModelOperations INSTANCE = new TLModelOperations();
 
 	/**
+	 * Identifies the state of the model these operations answer for.
+	 *
+	 * <p>
+	 * Whoever keeps something computed from the model remembers this object, and computes it again, when
+	 * these operations return another one. Within a transaction that changes the model, the state is a
+	 * different one than outside.
+	 * </p>
+	 *
+	 * @return The same object, as long as the model does not change. Without a cache, changes of the model
+	 *         are not observed, so that each call returns a new object.
+	 */
+	public Object getModelState() {
+		return new Object();
+	}
+
+	/**
 	 * The recursive super classes.
 	 * <p>
 	 * Includes the given {@link TLClass} itself.

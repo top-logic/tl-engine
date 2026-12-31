@@ -260,6 +260,13 @@ test('die kräftige Linie des Griffs steht im Kontrast-Gate auf Grund und Layer 
   for (const bg of ['surface-base', 'surface-layer', 'surface-layer-nested']) assert.ok(P.includes(`border-interactive|${bg}`), bg);
 });
 
+// #31085: Browserfrei nur, dass die Regeln da sind; gemessen in split-strip.test.mjs.
+test('eingeklappt: der Kopf füllt die Leiste, ein Inset hält keinen Abstand', () => {
+  const css = ohneKommentar(readGenerated('split', 'split.css'));
+  assert.match(css, /:has\(\.tl-panel\[data-tl-state~="minimized"\]\)\):not\([^{]*\{\s*flex:\s*1 1 auto/);
+  assert.match(css, /\[data-tl-state~="collapsed-row"\]\) \.tl-inset:not\([^{]*\{\s*padding:\s*0/);
+});
+
 test('eingeklappt im waagrechten Split: Titel senkrecht über writing-mode, nicht gedreht', () => {
   const css = ohneKommentar(readGenerated('split', 'split.css'));
   assert.match(css, /writing-mode:\s*vertical-rl/);

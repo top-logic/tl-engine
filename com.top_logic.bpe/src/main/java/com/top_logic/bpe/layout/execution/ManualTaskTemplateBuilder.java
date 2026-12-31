@@ -64,7 +64,7 @@ public class ManualTaskTemplateBuilder implements TemplateResolver {
 			Set<? extends TLObject> referers = getAllParticipants(modelType);
 		
 			for (TLObject ref : referers) {
-				if (ref instanceof Participant participant) {
+				if (ref instanceof Participant participant && participant.getProcess() != null) {
 					List<? extends Lane> lanes = participant.getProcess().getLanes();
 		
 					for (Lane lane : lanes) {

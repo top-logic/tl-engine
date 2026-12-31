@@ -13,6 +13,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -35,7 +36,6 @@ import org.apache.commons.collections4.multiset.HashMultiSet;
 
 import com.top_logic.base.locking.handler.LockHandler;
 import com.top_logic.basic.Logger;
-import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.listener.Registration;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.LabelProvider;
@@ -65,8 +65,6 @@ import com.top_logic.layout.react.control.layout.ReactPanelControl;
 import com.top_logic.layout.react.control.layout.ReactToolbarControl;
 import com.top_logic.layout.react.control.layout.ToolbarGroupDisplay;
 import com.top_logic.layout.react.control.layout.ToolbarOverflow;
-import com.top_logic.layout.react.control.overlay.ContextMenuTargetSink;
-import com.top_logic.layout.react.control.overlay.DialogManager;
 import com.top_logic.layout.react.control.select.ReactDropdownSelectControl;
 import com.top_logic.layout.react.control.select.SelectDisplay;
 import com.top_logic.layout.react.control.table.CellContentReactAdapter;
@@ -74,18 +72,14 @@ import com.top_logic.layout.react.control.table.CellControlFactory;
 import com.top_logic.layout.react.control.table.TableViewControl;
 import com.top_logic.layout.react.servlet.DeliveryScope;
 import com.top_logic.layout.table.SortConfig;
-import com.top_logic.layout.view.DefaultViewContext;
 import com.top_logic.layout.view.I18NConstants;
 import com.top_logic.layout.view.ViewContext;
-import com.top_logic.layout.view.ViewElement;
-import com.top_logic.layout.view.ViewLoader;
 import com.top_logic.layout.view.ViewMessages;
-import com.top_logic.layout.view.ViewUnitControl;
 import com.top_logic.layout.view.channel.ChannelInputs;
-import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.channel.DeletedObjects;
-import com.top_logic.layout.view.channel.ObservingChannels;
 import com.top_logic.layout.view.channel.ViewChannel;
+import com.top_logic.layout.view.command.DialogSize;
+import com.top_logic.layout.view.command.OpenDialogAction;
 import com.top_logic.layout.view.command.TypeChoice;
 import com.top_logic.layout.view.element.AttributeTableElement;
 import com.top_logic.layout.view.model.ChannelObjects;
@@ -184,7 +178,9 @@ import com.top_logic.util.error.TopLogicException;
  * Where the rows come from, how they follow the model and how the selection is bound to them is
  * the {@link RowArrangement} of the table: a {@link ListRowArrangement} configured through
  * {@link #setRowRefresh(Function, Set, List, List, List, List)}, or the arrangement set by
- * {@link #setRowArrangement(RowArrangement)}.
+ * {@link #setRowArrangement(RowArrangement)}. The rows of a bound attribute follow the model without
+ * such a configuration. A read-only cell also follows the values of other objects it was built from,
+ * whether the rows are edited or not, see {@link #updateCells()}.
  * </p>
  *
  * <p>
@@ -411,20 +407,18 @@ public class RowSetTableControl extends ReactPanelControl {
 	private final Set<Object> _selectedKeys = new java.util.LinkedHashSet<>();
 
 	/**
-	 * What was read while the cells of the rows of the edited table were built, by row, see
+	 * What was read while the cells of the rows were built, by row, see
 	 * {@link RowRecord}.
 	 */
 	private final Map<TLObject, RowRecord> _rowRecords = new IdentityHashMap<>();
 
 	/**
-	 * What was read while the subtotals in the header rows of the groups of the edited table were
-	 * computed, by group.
+	 * What was read while the subtotals in the header rows of the groups were computed, by group.
 	 */
 	private final Map<GroupKey, GroupRecord> _groupRecords = new HashMap<>();
 
 	/**
-	 * What was read while the values of the groups of the edited table were displayed in their header
-	 * rows.
+	 * What was read while the values of the groups were displayed in their header rows.
 	 */
 	private final Map<GroupValue, CellRecord> _groupValues = new HashMap<>();
 
@@ -442,6 +436,9 @@ public class RowSetTableControl extends ReactPanelControl {
 
 	/** Whether {@link #updateCells()} runs when the current interaction has completed. */
 	private boolean _updateScheduled;
+
+	/** Whether the {@link #updateCells() scheduled update} compares the displayed rows with the stored ones. */
+	private boolean _checkRows;
 
 	/** Follows the values written elsewhere in the form, while this table is displayed. */
 	private final FormControl.FieldChangeListener _formListener = (object, part) -> valueChanged(part);
@@ -535,6 +532,10 @@ public class RowSetTableControl extends ReactPanelControl {
 		_columns = columns;
 		_policy = policy;
 		_rowEdit = null;
+		if (_editor.compositionAttributeName() != null) {
+			setRowRefresh(inputs -> _editor.storedRows(), Set.of(), List.of(), List.of(), List.of(), List.of());
+		}
+		addCleanupAction(formControl().rights().follow(this::followCommit));
 		initState();
 	}
 
@@ -869,7 +870,8 @@ public class RowSetTableControl extends ReactPanelControl {
 	 * A framed table is a field among others: its panel is sized by its content and ends the fill
 	 * chain, so the table shows all its rows and the enclosing form or dialog scrolls. A frameless
 	 * table is a region of its own: it fills the height its container offers, so the table bounds
-	 * its scroll viewport and scrolls internally.
+	 * its scroll viewport and scrolls internally. In the scrolling column of the stacked panes of a
+	 * split panel, a frameless table shows all its rows as well.
 	 * </p>
 	 */
 	public void setFramed(boolean framed) {
@@ -910,10 +912,11 @@ public class RowSetTableControl extends ReactPanelControl {
 
 	/**
 	 * Sets whether the panel {@link #setFill(Boolean) fills} for the current {@link #setFramed
-	 * framed} setting: a framed table is content-sized, a frameless one fills.
+	 * framed} setting: a framed table is content-sized, a frameless one follows its table, which
+	 * fills wherever a height is offered.
 	 */
 	private void updateFill() {
-		setFill(Boolean.valueOf(!_framed));
+		setFill(_framed ? Boolean.FALSE : null);
 	}
 
 	/**
@@ -2392,7 +2395,7 @@ public class RowSetTableControl extends ReactPanelControl {
 			rowObjects = List.of();
 		}
 		List<ColumnSetup> setups = new ArrayList<>(_columns.size());
-		columns.addAll(createDataColumns(scope, editMode, isEditing(), setups));
+		columns.addAll(createDataColumns(scope, editMode, setups));
 		_hiddenByDefault = ColumnDeclarations.hiddenByDefault(setups);
 		_dataSetups = setups;
 
@@ -2443,7 +2446,7 @@ public class RowSetTableControl extends ReactPanelControl {
 		}
 
 		for (Column<TLObject, ?> column : _trailingColumns) {
-			columns.add(isEditing() ? followingEdit(column) : column);
+			columns.add(followingValues(column));
 		}
 
 		// Create or replace the row source and table control (column set may change between
@@ -2741,12 +2744,10 @@ public class RowSetTableControl extends ReactPanelControl {
 	 *        builds no data columns.
 	 * @param editMode
 	 *        Whether the rows may be changed, so that editable cells render their inputs.
-	 * @param edited
-	 *        Whether the rows are edited, so that read-only cells show the pending changes.
 	 * @param setups
 	 *        Collects the resolved {@link ColumnSetup}s, for per-session UI installation.
 	 */
-	private List<Column<TLObject, ?>> createDataColumns(ColumnResolution scope, boolean editMode, boolean edited,
+	private List<Column<TLObject, ?>> createDataColumns(ColumnResolution scope, boolean editMode,
 			List<ColumnSetup> setups) {
 		if (scope == null) {
 			return List.of();
@@ -2762,7 +2763,7 @@ public class RowSetTableControl extends ReactPanelControl {
 		for (ColumnSetup resolved : ColumnDeclarations.resolve(declarations, scope)) {
 			ColumnSetup setup = _rowEditable == null ? resolved : resolved.restrictedTo(_rowEditable);
 			setups.add(setup);
-			columns.add(adapt(setup.buildColumn(), setup, editMode, edited));
+			columns.add(new EditAwareColumn<>(setup.buildColumn(), setup, editMode));
 		}
 		return columns;
 	}
@@ -2899,18 +2900,13 @@ public class RowSetTableControl extends ReactPanelControl {
 		}
 	}
 
-	private <V> Column<TLObject, V> adapt(Column<Object, V> inner, ColumnSetup setup, boolean editable,
-			boolean edited) {
-		return new EditAwareColumn<>(inner, setup, editable, edited);
-	}
-
 	/**
 	 * The given column without edit, its cells built again when a value they were built from
-	 * changes while the rows are edited.
+	 * changes.
 	 */
 	@SuppressWarnings("unchecked")
-	private <V> Column<TLObject, V> followingEdit(Column<TLObject, V> column) {
-		return new EditAwareColumn<>((Column<Object, V>) (Column<?, V>) column, null, false, true);
+	private <V> Column<TLObject, V> followingValues(Column<TLObject, V> column) {
+		return new EditAwareColumn<>((Column<Object, V>) (Column<?, V>) column, null, false);
 	}
 
 	private void refreshRows() {
@@ -3259,9 +3255,7 @@ public class RowSetTableControl extends ReactPanelControl {
 	 * Opens the detail dialog for the given row object.
 	 *
 	 * <p>
-	 * Follows the {@link com.top_logic.layout.view.command.OpenDialogAction} pattern: loads the
-	 * configured view XML, creates a fresh {@link ViewContext}, injects channels for the row object
-	 * and edit mode, and opens the dialog via {@link DialogManager}.
+	 * A form in the dialog edits the row on top of the edit of this table, see {@link #outerEdit()}.
 	 * </p>
 	 *
 	 * @param rowObject
@@ -3273,53 +3267,21 @@ public class RowSetTableControl extends ReactPanelControl {
 			return;
 		}
 
-		DialogManager mgr = _context.getDialogManager();
-		if (mgr == null) {
-			Logger.warn("No DialogManager available, cannot open detail dialog.", RowSetTableControl.class);
-			return;
-		}
-
-		// Load the dialog view from the configured layout path.
-		String viewPath = _detailDialogConfig.getLayout().fullPath();
-		ViewElement dialogView;
-		try {
-			dialogView = ViewLoader.getOrLoadView(viewPath);
-		} catch (ConfigurationException ex) {
-			throw new RuntimeException("Failed to load detail dialog view: " + viewPath, ex);
-		}
-
-		// Create a fresh ViewContext for the dialog scope.
-		// The dialog is no part of the region of a context menu around the table.
-		ViewContext dialogContext =
-			new DefaultViewContext(_context).withScope(ContextMenuTargetSink.class, null);
-		List<ViewChannel> dialogChannels = new ArrayList<>();
-
-		// Inject the row object into the configured input channel.
+		Map<String, Object> channelValues = new LinkedHashMap<>();
 		String inputChannelName = _detailDialogConfig.getInputChannel();
 		if (inputChannelName != null && rowObject != null) {
-			DefaultViewChannel inputChannel = new DefaultViewChannel(inputChannelName);
-			inputChannel.set(rowObject);
-			dialogContext.registerChannel(inputChannelName, inputChannel);
-			dialogChannels.add(inputChannel);
+			channelValues.put(inputChannelName, rowObject);
 		}
-
-		// Inject the edit mode state into the configured edit-mode channel.
 		String editModeChannelName = _detailDialogConfig.getEditModeChannel();
 		if (editModeChannelName != null && !editModeChannelName.isEmpty()) {
-			DefaultViewChannel editModeChannel = new DefaultViewChannel(editModeChannelName);
 			// A table that is displayed view only while the form is edited opens its rows view only, so
 			// does a table whose rows are objects it only refers to.
-			editModeChannel.set(Boolean.valueOf(isEditable() && ownsRows()));
-			dialogContext.registerChannel(editModeChannelName, editModeChannel);
-			dialogChannels.add(editModeChannel);
+			channelValues.put(editModeChannelName, Boolean.valueOf(isEditable() && ownsRows()));
 		}
 
-		// Create the dialog control tree from the view definition.
-		ReactControl dialogControl = ViewUnitControl.forView(dialogContext, viewPath, dialogView);
-		ObservingChannels.observeWhileDisplayed(dialogControl, dialogChannels, dialogContext);
-
-		// Open the dialog.
-		mgr.openDialog(false, dialogControl, result -> {
+		ViewContext dialogContext = _context.withScope(OuterEdit.class, outerEdit());
+		OpenDialogAction.openDialog(dialogContext, _detailDialogConfig.getLayout().fullPath(), false, channelValues,
+			List.of(), DialogSize.ofPixels(_detailDialogConfig.getWidth(), _detailDialogConfig.getHeight()), result -> {
 			// After dialog close, refresh the row's cell models.
 			// The dialog's store-form-state may have applied changes to the row overlay
 			// without going through the cell's AttributeFieldModel.setValue(), so the
@@ -3334,7 +3296,24 @@ public class RowSetTableControl extends ReactPanelControl {
 	}
 
 	/**
-	 * Renders a read-only cell of the given row of the edited table as the objects it shows are
+	 * The edit of the rows, for the dialogs opened from a row.
+	 */
+	public OuterEdit outerEdit() {
+		return new OuterEdit() {
+			@Override
+			public EditLevel level() {
+				return isEditing() ? session().level() : null;
+			}
+
+			@Override
+			public EditLocks locks() {
+				return isEditing() ? session().owner().locks() : null;
+			}
+		};
+	}
+
+	/**
+	 * Renders a read-only cell of the given row of the table as the objects it shows are
 	 * currently edited.
 	 *
 	 * <p>
@@ -3351,8 +3330,7 @@ public class RowSetTableControl extends ReactPanelControl {
 	 *        The name of the column of the cell.
 	 */
 	private CellContent renderAsEdited(TLObject row, String column, Supplier<CellContent> render) {
-		RowRecord record = record(row);
-		return record == null ? render.get() : renderAsEdited(record.cell(column), render);
+		return renderAsEdited(record(row).cell(column), render);
 	}
 
 	/**
@@ -3380,7 +3358,7 @@ public class RowSetTableControl extends ReactPanelControl {
 	}
 
 	/**
-	 * Computes the CSS class or the color role of a row of the edited table, or of one of its cells, as the
+	 * Computes the CSS class or the color role of a row of the table, or of one of its cells, as the
 	 * objects are currently edited, so that it follows the values it is computed from and the rights
 	 * of the user to read them, see {@link #updateCells()}. The row of a deleted object has no style.
 	 *
@@ -3395,7 +3373,7 @@ public class RowSetTableControl extends ReactPanelControl {
 			return null;
 		}
 		RowRecord record = record(row);
-		return record == null ? style.get() : record.style(styles.apply(record), column).take(style);
+		return record.style(styles.apply(record), column).take(style);
 	}
 
 	/**
@@ -3433,8 +3411,7 @@ public class RowSetTableControl extends ReactPanelControl {
 	 * @return The decision taken.
 	 */
 	private <T> T decide(TLObject row, String column, Supplier<T> decision) {
-		RowRecord record = record(row);
-		return record == null ? decision.get() : record.cell(column)._edited.take(decision);
+		return record(row).cell(column)._edited.take(decision);
 	}
 
 	/**
@@ -3450,20 +3427,18 @@ public class RowSetTableControl extends ReactPanelControl {
 	 *        Reads the value of the cell.
 	 */
 	private void observeVisible(TLObject row, String column, Supplier<?> value) {
-		RowRecord record = record(row);
-		if (record != null) {
-			record.cell(column)._visible.take(() -> DeletedObjects.isDeleted(row) ? new HashMultiSet<>() : visible(value.get()));
-		}
+		record(row).cell(column)._visible
+			.take(() -> DeletedObjects.isDeleted(row) ? new HashMultiSet<>() : visible(value.get()));
 	}
 
 	/**
-	 * The record of the given row, {@code null} while the rows are not edited.
+	 * The record of the given row.
 	 */
 	private RowRecord record(TLObject row) {
-		OverlayLookup overlays = editedOverlays();
-		return overlays == null ? null : _rowRecords.computeIfAbsent(row, x -> new RowRecord(overlays));
+		return _rowRecords.computeIfAbsent(row, x -> new RowRecord(editedOverlays()));
 	}
 
+	/** The buffers the rows are edited in, {@code null} while they are not edited. */
 	private OverlayLookup editedOverlays() {
 		return isEditing() ? session().overlays() : null;
 	}
@@ -3485,12 +3460,8 @@ public class RowSetTableControl extends ReactPanelControl {
 	 */
 	private CellContent renderSubtotal(Group<TLObject> group, String column, Supplier<?> subtotal,
 			Supplier<CellContent> render) {
-		OverlayLookup overlays = editedOverlays();
-		if (overlays == null) {
-			return render.get();
-		}
 		GroupRecord record =
-			_groupRecords.computeIfAbsent(group.key(), x -> new GroupRecord(overlays, group.members()));
+			_groupRecords.computeIfAbsent(group.key(), x -> new GroupRecord(editedOverlays(), group.members()));
 		CellRecord cell = record.cell(column);
 		if (subtotal != null) {
 			cell._visible.take(() -> visible(subtotal.get()));
@@ -3503,12 +3474,11 @@ public class RowSetTableControl extends ReactPanelControl {
 	 * edited, see {@link #renderAsEdited(TLObject, String, Supplier)}.
 	 */
 	private CellContent renderGroupValue(String groupColumn, Object value, Supplier<CellContent> render) {
-		OverlayLookup overlays = editedOverlays();
-		if (overlays == null || DeletedObjects.isDeleted(value)) {
+		if (DeletedObjects.isDeleted(value)) {
 			return render.get();
 		}
 		CellRecord cell =
-			_groupValues.computeIfAbsent(new GroupValue(groupColumn, value), x -> new CellRecord(overlays));
+			_groupValues.computeIfAbsent(new GroupValue(groupColumn, value), x -> new CellRecord(editedOverlays()));
 		cell._visible.take(() -> visible(value));
 		return renderAsEdited(cell, render);
 	}
@@ -3541,7 +3511,7 @@ public class RowSetTableControl extends ReactPanelControl {
 	}
 
 	/**
-	 * What was read while the cells of a row of the edited table were built.
+	 * What was read while the cells of a row of the table were built.
 	 *
 	 * @see #updateCells()
 	 */
@@ -3638,7 +3608,7 @@ public class RowSetTableControl extends ReactPanelControl {
 	}
 
 	/**
-	 * What a cell of a row of the edited table was built from.
+	 * What a cell of a row of the table was built from.
 	 */
 	private static final class CellRecord {
 
@@ -3849,9 +3819,7 @@ public class RowSetTableControl extends ReactPanelControl {
 		if (_tableControl == null || !isEditing()) {
 			return;
 		}
-		Set<Object> displayed = _tableControl.rowsWithCells();
-		_rowRecords.keySet().removeIf(row -> _arrangement.keys(row).stream().noneMatch(displayed::contains));
-		_groupRecords.keySet().retainAll(displayed);
+		dropUnusedRecords();
 		for (TLObject row : new ArrayList<>(_rowRecords.keySet())) {
 			if (!DeletedObjects.isDeleted(row)) {
 				session().updateCellRights(row);
@@ -3863,6 +3831,35 @@ public class RowSetTableControl extends ReactPanelControl {
 		}
 		_addRowCommand.fireStateChanged();
 		_removeSelectedRowsCommand.fireStateChanged();
+	}
+
+	/**
+	 * Lets the rows displayed without being edited follow a commit: the cells are built again for
+	 * which a value they show has changed, be it a value of another object a computed column reads, or
+	 * the right of the user to see it, and the rows of a bound attribute are read again, as they may
+	 * be computed from other objects.
+	 *
+	 * <p>
+	 * While the rows are edited, their session tells about a commit, see {@link #rightsChecked()}.
+	 * </p>
+	 *
+	 * @return Whether an input was dropped or a right to edit changed: never.
+	 */
+	private boolean followCommit() {
+		if (_tableControl == null || isEditing() || !isAttached()) {
+			return false;
+		}
+		dropUnusedRecords();
+		_checkRows = _editor.compositionAttributeName() != null;
+		allValuesChanged();
+		return false;
+	}
+
+	/** Drops what was recorded for rows without cells: it is recorded when their cells are built. */
+	private void dropUnusedRecords() {
+		Set<Object> displayed = _tableControl.rowsWithCells();
+		_rowRecords.keySet().removeIf(row -> _arrangement.keys(row).stream().noneMatch(displayed::contains));
+		_groupRecords.keySet().retainAll(displayed);
 	}
 
 	/**
@@ -3906,11 +3903,16 @@ public class RowSetTableControl extends ReactPanelControl {
 		changedRows.addAll(_changedRows);
 		List<TLStructuredTypePart> changedParts = new ArrayList<>(_changedParts);
 		boolean all = _allChanged;
+		boolean checkRows = _checkRows;
 		_changedRows.clear();
 		_changedParts.clear();
 		_allChanged = false;
-		if (_tableControl == null || !isEditing()) {
+		_checkRows = false;
+		if (_tableControl == null) {
 			return;
+		}
+		if (checkRows && !isEditing()) {
+			_arrangement.recheckRows();
 		}
 
 		Predicate<Reads> changed = all ? Reads::changed : reads -> reads.changed(changedParts);
@@ -4099,17 +4101,10 @@ public class RowSetTableControl extends ReactPanelControl {
 		/** Whether the rows may be changed, so that an editable cell renders its input. */
 		private final boolean _editable;
 
-		/**
-		 * Whether the rows are edited, so that a read-only cell shows the pending changes, also
-		 * while the rows may not be changed.
-		 */
-		private final boolean _edited;
-
-		EditAwareColumn(Column<Object, V> inner, ColumnSetup setup, boolean editable, boolean edited) {
+		EditAwareColumn(Column<Object, V> inner, ColumnSetup setup, boolean editable) {
 			_inner = inner;
 			_setup = setup;
 			_editable = editable;
-			_edited = edited;
 		}
 
 		@Override
@@ -4153,7 +4148,7 @@ public class RowSetTableControl extends ReactPanelControl {
 		public CellRenderer<V> renderer() {
 			// A cell of a row is rendered by renderCell(), so this is the value of a group.
 			CellRenderer<V> renderer = _inner.renderer();
-			return _edited ? value -> renderGroupValue(name(), value, () -> renderer.render(value)) : renderer;
+			return value -> renderGroupValue(name(), value, () -> renderer.render(value));
 		}
 
 		@Override
@@ -4174,7 +4169,7 @@ public class RowSetTableControl extends ReactPanelControl {
 		}
 
 		private CellContent renderReadOnly(TLObject row) {
-			if (_edited && row != null) {
+			if (row != null) {
 				observeVisible(row, name(), () -> _inner.value(row));
 				return renderAsEdited(row, name(), () -> _inner.renderCell(row));
 			}
@@ -4215,7 +4210,7 @@ public class RowSetTableControl extends ReactPanelControl {
 				@Override
 				public CellContent over(Group<TLObject> group) {
 					Supplier<CellContent> render = () -> aggregator.over(asObjectGroup(group));
-					return _edited ? renderSubtotal(group, name(), subtotal(group), render) : render.get();
+					return renderSubtotal(group, name(), subtotal(group), render);
 				}
 
 				@Override
@@ -4256,14 +4251,14 @@ public class RowSetTableControl extends ReactPanelControl {
 
 		@Override
 		public String cssClass(TLObject row) {
-			return _edited && row != null
+			return row != null
 				? styleAsEdited(row, record -> record._cssClasses, name(), () -> _inner.cssClass(row))
 				: _inner.cssClass(row);
 		}
 
 		@Override
 		public ValueColor color(TLObject row) {
-			return _edited && row != null
+			return row != null
 				? styleAsEdited(row, record -> record._colors, name(), () -> _inner.color(row))
 				: _inner.color(row);
 		}

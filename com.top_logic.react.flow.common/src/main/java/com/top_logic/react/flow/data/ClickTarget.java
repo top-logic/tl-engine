@@ -21,14 +21,17 @@ public interface ClickTarget extends com.top_logic.react.flow.data.Decoration, c
 	/** @see #isDoubleClick() */
 	String DOUBLE_CLICK__PROP = "doubleClick";
 
+	/** @see #isActive() */
+	String ACTIVE__PROP = "active";
+
 	/** @see #getClickHandler() */
 	String CLICK_HANDLER__PROP = "clickHandler";
 
-	/** @see #getHandlerRegistration() */
-	String HANDLER_REGISTRATION__PROP = "handlerRegistration";
+	/** @see #getArguments() */
+	String ARGUMENTS__PROP = "arguments";
 
 	/**
-	 * The mouse buttons to react on.
+	 * The mouse buttons to react on. Without any, the element reacts on the {@link MouseButton#LEFT left} one.
 	 */
 	java.util.List<com.top_logic.react.flow.data.MouseButton> getButtons();
 
@@ -58,6 +61,23 @@ public interface ClickTarget extends com.top_logic.react.flow.data.Decoration, c
 	com.top_logic.react.flow.data.ClickTarget setDoubleClick(boolean value);
 
 	/**
+	 * Whether the element reacts on a click.
+	 *
+	 * <p>
+	 * Derived state the server keeps in sync with the {@link #getClickHandler()}, see
+	 * {@link com.top_logic.react.flow.operations.ClickTargetOperations#isActiveByDefinition()}. An
+	 * element that is not active behaves as its content does without a click target: a click reaches
+	 * the elements around it.
+	 * </p>
+	 */
+	boolean isActive();
+
+	/**
+	 * @see #isActive()
+	 */
+	com.top_logic.react.flow.data.ClickTarget setActive(boolean value);
+
+	/**
 	 * Server-side-only field to store the callback to invoke when the element is clicked.
 	 */
 	com.top_logic.react.flow.callback.ClickHandler getClickHandler();
@@ -73,19 +93,20 @@ public interface ClickTarget extends com.top_logic.react.flow.data.Decoration, c
 	boolean hasClickHandler();
 
 	/**
-	 * Internal field to store the click handler registration (client-side only).
+	 * Server-side-only field to store the further values the {@link #getClickHandler()} uses: a map from
+	 * the names of its parameters to their values, {@code null} for none.
 	 */
-	com.top_logic.react.flow.svg.event.Registration getHandlerRegistration();
+	java.lang.Object getArguments();
 
 	/**
-	 * @see #getHandlerRegistration()
+	 * @see #getArguments()
 	 */
-	com.top_logic.react.flow.data.ClickTarget setHandlerRegistration(com.top_logic.react.flow.svg.event.Registration value);
+	com.top_logic.react.flow.data.ClickTarget setArguments(java.lang.Object value);
 
 	/**
-	 * Checks, whether {@link #getHandlerRegistration()} has a value.
+	 * Checks, whether {@link #getArguments()} has a value.
 	 */
-	boolean hasHandlerRegistration();
+	boolean hasArguments();
 
 	@Override
 	com.top_logic.react.flow.data.ClickTarget setContent(com.top_logic.react.flow.data.Box value);

@@ -7,6 +7,8 @@ package com.top_logic.layout.view.job;
 
 import java.util.Date;
 import java.util.List;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
 import com.top_logic.basic.AbortExecutionException;
@@ -20,8 +22,14 @@ import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.CommandErrors;
+import com.top_logic.layout.react.control.ErrorSink;
+import com.top_logic.layout.react.scripting.ReactWindowReplay;
+import com.top_logic.layout.react.window.ReactWindowRegistry;
+import com.top_logic.layout.react.window.RebuildHold;
+import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.ChannelPublisher;
 import com.top_logic.layout.view.channel.ViewChannel;
+import com.top_logic.layout.view.command.DialogScope;
 import com.top_logic.util.error.ErrorReporting;
 import com.top_logic.util.error.TopLogicException;
 
@@ -77,10 +85,37 @@ import com.top_logic.util.error.TopLogicException;
  * outside the lock, so that the listeners the body registered on it never run under it.
  * </p>
  *
+ * <p>
+ * The window the job was started in is not built anew for other regional settings of its user while it
+ * shows the job: until the job has ended, its dialog is closed and the message about its result is
+ * gone (see {@link ReactWindowRegistry#holdRebuild(String)}). A job that reports nothing for
+ * {@link #SILENCE_LIMIT} no longer keeps the window, so that one that never ends does not keep it for
+ * good.
+ * </p>
+ *
  * @see JobMonitor
  * @see JobControl
  */
 public class JobRunner implements JobControl, JobMonitor {
+
+	/**
+	 * The time in milliseconds after which a job that has not reported anything no longer keeps its
+	 * window from being built anew.
+	 */
+	public static final long SILENCE_LIMIT = TimeUnit.MINUTES.toMillis(10);
+
+	private final ReactContext _context;
+
+	private final long _silenceLimit;
+
+	/** When the job last reported something. Guarded by {@link #_lock}. */
+	private long _lastReport = System.currentTimeMillis();
+
+	/** Keeps the window showing the job, {@code null} without a window. */
+	private RebuildHold _hold;
+
+	/** Looks after a job that has gone silent, {@code null} without a {@link #_hold}. */
+	private volatile ScheduledFuture<?> _silenceCheck;
 
 	private final ViewChannel _target;
 
@@ -176,6 +211,16 @@ public class JobRunner implements JobControl, JobMonitor {
 	 */
 	public JobRunner(ReactContext context, ViewChannel target, List<JobPhase> phases, boolean cancelable,
 			long updateInterval, Consumer<JobState> onFinished) {
+		this(context, target, phases, cancelable, updateInterval, onFinished, SILENCE_LIMIT);
+	}
+
+	/**
+	 * Creates a {@link JobRunner} that keeps its window for the given time without a report.
+	 */
+	JobRunner(ReactContext context, ViewChannel target, List<JobPhase> phases, boolean cancelable,
+			long updateInterval, Consumer<JobState> onFinished, long silenceLimit) {
+		_context = context;
+		_silenceLimit = silenceLimit;
 		_target = target;
 		_phases = List.copyOf(phases);
 		_cancelable = cancelable;
@@ -202,9 +247,97 @@ public class JobRunner implements JobControl, JobMonitor {
 		synchronized (_lock) {
 			initial = snapshot();
 		}
-		apply(initial);
+		keepWindow();
+		boolean started = false;
+		try {
+			apply(initial);
 
-		SchedulerService.getInstance().execute(() -> work(body, arguments));
+			SchedulerService.getInstance().execute(() -> work(body, arguments));
+			started = true;
+		} finally {
+			if (!started) {
+				releaseWindow();
+			}
+		}
+	}
+
+	/**
+	 * Keeps the window from being built anew while it shows this job.
+	 */
+	private void keepWindow() {
+		ReactWindowRegistry registry = _context == null ? null : _context.getWindowRegistry();
+		if (registry == null) {
+			return;
+		}
+		_hold = registry.holdRebuild(_context.getWindowName());
+		scheduleSilenceCheck(_silenceLimit);
+	}
+
+	private void scheduleSilenceCheck(long delay) {
+		_silenceCheck =
+			SchedulerService.getInstance().schedule(this::checkSilence, delay, TimeUnit.MILLISECONDS);
+	}
+
+	private void checkSilence() {
+		long remaining;
+		synchronized (_lock) {
+			if (_status != JobStatus.RUNNING) {
+				return;
+			}
+			remaining = _lastReport + _silenceLimit - System.currentTimeMillis();
+			if (remaining > 0) {
+				scheduleSilenceCheck(remaining);
+				return;
+			}
+		}
+		Logger.info("A job has not reported for " + _silenceLimit + " ms and no longer keeps its window.",
+			JobRunner.class);
+		if (_subSession == null) {
+			_hold.release();
+		} else {
+			// Loading the window anew is an interaction of the window.
+			ThreadContextManager.inContext(_subSession.getOrigin(), () -> {
+				if (!ReactWindowReplay.inWindow(_context.getWindowRegistry(), _context.getWindowName(),
+					_hold::release)) {
+					_hold.release();
+				}
+			});
+		}
+	}
+
+	private void releaseWindow() {
+		ScheduledFuture<?> check = _silenceCheck;
+		if (check != null) {
+			check.cancel(false);
+		}
+		if (_hold != null) {
+			_hold.release();
+		}
+	}
+
+	/**
+	 * Lets the window be built anew once the user has seen how the job ended: its dialog is closed, and
+	 * so are the messages of the window.
+	 */
+	private void releaseWindowWhenSeen() {
+		if (_hold == null) {
+			return;
+		}
+		_hold.workEnded();
+		DialogScope dialog = _context instanceof ViewContext view ? view.getScope(DialogScope.class) : null;
+		ErrorSink messages = _context.getErrorSink();
+		Runnable dialogClosed = () -> {
+			if (messages == null) {
+				releaseWindow();
+			} else {
+				messages.whenMessagesClosed(this::releaseWindow);
+			}
+		};
+		if (dialog == null) {
+			dialogClosed.run();
+		} else {
+			dialog.whenClosed(dialogClosed);
+		}
 	}
 
 	private void work(JobBody body, List<Object> arguments) {
@@ -441,6 +574,7 @@ public class JobRunner implements JobControl, JobMonitor {
 				return;
 			}
 			change.run();
+			_lastReport = System.currentTimeMillis();
 			_publisher.publish(snapshot());
 		}
 	}
@@ -501,6 +635,7 @@ public class JobRunner implements JobControl, JobMonitor {
 					}
 				} finally {
 					_publisher.close();
+					releaseWindowWhenSeen();
 				}
 			}
 		}

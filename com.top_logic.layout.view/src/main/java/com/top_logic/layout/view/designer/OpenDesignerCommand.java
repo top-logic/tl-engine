@@ -14,6 +14,7 @@ import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.basic.listener.Registration;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.CommandErrors;
 import com.top_logic.layout.react.control.ReactControl;
@@ -21,6 +22,7 @@ import com.top_logic.layout.react.controlprovider.ReactControlProvider;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.react.window.WindowOptions;
 import com.top_logic.layout.view.DefaultViewContext;
+import com.top_logic.layout.view.I18NConstants;
 import com.top_logic.layout.view.ViewConfig;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.ViewElement;
@@ -57,7 +59,7 @@ import com.top_logic.tool.execution.ExecutableState;
  * install for every user, and its execution refuses to open the designer there.
  * </p>
  *
- * @see #openDesigner(ReactContext, DesignSource, String)
+ * @see #openDesigner(ReactContext, DesignSource, ResKey)
  * @implNote The window is opened through
  *           {@link ReactWindowRegistry#openWindow(ReactContext, ReactControlProvider, Object, WindowOptions)}.
  */
@@ -74,9 +76,6 @@ public class OpenDesignerCommand implements ViewCommand {
 
 	/** Name of the channel holding the {@link ReactContext} of the main application window. */
 	public static final String APP_CONTEXT_CHANNEL = "appContext";
-
-	/** Title of the designer window. */
-	public static final String DESIGNER_TITLE = "View Designer";
 
 	/**
 	 * Prefix of the singleton key of a designer window, followed by the {@link DesignSource#getId()
@@ -117,7 +116,16 @@ public class OpenDesignerCommand implements ViewCommand {
 		}
 		String rootViewPath =
 			ApplicationConfig.getInstance().getConfig(ViewConfig.class).getDefaultView().fullPath();
-		openDesigner(context, new FileDesignSource(rootViewPath), DESIGNER_TITLE);
+		openDesigner(context, new FileDesignSource(rootViewPath), I18NConstants.DESIGNER_TITLE);
+	}
+
+	/**
+	 * Opens the View Designer with a title that is the same in every language.
+	 *
+	 * @see #openDesigner(ReactContext, DesignSource, ResKey)
+	 */
+	public static void openDesigner(ReactContext context, DesignSource root, String title) {
+		openDesigner(context, root, ResKey.text(title));
 	}
 
 	/**
@@ -134,21 +142,24 @@ public class OpenDesignerCommand implements ViewCommand {
 	 * @param root
 	 *        The view the session is opened on.
 	 * @param title
-	 *        The title of the designer window.
+	 *        The title of the designer window, shown in the language the window displays its page in.
 	 */
-	public static void openDesigner(ReactContext context, DesignSource root, String title) {
+	public static void openDesigner(ReactContext context, DesignSource root, ResKey title) {
 		ReactWindowRegistry registry = context.getWindowRegistry();
 		if (registry == null) {
 			return;
 		}
 
 		WindowOptions options = new WindowOptions()
-			.setTitle(title)
+			.setTitleKey(title)
 			.setWidth(1200)
 			.setHeight(800)
 			.setResizable(true)
 			.setSingletonKey(DESIGNER_WINDOW_KEY + root.getId());
 
+		// Outside the provider: the edits of the session are not lost when the window is built anew,
+		// e.g. in another language.
+		DesignSession session = new DesignSession(root);
 		ReactControlProvider controlProvider = (windowContext, model) -> {
 			ViewElement designerView;
 			try {
@@ -160,7 +171,6 @@ public class OpenDesignerCommand implements ViewCommand {
 			// Create isolated ViewContext for the designer window.
 			ViewContext designerContext = new DefaultViewContext(windowContext, DESIGNER_VIEW_PATH);
 
-			DesignSession session = new DesignSession(root);
 			// Fail with the problem of the root view rather than with an empty designer.
 			session.getCurrentTree();
 

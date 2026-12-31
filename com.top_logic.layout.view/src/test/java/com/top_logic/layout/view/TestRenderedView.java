@@ -7,6 +7,7 @@ package com.top_logic.layout.view;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.TimeZone;
 
 import junit.framework.Test;
 
@@ -23,10 +24,11 @@ import com.top_logic.layout.react.dirty.DirtyChannel;
 import com.top_logic.layout.react.dirty.StateHandler;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
+import com.top_logic.layout.react.window.RegionalSettings;
 
 /**
  * Tests the decision whether the control tree a browser tab holds is rendered again, kept for its
- * unsaved changes, or replaced: {@link RenderedView#matches(String, ViewElement, Locale, Person)} and
+ * unsaved changes, or replaced: {@link RenderedView#matches(String, ViewElement, RegionalSettings, Person)} and
  * {@link RenderedView#unsavedChangesLost(boolean, Person, DialogManager)}.
  */
 public class TestRenderedView extends AbstractModelAccessTest {
@@ -48,6 +50,9 @@ public class TestRenderedView extends AbstractModelAccessTest {
 
 	private ReactDialogManagerControl _dialogs;
 
+	private static final RegionalSettings ENGLISH =
+		new RegionalSettings(Locale.ENGLISH, TimeZone.getTimeZone("UTC"));
+
 	private RenderedView _rendered;
 
 	@Override
@@ -60,7 +65,7 @@ public class TestRenderedView extends AbstractModelAccessTest {
 		_queue = new SSEUpdateQueue();
 		_dialogs = new ReactDialogManagerControl(
 			new DefaultReactContext("", "test", _queue, new ReactWindowRegistry("test")));
-		_rendered = new RenderedView(VIEW_PATH, _view, Locale.ENGLISH, _responsible, _window);
+		_rendered = new RenderedView(VIEW_PATH, _view, ENGLISH, _responsible, _window);
 	}
 
 	@Override
@@ -76,7 +81,7 @@ public class TestRenderedView extends AbstractModelAccessTest {
 	public void testSameViewIsRenderedAgain() {
 		_window.updateState(new Unsaved("form"), true);
 
-		assertTrue(_rendered.matches(VIEW_PATH, _view, Locale.ENGLISH, _responsible));
+		assertTrue(_rendered.matches(VIEW_PATH, _view, ENGLISH, _responsible));
 	}
 
 	/**
@@ -86,7 +91,7 @@ public class TestRenderedView extends AbstractModelAccessTest {
 		Unsaved form = new Unsaved("form");
 		_window.updateState(form, true);
 
-		assertFalse(_rendered.matches(OTHER_PATH, _view, Locale.ENGLISH, _responsible));
+		assertFalse(_rendered.matches(OTHER_PATH, _view, ENGLISH, _responsible));
 		assertEquals(List.of(form), unsaved(false, _responsible));
 	}
 
@@ -97,7 +102,7 @@ public class TestRenderedView extends AbstractModelAccessTest {
 		Unsaved form = new Unsaved("form");
 		_window.updateState(form, true);
 
-		assertFalse(_rendered.matches(VIEW_PATH, _editedView, Locale.ENGLISH, _responsible));
+		assertFalse(_rendered.matches(VIEW_PATH, _editedView, ENGLISH, _responsible));
 		assertEquals(List.of(form), unsaved(false, _responsible));
 	}
 
@@ -108,8 +113,17 @@ public class TestRenderedView extends AbstractModelAccessTest {
 		Unsaved form = new Unsaved("form");
 		_window.updateState(form, true);
 
-		assertFalse(_rendered.matches(VIEW_PATH, _view, Locale.GERMAN, _responsible));
+		assertFalse(_rendered.matches(VIEW_PATH, _view, new RegionalSettings(Locale.GERMAN, ENGLISH.timeZone()), _responsible));
 		assertEquals(List.of(form), unsaved(false, _responsible));
+	}
+
+	/**
+	 * Tests that a tree displaying points in time in another time zone is not rendered again.
+	 */
+	public void testTimeZoneChange() {
+		RegionalSettings elsewhere = new RegionalSettings(Locale.ENGLISH, TimeZone.getTimeZone("Asia/Tokyo"));
+
+		assertFalse(_rendered.matches(VIEW_PATH, _view, elsewhere, _responsible));
 	}
 
 	/**

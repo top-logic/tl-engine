@@ -57,9 +57,9 @@ import com.top_logic.ai.core.execution.model.AgentSession;
  * </p>
  *
  * <p>
- * {@link AgentRunner} attaches one observer to each run it starts, and
- * {@code com.top_logic.ai.chat.backend.BackendRun} one to each chat run of an external backend.
- * Both close it with the run.
+ * {@link AgentRunner} attaches one observer to each run it starts, the TL-Script function
+ * {@code aiChat} one to the run of each call, and {@code com.top_logic.ai.chat.backend.BackendRun} one
+ * to each chat run of an external backend. All of them close it with the run.
  * </p>
  */
 public final class CancelSignalObserver implements AgentEventListener, AutoCloseable {

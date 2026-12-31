@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<view>
+	<sidebar active-item="first">
+		<nav-item id="first">
+			<visibility
+				expr="$shown"
+				inputs="shown"
+			/>
+			<access-control
+				inputs="item"
+				object="$item"
+				operation="Read"
+				type="TestViewModelAccess:Project"
+			/>
+			<form
+				initial-edit-mode="true"
+				input="item"
+				mode-switch="false"
+			>
+				<field attribute="name"/>
+			</form>
+		</nav-item>
+		<nav-item id="other">
+			<panel/>
+		</nav-item>
+	</sidebar>
+</view>

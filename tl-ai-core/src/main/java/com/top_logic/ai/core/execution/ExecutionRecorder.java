@@ -398,7 +398,7 @@ public final class ExecutionRecorder implements AgentEventListener {
 			TokenUsage usage = result != null ? result.totalUsage() : TokenUsage.EMPTY;
 			Money cost = result != null ? _cost : null;
 			AgentExecutionStore.getInstance().finishExecutionWithLatestTurns(execution,
-				statusFor(stopReason, failure), stopReason, errorMessage(failure), usage, cost, transcript,
+				statusFor(stopReason, failure), stopReason, errorMessage(stopReason, failure), usage, cost, transcript,
 				response);
 		} catch (RuntimeException ex) {
 			Logger.warn("Failed to record end of agent run " + _runId + ": " + ex.getMessage(),
@@ -428,8 +428,9 @@ public final class ExecutionRecorder implements AgentEventListener {
 		return _result;
 	}
 
-	private String errorMessage(Throwable failure) {
-		if (failure != null) {
+	private String errorMessage(StopReason stopReason, Throwable failure) {
+		// What a cancelled run was interrupted with is no error of the run.
+		if (failure != null && stopReason != StopReason.ABORTED) {
 			return ExceptionUtil.reason(failure);
 		}
 		return _lastErrorMessage;

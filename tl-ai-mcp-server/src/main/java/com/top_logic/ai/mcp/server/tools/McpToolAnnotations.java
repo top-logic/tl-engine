@@ -39,28 +39,28 @@ import com.top_logic.ai.tool.api.ToolMode;
  * <td>{@code true}</td>
  * <td>{@code false}</td>
  * <td>unset</td>
- * <td>{@code true} iff {@link ToolGroups#EGRESS}</td>
+ * <td>{@code true} iff {@link ToolGroups#EGRESS} or {@link ToolGroups#FEEDBACK}</td>
  * </tr>
  * <tr>
  * <td>{@link ToolMode#USER_SCOPED USER_SCOPED}</td>
  * <td>{@code false}</td>
  * <td>{@code false}</td>
  * <td>unset</td>
- * <td>{@code true} iff {@link ToolGroups#EGRESS}</td>
+ * <td>{@code true} iff {@link ToolGroups#EGRESS} or {@link ToolGroups#FEEDBACK}</td>
  * </tr>
  * <tr>
  * <td>{@link ToolMode#DATA_WRITE DATA_WRITE}</td>
  * <td>{@code false}</td>
  * <td>{@code true}</td>
  * <td>unset</td>
- * <td>{@code true} iff {@link ToolGroups#EGRESS}</td>
+ * <td>{@code true} iff {@link ToolGroups#EGRESS} or {@link ToolGroups#FEEDBACK}</td>
  * </tr>
  * <tr>
  * <td>{@link ToolMode#STRUCTURAL STRUCTURAL}</td>
  * <td>{@code false}</td>
  * <td>{@code true}</td>
  * <td>unset</td>
- * <td>{@code true} iff {@link ToolGroups#EGRESS}</td>
+ * <td>{@code true} iff {@link ToolGroups#EGRESS} or {@link ToolGroups#FEEDBACK}</td>
  * </tr>
  * <tr>
  * <td>{@link ToolMode#EXTERNAL EXTERNAL}</td>
@@ -100,8 +100,9 @@ import com.top_logic.ai.tool.api.ToolMode;
  * describes what a call changes <em>here</em> and says nothing about where its data goes.
  * {@code webFetch} is {@link ToolMode#READ} and reaches the whole internet, which is the
  * specification's own example of an open world. {@link ToolGroups#EGRESS} is the axis that carries
- * that property, so it is the one asked, in addition to {@link ToolMode#EXTERNAL} - which leaves the
- * application by definition.
+ * that property, so it is the one asked, together with {@link ToolGroups#FEEDBACK}, whose search asks
+ * an issue tracker, and in addition to {@link ToolMode#EXTERNAL} - which leaves the application by
+ * definition.
  * </p>
  *
  * @see McpToolAdapter#define(McpExposure.Published)
@@ -133,7 +134,8 @@ public final class McpToolAnnotations {
 			case READ, USER_SCOPED -> false;
 			case DATA_WRITE, STRUCTURAL, EXTERNAL -> true;
 		};
-		boolean openWorld = mode == ToolMode.EXTERNAL || ToolGroups.EGRESS.equals(tool.group());
+		boolean openWorld = mode == ToolMode.EXTERNAL || ToolGroups.EGRESS.equals(tool.group())
+			|| ToolGroups.FEEDBACK.equals(tool.group());
 
 		return new McpToolHints(title, Boolean.valueOf(readOnly),
 			Boolean.valueOf(destructive), null, Boolean.valueOf(openWorld));

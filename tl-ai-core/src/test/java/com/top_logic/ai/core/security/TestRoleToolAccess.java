@@ -360,9 +360,9 @@ public class TestRoleToolAccess extends TestCase {
 	/** A group assignment in the policy matches either of a tool's two names, too. */
 	public void testConfiguredGroupMatchesEitherName() {
 		ToolAccessPolicy policy = policy(role("Clerk", grants(group(ToolGroups.EGRESS)), grants()));
-		classify(policy, ToolGroups.EGRESS, "gitea.createGiteaIssue");
+		classify(policy, ToolGroups.EGRESS, "issues.fileIssue");
 
-		ToolIdentity tool = new ToolIdentity("createGiteaIssue", "gitea.createGiteaIssue", null);
+		ToolIdentity tool = new ToolIdentity("fileIssue", "issues.fileIssue", null);
 
 		assertEquals(ToolGroups.EGRESS, access(policy).groupOf(tool));
 		assertTrue(access(policy).check(Set.of("Clerk"), tool) instanceof Decision.Granted);

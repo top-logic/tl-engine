@@ -3,10 +3,18 @@ import {
   anchoredOverlayProps,
   createPortal,
   firstFocusable,
+  getContextPath,
+  LINK_REL,
+  LINK_TARGET,
+  markInvisibleText,
+  openOutsideInOwnTab,
+  unmarkedText,
   usePart,
   usePopover,
   useStandaloneKeyboardScope,
   useTLDataUrl,
+  VisibleText,
+  visibleString,
 } from 'tl-react-bridge'
 import DOMPurify from 'dompurify'
 import { marked } from 'marked'
@@ -133,6 +141,15 @@ marked.use({
 marked.setOptions({ gfm: true, breaks: true, renderer })
 
 /**
+ * The address of a link to a page of this application whose first slash the model left out
+ * (`my-app/view/…` for `/my-app/view/…`); `null` for any other link. As it stands, such a link would
+ * lead to a page below the current one, which does not exist.
+ */
+export function applicationHref(contextPath: string, target: string): string | null {
+  return contextPath.length > 1 && `/${target}`.startsWith(`${contextPath}/`) ? `/${target}` : null
+}
+
+/**
  * Parses one answer and filters the result.
  *
  * The text is model output, and a model writes down what `webFetch` and the tool results put in
@@ -151,6 +168,12 @@ marked.setOptions({ gfm: true, breaks: true, renderer })
  * (`screenshotHref`): the reference is no address the application serves. So is a link to such a
  * reference or to the reference of an archived copy (`/archived-page/<handle>`, `archivedPageHref`),
  * which the model may write as well. Without `dataUrl` both are left as written.
+ *
+ * A link that leads out of the application opens in a tab of its own (`openOutsideInOwnTab`); the
+ * filter drops a target the text brings.
+ *
+ * Every invisible character of the text is named where it stands, in links and code as well
+ * (`markInvisibleText`): one that turns the writing direction would change how the answer reads.
  */
 export function renderMarkdown(text: string, labels: Labels, citations?: Citation[], dataUrl = ''): string {
   // Set here rather than during render: the parse below is the only reader, and it runs
@@ -164,17 +187,30 @@ export function renderMarkdown(text: string, labels: Labels, citations?: Citatio
       if (src) node.setAttribute('src', src)
     } else if (node.nodeName === 'A') {
       const target = node.getAttribute('href') ?? ''
-      const href = screenshotHref(dataUrl, target) ?? archivedPageHref(dataUrl, target)
+      const href = screenshotHref(dataUrl, target) ?? archivedPageHref(dataUrl, target) ?? applicationHref(getContextPath(), target)
       if (href) node.setAttribute('href', href)
+      openOutsideInOwnTab(node)
     }
+    const tooltip = node.getAttribute('title')
+    if (tooltip) node.setAttribute('title', visibleString(tooltip))
     thumbnail(node)
   }
   DOMPurify.addHook('afterSanitizeAttributes', preview)
   try {
-    return DOMPurify.sanitize(raw)
+    return withVisibleText(DOMPurify.sanitize(raw))
   } finally {
     DOMPurify.removeHook('afterSanitizeAttributes', preview)
   }
+}
+
+/** The given markup with the invisible characters of its texts named. */
+function withVisibleText(html: string): string {
+  // The filter writes such a character as it is, never as an entity, so the markup without one is done.
+  if (visibleString(html) === html) return html
+  const template = document.createElement('template')
+  template.innerHTML = html
+  markInvisibleText(template.content)
+  return template.innerHTML
 }
 
 /**
@@ -785,7 +821,7 @@ export function Markdown({
   if (plain) {
     return (
       <div className="md md-plain" ref={container}>
-        {text}
+        <VisibleText text={text} />
       </div>
     )
   }
@@ -794,7 +830,9 @@ export function Markdown({
       <Surface html={initial.current} forward={container} />
       {slots.map((slot) => {
         if (slot.hasAttribute(CODE_COPY_SLOT)) {
-          const code = slot.closest('.code-block')?.querySelector('code')?.textContent ?? ''
+          // What is copied is the code itself, not the names of its invisible characters.
+          const block = slot.closest('.code-block')?.querySelector('code')
+          const code = block ? unmarkedText(block) : ''
           return createPortal(
             <CopyButton
               text={code}
@@ -878,10 +916,16 @@ export function SourcePopover({
           {kindIcon(citation.kind)}
         </span>
         <span className="cite-popover-heading">
-          <span className="cite-popover-title">{citation.label || citation.id}</span>
+          <span className="cite-popover-title">
+            <VisibleText text={citation.label || citation.id} />
+          </span>
           <span className="cite-popover-origin">
-            {sourceOrigin(citation)}
-            {detail ? <span className="cite-popover-detail">{detail}</span> : null}
+            <VisibleText text={sourceOrigin(citation)} />
+            {detail ? (
+              <span className="cite-popover-detail">
+                <VisibleText text={detail} />
+              </span>
+            ) : null}
           </span>
         </span>
       </div>
@@ -891,8 +935,12 @@ export function SourcePopover({
         <dl className="cite-popover-fields">
           {fields.map((field, at) => (
             <div className="cite-popover-field" key={`${field.name}-${at}`}>
-              <dt>{field.name}</dt>
-              <dd>{field.value}</dd>
+              <dt>
+                <VisibleText text={field.name} />
+              </dt>
+              <dd>
+                <VisibleText text={field.value} />
+              </dd>
             </div>
           ))}
         </dl>
@@ -912,8 +960,8 @@ export function SourcePopover({
             <a
               className="cite-popover-archive"
               href={archive}
-              target="_blank"
-              rel="noopener noreferrer"
+              target={LINK_TARGET}
+              rel={LINK_REL}
             >
               {labels.archivedCopy(citation.archivedAt ?? '')}
             </a>
@@ -961,17 +1009,19 @@ function normalizeWithMap(text: string): { norm: string; map: number[] } {
  */
 function Excerpt({ excerpt, passage }: { excerpt: string; passage: string }) {
   const needle = passage.replace(/\s+/g, ' ').trim().toLowerCase()
-  if (!needle) return <>{excerpt}</>
+  if (!needle) return <VisibleText text={excerpt} />
   const { norm, map } = normalizeWithMap(excerpt)
   const at = norm.indexOf(needle)
-  if (at < 0) return <>{excerpt}</>
+  if (at < 0) return <VisibleText text={excerpt} />
   const start = map[at]
   const end = map[at + needle.length] ?? excerpt.length
   return (
     <>
-      {excerpt.slice(0, start)}
-      <mark className="cite-passage">{excerpt.slice(start, end)}</mark>
-      {excerpt.slice(end)}
+      <VisibleText text={excerpt.slice(0, start)} />
+      <mark className="cite-passage">
+        <VisibleText text={excerpt.slice(start, end)} />
+      </mark>
+      <VisibleText text={excerpt.slice(end)} />
     </>
   )
 }

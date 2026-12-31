@@ -53,25 +53,19 @@ import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
 import java.util.function.Predicate;
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.CollectionUtil;
-import com.top_logic.basic.Log;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.Settings;
-import com.top_logic.basic.StringServices;
 import com.top_logic.basic.UnreachableAssertion;
 import com.top_logic.basic.col.CloseableIterator;
 import com.top_logic.basic.col.TupleFactory;
 import com.top_logic.basic.col.map.MultiMaps;
-import com.top_logic.basic.config.ApplicationConfig;
 import com.top_logic.basic.config.ConfigurationWriter;
 import com.top_logic.basic.config.InstantiationContext;
-import com.top_logic.basic.config.NamedConfiguration;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.annotation.EntryTag;
-import com.top_logic.basic.config.annotation.Key;
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Name;
-import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.defaults.ItemDefault;
 import com.top_logic.basic.module.ServiceDependencies;
 import com.top_logic.basic.module.ServiceDependency;
@@ -100,7 +94,6 @@ import com.top_logic.knowledge.wrap.Wrapper;
 import com.top_logic.knowledge.wrap.WrapperFactory;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLClass;
-import com.top_logic.model.TLModule;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.util.TLModelUtil;
@@ -138,9 +131,6 @@ public class ElementAccessManager extends AccessManager {
 	 */
 	public interface Config extends AccessManager.Config {
 
-		/** Property name of {@link #getMetaElements()}. */
-		String META_ELEMENTS = "meta-elements";
-
 		/** Property name of {@link #getSecurityParents()}. */
 		String SECURITY_PARENTS = "security-parents";
 
@@ -149,14 +139,6 @@ public class ElementAccessManager extends AccessManager {
 
 		/** Tag name of an entry of {@link #getRoleRuleContributors()}. */
 		String CONTRIBUTOR = "contributor";
-
-		/**
-		 * Types whose instances can be used for attribute classification, together with the module
-		 * that holds the roles for them.
-		 */
-		@Name(META_ELEMENTS)
-		@Key(MEConfig.NAME_ATTRIBUTE)
-		List<MEConfig> getMetaElements();
 
 		/**
 		 * The role rule definition for the access manager.
@@ -193,29 +175,6 @@ public class ElementAccessManager extends AccessManager {
 		@Name(ROLE_RULE_CONTRIBUTORS)
 		@EntryTag(CONTRIBUTOR)
 		List<PolymorphicConfiguration<? extends RoleRuleContributor>> getRoleRuleContributors();
-
-	}
-
-	/**
-	 * {@link TypedConfiguration} interface for configuring the role root for a meta element.
-	 * 
-	 * @see ElementAccessManager.Config#getMetaElements()
-	 */
-	public interface MEConfig extends NamedConfiguration {
-
-		/** Property name of {@link #getRoleRoot()}. */
-		String ROLE_ROOT = "role-root";
-
-		/**
-		 * Name of the module that defines the roles for the type.
-		 * 
-		 * <p>
-		 * If not given, the module of the security structure is used.
-		 * </p>
-		 */
-		@Name(ROLE_ROOT)
-		@Nullable
-		String getRoleRoot();
 
 	}
 
@@ -269,7 +228,6 @@ public class ElementAccessManager extends AccessManager {
 			clusterManager.addClusterMessageListener(_clusterListener);
 			AccessManager.Module.INSTANCE.addServiceDependency(_lifecycleListener);
 
-			_securityModuleByClass = loadRoleRootForMetaElements();
 			synchronized (_loadLock) {
 				LoadedRules initial = collectInitialRules();
 				if (initial != null) {
@@ -308,35 +266,6 @@ public class ElementAccessManager extends AccessManager {
 	private boolean isActiveService() {
 		AccessManager.Module module = AccessManager.Module.INSTANCE;
 		return module.isActive() && module.getImplementationInstance() == this;
-	}
-
-	private Map<TLClass, TLModule> loadRoleRootForMetaElements() {
-		// Build Meta element map used to identify the configured meta elements
-		Map<String, TLClass> theUniqueMEs = ElementAccessHelper.getUniqueMetaElements();
-		// clean map from entries marked as duplicates
-		for (Iterator<Map.Entry<String, TLClass>> theIt = theUniqueMEs.entrySet().iterator(); theIt.hasNext();) {
-			Object theValue = theIt.next().getValue();
-			if (theValue == null) {
-				theIt.remove();
-			}
-		}
-		HashMap<TLClass, TLModule> securityModuleForClass = new HashMap<>();
-		Log log = ApplicationConfig.getInstance().getServiceStartupContext();
-		for (MEConfig meConfig : getConfig().getMetaElements()) {
-			TLModule securityModule = getSecurityModule(meConfig, log);
-			if (securityModule == null) {
-				continue;
-			}
-			String meName = meConfig.getName();
-			TLClass metaElement = theUniqueMEs.get(meName);
-			if (metaElement == null) {
-				log.error("Configured meta element is not available or not unique,"
-					+ " will not be available for attribute classification: " + meName);
-			} else {
-				securityModuleForClass.put(metaElement, securityModule);
-			}
-		}
-		return securityModuleForClass;
 	}
 
 	@Override
@@ -420,8 +349,6 @@ public class ElementAccessManager extends AccessManager {
 	private Future<Boolean> _pendingRefresh;
 
 	private final Object _refreshLock = new Object();
-
-	private Map<TLClass, TLModule> _securityModuleByClass;
 
 	/**
 	 * The results kept by the current thread while it is in cache mode, see
@@ -522,14 +449,6 @@ public class ElementAccessManager extends AccessManager {
 			_depth = depth;
 		}
 
-	}
-
-	private TLModule getSecurityModule(MEConfig meConfig, Log log) {
-		String structureName = meConfig.getRoleRoot();
-		if (StringServices.isEmpty(structureName)) {
-			return _boundHelper.securityModule();
-		}
-		return TLModelUtil.findModule(structureName);
 	}
 
 	/**
@@ -1279,13 +1198,6 @@ public class ElementAccessManager extends AccessManager {
 			MetaElementUtil.preloadAttribute(context, objects, reference);
 		}
 	}
-
-    /**
-     * Get all meta elements to be presented in the classification administration
-     */
-    public Collection<TLClass> getSupportedMetaElements() {
-		return _securityModuleByClass.keySet();
-    }
 
     @Override
 	public Set<? extends BoundRole> getRoles(Person aPerson, BoundObject context) {

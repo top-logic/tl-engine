@@ -106,6 +106,11 @@
 						type="tl.core:String"
 					>
 						<annotations>
+							<input-control>
+								<impl class="com.top_logic.layout.view.form.TextInputControlProvider"
+									mark-invisible="true"
+								/>
+							</input-control>
 							<storage-algorithm>
 								<query>
 									<expr><![CDATA[
@@ -153,7 +158,15 @@
 					/>
 					<property name="title"
 						type="tl.core:String"
-					/>
+					>
+						<annotations>
+							<input-control>
+								<impl class="com.top_logic.layout.view.form.TextInputControlProvider"
+									mark-invisible="true"
+								/>
+							</input-control>
+						</annotations>
+					</property>
 					<property name="createdAt"
 						mandatory="true"
 						type="tl.core:DateTime"
@@ -397,6 +410,11 @@
 						type="tl.core:String"
 					>
 						<annotations>
+							<input-control>
+								<impl class="com.top_logic.layout.view.form.TextInputControlProvider"
+									mark-invisible="true"
+								/>
+							</input-control>
 							<storage-algorithm>
 								<query>
 									<expr><![CDATA[
@@ -465,7 +483,15 @@
 					<property name="agentName"
 						mandatory="true"
 						type="tl.core:String"
-					/>
+					>
+						<annotations>
+							<input-control>
+								<impl class="com.top_logic.layout.view.form.TextInputControlProvider"
+									mark-invisible="true"
+								/>
+							</input-control>
+						</annotations>
+					</property>
 					<property name="model"
 						type="tl.core:String"
 					/>
@@ -481,7 +507,15 @@
 					/>
 					<property name="errorMessage"
 						type="tl.core:Text"
-					/>
+					>
+						<annotations>
+							<input-control>
+								<impl class="com.top_logic.layout.view.form.TextInputControlProvider"
+									mark-invisible="true"
+								/>
+							</input-control>
+						</annotations>
+					</property>
 					<!--
 						What this run told the model about the situation it happened in: the
 						instructions by subject type and the filled <environment> block, written as
@@ -495,7 +529,15 @@
 					-->
 					<property name="environment"
 						type="tl.core:Text"
-					/>
+					>
+						<annotations>
+							<input-control>
+								<impl class="com.top_logic.layout.view.form.TextInputControlProvider"
+									mark-invisible="true"
+								/>
+							</input-control>
+						</annotations>
+					</property>
 					<property name="inputTokens"
 						type="tl.core:Long"
 					/>
@@ -589,6 +631,8 @@
 												.sort(comparator(r -> $r.get(`tl.ai.execution:Turn#turnNumber`)));
 											maxChars = 500000;
 											time = dateFormat("HH:mm:ss");
+											// Text of a user, a model or a tool: its invisible characters are named by their code.
+											visible = text -> textNameInvisibleCharacters($text);
 											stamp = ms -> ifElse(isEmpty($ms), "", $time.format($ms.toDate()));
 
 											// The discriminator of a part is a JSON token; the panel names the kind.
@@ -611,7 +655,7 @@
 											// One expression per class attribute rather than literal text plus an embedding: the macro
 											// writer separates the parts of an attribute value with a space, which would break the
 											// modifier class in two.
-											stateClass = v -> 'aiTrState aiTrState-' + ifElse(isEmpty($v), 'UNKNOWN', $v);
+											stateClass = v -> 'aiTrState aiTrState-' + ifElse(isEmpty($v), 'UNKNOWN', $visible($v));
 
 											// Everything a part can carry except the nested parts of a delegation.
 											// Shared by the top-level renderer and the renderer for a sub-agent's
@@ -635,113 +679,113 @@
 														<span class="aiTrTime">{$stamp($p['timestamp'])}</span>
 													</div>
 													{ isEmpty($text) ? "" : {{{
-														<div class="aiTrText">{$text['text']}</div>
+														<div class="aiTrText">{$visible($text['text'])}</div>
 													}}} }
 													{ isEmpty($file) ? "" : {{{
 														<div class="aiTrLine">
-															<b>{$file['name']}</b>
-															{$file['mediaType']}
+															<b>{$visible($file['name'])}</b>
+															{$visible($file['mediaType'])}
 															<span class="aiTrTime">{#('{0} bytes'@en, '{0} Byte'@de).fill($file['size'])}</span>
-															<code class="aiTrName">{$file['fileId']}</code>
+															<code class="aiTrName">{$visible($file['fileId'])}</code>
 														</div>
 													}}} }
 													{ isEmpty($thinking) ? "" : {{{
-														<div class="aiTrThinking">{$thinking['text']}</div>
+														<div class="aiTrThinking">{$visible($thinking['text'])}</div>
 													}}} }
 													{ isEmpty($system) ? "" : {{{
-														<div class="aiTrLine"><b>{$system['eventType']}</b> {$system['details']}</div>
+														<div class="aiTrLine"><b>{$visible($system['eventType'])}</b> {$visible($system['details'])}</div>
 													}}} }
 													{ isEmpty($call) ? "" : {{{
 														<div class="aiTrLine">
-															<code class="aiTrName">{$call['toolName']}</code>
-															<span class="{$stateClass($call['status'])}">{$call['status']}</span>
+															<code class="aiTrName">{$visible($call['toolName'])}</code>
+															<span class="{$stateClass($call['status'])}">{$visible($call['status'])}</span>
 															<span class="aiTrTime">{$call['durationMs']} ms</span>
 														</div>
 														{ isEmpty($call['argsJson']) ? "" : {{{
-															<pre class="aiTrCode">{$call['argsJson']}</pre>
+															<pre class="aiTrCode">{$visible($call['argsJson'])}</pre>
 														}}} }
 														{ isEmpty($call['result']) ? "" : {{{
-															<pre class="aiTrCode">{$call['result']}</pre>
+															<pre class="aiTrCode">{$visible($call['result'])}</pre>
 														}}} }
 														{ isEmpty($call['resultRef']) ? "" : {{{
-															<div class="aiTrLine">{$call['resultRef']}</div>
+															<div class="aiTrLine">{$visible($call['resultRef'])}</div>
 														}}} }
 														{ isEmpty($call['errorMessage']) ? "" : {{{
-															<div class="aiTrAlert">{$call['errorMessage']}</div>
+															<div class="aiTrAlert">{$visible($call['errorMessage'])}</div>
 														}}} }
 														{ isEmpty($call['denyReason']) ? "" : {{{
-															<div class="aiTrWarn">{$call['denyReason']}</div>
+															<div class="aiTrWarn">{$visible($call['denyReason'])}</div>
 														}}} }
 													}}} }
 													{ isEmpty($approval) ? "" : {{{
 														<div class="aiTrLine">
-															<code class="aiTrName">{$approval['toolName']}</code>
-															<span class="{$stateClass($approval['decision'])}">{$approval['decision']}</span>
+															<code class="aiTrName">{$visible($approval['toolName'])}</code>
+															<span class="{$stateClass($approval['decision'])}">{$visible($approval['decision'])}</span>
 														</div>
 														{ isEmpty($approval['displayReason']) ? "" : {{{
-															<div class="aiTrText">{$approval['displayReason']}</div>
+															<div class="aiTrText">{$visible($approval['displayReason'])}</div>
 														}}} }
 														{ isEmpty($approval['argsJson']) ? "" : {{{
-															<pre class="aiTrCode">{$approval['argsJson']}</pre>
+															<pre class="aiTrCode">{$visible($approval['argsJson'])}</pre>
 														}}} }
 														{ isEmpty($approval['userComment']) ? "" : {{{
-															<div class="aiTrAnswer">{$approval['userComment']}</div>
+															<div class="aiTrAnswer">{$visible($approval['userComment'])}</div>
 														}}} }
 													}}} }
 													{ isEmpty($ask) ? "" : {{{
 														<div class="aiTrLine">
-															<b>{$ask['header']}</b>
-															<span class="aiTrState">{$ask['interactionType']}</span>
+															<b>{$visible($ask['header'])}</b>
+															<span class="aiTrState">{$visible($ask['interactionType'])}</span>
 														</div>
-														<div class="aiTrText">{$ask['question']}</div>
+														<div class="aiTrText">{$visible($ask['question'])}</div>
 														{ isEmpty($ask['options']) ? "" : {{{
-															<div class="aiTrLine">{foreach($ask['options'], o -> {{{ <span class="aiTrOption">{$o}</span> }}})}</div>
+															<div class="aiTrLine">{foreach($ask['options'], o -> {{{ <span class="aiTrOption">{$visible($o)}</span> }}})}</div>
 														}}} }
 														{ isEmpty($ask['userResponse']) ? "" : {{{
-															<div class="aiTrAnswer">{$ask['userResponse']}</div>
+															<div class="aiTrAnswer">{$visible($ask['userResponse'])}</div>
 														}}} }
 													}}} }
 													{ isEmpty($transaction) ? "" : {{{
 														<div class="aiTrLine">
 															<span class="{$stateClass($transaction['type'])}">{$transaction['type']}</span>
 															<span class="aiTrTime">r{$transaction['revisionNumber']}</span>
-															{$transaction['reason']}
+															{$visible($transaction['reason'])}
 														</div>
 													}}} }
 													{ isEmpty($compaction) ? "" : {{{
 														<div class="aiTrLine">
 															{$compaction['tokensBefore']} → {$compaction['tokensAfter']} Token
-															<span class="aiTrState">{$compaction['trigger']}</span>
+															<span class="aiTrState">{$visible($compaction['trigger'])}</span>
 														</div>
 													}}} }
 													{ isEmpty($error) ? "" : {{{
-														<div class="aiTrAlert"><b>{$error['kind']}</b> {$error['errorMessage']}</div>
+														<div class="aiTrAlert"><b>{$visible($error['kind'])}</b> {$visible($error['errorMessage'])}</div>
 													}}} }
 													{ isEmpty($subagent) ? "" : {{{
 														<div class="aiTrLine">
-															<code class="aiTrName">{$subagent['agentName']}</code>
-															<span class="{$stateClass($subagent['status'])}">{$subagent['status']}</span>
-															<span class="aiTrTime">{$subagent['subagentId']}</span>
+															<code class="aiTrName">{$visible($subagent['agentName'])}</code>
+															<span class="{$stateClass($subagent['status'])}">{$visible($subagent['status'])}</span>
+															<span class="aiTrTime">{$visible($subagent['subagentId'])}</span>
 														</div>
 														{ isEmpty($subagent['task']) ? "" : {{{
-															<div class="aiTrText">{$subagent['task']}</div>
+															<div class="aiTrText">{$visible($subagent['task'])}</div>
 														}}} }
 														{ isEmpty($subagent['summary']) ? "" : {{{
-															<div class="aiTrAnswer">{$subagent['summary']}</div>
+															<div class="aiTrAnswer">{$visible($subagent['summary'])}</div>
 														}}} }
 													}}} }
 													{ isEmpty($delegation) ? "" : {{{
 														<div class="aiTrLine">
-															<code class="aiTrName">{$delegation['fromAgent']}</code>
+															<code class="aiTrName">{$visible($delegation['fromAgent'])}</code>
 															→
-															<code class="aiTrName">{$delegation['toAgent']}</code>
-															<span class="{$stateClass($delegation['stopReason'])}">{$delegation['stopReason']}</span>
+															<code class="aiTrName">{$visible($delegation['toAgent'])}</code>
+															<span class="{$stateClass($delegation['stopReason'])}">{$visible($delegation['stopReason'])}</span>
 														</div>
 														{ isEmpty($delegation['inputSummary']) ? "" : {{{
-															<div class="aiTrText">{$delegation['inputSummary']}</div>
+															<div class="aiTrText">{$visible($delegation['inputSummary'])}</div>
 														}}} }
 														{ isEmpty($delegation['resultSummary']) ? "" : {{{
-															<div class="aiTrAnswer">{$delegation['resultSummary']}</div>
+															<div class="aiTrAnswer">{$visible($delegation['resultSummary'])}</div>
 														}}} }
 													}}} }
 												}}};
@@ -787,7 +831,7 @@
 														<summary>
 															<span class="aiTrTurnNo">{#('Turn {0}'@en, 'Turn {0}'@de).fill($r.get(`tl.ai.execution:Turn#turnNumber`))}</span>
 															<span class="aiTrTime">{ifElse(isEmpty($started), "", $time.format($started))}</span>
-															<span class="aiTrTime">{$r.get(`tl.ai.execution:Turn#model`)}</span>
+															<span class="aiTrTime">{$visible($r.get(`tl.ai.execution:Turn#model`))}</span>
 															{ isEmpty($input) && isEmpty($output) ? "" : {{{
 																<span class="aiTrTime">{ifElse(isEmpty($input), 0, $input) + ifElse(isEmpty($output), 0, $output)} Token</span>
 															}}} }
@@ -797,7 +841,7 @@
 																<div class="aiTrHead">
 																	<span class="aiTrKind">{#('Turn context'@en, 'Turn-Kontext'@de)}</span>
 																</div>
-																<pre class="aiTrCode">{$context}</pre>
+																<pre class="aiTrCode">{$visible($context)}</pre>
 															</div>
 														}}} }
 														{ isEmpty($raw) || !isEmpty($t) ? "" : {{{
@@ -827,7 +871,15 @@
 					</property>
 					<property name="response"
 						type="tl.core:Text"
-					/>
+					>
+						<annotations>
+							<input-control>
+								<impl class="com.top_logic.layout.view.form.TextInputControlProvider"
+									mark-invisible="true"
+								/>
+							</input-control>
+						</annotations>
+					</property>
 					<property name="cancelRequested"
 						type="tl.core:Boolean"
 					/>
@@ -933,6 +985,11 @@
 						type="tl.core:String"
 					>
 						<annotations>
+							<input-control>
+								<impl class="com.top_logic.layout.view.form.TextInputControlProvider"
+									mark-invisible="true"
+								/>
+							</input-control>
 							<storage-algorithm>
 								<query>
 									<expr><![CDATA[
@@ -971,19 +1028,51 @@
 					/>
 					<property name="header"
 						type="tl.core:String"
-					/>
+					>
+						<annotations>
+							<input-control>
+								<impl class="com.top_logic.layout.view.form.TextInputControlProvider"
+									mark-invisible="true"
+								/>
+							</input-control>
+						</annotations>
+					</property>
 					<property name="prompt"
 						type="tl.core:Text"
-					/>
+					>
+						<annotations>
+							<input-control>
+								<impl class="com.top_logic.layout.view.form.TextInputControlProvider"
+									mark-invisible="true"
+								/>
+							</input-control>
+						</annotations>
+					</property>
 					<property name="payload"
 						type="tl.core:Text"
-					/>
+					>
+						<annotations>
+							<input-control>
+								<impl class="com.top_logic.layout.view.form.TextInputControlProvider"
+									mark-invisible="true"
+								/>
+							</input-control>
+						</annotations>
+					</property>
 					<reference name="responder"
 						type="tl.accounts:Person"
 					/>
 					<property name="resolution"
 						type="tl.core:Text"
-					/>
+					>
+						<annotations>
+							<input-control>
+								<impl class="com.top_logic.layout.view.form.TextInputControlProvider"
+									mark-invisible="true"
+								/>
+							</input-control>
+						</annotations>
+					</property>
 					<property name="createdAt"
 						mandatory="true"
 						type="tl.core:DateTime"
@@ -1051,6 +1140,11 @@
 						type="tl.core:String"
 					>
 						<annotations>
+							<input-control>
+								<impl class="com.top_logic.layout.view.form.TextInputControlProvider"
+									mark-invisible="true"
+								/>
+							</input-control>
 							<storage-algorithm>
 								<query>
 									<expr><![CDATA[
@@ -1106,11 +1200,27 @@
 					<!-- The text the user wrote in this turn. -->
 					<property name="question"
 						type="tl.core:Text"
-					/>
+					>
+						<annotations>
+							<input-control>
+								<impl class="com.top_logic.layout.view.form.TextInputControlProvider"
+									mark-invisible="true"
+								/>
+							</input-control>
+						</annotations>
+					</property>
 					<!-- The text the agent answered in this turn. -->
 					<property name="answer"
 						type="tl.core:Text"
-					/>
+					>
+						<annotations>
+							<input-control>
+								<impl class="com.top_logic.layout.view.form.TextInputControlProvider"
+									mark-invisible="true"
+								/>
+							</input-control>
+						</annotations>
+					</property>
 					<!-- What the user thought of the answer; empty when the user did not rate it. -->
 					<reference name="rating"
 						type="tl.ai.execution:TurnRating"
@@ -1118,7 +1228,15 @@
 					<!-- What the user wrote with the rating. -->
 					<property name="ratingNote"
 						type="tl.core:Text"
-					/>
+					>
+						<annotations>
+							<input-control>
+								<impl class="com.top_logic.layout.view.form.TextInputControlProvider"
+									mark-invisible="true"
+								/>
+							</input-control>
+						</annotations>
+					</property>
 					<property name="ratedAt"
 						type="tl.core:DateTime"
 					/>

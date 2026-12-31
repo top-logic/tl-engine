@@ -1,20 +1,40 @@
-/* File — Spec 2026-10-19 Welle 5b §6. Die Dateizeile von TLDownload und TLBinaryField: der Name mit Ellipse und
-   Höchstbreite, die Knöpfe daneben (Part Button). Leer ist ein Zustand: der Hinweis steht in text-secondary, nicht
-   kursiv und nicht in der Deaktiviert-Farbe — er ist lesbarer Text. */
+/* File — Spec 2026-10-19 Welle 5b §6. Die Dateizeile von TLDownload und TLBinaryField: der Name mit Ellipse in der
+   Mitte, die Knöpfe daneben (Part Button). Die Zeile ist so breit wie ihr Inhalt, höchstens so breit wie ihr Feld: dann
+   gibt allein der Stamm des Namens nach. Die Endung schrumpft nicht: sie sagt, was für eine Datei es ist. Leer ist ein
+   Zustand: der Hinweis steht in text-secondary, nicht kursiv und nicht in der Deaktiviert-Farbe — er ist lesbarer Text. */
 
 .tl-file {
   display: inline-flex;
   align-items: center;
   gap: var(--tl-space-control-gap);
   min-block-size: var(--tl-size-control);
+  /* Auch in einer Flex-Reihe (Drop-Zone, Tabellenzelle) schmaler als der Name. */
+  min-inline-size: 0;
+  max-inline-size: 100%;
 }
 .tl-file[hidden] { display: none; }
 
 .tl-file__name {
+  display: flex;
+  min-inline-size: 0;
+}
+/* Die Endung steht auch auf einer Seite von rechts nach links rechts vom Stamm („Bericht.pdf“), mit ihrem Punkt vorn. Der
+   Stamm liest sich in der Richtung seiner Schrift: ein hebräischer oder arabischer beginnt neben der Endung, und die
+   Ellipse steht an seinem Ende, links. Der Leer-Hinweis ist Text der Seite und behält deren Richtung. */
+.tl-file:not([data-tl-state~="empty"]) > .tl-file__name {
+  direction: ltr;
+}
+.tl-file:not([data-tl-state~="empty"]) > .tl-file__name > .tl-file__stem {
+  unicode-bidi: plaintext;
+}
+.tl-file__stem {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  max-inline-size: var(--tl-size-13);
+}
+.tl-file__extension {
+  flex: none;
+  white-space: nowrap;
 }
 
 .tl-file[data-tl-state~="empty"] {

@@ -53,8 +53,6 @@ import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.KnowledgeBaseException;
 import com.top_logic.knowledge.service.Revision;
 import com.top_logic.knowledge.wrap.AbstractWrapper;
-import com.top_logic.layout.security.AccessChecker;
-import com.top_logic.layout.security.LiberalAccessChecker;
 import com.top_logic.model.DerivedTLTypePart;
 import com.top_logic.model.ModelKind;
 import com.top_logic.model.StorageDetail;
@@ -2632,36 +2630,6 @@ public class TLModelUtil {
 			MultiMaps.add(result, tableName, specialization);
 		}
 		return result;
-	}
-
-	/**
-	 * Whether the given {@link TLTypePart} may have security, i.e. whether there are separate
-	 * access rights for values of that part.
-	 * 
-	 * @param part
-	 *        The part to check.
-	 * 
-	 * @see TLModelUtil#getAccessAware(TLTypePart)
-	 */
-	public static boolean isAccessAware(TLTypePart part) {
-		return getAccessAware(part) != LiberalAccessChecker.INSTANCE;
-	}
-
-	/**
-	 * Returns an {@link AccessChecker} for the given {@link TLTypePart}.
-	 * 
-	 * @param part
-	 *        The part to get {@link AccessChecker} for.
-	 * @return An {@link AccessChecker} for the given part, or {@link LiberalAccessChecker} if no
-	 *         special access is needed.
-	 * 
-	 * @see TLModelUtil#isAccessAware(TLTypePart)
-	 */
-	public static AccessChecker getAccessAware(TLTypePart part) {
-		if (!(part instanceof TLStructuredTypePart)) {
-			return LiberalAccessChecker.INSTANCE;
-		}
-		return ((TLStructuredTypePart) part).getAccessChecker();
 	}
 
 	/**

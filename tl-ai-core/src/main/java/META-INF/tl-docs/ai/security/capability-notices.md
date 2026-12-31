@@ -16,6 +16,8 @@ Filtering the tool schemas leaves the model unable to tell "you are not permitte
 
   **A partly reachable delegate stays, and is marked as limited.** It can do part of the job, so it is offered, and the catalog line under it names the capabilities it *cannot* use, in the register of the capability notice below (`Limited for this user - it cannot use: ...`, each capability with its group description); `list_agents` says the same in its `cannotUse` field. Offering it silently would make the parent discover the limit by sending work that comes back refused; dropping it would remove a capability the user actually holds. A delegate the principal can use in full is not annotated.
 
+A skill can also be left out by its own [condition](doc:ai/tools-and-skills#a-skill-under-a-condition) (`Unusable.Cause.CONDITION_NOT_MET`). That is no matter of rights: `loadSkill` and `listTools` give the reason of the condition and say that it is not a permission problem, and the notice names no capability for it.
+
 ## A spawn or delegation that could only fail is refused
 
 `spawn_subagent` names its target at call time, so there is no list to leave it out of: `SubagentSpawner.detachedSpawnRefusal` applies the same predicate to the name the model asked for, and the answer is an ordinary tool error rather than an exception, because what the user has to hear is which capability to ask for. `list_agents`, which feeds the spawn decision, filters the same way, so the two surfaces agree.

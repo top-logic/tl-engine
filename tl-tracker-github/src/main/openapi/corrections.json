@@ -1,0 +1,67 @@
+[
+  {
+    "pointer": "/paths/~1repos~1{owner}~1{repo}~1issues/post/requestBody/content/application~1json/schema/properties/issue_field_values",
+    "reason": "Not used. The generated client would send an unset list as an empty one, which clears the assignees or the fields of the issue."
+  },
+  {
+    "pointer": "/paths/~1repos~1{owner}~1{repo}~1issues/post/requestBody/content/application~1json/schema/properties/assignees",
+    "reason": "Not used. The generated client would send an unset list as an empty one, which clears the assignees or the fields of the issue."
+  },
+  {
+    "pointer": "/paths/~1repos~1{owner}~1{repo}~1issues/post/requestBody/content/application~1json/schema/properties/milestone",
+    "reason": "Not used. Values of several types, which the generated client cannot read or write."
+  },
+  {
+    "pointer": "/paths/~1repos~1{owner}~1{repo}~1issues/post/requestBody/content/application~1json/schema/properties/title",
+    "value": {
+      "type": "string",
+      "description": "The title of the issue."
+    },
+    "reason": "Values of several types, which the generated client cannot read or write; the client uses this one only."
+  },
+  {
+    "pointer": "/paths/~1repos~1{owner}~1{repo}~1issues/post/requestBody/content/application~1json/schema/properties/labels/items",
+    "value": {
+      "type": "string"
+    },
+    "reason": "Values of several types, which the generated client cannot read or write; the client uses this one only."
+  },
+  {
+    "pointer": "/paths/~1repos~1{owner}~1{repo}~1issues~1{issue_number}/patch/requestBody/content/application~1json/schema/properties/issue_field_values",
+    "reason": "Not used. The generated client would send an unset list as an empty one, which clears the assignees or the fields of the issue."
+  },
+  {
+    "pointer": "/paths/~1repos~1{owner}~1{repo}~1issues~1{issue_number}/patch/requestBody/content/application~1json/schema/properties/assignees",
+    "reason": "Not used. The generated client would send an unset list as an empty one, which clears the assignees or the fields of the issue."
+  },
+  {
+    "pointer": "/paths/~1repos~1{owner}~1{repo}~1issues~1{issue_number}/patch/requestBody/content/application~1json/schema/properties/milestone",
+    "reason": "Not used. Values of several types, which the generated client cannot read or write."
+  },
+  {
+    "pointer": "/paths/~1repos~1{owner}~1{repo}~1issues~1{issue_number}/patch/requestBody/content/application~1json/schema/properties/title",
+    "value": {
+      "type": "string",
+      "description": "The title of the issue."
+    },
+    "reason": "Values of several types, which the generated client cannot read or write; the client uses this one only."
+  },
+  {
+    "pointer": "/paths/~1repos~1{owner}~1{repo}~1issues~1{issue_number}/patch/requestBody/content/application~1json/schema/properties/labels/items",
+    "value": {
+      "type": "string"
+    },
+    "reason": "Values of several types, which the generated client cannot read or write; the client uses this one only."
+  },
+  {
+    "pointer": "/paths/~1repos~1{owner}~1{repo}~1issues~1{issue_number}/patch/responses/200/content/application~1json/schema",
+    "value": {
+      "$ref": "#/components/schemas/issue"
+    },
+    "reason": "The suggestions besides the issue are not used; their values are of several types, which the generated client cannot read."
+  },
+  {
+    "pointer": "/components/schemas/validation-error/properties/errors/items/properties/value",
+    "reason": "Not used. Values of several types, which the generated client cannot read or write."
+  }
+]

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<application>
+	<services>
+		<config service-class="com.top_logic.tracker.TrackerService">
+			<instance class="com.top_logic.tracker.TrackerService">
+				<provider-types>
+					<provider-type class="com.top_logic.tracker.gitea.GiteaProviderType"
+						name="gitea"
+					/>
+				</provider-types>
+			</instance>
+		</config>
+	</services>
+</application>

@@ -188,8 +188,8 @@ public class ChatScriptFunctions extends TLScriptFunctions {
 	 *
 	 * <p>
 	 * Refused if the message cannot be sent - the agent policy refuses it, the installation has no
-	 * room for a run -, if the message is empty, and if a run of an agent executes the call, for
-	 * example in the script of a tool. Nothing is kept then.
+	 * room for a run -, if the message is empty, and if a run of an agent that nobody watches
+	 * executes the call, for example the script of a tool in a scheduled task. Nothing is kept then.
 	 * </p>
 	 *
 	 * @param subject

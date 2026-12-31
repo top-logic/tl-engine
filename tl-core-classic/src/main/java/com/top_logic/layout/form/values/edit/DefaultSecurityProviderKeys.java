@@ -9,10 +9,10 @@ import java.util.Arrays;
 import java.util.List;
 
 import com.top_logic.basic.func.Function0;
-import com.top_logic.layout.security.SecurityProvider;
+import com.top_logic.tool.boundsec.SecurityObjectProvider;
 
 /**
- * Provides a selection of default {@link SecurityProvider}s for editing.
+ * Provides a selection of default {@link SecurityObjectProvider}s for editing.
  * 
  * @author <a href="mailto:sfo@top-logic.com">sfo</a>
  */

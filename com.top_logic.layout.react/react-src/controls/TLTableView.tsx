@@ -1,5 +1,5 @@
 import { BACKGROUND_COMMAND, BACKGROUND_REPORT, React, isCommandKeyHeld, useTLState, useTLCommand, registerPendingFlush, unregisterPendingFlush, TLChild, useI18N, KeyboardScopeProvider, useKeyboardBinding, writeDragPayload, runningDrag, onDragEnd, afterDragImage, readDragPayload, dragKindAccepted, dragModes, DROP_MODE_ORDERED, flatZoneSplit, treeZoneSplit, dropItemAt, dropZoneAt, startPointerDrag, useFill, useFlowRegion, rootClassName, stateAttr, tokenPx, useTokenPx, useListReorder, reorderState, usePendingValue, usePopover, ThemeIcon, tooltipProps, TOOLTIP_WHEN_CLIPPED, createPortal, isEditorTarget, useFocusAfterRemove, usePart, StateBadge, ICON_SORT_ASC, ICON_SORT_DESC, ICON_FILTER, ICON_GROUP, ICON_SAVE, ICON_CONFIRM, ICON_CANCEL, ICON_TRANSFER, useDisplayClass, separatorMove, separatorStep, movedSize, isInteractiveTarget, isLinkTarget, isOperableTarget, FieldLabelContext, useTableViewPreferences, isCompositionKey, scrollingAncestor, useFocusEntry, useChoiceReplacesSelector, answeredEventsDelivered, nextFocusable } from 'tl-react-bridge';
-import { ButtonDefaults, isContextMenuKey, keyboardEntryProps, useMenuTarget, REPORTS_CONTEXT_MENU, MENU_TARGET_STATE } from 'tl-react-bridge';
+import { ButtonDefaults, TLControlContext, isContextMenuKey, keyboardEntryProps, useMenuTarget, REPORTS_CONTEXT_MENU, MENU_TARGET_STATE } from 'tl-react-bridge';
 import { FOCUSABLE_SELECTOR, editableInRow, focusTargetInRow, tabStopsInRow } from './tableRowFocus';
 import type { FileDropPlace, TLCellProps, TLDropZone, TLRunningDrag } from 'tl-react-bridge';
 import { DropHint, DROP_MARKER_STATE, NO_DRAG_IMAGE, useFileDrop } from 'tl-react-bridge';
@@ -2400,6 +2400,8 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
     }
   }, [serverSearch]);
 
+  const searchControl = React.useContext(TLControlContext);
+
   const sendSearch = React.useCallback((term: string): Promise<void> => {
     if (searchTimeoutRef.current !== null) {
       clearTimeout(searchTimeoutRef.current);
@@ -2407,8 +2409,10 @@ const TLTableView: React.FC<TLCellProps> = ({ controlId }) => {
     }
     unregisterPendingFlush(stableFlushSearchRef.current);
     searchPendingRef.current = null;
+    // Noted in the state like the value of a field, so that a term the server refuses is replaced by the one it holds.
+    searchControl?.store.applyPatch({ search: term });
     return sendCommand('search', { term }).then(() => undefined);
-  }, [sendCommand]);
+  }, [sendCommand, searchControl]);
 
   // Sends the waiting term, if any: on leaving the field, before another command, and on unmount.
   flushSearchRef.current = () => {

@@ -1,0 +1,17 @@
+# The operations of the REST API 2 of Jira the client for Jira Data Center is generated for,
+# one operationId per line. See the article issue-trackers of tl-tracker, section "Updating the
+# generated clients".
+addAttachment
+addComment
+createIssue
+doTransition
+editIssue
+getAllProjects
+getAttachmentMeta
+getComments
+getCurrentUser
+getIssue
+getProject
+getServerInfo
+getTransitions
+searchForIssuesUsingJqlPost

@@ -28,7 +28,6 @@ import com.top_logic.dob.identifier.ObjectKey;
 import com.top_logic.element.changelog.ChangedValueOwners;
 import com.top_logic.element.meta.MetaElementFactory;
 import com.top_logic.element.meta.PersistentClass;
-import com.top_logic.element.meta.kbbased.KBBasedMetaAttribute;
 import com.top_logic.element.meta.kbbased.PersistentAssociation;
 import com.top_logic.element.model.PersistentTLModel;
 import com.top_logic.element.model.cache.ChangeHandledAttributes;
@@ -49,7 +48,6 @@ import com.top_logic.knowledge.service.event.PendingChanges;
 import com.top_logic.knowledge.wrap.list.FastList;
 import com.top_logic.model.TLAssociation;
 import com.top_logic.model.TLClass;
-import com.top_logic.model.TLClassPart;
 import com.top_logic.model.TLEnumeration;
 import com.top_logic.model.TLModel;
 import com.top_logic.model.TLModule;
@@ -503,12 +501,6 @@ public class ElementModelService extends ModelService {
 		fillCaches(kb, koMapping, classes, PersistentClass.getAssociationQueries());
 		fillCaches(kb, koMapping, associations, PersistentAssociation.getAssociationQueries());
 		fillCaches(kb, koMapping, enumerations, FastList.getAssociationQueries());
-
-		ArrayList<TLClassPart> classParts = new ArrayList<>();
-		for (TLClass tlClass : classes) {
-			classParts.addAll(tlClass.getLocalClassParts());
-		}
-		fillCaches(kb, koMapping, classParts, KBBasedMetaAttribute.getAssociationQueries());
 	}
 
 	private void fillCaches(KnowledgeBase kb, Mapping<TLObject, KnowledgeObject> koMapping,

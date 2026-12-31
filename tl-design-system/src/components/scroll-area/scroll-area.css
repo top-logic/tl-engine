@@ -1,0 +1,37 @@
+/* Rollbereich — der Inhalt geht über die Kante hinaus weiter, und das ist zu sehen, auch wo der Browser seinen
+   Rollbalken verbirgt. Der Inhalt blendet zur Kante hin aus. Eine Maske statt einer Ebene darüber: sie passt auf jeden
+   Grund, auch auf einen Kasten im Inhalt, und fängt keinen Zeiger. Am Ende des Inhalts gibt es keine Maske, die letzte
+   Zeile steht frei. CanvasText steht in der Maske für „deckend“: Die Farbe zählt dort nicht, und anders als eine Fläche
+   eines Themes ist sie nie durchscheinend. */
+
+/* Was beim Fokussieren oder über einen Sprung ins Bild rollt, hält Abstand zur ausgeblendeten Kante. */
+.tl-scroll-area {
+  scroll-padding-block: var(--tl-space-xl);
+}
+
+@media (forced-colors: none) {
+  .tl-scroll-area[data-tl-state~="more-below"] {
+    mask-image: linear-gradient(to top, transparent, CanvasText min(var(--tl-space-xl), calc(100% / 3)));
+  }
+  .tl-scroll-area[data-tl-state~="more-above"] {
+    mask-image: linear-gradient(to bottom, transparent, CanvasText min(var(--tl-space-xl), calc(100% / 3)));
+  }
+  .tl-scroll-area[data-tl-state~="more-above"][data-tl-state~="more-below"] {
+    mask-image: linear-gradient(to bottom, transparent, CanvasText min(var(--tl-space-xl), calc(100% / 3)),
+      CanvasText calc(100% - min(var(--tl-space-xl), calc(100% / 3))), transparent);
+  }
+}
+
+/* Mit erzwungenen Farben bleibt der Text voll lesbar: eine Linie an der Kante statt des Ausblendens. Ihr Platz ist immer
+   da, damit der Zustand den Inhalt nicht verschiebt. */
+@media (forced-colors: active) {
+  .tl-scroll-area {
+    border-block: var(--tl-border-width-md) solid Canvas;
+  }
+  .tl-scroll-area[data-tl-state~="more-above"] {
+    border-block-start-color: CanvasText;
+  }
+  .tl-scroll-area[data-tl-state~="more-below"] {
+    border-block-end-color: CanvasText;
+  }
+}

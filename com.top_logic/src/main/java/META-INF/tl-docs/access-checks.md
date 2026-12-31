@@ -74,7 +74,7 @@ Special cases (`isAllowedCreate(person, type, context)`):
 
 Where the creation checks are applied: the TL-Script function `new(type, context)` checks
 condition 1 for a persistent object (not for `transient=true`), a persistent `copy()` checks
-`Create` on the copied type, and instantiating a process (`CreateProcessInstance` of the BPE)
+`Create` on the copied type, and instantiating a process (`createProcessInstance` of the BPE)
 checks `Create` on the security root. The view layer checks both conditions for its create
 commands, see the section "Creating objects" of the article `view-layer/access-control` of the
 module `com.top_logic.layout.view`.
@@ -94,10 +94,8 @@ denied `set` or `delete`:
 | `filterSecurity($value)` | removes from the value every object the user may not discover: a single such object becomes `null`, collection elements are dropped, primitive values stay |
 
 A `null` object answers `false`. The functions are never evaluated at compile time, since their
-result depends on the user. A further `canXxx` function for another operation needs no code: a
-`<method>` registration of `CanAccess$Builder` (object level) or `CanAccessAttribute$Builder`
-(attribute level) with another `command-group`, like the registrations of `canRead` in
-`modelSearchConf.config.xml` of `com.top_logic.model.search`.
+result depends on the user. An operation without a function of its own is checked with `canExecute`
+and the id of its command group.
 
 `filterSecurity` is a safety net for values assembled from unsecured sources within a script: the
 object sources of a secured script already deliver only discoverable objects, and the final result

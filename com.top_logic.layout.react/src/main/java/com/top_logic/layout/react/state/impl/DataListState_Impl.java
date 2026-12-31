@@ -13,6 +13,8 @@ public class DataListState_Impl extends com.top_logic.layout.react.state.impl.Co
 
 		private com.top_logic.layout.react.state.DataListState.Emphasis _emphasis = com.top_logic.layout.react.state.DataListState.Emphasis.PRIMARY;
 
+		private boolean _markInvisible = false;
+
 		/**
 		 * Creates a {@link Line_Impl} instance.
 		 *
@@ -56,6 +58,22 @@ public class DataListState_Impl extends com.top_logic.layout.react.state.impl.Co
 		}
 
 		@Override
+		public final boolean isMarkInvisible() {
+			return _markInvisible;
+		}
+
+		@Override
+		public com.top_logic.layout.react.state.DataListState.Line setMarkInvisible(boolean value) {
+			internalSetMarkInvisible(value);
+			return this;
+		}
+
+		/** Internal setter for {@link #isMarkInvisible()} without chain call utility. */
+		protected final void internalSetMarkInvisible(boolean value) {
+			_markInvisible = value;
+		}
+
+		@Override
 		public final void writeTo(de.haumacher.msgbuf.json.JsonWriter out) throws java.io.IOException {
 			writeContent(out);
 		}
@@ -67,6 +85,8 @@ public class DataListState_Impl extends com.top_logic.layout.react.state.impl.Co
 			out.value(getText());
 			out.name(EMPHASIS__PROP);
 			getEmphasis().writeTo(out);
+			out.name(MARK_INVISIBLE__PROP);
+			out.value(isMarkInvisible());
 		}
 
 		@Override
@@ -74,6 +94,7 @@ public class DataListState_Impl extends com.top_logic.layout.react.state.impl.Co
 			switch (field) {
 				case TEXT__PROP: setText(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 				case EMPHASIS__PROP: setEmphasis(com.top_logic.layout.react.state.DataListState.Emphasis.readEmphasis(in)); break;
+				case MARK_INVISIBLE__PROP: setMarkInvisible(in.nextBoolean()); break;
 				default: super.readField(in, field);
 			}
 		}

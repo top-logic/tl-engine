@@ -20,11 +20,11 @@ import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.wysiwyg.ui.StructuredText;
 import com.top_logic.layout.wysiwyg.ui.i18n.I18NStructuredText;
 import com.top_logic.layout.wysiwyg.ui.tlscript.StructuredTextKind;
-import com.top_logic.model.search.expr.config.operations.TextFunctions;
+import com.top_logic.model.search.expr.config.operations.TranslationFunctions;
 
 /**
  * Test for {@link StructuredTextKind}, the processing of {@link StructuredText} by the TL-Script functions
- * of {@link TextFunctions}.
+ * of {@link TranslationFunctions}.
  */
 @SuppressWarnings("javadoc")
 public class TestStructuredTextKind extends AbstractSearchExpressionTest {

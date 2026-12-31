@@ -73,7 +73,18 @@ No request leaves the application for the catalog on its own: the bundled copy a
 
 The resolved metadata is state of the running service, not part of its configuration: `LLMProviderService#catalog()` answers it as an immutable snapshot, each model with its origin (`ResolvedModel.Origin`: bundled, updated catalog, override), and `catalogStatus()` (TL-Script `aiModelCatalogStatus()`) tells which catalog applies (`CatalogStatus.Source`), when it was downloaded and from where.
 
-`ProviderException.Kind` classifies a failure (`ErrorClassifier`): `RATE_LIMITED`, `BILLING`, `OVERLOADED`, `CONTEXT_WINDOW_EXCEEDED`, `AUTHENTICATION` (credentials rejected), `NO_CREDENTIALS` (none available, the provider was not called), `INVALID_REQUEST`, `UNKNOWN`; the chat turns the kind into the message the user reads.
+`ProviderException.Kind` classifies a failure (`ErrorClassifier`): `RATE_LIMITED`, `BILLING`, `USAGE_LIMIT` (the usage limit of the account is exhausted), `OVERLOADED`, `CONTEXT_WINDOW_EXCEEDED`, `AUTHENTICATION` (credentials rejected), `NO_CREDENTIALS` (none available, the provider was not called), `INVALID_REQUEST`, `UNKNOWN`; the chat turns the kind into the message the user reads.
+
+`USAGE_LIMIT` is a spend limit or quota over a longer period, not a rate limit: every call fails until the limit is renewed or raised at the provider, so the loop does not ask again, and the message for the user (`ProviderException#errorKey()`) says so, with the time of the renewal if the provider names it (`#limitEnd()`). The adapters recognise it by the code or type of the error, and by the words of the provider only where it sends nothing else:
+
+| Provider | Recognised by |
+|---|---|
+| Anthropic, Claude on Vertex | `error.details.error_code` `enforced_spend_limit_reached`; for a limit the organization set itself the start of the message, *You have reached your specified API usage limits*. The end of the limit is read from the message |
+| *OpenAI* protocols (Responses, Chat Completions, Azure) | `error.code` or `error.type`: `organization_spend_limit_exceeded`, `project_spend_limit_exceeded`, `api_key_spend_limit_exceeded`, `organization_usage_limit_exceeded`, `insufficient_quota` (`credit_balance_exhausted` is `BILLING`) |
+| Mistral | in addition the types `billing_spend_limit_*`, `billing_customer_monthly_spending_limit_reached` and `billing_api_budget_exhausted` |
+| Bedrock | a `ThrottlingException` whose message names the *tokens per day* |
+
+A failed call writes one line to the application log, see [logging](doc:ai/logging#levels).
 
 #### Reasoning options
 
@@ -421,7 +432,7 @@ The loop's own retries ask a rate-limited or overloaded model `maxRetries` times
 
 | Kind | Cause | Effect | Lifetime |
 |---|---|---|---|
-| `BILLING`, `AUTHENTICATION` | `QUOTA` | the model is not called | `quota-ttl-seconds`, default 1 day |
+| `BILLING`, `USAGE_LIMIT`, `AUTHENTICATION` | `QUOTA` | the model is not called | `quota-ttl-seconds`, default 1 day; for `USAGE_LIMIT` at most until the limit is renewed, if the provider names the time |
 | `RATE_LIMITED`, `OVERLOADED` | `CAPACITY` | the model is not called | `capacity-ttl-seconds`, default 30 s |
 | `UNKNOWN` | `TRANSIENT` | the model keeps one attempt per turn | `transient-ttl-seconds`, default 5 min |
 | `INVALID_REQUEST`, `CONTEXT_WINDOW_EXCEEDED` | none | nothing is marked | - |

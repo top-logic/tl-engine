@@ -252,17 +252,11 @@ public final class AccessTokens {
 
 	/**
 	 * Records that {@code token} was used at {@code now}, unless that is already known to within
-	 * {@link #LAST_USED_GRANULARITY}.
+	 * {@link #LAST_USED_GRANULARITY}, also by a request that is processed at the same moment.
 	 */
 	public static void touch(AccessToken token, Instant now) {
-		Date lastUsed = token.getLastUsed();
-		if (lastUsed != null && Duration.between(lastUsed.toInstant(), now).compareTo(LAST_USED_GRANULARITY) < 0) {
-			return;
-		}
-		try (Transaction tx = kb().beginTransaction(ResKey.text("Record use of personal access token"))) {
-			token.setLastUsed(Date.from(now));
-			tx.commit();
-		}
+		LastUse.record(token, token::getLastUsed, token::setLastUsed, now, LAST_USED_GRANULARITY,
+			ResKey.text("Record use of personal access token"));
 	}
 
 	/**

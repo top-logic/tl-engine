@@ -69,8 +69,7 @@ public interface TabBarState extends com.top_logic.layout.react.state.ControlSta
 
 		/**
 		 * Whether the tab is left out of the strip, e.g. because the current user may not see it
-		 * for the object displayed. A hidden tab is never the {@link TabBarState#getActiveTabId()}
-		 * while another tab is visible.
+		 * for the object displayed. A hidden tab is never the {@link TabBarState#getActiveTabId()}.
 		 */
 		boolean isHidden();
 
@@ -143,7 +142,8 @@ public interface TabBarState extends com.top_logic.layout.react.state.ControlSta
 	void removeTab(com.top_logic.layout.react.state.TabBarState.Tab value);
 
 	/**
-	 * The {@link Tab#getId()} of the selected tab.
+	 * The {@link Tab#getId()} of the selected tab. Absent while no tab is selected, because the user
+	 * sees none.
 	 */
 	String getActiveTabId();
 
@@ -153,7 +153,8 @@ public interface TabBarState extends com.top_logic.layout.react.state.ControlSta
 	com.top_logic.layout.react.state.TabBarState setActiveTabId(String value);
 
 	/**
-	 * The content of the selected tab.
+	 * The content of the selected tab. While no tab is selected, what is configured for this case.
+	 * Absent: the area stays empty.
 	 */
 	com.top_logic.layout.react.state.ChildControl getActiveContent();
 

@@ -448,7 +448,7 @@ public final class ObjectNavigation {
 				() -> _continuation.proceed(() -> proceed(() -> {
 					if (existed && _arguments.hasDeleted()) {
 						throw new TopLogicException(
-							com.top_logic.layout.view.command.I18NConstants.ERROR_OBJECT_DELETED_MEANWHILE);
+							com.top_logic.layout.react.I18NConstants.ERROR_OBJECT_DELETED_MEANWHILE);
 					}
 					onDecided.run();
 				})),

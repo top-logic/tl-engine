@@ -67,6 +67,21 @@ final class ChatApprovalCallback implements ApprovalCallback {
 		return _hasChat;
 	}
 
+	/**
+	 * The person of the chat, or whoever answers for the account of a run without a window.
+	 *
+	 * <p>
+	 * Independent of the chat's approval mode, because {@link #open(ApprovalRequest)} asks in every
+	 * mode for a call the person has to confirm. A run without a window that approves automatically
+	 * has nobody to ask; its context is not
+	 * {@link com.top_logic.ai.core.agent.ToolContext#attended() attended}.
+	 * </p>
+	 */
+	@Override
+	public boolean asksPerson() {
+		return true;
+	}
+
 	@Override
 	public ApprovalResult requestApproval(ApprovalRequest request) {
 		try (ApprovalWait wait = open(request)) {
@@ -76,7 +91,7 @@ final class ChatApprovalCallback implements ApprovalCallback {
 
 	@Override
 	public ApprovalWait open(ApprovalRequest request) {
-		if (_chat.approvalMode() == ApprovalMode.AUTO_APPROVE) {
+		if (!request.confirmEveryCall() && _chat.approvalMode() == ApprovalMode.AUTO_APPROVE) {
 			return () -> new ApprovalResult.Approved(null);
 		}
 		Logger.debug(() -> "Approval requested for tool '" + request.toolName()

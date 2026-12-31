@@ -55,8 +55,8 @@ public class ChannelVetoException extends RuntimeException {
 	 * Retries the blocked action.
 	 *
 	 * <p>
-	 * Must only be called after all dirty handlers have been saved or discarded, so that the retry
-	 * does not trigger another veto.
+	 * Must only be called after all dirty handlers have been saved or discarded. The retry may ask about
+	 * other unsaved changes with another {@link ChannelVetoException}.
 	 * </p>
 	 */
 	public Runnable getContinuation() {
@@ -85,6 +85,29 @@ public class ChannelVetoException extends RuntimeException {
 			result.addRollback(_rollback);
 		}
 		return result;
+	}
+
+	/**
+	 * The same veto, whose retry is followed by the given action.
+	 *
+	 * <p>
+	 * For a caller that has something to do after the blocked action, e.g. to report a value that has
+	 * been written. The action runs once the retry has succeeded, also if the retry asks the user
+	 * again, and not at all if it fails.
+	 * </p>
+	 *
+	 * @param followUp
+	 *        What to do after the retry.
+	 */
+	public ChannelVetoException followedBy(Runnable followUp) {
+		return withContinuation(() -> {
+			try {
+				_continuation.run();
+			} catch (ChannelVetoException ex) {
+				throw ex.followedBy(followUp);
+			}
+			followUp.run();
+		});
 	}
 
 	/**

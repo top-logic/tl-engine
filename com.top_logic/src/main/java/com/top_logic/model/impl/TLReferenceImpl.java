@@ -9,7 +9,6 @@ package com.top_logic.model.impl;
 import java.util.Set;
 
 import com.top_logic.basic.Protocol;
-import com.top_logic.layout.security.AccessChecker;
 import com.top_logic.model.TLAssociationEnd;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
@@ -176,11 +175,6 @@ public class TLReferenceImpl extends AbstractStructuredTypePart<TLClass> impleme
 	@Override
 	public boolean supportsReferers() {
 		return false;
-	}
-
-	@Override
-	public AccessChecker getAccessChecker() {
-		return getEnd().getAccessChecker();
 	}
 
 	@Override

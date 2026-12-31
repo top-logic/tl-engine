@@ -24,6 +24,7 @@ import {
   sendSubagentMessage,
   type SubagentMessageStatus,
   ARG_TEXT,
+  AskedError,
   BusyError,
   CMD_SET_DRAFT,
   ARG_KEY,
@@ -54,6 +55,7 @@ import {
   startPromptImprovement,
   startSignIn,
   readRunWaiting,
+  readApprovalPreview,
   readMessageFiles,
   turnsJsonToMessages,
   userMessageId,
@@ -87,7 +89,7 @@ import {
 import { createDraftReporter, type DraftReporter } from './draft'
 import type { ComposerApi } from './extensions'
 import type { ReferenceToken } from './reference'
-import { bundle, providerErrorText, toLanguage, type Language } from './i18n'
+import { bundle, toLanguage, type Language } from './i18n'
 import { effortLevelsOf, modelsFor } from './models'
 import { parseTasksJson, type AgentTask } from './progress-model'
 import { argsSummary } from './plain-text'
@@ -573,6 +575,14 @@ export interface SendOptions {
   contextTag?: (arg: { messages: ChatMessage[] }) => string | undefined
 }
 
+/** What the pickers of the composer show; an empty name for a setting that is not made. */
+export type ComposerSettings = {
+  agent: string
+  model: string
+  effort: string
+  mcpServers: string[]
+}
+
 /** Everything a chat element may do to the chat it joined. */
 export interface ChatActions {
   dispatch(action: ChatAction): void
@@ -614,6 +624,13 @@ export interface ChatActions {
    */
   selectMcpServers(names: string[]): void
   selectEffort(level: string): void
+  /**
+   * Shows exactly these settings of the next turn, whatever the agent brings along: what is in force
+   * where the server did not take what the user picked.
+   *
+   * @returns what the composer shows now; an effort the model does not offer is left out.
+   */
+  showTurnSettings(settings: ComposerSettings): ComposerSettings
   selectTraceMode(mode: TraceMode): void
   toggleAutoApprove(): Promise<void>
   /**
@@ -656,6 +673,11 @@ export interface ChatActions {
   insertReference(token: ReferenceToken): void
   /** Replaces the draft of the conversation on screen, focuses the composer and puts the caret at the end. */
   setDraft(text: string): void
+}
+
+/** What the pickers show in the given state. */
+export function composerSettings(state: Pick<ChatState, 'agent' | 'model' | 'effort' | 'mcp'>): ComposerSettings {
+  return { agent: state.agent, model: state.model, effort: state.effort, mcpServers: state.mcp }
 }
 
 /**
@@ -859,6 +881,9 @@ export class ChatStore {
 
   /** Whether the strip says that the send waits for a free worker, see {@link FRAME_RUN_WAITING}. */
   private waitingNotice = false
+
+  /** Whether the strip says that a send was refused because the chat's run is still working. */
+  private busyNotice = false
 
   /**
    * Counts the switches to another conversation. Reading a conversation again waits for its
@@ -1246,6 +1271,15 @@ export class ChatStore {
   }
 
   /**
+   * Answers a request of the run. When nothing waits for the answer any more, the card on screen is
+   * out of date - it was answered in another place, or its run ended - and so may be everything after
+   * it, so the conversation is read again.
+   */
+  private async answer(answer: InteractionAnswer): Promise<void> {
+    if (!(await respond(this.command, answer))) void this.resync()
+  }
+
+  /**
    * Takes what a new conversation offers, when an element's control state states it - the
    * `<chat-conversation>`, for the subject now in its channel. A chat that shows no conversation
    * offers it at once; an open one keeps what its own conversation offers.
@@ -1389,9 +1423,8 @@ export class ChatStore {
       {
         deps: (s) => [s.caps.models, s.model, s.effort],
         run: () => {
-          const { caps, model, effort, effortLevels } = this.state
-          if (!effort || !caps.models.some((item) => item.id === model)) return
-          if (!effortLevels.includes(effort)) this.patch({ effort: '' })
+          const effort = this.offeredEffort(this.state.effort)
+          if (effort !== this.state.effort) this.patch({ effort })
         },
       },
       {
@@ -1416,8 +1449,9 @@ export class ChatStore {
     if (!this.state.authenticated) return
     const handlers = new Map<string, (frame: Frame) => void>()
 
-    const finish = (error?: string, detail?: string) => {
+    const finish = () => {
       this.clearRetryNotice()
+      this.clearBusyNotice()
       this.endPromptsOfEndedRun()
       if (this.assistantId) {
         this.dispatch({ type: 'FINALIZE_TEXT', id: this.assistantId })
@@ -1427,7 +1461,6 @@ export class ChatStore {
         this.dispatch({ type: 'END_RUN', runId: this.runId })
         this.runId = null
       }
-      if (error) this.showNotice(error, detail ?? '', { tone: 'warn' })
       this.patch({ busy: false })
       this.setRun((s) => ({ ...s, busy: false }))
     }
@@ -1643,9 +1676,11 @@ export class ChatStore {
           summary?: string
           remainingMs?: number
           forAnother?: boolean
+          confirmEveryCall?: boolean
+          preview?: unknown
         }>(e.data, {})
         if (!data.approvalRequestId) return
-        if (this.state.autoApprove && !data.forAnother) {
+        if (this.state.autoApprove && !data.forAnother && !data.confirmEveryCall) {
           void respond(this.command, { requestId: data.approvalRequestId, response: 'APPROVED' }).catch(
             () => undefined,
           )
@@ -1662,6 +1697,8 @@ export class ChatStore {
           summary: data.summary || undefined,
           remainingMs: data.remainingMs,
           forAnother: data.forAnother || undefined,
+          confirmEveryCall: data.confirmEveryCall || undefined,
+          preview: readApprovalPreview(data.preview),
         })
       })
       on('approval_resolved', (e) => {
@@ -1761,11 +1798,13 @@ export class ChatStore {
           summary?: string
           remainingMs?: number
           forAnother?: boolean
+          confirmEveryCall?: boolean
+          preview?: unknown
         }>(wrap.eventData ?? '', {})
         switch (wrap.eventType) {
           case 'approval_required':
             if (!data.approvalRequestId) break
-            if (this.state.autoApprove && !data.forAnother) {
+            if (this.state.autoApprove && !data.forAnother && !data.confirmEveryCall) {
               void respond(this.command, { requestId: data.approvalRequestId, response: 'APPROVED' }).catch(
                 () => undefined,
               )
@@ -1782,6 +1821,8 @@ export class ChatStore {
               summary: data.summary || undefined,
               remainingMs: data.remainingMs,
               forAnother: data.forAnother || undefined,
+              confirmEveryCall: data.confirmEveryCall || undefined,
+              preview: readApprovalPreview(data.preview),
               // A background subagent asks for this approval, not the agent the user talks to.
               askedBy: asker(wrap.subagentId, undefined, this.state.subagents),
             })
@@ -1904,18 +1945,15 @@ export class ChatStore {
       })
       on('provider_error', (e) => {
         const data = frameData<{ errorMessage?: string; kind?: string }>(e.data, {})
-        const detail = data.errorMessage ?? ''
-        const text = providerErrorText(data.kind, this.state.language, detail)
-        // Also into the transcript, not only into the composer's notice strip: a run that ended
-        // without an answer has to say so where the answer would have been, and the strip is
-        // cleared by the next send (#429). A turn that failed before any text would otherwise
-        // leave the question standing alone, which is the blank thread all over again.
+        // Into the transcript, where the answer would have been, and nowhere else: the card is part
+        // of the turn and stays with it, while the composer's notice strip would only repeat the
+        // same sentence until the next send clears it.
         //
         // Recorded exactly as a re-opened session records it - the provider's own words as the
         // message, its kind as the code - so the card reads the same live as after a reload. The
         // sentence the user reads is the renderer's, from the kind.
-        this.dispatch({ type: 'ADD_ERROR', message: detail, code: data.kind })
-        finish(text, detail.trim() === text ? '' : detail)
+        this.dispatch({ type: 'ADD_ERROR', message: data.errorMessage ?? '', code: data.kind })
+        finish()
       })
 
       on('tx_rollback', (e) => {
@@ -1993,6 +2031,18 @@ export class ChatStore {
     this.noticeSticky = text !== '' && options.sticky === true
     // Whatever the strip says now, it is no longer the waiting line; applyRunWaiting marks it again.
     this.waitingNotice = false
+    this.busyNotice = false
+  }
+
+  /** Says that the chat's run still works, until that run ends. */
+  private showBusyNotice(): void {
+    this.showNotice(this.labels.busyHint, '', { tone: 'info' })
+    this.busyNotice = true
+  }
+
+  /** Takes the hint to wait for the end of the run down: the run has ended. */
+  private clearBusyNotice(): void {
+    if (this.busyNotice) this.showNotice('')
   }
 
   /** Takes the waiting line down: the model answered, or the run is over. */
@@ -2100,6 +2150,12 @@ export class ChatStore {
     } else if (selected.model && !offeredModels.some((item) => item.id === model)) {
       this.patch({ model: selected.model })
     }
+  }
+
+  /** The given effort level, none when the selected model is known not to offer it. */
+  private offeredEffort(effort: string): string {
+    const { caps, model, effortLevels } = this.state
+    return caps.models.some((item) => item.id === model) && !effortLevels.includes(effort) ? '' : effort
   }
 
   /** Shows the window of the selected model in the context ring, none when the catalogue does not know it. */
@@ -2254,6 +2310,7 @@ export class ChatStore {
     // The chat a first send creates is shown before the run of the message is known to the server. A
     // run that waits for a worker sends no start that would make up for it.
     this.patch({ busy: run.processing || Boolean(opened?.beforeSend), tasks: parseTasksJson(run.tasksJson) })
+    if (!this.state.busy) this.clearBusyNotice()
     if (run.waiting) this.applyRunWaiting(run.waiting)
     if (run.processing) {
       // The last answer of a restored transcript is the paragraph the agent is still writing, not
@@ -2280,6 +2337,8 @@ export class ChatStore {
           displayReason: item.prompt,
           toolMode: item.toolMode,
           summary: item.summary || undefined,
+          confirmEveryCall: item.confirmEveryCall || undefined,
+          preview: item.preview,
           remainingMs: item.remainingMs,
           askedBy: asker(item.askedBySubagentId, item.askedByAgent, this.state.subagents),
           keepEnded: Boolean(opened),
@@ -2506,8 +2565,8 @@ export class ChatStore {
           sticky: !(err instanceof RefusedError),
         })
       } else if (err instanceof BusyError) {
-        this.showNotice(labels.busyHint, '', { tone: 'info' })
-      } else {
+        this.showBusyNotice()
+      } else if (!(err instanceof AskedError)) {
         this.showNotice(labels.sendFailed, '', { tone: 'warn' })
       }
       return false
@@ -2670,7 +2729,7 @@ export class ChatStore {
         } catch (err) {
           this.sentAwaitingRun = false
           if (err instanceof BusyError) {
-            this.showNotice(labels.busyHint, '', { tone: 'info' })
+            this.showBusyNotice()
           } else if (err instanceof ForbiddenError) {
             this.showNotice(err.reason || labels.notAllowed, '', { tone: 'info', sticky: true })
           } else {
@@ -2733,6 +2792,16 @@ export class ChatStore {
         writeEffort(level || null)
       },
 
+      showTurnSettings: ({ agent, model, effort, mcpServers }: ComposerSettings) => {
+        const { actions } = this
+        if (this.state.agent !== agent) actions.selectAgent(agent)
+        if (this.state.model !== model) actions.selectModel(model)
+        const offered = this.offeredEffort(effort)
+        if (this.state.effort !== offered) actions.selectEffort(offered)
+        if (!sameList(this.state.mcp, mcpServers)) actions.selectMcpServers(mcpServers)
+        return composerSettings(this.state)
+      },
+
       attach: async (files: File[]) => {
         const labels = this.labels
         const attached = this.state.draftAttachments
@@ -2789,10 +2858,9 @@ export class ChatStore {
         }
         if (!next) return
         for (const message of this.state.messages) {
-          if (!isOwnOpenApproval(message)) continue
-          void respond(this.command, { requestId: message.approvalRequestId, response: 'APPROVED' }).catch(
-            () => undefined,
-          )
+          // A tool that asks at every call is answered by the person, not by the switch.
+          if (!isOwnOpenApproval(message) || message.confirmEveryCall) continue
+          void this.answer({ requestId: message.approvalRequestId, response: 'APPROVED' }).catch(() => undefined)
           this.dispatch({
             type: 'RESOLVE_APPROVAL',
             approvalRequestId: message.approvalRequestId,
@@ -2801,11 +2869,19 @@ export class ChatStore {
         }
       },
 
-      respond: (answer: InteractionAnswer) => respond(this.command, answer),
+      respond: (answer: InteractionAnswer) => this.answer(answer),
 
-      signIn: (requestId: string, token: string) => signIn(this.command, requestId, token),
+      signIn: async (requestId: string, token: string) => {
+        const outcome = await signIn(this.command, requestId, token)
+        if (outcome === 'gone') void this.resync()
+        return outcome
+      },
 
-      startSignIn: (requestId: string) => startSignIn(this.command, requestId),
+      startSignIn: async (requestId: string) => {
+        const start = await startSignIn(this.command, requestId)
+        if (start.kind === 'gone') void this.resync()
+        return start
+      },
 
       improvePrompt: (draft: string, requestId: string) =>
         new Promise<PromptImproved>((resolve, reject) => {

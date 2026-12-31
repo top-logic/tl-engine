@@ -23,6 +23,7 @@ import com.top_logic.ai.core.message.AssistantMessage;
 import com.top_logic.ai.core.message.TextContent;
 import com.top_logic.ai.core.message.ToolCall;
 import com.top_logic.ai.core.provider.ProviderException;
+import com.top_logic.ai.core.provider.ProviderException.Kind;
 import com.top_logic.ai.core.provider.StreamEvent;
 import com.top_logic.ai.core.provider.StreamEventContractAssertions;
 import com.top_logic.ai.core.provider.StreamHandler;
@@ -192,6 +193,28 @@ public class TestBedrockConverseStreamContract extends TestCase {
 		long completeCount = events.stream().filter(StreamEvent.MessageComplete.class::isInstance).count();
 		assertEquals("Expected exactly one Error event.", 1, errorCount);
 		assertEquals("Expected no MessageComplete event.", 0, completeCount);
+	}
+
+	/**
+	 * An exception within the stream is classified like the one that refuses a request: only the quota
+	 * of a day is a usage limit.
+	 */
+	public void testExceptionKinds() throws Exception {
+		assertException(Kind.RATE_LIMITED, "throttlingException", "Too many tokens, please wait.");
+		assertException(Kind.USAGE_LIMIT, "throttlingException", "Too many tokens per day, please wait.");
+		assertException(Kind.OVERLOADED, "serviceUnavailableException", "Try again.");
+		assertException(Kind.INVALID_REQUEST, "validationException", "Bad.");
+	}
+
+	private static void assertException(Kind expected, String type, String message) throws Exception {
+		Map<String, String> headers = new LinkedHashMap<>();
+		headers.put(":message-type", "exception");
+		headers.put(":exception-type", type);
+		List<StreamEvent> events = TestResources.closeAfterTest(new TestableProvider())
+			.parse(new ByteArrayInputStream(frame(headers, "{\"message\":\"" + message + "\"}")));
+		StreamEvent.Error error = (StreamEvent.Error) events.get(events.size() - 1);
+		assertEquals(type, expected, error.kind());
+		assertEquals(message, error.message());
 	}
 
 	/**

@@ -1,0 +1,439 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Lets the texts of users, models and tools shown in the views of the conversations and the activity,
+	and in the transcript of a run, name their invisible characters.
+	
+	A database whose automatic model upgrade already added the annotations keeps them: the processor
+	replaces an annotation of the same kind.
+-->
+<migration config:interface="com.top_logic.knowledge.service.migration.MigrationConfig"
+	xmlns:config="http://www.top-logic.com/ns/config/6.0"
+>
+	<version name="Ticket_31057_visible_characters"
+		module="tl-ai-core"
+	/>
+	<dependencies>
+		<dependency name="Ticket_30973_Generic_type_of_stored_layouts"
+			module="tl"
+		/>
+		<dependency name="Ticket_30978_currency_constraints"
+			module="tl-element"
+		/>
+		<dependency name="Ticket_30712_fulltext_relevant"
+			module="tl-model-search"
+		/>
+		<dependency name="Ticket_27736_Upgrade_layout"
+			module="tl-monitoring"
+		/>
+		<dependency name="Ticket_30712_delete_reindexing"
+			module="tl-layout-view"
+		/>
+		<dependency name="Ticket_30084_direct_script_annotations"
+			module="tl-contact"
+		/>
+		<dependency name="Ticket_30712_fulltext_relevant"
+			module="tl-security-auth-pac4j"
+		/>
+		<dependency name="Ticket_29715_binary_inline"
+			module="tl-model-wysiwyg"
+		/>
+		<dependency name="Ticket_30802_lookup_indexes"
+			module="tl-ai-core"
+		/>
+	</dependencies>
+	<processors>
+		<add-annotations name="tl.ai.execution:AgentSession#displayName">
+			<annotations>
+				<input-control>
+					<impl class="com.top_logic.layout.view.form.TextInputControlProvider"
+						mark-invisible="true"
+					/>
+				</input-control>
+			</annotations>
+		</add-annotations>
+		<add-annotations name="tl.ai.execution:AgentSession#title">
+			<annotations>
+				<input-control>
+					<impl class="com.top_logic.layout.view.form.TextInputControlProvider"
+						mark-invisible="true"
+					/>
+				</input-control>
+			</annotations>
+		</add-annotations>
+		<add-annotations name="tl.ai.execution:AgentExecution#displayName">
+			<annotations>
+				<input-control>
+					<impl class="com.top_logic.layout.view.form.TextInputControlProvider"
+						mark-invisible="true"
+					/>
+				</input-control>
+			</annotations>
+		</add-annotations>
+		<add-annotations name="tl.ai.execution:AgentExecution#agentName">
+			<annotations>
+				<input-control>
+					<impl class="com.top_logic.layout.view.form.TextInputControlProvider"
+						mark-invisible="true"
+					/>
+				</input-control>
+			</annotations>
+		</add-annotations>
+		<add-annotations name="tl.ai.execution:AgentExecution#errorMessage">
+			<annotations>
+				<input-control>
+					<impl class="com.top_logic.layout.view.form.TextInputControlProvider"
+						mark-invisible="true"
+					/>
+				</input-control>
+			</annotations>
+		</add-annotations>
+		<add-annotations name="tl.ai.execution:AgentExecution#environment">
+			<annotations>
+				<input-control>
+					<impl class="com.top_logic.layout.view.form.TextInputControlProvider"
+						mark-invisible="true"
+					/>
+				</input-control>
+			</annotations>
+		</add-annotations>
+		<add-annotations name="tl.ai.execution:AgentExecution#transcriptHtml">
+			<annotations>
+				<storage-algorithm>
+					<macro>
+						<expr><![CDATA[
+										e -> {
+											rows = $e.get(`tl.ai.execution:AgentExecution#turns`)
+												.sort(comparator(r -> $r.get(`tl.ai.execution:Turn#turnNumber`)));
+											maxChars = 500000;
+											time = dateFormat("HH:mm:ss");
+											// Text of a user, a model or a tool: its invisible characters are named by their code.
+											visible = text -> textNameInvisibleCharacters($text);
+											stamp = ms -> ifElse(isEmpty($ms), "", $time.format($ms.toDate()));
+
+											// The discriminator of a part is a JSON token; the panel names the kind.
+											kindLabels = {
+												'text': #('Text'@en, 'Text'@de),
+												'file': #('File'@en, 'Datei'@de),
+												'thinking': #('Thinking'@en, 'Denken'@de),
+												'tool_call': #('Tool call'@en, 'Tool-Aufruf'@de),
+												'approval': #('Approval'@en, 'Freigabe'@de),
+												'interaction': #('Question'@en, 'Rückfrage'@de),
+												'compaction': #('Compaction'@en, 'Verdichtung'@de),
+												'error': #('Error'@en, 'Fehler'@de),
+												'transaction': #('Transaction'@en, 'Transaktion'@de),
+												'delegation': #('Delegation'@en, 'Delegation'@de),
+												'subagent': #('Background subagent'@en, 'Teilagent im Hintergrund'@de),
+												'system': #('System'@en, 'System'@de)
+											};
+											kind = t -> ifElse(isEmpty($kindLabels[$t]), $t, $kindLabels[$t]);
+
+											// One expression per class attribute rather than literal text plus an embedding: the macro
+											// writer separates the parts of an attribute value with a space, which would break the
+											// modifier class in two.
+											stateClass = v -> 'aiTrState aiTrState-' + ifElse(isEmpty($v), 'UNKNOWN', $visible($v));
+
+											// Everything a part can carry except the nested parts of a delegation.
+											// Shared by the top-level renderer and the renderer for a sub-agent's
+											// parts, so a tool call looks the same wherever it appears.
+											body = p -> {
+												text = $p['textData'];
+												file = $p['fileData'];
+												thinking = $p['thinkingData'];
+												call = $p['toolCallData'];
+												approval = $p['approvalData'];
+												ask = $p['interactionData'];
+												compaction = $p['compactionData'];
+												error = $p['errorData'];
+												transaction = $p['transactionData'];
+												delegation = $p['delegationData'];
+												system = $p['systemData'];
+												subagent = $p['subagentData'];
+												{{{
+													<div class="aiTrHead">
+														<span class="aiTrKind">{$kind($p['type'])}</span>
+														<span class="aiTrTime">{$stamp($p['timestamp'])}</span>
+													</div>
+													{ isEmpty($text) ? "" : {{{
+														<div class="aiTrText">{$visible($text['text'])}</div>
+													}}} }
+													{ isEmpty($file) ? "" : {{{
+														<div class="aiTrLine">
+															<b>{$visible($file['name'])}</b>
+															{$visible($file['mediaType'])}
+															<span class="aiTrTime">{#('{0} bytes'@en, '{0} Byte'@de).fill($file['size'])}</span>
+															<code class="aiTrName">{$visible($file['fileId'])}</code>
+														</div>
+													}}} }
+													{ isEmpty($thinking) ? "" : {{{
+														<div class="aiTrThinking">{$visible($thinking['text'])}</div>
+													}}} }
+													{ isEmpty($system) ? "" : {{{
+														<div class="aiTrLine"><b>{$visible($system['eventType'])}</b> {$visible($system['details'])}</div>
+													}}} }
+													{ isEmpty($call) ? "" : {{{
+														<div class="aiTrLine">
+															<code class="aiTrName">{$visible($call['toolName'])}</code>
+															<span class="{$stateClass($call['status'])}">{$visible($call['status'])}</span>
+															<span class="aiTrTime">{$call['durationMs']} ms</span>
+														</div>
+														{ isEmpty($call['argsJson']) ? "" : {{{
+															<pre class="aiTrCode">{$visible($call['argsJson'])}</pre>
+														}}} }
+														{ isEmpty($call['result']) ? "" : {{{
+															<pre class="aiTrCode">{$visible($call['result'])}</pre>
+														}}} }
+														{ isEmpty($call['resultRef']) ? "" : {{{
+															<div class="aiTrLine">{$visible($call['resultRef'])}</div>
+														}}} }
+														{ isEmpty($call['errorMessage']) ? "" : {{{
+															<div class="aiTrAlert">{$visible($call['errorMessage'])}</div>
+														}}} }
+														{ isEmpty($call['denyReason']) ? "" : {{{
+															<div class="aiTrWarn">{$visible($call['denyReason'])}</div>
+														}}} }
+													}}} }
+													{ isEmpty($approval) ? "" : {{{
+														<div class="aiTrLine">
+															<code class="aiTrName">{$visible($approval['toolName'])}</code>
+															<span class="{$stateClass($approval['decision'])}">{$visible($approval['decision'])}</span>
+														</div>
+														{ isEmpty($approval['displayReason']) ? "" : {{{
+															<div class="aiTrText">{$visible($approval['displayReason'])}</div>
+														}}} }
+														{ isEmpty($approval['argsJson']) ? "" : {{{
+															<pre class="aiTrCode">{$visible($approval['argsJson'])}</pre>
+														}}} }
+														{ isEmpty($approval['userComment']) ? "" : {{{
+															<div class="aiTrAnswer">{$visible($approval['userComment'])}</div>
+														}}} }
+													}}} }
+													{ isEmpty($ask) ? "" : {{{
+														<div class="aiTrLine">
+															<b>{$visible($ask['header'])}</b>
+															<span class="aiTrState">{$visible($ask['interactionType'])}</span>
+														</div>
+														<div class="aiTrText">{$visible($ask['question'])}</div>
+														{ isEmpty($ask['options']) ? "" : {{{
+															<div class="aiTrLine">{foreach($ask['options'], o -> {{{ <span class="aiTrOption">{$visible($o)}</span> }}})}</div>
+														}}} }
+														{ isEmpty($ask['userResponse']) ? "" : {{{
+															<div class="aiTrAnswer">{$visible($ask['userResponse'])}</div>
+														}}} }
+													}}} }
+													{ isEmpty($transaction) ? "" : {{{
+														<div class="aiTrLine">
+															<span class="{$stateClass($transaction['type'])}">{$transaction['type']}</span>
+															<span class="aiTrTime">r{$transaction['revisionNumber']}</span>
+															{$visible($transaction['reason'])}
+														</div>
+													}}} }
+													{ isEmpty($compaction) ? "" : {{{
+														<div class="aiTrLine">
+															{$compaction['tokensBefore']} → {$compaction['tokensAfter']} Token
+															<span class="aiTrState">{$visible($compaction['trigger'])}</span>
+														</div>
+													}}} }
+													{ isEmpty($error) ? "" : {{{
+														<div class="aiTrAlert"><b>{$visible($error['kind'])}</b> {$visible($error['errorMessage'])}</div>
+													}}} }
+													{ isEmpty($subagent) ? "" : {{{
+														<div class="aiTrLine">
+															<code class="aiTrName">{$visible($subagent['agentName'])}</code>
+															<span class="{$stateClass($subagent['status'])}">{$visible($subagent['status'])}</span>
+															<span class="aiTrTime">{$visible($subagent['subagentId'])}</span>
+														</div>
+														{ isEmpty($subagent['task']) ? "" : {{{
+															<div class="aiTrText">{$visible($subagent['task'])}</div>
+														}}} }
+														{ isEmpty($subagent['summary']) ? "" : {{{
+															<div class="aiTrAnswer">{$visible($subagent['summary'])}</div>
+														}}} }
+													}}} }
+													{ isEmpty($delegation) ? "" : {{{
+														<div class="aiTrLine">
+															<code class="aiTrName">{$visible($delegation['fromAgent'])}</code>
+															→
+															<code class="aiTrName">{$visible($delegation['toAgent'])}</code>
+															<span class="{$stateClass($delegation['stopReason'])}">{$visible($delegation['stopReason'])}</span>
+														</div>
+														{ isEmpty($delegation['inputSummary']) ? "" : {{{
+															<div class="aiTrText">{$visible($delegation['inputSummary'])}</div>
+														}}} }
+														{ isEmpty($delegation['resultSummary']) ? "" : {{{
+															<div class="aiTrAnswer">{$visible($delegation['resultSummary'])}</div>
+														}}} }
+													}}} }
+												}}};
+											};
+
+											// A model may keep its thinking to itself; such a part has no text, so there is nothing to show.
+											shown = parts -> $parts.filter(p -> isEmpty($p['thinkingData']) || !isEmpty($p['thinkingData']['text']));
+
+											// A sub-agent's own parts. A delegation nested inside one of them is
+											// only announced by its header line: rendering it in full would need a
+											// self-referencing function, and a TL-Script closure captures its
+											// context before the name it would refer to is bound.
+											nested = p -> {{{
+												<div class="aiTrPart aiTrNested">{$body($p)}</div>
+											}}};
+
+											part = p -> {
+												children = ifElse(isEmpty($p['delegationData']), list(), $shown($p['delegationData']['childParts']));
+												{{{
+													<div class="aiTrPart">
+														{$body($p)}
+														{ isEmpty($children) ? "" : {{{
+															<details class="aiTrChildren">
+																<summary>{#('{0} nested parts of the sub-agent'@en, '{0} verschachtelte Teile des Teilagenten'@de).fill($children.size())}</summary>
+																{foreach($children, c -> $nested($c))}
+															</details>
+														}}} }
+													</div>
+												}}};
+											};
+
+											turn = r -> {
+												raw = $r.get(`tl.ai.execution:Turn#content`);
+												t = isEmpty($raw) || length($raw) > $maxChars ? null : parseJson($raw);
+												started = $r.get(`tl.ai.execution:Turn#startedAt`);
+												input = $r.get(`tl.ai.execution:Turn#inputTokens`);
+												output = $r.get(`tl.ai.execution:Turn#outputTokens`);
+												// What the host stated about this turn. Shown with the turn and not with the
+												// user's parts, because it is not the user's text: it travels beside it.
+												context = isEmpty($t) ? null : $t['turnContext'];
+												{{{
+													<details class="aiTrTurn" open="open">
+														<summary>
+															<span class="aiTrTurnNo">{#('Turn {0}'@en, 'Turn {0}'@de).fill($r.get(`tl.ai.execution:Turn#turnNumber`))}</span>
+															<span class="aiTrTime">{ifElse(isEmpty($started), "", $time.format($started))}</span>
+															<span class="aiTrTime">{$visible($r.get(`tl.ai.execution:Turn#model`))}</span>
+															{ isEmpty($input) && isEmpty($output) ? "" : {{{
+																<span class="aiTrTime">{ifElse(isEmpty($input), 0, $input) + ifElse(isEmpty($output), 0, $output)} Token</span>
+															}}} }
+														</summary>
+														{ isEmpty($context) ? "" : {{{
+															<div class="aiTrContext">
+																<div class="aiTrHead">
+																	<span class="aiTrKind">{#('Turn context'@en, 'Turn-Kontext'@de)}</span>
+																</div>
+																<pre class="aiTrCode">{$visible($context)}</pre>
+															</div>
+														}}} }
+														{ isEmpty($raw) || !isEmpty($t) ? "" : {{{
+															<div class="aiTrNote aiTrWarn">{#('The content of this turn is {0} characters long and is not rendered here.'@en, 'Der Inhalt dieses Turns ist {0} Zeichen lang und wird hier nicht dargestellt.'@de).fill(length($raw))}</div>
+														}}} }
+														{ isEmpty($t) ? "" : {{{
+															{foreach($t['userParts'], p -> {{{ <div class="aiTrUser">{$part($p)}</div> }}})}
+															{foreach($shown($t['assistantParts']), p -> $part($p))}
+														}}} }
+													</details>
+												}}};
+											};
+
+											isEmpty($rows) ? {{{
+												<div class="aiTrNote">{#('No turns recorded. A run records its turns when it starts, whenever it waits for a person, and when it finishes.'@en, 'Keine Turns aufgezeichnet. Ein Lauf zeichnet seine Turns auf, wenn er beginnt, wenn er auf eine Person wartet und wenn er endet.'@de)}</div>
+											}}} : {{{
+												<div class="aiTr">
+													<div class="aiTrNote">{#('Recorded turns: {0}'@en, 'Aufgezeichnete Turns: {0}'@de).fill($rows.size())}</div>
+													{foreach($rows, r -> $turn($r))}
+												</div>
+											}}};
+										}
+									]]></expr>
+					</macro>
+				</storage-algorithm>
+			</annotations>
+		</add-annotations>
+		<add-annotations name="tl.ai.execution:AgentExecution#response">
+			<annotations>
+				<input-control>
+					<impl class="com.top_logic.layout.view.form.TextInputControlProvider"
+						mark-invisible="true"
+					/>
+				</input-control>
+			</annotations>
+		</add-annotations>
+		<add-annotations name="tl.ai.execution:InteractionRequest#displayName">
+			<annotations>
+				<input-control>
+					<impl class="com.top_logic.layout.view.form.TextInputControlProvider"
+						mark-invisible="true"
+					/>
+				</input-control>
+			</annotations>
+		</add-annotations>
+		<add-annotations name="tl.ai.execution:InteractionRequest#header">
+			<annotations>
+				<input-control>
+					<impl class="com.top_logic.layout.view.form.TextInputControlProvider"
+						mark-invisible="true"
+					/>
+				</input-control>
+			</annotations>
+		</add-annotations>
+		<add-annotations name="tl.ai.execution:InteractionRequest#prompt">
+			<annotations>
+				<input-control>
+					<impl class="com.top_logic.layout.view.form.TextInputControlProvider"
+						mark-invisible="true"
+					/>
+				</input-control>
+			</annotations>
+		</add-annotations>
+		<add-annotations name="tl.ai.execution:InteractionRequest#payload">
+			<annotations>
+				<input-control>
+					<impl class="com.top_logic.layout.view.form.TextInputControlProvider"
+						mark-invisible="true"
+					/>
+				</input-control>
+			</annotations>
+		</add-annotations>
+		<add-annotations name="tl.ai.execution:InteractionRequest#resolution">
+			<annotations>
+				<input-control>
+					<impl class="com.top_logic.layout.view.form.TextInputControlProvider"
+						mark-invisible="true"
+					/>
+				</input-control>
+			</annotations>
+		</add-annotations>
+		<add-annotations name="tl.ai.execution:Turn#displayName">
+			<annotations>
+				<input-control>
+					<impl class="com.top_logic.layout.view.form.TextInputControlProvider"
+						mark-invisible="true"
+					/>
+				</input-control>
+			</annotations>
+		</add-annotations>
+		<add-annotations name="tl.ai.execution:Turn#question">
+			<annotations>
+				<input-control>
+					<impl class="com.top_logic.layout.view.form.TextInputControlProvider"
+						mark-invisible="true"
+					/>
+				</input-control>
+			</annotations>
+		</add-annotations>
+		<add-annotations name="tl.ai.execution:Turn#answer">
+			<annotations>
+				<input-control>
+					<impl class="com.top_logic.layout.view.form.TextInputControlProvider"
+						mark-invisible="true"
+					/>
+				</input-control>
+			</annotations>
+		</add-annotations>
+		<add-annotations name="tl.ai.execution:Turn#ratingNote">
+			<annotations>
+				<input-control>
+					<impl class="com.top_logic.layout.view.form.TextInputControlProvider"
+						mark-invisible="true"
+					/>
+				</input-control>
+			</annotations>
+		</add-annotations>
+	</processors>
+</migration>

@@ -237,7 +237,7 @@ public class DelegationTool implements Tool {
 				result = targetLoop.run(conversation, CompactionStrategies.forDefaultModel(), childContext,
 					recording);
 			} catch (RuntimeException e) {
-				recording.fail(e);
+				recording.fail(e, childContext.cancellationToken());
 				throw e;
 			}
 			recording.finish(null);

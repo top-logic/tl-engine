@@ -9,7 +9,6 @@ import junit.framework.Test;
 import junit.framework.TestCase;
 
 import test.com.top_logic.TLTestSetup;
-import test.com.top_logic.basic.module.ServiceTestSetup;
 
 import com.top_logic.base.security.util.CryptSupport;
 import com.top_logic.basic.Logger;
@@ -162,6 +161,24 @@ public class TestCryptSupport extends TestCase {
 			"7cea7547fe344601a15d9676012bca38c5f0795a47ae28efd18ed1d8010cee9c2241137dddb5add349b947a325d6fdc2366a078c8fff1a2078a7b092352b2c1e6d0b51b719cfd2d76051174c603a6fd86d01247e59");
 	}
 
+	/**
+	 * Tests that a persisted authenticator secret and a value spanning several blocks stay readable.
+	 *
+	 * <p>
+	 * Like in {@link #testCompatibility()}, the cipher texts are computed with the key pair stored
+	 * in the application.
+	 * </p>
+	 */
+	public void testCompatibilityLongValues() {
+		assertCipherText("JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP",
+			"009bbedc1ef95692bc83e12ce067f0549fa70826f9d1896e5d1c3592fde48b5564921e44c1465710bb900a6d62a288300b3bfc155f5b8f5519f7c7229063e8620b1dc241c4bb774bb9c7c1707280bceffa80207b3d5e");
+		assertCipherText(
+			"Ein l\u00E4ngeres Geheimnis mit \u00DCmlauten, das sich \u00FCber mehrere Bl\u00F6cke der Verschl\u00FCsselung erstreckt.",
+			"3c36eb139bfc9795f1ef0af70253870decd7a2c8e65cf15c7fa22689e14a3b2c91f5bba1c72e4cc25e27e11cda5d0e7b0b96fcf43bbec2b6fe23e8ba4aae58cba1935d29b51bd899e498d43398354e4f1520f839d1 "
+				+ "782f31be0a1e9cb692d672b6329e2808e8c3c1fbbc0f40a052964e0880c3a33f5c6f336cf0f5173a65cfa3690a3d07130e55e538449a7ba2de35335716611b73844b973007cec29a61b35945c06647a8aa16125d44 "
+				+ "6f1c83bc5313ecde18a5254da1c52fc23b62fdcda0c29260296a8f7931b8d49f0e794b4528267676f75c072ba4b59885c4e69f0512e70d87db369d87b5d6ea9a47afcce5c94aae0898be598598c2600a9274b28637");
+	}
+
 	private static void assertCipherText(String message, String cipherText) {
 		CryptSupport cryptSupport = CryptSupport.getInstance();
 		assertEquals(cipherText, cryptSupport.encodeString(message));
@@ -181,7 +198,7 @@ public class TestCryptSupport extends TestCase {
      * @return    The test suite for this class.
      */
     public static Test suite () {
-        return TLTestSetup.createTLTestSetup(ServiceTestSetup.createSetup(TestCryptSupport.class, CryptSupport.Module.INSTANCE));
+        return TLTestSetup.createTLTestSetup(TestCryptSupport.class);
     }
 
     /**

@@ -13,6 +13,7 @@ import {
   FIELD_REASON,
   FIELD_STATUS,
   FIELD_URL,
+  readApprovalPreview,
   readRunState,
   signIn,
   startSignIn,
@@ -394,3 +395,10 @@ describe('starting a sign-in at the page of a service', () => {
   })
 })
 
+describe('the preview of a call', () => {
+  it('knows whether what the call sends stays in the application', () => {
+    expect(readApprovalPreview({ title: 'x', staysInside: true })?.staysInside).toBe(true)
+    // The server leaves out a false value; a card without a statement warns.
+    expect(readApprovalPreview({ title: 'x' })?.staysInside).toBeUndefined()
+  })
+})

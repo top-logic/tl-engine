@@ -8,12 +8,14 @@ package com.top_logic.basic.thread;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
 import com.top_logic.basic.AbortExecutionException;
+import com.top_logic.basic.ExceptionUtil;
 
 /**
  * Cooperative cancellation of a piece of work that may run on one or more threads.
@@ -155,6 +157,32 @@ public class CancelScope {
 			Thread.sleep(millis);
 			return null;
 		});
+	}
+
+	/**
+	 * Whether the given failure is the cancellation of a scope, or was caused by one.
+	 *
+	 * <p>
+	 * A cancellation is an {@link AbortExecutionException} or a {@link CancellationException}. A
+	 * layer between the cancelled work and its owner may have wrapped it into a failure of its own,
+	 * so the whole chain of causes is searched.
+	 * </p>
+	 *
+	 * <p>
+	 * The exception does not tell which scope was cancelled. Whoever wants to know whether the work
+	 * ended because it was asked to also checks {@link #isCancelled()} of the scope of the work.
+	 * </p>
+	 *
+	 * @param failure
+	 *        What the work threw, may be {@code null}.
+	 */
+	public static boolean isCancellation(Throwable failure) {
+		for (Throwable cause : ExceptionUtil.getCauseChain(failure)) {
+			if (cause instanceof AbortExecutionException || cause instanceof CancellationException) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/** Whether cancellation has been requested. */

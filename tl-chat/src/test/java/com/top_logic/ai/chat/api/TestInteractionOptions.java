@@ -66,14 +66,24 @@ public class TestInteractionOptions extends TestCase {
 		assertEquals("Revise", options.get(1).getLabel());
 	}
 
-	/** Malformed JSON keeps the options read before the defect. */
-	public void testMalformedOptionsKeepWhatWasRead() {
-		UserInteractionEvent event = DtoMapper.toUserInteractionEvent(
-			choiceRequest("[\"Approve\", {\"label\":\"Revise\"}, {\"label\":"), Locale.ENGLISH);
+	/** What cannot be read is reported and never leaves a card with fewer options than the model gave. */
+	public void testUnreadableOptionsAreRefused() {
+		for (String options : new String[] {
+			"[\"Approve\", {\"label\":\"Revise\"}, {\"label\":", "not json", "[Approve, Revise]", "{\"label\":\"Approve\"}",
+			"[\"Approve\", {\"name\":\"Revise\"}]", "[\"Approve\", \"\"]", "[\"Approve\", null]", "[\"Approve\"] or not" }) {
+			try {
+				List<InteractionOption> read = InteractionOption.parseAll(options);
+				fail(options + " was read as " + read);
+			} catch (IllegalArgumentException expected) {
+				assertFalse(options, expected.getMessage().isBlank());
+			}
+		}
+	}
 
-		List<InteractionOptionDto> options = event.getOptions();
-		assertEquals(2, options.size());
-		assertEquals("Revise", options.get(1).getLabel());
-		assertTrue(DtoMapper.toUserInteractionEvent(choiceRequest("not json"), Locale.ENGLISH).getOptions().isEmpty());
+	/** A question without options has none, whatever the model writes for "nothing". */
+	public void testNoOptions() {
+		for (String options : new String[] { null, "", " ", "null", "[]" }) {
+			assertTrue(options, InteractionOption.parseAll(options).isEmpty());
+		}
 	}
 }

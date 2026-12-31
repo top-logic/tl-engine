@@ -19,6 +19,7 @@ import com.top_logic.element.accesstoken.AccessTokens;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.service.openapi.server.authentication.AuthenticationFailure;
 import com.top_logic.service.openapi.server.authentication.GrantedScopes;
+import com.top_logic.service.openapi.server.authentication.RepeatedCheck;
 
 /**
  * Checks a presented personal access token, whichever way the client sent it.
@@ -86,13 +87,14 @@ public final class AccessTokenCheck {
 					throw refusal.apply(I18NConstants.ERROR_ACCESS_TOKEN_EXPIRED);
 				}
 
-				try {
-					AccessTokens.touch(token, now);
-				} catch (RuntimeException ex) {
-					// A last-used stamp that could not be written - two requests racing on one token,
-					// say - is no reason to refuse a valid credential.
-					Logger.warn("Could not record the use of personal access token '" + token.getName() + "' of '"
-						+ token.getOwner().getName() + "'.", ex, AccessTokenCheck.class);
+				if (!RepeatedCheck.isRepeated(req)) {
+					try {
+						AccessTokens.touch(token, now);
+					} catch (RuntimeException ex) {
+						// A last-used stamp that could not be written is no reason to refuse a valid credential.
+						Logger.warn("Could not record the use of personal access token '" + token.getName() + "' of '"
+							+ token.getOwner().getName() + "'.", ex, AccessTokenCheck.class);
+					}
 				}
 				GrantedScopes.report(req, AccessTokens.permissions(token));
 				return token.getOwner();

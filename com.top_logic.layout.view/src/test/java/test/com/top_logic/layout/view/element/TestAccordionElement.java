@@ -5,6 +5,7 @@
  */
 package test.com.top_logic.layout.view.element;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -21,14 +22,18 @@ import test.com.top_logic.layout.view.navigation.FixtureViews;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.json.JSON;
 import com.top_logic.basic.reflect.TypeIndex;
+import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.knowledge.wrap.person.PersonalConfiguration;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.ScriptingControl;
 import com.top_logic.layout.react.control.accordion.ReactAccordionControl;
 import com.top_logic.layout.react.control.layout.ReactToolbarControl;
+import com.top_logic.layout.react.protocol.PatchEvent;
+import com.top_logic.layout.react.protocol.SSEEvent;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.state.AccordionState;
+import com.top_logic.layout.react.state.ChildControl;
 import com.top_logic.layout.react.state.ControlState;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.view.ChildGroup;
@@ -68,6 +73,8 @@ public class TestAccordionElement extends BasicTestCase {
 	/** The personalization key an accordion without explicit key remembers its expansion under. */
 	private static final String DEFAULT_KEY = CONTEXT_KEY + "." + AccordionElement.ACCORDION_SEGMENT;
 
+	private CapturingQueue _queue;
+
 	private ViewContext _context;
 
 	private FixtureViews _views;
@@ -84,8 +91,9 @@ public class TestAccordionElement extends BasicTestCase {
 		TLContextManager.getSubSession().setCurrentLocale(Locale.ENGLISH);
 
 		_views = new FixtureViews(TestAccordionElement.class);
+		_queue = new CapturingQueue();
 		_context = new DefaultViewContext(
-			new DefaultReactContext("", "test", new SSEUpdateQueue(), new ReactWindowRegistry("test")));
+			new DefaultReactContext("", "test", _queue, new ReactWindowRegistry("test")));
 		_context.registerChannel(ITEM_CHANNEL, new DefaultViewChannel(ITEM_CHANNEL));
 		assertEquals(CONTEXT_KEY, _context.getPersonalizationKey());
 		clearPersonalization();
@@ -163,6 +171,30 @@ public class TestAccordionElement extends BasicTestCase {
 
 		assertSame("The toolbar is kept and only its groups are replaced.", actions, actions(accordion, "advanced"));
 		assertFalse("The form's commands show up in the section header.", groups(actions).isEmpty());
+	}
+
+	/**
+	 * Tests that the client shows the commands of the content in the header of a section that is hidden
+	 * and shown again.
+	 *
+	 * <p>
+	 * The form takes its commands out of the header while the section is hidden, and contributes them
+	 * again when the section, header included, is written to the client.
+	 * </p>
+	 */
+	public void testCommandsOfContentReturnWithTheSection() throws IOException {
+		ReactAccordionControl accordion = accordion(SECTIONS_FIXTURE);
+		accordion.setExpanded("advanced", true);
+		accordion.write(new TagWriter());
+		ReactToolbarControl actions = actions(accordion, "advanced");
+
+		accordion.setSectionHidden("advanced", true);
+		_queue._events.clear();
+		accordion.setSectionHidden("advanced", false);
+
+		assertFalse("The form's commands are back in the header.", groups(actions).isEmpty());
+		assertEquals("The client shows what the header holds.", groups(actions), maps(
+			(List<?>) _queue.clientState(actions.getID()).get(ReactToolbarControl.GROUPS)));
 	}
 
 	/**
@@ -346,6 +378,59 @@ public class TestAccordionElement extends BasicTestCase {
 			return (Map<?, ?>) JSON.fromString(accordion.stateAsJSON());
 		} catch (JSON.ParseException ex) {
 			throw new AssertionError("The state sent to the client is not JSON.", ex);
+		}
+	}
+
+	/**
+	 * A queue keeping the events instead of sending them.
+	 */
+	private static final class CapturingQueue extends SSEUpdateQueue {
+
+		final List<SSEEvent> _events = new ArrayList<>();
+
+		@Override
+		public void enqueue(SSEEvent event) {
+			_events.add(event);
+		}
+
+		/**
+		 * The state the client holds of the control with the given ID, once it has applied the events in
+		 * their order.
+		 */
+		Map<String, Object> clientState(String controlId) {
+			Map<String, Object> result = new HashMap<>();
+			for (SSEEvent event : _events) {
+				if (event instanceof PatchEvent patch) {
+					Object values = parse(patch.getPatch());
+					if (controlId.equals(patch.getControlId())) {
+						((Map<?, ?>) values).forEach((key, value) -> result.put((String) key, value));
+					}
+					applyDescriptor(values, controlId, result);
+				}
+			}
+			return result;
+		}
+
+		/** Replaces the state by the one of a descriptor of the control within the given value. */
+		private static void applyDescriptor(Object value, String controlId, Map<String, Object> result) {
+			if (value instanceof Map<?, ?> map) {
+				if (controlId.equals(map.get(ChildControl.CONTROL_ID__PROP))) {
+					result.clear();
+					((Map<?, ?>) map.get(ChildControl.STATE__PROP))
+						.forEach((key, state) -> result.put((String) key, state));
+				}
+				map.values().forEach(entry -> applyDescriptor(entry, controlId, result));
+			} else if (value instanceof List<?> list) {
+				list.forEach(entry -> applyDescriptor(entry, controlId, result));
+			}
+		}
+
+		private static Object parse(String json) {
+			try {
+				return JSON.fromString(json);
+			} catch (JSON.ParseException ex) {
+				throw new AssertionError("Not JSON: " + json, ex);
+			}
 		}
 	}
 

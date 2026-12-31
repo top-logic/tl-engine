@@ -16,6 +16,9 @@
   .cols3 { grid-template-columns: repeat(3, 1fr); }
   .narrow { max-width: 20rem; }
   /* Die Region unter der AppBar eines Telefons im Querformat: Fensterhöhe ohne die Leiste. */
+  .short-region { height: 160px; overflow: auto; border: 1px dashed var(--tl-border-separator); }
+  .short-scroller { overflow: auto; }
+  .tall-content { box-sizing: border-box; height: 400px; margin: 0; }
   .low-region { height: calc(100svh - var(--tl-size-shell-bar)); overflow: auto; border: 1px dashed var(--tl-border-separator); }
 </style>
 </head>
@@ -79,6 +82,12 @@
         </div>
       </div>
     </div>
+  </section>
+  <section class="specimen__base"><p class="tl-type-heading-sm">Inhalt, der höher ist als seine Region (region-end.test.mjs): ans Ende gescrollt steht der Abstand des Insets unter der letzten Zeile</p>
+    <div class="short-region tl-region" id="end-long"><div class="tl-inset"><p class="tl-type-body tall-content">Hoher Inhalt</p></div></div>
+    <div class="short-region tl-region" id="end-deck"><div class="tl-deck"><div class="tl-inset tl-inset--panel"><p class="tl-type-body tall-content">Hoher Inhalt</p></div></div></div>
+    <div class="short-region tl-region" id="end-short"><div class="tl-inset"><p class="tl-type-body">Kurzer Inhalt</p></div></div>
+    <div class="short-region tl-region" id="end-fill"><div class="tl-inset tl-fill"><div class="short-scroller tl-fill"><p class="tl-type-body tall-content">Füllender Inhalt</p></div></div></div>
   </section>
 </main>
 <script>

@@ -13,12 +13,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import com.top_logic.layout.react.I18NConstants;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactCommandHandler;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.ScriptingControl;
 import com.top_logic.layout.react.reveal.ChildRevealer;
 import com.top_logic.layout.react.state.AccordionState;
+import com.top_logic.util.error.TopLogicException;
 
 /**
  * A {@link ReactControl} that renders a stack of sections, each with a header and a body that is
@@ -29,6 +31,12 @@ import com.top_logic.layout.react.state.AccordionState;
  * is initially expanded, when the accordion is attached or written). From then on it stays part of
  * the state: collapsing a section only hides its content, so that what the user did there survives
  * until the section is expanded again. A section never expanded has no content.
+ * </p>
+ *
+ * <p>
+ * A {@link #setSectionHidden(String, boolean) hidden} section is not displayed: the content of an
+ * expanded one is created when the section is shown for the first time, and content that exists is
+ * kept, but {@link #detach() detached} while the section is hidden.
  * </p>
  *
  * <p>
@@ -75,7 +83,8 @@ public class ReactAccordionControl extends ReactControl implements ChildRevealer
 	 * @param sections
 	 *        The sections, in the order from top to bottom. Their
 	 *        {@link AccordionSection#isExpanded() expansion} is the initial one; in an exclusive
-	 *        accordion, only the first of the initially expanded sections is expanded.
+	 *        accordion, only one of the initially expanded sections is expanded: the first one that
+	 *        is not {@link AccordionSection#isHidden() hidden}, or the first one if all are hidden.
 	 * @param exclusive
 	 *        Whether at most one section is expanded at a time.
 	 */
@@ -88,14 +97,38 @@ public class ReactAccordionControl extends ReactControl implements ChildRevealer
 			if (_sections.put(id, section) != null) {
 				throw new IllegalArgumentException("Duplicate section ID: " + id);
 			}
-			if (section.isExpanded() && !(exclusive && !_expanded.isEmpty())) {
+			if (section.isExpanded()) {
 				_expanded.add(id);
 			}
+		}
+		if (exclusive && _expanded.size() > 1) {
+			String single = initiallyExpanded();
+			_expanded.removeIf(id -> !id.equals(single));
 		}
 		putState(AccordionState.EXCLUSIVE__PROP, exclusive);
 		writeSections();
 		// The content of the expanded sections is created when this accordion is attached (or
 		// written) - see onAttach().
+	}
+
+	/**
+	 * The one of the expanded sections that an exclusive accordion starts with: a hidden section does
+	 * not take the place of one the user sees.
+	 */
+	private String initiallyExpanded() {
+		String first = null;
+		for (AccordionSection section : _sections.values()) {
+			if (!_expanded.contains(section.getId())) {
+				continue;
+			}
+			if (!section.isHidden()) {
+				return section.getId();
+			}
+			if (first == null) {
+				first = section.getId();
+			}
+		}
+		return first;
 	}
 
 	/**
@@ -122,7 +155,8 @@ public class ReactAccordionControl extends ReactControl implements ChildRevealer
 	 * Expands or collapses the section with the given ID.
 	 *
 	 * <p>
-	 * Expanding a section creates its content, unless it was expanded before. In an
+	 * Expanding a section creates its content, unless it was expanded before; the content of a
+	 * {@link #setSectionHidden(String, boolean) hidden} one is created when it is shown. In an
 	 * {@link #isExclusive() exclusive} accordion, expanding a section collapses all others. Each
 	 * section whose expansion changes is reported to the
 	 * {@link #addExpansionListener(AccordionExpansionListener) expansion listeners}.
@@ -156,7 +190,7 @@ public class ReactAccordionControl extends ReactControl implements ChildRevealer
 		}
 
 		List<ReactControl> created = new ArrayList<>();
-		if (expanded && isAttached()) {
+		if (expanded && isAttached() && !isSectionHidden(sectionId)) {
 			// An accordion not yet displayed creates the content when it is attached or written.
 			ReactControl content = createContent(sectionId);
 			if (content != null && !isSectionHidden(sectionId)) {
@@ -171,6 +205,7 @@ public class ReactAccordionControl extends ReactControl implements ChildRevealer
 		for (ReactControl content : created) {
 			content.attach();
 		}
+		visibleChildrenChanged();
 
 		for (String other : collapsed) {
 			notifyExpansionChanged(other, false);
@@ -223,13 +258,13 @@ public class ReactAccordionControl extends ReactControl implements ChildRevealer
 	}
 
 	/**
-	 * Creates the content of each expanded section that has none yet, and displays it unless the
-	 * section is left out.
+	 * Creates the content of each expanded section that has none yet, and displays it. A hidden
+	 * section gets its content when it is shown.
 	 */
 	private void materializeExpandedContents() {
 		List<ReactControl> created = new ArrayList<>();
 		for (String sectionId : _sections.keySet()) {
-			if (_expanded.contains(sectionId)) {
+			if (_expanded.contains(sectionId) && !isSectionHidden(sectionId)) {
 				ReactControl content = createContent(sectionId);
 				if (content != null && !isSectionHidden(sectionId)) {
 					created.add(content);
@@ -297,9 +332,9 @@ public class ReactAccordionControl extends ReactControl implements ChildRevealer
 	 * again.
 	 *
 	 * <p>
-	 * The section keeps its content and its expansion; neither its header actions nor its content
-	 * are sent to the client while it is left out. Being not displayed, both are detached until the
-	 * section is shown again.
+	 * The section keeps its content and its expansion. While it is left out, neither its header
+	 * actions nor its content are sent to the client, and both are detached. The content of an
+	 * expanded section that has none yet is created when the section is shown.
 	 * </p>
 	 *
 	 * @param sectionId
@@ -313,47 +348,46 @@ public class ReactAccordionControl extends ReactControl implements ChildRevealer
 			return;
 		}
 		section.withHidden(hidden);
+		if (!hidden && isAttached() && _expanded.contains(sectionId)) {
+			// An accordion not yet displayed creates the content when it is attached or written.
+			createContent(sectionId);
+		}
 		writeSections();
-		if (isAttached()) {
-			setDisplayed(section.getActions(), !hidden);
-			setDisplayed(_contents.get(sectionId), !hidden);
+		updateDisplayed(section, section.getActions());
+		updateDisplayed(section, _contents.get(sectionId));
+	}
+
+	/**
+	 * Attaches or detaches the given part of a section, depending on whether the section is
+	 * displayed.
+	 */
+	private void updateDisplayed(AccordionSection section, ReactControl part) {
+		if (part == null) {
+			return;
+		}
+		if (isAttached() && !section.isHidden()) {
+			part.attach();
+		} else {
+			part.detach();
 		}
 	}
 
 	/**
-	 * {@inheritDoc}
-	 *
-	 * <p>
-	 * Includes the header actions and the content of a {@link #setSectionHidden(String, boolean)
-	 * hidden} section, which are not part of the state.
-	 * </p>
+	 * Disposes the contents and header actions of all sections, including those of hidden sections,
+	 * which are not part of the state.
 	 */
 	@Override
 	protected void cleanupChildren() {
 		super.cleanupChildren();
 		for (AccordionSection section : _sections.values()) {
-			ReactControl actions = section.getActions();
-			if (actions != null) {
-				actions.cleanupTree();
+			if (section.getActions() != null) {
+				section.getActions().cleanupTree();
 			}
 		}
 		for (ReactControl content : _contents.values()) {
 			content.cleanupTree();
 		}
-	}
-
-	/**
-	 * Attaches or detaches the given part of a section, {@code null} for a part that does not exist.
-	 */
-	private static void setDisplayed(ReactControl part, boolean displayed) {
-		if (part == null) {
-			return;
-		}
-		if (displayed) {
-			part.attach();
-		} else {
-			part.detach();
-		}
+		_contents.clear();
 	}
 
 	/**
@@ -399,19 +433,32 @@ public class ReactAccordionControl extends ReactControl implements ChildRevealer
 
 	/**
 	 * Expands the section with the given id. Revealing a section that is expanded already changes
-	 * nothing.
+	 * nothing. A {@link #setSectionHidden(String, boolean) hidden} section is not revealed: the user
+	 * does not see it.
+	 *
+	 * @throws TopLogicException
+	 *         With {@link I18NConstants#ERROR_NAVIGATION_NOT_AVAILABLE} for a hidden section.
 	 */
 	@Override
 	public void revealChild(String key) {
+		checkNotHidden(key);
 		setExpanded(key, true);
 	}
 
 	/**
-	 * Handles expanding and collapsing a section from the client.
+	 * Handles expanding and collapsing a section from the client. A hidden section is refused, as in
+	 * {@link #revealChild(String)}.
 	 */
 	@ReactCommandHandler(TOGGLE_SECTION_COMMAND)
 	void handleToggleSection(ToggleSectionArguments args) {
+		checkNotHidden(args.getSectionId());
 		setExpanded(args.getSectionId(), args.isExpanded());
+	}
+
+	private void checkNotHidden(String sectionId) {
+		if (isSectionHidden(sectionId)) {
+			throw new TopLogicException(I18NConstants.ERROR_NAVIGATION_NOT_AVAILABLE);
+		}
 	}
 
 	/**

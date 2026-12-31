@@ -19,7 +19,7 @@ Issue: [#433](https://git.top-logic.com/TopLogic/tl-ai/issues/433).
 | Scenario model (`<eval>`, `<arm>`, `<scenario>`, `<kb-query>`, `<tool-sequence>`, `<presented>`, `<citations>`, `<judge>`) | `EvalConfig`, `EvalScenario`, `Expectation` and its five kinds |
 | The judge model of a `<judge>`, and what a run answered | `Judge`, `RunAnswer` |
 | Loading and checking a scenario file | `EvalConfigs` |
-| One run of one scenario on one arm | `EvalRunner`, `RunObservation` |
+| One run of one scenario on one arm | `EvalRunner`, `RunObservation`, `ScenarioUser` (the messages and answers of the user) |
 | The whole matrix | `EvalMatrix`, `EvalFixture` |
 | Deciding whether it worked | `Graders`, `Verdict`, `RunRecord` |
 | Output | `EvalCsv` (raw), `EvalReport` (aggregate) |
@@ -100,6 +100,11 @@ to get a green matrix that means nothing:
 4. **Make it discriminate.** `exactly-alphas-two-tickets-are-triaged` counts rather than checking
    Alpha's two, because the interesting failure is a model that triages all three. An expectation
    that only confirms the happy path catches nothing.
+
+**A task about one object** - an agent whose tools ask `aiRunSubject()` - names the object with a
+`<subject-expression>`, TL-Script evaluated before each run with the rights of the account the run
+acts as. If it does not name exactly one object the account may read, the scenario could not be run,
+and the row does not count.
 
 Then teach the scripted model to solve it, in `EvalScripts.oracle()`, and add the near-miss you
 expect a real model to make. That is what keeps the zero-cost build honest.
@@ -239,6 +244,61 @@ its subagents spent - how many there were, their tokens and their tool calls.
 
 ---
 
+## Feedback conversations
+
+`feedback-scenarios.config.xml` puts eight conversations on reporting a problem to Albert with the
+skill `tl-feedback` of `tl-ai-feedback`. The issue tracker is in memory (`FeedbackFixture`) and starts
+every run with one open and one closed issue; the TL-Script functions `evalTracker*` read it for the
+expectations.
+
+| Conversation | What must hold afterwards |
+|---|---|
+| `problem-solved` | the problem is explained, nothing is filed |
+| `new-issue` | searched first, one issue without files, named with its number |
+| `duplicate` | no new issue, one comment on the existing one |
+| `rejected` | the card was shown, the user declined it, nothing is filed |
+| `usage-question` | the question is answered, the issue tracker is not touched |
+| `screenshot` | one issue with exactly the attached picture |
+| `session-log` | one issue with the two files of the log, after the user agreed |
+| `no-tracker` | the application has no issue tracker: the agent says that it cannot report the problem |
+
+All of them need a real model for a statement on the skill:
+
+```bash
+export tl_anthropic_api_key="..."              # or a file of that name in -Dtl_secrets_dir=<directory>
+mvn -pl tl-ai-eval test -DskipTests=false -Dtl.ai.feedback.e2e=true -Dtest=com.top_logic.ai.eval.TestFeedbackEval
+```
+
+`-Dtl.ai.feedback.scenarios=id,id` runs some of them, `-Dtl.ai.feedback.repeats=1` each only once. The
+CSV lands in `target/eval/feedback-<timestamp>.csv`, and every verdict is printed with its detail. The
+conversations with all tool calls and their results are in the directory
+`target/eval/feedback-<timestamp>-transcripts`, one JSON file per run; read them before you blame the
+model or the skill. `TestResearchEval` writes them the same way.
+`TestFeedbackPlumbing` runs all eight in every build on a scripted model that does what the oracles
+say, and with the mistakes the expectations exist for.
+
+A scenario describes such a conversation with
+
+- `<follow-ups>`: what the user writes after each answer. The texts are fixed, so each must fit whatever
+  the agent answered. The expectations are decided after the last answer.
+- `<replies>`: what the user answers when the agent asks while it works (`askUser`), e.g.
+  `<reply to="calendar" text="Yes, please."/>`. The first reply whose pattern `to` matches the question or
+  its options is given, as often as it matches; without `to`, it is for every question.
+- `<files>`: files of the web application attached to the first message.
+- `confirm`: what the person does with a tool call that asks. `approve` confirms every call; `reject`
+  declines the calls that [ask every time](../tl-ai-core/src/main/java/META-INF/tl-docs/ai/security/tool-authorization.md)
+  and confirms the others. With `none`, the default, nobody is there to ask, and the tools that need a
+  person are not offered.
+- `<answer contains="..." lacks="...">`: regular expressions on the text of all answers and questions of
+  the agent together.
+
+**A question of the agent never waits for a person**, in no scenario and also not when a subagent asks.
+Without a reply for it, the user answers with the next follow-up, which is then not sent again as a
+message: to the user it makes no difference whether the agent asks in its answer or with a card. If there
+is no follow-up left either, the run is stopped at once, and `run-completed` fails with the question.
+
+---
+
 ## What these numbers may not be used for
 
 **Ranking two arms that both mostly work.** With a handful of scenarios this eval can show that an
@@ -264,8 +324,6 @@ Follow-ups, each of which changes what the report can say:
 - **Cost in currency.** The price catalogue is already fetched and parsed (`ModelInfo.cost()`), and
   nothing in the codebase reads it. Tokens × price, including the cache prices and the prompt-size tiers,
   with "no price known" as a first-class outcome rather than zero.
-- **An `askUser` responder.** An unattended run that reaches `askUser` blocks until the interaction
-  timeout. No scenario here triggers it; one that did would need a watcher answering from a script.
 - **Resetting a live application.** The fixture here is a fresh H2 knowledge base per suite, reseeded
   before every single run. Doing the same against a running application is a separate problem, and
   the demo's `reset.tlscript` is what exists today.

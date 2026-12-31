@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { React } from 'tl-react-bridge'
 import { createRoot, type Root } from 'react-dom/client'
 import { bundle } from './i18n'
@@ -157,6 +157,92 @@ describe('renderMarkdown', () => {
     // The place of the copy button survives the filter; the button is rendered into it by `Markdown`.
     expect(html).toContain('<span class="code-copy" data-code-copy=""></span>')
     expect(html).toContain('language-java')
+  })
+})
+
+describe('an invisible character of an answer', () => {
+  const RLO = String.fromCodePoint(0x202e)
+  const NAMED = '<span class="tl-invisible-character">U+202E</span>'
+
+  it('is named in prose, links, code and tables', () => {
+    for (const text of [`a${RLO}b`, `# a${RLO}b`, `[a${RLO}b](https://example.com)`, `\`a${RLO}b\``, `| h |\n|--|\n| a${RLO}b |`]) {
+      const html = render(text)
+      expect(html, text).toContain(`a${NAMED}b`)
+      expect(html, text).not.toContain(RLO)
+    }
+    expect(render(`\`\`\`java\nint a${RLO}b;\n\`\`\``)).toContain(NAMED)
+  })
+
+  it('is named where the model wrote it as an entity', () => {
+    expect(render('a&#x202E;b')).toContain(`a${NAMED}b`)
+  })
+
+  it('is named in a tooltip', () => {
+    expect(render(`[a](https://example.com "x${RLO}y")`)).toContain('title="xU+202Ey"')
+  })
+
+  it('leaves an answer without one as it is', () => {
+    expect(render('Größe 5 € 👩🏽‍💻 עברית')).toContain('Größe 5 € 👩🏽‍💻 עברית')
+  })
+})
+
+describe('a link to a page of this application', () => {
+  afterEach(() => {
+    delete document.body.dataset.contextPath
+  })
+
+  it('gets the slash the model left out', () => {
+    document.body.dataset.contextPath = '/my-app'
+    expect(render('[1](my-app/view/issues/issue/4)')).toContain('href="/my-app/view/issues/issue/4"')
+  })
+
+  it('leaves every other link as it is written', () => {
+    document.body.dataset.contextPath = '/my-app'
+    for (const href of ['/my-app/view/a', 'https://example.com/my-app/x', 'my-apple/x', 'other/my-app/x', '//my-app/x']) {
+      expect(render(`[1](${href})`), href).toContain(`href="${href}"`)
+    }
+  })
+
+  it('completes nothing in an application at the root of its server', () => {
+    document.body.dataset.contextPath = ''
+    expect(render('[1](view/issues/4)')).toContain('href="view/issues/4"')
+  })
+})
+
+describe('where a link of an answer opens', () => {
+  beforeEach(() => {
+    document.body.dataset.contextPath = '/my-app'
+    window.history.replaceState(null, '', '/my-app/view/issues')
+  })
+
+  afterEach(() => {
+    delete document.body.dataset.contextPath
+    window.history.replaceState(null, '', '/')
+  })
+
+  const link = (href: string) => {
+    const holder = document.createElement('div')
+    holder.innerHTML = render(`[1](${href})`)
+    return holder.querySelector('a')!
+  }
+
+  it('is a tab of its own for another site', () => {
+    expect(link('https://example.com').getAttribute('target')).toBe('_blank')
+    expect(link('https://example.com').getAttribute('rel')).toBe('noopener noreferrer')
+  })
+
+  it('is the window for a page of this application, also without its first slash', () => {
+    expect(link('/my-app/view/issues/4').hasAttribute('target')).toBe(false)
+    expect(link('my-app/view/issues/4').hasAttribute('target')).toBe(false)
+  })
+
+  it('is no empty tab for an e-mail or a call', () => {
+    expect(link('mailto:somebody@example.com').hasAttribute('target')).toBe(false)
+    expect(link('tel:+4970311234').hasAttribute('target')).toBe(false)
+  })
+
+  it('is not what the text says in HTML', () => {
+    expect(render('<a href="/my-app/view/issues" target="_blank">x</a>')).not.toContain('target')
   })
 })
 

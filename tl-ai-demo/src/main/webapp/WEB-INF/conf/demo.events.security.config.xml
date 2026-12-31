@@ -9,7 +9,8 @@
 	                     programme (sessions, speaker assignments, attachments) and the venues with
 	                     their rooms and addresses.
 	  eventPlanner       every account that logged in (the members of the default group "user", which
-	                     the anonymous account never joins): creates events and reads the contacts.
+	                     the anonymous account never joins): creates events and reads the contacts and
+	                     the issues reported to the demo's own issue tracker (demo.issues).
 	  eventManager       the account an event names as manager (Event#manager, the creator by
 	                     default): reads, changes and deletes that event, its programme, its
 	                     registrations and its sponsorships.
@@ -51,8 +52,8 @@
 					</role>
 					<role name="eventPlanner">
 						<description>
-							<en>Creates events and reads the contacts. The members of the group "user" hold this role on the security root.</en>
-							<de>Erstellt Veranstaltungen und liest die Kontakte. Die Mitglieder der Gruppe "user" haben diese Rolle auf der Sicherheitswurzel.</de>
+							<en>Creates events and reads the contacts and the reported issues. The members of the group "user" hold this role on the security root.</en>
+							<de>Erstellt Veranstaltungen und liest die Kontakte und die gemeldeten Issues. Die Mitglieder der Gruppe "user" haben diese Rolle auf der Sicherheitswurzel.</de>
 						</description>
 					</role>
 					<role name="eventManager">
@@ -185,6 +186,11 @@
 						</rule>
 						<rule id="demo.events.InvoiceRoot"
 							meta-element="demo.events:Invoice"
+						>
+							<singleton module="SecurityStructure"/>
+						</rule>
+						<rule id="demo.issues.IssueRoot"
+							meta-element="demo.issues:Issue"
 						>
 							<singleton module="SecurityStructure"/>
 						</rule>
@@ -359,6 +365,16 @@
 						/>
 						<grant operation="Delete"
 							roles="masterDataManager"
+						/>
+					</class>
+					<!--
+						The issues are read by every account that logged in. The issue tracker writes them
+						(com.top_logic.ai.demo.issues.DemoTracker), so nobody else gets a grant to do so.
+						Comments and attachments have the issue as access parent.
+					-->
+					<class name="demo.issues:Issue">
+						<grant operation="Read"
+							roles="eventPlanner"
 						/>
 					</class>
 					<!--

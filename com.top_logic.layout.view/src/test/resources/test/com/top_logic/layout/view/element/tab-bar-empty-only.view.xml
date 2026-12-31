@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<view>
+	<tab-bar>
+		<empty>
+			<view-ref view="sidebar-item-content.view.xml"/>
+		</empty>
+	</tab-bar>
+</view>

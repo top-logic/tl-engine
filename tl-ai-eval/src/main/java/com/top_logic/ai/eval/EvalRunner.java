@@ -5,16 +5,33 @@
  */
 package com.top_logic.ai.eval;
 
+import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
+import com.top_logic.basic.FileManager;
+import com.top_logic.basic.config.SimpleInstantiationContext;
+import com.top_logic.basic.io.binary.BinaryData;
+import com.top_logic.basic.thread.CancelScope;
+import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.knowledge.service.HistoryUtils;
+import com.top_logic.knowledge.service.PersistencyLayer;
+import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.ai.core.agent.AgentFactory;
 import com.top_logic.ai.core.agent.StopReason;
 import com.top_logic.ai.core.agent.ToolContext;
+import com.top_logic.ai.core.agent.approval.ApprovalCallback;
 import com.top_logic.ai.core.agent.approval.ApprovalMode;
+import com.top_logic.ai.core.agent.approval.ApprovalRequest;
+import com.top_logic.ai.core.agent.approval.ApprovalResult;
+import com.top_logic.ai.core.agent.approval.UserInteractionStore;
 import com.top_logic.ai.core.agent.subagent.SubagentJob;
 import com.top_logic.ai.core.agent.subagent.SubagentJobRegistry;
 import com.top_logic.ai.core.agent.subagent.SubagentJobStatus;
@@ -25,6 +42,8 @@ import com.top_logic.ai.core.execution.AgentExecutionStore;
 import com.top_logic.ai.core.execution.AgentExecutionStore.SessionKind;
 import com.top_logic.ai.core.execution.AgentRunner;
 import com.top_logic.ai.core.execution.ExecutionRecorder;
+import com.top_logic.ai.core.execution.WaitingCaller;
+import com.top_logic.ai.core.execution.model.AgentFile;
 import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.ai.core.message.AssistantMessage;
 import com.top_logic.ai.core.message.ContentPart;
@@ -36,10 +55,18 @@ import com.top_logic.ai.core.message.UserMessage;
 import com.top_logic.ai.core.provider.LLMProviderService;
 import com.top_logic.ai.core.provider.ModelRef;
 import com.top_logic.ai.core.provider.catalog.ModelInfo;
+import com.top_logic.ai.core.security.RunSecurity;
+import com.top_logic.ai.core.security.SubjectComputation;
+import com.top_logic.ai.core.session.AttachedFiles;
 import com.top_logic.ai.core.session.Citation;
 import com.top_logic.ai.core.session.ConversationLog;
+import com.top_logic.ai.core.session.ConversationLogListener;
 import com.top_logic.ai.core.session.Part;
 import com.top_logic.ai.core.session.Turn;
+import com.top_logic.ai.core.tools.task.TaskStore;
+import com.top_logic.ai.core.session.persist.ConversationLogSerializer;
+import com.top_logic.ai.tool.api.CancellationToken;
+import com.top_logic.model.TLObject;
 
 /**
  * Runs one scenario on one arm, once, and grades it.
@@ -52,13 +79,21 @@ import com.top_logic.ai.core.session.Turn;
  * </p>
  *
  * <p>
- * The run is auto-approving ({@link ToolContext#forCurrentUser()}), because there is no human to
- * ask. The consequence has to be stated rather than hidden: an unattended run may call any write
+ * Unless the scenario says what a person {@link EvalScenario#getConfirm() confirms}, the run is
+ * auto-approving ({@link ToolContext#forCurrentUser()}), because there is no human to ask. The consequence has to be stated rather than hidden: an unattended run may call any write
  * tool its agent carries, so an eval account should hold exactly the rights the scenarios need and
  * the suite should run against a throwaway knowledge base.
  * </p>
+ *
+ * <p>
+ * A question the agent asks is answered by the {@link ScenarioUser}; one it cannot answer stops the run
+ * instead of waiting for a person.
+ * </p>
  */
 public class EvalRunner {
+
+	/** Label of the expectation every scenario has without writing it. */
+	private static final String RUN_COMPLETED = "run-completed";
 
 	private EvalRunner() {
 		// Static utility.
@@ -74,6 +109,11 @@ public class EvalRunner {
 	 * the expectations still decide the outcome - a model that errored halfway and still left the
 	 * right data behind is not a pass, and one that errored and left nothing fails on the
 	 * expectations rather than on the exception.
+	 * </p>
+	 *
+	 * <p>
+	 * Cancelling the caller, e.g. the job that runs a whole matrix, is no failure of the run: it stops
+	 * the run, and this method throws the cancellation instead of returning a row.
 	 * </p>
 	 *
 	 * @param actor
@@ -96,6 +136,25 @@ public class EvalRunner {
 			return RunRecord.couldNotRun(scenario.getId(), arm, repeat, unusable);
 		}
 
+		TLObject subject = null;
+		if (scenario.getSubjectExpression() != null) {
+			WaitingCaller waiting = WaitingCaller.connect(new CancellationToken());
+			try {
+				subject = subject(scenario);
+			} catch (RuntimeException ex) {
+				waiting.checkCancelled(ex);
+				return RunRecord.couldNotRun(scenario.getId(), arm, repeat,
+					"The subject expression failed: " + ex.getMessage());
+			} finally {
+				waiting.close();
+			}
+			if (subject == null) {
+				// Without its subject, the run would measure another task than the scenario describes.
+				return RunRecord.couldNotRun(scenario.getId(), arm, repeat,
+					"The subject expression names no object that the account may read.");
+			}
+		}
+
 		RunObservation observation = new RunObservation();
 		String response = "";
 		RunAnswer answer = RunAnswer.none(scenario.getPrompt());
@@ -104,33 +163,68 @@ public class EvalRunner {
 		String conversationId = null;
 		SubagentRegistries.Lease registry = null;
 		String error = null;
+		String unanswered = null;
+		String transcript = "";
 		long startedAt = System.currentTimeMillis();
 
-		ToolContext context = ToolContext.forCurrentUser();
-		try (AgentEnvironment env = AgentEnvironment.openEphemeral()) {
-			Conversation conversation = new Conversation();
-			conversation.add(new UserMessage(UUID.randomUUID().toString(), Instant.now(),
-				List.of(new TextContent(scenario.getPrompt()))));
-			recordUserTurn(env.logListener().log(), scenario.getPrompt());
-
+		if (subject != null && !isReadable(subject)) {
+			return RunRecord.couldNotRun(scenario.getId(), arm, repeat,
+				"The account may not read the object that the subject expression names.");
+		}
+		CancelScope caller = CancelScope.current();
+		try {
 			AgentSession session = AgentExecutionStore.getInstance()
-				.createSession(SessionKind.SCRIPT, actor, sessionTitle(scenario, arm, repeat),
+				.createSession(sessionKind(scenario), actor, sessionTitle(scenario, arm, repeat),
 					ApprovalMode.AUTO_APPROVE);
+			List<AgentFile> files = attach(scenario, session, actor);
 
 			conversationId = ExecutionRecorder.conversationIdOf(session);
 			registryKey = SubagentRegistries.conversationKey(conversationId);
 			// Borrowed for the whole run, so that what the subagents spent can still be read after the
 			// lead finished: the run's own lease lets an idle registry go when the run ends.
 			registry = SubagentRegistries.borrow(registryKey);
-			AgentRunner.RecordedRun run = AgentRunner.run(arm.getAgent(), conversation, null,
-				context, observation, null, env.logListener().log(), session, null);
-			response = run.response() == null ? "" : run.response();
-			answer = new RunAnswer(scenario.getPrompt(), lastText(conversation), response,
-				citations(env.logListener().log()));
+
+			ConversationState state = ConversationState.create();
+			ScenarioUser user = new ScenarioUser(scenario, state.interactionStore());
+			registry.registry().addListener(user);
+
+			Conversation conversation = new Conversation();
+			List<String> written = new ArrayList<>();
+			List<String> shown = new ArrayList<>();
+			List<Citation> citations = new ArrayList<>();
+			ConversationLog log = state.logListener().log();
+			for (String message = user.nextMessage(); message != null; message = user.nextMessage()) {
+				addUserMessage(conversation, log, message, files);
+				files = List.of();
+
+				int answered = conversation.messages().size();
+				AgentRunner.RecordedRun run;
+				try {
+					run = runMessage(scenario, arm, subject, conversation, observation, state, session, user);
+				} finally {
+					transcript = ConversationLogSerializer.toJson(log);
+					unanswered = user.unanswered();
+				}
+				List<String> questions = user.takeQuestions();
+				written.addAll(questions);
+				shown.addAll(questions);
+				response = run.response() == null ? "" : run.response();
+				written.add(lastText(conversation, answered));
+				shown.add(response);
+				citations.addAll(citations(log));
+				answer = new RunAnswer(scenario.getPrompt(), joined(written), joined(shown), citations);
+				if (observation.stopReason() != StopReason.COMPLETE || unanswered != null) {
+					// The user would not go on with a message that answers this one.
+					break;
+				}
+			}
 		} catch (RuntimeException ex) {
+			if (caller != null) {
+				// The abort of the suite is no result of the scenario.
+				caller.checkCancelled(ex);
+			}
 			error = ex.getClass().getSimpleName() + ": " + ex.getMessage();
 		} finally {
-			context.transaction().close();
 			if (registry != null) {
 				subagents = subagentTotals(registry.registry());
 				// The registries belong to the process. A subagent still running when the lead
@@ -161,7 +255,8 @@ public class EvalRunner {
 
 		List<String> toolCalls = observation.toolCalls();
 		List<Verdict> verdicts = new ArrayList<>();
-		verdicts.add(completionVerdict(stopReason, error));
+		verdicts.add(unanswered != null ? unansweredVerdict(unanswered)
+			: completionVerdict(stopReason, error, observation.providerError()));
 		verdicts.addAll(Graders.grade(scenario, toolCalls, observation.calls(), answer,
 			judge.forRun(actor, conversationId)));
 		TokenUsage usage = observation.usage();
@@ -172,7 +267,24 @@ public class EvalRunner {
 			outcome, observation.turns(), usage.promptTokens(), usage.cacheReadTokens(),
 			usage.outputTokens(), durationMs,
 			stopReason != null ? stopReason.name() : (error != null ? "ERROR" : "UNKNOWN"),
-			toolCalls, verdicts, response, error, subagents);
+			toolCalls, verdicts, response, error, subagents, transcript);
+	}
+
+	/** Fails a run that was stopped because the scenario has no answer to a question of the agent. */
+	private static Verdict unansweredVerdict(String question) {
+		return Verdict.fail(RUN_COMPLETED, "The agent asked a question for which the scenario has neither a reply"
+			+ " nor a follow-up left, so the run was stopped: " + question);
+	}
+
+	/**
+	 * The object the scenario is about, computed now with the access rights of the account of this
+	 * thread; <code>null</code> if the expression names none.
+	 */
+	private static TLObject subject(EvalScenario scenario) {
+		SubjectComputation computation = SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY
+			.getInstance(scenario.getSubjectExpression());
+		return SubjectComputation.objectOf(
+			ThreadContext.<Object, RuntimeException, RuntimeException> withSecurityChecks(true, computation::subject));
 	}
 
 	/**
@@ -187,16 +299,16 @@ public class EvalRunner {
 	 * is the right bar for every other scenario too: a task abandoned at the turn limit is not done.
 	 * </p>
 	 */
-	static Verdict completionVerdict(StopReason stopReason, String error) {
-		String label = "run-completed";
+	static Verdict completionVerdict(StopReason stopReason, String error, String providerError) {
 		if (error != null) {
-			return Verdict.fail(label, "The run threw: " + error);
+			return Verdict.fail(RUN_COMPLETED, "The run threw: " + error);
 		}
 		if (stopReason == StopReason.COMPLETE) {
-			return Verdict.pass(label, "the loop finished by itself");
+			return Verdict.pass(RUN_COMPLETED, "the loop finished by itself");
 		}
-		return Verdict.fail(label, "The loop stopped as "
+		return Verdict.fail(RUN_COMPLETED, "The loop stopped as "
 			+ (stopReason == null ? "no completion was announced" : stopReason.name())
+			+ (providerError == null ? "" : " (" + providerError + ")")
 			+ ", so the task was not carried to an end.");
 	}
 
@@ -278,12 +390,115 @@ public class EvalRunner {
 		return new SubagentTotals(runs, input, cached, output, calls);
 	}
 
+	/** Whether the scenario needs what only a chat has: a next message, files or a person to ask. */
+	private static boolean isChat(EvalScenario scenario) {
+		return !scenario.getFollowUps().isEmpty() || !scenario.getFiles().isEmpty()
+			|| scenario.getConfirm() != Confirmation.NONE;
+	}
+
+	private static SessionKind sessionKind(EvalScenario scenario) {
+		return isChat(scenario) ? SessionKind.CHAT : SessionKind.SCRIPT;
+	}
+
+	/** Runs the agent on the last message of the conversation, in a context and transaction of its own. */
+	private static AgentRunner.RecordedRun runMessage(EvalScenario scenario, EvalConfig.Arm arm, TLObject subject,
+			Conversation conversation, RunObservation observation, ConversationState state, AgentSession session,
+			ScenarioUser user) {
+		ToolContext context = context(scenario.getConfirm(), subject);
+		ConversationLog log = state.logListener().log();
+		user.waitsFor(context.cancellationToken());
+		try (WaitingCaller caller = WaitingCaller.connect(context.cancellationToken());
+				AgentEnvironment env = state.open(context.cancellationToken())) {
+			AgentRunner.RecordedRun run = isChat(scenario)
+				? AgentRunner.runTurn(arm.getAgent(), conversation, null, context, observation, null, log, session,
+					AgentFactory.RunOverrides.NONE)
+				: AgentRunner.run(arm.getAgent(), conversation, null, context, observation, null, log, session, null);
+			caller.checkCancelled();
+			return run;
+		} finally {
+			context.transaction().close();
+		}
+	}
+
+	/**
+	 * What the messages of one conversation share. Each message is a run of its own, with its own
+	 * {@link CancellationToken}.
+	 */
+	private record ConversationState(ConversationLogListener logListener, TaskStore taskStore,
+			UserInteractionStore interactionStore, Set<String> loadedSkills) {
+
+		static ConversationState create() {
+			return new ConversationState(new ConversationLogListener(new ConversationLog()), new TaskStore(),
+				new UserInteractionStore(), Collections.synchronizedSet(new LinkedHashSet<>()));
+		}
+
+		AgentEnvironment open(CancellationToken run) {
+			return AgentEnvironment.open(logListener, taskStore, interactionStore, loadedSkills, run);
+		}
+	}
+
+	private static boolean isReadable(TLObject subject) {
+		ToolContext context = ToolContext.forCurrentUser(subject);
+		try {
+			return RunSecurity.readableSubject(context.security()) != null;
+		} finally {
+			context.transaction().close();
+		}
+	}
+
+	private static ToolContext context(Confirmation confirm, TLObject subject) {
+		ToolContext unasked = ToolContext.forCurrentUser(subject);
+		if (confirm == Confirmation.NONE) {
+			return unasked;
+		}
+		return new ToolContext(unasked.security(), new ApprovalCallback() {
+			@Override
+			public ApprovalResult requestApproval(ApprovalRequest request) {
+				return confirm == Confirmation.REJECT && request.confirmEveryCall()
+					? new ApprovalResult.Rejected(null, ScenarioUser.ANSWERED_VIA)
+					: new ApprovalResult.Approved(ScenarioUser.ANSWERED_VIA);
+			}
+
+			@Override
+			public boolean asksPerson() {
+				return true;
+			}
+		}, unasked.transaction(), unasked.cancellationToken());
+	}
+
+	/** Stores the files of the scenario as files of the chat. */
+	private static List<AgentFile> attach(EvalScenario scenario, AgentSession session, Person actor) {
+		if (scenario.getFiles().isEmpty()) {
+			return List.of();
+		}
+		HistoryUtils.updateSessionRevision();
+		List<AgentFile> result = new ArrayList<>();
+		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
+			for (EvalScenario.AttachedFile file : scenario.getFiles()) {
+				BinaryData data = FileManager.getInstance().getData(file.getResource());
+				AgentFile stored = AgentFile.create(actor, Path.of(data.getName()).getFileName().toString(), data, null);
+				session.addFile(stored);
+				result.add(stored);
+			}
+			tx.commit();
+		}
+		HistoryUtils.updateSessionRevision();
+		return result;
+	}
+
+	private static String joined(List<String> texts) {
+		return texts.stream().filter(text -> !text.isBlank()).collect(Collectors.joining("\n\n"));
+	}
+
 	/**
 	 * The text of the last assistant message that has text, as the model wrote it.
+	 *
+	 * @param start
+	 *        The number of messages at the start of the conversation that are not looked at.
 	 */
-	static String lastText(Conversation conversation) {
+	static String lastText(Conversation conversation, int start) {
 		List<Message> messages = conversation.messages();
-		for (int n = messages.size() - 1; n >= 0; n--) {
+		for (int n = messages.size() - 1; n >= start; n--) {
 			if (messages.get(n) instanceof AssistantMessage assistant) {
 				StringBuilder text = new StringBuilder();
 				for (ContentPart part : assistant.content()) {
@@ -320,11 +535,22 @@ public class EvalRunner {
 	}
 
 	/**
-	 * Opens the transcript turn and records the prompt on it, so the persisted execution carries the
-	 * request it answered - the same thing the chat UI and the TL-Script entry points do.
+	 * Adds a message of the user to the conversation and, as a new turn, to its log, so the persisted
+	 * execution carries the request it answered - the same thing the chat UI and the TL-Script entry
+	 * points do.
 	 */
-	private static void recordUserTurn(ConversationLog log, String prompt) {
-		Turn turn = log.startTurn();
-		turn.setUserParts(List.of(new Part.TextPart(UUID.randomUUID().toString(), Instant.now(), prompt)));
+	private static void addUserMessage(Conversation conversation, ConversationLog log, String message,
+			List<AgentFile> files) {
+		List<ContentPart> content = new ArrayList<>();
+		List<Part> parts = new ArrayList<>();
+		content.add(new TextContent(message));
+		parts.add(new Part.TextPart(UUID.randomUUID().toString(), Instant.now(), message));
+		for (AgentFile file : files) {
+			Part.FilePart part = AttachedFiles.part(file);
+			parts.add(part);
+			content.add(AttachedFiles.content(fileId -> file.getFile().toData(), part));
+		}
+		conversation.add(new UserMessage(UUID.randomUUID().toString(), Instant.now(), content));
+		log.startTurn().setUserParts(parts);
 	}
 }

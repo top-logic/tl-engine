@@ -96,6 +96,14 @@ import com.top_logic.layout.view.navigation.RevealRegistry;
  * </p>
  *
  * <p>
+ * <b>A link to a page of the application closes the dock on a compact display</b>, where the open dock
+ * covers the page: the user sees the page the link leads to, or the question about unsaved input that
+ * keeps them on the current one. The server knows of the closed dock before the browser loads the
+ * page. What the user wrote and an answer in progress are kept. A link to another site, one that opens
+ * a window or a tab, and one to a place within the page leave the dock open.
+ * </p>
+ *
+ * <p>
  * <b>TEMPORARY FORK.</b> Nothing about a floating launcher is chat-specific except its busy dot.
  * <b>Upstream target:</b> a generic {@code <dock>} shell in {@code tl-layout-view} that hosts any
  * element, leaving {@code tl-chat} the busy dot only.

@@ -23,6 +23,7 @@ import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.DefaultContainer;
 import com.top_logic.basic.config.annotation.GlobalKey;
 import com.top_logic.basic.config.annotation.Key;
+import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.config.annotation.TreeProperty;
@@ -85,6 +86,9 @@ public class SidebarElement implements UIElement {
 		/** Configuration name for {@link #getActiveItem()}. */
 		String ACTIVE_ITEM = "active-item";
 
+		/** Configuration name for {@link #getEmpty()}. */
+		String EMPTY = "empty";
+
 		/** Configuration name for {@link #getCollapsed()}. */
 		String COLLAPSED = "collapsed";
 
@@ -122,16 +126,37 @@ public class SidebarElement implements UIElement {
 		 * The ID of the initially active item, or empty for the first navigation item.
 		 *
 		 * <p>
-		 * The item is opened only for a user who sees it. An item whose {@code <access-control>}
-		 * the user can never pass is not built, and an item whose {@code <visibility>} condition does
-		 * not hold when the sidebar is built is not drawn (nor is one in a group or section that is
-		 * not drawn). For such a user, the sidebar opens the first navigation item the user sees
-		 * instead, in the order the items are listed, as it does without this setting. An item that
-		 * is open when its entry is left out later stays open.
+		 * The item is opened only for a user who sees it. An item that is hidden by its
+		 * {@code <access-control>} or its {@code <visibility>} condition when the sidebar is built is
+		 * not drawn (nor is one in a group or section that is not drawn). For such a user, the sidebar opens the first navigation item the user sees
+		 * instead, in the order the items are listed, as it does without this setting. For a user who
+		 * sees no navigation item at all, it opens none and shows its {@link #getEmpty() empty
+		 * content}. An item that is open when its entry is left out later stays open.
 		 * </p>
 		 */
 		@Name(ACTIVE_ITEM)
 		String getActiveItem();
+
+		/**
+		 * What the sidebar shows beside its items while the user sees no navigation item, e.g. a hint
+		 * whom to ask for access.
+		 *
+		 * <p>
+		 * As soon as a navigation item is shown, the sidebar opens it in place of this content: the
+		 * {@link #getActiveItem() initially active item} if the user sees it, otherwise the first
+		 * navigation item the user sees. Left empty, the area beside the items stays empty while the
+		 * user sees no navigation item.
+		 * </p>
+		 *
+		 * @implNote Created when it is displayed, and disposed when an item is opened. Keyed by
+		 *           {@link UIElement.Config#ID} so that a same-path overlay can address an element.
+		 */
+		@Key(UIElement.Config.ID)
+		@Name(EMPTY)
+		@Label("Content without items")
+		@TreeProperty
+		@Options(fun = AllInAppImplementations.class)
+		List<UIElement.Config> getEmpty();
 
 		/**
 		 * Whether the sidebar starts collapsed.
@@ -658,6 +683,12 @@ public class SidebarElement implements UIElement {
 	private static final String FOOTER_COLLAPSED_SEGMENT = "sidebar-footer-collapsed";
 
 	/**
+	 * Segment naming the {@link Config#getEmpty() empty content} of the sidebar in the context it is
+	 * built in.
+	 */
+	private static final String EMPTY_SEGMENT = "sidebar-empty";
+
+	/**
 	 * Segment naming the content of a navigation item in the context it is built in, followed by
 	 * the {@link SidebarItemConfig#getId() id} of the item.
 	 */
@@ -666,6 +697,10 @@ public class SidebarElement implements UIElement {
 	private final List<SidebarItemElement> _items;
 
 	private final String _activeItem;
+
+	private final List<UIElement> _empty;
+
+	private final Location _location;
 
 	private final boolean _collapsed;
 
@@ -697,6 +732,8 @@ public class SidebarElement implements UIElement {
 			_items.add(context.getInstance(itemConfig));
 		}
 		_activeItem = config.getActiveItem();
+		_empty = createElements(context, config.getEmpty());
+		_location = config.location();
 		_collapsed = config.getCollapsed();
 		_drawerOpenSlotName = config.getDrawerOpenSlotName();
 		_drawerToggleSource = "'" + Config.DRAWER_OPEN_SLOT_NAME + "' of the sidebar at " + config.location();
@@ -727,6 +764,8 @@ public class SidebarElement implements UIElement {
 		for (SidebarItemElement item : _items) {
 			result.addAll(item.getChildGroups());
 		}
+		// Shown while no item is open, so there is no key that would open it.
+		addChrome(result, _empty);
 		addChrome(result, _footer);
 		addChrome(result, _footerCollapsed);
 		return result;
@@ -802,6 +841,11 @@ public class SidebarElement implements UIElement {
 			createChrome(_headerCollapsed, context, HEADER_COLLAPSED_SEGMENT),
 			createChrome(_footer, context, FOOTER_SEGMENT),
 			createChrome(_footerCollapsed, context, FOOTER_COLLAPSED_SEGMENT));
+
+		// Laid out like the content of an item, see createContent().
+		sidebar.setEmptyContent(ContentControls.emptyContent(_empty, context, EMPTY_SEGMENT, _location,
+			emptyContext -> MaximizeArea.create(emptyContext,
+				areaContext -> ContentControls.toControl(_empty, areaContext))));
 
 		for (Consumer<ReactSidebarControl> binding : bindings) {
 			binding.accept(sidebar);
@@ -929,7 +973,7 @@ public class SidebarElement implements UIElement {
 		}
 		UnitAccess access = guards.get(index);
 		return AccessChecks.guard(access, visible, AccessChecks.contentContext(access, context),
-			inner -> guarded(elements, itemId, inner, guards, visible, index + 1));
+			inner -> guarded(elements, itemId, inner, guards, visible, index + 1), true);
 	}
 
 	/**

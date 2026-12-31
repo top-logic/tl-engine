@@ -1,7 +1,7 @@
-import { React, useTLState, useTLCommand, useI18N, TLChild, rootClassName, ThemeIcon, ICON_PREVIOUS, FillGate, stateAttr, focusIfLost, isEditorTarget, ChoiceReplacesSelector, useBarFocus } from 'tl-react-bridge';
+import { React, useTLState, useTLCommand, useI18N, TLChild, rootClassName, ThemeIcon, ICON_PREVIOUS, FillGate, stateAttr, focusIfLost, useNotedFocus, isEditorTarget, ChoiceReplacesSelector, useBarFocus } from 'tl-react-bridge';
 import type { TLCellProps } from 'tl-react-bridge';
 import { buttonClassName } from './button/buttonClassName';
-import { useCommandFocus, useNotedFocus } from './barFocus';
+import { useCommandFocus } from './barFocus';
 import { returnFocus } from './listFocus';
 import { DrawerFocusByContainerContext, DrawerFocusFallbackContext, DrawerSubjectContext, drawerFocus } from './TLDrawer';
 

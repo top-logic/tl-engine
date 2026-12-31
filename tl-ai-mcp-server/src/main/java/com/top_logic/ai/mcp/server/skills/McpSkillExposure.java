@@ -40,7 +40,9 @@ import com.top_logic.knowledge.wrap.person.Person;
  * The skills themselves are read for every request, so a skill changed in the application is served
  * as it is now. A skill that uses a tool the endpoint does not publish is not offered: it is not
  * listed, and reading it is answered as for an unknown skill, because a client must not get
- * instructions for a tool it does not have. This is logged once per skill and reason.
+ * instructions for a tool it does not have. The same holds for a skill whose
+ * {@link SkillDefinition#condition() condition} is not met for the caller. This is logged once per
+ * skill and reason.
  * </p>
  *
  * <p>
@@ -260,7 +262,7 @@ public final class McpSkillExposure {
 		public List<McpSkill> skills(McpCaller caller) {
 			List<McpSkill> result = new ArrayList<>();
 			for (Entry entry : _entries) {
-				add(result, publish(entry, _lookup.find(caller, entry.skill())));
+				add(result, offer(caller, entry));
 			}
 			return Collections.unmodifiableList(result);
 		}
@@ -271,7 +273,24 @@ public final class McpSkillExposure {
 			if (entry == null) {
 				return null;
 			}
-			return publish(entry, _lookup.find(caller, entry.skill()));
+			return offer(caller, entry);
+		}
+
+		/**
+		 * The skill of the given entry as it is published for the given caller.
+		 *
+		 * @return The skill, <code>null</code> if it is not offered to the caller.
+		 */
+		private McpSkill offer(McpCaller caller, Entry entry) {
+			SkillDefinition skill = _lookup.find(caller, entry.skill());
+			if (skill != null && skill.condition() != null) {
+				String withheld = McpCaller.require(caller).inContext(skill::withheldReason);
+				if (withheld != null) {
+					report(entry, "its condition is not met. " + withheld);
+					return null;
+				}
+			}
+			return publish(entry, skill);
 		}
 
 		private static void add(List<McpSkill> result, McpSkill skill) {

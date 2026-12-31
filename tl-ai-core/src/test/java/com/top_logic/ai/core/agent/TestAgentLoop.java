@@ -2086,13 +2086,13 @@ public class TestAgentLoop extends TestCase {
 			AtomicInteger calls) {
 		conv.add(new UserMessage("u1", T0, List.of(new TextContent("File it"))));
 
-		ToolSchema toolSpec = new ToolSchema("createGiteaIssue", "Files an issue", "{}");
+		ToolSchema toolSpec = new ToolSchema("fileIssue", "Files an issue", "{}");
 		LLMProvider provider = mockProvider(
-			List.of(new ToolCall("tc1", "createGiteaIssue", "{}")),
+			List.of(new ToolCall("tc1", "fileIssue", "{}")),
 			List.of(new TextContent("Filed.")));
 
 		ToolCatalog registry = new ToolCatalog();
-		registry.register(ToolStubs.builder("createGiteaIssue").description("Files an issue").schema(toolSpec)
+		registry.register(ToolStubs.builder("fileIssue").description("Files an issue").schema(toolSpec)
 			.mode(ToolMode.EXTERNAL).group(ToolGroups.EGRESS).concurrencySafe(false).execute((args, ctx) -> {
 				calls.incrementAndGet();
 				return ToolResult.of("Issue #1 created.");
@@ -3192,6 +3192,36 @@ public class TestAgentLoop extends TestCase {
 			AgentEventAssertions.firstOfType(captured, AgentEvent.RunCompleted.class);
 		assertNotNull("Terminal RunCompleted must be emitted", runCompleted);
 		assertEquals(StopReason.ERROR, runCompleted.reason());
+	}
+
+	/**
+	 * An exception that ends a cancelled run is its cancellation, not an error: the run ends
+	 * {@link StopReason#ABORTED}, and no {@link AgentEvent.ProviderError} is emitted.
+	 */
+	public void testExceptionInACancelledRunIsNoError() {
+		CancellationToken token = new CancellationToken();
+		LLMProvider provider = (request, handler) -> {
+			token.cancel();
+			token.checkCancelled();
+		};
+		for (boolean ownMemory : new boolean[] { false, true }) {
+			Conversation conv = new Conversation();
+			conv.add(new UserMessage("u1", T0, List.of(new TextContent("Hello"))));
+			ToolContext context = new ToolContext(developmentSecurity(), ApprovalCallback.AUTO_APPROVE,
+				TransactionScope.NOOP, token);
+			List<AgentEvent> captured = new ArrayList<>();
+			AgentLoop loop = ownMemory
+				? new AgentLoop(config(), provider, emptyRegistry(), new ConversationMemory(conv, new ByteBasedTokenEstimator(),
+					new TruncatingStrategy(), 100_000, ConversationMemory.DEFAULT_RESERVED_TOKENS))
+				: new AgentLoop(config(), provider, emptyRegistry());
+
+			AgentResult result = ownMemory ? loop.run(context, captured::add) : loop.run(conv, context, captured::add);
+
+			assertEquals(StopReason.ABORTED, result.stopReason());
+			assertNull(AgentEventAssertions.firstOfType(captured, AgentEvent.ProviderError.class));
+			assertEquals(StopReason.ABORTED,
+				AgentEventAssertions.firstOfType(captured, AgentEvent.RunCompleted.class).reason());
+		}
 	}
 
 	/**

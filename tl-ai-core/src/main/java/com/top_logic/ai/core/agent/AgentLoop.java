@@ -31,6 +31,7 @@ import java.util.function.Supplier;
 
 import com.top_logic.ai.tool.api.CancellationToken;
 import com.top_logic.ai.tool.api.ProgressReporter;
+import com.top_logic.ai.tool.api.ApprovalPreview;
 import com.top_logic.ai.tool.api.Tool;
 import com.top_logic.ai.tool.api.ToolMode;
 import com.top_logic.ai.tool.api.ToolSchema;
@@ -104,6 +105,7 @@ import com.top_logic.ai.core.provider.ProviderException;
 import com.top_logic.ai.core.provider.ProviderRequest;
 import com.top_logic.ai.core.provider.StreamEvent;
 import com.top_logic.ai.core.provider.StreamHandler;
+import com.top_logic.ai.core.provider.StreamedUsage;
 import com.top_logic.ai.core.provider.ToolChoice;
 import com.top_logic.ai.core.provider.ToolLoading;
 import com.top_logic.ai.core.provider.catalog.ModelInfo;
@@ -772,19 +774,41 @@ public class AgentLoop {
 				? runLoop(conversation, runContext, serialized, runId)
 				: runWithMemory(memory, runContext, serialized, runId);
 		} catch (RuntimeException e) {
-			// Guarantee a terminal event so event consumers (e.g. SSE clients) are
-			// never left waiting for a run that already died. The failure goes before it, as the
-			// run's provider error: what the run died of is part of its turn, live and recorded.
-			Logger.error("Agent run " + runId + " failed unexpectedly: " + e.getMessage(), e, AgentLoop.class);
-			emit(serialized, RunFailure.event(runId, 0, e));
-			emit(serialized, new AgentEvent.RunCompleted(runId, 0, now(), StopReason.ERROR, TokenUsage.EMPTY,
-				RunCosts.zero()));
-			throw e;
+			return endOnException(e, context, serialized, runId);
 		} finally {
 			// The archived copy of a document read in parts is extended once, here, rather than per
 			// part; see PageArchive.
 			PageArchive.flush(context.readingList());
 		}
+	}
+
+	/**
+	 * Ends the run that the given exception left without a result, with a terminal event, so that event
+	 * consumers (e.g. SSE clients) are never left waiting for a run that already died.
+	 *
+	 * <p>
+	 * A run whose token is cancelled ends {@link StopReason#ABORTED}, whatever the cancellation made
+	 * the interrupted code throw. The exception of any other run goes before the terminal event, as the
+	 * run's provider error: what the run died of is part of its turn, live and recorded.
+	 * </p>
+	 *
+	 * @return The result of a cancelled run.
+	 * @throws RuntimeException
+	 *         The given exception, for a run that was not cancelled.
+	 */
+	private static AgentResult endOnException(RuntimeException e, ToolContext context, AgentEventListener listener,
+			String runId) {
+		if (context.cancellationToken().isCancelled()) {
+			Logger.info("Agent run " + runId + " was cancelled: " + e.getMessage(), AgentLoop.class);
+			emit(listener, new AgentEvent.RunCompleted(runId, 0, now(), StopReason.ABORTED, TokenUsage.EMPTY,
+				RunCosts.zero()));
+			return new AgentResult(StopReason.ABORTED, 0, TokenUsage.EMPTY);
+		}
+		Logger.error("Agent run " + runId + " failed unexpectedly: " + e.getMessage(), e, AgentLoop.class);
+		emit(listener, RunFailure.event(runId, 0, e));
+		emit(listener, new AgentEvent.RunCompleted(runId, 0, now(), StopReason.ERROR, TokenUsage.EMPTY,
+			RunCosts.zero()));
+		throw e;
 	}
 
 	/**
@@ -1045,14 +1069,7 @@ public class AgentLoop {
 			RunCancellationBinding.Binding cancellation = RunCancellationBinding.bind(context.cancellationToken())) {
 			return runWithMemory(_memory, runContext, serialized, runId);
 		} catch (RuntimeException e) {
-			// Guarantee a terminal event so event consumers (e.g. SSE clients) are
-			// never left waiting for a run that already died. The failure goes before it, as the
-			// run's provider error: what the run died of is part of its turn, live and recorded.
-			Logger.error("Agent run " + runId + " failed unexpectedly: " + e.getMessage(), e, AgentLoop.class);
-			emit(serialized, RunFailure.event(runId, 0, e));
-			emit(serialized, new AgentEvent.RunCompleted(runId, 0, now(), StopReason.ERROR, TokenUsage.EMPTY,
-				RunCosts.zero()));
-			throw e;
+			return endOnException(e, context, serialized, runId);
 		} finally {
 			// The archived copy of a document read in parts is extended once, here, rather than per
 			// part; see PageArchive.
@@ -1327,7 +1344,12 @@ public class AgentLoop {
 
 			injectBetweenTurns(conversation, context, listener, runId, turn);
 
-			compactIfOverBudget(memory, context, listener, runId, turn);
+			if (!compactIfOverBudget(memory, context, listener, runId, turn)) {
+				emit(listener, new AgentEvent.TurnCompleted(runId, turn, now(), TokenUsage.EMPTY, List.of()));
+				StopReason stopReason = StopReason.ABORTED;
+				emit(listener, new AgentEvent.RunCompleted(runId, turn, now(), stopReason, totalUsage, totalCost));
+				return new AgentResult(stopReason, turn, totalUsage);
+			}
 
 			boolean lastTurn = announceFinalTurn(conversation, turn, maxTurns, listener, runId);
 
@@ -1433,19 +1455,40 @@ public class AgentLoop {
 	 * reports an overflow the estimate did not see is still caught by
 	 * {@link #callProviderWithReactiveCompaction}.
 	 * </p>
+	 *
+	 * @return <code>false</code> if the run was cancelled during the compaction, see
+	 *         {@link #compact(ConversationMemory, String, ToolContext, AgentEventListener, String, int)}.
 	 */
-	private void compactIfOverBudget(ConversationMemory memory, ToolContext context, AgentEventListener listener,
+	private boolean compactIfOverBudget(ConversationMemory memory, ToolContext context, AgentEventListener listener,
 			String runId, int turn) {
-		if (!memory.shouldCompact()) {
-			return;
+		return !memory.shouldCompact() || compact(memory, "proactive", context, listener, runId, turn);
+	}
+
+	/**
+	 * Compacts the conversation and reports it.
+	 *
+	 * @param trigger
+	 *        Why the conversation is compacted, reported with the start and the result.
+	 * @return <code>false</code> if the run was cancelled before the conversation was compacted. The
+	 *         conversation is unchanged then, and the run is to end as cancelled.
+	 */
+	private boolean compact(ConversationMemory memory, String trigger, ToolContext context,
+			AgentEventListener listener, String runId, int turn) {
+		emit(listener, new AgentEvent.CompactionStarted(runId, turn, now(), memory.estimateTokens(), trigger));
+		CompactionResult result;
+		try {
+			result = memory.compact(trigger, summaryUsage(context));
+		} catch (CancellationException ex) {
+			if (!context.cancellationToken().isCancelled()) {
+				throw ex;
+			}
+			Logger.info("Run " + runId + " was cancelled while its conversation was compacted; the conversation is"
+				+ " unchanged.", AgentLoop.class);
+			return false;
 		}
-		int tokensBefore = memory.estimateTokens();
-		emit(listener, new AgentEvent.CompactionStarted(runId, turn, now(), tokensBefore, "proactive"));
-		// Pass the same label used above, so CompactionResult.trigger() actually matches what
-		// CompactionStarted already reported.
-		CompactionResult result = memory.compact("proactive", summaryUsage(context));
 		historyCompacted(context);
 		emit(listener, new AgentEvent.CompactionCompleted(runId, turn, now(), result));
+		return true;
 	}
 
 	/**
@@ -1464,11 +1507,10 @@ public class AgentLoop {
 						|| attempt == MAX_REACTIVE_COMPACT_RETRIES) {
 					throw e;
 				}
-				int tokensBefore = memory.estimateTokens();
-				emit(listener, new AgentEvent.CompactionStarted(runId, turn, now(), tokensBefore, "reactive"));
-				CompactionResult result = memory.compact("reactive", summaryUsage(context));
-				historyCompacted(context);
-				emit(listener, new AgentEvent.CompactionCompleted(runId, turn, now(), result));
+				if (!compact(memory, "reactive", context, listener, runId, turn)) {
+					// The run ends as cancelled, see stopReasonFor().
+					throw e;
+				}
 			}
 		}
 		throw new IllegalStateException("Unreachable");
@@ -1857,7 +1899,7 @@ public class AgentLoop {
 			// front of a human, and a batch is precisely the shape in which nobody is asked.
 			return false;
 		}
-		if (!tool.isConcurrencySafe()) {
+		if (!tool.isConcurrencySafe() || tool.confirmEveryCall()) {
 			return false;
 		}
 		// Session-approved tools don't need interactive approval.
@@ -2174,7 +2216,10 @@ public class AgentLoop {
 		// cannot act in this run at all was not offered; a call that names it anyway is answered the
 		// same way, with the tool's reason.
 		if (tool != null) {
-			String refusal = unavailableOf(tool, toolCall, context);
+			String refusal = ToolPermissionFilter.unconfirmableReason(tool, context);
+			if (refusal == null) {
+				refusal = unavailableOf(tool, toolCall, context);
+			}
 			if (refusal == null) {
 				refusal = refusalOf(tool, toolCall, context);
 			}
@@ -2190,8 +2235,10 @@ public class AgentLoop {
 		// Step 2: Approval (only for registered tools with metadata)
 		if (tool != null) {
 			// Approval check
-			// Check session memory first — skip approval if already approved for session
-			if (_sessionApprovedTools.contains(tool.name())) {
+			// Check session memory first — skip approval if already approved for session. A tool whose
+			// every call a person confirms never takes this way, whoever put its name into the set.
+			boolean confirmEveryCall = tool.confirmEveryCall();
+			if (!confirmEveryCall && _sessionApprovedTools.contains(tool.name())) {
 				// Auto-approved for this session: emit a resolved event so listeners
 				// still see an approval signal on repeat invocations, even though no
 				// user interaction happens.
@@ -2205,21 +2252,38 @@ public class AgentLoop {
 					emit(listener, new AgentEvent.ToolCallDenied(runId, turn, now(), toolCall.id(), toolCall.name(), reason));
 					markDenied(toolCall.id());
 					return errorResult(toolCall, reason);
-				} else if (decision instanceof PermissionDecision.NeedsApproval needsApproval) {
+				}
+				String displayReason = decision instanceof PermissionDecision.NeedsApproval needsApproval
+					? needsApproval.displayReason()
+					: confirmEveryCall ? CONFIRM_EVERY_CALL : null;
+				if (displayReason != null) {
 					Map<String, Object> parsedArgs;
 					try {
 						parsedArgs = ToolCatalog.parseJson(toolCall.arguments());
 					} catch (IOException e) {
 						parsedArgs = Map.of();
 					}
+					ApprovalPreview preview;
+					try {
+						preview = tool.approvalPreview(parsedArgs, context.withToolCallId(toolCall.id()));
+					} catch (RuntimeException ex) {
+						// Nobody approves what cannot be shown, and nothing has run yet.
+						Logger.warn("Tool '" + toolCall.name()
+							+ "' failed to show what a call sends, which is therefore refused.", ex, AgentLoop.class);
+						emit(listener, new AgentEvent.ToolCallStarted(runId, turn, now(),
+							toolCall.id(), toolCall.name(), toolCall.arguments(), callMode));
+						_turnBlockedCallIds.add(toolCall.id());
+						return errorResult(toolCall, "Tool '" + toolCall.name()
+							+ "' could not show the user what this call sends, so it was not run: " + ex.getMessage());
+					}
 					String approvalRequestId = UUID.randomUUID().toString();
 					ApprovalRequest request = new ApprovalRequest(
 						approvalRequestId,
 						tool.name(), toolCall.id(),
 						parsedArgs, callMode,
-						needsApproval.displayReason(),
+						displayReason,
 						ToolCatalog.approvalSummary(tool, toolCall, context.withToolCallId(toolCall.id())),
-						InteractionTimeoutService.approvalTimeout());
+						InteractionTimeoutService.approvalTimeout(), confirmEveryCall, preview);
 					String interactionId;
 					ApprovalResult approvalResult;
 					// The wait is open before the request is announced: whoever hears of it may answer
@@ -2228,18 +2292,22 @@ public class AgentLoop {
 						emit(listener, new AgentEvent.ApprovalRequired(runId, turn, now(),
 							toolCall.id(), approvalRequestId, toolCall.name(),
 							toolCall.arguments(), request.displayReason(), callMode, request.summary(),
-							request.timeout()));
+							request.timeout(), confirmEveryCall, preview));
 						// Durable record of the pending approval, carrying the tool call's actual
 						// argument JSON (not the possibly-empty parsed copy shown above).
 						interactionId = InteractionRecorder.begin(
 							context.executionHandle(),
 							AgentExecutionStore.InteractionType.APPROVAL, approvalRequestId,
-							tool.name(), needsApproval.displayReason(), toolCall.arguments());
+							tool.name(), displayReason, toolCall.arguments());
 						approvalResult = wait.await();
 						if (context.executionHandle().isStopRequested()) {
 							// Stopped from elsewhere, or its conversation deleted, before the answer came.
 							approvalResult = new ApprovalResult.Cancelled();
 						}
+					}
+					if (confirmEveryCall && approvalResult instanceof ApprovalResult.ApprovedForSession once) {
+						// The answer reaches no further than the question: this one call.
+						approvalResult = new ApprovalResult.Approved(once.answeredVia());
 					}
 					if (approvalResult instanceof ApprovalResult.Approved approved) {
 						InteractionRecorder.resolve(interactionId,
@@ -2299,7 +2367,7 @@ public class AgentLoop {
 						catchUpWithOtherCommits();
 					}
 				}
-				// PermissionDecision.Allowed: proceed to execution
+				// PermissionDecision.Allowed without a confirmation of every call: proceed to execution
 			}
 		}
 
@@ -2490,6 +2558,13 @@ public class AgentLoop {
 
 	/** The error of a call that did not run, or whose result was not waited for, because the run was stopped. */
 	private static final String CANCELLED_CALL = "Cancelled.";
+
+	/**
+	 * Why a call is put in front of the user that only its tool wants confirmed.
+	 *
+	 * @see Tool#confirmEveryCall()
+	 */
+	private static final String CONFIRM_EVERY_CALL = "This tool needs your confirmation for every call.";
 
 	private static ToolResultMessage errorResult(ToolCall toolCall, String error) {
 		Instant now = Instant.now();
@@ -2873,7 +2948,7 @@ public class AgentLoop {
 				if (ModelAvailability.causeOf(e.kind()) == null) {
 					throw e;
 				}
-				health.reportFailure(target.model(), e.kind(), e.getMessage(), turnToken);
+				health.reportFailure(target.model(), e.kind(), e.getMessage(), e.limitEnd(), turnToken);
 				pending = e;
 				skip(target, e.kind().name()
 					+ (e.getMessage() == null || e.getMessage().isBlank() ? "" : ": " + e.getMessage()), runId);
@@ -2885,7 +2960,7 @@ public class AgentLoop {
 			String detail = pending.getMessage() == null ? "" : pending.getMessage() + " ";
 			throw new ProviderException(pending.kind(), pending.statusCode(),
 				detail + exhausted(chain), pending.retryAfter(), pending.requestId(),
-				pending.getCause());
+				pending.limitEnd(), pending.getCause());
 		}
 		if (unavailable != null && unavailableCount == tried) {
 			// Nothing was called: the user is told which secret to provide, not that models failed.
@@ -3337,20 +3412,8 @@ public class AgentLoop {
 
 		private List<ContentPart> _content;
 
-		/** Whether the provider has accepted the request. */
-		private boolean _accepted;
-
-		/** Whether a part of the answer has arrived. */
-		private boolean _answering;
-
-		/** What the provider has counted before the end of the answer, <code>null</code> if nothing. */
-		private TokenUsage _reported;
-
-		/** The text and the thinking that have arrived. */
-		private final StringBuilder _streamedText = new StringBuilder();
-
-		/** The arguments of tool calls that have arrived. */
-		private final StringBuilder _streamedArguments = new StringBuilder();
+		/** Counts what the request uses. */
+		private final StreamedUsage _streamed = new StreamedUsage();
 
 		/**
 		 * Stream-level error received via
@@ -3373,21 +3436,11 @@ public class AgentLoop {
 
 		@Override
 		public void onEvent(StreamEvent event) {
-			if (event instanceof StreamEvent.StreamStart) {
-				_accepted = true;
-			} else if (!(event instanceof StreamEvent.Error)) {
-				_answering = true;
-			}
+			_streamed.onEvent(event);
 			if (event instanceof StreamEvent.TextDelta delta) {
-				_streamedText.append(delta.text());
 				_listener.onEvent(new AgentEvent.TextDelta(_runId, _turnNumber, Instant.now(), delta.text()));
 			} else if (event instanceof StreamEvent.ThinkingDelta delta) {
-				_streamedText.append(delta.text());
 				_listener.onEvent(new AgentEvent.ThinkingDelta(_runId, _turnNumber, Instant.now(), delta.text()));
-			} else if (event instanceof StreamEvent.ToolCallDelta delta) {
-				_streamedArguments.append(delta.partialJson());
-			} else if (event instanceof StreamEvent.UsageReported reported) {
-				_reported = reported.usage();
 			} else if (event instanceof StreamEvent.MessageComplete complete) {
 				_id = complete.id();
 				_finishReason = complete.finishReason();
@@ -3395,7 +3448,8 @@ public class AgentLoop {
 				_content = complete.content();
 			} else if (event instanceof StreamEvent.Error error) {
 				// Store for re-throw in toAssistantMessage(); onEvent cannot throw checked exceptions.
-				_streamError = new ProviderException(error.kind(), 0, error.message());
+				_streamError =
+					new ProviderException(error.kind(), 0, error.message(), null, null, error.limitEnd(), null);
 			}
 			// ToolCallStart and lifecycle *Start/*End events:
 			// accumulated in MessageComplete or not needed here.
@@ -3405,31 +3459,15 @@ public class AgentLoop {
 		 * What the request used when its answer did not complete, or <code>null</code> when the
 		 * provider did not start to answer.
 		 *
-		 * <p>
-		 * The counts of the provider, as far as it stated them before the end. A provider that states
-		 * them with the end only leaves none, and none knows the length of an unfinished answer: the
-		 * rest is estimated, the prompt from the request and the output from what was streamed.
-		 * </p>
-		 *
 		 * @param composition
 		 *        The estimated size of the request.
 		 * @param cancelled
-		 *        Whether the caller ended the request. The provider was at work on it then, also if it
-		 *        had sent nothing yet; a request the provider ended itself before that is not charged.
+		 *        Whether the caller ended the request.
+		 *
+		 * @see StreamedUsage#used(int, boolean)
 		 */
 		TokenUsage cutOffUsage(AgentEvent.ContextComposition composition, boolean cancelled) {
-			if (_usage != null) {
-				return _usage;
-			}
-			if (!_answering && !(cancelled && _accepted)) {
-				return null;
-			}
-			TokenUsage reported = _reported != null ? _reported : TokenUsage.EMPTY;
-			int input = reported.promptTokens() > 0 ? reported.inputTokens() : estimatedInput(composition);
-			int output = CONTEXT_ESTIMATOR.estimateText(_streamedText.toString())
-				+ CONTEXT_ESTIMATOR.estimateJson(_streamedArguments.toString());
-			return new TokenUsage(input, Math.max(reported.outputTokens(), output), reported.thinkingTokens(),
-				reported.cacheReadTokens(), reported.cacheWriteTokens());
+			return _streamed.used(estimatedInput(composition), cancelled);
 		}
 
 		/**

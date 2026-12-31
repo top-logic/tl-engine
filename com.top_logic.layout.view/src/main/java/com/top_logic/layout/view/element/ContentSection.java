@@ -147,6 +147,10 @@ public final class ContentSection {
 	 * {@link SecuredObject}.
 	 * </p>
 	 *
+	 * <p>
+	 * The label is the {@link TitleScope title} of the content.
+	 * </p>
+	 *
 	 * @param context
 	 *        The context of the container, already locating the part.
 	 * @param segment
@@ -154,7 +158,7 @@ public final class ContentSection {
 	 */
 	public ViewContext contentContext(ViewContext context, String segment) {
 		ViewContext baseContext = context.childContext(segment).childContext(_id).withChildSlotPath(_id);
-		return AccessChecks.contentContext(_access, baseContext);
+		return AccessChecks.contentContext(_access, TitleScope.titled(baseContext, _label));
 	}
 
 	/**
@@ -163,15 +167,17 @@ public final class ContentSection {
 	 * <p>
 	 * With an access control over an object, the content is displayed as the access check decides
 	 * for the current object while the visibility condition holds, see
-	 * {@link AccessChecks#guard(UnitAccess, ChannelCondition, ViewContext, java.util.function.Function)}.
+	 * {@link AccessChecks#guard(UnitAccess, ChannelCondition, ViewContext, java.util.function.Function, boolean)}.
 	 * </p>
 	 *
 	 * @param contentContext
 	 *        The context derived by {@link #contentContext(ViewContext, String)}.
+	 * @param flush
+	 *        Whether the content reaches the edges of the container.
 	 */
-	public ReactControl createContent(ViewContext contentContext) {
+	public ReactControl createContent(ViewContext contentContext, boolean flush) {
 		return AccessChecks.guard(_access, UnitVisibility.bind(_visibility, contentContext), contentContext,
-			ctx -> ContentControls.toControl(_children, ctx, _id));
+			ctx -> ContentControls.toControl(_children, ctx, _id), flush);
 	}
 
 }

@@ -87,7 +87,7 @@ describe('the approval card', () => {
     const html = card(approval({ argsJson: '{"id":"GenericObject:4711"}', summary: 'Löscht den Beleg "RE-42".' }))
     const details = html.indexOf('<details class="prompt-card-details">')
     expect(html.indexOf('Löscht den Beleg &quot;RE-42&quot;.')).toBeGreaterThan(-1)
-    expect(html).toContain('<p class="prompt-card-body">Geplant: Löscht')
+    expect(html).toContain('<h3 class="prompt-card-title">Geplant: Löscht')
     expect(html.indexOf('Löscht den Beleg &quot;RE-42&quot;.')).toBeLessThan(details)
     expect(html.indexOf('GenericObject:4711')).toBeGreaterThan(details)
     expect(html.indexOf('Ändert gemeinsame Anwendungsdaten.')).toBeGreaterThan(details)
@@ -162,24 +162,50 @@ describe('the approval card', () => {
   it('says which tool approving for the chat will cover', () => {
     const html = card(approval())
     expect(html).toContain('jeden weiteren Aufruf')
-    expect(html).toContain('<code class="tool-id">notes.recordStatement</code>')
   })
 
   /*
    * #550: the tool is named by its technical id, set as code - never by an English phrase made up
-   * from it ("Edit text"), which the German card showed as if it were German.
+   * from it ("Edit text"), which the German card showed as if it were German. The id is for whoever
+   * looks into the arguments: neither the heading nor the scope sentence shows it.
    */
-  it('names the tool by its id, as code, in the title and in the scope sentence', () => {
+  it('names the tool by its id, as code, beside the arguments only', () => {
+    for (const language of ['de', 'en'] as const) {
+      for (const over of [
+        {},
+        { confirmEveryCall: true },
+        { summary: 'x' },
+        { confirmEveryCall: true, preview: { title: '', fields: [], files: [] } },
+      ]) {
+        const root = document.createElement('div')
+        root.innerHTML = card(approval({ toolName: 'editText', ...over }), language)
+        const names = [...root.querySelectorAll('code.tool-id')]
+        expect(names.map((name) => name.textContent)).toEqual(['editText'])
+        expect(names[0].parentElement!.textContent).toBe('Tool: editText')
+        expect(names[0].closest('.prompt-card-title, .prompt-card-note')).toBeNull()
+        expect(root.innerHTML.split('editText')).toHaveLength(2)
+        expect(root.textContent).not.toContain('Edit text')
+      }
+    }
+  })
+
+  /** Without a title and without a summary, the heading says what kind of effect the call has. */
+  it('is headed by the kind of its effect where the call does not say what it does', () => {
     for (const language of ['de', 'en'] as const) {
       const root = document.createElement('div')
-      root.innerHTML = card(approval({ toolName: 'editText' }), language)
-      const title = root.querySelector('.prompt-card-title')!
-      expect(title.getAttribute('title')).toBe('editText')
-      expect(title.querySelector('code.tool-id')?.textContent).toBe('editText')
-      expect(title.textContent).toBe('editText')
-      const note = root.querySelector('.prompt-card-note')!
-      expect(note.querySelector('code.tool-id')?.textContent).toBe('editText')
-      expect(root.textContent).not.toContain('Edit text')
+      root.innerHTML = card(approval({ toolMode: 'EXTERNAL' }), language)
+      const reason = bundle(language).approvalExternal
+      expect(root.querySelector('.prompt-card-title')!.textContent).toBe(reason)
+      expect(root.textContent!.split(reason)).toHaveLength(2)
+    }
+  })
+
+  it('is headed by the planned change, and says it once', () => {
+    for (const over of [{}, { confirmEveryCall: true }]) {
+      const root = document.createElement('div')
+      root.innerHTML = card(approval({ summary: 'Rechnung 7 angelegt', ...over }))
+      expect(root.querySelector('.prompt-card-title')!.textContent).toBe('Geplant: Rechnung 7 angelegt')
+      expect(root.textContent!.split('Rechnung 7 angelegt')).toHaveLength(2)
     }
   })
 
@@ -190,10 +216,10 @@ describe('the approval card', () => {
       return root.querySelector('.prompt-card-note')!.textContent
     }
     expect(note('de')).toBe(
-      'Gilt in diesem Chat für jeden weiteren Aufruf des Tools editText - für kein anderes Tool dieser Runde.',
+      'Gilt in diesem Chat für jeden weiteren Aufruf dieses Tools - für kein anderes Tool dieser Runde.',
     )
     expect(note('en')).toBe(
-      'Covers every further call of the tool editText in this chat - no other tool of this turn.',
+      'Covers every further call of this tool in this chat - no other tool of this turn.',
     )
   })
 
@@ -205,6 +231,103 @@ describe('the approval card', () => {
     expect(html).not.toContain('tool-id')
   })
 
+  /* The person decides about each call of such a tool: no answer reaches past the one call. */
+  it('offers no approval for the chat when the tool asks at every call', () => {
+    for (const language of ['de', 'en'] as const) {
+      const labels = bundle(language)
+      const buttons = (html: string) => {
+        const root = document.createElement('div')
+        root.innerHTML = html
+        // Without the button that folds the card, which has no text.
+        return [...root.querySelectorAll('button')].map((button) => button.textContent).filter(Boolean)
+      }
+      const everyCall = card(approval({ confirmEveryCall: true }), language)
+      expect(buttons(everyCall)).toEqual([labels.deny, labels.allowOnce])
+      expect(everyCall).not.toContain('prompt-card-note')
+
+      expect(buttons(card(approval(), language))).toEqual([labels.deny, labels.allowThisChat, labels.allowOnce])
+    }
+  })
+
+  /* The person answers for each call of such a tool, so its payload is in sight: complete, and beside
+     the summary rather than behind it. */
+  it('shows all arguments of a tool that asks at every call, also beside a summary', () => {
+    const text = 'weiterer Text. '.repeat(80) + 'ENDE'
+    const html = card(approval({ confirmEveryCall: true, summary: 'Sendet den Bericht', argsJson: JSON.stringify({ text }) }))
+    expect(html).toContain('Geplant: Sendet den Bericht')
+    expect(html).toContain('ENDE')
+    expect(html).not.toContain('<details')
+    expect(html).not.toContain('tool-args-more')
+  })
+
+  it('shows what the call sends as plain text, with its files', () => {
+    const body = '<!-- hidden --> [here](https://elsewhere.test)\nline 2\u202Eevil\u200B'
+    const root = document.createElement('div')
+    root.innerHTML = card(
+      approval({
+        confirmEveryCall: true,
+        argsJson: '{"title":"Broken table"}',
+        preview: {
+          title: 'Issue anlegen',
+          fields: [
+            { label: 'Titel', text: 'Broken table' },
+            { label: 'Text', text: body },
+          ],
+          files: [
+            { file: { fileId: 'AgentFile:1', name: 'shot.png', mediaType: 'image/png', size: 2048 }, note: '' },
+            { file: { name: 'log\u202E.html', mediaType: 'text/html', size: 10 }, note: 'Enthält das Gespräch.' },
+          ],
+        },
+      }),
+    )
+    const texts = [...root.querySelectorAll('.tool-args')].map((block) => block.textContent)
+    expect(texts[0]).toBe('TitelBroken table')
+    expect(texts[1]).toBe('Text<!-- hidden --> [here](https://elsewhere.test)\nline 2U+202EevilU+200B')
+    expect(root.querySelector('a')).toBeNull()
+
+    const files = [...root.querySelectorAll('.prompt-card-files > li')]
+    expect(files.map((file) => file.querySelectorAll('img').length)).toEqual([1, 0])
+    expect(files[0].textContent).toContain('shot.png')
+    expect(files[1].textContent).toContain('logU+202E.html')
+    expect(files[1].textContent).toContain('Enthält das Gespräch.')
+    expect(root.querySelector('details .tool-args')?.textContent).toContain('title: Broken table')
+  })
+
+  /** The name of a tool is for the model: a call that says what it does is headed by that. */
+  it('is headed by what the call does where the call says it', () => {
+    const titled = document.createElement('div')
+    titled.innerHTML = card(
+      approval({ toolName: 'createIssue', confirmEveryCall: true, preview: { title: 'Issue anlegen', fields: [], files: [] } }),
+    )
+    const heading = titled.querySelector('.prompt-card-title')!
+    expect(heading.textContent).toBe('Issue anlegen')
+    expect(heading.querySelector('.tool-id')).toBeNull()
+  })
+
+  /** The line that says what is planned holds a text of the model, too: a character must not turn the sentence. */
+  it('names the invisible characters of the summary and of the labels', () => {
+    for (const over of [{}, { confirmEveryCall: true }]) {
+      const root = document.createElement('div')
+      root.innerHTML = card(
+        approval({
+          ...over,
+          summary: 'Issue "a\u202Eb"',
+          askedBy: { subagentId: 's1', agent: 'Hel\u200Bfer' },
+          preview: {
+            title: '',
+            fields: [{ label: 'T\u200Bitel', text: 'x' }],
+            files: [{ file: { name: 'a.png', mediaType: 'text/plain', size: 1 }, note: 'No\u202Ete' }],
+          },
+        }),
+      )
+      expect(root.textContent).toContain('Geplant: Issue "aU+202Eb"')
+      expect(root.textContent).toContain('TU+200Bitel')
+      expect(root.textContent).toContain('NoU+202Ete')
+      expect(root.textContent).toContain('HelU+200Bfer')
+      expect(root.innerHTML).not.toMatch(/[\u202E\u200B]/)
+    }
+  })
+
   it('accents neither answer', () => {
     expect(card(approval())).not.toContain('data-appearance="primary"')
   })
@@ -212,6 +335,20 @@ describe('the approval card', () => {
   it('says why it is asking, in the language of the reader', () => {
     expect(card(approval())).toContain('Ändert gemeinsame Anwendungsdaten.')
     expect(card(approval(), 'en')).toContain('Changes shared application data.')
+  })
+})
+
+describe('the reason on the card of a tool that sends data out', () => {
+  const preview = { title: 'Issue anlegen', fields: [], files: [] }
+
+  it('says that data leaves the application', () => {
+    expect(card(approval({ toolMode: 'EXTERNAL', preview }))).toContain(bundle('de').approvalExternal)
+  })
+
+  it('does not say so where the target is inside', () => {
+    const html = card(approval({ toolMode: 'EXTERNAL', preview: { ...preview, staysInside: true } }))
+    expect(html).not.toContain(bundle('de').approvalExternal)
+    expect(html).toContain(bundle('de').approvalDataWrite)
   })
 })
 
@@ -412,6 +549,39 @@ describe('the question card', () => {
     choice(container, 'Eigene Antwort…').click()
     await eventually(() => expect(container.querySelector('.prompt-input')).not.toBeNull())
   }
+
+  /** Without an option to choose there is nothing to choose: the text field is the answer. */
+  it('shows the text field at once when a question offers no options', async () => {
+    for (const options of [[], undefined]) {
+      const body = await answer(question({ options }), async (container) => {
+        expect(container.querySelectorAll('input[type="radio"], input[type="checkbox"]')).toHaveLength(0)
+        await type(container, 'Alle zwei Wochen')
+        button(container, 'Weiter').click()
+      })
+      expect(body).toEqual({ requestId: 'interaction-1', response: 'Alle zwei Wochen' })
+    }
+  })
+
+  it('names the invisible characters of the question and its options', async () => {
+    await answer(
+      question({
+        header: 'Kopf\u200B',
+        question: 'Wie\u202E oft?',
+        options: [{ label: 'Mo\u200Bnthly', description: 'je\u202Eden' }],
+      }),
+      async (container) => {
+        expect(container.textContent).toContain('KopfU+200B')
+        expect(container.textContent).toContain('WieU+202E oft?')
+        expect(container.textContent).toContain('MoU+200Bnthly')
+        expect(container.textContent).toContain('jeU+202Eden')
+        expect(container.innerHTML).not.toMatch(/[\u202E\u200B]/)
+        // The answer is the label as the agent wrote it.
+        choice(container, 'MoU+200Bnthly').click()
+        await eventually(() => expect(button(container, 'Weiter').disabled).toBe(false))
+        button(container, 'Weiter').click()
+      },
+    )
+  })
 
   it('offers an own answer and sends it apart from the options', async () => {
     const body = await answer(question(), async (container) => {
@@ -987,5 +1157,103 @@ describe('the sign-in card for a sign-in at the page of the service', () => {
     } finally {
       page.unmount()
     }
+  })
+})
+
+describe('an answer that did not arrive', () => {
+  /** The line saying that the answer was lost is where the user has just clicked, not scrolled away. */
+  it('says beside the buttons that an answer did not arrive', async () => {
+    const container = document.createElement('div')
+    document.body.append(container)
+    const root = createRoot(container)
+    root.render(
+      React.createElement(PromptStack, {
+        approvals: [approval()],
+        questions: [],
+        onRespond: async () => {
+          throw new Error('lost')
+        },
+        onSignIn: async () => 'signed_in' as const,
+        onStartSignIn: async () => ({ kind: 'gone' }) as const,
+        labels: bundle('de'),
+        dispatch: () => undefined,
+      }),
+    )
+    try {
+      await eventually(() => expect(container.querySelector('[data-appearance="secondary"]')).not.toBeNull())
+      container.querySelector<HTMLButtonElement>('[data-appearance="secondary"]')!.click()
+      await eventually(() => expect(container.querySelector('.prompt-card-panel > .prompt-card-error')).not.toBeNull())
+    } finally {
+      root.unmount()
+      container.remove()
+    }
+  })
+})
+
+/**
+ * The user confirms with a card what leaves the application, so the card shows that its text goes on, also
+ * where the browser hides the scroll bar. What the class and the state draw is a matter of the design system.
+ */
+describe('a card whose content goes on', () => {
+  /** Gives the element the geometry a browser would report; jsdom has neither layout nor the stylesheet. */
+  function layOut(element: HTMLElement, clientHeight: number, scrollHeight: number, scrollTop: number): void {
+    element.style.overflowY = 'auto'
+    for (const [name, value] of Object.entries({ clientHeight, scrollHeight, scrollTop })) {
+      Object.defineProperty(element, name, { value, configurable: true })
+    }
+    element.dispatchEvent(new Event('scroll'))
+  }
+
+  const question: InteractionRequest = {
+    type: 'interaction_request', id: 'q', requestId: 'q', interactionType: 'text', question: 'Warum?', timestamp: 0,
+  }
+  const signIn: InteractionRequest = {
+    ...question, interactionType: 'sign_in', signIn: { method: 'token', agent: 'Albert', label: 'Dienst' } as InteractionRequest['signIn'],
+  }
+
+  async function withStack(approvals: ApprovalRequest[], questions: InteractionRequest[], check: (container: HTMLElement) => void) {
+    const container = document.createElement('div')
+    document.body.append(container)
+    const root = createRoot(container)
+    root.render(
+      React.createElement(PromptStack, {
+        approvals,
+        questions,
+        onRespond: async () => undefined,
+        onSignIn: async () => 'signed_in' as const,
+        onStartSignIn: async () => ({ kind: 'gone' }) as const,
+        labels: bundle('de'),
+        dispatch: () => undefined,
+      }),
+    )
+    try {
+      await eventually(() => expect(container.querySelector('.prompt-card-content')).not.toBeNull())
+      check(container)
+    } finally {
+      root.unmount()
+      container.remove()
+    }
+  }
+
+  function followsScrolling(area: HTMLElement): void {
+    expect(area.classList).toContain('tl-scroll-area')
+    layOut(area, 100, 100, 0)
+    expect(area.getAttribute('data-tl-state')).toBeNull()
+    layOut(area, 100, 300, 0)
+    expect(area.getAttribute('data-tl-state')).toBe('more-below')
+    layOut(area, 100, 300, 200)
+    expect(area.getAttribute('data-tl-state')).toBe('more-above')
+  }
+
+  it('says so on the card of an approval, a question and a sign-in', async () => {
+    for (const [approvals, questions] of [[[approval()], []], [[], [question]], [[], [signIn]]] as [ApprovalRequest[], InteractionRequest[]][]) {
+      await withStack(approvals, questions, (container) =>
+        followsScrolling(container.querySelector<HTMLElement>('.prompt-card-content')!))
+    }
+  })
+
+  it('says so on the stack when several cards wait', async () => {
+    await withStack([approval()], [question], (container) =>
+      followsScrolling(container.querySelector<HTMLElement>('.prompt-stack')!))
   })
 })

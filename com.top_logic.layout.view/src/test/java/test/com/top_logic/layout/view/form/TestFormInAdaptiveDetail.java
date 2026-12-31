@@ -488,7 +488,7 @@ public class TestFormInAdaptiveDetail extends AbstractModelAccessTest {
 	}
 
 	private static <T extends ReactControl> T findOrNull(ReactControl root, Class<T> type) {
-		for (ReactControl child : root.visibleChildren()) {
+		for (ReactControl child : root.displayedChildren()) {
 			T result = type.isInstance(child) ? type.cast(child) : findOrNull(child, type);
 			if (result != null) {
 				return result;

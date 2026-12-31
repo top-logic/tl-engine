@@ -10,17 +10,17 @@ import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 
-import com.top_logic.ai.tool.api.CancellationToken;
 import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.sched.SchedulerService;
 import com.top_logic.knowledge.service.KBUtils;
 import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.model.TLObject;
 import com.top_logic.ai.core.agent.AgentRuntimeService;
+import com.top_logic.ai.core.agent.RunSecurityBinding;
+import com.top_logic.ai.core.agent.SecurityContext;
 import com.top_logic.ai.core.agent.StopReason;
 import com.top_logic.ai.core.agent.ToolContext;
-import com.top_logic.ai.core.agent.TransactionScope;
-import com.top_logic.ai.core.agent.approval.ApprovalCallback;
 import com.top_logic.ai.core.agent.approval.ApprovalMode;
 import com.top_logic.ai.core.agent.environment.RunEnvironment;
 import com.top_logic.ai.core.execution.AgentEnvironment;
@@ -36,9 +36,7 @@ import com.top_logic.ai.core.message.Conversation;
 import com.top_logic.ai.core.message.TextContent;
 import com.top_logic.ai.core.message.UserMessage;
 import com.top_logic.ai.core.research.ResearchReport;
-import com.top_logic.ai.core.security.RunEntryPoint;
 import com.top_logic.ai.core.security.RunPrincipal;
-import com.top_logic.ai.core.security.RunSecurity;
 import com.top_logic.ai.core.session.ConversationLog;
 import com.top_logic.ai.core.session.Part;
 import com.top_logic.ai.core.session.Turn;
@@ -69,7 +67,12 @@ import com.top_logic.util.error.TopLogicException;
  * no report.
  * </p>
  *
- * @see AIScriptFunctions#research(String, String, Object)
+ * <p>
+ * Started by the script of an agent run, it keeps every limit of that run and acts as its account, see
+ * {@link ToolContext#forDetachedRun(SecurityContext, Person, String, TLObject)}.
+ * </p>
+ *
+ * @see AIScriptFunctions#research(String, String, Object, TLObject)
  */
 public final class HeadlessResearch {
 
@@ -98,16 +101,22 @@ public final class HeadlessResearch {
 	 *        {@code quick}, {@code standard} or {@code deep}; {@code null} for {@code standard}.
 	 * @param owner
 	 *        The account the run acts as and the report belongs to, as a {@link Person} or a login
-	 *        name; {@code null} for the calling account.
+	 *        name; {@code null} for the calling account. In a script of a run, the account of that run.
+	 * @param subject
+	 *        The object the run is about; {@code null} for none, or for the subject of the run whose
+	 *        script starts this one.
 	 * @return The session's persistent id, which {@code aiAgentRunStatus}, {@code aiAgentRunResult}
 	 *         and the other handle functions read.
 	 */
-	public static String start(String question, String effort, Object owner) {
+	public static String start(String question, String effort, Object owner, TLObject subject) {
 		if (question == null || question.isBlank()) {
 			throw new TopLogicException(I18NConstants.ERROR_RESEARCH_QUESTION_EMPTY);
 		}
 		String level = effortOf(effort);
-		Person account = ownerOf(TLContext.currentUser(), owner);
+		// Read on the calling thread: the run whose script starts this one, if any. The research must not
+		// be wider than that run.
+		SecurityContext outer = RunSecurityBinding.current();
+		Person account = ownerOf(callerOf(outer), owner);
 		if (!AgentExecutionStore.Module.INSTANCE.isActive()) {
 			throw new IllegalStateException("aiResearch needs the AgentExecutionStore service, which is not active.");
 		}
@@ -115,7 +124,7 @@ public final class HeadlessResearch {
 			.createSession(SessionKind.CHAT, account, titleOf(question, account), ApprovalMode.AUTO_APPROVE);
 		String text = prompt(question.trim(), level);
 		SchedulerService.getInstance().submit(
-			() -> TLContextManager.inPersonContext(account, () -> run(account, text, session)));
+			() -> TLContextManager.inPersonContext(account, () -> run(account, text, subject, session, outer)));
 		return KBUtils.getWrappedObjectName(session).toString();
 	}
 
@@ -137,12 +146,22 @@ public final class HeadlessResearch {
 	}
 
 	/**
+	 * The account that calls: the one of the run whose script calls, also where the thread of the script
+	 * is in a system context, otherwise the one of the thread.
+	 */
+	private static Person callerOf(SecurityContext outer) {
+		RunPrincipal run = outer == null ? null : outer.principal();
+		return run == null ? TLContext.currentUser() : run.account();
+	}
+
+	/**
 	 * The account a research run acts as.
 	 *
 	 * <p>
 	 * The calling account when none is named. Another account can be named only where no account
 	 * calls - a system context, which is what a scheduled {@code ScriptTask} runs in: a user must not
-	 * start runs that spend someone else's budget and act with someone else's rights.
+	 * start runs that spend someone else's budget and act with someone else's rights. The script of a run
+	 * is called by the account of that run.
 	 * </p>
 	 *
 	 * @param current
@@ -204,20 +223,24 @@ public final class HeadlessResearch {
 		return Resources.getInstance(locale).getString(I18NConstants.RESEARCH_SESSION_TITLE__QUESTION.fill(shortQuestion));
 	}
 
-	/** The background body: the lead's run, recorded under {@code session}. */
-	private static void run(Person owner, String text, AgentSession session) {
+	/**
+	 * The background body: the lead's run, recorded under {@code session}.
+	 *
+	 * @param outer
+	 *        The security context of the run whose script started this run, {@code null} for a script
+	 *        outside a run.
+	 */
+	private static void run(Person owner, String text, TLObject subject, AgentSession session,
+			SecurityContext outer) {
 		UserMessage request =
 			new UserMessage(UUID.randomUUID().toString(), Instant.now(), List.of(new TextContent(text)));
 		Conversation conversation = new Conversation();
 		conversation.add(request);
 
-		CancellationToken cancellation = new CancellationToken();
-		ToolContext context = new ToolContext(
-			RunSecurity.contextFor(new RunPrincipal(owner, RunEntryPoint.SCRIPT, true,
-				ExecutionRecorder.conversationIdOf(session), null)),
-			ApprovalCallback.AUTO_APPROVE, new TransactionScope(cancellation), cancellation).unattended();
+		ToolContext context = ToolContext
+			.forDetachedRun(outer, owner, ExecutionRecorder.conversationIdOf(session), subject).unattended();
 
-		try (AgentEnvironment env = AgentEnvironment.openEphemeral()) {
+		try (AgentEnvironment env = AgentEnvironment.openEphemeral(context.cancellationToken())) {
 			ConversationLog log = env.logListener().log();
 			Turn turn = log.startTurn();
 			turn.setUserParts(List.of(new Part.TextPart(UUID.randomUUID().toString(), Instant.now(), text)));

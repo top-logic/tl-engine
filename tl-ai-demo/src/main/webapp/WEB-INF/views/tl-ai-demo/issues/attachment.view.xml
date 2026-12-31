@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	A file attached to an issue: a picture is shown, a page (the log of a chat) opens in a window
+	without running its scripts, and every file can be downloaded.
+-->
+<view>
+	<channels>
+		<channel name="attachment"/>
+		<derived-channel name="file"
+			expr="$attachment.get(`demo.issues:Attachment#file`)"
+			inputs="attachment"
+		/>
+		<derived-channel name="contentType"
+			expr="if($file == null, '', binaryContentType($file))"
+			inputs="file"
+		/>
+	</channels>
+	<panel
+		appearance="card"
+		with-inset="true"
+	>
+		<visible-if
+			expr="$contentType.stringStartsWith('image/')"
+			input="contentType"
+		>
+			<image
+				fit="contain"
+				input="file"
+			/>
+		</visible-if>
+		<download input="file"/>
+		<visible-if
+			expr="$contentType.stringStartsWith('text/html')"
+			input="contentType"
+		>
+			<button>
+				<action class="com.top_logic.layout.view.command.GenericViewCommand"
+					image="css:bi bi-eye"
+					inputs="file"
+				>
+					<label>
+						<en>Open</en>
+						<de>Öffnen</de>
+					</label>
+					<open-dialog dialog-view="tl-ai-demo/issues/page.view.xml">
+						<bind
+							channel="page"
+							to="file"
+						/>
+					</open-dialog>
+				</action>
+			</button>
+		</visible-if>
+	</panel>
+</view>

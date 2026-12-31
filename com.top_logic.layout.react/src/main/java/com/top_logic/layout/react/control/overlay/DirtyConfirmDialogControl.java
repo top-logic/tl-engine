@@ -8,6 +8,7 @@ package com.top_logic.layout.react.control.overlay;
 import java.util.ArrayList;
 import java.util.List;
 
+import com.top_logic.basic.Logger;
 import com.top_logic.basic.StringServices;
 import com.top_logic.layout.DisplayDimension;
 import com.top_logic.layout.react.ReactContext;
@@ -17,6 +18,7 @@ import com.top_logic.layout.react.control.button.ReactButtonControl;
 import com.top_logic.layout.react.control.layout.ReactInsetControl;
 import com.top_logic.layout.react.control.layout.ReactStackControl;
 import com.top_logic.layout.react.control.common.ReactTextControl;
+import com.top_logic.layout.react.dirty.ChannelVetoException;
 import com.top_logic.layout.react.dirty.StateHandler;
 import com.top_logic.util.Resources;
 
@@ -32,7 +34,35 @@ import com.top_logic.util.Resources;
 public class DirtyConfirmDialogControl {
 
 	/**
+	 * Asks the user about the unsaved changes the given refusal names.
+	 *
+	 * <p>
+	 * Nothing is asked in a window that shows no dialogs; the refused action is not performed then.
+	 * </p>
+	 *
+	 * @param context
+	 *        The React context of the control whose action was refused.
+	 * @param veto
+	 *        The refusal. Its {@link ChannelVetoException#getContinuation() continuation} runs once
+	 *        the changes are saved or discarded, its {@link ChannelVetoException#getRollback()
+	 *        rollback} if the user cancels.
+	 */
+	public static void openDialog(ReactContext context, ChannelVetoException veto) {
+		DialogManager dialogManager = context.getDialogManager();
+		if (dialogManager == null) {
+			Logger.warn("No DialogManager available for dirty-check dialog.", DirtyConfirmDialogControl.class);
+			return;
+		}
+		openDialog(context, dialogManager, veto.getDirtyHandlers(), veto.getContinuation(), veto.getRollback());
+	}
+
+	/**
 	 * Opens a dirty-check confirmation dialog.
+	 *
+	 * <p>
+	 * A former confirmation the user has not answered yet is cancelled, see
+	 * {@link DialogManager#openQuestion(ReactControl, DialogResultHandler)}.
+	 * </p>
 	 *
 	 * @param context
 	 *        The React context.
@@ -116,7 +146,7 @@ public class DirtyConfirmDialogControl {
 
 		// Open via DialogManager. The result handler runs rollback on cancel — this covers ALL
 		// cancel paths: Cancel button, X button, Escape key, and backdrop click.
-		return dialogManager.openDialog(false, window, result -> {
+		return dialogManager.openQuestion(window, result -> {
 			if (result.isCancelled() && rollback != null) {
 				rollback.run();
 			}

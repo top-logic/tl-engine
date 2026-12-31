@@ -9,8 +9,6 @@ import java.util.Collections;
 import java.util.List;
 
 import com.top_logic.basic.annotation.FrameworkInternal;
-import com.top_logic.layout.security.AccessChecker;
-import com.top_logic.layout.security.LiberalAccessChecker;
 import com.top_logic.model.ModelKind;
 import com.top_logic.model.StorageDetail;
 import com.top_logic.model.TLClass;
@@ -119,11 +117,6 @@ public abstract class AbstractStructuredTypePart<O extends TLStructuredType> ext
 	@Override
 	public void setBag(boolean unique) {
 		this.bag = unique;
-	}
-
-	@Override
-	public AccessChecker getAccessChecker() {
-		return LiberalAccessChecker.INSTANCE;
 	}
 
 	@Override

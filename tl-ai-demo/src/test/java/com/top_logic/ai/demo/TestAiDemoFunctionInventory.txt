@@ -39,8 +39,8 @@ aiAgentRunError(handle?) [0..1] effect=OUTSIDE constant=- operation=- security=y
 aiAgentRunResult(handle?) [0..1] effect=OUTSIDE constant=- operation=- security=yes filtered=no type=tl.core:String
 aiAgentRunStatus(handle?) [0..1] effect=OUTSIDE constant=- operation=- security=yes filtered=no type=tl.core:String
 aiAgentRunTranscript(handle?) [0..1] effect=OUTSIDE constant=- operation=- security=yes filtered=no type=tl.core:String
-aiCallTool(toolName?, parameters?) [0..2] effect=OUTSIDE constant=- operation=- security=no filtered=no type=tl.core:String
-aiChat(messages?, model?, responseFormat?, tools?, maxTokens?, reasoningEffort?) [0..6] effect=OUTSIDE constant=- operation=- security=no filtered=no type=tl.core:String
+aiCallTool(toolName?, parameters?, subject?) [0..3] effect=OUTSIDE constant=- operation=- security=no filtered=no type=tl.core:String
+aiChat(messages?, model?, responseFormat?, tools?, maxTokens?, reasoningEffort?, subject?) [0..7] effect=OUTSIDE constant=- operation=- security=no filtered=no type=tl.core:String
 aiCost(execution?) [0..1] effect=OUTSIDE constant=- operation=- security=no filtered=no type=tl.core:Double
 aiCostCurrency(execution?) [0..1] effect=OUTSIDE constant=- operation=- security=no filtered=no type=tl.core:String
 aiCostTotal(executions?) [0..1] effect=OUTSIDE constant=- operation=- security=no filtered=no type=tl.core:String
@@ -57,8 +57,9 @@ aiModelCatalogUpdate() [0] effect=OUTSIDE constant=- operation=- security=no fil
 aiModelHealth() [0] effect=OUTSIDE constant=- operation=- security=no filtered=yes type=-
 aiModelHealthReset(model?) [0..1] effect=OUTSIDE constant=- operation=- security=no filtered=no type=tl.core:Double
 aiModels() [0] effect=OUTSIDE constant=- operation=- security=no filtered=yes type=tl.core:String
-aiResearch(question?, effort?, owner?) [0..3] effect=OUTSIDE constant=- operation=- security=no filtered=no type=tl.core:String
+aiResearch(question?, effort?, owner?, subject?) [0..4] effect=OUTSIDE constant=- operation=- security=no filtered=no type=tl.core:String
 aiRunInfo() [0] effect=OUTSIDE constant=- operation=- security=no filtered=yes type=-
+aiRunSubject() [0] effect=FREE constant=- operation=- security=no filtered=yes type=-
 aiSessionDelete(session?) [0..1] effect=OUTSIDE constant=- operation=- security=no filtered=no type=tl.core:Boolean
 aiSessionRename(session?, title?) [0..2] effect=OUTSIDE constant=- operation=- security=no filtered=yes type=-
 aiToolAccessCatalog() [0] effect=FREE constant=- operation=Administration security=no filtered=yes type=-

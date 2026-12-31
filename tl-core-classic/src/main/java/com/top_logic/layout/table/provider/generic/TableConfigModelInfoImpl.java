@@ -447,9 +447,6 @@ public class TableConfigModelInfoImpl extends ColumnInfoFactory implements Table
 		TLTypeContext contentType = new TypePartContext(typePart);
 
 		ColumnInfo info = createColumnInfo(contentType, headerI18N(typePart));
-		if (TLModelUtil.isAccessAware(typePart)) {
-			info.ensureSecurity();
-		}
 		assignPreloadOperations(info, typePart);
 		return info;
 	}

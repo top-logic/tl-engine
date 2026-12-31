@@ -2,7 +2,8 @@ import {
   BACKGROUND_REPORT,
   React, useTLState, useTLCommand, useI18N, TLChild, useFill, useFillHost, FillProvider, FillBarrier, FlowRegion,
   useFlowRegion, useFlowHeight, startPointerDrag, rootClassName, stateAttr,
-  separatorMove, separatorStep, movedSize, useElementWidth, useElementHeight, useTokenPx,
+  separatorMove, separatorStep, movedSize, useElementWidth, useElementHeight, useElementMeasurement, useTokenPx,
+  useDisplayClass, useTouchOnly,
 } from 'tl-react-bridge';
 import type { TLCellProps } from 'tl-react-bridge';
 
@@ -20,11 +21,26 @@ const RESET_SIZES_COMMAND = 'resetSizes';
 /** The unit of a pane whose size is given in pixels; any other pane is sized in percent. */
 const UNIT_PX = 'px';
 
-/** The token giving the width of a handle between panes side by side (split.css). */
+/** The token giving the thickness of a handle (split.css). */
 const HANDLE_TOKEN = '--tl-space-xs';
 
-/** The width of a handle without a design system. */
+/** The thickness of a handle without a design system. */
 const HANDLE_FALLBACK_PX = 8;
+
+/** The token giving the height of a handle between panes below each other where a finger is the only pointer (split.css). */
+const TOUCH_HANDLE_TOKEN = '--tl-size-touch-target';
+
+/** The height of a handle for a finger without a design system. */
+const TOUCH_HANDLE_FALLBACK_PX = 44;
+
+/** The token giving the usable minimum height of filling content (layout.css), the height an open pane needs. */
+const USABLE_HEIGHT_TOKEN = '--tl-size-11';
+
+/** The height an open pane needs without a design system. */
+const USABLE_HEIGHT_FALLBACK_PX = 160;
+
+/** The state word of a collapsed pane that is a low row between the other panes (split.contract.md). */
+const COLLAPSED_ROW = 'collapsed-row';
 
 const I18N_KEYS = {
   'js.splitPanel.handle': 'Change the size of the areas',
@@ -78,23 +94,43 @@ function hasHandle(resizable: boolean, before: ChildDescriptor, after: ChildDesc
 }
 
 /**
- * The width in pixels the panes of a horizontal split panel need side by side: the minimum sizes of the open panes
- * (in pixels, whether a pane is sized in pixels or in percent) and the handles between them. A collapsed pane needs
- * no room of its own in this sum.
+ * The room in pixels the open panes of a split panel need along its axis: what each of them needs and the handles
+ * between them.
  *
- * @param handleWidth The width of a handle in pixels.
+ * @param handleSize The thickness of a handle in pixels.
+ * @param paneSize The room an open pane needs in pixels.
  */
-function requiredWidth(children: ChildDescriptor[], resizable: boolean, handleWidth: number): number {
-  let width = 0;
+function requiredSize(children: ChildDescriptor[], resizable: boolean, handleSize: number,
+  paneSize: (child: ChildDescriptor) => number): number {
+  let size = 0;
   children.forEach((child, i) => {
     if (!child.collapsed) {
-      width += Math.max(0, child.minSize || 0);
+      size += paneSize(child);
     }
     if (hasHandle(resizable, child, children[i + 1])) {
-      width += handleWidth;
+      size += handleSize;
     }
   });
-  return width;
+  return size;
+}
+
+/** The minimum size of a pane in pixels, whether it is sized in pixels or in percent. */
+function minimumSize(child: ChildDescriptor): number {
+  return Math.max(0, child.minSize || 0);
+}
+
+/**
+ * The height in pixels an open pane of a vertical split panel needs: the usable height of filling content, less for a
+ * pane given a smaller size in pixels, but never less than its minimum size.
+ */
+function neededHeight(child: ChildDescriptor, usableHeight: number): number {
+  return Math.max(minimumSize(child), child.unit === UNIT_PX ? Math.min(child.size, usableHeight) : usableHeight);
+}
+
+/** The summed height in pixels the collapsed panes of the given split panel are laid out with as rows. */
+function collapsedHeight(split: HTMLElement): number {
+  return [...split.querySelectorAll<HTMLElement>(`:scope > .tl-split__pane[data-tl-state~="${COLLAPSED_ROW}"]`)]
+    .reduce((height, pane) => height + pane.offsetHeight, 0);
 }
 
 /**
@@ -151,7 +187,7 @@ const SplitPane: React.FC<{
     <div
       id={id}
       className="tl-split__pane tl-region"
-      data-tl-state={stateAttr(collapsed === 'strip' && 'collapsed', collapsed === 'row' && 'collapsed-row')}
+      data-tl-state={stateAttr(collapsed === 'strip' && 'collapsed', collapsed === 'row' && COLLAPSED_ROW)}
       style={paneStyle}
     >
       <FillProvider host={fillHost}>
@@ -181,16 +217,25 @@ const SplitPane: React.FC<{
  * pane is a bounded region (tl-region) that ends the fill chain: it stretches a child of its own size to its height,
  * holds a filling child to exactly that height, and scrolls what does not fit into it.
  *
- * A horizontal split panel whose own width is less than its open panes need side by side (their minimum sizes and the
- * handles between them) stacks its panes (`data-tl-state~="stacked"`): each pane spans the full width, the split panel
- * scrolls vertically from pane to pane, and there are no handles. Its panes are flow regions (see FlowRegion): all
- * their content stands in this one scrolling column. A split panel inside such a pane, at any depth and of either
- * orientation, stacks its panes as well (`data-tl-state~="stacked flowing"`): it does not fill, is as high as its
- * panes, and neither scrolls nor has handles. A table in the column shows all its rows. A pane whose content fills
- * (tl-fill) even so - a PDF viewer, a document frame, content without a natural height of its own - is exactly as high
- * as the visible area of the scrolling split panel (see useFlowHeight), any other pane as high as its content. A
- * collapsed pane stays collapsed and is as high as its content. The sizes of the panes stay as they are: the panes get
- * them back as soon as the room suffices again.
+ * Where the room does not suffice for its panes, the split panel stacks them (`data-tl-state~="stacked"`): each pane
+ * spans the full width, the split panel scrolls vertically from pane to pane, and there are no handles. This is the
+ * case
+ *
+ * - in the compact display class (a phone), whatever the orientation, while at least two panes are open,
+ * - for a horizontal split panel whose own width is less than its open panes need side by side: their minimum sizes and
+ *   the handles between them,
+ * - for a vertical split panel with at least two open panes whose own height is less than its panes need below each
+ *   other: for an open pane the usable height of filling content (`--tl-size-11`) - or its size in pixels, where that
+ *   is smaller - but at least its minimum size, the handles between the open panes, and the collapsed panes.
+ *
+ * A single open pane beside collapsed ones takes the room they leave, also on a phone. The panes are flow regions
+ * (see FlowRegion): all their content stands in this one scrolling column. A split panel inside such a pane, at any
+ * depth and of either orientation, stacks its panes as well (`data-tl-state~="stacked flowing"`): it does not fill,
+ * is as high as its panes, and neither scrolls nor has handles. A table in the column shows all its rows. A pane
+ * whose content fills (tl-fill) even so - a PDF viewer, a document frame, content without a natural height of its
+ * own - is exactly as high as the visible area of the scrolling split panel (see useFlowHeight), any other pane as
+ * high as its content. A collapsed pane stays collapsed and is as high as its content. The sizes of the panes stay
+ * as they are: the panes get them back as soon as the room suffices again.
  *
  * A pane that left the layout (`hidden`) - its panel is shown in a browser window of its own - is not rendered: the
  * other panes share its room, as if it were not there. A split panel whose panes all left is not displayed and takes no
@@ -226,12 +271,28 @@ const TLSplitPanel: React.FC<TLCellProps> = ({ controlId }) => {
 
   const containerRef = useRef<HTMLDivElement>(null);
   const width = useElementWidth(containerRef);
-  const handleWidth = useTokenPx(containerRef, HANDLE_TOKEN, HANDLE_FALLBACK_PX);
+  const handleSize = useTokenPx(containerRef, HANDLE_TOKEN, HANDLE_FALLBACK_PX);
+  const touchHandleSize = useTokenPx(containerRef, TOUCH_HANDLE_TOKEN, TOUCH_HANDLE_FALLBACK_PX);
+  const usableHeight = useTokenPx(containerRef, USABLE_HEIGHT_TOKEN, USABLE_HEIGHT_FALLBACK_PX);
+  const touchOnly = useTouchOnly();
+  const compact = useDisplayClass() === 'compact';
 
-  // A width of 0 is no measurement (not laid out, hidden): the panes keep their arrangement. In a flow region, the
-  // panes stack whatever the orientation and the width.
-  const stacked = !allCollapsed && (flowing
-    || (isHorizontal && width > 0 && width < requiredWidth(children, resizable, handleWidth)));
+  // A single open pane takes the room the collapsed ones leave. Stacked, it would be as high as the whole split panel
+  // where its content fills, and push the collapsed ones out of sight.
+  const severalOpen = children.filter(child => !child.collapsed).length > 1;
+
+  // A width or height of 0 is no measurement (not laid out, hidden).
+  const tooNarrow = isHorizontal && width > 0
+    && width < requiredSize(children, resizable, handleSize, minimumSize);
+  // The height of the split panel comes from its container, stacked or not, so the decision does not change what it is
+  // made by. A collapsed pane is as high as its content in both arrangements.
+  const tooLow = useElementMeasurement(containerRef, split => split.clientHeight > 0
+    && split.clientHeight < collapsedHeight(split) + requiredSize(children, resizable,
+      touchOnly ? touchHandleSize : handleSize, child => neededHeight(child, usableHeight)),
+    false, !isHorizontal && severalOpen && !flowing && !compact);
+
+  // In a flow region, the panes stack whatever the orientation and the room.
+  const stacked = !allCollapsed && (flowing || tooNarrow || (severalOpen && (compact || tooLow)));
 
   // The scrolling column, a split panel stacked outside a flow region, gives its visible height to the flow regions of
   // its panes.

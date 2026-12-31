@@ -30,6 +30,28 @@
       <groupId>com.top-logic</groupId>
       <artifactId>tl-ai-browser</artifactId>
     </dependency>
+    <!-- Reporting problems from the chat: by default into the demo's own issues (demo.issues), into a
+         real issue tracker with the variables tl_feedback_*. -->
+    <dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-ai-feedback</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-tracker-gitea</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-tracker-github</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-tracker-jira</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-tracker-trac</artifactId>
+    </dependency>
     <!-- pptDeck() for document scripts: Albert writes presentations as PowerPoint files. -->
     <dependency>
       <groupId>com.top-logic</groupId>

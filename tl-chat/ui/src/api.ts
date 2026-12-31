@@ -4,6 +4,7 @@ import { argsSummary } from './plain-text'
 import { hasTokens, keepLast, MAX_CHILD_STEPS, subagentStatus } from './types'
 import type {
   ApprovalOutcome,
+  ApprovalPreview,
   Capabilities,
   ChatMessage,
   ContextComposition,
@@ -367,6 +368,11 @@ export const STATUS_PROCESSING = 'processing'
 
 /** Status: the chat is answering something else. Must match `ChatControl#STATUS_BUSY`. */
 export const STATUS_BUSY = 'busy'
+/**
+ * Status: the user is asked about unsaved changes before the message is sent. Must match
+ * `ChatControl#STATUS_ASKED`.
+ */
+export const STATUS_ASKED = 'asked'
 
 /** Status: the account may not make the request. Must match `ChatControl#STATUS_FORBIDDEN`. */
 export const STATUS_FORBIDDEN = 'forbidden'
@@ -443,6 +449,17 @@ export class BusyError extends TurnError {
   }
 }
 
+/**
+ * The message waits for the user's answer to a question the server opened: it is sent with the
+ * answer, and stays in the composer until then.
+ */
+export class AskedError extends TurnError {
+  constructor() {
+    super(STATUS_ASKED)
+    this.name = 'AskedError'
+  }
+}
+
 /** The settings of a turn, as the composer shows them at the send. */
 export interface TurnSettings {
   agent?: string
@@ -506,6 +523,7 @@ async function turn(command: ChatCommand, name: string, args: Record<string, unk
   if (status === STATUS_FORBIDDEN || (status === STATUS_NOT_FOUND && reason)) throw new ForbiddenError(reason, kept)
   if (status === STATUS_REJECTED) throw new RefusedError(reason, kept)
   if (status === STATUS_BUSY) throw new BusyError(kept)
+  if (status === STATUS_ASKED) throw new AskedError()
   if (status !== STATUS_PROCESSING) throw new TurnError(typeof status === 'string' ? status : `${name} failed`, kept)
   const removed = answer?.[FIELD_REMOVED_TURNS]
   const text = answer?.[FIELD_TEXT]
@@ -522,16 +540,40 @@ async function turn(command: ChatCommand, name: string, args: Record<string, unk
 
 /** A list of `MessageFileDto` (chat `messages.proto`); empty for anything that is no list. */
 export function readMessageFiles(data: unknown): MessageFile[] {
-  if (!Array.isArray(data)) return []
-  return data
-    .filter((item): item is Record<string, unknown> => item != null && typeof item === 'object')
-    .map((item) => ({
-      fileId: String(item.fileId ?? ''),
-      name: String(item.name ?? ''),
-      mediaType: String(item.mediaType ?? ''),
-      size: Number(item.size ?? 0),
-    }))
+  return records(data)
+    .map(readMessageFile)
     .filter((item) => item.fileId !== '')
+}
+
+function readMessageFile(item: Record<string, unknown>) {
+  return {
+    fileId: String(item.fileId ?? ''),
+    name: String(item.name ?? ''),
+    mediaType: String(item.mediaType ?? ''),
+    size: Number(item.size ?? 0),
+  }
+}
+
+/** The objects of a decoded list; empty for anything that is no list. */
+function records(data: unknown): Record<string, unknown>[] {
+  if (!Array.isArray(data)) return []
+  return data.filter((item): item is Record<string, unknown> => item != null && typeof item === 'object')
+}
+
+/** An `ApprovalPreviewDto` (chat `messages.proto`); `undefined` when the server sent none. */
+export function readApprovalPreview(data: unknown): ApprovalPreview | undefined {
+  if (data == null || typeof data !== 'object') return undefined
+  const raw = data as { title?: unknown; fields?: unknown; files?: unknown; staysInside?: unknown }
+  return {
+    title: String(raw.title ?? ''),
+    fields: records(raw.fields).map((item) => ({ label: String(item.label ?? ''), text: String(item.text ?? '') })),
+    files: records(raw.files).map((item) => {
+      const { fileId, ...file } = readMessageFile((item.file ?? {}) as Record<string, unknown>)
+      // A file that is not stored in the conversation has no id, and nothing to open.
+      return { file: fileId ? { ...file, fileId } : file, note: String(item.note ?? '') }
+    }),
+    ...(raw.staysInside === true ? { staysInside: true } : {}),
+  }
 }
 
 /**
@@ -646,6 +688,13 @@ export interface PendingInteraction {
    */
   summary: string
   /**
+   * For an approval still being waited on, whether its tool asks at every call: a recovered card then
+   * offers no approval for the whole chat, as the live one.
+   */
+  confirmEveryCall: boolean
+  /** For an approval still being waited on, what the call will send; unset without such a statement. */
+  preview?: ApprovalPreview
+  /**
    * For a question of type `choice`, whether it takes more than one answer. Read off the waiting
    * run, like `toolMode`: a rebuilt card that turned a multi-select question into a single-select
    * one would ask something the agent did not (#466).
@@ -744,6 +793,8 @@ export function readRunState(data: unknown): RunState {
       payload: item.payload ?? '',
       toolMode: item.toolMode ?? '',
       summary: item.summary ?? '',
+      confirmEveryCall: item.confirmEveryCall === true,
+      preview: readApprovalPreview(item.preview),
       multiSelect: item.multiSelect === true,
       options: item.options ?? [],
       signIn: readSignIn(item.signIn),
@@ -886,11 +937,13 @@ export interface InteractionAnswer {
 
 /**
  * Answers an approval or a question a run of the account waits for, whichever window started it.
- * An answer nothing waits for any more is no failure.
+ * An answer nothing waits for any more is no failure: the request was answered in another place, or
+ * its run has ended.
  *
+ * @returns whether a run took the answer.
  * @throws when the answer did not reach the server.
  */
-export async function respond(command: ChatCommand, answer: InteractionAnswer): Promise<void> {
+export async function respond(command: ChatCommand, answer: InteractionAnswer): Promise<boolean> {
   const reply = await command(CMD_RESPOND, {
     [ARG_REQUEST_ID]: answer.requestId,
     [ARG_RESPONSE]: answer.response,
@@ -899,6 +952,7 @@ export async function respond(command: ChatCommand, answer: InteractionAnswer): 
   })
   const status = statusOf(reply)
   if (status !== STATUS_OK && status !== STATUS_IGNORED) throw new Error('respond failed')
+  return status === STATUS_OK
 }
 
 /**

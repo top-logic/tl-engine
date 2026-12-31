@@ -10,7 +10,7 @@ import { gateComposerControls, STATE_SUBJECT_FEATURES, type ConversationFeatures
 import { bundle, PROVIDER_ERROR_NO_CREDENTIALS } from './i18n'
 import { cardsForTurn } from './subagent-card'
 import { groupTurns } from './turns'
-import type { ChatMessage, SubagentRef } from './types'
+import type { ApprovalRequest, ChatMessage, SubagentRef } from './types'
 import {
   ARG_KEEP_FILES,
   FRAME_MESSAGE_SENT,
@@ -32,6 +32,10 @@ import {
   CMD_SET_APPROVAL_MODE,
   CMD_EDIT_SEND,
   CMD_REGENERATE,
+  CMD_RESPOND,
+  CMD_SIGN_IN,
+  CMD_START_SIGN_IN,
+  STATUS_IGNORED,
   CMD_REMOVE_ATTACHMENT,
   CMD_SEND,
   CMD_SET_DRAFT,
@@ -49,6 +53,7 @@ import {
   FRAME_DRAFT_FILES,
   FRAME_RUN_WAITING,
   RefusedError,
+  STATUS_ASKED,
   STATUS_BUSY,
   STATUS_FORBIDDEN,
   STATUS_NOT_FOUND,
@@ -715,6 +720,46 @@ describe('sending', () => {
     expect(await store.actions.send('Hallo')).toBe(false)
     expect(store.getState().notice).toBe(bundle('de').busyHint)
     expect(store.getState().busy).toBe(false)
+
+    await settle()
+    release()
+  })
+
+  /** The hint asks to wait for the end of the run, so the end of the run takes it down. */
+  it('takes the hint to wait down when the run has ended', async () => {
+    const store = chatStore('alpha', BOOT)
+    const release = store.subscribe(() => undefined, control(), DATA_URL)
+    store.attach(BOOT)
+    await settle()
+    streams[0].emit('run_started', { runId: 'r1' })
+    turnAnswer = async () => ({ success: true, [FIELD_STATUS]: STATUS_BUSY })
+    expect(await store.actions.send('Zu früh')).toBe(false)
+    expect(store.getState().notice).toBe(bundle('de').busyHint)
+
+    streams[0].emit('run_completed', { runId: 'r1' })
+    expect(store.getState().busy).toBe(false)
+    expect(store.getState().notice).toBe('')
+
+    // Another line said since is not the hint, and stays.
+    streams[0].emit('run_started', { runId: 'r2' })
+    expect(await store.actions.send('Zu früh')).toBe(false)
+    store.actions.showNotice('Etwas anderes')
+    streams[0].emit('run_completed', { runId: 'r2' })
+    expect(store.getState().notice).toBe('Etwas anderes')
+
+    await settle()
+    release()
+  })
+
+  it('keeps the text without a word while the user is asked', async () => {
+    const store = chatStore('alpha', BOOT)
+    const release = store.subscribe(() => undefined, control(), DATA_URL)
+
+    turnAnswer = async () => ({ success: true, [FIELD_STATUS]: STATUS_ASKED })
+    expect(await store.actions.send('Hallo')).toBe(false)
+    expect(store.getState().notice).toBe('')
+    expect(store.getState().busy).toBe(false)
+    expect(store.getState().messages).toEqual([])
 
     await settle()
     release()
@@ -1802,11 +1847,10 @@ describe('the stream', () => {
   /**
    * A failed run leaving its mark in the transcript (#429).
    *
-   * The notice strip is the composer's and the next send clears it; the thread is the record of the
-   * turn. Reported only in the strip, a turn that failed before any text left the question standing
-   * alone - the same blank thread the ticket is about.
+   * The thread is the record of the turn, so the error card stands there. The composer's notice strip
+   * does not repeat its sentence.
    */
-  it('writes a provider error into the transcript, not only into the notice strip', async () => {
+  it('writes a provider error into the transcript and not into the notice strip', async () => {
     const store = chatStore('alpha', BOOT)
     const release = store.subscribe(() => undefined, control(), DATA_URL)
     store.attach(BOOT)
@@ -1823,7 +1867,7 @@ describe('the stream', () => {
     expect(error).toBeDefined()
     expect(error && 'message' in error ? error.message : '').toBe('upstream 529')
     expect(error && 'code' in error ? error.code : '').toBe('OVERLOADED')
-    expect(store.getState().notice).not.toBe('')
+    expect(store.getState().notice).toBe('')
     expect(store.getState().busy).toBe(false)
 
     await settle()
@@ -1831,10 +1875,10 @@ describe('the stream', () => {
   })
 
   /**
-   * A provider without credentials is announced in the server's words, which name the secret to set:
-   * the strip shows them as its text and repeats nothing in its tooltip.
+   * A provider without credentials is announced in the server's words, which name the secret to set,
+   * once and in the thread.
    */
-  it('shows the message of a provider without credentials as the notice itself', async () => {
+  it('keeps the message of a provider without credentials out of the notice strip', async () => {
     const store = chatStore('alpha', BOOT)
     const release = store.subscribe(() => undefined, control(), DATA_URL)
     store.attach(BOOT)
@@ -1849,8 +1893,7 @@ describe('the stream', () => {
     const error = store.getState().messages.find((m) => m.type === 'error')
     expect(error && 'message' in error ? error.message : '').toBe(message)
     expect(error && 'code' in error ? error.code : '').toBe(PROVIDER_ERROR_NO_CREDENTIALS)
-    expect(store.getState().notice).toBe(message)
-    expect(store.getState().noticeDetail).toBe('')
+    expect(store.getState().notice).toBe('')
 
     await settle()
     release()
@@ -2481,6 +2524,39 @@ describe('recovering a run on boot', () => {
 
     expect(store.getState().messages.filter((m) => m.type === 'approval_request')).toHaveLength(1)
 
+    release()
+  })
+
+  /** A recovered card offers no more than the live one. */
+  it('recovers that the tool of an approval asks at every call', async () => {
+    waiting = [
+      {
+        requestId: 'r10',
+        type: 'approval',
+        header: 'fileIssue',
+        confirmEveryCall: true,
+        preview: { fields: [{ label: 'Title', text: 'Broken' }], files: [{ file: { fileId: '', name: 'log.html', mediaType: 'text/html', size: 3 }, note: 'All of it.' }] },
+        sessionId: 's1',
+        remainingMs: 40_000,
+      },
+    ]
+    const store = chatStore('alpha', BOOT)
+    const release = store.subscribe(() => undefined, control(), DATA_URL)
+    store.attach(BOOT)
+    await settle()
+
+    await show(store, 's1')
+
+    const recovered = store.getState().messages.find((m) => m.id === 'r10')
+    expect(recovered).toMatchObject({
+      confirmEveryCall: true,
+      preview: {
+        fields: [{ label: 'Title', text: 'Broken' }],
+        files: [{ file: { name: 'log.html', mediaType: 'text/html', size: 3 }, note: 'All of it.' }],
+      },
+    })
+    // Without an id there is nothing the card could offer to open.
+    expect((recovered as ApprovalRequest).preview?.files[0].file.fileId).toBeUndefined()
     release()
   })
 
@@ -4662,6 +4738,126 @@ describe('the auto-approve switch', () => {
     await store.actions.toggleAutoApprove()
 
     expect(modeBodies()).toEqual([{ [ARG_MODE]: 'AUTO_APPROVE', [ARG_SESSION_ID]: 's1' }])
+    release()
+  })
+
+  const responses = () => commands.filter((item) => item.name === CMD_RESPOND).map((item) => item.args)
+  const openApprovals = (store: ReturnType<typeof chatStore>) =>
+    store
+      .getState()
+      .messages.filter((m) => m.type === 'approval_request' && m.outcome === 'pending')
+      .map((m) => m.id)
+
+  /** The switch answers for the person, except for a tool that wants the person at every call. */
+  it('shows the card of a tool that asks at every call while auto-approve is on', async () => {
+    const store = chatStore('alpha', BOOT)
+    const release = store.subscribe(() => undefined, control(), DATA_URL)
+    store.attach(BOOT)
+    await settle()
+    await show(store, 's1')
+    expect(store.getState().autoApprove).toBe(true)
+
+    const preview = { title: 'File an issue', fields: [{ label: 'Title', text: 'Broken' }], files: [] }
+    const own = { toolName: 'fileIssue', argsJson: '{}', confirmEveryCall: true, preview }
+    streams[0].emit('approval_required', { approvalRequestId: 'every-1', ...own })
+    streams[0].emit('delegation_event', {
+      subagentId: 'sa-1',
+      eventType: 'approval_required',
+      eventData: JSON.stringify({ approvalRequestId: 'every-2', ...own }),
+    })
+    streams[0].emit('approval_required', { approvalRequestId: 'other', toolName: 'editText', argsJson: '{}' })
+    await settle()
+
+    expect(openApprovals(store)).toEqual(['every-1', 'every-2'])
+    expect(responses().map((args) => args.requestId)).toEqual(['other'])
+    for (const id of ['every-1', 'every-2']) {
+      expect(store.getState().messages.find((m) => m.id === id)).toMatchObject({ confirmEveryCall: true, preview })
+    }
+    release()
+  })
+
+  it('leaves the card of a tool that asks at every call open when auto-approve is switched on', async () => {
+    storedMode = 'MANUAL'
+    const store = chatStore('alpha', BOOT)
+    const release = store.subscribe(() => undefined, control(), DATA_URL)
+    store.attach(BOOT)
+    await settle()
+    await show(store, 's1')
+    streams[0].emit('approval_required', {
+      approvalRequestId: 'every', toolName: 'fileIssue', argsJson: '{}', confirmEveryCall: true,
+    })
+    streams[0].emit('approval_required', { approvalRequestId: 'other', toolName: 'editText', argsJson: '{}' })
+    expect(openApprovals(store)).toEqual(['every', 'other'])
+
+    await store.actions.toggleAutoApprove()
+    await settle()
+
+    expect(openApprovals(store)).toEqual(['every'])
+    expect(responses().map((args) => args.requestId)).toEqual(['other'])
+    release()
+  })
+
+  /** A control answering the given status to an answer of a card. */
+  const answering = (status: string): ChatCommand => {
+    const plain = control()
+    return async (name, args, options) => {
+      const reply = await plain(name, args, options)
+      return name === CMD_RESPOND || name === CMD_SIGN_IN || name === CMD_START_SIGN_IN
+        ? { success: true, [FIELD_STATUS]: status }
+        : reply
+    }
+  }
+
+  /** Shows a chat whose run waits for a card, which has been answered elsewhere since. */
+  const staleCard = async (status: string) => {
+    storedMode = 'MANUAL'
+    runStateFrame = () => ({ sessionId: 's1', processing: true })
+    const store = chatStore('alpha', BOOT)
+    const release = store.subscribe(() => undefined, answering(status), DATA_URL)
+    store.attach(BOOT)
+    await settle()
+    await show(store, 's1')
+    streams[0].emit('approval_required', { approvalRequestId: 'late', toolName: 'editText', argsJson: '{}' })
+    expect(openApprovals(store)).toEqual(['late'])
+    expect(store.getState().busy).toBe(true)
+    runStateFrame = () => ({ sessionId: 's1', processing: false })
+    return { store, release }
+  }
+
+  it('reads the conversation again when nothing waits for the answer of a card any more', async () => {
+    const { store, release } = await staleCard(STATUS_IGNORED)
+
+    await store.actions.respond({ requestId: 'late', response: 'APPROVED' })
+    await settle()
+
+    expect(openApprovals(store)).toEqual([])
+    expect(store.getState().busy).toBe(false)
+    release()
+  })
+
+  it('reads the conversation again when nothing waits for a sign-in any more', async () => {
+    for (const ask of [
+      (store: ReturnType<typeof chatStore>) => store.actions.signIn('late', 'token'),
+      (store: ReturnType<typeof chatStore>) => store.actions.startSignIn('late'),
+    ]) {
+      const { store, release } = await staleCard(STATUS_IGNORED)
+      await ask(store)
+      await settle()
+      expect(store.getState().busy).toBe(false)
+      release()
+      streams = []
+    }
+  })
+
+  it('leaves the conversation as it is when the run took the answer', async () => {
+    const { store, release } = await staleCard(STATUS_OK)
+    const before = requested.length
+
+    await store.actions.respond({ requestId: 'late', response: 'APPROVED' })
+    await settle()
+
+    expect(requested.length).toBe(before)
+    expect(store.getState().busy).toBe(true)
     release()
   })
 

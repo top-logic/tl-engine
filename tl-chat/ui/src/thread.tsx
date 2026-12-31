@@ -5,6 +5,8 @@ import {
   ICON_REGENERATE,
   ICON_SCROLL_TO_END,
   React,
+  VisibleText,
+  visibleString,
   isCompositionKey,
   tooltipProps,
   useElementHeight,
@@ -24,6 +26,7 @@ import { tokensBreakdown, tokensText } from './context-usage'
 import { DisclosureHead } from './disclosure-head'
 import { Markdown } from './markdown'
 import { MessageFiles } from './message-files'
+import { keepReadingPosition, takeReadingPosition } from './reading-position'
 import { formatMoney } from './money'
 import { sameFields, sameItems, sameMembers, useStable } from './use-stable'
 import { AnswerSources, citedSources } from './sources'
@@ -222,7 +225,9 @@ function UserText({ text }: { text: string }) {
     <>
       {parts.map((part, index) =>
         part.type === 'text' ? (
-          <span key={index}>{part.text}</span>
+          <span key={index}>
+            <VisibleText text={part.text} />
+          </span>
         ) : (
           <ReferenceTokenView key={index} token={part.token} />
         ),
@@ -234,12 +239,18 @@ function UserText({ text }: { text: string }) {
 /** One reference, read by a screen reader as a single named thing. */
 export function ReferenceTokenView({ token }: { token: ReferenceToken }) {
   return (
-    <span className="ref-token is-static" role="img" aria-label={referenceSummary(token)} title={token.text}>
+    <span className="ref-token is-static" role="img" aria-label={referenceSummary(token)} title={visibleString(token.text)}>
       <svg viewBox="0 0 16 16" aria-hidden="true" className="ref-token-icon">
         <path d="M4 2.5h5.2L12 5.3v8.2H4zM9 2.6v3h3M6 8.4h4M6 10.8h4" />
       </svg>
-      <span className="ref-token-label">{token.label}</span>
-      {token.location?.trim() ? <span className="ref-token-location">{token.location.trim()}</span> : null}
+      <span className="ref-token-label">
+        <VisibleText text={token.label} />
+      </span>
+      {token.location?.trim() ? (
+        <span className="ref-token-location">
+          <VisibleText text={token.location.trim()} />
+        </span>
+      ) : null}
     </span>
   )
 }
@@ -618,7 +629,11 @@ function TraceEntry({
         onToggle={() => setOpen((value) => !value)}
       >
         <span className="trace-name">{title}</span>
-        {preview && !open ? <span className="trace-preview">{preview}</span> : null}
+        {preview && !open ? (
+          <span className="trace-preview">
+            <VisibleText text={preview} />
+          </span>
+        ) : null}
         {meta ? <span className="trace-meta">{meta}</span> : null}
       </DisclosureHead>
       {open ? <div id={bodyId} className="trace-entry-body">{children}</div> : null}
@@ -665,7 +680,9 @@ function TraceBlock({
   return (
     <div className={`trace-block${danger ? ' is-error' : ''}`}>
       <div className="trace-block-label">{label}</div>
-      <pre>{shown}</pre>
+      <pre>
+        <VisibleText text={shown} />
+      </pre>
       {long ? (
         <div className="trace-more">
           <Button
@@ -892,7 +909,9 @@ function RunSummary({
         controls={bodyId}
         onToggle={() => setOpen((v) => !v)}
       >
-        <span className={busy ? 'run-summary-label is-live' : 'run-summary-label'}>{line}</span>
+        <span className={busy ? 'run-summary-label is-live' : 'run-summary-label'}>
+          <VisibleText text={line} />
+        </span>
         {tokens && !busy ? (
           <span className="run-summary-tokens" {...tooltipProps(tokensTip)}>
             {tokens}
@@ -966,6 +985,12 @@ export function toolPreview(call: ToolCall): string {
   return oneLine(text.replace(/\s+/g, ' ').trim())
 }
 
+/**
+ * The height in pixels the transcript needs to show the button to its end. A card over the composer may
+ * leave less.
+ */
+const JUMP_ROOM = 64
+
 /** How much of the newest thought, or of a tool call's preview, the collapsed line shows. */
 const THOUGHT_CHARS = 80
 
@@ -975,17 +1000,23 @@ const THOUGHT_CHARS = 80
  * The sentence is derived from the failure's kind rather than stored with the message, because the
  * same run is read back from the server after a reload and both have to say the same thing - the
  * server keeps the provider's own words and the kind, not a translated sentence. Those words follow
- * underneath: they are what a bug report needs and the composer's strip, which also carries them,
- * is gone by the next send. Where the sentence is those words - a provider without credentials,
- * reported by the application in the reader's language - they are shown once.
+ * underneath: they are what a bug report needs. Where the message is the application's own sentence
+ * in the reader's language - a provider without credentials, an exhausted usage limit - it is shown
+ * once.
  */
 function ErrorCard({ item, language }: { item: ErrorMessage; language: Language }) {
   const detail = item.message.trim()
   const text = providerErrorText(item.code, language, detail)
   return (
     <div className="error-card">
-      <div>{text}</div>
-      {detail && detail !== text ? <div className="error-card-detail">{detail}</div> : null}
+      <div>
+        <VisibleText text={text} />
+      </div>
+      {detail && detail !== text ? (
+        <div className="error-card-detail">
+          <VisibleText text={detail} />
+        </div>
+      ) : null}
     </div>
   )
 }
@@ -1066,7 +1097,12 @@ function WokenLine({ woken, labels }: { woken: WokenSubagent[]; labels: Labels }
                 onClick={(event) => showSubagentCard(event.currentTarget, item)}
               />{' '}
               {wokenReason(item, labels)}
-              {item.reason === 'ASKS' && item.question ? <span className="woken-question"> {item.question}</span> : null}
+              {item.reason === 'ASKS' && item.question ? (
+                <span className="woken-question">
+                  {' '}
+                  <VisibleText text={item.question} />
+                </span>
+              ) : null}
             </li>
           )
         })}
@@ -1565,8 +1601,33 @@ export const Thread = React.memo(function Thread({
   /** The message being edited in place, if any; editing one closes an edit open on another. */
   const [editingId, setEditingId] = useState<string | null>(null)
 
+  /** Whether the conversation was scrolled to where it opens, which takes a displayed thread. */
+  const placed = useRef(false)
+  /** Where the user stands in the conversation, as far as it was displayed; a hidden thread tells nothing. */
+  const position = useRef(0)
+  /**
+   * Whether the conversation shows its end since it opened, and the user did not touch it yet. What comes in
+   * after the messages then (the line below an answer, a picture) belongs to the opening.
+   */
+  const opening = useRef(false)
+  const endOpening = () => {
+    opening.current = false
+  }
+  const shownConversation = useRef(conversationId)
+  shownConversation.current = conversationId
+  useEffect(
+    () =>
+      keepReadingPosition(() => {
+        const id = shownConversation.current
+        return id && placed.current && !stick.current ? { conversationId: id, top: position.current } : null
+      }),
+    [],
+  )
+
   // Another conversation opens at its end, wherever the former one was scrolled to.
   useLayoutEffect(() => {
+    placed.current = false
+    opening.current = false
     stick.current = true
     setShowJump(false)
     setEditingId(null)
@@ -1583,9 +1644,21 @@ export const Thread = React.memo(function Thread({
   const contentHeight = useElementHeight(column)
   const roomHeight = useElementHeight(scroller)
   const lastRoomHeight = useRef(roomHeight)
+  // The conversation opens where the page before left it, else at its end - once it is displayed: the
+  // dock of a page loaded with a closed panel shows it later.
   useLayoutEffect(() => {
     const el = scroller.current
-    if (el && showsEnd(el)) {
+    if (!el || placed.current || el.clientHeight === 0 || messages.length === 0) return
+    placed.current = true
+    const top = takeReadingPosition(conversationId)
+    el.scrollTop = top ?? el.scrollHeight
+    stick.current = showsEnd(el)
+    opening.current = stick.current
+    position.current = el.scrollTop
+  })
+  useLayoutEffect(() => {
+    const el = scroller.current
+    if (el && el.clientHeight > 0 && showsEnd(el)) {
       stick.current = true
       setShowJump(false)
     }
@@ -1597,7 +1670,7 @@ export const Thread = React.memo(function Thread({
     if (!el) return
     // The end keeps in view while an answer grows, and in a smaller room if nothing was below it before.
     const wasAtEnd = lastRoom !== roomHeight && el.scrollHeight - el.scrollTop - lastRoom <= 1
-    if (stick.current && (busy || wasAtEnd)) {
+    if (stick.current && (busy || wasAtEnd || (opening.current && el.clientHeight > 0))) {
       el.scrollTop = el.scrollHeight
     } else if (!showsEnd(el)) {
       setShowJump(true)
@@ -1615,100 +1688,114 @@ export const Thread = React.memo(function Thread({
   return (
     <div className="thread-shell">
       <div className="thread-bar">
-        <h1 title={title || labels.newChat}>{title || labels.newChat}</h1>
+        <h1 title={visibleString(title || labels.newChat)}>
+          <VisibleText text={title || labels.newChat} />
+        </h1>
         {headerCaption ? <div className="thread-bar-caption">{headerCaption}</div> : null}
         {headerEnd ? <div className="thread-bar-end">{headerEnd}</div> : null}
       </div>
-      <div
-        className="thread"
-        ref={scroller}
-        onScroll={(event) => {
-          const atBottom = showsEnd(event.currentTarget)
-          stick.current = atBottom
-          setShowJump(!atBottom)
-        }}
-      >
-        <div className="thread-column" ref={column}>
-          {messages.length === 0 ? (
-            <div className="welcome">
-              <h2>{labels.greeting(welcomeName)}</h2>
-              <p>{labels.howCanIHelp}</p>
-            </div>
-          ) : (
-            turns.map((turn, position) => {
-              const user = turn.user
-              const entry = ratings.get(turn.index)
-              return (
-                <div key={turn.id} className="run-block">
-                  {user ? (
-                    <UserTurn
-                      text={user.text}
-                      files={user.files}
-                      edited={user.edited}
+      <div className="thread-room">
+        <div
+          className="thread"
+          ref={scroller}
+          onPointerDownCapture={endOpening}
+          onKeyDownCapture={endOpening}
+          onScroll={(event) => {
+            // A thread taken out of the display stands nowhere.
+            if (event.currentTarget.clientHeight === 0) return
+            const { scrollTop, scrollHeight, clientHeight } = event.currentTarget
+            // Not a position that only became smaller because the end came closer.
+            if (scrollTop < position.current && scrollHeight - scrollTop - clientHeight > 1) endOpening()
+            position.current = scrollTop
+            const atBottom = showsEnd(event.currentTarget)
+            // The event of the scroll to the end may arrive after the content became longer.
+            if (opening.current && !atBottom) return
+            stick.current = atBottom
+            setShowJump(!atBottom)
+          }}
+        >
+          <div className="thread-column" ref={column}>
+            {messages.length === 0 ? (
+              <div className="welcome">
+                <h2>{labels.greeting(welcomeName)}</h2>
+                <p>{labels.howCanIHelp}</p>
+              </div>
+            ) : (
+              turns.map((turn, position) => {
+                const user = turn.user
+                const entry = ratings.get(turn.index)
+                return (
+                  <div key={turn.id} className="run-block">
+                    {user ? (
+                      <UserTurn
+                        text={user.text}
+                        files={user.files}
+                        edited={user.edited}
+                        labels={labels}
+                        editing={editingId === user.id}
+                        onStartEdit={busy || !canEdit ? undefined : () => setEditingId(user.id)}
+                        onCancelEdit={() => setEditingId(null)}
+                        onSubmitEdit={(text, files) => {
+                          setEditingId(null)
+                          void onEditSend(user.id, turn.index, text, keepFiles(user.files, files))
+                        }}
+                        onDownloadFailed={onDownloadFailed}
+                      />
+                    ) : null}
+                    <TurnRun
+                      turn={turn}
+                      results={results}
+                      subagents={subagents}
+                      subagentLive={subagentLive}
+                      delegationLive={delegationLive}
+                      waitingSubagents={waitingSubagents}
+                      onLoadSubagentTranscript={onLoadSubagentTranscript}
+                      onSendSubagentMessage={onSendSubagentMessage}
+                      onCancelSubagent={onCancelSubagent}
+                      leadName={leadName}
+                      traceMode={traceMode}
+                      // Only the turn at the bottom can be the running one. Handing `busy` to every
+                      // turn made each finished run above it say "Working…" again.
+                      busy={busy === true && position === lastIndex}
+                      workingIndicator={workingIndicator}
                       labels={labels}
-                      editing={editingId === user.id}
-                      onStartEdit={busy || !canEdit ? undefined : () => setEditingId(user.id)}
-                      onCancelEdit={() => setEditingId(null)}
-                      onSubmitEdit={(text, files) => {
-                        setEditingId(null)
-                        void onEditSend(user.id, turn.index, text, keepFiles(user.files, files))
-                      }}
-                      onDownloadFailed={onDownloadFailed}
+                      language={language}
+                      effort={effort}
+                      rating={entry?.rating ?? null}
+                      note={entry?.note}
+                      regenerating={regenerating}
+                      rateTurn={canRate && turn.index >= 0 ? onRate : undefined}
+                      // Only the last answer can be produced again: regenerating an earlier one would
+                      // silently discard everything said after it, which is what editing is for.
+                      regenerateTurn={
+                        canRegenerate && user && position === lastIndex && !busy ? onRegenerate : undefined
+                      }
+                      renderAnnotation={renderAnnotation}
+                      extraActions={extraActions}
+                      onOpenSource={onOpenSource}
+                      canCopy={canCopy}
+                      canRate={canRate}
+                      citationMarkers={citationMarkers}
+                      showTimestamp={showTimestamp}
                     />
-                  ) : null}
-                  <TurnRun
-                    turn={turn}
-                    results={results}
-                    subagents={subagents}
-                    subagentLive={subagentLive}
-                    delegationLive={delegationLive}
-                    waitingSubagents={waitingSubagents}
-                    onLoadSubagentTranscript={onLoadSubagentTranscript}
-                    onSendSubagentMessage={onSendSubagentMessage}
-                    onCancelSubagent={onCancelSubagent}
-                    leadName={leadName}
-                    traceMode={traceMode}
-                    // Only the turn at the bottom can be the running one. Handing `busy` to every
-                    // turn made each finished run above it say "Working…" again.
-                    busy={busy === true && position === lastIndex}
-                    workingIndicator={workingIndicator}
-                    labels={labels}
-                    language={language}
-                    effort={effort}
-                    rating={entry?.rating ?? null}
-                    note={entry?.note}
-                    regenerating={regenerating}
-                    rateTurn={canRate && turn.index >= 0 ? onRate : undefined}
-                    // Only the last answer can be produced again: regenerating an earlier one would
-                    // silently discard everything said after it, which is what editing is for.
-                    regenerateTurn={
-                      canRegenerate && user && position === lastIndex && !busy ? onRegenerate : undefined
-                    }
-                    renderAnnotation={renderAnnotation}
-                    extraActions={extraActions}
-                    onOpenSource={onOpenSource}
-                    canCopy={canCopy}
-                    canRate={canRate}
-                    citationMarkers={citationMarkers}
-                    showTimestamp={showTimestamp}
-                  />
-                </div>
-              )
-            })
-          )}
+                  </div>
+                )
+              })
+            )}
+          </div>
         </div>
+        {showJump && roomHeight >= JUMP_ROOM ? (
+          <div className="jump-latest tl-fab__action">
+            <Button
+              label={labels.jumpToLatest}
+              image={ICON_SCROLL_TO_END}
+              display="icon-only"
+              appearance="secondary"
+              onClick={jumpToLatest}
+            />
+          </div>
+        ) : null}
       </div>
-      {showJump ? (
-        <div className="jump-latest tl-fab__action">
-          <Button
-            label={labels.jumpToLatest}
-            image={ICON_SCROLL_TO_END}
-            display="icon-only"
-            appearance="secondary"
-            onClick={jumpToLatest}
-          />
-        </div>
-      ) : null}
       <span className="sr-only" aria-live="polite">
         {busy ? labels.generating : ''}
       </span>

@@ -96,6 +96,18 @@ export async function launch() {
     async emulateTouch(on) {
       await send('Emulation.setTouchEmulationEnabled', { enabled: on }, sessionId);
     },
+    /** Schaltet die erzwungenen Farben des Systems ein (an = true) oder zurück: (forced-colors: active). */
+    async forcedColors(on) {
+      await send('Emulation.setEmulatedMedia', { features: [{ name: 'forced-colors', value: on ? 'active' : '' }] }, sessionId);
+    },
+    /** Ein Bild des Ausschnitts { x, y, width, height } (CSS-Pixel im Fenster) als PNG in Base64. */
+    async screenshot(clip) {
+      // Der Ausschnitt zählt im Protokoll ab dem Anfang des Dokuments, nicht des Fensters.
+      const { cssLayoutViewport: { pageX, pageY } } = await send('Page.getLayoutMetrics', {}, sessionId);
+      const page = { ...clip, x: clip.x + pageX, y: clip.y + pageY, scale: 1 };
+      const { data } = await send('Page.captureScreenshot', { format: 'png', clip: page }, sessionId);
+      return data;
+    },
     /** Bewegt den Mauszeiger an die Stelle (CSS-Pixel im Fenster), ohne zu drücken. */
     async hover(x, y) {
       await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y }, sessionId);

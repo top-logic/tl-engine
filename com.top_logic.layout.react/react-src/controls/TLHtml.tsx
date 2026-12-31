@@ -1,6 +1,6 @@
 import {
   React, useTLState, useTLDataUrl, useTLCommand, useI18N, useFill, rootClassName, pushLocalStep, usePart, ICON_PRINT,
-  useFieldLabelProps, scrollingAncestor,
+  useFieldLabelProps, scrollingAncestor, outsideLinksInOwnTab,
 } from 'tl-react-bridge';
 import type { TLCellProps } from 'tl-react-bridge';
 
@@ -55,7 +55,8 @@ const I18N_KEYS = {
  * of the window, so going back returns to where the reader was. A link the server follows names its
  * target in a data-tl-link attribute and the section of the content it leads to in its href; once
  * that content arrives, it is scrolled to the section. Content replacing other content is shown from
- * its start, unless a followed link names a section.
+ * its start, unless a followed link names a section. A link of an inline fragment that leads out of
+ * the application opens in a tab of its own.
  *
  * An inline fragment is inserted as it stands. What may be inserted is decided on the server: the
  * html state carries only fragments that passed its check, a rejected one arrives as error instead.
@@ -87,6 +88,7 @@ const TLHtml: React.FC<TLCellProps> = ({ controlId }) => {
 
   const display = (state.display as string) || 'inline';
   const html = (state.html as string) ?? '';
+  const shownHtml = React.useMemo(() => outsideLinksInOwnTab(html), [html]);
   const error = (state.error as string) || null;
   const dataRevision: number = (state.dataRevision as number) ?? 0;
   const print = state.print === true;
@@ -283,7 +285,7 @@ const TLHtml: React.FC<TLCellProps> = ({ controlId }) => {
       ref={contentRef}
       className={rootClassName(state, 'tl-prose')}
       onClick={handleContentClick}
-      dangerouslySetInnerHTML={{ __html: html }}
+      dangerouslySetInnerHTML={{ __html: shownHtml }}
     />
   );
 };

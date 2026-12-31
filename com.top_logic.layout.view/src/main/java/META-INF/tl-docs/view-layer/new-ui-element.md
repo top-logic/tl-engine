@@ -198,6 +198,23 @@ the component brings itself — falsy entries, such as a modifier that does not 
 and appends the class the server configured for this one control. A component that renders several
 alternative roots (an error state, an empty state, the normal one) uses it on each of them.
 
+#### Showing that content goes on
+
+Many browsers hide the scroll bar until the user scrolls, so a text cut off at the edge of its area
+can look complete. Where the user reads before deciding, give the scrolling element the class
+`tl-scroll-area` and the ref of `useScrollArea`:
+
+```tsx
+const scrollArea = useScrollArea();
+return <div ref={scrollArea} className="myWidget__text tl-scroll-area">{text}</div>;
+```
+
+The content fades out towards the edge behind which it goes on, also when it grows later, and stands
+clear at its end. With forced colors a line at the edge takes the place of the fade. The element itself
+must scroll (`overflow: auto` and a bounded height). The hook keeps the state in the `data-tl-state` of
+the element, so the component sets no `data-tl-state` of its own there. The fade covers everything in the
+element: a menu or popover belongs to the body of the document. The body of a dialog has the hint already.
+
 ### 3.2 The bundle entry
 
 ```typescript

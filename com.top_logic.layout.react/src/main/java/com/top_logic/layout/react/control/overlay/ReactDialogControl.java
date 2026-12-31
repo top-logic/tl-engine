@@ -8,6 +8,7 @@ package com.top_logic.layout.react.control.overlay;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactCommandHandler;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.TeardownScope;
 import com.top_logic.layout.react.state.DialogState;
 
 /**
@@ -96,6 +97,21 @@ public class ReactDialogControl extends ReactControl {
 		if (child != null && _open && isAttached()) {
 			child.attach();
 		}
+	}
+
+	/**
+	 * Shows other content in the open dialog, and disposes the former one.
+	 *
+	 * @see #setChild(ReactControl)
+	 */
+	void replaceChild(ReactControl child) {
+		ReactControl former = _child;
+		TeardownScope.run(() -> {
+			setChild(child);
+			if (former != null) {
+				former.cleanupTree();
+			}
+		});
 	}
 
 	/**

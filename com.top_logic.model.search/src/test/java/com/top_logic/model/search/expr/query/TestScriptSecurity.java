@@ -10,7 +10,9 @@ import junit.framework.Test;
 import test.com.top_logic.model.search.expr.AbstractSearchExpressionTest;
 
 import com.top_logic.basic.ExceptionUtil;
+import com.top_logic.basic.thread.CancelScope;
 import com.top_logic.basic.thread.ThreadContext;
+import com.top_logic.basic.thread.ThreadLocalBinding;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.PersonManager;
@@ -55,6 +57,20 @@ public class TestScriptSecurity extends AbstractSearchExpressionTest {
 		assertContains("singleElement", messages);
 		assertContains(Resources.getInstance().getString(I18NConstants.VALUE_NOT_SHOWN), messages);
 		assertFalse(messages, messages.contains(SECRET));
+	}
+
+	/** The end of a cancelled script can be told from an error, but it tells no values either. */
+	public void testCancellationStaysOne() throws Exception {
+		CancelScope scope = new CancelScope();
+		scope.cancel("Reason with " + SECRET);
+		QueryExecutor script = executor("x -> sleep(30000)", false);
+		try (ThreadLocalBinding<CancelScope>.Handle handle = CancelScope.bind(scope)) {
+			script.execute(SECRET);
+			fail("Must be cancelled.");
+		} catch (TopLogicException ex) {
+			assertTrue(CancelScope.isCancellation(ex));
+			assertFalse(messages(ex), messages(ex).contains(SECRET));
+		}
 	}
 
 	/** A script with the rights of the user tells everything. */
@@ -115,13 +131,18 @@ public class TestScriptSecurity extends AbstractSearchExpressionTest {
 		try {
 			script.execute(SECRET);
 		} catch (TopLogicException ex) {
-			StringBuilder result = new StringBuilder();
-			for (Throwable cause : ExceptionUtil.getCauseChain(ex)) {
-				result.append(cause.getMessage()).append('\n');
-			}
-			return result.toString();
+			assertFalse(CancelScope.isCancellation(ex));
+			return messages(ex);
 		}
 		throw new AssertionError("Must fail: " + function);
+	}
+
+	private static String messages(Throwable failure) {
+		StringBuilder result = new StringBuilder();
+		for (Throwable cause : ExceptionUtil.getCauseChain(failure)) {
+			result.append(cause.getMessage()).append('\n');
+		}
+		return result.toString();
 	}
 
 	private static QueryExecutor executor(String function, boolean secured) throws Exception {

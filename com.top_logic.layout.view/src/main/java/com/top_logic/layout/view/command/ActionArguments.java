@@ -224,7 +224,8 @@ public final class ActionArguments {
 	 */
 	public ExecutableState executability() {
 		if (hasDeleted()) {
-			return ExecutableState.createDisabledState(I18NConstants.ERROR_OBJECT_DELETED_MEANWHILE);
+			return ExecutableState.createDisabledState(
+				com.top_logic.layout.react.I18NConstants.ERROR_OBJECT_DELETED_MEANWHILE);
 		}
 		return _rules.get();
 	}
@@ -234,7 +235,7 @@ public final class ActionArguments {
 	 *
 	 * <p>
 	 * What an action asked the user about is then not what it would process: it tells
-	 * {@link I18NConstants#ERROR_OBJECT_DELETED_MEANWHILE} instead of going on.
+	 * {@link com.top_logic.layout.react.I18NConstants#ERROR_OBJECT_DELETED_MEANWHILE} instead of going on.
 	 * </p>
 	 */
 	public boolean hasDeleted() {

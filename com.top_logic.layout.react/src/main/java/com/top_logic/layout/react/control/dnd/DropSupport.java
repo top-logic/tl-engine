@@ -351,14 +351,33 @@ public final class DropSupport {
 		}
 		List<DraggedObject> items = selection ? source.dragSelection() : source.dragObjects(keys);
 		if (items.isEmpty()) {
-			return Dragged.refused(I18NConstants.ERROR_DROP_UNRESOLVED__OBJECTS.fill(keys));
+			return Dragged.refused(I18NConstants.ERROR_OBJECT_DELETED_MEANWHILE);
+		}
+		ResKey refusal = dragRefusal(sourceControl, items);
+		if (refusal != null) {
+			return Dragged.refused(refusal);
+		}
+		return new Dragged(sourceControl, source.dragKind(), items, null);
+	}
+
+	/**
+	 * Why the given objects cannot be dragged out of the given control, {@code null} if they can.
+	 *
+	 * @param sourceControl
+	 *        The control the objects are dragged out of.
+	 * @param items
+	 *        The dragged objects.
+	 */
+	public static ResKey dragRefusal(ReactControl sourceControl, List<DraggedObject> items) {
+		if (!(sourceControl instanceof DragSourceControl source) || !source.isDragEnabled()) {
+			return I18NConstants.ERROR_DROP_NOT_ACCEPTED;
 		}
 		for (DraggedObject item : items) {
 			if (!source.isDraggable(item.object())) {
-				return Dragged.refused(I18NConstants.ERROR_DROP_NOT_DRAGGABLE);
+				return I18NConstants.ERROR_DROP_NOT_DRAGGABLE;
 			}
 		}
-		return new Dragged(sourceControl, source.dragKind(), items, null);
+		return null;
 	}
 
 	/**
@@ -374,6 +393,9 @@ public final class DropSupport {
 	 */
 	public void setTarget(DropTarget target) {
 		_target = target;
+		if (target != null) {
+			target.setOwner(_owner);
+		}
 	}
 
 	/**
@@ -499,12 +521,24 @@ public final class DropSupport {
 		boolean onRegion = itemKey == null && region != null && !region.isEmpty();
 		DropPlace place = onRegion ? places.region(region) : places.place(itemKey, zone);
 		if (place == null) {
-			return Placed.refused(I18NConstants.ERROR_DROP_UNRESOLVED__OBJECTS.fill(onRegion ? region : itemKey));
+			return Placed.refused(unresolved(onRegion ? region : itemKey));
 		}
 		return new Placed(place, point == null ? place::location : mode -> {
 			DropLocation location = place.location(mode);
 			return location == null ? null : location.at(point);
 		}, null);
+	}
+
+	/**
+	 * Why nothing can be dropped at the item or the {@link DropPlaceArguments#getRegion() region} of the
+	 * given key, which the control does not resolve.
+	 *
+	 * @param key
+	 *        The key the client names, {@code null} for a place beside the items and the regions.
+	 */
+	public static ResKey unresolved(String key) {
+		return key == null ? I18NConstants.ERROR_DROP_NOT_ACCEPTED
+			: I18NConstants.ERROR_OBJECT_DELETED_MEANWHILE;
 	}
 
 	/**

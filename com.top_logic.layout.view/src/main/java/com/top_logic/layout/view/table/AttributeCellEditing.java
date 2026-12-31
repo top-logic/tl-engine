@@ -173,7 +173,8 @@ public class AttributeCellEditing implements CellEditing {
 		if (editsInDialog(part)) {
 			return new DialogCellModel(object, part, owner, level, canChange(object, part));
 		}
-		return FieldControlService.getInstance().createModel(object, part, owner == null ? null : owner.form());
+		return FieldControlService.getInstance().createModel(object, part, owner == null ? null : owner.form(),
+			FieldControlService.controlOf(_annotations));
 	}
 
 	/**
@@ -216,7 +217,8 @@ public class AttributeCellEditing implements CellEditing {
 		} else if (model instanceof DialogCellModel composition) {
 			control = CompositionEditing.createControl(context, composition, MetaLabelProvider.INSTANCE.getLabel(part));
 		} else {
-			control = FieldControlService.getInstance().createCellControl(context, part, model);
+			control = FieldControlService.getInstance().createCellControl(context, part, model,
+				FieldControlService.controlOf(_annotations));
 		}
 		Runnable followVisibility = () -> control.setHidden(!model.isVisible());
 		followVisibility.run();

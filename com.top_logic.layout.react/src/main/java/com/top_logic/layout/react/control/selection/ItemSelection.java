@@ -22,6 +22,7 @@ import com.top_logic.layout.react.control.identity.DisplayedEntries;
 import com.top_logic.layout.react.control.identity.DisplayedObjectId;
 import com.top_logic.layout.react.control.identity.ObjectIdentities;
 import com.top_logic.layout.react.control.identity.ProjectionMode;
+import com.top_logic.layout.react.dirty.ChannelVetoException;
 import com.top_logic.table.SelectionMode;
 
 /**
@@ -502,6 +503,10 @@ public class ItemSelection {
 			} catch (RuntimeException ex) {
 				_anchor = anchorBefore;
 				setSelection(before);
+				if (ex instanceof ChannelVetoException veto) {
+					// Not only the write: the clicked item is the one the next range starts at.
+					throw veto.withContinuation(() -> select(key, toggle, range));
+				}
 				throw ex;
 			}
 		}

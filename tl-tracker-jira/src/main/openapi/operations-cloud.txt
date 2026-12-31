@@ -1,0 +1,16 @@
+# The operations of the REST API 3 of Jira the client for Jira Cloud is generated for,
+# one operationId per line. See the article issue-trackers of tl-tracker, section "Updating the
+# generated clients".
+addAttachment
+addComment
+createIssue
+doTransition
+editIssue
+getAttachmentMeta
+getComments
+getCurrentUser
+getIssue
+getProject
+getTransitions
+searchAndReconsileIssuesUsingJqlPost
+searchProjects

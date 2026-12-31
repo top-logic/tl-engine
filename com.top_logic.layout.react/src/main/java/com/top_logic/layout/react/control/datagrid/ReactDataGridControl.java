@@ -1177,10 +1177,13 @@ public class ReactDataGridControl extends ReactControl implements DragSourceCont
 		}
 		String targetKey = args.getTargetKey();
 		DropZone zone = DropZone.fromWire(args.getZone());
-		GridDropPlace place = zone == null ? null : dropPlace(targetKey, zone);
+		if (zone == null) {
+			return GridDrop.refused(I18NConstants.ERROR_DROP_NOT_ACCEPTED);
+		}
+		GridDropPlace place = dropPlace(targetKey, zone);
 		// Dragged objects always get a place in the order of a cell.
 		if (place == null || place.insertion() == null) {
-			return GridDrop.refused(I18NConstants.ERROR_DROP_UNRESOLVED__OBJECTS.fill(targetKey));
+			return GridDrop.refused(DropSupport.unresolved(targetKey));
 		}
 		return gridDrop(dragged, movedCards(args, dragged), place);
 	}

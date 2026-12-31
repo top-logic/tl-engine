@@ -1,5 +1,6 @@
 import { React, useTLState, useUpload, useTLDataUrl, useI18N, rootClassName, stateAttr, useFieldLabelProps, fieldInputId, usePart, useButtonDefaults, downloadBlob, ICON_UPLOAD, ICON_DOWNLOAD } from 'tl-react-bridge';
 import type { TLCellProps } from 'tl-react-bridge';
+import FileName from './FileName';
 import { showsValueOnly } from './form/fieldState';
 
 const I18N_KEYS = {
@@ -114,7 +115,7 @@ const TLBinaryField: React.FC<TLCellProps> = ({ controlId, state: propState }) =
         busy={downloading}
         onClick={doDownload}
       />
-      <span className="tl-file__name">{fileName}</span>
+      <FileName name={fileName} />
     </>
   );
 
@@ -123,7 +124,7 @@ const TLBinaryField: React.FC<TLCellProps> = ({ controlId, state: propState }) =
     if (!hasData) {
       return (
         <div id={controlId} className={rootClassName(state, 'tl-file')} data-tl-state={stateAttr('empty')}>
-          <span className="tl-file__name">{t['js.download.noFile']}</span>
+          <FileName name={t['js.download.noFile']} />
         </div>
       );
     }

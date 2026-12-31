@@ -97,7 +97,7 @@ import com.top_logic.model.search.expr.config.operations.CalendarFunctions;
 import com.top_logic.model.search.expr.config.operations.DateFunctions;
 import com.top_logic.model.search.expr.config.operations.DisplayFunctions;
 import com.top_logic.model.search.expr.config.operations.FormatFunctions;
-import com.top_logic.model.search.expr.config.operations.TextFunctions;
+import com.top_logic.model.search.expr.config.operations.TranslationFunctions;
 import com.top_logic.model.search.expr.interpreter.ConstantFolding;
 import com.top_logic.model.search.expr.parser.ParseException;
 import com.top_logic.model.search.expr.query.Args;
@@ -3856,7 +3856,7 @@ public class TestSearchExpression extends AbstractSearchExpressionTest {
 	}
 
 	/**
-	 * Test that {@link TextFunctions#localize} of a constant is resolved in the locale of the executing session.
+	 * Test that {@link TranslationFunctions#localize} of a constant is resolved in the locale of the executing session.
 	 */
 	public void testLocalizeOfConstantUsesSessionLocale() throws ParseException {
 		QueryExecutor executor = compile(kb(), model(), search("localize(#(\"Offen\"@de, \"Pending\"@en))"));

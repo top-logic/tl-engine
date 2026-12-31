@@ -25,6 +25,8 @@ import test.com.top_logic.layout.react.control.upload.UploadRecording;
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.mime.MimeTypesModule;
 import com.top_logic.basic.util.ResourcesModule;
+import com.top_logic.layout.react.I18NConstants;
+import com.top_logic.layout.react.control.CommandErrors;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ScriptingModelKey;
@@ -253,7 +255,8 @@ public class TestFlowDiagramDrop extends TestCase {
 	public void testUnknownRegion() throws IOException {
 		String served = _diagram.render();
 		assertNotNull(dropOnRegion(idOf(served, NODE)));
-		assertNotNull(dropOnRegion("4711"));
+		assertTrue("The diagram the region belongs to is not displayed any more.",
+			CommandErrors.messages(dropOnRegion("4711")).contains(I18NConstants.ERROR_OBJECT_DELETED_MEANWHILE));
 		assertNull(_onDiagram._arguments);
 		assertNull(_onNode._arguments);
 	}

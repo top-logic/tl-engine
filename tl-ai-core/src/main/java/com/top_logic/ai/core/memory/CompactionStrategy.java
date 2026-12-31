@@ -38,6 +38,8 @@ public interface CompactionStrategy {
 	 *                     also part of the real request and count toward the actual budget.
 	 * @param usage        is told what the requests consumed that the strategy sends to a model
 	 * @return the compaction result with replacement messages and metadata
+	 * @throws java.util.concurrent.CancellationException if the agent run of this thread is cancelled
+	 *         while the strategy waits for a model. The messages are to be left as they are then.
 	 */
 	CompactionResult compact(List<Message> messages, int targetTokens, TokenEstimator estimator, int tokensBefore,
 			RequestUsageListener usage);

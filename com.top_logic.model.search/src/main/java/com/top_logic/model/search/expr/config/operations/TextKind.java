@@ -12,8 +12,9 @@ import com.top_logic.basic.util.ResKey;
 import com.top_logic.model.search.expr.config.SearchBuilder;
 
 /**
- * A kind of text the TL-Script functions {@link TextFunctions#translate}, {@link TextFunctions#internationalize}
- * and {@link TextFunctions#localize} can process besides plain text.
+ * A kind of text the TL-Script functions {@link TranslationFunctions#translate},
+ * {@link TranslationFunctions#internationalize} and {@link TranslationFunctions#localize} can process besides
+ * plain text.
  *
  * <p>
  * A module defining its own representation of texts registers an implementation in

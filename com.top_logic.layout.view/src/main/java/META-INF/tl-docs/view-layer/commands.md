@@ -200,6 +200,8 @@ Every script of a chain — the `function` of `<execute-script>` and `<start-job
 </value-input>
 ```
 
+`<confirm mark-invisible="true"/>` names each invisible character of the question by its code where it stands. Set it where the question quotes a text from outside the application, for example the title of a chat to delete: a character that turns the writing direction would otherwise change how the question reads. The rows of a list have [the same option](doc:view-layer/lists), so has [a field](doc:view-layer/forms).
+
 `<notify>` (`NotifyAction`) tells the user something from inside the chain. Its `expr` computes the message over the arguments, exactly like every other script of an action; a result of `null` or an empty text is nothing to say — so the message itself decides whether the user hears anything. `kind="info|warning|error"` (`info` by default) says how serious the notice is, `display="snackbar|dialog"` (`snackbar` by default) where it is read: a snackbar passes by beside the user's work and is shown synchronously, while a dialog is a single-OK message that suspends the chain until it is acknowledged, exactly as a `<confirm>` does (a chain running headless has no dialog to open and falls back to the snackbar). Either way the notice changes the state of the view, so after a model change it is placed in the `<with-result>` of the transaction, where it reports only what was committed. `stop="true"` ends the chain after the notice: the compensations of the actions before it run, the remaining actions are skipped, and nothing is logged or reported beyond the message — the notice *is* the outcome. That is what separates it from a failure raised by the TL-Script `throw(#('…'@en, '…'@de))` inside an `<execute-script>`, which travels the error path: it is logged and reported through `CommandErrors` like any other failure of the command. A message shown as a dialog keeps its line breaks, as the message of a `<confirm>` does.
 
 ## Branching: `<if>` and `<switch>`
@@ -628,6 +630,8 @@ A `<context-menu>` offers its commands of `placement="CONTEXT_MENU"` on a right 
 - **Opening the menu never changes the selection.** The element the menu was opened on is framed while the menu is open, so the user sees what a command acts on. A command that is to change the selection writes the selection channel (`<write-channel>`).
 - `<table>`, `<tree-table>`, `<tree>`, [`<data-list>`](doc:view-layer/lists#context-menu) and `<flow-diagram>` (article `view-layer/flow-diagrams`) report their elements to the innermost `<context-menu>` around them. A control of its own does so with `ContextMenuSupport` on the server and `useMenuTarget` of the `tl-react-bridge` on the client.
 - The commands decide on their executability, label and icon anew each time the menu opens.
+- **Where a form with unsaved input depends on one of the two channels**, the user is asked before the menu opens. After *Discard* or *Save* it opens for the element it was requested on, unless that was deleted meanwhile, after *Cancel* it does not, and both channels keep their values.
+- **An entry chosen for an object that was deleted while the menu was open** is refused with a message saying so. Where only some objects of a selection were deleted, the command runs for the others.
 - Demo: *Demos → Subtree selection* (`demo/subtree-selection-demo.view.xml` in `com.top_logic.demo.react`).
 
 ## Opening a window of a view: `<open-window>`

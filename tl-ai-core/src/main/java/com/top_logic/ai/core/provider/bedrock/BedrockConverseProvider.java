@@ -201,9 +201,11 @@ public class BedrockConverseProvider extends AbstractStreamingProvider {
 				// Exception frames: emit an Error event and stop.
 				String messageType = headers.get(":message-type");
 				if ("exception".equals(messageType) || headers.containsKey(":exception-type")) {
-					String errorMsg = message.payloadString();
+					String payload = message.payloadString();
+					String parsed = parseBedrockErrorMessage(payload);
+					String errorMsg = parsed == null ? payload : parsed;
 					handler.onEvent(new StreamEvent.Error(errorMsg,
-						ProviderException.Kind.INVALID_REQUEST));
+						exceptionKind(headers.get(":exception-type"), errorMsg)));
 					return;
 				}
 
@@ -344,7 +346,7 @@ public class BedrockConverseProvider extends AbstractStreamingProvider {
 
 		ProviderException.Kind kind = switch (status) {
 			case 401, 403 -> ProviderException.Kind.AUTHENTICATION;
-			case 429 -> ProviderException.Kind.RATE_LIMITED;
+			case 429 -> throttlingKind(message);
 			default -> {
 				if (status >= 500) {
 					yield ProviderException.Kind.OVERLOADED;
@@ -353,7 +355,34 @@ public class BedrockConverseProvider extends AbstractStreamingProvider {
 			}
 		};
 
-		throw new ProviderException(kind, status, message, retryAfter, null);
+		throw new ProviderException(kind, status, message, retryAfter, requestId(response.headers()), null);
+	}
+
+	/**
+	 * What the message of a throttled request contains if the quota of a day is used up. Amazon Bedrock
+	 * reports it with the same exception and status as the quotas per minute, so that only the message
+	 * tells it apart.
+	 */
+	private static final String DAILY_QUOTA = "tokens per day";
+
+	private static ProviderException.Kind throttlingKind(String message) {
+		return message.contains(DAILY_QUOTA) ? ProviderException.Kind.USAGE_LIMIT
+			: ProviderException.Kind.RATE_LIMITED;
+	}
+
+	/**
+	 * Classifies an exception reported within the stream.
+	 *
+	 * @param type
+	 *        The {@code :exception-type} of the frame, or <code>null</code>.
+	 */
+	private static ProviderException.Kind exceptionKind(String type, String message) {
+		return switch (type == null ? "" : type) {
+			case "throttlingException" -> throttlingKind(message);
+			case "internalServerException", "modelStreamErrorException", "serviceUnavailableException" ->
+				ProviderException.Kind.OVERLOADED;
+			default -> ProviderException.Kind.INVALID_REQUEST;
+		};
 	}
 
 	// ---- JSON parsing helpers (inline, no msgbuf-generated DTOs for trivial fields) ----

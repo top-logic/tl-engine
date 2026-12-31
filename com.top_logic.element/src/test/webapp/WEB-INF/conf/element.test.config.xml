@@ -8,9 +8,6 @@
 					<module key="com.top_logic.basic.module.services.ServletContextService$Module"
 						value="false"
 					/>
-					<module key="com.top_logic.mig.html.ContainerDetector$Module"
-						value="false"
-					/>
 				</modules>
 			</instance>
 		</config>
@@ -81,24 +78,6 @@
 				<structures>
 					<structure name="projElement"/>
 				</structures>
-
-				<meta-elements>
-					<meta-element name="projElement.All"
-						role-root="projElement"
-					/>
-					<meta-element name="prodElement.RootElement"
-						role-root="prodElement"
-					/>
-					<meta-element name="prodElement.Product"
-						role-root="prodElement"
-					/>
-					<meta-element name="prodElement.ProductType"
-						role-root="prodElement"
-					/>
-					<meta-element name="prodElement.ProductVersion"
-						role-root="prodElement"
-					/>
-				</meta-elements>
 
 				<!-- Role sources analyzed by TestSecurityCoverageAnalysis and TestAccessParentCheck. -->
 				<role-rules>

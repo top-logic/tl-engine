@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!-- Main configuration file -->
+<root>
+	<alias>
+		<entry name="%FEEDBACK_TRACKER%"
+			comment="Kind of the issue tracker the AI agents report problems and wishes of the users to: the name of a connector module, e.g. trac, jira-cloud, jira-datacenter, gitea or github. Empty: nothing can be reported."
+			value="${env:tl_feedback_tracker:}"
+		/>
+		<entry name="%FEEDBACK_URL%"
+			comment="Address of the issue tracker. Can be empty for a kind with one public service."
+			value="${env:tl_feedback_url:}"
+		/>
+		<entry name="%FEEDBACK_PLACE%"
+			comment="Repository, project or component in the issue tracker the issues are filed in."
+			value="${env:tl_feedback_place:}"
+		/>
+		<entry name="%FEEDBACK_USER%"
+			comment="User name of the account that files the issues, if the issue tracker needs one. The access token or password is the secret tl_feedback_token."
+			value="${env:tl_feedback_user:}"
+		/>
+	</alias>
+</root>

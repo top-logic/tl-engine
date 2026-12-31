@@ -300,6 +300,13 @@ registry tears the window down once its client has been gone for
 `ReactWindowRegistry.DISCONNECT_GRACE_MILLIS`. A request of a session restarts its inactivity
 timeout (`SessionActivityFilter`); a poll by token does not.
 
+A client that closes its connection is no error. The servlet container reports the lost connection to
+the listeners of the asynchronous request and renders the application's error page - which logs an
+error - unless one of them completes the request. `AsyncRequestListener` does so for the event stream
+and for a poll: a lost connection (an `IOException`) leaves no error in the log, any other failure of
+the request is logged as one. A servlet of this module that starts an asynchronous request registers
+this listener.
+
 `ReactWindowRegistry.windowClosed` runs the close callback, disposes the tree, shuts the queue down
 and releases the model scope and the sub-session. A step that fails is logged and does not keep the
 following ones from being done. This happens in the sub-session of the window; without one, in the

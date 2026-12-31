@@ -111,8 +111,6 @@ public class TestInvertLinkTableProcessor extends AbstractDBKnowledgeBaseCluster
 	}
 
 	public static Test suite() {
-		// The MigrationContext built here takes its branch support from the application
-		// configuration, which a setup without branches does not adjust.
-		return suiteNeedsBranches(TestInvertLinkTableProcessor.class);
+		return suite(TestInvertLinkTableProcessor.class);
 	}
 }

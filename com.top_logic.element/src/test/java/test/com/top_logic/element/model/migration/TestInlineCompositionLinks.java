@@ -195,6 +195,11 @@ public class TestInlineCompositionLinks extends AbstractLinkTableMigrationTest {
 
 	/** The same part has its own container in each branch. */
 	public void testBranches() throws Exception {
+		if (!types().multipleBranches()) {
+			// This test uses branches, but there is no multiple branch support.
+			return;
+		}
+
 		inBothDirections(() -> {
 			for (long branch : new long[] { TRUNK, BRANCH }) {
 				whole(branch, A, 1, MAX);
@@ -268,6 +273,7 @@ public class TestInlineCompositionLinks extends AbstractLinkTableMigrationTest {
 
 	/** Living parts without a living container are deleted with their values, others stay. */
 	public void testDeletePartsWithoutContainer() throws Exception {
+		boolean branches = types().multipleBranches();
 		_toContainer = true;
 		long noLink = FIRST_ID + 21;
 		long lostContainer = FIRST_ID + 22;
@@ -278,7 +284,6 @@ public class TestInlineCompositionLinks extends AbstractLinkTableMigrationTest {
 		long otherBranch = FIRST_ID + 27;
 		whole(TRUNK, A, 1, MAX);
 		whole(TRUNK, B, 1, 29);
-		whole(BRANCH, B, 1, MAX);
 		part(TRUNK, P, 10, MAX);
 		link(TRUNK, 10, MAX, A, P);
 		part(TRUNK, noLink, 10, 19);
@@ -291,9 +296,12 @@ public class TestInlineCompositionLinks extends AbstractLinkTableMigrationTest {
 		part(TRUNK, formerlyWithout, 10, MAX);
 		link(TRUNK, 20, MAX, A, formerlyWithout);
 		object(TRUNK, PART_TABLE, "SpecialPart", special, 10, MAX);
-		part(BRANCH, otherBranch, 10, MAX);
-		link(BRANCH, 10, MAX, B, otherBranch);
-		part(BRANCH, noLink, 10, MAX);
+		if (branches) {
+			whole(BRANCH, B, 1, MAX);
+			part(BRANCH, otherBranch, 10, MAX);
+			link(BRANCH, 10, MAX, B, otherBranch);
+			part(BRANCH, noLink, 10, MAX);
+		}
 		insertFlexData(PART_TABLE, P);
 		insertFlexData(PART_TABLE, noLink);
 
@@ -303,9 +311,11 @@ public class TestInlineCompositionLinks extends AbstractLinkTableMigrationTest {
 
 		assertParts(state(P, 10, MAX, A), state(deletedPart, 10, 19, 0), state(formerlyWithout, 10, 19, 0),
 			state(formerlyWithout, 20, MAX, A));
-		assertParts(BRANCH, state(otherBranch, 10, MAX, B));
+		if (branches) {
+			assertParts(BRANCH, state(otherBranch, 10, MAX, B));
+		}
 		assertEquals(List.of(row(P, 1, MAX)), rows(AbstractFlexDataManager.FLEX_DATA));
-		assertTrue(log.getInfos().toString(), log.getInfos().toString().contains("Deleted 5 parts"));
+		assertTrue(log.getInfos().toString(), log.getInfos().toString().contains("Deleted " + (branches ? 5 : 4) + " parts"));
 	}
 
 	/** Without the table or the type, there is nothing to delete. */
@@ -395,10 +405,12 @@ public class TestInlineCompositionLinks extends AbstractLinkTableMigrationTest {
 		String containerType = column(CONTAINER, ReferencePart.type);
 		String id = ref(BasicTypes.IDENTIFIER_DB_NAME);
 		String revMin = ref(BasicTypes.REV_MIN_DB_NAME);
+		String onBranch =
+			types().multipleBranches() ? " AND " + ref(BasicTypes.BRANCH_DB_NAME) + " = " + branch : "";
 		assertEquals(List.of(expected),
 			query("SELECT " + id + ", " + revMin + ", " + ref(BasicTypes.REV_MAX_DB_NAME) + ", " + ref(container)
-				+ ", " + ref(containerType) + " FROM " + tableRef() + " WHERE " + id + " >= " + FIRST_ID + " AND "
-				+ ref(BasicTypes.BRANCH_DB_NAME) + " = " + branch + " ORDER BY " + id + ", " + revMin,
+				+ ", " + ref(containerType) + " FROM " + tableRef() + " WHERE " + id + " >= " + FIRST_ID
+				+ onBranch + " ORDER BY " + id + ", " + revMin,
 				row -> {
 					if (row.getLong(4) != 0) {
 						assertEquals(WHOLE_TABLE, row.getString(5));
@@ -468,6 +480,10 @@ public class TestInlineCompositionLinks extends AbstractLinkTableMigrationTest {
 	}
 
 	public static Test suite() {
+		return KBSetup.withAndWithoutBranches(TestInlineCompositionLinks::kbTest);
+	}
+
+	private static Test kbTest() {
 		Test kbSetup = KBSetup.getSingleKBTest(THIS_CLASS);
 		String configFileName = THIS_CLASS.getSimpleName() + FileUtilities.XML_FILE_ENDING;
 		String createFilePath = CustomPropertiesDecorator.createFileName(THIS_CLASS, configFileName);

@@ -45,6 +45,7 @@ import test.com.top_logic.basic.TestFactory;
 import test.com.top_logic.basic.TestSetupDecorator;
 import test.com.top_logic.basic.db.schema.MultipleBranchSetup;
 import test.com.top_logic.basic.module.ServiceTestSetup;
+import test.com.top_logic.knowledge.KBSetup;
 import test.com.top_logic.knowledge.service.AbstractKnowledgeBaseTest;
 
 import com.top_logic.basic.ArrayUtil;
@@ -562,21 +563,25 @@ public abstract class AbstractDBKnowledgeBaseTest extends AbstractKnowledgeBaseT
 
 	protected static Test suite(Class<? extends AbstractDBKnowledgeBaseTest> testCase, TestFactory f,
 			boolean needsBranches) {
-		Test actualTest = DatabaseTestSetup.getDBTest(testCase, wrap(f));
+		Test actualTest = KBSetup.withBranchConfiguration(DatabaseTestSetup.getDBTest(testCase, wrap(f)));
 		if (!DatabaseTestSetup.useOnlyDefaultDB() && !needsBranches) {
 			TestSuite suite = new TestSuite();
-			DBType db = DatabaseTestSetup.DEFAULT_DB;
-			Test noBranchSetup = DatabaseTestSetup.getDBTest(testCase, db, wrap(f), db.toString() + " no branches");
-			noBranchSetup = new MultipleBranchSetup(noBranchSetup, Decision.FALSE);
-			suite.addTest(noBranchSetup);
+			suite.addTest(noBranches(testCase, f));
 			suite.addTest(actualTest);
 			actualTest = suite;
 		}
 		return defaultTestSetup(testCase, actualTest);
 	}
 
+	private static Test noBranches(Class<? extends AbstractDBKnowledgeBaseTest> testCase, TestFactory f) {
+		DBType db = DatabaseTestSetup.DEFAULT_DB;
+		Test test = DatabaseTestSetup.getDBTest(testCase, db, wrap(f), db.toString() + " no branches");
+		return new MultipleBranchSetup(test, Decision.FALSE);
+	}
+
 	protected static Test suite(Class<? extends AbstractDBKnowledgeBaseTest> testCase, DBType dbType, TestFactory f) {
-		return defaultTestSetup(testCase, DatabaseTestSetup.getDBTest(testCase, dbType, wrap(f)));
+		return defaultTestSetup(testCase,
+			KBSetup.withBranchConfiguration(DatabaseTestSetup.getDBTest(testCase, dbType, wrap(f))));
 	}
 
 	@SuppressWarnings("unchecked")
@@ -609,8 +614,18 @@ public abstract class AbstractDBKnowledgeBaseTest extends AbstractKnowledgeBaseT
 		return suite(testCase, DefaultTestFactory.INSTANCE);
 	}
 	
+	/**
+	 * Runs the given test only with tables supporting multiple branches.
+	 */
 	protected static Test suiteNeedsBranches(Class<? extends AbstractDBKnowledgeBaseTest> testCase) {
 		return suite(testCase, DefaultTestFactory.INSTANCE, true);
+	}
+
+	/**
+	 * Runs the given test only without branches other than the trunk, on the default database.
+	 */
+	protected static Test suiteNoBranches(Class<? extends AbstractDBKnowledgeBaseTest> testCase) {
+		return defaultTestSetup(testCase, noBranches(testCase, DefaultTestFactory.INSTANCE));
 	}
 
 	private static TestFactory wrap(TestFactory factory) {

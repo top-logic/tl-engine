@@ -8,9 +8,6 @@ package test.com.top_logic.knowledge.service.db2;
 import junit.framework.Test;
 import junit.framework.TestSuite;
 
-import test.com.top_logic.basic.db.schema.MultipleBranchSetup;
-
-import com.top_logic.basic.config.Decision;
 import com.top_logic.basic.db.schema.setup.config.SchemaConfiguration;
 
 /**
@@ -31,9 +28,9 @@ public class TestSingleBranchKnowledgeBase {
 	 */
 	public static Test suite() {
 		TestSuite suite = new TestSuite(TestSingleBranchKnowledgeBase.class.getName());
-		suite.addTest(TestDBKnowledgeBase.suite());
-		suite.addTest(TestFlexAttributes.suite());
-		return new MultipleBranchSetup(suite, Decision.FALSE);
+		suite.addTest(AbstractDBKnowledgeBaseTest.suiteNoBranches(TestDBKnowledgeBase.class));
+		suite.addTest(AbstractDBKnowledgeBaseTest.suiteNoBranches(TestFlexAttributes.class));
+		return suite;
 	}
 
 }

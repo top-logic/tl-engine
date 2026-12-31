@@ -20,6 +20,7 @@ import junit.framework.TestSuite;
 import test.com.top_logic.PersonManagerSetup;
 import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
+import test.com.top_logic.knowledge.KBSetup;
 
 import com.top_logic.ai.core.execution.AgentExecutionStore;
 import com.top_logic.ai.core.execution.AgentExecutionStore.InteractionType;
@@ -338,7 +339,8 @@ public class TestSessionCompositions extends BasicTestCase {
 	/** Branch, identifier, first and last revision, and the whole of each row of a part. */
 	private static List<String[]> partRows(PooledConnection connection, Composition composition) throws Exception {
 		DBHelper sql = connection.getSQLDialect();
-		return query(connection, "SELECT " + sql.columnRef(BasicTypes.BRANCH_DB_NAME) + ", "
+		return query(connection, "SELECT "
+			+ (multipleBranches() ? sql.columnRef(BasicTypes.BRANCH_DB_NAME) : Long.toString(TLContext.TRUNK_ID)) + ", "
 			+ sql.columnRef(BasicTypes.IDENTIFIER_DB_NAME) + ", " + sql.columnRef(BasicTypes.REV_MIN_DB_NAME) + ", "
 			+ sql.columnRef(BasicTypes.REV_MAX_DB_NAME) + ", "
 			+ column(connection, composition.column(), ReferencePart.name) + " FROM "
@@ -360,9 +362,10 @@ public class TestSessionCompositions extends BasicTestCase {
 		MOReference attribute = (MOReference) links.getAttribute(ApplicationObjectUtil.META_ATTRIBUTE_ATTR);
 		String whole = composition.whole().getOwner().getName();
 		DBHelper sql = connection.getSQLDialect();
+		boolean branches = multipleBranches();
 		assertEquals(1, update(connection, "INSERT INTO " + table(connection, composition.linkTable()) + " ("
+			+ (branches ? sql.columnRef(BasicTypes.BRANCH_DB_NAME) + ", " : "")
 			+ String.join(", ",
-				sql.columnRef(BasicTypes.BRANCH_DB_NAME),
 				sql.columnRef(BasicTypes.IDENTIFIER_DB_NAME),
 				sql.columnRef(BasicTypes.REV_MIN_DB_NAME),
 				sql.columnRef(BasicTypes.REV_MAX_DB_NAME),
@@ -373,7 +376,7 @@ public class TestSessionCompositions extends BasicTestCase {
 				column(connection, dest, ReferencePart.name),
 				column(connection, attribute, ReferencePart.name),
 				sql.columnRef(SQLH.mangleDBName(LinkStorage.SORT_ORDER)))
-			+ ") VALUES (" + String.join(", ", row[0], Long.toString(_nextLink++), row[2], row[3], row[2],
+			+ ") VALUES (" + (branches ? row[0] + ", " : "") + String.join(", ", Long.toString(_nextLink++), row[2], row[3], row[2],
 				"'" + composition.table() + "'", row[1], "'" + whole + "'", row[4], Long.toString(reference), "0")
 			+ ")"));
 	}
@@ -440,6 +443,10 @@ public class TestSessionCompositions extends BasicTestCase {
 
 	private static long id(TLObject object) {
 		return ((LongID) object.tId().getObjectName()).longValue();
+	}
+
+	private static boolean multipleBranches() {
+		return PersistencyLayer.getKnowledgeBase().getMORepository().multipleBranches();
 	}
 
 	private static MOClass type(String table) {
@@ -539,6 +546,10 @@ public class TestSessionCompositions extends BasicTestCase {
 	 * The suite, against a knowledge base with the model.
 	 */
 	public static Test suite() {
+		return KBSetup.withAndWithoutBranches(TestSessionCompositions::kbTest);
+	}
+
+	private static Test kbTest() {
 		return PersonManagerSetup.createPersonManagerSetup(
 			ServiceTestSetup.createSetup(
 				new TestSuite(TestSessionCompositions.class),

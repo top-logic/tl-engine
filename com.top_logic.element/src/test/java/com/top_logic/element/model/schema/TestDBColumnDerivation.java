@@ -101,6 +101,8 @@ public class TestDBColumnDerivation extends TestCase {
 	protected void setUp() throws Exception {
 		super.setUp();
 		_schema = TypedConfiguration.copy(KBUtils.getSchemaConfigResolved(SchemaConfiguration.DEFAULT_NAME).getConfig());
+		// The column of the branch makes the indexes larger.
+		setMultipleBranches(true);
 		declareTable(TABLE, "TLObject");
 		declareTable(SUB_TABLE, TABLE);
 	}
@@ -704,6 +706,9 @@ public class TestDBColumnDerivation extends TestCase {
 		assertEquals(Map.of("NAMED_COL", "NAMED_COL BRANCH REV_MAX", "TEXT", "TEXT BRANCH REV_MAX"),
 			dbIndexes(TABLE, true));
 		assertEquals(dbIndexes(TABLE, true), dbIndexes(SUB_TABLE, true));
+
+		setMultipleBranches(false);
+		assertEquals(Map.of("NAMED_COL", "NAMED_COL REV_MAX", "TEXT", "TEXT REV_MAX"), dbIndexes(TABLE, false));
 	}
 
 	/** An overriding property inherits the annotation. */
@@ -973,6 +978,11 @@ public class TestDBColumnDerivation extends TestCase {
 		}
 		assertEquals(List.of(expected), indexes.stream().map(index -> index.getName() + "(" + index.getIndexParts()
 			.stream().map(IndexPartConfig::getName).collect(Collectors.joining(",")) + ")").sorted().toList());
+	}
+
+	private void setMultipleBranches(boolean multipleBranches) {
+		DBColumnDerivation.set(_schema, SchemaConfiguration.MULTIPLE_BRANCHES_ATTRIBUTE,
+			Boolean.valueOf(multipleBranches));
 	}
 
 	/**

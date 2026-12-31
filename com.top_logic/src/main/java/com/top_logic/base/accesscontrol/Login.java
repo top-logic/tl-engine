@@ -11,6 +11,9 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.Metrics;
+
 import com.top_logic.base.administration.MaintenanceWindowManager;
 import com.top_logic.base.security.device.interfaces.AuthenticationDevice;
 import com.top_logic.base.security.password.hashing.PasswordHashingService;
@@ -59,6 +62,13 @@ import com.top_logic.util.Resources;
 @Label("Login")
 @ServiceCategory.Of(AuthenticationCategory.class)
 public class Login extends ConfiguredManagedClass<Login.Config> {
+
+	/** Name of the metric with the number of failed logins with a password. */
+	public static final String FAILED_LOGINS_METRIC = "tl.logins.failed";
+
+	private static final Counter FAILED_LOGINS = Counter.builder(FAILED_LOGINS_METRIC)
+		.description("Number of failed logins with a password.")
+		.register(Metrics.globalRegistry);
 
 	/**
 	 * Configuration options for {@link Login}.
@@ -535,6 +545,7 @@ public class Login extends ConfiguredManagedClass<Login.Config> {
 	}
 
 	private boolean noLogin(String userName, HttpServletRequest request, String reason) {
+		FAILED_LOGINS.increment();
 		if (logFailedLogins) {
 			FailedLogin.storeNewFailedLogin(userName, SessionService.clientHost(request), reason);
 		}

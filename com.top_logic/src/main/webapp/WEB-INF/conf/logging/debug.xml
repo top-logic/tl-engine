@@ -111,6 +111,13 @@
 		>
 			<AppenderRef ref="FILE_APPENDER"/>
 		</Logger>
+		<!--
+			The outputs of the MetricsService are attached at its start, when there are already metrics registered by
+			code. Micrometer warns that former measurements are lost, which is intended.
+		-->
+		<Logger name="io.micrometer.core.instrument.composite.CompositeMeterRegistry"
+			level="error"
+		/>
 
 		<Root level="info">
 			<AppenderRef ref="FILE_APPENDER"/>

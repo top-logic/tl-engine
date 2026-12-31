@@ -54,6 +54,15 @@
 		<!-- Whether a link opened without a login leads directly to the external login instead of the login dialog. -->
 		<entry name="%EXTERNAL_LOGIN_FOR_LINKS%" value="${env:tl_external_login_for_links:false}" />
 
+		<!-- Time between two recordings of the metrics of the application. -->
+		<entry name="%METRICS_INTERVAL%" value="${env:tl_metrics_interval:1min}" />
+
+		<!-- How long the metrics are kept for each minute. -->
+		<entry name="%METRICS_MINUTE_RETENTION%" value="${env:tl_metrics_minute_retention:7d}" />
+
+		<!-- How long the metrics are kept for each hour. -->
+		<entry name="%METRICS_HOUR_RETENTION%" value="${env:tl_metrics_hour_retention:365d}" />
+
         <entry name="%tl_version_allow_downgrade%" value="${env:tl_version_allow_downgrade:false}" />
         
         <entry name="%tl_enable_debug%" value="${env:tl_enable_debug:false}" />

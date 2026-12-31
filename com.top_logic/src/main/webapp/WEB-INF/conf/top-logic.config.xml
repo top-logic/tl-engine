@@ -31,6 +31,7 @@
 			       <module key="com.top_logic.base.administration.LoggerAdminBean$Module" value="true"/>
 			       <module key="com.top_logic.knowledge.wrap.person.PersonManager$Module" value="true"/>
 			       <module key="com.top_logic.util.sched.Scheduler$Module" value="true"/>
+			       <module key="com.top_logic.util.metrics.MetricsService$Module" value="true"/>
 			       <module key="com.top_logic.base.services.InitialGroupManager$Module" value="true" />
 			       <module key="com.top_logic.base.services.InitialRolesManager$Module" value="true" />
 			       <module key="com.top_logic.util.StartupHooks$Module" value="true" />
@@ -679,6 +680,71 @@
 			<instance class="com.top_logic.base.cluster.ClusterManager" />
 		</config>
 		
+		<config service-class="com.top_logic.util.metrics.MetricsService">
+			<instance class="com.top_logic.util.metrics.MetricsService"
+				hour-retention="%METRICS_HOUR_RETENTION%"
+				interval="%METRICS_INTERVAL%"
+				minute-retention="%METRICS_MINUTE_RETENTION%"
+			>
+				<recordings>
+					<recording name="jvm.memory.used"
+						tags="area"
+					/>
+					<recording name="jvm.memory.committed"
+						tags="area"
+					/>
+					<recording name="jvm.memory.usage.after.gc"/>
+					<recording name="jvm.gc.pause"/>
+					<recording name="jvm.gc.overhead"/>
+					<recording name="process.cpu.usage"/>
+					<recording name="system.cpu.usage"/>
+					<recording name="jvm.threads.live"/>
+					<recording name="jvm.threads.deadlocked"/>
+					<recording name="log4j2.events"
+						tags="level"
+					/>
+					<recording name="tl.db.connections.active"
+						tags="pool,type"
+					/>
+					<recording name="tl.db.connections.idle"
+						tags="pool,type"
+					/>
+					<recording name="tl.db.connections.usage"
+						tags="pool,type"
+					/>
+					<recording name="tl.db.connections.wait"
+						tags="pool,type"
+					/>
+					<recording name="tl.db.commit"
+						tags="result"
+					/>
+					<recording name="tl.db.cache.size"/>
+					<recording name="tl.sessions.active"/>
+					<recording name="tl.users.active"/>
+					<recording name="tl.logins.failed"/>
+					<recording name="tl.tasks.running"/>
+					<recording name="tl.tasks.run"
+						tags="task,result"
+					/>
+					<recording name="tl.tasks.delay"
+						tags="task"
+					/>
+				</recordings>
+				<binders>
+					<binder class="com.top_logic.util.metrics.DatabaseMetrics"/>
+					<binder class="com.top_logic.util.metrics.TaskMetrics"/>
+					<binder class="com.top_logic.util.metrics.UserMetrics"/>
+					<binder class="io.micrometer.core.instrument.binder.jvm.JvmGcMetrics"/>
+					<binder class="io.micrometer.core.instrument.binder.jvm.JvmHeapPressureMetrics"/>
+					<binder class="io.micrometer.core.instrument.binder.jvm.JvmMemoryMetrics"/>
+					<binder class="io.micrometer.core.instrument.binder.jvm.JvmThreadDeadlockMetrics"/>
+					<binder class="io.micrometer.core.instrument.binder.jvm.JvmThreadMetrics"/>
+					<binder class="io.micrometer.core.instrument.binder.logging.Log4j2Metrics"/>
+					<binder class="io.micrometer.core.instrument.binder.system.ProcessorMetrics"/>
+				</binders>
+			</instance>
+		</config>
+
 		<config service-class="com.top_logic.util.sched.Scheduler"
 			enabled="true">
 			<instance class="com.top_logic.util.sched.Scheduler"
@@ -973,6 +1039,7 @@
 						<schema name="lock" resource="schema://lock.schema.xml"/>
 						<schema name="cluster" resource="schema://cluster.schema.xml"/>
 						<schema name="journal" resource="schema://journal.schema.xml"/>
+						<schema name="metrics" resource="schema://metrics.schema.xml"/>
 					</schemas>
 					<providers>
 						<provider name="basic">

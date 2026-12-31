@@ -1023,8 +1023,14 @@ public class DefaultDBContext extends DBContext {
 
 	/* package protected */Revision commitTransaction(TransactionImpl commitTransaction) throws KnowledgeBaseException {
 		checkActive(commitTransaction);
-		// ensure that no commit is successful when a merge conflict has occurred.
-		checkMergeConflict();
+		long startNanos = System.nanoTime();
+		try {
+			// ensure that no commit is successful when a merge conflict has occurred.
+			checkMergeConflict();
+		} catch (MergeConflictException ex) {
+			CommitMetric.CONFLICT.recordSince(startNanos);
+			throw ex;
+		}
 
 		Revision result;
 		UpdateEvent committedChanges;
@@ -1126,6 +1132,7 @@ public class DefaultDBContext extends DBContext {
 					}
 					noQueryCancel.close();
 				}
+				CommitMetric.SUCCESS.recordSince(startNanos);
 	        } else {
 	        	// Noop commit without changes.
 	        	
@@ -1148,9 +1155,11 @@ public class DefaultDBContext extends DBContext {
 			// Otherwise, rollback that is called after a failed commit would deny execution.
 	    	innermostTransaction = null;
 		} catch (KnowledgeBaseException | KnowledgeBaseRuntimeException | I18NRuntimeException | Error ex) {
+			CommitMetric.resultOf(ex).recordSince(startNanos);
 			doRollback(ex);
 			throw ex;
 		} catch (Throwable ex) {
+			CommitMetric.resultOf(ex).recordSince(startNanos);
 			doRollback(ex);
 			throw new KnowledgeBaseException("Database operation failed.", ex);
         }
@@ -1259,8 +1268,13 @@ public class DefaultDBContext extends DBContext {
 
 	private void doRollback(Throwable ex) {
 		try {
-			rollbackComplete(false);
+			// The rollback drops the revision of the commit.
 			checkLongRunningFailed();
+		} catch (Throwable checkFailure) {
+			ex.addSuppressed(checkFailure);
+		}
+		try {
+			rollbackComplete(false);
 		} catch (Throwable rollbackFailure) {
 			ex.addSuppressed(rollbackFailure);
 		}

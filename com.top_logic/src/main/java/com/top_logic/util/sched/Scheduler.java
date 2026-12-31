@@ -22,6 +22,7 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -32,6 +33,10 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.locks.Condition;
 import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.ReentrantLock;
+
+import io.micrometer.core.instrument.Meter.MeterProvider;
+import io.micrometer.core.instrument.Metrics;
+import io.micrometer.core.instrument.Timer;
 
 import com.top_logic.base.administration.MaintenanceWindowManager;
 import com.top_logic.base.administration.MaintenanceWindowManager.MaintenanceStateListener;
@@ -147,6 +152,29 @@ public class Scheduler extends ConfiguredManagedClass<SchedulerConfig> implement
 	 * Default value for {@link SchedulerConfig#getPollingInterval()}.
 	 */
 	public static final int DEFAULT_POLLING_INTERVAL = 60 * 1000;
+
+	/** Name of the metric with the duration of the runs of a {@link Task}. */
+	public static final String TASK_RUNS_METRIC = "tl.tasks.run";
+
+	/** Name of the metric with the time between the planned and the actual start of a {@link Task}. */
+	public static final String TASK_DELAY_METRIC = "tl.tasks.delay";
+
+	/** Tag of the metrics with the {@link Task#getName() name} of the {@link Task}. */
+	public static final String TASK_TAG = "task";
+
+	/**
+	 * Tag of {@link #TASK_RUNS_METRIC} with the {@link TaskResult#getResultType() result} of the run in
+	 * lower case.
+	 */
+	public static final String RESULT_TAG = "result";
+
+	private static final MeterProvider<Timer> TASK_RUNS = Timer.builder(TASK_RUNS_METRIC)
+		.description("Duration of the runs of a task.")
+		.withRegistry(Metrics.globalRegistry);
+
+	private static final MeterProvider<Timer> TASK_DELAYS = Timer.builder(TASK_DELAY_METRIC)
+		.description("Time between the planned and the actual start of a task.")
+		.withRegistry(Metrics.globalRegistry);
 	
 	/**
 	 * Configuration for {@link Scheduler}.
@@ -862,6 +890,7 @@ public class Scheduler extends ConfiguredManagedClass<SchedulerConfig> implement
 		entry.createThread(this::wakeUp);
 		entry.getThread().setUncaughtExceptionHandler(LoggingExceptionHandler.INSTANCE);
 		long start = now();
+		recordDelay(entry.getTask(), start);
 		setDate(entry, after(start, maxTasktime));
 		entry.getThread().start(start);
 		entry.setState(SchedulerEntry.State.RUNNING);
@@ -871,6 +900,27 @@ public class Scheduler extends ConfiguredManagedClass<SchedulerConfig> implement
 			wakeUp();
 		}
 		Logger.info("Started task: " + entry, this);
+	}
+
+	/** Measures the time between the planned and the actual start of a run. */
+	private static void recordDelay(Task task, long start) {
+		long planned = task.getNextShed();
+		if (planned != SchedulingAlgorithm.NO_SCHEDULE && planned > 0) {
+			TASK_DELAYS.withTag(TASK_TAG, task.getName()).record(Math.max(0, start - planned), TimeUnit.MILLISECONDS);
+		}
+	}
+
+	/** Measures the duration and the result of the run that has just ended. */
+	private void recordRun(Task task) {
+		TaskResult result = task.getLog().getCurrentResult();
+		if (result == null || result.getStartDate() == null) {
+			return;
+		}
+		Long duration = result.getDuration();
+		long millis = duration == null ? now() - result.getStartDate().getTime() : duration.longValue();
+		TASK_RUNS
+			.withTags(TASK_TAG, task.getName(), RESULT_TAG, result.getResultType().name().toLowerCase(Locale.ROOT))
+			.record(Math.max(0, millis), TimeUnit.MILLISECONDS);
 	}
 
 	private void startTasks() {
@@ -1364,6 +1414,7 @@ public class Scheduler extends ConfiguredManagedClass<SchedulerConfig> implement
 			// Otherwise, the task may start on another node and
 			// this check will fail and cause a wrong TaskResults to be written.
 			checkForTaskEndResult(task);
+			recordRun(task);
 		} finally {
 			// This code has to be in the "finally" clause to ensure it is always run,
 			// even if the methods above fails. But it cannot come first, as explained above.

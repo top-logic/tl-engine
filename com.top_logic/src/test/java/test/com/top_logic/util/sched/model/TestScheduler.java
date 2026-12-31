@@ -13,6 +13,7 @@ import java.nio.file.Files;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.GregorianCalendar;
+import java.util.Locale;
 import java.util.concurrent.BrokenBarrierException;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
@@ -25,8 +26,14 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import junit.framework.Test;
 
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Metrics;
+import io.micrometer.core.instrument.Timer;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+
 import test.com.top_logic.basic.AssertNoErrorLogListener;
 import test.com.top_logic.basic.BasicTestCase;
+import test.com.top_logic.basic.ExpectedFailure;
 import test.com.top_logic.util.sched.TestingScheduler;
 import test.com.top_logic.util.sched.TestingScheduler.TestingSchedulerConfig;
 import test.com.top_logic.util.sched.model.BarrierTestTask.BarrierTestTaskConfig;
@@ -1016,6 +1023,63 @@ public class TestScheduler extends BasicTestCase {
 			assertTrue(content, content.contains("Finished."));
 		} finally {
 			logFile.delete();
+		}
+	}
+
+	/**
+	 * The result and the duration of each run are measured, and the delay of its start.
+	 */
+	public void testMetrics() throws InterruptedException {
+		SimpleMeterRegistry metrics = new SimpleMeterRegistry();
+		Metrics.addRegistry(metrics);
+		try {
+			createIdleScheduler(getName());
+			long delay = 5000;
+			CallbackTestTask failing = createCallbackTask(getName() + "Failing", null);
+			failing.setCallback(t -> {
+				throw new ExpectedFailure("Failing run.");
+			});
+			runMeasured(failing, System.currentTimeMillis() - delay);
+			CallbackTestTask successful = createCallbackTask(getName() + "Successful", null);
+			successful.setCallback(t -> sleep(50));
+			runMeasured(successful, System.currentTimeMillis());
+
+			assertEquals(1, runs(metrics, failing, ResultType.ERROR).count());
+			assertEquals(0, metrics.find(Scheduler.TASK_RUNS_METRIC)
+				.tags(Scheduler.TASK_TAG, failing.getName(), Scheduler.RESULT_TAG, "success").timers().size());
+			Timer failingDelay =
+				metrics.get(Scheduler.TASK_DELAY_METRIC).tag(Scheduler.TASK_TAG, failing.getName()).timer();
+			assertEquals(1, failingDelay.count());
+			assertTrue(failingDelay.totalTime(TimeUnit.MILLISECONDS) >= delay);
+
+			Timer success = runs(metrics, successful, ResultType.SUCCESS);
+			assertEquals(1, success.count());
+			assertTrue(success.totalTime(TimeUnit.MILLISECONDS) >= 40);
+		} finally {
+			Metrics.removeRegistry(metrics);
+			metrics.close();
+		}
+	}
+
+	private void runMeasured(CallbackTestTask task, long plannedStart) throws InterruptedException {
+		CountDownLatch runProcessed = new CountDownLatch(1);
+		scheduler.runAfterTaskDone(task, runProcessed::countDown);
+		task.forceRun(plannedStart);
+		scheduler.addTask(task);
+		assertTrue("The run has not ended in time.", runProcessed.await(START_TIMEOUT, TimeUnit.MILLISECONDS));
+	}
+
+	private static Timer runs(MeterRegistry metrics, Task task, ResultType result) {
+		return metrics.get(Scheduler.TASK_RUNS_METRIC)
+			.tags(Scheduler.TASK_TAG, task.getName(), Scheduler.RESULT_TAG, result.name().toLowerCase(Locale.ROOT))
+			.timer();
+	}
+
+	private static void sleep(long millis) {
+		try {
+			Thread.sleep(millis);
+		} catch (InterruptedException ex) {
+			throw new RuntimeException(ex);
 		}
 	}
 

@@ -78,6 +78,7 @@
 		<kafka.version>4.2.2</kafka.version>
 		<slf4j.version>2.0.20</slf4j.version>
 		<log4j.version>2.26.1</log4j.version>
+		<micrometer.version>1.18.1</micrometer.version>
 		<fasterxml.version>2.23.1</fasterxml.version>
 		<!-- Jackson 3 (tools.jackson), used by the MCP SDK; managed apart from Jackson 2 (com.fasterxml). -->
 		<tools.jackson.version>3.3.1</tools.jackson.version>
@@ -1520,6 +1521,14 @@
 				<groupId>tools.jackson</groupId>
 				<artifactId>jackson-bom</artifactId>
 				<version>${tools.jackson.version}</version>
+				<type>pom</type>
+				<scope>import</scope>
+			</dependency>
+			<dependency>
+				<!-- Metrics of a running application, used by tl-core. -->
+				<groupId>io.micrometer</groupId>
+				<artifactId>micrometer-bom</artifactId>
+				<version>${micrometer.version}</version>
 				<type>pom</type>
 				<scope>import</scope>
 			</dependency>

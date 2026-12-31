@@ -12,6 +12,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -75,7 +76,8 @@ import de.haumacher.msgbuf.data.DataObject;
  * are in display order. A card is an arbitrary control built by the caller around one object. The
  * grid keeps the client keys stable: a column value, a row value, a cell and an object keep their
  * key across updates for as long as they are displayed, so the client reuses what it renders for
- * them, even for a card that changes its cell.
+ * them, even for a card that changes its cell. Equal objects may be displayed by several cards, each
+ * with a key of its own, which are selected together.
  * </p>
  *
  * <p>
@@ -380,6 +382,9 @@ public class ReactDataGridControl extends ReactControl implements DragSourceCont
 	 *
 	 * @param request
 	 *        The drop as put to the drop target, {@code null} if it is refused.
+	 * @param moved
+	 *        The client keys of the displayed cards of the dropped objects, one for each object,
+	 *        {@code null} for an object the grid does not display; {@code null} if it is refused.
 	 * @param cell
 	 *        The cell the drop is made in, {@code null} if it is refused.
 	 * @param place
@@ -391,11 +396,11 @@ public class ReactDataGridControl extends ReactControl implements DragSourceCont
 	 * @param refusal
 	 *        Why the drop cannot be made, {@code null} if it can.
 	 */
-	private record GridDrop(DropRequest request, DropCell cell, DropLocation.Insert place, List<Object> order,
-			ResKey refusal) {
+	private record GridDrop(DropRequest request, List<String> moved, DropCell cell, DropLocation.Insert place,
+			List<Object> order, ResKey refusal) {
 
 		static GridDrop refused(ResKey reason) {
-			return new GridDrop(null, null, null, null, reason);
+			return new GridDrop(null, null, null, null, null, reason);
 		}
 
 	}
@@ -413,11 +418,13 @@ public class ReactDataGridControl extends ReactControl implements DragSourceCont
 	 * @param zone
 	 *        The zone of the card, or of the cell: {@link DropZone#NONE} beside its cards,
 	 *        {@link DropZone#MIDDLE} for the cell taken as a whole.
+	 * @param beforeKey
+	 *        The client key of the card an insertion is made before, {@code null} for appending.
 	 * @param before
-	 *        The object of the card an insertion is made before, {@code null} for appending.
+	 *        The object of that card, {@code null} for appending.
 	 */
-	private record GridDropPlace(DropCell cell, String cellKey, String cardKey, DropZone zone, Object before)
-			implements DropPlace {
+	private record GridDropPlace(DropCell cell, String cellKey, String cardKey, DropZone zone, String beforeKey,
+			Object before) implements DropPlace {
 
 		/**
 		 * The {@link DropMode#ORDERED insertion} made here, {@code null} if the place is not one
@@ -475,11 +482,11 @@ public class ReactDataGridControl extends ReactControl implements DragSourceCont
 	/** The identities of the displayed cards, columns, cells and rows, see {@link #objectIdentities()}. */
 	private final ObjectIdentities _identities;
 
-	/** Cell of each displayed object. */
-	private final Map<Object, DropCell> _cellOfItem = new HashMap<>();
+	/** Cell of each displayed card, by the client key of the card. */
+	private final Map<String, DropCell> _cellOfCard = new HashMap<>();
 
-	/** The displayed objects of each cell, in display order. */
-	private final Map<DropCell, List<Object>> _itemsOfCell = new HashMap<>();
+	/** The client keys of the displayed cards of each cell, in display order. */
+	private final Map<DropCell, List<String>> _cardsOfCell = new HashMap<>();
 
 	/** The displayed column headers. */
 	private List<ColumnHeader> _columns = List.of();
@@ -638,8 +645,8 @@ public class ReactDataGridControl extends ReactControl implements DragSourceCont
 	 * Publishes the {@link #_columns displayed columns} and {@link #_rows rows} to the client.
 	 */
 	private void pushGrid() {
-		_cellOfItem.clear();
-		_itemsOfCell.clear();
+		_cellOfCard.clear();
+		_cardsOfCell.clear();
 
 		List<Object> items = new ArrayList<>();
 		List<Object> rowValues = new ArrayList<>(_rows.size());
@@ -654,6 +661,7 @@ public class ReactDataGridControl extends ReactControl implements DragSourceCont
 			}
 		}
 		_cards.setItems(items);
+		Iterator<String> cardKeys = _cards.itemKeys().iterator();
 		List<Object> columnValues = new ArrayList<>(_columns.size());
 		for (ColumnHeader column : _columns) {
 			columnValues.add(column.value());
@@ -671,13 +679,14 @@ public class ReactDataGridControl extends ReactControl implements DragSourceCont
 			for (int n = 0; n < _columns.size(); n++) {
 				DropCell cell = new DropCell(_columns.get(n).value(), row.value());
 				List<Card> cards = row.cells().get(n);
-				List<Object> cellItems = new ArrayList<>(cards.size());
-				_itemsOfCell.put(cell, cellItems);
+				List<String> cellCards = new ArrayList<>(cards.size());
+				_cardsOfCell.put(cell, cellCards);
 				List<Map<String, Object>> cardDescriptors = new ArrayList<>(cards.size());
 				for (Card card : cards) {
-					_cellOfItem.put(card.item(), cell);
-					cellItems.add(card.item());
-					cardDescriptors.add(cardDescriptor(card));
+					String cardKey = cardKeys.next();
+					_cellOfCard.put(cardKey, cell);
+					cellCards.add(cardKey);
+					cardDescriptors.add(cardDescriptor(cardKey, card));
 				}
 				columnCounts[n] += cards.size();
 				rowCount += cards.size();
@@ -718,11 +727,11 @@ public class ReactDataGridControl extends ReactControl implements DragSourceCont
 	}
 
 	/**
-	 * The client descriptor of the given card.
+	 * The client descriptor of the given card displayed under the given client key.
 	 */
-	private Map<String, Object> cardDescriptor(Card card) {
+	private Map<String, Object> cardDescriptor(String cardKey, Card card) {
 		Map<String, Object> cardDescriptor = new LinkedHashMap<>();
-		cardDescriptor.put(CARD_KEY, _cards.keyOf(card.item()));
+		cardDescriptor.put(CARD_KEY, cardKey);
 		cardDescriptor.put(CARD_CONTENT, card.content());
 		if (_dragEnabled) {
 			cardDescriptor.put(CARD_DRAGGABLE, Boolean.valueOf(isDraggable(card.item())));
@@ -763,7 +772,7 @@ public class ReactDataGridControl extends ReactControl implements DragSourceCont
 	 */
 	@Override
 	public boolean displays(Object item) {
-		return _cellOfItem.containsKey(item);
+		return _cards.displays(item);
 	}
 
 	/**
@@ -818,7 +827,7 @@ public class ReactDataGridControl extends ReactControl implements DragSourceCont
 	 * The column value the given object is displayed in, {@code null} if it is not displayed.
 	 */
 	public Object columnOf(Object item) {
-		DropCell cell = _cellOfItem.get(item);
+		DropCell cell = _cellOfCard.get(_cards.keyOf(item));
 		return cell == null ? null : cell.column();
 	}
 
@@ -827,7 +836,7 @@ public class ReactDataGridControl extends ReactControl implements DragSourceCont
 	 * grid has no rows.
 	 */
 	public Object rowOf(Object item) {
-		DropCell cell = _cellOfItem.get(item);
+		DropCell cell = _cellOfCard.get(_cards.keyOf(item));
 		return cell == null ? null : cell.row();
 	}
 
@@ -1089,7 +1098,7 @@ public class ReactDataGridControl extends ReactControl implements DragSourceCont
 
 	@Override
 	public List<DraggedObject> dragSelection() {
-		return DraggedObject.allWithoutTree(_cards.displayedSelection());
+		return dragObjects(_cards.displayedSelectedKeys());
 	}
 
 	/**
@@ -1176,7 +1185,29 @@ public class ReactDataGridControl extends ReactControl implements DragSourceCont
 		if (place == null || place.insertion() == null) {
 			return GridDrop.refused(DropSupport.unresolved(targetKey));
 		}
-		return gridDrop(dragged.source(), dragged.kind(), dragged.items(), place);
+		return gridDrop(dragged, movedCards(args, dragged), place);
+	}
+
+	/**
+	 * The client keys of the displayed cards of the dragged objects, one for each of them,
+	 * {@code null} for an object the grid does not display.
+	 *
+	 * <p>
+	 * A drag of the grid's own cards names them. An object dragged from elsewhere is the card
+	 * displaying it, the second one of equal objects the second card, and so on.
+	 * </p>
+	 */
+	private List<String> movedCards(DropArguments args, DropSupport.Dragged dragged) {
+		if (dragged.source() == this) {
+			return args.isSelection() ? _cards.displayedSelectedKeys()
+				: args.getKeys().stream().filter(key -> _cards.item(key) != null).toList();
+		}
+		List<String> result = new ArrayList<>(dragged.items().size());
+		for (DraggedObject item : dragged.items()) {
+			result.add(_cards.keysOf(item.object()).stream().filter(key -> !result.contains(key)).findFirst()
+				.orElse(null));
+		}
+		return result;
 	}
 
 	/**
@@ -1189,7 +1220,7 @@ public class ReactDataGridControl extends ReactControl implements DragSourceCont
 	 */
 	private GridDropPlace dropPlace(String key, DropZone zone) {
 		if (key == null) {
-			return new GridDropPlace(null, null, null, zone, null);
+			return new GridDropPlace(null, null, null, zone, null, null);
 		}
 		DropCell cell = cellOf(key);
 		if (cell == null) {
@@ -1198,14 +1229,14 @@ public class ReactDataGridControl extends ReactControl implements DragSourceCont
 		String cellKey = _hasRows ? _cellKeys.idOf(cell) : _columnKeys.idOf(cell.column());
 		Object item = _cards.item(key);
 		if (item == null) {
-			return new GridDropPlace(cell, cellKey, null, zone, null);
+			return new GridDropPlace(cell, cellKey, null, zone, null, null);
 		}
-		Object before = switch (zone) {
-			case UPPER -> item;
-			case LOWER -> cardAfter(cell, item);
+		String before = switch (zone) {
+			case UPPER -> key;
+			case LOWER -> cardAfter(cell, key);
 			case MIDDLE, NONE -> null;
 		};
-		return new GridDropPlace(cell, cellKey, key, zone, before);
+		return new GridDropPlace(cell, cellKey, key, zone, before, before == null ? null : _cards.item(before));
 	}
 
 	/**
@@ -1222,9 +1253,9 @@ public class ReactDataGridControl extends ReactControl implements DragSourceCont
 	 * @return The cell, {@code null} if the key designates neither a card nor a cell.
 	 */
 	private DropCell cellOf(String targetKey) {
-		Object item = _cards.item(targetKey);
-		if (item != null) {
-			return _cellOfItem.get(item);
+		DropCell cell = _cellOfCard.get(targetKey);
+		if (cell != null) {
+			return cell;
 		}
 		if (_hasRows) {
 			return (DropCell) _cellKeys.objectOf(targetKey);
@@ -1234,27 +1265,28 @@ public class ReactDataGridControl extends ReactControl implements DragSourceCont
 	}
 
 	/**
-	 * The object of the card displayed right after the card of the given object in the given cell,
-	 * {@code null} for the last card.
+	 * The client key of the card displayed right after the given one in the given cell, {@code null}
+	 * for the last card.
 	 */
-	private Object cardAfter(DropCell cell, Object item) {
-		List<Object> items = _itemsOfCell.getOrDefault(cell, List.of());
-		int index = items.indexOf(item);
-		return index >= 0 && index + 1 < items.size() ? items.get(index + 1) : null;
+	private String cardAfter(DropCell cell, String card) {
+		List<String> cards = _cardsOfCell.getOrDefault(cell, List.of());
+		int index = cards.indexOf(card);
+		return index >= 0 && index + 1 < cards.size() ? cards.get(index + 1) : null;
 	}
 
 	/**
-	 * The drop of the given items at the given place in the order of a cell.
+	 * The drop of the given dragged objects at the given place in the order of a cell.
 	 *
-	 * @param kind
-	 *        The {@link DragSourceControl#dragKind() kind} of the drag.
+	 * @param moved
+	 *        The {@link #movedCards(DropArguments, DropSupport.Dragged) cards} of the dragged objects.
 	 * @param place
 	 *        Where the drop is made, a place with an {@link GridDropPlace#insertion() insertion}.
 	 */
-	private GridDrop gridDrop(ReactControl source, String kind, List<DraggedObject> items, GridDropPlace place) {
+	private GridDrop gridDrop(DropSupport.Dragged dragged, List<String> moved, GridDropPlace place) {
 		DropCell cell = place.cell();
-		DropRequest request = new DropRequest(source, kind, items, place::location);
-		return new GridDrop(request, cell, place.insertion(), newOrder(cell, request.objects(), place.before()), null);
+		DropRequest request = new DropRequest(dragged.source(), dragged.kind(), dragged.items(), place::location);
+		return new GridDrop(request, moved, cell, place.insertion(),
+			newOrder(cell, request.objects(), moved, place.beforeKey()), null);
 	}
 
 	/**
@@ -1262,38 +1294,47 @@ public class ReactDataGridControl extends ReactControl implements DragSourceCont
 	 * the dropped ones, with the dropped ones inserted before the first object that is not dropped,
 	 * starting at the given one, or appended where there is none.
 	 *
+	 * @param moved
+	 *        The {@link #movedCards(DropArguments, DropSupport.Dragged) cards} of the dropped objects.
 	 * @param before
-	 *        The object of the card the drop inserts before, {@code null} for appending.
+	 *        The client key of the card the drop inserts before, {@code null} for appending.
 	 */
-	private List<Object> newOrder(DropCell cell, List<?> objects, Object before) {
-		Set<Object> dropped = new HashSet<>(objects);
+	private List<Object> newOrder(DropCell cell, List<?> objects, List<String> moved, String before) {
+		Set<String> dropped = new HashSet<>(moved);
 		List<Object> result = new ArrayList<>();
 		int index = -1;
 		boolean reached = false;
-		for (Object item : _itemsOfCell.getOrDefault(cell, List.of())) {
-			reached |= before != null && before.equals(item);
-			if (dropped.contains(item)) {
+		for (String card : _cardsOfCell.getOrDefault(cell, List.of())) {
+			reached |= card.equals(before);
+			if (dropped.contains(card)) {
 				continue;
 			}
 			if (reached && index < 0) {
 				index = result.size();
 			}
-			result.add(item);
+			result.add(_cards.item(card));
 		}
 		result.addAll(index < 0 ? result.size() : index, objects);
 		return result;
 	}
 
 	/**
-	 * Whether the given drop moves only objects that are displayed in its target cell already.
+	 * Whether the given drop moves only cards that are displayed in its target cell already.
 	 */
 	private boolean withinCell(GridDrop drop) {
-		for (Object object : drop.request().objects()) {
-			if (!drop.cell().equals(_cellOfItem.get(object))) {
+		for (String card : drop.moved()) {
+			if (!drop.cell().equals(_cellOfCard.get(card))) {
 				return false;
 			}
 		}
 		return true;
+	}
+
+	/**
+	 * The objects of the cards of the given cell, in display order.
+	 */
+	private List<Object> itemsOf(DropCell cell) {
+		return _cardsOfCell.getOrDefault(cell, List.of()).stream().map(_cards::item).toList();
 	}
 
 	/**
@@ -1338,7 +1379,7 @@ public class ReactDataGridControl extends ReactControl implements DragSourceCont
 		Reorder reorder = _reorder;
 		List<Object> order = drop.order();
 		if (withinCell(drop)) {
-			if (!order.equals(_itemsOfCell.get(cell))) {
+			if (!order.equals(itemsOf(cell))) {
 				reorder.reorder(cell.column(), cell.row(), order);
 			}
 			return;
@@ -1379,18 +1420,16 @@ public class ReactDataGridControl extends ReactControl implements DragSourceCont
 		int[] columnCounts = new int[_columns.size()];
 		List<List<Map<String, Object>>> columnCards = new ArrayList<>(_columns.size());
 		List<Map<String, Object>> rows = new ArrayList<>(_rows.size());
+		Iterator<String> cardKeys = _cards.itemKeys().iterator();
 		for (Row row : _rows) {
 			List<Map<String, Object>> cells = new ArrayList<>(_columns.size());
 			int rowCount = 0;
 			for (int n = 0; n < _columns.size(); n++) {
 				List<Map<String, Object>> cards = new ArrayList<>();
 				for (Card card : row.cells().get(n)) {
-					String cardKey = _cards.keyOf(card.item());
-					if (cardKey != null) {
-						Map<String, Object> cardState = _cards.identifyItem(cardKey, mode, identities);
-						addLocked(cardState, card.item());
-						cards.add(cardState);
-					}
+					Map<String, Object> cardState = _cards.identifyItem(cardKeys.next(), mode, identities);
+					addLocked(cardState, card.item());
+					cards.add(cardState);
 				}
 				columnCounts[n] += cards.size();
 				rowCount += cards.size();
@@ -1467,11 +1506,12 @@ public class ReactDataGridControl extends ReactControl implements DragSourceCont
 	@Override
 	public List<ScriptingItem> scriptingItems() {
 		List<ScriptingItem> result = new ArrayList<>();
+		Iterator<String> cardKeys = _cards.itemKeys().iterator();
 		for (Row row : _rows) {
 			for (List<Card> cell : row.cells()) {
 				for (Card card : cell) {
-					String cardKey = _cards.keyOf(card.item());
-					if (cardKey != null && card.content() != null) {
+					String cardKey = cardKeys.next();
+					if (card.content() != null) {
 						result.add(new ScriptingItem(ITEM_CARD, cardKey, card.item(), List.of(card.content())));
 					}
 				}

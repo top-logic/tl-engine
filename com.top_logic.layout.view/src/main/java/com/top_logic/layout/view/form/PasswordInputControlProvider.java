@@ -5,8 +5,12 @@
  */
 package com.top_logic.layout.view.form;
 
+import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.annotation.InApp;
+import com.top_logic.basic.config.InstantiationContext;
+import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Label;
+import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.layout.form.model.FieldModel;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
@@ -28,6 +32,11 @@ import com.top_logic.model.annotate.TargetType;
  * The {@link #previewText(FieldSpec, Object) preview} of a password never reveals it: a password
  * that is set is stood for by {@link #MASK}, whatever it is.
  * </p>
+ *
+ * <p>
+ * The input of a secret that must not end up in a recorded script takes its value from the browser
+ * only, see {@link PasswordInputConfig#getBrowserOnly()}.
+ * </p>
  */
 @Label("Password input")
 @InApp
@@ -35,14 +44,50 @@ import com.top_logic.model.annotate.TargetType;
 public class PasswordInputControlProvider implements ReactFieldControlProvider {
 
 	/**
+	 * Configuration options for {@link PasswordInputControlProvider}.
+	 */
+	public interface Config extends PolymorphicConfiguration<PasswordInputControlProvider>, PasswordInputConfig {
+
+		@Override
+		@ClassDefault(PasswordInputControlProvider.class)
+		Class<? extends PasswordInputControlProvider> getImplementationClass();
+	}
+
+	/**
 	 * Stands for a password that is set, whatever its value and length.
 	 */
 	public static final String MASK = "\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022";
 
+	private final boolean _browserOnly;
+
+	/**
+	 * Creates a {@link PasswordInputControlProvider} without options.
+	 */
+	public PasswordInputControlProvider() {
+		this(false);
+	}
+
+	/**
+	 * Creates a configured {@link PasswordInputControlProvider}.
+	 */
+	@CalledByReflection
+	public PasswordInputControlProvider(InstantiationContext context, Config config) {
+		this(config.getBrowserOnly());
+	}
+
+	/**
+	 * Creates a {@link PasswordInputControlProvider}.
+	 *
+	 * @param browserOnly
+	 *        See {@link PasswordInputConfig#getBrowserOnly()}.
+	 */
+	protected PasswordInputControlProvider(boolean browserOnly) {
+		_browserOnly = browserOnly;
+	}
+
 	@Override
 	public ReactControl createControl(ReactContext context, FieldSpec field, FieldModel model) {
-		ReactPasswordInputControl control = new ReactPasswordInputControl(context, model);
-		return control;
+		return new ReactPasswordInputControl(context, model, _browserOnly);
 	}
 
 	@Override

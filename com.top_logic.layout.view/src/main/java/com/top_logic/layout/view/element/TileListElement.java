@@ -14,15 +14,15 @@ import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodHandles.Lookup;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.LinkedHashSet;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.IdentifierUtil;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.annotation.InApp;
-import com.top_logic.basic.config.ConfigUtil;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.InstantiationContext;
@@ -42,6 +42,7 @@ import com.top_logic.layout.form.model.utility.MaskedValues;
 import com.top_logic.layout.form.values.edit.AllInAppImplementations;
 import com.top_logic.layout.form.values.edit.annotation.Options;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.identity.DisplayedEntries;
 import com.top_logic.layout.react.control.layout.ItemActivation;
 import com.top_logic.layout.react.control.layout.ReactDashboardControl.TileContent;
 import com.top_logic.layout.react.control.layout.TileWidth;
@@ -64,10 +65,10 @@ import com.top_logic.layout.view.model.CommandItemActivation;
 import com.top_logic.layout.view.model.DisplayedInputs;
 import com.top_logic.layout.view.model.ObservedTypes;
 import com.top_logic.layout.view.model.RowSourceObserver;
-import com.top_logic.model.TLClassifier;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.listen.ModelScope;
 import com.top_logic.model.search.expr.ReadDenied;
+import com.top_logic.model.search.expr.config.operations.ScriptConversions;
 import com.top_logic.model.util.TLModelPartRef;
 import com.top_logic.util.Resources;
 
@@ -106,7 +107,10 @@ import com.top_logic.util.Resources;
  * <p>
  * The tiles take the place of the declaration in the order of the dashboard, in the order of the
  * objects. The id of a tile is the {@link Config#getId() id} of the declaration, a colon and the
- * key of its object, so that a tile keeps its place in a rearranged dashboard. The tiles follow the
+ * key of its object, so that a tile keeps its place in a rearranged dashboard. A stored object has one
+ * tile, however often it is computed. Any other value has a tile each time it is computed; where
+ * several of them have the same key, the second one is followed by <code>#2</code> in the id of its
+ * tile, the third one by <code>#3</code>. The tiles follow the
  * model: a change of an input, of a displayed object or of an object of the
  * {@link Config#getObservedTypes() observed types} computes the objects again; the tile of an object
  * that stays keeps its controls, a new object gets a new tile, and the tile of an object that is
@@ -118,6 +122,9 @@ public class TileListElement implements TileDeclaration {
 
 	/** Separator between the id of the declaration and the key of an object in a tile id. */
 	public static final String TILE_ID_SEPARATOR = ":";
+
+	/** Separator between the key of an object and its number in the id of a further tile of that key. */
+	public static final String TILE_NUMBER_SEPARATOR = "#";
 
 	/**
 	 * Configuration for {@link TileListElement}.
@@ -326,10 +333,23 @@ public class TileListElement implements TileDeclaration {
 	}
 
 	/**
-	 * The id of the tile of the given object.
+	 * The ids of the tiles of the given objects, in their order.
 	 */
-	String tileId(Object item) {
-		return _config.getId() + TILE_ID_SEPARATOR + objectKey(item);
+	private List<String> tileIds(List<Object> items) {
+		List<String> keys = items.stream().map(TileListElement::objectKey).toList();
+		Set<String> reserved = new HashSet<>(keys);
+		Set<String> used = new HashSet<>();
+		List<String> result = new ArrayList<>(items.size());
+		for (String key : keys) {
+			String unique = key;
+			for (int number = 2; !used.add(unique); number++) {
+				String numbered = key + TILE_NUMBER_SEPARATOR + number;
+				// Not the key of another object.
+				unique = reserved.contains(numbered) ? key : numbered;
+			}
+			result.add(_config.getId() + TILE_ID_SEPARATOR + unique);
+		}
+		return result;
 	}
 
 	/**
@@ -366,6 +386,9 @@ public class TileListElement implements TileDeclaration {
 
 		private List<Object> _items;
 
+		/** The contents of the tiles, aligned with {@link #_items}. */
+		private List<ReactControl> _contents;
+
 		ComputedTiles(ViewContext context, Host host) {
 			_context = context;
 			_inputs = ChannelInputs.resolve(context, _config.getInputs());
@@ -382,26 +405,26 @@ public class TileListElement implements TileDeclaration {
 
 			DisplayedInputs displayedInputs = DisplayedInputs.of(_inputs);
 			_items = computeItems(ChannelInputs.arguments(_inputs));
-			_instances.update(_context, _items);
+			_contents = _instances.update(_context, _items);
 			_observer = new RowSourceObserver<>(_items, this::computeItems,
 				ObservedTypes.resolve(_config.getObservedTypes()), _inputs,
 				items -> {
 					_items = items;
-					_instances.update(_context, items);
+					_contents = _instances.update(_context, items);
 					host.tilesChanged();
 				})
 					.withDisplayedInputs(displayedInputs);
 		}
 
 		/**
-		 * The distinct objects the items script yields for the given input values.
+		 * The objects to show a tile for: those the items script yields for the given input values.
 		 */
 		private List<Object> computeItems(Object[] inputValues) {
 			// A denied read shows no tiles, see InputScript.valueOrNone(...).
 			Object result = InputScript.valueOrNone(_itemsExecutor,
 				InputValues.of(_inputNames, AliveValues.alive(inputValues)));
 			if (result instanceof Collection<?> collection) {
-				return new ArrayList<>(new LinkedHashSet<>(collection));
+				return DisplayedEntries.valuesOf(collection);
 			}
 			return result == null ? new ArrayList<>() : new ArrayList<>(List.of(result));
 		}
@@ -410,11 +433,13 @@ public class TileListElement implements TileDeclaration {
 		public List<Entry> tiles() {
 			List<Entry> result = new ArrayList<>(_items.size());
 			InputValues inputs = InputValues.of(_inputNames, AliveValues.alive(ChannelInputs.arguments(_inputs)));
-			for (Object item : _items) {
+			List<String> ids = tileIds(_items);
+			for (int n = 0; n < _items.size(); n++) {
+				Object item = _items.get(n);
 				Object alive = AliveValues.aliveOrNull(item);
 				ResKey label = label(item, inputs, alive);
-				ReactControl control = _instances.get(item);
-				result.add(new Entry(tileId(item), width(inputs, alive), rowSpan(inputs, alive), label,
+				ReactControl control = _contents.get(n);
+				result.add(new Entry(ids.get(n), width(inputs, alive), rowSpan(inputs, alive), label,
 					false, null, () -> new TileContent(control, null), activation(label), item));
 			}
 			return result;
@@ -431,16 +456,18 @@ public class TileListElement implements TileDeclaration {
 			} catch (ReadDenied ex) {
 				return TileWidth.QUARTER;
 			}
-			String name = value instanceof TLClassifier classifier ? classifier.getName()
-				: value instanceof TileWidth width ? width.getExternalName()
-				: value == null ? null : value.toString();
+			ConfigurationException problem = null;
 			try {
-				return ConfigUtil.getEnumValueMandatory(Config.WIDTH, name, TileWidth.class);
+				TileWidth width = ScriptConversions.toEnum(TileWidth.class, value);
+				if (width != null) {
+					return width;
+				}
 			} catch (ConfigurationException ex) {
-				Logger.warn("Invalid tile width '" + value + "' at " + _config.location() + ", using '"
-					+ TileWidth.QUARTER.getExternalName() + "'.", ex, TileListElement.class);
-				return TileWidth.QUARTER;
+				problem = ex;
 			}
+			Logger.warn("Invalid tile width '" + value + "' at " + _config.location() + ", using '"
+				+ TileWidth.QUARTER.getExternalName() + "'.", problem, TileListElement.class);
+			return TileWidth.QUARTER;
 		}
 
 		/**

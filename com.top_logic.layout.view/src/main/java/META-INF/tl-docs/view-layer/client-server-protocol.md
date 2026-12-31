@@ -125,7 +125,9 @@ instead of failing the request.
 (`command-channel.ts`): a command is sent only after the answer to the previous one has arrived. A
 field holding a debounced value registers a pending flush, and every action command flushes those
 values first, so the action always sees the complete input (pressing Enter in a login dialog right
-after typing the password). On the server, every command runs in an `Interaction`
+after typing the password). A background command (see below), e.g. the rows a table reports to show,
+does not finish the edit of a number input with a `debounce`: such an input only reports the number
+typed so far before it. On the server, every command runs in an `Interaction`
 (`ReactWindowRegistry.beginInteraction()`), which holds the session's request lock, so a second
 request waits until the control trees are consistent again.
 

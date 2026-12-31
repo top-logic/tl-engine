@@ -7,16 +7,12 @@ package com.top_logic.common.webfolder.ui;
 
 import com.top_logic.common.folder.FolderFieldProvider;
 import com.top_logic.common.folder.model.FolderNode;
-import com.top_logic.common.webfolder.model.FolderContent;
-import com.top_logic.common.webfolder.model.ProxyFolderContent;
 import com.top_logic.common.webfolder.model.WebFolderAccessor;
 import com.top_logic.common.webfolder.ui.clipboard.ModifyClipboardExecutable;
 import com.top_logic.common.webfolder.ui.commands.UpdateExecutable;
 import com.top_logic.common.webfolder.ui.commands.VersionExecutable;
 import com.top_logic.common.webfolder.ui.commands.WebFolderDeleteExecutable;
-import com.top_logic.common.webfolder.ui.similar.ShowSimilarExecutable;
 import com.top_logic.knowledge.wrap.Document;
-import com.top_logic.knowledge.wrap.DocumentVersion;
 import com.top_logic.knowledge.wrap.WebFolder;
 import com.top_logic.knowledge.wrap.Wrapper;
 import com.top_logic.layout.Accessor;
@@ -59,8 +55,6 @@ public class WebFolderFieldProvider extends FolderFieldProvider {
 				return this.createUpdateGroup(fieldName, node);
 			} else if (WebFolderAccessor.DELETE.equals(aProperty)) {
 				return this.createDeleteField(fieldName, node);
-			} else if (WebFolderAccessor.SIMILAR_DOCUMENTS.equals(aProperty)) {
-				return this.createSimilarDocsField(fieldName, node);
 			}
 
 			businessObject = ((FolderNode) aModel).getBusinessObject();
@@ -85,47 +79,6 @@ public class WebFolderFieldProvider extends FolderFieldProvider {
 	private Object retrieveDocument(final Object businessObject) {
 		return DocumentAccessor.DOCUMENT_MAPPING.map(businessObject);
 	}
-
-	/** Creates the command showing documents similar to the document of the given node. */
-	protected FormMember createSimilarDocsField(String fieldName, FolderNode node) {
-		Object userObject = node.getBusinessObject();
-		if (userObject instanceof Document) {
-			return createShowSimilarCommand(fieldName, node);
-		} else if (userObject instanceof DocumentVersion) {
-			return createShowSimilarCommand(fieldName, folderContentForDocumentVersion(node));
-		} else {
-			return this.createHiddenField(fieldName);
-		}
-	}
-
-	private FormMember createShowSimilarCommand(String fieldName, FolderContent content) {
-		Command theExecutable = new ShowSimilarExecutable(content);
-
-		CommandField showSimilarCommand =
-			WebFolderFieldProvider.createField(fieldName, theExecutable,
-				com.top_logic.common.webfolder.ui.similar.Icons.SIMILAR_OBJECTS,
-				com.top_logic.common.webfolder.ui.similar.Icons.SIMILAR_OBJECTS_DISABLED);
-		showSimilarCommand.setNotExecutableReasonKey(I18NConstants.SIMILAR_DOCUMENT_SEARCH_NOT_POSSIBLE);
-
-		return showSimilarCommand;
-	}
-
-	private FolderContent folderContentForDocumentVersion(final FolderContent content) {
-		return new ProxyFolderContent() {
-
-			@Override
-			public Object getContent() {
-				return ((DocumentVersion) super.getContent()).getDocument();
-			}
-
-			@Override
-			protected FolderContent getImplementation() {
-				return content;
-			}
-		};
-	}
-
-
 
 	@Override
 	protected FormMember folderDownload(String name, Object userObject) {

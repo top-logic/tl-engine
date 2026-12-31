@@ -63,3 +63,19 @@ test('jeder Teil zeigt den gedrehten Titel und den Knopf zum Wiederherstellen, k
     assert.equal(part.trailing, false, 'freier Inhalt in der Leiste');
   }
 });
+
+/** Fläche und Kopf jeder eingeklappten Fläche des Splits mit der gegebenen ID. */
+const KOEPFE = (id) => `[...document.querySelectorAll('#${id} > .tl-split__pane:not(:last-child)')].map((pane) => {
+  const p = pane.getBoundingClientRect(), h = pane.querySelector('.tl-titlebar').getBoundingClientRect();
+  return { titel: pane.querySelector('.tl-titlebar__title').textContent,
+    links: h.left - p.left, oben: h.top - p.top, breite: pane.clientWidth - h.width, hoehe: pane.clientHeight - h.height };
+})`;
+
+// #31085: der Klick, der ein minimiertes Panel öffnet, liegt auf dem Kopf — er muss die ganze Fläche decken.
+for (const [id, name] of [['s6', 'Leiste'], ['s7', 'Zeile']])
+  test(`der Kopf eines minimierten Panels füllt die ${name}, auch hinter Stack, Inset, Formular und Anker`, async () => {
+    const koepfe = await browser.evaluate(KOEPFE(id));
+    assert.equal(koepfe.length, 4);
+    for (const { titel, ...abstand } of koepfe)
+      for (const [seite, wert] of Object.entries(abstand)) assert.ok(Math.abs(wert) < 1, `${titel}: ${seite} ${wert} px`);
+  });

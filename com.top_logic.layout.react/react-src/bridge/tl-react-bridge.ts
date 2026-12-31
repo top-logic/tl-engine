@@ -12,7 +12,11 @@ import { useI18N } from './i18n';
 import { pushTrap, firstFocusable, isBehindTrap } from './focus-trap';
 import { focusIfLost } from './focus-after-remove';
 import { FOCUS_STATE, useFocusRequest } from './focus-request';
-import { CMD_COMMIT, CMD_SUBMIT, CMD_UPLOAD_REJECTED, CMD_VALUE_CHANGED, enqueueCommand, registerPendingFlush, unregisterPendingFlush } from './command-channel';
+import type { PendingFlush } from './command-channel';
+import {
+  BACKGROUND_COMMAND, CMD_COMMIT, CMD_SUBMIT, CMD_UPLOAD_REJECTED, CMD_VALUE_CHANGED, CMD_VALUE_TYPED,
+  enqueueCommand, registerPendingFlush, unregisterPendingFlush,
+} from './command-channel';
 import { runCommandOnce } from './command-guard';
 import type { CommandArguments, CommandOptions, CommandResponse } from './command-channel';
 import { ARG_FILE_NAMES, ARG_REASON, sendUpload } from './upload-request';
@@ -766,7 +770,7 @@ export interface TLFieldValueOptions {
    * When `true`, no typed value is sent while the user is still in the field: `setValue` only
    * updates the local store, and the pending value is sent by `flush` (on blur, on Enter), before
    * any action command (see {@link enqueueCommand}), or on unmount. Overrides
-   * {@link TLFieldValueOptions.debounceMs}.
+   * {@link TLFieldValueOptions.debounceMs}, except for {@link TLFieldValueOptions.sendWhileTyping}.
    *
    * For a field whose server-side model rewrites the text it is given - a value parsed and
    * re-formatted through a format, say - rather than storing it verbatim. Debouncing is not enough
@@ -777,6 +781,14 @@ export interface TLFieldValueOptions {
    * from under the cursor.
    */
   sendOnBlur?: boolean;
+
+  /**
+   * With {@link TLFieldValueOptions.sendOnBlur}, additionally reports what is typed so far with a
+   * {@link CMD_VALUE_TYPED}, each time the typing pauses for {@link TLFieldValueOptions.debounceMs}.
+   * The value stays pending all the same: it is shown as typed, whatever the server sends, and
+   * `flush` sends it.
+   */
+  sendWhileTyping?: boolean;
 
   /** Called when the input is dropped by {@link revertPendingInput}, whether a value was pending or not. */
   onRevert?: () => void;
@@ -807,12 +819,18 @@ export function revertPendingInput(controlId: string): void {
  * blur).</p>
  *
  * <p>`revert` drops a pending value instead of sending it: the local store gets back the value the
- * server holds - the one sent last, also while the value was pending - and `revert` returns it. Without a pending value it returns the current value and changes nothing.</p>
+ * server holds - the one sent last, also while the value was pending - and `revert` returns it.
+ * Without a pending value it returns the current value and changes nothing.
+ * Where what was typed has been reported already ({@link TLFieldValueOptions.sendWhileTyping}), the
+ * value shown again is sent, so that the server does not keep one the field no longer shows.</p>
  *
  * <p>A value the server sends while another one is pending - the answer to the edit before, for
  * instance - does not replace what the user is typing: the pending value stays shown, and is sent.
  * Only a held back value the user has changed back to the one the edit started with is dropped in
- * favor of the value sent by the server.</p>
+ * favor of the value sent by the server, unless an input typed in between was reported.</p>
+ *
+ * <p>A field that stops being editable takes no input any more: a pending value is dropped, and the
+ * field shows the value of the server.</p>
  */
 export function useTLFieldValue(
   options?: TLFieldValueOptions
@@ -822,7 +840,8 @@ export function useTLFieldValue(
   const ctx = useContext(TLControlContext);
 
   const sendOnBlur = options?.sendOnBlur === true;
-  const debounceMs = sendOnBlur ? 0 : (options?.debounceMs ?? 0);
+  const sendWhileTyping = sendOnBlur && options?.sendWhileTyping === true;
+  const debounceMs = options?.debounceMs ?? 0;
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingRef = useRef<{ value: unknown } | null>(null);
   // The value of the store before the first change still pending.
@@ -830,10 +849,12 @@ export function useTLFieldValue(
   // The value of the server while a change is pending, restored by revert: the edited one, until the
   // server sends another.
   const baseRef = useRef<unknown>(undefined);
+  // Whether an input of the pending edit was reported while typing.
+  const typedSentRef = useRef(false);
 
   // Identity-stable flush wrapper, registered on the command channel while a debounced value is
   // pending so that any action command flushes it before being sent (see enqueueCommand).
-  const stableFlushRef = useRef<(() => Promise<void>) | null>(null);
+  const stableFlushRef = useRef<PendingFlush | null>(null);
 
   const send = useCallback(
     async (value: unknown): Promise<void> => {
@@ -865,7 +886,10 @@ export function useTLFieldValue(
     if (pending !== null) {
       followServer();
       pendingRef.current = null;
-      if (sendOnBlur && sameInput(pending.value, editedRef.current) && !sameInput(baseRef.current, editedRef.current)) {
+      const typedSent = typedSentRef.current;
+      typedSentRef.current = false;
+      if (sendOnBlur && !typedSent && sameInput(pending.value, editedRef.current)
+          && !sameInput(baseRef.current, editedRef.current)) {
         // The user has changed nothing in the end, the server has: its value must not be overwritten.
         ctx?.store.applyPatch({ value: baseRef.current });
         return Promise.resolve();
@@ -879,10 +903,37 @@ export function useTLFieldValue(
     return Promise.resolve();
   }, [send, ctx, sendOnBlur, followServer]);
 
+  // Reports the pending value after a typing pause and keeps it pending.
+  const sendTyped = useCallback(async (): Promise<void> => {
+    const pending = pendingRef.current;
+    if (pending === null || (!typedSentRef.current && sameInput(pending.value, editedRef.current))) {
+      // Nothing the server does not know: the value of the server must not be overwritten.
+      return;
+    }
+    typedSentRef.current = true;
+    await sendCommand(CMD_VALUE_TYPED, { value: pending.value }, BACKGROUND_COMMAND);
+  }, [sendCommand]);
+
+  // Sends the pending value before a command. A background command does not finish the edit of a
+  // field reporting while typing: only what waits for the typing pause is reported at once.
+  const flushFor = useCallback((background: boolean): Promise<void> => {
+    if (!background || !sendWhileTyping) {
+      return flush();
+    }
+    if (timerRef.current === null) {
+      return Promise.resolve();
+    }
+    clearTimeout(timerRef.current);
+    timerRef.current = null;
+    return sendTyped();
+  }, [flush, sendWhileTyping, sendTyped]);
+
   const flushRef = useRef(flush);
   flushRef.current = flush;
+  const flushForRef = useRef(flushFor);
+  flushForRef.current = flushFor;
   if (stableFlushRef.current === null) {
-    stableFlushRef.current = () => flushRef.current();
+    stableFlushRef.current = (background) => flushForRef.current(background);
   }
 
   const setValue = useCallback(
@@ -897,10 +948,20 @@ export function useTLFieldValue(
       // immediately, without waiting for a server round-trip.
       ctx?.store.applyPatch({ value: newValue });
       if (sendOnBlur) {
-        // Hold the value back entirely - no timer. flush() still sends it on blur, before any
+        // Hold the value back - no timer flushes it. flush() still sends it on blur, before any
         // action command, and on unmount, so nothing typed is ever lost.
         pendingRef.current = { value: newValue };
         registerPendingFlush(stableFlushRef.current!);
+        if (timerRef.current !== null) {
+          clearTimeout(timerRef.current);
+          timerRef.current = null;
+        }
+        if (sendWhileTyping) {
+          timerRef.current = setTimeout(() => {
+            timerRef.current = null;
+            void sendTyped();
+          }, debounceMs);
+        }
       } else if (debounceMs > 0) {
         pendingRef.current = { value: newValue };
         registerPendingFlush(stableFlushRef.current!);
@@ -915,16 +976,14 @@ export function useTLFieldValue(
         send(newValue);
       }
     },
-    [send, ctx, debounceMs, sendOnBlur, followServer]
+    [send, ctx, debounceMs, sendOnBlur, sendWhileTyping, sendTyped, followServer]
   );
 
   const onRevertRef = useRef(options?.onRevert);
   onRevertRef.current = options?.onRevert;
 
-  const revert = useCallback((): unknown => {
-    if (pendingRef.current === null) {
-      return ctx?.store.getSnapshot().value;
-    }
+  // Forgets the pending value. Answers whether an input of the edit was reported while typing.
+  const dropPending = useCallback((): boolean => {
     if (stableFlushRef.current !== null) {
       unregisterPendingFlush(stableFlushRef.current);
     }
@@ -932,11 +991,35 @@ export function useTLFieldValue(
       clearTimeout(timerRef.current);
       timerRef.current = null;
     }
-    followServer();
     pendingRef.current = null;
+    const typedSent = typedSentRef.current;
+    typedSentRef.current = false;
+    return typedSent;
+  }, []);
+
+  const revert = useCallback((): unknown => {
+    if (pendingRef.current === null) {
+      return ctx?.store.getSnapshot().value;
+    }
+    followServer();
+    const typedSent = dropPending();
     ctx?.store.applyPatch({ value: baseRef.current });
+    if (typedSent) {
+      // The server holds what was typed: it gets back the value the field shows again.
+      void send(baseRef.current);
+    }
     return baseRef.current;
-  }, [ctx, followServer]);
+  }, [ctx, dropPending, followServer, send]);
+
+  // The server takes no input for a field that is not edited any longer, and sends its value together
+  // with this change.
+  const editable = state.editable !== false;
+  useEffect(() => {
+    if (!editable && pendingRef.current !== null) {
+      dropPending();
+      onRevertRef.current?.();
+    }
+  }, [editable, dropPending]);
 
   const fieldId = ctx?.controlId;
   useEffect(() => {
@@ -959,7 +1042,7 @@ export function useTLFieldValue(
   useEffect(() => () => { void flushRef.current(); }, []);
 
   // A field that is not edited any longer shows the value of the server.
-  const pending = state.editable === false ? null : pendingRef.current;
+  const pending = editable ? pendingRef.current : null;
   return [pending !== null ? pending.value : state.value, setValue, flush, revert];
 }
 
@@ -1028,7 +1111,9 @@ export interface TLTypingField {
  * <p>The text typed is shown at once. It is sent as {@link CMD_VALUE_CHANGED} after
  * `state.debounceMs` (default {@link VALUE_DEBOUNCE_MS}), or - with `state.sendValueOnBlur` - only
  * when the edit is finished: when the field is left, or with plain Enter in a single-line input.
- * Leaving the field always sends a value still held back.</p>
+ * Leaving the field always sends a value still held back. With `state.sendWhileTyping`, such a field
+ * reports what is typed so far as {@link CMD_VALUE_TYPED} after each pause of `state.debounceMs`,
+ * which is neither a commit nor a submit.</p>
  *
  * <p>With `state.commitEdits` each finished edit sends {@link CMD_COMMIT} once: leaving the field
  * after a change, or plain Enter in a single-line input after a change. A field left right after
@@ -1053,6 +1138,7 @@ export function useTLTypingField(options?: TLTypingFieldOptions): TLTypingField 
   const state = useTLState<{
     debounceMs?: number;
     sendValueOnBlur?: boolean;
+    sendWhileTyping?: boolean;
     commitEdits?: boolean;
     submitOnEnter?: boolean;
   }>();
@@ -1063,6 +1149,7 @@ export function useTLTypingField(options?: TLTypingFieldOptions): TLTypingField 
   const [value, setValue, flush, revertValue] = useTLFieldValue({
     debounceMs: state.debounceMs ?? VALUE_DEBOUNCE_MS,
     sendOnBlur,
+    sendWhileTyping: state.sendWhileTyping === true,
     onRevert: () => {
       dirtyRef.current = false;
       onRevert?.();

@@ -40,6 +40,7 @@ import com.top_logic.model.annotate.util.AttributeSettings;
 import com.top_logic.model.impl.TLModelImpl;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.table.Column;
+import com.top_logic.table.ColumnAlignment;
 import com.top_logic.table.ColumnFilter;
 import com.top_logic.table.FilterState;
 import com.top_logic.table.filter.OptionsFilterState;
@@ -212,6 +213,25 @@ public class TestDynamicColumns extends TestCase {
 	}
 
 	/**
+	 * Every column puts its content on the side the set says for the object it stands for.
+	 */
+	public void testAlignIsDecidedPerColumnObject() {
+		Columns aligned = set("name", "amount", "other");
+		aligned.setAlign(column -> column.equals("amount") ? ColumnAlignment.END
+			: column.equals("name") ? ColumnAlignment.START : null);
+
+		List<ColumnSetup> columns = resolve(declaration(), aligned);
+
+		assertEquals(Arrays.asList(ColumnAlignment.START, ColumnAlignment.END, null),
+			columns.stream().map(ColumnSetup::align).toList());
+		assertEquals("The built column stands on the declared side.",
+			List.of(ColumnAlignment.START, ColumnAlignment.END, ColumnAlignment.START),
+			columns.stream().map(ColumnSetup::buildColumn).map(Column::alignment).toList());
+		assertNull("Columns follow their type unless the set states a side.",
+			resolve(declaration(), set("first")).get(0).align());
+	}
+
+	/**
 	 * Whether the columns sort is decided for all of them by the declaration, and they sort by
 	 * default.
 	 */
@@ -344,6 +364,8 @@ public class TestDynamicColumns extends TestCase {
 
 		private Function<Object, Integer> _width;
 
+		private Function<Object, ColumnAlignment> _align = column -> null;
+
 		/**
 		 * Creates a {@link Columns} standing for the given objects, all of them holding values of
 		 * the given type.
@@ -381,6 +403,16 @@ public class TestDynamicColumns extends TestCase {
 		@Override
 		public int width(Object column) {
 			return _width == null ? DynamicColumnSet.super.width(column) : _width.apply(column);
+		}
+
+		/** @see #align(Object) */
+		void setAlign(Function<Object, ColumnAlignment> align) {
+			_align = align;
+		}
+
+		@Override
+		public ColumnAlignment align(Object column) {
+			return _align.apply(column);
 		}
 
 		/** @see #visible(Object) */

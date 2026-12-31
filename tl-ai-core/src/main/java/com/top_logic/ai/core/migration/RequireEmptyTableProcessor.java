@@ -119,7 +119,7 @@ public class RequireEmptyTableProcessor
 			types = StoredSchemaTypes.findTypes(StoredSchemaTypes.loadStoredSchema(connection), List.of(tableName));
 		} catch (ConfigurationException | XPathExpressionException ex) {
 			throw new TableNotEmpty("Unable to look up table '" + tableName + "' in the persistent schema, so it"
-				+ " cannot be established that dropping it is safe: " + ex.getMessage());
+				+ " cannot be established that dropping it is safe: " + ex.getMessage(), ex);
 		}
 		if (types.isEmpty()) {
 			log.info("Table '" + tableName
@@ -150,7 +150,7 @@ public class RequireEmptyTableProcessor
 			}
 		} catch (SQLException ex) {
 			throw new TableNotEmpty("Unable to count the rows of table '" + dbName + "', so it cannot be"
-				+ " established that dropping it is safe: " + ex.getMessage());
+				+ " established that dropping it is safe: " + ex.getMessage(), ex);
 		}
 
 		if (rows > 0) {
@@ -183,6 +183,18 @@ public class RequireEmptyTableProcessor
 		 */
 		public TableNotEmpty(String message) {
 			super(message);
+		}
+
+		/**
+		 * Creates a {@link TableNotEmpty} error for a table that cannot be checked.
+		 *
+		 * @param message
+		 *        What cannot be checked.
+		 * @param cause
+		 *        The problem that prevents the check.
+		 */
+		public TableNotEmpty(String message, Throwable cause) {
+			super(message, cause);
 		}
 	}
 

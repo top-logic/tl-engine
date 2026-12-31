@@ -1,186 +1,32 @@
 <?xml version="1.0" encoding="utf-8" ?>
 
 <!--
-	A <data-list> of the contacts, and a form showing the contact selected in it.
+	The <data-list>, a list of objects in the style of a contact list. Each tab shows one:
 	
-	Each entry shows the avatar of the contact (<leading>: the initials of its name on the color its
-	name maps to), its name as primary and its e-mail as secondary line, and a badge with the number
-	of tickets assigned to the contact (<trailing display="badge">, none for 0). The entries are
-	grouped by the initial of the last name, and the search filters them by their lines.
-	
-	The rows are sorted by the key the groups are formed by - the last name, ignoring case - so the
-	groups stand in alphabetical order.
-	
-	The list is the selector of an <adaptive-detail>: on a wide screen the form stands beside it, on a
-	phone the form replaces the list once a contact is selected, with a link back to the list. A list
-	beside other content that collapses to a strip stands in a <side-rail>, see the demo "Side rail".
-	The toolbar of the form deletes the selected contact, since a phone may offer no right click.
-	
-	The list observes contacts and tickets: a contact created, changed or deleted - in the form, in
-	the menu, or anywhere else - and a ticket assigned to a contact or taken from it change the list.
-	
-	"New contact" above the list creates a contact in a dialog and selects it. A right click on an
-	entry opens the menu of the <context-menu> around the list. It leaves the selection as it is, so the
-	form keeps its contact; the entry is marked while the menu is open, and the commands read the
-	contact clicked from the channel "target" (target-channel). "Copy e-mail" copies the address of the
-	contact to the clipboard; it is disabled for a contact without an e-mail. "Delete" deletes the
-	contact; the selection changes only when the deleted contact was the selected one, since a channel
-	drops an object that is deleted.
+	- "Contacts": the rows are stored objects, beside the form of the selected one.
+	- "By initial": the rows are dictionaries the script computes, recognized by their row-key.
 -->
 <view>
-	<channels>
-		<channel name="contact"
-			type="Contacts:PersonContact"
-		/>
-	</channels>
-
-	<adaptive-detail selection="contact">
-		<home-label>
-			<en>Contacts</en>
-			<de>Kontakte</de>
-		</home-label>
-		<selector>
-			<panel>
-				<title>
+	<tab-bar active-tab="contacts">
+		<tabs>
+			<tab id="contacts"
+				icon="css:bi bi-person-lines-fill"
+			>
+				<label>
 					<en>Contacts</en>
 					<de>Kontakte</de>
-				</title>
-				<context-menu target-channel="target">
-					<data-list
-						observed-types="Contacts:PersonContact, tl.demo.projectManagement:Ticket"
-						search="true"
-						selection="contact"
-					>
-						<rows><![CDATA[all(`Contacts:PersonContact`)
-		.sort(comparator(c -> {
-			name = $c.get(`Contacts:PersonContact#name`);
-			if(isEmpty($name), '', $name.toLowerCase())
-		}))]]></rows>
-						<group-by><![CDATA[c -> {
-		name = $c.get(`Contacts:PersonContact#name`);
-		if(isEmpty($name), '#', $name.subString(0, 1).toUpperCase())
-	}]]></group-by>
-						<leading name="c -> list($c.get(`Contacts:PersonContact#firstname`), $c.get(`Contacts:PersonContact#name`)).filter(p -> !isEmpty($p)).join(' ')"/>
-						<lines>
-							<line value="c -> list($c.get(`Contacts:PersonContact#firstname`), $c.get(`Contacts:PersonContact#name`)).filter(p -> !isEmpty($p)).join(' ')"/>
-							<line
-								attribute="email"
-								emphasis="secondary"
-							/>
-						</lines>
-						<trailing
-							display="badge"
-							value="c -> $c.referers(`tl.demo.projectManagement:Ticket#assignee`).size()"
-						/>
-						<empty-text>
-							<en>No contacts</en>
-							<de>Keine Kontakte</de>
-						</empty-text>
-						<commands>
-							<generic-command image="css:bi bi-person-plus">
-								<label>
-									<en>New contact</en>
-									<de>Neuer Kontakt</de>
-								</label>
-								<create-transient type="Contacts:PersonContact">
-									<with-result>
-										<open-dialog
-											bind-input-to="model"
-											dialog-view="demo/create-contact.view.xml"
-										>
-											<bind
-												channel="selection"
-												to="contact"
-											/>
-										</open-dialog>
-									</with-result>
-								</create-transient>
-							</generic-command>
-						</commands>
-					</data-list>
-					<commands>
-						<generic-command
-							image="css:bi bi-envelope"
-							inputs="target"
-							placement="CONTEXT_MENU"
-						>
-							<label>
-								<en>Write e-mail</en>
-								<de>E-Mail schreiben</de>
-							</label>
-							<executability>
-								<null-input-disabled/>
-							</executability>
-							<open-url url="'mailto:' + $target.get(`Contacts:PersonContact#email`)"/>
-						</generic-command>
-						<generic-command
-							image="css:bi bi-copy"
-							inputs="target"
-							placement="CONTEXT_MENU"
-						>
-							<label>
-								<en>Copy e-mail</en>
-								<de>E-Mail-Adresse kopieren</de>
-							</label>
-							<executability>
-								<null-input-disabled/>
-								<disabled-if expr="if(isEmpty($target.get(`Contacts:PersonContact#email`)), #('The contact has no e-mail address.'@en, 'Der Kontakt hat keine E-Mail-Adresse.'@de), null)"/>
-							</executability>
-							<copy-to-clipboard expr="$target.get(`Contacts:PersonContact#email`)"/>
-						</generic-command>
-						<generic-command
-							image="css:bi bi-trash"
-							inputs="target"
-							placement="CONTEXT_MENU"
-						>
-							<label>
-								<en>Delete</en>
-								<de>Löschen</de>
-							</label>
-							<confirm>
-								<expr><![CDATA[#("Delete {0}?"@en, "{0} löschen?"@de).fill($target)]]></expr>
-							</confirm>
-							<delete-object/>
-						</generic-command>
-					</commands>
-				</context-menu>
-			</panel>
-		</selector>
-		<detail>
-			<panel>
-				<title>
-					<en>Contact</en>
-					<de>Kontakt</de>
-				</title>
-				<commands>
-					<generic-command
-						image="css:bi bi-trash"
-						inputs="contact"
-						placement="TOOLBAR"
-					>
-						<label>
-							<en>Delete</en>
-							<de>Löschen</de>
-						</label>
-						<executability>
-							<null-input-disabled/>
-						</executability>
-						<confirm>
-							<expr><![CDATA[#("Delete {0}?"@en, "{0} löschen?"@de).fill($contact)]]></expr>
-						</confirm>
-						<delete-object/>
-					</generic-command>
-				</commands>
-				<form
-					input="contact"
-					with-inset="true"
-				>
-					<field attribute="firstname"/>
-					<field attribute="name"/>
-					<field attribute="email"/>
-					<field attribute="phone"/>
-				</form>
-			</panel>
-		</detail>
-	</adaptive-detail>
+				</label>
+				<view-ref view="demo/data-list-demo/contacts.view.xml"/>
+			</tab>
+			<tab id="initials"
+				icon="css:bi bi-alphabet"
+			>
+				<label>
+					<en>By initial</en>
+					<de>Nach Anfangsbuchstabe</de>
+				</label>
+				<view-ref view="demo/data-list-demo/initials.view.xml"/>
+			</tab>
+		</tabs>
+	</tab-bar>
 </view>

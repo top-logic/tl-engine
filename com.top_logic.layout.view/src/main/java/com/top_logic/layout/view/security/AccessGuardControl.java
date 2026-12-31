@@ -16,10 +16,7 @@ import java.util.function.Supplier;
 
 import com.top_logic.basic.listener.Registration;
 import com.top_logic.layout.react.control.ReactControl;
-import com.top_logic.layout.react.control.TeardownScope;
 import com.top_logic.layout.react.control.common.ReactAlertControl;
-import com.top_logic.layout.react.control.layout.CollapsibleChild;
-import com.top_logic.layout.react.control.layout.ReactDeckPaneControl;
 import com.top_logic.layout.react.control.layout.ReactInsetControl;
 import com.top_logic.layout.react.control.overlay.ReactSnackbarControl.Variant;
 import com.top_logic.layout.view.ViewBuildObserver;
@@ -27,6 +24,7 @@ import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.ChannelCondition;
 import com.top_logic.layout.view.channel.ChannelNotificationScope;
 import com.top_logic.layout.view.element.ContentControls;
+import com.top_logic.layout.view.element.ReactContentSwapControl;
 import com.top_logic.layout.view.model.AnyChangeObserver;
 import com.top_logic.layout.view.model.ChannelObjectObserver;
 import com.top_logic.layout.view.security.UnitAccess.Display;
@@ -73,26 +71,20 @@ import com.top_logic.util.Resources;
  * </p>
  *
  * <p>
- * While its page is covered by another one, the guard builds nothing. What does not fit anymore is
- * given up as soon as the guard learns of it, whatever it learns it by: content the user must not see
- * is not kept. What is needed is built when the guard is displayed again.
+ * While its page is covered by another one, the guard builds nothing, see
+ * {@link ReactContentSwapControl}. What does not fit anymore is given up as soon as the guard learns
+ * of it, whatever it learns it by: content the user must not see is not kept. What is needed is built
+ * when the guard is displayed again.
  * </p>
  *
  * <p>
- * The displayed control is the {@link #showContent(ReactControl) content} of a
- * {@link ReactDeckPaneControl} without cards.
- * </p>
- *
- * <p>
- * The displayed control collapses in the area the guard is laid out in: it has the
- * {@link #setCollapseContainer(CollapsibleChild.CollapseContainer) container} of the guard exactly
- * while it is displayed. Kept content reports nothing to the area, which another control may fill
- * meanwhile, and takes over the state of the area when it is displayed again.
+ * In a pane of a split panel, the content finds the pane as the user left it when it is displayed
+ * again, also if it was built anew: a minimized panel is minimized again. Kept content reports nothing
+ * to the pane, and the pane stays as it is meanwhile. It opens for the placeholder, which could not be
+ * read in a collapsed pane.
  * </p>
  */
-public class AccessGuardControl extends ReactDeckPaneControl implements CollapsibleChild {
-
-	private final ViewContext _context;
+public class AccessGuardControl extends ReactContentSwapControl {
 
 	private final UnitAccess _access;
 
@@ -109,16 +101,14 @@ public class AccessGuardControl extends ReactDeckPaneControl implements Collapsi
 
 	private Display _display;
 
-	private ReactControl _current;
-
 	/**
-	 * The content built for {@link #_allowedObject}, displayed or kept while the visibility condition
-	 * does not hold; {@code null} for none.
+	 * Whether the {@link #hasContent() content} of this control is the one of the unit, displayed or
+	 * {@link #isWithheld() kept} while the visibility condition does not hold, and not what replaces it.
 	 */
-	private ReactControl _content;
+	private boolean _unitContent;
 
 	/**
-	 * The object the check last allowed the {@link #_content} for.
+	 * The object the check last allowed the {@link #_unitContent content of the unit} for.
 	 */
 	private Object _allowedObject;
 
@@ -127,9 +117,6 @@ public class AccessGuardControl extends ReactDeckPaneControl implements Collapsi
 	 * the content was taken away and what replaces it is not decided.
 	 */
 	private boolean _pending = true;
-
-	/** @see #setCollapseContainer(CollapsibleChild.CollapseContainer) */
-	private CollapseContainer _collapseContainer;
 
 	/**
 	 * Creates a {@link AccessGuardControl}.
@@ -153,9 +140,8 @@ public class AccessGuardControl extends ReactDeckPaneControl implements Collapsi
 	 */
 	public AccessGuardControl(ViewContext context, UnitAccess access, SecuredObject secured,
 			ChannelCondition visible, Supplier<ReactControl> content, boolean flush) {
-		super(context);
+		super(context, true);
 		_flush = flush;
-		_context = context;
 		_access = access;
 		_secured = secured;
 		_visible = visible;
@@ -167,9 +153,9 @@ public class AccessGuardControl extends ReactDeckPaneControl implements Collapsi
 			new ChannelObjectObserver(UnitHiding.channels(visible, secured), Collections.emptySet(), this::update);
 		Registration registration = UnitHiding.observe(visible, secured, this::update);
 		addCleanupAction(registration::dispose);
-		addAttachListener(() -> _observer.attach(_context.getModelScope()));
+		addAttachListener(() -> _observer.attach(context.getModelScope()));
 		addDetachListener(_observer::detach);
-		AnyChangeObserver.bind(this, _context, this::update);
+		AnyChangeObserver.bind(this, context, this::update);
 
 		update();
 		if (_display != Display.CONTENT) {
@@ -185,12 +171,12 @@ public class AccessGuardControl extends ReactDeckPaneControl implements Collapsi
 	}
 
 	/**
-	 * The control currently displayed: the content, an empty content, or the placeholder;
-	 * {@code null} between the retirement of the content and the display of what replaces it, also
-	 * while the guard is not displayed.
+	 * The control currently displayed: the content, or what stands for refused content. {@code null}
+	 * while the visibility condition does not hold, and between the retirement of the content and the
+	 * display of what replaces it, also while the guard is not displayed.
 	 */
 	public ReactControl getActive() {
-		return _current;
+		return getContent();
 	}
 
 	@Override
@@ -208,12 +194,11 @@ public class AccessGuardControl extends ReactDeckPaneControl implements Collapsi
 	 * </p>
 	 */
 	private void retireRefusedContent() {
-		if (isDisposed() || _content == null || mayLearnUpcomingObject()) {
+		if (isDisposed() || !_unitContent || mayLearnUpcomingObject()) {
 			return;
 		}
-		if (_current == _content) {
+		if (!isWithheld()) {
 			_display = Display.EMPTY;
-			_current = null;
 			_pending = true;
 			// Usually the regular listener has decided until then. It is not told if the input of the
 			// check turns out to keep its value.
@@ -223,7 +208,7 @@ public class AccessGuardControl extends ReactDeckPaneControl implements Collapsi
 				}
 			});
 		}
-		retireContent();
+		giveUpContent();
 	}
 
 	private boolean mayLearnUpcomingObject() {
@@ -233,7 +218,7 @@ public class AccessGuardControl extends ReactDeckPaneControl implements Collapsi
 				return true;
 			}
 			// Content that is not displayed was not checked for another object.
-			return _current == _content && isVisible() && check(() -> upcoming) == Display.CONTENT;
+			return !isWithheld() && isVisible() && check(() -> upcoming) == Display.CONTENT;
 		} catch (RuntimeException ex) {
 			// The object is unknown, so nothing allows the content. A failure that persists is reported
 			// by the decision that follows.
@@ -246,9 +231,9 @@ public class AccessGuardControl extends ReactDeckPaneControl implements Collapsi
 			return;
 		}
 		boolean visible = isVisible();
-		if (_content != null && (!visible || _current != _content) && !isObjectUnchanged()) {
+		if (_unitContent && (!visible || isWithheld()) && !isObjectUnchanged()) {
 			try {
-				retireContent();
+				giveUpContent();
 			} finally {
 				// Not in the teardown of the content: a failure of the content created is reported where it
 				// is created.
@@ -270,92 +255,72 @@ public class AccessGuardControl extends ReactDeckPaneControl implements Collapsi
 		}
 		_display = display;
 		if (isDisplayPending()) {
-			giveUpCovered(visible && display != Display.CONTENT);
+			// What is needed is built when the guard is displayed again.
+			_pending = true;
+			withdraw(!visible || display == Display.CONTENT);
 			return;
 		}
 		_pending = false;
 
-		ReactControl shown = build(display);
-		if (_display != display) {
-			// Building the content wrote a channel, and the decision has changed since.
-			if (display == Display.CONTENT && _content != null && _current != _content) {
-				retireContent();
-			}
+		switch (display) {
+			case CONTENT:
+				displayContent();
+				return;
+			case EMPTY:
+				withdraw(!visible);
+				return;
+			case DENIED:
+				displayInstead(placeholder());
+				return;
+			case HIDDEN:
+				displayInstead(ContentControls.toControl(List.of(), getViewContext()));
+				return;
+		}
+		throw new IllegalArgumentException("No such display: " + display);
+	}
+
+	private void displayContent() {
+		if (_unitContent) {
+			restoreContent(isHidden());
 			return;
 		}
-		ReactControl old = _current;
-		_current = shown;
-		showContent(shown);
+		ReactControl created = _contentFactory.get();
+		if (_unitContent || _display != Display.CONTENT || isDisposed()) {
+			// Creating the content wrote a channel: the decision has changed since, or the content was
+			// created there.
+			created.cleanupTree();
+			return;
+		}
+		_unitContent = true;
+		exchangeContent(created, isHidden());
+	}
 
-		TeardownScope.run(() -> {
-			if (visible && display != Display.CONTENT && _content != null) {
-				retireContent();
-			}
-			if (old != null && old != shown && old != _content) {
-				ContentControls.retire(old);
-			}
-		});
+	private void displayInstead(ReactControl replacement) {
+		_unitContent = false;
+		_allowedObject = null;
+		exchangeContent(replacement, isHidden());
 	}
 
 	/**
-	 * Takes away what does not correspond to the decision anymore, while the page of this control is
-	 * covered by another one. What replaces it is built when the guard is displayed again.
+	 * Displays nothing.
 	 *
-	 * @param refused
-	 *        Whether the content is not allowed anymore. Otherwise it is kept, since only the visibility
-	 *        condition does not hold.
+	 * @param keepContent
+	 *        Whether content of the unit is kept, since nothing refuses it.
 	 */
-	private void giveUpCovered(boolean refused) {
-		_pending = true;
-		ReactControl old = _current;
-		_current = null;
-		showContent(null);
-		TeardownScope.run(() -> {
-			if (old != null && old != _content) {
-				ContentControls.retire(old);
-			}
-			if (refused && _content != null) {
-				retireContent();
-			}
-		});
+	private void withdraw(boolean keepContent) {
+		if (keepContent && _unitContent) {
+			withholdContent(isHidden());
+		} else {
+			giveUpContent();
+		}
 	}
 
-	/**
-	 * Displays the given control, and passes the {@link #setCollapseContainer(CollapseContainer)
-	 * container} on from the one displayed so far.
-	 */
-	@Override
-	public void showContent(ReactControl content) {
-		ReactControl former = getContent();
-		if (former == content) {
-			super.showContent(content);
-			return;
+	private void giveUpContent() {
+		if (_unitContent) {
+			_unitContent = false;
+			_allowedObject = null;
 		}
-		if (_collapseContainer != null) {
-			// The given control starts in its place, even if the former one is in a window of its own or
-			// asked for a size of its own. Whether the area is collapsed is the choice of the user and
-			// stays.
-			_collapseContainer.hidden(false);
-			_collapseContainer.releaseSize();
-		}
-		super.showContent(content);
-		handContainer(former, null);
-		handContainer(content, _collapseContainer);
-	}
-
-	/**
-	 * Hands the given container on to the displayed control.
-	 */
-	@Override
-	public void setCollapseContainer(CollapseContainer container) {
-		_collapseContainer = container;
-		handContainer(getContent(), container);
-	}
-
-	private static void handContainer(ReactControl control, CollapseContainer container) {
-		if (control instanceof CollapsibleChild collapsible) {
-			collapsible.setCollapseContainer(container);
-		}
+		dropContent();
 	}
 
 	private boolean isVisible() {
@@ -391,56 +356,13 @@ public class AccessGuardControl extends ReactDeckPaneControl implements Collapsi
 		return _access.isOffered() ? _access.decide(_secured, object) : Display.HIDDEN;
 	}
 
-	private void retireContent() {
-		ReactControl content = _content;
-		_content = null;
-		_allowedObject = null;
-		if (getContent() == content) {
-			showContent(null);
-		}
-		ContentControls.retire(content);
-	}
-
-	private ReactControl build(Display display) {
-		switch (display) {
-			case CONTENT:
-				if (_content == null) {
-					ReactControl created = _contentFactory.get();
-					if (_content == null) {
-						_content = created;
-					} else {
-						// Creating the content wrote a channel, and the content was created there.
-						created.cleanupTree();
-					}
-				}
-				return _content;
-			case DENIED:
-				return placeholder();
-			case EMPTY:
-			case HIDDEN:
-				return ContentControls.toControl(List.of(), _context);
-		}
-		throw new IllegalArgumentException("No such display: " + display);
-	}
-
 	private ReactControl placeholder() {
 		Resources resources = Resources.getInstance();
-		ReactAlertControl result = new ReactAlertControl(_context);
+		ReactAlertControl result = new ReactAlertControl(getViewContext());
 		result.show(Variant.WARNING, resources.getString(I18NConstants.NO_ACCESS_TITLE),
 			resources.getString(_access.deniedReason()));
 		// Like any other content that is no panel, the message stands off the edge of its place.
-		return _flush ? new ReactInsetControl(_context, result) : result;
-	}
-
-	/**
-	 * Also disposes content kept while the visibility condition does not hold.
-	 */
-	@Override
-	protected void cleanupChildren() {
-		super.cleanupChildren();
-		if (_content != null) {
-			_content.cleanupTree();
-		}
+		return _flush ? new ReactInsetControl(getViewContext(), result) : result;
 	}
 
 }

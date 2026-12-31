@@ -29,7 +29,10 @@ const { useCallback, useRef } = React;
  *
  * Typing updates the local value immediately. Since the server rewrites the text it is given (12,5
  * comes back as 12,50), state.sendValueOnBlur holds the value back until the field is left or Enter
- * is pressed, so a mid-edit round-trip cannot re-render the input from the normalized text.
+ * is pressed, so a mid-edit round-trip cannot re-render the input from the normalized text. With
+ * state.sendWhileTyping, the text typed so far is also reported with a 'valueTyped' command after each
+ * typing pause of state.debounceMs, so that the server can store the number while the text stays as
+ * typed.
  *
  * When state.commitEdits is set, each finished edit - leaving the field or pressing Enter after a
  * change - sends a 'commit' command once. When state.submitOnEnter is set, Enter sends a 'submit'
@@ -37,9 +40,7 @@ const { useCallback, useRef } = React;
  * empty text is sent as no value. The typing behaviour is that of useTLTypingField.
  *
  * state.placeholder holds the text shown while the field is empty, stating what the field is for
- * where no label does. state.debounceMs names the span a typed value is held back before it is
- * sent, defaulting to VALUE_DEBOUNCE_MS; state.sendValueOnBlur overrides it, and this field sets
- * it, so the span matters here only where the server turns the blur behaviour off.
+ * where no label does.
  *
  * A number is emptied by deleting its text. state.clearable adds the ClearButton inside the box,
  * shown only while the input holds something (see offersClearOnRequest); it sends no value at once,

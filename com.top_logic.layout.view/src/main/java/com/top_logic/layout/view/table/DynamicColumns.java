@@ -15,6 +15,7 @@ import java.util.function.Predicate;
 
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.annotation.InApp;
+import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Mandatory;
@@ -42,8 +43,10 @@ import com.top_logic.model.TLType;
 import com.top_logic.model.annotate.ui.ValueColor;
 import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.SearchExpression;
+import com.top_logic.model.search.expr.config.operations.ScriptConversions;
 import com.top_logic.model.search.script.ScriptEnvironment;
 import com.top_logic.model.util.TLModelPartRef;
+import com.top_logic.table.ColumnAlignment;
 import com.top_logic.table.ColumnFilter;
 
 /**
@@ -59,10 +62,10 @@ import com.top_logic.table.ColumnFilter;
  * <p>
  * The columns are named after the declaration and the object each of them stands for, so that the
  * user's arrangement of a column is remembered under a name that stays with it. They share what the
- * declaration says about all of them: the type of their values and their display width (or an
- * expression computing either per column) and whether they stay read-only while the rows are
- * edited. Their filter is the one their type derives, or the one the declaration states for all of
- * them.
+ * declaration says about all of them: the type of their values, their display width and the side
+ * their content stands on (or an expression computing any of these per column) and whether they
+ * stay read-only while the rows are edited. Their filter is the one their type derives, or the one
+ * the declaration states for all of them.
  * </p>
  *
  * <p>
@@ -113,6 +116,9 @@ public class DynamicColumns implements ColumnDeclaration {
 
 		/** Configuration name for {@link #getWidth()}. */
 		String WIDTH = "width";
+
+		/** Configuration name for {@link #getAlign()}. */
+		String ALIGN = AbstractColumnDeclaration.Config.ALIGN;
 
 		/** Configuration name for {@link #getReadonly()}. */
 		String READONLY = "readonly";
@@ -199,6 +205,12 @@ public class DynamicColumns implements ColumnDeclaration {
 		 * computed per column instead. Unset, and with no expression computing it either, nothing is
 		 * known about the values and the columns show them by their display label.
 		 * </p>
+		 *
+		 * <p>
+		 * The cell of a value that is not of this type is empty, unless the columns have a
+		 * {@link #getDisplay() display} of their own. A warning in the log names the first such
+		 * column, the type and the class of the value.
+		 * </p>
 		 */
 		@Name(TYPE)
 		@Nullable
@@ -260,6 +272,29 @@ public class DynamicColumns implements ColumnDeclaration {
 		@Nullable
 		@Supplies(value = DEFAULT_COLUMN_AS, renamedBy = COLUMN_AS)
 		PolymorphicConfiguration<? extends ItemFunction> getWidth();
+
+		/**
+		 * The expression computing the side of its cells one column puts its content on.
+		 *
+		 * <p>
+		 * The expression sees the variables of the {@link #getColumnType() column type}. The result
+		 * is <code>'start'</code> or <code>'end'</code>. A constant is a text of the expression
+		 * language and stands in quotes: <code>align="'end'"</code> puts the content of every column
+		 * of this declaration at the end of its cells. An expression decides it for each column, e.g.
+		 * <code>$column['numeric'] ? 'end' : 'start'</code>. The heading and the aggregates of a
+		 * column stand on the same side as its cells.
+		 * </p>
+		 *
+		 * <p>
+		 * Where the result is nothing at all, and in a declaration without this expression, the type
+		 * of the values decides: a column of numbers ends at the end of its cells, every other column
+		 * starts at the beginning.
+		 * </p>
+		 */
+		@Name(ALIGN)
+		@Nullable
+		@Supplies(value = DEFAULT_COLUMN_AS, renamedBy = COLUMN_AS)
+		PolymorphicConfiguration<? extends ItemFunction> getAlign();
 
 		/**
 		 * Whether the columns of this declaration stay read-only while the rows of the table are
@@ -739,6 +774,9 @@ public class DynamicColumns implements ColumnDeclaration {
 	/** How every column is built, deciding its filter. */
 	private final ColumnBinding _binding;
 
+	/** Reports the values not fitting their type. */
+	private final ValueMismatches _mismatches;
+
 	/**
 	 * Creates a {@link DynamicColumns} showing one column per object of the given set.
 	 *
@@ -852,6 +890,12 @@ public class DynamicColumns implements ColumnDeclaration {
 	public DynamicColumns(String name, boolean readonly, ColumnExport export, boolean sortable,
 			Function<ColumnResolution, DynamicColumnSet> columns, List<InputRef> inputs,
 			ReactControlProvider display, ColumnBinding binding) {
+		this(name, readonly, export, sortable, columns, inputs, display, binding, ValueMismatches.undeclared());
+	}
+
+	private DynamicColumns(String name, boolean readonly, ColumnExport export, boolean sortable,
+			Function<ColumnResolution, DynamicColumnSet> columns, List<InputRef> inputs,
+			ReactControlProvider display, ColumnBinding binding, ValueMismatches mismatches) {
 		_name = name;
 		_readonly = readonly;
 		_export = export;
@@ -860,6 +904,7 @@ public class DynamicColumns implements ColumnDeclaration {
 		_inputs = inputs;
 		_display = display;
 		_binding = binding;
+		_mismatches = mismatches;
 	}
 
 	/**
@@ -870,7 +915,7 @@ public class DynamicColumns implements ColumnDeclaration {
 		this(config.getName(), config.getReadonly(), ColumnExport.of(context, config),
 			config.getSortable(), scripted(context, config), config.getInputs(),
 			context.getInstance(config.getDisplay()),
-			AbstractColumnDeclaration.binding(context, config.getFilter()));
+			AbstractColumnDeclaration.binding(context, config.getFilter()), ValueMismatches.of(config));
 	}
 
 	/**
@@ -945,7 +990,8 @@ public class DynamicColumns implements ColumnDeclaration {
 			result.add(new ColumnSetup(_name + NAME_SEPARATOR + set.name(column), set.label(column), type, value,
 				scope.context(), _binding, set.width(column), editing, set.aggregate(column),
 				set.comparator(column), !set.visible(column), _export, set.tooltip(column), set.cellClass(column),
-				set.cellRole(column), _display, _sortable, null, set.exists(column), null, set.header(column)));
+				set.cellRole(column), _display, _sortable, set.align(column), set.exists(column), null, set.header(column),
+				ChannelCondition.ALWAYS, null, _mismatches));
 		}
 		return result;
 	}
@@ -964,6 +1010,8 @@ public class DynamicColumns implements ColumnDeclaration {
 		private final ItemFunction _columnType;
 
 		private final ItemFunction _width;
+
+		private final ItemFunction _align;
 
 		private final ItemFunction _columnVisible;
 
@@ -1000,6 +1048,7 @@ public class DynamicColumns implements ColumnDeclaration {
 			_columnLabel = context.getInstance(config.getColumnLabel());
 			_columnType = context.getInstance(config.getColumnType());
 			_width = context.getInstance(config.getWidth());
+			_align = context.getInstance(config.getAlign());
 			_columnVisible = context.getInstance(config.getColumnVisible());
 			_columnExists = context.getInstance(config.getColumnExistsIf());
 			_aggregate = context.getInstance(config.getAggregate());
@@ -1114,6 +1163,28 @@ public class DynamicColumns implements ColumnDeclaration {
 						+ ", which is not a non-negative number of pixels.");
 				}
 				return number.intValue();
+			}
+
+			/**
+			 * {@inheritDoc}
+			 *
+			 * <p>
+			 * Where the alignment script reads a value the user must not read ({@link ReadDenied}),
+			 * the type of the values decides, as for a script computing none.
+			 * </p>
+			 */
+			@Override
+			public ColumnAlignment align(Object column) {
+				if (_align == null) {
+					return null;
+				}
+				Object align = ReadDenied.orElse(() -> _align.apply(_cells.values(), column), null);
+				try {
+					return ScriptConversions.toEnum(ColumnAlignment.class, align);
+				} catch (ConfigurationException ex) {
+					throw new IllegalStateException("The columns of '" + _name + "' compute the alignment '" + align
+						+ "', which is none of: " + ScriptConversions.enumNames(ColumnAlignment.class) + ".", ex);
+				}
 			}
 
 			/**

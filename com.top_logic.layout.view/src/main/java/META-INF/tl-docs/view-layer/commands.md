@@ -589,7 +589,7 @@ An entry in the context menu of a table, copying the e-mail address of the row c
 - **A browser permits copying only shortly after an action of the user** (Chrome for about five seconds), and the text takes one round trip to the server. Place `<copy-to-clipboard>` in a command the user triggers — a button, a menu entry, the activation of a row — before anything that takes long. A text the browser refuses to copy is offered to the user in a dialog with a button copying it, since the browser does not refuse the copy the user's own click starts. In Safari, which permits copying only within the click itself, the dialog is the usual case.
 - The text is computed on the server and sent to the client as a `CopyTextEvent` (`SSEUpdateQueue#copyText`); the client reports back whether it was copied, so the confirmation appears only for a text that is in the clipboard. The chain does not wait for this report.
 - A chain running without a window (headless) copies nothing and goes on.
-- Demo: *List* (`demo/data-list-demo.view.xml` in `com.top_logic.demo.react`) — *Copy e-mail* in the context menu of a contact — and *Keyboard shortcuts* (`demo/commands-demo.view.xml`) — a text of several lines copied at once, and one copied after a wait that makes the browser refuse it.
+- Demo: *List* (`demo/data-list-demo/contacts.view.xml` in `com.top_logic.demo.react`) — *Copy e-mail* in the context menu of a contact — and *Keyboard shortcuts* (`demo/commands-demo.view.xml`) — a text of several lines copied at once, and one copied after a wait that makes the browser refuse it.
 
 ## Context menus: `<context-menu>`
 

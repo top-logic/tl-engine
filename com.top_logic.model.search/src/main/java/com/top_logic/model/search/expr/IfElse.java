@@ -92,7 +92,7 @@ public class IfElse extends SearchExpression {
 
 	@Override
 	public Object internalEval(EvalContext definitions, Args args) {
-		boolean conditionResult = isTrue(getCondition().evalWith(definitions, args));
+		boolean conditionResult = evalCondition(getCondition(), definitions, args);
 		if (conditionResult) {
 			return getIfClause().evalWith(definitions, args);
 		} else {

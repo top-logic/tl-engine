@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!-- A dialog displaying a position in a window with a size. -->
+<view>
+	<channels>
+		<channel name="position"/>
+	</channels>
+	<window
+		height="320px"
+		width="480px"
+	>
+		<form input="position">
+			<field attribute="name"/>
+		</form>
+	</window>
+</view>

@@ -5,6 +5,7 @@
  */
 package com.top_logic.layout.view.form;
 
+import java.text.DecimalFormat;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -32,6 +33,7 @@ import com.top_logic.layout.form.model.FieldModel;
 import com.top_logic.layout.form.model.FieldModelListener;
 import com.top_logic.layout.form.model.SimpleSelectFieldModel;
 import com.top_logic.layout.provider.MetaLabelProvider;
+import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.audio.ReactAudioRecorderControl;
 import com.top_logic.layout.react.control.form.FieldValueArguments;
@@ -39,6 +41,7 @@ import com.top_logic.layout.react.control.form.MoveElementArguments;
 import com.top_logic.layout.react.control.form.ReactBinaryFieldControl;
 import com.top_logic.layout.react.control.form.ReactCheckboxControl;
 import com.top_logic.layout.react.control.form.ReactFormFieldControl;
+import com.top_logic.layout.react.control.form.ReactNumberInputControl;
 import com.top_logic.layout.react.control.form.ReactTextInputControl;
 import com.top_logic.layout.react.control.form.ReactValueListControl;
 import com.top_logic.layout.react.control.identity.ProjectionMode;
@@ -534,6 +537,80 @@ public class TestChannelFieldBindingVeto extends TestCase {
 		_window.dialogs.discard();
 		assertEquals(List.of("b", "c", "a"), _channel.get());
 		assertEquals(List.of("b", "c", "a"), shownValues(input));
+	}
+
+	/**
+	 * A number stored while the user types it: refused, the field shows the number of the channel, and
+	 * the end of the edit is reported once, after the answer.
+	 */
+	public void testTypedNumber() {
+		_channel = _window.channel("number", Integer.valueOf(1));
+		_field = new AbstractFieldModel(null);
+		ChannelFieldBinding.bind(_channel, _field, false, false);
+		ReactNumberInputControl input = numberInput(_window.context, _field);
+		input.setDebounce(Long.valueOf(100));
+		input.setCommitListener(_committed::add);
+
+		type(input, "12");
+		assertEquals(Integer.valueOf(1), _channel.get());
+		assertEquals("1", shownText(input));
+		finish(input);
+		assertEquals("The user has not answered yet.", List.of(), _committed);
+		_window.dialogs.cancel();
+		assertEquals("1", shownText(input));
+		assertEquals(List.of(), _committed);
+
+		type(input, "12");
+		finish(input);
+		_window.dialogs.discard();
+		assertEquals(12, ((Number) _channel.get()).intValue());
+		assertEquals("12", shownText(input));
+		assertEquals(1, _committed.size());
+	}
+
+	/**
+	 * The values of a list, one of them typed: the value is reported when its edit is finished, not when
+	 * it is stored after the answer. A change finished with itself is reported after the answer.
+	 */
+	public void testTypedValueOfList() {
+		_channel = _window.channel("numbers", List.of(Integer.valueOf(1)));
+		_field = new AbstractFieldModel(null);
+		ChannelFieldBinding binding = ChannelFieldBinding.bind(_channel, _field, false, true);
+		ReactValueListControl input = new ReactValueListControl(_window.context, _field,
+			FieldSpec.of(Integer.class, "Numbers"), (context, element, model) -> numberInput(context, model));
+		input.setElementCommitListener(_committed::add);
+		binding.setCommitListener(_committed::add, () -> !input.isTyping());
+
+		type(input.displayedChildren().iterator().next(), "12");
+		_window.dialogs.discard();
+		assertEquals(12, ((Number) ((List<?>) _channel.get()).get(0)).intValue());
+		assertEquals("The user is still typing.", List.of(), _committed);
+
+		_window.form.edit();
+		type(input.displayedChildren().iterator().next(), "123");
+		finish((ReactFormFieldControl) input.displayedChildren().iterator().next());
+		assertEquals(List.of(), _committed);
+		_window.dialogs.discard();
+		assertEquals("Reported once.", List.of(_channel.get()), _committed);
+
+		_committed.clear();
+		_window.form.edit();
+		input.executeCommand(ReactValueListControl.CMD_ADD_ELEMENT, Map.of());
+		assertEquals(List.of(), _committed);
+		_window.dialogs.discard();
+		assertEquals("Finished with the change itself.", List.of(_channel.get()), _committed);
+	}
+
+	private static ReactNumberInputControl numberInput(ReactContext context, FieldModel model) {
+		return new ReactNumberInputControl(context, model, new DecimalFormat("0"));
+	}
+
+	private static void type(ReactControl input, String text) {
+		input.executeCommand(ReactFormFieldControl.CMD_VALUE_TYPED, Map.of(FieldValueArguments.VALUE, text));
+	}
+
+	private static Object shownText(ReactControl input) {
+		return input.scriptingScalarState().get(FieldState.VALUE__PROP);
 	}
 
 	private static List<String> shownValues(ReactControl list) {

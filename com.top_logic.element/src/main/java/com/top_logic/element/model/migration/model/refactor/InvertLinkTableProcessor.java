@@ -151,7 +151,7 @@ public class InvertLinkTableProcessor extends AbstractConfiguredInstance<InvertL
 						literal(DBType.ID, reference.getDefinition())));
 			log.info("Inverted " + cnt + " links in table '" + table.getName() + "'.");
 		} catch (SQLException | MigrationException ex) {
-			log.error("Failed to invert links in table '" + table.getName() + "': " + ex.getMessage());
+			log.error("Failed to invert links in table '" + table.getName() + "': " + ex.getMessage(), ex);
 		}
 	}
 

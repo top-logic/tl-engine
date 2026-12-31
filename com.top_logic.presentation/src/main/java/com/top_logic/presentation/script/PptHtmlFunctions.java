@@ -46,8 +46,8 @@ public class PptHtmlFunctions extends TLScriptFunctions {
 	 * <ul>
 	 * <li>Headings <code>h1</code> to <code>h6</code> are bold and larger than the base size.
 	 * <code>b</code>/<code>strong</code>, <code>i</code>/<code>em</code>, <code>u</code> and
-	 * links (<code>a href</code>) keep their formatting, <code>code</code> and <code>pre</code>
-	 * are shown in a monospace font, <code>br</code> breaks the line.</li>
+	 * links (<code>a href</code>) keep their formatting, <code>code</code>, <code>kbd</code>,
+	 * <code>samp</code>, <code>tt</code> and <code>pre</code> are shown in a monospace font, <code>br</code> breaks the line.</li>
 	 * <li>The items of a list (<code>ul</code>, <code>ol</code>, nested) get bullets, the items of
 	 * an ordered list numbers (also with <code>start</code>, <code>type</code> and
 	 * <code>value</code>); nested lists and quotations (<code>blockquote</code>) are indented.</li>

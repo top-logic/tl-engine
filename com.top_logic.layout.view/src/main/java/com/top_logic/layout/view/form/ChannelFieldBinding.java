@@ -7,6 +7,7 @@ package com.top_logic.layout.view.form;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.UnaryOperator;
 
@@ -58,6 +59,9 @@ public class ChannelFieldBinding {
 	private boolean _channelValue = true;
 
 	private Consumer<Object> _commitListener;
+
+	/** @see #setCommitListener(Consumer, BooleanSupplier) */
+	private BooleanSupplier _finished = () -> true;
 
 	/** The registration on the {@link #_channel}, after {@link #start() starting}. */
 	private Registration _channelRegistration = Registration.NONE;
@@ -166,7 +170,23 @@ public class ChannelFieldBinding {
 	 *        Receives the committed channel value, or {@code null} to stop reporting commits.
 	 */
 	public void setCommitListener(Consumer<Object> listener) {
+		setCommitListener(listener, () -> true);
+	}
+
+	/**
+	 * Registers the {@link #setCommitListener(Consumer) commit listener} of a field that also changes
+	 * its value while the user is still entering it.
+	 *
+	 * @param listener
+	 *        Receives the committed channel value, or {@code null} to stop reporting commits.
+	 * @param finished
+	 *        Whether the value the user is just producing is a finished one. Asked at the change of the
+	 *        field, also if the value is written later, after a question about unsaved changes. An
+	 *        unfinished value is written, but not reported.
+	 */
+	public void setCommitListener(Consumer<Object> listener, BooleanSupplier finished) {
 		_commitListener = listener;
+		_finished = finished;
 	}
 
 	/**
@@ -230,16 +250,19 @@ public class ChannelFieldBinding {
 			return;
 		}
 		Object value = channelValue(fieldValue);
+		boolean finished = _finished.getAsBoolean();
 		try {
 			write(value);
 		} catch (ChannelVetoException ex) {
 			toField(_channel.get());
-			throw ex.followedBy(() -> reportCommit(value));
+			throw finished ? ex.followedBy(() -> reportCommit(value)) : ex;
 		} catch (RuntimeException ex) {
 			toField(_channel.get());
 			throw ex;
 		}
-		reportCommit(value);
+		if (finished) {
+			reportCommit(value);
+		}
 	}
 
 	private void write(Object value) {

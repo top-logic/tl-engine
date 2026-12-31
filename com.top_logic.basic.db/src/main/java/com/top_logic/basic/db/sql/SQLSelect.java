@@ -5,6 +5,7 @@
  */
 package com.top_logic.basic.db.sql;
 
+import java.util.Collections;
 import java.util.List;
 
 import com.top_logic.basic.sql.ConnectionPool;
@@ -25,6 +26,8 @@ public class SQLSelect extends AbstractSQLStatement implements SQLSelectionState
 	private List<SQLColumnDefinition> columns;
 
 	private SQLExpression where;
+
+	private List<SQLExpression> _groupBy = Collections.emptyList();
 
 	private List<SQLOrder> orderBy;
 
@@ -91,6 +94,26 @@ public class SQLSelect extends AbstractSQLStatement implements SQLSelectionState
 	public void setWhere(SQLExpression where) {
 		assert where != null;
 		this.where = where;
+	}
+
+	/**
+	 * The expressions whose values form the groups of the selected rows.
+	 *
+	 * <p>
+	 * If the list is not empty, the statement has one result row for each combination of values of
+	 * these expressions. An aggregation in {@link #getColumns()}, e.g. {@link SQLFun#count}, is
+	 * computed for each group. All other columns must be one of these expressions. The value
+	 * <code>null</code> forms a group of its own.
+	 * </p>
+	 */
+	public List<SQLExpression> getGroupBy() {
+		return _groupBy;
+	}
+
+	/** @see #getGroupBy() */
+	public void setGroupBy(List<SQLExpression> groupBy) {
+		assert groupBy != null;
+		_groupBy = groupBy;
 	}
 
 	/**

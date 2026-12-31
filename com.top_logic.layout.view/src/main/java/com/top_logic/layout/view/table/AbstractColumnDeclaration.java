@@ -530,6 +530,11 @@ public abstract class AbstractColumnDeclaration implements ColumnDeclaration {
 		 * </p>
 		 *
 		 * <p>
+		 * The display is also given a value that is not of the type of the column. The rest of the
+		 * column treats such a value as empty, and a warning in the log names the column.
+		 * </p>
+		 *
+		 * <p>
 		 * Example showing a device by its icon and a label of its own, computed with
 		 * {@link com.top_logic.layout.view.element.ResourceDisplayByExpression}:
 		 * </p>
@@ -642,6 +647,9 @@ public abstract class AbstractColumnDeclaration implements ColumnDeclaration {
 	/** The display annotations the declaration states, {@code null} where it states none. */
 	private final AnnotationLookup _annotations;
 
+	/** Reports the values not fitting their type, {@code null} for a column no configuration declares. */
+	private final ValueMismatches _mismatches;
+
 	/**
 	 * Creates an {@link AbstractColumnDeclaration} from configuration.
 	 *
@@ -681,6 +689,7 @@ public abstract class AbstractColumnDeclaration implements ColumnDeclaration {
 		_sortable = config.getSortable();
 		_export = ColumnExport.of(context, config);
 		_annotations = config.getAnnotations().isEmpty() ? null : config;
+		_mismatches = ValueMismatches.of(config);
 
 		if (!_sortable && (_sort != null || _comparator != null)) {
 			context.error("A column that is not '" + Config.SORTABLE + "' has neither a '" + Config.SORT
@@ -755,6 +764,7 @@ public abstract class AbstractColumnDeclaration implements ColumnDeclaration {
 		_sortable = true;
 		_export = ColumnExport.DEFAULT;
 		_annotations = null;
+		_mismatches = null;
 	}
 
 	/**
@@ -834,7 +844,7 @@ public abstract class AbstractColumnDeclaration implements ColumnDeclaration {
 			_hiddenByDefault, _export, tooltip(_tooltip, values),
 			AnnotationCssClassProvider.join(attributeClass(annotatedType), cellClass(_cellClass, values)),
 			cellRole(_cellRole, values), _display, _sortable, _align, exists(_existsIf, _existsInputs, scope),
-			cellExists, header(scope), ChannelCondition.ALWAYS, _emptyGroupLabel);
+			cellExists, header(scope), ChannelCondition.ALWAYS, _emptyGroupLabel, _mismatches);
 	}
 
 	/**

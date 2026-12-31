@@ -29,8 +29,11 @@ import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.layout.CollapsibleChild.CollapseContainer;
 import com.top_logic.layout.react.control.layout.ReactPanelControl;
 import com.top_logic.layout.react.control.layout.ReactPanelControl.ExpansionState;
+import com.top_logic.layout.react.control.layout.ReactSplitPanelControl;
+import com.top_logic.layout.react.control.layout.ReactSplitPanelControl.ChildConstraint;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
+import com.top_logic.layout.structure.OrientationAware.Orientation;
 import com.top_logic.layout.view.DefaultViewContext;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.ChannelCondition;
@@ -63,6 +66,18 @@ public class TestAccessGuardControl extends AbstractModelAccessTest {
 
 	/** The state field of a panel holding its {@link ExpansionState}. */
 	private static final String EXPANSION_STATE = "expansionState";
+
+	/** The state field of a panel telling whether it offers to be minimized. */
+	private static final String SHOW_MINIMIZE = "showMinimize";
+
+	/** The state field of a split panel holding its panes. */
+	private static final String PANES = "children";
+
+	/** The field of a pane telling whether it is collapsed. */
+	private static final String PANE_COLLAPSED = "collapsed";
+
+	/** The field of a pane holding its size. */
+	private static final String PANE_SIZE = "size";
 
 	private DefaultViewChannel _object;
 
@@ -353,9 +368,97 @@ public class TestAccessGuardControl extends AbstractModelAccessTest {
 		assertFalse("Expands in the area.", area._collapsed);
 	}
 
+	/**
+	 * In a split panel, the pane stays as the user left it while the content is kept, opens for the
+	 * placeholder, and is collapsed again with the content built when the object is allowed again.
+	 */
+	public void testInSplitPanel() throws Exception {
+		_factory = TestAccessGuardControl::panel;
+		ReactPanelControl panel = (ReactPanelControl) displayed(OBJECT, "$object");
+		ReactSplitPanelControl split = new ReactSplitPanelControl(_context, Orientation.HORIZONTAL, true);
+		split.addChild(_guard, ChildConstraint.pixels(300));
+		split.addChild(panel(_context), ChildConstraint.percent(100));
+		split.attach();
+		try {
+			assertEquals("The panel can be minimized.", Boolean.TRUE, state(panel).get(SHOW_MINIMIZE));
+			toggleMinimize(panel);
+			assertPane(split, true);
+
+			_shown.set(Boolean.FALSE);
+			assertPane(split, true);
+			_shown.set(Boolean.TRUE);
+			assertSame(panel, _guard.getActive());
+			assertTrue(isMinimized(panel));
+			assertPane(split, true);
+
+			_object.set(_otherProject);
+			assertEquals(Display.DENIED, _guard.getDisplay());
+			assertPane(split, false);
+
+			_object.set(_project);
+			ReactPanelControl later = (ReactPanelControl) _guard.getActive();
+			assertNotSame(panel, later);
+			assertTrue(isMinimized(later));
+			assertPane(split, true);
+
+			toggleMinimize(later);
+			assertPane(split, false);
+			assertEquals("The pane has its size again.", 300, ((Number) pane(split).get(PANE_SIZE)).intValue());
+
+			// The user has opened the pane: nothing is left to restore.
+			_object.set(_otherProject);
+			_object.set(_project);
+			assertFalse(isMinimized((ReactPanelControl) _guard.getActive()));
+			assertPane(split, false);
+		} finally {
+			split.cleanupTree();
+		}
+	}
+
+	/** The condition, the object and the right change while the page is covered: nothing is built then. */
+	public void testChangesWhileCovered() throws Exception {
+		Area area = new Area();
+		ReactPanelControl panel = displayedPanel(area);
+		toggleMinimize(panel);
+
+		_guard.detach();
+		_object.set(_ownProject);
+		assertSame("Allowed for the other object as well.", panel, _guard.getActive());
+		_shown.set(Boolean.FALSE);
+		_shown.set(Boolean.TRUE);
+		assertFalse(panel.isDisposed());
+		_object.set(_otherProject);
+		assertTrue("Refused content is given up at once.", panel.isDisposed());
+		assertNull(_guard.getActive());
+		_object.set(_project);
+		assertEquals("Nothing is built while covered.", 1, _built.size());
+
+		_guard.attach();
+		assertEquals(2, _built.size());
+		assertTrue("Minimized as the user left it.", isMinimized((ReactPanelControl) _guard.getActive()));
+		assertTrue(area._collapsed);
+	}
+
+	private static ReactPanelControl panel(ViewContext context) {
+		return new ReactPanelControl(context, "Panel", ContentControls.toControl(List.of(), context), null, null,
+			true, false, false);
+	}
+
+	private static void assertPane(ReactSplitPanelControl split, boolean collapsed) throws JSON.ParseException {
+		assertEquals(collapsed, Boolean.TRUE.equals(pane(split).get(PANE_COLLAPSED)));
+	}
+
+	/** The pane of the guard. */
+	private static Map<?, ?> pane(ReactSplitPanelControl split) throws JSON.ParseException {
+		return (Map<?, ?>) ((List<?>) state(split).get(PANES)).get(0);
+	}
+
+	private static Map<?, ?> state(ReactControl control) throws JSON.ParseException {
+		return (Map<?, ?>) JSON.fromString(control.stateAsJSON());
+	}
+
 	private ReactPanelControl displayedPanel(Area area) throws ConfigurationException {
-		_factory = context -> new ReactPanelControl(context, "Panel", ContentControls.toControl(List.of(), context),
-			null, null, true, false, false);
+		_factory = TestAccessGuardControl::panel;
 		ReactControl panel = displayed(OBJECT, "$object");
 		_guard.setCollapseContainer(area);
 		return (ReactPanelControl) panel;
@@ -367,7 +470,7 @@ public class TestAccessGuardControl extends AbstractModelAccessTest {
 
 	private static boolean isMinimized(ReactPanelControl panel) throws JSON.ParseException {
 		return ExpansionState.MINIMIZED.name()
-			.equals(((Map<?, ?>) JSON.fromString(panel.stateAsJSON())).get(EXPANSION_STATE));
+			.equals(state(panel).get(EXPANSION_STATE));
 	}
 
 	private void loseRight() {

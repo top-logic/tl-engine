@@ -17,8 +17,15 @@
 			with-inset="true"
 		>
 			<field attribute="name"/>
-			<field attribute="quantity"/>
-			<field attribute="unitPrice"/>
+			<field
+				attribute="quantity"
+				debounce="300ms"
+			/>
+			<field
+				attribute="unitPrice"
+				debounce="300ms"
+			/>
+			<field attribute="total"/>
 			<field attribute="status"/>
 			<commands>
 				<generic-command placement="BUTTON_BAR">

@@ -20,8 +20,11 @@ public class SQLOrder extends AbstractSQLPart {
 
 	private CollationHint collationHint;
 
-	SQLOrder(boolean descending, CollationHint collationHint, SQLExpression expr) {
+	private NullOrder nullOrder;
+
+	SQLOrder(boolean descending, NullOrder nullOrder, CollationHint collationHint, SQLExpression expr) {
 		this.descending = descending;
+		this.nullOrder = nullOrder;
 		this.collationHint = collationHint;
 		this.expr = expr;
 	}
@@ -41,6 +44,18 @@ public class SQLOrder extends AbstractSQLPart {
 	/** @see #isDescending() */
 	public void setDescending(boolean descending) {
 		this.descending = descending;
+	}
+
+	/**
+	 * The position of the rows without a value.
+	 */
+	public NullOrder getNullOrder() {
+		return nullOrder;
+	}
+
+	/** @see #getNullOrder() */
+	public void setNullOrder(NullOrder nullOrder) {
+		this.nullOrder = nullOrder;
 	}
 
 	/**

@@ -46,11 +46,13 @@ import com.top_logic.layout.view.model.AnyChangeObserver;
 import com.top_logic.layout.view.model.RowSourceObserver;
 import com.top_logic.element.meta.form.validation.AttributeInputs;
 import com.top_logic.element.meta.form.validation.FormValidationModel;
+import com.top_logic.model.TLFormObjectBase;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.annotate.AttributeValueListener;
 import com.top_logic.model.annotate.TLValueListeners;
 import com.top_logic.model.form.ConstraintValidationListener;
+import com.top_logic.model.form.OverlayLookup;
 import com.top_logic.model.listen.ModelChangeEvent;
 import com.top_logic.model.listen.ModelListener;
 import com.top_logic.model.listen.ModelScope;
@@ -151,6 +153,28 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 		@Override
 		public boolean holds(TLObject buffer) {
 			return buffer == _overlay;
+		}
+	};
+
+	/** See {@link #setOuterEdit(OuterEdit)}. */
+	private OuterEdit _outerEdit;
+
+	/** The locks of a form that does not edit on top of its {@link #_outerEdit}. */
+	private EditLocks _ownLocks;
+
+	/** Tells the {@link #_outerEdit} that the edit on top of it is over, {@code null} for none. */
+	private Runnable _onOuterEditLeft;
+
+	/** Ends the edit session when the {@link #_outerEdit} it edits on top of ends. */
+	private final EditLevel.Listener _outerEditListener = new EditLevel.Listener() {
+		@Override
+		public void onBufferChanged(TLObject buffer, Collection<TLStructuredTypePart> parts) {
+			// Only the end of the edit matters.
+		}
+
+		@Override
+		public void onEnded() {
+			onOuterEditEnded();
 		}
 	};
 
@@ -323,7 +347,8 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 		super(context, initialObject, List.of());
 		_currentObject = initialObject;
 		_noModelMessage = noModelMessage;
-		_locks = new EditLocks(lockHandlers);
+		_ownLocks = new EditLocks(lockHandlers);
+		_locks = _ownLocks;
 		_editMode = false;
 		showEditMode(false);
 		putState(DIRTY, Boolean.FALSE);
@@ -405,6 +430,91 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 	}
 
 	/**
+	 * Lets this form edit on top of the edit it is displayed in a dialog of.
+	 *
+	 * <p>
+	 * When the object of the form is a buffer of that edit as an edit session starts, the form edits
+	 * on top of the {@link OuterEdit#level() level} of the buffer, see
+	 * {@link #setParentLevel(EditLevel)}: its changes go to the buffer. The stored object is locked
+	 * for the dialog, unless the outer edit has locked it: until the edit session ends without
+	 * changes being stored, otherwise until the outer edit ends. When the outer edit ends before the
+	 * session, the session ends as well, and the user is told if input is lost.
+	 * </p>
+	 *
+	 * <p>
+	 * Any other object is edited as without an outer edit.
+	 * </p>
+	 *
+	 * @param outerEdit
+	 *        The edit the dialog was opened from, {@code null} for none.
+	 */
+	public void setOuterEdit(OuterEdit outerEdit) {
+		_outerEdit = outerEdit;
+	}
+
+	/**
+	 * Decides whether the edit session about to start is one on top of the {@link #_outerEdit}.
+	 *
+	 * @throws TopLogicException
+	 *         If the object is a buffer of an outer edit that has ended: nothing would store its changes.
+	 */
+	private void followOuterEdit() throws TopLogicException {
+		if (_outerEdit == null) {
+			return;
+		}
+		EditLevel level = _outerEdit.level();
+		_parentLevel = level == null ? null : level.levelOf(_currentObject);
+		EditLocks outerLocks = _parentLevel == null ? null : _outerEdit.locks();
+		_locks = outerLocks == null ? _ownLocks : new EditLocks(outerLocks);
+		if (_parentLevel == null && TLFormObjectBase.editedObject(_currentObject) != _currentObject) {
+			throw new TopLogicException(com.top_logic.layout.view.I18NConstants.ERROR_OUTER_EDIT_ENDED);
+		}
+	}
+
+	/**
+	 * Locks the stored object of the buffer this form edits on top of the {@link #_outerEdit}, and
+	 * observes that edit.
+	 *
+	 * @throws TopLogicException
+	 *         If someone else has locked the object.
+	 */
+	private void enterOuterEdit() throws TopLogicException {
+		EditLocks outerLocks = _outerEdit.locks();
+		if (outerLocks != null) {
+			TLObject stored = TLFormObjectBase.editedObject(_currentObject);
+			if (!stored.tTransient()) {
+				_locks.lockEdited(stored);
+			}
+			_onOuterEditLeft = outerLocks.openDialog();
+		}
+		_parentLevel.addListener(_outerEditListener);
+	}
+
+	private void leaveOuterEdit() {
+		if (_parentLevel != null) {
+			_parentLevel.removeListener(_outerEditListener);
+		}
+		if (_onOuterEditLeft != null) {
+			_onOuterEditLeft.run();
+			_onOuterEditLeft = null;
+		}
+	}
+
+	private void onOuterEditEnded() {
+		if (!_editMode) {
+			return;
+		}
+		boolean inputLost = losesInput();
+		// There is nothing left the form could go on editing on top of, so nobody can refuse this.
+		discardEditSession();
+		fireFormStateChanged();
+		reportEditLost();
+		if (inputLost) {
+			ViewMessages.info(getReactContext(), com.top_logic.layout.view.I18NConstants.INPUT_LOST_EDIT_ENDED);
+		}
+	}
+
+	/**
 	 * The level holding the {@link #getOverlay() overlay} of an edit session of a form editing on
 	 * top of the {@link #setParentLevel(EditLevel) level of its object}.
 	 *
@@ -453,6 +563,17 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 		level.addListener(_overlayHolder);
 		level.setValidation(validationModel);
 		validationModel.addEdits(level);
+	}
+
+	/**
+	 * The buffers the values of the form are computed from: those of the form itself, and for a form
+	 * editing on top of the {@link #setParentLevel(EditLevel) level of its object} those of the
+	 * levels below as well.
+	 *
+	 * @return {@code null} outside edit mode.
+	 */
+	public OverlayLookup overlays() {
+		return _level != null ? _level : _validationModel;
 	}
 
 	/**
@@ -1078,7 +1199,7 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 		updateNoModelMessage();
 		fireFormStateChanged();
 		if (wasEditing) {
-			reportObjectLost();
+			reportEditLost();
 		}
 	}
 
@@ -1217,6 +1338,7 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 			return false;
 		}
 
+		// Before anything is prepared for the edit: a question leaves the form as it is.
 		try {
 			askEditMode(true, yieldToLock ? this::enterEditModeWhenDisplayed : this::enterEditMode);
 		} catch (ChannelVetoException ex) {
@@ -1256,25 +1378,33 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 	}
 
 	/**
-	 * Locks the object of the form, and the further objects edited in it.
+	 * Locks the object of the form, and the further objects edited in it, or none of them.
 	 *
 	 * <p>
 	 * A transient object (e.g. the draft of a create dialog) is invisible to other sessions and needs
 	 * no lock, nor does an object edited on top of another level, whose edit holds the lock. There,
 	 * the further objects are locked one by one when they are displayed: a conflict does not keep the
-	 * object of the form from being edited.
+	 * object of the form from being edited. In a dialog, the stored object is locked through the
+	 * {@link #setOuterEdit(OuterEdit) outer edit}.
 	 * </p>
+	 *
+	 * @throws TopLogicException
+	 *         If someone else has locked one of the objects, or the outer edit has ended.
 	 */
-	private void acquireLocks() {
-		if (_parentLevel != null) {
-			return;
-		}
+	private void acquireLocks() throws TopLogicException {
+		followOuterEdit();
+
 		Map<Object, TLObject> locked = new LinkedHashMap<>();
-		if (!_currentObject.tTransient()) {
-			locked.put(this, _currentObject);
+		if (_parentLevel == null) {
+			if (!_currentObject.tTransient()) {
+				locked.put(this, _currentObject);
+			}
+			locked.putAll(lockedObjectFields());
 		}
-		locked.putAll(lockedObjectFields());
 		acquireLocks(locked);
+		if (_outerEdit != null && _parentLevel != null) {
+			enterOuterEdit();
+		}
 	}
 
 	/**
@@ -1713,6 +1843,7 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 			along.addAll(participant.levelBuffers());
 		}
 		TLObject result = _level.commit(_overlay, along);
+		_locks.confirm();
 		switch (afterStore) {
 			case FRESH_SESSION:
 				setupEditSession();
@@ -1980,7 +2111,10 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 		if (changed && !objectionsToEditMode(false).isEmpty()) {
 			// Nobody gives up other input for a save that fails.
 			validateOrThrow();
-			checkWriteRights();
+			if (_level == null) {
+				// Otherwise checked when the outermost edit is stored.
+				checkWriteRights();
+			}
 		}
 		askEditMode(false, this::executeSave);
 		if (changed) {
@@ -2215,7 +2349,7 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 
 		stopObservingOverlay();
 		_uncommittedStore = null;
-		_rowLevel = null;
+		endLevels();
 		if (_parentLevel != null) {
 			_level = _parentLevel.nested();
 			_overlay = (TLObjectOverlay) _level.buffer(_currentObject);
@@ -2242,6 +2376,16 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 
 		updateDirtyState();
 		fireFormStateChanged();
+	}
+
+	/** Gives up the levels of the edit session, on which dialogs may still edit. */
+	private void endLevels() {
+		EditLevel level = _level != null ? _level : _rowLevel;
+		_level = null;
+		_rowLevel = null;
+		if (level != null) {
+			level.end();
+		}
 	}
 
 	private void stopObservingOverlay() {
@@ -2480,13 +2624,13 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 		}
 		stopObservingOverlay();
 		_overlay = null;
-		_level = null;
-		_rowLevel = null;
+		endLevels();
 		_editMode = false;
 		// What the session stored in an open transaction is no unsaved input of the form anymore.
 		_uncommittedStore = null;
 
 		_locks.releaseAll();
+		leaveOuterEdit();
 
 		showEditMode(false);
 		updateDirtyState();
@@ -2576,11 +2720,12 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 	}
 
 	/**
-	 * Tells the edit-mode channel that the edit session ended since the form lost its object, which
-	 * nobody can refuse. Where unsaved changes depend on the channel, the user is asked about them,
-	 * and the channel follows once they are saved or discarded.
+	 * Tells the edit-mode channel that the edit session ended since the form lost its object, or the
+	 * {@link #setOuterEdit(OuterEdit) edit} it was a part of, which nobody can refuse. Where unsaved
+	 * changes depend on the channel, the user is asked about them, and the channel follows once they are
+	 * saved or discarded.
 	 */
-	private void reportObjectLost() {
+	private void reportEditLost() {
 		try {
 			updateEditModeChannel();
 		} catch (ChannelVetoException ex) {
@@ -2670,7 +2815,7 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 
 		fireFormStateChanged();
 		if (wasEditing) {
-			reportObjectLost();
+			reportEditLost();
 		}
 		if (inputLost) {
 			inputLost();

@@ -1019,6 +1019,101 @@ public class TestAdaptiveDetailElement extends BasicTestCase {
 	}
 
 	/**
+	 * Tests that the list and the detail offer to minimize them only in the split, although their panels
+	 * are declared as minimizable, and that a panel minimized there is open on a narrow display.
+	 */
+	public void testMinimizeOnlyBesideOther() throws Exception {
+		_selected.set("a");
+		ReactAdaptiveDetailControl control = display("adaptive-detail-minimizable.view.xml");
+		ReactPanelControl list = panel(control, "List");
+		ReactPanelControl detail = panel(control, "Detail");
+		assertTrue(offersMinimize(list));
+		assertTrue(offersMinimize(detail));
+		toggleMinimize(detail);
+		assertEquals(ReactPanelControl.ExpansionState.MINIMIZED.name(), expansion(detail));
+
+		setDisplayClass(DisplayClass.COMPACT);
+		assertSame(detail, panel(control, "Detail"));
+		assertEquals(ReactPanelControl.ExpansionState.NORMALIZED.name(), expansion(detail));
+		assertNotMinimizable(detail);
+		assertNotMinimizable(list);
+
+		_selected.set("other");
+		assertNotMinimizable(panel(control, "Other detail"));
+		_selected.set("wrapped");
+		assertNotMinimizable(panel(control, "Wrapped"));
+		_selected.set("several");
+		assertTrue("Not alone in the inset.", offersMinimize(panel(control, "One of several")));
+		_selected.set(null);
+		assertNotMinimizable(panel(control, "List"));
+		_selected.set("a");
+		assertNotMinimizable(panel(control, "Detail"));
+
+		setDisplayClass(DisplayClass.REGULAR);
+		assertTrue(offersMinimize(list));
+		detail = panel(control, "Detail");
+		assertTrue(offersMinimize(detail));
+		assertEquals("The split remembers its collapsed pane.",
+			ReactPanelControl.ExpansionState.MINIMIZED.name(), expansion(detail));
+		// Leaves no collapsed pane to the other tests.
+		toggleMinimize(detail);
+		toggleMinimize(list);
+		assertEquals(ReactPanelControl.ExpansionState.MINIMIZED.name(), expansion(list));
+		toggleMinimize(list);
+		control.cleanupTree();
+	}
+
+	/**
+	 * Tests that neither the list below a drawer nor the detail in it offers to minimize it.
+	 */
+	public void testNoMinimizeWithDrawer() throws Exception {
+		_selected.set("a");
+		ReactAdaptiveDetailControl control = display("adaptive-detail-minimizable-drawer.view.xml");
+		assertNotMinimizable(panel(control, "List"));
+		assertNotMinimizable(panel(control, "Detail"));
+
+		_selected.set("other");
+		assertNotMinimizable(panel(control, "Other detail"));
+		control.cleanupTree();
+	}
+
+	/**
+	 * Tests that the panels of a split panel in the detail can be minimized on a narrow display, up to
+	 * the last open one.
+	 */
+	public void testMinimizeInSplitOnNarrowDisplay() throws Exception {
+		_selected.set("split");
+		setDisplayClass(DisplayClass.COMPACT);
+		ReactAdaptiveDetailControl control = display("adaptive-detail-minimizable.view.xml");
+		ReactPanelControl upper = panel(control, "Upper");
+		ReactPanelControl lower = panel(control, "Lower");
+		assertTrue(offersMinimize(upper));
+		assertTrue(offersMinimize(lower));
+
+		toggleMinimize(upper);
+		assertEquals(ReactPanelControl.ExpansionState.MINIMIZED.name(), expansion(upper));
+		toggleMinimize(lower);
+		assertEquals(ReactPanelControl.ExpansionState.NORMALIZED.name(), expansion(lower));
+
+		toggleMinimize(upper);
+		control.cleanupTree();
+	}
+
+	private static void assertNotMinimizable(ReactPanelControl panel) throws Exception {
+		assertFalse(offersMinimize(panel));
+		toggleMinimize(panel);
+		assertEquals(ReactPanelControl.ExpansionState.NORMALIZED.name(), expansion(panel));
+	}
+
+	private static boolean offersMinimize(ReactPanelControl panel) throws Exception {
+		return Boolean.TRUE.equals(state(panel).get("showMinimize"));
+	}
+
+	private static void toggleMinimize(ReactPanelControl panel) {
+		panel.executeCommand(ReactPanelControl.TOGGLE_MINIMIZE_COMMAND, Map.of());
+	}
+
+	/**
 	 * Tests that a maximized panel in the list or in the detail has its normal size again when the
 	 * width changes, in both presentations of a wide display.
 	 */

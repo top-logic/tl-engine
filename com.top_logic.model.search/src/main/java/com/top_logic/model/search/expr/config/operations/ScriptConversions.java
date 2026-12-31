@@ -12,6 +12,7 @@ import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
 import java.lang.reflect.TypeVariable;
 import java.lang.reflect.WildcardType;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.Set;
@@ -25,6 +26,7 @@ import com.top_logic.basic.config.script.ScriptConversion;
 import com.top_logic.basic.config.script.ValueConverter;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.basic.ThemeImage;
+import com.top_logic.model.TLClassifier;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.util.error.TopLogicException;
 
@@ -292,30 +294,52 @@ public final class ScriptConversions {
 		return input;
 	}
 
-	private static Object asEnum(ConversionSite site, Class<?> type, Object input) {
-		if (type.isInstance(input)) {
-			return input;
-		}
-		if (input == null) {
+	/**
+	 * The constant of the given {@link Enum} type a script value stands for.
+	 *
+	 * <p>
+	 * A script names a constant by its {@link ConfigUtil#getEnumExternalName(Enum) external name}, or
+	 * by a {@link TLClassifier} of that name, whatever the classifier is labeled. A constant a Java
+	 * function hands to the script is taken as it is.
+	 * </p>
+	 *
+	 * @param enumType
+	 *        The {@link Enum} type to find the constant in.
+	 * @param value
+	 *        The script value.
+	 * @return The constant, <code>null</code> for <code>null</code>.
+	 * @throws ConfigurationException
+	 *         If the value names no constant of the type.
+	 */
+	public static <T extends Enum<?>> T toEnum(Class<T> enumType, Object value) throws ConfigurationException {
+		if (value == null) {
 			return null;
 		}
-		String externalName = input instanceof String ? (String) input : SearchExpression.asString(input);
+		if (enumType.isInstance(value)) {
+			return enumType.cast(value);
+		}
+		String externalName =
+			value instanceof TLClassifier classifier ? classifier.getName() : SearchExpression.asString(value);
+		return ConfigUtil.getEnum(enumType, externalName);
+	}
+
+	/**
+	 * The names a script can use for the constants of the given {@link Enum} type, separated by
+	 * commas, to be listed in the message about a value {@link #toEnum(Class, Object)} rejects.
+	 */
+	public static String enumNames(Class<? extends Enum<?>> enumType) {
+		return Arrays.stream(enumType.getEnumConstants()).map(ConfigUtil::getEnumExternalName)
+			.collect(Collectors.joining(", "));
+	}
+
+	private static Object asEnum(ConversionSite site, Class<?> type, Object input) {
 		@SuppressWarnings("unchecked")
 		Class<? extends Enum<?>> enumType = (Class<? extends Enum<?>>) type;
 		try {
-			return ConfigUtil.getEnum(enumType, externalName);
+			return toEnum(enumType, input);
 		} catch (ConfigurationException ex) {
-			// List valid enum values in the error message.
-			Enum<?>[] constants = enumType.getEnumConstants();
-			StringBuilder validValues = new StringBuilder();
-			for (int i = 0; i < constants.length; i++) {
-				if (i > 0) {
-					validValues.append(", ");
-				}
-				validValues.append(constants[i].name());
-			}
 			throw new TopLogicException(
-				site.wrongValue(type.getSimpleName() + " (" + validValues + ")", input), ex);
+				site.wrongValue(type.getSimpleName() + " (" + enumNames(enumType) + ")", input), ex);
 		}
 	}
 

@@ -90,6 +90,8 @@
   --tl-surface-state-hover: rgba(31, 28, 25, 0.06);
   --tl-surface-state-hover-strong: rgba(31, 28, 25, 0.16);
   --tl-surface-state-active: rgba(31, 28, 25, 0.12);
+  --tl-surface-code: rgba(31, 28, 25, 0.06);
+  --tl-surface-header-cell: rgba(31, 28, 25, 0.06);
   --tl-font-family-sans: 'Probe Sans', system-ui, sans-serif;
   --tl-radius-sm: 0;
   --tl-radius-md: 0;
@@ -183,6 +185,8 @@
   --tl-surface-state-hover: rgba(247, 242, 237, 0.06);
   --tl-surface-state-hover-strong: rgba(247, 242, 237, 0.13);
   --tl-surface-state-active: rgba(247, 242, 237, 0.12);
+  --tl-surface-code: rgba(247, 242, 237, 0.06);
+  --tl-surface-header-cell: rgba(247, 242, 237, 0.06);
 }
 
 /* Report

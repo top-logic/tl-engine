@@ -31,6 +31,7 @@ import com.top_logic.layout.react.control.layout.ItemActivation;
 import com.top_logic.layout.react.control.layout.ReactGridControl;
 import com.top_logic.layout.react.control.layout.ReactLayoutControl;
 import com.top_logic.layout.react.control.layout.ReactStackControl.StackGap;
+import com.top_logic.layout.react.control.layout.SelectItemArguments;
 import com.top_logic.layout.react.control.table.ActivateRowArguments;
 import com.top_logic.layout.react.control.table.TableViewControl;
 import com.top_logic.layout.react.control.tree.ActivateNodeArguments;
@@ -160,6 +161,41 @@ public class TestActivationVeto extends TestCase {
 	/** Opening an item of a list of objects. */
 	public void testItems() {
 		check(this::items);
+	}
+
+	/** Of equal items, the one opened is the one shown as selected, also after the answer. */
+	public void testEqualItems() throws Exception {
+		_objects.add(B);
+		ReactControl list = items().control();
+		List<?> keys = (List<?>) itemState(list, ReactLayoutControl.ITEM_KEYS);
+		Object second = keys.get(3);
+
+		list.executeCommand(ReactLayoutControl.CMD_ACTIVATE_ITEM, Map.of(ActivateItemArguments.KEY, second));
+		assertEquals(List.of(), _opened);
+		_window.dialogs.discard();
+
+		assertEquals("Opened once.", List.of("b while b"), _opened);
+		assertEquals(List.of(second, keys.get(1)), itemState(list, ReactLayoutControl.SELECTED));
+	}
+
+	/** An item selected after the answer is the one the next range starts at. */
+	public void testRangeAfterQuestion() throws Exception {
+		_selection = _window.channel("several", Set.of());
+		ReactLayoutControl list = (ReactLayoutControl) items().control();
+		list.setSelectionMode(SelectionMode.MULTI);
+		List<?> keys = (List<?>) itemState(list, ReactLayoutControl.ITEM_KEYS);
+
+		list.executeCommand(ReactLayoutControl.CMD_SELECT_ITEM, Map.of(SelectItemArguments.KEY, keys.get(1)));
+		_window.dialogs.discard();
+		assertEquals(B, _selection.get());
+
+		list.executeCommand(ReactLayoutControl.CMD_SELECT_ITEM,
+			Map.of(SelectItemArguments.KEY, keys.get(2), SelectItemArguments.RANGE, Boolean.TRUE));
+		assertEquals(Set.of(B, C), _selection.get());
+	}
+
+	private static Object itemState(ReactControl list, String key) throws Exception {
+		return ((Map<?, ?>) JSON.fromString(list.stateAsJSON())).get(key);
 	}
 
 	private void check(Supplier<Gestures> control) {

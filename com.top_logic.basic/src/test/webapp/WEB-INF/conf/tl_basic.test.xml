@@ -28,39 +28,6 @@
     </alias>
 
     <properties>
-        <section name="TestSingletonRegistry$BrokenRegistry" comment="See test case for usage">
-            <entry 
-            	name="class:java.lang.Boolean" 
-            	value="com.top_logic.basi.IsNotThere" />          
-             <entry 
-            	name="class:java.lang.String" 
-            	value="java.lang.Object" />
-             <entry 
-                name="class:java.lang.Integer" 
-                value="test.com.top_logic.basic.TestSingletonRegistry$BrokenSingleton" />
-             <entry 
-                name="class:java.lang.Double" 
-                value="test.com.top_logic.basic.TestSingletonRegistry$BrokenSingleton2" />
-        </section>
-            	
-        <section name="TestSingletonRegistry$TestRegistry" comment="See test case for usage">
-            <entry 
-            	name="class:test.com.top_logic.basic.TestSingletonRegistry" 
-            	value="valueForTestSingletonRegistry" />
-            <entry 
-            	name="class:test.com.top_logic.basic.TestSingletonRegistry$TestRegistry" 
-            	value="valueForTheTestRegistry" />
-            <entry 
-            	name="class:junit.framework.Assert" 
-            	value="valueForAssert" />
-            <entry 
-            	name="plain:touched" 
-            	value="touchedValue" />
-            <entry 
-            	name="plain:untouched" 
-            	value="untouchedValue" />
-        </section>
-
         <section name="JDBCPersistencyManager" comment="MySQL DataSource for the ewe">
             <entry name="connectionPool" value="default" />
         </section>

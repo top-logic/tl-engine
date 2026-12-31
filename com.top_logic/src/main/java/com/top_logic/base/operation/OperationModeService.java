@@ -14,7 +14,7 @@ import com.top_logic.basic.module.ConfiguredManagedClass;
 import com.top_logic.basic.module.ServiceCategory;
 import com.top_logic.basic.module.TypedRuntimeModule;
 import com.top_logic.basic.module.category.RuntimeCategory;
-import com.top_logic.mig.html.ContainerDetector;
+import com.top_logic.basic.module.services.ServletContextService;
 
 /**
  * Single source of truth for the application's operational environment.
@@ -139,12 +139,8 @@ public class OperationModeService extends ConfiguredManagedClass<OperationModeSe
 	}
 
 	private static boolean isUnderTest() {
-		if (!ContainerDetector.Module.INSTANCE.isActive()) {
-			// The container detector needs a servlet context and is absent in minimal setups.
-			return false;
-		}
-		ContainerDetector detector = ContainerDetector.getInstance();
-		return detector != null && detector.isTesting();
+		// There is no servlet context in minimal setups.
+		return ServletContextService.Module.INSTANCE.isActive() && ServletContextService.getInstance().isTesting();
 	}
 
 	/**

@@ -7,6 +7,7 @@ package com.top_logic.model.search.expr;
 
 import java.util.Collection;
 import java.util.Map;
+import java.util.OptionalLong;
 
 import com.top_logic.basic.util.WithEmptiness;
 import com.top_logic.model.search.expr.query.Args;
@@ -38,6 +39,10 @@ public class IsEmpty extends UnaryOperation implements BooleanExpression {
 
 	@Override
 	public Object internalEval(EvalContext definitions, Args args) {
+		OptionalLong count = ResultCount.of(getArgument(), definitions);
+		if (count.isPresent()) {
+			return count.getAsLong() == 0;
+		}
 		Object value = getArgument().evalWith(definitions, args);
 		return compute(value);
 	}

@@ -267,7 +267,8 @@ public abstract class ReactLayoutControl extends ReactControl implements ItemSel
 	 * </p>
 	 *
 	 * @param items
-	 *        The items to display in display order, each object at most once.
+	 *        The items to display in display order. Equal objects may be displayed by several items,
+	 *        which are selected together.
 	 */
 	public void setItems(List<Item> items) {
 		if (!_selectable) {
@@ -293,7 +294,8 @@ public abstract class ReactLayoutControl extends ReactControl implements ItemSel
 	 * </p>
 	 *
 	 * @param items
-	 *        The items to display in display order, each object at most once.
+	 *        The items to display in display order. Equal objects may be displayed by several items,
+	 *        which are selected together.
 	 */
 	public void showItems(List<Item> items) {
 		ItemSelection selection = selection();
@@ -306,13 +308,8 @@ public abstract class ReactLayoutControl extends ReactControl implements ItemSel
 		}
 		selection.setItems(values);
 
-		List<String> keys = new ArrayList<>(values.size());
-		for (Object value : values) {
-			keys.add(selection.keyOf(value));
-		}
-
 		replaceChildren(contents);
-		putState(ITEM_KEYS, keys);
+		putState(ITEM_KEYS, selection.itemKeys());
 		if (_selectable) {
 			putState(SELECTED, selection.selectedKeys());
 		}
@@ -575,7 +572,7 @@ public abstract class ReactLayoutControl extends ReactControl implements ItemSel
 			return;
 		}
 		if (_selectable) {
-			_selection.select(item, false, false);
+			_selection.select(args.getKey(), false, false);
 		}
 		_activation.activate(item);
 	}

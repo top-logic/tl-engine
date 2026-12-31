@@ -6,6 +6,7 @@
 package test.com.top_logic.layout.view.list;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -22,6 +23,7 @@ import com.top_logic.layout.react.control.layout.ActivateItemArguments;
 import com.top_logic.layout.react.control.layout.ReactLayoutControl;
 import com.top_logic.layout.react.control.layout.SelectItemArguments;
 import com.top_logic.layout.react.control.datagrid.SelectCardArguments;
+import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.command.GenericViewCommand;
 import com.top_logic.layout.view.list.DataGridElement;
 import com.top_logic.layout.view.list.ObjectListElement;
@@ -64,6 +66,28 @@ public class TestItemsSelectable extends AbstractSelectableTest {
 		<view>
 			<data-grid column='"x"' columns='["x"]' element-as="item" inputs="locked" items='["a", "b", "c"]' %s>
 				<selectable>$item != $locked</selectable>
+				<card><text input="element"/></card>
+			</data-grid>
+		</view>
+		""";
+
+	/** The channel of the elements that change. */
+	private static final String VALUES = "values";
+
+	/** A list of the elements on the channel {@link #VALUES}. */
+	private static final String VALUE_LIST = """
+		<view>
+			<object-list element-as="item" inputs="values" items="$values" %s>
+				<item><text input="element"/></item>
+				%s
+			</object-list>
+		</view>
+		""";
+
+	/** The same elements as the cards of a single column. */
+	private static final String VALUE_GRID = """
+		<view>
+			<data-grid column='"x"' columns='["x"]' inputs="values" items="$values" %s>
 				<card><text input="element"/></card>
 			</data-grid>
 		</view>
@@ -296,6 +320,88 @@ public class TestItemsSelectable extends AbstractSelectableTest {
 		renameStep(_first, "closed");
 		assertEquals(List.of(1), grid.selected());
 		assertEquals(Set.<TLObject> of(_second), ((ReactDataGridControl) grid.control()).getSelection());
+	}
+
+	/** Equal elements are an item each, which keeps its key and content; they are selected together. */
+	public void testEqualElements() throws Exception {
+		DefaultViewChannel values = register(VALUES);
+		List<Factory> displays = List.of(
+			() -> list(VALUE_LIST.formatted(BOUND, "")),
+			() -> grid(VALUE_GRID.formatted(BOUND)));
+		for (Factory display : displays) {
+			values.set(List.of(A, B, A));
+			_selected.set(null);
+			Items items = display.create();
+			List<Object> keys = items.keys();
+			assertEquals(3, new HashSet<>(keys).size());
+			List<Object> contents = items.contents();
+			assertEquals(3, new HashSet<>(contents).size());
+
+			items.select(2);
+			assertEquals(A, _selected.get());
+			assertEquals(List.of(0, 2), items.selected());
+
+			values.set(List.of(A, C, B, A));
+			assertEquals(keys, List.of(items.keys().get(0), items.keys().get(2), items.keys().get(3)));
+			assertEquals(contents, List.of(items.contents().get(0), items.contents().get(2), items.contents().get(3)));
+			assertEquals(List.of(0, 3), items.selected());
+
+			values.set(List.of(B, A));
+			assertEquals(List.of(1), items.selected());
+			values.set(List.of(B));
+			assertNull(_selected.get());
+			dispose(items.control());
+		}
+	}
+
+	/** A toggle takes equal elements out together, and a range starts and ends at the element clicked. */
+	public void testSeveralEqualElements() throws Exception {
+		DefaultViewChannel values = register(VALUES);
+		List<Factory> displays = List.of(
+			() -> list(VALUE_LIST.formatted(BOUND + " " + MULTI, "")),
+			() -> grid(VALUE_GRID.formatted(BOUND + " " + MULTI)));
+		for (Factory display : displays) {
+			values.set(List.of(A, B, A, C));
+			_selected.set(null);
+			Items items = display.create();
+			items.select(0);
+			assertEquals(List.of(0, 2), items.selected());
+			items.select(1, true, false);
+			assertEquals(List.of(0, 1, 2), items.selected());
+			items.select(2, true, false);
+			assertEquals(List.of(1), items.selected());
+
+			items.select(2);
+			items.select(3, false, true);
+			assertEquals("Not from the first of the equal elements.", Set.of(A, C), _selected.get());
+			dispose(items.control());
+		}
+	}
+
+	/** A stored object is one item, however often it is given. */
+	public void testStoredElementGivenTwice() throws Exception {
+		DefaultViewChannel values = register(VALUES);
+		values.set(List.of(_first, _second, _first));
+		assertEquals(2, list(VALUE_LIST.formatted(BOUND, "")).keys().size());
+		assertEquals(2, list(VALUE_LIST.formatted("", ON_ACTIVATE)).keys().size());
+		assertEquals(2, grid(VALUE_GRID.formatted("")).keys().size());
+	}
+
+	/** Each of equal elements is opened by itself, in a selectable list and in one that is not. */
+	public void testActivateEqualElement() throws Exception {
+		register(VALUES).set(List.of(A, B, A));
+		for (String attributes : List.of("", BOUND)) {
+			ArgumentsProbe.reset();
+			Items list = list(VALUE_LIST.formatted(attributes, ON_ACTIVATE));
+			assertEquals(3, list.actions().size());
+			list.activate(2);
+			assertEquals(1, ArgumentsProbe.SEEN.size());
+			assertEquals(A, ArgumentsProbe.SEEN.get(0).value());
+			if (!attributes.isEmpty()) {
+				assertEquals(List.of(0, 2), list.selected());
+			}
+			dispose(list.control());
+		}
 	}
 
 	/** Creates the display of the names. */

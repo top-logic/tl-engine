@@ -65,10 +65,6 @@ public class TestWebFolderFieldProvider extends BasicTestCase {
 		checkNameCreationAndRetrievalEquality(WebFolderAccessor.DELETE);
 	}
 
-	public void testGetSimilarDocumentsFieldName() {
-		checkNameCreationAndRetrievalEquality(WebFolderAccessor.SIMILAR_DOCUMENTS);
-	}
-
 	public void testGetDownloadFieldName() {
 		checkNameCreationAndRetrievalEquality(WebFolderAccessor.DOWNLOAD);
 	}

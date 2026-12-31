@@ -252,8 +252,9 @@
 /* Reihen um ein füllendes Diagramm geben dessen Mindesthöhe weiter: auf einer Seite, die höher ist als ihre Region,
    schrumpft ein Stack mit Diagramm höchstens auf Mindesthöhe und übrigen Inhalt, statt auf 0, und das Diagramm liegt
    nicht über dem, was folgt. Füllt darin noch etwas anderes (eine Tabelle, ein Panel), das in sich scrollt, bleibt es
-   beim Schrumpfen von tl-fill: dessen Inhalt gäbe dem Stack sonst seine ganze Höhe. */
-:is(.tl-stack, .tl-inset, .tl-item):has(.tl-chart.tl-fill):not(:has(.tl-fill:not(.tl-chart, .tl-stack, .tl-inset))) {
+   beim Schrumpfen von tl-fill: dessen Inhalt gäbe dem Stack sonst seine ganze Höhe. Deck und Kontextmenü-Region
+   reichen das Füllen ihres Kindes nur durch und zählen nicht als solcher Inhalt. */
+:is(.tl-stack, .tl-inset, .tl-item):has(.tl-chart.tl-fill):not(:has(.tl-fill:not(.tl-chart, .tl-stack, .tl-inset, .tl-deck, .tl-menu-region))) {
   min-height: auto;
 }
 

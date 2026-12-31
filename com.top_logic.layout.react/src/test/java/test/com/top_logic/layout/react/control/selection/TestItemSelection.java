@@ -203,7 +203,7 @@ public class TestItemSelection extends TestCase {
 		_selection.setItems(List.of("c", "d"));
 		assertSelection("a", "c");
 		assertEquals(List.of(key("c")), _selection.selectedKeys());
-		assertEquals(List.of("c"), _selection.displayedSelection());
+		assertEquals(List.of(key("c")), _selection.displayedSelectedKeys());
 
 		_selection.setItems(List.of("a", "b", "c"));
 		assertEquals(List.of(key("a"), key("c")), _selection.selectedKeys());
@@ -218,12 +218,56 @@ public class TestItemSelection extends TestCase {
 
 	public void testDisplayedSelectionInDisplayOrder() {
 		_selection.setSelection(List.of("d", "a"));
-		assertEquals(List.of("a", "d"), _selection.displayedSelection());
+		assertEquals(List.of(key("a"), key("d")), _selection.displayedSelectedKeys());
 	}
 
 	public void testItemsBetween() {
-		assertEquals(List.of("b", "c", "d"), _selection.itemsBetween("d", "b"));
-		assertEquals(List.of("c"), _selection.itemsBetween("c", "c"));
+		assertEquals(List.of("b", "c", "d"), _selection.itemsBetween(key("d"), key("b")));
+		assertEquals(List.of("c"), _selection.itemsBetween(key("c"), key("c")));
+	}
+
+	/** Equal objects are items of their own, which are selected, taken out and locked together. */
+	public void testEqualItems() {
+		_selection.setMode(SelectionMode.MULTI);
+		_selection.setItems(List.of("a", "b", "a", "c", "a"));
+		List<String> keys = _selection.itemKeys();
+		assertEquals(5, Set.copyOf(keys).size());
+		assertEquals("The first one.", keys.get(0), key("a"));
+		assertEquals(List.of(keys.get(0), keys.get(2), keys.get(4)), _selection.keysOf("a"));
+
+		assertTrue(_selection.select(keys.get(2), false, false));
+		assertSelection("a");
+		assertEquals("The clicked one first.", List.of(keys.get(2), keys.get(0), keys.get(4)),
+			_published.get(_published.size() - 1));
+		assertEquals(List.of(keys.get(0), keys.get(2), keys.get(4)), _selection.displayedSelectedKeys());
+
+		assertTrue(_selection.select(keys.get(3), false, true));
+		assertEquals("From the clicked one.", Set.of("a", "c"), _selection.getSelection());
+		assertTrue(_selection.select(keys.get(4), true, false));
+		assertSelection("c");
+
+		_selection.setSelectable(item -> !item.equals("a"));
+		assertEquals(List.of(keys.get(0), keys.get(2), keys.get(4)), _selection.lockedKeys());
+
+		_selection.setItems(List.of("a", "a"));
+		assertEquals(List.of(keys.get(0), keys.get(2)), _selection.itemKeys());
+	}
+
+	/** A refused selection leaves the clicked one of equal items as it was. */
+	public void testRefusedSelectionOfEqualItem() {
+		_selection.setItems(List.of("a", "b", "a"));
+		List<String> keys = _selection.itemKeys();
+		assertTrue(_selection.select(keys.get(2), false, false));
+		_selection.setListener(selection -> {
+			throw new IllegalStateException("Refused.");
+		});
+		try {
+			_selection.select(keys.get(1), false, false);
+			fail("The refusal must propagate.");
+		} catch (IllegalStateException ex) {
+			// Expected.
+		}
+		assertEquals(List.of(keys.get(2), keys.get(0)), _selection.selectedKeys());
 	}
 
 	private String key(Object item) {

@@ -7,16 +7,20 @@ package com.top_logic.model.search.expr.reductions;
 
 import java.lang.reflect.Array;
 import java.util.List;
+import java.util.Optional;
 
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.InstantiationContext;
+import com.top_logic.knowledge.service.db2.NumberSummary;
 import com.top_logic.model.TLType;
 import com.top_logic.model.search.expr.EvalContext;
 import com.top_logic.model.search.expr.GenericMethod;
+import com.top_logic.model.search.expr.ResultNumbers;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.config.operations.AbstractSimpleMethodBuilder;
 import com.top_logic.model.search.expr.config.operations.MethodBuilder;
+import com.top_logic.model.search.expr.query.Args;
 
 /**
  * Returns the minimum value from the argument list.
@@ -38,6 +42,15 @@ public class Min extends GenericMethod {
 	@Override
 	public TLType getType(List<TLType> argumentTypes) {
 		return argumentTypes.get(0);
+	}
+
+	@Override
+	public Object internalEval(EvalContext definitions, Args args) {
+		Optional<NumberSummary> numbers = ResultNumbers.rangeOf(getArguments(), definitions);
+		if (numbers.isPresent()) {
+			return numbers.get().count() == 0 ? null : Double.valueOf(numbers.get().min());
+		}
+		return super.internalEval(definitions, args);
 	}
 
 	@Override

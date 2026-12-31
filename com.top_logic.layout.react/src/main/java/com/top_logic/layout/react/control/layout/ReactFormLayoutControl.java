@@ -34,8 +34,14 @@ import com.top_logic.layout.react.control.ReactControl;
  * {@link #setNoModelMessage(String)}</li>
  * <li>{@code children} - child controls (TLFormGroup or TLFormField)</li>
  * </ul>
+ *
+ * <p>
+ * As a {@link CollapsibleChild}, the layout stands for its only child, e.g. a panel around the
+ * fields. A layout with several children never collapses, since its place could not shrink around
+ * the others.
+ * </p>
  */
-public class ReactFormLayoutControl extends ReactCompositeControl {
+public class ReactFormLayoutControl extends ReactCompositeControl implements CollapsibleChild {
 
 	private static final String REACT_MODULE = "TLFormLayout";
 
@@ -63,6 +69,14 @@ public class ReactFormLayoutControl extends ReactCompositeControl {
 	 */
 	public static final String NO_MODEL_MESSAGE = "noModelMessage";
 
+	private final CollapseForwarder _collapse = new CollapseForwarder();
+
+	/** The content that stands for this layout, see {@link #singleContent()}. */
+	private ReactControl _single;
+
+	/** Whether {@link #setNoModelMessage(String) a message} is shown instead of the children. */
+	private boolean _messageShown;
+
 	/**
 	 * Creates a form layout with full configuration.
 	 *
@@ -81,6 +95,7 @@ public class ReactFormLayoutControl extends ReactCompositeControl {
 		putState(MAX_COLUMNS, Integer.valueOf(maxColumns));
 		putState(LABEL_POSITION, labelPosition.getExternalName());
 		putState(READ_ONLY, readOnly);
+		_single = singleContent();
 	}
 
 	/**
@@ -95,6 +110,7 @@ public class ReactFormLayoutControl extends ReactCompositeControl {
 	 */
 	protected ReactFormLayoutControl(ReactContext context, Object model, List<? extends ReactControl> children) {
 		super(context, model, REACT_MODULE, children);
+		_single = singleContent();
 	}
 
 	/**
@@ -146,6 +162,62 @@ public class ReactFormLayoutControl extends ReactCompositeControl {
 	 */
 	public void setNoModelMessage(String message) {
 		putState(NO_MODEL_MESSAGE, message);
+		_messageShown = message != null;
+		updateSingleContent();
+	}
+
+	@Override
+	public void addChild(ReactControl child) {
+		super.addChild(child);
+		updateSingleContent();
+	}
+
+	@Override
+	protected void replaceChildren(List<? extends ReactControl> newChildren) {
+		super.replaceChildren(newChildren);
+		updateSingleContent();
+	}
+
+	/**
+	 * Hands the given container on to the child, if it is the only one.
+	 */
+	@Override
+	public void setCollapseContainer(CollapseContainer container) {
+		_collapse.setCollapseContainer(container, _single);
+		if (_single == null) {
+			_collapse.open();
+		}
+	}
+
+	/**
+	 * Hands the information on to the child, if it is the only one.
+	 */
+	@Override
+	public void setShownAlone(boolean shownAlone) {
+		_collapse.setShownAlone(shownAlone, _single);
+	}
+
+	/**
+	 * The child that is all this layout shows, {@code null} if it has none or several, or shows its
+	 * {@link #setNoModelMessage(String) message} instead.
+	 */
+	private ReactControl singleContent() {
+		return _messageShown || getChildren().size() != 1 ? null : getChildren().get(0);
+	}
+
+	private void updateSingleContent() {
+		ReactControl before = _single;
+		ReactControl now = singleContent();
+		if (now == before) {
+			return;
+		}
+		_single = now;
+		_collapse.release(before);
+		if (before instanceof CollapsibleChild child) {
+			// It may stand beside others from now on.
+			child.setShownAlone(false);
+		}
+		_collapse.handOver(now);
 	}
 
 	/**

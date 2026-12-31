@@ -209,6 +209,11 @@ describe('the rows', () => {
     expect(mains().map((b) => b.getAttribute('aria-current'))).toEqual([null, 'true', null]);
   });
 
+  it('mark the rows selected with the selected one as current', async () => {
+    await mountList({ selectedId: 'r3', alsoSelectedIds: ['r1'] });
+    expect(mains().map((b) => b.getAttribute('aria-current'))).toEqual(['true', null, 'true']);
+  });
+
   it('say the configured empty text when there are none', async () => {
     await mountList({ rows: [] });
     expect(list().querySelector('.tl-list__message')!.textContent).toBe('Nobody yet');

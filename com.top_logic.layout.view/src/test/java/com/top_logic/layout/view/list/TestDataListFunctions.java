@@ -45,7 +45,7 @@ public class TestDataListFunctions extends AbstractConfiguredFunctionTest {
 	 */
 	public static class Constant implements Config.RowValue {
 		@Override
-		public Object getValue(TLObject row, Object... inputs) {
+		public Object getValue(Object row, Object... inputs) {
 			return "constant";
 		}
 	}

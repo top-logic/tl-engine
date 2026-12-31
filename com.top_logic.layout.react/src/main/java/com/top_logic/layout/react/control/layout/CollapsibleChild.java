@@ -38,6 +38,25 @@ public interface CollapsibleChild {
 	void setCollapseContainer(CollapseContainer container);
 
 	/**
+	 * Sets whether this child is shown alone in its place: nothing beside it would take the room it
+	 * gives up by collapsing.
+	 *
+	 * <p>
+	 * A control that always shows a single one of its contents, e.g. a stack of pages, reports this to
+	 * each of them. A {@link ReactPanelControl} does not offer to minimize it then. By default, it
+	 * makes no difference: a child that stays usable while collapsed, or that lays out several
+	 * contents of its own, may collapse there as well.
+	 * </p>
+	 *
+	 * @param shownAlone
+	 *        {@code true} if nothing is shown beside this child; {@code false} if other content is, or
+	 *        if nothing is known about it, as it is without a call.
+	 */
+	default void setShownAlone(boolean shownAlone) {
+		// Collapses independently of what is shown beside it.
+	}
+
+	/**
 	 * The container of a {@link CollapsibleChild}, as seen by this child.
 	 */
 	interface CollapseContainer {

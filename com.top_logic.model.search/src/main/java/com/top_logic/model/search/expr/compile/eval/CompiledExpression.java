@@ -5,6 +5,9 @@
  */
 package com.top_logic.model.search.expr.compile.eval;
 
+import java.util.Collection;
+import java.util.Set;
+
 import com.top_logic.dob.MOAttribute;
 import com.top_logic.dob.MetaObject;
 import com.top_logic.dob.attr.MOPrimitive;
@@ -12,6 +15,7 @@ import com.top_logic.dob.meta.MOStructure;
 import com.top_logic.element.meta.AttributeOperations;
 import com.top_logic.element.meta.StorageImplementation;
 import com.top_logic.element.meta.kbbased.storage.ColumnStorage;
+import com.top_logic.model.TLClass;
 import com.top_logic.model.TLReference;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.search.expr.Access;
@@ -57,7 +61,7 @@ public abstract class CompiledExpression extends CompiledValue {
 			if (!otherCompiled.notifyExpectedCompiledType(_type)) {
 				return new InterpretedExpression(orig);
 			}
-			return new CompiledEquals(this, otherCompiled);
+			return CompiledEquals.create(orig, this, otherCompiled);
 		} else if (other instanceof NullLiteral) {
 			return new CompiledIsNull(this);
 		}
@@ -86,6 +90,11 @@ public abstract class CompiledExpression extends CompiledValue {
 
 	/**
 	 * Compiles the access to an attribute stored in a column of the table of this value.
+	 *
+	 * <p>
+	 * The access is only compiled, if the database reads the same value as a script from each object of
+	 * the {@link #concreteTypes() concrete types} of this value.
+	 * </p>
 	 *
 	 * <p>
 	 * An access with a read check ({@link ReadChecks#applies(Access)}) is compiled without the
@@ -123,6 +132,10 @@ public abstract class CompiledExpression extends CompiledValue {
 	 */
 	@Override
 	public Value processAccess(Access orig, TLStructuredTypePart part, ReadChecks readChecks) {
+		if (!part.tValid()) {
+			// The attribute was deleted since the expression was created. Only an evaluation of the access fails.
+			return new InterpretedExpression(orig);
+		}
 		boolean secured = readChecks.applies(orig);
 		if (secured && part instanceof TLReference) {
 			readChecks.notifyPrevented();
@@ -134,14 +147,15 @@ public abstract class CompiledExpression extends CompiledValue {
 			StorageImplementation storageImplementation = AttributeOperations.getStorageImplementation(part);
 			if (storageImplementation instanceof ColumnStorage columnStorage) {
 				MOAttribute attr = tableType.getAttributeOrNull(columnStorage.getStorageAttribute(tableType));
-				if (attr != null) {
+				ColumnValues values = attr == null ? ColumnValues.DIFFERENT : ColumnValues.of(concreteTypes(), part, attr);
+				if (values != ColumnValues.DIFFERENT) {
 					switch (part.getModelKind()) {
 						case PROPERTY:
 						case REFERENCE:
 							if (secured) {
 								readChecks.notifyCompiledSecuredAccess();
 							}
-							return new CompiledAttributeAccess(part, attr, this);
+							return new CompiledAttributeAccess(part, attr, values, this);
 						default:
 							break;
 					}
@@ -202,6 +216,13 @@ public abstract class CompiledExpression extends CompiledValue {
 	@Override
 	public MetaObject compiledType() {
 		return _type;
+	}
+
+	/**
+	 * The concrete types of the objects this value represents, empty, if they are not known.
+	 */
+	Collection<TLClass> concreteTypes() {
+		return Set.of();
 	}
 
 }

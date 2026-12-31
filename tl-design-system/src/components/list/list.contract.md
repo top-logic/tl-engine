@@ -25,6 +25,7 @@ passen will, liest die Tokens.
 | `rows[].locked` | boolean, optional | Der Eintrag lässt sich nicht auswählen (`selectable` am `<data-list>`): `data-tl-state~="locked"`; fehlt an jedem anderen Eintrag. |
 | `rows[].cssClass` | string, optional | Klassen der Anwendung am Eintrag; sie gehören nicht zum Paket. |
 | `selectedId` | string | Der gewählte Eintrag. |
+| `alsoSelectedIds` | Liste, optional | Die Kennungen weiterer Einträge mit demselben Wert; sie sind mit dem gewählten zusammen gewählt. |
 | `title` | string | Titel im Kopf; leer steht keiner. |
 | `emptyText` | string | Text der leeren Liste. |
 | `search` | boolean | Die Suche steht; sie filtert auf dem Client über den Text aller Zeilen. |
@@ -102,7 +103,7 @@ ist sie so hoch wie ihre Einträge.
 
 | Attribut | Wann |
 |---|---|
-| `aria-current="true"` | am `tl-list__main` des gewählten Eintrags |
+| `aria-current="true"` | am `tl-list__main` des gewählten Eintrags und der mit ihm gewählten (`alsoSelectedIds`) |
 | `data-tl-state~="locked"` | am `tl-list__item`, das sich nicht auswählen lässt: kein Zeigen, der gewöhnliche Zeiger (`cursor: default`); sein Auslöser, der Inhalt seiner Vorlage und ein umgebendes Kontextmenü bleiben bedienbar |
 | `data-tl-state~="menu-target"` | am `tl-list__item`, an dem ein umgebendes Kontextmenü offen ist (`menu.contract.md`) |
 | `data-tl-state~="drop-possible"`, `~="drop-onto"`, `~="drop-refused"` | Ziel für Dateien von außerhalb des Browsers (`drag.contract.md`): die Wurzel für die Liste als Ganzes, `drop-onto` und `drop-refused` auch am `tl-list__item`. Seine Flächen stehen in `:where`, `drop-onto` übermalt sie |

@@ -1,7 +1,7 @@
 ---
-description: Der Reiter Geheimnisse - auf welche Passwörter und Schlüssel die Konfiguration verweist und ob sie verfügbar sind, und ein Geheimnis setzen oder entfernen.
+description: Der Reiter Geheimnisse - auf welche Passwörter und Schlüssel die Konfiguration verweist und ob sie verfügbar sind, und ein Geheimnis setzen, erzeugen oder entfernen.
 order: 30
-translated-from: 59ce63b7faf34d36f65df6d0099ae0a5c11e06c858728b0b14ee82a4ccac8bf8
+translated-from: d48e6d451f647ccf420b570e024114310a30e98c33b100470e268f8bfec726fb
 ---
 
 # Geheimnisse
@@ -26,6 +26,14 @@ Fehlende Geheimnisse sind als Warnung markiert, unlesbare als Fehler. Ein Dienst
 ## Ein Geheimnis setzen und entfernen
 
 *Geheimnis setzen* öffnet einen Dialog für den ausgewählten Verweis: Geben Sie das *Geheimnis* ein (es wird maskiert) und drücken Sie *Speichern*. Das Geheimnis wird unter dem Namen, auf den die Konfiguration verweist, in die beschreibbare Geheimnisablage der Installation geschrieben und ersetzt ein dort zuvor abgelegtes. Ein Dienst, der das Geheimnis schon gelesen hat, etwa beim Start, braucht womöglich einen [Neustart](doc:admin/system/services), um das neue zu verwenden.
+
+Legt die Anwendung das Geheimnis selbst fest, z. B. den API-Schlüssel, den ein aufrufendes System vorzeigen muss, lassen Sie sich im Dialog eines erzeugen:
+
+1. *Erzeugen* füllt das Feld mit einem langen Zufallswert. Ein schon eingegebener Wert wird ersetzt.
+2. *Kopieren* legt den Inhalt des Felds in die Zwischenablage, damit Sie ihn an die Gegenseite weitergeben können. Tun Sie das vor dem Speichern: Danach kann niemand das Geheimnis noch einmal anzeigen.
+3. *Speichern* legt den Wert ab. *Abbrechen* verwirft ihn, und das bisherige Geheimnis bleibt gültig.
+
+Ein Zufallswert passt nicht, wenn die Gegenseite das Geheimnis bestimmt, wie beim Kennwort der Datenbank oder beim Schlüssel eines KI-Anbieters. Tragen Sie dort den Wert ein, den Sie erhalten haben. Ebenso wenig passt er für ein Geheimnis mit vorgeschriebenem Format, etwa den Schlüssel, der die in der Datenbank abgelegten Geheimnisse verschlüsselt.
 
 *Geheimnis entfernen* löscht das Geheimnis des ausgewählten Verweises nach einer Rückfrage aus dieser Ablage.
 

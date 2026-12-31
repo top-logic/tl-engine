@@ -12,6 +12,7 @@ import java.util.Set;
 import java.util.function.Function;
 
 import com.top_logic.basic.col.Sink;
+import com.top_logic.model.TLFormObjectBase;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.util.Pointer;
@@ -190,27 +191,33 @@ public final class TracingScope implements AutoCloseable {
 	}
 
 	/**
-	 * Reports the read of an attribute value of an object in this scope to the
-	 * {@link #getTrace() trace} without redirecting it to an overlay.
+	 * Traces the read of an attribute value of an overlay in this scope.
 	 *
 	 * <p>
-	 * Used by objects that are read directly, even if an overlay exists for them.
+	 * An overlay that is read directly answers from its own values. Only if the {@link #getOverlays()
+	 * overlays} contain another one on top of it - the object is edited in a dialog, on top of the
+	 * edit of the form the dialog was opened from -, the read is redirected there as in
+	 * {@link #read(TLObject, TLStructuredTypePart)}.
 	 * </p>
 	 *
-	 * @param object
-	 *        The object whose attribute is read.
+	 * @param overlay
+	 *        The overlay whose attribute is read.
 	 * @param part
 	 *        The attribute that is read.
+	 * @return The value read from the overlay on top, or {@link #PLAIN}, if the caller must perform
+	 *         its plain read.
 	 */
-	public void record(TLObject object, TLStructuredTypePart part) {
-		if (_trace == null) {
-			return;
+	public Object readOverlay(TLObject overlay, TLStructuredTypePart part) {
+		if (_overlays != null && TLFormObjectBase.isOverlayOf(_overlays.getExistingOverlay(overlay), overlay)) {
+			return read(overlay, part);
 		}
-		Pointer pointer = Pointer.create(object, part);
-		if (_guard.contains(pointer)) {
-			return;
+		if (_trace != null) {
+			Pointer pointer = Pointer.create(overlay, part);
+			if (!_guard.contains(pointer)) {
+				_trace.add(pointer);
+			}
 		}
-		_trace.add(pointer);
+		return PLAIN;
 	}
 
 	/**
@@ -249,7 +256,9 @@ public final class TracingScope implements AutoCloseable {
 	 *
 	 * <p>
 	 * The computation runs in a nested scope that redirects reads of the base object to the given
-	 * overlay and resolves all other objects through the overlays of the current scope. Reads of the
+	 * overlay and resolves all other objects through the overlays of the current scope. Where these
+	 * contain an overlay on top of the given one, reads of the base object are redirected to that:
+	 * the value of an object edited on several levels is computed on the topmost one. Reads of the
 	 * computation are reported to the trace of the current scope. The read of the computed attribute
 	 * of the base object itself is served plainly.
 	 * </p>
@@ -289,8 +298,8 @@ public final class TracingScope implements AutoCloseable {
 	}
 
 	/**
-	 * {@link OverlayLookup} resolving a single base object to its overlay and all other objects
-	 * through an optional outer lookup.
+	 * {@link OverlayLookup} resolving a single base object to its overlay - or the one the outer
+	 * lookup has on top of that - and all other objects through an optional outer lookup.
 	 */
 	private static final class BaseOverlay implements OverlayLookup {
 
@@ -309,7 +318,8 @@ public final class TracingScope implements AutoCloseable {
 		@Override
 		public TLObject getExistingOverlay(TLObject object) {
 			if (object == _base) {
-				return _overlay;
+				TLObject onTop = _outer == null ? null : _outer.getExistingOverlay(_overlay);
+				return TLFormObjectBase.isOverlayOf(onTop, _overlay) ? onTop : _overlay;
 			}
 			return _outer == null ? null : _outer.getExistingOverlay(object);
 		}

@@ -115,6 +115,12 @@ public class ComputedColumn extends AbstractColumnDeclaration {
 		 * Unset, nothing is known about the values and the column shows them by their display
 		 * label.
 		 * </p>
+		 *
+		 * <p>
+		 * The cell of a value that is not of this type is empty, unless the column has a
+		 * {@link #getDisplay() display} of its own. A warning in the log names the column, the type
+		 * and the class of the value.
+		 * </p>
 		 */
 		@Name(TYPE)
 		@Nullable

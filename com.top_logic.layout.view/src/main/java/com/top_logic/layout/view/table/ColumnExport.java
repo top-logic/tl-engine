@@ -5,16 +5,13 @@
  */
 package com.top_logic.layout.view.table;
 
-import com.top_logic.basic.Logger;
 import com.top_logic.basic.config.ApplicationConfig;
-import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.layout.provider.LabelProviderService;
 import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.model.TLPrimitive;
 import com.top_logic.model.annotate.AnnotationLookup;
-import com.top_logic.model.annotate.DisplayAnnotations;
 import com.top_logic.model.annotate.ui.TLColumnInfo;
 import com.top_logic.tool.export.DateExcelCellRenderer;
 import com.top_logic.tool.export.ExcelCellRenderer;
@@ -93,13 +90,7 @@ public record ColumnExport(boolean exported, ExcelCellRenderer renderer) {
 	 * {@code null} if there is none.
 	 */
 	private static ExcelCellRenderer formattedRenderer(TLPrimitive type, AnnotationLookup annotations) {
-		String pattern;
-		try {
-			pattern = DisplayAnnotations.getFormatPattern(annotations);
-		} catch (ConfigurationException ex) {
-			Logger.error("Invalid format annotation of " + type + ".", ex, ColumnExport.class);
-			pattern = null;
-		}
+		String pattern = FieldControlService.formatPattern(annotations, type);
 		if (type.getKind() == TLPrimitive.Kind.DATE) {
 			return DateExcelCellRenderer.forType(type, FieldControlService.dateFormat(annotations, type), pattern);
 		}

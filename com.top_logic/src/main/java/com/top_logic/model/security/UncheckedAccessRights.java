@@ -128,4 +128,16 @@ final class UncheckedAccessRights implements ModelAccessRights {
 		return Collections.emptySet();
 	}
 
+	@Override
+	public AccessScope getAccessScope(Person person, TLClass type, BoundCommandGroup commandGroup,
+			ReferenceContext context) {
+		return AccessScope.ALL;
+	}
+
+	@Override
+	public AccessScope getAccessScope(Person person, TLClass type, TLStructuredTypePart attribute,
+			BoundCommandGroup commandGroup, ReferenceContext context) {
+		return AccessScope.ALL;
+	}
+
 }

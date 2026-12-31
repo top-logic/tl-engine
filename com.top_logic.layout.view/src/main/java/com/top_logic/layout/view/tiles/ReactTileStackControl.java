@@ -482,7 +482,9 @@ public class ReactTileStackControl extends ReactControl implements ChildRevealer
 			paramChannels.add(paramChannel);
 		}
 
-		ReactControl frame = ViewUnitControl.forView(frameContext, viewPath, frameView);
+		ViewUnitControl frame = ViewUnitControl.forView(frameContext, viewPath, frameView);
+		// The stack shows one frame at a time.
+		frame.setShownAlone(true);
 
 		// The params are the frame's own channels and outlive a reload of its view; the path channel
 		// is the stack's.

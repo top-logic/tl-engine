@@ -449,10 +449,33 @@ public class SymbolCreator implements QueryVisitor<Symbol, Symbol, Symbol, Symbo
 	public Symbol visitRevisionQuery(RevisionQuery<?> expr, Symbol arg) {
 		Symbol symbol = visitAbstractQuery(expr, arg);
 		Order order = expr.getOrder();
-		if (order != null) {
+		if (order != null && !(expr.getSearch() instanceof Union)) {
+			// The parts of a union have different symbols, see computeOrderSymbols().
 			order.visitOrder(this, symbol);
 		}
 		return symbol;
+	}
+
+	/**
+	 * Computes the symbols of the order of a query for a part of the {@link Union} it searches.
+	 *
+	 * <p>
+	 * The symbols computed for another part are replaced.
+	 * </p>
+	 *
+	 * @param typeSystem
+	 *        The {@link TypeSystem} to resolve subtype information from.
+	 * @param log
+	 *        The {@link Protocol} to report errors to.
+	 * @param order
+	 *        The order of the query.
+	 * @param unionPart
+	 *        The part of the union, for which the symbols have been
+	 *        {@link #computeSymbols(TypeSystem, ExpressionCompileProtocol, AbstractQuery) computed}.
+	 */
+	public static void computeOrderSymbols(TypeSystem typeSystem, ExpressionCompileProtocol log, Order order,
+			SetExpression unionPart) {
+		order.visitOrder(new SymbolCreator(typeSystem, log, true), unionPart.getSymbol());
 	}
 
 	@Override

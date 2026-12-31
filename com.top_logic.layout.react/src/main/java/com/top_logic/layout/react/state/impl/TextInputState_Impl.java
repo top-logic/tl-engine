@@ -214,6 +214,12 @@ public class TextInputState_Impl extends com.top_logic.layout.react.state.impl.C
 	}
 
 	@Override
+	public com.top_logic.layout.react.state.TextInputState setSendWhileTyping(boolean value) {
+		internalSetSendWhileTyping(value);
+		return this;
+	}
+
+	@Override
 	public com.top_logic.layout.react.state.TextInputState setCommitEdits(boolean value) {
 		internalSetCommitEdits(value);
 		return this;

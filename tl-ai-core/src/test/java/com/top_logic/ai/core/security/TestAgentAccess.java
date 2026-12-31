@@ -21,7 +21,7 @@ import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.ai.core.security.RoleAccessPolicy.Cause;
 import com.top_logic.ai.core.security.RoleAccessPolicy.Decision;
 import com.top_logic.ai.core.security.ToolAccessPolicy.AgentDefault;
-import com.top_logic.ai.core.security.ToolAccessPolicy.AgentGrant;
+import com.top_logic.ai.core.security.ToolAccessPolicy.PolicyAgentRef;
 import com.top_logic.ai.core.security.ToolAccessPolicy.AgentRoleAccess;
 
 /**
@@ -142,8 +142,8 @@ public class TestAgentAccess extends TestCase {
 			+ " xmlns:config='http://www.top-logic.com/ns/config/6.0'>"
 			+ "  <agent-access default='none'>"
 			+ "    <role name='SalesUser'>"
-			+ "      <grants><grant agents='sales-assistant, planner'/></grants>"
-			+ "      <denies><deny agents='framework-wiring-agent'/></denies>"
+			+ "      <grants><agent name='sales-assistant'/><agent name='planner'/></grants>"
+			+ "      <denies><agent name='framework-wiring-agent'/></denies>"
 			+ "    </role>"
 			+ "  </agent-access>"
 			+ "  <model-access default='all'/>"
@@ -194,18 +194,8 @@ public class TestAgentAccess extends TestCase {
 	private static AgentRoleAccess role(String name, List<String> granted, List<String> denied) {
 		AgentRoleAccess role = TypedConfiguration.newConfigItem(AgentRoleAccess.class);
 		role.setName(name);
-		if (!granted.isEmpty()) {
-			role.getGrants().add(entry(granted));
-		}
-		if (!denied.isEmpty()) {
-			role.getDenies().add(entry(denied));
-		}
+		role.getGrants().addAll(PolicyItems.refs(PolicyAgentRef.class, granted));
+		role.getDenies().addAll(PolicyItems.refs(PolicyAgentRef.class, denied));
 		return role;
-	}
-
-	private static AgentGrant entry(List<String> names) {
-		AgentGrant grant = TypedConfiguration.newConfigItem(AgentGrant.class);
-		grant.setAgents(names);
-		return grant;
 	}
 }

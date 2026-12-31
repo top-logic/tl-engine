@@ -202,7 +202,8 @@ Then add `<access-control operation="AlbertChat"/>` to the `<nav-item>`. See [ac
 - A conversation in a closed dock offers Albert nothing: no channel for `present`, no page command and no facts. Albert presents tables, charts and forms in the pane that the user sees.
 - The dock hides itself while a page of the same browser window shows its conversation, for example the Albert page with the same `chatSession`. An open dock closes when such a page appears. The server tells the dock so (`shownOutside`).
 - A command of any page shows a conversation with `<show-object>` (a stored one, or a new one from `chatNew(subject, text)` or `chatStart(subject, text)`): `tl-chat` declares the Albert page as the display target of `tl.ai.execution:AgentSession` (binding `chatSession`), so a conversation in a table or a form is a link to it as well. The content of the dock is a place shown on top of the page ([which place is opened](doc:view-layer/navigation#which-place-is-opened)): from another page the dock opens and the user stays on their page; from the Albert page itself the conversation opens there. Opening the dock this way also writes its `open-channel`.
-- The user resizes the open dock at the edges away from the launcher: its side edge (the left one, in a right-to-left language the right one), its top edge and the corner between them. The smallest size keeps the conversation usable, the largest is the browser window less the dock's margins. The dock remembers the size for the account, also after a reload and in a later session, under its personalization key. In a smaller browser window it shows the remembered size limited to the window and keeps it for a larger one. A double click on an edge returns to the default size and forgets the remembered one. A compact display (a phone) has no grips.
+- The user moves the launcher along the lower edge of the browser window, for example when it covers a command of the page: drag it with the mouse or a finger, or press the left or right arrow key while it has the focus (Home and End move it to the ends). The tooltip of the launcher tells so. A click or a tap still opens and closes the dock. The dock remembers the position for the account, as its distance from the right edge (in a right-to-left language the left one), under its personalization key. A narrower browser window shows the launcher at the nearest place where it is entirely visible and keeps the remembered position for a wider one. The open dock stands above the launcher and is always entirely visible.
+- The user resizes the open dock at its top edge, at a side edge and at the corner between them. The side edge is the left one (in a right-to-left language the right one). While the dock already fills the room up to the edge of the browser window on that side, because the launcher was moved, it is the other one. The smallest size keeps the conversation usable, the largest is the browser window less the dock's margins. The dock remembers the size for the account, also after a reload and in a later session, under its personalization key. In a smaller browser window it shows the remembered size limited to the window and keeps it for a larger one. A double click on an edge returns to the default size and forgets the remembered one. A compact display (a phone) has no grips.
 - On a compact display (a phone) the open dock covers the page. A link in the dock to a page of the application therefore closes it, so that the user sees that page, or the question about unsaved input on the current one. The message being written and a running answer are kept. A link to another site and a link that opens a window or a tab leave the dock open.
 - `width` and `height` on the `<chat-dock>` set the default size, in pixels (`width="900px"`) or in percent of the browser window (`height="70%"`). Without them the dock takes the size of its stylesheet.
 
@@ -290,45 +291,56 @@ Write the policy in `autoconf/com.top_logic.ai.core.security.AiToolAccessService
 				<tool-access>
 					<role name="SecurityStructure.Reader">
 						<grants>
-							<grant group="model.read"/>
-							<grant group="data.read"/>
+							<groups>
+								<group name="model.read"/>
+								<group name="data.read"/>
+							</groups>
 						</grants>
 						<denies>
-							<deny group="data.write"/>
-							<deny group="script"/>
-							<deny group="egress"/>
-							<deny group="model.structure"/>
-							<deny group="agent.authoring"/>
+							<groups>
+								<group name="data.write"/>
+								<group name="script"/>
+								<group name="egress"/>
+								<group name="model.structure"/>
+								<group name="agent.authoring"/>
+							</groups>
 						</denies>
 					</role>
 					<role name="SecurityStructure.Writer">
 						<grants>
-							<grant group="model.read"/>
-							<grant group="data.read"/>
-							<grant group="data.write"/>
+							<groups>
+								<group name="model.read"/>
+								<group name="data.read"/>
+								<group name="data.write"/>
+							</groups>
 						</grants>
 						<denies>
-							<deny group="script"/>
-							<deny group="egress"/>
-							<deny group="model.structure"/>
-							<deny group="agent.authoring"/>
+							<groups>
+								<group name="script"/>
+								<group name="egress"/>
+								<group name="model.structure"/>
+								<group name="agent.authoring"/>
+							</groups>
 						</denies>
 					</role>
 				</tool-access>
-				<!-- Nothing for all accounts: tools only through a role. -->
-				<baseline/>
+				<!-- Nothing for all accounts: tools only through a role. Without config:override, the
+				     two groups tl-ai-core grants all users (model.read, data.read) would stay. -->
+				<all-users config:override="true"/>
 				<!-- Mandatory when a role is named: the limit of a run without a person. -->
 				<background-allowlist>
-					<grant group="model.read"/>
-					<grant group="data.read"/>
+					<groups>
+						<group name="model.read"/>
+						<group name="data.read"/>
+					</groups>
 				</background-allowlist>
 				<!-- Only these roles talk to Albert. -->
 				<agent-access default="none">
 					<role name="SecurityStructure.Reader">
-						<grants><grant agents="TL_SingleAgent"/></grants>
+						<grants><agent name="TL_SingleAgent"/></grants>
 					</role>
 					<role name="SecurityStructure.Writer">
-						<grants><grant agents="TL_SingleAgent"/></grants>
+						<grants><agent name="TL_SingleAgent"/></grants>
 					</role>
 				</agent-access>
 			</instance>

@@ -21,11 +21,9 @@ import com.top_logic.base.operation.OperationMode;
 import com.top_logic.base.operation.OperationModeService;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.ai.core.security.PolicyItems;
 import com.top_logic.ai.core.security.ModelSecurity;
-import com.top_logic.ai.core.security.RoleToolAccess;
 import com.top_logic.ai.core.security.ToolAccessPolicy;
-import com.top_logic.ai.core.security.ToolAccessPolicy.Baseline;
-import com.top_logic.ai.core.security.ToolAccessPolicy.Grant;
 import com.top_logic.ai.core.security.ToolAccessPolicy.RoleAccess;
 import com.top_logic.ai.core.tools.ToolStubs;
 
@@ -229,30 +227,16 @@ public class TestTopLogicSecurityContext extends TestCase {
 			}).build();
 	}
 
-	/**
-	 * An empty policy, which grants nothing beyond the implicit baseline.
-	 *
-	 * <p>
-	 * The {@code <baseline>} is declared and left empty on purpose. Leaving it out would mean
-	 * {@link RoleToolAccess#DEFAULT_BASELINE} - the read-only default of #293, tested by
-	 * {@code TestDefaultBaseline} - and these tests are about what a role grant reaches.
-	 * </p>
-	 */
+	/** An empty policy, which grants nothing beyond the implicit baseline. */
 	private static ToolAccessPolicy policy() {
-		ToolAccessPolicy policy = TypedConfiguration.newConfigItem(ToolAccessPolicy.class);
-		policy.setBaseline(TypedConfiguration.newConfigItem(Baseline.class));
-		return policy;
+		return TypedConfiguration.newConfigItem(ToolAccessPolicy.class);
 	}
 
 	/** A role entry granting the given capability groups. */
 	private static RoleAccess roleGranting(String name, String... groups) {
 		RoleAccess role = TypedConfiguration.newConfigItem(RoleAccess.class);
 		role.setName(name);
-		for (String group : groups) {
-			Grant grant = TypedConfiguration.newConfigItem(Grant.class);
-			grant.setGroup(group);
-			role.getGrants().add(grant);
-		}
+		PolicyItems.add(role.getGrants(), PolicyItems.groups(groups));
 		return role;
 	}
 }

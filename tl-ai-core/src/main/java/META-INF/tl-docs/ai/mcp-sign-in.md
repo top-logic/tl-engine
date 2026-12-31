@@ -1,5 +1,5 @@
 ---
-description: Read before connecting agents to an external MCP server at which each person signs in with their own account (an MCP server in the context of the person): the <sign-in> of HttpMcpTransport (AutomaticSignIn by default, which also detects a server without sign-in, TokenSignIn, OAuthSignIn; label, hint, description, issuer, client-id, scope, client-authentication), how the application finds the authorization server (RFC 9728) and its client (client metadata document /mcp-sign-in/client, dynamic client registration RFC 7591, configured client-id), the callback address /mcp-sign-in/callback to register at the service (McpSignInServlet, %HOST% / tl_host behind a reverse proxy, the SameSite of the session cookie), max-user-connections and user-connection-idle-seconds of McpServerRegistry, tool rights per server (<group servers="...">), the placeholder tool mcp__<server>, the sign-in card of the chat and the dialog "Sign in to service" under Connected applications, runs without a chat and run-as, how McpSignInService stores the tokens (tl.ai.mcp:McpSignIn, McpSignInSecret, key-secret), the administration section MCP sign-ins, and the limits (no revocation at the service, no step-up after 403, pending OAuth logins on one cluster node).
+description: Read before connecting agents to an external MCP server at which each person signs in with their own account (an MCP server in the context of the person): the <sign-in> of HttpMcpTransport (AutomaticSignIn by default, which also detects a server without sign-in, TokenSignIn, OAuthSignIn; label, hint, description, issuer, client-id, scope, client-authentication), how the application finds the authorization server (RFC 9728) and its client (client metadata document /mcp-sign-in/client, dynamic client registration RFC 7591, configured client-id), the callback address /mcp-sign-in/callback to register at the service (McpSignInServlet, %HOST% / tl_host behind a reverse proxy, the SameSite of the session cookie), max-user-connections and user-connection-idle-seconds of McpServerRegistry, tool rights per server (<servers> of a <group> in <tool-groups>), the placeholder tool mcp__<server>, the sign-in card of the chat and the dialog "Sign in to service" under Connected applications, runs without a chat and run-as, how McpSignInService stores the tokens (tl.ai.mcp:McpSignIn, McpSignInSecret, key-secret), the administration section MCP sign-ins, and the limits (no revocation at the service, no step-up after 403, pending OAuth logins on one cluster node).
 order: 66
 ---
 
@@ -167,7 +167,11 @@ group or grants it by its name. A group in `<tool-groups>` of the tool access po
 
 ```xml
 <tool-groups>
-	<group name="egress" servers="gitea"/>
+	<group name="egress">
+		<servers>
+			<server name="gitea"/>
+		</servers>
+	</group>
 </tool-groups>
 ```
 
@@ -178,8 +182,9 @@ group or grants it by its name. A group in `<tool-groups>` of the tool access po
 - Pick the group of the strongest tool of the server. See
   [the recipes](doc:ai/security/tool-access-recipes#classify-tools-that-cannot-declare-their-own-group).
 
-`<tool-groups>` is a map keyed by the group name: an overlay that names `servers` of a group replaces
-the servers of that group, it does not add to them.
+The entries of several configuration files add up: a file names only its own server, and the servers
+other files put into the group stay. See
+[several files, one policy](doc:ai/security/tool-access-configuration#several-files-one-policy).
 
 ## What the person sees
 
@@ -206,7 +211,7 @@ placeholder when it waits for the sign-in.
 
 The placeholder is offered only to a person whom the tool access policy lets use a tool of the
 server: through the group of the server (see above), or through an entry that names a tool of the
-server, e.g. `<grant tools="mcp__gitea__list_issues"/>`. Such an entry is recognized by its name
+server, e.g. `<tool name="mcp__gitea__list_issues"/>`. Such an entry is recognized by its name
 `mcp__<server>__<tool>`. A person who may use no tool of the server gets no placeholder and is not
 asked for a sign-in that gives them nothing; the sign-in under *Connected applications* stays
 possible.

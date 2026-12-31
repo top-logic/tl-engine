@@ -23,6 +23,7 @@ import com.top_logic.layout.react.control.ReactCommandHandler;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.ReactParam;
 import com.top_logic.layout.react.control.overlay.ResizeArguments;
+import com.top_logic.layout.react.personalization.PersonalValueStore;
 import com.top_logic.layout.react.personalization.SizePersonalization;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
@@ -53,10 +54,17 @@ import com.top_logic.util.Resources;
  * </p>
  *
  * <p>
- * The user resizes the open panel at its edges away from the launcher ({@link #CMD_RESIZE}). The size is
+ * The user resizes the open panel at its top edge and its free side edge ({@link #CMD_RESIZE}). The size is
  * remembered per account under the dock's personalization key ({@link SizePersonalization}), so the
  * dock opens at it again after a reload and in a later session, until the user returns to the
  * configured size ({@link #CMD_RESET_SIZE}).
+ * </p>
+ *
+ * <p>
+ * The user also moves the launcher along the lower edge of the window ({@link #CMD_MOVE}). Its
+ * position is remembered per account like the size, but independently of it: a dock built later, also
+ * one in another window, shows the launcher where it was moved last, a dock already displayed in
+ * another window keeps it where it is.
  * </p>
  *
  * <p>
@@ -68,7 +76,7 @@ import com.top_logic.util.Resources;
  *
  * <p>
  * The state this control owns is the frame: which conversation the launcher reports on, its glyph,
- * its name, whether the panel is open and its size. Everything inside the panel belongs to the
+ * its name, its position, whether the panel is open and its size. Everything inside the panel belongs to the
  * elements configured there.
  * </p>
  */
@@ -150,8 +158,35 @@ public class ChatDockControl extends ChatControl {
 	/** Suffix of the personalization key the size of the panel is remembered under. */
 	public static final String SIZE_KEY_SUFFIX = ".size";
 
+	/** Command: remembers where the user moved the launcher, with {@link #ARG_POSITION}. */
+	public static final String CMD_MOVE = "move";
+
+	/**
+	 * Argument of {@link #CMD_MOVE}: the distance of the launcher from the inline end edge of the
+	 * browser window (the right one, from right to left the left one) in pixels, a whole number that is
+	 * not negative.
+	 */
+	public static final String ARG_POSITION = "position";
+
+	/**
+	 * State key: the {@link #ARG_POSITION position} the user moved the launcher to, absent for the one
+	 * of the stylesheet.
+	 *
+	 * <p>
+	 * The browser limits it to the browser window: the remembered position stays when a window is too
+	 * narrow for it.
+	 * </p>
+	 */
+	public static final String STATE_SAVED_POSITION = "dockSavedPosition";
+
+	/** Suffix of the personalization key the position of the launcher is remembered under. */
+	public static final String POSITION_KEY_SUFFIX = ".position";
+
 	/** The size the user gave the panel. */
 	private final SizePersonalization _size;
+
+	/** The personalization key of the position of the launcher. */
+	private final String _positionKey;
 
 	/** Whether the panel is open; read by the elements inside. */
 	private final ChatDockScope _scope;
@@ -200,6 +235,11 @@ public class ChatDockControl extends ChatControl {
 		if (saved != null) {
 			putState(STATE_SAVED_WIDTH, Integer.valueOf(saved.width()));
 			putState(STATE_SAVED_HEIGHT, Integer.valueOf(saved.height()));
+		}
+		_positionKey = context.getPersonalizationKey() + POSITION_KEY_SUFFIX;
+		Integer position = position(PersonalValueStore.PERSONAL_CONFIGURATION.load(_positionKey));
+		if (position != null) {
+			putState(STATE_SAVED_POSITION, position);
 		}
 
 		ChannelRef openRef = config.getOpenChannel();
@@ -383,8 +423,12 @@ public class ChatDockControl extends ChatControl {
 
 	/**
 	 * Remembers the size the user dragged the panel to, see {@link #CMD_RESIZE}.
+	 *
+	 * <p>
+	 * An adjustment of the display, so it is neither recorded in a script nor offered to an agent.
+	 * </p>
 	 */
-	@ReactCommandHandler(CMD_RESIZE)
+	@ReactCommandHandler(value = CMD_RESIZE, technical = true)
 	public void resize(ResizeArguments args) {
 		Integer width = args.getWidth();
 		Integer height = args.getHeight();
@@ -402,13 +446,46 @@ public class ChatDockControl extends ChatControl {
 
 	/**
 	 * Forgets the size the user gave the panel, in this dock and for the account, see
-	 * {@link #CMD_RESET_SIZE}.
+	 * {@link #CMD_RESET_SIZE}. An adjustment of the display like {@link #resize(ResizeArguments)}.
 	 */
-	@ReactCommandHandler(CMD_RESET_SIZE)
+	@ReactCommandHandler(value = CMD_RESET_SIZE, technical = true)
 	public void resetSize() {
 		putState(STATE_SAVED_WIDTH, null);
 		putState(STATE_SAVED_HEIGHT, null);
 		_size.forget();
+	}
+
+	/**
+	 * Remembers where the user moved the launcher, see {@link #CMD_MOVE}.
+	 *
+	 * <p>
+	 * An adjustment of the display like {@link #resize(ResizeArguments)}.
+	 * </p>
+	 */
+	@ReactCommandHandler(value = CMD_MOVE, technical = true, params = {
+		@ReactParam(name = ARG_POSITION, type = "int", required = true,
+			description = "The distance of the launcher from the inline end edge of the browser window in pixels.")
+	})
+	public void move(Map<String, Object> args) {
+		Object value = args == null ? null : args.get(ARG_POSITION);
+		Integer position = position(value);
+		if (position == null) {
+			throw new IllegalArgumentException("Not a position of the launcher: " + value);
+		}
+		// The browser shows the position already; it needs no echo.
+		updateStateSilently(() -> putState(STATE_SAVED_POSITION, position));
+		PersonalValueStore.PERSONAL_CONFIGURATION.save(_positionKey, position);
+	}
+
+	/**
+	 * The given value as {@link #ARG_POSITION position}, {@code null} for one that is none.
+	 */
+	private static Integer position(Object value) {
+		if (!(value instanceof Number number)) {
+			return null;
+		}
+		int position = number.intValue();
+		return position >= 0 && position == number.doubleValue() ? Integer.valueOf(position) : null;
 	}
 
 	private void putDimension(String key, DisplayDimension dimension) {

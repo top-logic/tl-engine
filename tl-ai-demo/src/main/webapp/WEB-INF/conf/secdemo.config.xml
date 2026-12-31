@@ -471,7 +471,7 @@
 			"workspace", "feedback", "agent.authoring" and "agent.meta" are granted to nobody, so the model
 			editor, the web fetch, the task tools, the reports to the issue tracker and the authoring
 			tools are denied to every persona -
-			deny-by-default, no <deny> needed.
+			deny-by-default, no entry in <denies> needed.
 		-->
 		<config service-class="com.top_logic.ai.core.security.AiToolAccessService">
 			<instance class="com.top_logic.ai.core.security.AiToolAccessService">
@@ -488,28 +488,37 @@
 					tools is what proves this one line is what makes the difference.
 				-->
 				<tool-groups>
-					<group name="data.read"
-						tools="secdemo-reporting.countTickets, secdemo-reporting.countVisibleTickets"
-					/>
-					<group name="data.write"
-						tools="secdemo-editing.addTicket"
-					/>
+					<group name="data.read">
+						<tools>
+							<tool name="secdemo-reporting.countTickets"/>
+							<tool name="secdemo-reporting.countVisibleTickets"/>
+						</tools>
+					</group>
+					<group name="data.write">
+						<tools>
+							<tool name="secdemo-editing.addTicket"/>
+						</tools>
+					</group>
 				</tool-groups>
 
 				<tool-access>
 					<role name="projectPartner">
 						<grants>
-							<grant group="model.read"/>
-							<grant group="data.read"/>
-							<grant group="data.write"/>
-							<grant group="script"/>
+							<groups>
+								<group name="model.read"/>
+								<group name="data.read"/>
+								<group name="data.write"/>
+								<group name="script"/>
+							</groups>
 						</grants>
 					</role>
 					<role name="ticketReader">
 						<grants>
-							<grant group="model.read"/>
-							<grant group="data.read"/>
-							<grant group="script"/>
+							<groups>
+								<group name="model.read"/>
+								<group name="data.read"/>
+								<group name="script"/>
+							</groups>
 						</grants>
 					</role>
 				</tool-access>
@@ -537,12 +546,12 @@
 
 					The model names have to be the ones this application configures, spelled exactly:
 					a name no provider lists refuses the boot, which is deliberate and is what makes a
-					typo in a <deny> impossible to ship.
+					typo in <denies> impossible to ship.
 				-->
 				<agent-access default="all">
 					<role name="ticketReader">
 						<grants>
-							<grant agents="TL_ModelExplorer"/>
+							<agent name="TL_ModelExplorer"/>
 						</grants>
 					</role>
 				</agent-access>
@@ -550,7 +559,7 @@
 				<model-access default="assigned">
 					<role name="ticketReader">
 						<grants>
-							<grant models="claude-haiku-5-5"/>
+							<model name="claude-haiku-5-5"/>
 						</grants>
 					</role>
 				</model-access>
@@ -566,22 +575,22 @@
 				</mcp-access>
 
 				<!--
-					An explicitly *empty* baseline, which is not the same as leaving the element out.
+					Nothing for all users, which has to be said.
 
-					Omitting it means "give every user the read-only default" - model.read and data.read
-					(#293). This fixture needs the opposite: the matrix says what each role reaches, and
-					handing both read capabilities to every account would make the "refused at L1" rows
-					unobservable - starting with Ben, whose ticket creation must be refused at L1
-					because he holds no data.write.
+					Leaving the element out keeps what the engine delivers and the demo's regular
+					configuration (tl-ai-demo.conf.config.xml) adds: every user reads the model and the
+					data, changes data and runs scripts. This fixture needs the opposite: the matrix says
+					what each role reaches, and granting any of it to every account would make the
+					"refused at L1" rows unobservable - starting with Ben, whose ticket creation must be
+					refused at L1 because ticketReader holds no data.write.
 
-					So the element is written and left empty, which says out loud that nothing is
-					granted to everyone here. config:override replaces the baseline of the demo's
-					regular configuration (tl-ai-demo.conf.config.xml) instead of adding to it. Two capabilities are granted implicitly to every role and
-					every run anyway: "interaction" - asking a question, loading a skill, delegating -
+					config:override drops the entries of the files read before; without it, the empty
+					element would change nothing. Two capabilities are granted implicitly to every role
+					and every run anyway: "interaction" - asking a question, loading a skill, delegating -
 					and "introspection" - listTools, the agent saying which tools and skills it carries.
 					Both are things an agent is broken without, so neither is withholdable by omission.
 				-->
-				<baseline config:override="true"/>
+				<all-users config:override="true"/>
 
 				<!--
 					The ceiling for a run with nobody to answer an approval prompt - aiAgentChatAsync,
@@ -601,9 +610,11 @@
 					the aspects loaded before this one (research.config.xml) instead of adding to it.
 				-->
 				<background-allowlist config:override="true">
-					<grant group="model.read"/>
-					<grant group="data.read"/>
-					<grant group="script"/>
+					<groups>
+						<group name="model.read"/>
+						<group name="data.read"/>
+						<group name="script"/>
+					</groups>
 				</background-allowlist>
 			</instance>
 		</config>

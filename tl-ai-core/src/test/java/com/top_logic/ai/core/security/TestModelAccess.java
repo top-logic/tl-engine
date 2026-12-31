@@ -21,7 +21,7 @@ import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.ai.core.security.RoleAccessPolicy.Cause;
 import com.top_logic.ai.core.security.RoleAccessPolicy.Decision;
 import com.top_logic.ai.core.security.ToolAccessPolicy.ModelDefault;
-import com.top_logic.ai.core.security.ToolAccessPolicy.ModelGrant;
+import com.top_logic.ai.core.security.ToolAccessPolicy.PolicyModelRef;
 import com.top_logic.ai.core.security.ToolAccessPolicy.ModelRoleAccess;
 
 /**
@@ -196,18 +196,8 @@ public class TestModelAccess extends TestCase {
 	private static ModelRoleAccess role(String name, List<String> granted, List<String> denied) {
 		ModelRoleAccess role = TypedConfiguration.newConfigItem(ModelRoleAccess.class);
 		role.setName(name);
-		if (!granted.isEmpty()) {
-			role.getGrants().add(entry(granted));
-		}
-		if (!denied.isEmpty()) {
-			role.getDenies().add(entry(denied));
-		}
+		role.getGrants().addAll(PolicyItems.refs(PolicyModelRef.class, granted));
+		role.getDenies().addAll(PolicyItems.refs(PolicyModelRef.class, denied));
 		return role;
-	}
-
-	private static ModelGrant entry(List<String> names) {
-		ModelGrant grant = TypedConfiguration.newConfigItem(ModelGrant.class);
-		grant.setModels(names);
-		return grant;
 	}
 }

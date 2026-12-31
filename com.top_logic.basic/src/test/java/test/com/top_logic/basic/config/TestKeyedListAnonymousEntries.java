@@ -162,18 +162,73 @@ public class TestKeyedListAnonymousEntries extends AbstractTypedConfigurationTes
 				+ "</keyed>"));
 	}
 
+	/**
+	 * Removing an entry that does not exist is no error, but a warning naming the key, the property,
+	 * the location, and the keys that exist.
+	 */
 	public void testRemoveOfUnknownKeyIsIgnored() throws ConfigurationException {
-		BufferingProtocol log = new BufferingProtocol();
-		protocol = log;
-		initResolverAndContext();
+		BufferingProtocol log = bufferLog();
 
 		Owner owner = readOwner(BASE_KEYED, owner(
 			"<keyed>"
-				+ "<entry name='unknown' " + OPERATION + "='remove'/>"
+				+ "\n<entry name='unknown' " + OPERATION + "='remove'/>"
 				+ "</keyed>"));
 		assertValues(owner.getKeyed(), "a1", "a2", "k1", "a3");
+		assertRemovalWarning(log, Owner.KEYED, "k");
+	}
+
+	/**
+	 * A map reports the removal of an entry that does not exist like a list.
+	 */
+	public void testRemoveOfUnknownKeyFromMapIsIgnored() throws ConfigurationException {
+		BufferingProtocol log = bufferLog();
+
+		Owner owner = readOwner(
+			owner("<map><entry name='y' value='1'/><entry name='x' value='2'/></map>"),
+			owner("<map>\n<entry name='unknown' " + OPERATION + "='remove'/></map>"));
+		assertEquals(2, owner.getMap().size());
+		assertRemovalWarning(log, Owner.MAP, "x, y");
+	}
+
+	private BufferingProtocol bufferLog() {
+		BufferingProtocol log = new BufferingProtocol();
+		protocol = log;
+		initResolverAndContext();
+		return log;
+	}
+
+	private static void assertRemovalWarning(BufferingProtocol log, String property, String existingKeys) {
 		assertEquals("", log.getError());
-		BasicTestCase.assertContains("Ignored removal of entry 'unknown' from property '", log.getOutput());
+		String output = log.getOutput();
+		BasicTestCase.assertContains("Ignored removal of entry 'unknown' for property '" + property + "'", output);
+		BasicTestCase.assertContains(" line 2 ", output);
+		BasicTestCase.assertContains("(existing entries: " + existingKeys + ")", output);
+	}
+
+	/**
+	 * Removing an existing entry of a list or map reports nothing, also if the entry is added again
+	 * in the same layer to place it elsewhere.
+	 */
+	public void testRemoveOfKnownKeyIsSilent() throws ConfigurationException {
+		BufferingProtocol log = bufferLog();
+
+		Owner owner = readOwner(
+			owner("<keyed><entry name='k' value='1'/><entry name='l' value='2'/></keyed>"
+				+ "<map><entry name='x' value='1'/></map>"),
+			owner("<keyed><entry name='k' " + OPERATION + "='remove'/><entry name='k' value='3'/></keyed>"
+				+ "<map><entry name='x' " + OPERATION + "='remove'/></map>"));
+		assertValues(owner.getKeyed(), "2", "3");
+		assertTrue(owner.getMap().isEmpty());
+		assertEquals("", log.getError());
+		assertFalse(log.getOutput(), log.getOutput().contains("Ignored removal"));
+	}
+
+	/**
+	 * A list without format written as attribute is reported with its location.
+	 */
+	public void testInlineListReportsLocation() {
+		assertFails("without specified format at [no name] line 2 ", XML_DECLARATION + "\n<" + OWNER_TAG + " " + Owner.KEYED
+			+ "='x'/>");
 	}
 
 	public void testRemoveOfKnownKey() throws ConfigurationException {

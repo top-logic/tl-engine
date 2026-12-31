@@ -232,7 +232,7 @@ public class RunAuthorization {
 	 *
 	 * <p>
 	 * Asked for every run, not only for one that names a model: what an agent is assigned is not a
-	 * choice, and is therefore permitted - but a {@code <deny>} still forbids it, and until this was
+	 * choice, and is therefore permitted - but a refusal still forbids it, and until this was
 	 * asked a refusal could be escaped by saying nothing. A client that names the agent's own model
 	 * was refused while the identical silent request ran.
 	 * </p>

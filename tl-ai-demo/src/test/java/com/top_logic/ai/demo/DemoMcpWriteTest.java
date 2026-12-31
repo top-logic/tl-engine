@@ -31,10 +31,11 @@ import org.w3c.dom.NodeList;
 
 import com.top_logic.ai.tool.api.ToolGroups;
 import com.top_logic.ai.core.security.AiToolAccessService;
+import com.top_logic.ai.core.security.PolicyItems;
 import com.top_logic.ai.core.security.ToolAccessPolicy;
 import com.top_logic.ai.core.security.ToolAccessPolicy.BackgroundAllowlist;
-import com.top_logic.ai.core.security.ToolAccessPolicy.Baseline;
 import com.top_logic.ai.core.security.ToolAccessPolicy.RoleAccess;
+import com.top_logic.ai.core.security.ToolAccessPolicy.ToolPermissions;
 import com.top_logic.ai.mcp.server.authentication.McpCaller;
 import com.top_logic.ai.mcp.server.publication.McpToolDefinition;
 import com.top_logic.ai.mcp.server.publication.McpToolResult;
@@ -47,6 +48,7 @@ import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.ConfigurationReader;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.io.Content;
 import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.basic.module.ModuleUtil;
 import com.top_logic.knowledge.wrap.person.Person;
@@ -57,10 +59,10 @@ import com.top_logic.model.TLObject;
  *
  * <p>
  * The tests of this module boot with the security test bed ({@code secdemo.config.xml}), whose
- * policy replaces the demo's own baseline and background allowlist and withholds {@code data.write}
+ * policy replaces the demo's own permissions of all users and background allowlist and withholds {@code data.write}
  * from unattended runs. This test puts the policy of the regular configuration in place for its
- * duration: the {@code <baseline>} and {@code <background-allowlist>} as
- * {@code WEB-INF/conf/tl-ai-demo.conf.config.xml} declares them, and no role entries, because the
+ * duration: the {@code <all-users>} and {@code <background-allowlist>} as the engine and
+ * {@code WEB-INF/conf/tl-ai-demo.conf.config.xml} declare them, and no role entries, because the
  * demo grants no roles of its own. It restarts {@link AiToolAccessService} with that policy and
  * restores the test bed's afterwards.
  * </p>
@@ -77,6 +79,9 @@ public class DemoMcpWriteTest extends SecDemoPersonaTest {
 
 	/** The demo's regular configuration file that declares its tool access policy. */
 	private static final String DEMO_CONFIG = "/WEB-INF/conf/tl-ai-demo.conf.config.xml";
+
+	/** The configuration file of the engine that delivers the policy the demo adds to. */
+	private static final String ENGINE_CONFIG = "/WEB-INF/conf/tl-ai-core.conf.config.xml";
 
 	/** The name the demo publishes {@link #SCRIPT_TOOL} under. */
 	private static final String CHANGE_DATA = "change_data";
@@ -108,12 +113,12 @@ public class DemoMcpWriteTest extends SecDemoPersonaTest {
 	static AutoCloseable useRegularPolicy() throws Exception {
 		ToolAccessPolicy live = AiToolAccessService.savedPolicy();
 		Map<String, RoleAccess> toolAccess = new LinkedHashMap<>(live.getToolAccess());
-		Baseline baseline = copy(live.getBaseline());
+		ToolPermissions allUsers = copy(live.getAllUsers());
 		BackgroundAllowlist allowlist = copy(live.getBackgroundAllowlist());
 
 		ToolAccessPolicy regular = regularPolicy();
 		live.getToolAccess().clear();
-		live.setBaseline(copy(regular.getBaseline()));
+		setAllUsers(live, copy(regular.getAllUsers()));
 		live.setBackgroundAllowlist(copy(regular.getBackgroundAllowlist()));
 		ModuleUtil.INSTANCE.restart(AiToolAccessService.Module.INSTANCE, null);
 
@@ -121,7 +126,7 @@ public class DemoMcpWriteTest extends SecDemoPersonaTest {
 			ToolAccessPolicy current = AiToolAccessService.savedPolicy();
 			current.getToolAccess().clear();
 			current.getToolAccess().putAll(toolAccess);
-			current.setBaseline(baseline);
+			setAllUsers(current, allUsers);
 			current.setBackgroundAllowlist(allowlist);
 			ModuleUtil.INSTANCE.restart(AiToolAccessService.Module.INSTANCE, null);
 		};
@@ -187,7 +192,8 @@ public class DemoMcpWriteTest extends SecDemoPersonaTest {
 	 * service declaration of {@code tl-ai-core}.
 	 */
 	private static ToolAccessPolicy regularPolicy() throws Exception {
-		return (ToolAccessPolicy) serviceConfig(DEMO_CONFIG, AiToolAccessService.class, UnaryOperator.identity());
+		return (ToolAccessPolicy) serviceConfig(List.of(ENGINE_CONFIG, DEMO_CONFIG), AiToolAccessService.class,
+			UnaryOperator.identity());
 	}
 
 	/**
@@ -209,15 +215,26 @@ public class DemoMcpWriteTest extends SecDemoPersonaTest {
 	 */
 	static ConfigurationItem serviceConfig(String resource, Class<?> service, UnaryOperator<String> edit)
 			throws Exception {
+		return serviceConfig(List.of(resource), service, edit);
+	}
+
+	/**
+	 * Like {@link #serviceConfig(String, Class, UnaryOperator)}, for a service several files configure,
+	 * each on top of the ones before it.
+	 */
+	private static ConfigurationItem serviceConfig(List<String> resources, Class<?> service,
+			UnaryOperator<String> edit) throws Exception {
 		String base = application("<config service-class=\"" + service.getName() + "\">"
 			+ "<instance class=\"" + service.getName() + "\"/></config>");
-		String demo = application(edit.apply(serviceElement(resource, service)));
+		List<Content> sources = new ArrayList<>(List.of(CharacterContents.newContent(base)));
+		for (String resource : resources) {
+			sources.add(CharacterContents.newContent(application(edit.apply(serviceElement(resource, service)))));
+		}
 		ConfigurationReader reader = new ConfigurationReader(
 			SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY,
 			Collections.singletonMap("application",
 				TypedConfiguration.getConfigurationDescriptor(ApplicationConfig.Config.class)));
-		reader.setSources(new ArrayList<>(List.of(CharacterContents.newContent(base),
-			CharacterContents.newContent(demo))));
+		reader.setSources(sources);
 		ApplicationConfig.Config application = (ApplicationConfig.Config) reader.read();
 		return application.getServices().get(service).getInstance();
 	}
@@ -247,6 +264,13 @@ public class DemoMcpWriteTest extends SecDemoPersonaTest {
 	private static String application(String services) {
 		return "<application xmlns:config=\"http://www.top-logic.com/ns/config/6.0\"><services>" + services
 			+ "</services></application>";
+	}
+
+	private static void setAllUsers(ToolAccessPolicy policy, ToolPermissions permissions) {
+		ToolPermissions allUsers = policy.getAllUsers();
+		allUsers.getGroups().clear();
+		allUsers.getTools().clear();
+		PolicyItems.add(allUsers, permissions);
 	}
 
 	private static <T extends ConfigurationItem> T copy(T item) {

@@ -77,7 +77,8 @@ import com.top_logic.ai.core.security.RunEntryPoint;
 import com.top_logic.ai.core.security.RunPrincipal;
 import com.top_logic.ai.core.security.RunSecurity;
 import com.top_logic.ai.core.security.SecurityContextProxy;
-import com.top_logic.ai.core.security.ToolAccessPolicy;
+import com.top_logic.ai.core.security.PolicyItems;
+import com.top_logic.ai.core.security.ToolAccessPolicy.ToolGroupRef;
 import com.top_logic.ai.core.tools.ToolExecutions;
 import com.top_logic.ai.core.tools.registry.ScriptToolFactory;
 import com.top_logic.ai.core.tools.registry.ScriptToolFactory.ScriptToolConfig;
@@ -178,7 +179,7 @@ public class TestNestedRunCeiling extends BasicTestCase {
 	/** The system prompts of the nested runs, in order. */
 	private static final List<String> NESTED_PROMPTS = new CopyOnWriteArrayList<>();
 
-	private final List<ToolAccessPolicy.Grant> _added = new ArrayList<>();
+	private final List<ToolGroupRef> _added = new ArrayList<>();
 
 	@Override
 	protected void setUp() throws Exception {
@@ -193,19 +194,14 @@ public class TestNestedRunCeiling extends BasicTestCase {
 		ScriptedProvider.install(TestNestedRunCeiling::reply);
 		// The saved policy, not the running one: a restart reads the saved one, and in a suite that
 		// shares its services with other suites the running service can still carry an older item.
-		List<ToolAccessPolicy.Grant> allowlist = AiToolAccessService.savedPolicy().getBackgroundAllowlist().getGrants();
-		for (String group : List.of(ToolGroups.SCRIPT, ToolGroups.DATA_WRITE)) {
-			ToolAccessPolicy.Grant grant = TypedConfiguration.newConfigItem(ToolAccessPolicy.Grant.class);
-			grant.setGroup(group);
-			allowlist.add(grant);
-			_added.add(grant);
-		}
+		_added.addAll(PolicyItems.refs(ToolGroupRef.class, List.of(ToolGroups.SCRIPT, ToolGroups.DATA_WRITE)));
+		AiToolAccessService.savedPolicy().getBackgroundAllowlist().getGroups().addAll(_added);
 		ModuleUtil.INSTANCE.restart(AiToolAccessService.Module.INSTANCE, null);
 	}
 
 	@Override
 	protected void tearDown() throws Exception {
-		AiToolAccessService.savedPolicy().getBackgroundAllowlist().getGrants().removeAll(_added);
+		AiToolAccessService.savedPolicy().getBackgroundAllowlist().getGroups().removeAll(_added);
 		_added.clear();
 		ModuleUtil.INSTANCE.restart(AiToolAccessService.Module.INSTANCE, null);
 		super.tearDown();

@@ -27,7 +27,7 @@ package com.top_logic.ai.core.security;
  *        sends nobody anywhere; "denied because unattended runs may not, although the role
  *        {@code projectPartner} grants it" names both the control to change and the grant that is
  *        already there. It is filled for the three cases where two rules disagree: the background
- *        ceiling over a grant, a {@code <deny>} over a grant, and the administrator bypass over
+ *        ceiling over a grant, a refusal over a grant, and the administrator bypass over
  *        whatever the policy would have said.
  *        </p>
  * @see EffectiveToolAccess

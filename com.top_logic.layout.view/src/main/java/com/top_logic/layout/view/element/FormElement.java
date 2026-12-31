@@ -63,6 +63,7 @@ import com.top_logic.layout.view.command.ViewExecutabilityRule;
 import com.top_logic.layout.view.form.FormCommandModel;
 import com.top_logic.layout.view.form.FormModel;
 import com.top_logic.layout.view.form.FormModelListener;
+import com.top_logic.layout.view.form.OuterEdit;
 import com.top_logic.layout.view.form.FormControl;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.security.SecurityConfigurationService;
@@ -479,6 +480,7 @@ public class FormElement extends ContainerElement {
 			ViewExecutabilityRules.build(_config.getEditExecutability(), context, editScope(_config)));
 		formControl.setEditOperation(editOperation());
 		formControl.setCommitMessage(_config);
+		formControl.setOuterEdit(context.getScope(OuterEdit.class));
 
 		ChannelRef editModeRef = _config.getEditMode();
 		if (editModeRef != null) {

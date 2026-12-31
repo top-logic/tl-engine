@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!-- The dialog editing a position as soon as it is displayed, and once more in a dialog on top. -->
+<view>
+	<channels>
+		<channel name="position"/>
+	</channels>
+	<form
+		initial-edit-mode="true"
+		input="position"
+	>
+		<field attribute="name"/>
+		<field attribute="price"/>
+		<field attribute="doubled"/>
+		<field attribute="orderTotal"/>
+		<button>
+			<generic-command name="editAgain">
+				<read-form-object>
+					<with-result>
+						<open-dialog
+							bind-input-to="position"
+							dialog-view="test/edit-in-dialog/edit-position.view.xml"
+						/>
+					</with-result>
+				</read-form-object>
+			</generic-command>
+		</button>
+	</form>
+</view>

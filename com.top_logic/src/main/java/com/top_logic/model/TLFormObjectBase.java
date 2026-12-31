@@ -83,4 +83,28 @@ public interface TLFormObjectBase extends TLObject {
 		return result;
 	}
 
+	/**
+	 * Whether the given overlay edits the given object, directly or through further overlays.
+	 *
+	 * <p>
+	 * The objects are compared by identity: an overlay may be equal to the object it edits.
+	 * </p>
+	 *
+	 * @param overlay
+	 *        The overlay, may be <code>null</code>.
+	 * @param object
+	 *        The object, possibly an overlay itself.
+	 * @return <code>false</code> for the object itself.
+	 */
+	static boolean isOverlayOf(TLObject overlay, TLObject object) {
+		TLObject current = overlay;
+		while (current instanceof TLFormObjectBase form && !form.isCreate() && form.getEditedObject() != null) {
+			current = form.getEditedObject();
+			if (current == object) {
+				return true;
+			}
+		}
+		return false;
+	}
+
 }

@@ -75,6 +75,7 @@ import com.top_logic.layout.view.dnd.DropConfig;
 import com.top_logic.layout.view.dnd.FileDropConfig;
 import com.top_logic.layout.view.form.FormControl;
 import com.top_logic.layout.view.form.FormModel;
+import com.top_logic.layout.view.form.OuterEdit;
 import com.top_logic.layout.view.form.RowEditPolicy;
 import com.top_logic.layout.view.form.RowSetBinding;
 import com.top_logic.layout.view.form.RowSetTableControl;
@@ -1229,8 +1230,6 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 		ChannelRef selectionRef = _config.getSelection();
 		ViewChannel selectionChannel = selectionRef != null ? context.resolveChannel(selectionRef) : null;
 
-		ViewCommandModel activation = activationModel(context);
-
 		List<ColumnDeclaration> declarations = columns(types, rowType);
 		List<String> declaredNames = ColumnDeclarations.declaredNames(declarations);
 		TableId tableId = tableId(types);
@@ -1271,8 +1270,11 @@ public abstract class AbstractTableElement<C extends AbstractTableElement.Config
 		control.setFixedColumns(_config.getFixedColumns());
 		control.setSelectionChannel(selectionChannel);
 		control.setSelectionMode(_config.getSelectionMode());
+		// A dialog opened for a row edits it as the table does.
+		ViewContext commandContext = context.withScope(OuterEdit.class, control.outerEdit());
+		ViewCommandModel activation = activationModel(commandContext);
 		control.setActivationHandler(activationHandler(activation));
-		RowCommands<TLObject> rowCommands = rowCommands(context, activation, control::activate);
+		RowCommands<TLObject> rowCommands = rowCommands(commandContext, activation, control::activate);
 		control.setTrailingColumns(rowCommands.columns());
 		control.setActivationColumns(activationColumns(activation, rowCommands.columns()));
 		rowCommands.follow(control, control::getTableControl, control::computeAsEdited);

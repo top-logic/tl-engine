@@ -472,6 +472,10 @@ an attribute that states neither unit nor format:
 </field>
 ```
 
+Where nothing states a format, a number is written in the format of its type: `<value-input
+type="tl.core:Duration">` and a table column of that `type` show `1h 30min`, as an attribute of the
+type does. A number of a type without a format is written in the number format of the user.
+
 A format used at several places is declared once, in the `<formats>` of the `FormatterService`, and
 referred to by `<format><format-ref format-id="…"/></format>` - in a field, among the `<annotations>`
 of a table column and at an attribute alike. The view layer declares `ungrouped-integer`
@@ -787,6 +791,15 @@ A form entering edit mode by itself - when it is displayed with `initial-edit-mo
 **A form holds the lock only while it is displayed.** A form in edit mode that goes out of view - a tab or sidebar item left, a unit hidden, a dialog closed, whatever stops displaying it (its control is detached) - leaves edit mode and releases the lock; displayed again, it enters edit mode again (`FormControl.onDetach` / `onAttach`). A form starting in edit mode enters it when it is first displayed, not when it is built. So two forms on the same object displayed one at a time - the settings dialog's *Account* tab and a tab a module adds for another attribute of the account - each edit the object while they are shown, instead of the second one finding the lock taken by the first. A form holding unsaved changes is not hidden silently: its container asks to save or discard them first ([unsaved changes](#unsaved-changes-are-asked-before-a-channel-write-transitively)), and a form hidden another way keeps them and its lock. A container replacing one content by another detaches the content it leaves before it builds and attaches the new one, so the new form finds the lock free. Cancelling the edit of a hidden form ends it for good: the form is displayed in view mode.
 
 The rows of a row-editing table in the form are saved with the form and are not locked by default; a lock strategy of the form computing them from its object locks them with it, see [editing rows in a form](doc:view-layer/tables#in-a-form-saved-with-the-form). A row-editing table outside a form edits and locks each row on its own, see [editing rows row by row](doc:view-layer/tables#without-a-form-row-by-row).
+
+**A dialog opened from an edit is a part of that edit.** When the form of a dialog displays a buffer of the edit the dialog was opened from (`OuterEdit`) - a row of a table that is being edited, opened by its `<detail-dialog>` or by an `<open-dialog>` in its `<row-commands>`, or the object of a form in edit mode, passed on with `<read-form-object>` - it edits on top of it (`FormControl.setOuterEdit`):
+
+- Saving the dialog writes its changes to the buffer. They are stored when the outer form or the row is saved, and are lost when that is cancelled.
+- Entering edit mode locks the stored object, unless the outer edit has locked it already. Someone else's lock leaves the dialog read-only, and the user is told the reason. A dialog left without saving releases the lock it took; after saving, the outer edit holds it until it is saved or cancelled.
+- Computed attributes, constraints and mandatory checks see what is entered in the dialog, together with what is entered below it, over any number of dialogs opened from one another.
+- When the outer edit ends while the dialog is open, the dialog leaves edit mode and tells the user if input is lost.
+
+An object that is no such buffer - the stored object taken from a selection channel, for instance - is edited in the dialog like anywhere else: with a lock of its own, and stored when the dialog is saved.
 
 A form that deliberately works without a lock disables locking explicitly:
 

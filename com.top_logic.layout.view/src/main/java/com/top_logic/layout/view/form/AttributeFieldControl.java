@@ -31,6 +31,7 @@ import com.top_logic.layout.react.control.form.PendingInput;
 import com.top_logic.layout.react.control.form.ReactFormFieldControl;
 import com.top_logic.layout.react.control.form.ReactTextInputControl;
 import com.top_logic.layout.react.control.layout.ReactFormFieldChromeControl;
+import com.top_logic.layout.react.field.FieldSpec;
 import com.top_logic.layout.react.field.ReactFieldControlProvider;
 import com.top_logic.layout.view.form.AttributeModeTracker.AttributeMode;
 import com.top_logic.layout.view.model.ReadValues;
@@ -122,6 +123,9 @@ public class AttributeFieldControl implements FormModelListener, FormParticipant
 	private final Boolean _fullLineOverride;
 
 	private final PolymorphicConfiguration<? extends ReactFieldControlProvider> _inputControl;
+
+	/** See {@link #setDebounce(Long)}. */
+	private Long _debounce;
 
 	private AttributeFieldModel _model;
 
@@ -255,6 +259,22 @@ public class AttributeFieldControl implements FormModelListener, FormParticipant
 		_labelPositionOverride = labelPositionOverride;
 		_modeTracker = new AttributeModeTracker(formControl, this::onModeDependencyChanged);
 		formModel.addFormModelListener(this);
+	}
+
+	/**
+	 * Sets how long the input waits after the last keystroke before the typed value is written to the
+	 * edited object, see {@link FieldSpec#getDebounce()}.
+	 *
+	 * <p>
+	 * Takes effect for the inputs created afterwards, so it is to be set before
+	 * {@link #createChromeControl()}.
+	 * </p>
+	 *
+	 * @param debounce
+	 *        The delay in milliseconds, or {@code null} for the default behavior of the input.
+	 */
+	public void setDebounce(Long debounce) {
+		_debounce = debounce;
 	}
 
 	/**
@@ -823,7 +843,7 @@ public class AttributeFieldControl implements FormModelListener, FormParticipant
 	 */
 	private ReactControl createInnerControl(TLStructuredTypePart part) {
 		return FieldControlService.getInstance().createFieldControl(_context, part, _model, _inputControl,
-			labelPlaceholder(legacyLabelPosition(part), resolveLabel()));
+			labelPlaceholder(legacyLabelPosition(part), resolveLabel()), _debounce);
 	}
 
 	/**
@@ -889,7 +909,7 @@ public class AttributeFieldControl implements FormModelListener, FormParticipant
 			return null;
 		}
 		ReadAttributes dependencies = new ReadAttributes();
-		OverlayLookup overlays = _formControl.getValidationModel();
+		OverlayLookup overlays = _formControl.overlays();
 		String unit = FieldControlService.traceUnit(_model.getPart(), object,
 			ObservedComputation.recordAttributes(dependencies),
 			overlays != null ? overlays : AttributeOptions.NO_OVERLAYS);

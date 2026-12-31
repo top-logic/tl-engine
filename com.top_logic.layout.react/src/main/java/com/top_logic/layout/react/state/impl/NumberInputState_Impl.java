@@ -70,6 +70,12 @@ public class NumberInputState_Impl extends com.top_logic.layout.react.state.impl
 	}
 
 	@Override
+	public com.top_logic.layout.react.state.NumberInputState setSendWhileTyping(boolean value) {
+		internalSetSendWhileTyping(value);
+		return this;
+	}
+
+	@Override
 	public com.top_logic.layout.react.state.NumberInputState setCommitEdits(boolean value) {
 		internalSetCommitEdits(value);
 		return this;

@@ -88,8 +88,8 @@ public class ColoredBarsBuilder extends BarChartBuilder {
 
 	/**
 	 * The {@link DefaultSeriesColorProvider} has two configured colors, one for positive (in terms
-	 * of good) and one for negative (in terms of bad) values. This provider declares numbers > 0 as
-	 * positive and numbers <= 0 as negative.
+	 * of good) and one for negative (in terms of bad) values. This provider declares numbers {@code > 0}
+	 * as positive and numbers {@code <= 0} as negative.
 	 * 
 	 * @author <a href=mailto:cca@top-logic.com>cca</a>
 	 */

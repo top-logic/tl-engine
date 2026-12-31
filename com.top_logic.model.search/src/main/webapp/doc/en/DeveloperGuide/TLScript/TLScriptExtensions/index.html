@@ -1,10 +1,6 @@
-<p>TL-Script can easily be extended with own functions. There are two mechanisms &ndash; pick the simplest one that fits the function:</p>
-<ul>
-	<li><strong>Simple functions</strong> that map directly to a Java static method: add a static method to a subclass of <code class="hljs inlineCode">com.top_logic.model.search.expr.config.operations.TLScriptFunctions</code>. No registration in the application configuration is required.</li>
-	<li><strong>Functions with full control</strong> over argument evaluation, the computed result type or lazy/context-dependent evaluation: implement a <code class="hljs inlineCode">GenericMethod</code> with a <code class="hljs inlineCode">MethodBuilder</code> and register it in the application configuration.</li>
-</ul>
-<h2>Simple functions via static methods</h2>
-<p>The simplest way to add functions is to create a subclass of <code class="hljs inlineCode">com.top_logic.model.search.expr.config.operations.TLScriptFunctions</code> and add <code class="hljs inlineCode">public static</code> methods. Every public static method automatically becomes a TL-Script function &ndash; there is no registration in the application configuration, because all subclasses are discovered automatically at start-up. A subclass may live in any module that depends on <code class="hljs inlineCode">com.top_logic.model.search</code>.</p>
+<p>TL-Script can easily be extended with own functions: add a <code class="hljs inlineCode">public static</code> method to a subclass of <code class="hljs inlineCode">com.top_logic.model.search.expr.config.operations.TLScriptFunctions</code>.</p>
+<h2>Functions as static methods</h2>
+<p>To add functions, create a subclass of <code class="hljs inlineCode">com.top_logic.model.search.expr.config.operations.TLScriptFunctions</code> and add <code class="hljs inlineCode">public static</code> methods to it. Every one of them automatically becomes a TL-Script function &ndash; there is no registration in the application configuration, because all subclasses are discovered automatically at start-up. A subclass may live in any module that depends on <code class="hljs inlineCode">com.top_logic.model.search</code>.</p>
 <pre><code class="language-java">@ScriptPrefix("math")
 public class MathFunctions extends TLScriptFunctions {
    /**
@@ -22,81 +18,57 @@ public class MathFunctions extends TLScriptFunctions {
 }
 </code></pre>
 <p>The function name is the prefix followed by the capitalized method name, joined with <em>no</em> separator (e.g. <code class="hljs inlineCode">math</code> + <code class="hljs inlineCode">abs</code> &rarr; <code class="hljs inlineCode">mathAbs()</code>). <strong>Always annotate the class with <code class="hljs inlineCode">@ScriptPrefix</code></strong> to define this prefix: it groups the functions under a common namespace, prevents name conflicts with built-in or future functions, and lets users find them by prefix in the editor's auto-completion. Without the annotation the prefix defaults to the class's simple name, which is discouraged. The suffix of an individual function can be overridden with <code class="hljs inlineCode">@Name</code> on the method.</p>
-<p>Each method parameter becomes a TL-Script parameter (positionally). Mark required parameters with <code class="hljs inlineCode">@Mandatory</code>; provide a default for a primitive parameter via the matching annotation (<code class="hljs inlineCode">@StringDefault</code>, <code class="hljs inlineCode">@LongDefault</code>, &hellip;). An enum parameter defaults to its first constant; <code class="hljs inlineCode">@FormattedDefault("&lt;name&gt;")</code> selects another constant by its external name or Java name (an invalid name is reported as a configuration error at start-up), and <code class="hljs inlineCode">@NullDefault</code> makes the parameter default to <code class="hljs inlineCode">null</code>. An explicitly passed <code class="hljs inlineCode">null</code> is always passed on as <code class="hljs inlineCode">null</code>; for a type that TL-Script cannot convert natively, annotate the parameter with <code class="hljs inlineCode">@ScriptConversion</code> naming a <code class="hljs inlineCode">ValueConverter</code>. The method's JavaDoc becomes the function description and each parameter is described by its <code class="hljs inlineCode">@param</code> tag; <code class="hljs inlineCode">@Label</code> overrides the generated UI label, and <code class="hljs inlineCode">@SideEffectFree</code> declares a side-effect-free function. Function names must be globally unique across all subclasses; a clash is reported as a configuration error at start-up. Functions defined this way need no separate documentation page &ndash; their description is generated from the JavaDoc.</p>
+<p>Each method parameter becomes a TL-Script parameter with the same name. A script can pass the arguments by position or by name (e.g. <code class="hljs inlineCode">mathAbs(a: -42)</code>). Mark required parameters with <code class="hljs inlineCode">@Mandatory</code>; provide a default for a primitive parameter via the matching annotation (<code class="hljs inlineCode">@StringDefault</code>, <code class="hljs inlineCode">@LongDefault</code>, &hellip;). An enum parameter defaults to its first constant; <code class="hljs inlineCode">@FormattedDefault("&lt;name&gt;")</code> selects another constant by its external name or Java name (an invalid name is reported as a configuration error at start-up), and <code class="hljs inlineCode">@NullDefault</code> makes the parameter default to <code class="hljs inlineCode">null</code>. An explicitly passed <code class="hljs inlineCode">null</code> is always passed on as <code class="hljs inlineCode">null</code>; for a type that TL-Script cannot convert natively, annotate the parameter with <code class="hljs inlineCode">@ScriptConversion</code> naming a <code class="hljs inlineCode">ValueConverter</code>. The method's JavaDoc becomes the function description and each parameter is described by its <code class="hljs inlineCode">@param</code> tag; <code class="hljs inlineCode">@Label</code> overrides the generated UI label, and <code class="hljs inlineCode">@SideEffectFree</code> declares a side-effect-free function. Function names must be globally unique across all subclasses; a clash is reported as a configuration error at start-up. Functions defined this way need no separate documentation page &ndash; their description is generated from the JavaDoc.</p>
 <p>A <code class="hljs inlineCode">boolean</code> parameter annotated with <code class="hljs inlineCode">@UsesSecurity</code> is not a TL-Script parameter, but receives whether the script is evaluated with the current user's access rights.</p>
-<p>A function that reads the configuration of the application or has an effect outside of it (sends a message, calls another system) is annotated with <code class="hljs inlineCode">@RequiresOperation</code>, at the method or at the class for all of its methods. The annotation names an operation, e.g. <code class="hljs inlineCode">FunctionOperations.ADMINISTRATION</code> or <code class="hljs inlineCode">FunctionOperations.EXTERNAL_COMMUNICATION</code>. A script evaluated with the current user's access rights may call the function only if the user holds that operation on the security root; a script evaluated without access rights is not checked. For a function with full control, the annotation is placed at the expression class, which extends <code class="hljs inlineCode">GenericMethodWithSecurity</code>. An operation that is not registered is reported as a configuration error at start-up.</p>
-<h2>Functions with full control</h2>
-<p>The TL-Script function is implemented in a derivative of <code class="hljs inlineCode">com.top_logic.model.search.expr.GenericMethod</code>. The actual function is implemented in the overridden method <code class="hljs inlineCode">com.top_logic.model.search.expr.Info.eval(Object, Object[], EvalContext)</code>. The method gets the self argument as first parameter and all other arguments in the arguments array. As a result, the method must return the function result of the TL-Script function.</p>
-<p>Additionally, a builder for the function class must be created. This is created as a derivative of <code class="hljs inlineCode">com.top_logic.model.search.expr.config.operations.AbstractSimpleMethodBuilder&lt;I&gt;</code>. This builder creates an instance of the function implementation from above. The builder implementation is registered in the application configuration.</p>
-<p>A minimal implementation of a TL-Script function that rounds off a number might look like this:</p>
-<pre><code class="language-java">public class Floor extends SimpleGenericMethod {
-   protected Floor(String name, SearchExpression self, SearchExpression[] arguments) {
-      super(name, self, arguments);
-   }
-
-   @Override
-   public GenericMethod copy(SearchExpression self, SearchExpression[] arguments) {
-      return new Floor(getName(), self, arguments);
-   }
-
-   @Override
-   public TLType getType(TLType selfType, List&lt;TLType&gt; argumentTypes) {
-      return selfType;
-   }
-
-   @Override
-   public Object eval(Object self, Object[] arguments) {
-      return Math.floor(asDouble(self));
-   }
-
-   public static final class Builder extends AbstractSimpleMethodBuilder&lt;Floor&gt; {
-      public Builder(InstantiationContext context, Config&lt;?&gt; config) {
-         super(context, config);
-      }
-
-      @Override
-      public Floor build(Expr expr, SearchExpression self, SearchExpression[] args)
-            throws ConfigurationException {
-         return new Floor(getConfig().getName(), self, args);
-      }
+<p>A function that reads the configuration of the application or has an effect outside of it (sends a message, calls another system) is annotated with <code class="hljs inlineCode">@RequiresOperation</code>, at the method or at the class for all of its methods. The annotation names an operation, e.g. <code class="hljs inlineCode">FunctionOperations.ADMINISTRATION</code> or <code class="hljs inlineCode">FunctionOperations.EXTERNAL_COMMUNICATION</code>. A script evaluated with the current user's access rights may call the function only if the user holds that operation on the security root; a script evaluated without access rights is not checked. An operation that is not registered is reported as a configuration error at start-up.</p>
+<h2>Functions of the script as arguments</h2>
+<p>A parameter of type <code class="hljs inlineCode">Function</code>, <code class="hljs inlineCode">BiFunction</code> or <code class="hljs inlineCode">Predicate</code> receives a function that the script passes, e.g. <code class="hljs inlineCode">x -&gt; $x + 1</code>. A parameter of type <code class="hljs inlineCode">BoundFunction</code> receives one with any number of arguments. The function can only be called until the method returns.</p>
+<pre><code class="language-java">@ScriptPrefix("shop")
+public class ShopFunctions extends TLScriptFunctions {
+   /**
+    * Sums up the prices of the articles.
+    *
+    * &lt;p&gt;
+    * See {@link CollectionFunctions#sum sum()} for adding numbers.
+    * &lt;/p&gt;
+    *
+    * &lt;pre&gt;
+    * all(`my.shop:Article`)
+    *   .shopTotal(a -&amp;gt; $a.get(`my.shop:Article#price`))
+    * &lt;/pre&gt;
+    *
+    * @param articles
+    *        The articles to add.
+    * @param price
+    *        Computes the price of an article.
+    * @return The sum of all prices.
+    */
+   @SideEffectFree
+   public static double total(Collection&lt;TLObject&gt; articles, @Mandatory Function&lt;TLObject, Double&gt; price) {
+      return articles.stream().map(price).mapToDouble(Double::doubleValue).sum();
    }
 }
 </code></pre>
+<h2>Controlling the evaluation</h2>
+<p>These annotations and parameters are only needed for special functions:</p>
+<ul>
+	<li><code class="hljs inlineCode">@Effect</code> tells what a function without <code class="hljs inlineCode">@SideEffectFree</code> changes. Without the annotation, the function counts as having an effect outside of the application and is not executed on trial.</li>
+	<li><code class="hljs inlineCode">@Unfiltered</code> hands the result to the script as it is. Without it, objects that the current user must not discover are removed from the result of a script evaluated with the user's access rights.</li>
+	<li><code class="hljs inlineCode">@ResultType</code> names the model type of the result, if the Java type does not tell it.</li>
+	<li><code class="hljs inlineCode">@CallDependent</code> names a class deciding for the single call, e.g. whether it can be evaluated when the script is compiled.</li>
+	<li>A parameter of type <code class="hljs inlineCode">EvalContext</code> is not a TL-Script parameter, but receives the context of the evaluation.</li>
+	<li>A last parameter with variable arguments (<code class="hljs inlineCode">Object...</code>) accepts any number of arguments.</li>
+	<li>A method with the result type <code class="hljs inlineCode">SearchExpression</code> is called when the script is compiled. It receives the expressions of the arguments and returns the expression to evaluate instead of the call. This allows evaluating arguments only when they are needed, as <code class="hljs inlineCode">if()</code> does.</li>
+</ul>
 <h2>Reading attributes</h2>
 <p>A function implemented in Java reads attributes of its arguments, or of objects reached from them, through <code class="hljs inlineCode">tValue</code>, <code class="hljs inlineCode">tValueByName</code> or a generated getter. When a script is evaluated with dependency tracing, as a form does for a dynamic visibility, an options expression, a constraint or a derived attribute, every such read is recorded as a dependency of the script and answered from the values currently edited in the form. This requires no cooperation of the function: the form evaluates the script again when one of the attributes it read is edited.</p>
-<h2>Naming the arguments</h2>
-<p>If the function takes arguments, describe them with a constant <code class="hljs inlineCode">ArgumentDescriptor</code> by overriding <code class="hljs inlineCode">descriptor()</code> in the builder. This enables calling the function with named arguments (e.g. <code class="hljs inlineCode">my_fun(value: 42)</code>), documents the signature and validates the number of arguments.</p>
-<pre><code class="language-java">private static final ArgumentDescriptor DESCRIPTOR = ArgumentDescriptor.builder()
-   .mandatory("value")
-   // .optional("digits", 0)
-   .build();
-
-@Override
-public ArgumentDescriptor descriptor() {
-   return DESCRIPTOR;
-}
-</code></pre>
-<p>Note: If a single expression class is reused for several registrations (parameterized by the builder configuration), override <code class="hljs inlineCode">getId()</code> on both the builder and the expression and return a value that is unique across <em>all</em> builders (e.g. the pair of the expression class and a configured discriminator). Otherwise the compiled form of the expression may be re-created by the wrong builder.</p>
-<h2>Configuration</h2>
-<p>The builder for the function implementation is registered in the application configuration in the section <code class="hljs inlineCode">com.top_logic.model.search.expr.config.SearchBuilder</code>. The above function could be registered as <code class="hljs inlineCode">my_floor</code> as follows:</p>
-<pre><code>&lt;config service-class="com.top_logic.model.search.expr.config.SearchBuilder"&gt;
-   &lt;instance&gt;
-      &lt;methods&gt;
-         &lt;method name="my_floor" class="my.package.Floor$Builder"/&gt;
-      &lt;/methods&gt;
-   &lt;/instance&gt;
-&lt;/config&gt;
-</code></pre>
 <h2>Usage</h2>
-<p>Like built-in functions, custom functions can be called using the name assigned in the configuration. To prevent name conflicts with future updates, it is recommended to use a name prefix like <code class="hljs inlineCode">my_</code> in the configuration example above.</p>
-<p>The function registered above can then be called as follows:</p>
-<pre><code>my_floor(4.2)</code></pre>
-<p>The expected result would then be <code class="hljs inlineCode">4</code>.</p>
+<p>Own functions are called like built-in functions:</p>
+<pre><code>mathAbs(-4.2)</code></pre>
+<p>The expected result is <code class="hljs inlineCode">4.2</code>.</p>
 <h2>Documentation</h2>
-<p>This applies to functions registered via a <code class="hljs inlineCode">MethodBuilder</code>; functions defined as static methods on a <code class="hljs inlineCode">TLScriptFunctions</code> subclass are documented through their JavaDoc, as described above.</p>
-<p>A <code class="hljs inlineCode">MethodBuilder</code>-based TL-Script function is only complete once it is documented &ndash; otherwise users cannot discover or understand it. Provide a documentation page for every such function. Built-in engine functions are documented under <code class="hljs inlineCode">src/main/webapp/doc/{en,de}/DeveloperGuide/TLScript/&lt;Section&gt;/&lt;functionName&gt;/</code>, with one directory per function (named exactly like the registered <code class="hljs inlineCode">&lt;method name&gt;</code>) containing:</p>
+<p>The script editors, the AI assistant and the online documentation take the help of a function from its JavaDoc: the description, the parameters, the return value, and the examples in <code class="hljs inlineCode">&lt;pre&gt;</code>. The build writes these texts to the <code class="hljs inlineCode">messages_en.properties</code> of the module. Translations are maintained in the resource files of the other languages.</p>
 <ul>
-	<li><code class="hljs inlineCode">index.html</code> &ndash; an HTML fragment with the sections <em>Syntax</em>, <em>Description</em>, <em>Parameters</em> (a <code class="hljs inlineCode">tlDocTable</code>), <em>Return value</em> and <em>Examples</em>.</li>
-	<li><code class="hljs inlineCode">page.properties</code> &ndash; with <code class="hljs inlineCode">position</code> (ordering within the section), <code class="hljs inlineCode">source</code>, <code class="hljs inlineCode">title</code> and a <code class="hljs inlineCode">uuid</code> (identical for the <code class="hljs inlineCode">en</code> and <code class="hljs inlineCode">de</code> variant).</li>
+	<li><code class="hljs inlineCode">{@link OtherFunctions#name label}</code> refers to another function and becomes a link in the help. In a translated text, write <code class="hljs inlineCode">&lt;a class="tlObject" href="?page=functionName"&gt;label&lt;/a&gt;</code>.</li>
+	<li>A folder <code class="hljs inlineCode">src/main/webapp/doc/&lt;language&gt;/DeveloperGuide/TLScript/&lt;Section&gt;/&lt;functionName&gt;/</code> with a file <code class="hljs inlineCode">page.properties</code> gives the function a page in the online documentation. The file contains <code class="hljs inlineCode">position</code> (the order within the section), <code class="hljs inlineCode">source</code>, <code class="hljs inlineCode">title</code> and a <code class="hljs inlineCode">uuid</code> that is identical in all languages. The import of the documentation fills the page with the help of the function; an <code class="hljs inlineCode">index.html</code> is only needed for a page that does not describe a function.</li>
 </ul>
-<p>Pages are discovered by directory, so there is no central index to maintain. Copy an existing page as a template.</p>

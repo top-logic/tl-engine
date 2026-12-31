@@ -109,7 +109,7 @@ public class I18NConstants extends I18NConstantsBase {
 
 	/**
 	 * @en Action ''{0}'' may not suspend inside a transaction. Place the guard (e.g. a confirmation)
-	 *     before the surrounding &lt;with-transaction&gt;.
+	 *     before the surrounding {@literal <with-transaction>}.
 	 */
 	public static ResKey1 ERROR_SUSPEND_NOT_ALLOWED_IN_TRANSACTION__ACTION;
 

@@ -83,16 +83,14 @@ import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.annotate.util.TLAnnotations;
 import com.top_logic.model.search.expr.Access;
 import com.top_logic.model.search.expr.EvalContext;
-import com.top_logic.model.search.expr.FirstElement;
+import com.top_logic.model.search.expr.FunctionCall;
 import com.top_logic.model.search.expr.KBQuery;
 import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.Sort;
-import com.top_logic.model.search.expr.config.operations.cache.GroupBy;
 import com.top_logic.model.search.expr.interpreter.UpdateSecurityVisitor;
 import com.top_logic.model.search.expr.parser.ParseException;
 import com.top_logic.model.search.expr.query.QueryExecutor;
-import com.top_logic.model.search.expr.reductions.Sum;
 import com.top_logic.model.search.providers.AttributeByExpression;
 import com.top_logic.model.security.AccessScope;
 import com.top_logic.model.security.ModelAccessRights;
@@ -1435,7 +1433,7 @@ public class TestAccessScope extends AbstractSearchExpressionTest {
 	public void testSortSecuredAccess() throws Exception {
 		SearchExpression script = QueryExecutor.compileExpr(kb(), model(),
 			search(sorted("DiscoverItem", "Item", SORTED_IN_DATABASE.get(0)) + "firstElement()"));
-		Sort sort = (Sort) ((FirstElement) script).getArguments()[0];
+		Sort sort = (Sort) ((FunctionCall) script).getArguments()[0];
 		UpdateSecurityVisitor.disableSecurity(sort.getList());
 		QueryExecutor query = QueryExecutor.interpret(kb(), model(), script);
 		becomeUser(_root);
@@ -1770,10 +1768,10 @@ public class TestAccessScope extends AbstractSearchExpressionTest {
 		}
 
 		SearchExpression sum = QueryExecutor.compileExpr(kb(), model(), search(numbers + ".sum()"));
-		UpdateSecurityVisitor.disableSecurity(((Access) ((Sum) sum).getArguments()[0]).getSelf());
+		UpdateSecurityVisitor.disableSecurity(((Access) ((FunctionCall) sum).getArguments()[0]).getSelf());
 		assertSecuredAccess(sum, Double.valueOf(7), Double.valueOf(0));
 		SearchExpression groups = QueryExecutor.compileExpr(kb(), model(), search(sizes));
-		UpdateSecurityVisitor.disableSecurity(((GroupBy) groups).getArguments()[0]);
+		UpdateSecurityVisitor.disableSecurity(((FunctionCall) groups).getArguments()[0]);
 		assertSecuredAccess(groups, 4, 0);
 	}
 

@@ -28,6 +28,11 @@ public class I18NConstants extends I18NConstantsBase {
 	 */
 	public static ResKey1 EXECUTED_CUSTOM_SCRIPT__SCRIPT;
 
+	/**
+	 * @en Show TL-Script documentation
+	 */
+	public static ResKey SHOW_TL_SCRIPT_DOCUMENTATION;
+
 	static {
 		initConstants(I18NConstants.class);
 	}

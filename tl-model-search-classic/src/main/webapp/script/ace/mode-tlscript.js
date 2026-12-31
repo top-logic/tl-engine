@@ -13,9 +13,9 @@ ace.define('ace/mode/tlscript', function(require, exports, module) {
 					return;
 				}
 				services.tlscriptsearch.startRequest(editor, callback);
+				services.tlscriptsearch.enableHelpLinks(editor);
 				
-				var editorID = editor.container.id;
-				var controlID = editorID.substring(0, editorID.lastIndexOf('-editor'));
+				var controlID = services.tlscriptsearch.controlID(editor);
 				
 				var line = session.getLine(pos.row);
 				var prefixLine = line.substring(0, pos.column);
@@ -291,6 +291,63 @@ services.tlscriptsearch = {
 	 */
 	startRequest: function(editor, callback) {
 		this._request = {editor: editor, callback: callback};
+	},
+	
+	/**
+	 * The ID of the control displaying the given editor.
+	 */
+	controlID: function(editor) {
+		var editorID = editor.container.id;
+		return editorID.substring(0, editorID.lastIndexOf('-editor'));
+	},
+	
+	/**
+	 * The completer whose help waits for the documentation a link refers to, null if there is none.
+	 */
+	_helpRequest: null,
+	
+	/**
+	 * Makes a link of the help to a function or another page of the help show that documentation in place
+	 * of the current one. A link to another site opens in a window of its own.
+	 */
+	enableHelpLinks: function(editor) {
+		var completer = editor.completer;
+		if (completer == null || completer.tlScriptHelpLinks) {
+			return;
+		}
+		completer.tlScriptHelpLinks = true;
+		
+		var openLink = completer.onTooltipClick;
+		completer.onTooltipClick = function(event) {
+			var link = event.target.closest('a[href]');
+			var href = link == null ? null : link.getAttribute('href');
+			if (href == null || !href.startsWith('?')) {
+				return openLink.call(completer, event);
+			}
+			event.preventDefault();
+			var page = new URLSearchParams(href).get('page');
+			if (page) {
+				services.tlscriptsearch._helpRequest = completer;
+				services.ajax.execute('dispatchControlCommand', {
+					controlCommand: 'tlScriptDocumentation',
+					controlID: services.tlscriptsearch.controlID(editor),
+					page: page
+				});
+			}
+		};
+	},
+	
+	/**
+	 * Shows the documentation a link of the help refers to, unless the help was closed.
+	 */
+	showDocumentation: function(docHTML) {
+		var completer = this._helpRequest;
+		this._helpRequest = null;
+		if (completer == null || completer.tooltipNode == null) {
+			return;
+		}
+		completer.tooltipNode.innerHTML = docHTML;
+		completer.tooltipNode.scrollTop = 0;
 	},
 	
 	/**

@@ -14,7 +14,8 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-import com.top_logic.model.search.expr.SearchExpression;
+import com.top_logic.model.search.expr.config.operations.StructFunctions;
+import com.top_logic.model.search.expr.interpreter.SearchExpressionPart;
 import com.top_logic.util.error.TopLogicException;
 
 /**
@@ -38,7 +39,7 @@ public class StructType extends AbstractList<Object> {
 	 * @param keys
 	 *        The names of the properties.
 	 */
-	public StructType(SearchExpression expr, Object[] keys) {
+	public StructType(SearchExpressionPart expr, Object[] keys) {
 		this(expr, keys, false);
 	}
 
@@ -52,7 +53,7 @@ public class StructType extends AbstractList<Object> {
 	 * @param fromList
 	 *        Whether the keys were given as a single list, see {@link #isFromList()}.
 	 */
-	public StructType(SearchExpression expr, Object[] keys, boolean fromList) {
+	public StructType(SearchExpressionPart expr, Object[] keys, boolean fromList) {
 		_keys = keys;
 		_index = createIndex(expr, keys);
 		_fromList = fromList;
@@ -62,15 +63,16 @@ public class StructType extends AbstractList<Object> {
 	 * Whether the keys of this type were given as a single list.
 	 * 
 	 * <p>
-	 * The number of keys of such a type is only known at runtime, so {@link NewStruct} accepts the
-	 * values of its instances as a single list as well.
+	 * The number of keys of such a type is only known at runtime, so
+	 * {@link StructFunctions#newStruct(Object, Object...)} accepts the values of its instances as a
+	 * single list as well.
 	 * </p>
 	 */
 	public boolean isFromList() {
 		return _fromList;
 	}
 
-	private static Map<Object, Integer> createIndex(SearchExpression expr, Object[] keys) {
+	private static Map<Object, Integer> createIndex(SearchExpressionPart expr, Object[] keys) {
 		Map<Object, Integer> result = new LinkedHashMap<>();
 		for (int n = 0, cnt = keys.length; n < cnt; n++) {
 			Object key = keys[n];

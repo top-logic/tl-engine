@@ -29,8 +29,7 @@ import com.top_logic.model.search.expr.CompareOp;
 import com.top_logic.model.search.expr.DynamicGet;
 import com.top_logic.model.search.expr.DynamicInstanceOf;
 import com.top_logic.model.search.expr.Filter;
-import com.top_logic.model.search.expr.GenericMethod;
-import com.top_logic.model.search.expr.GenericMethodWithSecurity;
+import com.top_logic.model.search.expr.FunctionCall;
 import com.top_logic.model.search.expr.GetDay;
 import com.top_logic.model.search.expr.IfElse;
 import com.top_logic.model.search.expr.IsEmpty;
@@ -49,7 +48,7 @@ import com.top_logic.model.search.expr.Size;
 import com.top_logic.model.search.expr.Union;
 import com.top_logic.model.search.expr.Var;
 import com.top_logic.model.search.expr.config.SearchBuilder;
-import com.top_logic.model.search.expr.config.operations.MethodBuilder;
+import com.top_logic.model.search.expr.config.operations.ScriptFunction;
 
 /**
  * Inline transformation that directly computes operations on constant values.
@@ -191,11 +190,11 @@ public class ConstantFolding {
 				return literal(Boolean.valueOf(literalBoolean(result)));
 			} else {
 				try {
-					MethodBuilder<?> toBooleanBuilder = SearchBuilder.getInstance().getBuilder("toBoolean");
-					if (toBooleanBuilder == null) {
+					ScriptFunction toBoolean = SearchBuilder.getInstance().getFunction("toBoolean");
+					if (toBoolean == null) {
 						throw new IllegalStateException("Missing built-in method 'toBoolean'.");
 					}
-					return toBooleanBuilder.build(null, new SearchExpression[] { result });
+					return toBoolean.build(null, new SearchExpression[] { result });
 				} catch (ConfigurationException ex) {
 					throw new ConfigurationError(ex);
 				}
@@ -366,33 +365,33 @@ public class ConstantFolding {
 		}
 
 		@Override
-		protected SearchExpression composeGenericMethod(GenericMethod expr, Void arg,
+		protected SearchExpression composeFunctionCall(FunctionCall expr, Void arg,
 				List<SearchExpression> argumentsResult) {
 			if (!expr.isSideEffectFree()) {
-				return super.composeGenericMethod(expr, arg, argumentsResult);
+				return super.composeFunctionCall(expr, arg, argumentsResult);
 			}
 
 			// Make model access static, if possible.
-			if (expr instanceof DynamicGet dynamicGet) {
+			if (expr.getFunction() == DynamicGet.INSTANCE) {
 				SearchExpression property = argumentsResult.get(1);
 				if (isLiteral(property)) {
 					return access(argumentsResult.get(0), (TLStructuredTypePart) literalValue(property),
-						dynamicGet.usesSecurity());
+						expr.usesSecurity());
 				} else {
-					return super.composeGenericMethod(expr, arg, argumentsResult);
+					return super.composeFunctionCall(expr, arg, argumentsResult);
 				}
-			} else if (expr instanceof DynamicInstanceOf) {
+			} else if (expr.getFunction() == DynamicInstanceOf.INSTANCE) {
 				SearchExpression type = argumentsResult.get(1);
 				if (isLiteral(type)) {
 					return instanceOf(argumentsResult.get(0), (TLStructuredType) literalValue(type));
 				} else {
-					return super.composeGenericMethod(expr, arg, argumentsResult);
+					return super.composeFunctionCall(expr, arg, argumentsResult);
 				}
 			}
 
 			for (SearchExpression argExpr : argumentsResult) {
 				if (!isLiteral(argExpr)) {
-					return super.composeGenericMethod(expr, arg, argumentsResult);
+					return super.composeFunctionCall(expr, arg, argumentsResult);
 				}
 			}
 
@@ -402,19 +401,11 @@ public class ConstantFolding {
 				arguments[n] = literalValue(argumentsResult.get(n));
 			}
 
-			if (expr.canEvaluateAtCompileTime(arguments) && !requiresOperation(expr)) {
+			if (expr.canEvaluateAtCompileTime(arguments)) {
 				return literal(expr.evalAtCompileTime(arguments));
 			} else {
-				return super.composeGenericMethod(expr, arg, argumentsResult);
+				return super.composeFunctionCall(expr, arg, argumentsResult);
 			}
-		}
-
-		/**
-		 * Whether the given function requires an operation of its caller: its outcome depends on
-		 * the user evaluating the script.
-		 */
-		private boolean requiresOperation(GenericMethod expr) {
-			return expr instanceof GenericMethodWithSecurity secured && secured.getRequiredOperation() != null;
 		}
 
 		/**

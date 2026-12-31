@@ -5,6 +5,9 @@
 */
 package com.top_logic.model.search.expr.config.operations.binary;
 
+import static com.top_logic.model.search.expr.CallReference.*;
+import static com.top_logic.model.search.expr.SearchExpression.*;
+
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
@@ -30,57 +33,17 @@ import org.apache.poi.ss.usermodel.WorkbookFactory;
 
 import com.top_logic.base.office.excel.ExcelDates;
 import com.top_logic.basic.ExceptionUtil;
-import com.top_logic.basic.config.ConfigurationException;
-import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.io.binary.BinaryDataSource;
-import com.top_logic.model.TLType;
-import com.top_logic.model.search.expr.EvalContext;
-import com.top_logic.model.search.expr.GenericMethod;
-import com.top_logic.model.search.expr.SearchExpression;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.expr.config.operations.AbstractSimpleMethodBuilder;
-import com.top_logic.model.search.expr.config.operations.ArgumentDescriptor;
-import com.top_logic.model.search.expr.config.operations.MethodBuilder;
 import com.top_logic.util.error.TopLogicException;
 
 /**
- * {@link GenericMethod} parsing an Excel-File. By Default the active sheet will be imported. But
+ * Parser for an Excel file. By Default the active sheet will be imported. But
  * you can select to import all sheets, by setting the boolean IMPORT_ALL_SHEETS to true or a list
  * of Sheets given by their index or names.
  * 
  * @author <a href="mailto:maziar.behdju@top-logic.com">Maziar Behdju</a>
  */
-public class ParseExcel extends GenericMethod {
-
-	/**
-	 * Position of the input xls or xlsx file (for parsing) in arguments
-	 */
-	private static final int INPUT_DATA_INDEX = 0;
-
-	/**
-	 * Position of the Boolean, which indicates if sheets in excel file should be imported.
-	 */
-	private static final int IMPORT_ALL_SHEETS_INDEX = 1;
-
-	/**
-	 * Position of the sheet lists indices for import.
-	 */
-	private static final int IMPORT_SELECTED_SHEETS_INDEX = 2;
-
-	/**
-	 * Position of given parsers in arguments
-	 */
-	private static final int HEADERS_INDEX = 3;
-
-	private static final int IMPORT_ACTIVE_SHEET_INDEX = 4;
-
-	/**
-	 * Position of the Boolean, which indicates if the raw result of parsing is returned (as a List
-	 * of Strings).
-	 */
-	private static final int RAW_INDEX = 5;
-
-	private static final int EVALUATE_FORMULAS_INDEX = 6;
+final class ParseExcel {
 
 	private int NUMBER_OF_SHEETS_FOR_IMPORT = 1;
 
@@ -105,41 +68,29 @@ public class ParseExcel extends GenericMethod {
 	private FormulaEvaluator _evaluator = null;
 
 	/**
-	 * Creates a {@link ParseExcel}.
+	 * Parses the given Excel file.
+	 *
+	 * <p>
+	 * The parser keeps the state of a run, an instance must be used only once.
+	 * </p>
 	 */
-	public ParseExcel(String name, SearchExpression[] arguments) {
-		super(name, arguments);
-	}
-
-	@Override
-	public GenericMethod copy(SearchExpression[] arguments) {
-		return new ParseExcel(getName(), arguments);
-	}
-
-	@Override
-	public TLType getType(List<TLType> argumentTypes) {
-		return null;
-	}
-
 	@SuppressWarnings("unchecked")
-	@Override
-	protected Object eval(Object[] arguments, EvalContext definitions) {
-		Object input = arguments[INPUT_DATA_INDEX];
+	Object parse(Object input, boolean importAllSheets, Object importSheets, Object headerCells,
+			boolean importActiveSheet, boolean raw, boolean evaluateFormulas) {
 		if (input == null) {
 			return null;
 		}
 
-		IMPORT_ALL_SHEETS = asBoolean(arguments[IMPORT_ALL_SHEETS_INDEX]);
-		IMPORT_ACTIVE_SHEET = asBoolean(arguments[IMPORT_ACTIVE_SHEET_INDEX]);
-		IMPORT_SELECTED_SHEETS = (List<Object>) asList(arguments[IMPORT_SELECTED_SHEETS_INDEX]);
-		EVALUATE_FORMULAS = asBoolean(arguments[EVALUATE_FORMULAS_INDEX]);
+		IMPORT_ALL_SHEETS = importAllSheets;
+		IMPORT_ACTIVE_SHEET = importActiveSheet;
+		IMPORT_SELECTED_SHEETS = (List<Object>) asList(importSheets);
+		EVALUATE_FORMULAS = evaluateFormulas;
 		fixSelectedSheetsEntries();
-		HEADERS_AT = getHeaderMap(arguments);
+		HEADERS_AT = getHeaderMap(headerCells);
 
 		Map<Object, List<List<Object>>> importedSheets = parse(input);
 
-		Boolean raw = asBoolean(arguments[RAW_INDEX]);
-		if (raw == true) {
+		if (raw) {
 			return determineReturn(importedSheets);
 		} else {
 			HashMap<Object, List<Map<String, Object>>> mapedResult = new HashMap<>();
@@ -398,7 +349,7 @@ public class ParseExcel extends GenericMethod {
 		for (int i = 0; i < IMPORT_SELECTED_SHEETS.size(); ++i) {
 			Object value = IMPORT_SELECTED_SHEETS.get(i);
 			if (value instanceof Number) {
-				int intValue = asInt(value);
+				int intValue = asInt(CALL, value);
 				newList.add(intValue);
 			} else {
 				newList.add(value);
@@ -459,11 +410,10 @@ public class ParseExcel extends GenericMethod {
 
 		} catch (IOException | MimeTypeParseException ex) {
 			throw new TopLogicException(I18NConstants.ERROR_CONVERSION_FAILED__MSG_EXPR
-				.fill(ExceptionUtil.reasonKey(ex), this),
+				.fill(ExceptionUtil.reasonKey(ex), CALL),
 				ex);
 		}
 	}
-
 
 	private void addSheetValues(Sheet sheet, Map<Object, List<List<Object>>> importedSheets, Object importSheet) {
 		int lastRow = sheet.getLastRowNum();
@@ -540,62 +490,28 @@ public class ParseExcel extends GenericMethod {
 	}
 
 	@SuppressWarnings("unchecked")
-	private Map<Object, List<Object>> getHeaderMap(Object[] arguments) {
+	private Map<Object, List<Object>> getHeaderMap(Object headerCells) {
 		Map<Object, List<Object>> result = new HashMap<>();
-		Object value = arguments[HEADERS_INDEX];
+		Object value = headerCells;
 		if (value != null) {
 			if (value instanceof Map<?, ?>) {
-				Map<?, ?> parsers = asMap(arguments[HEADERS_INDEX]);
+				Map<?, ?> parsers = asMap(CALL, headerCells);
 				for (Entry<?, ?> entry : parsers.entrySet()) {
 					Object key = entry.getKey();
 					List<Object> headers = (List<Object>) asList(entry.getValue());
 					if (key instanceof String) {
 						result.put((String) key, headers);
 					} else {
-						int keyAsInt = asInt(key);
+						int keyAsInt = asInt(CALL, key);
 						result.put(keyAsInt, headers);
 					}
 				}
 			} else {
-				List<Object> headers = (List<Object>) asList(arguments[HEADERS_INDEX]);
+				List<Object> headers = (List<Object>) asList(headerCells);
 				result.put(FOR_ALL, headers);
 			}
 		}
 		return result;
 	}
 
-
-	/**
-	 * {@link MethodBuilder} for {@link ParseExcel}.
-	 */
-	public static class Builder extends AbstractSimpleMethodBuilder<ParseExcel> {
-
-		private static final ArgumentDescriptor DESCRIPTOR = ArgumentDescriptor.builder()
-			.mandatory("input")
-			.optional("importAllSheets", false)
-			.optional("importSheets")
-			.optional("headers")
-			.optional("importActiveSheet", false)
-			.optional("raw", false)
-			.optional("evaluateFormulas", true)
-			.build();
-
-		/**
-		 * Creates a {@link Builder}.
-		 */
-		public Builder(InstantiationContext context, Config<?> config) {
-			super(context, config);
-		}
-
-		@Override
-		public ParseExcel build(Expr expr, SearchExpression[] args) throws ConfigurationException {
-			return new ParseExcel(getName(), args);
-		}
-
-		@Override
-		public ArgumentDescriptor descriptor() {
-			return DESCRIPTOR;
-		}
-	}
 }
-

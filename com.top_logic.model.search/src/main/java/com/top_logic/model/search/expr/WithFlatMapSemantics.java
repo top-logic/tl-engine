@@ -7,6 +7,7 @@ package com.top_logic.model.search.expr;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.function.Function;
 
 import com.top_logic.model.search.expr.interpreter.SearchExpressionPart;
 
@@ -37,11 +38,7 @@ public interface WithFlatMapSemantics<P> extends SearchExpressionPart {
 	 * @return The evaluation result.
 	 */
 	default Object evalPotentialFlatMap(EvalContext definitions, Object base, P param) {
-		if (base instanceof Collection<?>) {
-			return evalFlatMap(definitions, (Collection<?>) base, param);
-		} else {
-			return evalDirect(definitions, base, param);
-		}
+		return evalPotentialFlatMap(base, value -> evalDirect(definitions, value, param));
 	}
 
 	/**
@@ -54,11 +51,28 @@ public interface WithFlatMapSemantics<P> extends SearchExpressionPart {
 	 * </p>
 	 */
 	default Object evalFlatMap(EvalContext definitions, Collection<?> base, P param) {
+		return evalFlatMap(base, value -> evalDirect(definitions, value, param));
+	}
+
+	/**
+	 * Computes a function on a value, or on each entry, if the value is a collection.
+	 *
+	 * @see #evalPotentialFlatMap(EvalContext, Object, Object)
+	 */
+	static Object evalPotentialFlatMap(Object base, Function<Object, ?> function) {
+		if (base instanceof Collection<?> collection) {
+			return evalFlatMap(collection, function);
+		} else {
+			return function.apply(base);
+		}
+	}
+
+	private static Object evalFlatMap(Collection<?> base, Function<Object, ?> function) {
 		Collection<Object> result = new ArrayList<>();
 		for (Object entry : base) {
 			Object entryResult;
 			try {
-				entryResult = evalDirect(definitions, entry, param);
+				entryResult = function.apply(entry);
 			} catch (ReadDenied ex) {
 				// The entry depends on a value the user must not read.
 				continue;

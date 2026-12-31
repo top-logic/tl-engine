@@ -23,6 +23,7 @@ import com.top_logic.basic.io.binary.BinaryDataFactory;
 import com.top_logic.basic.reflect.TypeIndex;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.ResKey1;
+import com.top_logic.bpe.BPEUtil;
 import com.top_logic.bpe.bpml.BPMLDefinitions;
 import com.top_logic.bpe.bpml.display.ConfigurableCondition;
 import com.top_logic.bpe.bpml.display.RuleType;
@@ -292,6 +293,17 @@ public class TestProcessExecutions extends BasicTestCase {
 			return null;
 		});
 		assertTrue(((List<?>) as(_other, () -> tasks.execute())).isEmpty());
+	}
+
+	public void testReachableNodes() throws ConfigurationException {
+		QueryExecutor reachable = compile("t -> reachableNodes($t)");
+		assertEquals(Boolean.FALSE, reachable.execute((Object) null));
+
+		as(_actor, () -> {
+			Token review = ProcessExecutions.startTask(inTx(() -> ProcessExecutions.start(_start, _actor)));
+			assertEquals(BPEUtil.getPossibleTransitions(review).keySet(), reachable.execute(review));
+			return null;
+		});
 	}
 
 	public void testStartEventByName() throws ConfigurationException {

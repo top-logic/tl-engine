@@ -320,7 +320,7 @@ public class TestMcpSignInSettings extends BasicTestCase {
 				continue;
 			}
 			for (Method method : type.getDeclaredMethods()) {
-				if (TLScriptMethod.Builder.isScriptFunction(method)) {
+				if (TLScriptMethod.isScriptFunction(method)) {
 					result.add(method);
 				}
 			}

@@ -15,6 +15,8 @@ import test.com.top_logic.basic.AssertProtocol;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
 import com.top_logic.basic.FileManager;
+import com.top_logic.basic.config.SimpleInstantiationContext;
+import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.thread.DryRun;
 import com.top_logic.basic.thread.ThreadLocalBinding;
 import com.top_logic.element.model.DynamicModelService;
@@ -22,9 +24,11 @@ import com.top_logic.model.TLModel;
 import com.top_logic.model.annotate.util.AttributeSettings;
 import com.top_logic.model.impl.TLModelImpl;
 import com.top_logic.model.impl.TransientObjectFactory;
+import com.top_logic.model.search.expr.FunctionCall;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.SearchExpressionFactory;
 import com.top_logic.model.search.expr.config.SearchBuilder;
+import com.top_logic.model.search.expr.config.operations.ScriptFunction;
 import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.model.search.readonly.SideEffects;
 import com.top_logic.util.error.TopLogicException;
@@ -70,7 +74,15 @@ public class TestParseXml extends TestCase {
 			SearchExpressionFactory.literal(Boolean.TRUE),
 			SearchExpressionFactory.literal(Boolean.FALSE),
 		};
-		return new ParseXml(NAME, arguments, null, true);
+		return new FunctionCall(function(), arguments, true);
+	}
+
+	private static ScriptFunction function() {
+		ParseXml.Config<?> config = TypedConfiguration.newConfigItem(ParseXml.Config.class);
+		config.update(config.descriptor().getProperty(ParseXml.Config.NAME_ATTRIBUTE), NAME);
+		ParseXml resolver =
+			(ParseXml) SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY.getInstance(config);
+		return resolver.getFunction(NAME);
 	}
 
 	private static TLModel coreModel() {

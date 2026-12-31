@@ -44,7 +44,7 @@ public class TestServiceMethodRegistryFunctions extends AbstractClientFunctionTe
 		registry.startUp();
 		try {
 			assertEquals(Set.of("valid"), Set.copyOf(registry.getMethodNames()));
-			assertNotNull(registry.getMethodBuilder("valid"));
+			assertNotNull(registry.getFunction("valid"));
 		} finally {
 			registry.shutDown();
 		}

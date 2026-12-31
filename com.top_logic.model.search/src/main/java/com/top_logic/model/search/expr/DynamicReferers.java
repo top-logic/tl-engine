@@ -5,55 +5,40 @@
  */
 package com.top_logic.model.search.expr;
 
-import java.util.List;
-
-import com.top_logic.basic.config.ConfigurationException;
-import com.top_logic.basic.config.InstantiationContext;
-import com.top_logic.basic.config.annotation.defaults.StringDefault;
-import com.top_logic.model.TLObject;
 import com.top_logic.model.TLReference;
-import com.top_logic.model.TLStructuredTypePart;
-import com.top_logic.model.TLType;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.expr.config.operations.AbstractSimpleMethodBuilder;
+import com.top_logic.model.search.expr.config.operations.ArgumentDescriptor;
+import com.top_logic.model.search.expr.config.operations.ScriptFunction;
 
 /**
- * {@link GenericMethod} fetching a value from a {@link TLObject} where the
- * {@link TLStructuredTypePart part} to get value for is dynamically given by a
- * {@link SearchExpression}.
- * 
+ * The function <code>referers</code> looking up the objects pointing to an object through a
+ * {@link TLReference reference} that is computed when the script runs.
+ *
+ * @see Referers
+ *
  * @author <a href="mailto:daniel.busche@top-logic.com">Daniel Busche</a>
  */
-public class DynamicReferers extends GenericMethodWithSecurity implements WithFlatMapSemantics<TLReference> {
+public final class DynamicReferers extends ScriptFunction {
 
-	/**
-	 * Creates a new {@link DynamicReferers}.
-	 */
-	public DynamicReferers(String name, SearchExpression[] arguments, boolean usesSecurity) {
-		super(name, arguments, usesSecurity);
+	/** Singleton {@link DynamicReferers} instance. */
+	public static final DynamicReferers INSTANCE = new DynamicReferers();
+
+	private static final ArgumentDescriptor DESCRIPTOR = ArgumentDescriptor.builder()
+		.mandatory("object")
+		.mandatory("attr")
+		.build();
+
+	private DynamicReferers() {
+		super("referers");
 	}
 
 	@Override
-	public GenericMethod copy(SearchExpression[] arguments) {
-		return new DynamicReferers(getName(), arguments, usesSecurity());
+	public ArgumentDescriptor descriptor() {
+		return DESCRIPTOR;
 	}
 
 	@Override
-	public TLType getType(List<TLType> argumentTypes) {
-		/* Unable to determine type of this method statically, because it depends on the type of the
-		 * TLStructureTypePart to search usages for. */
-		return null;
-	}
-
-	@Override
-	protected Object eval(Object[] arguments, EvalContext definitions) {
-		Object arg1 = arguments[1];
-		if (arg1 == null) {
-			// Not yet set
-			return null;
-		}
-		TLReference part = asReference(getArguments()[1], arg1);
-		return evalPotentialFlatMap(definitions, arguments[0], part);
+	public boolean isSideEffectFree(SearchExpression[] arguments) {
+		return true;
 	}
 
 	/**
@@ -66,40 +51,15 @@ public class DynamicReferers extends GenericMethodWithSecurity implements WithFl
 	}
 
 	@Override
-	public Object evalDirect(EvalContext definitions, Object singletonValue, TLReference reference) {
-		return Referers.lookupReferrers(usesSecurity(), singletonValue, reference);
-	}
-
-	/**
-	 * {@link AbstractSimpleMethodBuilder} creating {@link DynamicReferers}.
-	 */
-	public static final class Builder extends AbstractSimpleMethodBuilder<DynamicReferers> {
-
-		/**
-		 * Configuration for the {@link Builder}.
-		 */
-		public interface Config extends AbstractSimpleMethodBuilder.Config<Builder> {
-
-			@StringDefault("dynamicReferers")
-			@Override
-			String getName();
-
+	public Object eval(FunctionCall call, Object[] arguments, EvalContext definitions) {
+		Object attribute = arguments[1];
+		if (attribute == null) {
+			// Not yet set
+			return null;
 		}
-
-		/**
-		 * Creates a {@link Builder}.
-		 */
-		public Builder(InstantiationContext context, Config config) {
-			super(context, config);
-		}
-
-		@Override
-		public DynamicReferers build(Expr expr, SearchExpression[] args)
-				throws ConfigurationException {
-			checkTwoArgs(expr, args);
-			return new DynamicReferers(getConfig().getName(), args, true);
-		}
-
+		TLReference reference = SearchExpression.asReference(call.getArguments()[1], attribute);
+		return WithFlatMapSemantics.evalPotentialFlatMap(arguments[0],
+			value -> Referers.lookupReferrers(call.usesSecurity(), value, reference));
 	}
 
 }

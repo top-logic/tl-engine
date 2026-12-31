@@ -7,10 +7,6 @@ package com.top_logic.model.search.expr;
 
 import static com.top_logic.model.search.expr.SearchExpressionFactory.*;
 
-import com.top_logic.basic.config.InstantiationContext;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.expr.config.operations.AbstractSimpleMethodBuilder;
-import com.top_logic.model.search.expr.config.operations.ArgumentDescriptor;
 import com.top_logic.model.search.expr.query.Args;
 import com.top_logic.model.search.expr.visit.Visitor;
 import com.top_logic.util.error.FailureWithValue;
@@ -95,37 +91,6 @@ public class Try extends SearchExpression {
 			// Execute the catch block with the error message and the thrown value as arguments.
 			return _catchBlock.evalFunction(definitions).eval(definitions, FailureWithValue.message(e),
 				FailureWithValue.value(e));
-		}
-	}
-
-	/**
-	 * {@link AbstractSimpleMethodBuilder} creating {@link Try} expressions.
-	 */
-	public static final class Builder extends AbstractSimpleMethodBuilder<Try> {
-
-		/**
-		 * Description of parameters for a {@link Try}.
-		 */
-		public static final ArgumentDescriptor DESCRIPTOR = ArgumentDescriptor.builder()
-			.mandatory("eval")
-			.optional("catch")
-			.build();
-
-		/**
-		 * Creates a {@link Builder}.
-		 */
-		public Builder(InstantiationContext context, Config<?> config) {
-			super(context, config);
-		}
-
-		@Override
-		public ArgumentDescriptor descriptor() {
-			return DESCRIPTOR;
-		}
-
-		@Override
-		public Try build(Expr expr, SearchExpression[] args) {
-			return new Try(args[0], args.length >= 2 ? args[1] : literal(null));
 		}
 	}
 

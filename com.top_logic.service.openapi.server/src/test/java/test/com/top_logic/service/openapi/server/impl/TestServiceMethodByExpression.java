@@ -46,8 +46,8 @@ import com.top_logic.service.openapi.server.impl.ServiceMethodBuilderByExpressio
 import com.top_logic.service.openapi.server.impl.ServiceMethodByExpression;
 import com.top_logic.service.openapi.server.parameter.ConcreteRequestParameter;
 import com.top_logic.service.openapi.server.parameter.HeaderParameter;
-import com.top_logic.service.openapi.server.script.HTTPResponse;
 import com.top_logic.service.openapi.server.script.Response;
+import com.top_logic.service.openapi.server.script.ResponseFunctions;
 import com.top_logic.util.Resources;
 import com.top_logic.util.error.TopLogicException;
 import com.top_logic.util.model.ModelService;
@@ -339,7 +339,7 @@ public class TestServiceMethodByExpression extends TestCase {
 	}
 
 	/**
-	 * Headers given to {@link HTTPResponse} arrive in the response, a list as one line per value.
+	 * Headers given to {@link ResponseFunctions#response} arrive in the response, a list as one line per value.
 	 */
 	public void testResponseHeaders() throws Exception {
 		CapturingHttpServletResponse resp = run(
@@ -377,7 +377,7 @@ public class TestServiceMethodByExpression extends TestCase {
 
 	/**
 	 * A named binary result is sent with the name in the {@link ContentDisposition#HEADER}, also
-	 * when the operation returns it without {@link HTTPResponse}.
+	 * when the operation returns it without {@link ResponseFunctions#response}.
 	 */
 	public void testNamedBinaryContentDisposition() throws Exception {
 		CapturingHttpServletResponse wrapped = new CapturingHttpServletResponse();

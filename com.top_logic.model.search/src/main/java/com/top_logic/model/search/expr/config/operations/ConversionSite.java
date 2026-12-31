@@ -51,6 +51,23 @@ public interface ConversionSite {
 	}
 
 	/**
+	 * {@link ConversionSite} of the result of a function passed as argument to a parameter of a
+	 * TL-Script function.
+	 *
+	 * @param function
+	 *        The name of the TL-Script function.
+	 * @param parameter
+	 *        The name of the parameter receiving the function whose result is converted.
+	 */
+	record ArgumentResult(String function, String parameter) implements ConversionSite {
+		@Override
+		public ResKey wrongValue(String expectedType, Object value) {
+			return I18NConstants.ERROR_WRONG_ARGUMENT_RESULT__FUN_ARG_EXPECTED_VAL.fill(function, parameter,
+				expectedType, value);
+		}
+	}
+
+	/**
 	 * {@link ConversionSite} of the result of a TL-Script implementation of a Java method.
 	 *
 	 * @param type

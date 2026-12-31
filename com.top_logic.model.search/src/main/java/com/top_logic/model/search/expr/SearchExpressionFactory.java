@@ -5,7 +5,6 @@
  */
 package com.top_logic.model.search.expr;
 
-
 import java.util.List;
 
 import com.top_logic.basic.treexf.TreeMaterializer.NoFactory;
@@ -16,7 +15,6 @@ import com.top_logic.model.TLReference;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.search.expr.compile.eval.CompiledValue;
-import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.html.AttributeMacro;
 import com.top_logic.model.search.expr.html.HtmlMacro;
 import com.top_logic.model.search.expr.html.TagMacro;
@@ -52,28 +50,28 @@ public class SearchExpressionFactory {
 	}
 
 	/**
-	 * Sets the {@link GenericMethodWithSecurity#usesSecurity() security flag} of the given method
+	 * Sets the {@link FunctionCall#usesSecurity() security flag} of the given
 	 * call.
 	 *
 	 * <p>
-	 * A {@link GenericMethodWithSecurity} is re-created from its
-	 * {@link com.top_logic.model.search.expr.config.operations.MethodBuilder} with security enabled.
+	 * A {@link FunctionCall} is re-created from its {@link FunctionCall#getFunction() function} with
+	 * security enabled.
 	 * A generic transformation tree therefore carries the flag of the original call in a wrapper
 	 * node that is materialized by this method.
 	 * </p>
 	 *
-	 * @param method
-	 *        The method call to update.
+	 * @param call
+	 *        The call to update.
 	 * @param usesSecurity
-	 *        See {@link GenericMethodWithSecurity#usesSecurity()}.
-	 * @return The given method call.
+	 *        See {@link FunctionCall#usesSecurity()}.
+	 * @return The given call.
 	 *
-	 * @see com.top_logic.model.search.expr.visit.GenericDescendingVisitor#visitGenericMethod(GenericMethod,
+	 * @see com.top_logic.model.search.expr.visit.GenericDescendingVisitor#visitFunctionCall(FunctionCall,
 	 *      Object)
 	 */
-	public static GenericMethodWithSecurity withSecurity(GenericMethodWithSecurity method, boolean usesSecurity) {
-		method.setUsesSecurity(usesSecurity);
-		return method;
+	public static FunctionCall withSecurity(FunctionCall call, boolean usesSecurity) {
+		call.setUsesSecurity(usesSecurity);
+		return call;
 	}
 
 	/**
@@ -697,44 +695,6 @@ public class SearchExpressionFactory {
 	}
 
 	/**
-	 * Creates a {@link FirstElement} expression.
-	 */
-	public static FirstElement firstElement(SearchExpression[] list) {
-		return new FirstElement(list);
-	}
-
-	/**
-	 * Creates a {@link LastElement} expression.
-	 */
-	public static LastElement lastElement(SearchExpression[] list) {
-		return new LastElement(list);
-	}
-
-	/**
-	 * Creates a {@link ElementAt} expression.
-	 */
-	public static ElementAt elementAt(SearchExpression[] args) {
-		return new ElementAt(args);
-	}
-
-	/**
-	 * Creates a {@link ElementIndex} expression.
-	 */
-	public static ElementIndex elementIndex(SearchExpression[] args) {
-		return new ElementIndex(args);
-	}
-
-	/**
-	 * Creates a {@link Fill} expression.
-	 *
-	 * @param arguments
-	 *        See {@link Fill#getArguments()}.
-	 */
-	public static Fill reskeyArguments(SearchExpression... arguments) {
-		return new Fill(arguments);
-	}
-
-	/**
 	 * Creates a {@link HtmlMacro} expression.
 	 */
 	public static HtmlMacro html(SearchExpression... contents) {
@@ -760,15 +720,6 @@ public class SearchExpressionFactory {
 	 */
 	public static Try tryExpr(SearchExpression tryBlock, SearchExpression catchBlock) {
 		return new Try(tryBlock, catchBlock);
-	}
-
-	/**
-	 * Creates a {@link ReduceOperation} expression.
-	 * 
-	 * @see Expr
-	 */
-	public static ReduceOperation reduce(SearchExpression... arguments) {
-		return new ReduceOperation(arguments);
 	}
 
 }

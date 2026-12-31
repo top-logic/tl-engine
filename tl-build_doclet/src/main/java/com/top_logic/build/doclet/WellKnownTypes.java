@@ -15,6 +15,7 @@ import javax.lang.model.element.Element;
 import javax.lang.model.element.ElementKind;
 import javax.lang.model.element.ExecutableElement;
 import javax.lang.model.element.TypeElement;
+import javax.lang.model.element.VariableElement;
 import javax.lang.model.type.TypeMirror;
 import javax.lang.model.util.Elements;
 import javax.lang.model.util.Types;
@@ -31,6 +32,9 @@ public class WellKnownTypes {
 	private static final String ABSTRACT_ANNOTATION = "com.top_logic.basic.config.annotation.Abstract";
 
 	private static final String NAME_ANNOTATION = "com.top_logic.basic.config.annotation.Name";
+
+	private static final String SCRIPT_PREFIX_ANNOTATION =
+		"com.top_logic.model.search.expr.config.operations.ScriptPrefix";
 
 	private static final String EXTERNAL_ANNOTATION = "com.top_logic.basic.config.annotation.External";
 
@@ -68,6 +72,10 @@ public class WellKnownTypes {
 	private static final String USES_SECURITY_ANNOTATION =
 		"com.top_logic.model.search.expr.config.operations.UsesSecurity";
 
+	private static final String EVAL_CONTEXT_TYPE = "com.top_logic.model.search.expr.EvalContext";
+
+	private static final String CALL_SOURCE_TYPE = "com.top_logic.model.search.expr.config.dom.Expr";
+
 	TypeMirror _tlScriptFunctionsType;
 
 	TypeMirror _configType;
@@ -103,6 +111,10 @@ public class WellKnownTypes {
 	TypeMirror _nameAnnotation;
 
 	ExecutableElement _nameValue;
+
+	TypeMirror _scriptPrefixAnnotation;
+
+	ExecutableElement _scriptPrefixValue;
 
 	TypeMirror _abstractAnnotation;
 
@@ -148,6 +160,8 @@ public class WellKnownTypes {
 
 	TypeMirror _usesSecurityAnnotation;
 
+	private final List<TypeMirror> _scriptContextTypes;
+
 	/**
 	 * Creates a new {@link WellKnownTypes}.
 	 */
@@ -180,6 +194,9 @@ public class WellKnownTypes {
 		_instantiationContext = typeMirror("com.top_logic.basic.config.InstantiationContext");
 		_inAppAnnotation = typeMirror(IN_APP_ANNOTATION);
 		_usesSecurityAnnotation = typeMirror(USES_SECURITY_ANNOTATION);
+		_scriptContextTypes = Arrays.asList(
+			typeMirror(EVAL_CONTEXT_TYPE),
+			typeMirror(CALL_SOURCE_TYPE));
 		_abstractAnnotation = typeMirror(ABSTRACT_ANNOTATION);
 		_externalAnnotation = typeMirror(EXTERNAL_ANNOTATION);
 		_factoryAnnotation = typeMirror(FACTORY_ANNOTATION);
@@ -217,6 +234,11 @@ public class WellKnownTypes {
 			_templateVariableName = methodByName(templateVariable, "value");
 		} else {
 			// May happen during tests.
+		}
+		TypeElement scriptPrefix = typeElement(SCRIPT_PREFIX_ANNOTATION);
+		if (scriptPrefix != null) {
+			_scriptPrefixAnnotation = scriptPrefix.asType();
+			_scriptPrefixValue = methodByName(scriptPrefix, "value");
 		}
 		TypeElement customKey = typeElement(CUSTOM_KEY_ANNOTATION);
 		if (customKey != null) {
@@ -327,6 +349,18 @@ public class WellKnownTypes {
 	}
 
 	/**
+	 * The prefix that a class of TL-Script functions declares for the names of its functions.
+	 */
+	public Optional<String> getScriptPrefix(TypeElement functionsClass) {
+		if (_scriptPrefixAnnotation == null) {
+			return Optional.empty();
+		}
+		AnnotationMirror annotation = getAnnotation(functionsClass, _scriptPrefixAnnotation);
+		return annotation == null ? Optional.empty()
+			: Optional.of((String) annotation.getElementValues().get(_scriptPrefixValue).getValue());
+	}
+
+	/**
 	 * Whether the {@link Override} annotation is present.
 	 */
 	public boolean hasOverrideAnnotation(ExecutableElement methodDoc) {
@@ -345,6 +379,16 @@ public class WellKnownTypes {
 	 */
 	public boolean hasInAppAnnotation(Element elem) {
 		return hasAnnotation(elem, _inAppAnnotation);
+	}
+
+	/**
+	 * Whether the given parameter of a TL-Script function receives the context of the call
+	 * ({@value #EVAL_CONTEXT_TYPE}) or its source ({@value #CALL_SOURCE_TYPE}) instead of an argument of
+	 * the script.
+	 */
+	public boolean isScriptContext(VariableElement parameter) {
+		TypeMirror type = parameter.asType();
+		return _scriptContextTypes.stream().anyMatch(t -> t != null && _types.isSameType(t, type));
 	}
 
 	/**

@@ -41,6 +41,7 @@ import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.knowledge.service.KBUtils;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.PersistencyLayer;
+import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.service.Revision;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.service.UpdateEvent;
@@ -58,6 +59,7 @@ import com.top_logic.model.search.expr.KBQuery;
 import com.top_logic.model.search.expr.Lambda;
 import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.SearchExpression;
+import com.top_logic.model.search.expr.SearchExpressionFactory;
 import com.top_logic.model.search.expr.interpreter.UpdateSecurityVisitor;
 import com.top_logic.model.search.expr.parser.ParseException;
 import com.top_logic.model.search.expr.query.QueryExecutor;
@@ -563,6 +565,81 @@ public class TestTLScriptSecurity extends AbstractSearchExpressionTest {
 		// null.
 		assertEquals(set(_p1, _p2), evalAsSet(
 			"all(`TestTLScriptSecurity:Project`).filter(p -> $p.get(`TestTLScriptSecurity:Project#responsible`) == null)"));
+	}
+
+	/**
+	 * A function whose result depends on the rights of the user is not replaced by its result when the
+	 * script is compiled: the user compiling a script is in general another one than the user executing
+	 * it.
+	 */
+	public void testFilterOfConstantDependsOnExecutingUser() throws Exception {
+		Revision revision = HistoryUtils.getLastRevision();
+
+		assertComputedForExecutingUser("obj -> filterSecurity($obj) != null", _p1);
+		assertComputedForExecutingUser("obj -> rev -> inRevision($obj, $rev) != null", _p1, revision);
+		assertComputedForExecutingUser("obj -> inCurrent($obj) != null", _p1);
+	}
+
+	/**
+	 * A value read from the session or the personal settings contains only objects the user may see
+	 * when it is read, whoever stored it.
+	 */
+	public void testStoredValueIsFiltered() throws Exception {
+		SearchExpression store = search("v -> storeInSession($v, 'TestTLScriptSecurity-value')");
+		SearchExpression load = search("loadFromSession('TestTLScriptSecurity-value')");
+
+		becomeUser(_root);
+		execute(store, List.of(_p1, "text"));
+		assertEquals(List.of(_p1, "text"), execute(load));
+
+		becomeUser(_other);
+		assertEquals(List.of("text"), execute(load));
+		assertEquals(List.of(_p1, "text"), executeUnsecured(load));
+		assertEquals("The previous value.", List.of("text"), execute(store, _p1));
+		assertNull(execute(load));
+
+		becomeUser(_root);
+		assertEquals("Reading the value does not change it.", _p1, execute(load));
+		execute(store, new Object[] { null });
+	}
+
+	/**
+	 * A user who loses the right on an object no longer gets it from the personal settings.
+	 */
+	public void testPersistentValueIsFiltered() throws Exception {
+		SearchExpression store = search("v -> storeInSession($v, 'TestTLScriptSecurity-value', true)");
+		SearchExpression load = search("loadFromSession('TestTLScriptSecurity-value', true)");
+
+		becomeUser(_user);
+		execute(store, _p1);
+		assertEquals(_p1, execute(load));
+
+		try (Transaction tx = beginTx()) {
+			_p1.tUpdateByName("responsible", null);
+			tx.commit();
+		}
+		assertNull(execute(load));
+		assertEquals(_p1, executeUnsecured(load));
+		execute(store, new Object[] { null });
+	}
+
+	/**
+	 * Compiles the script for constant arguments as each of two users, and executes it as both of them.
+	 */
+	private void assertComputedForExecutingUser(String script, Object... constants) throws Exception {
+		for (Person compiling : List.of(_root, _other)) {
+			SearchExpression call = search(script);
+			for (Object constant : constants) {
+				call = SearchExpressionFactory.call(call, SearchExpressionFactory.literal(constant));
+			}
+			becomeUser(compiling);
+			QueryExecutor executor = QueryExecutor.compile(kb(), model(), call);
+
+			becomeUser(_root);
+			assertEquals(Boolean.TRUE, executor.execute());
+			becomeUser(_other);
+			assertEquals("Compiled as " + compiling.getName(), Boolean.FALSE, executor.execute());
+		}
 	}
 
 	/**

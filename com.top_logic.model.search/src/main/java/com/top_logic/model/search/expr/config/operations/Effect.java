@@ -11,7 +11,6 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
 import com.top_logic.basic.thread.DryRun;
-import com.top_logic.model.search.expr.GenericMethod;
 import com.top_logic.model.search.expr.SideEffect;
 
 /**
@@ -32,7 +31,7 @@ import com.top_logic.model.search.expr.SideEffect;
  * different result.</li>
  * </ul>
  *
- * @see GenericMethod#getSideEffect()
+ * @see ScriptFunction#getSideEffect(SearchExpression[])
  */
 @Retention(RetentionPolicy.RUNTIME)
 @Target(ElementType.METHOD)

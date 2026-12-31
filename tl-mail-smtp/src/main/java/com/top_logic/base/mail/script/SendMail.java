@@ -5,6 +5,8 @@
  */
 package com.top_logic.base.mail.script;
 
+import static com.top_logic.model.search.expr.SearchExpression.*;
+
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -39,66 +41,31 @@ import com.top_logic.base.mail.MailSenderService;
 import com.top_logic.base.services.simpleajax.HTMLFragment;
 import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.StringServices;
-import com.top_logic.basic.config.ConfigurationException;
-import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.io.binary.BinaryDataSource;
 import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.layout.basic.DummyDisplayContext;
 import com.top_logic.mig.html.Media;
-import com.top_logic.model.TLType;
-import com.top_logic.model.search.expr.EvalContext;
-import com.top_logic.model.search.expr.GenericMethod;
-import com.top_logic.model.search.expr.GenericMethodWithSecurity;
 import com.top_logic.model.search.expr.SearchExpression;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.expr.config.operations.AbstractSimpleMethodBuilder;
-import com.top_logic.model.search.expr.config.operations.ArgumentDescriptor;
-import com.top_logic.model.search.expr.config.operations.FunctionOperations;
-import com.top_logic.model.search.expr.config.operations.MethodBuilder;
-import com.top_logic.model.search.expr.config.operations.RequiresOperation;
 import com.top_logic.util.error.TopLogicException;
 
 /**
- * TL-Script function sending an e-mail.
- *
- * <p>
- * When the function is evaluated {@link #usesSecurity() with security checks}, the current user
- * must hold the operation {@link FunctionOperations#EXTERNAL_COMMUNICATION} on the security root.
- * </p>
+ * Creates and sends an e-mail described by a call of {@link MailFunctions#sendMail}.
  */
-@RequiresOperation(FunctionOperations.EXTERNAL_COMMUNICATION)
-public class SendMail extends GenericMethodWithSecurity {
+public final class SendMail {
 
 	private static final String TEXT_PLAIN__UTF8 = textPlain();
 
 	/**
-	 * Creates a {@link SendMail} expression.
+	 * Sends a mail.
 	 *
-	 * @param usesSecurity
-	 *        See {@link #usesSecurity()}.
+	 * @return Whether the mail was sent.
 	 */
-	protected SendMail(String name, SearchExpression[] arguments, boolean usesSecurity) {
-		super(name, arguments, usesSecurity);
-	}
-
-	@Override
-	public GenericMethod copy(SearchExpression[] arguments) {
-		return new SendMail(getName(), arguments, usesSecurity());
-	}
-
-	@Override
-	public TLType getType(List<TLType> argumentTypes) {
-		return null;
-	}
-
-	@Override
-	protected Object eval(Object[] arguments, EvalContext definitions) {
-		String subject = asString(arguments[0]);
-		List<Address> to = asAddresses(arguments[1]);
-		Object body = arguments[2];
-		Collection<?> attachments = asCollection(arguments[3]);
-		List<Address> cc = asAddresses(arguments[4]);
-		List<Address> bcc = asAddresses(arguments[5]);
+	static boolean send(String subject, Object toAddresses, Object body, Object attachmentParts, Object ccAddresses,
+			Object bccAddresses) {
+		List<Address> to = asAddresses(toAddresses);
+		Collection<?> attachments = asCollection(attachmentParts);
+		List<Address> cc = asAddresses(ccAddresses);
+		List<Address> bcc = asAddresses(bccAddresses);
 
 		MailSenderService mailService = MailSenderService.getInstance();
 		MimeMessage message = mailService.createEmptyMessage();
@@ -131,7 +98,7 @@ public class SendMail extends GenericMethodWithSecurity {
 		}
 	}
 
-	private BodyPart asBodyPart(Object object, boolean withDefaultFileName) throws MessagingException {
+	private static BodyPart asBodyPart(Object object, boolean withDefaultFileName) throws MessagingException {
 		if (object instanceof BodyPart body) {
 			return body;
 		}
@@ -184,7 +151,7 @@ public class SendMail extends GenericMethodWithSecurity {
 		return result;
 	}
 
-	private DataHandler asDataHandler(Object input) {
+	private static DataHandler asDataHandler(Object input) {
 		return toDataHandler(input, SearchExpression::asString);
 	}
 
@@ -285,18 +252,18 @@ public class SendMail extends GenericMethodWithSecurity {
 		return result;
 	}
 
-	private void addRecipients(MimeMessage message, RecipientType type, List<Address> addresses)
+	private static void addRecipients(MimeMessage message, RecipientType type, List<Address> addresses)
 			throws MessagingException {
 		for (Address address : addresses) {
 			message.addRecipient(type, address);
 		}
 	}
 
-	private List<Address> asAddresses(Object object) {
-		return asCollection(object).stream().map(this::asAddress).toList();
+	private static List<Address> asAddresses(Object object) {
+		return asCollection(object).stream().map(SendMail::asAddress).toList();
 	}
 
-	private Address asAddress(Object object) {
+	private static Address asAddress(Object object) {
 		if (object instanceof Address address) {
 			return address;
 		}
@@ -322,11 +289,6 @@ public class SendMail extends GenericMethodWithSecurity {
 		}
 	}
 
-	@Override
-	public boolean isSideEffectFree() {
-		return false;
-	}
-
 	private static String textPlain() {
 		try {
 			MimeType result = new MimeType("text", "plain");
@@ -334,38 +296,6 @@ public class SendMail extends GenericMethodWithSecurity {
 			return result.toString();
 		} catch (MimeTypeParseException ex) {
 			return "text/plain";
-		}
-	}
-
-	/**
-	 * {@link MethodBuilder} creating {@link SendMail} expressions.
-	 */
-	public static final class Builder extends AbstractSimpleMethodBuilder<SendMail> {
-
-		private static final ArgumentDescriptor DESCRIPTOR = ArgumentDescriptor.builder()
-			.mandatory("subject")
-			.mandatory("to")
-			.mandatory("body")
-			.optional("attachments")
-			.optional("cc")
-			.optional("bcc")
-			.build();
-
-		/**
-		 * Creates a {@link Builder}.
-		 */
-		public Builder(InstantiationContext context, Config<?> config) {
-			super(context, config);
-		}
-
-		@Override
-		public ArgumentDescriptor descriptor() {
-			return DESCRIPTOR;
-		}
-
-		@Override
-		public SendMail build(Expr expr, SearchExpression[] args) throws ConfigurationException {
-			return new SendMail(getConfig().getName(), args, true);
 		}
 	}
 

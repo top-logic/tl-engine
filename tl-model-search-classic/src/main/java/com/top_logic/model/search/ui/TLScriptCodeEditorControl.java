@@ -52,9 +52,10 @@ public class TLScriptCodeEditorControl extends CodeEditorControl implements TLSc
 	public static final String MODE_TL_SCRIPT = "ace/mode/tlscript";
 
 	private static Map<String, ControlCommand> getControlCommands() {
-		ControlCommand[] autoCompletionCommand = new ControlCommand[] { new TLScriptAutoCompletionCommand(false) };
+		ControlCommand[] helpCommands =
+			new ControlCommand[] { new TLScriptAutoCompletionCommand(false), new TLScriptDocumentationCommand() };
 
-		return createCommandMap(CodeEditorControl.COMMANDS, autoCompletionCommand);
+		return createCommandMap(CodeEditorControl.COMMANDS, helpCommands);
 	}
 
 	/**
@@ -90,6 +91,23 @@ public class TLScriptCodeEditorControl extends CodeEditorControl implements TLSc
 				TagUtil.writeJsString(out, completions);
 				out.append(", ");
 				TagUtil.writeJsString(out, textToCursor);
+				out.append(")");
+			}
+		}));
+	}
+
+	/**
+	 * Replaces the help displayed next to the completions.
+	 *
+	 * @param docHTML
+	 *        The HTML documentation a link in the help refers to.
+	 */
+	public void sendDocumentation(String docHTML) {
+		addUpdate(new JSSnipplet(new DynamicText() {
+			@Override
+			public void append(DisplayContext context, Appendable out) throws IOException {
+				out.append("services.tlscriptsearch.showDocumentation(");
+				TagUtil.writeJsString(out, docHTML);
 				out.append(")");
 			}
 		}));

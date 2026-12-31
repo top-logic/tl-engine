@@ -11,13 +11,12 @@ import test.com.top_logic.model.search.expr.AbstractSearchExpressionTest;
 import test.com.top_logic.model.search.expr.config.operations.EnumDefaultFunctions.Shade;
 
 import com.top_logic.basic.config.ConfigurationException;
-import com.top_logic.basic.config.SimpleInstantiationContext;
-import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.annotation.defaults.FormattedDefault;
 import com.top_logic.basic.config.annotation.defaults.NullDefault;
 import com.top_logic.model.search.expr.config.operations.TLScriptFunctions;
 import com.top_logic.model.search.expr.config.operations.TLScriptMethod;
-import com.top_logic.model.search.expr.config.operations.TLScriptMethod.Builder;
+import java.lang.reflect.Method;
+import java.util.stream.Stream;
 
 /**
  * Test for the default values of optional enum parameters of TL-Script functions declared by
@@ -81,22 +80,15 @@ public class TestEnumParameterDefaults extends AbstractSearchExpressionTest {
 	}
 
 	public void testInvalidDefaultRejected() throws Exception {
-		String spec = UnregisteredFunctions.class.getName() + Builder.METHOD_SEPARATOR + "invalidDefault";
+		Method method = Stream.of(UnregisteredFunctions.class.getMethods())
+			.filter(m -> m.getName().equals("invalidDefault")).findFirst().orElseThrow();
 		try {
-			newBuilder(spec);
-			fail("Invalid enum default of '" + spec + "' must be rejected.");
+			new TLScriptMethod("testInvalidEnumDefault", method);
+			fail("Invalid enum default must be rejected.");
 		} catch (IllegalArgumentException ex) {
 			assertTrue(ex.getMessage(), ex.getMessage().contains("no-such-shade"));
 			assertInstanceof(ex.getCause(), ConfigurationException.class);
 		}
-	}
-
-	private static Builder newBuilder(String method) throws ConfigurationException {
-		TLScriptMethod.Builder.Config config = (TLScriptMethod.Builder.Config) TypedConfiguration
-			.createConfigItemForImplementationClass(TLScriptMethod.Builder.class);
-		config.setName("testInvalidEnumDefault");
-		config.setMethod(method);
-		return new TLScriptMethod.Builder(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, config);
 	}
 
 	public static Test suite() {

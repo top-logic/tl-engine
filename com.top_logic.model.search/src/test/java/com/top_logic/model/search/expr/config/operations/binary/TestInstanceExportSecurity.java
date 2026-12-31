@@ -54,7 +54,7 @@ import com.top_logic.tool.boundsec.manager.AccessManager;
  * {@link #_hidden} dossier.
  * </p>
  *
- * @see InstanceExport
+ * @see DataFormatFunctions#instanceExport
  */
 @SuppressWarnings("javadoc")
 public class TestInstanceExportSecurity extends AbstractSearchExpressionTest {

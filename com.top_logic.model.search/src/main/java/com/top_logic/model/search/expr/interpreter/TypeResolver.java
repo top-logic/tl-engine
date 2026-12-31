@@ -37,7 +37,7 @@ import com.top_logic.model.search.expr.Desc;
 import com.top_logic.model.search.expr.Filter;
 import com.top_logic.model.search.expr.Flatten;
 import com.top_logic.model.search.expr.Foreach;
-import com.top_logic.model.search.expr.GenericMethod;
+import com.top_logic.model.search.expr.FunctionCall;
 import com.top_logic.model.search.expr.GetDay;
 import com.top_logic.model.search.expr.IfElse;
 import com.top_logic.model.search.expr.InstanceOf;
@@ -308,7 +308,7 @@ public class TypeResolver extends DescendingVisitor<TLType, TLType> {
 	}
 
 	@Override
-	protected TLType composeGenericMethod(GenericMethod expr, TLType arg, List<TLType> argumentsResult) {
+	protected TLType composeFunctionCall(FunctionCall expr, TLType arg, List<TLType> argumentsResult) {
 		return setType(expr, expr.getType(argumentsResult));
 	}
 

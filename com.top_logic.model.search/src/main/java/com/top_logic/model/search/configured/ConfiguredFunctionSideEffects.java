@@ -16,7 +16,7 @@ import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Set;
 
-import com.top_logic.model.search.expr.GenericMethod;
+import com.top_logic.model.search.expr.FunctionCall;
 import com.top_logic.model.search.expr.SideEffect;
 import com.top_logic.model.search.expr.Update;
 import com.top_logic.model.search.expr.query.QueryExecutor;
@@ -27,7 +27,7 @@ import com.top_logic.model.search.expr.visit.DefaultDescendingVisitor;
  *
  * <p>
  * The {@link SideEffect} of a configured function is the strongest one of the built-in functions its
- * body contains ({@link GenericMethod#getSideEffect()}) and of the configured functions it calls. The
+ * body contains ({@link FunctionCall#getSideEffect()}) and of the configured functions it calls. The
  * analysis computes the least fixpoint of this property over the call graph of the configured
  * functions: a function whose body directly contains an effect is marked, and the mark is propagated
  * backwards along the calls until nothing changes. Functions that call each other or themselves
@@ -200,9 +200,9 @@ final class ConfiguredFunctionSideEffects {
 		}
 
 		@Override
-		protected Void composeGenericMethod(GenericMethod expr, Void arg, List<Void> argumentsResult) {
-			if (expr instanceof QueryExecutorMethod call) {
-				_callees.add(call.getName());
+		protected Void composeFunctionCall(FunctionCall expr, Void arg, List<Void> argumentsResult) {
+			if (expr.getFunction() instanceof ConfiguredScript function) {
+				_callees.add(function.getName());
 				return null;
 			}
 			SideEffect effect = expr.getSideEffect();

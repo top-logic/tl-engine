@@ -14,7 +14,7 @@ import com.top_logic.basic.func.Function1;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.model.TLType;
 import com.top_logic.model.search.ModelBasedSearch;
-import com.top_logic.model.search.expr.supplier.SupplierSearchExpressionBuilder;
+import com.top_logic.model.search.expr.supplier.PredefinedValue;
 import com.top_logic.model.search.ui.model.parameters.PredefinedSearchParameter;
 
 /**
@@ -29,26 +29,26 @@ public class PredefinedSearchParameters extends Function1<List<? extends Predefi
 		if (searchName == null) {
 			return null;
 		}
-		return createParameters(getPredefinedParameterBuilders(searchName));
+		return createParameters(getPredefinedValues(searchName));
 	}
 
-	private List<SupplierSearchExpressionBuilder> getPredefinedParameterBuilders(String searchName) {
+	private List<PredefinedValue> getPredefinedValues(String searchName) {
 		return ModelBasedSearch.getInstance().getPredefinedParameters(searchName);
 	}
 
-	private List<PredefinedSearchParameter> createParameters(List<SupplierSearchExpressionBuilder> expressionBuilders) {
+	private List<PredefinedSearchParameter> createParameters(List<PredefinedValue> values) {
 		List<PredefinedSearchParameter> parameters = list();
-		for (SupplierSearchExpressionBuilder expressionBuilder : expressionBuilders) {
-			parameters.add(createParameter(expressionBuilder));
+		for (PredefinedValue value : values) {
+			parameters.add(createParameter(value));
 		}
 		return parameters;
 	}
 
-	private PredefinedSearchParameter createParameter(SupplierSearchExpressionBuilder supplier) {
-		ResKey label = ResKey.forClass(supplier.getClass());
-		Object value = supplier.getValue();
-		TLType type = supplier.getType();
-		boolean isMultiple = supplier.isMultiple();
+	private PredefinedSearchParameter createParameter(PredefinedValue predefined) {
+		ResKey label = ResKey.forClass(predefined.getClass());
+		Object value = predefined.getValue();
+		TLType type = predefined.getType();
+		boolean isMultiple = predefined.isMultiple();
 		return create(label, value, type, isMultiple);
 	}
 

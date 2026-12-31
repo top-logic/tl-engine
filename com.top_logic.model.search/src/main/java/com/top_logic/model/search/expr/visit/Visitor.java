@@ -22,7 +22,7 @@ import com.top_logic.model.search.expr.Desc;
 import com.top_logic.model.search.expr.Filter;
 import com.top_logic.model.search.expr.Flatten;
 import com.top_logic.model.search.expr.Foreach;
-import com.top_logic.model.search.expr.GenericMethod;
+import com.top_logic.model.search.expr.FunctionCall;
 import com.top_logic.model.search.expr.GetDay;
 import com.top_logic.model.search.expr.IfElse;
 import com.top_logic.model.search.expr.InstanceOf;
@@ -140,9 +140,9 @@ public interface Visitor<R, A> {
 	R visitFilter(Filter expr, A arg);
 
 	/**
-	 * Visit case for {@link GenericMethod}.
+	 * Visit case for {@link FunctionCall}.
 	 */
-	R visitGenericMethod(GenericMethod expr, A arg);
+	R visitFunctionCall(FunctionCall expr, A arg);
 
 	/**
 	 * Visit case for {@link Access}.

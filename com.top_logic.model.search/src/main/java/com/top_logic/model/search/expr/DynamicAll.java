@@ -6,98 +6,50 @@
 package com.top_logic.model.search.expr;
 
 import java.util.Collections;
-import java.util.List;
 
-import com.top_logic.basic.config.ConfigurationException;
-import com.top_logic.basic.config.InstantiationContext;
-import com.top_logic.basic.config.annotation.defaults.StringDefault;
 import com.top_logic.model.TLStructuredType;
-import com.top_logic.model.TLType;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.expr.config.operations.AbstractSimpleMethodBuilder;
+import com.top_logic.model.search.expr.config.operations.ArgumentDescriptor;
+import com.top_logic.model.search.expr.config.operations.ScriptFunction;
 
 /**
- * {@link SearchExpression} looking up all instances of a type given as argument.
- * 
+ * The function <code>all</code> looking up all instances of a type that is computed when the script runs.
+ *
+ * @see All
+ *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
-public class DynamicAll extends GenericMethodWithSecurity implements WithFlatMapSemantics<Void> {
+public final class DynamicAll extends ScriptFunction {
 
-	/**
-	 * Creates a {@link DynamicAll}.
-	 * 
-	 * @param usesSecurity
-	 *        See {@link #usesSecurity()}.
-	 */
-	public DynamicAll(String name, SearchExpression[] arguments, boolean usesSecurity) {
-		super(name, arguments, usesSecurity);
+	/** Singleton {@link DynamicAll} instance. */
+	public static final DynamicAll INSTANCE = new DynamicAll();
+
+	private static final ArgumentDescriptor DESCRIPTOR = ArgumentDescriptor.builder()
+		.mandatory("classLiteral")
+		.build();
+
+	private DynamicAll() {
+		super("all");
 	}
 
 	@Override
-	public GenericMethod copy(SearchExpression[] arguments) {
-		return new DynamicAll(getName(), arguments, usesSecurity());
+	public ArgumentDescriptor descriptor() {
+		return DESCRIPTOR;
 	}
 
 	@Override
-	public TLType getType(List<TLType> argumentTypes) {
-		return null;
+	public boolean isSideEffectFree(SearchExpression[] arguments) {
+		return true;
 	}
 
 	@Override
-	protected Object eval(Object[] arguments, EvalContext definitions) {
+	public Object eval(FunctionCall call, Object[] arguments, EvalContext definitions) {
 		if (arguments[0] == null) {
 			return Collections.emptyList();
 		}
-
-		return evalPotentialFlatMap(definitions, arguments[0], null);
-	}
-
-	@Override
-	public Object evalDirect(EvalContext definitions, Object singletonValue, Void param) {
-		TLStructuredType type = asStructuredTypeNonNull(singletonValue, getArguments()[0]);
-
-		return All.all(this, type, usesSecurity());
-	}
-
-	/**
-	 * Instances of the type may be created or deleted, so evaluation at compile time is not
-	 * possible.
-	 */
-	@Override
-	public boolean canEvaluateAtCompileTime(Object[] arguments) {
-		return false;
-	}
-
-	/**
-	 * {@link AbstractSimpleMethodBuilder} creating {@link DynamicAll}.
-	 */
-	public static final class Builder extends AbstractSimpleMethodBuilder<DynamicAll> {
-
-		/**
-		 * Configuration for the {@link Builder}.
-		 */
-		public interface Config extends AbstractSimpleMethodBuilder.Config<Builder> {
-
-			@StringDefault("dynamicAll")
-			@Override
-			String getName();
-
-		}
-
-		/**
-		 * Creates a {@link Builder}.
-		 */
-		public Builder(InstantiationContext context, Config config) {
-			super(context, config);
-		}
-
-		@Override
-		public DynamicAll build(Expr expr, SearchExpression[] args)
-				throws ConfigurationException {
-			checkSingleArg(expr, args);
-			return new DynamicAll(getConfig().getName(), args, true);
-		}
-
+		return WithFlatMapSemantics.evalPotentialFlatMap(arguments[0], value -> {
+			TLStructuredType type = SearchExpression.asStructuredTypeNonNull(value, call.getArguments()[0]);
+			return All.all(call, type, call.usesSecurity());
+		});
 	}
 
 }

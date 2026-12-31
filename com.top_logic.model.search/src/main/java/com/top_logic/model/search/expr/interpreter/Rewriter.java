@@ -25,7 +25,7 @@ import com.top_logic.model.search.expr.Desc;
 import com.top_logic.model.search.expr.Filter;
 import com.top_logic.model.search.expr.Flatten;
 import com.top_logic.model.search.expr.Foreach;
-import com.top_logic.model.search.expr.GenericMethod;
+import com.top_logic.model.search.expr.FunctionCall;
 import com.top_logic.model.search.expr.GetDay;
 import com.top_logic.model.search.expr.IfElse;
 import com.top_logic.model.search.expr.InstanceOf;
@@ -155,7 +155,7 @@ public abstract class Rewriter<A> extends DescendingVisitor<SearchExpression, A>
 	}
 
 	@Override
-	protected SearchExpression composeGenericMethod(GenericMethod expr, A arg, List<SearchExpression> argumentsResult) {
+	protected SearchExpression composeFunctionCall(FunctionCall expr, A arg, List<SearchExpression> argumentsResult) {
 		expr.setArguments(toArray(argumentsResult));
 		return compose(expr, arg);
 	}

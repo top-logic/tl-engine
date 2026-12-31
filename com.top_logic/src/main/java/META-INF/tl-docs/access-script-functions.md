@@ -1,5 +1,5 @@
 ---
-description: Read before calling, granting or writing a TL-Script function that reads the configuration of the application or has an effect outside of it - the operations Administration and ExternalCommunication a function requires on the security root in a secured script (FunctionOperations), granting them to a role in the singleton entry SecurityStructure#ROOT, giving one function an operation of its own (required-operations of the SearchBuilder), opening one specific call with a privileged-script, releasing the folders webResource can read (ResourceAccess), declaring the operation of an own function with @RequiresOperation (TLScriptFunctions method or class, GenericMethodWithSecurity), where the operation a function requires is told (the documentation of the function, SearchBuilder.getRequiredOperations, OperationUseIndex), and where the administration shows the operations of the security root and the roles holding them.
+description: Read before calling, granting or writing a TL-Script function that reads the configuration of the application or has an effect outside of it - the operations Administration and ExternalCommunication a function requires on the security root in a secured script (FunctionOperations), granting them to a role in the singleton entry SecurityStructure#ROOT, giving one function an operation of its own (required-operations of the SearchBuilder), opening one specific call with a privileged-script, releasing the folders webResource can read (ResourceAccess), declaring the operation of an own function with @RequiresOperation (TLScriptFunctions method or class, ScriptFunction), where the operation a function requires is told (the documentation of the function, SearchBuilder.getRequiredOperations, OperationUseIndex), and where the administration shows the operations of the security root and the roles holding them.
 order: 25
 ---
 
@@ -119,19 +119,17 @@ function; an entry of a higher layer for the same function replaces the operatio
   without it only the roles granted `ReadWebResources` may call it (see
   [operations](doc:access-configuration#operations-which-operations-apply-to-a-type)).
 - **Which functions.** The name is the one used in a script, whatever defines the function: a
-  method of a `TLScriptFunctions` class, a function registered in `methods`, or a function a
+  method of a `TLScriptFunctions` class, a script stored in the configuration, or a function a
   service defines, such as an external call of the OpenAPI client (`ServiceMethodRegistry`). A
-  function declaring no operation can be given one this way, too, if it is a
-  `GenericMethodWithSecurity` - every method of a `TLScriptFunctions` class is.
+  function declaring no operation can be given one this way, too. The exception are functions that
+  are replaced by another expression when a script is compiled, e.g. `equals`: nothing is left that
+  could check the operation.
 - **What the operation does not open.** `webResource` reads only resources in the folders released
   for reading, whatever operation the caller holds and also in a script evaluated without access
   checks, see [released folders](#folders-webresource-can-read).
 - **What is refused at startup.** An entry naming a function that does not exist, a function that
   cannot check an operation, an operation that is no registered command group, or no operation at
-  all is a configuration error. The requirement of a function cannot be removed by configuration. Two
-  names registered in `methods` for the same `MethodBuilder` class without an id of their own
-  (`getId()`) must be assigned the same operation, since a call may be rebuilt under the other
-  name when its expression is transformed.
+  all is a configuration error. The requirement of a function cannot be removed by configuration.
 
 Use the assignment to open **the whole function** - every call with every argument - to a role. To
 open one fixed call with fixed arguments, use a privileged script instead.
@@ -207,20 +205,18 @@ registered command group - one of the two above, or one the application register
   }
   ```
 
-- At the expression class of a function implemented with a `MethodBuilder`, which extends
-  `GenericMethodWithSecurity`:
+- At a class extending `ScriptFunction`, which describes functions that are no Java methods, e.g. the
+  external calls a service defines from its configuration:
 
   ```java
-  @RequiresOperation(FunctionOperations.ADMINISTRATION)
-  public class ReadSetting extends GenericMethodWithSecurity {
+  @RequiresOperation(FunctionOperations.EXTERNAL_COMMUNICATION)
+  public class ServiceCall extends ScriptFunction {
   	...
   }
   ```
 
-  `GenericMethodWithSecurity` performs the check before it evaluates the function; `eval` contains
-  no check of its own. The `MethodBuilder` reports the operation of the expression class it builds
-  (`getDeclaredOperation()`); a builder that is not typed with its expression class overrides that
-  method.
+The call of the function performs the check before the function is evaluated; the function contains
+no check of its own.
 
 In both forms the declaration has the same consequences: an id that is no registered command group
 is a configuration error when the functions are registered at startup, and a function requiring an
@@ -256,8 +252,7 @@ requiring an operation - the assigned one, if the configuration assigns the func
 else the declared one - whatever defines the function and its documentation.
 
 `SearchBuilder.getRequiredOperations()` lists every registered function requiring an operation with
-that operation, for annotated methods, hand-written expressions and dynamically registered
-functions alike. The `OperationUseIndex` of `com.top_logic.layout.view` reports each of them to the
+that operation, for annotated methods and functions a service defines alike. The `OperationUseIndex` of `com.top_logic.layout.view` reports each of them to the
 [coverage check](doc:access-configuration#checking-that-the-definition-is-complete-the-coverage-check)
 as a place checking the operation on the security root, named `TL-Script <function>()`.
 

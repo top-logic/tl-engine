@@ -640,9 +640,10 @@ before it.
 - Ticket #29453 restricted `all()`, `all($t)` and `kbQuery` in a secured evaluation to the readable
   instances. This is now R4 with `Discover` as criterion, and the filter lives in the common layer
   (R8).
-- Object sources outside the TL-Script functions that do not use the common layer (for example
-  `loadFromSession`, `changeLog`, `inRevision`) are only covered by the result filter; moving them
-  onto the common layer is follow-up work.
+- `inRevision`, `inCurrent`, `loadFromSession`, `storeInSession` and `reachableNodes` used to be
+  covered by the result filter only; with R4 they filter what they deliver.
+- `changeLog` delivers its change sets unfiltered, as its help describes. Therefore a secured script
+  may call it only for a user holding the operation it requires.
 - The inputs of a secured script used to be filtered by the executor in addition to the sources
   delivering them (`TL_8.0.0-alpha11`). The filter withheld the inputs of unsecured computations
   whose executor still applied security (a derived attribute, #29926) and hid a source that leaked

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<application>
+	<services>
+		<config service-class="com.top_logic.services.jms.JMSService">
+			<instance class="com.top_logic.services.jms.JMSService">
+				<destination-configs>
+					<destination-config name="memory">
+						<mq-system-client class="com.top_logic.services.jms.TestReceiveMessage$MemoryClient">
+							<consumer-configs>
+								<consumer-config class="com.top_logic.services.jms.TestReceiveMessage$RecordingConsumer"
+									name="queue"
+									dest-name="queue"
+									type="QUEUE"
+								/>
+							</consumer-configs>
+						</mq-system-client>
+					</destination-config>
+				</destination-configs>
+			</instance>
+		</config>
+	</services>
+</application>

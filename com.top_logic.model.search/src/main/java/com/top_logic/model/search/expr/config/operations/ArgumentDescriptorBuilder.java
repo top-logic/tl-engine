@@ -70,4 +70,18 @@ public interface ArgumentDescriptorBuilder {
 	 */
 	ArgumentDescriptorBuilder optional(String name, Provider<SearchExpression> defaultValue);
 
+	/**
+	 * Lets the function accept any number of positional arguments in addition to the arguments added
+	 * so far.
+	 *
+	 * <p>
+	 * No further argument can be added. An argument added as optional before can only be passed by
+	 * name: a positional argument is taken for the next mandatory argument, or else for one of the
+	 * additional arguments.
+	 * </p>
+	 *
+	 * @return This instance for call chaining.
+	 */
+	ArgumentDescriptorBuilder varArgs();
+
 }

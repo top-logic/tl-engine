@@ -27,7 +27,7 @@ import com.top_logic.model.search.expr.Definition;
 import com.top_logic.model.search.expr.Filter;
 import com.top_logic.model.search.expr.Flatten;
 import com.top_logic.model.search.expr.Foreach;
-import com.top_logic.model.search.expr.GenericMethod;
+import com.top_logic.model.search.expr.FunctionCall;
 import com.top_logic.model.search.expr.GetDay;
 import com.top_logic.model.search.expr.IfElse;
 import com.top_logic.model.search.expr.InstanceOf;
@@ -224,7 +224,7 @@ public class Copy extends DescendingVisitor<SearchExpression, Void> {
 	}
 
 	@Override
-	protected SearchExpression composeGenericMethod(GenericMethod expr, Void arg,
+	protected SearchExpression composeFunctionCall(FunctionCall expr, Void arg,
 			List<SearchExpression> argumentsResult) {
 		return expr.copy(toArray(argumentsResult));
 	}

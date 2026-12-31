@@ -16,8 +16,6 @@ import jakarta.jms.Message;
 import jakarta.jms.TextMessage;
 
 import com.top_logic.basic.config.InstantiationContext;
-import com.top_logic.basic.io.binary.BinaryData;
-import com.top_logic.basic.io.binary.BinaryDataFactory;
 import com.top_logic.basic.util.ComputationEx;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.PersistencyLayer;
@@ -31,6 +29,9 @@ import com.top_logic.model.search.expr.query.QueryExecutor;
  * @author <a href="mailto:simon.haneke@top-logic.com">Simon Haneke</a>
  */
 public class ConsumerByExpression extends Consumer<ConsumerByExpression.Config> {
+
+	/** Entry of the properties passed to the processing function with the kind of the message. */
+	private static final String MESSAGE_TYPE_PROPERTY = "message-type";
 
 	private QueryExecutor _processing;
 
@@ -103,30 +104,18 @@ public class ConsumerByExpression extends Consumer<ConsumerByExpression.Config> 
 	private void internalProcess(Message message) throws JMSException {
 		Map<String, Object> properties = getProperties(message);
 
+		String messageType;
 		if (message instanceof TextMessage) {
-			String msg = message.getBody(String.class);
-			properties.put("message-type", "String");
-			_processing.execute(msg, properties);
-			
+			messageType = "String";
 		} else if (message instanceof BytesMessage) {
-			String contentType = (String) properties.get("ContentType");
-			String fileName = (String) properties.get("FileName");
-			BinaryData msg =
-				BinaryDataFactory.createBinaryData(message.getBody(byte[].class), contentType, fileName);
-			properties.put("message-type", "Binary");
-			_processing.execute(msg, properties);
-			
+			messageType = "Binary";
 		} else if (message instanceof MapMessage) {
-			MapMessage mMessage = (MapMessage) message;
-			Map<String, Object> msg = new HashMap<>();
-			Enumeration<String> en = mMessage.getMapNames();
-			while (en.hasMoreElements()) {
-				String key = en.nextElement();
-				msg.put(key, mMessage.getObject(key));
-			}
-			properties.put("message-type", "Map");
-			_processing.execute(msg, properties);
+			messageType = "Map";
+		} else {
+			return;
 		}
+		properties.put(MESSAGE_TYPE_PROPERTY, messageType);
+		_processing.execute(getContent(message), properties);
 	}
 
 	private Map<String, Object> getProperties(Message message) throws JMSException {

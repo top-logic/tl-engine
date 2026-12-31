@@ -24,7 +24,7 @@ import com.top_logic.model.search.expr.Desc;
 import com.top_logic.model.search.expr.Filter;
 import com.top_logic.model.search.expr.Flatten;
 import com.top_logic.model.search.expr.Foreach;
-import com.top_logic.model.search.expr.GenericMethod;
+import com.top_logic.model.search.expr.FunctionCall;
 import com.top_logic.model.search.expr.GetDay;
 import com.top_logic.model.search.expr.IfElse;
 import com.top_logic.model.search.expr.InstanceOf;
@@ -134,14 +134,14 @@ public abstract class DescendingVisitor<R, A> extends AbstractDescendingVisitor<
 	protected abstract R composeFilter(Filter expr, A arg, R baseResult, R functionResult);
 
 	@Override
-	public R visitGenericMethod(GenericMethod expr, A arg) {
-		return composeGenericMethod(expr, arg, descendParts(expr, arg, expr.getArguments()));
+	public R visitFunctionCall(FunctionCall expr, A arg) {
+		return composeFunctionCall(expr, arg, descendParts(expr, arg, expr.getArguments()));
 	}
 
 	/**
-	 * Combines the visit results of {@link GenericMethod} contents.
+	 * Combines the visit results of {@link FunctionCall} contents.
 	 */
-	protected abstract R composeGenericMethod(GenericMethod expr, A arg, List<R> argumentsResult);
+	protected abstract R composeFunctionCall(FunctionCall expr, A arg, List<R> argumentsResult);
 
 	@Override
 	public R visitAnd(And expr, A arg) {

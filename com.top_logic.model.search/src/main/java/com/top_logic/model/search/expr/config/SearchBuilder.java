@@ -13,25 +13,22 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.StringWriter;
 import java.io.UncheckedIOException;
-import java.lang.reflect.Modifier;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.SortedMap;
 import java.util.TreeMap;
-import java.util.stream.Collectors;
 
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 
+import com.top_logic.base.services.simpleajax.HTMLFragment;
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.ConfigurationError;
 import com.top_logic.basic.NamedConstant;
@@ -39,7 +36,6 @@ import com.top_logic.basic.StringServices;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.NamedConfigMandatory;
-import com.top_logic.basic.config.NamedConfiguration;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.annotation.EntryTag;
@@ -53,7 +49,6 @@ import com.top_logic.basic.module.ServiceCategory;
 import com.top_logic.basic.module.ServiceDependencies;
 import com.top_logic.basic.module.TypedRuntimeModule;
 import com.top_logic.basic.module.category.ScriptingCategory;
-import com.top_logic.basic.reflect.JavaTypeUtil;
 import com.top_logic.basic.treexf.FactoryResolver;
 import com.top_logic.basic.treexf.TreeMaterializer;
 import com.top_logic.basic.treexf.TreeMaterializer.Factory;
@@ -64,12 +59,9 @@ import com.top_logic.layout.DisplayContext;
 import com.top_logic.model.TLModel;
 import com.top_logic.model.TLType;
 import com.top_logic.model.TLTypePart;
-import com.top_logic.model.search.expr.DynamicAll;
-import com.top_logic.model.search.expr.DynamicGet;
-import com.top_logic.model.search.expr.DynamicInstanceOf;
-import com.top_logic.model.search.expr.DynamicReferers;
-import com.top_logic.model.search.expr.DynamicSet;
-import com.top_logic.model.search.expr.GenericMethodWithSecurity;
+import com.top_logic.model.search.expr.CompareKind;
+import com.top_logic.model.search.expr.Foreach;
+import com.top_logic.model.search.expr.FunctionCall;
 import com.top_logic.model.search.expr.Recursion;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.SearchExpressionFactory;
@@ -120,7 +112,8 @@ import com.top_logic.model.search.expr.config.dom.Expr.Var;
 import com.top_logic.model.search.expr.config.dom.Expr.Wrapped;
 import com.top_logic.model.search.expr.config.dom.ExprVisitor;
 import com.top_logic.model.search.expr.config.operations.FunctionOperations;
-import com.top_logic.model.search.expr.config.operations.MethodBuilder;
+import com.top_logic.model.search.expr.config.operations.ScriptFunction;
+import com.top_logic.model.search.expr.config.operations.TextKind;
 import com.top_logic.model.search.expr.documentation.DocumentationConstants;
 import com.top_logic.model.search.expr.html.AttributeMacro;
 import com.top_logic.model.search.ui.help.HelpPageIndex;
@@ -155,17 +148,28 @@ public class SearchBuilder<C extends SearchBuilder.Config<?>> extends Configured
 	public interface Config<I extends SearchBuilder<?>> extends ConfiguredManagedClass.Config<I> {
 
 		/**
-		 * Method plug-ins.
-		 */
-		@Name("methods")
-		@Key(MethodBuilder.Config.NAME_ATTRIBUTE)
-		List<MethodBuilder.Config<?>> getMethods();
-
-		/**
-		 * Resolvers for dynamically defined methods.
+		 * The sources of the functions that are available in scripts.
+		 *
+		 * <p>
+		 * The functions implemented in Java are delivered by one of these resolvers, others deliver
+		 * functions that are defined in the configuration.
+		 * </p>
 		 */
 		@Name("method-resolvers")
 		List<PolymorphicConfiguration<? extends MethodResolver>> getMethodResolvers();
+
+		/**
+		 * Representations of texts besides plain text that can be translated and localized.
+		 *
+		 * <p>
+		 * The functions <code>translate()</code>, <code>internationalize()</code> and
+		 * <code>localize()</code> process a value with the first entry that accepts it. A value that no
+		 * entry accepts is processed as plain text.
+		 * </p>
+		 */
+		@Name("text-kinds")
+		@EntryTag("text-kind")
+		List<PolymorphicConfiguration<? extends TextKind>> getTextKinds();
 
 		/** @see #getRequiredOperations() */
 		String REQUIRED_OPERATIONS = "required-operations";
@@ -235,8 +239,6 @@ public class SearchBuilder<C extends SearchBuilder.Config<?>> extends Configured
 
 	}
 
-	private Map<String, MethodBuilder<?>> _builders = new HashMap<>();
-
 	/**
 	 * The ids of the operations {@link Config#getRequiredOperations() assigned} to functions, by
 	 * the names of the functions.
@@ -246,6 +248,8 @@ public class SearchBuilder<C extends SearchBuilder.Config<?>> extends Configured
 	private final TreeMaterializer _treeMaterializer;
 
 	private List<MethodResolver> _resolvers;
+
+	private final List<TextKind> _textKinds;
 
 	/**
 	 * Creates a {@link SearchBuilder} from configuration.
@@ -261,26 +265,25 @@ public class SearchBuilder<C extends SearchBuilder.Config<?>> extends Configured
 		
 		List<MethodResolver> resolvers = TypedConfiguration.getInstanceList(context, config.getMethodResolvers());
 		_resolvers = resolvers;
+		_textKinds = List.copyOf(TypedConfiguration.getInstanceList(context, config.getTextKinds()));
 
 		Map<Object, Factory> factories = TreeMaterializer.buildFactoryMap(SearchExpressionFactory.class);
 		
-		for (MethodBuilder.Config<?> builderConfig : config.getMethods()) {
-			createBuilder(context, builderConfig, factories);
+		// Expressions, whose identifier is not their type.
+		factories.put(Foreach.id(true),
+			(type, children) -> SearchExpressionFactory.map((SearchExpression) children[0], (SearchExpression) children[1]));
+		for (CompareKind kind : CompareKind.values()) {
+			factories.put(kind, (type, children) -> SearchExpressionFactory.compareOp(kind,
+				(SearchExpression) children[0], (SearchExpression) children[1]));
 		}
 
-		/* Added Builder for DynamicGet and DynamicSet programmatically. These expressions are just
-		 * a different implementation of "get" and "set" but need a builder. It is not configured
-		 * because it is internal and must not be offered to the user when creating an expression
-		 * within the application. */
-		createBuilder(context, TypedConfiguration.newConfigItem(DynamicGet.Builder.Config.class), factories);
-		createBuilder(context, TypedConfiguration.newConfigItem(DynamicSet.Builder.Config.class), factories);
-		createBuilder(context, TypedConfiguration.newConfigItem(DynamicReferers.Builder.Config.class), factories);
-		createBuilder(context, TypedConfiguration.newConfigItem(DynamicAll.Builder.Config.class), factories);
-		createBuilder(context, TypedConfiguration.newConfigItem(DynamicInstanceOf.Builder.Config.class), factories);
-		
 		FactoryResolver factoryResolver = new FactoryResolver() {
 			@Override
 			public Factory getFactory(Object type) {
+				if (type instanceof ScriptFunction function) {
+					return new FunctionFactory(function);
+				}
+
 				Factory result = factories.get(type);
 				if (result != null) {
 					return result;
@@ -318,6 +321,15 @@ public class SearchBuilder<C extends SearchBuilder.Config<?>> extends Configured
 		for (String problem : assignmentProblems()) {
 			context.error(problem);
 		}
+	}
+
+	/**
+	 * The representations of texts besides plain text.
+	 *
+	 * @see Config#getTextKinds()
+	 */
+	public List<TextKind> getTextKinds() {
+		return _textKinds;
 	}
 
 	/**
@@ -385,60 +397,21 @@ public class SearchBuilder<C extends SearchBuilder.Config<?>> extends Configured
 	private List<String> assignmentProblems(boolean complete) {
 		List<String> problems = new ArrayList<>();
 		for (String functionName : _assignedOperations.keySet()) {
-			MethodBuilder<?> builder = getBuilder(functionName);
-			if (builder == null) {
+			ScriptFunction function = getFunction(functionName);
+			if (function == null) {
 				if (complete) {
 					problems.add("There is no TL-Script function '" + functionName
 						+ "' an operation is assigned to in '" + Config.REQUIRED_OPERATIONS + "'.");
 				}
 				continue;
 			}
-			if (builder.getDeclaredOperation() == null && !checksOperation(builder)) {
+			if (function.getDeclaredOperation() == null && function.getExpressionType() != FunctionCall.class) {
 				problems.add("The TL-Script function '" + functionName + "' an operation is assigned to in '"
-					+ Config.REQUIRED_OPERATIONS + "' cannot require an operation: it is no "
-					+ GenericMethodWithSecurity.class.getSimpleName() + ".");
+					+ Config.REQUIRED_OPERATIONS + "' cannot require an operation: it is replaced by the expression '"
+					+ function.getExpressionType().getSimpleName() + "' when a script is compiled.");
 			}
 		}
-		addAliasProblems(problems);
 		return problems;
-	}
-
-	/**
-	 * Reports functions that are built by the same {@link MethodBuilder} class without an
-	 * {@link MethodBuilder#getId() identifier} of their own, but are assigned different operations.
-	 *
-	 * <p>
-	 * A call of such a function may be rebuilt under the name of the other one when its expression
-	 * is transformed, so both names must require the same operation.
-	 * </p>
-	 */
-	private void addAliasProblems(List<String> problems) {
-		Map<Class<?>, String> nameByExpressionType = new HashMap<>();
-		for (Entry<String, MethodBuilder<?>> entry : new TreeMap<>(_builders).entrySet()) {
-			MethodBuilder<?> builder = entry.getValue();
-			if (builder.getId() != null) {
-				continue;
-			}
-			String name = entry.getKey();
-			Class<?> expressionType = JavaTypeUtil.getTypeBound(builder.getClass(), MethodBuilder.class, 0);
-			String other = nameByExpressionType.putIfAbsent(expressionType, name);
-			if (other == null) {
-				continue;
-			}
-			if (!Objects.equals(_assignedOperations.get(name), _assignedOperations.get(other))) {
-				problems.add("The TL-Script functions '" + other + "' and '" + name
-					+ "' share their implementation and must be assigned the same operation in '"
-					+ Config.REQUIRED_OPERATIONS + "'.");
-			}
-		}
-	}
-
-	/**
-	 * Whether the function of the given builder checks the operation it requires.
-	 */
-	private static boolean checksOperation(MethodBuilder<?> builder) {
-		Class<?> expressionType = JavaTypeUtil.getTypeBound(builder.getClass(), MethodBuilder.class, 0);
-		return GenericMethodWithSecurity.class.isAssignableFrom(expressionType);
 	}
 
 	/**
@@ -501,7 +474,7 @@ public class SearchBuilder<C extends SearchBuilder.Config<?>> extends Configured
 	 *
 	 * <p>
 	 * This is the operation {@link Config#getRequiredOperations() assigned} to the function in the
-	 * configuration, or else the one the function {@link MethodBuilder#getDeclaredOperation()
+	 * configuration, or else the one the function {@link ScriptFunction#getDeclaredOperation()
 	 * declares}.
 	 * </p>
 	 *
@@ -511,11 +484,11 @@ public class SearchBuilder<C extends SearchBuilder.Config<?>> extends Configured
 	 *         <code>null</code>, if the function is open to every user or does not exist.
 	 */
 	public String getRequiredOperation(String functionName) {
-		MethodBuilder<?> builder = getBuilder(functionName);
-		if (builder == null) {
+		ScriptFunction function = getFunction(functionName);
+		if (function == null) {
 			return null;
 		}
-		return getRequiredOperation(functionName, builder.getDeclaredOperation());
+		return getRequiredOperation(functionName, function.getDeclaredOperation());
 	}
 
 	/**
@@ -553,32 +526,11 @@ public class SearchBuilder<C extends SearchBuilder.Config<?>> extends Configured
 		return getInstance().getRequiredOperation(functionName, declaredOperation);
 	}
 
-	private void createBuilder(InstantiationContext context, MethodBuilder.Config<?> builderConfig,
-			Map<Object, Factory> factories) {
-		MethodBuilder<?> builder = context.getInstance(builderConfig);
-		String declaredOperation = builder.getDeclaredOperation();
-		if (declaredOperation != null) {
-			// An unknown operation is a configuration error.
-			FunctionOperations.resolve(builderConfig.getName(), declaredOperation);
-		}
-		_builders.put(builderConfig.getName(), builder);
-		
-		Object id = builder.getId();
-		if (id != null) {
-			factories.put(id, new BuilderFactory(builder));
-		} else {
-			Class<?> binding = JavaTypeUtil.getTypeBound(builder.getClass(), MethodBuilder.class, 0);
-			if (!Modifier.isAbstract(binding.getModifiers())) {
-				factories.put(binding, new BuilderFactory(builder));
-			}
-		}
-	}
-
 	/**
 	 * The list of all defined function names.
 	 */
 	public List<String> getMethodNames() {
-		List<String> result = internalMethodNames();
+		List<String> result = new ArrayList<>();
 		for (MethodResolver resolver : _resolvers) {
 			result.addAll(resolver.getMethodNames());
 		}
@@ -605,13 +557,6 @@ public class SearchBuilder<C extends SearchBuilder.Config<?>> extends Configured
 			}
 		}
 		return result;
-	}
-
-	private List<String> internalMethodNames() {
-		return getConfig().getMethods()
-			.stream()
-			.map(NamedConfiguration::getName)
-			.collect(Collectors.toList());
 	}
 
 	/**
@@ -642,18 +587,30 @@ public class SearchBuilder<C extends SearchBuilder.Config<?>> extends Configured
 	}
 
 	private Optional<String> declaredDocumentation(DisplayContext context, String functionName) {
-		Optional<String> documentation = internalDocumentation(context, functionName);
-		if (documentation.isPresent()) {
-			return documentation;
-		}
-		for (MethodResolver resolver : _resolvers) {
-			documentation = resolver.getDocumentation(context, functionName);
-			if (documentation.isPresent()) {
-				return documentation;
-			}
+		ScriptFunction function = getFunction(functionName);
+		if (function != null) {
+			HTMLFragment documentation = function.documentation();
+			return documentation == null ? Optional.empty() : Optional.of(toHtml(out -> documentation.write(context, out)));
 		}
 
-		return documentation;
+		// Language constructs like "switch" are described in help pages.
+		Page page = HelpPageIndex.getPage(context.getResources().getLocale().getLanguage(), functionName);
+		return page == null ? Optional.empty() : Optional.of(toHtml(out -> writeDocumentation(out, page)));
+	}
+
+	/** Writes HTML. */
+	private interface HtmlWriter {
+		void write(TagWriter out) throws IOException;
+	}
+
+	private static String toHtml(HtmlWriter content) {
+		StringWriter result = new StringWriter();
+		try (TagWriter out = new TagWriter(result)) {
+			content.write(out);
+		} catch (IOException ex) {
+			throw new UncheckedIOException(ex);
+		}
+		return result.toString();
 	}
 
 	/**
@@ -670,53 +627,29 @@ public class SearchBuilder<C extends SearchBuilder.Config<?>> extends Configured
 		Resources resources = context.getResources();
 		String operationLabel = resources.getString(
 			com.top_logic.tool.boundsec.simple.I18NConstants.COMMAND_GROUP_NAMES.key(requiredOperation));
-		StringWriter requirement = new StringWriter();
-		try (TagWriter out = new TagWriter(requirement)) {
+		String requirement = toHtml(out -> {
 			out.beginTag(PARAGRAPH);
 			out.writeText(resources.getString(I18NConstants.REQUIRES_OPERATION__OPERATION.fill(operationLabel)));
 			out.endTag(PARAGRAPH);
-		} catch (IOException ex) {
-			throw new UncheckedIOException(ex);
-		}
+		});
 		String container = "</" + DIV + ">";
 		if (documentation != null && documentation.endsWith(container)) {
 			// Inside the element enclosing the documentation, which carries its style.
 			return documentation.substring(0, documentation.length() - container.length()) + requirement
 				+ container;
 		}
-		StringWriter result = new StringWriter();
-		try (TagWriter out = new TagWriter(result)) {
+		return toHtml(out -> {
 			if (documentation != null) {
 				out.writeContent(documentation);
 			}
 			out.beginTag(DIV, CLASS_ATTR, DocumentationConstants.DOCUMENTATION_CSS_CLASS);
-			out.writeContent(requirement.toString());
+			out.writeContent(requirement);
 			out.endTag(DIV);
-		} catch (IOException ex) {
-			throw new UncheckedIOException(ex);
-		}
-		return result.toString();
-	}
-
-	private Optional<String> internalDocumentation(DisplayContext context, String method) {
-		String language = context.getResources().getLocale().getLanguage();
-		Page page = HelpPageIndex.getPage(language, method);
-		if (page != null) {
-			try {
-				StringWriter out = new StringWriter();
-				try (TagWriter writer = new TagWriter(out)) {
-					writeDocumentation(writer, page);
-				}
-				return Optional.of(out.toString());
-			} catch (IOException ex) {
-				throw new UncheckedIOException(ex);
-			}
-		}
-		return Optional.empty();
+		});
 	}
 
 	@SuppressWarnings("deprecation")
-	private void writeDocumentation(TagWriter out, Page page) throws IOException {
+	private static void writeDocumentation(TagWriter out, Page page) throws IOException {
 		out.beginTag(DIV, CLASS_ATTR, DocumentationConstants.DOCUMENTATION_CSS_CLASS);
 
 		out.beginTag(H2);
@@ -996,8 +929,7 @@ public class SearchBuilder<C extends SearchBuilder.Config<?>> extends Configured
 		Method method = expr.getMethod();
 		Argument[] args = descendArgs(self, method.getArgs(), arg);
 
-		MethodBuilder<?> builder = getBuilder(method);
-		return builder.build(method, args);
+		return getFunction(method).build(method, args);
 	}
 
 	@Override
@@ -1009,8 +941,7 @@ public class SearchBuilder<C extends SearchBuilder.Config<?>> extends Configured
 		Method method = expr.getMethod();
 		Argument[] args = descendArgs(var(anonymous), method.getArgs(), arg);
 
-		MethodBuilder<?> builder = getBuilder(method);
-		return call(lambda(anonymous, block(builder.build(method, args), var(anonymous))), self);
+		return call(lambda(anonymous, block(getFunction(method).build(method, args), var(anonymous))), self);
 	}
 
 	@Override
@@ -1018,46 +949,32 @@ public class SearchBuilder<C extends SearchBuilder.Config<?>> extends Configured
 		Method method = expr;
 		Argument[] args = descendArgs(method.getArgs(), arg);
 
-		MethodBuilder<?> builder = getBuilder(method);
-		return builder.build(method, args);
+		return getFunction(method).build(method, args);
 	}
 
 	private ConfigurationException error(ResKey message) throws ConfigurationException {
 		throw new ConfigurationException(message);
 	}
 
-	private MethodBuilder<?> getBuilder(Method expr) throws ConfigurationException {
-		String methodName = expr.getName();
-		MethodBuilder<?> builder = getBuilder(methodName);
-		if (builder == null) {
-			throw error(I18NConstants.ERROR_UNKNOWN_METHOD__NAME_EXPR.fill(methodName, ExprPrinter.toString(expr)));
+	private ScriptFunction getFunction(Method expr) throws ConfigurationException {
+		String functionName = expr.getName();
+		ScriptFunction function = getFunction(functionName);
+		if (function == null) {
+			throw error(I18NConstants.ERROR_UNKNOWN_METHOD__NAME_EXPR.fill(functionName, ExprPrinter.toString(expr)));
 		}
-		return builder;
+		return function;
 	}
 
 	/**
-	 * The {@link MethodBuilder} for the given method name, or <code>null</code> if no such method
-	 * is defined.
+	 * The function with the given name, or <code>null</code> if no such function is defined.
 	 */
-	public MethodBuilder<?> getBuilder(String methodName) {
-		MethodBuilder<?> result = _builders.get(methodName);
-
-		if (result != null) {
-			return result;
-		}
-
-		return getDynamicBuilder(methodName);
-	}
-
-	private MethodBuilder<?> getDynamicBuilder(String methodName) {
+	public ScriptFunction getFunction(String functionName) {
 		for (MethodResolver resolver : _resolvers) {
-			MethodBuilder<?> result = resolver.getMethodBuilder(methodName);
+			ScriptFunction result = resolver.getFunction(functionName);
 			if (result != null) {
 				return result;
 			}
 		}
-
-		// Not found.
 		return null;
 	}
 
@@ -1165,19 +1082,19 @@ public class SearchBuilder<C extends SearchBuilder.Config<?>> extends Configured
 	}
 
 	/**
-	 * Factory that bases on a {@link MethodBuilder}.
+	 * Factory creating calls of a {@link ScriptFunction}.
 	 * 
 	 * @author <a href="mailto:daniel.busche@top-logic.com">Daniel Busche</a>
 	 */
-	public static final class BuilderFactory implements Factory {
+	public static final class FunctionFactory implements Factory {
 	
-		private final MethodBuilder<?> _builder;
+		private final ScriptFunction _function;
 	
 		/** 
-		 * Creates a {@link BuilderFactory}.
+		 * Creates a {@link FunctionFactory}.
 		 */
-		public BuilderFactory(MethodBuilder<?> builder) {
-			_builder = builder;
+		public FunctionFactory(ScriptFunction function) {
+			_function = function;
 		}
 	
 		@Override
@@ -1186,7 +1103,7 @@ public class SearchBuilder<C extends SearchBuilder.Config<?>> extends Configured
 			SearchExpression[] args = new SearchExpression[argCnt];
 			copy(children, 0, args, 0, argCnt);
 			try {
-				return _builder.build(null, args);
+				return _function.build(null, args);
 			} catch (ConfigurationException ex) {
 				throw new ConfigurationError(ex);
 			}
@@ -1208,7 +1125,7 @@ public class SearchBuilder<C extends SearchBuilder.Config<?>> extends Configured
 
 		@Override
 		public String toString() {
-			return "Factory(" + _builder.getClass().getName() + ")";
+			return "Factory(" + _function + ")";
 		}
 	}
 

@@ -27,7 +27,7 @@ import com.top_logic.model.search.expr.SearchExpression;
  * </p>
  *
  * @see com.top_logic.model.search.expr.SearchExpressionWithSecurity
- * @see com.top_logic.model.search.expr.GenericMethodWithSecurity
+ * @see com.top_logic.model.search.expr.FunctionCall
  * @see com.top_logic.model.search.expr.interpreter.UpdateSecurityVisitor
  *
  * @author <a href="mailto:daniel.busche@top-logic.com">Daniel Busche</a>

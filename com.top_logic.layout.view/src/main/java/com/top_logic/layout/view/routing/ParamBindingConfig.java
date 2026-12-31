@@ -68,7 +68,7 @@ public interface ParamBindingConfig extends WithFinalTitle {
 	 * Static path segments placed in front of the value.
 	 *
 	 * <p>
-	 * A prefix of {@code detail} makes the binding occupy {@code detail/&lt;value&gt;} instead of a
+	 * A prefix of {@code detail} makes the binding occupy {@code detail/<value>} instead of a
 	 * bare value segment, which distinguishes it from the other segments of the URL and names what
 	 * the value identifies. The prefix appears exactly when the value does: a URL that carries the
 	 * prefix without a value behind it describes no value, and the channel keeps what it holds.

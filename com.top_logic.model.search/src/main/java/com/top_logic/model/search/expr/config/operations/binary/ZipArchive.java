@@ -9,148 +9,109 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.charset.Charset;
 import java.util.Collection;
-import java.util.List;
+import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
 import org.apache.commons.io.output.CloseShieldOutputStream;
 
 import com.top_logic.basic.Logger;
-import com.top_logic.basic.config.ConfigurationException;
-import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.io.binary.BinaryDataSource;
-import com.top_logic.element.meta.TypeSpec;
-import com.top_logic.model.TLType;
-import com.top_logic.model.search.expr.EvalContext;
-import com.top_logic.model.search.expr.GenericMethod;
-import com.top_logic.model.search.expr.SearchExpression;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.expr.config.operations.AbstractSimpleMethodBuilder;
-import com.top_logic.model.search.expr.config.operations.ArgumentDescriptor;
-import com.top_logic.model.search.expr.config.operations.MethodBuilder;
-import com.top_logic.model.util.TLModelUtil;
 
 /**
- * Constructs a {@link BinaryDataSource binary value} with a ZIP archive content.
+ * ZIP archive that is built from its entries whenever its data is requested.
  */
-public class ZipArchive extends GenericMethod {
+final class ZipArchive implements BinaryDataSource {
+
+	private static final String CONTENT_TYPE_ZIP = "application/zip";
+
+	private final String _name;
+
+	private final Collection<?> _entries;
+
+	private final String _comment;
+
+	private final boolean _compress;
+
+	private final int _level;
+
+	private final Charset _charset;
 
 	/**
 	 * Creates a {@link ZipArchive}.
+	 *
+	 * @param entries
+	 *        The entries, each a {@link ZipEntrySource}, a {@link BinaryDataSource} or a collection of them.
+	 * @param comment
+	 *        The comment of the archive, may be <code>null</code>.
 	 */
-	public ZipArchive(String name, SearchExpression[] args) {
-		super(name, args);
+	ZipArchive(String name, Collection<?> entries, String comment, boolean compress, int level, Charset charset) {
+		_name = name;
+		_entries = entries;
+		_comment = comment;
+		_compress = compress;
+		_level = level;
+		_charset = charset;
 	}
 
 	@Override
-	public GenericMethod copy(SearchExpression[] arguments) {
-		return new ZipArchive(getName(), arguments);
+	public String getName() {
+		return _name;
 	}
 
 	@Override
-	public TLType getType(List<TLType> argumentTypes) {
-		return TLModelUtil.findType(TypeSpec.BINARY_TYPE);
+	public long getSize() {
+		return -1;
 	}
 
 	@Override
-	protected Object eval(Object[] arguments, EvalContext definitions) {
-		String name = asString(arguments[0]);
-		List<?> entries = asList(arguments[1]);
-		String comment = asString(arguments[2], null);
-		boolean compress = asBoolean(arguments[3]);
-		int level = Math.max(0, Math.min(9, asInt(arguments[4])));
-		Charset charSet = Charset.forName(asString(arguments[5]));
+	public String getContentType() {
+		return CONTENT_TYPE_ZIP;
+	}
 
-		return new BinaryDataSource() {
-			@Override
-			public String getName() {
-				return name;
+	@Override
+	public void deliverTo(OutputStream out) throws IOException {
+		try (ZipOutputStream zip = new ZipOutputStream(out, _charset)) {
+			if (_comment != null) {
+				zip.setComment(_comment);
 			}
+			zip.setMethod(_compress ? ZipOutputStream.DEFLATED : ZipOutputStream.STORED);
+			zip.setLevel(_level);
+			deliverEntries(zip, _entries);
+		}
+	}
 
-			@Override
-			public long getSize() {
-				return -1;
-			}
+	private static void deliverEntries(ZipOutputStream zip, Collection<?> entries) throws IOException {
+		for (Object entry : entries) {
+			deliverEntry(zip, entry);
+		}
+	}
 
-			@Override
-			public String getContentType() {
-				return "application/zip";
-			}
-
-			@Override
-			public void deliverTo(OutputStream out) throws IOException {
-				try (ZipOutputStream zip = new ZipOutputStream(out, charSet)) {
-					if (comment != null) {
-						zip.setComment(comment);
-					}
-					zip.setMethod(compress ? ZipOutputStream.DEFLATED : ZipOutputStream.STORED);
-					zip.setLevel(level);
-
-					deliverEntries(zip, entries);
-				}
-			}
-
-			private void deliverEntries(ZipOutputStream zip, Collection<?> contents) throws IOException {
-				for (Object entry : contents) {
-					deliverEntry(zip, entry);
-				}
-			}
-
-			private void deliverEntry(ZipOutputStream zip, Object entry) throws IOException {
-				if (entry == null) {
-					return;
-				}
-				if (entry instanceof BinaryDataSource) {
-					BinaryDataSource contents = ((BinaryDataSource) entry);
-
-					zip.putNextEntry(new java.util.zip.ZipEntry(contents.getName()));
-					try {
-						contents.deliverTo(CloseShieldOutputStream.wrap(zip));
-					} finally {
-						zip.closeEntry();
-					}
-				} else if (entry instanceof ZipEntrySource) {
-					((ZipEntrySource) entry).deliverTo(zip);
-				} else if (entry instanceof Collection<?>) {
-					deliverEntries(zip, (Collection<?>) entry);
-				} else {
-					Logger.error("Cannot add a value of type " + entry.getClass().getName() + " to a ZIP archive.",
-						ZipArchive.class);
-				}
-			}
-		};
+	private static void deliverEntry(ZipOutputStream zip, Object entry) throws IOException {
+		if (entry == null) {
+			return;
+		}
+		if (entry instanceof BinaryDataSource contents) {
+			deliver(zip, new ZipEntry(contents.getName()), contents);
+		} else if (entry instanceof ZipEntrySource source) {
+			source.deliverTo(zip);
+		} else if (entry instanceof Collection<?> entries) {
+			deliverEntries(zip, entries);
+		} else {
+			Logger.error("Cannot add a value of type " + entry.getClass().getName() + " to a ZIP archive.",
+				ZipArchive.class);
+		}
 	}
 
 	/**
-	 * {@link MethodBuilder} creating {@link ZipArchive} expressions.
+	 * Writes a single entry with the given contents.
 	 */
-	public static final class Builder extends AbstractSimpleMethodBuilder<ZipArchive> {
-
-		private static final ArgumentDescriptor DESCRIPTOR = ArgumentDescriptor.builder()
-			.mandatory("name")
-			.mandatory("entries")
-			.optional("comment")
-			.optional("compress", true)
-			.optional("level", 9)
-			.optional("charset", "utf-8")
-			.build();
-
-		/**
-		 * Creates a {@link Builder}.
-		 */
-		public Builder(InstantiationContext context, Config<?> config) {
-			super(context, config);
+	static void deliver(ZipOutputStream zip, ZipEntry entry, BinaryDataSource contents) throws IOException {
+		zip.putNextEntry(entry);
+		try {
+			contents.deliverTo(CloseShieldOutputStream.wrap(zip));
+		} finally {
+			zip.closeEntry();
 		}
-
-		@Override
-		public ArgumentDescriptor descriptor() {
-			return DESCRIPTOR;
-		}
-
-		@Override
-		public ZipArchive build(Expr expr, SearchExpression[] args) throws ConfigurationException {
-			return new ZipArchive(getConfig().getName(), args);
-		}
-
 	}
 
 }

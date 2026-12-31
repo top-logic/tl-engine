@@ -984,6 +984,13 @@ public class TLDoclet implements Doclet {
 		return new DocTreePath(path, commentTree);
 	}
 
+	/**
+	 * Quotes the characters of the given text that have a meaning in HTML.
+	 */
+	private static String escapeHtml(String text) {
+		return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+	}
+
 	String stripTodo(String text) {
 		return text.replaceAll("\\bTODO\\b.*", "").trim();
 	}
@@ -1072,6 +1079,38 @@ public class TLDoclet implements Doclet {
 	}
 
 	/**
+	 * The name a script uses to call the given method of a class of TL-Script functions.
+	 *
+	 * <p>
+	 * The rule follows the registration of the functions at runtime: the {@link #tlScriptName(ExecutableElement)
+	 * name of the method} in camel case after the prefix of its class, which is the name of the class, if it
+	 * declares no other.
+	 * </p>
+	 */
+	private String tlScriptFunctionName(ExecutableElement method) {
+		String localName = tlScriptName(method);
+		TypeElement functionsClass = containingClass(method);
+		String prefix = _wellKnown.getScriptPrefix(functionsClass)
+			.orElseGet(() -> defaultScriptPrefix(functionsClass.getSimpleName().toString()));
+		return prefix.isEmpty() ? localName
+			: prefix + Character.toUpperCase(localName.charAt(0)) + localName.substring(1);
+	}
+
+	/**
+	 * The name of a class starting with a lower case letter, a leading abbreviation is converted as a
+	 * whole.
+	 */
+	private static String defaultScriptPrefix(String className) {
+		int upperCnt = 0;
+		while (upperCnt < className.length() && !Character.isLowerCase(className.charAt(upperCnt))) {
+			upperCnt++;
+		}
+		// The last letter of a leading abbreviation starts the next word.
+		int lowerCnt = upperCnt > 1 && upperCnt < className.length() ? upperCnt - 1 : upperCnt;
+		return className.substring(0, lowerCnt).toLowerCase() + className.substring(lowerCnt);
+	}
+
+	/**
 	 * Writer collecting elements to write to resource files.
 	 * 
 	 * @see TLDoclet#_configDoc
@@ -1079,6 +1118,16 @@ public class TLDoclet implements Doclet {
 	 * @author <a href="mailto:daniel.busche@top-logic.com">Daniel Busche</a>
 	 */
 	private class ResourcesWriter {
+
+		/** A preformatted text in HTML: the opening tag, the text, and the closing tag. */
+		private static final Pattern PREFORMATTED =
+			Pattern.compile("(<pre\\b[^>]*>)(.*?)(</pre>)", Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
+
+		/**
+		 * Address of the documentation of a TL-Script function in the documentation of another one,
+		 * followed by the name of the function: the link to a help page of that name.
+		 */
+		private static final String FUNCTION_LINK = "?page=";
 
 		private final Pattern METHOD_NAME_PATTERN =
 			Pattern.compile("^(?:is|should|has|can|must|get|set|)(.*)$");
@@ -1546,6 +1595,18 @@ public class TLDoclet implements Doclet {
 			};
 		}
 
+		/**
+		 * The TL-Script function that the given reference names, <code>null</code> if it refers to
+		 * something else.
+		 */
+		private ExecutableElement scriptFunction(Element referencedElement) {
+			if (referencedElement == null || referencedElement.getKind() != ElementKind.METHOD) {
+				return null;
+			}
+			ExecutableElement method = (ExecutableElement) referencedElement;
+			return "tlscript".equals(kind(containingClass(method))) && isTLScriptMethod().test(method) ? method : null;
+		}
+
 		private Predicate<ExecutableElement> isTLScriptMethod() {
 			return method -> {
 				Set<Modifier> modifiers = method.getModifiers();
@@ -1673,6 +1734,19 @@ public class TLDoclet implements Doclet {
 			return extractDoc(selfClass, parentPath, inlineTags, true);
 		}
 
+		private String extractDoc(TypeElement selfClass, DocTreePath parentPath, List<? extends DocTree> inlineTags,
+				boolean warn) {
+			return extractDoc(selfClass, parentPath, inlineTags, warn, false);
+		}
+
+		/**
+		 * The text of a message, which is displayed as it is and not as HTML.
+		 */
+		private String extractMessage(TypeElement selfClass, DocTreePath parentPath,
+				List<? extends DocTree> inlineTags) {
+			return extractDoc(selfClass, parentPath, inlineTags, true, true);
+		}
+
 		/**
 		 * Renders the given documentation for in-app display.
 		 *
@@ -1681,9 +1755,15 @@ public class TLDoclet implements Doclet {
 		 *        documentation. Without warnings, the documentation is that of a method of an
 		 *        exported interface, and a reference to a method of an exported interface is
 		 *        rendered with the label of that method.
+		 * @param plainText
+		 *        Whether the result is displayed as text. Otherwise, it is HTML, and the contents of
+		 *        <code>code</code> and <code>literal</code> tags are escaped.
 		 */
 		private String extractDoc(TypeElement selfClass, DocTreePath parentPath, List<? extends DocTree> inlineTags,
-				boolean warn) {
+				boolean warn, boolean plainText) {
+			// Only the documentation of a function is displayed by a viewer that knows the others.
+			boolean functionDoc = !plainText && "tlscript".equals(kind(selfClass));
+
 			class Buffer implements Appendable {
 				private StringBuffer _buffer = new StringBuffer();
 
@@ -1769,7 +1849,18 @@ public class TLDoclet implements Doclet {
 				@Override
 				public Void visitLink(LinkTree linkTag, Buffer buffer) {
 					List<? extends DocTree> label = linkTag.getLabel();
-					if (!label.isEmpty()) {
+					ExecutableElement function = functionDoc ? scriptFunction(
+						docTrees().getElement(new DocTreePath(getCurrentPath(), linkTag.getReference()))) : null;
+					if (function != null) {
+						String name = tlScriptFunctionName(function);
+						buffer.append("<a class=\"tlObject\" href=\"" + FUNCTION_LINK + name + "\">");
+						if (label.isEmpty()) {
+							buffer.append(name);
+						} else {
+							scan(label, buffer);
+						}
+						buffer.append("</a>");
+					} else if (!label.isEmpty()) {
 						scan(label, buffer);
 					} else {
 						scan(linkTag.getReference(), buffer);
@@ -1911,8 +2002,18 @@ public class TLDoclet implements Doclet {
 					return super.visitErroneous(tree, buffer);
 				}
 
+				@Override
+				public Void visitLiteral(LiteralTree node, Buffer buffer) {
+					String text = node.getBody().getBody();
+					appendText(plainText ? text : escapeHtml(text), buffer);
+					return null;
+				}
+
 				private void internalVisitText(TextTree tree, Buffer buffer) {
-					String text = tree.getBody();
+					appendText(tree.getBody(), buffer);
+				}
+
+				private void appendText(String text, Buffer buffer) {
 					buffer.append(text);
 					String trimmed = text.trim();
 					if (!trimmed.isEmpty()) {
@@ -1977,7 +2078,66 @@ public class TLDoclet implements Doclet {
 				scanner.scan(new DocTreePath(parentPath, tag), bufferArg);
 			}
 
-			return adjustCase(stripTodo(bufferArg.toString().replaceAll("\\s+", " ")), true);
+			return adjustCase(stripTodo(normalizeWhitespace(bufferArg.toString())), true);
+		}
+
+		/**
+		 * Replaces each sequence of white space by a single blank, except in preformatted text.
+		 */
+		private String normalizeWhitespace(String html) {
+			StringBuilder result = new StringBuilder();
+			int pos = 0;
+			Matcher matcher = PREFORMATTED.matcher(html);
+			while (matcher.find()) {
+				result.append(collapseWhitespace(html.substring(pos, matcher.start())));
+				result.append(collapseWhitespace(matcher.group(1)));
+				result.append(stripCommentIndent(matcher.group(2), indentation(html, matcher.start())));
+				result.append(matcher.group(3));
+				pos = matcher.end();
+			}
+			result.append(collapseWhitespace(html.substring(pos)));
+			return result.toString();
+		}
+
+		private String collapseWhitespace(String text) {
+			return text.replaceAll("\\s+", " ");
+		}
+
+		/**
+		 * Removes the indentation that all lines have in common from a preformatted text: at least the
+		 * blank following the asterisk in the source of the comment.
+		 *
+		 * @param tagIndent
+		 *        The indentation of the opening tag. It is the one of a first line that starts directly
+		 *        after the tag: indented lines following such a line belong to it.
+		 */
+		private String stripCommentIndent(String text, int tagIndent) {
+			String[] lines = text.stripTrailing().split("\\R");
+			int indent = lines[0].isBlank() ? Integer.MAX_VALUE : tagIndent;
+			for (int n = 1; n < lines.length; n++) {
+				String line = lines[n];
+				if (!line.isBlank()) {
+					indent = Math.min(indent, line.length() - line.stripLeading().length());
+				}
+			}
+			StringBuilder result = new StringBuilder(lines[0]);
+			for (int n = 1; n < lines.length; n++) {
+				result.append('\n');
+				if (!lines[n].isBlank()) {
+					result.append(lines[n].substring(indent).stripTrailing());
+				}
+			}
+			return result.toString();
+		}
+
+		/**
+		 * The number of blanks before the given position at the start of a line, {@link Integer#MAX_VALUE}
+		 * if the line has other contents before.
+		 */
+		private int indentation(String html, int position) {
+			int lineStart = html.lastIndexOf('\n', position - 1) + 1;
+			return lineStart > 0 && html.substring(lineStart, position).isBlank() ? position - lineStart
+				: Integer.MAX_VALUE;
 		}
 
 		private String adjustCase(String value, boolean startOfSentence) {
@@ -2269,8 +2429,9 @@ public class TLDoclet implements Doclet {
 				Function<String, String> parameterKey = paramName -> methodKey + ".param." + paramName;
 				Map<String, VariableElement> parametersByName = method.getParameters()
 					.stream()
-					// A parameter receiving the security flag is not a script argument.
-					.filter(p -> !_wellKnown.hasUsesSecurityAnnotation(p))
+					// A parameter receiving the security flag, the context of the call, or its
+					// source is not a script argument.
+					.filter(p -> !_wellKnown.hasUsesSecurityAnnotation(p) && !_wellKnown.isScriptContext(p))
 					.collect(Collectors.toMap(p -> p.getSimpleName().toString(), Function.identity()));
 
 				// Write label for parameters
@@ -2359,7 +2520,7 @@ public class TLDoclet implements Doclet {
 				UnknownBlockTagTree description = firstUnknownTag(field, "@en");
 				if (description != null) {
 					String doc =
-						extractDoc(type, new DocTreePath(pathToField, description), description.getContent());
+						extractMessage(type, new DocTreePath(pathToField, description), description.getContent());
 					if (!doc.isEmpty()) {
 						_configDoc.setProperty(key, doc);
 
@@ -3513,7 +3674,13 @@ public class TLDoclet implements Doclet {
 
 				@Override
 				public Void visitLiteral(LiteralTree node, StringBuilder p) {
-					return null; // Skip. We don't supported this, yet.
+					String text = escapeHtml(node.getBody().getBody());
+					if (node.getKind() == DocTree.Kind.CODE) {
+						p.append("<code>").append(text).append("</code>");
+					} else {
+						p.append(text);
+					}
+					return null;
 				}
 
 			}

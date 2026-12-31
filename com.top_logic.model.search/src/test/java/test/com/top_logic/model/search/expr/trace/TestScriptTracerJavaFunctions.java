@@ -62,7 +62,7 @@ public class TestScriptTracerJavaFunctions extends AbstractScriptTracerTest {
 		_overlays = overlays(overlayByBase);
 	}
 
-	public void testGenericMethod() throws ParseException {
+	public void testScriptFunction() throws ParseException {
 		assertTraced(GENERIC);
 	}
 
@@ -81,7 +81,7 @@ public class TestScriptTracerJavaFunctions extends AbstractScriptTracerTest {
 		assertEquals(5.0, eval("x -> " + STATIC + "(attribute: '" + BASE + "', self: $x)", _f1));
 	}
 
-	public void testGenericMethodWithoutTracing() throws ParseException {
+	public void testScriptFunctionWithoutTracing() throws ParseException {
 		assertEquals(5.0, eval(call(GENERIC, BASE), _f1));
 		assertEquals(10.0, eval(call(GENERIC, DOUBLED), _f1));
 	}

@@ -38,7 +38,7 @@ import com.top_logic.knowledge.wrap.person.MfaRequirement;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonManager;
 import com.top_logic.model.provider.CurrentUserLanguageDefault;
-import com.top_logic.model.search.expr.GenericMethod;
+import com.top_logic.model.search.expr.FunctionCall;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.SearchExpressionFactory;
 import com.top_logic.model.search.expr.config.ExprFormat;
@@ -281,7 +281,7 @@ public class TestInvitationMails extends BasicTestCase {
 	 * side effects nor evaluated when a script is compiled.
 	 */
 	public void testSendInvitationHasSideEffect() throws Exception {
-		GenericMethod send = (GenericMethod) SearchBuilder.getInstance().getBuilder(SEND_INVITATION).build(null,
+		FunctionCall send = (FunctionCall) SearchBuilder.getInstance().getFunction(SEND_INVITATION).build(null,
 			new SearchExpression[] { SearchExpressionFactory.literal(null) });
 		assertFalse(send.isSideEffectFree());
 		assertFalse(send.canEvaluateAtCompileTime(new Object[] { null }));

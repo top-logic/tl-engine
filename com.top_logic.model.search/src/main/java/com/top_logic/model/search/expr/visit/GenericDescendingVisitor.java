@@ -27,8 +27,7 @@ import com.top_logic.model.search.expr.Desc;
 import com.top_logic.model.search.expr.Filter;
 import com.top_logic.model.search.expr.Flatten;
 import com.top_logic.model.search.expr.Foreach;
-import com.top_logic.model.search.expr.GenericMethod;
-import com.top_logic.model.search.expr.GenericMethodWithSecurity;
+import com.top_logic.model.search.expr.FunctionCall;
 import com.top_logic.model.search.expr.GetDay;
 import com.top_logic.model.search.expr.IfElse;
 import com.top_logic.model.search.expr.InstanceOf;
@@ -85,7 +84,7 @@ public abstract class GenericDescendingVisitor<R, A> extends AbstractDescendingV
 
 	/**
 	 * Combines a structured value that is not a {@link SearchExpression}, e.g. a call together with its
-	 * security flag, see {@link #visitGenericMethod(GenericMethod, Object)}.
+	 * security flag, see {@link #visitFunctionCall(FunctionCall, Object)}.
 	 */
 	protected abstract R compose(Class<?> type, A arg, List<R> contents);
 
@@ -213,23 +212,18 @@ public abstract class GenericDescendingVisitor<R, A> extends AbstractDescendingV
 	 * Composes the call node from the visited arguments.
 	 * 
 	 * <p>
-	 * For a {@link GenericMethodWithSecurity}, the call node is wrapped into a
-	 * {@link GenericMethodWithSecurity} structure that additionally holds the
-	 * {@link GenericMethodWithSecurity#usesSecurity() security flag}, see
-	 * {@link SearchExpressionFactory#withSecurity(GenericMethodWithSecurity, boolean)}.
+	 * The call is wrapped into a {@link FunctionCall} structure that additionally holds the
+	 * {@link FunctionCall#usesSecurity() security flag}, see
+	 * {@link SearchExpressionFactory#withSecurity(FunctionCall, boolean)}.
 	 * </p>
 	 */
 	@Override
-	public R visitGenericMethod(GenericMethod expr, A arg) {
+	public R visitFunctionCall(FunctionCall expr, A arg) {
 		SearchExpression[] arguments = expr.getArguments();
 		List<R> partResults = newResult(arguments.length);
 		List<R> parts = descendParts(partResults, expr, arg, arguments);
 		R call = compose(expr, arg, parts);
-		if (expr instanceof GenericMethodWithSecurity secured) {
-			return compose(GenericMethodWithSecurity.class, arg,
-				Arrays.asList(call, wrap(secured.usesSecurity())));
-		}
-		return call;
+		return compose(FunctionCall.class, arg, Arrays.asList(call, wrap(expr.usesSecurity())));
 	}
 
 	@Override

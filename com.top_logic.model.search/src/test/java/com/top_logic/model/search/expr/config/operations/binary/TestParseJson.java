@@ -21,7 +21,7 @@ import com.top_logic.util.Resources;
 import com.top_logic.util.error.TopLogicException;
 
 /**
- * Test case for the reason a user reads when the TL-Script function {@link ParseJson} fails.
+ * Test case for the reason a user reads when the TL-Script function {@link DataFormatFunctions#parseJson} fails.
  */
 @SuppressWarnings("javadoc")
 public class TestParseJson extends AbstractSearchExpressionTest {

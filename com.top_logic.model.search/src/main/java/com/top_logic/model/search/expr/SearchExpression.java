@@ -51,7 +51,6 @@ import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.TLType;
 import com.top_logic.model.search.WithSecurityCheck;
-import com.top_logic.model.search.expr.config.operations.MethodBuilder;
 import com.top_logic.model.search.expr.interpreter.SearchExpressionPart;
 import com.top_logic.model.search.expr.query.Args;
 import com.top_logic.model.search.expr.visit.ToString;
@@ -124,7 +123,7 @@ public abstract class SearchExpression extends LazyTypedAnnotatable implements S
 	public final Object evalWith(EvalContext context, Args args) {
 		if (context == null) {
 			// A constant applied as function while constants are folded at compile time, see
-			// GenericMethod.evalAtCompileTime(Object[]): there is no scope to check.
+			// FunctionCall.evalAtCompileTime(Object[]): there is no scope to check.
 			return internalCheckValue(internalEval(context, args));
 		}
 		context.enterNested();
@@ -492,7 +491,7 @@ public abstract class SearchExpression extends LazyTypedAnnotatable implements S
 	 *        The evaluation value.
 	 * @return The given value cast to {@link TLStructuredTypePart}.
 	 */
-	public static TLStructuredTypePart asTypePart(SearchExpression expr, Object value) {
+	public static TLStructuredTypePart asTypePart(SearchExpressionPart expr, Object value) {
 		if (!(value instanceof TLStructuredTypePart)) {
 			throw new TopLogicException(
 				I18NConstants.ERROR_NOT_A_TYPE_PART__EXPR_VALUE.fill(expr, value));
@@ -509,7 +508,7 @@ public abstract class SearchExpression extends LazyTypedAnnotatable implements S
 	 *        The evaluation value.
 	 * @return The given value cast to {@link TLReference}.
 	 */
-	public static TLReference asReference(SearchExpression expr, Object value) {
+	public static TLReference asReference(SearchExpressionPart expr, Object value) {
 		if (!(value instanceof TLReference)) {
 			throw new TopLogicException(
 				I18NConstants.ERROR_NOT_A_REFERENCE__EXPR_VALUE.fill(expr, value));
@@ -551,7 +550,7 @@ public abstract class SearchExpression extends LazyTypedAnnotatable implements S
 	 *        The evaluation value.
 	 * @return The given value cast to {@link TLType}.
 	 */
-	public static TLType asTypeNonNull(SearchExpression context, Object value) {
+	public static TLType asTypeNonNull(SearchExpressionPart context, Object value) {
 		return asType(context, notNull(context, value));
 	}
 
@@ -565,7 +564,7 @@ public abstract class SearchExpression extends LazyTypedAnnotatable implements S
 	 *        The evaluation value. Must be <code>null</code> or a {@link TLType}.
 	 * @return The given value cast to {@link TLType}.
 	 */
-	public static TLType asType(SearchExpression context, Object value) {
+	public static TLType asType(SearchExpressionPart context, Object value) {
 		if (value == null) {
 			return null;
 		}
@@ -585,7 +584,7 @@ public abstract class SearchExpression extends LazyTypedAnnotatable implements S
 	 *        The evaluated expression.
 	 * @return The given value cast to {@link TLStructuredType}.
 	 */
-	public static TLStructuredType asStructuredTypeNonNull(Object value, SearchExpression expr) {
+	public static TLStructuredType asStructuredTypeNonNull(Object value, SearchExpressionPart expr) {
 		return asStructuredType(notNull(expr, value), expr);
 	}
 
@@ -598,7 +597,7 @@ public abstract class SearchExpression extends LazyTypedAnnotatable implements S
 	 *        The evaluated expression.
 	 * @return The given value cast to {@link TLStructuredType}.
 	 */
-	public static TLStructuredType asStructuredType(Object value, SearchExpression expr) {
+	public static TLStructuredType asStructuredType(Object value, SearchExpressionPart expr) {
 		if (value == null) {
 			return null;
 		}
@@ -712,7 +711,7 @@ public abstract class SearchExpression extends LazyTypedAnnotatable implements S
 	 * 
 	 * @see #evalFunction(EvalContext)
 	 */
-	public SearchExpression asSearchExpression(Object value) {
+	public static SearchExpression asSearchExpression(Object value) {
 		if (value instanceof SearchExpression function) {
 			return function;
 		}
@@ -751,8 +750,19 @@ public abstract class SearchExpression extends LazyTypedAnnotatable implements S
 	 * Converts the given value to a {@link Map}.
 	 */
 	public Map<?, ?> asMap(Object value) {
+		return asMap(this, value);
+	}
+
+	/**
+	 * Converts the given value to a {@link Map}.
+	 *
+	 * @param context
+	 *        The {@link SearchExpressionPart} context in which the evaluation occurs (for error
+	 *        reporting).
+	 */
+	public static Map<?, ?> asMap(SearchExpressionPart context, Object value) {
 		if (!(value instanceof Map<?, ?>)) {
-			throw new TopLogicException(I18NConstants.ERROR_NOT_A_STRUCT__VAL_EXPR.fill(value, this));
+			throw new TopLogicException(I18NConstants.ERROR_NOT_A_STRUCT__VAL_EXPR.fill(value, context));
 		}
 		return (Map<?, ?>) value;
 	}
@@ -761,8 +771,19 @@ public abstract class SearchExpression extends LazyTypedAnnotatable implements S
 	 * Converts the given value to a {@link Entry}.
 	 */
 	public Entry<?, ?> asEntry(Object value) {
+		return asEntry(this, value);
+	}
+
+	/**
+	 * Converts the given value to a {@link Entry}.
+	 *
+	 * @param context
+	 *        The {@link SearchExpressionPart} context in which the evaluation occurs (for error
+	 *        reporting).
+	 */
+	public static Entry<?, ?> asEntry(SearchExpressionPart context, Object value) {
 		if (!(value instanceof Entry<?, ?>)) {
-			throw new TopLogicException(I18NConstants.ERROR_NOT_A_STRUCT_ENTRY__VAL_EXPR.fill(value, this));
+			throw new TopLogicException(I18NConstants.ERROR_NOT_A_STRUCT_ENTRY__VAL_EXPR.fill(value, context));
 		}
 		return (Entry<?, ?>) value;
 	}
@@ -770,7 +791,7 @@ public abstract class SearchExpression extends LazyTypedAnnotatable implements S
 	/**
 	 * Converts the given value to an <code>long</code> value.
 	 */
-	public static long asLong(SearchExpression context, Object value) {
+	public static long asLong(SearchExpressionPart context, Object value) {
 		return asLong(context, value, 0L);
 	}
 
@@ -778,7 +799,7 @@ public abstract class SearchExpression extends LazyTypedAnnotatable implements S
 	 * Converts the given value to an <code>long</code> value with a given default value for
 	 * <code>null</code>.
 	 */
-	public static long asLong(SearchExpression context, Object value, long defaultValue) {
+	public static long asLong(SearchExpressionPart context, Object value, long defaultValue) {
 		value = asSingleElement(context, value);
 		if (value == null) {
 			return defaultValue;
@@ -813,14 +834,14 @@ public abstract class SearchExpression extends LazyTypedAnnotatable implements S
 	/**
 	 * Converts the given value to an <code>int</code> value.
 	 */
-	public static int asInt(SearchExpression context, Object value) {
+	public static int asInt(SearchExpressionPart context, Object value) {
 		return asInt(context, value, 0);
 	}
 
 	/**
 	 * Converts the given value to an <code>int</code> value.
 	 */
-	public static int asInt(SearchExpression context, Object value, int defaultValue) {
+	public static int asInt(SearchExpressionPart context, Object value, int defaultValue) {
 		value = asSingleElement(context, value);
 		if (value == null) {
 			return defaultValue;
@@ -854,14 +875,14 @@ public abstract class SearchExpression extends LazyTypedAnnotatable implements S
 	/**
 	 * Converts the given value to an <code>double</code> value.
 	 */
-	public static double asDouble(SearchExpression context, Object value) {
+	public static double asDouble(SearchExpressionPart context, Object value) {
 		return asDouble(context, value, 0.0);
 	}
 
 	/**
 	 * Converts the given value to an <code>double</code> value.
 	 */
-	public static double asDouble(SearchExpression context, Object value, double defaultValue) {
+	public static double asDouble(SearchExpressionPart context, Object value, double defaultValue) {
 		value = asSingleElement(context, value);
 		if (value == null) {
 			return defaultValue;
@@ -941,7 +962,7 @@ public abstract class SearchExpression extends LazyTypedAnnotatable implements S
 	/**
 	 * Converts the given value to a <code>float</code> value.
 	 */
-	public static float asFloat(SearchExpression context, Object value) {
+	public static float asFloat(SearchExpressionPart context, Object value) {
 		return asFloat(context, value, 0.0f);
 	}
 
@@ -949,7 +970,7 @@ public abstract class SearchExpression extends LazyTypedAnnotatable implements S
 	 * Converts the given value to a <code>float</code> value with a given default value for
 	 * <code>null</code>.
 	 */
-	public static float asFloat(SearchExpression context, Object value, float defaultValue) {
+	public static float asFloat(SearchExpressionPart context, Object value, float defaultValue) {
 		value = asSingleElement(context, value);
 		if (value == null) {
 			return defaultValue;
@@ -999,7 +1020,7 @@ public abstract class SearchExpression extends LazyTypedAnnotatable implements S
 	 * @param args
 	 *        The arguments for the evaluation of the condition.
 	 */
-	protected static boolean evalCondition(SearchExpression condition, EvalContext definitions, Args args) {
+	public static boolean evalCondition(SearchExpression condition, EvalContext definitions, Args args) {
 		return ResultCount.isTrue(condition, definitions, args);
 	}
 
@@ -1046,6 +1067,21 @@ public abstract class SearchExpression extends LazyTypedAnnotatable implements S
 	 * </p>
 	 */
 	public final Date asDate(Object self) {
+		return asDate(this, self);
+	}
+
+	/**
+	 * Converts the given value to a {@link Date}.
+	 * 
+	 * <p>
+	 * Supported argument types are {@link Date}, {@link Calendar}, {@link Number}.
+	 * </p>
+	 *
+	 * @param context
+	 *        The {@link SearchExpressionPart} context in which the evaluation occurs (for error
+	 *        reporting).
+	 */
+	public static Date asDate(SearchExpressionPart context, Object self) {
 		if (self instanceof Date) {
 			return (Date) self;
 		} else if (self instanceof Calendar) {
@@ -1058,10 +1094,10 @@ public abstract class SearchExpression extends LazyTypedAnnotatable implements S
 			} catch (ParseException ex) {
 				throw new TopLogicException(
 					I18NConstants.ERROR_INVALID_DATE_FORMAT__VAL_EXPR_MSG
-						.fill(self, this, ExceptionUtil.reasonKey(ex)));
+						.fill(self, context, ExceptionUtil.reasonKey(ex)));
 			}
 		} else {
-			throw new TopLogicException(I18NConstants.ERROR_NOT_A_DATE__VAL_EXPR.fill(self, this));
+			throw new TopLogicException(I18NConstants.ERROR_NOT_A_DATE__VAL_EXPR.fill(self, context));
 		}
 	}
 
@@ -1069,11 +1105,22 @@ public abstract class SearchExpression extends LazyTypedAnnotatable implements S
 	 * Converts the given value to a {@link Calendar} or reports an error, if this is not possible.
 	 */
 	public final Calendar asCalendar(Object self) {
+		return asCalendar(this, self);
+	}
+
+	/**
+	 * Converts the given value to a {@link Calendar} or reports an error, if this is not possible.
+	 *
+	 * @param context
+	 *        The {@link SearchExpressionPart} context in which the evaluation occurs (for error
+	 *        reporting).
+	 */
+	public static Calendar asCalendar(SearchExpressionPart context, Object self) {
 		if (self instanceof Calendar) {
 			return (Calendar) self;
 		}
 
-		throw new TopLogicException(I18NConstants.ERROR_NOT_A_CALENDAR__VAL_EXPR.fill(self, this));
+		throw new TopLogicException(I18NConstants.ERROR_NOT_A_CALENDAR__VAL_EXPR.fill(self, context));
 	}
 
 	/**
@@ -1088,6 +1135,25 @@ public abstract class SearchExpression extends LazyTypedAnnotatable implements S
 	 * </p>
 	 */
 	public final TimeZone asTimeZone(Object self) {
+		return asTimeZone(this, self);
+	}
+
+	/**
+	 * Converts the given value to a {@link TimeZone} or reports an error, if this is not possible.
+	 *
+	 * <p>
+	 * The value may be a {@link TimeZone} instance, a {@link Calendar} (whose
+	 * {@link Calendar#getTimeZone()} is used), or a zone-id {@link String}. Two zone-ids are treated
+	 * specially: {@value #SYSTEM_TIME_ZONE} resolves to the application's
+	 * {@link TimeZones#systemTimeZone()}, and {@value #USER_TIME_ZONE} resolves to the current user's
+	 * {@link ThreadContext#getTimeZone()}.
+	 * </p>
+	 *
+	 * @param context
+	 *        The {@link SearchExpressionPart} context in which the evaluation occurs (for error
+	 *        reporting).
+	 */
+	public static TimeZone asTimeZone(SearchExpressionPart context, Object self) {
 		if (self instanceof TimeZone) {
 			return (TimeZone) self;
 		}
@@ -1106,7 +1172,7 @@ public abstract class SearchExpression extends LazyTypedAnnotatable implements S
 			}
 		}
 
-		throw new TopLogicException(I18NConstants.ERROR_NOT_A_TIME_ZONE__VAL_EXPR.fill(self, this));
+		throw new TopLogicException(I18NConstants.ERROR_NOT_A_TIME_ZONE__VAL_EXPR.fill(self, context));
 	}
 
 	/**
@@ -1131,7 +1197,7 @@ public abstract class SearchExpression extends LazyTypedAnnotatable implements S
 	 *        The expression representing the given value, never <code>null</code>.
 	 * @return A {@link ResKey} for the given value.
 	 */
-	public static ResKey asResKeyNotNull(Object value, SearchExpression expression) {
+	public static ResKey asResKeyNotNull(Object value, SearchExpressionPart expression) {
 		if (value == null) {
 			return ResKey.text(null);
 		}
@@ -1217,7 +1283,7 @@ public abstract class SearchExpression extends LazyTypedAnnotatable implements S
 	}
 
 	/**
-	 * The identifier corresponding to {@link MethodBuilder#getId()}.
+	 * The identifier of the factory that re-creates this expression from its transformed parts.
 	 */
 	public Object getId() {
 		return getClass();
@@ -1232,7 +1298,7 @@ public abstract class SearchExpression extends LazyTypedAnnotatable implements S
 	 * 
 	 * @see #asLocale(Object)
 	 */
-	protected Locale asLocaleNullable(Object locale) {
+	public static Locale asLocaleNullable(Object locale) {
 		if (locale == null) {
 			return TLContext.getLocale();
 		}
@@ -1246,7 +1312,7 @@ public abstract class SearchExpression extends LazyTypedAnnotatable implements S
 	 *        The value to convert to a locale: Either a {@link Locale} (then only its
 	 *        {@link Locale#getLanguage() language} is used) or a {@link #asString(Object) string}.
 	 */
-	protected Locale asLocale(Object lang) {
+	public static Locale asLocale(Object lang) {
 		String language;
 		if (lang instanceof Locale) {
 			language = ((Locale) lang).getLanguage();

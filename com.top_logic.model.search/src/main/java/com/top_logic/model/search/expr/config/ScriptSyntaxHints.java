@@ -197,7 +197,7 @@ final class ScriptSyntaxHints {
 			return null;
 		}
 		Token function = _scope.innermost().function();
-		if (function == null || SearchBuilder.getInstance().getBuilder(function.image) != null) {
+		if (function == null || SearchBuilder.getInstance().getFunction(function.image) != null) {
 			return null;
 		}
 		return I18NConstants.HINT_UNKNOWN_FUNCTION__NAME_LINE_COLUMN.fill(function.image, function.beginLine,

@@ -73,20 +73,22 @@ in the cell of a table, in a `<value-input>` - such a reference is chosen in the
 
 Where `order` says nothing, the source of the options decides through `FieldSpec.getOptionOrder()`
 (`null` for the order as given): the classifiers of an enumeration and the constants of an enum
-datatype are offered as given, the options of an expression (`<value-input options="…">`) in the
+datatype are offered as given (the classifiers of one annotated `<unordered-enum/>` by label), the options of an expression (`<value-input options="…">`) in the
 order it computes (unless the `<value-input>` states an `option-order` of its own), those of an `options-by-expression` annotation as its `alphabetic-order` says
-(by label unless it is `false`), the instances of a class and the values of an option provider
-configured at the control by label.
+(`true`: by label, `false`: as computed; not set: classifiers in the order of their enumeration, all
+others by label), the instances of a class and the values of an option provider configured at the
+control by label.
 
 The values chosen in a multi-valued field are displayed in an order of their own,
 `FieldSpec.getValueOrder()`, in edit and in view mode: a field whose attribute is `ordered` keeps the
 order the user gave the values. Otherwise an order the source of the options explicitly states
 (`order="by-label"`, `option-order="by-label"`, `alphabetic-order="true"`, see
-`Generator#getStatedOrder()`) applies to the values, too. Without one - also where the options of an
-`options-by-expression` are sorted by label only because `alphabetic-order` is not set - the values
-decide
-(`ValueOrder`): classifiers stand in the order of their enumeration (sorted by label for one annotated
-`<unordered-enum/>`), objects are sorted by their labels. Only the display is sorted, the stored value
+`Generator#getStatedOrder()`) applies to the values, too. Without one the values decide
+(`ValueOrder`): classifiers and the constants of an enum datatype stand in the order of their
+enumeration (sorted by label for one annotated `<unordered-enum/>`), objects are sorted by their
+labels. The options are offered in the same order, so that a value has its place among the others in
+every shape of the field, unless the field or the expression asks for the options as given
+(`order="as-given"`, `alphabetic-order="false"`, `<value-input options="…">`). Only the display is sorted, the stored value
 keeps its order and the field does not become changed. The order is taken from
 `AttributeOptions.valueOrderFor(…)` and never computes the options.
 

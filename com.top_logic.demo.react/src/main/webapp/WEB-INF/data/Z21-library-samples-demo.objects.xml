@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<objects>
+	<!-- Books of the tab "Computed once" of the page "Table columns" (demo/table-columns.view.xml). -->
+	<object id="library-sample-1"
+		type="demo.library:Book"
+	>
+		<attribute name="title"
+			value="Bread"
+		/>
+		<attribute name="shelfMark"
+			value="SB 1"
+		/>
+		<attribute name="pages"
+			value="80"
+		/>
+	</object>
+	<object id="library-sample-2"
+		type="demo.library:Book"
+	>
+		<attribute name="title"
+			value="Cheese"
+		/>
+		<attribute name="shelfMark"
+			value="SB 2"
+		/>
+		<attribute name="pages"
+			value="120"
+		/>
+	</object>
+	<object id="library-sample-3"
+		type="demo.library:Book"
+	>
+		<attribute name="title"
+			value="Soup"
+		/>
+		<attribute name="shelfMark"
+			value="SB 3"
+		/>
+		<attribute name="pages"
+			value="200"
+		/>
+	</object>
+</objects>

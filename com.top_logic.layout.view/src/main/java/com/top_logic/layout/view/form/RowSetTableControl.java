@@ -2412,6 +2412,11 @@ public class RowSetTableControl extends ReactPanelControl {
 				}
 
 				@Override
+				public String searchText(TLObject row) {
+					return null;
+				}
+
+				@Override
 				public CellContent renderRowCell(Row<TLObject> tableRow) {
 					TLObject row = tableRow.data();
 					Object key = tableRow.key();
@@ -2627,6 +2632,8 @@ public class RowSetTableControl extends ReactPanelControl {
 			}
 		} else {
 			_arrangement.observe(display);
+			// The rows of an edit session stay until the session gives them up.
+			_tableControl.setRowCheck(_arrangement::dropDeletedRows);
 			if (isAttached()) {
 				_arrangement.attach(_context.getModelScope());
 			}

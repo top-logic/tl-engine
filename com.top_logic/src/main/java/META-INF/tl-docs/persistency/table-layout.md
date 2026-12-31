@@ -106,8 +106,7 @@ single-branch database. The column `TYPE` is still stored but is not part of the
 object identifier is unique across all types. `REV_MAX` comes last because the attribute load
 constrains it only by a range (see
 [database notes](doc:persistency/database-notes#postgresql-the-flex_data-primary-key)). The
-journal tables of `FlexJournalManager` keep their key with `TYPE`. The engine creates `FLEX_DATA`
-with this key; an existing `FLEX_DATA` table keeps the key it was created with until a
+engine creates `FLEX_DATA` with this key; an existing `FLEX_DATA` table keeps the key it was created with until a
 [conversion](#conversion-of-an-existing-database) rebuilds it.
 
 On a DBMS with key compression, the leading key columns up to `IDENTIFIER` are compressed: the

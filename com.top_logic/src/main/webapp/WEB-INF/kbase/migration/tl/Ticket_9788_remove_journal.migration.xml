@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<migration config:interface="com.top_logic.knowledge.service.migration.MigrationConfig"
+	xmlns:config="http://www.top-logic.com/ns/config/6.0"
+>
+	<version name="Ticket_9788_remove_journal"
+		module="tl"
+	/>
+	<dependencies>
+		<dependency name="Ticket_30973_Generic_type_of_stored_layouts"
+			module="tl"
+		/>
+	</dependencies>
+	<pre-processors>
+		<!--
+			Drop the tables of the journal of changes with their content. The
+			tables are dropped from last to first: each table comes after the
+			table its foreign key refers to.
+		-->
+		<drop-tables tables="JOURNAL_LINE_STORAGE, JOURNAL_ENTRY_STORAGE, JOURNAL_ATTRIBUTE_PRE, JOURNAL_ATTRIBUTE_POST, JOURNAL_ATTRIBUTE_MESSAGE, JOURNAL_PRE_VALUE, JOURNAL_POST_VALUE, JOURNAL_PRE_BINARY_VALUE, JOURNAL_POST_BINARY_VALUE"/>
+		<!--
+			Run as a preprocessor, because no processor of this update can read
+			the stored schema, as long as it names the type provider: its class
+			does not exist.
+		-->
+		<delete-table>
+			<providers>
+				<provider name="journalTypes"/>
+			</providers>
+		</delete-table>
+		<!--
+			Remove the dropped tables from the stored schema: a replay of the
+			history copies the content of all additional tables listed there.
+		-->
+		<processor class="com.top_logic.knowledge.service.db2.migration.processor.XsltTableDefinitionBaselineProcessor"
+			transform="/WEB-INF/kbase/migration/tl/Ticket_9788_remove_journal.xslt"
+		/>
+	</pre-processors>
+</migration>

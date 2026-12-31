@@ -182,6 +182,13 @@ public class ListRowArrangement implements RowArrangement {
 	}
 
 	@Override
+	public void dropDeletedRows() {
+		if (_observer != null) {
+			_observer.dropDeletedElements();
+		}
+	}
+
+	@Override
 	public void attach(ModelScope scope) {
 		// A table built outside a browser window has no scope and observes nothing.
 		if (_observer != null && scope != null) {

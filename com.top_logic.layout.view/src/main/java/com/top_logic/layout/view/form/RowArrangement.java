@@ -122,6 +122,17 @@ public interface RowArrangement {
 	void observe(Display display);
 
 	/**
+	 * Drops the rows of deleted objects while the arrangement {@link #observe(Display) observes} the
+	 * model, and tells the display if there were any.
+	 *
+	 * <p>
+	 * Called before the table draws its rows again for a reason the arrangement does not know, while
+	 * the deletion may not have been reported yet.
+	 * </p>
+	 */
+	void dropDeletedRows();
+
+	/**
 	 * Lets the rows of the source {@link #createSource(List, RowSetEditSession, List) created} last
 	 * for a running edit session tell the given display when they change on their own.
 	 *

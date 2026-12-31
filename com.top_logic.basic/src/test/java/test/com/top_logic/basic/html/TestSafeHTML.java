@@ -109,6 +109,17 @@ public class TestSafeHTML extends BasicTestCase {
 	}
 
 	/**
+	 * Test that keyboard input, sample output, and teletype text are allowed like code, for instance
+	 * <code>&lt;tt&gt;getValue()&lt;/tt&gt;</code>, but no event handler on them.
+	 */
+	public void testCodeLikeTags() throws I18NException {
+		for (String tag : new String[] { "code", "kbd", "samp", "tt" }) {
+			_safeHTML.check("<p>The method <" + tag + " class=\"x\">getValue()</" + tag + "> returns <b>null</b>.</p>");
+			assertInvalidAttribute("<" + tag + " onclick=\"alert(1)\">x</" + tag + ">", ONCLICK_ATTRIBUTE, tag);
+		}
+	}
+
+	/**
 	 * A section the user unfolds is displayed, but no script reacts to its unfolding.
 	 */
 	public void testDisclosure() throws I18NException {

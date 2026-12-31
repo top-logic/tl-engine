@@ -71,7 +71,7 @@ function typoRegel(n) {
 test('prose: Schrift nur aus den Typo-Klassen', () => {
   const soll = {
     'heading-lg': ['h1'], 'heading-md': ['h2'], 'heading-sm': ['h3', 'h4', 'h5', 'h6'],
-    body: ['p', 'li'], 'body-strong': ['th'], code: ['code', 'pre'],
+    body: ['p', 'li'], 'body-strong': ['th', 'th p'], code: ['code', 'kbd', 'samp', 'tt', 'pre'],
   };
   for (const [n, els] of Object.entries(soll)) {
     const sel = typoRegel(n);
@@ -84,7 +84,38 @@ test('prose: Schrift nur aus den Typo-Klassen', () => {
   assert.match(alle('prose', '.tl-prose a'), /var\(--tl-text-link\)/);
   assert.match(alle('prose', '.tl-prose a:hover'), /var\(--tl-text-link-hover\)/);
   assert.match(alle('prose', '.tl-prose td'), /var\(--tl-border-separator\)/);
+  assert.match(alle('prose', '.tl-prose th'), /background:\s*var\(--tl-surface-header-cell\)/);
   assert.match(alle('prose', '.tl-prose blockquote'), /var\(--tl-border-separator\)/);
+});
+
+test('prose: Code in der Zeile erbt das Gewicht des Texts ringsum, der Block nicht', () => {
+  const regeln = [...ohneKommentar(BASE).matchAll(/([^{}]+)\{([^}]*)\}/g)].map((r) => [r[1].split(',').map((s) => s.trim()), r[2]]);
+  // Bei gleicher Spezifität gilt die letzte Regel.
+  const gewicht = (el) => regeln.filter(([sel, body]) => sel.includes(`.tl-prose ${el}`) && /font-weight:/.test(body))
+    .map(([, body]) => /font-weight:\s*([^;]+)/.exec(body)[1]).at(-1);
+  for (const el of ['code', 'kbd', 'samp', 'tt']) assert.equal(gewicht(el), 'inherit', el);
+  assert.equal(gewicht('pre'), 'var(--tl-font-weight-regular)');
+});
+
+test('prose: kbd, samp und tt sehen aus wie code', () => {
+  for (const el of ['kbd', 'samp', 'tt']) {
+    assert.equal(alle('prose', `.tl-prose ${el}`), alle('prose', '.tl-prose code'), `.tl-prose ${el}`);
+  }
+  assert.match(alle('prose', '.tl-prose code'), /background:\s*var\(--tl-surface-code\)/);
+});
+
+test('prose: der Inhalt einer Zelle steht oben und unten bündig am Innenabstand', () => {
+  const css = ohneKommentar(readGenerated('prose', 'prose.css'));
+  assert.match(css, /\.tl-prose :is\(td, th\) > :first-child\s*\{\s*margin-block-start:\s*0;/);
+  assert.match(css, /\.tl-prose :is\(td, th\) > :last-child\s*\{\s*margin-block-end:\s*0;/);
+});
+
+test('prose: Code in Code trägt keine zweite Fläche und keinen zweiten Innenabstand', () => {
+  const css = ohneKommentar(readGenerated('prose', 'prose.css'));
+  const regel = /\.tl-prose :is\(pre, code, kbd, samp, tt\) :is\(code, kbd, samp, tt\)\s*\{([^}]*)\}/.exec(css);
+  assert.ok(regel, 'die Regel für Code in Code fehlt');
+  assert.match(regel[1], /padding:\s*0;/);
+  assert.match(regel[1], /background:\s*transparent;/);
 });
 
 test('overlay: fill, base, action', () => {

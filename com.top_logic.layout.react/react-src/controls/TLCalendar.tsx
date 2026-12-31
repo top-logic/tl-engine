@@ -8,7 +8,11 @@ import type { TLCellProps } from 'tl-react-bridge';
 import { useEntryKey } from './entryKey';
 import { useRevealSelected } from './revealSelected';
 import { useRovingFocus } from './useRovingFocus';
-import { addDays, fmt, fullDate, isSameDay, startOfDay } from './calendar/days';
+import {
+  addDays, dayOfMonth, fmt, fromBrowserDay, fullDate, isSameDay, monthOf, monthOfYear, readWall, startOfDay, toBrowserDay,
+  wallClock, weekdayOf, writeWallDay, writeWallTime, yearOf,
+} from './calendar/wallTime';
+import type { UtcOffset } from './calendar/wallTime';
 import { layoutWeek, rowsThatFit } from './monthLayout';
 
 const { useState, useRef, useCallback, useMemo, useEffect, useLayoutEffect } = React;
@@ -17,6 +21,10 @@ const { useState, useRef, useCallback, useMemo, useEffect, useLayoutEffect } = R
  * Outlook-style calendar view. Renders the {@code events} pushed by the server-side
  * {@code CalendarViewControl} at day / work-week / week / month / year granularity and reports
  * navigation, selection and drag edits back through commands.
+ *
+ * All days and times are those of the clock in the time zone of the account (calendar/wallTime), whatever the time zone
+ * of the browser is: the server sends and receives them in the ISO form without a zone, and tells by the state
+ * `utcOffsets` what that clock shows now.
  *
  * Design system: `tl-calendar` (calendar.contract.md). The toolbar is a `tl-toolbar` with the view
  * choice as a `tl-segmented` radio group. The events of a grid - the row of whole days, the time
@@ -86,9 +94,11 @@ const SELECTED_EVENT = '[role="option"][aria-selected="true"]';
 const SNAP_MIN = 15;
 const MS_MIN = 60000;
 const MS_HOUR = 3600000;
-const MS_DAY = 86400000;
 
-// --- time helpers (client-local time zone) ------------------------------
+/** How often the current time is read anew. */
+const TICK_MS = 60000;
+
+// --- time helpers ---------------------------------------------------------
 
 function minutesOfDay(ms: number): number {
   return (ms - startOfDay(ms)) / MS_MIN;
@@ -99,10 +109,8 @@ function minutesOfDay(ms: number): number {
  * else the start of the working day. At 23:00 at the latest, so that the hour ends on the same day.
  */
 function newEventStart(day: number, now: number, dayStartHour: number): number {
-  const hour = isSameDay(day, now) ? new Date(now).getHours() + 1 : dayStartHour;
-  const d = new Date(day);
-  d.setHours(Math.min(hour, 23), 0, 0, 0);
-  return d.getTime();
+  const hour = isSameDay(day, now) ? Math.floor(minutesOfDay(now) / 60) + 1 : dayStartHour;
+  return day + Math.min(hour, 23) * MS_HOUR;
 }
 
 function snap(min: number): number {
@@ -119,8 +127,8 @@ function parseEvents(raw: unknown): Ev[] {
   }
   return (raw as Record<string, unknown>[]).map((e) => ({
     id: e.id as string,
-    start: e.start as number,
-    end: e.end as number,
+    start: readWall(e.start as string),
+    end: readWall(e.end as string),
     allDay: e.allDay === true,
     title: (e.title as string) ?? '',
     tooltip: e.tooltip as string | undefined,
@@ -189,7 +197,10 @@ interface Ctx {
   dayStartHour: number;
   dayEndHour: number;
   editable: boolean;
+  /** The current time, renewed every minute. */
   now: number;
+  /** Reads the current time. */
+  clock: () => number;
   events: Ev[];
   send: (command: string, args?: Record<string, unknown>) => void;
   /**
@@ -609,7 +620,7 @@ const usePendingCreate = (send: Ctx['send'], events: Ev[]) => {
       pendingRef.current = null;
       titleRef.current = '';
       if (slot && title !== null) {
-        send('createSlot', { ...slot, title });
+        send('createSlot', { ...slot, start: writeWallTime(slot.start), end: writeWallTime(slot.end), title });
       }
       setPending(null);
     },
@@ -670,7 +681,7 @@ const TimeGrid: React.FC<{
     const all: number[] = [];
     for (let i = 0; i < count; i++) {
       const d = addDays(rangeStart, i);
-      if (granularity === 'WORK_WEEK' && nonWorkingDays.includes(new Date(d).getDay())) {
+      if (granularity === 'WORK_WEEK' && nonWorkingDays.includes(weekdayOf(d))) {
         continue;
       }
       all.push(d);
@@ -685,7 +696,7 @@ const TimeGrid: React.FC<{
     if (!wantNew) {
       return;
     }
-    const clock = Date.now();
+    const clock = ctx.clock();
     const day = days.find((d) => isSameDay(d, clock)) ?? days[0];
     if (day !== undefined) {
       const start = newEventStart(day, clock, dayStartHour);
@@ -740,12 +751,6 @@ const TimeGrid: React.FC<{
   const clickedRef = useRef<string | null>(null);
   dragRef.current = drag;
 
-  const [tick, setTick] = useState(Date.now());
-  useEffect(() => {
-    const h = window.setInterval(() => setTick(Date.now()), 60000);
-    return () => window.clearInterval(h);
-  }, []);
-
   const pointerToDayMin = useCallback(
     (clientX: number, clientY: number): { dayIndex: number; min: number } => {
       const el = colsRef.current;
@@ -785,7 +790,7 @@ const TimeGrid: React.FC<{
         }
         const { dayIndex, min } = pointerToDayMin(ev.clientX, ev.clientY);
         if (d.mode === 'move') {
-          setDrag({ ...d, dayStart: days[dayIndex], startMin: clamp(snap(min - d.grabMin), 0, 24 * 60 - d.dur) });
+          setDrag({ ...d, dayStart: days[dayIndex], startMin: clamp(snap(min - d.grabMin), 0, 24 * 60 - Math.max(0, d.dur)) });
         } else if (d.mode === 'resize') {
           setDrag({ ...d, endMin: clamp(snap(min), d.startMin + SNAP_MIN, 24 * 60) });
         } else {
@@ -916,7 +921,7 @@ const TimeGrid: React.FC<{
   const handledTick = useRef(todayTick);
   const handledGranularity = useRef<Granularity | null>(null);
   useLayoutEffect(() => {
-    const clock = Date.now();
+    const clock = ctx.clock();
     const todayShown = days.some((d) => isSameDay(d, clock));
     if ((handledTick.current === todayTick || !todayShown) && handledGranularity.current === granularity) {
       return;
@@ -959,7 +964,7 @@ const TimeGrid: React.FC<{
       <div className="tl-calendar__head">
         <div className="tl-calendar__gutter" />
         {days.map((day) => {
-          const weekend = nonWorkingDays.includes(new Date(day).getDay());
+          const weekend = nonWorkingDays.includes(weekdayOf(day));
           const today = isSameDay(day, now);
           return (
             <button
@@ -969,10 +974,10 @@ const TimeGrid: React.FC<{
               aria-label={fullDate(locale, day)}
               aria-current={today ? 'date' : undefined}
               data-tl-state={stateAttr(weekend && 'nonworking')}
-              onClick={() => send('goto', { date: day, granularity: 'DAY' })}
+              onClick={() => send('goto', { date: writeWallDay(day), granularity: 'DAY' })}
             >
               <span className="tl-calendar__weekday tl-type-label">{fmt(locale, { weekday: 'short' }, day)}</span>
-              <span className="tl-calendar__day-number tl-type-heading-sm">{new Date(day).getDate()}</span>
+              <span className="tl-calendar__day-number tl-type-heading-sm">{dayOfMonth(day)}</span>
             </button>
           );
         })}
@@ -1036,7 +1041,7 @@ const TimeGrid: React.FC<{
           <div className="tl-calendar__hours">
             {hours.map((h) => (
               <div key={h} className="tl-calendar__hour tl-type-label" style={{ top: h * HOUR_HEIGHT }}>
-                {h === 0 ? '' : fmt(locale, { hour: 'numeric' }, startOfDay(rangeStart) + h * MS_HOUR)}
+                {h === 0 ? '' : fmt(locale, { hour: 'numeric' }, rangeStart + h * MS_HOUR)}
               </div>
             ))}
           </div>
@@ -1051,7 +1056,7 @@ const TimeGrid: React.FC<{
               onFocus={timedRoving.onFocus}
             >
               {days.map((day, di) => {
-                const weekend = nonWorkingDays.includes(new Date(day).getDay());
+                const weekend = nonWorkingDays.includes(weekdayOf(day));
                 const preview = drag && (('dayStart' in drag && drag.dayStart === day) || false) ? drag : null;
                 return (
                   <div
@@ -1068,8 +1073,8 @@ const TimeGrid: React.FC<{
                       <div key={h} className="tl-calendar__hour-line" style={{ top: h * HOUR_HEIGHT }} />
                     ))}
 
-                    {isSameDay(day, tick) && (
-                      <div className="tl-calendar__now" style={{ top: (minutesOfDay(Date.now()) / 60) * HOUR_HEIGHT }} />
+                    {isSameDay(day, now) && (
+                      <div className="tl-calendar__now" style={{ top: (minutesOfDay(now) / 60) * HOUR_HEIGHT }} />
                     )}
 
                     {timedByDay[di].map((p, k) => {
@@ -1264,7 +1269,7 @@ const MonthView: React.FC<{
   const days = weeks.flat();
   const todayIndex = days.findIndex((day) => isSameDay(day, now));
   const firstIndex = days.findIndex((day) =>
-    new Date(day).getDate() === 1 && new Date(day).getMonth() === new Date(anchorMonth).getMonth());
+    dayOfMonth(day) === 1 && monthOf(day) === monthOf(anchorMonth));
   const dayRoving = useRovingFocus(daysRef, MONTH_DAYS, days.length, todayIndex >= 0 ? todayIndex : firstIndex);
 
   // The "+": the field for an hour on today if it lies in the month, else on the first of the month.
@@ -1272,8 +1277,8 @@ const MonthView: React.FC<{
     if (!wantNew) {
       return;
     }
-    const clock = Date.now();
-    const inAnchorMonth = (day: number) => new Date(day).getMonth() === new Date(anchorMonth).getMonth();
+    const clock = ctx.clock();
+    const inAnchorMonth = (day: number) => monthOf(day) === monthOf(anchorMonth);
     const day = days.find((d) => isSameDay(d, clock) && inAnchorMonth(d)) ?? days[firstIndex];
     const start = newEventStart(day, clock, ctx.dayStartHour);
     create.open({ start, end: start + MS_HOUR, allDay: false });
@@ -1317,8 +1322,7 @@ const MonthView: React.FC<{
     }
     const delta = day - startOfDay(ev.start);
     if (delta !== 0) {
-      // A whole day is not always 24 hours long: the end of an all-day event moves by days.
-      ctx.place(id, ev.start + delta, ev.allDay ? addDays(ev.end, Math.round(delta / MS_DAY)) : ev.end + delta);
+      ctx.place(id, ev.start + delta, ev.end + delta);
     }
   };
 
@@ -1346,8 +1350,8 @@ const MonthView: React.FC<{
           onFocus={dayRoving.onFocus}
         >
           {days.map((day, index) => {
-            const inMonth = new Date(day).getMonth() === new Date(anchorMonth).getMonth();
-            const weekend = nonWorkingDays.includes(new Date(day).getDay());
+            const inMonth = monthOf(day) === monthOf(anchorMonth);
+            const weekend = nonWorkingDays.includes(weekdayOf(day));
             const today = isSameDay(day, now);
             return (
               <div
@@ -1369,9 +1373,9 @@ const MonthView: React.FC<{
                   aria-label={fullDate(locale, day)}
                   aria-current={today ? 'date' : undefined}
                   tabIndex={dayRoving.tabIndexOf(index)}
-                  onClick={() => send('goto', { date: day, granularity: 'DAY' })}
+                  onClick={() => send('goto', { date: writeWallDay(day), granularity: 'DAY' })}
                 >
-                  {new Date(day).getDate()}
+                  {dayOfMonth(day)}
                 </button>
                 {create.pending && startOfDay(create.pending.start) === day && (
                   <CreateStub
@@ -1439,7 +1443,7 @@ const MonthView: React.FC<{
                 className="tl-calendar__more tl-type-label"
                 style={placement}
                 aria-label={text + ', ' + fullDate(locale, day)}
-                onClick={() => send('goto', { date: day, granularity: 'DAY' })}
+                onClick={() => send('goto', { date: writeWallDay(day), granularity: 'DAY' })}
               >
                 {text}
               </button>
@@ -1467,15 +1471,15 @@ const YearGrid: React.FC<{ ctx: Ctx; rangeStart: number }> = ({ ctx, rangeStart 
       let d = startOfDay(ev.start);
       const end = ev.end;
       while (d < end) {
-        s.add(d);
+        s.add(toBrowserDay(d));
         d = addDays(d, 1);
       }
     }
     return s;
   }, [events]);
 
-  const year = new Date(rangeStart).getFullYear();
-  const months = Array.from({ length: 12 }, (_, m) => new Date(year, m, 1).getTime());
+  // The part reads its days on the calendar of the browser.
+  const months = Array.from({ length: 12 }, (_, m) => toBrowserDay(monthOfYear(rangeStart, m)));
 
   return (
     <div className="tl-calendar__year" {...keyboardEntryProps()}>
@@ -1485,10 +1489,10 @@ const YearGrid: React.FC<{ ctx: Ctx; rangeStart: number }> = ({ ctx, rangeStart 
           month={monthStart}
           locale={locale}
           firstDayOfWeek={firstDayOfWeek}
-          today={now}
+          today={toBrowserDay(now)}
           markedDays={eventDays}
-          onSelectDay={(day) => send('goto', { date: day, granularity: 'DAY' })}
-          onSelectMonth={(month) => send('goto', { date: month, granularity: 'MONTH' })}
+          onSelectDay={(day) => send('goto', { date: writeWallDay(fromBrowserDay(day)), granularity: 'DAY' })}
+          onSelectMonth={(month) => send('goto', { date: writeWallDay(fromBrowserDay(month)), granularity: 'MONTH' })}
         />
       ))}
     </div>
@@ -1497,14 +1501,28 @@ const YearGrid: React.FC<{ ctx: Ctx; rangeStart: number }> = ({ ctx, rangeStart 
 
 // --- Root component -----------------------------------------------------
 
+/**
+ * The clock in the time zone of the account: the current time, renewed every minute, and a function reading it at once.
+ */
+function useWallClock(offsets: UtcOffset[] | undefined): { now: number; clock: () => number } {
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    const h = window.setInterval(() => setTick((n) => n + 1), TICK_MS);
+    return () => window.clearInterval(h);
+  }, []);
+  const clock = () => wallClock(offsets ?? [], Date.now());
+  return { now: clock(), clock };
+}
+
 const TLCalendar: React.FC<TLCellProps> = ({ controlId }) => {
   const state = useTLState();
   const send = useTLCommand();
   const i18n = useI18N(I18N_KEYS);
 
   const granularity = (state.granularity as Granularity) ?? 'WEEK';
-  const rangeStart = (state.rangeStart as number) ?? Date.now();
-  const anchor = (state.anchor as number) ?? rangeStart;
+  const { now, clock: readClock } = useWallClock(state.utcOffsets as UtcOffset[] | undefined);
+  const rangeStart = state.rangeStart ? readWall(state.rangeStart as string) : startOfDay(now);
+  const anchor = state.anchor ? readWall(state.anchor as string) : rangeStart;
   const title = (state.title as string) ?? '';
 
   // The "+" was pressed and the grid has not opened the field yet; a year first has to go to the month.
@@ -1517,10 +1535,9 @@ const TLCalendar: React.FC<TLCellProps> = ({ controlId }) => {
   const onNew = () => {
     setWantNew(true);
     if (granularity === 'YEAR') {
-      const clock = Date.now();
-      const year = new Date(rangeStart).getFullYear();
-      const date = new Date(clock).getFullYear() === year ? startOfDay(clock) : new Date(year, 0, 1).getTime();
-      send('goto', { date, granularity: 'MONTH' });
+      const clock = readClock();
+      const date = yearOf(clock) === yearOf(rangeStart) ? clock : rangeStart;
+      send('goto', { date: writeWallDay(date), granularity: 'MONTH' });
     }
   };
 
@@ -1539,7 +1556,10 @@ const TLCalendar: React.FC<TLCellProps> = ({ controlId }) => {
   const [placed, setPlaced] = useState<Record<string, { start: number; end: number }>>({});
   useEffect(() => setPlaced({}), [state.events]);
   const unplace = (id: string) => setPlaced(({ [id]: _, ...rest }) => rest);
-  const events = parseEvents(state.events).map((ev) => (placed[ev.id] ? { ...ev, ...placed[ev.id] } : ev));
+  // The same list until an event changes: the minute going by must not look like a change of the events.
+  const events = useMemo(
+    () => parseEvents(state.events).map((ev) => (placed[ev.id] ? { ...ev, ...placed[ev.id] } : ev)),
+    [state.events, placed]);
   const place = (id: string, start: number, end: number) => {
     const ev = events.find((x) => x.id === id);
     if (!ev) {
@@ -1547,8 +1567,8 @@ const TLCalendar: React.FC<TLCellProps> = ({ controlId }) => {
     }
     setPlaced((current) => ({ ...current, [id]: { start, end } }));
     const answer = start === ev.start
-      ? send('resizeEvent', { eventId: id, end })
-      : send('moveEvent', { eventId: id, start, end });
+      ? send('resizeEvent', { eventId: id, end: writeWallTime(end) })
+      : send('moveEvent', { eventId: id, start: writeWallTime(start), end: writeWallTime(end) });
     void answer.then((result) => {
       if (!result || result.success === false) {
         unplace(id);
@@ -1563,7 +1583,8 @@ const TLCalendar: React.FC<TLCellProps> = ({ controlId }) => {
     dayStartHour: (state.dayStartHour as number) ?? 8,
     dayEndHour: (state.dayEndHour as number) ?? 18,
     editable: state.editable !== false,
-    now: (state.now as number) ?? Date.now(),
+    now,
+    clock: readClock,
     events,
     send,
     place,

@@ -5,6 +5,8 @@
  */
 package test.com.top_logic.layout.view.element;
 
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.List;
@@ -216,9 +218,10 @@ public class TestCalendarSelectable extends AbstractSelectableTest {
 	}
 
 	private static void create(CalendarViewControl calendar) throws Exception {
-		long now = System.currentTimeMillis();
+		LocalDateTime noon = LocalDate.now().atTime(12, 0);
 		calendar.executeClientCommand(CalendarViewControl.CMD_CREATE_SLOT,
-			Map.of(CalendarViewControl.ARG_START, now, CalendarViewControl.ARG_END, now + 1));
+			Map.of(CalendarViewControl.ARG_START, noon.toString(),
+				CalendarViewControl.ARG_END, noon.plusHours(1).toString()));
 	}
 
 	private static void navigate(CalendarViewControl calendar, String direction) throws Exception {

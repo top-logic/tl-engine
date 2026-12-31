@@ -31,6 +31,7 @@ import TLTableView from './TLTableView';
 import TLTreeView from './TLTreeView';
 import ButtonPart from './button/ButtonPart';
 import MonthGridPart from './calendar/MonthGridPart';
+import { readWall, writeWallTime } from './calendar/wallTime';
 
 type State = Record<string, unknown>;
 
@@ -50,18 +51,19 @@ const Detail: React.FC<TLCellProps> = ({ controlId }) => (
   <div id={controlId}><button type="button" id="edit">Edit</button></div>
 );
 
-const DAY = new Date(2026, 5, 10).getTime();
+const DAY = readWall('2026-06-10');
 const HOUR = 3600000;
 const text = (n: number) => ({ controlId: 'text-' + n, module: 'EntryTestText', state: {} });
 const keyOf = (n: number | null) => (n === null ? [] : ['e' + n]);
 const ENTRIES = [0, 1, 2];
 
 const calendar = (granularity: string, allDay = false) => (selected: number | null): State => ({
-  granularity, rangeStart: granularity === 'YEAR' ? new Date(2026, 0, 1).getTime() : DAY, anchorDate: DAY,
+  granularity, rangeStart: granularity === 'YEAR' ? '2026-01-01' : '2026-06-10', anchor: '2026-06-10',
   events: [
-    { id: 'other', title: 'Other', start: DAY, end: DAY + (allDay ? HOUR : 24 * HOUR), allDay: !allDay },
+    { id: 'other', title: 'Other', start: writeWallTime(DAY), end: writeWallTime(DAY + (allDay ? HOUR : 24 * HOUR)), allDay: !allDay },
     ...ENTRIES.map(n => ({
-      id: 'e' + n, title: 'Event ' + n, start: DAY + (allDay ? 0 : n * 2 * HOUR), end: DAY + (allDay ? 24 * HOUR : n * 2 * HOUR + HOUR),
+      id: 'e' + n, title: 'Event ' + n, start: writeWallTime(DAY + (allDay ? 0 : n * 2 * HOUR)),
+      end: writeWallTime(DAY + (allDay ? 24 * HOUR : n * 2 * HOUR + HOUR)),
       allDay, selected: n === selected,
     })),
   ],

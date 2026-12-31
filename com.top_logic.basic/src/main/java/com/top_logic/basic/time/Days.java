@@ -86,7 +86,10 @@ public class Days {
 		return startOf(isStartOfDay(end, zone) ? day : day.plusDays(1), TimeZones.systemTimeZone());
 	}
 
-	private static boolean isStartOfDay(Date date, TimeZone zone) {
+	/**
+	 * Whether the given point in time is the start of a day in the given time zone.
+	 */
+	public static boolean isStartOfDay(Date date, TimeZone zone) {
 		LocalDateTime local = toLocalDateTime(date, zone);
 		LocalDateTime midnight = local.toLocalDate().atStartOfDay();
 		// A day whose midnight is skipped by a change to daylight saving time starts later.

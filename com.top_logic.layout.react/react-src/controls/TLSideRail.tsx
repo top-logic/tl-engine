@@ -1,11 +1,12 @@
 import {
   React, useTLState, useTLCommand, TLChild, rootClassName, stateAttr, usePart, useI18N,
+  useEntryFocus, sectionFocusTarget,
 } from 'tl-react-bridge';
 import type { TLCellProps, SideRailStateJson } from 'tl-react-bridge';
-import { DrawerPlacementContext } from './TLDrawer';
+import { DrawerFocusTargetContext, DrawerPlacementContext } from './TLDrawer';
 import type { DrawerPlacement } from './TLDrawer';
 
-const { useCallback, useLayoutEffect, useMemo, useRef, useState } = React;
+const { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } = React;
 
 /** Command of a click on a strip icon; the server's `ReactSideRailControl.SHOW_SECTION_COMMAND`. */
 export const CMD_SHOW_SECTION = 'showSection';
@@ -117,6 +118,9 @@ function spansArea(width: number, room: number): boolean {
  * drawer over the neighbour, beside the strip, which brings its own scrim, focus handling and Escape. The rail reports
  * the change to the server, which then opens and closes the drawer. Measured before paint, so that a
  * narrow area does not first lay out the column it cannot hold.
+ *
+ * A drawer opened with a strip icon has the focus on the section of the icon. A rail whose sections are all
+ * hidden displays nothing, not even an empty strip.
  */
 const TLSideRail: React.FC<TLCellProps> = ({ controlId }) => {
   const state = useTLState<Partial<SideRailStateJson>>();
@@ -156,6 +160,8 @@ const TLSideRail: React.FC<TLCellProps> = ({ controlId }) => {
       // Resolved anew on every measurement: the nearest positioned ancestor of a rail in a hidden
       // frame is none, and the parent it falls back to then is not the area the rail stands in once
       // the frame is shown.
+      // A rail without sections has no place in the layout, and with it no area to measure.
+      if (element.hidden) return;
       const anchor = anchorOf(element);
       if (anchor !== observed) {
         if (observed) observer.unobserve(observed);
@@ -238,19 +244,46 @@ const TLSideRail: React.FC<TLCellProps> = ({ controlId }) => {
     commitWidth(Math.max(MIN_WIDTH, columnWidth + (event.key === grow ? KEY_STEP : -KEY_STEP)));
   };
 
+  /** The section whose icon opens the drawer, `null` for a drawer opened in another way. */
+  const openedSection = useRef<string | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    return () => {
+      openedSection.current = null;
+    };
+  }, [open]);
+
+  const sectionNames = sections.map((section) => section.name ?? '');
+  const drawerFocusTarget = (drawer: HTMLElement): HTMLElement | null => {
+    // The drawer lists the sections in the order of the strip.
+    const index = openedSection.current === null ? -1 : sectionNames.indexOf(openedSection.current);
+    const section = drawer.querySelector('.tl-side-rail__sections')?.children[index];
+    if (!(section instanceof HTMLElement)) return null;
+    return section.querySelector<HTMLElement>(':scope > .tl-side-rail__header') ?? sectionFocusTarget(section);
+  };
+
   const showSection = (name: string) => {
+    if (!open) openedSection.current = name;
     void command(CMD_SHOW_SECTION, { [ARG_NAME]: name });
   };
+
+  // The icon of a section that disappears hands the focus to the one now at its place, else to the last one.
+  const stripRef = useRef<HTMLElement | null>(null);
+  const entryFocus = useEntryFocus(controlId, stripRef, sectionNames, (index) => {
+    const entries = stripRef.current?.querySelectorAll<HTMLElement>('.tl-side-rail__strip-item');
+    return entries?.[Math.min(index, entries.length - 1)] ?? null;
+  });
 
   return (
     <div
       id={controlId}
       ref={root}
+      hidden={sections.length === 0}
       className={rootClassName(state, 'tl-side-rail', end ? 'tl-side-rail--end' : 'tl-side-rail--start')}
       data-tl-state={stateAttr(open && 'open', narrow && 'drawer', resizable && 'resizable')}
     >
       {strip ? (
-        <nav className="tl-side-rail__strip" aria-label={i18n['js.sideRail.strip']}>
+        <nav ref={stripRef} {...entryFocus} className="tl-side-rail__strip" aria-label={i18n['js.sideRail.strip']}>
           {sections.map((section) => {
             const shown = open && section.expanded === true;
             return (
@@ -272,7 +305,9 @@ const TLSideRail: React.FC<TLCellProps> = ({ controlId }) => {
       {narrow ? (
         state.drawer ? (
           <DrawerPlacementContext.Provider value={placement}>
-            <TLChild control={state.drawer} />
+            <DrawerFocusTargetContext.Provider value={drawerFocusTarget}>
+              <TLChild control={state.drawer} />
+            </DrawerFocusTargetContext.Provider>
           </DrawerPlacementContext.Provider>
         ) : null
       ) : (

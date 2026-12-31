@@ -16,9 +16,9 @@ import com.top_logic.basic.config.ExternallyNamed;
 public enum DeniedUnitDisplay implements ExternallyNamed {
 
 	/**
-	 * The unit is not displayed: a tile leaves no gap, a tab, an accordion section and a sidebar
-	 * entry are left out of their strip or list. The unit is displayed again as soon as its object
-	 * is allowed again.
+	 * The unit is not displayed: a tile leaves no gap, a tab, an accordion section, a section of
+	 * a side rail and a sidebar entry are left out of their strip or list. The unit is displayed
+	 * again as soon as its object is allowed again.
 	 *
 	 * <p>
 	 * A selected tab that is hidden passes the selection to the nearest visible tab. An open

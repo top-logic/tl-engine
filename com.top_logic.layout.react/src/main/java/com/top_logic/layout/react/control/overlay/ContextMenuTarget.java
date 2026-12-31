@@ -5,6 +5,10 @@
  */
 package com.top_logic.layout.react.control.overlay;
 
+import java.util.Collection;
+
+import com.top_logic.model.TLObject;
+
 /**
  * What a context menu was opened on, as the element of the display reports it to the
  * {@link ContextMenuTargetSink} of the enclosing menu.
@@ -25,6 +29,24 @@ public record ContextMenuTarget(Object clicked, Object target) {
 	 */
 	public static ContextMenuTarget only(Object object) {
 		return new ContextMenuTarget(object, object);
+	}
+
+	/**
+	 * Whether there is nothing left to act on: the clicked object or everything the commands of the
+	 * menu act on is deleted.
+	 *
+	 * <p>
+	 * A selection of which only some objects are deleted is not: the commands act on the others.
+	 * </p>
+	 */
+	public boolean isDeleted() {
+		return isDeleted(clicked()) || isDeleted(target())
+			|| target() instanceof Collection<?> objects && !objects.isEmpty()
+				&& objects.stream().allMatch(ContextMenuTarget::isDeleted);
+	}
+
+	private static boolean isDeleted(Object value) {
+		return value instanceof TLObject object && !object.tValid();
 	}
 
 }

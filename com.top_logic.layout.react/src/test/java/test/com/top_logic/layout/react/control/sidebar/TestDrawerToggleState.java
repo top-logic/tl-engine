@@ -13,7 +13,9 @@ import junit.framework.TestCase;
 import com.top_logic.basic.json.JSON;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.ReactContext;
+import com.top_logic.layout.react.control.common.ReactTextControl;
 import com.top_logic.layout.react.control.sidebar.DrawerToggleControl;
+import com.top_logic.layout.react.control.sidebar.NavigationItem;
 import com.top_logic.layout.react.control.sidebar.ReactSidebarControl;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
@@ -27,6 +29,8 @@ import com.top_logic.layout.react.window.ReactWindowRegistry;
  * </p>
  */
 public class TestDrawerToggleState extends TestCase {
+
+	private static final String ITEM = "page";
 
 	/** The button names the navigation of its sidebar and starts out closed. */
 	public void testTheToggleStartsClosedAndNamesTheNavigation() {
@@ -52,6 +56,23 @@ public class TestDrawerToggleState extends TestCase {
 		assertEquals(Boolean.FALSE, state(toggle).get("open"));
 	}
 
+	/** A navigation without anything to show has no drawer: the button is hidden, an open drawer closed. */
+	public void testNoDrawerWithoutItems() {
+		ReactContext context = context();
+		ReactSidebarControl sidebar = sidebar(context);
+		DrawerToggleControl toggle = new DrawerToggleControl(context, sidebar);
+		assertFalse(toggle.isHidden());
+
+		sidebar.toggleDrawer();
+		sidebar.setItemWithheld(ITEM, true);
+		assertTrue("There is nothing to open.", toggle.isHidden());
+		assertEquals("The drawer has nothing to show.", Boolean.FALSE, state(toggle).get("open"));
+
+		sidebar.setItemWithheld(ITEM, false);
+		assertFalse(toggle.isHidden());
+		assertEquals(Boolean.FALSE, state(toggle).get("open"));
+	}
+
 	private static Map<?, ?> state(DrawerToggleControl toggle) {
 		try {
 			return (Map<?, ?>) JSON.fromString(toggle.stateAsJSON());
@@ -65,7 +86,8 @@ public class TestDrawerToggleState extends TestCase {
 	}
 
 	private static ReactSidebarControl sidebar(ReactContext context) {
-		return new ReactSidebarControl(context, List.of(), null, false, Map.of(),
+		return new ReactSidebarControl(context,
+			List.of(new NavigationItem(ITEM, "Page", null, () -> new ReactTextControl(context, "content"))), null, false, Map.of(),
 			null, null, null, null, null, null);
 	}
 

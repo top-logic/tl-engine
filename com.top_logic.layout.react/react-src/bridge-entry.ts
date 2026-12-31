@@ -269,6 +269,9 @@ export { isListCursorKey, moveListCursor, listPageSize, usePointerMoved } from '
 export type { ListCursorKey } from './bridge/list-cursor';
 export { useFocusAfterRemove, focusIfLost, focusIfLostAfterUpdate } from './bridge/focus-after-remove';
 export type { FocusAfterRemove } from './bridge/focus-after-remove';
+export {
+  contentFocusTarget, sectionFocusTarget, isOperable, useEntryFocus, useNotedFocus,
+} from './bridge/entry-focus';
 export * from './bridge/icons';
 export { useKeyedTransition, TRANSITION_FALLBACK_MS } from './bridge/transition';
 export type { KeyedTransitionOptions } from './bridge/transition';

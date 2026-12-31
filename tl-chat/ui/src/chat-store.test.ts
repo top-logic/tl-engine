@@ -49,6 +49,7 @@ import {
   FRAME_DRAFT_FILES,
   FRAME_RUN_WAITING,
   RefusedError,
+  STATUS_ASKED,
   STATUS_BUSY,
   STATUS_FORBIDDEN,
   STATUS_NOT_FOUND,
@@ -715,6 +716,20 @@ describe('sending', () => {
     expect(await store.actions.send('Hallo')).toBe(false)
     expect(store.getState().notice).toBe(bundle('de').busyHint)
     expect(store.getState().busy).toBe(false)
+
+    await settle()
+    release()
+  })
+
+  it('keeps the text without a word while the user is asked', async () => {
+    const store = chatStore('alpha', BOOT)
+    const release = store.subscribe(() => undefined, control(), DATA_URL)
+
+    turnAnswer = async () => ({ success: true, [FIELD_STATUS]: STATUS_ASKED })
+    expect(await store.actions.send('Hallo')).toBe(false)
+    expect(store.getState().notice).toBe('')
+    expect(store.getState().busy).toBe(false)
+    expect(store.getState().messages).toEqual([])
 
     await settle()
     release()

@@ -12,6 +12,7 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Consumer;
 
 import junit.framework.Test;
 
@@ -128,6 +129,9 @@ public class TestObjectFields extends AbstractModelAccessTest {
 	/** The input of the computed objects. */
 	private DefaultViewChannel _selection;
 
+	/** The channel with the object of the form displayed last from its configuration. */
+	private DefaultViewChannel _input;
+
 	/** The controls to dispose after the test. */
 	private final List<ReactControl> _controls = new ArrayList<>();
 
@@ -157,6 +161,7 @@ public class TestObjectFields extends AbstractModelAccessTest {
 		_controls.forEach(ReactControl::cleanupTree);
 		_controls.clear();
 		_selection = null;
+		_input = null;
 		_other = null;
 		_reactContext = null;
 		_scope = null;
@@ -728,6 +733,49 @@ public class TestObjectFields extends AbstractModelAccessTest {
 			assertFalse(form.isDirty());
 			form.executeCancel();
 		}
+	}
+
+	/**
+	 * Input for a computed object that was deleted is lost as well when the form leaves the edit before
+	 * it is told about the deletion: the user is told, and nothing stays locked.
+	 */
+	public void testComputedObjectDeletedBeforeEditEnds() throws ConfigurationException {
+		TLObject nextHolder = newObject(HOLDER, "next holder");
+		for (Consumer<FormControl> end : List.<Consumer<FormControl>> of(FormControl::detach,
+			FormControl::leaveEditMode, form -> _input.set(nextHolder))) {
+			_messages.shown().clear();
+			TLObject deleted = newObject(DETAIL_TYPE, "deleted");
+			_selection.set(deleted);
+			FormControl form = displayForm("", SELECTED_FIELDS);
+			assertTrue(form.enterEditMode());
+			input(form, deleted).setValue("entered");
+			try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+				deleted.tDelete();
+				tx.commit();
+			}
+
+			end.accept(form);
+			assertFalse(form.isEditMode());
+			TestFormLocking.assertNotLocked(_holder);
+			assertEquals(List.of("info: "
+				+ Resources.getInstance().getString(com.top_logic.layout.view.I18NConstants.INPUT_LOST_OBJECT_DELETED)),
+				_messages.shown());
+		}
+	}
+
+	/** Without input for the deleted object, there is nothing to tell. */
+	public void testComputedObjectDeletedWithoutInput() throws ConfigurationException {
+		TLObject deleted = newObject(DETAIL_TYPE, "deleted");
+		_selection.set(deleted);
+		FormControl form = displayForm("", SELECTED_FIELDS);
+		assertTrue(form.enterEditMode());
+		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+			deleted.tDelete();
+			tx.commit();
+		}
+		form.detach();
+		assertFalse(form.isEditMode());
+		assertEquals(List.of(), _messages.shown());
 	}
 
 	// -- One object in several places --
@@ -1548,9 +1596,9 @@ public class TestObjectFields extends AbstractModelAccessTest {
 	/** Displays the given form on the given object. */
 	private FormControl display(TLObject object, String xml) throws ConfigurationException {
 		ViewContext context = new DefaultViewContext(_reactContext).withErrorSink(_messages);
-		DefaultViewChannel input = new DefaultViewChannel(INPUT);
-		input.set(object);
-		context.registerChannel(INPUT, input);
+		_input = new DefaultViewChannel(INPUT);
+		_input.set(object);
+		context.registerChannel(INPUT, _input);
 		context.registerChannel(SELECTION, _selection);
 		FormControl result = (FormControl) formElement(xml).createControl(context);
 		_controls.add(result);

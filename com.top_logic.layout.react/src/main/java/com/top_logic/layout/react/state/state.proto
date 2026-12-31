@@ -1130,8 +1130,7 @@ message TabBarState extends ControlState {
 
 		/**
 		 * Whether the tab is left out of the strip, e.g. because the current user may not see it
-		 * for the object displayed. A hidden tab is never the {@link TabBarState#activeTabId}
-		 * while another tab is visible.
+		 * for the object displayed. A hidden tab is never the {@link TabBarState#activeTabId}.
 		 */
 		bool hidden;
 
@@ -1147,12 +1146,14 @@ message TabBarState extends ControlState {
 	repeated Tab tabs;
 
 	/**
-	 * The {@link Tab#id} of the selected tab.
+	 * The {@link Tab#id} of the selected tab. Absent while no tab is selected, because the user
+	 * sees none.
 	 */
 	string activeTabId;
 
 	/**
-	 * The content of the selected tab.
+	 * The content of the selected tab. While no tab is selected, what is configured for this case.
+	 * Absent: the area stays empty.
 	 */
 	ChildControl activeContent;
 }
@@ -1201,14 +1202,15 @@ message AccordionState extends ControlState {
 
 		/**
 		 * The actions displayed at the end of the header of the section, a toolbar for instance.
-		 * Absent for a section without actions.
+		 * Absent for a section without actions, and while the section is {@link #hidden}.
 		 */
 		ChildControl actions;
 
 		/**
 		 * The body of the section. Absent until the section is expanded for the first time; from
 		 * then on it stays present when the section is collapsed, so that the component can keep it
-		 * mounted (with its local state) and only hide it.
+		 * mounted (with its local state) and only hide it. Absent while the section is
+		 * {@link #hidden}.
 		 */
 		ChildControl content;
 	}

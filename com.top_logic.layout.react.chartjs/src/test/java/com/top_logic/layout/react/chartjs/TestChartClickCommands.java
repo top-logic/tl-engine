@@ -5,6 +5,7 @@
  */
 package com.top_logic.layout.react.chartjs;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -31,6 +32,7 @@ import com.top_logic.layout.view.DefaultViewContext;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.ViewLoader;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
+import com.top_logic.layout.view.channel.VetoFixture;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.command.CommandCliqueService;
 import com.top_logic.layout.view.command.CommandReference;
@@ -52,6 +54,10 @@ public class TestChartClickCommands extends BasicTestCase {
 
 	/** The metadata object of the only data point. */
 	private static final String POINT = "January";
+
+	/** The arguments the client sends for a click on the only data point. */
+	private static final Map<String, Object> POINT_CLICK =
+		Map.of("datasetIndex", 0, "index", 0, "zone", "datapoint");
 
 	private ViewContext _context;
 
@@ -337,8 +343,37 @@ public class TestChartClickCommands extends BasicTestCase {
 		}
 	}
 
+	/**
+	 * A click writing a channel a form with unsaved input depends on asks first, writes nothing after
+	 * "Cancel", and writes the values of the clicked data point once after "Discard".
+	 */
+	public void testFormWithUnsavedInput() throws Exception {
+		VetoFixture window = new VetoFixture();
+		_context = window.context;
+		_clicked = window.channel(CLICKED, "old");
+		_context.registerChannel(CLICKED, _clicked);
+		List<Object> written = new ArrayList<>();
+		_clicked.addListener((sender, oldValue, newValue) -> written.add(newValue));
+		ReactChartJsControl chart = chart(chartWith("parameters='month'", "[{'month': 'May'}]",
+			action("", "", write("$element + ':' + $month"))));
+
+		chart.executeCommand(ReactChartJsControl.CMD_ELEMENT_CLICK, POINT_CLICK);
+		assertTrue(window.dialogs.isOpen());
+		assertEquals("old", _clicked.get());
+		window.dialogs.cancel();
+		assertFalse(window.dialogs.isOpen());
+		assertEquals(List.of(), written);
+		assertTrue(window.form.isDirty());
+
+		chart.executeCommand(ReactChartJsControl.CMD_ELEMENT_CLICK, POINT_CLICK);
+		window.dialogs.discard();
+		assertFalse(window.dialogs.isOpen());
+		assertEquals(List.of(POINT + ":May"), written);
+		assertEquals(2, window.dialogs.opened());
+	}
+
 	private static void click(ReactChartJsControl chart) {
-		chart.handleElementClick(Map.of("datasetIndex", 0, "index", 0, "zone", "datapoint"));
+		chart.handleElementClick(POINT_CLICK);
 	}
 
 	/** The action writing the result of the given script to the channel {@link #CLICKED}. */

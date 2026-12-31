@@ -24,6 +24,7 @@ import {
   sendSubagentMessage,
   type SubagentMessageStatus,
   ARG_TEXT,
+  AskedError,
   BusyError,
   CMD_SET_DRAFT,
   ARG_KEY,
@@ -573,6 +574,14 @@ export interface SendOptions {
   contextTag?: (arg: { messages: ChatMessage[] }) => string | undefined
 }
 
+/** What the pickers of the composer show; an empty name for a setting that is not made. */
+export type ComposerSettings = {
+  agent: string
+  model: string
+  effort: string
+  mcpServers: string[]
+}
+
 /** Everything a chat element may do to the chat it joined. */
 export interface ChatActions {
   dispatch(action: ChatAction): void
@@ -614,6 +623,13 @@ export interface ChatActions {
    */
   selectMcpServers(names: string[]): void
   selectEffort(level: string): void
+  /**
+   * Shows exactly these settings of the next turn, whatever the agent brings along: what is in force
+   * where the server did not take what the user picked.
+   *
+   * @returns what the composer shows now; an effort the model does not offer is left out.
+   */
+  showTurnSettings(settings: ComposerSettings): ComposerSettings
   selectTraceMode(mode: TraceMode): void
   toggleAutoApprove(): Promise<void>
   /**
@@ -656,6 +672,11 @@ export interface ChatActions {
   insertReference(token: ReferenceToken): void
   /** Replaces the draft of the conversation on screen, focuses the composer and puts the caret at the end. */
   setDraft(text: string): void
+}
+
+/** What the pickers show in the given state. */
+export function composerSettings(state: Pick<ChatState, 'agent' | 'model' | 'effort' | 'mcp'>): ComposerSettings {
+  return { agent: state.agent, model: state.model, effort: state.effort, mcpServers: state.mcp }
 }
 
 /**
@@ -1389,9 +1410,8 @@ export class ChatStore {
       {
         deps: (s) => [s.caps.models, s.model, s.effort],
         run: () => {
-          const { caps, model, effort, effortLevels } = this.state
-          if (!effort || !caps.models.some((item) => item.id === model)) return
-          if (!effortLevels.includes(effort)) this.patch({ effort: '' })
+          const effort = this.offeredEffort(this.state.effort)
+          if (effort !== this.state.effort) this.patch({ effort })
         },
       },
       {
@@ -2102,6 +2122,12 @@ export class ChatStore {
     }
   }
 
+  /** The given effort level, none when the selected model is known not to offer it. */
+  private offeredEffort(effort: string): string {
+    const { caps, model, effortLevels } = this.state
+    return caps.models.some((item) => item.id === model) && !effortLevels.includes(effort) ? '' : effort
+  }
+
   /** Shows the window of the selected model in the context ring, none when the catalogue does not know it. */
   private resetWindow(): void {
     this.setRun((snapshot) => ({ ...snapshot, model: this.state.model, contextWindow: 0 }))
@@ -2507,7 +2533,7 @@ export class ChatStore {
         })
       } else if (err instanceof BusyError) {
         this.showNotice(labels.busyHint, '', { tone: 'info' })
-      } else {
+      } else if (!(err instanceof AskedError)) {
         this.showNotice(labels.sendFailed, '', { tone: 'warn' })
       }
       return false
@@ -2731,6 +2757,16 @@ export class ChatStore {
       selectEffort: (level: string) => {
         this.patch({ effort: level, settingsOfChat: false })
         writeEffort(level || null)
+      },
+
+      showTurnSettings: ({ agent, model, effort, mcpServers }: ComposerSettings) => {
+        const { actions } = this
+        if (this.state.agent !== agent) actions.selectAgent(agent)
+        if (this.state.model !== model) actions.selectModel(model)
+        const offered = this.offeredEffort(effort)
+        if (this.state.effort !== offered) actions.selectEffort(offered)
+        if (!sameList(this.state.mcp, mcpServers)) actions.selectMcpServers(mcpServers)
+        return composerSettings(this.state)
       },
 
       attach: async (files: File[]) => {

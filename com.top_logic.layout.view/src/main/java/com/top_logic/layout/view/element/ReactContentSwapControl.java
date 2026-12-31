@@ -8,6 +8,7 @@ package com.top_logic.layout.view.element;
 import java.util.List;
 
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.TeardownScope;
 import com.top_logic.layout.react.control.layout.CollapseForwarder;
 import com.top_logic.layout.react.control.layout.CollapsibleChild;
 import com.top_logic.layout.react.control.layout.ReactDeckPaneControl;
@@ -32,7 +33,13 @@ import com.top_logic.layout.view.ViewUnitControl;
  * <p>
  * The control is transparent for its container: in a pane of a split panel, the shown content takes
  * part in the layout as if it stood in the pane itself (see {@link CollapsibleChild}), so that a panel
- * in it shrinks its pane when it is minimized. A swap opens the pane for the new content.
+ * in it shrinks its pane when it is minimized. A swap opens the pane for the new content, unless the
+ * subclass shows {@link #ReactContentSwapControl(ViewContext, boolean) the same content again}.
+ * </p>
+ *
+ * <p>
+ * Content that fails while it is retired does not keep what replaces it from being shown, see
+ * {@link TeardownScope}.
  * </p>
  *
  * <p>
@@ -70,17 +77,31 @@ public abstract class ReactContentSwapControl extends ReactDeckPaneControl imple
 	private boolean _withheld;
 
 	/** Makes the shown content take part in the layout around this control. */
-	private final CollapseForwarder _collapse = new CollapseForwarder();
+	private final CollapseForwarder _collapse;
+
+	/**
+	 * Creates a {@link ReactContentSwapControl} whose branches are different contents.
+	 *
+	 * @param context
+	 *        The context of the element, in which the content branches are built.
+	 */
+	protected ReactContentSwapControl(ViewContext context) {
+		this(context, false);
+	}
 
 	/**
 	 * Creates a {@link ReactContentSwapControl}.
 	 *
 	 * @param context
 	 *        The context of the element, in which the content branches are built.
+	 * @param sameContent
+	 *        Whether this control shows one content that comes and goes, so that the content finds its
+	 *        pane minimized again when it is back, see {@link CollapseForwarder#CollapseForwarder(boolean)}.
 	 */
-	protected ReactContentSwapControl(ViewContext context) {
+	protected ReactContentSwapControl(ViewContext context, boolean sameContent) {
 		super(context);
 		_context = context;
+		_collapse = new CollapseForwarder(sameContent);
 	}
 
 	/**
@@ -96,6 +117,13 @@ public abstract class ReactContentSwapControl extends ReactDeckPaneControl imple
 	 */
 	protected final boolean hasContent() {
 		return _current != null;
+	}
+
+	/**
+	 * Whether the content is kept without being displayed, see {@link #withholdContent()}.
+	 */
+	protected final boolean isWithheld() {
+		return _withheld;
 	}
 
 	/**
@@ -135,13 +163,21 @@ public abstract class ReactContentSwapControl extends ReactDeckPaneControl imple
 		_withheld = false;
 		_collapse.handOver(built);
 
-		Object token = beginUpdate();
-		showContent(built);
-		setHidden(hidden);
-		commitUpdate(token);
+		TeardownScope.run(() -> {
+			display(built, hidden);
+			if (old != null && old != built) {
+				ContentControls.retire(old);
+			}
+		});
+	}
 
-		if (old != null && old != built) {
-			ContentControls.retire(old);
+	private void display(ReactControl content, boolean hidden) {
+		Object token = beginUpdate();
+		try {
+			showContent(content);
+			setHidden(hidden);
+		} finally {
+			commitUpdate(token);
 		}
 	}
 
@@ -183,40 +219,56 @@ public abstract class ReactContentSwapControl extends ReactDeckPaneControl imple
 		_collapse.release(old);
 		_current = null;
 		_withheld = false;
-		showContent(null);
-		ContentControls.retire(old);
+		TeardownScope.run(() -> {
+			showContent(null);
+			ContentControls.retire(old);
+		});
 	}
 
 	/**
-	 * Takes the shown content from the client without retiring it: the content keeps its state, but
-	 * nothing of it is displayed until {@link #restoreContent()} or the next
+	 * Takes the shown content from the client without retiring it, and hides this control: the content
+	 * keeps its state, but nothing of it is displayed until {@link #restoreContent()} or the next
 	 * {@link #showContent(List, ViewContext, String)}.
 	 */
 	protected final void withholdContent() {
+		withholdContent(true);
+	}
+
+	/**
+	 * Takes the shown content from the client as {@link #withholdContent()} does.
+	 *
+	 * @param hidden
+	 *        Whether this control is {@link #setHidden(boolean) hidden} meanwhile.
+	 */
+	protected final void withholdContent(boolean hidden) {
 		if (_withheld || _current == null) {
 			return;
 		}
 		_collapse.release(_current);
 		_withheld = true;
-		Object token = beginUpdate();
-		showContent(null);
-		setHidden(true);
-		commitUpdate(token);
+		display(null, hidden);
 	}
 
 	/**
 	 * Shows the content again that {@link #withholdContent()} took from the client.
 	 */
 	protected final void restoreContent() {
+		restoreContent(false);
+	}
+
+	/**
+	 * Shows withheld content again as {@link #restoreContent()} does.
+	 *
+	 * @param hidden
+	 *        Whether this control is {@link #setHidden(boolean) hidden} with the content.
+	 */
+	protected final void restoreContent(boolean hidden) {
 		if (!_withheld) {
 			return;
 		}
 		_withheld = false;
 		_collapse.handOver(_current);
-		Object token = beginUpdate();
-		showContent(_current);
-		setHidden(false);
-		commitUpdate(token);
+		display(_current, hidden);
 	}
 
 	@Override

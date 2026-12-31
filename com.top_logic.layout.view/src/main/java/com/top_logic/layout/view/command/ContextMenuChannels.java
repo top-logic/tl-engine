@@ -6,11 +6,14 @@
 package com.top_logic.layout.view.command;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 import com.top_logic.layout.react.control.overlay.ContextMenuTarget;
 import com.top_logic.layout.react.control.overlay.ContextMenuTargetSink;
 import com.top_logic.layout.view.ViewContext;
+import com.top_logic.layout.view.channel.ChannelWrites;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.channel.ViewChannel;
 
@@ -101,15 +104,19 @@ public class ContextMenuChannels implements ContextMenuTargetSink {
 	}
 
 	/**
-	 * Writes the given target to the channels.
+	 * Writes the given target to the channels, to both or to none.
+	 *
+	 * @see ChannelWrites#setAll(Map)
 	 */
 	public void publish(ContextMenuTarget target) {
+		Map<ViewChannel, Object> values = new LinkedHashMap<>();
 		if (_target != null) {
-			_target.set(target.target());
+			values.put(_target, target.target());
 		}
 		if (_clicked != null) {
-			_clicked.set(target.clicked());
+			values.put(_clicked, target.clicked());
 		}
+		ChannelWrites.setAll(values);
 	}
 
 }

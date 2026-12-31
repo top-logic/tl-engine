@@ -97,7 +97,7 @@ public class DefaultTableView<R> implements TableView<R> {
 
 	private final NamedFilterStore _filterStore;
 
-	private final List<NamedFilter> _savedFilters = new ArrayList<>();
+	private List<NamedFilter> _savedFilters = new ArrayList<>();
 
 	/**
 	 * @see #DefaultTableView(List, RowSource, TableViewState, ViewStateStore, TableId, Collection,
@@ -1003,24 +1003,76 @@ public class DefaultTableView<R> implements TableView<R> {
 
 	@Override
 	public void filter(String column, FilterState state) {
-		if (state == null || state.isEmpty()) {
-			_state.getFilters().remove(column);
-		} else {
-			_state.getFilters().put(column, state);
-		}
+		changeFilter(() -> {
+			if (state == null || state.isEmpty()) {
+				_state.getFilters().remove(column);
+			} else {
+				_state.getFilters().put(column, state);
+			}
+		});
+	}
+
+	@Override
+	public void search(TextFilterState term) {
+		changeFilter(() -> _state.setSearch(term == null || term.isEmpty() ? null : term));
+	}
+
+	@Override
+	public void clearFilter() {
+		changeFilter(() -> setCriteria(Map.of(), null));
+	}
+
+	/**
+	 * Changes what the table filters by, and announces the change.
+	 *
+	 * <p>
+	 * A {@link TableViewListener} may refuse the change with an exception, e.g. because unsaved input
+	 * elsewhere depends on the filtering. The table then filters by the former criteria again, before
+	 * the exception is passed on.
+	 * </p>
+	 */
+	private void changeFilter(Runnable change) {
+		Map<String, FilterState> formerFilters = new LinkedHashMap<>(_state.getFilters());
+		TextFilterState formerSearch = _state.getSearch();
+		orUndo(() -> {
+			change.run();
+			filterChanged();
+		}, () -> {
+			setCriteria(formerFilters, formerSearch);
+			filterChanged();
+		});
+	}
+
+	/** Filters the rows by the criteria of the state, and tells everybody. */
+	private void filterChanged() {
 		applyFilter();
 		persist();
 		fireColumnsChanged();
 		fireFilterChanged();
 	}
 
-	@Override
-	public void search(TextFilterState term) {
-		_state.setSearch(term == null || term.isEmpty() ? null : term);
-		applyFilter();
-		persist();
-		fireColumnsChanged();
-		fireFilterChanged();
+	private void setCriteria(Map<String, FilterState> filters, TextFilterState search) {
+		Map<String, FilterState> current = _state.getFilters();
+		current.clear();
+		current.putAll(filters);
+		_state.setSearch(search);
+	}
+
+	/**
+	 * Performs the given change. If it fails, the given undo is performed before the failure is passed
+	 * on.
+	 */
+	private static void orUndo(Runnable change, Runnable undo) {
+		try {
+			change.run();
+		} catch (RuntimeException ex) {
+			try {
+				undo.run();
+			} catch (RuntimeException undoFailure) {
+				ex.addSuppressed(undoFailure);
+			}
+			throw ex;
+		}
 	}
 
 	/**
@@ -1143,24 +1195,7 @@ public class DefaultTableView<R> implements TableView<R> {
 		if (filter == null) {
 			return;
 		}
-		applyCriteria(filter);
-		persist();
-		fireColumnsChanged();
-		fireFilterChanged();
-	}
-
-	/**
-	 * Filters the table by exactly the criteria of the given {@link NamedFilter}, without
-	 * persisting the outcome or announcing it.
-	 *
-	 * @see #applyNamedFilter(String) The command doing both on top of this.
-	 */
-	private void applyCriteria(NamedFilter filter) {
-		Map<String, FilterState> filters = _state.getFilters();
-		filters.clear();
-		filters.putAll(applicableCriteria(filter));
-		_state.setSearch(filter.search());
-		applyFilter();
+		changeFilter(() -> setCriteria(applicableCriteria(filter), filter.search()));
 	}
 
 	/**
@@ -1215,15 +1250,14 @@ public class DefaultTableView<R> implements TableView<R> {
 		String id = previous != null ? previous.id() : StringServices.randomUUID();
 		NamedFilter filter =
 			NamedFilter.saved(id, name, new LinkedHashMap<>(_state.getFilters()), _state.getSearch());
+		List<NamedFilter> filters = new ArrayList<>(_savedFilters);
 		if (previous != null) {
-			_savedFilters.set(_savedFilters.indexOf(previous), filter);
+			filters.set(filters.indexOf(previous), filter);
 		} else {
-			_savedFilters.add(filter);
+			filters.add(filter);
 		}
-		_filterStore.save(_id, _savedFilters, filterCodec());
-		fireColumnsChanged();
 		// The criteria the table filters by now carry a name, so they are the active named filter.
-		fireFilterChanged();
+		changeSavedFilters(filters);
 		return filter;
 	}
 
@@ -1232,14 +1266,29 @@ public class DefaultTableView<R> implements TableView<R> {
 		if (!savesNamedFilters()) {
 			return;
 		}
+		List<NamedFilter> filters = new ArrayList<>(_savedFilters);
 		// Only the user's own filters are held here, so a declared one is not found and stays.
-		if (!_savedFilters.removeIf(filter -> filter.id().equals(id))) {
+		if (!filters.removeIf(filter -> filter.id().equals(id))) {
 			return;
 		}
-		_filterStore.save(_id, _savedFilters, filterCodec());
-		fireColumnsChanged();
 		// The deleted filter may have been the active one, whose criteria the table keeps under no
 		// name at all.
+		changeSavedFilters(filters);
+	}
+
+	/**
+	 * Replaces the filters the user saved, and announces the change; a refusal by a
+	 * {@link TableViewListener} brings the former ones back, as in {@link #changeFilter(Runnable)}.
+	 */
+	private void changeSavedFilters(List<NamedFilter> filters) {
+		List<NamedFilter> former = _savedFilters;
+		orUndo(() -> setSavedFilters(filters), () -> setSavedFilters(former));
+	}
+
+	private void setSavedFilters(List<NamedFilter> filters) {
+		_savedFilters = filters;
+		_filterStore.save(_id, _savedFilters, filterCodec());
+		fireColumnsChanged();
 		fireFilterChanged();
 	}
 
@@ -1719,7 +1768,8 @@ public class DefaultTableView<R> implements TableView<R> {
 			// table then displays everything instead of failing over a name nothing carries.
 			return;
 		}
-		applyCriteria(filter);
+		setCriteria(applicableCriteria(filter), filter.search());
+		applyFilter();
 	}
 
 	/**

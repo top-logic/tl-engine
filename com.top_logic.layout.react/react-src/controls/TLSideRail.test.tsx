@@ -13,7 +13,7 @@ vi.mock('../bridge/sse-client', async (importOriginal) => ({
 
 // The bridge first, as the page loads it.
 import { MOUNT_ATTRIBUTE, findMountPoint, mount, unmount } from '../bridge/tl-react-bridge';
-import { React, register, registerPart } from 'tl-react-bridge';
+import { React, keyboardEntryProps, register, registerPart } from 'tl-react-bridge';
 import type { TLCellProps } from 'tl-react-bridge';
 import TLSideRail, { ARG_DRAWER, ARG_NAME, ARG_WIDTH, CMD_SET_DRAWER, CMD_SET_WIDTH, CMD_SHOW_SECTION } from './TLSideRail';
 import TLSideRailSections, { CMD_TOGGLE_SECTION } from './TLSideRailSections';
@@ -75,6 +75,9 @@ beforeAll(() => {
   register('TLSideRailSections', TLSideRailSections);
   register('TLDrawer', TLDrawer);
   register('TestContent', Content);
+  register('TestList', ({ controlId }) => (
+    <div id={controlId}><button type="button">New</button><ul tabIndex={0} {...keyboardEntryProps()} /></div>
+  ));
 });
 
 afterEach(() => {
@@ -211,6 +214,24 @@ describe('the strip', () => {
     expect(await sentCommand(CMD_SHOW_SECTION)).toEqual({ [ARG_NAME]: 'sources' });
   });
 
+  it('gives the focus of the icon of a section that disappears to the one at its place', async () => {
+    await mountRail();
+    act(() => stripItems()[0].focus());
+
+    patch(RAIL_ID, { sections: sections(false, { tasks: { hidden: true } }) });
+
+    await vi.waitFor(() => expect(document.activeElement).toBe(stripItems()[0]));
+    expect(stripItems()).toHaveLength(1);
+  });
+
+  it('is not displayed, like the whole rail, while all sections are hidden', async () => {
+    await mountRail();
+    expect(rail().hidden).toBe(false);
+
+    patch(RAIL_ID, { sections: sections(false, { tasks: { hidden: true }, sources: { hidden: true } }) });
+    expect(rail().hidden).toBe(true);
+  });
+
   it('is left out when it is turned off', async () => {
     await mountRail({ strip: false });
     expect(stripItems()).toEqual([]);
@@ -226,6 +247,28 @@ describe('the column', () => {
     expect(document.getElementById('content-sources')!.closest('[hidden]')).not.toBeNull();
     expect(document.getElementById('content-tasks')!.closest('[hidden]')).toBeNull();
     expect(document.getElementById('content-secret')).toBeNull();
+  });
+
+  it('gives the focus of a section that disappears to the header of the one at its place', async () => {
+    await mountRail();
+    const headers = () => [...column()!.querySelectorAll<HTMLButtonElement>('.tl-side-rail__header')];
+    act(() => headers()[0].focus());
+
+    patch(BODY_ID, { sections: sections(true, { tasks: { hidden: true } }) });
+
+    await vi.waitFor(() => expect(document.activeElement).toBe(headers()[0]));
+    expect(headers().map((header) => header.textContent!.trim())).toEqual(['Sources']);
+  });
+
+  it('gives the focus to the list of a section without a header where the keyboard enters it', async () => {
+    await mountRail();
+    act(() => column()!.querySelector<HTMLButtonElement>('.tl-side-rail__header')!.focus());
+
+    const shown = sections(true, { tasks: { hidden: true }, sources: { headless: true, expanded: true } });
+    shown[1].content = { controlId: 'list', module: 'TestList', state: {} };
+    patch(BODY_ID, { sections: shown });
+
+    await vi.waitFor(() => expect(document.activeElement).toBe(document.querySelector('#list ul')));
   });
 
   it('asks the server to toggle a section on a click on its header', async () => {
@@ -384,6 +427,24 @@ describe('the rail in a narrow area', () => {
     expect(document.querySelector('.tl-drawer__scrim')).not.toBeNull();
     expect(drawer()!.getAttribute('aria-modal')).toBe('true');
     expect(drawer()!.contains(document.activeElement)).toBe(true);
+  });
+
+  it('gives the focus to the section whose icon opened the drawer', async () => {
+    await mountRail({ open: false }, 560);
+    act(() => stripItems()[1].focus());
+    act(() => stripItems()[1].click());
+
+    patch(RAIL_ID, { open: true });
+    patch(DRAWER_ID, { open: true });
+    expect(document.activeElement!.textContent!.trim()).toBe('Sources');
+
+    // Opened again in another way: where the drawer puts the focus by itself, here the drawer, since nothing
+    // in it is laid out.
+    patch(DRAWER_ID, { open: false });
+    patch(RAIL_ID, { open: false });
+    patch(RAIL_ID, { open: true });
+    patch(DRAWER_ID, { open: true });
+    expect(document.activeElement).toBe(drawer());
   });
 
   it('closes on Escape and hands the focus back to the strip icon', async () => {

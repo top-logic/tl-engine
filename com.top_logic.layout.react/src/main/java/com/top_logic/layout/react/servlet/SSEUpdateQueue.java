@@ -17,6 +17,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Deque;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.IdentityHashMap;
 import java.util.Iterator;
@@ -266,11 +267,30 @@ public class SSEUpdateQueue {
 	private final Set<PatchEvent> _separatePatches = Collections.newSetFromMap(new IdentityHashMap<>());
 
 	/**
-	 * Guards {@link #_mergedPatches} and the patches it holds: a patch is not merged into while it
-	 * is written. A lock of its own, so that enqueuing does not wait for a connection being written
-	 * to. Taken after {@code this}, never the other way round.
+	 * What the state updates in {@link #_pendingEvents} hold, by their event.
+	 * Guarded by {@link #_mergeLock}.
+	 */
+	private final Map<SSEEvent, StateUpdate> _updates = new IdentityHashMap<>();
+
+	/**
+	 * The updates on their way through {@link #enqueue(SSEEvent)}, which adds them to the
+	 * {@link #_updates}. Guarded by {@link #_mergeLock}.
+	 */
+	private final Map<SSEEvent, StateUpdate> _writtenUpdates = new IdentityHashMap<>();
+
+	/**
+	 * Guards {@link #_mergedPatches}, {@link #_updates} and the patches they hold: a patch is not
+	 * merged into while it is written. A lock of its own, so that enqueuing does not wait for a
+	 * connection being written to. Taken after {@code this}, never the other way round.
 	 */
 	private final Object _mergeLock = new Object();
+
+	/**
+	 * The state update the calling thread is writing, none while it writes none.
+	 *
+	 * @see #enqueuePatch(ReactControl, Map, boolean)
+	 */
+	private final ThreadLocal<EventWriter> _writer = new ThreadLocal<>();
 
 	private final Map<String, ReactCommandTarget> _controls = new ConcurrentHashMap<>();
 
@@ -1497,6 +1517,325 @@ public class SSEUpdateQueue {
 		synchronized (_mergeLock) {
 			_mergedPatches.remove(controlId);
 		}
+		EventWriter writer = _writer.get();
+		if (writer != null) {
+			writer.fullStateWritten(controlId);
+		}
+	}
+
+	/**
+	 * Enqueues the full state of the given control as a {@link StateEvent}.
+	 *
+	 * @see #enqueuePatch(ReactControl, Map, boolean)
+	 */
+	public void enqueueState(ReactControl control) {
+		enqueueWritten(new StateUpdate(control, null, false),
+			() -> stateEvent(control, control.stateAsJSON()));
+	}
+
+	/**
+	 * Enqueues values of the given control as a {@link PatchEvent}, before all state updates sent
+	 * while the values are being written.
+	 *
+	 * <p>
+	 * Writing a control into the state of its parent displays it, and what is displayed may change
+	 * other controls: a form contributes its commands to a toolbar that was written a moment before
+	 * as another child of the same parent. The update of the toolbar has to reach the client after the
+	 * update being written, whose older state of the toolbar would overwrite it otherwise.
+	 * </p>
+	 *
+	 * <p>
+	 * An update sent for a control whose full state is written afterwards into the same update is
+	 * dropped: the state contains it.
+	 * </p>
+	 *
+	 * <p>
+	 * A value replaced before the event is sent does not reach the client, neither in an update of its
+	 * control, nor in the full state of the control written into the update of another one: at the end
+	 * of the interaction, the waiting events holding such a value are {@link #refresh() written anew}.
+	 * </p>
+	 *
+	 * @param values
+	 *        The values to send, by their key.
+	 * @param transientValues
+	 *        Whether some of the values are no part of the state of the control but describe a change.
+	 *        The patch is then enqueued with {@link #enqueueSeparately(PatchEvent)}.
+	 */
+	public void enqueuePatch(ReactControl control, Map<String, Object> values, boolean transientValues) {
+		enqueueWritten(new StateUpdate(control, values.keySet(), transientValues),
+			() -> PatchEvent.create()
+				.setControlId(control.getID())
+				.setPatch(ReactControl.toJsonString(control.getReactContext(), values)));
+	}
+
+	private static StateEvent stateEvent(ReactControl control, String state) {
+		return StateEvent.create().setControlId(control.getID()).setState(state);
+	}
+
+	private void enqueueWritten(StateUpdate update, Supplier<? extends SSEEvent> content) {
+		EventWriter writer = new EventWriter(_writer.get(), update, waitingControls());
+		List<StateUpdate> updates = new ArrayList<>();
+		try {
+			update.setEvent(write(writer, content));
+			updates.add(update);
+		} finally {
+			// Also where writing failed: the other controls have changed.
+			updates.addAll(writer.getDeferred());
+			if (writer.getOuter() != null) {
+				writer.getOuter().defer(updates);
+			} else {
+				updates.forEach(this::enqueueUpdate);
+			}
+		}
+	}
+
+	private <T> T write(EventWriter writer, Supplier<T> content) {
+		_writer.set(writer);
+		try {
+			return content.get();
+		} finally {
+			if (writer.getOuter() == null) {
+				_writer.remove();
+			} else {
+				_writer.set(writer.getOuter());
+			}
+		}
+	}
+
+	/** The IDs of the controls the {@link #_pendingEvents} address. */
+	private Set<String> waitingControls() {
+		Set<String> result = new HashSet<>();
+		synchronized (_mergeLock) {
+			for (SSEEvent event : _pendingEvents) {
+				String controlId = addressedControl(event);
+				if (controlId != null) {
+					result.add(controlId);
+				}
+			}
+		}
+		return result;
+	}
+
+	private void enqueueUpdate(StateUpdate update) {
+		SSEEvent event = update.getEvent();
+		synchronized (_mergeLock) {
+			_writtenUpdates.put(event, update);
+			if (update.isBehindWaiting() && !update.isSeparate() && event instanceof PatchEvent patch) {
+				MergedPatch waiting = _mergedPatches.remove(patch.getControlId());
+				if (waiting != null) {
+					if (waiting.dropReplaced(patch.getPatch())) {
+						dropPending(waiting.getEvent());
+					} else {
+						StateUpdate former = _updates.get(waiting.getEvent());
+						if (former != null) {
+							former.dropped(update.getKeys());
+						}
+					}
+				}
+			}
+		}
+		try {
+			if (update.isSeparate()) {
+				enqueueSeparately((PatchEvent) event);
+			} else {
+				enqueue(event);
+			}
+		} finally {
+			synchronized (_mergeLock) {
+				_writtenUpdates.remove(event);
+			}
+		}
+	}
+
+	/** Removes a waiting event that is not to be sent. The caller holds the {@link #_mergeLock}. */
+	private void dropPending(SSEEvent event) {
+		_updates.remove(event);
+		_pendingEvents.remove(event);
+	}
+
+	/**
+	 * Notes that an entry of the state of the given control has another value, with or without an
+	 * event telling the client.
+	 *
+	 * <p>
+	 * An event that waits with the former value is {@link #refresh() written anew} before it is sent.
+	 * </p>
+	 */
+	public void stateChanged(String controlId, String key) {
+		synchronized (_mergeLock) {
+			for (EventWriter writer = _writer.get(); writer != null; writer = writer.getOuter()) {
+				writer.stateChanged(controlId, key);
+			}
+			for (StateUpdate update : _updates.values()) {
+				update.stateChanged(controlId, key);
+			}
+		}
+	}
+
+	/**
+	 * Writes the waiting events anew that hold a value replaced since they were written.
+	 *
+	 * <p>
+	 * Every value sent is a current one then, also the state of a control sent as part of another one.
+	 * A value that was replaced, withheld or removed within the interaction may be one the user is not
+	 * to see: the count of an object is computed, for instance, before the check of the access to the
+	 * object has withheld it.
+	 * </p>
+	 *
+	 * <p>
+	 * Called by the thread whose interaction produced the events, since writing reads the controls.
+	 * Another thread sends no event that is to be written anew, see {@link #flush()}.
+	 * </p>
+	 *
+	 * @return Whether an event was written anew, which may have changed controls again.
+	 */
+	boolean refresh() {
+		List<StateUpdate> stale;
+		synchronized (_mergeLock) {
+			stale = _pendingEvents.stream().map(_updates::get)
+				.filter(update -> update != null && update.isStale()).toList();
+		}
+		stale.forEach(this::rewrite);
+		return !stale.isEmpty();
+	}
+
+	private void rewrite(StateUpdate stale) {
+		ReactControl control = stale.getControl();
+		String controlId = control.getID();
+		SSEEvent event = stale.getEvent();
+		// The changes the written state contains: applied to it, the client would make them twice.
+		List<SSEEvent> changes;
+		boolean full;
+		synchronized (_mergeLock) {
+			if (_updates.get(event) != stale) {
+				return;
+			}
+			if (_controls.get(controlId) != control) {
+				// Not displayed: the control is sent with its full state when it is displayed again.
+				dropPending(event);
+				return;
+			}
+			changes = _pendingEvents.stream().filter(this::isChange).toList();
+			full = stale.getKeys() == null
+				|| changes.stream().anyMatch(change -> controlId.equals(addressedControl(change)));
+		}
+
+		StateUpdate current = new StateUpdate(control, full ? null : stale.getKeys(), false);
+		EventWriter writer = new EventWriter(_writer.get(), current, Set.of());
+		String state;
+		try {
+			state = write(writer, () -> full ? control.stateAsJSON() : control.stateAsJSON(current.getKeys()));
+		} catch (RuntimeException ex) {
+			Logger.error("Failed to write the state of '" + controlId + "', its update is not sent.", ex,
+				SSEUpdateQueue.class);
+			synchronized (_mergeLock) {
+				dropPending(event);
+			}
+			return;
+		} finally {
+			writer.getDeferred().forEach(this::enqueueUpdate);
+		}
+
+		synchronized (_mergeLock) {
+			if (_updates.get(event) != stale) {
+				return;
+			}
+			for (SSEEvent change : changes) {
+				if (current.describes(addressedControl(change))) {
+					dropPending(change);
+				}
+			}
+			if (event instanceof PatchEvent patch && !full) {
+				patch.setPatch(state);
+				current.setEvent(event);
+				MergedPatch waiting = _mergedPatches.get(controlId);
+				if (waiting != null && waiting.getEvent() == event) {
+					_mergedPatches.put(controlId, new MergedPatch(patch));
+				}
+			} else {
+				// In place of the event, and of all other updates of the control.
+				StateEvent replacement = stateEvent(control, state);
+				current.setEvent(replacement);
+				List<SSEEvent> waiting = new ArrayList<>(_pendingEvents);
+				_pendingEvents.clear();
+				for (SSEEvent other : waiting) {
+					if (other == event) {
+						_pendingEvents.add(replacement);
+						_updates.remove(other);
+					} else if (_updates.containsKey(other) && controlId.equals(addressedControl(other))) {
+						_updates.remove(other);
+					} else {
+						_pendingEvents.add(other);
+					}
+				}
+				_mergedPatches.remove(controlId);
+			}
+			_updates.put(current.getEvent(), current);
+		}
+	}
+
+	/**
+	 * Whether the given event holds values describing a change the state of its control contains, see
+	 * {@link #enqueuePatch(ReactControl, Map, boolean)}.
+	 *
+	 * <p>
+	 * A patch another thread {@link #enqueueSeparately(PatchEvent) enqueued} is none: its client
+	 * recognizes by itself what a full state already contained, and may wait for each of them.
+	 * </p>
+	 */
+	private boolean isChange(SSEEvent event) {
+		StateUpdate update = _updates.get(event);
+		return update != null && update.isSeparate();
+	}
+
+	/**
+	 * What happens while the event of one {@link StateUpdate} is being written.
+	 */
+	private static final class EventWriter {
+
+		private final EventWriter _outer;
+
+		private final StateUpdate _update;
+
+		/** The controls that were waiting for an event before, see {@link StateUpdate#isBehindWaiting()}. */
+		private final Set<String> _waitingControls;
+
+		private final List<StateUpdate> _deferred = new ArrayList<>();
+
+		EventWriter(EventWriter outer, StateUpdate update, Set<String> waitingControls) {
+			_outer = outer;
+			_update = update;
+			_waitingControls = waitingControls;
+		}
+
+		/** The writer during which this one is writing, {@code null} for none. */
+		EventWriter getOuter() {
+			return _outer;
+		}
+
+		/** The state updates sent while writing, in the order they were sent. */
+		List<StateUpdate> getDeferred() {
+			return _deferred;
+		}
+
+		void defer(List<StateUpdate> updates) {
+			_deferred.addAll(updates);
+		}
+
+		void fullStateWritten(String controlId) {
+			_update.addDescribed(controlId);
+			if (_waitingControls.contains(controlId)) {
+				_update.setBehindWaiting();
+			}
+			_deferred.removeIf(update -> update.addresses(controlId));
+		}
+
+		void stateChanged(String controlId, String key) {
+			_update.stateChanged(controlId, key);
+			for (StateUpdate update : _deferred) {
+				update.stateChanged(controlId, key);
+			}
+		}
 	}
 
 	/**
@@ -1511,14 +1850,19 @@ public class SSEUpdateQueue {
 					// In one step, so that no patch of another thread is merged into this one or this
 					// one into it in between.
 					_mergedPatches.remove(controlId);
-					_pendingEvents.add(event);
+					addWaiting(event);
 					return;
 				}
 				MergedPatch waiting = _mergedPatches.get(controlId);
 				if (waiting != null && waiting.merge(patch.getPatch())) {
+					StateUpdate target = _updates.get(waiting.getEvent());
+					StateUpdate update = _writtenUpdates.get(event);
+					if (target != null && update != null) {
+						target.merged(update);
+					}
 					return;
 				}
-				_pendingEvents.add(event);
+				addWaiting(event);
 				if (_controls.get(controlId) instanceof ReactControl) {
 					// Only the state of a control is patched by name.
 					_mergedPatches.put(controlId, new MergedPatch(patch));
@@ -1529,9 +1873,17 @@ public class SSEUpdateQueue {
 				if (event instanceof StateEvent state) {
 					_mergedPatches.remove(state.getControlId());
 				}
-				_pendingEvents.add(event);
+				addWaiting(event);
 			}
 		}
+	}
+
+	private void addWaiting(SSEEvent event) {
+		StateUpdate update = _writtenUpdates.get(event);
+		if (update != null) {
+			_updates.put(event, update);
+		}
+		_pendingEvents.add(event);
 	}
 
 	/**
@@ -1541,6 +1893,7 @@ public class SSEUpdateQueue {
 		synchronized (_mergeLock) {
 			_pendingEvents.clear();
 			_mergedPatches.clear();
+			_updates.clear();
 		}
 	}
 
@@ -1602,6 +1955,14 @@ public class SSEUpdateQueue {
 		synchronized (_mergeLock) {
 			_pendingEvents.removeIf(this::addressesRetiredControl);
 			_mergedPatches.values().removeIf(waiting -> addressesRetiredControl(waiting.getEvent()));
+			_updates.keySet().removeIf(this::addressesRetiredControl);
+			for (StateUpdate update : _updates.values()) {
+				if (update.isStale()) {
+					Logger.error("The state of '" + update.getControl().getID()
+						+ "' changes whenever it is written, its update is sent as it is.", SSEUpdateQueue.class);
+					update.accept();
+				}
+			}
 		}
 		flush();
 	}
@@ -1612,15 +1973,14 @@ public class SSEUpdateQueue {
 	 * disposed it.
 	 */
 	private boolean addressesRetiredControl(SSEEvent event) {
-		String controlId;
-		if (event instanceof StateEvent state) {
-			controlId = state.getControlId();
-		} else if (event instanceof PatchEvent patch) {
-			controlId = patch.getControlId();
-		} else {
-			return false;
-		}
-		return !_controls.containsKey(controlId);
+		String controlId = addressedControl(event);
+		return controlId != null && !_controls.containsKey(controlId);
+	}
+
+	/** The ID of the control whose state the given event updates, {@code null} for another event. */
+	private static String addressedControl(SSEEvent event) {
+		return event instanceof StateEvent state ? state.getControlId()
+			: event instanceof PatchEvent patch ? patch.getControlId() : null;
 	}
 
 	/**
@@ -1643,11 +2003,33 @@ public class SSEUpdateQueue {
 	 * </p>
 	 *
 	 * <p>
+	 * Events holding a value that was replaced since they were written are {@link #refresh() written
+	 * anew} first, where the calling thread has an interaction open. Another thread sends the events
+	 * before the first one of them; the interaction that replaced the value sends the rest.
+	 * </p>
+	 *
+	 * <p>
+	 * Writing an event anew runs code of the application, so it happens before this queue is locked:
+	 * another thread sending or asking for {@link #lastSeq()} does not wait for it.
+	 * </p>
+	 */
+	public void flush() {
+		if (DeliveryScope.isOpen()) {
+			refresh();
+		}
+		sendPending();
+	}
+
+	/**
+	 * Sends the {@link #_pendingEvents}, up to the first one that is to be {@link #refresh() written
+	 * anew}.
+	 *
+	 * <p>
 	 * Synchronized so that concurrent callers (enqueue, heartbeat, (re)connect) cannot interleave
 	 * writes to the same connection or poll the same event twice.
 	 * </p>
 	 */
-	public synchronized void flush() {
+	private synchronized void sendPending() {
 		SSEConnection conn = _connection;
 		if (conn == null && !_polling) {
 			return;
@@ -1660,6 +2042,10 @@ public class SSEUpdateQueue {
 		List<String> jsons = new ArrayList<>();
 		synchronized (_mergeLock) {
 			for (SSEEvent event : _pendingEvents) {
+				StateUpdate update = _updates.get(event);
+				if (update != null && update.isStale()) {
+					break;
+				}
 				if (event instanceof PatchEvent patch) {
 					// Written as it is now: a later patch of the control is delivered after it.
 					MergedPatch waiting = _mergedPatches.get(patch.getControlId());
@@ -1700,10 +2086,13 @@ public class SSEUpdateQueue {
 	 * starting meanwhile dropped it.
 	 */
 	private void removePending(SSEEvent event) {
-		if (_pendingEvents.peek() == event) {
-			_pendingEvents.poll();
-		} else {
-			_pendingEvents.remove(event);
+		synchronized (_mergeLock) {
+			_updates.remove(event);
+			if (_pendingEvents.peek() == event) {
+				_pendingEvents.poll();
+			} else {
+				_pendingEvents.remove(event);
+			}
 		}
 	}
 
@@ -1738,7 +2127,13 @@ public class SSEUpdateQueue {
 	 *        Whether the client asks for the full state.
 	 */
 	public void poll(AsyncContext context, long after, boolean full) {
+		if (DeliveryScope.isOpen()) {
+			refresh();
+		}
 		SSEConnection abandoned;
+		boolean answerFull;
+		long base;
+		List<Written> written;
 		synchronized (this) {
 			abandoned = _connection;
 			_connection = null;
@@ -1749,10 +2144,14 @@ public class SSEUpdateQueue {
 			answerWaitingPoll(true);
 			// What waited for a connection - a stream a proxy refuses never reaches the server - is
 			// read by the poll.
-			flush();
+			sendPending();
 			acknowledge(after);
-			if (full || _unreadableUpTo > after) {
-				answer(context, fullAnswer(after));
+			answerFull = full || _unreadableUpTo > after;
+			base = _lastSeq;
+			written = answerFull ? List.copyOf(_written) : List.of();
+			if (answerFull) {
+				// Answered below: writing the controls runs code of the application, which must not
+				// happen while this queue is locked.
 			} else if (_lastSeq > after || _shutdown) {
 				answer(context, answerAfter(after));
 			} else {
@@ -1760,6 +2159,11 @@ public class SSEUpdateQueue {
 					POLL_TIMER.schedule(() -> expire(context), POLL_HOLD_MILLIS, TimeUnit.MILLISECONDS);
 				_waitingPoll = new WaitingPoll(context, after, timeout);
 			}
+		}
+		if (answerFull) {
+			// Numbered with the last event sent before the states were written: what is sent
+			// meanwhile is read by the next poll.
+			answer(context, fullAnswer(written, after, base));
 		}
 		if (abandoned != null) {
 			abandoned.close();
@@ -1874,8 +2278,18 @@ public class SSEUpdateQueue {
 		return pollAnswer(_lastSeq, events);
 	}
 
-	/** Called while holding the lock. */
-	private String fullAnswer(long after) {
+	/**
+	 * The full state of the displayed controls, and those of the given events after the given number
+	 * that address none of them.
+	 *
+	 * <p>
+	 * Called without holding the lock: writing the controls runs code of the application.
+	 * </p>
+	 *
+	 * @param base
+	 *        The number of the last event sent before the states are written.
+	 */
+	private String fullAnswer(List<Written> written, long after, long base) {
 		List<String> events = new ArrayList<>();
 		for (ReactCommandTarget control : _controls.values()) {
 			if (control instanceof ReactControl rc) {
@@ -1885,16 +2299,16 @@ public class SSEUpdateQueue {
 				}
 			}
 		}
-		for (Written written : _written) {
+		for (Written event : written) {
 			// The full state is newer than every update written before it.
-			if (written.seq() > after && !addressesDisplayedControl(written.event())) {
-				events.add(written.json());
+			if (event.seq() > after && !addressesDisplayedControl(event.event())) {
+				events.add(event.json());
 			}
 		}
-		return pollAnswer(_lastSeq, events);
+		return pollAnswer(base, events);
 	}
 
-	/** Called while holding the lock. */
+	/** The answer to a poll with the given events, the last one numbered as given. */
 	private String pollAnswer(long last, List<String> events) {
 		String token = _pollToken;
 		return "{\"last\":" + last + ",\"token\":\"" + (token == null ? "" : token) + "\",\"events\":["

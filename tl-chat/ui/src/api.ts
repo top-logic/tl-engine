@@ -367,6 +367,11 @@ export const STATUS_PROCESSING = 'processing'
 
 /** Status: the chat is answering something else. Must match `ChatControl#STATUS_BUSY`. */
 export const STATUS_BUSY = 'busy'
+/**
+ * Status: the user is asked about unsaved changes before the message is sent. Must match
+ * `ChatControl#STATUS_ASKED`.
+ */
+export const STATUS_ASKED = 'asked'
 
 /** Status: the account may not make the request. Must match `ChatControl#STATUS_FORBIDDEN`. */
 export const STATUS_FORBIDDEN = 'forbidden'
@@ -443,6 +448,17 @@ export class BusyError extends TurnError {
   }
 }
 
+/**
+ * The message waits for the user's answer to a question the server opened: it is sent with the
+ * answer, and stays in the composer until then.
+ */
+export class AskedError extends TurnError {
+  constructor() {
+    super(STATUS_ASKED)
+    this.name = 'AskedError'
+  }
+}
+
 /** The settings of a turn, as the composer shows them at the send. */
 export interface TurnSettings {
   agent?: string
@@ -506,6 +522,7 @@ async function turn(command: ChatCommand, name: string, args: Record<string, unk
   if (status === STATUS_FORBIDDEN || (status === STATUS_NOT_FOUND && reason)) throw new ForbiddenError(reason, kept)
   if (status === STATUS_REJECTED) throw new RefusedError(reason, kept)
   if (status === STATUS_BUSY) throw new BusyError(kept)
+  if (status === STATUS_ASKED) throw new AskedError()
   if (status !== STATUS_PROCESSING) throw new TurnError(typeof status === 'string' ? status : `${name} failed`, kept)
   const removed = answer?.[FIELD_REMOVED_TURNS]
   const text = answer?.[FIELD_TEXT]

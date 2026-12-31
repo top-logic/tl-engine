@@ -743,6 +743,7 @@
 		<class name="BoundaryEvent">
 			<generalizations>
 				<generalization type="IntermediateEvent"/>
+				<generalization type="FlowTarget"/>
 			</generalizations>
 			<annotations>
 				<table name="BPNode"/>
@@ -910,6 +911,8 @@
 				<generalization type="Node"/>
 				<generalization type="Iconified"/>
 				<generalization type="Described"/>
+				<generalization type="FlowSource"/>
+				<generalization type="FlowTarget"/>
 			</generalizations>
 			<annotations>
 				<table name="BPNode"/>

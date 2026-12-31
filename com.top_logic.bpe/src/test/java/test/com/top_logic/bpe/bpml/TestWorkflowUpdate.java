@@ -24,11 +24,13 @@ import com.top_logic.bpe.bpml.model.Collaboration;
 import com.top_logic.bpe.bpml.model.DefaultGateway;
 import com.top_logic.bpe.bpml.model.Lane;
 import com.top_logic.bpe.bpml.model.MessageEventDefinition;
+import com.top_logic.bpe.bpml.model.MessageFlow;
 import com.top_logic.bpe.bpml.model.Node;
 import com.top_logic.bpe.bpml.model.Participant;
 import com.top_logic.bpe.bpml.model.Process;
 import com.top_logic.bpe.bpml.model.ScriptTask;
 import com.top_logic.bpe.bpml.model.TimerEventDefinition;
+import com.top_logic.bpe.layout.execution.ParticipantTemplateBuilder;
 import com.top_logic.bpe.util.Updater;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.search.expr.config.SearchBuilder;
@@ -96,10 +98,7 @@ public class TestWorkflowUpdate extends BasicTestCase {
 			.replace("name=\"Reminder\" cancelActivity=\"false\"", "name=\"Remember\" cancelActivity=\"false\"")
 			.replace("name=\"Timeout\" cancelActivity=\"true\"", "name=\"Timeout\" cancelActivity=\"false\"")
 			.replaceFirst("(id=\"Withdrawn\".*?)signalEventDefinition", "$1messageEventDefinition");
-		WorkflowUpdateCheck.inTransaction(() -> {
-			BPMLDefinitions.updateFromDiagram(workflow, changed);
-			return null;
-		});
+		update(workflow, changed);
 
 		assertSame(reminder, node(workflow, "Reminder"));
 		assertEquals("Remember", reminder.getName());
@@ -114,9 +113,101 @@ public class TestWorkflowUpdate extends BasicTestCase {
 		WorkflowUpdateCheck.check(workflow);
 	}
 
-	private static Collaboration importAll() {
-		return WorkflowUpdateCheck.inTransaction(() -> BPMLDefinitions.importCollaboration(
-			BinaryDataFactory.createBinaryData(TestWorkflowUpdate.class, "fixtures/all-attributes.bpmn.xml")));
+	/** A pool without a process has no process after an update and an import, too. */
+	public void testBlackBoxPool() throws Exception {
+		Collaboration workflow = importWorkflow("fixtures/black-box-pool.bpmn.xml");
+		checkBlackBoxPools(workflow);
+		WorkflowUpdateCheck.check(workflow);
+		checkBlackBoxPools(workflow);
+		assertFalse(WorkflowUpdateCheck.diagram(workflow).contains("<bpmn:participant id=\"Customer\" name=\"Customer\" processRef"));
+
+		Collaboration copy = WorkflowUpdateCheck.inTransaction(
+			() -> BPMLDefinitions.importCollaboration(BPMLDefinitions.export(workflow, true)));
+		checkBlackBoxPools(copy);
+
+		Collaboration deepCopy =
+			WorkflowUpdateCheck.inTransaction(() -> BPMLDefinitions.copyCollaboration(workflow, "Copy"));
+		checkBlackBoxPools(deepCopy);
+	}
+
+	private void checkBlackBoxPools(Collaboration workflow) {
+		assertEquals(1, workflow.getProcesses().size());
+		assertNotNull(participant(workflow, "Shop").getProcess());
+		Participant customer = participant(workflow, "Customer");
+		assertNull(customer.getProcess());
+		assertNotNull(customer.getDynamicName());
+		assertNull(participant(workflow, "Bank").getProcess());
+
+		assertFlow(workflow, "Order", customer, node(workflow, "Ordered"));
+		assertFlow(workflow, "Confirmation", node(workflow, "Confirm"), customer);
+		assertFlow(workflow, "Question", node(workflow, "Clarify"), customer);
+		assertFlow(workflow, "Answer", customer, node(workflow, "Clarify"));
+		assertFlow(workflow, "Cancellation", customer, node(workflow, "Cancelled"));
+		assertFlow(workflow, "Delivery", node(workflow, "Deliver"), customer);
+		assertFlow(workflow, "Payment", customer, participant(workflow, "Bank"));
+		assertFlow(workflow, "Support", participant(workflow, "Shop"), customer);
+	}
+
+	private static void assertFlow(Collaboration workflow, String id, TLObject source, TLObject target) {
+		MessageFlow flow = workflow.getMessageFlows().stream().filter(f -> id.equals(f.getExtId())).findFirst().get();
+		assertSame(source, flow.getSource());
+		assertSame(target, flow.getTarget());
+	}
+
+	/** A diagram editor collapses a pool by removing its process. */
+	public void testCollapsePool() throws Exception {
+		Collaboration workflow = importAll();
+		Participant customer = participant(workflow, "Customer");
+		Process process = customer.getProcess();
+
+		String diagram = WorkflowUpdateCheck.diagram(workflow);
+		String collapsed = diagram
+			.replace(" processRef=\"CustomerProcess\"", "")
+			.replace("sourceRef=\"OrderSent\" targetRef=\"OrderReceived\"",
+				"sourceRef=\"Customer\" targetRef=\"OrderReceived\"")
+			.replaceFirst("(?s)<bpmn:process id=\"CustomerProcess\".*?</bpmn:process>", "");
+		update(workflow, collapsed);
+
+		assertSame(customer, participant(workflow, "Customer"));
+		assertNull(customer.getProcess());
+		assertNotNull(customer.getDynamicName());
+		assertFalse(process.tValid());
+		assertFlow(workflow, "Order", customer, node(workflow, "OrderReceived"));
+		assertNotNull(workflow.getMessageFlows().iterator().next().getConnectExpession());
+		WorkflowUpdateCheck.check(workflow);
+
+		update(workflow, diagram);
+		assertSame(customer, participant(workflow, "Customer"));
+		assertEquals("CustomerProcess", customer.getProcess().getExtId());
+		assertFlow(workflow, "Order", node(workflow, "OrderSent"), node(workflow, "OrderReceived"));
+		WorkflowUpdateCheck.check(workflow);
+	}
+
+	/** The forms offered as template for the form of a participant. */
+	public void testTemplatesOfBlackBoxPool() throws Exception {
+		Collaboration workflow = importWorkflow("fixtures/black-box-pool.bpmn.xml");
+		assertEquals(List.of(),
+			ParticipantTemplateBuilder.INSTANCE.getTemplates(participant(workflow, "Customer")).get());
+	}
+
+	private static void update(Collaboration workflow, String diagram) {
+		WorkflowUpdateCheck.inTransaction(() -> {
+			BPMLDefinitions.updateFromDiagram(workflow, diagram);
+			return null;
+		});
+	}
+
+	private static Collaboration importAll() throws IOException {
+		return importWorkflow("fixtures/all-attributes.bpmn.xml");
+	}
+
+	private static Collaboration importWorkflow(String file) throws IOException {
+		return WorkflowUpdateCheck
+			.importWorkflow(BinaryDataFactory.createBinaryData(TestWorkflowUpdate.class, file));
+	}
+
+	private static Participant participant(Collaboration workflow, String id) {
+		return workflow.getParticipants().stream().filter(p -> id.equals(p.getExtId())).findFirst().get();
 	}
 
 	private static Node node(Collaboration workflow, String id) {

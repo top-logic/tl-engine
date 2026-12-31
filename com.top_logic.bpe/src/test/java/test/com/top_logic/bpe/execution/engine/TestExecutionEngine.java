@@ -48,10 +48,13 @@ import com.top_logic.bpe.bpml.model.Edge;
 import com.top_logic.bpe.bpml.model.Event;
 import com.top_logic.bpe.bpml.model.EventDefinition;
 import com.top_logic.bpe.bpml.model.ExclusiveGateway;
+import com.top_logic.bpe.bpml.model.FlowSource;
 import com.top_logic.bpe.bpml.model.IntermediateCatchEvent;
 import com.top_logic.bpe.bpml.model.IntermediateThrowEvent;
 import com.top_logic.bpe.bpml.model.ManualTask;
+import com.top_logic.bpe.bpml.model.MessageFlow;
 import com.top_logic.bpe.bpml.model.Node;
+import com.top_logic.bpe.bpml.model.Participant;
 import com.top_logic.bpe.bpml.model.Process;
 import com.top_logic.bpe.bpml.model.SequenceFlow;
 import com.top_logic.bpe.bpml.model.ServiceTask;
@@ -276,6 +279,27 @@ public class TestExecutionEngine extends BasicTestCase {
 			finishTask(afterTask);
 			assertTrue(isFinished(afterTask));
 		}
+	}
+
+	/** A message to a pool without a process is sent, but nobody receives it. */
+	public void testMessageToBlackBoxPool() {
+		Node event = before(throwEvent(() -> TlBpeBpmlFactory.getInstance().createMessageEventDefinition()),
+			endEvent());
+		ProcessExecution execution = createExecution(before(manualTask(), event));
+		inTransaction(() -> {
+			TlBpeBpmlFactory factory = TlBpeBpmlFactory.getInstance();
+			Participant pool = factory.createParticipant();
+			MessageFlow flow = factory.createMessageFlow();
+			flow.setSource((FlowSource) event);
+			flow.setTarget(pool);
+			Collaboration workflow = factory.createCollaboration();
+			workflow.addParticipant(pool);
+			workflow.addMessageFlow(flow);
+			execution.setCollaboration(workflow);
+			return null;
+		});
+		finishTask(execution);
+		assertTrue(isFinished(execution));
 	}
 
 	/** An event without a trigger only affects its own branch of the process. */

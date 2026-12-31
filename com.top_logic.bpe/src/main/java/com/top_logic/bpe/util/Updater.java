@@ -239,10 +239,11 @@ public class Updater {
 				continue;
 			}
 
-			Object updateValue = update.tValue(attribute);
-
+			// Note: Another reference must not be read, because its value may be ambiguous during the
+			// update: a new process of an existing participant still has the participant of the new
+			// diagram, too.
 			if (isComposite(attribute)) {
-				descend(updateValue);
+				descend(update.tValue(attribute));
 			}
 
 			if (!isDerived(attribute) && !isBackRef(attribute)) {

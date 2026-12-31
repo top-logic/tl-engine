@@ -106,6 +106,11 @@ public class WorkflowUpdateCheck {
 
 	/** Checks the given workflow definition. */
 	public static void check(BinaryData file) throws Exception {
+		check(importWorkflow(file));
+	}
+
+	/** Imports the given workflow definition and creates the groups and types that it uses. */
+	public static Collaboration importWorkflow(BinaryData file) throws IOException {
 		String content;
 		try (InputStream in = file.getStream()) {
 			content = new String(in.readAllBytes(), StandardCharsets.UTF_8);
@@ -114,8 +119,7 @@ public class WorkflowUpdateCheck {
 			createContext(content);
 			return null;
 		});
-		Collaboration workflow = inTransaction(() -> BPMLDefinitions.importCollaboration(file));
-		check(workflow);
+		return inTransaction(() -> BPMLDefinitions.importCollaboration(file));
 	}
 
 	/** Checks the given workflow. */
@@ -181,7 +185,8 @@ public class WorkflowUpdateCheck {
 		}
 	}
 
-	private static String xml(Collaboration workflow) {
+	/** The exported file of the given workflow. */
+	public static String xml(Collaboration workflow) {
 		try (ByteArrayOutputStream out = new ByteArrayOutputStream()) {
 			BPMLDefinitions.exportXml(workflow, out, false);
 			return unifyLineBreaks(out.toString(StandardCharsets.UTF_8));

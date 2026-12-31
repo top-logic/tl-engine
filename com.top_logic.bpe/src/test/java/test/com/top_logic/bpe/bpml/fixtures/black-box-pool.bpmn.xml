@@ -1,0 +1,148 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<bpmn:definitions
+	xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+	xmlns:tl="http://www.top-logic.com/ns/BPMN/extensions/7.0"
+	targetNamespace="http://bpmn.io/schema/bpmn"
+>
+	<bpmn:collaboration id="WithBlackBox">
+		<bpmn:participant id="Shop"
+			name="Shop"
+			processRef="ShopProcess"
+		/>
+		<bpmn:participant id="Customer"
+			name="Customer"
+		>
+			<bpmn:extensionElements>
+				<tl:dynamicName><![CDATA[token -> "Customer"]]></tl:dynamicName>
+			</bpmn:extensionElements>
+		</bpmn:participant>
+		<bpmn:participant id="Bank"
+			name="Bank"
+		/>
+		<bpmn:messageFlow id="Order"
+			name="Order"
+			sourceRef="Customer"
+			targetRef="Ordered"
+		/>
+		<bpmn:messageFlow id="Confirmation"
+			name="Confirmation"
+			sourceRef="Confirm"
+			targetRef="Customer"
+		/>
+		<bpmn:messageFlow id="Question"
+			name="Question"
+			sourceRef="Clarify"
+			targetRef="Customer"
+		/>
+		<bpmn:messageFlow id="Answer"
+			name="Answer"
+			sourceRef="Customer"
+			targetRef="Clarify"
+		/>
+		<bpmn:messageFlow id="Cancellation"
+			name="Cancellation"
+			sourceRef="Customer"
+			targetRef="Cancelled"
+		/>
+		<bpmn:messageFlow id="Reply"
+			name="Reply"
+			sourceRef="Customer"
+			targetRef="Replied"
+		/>
+		<bpmn:messageFlow id="Delivery"
+			name="Delivery"
+			sourceRef="Deliver"
+			targetRef="Customer"
+		/>
+		<bpmn:messageFlow id="Payment"
+			name="Payment"
+			sourceRef="Customer"
+			targetRef="Bank"
+		/>
+		<bpmn:messageFlow id="Invoice"
+			name="Invoice"
+			sourceRef="Delivered"
+			targetRef="Customer"
+		/>
+		<bpmn:messageFlow id="Support"
+			name="Support"
+			sourceRef="Shop"
+			targetRef="Customer"
+		/>
+	</bpmn:collaboration>
+	<bpmn:process id="ShopProcess"
+		isExecutable="false"
+	>
+		<bpmn:startEvent id="Ordered"
+			name="Ordered"
+		>
+			<bpmn:messageEventDefinition/>
+		</bpmn:startEvent>
+		<bpmn:intermediateThrowEvent id="Confirm"
+			name="Confirm"
+		>
+			<bpmn:messageEventDefinition/>
+		</bpmn:intermediateThrowEvent>
+		<bpmn:manualTask id="Clarify"
+			name="Clarify"
+		/>
+		<bpmn:boundaryEvent id="Cancelled"
+			attachedToRef="Clarify"
+			name="Cancelled"
+		>
+			<bpmn:messageEventDefinition/>
+		</bpmn:boundaryEvent>
+		<bpmn:intermediateCatchEvent id="Replied"
+			name="Replied"
+		>
+			<bpmn:messageEventDefinition/>
+		</bpmn:intermediateCatchEvent>
+		<bpmn:subProcess id="Deliver"
+			name="Deliver"
+		>
+			<bpmn:startEvent id="Packing"
+				name="Packing"
+			/>
+			<bpmn:endEvent id="Packed"
+				name="Packed"
+			/>
+			<bpmn:sequenceFlow id="Pack"
+				sourceRef="Packing"
+				targetRef="Packed"
+			/>
+		</bpmn:subProcess>
+		<bpmn:endEvent id="Delivered"
+			name="Delivered"
+		>
+			<bpmn:messageEventDefinition/>
+		</bpmn:endEvent>
+		<bpmn:endEvent id="Aborted"
+			name="Aborted"
+		/>
+		<bpmn:sequenceFlow id="f1"
+			sourceRef="Ordered"
+			targetRef="Confirm"
+		/>
+		<bpmn:sequenceFlow id="f2"
+			sourceRef="Confirm"
+			targetRef="Clarify"
+		/>
+		<bpmn:sequenceFlow id="f3"
+			sourceRef="Clarify"
+			targetRef="Replied"
+		/>
+		<bpmn:sequenceFlow id="f4"
+			sourceRef="Replied"
+			targetRef="Deliver"
+		/>
+		<bpmn:sequenceFlow id="f5"
+			sourceRef="Deliver"
+			targetRef="Delivered"
+		/>
+		<bpmn:sequenceFlow id="f6"
+			sourceRef="Cancelled"
+			targetRef="Aborted"
+		/>
+	</bpmn:process>
+</bpmn:definitions>

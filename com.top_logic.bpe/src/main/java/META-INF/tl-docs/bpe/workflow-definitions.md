@@ -52,6 +52,10 @@ An element without a BPMN ID, i.e. the definition of an event, is identified by 
 
 `WorkflowUpdateCheck` (test classes of `tl-bpe`) checks this for the workflow files of a directory, e.g. those an application ships.
 
+A pool without a process (a "black box" pool, `Participant#process` is empty) stays one. Message flows connect pools, tasks and events, also with such a pool; a message sent to it starts nothing in the application.
+
+An exported file and the XML for a diagram editor are valid according to the XML schema of BPMN 2.0. `TestExportSchema` in `tl-bpe-view` checks this with a workflow that contains each type of element.
+
 ## State transitions
 
 The approval state is the attribute `state` of type `tl.bpe.bpml:ApprovalState`. `releaseTransition()` and `revokeTransition()` describe the two transitions as `StateTransition` (`com.top_logic.bpe.util`): a type, an enumeration attribute, the allowed source states and the target state. `isApplicable(obj)` tests a transition, `apply(obj)` performs it or refuses it. The classic `StateBasedHandler` of the modeler builds the same `StateTransition` from its configuration.

@@ -60,16 +60,14 @@ public class TestViewReload extends TestCase {
 			PanelElement.Config panel1 = (PanelElement.Config) config1.getContent();
 			assertEquals(ResKey.builder().add(Locale.ENGLISH, "Version 1").build(), panel1.getTitle());
 
-			// Wait to ensure the file timestamp changes (ext4 has 1-second resolution).
-			long timestampBefore = tempFile.lastModified();
-			Thread.sleep(1100);
+			long modified = tempFile.lastModified();
 
 			// Copy v2 over the temp file.
 			Files.copy(v2.toPath(), tempFile.toPath(), StandardCopyOption.REPLACE_EXISTING);
 
-			long timestampAfter = tempFile.lastModified();
-			assertTrue("File timestamp must have changed after overwrite",
-				timestampAfter > timestampBefore);
+			// Parsing does not depend on the time stamp of the file.
+			assertTrue(tempFile.setLastModified(modified));
+			assertEquals(modified, tempFile.lastModified());
 
 			// Re-parse and verify updated content.
 			ViewElement.Config config2 = parseViewFile(tempFile);

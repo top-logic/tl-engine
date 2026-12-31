@@ -12,6 +12,7 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 import com.top_logic.basic.Log;
@@ -115,18 +116,22 @@ class IndexedListStorage<K, V extends ConfigurationItem> extends AbstractListSto
 	}
 
 	@Override
-	void remove(K reference) {
+	boolean remove(K reference) {
 		if (!checkNamedKey(reference)) {
-			return;
+			return false;
 		}
 		Node<V> node = _nodeByKey.get(reference);
 		if (node == null) {
-			_protocol.info("Ignored removal of entry '" + reference + "' from property '" + _keyProperty
-				+ "', the list contains no such entry, " + possibleValues(), Log.WARN);
-			return;
+			return false;
 		}
 		unlink(node);
 		unregister(node);
+		return true;
+	}
+
+	@Override
+	Set<Object> keys() {
+		return Collections.unmodifiableSet(_nodeByKey.keySet());
 	}
 
 	@Override

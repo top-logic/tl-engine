@@ -27,7 +27,7 @@ Every tool call needs two independent authorizations:
 - the user's roles grant the **tool** - role-based, configured in `<tool-access>` of `AiToolAccessService` ([tool authorization](doc:ai/security/tool-authorization));
 - every model object the tool touches passes the **model check** - the engine's `ModelAccessRights` from `<security-config>` ([data authorization](doc:ai/security/data-authorization)).
 
-Neither substitutes for the other: `changeData` is one tool but can touch any type, and `listInstances` is a read tool but can enumerate a payroll table. **Both deny by default.** A tool with no grant is not offered and not executable; a model type with no grant is not readable. The one deliberate exception is the read-only default baseline at the tool layer: an application that writes no `<baseline>` grants every account `model.read` and `data.read`, so that configuring nothing yields a usable read-only agent rather than an inert one - which still reads nothing until the application writes a `<security-config>`.
+Neither substitutes for the other: `changeData` is one tool but can touch any type, and `listInstances` is a read tool but can enumerate a payroll table. **Both deny by default.** A tool with no grant is not offered and not executable; a model type with no grant is not readable. The one deliberate exception is at the tool layer: `tl-ai-core` grants all users `model.read` and `data.read`, so that configuring nothing yields a usable read-only agent rather than an inert one - which still reads nothing until the application writes a `<security-config>`.
 
 There is no security mode, flag or agent setting that answers "who does this run act as" differently: a run that cannot name an authenticated account does not start ([identity](doc:ai/security/identity)).
 
@@ -169,8 +169,8 @@ The layers are **independent**: L1 does not assume L2 ran, and L3 filters what a
 
 | Application | Behaviour |
 |---|---|
-| No `<security-config>`, no `<tool-access>` | The agent may call the read tools (the default baseline), and model access is deny-all, so it can ask and is told nothing. The state to fix - see the [worked example](doc:ai/security/role-model-worked-example) |
-| `<security-config>` present, no `<tool-access>` | The smallest working setup: read tools from the default baseline, data rights per object from the engine |
+| No `<security-config>`, no `<tool-access>` | The agent may call the read tools (`tl-ai-core` grants them to all users), and model access is deny-all, so it can ask and is told nothing. The state to fix - see the [worked example](doc:ai/security/role-model-worked-example) |
+| `<security-config>` present, no `<tool-access>` | The smallest working setup: read tools, which `tl-ai-core` grants all users, data rights per object from the engine |
 | Both present | The intended state. A `<tool-access>` that names a role also needs a `<background-allowlist>`, or the application does not boot |
 | Uses `/mcp/*` from an external client | Two explicit switches: the module `MCPServerService$Module` (shipped `false`) and an authentication on `MCPServerService` - see [the MCP endpoint](doc:ai/security/mcp-endpoint) |
 | Serves agents over A2A (`<agents>` of `A2AService`) | The run acts as the account of the caller's credential and is a background run: the tool groups of the credential bound its tools, also for an administrator; see [what a client may do](doc:ai/security/mcp-endpoint#what-a-client-may-do-the-tool-groups-of-its-credential) |

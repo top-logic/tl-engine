@@ -249,23 +249,29 @@ Administrators and engine super-users bypass all of it, and so does any code run
     <tool-access>
       <role name="projectPartner">
         <grants>
-          <grant group="model.read"/>
-          <grant group="data.read"/>
-          <grant group="data.write"/>
+          <groups>
+            <group name="model.read"/>
+            <group name="data.read"/>
+            <group name="data.write"/>
+          </groups>
         </grants>
       </role>
       <role name="ticketReader">
         <grants>
-          <grant group="model.read"/>
-          <grant group="data.read"/>
+          <groups>
+            <group name="model.read"/>
+            <group name="data.read"/>
+          </groups>
         </grants>
       </role>
     </tool-access>
     <!-- A policy that names roles must also declare what an unattended run may reach, or it
          does not boot. <background-allowlist/> forbids such runs every tool. -->
     <background-allowlist>
-      <grant group="model.read"/>
-      <grant group="data.read"/>
+      <groups>
+        <group name="model.read"/>
+        <group name="data.read"/>
+      </groups>
     </background-allowlist>
   </instance>
 </config>

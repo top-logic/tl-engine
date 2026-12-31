@@ -159,6 +159,26 @@ public class TestLoginMessagesFunctions extends AbstractKnowledgeBaseTest {
 	}
 
 	/**
+	 * Tests that a confirmation made while another session of the account is open survives when that
+	 * session writes its personal configuration back.
+	 */
+	public void testConfirmSurvivesOpenSession() {
+		LoginMessage a = message("a", true, null, null);
+
+		TLContextManager.inPersonContext(_p1, () -> {
+			PersonalConfiguration session = PersonalConfiguration.getPersonalConfiguration();
+			assertTrue("Not yet confirmed.", LoginMessagesUtil.isConfirmExpired(session, a));
+
+			LoginMessagesFunctions.confirm(LoginMessagesFunctions.display(_p1));
+
+			session.setValue("testSetting", "value");
+			PersonalConfiguration.storePersonalConfiguration();
+		});
+
+		assertEquals(List.of(), own(LoginMessagesFunctions.due(_p1)));
+	}
+
+	/**
 	 * Tests that a display without messages confirms nothing.
 	 */
 	public void testConfirmNothing() {

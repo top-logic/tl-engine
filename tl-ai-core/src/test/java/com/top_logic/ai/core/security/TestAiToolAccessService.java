@@ -26,9 +26,8 @@ import com.top_logic.model.annotate.security.RoleConfig;
 import com.top_logic.model.security.SecurityConfigurationService;
 import com.top_logic.ai.core.security.RoleAccessPolicy.Dimension;
 import com.top_logic.ai.core.security.ToolAccessPolicy.BackgroundAllowlist;
-import com.top_logic.ai.core.security.ToolAccessPolicy.Baseline;
-import com.top_logic.ai.core.security.ToolAccessPolicy.Grant;
 import com.top_logic.ai.core.security.ToolAccessPolicy.RoleAccess;
+import com.top_logic.ai.core.security.ToolAccessPolicy.ToolPermissions;
 import com.top_logic.tool.boundsec.CommandGroupReference;
 
 /**
@@ -150,10 +149,8 @@ public class TestAiToolAccessService extends TestCase {
 		ToolAccessPolicy.AgentRoleAccess role =
 			TypedConfiguration.newConfigItem(ToolAccessPolicy.AgentRoleAccess.class);
 		role.setName("ticketReader");
-		ToolAccessPolicy.AgentGrant grant =
-			TypedConfiguration.newConfigItem(ToolAccessPolicy.AgentGrant.class);
-		grant.setAgents(List.of("TL_ModelExplorer", "TL_ModelExplorerr"));
-		role.getGrants().add(grant);
+		role.getGrants().addAll(PolicyItems.refs(ToolAccessPolicy.PolicyAgentRef.class,
+			List.of("TL_ModelExplorer", "TL_ModelExplorerr")));
 		policy.getAgentAccess().getRoles().put(role.getName(), role);
 
 		assertEquals("The misspelled agent is named, the existing one is not.",
@@ -180,10 +177,8 @@ public class TestAiToolAccessService extends TestCase {
 		ToolAccessPolicy.McpRoleAccess role =
 			TypedConfiguration.newConfigItem(ToolAccessPolicy.McpRoleAccess.class);
 		role.setName("ticketReader");
-		ToolAccessPolicy.McpGrant grant =
-			TypedConfiguration.newConfigItem(ToolAccessPolicy.McpGrant.class);
-		grant.setServers(List.of("internal-docs"));
-		role.getGrants().add(grant);
+		role.getGrants().addAll(PolicyItems.refs(ToolAccessPolicy.PolicyServerRef.class,
+			List.of("internal-docs")));
 		policy.getMcpAccess().getRoles().put(role.getName(), role);
 
 		assertEquals(Set.of(), AiToolAccessService.unknownNames(policy, Dimension.MCP_SERVER, null));
@@ -226,47 +221,92 @@ public class TestAiToolAccessService extends TestCase {
 		assertEquals(Set.of(), AiToolAccessService.unknownGroups(policy, known));
 	}
 
-	/**
-	 * A permission entry that says two things at once is refused.
-	 *
-	 * <p>
-	 * A group and a tool list in the same entry are two decisions written as one, and nothing about the
-	 * XML says which the author meant. It is a boot error rather than an interpretation, for the same
-	 * reason an unknown role name is.
-	 * </p>
-	 */
-	public void testEntryNamingAGroupAndToolsIsRefused() {
-		Grant both = group(ToolGroups.DATA_READ);
-		both.setTools(List.of("instance-browser.listInstances"));
-		ToolAccessPolicy policy = policy(role("Clerk", grants(both), grants()));
-
-		allow(policy);
-
-		assertEquals(
-			List.of(I18NConstants.REFUSE_ENTRY_NAMES_BOTH__WHERE_POSITION
-				.fill(I18NConstants.WHERE_ROLE_GRANTS__ROLE.fill("Clerk"), Integer.valueOf(1))),
-			refusals(policy));
-	}
-
-	/** An entry that says nothing is refused too: it reaches nothing and admits it nowhere. */
-	public void testEntryNamingNothingIsRefused() {
+	/** An entry without a name is refused: it reaches nothing and admits it nowhere. */
+	public void testEntryWithoutNameIsRefused() {
 		ToolAccessPolicy policy = policy();
-		baseline(policy, TypedConfiguration.newConfigItem(Grant.class));
-		allow(policy, TypedConfiguration.newConfigItem(Grant.class));
+		baseline(policy, group(""));
+		allow(policy, tools(" "));
 
 		assertEquals(
 			List.of(
-				I18NConstants.REFUSE_ENTRY_NAMES_NOTHING__WHERE_POSITION
-					.fill(I18NConstants.WHERE_BASELINE, Integer.valueOf(1)),
-				I18NConstants.REFUSE_ENTRY_NAMES_NOTHING__WHERE_POSITION
-					.fill(I18NConstants.WHERE_BACKGROUND_ALLOWLIST, Integer.valueOf(1))),
+				I18NConstants.REFUSE_ENTRY_WITHOUT_NAME__WHERE.fill(I18NConstants.WHERE_ALL_USERS),
+				I18NConstants.REFUSE_ENTRY_WITHOUT_NAME__WHERE.fill(I18NConstants.WHERE_BACKGROUND_ALLOWLIST)),
+			refusals(policy));
+	}
+
+	/**
+	 * An entry holding a list of names is refused.
+	 *
+	 * <p>
+	 * As a refusal it would look like it forbids both tools, and would forbid neither.
+	 * </p>
+	 */
+	public void testListOfNamesInOneEntryIsRefused() {
+		ToolAccessPolicy policy =
+			policy(role("Clerk", grants(group(ToolGroups.SCRIPT)), grants(tools("a.one, a.two"))));
+		allow(policy);
+
+		assertEquals(
+			List.of(I18NConstants.REFUSE_ENTRY_NOT_ONE_NAME__WHERE_NAME
+				.fill(I18NConstants.WHERE_ROLE_DENIES__ROLE.fill("Clerk"), "a.one, a.two")),
+			refusals(policy));
+	}
+
+	/** A name with a space at its end matches nothing, and is refused. */
+	public void testNameWithSurroundingSpaceIsRefused() {
+		ToolAccessPolicy policy = policy(role("Clerk", grants(), grants(group("script "))));
+		allow(policy);
+
+		assertEquals(
+			List.of(I18NConstants.REFUSE_ENTRY_NOT_ONE_NAME__WHERE_NAME
+				.fill(I18NConstants.WHERE_ROLE_DENIES__ROLE.fill("Clerk"), "script ")),
+			refusals(policy));
+	}
+
+	/** The entries of tool groups, agents, models and MCP servers are checked the same way. */
+	public void testNamesOutsideOfToolGrantsAreChecked() {
+		ToolAccessPolicy policy = policy();
+		allow(policy);
+		ToolAccessPolicy.GroupMembership membership =
+			TypedConfiguration.newConfigItem(ToolAccessPolicy.GroupMembership.class);
+		membership.setName(ToolGroups.EGRESS);
+		membership.getTools().addAll(PolicyItems.refs(ToolAccessPolicy.PolicyToolRef.class, List.of("a, b")));
+		membership.getServers().addAll(PolicyItems.refs(ToolAccessPolicy.PolicyServerRef.class, List.of("")));
+		policy.getToolGroups().put(membership.getName(), membership);
+		ToolAccessPolicy.AgentRoleAccess agents =
+			TypedConfiguration.newConfigItem(ToolAccessPolicy.AgentRoleAccess.class);
+		agents.setName("Clerk");
+		agents.getDenies().addAll(PolicyItems.refs(ToolAccessPolicy.PolicyAgentRef.class,
+			List.of("", "Sales, North")));
+		policy.getAgentAccess().getRoles().put(agents.getName(), agents);
+		ToolAccessPolicy.ModelRoleAccess models =
+			TypedConfiguration.newConfigItem(ToolAccessPolicy.ModelRoleAccess.class);
+		models.setName("Clerk");
+		models.getDenies().addAll(PolicyItems.refs(ToolAccessPolicy.PolicyModelRef.class, List.of("m1,m2")));
+		policy.getModelAccess().getRoles().put(models.getName(), models);
+		ToolAccessPolicy.McpRoleAccess servers =
+			TypedConfiguration.newConfigItem(ToolAccessPolicy.McpRoleAccess.class);
+		servers.setName("Clerk");
+		servers.getGrants().addAll(PolicyItems.refs(ToolAccessPolicy.PolicyServerRef.class, List.of(" docs")));
+		policy.getMcpAccess().getRoles().put(servers.getName(), servers);
+
+		ResKey group = I18NConstants.WHERE_TOOL_GROUP__GROUP.fill(ToolGroups.EGRESS);
+		assertEquals(
+			List.of(
+				I18NConstants.REFUSE_ENTRY_NOT_ONE_NAME__WHERE_NAME.fill(group, "a, b"),
+				I18NConstants.REFUSE_ENTRY_WITHOUT_NAME__WHERE.fill(group),
+				I18NConstants.REFUSE_ENTRY_WITHOUT_NAME__WHERE
+					.fill(I18NConstants.WHERE_AGENT_ACCESS__ROLE.fill("Clerk")),
+				I18NConstants.REFUSE_ENTRY_NOT_ONE_NAME__WHERE_NAME
+					.fill(I18NConstants.WHERE_MODEL_ACCESS__ROLE.fill("Clerk"), "m1,m2"),
+				I18NConstants.REFUSE_ENTRY_NOT_ONE_NAME__WHERE_NAME
+					.fill(I18NConstants.WHERE_MCP_ACCESS__ROLE.fill("Clerk"), " docs")),
 			refusals(policy));
 	}
 
 	/** A policy whose entries each say one thing reports nothing. */
 	public void testWellFormedEntriesAreAccepted() {
-		Grant byName = TypedConfiguration.newConfigItem(Grant.class);
-		byName.setTools(List.of("mcp__jira__createIssue", "mcp__jira__addComment"));
+		ToolPermissions byName = tools("mcp__jira__createIssue", "mcp__jira__addComment");
 		ToolAccessPolicy policy = policy(
 			role("Clerk", grants(group(ToolGroups.DATA_READ), byName), grants(group(ToolGroups.EGRESS))));
 		baseline(policy, group(ToolGroups.MODEL_READ));
@@ -278,13 +318,13 @@ public class TestAiToolAccessService extends TestCase {
 	/** Every problem is told at once, in the order in which they are fixed. */
 	public void testEveryProblemIsToldAtOnce() {
 		ToolAccessPolicy policy =
-			policy(role("Clerk", grants(), grants(TypedConfiguration.newConfigItem(Grant.class))));
+			policy(role("Clerk", grants(), grants(group(""))));
 
 		assertEquals(
 			List.of(
 				I18NConstants.REFUSE_UNKNOWN_ROLE__ROLE.fill("Clerk"),
-				I18NConstants.REFUSE_ENTRY_NAMES_NOTHING__WHERE_POSITION
-					.fill(I18NConstants.WHERE_ROLE_DENIES__ROLE.fill("Clerk"), Integer.valueOf(1)),
+				I18NConstants.REFUSE_ENTRY_WITHOUT_NAME__WHERE
+					.fill(I18NConstants.WHERE_ROLE_DENIES__ROLE.fill("Clerk")),
 				I18NConstants.REFUSE_BACKGROUND_ALLOWLIST_UNDECLARED),
 			AiToolAccessService.refusals(policy, name -> false, dimension -> null));
 	}
@@ -367,8 +407,7 @@ public class TestAiToolAccessService extends TestCase {
 
 	/** A data capability reached by naming a single tool counts the same as naming its group. */
 	public void testDataCapabilityReachedByToolNameCounts() {
-		Grant byName = TypedConfiguration.newConfigItem(Grant.class);
-		byName.setTools(List.of("secdemo-editing.addTicket"));
+		ToolPermissions byName = tools("secdemo-editing.addTicket");
 		ToolAccessPolicy policy = policy(role("dora", grants(byName), grants()));
 
 		Map<String, Set<String>> reported = AiToolAccessService.dataRolesWithoutModelRights(policy,
@@ -512,50 +551,40 @@ public class TestAiToolAccessService extends TestCase {
 		for (RoleAccess role : roles) {
 			policy.getToolAccess().put(role.getName(), role);
 		}
-		baseline(policy);
 		return policy;
 	}
 
-	/**
-	 * Declares the policy's baseline with the given entries.
-	 *
-	 * <p>
-	 * Called with no entries by {@link #policy(RoleAccess...)}, so that these tests assert role grants
-	 * against an explicitly empty baseline rather than against
-	 * {@link RoleToolAccess#DEFAULT_BASELINE}. The default is what an <em>absent</em> element means, and
-	 * it is tested where it belongs - see {@code TestDefaultBaseline}.
-	 * </p>
-	 */
-	private static void baseline(ToolAccessPolicy policy, Grant... entries) {
-		Baseline baseline = TypedConfiguration.newConfigItem(Baseline.class);
-		baseline.getGrants().addAll(List.of(entries));
-		policy.setBaseline(baseline);
+	/** Adds the given entries to what the policy grants all users. */
+	private static void baseline(ToolAccessPolicy policy, ToolPermissions... entries) {
+		PolicyItems.add(policy.getAllUsers(), entries);
 	}
 
 
 	/** Declares the policy's background allowlist with the given entries. */
-	private static BackgroundAllowlist allow(ToolAccessPolicy policy, Grant... entries) {
+	private static BackgroundAllowlist allow(ToolAccessPolicy policy, ToolPermissions... entries) {
 		BackgroundAllowlist allowlist = TypedConfiguration.newConfigItem(BackgroundAllowlist.class);
-		allowlist.getGrants().addAll(List.of(entries));
+		PolicyItems.add(allowlist, entries);
 		policy.setBackgroundAllowlist(allowlist);
 		return allowlist;
 	}
 
-	private static RoleAccess role(String name, List<Grant> granted, List<Grant> denied) {
+	private static RoleAccess role(String name, ToolPermissions granted, ToolPermissions denied) {
 		RoleAccess role = TypedConfiguration.newConfigItem(RoleAccess.class);
 		role.setName(name);
-		role.getGrants().addAll(granted);
-		role.getDenies().addAll(denied);
+		PolicyItems.add(role.getGrants(), granted);
+		PolicyItems.add(role.getDenies(), denied);
 		return role;
 	}
 
-	private static List<Grant> grants(Grant... entries) {
-		return List.of(entries);
+	private static ToolPermissions grants(ToolPermissions... entries) {
+		return PolicyItems.union(entries);
 	}
 
-	private static Grant group(String name) {
-		Grant grant = TypedConfiguration.newConfigItem(Grant.class);
-		grant.setGroup(name);
-		return grant;
+	private static ToolPermissions group(String name) {
+		return PolicyItems.groups(name);
+	}
+
+	private static ToolPermissions tools(String... names) {
+		return PolicyItems.tools(names);
 	}
 }

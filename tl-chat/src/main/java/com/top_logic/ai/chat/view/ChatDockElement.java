@@ -57,6 +57,11 @@ import com.top_logic.layout.view.navigation.RevealRegistry;
  * </p>
  *
  * <p>
+ * The launcher stands in the lower corner at the end of the line until the user moves it along the
+ * lower edge of the window, to reach what it covers there. The panel opens above it, entirely visible.
+ * </p>
+ *
+ * <p>
  * The dock reports on the conversation on its {@code input} channel - normally the channel the
  * {@code <chat-conversation>} inside shows -, for its busy dot:
  * </p>

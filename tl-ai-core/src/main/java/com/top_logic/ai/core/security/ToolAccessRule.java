@@ -31,8 +31,8 @@ import com.top_logic.ai.tool.api.ToolGroups;
  *        an entry that granted a single tool, or a tool that belongs to no group at all.
  * @param namedTool
  *        The tool the entry named explicitly, or <code>null</code> if the entry matched through the
- *        tool's group. Non-<code>null</code> is what distinguishes {@code <grant tools="...">} from
- *        {@code <grant group="...">}.
+ *        tool's group. Non-<code>null</code> is what distinguishes {@code <tool name="..."/>} from
+ *        {@code <group name="..."/>}.
  * @see ToolAccessExplanation
  */
 public record ToolAccessRule(ToolAccessRule.Kind kind, String roleName, String group, String namedTool) {
@@ -43,9 +43,9 @@ public record ToolAccessRule(ToolAccessRule.Kind kind, String roleName, String g
 	 * which the editor's safe-HTML renderer rejects as unknown tags. TestConfigPresentation enforces
 	 * both.
 	 *
-	 * One constant per sentence an administrator has to be able to read, which is why the three
-	 * baseline states and the two "nothing reached it" cases are told apart rather than collapsed:
-	 * "the shipped default applies", "your baseline lists it" and "nobody classified this tool" send an
+	 * One constant per sentence an administrator has to be able to read, which is why the two baselines
+	 * and the two "nothing reached it" cases are told apart rather than collapsed: "nobody can withhold
+	 * it", "the permissions of all users list it" and "nobody classified this tool" send an
 	 * administrator to three different places.
 	 */
 
@@ -60,13 +60,6 @@ public record ToolAccessRule(ToolAccessRule.Kind kind, String roleName, String g
 		 * @see RoleToolAccess#IMPLICIT_BASELINE
 		 */
 		IMPLICIT_BASELINE,
-
-		/**
-		 * The read-only default that applies because the policy states no baseline of its own.
-		 *
-		 * @see RoleToolAccess#DEFAULT_BASELINE
-		 */
-		DEFAULT_BASELINE,
 
 		/** An entry of the policy's own baseline, which reaches every account. */
 		BASELINE,
@@ -101,22 +94,17 @@ public record ToolAccessRule(ToolAccessRule.Kind kind, String roleName, String g
 		return new ToolAccessRule(Kind.IMPLICIT_BASELINE, null, group, null);
 	}
 
-	/** The shipped read-only baseline, applying because the policy declares none. */
-	static ToolAccessRule defaultBaseline(String group) {
-		return new ToolAccessRule(Kind.DEFAULT_BASELINE, null, group, null);
-	}
-
-	/** An entry of the declared {@code <baseline>}. */
+	/** An entry of the declared {@code <all-users>}. */
 	static ToolAccessRule baseline(String group, String namedTool) {
 		return new ToolAccessRule(Kind.BASELINE, null, group, namedTool);
 	}
 
-	/** A {@code <grant>} of the named role. */
+	/** An entry of the {@code <grants>} of the named role. */
 	static ToolAccessRule roleGrant(String roleName, String group, String namedTool) {
 		return new ToolAccessRule(Kind.ROLE_GRANT, roleName, group, namedTool);
 	}
 
-	/** A {@code <deny>} of the named role. */
+	/** An entry of the {@code <denies>} of the named role. */
 	static ToolAccessRule roleDeny(String roleName, String group, String namedTool) {
 		return new ToolAccessRule(Kind.ROLE_DENY, roleName, group, namedTool);
 	}

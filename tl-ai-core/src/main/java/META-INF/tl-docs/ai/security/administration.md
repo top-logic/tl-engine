@@ -1,5 +1,5 @@
 ---
-description: Read when the precise semantics of the agent security configuration matter - the reference of AiToolAccessService / ToolAccessPolicy (<tool-groups> with label, description, preselected, tools and servers, <tool-access>, <baseline>, <background-allowlist>, boot errors and warnings, the three names of a tool), the defaults for a new tool, approval decided from the call (SecurityContextFactory, RunPrincipal, SecurityContextProxy, <security-context> on AgentRuntimeService), the subject of a run and its one read check (RunPrincipal#subject, RunSecurity.contextFor), the shipped read policy for Screenshot and CookiePool (tl-ai-core.binarySecurity.config.xml, AiBinaryOwner), and the shipped access policy for chat sessions, memories, generated documents and the files given to the agent (AgentFile) under model-based security (tl-ai-core.chatSecurity.config.xml, AiChatOwner), which also decides who reads and stops a run through its handle (aiAgentRunStatus, aiAgentRunCancel), the Read and Write rights the chat asks for, how an application lets further accounts read a conversation about its object (a grant on AgentSession plus a role rule over AgentSession#subject), and the shipped access definition for stored agents and skills (tl-ai-core.agentSecurity.config.xml, recipes for team and personal agents).
+description: Read when the precise semantics of the agent security configuration matter - the reference of AiToolAccessService / ToolAccessPolicy (<tool-groups> with label, description, preselected, tools and servers, <tool-access>, <all-users>, <background-allowlist>, how the entries of several files merge, boot errors and warnings, the three names of a tool), the defaults for a new tool, approval decided from the call (SecurityContextFactory, RunPrincipal, SecurityContextProxy, <security-context> on AgentRuntimeService), the subject of a run and its one read check (RunPrincipal#subject, RunSecurity.contextFor), the shipped read policy for Screenshot and CookiePool (tl-ai-core.binarySecurity.config.xml, AiBinaryOwner), and the shipped access policy for chat sessions, memories, generated documents and the files given to the agent (AgentFile) under model-based security (tl-ai-core.chatSecurity.config.xml, AiChatOwner), which also decides who reads and stops a run through its handle (aiAgentRunStatus, aiAgentRunCancel), the Read and Write rights the chat asks for, how an application lets further accounts read a conversation about its object (a grant on AgentSession plus a role rule over AgentSession#subject), and the shipped access definition for stored agents and skills (tl-ai-core.agentSecurity.config.xml, recipes for team and personal agents).
 order: 70
 ---
 
@@ -21,10 +21,11 @@ This article is the precise reference of the configuration; the [tool access con
              and says how a group is shown to people: label, description, and
              whether it is checked in advance when a person connects an application. -->
         <tool-groups>
-            <group name="egress"
-                preselected="false"
-                tools="mcp__jira__createIssue, mcp__jira__addComment"
-            >
+            <group name="egress" preselected="false">
+                <tools>
+                    <tool name="mcp__jira__createIssue"/>
+                    <tool name="mcp__jira__addComment"/>
+                </tools>
                 <label>
                     <en>Send data out</en>
                     <de>Daten nach außen senden</de>
@@ -32,55 +33,74 @@ This article is the precise reference of the configuration; the [tool access con
             </group>
             <!-- servers: all tools of the MCP server "docs", also those it
                  shows only after a person signed in. -->
-            <group name="data.read"
-                servers="docs"
-                tools="script-tools.findOverdueInvoices"
-            />
+            <group name="data.read">
+                <servers>
+                    <server name="docs"/>
+                </servers>
+                <tools>
+                    <tool name="script-tools.findOverdueInvoices"/>
+                </tools>
+            </group>
         </tool-groups>
 
         <!-- The role x tool matrix. Deny-by-default: a role with no entry gets nothing. -->
         <tool-access>
             <role name="SalesAssistantUser">
                 <grants>
-                    <grant group="model.read"/>
-                    <grant group="data.read"/>
-                    <grant group="agent.meta"/>
-                    <grant tools="task-tools.createTask"/>
+                    <groups>
+                        <group name="model.read"/>
+                        <group name="data.read"/>
+                        <group name="agent.meta"/>
+                    </groups>
+                    <tools>
+                        <tool name="task-tools.createTask"/>
+                    </tools>
                 </grants>
                 <denies>
-                    <deny group="model.structure"/>
-                    <deny group="script"/>
+                    <groups>
+                        <group name="model.structure"/>
+                        <group name="script"/>
+                    </groups>
                 </denies>
             </role>
 
             <role name="SalesManager">
                 <grants>
-                    <grant group="model.read"/>
-                    <grant group="data.read"/>
-                    <grant group="data.write"/>
-                    <grant group="workspace"/>
-                    <grant group="egress"/>
+                    <groups>
+                        <group name="model.read"/>
+                        <group name="data.read"/>
+                        <group name="data.write"/>
+                        <group name="workspace"/>
+                        <group name="egress"/>
+                    </groups>
                 </grants>
                 <denies>
-                    <deny group="model.structure"/>
+                    <groups>
+                        <group name="model.structure"/>
+                    </groups>
                 </denies>
             </role>
 
             <role name="ApplicationDeveloper">
                 <grants>
-                    <grant group="model.read"/>
-                    <grant group="model.structure"/>
-                    <grant group="script"/>
-                    <grant group="agent.authoring"/>
+                    <groups>
+                        <group name="model.read"/>
+                        <group name="model.structure"/>
+                        <group name="script"/>
+                        <group name="agent.authoring"/>
+                    </groups>
                 </grants>
             </role>
         </tool-access>
 
-        <!-- Granted to every authenticated user, on top of their role grants. "interaction" and
+        <!-- Granted to every authenticated user, on top of their role grants and of what
+             tl-ai-core delivers here (model.read, data.read). "interaction" and
              "introspection" are granted implicitly and need no entry. -->
-        <baseline>
-            <grant group="workspace"/>
-        </baseline>
+        <all-users>
+            <groups>
+                <group name="workspace"/>
+            </groups>
+        </all-users>
 
         <!-- Ceiling for the runs the application starts with no human to approve
              (aiAgentChatAsync, scheduler, detached subagents). An MCP or A2A client is
@@ -88,29 +108,35 @@ This article is the precise reference of the configuration; the [tool access con
              Mandatory as soon as a role is named; all="true" opts out explicitly,
              an empty element forbids unattended runs every tool. -->
         <background-allowlist>
-            <grant group="model.read"/>
-            <grant group="data.read"/>
-            <grant group="agent.meta"/>
+            <groups>
+                <group name="model.read"/>
+                <group name="data.read"/>
+                <group name="agent.meta"/>
+            </groups>
         </background-allowlist>
     </instance>
 </config>
 ```
 
-The `<grants>` / `<denies>` and `<tools>` wrappers come from the typed-configuration list and map properties.
+`<grants>`, `<denies>`, `<all-users>` and `<background-allowlist>` have the same content: `<groups>` and `<tools>`. In the [run access](doc:ai/security/run-access) sections, `<grants>` and `<denies>` list `<agent>`, `<model>` or `<server>` entries directly. Each list is keyed by `name`.
 
 | Rule | Behaviour |
 |---|---|
-| No `<role>` entry for any role the user holds | All tools denied (baseline only) |
-| `interaction`, `introspection` | Granted to every role and every run implicitly, whatever `<baseline>` says; a `<deny>` still wins (`RoleToolAccess.IMPLICIT_BASELINE`) |
-| No `<baseline>` element at all | Every account gets `model.read` and `data.read` (`RoleToolAccess.DEFAULT_BASELINE`) |
-| `<baseline/>` | Nothing beyond the implicit grants |
-| `<baseline>` with entries | Exactly those - the default is replaced, not extended |
+| No `<role>` entry for any role the user holds | All tools denied, except what all users may use |
+| `interaction`, `introspection` | Granted to every role and every run implicitly, whatever `<all-users>` says; an entry in `<denies>` still wins (`RoleToolAccess.IMPLICIT_BASELINE`) |
+| No `<all-users>` in the application | Every account gets `model.read` and `data.read`, which `tl-ai-core.conf.config.xml` delivers |
+| `<all-users>` with entries | The entries are added to the delivered ones |
+| `<all-users config:override="true">` | Exactly what the element lists; empty, nothing beyond the implicit grants |
+| The same list in several files | The entries add up, whatever the order of the files; an entry named twice counts once |
+| `config:operation="remove"` on an entry | Takes back the entry of an earlier file; if no earlier file has it, the log says `Ignored removal of entry` |
+| The same name twice in one list of one file | Boot error |
+| An element or attribute the policy does not know | Boot error, in a file of a module as well as in the policy stored in the application; no part of the policy is applied |
 | Several held roles | Grants **union**; then denies subtract |
-| `<deny>` anywhere among the held roles | Wins over any `<grant>`, from any role, and over the baseline |
-| A tool with no group and no `<grant tools>` naming it | Denied |
-| `<grant tools="a, b">` | Grants exactly the named tools, matched against any of `ToolIdentity.names()`; no pattern syntax |
-| `<tool-groups>` entry with `servers="a, b"` | All tools of these MCP servers belong to the group, also those a server lists only after a person signed in. The server is the one the tool came from (`ToolIdentity.mcpServer`), never a prefix of the tool name. A tool that an entry names in `tools` belongs to that entry's group instead |
-| An entry naming a group and tools at once, or neither | Boot error - it would otherwise look like a grant and be none |
+| An entry in `<denies>` anywhere among the held roles | Wins over any grant, from any role, and over `<all-users>` |
+| A tool with no group and no `<tool>` entry of a grant naming it | Denied |
+| `<tool name="a"/>` in `<tools>` of a grant | Grants exactly the named tool, matched against any of `ToolIdentity.names()`; no pattern syntax |
+| `<tool-groups>` entry with `<servers>` | All tools of these MCP servers belong to the group, also those a server lists only after a person signed in. The server is the one the tool came from (`ToolIdentity.mcpServer`), never a prefix of the tool name. A tool that an entry names in `tools` belongs to that entry's group instead |
+| An entry without a name, or with several names separated by commas or blanks | Boot error - it would otherwise look like a grant and be none |
 | A role that does not exist | Boot error, as `SecurityConfigurationService.processRights` does for unknown roles - a typo must not silently widen or narrow access |
 | A group no tool is in | Boot **warning** listing the unknown and the known names - group names are an open space (applications, MCP servers and TL-Script tools contribute their own, and one can appear after boot), but a grant of a misspelled group reaches nothing |
 | A policy that names a role and declares no `<background-allowlist>` | Boot error naming the three declarations that can be written instead; a policy with no `<tool-access>` entries boots without one |
@@ -124,19 +150,20 @@ The `<grants>` / `<denies>` and `<tools>` wrappers come from the typed-configura
 
 Design decisions worth knowing:
 
-- **The default baseline lives in Java** (`RoleToolAccess.DEFAULT_BASELINE`), not as a `<baseline>` element in `tl-ai-core.conf.config.xml`. A keyless configuration list composes *additively* across configuration files, so a shipped element would be unioned with an application's own rather than replaced by it. Resolving it in Java keeps "writing `<baseline>` replaces the default" exactly true; `<baseline>` is therefore a nullable *item* with three states rather than a list, the same shape `<background-allowlist>` has.
+- **What all users may use is configuration, not code**: the `<all-users>` of `tl-ai-core.conf.config.xml`. A module adds to it without knowing the other modules, and an application sees in one place what is delivered and takes back single entries. The price is that an application that wants to grant *less* has to say so, with `config:operation="remove"` or `config:override="true"`.
+- **`<background-allowlist>` is a nullable item**, because its absence is a statement of its own: nobody decided about unattended runs.
 - **The group constants live in `tl-ai-tool-api`** (`ToolGroups`), not next to the policy: a tool declares its group on `@ToolMethod`, so the legal values must be nameable from every module that can define a tool.
-- **A tool has three names** - the bare `Tool.name()` the model calls, the configured `{factory}.{tool}` name an administrator writes, and the provider-safe `factory__tool` form the registry keys it by. A `<grant tools="...">` entry matches any of them.
+- **A tool has three names** - the bare `Tool.name()` the model calls, the configured `{factory}.{tool}` name an administrator writes, and the provider-safe `factory__tool` form the registry keys it by. A `<tool>` entry matches any of them.
 - **The policy is static application configuration**, loaded at startup, like the engine's `<security-config>`. An administrator edits it in the running application as the configuration of the service; saving writes it into the application's `autoconf`, and the service applies it after a restart ([the administration of the policy](doc:ai/security/tool-access-editor)). `AiToolAccessService` refuses to have a policy saved that it could not start with (`ServiceConfigurationCheck`), whichever editor saves it.
 
-At boot the service logs what it read, e.g. `Agent tool access: roles=2 baseline=default[model.read, data.read] backgroundAllowlist=3`, and warns about roles that reach nobody ([how the two layers combine](doc:ai/security/data-authorization#how-the-two-layers-combine)).
+At boot the service logs what it read, e.g. `Agent tool access: roles=2 baseline=[model.read, data.read](+interaction+introspection) backgroundAllowlist=3`, and warns about roles that reach nobody ([how the two layers combine](doc:ai/security/data-authorization#how-the-two-layers-combine)).
 
 ## Defaults for a new tool
 
 1. The tool's author sets `group` on `@ToolMethod`. If they forget, the tool is ungrouped, denied to everyone, and listed first in the [tool catalog](doc:ai/security/tool-access-editor#tool-catalog) of the administration, as *NO GROUP*.
 2. No existing grant reaches a group it does not name, so a tool in a new group needs an administrator to add that group deliberately - a privileged one above all.
 3. If the group is an ordinary one, roles already granted that group get the tool. This is the trade-off that makes groups worth having: adding `getInvoiceById` to `data.read` grants it to everyone with `data.read`, and the compensating control is L2 - the tool still cannot return an object the user may not read.
-4. MCP tools arrive at runtime and cannot be annotated. They are ungrouped and denied until granted through `<tool-groups>` - tool by tool, or all tools of a server with `servers`, ideally into `egress`.
+4. MCP tools arrive at runtime and cannot be annotated. They are ungrouped and denied until granted through `<tool-groups>` - tool by tool, or all tools of a server with `<servers>`, ideally into `egress`.
 
 Approval stays a property of the tool's `ToolMode` for every role: a tool that changes shared data asks the user to confirm regardless of the roles they hold, and no role is pre-approved.
 

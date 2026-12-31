@@ -67,14 +67,17 @@ export interface ResizeGestureOptions {
   /** The edges and corners that have a handle. */
   edges: readonly ResizeEdge[];
 
-  /** The smallest size the surface can be dragged to. */
-  minSize: ResizeSize;
+  /**
+   * The smallest size the surface can be dragged to; a function where it depends on the edge that is
+   * dragged, asked at every move.
+   */
+  minSize: ResizeSize | ((edge: ResizeEdge) => ResizeSize);
 
   /**
    * The largest size the surface can be dragged to, asked for at every move: it may depend on the
-   * size of the browser window and on the stylesheet.
+   * size of the browser window, on the stylesheet and on the edge that is dragged.
    */
-  maxSize: () => ResizeSize;
+  maxSize: (edge: ResizeEdge) => ResizeSize;
 
   /** What stays in place, as it is when a drag starts. Default: `opposite`. */
   anchor?: ResizeAnchor;
@@ -220,10 +223,11 @@ export function useResizeGesture(options: ResizeGestureOptions): ResizeGesture {
       onMove: (ev) => {
         const opts = optionsRef.current;
         const dragged = draggedSize(start, ev.clientX - start.x, ev.clientY - start.y);
-        const max = opts.maxSize();
+        const min = typeof opts.minSize === 'function' ? opts.minSize(edge) : opts.minSize;
+        const max = opts.maxSize(edge);
         const next = {
-          width: clamp(dragged.width, opts.minSize.width, max.width),
-          height: clamp(dragged.height, opts.minSize.height, max.height),
+          width: clamp(dragged.width, min.width, max.width),
+          height: clamp(dragged.height, min.height, max.height),
         };
         setSize(next);
         opts.onMove?.(next, cornerOffset(start, next));

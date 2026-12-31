@@ -16,17 +16,17 @@ import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.equal.ConfigEquality;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.ai.core.security.AiToolAccessService;
+import com.top_logic.ai.core.security.PolicyItems;
 import com.top_logic.ai.core.security.RoleAccessPolicy.Dimension;
 import com.top_logic.ai.core.security.ToolAccessPolicy.BackgroundAllowlist;
-import com.top_logic.ai.core.security.ToolAccessPolicy.Baseline;
-import com.top_logic.ai.core.security.ToolAccessPolicy.Grant;
 import com.top_logic.ai.core.security.ToolAccessPolicy.RoleAccess;
+import com.top_logic.ai.core.security.ToolAccessPolicy.ToolGroupRef;
+import com.top_logic.ai.core.security.ToolAccessPolicy.ToolPermissions;
 import com.top_logic.ai.core.security.ToolAccessRule;
 import com.top_logic.ai.classic.security.layout.MatrixDimension;
 import com.top_logic.ai.classic.security.layout.PolicyChecks;
 import com.top_logic.ai.classic.security.layout.PolicyDraft;
 import com.top_logic.ai.classic.security.layout.PolicyDraft.BackgroundChoice;
-import com.top_logic.ai.classic.security.layout.PolicyDraft.BaselineChoice;
 import com.top_logic.ai.classic.security.layout.PolicyDraft.CellState;
 import com.top_logic.ai.classic.security.layout.PolicyMatrix;
 import com.top_logic.ai.classic.security.layout.PolicyMatrix.RowState;
@@ -115,14 +115,14 @@ public class SecDemoPolicyEditorTest extends SecDemoPersonaTest {
 				.contains(refusalKey("REFUSE_BACKGROUND_ALLOWLIST_UNDECLARED")));
 	}
 
-	/** A hand-written entry that names neither a capability group nor a tool is refused. */
+	/** A hand-written entry without a name is refused. */
 	public void testAnEntryNamingNothingIsRefused() {
 		PolicyDraft draft = draft();
 		addEmptyEntry(draft, false);
 
-		assertTrue("An entry that names neither a group nor a tool grants nothing and says so nowhere.",
+		assertTrue("An entry without a name grants nothing and says so nowhere.",
 			keys(AiToolAccessService.refusals(draft.config()))
-				.contains(refusalKey("REFUSE_ENTRY_NAMES_NOTHING__WHERE_POSITION")));
+				.contains(refusalKey("REFUSE_ENTRY_WITHOUT_NAME__WHERE")));
 	}
 
 	/** Every problem is told at once, in the order in which they are fixed. */
@@ -133,7 +133,7 @@ public class SecDemoPolicyEditorTest extends SecDemoPersonaTest {
 		addEmptyEntry(draft, true);
 
 		assertEquals(
-			List.of(refusalKey("REFUSE_UNKNOWN_ROLE__ROLE"), refusalKey("REFUSE_ENTRY_NAMES_NOTHING__WHERE_POSITION"),
+			List.of(refusalKey("REFUSE_UNKNOWN_ROLE__ROLE"), refusalKey("REFUSE_ENTRY_WITHOUT_NAME__WHERE"),
 				refusalKey("REFUSE_BACKGROUND_ALLOWLIST_UNDECLARED")),
 			keys(AiToolAccessService.refusals(draft.config())));
 	}
@@ -149,59 +149,26 @@ public class SecDemoPolicyEditorTest extends SecDemoPersonaTest {
 		assertEquals(List.of(), keys(AiToolAccessService.refusals(draft.config())));
 	}
 
-	/**
-	 * The three baseline states, and what each of them stores.
-	 *
-	 * <p>
-	 * The element's absent, empty and filled states are three different answers, and the editor's job
-	 * is to make them three named choices. This is that mapping, in both directions.
-	 * </p>
-	 */
-	public void testTheThreeBaselineStates() {
+	/** What all users may use is edited like what a role grants: each cell writes one entry. */
+	public void testThePermissionsOfAllUsers() {
 		PolicyDraft draft = draft();
+		assertEquals("The fixture grants all users nothing.", Set.of(), draft.allUsersGroups());
 
-		draft.setBaselineChoice(BaselineChoice.DEFAULT);
-		assertNull("The shipped default applies exactly when no element is written.",
-			draft.config().getBaseline());
-		assertEquals(BaselineChoice.DEFAULT, draft.baselineChoice());
+		PolicyMatrix capabilities = new PolicyMatrix(draft, MatrixDimension.CAPABILITIES);
+		capabilities.setAllUsersCell(ToolGroups.MODEL_READ, true);
+		capabilities.setAllUsersCell(ToolGroups.DATA_READ, true);
+		assertEquals(List.of(ToolGroups.MODEL_READ, ToolGroups.DATA_READ), groupsOf(draft.config().getAllUsers()));
 
-		draft.setBaselineChoice(BaselineChoice.NOTHING);
-		Baseline empty = draft.config().getBaseline();
-		assertNotNull("An explicit 'nothing for everyone' is a written element.", empty);
-		assertEquals("...with no entry in it.", List.of(), empty.getGrants());
-		assertEquals(BaselineChoice.NOTHING, draft.baselineChoice());
+		capabilities.setAllUsersCell(ToolGroups.MODEL_READ, false);
+		assertEquals(Set.of(ToolGroups.DATA_READ), draft.allUsersGroups());
 
-		draft.setBaselineGroups(List.of(ToolGroups.MODEL_READ));
-		assertEquals(BaselineChoice.CUSTOM, draft.baselineChoice());
-		assertEquals(Set.of(ToolGroups.MODEL_READ), draft.baselineGroups());
-		assertEquals("One entry, naming the group and nothing else.", List.of(ToolGroups.MODEL_READ),
-			groupsOf(draft.config().getBaseline().getGrants()));
-
-		draft.setBaselineChoice(BaselineChoice.DEFAULT);
-		assertNull(draft.config().getBaseline());
+		capabilities.setAllUsersCell(ToolGroups.DATA_READ, false);
+		assertFalse("The empty row is the state the test started from.", draft.isModified());
 	}
 
-	/**
-	 * "Own list" is a state the editor can actually reach.
-	 *
-	 * <p>
-	 * It writes the same empty element as "nothing", so a choice derived from the stored element alone
-	 * read it back as "nothing" and the button did nothing at all. Both sections had the defect; the
-	 * background one hid it because the fixture starts in that state.
-	 * </p>
-	 */
+	/** An own list for unattended runs can be chosen from every other state, and starts empty. */
 	public void testOwnListCanBeChosen() {
 		PolicyDraft draft = draft();
-
-		draft.setBaselineChoice(BaselineChoice.NOTHING);
-		draft.setBaselineChoice(BaselineChoice.CUSTOM);
-		assertEquals("Choosing an own list has to leave the editor in that state.",
-			BaselineChoice.CUSTOM, draft.baselineChoice());
-		assertEquals("An own list with nothing chosen yet grants nothing.", Set.of(),
-			draft.baselineGroups());
-
-		draft.setBaselineGroups(List.of(ToolGroups.DATA_READ));
-		assertEquals(Set.of(ToolGroups.DATA_READ), draft.baselineGroups());
 
 		draft.setBackgroundChoice(BackgroundChoice.UNDECLARED);
 		draft.setBackgroundChoice(BackgroundChoice.CUSTOM);
@@ -239,16 +206,16 @@ public class SecDemoPolicyEditorTest extends SecDemoPersonaTest {
 	 * Single tools can be named where only whole capabilities used to be offered.
 	 *
 	 * <p>
-	 * The stored format uses the same entry type for the basic permissions and for the limit of
+	 * The stored format uses the same entry type for all users and for the limit of
 	 * unattended runs as for a role, so both accept a tool by name, and the enforcement honours it.
 	 * </p>
 	 */
-	public void testSingleToolsInTheBaselineAndTheBackgroundLimit() {
+	public void testSingleToolsOfAllUsersAndOfTheBackgroundLimit() {
 		PolicyDraft draft = draft();
 
-		draft.setBaselineTools(List.of(MODEL_READ_TOOL));
-		assertEquals(Set.of(MODEL_READ_TOOL), draft.baselineTools());
-		assertTrue("A named tool must not turn into a capability.", draft.baselineGroups().isEmpty());
+		draft.setAllUsersTools(List.of(MODEL_READ_TOOL));
+		assertEquals(Set.of(MODEL_READ_TOOL), draft.allUsersTools());
+		assertTrue("A named tool must not turn into a capability.", draft.allUsersGroups().isEmpty());
 
 		draft.setBackgroundTools(List.of(MODEL_READ_TOOL));
 		assertEquals(Set.of(MODEL_READ_TOOL), draft.backgroundTools());
@@ -336,9 +303,8 @@ public class SecDemoPolicyEditorTest extends SecDemoPersonaTest {
 				draft.setCapabilityState(roleName, group, draft.capabilityState(roleName, group));
 			}
 		}
-		draft.setBaselineChoice(draft.baselineChoice());
-		draft.setBaselineGroups(new ArrayList<>(draft.baselineGroups()));
-		draft.setBaselineTools(new ArrayList<>(draft.baselineTools()));
+		draft.setAllUsersGroups(new ArrayList<>(draft.allUsersGroups()));
+		draft.setAllUsersTools(new ArrayList<>(draft.allUsersTools()));
 		draft.setBackgroundChoice(draft.backgroundChoice());
 		draft.setBackgroundGroups(new ArrayList<>(draft.backgroundGroups()));
 		draft.setBackgroundTools(new ArrayList<>(draft.backgroundTools()));
@@ -403,7 +369,7 @@ public class SecDemoPolicyEditorTest extends SecDemoPersonaTest {
 		draft.setCapabilityState(PARTNER, ToolGroups.EGRESS, CellState.DENIED);
 		draft.setCapabilityState(PARTNER, ToolGroups.EGRESS, CellState.GRANTED);
 		assertEquals("Walking the cycle must leave one entry, not one per step.", 1,
-			role.getGrants().stream().filter(e -> ToolGroups.EGRESS.equals(e.getGroup())).count());
+			role.getGrants().getGroups().stream().filter(e -> ToolGroups.EGRESS.equals(e.getName())).count());
 	}
 
 	/**
@@ -412,12 +378,8 @@ public class SecDemoPolicyEditorTest extends SecDemoPersonaTest {
 	public void testAPolicyThatGrantsAndForbidsTheSameThing() {
 		PolicyDraft draft = draft();
 		RoleAccess role = draft.role(PARTNER);
-		Grant permission = TypedConfiguration.newConfigItem(Grant.class);
-		permission.setGroup(ToolGroups.EGRESS);
-		role.getGrants().add(permission);
-		Grant prohibition = TypedConfiguration.newConfigItem(Grant.class);
-		prohibition.setGroup(ToolGroups.EGRESS);
-		role.getDenies().add(prohibition);
+		PolicyItems.add(role.getGrants(), PolicyItems.groups(ToolGroups.EGRESS));
+		PolicyItems.add(role.getDenies(), PolicyItems.groups(ToolGroups.EGRESS));
 
 		assertEquals("A prohibition is what such a policy enforces, so it is what the row shows.",
 			CellState.DENIED, draft.capabilityState(PARTNER, ToolGroups.EGRESS));
@@ -431,7 +393,7 @@ public class SecDemoPolicyEditorTest extends SecDemoPersonaTest {
 		assertFalse("A deliberate click resolves it.",
 			groupsOf(role.getDenies()).contains(ToolGroups.EGRESS));
 		assertEquals("And leaves exactly one permission.", 1,
-			role.getGrants().stream().filter(e -> ToolGroups.EGRESS.equals(e.getGroup())).count());
+			role.getGrants().getGroups().stream().filter(e -> ToolGroups.EGRESS.equals(e.getName())).count());
 	}
 
 	/**
@@ -482,8 +444,8 @@ public class SecDemoPolicyEditorTest extends SecDemoPersonaTest {
 		draft.setCapabilityState(other, ToolGroups.EGRESS, CellState.ABSENT);
 		assertNull("Only the others do.", draft.grantedElsewhere(PARTNER, ToolGroups.EGRESS));
 
-		draft.setBaselineGroups(List.of(ToolGroups.EGRESS));
-		assertEquals("The basic permissions answer it too, and are told apart from a role.",
+		draft.setAllUsersGroups(List.of(ToolGroups.EGRESS));
+		assertEquals("What all users may use answers it too, and are told apart from a role.",
 			ToolAccessRule.Kind.BASELINE,
 			draft.grantedElsewhere(PARTNER, ToolGroups.EGRESS).kind());
 	}
@@ -559,13 +521,13 @@ public class SecDemoPolicyEditorTest extends SecDemoPersonaTest {
 	}
 
 	/**
-	 * Adds an entry naming nothing to the partner role - no longer something the editor writes, but
+	 * Adds an entry without a name to the partner role - no longer something the editor writes, but
 	 * something a hand-written policy can contain.
 	 */
 	private static void addEmptyEntry(PolicyDraft draft, boolean denies) {
-		Grant entry = TypedConfiguration.newConfigItem(Grant.class);
 		RoleAccess role = draft.role(PARTNER);
-		(denies ? role.getDenies() : role.getGrants()).add(entry);
+		(denies ? role.getDenies() : role.getGrants()).getGroups()
+			.add(TypedConfiguration.newConfigItem(ToolGroupRef.class));
 	}
 
 	/** A draft of the policy the application ships. */
@@ -604,15 +566,9 @@ public class SecDemoPolicyEditorTest extends SecDemoPersonaTest {
 		return new java.util.TreeSet<>(groupsOf(role.getDenies()));
 	}
 
-	/** The capability groups the given entries name, in the order they are stored. */
-	private static List<String> groupsOf(List<Grant> entries) {
-		List<String> result = new ArrayList<>();
-		for (Grant entry : entries) {
-			if (entry.getGroup() != null && !entry.getGroup().isBlank()) {
-				result.add(entry.getGroup());
-			}
-		}
-		return result;
+	/** The capability groups the given permissions name, in the order they are stored. */
+	private static List<String> groupsOf(ToolPermissions permissions) {
+		return permissions.getGroups().stream().map(ToolGroupRef::getName).toList();
 	}
 
 	/**

@@ -13,20 +13,18 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
-import java.util.function.Function;
 
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.ai.core.agent.NameRef;
+import com.top_logic.ai.core.agent.TopLogicAgentDefinitions;
 import com.top_logic.ai.core.security.ToolAccessPolicy.AgentAccess;
 import com.top_logic.ai.core.security.ToolAccessPolicy.AgentDefault;
-import com.top_logic.ai.core.security.ToolAccessPolicy.AgentGrant;
 import com.top_logic.ai.core.security.ToolAccessPolicy.AgentRoleAccess;
 import com.top_logic.ai.core.security.ToolAccessPolicy.McpAccess;
 import com.top_logic.ai.core.security.ToolAccessPolicy.McpDefault;
-import com.top_logic.ai.core.security.ToolAccessPolicy.McpGrant;
 import com.top_logic.ai.core.security.ToolAccessPolicy.McpRoleAccess;
 import com.top_logic.ai.core.security.ToolAccessPolicy.ModelAccess;
 import com.top_logic.ai.core.security.ToolAccessPolicy.ModelDefault;
-import com.top_logic.ai.core.security.ToolAccessPolicy.ModelGrant;
 import com.top_logic.ai.core.security.ToolAccessPolicy.ModelRoleAccess;
 
 /*
@@ -262,8 +260,8 @@ public final class RoleAccessPolicy {
 		Map<String, Entry> byRole = new TreeMap<>();
 		for (AgentRoleAccess role : section.getRoles().values()) {
 			byRole.put(role.getName(), new Entry(
-				names(role.getGrants(), AgentGrant::getAgents),
-				names(role.getDenies(), AgentGrant::getAgents)));
+				names(role.getGrants()),
+				names(role.getDenies())));
 		}
 		return new RoleAccessPolicy(Dimension.AGENT, fallbackOf(section.getDefault()), byRole);
 	}
@@ -274,8 +272,8 @@ public final class RoleAccessPolicy {
 		Map<String, Entry> byRole = new TreeMap<>();
 		for (ModelRoleAccess role : section.getRoles().values()) {
 			byRole.put(role.getName(), new Entry(
-				names(role.getGrants(), ModelGrant::getModels),
-				names(role.getDenies(), ModelGrant::getModels)));
+				names(role.getGrants()),
+				names(role.getDenies())));
 		}
 		return new RoleAccessPolicy(Dimension.MODEL, fallbackOf(section.getDefault()), byRole);
 	}
@@ -286,8 +284,8 @@ public final class RoleAccessPolicy {
 		Map<String, Entry> byRole = new TreeMap<>();
 		for (McpRoleAccess role : section.getRoles().values()) {
 			byRole.put(role.getName(), new Entry(
-				names(role.getGrants(), McpGrant::getServers),
-				names(role.getDenies(), McpGrant::getServers)));
+				names(role.getGrants()),
+				names(role.getDenies())));
 		}
 		return new RoleAccessPolicy(Dimension.MCP_SERVER, fallbackOf(section.getDefault()), byRole);
 	}
@@ -318,13 +316,11 @@ public final class RoleAccessPolicy {
 		}
 	}
 
-	private static <G> Set<String> names(Collection<G> entries, Function<G, List<String>> namesOf) {
+	private static Set<String> names(Collection<? extends NameRef> entries) {
 		Set<String> result = new LinkedHashSet<>();
-		for (G entry : entries) {
-			for (String name : namesOf.apply(entry)) {
-				if (name != null && !name.isBlank()) {
-					result.add(name.trim());
-				}
+		for (String name : TopLogicAgentDefinitions.toNames(entries)) {
+			if (name != null && !name.isBlank()) {
+				result.add(name.trim());
 			}
 		}
 		return result;

@@ -31,7 +31,6 @@ import com.top_logic.base.services.InitialRolesManager;
 import com.top_logic.basic.ConfigurationError;
 import com.top_logic.basic.config.ApplicationConfig;
 import com.top_logic.basic.config.ConfigurationException;
-import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.misc.TypedConfigUtil;
 import com.top_logic.basic.module.BasicRuntimeModule;
 import com.top_logic.basic.module.ModuleUtil;
@@ -51,7 +50,8 @@ import com.top_logic.ai.core.agent.ToolContext;
 import com.top_logic.ai.core.agent.TopLogicSecurityContext;
 import com.top_logic.ai.core.agent.approval.ApprovalCallback;
 import com.top_logic.ai.core.security.AiToolAccessService;
-import com.top_logic.ai.core.security.ToolAccessPolicy;
+import com.top_logic.ai.core.security.PolicyItems;
+import com.top_logic.ai.core.security.ToolAccessPolicy.ToolGroupRef;
 import com.top_logic.ai.core.tools.ToolExecutions;
 import com.top_logic.tool.boundsec.BoundHelper;
 import com.top_logic.tool.boundsec.manager.AccessManager;
@@ -306,10 +306,9 @@ public abstract class SecDemoPersonaTest extends BasicTestCase {
 	 * run may execute a script with {@code changeData}.
 	 */
 	protected static void withDataWriteOnTheAllowlist(Runnable test) throws Exception {
-		ToolAccessPolicy.Grant dataWrite = TypedConfiguration.newConfigItem(ToolAccessPolicy.Grant.class);
-		dataWrite.setGroup(ToolGroups.DATA_WRITE);
+		ToolGroupRef dataWrite = PolicyItems.refs(ToolGroupRef.class, List.of(ToolGroups.DATA_WRITE)).get(0);
 		// The saved policy, not the running one: a restart reads the saved one.
-		List<ToolAccessPolicy.Grant> allowlist = AiToolAccessService.savedPolicy().getBackgroundAllowlist().getGrants();
+		Collection<ToolGroupRef> allowlist = AiToolAccessService.savedPolicy().getBackgroundAllowlist().getGroups();
 		allowlist.add(dataWrite);
 		ModuleUtil.INSTANCE.restart(AiToolAccessService.Module.INSTANCE, null);
 		try {

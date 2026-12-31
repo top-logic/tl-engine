@@ -5,6 +5,7 @@
  */
 package com.top_logic.ai.core.security;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
@@ -18,6 +19,7 @@ import junit.framework.TestSuite;
 import test.com.top_logic.PersonManagerSetup;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
+import com.top_logic.ai.core.agent.TopLogicAgentDefinitions;
 import com.top_logic.ai.core.security.ToolAccessPolicy.GroupMembership;
 import com.top_logic.ai.tool.api.ToolGroups;
 import com.top_logic.basic.config.ConfigurationException;
@@ -72,7 +74,8 @@ public class TestToolGroupConfiguration extends TestCase {
 		ToolAccessPolicy policy = readOnTop(shipped,
 			"<policy>"
 				+ "<tool-groups>"
-				+ "<group name='data.read' tools='mcp__docs__search'>"
+				+ "<group name='data.read'>"
+				+ "<tools><tool name='mcp__docs__search'/></tools>"
 				+ "<label><en>Read the records</en><de>Datensätze lesen</de></label>"
 				+ "</group>"
 				+ "<group name='my.records' preselected='true'>"
@@ -90,7 +93,11 @@ public class TestToolGroupConfiguration extends TestCase {
 			english.getString(ToolGroupResources.descriptionKey(shipped, ToolGroups.DATA_READ)),
 			english.getString(ToolGroupResources.descriptionKey(policy, ToolGroups.DATA_READ)));
 		assertTrue(policy.getToolGroups().get(ToolGroups.DATA_READ).isPreselected());
-		assertEquals(List.of("mcp__docs__search"), policy.getToolGroups().get(ToolGroups.DATA_READ).getTools());
+		List<String> tools =
+			new ArrayList<>(TopLogicAgentDefinitions.toNames(shipped.getToolGroups().get(ToolGroups.DATA_READ).getTools()));
+		tools.add("mcp__docs__search");
+		assertEquals("The tools add up.", tools,
+			TopLogicAgentDefinitions.toNames(policy.getToolGroups().get(ToolGroups.DATA_READ).getTools()));
 
 		assertEquals("Records", english.getString(ToolGroupResources.labelKey(policy, "my.records")));
 		assertEquals("Read the records of the application.",

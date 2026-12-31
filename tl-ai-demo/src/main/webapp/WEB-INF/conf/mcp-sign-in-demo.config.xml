@@ -47,15 +47,16 @@
 
 		<!--
 			The tools of the server, also those it lists only after a person signed in, belong to the
-			group "Read data", which the baseline of tl-ai-demo.conf.config.xml grants every account.
-			mcp-sign-in-oauth-demo.config.xml names its server here as well.
+			group "Read data", which the engine grants all users.
 		-->
 		<config service-class="com.top_logic.ai.core.security.AiToolAccessService">
 			<instance>
 				<tool-groups>
-					<group name="data.read"
-						servers="events-token"
-					/>
+					<group name="data.read">
+						<servers>
+							<server name="events-token"/>
+						</servers>
+					</group>
 				</tool-groups>
 			</instance>
 		</config>

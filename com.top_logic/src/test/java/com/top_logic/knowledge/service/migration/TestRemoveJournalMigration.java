@@ -233,7 +233,10 @@ public class TestRemoveJournalMigration extends AbstractDBKnowledgeBaseTest {
 
 		PooledConnection connection = _pool.borrowReadConnection();
 		try {
-			assertEquals(_version, MigrationUtil.readStoredVersions(connection, List.of(MODULE)).get(MODULE));
+			// All migrations of the module are executed.
+			Version latest = MigrationUtil.maximalVersions(new BufferingProtocol()).stream()
+				.filter(version -> MODULE.equals(version.getModule())).findFirst().get();
+			assertEquals(latest, MigrationUtil.readStoredVersions(connection, List.of(MODULE)).get(MODULE));
 		} finally {
 			_pool.releaseReadConnection(connection);
 		}

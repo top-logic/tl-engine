@@ -7,6 +7,7 @@ package test.com.top_logic.layout.configedit;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 
@@ -17,7 +18,12 @@ import test.com.top_logic.ModuleLicenceTestSetup;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
 import com.top_logic.basic.config.ConfigurationItem;
+import com.top_logic.basic.config.ConfigurationOverlay;
+import com.top_logic.basic.config.ConfigurationOverlay.EntriesChange;
+import com.top_logic.basic.config.ConfigurationOverlay.EntryChange;
+import com.top_logic.basic.config.ConfigurationOverlay.PropertyChange;
 import com.top_logic.basic.config.PolymorphicConfiguration;
+import com.top_logic.basic.config.Position;
 import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.annotation.Key;
@@ -65,6 +71,9 @@ public class TestConfigCollectionValue extends TestCase {
 		/** Property name for {@link #getIndex()}. */
 		String INDEX = "index";
 
+		/** Property name for {@link #getUnordered()}. */
+		String UNORDERED = "unordered";
+
 		@Name(KEYED_LIST)
 		@Key(Item.NAME)
 		List<Item> getKeyedList();
@@ -78,6 +87,10 @@ public class TestConfigCollectionValue extends TestCase {
 		@Name(INDEX)
 		@Key(Item.NAME)
 		Map<String, Item> getIndex();
+
+		@Name(UNORDERED)
+		@Key(Item.NAME)
+		Collection<Item> getUnordered();
 	}
 
 	/** Common instance type of the polymorphic elements. */
@@ -280,17 +293,31 @@ public class TestConfigCollectionValue extends TestCase {
 			-1, value.indexOf(item("c")));
 	}
 
-	/**
-	 * A map is reorderable although it is not {@link PropertyDescriptor#isOrdered() ordered} - that
-	 * flag only says a map has no positional index of its own, not that its iteration order is
-	 * arbitrary.
-	 */
-	public void testAMapIsReorderableThoughNotOrdered() {
-		assertFalse("Precondition: a MAP property is not flagged as ordered.",
-			_config.descriptor().getProperty(ShapesConfig.INDEX).isOrdered());
-		assertTrue("A map's entries can still be rearranged.", value(ShapesConfig.INDEX).isReorderable());
-		assertTrue(value(ShapesConfig.PLAIN_LIST).isReorderable());
-		assertTrue(value(ShapesConfig.ARRAY).isReorderable());
+	/** Only the entries of an ordered property can be rearranged: those of a list and of an array. */
+	public void testOnlyAnOrderedCollectionIsReorderable() {
+		for (String property : new String[] { ShapesConfig.KEYED_LIST, ShapesConfig.PLAIN_LIST, ShapesConfig.ARRAY }) {
+			assertTrue(property, value(property).isReorderable());
+		}
+		for (String property : new String[] { ShapesConfig.INDEX, ShapesConfig.UNORDERED }) {
+			assertFalse("The order of these entries is not stored: " + property, value(property).isReorderable());
+		}
+	}
+
+	/** An entry moved in a list is stored with its new position. */
+	public void testMoveInAListIsStored() {
+		ConfigCollectionValue value = value(ShapesConfig.KEYED_LIST);
+		value.add(item("a"));
+		value.add(item("b"));
+		value.add(item("c"));
+		ShapesConfig base = TypedConfiguration.copy(_config);
+
+		value.move(2, -1);
+
+		List<PropertyChange> changes = ConfigurationOverlay.create(base, _config).getChanges();
+		assertEquals(1, changes.size());
+		List<EntryChange> entries = ((EntriesChange) changes.get(0)).getEntries();
+		assertEquals(1, entries.size());
+		assertEquals(Position.AFTER, entries.get(0).getPosition());
 	}
 
 	/** Only a collection indexed by a property of its entries is keyed. */

@@ -89,9 +89,11 @@
 		<config service-class="com.top_logic.ai.core.security.AiToolAccessService">
 			<instance>
 				<background-allowlist>
-					<grant group="model.read"/>
-					<grant group="data.read"/>
-					<grant group="egress"/>
+					<groups>
+						<group name="model.read"/>
+						<group name="data.read"/>
+						<group name="egress"/>
+					</groups>
 				</background-allowlist>
 			</instance>
 		</config>

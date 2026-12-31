@@ -55,7 +55,7 @@ public class ToolCatalogAccessor extends ReadOnlyAccessor<ToolCatalogEntry> {
 			case GROUP_SOURCE:
 				return ToolAccessLabels.groupSource(row.groupSource());
 			case REACHABLE_FOR:
-				// "Everyone" is not the same as a list of every configured role: the baseline reaches
+				// "Everyone" is not the same as a list of every configured role: what all users are granted reaches
 				// accounts that hold no role at all. "Nobody" is the state that needs an administrator.
 				return ToolAccessLabels.reachability(row.reachability(), row.reachingRoles());
 			default:

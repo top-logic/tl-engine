@@ -47,15 +47,20 @@ import com.top_logic.model.security.SecurityConfigurationService;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.ai.core.agent.AgentDefinition;
 import com.top_logic.ai.core.agent.AgentDefinitionQuery;
+import com.top_logic.ai.core.agent.NameRef;
 import com.top_logic.ai.core.agent.TopLogicAgentDefinitions;
 import com.top_logic.ai.core.mcp.McpServerRegistry;
 import com.top_logic.ai.core.provider.LLMProviderService;
 import com.top_logic.ai.core.security.RoleAccessPolicy.Dimension;
 import com.top_logic.ai.core.security.ToolAccessPolicy.AgentRoleAccess;
-import com.top_logic.ai.core.security.ToolAccessPolicy.Grant;
+import com.top_logic.ai.core.security.ToolAccessPolicy.GroupMembership;
 import com.top_logic.ai.core.security.ToolAccessPolicy.McpRoleAccess;
 import com.top_logic.ai.core.security.ToolAccessPolicy.ModelRoleAccess;
+import com.top_logic.ai.core.security.ToolAccessPolicy.PolicyAgentRef;
+import com.top_logic.ai.core.security.ToolAccessPolicy.PolicyToolRef;
 import com.top_logic.ai.core.security.ToolAccessPolicy.RoleAccess;
+import com.top_logic.ai.core.security.ToolAccessPolicy.ToolGroupRef;
+import com.top_logic.ai.core.security.ToolAccessPolicy.ToolPermissions;
 import com.top_logic.tool.boundsec.BoundHelper;
 import com.top_logic.tool.boundsec.BoundObject;
 import com.top_logic.tool.boundsec.BoundRole;
@@ -76,9 +81,8 @@ import com.top_logic.util.autoconf.ServiceConfigurationCheck;
  * ai/security/administration for the precise semantics.
  *
  * Enforcement is unconditional: there is no mode, no opt-in and no way to switch this layer off. An
- * application that authors no <tool-access> matrix has not opted out - its users hold
- * RoleToolAccess.DEFAULT_BASELINE, the read-only default of #293, and nothing else. Every decision
- * inside a policy fails closed too, including the <background-allowlist>, whose absence in a policy
+ * application that authors no <tool-access> matrix has not opted out - its users hold the read-only
+ * <all-users> of tl-ai-core.conf.config.xml and nothing else. Every decision inside a policy fails closed too, including the <background-allowlist>, whose absence in a policy
  * that names roles is a boot error rather than a permissive default.
  */
 
@@ -173,12 +177,15 @@ public class AiToolAccessService extends ConfiguredManagedClass<AiToolAccessServ
 			_context.error("Agent tool access policy: " + refusal);
 		}
 		warnAboutUnknownGroups(policy);
+		for (String warning : logTexts(ambiguousAssignments(policy))) {
+			Logger.warn("Agent tool access policy: " + warning, AiToolAccessService.class);
+		}
 		warnAboutRolesNobodyHoldsOnTheRoot(policy);
 		warnAboutDataRolesWithoutModelRights(policy);
 
 		Logger.info("Agent tool access:"
 			+ " roles=" + policy.getToolAccess().size()
-			+ " baseline=" + describeBaseline() + "(+" + describeImplicitBaseline() + ")"
+			+ " baseline=" + _access.baselineGroups() + "(+" + describeImplicitBaseline() + ")"
 			+ " backgroundAllowlist=" + describeBackgroundAllowlist(policy)
 			+ " agents=" + describeSection(policy.getAgentAccess().getDefault().getExternalName(),
 				_agentAccess)
@@ -245,7 +252,7 @@ public class AiToolAccessService extends ConfiguredManagedClass<AiToolAccessServ
 		for (String roleName : unknownRoles(policy, roleExists)) {
 			result.add(I18NConstants.REFUSE_UNKNOWN_ROLE__ROLE.fill(roleName));
 		}
-		result.addAll(underspecifiedEntries(policy));
+		result.addAll(malformedEntries(policy));
 		for (Dimension dimension : Dimension.values()) {
 			for (String name : unknownNames(policy, dimension, knownNames.apply(dimension))) {
 				result.add(unknownNameRefusal(dimension, name));
@@ -450,7 +457,7 @@ public class AiToolAccessService extends ConfiguredManagedClass<AiToolAccessServ
 	 * Keyed on the presence of a {@code <tool-access>} matrix rather than on enforcement, which is now
 	 * unconditional: the rule protects an administrator who authored grants from having forgotten the
 	 * one control that bounds runs nobody watches. An application that authored no grants has nothing
-	 * to forget, and the read-only default baseline does not change that - an absent
+	 * to forget, and the delivered {@code <all-users>} does not change that - an absent
 	 * {@code <background-allowlist>} admits nothing beyond {@link RoleToolAccess#IMPLICIT_BASELINE},
 	 * so an unattended run in an unconfigured application reaches neither
 	 * {@code model.read} nor {@code data.read}.
@@ -465,27 +472,11 @@ public class AiToolAccessService extends ConfiguredManagedClass<AiToolAccessServ
 	}
 
 	/**
-	 * What the baseline grants every user, for the boot log line.
-	 *
-	 * <p>
-	 * Says <em>default</em> rather than a count when the policy declares no {@code <baseline>}, because
-	 * "the shipped read-only default" and "an explicitly empty list" are different answers and used to
-	 * be spelled the same way.
-	 * </p>
-	 */
-	private String describeBaseline() {
-		if (_access.usesDefaultBaseline()) {
-			return "default" + RoleToolAccess.DEFAULT_BASELINE;
-		}
-		return String.valueOf(_access.baselineGroups().size());
-	}
-
-	/**
 	 * The implicitly granted capabilities, as the boot log names them.
 	 *
 	 * <p>
 	 * Joined with {@code "+"} rather than printed as a collection, so the log line reads
-	 * {@code baseline=0(+interaction+introspection)} - "the declared baseline, plus these".
+	 * {@code baseline=[](+interaction+introspection)} - "the declared baseline, plus these".
 	 * </p>
 	 */
 	private static String describeImplicitBaseline() {
@@ -498,7 +489,8 @@ public class AiToolAccessService extends ConfiguredManagedClass<AiToolAccessServ
 		if (allowlist == null) {
 			return "(undeclared)";
 		}
-		return allowlist.isAll() ? "all" : String.valueOf(allowlist.getGrants().size());
+		return allowlist.isAll() ? "all"
+			: String.valueOf(allowlist.getGroups().size() + allowlist.getTools().size());
 	}
 
 	/**
@@ -542,29 +534,53 @@ public class AiToolAccessService extends ConfiguredManagedClass<AiToolAccessServ
 	}
 
 	/**
-	 * The permission entries of the policy that name a group and tools at once, or neither.
+	 * The entries of the policy whose name cannot be the name of anything.
+	 *
+	 * <p>
+	 * An entry without a name, and one that holds a list of names. The latter reads like a permission or
+	 * a refusal of all of them and is one of none of them.
+	 * </p>
 	 *
 	 * @param policy
 	 *        The policy to inspect.
 	 * @return A message about each offending entry, in a stable order; empty if the policy is sound.
 	 */
-	private static List<ResKey> underspecifiedEntries(ToolAccessPolicy policy) {
+	private static List<ResKey> malformedEntries(ToolAccessPolicy policy) {
 		List<ResKey> problems = new ArrayList<>();
-		ToolAccessPolicy.Baseline baseline = policy.getBaseline();
-		if (baseline != null) {
-			collectUnderspecified(baseline.getGrants(), I18NConstants.WHERE_BASELINE, problems);
+		for (GroupMembership group : new TreeMap<>(policy.getToolGroups()).values()) {
+			ResKey where = I18NConstants.WHERE_TOOL_GROUP__GROUP.fill(group.getName());
+			collectMalformed(group.getTools(), where, problems);
+			collectMalformed(group.getServers(), where, problems);
 		}
-		ToolAccessPolicy.BackgroundAllowlist background = policy.getBackgroundAllowlist();
-		if (background != null) {
-			collectUnderspecified(background.getGrants(), I18NConstants.WHERE_BACKGROUND_ALLOWLIST, problems);
+		collectMalformed(policy.getAllUsers(), I18NConstants.WHERE_ALL_USERS, problems);
+		if (policy.getBackgroundAllowlist() != null) {
+			collectMalformed(policy.getBackgroundAllowlist(), I18NConstants.WHERE_BACKGROUND_ALLOWLIST, problems);
 		}
 		for (RoleAccess role : new TreeMap<>(policy.getToolAccess()).values()) {
-			collectUnderspecified(role.getGrants(),
-				I18NConstants.WHERE_ROLE_GRANTS__ROLE.fill(role.getName()), problems);
-			collectUnderspecified(role.getDenies(),
-				I18NConstants.WHERE_ROLE_DENIES__ROLE.fill(role.getName()), problems);
+			collectMalformed(role.getGrants(), I18NConstants.WHERE_ROLE_GRANTS__ROLE.fill(role.getName()), problems);
+			collectMalformed(role.getDenies(), I18NConstants.WHERE_ROLE_DENIES__ROLE.fill(role.getName()), problems);
+		}
+		for (AgentRoleAccess role : new TreeMap<>(policy.getAgentAccess().getRoles()).values()) {
+			ResKey where = I18NConstants.WHERE_AGENT_ACCESS__ROLE.fill(role.getName());
+			collectMalformed(role.getGrants(), where, problems);
+			collectMalformed(role.getDenies(), where, problems);
+		}
+		for (ModelRoleAccess role : new TreeMap<>(policy.getModelAccess().getRoles()).values()) {
+			ResKey where = I18NConstants.WHERE_MODEL_ACCESS__ROLE.fill(role.getName());
+			collectMalformed(role.getGrants(), where, problems);
+			collectMalformed(role.getDenies(), where, problems);
+		}
+		for (McpRoleAccess role : new TreeMap<>(policy.getMcpAccess().getRoles()).values()) {
+			ResKey where = I18NConstants.WHERE_MCP_ACCESS__ROLE.fill(role.getName());
+			collectMalformed(role.getGrants(), where, problems);
+			collectMalformed(role.getDenies(), where, problems);
 		}
 		return problems;
+	}
+
+	private static void collectMalformed(ToolPermissions permissions, ResKey where, List<ResKey> problems) {
+		collectMalformed(permissions.getGroups(), where, problems);
+		collectMalformed(permissions.getTools(), where, problems);
 	}
 
 	/**
@@ -573,18 +589,42 @@ public class AiToolAccessService extends ConfiguredManagedClass<AiToolAccessServ
 	 * @param where
 	 *        Names the list, so that the message can say which of several the entry is in.
 	 */
-	private static void collectUnderspecified(List<Grant> entries, ResKey where, List<ResKey> problems) {
-		for (int n = 0, size = entries.size(); n < size; n++) {
-			Grant entry = entries.get(n);
-			boolean hasGroup = entry.getGroup() != null && !entry.getGroup().isBlank();
-			boolean hasTools = !entry.getTools().isEmpty();
-			if (hasGroup == hasTools) {
-				Integer position = Integer.valueOf(n + 1);
-				problems.add(hasGroup
-					? I18NConstants.REFUSE_ENTRY_NAMES_BOTH__WHERE_POSITION.fill(where, position)
-					: I18NConstants.REFUSE_ENTRY_NAMES_NOTHING__WHERE_POSITION.fill(where, position));
+	private static void collectMalformed(Collection<? extends NameRef> entries, ResKey where, List<ResKey> problems) {
+		for (NameRef entry : entries) {
+			String name = entry.getName();
+			if (name == null || name.isBlank()) {
+				problems.add(I18NConstants.REFUSE_ENTRY_WITHOUT_NAME__WHERE.fill(where));
+			} else if (!name.equals(name.strip()) || (name.indexOf(',') >= 0 && !(entry instanceof PolicyAgentRef))) {
+				// The name of an agent is free text. A list of agents is refused as an unknown agent.
+				problems.add(I18NConstants.REFUSE_ENTRY_NOT_ONE_NAME__WHERE_NAME.fill(where, name));
 			}
 		}
+	}
+
+	/**
+	 * One message about each tool and each MCP server the given policy assigns to more than one group,
+	 * naming the groups and the one that applies.
+	 *
+	 * <p>
+	 * A warning rather than a refusal: the assignments may come from the files of two modules that do
+	 * not know each other, and the decision about the tool is well-defined.
+	 * </p>
+	 *
+	 * @see RoleToolAccess#ambiguousAssignments(java.util.Collection)
+	 */
+	public static List<ResKey> ambiguousAssignments(ToolAccessPolicy policy) {
+		ToolAuthorization.Identities identities = identities();
+		List<ToolIdentity> tools = PolicyTools.getTools().stream().map(identities::identify).toList();
+		List<ResKey> result = new ArrayList<>();
+		for (RoleToolAccess.AmbiguousAssignment assignment : evaluate(policy).ambiguousAssignments(tools)) {
+			String groups = String.join(", ", assignment.groups());
+			result.add(assignment.server()
+				? I18NConstants.WARN_SERVER_IN_SEVERAL_GROUPS__SERVER_GROUPS_EFFECTIVE.fill(assignment.name(),
+					groups, assignment.effectiveGroup())
+				: I18NConstants.WARN_TOOL_IN_SEVERAL_GROUPS__TOOL_GROUPS_EFFECTIVE.fill(assignment.name(),
+					groups, assignment.effectiveGroup()));
+		}
+		return result;
 	}
 
 	/**
@@ -626,13 +666,10 @@ public class AiToolAccessService extends ConfiguredManagedClass<AiToolAccessServ
 	 */
 	static Set<String> unknownGroups(ToolAccessPolicy policy, Set<String> known) {
 		Set<String> unknown = new TreeSet<>();
-		ToolAccessPolicy.Baseline baseline = policy.getBaseline();
-		if (baseline != null) {
-			collectGroups(baseline.getGrants(), known, unknown);
-		}
+		collectGroups(policy.getAllUsers(), known, unknown);
 		ToolAccessPolicy.BackgroundAllowlist background = policy.getBackgroundAllowlist();
 		if (background != null) {
-			collectGroups(background.getGrants(), known, unknown);
+			collectGroups(background, known, unknown);
 		}
 		for (RoleAccess role : policy.getToolAccess().values()) {
 			collectGroups(role.getGrants(), known, unknown);
@@ -641,9 +678,8 @@ public class AiToolAccessService extends ConfiguredManagedClass<AiToolAccessServ
 		return unknown;
 	}
 
-	private static void collectGroups(Collection<Grant> entries, Set<String> known, Set<String> unknown) {
-		for (Grant entry : entries) {
-			String group = entry.getGroup();
+	private static void collectGroups(ToolPermissions permissions, Set<String> known, Set<String> unknown) {
+		for (String group : TopLogicAgentDefinitions.toNames(permissions.getGroups())) {
 			if (group != null && !group.isBlank() && !known.contains(group)) {
 				unknown.add(group);
 			}
@@ -720,7 +756,7 @@ public class AiToolAccessService extends ConfiguredManagedClass<AiToolAccessServ
 			// A role present with no grants says "this role reaches nothing" on purpose; whether anybody
 			// holds it is then irrelevant, and warning about it would punish saying the emptiness out
 			// loud.
-			if (!role.getGrants().isEmpty()) {
+			if (!role.getGrants().getGroups().isEmpty() || !role.getGrants().getTools().isEmpty()) {
 				granting.add(role.getName());
 			}
 		}
@@ -926,15 +962,15 @@ public class AiToolAccessService extends ConfiguredManagedClass<AiToolAccessServ
 				continue;
 			}
 			Set<String> dataGroups = new TreeSet<>();
-			for (Grant entry : role.getGrants()) {
-				if (entry.getGroup() != null && DATA_GROUPS.contains(entry.getGroup())) {
-					dataGroups.add(entry.getGroup());
+			for (ToolGroupRef granted : role.getGrants().getGroups()) {
+				if (granted.getName() != null && DATA_GROUPS.contains(granted.getName())) {
+					dataGroups.add(granted.getName());
 				}
-				for (String toolName : entry.getTools()) {
-					String group = groupOfTool.apply(toolName);
-					if (group != null && DATA_GROUPS.contains(group)) {
-						dataGroups.add(group);
-					}
+			}
+			for (PolicyToolRef granted : role.getGrants().getTools()) {
+				String group = groupOfTool.apply(granted.getName());
+				if (group != null && DATA_GROUPS.contains(group)) {
+					dataGroups.add(group);
 				}
 			}
 			if (!dataGroups.isEmpty()) {
@@ -1260,9 +1296,8 @@ public class AiToolAccessService extends ConfiguredManagedClass<AiToolAccessServ
 	 * Whether the given tool is reachable without holding any role at all.
 	 *
 	 * <p>
-	 * True for the implicit baseline and for whatever the policy's {@code <baseline>} - or, if it
-	 * declares none, {@link RoleToolAccess#DEFAULT_BASELINE} - grants. The catalog needs it to tell
-	 * "everyone" from "the two roles that happen to be configured".
+	 * True for the implicit baseline and for whatever the policy's {@code <all-users>} grants. The
+	 * catalog needs it to tell "everyone" from "the two roles that happen to be configured".
 	 * </p>
 	 *
 	 * @param tool

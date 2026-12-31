@@ -17,6 +17,7 @@ import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.element.meta.form.EditContext;
 import com.top_logic.element.meta.kbbased.filtergen.ListGeneratorAdaptor;
 import com.top_logic.ai.core.security.ModelSecurity;
+import com.top_logic.util.TLCollator;
 import com.top_logic.util.TLContext;
 
 /**
@@ -90,7 +91,7 @@ public class AllAgentNamesGenerator extends ListGeneratorAdaptor {
 				}
 			}
 		}
-		options.sort(String.CASE_INSENSITIVE_ORDER);
+		options.sort(new TLCollator());
 		return options;
 	}
 }

@@ -188,10 +188,14 @@ public class AttributeColumn extends AbstractColumnDeclaration {
 	 * attribute. The attribute is resolved at the row, as {@link AttributeCellEditing} edits it, so
 	 * that a row of a type without the attribute shows an empty cell - not the display of an empty
 	 * value, an unchecked checkbox, say -, while a row holding it shows its value, also an empty one.
+	 * A deleted object, which the row of an edit session may stand for, holds no attribute.
 	 */
 	private static boolean holdsAttribute(Object row, String attribute) {
 		if (!(row instanceof TLObject object)) {
 			return true;
+		}
+		if (!object.tValid()) {
+			return false;
 		}
 		TLStructuredType type = object.tType();
 		return type == null || type.getPart(attribute) != null;

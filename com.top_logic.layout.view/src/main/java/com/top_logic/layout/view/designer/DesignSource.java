@@ -6,6 +6,7 @@
 package com.top_logic.layout.view.designer;
 
 import com.top_logic.basic.config.ConfigurationException;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.view.ViewElement;
 
 /**
@@ -26,6 +27,13 @@ public interface DesignSource {
 	 * its tree and in messages.
 	 */
 	String getLabel();
+
+	/**
+	 * The {@link #getLabel() label} for a display that outlives the language it was opened in.
+	 */
+	default ResKey getLabelKey() {
+		return ResKey.text(getLabel());
+	}
 
 	/**
 	 * The view configuration the design tree of this source is built from.

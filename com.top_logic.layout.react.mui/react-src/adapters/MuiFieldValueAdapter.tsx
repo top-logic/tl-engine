@@ -27,6 +27,12 @@ const ICON_CLASS = 'tl-icon-sm';
 /** The style of a value with an icon: icon and text side by side. */
 const WITH_ICON_SX = { display: 'inline-flex', alignItems: 'center', gap: 0.5 } as const;
 
+/**
+ * The weight of a value in a surrounding the design system emphasizes, e.g. the header row of a group in
+ * a table: the one of the surrounding, not the regular one of the variant `body2`.
+ */
+const EMPHASIS_SX = { '.tl-type-body-strong &': { fontWeight: 'inherit' } } as const;
+
 /** What stands between a value and its suffix: a non-breaking space keeps them on one line. */
 const SUFFIX_SEPARATOR = '\u00A0';
 
@@ -44,7 +50,8 @@ function RolePill({ colorRole, icon, text }: { colorRole: ColorRole; icon?: stri
 
 /**
  * Draws the part `FieldValue` ({@link FieldValuePartProps}) with Material UI: the text in a
- * `Typography` of the variant `body2`.
+ * `Typography` of the variant `body2`, in the weight of an emphasized surrounding
+ * (`tl-type-body-strong`).
  *
  * <p>Mapping from the props: a single-line value → a `span` that does not wrap and ends with an
  * ellipsis (`noWrap`); href → a `Link` of the same variant opening the address in a window of its
@@ -64,7 +71,7 @@ const MuiFieldValueAdapter: React.FC<FieldValuePartProps> = ({
   const shown = (part: string) => (markInvisible ? <VisibleText text={part} /> : part);
   if (multiline) {
     const value = (
-      <Typography id={id} component="div" variant="body2" sx={preformatted ? PREFORMATTED_SX : undefined}
+      <Typography id={id} component="div" variant="body2" sx={{ ...EMPHASIS_SX, ...(preformatted && PREFORMATTED_SX) }}
         className={action ? undefined : className} {...attributes}>
         {text.split('\n').map((line, index) => (
           <span key={index} style={LINE_STYLE}>{line === '' ? EMPTY_LINE : shown(line)}</span>
@@ -80,7 +87,8 @@ const MuiFieldValueAdapter: React.FC<FieldValuePartProps> = ({
     );
   }
   const inChip = colorRole !== undefined && colorRole !== 'neutral' && text !== '';
-  const sx = icon && !inChip ? WITH_ICON_SX : undefined;
+  // A chip keeps its weight in every surrounding, as a pill of the design system does.
+  const sx = inChip ? undefined : { ...EMPHASIS_SX, ...(icon && WITH_ICON_SX) };
   const content = inChip
     ? <RolePill colorRole={colorRole} icon={icon} text={text} />
     : (

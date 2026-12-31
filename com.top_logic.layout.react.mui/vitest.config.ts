@@ -31,9 +31,13 @@ export default defineConfig({
     },
     dedupe: ['react', 'react-dom'],
   },
+  // A test reads the stylesheets of the design system as text, which Vite serves from allowed directories only.
+  server: { fs: { allow: [path.resolve(__dirname, '..')] } },
   test: {
     environment: 'jsdom',
     include: ['react-src/**/*.test.{ts,tsx}'],
+    // Vitest empties every other stylesheet.
+    css: { include: [/tl-design-system\/src\/components\//] },
     setupFiles: ['react-src/test-setup.ts'],
     // A JUnit report next to the surefire reports of the module, so CI collects the JS test results
     // together with the Java ones.

@@ -17,6 +17,7 @@ import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.element.meta.form.EditContext;
 import com.top_logic.element.meta.kbbased.filtergen.ListGeneratorAdaptor;
+import com.top_logic.util.TLCollator;
 
 /**
  * {@link ListGeneratorAdaptor} providing all available tool names as options, in alphabetical order.
@@ -51,7 +52,7 @@ public class AllToolNamesGenerator extends ListGeneratorAdaptor {
 			return Collections.emptyList();
 		}
 		List<String> names = new ArrayList<>(ToolRegistryService.getInstance().getToolNames());
-		names.sort(String.CASE_INSENSITIVE_ORDER);
+		names.sort(new TLCollator());
 		return names;
 	}
 }

@@ -638,14 +638,14 @@ public class TestMergeDuplicateObjectsProcessor extends AbstractLinkTableMigrati
 	private void assertUnreadable(MigrationProcessor merge, String error) throws Exception {
 		List<String> before = snapshot();
 		try (Encryption encryption = new Encryption()) {
-			assertUnreadable(merge, error + "The encryption service is not started. No objects merged.", before);
+			assertUnreadable(merge, error + "The encryption service is not started. No objects merged", before);
 		}
 		try (Encryption encryption = new Encryption("")) {
-			assertUnreadable(merge, error + "Encryption key not initialized. No objects merged.", before);
+			assertUnreadable(merge, error + "Encryption key not initialized. No objects merged", before);
 		}
 		try (Encryption encryption = new Encryption(OTHER_ENCRYPTION_KEY)) {
 			assertUnreadable(merge, error
-				+ "The content cannot be decrypted with the key of the application. No objects merged.", before);
+				+ "The content cannot be decrypted with the key of the application. No objects merged", before);
 		}
 	}
 
@@ -655,6 +655,9 @@ public class TestMergeDuplicateObjectsProcessor extends AbstractLinkTableMigrati
 		assertEquals(before, snapshot());
 		assertEquals(log.getErrors().toString(), 1, log.getErrors().size());
 		assertContains(error, log.getErrors().get(0));
+		Throwable reason = log.getFirstProblem();
+		assertNotNull("Reason not reported as exception.", reason);
+		assertContains("The encrypted attribute values of object ", reason.getMessage());
 		assertFalse(log.getInfos().toString(), log.getInfos().stream().anyMatch(info -> info.contains("Merg")));
 	}
 
@@ -797,6 +800,11 @@ public class TestMergeDuplicateObjectsProcessor extends AbstractLinkTableMigrati
 	 * object with the identifier of a duplicate in another branch stay.
 	 */
 	public void testBranches() throws Exception {
+		if (!PersistencyLayer.getKnowledgeBase().getMORepository().multipleBranches()) {
+			// This test uses branches, but there is no multiple branch support.
+			return;
+		}
+
 		long item = type(ITEM);
 
 		// The same object in two branches.
@@ -1368,6 +1376,10 @@ public class TestMergeDuplicateObjectsProcessor extends AbstractLinkTableMigrati
 	}
 
 	public static Test suite() {
+		return KBSetup.withAndWithoutBranches(TestMergeDuplicateObjectsProcessor::kbTest);
+	}
+
+	private static Test kbTest() {
 		Test kbSetup = KBSetup.getSingleKBTest(THIS_CLASS);
 		String configFileName = THIS_CLASS.getSimpleName() + FileUtilities.XML_FILE_ENDING;
 		String createFilePath = CustomPropertiesDecorator.createFileName(THIS_CLASS, configFileName);

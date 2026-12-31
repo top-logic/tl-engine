@@ -126,9 +126,14 @@ public class OptionsByExpression implements Generator, ConfiguredInstance<Option
 		 * 
 		 * <p>
 		 * Explicitly switched on, the alphabetical order also applies to the chosen values of an
-		 * attribute holding several values without an order. Otherwise, the order of the options
-		 * says nothing about the values: classifiers are displayed in the order of their
-		 * enumeration, objects sorted by their labels.
+		 * attribute holding several values without an order. Otherwise, the values are displayed in
+		 * an order of their own: classifiers in the order of their enumeration, objects sorted by
+		 * their labels.
+		 * </p>
+		 * 
+		 * <p>
+		 * If nothing is set here, a form of the view layer also offers classifiers in the order of
+		 * their enumeration, so that options and values stand in the same order.
 		 * </p>
 		 */
 		@Name(ALPHABETICAL_ORDER)

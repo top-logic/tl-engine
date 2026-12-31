@@ -232,6 +232,30 @@ public class Person extends AbstractBoundWrapper implements Author, GroupMember 
     }
     
 	/**
+	 * The locale to display texts, numbers and dates to this {@link Person} with.
+	 *
+	 * <p>
+	 * In contrast to {@link #getLocale()}, the result always has a language. The
+	 * {@link #getCountry() country} of this {@link Person} decides on the formats of numbers and
+	 * dates, whether the language is an own one or the given one.
+	 * </p>
+	 *
+	 * @param defaultLocale
+	 *        The locale providing the language of a {@link Person} without an own
+	 *        {@link #getLanguage() language}. It is the result, if there is no own country either.
+	 */
+	public Locale getLocale(Locale defaultLocale) {
+		if (getLanguage() != null) {
+			return getLocale();
+		}
+		Country country = getCountry();
+		if (country == null) {
+			return defaultLocale;
+		}
+		return new Locale(defaultLocale.getLanguage(), country.getCode());
+	}
+
+	/**
 	 * Computes the String representation of the {@link #getLocale()} based on the
 	 * {@link #getLanguage() language} and {@link #getCountry() country} of this {@link Person}.
 	 * 

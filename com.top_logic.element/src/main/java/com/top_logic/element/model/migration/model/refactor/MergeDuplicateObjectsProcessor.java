@@ -564,7 +564,7 @@ public class MergeDuplicateObjectsProcessor
 					} catch (UnreadableValuesException ex) {
 						_log.error("Object " + duplicate.id() + " of type '" + groups.typeName() + "' in table '"
 							+ _table.getName() + "' cannot be merged into object " + survivor.id() + ": "
-							+ ex.getMessage() + " No objects merged.");
+							+ ex.getMessage() + " No objects merged.", ex);
 						return false;
 					}
 				}
@@ -688,7 +688,8 @@ public class MergeDuplicateObjectsProcessor
 					values = keyValues(keyAttribute, table, living);
 				} catch (UnreadableValuesException ex) {
 					_log.error("Key attribute '" + keyAttribute + "' of type '" + typeName + "' in table '"
-						+ _table.getName() + "' may be stored encrypted: " + ex.getMessage() + " No objects merged.");
+						+ _table.getName() + "' may be stored encrypted: " + ex.getMessage() + " No objects merged.",
+						ex);
 					return null;
 				}
 				if (values == null) {

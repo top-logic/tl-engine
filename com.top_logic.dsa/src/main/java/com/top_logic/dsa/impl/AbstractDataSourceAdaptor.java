@@ -8,9 +8,7 @@ package com.top_logic.dsa.impl;
 
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.util.ArrayList;
-import java.util.Collection;
-import java.util.Iterator;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 import com.top_logic.basic.Logger;
 import com.top_logic.dob.DataObject;
@@ -34,8 +32,14 @@ public abstract class AbstractDataSourceAdaptor implements DataSourceAdaptor {
     /** The protocol of this adaptor. */
     private String protocol;
 
-    /** The list of known listeners to this instance. */
-    private Collection listeners;
+	/**
+	 * The list of known listeners to this instance.
+	 * 
+	 * <p>
+	 * May be changed by any thread, while another one iterates over it to inform the listeners.
+	 * </p>
+	 */
+	private final CopyOnWriteArrayList<DataChangeListener> _listeners = new CopyOnWriteArrayList<>();
 
     /** 
      * This method is called when the {@link DataSourceAdaptor} is not needed any more.
@@ -654,14 +658,7 @@ public abstract class AbstractDataSourceAdaptor implements DataSourceAdaptor {
      */
     @Override
 	public boolean addDataChangeListener (DataChangeListener aListener) {
-        if (listeners == null)
-            listeners = new ArrayList();
-
-        if (!listeners.contains (aListener)) {
-            listeners.add (aListener);
-            return true;
-        }
-        return false;
+		return _listeners.addIfAbsent(aListener);
     }
 
     /**
@@ -671,14 +668,7 @@ public abstract class AbstractDataSourceAdaptor implements DataSourceAdaptor {
      */
     @Override
 	public boolean removeDataChangeListener (DataChangeListener aListener) {
-        boolean result = false;
-        if (listeners != null) {
-            result = listeners.remove (aListener);
-            if (listeners.size() == 0) {
-                listeners = null;
-            }
-        }
-        return result;
+		return _listeners.remove(aListener);
     }
 
     /**
@@ -699,7 +689,7 @@ public abstract class AbstractDataSourceAdaptor implements DataSourceAdaptor {
     @Override
 	public boolean fireCheckAllow (DataChangeEvent anEvent) 
                                                 throws DataChangeException {
-        if (this.listeners == null) {
+        if (_listeners.isEmpty()) {
             return true;   // No Listeners -> no Fire
         }
             
@@ -711,17 +701,12 @@ public abstract class AbstractDataSourceAdaptor implements DataSourceAdaptor {
 
         boolean debug = Logger.isDebugEnabled (this);
 
-        DataChangeListener theListener = null;
-        Iterator           theIt       = this.listeners.iterator ();
-
         if (debug) {
             Logger.debug ("Start notification for event " + 
                           anEvent, this);
         }
 
-        while (theIt.hasNext ()) {
-            theListener = (DataChangeListener) theIt.next ();
-
+        for (DataChangeListener theListener : _listeners) {
             try {
                 theListener.checkChangeAllow (anEvent);
 
@@ -755,7 +740,7 @@ public abstract class AbstractDataSourceAdaptor implements DataSourceAdaptor {
     @Override
 	public void fireDataChanged (DataChangeEvent anEvent) {
 
-        if (listeners == null)
+        if (_listeners.isEmpty())
             return;   // No Listeners -> no Fire
     
         if (anEvent == null) {
@@ -766,18 +751,13 @@ public abstract class AbstractDataSourceAdaptor implements DataSourceAdaptor {
 
         boolean debug = Logger.isDebugEnabled (this);
 
-        DataChangeListener theListener = null;
-        Iterator           theIt       = listeners.iterator ();
-
         if (debug) {
             Logger.debug ("Start notification for event " + 
                           anEvent, this);
         }
 
-        while (theIt.hasNext ()) {
+        for (DataChangeListener theListener : _listeners) {
             try {
-                theListener = (DataChangeListener) theIt.next ();
-
                 theListener.dataChanged (anEvent);
 
                 if (debug) {

@@ -115,6 +115,18 @@ public class TestConstantFolding extends AbstractDBKnowledgeBaseTest {
 	}
 
 	/**
+	 * A constant result does not depend on the context it is evaluated in.
+	 */
+	public void testConstantInContext() {
+		assertFolded(None.class, eval(context(), hasType(B_NAME)));
+		assertFolded(AllOf.class, eval(context(), not(hasType(B_NAME))));
+		assertFolded(None.class, eval(reference(OWNER_NAME, OPTIONAL), hasType(B_NAME)));
+		assertFolded(AllOf.class, eval(reference(OWNER_NAME, OPTIONAL), not(hasType(B_NAME))));
+		assertFolded(AllOf.class,
+			or(eval(reference(OWNER_NAME, OPTIONAL), hasType(B_NAME)), hasType(OWNER_NAME)));
+	}
+
+	/**
 	 * A set that cannot contain the tested object due to its type is not searched.
 	 */
 	public void testDisjointTypes() {

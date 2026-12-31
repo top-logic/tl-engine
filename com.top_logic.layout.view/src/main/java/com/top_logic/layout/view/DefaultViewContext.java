@@ -438,6 +438,8 @@ public class DefaultViewContext implements ViewContext {
 
 	@Override
 	public void fireViewChanged(Set<String> changedPaths) {
+		// Two versions of a file written in short succession may have the same time stamp.
+		changedPaths.forEach(ViewLoader::discardCachedConfig);
 		for (ViewReloadListener listener : List.copyOf(_reloadListeners)) {
 			listener.viewChanged(changedPaths);
 		}

@@ -12,6 +12,7 @@ import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -44,9 +45,12 @@ import com.top_logic.basic.config.misc.TypedConfigUtil;
 import com.top_logic.basic.html.SafeHTML;
 import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.basic.thread.ThreadContextManager;
+import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.dsa.util.MimeTypes;
 import com.top_logic.knowledge.service.HistoryUtils;
+import com.top_logic.knowledge.service.KBUtils;
+import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonManager;
 import com.top_logic.layout.ContentHandlersRegistry;
 import com.top_logic.layout.UpdateWriter;
@@ -57,15 +61,20 @@ import com.top_logic.layout.internal.WindowId;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.resource.ClientResources;
 import com.top_logic.layout.react.theme.UIThemeService;
+import com.top_logic.layout.react.dirty.DirtyChannel;
+import com.top_logic.layout.react.dirty.StateHandler;
 import com.top_logic.layout.react.window.Interaction;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
+import com.top_logic.layout.react.window.RebuildHold;
 import com.top_logic.layout.react.window.WindowEntry;
 import com.top_logic.layout.structure.BrowserWindowControl;
 import com.top_logic.layout.table.model.TableConfigurationFactory;
+import com.top_logic.layout.view.RenderedView;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.ChannelRef;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.command.CommandCliqueService;
+import com.top_logic.layout.view.command.LanguageCommands;
 import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.layout.view.table.ColumnProviderService;
 import com.top_logic.mig.html.layout.ComponentName;
@@ -216,6 +225,147 @@ public class TestReactViewComponentValidation extends BasicTestCase {
 		assertRendered(root, render());
 		assertSame(root, root());
 		assertFalse(_agent.isInvalid());
+	}
+
+	/**
+	 * A tree holding unsaved changes is kept where the rebuild is one that asks about them - the
+	 * language has changed in another window -, and is replaced once they are settled.
+	 */
+	public void testRebuildKeepsUnsavedChanges() throws Exception {
+		_agent.makeVisible();
+		validate();
+		render();
+		ReactControl kept = root();
+		DirtyChannel dirtyChannel = RenderedView.lookup(TLContextManager.getSubSession()).dirtyChannel();
+		StateHandler form = new UnsavedForm();
+		dirtyChannel.updateState(form, true);
+
+		window().requestRebuildKeepingUnsaved();
+		validate();
+		assertSame("The unsaved changes are kept.", kept, root());
+		assertFalse(kept.isDisposed());
+
+		dirtyChannel.updateState(form, false);
+		validate();
+		assertNotSame("The tree is built anew once nothing is lost.", kept, root());
+		assertTrue(kept.isDisposed());
+
+		ReactControl replaced = root();
+		RenderedView.lookup(TLContextManager.getSubSession()).dirtyChannel().updateState(form, true);
+		window().requestRebuild();
+		validate();
+		assertNotSame("A tree whose source is gone is replaced whatever it holds.", replaced, root());
+	}
+
+	/**
+	 * The tree is built anew although the one it replaces fails to be disposed.
+	 */
+	public void testRebuildDespiteFailingDisposal() throws Exception {
+		_agent.makeVisible();
+		validate();
+		render();
+		ReactControl replaced = root();
+		replaced.addCleanupAction(() -> {
+			throw new IllegalStateException("Failure provoked by the test.");
+		});
+
+		window().requestRebuildKeepingUnsaved();
+		validate();
+
+		assertNotSame(replaced, root());
+		assertTrue(replaced.isDisposed());
+		assertFalse(root().isDisposed());
+	}
+
+	/**
+	 * A tree showing a running job is kept until the job no longer needs it, and is replaced at once
+	 * where what it was built from is gone.
+	 */
+	public void testRebuildWaitsForJob() throws Exception {
+		_agent.makeVisible();
+		validate();
+		render();
+		ReactControl kept = root();
+		RebuildHold job = ReactWindowRegistry.forSession(_session).holdRebuild(window().getWindowId());
+
+		window().requestRebuildKeepingUnsaved();
+		validate();
+		assertSame("The job is still shown.", kept, root());
+
+		job.release();
+		validate();
+		assertNotSame(kept, root());
+
+		ReactControl replaced = root();
+		ReactWindowRegistry.forSession(_session).holdRebuild(window().getWindowId());
+		window().requestRebuild();
+		validate();
+		assertNotSame(replaced, root());
+	}
+
+	/** A language command in the view switches the classic window and builds the tree anew. */
+	public void testLanguageCommandInTheView() throws Exception {
+		_agent.makeVisible();
+		validate();
+		render();
+		ReactControl replaced = root();
+		TLSubSessionContext subSession = TLContextManager.getSubSession();
+		// As the application registers the sub-session of a classic window.
+		subSession.getSessionContext().setIfAbsent(window().getWindowId(), subSession);
+		Locale former = subSession.getCurrentLocale();
+		Locale target = ResourcesModule.getInstance().getSupportedLocales().stream()
+			.filter(locale -> !locale.getLanguage().equals(former.getLanguage()))
+			.findFirst()
+			.orElseThrow();
+		Person account = subSession.getPerson();
+		Locale accountLanguage = account.getLanguage();
+		int events = window().getQueue().pendingEventCount();
+		try {
+			ReactControl content = (ReactControl) replaced.scriptingChildren().iterator().next();
+			LanguageCommands.applyLanguage(content.getReactContext(), target);
+
+			assertEquals(target.getLanguage(), subSession.getCurrentLocale().getLanguage());
+			assertEquals("The classic page is loaded again.", events + 1, window().getQueue().pendingEventCount());
+			validate();
+			assertNotSame(replaced, root());
+			assertTrue(replaced.isDisposed());
+		} finally {
+			KBUtils.inTransaction(() -> account.setLanguage(accountLanguage));
+			subSession.getSessionContext().removeSubSession(_layoutContext.getWindowId().getWindowName());
+		}
+	}
+
+	/** A form with unsaved changes. */
+	private static final class UnsavedForm implements StateHandler {
+
+		UnsavedForm() {
+			super();
+		}
+
+		@Override
+		public boolean isDirty() {
+			return true;
+		}
+
+		@Override
+		public boolean hasErrors() {
+			return false;
+		}
+
+		@Override
+		public void executeSave() {
+			// Not exercised.
+		}
+
+		@Override
+		public void executeDiscard() {
+			// Not exercised.
+		}
+
+		@Override
+		public String getDescription() {
+			return "form";
+		}
 	}
 
 	/** A conversation a command shows in a tab never opened is the one the view opens with. */

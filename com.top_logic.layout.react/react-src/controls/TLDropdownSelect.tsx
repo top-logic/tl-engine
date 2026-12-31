@@ -1,5 +1,5 @@
-import { BACKGROUND_COMMAND, React, useTLState, useTLCommand, useI18N, anchoredOverlayOf, optionTooltipProps, useCloseOnOutsidePress, usePopover, useMergeRefs, useChoiceValue, rootClassName, createPortal, useFieldLabelProps, useFieldOffersReset, ThemeIcon, useListReorder, reorderState, filterOptions, labelMatches, useListMarking, markGestureOf, isListCursorKey, moveListCursor, listPageSize, usePointerMoved, useFocusAfterRemove, usePart, OptionValues, valueBlocks, ValuesLead, ValuesBreak, ICON_HANDLE, ICON_SEARCH, ICON_LIST_OPEN, ICON_LIST_CLOSED, ICON_CONFIRM,
-  ICON_ADD, isCompositionKey } from 'tl-react-bridge';
+import { BACKGROUND_COMMAND, React, useTLState, useTLCommand, useI18N, anchoredOverlayOf, optionTooltipProps, useCloseOnOutsidePress, usePopover, useMergeRefs, useChoiceValue, rootClassName, createPortal, useFieldLabelProps, useFieldOffersReset, ThemeIcon, useListReorder, reorderState, filterOptions, labelMatches, useListMarking, markGestureOf, isListCursorKey, moveListCursor, listPageSize, usePointerMoved, useFocusAfterRemove, usePart, OptionValues, optionBlocks, valueBlocks, ValuesLead, ValuesBreak, ICON_HANDLE, ICON_SEARCH, ICON_LIST_OPEN, ICON_LIST_CLOSED, ICON_CONFIRM,
+  ICON_ADD, isCompositionKey, popupAnchorOf, useButtonDefaults, useStandaloneKeyboardScope } from 'tl-react-bridge';
 import type { TLCellProps, DropdownSelectStateJson, ReorderItemProps, ReorderHandleProps, ColorRole, MarkGesture } from 'tl-react-bridge';
 import {
   ARG_OPTION,
@@ -11,7 +11,6 @@ import { chipFocusTargets } from './chip/chipFocus';
 import { fieldStateAttrs, showsValueOnly } from './form/fieldState';
 import { ClearButton, offersClearByModel } from './form/ClearButton';
 import { findTypeAheadMatch, isTypeAheadKey, useTypeAhead } from './typeAhead';
-import { optionBlocks } from './optionGroups';
 import { useButtonPresentation } from './button/useButtonPresentation';
 
 const { useState, useCallback, useRef, useEffect, useMemo } = React;
@@ -301,6 +300,11 @@ function EntryRow({
  * marked options, Enter with marked options takes them, so that several objects are added in one go.
  * Backspace in the empty search removes nothing. A field that is not editable or disabled disables
  * the button.
+ *
+ * As the entry of a menu - the overflow menu of a toolbar without room for the button -, the button closes the menu
+ * and opens the list at the button of the menu, which also takes the focus when the list closes (see
+ * popupAnchorOf). The arrow keys on the entry move between the entries of the menu; the list always has its
+ * search field, which has the focus the hidden entry cannot take.
  */
 const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
   const state = useTLState<Partial<DropdownSelectStateJson>>();
@@ -320,8 +324,14 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
   const freeEntry = state.freeEntry === true;
   // A button that opens the list instead of a field showing the value.
   const buttonDisplay = state.display === 'button';
-  // The text of a free entry is typed into the search field, so free entry always has one.
-  const noFilter = state.noFilter === true && !freeEntry;
+  // The field, or the button opening the list.
+  const containerRef = useRef<HTMLElement | null>(null);
+  // Where the list stands and the focus returns to: the button of the menu for an entry of a menu.
+  const anchor = () => containerRef.current && popupAnchorOf(containerRef.current);
+  const inMenu = useButtonDefaults().appearance === 'menu-item';
+  // The text of a free entry is typed into the search field, so free entry always has one; so has the list opened from
+  // a menu, whose hidden entry cannot have the focus.
+  const noFilter = state.noFilter === true && !freeEntry && !inMenu;
 
   // Drag-and-drop is enabled only for custom-order multi-select editable fields
   const dragEnabled = customOrder && multiSelect && !disabled && editable && !buttonDisplay;
@@ -366,8 +376,6 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
   const [loadError, setLoadError] = useState(false);
 
   // Refs
-  // The field, or the button opening the list.
-  const containerRef = useRef<HTMLElement | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const listChipsRef = useRef<HTMLDivElement>(null);
@@ -524,9 +532,9 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
     presetSearch('');
   });
 
-  // The popup is placed at the field by the one popover placement (flipped, shifted, following
-  // scroll and resize); its width is the field's.
-  const { setFloating, style: popoverStyle } = usePopover({ open: isOpen, anchor: containerRef.current });
+  // The popup is placed at the field, or the anchor of the button, by the one popover placement (flipped, shifted,
+  // following scroll and resize); its width is the field's.
+  const { setFloating, style: popoverStyle } = usePopover({ open: isOpen, anchor: anchor() });
   const popupRef = useMergeRefs<HTMLDivElement>([dropdownRef, setFloating]);
 
   // -- Handlers --
@@ -555,8 +563,12 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
     presetSearch('');
     setHighlightedIndex(-1);
     marking.clear();
-    containerRef.current?.focus();
+    anchor()?.focus();
   }, [presetSearch, marking]);
+
+  // Opened from a menu, the list has the focus only once its search field has it, with the options: Escape closes it
+  // before that as well.
+  useStandaloneKeyboardScope(isOpen && inMenu, { ESCAPE: closeDropdown });
 
   const selectOption = useCallback(
     (optionValue: string) => {
@@ -705,6 +717,8 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
       }
 
       if (!isOpen) {
+        // The keys on the entry of a menu are the menu's.
+        if (inMenu) return;
         if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Enter' || e.key === ' ') {
           // Let Enter/Space activate a focused child button (chip remove, clear); the button opening
           // the list opens it with its click.
@@ -789,6 +803,7 @@ const TLDropdownSelect: React.FC<TLCellProps> = ({ controlId }) => {
     [
       noFilter,
       freeEntry,
+      inMenu,
       buttonDisplay,
       typeAhead,
       disabled,

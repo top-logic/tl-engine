@@ -258,6 +258,52 @@ public class TestReactJobStatusControl extends TestCase {
 	}
 
 	/** A job that stopped with an error. */
+	private static final String WINDOW = "vJobStatus";
+
+	/** The result of a job keeps its window until the user closes the display. */
+	public void testResultKeepsWindowUntilClosed() {
+		ReactWindowRegistry registry = new ReactWindowRegistry("test");
+		ReactJobStatusControl control = displayed(registry, running(null, null, null));
+		control.setCloseAction(() -> control.setJob(null));
+		assertFalse("Whoever runs the job keeps the window meanwhile.", registry.isRebuildHeld(WINDOW));
+
+		control.setJob(failed());
+		assertTrue(registry.isRebuildHeld(WINDOW));
+		assertFalse("The work itself has ended.", registry.getWindow(WINDOW).isWorkRunning());
+
+		control.executeCommand(ReactJobStatusControl.CLOSE_COMMAND, Map.of());
+		assertFalse(registry.isRebuildHeld(WINDOW));
+	}
+
+	/** A display that cannot be closed, or has left the page, does not keep the window for good. */
+	public void testResultWithoutWayToCloseKeepsNothing() {
+		ReactWindowRegistry registry = new ReactWindowRegistry("test");
+		ReactJobStatusControl control = displayed(registry, failed());
+		assertFalse("No close button.", registry.isRebuildHeld(WINDOW));
+
+		control.setCloseAction(() -> control.setJob(null));
+		assertTrue(registry.isRebuildHeld(WINDOW));
+
+		control.detach();
+		assertFalse("The page is left.", registry.isRebuildHeld(WINDOW));
+
+		control.attach();
+		assertTrue("The page is back.", registry.isRebuildHeld(WINDOW));
+
+		control.detach();
+		control.cleanupTree();
+		assertFalse(registry.isRebuildHeld(WINDOW));
+	}
+
+	/** A display in a window that waits for being built anew. */
+	private static ReactJobStatusControl displayed(ReactWindowRegistry registry, JobDisplay job) {
+		registry.getOrCreateWindow(WINDOW).requestRebuildKeepingUnsaved();
+		ReactJobStatusControl result = new ReactJobStatusControl(
+			new DefaultReactContext("", WINDOW, registry.getOrCreateQueue(WINDOW), registry), job);
+		result.attach();
+		return result;
+	}
+
 	private static JobDisplay failed() {
 		return new JobDisplay(Status.FAILED, phases(1), null, null, STARTED, FINISHED, null, "Connection lost",
 			null, null);

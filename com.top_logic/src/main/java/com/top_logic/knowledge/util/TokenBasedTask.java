@@ -30,11 +30,11 @@ import com.top_logic.util.sched.task.result.TaskResult;
 import com.top_logic.util.sched.task.result.TaskResult.ResultType;
 
 /**
- * Thread and cluster save task.
+ * Thread and cluster safe task.
  * 
- * This task will try to get an {@link Lock}. If this succeeds, it'll continue its work. If the
- * token context cannot be acquired, the task will pause and restart as defined in
- * {@link TaskImpl}.
+ * This task will try to get a {@link Lock}. If this succeeds, it'll continue its work. If the
+ * lock is held by someone else, the run ends without doing anything, and the task runs again at its
+ * next schedule.
  * 
  * @implNote After the lock is acquired, the work is done by calling {@link #perform()}.
  * 
@@ -126,14 +126,14 @@ public abstract class TokenBasedTask<C extends TokenBasedTask.Config<?>> extends
 	public synchronized void run() {
         super.run();
         
-		getLog().taskStarted();
-
-		InContext job;
-		if (this.workInSuperUserMode()) {
-			job = () -> ThreadContext.withoutSecurityChecks(this);
-		} else {
-			job = this;
-		}
+		InContext job = () -> {
+			getLog().taskStarted();
+			if (this.workInSuperUserMode()) {
+				ThreadContext.withoutSecurityChecks(this);
+			} else {
+				this.inContext();
+			}
+		};
 		TLContextManager.inPersonContext(fetchTaskPerson(), job);
 	}
 
@@ -149,53 +149,66 @@ public abstract class TokenBasedTask<C extends TokenBasedTask.Config<?>> extends
 
 	@Override
 	public void inContext() {
-        Lock theTokenContext = this.lockToken();
-        if (theTokenContext != null) {
-            Transaction theTX = null;
+		Lock lock;
+		try {
+			lock = this.lockToken();
+		} catch (Exception ex) {
+			Logger.error("Unable to lock token '" + getLockOperation() + "'.", ex, TokenBasedTask.class);
+			getLog().taskEnded(ResultType.ERROR, ResultType.ERROR.getMessageI18N(), ex);
+			return;
+		}
+		if (lock == null) {
+			getLog().taskEnded(ResultType.SUCCESS, I18NConstants.TASK_SKIPPED_LOCK_HELD);
+			return;
+		}
+		try {
+			performLocked();
+		} finally {
+			this.unlockToken(lock);
+		}
+	}
 
-            if (useCommit) {
-				theTX = PersistencyLayer.getKnowledgeBase()
-					.beginTransaction(I18NConstants.TASK_STARTED__TASK.fill(getName()));
-            }
-
-            try {
-                long start = System.currentTimeMillis();
-
-                if (this.perform() && theTX != null) {
-                	try {
-                		theTX.commit();
-                	}
-                	catch (KnowledgeBaseException ex) {
-                		getLog().taskEnded(ResultType.ERROR, I18NConstants.TASK_COMMIT_FAILED, ex);
-
-						Logger.error(Resources.getSystemInstance().getString(I18NConstants.TASK_COMMIT_FAILED), ex,
-							TokenBasedTask.class);
-                		return;
-                	}
-                }
-
-                long   theDelta = System.currentTimeMillis() - start;
-				String duration = DebugHelper.getTime(theDelta);
-
-                if (theDelta > 3000) {
-					Logger.info("run() needed " + duration, this);
-                }
-
-				getLog().taskEnded(ResultType.SUCCESS, getResultMessageKey(duration));
-            }
-            catch (Exception ex) {
-				Logger.error("run(): Unexpected error during execution", ex, this);
-
-				getLog().taskEnded(ResultType.ERROR, ResultType.ERROR.getMessageI18N(), ex);
-            }
-            finally {
-				if (theTX != null) {
-					theTX.rollback();
+	/**
+	 * Calls {@link #perform()} and writes the result.
+	 * 
+	 * <p>
+	 * The result is written after the transaction of the work has ended. It would be lost with the
+	 * changes of the work otherwise, if these are not committed.
+	 * </p>
+	 */
+	private void performLocked() {
+		long start = System.currentTimeMillis();
+		ResKey message;
+		try {
+			if (useCommit) {
+				try (Transaction tx = PersistencyLayer.getKnowledgeBase()
+					.beginTransaction(I18NConstants.TASK_STARTED__TASK.fill(getName()))) {
+					if (this.perform()) {
+						tx.commit();
+					}
 				}
-                this.unlockToken(theTokenContext);
-            }
-        }
-    }
+			} else {
+				this.perform();
+			}
+
+			long elapsed = System.currentTimeMillis() - start;
+			String duration = DebugHelper.getTime(elapsed);
+			if (elapsed > 3000) {
+				Logger.info("run() needed " + duration, this);
+			}
+			message = getResultMessageKey(duration);
+		} catch (KnowledgeBaseException ex) {
+			Logger.error(Resources.getSystemInstance().getString(I18NConstants.TASK_COMMIT_FAILED), ex,
+				TokenBasedTask.class);
+			getLog().taskEnded(ResultType.ERROR, I18NConstants.TASK_COMMIT_FAILED, ex);
+			return;
+		} catch (Exception ex) {
+			Logger.error("run(): Unexpected error during execution", ex, this);
+			getLog().taskEnded(ResultType.ERROR, ResultType.ERROR.getMessageI18N(), ex);
+			return;
+		}
+		getLog().taskEnded(ResultType.SUCCESS, message);
+	}
 
 	/**
 	 * Returns an I18N key that is added to the {@link TaskResult} if the task completes
@@ -250,36 +263,21 @@ public abstract class TokenBasedTask<C extends TokenBasedTask.Config<?>> extends
         return PersonManager.getManager().getRoot();
     }
 
-    /** 
-     * Get the correct token context.
-     * 
-     * If getting the token fails for a reason, return <code>null</code>.
-     * 
-     * @return    The requested token context or <code>null</code>, if getting the token failed.
-     * @see       #unlockToken(Lock)
-     */
-    protected Lock lockToken() {
-        Lock theToken = null;
-        String               theName  = this.getLockOperation();
-
-        try {
-			Object             theBase    = this.getLockObject();
-
-            if (StringServices.isEmpty(theName)) {
-                throw new IllegalStateException("No context name available - cannot acquire context");
-            }
-
-			theToken = LockService.getInstance().createLock(theName, theBase);
-			if (!theToken.tryLock(this.getLockMillis())) {
-                theToken = null;
-            }
-        }
-        catch (Exception ex) {
-            Logger.error("Unable to lock token '" + theName + "'!", ex, this);
-        }
-
-        return theToken;
-    }
+	/**
+	 * Requests the lock for a run of this task.
+	 * 
+	 * @return The acquired lock, or <code>null</code>, if it is held by someone else, e.g. by a run
+	 *         on another cluster node. In that case, the run ends without doing anything.
+	 * @see #unlockToken(Lock)
+	 */
+	protected Lock lockToken() {
+		String operation = this.getLockOperation();
+		if (StringServices.isEmpty(operation)) {
+			throw new IllegalStateException("No context name available - cannot acquire context");
+		}
+		Lock lock = LockService.getInstance().createLock(operation, this.getLockObject());
+		return lock.tryLock(this.getLockMillis()) ? lock : null;
+	}
 
     /** 
      * Unlock the token context after finishing work.
@@ -315,10 +313,27 @@ public abstract class TokenBasedTask<C extends TokenBasedTask.Config<?>> extends
         return (this.lockMillis);
     }
 
+	/**
+	 * Whether the log of this task is stored in the database.
+	 * 
+	 * <p>
+	 * By default, it is not. A subclass that returns <code>true</code> also decides that the task
+	 * runs only once in the cluster, see {@link #isNodeLocal()}.
+	 * </p>
+	 */
+	@Override
+	public boolean isPersistent() {
+		return false;
+	}
+
+	/**
+	 * A task without a {@link #isPersistent() persistent} log runs on every node and coordinates the
+	 * nodes itself through its own {@link #lockToken() lock}. A persistent one is coordinated by the
+	 * cluster lock in its log.
+	 */
 	@Override
 	public boolean isNodeLocal() {
-		// Coordinates the nodes itself through its own cluster-wide lock.
-		return true;
+		return !isPersistent();
 	}
 
 }

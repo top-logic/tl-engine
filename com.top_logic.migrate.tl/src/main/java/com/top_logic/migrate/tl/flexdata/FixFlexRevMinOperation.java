@@ -60,8 +60,8 @@ public class FixFlexRevMinOperation extends DBOperation {
 			"JOIN " +
 			"  " + type.getDBName() + " i " +
 			"ON " +
-			"  i.BRANCH = f.BRANCH " +
-			"  AND i.IDENTIFIER = f.IDENTIFIER " +
+			"  i.IDENTIFIER = f.IDENTIFIER " +
+			(type.multipleBranches() ? "  AND i.BRANCH = f.BRANCH " : "") +
 			"  AND i.REV_MIN <= f.REV_MIN " +
 			"  AND i.REV_MAX >= f.REV_MIN " +
 			"SET " +

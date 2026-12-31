@@ -493,9 +493,10 @@ public class TreeElement implements UIElement {
 
 	/**
 	 * Makes the nodes of the given control draggable as the {@link Config#getDrag() drag} declares,
-	 * the {@link TreeDragConfig#getNodeExecutability() node rules} deciding per node object.
+	 * the {@link TreeDragConfig#getNodeExecutability() node rules} deciding per node object. The nodes
+	 * of deleted objects are dropped before the rules draw the nodes again.
 	 */
-	private void installDragSource(ViewContext context, ReactTreeControl control) {
+	private void installDragSource(ViewContext context, ReactTreeControl control, ObservableTreeModel observableModel) {
 		TreeDragConfig drag = _config.getDrag();
 		DragSourceBinding.Source source = new DragSourceBinding.Source() {
 			@Override
@@ -510,11 +511,13 @@ public class TreeElement implements UIElement {
 
 			@Override
 			public void setDragEnabled(boolean enabled) {
+				observableModel.dropDeletedNodes();
 				control.setDragEnabled(enabled);
 			}
 
 			@Override
 			public void refreshDragSource() {
+				observableModel.dropDeletedNodes();
 				control.refreshDragSource();
 			}
 		};
@@ -596,7 +599,7 @@ public class TreeElement implements UIElement {
 
 		// 9. Wire dragging and dropping of nodes.
 		if (_config.getDrag() != null) {
-			installDragSource(context, treeControl);
+			installDragSource(context, treeControl, observableModel);
 		}
 		if (!_drops.isEmpty()) {
 			treeControl.setDropTarget(DeclaredDrop.bind(context, treeControl, treeControl::refreshDropTarget, _drops));

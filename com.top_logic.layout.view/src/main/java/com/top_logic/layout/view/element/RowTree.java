@@ -503,6 +503,15 @@ public final class RowTree {
 	}
 
 	/**
+	 * Drops the nodes of deleted objects, see {@link ObservableTreeModel#dropDeletedNodes()}.
+	 */
+	public void dropDeletedNodes() {
+		if (_observation != null) {
+			_observation.dropDeletedNodes();
+		}
+	}
+
+	/**
 	 * Suspends the {@link #observe observation}: the tree stays as it is until it is
 	 * {@link #attach(ModelScope) attached} again.
 	 */

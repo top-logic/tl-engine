@@ -536,13 +536,46 @@ public abstract class TaskImpl<C extends TaskImpl.Config<?>> extends BatchImpl i
 	public long calcNextShed(long notBefore) {
 		synchronized (_runRequestLock) {
 			if (_runRequest != null) {
+				if (isBeforeClockSetBack(_runRequest.getRequest())) {
+					long now = now();
+					_runRequest = new RunRequest(now, now);
+				}
 				nextShed = _runRequest.getStart();
 				return nextShed;
 			}
 		}
-		setNextSchedule(getSchedulingAlgorithm().nextSchedule(notBefore, getLastSchedule()));
+		setNextSchedule(nextScheduleAfterLastRun(notBefore));
         return nextShed;
     }
+
+	/**
+	 * The next schedule after the {@link #getLastSchedule() last run}.
+	 * 
+	 * <p>
+	 * A last run in the future has happened before the system clock was set back. The task does not
+	 * have to wait until the clock reaches that time again: The current time becomes its last run, so
+	 * that the dates in between are scheduled. A task that is not to be run any more after its last
+	 * run is not run again by a change of the clock.
+	 * </p>
+	 */
+	private long nextScheduleAfterLastRun(long notBefore) {
+		SchedulingAlgorithm algorithm = getSchedulingAlgorithm();
+		long lastRun = getLastSchedule();
+		long next = algorithm.nextSchedule(notBefore, lastRun);
+		if (next != SchedulingAlgorithm.NO_SCHEDULE && isBeforeClockSetBack(lastRun)) {
+			lastSched = now();
+			return algorithm.nextSchedule(notBefore, lastSched);
+		}
+		return next;
+	}
+
+	/**
+	 * Whether the given time of a past event is in the future, as the system clock has been set back
+	 * since then.
+	 */
+	private boolean isBeforeClockSetBack(long pastEvent) {
+		return pastEvent > now() + Scheduler.CLOCK_TOLERANCE;
+	}
 
     @Override
 	public long getNextShed() {

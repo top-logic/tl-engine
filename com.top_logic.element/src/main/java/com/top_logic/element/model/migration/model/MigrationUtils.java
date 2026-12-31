@@ -151,7 +151,7 @@ public class MigrationUtils {
 				DBProperties.setProperty(connection, DBProperties.GLOBAL_PROPERTY,
 					DynamicModelService.APPLICATION_MODEL_PROPERTY, DOMUtil.toString(document));
 			} catch (IllegalArgumentException | SQLException ex) {
-				log.error("Cannot store the upgraded application model baseline.");
+				log.error("Cannot store the upgraded application model baseline.", ex);
 				return;
 			}
 

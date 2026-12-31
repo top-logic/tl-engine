@@ -11,7 +11,6 @@ import static com.top_logic.layout.form.template.model.Templates.*;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.Comparator;
 import java.util.List;
 
 import com.top_logic.basic.config.ConfigurationChange.Kind;
@@ -28,6 +27,7 @@ import com.top_logic.element.meta.form.AttributeFormContext;
 import com.top_logic.html.template.HTMLTemplateFragment;
 import com.top_logic.layout.Control;
 import com.top_logic.layout.DisplayContext;
+import com.top_logic.layout.LabelComparator;
 import com.top_logic.layout.ResPrefix;
 import com.top_logic.layout.basic.fragments.Fragments;
 import com.top_logic.layout.form.DefaultExpansionModel;
@@ -137,9 +137,7 @@ public class FormEditorAttributesControl extends FormEditorDisplayControl {
 		List<HTMLTemplateFragment> formFieldTemplates = new ArrayList<>();
 		List<String> fieldNames = filterAttributes(new ArrayList<>());
 		List<? extends TLStructuredTypePart> attributes = list(content);
-		Comparator<TLStructuredTypePart> sortByLabel =
-			Comparator.comparing(MetaResourceProvider.INSTANCE::getLabel, String.CASE_INSENSITIVE_ORDER);
-		Collections.sort(attributes, sortByLabel);
+		Collections.sort(attributes, LabelComparator.newCachingInstance(MetaResourceProvider.INSTANCE));
 
 		FormEditorContext formContext = new FormEditorContext.Builder()
 			.formMode(FormMode.DESIGN)

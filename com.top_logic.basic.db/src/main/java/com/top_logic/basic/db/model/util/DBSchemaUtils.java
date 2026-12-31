@@ -12,6 +12,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Savepoint;
 import java.sql.Statement;
+import java.sql.Types;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -74,6 +75,18 @@ public class DBSchemaUtils {
 	 * the maximal number of characters, if two bytes are used for each of them.
 	 */
 	private static final long UNLIMITED_STRING_SIZE = Integer.MAX_VALUE / 2;
+
+	/** Number of decimal digits of the largest {@link DBType#BYTE} value. */
+	private static final int BYTE_DIGITS = 3;
+
+	/** Number of decimal digits of the largest {@link DBType#SHORT} value. */
+	private static final int SHORT_DIGITS = 5;
+
+	/** Number of decimal digits of the largest {@link DBType#INT} value. */
+	private static final int INT_DIGITS = 10;
+
+	/** Number of decimal digits of the largest {@link DBType#LONG} value. */
+	private static final int LONG_DIGITS = 19;
 	
 	/**
 	 * {@link Mapping} of {@link DBForeignKey}s to the {@link DBTable} of the target index .
@@ -845,7 +858,7 @@ public class DBSchemaUtils {
 		String columnName = referenceColumn.getDBName();
 		DBType type = referenceColumn.getType();
 		DBType existingType = existingColumn.getType();
-		if (!canStore(referenceColumn, existingColumn, strict)) {
+		if (!canStore(sqlDialect, referenceColumn, existingColumn, strict)) {
 			log.error("Column '" + columnName + "' has the type " + existingType + " instead of " + type + ".");
 			return;
 		}
@@ -884,7 +897,8 @@ public class DBSchemaUtils {
 	 * {@link DBType#FLOAT}.
 	 * </p>
 	 */
-	private static boolean canStore(DBColumn referenceColumn, DBColumn existingColumn, boolean strict) {
+	private static boolean canStore(DBHelper sqlDialect, DBColumn referenceColumn, DBColumn existingColumn,
+			boolean strict) {
 		DBType type = referenceColumn.getType();
 		DBType existingType = existingColumn.getType();
 		if (type == existingType) {
@@ -892,23 +906,30 @@ public class DBSchemaUtils {
 		}
 		switch (type) {
 			case ID:
-				return existingType == (IdentifierUtil.SHORT_IDS ? DBType.LONG : DBType.STRING);
+				return IdentifierUtil.SHORT_IDS
+					? existingType == DBType.LONG || !strict && isInteger(existingColumn, LONG_DIGITS)
+					: existingType == DBType.STRING;
 			case BOOLEAN:
 				return existingType == DBType.BYTE || !strict && (existingType == DBType.SHORT
 					|| existingType == DBType.INT || existingType == DBType.LONG || existingType == DBType.DECIMAL
 					|| existingType == DBType.CHAR);
 			case BYTE:
 				return !strict && (existingType == DBType.SHORT || existingType == DBType.INT
-					|| existingType == DBType.LONG);
+					|| existingType == DBType.LONG || isInteger(existingColumn, BYTE_DIGITS));
 			case SHORT:
-				return !strict && (existingType == DBType.INT || existingType == DBType.LONG);
+				return !strict && (existingType == DBType.INT || existingType == DBType.LONG
+					|| isInteger(existingColumn, SHORT_DIGITS));
 			case INT:
-				return !strict && existingType == DBType.LONG;
+				return !strict && (existingType == DBType.LONG || isInteger(existingColumn, INT_DIGITS));
+			case LONG:
+				return !strict && isInteger(existingColumn, LONG_DIGITS);
 			case FLOAT:
 				return !strict && existingType == DBType.DOUBLE;
 			case DECIMAL:
-				return !strict && (existingType == DBType.DOUBLE
-					|| existingType == DBType.LONG && referenceColumn.getPrecision() <= 0);
+				return existingType == reportedDecimalType(sqlDialect, referenceColumn)
+					|| !strict && (existingType == DBType.DOUBLE
+						|| referenceColumn.getPrecision() <= 0
+							&& canStoreDigits(existingType, referenceColumn.getSize()));
 			case DATE:
 			case TIME:
 				return existingType == DBType.DATETIME;
@@ -917,6 +938,40 @@ public class DBSchemaUtils {
 			case CLOB:
 				// E.g. PostgreSQL reports its type for unlimited text as string.
 				return existingType == DBType.STRING && existingColumn.getSize() >= UNLIMITED_STRING_SIZE;
+			default:
+				return false;
+		}
+	}
+
+	/** Whether the given column is a decimal number without fraction that has the given number of digits. */
+	private static boolean isInteger(DBColumn column, int digits) {
+		return column.getType() == DBType.DECIMAL && column.getPrecision() == 0 && column.getSize() >= digits;
+	}
+
+	/**
+	 * The type that the database reports for a column created for the given {@link DBType#DECIMAL}
+	 * column.
+	 * 
+	 * <p>
+	 * E.g. Oracle has a single number type, a decimal number without fraction is reported as
+	 * {@link DBType#INT}.
+	 * </p>
+	 */
+	private static DBType reportedDecimalType(DBHelper sqlDialect, DBColumn column) {
+		return sqlDialect.analyzeSqlType(Types.DECIMAL, "DECIMAL", (int) column.getSize(), column.getPrecision());
+	}
+
+	/** Whether the given integer type can store all numbers with the given number of digits. */
+	private static boolean canStoreDigits(DBType type, long digits) {
+		switch (type) {
+			case BYTE:
+				return digits < BYTE_DIGITS;
+			case SHORT:
+				return digits < SHORT_DIGITS;
+			case INT:
+				return digits < INT_DIGITS;
+			case LONG:
+				return true;
 			default:
 				return false;
 		}

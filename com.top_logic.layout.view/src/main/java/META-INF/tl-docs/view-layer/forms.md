@@ -73,20 +73,22 @@ in the cell of a table, in a `<value-input>` - such a reference is chosen in the
 
 Where `order` says nothing, the source of the options decides through `FieldSpec.getOptionOrder()`
 (`null` for the order as given): the classifiers of an enumeration and the constants of an enum
-datatype are offered as given, the options of an expression (`<value-input options="…">`) in the
+datatype are offered as given (the classifiers of one annotated `<unordered-enum/>` by label), the options of an expression (`<value-input options="…">`) in the
 order it computes (unless the `<value-input>` states an `option-order` of its own), those of an `options-by-expression` annotation as its `alphabetic-order` says
-(by label unless it is `false`), the instances of a class and the values of an option provider
-configured at the control by label.
+(`true`: by label, `false`: as computed; not set: classifiers in the order of their enumeration, all
+others by label), the instances of a class and the values of an option provider configured at the
+control by label.
 
 The values chosen in a multi-valued field are displayed in an order of their own,
 `FieldSpec.getValueOrder()`, in edit and in view mode: a field whose attribute is `ordered` keeps the
 order the user gave the values. Otherwise an order the source of the options explicitly states
 (`order="by-label"`, `option-order="by-label"`, `alphabetic-order="true"`, see
-`Generator#getStatedOrder()`) applies to the values, too. Without one - also where the options of an
-`options-by-expression` are sorted by label only because `alphabetic-order` is not set - the values
-decide
-(`ValueOrder`): classifiers stand in the order of their enumeration (sorted by label for one annotated
-`<unordered-enum/>`), objects are sorted by their labels. Only the display is sorted, the stored value
+`Generator#getStatedOrder()`) applies to the values, too. Without one the values decide
+(`ValueOrder`): classifiers and the constants of an enum datatype stand in the order of their
+enumeration (sorted by label for one annotated `<unordered-enum/>`), objects are sorted by their
+labels. The options are offered in the same order, so that a value has its place among the others in
+every shape of the field, unless the field or the expression asks for the options as given
+(`order="as-given"`, `alphabetic-order="false"`, `<value-input options="…">`). Only the display is sorted, the stored value
 keeps its order and the field does not become changed. The order is taken from
 `AttributeOptions.valueOrderFor(…)` and never computes the options.
 
@@ -275,6 +277,8 @@ A dropdown drawn as a button - the "Add" button of a table of references, whose 
 the rows of the table (`SelectDisplay.BUTTON`, its label shown with `setButtonLabelShown(true)`) - is a command adding objects: a
 plain click on an option, and Enter, take the option together with the marked ones and close the
 list, the focus back on the button, so that the rows and their remove buttons are in reach again.
+In the overflow menu of a toolbar, the button is an entry of the menu: choosing it closes the menu, the
+list opens at the button of the menu, and that button takes the focus back.
 Marking with Ctrl (⌘ on an Apple platform), Shift and the keys works as in the table above, so several objects are
 still added in one go. The demo is the field "Many options" in the section "Display variants of an
 input" of the view Demos › Styling of `tl-demo-react` (`demo/styling-demo.view.xml`).
@@ -397,13 +401,15 @@ keyed by the option:
 />
 ```
 
-The demo is the view Attributes of `tl-demo-react` (`attributes.view.xml`): in the tab *Form*, the
-group *Choices* offers the field *Classifiers* - radio buttons in one block per enumeration, laid
-out side by side - whose blocks follow the enumerations chosen in the field *Enumerations* above it;
-the group *References* shows the field *Follow-ups* as a dropdown with a header per priority and the
-field *Follow-ups (chips)* as chips in one block per priority. In the tab *Table*, the column
-*Classifiers* shows the grouped values, and its cell dialog shows the grouped checkboxes; in the tab
-*Editable table*, its cell shows the grouped values with the button opening the checkboxes in a dialog.
+The demo is the view Attributes of `tl-demo-react` (`attributes.view.xml`): in the tab *Selector +
+Form*, the group *Choices* offers the field *Classifiers* - radio buttons in one block per
+enumeration, laid out side by side - whose blocks follow the enumerations chosen in the field
+*Enumerations* above it, and the field *Classifiers (segments)* with one bar per enumeration, next
+to segments of one value and of several values without groups; the group *References* shows the
+field *Follow-ups* as a dropdown with a header per priority and the field *Follow-ups (chips)* as
+chips in one block per priority. In the tab *Table*, the column *Classifiers* shows the grouped
+values, and its cell dialog shows the grouped checkboxes; in the tab *Editable table*, its cell
+shows the grouped values with the button opening the checkboxes in a dialog.
 
 ### The unit and the format of a number
 

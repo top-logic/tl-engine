@@ -4,9 +4,14 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { screen, cleanup, render } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { replacePart } from 'tl-react-bridge';
 import type { FieldValuePartProps } from 'tl-react-bridge';
 import { createMuiRoot, createPageThemes } from '../MuiRoot';
+import MuiChipAdapter from './MuiChipAdapter';
 import MuiFieldValueAdapter from './MuiFieldValueAdapter';
+
+// A value of a color role is drawn as a chip.
+replacePart('Chip', MuiChipAdapter);
 
 /** The root wrapper the adapter is drawn below: the one of the MUI default theme. */
 const MuiRoot = createMuiRoot(createPageThemes({}));
@@ -32,6 +37,26 @@ describe('the part FieldValue as MUI Typography', () => {
     expect(value.getAttribute('aria-describedby')).toBe('hint');
     expect(value.getAttribute('data-role')).toBe('value');
     expect(screen.queryByRole('link')).toBeNull();
+  });
+
+  it('takes the weight of an emphasized surrounding, and its own elsewhere', () => {
+    render(
+      <MuiRoot>
+        <div className="tl-type-body-strong">
+          <MuiFieldValueAdapter id="text" text="1" />
+          <MuiFieldValueAdapter id="link" text="1" href="https://example.org" />
+          <MuiFieldValueAdapter id="lines" text="1" multiline />
+          <MuiFieldValueAdapter id="chip" text="1" colorRole="success" />
+        </div>
+        <div><MuiFieldValueAdapter id="plain" text="1" /></div>
+      </MuiRoot>,
+    );
+    const weight = (id: string) => getComputedStyle(document.getElementById(id)!).fontWeight;
+
+    // jsdom gives an inherited weight by its keyword.
+    expect([weight('text'), weight('link'), weight('lines')]).toEqual(['inherit', 'inherit', 'inherit']);
+    expect(weight('plain')).toBe('400');
+    expect(weight('chip')).toBe('400');
   });
 
   it('draws a value pointing at a page as a link opening it in a window of its own', () => {

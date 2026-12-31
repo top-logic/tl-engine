@@ -106,7 +106,7 @@ public class OpenViewDesignerAction implements ViewAction {
 		}
 		AttributeDesignSource source = new AttributeDesignSource(object, attribute);
 		OpenDesignerCommand.openDesigner(context, source,
-			OpenDesignerCommand.DESIGNER_TITLE + ": " + source.getLabel());
+			com.top_logic.layout.view.I18NConstants.DESIGNER_TITLE__VIEW.fill(source.getLabelKey()));
 		return input;
 	}
 

@@ -30,6 +30,7 @@ import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.ai.core.model.Agent;
 import com.top_logic.ai.core.model.TlAiCoreFactory;
 import com.top_logic.util.Resources;
+import com.top_logic.util.TLCollator;
 import com.top_logic.util.model.ModelService;
 
 /**
@@ -77,7 +78,7 @@ public class TestTextPromptContributorAgents extends BasicTestCase {
 		assertTrue("A configured agent is offered: " + options, options.contains(CONFIGURED));
 		assertTrue("An agent built at runtime is offered: " + options, options.contains(BUILT_AT_RUNTIME));
 		assertEquals("Sorted, so that an administrator finds an agent.",
-			options.stream().sorted().toList(), options);
+			options.stream().sorted(new TLCollator()).toList(), options);
 	}
 
 	/**

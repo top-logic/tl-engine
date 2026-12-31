@@ -36,6 +36,7 @@ import com.top_logic.base.accesscontrol.SessionService;
 import com.top_logic.base.accesscontrol.SessionService.UserEventListener;
 import com.top_logic.base.accesscontrol.SessionService.UserEventListenerConfig;
 import com.top_logic.base.bus.UserEvent;
+import com.top_logic.base.context.DefaultSessionContext;
 import com.top_logic.base.context.TLSessionContext;
 import com.top_logic.base.context.TLSubSessionContext;
 import com.top_logic.basic.InteractionContext;
@@ -55,6 +56,7 @@ import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.service.db2.UpdateChainView;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonManager;
+import com.top_logic.util.Country;
 import com.top_logic.util.Resources;
 import com.top_logic.util.TLContext;
 
@@ -65,6 +67,8 @@ import com.top_logic.util.TLContext;
  * @author     <a href="mailto:mvo@top-logic.com">Michael Vogt</a>
  */
 public class TestSessionService extends BasicTestCase {
+
+	private static final Country SWITZERLAND = new Country("CH");
 
 	private static final long REQUEST_TIMEOUT_MILLIS = 10000;
 
@@ -720,6 +724,108 @@ public class TestSessionService extends BasicTestCase {
 			assertLanguage(Locale.GERMAN, locales);
 		} finally {
 			deleteIfValid(user);
+		}
+	}
+
+	/**
+	 * Tests that the country of an account applies together with the language of the request, if the
+	 * account has no own language.
+	 */
+	public void testCountryOfAccountWithoutLanguage() throws Exception {
+		assertSupported(Locale.GERMAN);
+		assertSupported(Locale.ENGLISH);
+		Person user = createPerson("sessionCountryOnly");
+		try {
+			setLanguageAndCountry(user, null, SWITZERLAND);
+			assertLocale("de", "CH", loginWithLanguage(user, "de"));
+			assertLocale("en", "CH", loginWithLanguage(user, "en"));
+		} finally {
+			deleteIfValid(user);
+		}
+	}
+
+	/**
+	 * Tests that the country of an account applies together with its own language, whatever the
+	 * request asks for.
+	 */
+	public void testCountryOfAccountWithLanguage() throws Exception {
+		assertSupported(Locale.GERMAN);
+		Person user = createPerson("sessionCountryAndLanguage");
+		try {
+			setLanguageAndCountry(user, Locale.ENGLISH, SWITZERLAND);
+			assertLocale("en", "CH", loginWithLanguage(user, "de"));
+		} finally {
+			deleteIfValid(user);
+		}
+	}
+
+	/**
+	 * Tests that an account with neither a language nor a country uses the locale of the request.
+	 */
+	public void testAccountWithoutLanguageAndCountry() throws Exception {
+		assertSupported(Locale.GERMAN);
+		Person user = createPerson("sessionNoSettings");
+		try {
+			setLanguageAndCountry(user, null, null);
+			assertLocale("de", "", loginWithLanguage(user, "de"));
+		} finally {
+			deleteIfValid(user);
+		}
+	}
+
+	/**
+	 * Tests that the country stored on the anonymous account does not apply to its visitors.
+	 */
+	public void testCountryOfAnonymousAccount() throws Exception {
+		assertSupported(Locale.GERMAN);
+		Person anonymous = anonymous();
+		Locale language = anonymous.getLanguage();
+		Country country = anonymous.getCountry();
+		try {
+			setLanguageAndCountry(anonymous, null, SWITZERLAND);
+			assertLocale("de", "", loginWithLanguage(anonymous, "de"));
+		} finally {
+			setLanguageAndCountry(anonymous, language, country);
+		}
+	}
+
+	/**
+	 * Tests that a session without a request and {@link Resources#findBestLocale(Person)} find the
+	 * same locale for an account, which always has a language.
+	 */
+	public void testLocaleWithoutRequest() throws Exception {
+		Locale defaultLocale = Resources.getDefaultLocale();
+		TLSessionContext session = DefaultSessionContext.newDefaultSessionContext();
+		Person user = createPerson("sessionWithoutRequest");
+		try {
+			setLanguageAndCountry(user, null, SWITZERLAND);
+			assertEquals(new Locale(defaultLocale.getLanguage(), "CH"), Resources.findBestLocale(user));
+			assertEquals(Resources.findBestLocale(user), session.getLocale(user));
+
+			setLanguageAndCountry(user, Locale.ENGLISH, SWITZERLAND);
+			assertEquals(new Locale("en", "CH"), Resources.findBestLocale(user));
+			assertEquals(Resources.findBestLocale(user), session.getLocale(user));
+
+			setLanguageAndCountry(user, null, null);
+			assertEquals(defaultLocale, Resources.findBestLocale(user));
+			assertEquals(defaultLocale, session.getLocale(user));
+		} finally {
+			deleteIfValid(user);
+		}
+	}
+
+	private static void assertLocale(String language, String country, SessionLocales locales) {
+		Locale expected = new Locale(language, country);
+		assertEquals("Installed with the login.", expected, locales.installed());
+		assertEquals("In a window created later.", expected, locales.window());
+	}
+
+	private static void setLanguageAndCountry(Person person, Locale language, Country country) {
+		KnowledgeBase kb = PersistencyLayer.getKnowledgeBase();
+		try (Transaction tx = kb.beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
+			person.setLanguage(language);
+			person.setCountry(country);
+			tx.commit();
 		}
 	}
 

@@ -5,6 +5,7 @@
  */
 package test.com.top_logic.basic.time;
 
+import java.time.OffsetDateTime;
 import java.util.Calendar;
 import java.util.Date;
 
@@ -35,6 +36,34 @@ public class TestCalendarUtil extends TestCase {
 		assertEquals(cal, CalendarUtil.clone(cal));
 		cal.setTime(d);
 		assertEquals(cal, CalendarUtil.clone(cal));
+	}
+
+	/** {@link CalendarUtil#setTimeOfDay(Calendar, int, int)} on a normal day. */
+	public void testSetTimeOfDay() {
+		assertTimeOfDay("2026-06-01T02:30:15.007+02:00", "2026-06-01T17:45:15.007+02:00", 2, 30);
+		assertTimeOfDay("2026-06-01T00:00:00+02:00", "2026-06-01T23:59:00+02:00", 0, 0);
+	}
+
+	/** A time skipped at the change to daylight saving time is replaced by the time of the change. */
+	public void testSetSkippedTimeOfDay() {
+		assertTimeOfDay("2026-03-29T03:00:00+02:00", "2026-03-29T17:45:15.007+02:00", 2, 30);
+		assertTimeOfDay("2026-03-29T03:00:00+02:00", "2026-03-29T00:10:00+01:00", 2, 0);
+		assertTimeOfDay("2026-03-29T01:59:00+01:00", "2026-03-29T17:45:00+02:00", 1, 59);
+		assertTimeOfDay("2026-03-29T03:00:00+02:00", "2026-03-29T17:45:00+02:00", 3, 0);
+	}
+
+	/** Of a time that is repeated at the end of daylight saving time, the later one is chosen. */
+	public void testSetRepeatedTimeOfDay() {
+		assertTimeOfDay("2026-10-25T02:30:00+01:00", "2026-10-25T00:10:00+02:00", 2, 30);
+		assertTimeOfDay("2026-10-25T02:30:00+01:00", "2026-10-25T02:40:00+02:00", 2, 30);
+		assertTimeOfDay("2026-10-25T03:00:00+01:00", "2026-10-25T00:10:00+02:00", 3, 0);
+	}
+
+	private static void assertTimeOfDay(String expected, String day, int hour, int minute) {
+		Calendar calendar = Calendar.getInstance(BasicTestCase.getTimeZoneBerlin());
+		calendar.setTimeInMillis(OffsetDateTime.parse(day).toInstant().toEpochMilli());
+		CalendarUtil.setTimeOfDay(calendar, hour, minute);
+		assertEquals(OffsetDateTime.parse(expected).toInstant(), calendar.toInstant());
 	}
 
 	public void testConvertTimeZone() {

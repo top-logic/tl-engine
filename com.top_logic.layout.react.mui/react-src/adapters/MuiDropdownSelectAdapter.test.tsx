@@ -3,10 +3,10 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { screen, cleanup, within, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { ANCHORED_OVERLAY_ATTR, CMD_VALUE_CHANGED, OPTION_TOOLTIP_PREFIX, TOOLTIP_ATTR, fieldLabel, register, replacePart } from 'tl-react-bridge';
+import { ANCHORED_OVERLAY_ATTR, CMD_VALUE_CHANGED, MENU_TRIGGER_ATTR, OPTION_TOOLTIP_PREFIX, TOOLTIP_ATTR, fieldLabel, register, replacePart } from 'tl-react-bridge';
 import { deDE } from '@mui/material/locale';
 import MuiDropdownSelectAdapter from './MuiDropdownSelectAdapter';
-import { CONTROL_ID, mountAdapter, patchState, settle } from './wire-test-support';
+import { CONTROL_ID, mountAdapter, patchState, settle, styleRules } from './wire-test-support';
 import type { MountOptions } from './wire-test-support';
 import MuiChipAdapter from './MuiChipAdapter';
 import { clearI18NCache } from '../../../com.top_logic.layout.react/react-src/bridge/i18n';
@@ -828,6 +828,23 @@ describe('TLDropdownSelect in the shape of a button, as MUI', () => {
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Add entry' }));
   });
 
+  it('gives the focus to the button of the menu it is an entry of', async () => {
+    const menuButton = document.createElement('button');
+    menuButton.id = 'menu-button';
+    document.body.appendChild(menuButton);
+    mountDropdown({ ...BUTTON, optionsLoaded: true, options: OPTIONS }, { buttonDefaults: { appearance: 'menu-item' } });
+    document.getElementById(CONTROL_ID)!.parentElement!.setAttribute(MENU_TRIGGER_ATTR, menuButton.id);
+
+    await userEvent.click(screen.getByText('Add entry'));
+    await screen.findByRole('listbox');
+    expect(document.activeElement).toBe(screen.getByRole('combobox'));
+    await userEvent.keyboard('{Escape}');
+
+    expect(screen.queryByRole('listbox')).toBeNull();
+    expect(document.activeElement).toBe(menuButton);
+    menuButton.remove();
+  });
+
   it('is disabled while the field is not editable', () => {
     mountDropdown({ ...BUTTON, editable: false, value: [ALPHA] });
 
@@ -847,5 +864,98 @@ describe('TLDropdownSelect in the shape of a button, as MUI', () => {
     mountDropdown({ ...BUTTON, value: [], options: OPTIONS, optionsLoaded: true, multiSelect: true });
     expect(screen.getByTestId('registered').textContent).toBe(CONTROL_ID);
     expect(screen.queryByRole('button')).toBeNull();
+  });
+});
+
+/** Two options below "Greek", two below "Latin", one belonging to no group. */
+const GROUPS = [{ label: 'Greek' }, { label: 'Latin' }, {}];
+const GREEK_A = { value: 'a', label: 'Alpha', group: 0 };
+const GREEK_B = { value: 'b', label: 'Beta', group: 0 };
+const LATIN_L = { value: 'l', label: 'Lima', group: 1 };
+const LATIN_M = { value: 'm', label: 'Mike', group: 1 };
+const LOOSE = { value: 'x', label: 'Other', group: 2 };
+const GROUPED = [GREEK_A, GREEK_B, LATIN_L, LATIN_M, LOOSE];
+
+describe('TLDropdownSelect with grouped options as MUI Autocomplete', () => {
+  const mountGrouped = (state: Record<string, unknown>, options?: MountOptions) =>
+    mountDropdown({ options: GROUPED, optionsLoaded: true, groups: GROUPS, value: [], ...state }, options);
+
+  /** The groups named by a heading, each with its options, and the options outside of them. */
+  const listed = (list: HTMLElement) => ({
+    groups: within(list).queryAllByRole('group').map(group => [
+      document.getElementById(group.getAttribute('aria-labelledby')!)!.textContent,
+      ...within(group).getAllByRole('option').map(option => option.textContent)]),
+    loose: within(list).queryAllByRole('option').filter(option => !option.closest('[role=group]'))
+      .map(option => option.textContent),
+  });
+
+  it('lists the options below the headings of their groups', async () => {
+    mountGrouped({ multiSelect: true });
+
+    expect(listed(await openList()))
+      .toEqual({ groups: [['Greek', 'Alpha', 'Beta'], ['Latin', 'Lima', 'Mike']], loose: ['Other'] });
+  });
+
+  it('passes over the headings with the arrow keys', async () => {
+    const sent = mountGrouped({ multiSelect: true });
+    await openList();
+
+    await userEvent.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}{Enter}');
+    await settle();
+
+    expect(sent.mock.calls).toEqual([changedTo('l')]);
+  });
+
+  it('hides the heading of a group the typed text leaves without options, the entry standing in no group', async () => {
+    mountGrouped({ multiSelect: true, freeEntry: true });
+
+    await userEvent.type(screen.getByRole('combobox'), 'mik');
+
+    const list = screen.getByRole('listbox');
+    expect(listed(list).groups).toEqual([['Latin', 'Mike']]);
+    expect(listed(list).loose).toHaveLength(1);
+  });
+
+  it('shows the chips group by group after the headings, removing the one clicked', async () => {
+    const sent = mountGrouped({ multiSelect: true, value: [LATIN_L, GREEK_B] });
+    const field = document.getElementById(CONTROL_ID)!;
+
+    expect(Array.from(field.querySelectorAll('.tl-select__values-heading')).map(e => e.textContent))
+      .toEqual(['Greek: ', 'Latin: ']);
+    expect(Array.from(field.querySelectorAll('.MuiChip-root')).map(e => e.textContent)).toEqual(['Beta', 'Lima']);
+    // The groups stand in lines of their own, without the text separating them in a single line.
+    const separator = field.querySelector('.tl-select__values-break')!;
+    const { style } = styleRules().find(rule => rule.selectorText.endsWith('.tl-select__values-break')
+      && separator.matches(rule.selectorText))!;
+    expect(['flex-basis', 'height', 'overflow'].map(name => style.getPropertyValue(name))).toEqual(['100%', '0', 'hidden']);
+    await userEvent.click(field.querySelector('.MuiChip-root .MuiChip-deleteIcon')!);
+    await settle();
+
+    expect(sent.mock.calls).toEqual([changedTo('l')]);
+  });
+
+  it('keeps the stored order when an option is added to values shown group by group', async () => {
+    const sent = mountGrouped({ multiSelect: true, value: [LATIN_L, GREEK_B] });
+    await openList();
+
+    await userEvent.click(screen.getByRole('option', { name: 'Alpha' }));
+    await settle();
+
+    expect(sent.mock.calls).toEqual([changedTo('l', 'b', 'a')]);
+  });
+
+  it('shows the values group by group while read-only', () => {
+    mountGrouped({ multiSelect: true, value: [GREEK_A, LATIN_L], editable: false });
+
+    expect(document.getElementById(CONTROL_ID)!.textContent).toBe('Greek: Alpha; Latin: Lima');
+  });
+
+  it('lists the groups in the shape of a button', async () => {
+    mountGrouped({ display: 'button', label: 'Add' });
+
+    await userEvent.click(screen.getByRole('button', { name: 'Add' }));
+
+    expect(listed(await screen.findByRole('listbox')).groups)
+      .toEqual([['Greek', 'Alpha', 'Beta'], ['Latin', 'Lima', 'Mike']]);
   });
 });

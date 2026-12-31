@@ -2787,6 +2787,24 @@ services.form = {
 			css.append(".toolbar{display: none}");
 			css.append("#viewerContainer{position: unset}");
 			iframe.contentDocument.head.appendChild(css);
+		},
+
+		/*
+		 * Gives the PDF.js viewer the language its frame is annotated with. Called for the event
+		 * PDF.js dispatches on the embedding page before the viewer reads its options.
+		 */
+		setLanguage : function(event) {
+			var viewer = event.detail ? event.detail.source : null;
+			if (viewer == null) return;
+			var frames = document.querySelectorAll("iframe[data-viewer-language]");
+			for (var n = 0; n < frames.length; n++) {
+				if (frames[n].contentWindow === viewer) {
+					var options = viewer.PDFViewerApplicationOptions;
+					if (options) {
+						options.set("localeProperties", { lang: frames[n].getAttribute("data-viewer-language") });
+					}
+				}
+			}
 		}
 	},
 
@@ -5685,6 +5703,8 @@ services.form = {
 		BAL.addMouseScrollListener(contentElement, onWheelY);
 	}
 };
+
+document.addEventListener("webviewerloaded", services.form.DisplayPDFControl.setLanguage);
 
 function invokeCommand(command, arguments, contextInformation) {
 	services.ajax.execute(command, arguments, /*useWaitPane*/ false, null, null, contextInformation);

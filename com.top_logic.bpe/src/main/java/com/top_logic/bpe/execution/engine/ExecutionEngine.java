@@ -17,6 +17,7 @@ import java.util.stream.Stream;
 
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.Logger;
+import com.top_logic.basic.StringServices;
 import com.top_logic.basic.UnreachableAssertion;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.annotation.Label;
@@ -25,6 +26,7 @@ import com.top_logic.basic.module.ServiceCategory;
 import com.top_logic.basic.module.ServiceDependencies;
 import com.top_logic.basic.module.TypedRuntimeModule;
 import com.top_logic.basic.module.category.RuntimeCategory;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.bpe.BPEUtil;
 import com.top_logic.bpe.bpml.display.RuleType;
 import com.top_logic.bpe.bpml.model.BoundaryEvent;
@@ -36,6 +38,8 @@ import com.top_logic.bpe.bpml.model.EventDefinition;
 import com.top_logic.bpe.bpml.model.ExclusiveGateway;
 import com.top_logic.bpe.bpml.model.FlowSource;
 import com.top_logic.bpe.bpml.model.FlowTarget;
+import com.top_logic.bpe.bpml.model.IntermediateCatchEvent;
+import com.top_logic.bpe.bpml.model.IntermediateEvent;
 import com.top_logic.bpe.bpml.model.IntermediateThrowEvent;
 import com.top_logic.bpe.bpml.model.MessageEventDefinition;
 import com.top_logic.bpe.bpml.model.MessageFlow;
@@ -62,7 +66,9 @@ import com.top_logic.model.search.expr.parser.ParseException;
 import com.top_logic.model.search.expr.parser.SearchExpressionParser;
 import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.model.util.TLModelUtil;
+import com.top_logic.util.Resources;
 import com.top_logic.util.TLContext;
+import com.top_logic.util.error.TopLogicException;
 import com.top_logic.util.model.ModelService;
 
 /**
@@ -184,15 +190,72 @@ public class ExecutionEngine extends ManagedClass {
 	}
 
 	/**
+	 * Why a process can never leave the given {@link Node}, because nothing triggers it.
+	 *
+	 * <p>
+	 * A user cannot choose such a node as next step. When an automatic step leads to it, only this
+	 * branch of the process waits.
+	 * </p>
+	 *
+	 * @return <code>null</code>, if there is no problem.
+	 */
+	static ResKey getTriggerProblem(ProcessExecution execution, Node node) {
+		if (node instanceof IntermediateThrowEvent event) {
+			return event.getDefinition() instanceof MessageEventDefinition
+				&& getFlowForSource(execution, event) == null
+					? I18NConstants.ERROR_NO_MESSAGE_FLOW__EVENT.fill(name(node))
+					: null;
+		}
+		if (node instanceof IntermediateEvent && getTimer(node) == null) {
+			return I18NConstants.ERROR_NO_TRIGGER__EVENT.fill(name(node));
+		}
+		return null;
+	}
+
+	/**
+	 * Why a {@link Token} at the given {@link Node} is never processed.
+	 *
+	 * @return The {@link #getTriggerProblem(ProcessExecution, Node) missing trigger}, or a timer that
+	 *         never expires. <code>null</code>, if there is no problem.
+	 */
+	private static ResKey getWaitProblem(ProcessExecution execution, Node node) {
+		TimerEventDefinition timer = getTimer(node);
+		if (timer != null && timer.getDelayInMillis() == null) {
+			return I18NConstants.ERROR_TIMER_WITHOUT_DELAY__EVENT.fill(name(node));
+		}
+		return getTriggerProblem(execution, node);
+	}
+
+	/**
+	 * The timer a process waits for at the given {@link Node}, <code>null</code> if there is none.
+	 */
+	private static TimerEventDefinition getTimer(Node node) {
+		if ((node instanceof StartEvent || node instanceof BoundaryEvent || node instanceof IntermediateCatchEvent)
+			&& ((Event) node).getDefinition() instanceof TimerEventDefinition timer) {
+			return timer;
+		}
+		return null;
+	}
+
+	private static String name(Node node) {
+		return StringServices.isEmpty(node.getName()) ? node.getExtId() : node.getName();
+	}
+
+	/**
 	 * The date from which on the given automatic {@link Token} can be processed.
 	 *
 	 * @return For a timer, the date at which it expires. For all other tokens, the date of their
-	 *         creation. <code>null</code>, if the token is not yet stored.
+	 *         creation. <code>null</code>, if the token is not yet stored, or if the process can never
+	 *         continue there.
 	 */
 	public static Date getDueDate(Token token) {
+		Node node = token.getNode();
+		if (getWaitProblem(token.getProcessExecution(), node) != null) {
+			return null;
+		}
 		Date created = token.tCreationDate();
-		if (created == null || !(token.getNode() instanceof Event event)
-			|| !(event.getDefinition() instanceof TimerEventDefinition timer)) {
+		TimerEventDefinition timer = getTimer(node);
+		if (created == null || timer == null) {
 			return created;
 		}
 		return new Date(created.getTime() + timer.getDelayInMillis());
@@ -275,26 +338,23 @@ public class ExecutionEngine extends ManagedClass {
 		}
 		else if (node instanceof IntermediateThrowEvent) {
 			IntermediateThrowEvent event = (IntermediateThrowEvent) node;
-			EventDefinition definition = event.getDefinition();
-			if (definition instanceof MessageEventDefinition) {
-				handleMessageEvent(processExecution, (IntermediateThrowEvent) node, (MessageEventDefinition) definition,
-					token);
+			if (getTriggerProblem(processExecution, event) != null) {
+				return false;
 			}
-
+			if (event.getDefinition() instanceof MessageEventDefinition) {
+				sendMessage(processExecution, event);
+			}
+			createNextTokens(processExecution, event, token);
 			return true;
 		}
-
-		else if (node != null) {
-			int i = 0;
-			i++;
+		else if (node instanceof IntermediateCatchEvent event) {
+			return handleTimerEvent(processExecution, event, token);
 		}
 
 		return false;
 	}
 
-	private void handleMessageEvent(ProcessExecution processExecution, IntermediateThrowEvent event, MessageEventDefinition definition,
-			Token previousToken) {
-
+	private void sendMessage(ProcessExecution processExecution, IntermediateThrowEvent event) {
 		// find the Flow
 		MessageFlow flow = getFlowForSource(processExecution, event);
 		FlowTarget flowTarget = flow.getTarget();
@@ -316,13 +376,14 @@ public class ExecutionEngine extends ManagedClass {
 			// init the new one
 			init(execution, startEvent);
 		}
-
-		// move the original token
-		createNextTokens(processExecution, event, previousToken);
 	}
 
-	private MessageFlow getFlowForSource(ProcessExecution processExecution, FlowSource source) {
-		for (MessageFlow flow : processExecution.getCollaboration().getMessageFlows()) {
+	private static MessageFlow getFlowForSource(ProcessExecution processExecution, FlowSource source) {
+		Collaboration collaboration = processExecution.getCollaboration();
+		if (collaboration == null) {
+			return null;
+		}
+		for (MessageFlow flow : collaboration.getMessageFlows()) {
 			if (flow.getSource() == source) {
 				return flow;
 			}
@@ -515,7 +576,10 @@ public class ExecutionEngine extends ManagedClass {
 	}
 
 	/**
-	 * Walks the given path to the new task pointed to.
+	 * Walks the given path to the new task or event pointed to.
+	 *
+	 * @throws TopLogicException
+	 *         If the process could never continue there.
 	 */
 	public void execute(Token previousToken, List<Edge> path, Object additional) {
 		ProcessExecution processExecution = previousToken.getProcessExecution();
@@ -528,7 +592,13 @@ public class ExecutionEngine extends ManagedClass {
 			|| target instanceof ExclusiveGateway
 			|| target instanceof EndEvent
 			|| target instanceof IntermediateThrowEvent
+			|| target instanceof IntermediateCatchEvent
 		) {
+			ResKey problem = getTriggerProblem(processExecution, target);
+			if (problem != null) {
+				throw new TopLogicException(problem);
+			}
+
 			Token nextToken = createActiveToken(processExecution, target, previousToken);
 
 			// Execute default operation only if the last edge doesn't skip it
@@ -644,6 +714,12 @@ public class ExecutionEngine extends ManagedClass {
 	}
 
 	private void activate(ProcessExecution processExecution, Token token) {
+		Node node = token.getNode();
+		ResKey problem = getWaitProblem(processExecution, node);
+		if (problem != null) {
+			Logger.error("The process '" + processExecution + "' waits at the node '" + name(node) + "' for ever: "
+				+ Resources.getLogInstance().getString(problem), ExecutionEngine.class);
+		}
 		processExecution.addActiveToken(token);
 	}
 

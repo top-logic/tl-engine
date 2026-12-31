@@ -42,7 +42,7 @@ As for [workflow definitions](doc:bpe/workflow-definitions#transactions), no ope
 
 An *option* is a `tl.bpe.bpml:Edge`, the last edge of the path it stands for (`Decision.getLastEdge()`):
 
-- an outgoing edge of the task leading to a task or an end event;
+- an outgoing edge of the task leading to a task, an end event or an intermediate event;
 - an outgoing edge of the task leading to an automatic gateway (`automatic` exclusive gateway, parallel gateway);
 - for an outgoing edge leading to an exclusive gateway the user decides at (`GuiEngine.needsDecision`), each outgoing edge of the gateway whose `HIDDEN` conditions hold. The path is the edge into the gateway followed by the chosen edge.
 
@@ -67,6 +67,12 @@ form type of a sequence flow is written as `<tl:formType value="my:Rejection"/>`
 ## Conditions
 
 The conditions of a sequence flow (`rule` of `tl.bpe.bpml:SequenceFlow`, `SequenceFlowRule` with `ConfigurableCondition`s) are evaluated by `FlowConditions`: a failing `DEFAULT` condition blocks the edge, a failing `HIDDEN` condition hides it from the options, a failing `WARNING` condition asks for a confirmation. An automatic exclusive gateway takes the first outgoing edge whose `DEFAULT` and `HIDDEN` conditions hold, else its default flow.
+
+## Events in the flow
+
+- A timer (`TimerEventDefinition`) at a start event, at the boundary of a task or at an intermediate catch event fires when its delay has elapsed since the process arrived there. The scheduler task `ProcessTimerTask` starts at exactly that time.
+- An intermediate throw event with a message starts the process its message flow leads to. An intermediate throw event with another definition, or without one, is passed.
+- Other events have no trigger: an intermediate catch event or boundary event that is no timer, a message without a message flow, a timer without a delay. A user cannot choose an event without a trigger as next step: the option is blocked by an error. If an automatic step leads there, or if a timer has no delay, only this branch of the process waits, and an error naming the process and the event is logged once.
 
 ## Refusals
 

@@ -18,6 +18,7 @@ import com.top_logic.bpe.bpml.display.RuleType;
 import com.top_logic.bpe.bpml.model.Collaboration;
 import com.top_logic.bpe.bpml.model.Edge;
 import com.top_logic.bpe.bpml.model.EndEvent;
+import com.top_logic.bpe.bpml.model.IntermediateEvent;
 import com.top_logic.bpe.bpml.model.ExclusiveGateway;
 import com.top_logic.bpe.bpml.model.Gateway;
 import com.top_logic.bpe.bpml.model.Lane;
@@ -107,11 +108,18 @@ public class GuiEngine {
 	/**
 	 * Checks whether navigating the given {@link Edge} is possible.
 	 * 
-	 * @return The messages of the {@link RuleType#DEFAULT} conditions of the edge that fail, an
-	 *         empty list meaning that navigation is possible.
+	 * @return The messages of the {@link RuleType#DEFAULT} conditions of the edge that fail, and the
+	 *         reason why the process could never continue at the target of the edge. An empty list
+	 *         means that navigation is possible.
 	 */
 	public List<ResKey> checkErrors(Token token, Edge edge) {
-		return FlowConditions.failures(edge, token.getProcessExecution(), RuleType.DEFAULT);
+		ProcessExecution execution = token.getProcessExecution();
+		List<ResKey> result = new ArrayList<>(FlowConditions.failures(edge, execution, RuleType.DEFAULT));
+		ResKey problem = ExecutionEngine.getTriggerProblem(execution, edge.getTarget());
+		if (problem != null) {
+			result.add(problem);
+		}
+		return result;
 	}
 
 	/**
@@ -136,8 +144,8 @@ public class GuiEngine {
 	 * The choices a user has when finishing the given {@link Token}.
 	 *
 	 * <p>
-	 * Each outgoing edge of the token's node leading to a {@link Task} or an {@link EndEvent} is a
-	 * choice of its own. An edge leading to a {@link Gateway} that {@link #needsDecision(Node)
+	 * Each outgoing edge of the token's node leading to a {@link Task}, an {@link EndEvent}, or an
+	 * {@link IntermediateEvent} is a choice of its own. An edge leading to a {@link Gateway} that {@link #needsDecision(Node)
 	 * needs a decision} offers a choice for each {@link #isVisible(Token, Edge) visible} outgoing
 	 * edge of the gateway; an edge leading to an automatic gateway is a single choice. Choices
 	 * whose path is blocked by an error are included, see {@link Decision#getErrors()}.
@@ -161,7 +169,7 @@ public class GuiEngine {
 				} else {
 					result.add(new Decision(token, List.of(edge)));
 				}
-			} else if (target instanceof Task || target instanceof EndEvent) {
+			} else if (target instanceof Task || target instanceof EndEvent || target instanceof IntermediateEvent) {
 				result.add(new Decision(token, List.of(edge)));
 			}
 		}

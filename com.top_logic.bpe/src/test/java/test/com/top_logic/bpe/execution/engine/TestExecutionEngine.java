@@ -28,6 +28,7 @@ import test.com.top_logic.util.sched.model.TaskTestUtil;
 
 import com.top_logic.base.administration.MaintenanceWindowManager;
 import com.top_logic.base.mail.MailSenderService;
+import com.top_logic.basic.Logger.LogEntry;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.basic.config.TypedConfiguration;
@@ -36,12 +37,16 @@ import com.top_logic.basic.thread.DryRun;
 import com.top_logic.basic.thread.DryRun.SkippedCall;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.thread.ThreadLocalBinding;
+import com.top_logic.basic.tools.CollectingLogListener;
 import com.top_logic.bpe.bpml.display.ConfigurableCondition;
 import com.top_logic.bpe.bpml.display.SequenceFlowRule;
 import com.top_logic.bpe.bpml.model.BoundaryEvent;
 import com.top_logic.bpe.bpml.model.Collaboration;
 import com.top_logic.bpe.bpml.model.Edge;
 import com.top_logic.bpe.bpml.model.Event;
+import com.top_logic.bpe.bpml.model.EventDefinition;
+import com.top_logic.bpe.bpml.model.IntermediateCatchEvent;
+import com.top_logic.bpe.bpml.model.IntermediateThrowEvent;
 import com.top_logic.bpe.bpml.model.ManualTask;
 import com.top_logic.bpe.bpml.model.Node;
 import com.top_logic.bpe.bpml.model.Process;
@@ -51,7 +56,9 @@ import com.top_logic.bpe.bpml.model.StartEvent;
 import com.top_logic.bpe.bpml.model.Task;
 import com.top_logic.bpe.bpml.model.TimerEventDefinition;
 import com.top_logic.bpe.bpml.model.TlBpeBpmlFactory;
+import com.top_logic.bpe.execution.engine.Decision;
 import com.top_logic.bpe.execution.engine.ExecutionEngine;
+import com.top_logic.bpe.execution.engine.GuiEngine;
 import com.top_logic.bpe.execution.engine.ProcessTimerTask;
 import com.top_logic.bpe.execution.model.ExecutionState;
 import com.top_logic.bpe.execution.model.ProcessExecution;
@@ -65,6 +72,8 @@ import com.top_logic.model.TLClassifier;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.search.persistency.attribute.expr.ExprStorageMapping;
 import com.top_logic.model.util.TLModelUtil;
+import com.top_logic.util.Resources;
+import com.top_logic.util.error.TopLogicException;
 import com.top_logic.util.model.ModelService;
 import com.top_logic.util.sched.task.result.TaskResult;
 import com.top_logic.util.sched.task.result.TaskResult.ResultType;
@@ -169,7 +178,7 @@ public class TestExecutionEngine extends BasicTestCase {
 			assertFalse(ExecutionEngine.isDue(token, new Date(date.getTime() - 1)));
 			return null;
 		});
-		ProcessExecution waiting = createExecution(gateway());
+		ProcessExecution waiting = createExecution(gateway(GATEWAY_OPEN));
 		inSystemContext(() -> {
 			Token token = waiting.getActiveTokens().iterator().next();
 			assertEquals(token.tCreationDate(), ExecutionEngine.getDueDate(token));
@@ -227,6 +236,158 @@ public class TestExecutionEngine extends BasicTestCase {
 		waitForNext(task, expiration(execution).getTime());
 	}
 
+	/** A timer in the middle of the flow fires at its date. */
+	public void testIntermediateTimer() {
+		startTimerTask(LONG_INTERVAL);
+		ProcessExecution execution = createExecution(before(catchEvent(timer(300L)), endEvent()));
+		Date expiration = expiration(execution);
+		waitForFinished(execution);
+		assertFalse("Not before the date.", finishDate(execution).before(expiration));
+	}
+
+	/** A user can complete a task that is followed by a timer. */
+	public void testIntermediateTimerAfterTask() {
+		startTimerTask(LONG_INTERVAL);
+		Node task = before(manualTask(), before(catchEvent(timer(100L)), endEvent()));
+		ProcessExecution execution = createExecution(task);
+
+		finishTask(execution);
+		waitForFinished(execution);
+	}
+
+	/** An event that throws nothing the engine knows is passed. */
+	public void testThrowEventWithoutMessage() {
+		for (Supplier<EventDefinition> definition : List.<Supplier<EventDefinition>> of(
+			() -> null,
+			() -> TlBpeBpmlFactory.getInstance().createSignalEventDefinition())) {
+
+			ProcessExecution execution = createExecution(before(throwEvent(definition), endEvent()));
+			update(execution);
+			assertTrue(isFinished(execution));
+
+			ProcessExecution afterTask =
+				createExecution(before(manualTask(), before(throwEvent(definition), endEvent())));
+			finishTask(afterTask);
+			assertTrue(isFinished(afterTask));
+		}
+	}
+
+	/** An event without a trigger only affects its own branch of the process. */
+	public void testBranchWithoutTrigger() throws InterruptedException {
+		checkDefectiveBranch(catchEvent(() -> TlBpeBpmlFactory.getInstance().createMessageEventDefinition()));
+		checkDefectiveBranch(
+			catchEvent(() -> TlBpeBpmlFactory.getInstance().createConditionalEventDefinition()));
+		checkDefectiveBranch(catchEvent(() -> null));
+	}
+
+	/** Like {@link #testBranchWithoutTrigger()} for a message that has no receiver. */
+	public void testBranchWithoutMessageFlow() throws InterruptedException {
+		checkDefectiveBranch(throwEvent(() -> TlBpeBpmlFactory.getInstance().createMessageEventDefinition()));
+	}
+
+	/** Like {@link #testBranchWithoutTrigger()} for a timer that never expires. */
+	public void testBranchWithTimerWithoutDelay() throws InterruptedException {
+		checkDefectiveBranch(catchEvent(timer(null)));
+	}
+
+	/**
+	 * The given event is reached by an automatic step: The problem is reported once, and the parallel
+	 * branch of the process continues.
+	 */
+	private void checkDefectiveBranch(Node event) throws InterruptedException {
+		String name = "Defect" + _taskCount;
+		Node waiting = manualTask();
+		inTransaction(() -> {
+			event.setName(name);
+			return null;
+		});
+		Node fork = before(parallelGateway(), before(event, endEvent()));
+		connect(fork, before(catchEvent(timer(50L)), before(waiting, endEvent())));
+		Node start = before(startEventWithoutTimer(), fork);
+
+		CollectingLogListener log = errorLog();
+		try {
+			ProcessTimerTask<?> task = startTimerTask(100);
+			ProcessExecution execution = createExecution(start);
+			waitFor("The other branch continues.", () -> isActive(execution, waiting));
+			assertTrue("The token waits.", isActive(execution, event));
+			assertNull("Not processed again.", inSystemContext(() -> {
+				Token token =
+					execution.getActiveTokens().stream().filter(t -> t.getNode() == event).findFirst().get();
+				return ExecutionEngine.getDueDate(token);
+			}));
+
+			// Neither a run of the task nor an update of the process reports the problem again.
+			ProcessExecution driver = createExecution(gateway("never"));
+			int started = _scheduler.getStartedTasks();
+			waitFor("Several runs.", () -> _scheduler.getStartedTasks() > started + 2);
+			update(execution);
+			waitUntilIdle();
+			assertEquals(ResultType.SUCCESS, lastResult(task));
+			assertFalse(isFinished(driver));
+			assertSingleError(log, execution, name);
+
+			finishTask(execution);
+			assertTrue(isFinished(execution));
+		} finally {
+			log.deactivate();
+			_scheduler.stopAndJoin(TIMEOUT);
+			_scheduler = null;
+		}
+	}
+
+	/** A timer without a delay at the boundary of a task does not prevent working on the task. */
+	public void testBoundaryTimerWithoutDelay() {
+		Node task = boundaryEvent(null);
+		Node first = before(manualTask(), before(task, endEvent()));
+		inTransaction(() -> {
+			((Task) task).getBoundaryEvents().iterator().next().setName("DefectBoundary");
+			return null;
+		});
+		CollectingLogListener log = errorLog();
+		try {
+			ProcessExecution execution = createExecution(first);
+			finishTask(execution);
+			assertTrue(isActive(execution, task));
+			update(execution);
+			assertSingleError(log, execution, "DefectBoundary");
+
+			finishTask(execution);
+			assertTrue(isFinished(execution));
+		} finally {
+			log.deactivate();
+		}
+	}
+
+	/** A user must not send a process to an event at which it can never continue. */
+	public void testChoosingEventWithoutTrigger() {
+		checkRefused(catchEvent(() -> TlBpeBpmlFactory.getInstance().createMessageEventDefinition()));
+		checkRefused(throwEvent(() -> TlBpeBpmlFactory.getInstance().createMessageEventDefinition()));
+	}
+
+	private void checkRefused(Node event) {
+		inTransaction(() -> {
+			event.setName("Refused");
+			return null;
+		});
+		Node task = before(manualTask(), before(event, endEvent()));
+		ProcessExecution execution = createExecution(task);
+		inSystemContext(() -> {
+			Decision decision = decision(execution);
+			assertTrue(decision.isBlocked());
+			assertContains("Refused", Resources.getInstance().getString(decision.getErrors().get(0)));
+			return null;
+		});
+		try {
+			finishTask(execution);
+			fail("Must be refused.");
+		} catch (TopLogicException ex) {
+			assertContains("Refused", Resources.getInstance().getString(ex.getErrorKey()));
+		}
+		assertTrue("The process stays where it is.", isActive(execution, task));
+		assertFalse(isActive(execution, event));
+	}
+
 	/** A process that cannot be continued does not affect the others. */
 	public void testDefectiveProcess() {
 		ProcessExecution withoutDelay = createExecution(startEvent(null));
@@ -246,7 +407,7 @@ public class TestExecutionEngine extends BasicTestCase {
 	/** A waiting gateway goes on after a change of data that is not observed. */
 	public void testWaitingGateway() {
 		Collaboration data = inTransaction(() -> TlBpeBpmlFactory.getInstance().createCollaboration());
-		ProcessExecution execution = createExecution(gateway());
+		ProcessExecution execution = createExecution(gateway(GATEWAY_OPEN));
 		startTimerTask(100);
 		waitFor("Several checks.", () -> _scheduler.getStartedTasks() > 2);
 		assertFalse(isFinished(execution));
@@ -387,17 +548,21 @@ public class TestExecutionEngine extends BasicTestCase {
 	private static Node startEvent(Long delay) {
 		return beforeEnd(() -> {
 			StartEvent result = TlBpeBpmlFactory.getInstance().createStartEvent();
-			result.setDefinition(timer(delay));
+			result.setDefinition(timer(delay).get());
 			return result;
 		});
 	}
 
 	/** A task of a user with a timer at its boundary that leads to an end event. */
 	private static Node boundaryEvent(long delay) {
+		return boundaryEvent(Long.valueOf(delay));
+	}
+
+	private static Node boundaryEvent(Long delay) {
 		ManualTask task = (ManualTask) manualTask();
 		beforeEnd(() -> {
 			BoundaryEvent result = TlBpeBpmlFactory.getInstance().createBoundaryEvent();
-			result.setDefinition(timer(Long.valueOf(delay)));
+			result.setDefinition(timer(delay).get());
 			result.setCancelActivity(true);
 			result.setAttachedTo(task);
 			return result;
@@ -405,17 +570,89 @@ public class TestExecutionEngine extends BasicTestCase {
 		return task;
 	}
 
+	private static CollectingLogListener errorLog() {
+		return new CollectingLogListener(AssertNoErrorLogListener.ERROR_AND_ABOVE, true);
+	}
+
+	private static void assertSingleError(CollectingLogListener log, ProcessExecution execution, String node) {
+		List<String> errors = log.getLogEntries().stream().map(LogEntry::getMessage).toList();
+		assertEquals(errors.toString(), 1, errors.size());
+		assertContains(node, errors.get(0));
+		assertContains(inSystemContext(execution::toString), errors.get(0));
+	}
+
+	private static boolean isActive(ProcessExecution execution, Node node) {
+		return inSystemContext(() -> execution.getActiveTokens().stream().anyMatch(t -> t.getNode() == node))
+			.booleanValue();
+	}
+
+	private static void update(ProcessExecution execution) {
+		inTransaction(() -> {
+			ExecutionEngine.getInstance().update(execution);
+			return null;
+		});
+	}
+
+	/** The only choice of a user for the only task of the given process. */
+	private static Decision decision(ProcessExecution execution) {
+		Token token = execution.getUserRelevantTokens().iterator().next();
+		List<Decision> result = GuiEngine.getInstance().getDecisions(token);
+		assertEquals(1, result.size());
+		return result.get(0);
+	}
+
+	private static void finishTask(ProcessExecution execution) {
+		inTransaction(() -> {
+			decision(execution).execute(null);
+			return null;
+		});
+	}
+
+	/** Connects the given nodes and returns the first one. */
+	private static Node before(Node node, Node next) {
+		connect(node, next);
+		return node;
+	}
+
+	private static Node endEvent() {
+		return inTransaction(() -> TlBpeBpmlFactory.getInstance().createEndEvent());
+	}
+
+	private static Node startEventWithoutTimer() {
+		return inTransaction(() -> TlBpeBpmlFactory.getInstance().createStartEvent());
+	}
+
+	private static Node parallelGateway() {
+		return inTransaction(() -> TlBpeBpmlFactory.getInstance().createParallelGateway());
+	}
+
+	private static Node catchEvent(Supplier<EventDefinition> definition) {
+		return inTransaction(() -> {
+			IntermediateCatchEvent result = TlBpeBpmlFactory.getInstance().createIntermediateCatchEvent();
+			result.setDefinition(definition.get());
+			return result;
+		});
+	}
+
+	private static Node throwEvent(Supplier<EventDefinition> definition) {
+		return inTransaction(() -> {
+			IntermediateThrowEvent result = TlBpeBpmlFactory.getInstance().createIntermediateThrowEvent();
+			result.setDefinition(definition.get());
+			return result;
+		});
+	}
+
 	private static Node manualTask() {
 		return inTransaction(() -> TlBpeBpmlFactory.getInstance().createManualTask());
 	}
 
-	/** A gateway that is open, when there is a workflow with the name {@link #GATEWAY_OPEN}. */
-	private static Node gateway() {
+	/** A gateway that is open, when there is a workflow with the given name. */
+	private static Node gateway(String workflow) {
 		Node result = beforeEnd(() -> TlBpeBpmlFactory.getInstance().createExclusiveGateway());
 		inTransaction(() -> {
 			SequenceFlow flow = (SequenceFlow) result.getOutgoing().iterator().next();
 			flow.setRule(rule("p -> m -> all(`tl.bpe.bpml:Collaboration`)"
-				+ ".filter(c -> $c.get(`tl.bpe.bpml:Collaboration#name`) == '" + GATEWAY_OPEN + "').size() > 0"));
+				+ ".filter(c -> $c.get(`tl.bpe.bpml:Collaboration#name`) == '" + workflow + "').size() > 0"));
 			return null;
 		});
 		return result;
@@ -444,10 +681,12 @@ public class TestExecutionEngine extends BasicTestCase {
 		});
 	}
 
-	private static TimerEventDefinition timer(Long delay) {
-		TimerEventDefinition result = TlBpeBpmlFactory.getInstance().createTimerEventDefinition();
-		result.setDelayInMillis(delay);
-		return result;
+	private static Supplier<EventDefinition> timer(Long delay) {
+		return () -> {
+			TimerEventDefinition result = TlBpeBpmlFactory.getInstance().createTimerEventDefinition();
+			result.setDelayInMillis(delay);
+			return result;
+		};
 	}
 
 	private static Node beforeEnd(Supplier<Node> node) {

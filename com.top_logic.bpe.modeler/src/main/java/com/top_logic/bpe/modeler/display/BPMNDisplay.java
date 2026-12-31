@@ -14,14 +14,12 @@ import java.util.Objects;
 import java.util.Set;
 
 import javax.xml.stream.XMLStreamException;
-import javax.xml.stream.XMLStreamWriter;
 
 import com.top_logic.base.services.simpleajax.JSSnipplet;
 import com.top_logic.basic.annotation.FrameworkInternal;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.xml.TagUtil;
 import com.top_logic.basic.xml.TagWriter;
-import com.top_logic.basic.xml.XMLStreamUtil;
 import com.top_logic.bpe.BPEUtil;
 import com.top_logic.bpe.bpml.BPMLDefinitions;
 import com.top_logic.bpe.bpml.exporter.BPMLExporter;
@@ -149,8 +147,7 @@ public class BPMNDisplay extends AbstractControl {
 		out.beginAttribute("data-bpml");
 		if (_model != null) {
 			try {
-				XMLStreamWriter xout = XMLStreamUtil.getDefaultOutputFactory().createXMLStreamWriter(out);
-				new BPMLExporter(xout, false).exportBPML(_model);
+				new BPMLExporter(out, false).exportBPML(_model);
 			} catch (XMLStreamException ex) {
 				throw new IOException(ex);
 			}

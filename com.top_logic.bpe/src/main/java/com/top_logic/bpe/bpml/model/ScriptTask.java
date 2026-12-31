@@ -6,6 +6,7 @@
 package com.top_logic.bpe.bpml.model;
 
 import com.top_logic.bpe.bpml.model.impl.ScriptTaskBase;
+import com.top_logic.bpe.bpml.model.visit.NodeVisitor;
 
 /**
  * Interface for {@link #SCRIPT_TASK_TYPE} business objects.
@@ -15,5 +16,9 @@ import com.top_logic.bpe.bpml.model.impl.ScriptTaskBase;
 public interface ScriptTask extends ScriptTaskBase {
 
 	// Wrapper functionality.
+	@Override
+	default <R, A, E extends Throwable> R visit(NodeVisitor<R, A, E> v, A arg) throws E {
+		return v.visit(this, arg);
+	}
 
 }

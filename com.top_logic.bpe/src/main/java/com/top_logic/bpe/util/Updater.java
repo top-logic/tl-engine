@@ -8,12 +8,16 @@ package com.top_logic.bpe.util;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Map.Entry;
+import java.util.Set;
 
-import org.apache.commons.collections4.BidiMap;
-
-import com.top_logic.basic.col.BidiHashMap;
+import com.top_logic.basic.StringServices;
 import com.top_logic.bpe.bpml.model.Externalized;
 import com.top_logic.bpe.bpml.model.annotation.BPMLExtension;
 import com.top_logic.model.ModelKind;
@@ -34,14 +38,19 @@ public class Updater {
 
 	private final TLObject _update;
 
-	private BidiMap<String, TLObject> _origById;
+	/** All parts of the {@link #_orig existing diagram}. */
+	private Set<TLObject> _origParts;
+
+	/** The parts of the {@link #_orig existing diagram} with an ID, by their ID. */
+	private Map<String, TLObject> _origById;
 
 	/**
 	 * Mapping of new diagram element to corresponding existing diagram element.
 	 */
-	private BidiMap<TLObject, TLObject> _replacements;
+	private Map<TLObject, TLObject> _replacements;
 
-	private List<TLObject> _outdated;
+	/** The values of {@link #_replacements}: an existing element replaces at most one new element. */
+	private Set<TLObject> _used;
 
 	private boolean _updateExtensions;
 
@@ -70,11 +79,12 @@ public class Updater {
 	 * @return The updated object.
 	 */
 	public TLObject update() {
-		_origById = new BidiHashMap<>();
+		_origParts = new LinkedHashSet<>();
+		_origById = new HashMap<>();
 		index(_orig);
 
-		_replacements = new BidiHashMap<>();
-		_outdated = new ArrayList<>();
+		_replacements = new LinkedHashMap<>();
+		_used = new HashSet<>();
 		findCandidates(_update, _orig);
 
 		TLObject result = doUpdate(_update);
@@ -90,8 +100,8 @@ public class Updater {
 			}
 		}
 
-		for (TLObject origObj : _origById.values()) {
-			if (!_replacements.containsValue(origObj)) {
+		for (TLObject origObj : _origParts) {
+			if (!_used.contains(origObj)) {
 				// The original was not reused (to replace an updated object), delete the original.
 				if (origObj.tValid()) {
 					// May already be implicitly deleted, due to deletion policies of references.
@@ -138,8 +148,8 @@ public class Updater {
 	 */
 	private void findCandidates(TLObject update, TLObject contextCandidate) {
 		TLObject candidate;
-		if (update instanceof Externalized) {
-			String extId = ((Externalized) update).getExtId();
+		String extId = extId(update);
+		if (extId != null) {
 			TLObject orig = _origById.get(extId);
 			if (orig == null) {
 				// New object.
@@ -150,6 +160,9 @@ public class Updater {
 		} else {
 			candidate = contextCandidate;
 		}
+		if (_used.contains(candidate)) {
+			candidate = update;
+		}
 
 		TLObject replacement;
 		if (candidate != null && candidate.tType() == update.tType()) {
@@ -159,11 +172,11 @@ public class Updater {
 				if (!_updateExtensions) {
 					copyExtensions(update, candidate);
 				}
-				_outdated.add(candidate);
 			}
 			replacement = update;
 		}
 		_replacements.put(update, replacement);
+		_used.add(replacement);
 
 		TLStructuredType updateType = update.tType();
 		for (TLStructuredTypePart attribute : updateType.getAllParts()) {
@@ -325,12 +338,22 @@ public class Updater {
 		return attribute.getAnnotation(BPMLExtension.class) != null;
 	}
 
+	/**
+	 * The ID of the given element in the diagram, <code>null</code> if it is identified by its position
+	 * only, e.g. the definition of an event.
+	 */
+	private static String extId(TLObject obj) {
+		return obj instanceof Externalized element ? StringServices.nonEmpty(element.getExtId()) : null;
+	}
+
 	private void index(TLObject obj) {
 		if (obj == null) {
 			return;
 		}
-		if (obj instanceof Externalized) {
-			_origById.put(((Externalized) obj).getExtId(), obj);
+		_origParts.add(obj);
+		String extId = extId(obj);
+		if (extId != null) {
+			_origById.put(extId, obj);
 		}
 
 		for (TLStructuredTypePart attr : obj.tType().getAllParts()) {

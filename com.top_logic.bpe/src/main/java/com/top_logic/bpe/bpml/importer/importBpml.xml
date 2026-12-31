@@ -126,7 +126,7 @@
 							<tag name="laneSet">
 								<dispatch id="lane-set-type">
 									<tag name="lane">
-										<object model-type="tl.bpe.bpml:Lane" id-attribute="id">
+										<object model-type="tl.bpe.bpml:Lane" id-attribute="id" var="lane">
 											<linking>
 												<list-linking name="tl.bpe.bpml:LaneSet#lanes"/>
 											</linking>
@@ -139,10 +139,17 @@
 													<ref handler-id="lane-set-type"/>
 												</tag>		
 												<tag name="flowNodeRef">
-													<object-ref id-attribute="text()">
-														<linking>
-															<ref-linking reverse="true" name="tl.bpe.bpml:Node#lane"/>
-														</linking>
+													<!-- Note: A node is also referenced by all lanes around its lane.
+														The model stores the innermost lane, no matter in which order the
+														lanes reference the node. -->
+													<object-ref id-attribute="text()" var="node">
+														<switch-block>
+															<case arguments="node,lane" predicate="node -> lane -> !$node.get(`tl.bpe.bpml:Node#lane`).recursion(l -> $l.instanceOf(`tl.bpe.bpml:Lane`) ? $l.get(`tl.bpe.bpml:Lane#owner`) : null).containsElement($lane)">
+																<linking target-var="node" value-var="lane">
+																	<ref-linking name="tl.bpe.bpml:Node#lane"/>
+																</linking>
+															</case>
+														</switch-block>
 													</object-ref>
 												</tag>
 												<tag name="extensionElements">

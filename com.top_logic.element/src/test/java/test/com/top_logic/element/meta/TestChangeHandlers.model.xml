@@ -131,6 +131,29 @@
 						</property>
 					</attributes>
 				</class>
+				<class name="Referrer">
+					<annotations>
+						<table name="PreloadTest"/>
+					</annotations>
+					<attributes>
+						<reference name="target"
+							multiple="false"
+							type="Item"
+						>
+							<annotations>
+								<storage-algorithm>
+									<foreign-key-storage
+										storage-attribute="inline"
+										storage-type="PreloadTest"
+									/>
+								</storage-algorithm>
+								<change-handlers>
+									<handler class="test.com.top_logic.element.meta.TestChangeHandlers$Recorder"/>
+								</change-handlers>
+							</annotations>
+						</reference>
+					</attributes>
+				</class>
 				<class name="Item">
 					<annotations>
 						<table name="PreloadTest"/>

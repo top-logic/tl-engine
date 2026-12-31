@@ -101,12 +101,24 @@ public interface MailFolder extends ContainerWrapper {
     /** 
      * Add a listener who will be informed, when new mails arrive in the folder.
      * 
+     * <p>
+     * The method can be called at any time from any thread. A listener that is already registered is
+     * not added again. A notification running at the same time in another thread may already call the
+     * given listener or not yet.
+     * </p>
+     * 
      * @param    aListener    The listener to be added.
      */
     public abstract void addMessageCountListener(MessageCountListener aListener);
 
     /** 
      * Remove a listener from the inner list.
+     * 
+     * <p>
+     * The method can be called at any time from any thread. It does not wait for running
+     * notifications: A notification running at the same time in another thread may still call the
+     * given listener once more.
+     * </p>
      * 
      * @param    aListener    The listener to be removed.
      */

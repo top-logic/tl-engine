@@ -1,8 +1,8 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { act } from 'react';
 
-vi.mock('../bridge/sse-client', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../bridge/sse-client')>()),
+vi.mock('./sse-client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./sse-client')>()),
   connect: () => {},
   subscribe: () => {},
   unsubscribe: () => {},
@@ -10,15 +10,15 @@ vi.mock('../bridge/sse-client', async (importOriginal) => ({
 
 // The bridge first, as the page loads it: the bridge entry reaches it through modules that the SSE client imports
 // as well, and these must see the mocked SSE client.
-import { MOUNT_ATTRIBUTE, findMountPoint, mount, unmount } from '../bridge/tl-react-bridge';
+import { MOUNT_ATTRIBUTE, findMountPoint, mount, unmount } from './tl-react-bridge';
 import { register, registerPart } from 'tl-react-bridge';
-import TLChoiceGroup from './TLChoiceGroup';
-import TLOptionChips from './TLOptionChips';
-import CheckboxPart from './form/CheckboxPart';
-import ChipPart from './chip/ChipPart';
-import ButtonPart from './button/ButtonPart';
-import FieldValuePart from './form/FieldValuePart';
-import { optionBlocks } from './optionGroups';
+import TLChoiceGroup from '../controls/TLChoiceGroup';
+import TLOptionChips from '../controls/TLOptionChips';
+import CheckboxPart from '../controls/form/CheckboxPart';
+import ChipPart from '../controls/chip/ChipPart';
+import ButtonPart from '../controls/button/ButtonPart';
+import FieldValuePart from '../controls/form/FieldValuePart';
+import { optionBlocks } from './option-groups';
 
 declare global {
   // eslint-disable-next-line no-var

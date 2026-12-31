@@ -1,4 +1,4 @@
-import { BACKGROUND_COMMAND, React, useTLState, useTLCommand, useI18N, anchoredOverlayOf, optionTooltipProps, useCloseOnOutsidePress, usePopover, useMergeRefs, useChoiceValue, rootClassName, createPortal, useFieldLabelProps, useFieldOffersReset, ThemeIcon, useListReorder, reorderState, filterOptions, labelMatches, useListMarking, markGestureOf, isListCursorKey, moveListCursor, listPageSize, usePointerMoved, useFocusAfterRemove, usePart, OptionValues, valueBlocks, ValuesLead, ValuesBreak, ICON_HANDLE, ICON_SEARCH, ICON_LIST_OPEN, ICON_LIST_CLOSED, ICON_CONFIRM,
+import { BACKGROUND_COMMAND, React, useTLState, useTLCommand, useI18N, anchoredOverlayOf, optionTooltipProps, useCloseOnOutsidePress, usePopover, useMergeRefs, useChoiceValue, rootClassName, createPortal, useFieldLabelProps, useFieldOffersReset, ThemeIcon, useListReorder, reorderState, filterOptions, labelMatches, useListMarking, markGestureOf, isListCursorKey, moveListCursor, listPageSize, usePointerMoved, useFocusAfterRemove, usePart, OptionValues, optionBlocks, valueBlocks, ValuesLead, ValuesBreak, ICON_HANDLE, ICON_SEARCH, ICON_LIST_OPEN, ICON_LIST_CLOSED, ICON_CONFIRM,
   ICON_ADD, isCompositionKey, popupAnchorOf, useButtonDefaults, useStandaloneKeyboardScope } from 'tl-react-bridge';
 import type { TLCellProps, DropdownSelectStateJson, ReorderItemProps, ReorderHandleProps, ColorRole, MarkGesture } from 'tl-react-bridge';
 import {
@@ -11,7 +11,6 @@ import { chipFocusTargets } from './chip/chipFocus';
 import { fieldStateAttrs, showsValueOnly } from './form/fieldState';
 import { ClearButton, offersClearByModel } from './form/ClearButton';
 import { findTypeAheadMatch, isTypeAheadKey, useTypeAhead } from './typeAhead';
-import { optionBlocks } from './optionGroups';
 import { useButtonPresentation } from './button/useButtonPresentation';
 
 const { useState, useCallback, useRef, useEffect, useMemo } = React;

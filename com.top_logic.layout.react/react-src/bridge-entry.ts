@@ -124,9 +124,13 @@ export {
   useSuggestions, applySuggestion, CMD_SUGGEST, ARG_SUGGEST_TEXT, ARG_SUGGEST_CARET, SUGGEST_DEBOUNCE_MS,
 } from './bridge/suggestions';
 export type { Suggestions, SuggestionsOptions, SuggestionsAnswer, ComboboxAttributes } from './bridge/suggestions';
-export { OptionValues, OPTION_TOOLTIP_PREFIX, optionTooltipProps, valueBlocks, ValuesLead, ValuesBreak } from './bridge/option-values';
+export { OptionValues, OPTION_TOOLTIP_PREFIX, optionTooltipProps, valueBlocks, ValuesLead, ValuesBreak, GROUP_SEPARATOR_CLASS } from './bridge/option-values';
 export type { OptionGroups, ValueBlock } from './bridge/option-values';
 export type { OptionDescriptor } from './bridge/option-values';
+export { ORIENTATION_HORIZONTAL, OptionGroupBlock, optionBlocks, optionGroupsClass } from './bridge/option-groups';
+export type { IndexedOption, OptionBlock } from './bridge/option-groups';
+export { radioArrowTarget, useRadioSegments } from './bridge/radio-segments';
+export type { RadioSegments, RadioSegmentsOptions } from './bridge/radio-segments';
 export { moveItem, usePendingValue } from './bridge/pending-value';
 export type { PendingValue } from './bridge/pending-value';
 export { ARG_TEXT, CMD_ENTER_TEXT, useChoiceValue } from './bridge/choice-value';

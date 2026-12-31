@@ -32,8 +32,14 @@ function changedTo(...values: string[]) {
   return [CMD_VALUE_CHANGED, { [ARG_VALUE]: values }];
 }
 
+/** The segment of the given option: a radio in a field choosing one, a toggle in one choosing several. */
 function segment(name: string) {
-  return screen.getByRole('button', { name });
+  return screen.queryByRole('radio', { name }) ?? screen.getByRole('button', { name });
+}
+
+/** The element around the segments. */
+function bar() {
+  return document.getElementById(CONTROL_ID)!;
 }
 
 afterEach(() => {
@@ -42,15 +48,16 @@ afterEach(() => {
 });
 
 describe('TLSegmentedChoice as MUI ToggleButtonGroup', () => {
-  it('renders a pressed segment for the chosen option, in a labelled group', () => {
+  it('renders a checked radio for the chosen option, in a labelled radio group', () => {
     mountSegmented({ value: [BETA] }, { fieldLabel: fieldLabel(FIELD_ID, CONTROL_ID, vi.fn()) });
 
-    const group = screen.getByRole('group');
+    const group = screen.getByRole('radiogroup');
     expect(group.id).toBe(CONTROL_ID);
     expect(group.classList).toContain('MuiToggleButtonGroup-root');
     expect(group.getAttribute('aria-labelledby')).toBe(FIELD_ID + '-label');
-    expect(segment('Beta').getAttribute('aria-pressed')).toBe('true');
-    expect(segment('Alpha').getAttribute('aria-pressed')).toBe('false');
+    expect(segment('Beta').getAttribute('aria-checked')).toBe('true');
+    expect(segment('Alpha').getAttribute('aria-checked')).toBe('false');
+    expect(segment('Beta').hasAttribute('aria-pressed')).toBe(false);
   });
 
   it('offers the explanation of every option as tooltip of its segment', () => {
@@ -90,10 +97,36 @@ describe('TLSegmentedChoice as MUI ToggleButtonGroup', () => {
     expect(sent.mock.calls).toEqual([changedTo('a')]);
   });
 
+  it('is one tab stop whose arrow keys move the choice, where it takes one option', async () => {
+    const sent = mountSegmented({ value: [ALPHA] });
+
+    expect([segment('Alpha').tabIndex, segment('Beta').tabIndex]).toEqual([0, -1]);
+    await userEvent.tab();
+    await userEvent.keyboard('{ArrowRight}');
+    await settle();
+    expect(document.activeElement).toBe(segment('Beta'));
+    await userEvent.keyboard('{ArrowRight}');
+    await settle();
+
+    expect(document.activeElement).toBe(segment('Alpha'));
+    expect(sent.mock.calls).toEqual([changedTo('b'), changedTo('a')]);
+  });
+
+  it('has a tab stop per toggle where it takes several options, the arrow keys changing no value', async () => {
+    const sent = mountSegmented({ value: [ALPHA], multiSelect: true });
+
+    expect([segment('Alpha').tabIndex, segment('Beta').tabIndex]).toEqual([0, 0]);
+    await userEvent.tab();
+    await userEvent.keyboard('{ArrowRight}');
+    await settle();
+
+    expect(sent).not.toHaveBeenCalled();
+  });
+
   it('shows the chosen values while read-only', () => {
     mountSegmented({ value: [ALPHA], editable: false });
 
-    expect(screen.queryByRole('group')).toBeNull();
+    expect(screen.queryByRole('radiogroup')).toBeNull();
     expect(document.getElementById(CONTROL_ID)!.textContent).toBe('Alpha');
   });
 
@@ -104,6 +137,49 @@ describe('TLSegmentedChoice as MUI ToggleButtonGroup', () => {
     await settle();
 
     expect(sent).not.toHaveBeenCalled();
+  });
+});
+
+/** Two options below "Greek", one below "Latin", one belonging to no group. */
+const GROUPS = [{ label: 'Greek' }, { label: 'Latin' }, {}];
+const GROUPED = [
+  { ...ALPHA, group: 0 }, { ...BETA, group: 0 }, { value: 'l', label: 'Lambda', group: 1 },
+  { value: 'x', label: 'Other', group: 2 },
+];
+
+describe('TLSegmentedChoice with grouped options as MUI ToggleButtonGroups', () => {
+  it('shows a bar per group below its heading, the group named by the heading', () => {
+    mountSegmented({ options: GROUPED, groups: GROUPS, value: [GROUPED[2]], multiSelect: true });
+
+    expect(bar().getAttribute('role')).toBe('group');
+    const texts = (name: string) => Array.from(screen.getByRole('group', { name }).querySelectorAll('button'))
+      .map(button => button.textContent);
+    expect(texts('Greek')).toEqual(['Alpha', 'Beta']);
+    expect(texts('Latin')).toEqual(['Lambda']);
+    expect(document.querySelectorAll('.MuiToggleButtonGroup-root')).toHaveLength(3);
+    expect(Array.from(bar().querySelectorAll('.tl-option-groups__label')).map(e => e.textContent))
+      .toEqual(['Greek', 'Latin']);
+    expect(segment('Lambda').getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('is one radio group across all bars: one tab stop, the arrow keys lead into the next group', async () => {
+    const sent = mountSegmented({ options: GROUPED, groups: GROUPS, value: [GROUPED[1]] });
+
+    expect(screen.getAllByRole('radiogroup')).toEqual([bar()]);
+    expect(screen.getAllByRole('radio').map(radio => radio.tabIndex)).toEqual([-1, 0, -1, -1]);
+    await userEvent.tab();
+    await userEvent.keyboard('{ArrowRight}');
+    await settle();
+
+    expect(document.activeElement).toBe(segment('Lambda'));
+    expect(sent.mock.calls).toEqual([changedTo('l')]);
+  });
+
+  it('shows the chosen values group by group while read-only', () => {
+    mountSegmented({ options: [], groups: GROUPS, value: [GROUPED[0], GROUPED[2]], multiSelect: true, editable: false });
+
+    expect(Array.from(bar().querySelectorAll('.tl-select__values-heading')).map(e => e.textContent))
+      .toEqual(['Greek: ', 'Latin: ']);
   });
 });
 
@@ -179,7 +255,7 @@ describe('TLSegmentedChoice as MUI ToggleButtonGroup wider than its frame', () =
 
   it('scrolls and keeps the labels whole on a touch-only device only', () => {
     mountAdapter(MuiSegmentedChoiceAdapter, { options: MANY, display: 'segmented', value: [] });
-    const group = screen.getByRole('group');
+    const group = bar();
 
     const touchOnly = (rule: CSSStyleRule) => rule.parentRule instanceof CSSMediaRule
       && rule.parentRule.conditionText === '(hover: none) and (pointer: coarse)';

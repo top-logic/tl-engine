@@ -42,7 +42,8 @@ public class ReactConcealedPasswordInputControl extends ReactPasswordInputContro
 	private boolean _clientInput;
 
 	/**
-	 * Creates a {@link ReactConcealedPasswordInputControl}.
+	 * Creates a {@link ReactConcealedPasswordInputControl} whose input is recorded in a script, and
+	 * can be entered by a replayed script and by an agent.
 	 *
 	 * @param context
 	 *        The React context for ID allocation and SSE registration.
@@ -51,7 +52,23 @@ public class ReactConcealedPasswordInputControl extends ReactPasswordInputContro
 	 *        {@code null} while no password is set.
 	 */
 	public ReactConcealedPasswordInputControl(ReactContext context, FieldModel model) {
-		super(context, model);
+		this(context, model, false);
+	}
+
+	/**
+	 * Creates a {@link ReactConcealedPasswordInputControl}.
+	 *
+	 * @param context
+	 *        The React context for ID allocation and SSE registration.
+	 * @param model
+	 *        The field model. It accepts the typed text, the empty text for no password, and holds
+	 *        {@code null} while no password is set.
+	 * @param browserOnly
+	 *        Whether the value is taken from the browser of the user only, see
+	 *        {@link ReactPasswordInputControl#ReactPasswordInputControl(ReactContext, FieldModel, boolean)}.
+	 */
+	public ReactConcealedPasswordInputControl(ReactContext context, FieldModel model, boolean browserOnly) {
+		super(context, model, browserOnly);
 		showConcealed(model.getValue(), true);
 		super.setSendValueOnBlur(true);
 	}

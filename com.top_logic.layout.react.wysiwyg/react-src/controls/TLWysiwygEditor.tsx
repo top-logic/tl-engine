@@ -240,6 +240,9 @@ const TLWysiwygEditor: React.FC<TLCellProps> = ({ controlId }) => {
       StarterKit.configure({
         // The link is the one writing object links as they are stored, see below.
         link: false,
+        // Code and the code block are brought by HtmlPassthrough.
+        code: false,
+        codeBlock: false,
         // Opening existing content must not change its stored markup, so no empty paragraph is
         // appended after a trailing table or code block.
         trailingNode: false,

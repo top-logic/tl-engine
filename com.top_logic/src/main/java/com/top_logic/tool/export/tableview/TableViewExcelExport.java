@@ -18,6 +18,8 @@ import java.util.Locale;
 import java.util.function.Function;
 
 import org.apache.poi.hssf.usermodel.HSSFWorkbook;
+import org.apache.poi.ss.usermodel.Cell;
+import org.apache.poi.ss.usermodel.HorizontalAlignment;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.ss.usermodel.WorkbookFactory;
@@ -34,6 +36,7 @@ import com.top_logic.basic.util.ResKey;
 import com.top_logic.model.annotate.ui.ValueColor;
 import com.top_logic.table.Aggregator;
 import com.top_logic.table.Column;
+import com.top_logic.table.ColumnAlignment;
 import com.top_logic.table.ColumnView;
 import com.top_logic.table.Group;
 import com.top_logic.table.RowKind;
@@ -61,6 +64,12 @@ import com.top_logic.util.Resources;
  * {@link TableView#cellColor(com.top_logic.table.Row, String) own role}, else in the
  * {@link TableView#rowColor(com.top_logic.table.Row) role of its row}. A cell without a role is not
  * filled.
+ * </p>
+ *
+ * <p>
+ * The heading and the cells of a column, the aggregates included, stand on the side the
+ * {@link Column#alignment() alignment} of the column names. A cell whose content Excel puts there by
+ * itself gets no alignment, and one its renderer or the template aligns keeps that one.
  * </p>
  *
  * <p>
@@ -233,7 +242,8 @@ public class TableViewExcelExport {
 				// The custom context is the renderer's per-column state, created once per column as
 				// the export of a classic table does.
 				columns.add(new ExportColumn(label(columnView.label()), columnView.width(), renderer,
-					renderer.newCustomContext(ViewRenderContext.COLUMN), columnView.headerRole()));
+					renderer.newCustomContext(ViewRenderContext.COLUMN), columnView.headerRole(),
+					column.alignment()));
 				if (index < frozenDisplayed) {
 					frozen++;
 				}
@@ -426,7 +436,7 @@ public class TableViewExcelExport {
 			ExcelValue header = new ExcelValue(0, 0, column.label(), fill(column.headerRole()));
 			header.setBold();
 			header.setFontSize(HEADER_FONT_SIZE);
-			writer.write(header);
+			writeCell(writer, column, header);
 		}
 	}
 
@@ -438,8 +448,38 @@ public class TableViewExcelExport {
 			ViewRenderContext context = contexts.get(n);
 			context.update(values.get(n), modelRow, excelRow, n);
 			Object cell = columns.get(n).renderer().renderCell(context);
-			writer.write(filled(cell, n < roles.size() ? fill(roles.get(n)) : null));
+			writeCell(writer, columns.get(n), filled(cell, n < roles.size() ? fill(roles.get(n)) : null));
 		}
+	}
+
+	/**
+	 * Writes a cell of the given column, on the side the column puts its content on.
+	 */
+	private static void writeCell(ExcelWriter writer, ExportColumn column, Object value) throws IOException {
+		int row = writer.currentRow();
+		int col = writer.currentColumn();
+		writer.write(value);
+
+		Cell cell = writer.resolveCell(row, col);
+		HorizontalAlignment alignment =
+			column.alignment() == ColumnAlignment.END ? HorizontalAlignment.RIGHT : HorizontalAlignment.LEFT;
+		if (cell.getCellStyle().getAlignment() == HorizontalAlignment.GENERAL && !isAlignedByItself(cell, alignment)) {
+			writer.align(cell, alignment);
+		}
+	}
+
+	/**
+	 * Whether Excel puts the content of the given cell on the given side without being told so: a
+	 * number and a date to the right, a text to the left. The result of a formula is not known here,
+	 * and an empty cell has nothing to align.
+	 */
+	private static boolean isAlignedByItself(Cell cell, HorizontalAlignment alignment) {
+		return switch (cell.getCellType()) {
+			case NUMERIC -> alignment == HorizontalAlignment.RIGHT;
+			case STRING -> alignment == HorizontalAlignment.LEFT || cell.getStringCellValue().isEmpty();
+			case BLANK, _NONE -> true;
+			case BOOLEAN, ERROR, FORMULA -> false;
+		};
 	}
 
 	/** The fill color of the given role, {@code null} for no role and a role without a fill. */
@@ -517,7 +557,7 @@ public class TableViewExcelExport {
 			}
 			ExcelValue bold = cell instanceof ExcelValue excelValue ? excelValue : new ExcelValue(0, 0, cell);
 			bold.setBold();
-			writer.write(bold);
+			writeCell(writer, columns.get(n), bold);
 		}
 	}
 
@@ -623,9 +663,11 @@ public class TableViewExcelExport {
 	 *        The renderer's {@link ExcelCellRenderer#newCustomContext(ExcelCellRenderer.ColumnContext) context} of this column.
 	 * @param headerRole
 	 *        The {@link ColumnView#headerRole() color role} of the heading, {@code null} for none.
+	 * @param alignment
+	 *        The {@link Column#alignment() side} the heading and the cells put their content on.
 	 */
 	public record ExportColumn(String label, int width, ExcelCellRenderer renderer, Object customContext,
-			ValueColor headerRole) {
+			ValueColor headerRole, ColumnAlignment alignment) {
 		// Pure value type.
 	}
 

@@ -638,14 +638,14 @@ public class TestMergeDuplicateObjectsProcessor extends AbstractLinkTableMigrati
 	private void assertUnreadable(MigrationProcessor merge, String error) throws Exception {
 		List<String> before = snapshot();
 		try (Encryption encryption = new Encryption()) {
-			assertUnreadable(merge, error + "The encryption service is not started. No objects merged.", before);
+			assertUnreadable(merge, error + "The encryption service is not started. No objects merged", before);
 		}
 		try (Encryption encryption = new Encryption("")) {
-			assertUnreadable(merge, error + "Encryption key not initialized. No objects merged.", before);
+			assertUnreadable(merge, error + "Encryption key not initialized. No objects merged", before);
 		}
 		try (Encryption encryption = new Encryption(OTHER_ENCRYPTION_KEY)) {
 			assertUnreadable(merge, error
-				+ "The content cannot be decrypted with the key of the application. No objects merged.", before);
+				+ "The content cannot be decrypted with the key of the application. No objects merged", before);
 		}
 	}
 
@@ -655,6 +655,9 @@ public class TestMergeDuplicateObjectsProcessor extends AbstractLinkTableMigrati
 		assertEquals(before, snapshot());
 		assertEquals(log.getErrors().toString(), 1, log.getErrors().size());
 		assertContains(error, log.getErrors().get(0));
+		Throwable reason = log.getFirstProblem();
+		assertNotNull("Reason not reported as exception.", reason);
+		assertContains("The encrypted attribute values of object ", reason.getMessage());
 		assertFalse(log.getInfos().toString(), log.getInfos().stream().anyMatch(info -> info.contains("Merg")));
 	}
 

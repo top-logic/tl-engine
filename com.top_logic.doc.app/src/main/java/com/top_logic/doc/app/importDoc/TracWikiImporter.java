@@ -90,6 +90,10 @@ public class TracWikiImporter {
 	/** CSS class of inline codes in code tags */
 	private static final String INLINE_CODE = "inlineCode";
 
+	/** Selects the elements that are displayed as inline code. */
+	private static final String INLINE_CODE_SELECTOR =
+		String.join(",", HTMLConstants.CODE, HTMLConstants.KBD, HTMLConstants.SAMP, HTMLConstants.TT);
+
 	/** HTML tag name "del" */
 	private static final String DEL = "del";
 
@@ -365,13 +369,20 @@ public class TracWikiImporter {
 	/**
 	 * Formats code blocks and inline codes.
 	 * 
+	 * <p>
+	 * Code within a line, marked as {@link HTMLConstants#CODE}, {@link HTMLConstants#TT},
+	 * {@link HTMLConstants#KBD} or {@link HTMLConstants#SAMP}, becomes the inline code of the
+	 * documentation.
+	 * </p>
+	 *
 	 * @param wikipage
 	 *        {@link Element} containing the relevant contents of the HTML page.
 	 */
 	private void formatCodeSnippets(Element wikipage) {
-		Elements inlineCodes = wikipage.getElementsByTag(HTMLConstants.CODE);
+		Elements inlineCodes = wikipage.select(INLINE_CODE_SELECTOR);
 		for (Element element : inlineCodes) {
 			element.children().unwrap();
+			element.tagName(HTMLConstants.CODE);
 			element.addClass(HLJS);
 			element.addClass(INLINE_CODE);
 		}

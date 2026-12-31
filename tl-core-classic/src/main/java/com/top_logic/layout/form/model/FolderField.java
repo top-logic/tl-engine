@@ -17,7 +17,6 @@ import com.top_logic.common.webfolder.ui.WebFolderComponent;
 import com.top_logic.common.webfolder.ui.WebFolderComponent.WebFolderUploadExecutor;
 import com.top_logic.common.webfolder.ui.WebFolderUIFactory;
 import com.top_logic.common.webfolder.ui.commands.UploadDialog;
-import com.top_logic.knowledge.analyze.DefaultAnalyzeService;
 import com.top_logic.knowledge.wrap.WebFolder;
 import com.top_logic.layout.ResourceView;
 import com.top_logic.layout.SingleSelectionModel;
@@ -143,8 +142,6 @@ public class FolderField extends FormGroup implements FolderDataOwner {
 	 *        can the document be updated
 	 * @param canDelete
 	 *        can the document be deleted
-	 * @param withAnalysis
-	 *        will analysis fields (similar documents and keywords) be shown
 	 * @param resources
 	 *        bas for the I18N
 	 * @return the requested {@link TableConfiguration}
@@ -152,10 +149,9 @@ public class FolderField extends FormGroup implements FolderDataOwner {
 	public static TableConfiguration createTableConfiguration(ExecutableState canAddToClipboard,
 			ExecutableState canUpdate,
 			ExecutableState canDelete,
-			boolean withAnalysis, ResourceView resources) {
+			ResourceView resources) {
 		WebFolderColumnDescriptionBuilder descriptionBuilder =
 			new WebFolderColumnDescriptionBuilder(canAddToClipboard, canUpdate, canDelete);
-		descriptionBuilder.setAnalysis(withAnalysis);
 		TableConfiguration tableConfiguration = descriptionBuilder.createWebFolderColumns();
 		tableConfiguration.setResPrefix(resources);
 		return tableConfiguration;
@@ -211,12 +207,11 @@ public class FolderField extends FormGroup implements FolderDataOwner {
 		ExecutableState canAddToClipboard = defaultClipabilioty;
 		ExecutableState canCreateFolder = defaultModifyability;
 		List<String> allowedFileTypes = UploadDialog.ALL_TYPES;
-		boolean withAnalysis = DefaultAnalyzeService.isAvailable();
 		ExecutableState canUpdateDocument = defaultModifyability;
 		ExecutableState canDeleteDocument = defaultModifyability;
 		ResourceView resources = WebFolderUtils.DEFAULT_WEBFOLDER_RESOURCES;
 		TableConfiguration tableConfig =
-			createTableConfiguration(canAddToClipboard, canUpdateDocument, canDeleteDocument, withAnalysis, resources);
+			createTableConfiguration(canAddToClipboard, canUpdateDocument, canDeleteDocument, resources);
 		String[] folderColumns = null;
 		boolean withDescription = true;
 		

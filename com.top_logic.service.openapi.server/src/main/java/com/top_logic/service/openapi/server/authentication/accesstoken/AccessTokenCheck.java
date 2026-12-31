@@ -91,8 +91,7 @@ public final class AccessTokenCheck {
 					try {
 						AccessTokens.touch(token, now);
 					} catch (RuntimeException ex) {
-						// A last-used stamp that could not be written - two requests racing on one token,
-						// say - is no reason to refuse a valid credential.
+						// A last-used stamp that could not be written is no reason to refuse a valid credential.
 						Logger.warn("Could not record the use of personal access token '" + token.getName() + "' of '"
 							+ token.getOwner().getName() + "'.", ex, AccessTokenCheck.class);
 					}

@@ -10,6 +10,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.Date;
 import java.util.HashSet;
 import java.util.List;
@@ -65,6 +66,7 @@ import com.top_logic.service.openapi.server.impl.ComputationFailure;
 import com.top_logic.service.openapi.server.impl.ServiceRequest;
 import com.top_logic.service.openapi.server.stream.EventStreams.Intervals;
 import com.top_logic.service.openapi.server.stream.StreamClient.Received;
+import com.top_logic.service.openapi.server.stream.StreamPosition.ChangePosition;
 import com.top_logic.tool.boundsec.manager.AccessManager;
 import com.top_logic.util.error.TopLogicException;
 import com.top_logic.util.model.ModelService;
@@ -282,6 +284,123 @@ public class TestEventStream extends BasicTestCase {
 		StreamClient resumed =
 			open(streams(LAZY), changesAndDates(), null, Map.of(), new StreamClient().lastEventId(position));
 		assertEquals(List.of("\"+b\"", "\"!b\""), data(resumed.awaitEvents(2)));
+	}
+
+	/** The identifiers do not tell anything about an object without event. */
+	public void testPositionDisclosesNothing() throws Exception {
+		EventStreamMethodBuilder.Config config = config(
+			changeSource("task -> change -> { name = $task.get(`TestEventStream:Task#name`);"
+				+ " $name == 'filtered' ? null : $name }"),
+			source(dateSource(), DATES, "task -> { name = $task.get(`TestEventStream:Task#name`);"
+				+ " $name == 'filtered' ? null : '!' + $name }"));
+		EventStreams streams = streams(new Intervals(1, 3_600_000, 3_600_000, 3_600_000));
+		StreamClient client = open(streams, config, _reader, Map.of(), new StreamClient());
+		// Each sign of life is followed by a step, the work of the beginning needs fewer ones.
+		client.awaitReceived(10);
+
+		Date past = new Date(System.currentTimeMillis() - 1000);
+		Set<ObjectKey> visible = new HashSet<>();
+		visible.add(newTask("a", past, _reader).tId());
+		client.awaitEvents(2);
+		ChangePosition before = decode(client.awaitReceived(client.received().size() + 10).getLast()).changes();
+
+		for (int n = 0; n < 5; n++) {
+			newTask("hidden", past);
+			newTask("filtered", past, _reader);
+			assertEquals("The position does not tell that something has changed.", before,
+				decode(client.awaitReceived(client.received().size() + 5).getLast()).changes());
+		}
+		visible.add(newTask("b", past, _reader).tId());
+		client.awaitEvents(4);
+		List<Received> all = client.awaitReceived(client.received().size() + 5);
+		client.disconnect();
+		assertEquals(List.of("\"a\"", "\"!a\"", "\"b\"", "\"!b\""), data(events(all)));
+
+		List<StreamPosition> dates =
+			events(all).stream().filter(event -> event.data().contains("!")).map(TestEventStream::decode).toList();
+		assertEquals("The position does not tell that something else was due.",
+			dates.get(0).run().target(), dates.get(1).dates());
+
+		Set<StreamPosition> resumed = new HashSet<>();
+		for (int n = 0; n < all.size(); n++) {
+			StreamPosition position = decode(all.get(n));
+			assertDisclosed(visible, position.changes().object());
+			assertDisclosed(visible, position.run() == null ? null : position.run().object());
+			if (resumed.add(position.at(0))) {
+				StreamClient next =
+					open(_streams, config, _reader, Map.of(), new StreamClient().lastEventId(all.get(n).id()));
+				List<String> expected = new ArrayList<>(data(events(all.subList(n + 1, all.size()))));
+				TLObject end = newTask("end", null, _reader);
+				expected.add("\"end\"");
+				// Changes and dates are independent of each other, only their own order is fixed.
+				List<String> actual = data(next.awaitEvents(expected.size()));
+				assertEquals("After " + position, changesFirst(expected), changesFirst(actual));
+				next.disconnect();
+				commit(end::tDelete);
+			}
+		}
+	}
+
+	/** At fixed times, the position moves on also without event. */
+	public void testPositionMovesOnRefresh() throws Exception {
+		EventStreams streams = streams(new Intervals(5, 3_600_000, 20, 3_600_000));
+		StreamClient client = open(streams, changesAndDates(), _reader, Map.of(), new StreamClient());
+		newTask("hidden", new Date());
+		long revision = HistoryUtils.getLastRevision().getCommitNumber();
+		client.awaitPosition(received -> decode(received).oldestRevision() >= revision);
+		assertEquals(List.of(), client.data());
+	}
+
+	/** A long history is continued at the ends of its sections, also without event. */
+	public void testPositionMovesInLongHistory() throws Exception {
+		StreamClient client = open(_streams, changes(), _reader, Map.of(), new StreamClient());
+		String start = client.position();
+		client.disconnect();
+		TLObject task = newTask("hidden");
+		for (int n = 0; n < 210; n++) {
+			String name = "hidden" + n;
+			commit(() -> task.tUpdateByName("name", name));
+		}
+		newTask("end", null, _reader);
+
+		EventStreams streams = streams(new Intervals(1, 3_600_000, 3_600_000, 3_600_000));
+		StreamClient resumed =
+			open(streams, changes(), _reader, Map.of(), new StreamClient().lastEventId(start));
+		assertEquals(List.of("\"+end\""), data(resumed.awaitEvents(1)));
+		long first = decode(start).changes().revision();
+		Set<Long> sections = new HashSet<>();
+		for (Received received : resumed.received()) {
+			ChangePosition changes = decode(received).changes();
+			if (received.name() == null && changes.object() == null && changes.revision() != first) {
+				sections.add(changes.revision() % 100);
+			}
+			if (received.name() != null) {
+				break;
+			}
+		}
+		assertEquals(Set.of(99L), sections);
+	}
+
+	private static List<String> changesFirst(List<String> data) {
+		return data.stream().sorted(Comparator.comparing(text -> text.startsWith("\"!"))).toList();
+	}
+
+	private static StreamPosition decode(Received received) {
+		return decode(received.id());
+	}
+
+	private static StreamPosition decode(String id) {
+		StreamPosition result = StreamPosition.decode(id, PersistencyLayer.getKnowledgeBase().getMORepository());
+		assertNotNull(id, result);
+		return result;
+	}
+
+	private static List<Received> events(List<Received> received) {
+		return received.stream().filter(event -> event.name() != null).toList();
+	}
+
+	private static void assertDisclosed(Set<ObjectKey> visible, ObjectKey object) {
+		assertTrue("There was no event about " + object, object == null || visible.contains(object));
 	}
 
 	/** Positions that cannot be continued lead to the event that lets the client load its data. */

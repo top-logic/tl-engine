@@ -80,6 +80,23 @@ import com.top_logic.util.model.ModelService;
  * account with its current rights. The events are written after this context has ended, so that a client
  * that does not read occupies nothing but the thread.
  * </p>
+ *
+ * <h2>Disclosed position</h2>
+ *
+ * <p>
+ * The identifiers sent to the client contain a position, which any client can decode. The position of
+ * the work names the last examined object, also if the account must not see it, and moves whenever such
+ * an object is changed. Therefore, the client gets another, {@link #_disclosed disclosed} position. It is
+ * never after the position of the work, and there is no event between the two, so that a client that
+ * continues there neither misses an event nor gets one twice. It only moves
+ * </p>
+ *
+ * <ul>
+ * <li>to the object of an event that is sent,</li>
+ * <li>to the end of a section of the history, which is always at a multiple of the same number of revisions, and</li>
+ * <li>to the end of the work started at the beginning or by {@link Appointment#REFRESH}, i.e. at a time
+ * that does not depend on the data.</li>
+ * </ul>
  */
 final class EventStream {
 
@@ -117,8 +134,15 @@ final class EventStream {
 
 	}
 
-	/** An event to send, and the position after it. */
-	private record Event(String name, String data, StreamPosition position) {
+	/**
+	 * An event to send.
+	 *
+	 * @param position
+	 *        The position of the work after the event.
+	 * @param disclosed
+	 *        The position the client gets with the event.
+	 */
+	private record Event(String name, String data, StreamPosition position, StreamPosition disclosed) {
 		// Pure data.
 	}
 
@@ -164,7 +188,7 @@ final class EventStream {
 	/** Longest time after which the alarm looks at the clock. */
 	private static final long CLOCK_CHECK_INTERVAL = 60_000;
 
-	/** Number of revisions whose changes are read at once. */
+	/** Largest number of revisions whose changes are read at once. */
 	private static final int MAX_REVISIONS = 100;
 
 	/** Number of events calculated in a step. */
@@ -227,10 +251,17 @@ final class EventStream {
 
 	private List<DateSource> _dateSources = List.of();
 
+	/** What has been examined. */
 	private StreamPosition _position;
+
+	/** The position the client gets, see the class comment. */
+	private StreamPosition _disclosed;
 
 	/** Whether there may be changes that are not done. */
 	private boolean _changesOpen = true;
+
+	/** Whether the position is disclosed, when all changes are done. */
+	private boolean _discloseChanges = true;
 
 	/** Changes that have been read, but are not done. */
 	private final Deque<SourceChange> _changes = new ArrayDeque<>();
@@ -238,8 +269,14 @@ final class EventStream {
 	/** The last revision whose changes are in {@link #_changes}, <code>0</code>, if none were read. */
 	private long _lastReadRevision;
 
+	/** Whether there were further revisions after the {@link #_lastReadRevision last one read}. */
+	private boolean _sectionEnd;
+
 	/** Whether there may be reached dates that are not done. */
 	private boolean _datesOpen = true;
+
+	/** Whether the position is disclosed, when all reached dates are done. */
+	private boolean _discloseDates = true;
 
 	/** Whether to do nothing until the next {@link Appointment#REFRESH}, because of a failure. */
 	private boolean _suspended;
@@ -422,28 +459,29 @@ final class EventStream {
 		_timetable.schedule(Appointment.REFRESH, now + intervals().refresh());
 		_alarm = TimetableAlarm.open(_timetable, _streams.timers(), this::wake);
 
-		// Observe before the position is determined, so that no change is missed.
-		ModelEventSettings settings = GlobalModelEventForwarder.configuredSettings();
-		if (!_method.getChanges().isEmpty()) {
-			_changeObserver = ObjectObserver.observe(settings,
-				_method.getChanges().stream().map(ChangeEventSource::getTypes).flatMap(Collection::stream).toList(),
-				this::wake);
-		}
-		_dateSources = new ArrayList<>();
-		for (DueDateEventSource source : _method.getDates()) {
-			ScriptDueDates script = source.getDates(_parameters);
-			_dateSources.add(new DateSource(source, script, new DueDates<>(script),
-				ObjectObserver.observe(settings, script.getTypes(), this::wake)));
-		}
-
 		StreamPosition resumed = inContext(() -> {
+			// Observe before the position is determined, so that no change is missed.
+			ModelEventSettings settings = GlobalModelEventForwarder.configuredSettings();
+			if (!_method.getChanges().isEmpty()) {
+				_changeObserver = ObjectObserver.observe(settings,
+					_method.getChanges().stream().map(ChangeEventSource::getTypes).flatMap(Collection::stream).toList(),
+					this::wake);
+			}
+			_dateSources = new ArrayList<>();
+			for (DueDateEventSource source : _method.getDates()) {
+				ScriptDueDates script = source.getDates(_parameters);
+				_dateSources.add(new DateSource(source, script, new DueDates<>(script),
+					ObjectObserver.observe(settings, script.getTypes(), this::wake)));
+			}
+
 			StreamPosition position = resume();
 			_position = position != null ? position : StreamPosition.upTo(new DueDatePosition(now(), sessionRevision()));
+			_disclosed = _position;
 			return position;
 		});
 		boolean first = _lastEventId == null || _lastEventId.isBlank();
 		if (resumed == null && !first) {
-			write(writer -> writer.event(EventStreamMethod.RESET_EVENT, _position.encode(),
+			write(writer -> writer.event(EventStreamMethod.RESET_EVENT, _disclosed.encode(),
 				EventStreamMethod.RESET_DATA));
 		} else {
 			sendPosition();
@@ -547,7 +585,9 @@ final class EventStream {
 				case REFRESH -> {
 					_suspended = false;
 					_changesOpen = true;
+					_discloseChanges = true;
 					_datesOpen = true;
+					_discloseDates = true;
 					_timetable.schedule(appointment, now() + intervals().refresh());
 				}
 				case DATE -> _datesOpen = true;
@@ -565,8 +605,8 @@ final class EventStream {
 	}
 
 	private void sendPosition() throws IOException {
-		_position = _position.at(now());
-		write(writer -> writer.id(_position.encode()));
+		_disclosed = _disclosed.at(now());
+		write(writer -> writer.id(_disclosed.encode()));
 	}
 
 	private void write(Output output) throws IOException {
@@ -608,10 +648,16 @@ final class EventStream {
 			if (_ending) {
 				return false;
 			}
-			write(writer -> writer.event(event.name(), event.position().encode(), event.data()));
+			write(writer -> writer.event(event.name(), event.disclosed().encode(), event.data()));
 			_position = event.position();
+			_disclosed = event.disclosed();
 		}
 		_position = position[0];
+		if (_discloseDates && !_datesOpen && _position.run() == null) {
+			// Only now, because the events of the last step of the run are sent.
+			_disclosed = _disclosed.withDates(_position.dates());
+			_discloseDates = false;
+		}
 		return more;
 	}
 
@@ -641,10 +687,18 @@ final class EventStream {
 				// Everything read is done.
 				done = ChangePosition.upTo(_lastReadRevision);
 				position = position.withChanges(done);
+				if (_sectionEnd) {
+					_disclosed = _disclosed.withChanges(done);
+				}
 			}
 			if (_method.getChanges().isEmpty() || (done.object() == null && done.revision() >= last)) {
 				_changesOpen = false;
-				return position.withChanges(ChangePosition.upTo(Math.max(last, done.revision())));
+				done = ChangePosition.upTo(Math.max(last, done.revision()));
+				if (_discloseChanges) {
+					_disclosed = _disclosed.withChanges(done);
+					_discloseChanges = false;
+				}
+				return position.withChanges(done);
 			}
 			readChanges(done, last);
 		}
@@ -653,11 +707,12 @@ final class EventStream {
 		Budget budget = new Budget();
 		while (!_changes.isEmpty() && !budget.isExhausted()) {
 			SourceChange next = _changes.removeFirst();
-			position =
-				position.withChanges(new ChangePosition(next.revision(), next.object(), next.source().getName()));
+			ChangePosition done = new ChangePosition(next.revision(), next.object(), next.source().getName());
+			position = position.withChanges(done);
 			Change visible = restriction == null ? next.change() : restriction.restrict(next.change());
 			if (visible != null) {
-				budget.add(events, event(next.source(), next.object(), position, visible.getObject(), visible));
+				budget.add(events, event(next.source(), next.object(), position,
+					_disclosed.at(position.time()).withChanges(done), visible.getObject(), visible));
 			}
 		}
 		return position;
@@ -667,7 +722,8 @@ final class EventStream {
 	private void readChanges(ChangePosition done, long last) {
 		HistoryManager history = kb().getHistoryManager();
 		long first = done.object() == null ? done.revision() + 1 : done.revision();
-		long stop = Math.min(first + MAX_REVISIONS - 1, last);
+		// Sections end at fixed revisions, see the class comment.
+		long stop = Math.min((first / MAX_REVISIONS + 1) * MAX_REVISIONS - 1, last);
 		List<ChangeEventSource> sources = _method.getChanges();
 		Collection<ChangeSet> changeSets = new ChangeLogBuilder(kb(), ModelService.getApplicationModel())
 			.setStartRev(history.getRevision(first))
@@ -695,6 +751,7 @@ final class EventStream {
 		result.sort(SourceChange.ORDER);
 		_changes.addAll(result);
 		_lastReadRevision = stop;
+		_sectionEnd = stop < last;
 	}
 
 	/**
@@ -728,7 +785,9 @@ final class EventStream {
 			ObjectKey key = next.object().tId();
 			position = position.withRun(new DateRun(run.target(), name, key));
 			if (isDue(source, next, run.target())) {
-				budget.add(events, event(source.source(), key, position, next.object()));
+				DateRun done = position.run();
+				budget.add(events, event(source.source(), key, position,
+					_disclosed.at(position.time()).withDates(disclosedStart(done)).withRun(done), next.object()));
 			}
 		}
 		if (!_dueObjects.isEmpty()) {
@@ -741,6 +800,19 @@ final class EventStream {
 			return position.withRun(new DateRun(run.target(), nextName, null));
 		}
 		return finishDates(position.withDates(run.target()));
+	}
+
+	/**
+	 * The start of the given run for the client: the last run with an event.
+	 *
+	 * <p>
+	 * The runs since then have found nothing that the client may know. Their time would tell that
+	 * something was due.
+	 * </p>
+	 */
+	private DueDatePosition disclosedStart(DateRun run) {
+		DateRun last = _disclosed.run();
+		return last == null || last.target().equals(run.target()) ? _disclosed.dates() : last.target();
 	}
 
 	/** Determines the next date after a run. */
@@ -806,10 +878,11 @@ final class EventStream {
 	 *
 	 * @return <code>null</code>, if there is none.
 	 */
-	private Event event(EventSource<?> source, ObjectKey object, StreamPosition position, Object... arguments) {
+	private Event event(EventSource<?> source, ObjectKey object, StreamPosition position, StreamPosition disclosed,
+			Object... arguments) {
 		try {
 			Object content = source.content(_parameters, arguments);
-			return content == null ? null : new Event(source.getName(), JSON.toString(content), position);
+			return content == null ? null : new Event(source.getName(), JSON.toString(content), position, disclosed);
 		} catch (RuntimeException | StackOverflowError ex) {
 			logFailure(source, object, ex);
 			return null;

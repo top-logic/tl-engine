@@ -26,9 +26,12 @@ import com.nimbusds.oauth2.sdk.token.BearerTokenError;
 import com.nimbusds.oauth2.sdk.token.Tokens;
 import com.nimbusds.oauth2.sdk.util.JSONObjectUtils;
 
+import test.com.top_logic.basic.AssertNoErrorLogListener;
+
 import com.top_logic.base.accesscontrol.AuthorizationUtil;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.misc.TypedConfigUtil;
+import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
@@ -105,6 +108,35 @@ public class TestOAuthAccessTokenAuthentication extends AbstractOAuthServerTest 
 		} catch (AuthenticationFailure ex) {
 			// Expected.
 		}
+	}
+
+	/**
+	 * Two requests with the same token at the same moment: the later one does not see yet that the use is
+	 * recorded, which is no problem to report.
+	 */
+	public void testParallelUse() throws Exception {
+		Tokens tokens = signIn(register(REDIRECT_URI));
+		OAuthGrant grant = grantOf(tokens.getAccessToken().getValue());
+		Authenticator authenticator = authenticator(RESOURCE_PATH);
+		Date longAgo = new Date(0);
+		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
+			grant.setLastUsed(longAgo);
+			tx.commit();
+		}
+		inThread(() -> {
+			HistoryUtils.updateSessionRevision();
+			authenticator.authenticate(request(tokens.getBearerAccessToken()), response(new LinkedHashMap<>()));
+		});
+		assertEquals("Not visible in this session.", longAgo, grant.getLastUsed());
+
+		AssertNoErrorLogListener log = new AssertNoErrorLogListener(true);
+		try {
+			authenticator.authenticate(request(tokens.getBearerAccessToken()), response(new LinkedHashMap<>()));
+			log.assertNoErrorLogged("The use is recorded.");
+		} finally {
+			log.deactivate();
+		}
+		assertTrue(grant.getLastUsed().after(longAgo));
 	}
 
 	/**

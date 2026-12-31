@@ -14,6 +14,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Predicate;
 
 import jakarta.servlet.AsyncContext;
 import jakarta.servlet.AsyncEvent;
@@ -232,6 +233,11 @@ final class StreamClient {
 	List<Received> awaitReceived(int count) {
 		await(count + " signs of life", () -> received().size() >= count);
 		return received();
+	}
+
+	/** Waits until the last thing received fulfills the given condition. */
+	void awaitPosition(Predicate<Received> condition) {
+		await("position", () -> condition.test(received().getLast()));
 	}
 
 	/** The events with data. */

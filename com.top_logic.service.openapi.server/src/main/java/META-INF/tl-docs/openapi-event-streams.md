@@ -122,6 +122,11 @@ a restart of the application and with another node of a cluster. The identifier 
 Directly after connecting and every 15 seconds, the server sends an identifier without event. A client should
 remember this one, too. The class `EventSource` of a browser does this on its own.
 
+The identifier is not encrypted. It tells nothing about objects without event: it names an object only if the client
+has received an event about it. As long as there are only changes the account may not see, or without content, the identifier
+continues to state the former position, and moves on at fixed times independently of the data. After connecting
+again, the server examines these changes once more, with the rights the account has now.
+
 If the client was disconnected longer than `replay-duration` (default `24h`), or if the identifier is invalid, the server
 sends the event `reset` with the data `{}`. The client must then load its data again with other operations.
 New events follow.

@@ -24,6 +24,11 @@ import com.top_logic.model.duedate.DueDatePosition;
  * one when it connects again. Everything after the position is still to be sent.
  * </p>
  *
+ * <p>
+ * The encoded position is not encrypted. The client must only get a position whose objects it has
+ * received an event about, see {@link EventStream}.
+ * </p>
+ *
  * @param time
  *        The time at which the position was reached.
  * @param changes

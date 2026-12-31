@@ -85,6 +85,7 @@ import com.top_logic.basic.module.ServiceDependencies;
 import com.top_logic.basic.module.TypedRuntimeModule;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.element.accesstoken.AccessTokenPermissions.PermissionConfig;
+import com.top_logic.element.accesstoken.LastUse;
 import com.top_logic.element.accesstoken.SecretTokens;
 import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.knowledge.objects.KnowledgeObject;
@@ -1518,8 +1519,7 @@ public class OAuthAuthorizationServer extends ConfiguredManagedClass<OAuthAuthor
 		try {
 			touch(grant, Instant.now());
 		} catch (RuntimeException ex) {
-			// A last-used stamp that could not be written - two requests racing on one grant, say -
-			// is no reason to refuse a valid token.
+			// A last-used stamp that could not be written is no reason to refuse a valid token.
 			Logger.warn("Could not record the use of the OAuth authorization of client '" + grant.getClientId()
 				+ "'.", ex, OAuthAuthorizationServer.class);
 		}
@@ -1556,14 +1556,8 @@ public class OAuthAuthorizationServer extends ConfiguredManagedClass<OAuthAuthor
 	}
 
 	private static void touch(OAuthGrant grant, Instant now) {
-		Date lastUsed = grant.getLastUsed();
-		if (lastUsed != null && Duration.between(lastUsed.toInstant(), now).compareTo(LAST_USED_GRANULARITY) < 0) {
-			return;
-		}
-		try (Transaction tx = kb().beginTransaction(I18NConstants.TX_RECORD_USE)) {
-			grant.setLastUsed(Date.from(now));
-			tx.commit();
-		}
+		LastUse.record(grant, grant::getLastUsed, grant::setLastUsed, now, LAST_USED_GRANULARITY,
+			I18NConstants.TX_RECORD_USE);
 	}
 
 	/**

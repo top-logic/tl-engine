@@ -38,6 +38,7 @@ import com.top_logic.util.sched.task.log.TaskLogWrapper;
 import com.top_logic.util.sched.task.result.TaskResult;
 import com.top_logic.util.sched.task.result.TaskResult.ResultType;
 import com.top_logic.util.sched.task.result.TaskResultWrapper;
+import com.top_logic.util.sched.task.schedule.DataDrivenSchedule;
 import com.top_logic.util.sched.task.schedule.SchedulingAlgorithm;
 
 /**
@@ -356,6 +357,8 @@ public class TestDueDateTask extends BasicTestCase {
 		assertEquals(I18NConstants.ERROR_NO_POSITION__TASK.fill(without.getName()),
 			without.getPositionResetProblem());
 		assertNull(without.getPosition());
+		assertSame("Not displayed as a task that is never run.", DataDrivenSchedule.INSTANCE,
+			without.getSchedulingAlgorithm());
 		without.setHidden(() -> true);
 		assertNull("Misses no date.", DueDateTask.getActivationMessage(without, false));
 

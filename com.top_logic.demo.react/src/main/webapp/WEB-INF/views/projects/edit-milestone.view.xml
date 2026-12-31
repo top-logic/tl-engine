@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Dialog editing the tl.demo.projectManagement:Milestone in "model", opened by the command "Edit" of
+	projects/milestone-list.view.xml. The due date and the approval decide when the scheduler task
+	DemoMilestoneReminderTask reminds of the milestone; its results are displayed read-only.
+-->
+<view>
+	<channels>
+		<channel name="model"/>
+	</channels>
+	<window width="500px">
+		<title>
+			<en>Edit milestone</en>
+			<de>Meilenstein bearbeiten</de>
+		</title>
+		<form
+			initial-edit-mode="true"
+			input="model"
+			mode-switch="false"
+			with-inset="true"
+		>
+			<field attribute="name"/>
+			<field attribute="dueDate"/>
+			<field attribute="approved"/>
+			<field attribute="tileSize"/>
+			<field attribute="remindedAt"/>
+			<field attribute="reminderProblem"/>
+			<commands>
+				<generic-command
+					image="css:bi bi-check-lg"
+					placement="BUTTON_BAR"
+				>
+					<label>
+						<en>Save</en>
+						<de>Speichern</de>
+					</label>
+					<store-form-state/>
+					<close-dialog/>
+				</generic-command>
+			</commands>
+		</form>
+		<actions>
+			<button>
+				<action class="com.top_logic.layout.view.command.CancelDialogCommand"
+					image="css:bi bi-x-lg"
+				>
+					<label>
+						<en>Cancel</en>
+						<de>Abbrechen</de>
+					</label>
+				</action>
+			</button>
+		</actions>
+	</window>
+</view>

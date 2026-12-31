@@ -1,7 +1,7 @@
 ---
 description: Der Reiter Steuerprogramm - die zeitgesteuerten Aufgaben der Anwendung, sie sofort ausführen, ein- und ausschalten, und die Ergebnisse ihrer Durchläufe.
 order: 20
-translated-from: 42c5d82dae2f7a9864a26540ffbc667f9f463818880b14ad7cbc41c84e7fc807
+translated-from: 457614cc1e250944660e5f4b49620f69d3904cf5b11fbe40c61525e2707b4482
 ---
 
 # Steuerprogramm
@@ -16,7 +16,7 @@ Die Aufgaben erscheinen als Baum: Eine zusammengesetzte Aufgabe listet ihre Unte
 |--------|---------|
 | *Aufgabe* | Der Name der Aufgabe. |
 | *Zustand* | Ob die Aufgabe nach ihrem Zeitplan läuft: *Aktiv (konfiguriert)*, *Aktiv (Administrator)*, *Aktiv, Unteraufgabe inaktiv*, *Inaktiv (konfiguriert)* oder *Inaktiv (Administrator)*. „Administrator“ heißt, dass jemand sie hier umgeschaltet und damit die Konfiguration übersteuert hat. |
-| *Zeitplan* | Die Art des Zeitplans, z. B. täglich oder in festen Abständen. Eine Unteraufgabe hat keinen; sie läuft mit ihrer übergeordneten Aufgabe. |
+| *Zeitplan* | Die Art des Zeitplans, z. B. täglich, in festen Abständen oder zu Terminen aus den Daten der Anwendung. Eine Unteraufgabe hat keinen; sie läuft mit ihrer übergeordneten Aufgabe. |
 | *Letzte Ausführung*, *Nächste Ausführung* | Wann der letzte abgeschlossene Durchlauf begann und wann der nächste geplant ist. |
 | *Letztes Ergebnis* | Wie der letzte Durchlauf geendet hat. |
 | *Ausführung* | Ob die Aufgabe gerade läuft. |

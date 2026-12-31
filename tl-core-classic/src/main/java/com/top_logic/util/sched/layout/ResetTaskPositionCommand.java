@@ -101,6 +101,7 @@ public class ResetTaskPositionCommand extends PreconditionCommandHandler {
 		protected void fillFormContext(FormContext context) {
 			DateTimeField time = new DateTimeField(INPUT_FIELD, _task.getPosition(), false);
 			time.setMandatory(true);
+			time.setLabel(I18NConstants.RESET_POSITION_HEADER);
 			context.addMember(time);
 		}
 

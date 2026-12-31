@@ -181,6 +181,10 @@
 					value="true"
 				/>
 				<attribute name="tileSize"/>
+				<attribute name="remindedAt"
+					value=""
+				/>
+				<attribute name="reminderProblem"/>
 			</object>
 			<object id="9"
 				global-id="M2"
@@ -196,6 +200,10 @@
 					value="false"
 				/>
 				<attribute name="tileSize"/>
+				<attribute name="remindedAt"
+					value=""
+				/>
+				<attribute name="reminderProblem"/>
 			</object>
 		</attribute>
 		<attribute name="tickets">
@@ -329,6 +337,10 @@
 					value="false"
 				/>
 				<attribute name="tileSize"/>
+				<attribute name="remindedAt"
+					value=""
+				/>
+				<attribute name="reminderProblem"/>
 			</object>
 		</attribute>
 		<attribute name="tickets">

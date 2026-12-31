@@ -19,7 +19,7 @@
 			inputs="task"
 		/>
 		<derived-channel name="info"
-			expr="#('The task {0} processes everything again since this time, including what has already been done. For example, reminders are sent a second time.'@en, 'Die Aufgabe {0} bearbeitet ab diesem Zeitpunkt alles noch einmal, auch das bereits Erledigte. Zum Beispiel werden Erinnerungen ein zweites Mal verschickt.'@de).fill(schedulerLabel($task))"
+			expr="#('The task &quot;{0}&quot; processes everything again since this time, including what has already been done. For example, reminders are sent a second time.'@en, 'Die Aufgabe &quot;{0}&quot; bearbeitet ab diesem Zeitpunkt alles noch einmal, auch das bereits Erledigte. Zum Beispiel werden Erinnerungen ein zweites Mal verschickt.'@de).fill(schedulerLabel($task))"
 			inputs="task"
 		/>
 	</channels>

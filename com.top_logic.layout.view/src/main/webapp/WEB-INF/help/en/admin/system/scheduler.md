@@ -17,7 +17,7 @@ The tasks are shown as a tree: a composite task lists its subtasks below it. The
 |--------|---------|
 | *Task* | The name of the task. |
 | *State* | Whether the task runs by its schedule: *Active (configured)*, *Active (administrator)*, *Active, subtask inactive*, *Inactive (configured)* or *Inactive (administrator)*. "Administrator" means somebody switched it here, overriding the configuration. |
-| *Schedule* | The kind of schedule, e.g. daily or at fixed intervals. A subtask has none; it runs with its parent. |
+| *Schedule* | The kind of schedule, e.g. daily, at fixed intervals, or at dates from the data of the application. A subtask has none; it runs with its parent. |
 | *Last run*, *Next run* | When the last finished run started, and when the next one is planned. |
 | *Last result* | How the last run ended. |
 | *Execution* | Whether the task is running right now. |
@@ -58,9 +58,10 @@ A double-click on a task (or its arrow button) opens its details. The toolbar of
 the list for this task, except *Configuration*, and *Back* to return to the list.
 
 - The tab *Properties* shows the state of the task, its technical name and implementation, up to when
-  everything is done (*Everything done up to*, if the task remembers it), whether it *Runs on every cluster node*, whether it is *Persistent* and whether it *Needs maintenance
-  mode*, and below it the configuration of the task including its schedules. The configuration is
-  read-only here; change it through the command *Configuration* of the list.
+  everything is done (*Everything done up to*, if the task remembers it), whether it *Runs on every
+  cluster node*, whether it is *Persistent* and whether it *Needs maintenance mode*, and below it the
+  configuration of the task including its schedules. The configuration is read-only here; change it
+  through the command *Configuration* of the list.
 - The tab *Runs* lists the results of its runs, the latest first, with start, end, duration,
   result, cluster node, message and warnings; the result of a failed run is marked as error, that
   of a run with warnings as warning. A double-click on a run opens all its details: the full

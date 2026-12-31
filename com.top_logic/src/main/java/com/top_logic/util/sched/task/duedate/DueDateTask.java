@@ -45,6 +45,8 @@ import com.top_logic.util.sched.task.impl.TaskImpl;
 import com.top_logic.util.sched.task.log.TaskLog;
 import com.top_logic.util.sched.task.log.TaskLogWrapper;
 import com.top_logic.util.sched.task.result.TaskResult.ResultType;
+import com.top_logic.util.sched.task.schedule.DataDrivenSchedule;
+import com.top_logic.util.sched.task.schedule.NeverSchedule;
 import com.top_logic.util.sched.task.schedule.SchedulingAlgorithm;
 
 /**
@@ -477,6 +479,12 @@ public abstract class DueDateTask<T extends TLObject, C extends DueDateTask.Conf
 		}
 	}
 
+	@Override
+	public SchedulingAlgorithm getSchedulingAlgorithm() {
+		SchedulingAlgorithm configured = super.getSchedulingAlgorithm();
+		return configured == NeverSchedule.INSTANCE ? DataDrivenSchedule.INSTANCE : configured;
+	}
+
 	/**
 	 * The earlier one of the next date of the data and the next date of the configured
 	 * {@link #getSchedulingAlgorithm() schedule}.
@@ -582,14 +590,14 @@ public abstract class DueDateTask<T extends TLObject, C extends DueDateTask.Conf
 	 */
 	public final ResKey getPositionResetProblem() {
 		if (!_rememberPosition) {
-			return I18NConstants.ERROR_NO_POSITION__TASK.fill(getName());
+			return I18NConstants.ERROR_NO_POSITION__TASK.fill(Scheduler.getTaskLabel(this));
 		}
 		Scheduler scheduler = getScheduler().getElse(null);
 		if (scheduler == null || !scheduler.isActive(this)) {
-			return I18NConstants.ERROR_RESET_WHILE_INACTIVE__TASK.fill(getName());
+			return I18NConstants.ERROR_RESET_WHILE_INACTIVE__TASK.fill(Scheduler.getTaskLabel(this));
 		}
 		if (isRunning()) {
-			return I18NConstants.ERROR_RESET_WHILE_RUNNING__TASK.fill(getName());
+			return I18NConstants.ERROR_RESET_WHILE_RUNNING__TASK.fill(Scheduler.getTaskLabel(this));
 		}
 		return null;
 	}

@@ -13,6 +13,7 @@ import java.util.Set;
 import com.top_logic.dob.MOAttribute;
 import com.top_logic.dob.MetaObject;
 import com.top_logic.dob.identifier.ObjectKey;
+import com.top_logic.dob.meta.MOReference;
 import com.top_logic.dob.meta.MOStructure;
 import com.top_logic.knowledge.event.ItemChange;
 import com.top_logic.knowledge.objects.KnowledgeItem;
@@ -26,7 +27,8 @@ import com.top_logic.knowledge.service.event.PendingChanges;
  * The values are either the values of the row in the transaction or its committed values (see
  * {@link PendingChanges#getCommittedValue(KnowledgeItem, String)}). A referenced item is
  * represented by its {@link ObjectKey}, so that the row can be interpreted by an
- * {@link AssociationStorageDescriptor}. Values are read on access.
+ * {@link AssociationStorageDescriptor}. Values are read on access. The key of a committed reference
+ * is read without loading the referenced item.
  * </p>
  */
 final class PendingRow extends AbstractMap<String, Object> {
@@ -56,15 +58,20 @@ final class PendingRow extends AbstractMap<String, Object> {
 
 	@Override
 	public Object get(Object key) {
-		if (!(key instanceof String attributeName) || !hasAttribute(attributeName)) {
+		if (!(key instanceof String attributeName)) {
 			return null;
 		}
-		Object value;
-		if (_committed) {
-			value = _changes.getCommittedValue(_item, attributeName);
-		} else {
-			value = _item.getAttributeValue(attributeName);
+		MOAttribute attribute = getAttribute(attributeName);
+		if (attribute == null) {
+			return null;
 		}
+		if (_committed) {
+			if (attribute instanceof MOReference reference) {
+				return _item.getKnowledgeBase().withoutModifications(() -> _item.getReferencedKey(reference));
+			}
+			return _changes.getCommittedValue(_item, attributeName);
+		}
+		Object value = _item.getAttributeValue(attributeName);
 		if (value instanceof KnowledgeItem referenced) {
 			return referenced.tId();
 		}
@@ -73,12 +80,12 @@ final class PendingRow extends AbstractMap<String, Object> {
 
 	@Override
 	public boolean containsKey(Object key) {
-		return key instanceof String attributeName && hasAttribute(attributeName);
+		return key instanceof String attributeName && getAttribute(attributeName) != null;
 	}
 
-	private boolean hasAttribute(String attributeName) {
+	private MOAttribute getAttribute(String attributeName) {
 		MetaObject table = _item.tTable();
-		return table instanceof MOStructure structure && structure.getAttributeOrNull(attributeName) != null;
+		return table instanceof MOStructure structure ? structure.getAttributeOrNull(attributeName) : null;
 	}
 
 	@Override

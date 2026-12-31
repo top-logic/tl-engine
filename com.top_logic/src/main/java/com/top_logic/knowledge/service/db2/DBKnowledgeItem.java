@@ -13,6 +13,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map.Entry;
 import java.util.Set;
+import java.util.function.Supplier;
 
 import com.top_logic.base.context.TLInteractionContext;
 import com.top_logic.basic.ArrayUtil;
@@ -1343,7 +1344,8 @@ public abstract class DBKnowledgeItem extends AbstractDBKnowledgeItem implements
 	 * 
 	 * @param attributeName
 	 *        Name of an attribute of {@link #tTable()} or of a flexible attribute.
-	 * @return The committed value in the form {@link #getAttributeValue(String)} returns it.
+	 * @return The committed value in the form {@link #getAttributeValue(String)} returns it. A
+	 *         referenced item is also returned, if it is deleted in the current transaction.
 	 * 
 	 * @throws NoSuchAttributeException
 	 *         If this item does not have an attribute with the given name.
@@ -1356,7 +1358,8 @@ public abstract class DBKnowledgeItem extends AbstractDBKnowledgeItem implements
 		if (attribute == null) {
 			return getCommittedFlexValue(attributeName);
 		}
-		return getOldValue(getKnowledgeBase(), attribute, getGlobalValues());
+		Object[] committedValues = getGlobalValues();
+		return readOldValue(getKnowledgeBase(), attribute, () -> getApplicationValue(attribute, committedValues));
 	}
 
 	/**
@@ -1406,10 +1409,24 @@ public abstract class DBKnowledgeItem extends AbstractDBKnowledgeItem implements
 		return attribute.getDbMapping().length == 0;
 	}
 
+	/**
+	 * The value of the given attribute in the given values, in the form in which it is reported in an
+	 * {@link ItemChange}: a referenced item may be represented by its key.
+	 */
 	private Object getOldValue(DBKnowledgeBase kb, MOAttribute attribute, Object[] oldValues) {
+		return readOldValue(kb, attribute, () -> attribute.getStorage().getCacheValue(attribute, this, oldValues));
+	}
+
+	/**
+	 * Reads a value of the given attribute without the changes of the current transaction, i.e. an
+	 * item deleted in the transaction can still be resolved.
+	 * 
+	 * @return The value read, <code>null</code> if reading it fails. The failure is logged.
+	 */
+	private Object readOldValue(DBKnowledgeBase kb, MOAttribute attribute, Supplier<?> reader) {
 		DBContext before = kb.installContext(ImmutableDBContext.INSTANCE);
 		try {
-			return attribute.getStorage().getCacheValue(attribute, this, oldValues);
+			return reader.get();
 		} catch (Exception ex) {
 			if (isDerived(attribute)) {
 				/* The rule deriving the value may no longer accept the stored source values, e.g.

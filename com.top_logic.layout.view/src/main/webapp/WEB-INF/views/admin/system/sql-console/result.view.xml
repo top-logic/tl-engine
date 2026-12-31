@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	The result of the SQL console (admin/system/sql-console.view.xml): the message above says how many
+	rows were read and whether the query delivers more than the maximum, or how many rows an update
+	affected.
+	- The table shows the rows of a query, a column per column of the query. The columns of a table are
+	computed when it is built, so the switch rebuilds the table for every new result.
+	- The table offers a search over its columns and an export of the displayed rows. Its cells show
+	whole numbers without grouping (SqlConsolePage#text), since they are keys, revisions and time
+	stamps as often as amounts.
+-->
+<view>
+	<access-control operation="Administration"/>
+	<channels>
+		<channel name="result"/>
+		<derived-channel name="message"
+			expr="sqlMessage($result)"
+			inputs="result"
+		/>
+	</channels>
+	<panel id="result-panel">
+		<title>
+			<en>Result</en>
+			<de>Ergebnis</de>
+		</title>
+		<visible-if
+			expr="$message != null"
+			input="message"
+		>
+			<inset>
+				<text input="message"/>
+			</inset>
+		</visible-if>
+		<switch id="result-switch"
+			input="result"
+			rebuild="true"
+		>
+			<case id="query-result"
+				test="sqlIsQuery($result)"
+			>
+				<table id="result-table"
+					filter-bar="true"
+				>
+					<inputs>
+						<input channel="result"/>
+					</inputs>
+					<columns>
+						<dynamic-columns name="columns"
+							column-as="column"
+							readonly="true"
+						>
+							<inputs>
+								<input channel="result"/>
+							</inputs>
+							<columns><![CDATA[sqlColumns($result)]]></columns>
+							<column-name><![CDATA[sqlColumnName($column)]]></column-name>
+							<column-label>com.top_logic.layout.view.admin.system.SqlConsolePage#columnLabel</column-label>
+							<column-type><![CDATA[sqlColumnType($column)]]></column-type>
+							<value><![CDATA[sqlValue($row, $column)]]></value>
+							<display class="com.top_logic.layout.view.element.ResourceDisplayByExpression">
+								<label>com.top_logic.layout.view.admin.system.SqlConsolePage#text</label>
+							</display>
+						</dynamic-columns>
+					</columns>
+					<rows><![CDATA[sqlRows($result)]]></rows>
+					<export download-name="#('Query result'@en, 'Abfrageergebnis'@de)">
+						<sheet-name>
+							<en>Query result</en>
+							<de>Abfrageergebnis</de>
+						</sheet-name>
+					</export>
+				</table>
+			</case>
+		</switch>
+	</panel>
+</view>

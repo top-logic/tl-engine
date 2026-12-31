@@ -869,7 +869,8 @@ public class RowSetTableControl extends ReactPanelControl {
 	 * A framed table is a field among others: its panel is sized by its content and ends the fill
 	 * chain, so the table shows all its rows and the enclosing form or dialog scrolls. A frameless
 	 * table is a region of its own: it fills the height its container offers, so the table bounds
-	 * its scroll viewport and scrolls internally.
+	 * its scroll viewport and scrolls internally. In the scrolling column of the stacked panes of a
+	 * split panel, a frameless table shows all its rows as well.
 	 * </p>
 	 */
 	public void setFramed(boolean framed) {
@@ -910,10 +911,11 @@ public class RowSetTableControl extends ReactPanelControl {
 
 	/**
 	 * Sets whether the panel {@link #setFill(Boolean) fills} for the current {@link #setFramed
-	 * framed} setting: a framed table is content-sized, a frameless one fills.
+	 * framed} setting: a framed table is content-sized, a frameless one follows its table, which
+	 * fills wherever a height is offered.
 	 */
 	private void updateFill() {
-		setFill(Boolean.valueOf(!_framed));
+		setFill(_framed ? Boolean.FALSE : null);
 	}
 
 	/**

@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act } from 'react';
+import { act, createElement } from 'react';
 
 // A form showing its message instead of its fields while it has no model keeps its fields following
 // the server, so that they show their live state when they are shown again.
@@ -44,7 +44,7 @@ vi.mock('../bridge/sse-client', async (importOriginal) => ({
 
 // The bridge first, as the page loads it, so that the modules it imports see the mocked SSE client.
 import { MOUNT_ATTRIBUTE, findMountPoint, mount, unmount } from '../bridge/tl-react-bridge';
-import { register, registerPart } from 'tl-react-bridge';
+import { FlowRegion, TLChild, register, registerPart, useTLState } from 'tl-react-bridge';
 import { FakeResizeObserver, reportResize } from '../bridge/resize-observer-testing';
 import TLFormField from './TLFormField';
 import TLFormLayout from './TLFormLayout';
@@ -135,6 +135,49 @@ const FIELD_ID = 'field';
 
 /** A field that states no label position of its own. */
 const FIELD = { controlId: FIELD_ID, module: 'TLFormField', state: { label: 'Name', field: IMAGES } };
+
+describe('height of the message of a form without model', () => {
+  const COLUMN_ID = 'column';
+
+  const EMPTY_FORM = {
+    controlId: FORM_ID,
+    module: 'TLFormLayout',
+    state: { children: [], noModelMessage: 'Nothing selected.' },
+  };
+
+  beforeAll(() => {
+    register('TestColumn', () => {
+      const state = useTLState();
+      return createElement(FlowRegion, { flowing: state.flowing === true },
+        createElement(TLChild, { control: state.child }));
+    });
+  });
+
+  afterEach(() => {
+    act(() => unmount(COLUMN_ID));
+    findMountPoint(COLUMN_ID)?.remove();
+  });
+
+  /** Mounts the form in a container that is a scrolling column or offers a height; answers the form. */
+  function emptyForm(flowing: boolean): Element {
+    const element = document.createElement('div');
+    element.setAttribute(MOUNT_ATTRIBUTE, COLUMN_ID);
+    document.body.appendChild(element);
+    act(() => mount(COLUMN_ID, 'TestColumn', { flowing, child: EMPTY_FORM }, 'w', '/ctx'));
+    expect(element.textContent).toBe('Nothing selected.');
+    return element.querySelector('.tl-form-layout')!;
+  }
+
+  it('fills the height it is offered', () => {
+    expect(emptyForm(false).classList.contains('tl-fill')).toBe(true);
+  });
+
+  it('is as high as the message in a scrolling column', () => {
+    const form = emptyForm(true);
+    expect(form.classList.contains('tl-fill')).toBe(false);
+    expect(form.classList.contains('tl-form-layout--fill')).toBe(false);
+  });
+});
 
 describe('greatest number of columns', () => {
   const NESTED_ID = 'nested';

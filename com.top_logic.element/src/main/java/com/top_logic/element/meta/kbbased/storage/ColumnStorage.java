@@ -10,7 +10,9 @@ import java.util.function.Consumer;
 
 import com.top_logic.dob.MOAttribute;
 import com.top_logic.dob.MetaObject;
+import com.top_logic.dob.meta.MOReference;
 import com.top_logic.dob.meta.MORepository;
+import com.top_logic.dob.meta.MOStructure;
 import com.top_logic.element.meta.AttributeOperations;
 import com.top_logic.element.meta.ChangeLocator;
 import com.top_logic.element.meta.SeparateTableStorage;
@@ -95,10 +97,23 @@ public interface ColumnStorage extends StorageImplementation {
 			}
 		}
 		for (KnowledgeItem item : changes.getRemoved(table)) {
-			if (changes.getCommittedValue(item, storageAttribute) != null) {
+			if (hasCommittedValue(changes, item, storageAttribute)) {
 				objects.accept(item);
 			}
 		}
+	}
+
+	/**
+	 * Whether the given removed item had a value in the given attribute before the transaction.
+	 * 
+	 * @implNote A referenced object is not loaded to find out that there is one.
+	 */
+	private static boolean hasCommittedValue(PendingChanges changes, KnowledgeItem item, String storageAttribute) {
+		if (item.tTable() instanceof MOStructure table
+			&& table.getAttributeOrNull(storageAttribute) instanceof MOReference reference) {
+			return item.getKnowledgeBase().withoutModifications(() -> item.getReferencedKey(reference)) != null;
+		}
+		return changes.getCommittedValue(item, storageAttribute) != null;
 	}
 
 	/**

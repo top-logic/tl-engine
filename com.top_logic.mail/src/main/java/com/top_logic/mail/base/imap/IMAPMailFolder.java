@@ -12,6 +12,7 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.Set;
+import java.util.concurrent.CopyOnWriteArraySet;
 
 import jakarta.mail.Flags.Flag;
 import jakarta.mail.Folder;
@@ -60,7 +61,14 @@ public class IMAPMailFolder extends AbstractContainerWrapper implements MailFold
 
     private String message;
     
-	private Set<MessageCountListener> listeners;
+	/**
+	 * The listeners informed about new mails.
+	 * 
+	 * <p>
+	 * May be changed by any thread, while another one iterates over it to inform the listeners.
+	 * </p>
+	 */
+	private final Set<MessageCountListener> _listeners = new CopyOnWriteArraySet<>();
 
 	private Set<Message> messages;
 
@@ -632,11 +640,7 @@ public class IMAPMailFolder extends AbstractContainerWrapper implements MailFold
         Folder theFolder = this.connectFolder();
 
         if (theFolder != null) {
-        	if (this.listeners == null) {
-				this.listeners = new HashSet<>();
-        	}
-        	
-        	this.listeners.add(aListener);
+			_listeners.add(aListener);
 //            theFolder.addMessageCountListener(aListener);
         }
     }
@@ -647,11 +651,9 @@ public class IMAPMailFolder extends AbstractContainerWrapper implements MailFold
      * @param anEvent    Event to be send to listeners.
      */
     public void notifyMessageCountAddListeners(MessageCountEvent anEvent) {
-    	if (this.listeners != null) {
-			for (MessageCountListener theListener : this.listeners) {
-				theListener.messagesAdded(anEvent);
-			}
-    	}
+		for (MessageCountListener theListener : _listeners) {
+			theListener.messagesAdded(anEvent);
+		}
     }
 
     @Override
@@ -659,9 +661,7 @@ public class IMAPMailFolder extends AbstractContainerWrapper implements MailFold
         Folder theFolder = this.connectFolder();
 
         if (theFolder != null) {
-        	if (this.listeners != null) {
-        		this.listeners.remove(aListener);
-        	}
+			_listeners.remove(aListener);
 //            theFolder.removeMessageCountListener(aListener);
         }
     }

@@ -116,8 +116,13 @@ loginMessagesConfirm(display) [1] effect=OUTSIDE constant=- operation=- security
 loginMessagesDisplay(account) [1] effect=FREE constant=- operation=- security=no filtered=yes type=-
 loginMessagesDue(account) [1] effect=FREE constant=- operation=- security=no filtered=yes type=-
 loginMethodLabel(id) [1] effect=FREE constant=- operation=- security=no filtered=yes type=-
-monitorMemoryUsage() [0] effect=OUTSIDE constant=- operation=Administration security=no filtered=yes type=-
+monitorMetricChart(metrics, period?="day", node?, value?="mean", tags?) [1..5] effect=OUTSIDE constant=- operation=Administration security=no filtered=yes type=-
+monitorMetricHistory(metric, from?, to?, node?) [1..4] effect=OUTSIDE constant=- operation=Administration security=no filtered=yes type=-
+monitorMetricNodes(period?="day") [0..1] effect=OUTSIDE constant=- operation=Administration security=no filtered=yes type=tl.core:String
+monitorMetrics() [0] effect=OUTSIDE constant=- operation=Administration security=no filtered=yes type=-
+monitorRunningCommands() [0] effect=OUTSIDE constant=- operation=Administration security=no filtered=yes type=-
 monitorSessionLogins(from?, to?, period?="day") [0..3] effect=OUTSIDE constant=- operation=Administration security=no filtered=yes type=-
+monitorSlowCommands(period?="day", node?) [0..2] effect=OUTSIDE constant=- operation=Administration security=no filtered=yes type=-
 oidcClients() [0] effect=FREE constant=- operation=- security=no filtered=yes type=tl.core:String
 oidcIdentities() [0] effect=FREE constant=- operation=- security=no filtered=yes type=-
 oidcRemove(identity) [1] effect=OUTSIDE constant=- operation=- security=no filtered=no type=-

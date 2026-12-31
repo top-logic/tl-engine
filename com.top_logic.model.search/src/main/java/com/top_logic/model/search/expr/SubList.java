@@ -11,6 +11,7 @@ import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.model.TLType;
 import com.top_logic.model.search.expr.config.dom.Expr;
+import com.top_logic.model.search.expr.query.Args;
 import com.top_logic.model.search.expr.config.operations.AbstractSimpleMethodBuilder;
 import com.top_logic.model.search.expr.config.operations.MethodBuilder;
 
@@ -36,6 +37,25 @@ public class SubList extends GenericMethod {
 	@Override
 	public TLType getType(List<TLType> argumentTypes) {
 		return argumentTypes.get(0);
+	}
+
+	@Override
+	public Object internalEval(EvalContext definitions, Args args) {
+		SearchExpression[] expressions = getArguments();
+		if (expressions.length == 3 && expressions[0] instanceof Sort sort) {
+			Sort.Head head = sort.head();
+			if (head != null) {
+				Object begin = expressions[1].eval(definitions);
+				Object end = expressions[2].eval(definitions);
+				int beginIndex = asInt(begin);
+				int endIndex = asInt(end);
+				// A negative index requires the size of the list, an invalid range fails depending on it.
+				boolean fromStart = 0 <= beginIndex && beginIndex <= endIndex && endIndex > 0;
+				Object list = fromStart ? head.get(endIndex, definitions) : sort.eval(definitions);
+				return eval(new Object[] { list, begin, end }, definitions);
+			}
+		}
+		return super.internalEval(definitions, args);
 	}
 
 	@Override

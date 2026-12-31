@@ -2133,12 +2133,17 @@ public class DBKnowledgeBase extends AbstractKnowledgeBase
 			}
 			default: {
 				List<CompiledQuery<E>> monomorphicQueries = new ArrayList<>();
+				RangeParam range = query.getRangeParam();
 				for (Entry<MetaObject, RevisionQuery<E>> entry : monomorphicSearches.entrySet()) {
 					MOKnowledgeItemImpl resultType = (MOKnowledgeItemImpl) entry.getKey();
+					if (range == RangeParam.range) {
+						// Which rows of a table are skipped, is not known before the results are merged.
+						entry.getValue().setRangeParam(RangeParam.head);
+					}
 					CompiledQuery<E> compiledQuery = compileMonomorphicQuery(resultType, entry.getValue());
 					monomorphicQueries.add(compiledQuery);
 				}
-				result = new ConcatenatedCompiledQuery<>(getConnectionPool(), monomorphicQueries, query.getOrder());
+				result = new ConcatenatedCompiledQuery<>(getConnectionPool(), monomorphicQueries, query.getOrder(), range);
 				break;
 			}
 		}

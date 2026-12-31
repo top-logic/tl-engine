@@ -16,8 +16,13 @@ import com.top_logic.basic.UnreachableAssertion;
 import com.top_logic.basic.col.CloseableIterator;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.element.meta.AttributeOperations;
+import com.top_logic.knowledge.search.BranchParam;
 import com.top_logic.knowledge.search.Expression;
 import com.top_logic.knowledge.search.ExpressionFactory;
+import com.top_logic.knowledge.search.Order;
+import com.top_logic.knowledge.search.OrderSpec;
+import com.top_logic.knowledge.search.RangeParam;
+import com.top_logic.knowledge.search.RevisionQuery;
 import com.top_logic.knowledge.search.SetExpression;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.PersistencyLayer;
@@ -25,8 +30,13 @@ import com.top_logic.knowledge.service.db2.DBKnowledgeBase;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.search.expr.compile.eval.CompiledAttributeAccess;
+import com.top_logic.model.search.expr.compile.eval.CompiledCompareOp;
+import com.top_logic.model.search.expr.compile.eval.CompiledContext;
 import com.top_logic.model.search.expr.compile.eval.CompiledValue;
 import com.top_logic.model.search.expr.compile.eval.QueryRights;
+import com.top_logic.model.search.expr.compile.eval.ReadChecks;
+import com.top_logic.model.search.expr.compile.eval.Value;
 import com.top_logic.model.search.expr.query.Args;
 import com.top_logic.model.search.expr.visit.Visitor;
 import com.top_logic.model.security.AccessScope;
@@ -95,9 +105,16 @@ public class KBQuery extends SearchExpressionWithSecurity {
 	 *        The concrete types to query. Types the user cannot see are left out.
 	 * @param query
 	 *        The complete query for {@link Execution#DATABASE}, otherwise <code>null</code>.
+	 * @param rights
+	 *        The rights of the user on all hits for {@link Execution#DATABASE}, <code>null</code>, if the
+	 *        query does not check rights.
 	 */
-	private record Plan(Execution kind, Set<TLClass> types, SetExpression query) {
-		// Pure data.
+	private record Plan(Execution kind, Set<TLClass> types, SetExpression query, QueryRights rights) {
+
+		/** A plan other than {@link Execution#DATABASE}. */
+		Plan(Execution kind, Set<TLClass> types) {
+			this(kind, types, null, null);
+		}
 	}
 
 	private final TableInstances _instances;
@@ -209,7 +226,81 @@ public class KBQuery extends SearchExpressionWithSecurity {
 
 	@Override
 	public Object internalEval(EvalContext definitions, Args args) {
-		return execute(definitions, query -> load(definitions, query, Collections.emptyList()), Function.identity());
+		return execute(definitions, ExpressionFactory.NO_ORDER,
+			plan -> load(definitions, plan.query(), Collections.emptyList(), ExpressionFactory.NO_ORDER),
+			Function.identity());
+	}
+
+	/**
+	 * Objects of the result, among which are those that are first, when the result is sorted.
+	 *
+	 * <p>
+	 * If the {@link #getExecution(EvalContext) database decides alone} about the result, and it knows the
+	 * values to sort by, it only delivers the requested number. Otherwise, the complete result is
+	 * delivered. In both cases, objects with the same value are in the order of their identifiers, so that
+	 * the first objects are the same for all users that see the same objects.
+	 * </p>
+	 *
+	 * @param count
+	 *        The number of objects requested, at least one.
+	 * @param key
+	 *        The attribute to sort by.
+	 */
+	List<TLObject> first(int count, SortKey key, EvalContext definitions) {
+		return execute(definitions, identifierOrder(), plan -> {
+			OrderSpec order = orderBy(key, plan, definitions);
+			if (order == null) {
+				return load(definitions, plan.query(), Collections.emptyList(), identifierOrder());
+			}
+			RevisionQuery<TLObject> query =
+				ExpressionFactory.queryResolved(BranchParam.single, RangeParam.head,
+					ExpressionFactory.NO_QUERY_PARAMETERS, plan.query(),
+					ExpressionFactory.orders(new ArrayList<>(List.of(order, identifierOrder()))), TLObject.class);
+			return definitions.getKnowledgeBase().search(query, ExpressionFactory.revisionArgs().setStopRow(count));
+		}, Function.identity());
+	}
+
+	/**
+	 * The complete result in the order of the identifiers.
+	 *
+	 * @see #first(int, SortKey, EvalContext)
+	 */
+	List<TLObject> byIdentifier(EvalContext definitions) {
+		return execute(definitions, identifierOrder(),
+			plan -> load(definitions, plan.query(), Collections.emptyList(), identifierOrder()), Function.identity());
+	}
+
+	private static OrderSpec identifierOrder() {
+		return ExpressionFactory.order(ExpressionFactory.identifier());
+	}
+
+	/**
+	 * The given order for the database, <code>null</code>, if the hits must be sorted in memory.
+	 *
+	 * @param plan
+	 *        The plan of an execution in the {@link Execution#DATABASE}.
+	 */
+	private OrderSpec orderBy(SortKey key, Plan plan, EvalContext definitions) {
+		if (hasUncommittedChanges(definitions.getKnowledgeBase())) {
+			return null;
+		}
+		Access access = key.access();
+		if (plan.rights() == null && access.usesSecurity() && !ThreadContext.isAdmin()) {
+			// The rights on the values are not known.
+			return null;
+		}
+		Value value = new CompiledContext(_instances.table(), plan.types()).processAccess(access, access.getPart(),
+			ReadChecks.withoutReadChecks());
+		if (!(value instanceof CompiledAttributeAccess column)
+			|| !CompiledCompareOp.supportsCompiledCompare(column.compiledType())
+			|| plan.rights() != null && !column.isReadable(plan.rights(), definitions)) {
+			return null;
+		}
+		try {
+			return ExpressionFactory.order(column.buildExpression(definitions), key.descending(), key.nullOrder());
+		} catch (CompiledValue.IncompatibleTypes ex) {
+			return null;
+		}
 	}
 
 	/**
@@ -225,12 +316,13 @@ public class KBQuery extends SearchExpressionWithSecurity {
 			definitions.checkResult(result);
 			return Long.valueOf(result.size());
 		};
-		return execute(definitions, query -> {
+		return execute(definitions, ExpressionFactory.NO_ORDER, plan -> {
 			KnowledgeBase kb = definitions.getKnowledgeBase();
 			if (hasUncommittedChanges(kb)) {
-				return inMemory.apply(load(definitions, query, Collections.emptyList()));
+				return inMemory.apply(
+					load(definitions, plan.query(), Collections.emptyList(), ExpressionFactory.NO_ORDER));
 			}
-			return Long.valueOf(kb.compileQuery(ExpressionFactory.queryResolved(query, TLObject.class)).count());
+			return Long.valueOf(kb.compileQuery(ExpressionFactory.queryResolved(plan.query(), TLObject.class)).count());
 		}, inMemory).longValue();
 	}
 
@@ -241,15 +333,17 @@ public class KBQuery extends SearchExpressionWithSecurity {
 	/**
 	 * Executes this query.
 	 *
+	 * @param order
+	 *        The order in which the hits are loaded, if the database cannot decide alone.
 	 * @param inDatabase
-	 *        Computes the answer from the query delivering exactly the result.
+	 *        Computes the answer from the plan with the query delivering exactly the result.
 	 * @param inMemory
 	 *        Computes the answer from the result, if the database cannot decide alone.
 	 */
-	private <R> R execute(EvalContext definitions, Function<SetExpression, R> inDatabase,
+	private <R> R execute(EvalContext definitions, Order order, Function<Plan, R> inDatabase,
 			Function<? super List<TLObject>, R> inMemory) {
 		if (_unrestricted != null && (!usesSecurity() || ThreadContext.isAdmin())) {
-			return _unrestricted.execute(definitions, inDatabase, inMemory);
+			return _unrestricted.execute(definitions, order, inDatabase, inMemory);
 		}
 
 		Plan plan = plan(definitions);
@@ -257,14 +351,14 @@ public class KBQuery extends SearchExpressionWithSecurity {
 			case NONE:
 				return inMemory.apply(applyFilters(new ArrayList<>(), definitions));
 			case DATABASE:
-				return inDatabase.apply(plan.query());
+				return inDatabase.apply(plan);
 			case MEMORY:
-				return inMemory.apply(search(definitions, restrict(plan.types())));
+				return inMemory.apply(search(definitions, restrict(plan.types()), order));
 		}
 		throw new UnreachableAssertion("No such execution: " + plan.kind());
 	}
 
-	private List<TLObject> search(EvalContext definitions, SetExpression query) {
+	private List<TLObject> search(EvalContext definitions, SetExpression query, Order order) {
 		List<CompiledValue> deferredFilterParts = new ArrayList<>();
 		for (CompiledValue part : _dynamic) {
 			try {
@@ -277,15 +371,15 @@ public class KBQuery extends SearchExpressionWithSecurity {
 
 		// The result is filtered for discoverable objects at the end, if the expression uses
 		// security. The deferred filter parts are the query's own (non-security) predicates.
-		List<TLObject> result = load(definitions, query, deferredFilterParts);
+		List<TLObject> result = load(definitions, query, deferredFilterParts, order);
 		return applyFilters(usesSecurity() ? All.filterDiscoverable(result) : result, definitions);
 	}
 
 	private static List<TLObject> load(EvalContext definitions, SetExpression query,
-			List<CompiledValue> deferredFilterParts) {
+			List<CompiledValue> deferredFilterParts, Order order) {
 		List<TLObject> result = new ArrayList<>();
 		try (CloseableIterator<TLObject> dbResult =
-			definitions.getKnowledgeBase().searchStream(ExpressionFactory.queryResolved(query, TLObject.class))) {
+			definitions.getKnowledgeBase().searchStream(ExpressionFactory.queryResolved(query, order, TLObject.class))) {
 			dbResult:
 			while (dbResult.hasNext()) {
 				TLObject match = dbResult.next();
@@ -331,14 +425,14 @@ public class KBQuery extends SearchExpressionWithSecurity {
 		Set<TLClass> allTypes = _instances.types();
 		if (!usesSecurity()) {
 			SetExpression query = _filters.isEmpty() ? completeQuery(definitions, allTypes) : null;
-			return new Plan(query == null ? Execution.MEMORY : Execution.DATABASE, allTypes, query);
+			return new Plan(query == null ? Execution.MEMORY : Execution.DATABASE, allTypes, query, null);
 		}
 		if (!(definitions.getKnowledgeBase() instanceof DBKnowledgeBase kb)
 			|| kb != PersistencyLayer.getKnowledgeBase()
 			|| hasUncommittedChanges(kb)
 			|| !kb.getTrunk().equals(kb.getContextBranch())
 			|| !(ThreadContext.isSecurityBypassed() || SecurityConfigurationService.Module.INSTANCE.isActive())) {
-			return new Plan(Execution.MEMORY, allTypes, null);
+			return new Plan(Execution.MEMORY, allTypes);
 		}
 
 		Person user = TLContext.currentUser();
@@ -359,18 +453,18 @@ public class KBQuery extends SearchExpressionWithSecurity {
 			}
 		}
 		if (visibleTypes.isEmpty()) {
-			return new Plan(Execution.NONE, visibleTypes, null);
+			return new Plan(Execution.NONE, visibleTypes);
 		}
 		if (allVisible && variant.getFilters().isEmpty()) {
 			QueryRights queryRights = new QueryRights(user, rights, references, visibleTypes);
 			if (variant.getConditions().stream().allMatch(c -> c.isReadable(queryRights, definitions))) {
 				SetExpression query = variant.completeQuery(definitions, visibleTypes);
 				if (query != null) {
-					return new Plan(Execution.DATABASE, visibleTypes, query);
+					return new Plan(Execution.DATABASE, visibleTypes, query, queryRights);
 				}
 			}
 		}
-		return new Plan(Execution.MEMORY, visibleTypes, null);
+		return new Plan(Execution.MEMORY, visibleTypes);
 	}
 
 	/**

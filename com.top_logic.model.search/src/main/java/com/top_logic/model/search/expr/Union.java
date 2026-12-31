@@ -6,8 +6,9 @@
 package com.top_logic.model.search.expr;
 
 import java.util.Collection;
+import java.util.LinkedHashSet;
+import java.util.Set;
 
-import com.top_logic.basic.CollectionUtil;
 import com.top_logic.model.search.expr.query.Args;
 import com.top_logic.model.search.expr.visit.Visitor;
 
@@ -39,6 +40,9 @@ public class Union extends BinaryOperation {
 	public Object internalEval(EvalContext definitions, Args args) {
 		Collection<?> result1 = asCollection(getLeft().evalWith(definitions, args));
 		Collection<?> result2 = asCollection(getRight().evalWith(definitions, args));
-		return CollectionUtil.union(result1, result2);
+		// The elements stay in the order of the operands.
+		Set<Object> result = new LinkedHashSet<>(result1);
+		result.addAll(result2);
+		return result;
 	}
 }

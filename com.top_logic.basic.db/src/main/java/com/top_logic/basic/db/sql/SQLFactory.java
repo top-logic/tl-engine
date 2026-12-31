@@ -1161,7 +1161,24 @@ public class SQLFactory {
 	 *         Hint for the collation to use for sorting.
 	 */
 	public static SQLOrder order(boolean descending, CollationHint collationHint, SQLExpression expr) {
-		return new SQLOrder(descending, collationHint, expr);
+		return order(descending, NullOrder.UNSPECIFIED, collationHint, expr);
+	}
+
+	/**
+	 * Creates a {@link SQLOrder} by the given expression.
+	 *
+	 * @param descending
+	 *        See {@link SQLOrder#isDescending()}.
+	 * @param nullOrder
+	 *        See {@link SQLOrder#getNullOrder()}.
+	 * @param collationHint
+	 *        See {@link SQLOrder#getCollationHint()}.
+	 * @param expr
+	 *        See {@link SQLOrder#getExpr()}.
+	 */
+	public static SQLOrder order(boolean descending, NullOrder nullOrder, CollationHint collationHint,
+			SQLExpression expr) {
+		return new SQLOrder(descending, nullOrder, collationHint, expr);
 	}
 	
 	/**

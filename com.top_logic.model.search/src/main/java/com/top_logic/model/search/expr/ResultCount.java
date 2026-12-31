@@ -5,12 +5,8 @@
  */
 package com.top_logic.model.search.expr;
 
-import java.util.ArrayList;
-import java.util.Collection;
-import java.util.HashSet;
 import java.util.List;
 import java.util.OptionalLong;
-import java.util.Set;
 
 import com.top_logic.model.search.expr.query.Args;
 
@@ -25,32 +21,26 @@ import com.top_logic.model.search.expr.query.Args;
  */
 final class ResultCount {
 
-	private final List<KBQuery> _queries = new ArrayList<>();
-
-	private final Set<String> _tables = new HashSet<>();
-
 	private ResultCount() {
-		// See the static method.
+		// Only static utility methods.
 	}
 
 	/**
 	 * The number of elements of the collection the given expression evaluates to.
 	 *
 	 * <p>
-	 * Counted are a single {@link KBQuery} and a {@link Union} of queries to different tables, which is
-	 * the form of a query for a type with several tables. The results of two queries to the same table
-	 * may overlap, so that their union must be built.
+	 * Counted are the {@link TableQueries queries} the expression combines.
 	 * </p>
 	 *
 	 * @return Empty, if the expression must be evaluated instead. Nothing has been evaluated in this
 	 *         case.
 	 */
 	static OptionalLong of(SearchExpression expr, EvalContext definitions) {
-		ResultCount count = new ResultCount();
-		if (!count.addQueries(expr)) {
+		List<KBQuery> queries = TableQueries.of(expr);
+		if (queries == null) {
 			return OptionalLong.empty();
 		}
-		return OptionalLong.of(count._queries.stream().mapToLong(query -> query.count(definitions)).sum());
+		return OptionalLong.of(queries.stream().mapToLong(query -> query.count(definitions)).sum());
 	}
 
 	/**
@@ -75,18 +65,6 @@ final class ResultCount {
 			return count.getAsLong() > 0;
 		}
 		return SearchExpression.isTrue(condition.evalWith(definitions, args));
-	}
-
-	private boolean addQueries(SearchExpression expr) {
-		if (expr instanceof KBQuery query) {
-			_queries.add(query);
-			return _tables.add(query.getInstances().table().getName());
-		}
-		if (expr instanceof Union union) {
-			return addQueries(union.getLeft()) && addQueries(union.getRight());
-		}
-		return expr instanceof Literal literal && literal.getValue() instanceof Collection<?> elements
-			&& elements.isEmpty();
 	}
 
 }

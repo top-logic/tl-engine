@@ -36,10 +36,12 @@ import test.com.top_logic.knowledge.wrap.TestFlexWrapperCluster;
 
 import com.top_logic.basic.TLID;
 import com.top_logic.basic.UnreachableAssertion;
+import com.top_logic.basic.col.CloseableIterator;
 import com.top_logic.basic.col.LongRange;
 import com.top_logic.basic.col.LongRangeSet;
 import com.top_logic.basic.col.Mapping;
 import com.top_logic.basic.col.Mappings;
+import com.top_logic.basic.db.sql.NullOrder;
 import com.top_logic.dob.DataObjectException;
 import com.top_logic.dob.IdentifierTypes;
 import com.top_logic.dob.MetaObject;
@@ -57,7 +59,6 @@ import com.top_logic.knowledge.search.BranchParam;
 import com.top_logic.knowledge.search.CompiledQuery;
 import com.top_logic.knowledge.search.Expression;
 import com.top_logic.knowledge.search.ExpressionFactory;
-import com.top_logic.knowledge.search.Filter;
 import com.top_logic.knowledge.search.HistoryQuery;
 import com.top_logic.knowledge.search.HistoryQueryArguments;
 import com.top_logic.knowledge.search.InSet;
@@ -78,6 +79,7 @@ import com.top_logic.knowledge.service.Revision;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.service.db2.DBKnowledgeBase;
 import com.top_logic.knowledge.service.db2.expr.sym.LiteralItemSymbol;
+import com.top_logic.knowledge.service.db2.expr.transform.ExpressionCopy;
 import com.top_logic.knowledge.wrap.Wrapper;
 
 /**
@@ -1094,6 +1096,105 @@ public class TestQueryLanguage extends AbstractDBKnowledgeBaseClusterTest {
 		assertEquals(expected.size(), kb().compileQuery(query).count(queryArguments));
 	}
 
+	/**
+	 * A query that needs several tables is ordered by the identifier, which is also part of the result.
+	 */
+	public void testOrderByIdentifierWithJoin() throws DataObjectException {
+		String attr = getReferenceAttr(MONOMORPHIC, HistoryType.CURRENT, BRANCH_GLOBAL);
+		Transaction tx = begin();
+		KnowledgeObject d1 = newD("d1");
+		KnowledgeObject e1 = newE("e1");
+		KnowledgeObject e2 = newE("e2");
+		KnowledgeObject e3 = newE("e3");
+		for (KnowledgeObject e : list(e1, e2, e3)) {
+			e.setAttributeValue(attr, d1);
+		}
+		commit(tx);
+
+		SetExpression search =
+			filter(allOf(E_NAME), eqBinary(attribute(reference(E_NAME, attr), A_NAME, A1_NAME), literal("d1")));
+		assertOrder(list(e1, e2, e3), search, order(identifier()));
+		assertOrder(list(e3, e2, e1), search, orderDesc(identifier()));
+		// Columns of the same name in both tables.
+		assertOrder(list(e3, e2, e1), search,
+			orders(list(order(attribute(reference(E_NAME, attr), A_NAME, A1_NAME)), orderDesc(attribute(A_NAME, A1_NAME)),
+				order(identifier()))));
+	}
+
+	/** The order and the limit of a union apply to its whole result. */
+	public void testOrderUnion() throws DataObjectException {
+		Transaction tx = begin();
+		KnowledgeObject b1 = newB("b1");
+		KnowledgeObject b2 = newB("b2");
+		KnowledgeObject b3 = newB("b3");
+		KnowledgeObject b4 = newB("b4");
+		KnowledgeObject c = newC("b25");
+		commit(tx);
+
+		SetExpression first = filter(allOf(B_NAME), not(eqBinary(attribute(A_NAME, A1_NAME), literal("b1"))));
+		SetExpression second = filter(allOf(B_NAME), not(eqBinary(attribute(A_NAME, A1_NAME), literal("b3"))));
+		assertOrder(list(b1, b2, b3, b4), union(first, second), order(attribute(A_NAME, A1_NAME)));
+		assertOrder(list(b4, b3, b2, b1), union(first, second), orderDesc(identifier()));
+		// Several tables, one of them searched twice.
+		assertOrder(list(b1, b2, c, b3, b4), union(anyOf(B_NAME), second), order(attribute(A_NAME, A1_NAME)));
+		assertOrder(list(b4, b3, c, b2, b1), union(anyOf(B_NAME), second), orderDesc(attribute(A_NAME, A1_NAME)));
+	}
+
+	/** The position of objects without a value does not depend on the database and the direction. */
+	public void testNullOrder() throws DataObjectException {
+		Transaction tx = begin();
+		KnowledgeObject b1 = newB("b1");
+		KnowledgeObject b2 = newB("b2");
+		KnowledgeObject b3 = newB("b3");
+		KnowledgeObject c = newC("c");
+		b1.setAttributeValue(A2_NAME, "x1");
+		b3.setAttributeValue(A2_NAME, "x3");
+		c.setAttributeValue(A2_NAME, "x2");
+		commit(tx);
+
+		Expression value = attribute(A_NAME, A2_NAME);
+		assertOrder(list(b1, b3, b2), allOf(B_NAME), order(value, false, NullOrder.LAST));
+		assertOrder(list(b3, b1, b2), allOf(B_NAME), order(value, true, NullOrder.LAST));
+		assertOrder(list(b2, b1, b3), allOf(B_NAME), order(value, false, NullOrder.FIRST));
+		assertOrder(list(b2, b3, b1), allOf(B_NAME), order(value, true, NullOrder.FIRST));
+		// Results of several tables are merged.
+		assertOrder(list(b1, c, b3, b2), anyOf(B_NAME), order(value, false, NullOrder.LAST));
+		assertOrder(list(b3, c, b1, b2), anyOf(B_NAME), order(value, true, NullOrder.LAST));
+		assertOrder(list(b2, b1, c, b3), anyOf(B_NAME), order(value, false, NullOrder.FIRST));
+		assertOrder(list(b2, b3, c, b1), anyOf(B_NAME), order(value, true, NullOrder.FIRST));
+		assertOrder(list(b1, b3, b2), union(allOf(B_NAME), allOf(B_NAME)), order(value, false, NullOrder.LAST));
+	}
+
+	/** Asserts the result of a query with all ranges and load strategies. */
+	private void assertOrder(List<KnowledgeObject> expected, SetExpression search, Order order) {
+		int size = expected.size();
+		for (LoadStrategy strategy : LoadStrategy.values()) {
+			assertRange(expected, search, order, RangeParam.complete, strategy, revisionArgs());
+			assertRange(expected.subList(0, 1), search, order, RangeParam.first, strategy, revisionArgs());
+			for (int stop = 1; stop <= size + 1; stop++) {
+				assertRange(expected.subList(0, Math.min(stop, size)), search, order, RangeParam.head, strategy,
+					revisionArgs().setStopRow(stop));
+				for (int start = 1; start <= stop; start++) {
+					assertRange(expected.subList(Math.min(start, size), Math.min(stop, size)), search, order,
+						RangeParam.range, strategy, revisionArgs().setStartRow(start).setStopRow(stop));
+				}
+			}
+		}
+	}
+
+	private void assertRange(List<KnowledgeObject> expected, SetExpression search, Order order, RangeParam range,
+			LoadStrategy strategy, RevisionQueryArguments arguments) {
+		CompiledQuery<KnowledgeObject> query = kb().compileQuery(newRevisionQuery(BranchParam.single, range,
+			NO_QUERY_PARAMETERS, ExpressionCopy.copy(search), ExpressionCopy.copy(order), KnowledgeObject.class, false,
+			strategy));
+		String message = range + ", " + strategy;
+		assertEquals(message, expected, query.search(arguments));
+		assertEquals(message, expected.size(), query.count(arguments));
+		try (CloseableIterator<KnowledgeObject> results = query.searchStream(arguments)) {
+			assertEquals(message, expected, toList(results));
+		}
+	}
+
 	/** The database counts the results a query delivers. */
 	public void testCount() throws DataObjectException {
 		String attr = getReferenceAttr(MONOMORPHIC, HistoryType.CURRENT, BRANCH_GLOBAL);
@@ -1133,11 +1234,9 @@ public class TestQueryLanguage extends AbstractDBKnowledgeBaseClusterTest {
 	}
 
 	private void assertCount(int expected, SetExpression search) {
-		// Only a filtered table can be ordered.
-		boolean sortable = search instanceof Filter;
 		Order order = order(attribute(A_NAME, A1_NAME));
 		for (LoadStrategy strategy : LoadStrategy.values()) {
-			for (Order usedOrder : sortable ? Arrays.asList(NO_ORDER, order) : Arrays.asList(NO_ORDER)) {
+			for (Order usedOrder : Arrays.asList(NO_ORDER, order)) {
 				RevisionQuery<KnowledgeObject> query = newRevisionQuery(BranchParam.single, RangeParam.complete,
 					NO_QUERY_PARAMETERS, search, usedOrder, KnowledgeObject.class, false, strategy);
 				CompiledQuery<KnowledgeObject> compiled = kb().compileQuery(query);

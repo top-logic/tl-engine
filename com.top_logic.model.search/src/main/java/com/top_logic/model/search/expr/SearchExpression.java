@@ -169,6 +169,17 @@ public abstract class SearchExpression extends LazyTypedAnnotatable implements S
 	}
 
 	/**
+	 * Applies this function to the given arguments, where only the decision is used, whether its result is
+	 * {@link #isTrue(Object) equivalent to true}.
+	 *
+	 * @see #evalWith(EvalContext, Args)
+	 * @see #evalCondition(SearchExpression, EvalContext, Args)
+	 */
+	boolean testWith(EvalContext context, Args args) {
+		return isTrue(evalWith(context, args));
+	}
+
+	/**
 	 * Checks the given value to adhere to TL-Script number semantics.
 	 */
 	public static Object internalCheckValue(Object result) {

@@ -399,7 +399,7 @@ public abstract class OracleHelper extends DBHelper {
 		// row to be fetched is now the first row and is also assigned a ROWNUM of 1 and makes the
 		// condition false. All rows subsequently fail to satisfy the condition, so no rows are
 		// returned.
-		boolean hasStopRow = stopRow > 0;
+		boolean hasStopRow = stopRow >= 0;
 		if (hasStopRow) {
 			sql.append(") WHERE");
 			if (hasStopRow) {

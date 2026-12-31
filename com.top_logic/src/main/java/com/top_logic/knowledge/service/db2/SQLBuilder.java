@@ -13,6 +13,7 @@ import java.util.List;
 
 import com.top_logic.basic.TLID;
 import com.top_logic.basic.UnreachableAssertion;
+import com.top_logic.basic.db.sql.NullOrder;
 import com.top_logic.basic.sql.CollationHint;
 import com.top_logic.basic.sql.DBHelper;
 import com.top_logic.dob.attr.MOPrimitive;
@@ -365,6 +366,13 @@ public class SQLBuilder implements ExpressionVisitor<Object, SQLBuilder.SQLBuffe
 	public Object visitOrderSpec(OrderSpec orderSpec, SQLBuffer sql) {
 		StringBuilder sqlBuffer = sql.buffer;
 		
+		if (orderSpec.getNullOrder() != NullOrder.UNSPECIFIED) {
+			boolean nullsFirst = orderSpec.getNullOrder() == NullOrder.FIRST;
+			sqlBuffer.append("CASE WHEN (");
+			orderSpec.getOrderExpr().visit(this, sql);
+			sqlBuffer.append(") IS NULL THEN ").append(nullsFirst ? "0 ELSE 1" : "1 ELSE 0").append(" END ASC, ");
+		}
+
 		// Analyze type of expression. Only a string typed expression must be
 		// wrapped with a collation specification.
 		CollationHint orderHint = orderSpec.getOrderExpr().visit(CollationHintComputation.INSTANCE, null);

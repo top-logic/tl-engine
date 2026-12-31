@@ -191,3 +191,16 @@ the query is the condition of an `if`, an operand of `!` or `&&`, an operand of 
 condition, or is compared with `null` or `[]`. A query held in a variable is evaluated. A type whose specializations are stored in several tables
 is counted per table. When the hits must be checked in memory, and for a `union` that queries the same
 table twice, the result is built and counted, so the number is that of the visible objects in all cases.
+
+A filter function whose result is such a query, ``all(`my.module:A`).filter(a -> all(`my.module:B`).filter(b -> $b.get(…) == $a))``,
+is a condition, too: the inner query is counted for each object the function is applied to.
+
+`firstElement()` and `subList($begin, $end)` with bounds that are not negative, applied directly to a
+sorted query, e.g. ``all(`my.module:MyType`).sort(comparator(x -> $x.get(…))).subList(0, 20)``, load only
+the requested first objects. This holds when the comparator compares a single attribute of the object that
+is a number or a date, also with `desc`, and the user may read this attribute of all hits. Of a type stored in
+several tables, the first objects of each table are loaded and merged. Texts, enumerations and objects are
+ordered by the language of the user and thus sorted in memory, after all hits are loaded. Objects with an
+equal value are in the order of their identifiers (per table) in all these cases, so that pages requested one
+after the other neither overlap nor miss an object. Objects without a value are last, also with `desc` in
+the function of the comparator. Only `desc(comparator(…))`, the reversed order, puts them first.

@@ -22,10 +22,12 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Supplier;
 
+import com.top_logic.basic.BufferingProtocol;
 import com.top_logic.basic.UnreachableAssertion;
 import com.top_logic.basic.col.MapUtil;
 import com.top_logic.basic.db.sql.SQLBoolean;
 import com.top_logic.basic.db.sql.SQLColumnDefinition;
+import com.top_logic.basic.db.sql.SQLColumnReference;
 import com.top_logic.basic.db.sql.SQLExpression;
 import com.top_logic.basic.db.sql.SQLLimit;
 import com.top_logic.basic.db.sql.SQLLiteral;
@@ -81,7 +83,9 @@ import com.top_logic.knowledge.service.db2.expr.sym.Symbol;
 import com.top_logic.knowledge.service.db2.expr.sym.SymbolVisitor;
 import com.top_logic.knowledge.service.db2.expr.sym.TableSymbol;
 import com.top_logic.knowledge.service.db2.expr.sym.TupleSymbol;
+import com.top_logic.knowledge.service.db2.expr.transform.ExpressionCompileProtocol;
 import com.top_logic.knowledge.service.db2.expr.transform.UnionDecomposition;
+import com.top_logic.knowledge.service.db2.expr.visit.SymbolCreator;
 
 /**
  * Visitor that creates SQL from a {@link SetExpression}.
@@ -118,6 +122,9 @@ public class SQLBuilder implements SymbolVisitor<SQLExpression, Symbol>, OrderVi
 	 * {@link RevisionParam#range} {@link HistoryQuery} searches.
 	 */
 	public static final String STOP_REVISION_PARAM = "_stopRevision";
+
+	/** Prefix of the names of columns containing the values, by which an enclosing statement is ordered. */
+	private static final String ORDER_COLUMN_PREFIX = "SORT_KEY_";
 
 	static final Void none = null;
 
@@ -201,8 +208,7 @@ public class SQLBuilder implements SymbolVisitor<SQLExpression, Symbol>, OrderVi
 				throw RangeParam.unknownRangeParam(query.getRangeParam());
 		}
 
-		return createRevisionSearchSQL(sqlDialect, query, fullLoad, needsBranchCheck, typeSystem.multipleBranches(),
-			limit);
+		return createRevisionSearchSQL(sqlDialect, typeSystem, query, fullLoad, needsBranchCheck, limit);
 	}
 
 	/**
@@ -247,39 +253,98 @@ public class SQLBuilder implements SymbolVisitor<SQLExpression, Symbol>, OrderVi
 		}
 	}
 
-	private static SQLSelectionStatement createRevisionSearchSQL(DBHelper sqlDialect, RevisionQuery<?> query, boolean fullLoad,
-			boolean needsBranchCheck, boolean multipleBranches, SQLLimit limit) {
+	private static SQLSelectionStatement createRevisionSearchSQL(DBHelper sqlDialect, TypeSystem typeSystem,
+			RevisionQuery<?> query, boolean fullLoad, boolean needsBranchCheck, SQLLimit limit) {
 		List<SetExpression> exprs = UnionDecomposition.decomposeUnions(query.getSearch());
 		Order order = query.getOrder();
-		
+		boolean multipleBranches = typeSystem.multipleBranches();
 
-		ArrayList<SQLSelect> selects = new ArrayList<>();
+		if (exprs.size() == 1) {
+			SQLSelect select = SQLBuilder.createRevisionSearch(sqlDialect, fullLoad, needsBranchCheck,
+				multipleBranches, exprs.get(0), order);
+			select.setLimit(limit);
+			return select;
+		}
+
+		BufferingProtocol errors = new BufferingProtocol();
+		ExpressionCompileProtocol log = new ExpressionCompileProtocol(errors);
+		List<SQLSelect> selects = new ArrayList<>();
+		List<SQLOrder> orders = Collections.emptyList();
+		String unionAlias = "un";
 		for (SetExpression subExpr : exprs) {
-			SQLSelect subSelect =
-				SQLBuilder.createRevisionSearch(sqlDialect, fullLoad, needsBranchCheck, multipleBranches, subExpr,
-					order);
-			selects.add(subSelect);
-		}
-		
-		int numberSelects = selects.size();
-		if (numberSelects > 1) {
-			List<SQLOrder> orderBy = new ArrayList<>(selects.get(0).getOrderBy());
-			selects.get(0).getOrderBy().clear();
-			for (int i = 1; i < numberSelects; i++) {
-				SQLSelect select = selects.get(i);
-				if (!select.getOrderBy().isEmpty() && !orderBy.equals(select.getOrderBy())) {
-					throw new IllegalArgumentException("different selects for union with different order.");
-				}
-				select.getOrderBy().clear();
+			if (order != null) {
+				SymbolCreator.computeOrderSymbols(typeSystem, log, order, subExpr);
+				errors.checkErrors();
 			}
-			return union(selects, orderBy);
-		} else {
-			SQLSelect sqlSelect = selects.get(0);
-			sqlSelect.setLimit(limit);
-			return sqlSelect;
+			SQLSelect select = SQLBuilder.createRevisionSearch(sqlDialect, fullLoad, needsBranchCheck,
+				multipleBranches, subExpr, order);
+			orders = moveOrdersToColumns(select, unionAlias);
+			selects.add(select);
 		}
+		SQLUnion union = union(selects, new ArrayList<>());
+		if (orders.isEmpty() && limit == SQLLimit.NO_LIMIT) {
+			return union;
+		}
+
+		// An order and a limit of the whole result can only refer to columns of the result.
+		int resultColumns = selects.get(0).getColumns().size() - orders.size();
+		List<SQLColumnDefinition> columns = new ArrayList<>();
+		for (SQLColumnDefinition column : selects.get(0).getColumns().subList(0, resultColumns)) {
+			columns.add(columnRef(column, unionAlias));
+		}
+		return select(false, columns, subQuery(union, unionAlias), SQLBoolean.TRUE, orders, limit);
 	}
-	
+
+	/**
+	 * Adds the expressions, by which the given statement is ordered, to its columns and removes its order.
+	 *
+	 * @param resultAlias
+	 *        The table alias, by which a statement accesses the result of the given one.
+	 * @return The order for the statement accessing the result.
+	 */
+	private static List<SQLOrder> moveOrdersToColumns(SQLSelect select, String resultAlias) {
+		List<SQLColumnDefinition> columns = new ArrayList<>(select.getColumns());
+		List<SQLOrder> result = addOrderColumns(columns, select.getOrderBy(), resultAlias);
+		select.setColumns(columns);
+		select.setOrderBy(new ArrayList<>());
+		return result;
+	}
+
+	/**
+	 * Adds a column for each of the given orders to the given columns.
+	 *
+	 * <p>
+	 * The columns have names of their own, since an order may use a column that is part of the result,
+	 * or columns with the same name from different tables.
+	 * </p>
+	 *
+	 * @param resultAlias
+	 *        The table alias, by which a statement accesses the result with the given columns.
+	 * @return The order for the statement accessing the result.
+	 */
+	private static List<SQLOrder> addOrderColumns(List<SQLColumnDefinition> columns, List<SQLOrder> orders,
+			String resultAlias) {
+		List<SQLOrder> result = new ArrayList<>();
+		for (SQLOrder order : orders) {
+			String name = ORDER_COLUMN_PREFIX + result.size();
+			columns.add(columnDef(order.getExpr(), name));
+			result.add(order(order.isDescending(), order.getNullOrder(), order.getCollationHint(),
+				column(resultAlias, name)));
+		}
+		return result;
+	}
+
+	/**
+	 * Access to the given column in the result of its statement.
+	 */
+	private static SQLColumnDefinition columnRef(SQLColumnDefinition column, String resultAlias) {
+		String name = column.getAliasName();
+		if (name == null) {
+			name = ((SQLColumnReference) column.getExpr()).getColumnName();
+		}
+		return columnDef(column(resultAlias, name), name);
+	}
+
 	private static SQLSelect createRevisionSearch(DBHelper sqlDialect, boolean fullLoad, boolean needsBranchCheck, boolean multipleBranches, SetExpression expr, Order order) {
 		SQLBuilder builder = new SQLBuilder(true, needsBranchCheck);
 		
@@ -352,10 +417,7 @@ public class SQLBuilder implements SymbolVisitor<SQLExpression, Symbol>, OrderVi
 					throw new UnreachableAssertion(ex);
 				}
 
-				for (SQLOrder orderExpr : orders) {
-					orderExpr.visit(SetTableAlias.INSTANCE, dataAccess);
-				}
-
+				List<SQLOrder> resultOrders = addOrderColumns(idColumns, orders, idAccess);
 				List<SQLOrder> noOrder = Collections.emptyList();
 
 				return select(false,
@@ -367,7 +429,7 @@ public class SQLBuilder implements SymbolVisitor<SQLExpression, Symbol>, OrderVi
 							idAccess
 						),
 						idJoinCondition),
-					SQLBoolean.TRUE, orders);
+					SQLBoolean.TRUE, resultOrders);
 			}
 			columns = allColumnRefs(type, tableAlias);
 		} else {
@@ -382,31 +444,26 @@ public class SQLBuilder implements SymbolVisitor<SQLExpression, Symbol>, OrderVi
 						columnDef(column(tableAlias, type.getAttribute(BasicTypes.BRANCH_ATTRIBUTE_NAME).getDbMapping()[0].getDBName()), null),
 						columnDef(column(tableAlias, type.getAttribute(BasicTypes.IDENTIFIER_ATTRIBUTE_NAME).getDbMapping()[0].getDBName()), null));
 				}
-
-				if (distinct && !orders.isEmpty()) {
-					// Add ordering criterion to the selection list, since this is required for
-					// DISTINCT queries (at least for Oracle).
-					List<SQLColumnDefinition> distinctColumns = new ArrayList<>();
-					String distinctAlias = "ds";
-					for (SQLColumnDefinition column : columns) {
-						distinctColumns.add(copy(column));
-						column.getExpr().visit(SetTableAlias.INSTANCE, distinctAlias);
-					}
-					for (SQLOrder orderExpr : orders) {
-						distinctColumns.add(columnDef(copy(orderExpr.getExpr()), null));
-						orderExpr.getExpr().visit(SetTableAlias.INSTANCE, distinctAlias);
-					}
-
-					List<SQLOrder> noOrder = Collections.emptyList();
-					return select(false,
-						columns,
-						subQuery(select(distinct, distinctColumns, join, where, noOrder), distinctAlias),
-						SQLBoolean.TRUE,
-						orders);
-				}
 			} catch (NoSuchAttributeException ex) {
 				throw new UnreachableAssertion(ex);
 			}
+		}
+
+		if (distinct && !orders.isEmpty()) {
+			// The result of a DISTINCT query can only be ordered by its columns.
+			String distinctAlias = "ds";
+			List<SQLColumnDefinition> resultColumns = new ArrayList<>();
+			for (SQLColumnDefinition column : columns) {
+				resultColumns.add(columnRef(column, distinctAlias));
+			}
+			List<SQLColumnDefinition> distinctColumns = new ArrayList<>(columns);
+			List<SQLOrder> resultOrders = addOrderColumns(distinctColumns, orders, distinctAlias);
+			List<SQLOrder> noOrder = Collections.emptyList();
+			return select(false,
+				resultColumns,
+				subQuery(select(distinct, distinctColumns, join, where, noOrder), distinctAlias),
+				SQLBoolean.TRUE,
+				resultOrders);
 		}
 
 		return select(distinct, columns, join, where, orders);
@@ -782,7 +839,7 @@ public class SQLBuilder implements SymbolVisitor<SQLExpression, Symbol>, OrderVi
 		checkComparable(expr.getOrderExpr());
 		SQLExpression order = expr.getOrderExpr().visit(_expressionEvaluator, none);
 		CollationHint collationHint = expr.getOrderExpr().visit(CollationHintComputation.INSTANCE, none);
-		this.orders.add(order(expr.isDescending(), collationHint, order));
+		this.orders.add(order(expr.isDescending(), expr.getNullOrder(), collationHint, order));
 		return none;
 	}
 

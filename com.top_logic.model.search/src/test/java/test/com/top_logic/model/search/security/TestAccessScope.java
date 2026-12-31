@@ -12,12 +12,14 @@ import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Date;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Set;
+import java.util.concurrent.Callable;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
@@ -25,6 +27,7 @@ import org.junit.Assume;
 
 import junit.framework.Test;
 
+import test.com.top_logic.knowledge.KBSetup;
 import test.com.top_logic.knowledge.wrap.person.TestPerson;
 import test.com.top_logic.model.search.expr.AbstractSearchExpressionTest;
 
@@ -73,8 +76,12 @@ import com.top_logic.model.TLReference;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.annotate.util.TLAnnotations;
 import com.top_logic.model.search.expr.EvalContext;
+import com.top_logic.model.search.expr.FirstElement;
 import com.top_logic.model.search.expr.KBQuery;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.SearchExpression;
+import com.top_logic.model.search.expr.Sort;
+import com.top_logic.model.search.expr.interpreter.UpdateSecurityVisitor;
 import com.top_logic.model.search.expr.parser.ParseException;
 import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.model.search.providers.AttributeByExpression;
@@ -759,10 +766,16 @@ public class TestAccessScope extends AbstractSearchExpressionTest {
 	}
 
 	private void assertCounted(int expected, Person user, String script) throws Exception {
+		assertCounted(expected, 0, user, script);
+	}
+
+	/** Asserts the numbers of statements that count and, if any does, of those that load items. */
+	private void assertCounted(int expected, int loading, Person user, String script) throws Exception {
 		List<String> statements = statementsOf(user, script);
-		assertEquals(script, expected, statements.stream().filter(sql -> sql.contains("SELECT count(")).count());
+		assertEquals(script + "\n" + statements, expected,
+			statements.stream().filter(sql -> sql.contains("SELECT count(")).count());
 		if (expected > 0) {
-			assertEquals(script, 0,
+			assertEquals(script, loading,
 				statements.stream().filter(sql -> sql.startsWith("SELECT \"t0\"") && sql.contains(ITEM_TABLE)).count());
 		}
 	}
@@ -1081,6 +1094,11 @@ public class TestAccessScope extends AbstractSearchExpressionTest {
 
 	/** The access rights are defined for the data of the trunk. */
 	public void testQueryBranch() throws Exception {
+		if (!kb().getMORepository().multipleBranches()) {
+			// This test uses branches, but there is no multiple branch support.
+			return;
+		}
+
 		Branch branch = HistoryUtils.createBranch(HistoryUtils.getTrunk(), HistoryUtils.getLastRevision(), null);
 		becomeUser(_staff);
 		String all = ALL.formatted("GroupItem");
@@ -1170,6 +1188,333 @@ public class TestAccessScope extends AbstractSearchExpressionTest {
 				assertCounted(0, _staff, pattern.formatted(twice));
 			}
 			inTransaction(() -> DynamicModelService.getFactoryFor(MODULE).createObject(type("PaperRecord")));
+		}
+	}
+
+	/** A query that is the result of a filter function is a condition. */
+	public void testConditionOfFilterFunction() throws Exception {
+		String same = filter("GroupItem", "$x.get(#partner) == $y");
+		String all = ALL.formatted("GroupItem");
+		for (String script : List.of("%s.filter(y -> %s)", "%s.filter(y -> !%s)", "%s.filter(y -> true && %s)",
+			"%s.filter(y -> false || %s)", "x -> {f = y -> %2$s; %1$s.filter($f);}",
+			"{info('condition'); %s.filter(y -> %s);}")) {
+			String applied = script.formatted(all, same);
+			assertLikeInMemory(applied);
+			applied = applied.startsWith("x -> ") ? "(" + applied + ")(null)" : applied;
+			// The function is applied to each visible object.
+			assertCounted(4, 1, _staff, applied);
+			assertCounted(12, 1, _root, applied);
+			assertCounted(0, _areaReader, applied);
+		}
+		assertLikeInMemory("[1, 2, 3].filter(y -> " + filter("GroupItem", "$x.get(#amount) == $y") + ")");
+		// The database cannot compare with an attribute of the outer object.
+		String sameAmount = filter("GroupItem", "$x.get(#amount) == $y.get(#amount)");
+		assertLikeInMemory("%s.filter(y -> %s)".formatted(all, sameAmount));
+		assertCounted(0, _staff, "%s.filter(y -> %s)".formatted(all, sameAmount));
+		// Only a function without further parameters is a condition.
+		assertLikeInMemory("%s.filter(y -> z -> %s)".formatted(all, same));
+		// A denied read drops the object, also if it is read by the inner query.
+		assertLikeInMemory(ALL.formatted("DiscoverItem") + ".filter(y -> " + same + ")");
+		assertLikeInMemory(ALL.formatted("DiscoverItem") + ".filter(y -> !" + same + ")");
+	}
+
+	private static final String AMOUNT = "$x.get(`TestAccessScope:%s#amount`)";
+
+	/** Comparison functions the database can apply, for an attribute of the type <code>%s</code>. */
+	private static final List<String> SORTED_IN_DATABASE = List.of(
+		"comparator(x -> " + AMOUNT + ")",
+		"comparator(x -> desc(" + AMOUNT + "))",
+		"desc(comparator(x -> " + AMOUNT + "))",
+		"desc(comparator(x -> desc(" + AMOUNT + ")))",
+		"desc(desc(comparator(x -> " + AMOUNT + ")))",
+		"comparator(x -> " + AMOUNT.replace("amount", "due") + ")",
+		"comparator(x -> desc(" + AMOUNT.replace("amount", "due") + "))",
+		"comparator(x -> " + AMOUNT.replace("amount", "ratio") + ")",
+		"desc(comparator(x -> " + AMOUNT.replace("amount", "ratio") + "))",
+		"x -> y -> compare(" + AMOUNT + ", " + AMOUNT.replace("$x", "$y") + ")",
+		"x -> y -> {a = " + AMOUNT + "; b = " + AMOUNT.replace("$x", "$y") + "; compare($a, $b);}");
+
+	/** Comparison functions only the evaluation in memory can apply. */
+	private static final List<String> SORTED_IN_MEMORY = List.of(
+		"comparator(x -> " + AMOUNT.replace("amount", "name") + ")",
+		"comparator(x -> [" + AMOUNT + ", " + AMOUNT.replace("amount", "ratio") + "])",
+		"comparator(x -> desc(desc(" + AMOUNT + ")))",
+		"comparator(x -> " + AMOUNT + " == null ? 2 : " + AMOUNT + ")",
+		"x -> y -> compare(" + AMOUNT.replace("$x", "$y") + ", " + AMOUNT + ")",
+		"x -> y -> compare(" + AMOUNT + ", " + AMOUNT + ")",
+		"x -> y -> compare(" + AMOUNT + ", " + AMOUNT.replace("$x", "$y").replace("amount", "ratio") + ")",
+		"x -> y -> compare(" + AMOUNT + ", 2)",
+		"x -> y -> -1",
+		"x -> 0");
+
+	/** Ranges with a known number of requested objects. */
+	private static final List<String> LIMITED =
+		List.of("firstElement()", "subList(0, 1)", "subList(0, 3)", "subList(2, 5)", "subList(3, 3)",
+			"subList(1, 100)", "subList(50, 60)");
+
+	/** Ranges that depend on the size of the result. */
+	private static final List<String> UNLIMITED = List.of("subList(0)", "subList(2)", "subList(-3)", "subList(1, -1)",
+		"subList(-4, -2)", "subList(-4, 5)", "subList(2, 0)", "subList(3, 1)", "subList(40, 30)", "lastElement()",
+		"reverse().firstElement()");
+
+	private void createVouchers() {
+		Integer[] amounts = { 3, null, 1, 3, 2, null, 1, 7, 3, 1, null, 2, 5, 3 };
+		List<String> types = List.of("FileVoucher", "PaperVoucher", "LooseVoucher", "PaperVoucher", "FileVoucher");
+		inTransaction(() -> {
+			for (int n = 0; n < amounts.length; n++) {
+				TLObject voucher =
+					DynamicModelService.getFactoryFor(MODULE).createObject(type(types.get(n % types.size())));
+				Integer amount = amounts[n];
+				voucher.tUpdateByName("name", "voucher" + n % 4);
+				voucher.tUpdateByName("amount", amount);
+				voucher.tUpdateByName("due", amount == null ? null : new Date(1700000000000L - amount * 1001));
+				voucher.tUpdateByName("ratio", amount == null ? null : Double.valueOf(amount / -4.0));
+			}
+			return null;
+		});
+	}
+
+	/** The database delivers the first objects of a sorted result. */
+	public void testSort() throws Exception {
+		createVouchers();
+		for (String comparator : SORTED_IN_DATABASE) {
+			String papers = sorted("PaperVoucher", "Voucher", comparator);
+			String vouchers = sorted("Voucher", "Voucher", comparator);
+			for (String range : LIMITED) {
+				assertSameOrder(papers, range);
+				assertSameOrder(vouchers, range);
+			}
+			for (String range : UNLIMITED) {
+				assertSameOrder(papers, range);
+				assertSameOrder(vouchers, range);
+			}
+			for (Person user : List.of(_staff, _root)) {
+				assertLimited(1, user, papers + "firstElement()");
+				assertLimited(1, user, papers + "subList(2, 5)");
+				// The database does not know the values of the third table.
+				assertLimited(2, user, vouchers + "firstElement()");
+				assertLimited(2, user, vouchers + "subList(2, 5)");
+			}
+			// Nothing is queried.
+			assertLimited(0, _nobody, vouchers + "firstElement()");
+		}
+		String papers = sorted("PaperVoucher", "Voucher", SORTED_IN_DATABASE.get(0));
+		for (String range : UNLIMITED) {
+			if (valueOrFailure(() -> execute(papers + range)) instanceof Class) {
+				// Not a valid range.
+				continue;
+			}
+			assertLimited(0, _staff, papers + range);
+		}
+		assertLimited(0, _staff, papers + "subList(0, 0)");
+		assertSameOrder(papers, "subList(0, 0)");
+		assertSameOrder(papers, "firstElement() == null ? 'none' : 'some'");
+		assertLimited(1, _staff, papers + "firstElement() == null ? 'none' : 'some'");
+	}
+
+	/** An order the database does not know is established in memory. */
+	public void testSortInMemory() throws Exception {
+		createVouchers();
+		for (String comparator : SORTED_IN_MEMORY) {
+			for (String range : LIMITED) {
+				String sorted = sorted("Voucher", "Voucher", comparator);
+				assertSameOrder(sorted, range);
+				assertLimited(0, _staff, sorted + range);
+			}
+		}
+		String amounts = filter("GroupItem", "$x.get(#amount) <= 2");
+		assertLimited(1, _staff, amounts + ".sort(" + SORTED_IN_DATABASE.get(0).formatted("Item") + ").firstElement()");
+		for (String sorted : List.of(
+			amounts + ".sort(x -> y -> compare(" + AMOUNT.formatted("Item") + ", desc("
+				+ AMOUNT.formatted("Item").replace("$x", "$y") + "))).",
+			ALL.formatted("Voucher") + ".sort().",
+			"[].sort(" + SORTED_IN_DATABASE.get(0).formatted("Voucher") + ").")) {
+			assertSameOrder(sorted, "firstElement()");
+			assertLimited(0, _staff, sorted + "firstElement()");
+		}
+	}
+
+	/** The first objects a user sees are not the first ones of the database. */
+	public void testSortRights() throws Exception {
+		for (String comparator : SORTED_IN_DATABASE) {
+			if (!comparator.contains("amount")) {
+				// No attribute of the items.
+				continue;
+			}
+			for (String type : List.of("GroupItem", "Item", "ReportItem", "AreaParentItem", "RevokedItem")) {
+				for (String range : LIMITED) {
+					assertSameOrder(sorted(type, "Item", comparator), range);
+				}
+			}
+			String script = sorted("GroupItem", "Item", comparator) + "subList(0, 2)";
+			assertLimited(1, _staff, script);
+			assertLimited(1, _root, script);
+			assertLimited(0, _areaReader, sorted("AreaParentItem", "Item", comparator) + "subList(0, 2)");
+			assertLimited(0, _nobody, script);
+			// The objects are visible, but not the attribute.
+			String unreadable = sorted("DiscoverItem", "Item", comparator) + "subList(0, 2)";
+			assertSameOrder(sorted("DiscoverItem", "Item", comparator), "subList(0, 2)");
+			assertSameOrder(sorted("DiscoverItem", "Item", comparator), "firstElement()");
+			assertLimited(1, _root, unreadable);
+		}
+	}
+
+	/** Filters are applied before the first objects are selected. */
+	public void testSortFiltered() throws Exception {
+		String sort = ".sort(" + SORTED_IN_DATABASE.get(1).formatted("Item") + ").";
+		String range = "subList(0, 2)";
+		String inDatabase = filter("GroupItem", "$x.get(#amount) <= 2") + sort;
+		assertSameOrder(inDatabase, range);
+		assertLimited(1, _staff, inDatabase + range);
+		// The filter uses another table row.
+		String joined = filter("OpenItem", "$x.get(#area).get(#name) == 'area1'") + sort;
+		assertSameOrder(joined, range);
+		assertLimited(1, _root, joined + range);
+		String inMemory = filter("GroupItem", "$x.get(#name).toUpperCase() != 'D'") + sort;
+		assertSameOrder(inMemory, range);
+		assertLimited(0, _staff, inMemory + range);
+		assertLimited(0, _root, inMemory + range);
+	}
+
+	/** Changes that are not yet committed are unknown to the database. */
+	public void testSortUncommittedChanges() throws Exception {
+		String script = sorted("GroupItem", "Item", SORTED_IN_DATABASE.get(0)) + "subList(0, 2)";
+		for (Person user : List.of(_root, _staff)) {
+			try (Transaction tx = begin()) {
+				for (TLObject item : instances(type("GroupItem"))) {
+					Integer amount = (Integer) item.tValueByName("amount");
+					item.tUpdateByName("amount", amount == null ? null : Integer.valueOf(-amount.intValue()));
+				}
+				becomeUser(user);
+				for (boolean security : List.of(true, false)) {
+					QueryExecutor query = QueryExecutor.compile(kb(), model(), search(script));
+					if (!security) {
+						query.disableSecurity();
+					}
+					List<?> result = (List<?>) query.execute();
+					assertEquals(Integer.valueOf(-4), ((TLObject) result.get(0)).tValueByName("amount"));
+				}
+				assertEquals(executeInterpreted(search(script)), execute(script));
+				tx.rollback();
+			}
+		}
+	}
+
+	/** Without security, the rights of the user are not relevant. */
+	public void testSortWithoutSecurity() throws Exception {
+		String script = sorted("GroupItem", "Item", SORTED_IN_DATABASE.get(1)) + "subList(0, 2)";
+		becomeUser(_root);
+		Object expected = execute(script);
+		becomeUser(_nobody);
+		QueryExecutor query = QueryExecutor.compile(kb(), model(), search(script));
+		query.disableSecurity();
+		assertEquals(expected, query.execute());
+	}
+
+	/** The database does not reveal the order of values that must be checked, even if the query is not secured. */
+	public void testSortSecuredAccess() throws Exception {
+		SearchExpression script = QueryExecutor.compileExpr(kb(), model(),
+			search(sorted("DiscoverItem", "Item", SORTED_IN_DATABASE.get(0)) + "firstElement()"));
+		Sort sort = (Sort) ((FirstElement) script).getArguments()[0];
+		UpdateSecurityVisitor.disableSecurity(sort.getList());
+		QueryExecutor query = QueryExecutor.interpret(kb(), model(), script);
+		becomeUser(_root);
+		assertEquals("a", ((TLObject) query.execute()).tValueByName("name"));
+		becomeUser(_staff);
+		try {
+			fail("The attribute is not readable, got: " + query.execute());
+		} catch (ReadDenied ex) {
+			// Expected.
+		}
+	}
+
+	/** The elements of a union are in the order of its operands. */
+	public void testUnionOrder() throws Exception {
+		createVouchers();
+		String papers = ALL.formatted("PaperVoucher");
+		String files = ALL.formatted("FileVoucher");
+		becomeUser(_staff);
+		List<Object> expected = new ArrayList<>((Collection<?>) execute(papers));
+		expected.addAll((Collection<?>) execute(files));
+		assertEquals(expected,
+			new ArrayList<>((Collection<?>) execute("union(" + papers + ", " + files + ")")));
+	}
+
+	/** Only the delivered objects are subject to the limits of the evaluation. */
+	public void testSortLimit() throws Exception {
+		String script = sorted("GroupItem", "Item", SORTED_IN_DATABASE.get(0)) + "subList(0, 2)";
+		CancelScope scope = new CancelScope();
+		scope.setMaxElements(2);
+		try (ThreadLocalBinding<CancelScope>.Handle handle = EvalCancelScope.bind(scope)) {
+			becomeUser(_staff);
+			assertEquals(2, ((Collection<?>) execute(script)).size());
+			becomeUser(_areaReader);
+			try {
+				fail("The visible objects are more than allowed, got: " + execute(script));
+			} catch (AbortExecutionException ex) {
+				assertTrue(ex.getMessage(), ex.getMessage().contains("3"));
+			}
+		}
+	}
+
+	/** The bounds are evaluated once, and a script with side effects is not simplified. */
+	public void testSortWithSideEffects() throws Exception {
+		String sorted = sorted("GroupItem", "Item", SORTED_IN_DATABASE.get(0));
+		String script = "n -> {info('sort'); " + sorted + "subList({info('begin'); 0;}, $n);}";
+		assertLimited(1, _staff, "(" + script + ")(2)");
+		becomeUser(_staff);
+		assertEquals(2, ((Collection<?>) execute(script, Double.valueOf(2))).size());
+		assertEquals(3, ((Collection<?>) execute(script, Double.valueOf(-1))).size());
+	}
+
+	private static String sorted(String type, String attributeOwner, String comparator) {
+		return ALL.formatted(type) + ".sort(" + comparator.replace("%s", attributeOwner) + ").";
+	}
+
+	/**
+	 * Asserts for each user that the range of the sorted query, given up to the final dot, is the range of
+	 * its complete result, and that the interpreted evaluation finds the same values in the same order.
+	 */
+	private void assertSameOrder(String sorted, String range) throws Exception {
+		assertTrue(sorted, sorted.endsWith("."));
+		String query = sorted.substring(0, sorted.length() - 1);
+		String script = sorted + range;
+		SearchExpression interpretedRange = search("list -> $list." + range);
+		for (Person user : List.of(_root, _staff, _rootReader, _areaReader, _owner, _nobody, _restricted)) {
+			becomeUser(user);
+			String message = user.getName() + ": " + script;
+			Object actual = valueOrFailure(() -> execute(script));
+			Object complete = valueOrFailure(() -> execute(query));
+			Object expected = complete instanceof Class ? complete
+				: valueOrFailure(() -> executeInterpreted(interpretedRange, complete));
+			assertEquals(message, expected, actual);
+			// Without compilation, objects with the same key are found in another order.
+			assertEquals(message, amounts(valueOrFailure(() -> executeInterpreted(search(script)))), amounts(actual));
+		}
+	}
+
+	private static Object amounts(Object value) {
+		if (value instanceof Collection<?> values) {
+			return values.stream().map(TestAccessScope::amounts).toList();
+		}
+		return value instanceof TLObject object ? object.tValueByName("amount") : value;
+	}
+
+	private static Object valueOrFailure(Callable<?> script) throws Exception {
+		try {
+			return script.call();
+		} catch (RuntimeException ex) {
+			return ex.getClass();
+		}
+	}
+
+	/** Asserts the number of statements that request only the first objects. */
+	private void assertLimited(int expected, Person user, String script) throws Exception {
+		List<String> limited = statementsOf(user, script).stream()
+			.filter(sql -> sql.contains("T_TYPE_ID") && sql.contains(" LIMIT ")).toList();
+		assertEquals(script + "\n" + limited, expected, limited.size());
+		for (String sql : limited) {
+			assertTrue(sql, sql.contains(" ORDER BY CASE WHEN "));
 		}
 	}
 
@@ -1540,6 +1885,10 @@ public class TestAccessScope extends AbstractSearchExpressionTest {
 	}
 
 	public static Test suite() {
+		return KBSetup.withAndWithoutBranches(TestAccessScope::kbTest);
+	}
+
+	private static Test kbTest() {
 		return suite(TestAccessScope.class,
 			AccessManager.Module.INSTANCE,
 			TLSecurityDeviceManager.Module.INSTANCE,

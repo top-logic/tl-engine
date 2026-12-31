@@ -221,6 +221,13 @@
 							roles="TestAccessScope.Staff,TestAccessScope.Reader"
 						/>
 					</class>
+					<class name="TestAccessScope:Voucher">
+						<grant
+							inherit="true"
+							operation="Read"
+							roles="TestAccessScope.Staff,TestAccessScope.Reader"
+						/>
+					</class>
 					<class name="TestAccessScope:ReportItem">
 						<grant
 							inherit="true"
@@ -298,6 +305,15 @@
 						<rule id="accessScope-record"
 							inherit="true"
 							meta-element="TestAccessScope:Record"
+							role="TestAccessScope.Staff"
+						>
+							<path>
+								<group-with-name name="accessScopeStaff"/>
+							</path>
+						</rule>
+						<rule id="accessScope-voucher"
+							inherit="true"
+							meta-element="TestAccessScope:Voucher"
 							role="TestAccessScope.Staff"
 						>
 							<path>

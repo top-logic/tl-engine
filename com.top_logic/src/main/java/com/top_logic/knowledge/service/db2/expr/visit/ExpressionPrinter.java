@@ -13,6 +13,7 @@ import java.util.List;
 import com.top_logic.basic.TLID;
 import com.top_logic.basic.UnreachableAssertion;
 import com.top_logic.basic.config.XmlDateTimeFormat;
+import com.top_logic.basic.db.sql.NullOrder;
 import com.top_logic.dob.identifier.ObjectKey;
 import com.top_logic.dob.meta.MOReference.ReferencePart;
 import com.top_logic.knowledge.objects.KnowledgeItem;
@@ -153,6 +154,16 @@ public class ExpressionPrinter implements QueryVisitor<Void, Void, Void, Void, S
 	 * Constructor of descending {@link Order}.
 	 */
 	private static final String VALUE_DESCENDING = "descending";
+
+	/**
+	 * Value for {@link OrderSpec#getNullOrder()} {@link NullOrder#FIRST}.
+	 */
+	private static final String VALUE_NULLS_FIRST = "nullsFirst";
+
+	/**
+	 * Value for {@link OrderSpec#getNullOrder()} {@link NullOrder#LAST}.
+	 */
+	private static final String VALUE_NULLS_LAST = "nullsLast";
 
 	/**
 	 * Constructor of {@link OrderSpec}.
@@ -429,6 +440,10 @@ public class ExpressionPrinter implements QueryVisitor<Void, Void, Void, Void, S
 		}
 		buffer.append('(');
 		orderSpec.getOrderExpr().visit(this, buffer);
+		if (orderSpec.getNullOrder() != NullOrder.UNSPECIFIED) {
+			buffer.append(", ");
+			buffer.append(orderSpec.getNullOrder() == NullOrder.FIRST ? VALUE_NULLS_FIRST : VALUE_NULLS_LAST);
+		}
 		buffer.append(')');
 		
 		return none;

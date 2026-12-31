@@ -130,7 +130,7 @@ public class SQLCopy implements SQLVisitor<SQLPart, Void> {
 
 	@Override
 	public SQLPart visitSQLOrder(SQLOrder sql, Void arg) {
-		return order(sql.isDescending(), sql.getCollationHint(), copy(sql.getExpr(), arg));
+		return order(sql.isDescending(), sql.getNullOrder(), sql.getCollationHint(), copy(sql.getExpr(), arg));
 	}
 
 	@Override

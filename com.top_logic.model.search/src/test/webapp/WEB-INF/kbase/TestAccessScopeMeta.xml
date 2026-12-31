@@ -18,6 +18,16 @@
 					mandatory="false"
 				/>
 				<mo_attribute
+					att_name="due"
+					att_type="Date"
+					mandatory="false"
+				/>
+				<mo_attribute
+					att_name="ratio"
+					att_type="Double"
+					mandatory="false"
+				/>
+				<mo_attribute
 					att_name="flag"
 					att_type="Boolean"
 					mandatory="false"
@@ -72,6 +82,33 @@
 					att_name="owner"
 					mandatory="false"
 					target-type="Person"
+				/>
+			</attributes>
+		</metaobject>
+		<metaobject
+			object_name="TLScopeVoucher"
+			super_class="TLObject"
+		>
+			<attributes>
+				<mo_attribute
+					att_name="name"
+					att_type="String"
+					mandatory="false"
+				/>
+				<mo_attribute
+					att_name="amount"
+					att_type="Integer"
+					mandatory="false"
+				/>
+				<mo_attribute
+					att_name="due"
+					att_type="Date"
+					mandatory="false"
+				/>
+				<mo_attribute
+					att_name="ratio"
+					att_type="Double"
+					mandatory="false"
 				/>
 			</attributes>
 		</metaobject>

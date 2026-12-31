@@ -429,6 +429,46 @@
 						<generalization type="Record"/>
 					</generalizations>
 				</class>
+				<!-- Stored in different tables with a column for each attribute, except for LooseVoucher. -->
+				<class name="Voucher"
+					abstract="true"
+				>
+					<attributes>
+						<property name="name"
+							type="tl.core:String"
+						/>
+						<property name="amount"
+							type="tl.core:Integer"
+						/>
+						<property name="due"
+							type="tl.core:DateTime"
+						/>
+						<property name="ratio"
+							type="tl.core:Double"
+						/>
+					</attributes>
+				</class>
+				<class name="PaperVoucher">
+					<annotations>
+						<table name="TLScopeVoucher"/>
+					</annotations>
+					<generalizations>
+						<generalization type="Voucher"/>
+					</generalizations>
+				</class>
+				<class name="FileVoucher">
+					<annotations>
+						<table name="TLScopeItem"/>
+					</annotations>
+					<generalizations>
+						<generalization type="Voucher"/>
+					</generalizations>
+				</class>
+				<class name="LooseVoucher">
+					<generalizations>
+						<generalization type="Voucher"/>
+					</generalizations>
+				</class>
 			</types>
 		</module>
 	</modules>

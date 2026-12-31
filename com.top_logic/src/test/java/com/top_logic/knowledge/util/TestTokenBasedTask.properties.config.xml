@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!-- typed configuration for TestTokenBasedTask -->
+
+<application xmlns:config="http://www.top-logic.com/ns/config/6.0">
+
+	<services>
+
+		<config service-class="com.top_logic.base.locking.LockService">
+			<instance>
+				<global>
+					<operation name="testTokenBasedTask">
+						<global aspect="com.top_logic.knowledge.util.TokenBasedTask"/>
+					</operation>
+				</global>
+			</instance>
+		</config>
+
+	</services>
+
+</application>

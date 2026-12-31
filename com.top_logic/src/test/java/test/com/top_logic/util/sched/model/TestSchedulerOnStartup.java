@@ -159,6 +159,7 @@ public class TestSchedulerOnStartup extends BasicTestCase {
 		ClusterTask task = createTask(name);
 		TestingSchedulerConfig config =
 			TestingScheduler.createSchedulerConfiguration("Scheduler[" + name + "]", 100, TIMEOUT, 1000, 4);
+		config.update(config.descriptor().getProperty("wait-after-fail-time"), Long.valueOf(100));
 		TestingScheduler[] scheduler = new TestingScheduler[1];
 		inSystemContext(() -> scheduler[0] = TestingScheduler.createAndStartScheduler(config));
 		try {

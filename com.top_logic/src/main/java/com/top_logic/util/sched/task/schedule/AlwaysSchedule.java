@@ -13,7 +13,7 @@ import com.top_logic.util.sched.task.Task;
 /**
  * A {@link AbstractSchedulingAlgorithm} for: "Always run that {@link Task}."
  * <p>
- * Always returns a clone of the given 'now'. <br/>
+ * Always returns the given 'now', or the first millisecond after the last run, if that is later. <br/>
  * Useful for example for tests and experiments. Is not located in the test package, as it is
  * sometimes useful for experiments that use the running application.
  * </p>
@@ -42,7 +42,7 @@ public final class AlwaysSchedule extends AbstractSchedulingAlgorithm<AlwaysSche
 
 	@Override
 	public long nextSchedule(long notBefore, long lastSchedule) {
-		return notBefore;
+		return afterLastSchedule(notBefore, lastSchedule);
 	}
 
 }

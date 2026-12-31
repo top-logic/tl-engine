@@ -82,6 +82,7 @@ import com.top_logic.layout.react.window.Interaction;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.view.DefaultViewContext;
 import com.top_logic.layout.view.ViewContext;
+import com.top_logic.layout.view.channel.ChannelRef;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.channel.DirtyChannel;
 import com.top_logic.layout.view.element.AbstractTableElement;
@@ -137,6 +138,15 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 
 	/** The channel holding the selection of a {@link #selectionTable(String)}. */
 	private static final String SELECTION_CHANNEL = "selected";
+
+	/** The channel holding the rows of a {@link #channelWindow(String)}. */
+	private static final String ROWS_CHANNEL = "rows";
+
+	/** The channel the cells of a {@link #channelWindow(String)} read. */
+	private static final String CELL_CHANNEL = "cells";
+
+	/** The channel holding the search term of a {@link #channelWindow(String)}. */
+	private static final String TERM_CHANNEL = "term";
 
 	/** Channel a table publishes its displayed rows on. */
 	private static final String DISPLAYED_CHANNEL = "displayed";
@@ -4483,6 +4493,113 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 	}
 
 	/**
+	 * While a row holds unsaved input, another row is deleted, and a channel only the table's cells,
+	 * columns or filters read changes before the channel of its rows: the input stays, and the deleted
+	 * row is gone once the input is saved.
+	 */
+	public void testOtherRowDeletedCellChannelFirst() throws Exception {
+		for (String attributes : REDRAWING) {
+			TLObject deleted = newTag("deleted");
+			Window w1 = channelWindow(attributes);
+			w1.click(_a);
+			String input = "edited" + attributes.length();
+			w1.type(_a, input);
+
+			delete(deleted);
+			changeChannels(w1);
+
+			_log.assertNoErrorLogged("Deleting another row: " + attributes);
+			assertSame(w1.row(_a), w1.edit().editedRow());
+			assertTrue(w1.edit().isDirty());
+			assertEquals(input, w1.row(_a).tValueByName(NAME));
+			assertEquals(List.of(), w1._messages.shown());
+
+			w1.commit(_a);
+			w1.nextRequest();
+			_log.assertNoErrorLogged("Saving the row: " + attributes);
+			assertEquals(input, name(_a));
+			assertNull(w1._table.session().findRow(deleted));
+		}
+	}
+
+	/**
+	 * The object of a row holding unsaved input is deleted, and a channel only the table's cells,
+	 * columns or filters read changes before the channel of its rows: the user is told once that the
+	 * input is lost, and the row is gone.
+	 */
+	public void testEditedRowDeletedCellChannelFirst() throws Exception {
+		for (String attributes : REDRAWING) {
+			TLObject deleted = newTag("deleted");
+			Window w1 = channelWindow(attributes);
+			w1.click(deleted);
+			w1.type(deleted, "edited");
+
+			delete(deleted);
+			changeChannels(w1);
+			w1.nextRequest();
+
+			assertInputLost(w1, deleted);
+			assertNotNull(w1._table.session().findRow(_a));
+		}
+	}
+
+	/**
+	 * The search of a table offering copies of its rows does not find the column of the copy buttons.
+	 */
+	public void testSearchIgnoresCopyColumn() throws Exception {
+		Window w1 = new Window(tagTable());
+		TableViewControl<TLObject> table = w1._table.getTableControl();
+		assertTrue(table.getView().rowCount() > 0);
+		w1.interaction(() -> table.search(TAG));
+		assertEquals("No name holds the text.", 0, table.getView().rowCount());
+	}
+
+	/** Attributes of a table letting its cells, its filter, or its columns read {@link #TERM_CHANNEL}. */
+	private static final List<String> REDRAWING =
+		List.of("", " filter-bar='true' search-term='" + TERM_CHANNEL + "'");
+
+	/** A window whose table reads all tags from a channel, and its cells another one. */
+	private Window channelWindow(String attributes) throws ConfigurationException {
+		FollowingChannel rows = new FollowingChannel(ROWS_CHANNEL);
+		rows.follow(tags());
+		Window result = new Window(table("$" + ROWS_CHANNEL, qualified(TAG), "SELECTED",
+			"<column attribute='" + NAME + "'/><computed-column name='cell' type='tl.core:String' inputs='"
+				+ CELL_CHANNEL + "'><value>$row.get(`" + qualified(TAG) + "#" + NAME + "`)</value></computed-column>"
+				+ "<computed-column name='optional' type='tl.core:String' inputs='" + CELL_CHANNEL + "'"
+				+ " exists-if='$" + CELL_CHANNEL + " == null'><value>$row.get(`" + qualified(TAG) + "#" + NAME
+				+ "`)</value></computed-column>",
+			ROWS_CHANNEL, null, attributes), rows, new DefaultViewChannel(CELL_CHANNEL),
+			new DefaultViewChannel(TERM_CHANNEL));
+		result._table.attach();
+		return result;
+	}
+
+	/** Changes the channels of a {@link #channelWindow(String)}, the one of the rows last. */
+	private void changeChannels(Window window) {
+		window.deliverAfter(() -> {
+			window._context.resolveChannel(new ChannelRef(TERM_CHANNEL)).set("e");
+			window._context.resolveChannel(new ChannelRef(CELL_CHANNEL)).set("changed");
+			((FollowingChannel) window._context.resolveChannel(new ChannelRef(ROWS_CHANNEL))).follow(tags());
+		});
+	}
+
+	/** A channel whose value follows the model, so that unsaved input does not keep it from changing. */
+	private static final class FollowingChannel extends DefaultViewChannel {
+
+		FollowingChannel(String name) {
+			super(name);
+		}
+
+		void follow(Object value) {
+			replace(value);
+		}
+	}
+
+	private List<TLObject> tags() {
+		return MetaElementUtil.getAllInstancesOf(type(TAG), TLObject.class);
+	}
+
+	/**
 	 * An edited row deleted elsewhere is not saved, whatever the user does before the table learns
 	 * about the deletion: leaves the row, saves it, discards it, types on, or deletes another row.
 	 */
@@ -5399,6 +5516,19 @@ public class TestRowByRowEdit extends AbstractModelAccessTest {
 		void interaction(Runnable action) {
 			try (Interaction interaction = _context.getWindowRegistry().beginInteraction()) {
 				interactionOpened(action);
+			}
+		}
+
+		/** Performs an interaction that runs the action before the committed changes are delivered. */
+		void deliverAfter(Runnable action) {
+			try (Interaction interaction = _context.getWindowRegistry().beginInteraction()) {
+				DeliveryScope.enter();
+				try {
+					action.run();
+					_scope.synthesizeModelEvents();
+				} finally {
+					DeliveryScope.exit();
+				}
 			}
 		}
 

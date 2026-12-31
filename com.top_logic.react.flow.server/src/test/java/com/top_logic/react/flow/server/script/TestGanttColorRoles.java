@@ -78,7 +78,8 @@ public class TestGanttColorRoles extends AbstractSearchExpressionTest {
 				error.plain().getKey());
 			String expected = (String) error.arguments()[2];
 			for (ValueColor role : ValueColor.values()) {
-				assertTrue("Valid role '" + role.name() + "' listed: " + expected, expected.contains(role.name()));
+				String name = role.getExternalName();
+				assertTrue("Valid role '" + name + "' listed: " + expected, expected.contains(name));
 			}
 		}
 	}

@@ -15,6 +15,7 @@ import java.util.function.Predicate;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.view.channel.ChannelCondition;
 import com.top_logic.model.annotate.ui.ValueColor;
+import com.top_logic.table.ColumnAlignment;
 
 /**
  * The columns a {@link DynamicColumns} shows: the objects standing for them, and what each of those
@@ -78,6 +79,21 @@ public interface DynamicColumnSet {
 	 */
 	default int width(Object column) {
 		return 0;
+	}
+
+	/**
+	 * The side of its cells the column the given object stands for puts its content on, see
+	 * {@link ColumnSetup#align()}.
+	 *
+	 * <p>
+	 * {@code null} - the default - leaves it to the type of the values of the column.
+	 * </p>
+	 *
+	 * @param column
+	 *        One of the objects standing for a column.
+	 */
+	default ColumnAlignment align(Object column) {
+		return null;
 	}
 
 	/**

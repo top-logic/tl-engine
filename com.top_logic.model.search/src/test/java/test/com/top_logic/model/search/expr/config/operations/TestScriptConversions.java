@@ -6,6 +6,7 @@
 package test.com.top_logic.model.search.expr.config.operations;
 
 import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
 import java.lang.reflect.Type;
 import java.util.Arrays;
 import java.util.List;
@@ -13,16 +14,19 @@ import java.util.Set;
 
 import junit.framework.TestCase;
 
+import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.script.ScriptConversion;
 import com.top_logic.basic.config.script.ValueConverter;
 import com.top_logic.basic.io.binary.BinaryDataFactory;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.ResKeyTemplate;
 import com.top_logic.layout.basic.ThemeImage;
+import com.top_logic.model.TLClassifier;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.config.operations.ConversionSite;
 import com.top_logic.model.search.expr.config.operations.I18NConstants;
 import com.top_logic.model.search.expr.config.operations.ScriptConversions;
+import com.top_logic.table.SelectionMode;
 import com.top_logic.util.error.TopLogicException;
 
 /**
@@ -141,6 +145,28 @@ public class TestScriptConversions extends TestCase {
 		TopLogicException ex = assertFails(Color.class, "blue");
 		assertError(I18NConstants.ERROR_WRONG_ARGUMENT__FUN_ARG_EXPECTED_VAL, ex, "fun", "arg",
 			"Color (RED, GREEN)", "blue");
+	}
+
+	/** An enum constant is named by its external name, also in the message about a wrong value. */
+	public void testEnumWithExternalName() throws ConfigurationException {
+		assertEquals(SelectionMode.MULTI, convert(SelectionMode.class, "multi"));
+		assertEquals(SelectionMode.MULTI, ScriptConversions.toEnum(SelectionMode.class, "multi"));
+		assertNull(ScriptConversions.toEnum(SelectionMode.class, null));
+		TopLogicException ex = assertFails(SelectionMode.class, "none");
+		assertError(I18NConstants.ERROR_WRONG_ARGUMENT__FUN_ARG_EXPECTED_VAL, ex, "fun", "arg",
+			"SelectionMode (single, multi)", "none");
+	}
+
+	/** A classifier stands for the constant of its name, not of its label. */
+	public void testEnumByClassifier() {
+		TLClassifier classifier = (TLClassifier) Proxy.newProxyInstance(getClass().getClassLoader(),
+			new Class<?>[] { TLClassifier.class }, (proxy, method, args) -> {
+				if ("getName".equals(method.getName())) {
+					return "multi";
+				}
+				throw new UnsupportedOperationException("Only the name matters, not: " + method);
+			});
+		assertEquals(SelectionMode.MULTI, convert(SelectionMode.class, classifier));
 	}
 
 	public void testArray() {

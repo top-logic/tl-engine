@@ -283,10 +283,16 @@ public class CompositeTaskImpl<C extends Config<?>> extends StateHandlingTask<C>
 			if (getShouldStop()) {
 				return Maybe.none();
 			}
+			setOuterRun(child, this);
 			synchronized (this) {
 				_activeChild = child;
 			}
 			child.started(System.currentTimeMillis());
+			if (getShouldStop()) {
+				// The request may have reached the child before it got the scope of this run. A later
+				// one cancels that scope.
+				return Maybe.none();
+			}
 			try (ThreadLocalBinding<CancelScope>.Handle binding = CancelScope.bind(childScope(child))) {
 				child.run();
 			}
@@ -298,6 +304,7 @@ public class CompositeTaskImpl<C extends Config<?>> extends StateHandlingTask<C>
 			throw new ChildTaskException(child.getLog().getCurrentResult(), exception);
 		} finally {
 			_activeChild = null;
+			setOuterRun(child, null);
 		}
 	}
 
@@ -401,7 +408,7 @@ public class CompositeTaskImpl<C extends Config<?>> extends StateHandlingTask<C>
 	}
 
 	@Override
-	protected synchronized boolean getShouldStop() {
+	protected boolean getShouldStop() {
 		if (!getConfig().isStoppable()) {
 			return false;
 		}

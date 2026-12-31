@@ -152,6 +152,9 @@ public abstract class TaskImpl<C extends TaskImpl.Config<?>> extends BatchImpl i
 
 	private Scheduler _scheduler;
 
+	/** @see #setOuterRun(Task, TaskImpl) */
+	private volatile TaskImpl<?> _outerRun;
+
 	private final boolean _needsMaintenanceMode;
 
 	private final long _maintenanceModeDelay;
@@ -652,7 +655,8 @@ public abstract class TaskImpl<C extends TaskImpl.Config<?>> extends BatchImpl i
 	 * </p>
 	 * <ul>
 	 * <li>{@link ResultType#CANCELED}, if the task was asked to stop and the work returns, or throws
-	 * the cancellation of the {@link #getCancelScope() scope} of the run,</li>
+	 * the cancellation of the {@link #getCancelScope() scope} of the run. If the stop was requested
+	 * before the work starts, the work is not executed,</li>
 	 * <li>{@link ResultType#WARNING}, if the work returns and has reported warnings,</li>
 	 * <li>{@link ResultType#SUCCESS}, if the work returns otherwise,</li>
 	 * <li>{@link ResultType#ERROR}, if the work throws any other {@link Throwable}, also if the task
@@ -683,7 +687,9 @@ public abstract class TaskImpl<C extends TaskImpl.Config<?>> extends BatchImpl i
 		ThreadContext.inSystemContext(getClass(), () -> {
 			log.taskStarted();
 			try {
-				work.run();
+				if (!getShouldStop()) {
+					work.run();
+				}
 				endOnReturn(log);
 			} catch (Throwable exception) {
 				endOnThrowable(log, exception);
@@ -965,13 +971,29 @@ public abstract class TaskImpl<C extends TaskImpl.Config<?>> extends BatchImpl i
 	}
 
 	private boolean signalStopClusterNodeLocal(TaskLog log) {
-		if (log.getState() == TaskState.RUNNING) {
-			log.taskCanceling();
-			boolean superResult = super.signalStop();
-			boolean hookResult = signalStopHook();
-			return superResult & hookResult;
+		if (log.getState() != TaskState.RUNNING) {
+			signalStopBeforeRunning();
+			if (log.getState() != TaskState.RUNNING) {
+				return true;
+			}
+			// The run has written its start in between.
 		}
-		return true;
+		log.taskCanceling();
+		boolean superResult = super.signalStop();
+		boolean hookResult = signalStopHook();
+		return superResult & hookResult;
+	}
+
+	/**
+	 * Stops a run that has {@link #started(long) started}, but whose log does not (or, in the data the
+	 * current session sees, not yet) say so. Without effect, if there is no run: the next one gets a
+	 * {@link #getCancelScope() scope} of its own.
+	 */
+	private void signalStopBeforeRunning() {
+		super.signalStop();
+		if (_outerRun != null) {
+			signalStopHook();
+		}
 	}
 
 	/** Hook for subclasses. Is called in {@link #signalStop()}. */
@@ -993,6 +1015,7 @@ public abstract class TaskImpl<C extends TaskImpl.Config<?>> extends BatchImpl i
 		if (logWrapper.getState() != TaskState.RUNNING) {
 			// Test without 'lock()' first,
 			// to prevent conflicts with the commit of taskStarted.
+			signalStopBeforeRunning();
 			return RetryResult.createSuccess(true);
 		}
 		Transaction transaction = PersistencyLayer.getKnowledgeBase()
@@ -1003,6 +1026,7 @@ public abstract class TaskImpl<C extends TaskImpl.Config<?>> extends BatchImpl i
 				// The chance for this is almost(!) 0 as it is checked above,
 				// but to be (race condition) safe, it's here anyway.
 				transaction.rollback();
+				signalStopBeforeRunning();
 				return RetryResult.createSuccess(true);
 			}
 			if (isTaskExecutingOnLocalNode(logWrapper)) {
@@ -1029,11 +1053,12 @@ public abstract class TaskImpl<C extends TaskImpl.Config<?>> extends BatchImpl i
 	 * The decision is based on the cluster lock that the {@link Scheduler} sets together with the
 	 * {@link TaskState#RUNNING} state when it starts the task. The current result of the run is
 	 * not suitable: The task creates it only when its thread has started, so a stop request in
-	 * between finds no result.
+	 * between finds no result. The child of a composite task has no lock of its own, but is known to
+	 * be {@link #setOuterRun(Task, TaskImpl) run} here.
 	 * </p>
 	 */
 	private boolean isTaskExecutingOnLocalNode(TaskLogWrapper logWrapper) {
-		return logWrapper.hasClusterLock();
+		return _outerRun != null || logWrapper.hasClusterLock();
 	}
 
 	private boolean signalStopClusterGlobalOnLocalNode(TaskLogWrapper logWrapper) {
@@ -1053,18 +1078,41 @@ public abstract class TaskImpl<C extends TaskImpl.Config<?>> extends BatchImpl i
 	 * so that the run's next wait in that scope fails at once. A wait already in progress is not
 	 * ended by such a remote stop.
 	 * </p>
+	 * 
+	 * <p>
+	 * A task that is {@link #setOuterRun(Task, TaskImpl) run} by another one also stops, when that one
+	 * should stop.
+	 * </p>
+	 * 
+	 * @implNote Not synchronized: A stop request locks the outer task before its child, this method
+	 *           asks the outer task from the child.
 	 */
 	@Override
-	protected synchronized boolean getShouldStop() {
+	protected boolean getShouldStop() {
 		if (super.getShouldStop()) {
 			return true;
 		}
 		// Check if another cluster node signaled to stop by checking the TaskState.
-		if (isCancelling()) {
+		TaskImpl<?> outerRun = _outerRun;
+		if (isCancelling() || (outerRun != null && outerRun.getShouldStop())) {
 			getCancelScope().cancel();
 			return true;
 		}
 		return false;
+	}
+
+	/**
+	 * Makes the given task a part of the run of another one on this cluster node.
+	 * 
+	 * @param child
+	 *        The task that is about to be started.
+	 * @param outerRun
+	 *        The running task that executes it, <code>null</code> when the child has ended.
+	 */
+	protected static void setOuterRun(Task child, TaskImpl<?> outerRun) {
+		if (child instanceof TaskImpl<?> task) {
+			task._outerRun = outerRun;
+		}
 	}
 
 	private boolean isCancelling() {

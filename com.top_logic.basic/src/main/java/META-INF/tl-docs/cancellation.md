@@ -69,6 +69,8 @@ A stop request for a task (`Task.signalStop()`) cancels the scope of its run (`g
 - The work throws anything else: the result is `ERROR` with that exception, also if the task was asked to stop.
 - The work throws a cancellation, but nobody asked the task to stop (e.g. a time limit of its own): the result is `ERROR`.
 
+A stop request that arrives while the task is being started keeps its work from running. Stopping a composite task stops the child that is running or being started, and the remaining children are not started. A composite task that is not `stoppable` completes its children.
+
 `TaskImpl.runWithResultProtocol(...)` and with it `StateHandlingTask` do this. A task that catches the failures of its work to report them itself calls `endIfStopped(ex)` first:
 
 ```java

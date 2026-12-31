@@ -224,7 +224,10 @@ public final class TransientTaskLog implements TaskLog {
 	@Override
 	public synchronized void taskCanceling() {
 		TaskLogCommon.logTaskCanceling(_task.getName());
-		setState(TaskState.CANCELING);
+		if (_state == TaskState.RUNNING) {
+			// Otherwise, the run has ended in the meantime.
+			setState(TaskState.CANCELING);
+		}
 	}
 
 	private void addResultInternal(TaskResult result) {

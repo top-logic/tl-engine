@@ -1,9 +1,11 @@
-import { React, useTLState, useTLCommand, useChoiceValue, rootClassName, useFieldLabelProps, usePart, OptionValues, optionTooltipProps } from 'tl-react-bridge';
+import {
+  React, useTLState, useTLCommand, useChoiceValue, rootClassName, useFieldLabelProps, usePart, OptionValues,
+  optionTooltipProps, ORIENTATION_HORIZONTAL, OptionGroupBlock, optionBlocks, optionGroupsClass,
+} from 'tl-react-bridge';
 import type { TLCellProps, DropdownSelectStateJson } from 'tl-react-bridge';
 import { ARG_OPTION, CMD_GOTO, OptionLabel } from './selectOptions';
 import type { OptionDescriptor } from './selectOptions';
 import { fieldStateAttrs, showsValueOnly, validationOf } from './form/fieldState';
-import { ORIENTATION_HORIZONTAL, OptionGroupBlock, optionBlocks, optionGroupsClass } from './optionGroups';
 
 const { useCallback, useMemo } = React;
 

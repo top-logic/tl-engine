@@ -36,7 +36,8 @@ vi.mock('../bridge/sse-client', async (importOriginal) => ({
 // The bridge first, as the page loads it: the bridge entry reaches it through modules that the SSE client imports
 // as well, and these must see the mocked SSE client.
 import { MOUNT_ATTRIBUTE, findMountPoint, mount, unmount } from '../bridge/tl-react-bridge';
-import { register } from 'tl-react-bridge';
+import { CMD_VALUE_CHANGED, register, registerPart } from 'tl-react-bridge';
+import FieldValuePart from './form/FieldValuePart';
 import TLSegmentedChoice from './TLSegmentedChoice';
 
 declare global {
@@ -47,6 +48,12 @@ declare global {
 const FIELD_ID = 'segmented';
 
 const OPTIONS = ['a', 'b', 'c', 'd', 'e'].map(value => ({ value, label: 'Option ' + value }));
+
+/** Options a and b in the group "First", c and d in "Second", e in the trailing group without heading. */
+const GROUPED = {
+  groups: [{ label: 'First' }, { label: 'Second' }, {}],
+  options: OPTIONS.map((option, index) => ({ ...option, group: index < 2 ? 0 : index < 4 ? 1 : 2 })),
+};
 
 /**
  * A layout for jsdom, which has none: the bar shows {@link barWidth} of its segments, each segment
@@ -78,6 +85,7 @@ beforeAll(() => {
   if (typeof globalThis.CSS === 'undefined') {
     globalThis.CSS = { escape: (value: string) => value } as unknown as typeof CSS;
   }
+  registerPart('FieldValue', FieldValuePart);
   register('TLSegmentedChoice', TLSegmentedChoice);
   stub('clientWidth', { get(this: Element) { return isBar(this) ? barWidth : 0; } });
   stub('scrollWidth', {
@@ -161,6 +169,16 @@ function bar(): HTMLElement {
 
 function segment(index: number): HTMLButtonElement {
   return bar().querySelectorAll<HTMLButtonElement>('.tl-segmented__segment')[index];
+}
+
+/** The element of the field: the bar, the blocks of the grouped options, or the displayed values. */
+function root(): HTMLElement {
+  return document.getElementById(FIELD_ID)!;
+}
+
+/** The segments of all bars, in order. */
+function allSegments(): HTMLButtonElement[] {
+  return [...root().querySelectorAll<HTMLButtonElement>('.tl-segmented__segment')];
 }
 
 /** The offsets the bar was scrolled to, in order. */
@@ -252,20 +270,6 @@ describe('a segmented choice that fits its bar', () => {
 });
 
 describe('a segmented choice with grouped options', () => {
-  /** Options a and b in the group "First", c and d in "Second", e in the trailing group without heading. */
-  const GROUPED = {
-    groups: [{ label: 'First' }, { label: 'Second' }, {}],
-    options: OPTIONS.map((option, index) => ({ ...option, group: index < 2 ? 0 : index < 4 ? 1 : 2 })),
-  };
-
-  function root(): HTMLElement {
-    return document.getElementById(FIELD_ID)!;
-  }
-
-  function allSegments(): HTMLButtonElement[] {
-    return [...root().querySelectorAll<HTMLButtonElement>('.tl-segmented__segment')];
-  }
-
   it('shows one bar per group, each under its heading, the trailing group without heading', () => {
     barWidth = 1000;
     mountSegmented(GROUPED);
@@ -323,5 +327,105 @@ describe('a segmented choice with grouped options', () => {
     act(() => allSegments()[2].click());
 
     expect(scrolledTo()).toEqual([100]);
+  });
+});
+
+describe.each([
+  {
+    kind: 'one value', state: {}, before: ['b'], shownBefore: 'Option b',
+    pressed: 3, after: ['d'], shownAfter: 'Option d',
+  },
+  {
+    kind: 'several values', state: { multiSelect: true }, before: ['b', 'c'], shownBefore: 'Option b, Option c',
+    pressed: 4, after: ['b', 'c', 'e'], shownAfter: 'Option b, Option c, Option e',
+  },
+  {
+    kind: 'grouped options', state: GROUPED, before: ['b'], shownBefore: 'First: Option b',
+    pressed: 3, after: ['d'], shownAfter: 'Second: Option d',
+  },
+  {
+    kind: 'several values of grouped options', state: { ...GROUPED, multiSelect: true },
+    before: ['b'], shownBefore: 'First: Option b',
+    pressed: 3, after: ['b', 'd'], shownAfter: 'First: Option b; Second: Option d',
+  },
+])('a segmented choice of $kind in a form switching between display and edit mode', (
+  { state, before, shownBefore, pressed, after, shownAfter }
+) => {
+  const options = (state as Partial<typeof GROUPED>).options ?? OPTIONS;
+  const valuesOf = (ids: string[]) => options.filter(option => ids.includes(option.value));
+
+  /** Sends the given change of the state as the server does. */
+  function serverSends(patch: Record<string, unknown>): void {
+    act(() => sse.deliver(FIELD_ID, patch));
+  }
+
+  /** The values whose segments are filled. */
+  function filled(): string[] {
+    return allSegments().flatMap((element, index) =>
+      element.matches('[aria-checked="true"], [aria-pressed="true"]') ? [options[index].value] : []);
+  }
+
+  /** The values sent by the field, in order. */
+  function sentValues(): unknown[] {
+    return vi.mocked(fetch).mock.calls
+      .map(([, init]) => JSON.parse(String(init?.body ?? '{}')))
+      .filter(body => body.command === CMD_VALUE_CHANGED)
+      .map(body => body.arguments.value);
+  }
+
+  /** The field displays its values as text, without any segment. */
+  function expectDisplay(text: string): void {
+    expect(allSegments()).toEqual([]);
+    expect(root().textContent).toBe(text);
+  }
+
+  it('shows its value in each mode, sends a choice, and shows the chosen value afterwards', async () => {
+    mountSegmented({ ...state, value: valuesOf(before), editable: false });
+    expectDisplay(shownBefore);
+
+    serverSends({ editable: true });
+    expect(filled()).toEqual(before);
+
+    act(() => allSegments()[pressed].click());
+    expect(filled()).toEqual(after);
+    await settle();
+    expect(sentValues()).toEqual([after]);
+
+    serverSends({ value: valuesOf(after), editable: false });
+    expectDisplay(shownAfter);
+
+    serverSends({ editable: true });
+    expect(filled()).toEqual(after);
+  });
+
+  it('shows its value after a switch made while the field was hidden', async () => {
+    mountSegmented({ ...state, value: valuesOf(before), editable: false });
+
+    serverSends({ hidden: true });
+    serverSends({ editable: true });
+    serverSends({ hidden: false });
+    expect(findMountPoint(FIELD_ID)!.style.display).toBe('');
+    expect(filled()).toEqual(before);
+
+    act(() => allSegments()[pressed].click());
+    await settle();
+    expect(sentValues()).toEqual([after]);
+
+    serverSends({ hidden: true });
+    serverSends({ value: valuesOf(after), editable: false });
+    serverSends({ hidden: false });
+    expectDisplay(shownAfter);
+  });
+});
+
+describe('a segmented choice wider than its bar, switched to edit mode', () => {
+  it('shows the selected segment, and one that gets the focus', () => {
+    mountSegmented({ value: [OPTIONS[3]], editable: false });
+
+    act(() => sse.deliver(FIELD_ID, { editable: true }));
+    expect(scrolledTo()).toEqual([200]);
+
+    act(() => segment(0).focus());
+    expect(scrolledTo()).toEqual([200, 0]);
   });
 });

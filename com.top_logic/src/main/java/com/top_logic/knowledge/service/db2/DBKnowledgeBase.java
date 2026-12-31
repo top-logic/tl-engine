@@ -278,9 +278,9 @@ public class DBKnowledgeBase extends AbstractKnowledgeBase
 
 	private final ReferenceQueue<Branch> branchGarbage = new ReferenceQueue<>();
     
-	private List<UpdateListener> updateListeners = new CopyOnWriteArrayList<>();
+	private final CopyOnWriteArrayList<UpdateListener> updateListeners = new CopyOnWriteArrayList<>();
 
-	private List<UpdateListener> _updateListenersHighPrio = new CopyOnWriteArrayList<>();
+	private final CopyOnWriteArrayList<UpdateListener> _updateListenersHighPrio = new CopyOnWriteArrayList<>();
 
 	/**
 	 * Hook for tests observing the commit protocol, <code>null</code> by default.
@@ -300,13 +300,21 @@ public class DBKnowledgeBase extends AbstractKnowledgeBase
 	/**
 	 * Holder of {@link ModificationListener} added by
 	 * {@link #addModificationListener(ModificationListener)}.
+	 * 
+	 * <p>
+	 * May be changed by any thread, while another one iterates over it in its commit.
+	 * </p>
 	 */
-	private final ArrayList<ModificationListener> modificationListeners = new ArrayList<>();
+	private final CopyOnWriteArrayList<ModificationListener> modificationListeners = new CopyOnWriteArrayList<>();
 
 	/**
 	 * Holder of {@link CommitChecker} added by {@link #addCommitChecker(CommitChecker)}.
+	 * 
+	 * <p>
+	 * May be changed by any thread, while another one iterates over it in its commit.
+	 * </p>
 	 */
-	private final ArrayList<CommitChecker> vetoListeners = new ArrayList<>();
+	private final CopyOnWriteArrayList<CommitChecker> vetoListeners = new CopyOnWriteArrayList<>();
 
 	Expressions _expressions;
 
@@ -2175,7 +2183,14 @@ public class DBKnowledgeBase extends AbstractKnowledgeBase
 		}
 	}
 
-	private <Q extends AbstractQuery<?>> Map<MetaObject, Q> preprocessSearch(Q search) {
+	/**
+	 * Transforms the given query to the form SQL can be created from.
+	 * 
+	 * @param search
+	 *        The query to process. It is modified.
+	 * @return The queries to execute, indexed by the concrete type of their results.
+	 */
+	<Q extends AbstractQuery<?>> Map<MetaObject, Q> preprocessSearch(Q search) {
 		int verbosity = Logger.isDebugEnabled(DBKnowledgeBase.class) ? Protocol.DEBUG : Protocol.INFO;
 		BufferingProtocol inner = new BufferingProtocol();
 		inner.setVerbosity(verbosity);
@@ -3063,9 +3078,7 @@ public class DBKnowledgeBase extends AbstractKnowledgeBase
 
     @Override
 	public void addModificationListener(ModificationListener listener) {
-		if (!modificationListeners.contains(listener)) {
-			modificationListeners.add(listener);
-		}
+		modificationListeners.addIfAbsent(listener);
 	}
 
 	@Override
@@ -3075,9 +3088,7 @@ public class DBKnowledgeBase extends AbstractKnowledgeBase
 
 	@Override
 	public void addCommitChecker(CommitChecker checker) {
-		if (!vetoListeners.contains(checker)) {
-			vetoListeners.add(checker);
-		}
+		vetoListeners.addIfAbsent(checker);
 	}
 
 	@Override
@@ -3087,21 +3098,11 @@ public class DBKnowledgeBase extends AbstractKnowledgeBase
 
 	@Override
 	public synchronized boolean addUpdateListener(UpdateListener listener) {
-    	if (! updateListeners.contains(listener)) {
-    		updateListeners.add(listener);
-    		return true;
-    	} else {
-    		return false;
-    	}
+		return updateListeners.addIfAbsent(listener);
     }
     
 	synchronized boolean addUpdateListenerHighPrio(UpdateListener listener) {
-		if (!_updateListenersHighPrio.contains(listener)) {
-			_updateListenersHighPrio.add(listener);
-			return true;
-		} else {
-			return false;
-		}
+		return _updateListenersHighPrio.addIfAbsent(listener);
 	}
 
     @Override
@@ -3299,12 +3300,11 @@ public class DBKnowledgeBase extends AbstractKnowledgeBase
 		modifiedContext.lock();
 		try {
 			List<Modification> modifications = Collections.emptyList();
-			for (int i = 0, size = modificationListeners.size(); i < size; i++) {
-				ModificationListener listener = modificationListeners.get(i);
+			for (ModificationListener listener : modificationListeners) {
 				Modification modification = listener.notifyUpcomingDeletion(this, modifiedContext, item);
 				if (modification != Modification.NONE) {
 					if (modifications.isEmpty()) {
-						modifications = new ArrayList<>(size - i);
+						modifications = new ArrayList<>();
 					}
 					modifications.add(modification);
 				}
@@ -3319,12 +3319,11 @@ public class DBKnowledgeBase extends AbstractKnowledgeBase
 		modifiedContext.lock();
 		try {
 			List<Modification> modifications = Collections.emptyList();
-			for (int i = 0, size = modificationListeners.size(); i < size; i++) {
-				ModificationListener listener = modificationListeners.get(i);
+			for (ModificationListener listener : modificationListeners) {
 				Modification modification = listener.createModification(this, modifiedContext, changes);
 				if (modification != Modification.NONE) {
 					if (modifications.isEmpty()) {
-						modifications = new ArrayList<>(size - i);
+						modifications = new ArrayList<>();
 					}
 					modifications.add(modification);
 				}
@@ -3359,8 +3358,7 @@ public class DBKnowledgeBase extends AbstractKnowledgeBase
 	protected void fireEventVeto(DBContext modifiedContext, UpdateEvent event) throws CommitVetoException {
 		modifiedContext.lock();
 		try {
-			for (int n = 0, cnt = vetoListeners.size(); n < cnt; n++) {
-				CommitChecker listener = vetoListeners.get(n);
+			for (CommitChecker listener : vetoListeners) {
 				try {
 					listener.checkCommit(event);
 				} catch (I18NRuntimeException | CommitVetoException ex) {

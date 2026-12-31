@@ -157,6 +157,12 @@ public class ViewLoader {
 	 * other cache deriving from the file is invalidated like after a write of it.
 	 * </p>
 	 *
+	 * <p>
+	 * A write of the file that is reported by {@link ViewContext#fireViewChanged(java.util.Set)}
+	 * discards the cached configuration, too, since the time stamp of the file alone does not tell
+	 * apart two versions written in short succession.
+	 * </p>
+	 *
 	 * @param viewPath
 	 *        Full path to the view file (e.g. {@code /WEB-INF/views/app.view.xml}).
 	 */

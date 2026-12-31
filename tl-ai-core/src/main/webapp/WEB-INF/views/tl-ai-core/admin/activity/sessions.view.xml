@@ -77,7 +77,7 @@
 								type="tl.ai.execution:AgentSession"
 							/>
 						</access>
-						<confirm>
+						<confirm mark-invisible="true">
 							<expr><![CDATA[if($sessions.size() == 1,
 	#('Delete the session "{0}"? Its runs, questions, tasks, screenshots and documents are deleted with it, and a run in progress is stopped. The recorded consumption is kept. This cannot be undone.'@en, 'Sitzung „{0}“ löschen? Ihre Läufe, Rückfragen, Aufgaben, Screenshots und Dokumente werden mitgelöscht, und ein laufender Lauf wird beendet. Der erfasste Verbrauch bleibt erhalten. Das Löschen kann nicht rückgängig gemacht werden.'@de).fill($sessions.singleElement().get(`tl.ai.execution:AgentSession#displayName`)),
 	#('Delete {0} sessions? Their runs, questions, tasks, screenshots and documents are deleted with them, and runs in progress are stopped. The recorded consumption is kept. This cannot be undone.'@en, '{0} Sitzungen löschen? Ihre Läufe, Rückfragen, Aufgaben, Screenshots und Dokumente werden mitgelöscht, und laufende Läufe werden beendet. Der erfasste Verbrauch bleibt erhalten. Das Löschen kann nicht rückgängig gemacht werden.'@de).fill($sessions.size()))]]></expr>

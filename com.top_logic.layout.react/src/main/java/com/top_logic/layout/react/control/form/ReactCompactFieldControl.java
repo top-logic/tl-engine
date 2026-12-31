@@ -398,6 +398,15 @@ public class ReactCompactFieldControl extends ReactStackControl implements Inher
 	}
 
 	/**
+	 * Names every invisible character of the preview where it stands.
+	 *
+	 * @see ReactTextControl#setMarkInvisible(boolean)
+	 */
+	public void setMarkInvisible(boolean markInvisible) {
+		_preview.setMarkInvisible(markInvisible);
+	}
+
+	/**
 	 * Sets how the control reads what the preview shows of the value, and how it follows the changes
 	 * of what it has read.
 	 *

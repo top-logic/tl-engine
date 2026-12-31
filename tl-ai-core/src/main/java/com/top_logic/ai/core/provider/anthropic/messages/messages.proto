@@ -105,20 +105,6 @@ message MessageDeltaInfo {
 	string stop_reason [Name = "stop_reason"];
 }
 
-/** Error payload within an {@code error} SSE event. */
-message StreamErrorEvent {
-	/** The error details. */
-	StreamErrorInfo error [Name = "error"];
-}
-
-/** Details of a stream error. */
-message StreamErrorInfo {
-	/** The error type. */
-	string type [Name = "type"];
-	/** The error message. */
-	string `message` [Name = "message"];
-}
-
 // --- Request types ---
 
 /** Anthropic Messages API request body. */

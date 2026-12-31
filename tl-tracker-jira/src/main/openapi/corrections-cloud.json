@@ -1,0 +1,31 @@
+[
+  {
+    "pointer": "/paths/~1rest~1api~13~1issue~1{issueIdOrKey}~1attachments/post/requestBody",
+    "reason": "The body is written by the class FileUpload of tl-tracker. The generated client would replace the characters of a file name that are not ASCII and leave a thread behind if the server stops reading."
+  },
+  {
+    "pointer": "/paths/~1rest~1api~13~1issue~1{issueIdOrKey}~1attachments/post/parameters/1",
+    "value": {
+      "name": "X-Atlassian-Token",
+      "in": "header",
+      "required": true,
+      "description": "The value no-check: the request does not come from a page of a browser.",
+      "schema": {
+        "type": "string"
+      }
+    },
+    "reason": "The header is described in the text of the operation only."
+  },
+  {
+    "pointer": "/components/schemas/User/properties/accountType/enum",
+    "reason": "An answer with a value that is not listed could not be read, and the value is not used."
+  },
+  {
+    "pointer": "/components/schemas/Project/properties/projectTypeKey/enum",
+    "reason": "An answer with a value that is not listed could not be read, and the value is not used."
+  },
+  {
+    "pointer": "/components/schemas/Project/properties/style/enum",
+    "reason": "An answer with a value that is not listed could not be read, and the value is not used."
+  }
+]

@@ -1,0 +1,58 @@
+{
+  "$schema": "http://cyclonedx.org/schema/bom-1.7.schema.json",
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.7",
+  "version": 1,
+  "components": [
+    {
+      "type": "library",
+      "bom-ref": "pkg:generic/jira-cloud-platform-rest-api-v3@1001.0.0-SNAPSHOT-e44322fa1a6ab6b451efafd75c8c47a99396b723",
+      "name": "Jira Cloud platform REST API v3 description",
+      "version": "1001.0.0-SNAPSHOT-e44322fa1a6ab6b451efafd75c8c47a99396b723",
+      "description": "OpenAPI description src/main/openapi/jira-cloud-platform-v3.2026-12-29.trimmed.json, downloaded on 2026-12-29, trimmed to the operations used and changed by corrections-cloud.json; the package com.top_logic.tracker.jira.cloud.client is generated from it.",
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "purl": "pkg:generic/jira-cloud-platform-rest-api-v3@1001.0.0-SNAPSHOT-e44322fa1a6ab6b451efafd75c8c47a99396b723",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://developer.atlassian.com/cloud/jira/platform/rest/v3/"
+        },
+        {
+          "type": "distribution",
+          "url": "https://developer.atlassian.com/cloud/jira/platform/swagger-v3.v3.json"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:generic/jira-cloud-platform-rest-api-v2@1001.0.0-SNAPSHOT-e44322fa1a6ab6b451efafd75c8c47a99396b723",
+      "name": "Jira Cloud platform REST API v2 description",
+      "version": "1001.0.0-SNAPSHOT-e44322fa1a6ab6b451efafd75c8c47a99396b723",
+      "description": "OpenAPI description src/main/openapi/jira-cloud-platform-v2.2026-12-29.trimmed.json, downloaded on 2026-12-29, trimmed to the operations used and changed by corrections-datacenter.json; the package com.top_logic.tracker.jira.datacenter.client is generated from it.",
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "purl": "pkg:generic/jira-cloud-platform-rest-api-v2@1001.0.0-SNAPSHOT-e44322fa1a6ab6b451efafd75c8c47a99396b723",
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://developer.atlassian.com/cloud/jira/platform/rest/v2/"
+        },
+        {
+          "type": "distribution",
+          "url": "https://developer.atlassian.com/cloud/jira/platform/swagger.v3.json"
+        }
+      ]
+    }
+  ]
+}

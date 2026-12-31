@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.function.BiFunction;
 import java.util.function.Function;
 
+import com.top_logic.ai.tool.api.ApprovalPreview;
 import com.top_logic.ai.tool.api.Tool;
 import com.top_logic.ai.tool.api.ToolExecutionContext;
 import com.top_logic.ai.tool.api.ToolMode;
@@ -98,6 +99,10 @@ public final class ToolStubs {
 
 		private ResKey _commitMessage;
 
+		private boolean _confirmEveryCall;
+
+		private Function<Map<String, Object>, ApprovalPreview> _preview = arguments -> null;
+
 		Builder(String name) {
 			_name = name;
 			_description = "Stub: " + name;
@@ -170,6 +175,26 @@ public final class ToolStubs {
 			return this;
 		}
 
+		/**
+		 * What a call of the stub sends, by its arguments. Defaults to no statement.
+		 *
+		 * @see Tool#approvalPreview(Map, ToolExecutionContext)
+		 */
+		public Builder preview(Function<Map<String, Object>, ApprovalPreview> preview) {
+			_preview = preview;
+			return this;
+		}
+
+		/**
+		 * Lets a person confirm every call of the stub.
+		 *
+		 * @see Tool#confirmEveryCall()
+		 */
+		public Builder confirmEveryCall() {
+			_confirmEveryCall = true;
+			return this;
+		}
+
 		/** The stub. */
 		public Tool build() {
 			String name = _name;
@@ -181,6 +206,8 @@ public final class ToolStubs {
 			BiFunction<Map<String, Object>, ToolExecutionContext, ToolResult> execute = _execute;
 			Function<ToolExecutionContext, String> unavailable = _unavailable;
 			ResKey commitMessage = _commitMessage;
+			boolean confirmEveryCall = _confirmEveryCall;
+			Function<Map<String, Object>, ApprovalPreview> preview = _preview;
 			ToolSchema schema =
 				_schema != null ? _schema : new ToolSchema(_name, _description, NO_ARGUMENTS);
 
@@ -231,8 +258,18 @@ public final class ToolStubs {
 				}
 
 				@Override
+				public boolean confirmEveryCall() {
+					return confirmEveryCall;
+				}
+
+				@Override
 				public ResKey commitMessage(Map<String, Object> arguments, ToolExecutionContext context) {
 					return commitMessage != null ? commitMessage : Tool.super.commitMessage(arguments, context);
+				}
+
+				@Override
+				public ApprovalPreview approvalPreview(Map<String, Object> arguments, ToolExecutionContext context) {
+					return preview.apply(arguments);
 				}
 			};
 		}

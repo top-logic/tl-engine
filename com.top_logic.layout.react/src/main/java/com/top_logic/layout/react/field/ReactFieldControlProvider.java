@@ -171,6 +171,14 @@ public interface ReactFieldControlProvider {
 	}
 
 	/**
+	 * Whether a text shown for a value of this provider names its invisible characters, so that also
+	 * the {@link #previewText(FieldSpec, Object) preview} of a large value does.
+	 */
+	default boolean marksInvisible() {
+		return false;
+	}
+
+	/**
 	 * Whether the given value has no content to display.
 	 *
 	 * <p>

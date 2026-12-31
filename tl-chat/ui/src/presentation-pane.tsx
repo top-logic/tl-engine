@@ -10,6 +10,8 @@ import {
   useTLCommand,
   useDisplayClass,
   useTLState,
+  VisibleText,
+  visibleString,
 } from 'tl-react-bridge'
 import type { TLCellProps } from 'tl-react-bridge'
 
@@ -127,8 +129,8 @@ export function TLPresentationPane({ controlId }: TLCellProps) {
               onClick={() => void command(CMD_BACK)}
             />
           ) : null}
-          <h2 className="tl-chat-presentation__title" title={top?.title}>
-            {top?.title}
+          <h2 className="tl-chat-presentation__title" title={visibleString(top?.title ?? '')}>
+            <VisibleText text={top?.title ?? ''} />
           </h2>
           {top?.toolbar != null ? (
             <div key={top.id} className="tl-chat-presentation__tools">

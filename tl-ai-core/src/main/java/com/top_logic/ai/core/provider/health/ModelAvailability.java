@@ -109,7 +109,7 @@ public final class ModelAvailability {
 			return null;
 		}
 		return switch (kind) {
-			case BILLING, AUTHENTICATION -> HealthCause.QUOTA;
+			case BILLING, USAGE_LIMIT, AUTHENTICATION -> HealthCause.QUOTA;
 			case RATE_LIMITED, OVERLOADED -> HealthCause.CAPACITY;
 			case UNKNOWN -> HealthCause.TRANSIENT;
 			case INVALID_REQUEST, CONTEXT_WINDOW_EXCEEDED, NO_CREDENTIALS -> null;
@@ -140,6 +140,19 @@ public final class ModelAvailability {
 	 */
 	public ModelHealthMark reportFailure(String model, ProviderException.Kind kind, String detail,
 			String turnToken) {
+		return reportFailure(model, kind, detail, null, turnToken);
+	}
+
+	/**
+	 * {@link #reportFailure(String, com.top_logic.ai.core.provider.ProviderException.Kind, String, String)}
+	 * of a call refused because of a limit whose end is known.
+	 *
+	 * @param limitEnd
+	 *        When the model can be called again, see {@link ProviderException#limitEnd()}: the mark
+	 *        does not outlive it. <code>null</code> if it is not known.
+	 */
+	public ModelHealthMark reportFailure(String model, ProviderException.Kind kind, String detail,
+			Instant limitEnd, String turnToken) {
 		HealthCause cause = causeOf(kind);
 		if (cause == null || model == null) {
 			return null;
@@ -154,13 +167,21 @@ public final class ModelAvailability {
 				return live;
 			}
 			return new ModelHealthMark(name, cause != HealthCause.TRANSIENT, cause, kindName,
-				detail, now, expiry(now, cause), turnToken);
+				detail, now, earlier(expiry(now, cause), limitEnd), turnToken);
 		});
 		Logger.info("Model '" + model + "' marked " + result.cause().name().toLowerCase()
 			+ (result.terminal() ? " (not called again" : " (one attempt per turn")
 			+ (result.expiresAt() == null ? ", until reset)" : ", until " + result.expiresAt() + ")")
 			+ " after " + kindName + ".", ModelAvailability.class);
 		return result;
+	}
+
+	/** The earlier of two times, of which <code>null</code> is none. */
+	private static Instant earlier(Instant first, Instant second) {
+		if (first == null || second == null) {
+			return first == null ? second : first;
+		}
+		return first.isBefore(second) ? first : second;
 	}
 
 	private Instant expiry(Instant now, HealthCause cause) {

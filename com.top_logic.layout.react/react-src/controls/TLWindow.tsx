@@ -3,7 +3,7 @@ import {
   firstFocusable, FillBarrier, startPointerDrag, rootClassName, tooltipProps, ButtonDefaults, ToolbarKeepsLabels, ThemeIcon, useTokenPx,
   ICON_CLOSE, ICON_MAXIMIZE, ICON_RESTORE, SurfaceProvider, useFloatingFrame, FloatingFrame, FloatingRail,
   useDisplayClass, useResizeGesture, RESIZE_EDGES, useViewportSize, viewportLength,
-  useFileDrop, WHOLE_CONTROL, stateAttr,
+  useFileDrop, WHOLE_CONTROL, stateAttr, useScrollArea,
   useBarFocus,
 } from 'tl-react-bridge';
 import type { TLCellProps, WindowStateJson, Surface, ResizeAnchor, ResizeSize } from 'tl-react-bridge';
@@ -293,6 +293,9 @@ const TLWindow: React.FC<TLCellProps> = ({ controlId }) => {
   // the opener (e.g. a table) when it closes.
   useFocusTrap(true, windowRef, initialFocus);
 
+  // The window may ask for a decision, so its body shows that its content goes on.
+  const scrollArea = useScrollArea();
+
   const handleTitlePointerDown = useCallback((e: React.PointerEvent) => {
     // Only left mouse button; ignore clicks on buttons inside the header.
     if (e.button !== 0 || (e.target as HTMLElement).closest('button')) return;
@@ -452,7 +455,7 @@ const TLWindow: React.FC<TLCellProps> = ({ controlId }) => {
           </button>
         </div>
         <FloatingRail host={floating} edge="top" />
-        <div className="tl-dialog__body tl-region">
+        <div ref={scrollArea} className="tl-dialog__body tl-region tl-scroll-area">
           <SurfaceProvider value={OVERLAY_SURFACE}>
             <FloatingFrame host={floating}>
               <FillBarrier>

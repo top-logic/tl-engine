@@ -10,6 +10,7 @@ import java.util.List;
 import com.top_logic.ai.core.security.SubjectComputation;
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.CommaSeparatedStrings;
+import com.top_logic.basic.config.annotation.EntryTag;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Format;
 import com.top_logic.basic.config.annotation.Mandatory;
@@ -48,6 +49,18 @@ public interface EvalScenario extends ConfigurationItem {
 	/** @see #getPrompt() */
 	String PROMPT = "prompt";
 
+	/** @see #getFollowUps() */
+	String FOLLOW_UPS = "follow-ups";
+
+	/** @see #getReplies() */
+	String REPLIES = "replies";
+
+	/** @see #getFiles() */
+	String FILES = "files";
+
+	/** @see #getConfirm() */
+	String CONFIRM = "confirm";
+
 	/** @see #getSubjectExpression() */
 	String SUBJECT_EXPRESSION = "subject-expression";
 
@@ -67,6 +80,76 @@ public interface EvalScenario extends ConfigurationItem {
 	int INHERIT_REPEATS = 0;
 
 	/**
+	 * A further message of the user.
+	 */
+	interface FollowUp extends ConfigurationItem {
+
+		/** @see #getText() */
+		String TEXT = "text";
+
+		/**
+		 * What the user writes.
+		 *
+		 * @see #TEXT
+		 */
+		@Name(TEXT)
+		@Mandatory
+		String getText();
+
+	}
+
+	/**
+	 * What the user answers to a question the agent asks while it works.
+	 */
+	interface Reply extends ConfigurationItem {
+
+		/** @see #getTo() */
+		String TO = "to";
+
+		/** @see #getText() */
+		String TEXT = "text";
+
+		/**
+		 * A regular expression that must match somewhere in the question or its options, ignoring case.
+		 * Empty: every question.
+		 *
+		 * @see #TO
+		 */
+		@Name(TO)
+		@Nullable
+		String getTo();
+
+		/**
+		 * What the user answers, in their own words also when the question offers options.
+		 *
+		 * @see #TEXT
+		 */
+		@Name(TEXT)
+		@Mandatory
+		String getText();
+
+	}
+
+	/**
+	 * A file the user attaches.
+	 */
+	interface AttachedFile extends ConfigurationItem {
+
+		/** @see #getResource() */
+		String RESOURCE = "resource";
+
+		/**
+		 * The file, a resource of the web application, e.g. <code>/WEB-INF/eval/screenshot.png</code>.
+		 *
+		 * @see #RESOURCE
+		 */
+		@Name(RESOURCE)
+		@Mandatory
+		String getResource();
+
+	}
+
+	/**
 	 * Identifies the scenario in the CSV and in every report.
 	 *
 	 * @see #ID
@@ -76,8 +159,9 @@ public interface EvalScenario extends ConfigurationItem {
 	String getId();
 
 	/**
-	 * The user message the run starts from - the whole input the model gets, beside the agent's own
-	 * system prompt.
+	 * The user message the run starts from. Without {@link #getFollowUps() follow-ups} and
+	 * {@link #getFiles() files}, it is the whole input the model gets, beside the agent's own system
+	 * prompt.
 	 *
 	 * @see #PROMPT
 	 */
@@ -107,6 +191,58 @@ public interface EvalScenario extends ConfigurationItem {
 	@Name(SUBJECT_EXPRESSION)
 	@Nullable
 	PolymorphicConfiguration<? extends SubjectComputation> getSubjectExpression();
+
+	/**
+	 * What the user writes after each answer, in this order. Empty: the scenario is one message.
+	 *
+	 * <p>
+	 * The messages are written in advance, so each one must fit whatever the answer before it was. The
+	 * {@link #getExpectations() expectations} are decided after the last answer, over the calls and
+	 * answers of the whole conversation.
+	 * </p>
+	 *
+	 * <p>
+	 * A question the agent asks while it works is answered with the next of these messages if none of
+	 * the {@link #getReplies() replies} is for it. That message is then not sent again.
+	 * </p>
+	 *
+	 * @see #FOLLOW_UPS
+	 */
+	@Name(FOLLOW_UPS)
+	@EntryTag("follow-up")
+	List<FollowUp> getFollowUps();
+
+	/**
+	 * What the user answers when the agent asks while it works, instead of in its answer. The first
+	 * reply whose {@link Reply#getTo() pattern} matches the question is given, as often as it matches.
+	 *
+	 * <p>
+	 * A question without a reply is answered with the next {@link #getFollowUps() follow-up}. If there is
+	 * none left either, the run is stopped at once and fails with the question.
+	 * </p>
+	 *
+	 * @see #REPLIES
+	 */
+	@Name(REPLIES)
+	@EntryTag("reply")
+	List<Reply> getReplies();
+
+	/**
+	 * The files attached to the {@link #getPrompt() first message}, as files of the chat.
+	 *
+	 * @see #FILES
+	 */
+	@Name(FILES)
+	@EntryTag("file")
+	List<AttachedFile> getFiles();
+
+	/**
+	 * What the person does with a tool call that asks for a confirmation.
+	 *
+	 * @see #CONFIRM
+	 */
+	@Name(CONFIRM)
+	Confirmation getConfirm();
 
 	/**
 	 * The documented reference solution: how this task is done, and why the expectations below are
@@ -165,6 +301,7 @@ public interface EvalScenario extends ConfigurationItem {
 		@Subtype(tag = ToolSequence.TAG_NAME, type = ToolSequence.class),
 		@Subtype(tag = Presented.TAG_NAME, type = Presented.class),
 		@Subtype(tag = CitationExpectation.TAG_NAME, type = CitationExpectation.class),
+		@Subtype(tag = AnswerExpectation.TAG_NAME, type = AnswerExpectation.class),
 		@Subtype(tag = JudgeExpectation.TAG_NAME, type = JudgeExpectation.class),
 	})
 	List<Expectation> getExpectations();

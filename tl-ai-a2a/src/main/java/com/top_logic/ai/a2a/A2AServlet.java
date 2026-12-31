@@ -6,7 +6,6 @@
 package com.top_logic.ai.a2a;
 
 import java.io.IOException;
-import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.Set;
@@ -22,6 +21,8 @@ import com.top_logic.ai.a2a.protocol.ArtifactRef;
 import com.top_logic.ai.a2a.protocol.Json;
 import com.top_logic.ai.a2a.server.A2ARequestHandler;
 import com.top_logic.basic.Logger;
+import com.top_logic.layout.servlet.EventStreamWriter;
+import com.top_logic.layout.servlet.EventStreamWriter.ConnectionLostException;
 import com.top_logic.service.openapi.server.authentication.AuthenticationFailure;
 import com.top_logic.service.openapi.server.authentication.EndpointAuthentication;
 import com.top_logic.ai.core.access.AgentEndpointAuthentication;
@@ -118,8 +119,12 @@ public class A2AServlet extends HttpServlet {
 		}
 		String body = new String(req.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
 		Set<String> toolGroups = AgentEndpointAuthentication.toolGroups(caller.scopes());
-		service.handler().handle(body, req.getHeader("A2A-Version"), caller.name(), toolGroups, agent,
-			new Transport(resp));
+		try {
+			service.handler().handle(body, req.getHeader("A2A-Version"), caller.name(), toolGroups, agent,
+				new Transport(resp));
+		} catch (ConnectionLostException ex) {
+			Logger.debug(ex.getMessage(), ex, A2AServlet.class);
+		}
 	}
 
 	private static A2AService service(HttpServletResponse resp) throws IOException {
@@ -206,25 +211,18 @@ public class A2AServlet extends HttpServlet {
 		@Override
 		public A2ARequestHandler.EventSink openStream() throws IOException {
 			resp.setStatus(HttpServletResponse.SC_OK);
-			resp.setContentType("text/event-stream;charset=UTF-8");
-			resp.setHeader("Cache-Control", "no-cache");
-			resp.setHeader("X-Accel-Buffering", "no");
-			OutputStream out = resp.getOutputStream();
-			resp.flushBuffer();
+			EventStreamWriter.prepare(resp);
+			EventStreamWriter out = new EventStreamWriter(resp);
+			out.open();
 			return new A2ARequestHandler.EventSink() {
 				@Override
 				public void send(String data) throws IOException {
-					write("data: " + data + "\n\n");
+					out.event(null, null, data);
 				}
 
 				@Override
 				public void keepAlive() throws IOException {
-					write(": keepalive\n\n");
-				}
-
-				private void write(String text) throws IOException {
-					out.write(text.getBytes(StandardCharsets.UTF_8));
-					out.flush();
+					out.keepAlive();
 				}
 			};
 		}

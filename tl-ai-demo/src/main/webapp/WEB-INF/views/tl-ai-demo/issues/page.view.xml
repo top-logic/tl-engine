@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!-- The window showing a page attached to an issue, opened from attachment.view.xml. -->
+<view>
+	<channels>
+		<channel name="page"/>
+	</channels>
+	<window
+		height="80%"
+		width="80%"
+	>
+		<title>
+			<en>Attachment</en>
+			<de>Anhang</de>
+		</title>
+		<html
+			display="document"
+			input="page"
+		/>
+		<actions>
+			<button>
+				<action key="Escape"
+					class="com.top_logic.layout.view.command.CancelDialogCommand"
+					image="css:bi bi-x-lg"
+				>
+					<label>
+						<en>Close</en>
+						<de>Schließen</de>
+					</label>
+				</action>
+			</button>
+		</actions>
+	</window>
+</view>

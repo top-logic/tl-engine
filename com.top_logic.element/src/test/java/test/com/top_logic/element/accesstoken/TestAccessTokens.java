@@ -9,6 +9,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Date;
 import java.util.List;
 
 import junit.framework.Test;
@@ -19,11 +20,17 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.element.util.ElementWebTestSetup;
 
 import com.top_logic.base.security.device.TLSecurityDeviceManager;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.element.accesstoken.AccessToken;
 import com.top_logic.element.accesstoken.AccessTokenPermissions;
 import com.top_logic.element.accesstoken.AccessTokenPermissions.PermissionConfig;
 import com.top_logic.element.accesstoken.AccessTokens;
 import com.top_logic.element.accesstoken.I18NConstants;
+import com.top_logic.element.accesstoken.LastUse;
+import com.top_logic.knowledge.service.HistoryUtils;
+import com.top_logic.knowledge.service.KnowledgeBaseException;
+import com.top_logic.knowledge.service.PersistencyLayer;
+import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonManager;
 import com.top_logic.model.TLClass;
@@ -177,6 +184,61 @@ public class TestAccessTokens extends BasicTestCase {
 		Instant later = first.plus(AccessTokens.LAST_USED_GRANULARITY);
 		AccessTokens.touch(token, later);
 		assertEquals(later.toEpochMilli(), token.getLastUsed().getTime());
+	}
+
+	/** Two requests with the same token at the same moment: both transactions are open, one of them is first. */
+	public void testParallelUse() {
+		AccessToken token = create("parallel", null, List.of(A), null).token();
+		Instant now = Instant.now();
+		Instant other = now.minusMillis(5);
+
+		boolean[] committed = { false };
+		LastUse.record(token, token::getLastUsed, value -> {
+			token.setLastUsed(value);
+			inThread(() -> {
+				HistoryUtils.updateSessionRevision();
+				AccessTokens.touch(token, other);
+				committed[0] = true;
+			});
+		}, now, AccessTokens.LAST_USED_GRANULARITY, ResKey.text("Test"));
+
+		assertTrue(committed[0]);
+		assertEquals("The use of the other request is stored.", Date.from(other), token.getLastUsed());
+	}
+
+	/** A request does not see yet that another one has stored its use. */
+	public void testParallelTouch() {
+		AccessToken token = create("touched", null, List.of(A), null).token();
+		Instant now = Instant.now();
+		Instant other = now.minusMillis(5);
+		inThread(() -> {
+			HistoryUtils.updateSessionRevision();
+			AccessTokens.touch(token, other);
+		});
+		assertNull("Not visible in this session.", token.getLastUsed());
+
+		AccessTokens.touch(token, now);
+		assertEquals(Date.from(other), token.getLastUsed());
+	}
+
+	/** A parallel change that does not record a use is a failure. */
+	public void testUseNotRecorded() {
+		AccessToken token = create("changed", null, List.of(A), null).token();
+		try {
+			LastUse.record(token, token::getLastUsed, value -> {
+				token.setLastUsed(value);
+				inThread(() -> {
+					HistoryUtils.updateSessionRevision();
+					try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
+						token.setLastUsed(new Date(0));
+						tx.commit();
+					}
+				});
+			}, Instant.now(), AccessTokens.LAST_USED_GRANULARITY, ResKey.text("Test"));
+			fail("The use is not stored.");
+		} catch (KnowledgeBaseException ex) {
+			assertEquals(new Date(0), token.getLastUsed());
+		}
 	}
 
 	/** A token has exactly the permissions it was created with. */

@@ -1,5 +1,6 @@
 import { React, useTLState, useTLDataUrl, useTLCommand, useI18N, rootClassName, stateAttr, usePart, downloadBlob, ICON_CLEAR, ICON_DOWNLOAD } from 'tl-react-bridge';
 import type { TLCellProps } from 'tl-react-bridge';
+import FileName from './FileName';
 
 const I18N_KEYS = {
   'js.download.noFile': 'No file',
@@ -47,7 +48,7 @@ const TLDownload: React.FC<TLCellProps> = ({ controlId }) => {
   if (!hasData) {
     return (
       <div id={controlId} className={rootClassName(state, 'tl-file')} data-tl-state={stateAttr('empty')}>
-        <span className="tl-file__name">{t['js.download.noFile']}</span>
+        <FileName name={t['js.download.noFile']} />
       </div>
     );
   }
@@ -66,7 +67,7 @@ const TLDownload: React.FC<TLCellProps> = ({ controlId }) => {
         busy={downloading}
         onClick={handleDownload}
       />
-      <span className="tl-file__name">{fileName}</span>
+      <FileName name={fileName} />
       {clearable && (
         <Button
           label={t['js.download.clearFile']}

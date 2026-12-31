@@ -9,6 +9,7 @@ import java.time.Duration;
 import java.util.Map;
 import java.util.Objects;
 
+import com.top_logic.ai.tool.api.ApprovalPreview;
 import com.top_logic.ai.tool.api.ToolMode;
 
 /**
@@ -29,6 +30,13 @@ import com.top_logic.ai.tool.api.ToolMode;
  *                          {@link com.top_logic.ai.core.tools.ToolCatalog#approvalSummary})
  * @param timeout           maximum time to wait for user response
  *                          (see {@link InteractionTimeoutService#approvalTimeout()})
+ * @param confirmEveryCall  whether the person decides about this one call only: the tool asks at
+ *                          {@link com.top_logic.ai.tool.api.Tool#confirmEveryCall() every call}, so
+ *                          an approval for the whole chat is not offered and no automatic approval
+ *                          answers the request
+ * @param preview           what the call will send, which the card shows in addition to the arguments,
+ *                          or <code>null</code> when the arguments say it all (see
+ *                          {@link com.top_logic.ai.tool.api.Tool#approvalPreview})
  *
  * @see ApprovalCallback
  */
@@ -40,7 +48,9 @@ public record ApprovalRequest(
 		ToolMode mode,
 		String displayReason,
 		String summary,
-		Duration timeout) {
+		Duration timeout,
+		boolean confirmEveryCall,
+		ApprovalPreview preview) {
 
 	/** */
 	public ApprovalRequest {
@@ -51,6 +61,20 @@ public record ApprovalRequest(
 		Objects.requireNonNull(mode);
 		Objects.requireNonNull(displayReason);
 		Objects.requireNonNull(timeout);
+	}
+
+	/** A request without a {@link #preview()}. */
+	public ApprovalRequest(String approvalRequestId, String toolName, String toolCallId,
+			Map<String, Object> arguments, ToolMode mode, String displayReason, String summary, Duration timeout,
+			boolean confirmEveryCall) {
+		this(approvalRequestId, toolName, toolCallId, arguments, mode, displayReason, summary, timeout,
+			confirmEveryCall, null);
+	}
+
+	/** A request of a tool that does not demand a confirmation of every call. */
+	public ApprovalRequest(String approvalRequestId, String toolName, String toolCallId,
+			Map<String, Object> arguments, ToolMode mode, String displayReason, String summary, Duration timeout) {
+		this(approvalRequestId, toolName, toolCallId, arguments, mode, displayReason, summary, timeout, false);
 	}
 
 	/** A request without a {@link #summary()}. */

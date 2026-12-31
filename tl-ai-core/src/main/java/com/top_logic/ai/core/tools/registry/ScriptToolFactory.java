@@ -82,6 +82,7 @@ public class ScriptToolFactory implements ToolFactory, ConfiguredInstance<Script
 		ScriptToolConfig.PARAMETERS,
 		ScriptToolConfig.MODE,
 		ScriptToolConfig.CONCURRENCY_SAFE,
+		ScriptToolConfig.CONFIRM_EVERY_CALL,
 		ScriptToolConfig.TRUNCATION_HINT,
 		ScriptToolConfig.IMPLEMENTATION,
 		ScriptToolConfig.SUMMARY,
@@ -130,6 +131,13 @@ public class ScriptToolFactory implements ToolFactory, ConfiguredInstance<Script
 		 * @see #isConcurrencySafe()
 		 */
 		String CONCURRENCY_SAFE = "concurrency-safe";
+
+		/**
+		 * Configuration property name for confirm-every-call.
+		 *
+		 * @see #getConfirmEveryCall()
+		 */
+		String CONFIRM_EVERY_CALL = "confirm-every-call";
 
 		/**
 		 * Configuration property name for the truncation hint.
@@ -257,6 +265,21 @@ public class ScriptToolFactory implements ToolFactory, ConfiguredInstance<Script
 		boolean isConcurrencySafe();
 
 		/**
+		 * Whether a person confirms every single call of this tool.
+		 *
+		 * <p>
+		 * For a tool that sends something in the name of the user. Such a call is put in front of the
+		 * user whatever the {@link #getMode() mode} of the tool is, also when the user switched the
+		 * automatic approval on, and the approval holds for this one call only. In a run without a
+		 * person who can answer, the tool is not offered and a call is refused.
+		 * </p>
+		 *
+		 * @see Tool#confirmEveryCall()
+		 */
+		@Name(CONFIRM_EVERY_CALL)
+		boolean getConfirmEveryCall();
+
+		/**
 		 * How many characters of this tool's result reach the model before it is cut short.
 		 *
 		 * <p>
@@ -358,6 +381,7 @@ public class ScriptToolFactory implements ToolFactory, ConfiguredInstance<Script
 				executor,
 				toolConfig.getMode(),
 				toolConfig.isConcurrencySafe(),
+				toolConfig.getConfirmEveryCall(),
 				summary,
 				toolConfig.getTruncationHint(),
 				commitMessage == null ? null : QueryExecutor.compile(withParameters(parameters, commitMessage)),

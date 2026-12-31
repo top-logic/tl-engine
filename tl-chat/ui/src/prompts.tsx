@@ -1,13 +1,16 @@
-import { React, isCompositionKey, usePart } from 'tl-react-bridge'
+import { React, VisibleText, isCompositionKey, usePart, useScrollArea } from 'tl-react-bridge'
 import { SIGN_IN_CANCELLED, type InteractionAnswer, type SignInOutcome, type SignInStart } from './api'
 import type { bundle } from './i18n'
 import { deadlineOf, type ChatAction } from './reducer'
 import { DisclosureHead } from './disclosure-head'
+import { isPicture, MessageFiles } from './message-files'
+import { sizeLabel } from './attachments'
 import { ToolId } from './tool-id'
 import {
   SIGN_IN_METHOD_OAUTH,
   SIGN_IN_METHOD_TOKEN,
   type ApprovalOutcome,
+  type ApprovalPreview,
   type ApprovalRequest,
   type Asker,
   type InteractionEnd,
@@ -27,8 +30,9 @@ export function PromptStack({
   onRespond,
   onSignIn,
   onStartSignIn,
+  onAnswered,
   labels,
-  dispatch,
+  dispatch: dispatchAction,
 }: {
   approvals: ApprovalRequest[]
   questions: InteractionRequest[]
@@ -38,12 +42,20 @@ export function PromptStack({
   onSignIn: (requestId: string, token: string) => Promise<SignInOutcome>
   /** Starts the sign-in at the page of the service for a sign-in card; throws when the command did not reach the server. */
   onStartSignIn: (requestId: string) => Promise<SignInStart>
+  /** The user has answered a card, which goes: the host moves the focus on. */
+  onAnswered?: () => void
   labels: Labels
   dispatch: React.Dispatch<ChatAction>
 }) {
+  const scrollArea = useScrollArea()
+  // The only action of a card is that it was answered here.
+  const dispatch = (action: ChatAction) => {
+    onAnswered?.()
+    dispatchAction(action)
+  }
   if (approvals.length === 0 && questions.length === 0) return null
   return (
-    <div className="prompt-stack">
+    <div ref={scrollArea} className="prompt-stack tl-scroll-area">
       {approvals.map((item) => (
         <ApprovalCard key={item.id} item={item} onRespond={onRespond} labels={labels} dispatch={dispatch} />
       ))}
@@ -145,25 +157,33 @@ function NotDelivered({ failed, labels }: { failed: boolean; labels: Labels }) {
   ) : null
 }
 
+/**
+ * A card over the composer: its head, its content and its buttons. A card taller than the chat
+ * scrolls its content only, so its buttons and the line saying what went wrong with one of them
+ * always stay in view. Where the content goes on, it fades out towards the edge (`tl-scroll-area`): the
+ * user must see that there is more before answering.
+ */
 function OverlayCard({
   kind,
   title,
-  titleTooltip,
   countdown,
   labels,
   children,
+  problem,
   footer,
 }: {
   kind: string
   title: React.ReactNode
-  titleTooltip?: string
   countdown: React.ReactNode
   labels: Labels
   children: React.ReactNode
+  /** What went wrong with the user's last answer, beside the buttons. */
+  problem?: React.ReactNode
   footer: React.ReactNode
 }) {
   const [open, setOpen] = useState(true)
   const bodyId = React.useId()
+  const scrollArea = useScrollArea()
   return (
     <section className={`prompt-card${open ? '' : ' is-collapsed'}`}>
       <DisclosureHead
@@ -178,11 +198,12 @@ function OverlayCard({
         {countdown}
       </DisclosureHead>
       {open ? (
-        <div id={bodyId}>
-          <h3 className="prompt-card-title" title={titleTooltip}>
-            {title}
-          </h3>
-          {children}
+        <div id={bodyId} className="prompt-card-panel">
+          <div ref={scrollArea} className="prompt-card-content tl-scroll-area">
+            <h3 className="prompt-card-title">{title}</h3>
+            {children}
+          </div>
+          {problem}
           <footer className="prompt-card-footer">{footer}</footer>
         </div>
       ) : null}
@@ -196,7 +217,8 @@ function OverlayCard({
  * Phrased from the tool's mode rather than from the server's `displayReason`: the reason is written
  * once, in English, by the security context, and this is the one moment the user is asked to take
  * responsibility for something. An event from before the mode was carried falls back to the wording
- * it does have.
+ * it does have. A tool that sends data out says so only if its configured target is outside of the
+ * application.
  */
 export function approvalReason(item: ApprovalRequest, labels: Labels): string {
   switch (item.toolMode) {
@@ -207,7 +229,7 @@ export function approvalReason(item: ApprovalRequest, labels: Labels): string {
     case 'STRUCTURAL':
       return labels.approvalStructural
     case 'EXTERNAL':
-      return labels.approvalExternal
+      return item.preview?.staysInside ? labels.approvalDataWrite : labels.approvalExternal
     default:
       return item.displayReason || labels.approvalGeneric
   }
@@ -342,25 +364,31 @@ function clampArguments(text: string): string {
  * What the tool will be given, so the call can be judged on the merits (#511).
  *
  * Plain text in a `<pre>`, never Markdown and never HTML: this is the model's own payload, and the
- * one job of this block is to show what it really says. The card sits over the composer and must not
- * grow into the page, so the block is bounded in rendered rows and scrolls (#551); a long payload is
- * in addition cut to a head, and the expander puts the rest into the same bounded block.
+ * one job of this block is to show what it really says. In the trace the block is bounded in rendered
+ * rows and scrolls (#551). On a card it has its full height, and the content of the card is what
+ * scrolls: a second box that scrolls inside of it would look complete where it is not. A long payload
+ * is cut to a head that ends in "…", and the expander puts the rest into the same block.
+ *
+ * With `whole` nothing is cut off: a call that needs a confirmation each time is judged on its
+ * complete payload.
  *
  * The same block, from the same component, in the detailed trace: the trace entry for the call and
  * the card that asked about it stand one above the other, and printing the raw JSON in one of them
  * meant the reader was shown `\n` escapes where the card had shown lines.
  */
-export function ToolArguments({ args, labels }: { args: unknown; labels: Labels }) {
+export function ToolArguments({ args, labels, whole }: { args: unknown; labels: Labels; whole?: boolean }) {
   const [open, setOpen] = useState(false)
   const Button = usePart('Button')
   const text = argumentsText(args)
   if (!text) return null
-  const head = clampArguments(text)
+  const head = whole ? text : clampArguments(text)
   const long = head.length < text.length
   return (
     <div className="tool-args">
       <div className="tool-args-label">{labels.argumentsLabel}</div>
-      <pre className="tool-args-text">{!long || open ? text : `${head}\n…`}</pre>
+      <pre className="tool-args-text">
+        <VisibleText text={!long || open ? text : `${head}\n…`} />
+      </pre>
       {long ? (
         <div className="tool-args-more">
           <Button
@@ -376,6 +404,54 @@ export function ToolArguments({ args, labels }: { args: unknown; labels: Labels 
   )
 }
 
+/**
+ * What the call will send, as the server states it: each text complete and as plain text in the
+ * block of the arguments, and each file by name and size, a picture with its thumbnail.
+ */
+function ApprovalPreviewBlock({ preview, labels }: { preview: ApprovalPreview; labels: Labels }) {
+  return (
+    <>
+      {preview.fields.map((field, index) => (
+        <div className="tool-args" key={index}>
+          <div className="tool-args-label">
+            <VisibleText text={field.label} />
+          </div>
+          <pre className="tool-args-text">
+            <VisibleText text={field.text} />
+          </pre>
+        </div>
+      ))}
+      {preview.files.length > 0 ? (
+        <div className="tool-args">
+          <div className="tool-args-label">{labels.approvalFiles}</div>
+          <ul className="prompt-card-files">
+            {preview.files.map(({ file, note }, index) => (
+              <li key={index}>
+                {isPicture(file) ? <MessageFiles files={[file]} labels={labels} /> : null}
+                <span className="prompt-card-file-name">
+                  <VisibleText text={file.name || labels.unnamedFile} /> ({sizeLabel(file.size, labels.locale)})
+                </span>
+                {note ? (
+                  <p className="prompt-card-reason">
+                    <VisibleText text={note} />
+                  </p>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+    </>
+  )
+}
+
+/**
+ * The question whether a call may run.
+ *
+ * Its heading says what the call does: the title the tool gives it, otherwise the change it announces,
+ * otherwise the kind of its effect. The name of the tool is an identifier made for the model, so it
+ * stands beside the arguments, as code, and never in the heading.
+ */
 function ApprovalCard({
   item,
   onRespond,
@@ -391,6 +467,23 @@ function ApprovalCard({
   const left = useTimeLeft(item)
   const expired = left !== null && left <= 0
   const { failed, answer } = useAnswer(onRespond)
+  const title = item.preview?.title
+  const change = approvalChange(item, labels)
+  const reason = approvalReason(item, labels)
+  /* What the heading says is not said again below it. */
+  const changeLine = title && change ? (
+    <p className="prompt-card-body">
+      <VisibleText text={change} />
+    </p>
+  ) : null
+  const reasonLine = title || change ? (
+    <p className={change ? 'prompt-card-reason' : 'prompt-card-body'}>{reason}</p>
+  ) : null
+  const toolLine = item.toolName ? (
+    <p className="prompt-card-reason">
+      {labels.tool}: <ToolId id={item.toolName} />
+    </p>
+  ) : null
   const send = (response: 'APPROVED' | 'APPROVED_FOR_SESSION' | 'REJECTED') =>
     void answer({ requestId: item.approvalRequestId, response }, () =>
       dispatch({ type: 'RESOLVE_APPROVAL', approvalRequestId: item.approvalRequestId, outcome: response }),
@@ -398,10 +491,10 @@ function ApprovalCard({
   return (
     <OverlayCard
       kind={labels.approval}
-      title={item.toolName ? <ToolId id={item.toolName} /> : null}
-      titleTooltip={item.toolName}
+      title={<VisibleText text={title || change || reason} />}
       labels={labels}
       countdown={<Countdown left={left} labels={labels} />}
+      problem={<NotDelivered failed={failed} labels={labels} />}
       footer={
         <>
           <Button
@@ -412,13 +505,16 @@ function ApprovalCard({
             disabled={expired}
             onClick={() => send('REJECTED')}
           />
-          <Button
-            label={labels.allowThisChat}
-            display="label-only"
-            appearance="ghost"
-            disabled={expired}
-            onClick={() => send('APPROVED_FOR_SESSION')}
-          />
+          {/* A tool that asks at every call takes no answer for the calls to come. */}
+          {item.confirmEveryCall ? null : (
+            <Button
+              label={labels.allowThisChat}
+              display="label-only"
+              appearance="ghost"
+              disabled={expired}
+              onClick={() => send('APPROVED_FOR_SESSION')}
+            />
+          )}
           {/*
            * Outlined, not the accented primary button the question card continues with: letting a
            * tool write is a decision, not the obvious way on, and an accented button is answered by
@@ -434,26 +530,50 @@ function ApprovalCard({
         </>
       }
     >
-      <NotDelivered failed={failed} labels={labels} />
       <AskedBy asker={item.askedBy} labels={labels} />
-      {item.summary ? (
+      {item.confirmEveryCall ? (
         <>
-          <p className="prompt-card-body">{approvalChange(item, labels)}</p>
+          {changeLine}
+          {reasonLine}
+          {item.preview ? (
+            <>
+              <ApprovalPreviewBlock preview={item.preview} labels={labels} />
+              {/* The preview says what is sent; the arguments are what the model wrote for it. */}
+              <details className="prompt-card-details">
+                <summary>{labels.approvalDetails}</summary>
+                {toolLine}
+                <ToolArguments args={item.argsJson} labels={labels} whole />
+              </details>
+            </>
+          ) : (
+            <>
+              {toolLine}
+              <ToolArguments args={item.argsJson} labels={labels} whole />
+            </>
+          )}
+        </>
+      ) : item.summary ? (
+        <>
+          {changeLine}
+          {item.preview ? <ApprovalPreviewBlock preview={item.preview} labels={labels} /> : null}
           {/* The arguments name objects by their ids, which the summary has already named. */}
           <details className="prompt-card-details">
             <summary>{labels.approvalDetails}</summary>
-            <p className="prompt-card-reason">{approvalReason(item, labels)}</p>
+            {reasonLine}
+            {toolLine}
             <ToolArguments args={item.argsJson} labels={labels} />
           </details>
         </>
       ) : (
         <>
-          <p className="prompt-card-body">{approvalReason(item, labels)}</p>
+          {reasonLine}
+          {toolLine}
+          {item.preview ? <ApprovalPreviewBlock preview={item.preview} labels={labels} /> : null}
           <ToolArguments args={item.argsJson} labels={labels} />
         </>
       )}
-      {item.toolName ? (
-        <p className="prompt-card-note">{labels.allowThisChatHint(<ToolId id={item.toolName} />)}</p>
+      {item.toolName && !item.confirmEveryCall ? (
+        <p className="prompt-card-note">{labels.allowThisChatHint}</p>
       ) : null}
     </OverlayCard>
   )
@@ -465,7 +585,11 @@ function ApprovalCard({
  */
 function AskedBy({ asker, labels }: { asker?: Asker; labels: Labels }) {
   if (!asker) return null
-  return <p className="prompt-card-asker">{labels.askedBySubagent(asker.subagentId, asker.agent)}</p>
+  return (
+    <p className="prompt-card-asker">
+      <VisibleText text={labels.askedBySubagent(asker.subagentId, asker.agent)} />
+    </p>
+  )
 }
 
 /**
@@ -497,8 +621,12 @@ function ChoiceOption({
     <>
       <span className="prompt-letter">{letter}</span>
       <span>
-        {text}
-        {description ? <em>{description}</em> : null}
+        <VisibleText text={text} />
+        {description ? (
+          <em>
+            <VisibleText text={description} />
+          </em>
+        ) : null}
       </span>
     </>
   )
@@ -531,7 +659,7 @@ function QuestionCard({
   const [own, setOwn] = useState(false)
   const Button = usePart('Button')
   const optionGroup = React.useId()
-  const choice = item.interactionType === 'choice' && item.options ? item.options : null
+  const choice = item.interactionType === 'choice' && item.options?.length ? item.options : null
   const left = useTimeLeft(item)
   const expired = left !== null && left <= 0
   const { failed, answer } = useAnswer(onRespond)
@@ -565,9 +693,10 @@ function QuestionCard({
   return (
     <OverlayCard
       kind={labels.question}
-      title={item.header || item.question}
+      title={<VisibleText text={item.header || item.question} />}
       labels={labels}
       countdown={<Countdown left={left} labels={labels} />}
+      problem={<NotDelivered failed={failed} labels={labels} />}
       footer={
         <>
           <Button
@@ -587,9 +716,12 @@ function QuestionCard({
         </>
       }
     >
-      <NotDelivered failed={failed} labels={labels} />
       <AskedBy asker={item.askedBy} labels={labels} />
-      {item.header && item.question !== item.header ? <p className="prompt-card-body">{item.question}</p> : null}
+      {item.header && item.question !== item.header ? (
+        <p className="prompt-card-body">
+          <VisibleText text={item.question} />
+        </p>
+      ) : null}
       {choice ? (
         <>
           <div className="prompt-options" role={item.multiSelect ? 'group' : 'radiogroup'}>
@@ -735,9 +867,16 @@ function SignInCard({
     <>
       <OverlayCard
         kind={labels.signInKind}
-        title={labels.signInRequest(signIn.agent, signIn.label)}
+        title={<VisibleText text={labels.signInRequest(signIn.agent, signIn.label)} />}
         labels={labels}
         countdown={<Countdown left={left} labels={labels} />}
+        problem={
+          problem ? (
+            <p className="sign-in-problem" role="alert">
+              {problem}
+            </p>
+          ) : null
+        }
         footer={
           <>
             <Button label={labels.cancel} display="label-only" appearance="ghost" onClick={() => void cancel()} />
@@ -762,15 +901,14 @@ function SignInCard({
         }
       >
         <AskedBy asker={item.askedBy} labels={labels} />
-        {signIn.hint ? <p className="prompt-card-body">{signIn.hint}</p> : null}
+        {signIn.hint ? (
+          <p className="prompt-card-body">
+            <VisibleText text={signIn.hint} />
+          </p>
+        ) : null}
         {opened ? (
           <p className="prompt-card-body" role="status">
             {labels.signInOpened(signIn.label)}
-          </p>
-        ) : null}
-        {problem ? (
-          <p className="sign-in-problem" role="alert">
-            {problem}
           </p>
         ) : null}
       </OverlayCard>
@@ -893,7 +1031,11 @@ function TokenDialog({
         <h3 id={titleId} className="sign-in-title">
           {labels.signInDialogTitle(signIn.label)}
         </h3>
-        {signIn.hint ? <p className="prompt-card-body">{signIn.hint}</p> : null}
+        {signIn.hint ? (
+          <p className="prompt-card-body">
+            <VisibleText text={signIn.hint} />
+          </p>
+        ) : null}
         <label className="sign-in-field">
           <span>{labels.signInToken}</span>
           <input

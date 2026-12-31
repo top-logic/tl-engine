@@ -162,6 +162,17 @@ public abstract class AbstractStreamingProvider implements LLMProvider {
 		Objects.requireNonNull(originalRequest, "Request must not be null.");
 		Objects.requireNonNull(handler, "Handler must not be null.");
 
+		FailedCallLog log = new FailedCallLog(_name != null ? _name : getClass().getSimpleName(),
+			originalRequest.model(), handler);
+		try {
+			call(originalRequest, log);
+		} catch (ProviderException e) {
+			log.failed(e);
+			throw e;
+		}
+	}
+
+	private void call(ProviderRequest originalRequest, FailedCallLog handler) throws ProviderException {
 		ProviderRequest request = sentRequest(originalRequest);
 		String body = buildRequestJson(request);
 		validateRequest(body);
@@ -186,6 +197,8 @@ public abstract class AbstractStreamingProvider implements LLMProvider {
 				_credentials.invalidate();
 			}
 		}
+
+		handler.setRequestId(requestId(response.headers()));
 
 		if (dumpStream) {
 			Logger.info("[stream-dump " + dumpLabel + "] response status=" + response.statusCode()
@@ -560,6 +573,20 @@ public abstract class AbstractStreamingProvider implements LLMProvider {
 		return HttpClients.newBuilder(tls)
 			.connectTimeout(Duration.ofSeconds(connectTimeoutSeconds))
 			.build();
+	}
+
+	/** The response headers in which providers name the ID of a request, the most specific first. */
+	private static final List<String> REQUEST_ID_HEADERS =
+		List.of("request-id", "x-request-id", "x-amzn-requestid", "apim-request-id");
+
+	/**
+	 * The ID the provider gave the request, or <code>null</code> if it names none.
+	 */
+	protected static String requestId(java.net.http.HttpHeaders headers) {
+		return REQUEST_ID_HEADERS.stream()
+			.flatMap(name -> headers.firstValue(name).stream())
+			.findFirst()
+			.orElse(null);
 	}
 
 	/**

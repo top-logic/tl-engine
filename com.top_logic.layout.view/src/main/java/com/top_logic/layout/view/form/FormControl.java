@@ -2799,6 +2799,8 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 		} else {
 			setNoModelMessage(null);
 		}
+		// The message covers the fields, which stay attached.
+		visibleChildrenChanged();
 	}
 
 	private void handleInputChanged(ViewChannel sender, Object oldValue, Object newValue) {

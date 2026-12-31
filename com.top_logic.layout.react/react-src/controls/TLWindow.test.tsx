@@ -248,6 +248,25 @@ function displayed(compact: boolean): void {
   }));
 }
 
+describe('a window whose content is higher than its body', () => {
+  it('shows that the content goes on, until its end is in view', () => {
+    mountWindow({});
+    const body = surface().querySelector<HTMLElement>('.tl-dialog__body.tl-scroll-area')!;
+    body.style.overflowY = 'auto';
+    const scrollTo = (scrollTop: number) => {
+      for (const [name, value] of Object.entries({ clientHeight: 100, scrollHeight: 300, scrollTop })) {
+        Object.defineProperty(body, name, { value, configurable: true });
+      }
+      body.dispatchEvent(new Event('scroll'));
+    };
+    expect(body.hasAttribute('data-tl-state')).toBe(false);
+    scrollTo(0);
+    expect(body.getAttribute('data-tl-state')).toBe('more-below');
+    scrollTo(200);
+    expect(body.getAttribute('data-tl-state')).toBe('more-above');
+  });
+});
+
 describe('a window on a small screen', () => {
   it('fills the browser window whatever size it is given', () => {
     displayed(true);

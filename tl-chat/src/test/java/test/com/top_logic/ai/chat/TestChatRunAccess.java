@@ -5,6 +5,8 @@
  */
 package test.com.top_logic.ai.chat;
 
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -378,6 +380,60 @@ public class TestChatRunAccess extends BasicTestCase {
 			conversation.cleanupTree();
 			driver.close();
 		}
+	}
+
+	/**
+	 * A new chat starts with the person's last choice, its first message leaves the mode alone, and
+	 * switching it off afterwards holds for the chat that goes on.
+	 */
+	public void testANewChatKeepsThePersonsChoiceThroughItsFirstMessage() throws Exception {
+		ChatCommandDriver driver = new ChatCommandDriver("lastChoiceWindow");
+		TLObject begun = ChatHistoryService.newDraft(anna, null);
+		ConversationRuntimes.of(begun).chatState(anna);
+		ViewChannel input = new DefaultViewChannel("lastChoice");
+		input.set(begun);
+		// The mode of the stored chat at the moment the window shows it, which the switch then displays.
+		List<ApprovalMode> opened = new ArrayList<>();
+		input.addListener((channel, before, now) -> opened
+			.add(ConversationRuntimes.of((TLObject) now).chatState(anna).approvalMode()));
+		driver.registerChannel("lastChoice", input);
+		ChatConversationControl conversation = driver.conversation(anna, "input='lastChoice'", "");
+		try {
+			driver.command(conversation, ChatControl.CMD_SET_APPROVAL_MODE,
+				Map.of(ChatControl.ARG_MODE, ApprovalMode.AUTO_APPROVE.name()));
+			Map<String, Object> page = new HashMap<>();
+			driver.inWindow(() -> {
+				ChatControl.writeRenderState(page::put);
+				return null;
+			});
+			Object shown = page.get(ChatControl.STATE_APPROVAL_MODE);
+			assertEquals("What the switch of a new chat shows.", ApprovalMode.AUTO_APPROVE.name(), shown);
+
+			Map<String, Object> reply = driver.command(conversation, ChatControl.CMD_SEND,
+				Map.of(ChatControl.ARG_TEXT, "hallo", ChatControl.ARG_APPROVAL_MODE, shown));
+			String created = (String) reply.get(ChatSendReply.SESSION_ID__PROP);
+			assertNotNull(reply.toString(), created);
+			assertEquals("The created chat is shown with the choice.", List.of(ApprovalMode.AUTO_APPROVE), opened);
+			assertMode("The first message keeps the choice.", ApprovalMode.AUTO_APPROVE, created);
+
+			driver.command(conversation, ChatControl.CMD_SET_APPROVAL_MODE,
+				Map.of(ChatControl.ARG_MODE, ApprovalMode.MANUAL.name(), ChatControl.ARG_SESSION_ID, created));
+			assertMode("The chat asks again.", ApprovalMode.MANUAL, created);
+			awaitRunEnd(conversation);
+			assertMode("The end of the run leaves the switch alone.", ApprovalMode.MANUAL, created);
+		} finally {
+			awaitRunEnd(conversation);
+			conversation.cleanupTree();
+			driver.close();
+		}
+	}
+
+	/** Checks the mode the runs of the chat ask for, and the one stored with it. */
+	private static void assertMode(String message, ApprovalMode expected, String sessionId) {
+		HistoryUtils.updateSessionRevision();
+		assertEquals(message, expected, ConversationRuntimes.of(sessionId).chatState(anna).approvalMode());
+		assertEquals(message, expected,
+			AgentExecutionStore.approvalModeOf((AgentSession) ChatHistoryService.findAnySessionById(sessionId)));
 	}
 
 	/**

@@ -81,6 +81,8 @@ public class ScriptToolExecutor implements Tool {
 
 	private final boolean _concurrencySafe;
 
+	private final boolean _confirmEveryCall;
+
 	private final ScriptToolFactory.ScriptToolConfig.Summary _summary;
 
 	private final int _truncationHint;
@@ -98,6 +100,8 @@ public class ScriptToolExecutor implements Tool {
 	 * @param executor
 	 *        The body, a function of the parameters in the order of
 	 *        {@link DeclaredParameters#names()}.
+	 * @param confirmEveryCall
+	 *        Whether a person confirms every call, see {@link #confirmEveryCall()}.
 	 * @param summary
 	 *        Computes what compaction keeps in place of the result, from the result; may be
 	 *        <code>null</code>, which keeps the beginning of the result instead.
@@ -112,8 +116,8 @@ public class ScriptToolExecutor implements Tool {
 	 */
 	public ScriptToolExecutor(String name, String description, DeclaredParameters parameters,
 			QueryExecutor executor, ToolMode mode,
-			boolean concurrencySafe, ScriptToolFactory.ScriptToolConfig.Summary summary, int truncationHint,
-			QueryExecutor commitMessage, ResKey label) {
+			boolean concurrencySafe, boolean confirmEveryCall,
+			ScriptToolFactory.ScriptToolConfig.Summary summary, int truncationHint, QueryExecutor commitMessage, ResKey label) {
 		_name = name;
 		_description = description;
 		_schema = new ToolSchema(name, description, parameters.schemaJson());
@@ -121,6 +125,7 @@ public class ScriptToolExecutor implements Tool {
 		_parameters = parameters;
 		_mode = mode;
 		_concurrencySafe = concurrencySafe;
+		_confirmEveryCall = confirmEveryCall;
 		_summary = summary;
 		_truncationHint = truncationHint > 0 ? truncationHint : -1;
 		_commitMessage = commitMessage;
@@ -150,6 +155,11 @@ public class ScriptToolExecutor implements Tool {
 	@Override
 	public boolean isConcurrencySafe() {
 		return _concurrencySafe;
+	}
+
+	@Override
+	public boolean confirmEveryCall() {
+		return _confirmEveryCall;
 	}
 
 	/**

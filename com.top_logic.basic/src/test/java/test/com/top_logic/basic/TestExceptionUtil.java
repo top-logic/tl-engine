@@ -7,11 +7,21 @@ package test.com.top_logic.basic;
 
 import static com.top_logic.basic.ExceptionUtil.*;
 
+import java.io.EOFException;
 import java.io.IOException;
 import java.net.ConnectException;
+import java.net.NoRouteToHostException;
+import java.net.SocketException;
+import java.net.SocketTimeoutException;
+import java.net.UnknownHostException;
+import java.net.http.HttpConnectTimeoutException;
+import java.net.http.HttpTimeoutException;
+import java.nio.channels.UnresolvedAddressException;
 import java.util.Arrays;
 import java.util.Locale;
 import java.util.NoSuchElementException;
+
+import javax.net.ssl.SSLHandshakeException;
 
 import jakarta.servlet.ServletException;
 
@@ -195,16 +205,16 @@ public class TestExceptionUtil extends TestCase {
 	}
 
 	public void testReasonKeyClassNameOfInnermost() {
-		assertEquals(ResKey.text("ConnectException"), reasonKey(new ConnectException()));
-		assertEquals(ResKey.text("ConnectException"),
-			reasonKey(new RuntimeException("", new IOException("  ", new ConnectException()))));
+		assertEquals(ResKey.text("EOFException"), reasonKey(new EOFException()));
+		assertEquals(ResKey.text("EOFException"),
+			reasonKey(new RuntimeException("", new IOException("  ", new EOFException()))));
 	}
 
 	public void testReasonKeyIgnoresDerivedWrapperMessage() {
-		// The wrapper's message is "java.net.ConnectException", derived from its cause.
-		assertEquals(ResKey.text("ConnectException"), reasonKey(new RuntimeException(new ConnectException())));
-		assertEquals(ResKey.text("ConnectException"),
-			reasonKey(new IllegalStateException(new RuntimeException(new ConnectException()))));
+		// The wrapper's message is "java.io.EOFException", derived from its cause.
+		assertEquals(ResKey.text("EOFException"), reasonKey(new RuntimeException(new EOFException())));
+		assertEquals(ResKey.text("EOFException"),
+			reasonKey(new IllegalStateException(new RuntimeException(new EOFException()))));
 
 		// The wrapper's message is "java.io.IOException: Connection refused".
 		assertEquals(ResKey.text("Connection refused"),
@@ -213,10 +223,54 @@ public class TestExceptionUtil extends TestCase {
 
 	public void testReasonKeyWrapperOwnMessageOverMessagelessCause() {
 		assertEquals(ResKey.text("Connecting to the server failed"),
-			reasonKey(new RuntimeException("Connecting to the server failed", new ConnectException())));
+			reasonKey(new RuntimeException("Connecting to the server failed", new EOFException())));
 		assertEquals(ResKey.text("Connecting to the server failed"),
 			reasonKey(new RuntimeException("Connecting to the server failed",
-				new RuntimeException(new ConnectException()))));
+				new RuntimeException(new EOFException()))));
+	}
+
+	public void testReasonKeyNetworkFailure() {
+		assertEquals(I18NConstants.REASON_UNKNOWN_HOST__DETAIL.fill("host.test"),
+			reasonKey(new RuntimeException(new UnknownHostException("host.test"))));
+		assertEquals(I18NConstants.REASON_UNKNOWN_HOST, reasonKey(new UnknownHostException()));
+		assertEquals(I18NConstants.REASON_NO_CONNECTION, reasonKey(new ConnectException()));
+		assertEquals(I18NConstants.REASON_NO_CONNECTION__DETAIL.fill("Connection refused"),
+			reasonKey(new ConnectException("Connection refused")));
+		assertEquals(I18NConstants.REASON_NO_CONNECTION__DETAIL.fill("No route to host"),
+			reasonKey(new NoRouteToHostException("No route to host")));
+		assertEquals(I18NConstants.REASON_TIMEOUT, reasonKey(new HttpTimeoutException("request timed out")));
+		assertEquals(I18NConstants.REASON_TIMEOUT, reasonKey(new SocketTimeoutException("Read timed out")));
+		assertEquals(I18NConstants.REASON_NO_SECURE_CONNECTION, reasonKey(new SSLHandshakeException(null)));
+		assertEquals(I18NConstants.REASON_NO_SECURE_CONNECTION__DETAIL.fill("not trusted"),
+			reasonKey(new SSLHandshakeException("not trusted")));
+	}
+
+	/** The exceptions as the HTTP client of Java nests them. */
+	public void testReasonKeyNestedNetworkFailure() {
+		Throwable unknownHost = new ConnectException().initCause(
+			new ConnectException().initCause(new UnresolvedAddressException()));
+		assertEquals(I18NConstants.REASON_UNKNOWN_HOST, reasonKey(unknownHost));
+
+		Throwable timeout = new HttpConnectTimeoutException("HTTP connect timed out").initCause(
+			new ConnectException("HTTP connect timed out"));
+		assertEquals(I18NConstants.REASON_TIMEOUT, reasonKey(timeout));
+	}
+
+	public void testReasonKeyNetworkFailureOverWrapperMessage() {
+		assertEquals(I18NConstants.REASON_NO_CONNECTION,
+			reasonKey(new RuntimeException("Request to X failed", new ConnectException())));
+	}
+
+	public void testReasonKeyI18NFailureOverNetworkFailure() {
+		ResKey key = I18NConstants.ERROR_RELOAD_REFUSED;
+		assertEquals(key, reasonKey(new I18NRuntimeException(key, new ConnectException())));
+
+		// Also a message for the user below the exception of the network.
+		assertEquals(key, reasonKey(new HttpTimeoutException("timeout").initCause(new I18NRuntimeException(key))));
+	}
+
+	public void testReasonKeyOtherNetworkException() {
+		assertEquals(ResKey.text("Connection reset"), reasonKey(new SocketException("Connection reset")));
 	}
 
 	public void testReasonKeySelfCycleTerminates() {

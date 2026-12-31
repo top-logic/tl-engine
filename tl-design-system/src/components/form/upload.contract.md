@@ -77,8 +77,8 @@ Klassen:
 | Klasse | Element |
 |---|---|
 | `tl-upload` | Hülle um den Knopf von `TLUploadButton` und das verborgene `input`; ebenso um den Knopf von `TLAudioRecorder` und `TLPhotoCapture` und ihre Statuszeile |
-| `tl-file-upload` | Wurzel und Drop-Zone von `TLFileUpload` und von `TLBinaryField` im Bearbeiten (lesend ist die Wurzel `tl-file`, `file.contract.md`) |
-| `tl-file-upload__status` | Status- oder Fehlertext neben dem Knopf; in der umbrechenden `tl-chip-group` von `TLFileChips` volle Breite (`flex-basis: 100%`), also unter den Chips; kompakt in der Zeile, gekürzt mit Ellipse |
+| `tl-file-upload` | Wurzel und Drop-Zone von `TLFileUpload` und von `TLBinaryField` im Bearbeiten (lesend ist die Wurzel `tl-file`, `file.contract.md`); höchstens so breit wie das Feld: die Dateizeile gibt nach, der Knopf nicht |
+| `tl-file-upload__status` | Status- oder Fehlertext neben dem Knopf; in `tl-file-upload` steht er unter der Dateizeile, ohne sie neben dem Knopf oder, wo dort kein Platz ist, darunter, und bricht um, statt die Drop-Zone zu verbreitern; in einer Tabellenzelle bleibt er in der Zeile, anstelle des Dateinamens und gekürzt mit Ellipse; in der umbrechenden `tl-chip-group` von `TLFileChips` volle Breite (`flex-basis: 100%`), also unter den Chips; kompakt in der Zeile, gekürzt mit Ellipse |
 | `tl-chip-group__chips` | Hülle der Chips von `TLFileChips` (`choice.contract.md`) |
 
 ## Konformität

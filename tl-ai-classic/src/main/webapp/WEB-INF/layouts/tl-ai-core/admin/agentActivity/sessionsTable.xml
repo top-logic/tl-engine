@@ -121,7 +121,7 @@
 			</executability>
 			<confirmation class="com.top_logic.tool.boundsec.confirm.ScriptedConfirmation">
 				<function><![CDATA[message -> sessions -> command -> if ($sessions.size() == 1,
-	#"admin.ai.agentActivity.sessions.delete.confirmOne".fill($sessions.singleElement().get(`tl.ai.execution:AgentSession#displayName`)),
+	#"admin.ai.agentActivity.sessions.delete.confirmOne".fill($sessions.singleElement().label()),
 	#"admin.ai.agentActivity.sessions.delete.confirmMany".fill($sessions.size()))]]></function>
 			</confirmation>
 		</button>

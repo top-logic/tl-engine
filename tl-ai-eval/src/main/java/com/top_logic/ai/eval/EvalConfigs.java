@@ -132,8 +132,8 @@ public class EvalConfigs {
 			// A presentation fails for a run that presented nothing.
 			return true;
 		}
-		if (expectation instanceof JudgeExpectation) {
-			// A run that wrote no answer has nothing to judge, and fails.
+		if (expectation instanceof JudgeExpectation || expectation instanceof AnswerExpectation) {
+			// A run that wrote no answer has nothing to judge or to search, and fails.
 			return true;
 		}
 		if (expectation instanceof CitationExpectation citations) {

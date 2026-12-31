@@ -246,7 +246,7 @@ public final class ConversationRuntime {
 		ChatState chat = loadedChatState();
 		if (chat != null) {
 			ChatState target = stored.chatState(account);
-			target.setApprovalMode(chat.approvalMode());
+			// The approval mode is stored with the chat, which was created with the one its first send named.
 			target.setEffort(chat.effort());
 		}
 	}

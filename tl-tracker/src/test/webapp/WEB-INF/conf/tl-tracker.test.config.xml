@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!-- Configuration options for testing tl-tracker with JUnit. -->
+<application>
+	<services>
+		<config service-class="com.top_logic.tracker.TrackerService">
+			<instance class="com.top_logic.tracker.TrackerService">
+				<provider-types>
+					<provider-type class="test.com.top_logic.tracker.InMemoryTrackerType"
+						name="in-memory"
+					/>
+					<provider-type class="test.com.top_logic.tracker.InMemoryTrackerType"
+						default-url="https://public.tracker.test/"
+						name="in-memory-user"
+						uses-user="true"
+					/>
+				</provider-types>
+			</instance>
+		</config>
+	</services>
+</application>

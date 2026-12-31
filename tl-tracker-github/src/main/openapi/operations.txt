@@ -1,0 +1,14 @@
+# The operations of the GitHub REST API the client of tl-tracker-github is generated for, one
+# operationId per line. See the article issue-trackers of tl-tracker, section "Updating the
+# generated clients".
+repos/get
+repos/list-for-authenticated-user
+issues/list-labels-for-repo
+issues/create-label
+issues/list-for-repo
+issues/get
+issues/list-comments
+issues/create
+issues/create-comment
+issues/update
+search/issues-and-pull-requests

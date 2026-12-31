@@ -11,7 +11,11 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
+import com.top_logic.ai.chat.api.messages.ApprovalFieldDto;
+import com.top_logic.ai.chat.api.messages.ApprovalFileDto;
+import com.top_logic.ai.chat.api.messages.ApprovalPreviewDto;
 import com.top_logic.ai.chat.api.messages.InteractionOptionDto;
+import com.top_logic.ai.chat.api.messages.MessageFileDto;
 import com.top_logic.ai.chat.api.messages.SignInDto;
 import com.top_logic.ai.chat.api.messages.TokenUsageDto;
 import com.top_logic.ai.chat.api.messages.UserInteractionEvent;
@@ -23,6 +27,7 @@ import com.top_logic.ai.core.agent.approval.SignInRequest;
 import com.top_logic.ai.core.agent.approval.UserInteractionRequest;
 import com.top_logic.ai.core.message.TokenUsage;
 import com.top_logic.ai.core.scripting.Converters;
+import com.top_logic.ai.tool.api.ApprovalPreview;
 import com.top_logic.util.Resources;
 
 import de.haumacher.msgbuf.data.DataObject;
@@ -90,6 +95,38 @@ public final class DtoMapper {
 			.setMethod(signIn.method())
 			.setHint(signIn.hint() == null ? "" : resources.getString(signIn.hint()))
 			.setAgent(resources.getString(signIn.agent()));
+	}
+
+	/**
+	 * What a call will send, with its title and labels in the given language of the reader.
+	 *
+	 * @param preview
+	 *        The preview, <code>null</code> for a call whose arguments say it all.
+	 * @return The preview for the card, <code>null</code> without one.
+	 */
+	public static ApprovalPreviewDto toApprovalPreviewDto(ApprovalPreview preview, Locale locale) {
+		if (preview == null) {
+			return null;
+		}
+		Resources resources = Resources.getInstance(locale);
+		ApprovalPreviewDto result = ApprovalPreviewDto.create()
+			.setTitle(preview.title() == null ? "" : resources.getString(preview.title()))
+			.setStaysInside(preview.staysInside());
+		for (ApprovalPreview.Field field : preview.fields()) {
+			result.addField(ApprovalFieldDto.create()
+				.setLabel(resources.getString(field.label()))
+				.setText(field.text()));
+		}
+		for (ApprovalPreview.File file : preview.files()) {
+			result.addFile(ApprovalFileDto.create()
+				.setFile(MessageFileDto.create()
+					.setFileId(file.fileId() == null ? "" : file.fileId())
+					.setName(file.name())
+					.setMediaType(file.contentType())
+					.setSize(file.size()))
+				.setNote(file.note() == null ? "" : resources.getString(file.note())));
+		}
+		return result;
 	}
 
 	/**

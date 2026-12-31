@@ -101,6 +101,15 @@ describe('the part FieldValue as MUI Typography', () => {
     expect(Array.from(value.children).map(line => line.textContent)).toEqual(['a', '\tb']);
   });
 
+  it('names the invisible characters of a text on request, and shows it as it is otherwise', () => {
+    expect(draw({ text: 'a\u202Eb', markInvisible: true }).textContent).toBe('aU+202Eb');
+    cleanup();
+    const lines = draw({ text: 'a\u200B\nb', multiline: true, markInvisible: true });
+    expect(Array.from(lines.children).map(line => line.textContent)).toEqual(['aU+200B', 'b']);
+    cleanup();
+    expect(draw({ text: 'a\u202Eb' }).textContent).toBe('a\u202Eb');
+  });
+
   it('draws the action of a multi-line value beside it, in a grid carrying the class', () => {
     const value = draw({ text: 'a\nb', multiline: true, preformatted: true, className: 'x',
       action: <button type="button">Kopieren</button> });

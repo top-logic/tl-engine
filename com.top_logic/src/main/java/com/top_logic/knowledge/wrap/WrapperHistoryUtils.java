@@ -11,8 +11,11 @@ import java.util.Collections;
 import java.util.List;
 
 import com.top_logic.basic.CollectionUtil;
+import com.top_logic.basic.Logger;
 import com.top_logic.dob.DataObjectException;
+import com.top_logic.dob.ex.UnknownTypeException;
 import com.top_logic.dob.identifier.ObjectKey;
+import com.top_logic.dob.util.MetaObjectUtils;
 import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.knowledge.objects.KnowledgeObject;
 import com.top_logic.knowledge.objects.identifier.ObjectReference;
@@ -23,7 +26,11 @@ import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.service.KBUtils;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.Revision;
+import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.TLStructuredType;
+import com.top_logic.model.util.TLModelUtil;
+import com.top_logic.util.model.CompatibilityService;
 
 /**
  * Static facade to the {@link HistoryManager} for navigating {@link TLObject}s in time.
@@ -309,6 +316,29 @@ public class WrapperHistoryUtils {
 		List<KnowledgeObject> historicObjects = CollectionUtil.dynamicCastView(KnowledgeObject.class, HistoryUtils.getObjectsByAttributes(branch, aRevision, type, attrs, values));    		
 
 		return WrapperFactory.getWrappersForKOsGeneric(historicObjects);
+	}
+
+	/**
+	 * The tables that store objects of the given type or of its specializations without history.
+	 *
+	 * @return The names of the tables. Empty, if the tables of the type are not known.
+	 */
+	public static List<String> tablesWithoutHistory(KnowledgeBase kb, TLStructuredType type) {
+		if (!(type instanceof TLClass) || !CompatibilityService.Module.INSTANCE.isActive()) {
+			return Collections.emptyList();
+		}
+		List<String> result = new ArrayList<>();
+		try {
+			for (String tableName : TLModelUtil.potentialTables((TLClass) type, false).keySet()) {
+				if (!MetaObjectUtils.isVersioned(kb.getMORepository().getMetaObject(tableName))) {
+					result.add(tableName);
+				}
+			}
+		} catch (UnsupportedOperationException | UnknownTypeException ex) {
+			Logger.debug("No table of type '" + TLModelUtil.qualifiedName(type) + "'.", ex,
+				WrapperHistoryUtils.class);
+		}
+		return result;
 	}
 
 }

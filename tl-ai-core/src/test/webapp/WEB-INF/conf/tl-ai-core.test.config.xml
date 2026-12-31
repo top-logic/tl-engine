@@ -101,10 +101,17 @@
 			Tools whose scripts read the subject of the run that calls them, and an agent with one of
 			them, for TestRunSubject. The tools read, so an account without roles may call them, but for
 			renameSubject, which only an administrator may call.
+
+			Two tools that differ in the confirmation of every call, for TestAIScriptChatTools.
 		-->
 		<config service-class="com.top_logic.ai.tool.api.registry.ToolRegistryService">
 			<instance>
 				<tool-factories>
+					<factory name="confirmed-test">
+						<implementation class="com.top_logic.ai.tool.api.registry.ReflectiveToolFactory"
+							tool-class="com.top_logic.ai.core.scripting.ConfirmedTestTools"
+						/>
+					</factory>
 					<factory name="test-run-subject">
 						<implementation class="com.top_logic.ai.core.tools.registry.ScriptToolFactory">
 							<tools>
@@ -267,7 +274,6 @@
 				<entry value="com.top_logic.ai.core.tools.script.messages" />
 				<entry value="com.top_logic.ai.core.agent.handoff" />
 				<entry value="com.top_logic.ai.core.tools.interaction.messages" />
-				<entry value="com.top_logic.ai.core.tools.integration.messages" />
 				<entry value="com.top_logic.ai.core.tools.web.messages" />
 				<entry value="com.top_logic.ai.core.session.persist.messages" />
 				<entry value="com.top_logic.ai.core.tools.web.WebSearchHit" />

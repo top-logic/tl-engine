@@ -18,14 +18,11 @@ import com.top_logic.basic.thread.CancelScope;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.thread.ThreadLocalBinding;
 import com.top_logic.basic.util.ResKey;
-import com.top_logic.dob.MetaObject;
-import com.top_logic.dob.ex.UnknownTypeException;
-import com.top_logic.dob.util.MetaObjectUtils;
 import com.top_logic.knowledge.service.KBUtils;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.PersistencyLayer;
+import com.top_logic.knowledge.wrap.WrapperHistoryUtils;
 import com.top_logic.mig.html.layout.GlobalModelEventForwarder;
-import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.duedate.DueDatePosition;
@@ -35,7 +32,6 @@ import com.top_logic.model.listen.ObjectObserver;
 import com.top_logic.model.listen.ObjectObserver.Changes;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.util.error.TopLogicException;
-import com.top_logic.util.model.CompatibilityService;
 import com.top_logic.util.sched.Scheduler;
 import com.top_logic.util.sched.task.DataDrivenTask;
 import com.top_logic.util.sched.task.Task;
@@ -464,27 +460,12 @@ public abstract class DueDateTask<T extends TLObject, C extends DueDateTask.Conf
 	 * Reports types whose objects have no history as configuration error.
 	 */
 	private void checkHistory(Collection<? extends TLStructuredType> types) {
-		if (!CompatibilityService.Module.INSTANCE.isActive()) {
-			// The tables of the types are not known.
-			return;
-		}
 		for (TLStructuredType type : types) {
-			if (!(type instanceof TLClass)) {
-				continue;
-			}
-			try {
-				for (String tableName : TLModelUtil.potentialTables((TLClass) type, false).keySet()) {
-					MetaObject table = kb().getMORepository().getMetaObject(tableName);
-					if (!MetaObjectUtils.isVersioned(table)) {
-						Logger.error("Invalid configuration of task '" + getName() + "': The option '"
-							+ Config.REMEMBER_POSITION + "' requires objects with history, but objects of type '"
-							+ TLModelUtil.qualifiedName(type) + "' are stored without history in the table '"
-							+ tableName + "'.", DueDateTask.class);
-					}
-				}
-			} catch (UnsupportedOperationException | UnknownTypeException ex) {
-				// The table is unknown. The problem is reported by the run.
-				Logger.debug("No table of type '" + TLModelUtil.qualifiedName(type) + "'.", ex, DueDateTask.class);
+			for (String tableName : WrapperHistoryUtils.tablesWithoutHistory(kb(), type)) {
+				Logger.error("Invalid configuration of task '" + getName() + "': The option '"
+					+ Config.REMEMBER_POSITION + "' requires objects with history, but objects of type '"
+					+ TLModelUtil.qualifiedName(type) + "' are stored without history in the table '"
+					+ tableName + "'.", DueDateTask.class);
 			}
 		}
 	}

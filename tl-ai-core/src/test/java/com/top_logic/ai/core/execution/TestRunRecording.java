@@ -9,6 +9,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CancellationException;
 
 import junit.framework.Test;
 import junit.framework.TestSuite;
@@ -17,8 +18,10 @@ import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.KBSetup;
 
+import com.top_logic.ai.tool.api.CancellationToken;
 import com.top_logic.ai.tool.api.ToolMode;
 import com.top_logic.knowledge.service.HistoryUtils;
+import com.top_logic.ai.core.agent.RunCancellationBinding;
 import com.top_logic.ai.core.agent.StopReason;
 import com.top_logic.ai.core.agent.event.AgentEvent;
 import com.top_logic.ai.core.cost.Money;
@@ -166,6 +169,41 @@ public class TestRunRecording extends BasicTestCase {
 		assertEquals("Container exited with code 137.", row.getErrorMessage());
 		assertNull(row.getCost());
 		assertEquals(QUESTION, ((Part.TextPart) onlyTurnOf(session).userParts().get(0)).text());
+	}
+
+	/**
+	 * A producer that a cancellation ended with an exception is recorded as cancelled, not as failed,
+	 * whether its run had started or not. Without a cancellation, the same exception is a failure.
+	 */
+	public void testCancelledProducerIsRecordedAsCancelled() {
+		for (boolean started : new boolean[] { true, false }) {
+			AgentSession session = newSession("external-cancelled-" + started);
+			ConversationLog log = logWithQuestion();
+			List<AgentEvent> forwarded = new ArrayList<>();
+			RunRecording recording = RunRecording.open(AGENT, session, null, null, log, forwarded::add);
+			CancellationToken token = new CancellationToken();
+			if (started) {
+				recording.onEvent(new AgentEvent.RunStarted("ext-cancelled-" + System.nanoTime(), 0, Instant.now(), MODEL));
+			}
+			token.cancel();
+			// The record is written although the thread runs in the cancelled scope.
+			try (RunCancellationBinding.Binding bound = RunCancellationBinding.bind(token)) {
+				recording.fail(new CancellationException("Interrupted."), token);
+			}
+
+			AgentEvent last = forwarded.get(forwarded.size() - 1);
+			assertEquals(StopReason.ABORTED, ((AgentEvent.RunCompleted) last).reason());
+			AgentExecution row = reread(recording.runId());
+			assertEquals(ExecutionStatus.CANCELLED.name(), row.getStatus().getName());
+			assertEquals(StopReason.ABORTED.name(), row.getStopReason());
+			assertNull(row.getErrorMessage());
+			assertEquals(List.of(), errorMessages(onlyTurnOf(session)));
+		}
+
+		RunRecording recording =
+			RunRecording.open(AGENT, newSession("external-not-cancelled"), null, null, logWithQuestion(), null);
+		recording.fail(new CancellationException("Interrupted."), new CancellationToken());
+		assertEquals(ExecutionStatus.ERROR.name(), reread(recording.runId()).getStatus().getName());
 	}
 
 	/**

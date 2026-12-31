@@ -165,13 +165,19 @@ public final class AgentRunner {
 				// user the reason as such - not as an error of the run.
 				throw ex;
 			} catch (RuntimeException ex) {
-				recording.fail(ex);
+				recording.fail(ex, context.cancellationToken());
 				throw ex;
 			}
 
 			String response = runResult.response();
 			if (log != null) {
-				response = CitationValidator.apply(log, response, context.readingList()).text();
+				try {
+					response = CitationValidator.apply(log, response, context.readingList()).text();
+				} catch (RuntimeException ex) {
+					// The record is finished on every way out, also when the check of the answer fails.
+					recording.fail(ex, context.cancellationToken());
+					throw ex;
+				}
 			}
 			recording.finish(response);
 			// The recording's result carries the provider's own error message (it saw the
@@ -241,14 +247,14 @@ public final class AgentRunner {
 				// A pre-built loop serves a subagent, which brings no session memory: it gets one over
 				// its own conversation, so that it compacts like a chat run instead of overflowing.
 				result = loop.run(conversation, CompactionStrategies.forDefaultModel(), context, recording);
+				if (log != null) {
+					CitationValidator.apply(log, lastAssistantText(log), context.readingList());
+				}
 			} catch (RuntimeException ex) {
-				recording.fail(ex);
+				recording.fail(ex, context.cancellationToken());
 				throw ex;
 			}
 
-			if (log != null) {
-				CitationValidator.apply(log, lastAssistantText(log), context.readingList());
-			}
 			recording.finish(null);
 			return new RecordedRun(null, null, result, recording.execution());
 		}

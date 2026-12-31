@@ -772,19 +772,41 @@ public class AgentLoop {
 				? runLoop(conversation, runContext, serialized, runId)
 				: runWithMemory(memory, runContext, serialized, runId);
 		} catch (RuntimeException e) {
-			// Guarantee a terminal event so event consumers (e.g. SSE clients) are
-			// never left waiting for a run that already died. The failure goes before it, as the
-			// run's provider error: what the run died of is part of its turn, live and recorded.
-			Logger.error("Agent run " + runId + " failed unexpectedly: " + e.getMessage(), e, AgentLoop.class);
-			emit(serialized, RunFailure.event(runId, 0, e));
-			emit(serialized, new AgentEvent.RunCompleted(runId, 0, now(), StopReason.ERROR, TokenUsage.EMPTY,
-				RunCosts.zero()));
-			throw e;
+			return endOnException(e, context, serialized, runId);
 		} finally {
 			// The archived copy of a document read in parts is extended once, here, rather than per
 			// part; see PageArchive.
 			PageArchive.flush(context.readingList());
 		}
+	}
+
+	/**
+	 * Ends the run that the given exception left without a result, with a terminal event, so that event
+	 * consumers (e.g. SSE clients) are never left waiting for a run that already died.
+	 *
+	 * <p>
+	 * A run whose token is cancelled ends {@link StopReason#ABORTED}, whatever the cancellation made
+	 * the interrupted code throw. The exception of any other run goes before the terminal event, as the
+	 * run's provider error: what the run died of is part of its turn, live and recorded.
+	 * </p>
+	 *
+	 * @return The result of a cancelled run.
+	 * @throws RuntimeException
+	 *         The given exception, for a run that was not cancelled.
+	 */
+	private static AgentResult endOnException(RuntimeException e, ToolContext context, AgentEventListener listener,
+			String runId) {
+		if (context.cancellationToken().isCancelled()) {
+			Logger.info("Agent run " + runId + " was cancelled: " + e.getMessage(), AgentLoop.class);
+			emit(listener, new AgentEvent.RunCompleted(runId, 0, now(), StopReason.ABORTED, TokenUsage.EMPTY,
+				RunCosts.zero()));
+			return new AgentResult(StopReason.ABORTED, 0, TokenUsage.EMPTY);
+		}
+		Logger.error("Agent run " + runId + " failed unexpectedly: " + e.getMessage(), e, AgentLoop.class);
+		emit(listener, RunFailure.event(runId, 0, e));
+		emit(listener, new AgentEvent.RunCompleted(runId, 0, now(), StopReason.ERROR, TokenUsage.EMPTY,
+			RunCosts.zero()));
+		throw e;
 	}
 
 	/**
@@ -1045,14 +1067,7 @@ public class AgentLoop {
 			RunCancellationBinding.Binding cancellation = RunCancellationBinding.bind(context.cancellationToken())) {
 			return runWithMemory(_memory, runContext, serialized, runId);
 		} catch (RuntimeException e) {
-			// Guarantee a terminal event so event consumers (e.g. SSE clients) are
-			// never left waiting for a run that already died. The failure goes before it, as the
-			// run's provider error: what the run died of is part of its turn, live and recorded.
-			Logger.error("Agent run " + runId + " failed unexpectedly: " + e.getMessage(), e, AgentLoop.class);
-			emit(serialized, RunFailure.event(runId, 0, e));
-			emit(serialized, new AgentEvent.RunCompleted(runId, 0, now(), StopReason.ERROR, TokenUsage.EMPTY,
-				RunCosts.zero()));
-			throw e;
+			return endOnException(e, context, serialized, runId);
 		} finally {
 			// The archived copy of a document read in parts is extended once, here, rather than per
 			// part; see PageArchive.

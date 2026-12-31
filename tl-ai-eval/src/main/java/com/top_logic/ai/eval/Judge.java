@@ -17,12 +17,14 @@ import de.haumacher.msgbuf.io.StringR;
 import de.haumacher.msgbuf.json.JsonReader;
 import de.haumacher.msgbuf.json.JsonToken;
 
+import com.top_logic.ai.tool.api.CancellationToken;
 import com.top_logic.ai.tool.api.UntrustedEnvelope;
 import com.top_logic.ai.core.cost.RunCosts;
 import com.top_logic.ai.core.execution.ExecutionRecorder;
 import com.top_logic.ai.core.execution.UsageAttribution;
 import com.top_logic.ai.core.execution.UsageLedger;
 import com.top_logic.ai.core.execution.UsageLedger.Purpose;
+import com.top_logic.ai.core.execution.WaitingCaller;
 import com.top_logic.ai.core.message.TextContent;
 import com.top_logic.ai.core.message.UserMessage;
 import com.top_logic.ai.core.provider.LLMProvider;
@@ -32,6 +34,7 @@ import com.top_logic.ai.core.provider.ProviderException;
 import com.top_logic.ai.core.provider.ProviderRequest;
 import com.top_logic.ai.core.provider.ResponseFormat;
 import com.top_logic.ai.core.provider.StreamEvent;
+import com.top_logic.ai.core.provider.StreamHandler;
 import com.top_logic.ai.core.session.Citation;
 import com.top_logic.knowledge.wrap.person.Person;
 
@@ -101,6 +104,11 @@ public record Judge(ModelRef model, Person account, String conversationId) {
 
 	/**
 	 * Decides the expectation for the given answer.
+	 *
+	 * <p>
+	 * Cancelling the caller ends the request to the judge model, and this method throws the
+	 * cancellation: an abort decides nothing about the answer.
+	 * </p>
 	 */
 	public Verdict grade(JudgeExpectation expectation, RunAnswer answer) {
 		String label = expectation.getLabel() == null || expectation.getLabel().isBlank()
@@ -118,10 +126,15 @@ public record Judge(ModelRef model, Person account, String conversationId) {
 		}
 
 		String reply;
+		CancellationToken request = new CancellationToken();
+		WaitingCaller caller = WaitingCaller.connect(request);
 		try {
-			reply = ask(prompt(expectation, criteria, answer));
+			reply = ask(prompt(expectation, criteria, answer), request);
 		} catch (ProviderException | RuntimeException ex) {
+			caller.checkCancelled(ex);
 			return Verdict.fail(label, "Judge " + model + " could not be asked: " + ex.getMessage());
+		} finally {
+			caller.close();
 		}
 
 		List<Criterion> results;
@@ -194,7 +207,7 @@ public record Judge(ModelRef model, Person account, String conversationId) {
 		return prompt.toString();
 	}
 
-	private String ask(String prompt) throws ProviderException {
+	private String ask(String prompt, CancellationToken cancellation) throws ProviderException {
 		LLMProviderService service = LLMProviderService.getInstance();
 		ModelRef target = service.resolve(model);
 		LLMProvider llm = service.buildProvider(target);
@@ -202,14 +215,22 @@ public record Judge(ModelRef model, Person account, String conversationId) {
 			List.of(new UserMessage(UUID.randomUUID().toString(), Instant.now(), List.of(new TextContent(prompt)))),
 			List.of(), MAX_OUTPUT_TOKENS, Map.of(), ResponseFormat.jsonSchema("judgement", schema(), true), null);
 		StringBuilder reply = new StringBuilder();
-		llm.stream(request, event -> {
-			if (event instanceof StreamEvent.TextDelta delta) {
-				reply.append(delta.text());
-			} else if (event instanceof StreamEvent.MessageComplete complete) {
-				UsageLedger.record(
-					new UsageAttribution(account, conversationId, null, service.getProviderId(target), target.model(),
-						Purpose.EVALUATION),
-					complete.usage(), RunCosts.costOf(target, complete.usage()));
+		llm.stream(request, new StreamHandler() {
+			@Override
+			public void onEvent(StreamEvent event) {
+				if (event instanceof StreamEvent.TextDelta delta) {
+					reply.append(delta.text());
+				} else if (event instanceof StreamEvent.MessageComplete complete) {
+					UsageLedger.record(
+						new UsageAttribution(account, conversationId, null, service.getProviderId(target),
+							target.model(), Purpose.EVALUATION),
+						complete.usage(), RunCosts.costOf(target, complete.usage()));
+				}
+			}
+
+			@Override
+			public CancellationToken cancellation() {
+				return cancellation;
 			}
 		});
 		return reply.toString();

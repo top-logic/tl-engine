@@ -98,4 +98,14 @@ public class TestAgentEnvironment extends TestCase {
 		}
 		assertNull(ConversationLogListenerBinding.getListener());
 	}
+
+	/** A run over fresh state that can be cancelled has its own token bound. */
+	public void testOpenEphemeralBindsTheToken() {
+		CancellationToken token = new CancellationToken();
+		try (AgentEnvironment env = AgentEnvironment.openEphemeral(token)) {
+			assertSame(token, env.cancellationToken());
+			assertSame(token, RunCancellationBinding.getToken());
+		}
+		assertNull(RunCancellationBinding.getToken());
+	}
 }

@@ -211,7 +211,7 @@ public class CreateTLObjectProcessor extends AbstractConfiguredInstance<CreateTL
 					value = DBType.parseSQLValue(columnType, formattedValue);
 				} catch (ParseException ex) {
 					context.error("Unable to parse value '" + formattedValue + "' for column '" + column + "' at "
-						+ config.location());
+						+ config.location(), ex);
 					continue;
 				}
 			}

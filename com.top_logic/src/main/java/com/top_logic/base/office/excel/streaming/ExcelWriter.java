@@ -14,6 +14,7 @@ import java.util.Objects;
 import org.apache.poi.hssf.usermodel.HSSFWorkbook;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellStyle;
+import org.apache.poi.ss.usermodel.HorizontalAlignment;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
@@ -77,6 +78,21 @@ public class ExcelWriter extends AbstractCellStreamWriter implements POITypeSupp
 	private POIDrawingManager _drawingMgr;
 
 	private boolean _autoFit = true;
+
+	/** The styles created by {@link #align(Cell, HorizontalAlignment)}. */
+	private final Map<AlignedStyle, CellStyle> _alignedStyles = new HashMap<>();
+
+	/**
+	 * Key of a style that differs from another one in its alignment only.
+	 *
+	 * @param base
+	 *        The index of the other style in the workbook.
+	 * @param alignment
+	 *        The alignment of the style.
+	 */
+	private record AlignedStyle(int base, HorizontalAlignment alignment) {
+		// Pure value type.
+	}
 
 	/**
 	 * Creates a new {@link ExcelWriter}.
@@ -166,6 +182,29 @@ public class ExcelWriter extends AbstractCellStreamWriter implements POITypeSupp
 	 */
 	public Cell resolveCell(int row, int col) {
 		return resolveCell(_workbook, currentTable(), row, col);
+	}
+
+	/**
+	 * Aligns the content of a cell that has already been written, keeping everything else of its
+	 * style.
+	 *
+	 * <p>
+	 * Cells of the same style share the aligned one, so that the number of styles in the workbook does
+	 * not grow with the number of its cells.
+	 * </p>
+	 */
+	public void align(Cell cell, HorizontalAlignment alignment) {
+		CellStyle current = cell.getCellStyle();
+		if (current.getAlignment() == alignment) {
+			return;
+		}
+		cell.setCellStyle(
+			_alignedStyles.computeIfAbsent(new AlignedStyle(current.getIndex(), alignment), key -> {
+				CellStyle aligned = _workbook.createCellStyle();
+				aligned.cloneStyleFrom(current);
+				aligned.setAlignment(alignment);
+				return aligned;
+			}));
 	}
 
 	/**

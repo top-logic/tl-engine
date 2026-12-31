@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 
+import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.Protocol;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.ConfigurationItem;
@@ -378,13 +379,13 @@ public final class MigrationProgress {
 			if (!inKnowledgeBase) {
 				rollback(connection);
 			}
-			throw log.fatal(description + " failed.", ex);
+			throw log.fatal(description + " failed.", reason(log, ex));
 		}
 		if (log.hasErrors()) {
 			if (!inKnowledgeBase) {
 				rollback(connection);
 			}
-			throw log.fatal(description + " failed.");
+			throw log.fatal(description + " failed.", log.getFirstProblem());
 		}
 
 		if (inKnowledgeBase) {
@@ -402,6 +403,28 @@ public final class MigrationProgress {
 			}
 			commit(log, connection, written, description);
 		}
+	}
+
+	/**
+	 * The reason for the failure of a step that has thrown the given exception.
+	 *
+	 * <p>
+	 * An error the step has reported before is the reason, the exception is its consequence and
+	 * is attached as {@link Throwable#getSuppressed() suppressed exception}.
+	 * </p>
+	 *
+	 * @return The {@link Protocol#getFirstProblem() problem reported first}, or the given exception,
+	 *         if nothing has been reported or it already names the reported problem as cause.
+	 */
+	private static Throwable reason(Protocol log, Exception ex) {
+		Throwable reported = log.getFirstProblem();
+		if (reported == null || ExceptionUtil.getCauseChain(ex).contains(reported)) {
+			return ex;
+		}
+		if (!ExceptionUtil.getCauseChain(reported).contains(ex)) {
+			reported.addSuppressed(ex);
+		}
+		return reported;
 	}
 
 	/**
@@ -446,7 +469,7 @@ public final class MigrationProgress {
 	private static void commit(Protocol log, PooledConnection connection, boolean progressWritten, String step) {
 		if (!progressWritten) {
 			rollback(connection);
-			throw log.fatal("Unable to record the progress of " + step + ".");
+			throw log.fatal("Unable to record the progress of " + step + ".", log.getFirstProblem());
 		}
 		try {
 			connection.commit();

@@ -1829,7 +1829,7 @@ public class MigrationUtil {
 		try {
 			properties = DBProperties.getPropertiesForNode(connection, DBProperties.GLOBAL_PROPERTY);
 		} catch (SQLException ex) {
-			log.error("Unable to fetch database versions.");
+			log.error("Unable to fetch database versions.", ex);
 			return;
 		}
 		for (String property : properties.keySet()) {
@@ -1838,7 +1838,7 @@ public class MigrationUtil {
 					DBProperties.setProperty(connection, DBProperties.GLOBAL_PROPERTY, property, null);
 					log.info("Removed stored version " + property + ".");
 				} catch (SQLException ex) {
-					log.error("Unable to reset property " + property + ".");
+					log.error("Unable to reset property " + property + ".", ex);
 				}
 			}
 		}

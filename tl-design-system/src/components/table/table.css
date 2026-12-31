@@ -371,11 +371,16 @@
    gleich — gespiegelt ist verworfen (U53). Beim Zeigen, bei Tastaturfokus in der Kopfzelle und bei aktivem Filter
    fährt der Platz auf; dann gilt wieder, was der Knopf selbst sagt (button.css oder der MUI-Knopf). Ohne Zeigen
    (Touch) steht er immer, dort bleibt er breit. Der negative Rand nimmt den gap der Kopfzelle zurück, border-width 0
-   den transparenten Rand des Knopfs. Die Übergangsliste ersetzt die von tl-reveal-on-hover (Spezifität) vollständig. */
+   den transparenten Rand des Knopfs. Ein Knopf, dessen Breite aus Inhalt und Innenabstand kommt (der MUI-Knopf), fährt
+   mit interpolate-size ebenso auf wie einer mit fester Breite; min-width 0 lässt ihn dabei bei null beginnen statt bei
+   der Breite seiner Glyphe (flex-shrink 0 hält ihn danach). Die Übergangsliste ersetzt die von tl-reveal-on-hover (Spezifität) vollständig. */
 .tl-table__header-cell > .tl-table__filter {
+  min-width: 0;
+  interpolate-size: allow-keywords;
   transition:
     opacity var(--tl-duration-fast) var(--tl-easing-standard),
     width var(--tl-duration-fast) var(--tl-easing-standard),
+    padding-inline var(--tl-duration-fast) var(--tl-easing-standard),
     margin-inline-start var(--tl-duration-fast) var(--tl-easing-standard),
     border-width var(--tl-duration-fast) var(--tl-easing-standard),
     background-color var(--tl-duration-fast) var(--tl-easing-standard),

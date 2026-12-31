@@ -306,8 +306,8 @@ export default MyControl;
 
 A control that displays objects to choose from says where the keyboard enters it, with
 `{...keyboardEntryProps()}` of `tl-react-bridge` on its grid, list box or preferred entry. When the user
-comes back to it from the detail that replaced it (`<adaptive-detail>` on a phone, `<tile-stack>`), the
-focus goes to the marked element, or to the first tab stop within it if it takes no focus itself.
+comes back to it from the detail that replaced it (`<adaptive-detail>` on a phone, `<tile-stack>`), or the
+tab, sidebar item or rail section having the focus disappears and leaves this content, the focus goes to the marked element, or to the first tab stop within it if it takes no focus itself.
 
 ### 8. Java UIElement + ReactControl
 

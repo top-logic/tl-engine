@@ -11,6 +11,7 @@ import java.util.Iterator;
 import java.util.List;
 
 import com.top_logic.basic.col.CloseableIterator;
+import com.top_logic.basic.col.CloseableIteratorAdapter;
 import com.top_logic.basic.col.ConcatenatedClosableIterator;
 import com.top_logic.basic.col.iterator.IteratorUtil;
 import com.top_logic.basic.shared.collection.map.MappedIterator;
@@ -34,6 +35,8 @@ public class ConcatenatedCompiledQuery<E> extends AbstractCompiledQuery<E> {
 	private final Iterable<? extends CompiledQuery<? extends E>> _sources;
 
 	private Comparator<Object> _order;
+
+	private final RangeParam _range;
 
 	/**
 	 * Creates a {@link ConcatenatedCompiledQuery} based on the given
@@ -64,7 +67,29 @@ public class ConcatenatedCompiledQuery<E> extends AbstractCompiledQuery<E> {
 	 */
 	public ConcatenatedCompiledQuery(ConnectionPool pool, Iterable<? extends CompiledQuery<? extends E>> sources,
 			Order order) {
+		this(pool, sources, order, RangeParam.complete);
+	}
+
+	/**
+	 * Creates a {@link ConcatenatedCompiledQuery} delivering a part of the merged results.
+	 *
+	 * @param pool
+	 *        the {@link ConnectionPool} to execute service methods. Must be the same as in source
+	 *        {@link CompiledQuery}s.
+	 * @param sources
+	 *        the {@link CompiledQuery compiled queries} this {@link ConcatenatedCompiledQuery}
+	 *        based on. Each of them delivers its first results up to the stop row requested from this
+	 *        query. For {@link RangeParam#range}, the sources are queries with
+	 *        {@link RangeParam#head}.
+	 * @param order
+	 *        Order in which the <code>sources</code> returns their values.
+	 * @param range
+	 *        The part of the merged results to deliver.
+	 */
+	public ConcatenatedCompiledQuery(ConnectionPool pool, Iterable<? extends CompiledQuery<? extends E>> sources,
+			Order order, RangeParam range) {
 		super(pool);
+		_range = range;
 		_sources = sources;
 		if (order == ExpressionFactory.NO_ORDER) {
 			_order = null;
@@ -103,6 +128,15 @@ public class ConcatenatedCompiledQuery<E> extends AbstractCompiledQuery<E> {
 
 	@Override
 	public CloseableIterator<E> searchStream(PooledConnection connection, RevisionQueryArguments arguments) {
+		if (_range != RangeParam.complete) {
+			// At most as many results as requested are loaded from each source.
+			return new CloseableIteratorAdapter<>(search(connection, arguments).iterator()) {
+				@Override
+				protected void internalClose() {
+					// Everything is loaded.
+				}
+			};
+		}
 		if (_order == null) {
 			Iterator<CloseableIterator<? extends E>> iterators =
 				new CompiledQueryIterator<>(_sources.iterator(), connection, arguments);
@@ -114,13 +148,41 @@ public class ConcatenatedCompiledQuery<E> extends AbstractCompiledQuery<E> {
 
 	@Override
 	public List<E> search(PooledConnection connection, RevisionQueryArguments arguments) {
+		RevisionQueryArguments sourceArguments =
+			_range == RangeParam.range ? arguments.copy().setStartRow(RevisionQueryArguments.FIRST_ROW) : arguments;
 		ArrayList<E> result = new ArrayList<>();
 		for (CompiledQuery<? extends E> innerQuery : _sources) {
-			List<? extends E> innerResult = innerQuery.search(connection, arguments);
+			List<? extends E> innerResult = innerQuery.search(connection, sourceArguments);
 			result.addAll(innerResult);
 		}
 		if (_order != null) {
 			result.sort(_order);
+		}
+		return requestedPart(result, arguments);
+	}
+
+	private List<E> requestedPart(List<E> result, RevisionQueryArguments arguments) {
+		return switch (_range) {
+			case complete -> result;
+			case first -> part(result, RevisionQueryArguments.FIRST_ROW, RevisionQueryArguments.FIRST_ROW + 1);
+			case head -> part(result, RevisionQueryArguments.FIRST_ROW, arguments.getStopRow());
+			case range -> part(result, arguments.getStartRow(), arguments.getStopRow());
+		};
+	}
+
+	private static <E> List<E> part(List<E> result, int startRow, int stopRow) {
+		int stop = Math.min(stopRow, result.size());
+		return new ArrayList<>(result.subList(Math.min(startRow, stop), stop));
+	}
+
+	@Override
+	public long count(PooledConnection connection, RevisionQueryArguments arguments) {
+		if (_range != RangeParam.complete) {
+			return super.count(connection, arguments);
+		}
+		long result = 0;
+		for (CompiledQuery<? extends E> innerQuery : _sources) {
+			result += innerQuery.count(connection, arguments);
 		}
 		return result;
 	}

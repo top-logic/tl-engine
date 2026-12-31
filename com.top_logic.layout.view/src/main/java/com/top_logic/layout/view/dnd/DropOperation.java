@@ -5,6 +5,8 @@
  */
 package com.top_logic.layout.view.dnd;
 
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
@@ -15,6 +17,7 @@ import com.top_logic.layout.react.control.dnd.DraggedObject;
 import com.top_logic.layout.react.control.dnd.DropLocation;
 import com.top_logic.layout.react.control.dnd.DropMode;
 import com.top_logic.layout.view.I18NConstants;
+import com.top_logic.layout.view.channel.ChannelWrites;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.command.ActionArguments;
 import com.top_logic.layout.view.command.DisabledIf;
@@ -33,6 +36,12 @@ import com.top_logic.tool.execution.ExecutableState;
  * @see DropBinding
  */
 public interface DropOperation<T> {
+
+	/**
+	 * The index of the first {@link DropSignature#references() reference} among the {@link #names()
+	 * names}, after the main argument and the paths.
+	 */
+	int FIRST_REFERENCE = 2;
 
 	/**
 	 * The mode of the drop - made on the control as a whole, onto a single item, or at a place in
@@ -58,7 +67,8 @@ public interface DropOperation<T> {
 
 	/**
 	 * The rule deciding over the item a {@link DropMode#ONTO} drop is made on, the item being its
-	 * input.
+	 * input. It sees the {@link DropLocation#arguments() further values} of the location beside the
+	 * item.
 	 */
 	ViewExecutabilityRule targetRule();
 
@@ -75,10 +85,10 @@ public interface DropOperation<T> {
 	List<String> names();
 
 	/**
-	 * The current value of the {@link DropOperationConfig#getInput() input} of the drop,
-	 * {@code null} for a drop without input.
+	 * The current values of the {@link DropOperationConfig#getInputs() inputs} of the drop, in their
+	 * order, asked anew on every use.
 	 */
-	Supplier<?> input();
+	Supplier<? extends List<?>> inputs();
 
 	/**
 	 * The value of the main argument for what is dropped.
@@ -118,7 +128,22 @@ public interface DropOperation<T> {
 	 * if it accepts the location or if the location is not that of a drop onto an item.
 	 */
 	default ResKey targetRefusal(DropLocation location) {
-		return location instanceof DropLocation.Onto onto ? reasonOf(targetRule().isExecutable(onto.target())) : null;
+		if (!(location instanceof DropLocation.Onto onto)) {
+			return null;
+		}
+		List<String> argumentNames = new ArrayList<>();
+		List<Object> values = new ArrayList<>();
+		location.arguments().forEach((name, value) -> {
+			if (names().contains(name)) {
+				argumentNames.add(name);
+				values.add(value);
+			}
+		});
+		int target = signature().references().indexOf(DropReference.TARGET);
+		String targetName = target < 0 ? DropArguments.TARGET : names().get(FIRST_REFERENCE + target);
+		argumentNames.add(targetName);
+		values.add(onto.target());
+		return reasonOf(targetRule().isExecutableFor(ActionArguments.of(argumentNames, values, targetName)));
 	}
 
 	/**
@@ -133,26 +158,34 @@ public interface DropOperation<T> {
 	/**
 	 * The arguments the refusal function and the action chain see for the given drop at the given
 	 * location: those of {@link DropArguments#values(DropSignature, Object, List, DropLocation)},
-	 * followed by the value of the {@link #input() input}, if there is one.
+	 * followed by the values of the {@link #inputs() inputs}. The remaining {@link #names() names} are
+	 * those of the {@link DropLocation#arguments() further values} of the location, {@code null} where
+	 * the location has none of the name.
 	 */
 	default ActionArguments arguments(T dropped, DropLocation location) {
 		List<Object> values = DropArguments.values(signature(), mainArgument(dropped), items(dropped), location);
-		if (input() != null) {
-			values.add(input().get());
+		values.addAll(inputs().get());
+		for (String parameter : names().subList(values.size(), names().size())) {
+			values.add(location.arguments().get(parameter));
 		}
 		return ActionArguments.of(names(), values, names().get(0));
 	}
 
 	/**
-	 * Writes the objects the drop refers to at the given location to their channels.
+	 * Writes the objects the drop refers to at the given location to their channels, to all of them
+	 * or to none.
+	 *
+	 * @see ChannelWrites#setAll(Map)
 	 */
 	default void publish(DropLocation location) {
+		Map<ViewChannel, Object> values = new LinkedHashMap<>();
 		for (DropReference reference : signature().references()) {
 			ViewChannel channel = channels().get(reference);
 			if (channel != null) {
-				channel.set(reference.value().apply(location));
+				values.put(channel, reference.value().apply(location));
 			}
 		}
+		ChannelWrites.setAll(values);
 	}
 
 	/**

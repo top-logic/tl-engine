@@ -7,9 +7,11 @@ package com.top_logic.ai.eval;
 
 import java.util.List;
 
+import com.top_logic.ai.core.security.SubjectComputation;
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.CommaSeparatedStrings;
 import com.top_logic.basic.config.annotation.EntryTag;
+import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Format;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
@@ -58,6 +60,9 @@ public interface EvalScenario extends ConfigurationItem {
 
 	/** @see #getConfirm() */
 	String CONFIRM = "confirm";
+
+	/** @see #getSubjectExpression() */
+	String SUBJECT_EXPRESSION = "subject-expression";
 
 	/** @see #getOracle() */
 	String ORACLE = "oracle";
@@ -163,6 +168,29 @@ public interface EvalScenario extends ConfigurationItem {
 	@Name(PROMPT)
 	@Mandatory
 	String getPrompt();
+
+	/**
+	 * Computation of the object the run is about, evaluated before each run, after the fixture was
+	 * reset.
+	 *
+	 * <p>
+	 * For an agent whose tools derive what they offer from {@code aiRunSubject()}. The agent reads the
+	 * object in the environment block of its run, as the line {@code - Subject:}.
+	 * </p>
+	 *
+	 * <p>
+	 * As TL-Script an expression without arguments, evaluated with the access rights of the account the
+	 * run acts as. If it fails or does not name exactly one object that the account may read, the
+	 * scenario could not be run: the model is not asked, and the row does not count.
+	 * </p>
+	 *
+	 * @return <code>null</code> for a run without a subject.
+	 *
+	 * @see #SUBJECT_EXPRESSION
+	 */
+	@Name(SUBJECT_EXPRESSION)
+	@Nullable
+	PolymorphicConfiguration<? extends SubjectComputation> getSubjectExpression();
 
 	/**
 	 * What the user writes after each answer, in this order. Empty: the scenario is one message.

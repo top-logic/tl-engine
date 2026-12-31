@@ -24,6 +24,7 @@ import junit.framework.TestSuite;
 import test.com.top_logic.PersonManagerSetup;
 import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
+import test.com.top_logic.knowledge.wrap.person.TestPerson;
 
 import com.top_logic.ai.tool.api.CancellationToken;
 import com.top_logic.ai.tool.api.Tool;
@@ -36,6 +37,7 @@ import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.module.ModuleUtil;
 import com.top_logic.basic.sched.SchedulerService;
+import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonManager;
@@ -45,6 +47,7 @@ import com.top_logic.ai.core.agent.AgentApplicationService;
 import com.top_logic.ai.core.agent.AgentFactory;
 import com.top_logic.ai.core.agent.AgentPolicyService;
 import com.top_logic.ai.core.agent.AgentRuntimeService;
+import com.top_logic.ai.core.agent.RunSecurityBinding;
 import com.top_logic.ai.core.agent.SecurityContext;
 import com.top_logic.ai.core.agent.ToolContext;
 import com.top_logic.ai.core.agent.TopLogicAgentDefinitions;
@@ -65,7 +68,9 @@ import com.top_logic.ai.core.provider.LLMProviderService;
 import com.top_logic.ai.core.provider.ProviderRequest;
 import com.top_logic.ai.core.provider.ScriptedModel.Reply;
 import com.top_logic.ai.core.provider.ScriptedProvider;
+import com.top_logic.ai.core.scripting.AIScriptFunctions;
 import com.top_logic.ai.core.security.AiToolAccessService;
+import com.top_logic.ai.core.security.CredentialScope;
 import com.top_logic.ai.core.security.ModelSecurity;
 import com.top_logic.ai.core.security.ReadFilter;
 import com.top_logic.ai.core.security.RunEntryPoint;
@@ -77,7 +82,9 @@ import com.top_logic.ai.core.security.ToolAccessPolicy.ToolGroupRef;
 import com.top_logic.ai.core.tools.ToolExecutions;
 import com.top_logic.ai.core.tools.registry.ScriptToolFactory;
 import com.top_logic.ai.core.tools.registry.ScriptToolFactory.ScriptToolConfig;
+import com.top_logic.ai.core.tools.web.WebToolsService;
 import com.top_logic.util.TLContextManager;
+import com.top_logic.util.error.TopLogicException;
 import com.top_logic.util.model.ModelService;
 
 /**
@@ -92,6 +99,11 @@ import com.top_logic.util.model.ModelService;
  * {@code script} and {@code data.write}, so that {@code changeData} may run the script;
  * {@code agent.meta} and {@code workspace} stay off it. The agent {@code Eval_Facts} of the test
  * application has a fact that calls a tool of {@code agent.meta}.
+ * </p>
+ *
+ * <p>
+ * A run that {@code aiAgentChatAsync} or {@code aiResearch} starts is detached, and keeps the limits
+ * of the outer run, too.
  * </p>
  *
  * <p>
@@ -134,6 +146,15 @@ public class TestNestedRunCeiling extends BasicTestCase {
 	/** What the run that {@code aiAgentChatAsync} starts is asked. */
 	private static final String ASYNC_TASK = "ASYNC-TASK: create a ticket.";
 
+	/** What the run that {@code aiResearch} starts is asked. */
+	private static final String RESEARCH_TASK = "RESEARCH-TASK: which rate applies?";
+
+	/** What a refusal by the credential of an external client says. */
+	private static final String CREDENTIAL = "credential";
+
+	/** The skill of the assistant that has the tool {@code changeData}. */
+	private static final String CHANGE_SKILL = "tl-change-data";
+
 	/** A script that changes the application. */
 	private static final String CREATE_TICKET = "new(`pm:Ticket`)..set(`pm:Ticket#title`, \"Nested async ticket\")";
 
@@ -143,6 +164,9 @@ public class TestNestedRunCeiling extends BasicTestCase {
 	private static volatile String _outerScript;
 
 	private static final BlockingQueue<String> ASYNC_TOOL_RESULTS = new LinkedBlockingQueue<>();
+
+	/** The system prompts of the detached runs, in order. */
+	private static final BlockingQueue<String> ASYNC_PROMPTS = new LinkedBlockingQueue<>();
 
 	private static final List<String> FACTS = new CopyOnWriteArrayList<>();
 
@@ -166,6 +190,7 @@ public class TestNestedRunCeiling extends BasicTestCase {
 		NESTED_PROMPTS.clear();
 		FACTS.clear();
 		ASYNC_TOOL_RESULTS.clear();
+		ASYNC_PROMPTS.clear();
 		ScriptedProvider.install(TestNestedRunCeiling::reply);
 		// The saved policy, not the running one: a restart reads the saved one, and in a suite that
 		// shares its services with other suites the running service can still carry an older item.
@@ -347,10 +372,120 @@ public class TestNestedRunCeiling extends BasicTestCase {
 			return null;
 		});
 
+		assertDetachedWriteRefused(NO_WRITES);
+	}
+
+	/**
+	 * {@code aiResearch} in the script of a run starts a detached run with every limit of that run, as
+	 * {@code aiAgentChatAsync} does.
+	 */
+	public void testAiResearchKeepsTheLimitsOfTheRun() throws Throwable {
+		Person root = PersonManager.getManager().getRoot();
+
+		startResearch(root, new NoWrites(backgroundRun(root).security()));
+
+		assertDetachedWriteRefused(NO_WRITES);
+	}
+
+	/**
+	 * {@code aiResearch} in the script of a run that an external client started with a credential: the
+	 * research may use only the tool groups that the credential names.
+	 */
+	public void testAiResearchKeepsTheCredentialOfTheRun() throws Throwable {
+		Person root = PersonManager.getManager().getRoot();
+		SecurityContext client = RunSecurity.contextFor(new RunPrincipal(root, RunEntryPoint.MCP, true, null, null,
+			CredentialScope.of(List.of(ToolGroups.DATA_READ, ToolGroups.SCRIPT))));
+
+		startResearch(root, client);
+
+		assertDetachedWriteRefused(CREDENTIAL);
+	}
+
+	/** {@code aiResearch} without a subject in the script of a run is about the subject of that run. */
+	public void testAiResearchHasTheSubjectOfTheRun() throws Throwable {
+		Person root = PersonManager.getManager().getRoot();
+		AgentSession outerSubject = subject(root);
+
+		startResearch(root, backgroundRunAbout(root, outerSubject, security -> security).security());
+
+		assertEquals(List.of(subjectLine(outerSubject)), subjectLines(detachedPrompt()));
+	}
+
+	/**
+	 * {@code aiResearch} with a subject in the script of a run is about the object that the script names,
+	 * and has no subject if that run may not read the object.
+	 */
+	public void testAiResearchWithASubjectInsideARun() throws Throwable {
+		Person root = PersonManager.getManager().getRoot();
+		AgentSession outerSubject = subject(root);
+		AgentSession namedSubject = subject(root);
+		String script = "aiResearch(\"" + RESEARCH_TASK + "\", \"quick\", subject: " + lookUp(namedSubject) + ")";
+
+		startDetached(root, backgroundRunAbout(root, outerSubject, security -> security).security(), script);
+		assertEquals(List.of(subjectLine(namedSubject)), subjectLines(detachedPrompt()));
+
+		startDetached(root, backgroundRunAbout(root, outerSubject,
+			security -> new Hides(security, namedSubject)).security(), script);
+		assertEquals(List.of(), subjectLines(detachedPrompt()));
+	}
+
+	/**
+	 * A script of a run researches for the account of the run only, also on a thread in a system
+	 * context, where a script outside a run names the owner.
+	 */
+	public void testAiResearchInsideARunNamesNoOtherAccount() throws Throwable {
+		Person root = PersonManager.getManager().getRoot();
+		Person other = TestPerson.createPerson("nested-research-other");
+
+		assertFalse("A run must not start a research of another account.",
+			startsResearchFor(other, backgroundRun(root).security()));
+		assertTrue("Without an owner, the research is one of the account of the run.",
+			startsResearchFor(null, backgroundRun(root).security()));
+	}
+
+	/**
+	 * Whether a script of the given run, on a thread in a system context, may start a research that
+	 * names the given owner. Waits for the end of the research.
+	 */
+	private static boolean startsResearchFor(Person owner, SecurityContext run) throws InterruptedException {
+		try (RunSecurityBinding.Binding binding = RunSecurityBinding.bind(run)) {
+			ThreadContext.inSystemContext(TestNestedRunCeiling.class,
+				() -> AIScriptFunctions.research(RESEARCH_TASK, "quick", owner, null));
+		} catch (TopLogicException ex) {
+			return false;
+		}
+		assertNotNull(detachedPrompt());
+		return true;
+	}
+
+	/** Starts a research in the script of a reading tool, in a run with the given context. */
+	private static void startResearch(Person account, SecurityContext run) throws Throwable {
+		startDetached(account, run, "aiResearch(\"" + RESEARCH_TASK + "\", \"quick\")");
+	}
+
+	/** Runs the given script, which starts a detached run, in a reading tool of the given run. */
+	private static void startDetached(Person account, SecurityContext run, String script) throws Throwable {
+		Tool reading = readingScriptTool(script);
+		TLContextManager.<Void, Throwable, RuntimeException> inPersonContext(account, () -> {
+			String started = ToolExecutions.execute(reading, Map.of(),
+				new ToolContext(run, ApprovalCallback.AUTO_APPROVE)).text();
+			log("The script answered: " + started);
+			return null;
+		});
+	}
+
+	/** The write of the one detached run was refused, and the refusal names the given limit. */
+	private static void assertDetachedWriteRefused(String limit) throws InterruptedException {
 		String result = ASYNC_TOOL_RESULTS.poll(60, TimeUnit.SECONDS);
 		assertNotNull("The detached run must call changeData and end.", result);
 		assertFalse("The detached run must not change the application: " + result, result.contains("Done"));
-		assertTrue("The limit of the outer run must refuse the write: " + result, result.contains(NO_WRITES));
+		assertTrue("The limit of the outer run must refuse the write: " + result, result.contains(limit));
+	}
+
+	/** The system prompt of the one detached run, once that run has ended. */
+	private static String detachedPrompt() throws InterruptedException {
+		assertNotNull("The detached run must end.", ASYNC_TOOL_RESULTS.poll(60, TimeUnit.SECONDS));
+		return ASYNC_PROMPTS.poll();
 	}
 
 	/** A script tool that only reads, as an application configures one, with the given script. */
@@ -543,8 +678,17 @@ public class TestNestedRunCeiling extends BasicTestCase {
 		if (first.contains("NESTED-CHAT")) {
 			return nestedReply(request, turn, AGENT_META_TOOL_NAME, last);
 		}
-		if (first.contains("ASYNC-TASK")) {
+		boolean research = first.contains("RESEARCH-TASK");
+		if (research || first.contains("ASYNC-TASK")) {
 			if (turn == 0) {
+				ASYNC_PROMPTS.add(request.systemPrompt());
+			}
+			if (research && turn == 0) {
+				// The agent that researches gets changeData with a skill.
+				return Reply.of(new ToolCall("call-" + UUID.randomUUID(), "loadSkill",
+					"{\"skillId\": \"" + CHANGE_SKILL + "\"}"));
+			}
+			if (turn == (research ? 1 : 0)) {
 				return Reply.of(new ToolCall("call-" + UUID.randomUUID(), "changeData",
 					"{\"script\": \"" + CREATE_TICKET.replace("\\", "\\\\").replace("\"", "\\\"") + "\"}"));
 			}
@@ -635,6 +779,7 @@ public class TestNestedRunCeiling extends BasicTestCase {
 				AgentApplicationService.Module.INSTANCE,
 				AgentPolicyService.Module.INSTANCE,
 				SubagentWorkers.Module.INSTANCE,
+				WebToolsService.Module.INSTANCE,
 				SchedulerService.Module.INSTANCE));
 	}
 }

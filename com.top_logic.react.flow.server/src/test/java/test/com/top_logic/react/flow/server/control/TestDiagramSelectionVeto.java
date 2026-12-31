@@ -13,10 +13,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import junit.framework.AssertionFailedError;
 import junit.framework.TestCase;
+
+import test.com.top_logic.layout.view.model.DeletableItem;
 
 import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.layout.react.DefaultReactContext;
+import com.top_logic.layout.react.I18NConstants;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.overlay.ContextMenuTarget;
 import com.top_logic.layout.react.control.overlay.ContextMenuTargetSink;
@@ -29,6 +33,9 @@ import com.top_logic.layout.view.DefaultViewContext;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.form.StateHandler;
+import com.top_logic.react.flow.control.DiagramScope;
+import com.top_logic.react.flow.data.Box;
+import com.top_logic.react.flow.data.ClickTarget;
 import com.top_logic.react.flow.data.Diagram;
 import com.top_logic.react.flow.data.SelectableBox;
 import com.top_logic.react.flow.data.Text;
@@ -38,8 +45,8 @@ import com.top_logic.react.flow.operations.SelectionUtil;
 import com.top_logic.react.flow.operations.WidgetTraversal;
 import com.top_logic.react.flow.server.control.DiagramSelectionBinding;
 import com.top_logic.react.flow.server.control.FlowDiagramControl;
+import com.top_logic.util.error.TopLogicException;
 
-import de.haumacher.msgbuf.graph.DefaultScope;
 import de.haumacher.msgbuf.io.StringR;
 import de.haumacher.msgbuf.io.StringW;
 import de.haumacher.msgbuf.json.JsonReader;
@@ -70,6 +77,12 @@ public class TestDiagramSelectionVeto extends TestCase {
 
 	/** The object the empty area of the diagram under test stands for, when it stands for one. */
 	private static final String DISPLAYED_OBJECT = "displayed";
+
+	/** Prefix of the CSS class of the click target in a node. */
+	private static final String BUTTON = "button-";
+
+	/** The clicked elements, each with the value of the channel at that time. */
+	private final List<String> _clicks = new ArrayList<>();
 
 	private CapturingQueue _queue;
 
@@ -130,6 +143,30 @@ public class TestDiagramSelectionVeto extends TestCase {
 		assertEquals("The client marks the element selected before again.",
 			Set.of(NODE_A), _client.marked());
 		assertEquals(Set.of(NODE_A), _client.selection());
+	}
+
+	/**
+	 * Tests that a click the channel refuses for good, without a question, is taken back as well.
+	 */
+	public void testFinallyRefusedSelectionIsRestored() throws IOException {
+		display(diagram(false, NODE_A, NODE_B), NODE_A);
+		_unsavedChanges.resolve();
+		_channel.addVetoListener((sender, oldValue, newValue) -> {
+			throw new IllegalStateException("Refused.");
+		});
+
+		_client.selectOnly(NODE_B);
+		try {
+			_client.sendUpdate().run();
+			fail("The refusal is passed on.");
+		} catch (IllegalStateException ex) {
+			// Expected.
+		}
+
+		assertEquals(Set.of(NODE_A), _control.getSelectedUserObjects());
+		assertEquals(NODE_A, _channel.get());
+		_client.applyServerPatches();
+		assertEquals(Set.of(NODE_A), _client.marked());
 	}
 
 	/**
@@ -319,6 +356,221 @@ public class TestDiagramSelectionVeto extends TestCase {
 		assertEquals(Set.of(NODE_A), _client.selection());
 	}
 
+	/**
+	 * Tests that a click on a click target reports the selection it makes with the click, and that the
+	 * handler finds the channel holding it.
+	 */
+	public void testClickSeesItsSelection() throws IOException {
+		display(clickable(NODE_A, NODE_B), NODE_A);
+		_unsavedChanges.resolve();
+
+		_client.selectOnly(NODE_B);
+		_client.click(BUTTON + NODE_B).run();
+
+		assertEquals(List.of(NODE_B + " with " + NODE_B + " selected"), _clicks);
+	}
+
+	/**
+	 * Tests that the handler does not run when the channel refuses the selection, and runs with the
+	 * click after the changes are saved.
+	 */
+	public void testRefusedSelectionPreventsClick() throws IOException {
+		display(clickable(NODE_A, NODE_B), NODE_A);
+
+		_client.selectOnly(NODE_B);
+		assertVetoed(_client.click(BUTTON + NODE_B));
+		assertEquals(List.of(), _clicks);
+		assertEquals(NODE_A, _channel.get());
+		_client.applyServerPatches();
+		assertEquals(Set.of(NODE_A), _client.marked());
+
+		_unsavedChanges.resolve();
+		_client.selectOnly(NODE_B);
+		_client.click(BUTTON + NODE_B).run();
+		assertEquals(List.of(NODE_B + " with " + NODE_B + " selected"), _clicks);
+	}
+
+	/**
+	 * Tests that the click reaches the clicked element also when the selection made by it replaces the
+	 * diagram.
+	 */
+	public void testSelectionReplacesTheDiagram() throws IOException {
+		display(clickable(NODE_A, NODE_B), NODE_A);
+		_unsavedChanges.resolve();
+		_channel.addListener((sender, oldValue, newValue) -> _control.setModel(clickable(NODE_B), true));
+
+		_client.selectOnly(NODE_B);
+		_client.click(BUTTON + NODE_B).run();
+		assertEquals(List.of(NODE_B + " with " + NODE_B + " selected"), _clicks);
+	}
+
+	/**
+	 * Tests that a click whose selection asks about unsaved changes happens as a whole once they are
+	 * discarded: the element is selected, and the handler runs once.
+	 */
+	public void testClickAfterDiscard() throws IOException {
+		display(clickable(NODE_A, NODE_B), NODE_A);
+
+		_client.selectOnly(NODE_B);
+		ChannelVetoException veto = assertVetoed(_client.click(BUTTON + NODE_B));
+		_client.applyServerPatches();
+		assertEquals("The old selection while the question is open.", Set.of(NODE_A), _client.marked());
+		discard(veto);
+
+		assertEquals(List.of(NODE_B + " with " + NODE_B + " selected"), _clicks);
+		assertEquals(NODE_B, _channel.get());
+		_client.applyServerPatches();
+		assertEquals(Set.of(NODE_B), _client.marked());
+		assertEquals(Set.of(NODE_B), _client.selection());
+	}
+
+	/**
+	 * Tests a double click so fast that the client has not learned yet that the selection of the first
+	 * click was taken back: also the second one asks, and the answer settles the whole gesture.
+	 */
+	public void testDoubleClickBeforeTheSelectionIsTakenBack() throws IOException {
+		for (String before : new String[] { NODE_A, null }) {
+			_clicks.clear();
+			display(clickable(NODE_A, NODE_B), before);
+			_client.selectOnly(NODE_B);
+			assertVetoed(_client.sendUpdate());
+
+			_client.selectOnly(NODE_B);
+			ChannelVetoException veto = assertVetoed(_client.click(BUTTON + NODE_B));
+			assertEquals(List.of(), _clicks);
+			assertEquals(before, _channel.get());
+			_client.applyServerPatches();
+			assertEquals(before == null ? Set.of() : Set.of(before), _client.marked());
+			assertEquals(before == null ? Set.of() : Set.of(before), _client.selection());
+
+			discard(veto);
+			assertEquals(List.of(NODE_B + " with " + NODE_B + " selected"), _clicks);
+			assertEquals(NODE_B, _channel.get());
+			_client.applyServerPatches();
+			assertEquals(Set.of(NODE_B), _client.marked());
+			assertEquals(Set.of(NODE_B), _client.selection());
+			_binding.dispose();
+		}
+	}
+
+	/**
+	 * Tests that client and server agree if the second click is accepted before the client has learned
+	 * that the selection of the first one was taken back.
+	 */
+	public void testAcceptedBeforeTheSelectionIsTakenBack() throws IOException {
+		for (String before : new String[] { NODE_A, null }) {
+			display(diagram(false, NODE_A, NODE_B), before);
+			_client.selectOnly(NODE_B);
+			assertVetoed(_client.sendUpdate());
+
+			_unsavedChanges.resolve();
+			_client.selectOnly(NODE_B);
+			_client.sendUpdate().run();
+
+			assertEquals(NODE_B, _channel.get());
+			_client.applyServerPatches();
+			assertEquals(Set.of(NODE_B), _client.marked());
+			assertEquals(Set.of(NODE_B), _client.selection());
+			assertEquals(Set.of(NODE_B), new Client(_control.storedDiagram()).marked());
+			_binding.dispose();
+		}
+	}
+
+	/** Tests that of two elements of the same object, the clicked one is selected after the answer. */
+	public void testEqualElements() throws IOException {
+		Diagram diagram = diagram(false, NODE_A, NODE_B, "c");
+		((VerticalLayout) diagram.getRoot()).getContents().get(2).setUserObject(NODE_B);
+		display(diagram, NODE_A);
+
+		_client.selectOnly("c");
+		discard(assertVetoed(_client.sendUpdate()));
+
+		assertEquals(NODE_B, _channel.get());
+		_client.applyServerPatches();
+		assertEquals(Set.of("c"), _client.marked());
+		assertEquals(Set.of("c"), _client.selection());
+	}
+
+	/** Tests that an element added to the selection is added after the answer. */
+	public void testAddedElementAfterDiscard() throws IOException {
+		display(diagram(true, NODE_A, NODE_B), NODE_A);
+
+		_client.addToSelection(NODE_B);
+		discard(assertVetoed(_client.sendUpdate()));
+
+		assertEquals(Set.of(NODE_A, NODE_B), _channel.get());
+		_client.applyServerPatches();
+		assertEquals(Set.of(NODE_A, NODE_B), _client.marked());
+	}
+
+	/**
+	 * Tests that the answer finds the clicked object in a diagram drawn anew meanwhile, e.g. because
+	 * the user has saved the changes, and gives the click up if it is not displayed any more.
+	 */
+	public void testDiagramReplacedMeanwhile() throws IOException {
+		display(clickable(NODE_A, NODE_B), NODE_A);
+		_client.selectOnly(NODE_B);
+		ChannelVetoException veto = assertVetoed(_client.click(BUTTON + NODE_B));
+		_control.setModel(clickable(NODE_A, NODE_B), true);
+		discard(veto);
+		assertEquals(NODE_B, _channel.get());
+		assertEquals(Set.of(NODE_B), new Client(_control.storedDiagram()).marked());
+		assertEquals(List.of(NODE_B + " with " + NODE_B + " selected"), _clicks);
+
+		_clicks.clear();
+		_binding.dispose();
+		display(clickable(NODE_A, NODE_B), NODE_A);
+		_client.selectOnly(NODE_B);
+		veto = assertVetoed(_client.click(BUTTON + NODE_B));
+		_control.setModel(clickable(NODE_A), true);
+		discard(veto);
+		assertEquals(NODE_A, _channel.get());
+		assertEquals(List.of(), _clicks);
+	}
+
+	/** Tests that a click on an element of an object deleted meanwhile tells so, and does nothing else. */
+	public void testObjectDeletedMeanwhile() throws IOException {
+		for (boolean argument : new boolean[] { false, true }) {
+			DeletableItem deleted = new DeletableItem(NODE_B);
+			Diagram diagram = clickable(NODE_A, NODE_B);
+			Box node = ((VerticalLayout) diagram.getRoot()).getContents().get(1);
+			if (argument) {
+				((ClickTarget) ((SelectableBox) node).getContent()).setArguments(Map.of("argument", List.of(deleted)));
+			} else {
+				node.setUserObject(deleted);
+			}
+			display(diagram, NODE_A);
+
+			_client.selectOnly(NODE_B);
+			ChannelVetoException veto = assertVetoed(_client.click(BUTTON + NODE_B));
+			deleted.markDeleted();
+			try {
+				discard(veto);
+				fail("The object is deleted.");
+			} catch (TopLogicException ex) {
+				assertEquals(I18NConstants.ERROR_OBJECT_DELETED_MEANWHILE, ex.getErrorKey());
+			}
+			assertEquals(NODE_A, _channel.get());
+			assertEquals(List.of(), _clicks);
+			_binding.dispose();
+		}
+	}
+
+	/** A diagram whose nodes contain a click target each, reporting to {@link #_clicks}. */
+	private Diagram clickable(String... userObjects) {
+		Diagram result = diagram(false, userObjects);
+		for (Box node : ((VerticalLayout) result.getRoot()).getContents()) {
+			Object userObject = node.getUserObject();
+			((SelectableBox) node).setContent(ClickTarget.create()
+				.setContent(Text.create())
+				.setCssClass(BUTTON + userObject)
+				.setUserObject(userObject)
+				.setClickHandler((target, buttons) -> _clicks
+					.add(target.getUserObject() + " with " + _channel.get() + " selected")));
+		}
+		return result;
+	}
+
 	@Override
 	protected void tearDown() throws Exception {
 		if (_binding != null) {
@@ -343,14 +595,21 @@ public class TestDiagramSelectionVeto extends TestCase {
 		_queue.clear();
 	}
 
-	/** Asserts that the given update is refused with a {@link ChannelVetoException}. */
-	private static void assertVetoed(Update update) throws IOException {
+	/** Asserts that the given update is refused with a {@link ChannelVetoException}, and returns it. */
+	private static ChannelVetoException assertVetoed(Update update) throws IOException {
 		try {
 			update.run();
-			fail("The channel refuses the selection.");
 		} catch (ChannelVetoException ex) {
 			// Expected: the command invoker asks the user about the unsaved changes.
+			return ex;
 		}
+		throw new AssertionFailedError("The channel refuses the selection.");
+	}
+
+	/** Goes on after the user has answered the question of the given veto with "Discard". */
+	private void discard(ChannelVetoException veto) {
+		_unsavedChanges.executeDiscard();
+		veto.getContinuation().run();
 	}
 
 	/**
@@ -381,7 +640,7 @@ public class TestDiagramSelectionVeto extends TestCase {
 	 */
 	private class Client {
 
-		private final DefaultScope _scope = new DefaultScope(2, 1);
+		private final DiagramScope _scope = new DiagramScope(2, 1);
 
 		private final Diagram _diagram;
 
@@ -437,6 +696,17 @@ public class TestDiagramSelectionVeto extends TestCase {
 			_scope.createPatch(new JsonWriter(patch));
 			Map<String, Object> args = Map.of(FlowDiagramControl.ARG_PATCH, patch.toString());
 			return () -> _control.handleUpdate(_context, args);
+		}
+
+		/** The click on the element drawn with the given CSS class, carrying the changes made so far. */
+		Update click(String cssClass) throws IOException {
+			StringW patch = new StringW();
+			_scope.createPatch(new JsonWriter(patch));
+			Map<String, Object> args = Map.of(
+				FlowDiagramControl.ARG_NODE_ID, Integer.valueOf(_scope.id(node(cssClass))),
+				FlowDiagramControl.ARG_MOUSE_BUTTONS, List.of("LEFT"),
+				FlowDiagramControl.ARG_PATCH, patch.toString());
+			return () -> _control.handleClick(_context, args);
 		}
 
 		/**

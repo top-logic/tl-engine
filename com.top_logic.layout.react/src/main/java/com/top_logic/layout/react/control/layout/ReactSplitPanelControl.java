@@ -38,16 +38,22 @@ import com.top_logic.layout.structure.Scrolling;
  *
  * <p>
  * In a window of the {@link DisplayClass#COMPACT compact} display class, a horizontal split panel
- * stacks its panes one below the other: it is laid out as a vertical split, so that each pane gets
- * the full width of the narrow window. The panes share the height in equal parts; a pane that the
- * user resizes there keeps its height until the window is wide again, but this size is neither
- * reported for persistence nor does it change the sizes of the panes side by side, which the panes get
- * back as soon as the window is {@link DisplayClass#REGULAR regular} again. A size a child
- * {@link CollapseContainer#requestSize(float, DisplayUnit) asks for} and the minimum sizes are
- * widths and do not apply to stacked panes. Collapsing works in both layouts. A vertical split panel
- * is laid out the same way in both display classes. The display class is the one of the
- * {@link ReactContext#getDisplayClassModel() window} the split panel is displayed in; a split panel
- * follows a change of it while it is {@link #isAttached() displayed}.
+ * {@link #isStacked() stacks} its panes one below the other: it is laid out as a vertical split, so
+ * that each pane gets the full width of the narrow window. The panes share the height in equal
+ * parts, since their sizes, a size a child {@link CollapseContainer#requestSize(float, DisplayUnit)
+ * asks for} and the minimum sizes are widths. These widths stay as they are, and the panes get them
+ * back as soon as the window is {@link DisplayClass#REGULAR regular} again. Collapsing works in both
+ * layouts. A vertical split panel is sent the same way in both display classes. The display class is
+ * the one of the {@link ReactContext#getDisplayClassModel() window} the split panel is displayed in;
+ * a split panel follows a change of it while it is {@link #isAttached() displayed}.
+ * </p>
+ *
+ * <p>
+ * The client decides whether the panes have the room to be sized at all. In a compact window, in a
+ * window too low for the panes of a vertical split panel, and in one too narrow for the panes side
+ * by side, two or more open panes stand below each other in a single column that scrolls as a whole,
+ * each as high as its content and without splitters. The sizes in the state do not matter there; a
+ * single open pane beside collapsed ones takes the room they leave.
  * </p>
  *
  * <p>
@@ -679,9 +685,7 @@ public class ReactSplitPanelControl extends ReactControl implements CollapsibleC
 	 */
 	private Map<String, Object> descriptor(ChildEntry entry) {
 		if (_stacked && !entry._collapsed) {
-			float size = entry._stackedSize != null ? entry._stackedSize.floatValue()
-				: 100f / Math.max(1, shownChildren());
-			return entry.toDescriptor(size, DisplayUnit.PERCENT, 0);
+			return entry.toDescriptor(100f / Math.max(1, shownChildren()), DisplayUnit.PERCENT, 0);
 		}
 		if (entry.hasRequest()) {
 			return entry.toDescriptor(entry._requestedSize, entry._requestedUnit, entry._constraint._minSize);
@@ -803,12 +807,6 @@ public class ReactSplitPanelControl extends ReactControl implements CollapsibleC
 		/** The unit of {@link #_requestedSize}, {@code null} without a request. */
 		DisplayUnit _requestedUnit;
 
-		/**
-		 * The size in percent the user gave the pane while the panes are
-		 * {@link ReactSplitPanelControl#isStacked() stacked}, {@code null} for an equal share.
-		 */
-		Float _stackedSize;
-
 		ChildEntry(ReactControl control, ChildConstraint constraint) {
 			_control = control;
 			_constraint = constraint;
@@ -858,8 +856,8 @@ public class ReactSplitPanelControl extends ReactControl implements CollapsibleC
 	 * </p>
 	 *
 	 * <p>
-	 * While the panes are {@link #isStacked() stacked}, the sizes are the percentages of the stacked
-	 * panes. They last until the panes are side by side again and are not reported for persistence.
+	 * {@link #isStacked() Stacked} panes have no splitters between them. Sizes arriving then would be
+	 * heights, while the remembered sizes are widths, so they are ignored.
 	 * </p>
 	 */
 	@SuppressWarnings("unchecked")
@@ -867,15 +865,7 @@ public class ReactSplitPanelControl extends ReactControl implements CollapsibleC
 		required = true, description = "Map of child control id to its new size in the pane's unit; only open panes."))
 	void handleUpdateSizes(Map<String, Object> arguments) {
 		Map<String, Object> sizes = (Map<String, Object>) arguments.get(SIZES_ARG);
-		if (sizes != null && _stacked) {
-			for (ChildEntry entry : _children) {
-				Object newSize = sizes.get(entry._control.getID());
-				if (!entry._collapsed && newSize instanceof Number) {
-					entry._stackedSize = Float.valueOf(((Number) newSize).floatValue());
-				}
-			}
-			updateDescriptors();
-		} else if (sizes != null) {
+		if (sizes != null && !_stacked) {
 			for (ChildEntry entry : _children) {
 				if (entry._collapsed) {
 					continue;
@@ -908,17 +898,12 @@ public class ReactSplitPanelControl extends ReactControl implements CollapsibleC
 	 * gets its default size back, a collapsed one the size it expands to.
 	 *
 	 * <p>
-	 * While the panes are {@link #isStacked() stacked}, the stacked panes get their equal shares back;
-	 * the sizes of the panes side by side, and what is remembered of them, stay.
+	 * {@link #isStacked() Stacked} panes have no splitters between them, so the command is ignored then.
 	 * </p>
 	 */
 	@ReactCommandHandler(value = RESET_SIZES_COMMAND)
 	void handleResetSizes() {
 		if (_stacked) {
-			for (ChildEntry entry : _children) {
-				entry._stackedSize = null;
-			}
-			updateDescriptors();
 			return;
 		}
 		for (ChildEntry entry : _children) {

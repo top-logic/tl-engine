@@ -233,7 +233,11 @@ It is a TL-Script expression. With an `input`, it sees the channel value as a va
 the channel, or by the name given with `as`, and is recomputed together with the text and the
 colour, so it follows a new value on the channel and an edit of the object it holds. Without an
 `input`, it is a constant, e.g. a text in the languages of the application. An empty result or
-`null` leaves the text without a tooltip. On a touch screen, a tap on the text shows the tooltip; in
+`null` leaves the text without a tooltip. A text is shown as text, so a name with markup in it
+stays a name. For markup of its own, the expression evaluates to an HTML literal, `{{{<b>{$s}</b>}}}`:
+it is shown as HTML once `SafeHTML` has accepted it (the message of the check takes its place
+otherwise), and a value inserted into the literal is text again. The same holds for the tooltip of a
+data point of a `<chart>` and of a `ResourceDisplayByExpression`. On a touch screen, a tap on the text shows the tooltip; in
 a cell of a table, whose row a tap selects, a tap selects and shows no tooltip (see
 [tooltips on a touch screen](doc:view-layer/display#tooltips-on-a-touch-screen)).
 

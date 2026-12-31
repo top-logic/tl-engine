@@ -250,6 +250,9 @@ public interface TextInputState extends com.top_logic.layout.react.state.Clearab
 	com.top_logic.layout.react.state.TextInputState setSendValueOnBlur(boolean value);
 
 	@Override
+	com.top_logic.layout.react.state.TextInputState setSendWhileTyping(boolean value);
+
+	@Override
 	com.top_logic.layout.react.state.TextInputState setCommitEdits(boolean value);
 
 	@Override

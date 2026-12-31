@@ -276,9 +276,7 @@
 											size="55"
 											unit="%"
 										>
-											<panel id="operations-panel"
-												fill="true"
-											>
+											<panel id="operations-panel">
 												<title>
 													<en>Operations</en>
 													<de>Operationen</de>
@@ -380,9 +378,7 @@
 											size="45"
 											unit="%"
 										>
-											<panel id="roles-panel"
-												fill="true"
-											>
+											<panel id="roles-panel">
 												<title>
 													<en>Held roles</en>
 													<de>Gehaltene Rollen</de>

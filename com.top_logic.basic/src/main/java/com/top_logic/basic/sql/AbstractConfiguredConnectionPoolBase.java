@@ -29,6 +29,7 @@ import com.top_logic.basic.config.annotation.Subtypes.Subtype;
 import com.top_logic.basic.config.annotation.defaults.ImplementationClassDefault;
 import com.top_logic.basic.config.annotation.defaults.ItemDefault;
 import com.top_logic.basic.credential.NeededFor;
+import com.top_logic.basic.credential.OptionalSecretConfig;
 import com.top_logic.basic.credential.SecretPhase;
 import com.top_logic.basic.credential.SecretSource;
 import com.top_logic.basic.credential.SecretSourceFormat;
@@ -164,7 +165,7 @@ public abstract class AbstractConfiguredConnectionPoolBase extends AbstractConne
 		/**
 		 * {@link AbstractDriverOption} for passing a secret, e.g. a password.
 		 */
-		interface EncryptedDriverOption extends AbstractDriverOption {
+		interface EncryptedDriverOption extends AbstractDriverOption, OptionalSecretConfig {
 
 			/**
 			 * @see #getValue()
@@ -184,11 +185,11 @@ public abstract class AbstractConfiguredConnectionPoolBase extends AbstractConne
 			 * <p>
 			 * The secret is read each time a new connection to the database is opened. A secret its
 			 * source does not hold - e.g. a named secret that is not set - leaves the option out of
-			 * the driver options with a warning in the log naming the option and the secret, so
-			 * that the driver behaves as without the option; this way an
-			 * optional secret, such as the password of a trust store, needs no value. A secret
-			 * that is present but cannot be read, e.g. an empty secret file, fails the connection.
-			 * Without a value, the option is passed with an empty value.
+			 * the driver options, so that the driver behaves as without the option. The log names
+			 * the option and the secret, as warning, or as information if the option is marked as
+			 * {@link #isOptional() optional}. A secret that is present but cannot be read, e.g. an
+			 * empty secret file, fails the connection. Without a value, the option is passed with
+			 * an empty value.
 			 * </p>
 			 */
 			@Name(VALUE)

@@ -23,6 +23,7 @@ import com.top_logic.layout.react.control.CommandErrors;
 import com.top_logic.layout.react.control.ReactCommandHandler;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.RecordedCommand;
+import com.top_logic.layout.react.dirty.ChannelVetoException;
 import com.top_logic.layout.react.state.ClearableFieldState;
 import com.top_logic.layout.react.state.FieldState;
 import com.top_logic.layout.react.state.TextInputState;
@@ -57,6 +58,13 @@ public class ReactFormFieldControl extends ReactControl implements InheritedValu
 
 	/** Command sent by the client when the field value changes. */
 	public static final String CMD_VALUE_CHANGED = "valueChanged";
+
+	/**
+	 * Command sent by the client when the typing pauses in a field that holds the typed value back
+	 * and {@link TypingFieldState#SEND_WHILE_TYPING__PROP sends while typing}: the value typed so far.
+	 * The {@link #CMD_VALUE_CHANGED} of the finished edit follows.
+	 */
+	public static final String CMD_VALUE_TYPED = "valueTyped";
 
 	/**
 	 * Command sent by the client when the user has finished an edit of a field that
@@ -113,6 +121,9 @@ public class ReactFormFieldControl extends ReactControl implements InheritedValu
 
 	/** Whether the client was told the value of the field while its input was being applied. */
 	private boolean _valueSent;
+
+	/** The last input, if it was refused and the client has not finished it, {@code null} otherwise. */
+	private RefusedEdit _refusedEdit;
 
 	/** See {@link #setScriptingName(String)}, {@code null} for none. */
 	private String _scriptingName;
@@ -660,8 +671,10 @@ public class ReactFormFieldControl extends ReactControl implements InheritedValu
 	 * </p>
 	 *
 	 * <p>
-	 * A field that {@link #setSendValueOnBlur(boolean) sends its value on blur} ignores the span
-	 * and holds a typed value back until the field is left or Enter is pressed.
+	 * A field that {@link #setSendValueOnBlur(boolean) sends its value on blur} holds a typed value
+	 * back until the field is left or Enter is pressed, whatever the span. A
+	 * {@link ReactNumberInputControl number field} given a span in addition stores the number typed
+	 * so far after each pause, without rewriting the text being typed.
 	 * </p>
 	 *
 	 * @param debounce
@@ -853,7 +866,8 @@ public class ReactFormFieldControl extends ReactControl implements InheritedValu
 	@Override
 	protected Set<String> scriptingPresentationKeys() {
 		return presentationKeys(super.scriptingPresentationKeys(), TextInputState.ICON__PROP,
-			ClearableFieldState.CLEARABLE__PROP, TypingFieldState.DEBOUNCE_MS__PROP, FieldState.COMPACT__PROP);
+			ClearableFieldState.CLEARABLE__PROP, TypingFieldState.DEBOUNCE_MS__PROP,
+			TypingFieldState.SEND_WHILE_TYPING__PROP, FieldState.COMPACT__PROP);
 	}
 
 	/**
@@ -900,6 +914,24 @@ public class ReactFormFieldControl extends ReactControl implements InheritedValu
 	}
 
 	/**
+	 * Handles the value typed so far, which the client reports while the user is still typing, see
+	 * {@link #applyTypedValue(Object)}.
+	 *
+	 * <p>
+	 * The command is technical: a script records the {@link #CMD_VALUE_CHANGED} that finishes the
+	 * edit.
+	 * </p>
+	 */
+	@ReactCommandHandler(value = CMD_VALUE_TYPED, technical = true)
+	final void handleValueTyped(FieldValueArguments args) {
+		if (!acceptsClientValue()) {
+			refuseInput();
+			return;
+		}
+		applyTypedValue(args.getValue());
+	}
+
+	/**
 	 * Handles the commit the client sends when the user has finished an edit: runs
 	 * {@link #onCommit()}, then reports the value to the {@link #setCommitListener(Consumer) commit
 	 * listener}.
@@ -909,6 +941,12 @@ public class ReactFormFieldControl extends ReactControl implements InheritedValu
 	 * sends a value still held back before the commit. A failure of the listener is the failure of
 	 * the commit, so that a refusal is shown to the user.
 	 * </p>
+	 *
+	 * <p>
+	 * Nothing is finished by the commit of an edit whose value was refused: the field holds its former
+	 * value. If the refusal asks about unsaved changes, the edit is finished once the user has given
+	 * them up and the value is stored.
+	 * </p>
 	 */
 	@ReactCommandHandler(COMMIT_COMMAND)
 	final void handleCommit() {
@@ -916,6 +954,16 @@ public class ReactFormFieldControl extends ReactControl implements InheritedValu
 			refuseInput();
 			return;
 		}
+		RefusedEdit refused = _refusedEdit;
+		if (refused != null) {
+			refused._finished = true;
+			_refusedEdit = null;
+			return;
+		}
+		finishEdit();
+	}
+
+	private void finishEdit() {
 		onCommit();
 		Consumer<Object> listener = _commitListener;
 		if (listener == null) {
@@ -928,7 +976,7 @@ public class ReactFormFieldControl extends ReactControl implements InheritedValu
 	 * Handles the submit the client sends when the user has finished entering a value: stores the
 	 * value like a {@link #CMD_VALUE_CHANGED}, then reports it to the
 	 * {@link #setSubmitListener(Consumer) submit listener}, whose failure is the failure of the
-	 * submit.
+	 * submit. If storing the value asks about unsaved changes, the value is reported once it is stored.
 	 */
 	@ReactCommandHandler(SUBMIT_COMMAND)
 	final void handleSubmit(FieldSubmitArguments args) {
@@ -936,7 +984,15 @@ public class ReactFormFieldControl extends ReactControl implements InheritedValu
 			refuseInput();
 			return;
 		}
-		applyInput(args.getValue());
+		try {
+			applyInput(args.getValue());
+		} catch (ChannelVetoException ex) {
+			throw ex.followedBy(this::reportSubmit);
+		}
+		reportSubmit();
+	}
+
+	private void reportSubmit() {
 		Consumer<Object> listener = _submitListener;
 		if (listener == null) {
 			return;
@@ -982,22 +1038,86 @@ public class ReactFormFieldControl extends ReactControl implements InheritedValu
 	 * </p>
 	 */
 	private void applyInput(Object rawValue) {
+		applyInput(rawValue, () -> applyRawClientValue(rawValue));
+		sendRewrittenText(rawValue);
+	}
+
+	/**
+	 * Stores a value read from a text the user is still typing, for an implementation of
+	 * {@link #applyTypedValue(Object)}.
+	 *
+	 * <p>
+	 * The text the field shows for the value is recorded in the state, but not sent: the client goes
+	 * on showing what is typed. A value the field model holds instead of the given one is sent as
+	 * usual.
+	 * </p>
+	 *
+	 * @param rawValue
+	 *        The text as the client has sent it.
+	 * @param value
+	 *        The value it denotes.
+	 */
+	protected final void storeTypedValue(Object rawValue, Object value) {
+		applyInput(rawValue, () -> {
+			_fieldModel.discardRejectedInput();
+			applyClientValue(value);
+		});
+	}
+
+	/**
+	 * Runs the given application of an input, and lets the field model hold the input if it is
+	 * rejected.
+	 */
+	private void applyInput(Object rawValue, Runnable application) {
 		boolean before = _applyingInput;
 		_valueSent = false;
 		ResKey formerError = _fieldModel.getRejectedInput() == null ? _fieldModel.getInputError() : null;
 		_applyingInput = true;
+		_refusedEdit = null;
 		try {
-			applyRawClientValue(rawValue);
+			application.run();
 
 			ResKey error = _fieldModel.getInputError();
 			if (error != null && !error.equals(formerError) && _fieldModel.getRejectedInput() == null) {
 				_fieldModel.rejectInput(error, rawValue);
 			}
+		} catch (ChannelVetoException ex) {
+			throw refuseEdit(new RefusedEdit(), ex);
+		} catch (RuntimeException ex) {
+			_refusedEdit = new RefusedEdit();
+			throw ex;
 		} finally {
 			_applyingInput = before;
 			updateStateSilently(this::followRejectedInput);
 		}
-		sendRewrittenText(rawValue);
+	}
+
+	/**
+	 * Holds back the end of the edit until the user has answered the given question about its value.
+	 *
+	 * @return The question to ask.
+	 */
+	private ChannelVetoException refuseEdit(RefusedEdit refused, ChannelVetoException ex) {
+		_refusedEdit = refused;
+		ChannelVetoException veto = ex.withContinuation(() -> {
+			dropRefusedEdit(refused);
+			try {
+				ex.getContinuation().run();
+			} catch (ChannelVetoException again) {
+				throw refuseEdit(refused, again);
+			}
+			if (refused._finished) {
+				finishEdit();
+			}
+		});
+		veto.addRollback(() -> dropRefusedEdit(refused));
+		return veto;
+	}
+
+	private void dropRefusedEdit(RefusedEdit refused) {
+		if (_refusedEdit == refused) {
+			_refusedEdit = null;
+		}
 	}
 
 	/**
@@ -1095,6 +1215,23 @@ public class ReactFormFieldControl extends ReactControl implements InheritedValu
 	}
 
 	/**
+	 * Takes over what the user has typed so far, while the edit goes on.
+	 *
+	 * <p>
+	 * The hook for a field that {@link TypingFieldState#SEND_WHILE_TYPING__PROP sends while typing}.
+	 * An input that denotes a value is stored with {@link #storeTypedValue(Object, Object)}; one that
+	 * does not is no error, since the user may be about to complete it. Runs below the acceptance
+	 * check, like {@link #applyRawClientValue(Object)}. Does nothing unless a field overrides it.
+	 * </p>
+	 *
+	 * @param rawValue
+	 *        The unparsed value as sent by the client.
+	 */
+	protected void applyTypedValue(Object rawValue) {
+		// The value of a plain field arrives when the edit is finished.
+	}
+
+	/**
 	 * Reacts to the client committing the edited value, once per edit rather than per keystroke.
 	 *
 	 * <p>
@@ -1182,6 +1319,15 @@ public class ReactFormFieldControl extends ReactControl implements InheritedValu
 	 */
 	protected Object parseClientValue(Object rawValue) {
 		return rawValue;
+	}
+
+	/**
+	 * An input of the client whose value was refused.
+	 */
+	private static final class RefusedEdit {
+
+		/** Whether the client has {@link ReactFormFieldControl#COMMIT_COMMAND finished} the edit. */
+		boolean _finished;
 	}
 
 }

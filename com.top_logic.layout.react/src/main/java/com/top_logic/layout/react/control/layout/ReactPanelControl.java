@@ -224,10 +224,15 @@ public class ReactPanelControl extends ToolbarControl implements CollapsibleChil
 	private final ReactToolbarControl _buttonBar;
 
 	/**
-	 * Whether the panel can be {@link ExpansionState#MINIMIZED minimized}, i.e. offers the
-	 * minimize button.
+	 * Whether the panel can be {@link ExpansionState#MINIMIZED minimized} where it is not
+	 * {@link #setShownAlone(boolean) shown alone}.
+	 *
+	 * @see #canMinimize()
 	 */
-	private boolean _canMinimize;
+	private boolean _minimizable;
+
+	/** @see #setShownAlone(boolean) */
+	private boolean _shownAlone;
 
 	/** @see #setMinimizeInContainer(boolean) */
 	private boolean _minimizeInContainer;
@@ -258,7 +263,8 @@ public class ReactPanelControl extends ToolbarControl implements CollapsibleChil
 	 *        The button-bar control, or {@code null}. It is sent to the client only while it holds
 	 *        a command, but belongs to the panel either way.
 	 * @param showMinimize
-	 *        Whether the minimize button is shown.
+	 *        Whether the minimize button is shown, unless the panel is
+	 *        {@link #setShownAlone(boolean) shown alone}.
 	 * @param showMaximize
 	 *        Whether the maximize button is shown.
 	 * @param showPopOut
@@ -272,11 +278,11 @@ public class ReactPanelControl extends ToolbarControl implements CollapsibleChil
 		_child = child;
 		_toolbar = toolbar;
 		_buttonBar = buttonBar;
-		_canMinimize = showMinimize;
+		_minimizable = showMinimize;
 
 		setTitle(title);
 		setExpansionState(_expansionState);
-		putState(SHOW_MINIMIZE, Boolean.valueOf(showMinimize));
+		updateShowMinimize();
 		putState(SHOW_MAXIMIZE, Boolean.valueOf(showMaximize));
 		putState(SHOW_POP_OUT, Boolean.valueOf(showPopOut));
 		putState(SHOW_DOCK, Boolean.FALSE);
@@ -534,7 +540,7 @@ public class ReactPanelControl extends ToolbarControl implements CollapsibleChil
 			return;
 		}
 		if (container != null && container.isCollapsed()) {
-			if (_canMinimize) {
+			if (canMinimize()) {
 				setExpansionState(ExpansionState.MINIMIZED);
 				container.collapsed(COLLAPSED_SIZE);
 			} else {
@@ -559,9 +565,41 @@ public class ReactPanelControl extends ToolbarControl implements CollapsibleChil
 
 	private void updateMinimizeInContainer() {
 		if (_minimizeInContainer) {
-			_canMinimize = _container != null;
-			putState(SHOW_MINIMIZE, Boolean.valueOf(_canMinimize));
+			_minimizable = _container != null;
+			updateShowMinimize();
 		}
+	}
+
+	/**
+	 * Sets whether this panel is shown alone in its place.
+	 *
+	 * <p>
+	 * Nothing would take the room of the panel there, so it does not offer the minimize button. A
+	 * panel that is {@link ExpansionState#MINIMIZED minimized} opens, since its content could not be
+	 * reached any longer.
+	 * </p>
+	 */
+	@Override
+	public void setShownAlone(boolean shownAlone) {
+		_shownAlone = shownAlone;
+		updateShowMinimize();
+		if (shownAlone && _expansionState == ExpansionState.MINIMIZED) {
+			setExpansionState(ExpansionState.NORMALIZED);
+			if (_container != null) {
+				_container.expanded();
+			}
+		}
+	}
+
+	/**
+	 * Whether the panel offers the minimize button.
+	 */
+	private boolean canMinimize() {
+		return _minimizable && !_shownAlone;
+	}
+
+	private void updateShowMinimize() {
+		putState(SHOW_MINIMIZE, Boolean.valueOf(canMinimize()));
 	}
 
 	/**
@@ -696,7 +734,7 @@ public class ReactPanelControl extends ToolbarControl implements CollapsibleChil
 		boolean wasMinimized = _expansionState == ExpansionState.MINIMIZED;
 		boolean collapsed = !wasMinimized;
 
-		if (collapsed && (!_canMinimize || (_container != null && !_container.canCollapse()))) {
+		if (collapsed && (!canMinimize() || (_container != null && !_container.canCollapse()))) {
 			return;
 		}
 

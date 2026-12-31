@@ -233,17 +233,6 @@ public class TableComponent extends BuilderComponent implements SelectableWithSe
 		@Name(XML_CONF_KEY_COLUMN_BUILDER)
 		String getColumnBuilderClass();
 
-		/**
-		 * Fully qualified name of the class defining the objects on which the security of a column
-		 * is checked.
-		 *
-		 * <p>
-		 * This option is currently not evaluated.
-		 * </p>
-		 */
-		@Name(XML_CONF_KEY_COLUMN_SECURITY_PROVIDER_CLASS)
-		String getColumnSecurityProviderClass();
-
 		/** The configuration of the displayed table. */
 		ComponentTableConfig getTable();
 
@@ -271,19 +260,6 @@ public class TableComponent extends BuilderComponent implements SelectableWithSe
     /** Configuration name for the column builder class. */
     public static final String XML_CONF_KEY_COLUMN_BUILDER = "columnBuilderClass";
 
-	/**
-	 * XML layout definition attribute name with comma separated list of
-	 * property-name:meta-attribute-name pairs.
-	 */
-	public static final String XML_CONF_KEY_PROTECTED   = "protected";
-	
-	/** XML layout definition attribute name with boolean value that denotes if all attributes should be protected
-	 *  If set to true the properties that are not explicitly will be interpreted as meta attribute names and be checked. */
-	public static final String XML_CONF_KEY_PROTECT_ALL = "protectAll";
-	
-    /** Configuration name of {@link Config#getColumnSecurityProviderClass()}. */
-    public static final String XML_CONF_KEY_COLUMN_SECURITY_PROVIDER_CLASS = "columnSecurityProviderClass";
-	
     /** Configuration name for the selectable flag of the table control. */
     public static final String XML_CONF_KEY_SELECTABLE = "selectable";
 

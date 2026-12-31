@@ -9,6 +9,7 @@ package com.top_logic.model.search.expr.compile.eval;
 import com.top_logic.knowledge.search.Expression;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.search.expr.EvalContext;
+import com.top_logic.model.search.expr.IsEqual;
 
 /**
  * {@link CompiledExpression} checking a {@link CompiledValue} for being null.
@@ -28,7 +29,7 @@ public class CompiledIsNull extends CompiledPredicate {
 
 	@Override
 	public Expression buildExpression(EvalContext context) throws CompiledValue.IncompatibleTypes {
-		return _base.buildIsNull(context);
+		return _base.buildEqualsNull(context);
 	}
 
 	@Override
@@ -38,7 +39,7 @@ public class CompiledIsNull extends CompiledPredicate {
 
 	@Override
 	public Object eval(TLObject item, EvalContext context) {
-		return _base.eval(item, context) == null;
+		return IsEqual.equals(_base.eval(item, context), null);
 	}
 
 	@Override
@@ -46,5 +47,9 @@ public class CompiledIsNull extends CompiledPredicate {
 		return _base.needsEvalContext();
 	}
 
-}
+	@Override
+	public boolean isReadable(QueryRights rights, EvalContext context) {
+		return _base.isReadable(rights, context);
+	}
 
+}

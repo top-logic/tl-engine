@@ -36,7 +36,9 @@ import com.top_logic.util.error.TopLogicException;
  * <p>
  * A dialog that edits on top of another edit has {@link #EditLocks(EditLocks) nested} locks. An
  * object locked there is locked by the outer edit until that edit ends, however the dialog is
- * closed: once confirmed, its changes are unsaved changes of the outer edit.
+ * closed: once confirmed, its changes are unsaved changes of the outer edit. The object the dialog
+ * itself edits is locked only as long as the dialog may have changed it: when the dialog is closed
+ * without being {@link #confirm() confirmed}, it is released, see {@link #lockEdited(TLObject)}.
  * </p>
  */
 public final class EditLocks {
@@ -103,6 +105,12 @@ public final class EditLocks {
 
 	/** The holders of nested locks by their object: they never release it. */
 	private final Map<TLObject, Object> _kept = new IdentityHashMap<>();
+
+	/**
+	 * The holders of the objects locked by {@link #lockEdited(TLObject)} in the outermost locks, by
+	 * their object.
+	 */
+	private final Map<TLObject, Object> _edited = new IdentityHashMap<>();
 
 	/** The open dialogs, see {@link #openDialog()}. */
 	private int _dialogs;
@@ -191,6 +199,53 @@ public final class EditLocks {
 			acquire(holder, object);
 			_kept.put(object, holder);
 		}
+	}
+
+	/**
+	 * Locks the object edited in the dialog of these nested locks, until they are
+	 * {@link #releaseAll() all released}, or until the outer edit ends, if the dialog is
+	 * {@link #confirm() confirmed} before.
+	 *
+	 * @param object
+	 *        The stored object.
+	 * @throws TopLogicException
+	 *         If someone else has locked the object. A lock of the outer edit is no conflict.
+	 */
+	void lockEdited(TLObject object) throws TopLogicException {
+		if (_edited.containsKey(object)) {
+			return;
+		}
+		Object holder = new Object();
+		outermost().acquire(holder, object);
+		_edited.put(object, holder);
+	}
+
+	/**
+	 * Hands what is locked by {@link #lockEdited(TLObject)} over to the outer edit, which holds the
+	 * changes of the dialog now.
+	 */
+	void confirm() {
+		if (_edited.isEmpty()) {
+			return;
+		}
+		EditLocks outermost = outermost();
+		_edited.forEach((object, holder) -> {
+			if (_outer == outermost) {
+				outermost.keep(object);
+			} else if (_outer._edited.putIfAbsent(object, holder) == null) {
+				return;
+			}
+			outermost.release(holder);
+		});
+		_edited.clear();
+	}
+
+	private EditLocks outermost() {
+		EditLocks result = this;
+		while (result._outer != null) {
+			result = result._outer;
+		}
+		return result;
 	}
 
 	/** Locks what the given entry needs and no other entry holds. */
@@ -304,6 +359,11 @@ public final class EditLocks {
 		_entries.clear();
 		_kept.clear();
 		entries.forEach(Entry::unlock);
+		if (!_edited.isEmpty()) {
+			EditLocks outermost = outermost();
+			_edited.values().forEach(outermost::release);
+			_edited.clear();
+		}
 	}
 
 	/**

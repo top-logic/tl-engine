@@ -404,9 +404,7 @@
 						size="40"
 						unit="%"
 					>
-						<panel id="rules-panel"
-							fill="true"
-						>
+						<panel id="rules-panel">
 							<title>
 								<en>Rules in effect</en>
 								<de>Geltende Regeln</de>

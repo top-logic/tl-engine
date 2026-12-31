@@ -19,6 +19,7 @@
 	
 	The properties form edits the element selected in the diagram. It lists the attributes of all
 	BPML element types; a field of an attribute the selected element does not have is not displayed.
+	The delay of a timer is an attribute of the definition of the selected event.
 	The form definition of a manual task (formDefinition) is the form of the classic task screen and
 	is not offered here; the React task screen shows the step view.
 	Its save applies a pending change of the diagram first, in the same transaction, so that neither
@@ -456,12 +457,17 @@
 							<field attribute="text"/>
 							<field attribute="actorGroups"/>
 							<field attribute="actorRule"/>
-							<field attribute="delayInMillis"/>
 							<field attribute="rule"/>
 							<field attribute="skipStandardOperation"/>
 							<field attribute="operation"/>
 							<field attribute="formType"/>
-							<field attribute="definition"/>
+							<field
+								attribute="definition"
+								readonly="true"
+							/>
+							<object-fields attribute="definition">
+								<field attribute="delayInMillis"/>
+							</object-fields>
 							<field attribute="cancelActivity"/>
 							<field attribute="requireReview"/>
 							<field attribute="defaultFlow"/>

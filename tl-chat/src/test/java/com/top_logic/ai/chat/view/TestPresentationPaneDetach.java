@@ -67,6 +67,7 @@ public class TestPresentationPaneDetach extends BasicTestCase {
 			assertTrue(pane.isOpen());
 			assertNull("nothing is written before the pane moves", _detached.get());
 
+			pane.moving(true);
 			pane.leave();
 			assertFalse("the pane in the main window shows nothing while it is detached", pane.isOpen());
 			assertEquals(Boolean.TRUE, _detached.get());
@@ -76,6 +77,7 @@ public class TestPresentationPaneDetach extends BasicTestCase {
 			_input.set(second);
 			assertFalse(pane.isOpen());
 
+			pane.moving(false);
 			pane.comeBack();
 			assertTrue("back, the pane shows what stands on the channel", pane.isOpen());
 			assertEquals(Boolean.FALSE, _detached.get());

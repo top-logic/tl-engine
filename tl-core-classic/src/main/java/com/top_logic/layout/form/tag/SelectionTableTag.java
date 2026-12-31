@@ -30,8 +30,6 @@ import com.top_logic.layout.form.decorator.DecorateService;
 import com.top_logic.layout.form.model.SelectField;
 import com.top_logic.layout.form.model.SelectFieldUtils;
 import com.top_logic.layout.form.model.SelectionTableField;
-import com.top_logic.layout.security.SecurityAccessor;
-import com.top_logic.layout.security.SecurityProvider;
 import com.top_logic.layout.table.ITableRenderer;
 import com.top_logic.layout.table.TableData;
 import com.top_logic.layout.table.TableModel;
@@ -45,9 +43,7 @@ import com.top_logic.layout.table.model.TableConfiguration;
 import com.top_logic.layout.table.model.TableConfigurationFactory;
 import com.top_logic.layout.table.model.TableConfigurationProvider;
 import com.top_logic.layout.table.renderer.DefaultTableRenderer;
-import com.top_logic.tool.boundsec.wrap.Group;
 import com.top_logic.util.Resources;
-import com.top_logic.util.TLContext;
 
 /**
  * Displays a {@link SelectionTableField} as a table with the currently selected
@@ -84,8 +80,6 @@ public class SelectionTableTag extends AbstractFormFieldControlTag implements Bo
 	private BodyContent _bodycontent;
 
 	private Accessor _accessor;
-
-	private SecurityProvider _securityProvider;
 
 	private int _initialSortColumn = -1;
 
@@ -127,15 +121,6 @@ public class SelectionTableTag extends AbstractFormFieldControlTag implements Bo
     /** Sets the {@link Accessor} for the column values of the options. */
     public void setAccessor(Accessor accessor) {
 		_accessor = accessor;
-    }
-    
-    /**
-     * Sets the {@link SecurityProvider} of the table.
-     *
-     * @param    aSecurityProvider    The security provider to set.
-     */
-    public void setSecurityProvider(SecurityProvider aSecurityProvider) {
-		_securityProvider = aSecurityProvider;
     }
 
     /**
@@ -317,10 +302,6 @@ public class SelectionTableTag extends AbstractFormFieldControlTag implements Bo
 		if (columnAccessor == null) {
 			columnAccessor = _accessor;
 		}
-		if (_securityProvider != null) {
-			Group currentGroup = TLContext.getContext().getCurrentPersonWrapper().getRepresentativeGroup();
-			columnAccessor = new SecurityAccessor(currentGroup, _securityProvider, columnAccessor);
-		}
 		column.setAccessor(columnAccessor);
 	}
     
@@ -362,7 +343,6 @@ public class SelectionTableTag extends AbstractFormFieldControlTag implements Bo
 		_rowMove = null;
 		_initialSortColumn = -1;
 		_ascending = true;
-		_securityProvider = null;
 	}
 
 }

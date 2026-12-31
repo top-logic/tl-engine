@@ -27,6 +27,7 @@ import com.top_logic.layout.form.values.edit.AllInAppImplementations;
 import com.top_logic.layout.form.values.edit.annotation.Options;
 import com.top_logic.util.Resources;
 import com.top_logic.util.sched.Scheduler;
+import com.top_logic.util.sched.task.DataDrivenTask;
 import com.top_logic.util.sched.task.Task;
 import com.top_logic.util.sched.task.composite.CompositeTaskImpl.Config;
 import com.top_logic.util.sched.task.impl.StateHandlingTask;
@@ -164,12 +165,15 @@ public class CompositeTaskImpl<C extends Config<?>> extends StateHandlingTask<C>
 	protected final void runHook() {
 		try {
 			ResultType resultType = runChildren();
-			if (getShouldStop()) {
+			if (getShouldStop() && !isFailure(resultType)) {
 				getLog().taskEnded(ResultType.CANCELED, TaskResult.ResultType.CANCELED.getCombinedMessageI18N());
 				return;
 			}
 			getLog().taskEnded(resultType, resultType.getCombinedMessageI18N());
 		} catch (ChildTaskException exception) {
+			if (endIfStopped(exception)) {
+				return;
+			}
 			ResultType resultType = calcParentResultType(exception.getResult().getResultType());
 			getLog().taskEnded(resultType, I18NConstants.CHILD_TASK_DIED, exception);
 		}
@@ -199,9 +203,12 @@ public class CompositeTaskImpl<C extends Config<?>> extends StateHandlingTask<C>
 			if (getShouldStop()) {
 				return combinedResultType;
 			}
-			if (!Scheduler.getSchedulerInstance().isActive(child)) {
+			if (!scheduler().isActive(child)) {
 				Logger.info("Skipping execution of subtask '" + child.getName() + "' as it is inactive.",
 					CompositeTaskImpl.class);
+				if (child instanceof DataDrivenTask) {
+					((DataDrivenTask) child).skipInactive();
+				}
 				continue;
 			}
 			Maybe<ResultType> childResultType = runChild(child);
@@ -218,7 +225,7 @@ public class CompositeTaskImpl<C extends Config<?>> extends StateHandlingTask<C>
 				break;
 			}
 			if ((child == lastMaintenanceChild) && getConfig().getLeaveMaintenanceModeEarly()) {
-				Scheduler.getSchedulerInstance().waiveMaintenanceMode(this);
+				scheduler().waiveMaintenanceMode(this);
 			}
 		}
 		return combinedResultType;
@@ -259,8 +266,12 @@ public class CompositeTaskImpl<C extends Config<?>> extends StateHandlingTask<C>
 		return ResultType.SUCCESS;
 	}
 
-	private boolean isStoppingParent(ResultType resultType) {
-		return resultType == ResultType.ERROR || resultType == ResultType.FAILURE || resultType == ResultType.UNKNOWN;
+	private static boolean isStoppingParent(ResultType resultType) {
+		return isFailure(resultType) || resultType == ResultType.UNKNOWN;
+	}
+
+	private static boolean isFailure(ResultType resultType) {
+		return resultType == ResultType.ERROR || resultType == ResultType.FAILURE;
 	}
 
 	/**
@@ -272,10 +283,16 @@ public class CompositeTaskImpl<C extends Config<?>> extends StateHandlingTask<C>
 			if (getShouldStop()) {
 				return Maybe.none();
 			}
+			setOuterRun(child, this);
 			synchronized (this) {
 				_activeChild = child;
 			}
 			child.started(System.currentTimeMillis());
+			if (getShouldStop()) {
+				// The request may have reached the child before it got the scope of this run. A later
+				// one cancels that scope.
+				return Maybe.none();
+			}
 			try (ThreadLocalBinding<CancelScope>.Handle binding = CancelScope.bind(childScope(child))) {
 				child.run();
 			}
@@ -287,6 +304,7 @@ public class CompositeTaskImpl<C extends Config<?>> extends StateHandlingTask<C>
 			throw new ChildTaskException(child.getLog().getCurrentResult(), exception);
 		} finally {
 			_activeChild = null;
+			setOuterRun(child, null);
 		}
 	}
 
@@ -390,11 +408,16 @@ public class CompositeTaskImpl<C extends Config<?>> extends StateHandlingTask<C>
 	}
 
 	@Override
-	protected synchronized boolean getShouldStop() {
+	protected boolean getShouldStop() {
 		if (!getConfig().isStoppable()) {
 			return false;
 		}
 		return super.getShouldStop();
+	}
+
+	/** The {@link Scheduler} running this task. */
+	private Scheduler scheduler() {
+		return getScheduler().getElse(Scheduler.getSchedulerInstance());
 	}
 
 }

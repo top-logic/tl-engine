@@ -11,6 +11,7 @@ import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import com.top_logic.ai.core.agent.RunCancellationBinding;
 import com.top_logic.ai.core.message.AssistantMessage;
 import com.top_logic.ai.core.message.ContentPart;
 import com.top_logic.ai.core.message.Message;
@@ -63,6 +64,11 @@ public class ScriptedModel implements LLMProvider {
 
 		/**
 		 * The answer to one request.
+		 *
+		 * <p>
+		 * The {@link StreamHandler#cancellation() cancellation} of the request is the
+		 * {@link RunCancellationBinding#getToken() token} of the thread while the script runs.
+		 * </p>
 		 *
 		 * @param request
 		 *        What the caller is about to send; {@link ProviderRequest#messages()} holds the
@@ -244,7 +250,11 @@ public class ScriptedModel implements LLMProvider {
 	public void stream(ProviderRequest request, StreamHandler handler) throws ProviderException {
 		_requests.add(request);
 		int turn = assistantTurns(request);
-		Reply reply = _script.reply(request, turn);
+		Reply reply;
+		// A script that waits is ended by what ends the request of a real provider.
+		try (RunCancellationBinding.Binding cancellation = RunCancellationBinding.bind(handler.cancellation())) {
+			reply = _script.reply(request, turn);
+		}
 		List<ContentPart> content = reply.content();
 		handler.onEvent(new StreamEvent.StreamStart());
 		for (int i = 0; i < content.size(); i++) {

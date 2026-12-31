@@ -55,17 +55,6 @@
 			/>
 		</config>
 	
-		<config service-class="com.top_logic.knowledge.journal.JournalManager">
-			<instance class="com.top_logic.knowledge.journal.JournalManager" 
-				connection-pool="default"
-			>
-				<journaled-knowledge-objects>
-					<journaled-knowledge-object value="Ticket" />
-					<journaled-knowledge-object value="WorkflowInstance" />
-				</journaled-knowledge-objects>
-			</instance>
-		</config>
-	
 		<config service-class="com.top_logic.base.services.CurrencySystem">
 			<instance class="com.top_logic.base.services.CurrencySystem"
 				system-currency="EUR"
@@ -296,7 +285,6 @@
 					<declarations>
 						<declaration resource="webinf://kbase/KBTestMeta.xml"/>
 						<declaration resource="webinf://kbase/TestTaskMeta.xml"/>
-						<declaration resource="webinf://kbase/TestJournalMeta.xml"/>
 					</declarations>
 					<data config:override="true">
 						<definition resource="webinf://kbase/KBDataUnit.xml"/>

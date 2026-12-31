@@ -30,6 +30,7 @@ import com.top_logic.layout.admin.component.ServiceEditModel;
 import com.top_logic.layout.form.component.EditComponent;
 import com.top_logic.layout.form.model.FormContext;
 import com.top_logic.layout.form.values.edit.EditorFactory;
+import com.top_logic.layout.servlet.EventStreamWriter;
 import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.model.search.expr.config.ExprFormat;
 import com.top_logic.service.openapi.common.OpenAPIConstants;
@@ -85,6 +86,7 @@ import com.top_logic.service.openapi.server.parameter.QueryParameter;
 import com.top_logic.service.openapi.server.parameter.ReferencedParameter;
 import com.top_logic.service.openapi.server.parameter.RequestBodyParameter;
 import com.top_logic.service.openapi.server.parameter.RequestParameter;
+import com.top_logic.service.openapi.server.stream.EventStreamDescription;
 
 /**
  * {@link ImportOpenAPIConfiguration} that creates an <i>OpenAPI</i> server from an imported
@@ -315,7 +317,21 @@ public class ImportOpenAPIServer extends ImportOpenAPIConfiguration {
 		} else if (!globalSecurity.isEmpty()) {
 			newOperation.setAuthentication(globalSecurity);
 		}
-		OpenAPIConfigs.transferIfNotEmpty(operation::getDescription, newOperation::setDescription);
+		PolymorphicConfiguration<? extends ServiceMethodBuilder> implementation;
+		try {
+			implementation = getImplementation(operation);
+		} catch (ConfigurationException ex) {
+			warnings.add(I18NConstants.INVALID_IMPLEMENTATION_FOR_OPERATION___PATH__METHOD__MSG.fill(origPath,
+				method.name(), ex.getErrorKey()));
+			implementation = null;
+		}
+		EventStreamDescription stream = EventStreamDescription.of(implementation);
+		if (stream != null) {
+			OpenAPIConfigs.transferIfNotEmpty(() -> stream.removeFrom(operation.getDescription()),
+				newOperation::setDescription);
+		} else {
+			OpenAPIConfigs.transferIfNotEmpty(operation::getDescription, newOperation::setDescription);
+		}
 		OpenAPIConfigs.transferIfNotEmpty(operation::getSummary, newOperation::setSummary);
 		String[] tags = operation.getTags();
 		if (tags.length > 0) {
@@ -329,6 +345,11 @@ public class ImportOpenAPIServer extends ImportOpenAPIConfiguration {
 		createParameters(operation.getParameters(), newOperation.getParameters(), pathParameters, warnings, completeAPI);
 		
 		for (ResponsesObject response : operation.getResponses().values()) {
+			if (stream != null && response.getContent().containsKey(EventStreamWriter.CONTENT_TYPE)
+				&& OpenAPIExporter.DEFAULT_OK_DESCRIPTION.equals(response.getDescription())) {
+				// Results from the implementation.
+				continue;
+			}
 			OperationResponse opResp = TypedConfiguration.newConfigItem(OperationResponse.class);
 			opResp.setResponseCode(response.getStatusCode());
 			OpenAPIConfigs.transferIfNotEmpty(response::getDescription, opResp::setDescription);
@@ -339,14 +360,6 @@ public class ImportOpenAPIServer extends ImportOpenAPIConfiguration {
 				opResp.setExample(jsonResponse.getExample());
 			}
 			newOperation.getResponses().put(opResp.getResponseCode(), opResp);
-		}
-		PolymorphicConfiguration<? extends ServiceMethodBuilder> implementation;
-		try {
-			implementation = getImplementation(operation);
-		} catch (ConfigurationException ex) {
-			warnings.add(I18NConstants.INVALID_IMPLEMENTATION_FOR_OPERATION___PATH__METHOD__MSG.fill(origPath,
-				method.name(), ex.getErrorKey()));
-			implementation = null;
 		}
 		if (implementation == null) {
 			ServiceMethodBuilderByExpression.Config dummyImpl =

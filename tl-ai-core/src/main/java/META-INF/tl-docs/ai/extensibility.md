@@ -1,5 +1,5 @@
 ---
-description: Read before giving agents a new capability - a Java tool (@ToolMethod with mode and group, registered as a factory of ToolRegistryService), a TL-Script tool (createScriptTool, classified in <tool-groups>), an external MCP server or A2A agent, a skill, prompt contributors and agent definitions.
+description: Read before giving agents a new capability - a Java tool (@ToolMethod with mode and group, registered as a factory of ToolRegistryService), a TL-Script tool (createScriptTool, classified in <tool-groups>, a limit from the subject of the run with aiRunSubject()), an external MCP server or A2A agent, a skill, prompt contributors and agent definitions.
 order: 50
 ---
 
@@ -104,6 +104,23 @@ A TL-Script tool declares its parameters as an agent command does, see [paramete
     <implementation>new(`my.module:Ticket`)..set(`my.module:Ticket#project`, $project)..set(`my.module:Ticket#title`, $title)</implementation>
 </tool>
 ```
+
+### A limit from the subject of the run
+
+The arguments of a call come from the model. A model can send a wrong argument, and a text it reads, for example the content of a ticket, can make it do so. The rights of the account do not help where the account may read both the right and the wrong object. So a limit that the application sets does not belong into a parameter: the script derives it from the subject of the run, which the caller of the run names and the model cannot change. `aiRunSubject()` answers it:
+
+```xml
+<tool name="listCategories" mode="READ">
+    <description><en>Lists the categories that the ticket can have.</en></description>
+    <implementation>aiRunSubject().get(`my.module:Ticket#project`).get(`my.module:Project#categories`)</implementation>
+</tool>
+```
+
+```
+aiChat(["Choose a category for this ticket.", $text], tools: ["my-tools.listCategories"], subject: $ticket)
+```
+
+`aiRunSubject()` answers `null` when the run has no subject, may not read it, or when it was deleted. The script above then lists nothing. A script that filters must handle this case itself, so that "no subject" does not mean "no limit". To try such a tool without a model, name the object in the call: `aiCallTool("my-tools.listCategories", null, subject: $ticket)`. See [the subject in a script](doc:ai/environment#the-subject-in-a-script).
 
 For the MCP endpoint, `<dynamic-resources>` on `MCPServerService` define resources by TL-Script in the same way.
 

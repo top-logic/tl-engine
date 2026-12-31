@@ -9,6 +9,7 @@ import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.ResKey1;
 import com.top_logic.basic.util.ResKey2;
 import com.top_logic.basic.util.ResKey3;
+import com.top_logic.basic.util.ResKey5;
 import com.top_logic.layout.I18NConstantsBase;
 
 /**
@@ -236,6 +237,29 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey1 ERROR_WRITE_RESOURCE_FAILED__PATH;
 
 	/**
+	 * @en The arguments for "{0}" must be a map from the names of parameters to values, but are: {1}
+	 *
+	 * @see ElementArguments
+	 */
+	public static ResKey2 ERROR_ARGUMENTS_NOT_A_MAP__HANDLERS_VALUE;
+
+	/**
+	 * @en The argument "{0}" is no parameter of "{1}". Declared parameters: {2}. Declare the missing
+	 *     name with the attribute "parameters".
+	 *
+	 * @see ElementArguments
+	 */
+	public static ResKey3 ERROR_UNKNOWN_ARGUMENT__NAME_HANDLERS_PARAMETERS;
+
+	/**
+	 * @en The click handler "{0}" at {3} declares the parameter "{1}", but the command "{2}" it runs has
+	 *     neither an input nor a parameter of that name. The command has: {4}
+	 *
+	 * @see DeclaredClickHandler#createModel(com.top_logic.layout.view.ViewContext)
+	 */
+	public static ResKey5 ERROR_PARAMETER_UNKNOWN_TO_COMMAND__HANDLER_PARAMETER_COMMAND_LOCATION_ACCEPTED;
+
+	/**
 	 * @en Conflicting changes
 	 */
 	public static ResKey REVERT_CONFLICTS_TITLE;
@@ -251,13 +275,6 @@ public class I18NConstants extends I18NConstantsBase {
 	 * @see ViewUploadCommandModel
 	 */
 	public static ResKey ERROR_UPLOAD_NOT_DISPLAYED;
-
-	/**
-	 * @en The object has been deleted in the meantime.
-	 *
-	 * @see ActionArguments#executability()
-	 */
-	public static ResKey ERROR_OBJECT_DELETED_MEANWHILE;
 
 	/**
 	 * @en This window takes the new settings once the running operation has ended and its message is closed.

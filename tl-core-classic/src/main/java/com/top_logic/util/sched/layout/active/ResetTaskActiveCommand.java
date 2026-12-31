@@ -54,8 +54,10 @@ public class ResetTaskActiveCommand extends TaskActiveCommand {
 		return new Success() {
 			@Override
 			protected void doExecute(DisplayContext context) {
+				boolean activeBefore = scheduler.isActive(task);
 				scheduler.resetActive(task);
 				notifyChanged(component, task);
+				showActivationMessage(context, task, activeBefore);
 			}
 		};
 	}

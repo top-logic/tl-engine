@@ -16,6 +16,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
+import java.util.Set;
 
 import javax.sql.DataSource;
 
@@ -29,6 +30,7 @@ import test.com.top_logic.basic.credential.SecretAssertions;
 
 import com.top_logic.basic.AliasManager;
 import com.top_logic.basic.ConfigurationEncryption;
+import com.top_logic.basic.Logger.LogEntry;
 import com.top_logic.basic.config.ConfigurationDescriptor;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.ConfigurationItem;
@@ -42,17 +44,20 @@ import com.top_logic.basic.config.annotation.defaults.ImplementationClassDefault
 import com.top_logic.basic.config.annotation.defaults.ItemDefault;
 import com.top_logic.basic.credential.FileSecretSource;
 import com.top_logic.basic.credential.NamedSecretSource;
+import com.top_logic.basic.credential.OptionalSecretConfig;
 import com.top_logic.basic.credential.SecretPhase;
 import com.top_logic.basic.credential.SecretSource;
 import com.top_logic.basic.credential.SecretStoreService;
 import com.top_logic.basic.exception.I18NRuntimeException;
 import com.top_logic.basic.io.character.CharacterContents;
+import com.top_logic.basic.logging.Level;
 import com.top_logic.basic.sql.AbstractConfiguredConnectionPoolBase.DataSourceConfig;
 import com.top_logic.basic.sql.AbstractConfiguredConnectionPoolBase.DataSourceConfig.EncryptedDriverOption;
 import com.top_logic.basic.sql.DefaultDataSourceFactory;
 import com.top_logic.basic.sql.LoggingDataSourceFactory;
 import com.top_logic.basic.sql.LoggingDataSourceProxy;
 import com.top_logic.basic.sql.SecretOptionsDataSource;
+import com.top_logic.basic.tools.CollectingLogListener;
 import com.top_logic.basic.vars.VariableExpander;
 
 /**
@@ -185,6 +190,45 @@ public class TestSecretDriverOptions extends AbstractTypedConfigurationTestCase 
 		assertFalse("Absent secret passed: " + options, options.containsKey(UNDEFINED_OPTION));
 	}
 
+	/** The absence of a secret that is not marked as optional is a warning. */
+	public void testAbsentOptionWarns() throws Exception {
+		assertAbsenceLogged(Level.WARN, namedOption(UNDEFINED_OPTION, UNDEFINED));
+	}
+
+	/** The absence of an optional secret leaves its option out without a warning. */
+	public void testAbsentOptionalOptionLeftOutWithoutWarning() throws Exception {
+		assertAbsenceLogged(Level.INFO, optional(namedOption(UNDEFINED_OPTION, UNDEFINED)));
+	}
+
+	/**
+	 * Checks that the given option holding the secret {@link #UNDEFINED} is left out, and that this
+	 * is logged exactly once, with the given level.
+	 */
+	private void assertAbsenceLogged(Level expected, String option) throws Exception {
+		CollectingLogListener log =
+			new CollectingLogListener(Set.of(Level.INFO, Level.WARN, Level.ERROR, Level.FATAL), true);
+		Properties options;
+		try {
+			options = driverOptions(config("", option));
+		} finally {
+			log.deactivate();
+		}
+		assertFalse("Absent secret passed: " + options, options.containsKey(UNDEFINED_OPTION));
+
+		List<LogEntry> entries = log.getLogEntries().stream()
+			.filter(entry -> entry.getMessage().contains(UNDEFINED)).toList();
+		assertEquals(entries.toString(), 1, entries.size());
+		assertEquals(expected, entries.get(0).getPriority());
+		assertTrue(entries.get(0).getMessage(), entries.get(0).getMessage().contains(UNDEFINED_OPTION));
+	}
+
+	/** The secret of an optional option is passed, if it is set. */
+	public void testPresentOptionalOptionPassed() throws Exception {
+		System.setProperty(VARIABLE, PASSWORD);
+		Properties options = driverOptions(config("", optional(environmentPassword())));
+		assertEquals(PASSWORD, options.getProperty(PASSWORD_OPTION));
+	}
+
 	/** The data source asks for its secrets as needed for {@link SecretPhase#STARTUP}. */
 	public void testSecretRequestedForStartup() throws Exception {
 		List<SecretPhase> phases = new ArrayList<>();
@@ -218,13 +262,22 @@ public class TestSecretDriverOptions extends AbstractTypedConfigurationTestCase 
 
 	/** A secret that is present but cannot be read, e.g. an empty file, is an error. */
 	public void testBrokenOptionFails() throws Exception {
+		assertBrokenOptionFails(false);
+	}
+
+	/** An optional secret that is present but cannot be read is an error as well. */
+	public void testBrokenOptionalOptionFails() throws Exception {
+		assertBrokenOptionFails(true);
+	}
+
+	private void assertBrokenOptionFails(boolean optional) throws Exception {
 		Path file = Files.createTempFile("TestSecretDriverOptions", ".secret");
 		try {
 			Files.write(file, " \n".getBytes(StandardCharsets.UTF_8));
 			String option = "<encrypted-option name='" + PASSWORD_OPTION + "'><value class='"
 				+ FileSecretSource.class.getName() + "' path='" + file + "'/></encrypted-option>";
 			try {
-				driverOptions(config("", option));
+				driverOptions(config("", optional ? optional(option) : option));
 				fail("Unreadable secret accepted.");
 			} catch (I18NRuntimeException ex) {
 				// Expected.
@@ -374,6 +427,13 @@ public class TestSecretDriverOptions extends AbstractTypedConfigurationTestCase 
 
 	private static String namedOption(String option, String secret) {
 		return "<encrypted-option name='" + option + "'><value name='" + secret + "'/></encrypted-option>";
+	}
+
+	/** Marks the given <code>encrypted-option</code> as {@link OptionalSecretConfig#isOptional() optional}. */
+	private static String optional(String option) {
+		String tag = "<encrypted-option ";
+		assertTrue(option, option.startsWith(tag));
+		return tag + OptionalSecretConfig.OPTIONAL + "='true' " + option.substring(tag.length());
 	}
 
 	/**

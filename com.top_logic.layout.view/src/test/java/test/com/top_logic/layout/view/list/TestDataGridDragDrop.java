@@ -370,6 +370,59 @@ public class TestDataGridDragDrop extends TestCase {
 		assertEquals("A drop that keeps the order changes nothing.", List.of(), reorders);
 	}
 
+	/** Of equal objects, the card dragged moves, and it is inserted at the card dropped onto. */
+	public void testReorderEqualObjects() {
+		_grid.setColumns(List.of(new Column(OPEN, OPEN, List.of(card(A1), card(A2), card(A1), card(B1)))));
+		List<Object> reorders = new ArrayList<>();
+		_grid.setReorder((column, row, objects) -> reorders.add(objects));
+		List<String> keys = cardKeys(0);
+
+		assertNull(dropCards(List.of(keys.get(2)), false, keys.get(1), DropZone.UPPER));
+		assertNull(dropCards(List.of(keys.get(3)), false, keys.get(2), DropZone.UPPER));
+		assertNull(dropCards(List.of(keys.get(1)), false, keys.get(2), DropZone.LOWER));
+		assertEquals(List.of(List.of(A1, A1, A2, B1), List.of(A1, A2, B1, A1), List.of(A1, A1, A2, B1)), reorders);
+
+		reorders.clear();
+		_grid.setSelection(List.of(A1));
+		assertNull(dropCards(List.of(keys.get(0), keys.get(2)), true, keys.get(3), DropZone.LOWER));
+		assertEquals("The equal objects are selected and moved together.",
+			List.of(List.of(A2, B1, A1, A1)), reorders);
+	}
+
+	/** An object dropped into a cell showing an equal one is added to it. */
+	public void testDropBesideEqualObject() {
+		_grid.setColumns(List.of(
+			new Column(OPEN, OPEN, List.of(card(A1), card(A2))),
+			new Column(DONE, DONE, List.of(card(B1), card(A1)))));
+		_grid.setDropTarget(new DropBinding(_context, List.of(columnDrop(CARD_KIND))));
+		List<Object> reorders = new ArrayList<>();
+		_grid.setReorder((column, row, objects) -> reorders.add(objects));
+
+		assertNull(dropCards(List.of(cardKeys(0).get(0)), false, cardKeys(1).get(0), DropZone.UPPER));
+		assertTrue(_onColumn._executed);
+		assertEquals(List.of(List.of(A1, B1, A1)), reorders);
+	}
+
+	/**
+	 * An object dragged from elsewhere is moved within the cell where the grid displays it, equal
+	 * objects as many cards as are dragged.
+	 */
+	public void testReorderByEqualObjectsFromElsewhere() {
+		_grid.setColumns(List.of(new Column(OPEN, OPEN, List.of(card(A1), card(A2), card(A1), card(A1)))));
+		List<Object> reorders = new ArrayList<>();
+		_grid.setReorder((column, row, objects) -> reorders.add(objects));
+		ReactDataGridControl other = new ReactDataGridControl(_context);
+		other.setColumns(List.of(new Column(OPEN, OPEN, List.of(card(A1), card(A1)))));
+		other.setDragSource(CARD_KIND, null);
+		other.attach();
+
+		Map<String, Object> arguments = dropArguments(A1, columnKey(0), DropZone.NONE);
+		arguments.put(DropArguments.SOURCE, other.getID());
+		arguments.put(DropArguments.KEYS, cardKeys(other, 0));
+		assertNull(CommandFailures.outcome(() -> _grid.executeClientCommand(ReactDataGridControl.CMD_DROP, arguments)));
+		assertEquals(List.of(List.of(A2, A1, A1, A1)), reorders);
+	}
+
 	/**
 	 * The grid announces its own kind as accepted while it reorders, so a drop within a column is
 	 * offered, and the kinds of its drop target in any case.
@@ -407,6 +460,25 @@ public class TestDataGridDragDrop extends TestCase {
 
 	private TopLogicException drop(String item, String targetKey, DropZone zone) {
 		return CommandFailures.outcome(() -> _grid.executeClientCommand(ReactDataGridControl.CMD_DROP, dropArguments(item, targetKey, zone)));
+	}
+
+	/** Drops the cards of the given client keys. */
+	private TopLogicException dropCards(List<String> cards, boolean selection, String targetKey, DropZone zone) {
+		Map<String, Object> arguments = dropArguments(A1, targetKey, zone);
+		arguments.put(DropArguments.KEYS, cards);
+		arguments.put(DropArguments.SELECTION, Boolean.valueOf(selection));
+		return CommandFailures.outcome(() -> _grid.executeClientCommand(ReactDataGridControl.CMD_DROP, arguments));
+	}
+
+	/** The client keys of the cards of the column at the given index of a grid without rows. */
+	private List<String> cardKeys(int column) {
+		return cardKeys(_grid, column);
+	}
+
+	private static List<String> cardKeys(ReactDataGridControl grid, int column) {
+		List<?> cards = (List<?>) ((Map<?, ?>) ((List<?>) state(grid).get(ReactDataGridControl.COLUMNS)).get(column))
+			.get(ReactDataGridControl.COLUMN_CARDS);
+		return cards.stream().map(card -> (String) ((Map<?, ?>) card).get(ReactDataGridControl.CARD_KEY)).toList();
 	}
 
 	private Map<?, ?> probe(String item, String targetKey, DropZone zone) {
@@ -474,8 +546,12 @@ public class TestDataGridDragDrop extends TestCase {
 	}
 
 	private Map<?, ?> state() {
+		return state(_grid);
+	}
+
+	private static Map<?, ?> state(ReactDataGridControl grid) {
 		try {
-			return (Map<?, ?>) JSON.fromString(_grid.stateAsJSON());
+			return (Map<?, ?>) JSON.fromString(grid.stateAsJSON());
 		} catch (JSON.ParseException ex) {
 			throw new AssertionError(ex);
 		}

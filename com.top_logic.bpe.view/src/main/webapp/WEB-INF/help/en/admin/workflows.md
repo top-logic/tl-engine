@@ -32,7 +32,8 @@ The toolbar of the list offers:
 - *New* - opens the dialog *New workflow*: enter a *Name* and press *Create*. The workflow starts
   from a default diagram.
 - *Upload BPML file* - imports a `.bpmn`, `.bpml` or `.xml` file as a new workflow. A workflow
-  without a name in the file is named after the file.
+  without a name in the file is named after the file. A timer in the file must have a fixed duration,
+  a timer with a date or a repetition is refused.
 - *Copy* - opens the dialog *Copy workflow*. The *Name of the copy* is prefilled with the name of
   the original plus "(copy)"; the copy is independent of the original and in development.
 - *Release* and *Revoke* - see above.
@@ -58,7 +59,8 @@ what to do with the changes. The editor is patient, but it will not let you wand
 ## The properties
 
 The *Properties* form edits the element selected in the diagram and shows only the fields that
-kind of element has: name, actors, rules, forms, texts and so on. Use *Edit* and *Save* as in any
+kind of element has: name, actors, rules, forms, texts and so on. For a timer event, *Delay* is the
+time the process waits there, e.g. `2h 30min`. Use *Edit* and *Save* as in any
 form; saving also stores a pending change of the diagram, so neither is lost.
 
 For a manual task, *Design step view* opens the View Designer on the view the user working on this

@@ -41,6 +41,7 @@ import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
+import com.top_logic.ai.core.agent.RunSecurityBinding;
 import com.top_logic.ai.core.agent.ToolContext;
 import com.top_logic.ai.core.security.ModelSecurity;
 import com.top_logic.ai.core.security.ReadFilter;
@@ -337,8 +338,12 @@ public class ChangeDataTool implements AutoCloseable {
 		ModelSecurity security = context.modelSecurity();
 		Future<String> future;
 		try {
-			future = _dryRuns
-				.submit(() -> ThreadContextManager.inDerivedContext(session, () -> sandbox(change, security)));
+			future = _dryRuns.submit(() -> ThreadContextManager.inDerivedContext(session, () -> {
+				// The script is one of the run here, too: it asks for its subject and has its limits.
+				try (RunSecurityBinding.Binding run = RunSecurityBinding.bind(context.security())) {
+					return sandbox(change, security);
+				}
+			}));
 		} catch (RejectedExecutionException ex) {
 			// The tool was closed while the call was on its way.
 			return ToolResult.failure(STOPPING);

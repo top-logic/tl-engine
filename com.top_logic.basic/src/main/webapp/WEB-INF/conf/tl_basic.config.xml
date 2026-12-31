@@ -7,16 +7,13 @@
 		<config service-class="com.top_logic.basic.module.ModuleSystem">
 			<instance class="com.top_logic.basic.module.ModuleSystem">
 				<modules>
-					<module key="com.top_logic.basic.util.AllocationService$Module" value="true"/>
 					<module key="com.top_logic.basic.util.ResourceCleaner$Module" value="true"/>
 					<module key="com.top_logic.basic.credential.SecretStoreService$Module" value="true"/>
 					<module key="com.top_logic.basic.sql.ConnectionPoolRegistry$Module" value="true"/>
 					<module key="com.top_logic.basic.sched.SchedulerService$Module" value="true"/>
 					<module key="com.top_logic.basic.Settings$Module" value="true" />
-					<module key="com.top_logic.basic.TypeKeyRegistry$Module" value="true" />
 					<module key="com.top_logic.basic.reflect.TypeIndex$Module" value="true" />
 					<module key="com.top_logic.basic.i18n.I18NCheck$Module" value="true" />
-					<module key="com.top_logic.basic.SystemProperties$Module" value="true"/>
 					<module key="com.top_logic.basic.format.configured.FormatterService$Module" value="true"/>
 					<module key="com.top_logic.basic.time.TimeZones$Module" value="true" />
 					<module key="com.top_logic.basic.html.SafeHTML$Module" value="true" />
@@ -185,10 +182,6 @@
 			<instance class="com.top_logic.basic.encryption.EncryptionService"
 				signature-digest-algorithm="SHA1"
 			/>
-		</config>
-	
-		<config service-class="com.top_logic.basic.SystemProperties">
-			<instance class="com.top_logic.basic.SystemProperties" />
 		</config>
 	
         <config service-class="com.top_logic.basic.util.ResourcesModule">
@@ -503,14 +496,6 @@
 			</instance>
 		</config>
 
-		<config service-class="com.top_logic.basic.util.AllocationService">
-			<instance class="com.top_logic.basic.util.AllocationService">
-				<max-request-size>100m</max-request-size>
-				<reserved-space-absolute>10m</reserved-space-absolute>
-				<reserved-space-percent>10</reserved-space-percent>
-			</instance>
-		</config>
-		
 		<config service-class="com.top_logic.basic.io.binary.scan.UploadSecurityService">
 			<instance class="com.top_logic.basic.io.binary.scan.UploadSecurityService">
 				<checkers>
@@ -529,23 +514,6 @@
 			</instance>
 		</config>
 
-		<config service-class="com.top_logic.basic.keystorages.KeyStorageCheckerRegistry">
-			<instance class="com.top_logic.basic.keystorages.KeyStorageCheckerRegistry">
-				<checkers>
-					<checker class="com.top_logic.basic.keystorages.ClassKeyResolvabilityChecker" />
-					<checker class="com.top_logic.basic.keystorages.KeyStorageRegexChecker"
-						regex="^com\.top_logic\..*"
-						check-key="true"
-						explanation="Classes need to be prefixed with 'class:'. See: com.top_logic.basic.DefaultTypeKeyProvider"
-					/>
-				</checkers>
-			</instance>
-		</config>
-		
-		<config service-class="com.top_logic.basic.TypeKeyRegistry">
-			<instance class="com.top_logic.basic.TypeKeyRegistry" 
-				provider="com.top_logic.basic.DefaultTypeKeyProvider" />
-		</config>
 		<config service-class="com.top_logic.basic.Settings">
 			<instance class="com.top_logic.basic.Settings"/>
 		</config>

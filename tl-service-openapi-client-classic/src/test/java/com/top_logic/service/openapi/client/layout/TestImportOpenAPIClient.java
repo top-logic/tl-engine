@@ -131,6 +131,26 @@ public class TestImportOpenAPIClient extends AbstractClientFunctionTest {
 	}
 
 	/**
+	 * An operation with an event stream is skipped with a warning, all others are imported.
+	 */
+	public void testEventStream() throws Exception {
+		String stream = "\"/events\": {\"get\": {"
+			+ "  \"operationId\": \"events\","
+			+ "  \"responses\": {\"200\": {\"description\": \"OK\","
+			+ "    \"content\": {\"text/event-stream; charset=utf-8\": {\"itemSchema\": {\"type\": \"object\"}}}}}"
+			+ "}},";
+		String paths = "\"paths\": {";
+		ImportOpenAPIClient importer = new ImportOpenAPIClient(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY,
+			TypedConfiguration.newConfigItem(ImportOpenAPIClient.Config.class));
+		ServiceMethodRegistry.Config<?> imported = TypedConfiguration.newConfigItem(ServiceMethodRegistry.Config.class);
+		List<ResKey> warnings = new ArrayList<>();
+		importer.importDocument(parse(DOCUMENT.replace(paths, paths + stream)), imported, warnings);
+
+		assertEquals(List.of(I18NConstants.EVENT_STREAM_NOT_IMPORTED__METHOD_PATH.fill("GET", "/events")), warnings);
+		assertEquals(Set.of(UPLOAD, SEND, SEND_BYTES, FIND), imported.getMethodDefinitions().keySet());
+	}
+
+	/**
 	 * The parameters created for the properties of a multi-part body have valid, unique names.
 	 */
 	public void testMultiPartParameterNames() {

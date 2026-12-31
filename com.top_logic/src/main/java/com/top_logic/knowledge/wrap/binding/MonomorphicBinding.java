@@ -13,6 +13,7 @@ import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.knowledge.wrap.Wrapper;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.TLType;
 
 /**
  * {@link ImplementationBinding} that uses a single type for all objects in the same table.
@@ -73,6 +74,11 @@ public class MonomorphicBinding extends AbstractImplementationBinding
 
 	@Override
 	public Class<? extends TLObject> getDefaultImplementationClassForTable() {
+		return _wrapperClass;
+	}
+
+	@Override
+	public Class<? extends TLObject> getImplementationClass(TLType type) {
 		return _wrapperClass;
 	}
 

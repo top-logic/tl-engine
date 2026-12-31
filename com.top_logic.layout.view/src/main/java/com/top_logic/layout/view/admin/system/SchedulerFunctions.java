@@ -24,11 +24,13 @@ import com.top_logic.model.search.expr.config.operations.ScriptPrefix;
 import com.top_logic.model.search.expr.config.operations.SideEffectFree;
 import com.top_logic.model.search.expr.config.operations.TLScriptFunctions;
 import com.top_logic.util.Resources;
+import com.top_logic.util.error.TopLogicException;
 import com.top_logic.util.sched.ActiveState;
 import com.top_logic.util.sched.Scheduler;
 import com.top_logic.util.sched.task.Task;
 import com.top_logic.util.sched.task.TaskState;
 import com.top_logic.util.sched.task.composite.CompositeTask;
+import com.top_logic.util.sched.task.duedate.DueDateTask;
 import com.top_logic.util.sched.task.log.TaskLog;
 import com.top_logic.util.sched.task.result.TaskResult;
 import com.top_logic.util.sched.task.result.TaskResultWrapper;
@@ -309,6 +311,74 @@ public class SchedulerFunctions extends TLScriptFunctions {
 	@SideEffectFree
 	public static String clusterLock(Task task) {
 		return task == null ? null : Scheduler.getClusterLockHolder(task);
+	}
+
+	/**
+	 * Whether the given task remembers up to when everything is done.
+	 *
+	 * @param task
+	 *        The task.
+	 * @return Whether the task has a position that can be displayed and reset; <code>false</code>
+	 *         without a task.
+	 *
+	 * @see DueDateTask#isPositionRemembered()
+	 */
+	@Label("Whether a scheduler task remembers its position")
+	@SideEffectFree
+	public static boolean positionRemembered(Task task) {
+		return task instanceof DueDateTask<?, ?> dueDateTask && dueDateTask.isPositionRemembered();
+	}
+
+	/**
+	 * The time up to which the given task has processed everything.
+	 *
+	 * @param task
+	 *        The task.
+	 * @return <code>null</code> for a task that remembers no position or has not been started yet, and
+	 *         without a task.
+	 *
+	 * @see DueDateTask#getPosition()
+	 */
+	@Label("Position of a scheduler task")
+	@SideEffectFree
+	public static Date position(Task task) {
+		return task instanceof DueDateTask<?, ?> dueDateTask ? dueDateTask.getPosition() : null;
+	}
+
+	/**
+	 * Why the position of the given task can currently not be reset.
+	 *
+	 * @param task
+	 *        The task.
+	 * @return The reason, e.g. that the task is running; <code>null</code> if the position can be
+	 *         reset, for a task without a position, and without a task.
+	 *
+	 * @see DueDateTask#getPositionResetProblem()
+	 */
+	@Label("Why the position of a scheduler task cannot be reset")
+	@SideEffectFree
+	public static ResKey positionResetProblem(Task task) {
+		return positionRemembered(task) ? ((DueDateTask<?, ?>) task).getPositionResetProblem() : null;
+	}
+
+	/**
+	 * Lets the given task process everything again since the given time.
+	 *
+	 * @param task
+	 *        A task that remembers its position.
+	 * @param time
+	 *        The time since which everything is processed again, including what has already been done.
+	 *
+	 * @throws TopLogicException
+	 *         If the position cannot be reset, or the time is missing or in the future.
+	 *
+	 * @see DueDateTask#resetPosition(Date)
+	 */
+	@Label("Reset the position of a scheduler task")
+	public static void resetPosition(Task task, Date time) {
+		if (task instanceof DueDateTask<?, ?> dueDateTask) {
+			dueDateTask.resetPosition(time);
+		}
 	}
 
 	/**

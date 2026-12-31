@@ -38,6 +38,7 @@ import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.wrap.person.PersonManager;
+import com.top_logic.model.TLObject;
 import com.top_logic.model.search.expr.config.ExprFormat;
 import com.top_logic.model.search.expr.query.Args;
 import com.top_logic.model.search.expr.query.QueryExecutor;
@@ -209,10 +210,10 @@ public class TestAIScriptChatOutputLimit extends BasicTestCase {
 	/** TL-Script takes the names of the arguments from the Java parameters, which the constants name. */
 	public void testArgumentName() throws NoSuchMethodException {
 		Method chat = AIScriptFunctions.class.getMethod("chat", List.class, String.class, Object.class,
-			Collection.class, Integer.class, String.class);
+			Collection.class, Integer.class, String.class, TLObject.class);
 		List<String> names = Arrays.stream(chat.getParameters()).map(Parameter::getName).toList();
-		assertEquals(List.of(AIScriptFunctions.MAX_TOKENS_ARGUMENT, AIScriptFunctions.REASONING_EFFORT_ARGUMENT),
-			names.subList(names.size() - 2, names.size()));
+		assertEquals(List.of(AIScriptFunctions.MAX_TOKENS_ARGUMENT, AIScriptFunctions.REASONING_EFFORT_ARGUMENT,
+			AIScriptFunctions.SUBJECT_ARGUMENT), names.subList(names.size() - 3, names.size()));
 	}
 
 	/** The output limits of the requests that reached the scripted provider since {@link #setUp()}. */

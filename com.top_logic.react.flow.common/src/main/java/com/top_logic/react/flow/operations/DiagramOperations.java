@@ -5,8 +5,6 @@
  */
 package com.top_logic.react.flow.operations;
 
-import java.util.Collections;
-
 import com.top_logic.react.flow.model.Drawable;
 import com.top_logic.react.flow.svg.RenderContext;
 import com.top_logic.react.flow.svg.SvgWriter;
@@ -15,6 +13,7 @@ import com.top_logic.react.flow.svg.event.Registration;
 import com.top_logic.react.flow.svg.event.SVGClickEvent;
 import com.top_logic.react.flow.svg.event.SVGClickHandler;
 import com.top_logic.react.flow.data.Box;
+import com.top_logic.react.flow.data.ClickTarget;
 import com.top_logic.react.flow.data.Diagram;
 import com.top_logic.react.flow.data.Widget;
 
@@ -94,10 +93,7 @@ public interface DiagramOperations extends Drawable, SVGClickHandler {
 	 *        Additional CSS rules to embed, or {@code null} for none.
 	 */
 	default void draw(SvgWriter out, RenderContext context, CharSequence extraStyles) {
-		Registration clickHandler = self().getClickHandler();
-		if (clickHandler != null) {
-			clickHandler.cancel();
-		}
+		releaseClicks();
 
 		out.beginSvg();
 		out.writeCssClass(self().getCssClass());
@@ -118,27 +114,128 @@ public interface DiagramOperations extends Drawable, SVGClickHandler {
 		if (extraStyles != null) {
 			out.style(extraStyles);
 		}
-		self().setClickHandler(out.attachOnClick(this, self()));
+		Registration click = out.attachOnClick(this, self());
+		Registration doubleClick = out.attachOnDoubleClick(this::onDoubleClick, self());
+		self().setClickHandler(() -> {
+			click.cancel();
+			doubleClick.cancel();
+		});
 		out.write(root);
 		out.endSvg();
 	}
 
+	/**
+	 * Dispatches a click to the elements at the clicked position.
+	 *
+	 * <p>
+	 * A left click selects the innermost {@link SelectionUtil#isSelectable(Widget) selectable}
+	 * element, and clears the selection where there is neither such an element nor a click target.
+	 * Afterwards, the innermost {@link ClickTarget} reacting on the click is triggered, no matter
+	 * which of the two contains the other one. A left click with the control or the shift key changes
+	 * nothing but the selection.
+	 * </p>
+	 *
+	 * <p>
+	 * A click with another button only triggers the innermost click target reacting on that button.
+	 * </p>
+	 */
 	@Override
 	default void onClick(SVGClickEvent event) {
-		if (!event.getButton(MouseButton.LEFT)) {
+		ClickTarget target = clickTarget(event, false);
+		if (event.getButton(MouseButton.LEFT)) {
+			Widget selectable = null;
+			for (Widget element : event.getElements()) {
+				if (SelectionUtil.isSelectable(element)) {
+					selectable = element;
+					break;
+				}
+			}
+			if (selectable != null || target == null) {
+				SelectionUtil.click(self(), selectable, event.isCtrlKey(), event.isShiftKey());
+			}
+			event.stopPropagation();
+		}
+		trigger(target, event, false);
+	}
+
+	/**
+	 * Triggers the innermost {@link ClickTarget} at the clicked position reacting on a double click.
+	 *
+	 * <p>
+	 * The selection was changed by the clicks the double click consists of, see
+	 * {@link #onClick(SVGClickEvent)}.
+	 * </p>
+	 */
+	default void onDoubleClick(SVGClickEvent event) {
+		ClickTarget target = clickTarget(event, true);
+		trigger(target, event, true);
+	}
+
+	/**
+	 * Stops this diagram from reacting on clicks until it is drawn again.
+	 *
+	 * <p>
+	 * Must be called when another diagram is drawn into the same SVG element: the element stays, and
+	 * with it the {@link SvgWriter#attachOnClick(SVGClickHandler, Object) registration} of this diagram.
+	 * </p>
+	 */
+	default void releaseClicks() {
+		Registration clickHandler = self().getClickHandler();
+		if (clickHandler != null) {
+			clickHandler.cancel();
+			self().setClickHandler(null);
+		}
+	}
+
+	/**
+	 * Whether a click target among the given elements reacts on the given button, so that the browser
+	 * must not react on it by itself.
+	 *
+	 * <p>
+	 * The browser opens a context menu for the {@link com.top_logic.react.flow.data.MouseButton#RIGHT
+	 * right} button and may start scrolling with the
+	 * {@link com.top_logic.react.flow.data.MouseButton#MIDDLE middle} one before it reports the click.
+	 * Elements reacting on a double click take the button as well, since the first of the two clicks
+	 * must not open the menu.
+	 * </p>
+	 *
+	 * @param elements
+	 *        The elements at the position of the pointer, see {@link SVGClickEvent#getElements()}.
+	 */
+	static boolean isButtonTaken(Iterable<? extends Widget> elements,
+			com.top_logic.react.flow.data.MouseButton button) {
+		for (Widget element : elements) {
+			if (element instanceof ClickTarget && ((ClickTarget) element).reactsOn(button)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * The innermost element at the clicked position that reacts on the click, {@code null} if there is
+	 * none.
+	 */
+	private static ClickTarget clickTarget(SVGClickEvent event, boolean doubleClick) {
+		for (Widget element : event.getElements()) {
+			if (element instanceof ClickTarget
+				&& !((ClickTarget) element).acceptedButtons(event, doubleClick).isEmpty()) {
+				return (ClickTarget) element;
+			}
+		}
+		return null;
+	}
+
+	private void trigger(ClickTarget target, SVGClickEvent event, boolean doubleClick) {
+		if (target == null) {
 			return;
 		}
-
-		if (event.isShiftKey() || event.isCtrlKey()) {
-			// Ignore.
-		} else {
-			self().setIncrementalSelection(false);
-			for (Widget selected : self().getSelection()) {
-				SelectionUtil.setSelected(selected, false);
-			}
-			self().setSelection(Collections.emptyList());
-		}
 		event.stopPropagation();
+		event.preventDefault();
+		boolean selectsOnly = event.getButton(MouseButton.LEFT) && (event.isCtrlKey() || event.isShiftKey());
+		if (!selectsOnly) {
+			self().getContext().processClick(target, target.acceptedButtons(event, doubleClick));
+		}
 	}
 
 	/**

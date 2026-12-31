@@ -41,6 +41,8 @@ Dropping needs a mouse. Beside a `<file-drop>`, offer an upload command for the 
 
 The actions run **once per file**, one file after the other, with the file as argument `file` (renamed by `as`) and the target beside it. The argument `paths` (renamed by `paths-as`), which tells [where dragged objects come from](doc:view-layer/tables#drag-and-drop-of-table-rows), holds one path consisting of the file alone: `[[file]]`. A question of the chain, a `<confirm>`, is asked for each file, the next file waiting for the answer. A file that is refused, or whose actions fail, is reported by its name with the reason, and the remaining files are processed.
 
+Where a form with unsaved input depends on the `target-channel` of the drop, the user is asked before a file is processed, and the files are kept until the answer. After *Discard* or *Save* the drop goes on, after *Cancel* this file and those after it are given up.
+
 The places are those the element offers to a `<drop>` of dragged objects, and so are the names of the arguments:
 
 | element | `target` | arguments beside `file` and `paths` |
@@ -50,7 +52,7 @@ The places are those the element offers to a `<drop>` of dragged objects, and so
 | `<tree-table>` | `table`, `row`, `ordered` | `target`, or `parent` and `before`, see [tree tables](doc:view-layer/tree-tables#drag-and-drop) |
 | `<data-grid>` | - | `column` and `row` of the cell, see [data grids](doc:view-layer/layout#cards-in-columns-and-rows-data-grid) |
 | `<data-list>`, inside `<drops>` | `list`, `row` | `target` |
-| `<flow-diagram>` | `diagram`, `node` | `target`, and the point `x` and `y` |
+| `<flow-diagram>` | `diagram`, `node` | `target`, the point `x` and `y`, and the names in `parameters`, see the article `view-layer/flow-diagrams` of `tl-react-flow-server` |
 | `<panel>`, inside `<drops>` | - | none, the files belong to the panel as a whole |
 
 `<file-drop>` and `<drop>` stand side by side and never compete: a `<drop>` gets the objects dragged within the application, whatever kinds it accepts, and never a file; a `<file-drop>` gets files only.

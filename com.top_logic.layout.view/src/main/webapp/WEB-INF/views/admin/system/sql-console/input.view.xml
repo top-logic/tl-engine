@@ -1,0 +1,166 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	The input of the SQL console (admin/system/sql-console.view.xml): the statement, the maximum number
+	of rows to read, and the commands running the statement. The explanation that a statement bypasses
+	the access control and the knowledge base is the tooltip of the statement input, so that the input
+	keeps the height of its pane.
+	- Execute query runs sqlQuery. Execute update asks for confirmation and runs sqlUpdate, which
+	commits the update; Simulate update runs sqlSimulate, which rolls it back. Each writes what it
+	delivers to the result channel.
+	- Each command first puts the statement in front of the history channel (SqlConsolePage#remember)
+	and clears the result, so that a statement the database rejects is kept in the history and no
+	result of an earlier statement stays on display. The rejection is shown as the message of the
+	failed command.
+	- Ctrl+Enter in the statement runs it as query. After FROM or JOIN, the statement input suggests
+	the names of the tables of the database (SqlConsolePage#tableSuggestions).
+-->
+<view>
+	<access-control operation="Administration"/>
+	<channels>
+		<channel name="statement"/>
+		<channel name="maxRows"/>
+		<channel name="history"/>
+		<channel name="result"/>
+	</channels>
+	<panel id="sql-console">
+		<title>
+			<en>SQL console</en>
+			<de>SQL-Konsole</de>
+		</title>
+		<commands>
+			<generic-command key="Ctrl+Enter"
+				image="css:bi bi-play"
+				placement="TOOLBAR"
+			>
+				<label>
+					<en>Execute query</en>
+					<de>Abfrage ausführen</de>
+				</label>
+				<tooltip>
+					<en>Runs the statement as query and shows the rows it delivers, at most the given maximum (Ctrl+Enter).</en>
+					<de>Führt die Anweisung als Abfrage aus und zeigt die gelieferten Zeilen an, höchstens das angegebene Maximum (Strg+Enter).</de>
+				</tooltip>
+				<execute-script
+					function="com.top_logic.layout.view.admin.system.SqlConsolePage#rememberQuery"
+					inputs="history, statement"
+				>
+					<with-result>
+						<write-channel name="history"/>
+					</with-result>
+				</execute-script>
+				<write-channel name="result"
+					clear="true"
+				/>
+				<execute-script
+					function="sqlQuery($statement, $maxRows)"
+					inputs="statement, maxRows"
+				>
+					<with-result>
+						<write-channel name="result"/>
+					</with-result>
+				</execute-script>
+			</generic-command>
+			<generic-command
+				image="css:bi bi-pencil-square"
+				placement="TOOLBAR"
+			>
+				<label>
+					<en>Execute update</en>
+					<de>Änderung ausführen</de>
+				</label>
+				<tooltip>
+					<en>Runs the statement as update and commits it irrevocably. The running application does not see changed rows of its tables in the objects it holds in its caches, until the persistency layer is restarted.</en>
+					<de>Führt die Anweisung als Änderung aus und schreibt sie unwiderruflich fest. Die laufende Anwendung sieht geänderte Zeilen ihrer Tabellen nicht in den Objekten, die sie in ihren Caches hält, bis die Persistenzschicht neu gestartet wird.</de>
+				</tooltip>
+				<confirm expr="#('The statement is run and committed irrevocably. The running application does not see changed rows of its tables until the persistency layer is restarted.\nRun the update?'@en, 'Die Anweisung wird ausgeführt und unwiderruflich festgeschrieben. Die laufende Anwendung sieht geänderte Zeilen ihrer Tabellen erst nach einem Neustart der Persistenzschicht.\nÄnderung ausführen?'@de)"/>
+				<execute-script
+					function="com.top_logic.layout.view.admin.system.SqlConsolePage#rememberUpdate"
+					inputs="history, statement"
+				>
+					<with-result>
+						<write-channel name="history"/>
+					</with-result>
+				</execute-script>
+				<write-channel name="result"
+					clear="true"
+				/>
+				<execute-script
+					function="sqlUpdate($statement)"
+					inputs="statement"
+				>
+					<with-result>
+						<write-channel name="result"/>
+					</with-result>
+				</execute-script>
+			</generic-command>
+			<generic-command
+				image="css:bi bi-eye"
+				placement="TOOLBAR"
+			>
+				<label>
+					<en>Simulate update</en>
+					<de>Änderung simulieren</de>
+				</label>
+				<tooltip>
+					<en>Runs the statement as update and rolls it back, to see how many rows it affects. A statement the database commits implicitly, e.g. one changing the schema or TRUNCATE TABLE in many databases, cannot be rolled back.</en>
+					<de>Führt die Anweisung als Änderung aus und nimmt sie wieder zurück, um zu sehen, wie viele Zeilen sie betrifft. Eine Anweisung, die die Datenbank implizit festschreibt, z. B. eine Änderung des Schemas oder TRUNCATE TABLE in vielen Datenbanken, kann nicht zurückgenommen werden.</de>
+				</tooltip>
+				<execute-script
+					function="com.top_logic.layout.view.admin.system.SqlConsolePage#rememberSimulation"
+					inputs="history, statement"
+				>
+					<with-result>
+						<write-channel name="history"/>
+					</with-result>
+				</execute-script>
+				<write-channel name="result"
+					clear="true"
+				/>
+				<execute-script
+					function="sqlSimulate($statement)"
+					inputs="statement"
+				>
+					<with-result>
+						<write-channel name="result"/>
+					</with-result>
+				</execute-script>
+			</generic-command>
+		</commands>
+		<fields
+			label-position="top"
+			max-columns="1"
+			with-inset="true"
+		>
+			<value-input
+				type="tl.core:String"
+				value="statement"
+			>
+				<annotations>
+					<multi-line rows="5"/>
+				</annotations>
+				<input-control class="com.top_logic.layout.view.form.TextInputControlProvider">
+					<suggestions>com.top_logic.layout.view.admin.system.SqlConsolePage#tableSuggestions</suggestions>
+				</input-control>
+				<label>
+					<en>Statement</en>
+					<de>Anweisung</de>
+					<tooltip>
+						<en>Runs SQL statements directly against the database of the application, bypassing the access control and the knowledge base. Every statement is written to the application log.</en>
+						<de>Führt SQL-Anweisungen direkt auf der Datenbank der Anwendung aus, an der Zugriffskontrolle und der Wissensbasis vorbei. Jede Anweisung wird in das Protokoll der Anwendung geschrieben.</de>
+					</tooltip>
+				</label>
+			</value-input>
+			<value-input
+				mandatory="true"
+				type="tl.core:Integer"
+				value="maxRows"
+			>
+				<label>
+					<en>Maximum rows</en>
+					<de>Maximale Zeilenzahl</de>
+				</label>
+			</value-input>
+		</fields>
+	</panel>
+</view>

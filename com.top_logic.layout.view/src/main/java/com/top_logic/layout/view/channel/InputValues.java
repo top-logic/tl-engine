@@ -5,7 +5,10 @@
  */
 package com.top_logic.layout.view.channel;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
 
 /**
  * The current values of the {@link Inputs inputs} of a configuration, the environment a function
@@ -51,6 +54,40 @@ public interface InputValues {
 	}
 
 	/**
+	 * These values followed by the given ones.
+	 *
+	 * @param names
+	 *        The names of the values to add.
+	 * @param values
+	 *        The values by name; a name without value is {@code null}.
+	 */
+	default InputValues with(List<String> names, Map<String, ?> values) {
+		if (names.isEmpty()) {
+			return this;
+		}
+		InputValues first = this;
+		int offset = first.names().size();
+		List<String> allNames = new ArrayList<>(first.names());
+		allNames.addAll(names);
+		return new InputValues() {
+			@Override
+			public List<String> names() {
+				return allNames;
+			}
+
+			@Override
+			public Object get(int index) {
+				return index < offset ? first.get(index) : values.get(allNames.get(index));
+			}
+
+			@Override
+			public String toString() {
+				return InputValues.toString(this);
+			}
+		};
+	}
+
+	/**
 	 * The given values under the given names.
 	 *
 	 * @param names
@@ -90,6 +127,20 @@ public interface InputValues {
 	 *        The channel of each input.
 	 */
 	static InputValues reading(List<String> names, List<ViewChannel> channels) {
+		return reading(names, channels, ViewChannel::get);
+	}
+
+	/**
+	 * What the given function reads from the given channels at the time the values are read.
+	 *
+	 * @param names
+	 *        The names of the inputs, in their order.
+	 * @param channels
+	 *        The channel of each input.
+	 * @param read
+	 *        Reads the value of a channel.
+	 */
+	static InputValues reading(List<String> names, List<ViewChannel> channels, Function<ViewChannel, Object> read) {
 		if (names.size() != channels.size()) {
 			throw new IllegalArgumentException(
 				"Got " + channels.size() + " channels for the inputs " + names + ".");
@@ -102,7 +153,7 @@ public interface InputValues {
 
 			@Override
 			public Object get(int index) {
-				return channels.get(index).get();
+				return read.apply(channels.get(index));
 			}
 
 			@Override

@@ -15,6 +15,7 @@ import com.top_logic.model.search.expr.EvalContext;
 import com.top_logic.model.search.expr.GenericMethod;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.config.dom.Expr;
+import com.top_logic.model.search.expr.query.Args;
 import com.top_logic.model.util.TLModelUtil;
 
 /**
@@ -30,6 +31,11 @@ public class ToBoolean extends GenericMethod {
 	 */
 	protected ToBoolean(String name, SearchExpression[] arguments) {
 		super(name, arguments);
+	}
+
+	@Override
+	public Object internalEval(EvalContext definitions, Args args) {
+		return Boolean.valueOf(evalCondition(getArguments()[0], definitions, Args.none()));
 	}
 
 	@Override

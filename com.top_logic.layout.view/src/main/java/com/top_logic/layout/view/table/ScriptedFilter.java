@@ -8,6 +8,7 @@ package com.top_logic.layout.view.table;
 import java.util.Comparator;
 import java.util.List;
 import java.util.function.BiFunction;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -193,12 +194,16 @@ public class ScriptedFilter implements ColumnFilter<ScriptedCell>, ColumnBinding
 		ColumnType type = setup.type();
 		ColumnProviderService service = ColumnProviderService.getInstance();
 		CellValueOrder order = new CellValueOrder(type, null);
+		Consumer<Object> check = ColumnProviderService.displayCheck(setup.name(), type, setup.mismatches());
 		DefaultColumn.Builder<Object, ScriptedCell> builder = DefaultColumn.<Object, ScriptedCell> builder(setup.name(),
 			row -> new ScriptedCell(value.apply(row), row))
 			.label(setup.label())
 			.width(service.defaultWidth(type))
 			// The value is displayed as in a column without a scripted filter.
-			.renderer(cell -> ColumnProviderService.displayContent(type, type.ownerOf(cell.row()), cell.value()))
+			.renderer(cell -> {
+				check.accept(cell.value());
+				return ColumnProviderService.displayContent(type, type.ownerOf(cell.row()), cell.value());
+			})
 			// The cell pairs the value with its row for the filter; an export writes the value.
 			.exportValue(cell -> order.arranged(cell.value()))
 			.filter(this);
@@ -211,7 +216,7 @@ public class ScriptedFilter implements ColumnFilter<ScriptedCell>, ColumnBinding
 		// it: a label column by its text, a column of typed values by their type. That column
 		// reads the value from the cell.
 		Column<Object, ?> derived = service.createColumn(setup.name(), setup.label(),
-			type, cell -> ((ScriptedCell) cell).value(), setup.text());
+			type, cell -> ((ScriptedCell) cell).value(), setup.text(), setup.mismatches());
 		return builder
 			// The value is searched as in a column without a scripted filter.
 			.searchText(cell -> cellText.apply(cell.row(), cell.value()))

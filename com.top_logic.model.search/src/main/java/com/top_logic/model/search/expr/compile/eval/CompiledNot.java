@@ -53,5 +53,9 @@ public class CompiledNot extends CompiledPredicate {
 		return _base.needsEvalContext();
 	}
 
-}
+	@Override
+	public boolean isReadable(QueryRights rights, EvalContext context) {
+		return _base.isReadable(rights, context);
+	}
 
+}

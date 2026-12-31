@@ -144,9 +144,13 @@ public class CompactHistoryTask<C extends CompactHistoryTask.Config<?>> extends 
 					Long.valueOf(report.getClearedPins()),
 					Long.valueOf(report.getRowsDeletedForDanglingPins())));
 		} catch (I18NRuntimeException ex) {
-			getLog().taskEnded(ResultType.FAILURE, ex.getErrorKey(), ex);
+			if (!endIfStopped(ex)) {
+				getLog().taskEnded(ResultType.FAILURE, ex.getErrorKey(), ex);
+			}
 		} catch (RuntimeException ex) {
-			getLog().taskEnded(ResultType.ERROR, ResultType.ERROR.getMessageI18N(), ex);
+			if (!endIfStopped(ex)) {
+				getLog().taskEnded(ResultType.ERROR, ResultType.ERROR.getMessageI18N(), ex);
+			}
 		}
 	}
 

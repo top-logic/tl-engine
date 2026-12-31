@@ -9,6 +9,7 @@ import com.top_logic.react.flow.svg.SvgWriter;
 import com.top_logic.react.flow.data.TreeConnector;
 import com.top_logic.react.flow.data.TreeLayout;
 import com.top_logic.react.flow.operations.WidgetOperations;
+import com.top_logic.react.flow.data.Widget;
 
 /**
  * Custom operations defined on a {@link TreeConnector}.
@@ -27,6 +28,11 @@ public interface TreeConnectorOperations extends WidgetOperations {
 
 	@Override
 	TreeConnector self();
+
+	@Override
+	default Widget container() {
+		return self().getConnection();
+	}
 
 	/**
 	 * Whether this the connector on the parent-side of the connection.

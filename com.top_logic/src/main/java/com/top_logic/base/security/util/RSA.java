@@ -24,7 +24,7 @@ class RSA implements MessageCoder {
     private static final String DEFAULT_USER = "top-logic";
 
     /** The key pair to be used in this instance. */
-    private RSAKeyPair keyPair;
+	private volatile RSAKeyPair _keyPair;
 
     /**
      * Encode the given message. If the given message is null, null will be
@@ -247,16 +247,26 @@ class RSA implements MessageCoder {
     }
 
     /**
-     * Returns the key pair to be used in this instance.
-     *
-     * @return    The key pair.
-     */
+	 * Returns the key pair to be used in this instance.
+	 *
+	 * <p>
+	 * It is loaded once by the first caller, concurrent callers wait for it.
+	 * </p>
+	 *
+	 * @return The key pair.
+	 */
     private RSAKeyPair getKeyPair () {
-        if (this.keyPair == null) {
-            this.keyPair = this.createKeyPair ();
-        }
-
-        return (this.keyPair);
+		RSAKeyPair result = _keyPair;
+		if (result == null) {
+			synchronized (this) {
+				result = _keyPair;
+				if (result == null) {
+					result = createKeyPair();
+					_keyPair = result;
+				}
+			}
+		}
+		return result;
     }
 
     /**

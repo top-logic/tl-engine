@@ -5,6 +5,7 @@
  */
 package test.com.top_logic.basic.thread;
 
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -434,6 +435,18 @@ public class TestCancelScope extends TestCase {
 			assertEquals("Stopped.", ex.getMessage());
 			assertSame(cause, ex.getCause());
 		}
+	}
+
+	/** The exceptions of a cancellation are recognized, also below the exception of another layer. */
+	public void testIsCancellation() {
+		assertTrue(CancelScope.isCancellation(new AbortExecutionException()));
+		assertTrue(CancelScope.isCancellation(new CancellationException()));
+		assertTrue(CancelScope.isCancellation(
+			new IllegalStateException(new RuntimeException(new AbortExecutionException()))));
+
+		assertFalse(CancelScope.isCancellation(new IllegalStateException(new RuntimeException("Failed."))));
+		assertFalse(CancelScope.isCancellation(new InterruptedException()));
+		assertFalse(CancelScope.isCancellation(null));
 	}
 
 	private static String cancellationMessage(CancelScope scope) {

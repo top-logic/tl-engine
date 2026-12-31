@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Removes the assignment of attributes to categories and the rights of the categories (Ticket
+	#31082).
+
+	All steps are processors: they read the stored schema or the stored model as typed configuration.
+	This is only possible after the pre-processors of all migrations have removed the types and
+	type providers whose classes do not exist.
+-->
+<migration config:interface="com.top_logic.knowledge.service.migration.MigrationConfig"
+	xmlns:config="http://www.top-logic.com/ns/config/6.0"
+>
+	<version name="Ticket_31082_remove_attribute_security"
+		module="tl-element"
+	/>
+	<dependencies>
+		<dependency name="Ticket_30973_Generic_type_of_stored_layouts"
+			module="tl"
+		/>
+		<dependency name="Ticket_30978_currency_constraints"
+			module="tl-element"
+		/>
+	</dependencies>
+	<processors>
+		<!-- Delete the rights of attributes and categories, those of views are kept. -->
+		<sql file-name-prefix="webinf://kbase/migration/tl-element/Ticket_31082_scripts/deleteAttributeRights"/>
+		<!--
+			Only views require roles. Must be adopted before the alternative is deleted, which
+			the stored definition refers to.
+		-->
+		<processor class="com.top_logic.knowledge.service.migration.processors.AdoptTypeChangesProcessor"
+			types="needsRole"
+		/>
+		<delete-table>
+			<table object_name="classifiedBy"/>
+			<table object_name="needsRoleAware"/>
+		</delete-table>
+		<delete-reference name="tl.model:TLStructuredTypePart#classifiedBy"/>
+	</processors>
+</migration>

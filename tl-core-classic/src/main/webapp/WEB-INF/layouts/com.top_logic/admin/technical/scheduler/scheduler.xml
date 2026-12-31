@@ -22,6 +22,7 @@
 						<reference command-id="deactivateTask"/>
 						<reference command-id="activateTask"/>
 						<reference command-id="resetTaskActive"/>
+						<reference command-id="resetTaskPosition"/>
 						<reference command-id="scheduleTask"/>
 					</buttons>
 

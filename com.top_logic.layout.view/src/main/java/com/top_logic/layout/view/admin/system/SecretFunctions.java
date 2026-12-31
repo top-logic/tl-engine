@@ -173,7 +173,8 @@ public class SecretFunctions extends TLScriptFunctions {
 	}
 
 	/**
-	 * Whether the given secret was absent from its source when it was read.
+	 * Whether the given secret was absent from its source when it was read, although the
+	 * application needs it.
 	 *
 	 * @param reference
 	 *        The reference to the secret.
@@ -183,6 +184,20 @@ public class SecretFunctions extends TLScriptFunctions {
 	@Label("Whether a secret is missing")
 	public static boolean missing(SecretReference reference) {
 		return reference != null && reference.getStatus() == SecretReference.Status.MISSING;
+	}
+
+	/**
+	 * Whether the given secret was absent from its source when it was read, but the application is
+	 * configured to work without it.
+	 *
+	 * @param reference
+	 *        The reference to the secret.
+	 * @return Whether the status is {@link SecretReference.Status#OPTIONAL}, <code>false</code>
+	 *         without a reference.
+	 */
+	@Label("Whether a secret is not set, but optional")
+	public static boolean optional(SecretReference reference) {
+		return reference != null && reference.getStatus() == SecretReference.Status.OPTIONAL;
 	}
 
 	/**

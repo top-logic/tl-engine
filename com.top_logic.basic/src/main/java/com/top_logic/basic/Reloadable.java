@@ -18,9 +18,7 @@ package com.top_logic.basic;
  * {@link ReloadableManager#addReloadable(Reloadable) register} with the
  * {@link ReloadableManager}. If the concrete {@link Reloadable} implementation
  * is a singleton, it must register itself after creating its instance object
- * within its <code>getInstance()</code> method. If the concrete
- * {@link Reloadable} is created from a {@link SingletonRegistry} it's the
- * registry's responsibility to register the {@link Reloadable}.
+ * within its <code>getInstance()</code> method.
  * </p>
  * 
  * <p>

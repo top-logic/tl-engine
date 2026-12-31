@@ -13,6 +13,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -62,6 +63,7 @@ import com.top_logic.ai.chat.layout.WelcomeName;
 import com.top_logic.base.context.TLSubSessionContext;
 import com.top_logic.layout.react.scripting.WindowAccess;
 import com.top_logic.layout.view.channel.ViewChannel;
+import com.top_logic.layout.view.form.StateHandler;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.io.binary.BinaryDataFactory;
@@ -78,7 +80,9 @@ import com.top_logic.layout.react.control.CommandErrors;
 import com.top_logic.layout.react.control.ReactCommandHandler;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.ReactParam;
+import com.top_logic.layout.react.control.overlay.DirtyConfirmDialogControl;
 import com.top_logic.layout.react.control.upload.UploadSupport;
+import com.top_logic.layout.react.dirty.ChannelVetoException;
 import com.top_logic.model.TLObject;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
 import com.top_logic.tool.execution.ExecutableState;
@@ -429,6 +433,12 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	 * again.
 	 */
 	public static final String STATUS_ERROR = "error";
+
+	/**
+	 * {@link ChatSendReply#getStatus()}: nothing is sent yet, the user is asked about unsaved changes
+	 * first. The message stays in the composer until the answer, and is sent with it.
+	 */
+	public static final String STATUS_ASKED = "asked";
 
 	/**
 	 * Command that answers an approval or a question a run of the account waits for, whichever of
@@ -1370,6 +1380,7 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 		String sessionId = blankToNull(stringArg(args, ARG_SESSION_ID));
 		// One reading of the account's spend for the pre-checks, the send and the run (#835).
 		RunLimits.SpendReading spendReading = RunLimits.spendReading(person);
+		TLObject newConversation = draft();
 		TLObject created = null;
 		String title = null;
 		// Whether the send created the subject of the chat it created: such a chat is kept also when
@@ -1390,6 +1401,18 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 				runOptions(args, blankToNull(stringArg(args, ARG_EFFORT))), attached, spendReading);
 			if (refusal != null) {
 				return refusal;
+			}
+			// Asked before anything is stored: the send shows the chat it creates, and its subject.
+			Set<StateHandler> objections = new LinkedHashSet<>(_input == null ? List.of() : _input.dirtyHandlers());
+			if (factory != null) {
+				objections.addAll(factory.objections());
+			}
+			if (!objections.isEmpty()) {
+				String written = target.draft(person);
+				DirtyConfirmDialogControl.openDialog(getReactContext(),
+					new ChannelVetoException(new ArrayList<>(objections),
+						() -> sendAnswered(args, replacement, target, person, written)));
+				return status(STATUS_ASKED);
 			}
 			if (factory != null) {
 				try {
@@ -1413,10 +1436,36 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 			// thread's view of the knowledge base.
 			HistoryUtils.updateSessionRevision();
 			sessionId = ChatSessionIds.idOf(created);
-			if (factory != null) {
-				keep = true;
-				factory.show(subject);
+			boolean promoted = false;
+			try {
+				if (factory != null) {
+					factory.show(subject);
+				}
+				// The stored chat takes over what the new conversation held - the unsent text and files
+				// of every account, the settings -, and every place showing the channel follows it before
+				// the run starts.
+				ConversationRuntimes.promote(target, ConversationRuntimes.of(created), person);
+				promoted = true;
+				show(created);
+			} catch (RuntimeException ex) {
+				// Refused although nobody objected before: nothing is left of the chat.
+				try {
+					if (promoted) {
+						ConversationRuntimes.promote(ConversationRuntimes.of(created), target, person);
+					}
+					if (factory != null) {
+						factory.hide(subject);
+					}
+					ChatHistoryService.deleteSession(created);
+					if (factory != null) {
+						factory.discard(subject);
+					}
+				} catch (RuntimeException failure) {
+					ex.addSuppressed(failure);
+				}
+				throw ex;
 			}
+			keep = factory != null;
 		} else {
 			// The id arrives from the browser, so without this it names whichever chat the caller
 			// cares to type.
@@ -1426,14 +1475,8 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 			}
 		}
 		ConversationRuntime runtime = target;
-		TLObject newConversation = draft();
 		if (created != null) {
-			// The stored chat takes over what the new conversation held - the unsent text and files of
-			// every account, the settings -, and every place showing the channel follows it before the
-			// run starts.
 			runtime = ConversationRuntimes.of(created);
-			ConversationRuntimes.promote(target, runtime, person);
-			show(created);
 		}
 		boolean sent = false;
 		try {
@@ -1463,6 +1506,35 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 				ChatHistoryService.deleteSession(created);
 				show(newConversation);
 			}
+		}
+	}
+
+	/**
+	 * Sends the message after the user has saved or discarded the unsaved changes the send asked
+	 * about. The browser has its {@link #STATUS_ASKED reply} already: the composer is told that the
+	 * message went, and the user why it did not.
+	 *
+	 * @param written
+	 *        The unsent text of the conversation when the message was sent. A text written since stays.
+	 */
+	private void sendAnswered(Map<String, Object> args, ChatProcessor.Replacement replacement,
+			ConversationRuntime target, Person person, String written) {
+		boolean unchanged = written.equals(target.draft(person));
+		ChatSendReply reply = sendTurn(args, replacement);
+		switch (reply.getStatus()) {
+			case STATUS_PROCESSING:
+				if (unchanged && _runtime != null) {
+					// Only a change is told; the composer of this control still shows the text.
+					_runtime.setDraft(person, written, frames());
+					_runtime.setDraft(person, "", null);
+				}
+				break;
+			case STATUS_ASKED:
+				break;
+			default:
+				String reason = reply.getReason();
+				throw new TopLogicException(
+					reason == null ? I18NConstants.ERROR_MESSAGE_NOT_SENT : ResKey.text(reason));
 		}
 	}
 

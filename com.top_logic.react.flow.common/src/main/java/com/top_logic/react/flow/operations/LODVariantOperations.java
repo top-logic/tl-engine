@@ -7,6 +7,7 @@ package com.top_logic.react.flow.operations;
 
 import com.top_logic.react.flow.data.LODVariant;
 import com.top_logic.react.flow.svg.SvgWriter;
+import com.top_logic.react.flow.data.Widget;
 
 /**
  * Operations for {@link LODVariant}.
@@ -21,6 +22,11 @@ public interface LODVariantOperations extends WidgetOperations {
 
 	@Override
 	LODVariant self();
+
+	@Override
+	default Widget container() {
+		return self().getOwner();
+	}
 
 	@Override
 	default void draw(SvgWriter out) {

@@ -715,7 +715,12 @@
 					type="EventDefinition"
 				>
 					<annotations>
-						<visibility value="read-only"/>
+						<row-object
+							copyable="false"
+							creatable="false"
+							deletable="false"
+							sortable="false"
+						/>
 					</annotations>
 				</reference>
 			</attributes>
@@ -738,6 +743,7 @@
 		<class name="BoundaryEvent">
 			<generalizations>
 				<generalization type="IntermediateEvent"/>
+				<generalization type="FlowTarget"/>
 			</generalizations>
 			<annotations>
 				<table name="BPNode"/>
@@ -905,6 +911,8 @@
 				<generalization type="Node"/>
 				<generalization type="Iconified"/>
 				<generalization type="Described"/>
+				<generalization type="FlowSource"/>
+				<generalization type="FlowTarget"/>
 			</generalizations>
 			<annotations>
 				<table name="BPNode"/>
@@ -1186,6 +1194,7 @@
 					type="tl.model.search:Expr"
 				>
 					<annotations>
+						<bpml-extension/>
 						<sort-order value="5000.0"/>
 					</annotations>
 				</property>

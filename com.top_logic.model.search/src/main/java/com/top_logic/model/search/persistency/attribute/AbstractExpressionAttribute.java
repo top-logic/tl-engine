@@ -5,8 +5,6 @@
  */
 package com.top_logic.model.search.persistency.attribute;
 
-import static com.top_logic.model.search.expr.query.QueryExecutor.*;
-
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.config.InstantiationContext;
@@ -15,9 +13,11 @@ import com.top_logic.basic.config.annotation.DefaultContainer;
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.element.meta.kbbased.storage.AbstractDerivedStorage;
+import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.config.dom.Expr;
+import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.model.search.providers.AttributeByExpression;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.util.error.TopLogicException;
@@ -30,13 +30,18 @@ import com.top_logic.util.error.TopLogicException;
 public abstract class AbstractExpressionAttribute<C extends AbstractExpressionAttribute.Config<?>>
 		extends AbstractDerivedStorage<C> {
 
-	private SearchExpression _expr;
+	private QueryExecutor _executor;
 
 	/**
 	 * Configuration options for {@link AttributeByExpression}.
 	 */
 	@Abstract
 	public interface Config<I extends AbstractExpressionAttribute<?>> extends AbstractDerivedStorage.Config<I> {
+
+		/**
+		 * @see #getExpr()
+		 */
+		String EXPR = "expr";
 
 		/**
 		 * The expression that computes the attribute value.
@@ -46,7 +51,7 @@ public abstract class AbstractExpressionAttribute<C extends AbstractExpressionAt
 		 * the attribute as single argument.
 		 * </p>
 		 */
-		@Name("expr")
+		@Name(EXPR)
 		@Label("Function")
 		@DefaultContainer
 		Expr getExpr();
@@ -73,7 +78,8 @@ public abstract class AbstractExpressionAttribute<C extends AbstractExpressionAt
 			// Note: The expression must be compiled in the context of the attribute it computes.
 			// Otherwise, access to model literals that is resolved by the compiler use the wrong
 			// versions (e.g. classifier instances).
-			_expr = compileExpr(attribute.getModel(), getConfig().getExpr());
+			_executor =
+				QueryExecutor.compile(PersistencyLayer.getKnowledgeBase(), attribute.getModel(), getConfig().getExpr());
 
 			// Note: Whether the computation applies the invoking user's model security is decided by
 			// the concrete subclass, NOT here in the shared base. A computed value has definer's-rights
@@ -88,10 +94,17 @@ public abstract class AbstractExpressionAttribute<C extends AbstractExpressionAt
 	}
 
 	/**
-	 * The configured expression.
+	 * The compiled {@link Config#getExpr() expression}.
+	 */
+	protected QueryExecutor getExecutor() {
+		return _executor;
+	}
+
+	/**
+	 * The configured expression, compiled for the current model.
 	 */
 	public SearchExpression getExpr() {
-		return _expr;
+		return _executor.getSearch();
 	}
 
 }

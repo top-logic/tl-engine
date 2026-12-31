@@ -24,8 +24,6 @@ import com.top_logic.dob.meta.BasicTypes;
 import com.top_logic.dob.meta.DefaultMORepository;
 import com.top_logic.dob.meta.MOClass;
 import com.top_logic.dob.meta.MORepository;
-import com.top_logic.knowledge.journal.FlexJournalManager;
-import com.top_logic.knowledge.journal.persistancy.FlexDataChangeEntryJournal;
 import com.top_logic.knowledge.service.db2.AbstractFlexDataManager;
 import com.top_logic.knowledge.service.db2.BasicTypeProvider;
 
@@ -68,43 +66,10 @@ public class TestFlexDataPrimaryKey extends TestCase {
 			table.getColumn(AbstractFlexDataManager.TYPE_DBNAME));
 	}
 
-	/**
-	 * The journal tables keep the type in their primary key.
-	 */
-	public void testJournalMultipleBranches() {
-		DBTable table = journalTable(true);
-
-		assertEquals(
-			Arrays.asList(AbstractFlexDataManager.BRANCH_DBNAME, AbstractFlexDataManager.TYPE_DBNAME,
-				AbstractFlexDataManager.IDENTIFIER_DBNAME, BasicTypes.REV_MAX_DB_NAME,
-				AbstractFlexDataManager.ATTRIBUTE_DBNAME),
-			primaryKeyColumns(table));
-		assertEquals(4, table.getCompress());
-	}
-
-	/**
-	 * The journal tables without branches keep the type in their primary key.
-	 */
-	public void testJournalSingleBranch() {
-		DBTable table = journalTable(false);
-
-		assertEquals(
-			Arrays.asList(AbstractFlexDataManager.TYPE_DBNAME, AbstractFlexDataManager.IDENTIFIER_DBNAME,
-				BasicTypes.REV_MAX_DB_NAME, AbstractFlexDataManager.ATTRIBUTE_DBNAME),
-			primaryKeyColumns(table));
-		assertEquals(3, table.getCompress());
-	}
-
 	private static DBTable flexDataTable(boolean multipleBranches) {
 		MORepository repository = new DefaultMORepository(multipleBranches);
 		BasicTypeProvider.INSTANCE.createTypes(new AssertProtocol(), null, repository);
 		return table(repository, AbstractFlexDataManager.FLEX_DATA);
-	}
-
-	private static DBTable journalTable(boolean multipleBranches) {
-		MORepository repository = new DefaultMORepository(multipleBranches);
-		new FlexJournalManager.JournalTypes(null, null).createTypes(new AssertProtocol(), null, repository);
-		return table(repository, FlexDataChangeEntryJournal.JOURNAL_PRE_VALUE_TYPE_NAME);
 	}
 
 	private static DBTable table(MORepository repository, String typeName) {

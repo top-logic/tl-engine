@@ -205,6 +205,12 @@ public class DynamicColumns implements ColumnDeclaration {
 		 * computed per column instead. Unset, and with no expression computing it either, nothing is
 		 * known about the values and the columns show them by their display label.
 		 * </p>
+		 *
+		 * <p>
+		 * The cell of a value that is not of this type is empty, unless the columns have a
+		 * {@link #getDisplay() display} of their own. A warning in the log names the first such
+		 * column, the type and the class of the value.
+		 * </p>
 		 */
 		@Name(TYPE)
 		@Nullable
@@ -768,6 +774,9 @@ public class DynamicColumns implements ColumnDeclaration {
 	/** How every column is built, deciding its filter. */
 	private final ColumnBinding _binding;
 
+	/** Reports the values not fitting their type. */
+	private final ValueMismatches _mismatches;
+
 	/**
 	 * Creates a {@link DynamicColumns} showing one column per object of the given set.
 	 *
@@ -881,6 +890,12 @@ public class DynamicColumns implements ColumnDeclaration {
 	public DynamicColumns(String name, boolean readonly, ColumnExport export, boolean sortable,
 			Function<ColumnResolution, DynamicColumnSet> columns, List<InputRef> inputs,
 			ReactControlProvider display, ColumnBinding binding) {
+		this(name, readonly, export, sortable, columns, inputs, display, binding, ValueMismatches.undeclared());
+	}
+
+	private DynamicColumns(String name, boolean readonly, ColumnExport export, boolean sortable,
+			Function<ColumnResolution, DynamicColumnSet> columns, List<InputRef> inputs,
+			ReactControlProvider display, ColumnBinding binding, ValueMismatches mismatches) {
 		_name = name;
 		_readonly = readonly;
 		_export = export;
@@ -889,6 +904,7 @@ public class DynamicColumns implements ColumnDeclaration {
 		_inputs = inputs;
 		_display = display;
 		_binding = binding;
+		_mismatches = mismatches;
 	}
 
 	/**
@@ -899,7 +915,7 @@ public class DynamicColumns implements ColumnDeclaration {
 		this(config.getName(), config.getReadonly(), ColumnExport.of(context, config),
 			config.getSortable(), scripted(context, config), config.getInputs(),
 			context.getInstance(config.getDisplay()),
-			AbstractColumnDeclaration.binding(context, config.getFilter()));
+			AbstractColumnDeclaration.binding(context, config.getFilter()), ValueMismatches.of(config));
 	}
 
 	/**
@@ -974,7 +990,8 @@ public class DynamicColumns implements ColumnDeclaration {
 			result.add(new ColumnSetup(_name + NAME_SEPARATOR + set.name(column), set.label(column), type, value,
 				scope.context(), _binding, set.width(column), editing, set.aggregate(column),
 				set.comparator(column), !set.visible(column), _export, set.tooltip(column), set.cellClass(column),
-				set.cellRole(column), _display, _sortable, set.align(column), set.exists(column), null, set.header(column)));
+				set.cellRole(column), _display, _sortable, set.align(column), set.exists(column), null, set.header(column),
+				ChannelCondition.ALWAYS, null, _mismatches));
 		}
 		return result;
 	}

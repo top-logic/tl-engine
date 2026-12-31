@@ -15,7 +15,6 @@ import java.util.Map;
 import java.util.stream.Collectors;
 
 import com.top_logic.basic.col.MapUtil;
-import com.top_logic.layout.security.SecurityAddingTableConfiguration;
 import com.top_logic.layout.table.control.TableControl;
 
 /**
@@ -63,16 +62,10 @@ public class Header {
 	 */
 	public Header(TableConfiguration tableConfiguration, List<String> columnNames, boolean allVisible,
 			OnColumnChange onChange) {
-		_tableConfiguration = copyTableConfiguration(tableConfiguration);
+		_tableConfiguration = tableConfiguration.copy();
 		_onChange = nonNull(onChange);
 
 		init(columnNames, allVisible);
-	}
-
-	private TableConfiguration copyTableConfiguration(TableConfiguration tableConfiguration) {
-		tableConfiguration = tableConfiguration.copy();
-		TableConfigurationFactory.apply(SecurityAddingTableConfiguration.INSTANCE, tableConfiguration);
-		return tableConfiguration;
 	}
 
 	private static OnColumnChange nonNull(OnColumnChange onChange) {

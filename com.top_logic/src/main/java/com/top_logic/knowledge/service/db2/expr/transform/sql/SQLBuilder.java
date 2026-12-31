@@ -22,18 +22,22 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Supplier;
 
+import com.top_logic.basic.BufferingProtocol;
 import com.top_logic.basic.UnreachableAssertion;
 import com.top_logic.basic.col.MapUtil;
 import com.top_logic.basic.db.sql.SQLBoolean;
 import com.top_logic.basic.db.sql.SQLColumnDefinition;
+import com.top_logic.basic.db.sql.SQLColumnReference;
 import com.top_logic.basic.db.sql.SQLExpression;
 import com.top_logic.basic.db.sql.SQLLimit;
 import com.top_logic.basic.db.sql.SQLLiteral;
 import com.top_logic.basic.db.sql.SQLOrder;
 import com.top_logic.basic.db.sql.SQLSelect;
+import com.top_logic.basic.db.sql.SQLSelectionStatement;
 import com.top_logic.basic.db.sql.SQLStatement;
 import com.top_logic.basic.db.sql.SQLTable;
 import com.top_logic.basic.db.sql.SQLTableReference;
+import com.top_logic.basic.db.sql.SQLUnion;
 import com.top_logic.basic.sql.CollationHint;
 import com.top_logic.basic.sql.DBHelper;
 import com.top_logic.basic.sql.DBType;
@@ -45,6 +49,7 @@ import com.top_logic.dob.meta.MOClass;
 import com.top_logic.dob.meta.TypeSystem;
 import com.top_logic.dob.sql.DBAttribute;
 import com.top_logic.knowledge.search.AbstractQuery;
+import com.top_logic.knowledge.search.Attribute;
 import com.top_logic.knowledge.search.BranchParam;
 import com.top_logic.knowledge.search.Expression;
 import com.top_logic.knowledge.search.ExpressionVisitor;
@@ -79,7 +84,9 @@ import com.top_logic.knowledge.service.db2.expr.sym.Symbol;
 import com.top_logic.knowledge.service.db2.expr.sym.SymbolVisitor;
 import com.top_logic.knowledge.service.db2.expr.sym.TableSymbol;
 import com.top_logic.knowledge.service.db2.expr.sym.TupleSymbol;
+import com.top_logic.knowledge.service.db2.expr.transform.ExpressionCompileProtocol;
 import com.top_logic.knowledge.service.db2.expr.transform.UnionDecomposition;
+import com.top_logic.knowledge.service.db2.expr.visit.SymbolCreator;
 
 /**
  * Visitor that creates SQL from a {@link SetExpression}.
@@ -116,6 +123,19 @@ public class SQLBuilder implements SymbolVisitor<SQLExpression, Symbol>, OrderVi
 	 * {@link RevisionParam#range} {@link HistoryQuery} searches.
 	 */
 	public static final String STOP_REVISION_PARAM = "_stopRevision";
+
+	/** Prefix of the names of columns containing the values, by which an enclosing statement is ordered. */
+	private static final String ORDER_COLUMN_PREFIX = "SORT_KEY_";
+
+	/**
+	 * Number of digits for computing the sum of integers.
+	 *
+	 * <p>
+	 * This is enough for 10<sup>12</sup> numbers of type <code>long</code>, and supported by all
+	 * databases.
+	 * </p>
+	 */
+	private static final int INTEGER_SUM_DIGITS = 31;
 
 	static final Void none = null;
 
@@ -165,7 +185,7 @@ public class SQLBuilder implements SymbolVisitor<SQLExpression, Symbol>, OrderVi
 	 * 
 	 * @return SQL representation of the given query
 	 */
-	public static SQLStatement createRevisionSearchSQL(DBHelper sqlDialect, TypeSystem typeSystem,
+	public static SQLSelectionStatement createRevisionSearchSQL(DBHelper sqlDialect, TypeSystem typeSystem,
 			RevisionQuery<?> query, boolean fullLoad) {
 		addParameter(query, REQUESTED_REVISION_PARAM);
 		addParameter(query, HISTORY_CONTEXT_PARAM);
@@ -199,8 +219,137 @@ public class SQLBuilder implements SymbolVisitor<SQLExpression, Symbol>, OrderVi
 				throw RangeParam.unknownRangeParam(query.getRangeParam());
 		}
 
-		return createRevisionSearchSQL(sqlDialect, query, fullLoad, needsBranchCheck, typeSystem.multipleBranches(),
-			limit);
+		return createRevisionSearchSQL(sqlDialect, typeSystem, query, fullLoad, needsBranchCheck, limit);
+	}
+
+	/**
+	 * Creates a statement that counts the rows of the given statement.
+	 * 
+	 * <p>
+	 * The result has a single row with a single column.
+	 * </p>
+	 * 
+	 * @param search
+	 *        The result of
+	 *        {@link #createRevisionSearchSQL(DBHelper, TypeSystem, RevisionQuery, boolean)} for a query
+	 *        with {@link RangeParam#complete}. It is not modified.
+	 * @param type
+	 *        The type of the objects the query searches.
+	 */
+	public static SQLStatement createCountSQL(SQLSelectionStatement search, MOClass type) {
+		SQLSelectionStatement rows = copy(search);
+		// The order is not relevant for the number, and not allowed in a sub-query by all databases.
+		if (rows instanceof SQLSelect select) {
+			select.setOrderBy(Collections.emptyList());
+		} else {
+			((SQLUnion) rows).setOrderBy(Collections.emptyList());
+		}
+		String rowsAlias = "r";
+		return select(Collections.singletonList(columnDef(count(column(rowsAlias, identifierColumn(type))), "cnt")),
+			subQuery(rows, rowsAlias));
+	}
+
+	/**
+	 * Creates a statement that summarizes the numbers the given statement is ordered by.
+	 *
+	 * <p>
+	 * The result has a single row with the columns: how many rows have a number, the smallest number,
+	 * the greatest number, and the sum.
+	 * </p>
+	 *
+	 * @param search
+	 *        The result of
+	 *        {@link #createRevisionSearchSQL(DBHelper, TypeSystem, RevisionQuery, boolean)} for a query
+	 *        with {@link RangeParam#complete} and an order by a single number. It is not modified.
+	 * @param sum
+	 *        Whether to compute the sum. The numbers must be {@link #isOrderedByInteger(RevisionQuery)
+	 *        integers}.
+	 */
+	public static SQLStatement createSummarySQL(SQLSelect search, boolean sum) {
+		SQLSelect result = copy(search);
+		SQLExpression number = orderExpression(result);
+		List<SQLColumnDefinition> columns = new ArrayList<>();
+		columns.add(columnDef(count(number), "cnt"));
+		columns.add(columnDef(min(copy(number)), "mi"));
+		columns.add(columnDef(max(copy(number)), "ma"));
+		if (sum) {
+			// The sum of a column may not fit into the type of the column.
+			columns.add(
+				columnDef(sum(cast(copy(number), DBType.DECIMAL, INTEGER_SUM_DIGITS, 0, false)), "su"));
+		}
+		result.setColumns(columns);
+		result.setOrderBy(new ArrayList<>());
+		return result;
+	}
+
+	/**
+	 * Creates a statement that groups the rows of the given statement by the value it is ordered by.
+	 *
+	 * <p>
+	 * The result has a row for each value with the columns: the smallest identifier, and the number of
+	 * rows.
+	 * </p>
+	 *
+	 * @param search
+	 *        The result of
+	 *        {@link #createRevisionSearchSQL(DBHelper, TypeSystem, RevisionQuery, boolean)} for the given
+	 *        query. It is not modified.
+	 * @param type
+	 *        The type of the objects the query searches.
+	 * @param query
+	 *        A query with {@link RangeParam#complete} and an order by a single value.
+	 */
+	public static SQLStatement createGroupSQL(SQLSelect search, MOClass type, RevisionQuery<?> query) {
+		SQLSelect result = copy(search);
+		SQLExpression value = orderExpression(result);
+		MetaObject valueType = orderType(query);
+		if (valueType == MOPrimitive.STRING || valueType == MOPrimitive.CHARACTER) {
+			value = exactText(value);
+		}
+		SQLExpression identifier = result.getColumns().stream()
+			.map(SQLColumnDefinition::getExpr)
+			.filter(expr -> expr instanceof SQLColumnReference column
+				&& column.getColumnName().equals(identifierColumn(type)))
+			.findFirst().orElseThrow();
+		result.setColumns(columns(
+			columnDef(min(identifier), "fst"),
+			columnDef(count(copy(identifier)), "cnt")));
+		result.setOrderBy(new ArrayList<>());
+		result.setGroupBy(new ArrayList<>(List.of(value)));
+		return result;
+	}
+
+	/**
+	 * Whether the given query is ordered by a single value, which is an integer.
+	 */
+	public static boolean isOrderedByInteger(RevisionQuery<?> query) {
+		MetaObject type = orderType(query);
+		return type == MOPrimitive.BYTE || type == MOPrimitive.SHORT || type == MOPrimitive.INTEGER
+			|| type == MOPrimitive.LONG;
+	}
+
+	/** The type of the single value the given compiled query is ordered by. */
+	private static MetaObject orderType(RevisionQuery<?> query) {
+		if (!(query.getOrder() instanceof OrderSpec order)) {
+			throw new IllegalArgumentException("Not ordered by a single value: " + query);
+		}
+		return order.getOrderExpr().getConcreteTypes().iterator().next();
+	}
+
+	private static SQLExpression orderExpression(SQLSelect select) {
+		List<SQLOrder> orders = select.getOrderBy();
+		if (orders.size() != 1 || select.isDistinct() || select.getLimit() != SQLLimit.NO_LIMIT) {
+			throw new IllegalArgumentException("Not a complete result ordered by a single value.");
+		}
+		return orders.get(0).getExpr();
+	}
+
+	private static String identifierColumn(MOClass type) {
+		try {
+			return type.getAttribute(BasicTypes.IDENTIFIER_ATTRIBUTE_NAME).getDbMapping()[0].getDBName();
+		} catch (NoSuchAttributeException ex) {
+			throw new UnreachableAssertion(ex);
+		}
 	}
 
 	private static void addParameter(AbstractQuery<?> query, String newParam) {
@@ -212,39 +361,98 @@ public class SQLBuilder implements SymbolVisitor<SQLExpression, Symbol>, OrderVi
 		}
 	}
 
-	private static SQLStatement createRevisionSearchSQL(DBHelper sqlDialect, RevisionQuery<?> query, boolean fullLoad,
-			boolean needsBranchCheck, boolean multipleBranches, SQLLimit limit) {
+	private static SQLSelectionStatement createRevisionSearchSQL(DBHelper sqlDialect, TypeSystem typeSystem,
+			RevisionQuery<?> query, boolean fullLoad, boolean needsBranchCheck, SQLLimit limit) {
 		List<SetExpression> exprs = UnionDecomposition.decomposeUnions(query.getSearch());
 		Order order = query.getOrder();
-		
+		boolean multipleBranches = typeSystem.multipleBranches();
 
-		ArrayList<SQLSelect> selects = new ArrayList<>();
+		if (exprs.size() == 1) {
+			SQLSelect select = SQLBuilder.createRevisionSearch(sqlDialect, fullLoad, needsBranchCheck,
+				multipleBranches, exprs.get(0), order);
+			select.setLimit(limit);
+			return select;
+		}
+
+		BufferingProtocol errors = new BufferingProtocol();
+		ExpressionCompileProtocol log = new ExpressionCompileProtocol(errors);
+		List<SQLSelect> selects = new ArrayList<>();
+		List<SQLOrder> orders = Collections.emptyList();
+		String unionAlias = "un";
 		for (SetExpression subExpr : exprs) {
-			SQLSelect subSelect =
-				SQLBuilder.createRevisionSearch(sqlDialect, fullLoad, needsBranchCheck, multipleBranches, subExpr,
-					order);
-			selects.add(subSelect);
-		}
-		
-		int numberSelects = selects.size();
-		if (numberSelects > 1) {
-			List<SQLOrder> orderBy = new ArrayList<>(selects.get(0).getOrderBy());
-			selects.get(0).getOrderBy().clear();
-			for (int i = 1; i < numberSelects; i++) {
-				SQLSelect select = selects.get(i);
-				if (!select.getOrderBy().isEmpty() && !orderBy.equals(select.getOrderBy())) {
-					throw new IllegalArgumentException("different selects for union with different order.");
-				}
-				select.getOrderBy().clear();
+			if (order != null) {
+				SymbolCreator.computeOrderSymbols(typeSystem, log, order, subExpr);
+				errors.checkErrors();
 			}
-			return union(selects, orderBy);
-		} else {
-			SQLSelect sqlSelect = selects.get(0);
-			sqlSelect.setLimit(limit);
-			return sqlSelect;
+			SQLSelect select = SQLBuilder.createRevisionSearch(sqlDialect, fullLoad, needsBranchCheck,
+				multipleBranches, subExpr, order);
+			orders = moveOrdersToColumns(select, unionAlias);
+			selects.add(select);
 		}
+		SQLUnion union = union(selects, new ArrayList<>());
+		if (orders.isEmpty() && limit == SQLLimit.NO_LIMIT) {
+			return union;
+		}
+
+		// An order and a limit of the whole result can only refer to columns of the result.
+		int resultColumns = selects.get(0).getColumns().size() - orders.size();
+		List<SQLColumnDefinition> columns = new ArrayList<>();
+		for (SQLColumnDefinition column : selects.get(0).getColumns().subList(0, resultColumns)) {
+			columns.add(columnRef(column, unionAlias));
+		}
+		return select(false, columns, subQuery(union, unionAlias), SQLBoolean.TRUE, orders, limit);
 	}
-	
+
+	/**
+	 * Adds the expressions, by which the given statement is ordered, to its columns and removes its order.
+	 *
+	 * @param resultAlias
+	 *        The table alias, by which a statement accesses the result of the given one.
+	 * @return The order for the statement accessing the result.
+	 */
+	private static List<SQLOrder> moveOrdersToColumns(SQLSelect select, String resultAlias) {
+		List<SQLColumnDefinition> columns = new ArrayList<>(select.getColumns());
+		List<SQLOrder> result = addOrderColumns(columns, select.getOrderBy(), resultAlias);
+		select.setColumns(columns);
+		select.setOrderBy(new ArrayList<>());
+		return result;
+	}
+
+	/**
+	 * Adds a column for each of the given orders to the given columns.
+	 *
+	 * <p>
+	 * The columns have names of their own, since an order may use a column that is part of the result,
+	 * or columns with the same name from different tables.
+	 * </p>
+	 *
+	 * @param resultAlias
+	 *        The table alias, by which a statement accesses the result with the given columns.
+	 * @return The order for the statement accessing the result.
+	 */
+	private static List<SQLOrder> addOrderColumns(List<SQLColumnDefinition> columns, List<SQLOrder> orders,
+			String resultAlias) {
+		List<SQLOrder> result = new ArrayList<>();
+		for (SQLOrder order : orders) {
+			String name = ORDER_COLUMN_PREFIX + result.size();
+			columns.add(columnDef(order.getExpr(), name));
+			result.add(order(order.isDescending(), order.getNullOrder(), order.getCollationHint(),
+				column(resultAlias, name)));
+		}
+		return result;
+	}
+
+	/**
+	 * Access to the given column in the result of its statement.
+	 */
+	private static SQLColumnDefinition columnRef(SQLColumnDefinition column, String resultAlias) {
+		String name = column.getAliasName();
+		if (name == null) {
+			name = ((SQLColumnReference) column.getExpr()).getColumnName();
+		}
+		return columnDef(column(resultAlias, name), name);
+	}
+
 	private static SQLSelect createRevisionSearch(DBHelper sqlDialect, boolean fullLoad, boolean needsBranchCheck, boolean multipleBranches, SetExpression expr, Order order) {
 		SQLBuilder builder = new SQLBuilder(true, needsBranchCheck);
 		
@@ -317,10 +525,7 @@ public class SQLBuilder implements SymbolVisitor<SQLExpression, Symbol>, OrderVi
 					throw new UnreachableAssertion(ex);
 				}
 
-				for (SQLOrder orderExpr : orders) {
-					orderExpr.visit(SetTableAlias.INSTANCE, dataAccess);
-				}
-
+				List<SQLOrder> resultOrders = addOrderColumns(idColumns, orders, idAccess);
 				List<SQLOrder> noOrder = Collections.emptyList();
 
 				return select(false,
@@ -332,7 +537,7 @@ public class SQLBuilder implements SymbolVisitor<SQLExpression, Symbol>, OrderVi
 							idAccess
 						),
 						idJoinCondition),
-					SQLBoolean.TRUE, orders);
+					SQLBoolean.TRUE, resultOrders);
 			}
 			columns = allColumnRefs(type, tableAlias);
 		} else {
@@ -347,31 +552,26 @@ public class SQLBuilder implements SymbolVisitor<SQLExpression, Symbol>, OrderVi
 						columnDef(column(tableAlias, type.getAttribute(BasicTypes.BRANCH_ATTRIBUTE_NAME).getDbMapping()[0].getDBName()), null),
 						columnDef(column(tableAlias, type.getAttribute(BasicTypes.IDENTIFIER_ATTRIBUTE_NAME).getDbMapping()[0].getDBName()), null));
 				}
-
-				if (distinct && !orders.isEmpty()) {
-					// Add ordering criterion to the selection list, since this is required for
-					// DISTINCT queries (at least for Oracle).
-					List<SQLColumnDefinition> distinctColumns = new ArrayList<>();
-					String distinctAlias = "ds";
-					for (SQLColumnDefinition column : columns) {
-						distinctColumns.add(copy(column));
-						column.getExpr().visit(SetTableAlias.INSTANCE, distinctAlias);
-					}
-					for (SQLOrder orderExpr : orders) {
-						distinctColumns.add(columnDef(copy(orderExpr.getExpr()), null));
-						orderExpr.getExpr().visit(SetTableAlias.INSTANCE, distinctAlias);
-					}
-
-					List<SQLOrder> noOrder = Collections.emptyList();
-					return select(false,
-						columns,
-						subQuery(select(distinct, distinctColumns, join, where, noOrder), distinctAlias),
-						SQLBoolean.TRUE,
-						orders);
-				}
 			} catch (NoSuchAttributeException ex) {
 				throw new UnreachableAssertion(ex);
 			}
+		}
+
+		if (distinct && !orders.isEmpty()) {
+			// The result of a DISTINCT query can only be ordered by its columns.
+			String distinctAlias = "ds";
+			List<SQLColumnDefinition> resultColumns = new ArrayList<>();
+			for (SQLColumnDefinition column : columns) {
+				resultColumns.add(columnRef(column, distinctAlias));
+			}
+			List<SQLColumnDefinition> distinctColumns = new ArrayList<>(columns);
+			List<SQLOrder> resultOrders = addOrderColumns(distinctColumns, orders, distinctAlias);
+			List<SQLOrder> noOrder = Collections.emptyList();
+			return select(false,
+				resultColumns,
+				subQuery(select(distinct, distinctColumns, join, where, noOrder), distinctAlias),
+				SQLBoolean.TRUE,
+				resultOrders);
 		}
 
 		return select(distinct, columns, join, where, orders);
@@ -747,7 +947,7 @@ public class SQLBuilder implements SymbolVisitor<SQLExpression, Symbol>, OrderVi
 		checkComparable(expr.getOrderExpr());
 		SQLExpression order = expr.getOrderExpr().visit(_expressionEvaluator, none);
 		CollationHint collationHint = expr.getOrderExpr().visit(CollationHintComputation.INSTANCE, none);
-		this.orders.add(order(expr.isDescending(), collationHint, order));
+		this.orders.add(order(expr.isDescending(), expr.getNullOrder(), collationHint, order));
 		return none;
 	}
 
@@ -778,6 +978,9 @@ public class SQLBuilder implements SymbolVisitor<SQLExpression, Symbol>, OrderVi
 			comparable = true;
 		else if (type == MOPrimitive.BYTE)
 			comparable = true;
+		else if (type == MOPrimitive.BOOLEAN)
+			// Not all databases can compare the result of a test.
+			comparable = expr instanceof Attribute;
 		else
 			comparable = false;
 		if (!comparable) {

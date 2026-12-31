@@ -1,0 +1,216 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	A <sidebar> in the page whose entries are hidden at first: it opens none and shows its <empty>
+	content. The first entry shown is opened, the active-item "plan" if it is visible, otherwise the first
+	visible one. The entry "report" stands in a group with a condition of its own.
+	
+	An open entry that is hidden stays open. To see what the sidebar opens with, it is built anew by the
+	switch "Show sidebar", a <visible-if> around it.
+	
+	On a phone the entries are in a drawer, opened by the button this page declares the slot
+	"hidden-entries-menu" for.
+-->
+<view>
+	<channels>
+		<channel name="showSidebar"
+			init="true"
+		/>
+		<channel name="showStart"
+			init="false"
+		/>
+		<channel name="showPlan"
+			init="false"
+		/>
+		<channel name="showReports"
+			init="false"
+		/>
+	</channels>
+	<stack>
+		<inset>
+			<stack gap="default">
+				<text>
+					<label>
+						<en>The sidebar below starts without a visible entry. An entry that is open when it is hidden stays open; switch the sidebar off and on to build it anew. "Plan" is the start entry.</en>
+						<de>Die Seitenleiste unten beginnt ohne sichtbaren Eintrag. Ein Eintrag, der beim Ausblenden offen ist, bleibt offen; schalten Sie die Seitenleiste aus und wieder ein, um sie neu aufzubauen. „Plan“ ist der Starteintrag.</de>
+					</label>
+				</text>
+				<fields max-columns="4">
+					<value-input
+						type="tl.core:Boolean"
+						value="showStart"
+					>
+						<label>
+							<en>Show start page</en>
+							<de>Startseite zeigen</de>
+						</label>
+					</value-input>
+					<value-input
+						type="tl.core:Boolean"
+						value="showPlan"
+					>
+						<label>
+							<en>Show plan</en>
+							<de>Plan zeigen</de>
+						</label>
+					</value-input>
+					<value-input
+						type="tl.core:Boolean"
+						value="showReports"
+					>
+						<label>
+							<en>Show reports</en>
+							<de>Berichte zeigen</de>
+						</label>
+					</value-input>
+					<value-input
+						type="tl.core:Boolean"
+						value="showSidebar"
+					>
+						<label>
+							<en>Show sidebar</en>
+							<de>Seitenleiste zeigen</de>
+						</label>
+					</value-input>
+				</fields>
+				<stack
+					align="center"
+					direction="row"
+					gap="default"
+					wrap="true"
+				>
+					<button>
+						<action class="com.top_logic.layout.view.command.GenericViewCommand"
+							image="css:bi bi-eye-slash"
+						>
+							<label>
+								<en>Hide all</en>
+								<de>Alle ausblenden</de>
+							</label>
+							<execute-script function="false">
+								<with-result>
+									<write-channel name="showStart"/>
+									<write-channel name="showPlan"/>
+									<write-channel name="showReports"/>
+								</with-result>
+							</execute-script>
+						</action>
+					</button>
+					<button>
+						<action class="com.top_logic.layout.view.command.GenericViewCommand"
+							image="css:bi bi-eye"
+						>
+							<label>
+								<en>Show all</en>
+								<de>Alle einblenden</de>
+							</label>
+							<execute-script function="true">
+								<with-result>
+									<write-channel name="showStart"/>
+									<write-channel name="showPlan"/>
+									<write-channel name="showReports"/>
+								</with-result>
+							</execute-script>
+						</action>
+					</button>
+				</stack>
+				<slot name="hidden-entries-menu"/>
+			</stack>
+		</inset>
+		<visible-if
+			expr="$showSidebar"
+			input="showSidebar"
+		>
+			<sidebar
+				active-item="plan"
+				drawer-open-slot-name="hidden-entries-menu"
+			>
+				<empty>
+					<inset>
+						<alert severity="info">
+							<title>
+								<en>No entry is visible</en>
+								<de>Kein Eintrag ist sichtbar</de>
+							</title>
+							<message>
+								<en>Show an entry with one of the switches above.</en>
+								<de>Blenden Sie mit einem der Schalter oben einen Eintrag ein.</de>
+							</message>
+						</alert>
+					</inset>
+				</empty>
+				<items>
+					<nav-item id="start"
+						icon="css:bi bi-house"
+					>
+						<label>
+							<en>Start page</en>
+							<de>Startseite</de>
+						</label>
+						<visibility
+							expr="$showStart"
+							inputs="showStart"
+						/>
+						<inset>
+							<text>
+								<label>
+									<en>The content of the start page.</en>
+									<de>Der Inhalt der Startseite.</de>
+								</label>
+							</text>
+						</inset>
+					</nav-item>
+					<nav-item id="plan"
+						icon="css:bi bi-calendar3"
+					>
+						<label>
+							<en>Plan</en>
+							<de>Plan</de>
+						</label>
+						<visibility
+							expr="$showPlan"
+							inputs="showPlan"
+						/>
+						<inset>
+							<text>
+								<label>
+									<en>The content of the plan.</en>
+									<de>Der Inhalt des Plans.</de>
+								</label>
+							</text>
+						</inset>
+					</nav-item>
+					<group id="reports"
+						expanded="true"
+						icon="css:bi bi-folder"
+					>
+						<label>
+							<en>Reports</en>
+							<de>Berichte</de>
+						</label>
+						<visibility
+							expr="$showReports"
+							inputs="showReports"
+						/>
+						<nav-item id="report"
+							icon="css:bi bi-graph-up"
+						>
+							<label>
+								<en>Yearly report</en>
+								<de>Jahresbericht</de>
+							</label>
+							<inset>
+								<text>
+									<label>
+										<en>The content of the yearly report.</en>
+										<de>Der Inhalt des Jahresberichts.</de>
+									</label>
+								</text>
+							</inset>
+						</nav-item>
+					</group>
+				</items>
+			</sidebar>
+		</visible-if>
+	</stack>
+</view>

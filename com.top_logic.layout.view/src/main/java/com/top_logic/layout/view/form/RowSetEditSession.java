@@ -570,7 +570,7 @@ public class RowSetEditSession implements FormParticipant {
 		return new AttributeChanges() {
 			@Override
 			public OverlayLookup overlays() {
-				return _validationModel;
+				return RowSetEditSession.this.overlays();
 			}
 
 			@Override
@@ -614,7 +614,7 @@ public class RowSetEditSession implements FormParticipant {
 		return new AttributeChanges() {
 			@Override
 			public OverlayLookup overlays() {
-				return _validationModel;
+				return RowSetEditSession.this.overlays();
 			}
 
 			@Override
@@ -666,7 +666,12 @@ public class RowSetEditSession implements FormParticipant {
 	 * </p>
 	 */
 	public OverlayLookup overlays() {
-		return _validationModel;
+		if (_validationModel == null) {
+			return null;
+		}
+		FormControl form = _owner.form();
+		// In a dialog on top of another edit, the values edited there count as well.
+		return form != null && form.editLevel() != null ? _level : _validationModel;
 	}
 
 	/**
@@ -1389,10 +1394,14 @@ public class RowSetEditSession implements FormParticipant {
 		_copySources.clear();
 		_placeOrders.clear();
 		_createdWithin.clear();
-		if (_level != null) {
-			_level.removeListener(_levelListener);
-		}
+		EditLevel level = _level;
 		_level = null;
+		if (level != null) {
+			level.removeListener(_levelListener);
+			if (isNested() || _owner.form() == null) {
+				level.end();
+			}
+		}
 
 		// Clear any displayed row-set error (the field model is now gone).
 		fireValidationChanged();

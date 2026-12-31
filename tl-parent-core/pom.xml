@@ -259,8 +259,11 @@
 						server without a display, so its tests do the same: without the headless mode a
 						test drawing an image tries to reach the display named by DISPLAY and fails
 						where that display is not reachable.
+
+						The timeouts (in milliseconds) let a test fail fast that connects to an unreachable
+						server.
 					-->
-					<argLine>-Djava.awt.headless=true</argLine>
+					<argLine>-Djava.awt.headless=true -Dsun.net.client.defaultConnectTimeout=2000 -Dsun.net.client.defaultReadTimeout=8000</argLine>
 
 					<dependenciesToScan>
 						<dependency>com.top-logic:tl-basic</dependency>

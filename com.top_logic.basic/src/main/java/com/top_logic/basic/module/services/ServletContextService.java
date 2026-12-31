@@ -34,6 +34,9 @@ import com.top_logic.basic.version.Version;
 @ServiceCategory.Of(RuntimeCategory.class)
 public final class ServletContextService extends ManagedClass {
 
+	/** Part of the {@link ServletContext#getServerInfo()} of a container simulated by a test. */
+	private static final String TEST_CONTAINER = "test";
+
 	private final ServletContext context;
 
 	private final File _application;
@@ -80,6 +83,20 @@ public final class ServletContextService extends ManagedClass {
 	 */
 	public ServletContext getServletContext() {
 		return context;
+	}
+
+	/**
+	 * Whether the application is started by an automated test in a simulated servlet container.
+	 *
+	 * <p>
+	 * Such a container has the word {@value #TEST_CONTAINER} in its
+	 * {@link ServletContext#getServerInfo() server info}. The answer requires no configuration and
+	 * is therefore available from the beginning of the application start.
+	 * </p>
+	 */
+	public boolean isTesting() {
+		String serverInfo = context.getServerInfo();
+		return serverInfo != null && serverInfo.contains(TEST_CONTAINER);
 	}
 
 	/**

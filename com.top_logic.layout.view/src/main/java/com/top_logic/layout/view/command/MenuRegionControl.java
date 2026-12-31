@@ -15,11 +15,15 @@ import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactCommandHandler;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.button.CommandModel;
+import com.top_logic.layout.react.control.layout.CollapseForwarder;
+import com.top_logic.layout.react.control.layout.CollapsibleChild;
 import com.top_logic.layout.react.control.overlay.ContextMenuContribution;
 import com.top_logic.layout.react.control.overlay.ContextMenuOpener;
 import com.top_logic.layout.react.control.overlay.ContextMenuOpener.Targeted;
 import com.top_logic.layout.react.control.overlay.ContextMenuTarget;
 import com.top_logic.layout.react.control.overlay.ReactMenuControl.MenuEntry;
+import com.top_logic.layout.react.dirty.ChannelVetoException;
+import com.top_logic.util.error.TopLogicException;
 
 /**
  * Chrome control produced by a menu-carrying view element.
@@ -50,7 +54,7 @@ import com.top_logic.layout.react.control.overlay.ReactMenuControl.MenuEntry;
  * @see com.top_logic.layout.view.element.ContextMenuElement
  * @see com.top_logic.layout.view.element.MenuElement
  */
-public class MenuRegionControl extends ReactControl {
+public class MenuRegionControl extends ReactControl implements CollapsibleChild {
 
 	private static final String REACT_MODULE = "TLMenuRegion";
 
@@ -80,6 +84,10 @@ public class MenuRegionControl extends ReactControl {
 
 	/** State key for whether the menu this region opened is open, see {@link MenuTrigger#CLICK}. */
 	private static final String MENU_OPEN = "menuOpen";
+
+	private final ReactControl _child;
+
+	private final CollapseForwarder _collapse = new CollapseForwarder();
 
 	private final List<ContextMenuContribution> _contributions;
 
@@ -124,6 +132,7 @@ public class MenuRegionControl extends ReactControl {
 			MenuTrigger trigger, Supplier<MenuEntry> header, ContextMenuChannels targetChannels,
 			boolean hideWhileEmpty) {
 		super(context, null, REACT_MODULE);
+		_child = child;
 		_header = header;
 		_targetChannels = targetChannels;
 		_contributions = List.copyOf(contributions);
@@ -163,6 +172,22 @@ public class MenuRegionControl extends ReactControl {
 		return false;
 	}
 
+	/**
+	 * Hands the given container on to the content: the region adds nothing to it.
+	 */
+	@Override
+	public void setCollapseContainer(CollapseContainer container) {
+		_collapse.setCollapseContainer(container, _child);
+	}
+
+	/**
+	 * Hands the information on to the content, the only one shown in the place of this control.
+	 */
+	@Override
+	public void setShownAlone(boolean shownAlone) {
+		_collapse.setShownAlone(shownAlone, _child);
+	}
+
 	private void updateHidden() {
 		boolean hidden = !offersEntry();
 		if (hidden != isHidden()) {
@@ -192,6 +217,12 @@ public class MenuRegionControl extends ReactControl {
 	 * </p>
 	 *
 	 * <p>
+	 * Where a form with unsaved input depends on one of the channels, the user is asked first. The
+	 * menu opens for the same target once the input is saved or discarded, unless the region is gone
+	 * or the target deleted by then.
+	 * </p>
+	 *
+	 * <p>
 	 * The menu hangs off the element the client names in {@link #ARG_ANCHOR}, or stands at the
 	 * viewport coordinates {@link #ARG_X}, {@link #ARG_Y} if it names none. While the menu is open,
 	 * the region's state {@link #MENU_OPEN} says so, so that a drop-down trigger reports itself as
@@ -201,8 +232,25 @@ public class MenuRegionControl extends ReactControl {
 	@ReactCommandHandler(CMD_OPEN_MENU)
 	void handleOpen(Map<String, Object> arguments) {
 		ContextMenuTarget target = _targetChannels == null ? null : _targetChannels.takeReported();
+		open(target, arguments);
+	}
+
+	private void open(ContextMenuTarget target, Map<String, Object> arguments) {
 		if (_targetChannels != null) {
-			_targetChannels.publish(target);
+			try {
+				_targetChannels.publish(target);
+			} catch (ChannelVetoException veto) {
+				throw veto.withContinuation(() -> {
+					if (isDisposed()) {
+						return;
+					}
+					if (target.isDeleted()) {
+						throw TopLogicException.warning(
+							com.top_logic.layout.react.I18NConstants.ERROR_OBJECT_DELETED_MEANWHILE);
+					}
+					open(target, arguments);
+				});
+			}
 		}
 		for (ContextMenuContribution contribution : _contributions) {
 			for (CommandModel command : contribution.commands()) {

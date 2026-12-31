@@ -8,15 +8,16 @@ package com.top_logic.service.openapi.client.registry;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.treexf.TreeMaterializer.Factory;
 import com.top_logic.model.search.expr.SearchExpression;
+import com.top_logic.model.search.expr.config.SearchBuilder;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.config.operations.ArgumentDescriptor;
 import com.top_logic.model.search.expr.config.operations.ArgumentDescriptorBuilder;
 import com.top_logic.model.search.expr.config.operations.MethodBuilder;
-import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.service.openapi.client.registry.conf.MethodDefinition;
 import com.top_logic.service.openapi.client.registry.conf.ParameterDefinition;
 import com.top_logic.service.openapi.client.registry.impl.CallHandler;
 import com.top_logic.service.openapi.client.registry.impl.RPCMethod;
+import com.top_logic.util.model.ModelService;
 
 /**
  * {@link MethodBuilder} creating {@link SearchExpression} implementations that call external APIs.
@@ -51,7 +52,7 @@ final class ServiceMethodBuilder implements MethodBuilder<RPCMethod>, Factory {
 				if (defaultValue == null) {
 					builder.optional(name);
 				} else {
-					builder.optional(name, () -> QueryExecutor.compileExpr(defaultValue));
+					builder.optional(name, () -> SearchBuilder.toSearchExpression(ModelService.getApplicationModel(), defaultValue));
 				}
 			}
 		}

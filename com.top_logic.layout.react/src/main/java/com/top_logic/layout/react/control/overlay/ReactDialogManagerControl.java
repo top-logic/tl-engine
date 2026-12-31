@@ -41,6 +41,9 @@ public class ReactDialogManagerControl extends ReactControl implements DialogMan
 
 	private final List<DialogEntry> _stack = new ArrayList<>();
 
+	/** The dialog opened by the last {@link #openQuestion(ReactControl, DialogResultHandler)}. */
+	private DialogEntry _question;
+
 	/**
 	 * Creates a dialog manager control.
 	 *
@@ -70,6 +73,11 @@ public class ReactDialogManagerControl extends ReactControl implements DialogMan
 	@Override
 	public DialogHandle openDialog(boolean closeOnBackdrop, ReactControl child, DirtyChannel dirtyChannel,
 			DialogResultHandler<Void> handler) {
+		return open(closeOnBackdrop, child, dirtyChannel, handler);
+	}
+
+	private DialogEntry open(boolean closeOnBackdrop, ReactControl child, DirtyChannel dirtyChannel,
+			DialogResultHandler<Void> handler) {
 		ReactContext ctx = getReactContext();
 
 		ReactDialogControl dialog = new ReactDialogControl(ctx, closeOnBackdrop, this::dismissTopDialog);
@@ -88,6 +96,55 @@ public class ReactDialogManagerControl extends ReactControl implements DialogMan
 		}
 
 		return entry;
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>
+	 * The dialog of the former question stays displayed and shows the new one. Closing it and opening
+	 * another one would show both to the user, while the former one fades out.
+	 * </p>
+	 */
+	@Override
+	public DialogHandle openQuestion(ReactControl child, DialogResultHandler<Void> handler) {
+		DialogEntry former = _question;
+		boolean replace = former != null && former.isClosable() && !_stack.isEmpty()
+			&& _stack.get(_stack.size() - 1) == former;
+		if (!replace) {
+			_question = open(false, child, null, handler);
+			return _question;
+		}
+		return replaceQuestion(former, child, handler);
+	}
+
+	/**
+	 * Cancels the given topmost question, and shows the given one in its dialog.
+	 */
+	private DialogEntry replaceQuestion(DialogEntry former, ReactControl child, DialogResultHandler<Void> handler) {
+		ReactDialogControl dialog = former.dialog();
+		// The handler finds the question closed, as with every other close.
+		_stack.remove(former);
+		boolean cancelled = false;
+		try {
+			former.handler().onResult(DialogResult.cancelled());
+			cancelled = true;
+		} finally {
+			if (!cancelled) {
+				TeardownScope.run(() -> {
+					dialog.cleanupTree();
+					patchDialogsState();
+				});
+			}
+		}
+		DialogEntry result = new DialogEntry(dialog, null, handler);
+		TeardownScope.run(() -> {
+			dialog.replaceChild(child);
+			_stack.add(result);
+			_question = result;
+			patchDialogsState();
+		});
+		return result;
 	}
 
 	@Override

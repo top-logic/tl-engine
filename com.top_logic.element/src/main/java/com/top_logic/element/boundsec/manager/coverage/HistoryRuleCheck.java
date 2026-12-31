@@ -384,6 +384,9 @@ final class HistoryRuleCheck {
 
 	/**
 	 * The types at the end of the chain of access parents of the given type.
+	 *
+	 * @return Without the types behind an access parent whose types are not known statically, so that
+	 *         an undecidable delegation never produces a finding.
 	 */
 	private Set<TLClass> roleHolderTypes(TLClass type, Set<TLClass> visited) {
 		if (!visited.add(type)) {
@@ -392,8 +395,12 @@ final class HistoryRuleCheck {
 		if (_accessRights.getAccessParent(type) == null) {
 			return Collections.singleton(type);
 		}
+		Set<TLClass> parentTypes = _accessRights.getAccessParentTypes(type);
+		if (parentTypes == null) {
+			return Collections.emptySet();
+		}
 		Set<TLClass> result = new LinkedHashSet<>();
-		for (TLClass parent : _accessRights.getAccessParentTypes(type)) {
+		for (TLClass parent : parentTypes) {
 			for (TLClass concrete : TLModelUtil.getConcreteReflexiveTransitiveSpecializations(parent)) {
 				result.addAll(roleHolderTypes(concrete, visited));
 			}

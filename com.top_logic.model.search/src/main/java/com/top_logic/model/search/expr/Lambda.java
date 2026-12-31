@@ -112,16 +112,46 @@ public class Lambda extends SearchExpression implements Definition {
 						return this;
 					}
 
+					return _body.evalWith(bodyContext(outerArgs), outerArgs.next());
+				}
+
+				@Override
+				boolean testBody(EvalContext outerDefinitions, Args outerArgs) {
+					return evalCondition(_body, bodyContext(outerArgs), outerArgs.next());
+				}
+
+				private EvalContext bodyContext(Args outerArgs) {
 					// Copy to avoid race conditions.
 					EvalContext execSnapshot = contextSnapshot.snapshot();
 
 					execSnapshot.defineVar(_key, outerArgs.value());
-					return _body.evalWith(execSnapshot, outerArgs.next());
+					return execSnapshot;
 				}
 			};
 		}
 		innerDefinitions.defineVar(_key, innerArgs.value());
 		return _body.evalWith(innerDefinitions, innerArgs.next());
+	}
+
+	@Override
+	final boolean testWith(EvalContext context, Args args) {
+		if (!args.hasValue()) {
+			return super.testWith(context, args);
+		}
+		context.enterNested();
+		try {
+			return testBody(context, args);
+		} finally {
+			context.leaveNested();
+		}
+	}
+
+	/**
+	 * Decides about the result of the body for the given (at least one) arguments.
+	 */
+	boolean testBody(EvalContext definitions, Args args) {
+		definitions.defineVar(_key, args.value());
+		return evalCondition(_body, definitions, args.next());
 	}
 
 }

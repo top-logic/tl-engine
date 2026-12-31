@@ -16,6 +16,43 @@ public interface DropRegion extends com.top_logic.react.flow.data.Decoration, co
 	/** Identifier for the {@link com.top_logic.react.flow.data.DropRegion} type in JSON format. */
 	String DROP_REGION__TYPE = "DropRegion";
 
+	/** @see #isWithArguments() */
+	String WITH_ARGUMENTS__PROP = "withArguments";
+
+	/** @see #getArguments() */
+	String ARGUMENTS__PROP = "arguments";
+
+	/**
+	 * Whether a drop on the region carries {@link #getArguments()}.
+	 *
+	 * <p>
+	 * Derived state the server keeps in sync with the {@link #getArguments()}, which are not transmitted.
+	 * It tells the client to name the region also in a drop made on the diagram as a whole.
+	 * </p>
+	 */
+	boolean isWithArguments();
+
+	/**
+	 * @see #isWithArguments()
+	 */
+	com.top_logic.react.flow.data.DropRegion setWithArguments(boolean value);
+
+	/**
+	 * Server-side-only field to store the further values of a drop made on the region: a map from the
+	 * names of the parameters of the drops to their values, {@code null} for none.
+	 */
+	java.lang.Object getArguments();
+
+	/**
+	 * @see #getArguments()
+	 */
+	com.top_logic.react.flow.data.DropRegion setArguments(java.lang.Object value);
+
+	/**
+	 * Checks, whether {@link #getArguments()} has a value.
+	 */
+	boolean hasArguments();
+
 	@Override
 	com.top_logic.react.flow.data.DropRegion setContent(com.top_logic.react.flow.data.Box value);
 

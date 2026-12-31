@@ -5,6 +5,8 @@ package com.top_logic.react.flow.data.impl;
  */
 public class GraphEdge_Impl extends com.top_logic.react.flow.data.impl.Widget_Impl implements com.top_logic.react.flow.data.GraphEdge {
 
+	private com.top_logic.react.flow.data.GraphLayout _owner = null;
+
 	private com.top_logic.react.flow.data.Box _source = null;
 
 	private com.top_logic.react.flow.data.Box _target = null;
@@ -56,11 +58,19 @@ public class GraphEdge_Impl extends com.top_logic.react.flow.data.impl.Widget_Im
 	private final java.util.List<com.top_logic.react.flow.data.EdgeDecoration> _decorations = new de.haumacher.msgbuf.util.ReferenceList<com.top_logic.react.flow.data.EdgeDecoration>() {
 		@Override
 		protected void beforeAdd(int index, com.top_logic.react.flow.data.EdgeDecoration element) {
+			com.top_logic.react.flow.data.impl.EdgeDecoration_Impl added = (com.top_logic.react.flow.data.impl.EdgeDecoration_Impl) element;
+			com.top_logic.react.flow.data.Widget oldContainer = added.getOwner();
+			if (oldContainer != null && oldContainer != GraphEdge_Impl.this) {
+				throw new IllegalStateException("Object may not be part of two different containers.");
+			}
 			_listener.beforeAdd(GraphEdge_Impl.this, DECORATIONS__PROP, index, element);
+			added.internalSetOwner(GraphEdge_Impl.this);
 		}
 
 		@Override
 		protected void afterRemove(int index, com.top_logic.react.flow.data.EdgeDecoration element) {
+			com.top_logic.react.flow.data.impl.EdgeDecoration_Impl removed = (com.top_logic.react.flow.data.impl.EdgeDecoration_Impl) element;
+			removed.internalSetOwner(null);
 			_listener.afterRemove(GraphEdge_Impl.this, DECORATIONS__PROP, index, element);
 		}
 
@@ -74,8 +84,6 @@ public class GraphEdge_Impl extends com.top_logic.react.flow.data.impl.Widget_Im
 
 	private boolean _selected = false;
 
-	private transient com.top_logic.react.flow.svg.event.Registration _clickHandler = null;
-
 	/**
 	 * Creates a {@link GraphEdge_Impl} instance.
 	 *
@@ -88,6 +96,34 @@ public class GraphEdge_Impl extends com.top_logic.react.flow.data.impl.Widget_Im
 	@Override
 	public TypeKind kind() {
 		return TypeKind.GRAPH_EDGE;
+	}
+
+	@Override
+	public final com.top_logic.react.flow.data.GraphLayout getOwner() {
+		return _owner;
+	}
+
+	/**
+	 * Internal setter for updating derived field.
+	 */
+	com.top_logic.react.flow.data.GraphEdge setOwner(com.top_logic.react.flow.data.GraphLayout value) {
+		internalSetOwner(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #getOwner()} without chain call utility. */
+	protected final void internalSetOwner(com.top_logic.react.flow.data.GraphLayout value) {
+		_listener.beforeSet(this, OWNER__PROP, value);
+		if (value != null && _owner != null) {
+			throw new IllegalStateException("Object may not be part of two different containers.");
+		}
+		_owner = value;
+		_listener.afterChanged(this, OWNER__PROP);
+	}
+
+	@Override
+	public final boolean hasOwner() {
+		return _owner != null;
 	}
 
 	@Override
@@ -366,29 +402,6 @@ public class GraphEdge_Impl extends com.top_logic.react.flow.data.impl.Widget_Im
 	}
 
 	@Override
-	public final com.top_logic.react.flow.svg.event.Registration getClickHandler() {
-		return _clickHandler;
-	}
-
-	@Override
-	public com.top_logic.react.flow.data.GraphEdge setClickHandler(com.top_logic.react.flow.svg.event.Registration value) {
-		internalSetClickHandler(value);
-		return this;
-	}
-
-	/** Internal setter for {@link #getClickHandler()} without chain call utility. */
-	protected final void internalSetClickHandler(com.top_logic.react.flow.svg.event.Registration value) {
-		_listener.beforeSet(this, CLICK_HANDLER__PROP, value);
-		_clickHandler = value;
-		_listener.afterChanged(this, CLICK_HANDLER__PROP);
-	}
-
-	@Override
-	public final boolean hasClickHandler() {
-		return _clickHandler != null;
-	}
-
-	@Override
 	public com.top_logic.react.flow.data.GraphEdge setCssClass(String value) {
 		internalSetCssClass(value);
 		return this;
@@ -427,6 +440,7 @@ public class GraphEdge_Impl extends com.top_logic.react.flow.data.impl.Widget_Im
 	static final java.util.List<String> PROPERTIES;
 	static {
 		java.util.List<String> local = java.util.Arrays.asList(
+			OWNER__PROP, 
 			SOURCE__PROP, 
 			TARGET__PROP, 
 			PRIORITY__PROP, 
@@ -438,8 +452,7 @@ public class GraphEdge_Impl extends com.top_logic.react.flow.data.impl.Widget_Im
 			DASHES__PROP, 
 			DECORATIONS__PROP, 
 			SELECTABLE__PROP, 
-			SELECTED__PROP, 
-			CLICK_HANDLER__PROP);
+			SELECTED__PROP);
 		java.util.List<String> tmp = new java.util.ArrayList<>();
 		tmp.addAll(com.top_logic.react.flow.data.impl.Widget_Impl.PROPERTIES);
 		tmp.addAll(local);
@@ -452,7 +465,7 @@ public class GraphEdge_Impl extends com.top_logic.react.flow.data.impl.Widget_Im
 		java.util.HashSet<String> tmp = new java.util.HashSet<>();
 		tmp.addAll(com.top_logic.react.flow.data.impl.Widget_Impl.TRANSIENT_PROPERTIES);
 		tmp.addAll(java.util.Arrays.asList(
-				CLICK_HANDLER__PROP));
+				));
 		TRANSIENT_PROPERTIES = java.util.Collections.unmodifiableSet(tmp);
 	}
 
@@ -469,6 +482,7 @@ public class GraphEdge_Impl extends com.top_logic.react.flow.data.impl.Widget_Im
 	@Override
 	public Object get(String field) {
 		switch (field) {
+			case OWNER__PROP: return getOwner();
 			case SOURCE__PROP: return getSource();
 			case TARGET__PROP: return getTarget();
 			case PRIORITY__PROP: return getPriority();
@@ -481,7 +495,6 @@ public class GraphEdge_Impl extends com.top_logic.react.flow.data.impl.Widget_Im
 			case DECORATIONS__PROP: return getDecorations();
 			case SELECTABLE__PROP: return isSelectable();
 			case SELECTED__PROP: return isSelected();
-			case CLICK_HANDLER__PROP: return getClickHandler();
 			default: return super.get(field);
 		}
 	}
@@ -501,7 +514,6 @@ public class GraphEdge_Impl extends com.top_logic.react.flow.data.impl.Widget_Im
 			case DECORATIONS__PROP: internalSetDecorations(de.haumacher.msgbuf.util.Conversions.asList(com.top_logic.react.flow.data.EdgeDecoration.class, value)); break;
 			case SELECTABLE__PROP: internalSetSelectable((boolean) value); break;
 			case SELECTED__PROP: internalSetSelected((boolean) value); break;
-			case CLICK_HANDLER__PROP: internalSetClickHandler((com.top_logic.react.flow.svg.event.Registration) value); break;
 			default: super.set(field, value); break;
 		}
 	}
@@ -554,6 +566,14 @@ public class GraphEdge_Impl extends com.top_logic.react.flow.data.impl.Widget_Im
 	@Override
 	public void writeFieldValue(de.haumacher.msgbuf.graph.Scope scope, de.haumacher.msgbuf.json.JsonWriter out, String field) throws java.io.IOException {
 		switch (field) {
+			case OWNER__PROP: {
+				if (hasOwner()) {
+					getOwner().writeTo(scope, out);
+				} else {
+					out.nullValue();
+				}
+				break;
+			}
 			case SOURCE__PROP: {
 				if (hasSource()) {
 					getSource().writeTo(scope, out);
@@ -620,13 +640,6 @@ public class GraphEdge_Impl extends com.top_logic.react.flow.data.impl.Widget_Im
 			}
 			case SELECTED__PROP: {
 				out.value(isSelected());
-				break;
-			}
-			case CLICK_HANDLER__PROP: {
-				if (hasClickHandler()) {
-				} else {
-					out.nullValue();
-				}
 				break;
 			}
 			default: super.writeFieldValue(scope, out, field);

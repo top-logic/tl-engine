@@ -7,10 +7,12 @@ package test.com.top_logic.util.sched.model;
 
 import java.lang.Thread.State;
 import java.util.Date;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.locks.LockSupport;
 import java.util.function.BooleanSupplier;
 
 import junit.framework.Test;
@@ -25,7 +27,11 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.KBSetup;
 import test.com.top_logic.util.sched.TestingScheduler;
 
+import test.com.top_logic.util.sched.model.CallbackTestTask.StartPhase;
+
 import com.top_logic.base.administration.MaintenanceWindowManager;
+import com.top_logic.basic.CalledByReflection;
+import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.sched.ScheduledThread;
@@ -187,6 +193,78 @@ public class TestSchedulerMaintenanceMode extends BasicTestCase {
 		waitUntil("Task not started at the end of the maintenance mode.", () -> task.getRuns() == 1);
 	}
 
+	/** {@link CallbackTestTask} that runs once in the cluster and has a persistent log. */
+	public static class ClusterWideTask extends CallbackTestTask {
+
+		/** Creates a {@link ClusterWideTask} from configuration. */
+		@CalledByReflection
+		public ClusterWideTask(InstantiationContext context, Config<?> config) {
+			super(context, config);
+		}
+
+		@Override
+		public boolean isNodeLocal() {
+			return false;
+		}
+	}
+
+	/**
+	 * The shutdown stops also a task that a thread waiting for the maintenance mode is just starting,
+	 * when the scheduler signals the shutdown.
+	 */
+	public void testShutdownWhileTaskStarts() throws Exception {
+		stopScheduler();
+		_scheduler = TestingScheduler.newStartedScheduler(getName(), TimeUnit.HOURS.toMillis(1), 5000, TIMEOUT, 1000);
+		_scheduler.awaitThreadInitialized(TIMEOUT);
+		TestingScheduler scheduler = _scheduler;
+		// With a delay, not the dispatch thread starts the task, which has to signal the shutdown.
+		CallbackTestTask task = createTask(true, 1500, ClusterWideTask.class);
+		CountDownLatch signaled = new CountDownLatch(2);
+		CountDownLatch ended = new CountDownLatch(1);
+		// The scheduler checks the running tasks after the signal, and at most once in the round before.
+		Runnable afterCheck = new Runnable() {
+			@Override
+			public void run() {
+				signaled.countDown();
+				if (signaled.getCount() > 0) {
+					scheduler.setBeforeStartTasksHook(this);
+				} else {
+					await(ended);
+				}
+			}
+		};
+		task.setStartCallback(StartPhase.BEFORE_STARTED, () -> {
+			scheduler.setBeforeStartTasksHook(afterCheck);
+			scheduler.signalStop();
+			await(signaled);
+		});
+		AtomicBoolean stopped = new AtomicBoolean();
+		task.setStartCallback(StartPhase.BEFORE_LOG, () -> {
+			// The thread that starts the task sends the signal in parallel.
+			long timeout = System.currentTimeMillis() + TIMEOUT / 2;
+			while (!task.getCancelScope().isCancelled() && System.currentTimeMillis() < timeout) {
+				LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(1));
+			}
+			stopped.set(task.getCancelScope().isCancelled());
+			ended.countDown();
+		});
+		scheduler.startTask(task);
+
+		await(ended);
+		assertTrue("The task was not asked to stop.", stopped.get());
+		scheduler.getSchedulerThread().join(TIMEOUT);
+		assertFalse("The scheduler has not stopped.", scheduler.getSchedulerThread().isAlive());
+		assertEquals(0, task.getRuns());
+	}
+
+	private static void await(CountDownLatch latch) {
+		try {
+			assertTrue("Timeout.", latch.await(TIMEOUT, TimeUnit.MILLISECONDS));
+		} catch (InterruptedException ex) {
+			throw new RuntimeException(ex);
+		}
+	}
+
 	/**
 	 * An action registered by the running task runs after the {@link Scheduler} processed the end of
 	 * the task, not already when the task thread ends.
@@ -239,10 +317,18 @@ public class TestSchedulerMaintenanceMode extends BasicTestCase {
 	}
 
 	private CallbackTestTask createTask(boolean needsMaintenanceMode) {
-		CallbackTestTask.Config<?> config = TypedConfiguration.newConfigItem(CallbackTestTask.Config.class);
+		return createTask(needsMaintenanceMode, 0, CallbackTestTask.class);
+	}
+
+	private CallbackTestTask createTask(boolean needsMaintenanceMode, long maintenanceModeDelay,
+			Class<? extends CallbackTestTask> implementationClass) {
+		@SuppressWarnings("unchecked")
+		CallbackTestTask.Config<CallbackTestTask> config =
+			TypedConfiguration.newConfigItem(CallbackTestTask.Config.class);
+		config.setImplementationClass(implementationClass);
 		config.setName(getName());
 		config.setNeedingMaintenanceMode(needsMaintenanceMode);
-		config.setMaintenanceModeDelay(0);
+		config.setMaintenanceModeDelay(maintenanceModeDelay);
 		CallbackTestTask task = SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY.getInstance(config);
 		// No schedule: The task runs only when forced.
 		_scheduler.addTask(task);

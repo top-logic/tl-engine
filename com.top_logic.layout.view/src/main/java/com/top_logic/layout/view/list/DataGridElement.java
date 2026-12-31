@@ -791,6 +791,7 @@ public class DataGridElement implements UIElement {
 		_cardContent = config.getCard().stream()
 			.map(context::getInstance)
 			.collect(Collectors.toList());
+		DragSourceBinding.check(context, config.getDrag(), DataGridDragConfig.CARD_EXECUTABILITY);
 		_drops = config.getDrops().stream()
 			.map(drop -> DeclaredDrop.compile(context, drop, DropSignature.CELL))
 			.toList();

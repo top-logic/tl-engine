@@ -36,15 +36,6 @@ public interface TLStructuredTypePartBase extends com.top_logic.model.DerivedTLT
 	String BAG_ATTR = "bag";
 
 	/**
-	 * Part <code>classifiedBy</code> of <code>TLStructuredTypePart</code>
-	 * 
-	 * <p>
-	 * Declared as <code>tl.model:TLClassifier</code> in configuration.
-	 * </p>
-	 */
-	String CLASSIFIED_BY_ATTR = "classifiedBy";
-
-	/**
 	 * Part <code>definition</code> of <code>TLStructuredTypePart</code>
 	 * 
 	 * <p>

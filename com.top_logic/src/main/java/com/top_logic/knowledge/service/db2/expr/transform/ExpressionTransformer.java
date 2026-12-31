@@ -212,7 +212,7 @@ public abstract class ExpressionTransformer<A> extends DescendingQueryVisitor<Qu
 
 	@Override
 	protected Order process(OrderSpec expr, Expression expression) {
-		return order(expression, expr.isDescending());
+		return order(expression, expr.isDescending(), expr.getNullOrder());
 	}
 
 	@Override

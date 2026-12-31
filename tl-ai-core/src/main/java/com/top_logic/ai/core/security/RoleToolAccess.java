@@ -8,19 +8,22 @@ package com.top_logic.ai.core.security;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.Function;
 
 import com.top_logic.ai.tool.api.ToolGroups;
+import com.top_logic.ai.core.agent.NameRef;
+import com.top_logic.ai.core.agent.TopLogicAgentDefinitions;
 import com.top_logic.ai.core.mcp.McpSignInTool;
 import com.top_logic.ai.core.security.ToolAccessPolicy.BackgroundAllowlist;
-import com.top_logic.ai.core.security.ToolAccessPolicy.Baseline;
-import com.top_logic.ai.core.security.ToolAccessPolicy.Grant;
 import com.top_logic.ai.core.security.ToolAccessPolicy.GroupMembership;
 import com.top_logic.ai.core.security.ToolAccessPolicy.RoleAccess;
+import com.top_logic.ai.core.security.ToolAccessPolicy.ToolPermissions;
 
 /**
  * Decides whether the roles a user holds grant them a given tool.
@@ -38,8 +41,7 @@ import com.top_logic.ai.core.security.ToolAccessPolicy.RoleAccess;
  * <li>An explicit deny from <em>any</em> held role rejects the tool outright.</li>
  * <li>Every capability in {@link #IMPLICIT_BASELINE} is granted to every user without being
  * configured.</li>
- * <li>The baseline grants apply to every user - the configured ones, or {@link #DEFAULT_BASELINE}
- * when the policy declares no {@code <baseline>} at all.</li>
+ * <li>The grants of {@code <all-users>} apply to every user.</li>
  * <li>The grants of all held roles are unioned.</li>
  * <li>Anything not reached by the above is denied.</li>
  * </ol>
@@ -117,7 +119,7 @@ public class RoleToolAccess {
 	 *
 	 * <p>
 	 * Two groups no administrator has to configure, for the same kind of reason: an agent that cannot
-	 * do these is not restricted but broken, and a forgotten {@code <baseline>} must not be able to
+	 * do these is not restricted but broken, and a forgotten {@code <all-users>} must not be able to
 	 * produce that state. They therefore reach every role - including a role that appears with an empty
 	 * grant list, and a user with no role at all - and they reach unattended runs too, so that the same
 	 * omission cannot silence a background run either.
@@ -134,67 +136,11 @@ public class RoleToolAccess {
 	 * <p>
 	 * An explicit deny still wins, because denies are evaluated first: an administrator who takes a
 	 * capability away from a role has said so out loud, which is a different thing from never having
-	 * mentioned it. Declaring either in {@code <baseline>} stays legal and is a no-op.
+	 * mentioned it. Declaring either in {@code <all-users>} stays legal and is a no-op.
 	 * </p>
 	 */
 	public static final Set<String> IMPLICIT_BASELINE =
 		Set.of(ToolGroups.INTERACTION, ToolGroups.INTROSPECTION);
-
-	/**
-	 * The capabilities every user gets when the policy declares no {@code <baseline>} at all.
-	 *
-	 * <p>
-	 * The point of this default is that an application which has configured nothing should look
-	 * <em>unconfigured</em> rather than broken. Without it, the only capability left after #288 removed
-	 * the permissive security mode is {@link #IMPLICIT_BASELINE} - the agent boots, answers questions,
-	 * can say what it carries and can do nothing useful, which reads as a defect.
-	 * </p>
-	 *
-	 * <p>
-	 * Exactly two groups, and the list must stay exactly these two:
-	 * </p>
-	 * <ul>
-	 * <li>{@link ToolGroups#MODEL_READ} - browse the meta-model: modules, types, attributes. No
-	 * business data.</li>
-	 * <li>{@link ToolGroups#DATA_READ} - read business instances.</li>
-	 * </ul>
-	 *
-	 * <p>
-	 * An application that writes a {@code <baseline>} replaces this entirely, and
-	 * {@code <baseline/>} says "nothing beyond {@link #IMPLICIT_BASELINE}".
-	 * </p>
-	 *
-	 * @see ToolAccessPolicy#getBaseline()
-	 */
-	/*
-	 * Issue #293. What is excluded, and why, so that nobody widens this casually:
-	 *
-	 *   data.write, model.structure, agent.authoring, agent.meta, workspace
-	 *       All of them mutate something. A default must not.
-	 *   egress
-	 *       Web fetch and the browser tools send data outward. A default that can exfiltrate is not a
-	 *       read-only default.
-	 *   script
-	 *       TL-Script reaches every type; its enumeration results were the leak #289 closed; and
-	 *       changeData is a path to a persisted write. Never a default.
-	 *
-	 * A word on why data.read is defensible here. The justification is that L1 grants the *ability to
-	 * ask* and L2 decides per object what is actually visible - so an application with no
-	 * <security-config> is answered "nothing" by the engine's deny-all rights, and one with a
-	 * <security-config> gets exactly what it configured.
-	 *
-	 * That argument holds since #289/#295. The data tools do consult L2: every TLObject they render
-	 * passes ReadFilter, which cannot be constructed without the run's ModelSecurity, and TidResolver
-	 * is itself the read check - so InstanceBrowserTool's identities, counts and attribute values and
-	 * a TL-Script result are all filtered per object and per attribute. Two values no output-boundary
-	 * filter can reach - a cardinality TL-Script reduced to a number before the filter saw it and a
-	 * label reached through string coercion - are bounded by the secured evaluation of the script
-	 * instead, which delivers only the objects the account may discover. Both are stated in the
-	 * developer article ai/security/data-authorization and asserted in SecDemoReadFilterTest, and
-	 * nothing in the documentation may claim more than that.
-	 */
-	public static final List<String> DEFAULT_BASELINE =
-		List.of(ToolGroups.MODEL_READ, ToolGroups.DATA_READ);
 
 	private final ToolAccessPolicy _policy;
 
@@ -232,30 +178,100 @@ public class RoleToolAccess {
 	private static Set<String> namedTools(ToolAccessPolicy policy, Set<String> groupedTools) {
 		// Sorted, so that the same policy explains a decision with the same rule every time.
 		Set<String> result = new TreeSet<>(groupedTools);
-		if (policy.getBaseline() != null) {
-			addNamedTools(result, policy.getBaseline().getGrants());
-		}
+		result.addAll(TopLogicAgentDefinitions.toNames(policy.getAllUsers().getTools()));
 		for (RoleAccess role : policy.getToolAccess().values()) {
-			addNamedTools(result, role.getGrants());
+			result.addAll(TopLogicAgentDefinitions.toNames(role.getGrants().getTools()));
 		}
 		return result;
 	}
 
-	private static void addNamedTools(Set<String> names, Collection<Grant> grants) {
-		for (Grant grant : grants) {
-			names.addAll(grant.getTools());
-		}
-	}
-
+	/**
+	 * The one group each member is in: the last one, if the policy assigns it to several.
+	 *
+	 * @see #ambiguousAssignments(Collection)
+	 */
 	private static Map<String, String> indexConfiguredGroups(ToolAccessPolicy policy,
-			Function<GroupMembership, List<String>> members) {
+			Function<GroupMembership, Collection<? extends NameRef>> members) {
 		Map<String, String> result = new HashMap<>();
-		for (Map.Entry<String, GroupMembership> entry : policy.getToolGroups().entrySet()) {
-			for (String member : members.apply(entry.getValue())) {
-				result.put(member, entry.getKey());
+		for (Map.Entry<String, Set<String>> entry : allConfiguredGroups(policy, members).entrySet()) {
+			for (String group : entry.getValue()) {
+				result.put(entry.getKey(), group);
 			}
 		}
 		return result;
+	}
+
+	/** All groups the policy assigns each member to, in the order of the policy. */
+	private static Map<String, Set<String>> allConfiguredGroups(ToolAccessPolicy policy,
+			Function<GroupMembership, Collection<? extends NameRef>> members) {
+		Map<String, Set<String>> result = new TreeMap<>();
+		for (Map.Entry<String, GroupMembership> entry : policy.getToolGroups().entrySet()) {
+			for (String member : TopLogicAgentDefinitions.toNames(members.apply(entry.getValue()))) {
+				result.computeIfAbsent(member, name -> new LinkedHashSet<>()).add(entry.getKey());
+			}
+		}
+		return result;
+	}
+
+	/**
+	 * A tool or an MCP server that the policy assigns to more than one group.
+	 *
+	 * @param name
+	 *        The name of the tool or server as the policy writes it.
+	 * @param server
+	 *        Whether it is an MCP server.
+	 * @param groups
+	 *        All groups it is assigned to, in the order of the policy.
+	 * @param effectiveGroup
+	 *        The one of these groups that decides about it.
+	 */
+	public record AmbiguousAssignment(String name, boolean server, List<String> groups, String effectiveGroup) {
+		// Pure data.
+	}
+
+	/**
+	 * The tools and MCP servers the policy assigns to more than one group.
+	 *
+	 * <p>
+	 * A tool is in one group only, so all but one of these assignments are without effect. A tool
+	 * assigned by its name and by its server is not among them: the assignment by name is the way to
+	 * take one tool of a server into another group.
+	 * </p>
+	 *
+	 * @param tools
+	 *        The tools the application has. A tool has {@link ToolIdentity#names() several names}, and
+	 *        only a tool given here is recognized if two groups list it under different ones.
+	 * @return The findings, tools first, each sorted by name.
+	 */
+	public List<AmbiguousAssignment> ambiguousAssignments(Collection<ToolIdentity> tools) {
+		Map<String, Set<String>> byTool = allConfiguredGroups(_policy, GroupMembership::getTools);
+		Map<String, AmbiguousAssignment> ambiguous = new TreeMap<>();
+		byTool.forEach((name, groups) -> collectAmbiguous(name, false, groups, _configuredGroups.get(name), ambiguous));
+		for (ToolIdentity tool : tools) {
+			List<String> assignedNames = tool.names().stream().filter(byTool::containsKey).toList();
+			if (assignedNames.size() > 1) {
+				Set<String> groups = new LinkedHashSet<>();
+				for (String name : assignedNames) {
+					groups.addAll(byTool.get(name));
+					ambiguous.remove(name);
+				}
+				collectAmbiguous(assignedNames.get(0), false, groups, configuredGroupOf(tool), ambiguous);
+			}
+		}
+		List<AmbiguousAssignment> result = new ArrayList<>(ambiguous.values());
+
+		Map<String, AmbiguousAssignment> ambiguousServers = new TreeMap<>();
+		allConfiguredGroups(_policy, GroupMembership::getServers).forEach(
+			(name, groups) -> collectAmbiguous(name, true, groups, _serverGroups.get(name), ambiguousServers));
+		result.addAll(ambiguousServers.values());
+		return result;
+	}
+
+	private static void collectAmbiguous(String name, boolean server, Set<String> groups, String effectiveGroup,
+			Map<String, AmbiguousAssignment> result) {
+		if (groups.size() > 1) {
+			result.put(name, new AmbiguousAssignment(name, server, List.copyOf(groups), effectiveGroup));
+		}
 	}
 
 	/**
@@ -347,7 +363,6 @@ public class RoleToolAccess {
 				return new Decision.Denied("Permission denied: tool '" + label
 					+ "' is explicitly denied to your role '" + rule.roleName() + "'.");
 			case IMPLICIT_BASELINE:
-			case DEFAULT_BASELINE:
 			case BASELINE:
 				return new Decision.Granted(BASELINE_ROLE, group);
 			case ROLE_GRANT:
@@ -452,16 +467,7 @@ public class RoleToolAccess {
 	}
 
 	/**
-	 * The rule that grants the given tool, ignoring every {@code <deny>}.
-	 *
-	 * <p>
-	 * One of the two places the {@code <baseline>} element's three states are read, together with
-	 * {@link #grantingCapabilityRule(List, String)}: a declared list is evaluated as written, and an
-	 * absent one means {@link #DEFAULT_BASELINE}. An explicitly empty list is a declared list, so it
-	 * grants nothing - which is what makes "no extra grants" sayable at all. The default names groups
-	 * only, so an ungrouped tool is not reached by it - deliberately: a tool nobody classified must
-	 * not become callable because nobody configured a baseline either.
-	 * </p>
+	 * The rule that grants the given tool, ignoring every refusal.
 	 *
 	 * @return The granting rule in the order the decision applies them - implicit baseline, baseline,
 	 *         role grants - or <code>null</code> if nothing grants the tool.
@@ -470,14 +476,9 @@ public class RoleToolAccess {
 		if (isImplicitBaseline(group)) {
 			return ToolAccessRule.implicitBaseline(group);
 		}
-		Baseline declared = _policy.getBaseline();
-		if (declared != null) {
-			Match baseline = firstMatch(declared.getGrants(), tool, group);
-			if (baseline != null) {
-				return ToolAccessRule.baseline(baseline.group(), baseline.namedTool());
-			}
-		} else if (group != null && DEFAULT_BASELINE.contains(group)) {
-			return ToolAccessRule.defaultBaseline(group);
+		Match baseline = firstMatch(_policy.getAllUsers(), tool, group);
+		if (baseline != null) {
+			return ToolAccessRule.baseline(baseline.group(), baseline.namedTool());
 		}
 		for (String roleName : roleNames) {
 			RoleAccess role = _policy.getToolAccess().get(roleName);
@@ -499,7 +500,7 @@ public class RoleToolAccess {
 	 * <p>
 	 * The capability-level counterpart of {@link #explain(Collection, ToolIdentity)}, and the
 	 * implementation {@link #checkCapability(Collection, String, String)} delegates to. Like that
-	 * method it reads {@code <grant group="...">} entries only, and like
+	 * method it reads the {@link ToolPermissions#getGroups() groups} only, and like
 	 * {@link #explain(Collection, ToolIdentity)} it says nothing about the run - including nothing
 	 * about {@link #IMPLICIT_BASELINE}, which a policy grants per tool group and not as an operation's
 	 * price. {@link EffectiveToolAccess#explainCapability(String)} is the one that answers for a whole
@@ -532,16 +533,11 @@ public class RoleToolAccess {
 	}
 
 	/**
-	 * The rule that grants the given capability as such, ignoring every {@code <deny>}.
+	 * The rule that grants the given capability as such, ignoring every refusal.
 	 */
 	private ToolAccessRule grantingCapabilityRule(List<String> roleNames, String capability) {
-		Baseline declared = _policy.getBaseline();
-		if (declared != null) {
-			if (grantsGroup(declared.getGrants(), capability)) {
-				return ToolAccessRule.baseline(capability, null);
-			}
-		} else if (DEFAULT_BASELINE.contains(capability)) {
-			return ToolAccessRule.defaultBaseline(capability);
+		if (grantsGroup(_policy.getAllUsers(), capability)) {
+			return ToolAccessRule.baseline(capability, null);
 		}
 		for (String roleName : roleNames) {
 			RoleAccess role = _policy.getToolAccess().get(roleName);
@@ -623,7 +619,7 @@ public class RoleToolAccess {
 	 * </p>
 	 *
 	 * <p>
-	 * Only {@code <grant group="...">} entries are consulted, never per-tool grants: the question is
+	 * Only the {@link ToolPermissions#getGroups() groups} are consulted, never the tools: the question is
 	 * about the capability itself, and a grant of one tool says nothing about a second capability that
 	 * tool can reach through an argument.
 	 * </p>
@@ -646,7 +642,6 @@ public class RoleToolAccess {
 				return new Decision.Denied("Permission denied: " + operation + " requires the '"
 					+ capability + "' capability, which is explicitly denied to your role '"
 					+ rule.roleName() + "'.");
-			case DEFAULT_BASELINE:
 			case BASELINE:
 				return new Decision.Granted(BASELINE_ROLE, capability);
 			case ROLE_GRANT:
@@ -679,7 +674,7 @@ public class RoleToolAccess {
 		if (allowlist.isAll()) {
 			return true;
 		}
-		return grantsGroup(allowlist.getGrants(), capability);
+		return grantsGroup(allowlist, capability);
 	}
 
 	/**
@@ -707,15 +702,11 @@ public class RoleToolAccess {
 	}
 
 	/**
-	 * Whether any entry of {@code entries} names the given group.
+	 * Whether the given permissions name the given group.
 	 */
-	private static boolean grantsGroup(Collection<Grant> entries, String group) {
-		for (Grant entry : entries) {
-			if (!isBlank(entry.getGroup()) && entry.getGroup().equals(group)) {
-				return true;
-			}
-		}
-		return false;
+	private static boolean grantsGroup(ToolPermissions permissions, String group) {
+		return group != null && !group.isBlank()
+			&& TopLogicAgentDefinitions.toNames(permissions.getGroups()).contains(group);
 	}
 
 	/**
@@ -772,7 +763,7 @@ public class RoleToolAccess {
 			// The explicit opt-out: unattended runs are bounded only by the user's own grants.
 			return true;
 		}
-		return matchesAny(allowlist.getGrants(), tool, group);
+		return matchesAny(allowlist, tool, group);
 	}
 
 	/**
@@ -787,51 +778,23 @@ public class RoleToolAccess {
 	}
 
 	/**
-	 * The capabilities the baseline grants every user under this policy, for a boot log or a
-	 * diagnostic.
-	 *
-	 * @return {@link #DEFAULT_BASELINE} when the policy declares no {@code <baseline>}, otherwise the
-	 *         groups it lists; never <code>null</code>.
+	 * The capability groups the policy grants every user, for a boot log or a diagnostic.
 	 */
 	public List<String> baselineGroups() {
-		Baseline declared = _policy.getBaseline();
-		if (declared == null) {
-			return DEFAULT_BASELINE;
-		}
-		List<String> groups = new ArrayList<>();
-		for (Grant grant : declared.getGrants()) {
-			String group = grant.getGroup();
-			if (group != null && !group.isBlank()) {
-				groups.add(group);
-			}
-		}
-		return groups;
+		return TopLogicAgentDefinitions.toNames(_policy.getAllUsers().getGroups());
 	}
 
 	/**
-	 * Whether the policy leaves the baseline to {@link #DEFAULT_BASELINE}.
+	 * Whether the given permissions cover the given tool.
 	 *
-	 * <p>
-	 * Told apart from a declared baseline so that the boot log can say which of the two an
-	 * administrator is looking at - {@code baseline=default} and {@code baseline=0} mean very different
-	 * things and used to be spelled the same.
-	 * </p>
+	 * @see #firstMatch(ToolPermissions, ToolIdentity, String)
 	 */
-	public boolean usesDefaultBaseline() {
-		return _policy.getBaseline() == null;
+	private static boolean matchesAny(ToolPermissions permissions, ToolIdentity tool, String group) {
+		return firstMatch(permissions, tool, group) != null;
 	}
 
 	/**
-	 * Whether any entry of {@code entries} covers the given tool.
-	 *
-	 * @see #firstMatch(Collection, ToolIdentity, String)
-	 */
-	private static boolean matchesAny(Collection<Grant> entries, ToolIdentity tool, String group) {
-		return firstMatch(entries, tool, group) != null;
-	}
-
-	/**
-	 * How the first entry of {@code entries} that covers the given tool covers it.
+	 * How the given permissions cover the given tool: by its group, or else by its name.
 	 *
 	 * <p>
 	 * A per-tool entry has to name the tool, by any one of {@link ToolIdentity#names() its names}.
@@ -842,24 +805,21 @@ public class RoleToolAccess {
 	 *
 	 * @return The match, or <code>null</code> if no entry covers the tool.
 	 */
-	private static Match firstMatch(Collection<Grant> entries, ToolIdentity tool, String group) {
+	private static Match firstMatch(ToolPermissions permissions, ToolIdentity tool, String group) {
+		if (grantsGroup(permissions, group)) {
+			return new Match(group, null);
+		}
 		List<String> names = tool.names();
-		for (Grant entry : entries) {
-			if (!isBlank(entry.getGroup()) && entry.getGroup().equals(group)) {
-				return new Match(group, null);
-			}
-			for (String granted : entry.getTools()) {
-				if (names.contains(granted)) {
-					return new Match(null, granted);
-				}
+		for (String named : TopLogicAgentDefinitions.toNames(permissions.getTools())) {
+			if (names.contains(named)) {
+				return new Match(null, named);
 			}
 		}
 		return null;
 	}
 
 	/**
-	 * What an entry of the policy named to cover a tool: exactly one of the two, which is the rule
-	 * {@link AiToolAccessService#refusals(ToolAccessPolicy)} enforces.
+	 * What an entry of the policy named to cover a tool: exactly one of the two.
 	 *
 	 * @param group
 	 *        The capability group the entry named, or <code>null</code> if it named the tool.
@@ -868,9 +828,5 @@ public class RoleToolAccess {
 	 */
 	private record Match(String group, String namedTool) {
 		// Intentionally empty.
-	}
-
-	private static boolean isBlank(String value) {
-		return value == null || value.isBlank();
 	}
 }

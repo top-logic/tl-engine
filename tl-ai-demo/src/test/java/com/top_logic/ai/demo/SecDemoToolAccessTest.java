@@ -16,7 +16,7 @@ import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLObject;
 import com.top_logic.ai.core.agent.TopLogicSecurityContext;
 import com.top_logic.ai.core.security.AiToolAccessService;
-import com.top_logic.ai.core.security.RoleToolAccess;
+import com.top_logic.ai.core.security.ToolAccessPolicy.ToolPermissions;
 
 /**
  * The invocation gate of the tool layer (L1), one persona at a time.
@@ -92,7 +92,7 @@ public class SecDemoToolAccessTest extends SecDemoPersonaTest {
 	 * role, the {@code user} group and the {@code <singleton-rule target="SecurityStructure#ROOT">}
 	 * binding them. It is simply another role name a {@code <tool-access>} entry may be written
 	 * against, and the closest thing to an "every authenticated account" row short of the policy's
-	 * own {@code <baseline>}. An administrator who grants it is granting every account of an
+	 * own {@code <all-users>}. An administrator who grants it is granting every account of an
 	 * application that has it; one built on {@code tl-core}/{@code tl-element} alone has not.
 	 * </p>
 	 */
@@ -138,13 +138,12 @@ public class SecDemoToolAccessTest extends SecDemoPersonaTest {
 	}
 
 	/**
-	 * A capability no role is granted is denied to every persona, and no {@code <deny>} was written.
+	 * A capability no role is granted is denied to every persona, and no {@code <denies>} was written.
 	 *
 	 * <p>
-	 * This is what the empty {@code <baseline/>} buys. An absent element would mean the read-only
-	 * default of #293 - {@code model.read} plus {@code data.read} for everyone - which would not change
-	 * these four but would silently make the fixture unable to show a persona short of a read
-	 * capability at all.
+	 * This is what {@code <all-users config:override="true"/>} buys. Without it, the permissions the
+	 * engine and the regular configuration of the demo grant all users would reach every persona, among
+	 * them {@code workspace}.
 	 * </p>
 	 */
 	public void testUngrantedCapabilitiesAreDeniedToEveryPersona() {
@@ -161,24 +160,22 @@ public class SecDemoToolAccessTest extends SecDemoPersonaTest {
 	 * {@code interaction} reaches everyone, including the persona whose role grants nothing.
 	 *
 	 * <p>
-	 * The deployed policy declares an <em>empty</em> {@code <baseline>}, so what this pins is the
+	 * The deployed policy grants all users nothing, so what this pins is the
 	 * implicit grant: an agent that cannot ask the user a question is broken, and a policy that forgot
 	 * to say so must not be able to produce that state. Asserted against the real application
 	 * configuration rather than a fixture, because "nothing in the XML grants this" is the whole point.
 	 * </p>
 	 *
 	 * <p>
-	 * The empty declaration is load-bearing for this fixture and not an accident: an <em>absent</em>
-	 * element would mean {@link RoleToolAccess#DEFAULT_BASELINE}, which would hand every persona both
-	 * read capabilities whatever its role says, and the matrix would stop being exact.
+	 * The override is load-bearing for this fixture and not an accident: without it, the entries of the
+	 * engine and of the regular configuration of the demo would reach every persona whatever its role
+	 * says, and the matrix would stop being exact.
 	 * </p>
 	 */
 	public void testBaselineReachesEvenTheBarePersona() {
-		assertNotNull("The fixture must declare <baseline/> explicitly, not leave it out: an absent"
-			+ " element means the read-only default, which secBare must not have.",
-			AiToolAccessService.policy().getBaseline());
-		assertEquals("The precondition of this test: the policy grants interaction nowhere.",
-			List.of(), AiToolAccessService.policy().getBaseline().getGrants());
+		ToolPermissions allUsers = AiToolAccessService.policy().getAllUsers();
+		assertTrue("The precondition of this test: the policy grants all users nothing: " + allUsers,
+			allUsers.getGroups().isEmpty() && allUsers.getTools().isEmpty());
 
 		for (String login : personaLogins()) {
 			assertAllowed(login, "user-interaction.askUser");

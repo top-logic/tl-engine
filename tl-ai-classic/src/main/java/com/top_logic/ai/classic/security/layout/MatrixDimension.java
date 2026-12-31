@@ -13,7 +13,7 @@ import com.top_logic.ai.core.security.RoleAccessPolicy.Dimension;
 /*
  * Issue #404. One enum for the four sub-tabs rather than RoleAccessPolicy.Dimension plus a flag,
  * because the capability matrix is not a fourth run section: it has no section default, no row that
- * is locked, and two rows - the basic permissions and the limit of unattended runs - that no role
+ * is locked, and two rows - the permissions of all users and the limit of unattended runs - that no role
  * owns. What the four share is the grid of roles against names, and that is what this names.
  */
 public enum MatrixDimension {

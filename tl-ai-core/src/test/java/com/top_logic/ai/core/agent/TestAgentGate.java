@@ -17,11 +17,12 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.ai.core.agent.AgentCapabilities.Unusable;
+import com.top_logic.ai.core.security.PolicyItems;
 import com.top_logic.ai.core.security.ModelSecurity;
 import com.top_logic.ai.core.security.RoleAccessPolicy;
 import com.top_logic.ai.core.security.RunAuthorization;
 import com.top_logic.ai.core.security.ToolAccessPolicy;
-import com.top_logic.ai.core.security.ToolAccessPolicy.AgentGrant;
+import com.top_logic.ai.core.security.ToolAccessPolicy.PolicyAgentRef;
 import com.top_logic.ai.core.security.ToolAccessPolicy.AgentRoleAccess;
 import com.top_logic.ai.core.security.ToolSecurityException;
 
@@ -269,9 +270,7 @@ public class TestAgentGate extends TestCase {
 		ToolAccessPolicy policy = TypedConfiguration.newConfigItem(ToolAccessPolicy.class);
 		AgentRoleAccess role = TypedConfiguration.newConfigItem(AgentRoleAccess.class);
 		role.setName(ROLE);
-		AgentGrant grant = TypedConfiguration.newConfigItem(AgentGrant.class);
-		grant.setAgents(List.of(agentName));
-		role.getGrants().add(grant);
+		role.getGrants().addAll(PolicyItems.refs(PolicyAgentRef.class, List.of(agentName)));
 		policy.getAgentAccess().getRoles().put(ROLE, role);
 
 		return TopLogicSecurityContext.enforcedRun(new RunAuthorization(
@@ -292,9 +291,7 @@ public class TestAgentGate extends TestCase {
 		ToolAccessPolicy policy = TypedConfiguration.newConfigItem(ToolAccessPolicy.class);
 		AgentRoleAccess role = TypedConfiguration.newConfigItem(AgentRoleAccess.class);
 		role.setName(ROLE);
-		AgentGrant deny = TypedConfiguration.newConfigItem(AgentGrant.class);
-		deny.setAgents(List.of(agentName));
-		role.getDenies().add(deny);
+		role.getDenies().addAll(PolicyItems.refs(PolicyAgentRef.class, List.of(agentName)));
 		policy.getAgentAccess().getRoles().put(ROLE, role);
 
 		return TopLogicSecurityContext.enforcedRun(new RunAuthorization(

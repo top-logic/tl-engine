@@ -28,14 +28,13 @@ import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.ai.core.agent.AgentCapabilities.AgentGraph;
 import com.top_logic.ai.core.agent.approval.ApprovalCallback;
+import com.top_logic.ai.core.security.PolicyItems;
 import com.top_logic.ai.core.security.RoleToolAccess;
 import com.top_logic.ai.core.security.RoleToolAccess.DeclaredGroups;
 import com.top_logic.ai.core.security.ToolAccessPolicy;
-import com.top_logic.ai.core.security.ToolAccessPolicy.AgentGrant;
+import com.top_logic.ai.core.security.ToolAccessPolicy.PolicyAgentRef;
 import com.top_logic.ai.core.security.ToolAccessPolicy.AgentRoleAccess;
 import com.top_logic.ai.core.security.ToolAccessPolicy.BackgroundAllowlist;
-import com.top_logic.ai.core.security.ToolAccessPolicy.Baseline;
-import com.top_logic.ai.core.security.ToolAccessPolicy.Grant;
 import com.top_logic.ai.core.security.ToolAccessPolicy.RoleAccess;
 import com.top_logic.ai.core.security.ToolAuthorization;
 import com.top_logic.ai.core.tools.interaction.DelegationTool;
@@ -442,9 +441,7 @@ public class TestSpawnFilter extends TestCase {
 		ToolAccessPolicy policy = fixturePolicy();
 		AgentRoleAccess access = TypedConfiguration.newConfigItem(AgentRoleAccess.class);
 		access.setName(role);
-		AgentGrant grant = TypedConfiguration.newConfigItem(AgentGrant.class);
-		grant.setAgents(List.of(grantedAgents));
-		access.getGrants().add(grant);
+		access.getGrants().addAll(PolicyItems.refs(PolicyAgentRef.class, List.of(grantedAgents)));
 		policy.getAgentAccess().getRoles().put(role, access);
 		return policy;
 	}
@@ -477,37 +474,16 @@ public class TestSpawnFilter extends TestCase {
 		policy.getToolAccess().put(VIEWER, role(VIEWER, ToolGroups.DATA_READ));
 
 		BackgroundAllowlist allowlist = TypedConfiguration.newConfigItem(BackgroundAllowlist.class);
-		allowlist.getGrants().add(group(ToolGroups.DATA_READ));
+		PolicyItems.add(allowlist, PolicyItems.groups(ToolGroups.DATA_READ));
 		policy.setBackgroundAllowlist(allowlist);
-		policy.setBaseline(noBaseline());
 		return policy;
-	}
-
-	/**
-	 * An explicitly empty baseline, so these tests see only the role grants they configure.
-	 *
-	 * <p>
-	 * An <em>absent</em> {@code <baseline>} would mean {@link RoleToolAccess#DEFAULT_BASELINE} - the
-	 * read-only default of #293 - and would grant every capability in it to every persona here.
-	 * </p>
-	 */
-	private static Baseline noBaseline() {
-		return TypedConfiguration.newConfigItem(Baseline.class);
 	}
 
 	private static RoleAccess role(String name, String... groups) {
 		RoleAccess access = TypedConfiguration.newConfigItem(RoleAccess.class);
 		access.setName(name);
-		for (String group : groups) {
-			access.getGrants().add(group(group));
-		}
+		PolicyItems.add(access.getGrants(), PolicyItems.groups(groups));
 		return access;
-	}
-
-	private static Grant group(String name) {
-		Grant grant = TypedConfiguration.newConfigItem(Grant.class);
-		grant.setGroup(name);
-		return grant;
 	}
 
 	/** The capability view of the given run over the test's agent graph and tool registry. */

@@ -297,6 +297,8 @@ declare module 'tl-react-bridge' {
     /** Classes marking the part; they carry no layout. */
     className?: string
     onClick?: (event: ReactTypes.MouseEvent<HTMLElement>) => void
+    /** Called when a pointer goes down on the button, e.g. to arm the drag of what it is the handle of. */
+    onPointerDown?: (event: ReactTypes.PointerEvent<HTMLElement>) => void
     [attribute: `aria-${string}`]: string | number | boolean | undefined
     [attribute: `data-${string}`]: string | number | boolean | undefined
   }
@@ -719,8 +721,8 @@ declare module 'tl-react-bridge' {
   export interface ResizeGestureOptions {
     surface: ReactTypes.RefObject<HTMLElement | null>
     edges: readonly ResizeEdge[]
-    minSize: ResizeSize
-    maxSize: () => ResizeSize
+    minSize: ResizeSize | ((edge: ResizeEdge) => ResizeSize)
+    maxSize: (edge: ResizeEdge) => ResizeSize
     anchor?: ResizeAnchor
     onStart?: (rect: DOMRect, anchor: ResizeAnchor) => void
     onMove?: (size: ResizeSize, offset: ResizeOffset) => void
@@ -766,6 +768,44 @@ declare module 'tl-react-bridge' {
    * other size is used as it is.
    */
   export function viewportLength(size: string, axis: 'width' | 'height'): string
+
+  /** What `startPointerDrag` reports; see `PointerDragOptions` of the real bridge. */
+  export interface PointerDragOptions {
+    cursor?: string
+    threshold?: number
+    axis?: 'x' | 'y'
+    onMove: (event: PointerEvent, dragged: boolean) => void
+    onEnd?: (event: PointerEvent, dragged: boolean) => void
+    onCancel?: () => void
+  }
+
+  /**
+   * The press-drag-release gesture of a drag handle, captured to the element the press happened on.
+   * Escape and a pointer that goes away without a release cancel it.
+   */
+  export function startPointerDrag(start: ReactTypes.PointerEvent, options: PointerDragOptions): void
+
+  /** How far a finger may move and still tap, in pixels. */
+  export const PRESS_SLOP_PX: number
+
+  /** What a key does to the size of the area before a separator. */
+  export type SeparatorMove = { to: 'step'; steps: number } | { to: 'min' } | { to: 'max' }
+
+  /**
+   * The move a key makes on a separator - between areas side by side (`vertical`) the arrow keys left and
+   * right, mirrored from right to left, and Home and End -, `null` for any other key.
+   */
+  export function separatorMove(
+    key: string,
+    orientation: 'horizontal' | 'vertical',
+    element: Element | null,
+  ): SeparatorMove | null
+
+  /** The length one arrow key moves a separator by, in pixels. */
+  export function separatorStep(element: Element | null): number
+
+  /** The size of the area before a separator after the move, within its smallest and largest size. */
+  export function movedSize(size: number, move: SeparatorMove, min: number, max: number, step: number): number
 
   /** Whether the content of the given element runs from right to left. */
   export function isRightToLeft(element: Element): boolean

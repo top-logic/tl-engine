@@ -83,7 +83,7 @@ public final class ToolGroups {
 	 * <p>
 	 * Granted implicitly, like {@link #INTERACTION} and for the same kind of reason: an agent that
 	 * cannot say what it carries answers a question about a named tool by guessing, and a forgotten
-	 * {@code <baseline>} must not be able to produce that state. See
+	 * {@code <all-users>} must not be able to produce that state. See
 	 * {@code RoleToolAccess.IMPLICIT_BASELINE}.
 	 * </p>
 	 */

@@ -92,9 +92,7 @@ public class TestStoringToolAccessPolicy extends BasicTestCase {
 		ToolAccessPolicy.ModelRoleAccess role =
 			TypedConfiguration.newConfigItem(ToolAccessPolicy.ModelRoleAccess.class);
 		role.setName(ROLE);
-		ToolAccessPolicy.ModelGrant grant = TypedConfiguration.newConfigItem(ToolAccessPolicy.ModelGrant.class);
-		grant.setModels(List.of(UNKNOWN_MODEL));
-		role.getGrants().add(grant);
+		role.getGrants().addAll(PolicyItems.refs(ToolAccessPolicy.PolicyModelRef.class, List.of(UNKNOWN_MODEL)));
 		policy.getModelAccess().getRoles().put(role.getName(), role);
 
 		assertNotStored(policy, I18NConstants.REFUSE_UNKNOWN_MODEL__MODEL.fill(UNKNOWN_MODEL));
@@ -136,9 +134,7 @@ public class TestStoringToolAccessPolicy extends BasicTestCase {
 			TypedConfiguration.newConfigItem(AiToolAccessService.Config.class);
 		ToolAccessPolicy.RoleAccess role = TypedConfiguration.newConfigItem(ToolAccessPolicy.RoleAccess.class);
 		role.setName(roleName);
-		ToolAccessPolicy.Grant grant = TypedConfiguration.newConfigItem(ToolAccessPolicy.Grant.class);
-		grant.setGroup(ToolGroups.DATA_READ);
-		role.getGrants().add(grant);
+		PolicyItems.add(role.getGrants(), PolicyItems.groups(ToolGroups.DATA_READ));
 		policy.getToolAccess().put(role.getName(), role);
 		if (withBackgroundAllowlist) {
 			policy.setBackgroundAllowlist(

@@ -5,8 +5,8 @@
 	AiToolAccessService.
 
 	As long as the policy below is commented out, every account that can log in can talk to Albert,
-	and Albert can only read (the default baseline: tool groups model.read and data.read). What
-	Albert reads is limited by the model-based security of the application (<security-config>):
+	and Albert can only read: the engine grants all users the tool groups model.read and data.read.
+	What Albert reads is limited by the model-based security of the application (<security-config>):
 	Albert acts as the logged-in account.
 
 	To set the policy:
@@ -21,8 +21,9 @@
 	What the template sets:
 
 	- <tool-access>: the tool groups of each role. MyReader reads, MyWriter also changes data. Albert
-	  asks the account to approve each change. A <deny> wins over every grant.
-	- <baseline/>: no tool group for accounts without one of these roles.
+	  asks the account to approve each change. An entry in <denies> wins over every grant.
+	- <all-users config:override="true"/>: no tool group for accounts without one of these roles.
+	  config:override drops what the engine grants all users; without it, those accounts can read.
 	- <background-allowlist>: the limit of a run without a person that the application starts itself
 	  (scheduler, detached subagent). Mandatory as soon as a role is named. A client over MCP or A2A
 	  is bounded by the tool groups chosen for its credential instead.
@@ -43,45 +44,55 @@
 				<tool-access>
 					<role name="MyReader">
 						<grants>
-							<grant group="model.read"/>
-							<grant group="data.read"/>
+							<groups>
+								<group name="model.read"/>
+								<group name="data.read"/>
+							</groups>
 						</grants>
 						<denies>
-							<deny group="data.write"/>
-							<deny group="script"/>
-							<deny group="egress"/>
-							<deny group="model.structure"/>
-							<deny group="agent.authoring"/>
+							<groups>
+								<group name="data.write"/>
+								<group name="script"/>
+								<group name="egress"/>
+								<group name="model.structure"/>
+								<group name="agent.authoring"/>
+							</groups>
 						</denies>
 					</role>
 					<role name="MyWriter">
 						<grants>
-							<grant group="model.read"/>
-							<grant group="data.read"/>
-							<grant group="data.write"/>
+							<groups>
+								<group name="model.read"/>
+								<group name="data.read"/>
+								<group name="data.write"/>
+							</groups>
 						</grants>
 						<denies>
-							<deny group="script"/>
-							<deny group="egress"/>
-							<deny group="model.structure"/>
-							<deny group="agent.authoring"/>
+							<groups>
+								<group name="script"/>
+								<group name="egress"/>
+								<group name="model.structure"/>
+								<group name="agent.authoring"/>
+							</groups>
 						</denies>
 					</role>
 				</tool-access>
-				<baseline/>
+				<all-users config:override="true"/>
 				<background-allowlist>
-					<grant group="model.read"/>
-					<grant group="data.read"/>
+					<groups>
+						<group name="model.read"/>
+						<group name="data.read"/>
+					</groups>
 				</background-allowlist>
 				<agent-access default="none">
 					<role name="MyReader">
 						<grants>
-							<grant agents="TL_SingleAgent"/>
+							<agent name="TL_SingleAgent"/>
 						</grants>
 					</role>
 					<role name="MyWriter">
 						<grants>
-							<grant agents="TL_SingleAgent"/>
+							<agent name="TL_SingleAgent"/>
 						</grants>
 					</role>
 				</agent-access>

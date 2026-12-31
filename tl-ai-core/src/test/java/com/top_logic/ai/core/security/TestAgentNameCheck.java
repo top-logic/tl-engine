@@ -113,10 +113,7 @@ public class TestAgentNameCheck extends BasicTestCase {
 		ToolAccessPolicy.AgentRoleAccess role =
 			TypedConfiguration.newConfigItem(ToolAccessPolicy.AgentRoleAccess.class);
 		role.setName(ROLE);
-		ToolAccessPolicy.AgentGrant grant =
-			TypedConfiguration.newConfigItem(ToolAccessPolicy.AgentGrant.class);
-		grant.setAgents(List.of(agentName));
-		role.getGrants().add(grant);
+		role.getGrants().addAll(PolicyItems.refs(ToolAccessPolicy.PolicyAgentRef.class, List.of(agentName)));
 		policy.getAgentAccess().getRoles().put(role.getName(), role);
 		return policy;
 	}

@@ -49,7 +49,7 @@ import com.top_logic.ai.core.tools.introspection.ListToolsTool;
  * </p>
  * <ul>
  * <li><b>It is always there.</b> {@code introspection} is in {@link RoleToolAccess#IMPLICIT_BASELINE},
- * and this fixture's policy writes an explicitly empty {@code <baseline/>} - so a persona reaching
+ * and this fixture's policy grants all users nothing - so a persona reaching
  * {@code listTools} here reaches it through the implicit grant and nothing else. Unattended runs too,
  * where the {@code <background-allowlist>} admits neither {@code introspection} nor
  * {@code interaction} by name.</li>
@@ -59,8 +59,8 @@ import com.top_logic.ai.core.tools.introspection.ListToolsTool;
  * </ul>
  *
  * <p>
- * The remaining half of the implicit-grant semantics - that an explicit {@code <deny>} still wins over
- * it - is not expressible here: this fixture ships no {@code <deny>} at all, deliberately, because
+ * The remaining half of the implicit-grant semantics - that an entry in {@code <denies>} still wins over
+ * it - is not expressible here: this fixture ships no {@code <denies>} at all, deliberately, because
  * deny-by-default makes one unnecessary. {@code TestRoleToolAccess.testDenyBeatsBaseline} in
  * {@code tl-ai-core} pins it against a policy that writes one.
  * </p>
@@ -93,10 +93,10 @@ public class SecDemoListToolsTest extends SecDemoPersonaTest {
 	}
 
 	/**
-	 * Every persona may call it, under a policy whose {@code <baseline/>} grants nothing.
+	 * Every persona may call it, under a policy whose {@code <all-users>} grants nothing.
 	 *
 	 * <p>
-	 * The whole point of the implicit grant: this fixture's baseline is written and empty, no role
+	 * The whole point of the implicit grant: this fixture grants all users nothing, no role
 	 * grants {@code introspection}, and the answer is still yes. An administrator cannot lose this by
 	 * omission.
 	 * </p>

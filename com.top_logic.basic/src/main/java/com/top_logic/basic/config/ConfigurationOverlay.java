@@ -31,7 +31,9 @@ import com.top_logic.basic.util.Utils;
  * entry by entry, see {@link EntriesChange}: an entry missing in the base configuration is added,
  * an entry of the base configuration missing in the edited configuration is removed, and an entry
  * present in both is updated with the overlay of its own changes, or replaced if its type has
- * changed. List entries are moved to their edited position, where it differs.</li>
+ * changed. List entries are moved to their edited position, where it differs. The entries of a
+ * property that is not {@link PropertyDescriptor#isOrdered() ordered} have no position: they are
+ * added and never moved.</li>
  * <li>A list without key property, or with an entry without key value, is replaced as a whole
  * if it differs from the base list.</li>
  * </ul>
@@ -254,6 +256,10 @@ public final class ConfigurationOverlay {
 
 	private static PropertyChange diffKeyedList(PropertyDescriptor property,
 			Map<Object, ConfigurationItem> baseEntries, Map<Object, ConfigurationItem> editedEntries) {
+		if (!property.isOrdered()) {
+			return diffUnorderedEntries(property, baseEntries, editedEntries);
+		}
+
 		List<EntryChange> changes = new ArrayList<>();
 		addRemovals(changes, baseEntries, editedEntries);
 
@@ -312,9 +318,11 @@ public final class ConfigurationOverlay {
 			// An instance without configuration cannot be written.
 			return null;
 		}
-		Map<Object, ConfigurationItem> baseEntries = configsByKey(property, baseMap);
-		Map<Object, ConfigurationItem> editedEntries = configsByKey(property, editedMap);
+		return diffUnorderedEntries(property, configsByKey(property, baseMap), configsByKey(property, editedMap));
+	}
 
+	private static PropertyChange diffUnorderedEntries(PropertyDescriptor property,
+			Map<Object, ConfigurationItem> baseEntries, Map<Object, ConfigurationItem> editedEntries) {
 		List<EntryChange> changes = new ArrayList<>();
 		addRemovals(changes, baseEntries, editedEntries);
 		for (Map.Entry<Object, ConfigurationItem> editedEntry : editedEntries.entrySet()) {

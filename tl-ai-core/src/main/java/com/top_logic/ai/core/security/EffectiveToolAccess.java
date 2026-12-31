@@ -182,7 +182,7 @@ public class EffectiveToolAccess {
 	 * <p>
 	 * Attributed to the ceiling only when the ceiling is what took something away. A capability no
 	 * role grants is denied in both modes, and blaming the allowlist for it would send an
-	 * administrator to the {@code <background-allowlist>} to fix a missing {@code <grant>} - the same
+	 * administrator to the {@code <background-allowlist>} to fix a missing permission - the same
 	 * wrong instruction {@code ToolAuthorization.withheldByBackgroundCeiling} exists to prevent.
 	 * </p>
 	 *

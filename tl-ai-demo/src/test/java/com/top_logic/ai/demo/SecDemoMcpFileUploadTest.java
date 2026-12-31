@@ -52,9 +52,10 @@ import com.top_logic.ai.core.access.AgentEndpointPermissions;
 import com.top_logic.ai.core.execution.model.AgentFile;
 import com.top_logic.ai.core.security.ReadFilter;
 import com.top_logic.ai.core.security.AiToolAccessService;
+import com.top_logic.ai.core.security.PolicyItems;
 import com.top_logic.ai.core.security.ToolAccessPolicy;
-import com.top_logic.ai.core.security.ToolAccessPolicy.Grant;
 import com.top_logic.ai.core.security.ToolAccessPolicy.RoleAccess;
+import com.top_logic.ai.core.security.ToolAccessPolicy.ToolPermissions;
 import com.top_logic.ai.mcp.server.MCPServerService;
 import com.top_logic.ai.mcp.server.MCPTransportServlet;
 import com.top_logic.ai.mcp.server.authentication.McpAuthenticationFilter;
@@ -518,12 +519,12 @@ public class SecDemoMcpFileUploadTest extends SecDemoPersonaTest {
 		String other = tokenOf(BEN, ToolGroups.DATA_READ, ToolGroups.DATA_WRITE);
 		RoleAccess role = newRole();
 		ToolAccessPolicy policy = AiToolAccessService.savedPolicy();
-		policy.getBaseline().getGrants().removeIf(grant -> ToolGroups.DATA_WRITE.equals(grant.getGroup()));
+		policy.getAllUsers().getGroups().removeIf(entry -> ToolGroups.DATA_WRITE.equals(entry.getName()));
 		applyPolicy(policy, role);
 		assertFalse("Precondition: the group is not granted.", tools(token).contains(PREPARE_UPLOAD));
 		assertToolRefused(token);
 
-		role.getGrants().add(uploadTool());
+		PolicyItems.add(role.getGrants(), uploadTool());
 		applyPolicy(policy, role);
 
 		Set<String> tools = tools(token);
@@ -542,7 +543,7 @@ public class SecDemoMcpFileUploadTest extends SecDemoPersonaTest {
 		assertTrue("Precondition: the group is granted.", tools(token).contains(PREPARE_UPLOAD));
 		prepare(ANNA, "before.txt");
 
-		role.getDenies().add(uploadTool());
+		PolicyItems.add(role.getDenies(), uploadTool());
 		applyPolicy(policy, role);
 
 		Set<String> tools = tools(token);
@@ -552,11 +553,9 @@ public class SecDemoMcpFileUploadTest extends SecDemoPersonaTest {
 		prepare(BEN, "other.txt");
 	}
 
-	/** An entry of a policy naming the tool of the endpoint. */
-	private static Grant uploadTool() {
-		Grant result = TypedConfiguration.newConfigItem(Grant.class);
-		result.setTools(List.of(FileUploadTool.PREPARE_UPLOAD));
-		return result;
+	/** Permissions naming the tool of the endpoint. */
+	private static ToolPermissions uploadTool() {
+		return PolicyItems.tools(FileUploadTool.PREPARE_UPLOAD);
 	}
 
 	/** The access of the role {@link #ANNA} has and {@link #BEN} has not. */

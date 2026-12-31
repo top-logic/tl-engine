@@ -515,7 +515,7 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 	 *
 	 * <p>
 	 * Asked for every run and not only for one that names a model or a server: what an agent is
-	 * assigned is not a choice and is therefore permitted - but a {@code <deny>} still forbids it, and
+	 * assigned is not a choice and is therefore permitted - but a refusal still forbids it, and
 	 * while this went unasked the refusal could be escaped by staying silent. A client that named the
 	 * agent's own model was refused, and the identical request without the field ran on exactly that
 	 * model.

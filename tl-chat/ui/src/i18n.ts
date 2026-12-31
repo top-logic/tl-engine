@@ -371,6 +371,10 @@ const EN = {
   dockName: 'Assistant',
   dockOpen: (name: string) => `Open ${name}`,
   dockClose: (name: string) => `Close ${name}`,
+  /** How the launcher is moved: in its tooltip, and read out as its description. */
+  dockMoveHint: 'To move this button, drag it or press the left or right arrow key.',
+  /** Read out after the launcher was moved with the keys. */
+  dockMoved: (percent: number) => `Button moved: ${percent}% from the left`,
   /** Read out beside the launcher while the agent works behind a closed panel. */
   dockBusy: 'Working…',
   /** The bundle's own language, named in itself - what the agent is told to answer in. */
@@ -693,6 +697,8 @@ const DE: Bundle = {
   dockName: 'Assistent',
   dockOpen: (name: string) => `${name} öffnen`,
   dockClose: (name: string) => `${name} schließen`,
+  dockMoveHint: 'Zum Verschieben diesen Knopf ziehen oder die Pfeiltaste links oder rechts drücken.',
+  dockMoved: (percent: number) => `Knopf verschoben: ${percent} % von links`,
   dockBusy: 'Arbeitet…',
   languageName: 'Deutsch',
   locale: 'de',

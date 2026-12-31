@@ -520,7 +520,7 @@ public class TestChatRunAccess extends BasicTestCase {
 	 *
 	 * <p>
 	 * Since the second round of #392 the run asks about its agent's <em>own</em> model as well, so
-	 * that a {@code <deny>} on it cannot be escaped by saying nothing. This is the other side of that
+	 * that a prohibition of it cannot be escaped by saying nothing. This is the other side of that
 	 * question: under the shipped default the assigned model is permitted, and a request that chooses
 	 * nothing has to go through - which is every request of the legacy chat control.
 	 * </p>

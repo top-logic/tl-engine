@@ -47,7 +47,7 @@ import com.top_logic.util.model.ModelService;
  *
  * <p>
  * The tools and the policy are the shipped ones. The scripts are evaluated as an account without
- * roles, which has the default baseline of the policy: it may read the model, but not run scripts.
+ * roles, which has what the delivered policy grants all users: it may read the model, but not run scripts.
  * </p>
  */
 public class TestAIScriptChatTools extends BasicTestCase {
@@ -56,7 +56,7 @@ public class TestAIScriptChatTools extends BasicTestCase {
 
 	private static final String ANSWER = "The scripted answer.";
 
-	/** A tool of the group {@link ToolGroups#MODEL_READ}, which the default baseline grants. */
+	/** A tool of the group {@link ToolGroups#MODEL_READ}, which the delivered policy grants all users. */
 	private static final String PERMITTED_TOOL = "listModules";
 
 	private static final String PERMITTED_TOOL_NAME = "model-browser." + PERMITTED_TOOL;

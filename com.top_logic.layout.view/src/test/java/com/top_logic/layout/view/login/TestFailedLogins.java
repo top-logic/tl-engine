@@ -29,7 +29,6 @@ import com.top_logic.base.accesscontrol.RetryDeniedException;
 import com.top_logic.base.accesscontrol.SessionService;
 import com.top_logic.base.security.util.Password;
 import com.top_logic.base.services.simpleajax.PingServlet;
-import com.top_logic.base.security.util.CryptSupport;
 import com.top_logic.basic.config.DefaultInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.reflect.TypeIndex;
@@ -252,8 +251,7 @@ public class TestFailedLogins extends BasicTestCase {
 	public static Test suite() {
 		return PersonManagerSetup.createPersonManagerSetup(
 			ServiceTestSetup.createSetup(TestFailedLogins.class, TypeIndex.Module.INSTANCE,
-				LoginFailuresModule.Module.INSTANCE, SessionService.Module.INSTANCE, Login.Module.INSTANCE,
-				CryptSupport.Module.INSTANCE));
+				LoginFailuresModule.Module.INSTANCE, SessionService.Module.INSTANCE, Login.Module.INSTANCE));
 	}
 
 }

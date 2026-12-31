@@ -36,16 +36,16 @@ public abstract class Expression extends TemplateNode {
 		/**	>= */
 		GE,
 		
-		/** <= */
+		/** {@code <=} */
 		LE,
 		
 		/** > */
 		GT,
 		
-		/** < */
+		/** {@code <} */
 		LT,
 	
-		/** && */
+		/** {@code &&} */
 		AND,
 		
 		/** || */

@@ -24,14 +24,14 @@ import com.top_logic.reporting.report.model.Report;
  * directory. Please store all report description files into this directory or subdirectories of it.
  * 
  * E.g. <code>
- *   <component
+ *   &lt;component
  *          class                  =
  * "com.top_logic.reporting.report.view.component.ReportConfComponent"
  *          name                   ="ReportConfComponent" 
  *          resPrefix              ="demo.reporting."
  *          buttonComponent        ="ReportComponentButtons" 
  *          report-description-file="ReportExample.xml"
- *   />
+ *   /&gt;
  * </code>
  * 
  * @author <a href="mailto:tdi@top-logic.com">Thomas Dickhut</a>

@@ -81,10 +81,10 @@ public class I18NConstants extends I18NConstantsBase {
 	 * {@link SecretSource}, instead of being referenced by its name.
 	 *
 	 * @en The property "{0}" must not hold a secret. Store the secret in the secret storage of the
-	 *     installation and reference it by its name: &lt;{0} name="..."/&gt;
+	 *     installation and reference it by its name: {@literal <{0} name="..."/>}
 	 * @de Die Eigenschaft „{0}“ darf kein Geheimnis enthalten. Legen Sie das Geheimnis in der
 	 *     Geheimnisablage der Installation ab und verweisen Sie über seinen Namen darauf:
-	 *     &lt;{0} name="..."/&gt;
+	 *     {@literal <{0} name="..."/>}
 	 */
 	public static ResKey1 ERROR_SECRET_VALUE_IN_CONFIGURATION__PROPERTY;
 

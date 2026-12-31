@@ -64,10 +64,9 @@ A confirmation is the date stored in the personal configuration of the account, 
 both UIs share the confirmations. Since the account has no session when it confirms, the functions
 write the persistent personal configuration (`PersonalConfigurationWrapper`) directly. The session
 started afterwards builds its personal configuration from the persistent one (setting the user of
-the window resets it), so it carries the confirmation and writes it back at its logout. A session
-of the same account that was already open before keeps its older copy; when it writes its personal
-configuration back, a confirmation given meanwhile is lost and the message is shown again at the
-next login.
+the window resets it), so it carries the confirmation. A session of the same account that was
+already open before keeps its older copy, but writes back only the settings changed in it, so a
+confirmation given meanwhile stays stored.
 
 ## Access
 

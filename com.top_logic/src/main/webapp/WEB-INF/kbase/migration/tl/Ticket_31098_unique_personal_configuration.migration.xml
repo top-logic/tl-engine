@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<migration config:interface="com.top_logic.knowledge.service.migration.MigrationConfig"
+	xmlns:config="http://www.top-logic.com/ns/config/6.0"
+>
+	<version name="Ticket_31098_unique_personal_configuration"
+		module="tl"
+	/>
+	<dependencies>
+		<dependency name="Ticket_9788_remove_journal"
+			module="tl"
+		/>
+	</dependencies>
+	<processors>
+		<!-- A person has at most one personal configuration. -->
+		<merge-personal-configurations/>
+		<!-- The index "source" becomes unique over the person. -->
+		<align-indexes tables="hasPersonalConfiguration"/>
+	</processors>
+</migration>

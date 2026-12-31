@@ -137,6 +137,19 @@
 		is-container="true"
 	/>
 </attributes>
+	<index>
+		<!-- Note: The name of the index matches the name of the auto-generated 
+			index for the source reference as inherited from the super class. By this 
+			convention, the inherited index is replaced by the explicitly declared 
+			index. 
+			
+			The index is unique, since a person has at most one configuration. -->
+		<mo_index name="source" unique="true">
+			<index-parts>
+				<index_part name="source" part="name"/>
+			</index-parts>
+		</mo_index>
+	</index>
 </association>
 
 </metaobjects>

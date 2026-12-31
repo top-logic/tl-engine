@@ -13,7 +13,6 @@ import com.top_logic.addons.loginmessages.model.LoginMessagesUtil;
 import com.top_logic.addons.loginmessages.model.intf.LoginMessage;
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Mandatory;
-import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonalConfiguration;
 import com.top_logic.knowledge.wrap.person.PersonalConfigurationWrapper;
@@ -44,7 +43,8 @@ import com.top_logic.model.search.expr.config.operations.TLScriptFunctions;
  *           account starts: the transient personal configuration of a session is created from
  *           the persistent one when the user of a window is set
  *           ({@link com.top_logic.util.TLContext#setPerson(Person)} resets it), so the session
- *           started afterwards carries the confirmation and writes it back at its logout.
+ *           started afterwards carries the confirmation. A session writes back only the settings
+ *           changed in it, so that a session opened before does not remove the confirmation.
  */
 @ScriptPrefix(LoginMessagesFunctions.PREFIX)
 public class LoginMessagesFunctions extends TLScriptFunctions {
@@ -131,20 +131,13 @@ public class LoginMessagesFunctions extends TLScriptFunctions {
 			return;
 		}
 		Person account = display.getAccount();
-		try (Transaction tx = account.tKnowledgeBase()
-			.beginTransaction(I18NConstants.CONFIRMED_LOGIN_MESSAGES__USER.fill(account.getName()))) {
-			PersonalConfigurationWrapper configuration =
-				PersonalConfigurationWrapper.createPersonalConfiguration(account);
-			if (configuration == null) {
-				throw new IllegalStateException(
-					"No personal configuration could be created for '" + account.getName() + "'.");
-			}
-			Date now = new Date();
-			for (LoginMessage message : display.getMessages()) {
-				LoginMessagesUtil.setConfirmDate(configuration, message, now);
-			}
-			tx.commit();
-		}
+		Date now = new Date();
+		PersonalConfigurationWrapper.updatePersonalConfiguration(account,
+			I18NConstants.CONFIRMED_LOGIN_MESSAGES__USER.fill(account.getName()), true, configuration -> {
+				for (LoginMessage message : display.getMessages()) {
+					LoginMessagesUtil.setConfirmDate(configuration, message, now);
+				}
+			});
 	}
 
 }

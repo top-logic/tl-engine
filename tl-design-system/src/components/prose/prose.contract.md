@@ -24,7 +24,7 @@ Gewicht, keine Zeilenhöhe.
 | `h2` | `heading-md` |
 | `h3`–`h6` | `heading-sm` |
 | `p`, `li`, `td`, `blockquote` | `body` |
-| `th` | `body-strong` |
+| `th`, auch ein Absatz (`p`) darin | `body-strong` |
 | `code`, `kbd`, `samp`, `tt`, `pre` | `code` |
 
 ## Abstände und Farben
@@ -37,6 +37,7 @@ Gewicht, keine Zeilenhöhe.
 | Code (`code`, `kbd`, `samp`, `tt`) und Code-Block | durchscheinende Fläche `--tl-surface-code`, sichtbar auf jedem Grund, Ecke `--tl-radius-sm`; Code in Code trägt keine zweite Fläche und keinen zweiten Innenabstand; der Block scrollt (`overflow: auto`) |
 | Tabelle | so breit wie ihr Inhalt, höchstens wie der Text; eine breitere rollt in sich (`overflow-x: auto`), nicht in der Schreibfläche (`contenteditable`) |
 | Zellen von Tabellen | Linie `--tl-border-width-sm` in `--tl-border-separator`, Innenabstand `--tl-space-2xs` `--tl-space-xs` |
+| Kopfzelle | durchscheinende Fläche `--tl-surface-header-cell`, sichtbar auf jedem Grund |
 | Umbruch und Sprungziel | lange Wörter brechen um (`overflow-wrap: break-word`); die Wurzel und jedes Element mit `id` halten beim Springen Abstand zur Oberkante (`scroll-margin-block-start` `--tl-space-lg`, #29765) |
 | Bild | höchstens so breit wie der Behälter (`max-width: 100%`), Höhe aus dem Seitenverhältnis (`height: auto`): eine gespeicherte `width` gilt bis zur Breite des Texts, eine gespeicherte `height` verzerrt nicht |
 | Zitat | Linie am Anfang `--tl-border-width-md` in `--tl-border-separator`, Einzug `--tl-space-sm` |

@@ -49,7 +49,7 @@ test('jede oberste Gruppe von tokens.json hat eine Regel, und die Untergruppen s
     prose: () => {
       for (const [n, v] of Object.entries(T.prose).filter(([k]) => !k.startsWith('_'))) {
         assert.ok(Array.isArray(v), `prose.${n}: Array von Elementnamen erwartet`);
-        for (const e of v) assert.match(String(e), /^[a-z][a-z0-9]*$/, `prose.${n}: ${e} ist kein Elementname`);
+        for (const e of v) assert.match(String(e), /^[a-z][a-z0-9]*( [a-z][a-z0-9]*)*$/, `prose.${n}: ${e} ist kein Elementname`);
       }
     },
   };

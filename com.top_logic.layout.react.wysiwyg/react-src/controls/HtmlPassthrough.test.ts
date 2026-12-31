@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { Editor } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
+import Image from '@tiptap/extension-image';
 import { Color, TextStyle } from '@tiptap/extension-text-style';
 import { HtmlPassthrough, restoreHtmlSources } from './HtmlPassthrough';
-import { ObjectLink } from './ObjectLink';
+import { FollowObjectLinks, MaskedObjectLink, ObjectLink } from './ObjectLink';
+import { ObjectMention } from './mentions';
 
 /** A text with every element that looks like code, as another system writes it. */
 const CONTENT = '<p>The method <tt>getValue()</tt> returns <b>null</b>.</p>'
@@ -16,6 +18,9 @@ const WRITTEN = CONTENT.replace('<b>null</b>', '<strong>null</strong>');
 describe('HtmlPassthrough', () => {
   let editor: Editor | null = null;
 
+  /** The destinations of the object links followed. */
+  const followed: string[] = [];
+
   afterEach(() => {
     editor?.destroy();
     editor = null;
@@ -26,7 +31,8 @@ describe('HtmlPassthrough', () => {
       extensions: [
         HtmlPassthrough,
         StarterKit.configure({ link: false, code: false, codeBlock: false, trailingNode: false }),
-        ObjectLink, TextStyle, Color,
+        ObjectLink, ObjectMention, MaskedObjectLink, Image.configure({ allowBase64: true, inline: true }), TextStyle, Color,
+        FollowObjectLinks.configure({ follow: (href: string) => followed.push(href) }),
       ],
       content: html,
     });
@@ -67,6 +73,101 @@ describe('HtmlPassthrough', () => {
       expect(restoreHtmlSources(open(html).getHTML())).toBe(html);
     });
   }
+
+  /** Formatting in code and in code blocks, which take none, each written back as it was read. */
+  const IN_CODE = {
+    'formatting in a code block': '<pre><code>a <strong>b</strong> <em class="z">c</em> <u>d</u> <s>e</s> <b>f <i>g</i></b></code></pre>',
+    'formatting in code': '<p><code>a <strong>b</strong> <em>c</em> <b>d</b> <s>e</s></code></p>',
+    'links in a code block': '<pre><code><a href="https://example.com">x</a> <a class="tlObject" href="?t=1">y</a></code></pre>',
+    'links in code': '<p><code>a <a href="https://example.com">x</a> <a class="tlObject" href="?t=1">y</a></code></p>',
+    'styles in a code block': '<pre style="font-weight: bold;"><code><span style="color: red; font-weight: bold;">a</span> <strong style="color: red;">b</strong></code></pre>',
+    'styles in code': '<p><code style="font-weight: bold;">a <span class="k" style="color: red;">b</span></code></p>',
+    'code in a code block': '<pre><code>a <code>b</code></code></pre>',
+    'the attributes of the code of a block': '<pre class="p"><code class="hljs java" data-x="1">int x;</code></pre>',
+    'the language of a code block': '<pre><code class="language-java">int x;</code></pre>',
+    'the language among other classes': '<pre><code class="hljs language-java">int x;</code></pre>',
+    'highlighted code': '<pre><code class="hljs java"><span class="hljs-keyword">int</span> <a class="tlObject" href="?t=1"><span class="hljs-title">x</span></a>;\n<strong>y</strong></code></pre>',
+    'a mention in a code block': '<pre><code>a <a class="tlObject" data-mention="@" href="?t=1">b</a> c</code></pre>',
+    'a masked link in a code block': '<pre><code>a <span data-masked="token">*****</span> c</code></pre>',
+    'an image in a code block': '<pre><code>a <img src="data:image/gif;base64,R0"> c</code></pre>',
+  };
+
+  for (const [name, html] of Object.entries(IN_CODE)) {
+    it('keeps ' + name, () => {
+      expect(restoreHtmlSources(open(html).getHTML())).toBe(html);
+    });
+  }
+
+  it('reads its own output of a code block without code element unchanged', () => {
+    const written = open('<pre>a <b>b <i>c</i></b> <code>d</code></pre>').getHTML();
+    expect(written).toBe('<pre><code>a <b>b <i>c</i></b> <code>d</code></code></pre>');
+    expect(open(written).getHTML()).toBe(written);
+  });
+
+  /** The position right before the given text in the given editor. */
+  function before(ed: Editor, text: string): number {
+    let found = -1;
+    ed.state.doc.descendants((node, pos) => {
+      if (found < 0 && node.isText && node.text!.includes(text)) {
+        found = pos + node.text!.indexOf(text);
+      }
+    });
+    return found;
+  }
+
+  it('keeps formatting of a code block when text is typed in it and beside it', () => {
+    const ed = open('<pre><code class="hljs">a <strong>bold</strong> z</code></pre>');
+    ed.view.dispatch(ed.state.tr.insertText('X', before(ed, 'old')));
+    ed.view.dispatch(ed.state.tr.insertText('Y', before(ed, 'a ')));
+    ed.view.dispatch(ed.state.tr.insertText('Z', before(ed, 'z')));
+    expect(ed.getHTML()).toBe('<pre><code class="hljs">Ya <strong>bXold</strong> Zz</code></pre>');
+  });
+
+  it('keeps formatting of a code block when lines are split and joined', () => {
+    const html = '<pre><code class="hljs">a <strong>bold</strong> z</code></pre>';
+    const ed = open(html);
+    const middle = before(ed, 'ld');
+    ed.commands.setTextSelection(middle);
+    ed.commands.enter();
+    expect(ed.getHTML()).toBe('<pre><code class="hljs">a <strong>bo\nld</strong> z</code></pre>');
+    ed.commands.deleteRange({ from: middle, to: middle + 1 });
+    expect(ed.getHTML()).toBe(html);
+    ed.commands.setTextSelection(before(ed, 'bold'));
+    ed.commands.enter();
+    expect(ed.getHTML()).toBe('<pre><code class="hljs">a \n<strong>bold</strong> z</code></pre>');
+  });
+
+  it('keeps formatting of code when its paragraph is split and joined', () => {
+    const html = '<p>x <code>a <strong>bold</strong> z</code></p>';
+    const ed = open(html);
+    ed.commands.setTextSelection(before(ed, 'ld'));
+    ed.commands.splitBlock();
+    expect(ed.getHTML()).toBe('<p>x <code>a <strong>bo</strong></code></p><p><code><strong>ld</strong> z</code></p>');
+    ed.commands.joinBackward();
+    expect(ed.getHTML()).toBe(html);
+  });
+
+  it('offers no formatting for a code block with kept formatting', () => {
+    const html = '<pre><code>a <strong>b</strong> <a class="tlObject" href="?t=1">c</a></code></pre>';
+    const ed = open(html);
+    ed.commands.selectAll();
+    expect(ed.isActive('bold')).toBe(false);
+    expect(ed.isActive('link')).toBe(false);
+    ed.commands.toggleBold();
+    ed.commands.setLink({ href: 'https://example.com' });
+    ed.commands.setColor('red');
+    expect(ed.getHTML()).toBe(html);
+  });
+
+  it('follows no kept link in code', () => {
+    const ed = open('<p><a class="tlObject" href="?t=1">a</a> <code><a class="tlObject" href="?t=2">b</a></code></p>'
+      + '<pre><code><a class="tlObject" href="?t=3">c</a></code></pre>');
+    followed.length = 0;
+    for (const anchor of Array.from(ed.view.dom.querySelectorAll('a'))) {
+      anchor.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true }));
+    }
+    expect(followed).toEqual(['?t=1']);
+  });
 
   it('keeps nested markup when text is typed in it', () => {
     const ed = open('<p><kbd><kbd>Ctrl</kbd>+<kbd>S</kbd></kbd></p>');
@@ -111,6 +212,12 @@ describe('HtmlPassthrough', () => {
   it('pastes nested kbd, samp and tt', () => {
     const nested = '<p><kbd><kbd>Ctrl</kbd>+<kbd>S</kbd></kbd> <code>a <tt>b</tt></code></p>';
     expect(paste(nested)).toBe(nested);
+  });
+
+  it('pastes no formatting into code and code blocks', () => {
+    expect(paste('<pre><code class="hljs">a <b>b</b> <a href="#x">c</a> <kbd>d</kbd></code></pre>'))
+      .toBe('<pre><code>a b c <kbd>d</kbd></code></pre>');
+    expect(paste('<p><code>a <b>b</b> <a href="#x">c</a></code> d</p>')).toBe('<p><code>a b c</code> d</p>');
   });
 
   it('pastes no other element of unknown type', () => {

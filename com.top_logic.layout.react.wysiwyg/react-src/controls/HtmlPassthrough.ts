@@ -13,6 +13,9 @@
  *   editable content, and an inline element with text (e.g. a <span class> or a <sup>) as a mark
  *   on the text. Such an element is also kept within code and in a code block, and where it stands
  *   in or directly next to an element of the same type.
+ * - Code and the code block take no formatting. Formatting a stored text has in them (a bold word, a
+ *   link, a colored span) is kept as if it were of unknown type: it stays what it is, and is no
+ *   formatting to the commands of the editor. So are the attributes of the code in a code block.
  * - What cannot be edited safely or without changing its structure is kept as an opaque piece of
  *   source: an element that would act in the page (a script, an embedded frame, an event handler
  *   attribute, a script address), an element whose content mixes text with blocks, and an empty
@@ -24,7 +27,7 @@
  * their attributes.
  */
 import { Extension, Mark, Node, getExtensionField, resolveExtensions } from '@tiptap/react';
-import type { AnyExtension, Editor } from '@tiptap/react';
+import type { AnyExtension, Attribute, Editor } from '@tiptap/react';
 import Code from '@tiptap/extension-code';
 import CodeBlock from '@tiptap/extension-code-block';
 import { DOMParser as PMDOMParser } from '@tiptap/pm/model';
@@ -45,6 +48,9 @@ const SOURCE = 'source';
  * text, see {@link occurrence}.
  */
 const OCCURRENCE = 'occurrence';
+
+/** Name of the attribute of a code block holding the kept HTML attributes of the code in it. */
+const CODE_ATTRIBUTES = 'codeAttributes';
 
 /** Node holding an element of unknown type whose content is blocks. */
 export const HTML_BLOCK = 'htmlBlock';
@@ -79,6 +85,22 @@ const INLINE_ATTRIBUTE = 'data-inline';
 
 /** Priority of the rule taking an element that acts in the page as opaque source, before all others. */
 const SOURCE_PRIORITY = 1000;
+
+/**
+ * Priority of the rule taking what a code block has no place for as opaque source, before the rules
+ * of all known elements.
+ */
+const CODE_BLOCK_SOURCE_PRIORITY = 210;
+
+/** Priority of the rule keeping formatting in a code block, before the rules of all known elements. */
+const CODE_BLOCK_FORMATTING_PRIORITY = 200;
+
+/**
+ * Priority of the rule keeping formatting in code within text, before the rules of the formatting
+ * itself, but after those of elements that stand in code as a whole (the chip of a mention, the
+ * placeholder of a masked link).
+ */
+const CODE_FORMATTING_PRIORITY = 90;
 
 /** Priority of the rules for elements of unknown type, after all rules of known elements. */
 const UNKNOWN_PRIORITY = 1;
@@ -118,6 +140,12 @@ const CONTAINER_TAGS = new Set([
 
 /** Elements the editor reads as formatting of the text, besides a span with a style. */
 const FORMATTING_TAGS = new Set(['a', 'b', 'code', 'del', 'em', 'i', 's', 'strike', 'strong', 'u']);
+
+/** The elements taking no formatting: code within text, and the code block. */
+const CODE_ELEMENTS = 'code, pre';
+
+/** Selector of the elements standing within text that a code block has no place for as such. */
+const NO_CODE_BLOCK_CONTENT = 'img, span[data-masked]';
 
 /** Inline elements of unknown type that look like code and are pasted like code. */
 const CODE_LIKE_TAGS = new Set(['kbd', 'samp', 'tt']);
@@ -198,6 +226,18 @@ function isUnknown(element: HTMLElement): boolean {
   return !STRUCTURE_TAGS.has(element.localName) && TAG_NAME.test(element.localName) && !isActive(element);
 }
 
+/** Whether the given element is one that takes no formatting, or stands in such an element. */
+export function inCode(element: Element): boolean {
+  return element.closest(CODE_ELEMENTS) != null;
+}
+
+/** The code element around the whole content of the given code block, null if there is none. */
+function codeOfBlock(pre: Element): HTMLElement | null {
+  const code = pre.firstElementChild;
+  return code != null && code.localName === 'code' && pre.childElementCount === 1
+    && (pre.textContent || '').trim() === (code.textContent || '').trim() ? code as HTMLElement : null;
+}
+
 /**
  * The given style without the properties the node or mark of the given type takes as formatting or
  * as attributes of its own, or null if nothing is left.
@@ -235,7 +275,8 @@ function keptAttributes(type: string, element: HTMLElement, handled: Set<string>
     if (handled.has(name) || isActiveAttribute(name.toLowerCase(), attribute.value)) {
       continue;
     }
-    const value = name === 'style' ? keptStyle(type, attribute.value) : attribute.value;
+    // Where no formatting is taken, a style is kept as a whole.
+    const value = name === 'style' && !inCode(element) ? keptStyle(type, attribute.value) : attribute.value;
     if (value == null) {
       continue;
     }
@@ -430,6 +471,26 @@ function inlineRule(inner: boolean): TagParseRule {
   };
 }
 
+/**
+ * The rule keeping formatting in a code block or in code within text, for formatting within other
+ * formatting or for the rest.
+ */
+function formattingInCodeRule(inner: boolean, inBlock: boolean): TagParseRule {
+  return {
+    tag: '*',
+    priority: inBlock ? CODE_BLOCK_FORMATTING_PRIORITY : CODE_FORMATTING_PRIORITY,
+    getAttrs: (element: HTMLElement) => {
+      const parent = element.parentElement;
+      if (parent == null || !inCode(parent) || (parent.closest('pre') != null) !== inBlock) {
+        return false;
+      }
+      return (FORMATTING_TAGS.has(element.localName) || isStyledText(element)) && !isActive(element) && !isBlock(element)
+        && codeOfBlock(parent) !== element && (element.textContent || '') !== '' && inFormatting(element) === inner
+        ? {} : false;
+    },
+  };
+}
+
 /** Inline element of unknown type around text, e.g. a <span class> or a <sup>. */
 const HtmlInline = Mark.create({
   name: HTML_INLINE,
@@ -449,7 +510,7 @@ const HtmlInline = Mark.create({
   },
 
   parseHTML() {
-    return [inlineRule(false)];
+    return [formattingInCodeRule(false, true), formattingInCodeRule(false, false), inlineRule(false)];
   },
 
   renderHTML({ mark }) {
@@ -469,7 +530,7 @@ const HtmlInlineInner = HtmlInline.extend({
   priority: 1,
 
   parseHTML() {
-    return [inlineRule(true)];
+    return [formattingInCodeRule(true, true), formattingInCodeRule(true, false), inlineRule(true)];
   },
 });
 
@@ -490,10 +551,38 @@ const HtmlCode = Code.extend({
   },
 });
 
-/** Code block: takes no formatting, but keeps the inline elements of unknown type in it, also as opaque source. */
+/**
+ * Code block: takes no formatting, but keeps the inline elements of unknown type in it, also as
+ * opaque source, and the attributes of the code element around its content.
+ */
 const HtmlCodeBlock = CodeBlock.extend({
   content: '(text | ' + HTML_SOURCE_INLINE + ')*',
   marks: INLINE_MARKS.join(' '),
+
+  addAttributes() {
+    const { language, ...others } = (this.parent?.() || {}) as Record<string, Attribute>;
+    return {
+      ...others,
+      language: {
+        ...language,
+        parseHTML: (element: HTMLElement) => codeOfBlock(element) != null ? language?.parseHTML?.(element) : null,
+      },
+      [CODE_ATTRIBUTES]: {
+        default: null,
+        rendered: false,
+        parseHTML: (element: HTMLElement) => {
+          const code = codeOfBlock(element);
+          return code == null ? null : keptAttributes(this.name, code, new Set());
+        },
+      },
+    };
+  },
+
+  renderHTML({ node, HTMLAttributes }) {
+    const kept = node.attrs[CODE_ATTRIBUTES] as Record<string, string> | null;
+    const language = node.attrs.language ? this.options.languageClassPrefix + node.attrs.language : null;
+    return ['pre', HTMLAttributes, ['code', kept?.class ? kept : { ...kept, class: language }, 0]];
+  },
 });
 
 /**
@@ -562,6 +651,11 @@ const HtmlSourceInline = Node.create({
           && !(isBlock(element) && inBlockContext(element)) ? {} : false,
       },
       {
+        tag: NO_CODE_BLOCK_CONTENT,
+        priority: CODE_BLOCK_SOURCE_PRIORITY,
+        getAttrs: (element: HTMLElement) => element.closest('pre') != null ? {} : false,
+      },
+      {
         tag: '*',
         priority: UNKNOWN_PRIORITY,
         getAttrs: (element: HTMLElement) => !STRUCTURE_TAGS.has(element.localName) && !isActive(element)
@@ -588,7 +682,7 @@ const ELEMENTLESS_TYPES = new Set(['doc', 'text']);
 
 /** Whether the given rule is one of this extension's rules for elements of unknown type. */
 function isPassthroughRule(rule: { tag?: string }): boolean {
-  return rule.tag === '*';
+  return rule.tag === '*' || rule.tag === NO_CODE_BLOCK_CONTENT;
 }
 
 /** The rule reading a pasted element that looks like code. */
@@ -622,8 +716,8 @@ function clipboardParser(schema: Schema): PMDOMParser {
         ...tagRule,
         getAttrs: (element: HTMLElement) => {
           const attrs = getAttrs(element);
-          if (attrs && typeof attrs === 'object' && HTML_ATTRIBUTES in attrs) {
-            const { [HTML_ATTRIBUTES]: _dropped, ...rest } = attrs;
+          if (attrs && typeof attrs === 'object') {
+            const { [HTML_ATTRIBUTES]: _dropped, [CODE_ATTRIBUTES]: _droppedOfCode, ...rest } = attrs;
             return rest;
           }
           return attrs;

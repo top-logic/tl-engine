@@ -127,16 +127,16 @@ describe('themeProperties', () => {
   });
 });
 
-describe('the surface of code', () => {
+describe.each([DS.surfaceCode, DS.surfaceHeaderCell])('the surface %s in a text', name => {
   it('stands out on every surface of a scheme', () => {
     const { light, dark } = themeProperties(TWO_SCHEME_THEME);
-    expect(light![DS.surfaceCode]).toBe('rgba(0, 0, 0, 0.06)');
-    expect(dark![DS.surfaceCode]).toBe('rgba(255, 255, 255, 0.06)');
+    expect(light![name]).toBe('rgba(0, 0, 0, 0.06)');
+    expect(dark![name]).toBe('rgba(255, 255, 255, 0.06)');
   });
 
   it('follows the single scheme of a theme', () => {
-    expect(themeProperties(CUSTOMER_THEME).light![DS.surfaceCode]).toBe('rgba(0, 0, 0, 0.06)');
-    expect(themeProperties(DARK_ONLY_THEME).dark![DS.surfaceCode]).toBe('rgba(255, 255, 255, 0.06)');
+    expect(themeProperties(CUSTOMER_THEME).light![name]).toBe('rgba(0, 0, 0, 0.06)');
+    expect(themeProperties(DARK_ONLY_THEME).dark![name]).toBe('rgba(255, 255, 255, 0.06)');
   });
 });
 

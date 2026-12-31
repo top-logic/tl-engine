@@ -100,6 +100,11 @@
   padding: var(--tl-space-2xs) var(--tl-space-xs);
 }
 
+/* Die Kopfzelle hebt sich auf jedem Grund ab: vom Panel, im Dialog und in der Schreibfläche. */
+.tl-prose th {
+  background: var(--tl-surface-header-cell);
+}
+
 .tl-prose blockquote {
   margin-inline: 0;
   border-inline-start: var(--tl-border-width-md) solid var(--tl-border-separator);

@@ -179,7 +179,7 @@
 	color: var(--tl-text-primary);
 	font-weight: 600;
 	white-space: nowrap;
-	background: var(--tl-surface-layer-nested);
+	background: var(--tl-surface-header-cell);
 }
 
 /* Long type names such as "Zahl/Zeichenkette/Wahrheitswert" break to fit the popup width. */

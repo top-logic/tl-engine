@@ -71,7 +71,7 @@ function typoRegel(n) {
 test('prose: Schrift nur aus den Typo-Klassen', () => {
   const soll = {
     'heading-lg': ['h1'], 'heading-md': ['h2'], 'heading-sm': ['h3', 'h4', 'h5', 'h6'],
-    body: ['p', 'li'], 'body-strong': ['th'], code: ['code', 'kbd', 'samp', 'tt', 'pre'],
+    body: ['p', 'li'], 'body-strong': ['th', 'th p'], code: ['code', 'kbd', 'samp', 'tt', 'pre'],
   };
   for (const [n, els] of Object.entries(soll)) {
     const sel = typoRegel(n);
@@ -84,6 +84,7 @@ test('prose: Schrift nur aus den Typo-Klassen', () => {
   assert.match(alle('prose', '.tl-prose a'), /var\(--tl-text-link\)/);
   assert.match(alle('prose', '.tl-prose a:hover'), /var\(--tl-text-link-hover\)/);
   assert.match(alle('prose', '.tl-prose td'), /var\(--tl-border-separator\)/);
+  assert.match(alle('prose', '.tl-prose th'), /background:\s*var\(--tl-surface-header-cell\)/);
   assert.match(alle('prose', '.tl-prose blockquote'), /var\(--tl-border-separator\)/);
 });
 

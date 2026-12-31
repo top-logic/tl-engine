@@ -176,14 +176,14 @@ test('die Zustandsschichten sind durchscheinend und heben sich auf jedem Grund a
 
 // #31077: Code steht auf Panels, im Dialog und in der Schreibfläche eines Felds; eine deckende Fläche fiele auf einem davon
 // mit dem Grund zusammen.
-test('die Fläche von Code (surface-code) ist durchscheinend und hebt sich auf jedem Grund ab', () => {
-  for (const m of MODES) {
-    const { a } = rgba(R.effect[m]['surface-code']);
-    assert.ok(a > 0 && a <= 0.25, `${m}: surface-code deckt ${a}`);
+test('die Flächen von Code und Kopfzelle im Fließtext sind durchscheinend und heben sich auf jedem Grund ab', () => {
+  for (const m of MODES) for (const rolle of ['surface-code', 'surface-header-cell']) {
+    const { a } = rgba(R.effect[m][rolle]);
+    assert.ok(a > 0 && a <= 0.25, `${m}: ${rolle} deckt ${a}`);
     for (const g of ['surface-base', 'surface-layer', 'surface-layer-nested', 'surface-overlay', 'surface-field']) {
       const grund = R.color[m][g];
-      const code = ratio(ueberlagert(R.effect[m]['surface-code'], grund), grund);
-      assert.ok(code >= 1.1, `${m}: surface-code auf ${g} = ${code.toFixed(2)}`);
+      const hebung = ratio(ueberlagert(R.effect[m][rolle], grund), grund);
+      assert.ok(hebung >= 1.1, `${m}: ${rolle} auf ${g} = ${hebung.toFixed(2)}`);
     }
   }
 });

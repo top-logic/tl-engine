@@ -56,6 +56,7 @@ export const DS = {
   surfaceOverlay: '--tl-surface-overlay',
   surfaceField: '--tl-surface-field',
   surfaceCode: '--tl-surface-code',
+  surfaceHeaderCell: '--tl-surface-header-cell',
   surfaceInteractiveHover: '--tl-surface-interactive-hover',
   surfaceInteractiveStrong: '--tl-surface-interactive-strong',
   surfaceSelected: '--tl-surface-selected',
@@ -239,8 +240,8 @@ const PLACEHOLDER_OPACITY: Record<SchemeName, number> = { light: 0.42, dark: 0.5
 /** The opacity of the border of an outlined MUI input over the text color of the background. */
 const CONTROL_BORDER_OPACITY = 0.23;
 
-/** The opacity of the surface of code in a text over the text color of the background. */
-const CODE_OPACITY = 0.06;
+/** The opacity of the surface of code and of the header cell of a table in a text. */
+const TEXT_SURFACE_OPACITY = 0.06;
 
 /** How far MUI moves the light status color to the background for a standard alert. */
 const STATUS_SUBTLE_COEFFICIENT = 0.9;
@@ -380,8 +381,8 @@ function schemeProperties(theme: Theme, palette: Palette, scheme: SchemeName): P
   set(background.default, DS.surfaceBase, THEME.background);
   set(paper, DS.surfaceLayer, DS.surfaceLayerNested, DS.surfaceOverlay, DS.surfaceField,
     THEME.colorSurface, THEME.layer01, THEME.layer02, THEME.field, THEME.fieldDisabled, THEME.focusInset);
-  // Translucent, so that code stands out on every surface: a panel, a dialog, the writing surface of a field.
-  set(alpha(onBackground, CODE_OPACITY), DS.surfaceCode);
+  // Translucent, so that code and header cells stand out on every surface: a panel, a dialog, the writing surface of a field.
+  set(alpha(onBackground, TEXT_SURFACE_OPACITY), DS.surfaceCode, DS.surfaceHeaderCell);
   set(over(background.default, action.hover), THEME.layer);
   set(hover, DS.surfaceInteractiveHover, THEME.layerHover);
   // MUI's "selected" action state is a selection, so it feeds the selection role of the design system.

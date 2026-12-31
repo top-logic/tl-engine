@@ -761,7 +761,7 @@ The values of the theme are used as they are — there is no contrast correction
 | `background.default` emphasized by 0.8 | inverse surface (`--background-inverse`, as a snackbar), its text ← contrast text |
 | `divider` | separator (`--tl-border-separator`, `--border-subtle`) |
 | `common.black`/`white` at 0.23 | control border (`--tl-border-control`, `--border-strong`), as an outlined input |
-| `common.black`/`white` at 0.06 | surface of code in a text (`--tl-surface-code`), translucent, so that it stands out on every surface |
+| `common.black`/`white` at 0.06 | surface of code and of the header cell of a table in a text (`--tl-surface-code`, `--tl-surface-header-cell`), translucent, so that they stand out on every surface |
 | `action.hover`/`selected`/`focus` on the paper | interactive hover/selected/active surfaces (`--layer-hover`, `--background-selected`, `--layer-active`), opaque so that a frozen table cell hides what scrolls beneath it |
 | `action.active`/`disabled`/`disabledBackground` | icons, disabled icons and borders, disabled surfaces |
 | `typography.fontFamily`; `h6.fontFamily` | `--tl-font-family-sans`, `--font-family`; `--font-family-display` |

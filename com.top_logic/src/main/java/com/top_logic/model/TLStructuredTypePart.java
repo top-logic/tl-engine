@@ -7,8 +7,6 @@ package com.top_logic.model;
 
 import com.top_logic.basic.annotation.FrameworkInternal;
 import com.top_logic.basic.config.annotation.Container;
-import com.top_logic.layout.security.AccessChecker;
-import com.top_logic.layout.security.LiberalAccessChecker;
 import com.top_logic.model.annotate.TLAnnotation;
 import com.top_logic.model.impl.AbstractStructuredTypePart;
 import com.top_logic.model.impl.generated.TLStructuredTypePartBase;
@@ -84,15 +82,6 @@ public interface TLStructuredTypePart extends DerivedTLTypePart, TLStructuredTyp
 	 * Sets the {@link #isAbstract()} property.
 	 */
 	void setAbstract(boolean value);
-
-	/**
-	 * Returns an {@link AccessChecker} for this type part.
-	 * 
-	 * <p>
-	 * Return {@link LiberalAccessChecker} when no restriction must be considered.
-	 * </p>
-	 */
-	AccessChecker getAccessChecker();
 
 	@Override
 	TLStructuredTypePart getDefinition();

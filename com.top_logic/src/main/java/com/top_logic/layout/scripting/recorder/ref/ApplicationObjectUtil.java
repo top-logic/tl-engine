@@ -308,11 +308,6 @@ public class ApplicationObjectUtil {
 		AssociationQuery.createQuery("definedTypes", TLObject.class, META_ELEMENT_OBJECT_TYPE, META_ELEMENT_SCOPE_REF);
 
 	/**
-	 * The association that classifies model elements for attribute security.
-	 */
-	public static final String KA_CLASSIFIED_BY = "classifiedBy";
-
-	/**
 	 * Finds the global type with the given name.
 	 *
 	 * @return The knowledge object of the type, or <code>null</code> if there is no such global

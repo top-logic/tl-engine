@@ -20,9 +20,17 @@ import com.top_logic.util.TLCollator;
  */
 public class FastListElementComparator implements Comparator<TLClassifier> {
 
-	private final TLCollator _collator;
+	private final Comparator<String> _labelOrder;
 
 	private final LabelProvider _fleLabels = TLPartResourceProvider.INSTANCE;
+
+	/**
+	 * Creates a new {@link FastListElementComparator} comparing labels in the language of the
+	 * current user at the time of the comparison.
+	 */
+	public FastListElementComparator() {
+		_labelOrder = (left, right) -> TLCollator.current().compare(left, right);
+	}
 
 	/**
 	 * Creates a new {@link FastListElementComparator}.
@@ -32,7 +40,7 @@ public class FastListElementComparator implements Comparator<TLClassifier> {
 	 *        labels of the elements.
 	 */
 	public FastListElementComparator(TLCollator collator) {
-		_collator = collator;
+		_labelOrder = collator;
 	}
 
 	@Override
@@ -59,7 +67,7 @@ public class FastListElementComparator implements Comparator<TLClassifier> {
 	}
 
 	private int compareByLabel(TLClassifier o1, TLClassifier o2) {
-		return _collator.compare(_fleLabels.getLabel(o1), _fleLabels.getLabel(o2));
+		return _labelOrder.compare(_fleLabels.getLabel(o1), _fleLabels.getLabel(o2));
 	}
 
 	private int compareByOrder(TLClassifier o1, TLClassifier o2) {

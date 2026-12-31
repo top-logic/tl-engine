@@ -140,7 +140,8 @@ public final class TaskResultWrapper extends AbstractWrapper implements TaskResu
 
 	private static final String PROPERTY_RESULT_TYPE = "resultType";
 
-	private static final String PROPERTY_CLUSTER_NAME = "clusterName";
+	/** Name of the cluster node that has executed the run, see {@link #getClusterNode()}. */
+	public static final String PROPERTY_CLUSTER_NAME = "clusterName";
 
 	private static final String PROPERTY_CLUSTER_ID = "clusterId";
 

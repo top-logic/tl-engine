@@ -6,8 +6,11 @@
 package com.top_logic.layout;
 
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
+
+import com.top_logic.util.TLContext;
 
 /**
  * {@link LabelProvider} proxy that caches created labels for a short time.
@@ -66,6 +69,9 @@ public class CachedLabelProvider implements LabelProvider {
 
 	private long _lastUsed;
 
+	/** The language of the cached labels. */
+	private Locale _locale;
+
 	/**
 	 * Creates a {@link CachedLabelProvider} using an initial caches size.
 	 * 
@@ -95,9 +101,11 @@ public class CachedLabelProvider implements LabelProvider {
 		} else {
 			Map<Object, String> cache = _labelByKey;
 			long now = System.nanoTime();
-			if (now - _lastUsed > TIMEOUT) {
+			Locale locale = TLContext.getLocale();
+			if (now - _lastUsed > TIMEOUT || !locale.equals(_locale)) {
 				// Drop potentially out-dated cache.
 				cache.clear();
+				_locale = locale;
 			} else {
 				String cachedLabel = cache.get(object);
 				if (cachedLabel != null) {

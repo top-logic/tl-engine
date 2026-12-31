@@ -190,6 +190,31 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey TABLE_DISCARD_ROW;
 
 	/**
+	 * @en The table has no rows.
+	 */
+	public static ResKey ERROR_TABLE_HAS_NO_ROWS;
+
+	/**
+	 * @en No row is being edited.
+	 */
+	public static ResKey ERROR_NO_ROW_EDITED;
+
+	/**
+	 * @en The row cannot be edited.
+	 */
+	public static ResKey ERROR_ROW_NOT_EDITABLE;
+
+	/**
+	 * @en Select exactly one row to add the new row below.
+	 */
+	public static ResKey ERROR_NO_PARENT_ROW_SELECTED;
+
+	/**
+	 * @en No row can be added here.
+	 */
+	public static ResKey ERROR_NO_ROW_CREATION;
+
+	/**
 	 * @en Delete {0}?
 	 */
 	public static ResKey1 TABLE_DELETE_ROW__ROW;
@@ -291,6 +316,16 @@ public class I18NConstants extends I18NConstantsBase {
 	 * @en Add element...
 	 */
 	public static ResKey DESIGNER_ADD_CHILD;
+
+	/**
+	 * @en View Designer
+	 */
+	public static ResKey DESIGNER_TITLE;
+
+	/**
+	 * @en View Designer: {0}
+	 */
+	public static ResKey1 DESIGNER_TITLE__VIEW;
 
 	/**
 	 * @en Remove

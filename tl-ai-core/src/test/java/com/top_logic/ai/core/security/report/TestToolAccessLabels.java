@@ -29,6 +29,13 @@ public class TestToolAccessLabels extends TestCase {
 			ServiceTestSetup.withThreadContext(new TestSuite(TestToolAccessLabels.class)));
 	}
 
+	/** The names a sentence lists are ordered in the language of the user. */
+	public void testNamesAreOrderedInTheLanguage() {
+		ResKey warning = ToolAccessLabels.dataRoleWithoutModelRights("lookupEditor",
+			Set.of(ToolGroups.DATA_WRITE), Set.of("Zoo", "Ärzte", "apfel"));
+		assertEquals("apfel, Ärzte, Zoo", warning.arguments()[2]);
+	}
+
 	/**
 	 * A role whose data tools reach the types without security is not told they see nothing; it is
 	 * told what they reach. Without such types the original sentence stands.
@@ -38,7 +45,7 @@ public class TestToolAccessLabels extends TestCase {
 			Set.of(ToolGroups.DATA_WRITE), Set.of("pm.lookup", "pm:Note"));
 		assertEquals(I18NConstants.WARN_DATA_ROLE_ONLY_WITHOUT_SECURITY__ROLE_GROUPS_PARTS.getKey(),
 			precise.getKey());
-		assertEquals(List.of("lookupEditor", ToolGroups.DATA_WRITE, "pm.lookup, pm:Note"),
+		assertEquals(List.of("lookupEditor", ToolGroups.DATA_WRITE, "pm:Note, pm.lookup"),
 			List.of(precise.arguments()));
 
 		ResKey nothing = ToolAccessLabels.dataRoleWithoutModelRights("dora",

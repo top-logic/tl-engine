@@ -11,6 +11,9 @@ const ANNOTATION_EDITOR_MODE = 'annotationEditorMode';
 /** Value of {@link ANNOTATION_EDITOR_MODE} that disables the annotation editors (PDF.js {@code AnnotationEditorType.DISABLE}). */
 const ANNOTATION_EDITOR_DISABLE = -1;
 
+/** PDF.js option holding the language of the viewer, by default the one of the browser. */
+const LOCALE_PROPERTIES = 'localeProperties';
+
 /** The part of the PDF.js viewer window that is accessed when the viewer has loaded. */
 interface PdfJsWindow {
   PDFViewerApplicationOptions?: {
@@ -65,6 +68,9 @@ const I18N_KEYS = {
  * control's own frame is configured without annotation editors, so that its toolbar offers no tools to
  * highlight, write, draw or add images. Paging, zoom, search, sidebar, print and download remain.
  *
+ * At the same moment, the viewer is given the language of the page (`<html lang>`), so that its toolbar
+ * speaks the language of the user rather than the one of the browser.
+ *
  * The viewer's frame is of the same origin, so the control adds the engine's style sheet for the viewer
  * ({@link VIEWER_STYLE_SHEET}) to the document of the frame: as soon as PDF.js announces its start, so
  * that the viewer is not drawn first without it, and again whenever the frame has loaded a document.
@@ -96,8 +102,13 @@ const TLPdfViewer: React.FC<TLCellProps> = ({ controlId }) => {
         return;
       }
       adaptViewer(frame, styleSheet);
+      const options = (source as PdfJsWindow).PDFViewerApplicationOptions;
+      const lang = document.documentElement.lang;
+      if (lang) {
+        options?.set(LOCALE_PROPERTIES, { lang });
+      }
       if (!editable) {
-        (source as PdfJsWindow).PDFViewerApplicationOptions?.set(ANNOTATION_EDITOR_MODE, ANNOTATION_EDITOR_DISABLE);
+        options?.set(ANNOTATION_EDITOR_MODE, ANNOTATION_EDITOR_DISABLE);
       }
     };
     document.addEventListener(WEBVIEWERLOADED, onViewerLoaded);

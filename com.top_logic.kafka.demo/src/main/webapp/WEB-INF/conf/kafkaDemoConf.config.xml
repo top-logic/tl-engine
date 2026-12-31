@@ -19,13 +19,6 @@
             </instance>
         </config>
 
-		<config service-class="com.top_logic.util.sched.Scheduler">
-			<instance class="com.top_logic.util.sched.Scheduler"
-				polling-interval="1000"
-			>
-			</instance>
-		</config>
-
         <config service-class="com.top_logic.kafka.services.consumer.KafkaConsumerService">
             <instance class="com.top_logic.kafka.services.consumer.KafkaConsumerService">
                 <consumers>

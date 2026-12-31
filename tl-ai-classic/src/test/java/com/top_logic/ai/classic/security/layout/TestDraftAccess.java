@@ -28,6 +28,7 @@ import com.top_logic.ai.classic.security.layout.DraftAccess.Mark;
 import com.top_logic.ai.classic.security.layout.PolicyDraft.BackgroundChoice;
 import com.top_logic.ai.classic.security.layout.PolicyDraft.CellState;
 import com.top_logic.ai.classic.security.layout.PolicyMatrix.RowState;
+import com.top_logic.ai.core.security.ToolAccessPolicy.GroupMembership;
 
 /**
  * The overlay and the cell tooltips of the policy matrix: what one role on its own may use under the
@@ -165,6 +166,25 @@ public class TestDraftAccess extends TestCase {
 					return List.of(EDITOR, IMPROVER, SINGLE);
 			}
 		});
+	}
+
+	/** Roles, agents and further capability groups are ordered in the language of the user. */
+	public void testNamesAreOrderedInTheLanguage() {
+		List<String> given = List.of("Zoo", "Ärzte", "apfel", "Arzt");
+		List<String> expected = List.of("apfel", "Arzt", "Ärzte", "Zoo");
+
+		assertEquals(expected, new PolicyMatrix(draft(), MatrixDimension.AGENTS).columns(given));
+		assertEquals(expected, new PolicyMatrix(draft(), MatrixDimension.AGENTS).roles(given).stream()
+			.filter(given::contains).toList());
+
+		AiToolAccessService.Config<?> policy = TypedConfiguration.newConfigItem(AiToolAccessService.Config.class);
+		for (String name : given) {
+			GroupMembership group = TypedConfiguration.newConfigItem(GroupMembership.class);
+			group.setName(name);
+			policy.getToolGroups().put(name, group);
+		}
+		assertEquals(expected, new PolicyMatrix(new PolicyDraft(policy), MatrixDimension.CAPABILITIES).columns(List.of())
+			.stream().filter(given::contains).toList());
 	}
 
 	private static PolicyDraft draft() {

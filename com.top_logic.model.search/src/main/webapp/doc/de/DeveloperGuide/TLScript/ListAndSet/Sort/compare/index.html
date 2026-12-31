@@ -4,6 +4,7 @@
 </pre>
 <h2>Beschreibung</h2>
 <p>Liefert das Vergleichsergebnis von <code class="hljs inlineCode">expr1</code> und <code class="hljs inlineCode">expr2</code>. Das Vergleichsergebnis ist kleiner als 0, gleich 0, größer als 0, wenn <code class="hljs inlineCode">expr1</code> kleiner als, gleich, oder größer als <code class="hljs inlineCode">expr2</code> ist.</p>
+<p>Texte werden nach den Regeln der Sprache des aktuellen Benutzers verglichen, in derselben Ordnung wie von <a class="tlObject" data-custom="true" href="?page=sort&amp;uuid=30b1f03d-7f93-4a98-a879-b523480ac72e">sort()</a>. Das Ergebnis ist nur für gleiche Texte 0. Die <a class="tlObject" data-custom="true" href="?page=Comparisons&amp;uuid=a9117c9d-c941-44d9-bdc1-00f4a25e8a7a">Vergleichsoperatoren</a> wie <code class="hljs inlineCode">&lt;</code> vergleichen Texte dagegen nach ihrem Zeichencode. Eine Bedingung, die für alle Benutzer dasselbe Ergebnis haben soll, verwendet daher die Operatoren und nicht das Vorzeichen des Vergleichsergebnisses.</p>
 <h2>Parameter</h2>
 <table class="tlDocTable">
  <thead>
@@ -48,8 +49,11 @@
 <h3>Zeichenketten</h3>
 <pre>	<code>compare("z", "a")</code>
 </pre>
-<p><span style="color:#3498db"><strong>Ausgabe:</strong></span> 25</p>
-<p>Beim Vergleich von Zeichenketten wird nicht nur eine Zahl kleiner, größer oder gleich 0 ausgegeben, sondern noch zusätzlich, wie weit die Zeichenketten voneinander entfernt sind.</p>
+<p><span style="color:#3498db"><strong>Ausgabe:</strong></span> 1</p>
+<h3>Zeichenketten in der Sprache des Benutzers</h3>
+<pre>	<code>compare("Ärzte", "Zoo")</code>
+</pre>
+<p><span style="color:#3498db"><strong>Ausgabe:</strong></span> -1, wenn der Benutzer Deutsch eingestellt hat. <code class="hljs inlineCode">"Ärzte" &lt; "Zoo"</code> ist dagegen <code class="hljs inlineCode">false</code>, weil der Zeichencode von "Ä" größer ist als der von "Z".</p>
 <h3>Wahrheitswerte</h3>
 <pre>	<code>compare("true", "false")</code>
 </pre>

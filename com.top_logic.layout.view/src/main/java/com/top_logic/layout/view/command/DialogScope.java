@@ -5,6 +5,11 @@
  */
 package com.top_logic.layout.view.command;
 
+import java.util.ArrayList;
+import java.util.List;
+
+import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.TeardownScope;
 import com.top_logic.layout.react.control.overlay.DialogHandle;
 import com.top_logic.layout.view.ViewContext;
 
@@ -26,6 +31,8 @@ public class DialogScope {
 
 	private boolean _closed;
 
+	private final List<Runnable> _whenClosed = new ArrayList<>();
+
 	/**
 	 * The handle of the dialog, {@code null} while it is not opened yet, or when it could not be
 	 * opened.
@@ -35,10 +42,43 @@ public class DialogScope {
 	}
 
 	/**
-	 * Records the handle of the opened dialog.
+	 * Records that the dialog has been opened.
+	 *
+	 * @param content
+	 *        The content of the dialog, disposed when the dialog is gone.
 	 */
-	synchronized void setHandle(DialogHandle handle) {
-		_handle = handle;
+	public void opened(ReactControl content, DialogHandle handle) {
+		synchronized (this) {
+			_handle = handle;
+		}
+		content.addCleanupAction(this::closed);
+	}
+
+	/**
+	 * Runs the given action once, as soon as the dialog is no longer displayed, at once if it is not.
+	 */
+	public void whenClosed(Runnable action) {
+		synchronized (this) {
+			if (_handle != null && !_closed) {
+				_whenClosed.add(action);
+				return;
+			}
+		}
+		action.run();
+	}
+
+	/**
+	 * Reports that the opened dialog is gone, whichever way it was left. An action that fails does not
+	 * keep the others from being run, see {@link TeardownScope}.
+	 */
+	private void closed() {
+		List<Runnable> actions;
+		synchronized (this) {
+			_closed = true;
+			actions = List.copyOf(_whenClosed);
+			_whenClosed.clear();
+		}
+		TeardownScope.run(() -> actions.forEach(TeardownScope::run));
 	}
 
 	/**
@@ -47,12 +87,5 @@ public class DialogScope {
 	 */
 	public synchronized boolean isClosed() {
 		return _closed;
-	}
-
-	/**
-	 * Records that the dialog is closed.
-	 */
-	synchronized void setClosed() {
-		_closed = true;
 	}
 }

@@ -11,12 +11,16 @@ import java.lang.Thread.State;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.Calendar;
+import java.util.Date;
+import java.util.GregorianCalendar;
 import java.util.concurrent.BrokenBarrierException;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 
 import junit.framework.Test;
@@ -24,10 +28,13 @@ import junit.framework.Test;
 import test.com.top_logic.basic.AssertNoErrorLogListener;
 import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.util.sched.TestingScheduler;
+import test.com.top_logic.util.sched.TestingScheduler.TestingSchedulerConfig;
 import test.com.top_logic.util.sched.model.BarrierTestTask.BarrierTestTaskConfig;
 
+import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.config.InstantiationContext;
+import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.db.schema.properties.DBProperties;
@@ -35,6 +42,7 @@ import com.top_logic.basic.sched.ScheduledThread;
 import com.top_logic.basic.sql.ConnectionPoolRegistry;
 import com.top_logic.basic.thread.CancelScope;
 import com.top_logic.basic.time.CalendarUtil;
+import com.top_logic.basic.tools.CollectingLogListener;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.service.KnowledgeBaseException;
@@ -47,9 +55,15 @@ import com.top_logic.util.sched.Scheduler;
 import com.top_logic.util.sched.Scheduler.SchedulerConfig;
 import com.top_logic.util.sched.entry.SchedulerEntry;
 import com.top_logic.util.sched.task.Task;
+import com.top_logic.util.sched.task.TaskCommon;
 import com.top_logic.util.sched.task.impl.InstructableTestTask;
 import com.top_logic.util.sched.task.impl.TaskImpl;
 import com.top_logic.util.sched.task.log.TaskLogWrapper;
+import com.top_logic.util.sched.task.result.TaskResult.ResultType;
+import com.top_logic.util.sched.task.result.TaskResultWrapper;
+import com.top_logic.util.sched.task.schedule.DailyPeriodicallySchedule;
+import com.top_logic.util.sched.task.schedule.OnceSchedule;
+import com.top_logic.util.sched.task.schedule.SchedulingAlgorithm;
 import com.top_logic.util.sched.task.schedule.legacy.LegacyOnceSchedule;
 import com.top_logic.util.sched.task.schedule.legacy.LegacySchedulesCommon;
 
@@ -74,6 +88,18 @@ public class TestScheduler extends BasicTestCase {
 	 * the scheduler to react.
 	 */
 	private static final long LONG_POLLING_INTERVAL = 60 * 60 * 1000;
+
+	/** Name of a cluster node other than the one executing the test. */
+	private static final String OTHER_NODE = "other-node";
+
+	/** How long to watch a scheduler that is expected to be idle. */
+	private static final long OBSERVATION_TIME = 500;
+
+	/**
+	 * Limit for the number of rounds of an idle scheduler during {@link #OBSERVATION_TIME}, far
+	 * below the number of rounds of a busy loop.
+	 */
+	private static final int MAX_IDLE_ROUNDS = 10;
 
 	// All times must be in ascending order so tests will execute correctly
 
@@ -997,6 +1023,318 @@ public class TestScheduler extends BasicTestCase {
 		}
 	}
 
+	/**
+	 * A task is started at its date, not at the end of the polling interval.
+	 */
+	public void testStartOnTime() throws InterruptedException {
+		createIdleScheduler(getName());
+		waitUntilIdle();
+		long date = System.currentTimeMillis() + 300;
+		AtomicLong start = new AtomicLong();
+		CallbackTestTask task = createCallbackTask(getName(), onceAt(date));
+		task.setCallback(t -> start.set(System.currentTimeMillis()));
+		scheduler.addTask(task);
+
+		waitForRuns(task, 1);
+		assertTrue("Started too early.", start.get() == 0 || start.get() >= date);
+		waitUntilIdle();
+		assertEquals(1, task.getRuns());
+	}
+
+	/**
+	 * A task added while the scheduler is waiting is started right away, if it is due.
+	 */
+	public void testStartOfAddedTask() throws InterruptedException {
+		createIdleScheduler(getName());
+		waitUntilIdle();
+		AlwaysBarrierTestTask task = createAlwaysBarrierTestTask(getName());
+		scheduler.addTask(task);
+
+		waitForTaskTerminated(task);
+	}
+
+	/**
+	 * A task whose date comes after the end of a suspension is started on time.
+	 */
+	public void testStartAfterResume() throws InterruptedException {
+		createIdleScheduler(getName());
+		scheduler.suspend();
+		waitUntilIdle();
+		CallbackTestTask missed = createCallbackTask(getName() + "Missed", onceAt(System.currentTimeMillis() + 100));
+		CallbackTestTask task = createCallbackTask(getName(), onceAt(System.currentTimeMillis() + 1000));
+		scheduler.addTask(missed);
+		scheduler.addTask(task);
+		waitUntilIdle();
+		int rounds = scheduler.getRounds();
+		Thread.sleep(200);
+		assertTrue("A date during the suspension must not keep the scheduler busy.",
+			scheduler.getRounds() - rounds <= MAX_IDLE_ROUNDS);
+
+		scheduler.resume();
+		waitForRuns(task, 1);
+		assertEquals("A schedule missed during the suspension is skipped.", 0, missed.getRuns());
+	}
+
+	/**
+	 * A due task waiting for the end of another one starts, when that one has ended. Until then, the
+	 * scheduler is idle.
+	 */
+	public void testStartWhenSlotIsFree() throws InterruptedException {
+		scheduler = TestingScheduler.newStartedScheduler(getName(), LONG_POLLING_INTERVAL, LONG_POLLING_INTERVAL, 1000, 1);
+		scheduler.awaitThreadInitialized(START_TIMEOUT);
+		CountDownLatch end = new CountDownLatch(1);
+		CallbackTestTask first = createCallbackTask(getName() + "First", null);
+		first.setCallback(t -> awaitLatch(end));
+		CallbackTestTask second = createCallbackTask(getName() + "Second", onceAt(System.currentTimeMillis() + 200));
+		try {
+			scheduler.addTask(first);
+			scheduler.startTask(first);
+			waitForRuns(first, 1);
+			scheduler.addTask(second);
+
+			assertIdle();
+			assertEquals(0, second.getRuns());
+		} finally {
+			end.countDown();
+		}
+		waitForRuns(second, 1);
+	}
+
+	/**
+	 * A failed start is repeated after the {@link SchedulerConfig#getWaitAfterFailTime() configured
+	 * time}, although the polling interval is much longer.
+	 */
+	public void testStartRepeatedAfterFailure() throws InterruptedException {
+		createSchedulerWithFailTime(300);
+		waitUntilIdle();
+		FailingStartTask task = createTask(getName(), FailingStartTask.class, onceAt(System.currentTimeMillis() + 100));
+		task.failStarts(2);
+		long begin = System.nanoTime();
+		int rounds = scheduler.getRounds();
+		scheduler.addTask(task);
+
+		waitForRuns(task, 1);
+		assertTrue("The scheduler must wait after each failure.",
+			System.nanoTime() - begin >= TimeUnit.MILLISECONDS.toNanos(600));
+		assertTrue("The scheduler must not be busy between the attempts.",
+			scheduler.getRounds() - rounds <= MAX_IDLE_ROUNDS);
+	}
+
+	/**
+	 * An inactive task that is due all the time does not keep the scheduler busy, and starts at once
+	 * when it is activated.
+	 */
+	public void testInactiveTaskWithoutPause() throws InterruptedException {
+		createIdleScheduler(getName());
+		CallbackTestTask task = createCallbackTask(getName(), TaskTestUtil.newAlwaysSchedule());
+		try {
+			scheduler.addDisabledTask(task);
+			assertIdle();
+			assertEquals(0, task.getRuns());
+
+			scheduler.activate(task);
+			waitForRuns(task, 1);
+		} finally {
+			TestingScheduler stopped = scheduler;
+			stopAndJoin();
+			stopped.resetActive(task);
+		}
+	}
+
+	/**
+	 * Wake-ups of the scheduler do not postpone the check of its plan.
+	 */
+	public void testPlanCheckedDespiteFrequentRounds() throws InterruptedException {
+		scheduler = TestingScheduler.newStartedScheduler(getName(), 1000, 5000, 1000, 10);
+		scheduler.awaitThreadInitialized(START_TIMEOUT);
+		scheduler.accelCal = calendar(10, 45);
+		CallbackTestTask hourly = createCallbackTask(getName() + "Hourly", hourly());
+		scheduler.addTask(hourly);
+		assertEquals(calendar(11, 0).getTimeInMillis(), hourly.getNextShed());
+		CallbackTestTask frequent = createCallbackTask(getName(), null);
+		scheduler.addTask(frequent);
+
+		scheduler.accelCal = calendar(8, 45);
+		long timeout = System.currentTimeMillis() + START_TIMEOUT;
+		while (hourly.getNextShed() != calendar(9, 0).getTimeInMillis()) {
+			assertTrue("The plan has not been checked.", System.currentTimeMillis() < timeout);
+			scheduler.startTask(frequent);
+			Thread.sleep(20);
+		}
+	}
+
+	/**
+	 * A task running too long is signaled to stop when its time is over, not at the end of the
+	 * polling interval.
+	 */
+	public void testStopSignalOnTime() throws InterruptedException {
+		scheduler = TestingScheduler.newStartedScheduler(getName(), LONG_POLLING_INTERVAL, 300, LONG_POLLING_INTERVAL, 1);
+		scheduler.awaitThreadInitialized(START_TIMEOUT);
+		CallbackTestTask task = createCallbackTask(getName(), null);
+		AtomicBoolean stopped = new AtomicBoolean();
+		AtomicLong runTime = new AtomicLong();
+		task.setCallback(t -> {
+			long begin = System.nanoTime();
+			stopped.set(awaitStopSignal(t));
+			runTime.set(System.nanoTime() - begin);
+		});
+		scheduler.addTask(task);
+		CountDownLatch runProcessed = new CountDownLatch(1);
+		scheduler.runAfterTaskDone(task, runProcessed::countDown);
+		scheduler.startTask(task);
+
+		assertTrue(runProcessed.await(2 * START_TIMEOUT, TimeUnit.MILLISECONDS));
+		assertTrue("The task has not been signaled to stop.", stopped.get());
+		assertTrue("The task has been signaled too early.", runTime.get() >= TimeUnit.MILLISECONDS.toNanos(200));
+	}
+
+	/**
+	 * While a task does not react to its stop signal, others are started. The task is reported once,
+	 * after the {@link SchedulerConfig#getTimeToKill() time to react} has ended.
+	 */
+	public void testStartWhileTaskIgnoresStopSignal() throws InterruptedException {
+		scheduler = TestingScheduler.newStartedScheduler(getName(), LONG_POLLING_INTERVAL, 200, 1500, 2);
+		scheduler.awaitThreadInitialized(START_TIMEOUT);
+		CountDownLatch end = new CountDownLatch(1);
+		CountDownLatch signaled = new CountDownLatch(1);
+		CallbackTestTask stubborn = createCallbackTask(getName() + "Stubborn", null);
+		stubborn.setCallback(t -> {
+			if (awaitStopSignal(t)) {
+				signaled.countDown();
+			}
+			awaitLatch(end);
+		});
+		CallbackTestTask other = createCallbackTask(getName() + "Other", null);
+		CollectingLogListener errors = new CollectingLogListener(AssertNoErrorLogListener.ERROR_AND_ABOVE, true);
+		try {
+			scheduler.addTask(stubborn);
+			scheduler.addTask(other);
+			scheduler.startTask(stubborn);
+			assertTrue("No stop signal.", signaled.await(START_TIMEOUT, TimeUnit.MILLISECONDS));
+
+			scheduler.startTask(other);
+			waitForRuns(other, 1);
+			assertEquals("The other task must not wait for the end of the time to react.",
+				0, countErrors(errors, stubborn));
+
+			long timeout = System.currentTimeMillis() + START_TIMEOUT;
+			while (countErrors(errors, stubborn) == 0) {
+				assertTrue("The task ignoring the signal is not reported.", System.currentTimeMillis() < timeout);
+				Thread.sleep(10);
+			}
+			assertIdle();
+			assertEquals("The task must be reported once.", 1, countErrors(errors, stubborn));
+		} finally {
+			errors.deactivate();
+			end.countDown();
+		}
+	}
+
+	private static long countErrors(CollectingLogListener errors, Task task) {
+		return errors.getLogEntries().stream().filter(entry -> entry.getMessage().contains(task.getName())).count();
+	}
+
+	/** Polls for the stop signal, so that the wait does not depend on the reaction to the signal. */
+	private static boolean awaitStopSignal(Task task) {
+		long timeout = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(START_TIMEOUT);
+		while (!task.shouldStop()) {
+			if (System.nanoTime() > timeout) {
+				return false;
+			}
+			try {
+				Thread.sleep(5);
+			} catch (InterruptedException ex) {
+				throw new RuntimeException(ex);
+			}
+		}
+		return true;
+	}
+
+	private void createSchedulerWithFailTime(long waitAfterFailTime) throws InterruptedException {
+		TestingSchedulerConfig config = TestingScheduler.createSchedulerConfiguration(
+			getName(), LONG_POLLING_INTERVAL, 5000, 1000, 1000);
+		config.update(config.descriptor().getProperty("wait-after-fail-time"), Long.valueOf(waitAfterFailTime));
+		scheduler = TestingScheduler.createAndStartScheduler(config);
+		scheduler.awaitThreadInitialized(START_TIMEOUT);
+	}
+
+	/** Waits until the dispatch thread has no work left and waits for the next date. */
+	private void waitUntilIdle() throws InterruptedException {
+		long timeout = System.currentTimeMillis() + START_TIMEOUT;
+		int rounds;
+		do {
+			assertTrue("The scheduler does not become idle.", System.currentTimeMillis() < timeout);
+			rounds = scheduler.getRounds();
+			Thread.sleep(50);
+		} while (rounds != scheduler.getRounds() || scheduler.getSchedulerThread().getState() != State.TIMED_WAITING);
+	}
+
+	private void assertIdle() throws InterruptedException {
+		int rounds = scheduler.getRounds();
+		Thread.sleep(OBSERVATION_TIME);
+		int additionalRounds = scheduler.getRounds() - rounds;
+		assertTrue("The scheduler is busy: " + additionalRounds + " rounds.", additionalRounds <= MAX_IDLE_ROUNDS);
+	}
+
+	private static void waitForRuns(CallbackTestTask task, int runs) throws InterruptedException {
+		long timeout = System.currentTimeMillis() + START_TIMEOUT;
+		while (task.getRuns() < runs) {
+			assertTrue("Task '" + task.getName() + "' has not been started.", System.currentTimeMillis() < timeout);
+			Thread.sleep(5);
+		}
+	}
+
+	private static CallbackTestTask createCallbackTask(String name,
+			PolymorphicConfiguration<? extends SchedulingAlgorithm> schedule) {
+		return createTask(name, CallbackTestTask.class, schedule);
+	}
+
+	@SuppressWarnings({ "unchecked", "rawtypes" })
+	private static <T extends CallbackTestTask> T createTask(String name, Class<T> type,
+			PolymorphicConfiguration<? extends SchedulingAlgorithm> schedule) {
+		CallbackTestTask.Config config = TypedConfiguration.newConfigItem(CallbackTestTask.Config.class);
+		config.setImplementationClass(type);
+		config.setName(name);
+		TaskTestUtil.setSchedulingAlgorithm(config, schedule);
+		return type.cast(getInstantiationContext().getInstance(config));
+	}
+
+	private static OnceSchedule.Config<?> onceAt(long date) {
+		OnceSchedule.Config<?> schedule = TypedConfiguration.newConfigItem(OnceSchedule.Config.class);
+		schedule.update(schedule.descriptor().getProperty(OnceSchedule.Config.TIME), new Date(date));
+		return schedule;
+	}
+
+	/**
+	 * {@link CallbackTestTask} whose start fails.
+	 */
+	public static class FailingStartTask extends CallbackTestTask {
+
+		private final AtomicInteger _failingStarts = new AtomicInteger();
+
+		/**
+		 * Creates a {@link FailingStartTask} from configuration.
+		 */
+		@CalledByReflection
+		public FailingStartTask(InstantiationContext context, Config<?> config) {
+			super(context, config);
+		}
+
+		/** Lets the given number of following starts fail. */
+		public void failStarts(int count) {
+			_failingStarts.set(count);
+		}
+
+		@Override
+		public boolean needsMaintenanceMode() {
+			if (_failingStarts.getAndUpdate(count -> Math.max(0, count - 1)) > 0) {
+				throw new IllegalStateException("Simulated failure of a start.");
+			}
+			return super.needsMaintenanceMode();
+		}
+
+	}
+
 	private static boolean isClusterLockSet(TaskLogWrapper log) {
 		// See the cluster lock changes committed by other threads.
 		try {
@@ -1108,6 +1446,192 @@ public class TestScheduler extends BasicTestCase {
 		}
 	}
 
+	/**
+	 * A due {@link Task} running once in the cluster is not started, if another node has executed it
+	 * for the same due date.
+	 */
+	public void testRunOfOtherNodeForSameDate() {
+		assertClusterRun(calendar(11, 0), calendar(11, 0), false);
+		assertClusterRun(calendar(11, 0), calendar(11, 5), false);
+	}
+
+	/**
+	 * A run before the due date, e.g. one started manually, does not prevent the due run, no matter
+	 * how late the due {@link Task} is started.
+	 */
+	public void testEarlierRunDoesNotReplaceDueRun() {
+		assertClusterRun(calendar(10, 30), calendar(11, 0), true);
+		assertClusterRun(calendar(10, 30), calendar(11, 5), true);
+	}
+
+	/**
+	 * A run shortly before the due date does not replace the due run, no matter which node has
+	 * executed it.
+	 */
+	public void testRunShortlyBeforeDate() {
+		assertClusterRun(OTHER_NODE, afterEleven(-50), calendar(11, 0), true);
+		assertClusterRun(afterEleven(-50), calendar(11, 0), true);
+	}
+
+	/**
+	 * A run of another node, whose clock is ahead of the one of this node, replaces the due run.
+	 */
+	public void testRunOfOtherNodeWithClockAhead() {
+		assertClusterRun(OTHER_NODE, afterEleven(TimeUnit.SECONDS.toMillis(30)), calendar(11, 0), false);
+	}
+
+	/**
+	 * A recorded run in the future has been executed before the clock was set back. It does not
+	 * prevent the due run.
+	 */
+	public void testRecordedRunInFuture() {
+		assertClusterRun(OTHER_NODE, afterEleven(TimeUnit.MINUTES.toMillis(2)), calendar(11, 0), true);
+		assertClusterRun(calendar(14, 0), calendar(11, 0), true);
+	}
+
+	/**
+	 * A small correction of the clock after a run makes the {@link Scheduler} wait for the next date
+	 * without checking its plan all the time.
+	 */
+	public void testIdleAfterSmallCorrection() throws InterruptedException {
+		createIdleScheduler(getName());
+		scheduler.accelCal = calendar(11, 0);
+		CallbackTestTask task = createCallbackTask(getName(), periodically(5 * 1000));
+		task.setClock(scheduler::now);
+		scheduler.addTask(task);
+		waitForRuns(task, 1);
+		waitUntilIdle();
+
+		scheduler.accelCal = afterEleven(TimeUnit.SECONDS.toMillis(-30));
+		CallbackTestTask other = createCallbackTask(getName() + "Other", null);
+		scheduler.addTask(other);
+		scheduler.startTask(other);
+		waitForRuns(other, 1);
+		assertIdle();
+		assertEquals(1, task.getRuns());
+		assertEquals(afterEleven(5 * 1000).getTimeInMillis(), task.getNextShed());
+	}
+
+	/**
+	 * A run in progress on another node replaces the run due at the same time, also in the very
+	 * millisecond of the due date.
+	 */
+	public void testDueWhileRunningOnOtherNode() {
+		CyclicBarrier schedulerBarrier = new CyclicBarrier(2);
+		createSchedulerWaitingOnBarrier(getName(), schedulerBarrier);
+		try {
+			waitUntilThreadsWaiting(schedulerBarrier, 1);
+			scheduler.accelCal = calendar(10, 45);
+			BarrierTestTask task = createHourlyClusterGlobalTask(getName());
+			scheduler.addTask(task);
+			TaskLogWrapper log = (TaskLogWrapper) task.getLog();
+			Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction();
+			try {
+				log.createTaskResult(ResultType.NOT_FINISHED, ResultType.NOT_FINISHED.getMessageI18N(),
+					calendar(10, 50).getTime(), null, null);
+				log.tHandle().setAttributeValue(TaskLogWrapper.PROPERTY_CLUSTER_NAME, OTHER_NODE);
+				log.tHandle().setAttributeValue(TaskLogWrapper.PROPERTY_CLUSTER_ID, Long.valueOf(4711));
+				tx.commit();
+			} finally {
+				tx.rollback();
+			}
+
+			scheduler.accelCal = calendar(11, 0);
+			// Scheduler starts dispatching:
+			waitOnBarrier(schedulerBarrier);
+			// Scheduler has finished dispatching:
+			waitUntilThreadsWaiting(schedulerBarrier, 1);
+
+			assertEquals(0, scheduler.getStartedTasks());
+			assertEquals(calendar(12, 0).getTimeInMillis(), task.getNextShed());
+		} finally {
+			stopBarrierScheduler();
+		}
+	}
+
+	private static Calendar afterEleven(long millis) {
+		return CalendarUtil.createCalendar(calendar(11, 0).getTimeInMillis() + millis);
+	}
+
+	private void assertClusterRun(Calendar otherRun, Calendar now, boolean expectStart) {
+		assertClusterRun(TaskCommon.getCurrentClusterNodeName(), otherRun, now, expectStart);
+	}
+
+	/**
+	 * Checks a {@link Task} scheduled for each full hour that is due at 11:00.
+	 *
+	 * @param nodeName
+	 *        Name of the cluster node of the last run.
+	 * @param otherRun
+	 *        Start of the last run that is recorded in the log of the task.
+	 * @param now
+	 *        The time of the round, in which the task is due.
+	 * @param expectStart
+	 *        Whether the task must be started in this round.
+	 */
+	private void assertClusterRun(String nodeName, Calendar otherRun, Calendar now, boolean expectStart) {
+		String name = getName() + "-" + nodeName + "-" + otherRun.getTimeInMillis() + "-" + now.getTimeInMillis();
+		CyclicBarrier schedulerBarrier = new CyclicBarrier(2);
+		createSchedulerWaitingOnBarrier(name, schedulerBarrier);
+		try {
+			waitUntilThreadsWaiting(schedulerBarrier, 1);
+
+			scheduler.accelCal = calendar(10, 45);
+			BarrierTestTask task = createHourlyClusterGlobalTask(name);
+			scheduler.addTask(task);
+			assertEquals(calendar(11, 0).getTimeInMillis(), task.getNextShed());
+
+			Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction();
+			try {
+				TaskResultWrapper result = ((TaskLogWrapper) task.getLog()).createTaskResult(ResultType.SUCCESS,
+					ResultType.SUCCESS.getMessageI18N(), otherRun.getTime(), otherRun.getTime(), null);
+				result.tHandle().setAttributeValue(TaskResultWrapper.PROPERTY_CLUSTER_NAME, nodeName);
+				tx.commit();
+			} finally {
+				tx.rollback();
+			}
+
+			scheduler.accelCal = now;
+			// Scheduler starts dispatching:
+			waitOnBarrier(schedulerBarrier);
+			if (expectStart) {
+				waitForTaskTerminated(task);
+			}
+			// Scheduler has finished dispatching:
+			waitUntilThreadsWaiting(schedulerBarrier, 1);
+
+			assertEquals(expectStart ? 1 : 0, scheduler.getStartedTasks());
+			if (!expectStart) {
+				assertEquals(calendar(12, 0).getTimeInMillis(), task.getNextShed());
+			}
+		} finally {
+			stopBarrierScheduler();
+		}
+	}
+
+	private static Calendar calendar(int hour, int minute) {
+		return CalendarUtil.createCalendar(
+			new GregorianCalendar(2000, Calendar.JANUARY, 1, hour, minute).getTimeInMillis());
+	}
+
+	private static BarrierTestTask createHourlyClusterGlobalTask(String name) {
+		BarrierTestTaskConfig taskConfig = newClusterGlobalTaskConfig(name, BarrierTestTask.class);
+		TaskTestUtil.setSchedulingAlgorithm(taskConfig, hourly());
+		return getInstantiationContext().getInstance(taskConfig);
+	}
+
+	private static DailyPeriodicallySchedule.Config<?> hourly() {
+		return periodically(60 * 60 * 1000);
+	}
+
+	private static DailyPeriodicallySchedule.Config<?> periodically(int interval) {
+		DailyPeriodicallySchedule.Config<?> schedule =
+			TypedConfiguration.newConfigItem(DailyPeriodicallySchedule.Config.class);
+		schedule.update(schedule.descriptor().getProperty(DailyPeriodicallySchedule.Config.PROPERTY_NAME_INTERVAL),
+			Integer.valueOf(interval));
+		return schedule;
+	}
+
 	private ResKey assertReleaseClusterLockRefused(Task task) {
 		assertFalse(scheduler.canReleaseClusterLock(task));
 		ResKey problem = scheduler.getClusterLockReleaseProblem(task);
@@ -1200,26 +1724,23 @@ public class TestScheduler extends BasicTestCase {
 	}
 
 	private static <T extends BarrierTestTask> T createClusterGlobalTask(String name, Class<T> type) {
-		BarrierTestTask.BarrierTestTaskConfig taskConfig =
-			TypedConfiguration.newConfigItem(BarrierTestTask.BarrierTestTaskConfig.class);
+		return type.cast(getInstantiationContext().getInstance(newClusterGlobalTaskConfig(name, type)));
+	}
+
+	private static BarrierTestTask createNeverClusterGlobalTask(String name) {
+		return createClusterGlobalTask(name, BarrierTestTask.class);
+	}
+
+	private static BarrierTestTaskConfig newClusterGlobalTaskConfig(String name,
+			Class<? extends BarrierTestTask> type) {
+		BarrierTestTaskConfig taskConfig = TypedConfiguration.newConfigItem(BarrierTestTaskConfig.class);
 		taskConfig.setImplementationClass(type);
 		taskConfig.setName(name);
 		taskConfig.setFirstBarrierTimeout(BARRIER_TIMEOUT);
 		taskConfig.setSecondBarrierTimeout(BARRIER_TIMEOUT);
 		taskConfig.setPersistent(true);
 		taskConfig.setNodeLocal(false);
-		return type.cast(getInstantiationContext().getInstance(taskConfig));
-	}
-
-	private static BarrierTestTask createNeverClusterGlobalTask(String name) {
-		BarrierTestTaskConfig taskConfig = TypedConfiguration.newConfigItem(BarrierTestTaskConfig.class);
-		taskConfig.setImplementationClass(BarrierTestTask.class);
-		taskConfig.setName(name);
-		taskConfig.setFirstBarrierTimeout(BARRIER_TIMEOUT);
-		taskConfig.setSecondBarrierTimeout(BARRIER_TIMEOUT);
-		taskConfig.setPersistent(true);
-		taskConfig.setNodeLocal(false);
-		return getInstantiationContext().getInstance(taskConfig);
+		return taskConfig;
 	}
 
 	private static AttachHookTestTask createAttachHookTestTask(String name) {

@@ -228,6 +228,12 @@
 					<en>Person changed: {0}</en>
 					<de>Person geändert: {0}</de>
 				</commitMessage>
+				<!-- Whoever edits their own account sees the new language, formats and time zone at once. -->
+				<save-action>
+					<store-form-state/>
+					<leave-edit-mode/>
+					<apply-regional-settings/>
+				</save-action>
 				<group>
 					<label>
 						<en>Personal data</en>

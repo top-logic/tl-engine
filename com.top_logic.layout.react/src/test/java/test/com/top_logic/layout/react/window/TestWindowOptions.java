@@ -7,6 +7,7 @@ package test.com.top_logic.layout.react.window;
 
 import junit.framework.TestCase;
 
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.react.window.WindowOptions;
 
 /**
@@ -20,6 +21,18 @@ public class TestWindowOptions extends TestCase {
 		assertEquals(600, options.getHeight());
 		assertEquals("", options.getTitle());
 		assertTrue(options.isResizable());
+	}
+
+	/**
+	 * A title given as text is that text in every language, and no title is an empty one.
+	 */
+	public void testTitleText() {
+		WindowOptions options = new WindowOptions().setTitle("Summer party");
+		assertEquals(ResKey.text("Summer party"), options.getTitleKey());
+
+		assertNull(options.setTitle("").getTitleKey());
+		assertNull(options.setTitle(null).getTitleKey());
+		assertEquals("", options.getTitle());
 	}
 
 	public void testBuilder() {

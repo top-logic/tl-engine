@@ -9,8 +9,11 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.Date;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.function.Function;
 
 import junit.framework.Test;
 import junit.framework.TestCase;
@@ -22,6 +25,8 @@ import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.thread.ThreadContext;
+import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.element.config.annotation.ConfigType;
 import com.top_logic.element.meta.kbbased.storage.mappings.BooleanMapping;
@@ -53,9 +58,15 @@ import com.top_logic.table.Column;
 import com.top_logic.table.ColumnFilter;
 import com.top_logic.table.ColumnAlignment;
 import com.top_logic.table.GroupSpec;
+import com.top_logic.table.Option;
 import com.top_logic.table.Row;
 import com.top_logic.table.RowKind;
+import com.top_logic.table.RowSource;
+import com.top_logic.table.SortColumn;
+import com.top_logic.table.SortSpec;
+import com.top_logic.table.TreeStructure;
 import com.top_logic.table.impl.ListRowSource;
+import com.top_logic.table.impl.TreeRowSource;
 import com.top_logic.table.impl.DefaultColumn;
 import com.top_logic.table.filter.ComparableColumnFilter;
 import com.top_logic.table.filter.TextColumnFilter;
@@ -331,6 +342,215 @@ public class TestColumnProviderService extends TestCase {
 		assertEquals(ColumnAlignment.START, setup("name", binding, 0).buildColumn().alignment());
 	}
 
+	/** The key of the value in a row of the columns over texts. */
+	private static final String TEXT = "text";
+
+	/** A language that places "Ä" and "Ö" after "Z", in contrast to German. */
+	private static final Locale SWEDISH = Locale.forLanguageTag("sv");
+
+	/** Names in German and English order, and in no other order by character code. */
+	private static final List<String> NAMES = List.of("apfel", "Apotheke", "Arzt", "Ärzte", "Bank", "Ofen", "Öl",
+		"Post", "Zebra", "Zoo");
+
+	/** The {@link #NAMES} in Swedish order. */
+	private static final List<String> SWEDISH_NAMES = List.of("apfel", "Apotheke", "Arzt", "Bank", "Ofen", "Post",
+		"Zebra", "Zoo", "Ärzte", "Öl");
+
+	/**
+	 * Every column showing texts sorts them by the rules of the user's language in both directions,
+	 * empty cells last.
+	 */
+	public void testTextsSortInLanguage() {
+		for (Locale locale : List.of(Locale.GERMAN, Locale.ENGLISH)) {
+			inLocale(locale, () -> textColumns().forEach((kind, column) -> {
+				assertEquals(kind, withEmpty(NAMES), texts(source(column, true)));
+				List<String> descending = new ArrayList<>(NAMES);
+				Collections.reverse(descending);
+				assertEquals(kind, withEmpty(descending), texts(source(column, false)));
+			}));
+		}
+	}
+
+	/** The groups of a table have the order of the column, and similar texts have their own group. */
+	public void testTextGroupsInLanguage() {
+		inLocale(Locale.GERMAN, () -> textColumns().forEach((kind, column) -> {
+			ListRowSource<Object> source = new ListRowSource<>(rows(NAMES), List.of(column));
+			source.withGrouping(new GroupSpec(List.of(TEXT)));
+			List<String> groups = new ArrayList<>();
+			for (Row<Object> row : source.window(0, source.size())) {
+				if (row.kind() == RowKind.GROUP_HEADER) {
+					assertEquals(kind, 1, row.group().members().size());
+					groups.add(text(row.group().members().get(0)));
+				}
+			}
+			assertEquals(kind, withEmpty(NAMES), groups);
+		}));
+	}
+
+	/** The list of values offered by the filter of a column has the order of the column. */
+	public void testFilterValuesInLanguage() {
+		inLocale(Locale.GERMAN, () -> {
+			Map<String, Column<Object, ?>> columns = textColumns();
+			for (String kind : List.of(KIND_STRING, KIND_LABEL, KIND_MULTIPLE)) {
+				List<Object> expected = new ArrayList<>(NAMES);
+				expected.add(Option.NO_VALUE);
+				assertEquals(kind, expected, new ListRowSource<>(rows(NAMES), List.of(columns.get(kind)))
+					.matchCounts(TEXT, ColumnFilter.KIND_VALUES).values());
+			}
+		});
+	}
+
+	/**
+	 * A list of numbers offered by the filter is ordered by size, a value that is no number follows
+	 * in the order of its text.
+	 */
+	public void testFilterValuesOfUnexpectedType() {
+		inLocale(Locale.GERMAN, () -> {
+			Column<Object, ?> column = textColumn(ColumnType.of(part("count").getType(), true), row -> row);
+			List<Object> cells = List.of(List.of("Zoo", 10L), List.of(9L, "Ärzte"), List.of("Bank"));
+			assertEquals(List.of(9L, 10L, "Ärzte", "Bank", "Zoo"),
+				new ListRowSource<>(cells, List.of(column)).matchCounts(TEXT, ColumnFilter.KIND_VALUES).values());
+		});
+	}
+
+	/** A new row and a renamed one are displayed where the language places them. */
+	public void testNewRowIsInsertedInLanguage() {
+		inLocale(Locale.GERMAN, () -> textColumns().forEach((kind, column) -> {
+			ListRowSource<Object> source = new ListRowSource<>(rows(List.of("Zoo", "Bank", "Arzt")), List.of(column));
+			source.withOrder(new SortSpec(List.of(new SortColumn(TEXT, true))));
+
+			source.setElements(rows(List.of("Zoo", "Bank", "Arzt", "Ärzte")));
+			assertEquals(kind, withEmpty(List.of("Arzt", "Ärzte", "Bank", "Zoo")), texts(source));
+
+			source.setElements(rows(List.of("Öl", "Bank", "Arzt", "Ärzte")));
+			assertEquals(kind, withEmpty(List.of("Arzt", "Ärzte", "Bank", "Öl")), texts(source));
+		}));
+	}
+
+	/** The siblings of a tree table are sorted in the language, also those of an export. */
+	public void testTreeSortsInLanguage() {
+		TreeStructure<Object, Object> structure = new TreeStructure<>() {
+			@Override
+			public List<Object> roots() {
+				return List.of(row("Root"));
+			}
+
+			@Override
+			public List<Object> children(Object node) {
+				return isLeaf(node) ? List.of() : rows(NAMES);
+			}
+
+			@Override
+			public boolean isLeaf(Object node) {
+				return !row("Root").equals(node);
+			}
+
+			@Override
+			public Object businessObject(Object node) {
+				return node;
+			}
+		};
+		inLocale(Locale.GERMAN, () -> textColumns().forEach((kind, column) -> {
+			TreeRowSource<Object, Object> source =
+				new TreeRowSource<>(structure, List.of(column), List.of(row("Root")));
+			source.withOrder(new SortSpec(List.of(new SortColumn(TEXT, true))));
+			List<String> expected = new ArrayList<>(List.of("Root"));
+			expected.addAll(withEmpty(NAMES));
+			assertEquals(kind, expected, texts(source));
+			assertEquals(kind, expected, source.allRows().stream().map(row -> text(row.data())).toList());
+		}));
+	}
+
+	/**
+	 * A column sorts in the language the user has at the time of the sort, also after the column
+	 * was used in another language.
+	 */
+	public void testSortFollowsLanguageChange() {
+		ThreadContext session = ThreadContextManager.getManager().newSubSessionContext();
+		session.setCurrentLocale(Locale.GERMAN);
+		ThreadContextManager.inContext(session, () -> textColumns().forEach((kind, column) -> {
+			session.setCurrentLocale(Locale.GERMAN);
+			ListRowSource<Object> source = source(column, true);
+			assertEquals(kind, withEmpty(NAMES), texts(source));
+
+			session.setCurrentLocale(SWEDISH);
+			source.setElements(source.elements());
+			assertEquals(kind, withEmpty(SWEDISH_NAMES), texts(source));
+		}));
+	}
+
+	private static final String KIND_STRING = "text";
+
+	private static final String KIND_LABEL = "label";
+
+	private static final String KIND_MULTIPLE = "multiple values";
+
+	private static final String KIND_CUSTOM_FILTER = "own filter";
+
+	/** Columns showing the {@link #TEXT} of a row map, one for each way a column sorts texts. */
+	private Map<String, Column<Object, ?>> textColumns() {
+		TLType string = part("name").getType();
+		Function<Object, Object> value = row -> ((Map<?, ?>) row).get(TEXT);
+		Map<String, Column<Object, ?>> result = new LinkedHashMap<>();
+		result.put(KIND_STRING, textColumn(ColumnType.of(string, false), value));
+		result.put(KIND_LABEL, textColumn(ColumnType.UNRESOLVED, value));
+		result.put(KIND_MULTIPLE, textColumn(ColumnType.of(string, true), row -> {
+			Object text = value.apply(row);
+			return text == null ? List.of() : List.of(text);
+		}));
+		result.put(KIND_CUSTOM_FILTER, ColumnProviderService.getInstance().createColumn(TEXT, ResKey.text(TEXT),
+			ColumnType.of(string, false), value, TextColumnFilter.forStrings()));
+		return result;
+	}
+
+	private static Column<Object, ?> textColumn(ColumnType type, Function<Object, Object> value) {
+		return ColumnProviderService.getInstance().createColumn(TEXT, ResKey.text(TEXT), type, value);
+	}
+
+	/** The rows of the {@link #NAMES} and of an empty cell, sorted by the given column. */
+	private static ListRowSource<Object> source(Column<Object, ?> column, boolean ascending) {
+		ListRowSource<Object> result = new ListRowSource<>(rows(NAMES), List.of(column));
+		result.withOrder(new SortSpec(List.of(new SortColumn(TEXT, ascending))));
+		return result;
+	}
+
+	/** An empty row, followed by the rows of the given texts in the order of their character codes, reversed. */
+	private static List<Object> rows(List<String> texts) {
+		List<Object> result = new ArrayList<>();
+		result.add(Map.of());
+		texts.stream().sorted(Comparator.reverseOrder()).map(TestColumnProviderService::row).forEach(result::add);
+		return result;
+	}
+
+	private static Object row(String text) {
+		return Map.of(TEXT, text);
+	}
+
+	private static String text(Object row) {
+		return (String) ((Map<?, ?>) row).get(TEXT);
+	}
+
+	private static List<String> texts(RowSource<Object> source) {
+		List<String> result = new ArrayList<>();
+		for (Row<Object> row : source.window(0, source.size())) {
+			result.add(text(row.data()));
+		}
+		return result;
+	}
+
+	/** The given texts, followed by the <code>null</code> of the empty cell. */
+	private static List<String> withEmpty(List<String> texts) {
+		List<String> result = new ArrayList<>(texts);
+		result.add(null);
+		return result;
+	}
+
+	private static void inLocale(Locale locale, Runnable check) {
+		ThreadContext user = ThreadContextManager.getManager().newSubSessionContext();
+		user.setCurrentLocale(locale);
+		ThreadContextManager.inContext(user, check::run);
+	}
+
 	/** The name of the column over an enumeration, and the key of its value in a row. */
 	private static final String LEVEL = "level";
 
@@ -450,6 +670,7 @@ public class TestColumnProviderService extends TestCase {
 	public static Test suite() {
 		return ModuleTestSetup.setupModule(
 			ServiceTestSetup.createSetup(TestColumnProviderService.class,
+				ThreadContextManager.Module.INSTANCE,
 				ColumnProviderService.Module.INSTANCE,
 				AttributeSettings.Module.INSTANCE));
 	}

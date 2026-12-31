@@ -5,6 +5,9 @@
  */
 package com.top_logic.layout.react.window;
 
+import com.top_logic.basic.util.ResKey;
+import com.top_logic.util.Resources;
+
 /**
  * Configuration for a programmatically opened React window.
  */
@@ -14,7 +17,11 @@ public class WindowOptions {
 
 	private int _height = 600;
 
+	/** The title given as text, empty for none. */
 	private String _title = "";
+
+	/** The title given as key, {@code null} if there is none or it is given as {@link #_title text}. */
+	private ResKey _titleKey;
 
 	private boolean _resizable = true;
 
@@ -44,14 +51,41 @@ public class WindowOptions {
 		return this;
 	}
 
-	/** Window title. */
+	/**
+	 * Window title in the language of the current user, empty for none.
+	 *
+	 * @see #getTitleKey()
+	 */
 	public String getTitle() {
-		return _title;
+		return _titleKey == null ? _title : Resources.getInstance().getString(_titleKey);
 	}
 
-	/** @see #getTitle() */
+	/**
+	 * Sets a title that is the same in every language, such as a name.
+	 *
+	 * @param title
+	 *        The text to show; {@code null} or empty for none.
+	 *
+	 * @see #setTitleKey(ResKey)
+	 */
 	public WindowOptions setTitle(String title) {
-		_title = title;
+		_title = title == null ? "" : title;
+		_titleKey = null;
+		return this;
+	}
+
+	/**
+	 * Window title, resolved whenever the window displays its page, so that it follows the language
+	 * of the window; {@code null} for none.
+	 */
+	public ResKey getTitleKey() {
+		return _titleKey == null && !_title.isEmpty() ? ResKey.text(_title) : _titleKey;
+	}
+
+	/** @see #getTitleKey() */
+	public WindowOptions setTitleKey(ResKey titleKey) {
+		_title = "";
+		_titleKey = titleKey;
 		return this;
 	}
 

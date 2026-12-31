@@ -14,6 +14,8 @@ import java.util.Map;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactCommandHandler;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.window.ReactWindowRegistry;
+import com.top_logic.layout.react.window.RebuildHold;
 
 /**
  * Displays what is known about a long-running job, via the {@code TLJobStatus} React component: the
@@ -128,6 +130,12 @@ public class ReactJobStatusControl extends ReactControl {
 	private Runnable _closeAction;
 
 	/**
+	 * Keeps the window while it shows how a job has ended, until the user closes the display;
+	 * {@code null} while there is nothing to close.
+	 */
+	private RebuildHold _hold;
+
+	/**
 	 * Creates a {@link ReactJobStatusControl} displaying the given job.
 	 *
 	 * @param context
@@ -170,6 +178,37 @@ public class ReactJobStatusControl extends ReactControl {
 	public void setCloseAction(Runnable closeAction) {
 		_closeAction = closeAction;
 		putState(CLOSABLE, Boolean.valueOf(isClosable(_job)));
+		updateHold();
+	}
+
+	@Override
+	protected void onAttach() {
+		super.onAttach();
+		updateHold();
+	}
+
+	/**
+	 * A display that has left the page cannot be closed by the user, so nothing waits for it.
+	 */
+	@Override
+	protected void onDetach() {
+		super.onDetach();
+		updateHold();
+	}
+
+	private void updateHold() {
+		boolean closable = isAttached() && isClosable(_job);
+		if (closable && _hold == null) {
+			ReactWindowRegistry registry = getReactContext().getWindowRegistry();
+			if (registry != null) {
+				_hold = registry.holdRebuild(getReactContext().getWindowName());
+				_hold.workEnded();
+			}
+		} else if (!closable && _hold != null) {
+			RebuildHold hold = _hold;
+			_hold = null;
+			hold.release();
+		}
 	}
 
 	/**
@@ -227,6 +266,7 @@ public class ReactJobStatusControl extends ReactControl {
 		putState(ERROR_DETAILS, job == null ? List.of() : job.errorDetails());
 		putState(CANCELABLE, Boolean.valueOf(job != null && job.isCancelable()));
 		putState(CLOSABLE, Boolean.valueOf(isClosable(job)));
+		updateHold();
 	}
 
 	/**

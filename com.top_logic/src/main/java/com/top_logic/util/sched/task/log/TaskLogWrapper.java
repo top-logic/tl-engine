@@ -80,6 +80,18 @@ import com.top_logic.util.sched.task.result.TaskResultWrapper;
  */
 public final class TaskLogWrapper extends AbstractWrapper implements TaskLog {
 
+	/**
+	 * Order in which the runs have happened, the first one first.
+	 * 
+	 * <p>
+	 * The {@link TaskResult#getStartDate() start} alone does not give the order, as the system clock
+	 * may have been set back between two runs.
+	 * </p>
+	 */
+	private static final Comparator<TaskResultWrapper> BY_CREATION =
+		Comparator.<TaskResultWrapper> comparingLong(result -> result.tHandle().getCreateCommitNumber())
+			.thenComparing(TaskResult::getStartDate);
+
 	private static final String ASSOCIATION_TYPE = "hasTaskResult";
 
 	/** The name of the knowledge object type. */
@@ -356,17 +368,7 @@ public final class TaskLogWrapper extends AbstractWrapper implements TaskLog {
 	}
 
 	private TaskResultWrapper findLatestResult() {
-		TaskResultWrapper currentResult = null;
-		for (TaskResultWrapper taskResult : getOwnResults()) {
-			if (currentResult == null) {
-				currentResult = taskResult;
-				continue;
-			}
-			if (taskResult.getStartDate().after(currentResult.getStartDate())) {
-				currentResult = taskResult;
-			}
-		}
-		return currentResult;
+		return getOwnResults().stream().max(BY_CREATION).orElse(null);
 	}
 
 	@Override
@@ -374,32 +376,8 @@ public final class TaskLogWrapper extends AbstractWrapper implements TaskLog {
 		if (getState() == TaskState.INACTIVE) {
 			return findLatestResult();
 		}
-		TaskResultWrapper currentResult = null;
-		TaskResultWrapper lastResult = null;
-		for (TaskResultWrapper taskResult : getOwnResults()) {
-			if (currentResult == null) {
-				currentResult = taskResult;
-				continue;
-			}
-			if (lastResult == null) {
-				if (taskResult.getStartDate().before(currentResult.getStartDate())) {
-					lastResult = taskResult;
-				} else {
-					lastResult = currentResult;
-					currentResult = taskResult;
-				}
-				continue;
-			}
-			if (taskResult.getStartDate().after(currentResult.getStartDate())) {
-				lastResult = currentResult;
-				currentResult = taskResult;
-				continue;
-			}
-			if (taskResult.getStartDate().after(lastResult.getStartDate())) {
-				lastResult = taskResult;
-			}
-		}
-		return lastResult;
+		// The latest result is the one of the current run.
+		return getOwnResults().stream().sorted(BY_CREATION.reversed()).skip(1).findFirst().orElse(null);
 	}
 
 	/**
@@ -612,7 +590,7 @@ public final class TaskLogWrapper extends AbstractWrapper implements TaskLog {
 			return Collections.emptyList();
 		}
 		ArrayList<TaskResultWrapper> excess = new ArrayList<>(taskResults);
-		Collections.sort(excess, Comparator.comparing(TaskResult::getStartDate).reversed());
+		Collections.sort(excess, BY_CREATION.reversed());
 		return excess.subList(maxSize, excess.size());
 	}
 

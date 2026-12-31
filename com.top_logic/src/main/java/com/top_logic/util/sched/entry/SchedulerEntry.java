@@ -339,9 +339,10 @@ public class SchedulerEntry {
 	}
 
 	/**
-	 * Should the {@link Scheduler} ignore if the {@link Task} is over the time limit?
+	 * Whether the {@link Scheduler} has already signaled the current run of the {@link Task} to stop,
+	 * as it is over the time limit.
 	 * <p>
-	 * If not, it logs a message. This flag is used to prevent flooding the log with those messages.
+	 * The signal is given only once per run.
 	 * </p>
 	 */
 	public synchronized boolean isOvertimeIgnored() {

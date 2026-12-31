@@ -33,6 +33,7 @@ import com.top_logic.table.filter.TextColumnFilter;
 import com.top_logic.table.impl.DefaultColumn;
 import com.top_logic.table.impl.DefaultTableView;
 import com.top_logic.table.impl.ListRowSource;
+import com.top_logic.util.TLCollator;
 
 /**
  * Read-only table of the libraries the application uses, with name, version, licenses and
@@ -162,7 +163,7 @@ public class LibraryTable implements UIElement {
 				new CellContent.Raw((CellControlFactory) context -> links.apply(context, info)),
 				tooltip == null ? null : tooltip.apply(info)))
 			.searchText(text)
-			.sort(() -> Comparator.comparing(text, String.CASE_INSENSITIVE_ORDER))
+			.sort(() -> Comparator.comparing(text, TLCollator.newCachingInstance()))
 			.filter(new TextColumnFilter<>(text))
 			.width(width)
 			.build();

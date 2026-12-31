@@ -46,10 +46,10 @@ public class BPETimeoutTask extends TaskImpl {
 
 	@Override
 	public boolean isNodeLocal() {
-		/* Runs every few seconds: A cluster lock would cost several commits per run. Concurrent
-		 * runs on different nodes are harmless, since both update the same process data and
-		 * the commit of all but one of them fails with a conflict. */
-		return true;
+		/* All nodes would run at the same time and process the same processes. The commit of all but
+		 * one of them fails with a conflict, but by then, each node has already sent the mails of the
+		 * process steps. */
+		return false;
 	}
 
 }

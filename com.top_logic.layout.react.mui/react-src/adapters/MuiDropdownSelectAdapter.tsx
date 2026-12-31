@@ -1,7 +1,7 @@
 import {
   BACKGROUND_COMMAND, React, useTLCommand, getRegisteredComponent, useFieldLabelProps, useFieldOffersReset, fieldInputId, rootClassName, anchoredOverlayOf, useI18N, usePart,
   OptionValues, labelMatches, optionTooltipProps, useListMarking, markGestureOf, usePointerMoved, isCompositionKey, ThemeIcon, ICON_CONFIRM,
-  ICON_ADD, useButtonDefaults, useTLState, usePopover, useMergeRefs, useCloseOnOutsidePress, createPortal,
+  ICON_ADD, useButtonDefaults, popupAnchorOf, useTLState, usePopover, useMergeRefs, useCloseOnOutsidePress, createPortal,
 } from 'tl-react-bridge';
 import type { TLCellProps, ColorRole, DropdownSelectStateJson } from 'tl-react-bridge';
 import Autocomplete, { createFilterOptions } from '@mui/material/Autocomplete';
@@ -137,6 +137,9 @@ function InlineList({ className, role, children }: PopperProps) {
  * the value of the field and closes the surface. A field accepting free entry takes a typed text as
  * the field does (Enter, the entry taking the text). Escape closes the surface and returns the focus to the button; a press
  * outside closes it. A field that is not editable or disabled disables the button.</p>
+ *
+ * <p>As the entry of a menu, the button closes the menu and opens the surface at the button of the menu, which also
+ * takes the focus when the surface closes (see {@link popupAnchorOf}).</p>
  */
 function MuiSelectButton({ controlId }: TLCellProps) {
   const { state, value, options, choose, enterText } = useChoice();
@@ -147,8 +150,9 @@ function MuiSelectButton({ controlId }: TLCellProps) {
   const Button = usePart('Button');
   const [open, setOpen] = useState(false);
   const buttonRef = useRef<HTMLElement | null>(null);
+  const anchor = () => buttonRef.current && popupAnchorOf(buttonRef.current);
   const surfaceRef = useRef<HTMLDivElement | null>(null);
-  const { setFloating, style } = usePopover({ open, anchor: buttonRef.current });
+  const { setFloating, style } = usePopover({ open, anchor: anchor() });
   const setSurface = useMergeRefs<HTMLDivElement>([surfaceRef, setFloating]);
 
   // A compact toolbar shows the icon only, a menu shows every entry with its label.
@@ -168,10 +172,15 @@ function MuiSelectButton({ controlId }: TLCellProps) {
     }
   }, [open, optionsLoaded, sendCommand]);
 
-  /** Closes the surface and returns the focus to the button. */
+  // In an effect, after a menu closing with the choice of its entry has given back the focus.
+  useEffect(() => {
+    if (open) document.getElementById(inputId)?.focus();
+  }, [open, inputId]);
+
+  /** Closes the surface and returns the focus to the button, or to the one of the menu it is an entry of. */
   const close = useCallback(() => {
     setOpen(false);
-    buttonRef.current?.focus();
+    anchor()?.focus();
   }, []);
 
   if (state.hidden === true) {
@@ -230,7 +239,6 @@ function MuiSelectButton({ controlId }: TLCellProps) {
         renderInput={params => (
           <TextField
             {...params}
-            autoFocus
             placeholder={i18n[KEY_FILTER]}
             slotProps={{
               ...params.slotProps,

@@ -36,6 +36,7 @@ import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.form.model.FieldMode;
 import com.top_logic.layout.form.values.edit.annotation.DynamicMode;
 import com.top_logic.layout.form.values.edit.annotation.Options;
+import com.top_logic.util.TLCollator;
 
 /**
  * A {@link UsageLimit} composed of what it counts separately, whose usage it counts, and over which
@@ -331,7 +332,8 @@ public class ScopedUsageLimit extends AbstractUsageLimit<ScopedUsageLimit.Config
 	 * stays offered, so that saving the editor does not drop the filter and widen the limit.
 	 */
 	static List<String> withConfigured(List<String> existing, Function<Config, String> name) {
-		Set<String> result = new TreeSet<>(existing);
+		Set<String> result = new TreeSet<>(new TLCollator());
+		result.addAll(existing);
 		for (UsageLimit limit : RunLimitSettings.limits()) {
 			if (limit instanceof ScopedUsageLimit scoped) {
 				String configured = StringServices.nonEmpty(name.apply(scoped.getConfig()));

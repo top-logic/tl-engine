@@ -39,6 +39,7 @@ import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
 import com.top_logic.tool.boundsec.wrap.BoundedRole;
 import com.top_logic.tool.boundsec.wrap.Group;
 import com.top_logic.util.Resources;
+import com.top_logic.util.TLCollator;
 
 /**
  * The functions of the page <code>admin/access-control/effective-access.view.xml</code>, which
@@ -536,10 +537,13 @@ public class EffectiveAccessFunctions {
 			operation, holders, text));
 	}
 
-	private static String roles(Set<BoundedRole> roles) {
+	/**
+	 * The labels of the given roles as a text listing them.
+	 */
+	static String roles(Set<BoundedRole> roles) {
 		return roles.stream()
 			.map(MetaLabelProvider.INSTANCE::getLabel)
-			.sorted()
+			.sorted(new TLCollator())
 			.collect(Collectors.joining(SEPARATOR));
 	}
 

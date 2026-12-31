@@ -15,7 +15,6 @@ import java.util.function.Function;
 
 import com.top_logic.basic.format.DateFormats;
 import com.top_logic.basic.format.NumberFormats;
-import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.time.CalendarUtil;
 
 /**
@@ -188,8 +187,9 @@ public interface BoundCodec<V> {
 	 * A {@link BoundCodec} for bounds that are a point in time.
 	 *
 	 * <p>
-	 * A stored bound is an ISO-8601 text in the reader's time zone, so that a bound stored in one
-	 * language is read back as the same moment in another.
+	 * A stored bound is an ISO-8601 text in the time zone of the first format, the one the bound is
+	 * shown in. So the stored text names the date and time a person sees, and a bound stored in one
+	 * language is read back as the same one in another.
 	 * </p>
 	 *
 	 * <p>
@@ -198,8 +198,9 @@ public interface BoundCodec<V> {
 	 * </p>
 	 *
 	 * @param userFormats
-	 *        The formats a person may type a bound in; the first one also writes it. See
-	 *        {@link DateFormat}.
+	 *        The formats a person may type a bound in; the first one also writes it, and its
+	 *        {@link DateFormat#getTimeZone() time zone} is the one of the stored form. All of them
+	 *        should have the same time zone, so that a text means the same in each.
 	 * @param isoPatterns
 	 *        The ISO-8601 patterns a stored bound may be written in, the least precise one first. A
 	 *        bound is written in the first one that keeps it, or else in the last one.
@@ -237,24 +238,25 @@ public interface BoundCodec<V> {
 				if (json == null) {
 					return null;
 				}
-				return DateFormats.parse(isoPatterns.stream().map(BoundCodec::isoFormat).toList(), json.toString());
+				return DateFormats.parse(isoPatterns.stream().map(this::isoFormat).toList(), json.toString());
+			}
+
+			/**
+			 * A format for the ISO-8601 form a stored bound is written in.
+			 *
+			 * <p>
+			 * In the time zone of the display, matching the text a person sees: a bound entered as
+			 * 14:30 is stored as {@code 14:30} and comes back as 14:30, and a day is stored as the
+			 * day shown.
+			 * </p>
+			 */
+			private DateFormat isoFormat(String pattern) {
+				SimpleDateFormat result = CalendarUtil.newSimpleDateFormat(pattern, Locale.ROOT);
+				result.setTimeZone(userFormats.get(0).getTimeZone());
+				result.setLenient(false);
+				return result;
 			}
 		};
-	}
-
-	/**
-	 * A format for the ISO-8601 form a stored bound is written in.
-	 *
-	 * <p>
-	 * In the reader's time zone, matching the text a person sees: a bound entered as 14:30 is stored
-	 * as {@code 14:30} and comes back as 14:30, rather than as the same moment in another zone.
-	 * </p>
-	 */
-	private static DateFormat isoFormat(String pattern) {
-		SimpleDateFormat result = CalendarUtil.newSimpleDateFormat(pattern, Locale.ROOT);
-		result.setTimeZone(ThreadContext.getTimeZone());
-		result.setLenient(false);
-		return result;
 	}
 
 }

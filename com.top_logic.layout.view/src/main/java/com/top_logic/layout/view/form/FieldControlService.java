@@ -1155,14 +1155,7 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 		if (displayFormat == null) {
 			return null;
 		}
-		List<DateFormat> result = new ArrayList<>();
-		result.add(displayFormat);
-		for (DateFormat defaultFormat : DatePickerControlProvider.kind(annotations, type).inputFormats()) {
-			if (!result.contains(defaultFormat)) {
-				result.add(defaultFormat);
-			}
-		}
-		return result;
+		return DatePickerControlProvider.kind(annotations, type).inputFormats(displayFormat);
 	}
 
 	/**
@@ -1172,6 +1165,13 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 	 * A value whose format declaration cannot be resolved, or resolves to a format that does not
 	 * write dates, is displayed in the default format instead, so that a misconfigured attribute
 	 * still shows its value.
+	 * </p>
+	 *
+	 * <p>
+	 * The kind of value decides the time zone of the format, see
+	 * {@link com.top_logic.layout.react.control.form.ReactDatePickerControl.Kind#inTimeZone(DateFormat)}:
+	 * a date without a time of day is the same day for every user, whatever the annotated format
+	 * says.
 	 * </p>
 	 */
 	private static DateFormat dateFormat(AnnotationLookup annotations, TLType type,
@@ -1187,7 +1187,7 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 				return kind.displayFormat();
 			}
 			if (format instanceof DateFormat dateFormat) {
-				return dateFormat;
+				return kind.inTimeZone(dateFormat);
 			}
 			Logger.error("Format definition at '" + annotations + "' does not write dates: " + format,
 				FieldControlService.class);

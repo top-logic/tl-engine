@@ -12,11 +12,13 @@ import java.util.Calendar;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
+import java.util.TimeZone;
 
 import com.top_logic.basic.format.DateFormats;
 import com.top_logic.basic.format.configured.Formatter;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.time.CalendarUtil;
+import com.top_logic.basic.time.TimeZones;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.form.model.FieldModel;
 import com.top_logic.layout.react.I18NConstants;
@@ -36,9 +38,9 @@ import com.top_logic.mig.html.HTMLFormatter;
  * locale-independent ISO string, the form a value chosen in a calendar is sent in. The
  * {@link DatePickerState#DISPLAY_VALUE__PROP display value} is the text the user reads and types,
  * written by the display format - the attribute's annotated format, or the user's default format for
- * the kind of value (via {@link HTMLFormatter}). Both forms speak of the same moment: the ISO
- * conversion uses the user's time zone as well, so the value the client chooses from is the one the
- * text shows.
+ * the kind of value (via {@link HTMLFormatter}). Both forms speak of the same moment: they are
+ * written and read in the same time zone, see {@link Kind#inTimeZone(DateFormat)}, so the value the
+ * client chooses from is the one the text shows, and a chosen value is the one its text denotes.
  * </p>
  *
  * <p>
@@ -145,6 +147,35 @@ public class ReactDatePickerControl extends ReactFormFieldControl {
 			return List.of(_minutesPattern, _secondsPattern);
 		}
 
+		/**
+		 * The given format in the time zone a value of this kind is read, written and shown in.
+		 *
+		 * <p>
+		 * A {@link #DATE date without a time of day} is stored as midnight in the
+		 * {@link TimeZones#systemTimeZone() system time zone}, so every format of such a value uses
+		 * that time zone: read in another one, the value may be another day. A time of day and a
+		 * point in time are read, written and shown in the time zone of the given format, by default
+		 * the one of the user.
+		 * </p>
+		 *
+		 * @param format
+		 *        The format to use. It is not modified.
+		 * @return The given format, or a copy of it in the time zone to use.
+		 */
+		public DateFormat inTimeZone(DateFormat format) {
+			return this == DATE ? withTimeZone(format, TimeZones.systemTimeZone()) : format;
+		}
+
+		private static DateFormat withTimeZone(DateFormat format, TimeZone zone) {
+			if (zone.equals(format.getTimeZone())) {
+				return format;
+			}
+			// The formats of the user cannot be modified, their copy can.
+			DateFormat result = (DateFormat) format.clone();
+			result.setTimeZone(zone);
+			return result;
+		}
+
 		/** The default format the value is shown in. */
 		public DateFormat displayFormat() {
 			return inputFormats().get(0);
@@ -161,6 +192,40 @@ public class ReactDatePickerControl extends ReactFormFieldControl {
 		 * </p>
 		 */
 		public List<DateFormat> inputFormats() {
+			return defaultFormats().stream().map(this::inTimeZone).toList();
+		}
+
+		/**
+		 * The formats a value shown in the given format may be typed in: this format first, then the
+		 * {@link #inputFormats() default ones}.
+		 *
+		 * <p>
+		 * All of them have the time zone of the display, see {@link #inTimeZone(DateFormat)}: a text
+		 * denotes the same value, whichever of them reads it.
+		 * </p>
+		 *
+		 * @param displayFormat
+		 *        The format the value is shown in, {@code null} for the {@link #displayFormat()
+		 *        default one}.
+		 */
+		public List<DateFormat> inputFormats(DateFormat displayFormat) {
+			List<DateFormat> defaultFormats = inputFormats();
+			if (displayFormat == null) {
+				return defaultFormats;
+			}
+			DateFormat first = inTimeZone(displayFormat);
+			List<DateFormat> result = new ArrayList<>();
+			result.add(first);
+			for (DateFormat defaultFormat : defaultFormats) {
+				DateFormat format = withTimeZone(defaultFormat, first.getTimeZone());
+				if (!result.contains(format)) {
+					result.add(format);
+				}
+			}
+			return result;
+		}
+
+		private List<DateFormat> defaultFormats() {
 			Formatter formatter = HTMLFormatter.getInstance();
 			switch (this) {
 				case TIME:
@@ -237,13 +302,14 @@ public class ReactDatePickerControl extends ReactFormFieldControl {
 	 *
 	 * @param displayFormat
 	 *        The format the value is shown and typed in, or {@code null} for the
-	 *        {@link Kind#displayFormat() default format} of the kind.
+	 *        {@link Kind#displayFormat() default format} of the kind. Used in the time zone the
+	 *        kind prescribes, see {@link Kind#inTimeZone(DateFormat)}.
 	 * @see #ReactDatePickerControl(ReactContext, FieldModel, Kind)
 	 */
 	public ReactDatePickerControl(ReactContext context, FieldModel model, Kind kind, DateFormat displayFormat) {
 		super(context, model, "TLDatePicker");
 		_kind = kind;
-		_displayFormat = displayFormat == null ? kind.displayFormat() : displayFormat;
+		_displayFormat = displayFormat == null ? kind.displayFormat() : kind.inTimeZone(displayFormat);
 		_precision = precision(kind, _displayFormat);
 		putState(DatePickerState.INPUT_TYPE__PROP, kind.inputType());
 		putState(DatePickerState.PRECISION__PROP, _precision.protocolName());
@@ -451,8 +517,7 @@ public class ReactDatePickerControl extends ReactFormFieldControl {
 				result.add(isoFormat(pattern));
 			}
 		}
-		result.add(_displayFormat);
-		result.addAll(_kind.inputFormats());
+		result.addAll(_kind.inputFormats(_displayFormat));
 		return result;
 	}
 
@@ -460,13 +525,15 @@ public class ReactDatePickerControl extends ReactFormFieldControl {
 	 * A format for the locale-independent ISO form exchanged with the client.
 	 *
 	 * <p>
-	 * In the user's time zone, matching the localized display: read in that zone, a value shown as
-	 * 14:30 must reach the client as {@code 14:30} and not as the same moment in another zone.
+	 * In the time zone of the display format, which the kind of value decides, see
+	 * {@link Kind#inTimeZone(DateFormat)}: a value shown as 14:30 reaches the client as {@code 14:30}
+	 * and not as the same moment in another zone, and a day chosen in the calendar is the day the
+	 * field shows for it.
 	 * </p>
 	 */
-	private static SimpleDateFormat isoFormat(String pattern) {
+	private SimpleDateFormat isoFormat(String pattern) {
 		SimpleDateFormat result = CalendarUtil.newSimpleDateFormat(pattern, Locale.ROOT);
-		result.setTimeZone(ThreadContext.getTimeZone());
+		result.setTimeZone(_displayFormat.getTimeZone());
 		return result;
 	}
 

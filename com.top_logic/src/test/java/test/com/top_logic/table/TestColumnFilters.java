@@ -8,17 +8,26 @@ package test.com.top_logic.table;
 import java.text.DateFormat;
 import java.text.NumberFormat;
 import java.text.SimpleDateFormat;
+import java.time.LocalDate;
 import java.util.Comparator;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.TimeZone;
 import java.util.function.Predicate;
 
+import junit.framework.Test;
 import junit.framework.TestCase;
 
+import test.com.top_logic.base.office.DistinctTimeZones;
+import test.com.top_logic.basic.ModuleTestSetup;
+import test.com.top_logic.basic.module.ServiceTestSetup;
+
 import com.top_logic.basic.thread.ThreadContext;
+import com.top_logic.basic.thread.ThreadContextManager;
+import com.top_logic.basic.time.TimeZones;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.form.format.DurationFormat;
 import com.top_logic.table.ColumnFilter;
@@ -296,6 +305,35 @@ public class TestColumnFilters extends TestCase {
 			codec.toJson(new Date(seconds.getTime() + 123)));
 	}
 
+	/**
+	 * A stored bound is read back as the same value, and its text names the date and time displayed: a
+	 * day in the system time zone, a point in time in the time zone of the user.
+	 */
+	public void testTemporalBoundsInDistinctTimeZones() {
+		DistinctTimeZones.forEachUser(() -> {
+			LocalDate local = LocalDate.of(2026, 12, 24);
+			BoundCodec<Date> days =
+				BoundCodec.dates(List.of(format("dd.MM.yyyy", TimeZones.systemTimeZone())), List.of("yyyy-MM-dd"));
+			Date day = days.parse("24.12.2026");
+			assertEquals(DistinctTimeZones.inSystemZone(local.atStartOfDay()), day);
+			assertEquals("2026-12-24", days.toJson(day));
+			assertEquals(day, days.fromJson("2026-12-24"));
+
+			BoundCodec<Date> times = BoundCodec.dates(List.of(format("dd.MM.yyyy HH:mm", ThreadContext.getTimeZone())),
+				List.of("yyyy-MM-dd'T'HH:mm", "yyyy-MM-dd'T'HH:mm:ss"));
+			Date time = times.parse("24.12.2026 00:30");
+			assertEquals(DistinctTimeZones.inUserZone(local.atTime(0, 30)), time);
+			assertEquals("2026-12-24T00:30", times.toJson(time));
+			assertEquals(time, times.fromJson("2026-12-24T00:30"));
+		});
+	}
+
+	private static DateFormat format(String pattern, TimeZone zone) {
+		DateFormat result = new SimpleDateFormat(pattern, Locale.GERMANY);
+		result.setTimeZone(zone);
+		return result;
+	}
+
 	private static void assertRoundTrip(DateFormat format, String isoPattern) {
 		format.setTimeZone(ThreadContext.getTimeZone());
 		BoundCodec<Date> codec = BoundCodec.dates(List.of(format), List.of(isoPattern));
@@ -538,6 +576,15 @@ public class TestColumnFilters extends TestCase {
 			}
 		};
 		assertNull(filter.stateFor("anything"));
+	}
+
+	/**
+	 * The test suite, started with the context holding the time zone of the user and with the system
+	 * time zone.
+	 */
+	public static Test suite() {
+		return ModuleTestSetup.setupModule(ServiceTestSetup.createSetup(TestColumnFilters.class,
+			ThreadContextManager.Module.INSTANCE, TimeZones.Module.INSTANCE));
 	}
 
 }

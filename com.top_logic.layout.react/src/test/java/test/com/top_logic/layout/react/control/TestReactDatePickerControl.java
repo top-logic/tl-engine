@@ -8,6 +8,9 @@ package test.com.top_logic.layout.react.control;
 import java.text.DateFormat;
 import java.text.ParsePosition;
 import java.text.SimpleDateFormat;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Date;
@@ -18,12 +21,14 @@ import java.util.Map;
 import junit.framework.Test;
 import junit.framework.TestCase;
 
+import test.com.top_logic.base.office.DistinctTimeZones;
 import test.com.top_logic.basic.ModuleTestSetup;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
 import com.top_logic.basic.format.configured.FormatterService;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.thread.ThreadContextManager;
+import com.top_logic.basic.time.TimeZones;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.ResKey1;
 import com.top_logic.basic.util.ResourcesModule;
@@ -579,6 +584,85 @@ public class TestReactDatePickerControl extends TestCase {
 		inLocale(Locale.US, () -> assertEquals(HourCycle.H_23.protocolName(), control(Kind.DATE, null, null).hourCycle()));
 	}
 
+	/**
+	 * A day is midnight in the system time zone for every user: chosen in the calendar or typed, it is
+	 * the same value, and the day sent to the calendar is the one displayed. This does not depend on
+	 * the time zone of the display format.
+	 */
+	public void testDayInSystemTimeZone() {
+		inDistinctTimeZones(() -> {
+			for (LocalDate day : List.of(LocalDate.of(2026, 12, 24), LocalDate.of(2026, 7, 1))) {
+				Date expected = DistinctTimeZones.inSystemZone(day.atStartOfDay());
+				String iso = day.toString();
+				String text = day.format(DateTimeFormatter.ofPattern("dd.MM.yyyy"));
+				for (DateFormat format : new DateFormat[] { null, format("dd.MM.yyyy"),
+					inSystemZone("dd.MM.yyyy") }) {
+					for (String input : List.of(iso, text)) {
+						DateControl field = control(Kind.DATE, format, null);
+						field.type(input);
+						assertEquals(input, expected, model(field).getValue());
+						assertEquals(input, iso, field.value());
+						assertEquals(input, text, field.displayValue());
+					}
+					DateControl stored = control(Kind.DATE, format, expected);
+					assertEquals(iso, stored.value());
+					assertEquals(text, stored.displayValue());
+				}
+			}
+		});
+	}
+
+	/** A point in time and a time of day are entered and displayed in the time zone of the user. */
+	public void testTimeInUserTimeZone() {
+		inDistinctTimeZones(() -> {
+			LocalDateTime local = LocalDateTime.of(2026, 12, 24, 0, 30);
+			for (String input : List.of("2026-12-24T00:30", "24.12.2026 00:30")) {
+				DateControl moment = control(Kind.DATE_TIME, null, null);
+				moment.type(input);
+				assertEquals(DistinctTimeZones.inUserZone(local), model(moment).getValue());
+				assertEquals("2026-12-24T00:30", withoutSeconds(moment.value()));
+				String text = (String) moment.displayValue();
+				assertTrue(text, text.startsWith("24.12.2026") && text.contains("00:30"));
+			}
+
+			DateControl time = control(Kind.TIME, null, null);
+			time.type("14:30");
+			assertEquals("14:30", format("HH:mm").format((Date) model(time).getValue()));
+			assertTrue(((String) time.value()).startsWith("14:30"));
+			assertTrue(((String) time.displayValue()).startsWith("14:30"));
+		});
+	}
+
+	/**
+	 * A field displaying a point in time in the system time zone reads it there as well, whether it is
+	 * chosen, typed the way it is displayed, or typed in a default format.
+	 */
+	public void testPointInTimeDisplayedInSystemTimeZone() {
+		inDistinctTimeZones(() -> {
+			Date expected = DistinctTimeZones.inSystemZone(LocalDateTime.of(2026, 12, 24, 14, 30));
+			for (String input : List.of("2026-12-24T14:30", "2026/12/24 14:30", "24.12.2026 14:30", "24.12.26 14:30")) {
+				DateControl field = control(Kind.DATE_TIME, inSystemZone("yyyy/MM/dd HH:mm"), null);
+				field.type(input);
+				assertEquals(input, expected, model(field).getValue());
+				assertEquals(input, "2026-12-24T14:30", field.value());
+				assertEquals(input, "2026/12/24 14:30", field.displayValue());
+			}
+		});
+	}
+
+	/**
+	 * Runs the given check for a German user east and one west of the system time zone.
+	 */
+	private static void inDistinctTimeZones(Runnable check) {
+		inLocale(Locale.GERMANY, () -> DistinctTimeZones.forEachUser(check));
+	}
+
+	private static SimpleDateFormat inSystemZone(String pattern) {
+		SimpleDateFormat result = format(pattern);
+		result.setTimeZone(TimeZones.systemTimeZone());
+		return result;
+	}
+
 	private static void assertAccepted(String text, String expected, DateControl field) {
 		assertAccepted(text, expected, field.value(), field);
 	}
@@ -685,7 +769,7 @@ public class TestReactDatePickerControl extends TestCase {
 	public static Test suite() {
 		return ModuleTestSetup.setupModule(
 			ServiceTestSetup.createSetup(TestReactDatePickerControl.class, ThreadContextManager.Module.INSTANCE,
-				ResourcesModule.Module.INSTANCE, FormatterService.Module.INSTANCE));
+				ResourcesModule.Module.INSTANCE, FormatterService.Module.INSTANCE, TimeZones.Module.INSTANCE));
 	}
 
 }

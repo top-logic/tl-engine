@@ -896,13 +896,13 @@ const TimeGrid: React.FC<{
   const timedByDay = useMemo(() => {
     return days.map((day) =>
       layoutDay(
-        displayEvents.filter((ev) => !ev.allDay && ev.start < day + MS_DAY && ev.end > day)
+        displayEvents.filter((ev) => !ev.allDay && ev.start < addDays(day, 1) && ev.end > day)
       )
     );
   }, [days, displayEvents]);
 
   const allDayByDay = useMemo(() => {
-    return days.map((day) => displayEvents.filter((ev) => ev.allDay && ev.start < day + MS_DAY && ev.end > day));
+    return days.map((day) => displayEvents.filter((ev) => ev.allDay && ev.start < addDays(day, 1) && ev.end > day));
   }, [days, displayEvents]);
 
   // The title of an event ends on a whole line (U94): the lines that fit beside the time, from the measures of the
@@ -990,7 +990,7 @@ const TimeGrid: React.FC<{
                 className="tl-calendar__all-day-cell"
                 onClick={() => {
                   if (editable) {
-                    create.open({ start: day, end: day + MS_DAY, allDay: true });
+                    create.open({ start: day, end: addDays(day, 1), allDay: true });
                   }
                 }}
               />
@@ -1317,7 +1317,8 @@ const MonthView: React.FC<{
     }
     const delta = day - startOfDay(ev.start);
     if (delta !== 0) {
-      ctx.place(id, ev.start + delta, ev.end + delta);
+      // A whole day is not always 24 hours long: the end of an all-day event moves by days.
+      ctx.place(id, ev.start + delta, ev.allDay ? addDays(ev.end, Math.round(delta / MS_DAY)) : ev.end + delta);
     }
   };
 
@@ -1358,7 +1359,7 @@ const MonthView: React.FC<{
                 onDrop={(e) => onDropDay(e, day)}
                 onClick={(e) => {
                   if (editable && !isInteractiveWithin(e.target, e.currentTarget)) {
-                    create.open({ start: day, end: day + MS_DAY, allDay: true });
+                    create.open({ start: day, end: addDays(day, 1), allDay: true });
                   }
                 }}
               >

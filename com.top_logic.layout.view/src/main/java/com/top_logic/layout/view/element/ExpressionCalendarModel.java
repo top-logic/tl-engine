@@ -18,6 +18,8 @@ import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
+import com.top_logic.basic.thread.ThreadContext;
+import com.top_logic.basic.time.Days;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.PersistencyLayer;
@@ -43,6 +45,13 @@ import com.top_logic.model.search.expr.ReadDenied;
  * {@link CalendarModel} contract: every business object is wrapped in an {@link WrappedEvent} whose
  * getters evaluate the configured expressions. Edits run the configured write-back expressions inside
  * a transaction.
+ * </p>
+ *
+ * <p>
+ * The calendar displays and edits days in the time zone of the user, while a day is stored as
+ * midnight in the system time zone, see {@link Days}. The start and the end of an all-day event that
+ * are such days are therefore converted to midnight of the same day for the user, and back for the
+ * write-back expressions.
  * </p>
  */
 public class ExpressionCalendarModel implements CalendarModel {
@@ -158,14 +167,16 @@ public class ExpressionCalendarModel implements CalendarModel {
 	 *        The field-deriving expressions.
 	 * @param onMove
 	 *        Write-back function taking the input values, the business object, the new start and the
-	 *        new end, for a drag-move, or <code>null</code> to disable moving.
+	 *        new end, for a drag-move, or <code>null</code> to disable moving. Receives days for an
+	 *        all-day event given by days.
 	 * @param onResize
 	 *        Write-back function taking the input values, the business object and the new end, for a
-	 *        resize, or <code>null</code> to disable resizing.
+	 *        resize, or <code>null</code> to disable resizing. Receives a day for an all-day event
+	 *        given by days.
 	 * @param onCreate
 	 *        Write-back function taking the input values, the start, the end, whether the event
 	 *        spans whole days and the title, returning the created object, for slot creation, or
-	 *        <code>null</code> to disable creation.
+	 *        <code>null</code> to disable creation. Receives days for a slot spanning whole days.
 	 */
 	public ExpressionCalendarModel(List<InputRef> inputRefs, List<ViewChannel> inputs, Collection<?> objects,
 			EventExprs exprs, CalendarElement.Config.MoveHandler onMove, CalendarElement.Config.ResizeHandler onResize,
@@ -227,8 +238,11 @@ public class ExpressionCalendarModel implements CalendarModel {
 			return;
 		}
 		Object entry = event.getBusinessObject();
+		boolean byDays = isGivenByDays(event);
+		Date storedStart = byDays ? Days.toDay(newStart, ThreadContext.getTimeZone()) : newStart;
+		Date storedEnd = byDays ? Days.toEndDay(newEnd, ThreadContext.getTimeZone()) : newEnd;
 		inTransaction(I18NConstants.MOVED_CALENDAR_ENTRY__ENTRY.fill(label(entry)),
-			tx -> _onMove.move(_inputValues, entry, newStart, newEnd));
+			tx -> _onMove.move(_inputValues, entry, storedStart, storedEnd));
 		fireChanged();
 	}
 
@@ -238,8 +252,9 @@ public class ExpressionCalendarModel implements CalendarModel {
 			return;
 		}
 		Object entry = event.getBusinessObject();
+		Date storedEnd = isGivenByDays(event) ? Days.toEndDay(newEnd, ThreadContext.getTimeZone()) : newEnd;
 		inTransaction(I18NConstants.RESIZED_CALENDAR_ENTRY__ENTRY.fill(label(entry)),
-			tx -> _onResize.resize(_inputValues, entry, newEnd));
+			tx -> _onResize.resize(_inputValues, entry, storedEnd));
 		fireChanged();
 	}
 
@@ -248,9 +263,11 @@ public class ExpressionCalendarModel implements CalendarModel {
 		if (_onCreate == null) {
 			return null;
 		}
+		Date storedStart = allDay ? Days.toDay(start, ThreadContext.getTimeZone()) : start;
+		Date storedEnd = allDay ? Days.toEndDay(end, ThreadContext.getTimeZone()) : end;
 		Object[] created = {null};
 		inTransaction(com.top_logic.layout.form.component.I18NConstants.CREATED__MODEL.fill(title), tx -> {
-			created[0] = _onCreate.create(_inputValues, start, end, allDay, title);
+			created[0] = _onCreate.create(_inputValues, storedStart, storedEnd, allDay, title);
 			if (created[0] != null && tx.getState() == Transaction.STATE_OPEN) {
 				// Name the created object as it is, rather than by the title it was requested with.
 				tx.setCommitMessage(
@@ -263,6 +280,13 @@ public class ExpressionCalendarModel implements CalendarModel {
 		}
 		fireChanged();
 		return created[0] != null ? new WrappedEvent(snapshot(), created[0], _exprs) : null;
+	}
+
+	/**
+	 * Whether the given event is stored by days, so that its new times are days as well.
+	 */
+	private static boolean isGivenByDays(CalendarEvent event) {
+		return event instanceof WrappedEvent wrapped && wrapped.isGivenByDays();
 	}
 
 	/**
@@ -314,6 +338,8 @@ public class ExpressionCalendarModel implements CalendarModel {
 
 		private final boolean _allDay;
 
+		private final boolean _givenByDays;
+
 		private final String _title;
 
 		private final String _tooltip;
@@ -328,6 +354,12 @@ public class ExpressionCalendarModel implements CalendarModel {
 
 		/**
 		 * Creates a {@link WrappedEvent}.
+		 *
+		 * <p>
+		 * The start and the end of an all-day event that are {@link Days#isDay(Date) days} become
+		 * midnight of the same day in the time zone of the user. Every other value is a point in time
+		 * and stays as it is.
+		 * </p>
 		 *
 		 * <p>
 		 * Where an expression reads a value the user must not read ({@link ReadDenied}), its field
@@ -346,10 +378,13 @@ public class ExpressionCalendarModel implements CalendarModel {
 		 */
 		WrappedEvent(InputValues inputValues, Object object, EventExprs exprs) {
 			_object = object;
-			_start = toDate(eval(exprs._start, inputValues, object, () -> null));
-			Date end = toDate(eval(exprs._end, inputValues, object, () -> null));
-			_end = end != null ? end : (_start != null ? new Date(_start.getTime() + DEFAULT_DURATION_MS) : null);
 			_allDay = toBoolean(exprs._allDay, inputValues, object, false, false);
+			Date storedStart = toDate(eval(exprs._start, inputValues, object, () -> null));
+			Date storedEnd = toDate(eval(exprs._end, inputValues, object, () -> null));
+			_givenByDays = _allDay && (isDay(storedStart) || isDay(storedEnd));
+			_start = displayed(storedStart);
+			Date end = displayed(storedEnd);
+			_end = end != null ? end : (_start != null ? new Date(_start.getTime() + DEFAULT_DURATION_MS) : null);
 			_title = toStringOrNull(eval(exprs._title, inputValues, object, MaskedValues::placeholder));
 			_tooltip = toStringOrNull(eval(exprs._tooltip, inputValues, object, MaskedValues::placeholder));
 			_category = toStringOrNull(eval(exprs._category, inputValues, object, () -> null));
@@ -367,6 +402,15 @@ public class ExpressionCalendarModel implements CalendarModel {
 				return null;
 			}
 			return ReadDenied.orElseGet(() -> expr.apply(inputValues, object), denied);
+		}
+
+		private static boolean isDay(Date date) {
+			return date != null && Days.isDay(date);
+		}
+
+		/** The point in time at which the calendar of the user shows the given start or end. */
+		private Date displayed(Date stored) {
+			return _allDay && isDay(stored) ? Days.fromDay(stored, ThreadContext.getTimeZone()) : stored;
 		}
 
 		private static Date toDate(Object value) {
@@ -421,6 +465,14 @@ public class ExpressionCalendarModel implements CalendarModel {
 		@Override
 		public boolean isAllDay() {
 			return _allDay;
+		}
+
+		/**
+		 * Whether this is an all-day event whose start or end is a {@link Days#isDay(Date) day}, in
+		 * contrast to a point in time.
+		 */
+		boolean isGivenByDays() {
+			return _givenByDays;
 		}
 
 		@Override

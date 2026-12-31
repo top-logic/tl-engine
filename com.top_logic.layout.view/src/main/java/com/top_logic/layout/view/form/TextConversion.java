@@ -7,7 +7,6 @@ package com.top_logic.layout.view.form;
 
 import java.text.DateFormat;
 import java.text.Format;
-import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.function.Function;
@@ -87,7 +86,7 @@ final class TextConversion {
 			return text -> text;
 		}
 		if (type == Date.class) {
-			List<DateFormat> formats = dateFormats(field);
+			List<DateFormat> formats = field.getDateKind().inputFormats(field.getDateFormat());
 			boolean timeOnly = field.getDateKind() == ReactDatePickerControl.Kind.TIME;
 			return text -> parseDate(field.getDateKind(), formats, text, timeOnly ? null : new Date());
 		}
@@ -135,23 +134,6 @@ final class TextConversion {
 			return Byte.valueOf((byte) value);
 		}
 		return Long.valueOf(value);
-	}
-
-	/**
-	 * The formats a point in time is read in: the format of the field first, then the formats a
-	 * person is used to type a value of its kind in.
-	 */
-	private static List<DateFormat> dateFormats(FieldSpec field) {
-		List<DateFormat> result = new ArrayList<>();
-		if (field.getDateFormat() != null) {
-			result.add(field.getDateFormat());
-		}
-		for (DateFormat format : field.getDateKind().inputFormats()) {
-			if (!result.contains(format)) {
-				result.add(format);
-			}
-		}
-		return result;
 	}
 
 	/**

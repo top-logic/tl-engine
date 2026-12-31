@@ -43,6 +43,9 @@ public class ReactButtonControl extends ReactControl {
 
 	private Runnable _modelChangeHandler;
 
+	/** @see #setContent(ReactControl) */
+	private ReactControl _content;
+
 	/**
 	 * The display mode asked for a button backed by a {@link CommandModel}: the command's own, else
 	 * the {@link #setDefaultDisplayMode(ButtonDisplayMode) default of its container}; {@code null}
@@ -198,10 +201,16 @@ public class ReactButtonControl extends ReactControl {
 	 * </p>
 	 *
 	 * @param content
-	 *        The control to display, {@code null} to show image and label. The button disposes it.
+	 *        The control to display, {@code null} to show image and label. The button disposes it, also
+	 *        when another one takes its place.
 	 */
 	public void setContent(ReactControl content) {
+		ReactControl former = _content;
+		_content = content;
 		putState(ButtonState.CONTENT__PROP, content);
+		if (former != null && former != content) {
+			former.cleanupTree();
+		}
 	}
 
 	/**

@@ -23,7 +23,7 @@ import com.top_logic.tool.execution.ExecutableState;
  * <p>
  * A command decides for each cell when its button is built. When something else the decision depends
  * on {@link #onChange() changes}, the commands decide again for the cells the table has built, and
- * only the cells with another decision are built again. The decision for all other cells is taken
+ * only the cells with another decision are brought up to date. The decision for all other cells is taken
  * when they are built.
  * </p>
  *

@@ -3358,8 +3358,17 @@ public class RowSetTableControl extends ReactPanelControl {
 		Reads reads = cell._shown;
 		CellContent content = reads.trace(render);
 		if (content instanceof CellContent.Raw raw && raw.payload() instanceof CellControlFactory factory) {
-			return new CellContent.Raw((CellControlFactory) context -> reads.trace(() -> factory.create(context)),
-				raw.tooltip());
+			return new CellContent.Raw(new CellControlFactory() {
+				@Override
+				public ReactControl create(ReactContext context) {
+					return reads.trace(() -> factory.create(context));
+				}
+
+				@Override
+				public boolean update(ReactControl display) {
+					return reads.trace(() -> Boolean.valueOf(factory.update(display))).booleanValue();
+				}
+			}, raw.tooltip());
 		}
 		return content;
 	}

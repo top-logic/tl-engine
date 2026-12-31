@@ -14,11 +14,14 @@ import com.top_logic.basic.config.DefaultInstantiationContext;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.PropertyDescriptor;
+import com.top_logic.basic.config.misc.DescendingConfigurationItemVisitor;
 import com.top_logic.layout.view.ViewContext;
+import com.top_logic.layout.view.ViewElement;
 import com.top_logic.layout.view.channel.InputRef;
 import com.top_logic.layout.view.channel.InputScript;
 import com.top_logic.layout.view.channel.Supplies;
 import com.top_logic.layout.view.channel.WithParameters;
+import com.top_logic.layout.view.security.AccessCheck;
 import com.top_logic.layout.view.security.CommandAccess;
 
 /**
@@ -79,6 +82,26 @@ public class ViewExecutabilityRules {
 			throw new ConfigurationError("Invalid executability rules at " + ruleConfigs.get(0).location() + ".");
 		}
 		return CombinedViewExecutabilityRule.combine(rules);
+	}
+
+	/**
+	 * Checks the rules in the given view.
+	 *
+	 * <p>
+	 * A rule is only created when what it guards is displayed. A mistake in its configuration, e.g. a
+	 * script using a name that is not defined in the {@link ActionScope} of the rule, would be found
+	 * no earlier. Therefore, each rule is created once when the view is instantiated, in the scope the
+	 * {@link ActionScopeDefinition}s around it define, whatever it guards: a command of any trigger, an
+	 * element, the rows to drag or the {@link AccessCheck access} to an operation.
+	 * </p>
+	 *
+	 * @param context
+	 *        The context instantiating the view, where the problems are reported.
+	 * @param view
+	 *        The configuration of the view.
+	 */
+	public static void checkRules(InstantiationContext context, ViewElement.Config view) {
+		new RuleChecker(context).check(view);
 	}
 
 	/**
@@ -286,6 +309,58 @@ public class ViewExecutabilityRules {
 	private static void bind(ViewExecutabilityRule rule, ViewContext context) {
 		if (rule instanceof ContextDependentRule contextDependent) {
 			contextDependent.bind(context);
+		}
+	}
+
+	/**
+	 * Creates the rules of a configuration tree, each in the scope of its position.
+	 */
+	private static final class RuleChecker extends DescendingConfigurationItemVisitor {
+
+		private final InstantiationContext _context;
+
+		/** The configuration whose parts are visited, {@code null} at the root. */
+		private ConfigurationItem _container;
+
+		/** The scope at the position of the {@link #_container}. */
+		private ActionScope _scope = ActionScope.NONE;
+
+		RuleChecker(InstantiationContext context) {
+			_context = context;
+		}
+
+		void check(ConfigurationItem root) {
+			handleProperties(root);
+		}
+
+		@Override
+		protected void handleProperties(ConfigurationItem config) {
+			if (config == null) {
+				return;
+			}
+			ConfigurationItem container = _container;
+			ActionScope outer = _scope;
+			ActionScope scope =
+				container instanceof ActionScopeDefinition definition ? definition.actionScope(config, outer) : outer;
+			if (config instanceof PolymorphicConfiguration<?> part && isRule(part)) {
+				scope.bind(_context).getInstance(part);
+				return;
+			}
+			_container = config;
+			_scope = scope;
+			super.handleProperties(config);
+			_container = container;
+			_scope = outer;
+		}
+
+		@Override
+		protected void handlePlainProperty(ConfigurationItem config, PropertyDescriptor property) {
+			// Holds no rules.
+		}
+
+		private static boolean isRule(PolymorphicConfiguration<?> config) {
+			Class<?> implementation = config.getImplementationClass();
+			return implementation != null && ViewExecutabilityRule.class.isAssignableFrom(implementation);
 		}
 	}
 }

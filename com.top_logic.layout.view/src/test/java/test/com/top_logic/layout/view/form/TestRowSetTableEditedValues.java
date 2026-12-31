@@ -27,10 +27,13 @@ import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.layout.provider.LabelProviderService;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.ReactContext;
+import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.button.ReactButtonControl;
 import com.top_logic.layout.react.control.table.CellControlFactory;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.view.DefaultViewContext;
+import com.top_logic.layout.view.command.GenericViewCommand;
 import com.top_logic.layout.react.control.form.ReactCompactFieldControl.EditorSession;
 import com.top_logic.layout.view.form.BoundFieldModel;
 import com.top_logic.layout.view.form.DialogCellModel;
@@ -133,6 +136,38 @@ public class TestRowSetTableEditedValues extends AbstractModelAccessTest {
 	}
 
 	/**
+	 * The button of a command on such a cell stays when the substep is renamed, and shows the new
+	 * name: the press that ends the input of the name still runs the command.
+	 */
+	public void testButtonShowsEditedRow() throws ConfigurationException {
+		becomeUser(_root);
+		FormControl form = new FormControl(_reactContext, _project, "no model", NoTokenHandling.INSTANCE);
+		RowSetTableControl table = new RowSetTableControl(new DefaultViewContext(_reactContext), form,
+			new QueryRowSetBinding(() -> List.of(_step, _substep), type(STEP), List.of(), RemoveMode.NONE),
+			List.of(column("<column attribute='" + NAME + "'/>"),
+				column("<column attribute='" + SUBSTEPS + "' readonly='true'><on-activate class='"
+					+ GenericViewCommand.class.getName() + "'/></column>")),
+			RowEditPolicy.SELECTED);
+		table.init();
+		assertTrue(form.enterEditMode());
+
+		List<TLObject> rows = table.session().currentRows();
+		TableView<TLObject> view = table.getTableControl().getView();
+		ReactControl button = factory(view, rows.get(0), SUBSTEPS).create(_reactContext);
+		assertTrue(button instanceof ReactButtonControl);
+		assertTrue(button.stateAsJSON(), button.stateAsJSON().contains(OLD_NAME));
+
+		rows.get(1).tUpdateByName(NAME, NEW_NAME);
+		assertTrue(factory(view, rows.get(0), SUBSTEPS).update(button));
+		assertTrue(button.stateAsJSON(), button.stateAsJSON().contains(NEW_NAME));
+		assertFalse(button.stateAsJSON(), button.stateAsJSON().contains(OLD_NAME));
+
+		// The input of an edited row takes the place of the button.
+		table.getTableControl().selectRow(rows.get(1));
+		assertFalse(factory(view, rows.get(1), NAME).update(button));
+	}
+
+	/**
 	 * A container selected after one of its parts was renamed in its own row shows the part as
 	 * edited: its composition cell lists the new name, the dialog of the parts edits the buffer of
 	 * the part row, and OK writes the dialog's change into that buffer, which the row of the part
@@ -217,6 +252,16 @@ public class TestRowSetTableEditedValues extends AbstractModelAccessTest {
 					return factory.create(_reactContext).stateAsJSON();
 				}
 				return String.valueOf(cell);
+			}
+		}
+		throw new AssertionError("No row " + rowObject);
+	}
+
+	/** Builds the control of the given cell. */
+	private static CellControlFactory factory(TableView<TLObject> view, TLObject rowObject, String column) {
+		for (Row<TLObject> row : view.rows(0, view.rowCount())) {
+			if (row.key() == rowObject) {
+				return (CellControlFactory) ((CellContent.Raw) view.cell(row, column)).payload();
 			}
 		}
 		throw new AssertionError("No row " + rowObject);

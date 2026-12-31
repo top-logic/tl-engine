@@ -23,6 +23,8 @@ import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.common.ReactTextControl;
+import com.top_logic.layout.react.control.table.CellControlFactory;
 import com.top_logic.layout.react.control.table.ScrollArguments;
 import com.top_logic.layout.react.control.table.SearchArguments;
 import com.top_logic.layout.react.control.table.TableViewControl;
@@ -252,6 +254,47 @@ public class TestTableViewport extends TestCase {
 		source.setElements(List.of("b"));
 		table.refreshData();
 		assertNull(_queue.getControl(rebuilt.get("a/" + COLUMN_INPUT).getID()));
+	}
+
+	/**
+	 * Tests that a cell keeps the control its content updates, however the cell is built again, and
+	 * that the control is disposed when it does not.
+	 */
+	public void testKeepsControlUpdatedByContent() {
+		Set<Object> refused = new HashSet<>();
+		int[] updates = { 0 };
+		Column<String, String> name = DefaultColumn.<String, String> builder(COLUMN_NAME, item -> item)
+			.renderer(item -> new CellContent.Raw(new CellControlFactory() {
+				@Override
+				public ReactControl create(ReactContext context) {
+					return new ReactTextControl(context, item);
+				}
+
+				@Override
+				public boolean update(ReactControl display) {
+					updates[0]++;
+					return !refused.contains(item);
+				}
+			}))
+			.build();
+		List<Column<String, ?>> columns = List.of(name);
+		TestTable table = table(columns, new ListRowSource<>(new ArrayList<>(List.of("a", "b")), columns));
+		Map<String, ReactControl> before = controls(table);
+		assertEquals("There is nothing to update.", 0, updates[0]);
+
+		table.refreshData();
+		table.invalidateRowCells(List.of("a", "b"));
+		table.rebuildCells(Map.of("a", List.of(COLUMN_NAME)));
+		assertEquals(5, updates[0]);
+		assertEquals(before, controls(table));
+
+		refused.add("a");
+		table.refreshData();
+		Map<String, ReactControl> after = controls(table);
+		ReactControl replaced = before.get("a/" + COLUMN_NAME);
+		assertNotSame(replaced, after.get("a/" + COLUMN_NAME));
+		assertNull(_queue.getControl(replaced.getID()));
+		assertSame(before.get("b/" + COLUMN_NAME), after.get("b/" + COLUMN_NAME));
 	}
 
 	/** The controls of the cells, by row and column. */

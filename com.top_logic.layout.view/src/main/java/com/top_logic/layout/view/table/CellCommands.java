@@ -17,7 +17,6 @@ import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.CommandErrors;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.button.ButtonAppearance;
-import com.top_logic.layout.react.control.button.ReactButtonControl;
 import com.top_logic.layout.react.control.table.CellContentReactAdapter;
 import com.top_logic.layout.react.control.table.CellControlFactory;
 import com.top_logic.layout.react.control.table.TableViewControl;
@@ -169,8 +168,20 @@ public class CellCommands {
 			}
 			// The command decides when the cell is built: a table editing its rows may show an input
 			// instead of this content.
-			CellControlFactory factory = context -> createControl(context, row, content);
-			return new CellContent.Raw(factory, content.tooltip());
+			return new CellContent.Raw(new CellControlFactory() {
+				@Override
+				public ReactControl create(ReactContext context) {
+					ExecutableState state = _states.decide(name(), row);
+					return state.isHidden() ? CellContentReactAdapter.toControl(context, content)
+						: button(row, content, state).create(context);
+				}
+
+				@Override
+				public boolean update(ReactControl display) {
+					ExecutableState state = _states.decide(name(), row);
+					return !state.isHidden() && button(row, content, state).update(display);
+				}
+			}, content.tooltip());
 		}
 
 		/** The value the command runs with, {@code null} for a row the column has no cell for. */
@@ -186,19 +197,15 @@ public class CellCommands {
 				: ExecutableState.NOT_EXEC_HIDDEN;
 		}
 
-		private ReactControl createControl(ReactContext context, Object row, CellContent content) {
-			ExecutableState state = _states.decide(name(), row);
-			ReactControl display = CellContentReactAdapter.toControl(context, content);
-			if (state.isHidden()) {
-				return display;
-			}
-			ReactButtonControl button = new ReactButtonControl(context, accessibleName(row), unused -> execute(row));
-			button.setContent(display);
-			button.setAppearance(ButtonAppearance.LINK);
-			button.setDisabled(!state.isExecutable());
-			button.setTooltip(tooltip(state));
-			button.setFileChooser(FileChooserDisplay.of(_model));
-			return button;
+		private CellControlFactory button(Object row, CellContent content, ExecutableState state) {
+			return CellCommandButton.<Object> factory(_command, row, this::execute, (button, shown) -> {
+				button.setLabel(accessibleName(shown));
+				button.setContent(CellContentReactAdapter.toControl(button.getReactContext(), content));
+				button.setAppearance(ButtonAppearance.LINK);
+				button.setDisabled(!state.isExecutable());
+				button.setTooltip(tooltip(state));
+				button.setFileChooser(FileChooserDisplay.of(_model));
+			});
 		}
 
 		private void execute(Object row) {

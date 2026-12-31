@@ -30,6 +30,7 @@ import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.button.ReactButtonControl;
 import com.top_logic.layout.react.control.table.CellContentReactAdapter;
+import com.top_logic.layout.react.control.table.CellControlFactory;
 import com.top_logic.layout.react.control.table.TableViewControl;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.state.ButtonState;
@@ -226,8 +227,7 @@ public class TestTableCellCommands extends BasicTestCase {
 	}
 
 	/**
-	 * A new value of an input channel builds the cells again for which the command decides differently,
-	 * and no others.
+	 * A new value of an input channel updates the buttons for which the command decides differently.
 	 */
 	public void testFollowsChannel() throws Exception {
 		withTable(table("", ""), this::assertFollowsChannel);
@@ -246,18 +246,53 @@ public class TestTableCellCommands extends BasicTestCase {
 
 		_locked.set("open/a");
 		ReactButtonControl changed = displayed(control, "open/a, a");
-		assertNotSame("The cell is built again.", changing, changed);
+		assertSame("The button stays, with its focus.", changing, changed);
 		assertEquals(Boolean.TRUE, state(changed).get(ButtonState.DISABLED__PROP));
 		assertEquals(REASON, state(changed).get(ButtonState.TOOLTIP__PROP));
-		assertSame("A cell with the same decision stays.", staying, displayed(control, "other/a, a"));
+		assertSame(staying, displayed(control, "other/a, a"));
+		assertEquals(Boolean.FALSE, state(staying).get(ButtonState.DISABLED__PROP));
 
 		_locked.set("none");
 		assertEquals(Boolean.FALSE, state(displayed(control, "open/a, a")).get(ButtonState.DISABLED__PROP));
 
 		control.detach();
-		ReactButtonControl last = displayed(control, "open/a, a");
 		_locked.set("open/a");
-		assertSame("Nothing is followed once the table is closed.", last, displayed(control, "open/a, a"));
+		assertEquals("Nothing is followed once the table is closed.", Boolean.FALSE,
+			state(displayed(control, "open/a, a")).get(ButtonState.DISABLED__PROP));
+	}
+
+	/**
+	 * A cell keeps its button when it is updated: a press on its way - the one that ends the input in
+	 * another cell, say - runs the command with the value the cell has then.
+	 */
+	public void testPressDuringUpdate() throws Exception {
+		Object[] value = { "former" };
+		Column<Object, ?> column = commandColumn(value);
+		ReactButtonControl button =
+			(ReactButtonControl) CellContentReactAdapter.toControl(_context, column.renderCell(OPEN));
+		ReactControl former = button.displayedChildren().iterator().next();
+
+		value[0] = "locked";
+		_locked.set("locked");
+		assertTrue(factory(column).update(button));
+		assertEquals("locked, Heading", state(button).get(ButtonState.LABEL__PROP));
+		assertEquals(Boolean.TRUE, state(button).get(ButtonState.DISABLED__PROP));
+		assertNull("The former display is disposed.", _context.getSSEQueue().getControl(former.getID()));
+
+		value[0] = "new";
+		assertTrue(factory(column).update(button));
+		assertEquals("new, Heading", state(button).get(ButtonState.LABEL__PROP));
+		assertEquals(Boolean.FALSE, state(button).get(ButtonState.DISABLED__PROP));
+		assertNull(state(button).get(ButtonState.TOOLTIP__PROP));
+		assertTrue(button.displayedChildren().iterator().next().stateAsJSON().contains("new"));
+		click(button);
+		assertEquals("new", onlyRun().value());
+
+		assertFalse("The button of another command.", factory(commandColumn(value)).update(button));
+	}
+
+	private static CellControlFactory factory(Column<Object, ?> column) {
+		return (CellControlFactory) ((CellContent.Raw) column.renderCell(OPEN)).payload();
 	}
 
 	/** In a tree table, the command runs with the node and leaves the selection as it is. */
@@ -308,6 +343,23 @@ public class TestTableCellCommands extends BasicTestCase {
 			errors.stream().anyMatch(message -> message.contains("column")));
 	}
 
+	/**
+	 * A rule of the command using an unknown name is reported when the view is loaded, a rule using the
+	 * names of its cell is not.
+	 */
+	public void testUnknownNameInRule() throws Exception {
+		assertEquals(List.of(), errors(ruleView("$row == $value &amp;&amp; $column == $locked")));
+
+		List<String> errors = errors(ruleView("$column == $unknown"));
+		assertEquals(errors.toString(), 1, errors.size());
+		assertTrue(errors.toString(), errors.get(0).contains("$unknown"));
+	}
+
+	private static String ruleView(String condition) {
+		return tableOf("", "<dynamic-columns name='c' type='tl.core:String'><columns>['a']</columns><value>$row</value>"
+			+ command("<visible-if expr='" + condition + "'/>") + "</dynamic-columns>", "");
+	}
+
 	/** An input of the command named like a value of the cell is reported when the view is loaded. */
 	public void testNameClash() throws Exception {
 		String clashing = command("").replace("inputs=\"" + LOCKED + "\"", "inputs=\"" + LOCKED + " as row\"");
@@ -353,6 +405,18 @@ public class TestTableCellCommands extends BasicTestCase {
 	/** A cell that does not exist in its row, and a value the user may not read, offer no command. */
 	public void testMissingAndUnreadableCell() throws Exception {
 		Object[] value = { "readable" };
+		Column<Object, ?> column = commandColumn(value);
+		assertTrue(CellContentReactAdapter.toControl(_context, column.renderCell(OPEN)) instanceof ReactButtonControl);
+		assertFalse(CellContentReactAdapter.toControl(_context, column.renderCell(OTHER)) instanceof ReactButtonControl);
+
+		value[0] = ColumnProviderService.UNREADABLE;
+		assertFalse(CellContentReactAdapter.toControl(_context, column.renderCell(OPEN)) instanceof ReactButtonControl);
+		value[0] = List.of("readable", ColumnProviderService.UNREADABLE);
+		assertFalse(CellContentReactAdapter.toControl(_context, column.renderCell(OPEN)) instanceof ReactButtonControl);
+	}
+
+	/** A column showing the given value in every row but {@link #OTHER}, with a command. */
+	private Column<Object, ?> commandColumn(Object[] value) throws ConfigurationException {
 		CellCommand command = CellCommand.compile(
 			new DefaultInstantiationContext(TestTableCellCommands.class), cellCommand());
 		ColumnSetup setup = new ColumnSetup("c", ResKey.text("Heading"),
@@ -362,14 +426,7 @@ public class TestTableCellCommands extends BasicTestCase {
 			ChannelCondition.ALWAYS, row -> row != OTHER,
 			ColumnHeader.NONE,
 			ChannelCondition.ALWAYS, null, null, command);
-		Column<Object, ?> column = setup.buildColumn();
-		assertTrue(CellContentReactAdapter.toControl(_context, column.renderCell(OPEN)) instanceof ReactButtonControl);
-		assertFalse(CellContentReactAdapter.toControl(_context, column.renderCell(OTHER)) instanceof ReactButtonControl);
-
-		value[0] = ColumnProviderService.UNREADABLE;
-		assertFalse(CellContentReactAdapter.toControl(_context, column.renderCell(OPEN)) instanceof ReactButtonControl);
-		value[0] = List.of("readable", ColumnProviderService.UNREADABLE);
-		assertFalse(CellContentReactAdapter.toControl(_context, column.renderCell(OPEN)) instanceof ReactButtonControl);
+		return setup.buildColumn();
 	}
 
 	/** Where the cell is edited in place, it shows its input, elsewhere the button. */
@@ -412,7 +469,7 @@ public class TestTableCellCommands extends BasicTestCase {
 	private static List<String> errors(String view) throws ConfigurationException {
 		BufferingProtocol log = new BufferingProtocol();
 		try {
-			new DefaultInstantiationContext(log).getInstance(parse(view).getContent());
+			new DefaultInstantiationContext(log).getInstance(parse(view));
 		} catch (RuntimeException ex) {
 			return List.of(String.valueOf(ex.getMessage()));
 		}

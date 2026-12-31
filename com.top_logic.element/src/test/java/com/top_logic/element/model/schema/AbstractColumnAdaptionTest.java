@@ -185,6 +185,7 @@ public abstract class AbstractColumnAdaptionTest extends BasicTestCase {
 				}
 			}
 			_declaredColumns.clear();
+			_singleBranch = false;
 			start(EMPTY_MODEL);
 		} finally {
 			FileManager.setInstance(_fileManager);
@@ -195,12 +196,18 @@ public abstract class AbstractColumnAdaptionTest extends BasicTestCase {
 	/** Declared columns by the table. */
 	protected static final Map<String, List<AttributeConfig>> _declaredColumns = new HashMap<>();
 
+	/** Whether the application is configured without branches other than the trunk. */
+	protected static boolean _singleBranch;
+
 	/**
 	 * The declared tables.
 	 */
 	public static class Tables implements SchemaContributor {
 		@Override
 		public void contribute(Log log, SchemaConfiguration schema) {
+			if (_singleBranch) {
+				DBColumnDerivation.set(schema, SchemaConfiguration.MULTIPLE_BRANCHES_ATTRIBUTE, Boolean.FALSE);
+			}
 			for (int n = 1; n <= TABLES; n++) {
 				add(schema, table(n), "TLObject");
 				add(schema, subTable(n), table(n));

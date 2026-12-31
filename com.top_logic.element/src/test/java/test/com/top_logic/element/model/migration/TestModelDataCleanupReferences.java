@@ -36,6 +36,7 @@ import com.top_logic.dob.meta.MOReference;
 import com.top_logic.dob.meta.MOReference.ReferencePart;
 import com.top_logic.dob.sql.DBAttribute;
 import com.top_logic.element.model.migration.model.ModelDataCleanup;
+import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.db2.AbstractFlexDataManager;
 import com.top_logic.knowledge.service.db2.PersistentObject;
 import com.top_logic.layout.scripting.recorder.ref.ApplicationObjectUtil;
@@ -97,9 +98,8 @@ public class TestModelDataCleanupReferences extends AbstractLinkTableMigrationTe
 		referer(OPTIONAL, TRUNK, P, 10, MAX, ANY_REF, TARGET, A);
 		referer(OPTIONAL, TRUNK, Q, 1, MAX, ANY_REF, TARGET, B);
 		referer(OPTIONAL, TRUNK, R, 1, MAX, TARGET_REF, TARGET, A);
-		// Same identifier in another table or on another branch.
+		// Same identifier in another table.
 		referer(OPTIONAL, TRUNK, R + 1, 1, MAX, ANY_REF, OPTIONAL, A);
-		referer(OPTIONAL, BRANCH, R + 2, 1, MAX, ANY_REF, TARGET, A);
 
 		assertEquals(1, delete().deleted());
 
@@ -108,8 +108,23 @@ public class TestModelDataCleanupReferences extends AbstractLinkTableMigrationTe
 			"11:[1, 9] - -", "11:[10, MAX] - -",
 			"12:[1, MAX] " + TARGET + ":2 -",
 			"13:[1, MAX] - -",
-			"14:[1, MAX] " + OPTIONAL + ":1 -",
-			"15:[1, MAX] " + TARGET + ":1 -"), columns(OPTIONAL, ANY_REF, TARGET_REF));
+			"14:[1, MAX] " + OPTIONAL + ":1 -"), columns(OPTIONAL, ANY_REF, TARGET_REF));
+	}
+
+	/** A reference to the object with the same identifier on another branch is kept. */
+	public void testRefererOfOtherBranchIsKept() throws Exception {
+		if (!PersistencyLayer.getKnowledgeBase().getMORepository().multipleBranches()) {
+			// This test uses branches, but there is no multiple branch support.
+			return;
+		}
+		referer(OPTIONAL, TRUNK, R, 1, MAX, ANY_REF, TARGET, A);
+		referer(OPTIONAL, BRANCH, R + 1, 1, MAX, ANY_REF, TARGET, A);
+
+		assertEquals(1, delete().deleted());
+
+		assertEquals(List.of(
+			"13:[1, MAX] - -",
+			"14:[1, MAX] " + TARGET + ":1 -"), columns(OPTIONAL, ANY_REF, TARGET_REF));
 	}
 
 	/** The parts of a deleted object are deleted, with their data and their own parts. */
@@ -328,6 +343,10 @@ public class TestModelDataCleanupReferences extends AbstractLinkTableMigrationTe
 	}
 
 	public static Test suite() {
+		return KBSetup.withAndWithoutBranches(TestModelDataCleanupReferences::kbTest);
+	}
+
+	private static Test kbTest() {
 		Test kbSetup = KBSetup.getSingleKBTest(THIS_CLASS);
 		String configFileName = THIS_CLASS.getSimpleName() + FileUtilities.XML_FILE_ENDING;
 		String createFilePath = CustomPropertiesDecorator.createFileName(THIS_CLASS, configFileName);

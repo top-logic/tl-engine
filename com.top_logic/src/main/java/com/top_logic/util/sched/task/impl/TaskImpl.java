@@ -24,9 +24,11 @@ import com.top_logic.basic.StringServices;
 import com.top_logic.basic.col.Maybe;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.db.sql.QueryCancellation;
 import com.top_logic.basic.sched.BatchImpl;
 import com.top_logic.basic.thread.CancelScope;
 import com.top_logic.basic.thread.ThreadContext;
+import com.top_logic.basic.thread.ThreadLocalBinding;
 import com.top_logic.basic.time.CalendarUtil;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.retry.Retry;
@@ -641,10 +643,12 @@ public abstract class TaskImpl<C extends TaskImpl.Config<?>> extends BatchImpl i
 	 * Otherwise, when the work returns or throws, the end result is written:
 	 * </p>
 	 * <ul>
-	 * <li>{@link ResultType#CANCELED}, if the work returns and the task was asked to stop,</li>
+	 * <li>{@link ResultType#CANCELED}, if the task was asked to stop and the work returns, or throws
+	 * the cancellation of the {@link #getCancelScope() scope} of the run,</li>
 	 * <li>{@link ResultType#WARNING}, if the work returns and has reported warnings,</li>
 	 * <li>{@link ResultType#SUCCESS}, if the work returns otherwise,</li>
-	 * <li>{@link ResultType#ERROR}, if the work throws any {@link Throwable}.</li>
+	 * <li>{@link ResultType#ERROR}, if the work throws any other {@link Throwable}, also if the task
+	 * was asked to stop.</li>
 	 * </ul>
 	 * 
 	 * <p>
@@ -693,13 +697,52 @@ public abstract class TaskImpl<C extends TaskImpl.Config<?>> extends BatchImpl i
 	}
 
 	private void endOnThrowable(TaskLog log, Throwable exception) {
-		if (log.getCurrentResult().getResultType() == ResultType.NOT_FINISHED) {
-			log.taskEnded(ResultType.ERROR, com.top_logic.util.sched.I18NConstants.UNEXPECTED_ERROR, exception);
+		boolean finished;
+		// The end of a cancelled run is reported as well.
+		try (ThreadLocalBinding<Boolean>.Handle noQueryCancel = QueryCancellation.suppress()) {
+			finished = log.getCurrentResult().getResultType() != ResultType.NOT_FINISHED;
+		}
+		if (!finished) {
+			if (!endIfStopped(log, exception)) {
+				log.taskEnded(ResultType.ERROR, com.top_logic.util.sched.I18NConstants.UNEXPECTED_ERROR, exception);
+			}
 		} else {
 			// The result of the run is final, the failure must not get lost.
 			Logger.error("Task '" + getName() + "' failed after it reported its result: " + exception.getMessage(),
 				exception, TaskImpl.class);
 		}
+	}
+
+	/**
+	 * Ends the run as {@link ResultType#CANCELED}, if the given failure is only the consequence of a
+	 * stop request.
+	 * 
+	 * <p>
+	 * That is the case if the task was asked to stop and its work ended with the
+	 * {@link CancelScope#isCancellation(Throwable) cancellation} of its {@link #getCancelScope()
+	 * scope}. Any other failure of a stopped task is a failure, and so is a cancellation without a
+	 * stop request, e.g. by a time limit of the work.
+	 * </p>
+	 * 
+	 * <p>
+	 * To be called first by a task that catches the failures of its work to report them itself. A
+	 * task that leaves its failures to {@link #runWithResultProtocol(Runnable)} needs no call.
+	 * </p>
+	 * 
+	 * @param failure
+	 *        What the work of this task threw.
+	 * @return Whether the result was written. Otherwise, the caller reports the failure.
+	 */
+	protected final boolean endIfStopped(Throwable failure) {
+		return endIfStopped(getLog(), failure);
+	}
+
+	private boolean endIfStopped(TaskLog log, Throwable failure) {
+		if (!CancelScope.isCancellation(failure) || !getShouldStop()) {
+			return false;
+		}
+		log.taskEnded(ResultType.CANCELED, ResultType.CANCELED.getMessageI18N());
+		return true;
 	}
 
 	@Override

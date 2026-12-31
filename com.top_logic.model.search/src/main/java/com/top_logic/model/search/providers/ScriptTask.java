@@ -98,9 +98,13 @@ public class ScriptTask<C extends ScriptTask.Config<?>> extends TaskImpl<C> {
 					result == null ? ResultType.SUCCESS.getMessageI18N()
 						: I18NConstants.TASK_MESSAGE__VALUE.fill(result));
 			} catch (I18NRuntimeException ex) {
-				getLog().taskEnded(resultType(ex.getSeverity()), ex.getErrorKey(), ex);
+				if (!endIfStopped(ex)) {
+					getLog().taskEnded(resultType(ex.getSeverity()), ex.getErrorKey(), ex);
+				}
 			} catch (Throwable ex) {
-				getLog().taskEnded(ResultType.ERROR, ResultType.ERROR.getMessageI18N(), ex);
+				if (!endIfStopped(ex)) {
+					getLog().taskEnded(ResultType.ERROR, ResultType.ERROR.getMessageI18N(), ex);
+				}
 			}
 		});
 

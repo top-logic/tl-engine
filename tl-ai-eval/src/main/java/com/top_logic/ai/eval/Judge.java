@@ -33,8 +33,7 @@ import com.top_logic.ai.core.provider.ModelRef;
 import com.top_logic.ai.core.provider.ProviderException;
 import com.top_logic.ai.core.provider.ProviderRequest;
 import com.top_logic.ai.core.provider.ResponseFormat;
-import com.top_logic.ai.core.provider.StreamEvent;
-import com.top_logic.ai.core.provider.StreamHandler;
+import com.top_logic.ai.core.provider.TextRequest;
 import com.top_logic.ai.core.session.Citation;
 import com.top_logic.knowledge.wrap.person.Person;
 
@@ -214,26 +213,10 @@ public record Judge(ModelRef model, Person account, String conversationId) {
 		ProviderRequest request = new ProviderRequest(target.model(), UntrustedEnvelope.withStandingRule(SYSTEM_PROMPT),
 			List.of(new UserMessage(UUID.randomUUID().toString(), Instant.now(), List.of(new TextContent(prompt)))),
 			List.of(), MAX_OUTPUT_TOKENS, Map.of(), ResponseFormat.jsonSchema("judgement", schema(), true), null);
-		StringBuilder reply = new StringBuilder();
-		llm.stream(request, new StreamHandler() {
-			@Override
-			public void onEvent(StreamEvent event) {
-				if (event instanceof StreamEvent.TextDelta delta) {
-					reply.append(delta.text());
-				} else if (event instanceof StreamEvent.MessageComplete complete) {
-					UsageLedger.record(
-						new UsageAttribution(account, conversationId, null, service.getProviderId(target),
-							target.model(), Purpose.EVALUATION),
-						complete.usage(), RunCosts.costOf(target, complete.usage()));
-				}
-			}
-
-			@Override
-			public CancellationToken cancellation() {
-				return cancellation;
-			}
-		});
-		return reply.toString();
+		return TextRequest.send(llm, request, cancellation, used -> UsageLedger.record(
+			new UsageAttribution(account, conversationId, null, service.getProviderId(target), target.model(),
+				Purpose.EVALUATION),
+			used, RunCosts.costOf(target, used)));
 	}
 
 	private static Map<String, Object> schema() {

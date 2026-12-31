@@ -291,7 +291,7 @@ In both modes nobody watches the `prompt-expression` and the `subject-expression
 
 - A run with a complete answer is a success. A run that ends at one of its limits or without an answer (`INCOMPLETE`) has not done the job: the task ends as `FAILURE`, with a message naming the stop reason. A failed run ends as `ERROR` with its problem.
 - A run started while the previous one of the task is still working is **skipped** and reported as a warning in the scheduler's task table; it is not queued.
-- **Stop task** cancels the run's token, as the chat's stop button does, and reports the run as cancelled - also when the stop was requested on another cluster node. It never interrupts the agent thread: an interrupt during a database read closes H2's database file for the whole application. A run stopped with `aiAgentRunCancel` is reported as cancelled too.
+- **Stop task** cancels the run's token, as the chat's stop button does, and reports the run as cancelled - also when the stop was requested on another cluster node. It never interrupts the agent thread: an interrupt during a database read closes H2's database file for the whole application. A run stopped with `aiAgentRunCancel` is reported as cancelled too. A stop while `prompt-expression` or `subject-expression` is computed ends the expression, and the task is cancelled without a run.
 - The task is not node-local (`isNodeLocal()` is `false`), so one node of a cluster runs it - a run writes, sends and costs money.
 
 | A scheduled run | |

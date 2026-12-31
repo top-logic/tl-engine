@@ -104,6 +104,7 @@ import com.top_logic.ai.core.provider.ProviderException;
 import com.top_logic.ai.core.provider.ProviderRequest;
 import com.top_logic.ai.core.provider.StreamEvent;
 import com.top_logic.ai.core.provider.StreamHandler;
+import com.top_logic.ai.core.provider.StreamedUsage;
 import com.top_logic.ai.core.provider.ToolChoice;
 import com.top_logic.ai.core.provider.ToolLoading;
 import com.top_logic.ai.core.provider.catalog.ModelInfo;
@@ -1342,7 +1343,12 @@ public class AgentLoop {
 
 			injectBetweenTurns(conversation, context, listener, runId, turn);
 
-			compactIfOverBudget(memory, context, listener, runId, turn);
+			if (!compactIfOverBudget(memory, context, listener, runId, turn)) {
+				emit(listener, new AgentEvent.TurnCompleted(runId, turn, now(), TokenUsage.EMPTY, List.of()));
+				StopReason stopReason = StopReason.ABORTED;
+				emit(listener, new AgentEvent.RunCompleted(runId, turn, now(), stopReason, totalUsage, totalCost));
+				return new AgentResult(stopReason, turn, totalUsage);
+			}
 
 			boolean lastTurn = announceFinalTurn(conversation, turn, maxTurns, listener, runId);
 
@@ -1448,19 +1454,40 @@ public class AgentLoop {
 	 * reports an overflow the estimate did not see is still caught by
 	 * {@link #callProviderWithReactiveCompaction}.
 	 * </p>
+	 *
+	 * @return <code>false</code> if the run was cancelled during the compaction, see
+	 *         {@link #compact(ConversationMemory, String, ToolContext, AgentEventListener, String, int)}.
 	 */
-	private void compactIfOverBudget(ConversationMemory memory, ToolContext context, AgentEventListener listener,
+	private boolean compactIfOverBudget(ConversationMemory memory, ToolContext context, AgentEventListener listener,
 			String runId, int turn) {
-		if (!memory.shouldCompact()) {
-			return;
+		return !memory.shouldCompact() || compact(memory, "proactive", context, listener, runId, turn);
+	}
+
+	/**
+	 * Compacts the conversation and reports it.
+	 *
+	 * @param trigger
+	 *        Why the conversation is compacted, reported with the start and the result.
+	 * @return <code>false</code> if the run was cancelled before the conversation was compacted. The
+	 *         conversation is unchanged then, and the run is to end as cancelled.
+	 */
+	private boolean compact(ConversationMemory memory, String trigger, ToolContext context,
+			AgentEventListener listener, String runId, int turn) {
+		emit(listener, new AgentEvent.CompactionStarted(runId, turn, now(), memory.estimateTokens(), trigger));
+		CompactionResult result;
+		try {
+			result = memory.compact(trigger, summaryUsage(context));
+		} catch (CancellationException ex) {
+			if (!context.cancellationToken().isCancelled()) {
+				throw ex;
+			}
+			Logger.info("Run " + runId + " was cancelled while its conversation was compacted; the conversation is"
+				+ " unchanged.", AgentLoop.class);
+			return false;
 		}
-		int tokensBefore = memory.estimateTokens();
-		emit(listener, new AgentEvent.CompactionStarted(runId, turn, now(), tokensBefore, "proactive"));
-		// Pass the same label used above, so CompactionResult.trigger() actually matches what
-		// CompactionStarted already reported.
-		CompactionResult result = memory.compact("proactive", summaryUsage(context));
 		historyCompacted(context);
 		emit(listener, new AgentEvent.CompactionCompleted(runId, turn, now(), result));
+		return true;
 	}
 
 	/**
@@ -1479,11 +1506,10 @@ public class AgentLoop {
 						|| attempt == MAX_REACTIVE_COMPACT_RETRIES) {
 					throw e;
 				}
-				int tokensBefore = memory.estimateTokens();
-				emit(listener, new AgentEvent.CompactionStarted(runId, turn, now(), tokensBefore, "reactive"));
-				CompactionResult result = memory.compact("reactive", summaryUsage(context));
-				historyCompacted(context);
-				emit(listener, new AgentEvent.CompactionCompleted(runId, turn, now(), result));
+				if (!compact(memory, "reactive", context, listener, runId, turn)) {
+					// The run ends as cancelled, see stopReasonFor().
+					throw e;
+				}
 			}
 		}
 		throw new IllegalStateException("Unreachable");
@@ -3352,20 +3378,8 @@ public class AgentLoop {
 
 		private List<ContentPart> _content;
 
-		/** Whether the provider has accepted the request. */
-		private boolean _accepted;
-
-		/** Whether a part of the answer has arrived. */
-		private boolean _answering;
-
-		/** What the provider has counted before the end of the answer, <code>null</code> if nothing. */
-		private TokenUsage _reported;
-
-		/** The text and the thinking that have arrived. */
-		private final StringBuilder _streamedText = new StringBuilder();
-
-		/** The arguments of tool calls that have arrived. */
-		private final StringBuilder _streamedArguments = new StringBuilder();
+		/** Counts what the request uses. */
+		private final StreamedUsage _streamed = new StreamedUsage();
 
 		/**
 		 * Stream-level error received via
@@ -3388,21 +3402,11 @@ public class AgentLoop {
 
 		@Override
 		public void onEvent(StreamEvent event) {
-			if (event instanceof StreamEvent.StreamStart) {
-				_accepted = true;
-			} else if (!(event instanceof StreamEvent.Error)) {
-				_answering = true;
-			}
+			_streamed.onEvent(event);
 			if (event instanceof StreamEvent.TextDelta delta) {
-				_streamedText.append(delta.text());
 				_listener.onEvent(new AgentEvent.TextDelta(_runId, _turnNumber, Instant.now(), delta.text()));
 			} else if (event instanceof StreamEvent.ThinkingDelta delta) {
-				_streamedText.append(delta.text());
 				_listener.onEvent(new AgentEvent.ThinkingDelta(_runId, _turnNumber, Instant.now(), delta.text()));
-			} else if (event instanceof StreamEvent.ToolCallDelta delta) {
-				_streamedArguments.append(delta.partialJson());
-			} else if (event instanceof StreamEvent.UsageReported reported) {
-				_reported = reported.usage();
 			} else if (event instanceof StreamEvent.MessageComplete complete) {
 				_id = complete.id();
 				_finishReason = complete.finishReason();
@@ -3420,31 +3424,15 @@ public class AgentLoop {
 		 * What the request used when its answer did not complete, or <code>null</code> when the
 		 * provider did not start to answer.
 		 *
-		 * <p>
-		 * The counts of the provider, as far as it stated them before the end. A provider that states
-		 * them with the end only leaves none, and none knows the length of an unfinished answer: the
-		 * rest is estimated, the prompt from the request and the output from what was streamed.
-		 * </p>
-		 *
 		 * @param composition
 		 *        The estimated size of the request.
 		 * @param cancelled
-		 *        Whether the caller ended the request. The provider was at work on it then, also if it
-		 *        had sent nothing yet; a request the provider ended itself before that is not charged.
+		 *        Whether the caller ended the request.
+		 *
+		 * @see StreamedUsage#used(int, boolean)
 		 */
 		TokenUsage cutOffUsage(AgentEvent.ContextComposition composition, boolean cancelled) {
-			if (_usage != null) {
-				return _usage;
-			}
-			if (!_answering && !(cancelled && _accepted)) {
-				return null;
-			}
-			TokenUsage reported = _reported != null ? _reported : TokenUsage.EMPTY;
-			int input = reported.promptTokens() > 0 ? reported.inputTokens() : estimatedInput(composition);
-			int output = CONTEXT_ESTIMATOR.estimateText(_streamedText.toString())
-				+ CONTEXT_ESTIMATOR.estimateJson(_streamedArguments.toString());
-			return new TokenUsage(input, Math.max(reported.outputTokens(), output), reported.thinkingTokens(),
-				reported.cacheReadTokens(), reported.cacheWriteTokens());
+			return _streamed.used(estimatedInput(composition), cancelled);
 		}
 
 		/**

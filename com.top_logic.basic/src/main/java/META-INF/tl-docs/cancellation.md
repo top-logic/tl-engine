@@ -1,5 +1,5 @@
 ---
-description: Read before writing Java code that is to stop when it takes too long or when the user cancels it - running work with a time limit (BoundCancelScope.withTimeLimit), CancelScope with deadline and limits, CancelTrigger for an own cancel condition, the scope of the TL-Script evaluation (EvalCancelScope), and how a running database query is cancelled with the scope (QueryCancellation).
+description: Read before writing Java code that is to stop when it takes too long or when the user cancels it - running work with a time limit (BoundCancelScope.withTimeLimit), CancelScope with deadline and limits, CancelTrigger for an own cancel condition, the scope of the TL-Script evaluation (EvalCancelScope), how a running database query is cancelled with the scope (QueryCancellation), and how the run of a scheduled task ends that was asked to stop (TaskImpl.endIfStopped).
 order: 60
 ---
 
@@ -60,6 +60,25 @@ The binder decides who sees the scope:
 
 - `CancelScope::bind` binds the general scope of the thread. Blocking code and database queries see it. The TL-Script evaluation does not stop at it between two expressions: a script, e.g. of a job, sees the cancellation only as the failure of a cancelled query or wait, and may catch it with `try()` to return what it got so far.
 - `EvalCancelScope::bind` binds the scope of the TL-Script evaluation only. The evaluation stops before the next expression and neither the evaluation nor `try()` catches it; HTTP requests and other waits of the surrounding code are not limited. Database queries see this scope, too. An agent tool call runs in such a scope (`ScriptLimitScope` in `tl-ai-core`).
+
+## Scheduled tasks
+
+A stop request for a task (`Task.signalStop()`) cancels the scope of its run (`getCancelScope()`), which is the general scope of the thread that runs the task. How the run ends is decided from both, the stop request and what the work threw:
+
+- The work returns, or throws the cancellation of the scope (an `AbortExecutionException` or a `CancellationException`, also as a cause): the result is `CANCELED`.
+- The work throws anything else: the result is `ERROR` with that exception, also if the task was asked to stop.
+- The work throws a cancellation, but nobody asked the task to stop (e.g. a time limit of its own): the result is `ERROR`.
+
+`TaskImpl.runWithResultProtocol(...)` and with it `StateHandlingTask` do this. A task that catches the failures of its work to report them itself calls `endIfStopped(ex)` first:
+
+```java
+} catch (RuntimeException ex) {
+	if (endIfStopped(ex)) {
+		return;
+	}
+	getLog().taskEnded(ResultType.ERROR, I18NConstants.IMPORT_FAILED, ex);
+}
+```
 
 ## Database queries
 

@@ -175,6 +175,8 @@ public class ConversationMemory {
 	 * @param trigger what triggered the compaction, reported back on the result
 	 * @param usage   is told what the requests consumed that the compaction sends to a model
 	 * @return the compaction result
+	 * @throws java.util.concurrent.CancellationException if the agent run of this thread is cancelled
+	 *         during the compaction. The conversation is unchanged then.
 	 */
 	public CompactionResult compact(String trigger, RequestUsageListener usage) {
 		List<Message> messages = _conversation.messages();

@@ -2522,6 +2522,12 @@ export interface DataListStateJson extends ControlStateJson {
 	selectedId: string;
 
 	/**
+	 * The {@link DataListStateJson.Row.id}s of the other rows showing the same value as the {@link DataListStateJson.selectedId selected
+	 * row}, which are selected with it. Empty or absent: none.
+	 */
+	alsoSelectedIds: string[];
+
+	/**
 	 * The title in the header of the list, plain text. Empty: no title.
 	 */
 	title: string;

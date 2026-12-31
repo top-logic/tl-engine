@@ -218,6 +218,16 @@ public class TestFileDropSurfaces extends AbstractSelectableTest {
 		CommandFailures.failure(() -> dropAt(list, "unknown", DropZone.MIDDLE, "four.pdf"));
 	}
 
+	/** A row that is no stored object is the target of a drop as well. */
+	public void testListFileDropOnValue() throws Exception {
+		ReactControl list = control("<data-list><rows>[{'id': 1}, {'id': 2}]</rows>"
+			+ "<file-drop target='row' target-as='step'>" + PROBE + "</file-drop></data-list>");
+		dropAt(list, rowId(list, 1), DropZone.MIDDLE, "one.pdf");
+		assertEquals(List.of("one.pdf"), processed());
+		Map<?, ?> step = (Map<?, ?>) ArgumentsProbe.SEEN.get(0).get("step");
+		assertEquals(2, ((Number) step.get("id")).intValue());
+	}
+
 	public void testListRowOnly() throws Exception {
 		ReactControl list = control(list("<file-drop target='row'>" + PROBE + "</file-drop>", ""));
 		assertNotOffered(probeWhole(list, PDF));

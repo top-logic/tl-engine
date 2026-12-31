@@ -2659,6 +2659,12 @@ message DataListState extends ControlState {
 	string selectedId;
 
 	/**
+	 * The {@link Row#id}s of the other rows showing the same value as the {@link #selectedId selected
+	 * row}, which are selected with it. Empty or absent: none.
+	 */
+	repeated string alsoSelectedIds;
+
+	/**
 	 * The title in the header of the list, plain text. Empty: no title.
 	 */
 	string title;

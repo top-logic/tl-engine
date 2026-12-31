@@ -23,6 +23,7 @@ import com.top_logic.basic.FileManager;
 import com.top_logic.basic.io.FileUtilities;
 import com.top_logic.basic.listener.EventType;
 import com.top_logic.basic.listener.PropertyListener;
+import com.top_logic.basic.listener.Registration;
 import com.top_logic.basic.reflect.TypeIndex;
 import com.top_logic.basic.sched.SchedulerService;
 import com.top_logic.basic.util.ResourcesModule;
@@ -187,6 +188,25 @@ public class TestDisplayClassChannel extends BasicTestCase {
 			assertEquals("Display class channel '" + DISPLAY.getChannelName() + "' is read-only.", ex.getMessage());
 		}
 		assertEquals(REGULAR, channel.get());
+	}
+
+	/** What takes content away hears of the class before the content does. */
+	public void testGuardListener() throws Exception {
+		ReactControl view = build(VIEW, context(_window));
+		view.attach();
+		ViewChannel channel = channel(view, DISPLAY);
+		List<String> told = new ArrayList<>();
+		channel.addListener((sender, oldValue, newValue) -> told.add("content:" + newValue));
+		Registration guard =
+			channel.addGuardListener((sender, oldValue, newValue) -> told.add("guard:" + newValue));
+
+		_window.setDisplayClass(DisplayClass.COMPACT);
+		assertEquals(List.of("guard:" + COMPACT, "content:" + COMPACT), told);
+
+		guard.dispose();
+		_window.setDisplayClass(DisplayClass.REGULAR);
+		assertEquals("content:" + REGULAR, told.get(told.size() - 1));
+		assertEquals(3, told.size());
 	}
 
 	/** A referenced view has the class of the window around it. */

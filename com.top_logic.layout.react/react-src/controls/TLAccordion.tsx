@@ -1,7 +1,6 @@
 import {
   React, useTLState, useTLCommand, TLChild, FillBarrier, rootClassName, ThemeIcon, useSurface, SurfaceProvider,
-  cardSurfaceClass, paintedLevel,
-  useBarFocus,
+  cardSurfaceClass, paintedLevel, useBarFocus, useEntryFocus,
 } from 'tl-react-bridge';
 import type { TLCellProps, AccordionStateJson, Surface } from 'tl-react-bridge';
 
@@ -41,7 +40,9 @@ function idFragment(sectionId: string): string {
  * Follows the WAI-ARIA accordion pattern: each header is a heading holding a button that controls
  * the section's region. Enter and Space toggle a section (the native button), the arrow keys move
  * the focus to the next and previous header (wrapping around), Home and End to the first and last.
- * The actions of a header sit beside its button and take no part in either.
+ * The actions of a header sit beside its button and take no part in either. When a section disappears
+ * while something in it has the focus, the header now at its place takes it, else the last one.
+ * An accordion whose sections are all hidden displays nothing, not even an empty card.
  */
 const TLAccordion: React.FC<TLCellProps> = ({ controlId }) => {
   const state = useTLState<Partial<AccordionStateJson>>();
@@ -79,8 +80,13 @@ const TLAccordion: React.FC<TLCellProps> = ({ controlId }) => {
 
   triggers.current.length = sections.length;
 
+  const rootRef = useRef<HTMLDivElement>(null);
+  const entryFocus = useEntryFocus(controlId, rootRef, sections.map(section => section.id),
+    index => triggers.current[Math.min(index, sections.length - 1)] ?? null);
+
   return (
-    <div id={controlId} className={rootClassName(state, 'tl-card', cardSurfaceClass(surface.level), 'tl-accordion')}>
+    <div id={controlId} ref={rootRef} {...entryFocus} hidden={sections.length === 0}
+      className={rootClassName(state, 'tl-card', cardSurfaceClass(surface.level), 'tl-accordion')}>
       {sections.map((section, index) => {
         const expanded = section.expanded === true;
         return (

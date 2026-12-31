@@ -26,11 +26,13 @@ import com.top_logic.basic.reflect.TypeIndex;
 import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.dirty.ChannelVetoException;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.view.DefaultViewContext;
 import com.top_logic.layout.view.ViewLoader;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
+import com.top_logic.layout.view.channel.VetoFixture;
 import com.top_logic.layout.view.command.CommandReference;
 import com.top_logic.layout.view.command.GenericViewCommand;
 import com.top_logic.model.search.expr.config.SearchBuilder;
@@ -161,6 +163,38 @@ public class TestCommandClickHandler extends BasicTestCase {
 			+ "</panel>");
 		click(find(view), 0);
 		assertEquals(Arrays.asList("a", 3.0), _clicked.get());
+	}
+
+	/**
+	 * A click changing two channels a form with unsaved input depends on asks once, before the first
+	 * change, if the command checks for unsaved changes. After the answer it changes both.
+	 */
+	public void testUnsavedInput() throws Exception {
+		VetoFixture window = new VetoFixture();
+		_context = (DefaultViewContext) window.context;
+		_clicked = register(CLICKED);
+		_state = register(STATE);
+		window.dependOn(_clicked);
+		window.dependOn(_state);
+		_context.getDirtyChannel().updateState(window.form, true);
+		FlowDiagramControl control = diagram(handler("parameters='line'", "check-dirty='VIEW'", "",
+			"<write-channel name='" + STATE + "'/>" + write("$line")), target("'a'", "{'line': 3}"));
+
+		try {
+			click(control, 0);
+		} catch (ChannelVetoException ex) {
+			assertEquals(List.of(window.form), ex.getDirtyHandlers());
+			assertNull(_state.get());
+			assertNull(_clicked.get());
+
+			window.form.executeDiscard();
+			_context.getDirtyChannel().updateState(window.form, false);
+			ex.getContinuation().run();
+			assertEquals("a", _state.get());
+			assertEquals(3.0, _clicked.get());
+			return;
+		}
+		fail("There is unsaved input.");
 	}
 
 	/** Each display runs the command in its own context. */

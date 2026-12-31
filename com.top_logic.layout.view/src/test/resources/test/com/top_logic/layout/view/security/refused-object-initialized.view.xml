@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<view>
+	<channels>
+		<channel name="object"/>
+		<channel name="other"/>
+		<derived-channel name="title"
+			expr="$object.get(`TestViewModelAccess:Project#name`)"
+			inputs="object"
+		/>
+		<channel name="checked"
+			init="$object"
+			inputs="object"
+		/>
+	</channels>
+
+	<tab-bar>
+		<tab id="guarded">
+			<access-control
+				inputs="checked"
+				object="$checked"
+				operation="Finish"
+				type="TestViewModelAccess:Project"
+			/>
+			<text input="title"/>
+		</tab>
+		<tab id="open">
+			<panel/>
+		</tab>
+	</tab-bar>
+</view>

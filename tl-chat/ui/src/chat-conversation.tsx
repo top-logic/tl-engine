@@ -1,7 +1,8 @@
 import { BACKGROUND_REPORT, React, rootClassName, TLChild, useBarFocus, usePart, useTLCommand, useTLState } from 'tl-react-bridge'
 import type { TLCellProps } from 'tl-react-bridge'
 import type { InteractionRequest } from './types'
-import { readBootstrap, useChat } from './chat-store'
+import { composerSettings, readBootstrap, useChat } from './chat-store'
+import type { ComposerSettings } from './chat-store'
 import { STATE_CONVERSATION } from './conversation-frames'
 import { Composer, plusMenuVisible } from './composer'
 import { conversationTotals } from './context-usage'
@@ -31,6 +32,15 @@ const OPEN_NO_SOURCE = (): void => undefined
  * button opening a side rail. Absent: none. The server's `ChatConversationControl.HEADER_COMMANDS`.
  */
 export const HEADER_COMMANDS = 'headerCommands'
+
+/** Reports the settings of the next turn. Must match `ChatConversationControl.CMD_PUBLISH_TURN_SETTINGS`. */
+const CMD_PUBLISH_TURN_SETTINGS = 'publishTurnSettings'
+
+/**
+ * State key of the settings the composer goes back to, see {@link settingsWrite}. Must match
+ * `ChatConversationControl.STATE_TURN_SETTINGS_WRITE`.
+ */
+const STATE_TURN_SETTINGS_WRITE = 'turnSettingsWrite'
 
 export interface ThreadConfig {
   citationMarkers: boolean
@@ -240,6 +250,25 @@ export function tokenWrite(raw: unknown): { seq: number; token: ReferenceToken }
   }
 }
 
+/**
+ * The settings the server tells the composer to go back to, because a channel did not take what the
+ * user picked, out of the control state. As with {@link tokenWrite}, the `seq` is what makes a write.
+ */
+export function settingsWrite(raw: unknown): { seq: number; settings: ComposerSettings } | undefined {
+  if (typeof raw !== 'object' || raw === null) return undefined
+  const { seq, agent, model, effort, mcpServers } = raw as Record<string, unknown>
+  if (typeof seq !== 'number') return undefined
+  return {
+    seq,
+    settings: {
+      agent: channelName(agent) ?? '',
+      model: channelName(model) ?? '',
+      effort: channelName(effort) ?? '',
+      mcpServers: channelNames(mcpServers) ?? [],
+    },
+  }
+}
+
 /** The same for the channel that holds a set of names; an empty array attaches no server at all. */
 export function channelNames(raw: unknown): string[] | undefined {
   return Array.isArray(raw) ? raw.map(String) : undefined
@@ -301,7 +330,7 @@ function PromptCards({
  *
  * The four turn settings - agent, model, effort and the attached MCP servers - travel over their own
  * two-way channels: a write from outside is applied as if the user had picked it, and what the user
- * picks is reported back with one {@code publishTurnSettings} command.
+ * picks is reported back with one {@link CMD_PUBLISH_TURN_SETTINGS} command.
  *
  * The unsent text is the server's, one per account and conversation: the composer reports it, and
  * shows what the account wrote in another place. {@code reference} and {@code quote} put a written
@@ -412,17 +441,24 @@ export function TLChatConversation({ controlId }: TLCellProps) {
   // Write-back, in one command: the composer settles the four together (an agent brings its model and
   // its servers), so reporting them one at a time would put a host through states no user was ever in.
   const publishedTurn = useRef<string | null>(null)
+
+  // A channel did not take what the user picked: back to what is in force. What was told before this
+  // element mounted is over, the channels say what stands. The server knows the settings it tells, so
+  // they are not published; publishing one the composer cannot show would have them refused again.
+  const refusal = useMemo(() => settingsWrite(state[STATE_TURN_SETTINGS_WRITE]), [state[STATE_TURN_SETTINGS_WRITE]])
+  const followedRefusal = useRef<number | undefined>(refusal?.seq)
   useEffect(() => {
-    const settings = {
-      agent: chat.agent,
-      model: chat.model,
-      effort: chat.effort,
-      mcpServers: chat.mcp,
-    }
+    if (!refusal || followedRefusal.current === refusal.seq) return
+    followedRefusal.current = refusal.seq
+    publishedTurn.current = JSON.stringify(actions.showTurnSettings(refusal.settings))
+  }, [refusal, actions])
+
+  useEffect(() => {
+    const settings = composerSettings(chat)
     const fingerprint = JSON.stringify(settings)
     if (publishedTurn.current === fingerprint) return
     publishedTurn.current = fingerprint
-    void command('publishTurnSettings', settings, BACKGROUND_REPORT)
+    void command(CMD_PUBLISH_TURN_SETTINGS, settings, BACKGROUND_REPORT)
   }, [chat.agent, chat.model, chat.effort, chat.mcp, command])
 
   // The reference channel: an object written to it becomes one atomic token at the caret, exactly

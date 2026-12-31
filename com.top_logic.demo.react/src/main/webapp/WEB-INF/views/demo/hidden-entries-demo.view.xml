@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Entries of navigation elements that are hidden while the page is displayed: tabs, entries of a
+	sidebar, sections of an accordion and of a side rail. Each has a page of its own with the switches
+	its <visibility> conditions read. A hidden entry is neither opened nor is its content created; a
+	tab bar and a sidebar without a visible entry show their <empty> content.
+	
+	The pages share the chosen project: the forms edit it, and the access checks are decided on it.
+-->
+<view>
+	<channels>
+		<channel name="project"
+			init="all(`tl.demo.projectManagement:ProjectScope`).sort(comparator(p -> $p.get(`tl.demo.projectManagement:ProjectScope#name`))).firstElement()"
+		/>
+	</channels>
+	<panel>
+		<title>
+			<en>Hidden entries</en>
+			<de>Ausgeblendete Einträge</de>
+		</title>
+		<tab-bar>
+			<tab id="tabs">
+				<label>
+					<en>Tab bar</en>
+					<de>Reiterleiste</de>
+				</label>
+				<view-ref view="demo/hidden-entries/tabs.view.xml">
+					<bind
+						channel="project"
+						to="project"
+					/>
+				</view-ref>
+			</tab>
+			<tab id="sidebar">
+				<label>
+					<en>Sidebar</en>
+					<de>Seitenleiste</de>
+				</label>
+				<view-ref view="demo/hidden-entries/sidebar.view.xml"/>
+			</tab>
+			<tab id="accordion">
+				<label>
+					<en>Accordion</en>
+					<de>Akkordeon</de>
+				</label>
+				<view-ref view="demo/hidden-entries/accordion.view.xml">
+					<bind
+						channel="project"
+						to="project"
+					/>
+				</view-ref>
+			</tab>
+			<tab id="rail">
+				<label>
+					<en>Side rail</en>
+					<de>Seitenspalte</de>
+				</label>
+				<view-ref view="demo/hidden-entries/rail.view.xml">
+					<bind
+						channel="project"
+						to="project"
+					/>
+				</view-ref>
+			</tab>
+		</tab-bar>
+	</panel>
+</view>

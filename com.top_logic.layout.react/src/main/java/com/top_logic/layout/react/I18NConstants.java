@@ -1916,9 +1916,12 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey ERROR_DROP_NOT_ACCEPTED;
 
 	/**
-	 * @en Cannot drop: the dragged objects or the target are no longer present: {0}
+	 * @en The object has been deleted in the meantime.
+	 *
+	 * @see com.top_logic.layout.react.control.overlay.ContextMenuTarget#isDeleted()
+	 * @see com.top_logic.layout.react.control.dnd.DropSupport
 	 */
-	public static ResKey1 ERROR_DROP_UNRESOLVED__OBJECTS;
+	public static ResKey ERROR_OBJECT_DELETED_MEANWHILE;
 
 	/**
 	 * @en Cannot drop: the dragged objects include one that cannot be dragged.

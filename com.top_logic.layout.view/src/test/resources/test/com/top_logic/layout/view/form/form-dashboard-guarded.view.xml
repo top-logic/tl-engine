@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<view>
+	<dashboard id="tiles">
+		<tile id="first"
+			width="half"
+		>
+			<label>
+				<en>Tile</en>
+				<de>Kachel</de>
+			</label>
+			<visibility
+				expr="$shown"
+				inputs="shown"
+			/>
+			<access-control
+				inputs="item"
+				object="$item"
+				operation="Read"
+				type="TestViewModelAccess:Project"
+			/>
+			<form
+				initial-edit-mode="true"
+				input="item"
+				mode-switch="false"
+			>
+				<field attribute="name"/>
+			</form>
+		</tile>
+		<tile id="other"
+			width="half"
+		>
+			<label>
+				<en>Tile</en>
+				<de>Kachel</de>
+			</label>
+			<panel/>
+		</tile>
+	</dashboard>
+</view>

@@ -13,6 +13,7 @@ import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -25,6 +26,7 @@ import jakarta.servlet.http.Part;
 
 import com.top_logic.basic.Logger;
 import com.top_logic.layout.DisplayContext;
+import com.top_logic.layout.react.I18NConstants;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.UploadHandler;
 import com.top_logic.layout.react.control.ReactCommandHandler;
@@ -47,7 +49,9 @@ import com.top_logic.layout.react.control.overlay.ContextMenuSupport;
 import com.top_logic.layout.react.control.overlay.ContextMenuTarget;
 import com.top_logic.layout.react.control.upload.UploadArguments;
 import com.top_logic.layout.react.dirty.ChannelVetoException;
+import com.top_logic.layout.view.channel.DeletedObjects;
 import com.top_logic.react.flow.callback.ClickHandler;
+import com.top_logic.react.flow.control.DiagramScope;
 import com.top_logic.react.flow.control.FlowControlCommon;
 import com.top_logic.react.flow.data.ClickTarget;
 import com.top_logic.react.flow.data.Diagram;
@@ -57,9 +61,9 @@ import com.top_logic.react.flow.data.Widget;
 import com.top_logic.react.flow.operations.SelectionUtil;
 import com.top_logic.react.flow.operations.WidgetTraversal;
 import com.top_logic.tool.execution.ExecutableState;
+import com.top_logic.util.error.TopLogicException;
 
 import de.haumacher.msgbuf.data.DataObject;
-import de.haumacher.msgbuf.graph.DefaultScope;
 import de.haumacher.msgbuf.graph.SharedGraphNode;
 import de.haumacher.msgbuf.io.StringR;
 import de.haumacher.msgbuf.io.StringW;
@@ -139,11 +143,11 @@ public class FlowDiagramControl extends ReactControl implements FlowControlCommo
 		 * Called after the selection changed, with the user objects of the elements now selected.
 		 *
 		 * <p>
-		 * A listener refuses the change by throwing a {@link ChannelVetoException} - the unsaved
-		 * changes of a form the selection would replace block it. The refusal unwinds through
+		 * A listener refuses the change with an exception, a {@link ChannelVetoException} if the
+		 * unsaved changes of a form the selection would replace block it. The refusal unwinds through
 		 * whoever changed the selection. A selection the user made in the diagram is restored to the
 		 * one displayed before, both in the control and in the client, without telling the
-		 * listeners again, and the veto is rethrown; clicking the same element again asks again.
+		 * listeners again, and the exception is rethrown; clicking the same element again asks again.
 		 * A listener notified before the refusing one keeps what it was told.
 		 * </p>
 		 *
@@ -203,6 +207,12 @@ public class FlowDiagramControl extends ReactControl implements FlowControlCommo
 	private final List<ModelListener> _modelListeners = new CopyOnWriteArrayList<>();
 
 	private final DropSupport _dropSupport = new DropSupport(this);
+
+	/**
+	 * Whether the client was told to take back the last selection it made. Until it makes the next one,
+	 * it is unknown whether it has received that.
+	 */
+	private boolean _selectionTakenBack;
 
 	private final DropPlace.Resolver _dropPlaces = new DropPlaces();
 
@@ -650,7 +660,8 @@ public class FlowDiagramControl extends ReactControl implements FlowControlCommo
 	 * <p>
 	 * The changes the client made before the click, among them the selection of the clicked element,
 	 * come with it and are {@link #processUpdate(String) applied} first, so that the handler sees
-	 * them. If the selection is refused, the handler does not run.
+	 * them. If the selection is refused, the handler does not run. If the selection asks about unsaved
+	 * changes, it is made and the handler runs once they are saved or discarded.
 	 * </p>
 	 */
 	@ReactCommandHandler(CMD_DISPATCH_CLICK)
@@ -664,15 +675,56 @@ public class FlowDiagramControl extends ReactControl implements FlowControlCommo
 		// The new selection may replace the diagram, the click was still made on the displayed one.
 		ClickTarget target = clickTarget(nodeId);
 		String patch = (String) args.get(ARG_PATCH);
-		if (patch != null) {
-			try {
-				processUpdate(patch);
-			} catch (IOException ex) {
-				Logger.error("Failed to update diagram before a click.", ex, FlowDiagramControl.class);
-				return;
-			}
+		if (patch == null) {
+			processClick(target, buttons);
+			return;
 		}
-		processClick(target, buttons);
+		try {
+			processUpdate(patch, new FollowUp() {
+				@Override
+				public boolean hasDeleted() {
+					return target != null
+						&& (containsDeleted(target.getUserObject()) || target.getArguments() instanceof Map<?, ?> values
+							&& values.values().stream().anyMatch(FlowDiagramControl::containsDeleted));
+				}
+
+				@Override
+				public void run() {
+					processClick(target, buttons);
+				}
+			});
+		} catch (IOException ex) {
+			Logger.error("Failed to update diagram before a click.", ex, FlowDiagramControl.class);
+		}
+	}
+
+	private static boolean containsDeleted(Object value) {
+		return DeletedObjects.withoutDeleted(value) != value;
+	}
+
+	/**
+	 * What a gesture of the user does after it changed the selection.
+	 */
+	private interface FollowUp {
+
+		/** The {@link FollowUp} of a gesture that only changes the selection. */
+		FollowUp NONE = new FollowUp() {
+			@Override
+			public boolean hasDeleted() {
+				return false;
+			}
+
+			@Override
+			public void run() {
+				// Nothing to do.
+			}
+		};
+
+		/** Whether an object the gesture is about is deleted. */
+		boolean hasDeleted();
+
+		/** Completes the gesture. */
+		void run();
 	}
 
 	/**
@@ -871,14 +923,27 @@ public class FlowDiagramControl extends ReactControl implements FlowControlCommo
 	 * Applies the changes the client made to the diagram, among them the selection it displays.
 	 *
 	 * <p>
-	 * A selection change the {@link SelectionListener}s refuse with a {@link ChannelVetoException}
-	 * is taken back: the diagram selects what it selected before the update, sends that to the
-	 * client, which still marks the refused selection, and rethrows the veto.
+	 * A selection change the {@link SelectionListener}s refuse with an exception is taken back: the
+	 * diagram selects what it selected before the update, sends that to the client, which still marks
+	 * the refused selection, and rethrows the exception. After a question about unsaved changes, the
+	 * {@link ChannelVetoException#getContinuation() continuation} selects the same elements again.
 	 * </p>
 	 */
 	void processUpdate(String patch) throws IOException {
+		processUpdate(patch, FollowUp.NONE);
+	}
+
+	/**
+	 * Applies the changes the client made to the diagram, and completes the gesture that made them, see
+	 * {@link #processUpdate(String)}.
+	 *
+	 * @param followUp
+	 *        Runs once the selection is accepted, also if the user had to be asked before.
+	 */
+	private void processUpdate(String patch, FollowUp followUp) throws IOException {
 		if (_graphScope == null) {
 			// The diagram the patch was made against is not displayed any more.
+			followUp.run();
 			return;
 		}
 		JsonReader json = new JsonReader(new StringR(patch));
@@ -900,21 +965,99 @@ public class FlowDiagramControl extends ReactControl implements FlowControlCommo
 			// control replaced while the patch was on its way.
 			Logger.info("Dropped a client update for a replaced diagram: " + ex.getMessage(),
 				FlowDiagramControl.class);
+			followUp.run();
 			return;
 		} finally {
 			diagram.unregisterListener(clickKind);
 		}
 		_serializationStale = true;
 
+		boolean resend = _selectionTakenBack;
+		if (resend) {
+			// The client may have made this change before it learned that its former selection was taken
+			// back. It marks only the elements whose mark it changes, and what it is sent then concerns
+			// its former selection.
+			List<Widget> selection = new ArrayList<>(diagram.getSelection());
+			mark(selection::contains);
+			selection.forEach(widget -> SelectionUtil.setSelected(widget, true));
+			diagram.setSelection(selection);
+			_selectionTakenBack = false;
+		}
+		reportSelection(selectionBefore, replacing[0], resend, followUp);
+	}
+
+	/**
+	 * Tells the {@link SelectionListener}s about the selection a gesture of the user made, and
+	 * completes the gesture.
+	 *
+	 * @param before
+	 *        The selected elements before the gesture, which are selected again if the selection is
+	 *        refused.
+	 * @param replacing
+	 *        See {@link SelectionListener#selectionChanged(Set, boolean)}.
+	 * @param send
+	 *        Whether the client does not know the selection yet.
+	 */
+	private void reportSelection(List<Widget> before, boolean replacing, boolean send, FollowUp followUp) {
+		Diagram diagram = _diagram;
+		List<Widget> selection = new ArrayList<>(diagram.getSelection());
 		try {
-			notifySelectionChanged(replacing[0]);
-		} catch (ChannelVetoException ex) {
-			selectExactly(selectionBefore);
+			notifySelectionChanged(replacing);
+			if (send) {
+				pushDiagramChanges();
+			}
+		} catch (RuntimeException ex) {
+			selectExactly(before);
+			_selectionTakenBack = true;
 			pushDiagramChanges();
+			if (ex instanceof ChannelVetoException veto) {
+				throw veto.withContinuation(() -> repeatSelection(diagram, before, selection, replacing, followUp));
+			}
 			throw ex;
 		} finally {
 			refreshDiagramState();
 		}
+		followUp.run();
+	}
+
+	/**
+	 * Repeats a gesture after the user was asked about unsaved changes.
+	 *
+	 * <p>
+	 * The very same elements are selected as long as their diagram is displayed. In a diagram drawn
+	 * anew since then, these are the elements of the same user objects. If it has none for what the
+	 * gesture selected, the gesture is given up.
+	 * </p>
+	 *
+	 * @param diagram
+	 *        The diagram the gesture was made in.
+	 * @param before
+	 *        The selected elements before the gesture.
+	 * @param selection
+	 *        The selected elements after the gesture.
+	 */
+	private void repeatSelection(Diagram diagram, List<Widget> before, List<Widget> selection, boolean replacing,
+			FollowUp followUp) {
+		if (isDisposed() || _diagram == null) {
+			return;
+		}
+		List<Widget> added = new ArrayList<>(selection);
+		added.removeAll(before);
+		if (followUp.hasDeleted() || added.stream().map(Widget::getUserObject).anyMatch(DeletedObjects::isDeleted)) {
+			throw TopLogicException.warning(I18NConstants.ERROR_OBJECT_DELETED_MEANWHILE);
+		}
+
+		List<Widget> selectionBefore = new ArrayList<>(_diagram.getSelection());
+		if (_diagram == diagram) {
+			selectExactly(selection);
+		} else {
+			if (!added.isEmpty() && added.stream().map(Widget::getUserObject).noneMatch(this::hasElementFor)) {
+				return;
+			}
+			markSelection(selection.stream().map(Widget::getUserObject).filter(Objects::nonNull)
+				.collect(Collectors.toSet()));
+		}
+		reportSelection(selectionBefore, replacing, true, followUp);
 	}
 
 	/**
@@ -1153,7 +1296,7 @@ public class FlowDiagramControl extends ReactControl implements FlowControlCommo
 	}
 
 	/**
-	 * The {@link DefaultScope} a serialization of the displayed {@link Diagram} is shared with the
+	 * The {@link DiagramScope} a serialization of the displayed {@link Diagram} is shared with the
 	 * client through.
 	 *
 	 * <p>
@@ -1165,7 +1308,7 @@ public class FlowDiagramControl extends ReactControl implements FlowControlCommo
 	 * the same diagram is serialized the same way as long as it does not change.
 	 * </p>
 	 */
-	private final class GraphScope extends DefaultScope {
+	private final class GraphScope extends DiagramScope {
 
 		private final Map<SharedGraphNode, Integer> _objectIds = new HashMap<>();
 

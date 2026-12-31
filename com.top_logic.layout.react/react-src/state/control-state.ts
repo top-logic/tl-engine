@@ -1123,12 +1123,14 @@ export interface TabBarStateJson extends ControlStateJson {
 	tabs: TabBarStateJson.Tab[];
 
 	/**
-	 * The {@link TabBarStateJson.Tab.id} of the selected tab.
+	 * The {@link TabBarStateJson.Tab.id} of the selected tab. Absent while no tab is selected, because the user
+	 * sees none.
 	 */
 	activeTabId: string;
 
 	/**
-	 * The content of the selected tab.
+	 * The content of the selected tab. While no tab is selected, what is configured for this case.
+	 * Absent: the area stays empty.
 	 */
 	activeContent?: ChildControlJson;
 }
@@ -1155,8 +1157,7 @@ export namespace TabBarStateJson {
 
 		/**
 		 * Whether the tab is left out of the strip, e.g. because the current user may not see it
-		 * for the object displayed. A hidden tab is never the {@link TabBarStateJson.activeTabId}
-		 * while another tab is visible.
+		 * for the object displayed. A hidden tab is never the {@link TabBarStateJson.activeTabId}.
 		 */
 		hidden: boolean;
 
@@ -1223,14 +1224,15 @@ export namespace AccordionStateJson {
 
 		/**
 		 * The actions displayed at the end of the header of the section, a toolbar for instance.
-		 * Absent for a section without actions.
+		 * Absent for a section without actions, and while the section is {@link AccordionStateJson.Section.hidden}.
 		 */
 		actions?: ChildControlJson;
 
 		/**
 		 * The body of the section. Absent until the section is expanded for the first time; from
 		 * then on it stays present when the section is collapsed, so that the component can keep it
-		 * mounted (with its local state) and only hide it.
+		 * mounted (with its local state) and only hide it. Absent while the section is
+		 * {@link AccordionStateJson.Section.hidden}.
 		 */
 		content?: ChildControlJson;
 	}

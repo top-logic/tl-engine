@@ -27,13 +27,14 @@ import com.top_logic.layout.view.form.RowSetTableControl;
 
 /**
  * Tests the {@link ReactPanelControl#FILL} state of a {@link RowSetTableControl}: a framed table is
- * sized by its rows, a frameless one fills the height its container offers.
+ * sized by its rows, a frameless one follows its table, which fills where a height is offered and shows
+ * all its rows in a scrolling column.
  */
 public class TestRowSetTableFill extends AbstractModelAccessTest {
 
 	/**
 	 * A table as created is framed and therefore content-sized; switching it to frameless lets it
-	 * fill, switching it back makes it content-sized again.
+	 * follow the table, switching it back makes it content-sized again.
 	 */
 	public void testFillFollowsFramed() {
 		becomeUser(_responsible);
@@ -46,7 +47,7 @@ public class TestRowSetTableFill extends AbstractModelAccessTest {
 		assertEquals("A framed table is content-sized.", Boolean.FALSE, fill(table));
 
 		table.setFramed(false);
-		assertEquals("A frameless table fills.", Boolean.TRUE, fill(table));
+		assertNull("A frameless table follows its content.", fill(table));
 
 		table.setFramed(true);
 		assertEquals("A framed table is content-sized.", Boolean.FALSE, fill(table));

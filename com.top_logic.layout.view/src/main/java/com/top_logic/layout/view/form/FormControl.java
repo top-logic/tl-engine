@@ -33,6 +33,8 @@ import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.layout.ReactFormLayoutControl;
 import com.top_logic.tool.boundsec.BoundCommandGroup;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
+import com.top_logic.layout.react.control.overlay.DirtyConfirmDialogControl;
+import com.top_logic.layout.react.dirty.ChannelVetoException;
 import com.top_logic.layout.view.channel.ChannelNotificationScope;
 import com.top_logic.layout.view.channel.DirtyChannel;
 import com.top_logic.layout.view.command.ViewExecutabilityRule;
@@ -452,8 +454,11 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 
 	/**
 	 * Decides whether the edit session about to start is one on top of the {@link #_outerEdit}.
+	 *
+	 * @throws TopLogicException
+	 *         If the object is a buffer of an outer edit that has ended: nothing would store its changes.
 	 */
-	private void followOuterEdit() {
+	private void followOuterEdit() throws TopLogicException {
 		if (_outerEdit == null) {
 			return;
 		}
@@ -461,6 +466,9 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 		_parentLevel = level == null ? null : level.levelOf(_currentObject);
 		EditLocks outerLocks = _parentLevel == null ? null : _outerEdit.locks();
 		_locks = outerLocks == null ? _ownLocks : new EditLocks(outerLocks);
+		if (_parentLevel == null && TLFormObjectBase.editedObject(_currentObject) != _currentObject) {
+			throw new TopLogicException(com.top_logic.layout.view.I18NConstants.ERROR_OUTER_EDIT_ENDED);
+		}
 	}
 
 	/**
@@ -497,7 +505,10 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 			return;
 		}
 		boolean inputLost = losesInput();
-		exitEditMode();
+		// There is nothing left the form could go on editing on top of, so nobody can refuse this.
+		discardEditSession();
+		fireFormStateChanged();
+		reportEditLost();
 		if (inputLost) {
 			ViewMessages.info(getReactContext(), com.top_logic.layout.view.I18NConstants.INPUT_LOST_EDIT_ENDED);
 		}
@@ -1012,7 +1023,13 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 			onCurrentObjectDeleted();
 		} else if (_editMode && !isDirty()) {
 			_resumeEditMode = true;
-			exitEditMode();
+			boolean inputLost = losesInputOfDeleted();
+			discardEditSession();
+			fireFormStateChanged();
+			reportHidden();
+			if (inputLost) {
+				inputLost();
+			}
 		}
 	}
 
@@ -1182,7 +1199,7 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 		updateNoModelMessage();
 		fireFormStateChanged();
 		if (wasEditing) {
-			updateEditModeChannel();
+			reportEditLost();
 		}
 	}
 
@@ -1226,10 +1243,18 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 	 * reported values would end up with the refused mode.
 	 * </p>
 	 *
+	 * <p>
+	 * When unsaved changes elsewhere depend on the edit-mode channel, the user is asked before the
+	 * lock is acquired. A write the channel refuses in any other way ends the edit session again.
+	 * </p>
+	 *
 	 * @return Whether this call started an edit session.
 	 * @throws TopLogicException
 	 *         If someone else holds the lock of the displayed object, or of another object edited in
 	 *         the form. The form holds no lock then and stays in view mode.
+	 * @throws ChannelVetoException
+	 *         If the user has to decide about unsaved changes first. The form stays in view mode, and
+	 *         enters edit mode once they are saved or discarded.
 	 *
 	 * @see #enterEditModeByItself()
 	 */
@@ -1253,7 +1278,12 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 	 *         the form. The form holds no lock then and stays in view mode.
 	 */
 	public boolean executeEdit() {
-		boolean entered = enterEditMode();
+		boolean entered;
+		try {
+			entered = enterEditMode();
+		} catch (ChannelVetoException ex) {
+			throw ex.withContinuation(this::executeEdit);
+		}
 		if (entered) {
 			requestFocus();
 		}
@@ -1270,7 +1300,9 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 	 * object: then the form stays in view mode, resets its
 	 * {@link #setEditModeChannel(ViewChannel) edit-mode channel} to {@code false}, and tells the user
 	 * in passing that the object is shown read-only and why (the details of the lock conflict, which
-	 * name the holder of the lock where the application reports it), instead of failing.
+	 * name the holder of the lock where the application reports it), instead of failing. Likewise, it
+	 * asks the user about unsaved changes depending on the edit-mode channel itself, and stays in view
+	 * mode until they are saved or discarded.
 	 * </p>
 	 *
 	 * @return Whether this call started an edit session.
@@ -1306,25 +1338,20 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 			return false;
 		}
 
-		followOuterEdit();
-
-		// Acquire lock first -- if this fails, no overlay is created. A transient object (e.g. the
-		// draft of a create dialog) is invisible to other sessions and needs no lock, nor does an
-		// object edited on top of another level, whose edit holds the lock. There, the further objects
-		// are locked one by one when they are displayed: a conflict does not keep the object of the
-		// form from being edited.
-		Map<Object, TLObject> locked = new LinkedHashMap<>();
-		if (_parentLevel == null) {
-			if (!_currentObject.tTransient()) {
-				locked.put(this, _currentObject);
-			}
-			locked.putAll(lockedObjectFields());
-		}
+		// Before anything is prepared for the edit: a question leaves the form as it is.
 		try {
-			acquireLocks(locked);
-			if (_outerEdit != null && _parentLevel != null) {
-				enterOuterEdit();
+			askEditMode(true, yieldToLock ? this::enterEditModeWhenDisplayed : this::enterEditMode);
+		} catch (ChannelVetoException ex) {
+			if (!yieldToLock) {
+				throw ex;
 			}
+			DirtyConfirmDialogControl.openDialog(getReactContext(), ex);
+			return false;
+		}
+
+		// Acquire lock first -- if this fails, no overlay is created.
+		try {
+			acquireLocks();
 		} catch (TopLogicException ex) {
 			if (!yieldToLock) {
 				throw ex;
@@ -1335,6 +1362,56 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 			return false;
 		}
 
+		beginEditSession();
+		// Content built in reaction to the channel edits the overlay of the session.
+		try {
+			updateEditModeChannel();
+		} catch (RuntimeException ex) {
+			if (_editMode && !channelShowsMode()) {
+				// Refused: back to view mode, giving the lock back.
+				discardEditSession();
+				fireFormStateChanged();
+			}
+			throw ex;
+		}
+		return true;
+	}
+
+	/**
+	 * Locks the object of the form, and the further objects edited in it, or none of them.
+	 *
+	 * <p>
+	 * A transient object (e.g. the draft of a create dialog) is invisible to other sessions and needs
+	 * no lock, nor does an object edited on top of another level, whose edit holds the lock. There,
+	 * the further objects are locked one by one when they are displayed: a conflict does not keep the
+	 * object of the form from being edited. In a dialog, the stored object is locked through the
+	 * {@link #setOuterEdit(OuterEdit) outer edit}.
+	 * </p>
+	 *
+	 * @throws TopLogicException
+	 *         If someone else has locked one of the objects, or the outer edit has ended.
+	 */
+	private void acquireLocks() throws TopLogicException {
+		followOuterEdit();
+
+		Map<Object, TLObject> locked = new LinkedHashMap<>();
+		if (_parentLevel == null) {
+			if (!_currentObject.tTransient()) {
+				locked.put(this, _currentObject);
+			}
+			locked.putAll(lockedObjectFields());
+		}
+		acquireLocks(locked);
+		if (_outerEdit != null && _parentLevel != null) {
+			enterOuterEdit();
+		}
+	}
+
+	/**
+	 * Starts editing the locked objects, without telling the {@link #setEditModeChannel(ViewChannel)
+	 * edit-mode channel}.
+	 */
+	private void beginEditSession() {
 		_editMode = true;
 		showEditMode(true);
 
@@ -1349,16 +1426,19 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 
 				@Override
 				public List<StateHandler> checkDirty(ViewChannel sender) {
-					return isDirty() ? List.of(FormControl.this) : List.of();
+					// The switch ends the edit session, which writes the edit-mode channel. What
+					// depends on that is settled first, so that this form can leave edit mode.
+					List<StateHandler> result = new ArrayList<>(objectionsToEditMode(false));
+					if (isDirty()) {
+						result.add(FormControl.this);
+					}
+					return result;
 				}
 			};
 			_inputChannel.addVetoListener(_inputVeto);
 		}
 
 		setupEditSession();
-		// Content built in reaction to the channel edits the overlay of the session.
-		updateEditModeChannel();
-		return true;
 	}
 
 	/** The further objects to lock for an edit of the form, by the control editing them. */
@@ -1686,6 +1766,21 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 	}
 
 	/**
+	 * Whether input is lost when the edit session ends now without the user being asked: the object of
+	 * the form, or another object edited in it, was deleted, and this form was not told yet.
+	 */
+	private boolean losesInputOfDeleted() {
+		if (_overlay == null) {
+			return false;
+		}
+		if (!_overlay.tValid()) {
+			return losesInput();
+		}
+		// Input that is no unsaved change cannot be saved any more.
+		return !isDirty() && holdsInput();
+	}
+
+	/**
 	 * Whether the user has entered something in this form, no matter whether it can still be saved.
 	 */
 	private boolean holdsInput() {
@@ -1990,6 +2085,17 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 	 * When the edited object was deleted, nothing can be saved: the edit session ends, the form
 	 * displays no object any more, and the user is told if input is lost.
 	 * </p>
+	 *
+	 * <p>
+	 * When unsaved changes elsewhere depend on the {@link #setEditModeChannel(ViewChannel) edit-mode
+	 * channel}, the user is asked before anything is stored, unless the form has errors. A channel
+	 * that refuses the write only after the changes are stored does not take them back: the form then
+	 * goes on editing the stored object.
+	 * </p>
+	 *
+	 * @throws ChannelVetoException
+	 *         If the user has to decide about unsaved changes first. Nothing is stored, and the save
+	 *         goes on once they are saved or discarded.
 	 */
 	@Override
 	public void executeSave() {
@@ -2001,7 +2107,17 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 		}
 
 		commitPendingInput();
-		if (_uncommittedStore != null || _overlay.isDirty() || hasParticipantChanges()) {
+		boolean changed = _uncommittedStore != null || _overlay.isDirty() || hasParticipantChanges();
+		if (changed && !objectionsToEditMode(false).isEmpty()) {
+			// Nobody gives up other input for a save that fails.
+			validateOrThrow();
+			if (_level == null) {
+				// Otherwise checked when the outermost edit is stored.
+				checkWriteRights();
+			}
+		}
+		askEditMode(false, this::executeSave);
+		if (changed) {
 			storeState(AfterStore.LEAVE_EDIT_MODE);
 		} else {
 			exitEditMode();
@@ -2100,12 +2216,18 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 
 	/**
 	 * Cancels editing, discarding overlay changes and releasing the lock.
+	 *
+	 * @throws ChannelVetoException
+	 *         If unsaved changes elsewhere depend on the {@link #setEditModeChannel(ViewChannel)
+	 *         edit-mode channel}. The form keeps its input and its lock, and cancels once those
+	 *         changes are saved or discarded.
 	 */
 	public void executeCancel() {
 		_resumeEditMode = false;
 		if (!_editMode) {
 			return;
 		}
+		askEditMode(false, this::executeCancel);
 		for (FormParticipant participant : _participants) {
 			participant.cancel();
 		}
@@ -2126,6 +2248,9 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 	 *
 	 * @throws TopLogicException
 	 *         If the form holds unsaved changes.
+	 * @throws ChannelVetoException
+	 *         If unsaved changes elsewhere depend on the {@link #setEditModeChannel(ViewChannel)
+	 *         edit-mode channel}. The form leaves edit mode once they are saved or discarded.
 	 */
 	public void leaveEditMode() {
 		if (!_editMode) {
@@ -2134,6 +2259,10 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 		if (isDirty()) {
 			throw new TopLogicException(
 				com.top_logic.layout.view.command.I18NConstants.ERROR_FORM_HAS_UNSAVED_CHANGES);
+		}
+		askEditMode(false, this::leaveEditMode);
+		if (losesInputOfDeleted()) {
+			inputLost();
 		}
 		exitEditMode();
 	}
@@ -2444,12 +2573,29 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 	 * {@link #executeCancel()}, {@link #leaveEditMode()}): the fields must drop the overlay values
 	 * and show the base values again, which the notification triggers.
 	 * </p>
+	 *
+	 * <p>
+	 * The callers {@link #askEditMode(boolean, Runnable) ask} before. A channel that refuses the write
+	 * nevertheless keeps the form in edit mode, in a fresh edit session.
+	 * </p>
 	 */
 	private void exitEditMode() {
 		discardEditSession();
 
 		fireFormStateChanged();
-		updateEditModeChannel();
+		try {
+			updateEditModeChannel();
+		} catch (RuntimeException ex) {
+			if (!_editMode && !channelShowsMode()) {
+				try {
+					acquireLocks();
+					beginEditSession();
+				} catch (RuntimeException failure) {
+					ex.addSuppressed(failure);
+				}
+			}
+			throw ex;
+		}
 	}
 
 	/**
@@ -2573,6 +2719,67 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 		}
 	}
 
+	/**
+	 * Tells the edit-mode channel that the edit session ended since the form lost its object, or the
+	 * {@link #setOuterEdit(OuterEdit) edit} it was a part of, which nobody can refuse. Where unsaved
+	 * changes depend on the channel, the user is asked about them, and the channel follows once they are
+	 * saved or discarded.
+	 */
+	private void reportEditLost() {
+		try {
+			updateEditModeChannel();
+		} catch (ChannelVetoException ex) {
+			DirtyConfirmDialogControl.openDialog(getReactContext(), ex);
+		}
+	}
+
+	/**
+	 * Tells the edit-mode channel that the edit session ended since the form is not displayed any
+	 * more. Unsaved changes depending on the channel keep its value: the form displayed next with the
+	 * channel starts in edit mode.
+	 */
+	private void reportHidden() {
+		try {
+			updateEditModeChannel();
+		} catch (ChannelVetoException ex) {
+			// Nobody asked to change what the unsaved changes depend on.
+		}
+	}
+
+	/**
+	 * Asks for the given mode before anything changes.
+	 *
+	 * @param change
+	 *        The whole change, made once the unsaved changes objecting to it are saved or discarded.
+	 * @throws ChannelVetoException
+	 *         If unsaved changes depend on the {@link #setEditModeChannel(ViewChannel) edit-mode
+	 *         channel}.
+	 */
+	private void askEditMode(boolean editMode, Runnable change) {
+		List<StateHandler> objections = objectionsToEditMode(editMode);
+		if (!objections.isEmpty()) {
+			throw new ChannelVetoException(new ArrayList<>(objections), change);
+		}
+	}
+
+	/**
+	 * The unsaved changes outside of this form that object to writing the given mode to the edit-mode
+	 * channel, none if the channel has that value already.
+	 */
+	private List<StateHandler> objectionsToEditMode(boolean editMode) {
+		if (_editModeChannel == null || Boolean.valueOf(editMode).equals(_editModeChannel.get())) {
+			return List.of();
+		}
+		return _editModeChannel.dirtyHandlers().stream().filter(handler -> handler != this).toList();
+	}
+
+	/**
+	 * Whether the edit-mode channel says what mode the form has.
+	 */
+	private boolean channelShowsMode() {
+		return Boolean.TRUE.equals(_editModeChannel.get()) == _editMode;
+	}
+
 	private void handleEditModeChannelChanged(ViewChannel sender, Object oldValue, Object newValue) {
 		if (_updatingEditMode) {
 			// Ignore changes that we ourselves triggered to prevent infinite loops.
@@ -2598,7 +2805,7 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 
 	private void handleInputChanged(ViewChannel sender, Object oldValue, Object newValue) {
 		// The selection may leave a deleted object before the event of its deletion arrives here.
-		boolean inputLost = _overlay != null && !_overlay.tValid() && losesInput();
+		boolean inputLost = losesInputOfDeleted();
 		boolean wasEditing = _editMode;
 		if (wasEditing) {
 			discardEditSession();
@@ -2610,7 +2817,7 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 
 		fireFormStateChanged();
 		if (wasEditing) {
-			updateEditModeChannel();
+			reportEditLost();
 		}
 		if (inputLost) {
 			inputLost();
@@ -2631,7 +2838,7 @@ public class FormControl extends ReactFormLayoutControl implements FormModel, Mo
 		}
 		if (_editMode) {
 			discardEditSession();
-			updateEditModeChannel();
+			reportHidden();
 		}
 		deregisterModelListener();
 		_rightsObserver.detach();

@@ -33,5 +33,35 @@
 		<panel>
 			<form input="edited"/>
 		</panel>
+		<window>
+			<title>
+				<en>Outer window</en>
+			</title>
+			<accordion>
+				<section id="details"
+					expanded="true"
+				>
+					<label>
+						<en>Accordion section</en>
+					</label>
+					<form input="edited"/>
+				</section>
+			</accordion>
+		</window>
+		<window>
+			<title>
+				<en>Outer window</en>
+			</title>
+			<side-rail open="true">
+				<section name="details"
+					open="true"
+				>
+					<label>
+						<en>Rail section</en>
+					</label>
+					<form input="edited"/>
+				</section>
+			</side-rail>
+		</window>
 	</stack>
 </view>

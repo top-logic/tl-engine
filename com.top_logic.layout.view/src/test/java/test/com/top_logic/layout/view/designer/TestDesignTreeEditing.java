@@ -180,7 +180,7 @@ public class TestDesignTreeEditing extends TestCase {
 	 */
 	public void testLabelChangeIsReported() throws Exception {
 		TabBarElement.Config tabBar = TypedConfiguration.newConfigItem(TabBarElement.Config.class);
-		DesignTreeNode node = build(tabBar);
+		DesignTreeNode node = groupFor(build(tabBar), TabBarElement.Config.TABS);
 
 		DesignTreeNode tab = AddChildCommand.execute(node, null);
 		assertNotNull("A tab is added", tab);
@@ -201,7 +201,7 @@ public class TestDesignTreeEditing extends TestCase {
 	 */
 	public void testAddedTabsGetDistinctIds() throws Exception {
 		TabBarElement.Config tabBar = TypedConfiguration.newConfigItem(TabBarElement.Config.class);
-		DesignTreeNode node = build(tabBar);
+		DesignTreeNode node = groupFor(build(tabBar), TabBarElement.Config.TABS);
 
 		AddChildCommand.execute(node, null);
 		AddChildCommand.execute(node, null);

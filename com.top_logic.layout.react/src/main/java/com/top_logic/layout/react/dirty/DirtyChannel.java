@@ -8,6 +8,9 @@ package com.top_logic.layout.react.dirty;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
+
+import com.top_logic.basic.listener.Registration;
 
 /**
  * Tracks the dirty state of multiple {@link StateHandler}s within a scope (e.g. a tab).
@@ -33,6 +36,8 @@ public class DirtyChannel {
 	private final DirtyChannel _parent;
 
 	private final Map<StateHandler, Boolean> _states = new LinkedHashMap<>();
+
+	private final List<Runnable> _settledListeners = new CopyOnWriteArrayList<>();
 
 	/**
 	 * Creates a {@link DirtyChannel} for a scope that no dirty-tracked scope encloses.
@@ -70,7 +75,7 @@ public class DirtyChannel {
 		if (dirty) {
 			_states.put(handler, Boolean.TRUE);
 		} else {
-			_states.remove(handler);
+			drop(handler);
 		}
 		if (_parent != null) {
 			_parent.updateState(handler, dirty);
@@ -89,10 +94,29 @@ public class DirtyChannel {
 	 *        The handler to remove.
 	 */
 	public void removeHandler(StateHandler handler) {
-		_states.remove(handler);
+		drop(handler);
 		if (_parent != null) {
 			_parent.removeHandler(handler);
 		}
+	}
+
+	private void drop(StateHandler handler) {
+		if (_states.remove(handler) != null) {
+			_settledListeners.forEach(Runnable::run);
+		}
+	}
+
+	/**
+	 * Adds a listener called whenever a handler of this scope holds no unsaved changes any more:
+	 * they are saved or discarded, or the handler is disposed. Others may still be dirty.
+	 *
+	 * @param listener
+	 *        What to do then, e.g. to try an action again that touches unsaved changes.
+	 * @return The registration that ends the observation.
+	 */
+	public Registration addSettledListener(Runnable listener) {
+		_settledListeners.add(listener);
+		return Registration.onDispose(() -> _settledListeners.remove(listener));
 	}
 
 	/**

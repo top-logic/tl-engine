@@ -67,9 +67,9 @@ import com.top_logic.util.TLCollator;
  * <p>
  * A {@link DefaultTableView}'s columns are fixed at construction, so a changed result rebuilds the
  * whole {@link TableViewControl} and swaps it in. This control is the wrapper that performs the
- * swap: a {@link ReactPanelControl} that {@link #setFill(Boolean) fills} its container (as the
- * panel of {@code <full-page>} does, so the table bounds its own scroll viewport and keeps its
- * header pinned) and replaces its single child - the result table - on each evaluation.
+ * swap: a {@link ReactPanelControl} that follows its content - the table fills the height its
+ * container offers, bounds its own scroll viewport and keeps its header pinned; in the scrolling
+ * column of stacked panes, it shows all its rows - and replaces its single child - the result table - on each evaluation.
  * </p>
  *
  * @implNote The replaced table is disposed synchronously: its cell controls do not listen to the
@@ -113,7 +113,6 @@ public class ScriptResultControl extends ReactPanelControl {
 	public ScriptResultControl(ViewContext context, ViewChannel dataChannel) {
 		super(context, null, null, null, null, false, false, false);
 		_context = context;
-		setFill(Boolean.TRUE);
 
 		_currentTable = buildTable(dataChannel == null ? null : dataChannel.get());
 		setChild(_currentTable);

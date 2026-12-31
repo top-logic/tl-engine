@@ -1,0 +1,170 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	An exclusive <accordion> with two sections written as expanded. "Overview" is hidden at first, so the
+	other one, "Plan", is expanded. Which sections are expanded is remembered per user.
+	
+	The section "edit" holds a form and, beside its <visibility>, an <access-control>. What was entered in
+	the form is kept while only the condition fails, and is displayed again with the section.
+-->
+<view>
+	<channels>
+		<channel name="project"/>
+		<channel name="showOverview"
+			init="false"
+		/>
+		<channel name="showPlan"
+			init="true"
+		/>
+		<channel name="showEdit"
+			init="true"
+		/>
+	</channels>
+	<inset>
+		<stack gap="default">
+			<text>
+				<label>
+					<en>At most one section is open. A hidden section is left out with its header, and keeps whether it is open and what was entered in it.</en>
+					<de>Höchstens ein Abschnitt ist offen. Ein ausgeblendeter Abschnitt fehlt samt Kopfzeile und behält, ob er offen ist und was darin eingegeben wurde.</de>
+				</label>
+			</text>
+			<fields max-columns="4">
+				<value-input
+					type="tl.core:Boolean"
+					value="showOverview"
+				>
+					<label>
+						<en>Show overview</en>
+						<de>Übersicht zeigen</de>
+					</label>
+				</value-input>
+				<value-input
+					type="tl.core:Boolean"
+					value="showPlan"
+				>
+					<label>
+						<en>Show plan</en>
+						<de>Plan zeigen</de>
+					</label>
+				</value-input>
+				<value-input
+					type="tl.core:Boolean"
+					value="showEdit"
+				>
+					<label>
+						<en>Show edit</en>
+						<de>Bearbeiten zeigen</de>
+					</label>
+				</value-input>
+				<value-input
+					type="tl.demo.projectManagement:ProjectScope"
+					value="project"
+				>
+					<label>
+						<en>Project</en>
+						<de>Projekt</de>
+					</label>
+				</value-input>
+			</fields>
+			<stack
+				align="center"
+				direction="row"
+				gap="default"
+				wrap="true"
+			>
+				<button>
+					<action class="com.top_logic.layout.view.command.GenericViewCommand"
+						image="css:bi bi-eye-slash"
+					>
+						<label>
+							<en>Hide all</en>
+							<de>Alle ausblenden</de>
+						</label>
+						<execute-script function="false">
+							<with-result>
+								<write-channel name="showOverview"/>
+								<write-channel name="showPlan"/>
+								<write-channel name="showEdit"/>
+							</with-result>
+						</execute-script>
+					</action>
+				</button>
+				<button>
+					<action class="com.top_logic.layout.view.command.GenericViewCommand"
+						image="css:bi bi-eye"
+					>
+						<label>
+							<en>Show all</en>
+							<de>Alle einblenden</de>
+						</label>
+						<execute-script function="true">
+							<with-result>
+								<write-channel name="showOverview"/>
+								<write-channel name="showPlan"/>
+								<write-channel name="showEdit"/>
+							</with-result>
+						</execute-script>
+					</action>
+				</button>
+			</stack>
+			<accordion exclusive="true">
+				<section id="overview"
+					expanded="true"
+				>
+					<label>
+						<en>Overview</en>
+						<de>Übersicht</de>
+					</label>
+					<visibility
+						expr="$showOverview"
+						inputs="showOverview"
+					/>
+					<text>
+						<label>
+							<en>The content of the overview.</en>
+							<de>Der Inhalt der Übersicht.</de>
+						</label>
+					</text>
+				</section>
+				<section id="plan"
+					expanded="true"
+				>
+					<label>
+						<en>Plan</en>
+						<de>Plan</de>
+					</label>
+					<visibility
+						expr="$showPlan"
+						inputs="showPlan"
+					/>
+					<text>
+						<label>
+							<en>The content of the plan.</en>
+							<de>Der Inhalt des Plans.</de>
+						</label>
+					</text>
+				</section>
+				<section id="edit">
+					<label>
+						<en>Edit</en>
+						<de>Bearbeiten</de>
+					</label>
+					<visibility
+						expr="$showEdit"
+						inputs="showEdit"
+					/>
+					<access-control
+						inputs="project"
+						object="$project"
+						operation="Write"
+						type="tl.demo.projectManagement:ProjectScope"
+					/>
+					<form input="project">
+						<field attribute="name"/>
+						<field attribute="description"/>
+					</form>
+				</section>
+			</accordion>
+		</stack>
+	</inset>
+</view>

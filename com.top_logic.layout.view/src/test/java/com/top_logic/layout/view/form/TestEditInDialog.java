@@ -52,6 +52,8 @@ import com.top_logic.layout.view.ViewElement;
 import com.top_logic.layout.view.ViewLoader;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
+import com.top_logic.layout.view.channel.VetoFixture;
+import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.command.CommandCliqueService;
 import com.top_logic.layout.view.command.GenericViewCommand;
 import com.top_logic.layout.view.table.ColumnProviderService;
@@ -64,6 +66,7 @@ import com.top_logic.table.CellContent;
 import com.top_logic.table.ColumnView;
 import com.top_logic.table.Row;
 import com.top_logic.table.TableView;
+import com.top_logic.util.error.TopLogicException;
 
 /**
  * Tests editing an object in a dialog, on top of the edit the dialog is opened from: the object is
@@ -106,6 +109,10 @@ public class TestEditInDialog extends AbstractModelAccessTest {
 	private static final String ORDER_REF = "order";
 
 	private static final String INPUT = "input";
+
+	private static final String EDITED_POSITION = "editedPosition";
+
+	private static final String EDIT_MODE = "editMode";
 
 	private static final String CLICK = "click";
 
@@ -501,6 +508,179 @@ public class TestEditInDialog extends AbstractModelAccessTest {
 			com.top_logic.util.Resources.getInstance().getString(I18NConstants.INPUT_LOST_EDIT_ENDED)));
 		TestFormLocking.assertNotLocked(_first);
 		TestFormLocking.assertNotLocked(_order);
+	}
+
+	// -- Unsaved input elsewhere that depends on the edit mode --
+
+	/**
+	 * Editing in the dialog asks first: nothing is locked and the outer edit knows nothing of the dialog
+	 * until the user has answered.
+	 */
+	public void testEditAsks() throws Exception {
+		VetoFixture window = new VetoFixture();
+		FormControl outer = displayOuter(window);
+		FormControl dialog = displayOnTop(outer);
+
+		for (int n = 0; n < 2; n++) {
+			interaction(() -> dialog.executeCommand(FormControl.CMD_EDIT, Map.of()));
+			assertTrue("The user is asked.", window.dialogs.isOpen());
+			assertFalse(dialog.isEditMode());
+			assertNull(dialog.editLevel());
+			TestFormLocking.assertNotLocked(_first);
+			interaction(window.dialogs::cancel);
+			assertFalse(dialog.isEditMode());
+			TestFormLocking.assertNotLocked(_first);
+		}
+
+		interaction(() -> dialog.executeCommand(FormControl.CMD_EDIT, Map.of()));
+		interaction(window.dialogs::discard);
+		assertEquals(3, window.dialogs.opened());
+		assertEditedOnTop(dialog);
+
+		enter(dialog, NAME, "changed");
+		interaction(dialog::executeSave);
+		assertEquals("Nothing is stored before the outer form.", "first", _first.tValueByName(NAME));
+		TestFormLocking.assertLocked(_first);
+		interaction(outer::executeSave);
+		assertEquals("changed", _first.tValueByName(NAME));
+		TestFormLocking.assertNotLocked(_first);
+		TestFormLocking.assertNotLocked(_order);
+	}
+
+	/**
+	 * The outer edit can end between the question and the answer: the row the dialog displays is no
+	 * longer a part of any edit, so the dialog tells why it cannot be edited and holds nothing.
+	 */
+	public void testOuterEditEndsBeforeAnswer() throws Exception {
+		VetoFixture window = new VetoFixture();
+		FormControl outer = displayOuter(window);
+		FormControl dialog = displayOnTop(outer);
+		interaction(() -> dialog.executeCommand(FormControl.CMD_EDIT, Map.of()));
+		interaction(outer::executeCancel);
+
+		try {
+			interaction(window.dialogs::discard);
+			fail("There is nothing to edit the row in.");
+		} catch (TopLogicException ex) {
+			assertEquals(I18NConstants.ERROR_OUTER_EDIT_ENDED, ex.getErrorKey());
+		}
+		assertFalse(dialog.isEditMode());
+		assertEquals(Boolean.FALSE, editMode().get());
+		TestFormLocking.assertNotLocked(_first);
+		TestFormLocking.assertNotLocked(_order);
+	}
+
+	/**
+	 * The end of the outer edit cannot be refused: it ends the edit in the dialog completely, and the
+	 * edit-mode channel follows with the answer of the user.
+	 */
+	public void testOuterEditEndsWhileAsking() throws Exception {
+		VetoFixture window = new VetoFixture();
+		FormControl outer = displayOuter(window);
+		FormControl dialog = displayOnTop(outer);
+		window.form.executeDiscard();
+		interaction(() -> dialog.executeCommand(FormControl.CMD_EDIT, Map.of()));
+		assertEditedOnTop(dialog);
+		window.form.edit();
+
+		interaction(outer::executeCancel);
+		assertFalse(outer.isEditMode());
+		assertFalse(dialog.isEditMode());
+		assertNull(dialog.editLevel());
+		TestFormLocking.assertNotLocked(_first);
+		TestFormLocking.assertNotLocked(_order);
+
+		assertTrue("The user is asked about the other input.", window.dialogs.isOpen());
+		interaction(window.dialogs::discard);
+		assertEquals(Boolean.FALSE, editMode().get());
+	}
+
+	/**
+	 * Refused at the write of the edit-mode channel, the dialog goes on editing on top of the outer edit,
+	 * whose end still ends it.
+	 */
+	public void testLeavingRefusedAtTheWrite() throws Exception {
+		VetoFixture window = new VetoFixture();
+		FormControl outer = displayOuter(window);
+		FormControl dialog = displayOnTop(outer);
+		window.form.executeDiscard();
+		boolean[] refusing = { true };
+		editMode().addVetoListener(new ViewChannel.VetoListener() {
+			@Override
+			public List<com.top_logic.layout.view.form.StateHandler> checkVeto(ViewChannel sender, Object oldValue,
+					Object newValue) {
+				if (refusing[0]) {
+					throw new VetoFixture.Refused();
+				}
+				return List.of();
+			}
+
+			@Override
+			public List<com.top_logic.layout.view.form.StateHandler> checkDirty(ViewChannel sender) {
+				return List.of();
+			}
+		});
+
+		assertRefused(() -> dialog.executeCommand(FormControl.CMD_EDIT, Map.of()));
+		assertFalse(dialog.isEditMode());
+		TestFormLocking.assertNotLocked(_first);
+
+		refusing[0] = false;
+		interaction(() -> dialog.executeCommand(FormControl.CMD_EDIT, Map.of()));
+		refusing[0] = true;
+		assertRefused(dialog::executeCancel);
+		assertEditedOnTop(dialog);
+
+		refusing[0] = false;
+		interaction(outer::executeCancel);
+		assertFalse("Still a part of the outer edit.", dialog.isEditMode());
+		TestFormLocking.assertNotLocked(_first);
+		TestFormLocking.assertNotLocked(_order);
+	}
+
+	private void assertRefused(Runnable action) {
+		try {
+			interaction(action);
+		} catch (VetoFixture.Refused ex) {
+			return;
+		}
+		fail("The refusal is the failure of the command.");
+	}
+
+	private void assertEditedOnTop(FormControl dialog) {
+		assertTrue(dialog.isEditMode());
+		assertNotNull("Edits on top of the outer edit.", dialog.editLevel());
+		assertEquals(Boolean.TRUE, editMode().get());
+		TestFormLocking.assertLocked(_first);
+		TestFormLocking.assertLocked(_order);
+	}
+
+	/** An edited form in the given window, whose unsaved input depends on the {@link #EDIT_MODE}. */
+	private FormControl displayOuter(VetoFixture window) throws Exception {
+		_context = window.context.withErrorSink(_messages);
+		DefaultViewChannel input = new DefaultViewChannel(INPUT);
+		input.set(_order);
+		_context.registerChannel(INPUT, input);
+		DefaultViewChannel position = new DefaultViewChannel(EDITED_POSITION);
+		_context.registerChannel(EDITED_POSITION, position);
+		_context.registerChannel(EDIT_MODE, window.channel(EDIT_MODE, Boolean.FALSE));
+		FormControl outer = displayForm(POSITIONS_TABLE);
+		assertTrue(outer.enterEditMode());
+		position.set(row(0));
+		return outer;
+	}
+
+	/** A form editing the row of the {@link #_first first position} on top of the given one, as in a dialog. */
+	private FormControl displayOnTop(FormControl outer) throws Exception {
+		_context = _context.withScope(OuterEdit.class, OuterEdit.ofForm(outer));
+		ReactControl result = display("<form input='" + EDITED_POSITION + "' editMode='" + EDIT_MODE
+			+ "'><field attribute='name'/></form>");
+		_controls.add(result);
+		return single(result, FormControl.class);
+	}
+
+	private ViewChannel editMode() {
+		return _context.resolveChannel(new com.top_logic.layout.view.channel.ChannelRef(EDIT_MODE));
 	}
 
 	// -- Computed values and checks --

@@ -1,0 +1,193 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	A <tab-bar> whose three tabs are shown by a switch each. While all of them are hidden, the tab bar
+	selects none and shows its <empty> content. The first tab shown then is opened: the active-tab
+	"plan" if it is visible, otherwise the first visible one.
+	
+	The tab "edit" holds a form and, beside its <visibility>, an <access-control>. What was entered in the
+	form is kept while only the condition fails, and is displayed again with the tab.
+-->
+<view>
+	<channels>
+		<channel name="project"/>
+		<channel name="showOverview"
+			init="true"
+		/>
+		<channel name="showPlan"
+			init="true"
+		/>
+		<channel name="showEdit"
+			init="true"
+		/>
+	</channels>
+	<stack>
+		<inset>
+			<stack gap="default">
+				<text>
+					<label>
+						<en>Hide tabs with the switches. While no tab is visible, the tab bar shows a hint of its own. "Plan" is the start tab.</en>
+						<de>Blenden Sie mit den Schaltern Reiter aus. Solange kein Reiter sichtbar ist, zeigt die Reiterleiste einen eigenen Hinweis. „Plan“ ist der Startreiter.</de>
+					</label>
+				</text>
+				<fields max-columns="4">
+					<value-input
+						type="tl.core:Boolean"
+						value="showOverview"
+					>
+						<label>
+							<en>Show overview</en>
+							<de>Übersicht zeigen</de>
+						</label>
+					</value-input>
+					<value-input
+						type="tl.core:Boolean"
+						value="showPlan"
+					>
+						<label>
+							<en>Show plan</en>
+							<de>Plan zeigen</de>
+						</label>
+					</value-input>
+					<value-input
+						type="tl.core:Boolean"
+						value="showEdit"
+					>
+						<label>
+							<en>Show edit</en>
+							<de>Bearbeiten zeigen</de>
+						</label>
+					</value-input>
+					<value-input
+						type="tl.demo.projectManagement:ProjectScope"
+						value="project"
+					>
+						<label>
+							<en>Project</en>
+							<de>Projekt</de>
+						</label>
+					</value-input>
+				</fields>
+				<stack
+					align="center"
+					direction="row"
+					gap="default"
+					wrap="true"
+				>
+					<button>
+						<action class="com.top_logic.layout.view.command.GenericViewCommand"
+							image="css:bi bi-eye-slash"
+						>
+							<label>
+								<en>Hide all</en>
+								<de>Alle ausblenden</de>
+							</label>
+							<execute-script function="false">
+								<with-result>
+									<write-channel name="showOverview"/>
+									<write-channel name="showPlan"/>
+									<write-channel name="showEdit"/>
+								</with-result>
+							</execute-script>
+						</action>
+					</button>
+					<button>
+						<action class="com.top_logic.layout.view.command.GenericViewCommand"
+							image="css:bi bi-eye"
+						>
+							<label>
+								<en>Show all</en>
+								<de>Alle einblenden</de>
+							</label>
+							<execute-script function="true">
+								<with-result>
+									<write-channel name="showOverview"/>
+									<write-channel name="showPlan"/>
+									<write-channel name="showEdit"/>
+								</with-result>
+							</execute-script>
+						</action>
+					</button>
+				</stack>
+			</stack>
+		</inset>
+		<tab-bar active-tab="plan">
+			<empty>
+				<inset>
+					<alert severity="info">
+						<title>
+							<en>No tab is visible</en>
+							<de>Kein Reiter ist sichtbar</de>
+						</title>
+						<message>
+							<en>Show a tab with one of the switches above.</en>
+							<de>Blenden Sie mit einem der Schalter oben einen Reiter ein.</de>
+						</message>
+					</alert>
+				</inset>
+			</empty>
+			<tab id="overview">
+				<label>
+					<en>Overview</en>
+					<de>Übersicht</de>
+				</label>
+				<visibility
+					expr="$showOverview"
+					inputs="showOverview"
+				/>
+				<inset>
+					<text>
+						<label>
+							<en>The content of the overview.</en>
+							<de>Der Inhalt der Übersicht.</de>
+						</label>
+					</text>
+				</inset>
+			</tab>
+			<tab id="plan">
+				<label>
+					<en>Plan</en>
+					<de>Plan</de>
+				</label>
+				<visibility
+					expr="$showPlan"
+					inputs="showPlan"
+				/>
+				<inset>
+					<text>
+						<label>
+							<en>The content of the plan.</en>
+							<de>Der Inhalt des Plans.</de>
+						</label>
+					</text>
+				</inset>
+			</tab>
+			<tab id="edit">
+				<label>
+					<en>Edit</en>
+					<de>Bearbeiten</de>
+				</label>
+				<visibility
+					expr="$showEdit"
+					inputs="showEdit"
+				/>
+				<access-control
+					inputs="project"
+					object="$project"
+					operation="Write"
+					type="tl.demo.projectManagement:ProjectScope"
+				/>
+				<panel with-inset="true">
+					<title>
+						<en>Edit project</en>
+						<de>Projekt bearbeiten</de>
+					</title>
+					<form input="project">
+						<field attribute="name"/>
+						<field attribute="description"/>
+					</form>
+				</panel>
+			</tab>
+		</tab-bar>
+	</stack>
+</view>

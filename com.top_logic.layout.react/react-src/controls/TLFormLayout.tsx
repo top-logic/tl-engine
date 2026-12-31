@@ -1,6 +1,6 @@
 import {
   React, useTLState, TLChild, rootClassName, useFillHost, FillProvider, FormLayoutContext, useChildContexts,
-  useColumnWidth,
+  useColumnWidth, useFlowRegion,
 } from 'tl-react-bridge';
 import type { TLCellProps, FormLayout } from 'tl-react-bridge';
 import { responsiveColumns } from './gridColumns';
@@ -53,7 +53,8 @@ const FORM_GAP = 'var(--tl-space-md)';
  * Takes part in the fill contract as a container: a form hosting a filling child - a split panel, a
  * panel that fills - fills its own container in turn, so that the child's height resolves against
  * the height the form is offered instead of against its content. A form around content of its own
- * size stays as high as that content.
+ * size stays as high as that content. A form showing its {@code noModelMessage} fills as well, except in
+ * the scrolling column of stacked panes, where it is as high as the message.
  *
  * A form inside another form - the body of a group, an entry of an edited list - is a section of the
  * outer one and takes its whole row. In a single column of the outer grid it would lay out its own
@@ -71,8 +72,10 @@ const TLFormLayout: React.FC<TLCellProps> = ({ controlId }) => {
   const noModelMessage = state.noModelMessage as string | null;
 
   // Without a model, the form shows only its message, in the middle of the space it is given: it
-  // fills, so that the message can stand there.
-  const [fillClass, fillHost] = useFillHost(!!noModelMessage);
+  // fills, so that the message can stand there. In a scrolling column (see FlowRegion), no height is
+  // given: the message is as high as its text.
+  const flowing = useFlowRegion();
+  const [fillClass, fillHost] = useFillHost(!!noModelMessage && !flowing);
   const outerLayout = useContext(FormLayoutContext);
   const insideForm = outerLayout.insideForm;
 

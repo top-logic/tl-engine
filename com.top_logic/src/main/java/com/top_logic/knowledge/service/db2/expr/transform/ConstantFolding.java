@@ -100,6 +100,13 @@ public class ConstantFolding extends InlineExpressionTransformer<Boolean> {
 			}
 			break;
 		}
+		case EQTEXT: {
+			if (left instanceof Literal leftLiteral && right instanceof Literal rightLiteral) {
+				Object leftValue = leftLiteral.getValue();
+				return literal(leftValue != null && leftValue.equals(rightLiteral.getValue()));
+			}
+			break;
+		}
 		case EQCI:
 		case EQBINARY: {
 			if (left instanceof Literal) {

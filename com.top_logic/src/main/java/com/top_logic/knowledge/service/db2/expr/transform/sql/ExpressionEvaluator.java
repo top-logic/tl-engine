@@ -29,6 +29,7 @@ import com.top_logic.dob.identifier.ObjectKey;
 import com.top_logic.dob.meta.IdentifiedObject;
 import com.top_logic.dob.meta.MOCollection;
 import com.top_logic.dob.meta.MOTuple;
+import com.top_logic.dob.sql.DBAttribute;
 import com.top_logic.knowledge.search.AllOf;
 import com.top_logic.knowledge.search.AnyOf;
 import com.top_logic.knowledge.search.Attribute;
@@ -226,6 +227,9 @@ class ExpressionEvaluator implements ExpressionVisitor<SQLExpression, Void>,
 				}
 			}
 
+			case EQTEXT:
+				return createTextEquality(left, right);
+
 			case LT: {
 				SQLExpression leftSql = evaluateValue(left);
 				SQLExpression rightSql = evaluateValue(right);
@@ -265,6 +269,71 @@ class ExpressionEvaluator implements ExpressionVisitor<SQLExpression, Void>,
 		} else {
 			return eq(leftSql, rightSql);
 		}
+	}
+
+	/**
+	 * Test, whether the given texts are not <code>null</code> and have the same characters.
+	 * 
+	 * <p>
+	 * The result is never <code>UNKNOWN</code>, so that it can be negated.
+	 * </p>
+	 */
+	private SQLExpression createTextEquality(Expression left, Expression right) {
+		if (left instanceof Literal) {
+			return createLiteralEquality(right, textValue((Literal) left));
+		} else if (right instanceof Literal) {
+			return createLiteralEquality(left, textValue((Literal) right));
+		}
+
+		DBAttribute leftColumn = textColumn(left);
+		DBAttribute rightColumn = textColumn(right);
+		SQLExpression leftSql = evaluateValue(left);
+		SQLExpression rightSql = evaluateValue(right);
+		SQLExpression bothNotNull = and(not(isNull(copy(leftSql))), not(isNull(copy(rightSql))));
+		if (leftColumn.isBinary() == rightColumn.isBinary()) {
+			return and(bothNotNull, eqSQL(exactText(leftSql), exactText(rightSql)));
+		}
+		// Columns with different character sets are only comparable after a conversion.
+		long size = Math.max(leftColumn.getSQLSize(), rightColumn.getSQLSize());
+		return and(bothNotNull, eqSQL(exactUnicodeText(leftSql, size), exactUnicodeText(rightSql, size)));
+	}
+
+	/**
+	 * Test, whether the text in the given column is the given one.
+	 */
+	private SQLExpression createLiteralEquality(Expression column, String text) {
+		SQLExpression columnSql = evaluateValue(column);
+		SQLExpression notNull = not(isNull(copy(columnSql)));
+		if (text.isEmpty()) {
+			// Not all databases have a literal for an empty text.
+			return and(notNull, eqSQL(stringLength(columnSql), literalInteger(0)));
+		}
+		long columnSize = textColumn(column).getSQLSize();
+		if (text.codePointCount(0, text.length()) > columnSize) {
+			return SQLBoolean.FALSE;
+		}
+
+		// The plain comparison allows the database to use an index of the column.
+		SQLExpression equal = eqSQL(copy(columnSql), literal(DBType.STRING, text));
+
+		// The database represents a text sent to it not necessarily in the same way as the text in the
+		// column. Therefore, both are converted to the same type.
+		long size = Math.max(columnSize, text.length());
+		SQLExpression exactlyEqual =
+			eqSQL(exactUnicodeText(columnSql, size), exactUnicodeText(literal(DBType.STRING, text), size));
+		return and(notNull, equal, exactlyEqual);
+	}
+
+	private static SQLExpression exactUnicodeText(SQLExpression text, long size) {
+		return exactText(cast(text, DBType.STRING, size, 0, false));
+	}
+
+	private static String textValue(Literal literal) {
+		return (String) literal.getValue();
+	}
+
+	private static DBAttribute textColumn(Expression expr) {
+		return (DBAttribute) ((RowAttributeSymbol) expr.getSymbol()).getAttribute();
 	}
 
 	/**

@@ -28,6 +28,7 @@ import com.top_logic.basic.db.sql.SQLExpression;
 import com.top_logic.basic.db.sql.SQLPart;
 import com.top_logic.basic.db.sql.SQLQuery;
 import com.top_logic.basic.db.sql.SQLSelect;
+import com.top_logic.basic.db.sql.SQLSelect;
 import com.top_logic.basic.db.sql.SQLTable;
 import com.top_logic.basic.sql.ConnectionPool;
 import com.top_logic.basic.sql.DBHelper;
@@ -203,6 +204,26 @@ public class TestSQLBuilder extends AbstractDBKnowledgeBaseTest {
 		CompiledStatement notIn = compile(filter(allOf(B_NAME), not(inLiterals(A2_NAME))));
 		assertContains(" IS NULL", notIn.toString());
 		executeQuery(notIn);
+	}
+
+	/** Not all databases accept a sorted sub-query. */
+	public void testCountWithoutOrder() throws SQLException {
+		SetExpression expr = allOf(B_NAME);
+		RevisionQuery<KnowledgeObject> query = queryUnresolved(expr);
+		ExpressionCompileProtocol log = new ExpressionCompileProtocol(new AssertProtocol());
+		TestSymbolCreator.computeSymbols(typeSystem(), log, expr);
+		log.checkErrors();
+		SQLSelect select = (SQLSelect) SQLBuilder.createRevisionSearchSQL(
+			kb().getConnectionPool().getSQLDialect(), typeSystem(), query, false);
+		select.setOrderBy(Arrays.asList(com.top_logic.basic.db.sql.SQLFactory.order(
+			com.top_logic.basic.db.sql.SQLFactory.copy(select.getColumns().get(0).getExpr()))));
+
+		Map<String, Integer> args = query.getArgumentIndexByName();
+		CompiledStatement count = compile(SQLBuilder.createCountSQL(select, type(B_NAME)), args);
+		assertContains("count(", count.toString());
+		assertFalse(count.toString(), count.toString().contains("ORDER BY"));
+		executeQuery(count);
+		assertContains("ORDER BY", compile(select, args).toString());
 	}
 
 	private static Expression inLiterals(String attribute) {

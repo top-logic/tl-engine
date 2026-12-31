@@ -214,6 +214,9 @@ public class SQLBuilder implements ExpressionVisitor<Object, SQLBuilder.SQLBuffe
 		Expression left = expr.getLeft();
 		Expression right = expr.getRight();
 		Operator symbol = expr.getOperator();
+		if (symbol == Operator.EQTEXT) {
+			throw new UnsupportedOperationException("Unable to express in SQL");
+		}
 		if (isEQ(symbol) && isNull(left)) {
 			right.visit(this, sql);
 			buffer.append(' ');

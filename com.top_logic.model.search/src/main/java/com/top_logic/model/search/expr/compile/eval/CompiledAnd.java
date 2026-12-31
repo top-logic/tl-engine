@@ -6,9 +6,6 @@
 
 package com.top_logic.model.search.expr.compile.eval;
 
-import java.util.Collection;
-
-import com.top_logic.model.TLClass;
 import com.top_logic.model.security.ReferenceContext;
 import static com.top_logic.knowledge.search.ExpressionFactory.*;
 
@@ -84,11 +81,6 @@ public class CompiledAnd extends CompiledPredicate {
 	@Override
 	public ReferenceContext addFixedReferences(ReferenceContext references, EvalContext context) {
 		return _right.addFixedReferences(_left.addFixedReferences(references, context), context);
-	}
-
-	@Override
-	public boolean isExact(Collection<TLClass> types) {
-		return _left.isExact(types) && _right.isExact(types);
 	}
 
 }

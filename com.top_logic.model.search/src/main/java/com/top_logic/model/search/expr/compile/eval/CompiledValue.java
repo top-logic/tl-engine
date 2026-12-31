@@ -6,17 +6,16 @@
 
 package com.top_logic.model.search.expr.compile.eval;
 
-import java.util.Collection;
-
-import com.top_logic.model.security.ReferenceContext;
 import com.top_logic.dob.MetaObject;
 import com.top_logic.dob.attr.MOPrimitive;
 import com.top_logic.knowledge.search.Expression;
 import com.top_logic.knowledge.search.ExpressionFactory;
-import com.top_logic.model.TLClass;
+import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.search.expr.EvalContext;
+import com.top_logic.model.search.expr.IsEqual;
 import com.top_logic.model.search.expr.SearchExpression;
+import com.top_logic.model.security.ReferenceContext;
 
 /**
  * Value which can create an {@link Expression} to execute in the database.
@@ -138,6 +137,26 @@ public abstract class CompiledValue extends Value {
 	}
 
 	/**
+	 * Creates an {@link Expression} that is true exactly when the value of
+	 * {@link #eval(TLObject, EvalContext)} is equal to <code>null</code> in TL-Script, and false
+	 * otherwise (never SQL <code>UNKNOWN</code>).
+	 *
+	 * <p>
+	 * In contrast to {@link #buildIsNull(EvalContext)}, this includes the empty text.
+	 * </p>
+	 *
+	 * @param context
+	 *        See {@link #buildExpression(EvalContext)}.
+	 * @throws CompiledValue.IncompatibleTypes
+	 *         See {@link #buildExpression(EvalContext)}.
+	 *
+	 * @see IsEqual#equals(Object, Object)
+	 */
+	public Expression buildEqualsNull(EvalContext context) throws CompiledValue.IncompatibleTypes {
+		return buildIsNull(context);
+	}
+
+	/**
 	 * Creates an {@link Expression} to be used as operand of a comparison in the database.
 	 *
 	 * <p>
@@ -183,12 +202,14 @@ public abstract class CompiledValue extends Value {
 	public abstract Object eval(TLObject item, EvalContext context);
 
 	/**
-	 * Whether the given value is an object that is not stored in the database.
+	 * Whether the given value is no object of the model that is stored in the database.
 	 *
 	 * <p>
-	 * Such an object cannot take part in a database query: no stored row can be identical to it, and
-	 * it has no table that could be used as the type of a query literal. A comparison with it must
-	 * therefore be evaluated in memory.
+	 * An object that is not stored cannot take part in a database query: no stored row can be identical
+	 * to it, and it has no table that could be used as the type of a query literal. A
+	 * {@link KnowledgeItem} is not equal to the object of the model whose data it holds, but the
+	 * database would find this object. A comparison with such a value must therefore be evaluated in
+	 * memory.
 	 * </p>
 	 *
 	 * @param value
@@ -197,7 +218,7 @@ public abstract class CompiledValue extends Value {
 	 * @see TLObject#tTransient()
 	 */
 	public static boolean isUnstored(Object value) {
-		return value instanceof TLObject object && object.tTransient();
+		return value instanceof KnowledgeItem || value instanceof TLObject object && object.tTransient();
 	}
 
 	/**
@@ -219,27 +240,6 @@ public abstract class CompiledValue extends Value {
 	public abstract boolean isReadable(QueryRights rights, EvalContext context);
 
 	/**
-	 * Whether each column this condition reads holds the value a script reads from the hits of a query.
-	 *
-	 * <p>
-	 * This is not the case for a value converted by its storage, and for a type overriding an attribute
-	 * with a value that is computed or stored elsewhere. The condition then only pre-selects hits.
-	 * </p>
-	 *
-	 * @param types
-	 *        The concrete types of the hits.
-	 */
-	public abstract boolean isExact(Collection<TLClass> types);
-
-	/**
-	 * Same as {@link #isExact(Collection)}, if this value is not used as condition, but as an operand,
-	 * so that <code>null</code> and <code>false</code> are different.
-	 */
-	boolean isExactOperand(Collection<TLClass> types) {
-		return isExact(types);
-	}
-
-	/**
 	 * The references with a known target on each object fulfilling this condition.
 	 *
 	 * @param references
@@ -251,6 +251,13 @@ public abstract class CompiledValue extends Value {
 	 */
 	public ReferenceContext addFixedReferences(ReferenceContext references, EvalContext context) {
 		return references;
+	}
+
+	/**
+	 * Whether the database can compare this value with a text of the given length exactly like a script.
+	 */
+	boolean isTextComparable(int length) {
+		return true;
 	}
 
 	/**

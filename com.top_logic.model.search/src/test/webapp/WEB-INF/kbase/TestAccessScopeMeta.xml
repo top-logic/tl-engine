@@ -23,6 +23,27 @@
 					mandatory="false"
 				/>
 				<mo_attribute
+					att_name="code"
+					att_type="String"
+					mandatory="false"
+				/>
+				<mo_attribute
+					att_name="binaryCode"
+					att_type="String"
+					binary="true"
+					mandatory="false"
+				/>
+				<mo_attribute
+					att_name="largeText"
+					att_type="Clob"
+					mandatory="false"
+				/>
+				<mo_attribute
+					att_name="scope"
+					att_type="String"
+					mandatory="false"
+				/>
+				<mo_attribute
 					att_name="secret"
 					att_type="String"
 					mandatory="false"

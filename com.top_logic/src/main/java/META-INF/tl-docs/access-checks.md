@@ -177,5 +177,12 @@ Everything else is `DIFFERS`, in particular a role assigned to single objects, a
 the data of the object, and a type with a singleton that has rights of its own. The hits are also
 checked in memory while the transaction has uncommitted changes, while the security storage is being
 rebuilt, on a branch, and when a part of the filter cannot be evaluated by the database exactly like
-in a script. The latter holds for the comparison of a text, since the collation of the column decides
-about upper and lower case.
+in a script. The latter holds for the comparison of a large text (a CLOB column) with a value, and for
+an attribute whose storage converts the stored value or that a type of the hits overrides by a computed
+one. Other texts are compared exactly by the database, regardless of the collation of the column: upper
+and lower case, accents and trailing blanks make a difference, and an empty text equals `null`.
+
+`size()` and `isEmpty()` applied directly to such a query, e.g. ``all(`my.module:MyType`).filter(x -> …).size()``,
+let the database count: no object is loaded. A type whose specializations are stored in several tables
+is counted per table. When the hits must be checked in memory, and for a `union` that queries the same
+table twice, the result is built and counted, so the number is that of the visible objects in all cases.

@@ -57,6 +57,7 @@ import com.top_logic.knowledge.search.BranchParam;
 import com.top_logic.knowledge.search.CompiledQuery;
 import com.top_logic.knowledge.search.Expression;
 import com.top_logic.knowledge.search.ExpressionFactory;
+import com.top_logic.knowledge.search.Filter;
 import com.top_logic.knowledge.search.HistoryQuery;
 import com.top_logic.knowledge.search.HistoryQueryArguments;
 import com.top_logic.knowledge.search.InSet;
@@ -66,6 +67,7 @@ import com.top_logic.knowledge.search.ParameterDeclaration;
 import com.top_logic.knowledge.search.RangeParam;
 import com.top_logic.knowledge.search.RevisionParam;
 import com.top_logic.knowledge.search.RevisionQuery;
+import com.top_logic.knowledge.search.RevisionQuery.LoadStrategy;
 import com.top_logic.knowledge.search.RevisionQueryArguments;
 import com.top_logic.knowledge.search.SetExpression;
 import com.top_logic.knowledge.service.BasicTypes;
@@ -1089,7 +1091,62 @@ public class TestQueryLanguage extends AbstractDBKnowledgeBaseClusterTest {
 		}
 		List<KnowledgeObject> result = kb().search(query, queryArguments);
 		assertEquals(expected, result);
+		assertEquals(expected.size(), kb().compileQuery(query).count(queryArguments));
 	}
+
+	/** The database counts the results a query delivers. */
+	public void testCount() throws DataObjectException {
+		String attr = getReferenceAttr(MONOMORPHIC, HistoryType.CURRENT, BRANCH_GLOBAL);
+		assertCount(0, allOf(B_NAME));
+
+		Transaction tx = begin();
+		newB("b1");
+		newB("b2");
+		KnowledgeObject c1 = newC("c1");
+		KnowledgeObject d1 = newD("d1");
+		KnowledgeObject e1 = newE("e1");
+		e1.setAttributeValue(attr, d1);
+		KnowledgeObject e2 = newE("e2");
+		e2.setAttributeValue(attr, d1);
+		tx.commit();
+		long before = tx.getCommitRevision().getCommitNumber();
+
+		assertCount(2, allOf(B_NAME));
+		// Several tables.
+		assertCount(3, anyOf(B_NAME));
+		assertCount(0, filter(anyOf(B_NAME), eqBinary(attribute(A_NAME, A1_NAME), literal("other"))));
+		// Objects selected twice.
+		SetExpression first = filter(allOf(B_NAME), eqBinary(attribute(A_NAME, A1_NAME), literal("b1")));
+		assertCount(2, union(allOf(B_NAME), first));
+		assertCount(3, union(anyOf(B_NAME), first));
+		// Several tables in one statement, the target of both references is a single object.
+		assertCount(2,
+			filter(allOf(E_NAME), eqBinary(attribute(reference(E_NAME, attr), A_NAME, A1_NAME), literal("d1"))));
+		assertCount(1, map(allOf(E_NAME), reference(E_NAME, attr)));
+
+		Transaction deletion = begin();
+		c1.delete();
+		deletion.commit();
+		assertCount(2, anyOf(B_NAME));
+		assertEquals(3, kb().compileQuery(queryUnresolved(anyOf(B_NAME)))
+			.count(revisionArgs().setRequestedRevision(before)));
+	}
+
+	private void assertCount(int expected, SetExpression search) {
+		// Only a filtered table can be ordered.
+		boolean sortable = search instanceof Filter;
+		Order order = order(attribute(A_NAME, A1_NAME));
+		for (LoadStrategy strategy : LoadStrategy.values()) {
+			for (Order usedOrder : sortable ? Arrays.asList(NO_ORDER, order) : Arrays.asList(NO_ORDER)) {
+				RevisionQuery<KnowledgeObject> query = newRevisionQuery(BranchParam.single, RangeParam.complete,
+					NO_QUERY_PARAMETERS, search, usedOrder, KnowledgeObject.class, false, strategy);
+				CompiledQuery<KnowledgeObject> compiled = kb().compileQuery(query);
+				assertEquals(expected, compiled.search().size());
+				assertEquals(expected, compiled.count());
+			}
+		}
+	}
+
 
 	public void testFindNotBranchedTypesHistoryQuery() throws DataObjectException {
 		if (noMultipleBranches()) {

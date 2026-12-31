@@ -313,6 +313,9 @@ public class ExpressionPrinter implements QueryVisitor<Void, Void, Void, Void, S
 			case EQCI:
 				opSym = "eqci";
 				break;
+			case EQTEXT:
+				opSym = "eqtext";
+				break;
 			case GE:
 				opSym = ">=";
 				break;

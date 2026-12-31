@@ -7,6 +7,7 @@ package com.top_logic.model.security;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.function.BooleanSupplier;
 
 import com.top_logic.dob.meta.MOReference.HistoryType;
 import com.top_logic.knowledge.wrap.WrapperHistoryUtils;
@@ -31,12 +32,61 @@ import com.top_logic.model.util.TLModelUtil;
 public final class ReferenceContext {
 
 	/** {@link ReferenceContext} without known targets. */
-	public static final ReferenceContext NONE = new ReferenceContext(Map.of());
+	public static final ReferenceContext NONE = new ReferenceContext(Map.of(), null);
 
 	private final Map<TLReference, TLObject> _targets;
 
-	private ReferenceContext(Map<TLReference, TLObject> targets) {
+	/** See {@link #answerOnce(Object, BooleanSupplier)}, <code>null</code> to keep no answers. */
+	private final Map<Object, Boolean> _answers;
+
+	private ReferenceContext(Map<TLReference, TLObject> targets, Map<Object, Boolean> answers) {
 		_targets = targets;
+		_answers = answers;
+	}
+
+	/**
+	 * Creates a {@link ReferenceContext} without known targets for all questions about the rights asked
+	 * during a single evaluation, e.g. the execution of a query.
+	 *
+	 * <p>
+	 * The result must not be used longer than for this evaluation, and by a single thread only, since it
+	 * {@link #answerOnce(Object, BooleanSupplier) keeps answers}.
+	 * </p>
+	 */
+	public static ReferenceContext forEvaluation() {
+		return new ReferenceContext(Map.of(), new HashMap<>());
+	}
+
+	/**
+	 * The context without known targets for the same evaluation.
+	 */
+	public ReferenceContext withoutTargets() {
+		return new ReferenceContext(Map.of(), _answers);
+	}
+
+	/**
+	 * Answers a question whose answer is the same for all types, attributes and operations.
+	 *
+	 * <p>
+	 * In a context created {@link #forEvaluation() for an evaluation}, and in each one derived from it,
+	 * the answer is computed only once. Otherwise, it is computed for each call.
+	 * </p>
+	 *
+	 * @param question
+	 *        Identifies the question.
+	 * @param answer
+	 *        Computes the answer.
+	 */
+	public boolean answerOnce(Object question, BooleanSupplier answer) {
+		if (_answers == null) {
+			return answer.getAsBoolean();
+		}
+		Boolean known = _answers.get(question);
+		if (known == null) {
+			known = Boolean.valueOf(answer.getAsBoolean());
+			_answers.put(question, known);
+		}
+		return known.booleanValue();
 	}
 
 	/**
@@ -63,7 +113,7 @@ public final class ReferenceContext {
 		}
 		Map<TLReference, TLObject> targets = new HashMap<>(_targets);
 		targets.putIfAbsent(reference, target);
-		return new ReferenceContext(targets);
+		return new ReferenceContext(targets, _answers);
 	}
 
 	/**

@@ -17,10 +17,13 @@ import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.basic.xml.TagUtil;
+import com.top_logic.element.model.PersistentModuleSingletons;
 import com.top_logic.model.TLModule;
+import com.top_logic.model.TLModuleSingleton;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.config.ModuleSingletonConfig;
+import com.top_logic.model.impl.generated.TlModelFactory;
 import com.top_logic.model.util.TLModelUtil;
 
 /**
@@ -89,17 +92,27 @@ public class SingletonPathElement extends AbstractConfiguredInstance<SingletonPa
 		return BaseObjects.of(Collections.emptySet());
 	}
 
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>
+	 * The object this step leads to changes with the assignment of the singleton to its module.
+	 * </p>
+	 */
 	@Override
 	public Collection<TLStructuredTypePart> getRelevantParts() {
-		// A singleton is constant; its value does not depend on any attribute, so a recompute is
-		// never necessary.
-		return Collections.emptySet();
+		return Collections
+			.singleton(TlModelFactory.getTLModuleSingletonsType().getPart(PersistentModuleSingletons.DEST_ATTR));
 	}
 
 	@Override
 	public BaseObjects<? extends Collection<? extends TLObject>> getPathBase(TLObject element,
 			TLStructuredTypePart part, Supplier<?> partValue) {
-		// No relevant parts, so this is never triggered by an attribute change.
+		if (element instanceof TLModuleSingleton assignment
+			&& getConfig().getSingletonName().equals(assignment.getName())
+			&& _module.equals(assignment.getModule())) {
+			return BaseObjects.all();
+		}
 		return BaseObjects.of(Collections.emptySet());
 	}
 

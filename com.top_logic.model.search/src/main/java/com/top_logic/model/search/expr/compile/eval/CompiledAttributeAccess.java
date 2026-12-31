@@ -6,14 +6,25 @@
 
 package com.top_logic.model.search.expr.compile.eval;
 
+import static com.top_logic.knowledge.search.ExpressionFactory.*;
+
+import java.sql.SQLException;
 import java.util.Collection;
 
+import com.top_logic.basic.sql.DBHelper;
+import com.top_logic.basic.sql.DBType;
+import com.top_logic.dob.MetaObject;
+import com.top_logic.dob.attr.MOPrimitive;
 import com.top_logic.dob.meta.MOReference.HistoryType;
+import com.top_logic.dob.sql.DBAttribute;
+import com.top_logic.knowledge.service.KBUtils;
+import com.top_logic.knowledge.service.KnowledgeBaseRuntimeException;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLReference;
 import com.top_logic.dob.MOAttribute;
 import com.top_logic.dob.meta.MOReference;
 import com.top_logic.knowledge.search.Expression;
+import com.top_logic.knowledge.search.ExpressionFactory;
 import com.top_logic.knowledge.search.InternalExpressionFactory;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
@@ -32,13 +43,25 @@ public class CompiledAttributeAccess extends CompiledExpression {
 
 	private final TLStructuredTypePart _part;
 
+	private final ColumnValues _values;
+
 	/**
 	 * Creates a new {@link CompiledAttributeAccess}.
+	 *
+	 * @param part
+	 *        The accessed attribute.
+	 * @param attr
+	 *        The column storing the attribute.
+	 * @param values
+	 *        How the values in the column are read.
+	 * @param base
+	 *        The object the attribute is read from.
 	 */
-	public CompiledAttributeAccess(TLStructuredTypePart part, MOAttribute attr, CompiledValue base) {
+	CompiledAttributeAccess(TLStructuredTypePart part, MOAttribute attr, ColumnValues values, CompiledValue base) {
 		super(attr.getMetaObject());
 		_part = part;
 		_attribute = attr;
+		_values = values;
 		_base = base;
 	}
 
@@ -61,6 +84,87 @@ public class CompiledAttributeAccess extends CompiledExpression {
 				throw new IllegalArgumentException();
 			}
 		}
+	}
+
+	@Override
+	public Expression buildIsNull(EvalContext context) throws CompiledValue.IncompatibleTypes {
+		if (_values == ColumnValues.NULL_IS_FALSE) {
+			// Only the access to a missing object has no value.
+			return _base.buildIsNull(context);
+		}
+		return super.buildIsNull(context);
+	}
+
+	@Override
+	public Expression buildEqualsNull(EvalContext context) throws CompiledValue.IncompatibleTypes {
+		Expression isNull = buildIsNull(context);
+		if (!isText(compiledType())) {
+			return isNull;
+		}
+		return or(isNull, eqText(buildExpression(context), ExpressionFactory.literal("")));
+	}
+
+	@Override
+	public Expression buildCondition(EvalContext context) throws CompiledValue.IncompatibleTypes {
+		if (_values == ColumnValues.NULL_IS_FALSE) {
+			Expression value = buildExpression(context);
+			return and(not(isNull(value)), value);
+		}
+		return super.buildCondition(context);
+	}
+
+	@Override
+	public Expression buildValue(EvalContext context) throws CompiledValue.IncompatibleTypes {
+		if (_values == ColumnValues.NULL_IS_FALSE) {
+			if (!(_base instanceof CompiledContext)) {
+				// An empty column cannot be told from a missing object.
+				throw new CompiledValue.IncompatibleTypes();
+			}
+			return buildCondition(context);
+		}
+		return super.buildValue(context);
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * <p>
+	 * This is not the case for a text the database stores as large object.
+	 * </p>
+	 */
+	@Override
+	boolean isTextComparable(int length) {
+		if (!isText(compiledType())) {
+			return true;
+		}
+		DBAttribute column = (DBAttribute) _attribute;
+		if (compiledType() != MOPrimitive.STRING || column.getSQLType() != DBType.STRING) {
+			return false;
+		}
+		DBHelper dialect = dialect();
+		boolean mandatory = column.isSQLNotNull();
+		return dialect.isComparable(DBType.STRING, column.getSQLSize(), 0, mandatory, column.isBinary())
+			&& dialect.isComparable(DBType.STRING, Math.max(length, column.getSQLSize()), 0, mandatory, false);
+	}
+
+	private DBHelper dialect() {
+		try {
+			return KBUtils.getConnectionPool(_part.tKnowledgeBase()).getSQLDialect();
+		} catch (SQLException ex) {
+			throw new KnowledgeBaseRuntimeException(ex);
+		}
+	}
+
+	private static boolean isText(MetaObject type) {
+		return type instanceof MOPrimitive primitive && switch (primitive.getDefaultSQLType()) {
+			case CHAR, STRING, CLOB -> true;
+			default -> false;
+		};
+	}
+
+	@Override
+	Collection<TLClass> concreteTypes() {
+		return _part instanceof TLReference reference ? QueryRights.targetTypes(reference) : super.concreteTypes();
 	}
 
 	@Override
@@ -99,26 +203,6 @@ public class CompiledAttributeAccess extends CompiledExpression {
 			&& access._part instanceof TLReference reference
 			&& access.isReadable(rights, context)
 			&& rights.canRead(QueryRights.targetTypes(reference), _part);
-	}
-
-	@Override
-	public boolean isExact(Collection<TLClass> types) {
-		return isExact(types, true);
-	}
-
-	@Override
-	boolean isExactOperand(Collection<TLClass> types) {
-		return isExact(types, false);
-	}
-
-	private boolean isExact(Collection<TLClass> types, boolean nullIsFalse) {
-		if (_base instanceof CompiledContext) {
-			return ColumnValues.isExact(types, _part, _attribute, nullIsFalse);
-		}
-		return _base instanceof CompiledAttributeAccess access
-			&& access._part instanceof TLReference reference
-			&& access.isExactOperand(types)
-			&& ColumnValues.isExact(QueryRights.targetTypes(reference), _part, _attribute, nullIsFalse);
 	}
 
 	/**

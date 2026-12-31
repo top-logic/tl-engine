@@ -403,6 +403,10 @@ public abstract class AbstractSearchExpressionTest extends BasicTestCase {
 			context.defineVar(function.getKey(), arg);
 			expr = function.getBody();
 		}
+		if (expr instanceof Filter) {
+			// Nothing of the filter is evaluated by the database.
+			return KBQuery.Execution.MEMORY;
+		}
 		return ((KBQuery) expr).getExecution(context);
 	}
 

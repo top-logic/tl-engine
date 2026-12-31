@@ -74,8 +74,8 @@ import com.top_logic.basic.db.sql.CompiledStatement;
 import com.top_logic.basic.db.sql.SQLExpression;
 import com.top_logic.basic.db.sql.SQLFactory;
 import com.top_logic.basic.db.sql.SQLOrder;
-import com.top_logic.basic.db.sql.SQLPart;
 import com.top_logic.basic.db.sql.SQLQuery;
+import com.top_logic.basic.db.sql.SQLSelectionStatement;
 import com.top_logic.basic.exception.I18NRuntimeException;
 import com.top_logic.basic.sched.SchedulerServiceHandle;
 import com.top_logic.basic.sql.CommitContext;
@@ -2150,12 +2150,14 @@ public class DBKnowledgeBase extends AbstractKnowledgeBase
 			RevisionQuery<E> monomorphicQuery) {
 
 		boolean fullLoad = fullLoad(resultType, monomorphicQuery);
-		SQLPart select = SQLBuilder.createRevisionSearchSQL(dbHelper, moRepository, monomorphicQuery, fullLoad);
+		SQLSelectionStatement select =
+			SQLBuilder.createRevisionSearchSQL(dbHelper, moRepository, monomorphicQuery, fullLoad);
 
 		Map<String, Integer> argumentIndexByName = monomorphicQuery.getArgumentIndexByName();
 		final CompiledStatement sql = SQLQuery.toSql(dbHelper, select, argumentIndexByName);
 
-		return new MonomorphicSearch<>(this, resultType, monomorphicQuery, sql, fullLoad);
+		return new MonomorphicSearch<>(this, resultType, monomorphicQuery, sql, fullLoad,
+			() -> SQLQuery.toSql(dbHelper, SQLBuilder.createCountSQL(select, resultType), argumentIndexByName));
 	}
 
 	private boolean fullLoad(MOKnowledgeItemImpl resultType, RevisionQuery<?> monomorphicQuery) {

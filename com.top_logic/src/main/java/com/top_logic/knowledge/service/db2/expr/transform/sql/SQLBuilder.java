@@ -31,9 +31,11 @@ import com.top_logic.basic.db.sql.SQLLimit;
 import com.top_logic.basic.db.sql.SQLLiteral;
 import com.top_logic.basic.db.sql.SQLOrder;
 import com.top_logic.basic.db.sql.SQLSelect;
+import com.top_logic.basic.db.sql.SQLSelectionStatement;
 import com.top_logic.basic.db.sql.SQLStatement;
 import com.top_logic.basic.db.sql.SQLTable;
 import com.top_logic.basic.db.sql.SQLTableReference;
+import com.top_logic.basic.db.sql.SQLUnion;
 import com.top_logic.basic.sql.CollationHint;
 import com.top_logic.basic.sql.DBHelper;
 import com.top_logic.basic.sql.DBType;
@@ -165,7 +167,7 @@ public class SQLBuilder implements SymbolVisitor<SQLExpression, Symbol>, OrderVi
 	 * 
 	 * @return SQL representation of the given query
 	 */
-	public static SQLStatement createRevisionSearchSQL(DBHelper sqlDialect, TypeSystem typeSystem,
+	public static SQLSelectionStatement createRevisionSearchSQL(DBHelper sqlDialect, TypeSystem typeSystem,
 			RevisionQuery<?> query, boolean fullLoad) {
 		addParameter(query, REQUESTED_REVISION_PARAM);
 		addParameter(query, HISTORY_CONTEXT_PARAM);
@@ -203,6 +205,39 @@ public class SQLBuilder implements SymbolVisitor<SQLExpression, Symbol>, OrderVi
 			limit);
 	}
 
+	/**
+	 * Creates a statement that counts the rows of the given statement.
+	 * 
+	 * <p>
+	 * The result has a single row with a single column.
+	 * </p>
+	 * 
+	 * @param search
+	 *        The result of
+	 *        {@link #createRevisionSearchSQL(DBHelper, TypeSystem, RevisionQuery, boolean)} for a query
+	 *        with {@link RangeParam#complete}. It is not modified.
+	 * @param type
+	 *        The type of the objects the query searches.
+	 */
+	public static SQLStatement createCountSQL(SQLSelectionStatement search, MOClass type) {
+		SQLSelectionStatement rows = copy(search);
+		// The order is not relevant for the number, and not allowed in a sub-query by all databases.
+		if (rows instanceof SQLSelect select) {
+			select.setOrderBy(Collections.emptyList());
+		} else {
+			((SQLUnion) rows).setOrderBy(Collections.emptyList());
+		}
+		String rowsAlias = "r";
+		String idColumn;
+		try {
+			idColumn = type.getAttribute(BasicTypes.IDENTIFIER_ATTRIBUTE_NAME).getDbMapping()[0].getDBName();
+		} catch (NoSuchAttributeException ex) {
+			throw new UnreachableAssertion(ex);
+		}
+		return select(Collections.singletonList(columnDef(count(column(rowsAlias, idColumn)), "cnt")),
+			subQuery(rows, rowsAlias));
+	}
+
 	private static void addParameter(AbstractQuery<?> query, String newParam) {
 		Map<String, Integer> argumentIndexByName = query.getArgumentIndexByName();
 		int newIndex = argumentIndexByName.size();
@@ -212,7 +247,7 @@ public class SQLBuilder implements SymbolVisitor<SQLExpression, Symbol>, OrderVi
 		}
 	}
 
-	private static SQLStatement createRevisionSearchSQL(DBHelper sqlDialect, RevisionQuery<?> query, boolean fullLoad,
+	private static SQLSelectionStatement createRevisionSearchSQL(DBHelper sqlDialect, RevisionQuery<?> query, boolean fullLoad,
 			boolean needsBranchCheck, boolean multipleBranches, SQLLimit limit) {
 		List<SetExpression> exprs = UnionDecomposition.decomposeUnions(query.getSearch());
 		Order order = query.getOrder();

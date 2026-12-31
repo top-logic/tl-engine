@@ -10,10 +10,10 @@ import java.util.Collection;
 
 import static com.top_logic.knowledge.search.ExpressionFactory.*;
 
-import com.top_logic.model.TLClass;
 import com.top_logic.dob.MetaObject;
 import com.top_logic.knowledge.search.Expression;
 import com.top_logic.knowledge.search.ExpressionFactory;
+import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.search.expr.EvalContext;
 
@@ -26,11 +26,24 @@ import com.top_logic.model.search.expr.EvalContext;
  */
 public class CompiledContext extends CompiledExpression {
 
+	private final Collection<TLClass> _concreteTypes;
+
 	/**
 	 * Creates a new {@link CompiledContext}.
+	 *
+	 * @param type
+	 *        The table of the filtered objects.
+	 * @param concreteTypes
+	 *        See {@link #concreteTypes()}.
 	 */
-	public CompiledContext(MetaObject type) {
+	public CompiledContext(MetaObject type, Collection<TLClass> concreteTypes) {
 		super(type);
+		_concreteTypes = concreteTypes;
+	}
+
+	@Override
+	Collection<TLClass> concreteTypes() {
+		return _concreteTypes;
 	}
 
 	@Override
@@ -55,11 +68,6 @@ public class CompiledContext extends CompiledExpression {
 
 	@Override
 	public boolean isReadable(QueryRights rights, EvalContext context) {
-		return true;
-	}
-
-	@Override
-	public boolean isExact(Collection<TLClass> types) {
 		return true;
 	}
 

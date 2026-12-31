@@ -10,6 +10,7 @@ import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Function;
 
 import com.top_logic.basic.UnreachableAssertion;
 import com.top_logic.basic.col.CloseableIterator;
@@ -18,6 +19,7 @@ import com.top_logic.element.meta.AttributeOperations;
 import com.top_logic.knowledge.search.Expression;
 import com.top_logic.knowledge.search.ExpressionFactory;
 import com.top_logic.knowledge.search.SetExpression;
+import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.db2.DBKnowledgeBase;
 import com.top_logic.knowledge.wrap.person.Person;
@@ -62,7 +64,7 @@ import com.top_logic.util.TLContext;
 public class KBQuery extends SearchExpressionWithSecurity {
 
 	/**
-	 * How a {@link KBQuery} using security is executed for a user.
+	 * How a {@link KBQuery} is executed for a user.
 	 */
 	public enum Execution {
 
@@ -77,7 +79,8 @@ public class KBQuery extends SearchExpressionWithSecurity {
 		NONE,
 
 		/**
-		 * The rights are checked in memory for each hit of the database.
+		 * The rights, and the filters the database cannot evaluate, are checked in memory for each hit of the
+		 * database.
 		 */
 		MEMORY;
 
@@ -190,9 +193,7 @@ public class KBQuery extends SearchExpressionWithSecurity {
 	 * {@link #usesSecurity() use security}, if the current context has
 	 * {@link ThreadContext#isAdmin() administrative rights}, or if the current user has the same rights
 	 * on all hits ({@link Execution#DATABASE}). In these cases, no read can be denied, so that attribute
-	 * accesses can be evaluated by the database without bypassing a read check. The variant is only
-	 * executed, if the database evaluates each condition exactly like a script, see
-	 * {@link CompiledValue#isExact(java.util.Collection)}.
+	 * accesses can be evaluated by the database without bypassing a read check.
 	 * </p>
 	 */
 	public KBQuery getUnrestricted() {
@@ -208,23 +209,57 @@ public class KBQuery extends SearchExpressionWithSecurity {
 
 	@Override
 	public Object internalEval(EvalContext definitions, Args args) {
-		if (_unrestricted != null && (!usesSecurity() || ThreadContext.isAdmin())
-			&& _unrestricted.isExact(_instances.types())) {
-			return _unrestricted.evalWith(definitions, args);
-		}
+		return execute(definitions, query -> load(definitions, query, Collections.emptyList()), Function.identity());
+	}
 
-		if (!usesSecurity()) {
-			return search(definitions, getQuery());
+	/**
+	 * The number of objects the evaluation of this query delivers.
+	 *
+	 * <p>
+	 * If the {@link #getExecution(EvalContext) database decides alone} about the result, it only counts
+	 * the hits. Otherwise, the result is computed and counted in memory.
+	 * </p>
+	 */
+	long count(EvalContext definitions) {
+		Function<List<TLObject>, Long> inMemory = result -> {
+			definitions.checkResult(result);
+			return Long.valueOf(result.size());
+		};
+		return execute(definitions, query -> {
+			KnowledgeBase kb = definitions.getKnowledgeBase();
+			if (hasUncommittedChanges(kb)) {
+				return inMemory.apply(load(definitions, query, Collections.emptyList()));
+			}
+			return Long.valueOf(kb.compileQuery(ExpressionFactory.queryResolved(query, TLObject.class)).count());
+		}, inMemory).longValue();
+	}
+
+	private static boolean hasUncommittedChanges(KnowledgeBase kb) {
+		return kb instanceof DBKnowledgeBase dbKB && dbKB.hasUncommittedChanges();
+	}
+
+	/**
+	 * Executes this query.
+	 *
+	 * @param inDatabase
+	 *        Computes the answer from the query delivering exactly the result.
+	 * @param inMemory
+	 *        Computes the answer from the result, if the database cannot decide alone.
+	 */
+	private <R> R execute(EvalContext definitions, Function<SetExpression, R> inDatabase,
+			Function<? super List<TLObject>, R> inMemory) {
+		if (_unrestricted != null && (!usesSecurity() || ThreadContext.isAdmin())) {
+			return _unrestricted.execute(definitions, inDatabase, inMemory);
 		}
 
 		Plan plan = plan(definitions);
 		switch (plan.kind()) {
 			case NONE:
-				return applyFilters(new ArrayList<>(), definitions);
+				return inMemory.apply(applyFilters(new ArrayList<>(), definitions));
 			case DATABASE:
-				return load(definitions, plan.query(), Collections.emptyList());
+				return inDatabase.apply(plan.query());
 			case MEMORY:
-				return search(definitions, restrict(plan.types()));
+				return inMemory.apply(search(definitions, restrict(plan.types())));
 		}
 		throw new UnreachableAssertion("No such execution: " + plan.kind());
 	}
@@ -266,10 +301,15 @@ public class KBQuery extends SearchExpressionWithSecurity {
 	}
 
 	/**
-	 * How this query is executed for the current user, if it {@link #usesSecurity() uses security}.
+	 * How this query is executed for the current user.
 	 *
 	 * <p>
-	 * The database decides alone, if the user may discover all objects of the queried types that fulfill
+	 * Without {@link #usesSecurity() security}, the database decides alone, if it can evaluate all
+	 * filters.
+	 * </p>
+	 *
+	 * <p>
+	 * With security, the database decides alone, if the user may discover all objects of the queried types that fulfill
 	 * the conditions, and may read everything the conditions read. The rights are asked for each concrete
 	 * type, since the rights of a specialization may differ. They are determined for each execution,
 	 * since any commit may change them.
@@ -289,9 +329,13 @@ public class KBQuery extends SearchExpressionWithSecurity {
 
 	private Plan plan(EvalContext definitions) {
 		Set<TLClass> allTypes = _instances.types();
+		if (!usesSecurity()) {
+			SetExpression query = _filters.isEmpty() ? completeQuery(definitions, allTypes) : null;
+			return new Plan(query == null ? Execution.MEMORY : Execution.DATABASE, allTypes, query);
+		}
 		if (!(definitions.getKnowledgeBase() instanceof DBKnowledgeBase kb)
 			|| kb != PersistencyLayer.getKnowledgeBase()
-			|| kb.hasUncommittedChanges()
+			|| hasUncommittedChanges(kb)
 			|| !kb.getTrunk().equals(kb.getContextBranch())
 			|| !(ThreadContext.isSecurityBypassed() || SecurityConfigurationService.Module.INSTANCE.isActive())) {
 			return new Plan(Execution.MEMORY, allTypes, null);
@@ -300,7 +344,7 @@ public class KBQuery extends SearchExpressionWithSecurity {
 		Person user = TLContext.currentUser();
 		ModelAccessRights rights = ModelAccessRights.getInstance();
 		KBQuery variant = _unrestricted == null ? this : _unrestricted;
-		ReferenceContext references = ReferenceContext.NONE;
+		ReferenceContext references = ReferenceContext.forEvaluation();
 		for (CompiledValue condition : variant.getConditions()) {
 			references = condition.addFixedReferences(references, definitions);
 		}
@@ -317,7 +361,7 @@ public class KBQuery extends SearchExpressionWithSecurity {
 		if (visibleTypes.isEmpty()) {
 			return new Plan(Execution.NONE, visibleTypes, null);
 		}
-		if (allVisible && variant.getFilters().isEmpty() && variant.isExact(visibleTypes)) {
+		if (allVisible && variant.getFilters().isEmpty()) {
 			QueryRights queryRights = new QueryRights(user, rights, references, visibleTypes);
 			if (variant.getConditions().stream().allMatch(c -> c.isReadable(queryRights, definitions))) {
 				SetExpression query = variant.completeQuery(definitions, visibleTypes);
@@ -327,14 +371,6 @@ public class KBQuery extends SearchExpressionWithSecurity {
 			}
 		}
 		return new Plan(Execution.MEMORY, visibleTypes, null);
-	}
-
-	/**
-	 * Whether the database evaluates all conditions on objects of the given types with the same result as
-	 * a script, if no right is checked.
-	 */
-	private boolean isExact(Set<TLClass> types) {
-		return _conditions.stream().allMatch(condition -> condition.isExact(types));
 	}
 
 	/**

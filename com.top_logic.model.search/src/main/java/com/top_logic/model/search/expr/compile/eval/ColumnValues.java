@@ -9,7 +9,6 @@ import java.util.Collection;
 
 import com.top_logic.dob.MOAttribute;
 import com.top_logic.dob.MetaObject;
-import com.top_logic.dob.attr.MOPrimitive;
 import com.top_logic.element.meta.AttributeOperations;
 import com.top_logic.element.meta.StorageImplementation;
 import com.top_logic.element.meta.kbbased.storage.ColumnStorage;
@@ -25,67 +24,73 @@ import com.top_logic.model.access.StorageMapping;
 import com.top_logic.model.annotate.util.TLAnnotations;
 
 /**
- * Comparison of the content of a database column with the value a script reads.
+ * How the content of a database column relates to the value a script reads from an attribute.
  */
-class ColumnValues {
-
-	private ColumnValues() {
-		// Static utility.
-	}
+enum ColumnValues {
 
 	/**
-	 * Whether a column holds the value of the given attribute exactly as a script reads it from each
-	 * object of the given types.
-	 *
-	 * <p>
-	 * This is not the case for a value converted by its storage, and for a type overriding the attribute
-	 * with a value that is computed or stored elsewhere. It is not the case for a text, either: depending
-	 * on the collation of the column, a database ignores the case or trailing white space, and it
-	 * distinguishes the empty text from <code>null</code>.
-	 * </p>
-	 *
-	 * @param nullIsFalse
-	 *        Whether the value is only used as condition, so that <code>null</code> in the column and
-	 *        the value <code>false</code> are the same.
+	 * The column holds exactly the value of the attribute.
 	 */
-	static boolean isExact(Collection<TLClass> types, TLStructuredTypePart part, MOAttribute column,
-			boolean nullIsFalse) {
-		if (isText(column.getMetaObject())) {
-			return false;
-		}
+	SAME,
+
+	/**
+	 * The column holds the value of the attribute, but an empty column is read as <code>false</code>.
+	 */
+	NULL_IS_FALSE,
+
+	/**
+	 * The database does not know the value: it is converted by the storage of the attribute, or some of
+	 * the objects compute the value or store it elsewhere.
+	 */
+	DIFFERENT;
+
+	/**
+	 * Compares the content of a column with the value of an attribute.
+	 *
+	 * @param types
+	 *        The concrete types of the objects the attribute is read from.
+	 * @param part
+	 *        The attribute, which the types may override.
+	 * @param column
+	 *        The column the database reads.
+	 */
+	static ColumnValues of(Collection<TLClass> types, TLStructuredTypePart part, MOAttribute column) {
+		ColumnValues result = null;
 		for (TLClass type : types) {
-			TLStructuredTypePart concretePart = type.getPart(part.getName());
-			if (concretePart == null || concretePart.isMultiple()) {
-				return false;
+			ColumnValues values = of(type, part, column);
+			if (values == DIFFERENT || result != null && result != values) {
+				return DIFFERENT;
 			}
-			StorageImplementation storage = AttributeOperations.getStorageImplementation(concretePart);
-			if (!(storage instanceof ColumnStorage columnStorage)
-				|| !column.getName().equals(columnStorage.getStorageAttribute(tableOf(type)))) {
-				return false;
-			}
-			boolean exact = storage instanceof ForeignKeyStorage
-				|| storage.getClass() == PrimitiveStorage.class
-					&& isExact(((PrimitiveStorage<?>) storage).getValueMapping(concretePart), nullIsFalse);
-			if (!exact) {
-				return false;
-			}
+			result = values;
 		}
-		return true;
+		return result == null ? DIFFERENT : result;
 	}
 
-	private static boolean isExact(StorageMapping<?> mapping, boolean nullIsFalse) {
+	private static ColumnValues of(TLClass type, TLStructuredTypePart part, MOAttribute column) {
+		TLStructuredTypePart concretePart = type.getPart(part.getName());
+		if (concretePart == null || concretePart.isMultiple()) {
+			return DIFFERENT;
+		}
+		StorageImplementation storage = AttributeOperations.getStorageImplementation(concretePart);
+		if (!(storage instanceof ColumnStorage columnStorage)
+			|| !column.getName().equals(columnStorage.getStorageAttribute(tableOf(type)))) {
+			return DIFFERENT;
+		}
+		if (storage instanceof ForeignKeyStorage) {
+			return SAME;
+		}
+		if (storage.getClass() != PrimitiveStorage.class) {
+			return DIFFERENT;
+		}
+		return of(((PrimitiveStorage<?>) storage).getValueMapping(concretePart));
+	}
+
+	private static ColumnValues of(StorageMapping<?> mapping) {
+		if (mapping instanceof BooleanMapping) {
+			return NULL_IS_FALSE;
+		}
 		return mapping instanceof DirectMapping || mapping instanceof NormalizeMapping
-			|| mapping instanceof IdentityMapping || nullIsFalse && mapping instanceof BooleanMapping;
-	}
-
-	private static boolean isText(MetaObject columnType) {
-		if (!(columnType instanceof MOPrimitive primitive)) {
-			return false;
-		}
-		return switch (primitive.getDefaultSQLType()) {
-			case CHAR, STRING, CLOB -> true;
-			default -> false;
-		};
+			|| mapping instanceof IdentityMapping ? SAME : DIFFERENT;
 	}
 
 	private static MetaObject tableOf(TLClass type) {

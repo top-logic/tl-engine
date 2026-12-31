@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Supplier;
 
 import com.top_logic.basic.UnreachableAssertion;
@@ -24,6 +25,7 @@ import com.top_logic.knowledge.search.ExpressionFactory;
 import com.top_logic.knowledge.search.Parameter;
 import com.top_logic.knowledge.search.SetExpression;
 import com.top_logic.knowledge.service.db2.expr.visit.DefaultDescendingQueryVisitor;
+import com.top_logic.model.TLClass;
 import com.top_logic.model.search.expr.Access;
 import com.top_logic.model.search.expr.All;
 import com.top_logic.model.search.expr.And;
@@ -137,12 +139,13 @@ public class FilterCompiler extends Rewriter<Void> {
 		if (tableType == null) {
 			return compose(expr, arg);
 		}
+		Set<TLClass> concreteTypes = query.getInstances().types();
 		Object varName = function.getName();
 
-		Compilation compilation = compileFunction(function, varName, tableType, ReadChecks::withReadChecks);
+		Compilation compilation = compileFunction(function, varName, tableType, concreteTypes, ReadChecks::withReadChecks);
 		if (compilation.readChecks().prevented() || compilation.readChecks().compiledSecuredAccess()
 			|| query.getUnrestricted() != null) {
-			return compileVariants(base, varName, tableType, compilation, function);
+			return compileVariants(base, varName, tableType, concreteTypes, compilation, function);
 		}
 
 		Value evaluator = compilation.evaluator();
@@ -179,14 +182,14 @@ public class FilterCompiler extends Rewriter<Void> {
 	 * </p>
 	 */
 	private KBQuery compileVariants(SearchExpression base, Object varName, MetaObject tableType,
-			Compilation compilation, Lambda function) {
+			Set<TLClass> concreteTypes, Compilation compilation, Lambda function) {
 		KBQuery query = foldFilters(base);
 
 		// The compilation reuses parts of the filter function in its result, the variant without
 		// read checks must therefore be compiled from a copy.
 		Lambda functionCopy = (Lambda) function.visit(Copy.INSTANCE, null);
 		Compilation unrestrictedCompilation =
-			compileFunction(functionCopy, varName, tableType, ReadChecks::withoutReadChecks);
+			compileFunction(functionCopy, varName, tableType, concreteTypes, ReadChecks::withoutReadChecks);
 
 		KBQuery unrestricted = query.getUnrestricted();
 		if (unrestricted == null) {
@@ -215,13 +218,15 @@ public class FilterCompiler extends Rewriter<Void> {
 	 *        The name of the variable the filter function binds to the tested object.
 	 * @param tableType
 	 *        The table of the tested objects.
+	 * @param concreteTypes
+	 *        The concrete types of the tested objects.
 	 * @param readChecks
 	 *        Creates the {@link ReadChecks} for a compilation.
 	 */
 	private static Compilation compileFunction(Lambda function, Object varName, MetaObject tableType,
-			Supplier<ReadChecks> readChecks) {
+			Set<TLClass> concreteTypes, Supplier<ReadChecks> readChecks) {
 		ReadChecks originalChecks = readChecks.get();
-		Value original = function.visit(ExpressionCompiler.INSTANCE, new VarBinding(varName, tableType, originalChecks));
+		Value original = function.visit(ExpressionCompiler.INSTANCE, new VarBinding(varName, tableType, concreteTypes, originalChecks));
 		Compilation originalCompilation = new Compilation(original, originalChecks, false);
 		if (!original.hasInterpretedPart()) {
 			return originalCompilation;
@@ -233,7 +238,7 @@ public class FilterCompiler extends Rewriter<Void> {
 		}
 		ReadChecks distributedChecks = readChecks.get();
 		Value distributedValue =
-			distributed.visit(ExpressionCompiler.INSTANCE, new VarBinding(varName, tableType, distributedChecks));
+			distributed.visit(ExpressionCompiler.INSTANCE, new VarBinding(varName, tableType, concreteTypes, distributedChecks));
 		if (!distributedValue.hasCompiledPart()) {
 			return originalCompilation;
 		}
@@ -421,7 +426,8 @@ public class FilterCompiler extends Rewriter<Void> {
 		}
 	}
 
-	private static record VarBinding(Object varName, MetaObject tableType, ReadChecks readChecks) {
+	private static record VarBinding(Object varName, MetaObject tableType, Set<TLClass> concreteTypes,
+			ReadChecks readChecks) {
 		// nothing special here
 	}
 
@@ -566,7 +572,7 @@ public class FilterCompiler extends Rewriter<Void> {
 		@Override
 		public Value visitVar(Var expr, VarBinding arg) {
 			if (expr.getName().equals(arg.varName())) {
-				return new CompiledContext(arg.tableType());
+				return new CompiledContext(arg.tableType(), arg.concreteTypes());
 			}
 			return new Variable(expr.getKey());
 		}

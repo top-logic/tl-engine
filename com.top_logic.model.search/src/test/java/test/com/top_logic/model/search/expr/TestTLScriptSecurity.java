@@ -1127,8 +1127,7 @@ public class TestTLScriptSecurity extends AbstractSearchExpressionTest {
 			assertExecution(responsible ? KBQuery.Execution.MEMORY : KBQuery.Execution.NONE, 0, person,
 				ALL_EMPLOYEES);
 			assertExecution(KBQuery.Execution.DATABASE, 3, person, "all(`TestTLScriptSecurity:UnsecuredData`)");
-			// A database compares texts with the collation of the column.
-			assertExecution(KBQuery.Execution.MEMORY, 2, person, unsecured);
+			assertExecution(KBQuery.Execution.DATABASE, 2, person, unsecured);
 		}
 
 		// The roles on a project depend on its attributes.
@@ -1137,7 +1136,7 @@ public class TestTLScriptSecurity extends AbstractSearchExpressionTest {
 		assertExecution(KBQuery.Execution.MEMORY, 0, _reader, expensive);
 
 		assertExecution(KBQuery.Execution.DATABASE, 1, _root, expensive);
-		assertExecution(KBQuery.Execution.MEMORY, 3, _root, confidential);
+		assertExecution(KBQuery.Execution.DATABASE, 3, _root, confidential);
 		assertExecution(KBQuery.Execution.DATABASE, 3, _root, ALL_EMPLOYEES);
 	}
 

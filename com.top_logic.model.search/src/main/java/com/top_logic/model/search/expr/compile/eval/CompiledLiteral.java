@@ -6,9 +6,6 @@
 
 package com.top_logic.model.search.expr.compile.eval;
 
-import java.util.Collection;
-
-import com.top_logic.model.TLClass;
 import com.top_logic.dob.MetaObject;
 import com.top_logic.dob.attr.MOPrimitive;
 import com.top_logic.knowledge.search.Expression;
@@ -60,6 +57,11 @@ public class CompiledLiteral extends CompiledExpression {
 	@Override
 	public Expression buildIsNull(EvalContext context) {
 		return ExpressionFactory.literal(Boolean.FALSE);
+	}
+
+	@Override
+	public Expression buildEqualsNull(EvalContext context) {
+		return ExpressionFactory.literal(Boolean.valueOf(IsEqual.equals(_literal, null)));
 	}
 
 	@Override
@@ -199,11 +201,6 @@ public class CompiledLiteral extends CompiledExpression {
 
 	@Override
 	boolean isConstant() {
-		return true;
-	}
-
-	@Override
-	public boolean isExact(Collection<TLClass> types) {
 		return true;
 	}
 

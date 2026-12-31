@@ -381,6 +381,18 @@ public class ExpressionFactory {
 	}
 
 	/**
+	 * Constructs a {@link Operator#EQTEXT} comparison of the two given text {@link Expression}s.
+	 * 
+	 * @param expr1
+	 *        The access to an attribute stored in a column, or a literal.
+	 * @param expr2
+	 *        See <code>expr1</code>.
+	 */
+	public static Expression eqText(Expression expr1, Expression expr2) {
+		return binaryOperation(Operator.EQTEXT, expr1, expr2);
+	}
+
+	/**
 	 * Construct an expression that is <code>true</code> if and only if, the
 	 * given attribute has values within the given range.
 	 * 

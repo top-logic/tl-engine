@@ -82,7 +82,7 @@ public class QueryRights {
 	 * Whether the user may read the given attribute on every object of the given types.
 	 */
 	boolean canRead(Collection<TLClass> types, TLStructuredTypePart part) {
-		return canRead(types, part, ReferenceContext.NONE);
+		return canRead(types, part, _context.withoutTargets());
 	}
 
 	private boolean canRead(Collection<TLClass> types, TLStructuredTypePart part, ReferenceContext context) {
@@ -113,7 +113,7 @@ public class QueryRights {
 		}
 		for (TLClass type : types) {
 			AccessScope scope = _discoverTargets.computeIfAbsent(type,
-				t -> _rights.getAccessScope(_user, t, SimpleBoundCommandGroup.DISCOVER, ReferenceContext.NONE));
+				t -> _rights.getAccessScope(_user, t, SimpleBoundCommandGroup.DISCOVER, _context.withoutTargets()));
 			if (scope != AccessScope.ALL) {
 				return false;
 			}

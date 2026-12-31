@@ -588,7 +588,7 @@ public class StorageAccessManager extends ElementAccessManager {
 	@Override
 	protected boolean internalHasRoleOnAllObjects(Person person, TLClass type, Collection<? extends BoundRole> roles,
 			ReferenceContext context) {
-		return super.internalHasRoleOnAllObjects(person, type, roles, context) && isStorageUpToDate();
+		return super.internalHasRoleOnAllObjects(person, type, roles, context) && isStorageUpToDate(context);
 	}
 
 	/**
@@ -596,17 +596,28 @@ public class StorageAccessManager extends ElementAccessManager {
 	 * objects.
 	 *
 	 * <p>
-	 * The state stored in the database is read for each answer: another cluster node may rebuild the
-	 * storage or change its generation without a commit of the {@link KnowledgeBase}.
+	 * The state stored in the database is read once for each evaluation, see
+	 * {@link ReferenceContext#answerOnce(Object, java.util.function.BooleanSupplier)}: another cluster
+	 * node may rebuild the storage or change its generation without a commit of the
+	 * {@link KnowledgeBase}.
 	 * </p>
 	 */
-	private boolean isStorageUpToDate() {
+	private boolean isStorageUpToDate(ReferenceContext context) {
 		if (securityStorage.isRebuilding() || !securityStorage.isAutoUpdate() || dirty) {
 			return false;
 		}
 		long generation = getLoadedRules().getGeneration();
-		return generation != LoadedRules.NO_GENERATION && readGeneration() == generation
-			&& !securityStorage.isDirty();
+		return generation != LoadedRules.NO_GENERATION
+			&& context.answerOnce(new StoredState(generation),
+				() -> readGeneration() == generation && !securityStorage.isDirty());
+	}
+
+	/**
+	 * The question, whether the storage in the database is up to date for the given
+	 * {@link LoadedRules#getGeneration() generation} of the rules.
+	 */
+	private record StoredState(long generation) {
+		// Pure data.
 	}
 
 	private boolean lookupRoleOnAnyObject(Person person, Collection<TLID> roleIDs) {

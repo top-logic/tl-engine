@@ -21,6 +21,8 @@ import java.util.Set;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
+import org.junit.Assume;
+
 import junit.framework.Test;
 
 import test.com.top_logic.knowledge.wrap.person.TestPerson;
@@ -35,7 +37,14 @@ import com.top_logic.knowledge.security.SecurityStorage;
 import test.com.top_logic.basic.ReflectionUtils;
 import com.top_logic.base.security.device.TLSecurityDeviceManager;
 import com.top_logic.base.services.InitialRolesManager;
+import com.top_logic.basic.AbortExecutionException;
+import com.top_logic.basic.thread.CancelScope;
+import com.top_logic.basic.thread.EvalCancelScope;
+import com.top_logic.basic.thread.ThreadLocalBinding;
 import com.top_logic.basic.thread.ThreadContext;
+import com.top_logic.basic.sql.LoggingDataSourceProxy;
+import com.top_logic.basic.sql.LoggingDataSourceProxy.AggregatingAnalyzer;
+import com.top_logic.basic.sql.LoggingDataSourceProxy.Statistics;
 import com.top_logic.dob.identifier.ObjectKey;
 import com.top_logic.element.meta.AttributeOperations;
 import com.top_logic.element.meta.MetaElementUtil;
@@ -92,6 +101,8 @@ public class TestAccessScope extends AbstractSearchExpressionTest {
 
 	private static final List<BoundCommandGroup> OPERATIONS = List.of(SimpleBoundCommandGroup.DISCOVER,
 		SimpleBoundCommandGroup.READ, SimpleBoundCommandGroup.WRITE, SimpleBoundCommandGroup.DELETE);
+
+	private static final String ITEM_TABLE = "\"TL_SCOPE_ITEM\"";
 
 	private static final String ALL = "all(`TestAccessScope:%s`)";
 
@@ -286,6 +297,58 @@ public class TestAccessScope extends AbstractSearchExpressionTest {
 		assertNotAll(_rootReader, "SingletonItem");
 	}
 
+	/** The roles inherited from a singleton follow it to another object. */
+	public void testSingletonReplaced() {
+		TLObject otherRoot = inTransaction(() -> {
+			TLObject result = create("Root", "otherRoot", null, null);
+			BoundedRole.assignRole(result, _nobody, role("RootReader"));
+			return result;
+		});
+		assertScope(AccessScope.ALL, _rootReader, "SingletonItem");
+		assertScope(AccessScope.NONE, _nobody, "SingletonItem");
+
+		replaceRoot(otherRoot);
+		try {
+			assertSingletonReader(_nobody, _rootReader);
+		} finally {
+			replaceRoot(_rootObject);
+		}
+		assertSingletonReader(_rootReader, _nobody);
+
+		// Without the singleton, nobody inherits a role from it.
+		replaceRoot(null);
+		try {
+			assertNotAllowed(_rootReader, "SingletonItem");
+			assertNotAllowed(_nobody, "SingletonItem");
+		} finally {
+			replaceRoot(_rootObject);
+		}
+		assertSingletonReader(_rootReader, _nobody);
+	}
+
+	private void assertSingletonReader(Person reader, Person other) {
+		assertScope(AccessScope.ALL, reader, "SingletonItem");
+		assertNotAllowed(other, "SingletonItem");
+	}
+
+	private void assertNotAllowed(Person user, String type) {
+		assertNotAll(user, type);
+		for (TLObject item : instances(type(type))) {
+			assertFalse(rights().isAllowed(user, item, SimpleBoundCommandGroup.READ));
+		}
+	}
+
+	private void replaceRoot(TLObject newRoot) {
+		// The assignment of the singleton is not deleted after the test.
+		kb().removeUpdateListener(_creationListener);
+		try {
+			inTransaction(
+				() -> newRoot == null ? module().removeSingleton("ROOT") : module().addSingleton("ROOT", newRoot));
+		} finally {
+			kb().addUpdateListener(_creationListener);
+		}
+	}
+
 	/** The rule requires a type at the end of its path that the singleton does not have. */
 	public void testSourceType() {
 		assertNotAll(_rootReader, "SourceTypeItem");
@@ -425,10 +488,12 @@ public class TestAccessScope extends AbstractSearchExpressionTest {
 		String generation = changeStoredGeneration("4711");
 		try {
 			assertNotAll(_staff, "GroupItem", ReferenceContext.NONE);
+			assertExecution(MEMORY, 4, _staff, ALL.formatted("GroupItem"));
 		} finally {
 			changeStoredGeneration(generation);
 		}
 		assertScope(AccessScope.ALL, _staff, "GroupItem");
+		assertExecution(DATABASE, 4, _staff, ALL.formatted("GroupItem"));
 	}
 
 	private void assertNotAllWhile(Object holder, String field, Object value) {
@@ -582,8 +647,32 @@ public class TestAccessScope extends AbstractSearchExpressionTest {
 			create("GroupItem", "a ", null, null);
 			return null;
 		});
-		// The collation of the column ignores the case.
-		assertExecution(MEMORY, 1, _staff, filter("GroupItem", "$x.get(#name) == 'a'"));
+		// The collation of the column ignores the case, and the database distinguishes the empty text from
+		// null.
+		assertExecution(DATABASE, 7, _staff, filter("GroupItem", "$x.get(#name) != 'a'"));
+		assertExecution(DATABASE, 2, _staff, filter("GroupItem", "$x.get(#name) == null"));
+		assertExecution(DATABASE, 2, _staff, filter("GroupItem", "$x.get(#name) == ''"));
+		assertExecution(DATABASE, 6, _staff, filter("GroupItem", "$x.get(#name) != null"));
+		assertExecution(DATABASE, 6, _staff, filter("GroupItem", "$x.get(#name) != ''"));
+		assertExecution(DATABASE, 0, _staff, filter("GroupItem", "$x.get(#name) == ' '"));
+		assertExecution(DATABASE, 1, _staff, filter("GroupItem", "$x.get(#name) == 'a '"));
+		String tooLong = "'" + "a".repeat(200) + "'";
+		assertExecution(DATABASE, 0, _staff, filter("GroupItem", "$x.get(#name) == " + tooLong));
+		assertExecution(DATABASE, 8, _staff, filter("GroupItem", "$x.get(#name) != " + tooLong));
+		String byName = "n -> " + filter("GroupItem", "$x.get(#name) == $n");
+		assertExecution(DATABASE, 1, _staff, byName, "a");
+		assertExecution(DATABASE, 1, _staff, byName, "A");
+		assertExecution(DATABASE, 2, _staff, byName, "");
+		assertExecution(DATABASE, 2, _staff, byName, (Object) null);
+		assertExecution(MEMORY, 1, _staff, byName, List.of("a"));
+		assertExecution(MEMORY, 1, _staff, byName, List.of());
+		String byOtherName = "n -> " + filter("GroupItem", "$x.get(#name) != $n");
+		assertExecution(DATABASE, 7, _staff, byOtherName, "a");
+		assertExecution(DATABASE, 6, _staff, byOtherName, "");
+		// Only the evaluation in memory checks the rights, but the database selects the hits.
+		assertExecution(MEMORY, 8, _staff,
+			filter("GroupItem", "$x.get(#name) != 'b' or $x.get(#name).toUpperCase() == 'B'"));
+		assertExecution(DATABASE, 1, _staff, filter("GroupItem", "$x.get(#name) == 'a'"));
 		assertResult(6, _staff, filter("GroupItem", "$x.get(#name) != ''"));
 		assertResult(1, _staff, filter("GroupItem", "$x.get(#amount) == 2.0"));
 		assertResult(0, _staff, filter("GroupItem", "$x.get(#amount) == 1.5"));
@@ -602,10 +691,265 @@ public class TestAccessScope extends AbstractSearchExpressionTest {
 	}
 
 	/** An unset boolean is <code>false</code> for a script, but <code>NULL</code> in the database. */
+	/** Two texts of the same object, compared by the database. */
+	public void testQueryTextAttributes() throws Exception {
+		inTransaction(() -> {
+			createTexts("a", "a");
+			createTexts("a", "A");
+			createTexts("a", "a ");
+			createTexts("", null);
+			createTexts(null, "");
+			createTexts("a", null);
+			createTexts(null, "a");
+			createTexts("\u00e4\u20ac", "\u00e4\u20ac");
+			return null;
+		});
+		// The other four objects have a name only.
+		assertExecution(DATABASE, 4, _staff, filter("GroupItem", "$x.get(#name) == $x.get(#code)"));
+		assertExecution(DATABASE, 8, _staff, filter("GroupItem", "$x.get(#name) != $x.get(#code)"));
+		// Columns with different character sets.
+		assertExecution(DATABASE, 4, _staff, filter("GroupItem", "$x.get(#name) == $x.get(#binaryCode)"));
+		assertExecution(DATABASE, 8, _staff, filter("GroupItem", "$x.get(#name) != $x.get(#binaryCode)"));
+		assertExecution(DATABASE, 3, _staff, filter("GroupItem", "$x.get(#binaryCode) == 'a' or $x.get(#code) == 'a '"));
+		assertExecution(DATABASE, 1, _staff, filter("GroupItem", "$x.get(#binaryCode) == '\u00e4\u20ac'"));
+	}
+
+	/**
+	 * The state of the security storage is read once for all types and attributes of a query.
+	 */
+	public void testQueryStatements() throws Exception {
+		String script = filter("ReportItem", "$x.get(#amount) >= 1 and $x.get(#name) != 'b'");
+		assertEquals(1, stateReads(statementsOf(_staff, script)));
+		assertEquals("Read again for each execution.", 1, stateReads(statementsOf(_staff, script)));
+		for (Person user : List.of(_areaReader, _nobody, _root)) {
+			assertEquals(user.getName(), 0, stateReads(statementsOf(user, script)));
+		}
+		// The query, and the check of the roles.
+		assertEquals(1, statementsOf(_root, script).size());
+		assertTrue(statementsOf(_staff, script).size() <= 7);
+	}
+
+	private static long stateReads(List<String> statements) {
+		return statements.stream().filter(sql -> sql.contains("TL_PROPERTIES")).count();
+	}
+
+	/** The database counts without loading an object, if it can decide alone. */
+	public void testCountStatements() throws Exception {
+		String script = filter("GroupItem", "$x.get(#amount) >= 2");
+		for (String pattern : List.of("%s.size()", "size(%s)", "%s.isEmpty()", "!isEmpty(%s)")) {
+			for (Person user : List.of(_staff, _root)) {
+				assertCounted(1, user, pattern.formatted(script));
+			}
+			// The visible objects must be found.
+			assertCounted(0, _areaReader, pattern.formatted(script));
+			// Nothing is queried.
+			assertCounted(0, _nobody, pattern.formatted(script));
+			// A function the database cannot evaluate.
+			assertCounted(0, _root, pattern.formatted(filter("GroupItem", "$x.get(#name).toUpperCase() == 'A'")));
+		}
+	}
+
+	private void assertCounted(int expected, Person user, String script) throws Exception {
+		List<String> statements = statementsOf(user, script);
+		assertEquals(script, expected, statements.stream().filter(sql -> sql.contains("SELECT count(")).count());
+		if (expected > 0) {
+			assertEquals(script, 0,
+				statements.stream().filter(sql -> sql.startsWith("SELECT \"t0\"") && sql.contains(ITEM_TABLE)).count());
+		}
+	}
+
+	/** The objects of several tables are counted, each one once. */
+	public void testCountSeveralTables() throws Exception {
+		inTransaction(() -> {
+			for (String type : List.of("PaperRecord", "PaperRecord", "FileRecord")) {
+				TLObject record = DynamicModelService.getFactoryFor(MODULE).createObject(type(type));
+				record.tUpdateByName("name", type);
+			}
+			return null;
+		});
+		String records = ALL.formatted("Record");
+		String files = ALL.formatted("FileRecord");
+		String papers = ALL.formatted("PaperRecord");
+		String reports = ALL.formatted("ReportItem");
+		for (Person user : List.of(_staff, _root)) {
+			assertCount(user, 2, 3, records);
+			assertCount(user, 1, 1, files);
+			assertCount(user, 2, 3, "union(" + files + ", " + papers + ")");
+			assertCount(user, 2, 3, "union(union(" + files + ", []), " + papers + ")");
+
+			// The same table twice.
+			assertCount(user, 0, 3, "union(" + records + ", " + files + ")");
+			assertCount(user, 0, 1, "union(" + files + ", " + files + ")");
+			// Another collection.
+			assertCount(user, 0, 4, "union(" + records + ", ['x'])");
+			// Compared in memory in one table only.
+			assertCount(user, records + ".filter(x -> $x.get(`TestAccessScope:Record#name`) != 'PaperRecord')", 1);
+			assertCount(user, records + ".filter(x -> $x.get(`TestAccessScope:Record#name`) == 'PaperRecord')", 2);
+
+			becomeUser(user);
+			assertEquals(Double.valueOf(15), execute("%s.size() + %s.size()".formatted(records, reports)));
+		}
+		assertCount(_nobody, 0, 0, records);
+		assertCount(_areaReader, 0, 0, records);
+	}
+
+	/** Without security, a filter the database cannot evaluate is applied before counting. */
+	public void testCountWithoutSecurity() throws Exception {
+		becomeUser(_nobody);
+		for (String condition : List.of("$x.get(#name) == 'a'", "$x.get(#name).toUpperCase() == 'A'")) {
+			QueryExecutor count =
+				QueryExecutor.compile(kb(), model(), search(filter("OpenItem", condition) + ".size()"));
+			count.disableSecurity();
+			assertEquals(condition, Double.valueOf(1), count.execute());
+		}
+	}
+
+	/** A result built for counting is subject to the limits of the evaluation, counting is not. */
+	public void testCountLimit() throws Exception {
+		String script = ALL.formatted("GroupItem") + ".size()";
+		CancelScope scope = new CancelScope();
+		scope.setMaxElements(1);
+		try (ThreadLocalBinding<CancelScope>.Handle handle = EvalCancelScope.bind(scope)) {
+			becomeUser(_staff);
+			assertEquals(Double.valueOf(4), execute(script));
+			becomeUser(_areaReader);
+			try {
+				fail("The visible objects are more than allowed, got: " + execute(script));
+			} catch (AbortExecutionException ex) {
+				assertTrue(ex.getMessage(), ex.getMessage().contains("3"));
+			}
+		}
+	}
+
+	/** A script with side effects is not simplified before its execution. */
+	public void testCountWithSideEffects() throws Exception {
+		String script = "{info('count'); " + ALL.formatted("GroupItem") + ".size();}";
+		assertCounted(1, _staff, script);
+		assertCounted(0, _areaReader, script);
+		becomeUser(_staff);
+		assertEquals(Double.valueOf(4), execute(script));
+	}
+
+	/** Objects deleted in the current transaction are counted like they are found. */
+	public void testCountUncommittedChanges() throws Exception {
+		String script = ALL.formatted("GroupItem");
+		for (Person user : List.of(_root, _staff)) {
+			try (Transaction tx = begin()) {
+				anyInstance("GroupItem").tDelete();
+				create("GroupItem", "new", null, null);
+				becomeUser(user);
+				Object hits = QueryExecutor.compile(kb(), model(), search(script)).executeIntermediate();
+				assertEquals(Double.valueOf(((Collection<?>) hits).size()), execute(script + ".size()"));
+				tx.rollback();
+			}
+		}
+	}
+
+	private void assertCount(Person user, int statements, int size, String script) throws Exception {
+		assertCount(user, script, size);
+		List<String> sent = statementsOf(user, script + ".size()");
+		assertEquals(script, statements, sent.stream().filter(sql -> sql.contains("SELECT count(")).count());
+	}
+
+	private void assertCount(Person user, String script, int size) throws Exception {
+		becomeUser(user);
+		Object hits = QueryExecutor.compile(kb(), model(), search(script)).executeIntermediate();
+		assertEquals(script, size, ((Collection<?>) hits).size());
+		assertCount(size, script);
+	}
+
+	/** The statements sent to the database by an execution of the given script. */
+	private List<String> statementsOf(Person user, String script) throws Exception {
+		QueryExecutor query = QueryExecutor.compile(kb(), model(), search(script));
+		// The answers about roles kept for the interaction are only valid for one revision.
+		inTransaction(() -> create("Area", "other", null, null));
+		becomeUser(user);
+
+		ConnectionPool pool = KBUtils.getConnectionPool(kb());
+		Assume.assumeTrue("The statements can be observed.", pool.getDataSource() instanceof LoggingDataSourceProxy);
+		LoggingDataSourceProxy dataSource = (LoggingDataSourceProxy) pool.getDataSource();
+		AggregatingAnalyzer analyzer = new AggregatingAnalyzer(true);
+		dataSource.setAnalyzer(analyzer);
+		pool.clear();
+		try {
+			query.executeIntermediate();
+			List<String> result = new ArrayList<>();
+			for (Map.Entry<String, Statistics> entry : analyzer.take()) {
+				result.addAll(Collections.nCopies(entry.getValue().getCnt(), entry.getKey()));
+			}
+			return result;
+		} finally {
+			dataSource.setAnalyzer(null);
+			pool.clear();
+		}
+	}
+
+	private void createTexts(String name, String code) {
+		TLObject item = create("GroupItem", name, null, null);
+		item.tUpdateByName("code", code);
+		item.tUpdateByName("binaryCode", code);
+		item.tUpdateByName("largeText", code);
+	}
+
+	/** The database cannot compare a large object exactly. */
+	public void testQueryLargeText() throws Exception {
+		inTransaction(() -> {
+			createTexts("a", "a");
+			createTexts("a", "A");
+			createTexts("a", "");
+			return null;
+		});
+		assertExecution(MEMORY, 1, _staff, filter("GroupItem", "$x.get(#largeText) == 'a'"));
+		assertExecution(MEMORY, 6, _staff, filter("GroupItem", "$x.get(#largeText) != 'a'"));
+		assertExecution(MEMORY, 1, _staff, "n -> " + filter("GroupItem", "$n == $x.get(#largeText)"), "a");
+		assertExecution(DATABASE, 5, _staff, filter("GroupItem", "$x.get(#largeText) == null"));
+		assertExecution(DATABASE, 2, _staff, filter("GroupItem", "$x.get(#largeText) != null"));
+	}
+
+	/** A type overriding an attribute computes a value the column does not hold. */
+	public void testQueryOtherValue() throws Exception {
+		assertExecution(MEMORY, 4, _staff, filter("ComputedItem", "$x.get(#code) == 'computed'"));
+		assertExecution(MEMORY, 0, _staff, filter("ComputedItem", "$x.get(#code) == null"));
+		assertExecution(MEMORY, 4, _root, filter("ComputedItem", "$x.get(#code) == 'computed'"));
+		// Only one of the types computes the value.
+		assertExecution(MEMORY, 4, _root, filter("Item", "$x.get(#code) == 'computed'"));
+	}
+
+	/** The value read by a script is not the text in the column. */
+	public void testQueryConvertedValue() throws Exception {
+		inTransaction(() -> {
+			TLObject item = create("GroupItem", "e", null, null);
+			item.tUpdateByName("scope", AccessScope.ALL);
+			assertEquals("ALL", item.tHandle().getAttributeValue("scope"));
+			return null;
+		});
+		for (Person user : List.of(_staff, _root)) {
+			int all = user == _root ? 13 : 5;
+			assertExecution(MEMORY, 0, user, filter("GroupItem", "$x.get(#scope) == 'ALL'"));
+			assertExecution(MEMORY, all, user, filter("GroupItem", "$x.get(#scope) != 'ALL'"));
+			assertExecution(MEMORY, 1, user, "s -> " + filter("GroupItem", "$x.get(#scope) == $s"), AccessScope.ALL);
+			assertExecution(MEMORY, all - 1, user, filter("GroupItem", "$x.get(#scope) == null"));
+		}
+	}
+
 	public void testQueryBooleanFilter() throws Exception {
+		// The column of the last object is empty, but a script reads false from it.
+		inTransaction(() -> {
+			TLObject item = create("GroupItem", "e", null, null);
+			item.tHandle().setAttributeValue("flag", null);
+			return null;
+		});
+		assertExecution(DATABASE, 4, _staff, filter("GroupItem", "$x.get(#flag) == false"));
+		assertExecution(DATABASE, 1, _staff, filter("GroupItem", "$x.get(#flag) != false"));
+		assertExecution(DATABASE, 1, _staff, filter("GroupItem", "$x.get(#flag) == true"));
+		assertExecution(DATABASE, 4, _staff, filter("GroupItem", "$x.get(#flag) != true"));
+		assertExecution(DATABASE, 4, _staff, "f -> " + filter("GroupItem", "$x.get(#flag) == $f"), Boolean.FALSE);
+		assertExecution(DATABASE, 0, _staff, "f -> " + filter("GroupItem", "$x.get(#flag) == $f"), (Object) null);
 		assertExecution(DATABASE, 1, _staff, filter("GroupItem", "$x.get(#flag)"));
-		assertExecution(DATABASE, 3, _staff, filter("GroupItem", "!($x.get(#flag))"));
-		assertExecution(MEMORY, 0, _staff, filter("GroupItem", "$x.get(#flag) == null"));
+		assertExecution(DATABASE, 4, _staff, filter("GroupItem", "!($x.get(#flag))"));
+		assertExecution(DATABASE, 0, _staff, filter("GroupItem", "$x.get(#flag) == null"));
+		// A missing partner has no flag, the flag of the area is false.
+		assertExecution(MEMORY, 1, _root, filter("OpenItem", "$x.get(#partner).get(#flag) == false"));
 	}
 
 	/** A filter reading what the user may not read drops the hit. */
@@ -614,7 +958,7 @@ public class TestAccessScope extends AbstractSearchExpressionTest {
 		assertExecution(MEMORY, 0, _staff, filter("GroupItem", "$x.get(#hidden) == null"));
 		assertExecution(MEMORY, 0, _staff, filter("DiscoverItem", "$x.get(#amount) == null"));
 		assertExecution(DATABASE, 1, _staff, filter("DiscoverItem", "$x.get(#flag)"));
-		assertExecution(MEMORY, 12, _root, filter("GroupItem", "$x.get(#secret) == null"));
+		assertExecution(DATABASE, 12, _root, filter("GroupItem", "$x.get(#secret) == null"));
 		assertExecution(DATABASE, 3, _root, filter("GroupItem", "$x.get(#flag)"));
 	}
 
@@ -717,6 +1061,8 @@ public class TestAccessScope extends AbstractSearchExpressionTest {
 	/** An object without storage and the {@link KnowledgeItem} of an object cannot be compared. */
 	public void testQueryKnowledgeItem() throws Exception {
 		String byArea = "a -> " + filter("OpenItem", "$x.get(#area) == $a");
+		assertExecution(MEMORY, 0, _root, byArea, _area1.tHandle());
+		assertExecution(MEMORY, 4, _root, "a -> " + filter("OpenItem", "$x.get(#area) != $a"), _area1.tHandle());
 		becomeUser(_nobody);
 		assertNotSame(DATABASE, executionOf(byArea, _area1.tHandle()));
 		becomeUser(_areaReader);
@@ -774,6 +1120,25 @@ public class TestAccessScope extends AbstractSearchExpressionTest {
 		// The query itself delivers no object that only the filter of the final result removes.
 		Object hits = QueryExecutor.compile(kb(), model(), search(script)).executeIntermediate(args);
 		assertEquals(script, result, asSet(hits));
+
+		assertCount(size, script, args);
+	}
+
+	/** Checks that counting the hits of the script gives the same as building the result. */
+	private void assertCount(int size, String script, Object... args) throws Exception {
+		assertEquals(script, Double.valueOf(size), execute(counting("(%s).size()", script), args));
+		assertEquals(script, Double.valueOf(size), execute(counting("size(%s)", script), args));
+		assertEquals(script, Boolean.valueOf(size == 0), execute(counting("(%s).isEmpty()", script), args));
+	}
+
+	/** Applies the pattern to the query, which is the body of the functions of the script. */
+	private static String counting(String pattern, String script) {
+		int body = script.startsWith("union(") ? 0 : script.indexOf("all(");
+		return script.substring(0, body) + pattern.formatted(script.substring(body));
+	}
+
+	private static Object execute(String script, Object... args) throws Exception {
+		return QueryExecutor.compile(kb(), model(), search(script)).execute(args);
 	}
 
 	private static KBQuery query(String script) throws Exception {

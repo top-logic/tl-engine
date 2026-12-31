@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.NoSuchElementException;
+import java.util.function.Supplier;
 
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.LongID;
@@ -49,18 +50,32 @@ final class MonomorphicSearch<E> extends AbstractCompiledQuery<E> {
 
 	private final CompiledStatement _sql;
 
+	private final Supplier<CompiledStatement> _createCountSql;
+
+	/** The statement created by {@link #_createCountSql}, <code>null</code> before the first use. */
+	private volatile CompiledStatement _countSql;
+
 	/**
 	 * Whether the database result contains identifier and data.
 	 */
 	private final boolean _fullLoad;
 
-	MonomorphicSearch(DBKnowledgeBase kb, MOKnowledgeItemImpl resultType, RevisionQuery<E> monomorphicQuery, CompiledStatement sql, boolean fullLoad) {
+	/**
+	 * Creates a {@link MonomorphicSearch}.
+	 * 
+	 * @param countSql
+	 *        Creates the statement counting the rows of the given statement for a query with
+	 *        {@link RangeParam#complete}. It has the same parameters.
+	 */
+	MonomorphicSearch(DBKnowledgeBase kb, MOKnowledgeItemImpl resultType, RevisionQuery<E> monomorphicQuery,
+			CompiledStatement sql, boolean fullLoad, Supplier<CompiledStatement> countSql) {
 		super(kb.getConnectionPool());
 		_kb = kb;
 		_resultType = resultType;
 		_monomorphicQuery = monomorphicQuery;
 		_sql = sql;
 		_fullLoad = fullLoad;
+		_createCountSql = countSql;
 	}
 
 	@Override
@@ -75,7 +90,53 @@ final class MonomorphicSearch<E> extends AbstractCompiledQuery<E> {
 		}
 	}
 
+	@Override
+	public long count(PooledConnection connection, RevisionQueryArguments queryArgs) {
+		if (_monomorphicQuery.getRangeParam() != RangeParam.complete) {
+			return super.count(connection, queryArgs);
+		}
+		return execute(queryArgs,
+			(itemRevision, dataRevision, startRow, stopRow, requestedBranch, arguments) -> fetchCount(connection,
+				arguments));
+	}
+
+	private long fetchCount(PooledConnection readConnection, Object[] arguments) throws SQLException {
+		CompiledStatement sql = _countSql;
+		if (sql == null) {
+			sql = _createCountSql.get();
+			_countSql = sql;
+		}
+		DBHelper sqlDialect = _kb.dbHelper;
+		int retry = sqlDialect.retryCount();
+		while (true) {
+			try (ResultSet resultSet = sql.executeQuery(readConnection, arguments)) {
+				resultSet.next();
+				return resultSet.getLong(1);
+			} catch (SQLException ex) {
+				readConnection.closeConnection(ex);
+				if ((retry <= 0) || (!sqlDialect.canRetry(ex))) {
+					throw ex;
+				}
+				retry--;
+			}
+		}
+	}
+
 	private BufferingCloseableIterator<E> createResult(PooledConnection connection, RevisionQueryArguments queryArgs) {
+		return execute(queryArgs,
+			(itemRevision, dataRevision, startRow, stopRow, requestedBranch, arguments) -> fetchData(connection,
+				itemRevision, dataRevision, startRow, stopRow, requestedBranch, arguments));
+	}
+
+	/**
+	 * Access to the database with the values resolved from {@link RevisionQueryArguments}.
+	 */
+	private interface DBAccess<R> {
+		R apply(long itemRevision, long dataRevision, int startRow, int stopRow, Branch requestedBranch,
+				Object[] arguments) throws SQLException;
+	}
+
+	private <R> R execute(RevisionQueryArguments queryArgs, DBAccess<R> access) {
 		RangeParam rangeParam = _monomorphicQuery.getRangeParam();
 		int startRowArg = queryArgs.getStartRow();
 		int stopRowArg = queryArgs.getStopRow();
@@ -120,8 +181,7 @@ final class MonomorphicSearch<E> extends AbstractCompiledQuery<E> {
 				startRow, stopRow, queryArgs.getArguments());
 
 		try {
-			return fetchData(connection, itemRevision, dataRevision, startRow, stopRow, requestedBranch, arguments);
-
+			return access.apply(itemRevision, dataRevision, startRow, stopRow, requestedBranch, arguments);
 		} catch (SQLException ex) {
 			StringBuilder msg = new StringBuilder();
 			msg.append("Failed to execute query '");

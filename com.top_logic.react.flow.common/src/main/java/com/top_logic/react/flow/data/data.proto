@@ -367,9 +367,6 @@ message GraphEdge extends Widget {
 
 	/** Whether this edge is currently selected. */
 	bool selected;
-
-	/** Internal field to store the click handler registration (client-side only). */
-	transient com.top_logic.react.flow.svg.event.Registration clickHandler;
 }
 
 /**
@@ -857,10 +854,6 @@ message SelectableBox extends Decoration {
 
 	/** Whether this element is currently selected. */
 	bool selected;
-	
-	/** Internal field to store the click handler registration (client-side only). */
-	transient com.top_logic.react.flow.svg.event.Registration clickHandler;
-	
 }
 
 /** A box that reacts on interactive mouse click events invoking a callback. */
@@ -873,12 +866,26 @@ message ClickTarget extends Decoration {
 	/** Whether to only react when a double click occurs. */
 	bool doubleClick;
 
+	/**
+	 * Whether the element reacts on a click.
+	 *
+	 * <p>
+	 * Derived state the server keeps in sync with the {@link #clickHandler}, see
+	 * {@link com.top_logic.react.flow.operations.ClickTargetOperations#isActiveByDefinition()}. An
+	 * element that is not active behaves as its content does without a click target: a click reaches
+	 * the elements around it.
+	 * </p>
+	 */
+	bool active = true;
+
 	/** Server-side-only field to store the callback to invoke when the element is clicked. */
 	transient com.top_logic.react.flow.callback.ClickHandler clickHandler;
-	
-	/** Internal field to store the click handler registration (client-side only). */
-	transient com.top_logic.react.flow.svg.event.Registration handlerRegistration;
-	
+
+	/**
+	 * Server-side-only field to store the further values the {@link #clickHandler} uses: a map from
+	 * the names of its parameters to their values, {@code null} for none.
+	 */
+	transient java.lang.Object arguments;
 }
 
 /**

@@ -31,6 +31,7 @@ import com.top_logic.basic.config.annotation.TypeIcon;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.basic.config.annotation.defaults.ComplexDefault;
 import com.top_logic.basic.config.annotation.defaults.FormattedDefault;
+import com.top_logic.basic.config.annotation.defaults.ImplementationClassDefault;
 import com.top_logic.layout.form.values.edit.ValueModel;
 import com.top_logic.layout.react.control.IReactControl;
 import com.top_logic.layout.view.UIElement;
@@ -134,6 +135,11 @@ public class FlowDiagramElement implements UIElement {
 		 * Specification of interactions with the diagram contents.
 		 *
 		 * <p>
+		 * An entry runs a command when an element is clicked, see {@link CommandClickHandler}. An
+		 * entry with a {@code class} is a handler implemented in Java.
+		 * </p>
+		 *
+		 * <p>
 		 * The handlers defined here can be bound to diagram elements in the
 		 * {@link #getCreateChart() create chart script} by referencing them as implicitly defined
 		 * variables.
@@ -141,6 +147,7 @@ public class FlowDiagramElement implements UIElement {
 		 */
 		@Name(HANDLERS)
 		@Key(HandlerDefinition.NAME_ATTRIBUTE)
+		@ImplementationClassDefault(CommandClickHandler.class)
 		Map<String, HandlerDefinition<? extends DiagramHandler>> getHandlers();
 
 		/**
@@ -293,7 +300,12 @@ public class FlowDiagramElement implements UIElement {
 	/** The compiled {@link Config#getEmptyAreaSelection()}, <code>null</code> if not configured. */
 	private final QueryExecutor _emptyAreaSelection;
 
-	private final Object[] _handlers;
+	/**
+	 * The declared {@link Config#getHandlers() handlers}, in the order of their variables.
+	 *
+	 * @see #bindHandlers(ViewContext)
+	 */
+	private final List<DiagramHandler> _handlers;
 
 	/** The declared {@link Config#getDrops() drops} with their actions, in declaration order. */
 	private final List<DeclaredDrop> _drops;
@@ -313,7 +325,7 @@ public class FlowDiagramElement implements UIElement {
 		Map<String, DiagramHandler> handlerMap =
 			TypedConfiguration.getInstanceMap(context, config.getHandlers());
 		List<String> handlerNames = handlerNames(config);
-		_handlers = handlerNames.stream().map(handlerMap::get).toArray();
+		_handlers = handlerNames.stream().map(handlerMap::get).toList();
 
 		InputScript.checkInputNames(config.getInputs(), handlerNames);
 		_createChart = ImplicitVariables.compile(config.getCreateChart(), variables(config),
@@ -348,7 +360,8 @@ public class FlowDiagramElement implements UIElement {
 		List<ViewChannel> inputChannels = ChannelInputs.resolve(context, _config.getInputs());
 
 		// 2. Build initial diagram from current channel values.
-		Diagram diagram = buildDiagram(inputChannels);
+		Object[] handlers = bindHandlers(context);
+		Diagram diagram = buildDiagram(inputChannels, handlers);
 
 		// 3. Create FlowDiagramControl.
 		FlowDiagramControl control = new FlowDiagramControl(context, diagram);
@@ -357,7 +370,7 @@ public class FlowDiagramElement implements UIElement {
 		// 4. Listen for input channel changes and rebuild diagram. Another object is displayed, so
 		// the diagram is fitted into the control again.
 		ViewChannel.ChannelListener listener =
-			(sender, oldValue, newValue) -> control.setModel(buildDiagram(inputChannels), false);
+			(sender, oldValue, newValue) -> control.setModel(buildDiagram(inputChannels, handlers), false);
 		for (ViewChannel channel : inputChannels) {
 			channel.addListener(listener);
 		}
@@ -367,9 +380,16 @@ public class FlowDiagramElement implements UIElement {
 		// is kept.
 		ChannelObjectObserver observer = new ChannelObjectObserver(inputChannels,
 			ObservedTypes.resolve(_config.getObservedTypes()),
-			() -> control.setModel(buildDiagram(inputChannels), true));
+			() -> control.setModel(buildDiagram(inputChannels, handlers), true));
 		control.addAttachListener(() -> observer.attach(context.getModelScope()));
 		control.addDetachListener(observer::detach);
+
+		// Offer the clicks the commands of the handlers accept at the moment.
+		for (Object handler : handlers) {
+			if (handler instanceof CommandClickHandler.Bound command) {
+				command.follow(control, control::pushDiagramChanges);
+			}
+		}
 
 		// 5. Accept the declared drops.
 		if (!_drops.isEmpty()) {
@@ -381,7 +401,7 @@ public class FlowDiagramElement implements UIElement {
 		if (selectionRef != null) {
 			ViewChannel selectionChannel = context.resolveChannel(selectionRef);
 			DiagramSelectionBinding selectionBinding =
-				new DiagramSelectionBinding(control, selectionChannel, () -> emptyAreaSelection(inputChannels));
+				new DiagramSelectionBinding(control, selectionChannel, () -> emptyAreaSelection(inputChannels, handlers));
 			control.addCleanupAction(selectionBinding::dispose);
 
 			// Rebuilding the diagram drops the selection, so the unsaved changes blocking the
@@ -390,30 +410,40 @@ public class FlowDiagramElement implements UIElement {
 				control.addCleanupAction(VetoForwarder.forward(channel, selectionChannel));
 			}
 		} else {
-			control.setContextMenuTargets(null, () -> emptyAreaSelection(inputChannels));
+			control.setContextMenuTargets(null, () -> emptyAreaSelection(inputChannels, handlers));
 		}
 
 		return control;
 	}
 
 	/**
+	 * The {@link Config#getHandlers() handlers} the scripts of one display of the diagram see: those
+	 * running a command are bound to the given context.
+	 */
+	private Object[] bindHandlers(ViewContext context) {
+		return _handlers.stream()
+			.map(handler -> handler instanceof CommandClickHandler command ? command.bind(context) : handler)
+			.toArray();
+	}
+
+	/**
 	 * The object the empty area of the diagram stands for, <code>null</code> if none.
 	 */
-	private Object emptyAreaSelection(List<ViewChannel> inputChannels) {
+	private Object emptyAreaSelection(List<ViewChannel> inputChannels, Object[] handlers) {
 		if (_emptyAreaSelection == null) {
 			return null;
 		}
-		return _emptyAreaSelection.execute(ChannelInputs.arguments(inputChannels, _handlers));
+		return _emptyAreaSelection.execute(ChannelInputs.arguments(inputChannels, handlers));
 	}
 
-	private Diagram buildDiagram(List<ViewChannel> inputChannels) {
-		Diagram diagram = createDiagram(inputChannels);
+	private Diagram buildDiagram(List<ViewChannel> inputChannels, Object[] handlers) {
+		Diagram diagram = createDiagram(inputChannels, handlers);
 		diagram.setMultiSelect(_config.getSelectionMode() == SelectionMode.MULTI);
 		return diagram;
 	}
 
-	private Diagram createDiagram(List<ViewChannel> inputChannels) {
-		Object result = _createChart.execute(ChannelInputs.arguments(inputChannels, _handlers));
+	private Diagram createDiagram(List<ViewChannel> inputChannels, Object[] handlers) {
+		Object result = _createChart.execute(ChannelInputs.arguments(inputChannels, handlers));
 		if (result instanceof Diagram) {
 			return (Diagram) result;
 		}

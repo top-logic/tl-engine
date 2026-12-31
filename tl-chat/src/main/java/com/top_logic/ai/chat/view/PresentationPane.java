@@ -746,7 +746,7 @@ final class PresentationPane {
 		GenericViewCommand.Config command = TypedConfiguration.newConfigItem(GenericViewCommand.Config.class);
 		set(command, "actions", List.of(write));
 		ClickHandlerConfig handler = TypedConfiguration.newConfigItem(ClickHandlerConfig.class);
-		set(handler, ClickHandlerConfig.NAME, OPEN_HANDLER);
+		set(handler, ClickHandlerConfig.NAME_ATTRIBUTE, OPEN_HANDLER);
 		set(handler, ClickHandlerConfig.ACTION, command);
 
 		ChartElement.Config chart = TypedConfiguration.newConfigItem(ChartElement.Config.class);

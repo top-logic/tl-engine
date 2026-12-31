@@ -1,4 +1,5 @@
 // react-src/controls/chart/useChartCallbacks.ts
+import { Chart as ChartJS } from 'chart.js';
 import { BACKGROUND_COMMAND, React, useTLCommand } from 'tl-react-bridge';
 
 interface DatasetInteraction {
@@ -17,6 +18,15 @@ export interface TooltipPosition {
   visible: boolean;
   datasetIndex: number;
   index: number;
+}
+
+/**
+ * What a click on an entry of the legend does in a chart of the given type without a handler: it hides or shows the
+ * dataset, or the data point in a chart type whose legend lists the data points.
+ */
+function defaultLegendClick(type: string): (this: unknown, event: any, legendItem: any, legend: any) => void {
+  const override = (ChartJS.overrides as any)[type]?.plugins?.legend?.onClick;
+  return override ?? (ChartJS.defaults.plugins.legend.onClick as any);
 }
 
 /**
@@ -39,17 +49,12 @@ export function useChartCallbacks(interactions: Interactions | null) {
     }
   }, [sendCommand]);
 
-  const onLegendClick = React.useCallback((_event: any, legendItem: any, legend: any) => {
-    const chart = legend.chart;
-    const index = legendItem.datasetIndex;
-    if (chart.isDatasetVisible(index)) {
-      chart.hide(index);
-      legendItem.hidden = true;
-    } else {
-      chart.show(index);
-      legendItem.hidden = false;
-    }
-    sendCommand('elementClick', { datasetIndex: index, index: -1, zone: 'legend' });
+  const onLegendClick = React.useCallback((event: any, legendItem: any, legend: any) => {
+    defaultLegendClick(legend.chart.config.type).call(legend, event, legendItem, legend);
+
+    // An entry stands for a dataset, or for a data point: only one of the two is set.
+    const { datasetIndex, index } = legendItem;
+    sendCommand('elementClick', { datasetIndex, index, zone: 'legend' });
   }, [sendCommand]);
 
   // Debounce tooltip requests.

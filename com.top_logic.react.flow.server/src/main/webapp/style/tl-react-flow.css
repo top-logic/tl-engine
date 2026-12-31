@@ -51,8 +51,8 @@
 	display: none;
 }
 
-/* Pointer cursor on selectable elements. */
-.tlCanSelect { cursor: pointer; }
+/* Pointer cursor on selectable elements and on elements reacting on a click. */
+.tlCanSelect, .tlClickTarget { cursor: pointer; }
 
 /* Color-change selection for graph nodes and edges. CSS overrides SVG presentation attributes. */
 .tlSelected .tlSelectionStroke { stroke: var(--tl-border-interactive); stroke-width: var(--tl-border-width-md); }

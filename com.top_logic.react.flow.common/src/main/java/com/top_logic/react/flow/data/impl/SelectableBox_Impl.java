@@ -7,8 +7,6 @@ public class SelectableBox_Impl extends com.top_logic.react.flow.data.impl.Decor
 
 	private boolean _selected = false;
 
-	private transient com.top_logic.react.flow.svg.event.Registration _clickHandler = null;
-
 	/**
 	 * Creates a {@link SelectableBox_Impl} instance.
 	 *
@@ -39,29 +37,6 @@ public class SelectableBox_Impl extends com.top_logic.react.flow.data.impl.Decor
 		_listener.beforeSet(this, SELECTED__PROP, value);
 		_selected = value;
 		_listener.afterChanged(this, SELECTED__PROP);
-	}
-
-	@Override
-	public final com.top_logic.react.flow.svg.event.Registration getClickHandler() {
-		return _clickHandler;
-	}
-
-	@Override
-	public com.top_logic.react.flow.data.SelectableBox setClickHandler(com.top_logic.react.flow.svg.event.Registration value) {
-		internalSetClickHandler(value);
-		return this;
-	}
-
-	/** Internal setter for {@link #getClickHandler()} without chain call utility. */
-	protected final void internalSetClickHandler(com.top_logic.react.flow.svg.event.Registration value) {
-		_listener.beforeSet(this, CLICK_HANDLER__PROP, value);
-		_clickHandler = value;
-		_listener.afterChanged(this, CLICK_HANDLER__PROP);
-	}
-
-	@Override
-	public final boolean hasClickHandler() {
-		return _clickHandler != null;
 	}
 
 	@Override
@@ -133,8 +108,7 @@ public class SelectableBox_Impl extends com.top_logic.react.flow.data.impl.Decor
 	static final java.util.List<String> PROPERTIES;
 	static {
 		java.util.List<String> local = java.util.Arrays.asList(
-			SELECTED__PROP, 
-			CLICK_HANDLER__PROP);
+			SELECTED__PROP);
 		java.util.List<String> tmp = new java.util.ArrayList<>();
 		tmp.addAll(com.top_logic.react.flow.data.impl.Decoration_Impl.PROPERTIES);
 		tmp.addAll(local);
@@ -147,7 +121,7 @@ public class SelectableBox_Impl extends com.top_logic.react.flow.data.impl.Decor
 		java.util.HashSet<String> tmp = new java.util.HashSet<>();
 		tmp.addAll(com.top_logic.react.flow.data.impl.Decoration_Impl.TRANSIENT_PROPERTIES);
 		tmp.addAll(java.util.Arrays.asList(
-				CLICK_HANDLER__PROP));
+				));
 		TRANSIENT_PROPERTIES = java.util.Collections.unmodifiableSet(tmp);
 	}
 
@@ -165,7 +139,6 @@ public class SelectableBox_Impl extends com.top_logic.react.flow.data.impl.Decor
 	public Object get(String field) {
 		switch (field) {
 			case SELECTED__PROP: return isSelected();
-			case CLICK_HANDLER__PROP: return getClickHandler();
 			default: return super.get(field);
 		}
 	}
@@ -174,7 +147,6 @@ public class SelectableBox_Impl extends com.top_logic.react.flow.data.impl.Decor
 	public void set(String field, Object value) {
 		switch (field) {
 			case SELECTED__PROP: internalSetSelected((boolean) value); break;
-			case CLICK_HANDLER__PROP: internalSetClickHandler((com.top_logic.react.flow.svg.event.Registration) value); break;
 			default: super.set(field, value); break;
 		}
 	}
@@ -191,13 +163,6 @@ public class SelectableBox_Impl extends com.top_logic.react.flow.data.impl.Decor
 		switch (field) {
 			case SELECTED__PROP: {
 				out.value(isSelected());
-				break;
-			}
-			case CLICK_HANDLER__PROP: {
-				if (hasClickHandler()) {
-				} else {
-					out.nullValue();
-				}
 				break;
 			}
 			default: super.writeFieldValue(scope, out, field);

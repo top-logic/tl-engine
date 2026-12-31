@@ -8,6 +8,7 @@ package com.top_logic.react.flow.client.control;
 import static com.top_logic.react.flow.svg.SvgConstants.*;
 
 import java.util.IdentityHashMap;
+import java.util.List;
 import java.util.Map;
 
 import org.vectomatic.dom.svg.OMSVGClipPathElement;
@@ -51,6 +52,8 @@ import com.top_logic.react.flow.svg.event.SVGWheelHandler;
 import com.top_logic.react.flow.data.ImageAlign;
 import com.top_logic.react.flow.data.ImageScale;
 import com.top_logic.react.flow.data.Widget;
+
+import jsinterop.base.Js;
 
 /**
  * {@link SvgWriter} directly creating a SVG DOM tree.
@@ -518,6 +521,12 @@ public class SVGBuilder implements SvgWriter {
 			@Override
 			public Object getSender() {
 				return sender;
+			}
+
+			@Override
+			public List<Widget> getElements() {
+				return FlowDiagramClientControl.elementsAt(
+					Js.cast(event.getNativeEvent().getEventTarget()), Js.cast(svgRoot.getElement()));
 			}
 
 			@Override

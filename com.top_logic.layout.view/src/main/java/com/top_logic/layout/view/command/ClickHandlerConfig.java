@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import com.top_logic.basic.config.ConfigurationItem;
+import com.top_logic.basic.config.NamedConfigMandatory;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
@@ -32,13 +33,10 @@ import com.top_logic.layout.view.channel.WithParameters;
  *
  * @see DeclaredClickHandler
  */
-public interface ClickHandlerConfig extends WithParameters, ActionScopeDefinition {
+public interface ClickHandlerConfig extends NamedConfigMandatory, WithParameters, ActionScopeDefinition {
 
 	/** Access to the default methods of this interface for the configuration proxy. */
 	Lookup LOOKUP = MethodHandles.lookup();
-
-	/** Configuration name for {@link #getName()}. */
-	String NAME = "name";
 
 	/** Configuration name for {@link #getAction()}. */
 	String ACTION = "action";
@@ -52,8 +50,7 @@ public interface ClickHandlerConfig extends WithParameters, ActionScopeDefinitio
 	/**
 	 * The name the script building the display refers to the handler by.
 	 */
-	@Mandatory
-	@Name(NAME)
+	@Override
 	String getName();
 
 	/**

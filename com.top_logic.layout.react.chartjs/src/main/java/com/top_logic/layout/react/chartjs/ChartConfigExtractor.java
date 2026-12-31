@@ -35,7 +35,7 @@ import com.top_logic.util.error.TopLogicException;
  *
  * <p>
  * After extraction, these keys are removed from the config. Any TLObject found
- * outside of {@code datasets[].metadata} and {@code datasets[].arguments} causes a {@link TopLogicException}.
+ * outside of these fields causes a {@link TopLogicException}.
  * </p>
  */
 public class ChartConfigExtractor {
@@ -46,6 +46,12 @@ public class ChartConfigExtractor {
 	/** Key of a dataset: the further values of its data points, a map for each. */
 	public static final String ARGUMENTS = "arguments";
 
+	/** Key of a dataset: the object of its entry in the legend. */
+	public static final String LEGEND_METADATA = "legendMetadata";
+
+	/** Key of a dataset: the map with the further values of its entry in the legend. */
+	public static final String LEGEND_ARGUMENTS = "legendArguments";
+
 	/** Key of a dataset: the name of the handler of a click on a data point. */
 	public static final String ON_CLICK = "onClick";
 
@@ -54,6 +60,18 @@ public class ChartConfigExtractor {
 
 	/** Key of a dataset: the name of the provider of its tooltips. */
 	public static final String TOOLTIP = "tooltip";
+
+	/**
+	 * The values of the entry in the legend that stands for a dataset.
+	 *
+	 * @param metadata
+	 *        The object of the entry.
+	 * @param arguments
+	 *        The further values of the entry by parameter name.
+	 */
+	public record LegendEntry(Object metadata, Map<String, Object> arguments) {
+		// Pure data.
+	}
 
 	private final Map<String, List<String>> _configuredHandlers;
 
@@ -64,6 +82,9 @@ public class ChartConfigExtractor {
 
 	/** Extracted arguments: arguments[datasetIndex][dataIndex] -> values by parameter name. */
 	private final List<List<Map<String, Object>>> _arguments = new ArrayList<>();
+
+	/** Extracted values of the entries in the legend, by dataset. */
+	private final List<LegendEntry> _legendEntries = new ArrayList<>();
 
 	/** Extracted handler mapping: handlerMap[datasetIndex] -> { onClick, onLegendClick }. */
 	private final List<Map<String, String>> _handlerRefs = new ArrayList<>();
@@ -173,6 +194,12 @@ public class ChartConfigExtractor {
 		}
 		_tooltipRefs.add(tooltipRef);
 
+		String legendHandler = handlers.get(ON_LEGEND_CLICK);
+		_legendEntries.add(new LegendEntry(dsMap.remove(LEGEND_METADATA),
+			ElementArguments.check(dsMap.remove(LEGEND_ARGUMENTS),
+				legendHandler == null ? List.of() : List.of(legendHandler),
+				legendHandler == null ? List.of() : _configuredHandlers.get(legendHandler))));
+
 		_arguments.add(extractArguments(dsMap.remove(ARGUMENTS), handlers.values(), tooltipRef));
 
 		return dsMap;
@@ -254,6 +281,11 @@ public class ChartConfigExtractor {
 	 */
 	public List<List<Map<String, Object>>> getArguments() {
 		return _arguments;
+	}
+
+	/** The values of the entry in the legend of each dataset. */
+	public List<LegendEntry> getLegendEntries() {
+		return _legendEntries;
 	}
 
 	/** Handler references per dataset. */

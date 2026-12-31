@@ -9,6 +9,7 @@ import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.ResKey1;
 import com.top_logic.basic.util.ResKey2;
 import com.top_logic.basic.util.ResKey3;
+import com.top_logic.basic.util.ResKey5;
 import com.top_logic.layout.I18NConstantsBase;
 
 /**
@@ -249,6 +250,14 @@ public class I18NConstants extends I18NConstantsBase {
 	 * @see ElementArguments
 	 */
 	public static ResKey3 ERROR_UNKNOWN_ARGUMENT__NAME_HANDLERS_PARAMETERS;
+
+	/**
+	 * @en The click handler "{0}" at {3} declares the parameter "{1}", but the command "{2}" it runs has
+	 *     neither an input nor a parameter of that name. The command has: {4}
+	 *
+	 * @see DeclaredClickHandler#createModel(com.top_logic.layout.view.ViewContext)
+	 */
+	public static ResKey5 ERROR_PARAMETER_UNKNOWN_TO_COMMAND__HANDLER_PARAMETER_COMMAND_LOCATION_ACCEPTED;
 
 	/**
 	 * @en Conflicting changes

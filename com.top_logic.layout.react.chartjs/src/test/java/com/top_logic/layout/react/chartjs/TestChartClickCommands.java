@@ -15,6 +15,8 @@ import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.KBSetup;
 
+import com.top_logic.basic.config.ConfigurationException;
+import com.top_logic.basic.ConfigurationError;
 import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.basic.reflect.TypeIndex;
 import com.top_logic.basic.util.ResourcesModule;
@@ -88,6 +90,93 @@ public class TestChartClickCommands extends BasicTestCase {
 			+ chartWith("<action class='" + CommandReference.class.getName() + "' name='open'/>") + "</panel>"));
 
 		assertEquals("opened " + POINT, _clicked.get());
+	}
+
+	/** The values attached to the clicked data point are passed to the command of an enclosing element. */
+	public void testReferenceWithParameters() throws Exception {
+		String command = "<panel><commands><generic-command name='open' placement='NONE' inputs='" + FACTOR
+			+ " as part, " + CLICKED + " as month'>" + write("$part + ':' + $month")
+			+ "</generic-command></commands>";
+		String reference = "<action class='" + CommandReference.class.getName() + "' name='open'/>";
+		click(chart(command + chartWith("parameters='month'", "[{'month': 'May'}]", reference) + "</panel>"));
+		assertEquals(POINT + ":May", _clicked.get());
+
+		try {
+			chart(command + chartWith("parameters='year'", "null", reference) + "</panel>");
+			fail("The command has no input 'year'.");
+		} catch (ConfigurationError ex) {
+			assertTrue(ex.getMessage(), ex.getMessage().contains("year"));
+		}
+	}
+
+	/** A click on the legend entry of a dataset passes the values of the entry, not those of a data point. */
+	public void testLegendOfDataset() throws Exception {
+		ReactChartJsControl chart = chart(legendChart("bar", "'legendMetadata': 'series', "
+			+ "'legendArguments': {'month': 'all'}, 'metadata': ['m0', 'm1'], 'arguments': [{'month': 'May'}]"));
+		assertFalse(chart.stateAsJSON(), chart.stateAsJSON().contains("series"));
+
+		// The client leaves out the index of the data point.
+		chart.handleElementClick(Map.of("datasetIndex", 1, "zone", "legend"));
+		assertEquals("series:all", _clicked.get());
+	}
+
+	/** A dataset without values for its legend entry passes none. */
+	public void testLegendWithoutValues() throws Exception {
+		_clicked.set("before");
+		chart(legendChart("bar", "'metadata': ['m0']")).handleElementClick(Map.of("datasetIndex", 1, "zone", "legend"));
+		assertEquals("The object and the month are null.", ":", _clicked.get());
+	}
+
+	/** A click on a legend entry standing for a data point passes the values of the data point. */
+	public void testLegendOfDataPoint() throws Exception {
+		ReactChartJsControl chart = chart(legendChart("pie", "'legendMetadata': 'series', "
+			+ "'metadata': ['m0', 'm1'], 'arguments': [{'month': 'May'}, {'month': 'June'}]"));
+		// The client leaves out the index of the dataset.
+		chart.handleElementClick(Map.of("index", 1, "zone", "legend"));
+		assertEquals("m1:June", _clicked.get());
+	}
+
+	/** A click naming no element is ignored. */
+	public void testIncompleteClick() throws Exception {
+		ReactChartJsControl chart = chart(legendChart("pie", "'onClick': 'legend'"));
+		chart.handleElementClick(Map.of("zone", "legend"));
+		chart.handleElementClick(Map.of("zone", "datapoint"));
+		chart.handleElementClick(Map.of("zone", "datapoint", "datasetIndex", 1));
+		chart.handleElementClick(Map.of("zone", "datapoint", "index", 0));
+		chart.handleElementClick(Map.of("zone", "legend", "datasetIndex", 7));
+		assertNull(_clicked.get());
+	}
+
+	/** The values of a legend entry are checked against the parameters of its handler. */
+	public void testUnknownLegendArgument() throws Exception {
+		assertChartError(legendChart("bar", "'legendArguments': {'year': 1}"), "legend", "year");
+		assertChartError(legendChart("bar", "'legendArguments': ['year']"), "legend");
+	}
+
+	/** Two handlers and two tooltips of the same name are configuration errors. */
+	public void testDuplicateNames() throws Exception {
+		String handler = "<handler name='a'>" + action("", "", "") + "</handler>";
+		String tooltip = "<tooltip name='a' expr=\"'x'\"/>";
+		chart("<chart data='null'><handlers>" + handler + "</handlers><tooltips>" + tooltip + "</tooltips></chart>");
+		assertRejected("<handlers>" + handler + handler + "</handlers>");
+		assertRejected("<tooltips>" + tooltip + tooltip + "</tooltips>");
+	}
+
+	private void assertRejected(String content) throws Exception {
+		try {
+			chart("<chart data='null'>" + content + "</chart>");
+		} catch (ConfigurationException | ConfigurationError ex) {
+			return;
+		}
+		fail("The name is used twice: " + content);
+	}
+
+	/** A chart whose second dataset has the given fields and a handler for its legend. */
+	private static String legendChart(String type, String fields) {
+		return "<chart data=\"{'type': '" + type + "', 'data': {'labels': ['a', 'b'], 'datasets': [{'data': [1, 2]}, "
+			+ "{'data': [1, 2], 'onLegendClick': 'legend', " + fields + "}]}}\"><handlers>"
+			+ "<handler name='legend' parameters='month'>"
+			+ action("", "", write("toString($element) + ':' + toString($month)")) + "</handler></handlers></chart>";
 	}
 
 	/** A rule rejecting the clicked object keeps the command from running, and tells the reason. */

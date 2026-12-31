@@ -349,8 +349,8 @@ public class TestExecutabilityArguments extends AbstractModelAccessTest {
 	}
 
 	/**
-	 * Tests that two values of the same name are a configuration error of a click handler, and so
-	 * are parameters for a command declared elsewhere.
+	 * Tests that two values of the same name are a configuration error of a click handler, and that
+	 * parameters for a command declared elsewhere are none.
 	 */
 	public void testClickHandlerErrors() throws Exception {
 		String command = "<action class='" + GenericViewCommand.class.getName() + "'/>";
@@ -367,7 +367,8 @@ public class TestExecutabilityArguments extends AbstractModelAccessTest {
 
 		String reference = "<action class='" + CommandReference.class.getName() + "' name='open'/>";
 		assertHandlerErrors(0, "", reference);
-		assertHandlerErrors(1, "parameters='month'", reference);
+		assertHandlerErrors(0, "parameters='month'", reference);
+		assertHandlerErrors(1, "as='month' parameters='month'", reference);
 	}
 
 	private static void assertHandlerErrors(int expected, String attributes, String action)

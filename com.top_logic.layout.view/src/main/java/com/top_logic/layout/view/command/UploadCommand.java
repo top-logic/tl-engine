@@ -189,7 +189,7 @@ public class UploadCommand implements ViewCommand {
 		@Override
 		default ActionScope ruleScope(ActionScope trigger) {
 			CommandArguments arguments = new CommandArguments(getInputs(), trigger, List.of(), null);
-			return arguments.getTrigger() == null ? arguments.inputScope() : arguments.scope();
+			return trigger.names().isEmpty() ? arguments.inputScope() : arguments.scope();
 		}
 	}
 

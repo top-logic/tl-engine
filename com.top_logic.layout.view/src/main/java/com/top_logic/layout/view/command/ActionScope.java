@@ -79,8 +79,9 @@ public final class ActionScope {
 	 * @param names
 	 *        The names in the order of the arguments.
 	 * @param defaultName
-	 *        The name of the default argument, one of the given names; {@code null} only for no
-	 *        names at all.
+	 *        The name of the default argument, one of the given names; {@code null} for no names at
+	 *        all, and for a trigger that supplies nothing but further values, see
+	 *        {@link CommandArguments#of(ViewCommand.Config, ActionScope)}.
 	 */
 	public static ActionScope of(List<String> names, String defaultName) {
 		List<String> unique = new ArrayList<>(names.size());

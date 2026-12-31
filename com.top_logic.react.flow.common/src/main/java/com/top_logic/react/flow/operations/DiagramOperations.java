@@ -5,8 +5,6 @@
  */
 package com.top_logic.react.flow.operations;
 
-import java.util.Collections;
-
 import com.top_logic.react.flow.model.Drawable;
 import com.top_logic.react.flow.svg.RenderContext;
 import com.top_logic.react.flow.svg.SvgWriter;
@@ -15,6 +13,7 @@ import com.top_logic.react.flow.svg.event.Registration;
 import com.top_logic.react.flow.svg.event.SVGClickEvent;
 import com.top_logic.react.flow.svg.event.SVGClickHandler;
 import com.top_logic.react.flow.data.Box;
+import com.top_logic.react.flow.data.ClickTarget;
 import com.top_logic.react.flow.data.Diagram;
 import com.top_logic.react.flow.data.Widget;
 
@@ -118,27 +117,84 @@ public interface DiagramOperations extends Drawable, SVGClickHandler {
 		if (extraStyles != null) {
 			out.style(extraStyles);
 		}
-		self().setClickHandler(out.attachOnClick(this, self()));
+		Registration click = out.attachOnClick(this, self());
+		Registration doubleClick = out.attachOnDoubleClick(this::onDoubleClick, self());
+		self().setClickHandler(() -> {
+			click.cancel();
+			doubleClick.cancel();
+		});
 		out.write(root);
 		out.endSvg();
 	}
 
+	/**
+	 * Dispatches a click to the elements at the clicked position.
+	 *
+	 * <p>
+	 * A left click selects the innermost {@link SelectionUtil#isSelectable(Widget) selectable}
+	 * element, and clears the selection where there is neither such an element nor a click target.
+	 * Afterwards, the innermost {@link ClickTarget} reacting on the click is triggered, no matter
+	 * which of the two contains the other one. A click with the control or the shift key changes
+	 * nothing but the selection.
+	 * </p>
+	 */
 	@Override
 	default void onClick(SVGClickEvent event) {
-		if (!event.getButton(MouseButton.LEFT)) {
-			return;
-		}
-
-		if (event.isShiftKey() || event.isCtrlKey()) {
-			// Ignore.
-		} else {
-			self().setIncrementalSelection(false);
-			for (Widget selected : self().getSelection()) {
-				SelectionUtil.setSelected(selected, false);
+		ClickTarget target = clickTarget(event, false);
+		if (event.getButton(MouseButton.LEFT)) {
+			Widget selectable = null;
+			for (Widget element : event.getElements()) {
+				if (SelectionUtil.isSelectable(element)) {
+					selectable = element;
+					break;
+				}
 			}
-			self().setSelection(Collections.emptyList());
+			if (selectable != null || target == null) {
+				SelectionUtil.click(self(), selectable, event.isCtrlKey(), event.isShiftKey());
+			}
 		}
 		event.stopPropagation();
+		trigger(target, event, false);
+	}
+
+	/**
+	 * Triggers the innermost {@link ClickTarget} at the clicked position reacting on a double click.
+	 *
+	 * <p>
+	 * The selection was changed by the clicks the double click consists of, see
+	 * {@link #onClick(SVGClickEvent)}.
+	 * </p>
+	 */
+	default void onDoubleClick(SVGClickEvent event) {
+		ClickTarget target = clickTarget(event, true);
+		if (target != null) {
+			event.stopPropagation();
+			trigger(target, event, true);
+		}
+	}
+
+	/**
+	 * The innermost element at the clicked position that reacts on the click, {@code null} if there is
+	 * none.
+	 */
+	private static ClickTarget clickTarget(SVGClickEvent event, boolean doubleClick) {
+		for (Widget element : event.getElements()) {
+			if (element instanceof ClickTarget
+				&& !((ClickTarget) element).acceptedButtons(event, doubleClick).isEmpty()) {
+				return (ClickTarget) element;
+			}
+		}
+		return null;
+	}
+
+	private void trigger(ClickTarget target, SVGClickEvent event, boolean doubleClick) {
+		if (target == null) {
+			return;
+		}
+		event.preventDefault();
+		if (!event.isCtrlKey() && !event.isShiftKey()) {
+			self().getContext().processClick(target, target.acceptedButtons(event, doubleClick));
+		}
 	}
 
 	/**

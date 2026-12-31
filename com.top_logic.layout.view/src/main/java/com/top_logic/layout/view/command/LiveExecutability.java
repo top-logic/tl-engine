@@ -196,6 +196,19 @@ public class LiveExecutability {
 	}
 
 	/**
+	 * Follows the same rule, input channels and {@link ObservedTypes observed types} for a display
+	 * that decides for main arguments of its own and does not build itself anew from the channels -
+	 * the elements of a diagram, say.
+	 *
+	 * @param onChange
+	 *        See {@link #forRows(Runnable)}.
+	 * @return See {@link #forRows(Runnable)}.
+	 */
+	LiveExecutability forElements(Runnable onChange) {
+		return new LiveExecutability(_rule, _arguments, _inputChannels, _observedTypes, onChange);
+	}
+
+	/**
 	 * The rule deciding over the arguments.
 	 */
 	public ViewExecutabilityRule getRule() {

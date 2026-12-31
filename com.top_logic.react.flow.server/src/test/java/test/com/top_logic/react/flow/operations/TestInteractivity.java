@@ -41,6 +41,7 @@ import com.top_logic.react.flow.data.Padding;
 import com.top_logic.react.flow.data.SelectableBox;
 import com.top_logic.react.flow.data.Text;
 import com.top_logic.react.flow.data.Tooltip;
+import com.top_logic.react.flow.operations.ClickTargetOperations;
 import com.top_logic.react.flow.operations.Interactivity;
 import com.top_logic.react.flow.operations.layout.GanttLayoutOperations;
 import com.top_logic.react.flow.server.svg.SvgTagWriter;
@@ -161,6 +162,28 @@ public class TestInteractivity extends TestCase {
 			assertReceives(label);
 			Element line = descendants(edgeGroup(label), "path").get(0);
 			assertPassThrough(line);
+		}
+	}
+
+	/**
+	 * An active click target is marked for the pointer. One that is not active lets the pointer pass
+	 * through like its content does without it.
+	 */
+	public void testInactiveClickTarget() throws Exception {
+		for (boolean active : new boolean[] { true, false }) {
+			ClickTarget target = ClickTarget.create().setCssClass("button").setActive(active)
+				.setContent(Text.create().setValue("click"));
+			GraphEdge edge = GraphEdge.create()
+				.addDecoration(EdgeDecoration.create().setLinePosition(0.5).setContent(target));
+			Document svg = renderGraph(edge);
+
+			assertEquals(active ? 1 : 0, elementsWithClass(svg, ClickTargetOperations.TL_CLICK_TARGET).size());
+			assertEquals(1, elementsWithClass(svg, "button").size());
+			if (active) {
+				assertReceives(textElement(svg, "click"));
+			} else {
+				assertPassThrough(textElement(svg, "click"));
+			}
 		}
 	}
 

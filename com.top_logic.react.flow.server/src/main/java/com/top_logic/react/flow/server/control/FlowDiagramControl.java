@@ -540,7 +540,7 @@ public class FlowDiagramControl extends ReactControl implements FlowControlCommo
 			return;
 		}
 
-		syncDropTargets();
+		syncDerivedState();
 
 		// Serializing the displayed diagram again keeps the IDs its elements have: the client holds
 		// them already, and an update it sent before receiving this serialization names the same
@@ -578,15 +578,17 @@ public class FlowDiagramControl extends ReactControl implements FlowControlCommo
 	 * </p>
 	 *
 	 * <p>
-	 * The {@link Widget#isDropTarget() drop target} flags of the elements are brought up to date
-	 * first, so that a user object set or cleared since is part of the patch.
+	 * The {@link Widget#isDropTarget() drop target} flags of the elements and the
+	 * {@link ClickTarget#isActive() activity} of the click targets are brought up to date first, so
+	 * that a user object set or cleared since, or a command that is no longer executable, is part of
+	 * the patch.
 	 * </p>
 	 */
 	public void pushDiagramChanges() {
 		if (_graphScope == null) {
 			return;
 		}
-		syncDropTargets();
+		syncDerivedState();
 		if (_graphScope.hasChanges()) {
 			StringW out = new StringW();
 			try {
@@ -637,6 +639,12 @@ public class FlowDiagramControl extends ReactControl implements FlowControlCommo
 
 	/**
 	 * Handles click events sent from the client.
+	 *
+	 * <p>
+	 * The changes the client made before the click, among them the selection of the clicked element,
+	 * come with it and are {@link #processUpdate(String) applied} first, so that the handler sees
+	 * them. If the selection is refused, the handler does not run.
+	 * </p>
 	 */
 	@ReactCommandHandler(CMD_DISPATCH_CLICK)
 	public void handleClick(ReactContext context, Map<String, Object> args) {
@@ -645,7 +653,19 @@ public class FlowDiagramControl extends ReactControl implements FlowControlCommo
 		Set<MouseButton> buttons =
 			buttonNames.stream().map(n -> MouseButton.valueOf(n)).collect(Collectors.toSet());
 		int nodeId = ((Number) args.get(ARG_NODE_ID)).intValue();
-		processClick(nodeId, buttons);
+
+		// The new selection may replace the diagram, the click was still made on the displayed one.
+		ClickTarget target = clickTarget(nodeId);
+		String patch = (String) args.get(ARG_PATCH);
+		if (patch != null) {
+			try {
+				processUpdate(patch);
+			} catch (IOException ex) {
+				Logger.error("Failed to update diagram before a click.", ex, FlowDiagramControl.class);
+				return;
+			}
+		}
+		processClick(target, buttons);
 	}
 
 	/**
@@ -743,16 +763,19 @@ public class FlowDiagramControl extends ReactControl implements FlowControlCommo
 	}
 
 	/**
-	 * Sets the {@link Widget#isDropTarget() drop target} flag of every element of the diagram to
-	 * what its {@link Widget#isDropTargetByDefinition() definition} says.
+	 * Sets the {@link Widget#isDropTarget() drop target} flag of every element of the diagram and the
+	 * {@link ClickTarget#isActive() activity} of every click target to what the definition of the
+	 * element says, see {@link Widget#isDropTargetByDefinition()} and
+	 * {@link ClickTarget#isActiveByDefinition()}.
 	 *
 	 * <p>
-	 * The flag tells the client the elements a drop is made onto. It is derived from the user object
-	 * and the type of an element, and brought up to date before the diagram is serialized and before
-	 * the changes to it are sent as a patch - the two ways the diagram reaches the client.
+	 * The flags tell the client the elements a drop is made onto and those that can be clicked. They
+	 * are derived from the user object, the type and the click handler of an element, and brought up
+	 * to date before the diagram is serialized and before the changes to it are sent as a patch - the
+	 * two ways the diagram reaches the client.
 	 * </p>
 	 */
-	private void syncDropTargets() {
+	private void syncDerivedState() {
 		if (_diagram == null) {
 			return;
 		}
@@ -760,6 +783,12 @@ public class FlowDiagramControl extends ReactControl implements FlowControlCommo
 			boolean dropTarget = widget.isDropTargetByDefinition();
 			if (widget.isDropTarget() != dropTarget) {
 				widget.setDropTarget(dropTarget);
+			}
+			if (widget instanceof ClickTarget clickTarget) {
+				boolean active = clickTarget.isActiveByDefinition();
+				if (clickTarget.isActive() != active) {
+					clickTarget.setActive(active);
+				}
 			}
 		});
 	}
@@ -885,13 +914,26 @@ public class FlowDiagramControl extends ReactControl implements FlowControlCommo
 	 * </p>
 	 */
 	public void processClick(int nodeId, Set<MouseButton> buttons) {
-		if (!(resolve(nodeId) instanceof ClickTarget node)) {
-			// A click into a diagram the control no longer displays.
+		processClick(clickTarget(nodeId), buttons);
+	}
+
+	/**
+	 * The click target of the displayed diagram with the given ID, {@code null} for a click into a
+	 * diagram the control no longer displays.
+	 */
+	private ClickTarget clickTarget(int nodeId) {
+		return resolve(nodeId) instanceof ClickTarget target ? target : null;
+	}
+
+	private void processClick(ClickTarget target, Set<MouseButton> buttons) {
+		ClickHandler clickHandler = target == null ? null : target.getClickHandler();
+		if (clickHandler == null) {
 			return;
 		}
-		ClickHandler clickHandler = node.getClickHandler();
-		if (clickHandler != null) {
-			clickHandler.onClick(node, buttons);
+		try {
+			clickHandler.onClick(target, buttons);
+		} finally {
+			// Also after a refused click, the client learns which elements can be clicked.
 			pushDiagramChanges();
 		}
 	}

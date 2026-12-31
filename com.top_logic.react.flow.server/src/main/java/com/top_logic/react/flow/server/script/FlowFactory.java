@@ -975,6 +975,12 @@ public class FlowFactory extends TLScriptFunctions {
 	
 	/**
 	 * Creates box that responds to mouse click events.
+	 *
+	 * <p>
+	 * A click selects the selectable element around or inside the box first and executes the handler
+	 * afterwards. A click with the control or the shift key only changes the selection. A box whose
+	 * handler runs a command that is not executable for the box does not respond to clicks.
+	 * </p>
 	 * 
 	 * @param content
 	 *        The content box.
@@ -988,6 +994,9 @@ public class FlowFactory extends TLScriptFunctions {
 	 *        The css class for the new box.
 	 * @param userObject
 	 *        User object of the new box.
+	 * @param arguments
+	 *        Further values the handler uses for this box: a map from the names of the parameters the
+	 *        handler declares to their values. A parameter without a value is empty.
 	 * @return The new box.
 	 */
 	@Effect(SideEffect.NONE)
@@ -998,11 +1007,13 @@ public class FlowFactory extends TLScriptFunctions {
 			List<MouseButton> buttons,
 			boolean doubleClick,
 			String cssClass,
-			Object userObject
+			Object userObject,
+			Object arguments
 			) {
 		return ClickTarget.create()
 			.setContent(nonNull(content))
 			.setClickHandler(clickHandler)
+			.setArguments(clickHandler == null ? arguments : clickHandler.checkArguments(arguments))
 			.setButtons(buttons == null ? Collections.emptyList() : buttons)
 			.setDoubleClick(doubleClick)
 			.setCssClass(cssClass)

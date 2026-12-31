@@ -10,6 +10,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
+import com.top_logic.basic.ConfigurationError;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.InputRef;
@@ -41,8 +42,9 @@ public record DeclaredClickHandler(ClickHandlerConfig config, ViewCommand comman
 	 * <p>
 	 * Reported as configuration errors are two values of the command with the same name - among the
 	 * object of the clicked element, the parameters of the handler, and the inputs and parameters of
-	 * the command -, and parameters for a {@link CommandReference}: the referenced command is
-	 * compiled where it is declared and knows nothing of them.
+	 * the command. The command a {@link CommandReference} names is known only where the element is
+	 * displayed: there, the parameters are passed to its inputs and parameters of the same name, see
+	 * {@link #createModel(ViewContext)}.
 	 * </p>
 	 *
 	 * @param context
@@ -62,11 +64,6 @@ public record DeclaredClickHandler(ClickHandlerConfig config, ViewCommand comman
 			context.error("The configuration of the command of the click handler '" + config.getName()
 				+ "' must extend " + ViewCommand.Config.class.getName() + " (at " + config.location() + ").");
 			return null;
-		}
-		if (command instanceof CommandReference reference && !config.getParameters().isEmpty()) {
-			context.error("The click handler '" + config.getName() + "' declares the parameters "
-				+ config.getParameters() + ", but runs the command '" + reference.getReferenceName()
-				+ "' declared elsewhere, which cannot use them (at " + config.location() + ").");
 		}
 		checkNames(context, config, commandConfig);
 		return new DeclaredClickHandler(config, command, commandConfig);
@@ -109,9 +106,30 @@ public record DeclaredClickHandler(ClickHandlerConfig config, ViewCommand comman
 	 *
 	 * @param context
 	 *        The context of the view displaying the element.
+	 * @throws ConfigurationError
+	 *         If the handler runs a {@link CommandReference referenced} command that has neither an
+	 *         input nor a parameter for one of the {@link #parameters() parameters}.
 	 */
 	public ViewCommandModel createModel(ViewContext context) {
-		return ViewCommandModel.forCommand(context, command, commandConfig, ClickHandlerConfig.triggerScope(config));
+		ViewCommandModel result =
+			ViewCommandModel.forCommand(context, command, commandConfig, ClickHandlerConfig.triggerScope(config));
+		if (command instanceof CommandReference reference) {
+			checkParameters(reference, result.getConfig());
+		}
+		return result;
+	}
+
+	private void checkParameters(CommandReference reference, ViewCommand.Config referenced) {
+		List<String> accepted = InputRef.names(referenced.getInputs());
+		accepted.addAll(referenced.parameterNames());
+		for (String parameter : parameters()) {
+			if (!accepted.contains(parameter)) {
+				throw new ConfigurationError(
+					I18NConstants.ERROR_PARAMETER_UNKNOWN_TO_COMMAND__HANDLER_PARAMETER_COMMAND_LOCATION_ACCEPTED.fill(
+						name(), parameter, reference.getReferenceName(), config.location(),
+						String.join(", ", accepted)));
+			}
+		}
 	}
 
 }

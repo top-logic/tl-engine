@@ -16,6 +16,7 @@ import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.form.model.utility.MaskedValues;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactCommandHandler;
+import com.top_logic.layout.react.chartjs.ChartConfigExtractor.LegendEntry;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.view.command.ViewCommandModel;
 import com.top_logic.model.search.expr.ReadDenied;
@@ -50,6 +51,18 @@ public class ReactChartJsControl extends ReactControl {
 	private static final String NO_DATA_MESSAGE = "noDataMessage";
 
 	private static final String TOOLTIP_CONTENT = "tooltipContent";
+
+	/** Argument of a click and a tooltip request: the index of the dataset. */
+	private static final String DATASET_INDEX = "datasetIndex";
+
+	/** Argument of a click and a tooltip request: the index of the data point in its dataset. */
+	private static final String INDEX = "index";
+
+	/** Argument of a click: the part of the chart that was clicked. */
+	private static final String ZONE = "zone";
+
+	/** Value of {@link #ZONE}: an entry in the legend. */
+	private static final String ZONE_LEGEND = "legend";
 
 	private final InputFunction _dataFun;
 
@@ -91,19 +104,22 @@ public class ReactChartJsControl extends ReactControl {
 
 	private static final class ChartDataSnapshot {
 		static final ChartDataSnapshot EMPTY = new ChartDataSnapshot(
-			List.of(), List.of(), List.of(), List.of());
+			List.of(), List.of(), List.of(), List.of(), List.of());
 
 		final List<List<Object>> _metadata;
 		final List<List<Map<String, Object>>> _arguments;
+		final List<LegendEntry> _legendEntries;
 		final List<Map<String, String>> _handlerRefs;
 		final List<String> _tooltipRefs;
 
 		ChartDataSnapshot(List<List<Object>> metadata,
 				List<List<Map<String, Object>>> arguments,
+				List<LegendEntry> legendEntries,
 				List<Map<String, String>> handlerRefs,
 				List<String> tooltipRefs) {
 			_metadata = metadata;
 			_arguments = arguments;
+			_legendEntries = legendEntries;
 			_handlerRefs = handlerRefs;
 			_tooltipRefs = tooltipRefs;
 		}
@@ -173,6 +189,7 @@ public class ReactChartJsControl extends ReactControl {
 			_snapshot = new ChartDataSnapshot(
 				extractor.getMetadata(),
 				extractor.getArguments(),
+				extractor.getLegendEntries(),
 				extractor.getHandlerRefs(),
 				extractor.getTooltipRefs());
 
@@ -198,36 +215,62 @@ public class ReactChartJsControl extends ReactControl {
 	 * clicked element, and the arguments the chart script attached to it as values of its parameters.
 	 * </p>
 	 *
+	 * <p>
+	 * An entry of the legend stands for a dataset, or for a data point in the chart types drawing one
+	 * slice per data point. For a dataset, the command receives the values of its
+	 * {@link ChartConfigExtractor#getLegendEntries() legend entry}, for a data point the same values as
+	 * for a click on the data point itself.
+	 * </p>
+	 *
 	 * @param arguments
-	 *        Contains {@code datasetIndex} (int), {@code index} (int), and
-	 *        {@code zone} ("datapoint" or "legend").
+	 *        Contains {@link #DATASET_INDEX} (missing for a legend entry standing for a data point),
+	 *        {@link #INDEX} (missing for a legend entry standing for a dataset), and {@link #ZONE}
+	 *        ("datapoint" or {@value #ZONE_LEGEND}). A click naming no element of the chart is
+	 *        ignored.
 	 */
 	@ReactCommandHandler("elementClick")
 	void handleElementClick(Map<String, Object> arguments) {
-		int datasetIndex = ((Number) arguments.get("datasetIndex")).intValue();
-		int index = ((Number) arguments.get("index")).intValue();
-		String zone = (String) arguments.get("zone");
-
-		String handlerKey = "legend".equals(zone) ? ChartConfigExtractor.ON_LEGEND_CLICK : ChartConfigExtractor.ON_CLICK;
-
 		ChartDataSnapshot snapshot = _snapshot;
-		if (datasetIndex < 0 || datasetIndex >= snapshot._handlerRefs.size()) {
+		boolean legend = ZONE_LEGEND.equals(arguments.get(ZONE));
+		int index = index(arguments, INDEX);
+		int datasetIndex = index(arguments, DATASET_INDEX);
+		boolean legendOfDataset = legend && datasetIndex >= 0;
+		if (legend && !legendOfDataset) {
+			datasetIndex = datasetWithLegendHandler(snapshot);
+		}
+		if (datasetIndex < 0 || datasetIndex >= snapshot._handlerRefs.size() || (index < 0 && !legendOfDataset)) {
 			return;
 		}
 
-		Map<String, String> dsHandlers = snapshot._handlerRefs.get(datasetIndex);
-		String handlerName = dsHandlers.get(handlerKey);
+		String handlerName = snapshot._handlerRefs.get(datasetIndex)
+			.get(legend ? ChartConfigExtractor.ON_LEGEND_CLICK : ChartConfigExtractor.ON_CLICK);
 		if (handlerName == null) {
 			return;
 		}
 
-		Handler handler = _handlers.get(handlerName);
-		if (handler == null) {
-			return;
+		ViewCommandModel command = _handlers.get(handlerName).command();
+		if (legendOfDataset) {
+			LegendEntry entry = snapshot._legendEntries.get(datasetIndex);
+			command.execute(entry.metadata(), entry.arguments());
+		} else {
+			command.execute(resolveMetadata(snapshot, datasetIndex, index),
+				resolveArguments(snapshot, datasetIndex, index));
 		}
+	}
 
-		handler.command().execute(resolveMetadata(snapshot, datasetIndex, index),
-			resolveArguments(snapshot, datasetIndex, index));
+	/** The index of the first dataset with a handler for its legend, {@code -1} for none. */
+	private static int datasetWithLegendHandler(ChartDataSnapshot snapshot) {
+		for (int n = 0; n < snapshot._handlerRefs.size(); n++) {
+			if (snapshot._handlerRefs.get(n).containsKey(ChartConfigExtractor.ON_LEGEND_CLICK)) {
+				return n;
+			}
+		}
+		return -1;
+	}
+
+	/** The index the client reports under the given name, {@code -1} for none. */
+	private static int index(Map<String, Object> arguments, String name) {
+		return arguments.get(name) instanceof Number number ? number.intValue() : -1;
 	}
 
 	/**
@@ -239,12 +282,12 @@ public class ReactChartJsControl extends ReactControl {
 	 * </p>
 	 *
 	 * @param arguments
-	 *        Contains {@code datasetIndex} (int) and {@code index} (int).
+	 *        Contains {@link #DATASET_INDEX} and {@link #INDEX}.
 	 */
 	@ReactCommandHandler("tooltip")
 	void handleTooltip(Map<String, Object> arguments) {
-		int datasetIndex = ((Number) arguments.get("datasetIndex")).intValue();
-		int index = ((Number) arguments.get("index")).intValue();
+		int datasetIndex = index(arguments, DATASET_INDEX);
+		int index = index(arguments, INDEX);
 
 		ChartDataSnapshot snapshot = _snapshot;
 		if (datasetIndex < 0 || datasetIndex >= snapshot._tooltipRefs.size()) {
@@ -271,8 +314,8 @@ public class ReactChartJsControl extends ReactControl {
 		if (html != null) {
 			putState(TOOLTIP_CONTENT, Map.of(
 				"html", html.toString(),
-				"datasetIndex", datasetIndex,
-				"index", index
+				DATASET_INDEX, datasetIndex,
+				INDEX, index
 			));
 		}
 	}

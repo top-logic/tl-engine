@@ -6,6 +6,7 @@
 package com.top_logic.react.flow.client.control;
 
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -897,14 +898,27 @@ public class FlowDiagramClientControl implements DiagramContext {
 	 * ancestors within the diagram, <code>null</code> if there is none.
 	 */
 	private Widget findSelectable(Element target) {
-		Element svgElement = Js.cast(_svg.getElement());
-		for (Element element = target; element != null && element != svgElement; element = element.parentElement) {
-			Object widget = getAttachedWidget(element);
-			if (widget instanceof Widget && SelectionUtil.isSelectable((Widget) widget)) {
-				return (Widget) widget;
+		for (Widget widget : elementsAt(target, Js.cast(_svg.getElement()))) {
+			if (SelectionUtil.isSelectable(widget)) {
+				return widget;
 			}
 		}
 		return null;
+	}
+
+	/**
+	 * The elements of the diagram that are drawn by the given DOM element or by one of its ancestors
+	 * within the given drawing, the innermost one first.
+	 */
+	static List<Widget> elementsAt(Element target, Element svgElement) {
+		List<Widget> result = new ArrayList<>();
+		for (Element element = target; element != null && element != svgElement; element = element.parentElement) {
+			Object widget = getAttachedWidget(element);
+			if (widget instanceof Widget) {
+				result.add((Widget) widget);
+			}
+		}
+		return result;
 	}
 
 	/**
@@ -1541,14 +1555,12 @@ public class FlowDiagramClientControl implements DiagramContext {
 
 	void onChange(Object... args) {
 		try {
-			if (!_scope.hasChanges()) {
+			String patch = takeChanges();
+			if (patch == null) {
 				DomGlobal.console.info("No update sent because there are no changes.");
 				return;
 			}
 
-			applyScopeChanges(_scope.getDirty());
-
-			String patch = createPatch();
 			if (!DomGlobal.document.contains(_control)) {
 				DomGlobal.console.info(
 					"Cancel sending update of patch, because control was removed from client: ", patch);
@@ -1562,6 +1574,19 @@ public class FlowDiagramClientControl implements DiagramContext {
 		} finally {
 			_scope.reset();
 		}
+	}
+
+	/**
+	 * Draws the changed elements and takes the changes not sent to the server so far.
+	 *
+	 * @return The patch with the changes, {@code null} if there are none.
+	 */
+	private String takeChanges() {
+		if (!_scope.hasChanges()) {
+			return null;
+		}
+		applyScopeChanges(_scope.getDirty());
+		return createPatch();
 	}
 
 	private String createPatch() {
@@ -1779,6 +1804,12 @@ public class FlowDiagramClientControl implements DiagramContext {
 		List<String> buttons = pressedButtons.stream().map(x -> x.name()).collect(Collectors.toList());
 		JavaScriptObject args = createClickArgs(FlowControlCommon.ARG_NODE_ID, nodeId,
 			FlowControlCommon.ARG_MOUSE_BUTTONS, toJsStringArray(buttons));
+
+		// The click must not overtake the selection it made.
+		String patch = takeChanges();
+		if (patch != null) {
+			setString(args, FlowControlCommon.ARG_PATCH, patch);
+		}
 		send(FlowControlCommon.CMD_DISPATCH_CLICK, args, false);
 	}
 

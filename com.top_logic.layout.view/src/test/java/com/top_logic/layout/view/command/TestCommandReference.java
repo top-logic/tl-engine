@@ -10,6 +10,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -23,12 +24,15 @@ import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.KBSetup;
 import test.com.top_logic.layout.react.control.TextPart;
 import test.com.top_logic.layout.view.command.ArgumentsProbe;
+import test.com.top_logic.layout.view.command.TestExecutabilityArguments;
 
 import com.top_logic.basic.ConfigurationError;
 import com.top_logic.basic.DefaultFileManager;
 import com.top_logic.basic.FileManager;
 import com.top_logic.basic.config.ConfigurationException;
+import com.top_logic.basic.config.ConfigurationReader;
 import com.top_logic.basic.config.DefaultInstantiationContext;
+import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.io.FileUtilities;
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.io.character.CharacterContents;
@@ -450,6 +454,95 @@ public class TestCommandReference extends TestCase {
 
 		model(content, "<command-ref name='plain'/>", "row").execute("r2");
 		assertEquals("r2", ArgumentsProbe.SEEN.get(1).value());
+	}
+
+	/**
+	 * The parameters of a click handler take the place of the inputs of the referenced command with
+	 * the same name, for its rules and its actions; a missing value is {@code null}.
+	 */
+	public void testParametersOfClickHandler() throws Exception {
+		_flag.set("channel");
+		_shown.set("shown");
+		ViewCommandModel show = clickHandler("parameters='month'",
+			command("show", "Show", "inputs='" + FLAG + " as ticket, " + SHOWN + " as month'",
+				"<executability><disabled-if expr=\"$month == 'locked'\"/></executability>"));
+
+		assertFalse(show.executability("r1", Map.of("month", "locked")).isExecutable());
+		show.execute("r1", Map.of("month", "May"));
+		ActionArguments seen = ArgumentsProbe.SEEN.get(0);
+		assertEquals("r1", seen.value());
+		assertEquals("r1", seen.get("ticket"));
+		assertEquals("May", seen.get("month"));
+
+		show.execute("r1", Map.of());
+		assertNull("Not the value of the input.", ArgumentsProbe.SEEN.get(1).get("month"));
+	}
+
+	/** A parameter named like the main argument of the referenced command is that argument. */
+	public void testParameterForMainArgument() throws Exception {
+		_flag.set("channel");
+		ViewCommandModel show = clickHandler("parameters='month'",
+			command("show", "Show", "inputs='" + FLAG + " as month'",
+				"<executability><disabled-if expr='$month == null'/></executability>"));
+
+		assertFalse("Not the clicked object.", show.executability("r1", Map.of()).isExecutable());
+		show.execute("r1", Map.of("month", "May"));
+		assertEquals("May", ArgumentsProbe.SEEN.get(0).value());
+		assertEquals(List.of("month"), ArgumentsProbe.SEEN.get(0).names());
+	}
+
+	/** The parameters of a click handler are passed to the parameters of the referenced command, too. */
+	public void testParameterOfReferencedCommand() throws Exception {
+		String parameter = TestExecutabilityArguments.ParameterizedCommand.PARAMETER;
+		ViewCommandModel show = clickHandler("parameters='" + parameter + "'",
+			"<action class='" + TestExecutabilityArguments.ParameterizedCommand.class.getName() + "' name='show'>" + PROBE
+				+ "</action>");
+
+		show.execute("r1", Map.of(parameter, "t"));
+		assertEquals("r1", ArgumentsProbe.SEEN.get(0).value());
+		assertEquals("t", ArgumentsProbe.SEEN.get(0).get(parameter));
+	}
+
+	/** An upload command run by a click handler decides over the values of the parameters. */
+	public void testParametersForUpload() throws Exception {
+		String rule = "<executability><disabled-if expr=\"$month == 'locked'\"/></executability>";
+		ViewCommandModel other = clickHandler("parameters='month'", "<upload-command name='show' inputs='" + FLAG
+			+ " as ticket, " + SHOWN + " as month'>" + rule + PROBE + "</upload-command>");
+		assertFalse(other.executability("r1", Map.of("month", "locked")).isExecutable());
+		assertTrue(other.executability("r1", Map.of("month", "May")).isExecutable());
+
+		ViewCommandModel main = clickHandler("parameters='month, ticket'", "<upload-command name='show' inputs='" + FLAG
+			+ " as ticket, " + SHOWN + " as month'>" + rule + PROBE + "</upload-command>");
+		assertFalse(main.executability("r1", Map.of("month", "locked")).isExecutable());
+		assertTrue(main.executability("r1", Map.of("month", "May")).isExecutable());
+	}
+
+	/** A parameter the referenced command has no use for is an error naming handler, parameter and command. */
+	public void testUnknownParameterOfClickHandler() throws Exception {
+		try {
+			clickHandler("parameters='month'", command("show", "Show", "inputs='" + FLAG + "'", ""));
+			fail("The command has no input 'month'.");
+		} catch (ConfigurationError ex) {
+			String message = ex.getMessage();
+			for (String part : List.of("'click'", "'month'", "'show'", FLAG)) {
+				String name = part.replace("'", "");
+				assertTrue(message, message.contains(name));
+			}
+		}
+	}
+
+	/** The model of a click handler with the given attributes running the given command by reference. */
+	private ViewCommandModel clickHandler(String attributes, String command) throws Exception {
+		CommandScope scope = new CommandScope(List.of(model(_context, command, null)));
+		DefaultInstantiationContext instantiation = new DefaultInstantiationContext(TestCommandReference.class);
+		ConfigurationReader reader = new ConfigurationReader(instantiation,
+			Collections.singletonMap("handler", TypedConfiguration.getConfigurationDescriptor(ClickHandlerConfig.class)));
+		reader.setSource(CharacterContents.newContent("<handler name='click' " + attributes + "><action class='"
+			+ CommandReference.class.getName() + "' name='show'/></handler>"));
+		DeclaredClickHandler handler =
+			DeclaredClickHandler.compile(instantiation, (ClickHandlerConfig) reader.read());
+		instantiation.checkErrors();
+		return handler.createModel(_context.withScope(CommandScope.class, scope));
 	}
 
 	/** An upload command run by a trigger asks for the files of the value of the trigger. */

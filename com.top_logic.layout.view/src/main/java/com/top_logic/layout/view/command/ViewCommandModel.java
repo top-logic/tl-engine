@@ -404,6 +404,26 @@ public class ViewCommandModel implements ChannelCommandModel {
 	}
 
 	/**
+	 * Follows everything the {@link #executability(Object, Map) executability} for the elements of a
+	 * display depends on besides the values of the elements themselves, while the given control is
+	 * displayed.
+	 *
+	 * <p>
+	 * In contrast to {@link #followForRows(ReactControl, Runnable)}, a new value of an
+	 * {@link #getInputChannels() input channel} is reported, too.
+	 * </p>
+	 *
+	 * @param display
+	 *        The control displaying the elements.
+	 * @param onChange
+	 *        Run while the control is displayed whenever the executability for an element may have
+	 *        changed.
+	 */
+	public void followForElements(ReactControl display, Runnable onChange) {
+		_executability.forElements(onChange).followWhileDisplayed(_context, display, onChange);
+	}
+
+	/**
 	 * The arguments of a run of the command for the given main argument.
 	 */
 	protected ActionArguments arguments(Object main) {

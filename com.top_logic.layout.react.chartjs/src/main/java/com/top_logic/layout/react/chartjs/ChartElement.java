@@ -17,6 +17,7 @@ import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.annotation.EntryTag;
+import com.top_logic.basic.config.annotation.Key;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Nullable;
@@ -100,6 +101,16 @@ public class ChartElement implements UIElement {
 		 * </p>
 		 *
 		 * <p>
+		 * A click on an entry of the legend runs the {@code onLegendClick} handler. Where the entries
+		 * stand for datasets, the values of the entry are fields of the dataset: {@code legendMetadata}
+		 * is the object passed to the handler, {@code legendArguments} the map with the values of its
+		 * parameters. Where the entries stand for data points ({@code pie}, {@code doughnut},
+		 * {@code polarArea}), the handler receives the {@code metadata} and {@code arguments} of the
+		 * data point; the handler is the one of the first dataset naming one. These values stay on the
+		 * server, too.
+		 * </p>
+		 *
+		 * <p>
 		 * A dataset without a color of its own is displayed in a color of the active theme: one of the
 		 * eight categories, by the position of the dataset. A dataset whose color has a meaning names
 		 * the {@link ValueColor role} in its field {@code colorRole} instead, e.g.
@@ -124,6 +135,7 @@ public class ChartElement implements UIElement {
 		 * that is referenced from dataset {@code onClick} / {@code onLegendClick} keys.
 		 */
 		@Name(HANDLERS)
+		@Key(ClickHandlerConfig.NAME_ATTRIBUTE)
 		@EntryTag("handler")
 		@TreeProperty
 		List<ClickHandlerConfig> getHandlers();
@@ -133,6 +145,7 @@ public class ChartElement implements UIElement {
 		 * that is referenced from dataset {@code tooltip} keys.
 		 */
 		@Name(TOOLTIPS)
+		@Key(TooltipProviderConfig.NAME)
 		@EntryTag("tooltip")
 		List<TooltipProviderConfig> getTooltips();
 

@@ -514,6 +514,26 @@ describe('a tap on a touch screen', () => {
     }
   });
 
+  it('shows the tooltip of a disabled entry of a menu or a list', async () => {
+    for (const [holder, entry] of [['menu', 'menuitem'], ['listbox', 'option']]) {
+      const surface = document.createElement('div');
+      surface.setAttribute('role', holder);
+      control.append(surface);
+      const element = document.createElement('button');
+      element.setAttribute('role', entry);
+      element.disabled = true;
+      element.setAttribute(TOOLTIP_ATTR, 'text:' + DESCRIPTION);
+      surface.append(element);
+      await tap(icon(element));
+      expect(body(), holder).toBe(DESCRIPTION);
+      await tap(document.body);
+
+      element.disabled = false;
+      await tap(icon(element));
+      expect(shownTooltip(), holder).toBeNull();
+    }
+  });
+
   it('selects a row on a tap on a disabled checkbox in it, without a tooltip', async () => {
     const row = document.createElement('div');
     row.setAttribute('role', 'row');

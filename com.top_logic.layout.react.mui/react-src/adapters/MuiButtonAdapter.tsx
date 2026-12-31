@@ -66,8 +66,9 @@ const MuiButtonAdapter: React.FC<ButtonPartProps> = (props) => {
     disabled, busy, tabIndex, tooltip: _tooltip, keyGesture: _keyGesture, keyHint: _keyHint, badge, className, onClick: press,
     onMouseDown, onPointerDown, onKeyDown, ...attributes
   } = props;
-  // A busy button keeps the focus: it is not disabled, its press is dropped.
-  const onClick = busy ? undefined : press;
+  // A busy button keeps the focus: it is not disabled, its press is dropped. A disabled link is an anchor, which the
+  // browser does not keep from being clicked.
+  const onClick = busy || disabled ? undefined : press;
   const badgeAfterLabel = badge && <StateBadge badge={badge} alone={false} />;
   // The icon of a button showing its icon alone, with the badge over its corner: the element around the part
   // places it.

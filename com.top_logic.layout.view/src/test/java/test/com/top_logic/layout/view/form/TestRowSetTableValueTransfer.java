@@ -302,11 +302,15 @@ public class TestRowSetTableValueTransfer extends AbstractModelAccessTest {
 		CommandModel command = table.getTransferValuesCommand();
 		assertTrue(command.isVisible());
 		assertFalse(command.isExecutable());
+		assertEquals("The reason.", label(com.top_logic.layout.view.I18NConstants.ERROR_TABLE_HAS_NO_ROWS),
+			command.getTooltip());
 
 		boolean[] announced = new boolean[1];
 		command.addStateChangeListener(() -> announced[0] = true);
 		interaction(table::addRow);
 		assertTrue(command.isExecutable());
+		assertEquals("What it does.", label(com.top_logic.layout.view.I18NConstants.TABLE_TRANSFER_VALUES.tooltip()),
+			command.getTooltip());
 		assertTrue("The button follows.", announced[0]);
 	}
 
@@ -1201,6 +1205,10 @@ public class TestRowSetTableValueTransfer extends AbstractModelAccessTest {
 		TableElement result = (TableElement) context.getInstance((PolymorphicConfiguration<?>) reader.read());
 		context.checkErrors();
 		return result;
+	}
+
+	private static String label(ResKey key) {
+		return Resources.getInstance().getString(key);
 	}
 
 	/**

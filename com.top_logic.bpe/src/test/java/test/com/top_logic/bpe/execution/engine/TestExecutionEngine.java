@@ -5,6 +5,7 @@
  */
 package test.com.top_logic.bpe.execution.engine;
 
+import java.io.StringReader;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
@@ -15,6 +16,7 @@ import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
+import java.util.stream.Stream;
 
 import junit.framework.Test;
 
@@ -45,6 +47,7 @@ import com.top_logic.bpe.bpml.model.Collaboration;
 import com.top_logic.bpe.bpml.model.Edge;
 import com.top_logic.bpe.bpml.model.Event;
 import com.top_logic.bpe.bpml.model.EventDefinition;
+import com.top_logic.bpe.bpml.model.ExclusiveGateway;
 import com.top_logic.bpe.bpml.model.IntermediateCatchEvent;
 import com.top_logic.bpe.bpml.model.IntermediateThrowEvent;
 import com.top_logic.bpe.bpml.model.ManualTask;
@@ -70,6 +73,9 @@ import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.WrapperFactory;
 import com.top_logic.model.TLClassifier;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.search.expr.parser.ParseException;
+import com.top_logic.model.search.expr.parser.SearchExpressionParser;
+import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.model.search.persistency.attribute.expr.ExprStorageMapping;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.util.Resources;
@@ -359,6 +365,100 @@ public class TestExecutionEngine extends BasicTestCase {
 		}
 	}
 
+	/** The timer of a task that directly follows a parallel gateway starts with the task. */
+	public void testBoundaryTimerAfterParallelGateway() {
+		startTimerTask(LONG_INTERVAL);
+		Node waiting = manualTask();
+		Node task = boundaryEvent(300);
+		Node fork = before(parallelGateway(), waiting);
+		connect(fork, task);
+		ProcessExecution execution = createExecution(before(startEventWithoutTimer(), fork));
+		waitFor("The fork is passed.", () -> isActive(execution, task));
+		assertTrue(isActive(execution, waiting));
+		assertTrue("The timer runs.", isActive(execution, boundaryEventOf(task)));
+		waitForFinished(execution);
+	}
+
+	/** The timer of a task starts, when the process is moved to the task by a script. */
+	public void testBoundaryTimerAfterForcedTransition() throws ParseException {
+		Node task = boundaryEvent(DAY);
+		Node other = boundaryEvent(DAY);
+		ProcessExecution execution = createExecution(before(manualTask(), endEvent()));
+
+		forceTransition(execution, task);
+		assertActiveNodes(execution, task, boundaryEventOf(task));
+
+		// Of several tokens, the one of the task is moved, not the one of its timer.
+		for (int n = 0; n < 5; n++) {
+			forceTransition(execution, other);
+			update(execution);
+			assertActiveNodes(execution, other, boundaryEventOf(other));
+
+			forceTransition(execution, task);
+			update(execution);
+			assertActiveNodes(execution, task, boundaryEventOf(task));
+		}
+	}
+
+	/** Each way to a task creates a token for each of its boundary events. */
+	public void testBoundaryEventsOnEachWay() {
+		Node afterStep = taskWithBoundaryEvents();
+		ProcessExecution byUser = createExecution(before(manualTask(), afterStep));
+		finishTask(byUser);
+		assertActiveNodes(byUser, withBoundaryEvents(afterStep));
+
+		Node afterStart = taskWithBoundaryEvents();
+		ProcessExecution byStart = createExecution(before(startEventWithoutTimer(), afterStart));
+		update(byStart);
+		assertActiveNodes(byStart, withBoundaryEvents(afterStart));
+
+		Node afterGateway = taskWithBoundaryEvents();
+		Node gateway = inTransaction(() -> TlBpeBpmlFactory.getInstance().createExclusiveGateway());
+		connect(gateway, afterGateway);
+		inTransaction(() -> {
+			((ExclusiveGateway) gateway).setDefaultFlow((SequenceFlow) gateway.getOutgoing().iterator().next());
+			return null;
+		});
+		ProcessExecution byGateway = createExecution(gateway);
+		update(byGateway);
+		assertActiveNodes(byGateway, withBoundaryEvents(afterGateway));
+
+		Node afterFork = taskWithBoundaryEvents();
+		ProcessExecution byFork =
+			createExecution(before(startEventWithoutTimer(), before(parallelGateway(), afterFork)));
+		update(byFork);
+		assertActiveNodes(byFork, withBoundaryEvents(afterFork));
+	}
+
+	/** A parallel gateway without an outgoing edge ends its branch like every other node. */
+	public void testParallelGatewayAtTheEnd() {
+		ProcessExecution execution = createExecution(before(startEventWithoutTimer(), parallelGateway()));
+		update(execution);
+		assertActiveNodes(execution);
+	}
+
+	/**
+	 * When one branch reaches the end of the process, the tokens of the others are not processed any
+	 * more, whichever is processed first.
+	 */
+	public void testNoStepAfterEndEvent() {
+		Node fork = before(parallelGateway(), endEvent());
+		for (int n = 0; n < 5; n++) {
+			// Fails, if it is executed in a finished process.
+			connect(fork, before(serviceTask("p -> if($p.get(`tl.bpe.execution:ProcessExecution#executionState`)"
+				+ " != `tl.bpe.execution:ExecutionState#RUNNING`, throw('Executed after the end.'))"), manualTask()));
+		}
+		Node start = before(startEventWithoutTimer(), fork);
+		for (int n = 0; n < 5; n++) {
+			ProcessExecution execution = createExecution(start);
+			update(execution);
+			assertTrue(isFinished(execution));
+			assertActiveNodes(execution);
+			update(execution);
+			assertActiveNodes(execution);
+		}
+	}
+
 	/** A user must not send a process to an event at which it can never continue. */
 	public void testChoosingEventWithoutTrigger() {
 		checkRefused(catchEvent(() -> TlBpeBpmlFactory.getInstance().createMessageEventDefinition()));
@@ -570,6 +670,48 @@ public class TestExecutionEngine extends BasicTestCase {
 		return task;
 	}
 
+	/** A task of a user with two timers and a message at its boundary. */
+	private static Node taskWithBoundaryEvents() {
+		Node task = boundaryEvent(DAY);
+		inTransaction(() -> {
+			for (EventDefinition definition : List.of(timer(2 * DAY).get(),
+				TlBpeBpmlFactory.getInstance().createMessageEventDefinition())) {
+				BoundaryEvent event = TlBpeBpmlFactory.getInstance().createBoundaryEvent();
+				event.setDefinition(definition);
+				event.setAttachedTo((Task) task);
+			}
+			return null;
+		});
+		return task;
+	}
+
+	private static Node boundaryEventOf(Node task) {
+		return inSystemContext(() -> ((Task) task).getBoundaryEvents().iterator().next());
+	}
+
+	private static Node[] withBoundaryEvents(Node task) {
+		return inSystemContext(() -> Stream.concat(Stream.of(task), ((Task) task).getBoundaryEvents().stream())
+			.toArray(Node[]::new));
+	}
+
+	/** Checks that there is exactly one active token for each of the given nodes. */
+	private static void assertActiveNodes(ProcessExecution execution, Node... nodes) {
+		List<Node> active =
+			inSystemContext(() -> execution.getActiveTokens().stream().<Node> map(Token::getNode).toList());
+		assertEquals(active.toString(), nodes.length, active.size());
+		assertEquals(Set.of(nodes), Set.copyOf(active));
+	}
+
+	private static void forceTransition(ProcessExecution execution, Node task) throws ParseException {
+		QueryExecutor script =
+			QueryExecutor.compile(new SearchExpressionParser(new StringReader("e -> n -> forceTransition($e, $n)")).expr());
+		script.disableSecurity();
+		inTransaction(() -> {
+			assertEquals(Boolean.TRUE, script.execute(execution, task));
+			return null;
+		});
+	}
+
 	private static CollectingLogListener errorLog() {
 		return new CollectingLogListener(AssertNoErrorLogListener.ERROR_AND_ABOVE, true);
 	}
@@ -674,9 +816,13 @@ public class TestExecutionEngine extends BasicTestCase {
 	}
 
 	private static Node failingServiceTask() {
-		return beforeEnd(() -> {
+		return before(serviceTask("p -> throw('Expected in test.')"), endEvent());
+	}
+
+	private static Node serviceTask(String action) {
+		return inTransaction(() -> {
 			ServiceTask result = TlBpeBpmlFactory.getInstance().createServiceTask();
-			result.setAction(ExprStorageMapping.INSTANCE.getBusinessObject("p -> throw('Expected in test.')"));
+			result.setAction(ExprStorageMapping.INSTANCE.getBusinessObject(action));
 			return result;
 		});
 	}

@@ -18,9 +18,9 @@ import com.top_logic.bpe.bpml.display.RuleType;
 import com.top_logic.bpe.bpml.model.Collaboration;
 import com.top_logic.bpe.bpml.model.Edge;
 import com.top_logic.bpe.bpml.model.EndEvent;
-import com.top_logic.bpe.bpml.model.IntermediateEvent;
 import com.top_logic.bpe.bpml.model.ExclusiveGateway;
 import com.top_logic.bpe.bpml.model.Gateway;
+import com.top_logic.bpe.bpml.model.IntermediateEvent;
 import com.top_logic.bpe.bpml.model.Lane;
 import com.top_logic.bpe.bpml.model.LaneSet;
 import com.top_logic.bpe.bpml.model.Node;
@@ -145,10 +145,11 @@ public class GuiEngine {
 	 *
 	 * <p>
 	 * Each outgoing edge of the token's node leading to a {@link Task}, an {@link EndEvent}, or an
-	 * {@link IntermediateEvent} is a choice of its own. An edge leading to a {@link Gateway} that {@link #needsDecision(Node)
-	 * needs a decision} offers a choice for each {@link #isVisible(Token, Edge) visible} outgoing
-	 * edge of the gateway; an edge leading to an automatic gateway is a single choice. Choices
-	 * whose path is blocked by an error are included, see {@link Decision#getErrors()}.
+	 * {@link IntermediateEvent} is a choice of its own. An edge leading to a {@link Gateway} that
+	 * {@link #needsDecision(Node) needs a decision} offers a choice for each
+	 * {@link #isVisible(Token, Edge) visible} outgoing edge of the gateway; an edge leading to an
+	 * automatic gateway is a single choice. Choices whose path is blocked by an error are included,
+	 * see {@link Decision#getErrors()}.
 	 * </p>
 	 *
 	 * @return The choices, ordered by the {@link Edge#getWeight() weight} of their

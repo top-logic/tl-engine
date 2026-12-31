@@ -89,6 +89,11 @@ public class TestDeleteOrphanedAttributeValues extends AbstractLinkTableMigratio
 	 * An object exists in its branch only.
 	 */
 	public void testBranches() throws Exception {
+		if (!types().multipleBranches()) {
+			// This test uses branches, but there is no multiple branch support.
+			return;
+		}
+
 		insertObject(OBJECT_TABLE, LIVING, TYPE);
 		insertObject(OBJECT_TABLE, OTHER_BRANCH, BRANCHED, TYPE, 1, MAX);
 		insertValues(OBJECT_TABLE, TRUNK, LIVING, 1, MAX);

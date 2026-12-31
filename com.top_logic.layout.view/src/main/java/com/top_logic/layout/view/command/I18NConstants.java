@@ -259,6 +259,13 @@ public class I18NConstants extends I18NConstantsBase {
 	 */
 	public static ResKey ERROR_OBJECT_DELETED_MEANWHILE;
 
+	/**
+	 * @en This window takes the new settings once the running operation has ended and its message is closed.
+	 *
+	 * @see ApplyRegionalSettingsAction
+	 */
+	public static ResKey NOTICE_SETTINGS_APPLIED_AFTER_JOB;
+
 	static {
 		initConstants(I18NConstants.class);
 	}

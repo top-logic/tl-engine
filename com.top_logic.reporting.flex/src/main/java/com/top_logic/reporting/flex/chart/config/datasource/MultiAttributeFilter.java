@@ -11,7 +11,6 @@ import java.awt.Font;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
-import java.util.Comparator;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
@@ -63,6 +62,7 @@ import com.top_logic.layout.Accessor;
 import com.top_logic.layout.Control;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.IdentityAccessor;
+import com.top_logic.layout.LabelComparator;
 import com.top_logic.layout.ResPrefix;
 import com.top_logic.layout.basic.Command;
 import com.top_logic.layout.basic.DefaultDisplayContext;
@@ -421,16 +421,7 @@ public class MultiAttributeFilter implements InteractiveBuilder<Filter<Object>, 
 		Set<? extends TLClass> types = getTypes();
 		List<TLStructuredTypePart> attributes = filterSupported(GenericModelPreparationBuilder.allParts(types));
 		SelectField attField = FormFactory.newSelectField(ATTRIBUTE_COLUMN, attributes, false, false);
-		attField.setOptionComparator(new Comparator<TLStructuredTypePart>() {
-
-			@Override
-			public int compare(TLStructuredTypePart o1, TLStructuredTypePart o2) {
-				String s1 = MetaResourceProvider.INSTANCE.getLabel(o1);
-				String s2 = MetaResourceProvider.INSTANCE.getLabel(o2);
-				return s1.compareToIgnoreCase(s2);
-			}
-
-		});
+		attField.setOptionComparator(LabelComparator.newCachingInstance(MetaResourceProvider.INSTANCE));
 		AddRowExecutable addExecutable = new AddRowExecutable(attField);
 		CommandField addField = FormFactory.newCommandField(ADD_BUTTON, addExecutable);
 

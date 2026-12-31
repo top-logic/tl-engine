@@ -30,6 +30,7 @@ import junit.framework.Test;
 import test.com.top_logic.knowledge.service.db2.AbstractDBKnowledgeBaseClusterTest;
 
 import com.top_logic.basic.AbortExecutionException;
+import com.top_logic.basic.sql.DBHelper;
 import com.top_logic.dob.attr.MOPrimitive;
 import com.top_logic.dob.meta.MOCollectionImpl;
 import com.top_logic.knowledge.objects.KnowledgeAssociation;
@@ -49,6 +50,7 @@ import com.top_logic.knowledge.service.Branch;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.service.Revision;
 import com.top_logic.knowledge.service.Transaction;
+import com.top_logic.knowledge.service.db2.DialectSQL;
 
 /**
  * Tests searching objects that are not {@link InSet in a set}, and other conditions whose negation
@@ -629,10 +631,28 @@ public class TestNegatedInSet extends AbstractDBKnowledgeBaseClusterTest {
 
 	private RevisionQueryArguments at(Revision revision) {
 		return revisionArgs().setRequestedRevision(revision.getCommitNumber())
-			.setArguments(STRINGS, _data._ds.isEmpty() ? _data._ds : _data._ds.subList(0, 2));
+			.setArguments(arguments());
+	}
+
+	/** Values for {@link #parameters()}. */
+	private Object[] arguments() {
+		return new Object[] { STRINGS, _data._ds.isEmpty() ? _data._ds : _data._ds.subList(0, 2) };
+	}
+
+	/**
+	 * Checks the SQL that is created for the given expression in the dialects of all databases.
+	 */
+	private void checkSQL(SetExpression expr) {
+		for (DBHelper dialect : DialectSQL.all()) {
+			for (boolean fullLoad : new boolean[] { true, false }) {
+				DialectSQL.createSQL(dialect, kb(), queryUnresolved(parameters(), deepClone(expr), NO_ORDER),
+					fullLoad, arguments());
+			}
+		}
 	}
 
 	private Set<KnowledgeObject> search(SetExpression expr, Revision revision) {
+		checkSQL(expr);
 		return search(queryUnresolved(parameters(), expr, NO_ORDER), revision);
 	}
 
@@ -685,6 +705,11 @@ public class TestNegatedInSet extends AbstractDBKnowledgeBaseClusterTest {
 		void check(String name, Map<String, SetExpression> queries, Set<KnowledgeObject> expected,
 				Revision revision) {
 			for (Map.Entry<String, SetExpression> query : queries.entrySet()) {
+				try {
+					checkSQL(query.getValue());
+				} catch (RuntimeException | AssertionError ex) {
+					_messages.add(name + ", " + query.getKey() + ": " + ex);
+				}
 				for (LoadStrategy strategy : LoadStrategy.values()) {
 					RevisionQuery<KnowledgeObject> revisionQuery =
 						queryUnresolved(parameters(), deepClone(query.getValue()), NO_ORDER);
@@ -762,6 +787,70 @@ public class TestNegatedInSet extends AbstractDBKnowledgeBaseClusterTest {
 		assertBs(b -> x.contains(b) && !y.contains(b), () -> and(inX(), eqBinary(inY(), literal(false))));
 		assertBs(b -> true, () -> not(isNull(inX())));
 		assertBs(b -> false, () -> isNull(inX()));
+	}
+
+	/**
+	 * Tests expressions that deliver a boolean value instead of testing something.
+	 */
+	public void testBooleanValues() {
+		Transaction tx = begin();
+		KnowledgeObject isTrue = kb().createKnowledgeObject(X_NAME);
+		isTrue.setAttributeValue(X1_NAME, true);
+		KnowledgeObject isFalse = kb().createKnowledgeObject(X_NAME);
+		isFalse.setAttributeValue(X1_NAME, false);
+		commit(tx);
+
+		assertXs(set(isTrue), () -> flag());
+		assertXs(set(isFalse), () -> not(flag()));
+		assertXs(set(isTrue), () -> not(not(flag())));
+		assertXs(set(isTrue), () -> and(flag(), eqBinary(flag(), literal(true))));
+		assertXs(set(isTrue, isFalse), () -> or(flag(), eqBinary(flag(), literal(false))));
+		assertXs(set(isFalse), () -> eqBinary(not(flag()), literal(true)));
+		assertXs(set(isTrue, isFalse), () -> eqBinary(and(flag(), literal(true)), flag()));
+
+		for (boolean value : new boolean[] { true, false }) {
+			Set<KnowledgeObject> all = set(isTrue, isFalse);
+			assertEquals(value ? all : set(), searchWithParam(param("p"), value));
+			assertEquals(value ? set() : all, searchWithParam(not(param("p")), value));
+			assertEquals(value ? set(isTrue) : set(), searchWithParam(and(param("p"), flag()), value));
+		}
+	}
+
+	private static Expression flag() {
+		return attribute(X_NAME, X1_NAME);
+	}
+
+	private void assertXs(Set<KnowledgeObject> expected, Supplier<Expression> filter) {
+		assertEquals(expected, search(filter(allOf(X_NAME), filter.get()), Revision.CURRENT));
+	}
+
+	private Set<KnowledgeObject> searchWithParam(Expression filter, boolean value) {
+		List<ParameterDeclaration> params = params(paramDecl(MOPrimitive.BOOLEAN, "p"));
+		SetExpression search = filter(allOf(X_NAME), filter);
+		for (DBHelper dialect : DialectSQL.all()) {
+			DialectSQL.createSQL(dialect, kb(), queryUnresolved(params, deepClone(search), NO_ORDER), true, value);
+		}
+		return toSet(kb().search(queryUnresolved(params, search, NO_ORDER), revisionArgs().setArguments(value)));
+	}
+
+	/**
+	 * Tests a type check whose result is only known for the single types of a polymorphic search on
+	 * all branches.
+	 */
+	public void testTypeCheckOnAllBranches() {
+		createData();
+		SetExpression search = filter(anyOf(A_NAME), or(inSet(allOf(D_NAME)), a2("v")));
+		RevisionQuery<KnowledgeObject> query =
+			queryUnresolved(BranchParam.all, RangeParam.complete, NO_QUERY_PARAMETERS, search, NO_ORDER);
+		assertEquals(_data.as().stream().filter(a -> hasTypeD(a) || eq(a, A2_NAME, "v")).collect(Collectors.toSet()),
+			toSet(kb().search(query)));
+
+		SetExpression compared = filter(anyOf(A_NAME), eqBinary(inSet(allOf(D_NAME)), inSet(withA2V(A_NAME))));
+		RevisionQuery<KnowledgeObject> comparedQuery =
+			queryUnresolved(BranchParam.all, RangeParam.complete, NO_QUERY_PARAMETERS, compared, NO_ORDER);
+		assertEquals(
+			_data.as().stream().filter(a -> hasTypeD(a) == eq(a, A2_NAME, "v")).collect(Collectors.toSet()),
+			toSet(kb().search(comparedQuery)));
 	}
 
 	/**

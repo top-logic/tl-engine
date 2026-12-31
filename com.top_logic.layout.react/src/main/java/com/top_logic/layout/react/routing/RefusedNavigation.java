@@ -10,9 +10,11 @@ import java.util.List;
 import com.top_logic.basic.Logger;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.TeardownScope;
 import com.top_logic.layout.react.control.overlay.CoveringDialogs;
 import com.top_logic.layout.react.control.overlay.DialogHandle;
 import com.top_logic.layout.react.control.overlay.DialogManager;
+import com.top_logic.layout.react.control.overlay.DialogResult;
 import com.top_logic.layout.react.control.overlay.DirtyConfirmDialogControl;
 import com.top_logic.layout.react.dirty.ChannelVetoException;
 import com.top_logic.layout.react.dirty.StateHandler;
@@ -166,6 +168,12 @@ public class RefusedNavigation {
 	 * left to display, also when the resumed move is refused again by a form of the page.
 	 * </p>
 	 *
+	 * <p>
+	 * The question replaces one that is still {@link SSEUpdateQueue#getPendingQuestion() open} about
+	 * an earlier move: a reload keeps the dialogs of the page, and only the last move is the one the
+	 * user wants to make.
+	 * </p>
+	 *
 	 * @param queue
 	 *        The update queue of the window whose display refused the URL.
 	 * @param veto
@@ -189,12 +197,35 @@ public class RefusedNavigation {
 		List<StateHandler> handlers =
 			List.copyOf(CoveringDialogs.ofPage(dialogManager).dirtyHandlersWith(veto.getDirtyHandlers()));
 
-		DirtyConfirmDialogControl.openDialog(context, dialogManager, handlers, () -> {
+		closePendingQuestion(queue);
+
+		DialogHandle question = DirtyConfirmDialogControl.openQuestion(context, dialogManager, handlers, () -> {
 			// The user decided to leave the page: a dialog whose input was saved or discarded has
 			// nothing left to show, and must not stay behind should the move be refused once more.
-			closeDialogs(queue);
-			queue.enqueue(resume);
+			// A dialog that fails to close does not keep the browser from moving on.
+			TeardownScope.run(() -> {
+				closeDialogs(queue);
+				queue.enqueue(resume);
+			});
 		}, null);
+		queue.setPendingQuestion(question);
+	}
+
+	/**
+	 * Closes the question about an earlier move. A failure is logged and does not keep the question
+	 * about the current move from being asked.
+	 */
+	private static void closePendingQuestion(SSEUpdateQueue queue) {
+		DialogHandle pending = queue.getPendingQuestion();
+		if (pending == null) {
+			return;
+		}
+		try {
+			pending.close(DialogResult.cancelled());
+		} catch (RuntimeException | Error ex) {
+			Logger.error("Failed to close the question about an earlier move of the browser.", ex,
+				RefusedNavigation.class);
+		}
 	}
 
 }

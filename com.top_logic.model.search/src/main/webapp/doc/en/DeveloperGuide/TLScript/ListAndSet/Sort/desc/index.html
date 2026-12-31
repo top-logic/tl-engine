@@ -4,6 +4,7 @@
 <h2>Description</h2>
 <p>Reverses the order of the elements of a list coming from the comparison function <code class="hljs inlineCode">cmp</code>.</p>
 <p>The following applies: <code class="hljs inlineCode">compare(desc($cmp1), desc($cmp2))</code> = <code class="hljs inlineCode">-compare($cmp1,$cmp2)</code>. Care must be taken that <code class="hljs inlineCode">desc(....)</code> values are only compared with other <code class="hljs inlineCode">desc(...)</code> values of comparable content.</p>
+<p>Texts are in the reverse order of the current user's language, see <a class="tlObject" data-custom="true" href="?page=sort&amp;uuid=30b1f03d-7f93-4a98-a879-b523480ac72e">Sort</a>.</p>
 <p>See also <a class="tlObject" data-custom="true" href="?page=compare&amp;uuid=9b99eaf6-0a4d-4f83-a4b0-c22005a44494">Comparative value</a>.</p>
 <h2>Parameter</h2>
 <table class="tlDocTable">
@@ -34,3 +35,7 @@
 <pre>	<code>list(5, 8, 2, 6).sort(desc(x -&gt; y -&gt; compare($x, $y))).toString()</code>
 </pre>
 <p><span style="color:#3498db"><strong>Output:</strong></span> A set with the numbers [8, 6, 5, 2].</p>
+<h3>Sort texts in descending order</h3>
+<pre>	<code>list("Arzt", "Zoo", "Ärzte").sort(desc(comparator(x -&gt; $x)))</code>
+</pre>
+<p><span style="color:#3498db"><strong>Output:</strong></span> A list with the elements ["Zoo", "Ärzte", "Arzt"] if the language of the user is German.</p>

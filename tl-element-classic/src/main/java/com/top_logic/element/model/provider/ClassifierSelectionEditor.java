@@ -33,7 +33,6 @@ import com.top_logic.model.TLType;
 import com.top_logic.model.annotate.AnnotatedConfig;
 import com.top_logic.model.annotate.TLAnnotation;
 import com.top_logic.model.util.TLModelUtil;
-import com.top_logic.util.TLCollator;
 
 /**
  * {@link Editor} for the {@link EnumDefaultProvider.Config#getValue()} field that reacts on
@@ -77,7 +76,7 @@ public class ClassifierSelectionEditor implements Editor {
 			}
 		}
 
-		options(input, optionList(partModel), new FastListElementComparator(new TLCollator()));
+		options(input, optionList(partModel), new FastListElementComparator());
 		ConfigurationValue<Object> storage = configurationValue(model);
 		ListenerBinding binding1 = bindValue(input, storage, storageValue -> {
 			if (storageValue == null || type == null) {

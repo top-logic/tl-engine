@@ -359,7 +359,7 @@ public class TestColumnFilterDefaults extends TestCase {
 	public void testTextValuesExact() {
 		Column<Object, ?> column = column(_string, false);
 		MatchCounts counts = source(column, "b", "B", "a", "b", "").matchCounts(VALUE, ColumnFilter.KIND_VALUES);
-		assertEquals("The empty text is no value.", List.of("B", "a", "b", Option.NO_VALUE), counts.values());
+		assertEquals("The empty text is no value.", List.of("a", "b", "B", Option.NO_VALUE), counts.values());
 		assertEquals(2, counts.count("b"));
 		assertEquals(1, counts.count(Option.NO_VALUE));
 	}

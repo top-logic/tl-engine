@@ -6,7 +6,6 @@
 package com.top_logic.layout.view.admin.system;
 
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
@@ -42,6 +41,7 @@ import com.top_logic.table.filter.TextColumnFilter;
 import com.top_logic.table.impl.DefaultColumn;
 import com.top_logic.table.impl.DefaultTableView;
 import com.top_logic.table.impl.ListRowSource;
+import com.top_logic.util.TLCollator;
 
 /**
  * Table of the configured loggers, one row per logger with its name and an inline level selector that
@@ -213,7 +213,7 @@ public class LoggerLevelTable implements UIElement {
 		return DefaultColumn.<Map.Entry<String, String>, String> builder(id, value)
 			.label(label)
 			.renderer(CellContent::text)
-			.sort(() -> Comparator.<String> naturalOrder())
+			.sort(TLCollator::newCachingInstance)
 			.filter(new TextColumnFilter<>(text -> text))
 			.width(width)
 			.build();

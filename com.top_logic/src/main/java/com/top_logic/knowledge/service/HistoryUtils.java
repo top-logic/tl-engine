@@ -474,6 +474,8 @@ public class HistoryUtils {
 	 *        branched. Instances of other types are visible from the base
 	 *        branch. <code>null</code> means to branch instances of all
 	 *        types.
+	 *
+	 * @see HistoryManager#createBranch(Branch, Revision, Set)
 	 */
 	public static Branch createBranch(Branch baseBranch, Revision baseRevision, Set<? extends MetaObject> branchedTypes) {
 		return getHistoryManager().createBranch(baseBranch, baseRevision, branchedTypes);

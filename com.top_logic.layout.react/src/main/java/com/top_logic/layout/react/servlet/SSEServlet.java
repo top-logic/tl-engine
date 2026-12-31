@@ -9,8 +9,6 @@ import java.io.IOException;
 import java.io.PrintWriter;
 
 import jakarta.servlet.AsyncContext;
-import jakarta.servlet.AsyncEvent;
-import jakarta.servlet.AsyncListener;
 import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -53,7 +51,7 @@ public class SSEServlet extends HttpServlet {
 	private static final String CONNECTED_COMMENT = ": connected" + " ".repeat(2048) + "\n\n";
 
 	/**
-	 * Description of a stream connection in a
+	 * Description of a stream connection in the log, e.g. in a
 	 * {@link ReactWindowRegistry#reportStaleWindow(String, String) report}.
 	 */
 	private static final String EVENT_STREAM_REQUEST = "Event stream connection";
@@ -184,11 +182,9 @@ public class SSEServlet extends HttpServlet {
 	 * has ended.
 	 * </p>
 	 */
-	static final class StreamEndListener implements AsyncListener {
+	static final class StreamEndListener extends AsyncRequestListener {
 
 		private volatile SSEUpdateQueue _queue;
-
-		private final AsyncContext _asyncContext;
 
 		/**
 		 * Creates a {@link StreamEndListener}.
@@ -199,35 +195,16 @@ public class SSEServlet extends HttpServlet {
 		 *        The context of the stream.
 		 */
 		StreamEndListener(SSEUpdateQueue queue, AsyncContext asyncContext) {
+			super(asyncContext, EVENT_STREAM_REQUEST);
 			_queue = queue;
-			_asyncContext = asyncContext;
 		}
 
 		@Override
-		public void onComplete(AsyncEvent event) {
-			streamEnded();
-		}
-
-		@Override
-		public void onTimeout(AsyncEvent event) {
-			streamEnded();
-		}
-
-		@Override
-		public void onError(AsyncEvent event) {
-			streamEnded();
-		}
-
-		@Override
-		public void onStartAsync(AsyncEvent event) {
-			// Nothing to do.
-		}
-
-		private void streamEnded() {
+		protected void requestEnded() {
 			SSEUpdateQueue queue = _queue;
 			if (queue != null) {
-				queue.clearConnection(_asyncContext);
 				_queue = null;
+				queue.clearConnection(getContext());
 			}
 		}
 	}

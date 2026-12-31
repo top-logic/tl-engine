@@ -20,6 +20,7 @@ import junit.framework.TestSuite;
 import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.element.util.ElementWebTestSetup;
+import test.com.top_logic.knowledge.KBSetup;
 
 import com.top_logic.base.security.device.TLSecurityDeviceManager;
 import com.top_logic.basic.Logger.LogEntry;
@@ -269,6 +270,11 @@ public class TestElementSecurityStorage extends BasicTestCase {
 	 * A group existing in another branch only exists, although it is not found by its identifier.
 	 */
 	public void testGroupOfOtherBranch() {
+		if (!PersistencyLayer.getKnowledgeBase().getMORepository().multipleBranches()) {
+			// This test uses branches, but there is no multiple branch support.
+			return;
+		}
+
 		Branch branch = HistoryUtils.createBranch(HistoryUtils.getTrunk(), HistoryUtils.getLastRevision());
 		Group group = createGroup("elementStorageTrunk");
 		TLID id = group.tIdLocal();
@@ -480,6 +486,10 @@ public class TestElementSecurityStorage extends BasicTestCase {
 
 	/** Return the suite of tests to perform. */
 	public static Test suite() {
+		return KBSetup.withAndWithoutBranches(TestElementSecurityStorage::kbTest);
+	}
+
+	private static Test kbTest() {
 		return ElementWebTestSetup.createElementWebTestSetup(ServiceTestSetup.createSetup(
 			new TestSuite(TestElementSecurityStorage.class), TLSecurityDeviceManager.Module.INSTANCE,
 			PersonManager.Module.INSTANCE));

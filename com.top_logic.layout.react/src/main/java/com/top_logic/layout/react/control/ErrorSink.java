@@ -61,4 +61,15 @@ public interface ErrorSink {
 	 *        The info message content.
 	 */
 	void showInfo(HTMLFragment content);
+
+	/**
+	 * Runs the given action as soon as no message is shown to the user, at once if none is.
+	 *
+	 * <p>
+	 * A sink that does not know what it shows runs the action at once.
+	 * </p>
+	 */
+	default void whenMessagesClosed(Runnable action) {
+		action.run();
+	}
 }

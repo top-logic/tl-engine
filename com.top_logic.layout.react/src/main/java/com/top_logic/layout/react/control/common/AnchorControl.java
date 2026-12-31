@@ -9,6 +9,8 @@ import com.top_logic.basic.IdentifierUtil;
 import com.top_logic.knowledge.service.KBUtils;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.layout.CollapseForwarder;
+import com.top_logic.layout.react.control.layout.CollapsibleChild;
 import com.top_logic.model.TLObject;
 
 /**
@@ -23,7 +25,7 @@ import com.top_logic.model.TLObject;
  * from the same {@link #anchorId(Object)} helper, so they cannot drift.
  * </p>
  */
-public class AnchorControl extends ReactControl {
+public class AnchorControl extends ReactControl implements CollapsibleChild {
 
 	private static final String REACT_MODULE = "TLAnchor";
 
@@ -34,6 +36,8 @@ public class AnchorControl extends ReactControl {
 	private static final String ANCHOR = "anchor";
 
 	private final ReactControl _child;
+
+	private final CollapseForwarder _collapse = new CollapseForwarder();
 
 	/**
 	 * Creates a new {@link AnchorControl}.
@@ -61,6 +65,22 @@ public class AnchorControl extends ReactControl {
 	 */
 	public void setKey(String key) {
 		putState(ANCHOR, key);
+	}
+
+	/**
+	 * Hands the given container on to the content: the anchor adds nothing to it.
+	 */
+	@Override
+	public void setCollapseContainer(CollapseContainer container) {
+		_collapse.setCollapseContainer(container, _child);
+	}
+
+	/**
+	 * Hands the information on to the content, the only one shown in the place of this control.
+	 */
+	@Override
+	public void setShownAlone(boolean shownAlone) {
+		_collapse.setShownAlone(shownAlone, _child);
 	}
 
 	/**

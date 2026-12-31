@@ -7,7 +7,8 @@
    Wiederherstellen — auch die Panels eines darin eingeklappten Splits, die so Teile einer Leiste werden. Reicht die
    Breite des waagrechten Splits nicht für die Mindestbreiten seiner Flächen, stehen sie untereinander
    (data-tl-state~="stacked"); ein Split in einer solchen Fläche stellt seine Flächen ebenfalls untereinander
-   (data-tl-state~="stacked flowing"). */
+   (data-tl-state~="stacked flowing"). Eine eingeklappte Fläche, die keine Leiste ist, ist eine Zeile so hoch wie der
+   Kopf ihres Panels (data-tl-state~="collapsed-row"). */
 
 .tl-split {
   display: flex;
@@ -142,6 +143,24 @@
   height: 100%;
   padding: var(--tl-space-xs);
   border-bottom: 0;
+}
+
+/* Der Kopf füllt die ganze Leiste, und mit ihm reagiert sie überall auf den Klick, der das Panel öffnet: jeder
+   Behälter zwischen der Fläche und dem minimierten Panel (Stack, Inset, Formular, Anker) gibt ihm seine Höhe weiter. */
+.tl-split__pane[data-tl-state~="collapsed"] :is(.tl-panel[data-tl-state~="minimized"], :has(.tl-panel[data-tl-state~="minimized"])):not(.tl-split__pane, .tl-split__pane[data-tl-state~="collapsed"] .tl-drawer *) {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.tl-split__pane[data-tl-state~="collapsed"] .tl-anchor:not(.tl-split__pane[data-tl-state~="collapsed"] .tl-drawer *) {
+  display: flex;
+  flex-direction: column;
+}
+
+/* Eingeklappt ist die Fläche so schmal oder so niedrig wie der Kopf des minimierten Panels: ein Inset um das Panel hält
+   dann keinen Abstand, der den Kopf beschnitte oder neben ihm leer bliebe. */
+.tl-split__pane:is([data-tl-state~="collapsed"], [data-tl-state~="collapsed-row"]) .tl-inset:not(.tl-split__pane:is([data-tl-state~="collapsed"], [data-tl-state~="collapsed-row"]) .tl-drawer *) {
+  padding: 0;
 }
 
 .tl-split__pane[data-tl-state~="collapsed"] .tl-titlebar__title:not(.tl-split__pane[data-tl-state~="collapsed"] .tl-drawer *) {

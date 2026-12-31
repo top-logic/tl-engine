@@ -2,7 +2,8 @@
 
 <!--
 	Minimizable panels as list and detail, the detail behind a <switch>. The object "split" is shown in a
-	split panel of its own. The channels are registered by the test.
+	split panel of its own, "wrapped" in a panel within an inset, "several" in one beside another content.
+	The channels are registered by the test.
 -->
 <view>
 	<adaptive-detail selection="selected">
@@ -31,6 +32,23 @@
 						minimizable="true"
 						title="Other detail"
 					/>
+				</case>
+				<case test="$selected == 'wrapped'">
+					<inset>
+						<panel
+							minimizable="true"
+							title="Wrapped"
+						/>
+					</inset>
+				</case>
+				<case test="$selected == 'several'">
+					<inset>
+						<panel
+							minimizable="true"
+							title="One of several"
+						/>
+						<text label="Second"/>
+					</inset>
 				</case>
 				<default>
 					<panel

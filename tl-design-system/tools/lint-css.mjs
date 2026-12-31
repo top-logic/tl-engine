@@ -151,6 +151,7 @@ const MODIFIERS = {
   'tl-bounded': new Set([]),
   'tl-item': new Set([]),
   'tl-deck': new Set([]),
+  'tl-anchor': new Set([]), // Das Sprungziel um einen Inhalt; gestaltet nur in der eingeklappten Fläche (split.css).
   'tl-split': new Set(['horizontal', 'vertical']), // Alle eingeklappt: data-tl-state.
   'tl-side-rail': new Set(['start', 'end']), // Offen, Schublade, eigene Breite: data-tl-state.
   'tl-tile-stack': new Set([]), // Richtung und Übergang: data-tl-state.

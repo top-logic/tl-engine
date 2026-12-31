@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	A split panel whose panes hold a panel in an element around a single content, the last two a panel
+	beside another content. The channel is registered by the test.
+-->
+<view>
+	<split-panel orientation="horizontal">
+		<panes>
+			<pane size="10">
+				<form input="object">
+					<panel title="Form"/>
+				</form>
+			</pane>
+			<pane size="10">
+				<form
+					input="object"
+					with-inset="true"
+				>
+					<panel title="Form in an inset"/>
+				</form>
+			</pane>
+			<pane size="10">
+				<inset>
+					<panel title="Inset"/>
+				</inset>
+			</pane>
+			<pane size="10">
+				<anchor name="here">
+					<panel title="Anchor"/>
+				</anchor>
+			</pane>
+			<pane size="10">
+				<context-menu>
+					<panel title="Context menu"/>
+				</context-menu>
+			</pane>
+			<pane size="10">
+				<form input="object">
+					<panel title="Form of several"/>
+					<text label="Second"/>
+				</form>
+			</pane>
+			<pane size="10">
+				<inset>
+					<panel title="Inset of several"/>
+					<text label="Second"/>
+				</inset>
+			</pane>
+		</panes>
+	</split-panel>
+</view>

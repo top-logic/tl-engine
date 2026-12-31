@@ -13,7 +13,7 @@
 <style>
   .stage { height: 12rem; }
   .stage .tl-split__pane { flex: 1 1 0; min-width: 0; min-height: 0; }
-  .stage .tl-split__pane[data-tl-state~="collapsed"] { flex: 0 0 auto; }
+  .stage .tl-split__pane:is([data-tl-state~="collapsed"], [data-tl-state~="collapsed-row"]) { flex: 0 0 auto; }
 </style>
 </head>
 <body>
@@ -59,6 +59,24 @@
     <div class="stage"><div class="tl-split tl-split--horizontal" data-tl-state="stacked">
       <div class="tl-split__pane tl-region" id="s4-a"><div class="tl-panel"><div class="tl-titlebar"><h2 class="tl-titlebar__title tl-type-heading-sm">Eigenschaften</h2></div><div class="tl-panel__body"><div class="tl-inset tl-inset--panel"><p class="tl-type-body">So hoch wie der Inhalt.</p></div></div></div></div>
       <div class="tl-split__pane tl-region" id="s4-b"><div class="tl-panel tl-fill"><div class="tl-titlebar"><h2 class="tl-titlebar__title tl-type-heading-sm">Vorschau</h2></div><div class="tl-panel__body"><div class="tl-inset tl-inset--panel"><p class="tl-type-body">Füllt die sichtbare Höhe des Splits.</p></div></div></div></div>
+    </div></div>
+  </section>
+  <section class="specimen__base"><p class="tl-type-heading-sm">Minimiertes Panel in Stack, Inset, Formular und Anker: der Kopf füllt die Leiste (split-strip.test.mjs misst)</p>
+    <div class="stage"><div class="tl-split tl-split--horizontal" id="s6">
+      <div class="tl-split__pane tl-region" data-tl-state="collapsed"><div class="tl-stack tl-stack--column"><div class="tl-panel" data-tl-state="minimized"><div class="tl-titlebar"><h2 class="tl-titlebar__title tl-type-heading-sm">Stack</h2><div class="tl-titlebar__buttons"><button type="button" class="tl-button tl-button--ghost tl-button--sm tl-button--icon tl-type-body" aria-label="Wiederherstellen" aria-expanded="false"><i class="tl-icon-sm bi bi-window-stack tl-button__icon" aria-hidden="true"></i></button></div></div></div></div></div>
+      <div class="tl-split__pane tl-region" data-tl-state="collapsed"><div class="tl-inset tl-inset--panel"><div class="tl-panel" data-tl-state="minimized"><div class="tl-titlebar"><h2 class="tl-titlebar__title tl-type-heading-sm">Inset</h2><div class="tl-titlebar__buttons"><button type="button" class="tl-button tl-button--ghost tl-button--sm tl-button--icon tl-type-body" aria-label="Wiederherstellen" aria-expanded="false"><i class="tl-icon-sm bi bi-window-stack tl-button__icon" aria-hidden="true"></i></button></div></div></div></div></div>
+      <div class="tl-split__pane tl-region" data-tl-state="collapsed"><div class="tl-inset"><div class="tl-form-layout"><div class="tl-panel" data-tl-state="minimized"><div class="tl-titlebar"><h2 class="tl-titlebar__title tl-type-heading-sm">Formular</h2><div class="tl-titlebar__buttons"><button type="button" class="tl-button tl-button--ghost tl-button--sm tl-button--icon tl-type-body" aria-label="Wiederherstellen" aria-expanded="false"><i class="tl-icon-sm bi bi-window-stack tl-button__icon" aria-hidden="true"></i></button></div></div></div></div></div></div>
+      <div class="tl-split__pane tl-region" data-tl-state="collapsed"><div class="tl-anchor" data-tl-anchor="a"><div class="tl-panel" data-tl-state="minimized"><div class="tl-titlebar"><h2 class="tl-titlebar__title tl-type-heading-sm">Anker</h2><div class="tl-titlebar__buttons"><button type="button" class="tl-button tl-button--ghost tl-button--sm tl-button--icon tl-type-body" aria-label="Wiederherstellen" aria-expanded="false"><i class="tl-icon-sm bi bi-window-stack tl-button__icon" aria-hidden="true"></i></button></div></div></div></div></div>
+      <div class="tl-split__pane tl-region"><div class="tl-panel"><div class="tl-titlebar"><h2 class="tl-titlebar__title tl-type-heading-sm">Inhalt</h2></div><div class="tl-panel__body"></div></div></div>
+    </div></div>
+  </section>
+  <section class="specimen__base"><p class="tl-type-heading-sm">Dasselbe im senkrechten Split: die Zeile ist so hoch wie der Kopf</p>
+    <div class="stage"><div class="tl-split tl-split--vertical" id="s7">
+      <div class="tl-split__pane tl-region" data-tl-state="collapsed-row"><div class="tl-stack tl-stack--column"><div class="tl-panel" data-tl-state="minimized"><div class="tl-titlebar"><h2 class="tl-titlebar__title tl-type-heading-sm">Stack</h2><div class="tl-titlebar__buttons"><button type="button" class="tl-button tl-button--ghost tl-button--sm tl-button--icon tl-type-body" aria-label="Wiederherstellen" aria-expanded="false"><i class="tl-icon-sm bi bi-window-stack tl-button__icon" aria-hidden="true"></i></button></div></div></div></div></div>
+      <div class="tl-split__pane tl-region" data-tl-state="collapsed-row"><div class="tl-inset tl-inset--panel"><div class="tl-panel" data-tl-state="minimized"><div class="tl-titlebar"><h2 class="tl-titlebar__title tl-type-heading-sm">Inset</h2><div class="tl-titlebar__buttons"><button type="button" class="tl-button tl-button--ghost tl-button--sm tl-button--icon tl-type-body" aria-label="Wiederherstellen" aria-expanded="false"><i class="tl-icon-sm bi bi-window-stack tl-button__icon" aria-hidden="true"></i></button></div></div></div></div></div>
+      <div class="tl-split__pane tl-region" data-tl-state="collapsed-row"><div class="tl-inset"><div class="tl-form-layout"><div class="tl-panel" data-tl-state="minimized"><div class="tl-titlebar"><h2 class="tl-titlebar__title tl-type-heading-sm">Formular</h2><div class="tl-titlebar__buttons"><button type="button" class="tl-button tl-button--ghost tl-button--sm tl-button--icon tl-type-body" aria-label="Wiederherstellen" aria-expanded="false"><i class="tl-icon-sm bi bi-window-stack tl-button__icon" aria-hidden="true"></i></button></div></div></div></div></div></div>
+      <div class="tl-split__pane tl-region" data-tl-state="collapsed-row"><div class="tl-anchor" data-tl-anchor="a"><div class="tl-panel" data-tl-state="minimized"><div class="tl-titlebar"><h2 class="tl-titlebar__title tl-type-heading-sm">Anker</h2><div class="tl-titlebar__buttons"><button type="button" class="tl-button tl-button--ghost tl-button--sm tl-button--icon tl-type-body" aria-label="Wiederherstellen" aria-expanded="false"><i class="tl-icon-sm bi bi-window-stack tl-button__icon" aria-hidden="true"></i></button></div></div></div></div></div>
+      <div class="tl-split__pane tl-region"><div class="tl-panel"><div class="tl-titlebar"><h2 class="tl-titlebar__title tl-type-heading-sm">Inhalt</h2></div><div class="tl-panel__body"></div></div></div>
     </div></div>
   </section>
 </main>

@@ -9,8 +9,8 @@ import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.layout.CollapsibleChild.CollapseContainer;
 
 /**
- * Implementation of {@link CollapsibleChild} for a control that shows a single exchangeable content
- * and adds nothing beside it: the content takes part in the layout as if it stood in the place of
+ * Implementation of {@link CollapsibleChild} for a control that shows a single content, which may be
+ * exchanged, and adds nothing beside it: the content takes part in the layout as if it stood in the place of
  * the control itself.
  *
  * <p>
@@ -99,7 +99,13 @@ public final class CollapseForwarder {
 		}
 	}
 
-	private void open() {
+	/**
+	 * Opens the place, because it shows something that cannot collapse.
+	 */
+	public void open() {
+		if (_container == null) {
+			return;
+		}
 		_container.hidden(false);
 		_container.expanded();
 		_container.releaseSize();

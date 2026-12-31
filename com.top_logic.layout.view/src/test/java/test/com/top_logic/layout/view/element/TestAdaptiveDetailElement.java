@@ -1040,6 +1040,10 @@ public class TestAdaptiveDetailElement extends BasicTestCase {
 
 		_selected.set("other");
 		assertNotMinimizable(panel(control, "Other detail"));
+		_selected.set("wrapped");
+		assertNotMinimizable(panel(control, "Wrapped"));
+		_selected.set("several");
+		assertTrue("Not alone in the inset.", offersMinimize(panel(control, "One of several")));
 		_selected.set(null);
 		assertNotMinimizable(panel(control, "List"));
 		_selected.set("a");

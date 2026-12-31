@@ -260,7 +260,7 @@ public class PanelElement extends CommandScopeElement {
 		 * <p>
 		 * A panel that is shown alone in its place is never minimized, whatever is set here, because
 		 * nothing would take its room: as a side of a master-detail that does not show both sides next
-		 * to each other, or as a page of a tile stack.
+		 * to each other, as a page of a tile stack, or as the content of a wizard step.
 		 * </p>
 		 */
 		@Name(MINIMIZABLE)

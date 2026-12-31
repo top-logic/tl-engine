@@ -555,7 +555,7 @@ public class TableElement extends AbstractTableElement<TableElement.Config> {
 		// exists, so the target is filled in below.
 		ReactControl[] diagnosticsTarget = new ReactControl[1];
 		QueryRowSetBinding binding = new QueryRowSetBinding(
-			() -> tlObjectRows(refreshRows(rowsExecutor, ChannelInputs.arguments(inputChannels), diagnosticsTarget[0])),
+			() -> tlObjectRows(refreshRows(rowsExecutor, ChannelInputs.aliveArguments(inputChannels), diagnosticsTarget[0])),
 			createType != null ? createType : (rowType instanceof TLClass rowClass ? rowClass : null),
 			createType == null ? List.of() : List.copyOf(ModelAccessPolicy.concreteTypes(createType)),
 			_config.getOnRemove(),

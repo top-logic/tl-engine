@@ -7,7 +7,9 @@ package test.com.top_logic.layout.view.model;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Stream;
 
@@ -189,6 +191,79 @@ public class TestRowSourceObserver extends TestCase {
 
 		assertEquals("The channel change reaches the sink, the transient element notwithstanding.",
 			List.of(List.of()), delivered);
+	}
+
+	/**
+	 * Tests that no deleted element is delivered, whichever input is announced before the one of the
+	 * elements: one only the cells read, one the elements do not depend on, one handled by the
+	 * handler, or one the elements are read again for from an input still holding the deleted object.
+	 * The change of the elements announced afterwards leads to the same result.
+	 */
+	public void testDeletedElementIsNotDelivered() {
+		for (String first : List.of("cell", "independent", "handled", "other")) {
+			DeletableItem kept = new DeletableItem("kept");
+			DeletableItem deleted = new DeletableItem("deleted");
+			TLObject transientElement = transientObject();
+			List<Object> before = List.of(kept, deleted, "value", transientElement);
+			List<Object> after = List.of(kept, "value", transientElement);
+
+			ViewChannel rows = new DefaultViewChannel("rows");
+			// The value the elements are read from, still holding the deleted object until the
+			// channel is told to change.
+			List<List<Object>> source = new ArrayList<>(List.of(before));
+			Map<String, ViewChannel> channels = new HashMap<>();
+			for (String name : List.of("cell", "independent", "handled", "other")) {
+				channels.put(name, new DefaultViewChannel(name));
+			}
+			List<List<Object>> delivered = new ArrayList<>();
+			int[] handled = { 0 };
+			RowSourceObserver<Object> observer = new RowSourceObserver<>(before,
+				args -> source.get(0), Set.of(),
+				List.of(rows, channels.get("independent"), channels.get("handled"), channels.get("other")),
+				delivered::add)
+					.withRowIndependentInputs(List.of(channels.get("independent")))
+					.withCellInputs(List.of(channels.get("cell")))
+					.onInputsChanged(List.of(channels.get("handled")), () -> handled[0]++);
+			observer.attach(null);
+			assertEquals(first, List.of(), delivered);
+
+			deleted.markDeleted();
+			channels.get(first).set("changed");
+
+			assertEquals("The elements left are delivered: " + first, List.of(after), delivered);
+			assertEquals("The handler runs as well: " + first, first.equals("independent") ? 1 : 0, handled[0]);
+
+			delivered.clear();
+			source.set(0, after);
+			rows.set("changed");
+			assertEquals("The same elements again: " + first, List.of(after), delivered);
+
+			delivered.clear();
+			handled[0] = 0;
+			channels.get("independent").set("changed again");
+			assertEquals("Nothing is deleted any more: " + first, List.of(), delivered);
+			assertEquals(first, 1, handled[0]);
+			observer.detach();
+		}
+	}
+
+	/**
+	 * Tests that a value holding a deleted object is an element like any other: what is in it is up to
+	 * the script computing it.
+	 */
+	public void testValueHoldingDeletedObjectIsDelivered() {
+		DeletableItem deleted = new DeletableItem("deleted");
+		List<Object> elements = List.of(Map.of("object", deleted));
+		ViewChannel cell = new DefaultViewChannel("cell");
+		List<List<Object>> delivered = new ArrayList<>();
+		RowSourceObserver<Object> observer = new RowSourceObserver<>(elements, args -> elements, Set.of(), List.of(),
+			delivered::add).withCellInputs(List.of(cell));
+		observer.attach(null);
+
+		deleted.markDeleted();
+		cell.set("changed");
+
+		assertEquals(List.of(elements), delivered);
 	}
 
 	/**

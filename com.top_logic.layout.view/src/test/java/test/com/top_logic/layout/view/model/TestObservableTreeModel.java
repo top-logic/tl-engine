@@ -87,6 +87,9 @@ public class TestObservableTreeModel extends TestCase {
 
 	private ViewChannel _input;
 
+	/** The channels only the cells of the tree under test read. */
+	private List<ViewChannel> _cellInputs = List.of();
+
 	private ObservableTreeModel _observer;
 
 	private ReactTreeControl _treeControl;
@@ -363,6 +366,114 @@ public class TestObservableTreeModel extends TestCase {
 		assertNull("The node of the deleted object is gone.", node(_a1));
 		assertEquals("What is left of the child list is displayed.", List.of(_a2), childObjects(nodeA));
 		assertTrue("The node the deleted object hung in stays open.", nodeA.isExpanded());
+	}
+
+	/**
+	 * Tests that a deleted leaf is gone when the display is told about a change of a channel only the
+	 * cells read, and that the deletion reported afterwards changes nothing more.
+	 */
+	public void testDeletedLeafGoneBeforeCellInputChange() {
+		checkGoneBeforeInputChange(true, _a1, List.of(_a2), List.of(_a, _b));
+	}
+
+	/**
+	 * Tests the same for a change of a channel the tree does not depend on, which tells the display
+	 * about the nodes as well where some are gone.
+	 */
+	public void testDeletedLeafGoneBeforeRowIndependentInputChange() {
+		checkGoneBeforeInputChange(false, _a1, List.of(_a2), List.of(_a, _b));
+	}
+
+	/**
+	 * Tests that a deleted object with displayed children is gone with them.
+	 */
+	public void testDeletedOpenNodeGoneBeforeCellInputChange() {
+		checkGoneBeforeInputChange(true, _a, null, List.of(_b));
+	}
+
+	/**
+	 * Tests that a deleted object displayed at two places loses both nodes, and that the nodes it
+	 * hung in stay open.
+	 */
+	public void testObjectAtSeveralPlacesGoneBeforeCellInputChange() {
+		_children.put(_b, new ArrayList<>(List.of(_a1, _a2)));
+
+		checkGoneBeforeInputChange(true, _a1, List.of(_a2), List.of(_a, _b));
+
+		assertEquals(List.of(_a2), childObjects(node(_b)));
+		assertTrue(node(_b).isExpanded());
+	}
+
+	/**
+	 * Tests that a tree whose root object is deleted tells its display nothing about a changed input,
+	 * and is built anew once its input names another root.
+	 */
+	public void testNothingRedrawnBelowDeletedRoot() {
+		ViewChannel cell = new DefaultViewChannel("cell");
+		ViewChannel independent = new DefaultViewChannel("independent");
+		_cellInputs = List.of(cell);
+		RecordingDisplay display = new RecordingDisplay();
+		startTree(Set.of(), null, List.of(_input, independent), List.of(independent), display);
+		display.clear();
+
+		_root.markDeleted();
+		cell.set("changed");
+		independent.set("changed");
+		assertEquals(0, display._nodesChanged);
+		assertEquals(0, display._inputsChanged);
+		assertEquals(0, display._replaced);
+
+		_input.set(_a);
+		assertEquals(1, display._replaced);
+		assertEquals(List.of(_a1, _a2), childObjects(root()));
+	}
+
+	/**
+	 * Deletes the given object, changes an input first and reports the deletion afterwards.
+	 *
+	 * @param cellInput
+	 *        Whether the cells read the input, otherwise the tree does not depend on it.
+	 * @param childrenOfA
+	 *        The children {@link #_a} has left, {@code null} where it has no node any more.
+	 * @param topLevel
+	 *        The children the root has left.
+	 */
+	private void checkGoneBeforeInputChange(boolean cellInput, Item deleted, List<TLObject> childrenOfA,
+			List<TLObject> topLevel) {
+		ViewChannel changed = new DefaultViewChannel("changed");
+		_cellInputs = cellInput ? List.of(changed) : List.of();
+		RecordingDisplay display = new RecordingDisplay();
+		startTree(Set.of(), null, cellInput ? List.of(_input) : List.of(_input, changed),
+			cellInput ? List.of() : List.of(changed), display);
+		int[] structureChanges = { 0 };
+		_observer.addStructureListener(() -> structureChanges[0]++);
+		expand(_a);
+		expand(_b);
+		display.clear();
+
+		deleted.markDeleted();
+		changed.set("changed");
+
+		assertEquals("The display never sees a node of the deleted object.", List.of(), display._deletedSeen);
+		assertNull(node(deleted));
+		assertEquals(topLevel, childObjects(root()));
+		if (childrenOfA != null) {
+			assertEquals(childrenOfA, childObjects(node(_a)));
+			assertTrue("The node the deleted object hung in stays open.", node(_a).isExpanded());
+		}
+		assertTrue("The other nodes stay open.", node(_b).isExpanded());
+		assertEquals(1, display._nodesChanged);
+		assertEquals(cellInput ? 0 : 1, display._inputsChanged);
+		assertEquals("The selection is told about the gone node.", 1, structureChanges[0]);
+
+		display.clear();
+		_scope.report(ModelChangeEvent.ChangeType.DELETED, deleted);
+		assertEquals("The deletion reported afterwards changes nothing.", 0, display._nodesChanged);
+		assertEquals(1, structureChanges[0]);
+
+		changed.set("changed again");
+		assertEquals(cellInput ? 1 : 0, display._nodesChanged);
+		assertEquals("Nothing is gone, so the structure did not change.", 1, structureChanges[0]);
 	}
 
 	/**
@@ -1008,11 +1119,13 @@ public class TestObservableTreeModel extends TestCase {
 
 		_observer = new ObservableTreeModel(display.apply(ObservableTreeModel.Display.of(_treeControl)), treeModel,
 			args -> args[0], builder, parentFunction, observedTypes, inputs)
-				.withRowIndependentInputs(rowIndependentInputs);
+				.withRowIndependentInputs(rowIndependentInputs)
+				.withCellInputs(_cellInputs);
 	}
 
 	/**
-	 * The builder computing the children of a node from the structure the test holds.
+	 * The builder computing the children of a node from the structure the test holds, without the
+	 * deleted ones.
 	 */
 	private TreeBuilder<DefaultTreeUINode> builder() {
 		return new TreeBuilder<>() {
@@ -1027,6 +1140,9 @@ public class TestObservableTreeModel extends TestCase {
 				_childListsComputed.add(node.getBusinessObject());
 				List<DefaultTreeUINode> children = new ArrayList<>();
 				for (TLObject child : _children.getOrDefault(node.getBusinessObject(), List.of())) {
+					if (!child.tValid()) {
+						continue;
+					}
 					children.add(createNode(node.getModel(), node, child));
 				}
 				return children;
@@ -1120,9 +1236,23 @@ public class TestObservableTreeModel extends TestCase {
 
 		private final String _name;
 
+		private boolean _deleted;
+
 		Item(TLStructuredType type, String name) {
 			super(type, null);
 			_name = name;
+		}
+
+		/**
+		 * Makes this object one that was deleted.
+		 */
+		void markDeleted() {
+			_deleted = true;
+		}
+
+		@Override
+		public boolean tValid() {
+			return !_deleted;
 		}
 
 		@Override
@@ -1139,7 +1269,7 @@ public class TestObservableTreeModel extends TestCase {
 	/**
 	 * Wraps the display of the tree control and records what it is told.
 	 */
-	private static class RecordingDisplay
+	private class RecordingDisplay
 			implements Function<ObservableTreeModel.Display, ObservableTreeModel.Display> {
 
 		/** The nodes invalidated, in the order they were. */
@@ -1148,8 +1278,14 @@ public class TestObservableTreeModel extends TestCase {
 		/** How often the display was told that its nodes changed. */
 		int _nodesChanged;
 
+		/** How often the display was told that its inputs changed. */
+		int _inputsChanged;
+
 		/** How often the tree was replaced. */
 		int _replaced;
+
+		/** The deleted objects that had a node when the display was told anything. */
+		final List<Object> _deletedSeen = new ArrayList<>();
 
 		/**
 		 * Forgets what was recorded so far.
@@ -1157,7 +1293,18 @@ public class TestObservableTreeModel extends TestCase {
 		void clear() {
 			_invalidated.clear();
 			_nodesChanged = 0;
+			_inputsChanged = 0;
 			_replaced = 0;
+			_deletedSeen.clear();
+		}
+
+		private void recordDeleted(DefaultTreeUINode node) {
+			if (node.getBusinessObject() instanceof TLObject object && !object.tValid()) {
+				_deletedSeen.add(object);
+			}
+			if (node.isInitialized()) {
+				node.getChildren().forEach(this::recordDeleted);
+			}
 		}
 
 		@Override
@@ -1172,7 +1319,15 @@ public class TestObservableTreeModel extends TestCase {
 				@Override
 				public void nodesChanged() {
 					_nodesChanged++;
+					recordDeleted(root());
 					display.nodesChanged();
+				}
+
+				@Override
+				public void inputsChanged() {
+					_inputsChanged++;
+					recordDeleted(root());
+					display.inputsChanged();
 				}
 
 				@Override

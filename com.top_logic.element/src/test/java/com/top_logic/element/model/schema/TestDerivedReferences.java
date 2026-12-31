@@ -160,10 +160,12 @@ public class TestDerivedReferences extends BasicTestCase {
 		try (H2QueryPlans plans = new H2QueryPlans(pool)) {
 			assertEquals(Set.of(owners.get(42)), targets.get(42).tReferers(reference(OWNER, "mono")));
 			Long current = Revision.CURRENT_REV;
-			long branch = HistoryUtils.getTrunk().getBranchId();
+			// Without a branch column, the requested branch is compared with the trunk.
+			Long trunk = HistoryUtils.getTrunk().getBranchId();
 			String plan = plans.explain(sql -> sql.startsWith("SELECT") && sql.contains("MONO_ID")
 				&& sql.substring(sql.indexOf("WHERE")).contains("MONO_ID") && !sql.contains("SPECIAL"),
-				current, current, branch, targets.get(42).tIdLocal().toStorageValue(), current, current, branch);
+				current, current, trunk, trunk, targets.get(42).tIdLocal().toStorageValue(), current, current, trunk,
+				trunk);
 			Logger.info("Search for the owners of a target: " + plan, TestDerivedReferences.class);
 			String condition = H2QueryPlans.indexCondition(plan);
 			assertTrue(plan, condition.contains("_MONO"));

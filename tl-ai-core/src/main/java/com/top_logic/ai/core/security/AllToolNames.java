@@ -20,6 +20,7 @@ import com.top_logic.ai.core.security.ToolAccessPolicy.BackgroundAllowlist;
 import com.top_logic.ai.core.security.ToolAccessPolicy.GroupMembership;
 import com.top_logic.ai.core.security.ToolAccessPolicy.RoleAccess;
 import com.top_logic.ai.core.security.ToolAccessPolicy.ToolPermissions;
+import com.top_logic.util.TLCollator;
 
 /**
  * The tools an administrator can pick from when writing a {@link ToolAccessPolicy}.
@@ -91,7 +92,8 @@ public class AllToolNames extends Function0<List<String>> {
 	 * @return The option list, alphabetically and without duplicates.
 	 */
 	static List<String> union(Collection<String> callableTools, ToolAccessPolicy policy) {
-		Set<String> names = new TreeSet<>(callableTools);
+		Set<String> names = new TreeSet<>(new TLCollator());
+		names.addAll(callableTools);
 		if (policy != null) {
 			for (GroupMembership group : policy.getToolGroups().values()) {
 				names.addAll(TopLogicAgentDefinitions.toNames(group.getTools()));

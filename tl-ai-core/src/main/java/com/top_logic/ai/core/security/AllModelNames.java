@@ -15,6 +15,7 @@ import com.top_logic.basic.func.Function0;
 import com.top_logic.ai.core.agent.TopLogicAgentDefinitions;
 import com.top_logic.ai.core.provider.LLMProviderService;
 import com.top_logic.ai.core.security.ToolAccessPolicy.ModelRoleAccess;
+import com.top_logic.util.TLCollator;
 
 /**
  * The language models an administrator can pick from when writing a {@link ToolAccessPolicy}.
@@ -53,7 +54,7 @@ public class AllModelNames extends Function0<List<String>> {
 	 * @return The option list, alphabetically and without duplicates.
 	 */
 	static List<String> union(Collection<String> configuredModels, ToolAccessPolicy policy) {
-		Set<String> names = new TreeSet<>();
+		Set<String> names = new TreeSet<>(new TLCollator());
 		for (String name : configuredModels) {
 			if (name != null && !name.isBlank()) {
 				names.add(name);

@@ -32,8 +32,6 @@ import com.top_logic.layout.provider.MetaLabelProvider;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.button.ButtonTone;
 import com.top_logic.layout.react.control.button.CommandModel;
-import com.top_logic.layout.react.control.button.CommandPlacement;
-import com.top_logic.layout.react.control.button.SimpleCommandModel;
 import com.top_logic.layout.react.control.overlay.ConfirmDialogControl;
 import com.top_logic.layout.react.control.overlay.DialogManager;
 import com.top_logic.layout.react.servlet.DeliveryScope;
@@ -245,9 +243,9 @@ public class RowByRowEdit implements StateHandler {
 	/** See {@link #rights()}. */
 	private final RightsRecheck _rights;
 
-	private final SimpleCommandModel _saveCommand;
+	private final RowSetCommandModel _saveCommand;
 
-	private final SimpleCommandModel _discardCommand;
+	private final RowSetCommandModel _discardCommand;
 
 	/**
 	 * Creates a {@link RowByRowEdit}.
@@ -265,18 +263,11 @@ public class RowByRowEdit implements StateHandler {
 		_locks.setDialogsClosed(this::dialogsClosed);
 		_rights = new RightsRecheck(context);
 		Resources resources = Resources.getInstance();
-		_saveCommand = SimpleCommandModel.create(COMMAND_SAVE_ROW,
-			resources.getString(I18NConstants.TABLE_SAVE_ROW), ctx -> saveEditedRow(null))
-			.setImage(Icons.FORM_SAVE)
-			.setPlacement(CommandPlacement.TOOLBAR)
-			.setVisible(this::offersEditing)
-			.setExecutable(this::isRowEdited);
-		_discardCommand = SimpleCommandModel.create(COMMAND_DISCARD_ROW,
-			resources.getString(I18NConstants.TABLE_DISCARD_ROW), ctx -> discardEditedRow(null))
-			.setImage(Icons.FORM_CANCEL)
-			.setPlacement(CommandPlacement.TOOLBAR)
-			.setVisible(this::offersEditing)
-			.setExecutable(this::isRowEdited);
+		_saveCommand = new RowSetCommandModel(COMMAND_SAVE_ROW, resources.getString(I18NConstants.TABLE_SAVE_ROW),
+			Icons.FORM_SAVE, this::editedRowState, ctx -> saveEditedRow(null));
+		_discardCommand =
+			new RowSetCommandModel(COMMAND_DISCARD_ROW, resources.getString(I18NConstants.TABLE_DISCARD_ROW),
+				Icons.FORM_CANCEL, this::editedRowState, ctx -> discardEditedRow(null));
 	}
 
 	/**
@@ -919,6 +910,17 @@ public class RowByRowEdit implements StateHandler {
 	 */
 	private boolean isRowEdited() {
 		return _editedRow != null;
+	}
+
+	/**
+	 * The state of the commands saving and discarding the {@link #editedRow() edited row}.
+	 */
+	private ExecutableState editedRowState() {
+		if (!offersEditing()) {
+			return ExecutableState.NOT_EXEC_HIDDEN;
+		}
+		return isRowEdited() ? ExecutableState.EXECUTABLE
+			: ExecutableState.createDisabledState(I18NConstants.ERROR_NO_ROW_EDITED);
 	}
 
 	private boolean offersEditing() {

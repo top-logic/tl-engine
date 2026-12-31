@@ -27,7 +27,7 @@ afterAll(async () => {
 function baseExtensions() {
   return [
     HtmlPassthrough,
-    StarterKit.configure({ link: false, trailingNode: false }),
+    StarterKit.configure({ link: false, code: false, codeBlock: false, trailingNode: false }),
     ObjectLink.configure({ openOnClick: false }),
     ObjectMention,
   ];

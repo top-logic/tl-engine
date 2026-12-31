@@ -151,12 +151,30 @@ public interface PendingChanges {
 	 * The committed value of the given attribute of the given updated or removed item, i.e. its
 	 * value before the transaction.
 	 *
+	 * <p>
+	 * The value of a reference is the referenced item, also if that item is deleted in the
+	 * transaction. In this case, the result is the item contained in {@link #getRemoved()}: Its
+	 * {@link KnowledgeItem#tId()} and {@link KnowledgeItem#tTable()} are available, but its
+	 * attributes must not be accessed. Their values before the transaction are again available
+	 * through this method.
+	 * </p>
+	 *
+	 * <p>
+	 * A referenced item that is not in memory is loaded from the database. A listener that only
+	 * needs the key of the referenced item reads it without loading the item using
+	 * {@link KnowledgeItem#getReferencedKey(String)} within
+	 * {@link KnowledgeBase#withoutModifications(com.top_logic.basic.util.ComputationEx2)}. A listener
+	 * that needs the referenced items of many changed items loads them at once by passing these keys
+	 * to {@link KBUtils#bulkLoad(KnowledgeBase, java.util.Collection)}.
+	 * </p>
+	 *
 	 * @param item
 	 *        An item of {@link #getUpdated()} or {@link #getRemoved()}.
 	 * @param attributeName
 	 *        The name of an attribute of the item's table or of a flexible attribute.
-	 * @return The value the attribute had before the transaction. <code>null</code> for a flexible
-	 *         attribute without value.
+	 * @return The value the attribute had before the transaction. <code>null</code> for a reference
+	 *         or a flexible attribute without value. A value that cannot be read, e.g. a reference to
+	 *         an item that does not exist, is logged and reported as <code>null</code>.
 	 *
 	 * @throws IllegalArgumentException
 	 *         If the given item is neither contained in {@link #getUpdated()} nor in

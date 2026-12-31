@@ -32,11 +32,6 @@
   outline-offset: calc(-1 * var(--tl-focus-offset));
 }
 
-/* Die Kopfzelle einer Tabelle hebt sich im Editor ab; Schrift und Linie kommen aus prose.css. */
-.tl-rich-text .tl-prose th {
-  background: var(--tl-surface-layer-nested);
-}
-
 /* Die Quelle (Umschalter der Leiste, master #29860): eine Textarea an Stelle der Schreibfläche, mit deren
    Innenabstand und Mindesthöhe; Rand und Fehler zeichnet der Rahmen, die Typo-Klasse tl-type-code trägt das TSX. */
 .tl-rich-text__source {
@@ -63,7 +58,7 @@
   padding: var(--tl-space-2xs) var(--tl-space-xs);
   border: var(--tl-border-width-sm) dashed var(--tl-border-separator);
   border-radius: var(--tl-radius-sm);
-  background: var(--tl-surface-layer-nested);
+  background: var(--tl-surface-code);
   color: var(--tl-text-secondary);
   white-space: pre-wrap;
   overflow-wrap: anywhere;

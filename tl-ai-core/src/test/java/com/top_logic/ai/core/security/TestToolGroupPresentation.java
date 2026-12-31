@@ -83,6 +83,18 @@ public class TestToolGroupPresentation extends TestCase {
 			AllSecurityRoles.union(List.of("Existing"), policy));
 	}
 
+	/** The options are ordered in the language of the user. */
+	public void testOptionsAreOrderedInTheLanguage() {
+		List<String> names = List.of("Zoo", "Ärzte", "apfel", "Arzt");
+		List<String> expected = List.of("apfel", "Arzt", "Ärzte", "Zoo");
+
+		assertEquals(expected, AllSecurityRoles.union(names, null));
+		assertEquals(expected, AllAgentNames.union(names, null));
+		assertEquals(expected, AllModelNames.union(names, null));
+		assertEquals(expected, AllMcpServerNames.union(names, null));
+		assertEquals(expected, AllToolNames.union(names, null));
+	}
+
 	/** Without a role store and without a policy there is nothing to offer, and nothing breaks. */
 	public void testRoleOptionsSurviveWithoutARoleStore() {
 		assertEquals(List.of(), new AllSecurityRoles().apply());

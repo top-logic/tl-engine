@@ -5,8 +5,14 @@
  */
 package test.com.top_logic.layout.react.servlet;
 
+import java.util.List;
+import java.util.Set;
+
 import junit.framework.TestCase;
 
+import com.top_logic.basic.Logger.LogEntry;
+import com.top_logic.basic.logging.Level;
+import com.top_logic.basic.tools.CollectingLogListener;
 import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.ReactContext;
@@ -22,6 +28,8 @@ import com.top_logic.layout.react.window.ReactWindowRegistry;
 public class TestSSEConnectionLoss extends TestCase {
 
 	private static final int CONTROLS = 5;
+
+	private static final String WINDOW = "vLoss";
 
 	private SSEUpdateQueue _queue;
 
@@ -74,6 +82,51 @@ public class TestSSEConnectionLoss extends TestCase {
 
 		assertEquals("no write after the one that failed", connected + 1, stream.writes());
 		assertClientGone();
+	}
+
+	/**
+	 * A stream the container has ended in another thread, just before the heartbeat writes to it,
+	 * is dropped like one whose write fails: the heartbeat goes on, and the client counts as gone.
+	 * One line of the log names the window and the exception, without a stack trace.
+	 */
+	public void testStreamEndedByContainerDropsStream() throws Exception {
+		_queue.setWindowName(WINDOW);
+		FakeAsyncRequest stream = new FakeAsyncRequest();
+		_queue.setConnection(stream.context());
+		stream.context().complete();
+
+		List<LogEntry> log = logOf(_queue::sendHeartbeat);
+
+		assertClientGone();
+		assertEquals(1, log.size());
+		LogEntry entry = log.get(0);
+		assertEquals(Level.INFO, entry.getPriority());
+		assertTrue(entry.getMessage(), entry.getMessage().contains(WINDOW));
+		assertTrue(entry.getMessage(), entry.getMessage().contains(IllegalStateException.class.getName()));
+		assertFalse("No stack trace.", entry.getException().hasValue());
+	}
+
+	/** A stream lost by a failing write, as a client leaves it that goes away, logs nothing. */
+	public void testLossByFailingWriteIsNotLogged() throws Exception {
+		FakeAsyncRequest stream = new FakeAsyncRequest();
+		_queue.setConnection(stream.context());
+		stream.failWritesAfter(stream.writes());
+
+		List<LogEntry> log = logOf(_queue::sendHeartbeat);
+
+		assertClientGone();
+		assertEquals(List.of(), log);
+	}
+
+	private static List<LogEntry> logOf(Runnable action) {
+		CollectingLogListener listener =
+			new CollectingLogListener(Set.of(Level.INFO, Level.WARN, Level.ERROR, Level.FATAL), true);
+		try {
+			action.run();
+		} finally {
+			listener.deactivate();
+		}
+		return listener.getLogEntries();
 	}
 
 	/**

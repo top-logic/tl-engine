@@ -192,10 +192,12 @@ public class TestDerivedColumns extends BasicTestCase {
 		try (H2QueryPlans plans = new H2QueryPlans(pool)) {
 			assertEquals(expected.tHandle(),
 				kb.getObjectByAttribute(table.getName(), attribute, value));
+			// Without a branch column, the requested branch is compared with the trunk.
+			Long trunk = HistoryUtils.getTrunk().getBranchId();
 			String plan = plans.explain(sql -> sql.startsWith("SELECT")
 				&& sql.contains("FROM \"" + table.getDBMapping().getDBName() + "\"")
 				&& sql.substring(sql.indexOf("WHERE")).contains(column),
-				Revision.CURRENT_REV, Revision.CURRENT_REV, HistoryUtils.getTrunk().getBranchId(), value);
+				Revision.CURRENT_REV, Revision.CURRENT_REV, trunk, trunk, value);
 			Logger.info("Search by '" + attribute + "': " + plan, TestDerivedColumns.class);
 			return plan;
 		}

@@ -91,7 +91,7 @@ public final class ServiceSnapshot {
 	 */
 	public static ServiceSnapshot current() {
 		List<BasicRuntimeModule<?>> modules = new ArrayList<>(ModuleUtil.getAllModules());
-		modules.sort(Comparator.comparing(ServiceSnapshot::label));
+		modules.sort(Comparator.comparing(ServiceSnapshot::label, new TLCollator()));
 		return new ServiceSnapshot(List.copyOf(modules));
 	}
 

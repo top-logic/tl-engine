@@ -19,6 +19,8 @@ import com.top_logic.basic.listener.Registration;
 import com.top_logic.dob.identifier.ObjectKey;
 import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.view.channel.ChannelInputs;
+import com.top_logic.layout.view.channel.DeletedObjects;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredType;
@@ -69,6 +71,18 @@ import com.top_logic.table.impl.ListRowSource;
  * where they equal the ones at hand, since what the display builds from them may read the changed
  * attribute. So the elements of a table computed from the attributes of its input object follow an
  * edit of that object without any {@link ObservedTypes observed type}.
+ * </p>
+ *
+ * <p>
+ * The elements never contain a deleted object, whatever the order in which the channels and the
+ * objects announce a deletion: the element function receives the values of the channels without the
+ * deleted objects they still hold, a deleted object it yields is left out, and those among the
+ * elements at hand are dropped before the display is told about a change that does not read the
+ * elements again. Such a change then delivers the elements that are left to the sink, also where
+ * only the inputs-changed handler would run otherwise, which runs afterwards. A display drawing the
+ * elements again for a change the observer does not follow has them dropped by
+ * {@link #dropDeletedElements()} before. Only an element that is itself an object can be deleted: a
+ * value holding a deleted object is delivered as it is.
  * </p>
  *
  * <p>
@@ -192,10 +206,11 @@ public class RowSourceObserver<R> implements ModelListener, ViewChannel.ChannelL
 	 *
 	 * <p>
 	 * A change of such a channel does not re-evaluate the element function and leaves the elements
-	 * as they are; it only runs the {@link #onInputsChanged(Collection, Runnable) inputs-changed
-	 * handler}, so it counts among the channels declared to the handler in any case. The
-	 * element function still receives the channel's value at its declared position. A channel that
-	 * is not among the input channels is ignored.
+	 * as they are, except for the deleted objects among them; it only runs the
+	 * {@link #onInputsChanged(Collection, Runnable) inputs-changed handler}, so it
+	 * counts among the channels declared to the handler in any case. The element function still
+	 * receives the channel's value at its declared position. A channel that is not among the input
+	 * channels is ignored.
 	 * </p>
 	 *
 	 * @param channels
@@ -384,7 +399,7 @@ public class RowSourceObserver<R> implements ModelListener, ViewChannel.ChannelL
 	@Override
 	public void handleNewValue(ViewChannel sender, Object oldValue, Object newValue) {
 		if (_cellInputs.contains(sender)) {
-			_sink.accept(_elements);
+			cellInputsChanged();
 			return;
 		}
 		if (_rowIndependentInputs.contains(sender)) {
@@ -430,16 +445,63 @@ public class RowSourceObserver<R> implements ModelListener, ViewChannel.ChannelL
 		if (!_attached) {
 			return;
 		}
+		cellInputsChanged();
+	}
+
+	/**
+	 * Delivers the elements at hand again, without those deleted meanwhile.
+	 */
+	private void cellInputsChanged() {
+		dropDeleted();
 		_sink.accept(_elements);
 	}
 
 	/**
-	 * Runs the {@link #onInputsChanged(Collection, Runnable) inputs-changed handler}, if any.
+	 * Runs the {@link #onInputsChanged(Collection, Runnable) inputs-changed handler}, if any, after
+	 * delivering the elements that are left where some of them were deleted.
 	 */
 	private void inputsChanged() {
+		dropDeletedElements();
 		if (_onInputsChanged != null) {
 			_onInputsChanged.run();
 		}
+	}
+
+	/**
+	 * Drops the deleted objects among the elements at hand, and delivers the elements that are left
+	 * if there were any.
+	 *
+	 * <p>
+	 * To be called before the display draws the elements again for a reason this observer does not
+	 * know, while the deletion may not have been reported yet.
+	 * </p>
+	 */
+	public void dropDeletedElements() {
+		if (dropDeleted()) {
+			_sink.accept(_elements);
+		}
+	}
+
+	/**
+	 * Drops the deleted objects among the elements at hand.
+	 *
+	 * @return Whether there were any.
+	 */
+	private boolean dropDeleted() {
+		List<R> remaining = withoutDeleted(_elements);
+		if (remaining == _elements) {
+			return false;
+		}
+		replaceElements(remaining);
+		return true;
+	}
+
+	/**
+	 * The given elements without the deleted objects among them, the same list if there are none.
+	 */
+	@SuppressWarnings("unchecked")
+	private static <T> List<T> withoutDeleted(List<T> elements) {
+		return (List<T>) DeletedObjects.withoutDeleted(elements);
 	}
 
 	private void reEvaluate() {
@@ -497,7 +559,8 @@ public class RowSourceObserver<R> implements ModelListener, ViewChannel.ChannelL
 	}
 
 	/**
-	 * The elements the element function yields for the current input values.
+	 * The elements the element function yields for the current input values, without the deleted
+	 * objects an input still holds that has not announced its new value yet.
 	 */
 	private List<R> readElements() {
 		Collection<?> rows = _rowFunction.apply(readChannelValues());
@@ -507,7 +570,7 @@ public class RowSourceObserver<R> implements ModelListener, ViewChannel.ChannelL
 			R element = (R) row;
 			elements.add(element);
 		}
-		return elements;
+		return withoutDeleted(elements);
 	}
 
 	/**
@@ -516,7 +579,9 @@ public class RowSourceObserver<R> implements ModelListener, ViewChannel.ChannelL
 	private void replaceElements(List<R> elements) {
 		deregisterObjectListeners();
 		_elements = elements;
-		registerObjectListeners();
+		if (_attached) {
+			registerObjectListeners();
+		}
 	}
 
 	private void registerObjectListeners() {
@@ -566,11 +631,7 @@ public class RowSourceObserver<R> implements ModelListener, ViewChannel.ChannelL
 	}
 
 	private Object[] readChannelValues() {
-		Object[] values = new Object[_inputChannels.size()];
-		for (int n = 0; n < _inputChannels.size(); n++) {
-			values[n] = _inputChannels.get(n).get();
-		}
-		return values;
+		return ChannelInputs.aliveArguments(_inputChannels);
 	}
 
 	private static ObjectKey key(TLObject object) {

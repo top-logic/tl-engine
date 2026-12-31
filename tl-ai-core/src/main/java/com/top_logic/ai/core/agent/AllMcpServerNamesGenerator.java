@@ -17,6 +17,7 @@ import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.element.meta.form.EditContext;
 import com.top_logic.element.meta.kbbased.filtergen.ListGeneratorAdaptor;
 import com.top_logic.ai.core.mcp.McpServerRegistry;
+import com.top_logic.util.TLCollator;
 
 /**
  * {@link ListGeneratorAdaptor} providing all configured MCP server names as options, in alphabetical
@@ -52,7 +53,7 @@ public class AllMcpServerNamesGenerator extends ListGeneratorAdaptor {
 			return Collections.emptyList();
 		}
 		List<String> names = new ArrayList<>(McpServerRegistry.getInstance().getServerNames());
-		names.sort(String.CASE_INSENSITIVE_ORDER);
+		names.sort(new TLCollator());
 		return names;
 	}
 }

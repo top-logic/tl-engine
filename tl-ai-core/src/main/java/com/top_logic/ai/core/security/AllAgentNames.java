@@ -17,6 +17,7 @@ import com.top_logic.ai.core.agent.AgentDefinition;
 import com.top_logic.ai.core.agent.AgentDefinitionQuery;
 import com.top_logic.ai.core.agent.TopLogicAgentDefinitions;
 import com.top_logic.ai.core.security.ToolAccessPolicy.AgentRoleAccess;
+import com.top_logic.util.TLCollator;
 
 /**
  * The agents an administrator can pick from when writing a {@link ToolAccessPolicy}.
@@ -79,7 +80,7 @@ public class AllAgentNames extends Function0<List<String>> {
 	 * @return The option list, alphabetically and without duplicates.
 	 */
 	static List<String> union(Collection<String> existingAgents, ToolAccessPolicy policy) {
-		Set<String> names = new TreeSet<>();
+		Set<String> names = new TreeSet<>(new TLCollator());
 		for (String name : existingAgents) {
 			if (name != null && !name.isBlank()) {
 				names.add(name);

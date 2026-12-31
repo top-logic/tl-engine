@@ -852,7 +852,7 @@ public class DataGridElement implements UIElement {
 		grid.setShowRowHeaders(_config.getShowRowHeaders());
 		grid.setColumnSizing(_config.getColumnSizing());
 		if (_config.getDrag() != null) {
-			installDragSource(context, grid);
+			installDragSource(context, grid, observer);
 		}
 		if (!_drops.isEmpty()) {
 			grid.setDropTarget(DeclaredDrop.bind(context, grid, grid::refreshDropTarget, _drops));
@@ -872,8 +872,10 @@ public class DataGridElement implements UIElement {
 	/**
 	 * Makes the cards of the given grid draggable as the {@link Config#getDrag() drag} declares,
 	 * the {@link DataGridDragConfig#getCardExecutability() card rules} deciding per card.
+	 * The cards of deleted objects are dropped before the rules draw the cards again.
 	 */
-	private void installDragSource(ViewContext context, ReactDataGridControl grid) {
+	private void installDragSource(ViewContext context, ReactDataGridControl grid,
+			RowSourceObserver<?> observer) {
 		DataGridDragConfig drag = _config.getDrag();
 		DragSourceBinding.Source source = new DragSourceBinding.Source() {
 			@Override
@@ -888,11 +890,13 @@ public class DataGridElement implements UIElement {
 
 			@Override
 			public void setDragEnabled(boolean enabled) {
+				observer.dropDeletedElements();
 				grid.setDragEnabled(enabled);
 			}
 
 			@Override
 			public void refreshDragSource() {
+				observer.dropDeletedElements();
 				grid.refreshDragSource();
 			}
 		};

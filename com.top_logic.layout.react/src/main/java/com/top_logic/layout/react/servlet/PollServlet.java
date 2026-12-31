@@ -50,7 +50,8 @@ import com.top_logic.util.TLContextManager;
 public class PollServlet extends HttpServlet {
 
 	/**
-	 * Description of a poll in a {@link ReactWindowRegistry#reportStaleWindow(String, String) report}.
+	 * Description of a poll in the log, e.g. in a
+	 * {@link ReactWindowRegistry#reportStaleWindow(String, String) report}.
 	 */
 	private static final String POLL_REQUEST = "Poll for events";
 
@@ -127,6 +128,7 @@ public class PollServlet extends HttpServlet {
 		response.setCharacterEncoding("UTF-8");
 		response.setHeader("Cache-Control", "no-cache, no-store");
 		AsyncContext context = request.startAsync();
+		context.addListener(new AsyncRequestListener(context, POLL_REQUEST));
 		// The queue answers within POLL_HOLD_MILLIS; the container's limit is only the backstop.
 		context.setTimeout(SSEUpdateQueue.POLL_HOLD_MILLIS + 20_000);
 		return context;

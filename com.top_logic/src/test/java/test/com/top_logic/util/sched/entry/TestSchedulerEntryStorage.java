@@ -8,14 +8,17 @@ package test.com.top_logic.util.sched.entry;
 import java.util.Arrays;
 import java.util.regex.Pattern;
 
+import junit.framework.Test;
 import junit.framework.TestCase;
 
 import test.com.top_logic.basic.BasicTestCase;
+import test.com.top_logic.basic.module.ServiceTestSetup;
 
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.reflect.TypeIndex;
 import com.top_logic.util.sched.entry.SchedulerEntryStorage;
 import com.top_logic.util.sched.task.Task;
 import com.top_logic.util.sched.task.composite.CompositeTaskImpl;
@@ -152,6 +155,13 @@ public class TestSchedulerEntryStorage extends TestCase {
 		config.setName(name);
 		config.getTasks().addAll(Arrays.asList(taskConfigs));
 		return config;
+	}
+
+	/**
+	 * The suite of tests to execute.
+	 */
+	public static Test suite() {
+		return ServiceTestSetup.createSetup(TestSchedulerEntryStorage.class, TypeIndex.Module.INSTANCE);
 	}
 
 }

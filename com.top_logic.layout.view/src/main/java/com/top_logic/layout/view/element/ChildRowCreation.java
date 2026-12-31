@@ -10,6 +10,7 @@ import java.util.Collection;
 import java.util.List;
 
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.layout.view.I18NConstants;
 import com.top_logic.layout.view.channel.InputScript;
 import com.top_logic.layout.view.channel.InputValues;
 import com.top_logic.layout.view.channel.ItemFunction;
@@ -130,7 +131,8 @@ public class ChildRowCreation implements RowCreation {
 
 	/**
 	 * The first refusal of a type computed for the parent, see
-	 * {@link RowSetEditSession#createRefusal(TLClass, TLObject)}.
+	 * {@link RowSetEditSession#createRefusal(TLClass, TLObject)}. Where none is refused and the
+	 * selection is not a single row, one must be selected.
 	 */
 	@Override
 	public ResKey createRefusal(RowSetEditSession session, List<TLObject> selectedRows) {
@@ -141,7 +143,7 @@ public class ChildRowCreation implements RowCreation {
 				return refusal;
 			}
 		}
-		return null;
+		return selectedRows.size() == 1 ? null : I18NConstants.ERROR_NO_PARENT_ROW_SELECTED;
 	}
 
 	@Override

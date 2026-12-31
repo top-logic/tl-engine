@@ -4,6 +4,7 @@
 </pre>
 <h2>Description</h2>
 <p>Returns the comparison result of <code class="hljs inlineCode">expr1</code> and <code class="hljs inlineCode">expr2</code>. The comparison result is less than 0, equal to 0, greater than 0 if <code class="hljs inlineCode">expr1</code> is less than, equal to, or greater than <code class="hljs inlineCode">expr2</code>.</p>
+<p>Texts are compared by the rules of the current user's language, in the same order as by <a class="tlObject" data-custom="true" href="?page=sort&amp;uuid=30b1f03d-7f93-4a98-a879-b523480ac72e">sort()</a>. The result is 0 for equal texts only. The <a class="tlObject" data-custom="true" href="?page=Comparisons&amp;uuid=a9117c9d-c941-44d9-bdc1-00f4a25e8a7a">comparison operators</a> such as <code class="hljs inlineCode">&lt;</code>, in contrast, compare texts by their character codes. A condition that must have the same result for all users therefore uses the operators, not the sign of the comparison result.</p>
 <h2>Parameter</h2>
 <table class="tlDocTable">
  <thead>
@@ -48,8 +49,11 @@
 <h3>Strings</h3>
 <pre>	<code>compare("z", "a")</code>
 </pre>
-<p><span style="color:#3498db"><strong>Output:</strong></span> 25</p>
-<p>When comparing strings, not only is the result less than, greater than, or equal to 0 output, but additionally defines how far apart the strings are.</p>
+<p><span style="color:#3498db"><strong>Output:</strong></span> 1</p>
+<h3>Strings in the language of the user</h3>
+<pre>	<code>compare("Ärzte", "Zoo")</code>
+</pre>
+<p><span style="color:#3498db"><strong>Output:</strong></span> -1 if the language of the user is German. <code class="hljs inlineCode">"Ärzte" &lt; "Zoo"</code>, in contrast, is <code class="hljs inlineCode">false</code>, since the character code of "Ä" is greater than that of "Z".</p>
 <h3>Boolean values</h3>
 <pre>	<code>compare("true", "false")</code>
 </pre>

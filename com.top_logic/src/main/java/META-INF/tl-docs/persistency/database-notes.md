@@ -84,9 +84,9 @@ seeks each value of the list together with the branch, also in an index that sta
   objects reads 21 instead of 301 rows of the association table. On H2 the option is on by default: without a configured value,
   `H2Helper.seeksInListOnFirstIndexColumnOnly()` decides, and an existing H2 database is converted
   at its next start.
-- An application that does not use branches runs single-branch
-  (`top-logic.singleBranch.config.xml`); its tables have no `BRANCH` column at all. With the
-  single-branch configuration, the deletions measured above took 2.3 s / 0.9 s / 0.8 s instead of
+- An application that does not use branches does not enable them
+  (`top-logic.multipleBranches.config.xml`); its tables have no `BRANCH` column at all. With a
+  single branch, the deletions measured above took 2.3 s / 0.9 s / 0.8 s instead of
   21.1 s / 7.5 s / 8.8 s (Trac #29877), see [branches](doc:persistency/branches).
 
 Both options can be changed for an existing database; the tables are converted at the next start.

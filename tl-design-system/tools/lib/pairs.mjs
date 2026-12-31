@@ -126,6 +126,11 @@ export function kontrastPaare(T) {
   for (const fill of ['border-interactive', ...STATUS.map((s) => `status-${s}-text`)])
     for (const bg of ['surface-base', 'surface-layer', 'surface-layer-nested', 'surface-overlay',
       'surface-interactive-hover', 'surface-selected', 'surface-brand-subtle']) paar(fill, bg, 3.0);
+  // Code und Kopfzelle im Fließtext, auch mit einem Link: Text auf ihrer durchscheinenden Fläche. Markup, das der
+  // Editor als Quelltext zeigt, steht in text-secondary auf der Fläche von Code, nur in der Schreibfläche eines Felds.
+  for (const g of GRUENDE_HOF)
+    for (const s of ['surface-code', 'surface-header-cell']) for (const fg of ['text-primary', 'text-link']) paar(fg, `${s}/${g}`, 4.5);
+  paar('text-secondary', 'surface-code/surface-field', 4.5);
   // Tooltip: Text auf der inversen Fläche (Welle 5d).
   paar('text-inverse', 'surface-inverse', 4.5);
   for (const [name, { surface }] of Object.entries(T.derived.light))

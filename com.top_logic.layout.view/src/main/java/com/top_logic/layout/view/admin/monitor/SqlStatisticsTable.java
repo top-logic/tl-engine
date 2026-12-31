@@ -33,6 +33,7 @@ import com.top_logic.table.filter.TextColumnFilter;
 import com.top_logic.table.impl.DefaultColumn;
 import com.top_logic.table.impl.DefaultTableView;
 import com.top_logic.table.impl.ListRowSource;
+import com.top_logic.util.TLCollator;
 
 /**
  * Read-only table of captured SQL statement statistics, one row per normalized statement with its
@@ -88,7 +89,7 @@ public class SqlStatisticsTable implements UIElement {
 		columns.add(DefaultColumn.<Entry<String, Statistics>, String> builder("statement", Entry::getKey)
 			.label(I18NConstants.SQL_COLUMN_STATEMENT)
 			.renderer(CellContent::text)
-			.sort(() -> Comparator.<String> naturalOrder())
+			.sort(TLCollator::newCachingInstance)
 			.filter(new TextColumnFilter<>(text -> text))
 			.width(640)
 			.build());

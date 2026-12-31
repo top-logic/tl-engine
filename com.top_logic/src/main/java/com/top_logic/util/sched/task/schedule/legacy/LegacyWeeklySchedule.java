@@ -285,15 +285,17 @@ public class LegacyWeeklySchedule extends AbstractSchedulingAlgorithm<LegacyWeek
 			calc = CalendarUtil.createCalendar(last);
 		}
 
-		if ((last == SchedulingAlgorithm.NO_SCHEDULE)
-			|| !calcNextTime(calc, daytype, interval, stopHour, stopMinute)) {
+		boolean hasNextToday = isScheduledDay(calc)
+			&& (calcStartTimeToday(calc, hour, minute)
+				|| (last != SchedulingAlgorithm.NO_SCHEDULE
+					&& calcNextTime(calc, daytype, interval, stopHour, stopMinute)));
+		if (!hasNextToday) {
 			int i = 0;
 			int daysInWeek = calc.getActualMaximum(Calendar.DAY_OF_WEEK);
 
 			for (; i < daysInWeek; i++) {
 				calc.add(Calendar.DAY_OF_WEEK, 1);
-				int day = calc.get(Calendar.DAY_OF_WEEK) - 1; // Days start at 1
-				if (0 != ((1 << day) & daymask)) {
+				if (isScheduledDay(calc)) {
 					calcStartTime(calc, hour, minute);
 					nextShed = calc.getTimeInMillis();
 					break;
@@ -310,6 +312,12 @@ public class LegacyWeeklySchedule extends AbstractSchedulingAlgorithm<LegacyWeek
 			nextShed = calc.getTimeInMillis();
 		}
 		return Maybe.some(CalendarUtil.createCalendar(nextShed));
+	}
+
+	/** Whether the task is to run at the day of the given time. */
+	private boolean isScheduledDay(Calendar time) {
+		int day = time.get(Calendar.DAY_OF_WEEK) - 1; // Days start at 1
+		return 0 != ((1 << day) & daymask);
 	}
 
 	/** Kind of the days with the flag, whether to run repeatedly at a day. */

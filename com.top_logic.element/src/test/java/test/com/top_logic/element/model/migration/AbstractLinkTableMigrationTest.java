@@ -479,10 +479,12 @@ public abstract class AbstractLinkTableMigrationTest extends BasicTestCase {
 	}
 
 	/**
-	 * Suite running the given test class on the default knowledge base of the application.
+	 * Suite running the given test class on the default knowledge base of the application, with and
+	 * without support for multiple branches.
 	 */
 	protected static Test suite(Class<? extends Test> testClass) {
-		return TLTestSetup.createTLTestSetup(KBSetup.getSingleKBTest(testClass));
+		return KBSetup.withAndWithoutBranches(
+			() -> TLTestSetup.createTLTestSetup(KBSetup.getSingleKBTest(testClass)));
 	}
 
 }

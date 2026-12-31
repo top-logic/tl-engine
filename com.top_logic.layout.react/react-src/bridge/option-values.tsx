@@ -53,8 +53,11 @@ const GROUP_SEPARATOR = '; ';
 /** The class of the heading of a group of values. */
 const GROUP_HEADING_CLASS = 'tl-select__values-heading';
 
-/** The class of the separator between two groups of values. */
-const GROUP_SEPARATOR_CLASS = 'tl-select__values-break';
+/**
+ * The class of the separator between two groups of values, see {@link ValuesBreak}: in a list with room for it, it is a
+ * line break whose text is hidden.
+ */
+export const GROUP_SEPARATOR_CLASS = 'tl-select__values-break';
 
 /** The groups of a choice field as the state sends them, absent or empty where the options are not grouped. */
 export type OptionGroups = readonly Partial<DropdownSelectStateJson.OptionGroup>[] | null | undefined;

@@ -183,10 +183,7 @@ const CELL_INPUT_SX = {
   [`${CELL_FIELD} .MuiRadio-root`]: { marginInlineStart: choiceMargin(12) },
   [`${CELL_FIELD} .MuiFormControlLabel-root`]: { marginInlineStart: 0 },
 
-  '@media (hover: hover)': {
-    ...cellAtRestSx(CELL_FIELD_AT_REST),
-    [`${CELL_FIELD_AT_REST} .tl-compact-field__opener`]: NO_WIDTH,
-  },
+  '@media (hover: hover)': cellAtRestSx(CELL_FIELD_AT_REST),
   // The opener of a compact field stays: that field takes no focus of its own which would bring it.
   '@media (hover: none)': cellAtRestSx(TOUCH_CELL_FIELD_AT_REST),
 } as const;

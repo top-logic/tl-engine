@@ -17,6 +17,7 @@ import com.top_logic.ai.core.security.report.SecurityRoleKind;
 import com.top_logic.ai.core.security.EffectiveToolAccess;
 import com.top_logic.ai.classic.security.layout.PolicyDraft.BackgroundChoice;
 import com.top_logic.ai.classic.security.layout.PolicyDraft.CellState;
+import com.top_logic.util.TLCollator;
 
 /**
  * One matrix of the policy editor: roles against the names of one dimension, read from and written to
@@ -111,7 +112,8 @@ public final class PolicyMatrix {
 	 * @param knownNames
 	 *        The names the application has. Ignored for {@link MatrixDimension#CAPABILITIES}, whose
 	 *        columns are the capability groups the draft can decide about.
-	 * @return The names, in the order they are shown.
+	 * @return The names in the order they are shown: the capability groups the framework ships in
+	 *         their fixed order, all other names in the language of the user.
 	 */
 	public List<String> columns(Collection<String> knownNames) {
 		if (!_dimension.isRunSection()) {
@@ -120,10 +122,11 @@ public final class PolicyMatrix {
 			groups.sort(Comparator.comparingInt((String group) -> {
 				int index = order.indexOf(group);
 				return index < 0 ? order.size() : index;
-			}).thenComparing(Comparator.naturalOrder()));
+			}).thenComparing(new TLCollator()));
 			return groups;
 		}
-		Set<String> result = new TreeSet<>(knownNames);
+		Set<String> result = new TreeSet<>(new TLCollator());
+		result.addAll(knownNames);
 		result.addAll(_draft.mentionedNames(_dimension.runDimension()));
 		return new ArrayList<>(result);
 	}
@@ -294,10 +297,13 @@ public final class PolicyMatrix {
 		return new ArrayList<>(result);
 	}
 
-	/** The order roles are listed in: the application's own first, then the framework's. */
+	/**
+	 * The order roles are listed in: the application's own first, then the framework's, each by name
+	 * in the language of the user.
+	 */
 	static final Comparator<String> BY_ROLE_KIND_NAME = (left, right) -> {
 		int byKind = SecurityRoleKind.of(left).ordinal() - SecurityRoleKind.of(right).ordinal();
-		return byKind != 0 ? byKind : left.compareToIgnoreCase(right);
+		return byKind != 0 ? byKind : TLCollator.current().compare(left, right);
 	};
 
 }

@@ -16,6 +16,7 @@ import com.top_logic.ai.tool.api.Tool;
 import com.top_logic.ai.tool.api.ToolGroups;
 import com.top_logic.ai.tool.api.registry.ToolRegistryService;
 import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.util.TLCollator;
 
 /*
  * PR #306, the query half of the "Agent-Sicherheit" administration view. No issue tracks it; the
@@ -263,7 +264,8 @@ public class EffectiveToolAccess {
 	 * @return The rows, ordered by {@link #capabilityOrder()}.
 	 */
 	public List<CapabilityAccess> capabilities() {
-		Set<String> groups = new TreeSet<>(_access.knownCapabilities());
+		Set<String> groups = new TreeSet<>(new TLCollator());
+		groups.addAll(_access.knownCapabilities());
 		for (Tool tool : registeredTools()) {
 			String group = _access.groupOf(_identities.identify(tool));
 			if (group != null) {
@@ -329,7 +331,7 @@ public class EffectiveToolAccess {
 				result.add(tool);
 			}
 		}
-		result.sort(Comparator.comparing(this::qualifiedName));
+		result.sort(Comparator.comparing(this::qualifiedName, TLCollator.newCachingInstance()));
 		return result;
 	}
 
@@ -351,7 +353,7 @@ public class EffectiveToolAccess {
 				result.add(tool);
 			}
 		}
-		result.sort(Comparator.comparing(this::qualifiedName));
+		result.sort(Comparator.comparing(this::qualifiedName, TLCollator.newCachingInstance()));
 		return result;
 	}
 

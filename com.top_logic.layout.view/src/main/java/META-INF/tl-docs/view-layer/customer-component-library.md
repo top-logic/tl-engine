@@ -226,6 +226,12 @@ export function createMuiRoot(themes: PageThemes) {
   `<ButtonDefaults appearance=… iconOnly=…>`. A menu entry carries the role and the roving tabindex
   `menuItemProps` returns (part of `buttonPartAttributes`), by which the menu's keyboard navigation
   (arrows, Escape) finds it.
+- **`popupAnchorOf(element)`** (`bridge/menu-trigger.ts`) answers where the popup opened by a button
+  stands, and which element takes the focus when it closes: the button itself, or for an entry of the
+  overflow menu of a toolbar, which closes when an entry is chosen, the button of that menu. A
+  replacement of a control that opens a popup from a button places the popup there.
+  **`displayedAnchor(id)`** gives the same answer for a menu the server opens at the element with that
+  ID (`anchorId` of `TLMenu`), as long as that element is hidden in a closed menu.
 - **`useFloatingFrame()`**, **`FloatingFrame`**, **`FloatingRail`** (`bridge/floating-anchor.ts`)
   make a container a frame for floating elements: the rails around its body take an element floating
   over a corner of the body (a floating action button), which then stays in place while the body
@@ -309,6 +315,11 @@ declaration: the tooltip host offers the full text of a cut-off element by itsel
 with `TOOLTIP_WHEN_ATTR` = `WHEN_TRUNCATED` is for a label that is hidden or clipped without an
 ellipsis.
 
+The tooltip of a disabled button or menu entry says why it is disabled. A library that turns off the
+pointer on a disabled button (`pointer-events: none`) hides that reason: turn the pointer on again for
+a disabled element carrying `TOOLTIP_ATTR`, and drop the press yourself where the element is no
+`<button>` (`buttonBaseRootStyle` in `react-src/adapters/button-look.ts`).
+
 A field adapter reads and writes its value through `useTLFieldValue()`, which sends `valueChanged`
 and so makes the library component part of the form's edit and save cycle. A field that is not
 editable shows its value with the part `FieldValue`, as the TopLogic fields do (shortened from
@@ -346,6 +357,15 @@ its own moves its cursor by the rules of `moveListCursor` (no wrapping around, p
 lets the pointer take the cursor only when `usePointerMoved` says the pointer itself was moved. Any other
 control sending the whole value an edit leads to (the order of tiles, the columns of a grouping) gets
 the same from `usePendingValue(read)`.
+
+Options may come in groups (`groups` of the state, `group` of an option). An adapter showing every
+option divides them with `optionBlocks(options, groups)` and wraps the options of a group in an
+`OptionGroupBlock`, which shows the heading and names the group by it, as `MuiChoiceGroupAdapter` and
+`MuiSegmentedChoiceAdapter` do; `optionGroupsClass(horizontal)` lays the blocks out. A list takes the
+grouping of its library, see `groupProps` in `MuiDropdownSelectAdapter`. Chosen values are shown group by
+group by `OptionValues` with `groups`, or by `valueBlocks`, `ValuesLead` and `ValuesBreak` where the
+adapter draws them itself. `useRadioSegments` is the keyboard operation of a bar of segments, across the
+bars of all groups.
 
 The label of the surrounding form field refers to the input through `useFieldLabelProps`.
 `showsValueOnly` and `fieldAriaProps` are shared helpers of the module
@@ -505,9 +525,8 @@ it generic and parameterized by configuration, not tailored to one view.
   input (an attribute whose dynamic visibility computes "disabled" in edit mode) — map that to the
   library's disabled prop. A field is never both editable and disabled.
 - **A partial adapter is legitimate.** An adapter maps what the library can express and documents
-  what it drops (the MUI date picker has no warning color; the MUI segmented choice does not
-  reproduce the radio keyboard pattern of `TLSegmentedChoice`, since the MUI button group has no
-  such mode). The server state stays complete regardless.
+  what it drops (the MUI date picker has no warning color). The server state stays complete
+  regardless.
 
 ## Extending the contract (engine developers)
 
@@ -755,6 +774,7 @@ The values of the theme are used as they are — there is no contrast correction
 | `background.default` emphasized by 0.8 | inverse surface (`--background-inverse`, as a snackbar), its text ← contrast text |
 | `divider` | separator (`--tl-border-separator`, `--border-subtle`) |
 | `common.black`/`white` at 0.23 | control border (`--tl-border-control`, `--border-strong`), as an outlined input |
+| `common.black`/`white` at 0.06 | surface of code and of the header cell of a table in a text (`--tl-surface-code`, `--tl-surface-header-cell`), translucent, so that they stand out on every surface |
 | `action.hover`/`selected`/`focus` on the paper | interactive hover/selected/active surfaces (`--layer-hover`, `--background-selected`, `--layer-active`), opaque so that a frozen table cell hides what scrolls beneath it |
 | `action.active`/`disabled`/`disabledBackground` | icons, disabled icons and borders, disabled surfaces |
 | `typography.fontFamily`; `h6.fontFamily` | `--tl-font-family-sans`, `--font-family`; `--font-family-display` |

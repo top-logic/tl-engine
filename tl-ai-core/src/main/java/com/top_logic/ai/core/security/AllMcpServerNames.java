@@ -16,6 +16,7 @@ import com.top_logic.ai.core.agent.TopLogicAgentDefinitions;
 import com.top_logic.ai.core.mcp.McpServerRegistry;
 import com.top_logic.ai.core.security.ToolAccessPolicy.GroupMembership;
 import com.top_logic.ai.core.security.ToolAccessPolicy.McpRoleAccess;
+import com.top_logic.util.TLCollator;
 
 /**
  * The MCP servers an administrator can pick from when writing a {@link ToolAccessPolicy}.
@@ -54,7 +55,7 @@ public class AllMcpServerNames extends Function0<List<String>> {
 	 * @return The option list, alphabetically and without duplicates.
 	 */
 	static List<String> union(Collection<String> configuredServers, ToolAccessPolicy policy) {
-		Set<String> names = new TreeSet<>();
+		Set<String> names = new TreeSet<>(new TLCollator());
 		for (String name : configuredServers) {
 			if (name != null && !name.isBlank()) {
 				names.add(name);

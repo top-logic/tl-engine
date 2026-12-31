@@ -432,11 +432,12 @@ public class SQLDumper implements EventWriter {
 		try {
 			targetType = lookupType(typeName);
 		} catch (UnknownTypeException ex) {
-			_log.error("Object type '" + typeName + "' not found in target type repository: " + event);
+			_log.error("Object type '" + typeName + "' not found in target type repository: " + event, ex);
 			return false;
 		}
 		if (targetType != type) {
-			_log.error("Object type does not match the target type system, got '', ");
+			_log.error("Object type '" + typeName + "' does not match the type with this name in the target type"
+				+ " repository: " + event);
 			return false;
 		}
 		return true;

@@ -47,7 +47,7 @@ The tables of the knowledge base form a *type system*: a named set of table decl
 | `schemas` | `SchemaConfiguration` | `<schema name="…" resource="schema://…"/>` entries: low-level tables that are not object types (locks, cluster state, journal, `TL_PROPERTIES`). |
 | `providers` | `SchemaConfiguration` | `TypeProvider`s that create types programmatically. |
 | `contributors` | `SchemaConfiguration` | `SchemaContributor`s that add table declarations to the resolved configuration, after the `declarations` are read. `com.top_logic.element` registers `ModelSchemaContributor`, which adds the [columns requested by the model](#columns-derived-from-the-model). |
-| `multiple-branches` | `SchemaConfiguration` | Whether the tables support branches other than trunk; default `true`. See the article on branches of this chapter. |
+| `multiple-branches` | `SchemaConfiguration` | Whether the tables support branches other than trunk. tl-core sets `false` for the type system `Default`; without a value, `true`. See the article on branches of this chapter. |
 | `branch-last` | `SchemaConfiguration` | Whether the branch column follows the identifying columns in primary keys and indexes instead of leading them; without a value, the SQL dialect decides (`true` on H2, `false` on all other databases); a set value overrides the dialect. See [table layout](doc:persistency/table-layout). |
 | `data` | `TypeSystemConfiguration` | `<definition resource="…"/>` entries: initial objects imported once, when the database is created. |
 
@@ -409,7 +409,7 @@ The consequence: without `<with-db-columns/>`, a change in `*.model.xml` alone -
 
 At the first start, when the sequence table does not exist yet, `InitialTableSetup` runs the configured setup actions: it creates all tables of the type system, imports the initial `data`, stores the resolved schema in the database and records the current migration versions. The automatic setup can be suppressed with the system property or environment variable `tl_noAutomaticalDatabaseSetup`.
 
-The resolved schema is stored as XML in the table `TL_PROPERTIES` (`DBProperties`) under the key `KnowledgeBase.Default.schemaSetup` (`KBSchemaUtil`). The stored schema states the layout option `branch-last` explicitly, resolved against the database when it is stored; a stored schema without it describes the branch-first layout. On every later start `DBKnowledgeBase` reads its tables from this stored schema, not from the `*Meta.xml` files and the model. The `KnowledgeBaseConfiguration` property `override-persistent-type-definitions` makes it use the configuration files instead; it changes no table.
+The resolved schema is stored as XML in the table `TL_PROPERTIES` (`DBProperties`) under the key `KnowledgeBase.Default.schemaSetup` (`KBSchemaUtil`). The stored schema states the layout option `branch-last` explicitly, resolved against the database when it is stored; a stored schema without it describes the branch-first layout. A stored schema without `multiple-branches` describes tables with branch columns. On every later start `DBKnowledgeBase` reads its tables from this stored schema, not from the `*Meta.xml` files and the model. The `KnowledgeBaseConfiguration` property `override-persistent-type-definitions` makes it use the configuration files instead; it changes no table.
 
 Before the knowledge base starts, `MigrationService` compares the configured schema with the stored one, type by type:
 

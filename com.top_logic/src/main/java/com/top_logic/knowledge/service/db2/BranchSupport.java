@@ -5,6 +5,7 @@
  */
 package com.top_logic.knowledge.service.db2;
 
+import com.top_logic.basic.db.schema.setup.config.SchemaConfiguration;
 import com.top_logic.dob.MOAttribute;
 import com.top_logic.dob.MetaObject;
 import com.top_logic.dob.attr.MOAttributeImpl;
@@ -20,6 +21,18 @@ import com.top_logic.knowledge.service.Branch;
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
 public class BranchSupport {
+
+	/**
+	 * Name of the configuration file that enables branches other than the trunk for the default type
+	 * system of an application.
+	 *
+	 * <p>
+	 * An application lists the file in its <code>WEB-INF/conf/metaConf.txt</code>.
+	 * </p>
+	 *
+	 * @see SchemaConfiguration#hasMultipleBranches()
+	 */
+	public static final String MULTIPLE_BRANCHES_CONFIG = "top-logic.multipleBranches.config.xml";
 
 	/**
 	 * Name of the {@link MetaObject} that holds for each type and branch the id of the data branch,

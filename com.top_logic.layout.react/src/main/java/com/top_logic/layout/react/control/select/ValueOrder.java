@@ -22,21 +22,22 @@ import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.util.TLCollator;
 
 /**
- * The order the values of an unordered multi-valued reference are displayed in, decided by what
- * each value is.
+ * The order the values of an unordered multi-valued attribute are displayed in, decided by what
+ * each value is. Options offered in no order of their own stand in the same one.
  *
  * <ul>
  * <li>Classifiers of an enumeration stand in the order of the enumeration, those of an enumeration
  * that is not {@link TLEnumeration#isOrdered() ordered} in the order of their labels. Classifiers
  * of several enumerations are grouped by enumeration.</li>
  * <li>Other objects follow the classifiers, in the order of their labels.</li>
- * <li>Values that are no objects - texts, numbers - come last and are not arranged: this order
+ * <li>The constants of a Java {@link Enum} follow the objects, in the order they are declared in.</li>
+ * <li>Other values that are no objects - texts, numbers - come last and are not arranged: this order
  * considers them equal.</li>
  * </ul>
  *
  * <p>
  * The order depends on the values alone, so it can be applied without knowing the options they were
- * chosen from. Labels are compared in the language of the user the order is created for.
+ * chosen from. Labels are compared in the language of the current user at the time of the comparison.
  * </p>
  *
  * <p>
@@ -53,7 +54,7 @@ public class ValueOrder implements Comparator<Object> {
 	private static final Comparator<Object> BY_IDENTIFIER =
 		Comparator.comparing(ValueOrder::identifier, Comparator.nullsLast(Comparator.naturalOrder()));
 
-	private final FastListElementComparator _byPosition = new FastListElementComparator(new TLCollator());
+	private final LabelProvider _labels;
 
 	private final Comparator<Object> _byLabel;
 
@@ -72,9 +73,18 @@ public class ValueOrder implements Comparator<Object> {
 	 *        displayed with.
 	 */
 	public ValueOrder(LabelProvider labels) {
-		// Without caching the labels: the order lives as long as the display using it, during which
-		// the values may be renamed.
-		_byLabel = LabelComparator.newInstance(labels == null ? MetaResourceProvider.INSTANCE : labels);
+		/* Without caching the labels: the order lives as long as the display using it, during which
+		 * the values may be renamed. */
+		this(labels, LabelComparator.newInstance(labelsOrDefault(labels)));
+	}
+
+	private ValueOrder(LabelProvider labels, Comparator<Object> byLabel) {
+		_labels = labels;
+		_byLabel = byLabel;
+	}
+
+	private static LabelProvider labelsOrDefault(LabelProvider labels) {
+		return labels == null ? MetaResourceProvider.INSTANCE : labels;
 	}
 
 	@Override
@@ -86,26 +96,43 @@ public class ValueOrder implements Comparator<Object> {
 		if (left instanceof TLClassifier leftClassifier && right instanceof TLClassifier rightClassifier) {
 			return compareClassifiers(leftClassifier, rightClassifier);
 		}
+		if (left instanceof Enum<?> leftConstant && right instanceof Enum<?> rightConstant) {
+			return compareConstants(leftConstant, rightConstant);
+		}
 		return left instanceof TLObject ? _byLabel.compare(left, right) : 0;
+	}
+
+	private static int compareConstants(Enum<?> left, Enum<?> right) {
+		Class<?> leftType = left.getDeclaringClass();
+		Class<?> rightType = right.getDeclaringClass();
+		return leftType == rightType ? Integer.compare(left.ordinal(), right.ordinal())
+			: leftType.getName().compareTo(rightType.getName());
 	}
 
 	private int compareClassifiers(TLClassifier left, TLClassifier right) {
 		TLEnumeration leftOwner = left.getOwner();
 		TLEnumeration rightOwner = right.getOwner();
 		if (leftOwner.equals(rightOwner)) {
-			return leftOwner.isOrdered() ? _byPosition.compare(left, right) : _byLabel.compare(left, right);
+			return leftOwner.isOrdered() ? byPosition(left, right) : _byLabel.compare(left, right);
 		}
-		int result = _byPosition.compare(left, right);
+		int result = byPosition(left, right);
 		// Enumerations of different modules may have the same name.
 		return result != 0 ? result
 			: TLModelUtil.qualifiedName(leftOwner).compareTo(TLModelUtil.qualifiedName(rightOwner));
+	}
+
+	private static int byPosition(TLClassifier left, TLClassifier right) {
+		return new FastListElementComparator(TLCollator.current()).compare(left, right);
 	}
 
 	private static int rank(Object value) {
 		if (value instanceof TLClassifier) {
 			return 0;
 		}
-		return value instanceof TLObject ? 1 : 2;
+		if (value instanceof TLObject) {
+			return 1;
+		}
+		return value instanceof Enum<?> ? 2 : 3;
 	}
 
 	private static String identifier(Object value) {
@@ -155,13 +182,19 @@ public class ValueOrder implements Comparator<Object> {
 	 *
 	 * <p>
 	 * A display keeps its order as long as it is displayed, while the objects compared by label may
-	 * be renamed, see {@link LabelComparator#withCurrentLabels()}.
+	 * be renamed, see {@link LabelComparator#withCurrentLabels()}. Within the sort, each label is
+	 * computed once.
 	 * </p>
 	 *
 	 * @param order
 	 *        The order to apply, {@code null} for none.
 	 */
 	public static Comparator<?> withCurrentLabels(Comparator<?> order) {
+		if (order instanceof ValueOrder byValue) {
+			LabelProvider labels = byValue._labels;
+			return new ValueOrder(labels,
+				LabelComparator.newCachingInstance(labelsOrDefault(labels)).withCurrentLabels());
+		}
 		return order instanceof LabelComparator byLabel ? byLabel.withCurrentLabels() : order;
 	}
 

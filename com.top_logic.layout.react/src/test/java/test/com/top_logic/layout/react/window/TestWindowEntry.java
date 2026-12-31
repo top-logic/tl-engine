@@ -73,6 +73,26 @@ public class TestWindowEntry extends TestCase {
 		assertTrue(entry.isRebuildRequested());
 	}
 
+	/**
+	 * A rebuild that keeps unsaved changes gives way to one that does not, in either order, and the
+	 * tree built in answer settles both.
+	 */
+	public void testRequestRebuildKeepingUnsaved() {
+		WindowEntry entry = new WindowEntry("vW1", "vOpener", new WindowOptions(), null);
+
+		entry.requestRebuildKeepingUnsaved();
+		assertTrue(entry.isRebuildRequested());
+		assertFalse("The user is asked about unsaved changes.", entry.isUnsavedDiscarded());
+
+		entry.requestRebuild();
+		entry.requestRebuildKeepingUnsaved();
+		assertTrue("What the tree was built from is gone.", entry.isUnsavedDiscarded());
+
+		entry.setRootControl(control(entry));
+		assertFalse(entry.isRebuildRequested());
+		assertFalse(entry.isUnsavedDiscarded());
+	}
+
 	/** A control on the given window's queue, standing in for the tree the window displays. */
 	private static ReactControl control(WindowEntry entry) {
 		ReactContext context = new DefaultReactContext("", entry.getWindowId(), entry.getQueue(),

@@ -6,14 +6,15 @@
 package com.top_logic.ai.core.security.report;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
-import java.util.TreeSet;
 
 import com.top_logic.ai.core.security.AiToolAccessService;
 import com.top_logic.ai.core.security.EffectiveToolAccess;
 import com.top_logic.ai.core.security.RunAuthorization;
 import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.util.TLCollator;
 
 /**
  * Whose effective rights are reported: an account, or a role without an account.
@@ -47,14 +48,16 @@ public record AccessSubject(Person account, String role) {
 	 */
 	public static List<AccessSubject> all() {
 		List<Person> accounts = new ArrayList<>(Person.all());
-		accounts.sort((left, right) -> left.getName().compareToIgnoreCase(right.getName()));
+		accounts.sort(Comparator.comparing(Person::getName, TLCollator.newCachingInstance()));
 
 		List<AccessSubject> result = new ArrayList<>();
 		for (Person account : accounts) {
 			result.add(ofAccount(account));
 		}
 		if (AiToolAccessService.Module.INSTANCE.isActive()) {
-			for (String roleName : new TreeSet<>(AiToolAccessService.policy().getToolAccess().keySet())) {
+			List<String> roleNames = new ArrayList<>(AiToolAccessService.policy().getToolAccess().keySet());
+			roleNames.sort(new TLCollator());
+			for (String roleName : roleNames) {
 				result.add(ofRole(roleName));
 			}
 		}

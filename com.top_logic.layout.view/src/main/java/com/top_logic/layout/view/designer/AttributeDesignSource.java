@@ -12,6 +12,7 @@ import com.top_logic.basic.IdentifierUtil;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.io.character.CharacterContents;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.layout.provider.MetaLabelProvider;
@@ -21,6 +22,7 @@ import com.top_logic.layout.view.ViewLoader;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.search.expr.Update;
+import com.top_logic.model.util.TLModelI18N;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.util.Resources;
 import com.top_logic.util.error.TopLogicException;
@@ -82,8 +84,13 @@ public final class AttributeDesignSource implements DesignSource {
 
 	@Override
 	public String getLabel() {
-		return Resources.getInstance().getString(I18NConstants.DESIGNER_STORED_VIEW__OBJECT_ATTRIBUTE.fill(
-			MetaLabelProvider.INSTANCE.getLabel(_object), MetaLabelProvider.INSTANCE.getLabel(_attribute)));
+		return Resources.getInstance().getString(getLabelKey());
+	}
+
+	@Override
+	public ResKey getLabelKey() {
+		return I18NConstants.DESIGNER_STORED_VIEW__OBJECT_ATTRIBUTE.fill(
+			MetaLabelProvider.INSTANCE.getLabel(_object), TLModelI18N.getI18NKey(_attribute));
 	}
 
 	@Override

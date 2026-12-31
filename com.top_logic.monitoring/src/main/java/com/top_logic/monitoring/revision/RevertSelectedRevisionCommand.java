@@ -128,9 +128,9 @@ public class RevertSelectedRevisionCommand extends ConfirmCommandHandler {
 
 	private long getBranchContext(ChangeSet cs) throws MultipleBranchCommit {
 		long branch = -1;
-		branch = getBranch(-1, cs.getCreations());
-		branch = getBranch(-1, cs.getUpdates());
-		branch = getBranch(-1, cs.getDeletions());
+		branch = getBranch(branch, cs.getCreations());
+		branch = getBranch(branch, cs.getUpdates());
+		branch = getBranch(branch, cs.getDeletions());
 		if (branch == -1 ) {
 			branch = TLContext.TRUNK_ID;
 		}

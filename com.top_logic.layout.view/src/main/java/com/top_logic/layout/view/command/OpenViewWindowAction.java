@@ -34,7 +34,6 @@ import com.top_logic.layout.react.window.WindowOptions;
 import com.top_logic.layout.view.ViewLoader;
 import com.top_logic.layout.view.ViewRef;
 import com.top_logic.layout.view.ViewRefFormat;
-import com.top_logic.util.Resources;
 
 /**
  * {@link ViewAction} that pops out a new browser window whose content is a configured
@@ -117,8 +116,7 @@ public class OpenViewWindowAction extends ArgumentsViewAction {
 		ViewRef getView();
 
 		/**
-		 * The window title shown in the browser window chrome (resolved in the user's locale when the
-		 * window opens).
+		 * The window title shown in the browser window chrome, in the language of the window.
 		 */
 		@Name(TITLE)
 		ResKey getTitle();
@@ -260,8 +258,7 @@ public class OpenViewWindowAction extends ArgumentsViewAction {
 		}
 		Map<String, Object> values = channelValues(context, arguments);
 		WindowOptions options = new WindowOptions()
-			// Resolve the title in the acting user's locale, not at configuration load.
-			.setTitle(_title == null ? null : Resources.getInstance().getString(_title))
+			.setTitleKey(_title)
 			.setWidth(_width)
 			.setHeight(_height)
 			.setResizable(_resizable);

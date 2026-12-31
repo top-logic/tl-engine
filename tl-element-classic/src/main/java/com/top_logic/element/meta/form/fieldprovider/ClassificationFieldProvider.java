@@ -21,7 +21,6 @@ import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.annotate.ui.ClassificationDisplay;
 import com.top_logic.model.annotate.ui.ClassificationDisplay.ClassificationPresentation;
 import com.top_logic.model.annotate.util.TLAnnotations;
-import com.top_logic.util.TLCollator;
 
 /**
  * {@link FieldProvider} for {@link TLStructuredTypePart}s of type {@link FastList}.
@@ -63,7 +62,7 @@ public class ClassificationFieldProvider extends AbstractSelectFieldProvider {
 
 	private static void initField(SelectField field, EditContext editContext) {
 		field.setOptionModel(AttributeOperations.allOptions(editContext));
-		field.setOptionComparator(new FastListElementComparator(new TLCollator()));
+		field.setOptionComparator(new FastListElementComparator());
 		field.setOptionLabelProvider(MetaResourceProvider.INSTANCE);
 	}
 

@@ -81,10 +81,10 @@ public class TestLabelProviderService extends BasicTestCase {
 	}
 
 	public static Test suite() {
-		return KBSetup.getKBTest(
+		return KBSetup.withBranches(KBSetup.getKBTest(
 			ServiceTestSetup.createSetup(TestLabelProviderService.class,
 				ModelService.Module.INSTANCE, LabelProviderService.Module.INSTANCE),
-			KBSetup.DEFAULT_KB);
+			KBSetup.DEFAULT_KB));
 	}
 
 }

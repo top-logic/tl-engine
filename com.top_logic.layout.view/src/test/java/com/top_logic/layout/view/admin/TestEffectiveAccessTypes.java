@@ -47,6 +47,7 @@ import com.top_logic.model.search.expr.config.SearchBuilder;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.table.Row;
 import com.top_logic.table.RowHierarchy;
+import com.top_logic.util.TLCollator;
 import com.top_logic.util.model.ModelService;
 
 /**
@@ -116,9 +117,10 @@ public class TestEffectiveAccessTypes extends BasicTestCase {
 		}
 	}
 
-	/** The top-level nodes are all modules, sorted by name and closed. */
+	/** The top-level nodes are all modules, sorted by name in the language of the user and closed. */
 	public void testModules() {
-		List<String> expected = names(ModelService.getApplicationModel().getModules()).stream().sorted().toList();
+		List<String> expected = new ArrayList<>(names(ModelService.getApplicationModel().getModules()));
+		expected.sort(new TLCollator());
 		assertEquals(expected, names(data(_table.getView().rows(0, _table.getView().rowCount()))));
 	}
 

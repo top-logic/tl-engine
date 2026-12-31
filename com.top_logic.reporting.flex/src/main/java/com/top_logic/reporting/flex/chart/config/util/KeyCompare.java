@@ -18,8 +18,8 @@ import com.top_logic.util.TLCollator;
  * end).
  * 
  * <p>
- * Two classifiers are compared by {@link FastListElementComparator}, other keys by
- * {@link ComparableComparator}.
+ * Two classifiers are compared by {@link FastListElementComparator}, two texts in the language of the
+ * current user by {@link TLCollator}, other keys by {@link ComparableComparator}.
  * </p>
  * 
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
@@ -47,7 +47,9 @@ public class KeyCompare implements Comparator<Object> {
 			if (o2 instanceof NotSetText) {
 				return -1;
 			} else if (o1 instanceof FastListElement classifier1 && o2 instanceof FastListElement classifier2) {
-				return new FastListElementComparator(new TLCollator()).compare(classifier1, classifier2);
+				return new FastListElementComparator(TLCollator.current()).compare(classifier1, classifier2);
+			} else if (o1 instanceof String text1 && o2 instanceof String text2) {
+				return TLCollator.current().compare(text1, text2);
 			} else {
 				// Key values can be null (e.g. usage of TreeAxisTimeSeriesDataSetBuilder and
 				// enabled shortening of available options).

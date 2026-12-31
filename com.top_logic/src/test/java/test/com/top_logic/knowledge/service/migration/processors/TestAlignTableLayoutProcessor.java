@@ -13,6 +13,7 @@ import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
+import java.util.regex.Pattern;
 
 import junit.framework.Test;
 
@@ -61,6 +62,7 @@ import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Revision;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.service.db2.AbstractFlexDataManager;
+import com.top_logic.knowledge.service.db2.BranchSupport;
 import com.top_logic.knowledge.service.db2.DBKnowledgeBase;
 import com.top_logic.knowledge.service.db2.DBKnowledgeTypeFactory;
 import com.top_logic.knowledge.service.db2.KBSchemaUtil;
@@ -75,8 +77,8 @@ import com.top_logic.util.TLContext;
  *
  * <p>
  * The test works on a separate knowledge base in the database
- * {@link DatabaseTestSetup#MIGRATION_POOL_NAME}, created with the configured layout: multiple
- * branches, and the branch position of the SQL dialect of the database.
+ * {@link DatabaseTestSetup#MIGRATION_POOL_NAME}, created with the layout configured for the test:
+ * multiple branches, and the branch position of the SQL dialect of the database.
  * </p>
  *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
@@ -317,6 +319,68 @@ public class TestAlignTableLayoutProcessor extends AbstractDBKnowledgeBaseTest {
 	}
 
 	/**
+	 * A stored schema that does not state whether there are multiple branches describes tables with
+	 * branch columns. The database is converted to a single branch once.
+	 */
+	public void testConvertWithoutStoredOption() throws Exception {
+		try {
+			removeStoredBranchOption();
+			assertTrue("Schema without the option has branch columns.", storedSchema().hasMultipleBranches());
+
+			BufferingProtocol log = align(false, _defaultBranchLast);
+			assertTrue("No tables changed: " + log.getInfos(),
+				log.getInfos().stream().anyMatch(info -> info.contains("Changed primary key")));
+			assertLayout(false, _defaultBranchLast);
+			assertStored(false, _defaultBranchLast);
+			assertData(false, _defaultBranchLast);
+
+			String storedBefore = storedSchemaRaw();
+			BufferingProtocol secondLog = align(false, _defaultBranchLast);
+			assertUnchanged(secondLog);
+			assertEquals(storedBefore, storedSchemaRaw());
+			assertLayout(false, _defaultBranchLast);
+		} finally {
+			restoreDefaultLayout();
+		}
+	}
+
+	/**
+	 * A database with a branch other than the trunk is not converted, if its stored schema does not
+	 * state whether there are multiple branches.
+	 */
+	public void testOtherBranchesWithoutStoredOption() throws Exception {
+		HistoryManager hm = _kb.getHistoryManager();
+		Branch branch = hm.createBranch(hm.getTrunk(), hm.getRevision(hm.getLastRevision()), null);
+		removeStoredBranchOption();
+		String storedBefore = storedSchemaRaw();
+
+		BufferingProtocol log = align(false, _defaultBranchLast, true);
+		assertTrue("Missing branch in: " + log.getErrors(), log.getErrors().stream()
+			.anyMatch(error -> error.contains("[" + branch.getBranchId() + "]")));
+		assertTrue("Missing hint in: " + log.getErrors(), log.getErrors().stream()
+			.anyMatch(error -> error.contains(BranchSupport.MULTIPLE_BRANCHES_CONFIG)));
+		assertEquals("Stored schema changed.", storedBefore, storedSchemaRaw());
+		assertLayout(true, _defaultBranchLast);
+		assertData(true, _defaultBranchLast);
+	}
+
+	/**
+	 * Removes {@link SchemaConfiguration#hasMultipleBranches()} from the stored schema.
+	 */
+	private void removeStoredBranchOption() throws SQLException {
+		Pattern option = Pattern.compile("\\s" + SchemaConfiguration.MULTIPLE_BRANCHES_ATTRIBUTE + "=\"[^\"]*\"");
+		String schema = option.matcher(storedSchemaRaw()).replaceAll("");
+		assertFalse(schema.contains(SchemaConfiguration.MULTIPLE_BRANCHES_ATTRIBUTE));
+		PooledConnection connection = _pool.borrowWriteConnection();
+		try {
+			KBSchemaUtil.storeSchemaRaw(connection, PersistencyLayer.DEFAULT_KNOWLEDGE_BASE_NAME, schema);
+			connection.commit();
+		} finally {
+			_pool.releaseWriteConnection(connection);
+		}
+	}
+
+	/**
 	 * Without a change of the layout options, the tables and the stored schema are not touched.
 	 */
 	public void testNoLayoutChange() throws Exception {
@@ -332,10 +396,14 @@ public class TestAlignTableLayoutProcessor extends AbstractDBKnowledgeBaseTest {
 		}
 
 		BufferingProtocol log = align(true, _defaultBranchLast);
-		assertFalse("No changes expected: " + log.getInfos(),
-			log.getInfos().stream().anyMatch(info -> info.contains("layout") || info.contains("Changed")));
+		assertUnchanged(log);
 		assertEquals(storedBefore, storedSchemaRaw());
 		assertLayout(true, _defaultBranchLast);
+	}
+
+	private static void assertUnchanged(BufferingProtocol log) {
+		assertFalse("No changes expected: " + log.getInfos(),
+			log.getInfos().stream().anyMatch(info -> info.contains("layout") || info.contains("Changed")));
 	}
 
 	/**

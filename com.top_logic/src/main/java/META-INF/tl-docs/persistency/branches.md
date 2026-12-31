@@ -1,12 +1,14 @@
 ---
-description: Read to decide whether the tables of an application carry a branch column - what a Branch is, what multiple-branches costs in every primary key, index and query, the single-branch switch top-logic.singleBranch.config.xml (TrunkStorage), the DefaultIndexColumnsStrategy options, and what switching an existing database between single and multiple branches requires.
+description: Read to decide whether the tables of an application carry a branch column - what a Branch is, what multiple-branches costs in every primary key, index and query, the switch top-logic.multipleBranches.config.xml an application needs before it can call createBranch, the tables without branch columns (TrunkStorage), the DefaultIndexColumnsStrategy options, and what switching an existing database between single and multiple branches requires.
 order: 20
 ---
 
 # Single branch or multiple branches
 
-Every object table of a TopLogic database has a `BRANCH` column by default. This article explains
-what the column is for, what it costs, and how an application leaves it out. Where the column
+An application works only with the trunk by default, its tables have no branch columns. An application
+that creates branches [enables them](#enabling-multiple-branches), every object table then has a
+`BRANCH` column. This article explains what the column is for, what it costs, and how an application
+switches it on. Where the column
 stands in the keys (`branch-last`) and how an existing database is converted when either option
 changes is described in [table layout](doc:persistency/table-layout). How the type system is
 configured in general is described in [Type systems](doc:persistency/type-systems).
@@ -17,7 +19,8 @@ A `Branch` is an independent, versioned copy of the data of the knowledge base. 
 its own current revision in which objects can be changed without affecting any other branch. The
 branch every application works in is the trunk (`TLContext.TRUNK_ID`, the branch with id `1`).
 
-A further branch is created from a base branch at a base revision:
+In an application with [multiple branches enabled](#enabling-multiple-branches), a further branch is
+created from a base branch at a base revision:
 
 ```java
 Branch branch = HistoryUtils.createBranch(baseBranch, baseRevision, branchedTypes);
@@ -41,7 +44,10 @@ not call `createBranch` itself only ever has the trunk.
 ## What multiple branches cost
 
 Whether the tables can hold more than one branch is the attribute `multiple-branches` of a type
-system (`SchemaConfiguration.hasMultipleBranches()`, default `true`). `SchemaSetup` passes it to the
+system (`SchemaConfiguration.hasMultipleBranches()`). tl-core sets it to `false` for the type system
+`Default` in `WEB-INF/conf/top-logic.config.xml`. Without a value, a type system supports multiple
+branches: this holds for a type system declared by an application, and for the schema stored in an
+existing database that does not contain the attribute. `SchemaSetup` passes the value to the
 `DefaultMORepository` it creates, and every table definition follows it.
 
 With `multiple-branches="true"`:
@@ -126,56 +132,54 @@ With a single branch the knowledge base also reads less: `MonomorphicSearch` rea
 identifier column of a result row and assigns the trunk, where a query spanning several branches
 must read the branch of each row as well.
 
-## Switching to a single branch
+## Enabling multiple branches
 
-The engine ships the configuration for a single branch in tl-core:
-`WEB-INF/conf/top-logic.singleBranch.config.xml`
+An application that creates branches adds one line to its `WEB-INF/conf/metaConf.txt`:
+
+```
+top-logic.multipleBranches.config.xml
+```
+
+The file is part of tl-core and sets the attribute of the type system:
 
 ```xml
 <config config:interface="com.top_logic.basic.db.schema.setup.config.ApplicationTypes">
 	<type-systems>
 		<type-system name="Default"
-			multiple-branches="false"
+			multiple-branches="true"
 		/>
 	</type-systems>
 </config>
 ```
 
-The flag alone switches the type system: when the types are created, the `_branch` attribute of
-`Item` (and of every other knowledge item type declaring it) becomes a computed attribute without a
-column (`TrunkStorage` always answers `TLContext.TRUNK_ID`), and it no longer contributes to the
-primary key (`DefaultMOFactory.adaptAttribute`, called by `MORepositoryBuilder` for every
-declared attribute). With `multiple-branches="true"` it is the stored `BRANCH` column
-(`BranchStorage`) leading the primary key, as declared in `BasicMeta.xml`. This holds
-for every definition of `Item`, including a stored schema of an existing database that still
-contains the former single-branch redefinition. `WEB-INF/kbase/singleBranchMeta.xml` is empty and
-only kept for type system configurations that still declare it.
-
-An application enables it by adding one line to its `WEB-INF/conf/metaConf.txt`:
-
-```
-top-logic.singleBranch.config.xml
-```
-
 A `metaConf.txt` entry ending in `.config.xml` is loaded as typed configuration only; there is no
 untyped counterpart for this file. Nothing else is needed: the index columns, the reference branch
-columns, `FLEX_DATA` and the journal tables all follow the flag. For an existing database, the
+columns, `FLEX_DATA` and the journal tables all follow the attribute. For an existing database, the
 tables are converted at the next start, see
 [switching an existing database](#switching-an-existing-database).
 
-What changes for code running in the application: `createBranch` cannot branch any type.
-Requesting a type explicitly fails with *"Type ... does not support branching."*
-(`DBKnowledgeBase.createBranch`); requesting all types (`null`) finds no branchable type, so the
-new branch shares all data with its base.
-
 An application created from the archetype `tl-archetype-app` decides this with the archetype
-property `useBranches`: with its default `false`, the generated `WEB-INF/conf/metaConf.txt` contains
-the line above; with `useBranches=true`, the application keeps multiple branches.
+property `useBranches`: with `useBranches=true`, the generated `WEB-INF/conf/metaConf.txt` contains
+the line above; with its default `false`, the application works only with the trunk.
 
-No application shipped with TopLogic uses this configuration. The engine's knowledge base tests run
-it: `AbstractDBKnowledgeBaseTest.suite(...)` runs every test that does not declare `needsBranches`
-a second time as a *"no branches"* variant on freshly created tables (`MultipleBranchSetup`,
-`SchemaTestSetup.updateMultipleBranches`, which sets the flag exactly like the configuration above).
+No application shipped with TopLogic enables multiple branches. The engine's knowledge base tests
+run in both modes: `AbstractDBKnowledgeBaseTest.suite(...)` runs every test with the file above and,
+unless the test declares `needsBranches`, a second time as a *"no branches"* variant on the default
+database. The second variant is left out when the tests are restricted to the default database
+(`tl_test_onlyDefaultDB`).
+
+## A single branch
+
+With `multiple-branches="false"`, the `_branch` attribute of `Item` (and of every other knowledge item
+type declaring it) becomes a computed attribute without a column when the types are created
+(`TrunkStorage` always answers `TLContext.TRUNK_ID`), and it does not contribute to the primary key
+(`DefaultMOFactory.adaptAttribute`, called by `MORepositoryBuilder` for every declared attribute).
+With `multiple-branches="true"` it is the stored `BRANCH` column (`BranchStorage`) leading the primary
+key, as declared in `BasicMeta.xml`. This holds for every definition of `Item`, including a stored
+schema of an existing database that redefines the attribute itself.
+
+`createBranch` fails with an error naming `top-logic.multipleBranches.config.xml`, whether it is
+called for all types (`null`) or for a set of types.
 
 ## Index options of DefaultIndexColumnsStrategy
 
@@ -232,12 +236,17 @@ The knowledge base boots on the schema stored in the database (table `TL_PROPERT
 tables (`AlignTableLayoutProcessor`, see
 [conversion of an existing database](doc:persistency/table-layout#conversion-of-an-existing-database)):
 
+An application that sets no value for its type system `Default` works with a single branch. A database
+created with branch columns, whose stored schema states `multiple-branches="true"` or does not contain
+the attribute, is therefore converted at its next start.
+
 - Switching to a single branch drops the `BRANCH` column and the reference branch columns of all
   tables; `_branch` becomes the computed trunk attribute. This requires
   that the database contains only the trunk. If the table `Branch` lists another branch or a branch
-  column holds a value other than the trunk, nothing is changed and startup fails with an error
-  naming the tables, columns and branches found.
+  column refers to one, no table is converted and startup fails with an error
+  naming the tables, columns and branches found. An application that uses these branches
+  [enables them](#enabling-multiple-branches).
 - Switching to multiple branches adds the branch columns and fills them with the trunk.
 
-Back up the database before the first start with the switched configuration: on Oracle and MySQL
+Back up the database before the first start that converts the tables: on Oracle and MySQL
 the conversion cannot be rolled back.

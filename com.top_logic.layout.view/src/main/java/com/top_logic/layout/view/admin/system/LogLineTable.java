@@ -61,6 +61,7 @@ import com.top_logic.table.impl.DefaultColumn;
 import com.top_logic.table.impl.DefaultTableView;
 import com.top_logic.table.impl.ListRowSource;
 import com.top_logic.util.Resources;
+import com.top_logic.util.TLCollator;
 
 /**
  * Sortable, per-column filterable table of parsed log entries: those of the file held by the
@@ -252,7 +253,7 @@ public class LogLineTable implements UIElement {
 			.label(I18NConstants.LOG_COLUMN_DETAILS)
 			.renderer(LogLineTable::detailsCell)
 			.searchText(text -> text == null ? "" : text)
-			.sort(() -> Comparator.nullsFirst(Comparator.naturalOrder()))
+			.sort(TLCollator::newCachingInstance)
 			.filter(new TextColumnFilter<>(text -> text == null ? "" : text))
 			.width(300)
 			.build());

@@ -49,7 +49,8 @@ const TLChart: React.FC<TLCellProps> = ({ controlId, state }) => {
   const themedConfig = useThemeDefaults(chartConfig);
 
   // Build callbacks from interaction descriptor.
-  const { callbacks, hasAnyTooltip, onTooltip, onTooltipHide, tooltipPos, cursorPlugin } = useChartCallbacks(interactions, activity);
+  const { callbacks, hasAnyTooltip, hasTooltip, onTooltip, onTooltipHide, tooltipPos, plugins } =
+    useChartCallbacks(interactions, activity);
 
   // Merge options: config options + callbacks + zoom.
   // Start from config options only; merge callbacks individually to avoid clobbering plugins.
@@ -85,21 +86,23 @@ const TLChart: React.FC<TLCellProps> = ({ controlId, state }) => {
       };
     }
 
-    // External tooltip for server-side content.
+    // External tooltip for server-side content, where the dataset of the first data point under the pointer names a
+    // tooltip provider. The built-in tooltip is held back there by the plugin of the callbacks.
     if (hasAnyTooltip) {
       base.plugins = {
         ...base.plugins,
         tooltip: {
           ...base.plugins?.tooltip,
-          enabled: false,
+          // An animated tooltip reaches its place and its opacity only after it was handed to `external`.
+          animations: false,
           external: (context: any) => {
             const tooltip = context.tooltip;
-            if (tooltip.opacity === 0) {
-              // Mouse left the data point — hide tooltip.
-              onTooltipHide();
-            } else if (tooltip.dataPoints?.length > 0) {
-              const point = tooltip.dataPoints[0];
+            const point = tooltip.dataPoints?.[0];
+            if (tooltip.opacity !== 0 && hasTooltip(point?.datasetIndex)) {
               onTooltip(point.datasetIndex, point.dataIndex, tooltip.caretX, tooltip.caretY);
+            } else {
+              // The pointer left the data point, or is over one with the built-in tooltip.
+              onTooltipHide();
             }
           },
         },
@@ -107,7 +110,7 @@ const TLChart: React.FC<TLCellProps> = ({ controlId, state }) => {
     }
 
     return base;
-  }, [themedConfig, callbacks, zoomEnabled, locale, hasAnyTooltip, onTooltip]);
+  }, [themedConfig, callbacks, zoomEnabled, locale, hasAnyTooltip, hasTooltip, onTooltip, onTooltipHide]);
 
   // Error state.
   if (error) {
@@ -139,7 +142,7 @@ const TLChart: React.FC<TLCellProps> = ({ controlId, state }) => {
         type={themedConfig.type}
         data={themedConfig.data}
         options={options}
-        plugins={[...themedConfig.plugins, cursorPlugin]}
+        plugins={[...themedConfig.plugins, ...plugins]}
         role="img"
         aria-label={i18n['js.chart.label']}
       />

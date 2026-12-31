@@ -1,5 +1,5 @@
 // react-src/controls/chart/useChartCallbacks.ts
-import { Chart as ChartJS } from 'chart.js';
+import { Chart as ChartJS, type Plugin } from 'chart.js';
 import { BACKGROUND_COMMAND, React, useTLCommand } from 'tl-react-bridge';
 import { createClickCursor, type ClickActivity } from './clickCursor';
 
@@ -31,8 +31,8 @@ function defaultLegendClick(type: string): (this: unknown, event: any, legendIte
 }
 
 /**
- * Creates Chart.js callback options based on the interaction descriptor, and the plugin showing by the cursor which
- * elements a click acts on now.
+ * Creates Chart.js callback options based on the interaction descriptor, and the plugins showing by the cursor which
+ * elements a click acts on now, and choosing between the built-in tooltip and the one of the server.
  */
 export function useChartCallbacks(interactions: Interactions | null, activity?: ClickActivity | null) {
   const sendCommand = useTLCommand();
@@ -43,6 +43,19 @@ export function useChartCallbacks(interactions: Interactions | null, activity?: 
   const hasAnyClick = interactions?.datasets.some(d => d.clickable) ?? false;
   const hasAnyLegendClick = interactions?.datasets.some(d => d.legendClickable) ?? false;
   const hasAnyTooltip = interactions?.datasets.some(d => d.hasTooltip) ?? false;
+
+  /** Whether the server provides the tooltips of the given dataset. */
+  const hasTooltip = React.useCallback(
+    (datasetIndex?: number) => interactions?.datasets[datasetIndex ?? -1]?.hasTooltip ?? false, [interactions]);
+
+  // Holds the built-in tooltip back where the server provides one. The chart takes its plugins once, when it is created.
+  const served = React.useRef(hasTooltip);
+  React.useEffect(() => { served.current = hasTooltip; }, [hasTooltip]);
+  const tooltipPlugin = React.useMemo<Plugin>(() => ({
+    id: 'tlServerTooltip',
+    beforeTooltipDraw: (_chart, { tooltip }) => !served.current(tooltip.dataPoints?.[0]?.datasetIndex),
+  }), []);
+  const plugins = React.useMemo(() => [clickCursor.plugin, tooltipPlugin], [clickCursor, tooltipPlugin]);
 
   // Local tooltip position state (updated by Chart.js external tooltip callback).
   const [tooltipPos, setTooltipPos] = React.useState<TooltipPosition>({ x: 0, y: 0, visible: false, datasetIndex: -1, index: -1 });
@@ -82,7 +95,7 @@ export function useChartCallbacks(interactions: Interactions | null, activity?: 
       clearTimeout(tooltipTimer.current);
       tooltipTimer.current = null;
     }
-    setTooltipPos(prev => ({ ...prev, visible: false }));
+    setTooltipPos(prev => (prev.visible ? { ...prev, visible: false } : prev));
   }, []);
 
   // Clean up pending tooltip timer when the component unmounts.
@@ -107,10 +120,10 @@ export function useChartCallbacks(interactions: Interactions | null, activity?: 
       };
     }
 
-    return { callbacks, hasAnyTooltip, onTooltip, onTooltipHide };
-  }, [hasAnyClick, hasAnyLegendClick, hasAnyTooltip, onClick, onLegendClick, onTooltip, onTooltipHide, clickCursor]);
+    return { callbacks, hasAnyTooltip, hasTooltip, onTooltip, onTooltipHide };
+  }, [hasAnyClick, hasAnyLegendClick, hasAnyTooltip, hasTooltip, onClick, onLegendClick, onTooltip, onTooltipHide, clickCursor]);
 
   // tooltipPos is returned separately so position changes don't
   // trigger re-creation of callbacks (which would re-render the chart).
-  return { ...result, tooltipPos, cursorPlugin: clickCursor.plugin };
+  return { ...result, tooltipPos, plugins };
 }

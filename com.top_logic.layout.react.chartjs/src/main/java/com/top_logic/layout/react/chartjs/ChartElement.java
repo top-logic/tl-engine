@@ -142,7 +142,8 @@ public class ChartElement implements UIElement {
 
 		/**
 		 * Named tooltip providers. Each provider has a {@link TooltipProviderConfig#getName() name}
-		 * that is referenced from dataset {@code tooltip} keys.
+		 * that is referenced from dataset {@code tooltip} keys. A dataset without this key shows the
+		 * label and the value of the data point.
 		 */
 		@Name(TOOLTIPS)
 		@Key(TooltipProviderConfig.NAME)

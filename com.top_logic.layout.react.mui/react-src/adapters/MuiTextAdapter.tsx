@@ -1,4 +1,4 @@
-import { React, useTLState, rootClassName, usePart, TOOLTIP_ATTR } from 'tl-react-bridge';
+import { React, VisibleText, useTLState, rootClassName, usePart, TOOLTIP_ATTR } from 'tl-react-bridge';
 import type { TLCellProps, TextStateJson, ColorRole } from 'tl-react-bridge';
 import Typography from '@mui/material/Typography';
 import type { TypographyProps } from '@mui/material/Typography';
@@ -119,7 +119,7 @@ const MuiTextAdapter: React.FC<TLCellProps> = ({ controlId }) => {
       color={COLORS[tone]} sx={{ ...ROLE_SX[variant], ...(tone === 'on-color' ? ON_COLOR_SX : undefined) }}
       noWrap={state.overflow === 'ellipsis'} role={state.role || undefined}
       className={rootClassName(state)} {...tooltip}>
-      {text}
+      {state.markInvisible ? <VisibleText text={text} /> : text}
     </Typography>
   );
 };

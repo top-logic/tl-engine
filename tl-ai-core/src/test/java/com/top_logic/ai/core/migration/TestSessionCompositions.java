@@ -245,21 +245,26 @@ public class TestSessionCompositions extends BasicTestCase {
 
 	/**
 	 * The migration sets the definitions of the derived attributes that read the parts to the ones the
-	 * model ships, for an application without the automatic model upgrade.
+	 * model ships, for an application without the automatic model upgrade. The one of the transcript is
+	 * set again by a later migration, see {@link TestVisibleCharacters}.
 	 */
 	public void testDefinitionsAreTheShippedOnes() {
+		TLStructuredTypePart transcript = TlAiExecutionFactory.getTranscriptHtmlAgentExecutionAttr();
 		List<TLStructuredTypePart> shipped = List.of(
 			TlAiExecutionFactory.getRunCountAgentSessionAttr(),
 			TlAiExecutionFactory.getErrorCountAgentSessionAttr(),
 			TlAiExecutionFactory.getPendingCountAgentSessionAttr(),
 			TlAiExecutionFactory.getTokenCountAgentSessionAttr(),
 			TlAiExecutionFactory.getCostTotalAgentSessionAttr(),
-			TlAiExecutionFactory.getTranscriptHtmlAgentExecutionAttr(),
+			transcript,
 			TlAiExecutionFactory.getPendingCountAgentExecutionAttr());
 		List<UpdateTLAnnotations.Config> updates = processors(UpdateTLAnnotations.Config.class);
 		assertEquals(shipped.stream().map(TLModelUtil::qualifiedName).toList(),
 			updates.stream().map(UpdateTLAnnotations.Config::getName).toList());
 		for (int n = 0; n < shipped.size(); n++) {
+			if (shipped.get(n) == transcript) {
+				continue;
+			}
 			assertEquals(updates.get(n).getName(), xml(shipped.get(n).getAnnotation(TLStorage.class)),
 				xml(updates.get(n).getAnnotation(TLStorage.class)));
 		}

@@ -5,17 +5,8 @@
  */
 package com.top_logic.ai.eval;
 
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
-import java.util.Set;
-import java.util.stream.Collectors;
 
 import junit.framework.Test;
 import junit.framework.TestSuite;
@@ -26,11 +17,6 @@ import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
 import com.top_logic.ai.tool.api.registry.ToolRegistryService;
-import com.top_logic.basic.XMLProperties;
-import com.top_logic.basic.config.ApplicationConfig;
-import com.top_logic.basic.config.TypedConfiguration;
-import com.top_logic.basic.io.binary.BinaryData;
-import com.top_logic.basic.io.binary.BinaryDataFactory;
 import com.top_logic.basic.io.binary.ClassRelativeBinaryContent;
 import com.top_logic.basic.module.ModuleUtil;
 import com.top_logic.knowledge.wrap.person.PersonManager;
@@ -65,7 +51,7 @@ import com.top_logic.util.model.ModelService;
  */
 public class TestResearchEval extends BasicTestCase {
 
-	private final List<BinaryData> _layers = new ArrayList<>();
+	private final ConfigLayers _layers = new ConfigLayers();
 
 	@Override
 	public void runBare() throws Throwable {
@@ -79,8 +65,7 @@ public class TestResearchEval extends BasicTestCase {
 	@Override
 	protected void tearDown() throws Exception {
 		FixtureWeb.clear();
-		if (!_layers.isEmpty()) {
-			XMLProperties.Module.INSTANCE.config().getTypedConfigs().removeAll(_layers);
+		if (ResearchE2e.enabled()) {
 			_layers.clear();
 			restartRuntime();
 		}
@@ -110,7 +95,8 @@ public class TestResearchEval extends BasicTestCase {
 		ResearchE2e.assumeEnabled();
 		ResearchFixture.install();
 
-		EvalConfig config = selected(researchScenarios());
+		EvalConfig config = EvalSelection.select(researchScenarios(), ResearchE2e.ARMS_PROPERTY,
+			ResearchE2e.SCENARIOS_PROPERTY, ResearchE2e.REPEATS_PROPERTY);
 		Judge judge = judge(config);
 		List<RunRecord> rows = new ArrayList<>();
 		for (String arm : List.copyOf(config.getArms().keySet())) {
@@ -121,54 +107,14 @@ public class TestResearchEval extends BasicTestCase {
 			}, judge));
 		}
 
-		Path csv = outputFile();
-		EvalCsv.write(csv, rows);
-		System.out.println();
-		System.out.println("Research eval rows written to " + csv.toAbsolutePath() + ", judged by " + judge.model());
-		System.out.println();
-		System.out.println(EvalReport.render(rows));
-		for (RunRecord row : rows) {
-			for (Verdict verdict : row.verdicts()) {
-				System.out.println(row.scenarioId() + " / " + row.arm() + " #" + row.repeat() + " - "
-					+ verdict.label() + ": " + (verdict.passed() ? "PASS" : "FAIL") + " - " + verdict.detail());
-			}
-		}
-
-		assertFalse("The run produced no rows at all.", rows.isEmpty());
-		assertTrue("No arm could be started, so this measured nothing. Reasons: "
-			+ rows.stream().filter(r -> !r.outcome().ran()).map(RunRecord::error).distinct().toList(),
-			rows.stream().anyMatch(r -> r.outcome().ran()));
+		System.out.println("Judged by " + judge.model());
+		EvalSelection.report("research", rows);
 	}
 
 	/** The question set, as shipped. */
 	static EvalConfig researchScenarios() throws Exception {
 		return EvalConfigs.load(
 			new ClassRelativeBinaryContent(TestResearchEval.class, "research-scenarios.config.xml"));
-	}
-
-	/** The configuration with only the arms, scenarios and repeats the system properties ask for. */
-	private static EvalConfig selected(EvalConfig config) {
-		String arms = System.getProperty(ResearchE2e.ARMS_PROPERTY, "").strip();
-		if (!arms.isEmpty()) {
-			List<String> wanted = Arrays.stream(arms.split(",")).map(String::strip).toList();
-			assertTrue("Unknown arm in -D" + ResearchE2e.ARMS_PROPERTY + "=" + arms,
-				config.getArms().keySet().containsAll(wanted));
-			config = EvalConfigs.restrictedTo(config, wanted);
-		}
-		EvalConfig result = TypedConfiguration.copy(config);
-		String ids = System.getProperty(ResearchE2e.SCENARIOS_PROPERTY, "").strip();
-		if (!ids.isEmpty()) {
-			Set<String> wanted = Arrays.stream(ids.split(",")).map(String::strip).collect(Collectors.toSet());
-			result.getScenarios().removeIf(scenario -> !wanted.contains(scenario.getId()));
-			assertEquals("Unknown scenario in -D" + ResearchE2e.SCENARIOS_PROPERTY + "=" + ids, wanted.size(),
-				result.getScenarios().size());
-		}
-		String repeats = System.getProperty(ResearchE2e.REPEATS_PROPERTY, "").strip();
-		if (!repeats.isEmpty()) {
-			result.update(result.descriptor().getProperty(EvalConfig.REPEATS), Integer.valueOf(repeats));
-		}
-		EvalConfigs.check(result);
-		return result;
 	}
 
 	private static Judge judge(EvalConfig config) {
@@ -185,9 +131,6 @@ public class TestResearchEval extends BasicTestCase {
 	 * The layer of the arm before is removed first, so that nothing of it carries over.
 	 */
 	private void runOn(EvalConfig.Arm arm) throws Exception {
-		XMLProperties.Module.INSTANCE.config().getTypedConfigs().removeAll(_layers);
-		_layers.clear();
-
 		StringBuilder overrides = new StringBuilder();
 		for (EvalConfig.AgentModel agentModel : arm.getAgentModels()) {
 			overrides.append("<agent name=\"").append(agentModel.getAgent()).append("\" model=\"")
@@ -196,26 +139,14 @@ public class TestResearchEval extends BasicTestCase {
 		String capacity = arm.getSubagentWorkers() > 0
 			? "<capacity subagent-workers=\"" + arm.getSubagentWorkers() + "\"/>"
 			: "";
-		Path file = Files.createTempFile("research-arm", ".config.xml");
-		Files.writeString(file, """
-			<?xml version="1.0" encoding="utf-8" ?>
-			<application config:interface="com.top_logic.basic.config.ApplicationConfig$Config"
-				xmlns:config="http://www.top-logic.com/ns/config/6.0"
-			>
-				<services>
-					<config service-class="com.top_logic.ai.core.agent.AgentRuntimeService">
-						<instance class="com.top_logic.ai.core.agent.AgentRuntimeService" default-model="%s">
-							%s
-							<agent-overrides>%s</agent-overrides>
-						</instance>
-					</config>
-				</services>
-			</application>
-			""".formatted(arm.getModel(), capacity, overrides), StandardCharsets.UTF_8);
-		file.toFile().deleteOnExit();
-		BinaryData layer = BinaryDataFactory.createBinaryDataWithName(file.toFile(), file.getFileName().toString());
-		XMLProperties.Module.INSTANCE.config().getTypedConfigs().add(layer);
-		_layers.add(layer);
+		_layers.replace("""
+			<config service-class="com.top_logic.ai.core.agent.AgentRuntimeService">
+				<instance class="com.top_logic.ai.core.agent.AgentRuntimeService" default-model="%s">
+					%s
+					<agent-overrides>%s</agent-overrides>
+				</instance>
+			</config>
+			""".formatted(arm.getModel(), capacity, overrides));
 		restartRuntime();
 		assertEquals(arm.getModel(), AgentRuntimeService.getInstance().getDefaultModel());
 		for (EvalConfig.AgentModel agentModel : arm.getAgentModels()) {
@@ -225,17 +156,7 @@ public class TestResearchEval extends BasicTestCase {
 	}
 
 	private static void restartRuntime() throws Exception {
-		assertTrue("The configuration reloads.", ApplicationConfig.getInstance().reload());
 		ModuleUtil.INSTANCE.restart(AgentRuntimeService.Module.INSTANCE, null);
-	}
-
-	private static Path outputFile() {
-		String configured = System.getProperty(TestEvalPmMatrix.OUTPUT_PROPERTY);
-		if (configured != null && !configured.isEmpty()) {
-			return Paths.get(configured);
-		}
-		String stamp = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss").format(LocalDateTime.now());
-		return Paths.get("target", "eval", "research-" + stamp + ".csv");
 	}
 
 	/**

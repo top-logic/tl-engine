@@ -650,6 +650,12 @@ message TextInputState extends ClearableFieldState {
 	bool preformatted;
 
 	/**
+	 * Whether the value of a field that is not editable names every invisible character where it
+	 * stands, e.g. one that turns the writing direction. An editable field shows the text as it is.
+	 */
+	bool markInvisible;
+
+	/**
 	 * Whether the field offers suggestions while the user types. Absent: the field offers none.
 	 *
 	 * The field asks for them with the command {@code suggest}, giving the text typed as argument
@@ -2107,6 +2113,12 @@ message TextState extends ControlState {
 	string text;
 
 	/**
+	 * Whether every invisible character of the text is named where it stands, e.g. one that turns the
+	 * writing direction. Ignored for a text drawn as a pill.
+	 */
+	bool markInvisible;
+
+	/**
 	 * How text longer than the available width is displayed. Absent means {@link Overflow#WRAP},
 	 * wrapped onto several lines.
 	 */
@@ -2575,6 +2587,12 @@ message DataListState extends ControlState {
 		 * {@link Emphasis#PRIMARY}, every further line {@link Emphasis#SECONDARY}.
 		 */
 		Emphasis emphasis;
+
+		/**
+		 * Whether the line names every invisible character where it stands, e.g. one that turns the
+		 * writing direction.
+		 */
+		bool markInvisible;
 	}
 
 	/**

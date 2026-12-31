@@ -8,13 +8,11 @@ package com.top_logic.util.sched.task.duedate;
 import java.util.ArrayList;
 import java.util.List;
 
-import com.top_logic.basic.IdentifierUtil;
 import com.top_logic.basic.Logger;
 import com.top_logic.dob.ex.UnknownTypeException;
 import com.top_logic.dob.identifier.ObjectKey;
 import com.top_logic.dob.meta.MORepository;
 import com.top_logic.knowledge.service.KBUtils;
-import com.top_logic.knowledge.service.Revision;
 import com.top_logic.model.duedate.DueDatePosition;
 
 /**
@@ -27,8 +25,8 @@ import com.top_logic.model.duedate.DueDatePosition;
  *        Without a position, the last run. With a position, the run that has not been completed. Its
  *        revision is the one at the start of the run.
  * @param last
- *        The {@link #encodeKey(ObjectKey) key} of the object processed last in the uncompleted run,
- *        <code>null</code>, if there is none.
+ *        The {@link KBUtils#encodeCurrentKey(ObjectKey) key} of the object processed last in the
+ *        uncompleted run, <code>null</code>, if there is none.
  * @param end
  *        The number of the last commit at the end of {@link #run()}. All changes made by the run have
  *        this or a smaller number. <code>0</code>, if the run is in progress or was aborted by a
@@ -44,8 +42,6 @@ record DueDateState(DueDatePosition done, DueDatePosition run, String last, long
 	private static final char VALUE_SEPARATOR = '=';
 
 	private static final char REVISION_SEPARATOR = '@';
-
-	private static final String KEY_SEPARATOR = "/";
 
 	private static final String DONE = "done";
 
@@ -89,7 +85,7 @@ record DueDateState(DueDatePosition done, DueDatePosition run, String last, long
 	 * </p>
 	 */
 	DueDateState withLast(ObjectKey key) {
-		return run == null ? this : new DueDateState(done, run, encodeKey(key), end);
+		return run == null ? this : new DueDateState(done, run, KBUtils.encodeCurrentKey(key), end);
 	}
 
 	/** Representation for the database, <code>null</code> for {@link #NONE}. */
@@ -159,11 +155,6 @@ record DueDateState(DueDatePosition done, DueDatePosition run, String last, long
 		return new IllegalArgumentException("Invalid stored state: " + value);
 	}
 
-	private static String encodeKey(ObjectKey key) {
-		return key.getObjectType().getName() + KEY_SEPARATOR + key.getBranchContext() + KEY_SEPARATOR
-			+ IdentifierUtil.toExternalForm(key.getObjectName());
-	}
-
 	/**
 	 * The key of the object processed last in the uncompleted run.
 	 *
@@ -173,15 +164,10 @@ record DueDateState(DueDatePosition done, DueDatePosition run, String last, long
 		if (last == null) {
 			return null;
 		}
-		int idStart = last.lastIndexOf(KEY_SEPARATOR) + 1;
-		int branchStart = last.lastIndexOf(KEY_SEPARATOR, idStart - 2) + 1;
-		String table = last.substring(0, branchStart - 1);
-		long branch = Long.parseLong(last.substring(branchStart, idStart - 1));
 		try {
-			return KBUtils.createObjectKey(branch, Revision.CURRENT_REV, tables.getMetaObject(table),
-				IdentifierUtil.fromExternalForm(last.substring(idStart)));
+			return KBUtils.decodeCurrentKey(tables, last);
 		} catch (UnknownTypeException ex) {
-			Logger.warn("The table '" + table + "' of the object processed last does no longer exist.", ex,
+			Logger.warn("The table of the object processed last does no longer exist: " + last, ex,
 				DueDateState.class);
 			return null;
 		}

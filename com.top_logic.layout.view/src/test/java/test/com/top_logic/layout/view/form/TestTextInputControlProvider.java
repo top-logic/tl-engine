@@ -25,6 +25,7 @@ import com.top_logic.layout.react.control.form.ReactTextInputControl;
 import com.top_logic.layout.react.field.FieldSpec;
 import com.top_logic.layout.react.field.ReactFieldControlProvider;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
+import com.top_logic.layout.react.state.TextInputState;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.layout.view.form.TextInputControlProvider;
@@ -66,6 +67,23 @@ public class TestTextInputControlProvider extends TestCase {
 			assertEquals("A field configured for " + inputType + " must edit that kind of value.",
 				inputType, inputTypeOf(provider(inputType)));
 		}
+	}
+
+	/** Naming invisible characters is a choice of the configuration, which reaches the field. */
+	public void testMarkInvisibleReachesTheField() {
+		TextInputControlProvider.Config config =
+			TypedConfiguration.newConfigItem(TextInputControlProvider.Config.class);
+		assertNull(markInvisibleOf(config));
+
+		config.update(config.descriptor().getProperty(TextInputControlProvider.Config.MARK_INVISIBLE), true);
+		assertEquals(Boolean.TRUE, markInvisibleOf(config));
+	}
+
+	private Object markInvisibleOf(TextInputControlProvider.Config config) {
+		TextInputControlProvider provider =
+			(TextInputControlProvider) SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY.getInstance(config);
+		return ((ReactControl) provider.createControl(_context, FieldSpec.of(String.class, LABEL), new AbstractFieldModel("a")))
+			.scriptingScalarState().get(TextInputState.MARK_INVISIBLE__PROP);
 	}
 
 	/**

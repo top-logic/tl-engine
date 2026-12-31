@@ -90,7 +90,7 @@ public class TestToolResultsJson extends BasicTestCase {
 		ScriptToolExecutor tool = new ScriptToolExecutor("structured", "A structured result.",
 			DeclaredParameters.NONE,
 			TLScriptExecutor.compileReadOnly("{\"object\": " + resolve(agent) + ", \"count\": list(1, 2).size()}"),
-			ToolMode.READ, true, null, 0, null, null);
+			ToolMode.READ, true, false, null, 0, null, null);
 
 		ToolResult result = tool.execute(Map.of(), context());
 

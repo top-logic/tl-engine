@@ -73,6 +73,8 @@ import com.top_logic.layout.react.routing.RouteManager;
 import com.top_logic.layout.react.routing.RoutingParticipant;
 import com.top_logic.layout.react.window.Interaction;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
+import com.top_logic.layout.servlet.AsyncRequestListener;
+import com.top_logic.layout.servlet.EventStreamWriter;
 import com.top_logic.mig.html.HTMLConstants;
 import com.top_logic.util.Resources;
 
@@ -145,13 +147,9 @@ public class SSEUpdateQueue {
 	private static final String SESSION_ATTRIBUTE_KEY = "tl.react.sseQueue";
 
 	/**
-	 * Heartbeat message sent as a regular SSE data event so the client can track connection
-	 * liveness.
+	 * Heartbeat sent as a regular SSE data event so the client can track connection liveness.
 	 */
-	private static final String HEARTBEAT_MESSAGE = "data: [\"Heartbeat\",{}]\n\n";
-
-	/** The field of an SSE message that carries the number of the event, see {@link #flush()}. */
-	private static final String ID_FIELD = "id: ";
+	private static final String HEARTBEAT = "[\"Heartbeat\",{}]";
 
 	/**
 	 * Interval between heartbeat messages in seconds.
@@ -1215,7 +1213,7 @@ public class SSEUpdateQueue {
 		// without a number, while the numbering of its window continues, and would take the number a
 		// command answer names for events its stream did not bring.
 		if (sendFullState(newConn) && sendReplay(newConn, replay)
-			&& writeOrDisconnect(newConn, ID_FIELD + base + "\n" + HEARTBEAT_MESSAGE)) {
+			&& writeOrDisconnect(newConn, base, HEARTBEAT)) {
 			newConn.markPrimed();
 		}
 		// Flush any events that were enqueued before the SSE connection was
@@ -1285,7 +1283,7 @@ public class SSEUpdateQueue {
 	 */
 	private boolean sendReplay(SSEConnection connection, List<Written> replay) {
 		for (Written written : replay) {
-			if (!writeOrDisconnect(connection, ID_FIELD + written.seq() + "\n" + toDataMessage(written.json()))) {
+			if (!writeOrDisconnect(connection, written.seq(), written.json())) {
 				return false;
 			}
 		}
@@ -1322,8 +1320,8 @@ public class SSEUpdateQueue {
 				StateEvent event = StateEvent.create()
 					.setControlId(rc.getID())
 					.setState(rc.stateAsJSON());
-				String message = toDataMessage(toJson(event));
-				if (message != null && !writeOrDisconnect(connection, message)) {
+				String json = toJson(event);
+				if (json != null && !writeOrDisconnect(connection, null, json)) {
 					return false;
 				}
 			}
@@ -1998,7 +1996,7 @@ public class SSEUpdateQueue {
 	 *
 	 * <p>
 	 * All waiting events are written as one message: an array of the events, numbered with the
-	 * number of the last one, see {@link #toDataMessage(List)}. The client dispatches them in one
+	 * number of the last one, see {@link #toData(List)}. The client dispatches them in one
 	 * task, so that it renders what they change once, not after each of them.
 	 * </p>
 	 *
@@ -2065,7 +2063,7 @@ public class SSEUpdateQueue {
 		}
 		if (!events.isEmpty()) {
 			long last = _lastSeq + events.size();
-			if (conn != null && !writeOrDisconnect(conn, ID_FIELD + last + "\n" + toDataMessage(jsons))) {
+			if (conn != null && !writeOrDisconnect(conn, last, toData(jsons))) {
 				// Keep the events queued for retry on the next (re)connection.
 				return;
 			}
@@ -2635,7 +2633,7 @@ public class SSEUpdateQueue {
 		}
 		if (conn != null) {
 			deliverModelEventsIfPossible();
-			writeOrDisconnect(conn, HEARTBEAT_MESSAGE);
+			writeOrDisconnect(conn, null, HEARTBEAT);
 		} else if (polled) {
 			// No heartbeat for a polling client - a poll ends by itself - but the model events of
 			// the window are synthesized as for a stream.
@@ -2852,15 +2850,20 @@ public class SSEUpdateQueue {
 	 * connection is therefore reported once, by the write that notices it.
 	 * </p>
 	 *
+	 * @param seq
+	 *        The number of the event, see {@link #flush()}, <code>null</code> for a message without a
+	 *        number.
+	 * @param data
+	 *        The content of the message.
 	 * @return Whether the message was written; {@code false} if the connection is closed or was lost
 	 *         with this write.
 	 */
-	private boolean writeOrDisconnect(SSEConnection connection, String message) {
+	private boolean writeOrDisconnect(SSEConnection connection, Long seq, String data) {
 		if (connection.isClosed()) {
 			return false;
 		}
 		try {
-			writeToConnection(connection.getContext(), message);
+			writeToConnection(connection.getContext(), seq, data);
 			return true;
 		} catch (IOException ex) {
 			// The client is gone.
@@ -2893,33 +2896,21 @@ public class SSEUpdateQueue {
 	 * @throws IOException
 	 *         If the write fails, indicating a dead connection.
 	 */
-	private static void writeToConnection(AsyncContext ctx, String message) throws IOException {
+	private static void writeToConnection(AsyncContext ctx, Long seq, String data) throws IOException {
 		synchronized (ctx) {
-			PrintWriter writer = ctx.getResponse().getWriter();
-			writer.write(message);
-			writer.flush();
-			if (writer.checkError()) {
-				throw new IOException("SSE write failed (PrintWriter error flag set).");
-			}
+			new EventStreamWriter(ctx.getResponse()).event(null, seq == null ? null : seq.toString(), data);
 		}
-	}
-
-	private static String toDataMessage(String json) {
-		if (json == null) {
-			return null;
-		}
-		return "data: " + json + "\n\n";
 	}
 
 	/**
 	 * The data of a message carrying the given events: the event itself if it is one, otherwise the
 	 * array of them, which the client tells from an event by its first element being an array.
 	 */
-	private static String toDataMessage(List<String> jsons) {
+	private static String toData(List<String> jsons) {
 		if (jsons.size() == 1) {
-			return toDataMessage(jsons.get(0));
+			return jsons.get(0);
 		}
-		return toDataMessage("[" + String.join(",", jsons) + "]");
+		return "[" + String.join(",", jsons) + "]";
 	}
 
 	private static String toJson(SSEEvent event) {

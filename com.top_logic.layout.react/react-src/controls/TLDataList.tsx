@@ -1,6 +1,6 @@
 import {
   React, useTLState, useTLCommand, useI18N, usePart, TLChild, rootClassName, ThemeIcon, ICON_ROW_MENU,
-  isInteractiveTarget, isContextMenuKey, stateAttr, useMenuTarget, MENU_TARGET_STATE, REPORTS_CONTEXT_MENU,
+  isInteractiveTarget, VisibleText, visibleString, isContextMenuKey, stateAttr, useMenuTarget, MENU_TARGET_STATE, REPORTS_CONTEXT_MENU,
   useFileDrop, dropItemAt, DROP_MODE_ONTO, useFill, FillBarrier,
   keyboardEntryProps,
 } from 'tl-react-bridge';
@@ -63,9 +63,14 @@ function groupRows(rows: Row[]): RowGroup[] {
   return order.map((label) => ({ label, rows: groups.get(label)! }));
 }
 
-/** The text of the first line of a row, its name in tooltips and in the name of its trigger. */
+/**
+ * The text of the first line of a row, its name in tooltips and in the name of its trigger, with its
+ * invisible characters named where the line names them.
+ */
 function firstText(row: Row): string {
-  return row.lines?.[0]?.text ?? '';
+  const line = row.lines?.[0];
+  const text = line?.text ?? '';
+  return line?.markInvisible ? visibleString(text) : text;
 }
 
 /**
@@ -218,10 +223,11 @@ function ListParts(props: ListPartsProps) {
                           // not drawn, so it leaves no gap.
                           if (index > 0 && !line.text) return null;
                           const emphasis = line.emphasis ?? (index === 0 ? 'primary' : 'secondary');
+                          const shown = line.markInvisible ? <VisibleText text={line.text ?? ''} /> : line.text;
                           return emphasis === 'primary' ? (
-                            <span key={index} className="tl-list__primary tl-type-body">{line.text}</span>
+                            <span key={index} className="tl-list__primary tl-type-body">{shown}</span>
                           ) : (
-                            <span key={index} className="tl-list__secondary tl-type-label">{line.text}</span>
+                            <span key={index} className="tl-list__secondary tl-type-label">{shown}</span>
                           );
                         })}
                       </span>

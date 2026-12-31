@@ -276,13 +276,26 @@ public final class ChatCommandDriver {
 	 *        {@link #registerChannel(String, ViewChannel) registered} before.
 	 */
 	public ChatDockControl dock(Person person, String attributes) throws Exception {
+		return dock(person, attributes, "");
+	}
+
+	/**
+	 * A {@code <chat-dock>} with the given content, rendered and displayed in the driver's window for
+	 * the given account.
+	 *
+	 * @param attributes
+	 *        The attributes of the {@code <chat-dock>} element, see {@link #dock(Person, String)}.
+	 * @param content
+	 *        The elements the panel shows, as XML.
+	 */
+	public ChatDockControl dock(Person person, String attributes, String content) throws Exception {
 		return inWindow(() -> {
 			_subSession.setPerson(person);
 			UIElement element = SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY.getInstance(
 				(ChatDockElement.Config) TypedConfiguration.parse(
 					CharacterContents.newContent("<chat-dock xmlns:config='http://www.top-logic.com/ns/config/6.0'"
 						+ " config:interface='" + ChatDockElement.Config.class.getName() + "' " + attributes
-						+ "/>")));
+						+ ">" + content + "</chat-dock>")));
 			ChatDockControl control = (ChatDockControl) element.createControl(_view);
 			control.attach();
 			return control;

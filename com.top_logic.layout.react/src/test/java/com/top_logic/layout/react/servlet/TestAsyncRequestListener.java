@@ -15,6 +15,7 @@ import test.com.top_logic.layout.react.servlet.FakeAsyncRequest;
 
 import com.top_logic.basic.Logger.LogEntry;
 import com.top_logic.layout.react.servlet.SSEServlet.StreamEndListener;
+import com.top_logic.layout.servlet.AsyncRequestListener;
 
 /**
  * Tests that a failed asynchronous request is completed by its {@link AsyncRequestListener}, and

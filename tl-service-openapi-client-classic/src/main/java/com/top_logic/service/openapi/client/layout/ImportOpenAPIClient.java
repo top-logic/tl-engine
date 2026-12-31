@@ -37,6 +37,7 @@ import com.top_logic.layout.admin.component.ServiceEditModel;
 import com.top_logic.layout.form.component.EditComponent;
 import com.top_logic.layout.form.model.FormContext;
 import com.top_logic.layout.form.values.edit.EditorFactory;
+import com.top_logic.layout.servlet.EventStreamWriter;
 import com.top_logic.mig.html.layout.LayoutComponent;
 import com.top_logic.model.search.expr.config.ExprFormat;
 import com.top_logic.model.search.expr.config.dom.Expr;
@@ -216,6 +217,11 @@ public class ImportOpenAPIClient extends ImportOpenAPIConfiguration {
 		if (operation == null) {
 			return;
 		}
+		if (isEventStream(operation)) {
+			// The method would wait for the end of the stream.
+			warnings.add(I18NConstants.EVENT_STREAM_NOT_IMPORTED__METHOD_PATH.fill(httpMethod.name(), path.getPath()));
+			return;
+		}
 
 		MethodDefinition newMethod = TypedConfiguration.newConfigItem(MethodDefinition.class);
 		newMethod.setName(getMethodName(operation, httpMethod, baseName));
@@ -233,6 +239,18 @@ public class ImportOpenAPIClient extends ImportOpenAPIConfiguration {
 		addParameters(newMethod, completeAPI, operation, path, warnings);
 		addSecurity(newMethod, completeAPI, operation);
 		methods.put(newMethod.getName(), newMethod);
+	}
+
+	private static boolean isEventStream(OperationObject operation) {
+		return operation.getResponses().values().stream()
+			.flatMap(response -> response.getContent().keySet().stream())
+			.anyMatch(ImportOpenAPIClient::isEventStream);
+	}
+
+	private static boolean isEventStream(String mediaType) {
+		int parameters = mediaType.indexOf(';');
+		return EventStreamWriter.CONTENT_TYPE
+			.equalsIgnoreCase((parameters < 0 ? mediaType : mediaType.substring(0, parameters)).strip());
 	}
 
 	private void addParameters(MethodDefinition newMethod, OpenapiDocument completeAPI, OperationObject operation,

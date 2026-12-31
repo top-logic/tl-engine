@@ -188,6 +188,18 @@ export interface Asker {
   agent: string
 }
 
+/** What a call will send, as the server states it for the card; every text is plain text. */
+export interface ApprovalPreview {
+  /** What the call does, in the reader's language; empty where only the name of the tool says it. */
+  title: string
+  /** The texts with what they are, each complete and exactly as it is sent. */
+  fields: { label: string; text: string }[]
+  /** The files the call sends along; a note says what the reader has to know about the content. */
+  files: { file: MessageFile; note: string }[]
+  /** Whether what the call sends stays in this application, although its tool is one that sends data out. */
+  staysInside?: boolean
+}
+
 export interface ApprovalRequest {
   type: 'approval_request'
   id: string
@@ -219,6 +231,10 @@ export interface ApprovalRequest {
   askedBy?: Asker
   /** Whether another account decides: the transcript shows the entry, and no card offers a decision. */
   forAnother?: boolean
+  /** Whether the tool asks at every call: the card then offers no approval for the whole chat. */
+  confirmEveryCall?: boolean
+  /** What the call will send; unset when the arguments say it all. */
+  preview?: ApprovalPreview
 }
 
 export interface InteractionOption {

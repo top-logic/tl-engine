@@ -597,6 +597,16 @@ public class ToolContext implements ToolExecutionContext {
 	}
 
 	/**
+	 * Whether a person can confirm a single tool call of this run: the run is {@link #attended()} and
+	 * its {@link #approval()} {@link ApprovalCallback#asksPerson() asks a person}.
+	 *
+	 * @see ToolPermissionFilter#unconfirmableReason(com.top_logic.ai.tool.api.Tool, ToolContext)
+	 */
+	public boolean canConfirm() {
+		return attended() && _approval.asksPerson();
+	}
+
+	/**
 	 * Whether a human is present in this run who could be asked a question.
 	 *
 	 * @see ToolExecutionContext#attended()

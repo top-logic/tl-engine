@@ -64,7 +64,7 @@ public enum CapabilityRisk {
 		if (RoleToolAccess.IMPLICIT_BASELINE.contains(group)) {
 			return IMPLICIT;
 		}
-		if (ToolGroups.EGRESS.equals(group)) {
+		if (ToolGroups.EGRESS.equals(group) || ToolGroups.FEEDBACK.equals(group)) {
 			return EGRESS;
 		}
 		if (PRIVILEGED_GROUPS.contains(group)) {

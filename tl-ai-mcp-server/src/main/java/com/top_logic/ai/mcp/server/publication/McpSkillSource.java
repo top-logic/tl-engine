@@ -24,7 +24,8 @@ import com.top_logic.ai.mcp.server.authentication.McpCaller;
 public interface McpSkillSource {
 
 	/**
-	 * The skills offered when the servers of the endpoint are built.
+	 * The skills the endpoint has when its servers are built. A skill that is offered under a condition
+	 * is among them, because the condition is only decided for a caller.
 	 */
 	List<McpSkill> announced();
 

@@ -190,6 +190,27 @@ public class I18NConstants extends I18NConstantsBase {
 	 */
 	public static ResKey1 ERROR_REASONING_OFF_RESERVED_FIELDS__NAMES;
 
+	/**
+	 * Error of a model call refused because the usage limit of the provider account is exhausted.
+	 *
+	 * @en The usage limit of the account for the AI model is exhausted. Sending again does not help until
+	 *     the limit is renewed. Administrators can raise it at the provider of the model.
+	 * @de Das Nutzungslimit des Kontos für das KI-Modell ist ausgeschöpft. Erneutes Senden hilft erst,
+	 *     wenn das Limit erneuert ist. Die Administration kann es beim Anbieter des Modells erhöhen.
+	 */
+	public static ResKey ERROR_USAGE_LIMIT_EXHAUSTED;
+
+	/**
+	 * Error of a model call refused because the usage limit of the provider account is exhausted, with
+	 * the time the limit is renewed.
+	 *
+	 * @en The usage limit of the account for the AI model is exhausted until {0,medium-date-time}. Sending
+	 *     again does not help before that. Administrators can raise the limit at the provider of the model.
+	 * @de Das Nutzungslimit des Kontos für das KI-Modell ist bis {0,medium-date-time} ausgeschöpft.
+	 *     Erneutes Senden hilft vorher nicht. Die Administration kann das Limit beim Anbieter des Modells erhöhen.
+	 */
+	public static ResKey1 ERROR_USAGE_LIMIT_EXHAUSTED__END;
+
 	static {
 		initConstants(I18NConstants.class);
 	}

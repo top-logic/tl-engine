@@ -22,9 +22,10 @@ import com.top_logic.ai.core.session.Citation;
  * @param question
  *        The scenario's prompt.
  * @param rawAnswer
- *        The run's last answer as the model wrote it; empty if it wrote none.
+ *        The last answer to each message of the user as the model wrote it, after the questions it asked
+ *        while it worked; empty if it wrote none.
  * @param answer
- *        The same answer after the citation check.
+ *        The same text after the citation check.
  * @param citations
  *        The footnotes the citation check kept, in their order.
  */

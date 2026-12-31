@@ -220,6 +220,7 @@
 								<write-channel name="chatSession"/>
 							</with-result>
 						</execute-script>
+						<focus element="conversation"/>
 					</generic-command>
 				</commands>
 				<data-list id="chats"
@@ -249,7 +250,11 @@
 							}
 						}]]></group-by>
 					<lines>
-						<line attribute="title"/>
+						<!-- A title is the text of a user or of a model, so it names its invisible characters. -->
+						<line
+							attribute="title"
+							mark-invisible="true"
+						/>
 						<!--
 							What goes on in the chat while the user looks elsewhere: something waits for them, a
 							subagent finished since they last had the chat open, an agent works there, or a
@@ -324,7 +329,7 @@
 												.isEmpty()]]></expr>
 								</visible-if>
 							</executability>
-							<confirm>
+							<confirm mark-invisible="true">
 								<cancel-label>
 									<en>Keep</en>
 									<de>Behalten</de>
@@ -532,7 +537,10 @@
 										<input channel="chatSession"/>
 									</inputs>
 									<lines>
-										<line attribute="subject"/>
+										<line
+											attribute="subject"
+											mark-invisible="true"
+										/>
 										<line emphasis="secondary">
 											<value><![CDATA[t -> switch {
 													$t.get(`tl.ai.execution:AgentTask#status`) == "completed": #("Done"@en, "Erledigt"@de);
@@ -628,7 +636,10 @@
 										<de>Noch nichts gemerkt</de>
 									</empty-text>
 									<lines>
-										<line attribute="text"/>
+										<line
+											attribute="text"
+											mark-invisible="true"
+										/>
 										<line emphasis="secondary">
 											<value><![CDATA[m -> {
 													kind = $m.get(`tl.ai.execution:UserMemory#kind`);
@@ -649,7 +660,7 @@
 												<en>Forget</en>
 												<de>Vergessen</de>
 											</label>
-											<confirm>
+											<confirm mark-invisible="true">
 												<cancel-label>
 													<en>Keep</en>
 													<de>Behalten</de>

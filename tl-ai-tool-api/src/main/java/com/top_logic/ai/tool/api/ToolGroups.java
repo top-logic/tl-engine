@@ -93,8 +93,7 @@ public final class ToolGroups {
 	public static final String WORKSPACE = "workspace";
 
 	/**
-	 * Tools that send data outside the application: web fetch/search, issue trackers, remote MCP
-	 * servers.
+	 * Tools that send data outside the application: web fetch/search, remote MCP servers.
 	 *
 	 * <p>
 	 * Egress is a group rather than a {@code ToolMode} because the mode describes what state a tool
@@ -105,6 +104,18 @@ public final class ToolGroups {
 	public static final String EGRESS = "egress";
 
 	/**
+	 * Reporting problems and wishes of the user to the issue tracker of the application: searching
+	 * its issues, filing one and commenting on one.
+	 *
+	 * <p>
+	 * A group of its own beside {@link #EGRESS}: the tracker is one place the operator configured, and
+	 * a person confirms every issue and comment, so it can be granted where fetching arbitrary pages is
+	 * not.
+	 * </p>
+	 */
+	public static final String FEEDBACK = "feedback";
+
+	/**
 	 * Every group the framework itself ships.
 	 *
 	 * <p>
@@ -113,7 +124,7 @@ public final class ToolGroups {
 	 * </p>
 	 */
 	public static final Set<String> ALL = Set.of(MODEL_READ, DATA_READ, DATA_WRITE, SCRIPT,
-		MODEL_STRUCTURE, AGENT_AUTHORING, AGENT_META, INTERACTION, INTROSPECTION, WORKSPACE, EGRESS);
+		MODEL_STRUCTURE, AGENT_AUTHORING, AGENT_META, INTERACTION, INTROSPECTION, WORKSPACE, EGRESS, FEEDBACK);
 
 	private ToolGroups() {
 		// Constant holder.

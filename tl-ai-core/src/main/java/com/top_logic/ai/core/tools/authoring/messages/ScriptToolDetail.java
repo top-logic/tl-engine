@@ -42,6 +42,9 @@ public class ScriptToolDetail extends de.haumacher.msgbuf.data.AbstractDataObjec
 	/** @see #getCommitMessage() */
 	public static final String COMMIT_MESSAGE__PROP = "commitMessage";
 
+	/** @see #isConfirmEveryCall() */
+	public static final String CONFIRM_EVERY_CALL__PROP = "confirmEveryCall";
+
 	private boolean _exists = false;
 
 	private String _name = "";
@@ -59,6 +62,8 @@ public class ScriptToolDetail extends de.haumacher.msgbuf.data.AbstractDataObjec
 	private final java.util.List<com.top_logic.ai.core.tools.authoring.messages.ScriptToolParamInfo> _parameters = new java.util.ArrayList<>();
 
 	private String _commitMessage = "";
+
+	private boolean _confirmEveryCall = false;
 
 	/**
 	 * Creates a {@link ScriptToolDetail} instance.
@@ -271,6 +276,26 @@ public class ScriptToolDetail extends de.haumacher.msgbuf.data.AbstractDataObjec
 		_commitMessage = value;
 	}
 
+	/**
+	 * Whether a person confirms every single call of the tool.
+	 */
+	public final boolean isConfirmEveryCall() {
+		return _confirmEveryCall;
+	}
+
+	/**
+	 * @see #isConfirmEveryCall()
+	 */
+	public com.top_logic.ai.core.tools.authoring.messages.ScriptToolDetail setConfirmEveryCall(boolean value) {
+		internalSetConfirmEveryCall(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #isConfirmEveryCall()} without chain call utility. */
+	protected final void internalSetConfirmEveryCall(boolean value) {
+		_confirmEveryCall = value;
+	}
+
 	@Override
 	public String jsonType() {
 		return SCRIPT_TOOL_DETAIL__TYPE;
@@ -287,7 +312,8 @@ public class ScriptToolDetail extends de.haumacher.msgbuf.data.AbstractDataObjec
 			MODE__PROP, 
 			CONCURRENCY_SAFE__PROP, 
 			PARAMETERS__PROP, 
-			COMMIT_MESSAGE__PROP);
+			COMMIT_MESSAGE__PROP, 
+			CONFIRM_EVERY_CALL__PROP);
 		PROPERTIES = java.util.Collections.unmodifiableList(local);
 	}
 
@@ -321,6 +347,7 @@ public class ScriptToolDetail extends de.haumacher.msgbuf.data.AbstractDataObjec
 			case CONCURRENCY_SAFE__PROP: return isConcurrencySafe();
 			case PARAMETERS__PROP: return getParameters();
 			case COMMIT_MESSAGE__PROP: return getCommitMessage();
+			case CONFIRM_EVERY_CALL__PROP: return isConfirmEveryCall();
 			default: return null;
 		}
 	}
@@ -337,6 +364,7 @@ public class ScriptToolDetail extends de.haumacher.msgbuf.data.AbstractDataObjec
 			case CONCURRENCY_SAFE__PROP: internalSetConcurrencySafe((boolean) value); break;
 			case PARAMETERS__PROP: internalSetParameters(de.haumacher.msgbuf.util.Conversions.asList(com.top_logic.ai.core.tools.authoring.messages.ScriptToolParamInfo.class, value)); break;
 			case COMMIT_MESSAGE__PROP: internalSetCommitMessage((String) value); break;
+			case CONFIRM_EVERY_CALL__PROP: internalSetConfirmEveryCall((boolean) value); break;
 		}
 	}
 
@@ -377,6 +405,8 @@ public class ScriptToolDetail extends de.haumacher.msgbuf.data.AbstractDataObjec
 		out.endArray();
 		out.name(COMMIT_MESSAGE__PROP);
 		out.value(getCommitMessage());
+		out.name(CONFIRM_EVERY_CALL__PROP);
+		out.value(isConfirmEveryCall());
 	}
 
 	@Override
@@ -400,6 +430,7 @@ public class ScriptToolDetail extends de.haumacher.msgbuf.data.AbstractDataObjec
 			}
 			break;
 			case COMMIT_MESSAGE__PROP: setCommitMessage(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
+			case CONFIRM_EVERY_CALL__PROP: setConfirmEveryCall(in.nextBoolean()); break;
 			default: super.readField(in, field);
 		}
 	}

@@ -62,6 +62,21 @@ public class MistralProvider extends ChatCompletionsProvider {
 	 */
 	private static final int MAX_REQUEST_BODY_BYTES = 5_000_000;
 
+	/** The error types Mistral sends when a spending limit or the usage included in the plan is used up. */
+	private static final Map<String, ProviderException.Kind> ERROR_KINDS = Map.of(
+		"billing_customer_monthly_spending_limit_reached", ProviderException.Kind.USAGE_LIMIT,
+		"billing_api_budget_exhausted", ProviderException.Kind.USAGE_LIMIT,
+		"billing_spend_limit_org", ProviderException.Kind.USAGE_LIMIT,
+		"billing_spend_limit_workspace", ProviderException.Kind.USAGE_LIMIT,
+		"billing_spend_limit_user_group", ProviderException.Kind.USAGE_LIMIT,
+		"billing_spend_limit_user", ProviderException.Kind.USAGE_LIMIT,
+		"billing_spend_limit_api_key", ProviderException.Kind.USAGE_LIMIT);
+
+	@Override
+	protected Map<String, ProviderException.Kind> errorKinds() {
+		return ERROR_KINDS;
+	}
+
 	@Override
 	protected void validateRequest(String body) throws ProviderException {
 		int bodyBytes = body.getBytes(StandardCharsets.UTF_8).length;

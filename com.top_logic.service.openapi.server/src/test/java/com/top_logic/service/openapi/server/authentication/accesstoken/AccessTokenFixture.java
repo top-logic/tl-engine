@@ -12,10 +12,12 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 
 import jakarta.servlet.http.HttpServletRequest;
 
 import junit.framework.Test;
+import junit.framework.TestCase;
 import junit.framework.TestSuite;
 
 import test.com.top_logic.basic.module.ServiceTestSetup;
@@ -23,11 +25,13 @@ import test.com.top_logic.element.util.ElementWebTestSetup;
 
 import com.top_logic.base.accesscontrol.AuthorizationUtil;
 import com.top_logic.base.security.device.TLSecurityDeviceManager;
+import com.top_logic.basic.module.BasicRuntimeModule;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.util.ComputationEx2;
 import com.top_logic.element.accesstoken.AccessToken;
 import com.top_logic.element.accesstoken.AccessTokenPermissions;
 import com.top_logic.element.accesstoken.AccessTokens;
+import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
@@ -43,16 +47,16 @@ import com.top_logic.knowledge.wrap.person.PersonManager;
  * <code>tl-service-openapi-server.test.config.xml</code>.
  * </p>
  */
-final class AccessTokenFixture {
+public final class AccessTokenFixture {
 
-	static final String SUBMIT = "my-endpoint:submit";
+	public static final String SUBMIT = "my-endpoint:submit";
 
 	/** Implies {@link #SUBMIT}. */
 	static final String ADMIN = "my-endpoint:admin";
 
 	static final String OTHER_READ = "other:read";
 
-	static final String MY_ENDPOINT = "my-endpoint:";
+	public static final String MY_ENDPOINT = "my-endpoint:";
 
 	static final String OTHER = "other:";
 
@@ -65,7 +69,7 @@ final class AccessTokenFixture {
 	 *
 	 * @return The token as a client presents it.
 	 */
-	String create(String permission) {
+	public String create(String permission) {
 		AccessTokens.Created created =
 			inSystemContext(() -> AccessTokens.create(root(), permission, null, List.of(permission), null));
 		_created.add(created.token());
@@ -75,10 +79,27 @@ final class AccessTokenFixture {
 	/**
 	 * Lets the given token expire.
 	 */
-	static void expire(String plain) {
+	public static void expire(String plain) {
+		update(plain, token -> token.setExpiresAt(Date.from(Instant.now().minusSeconds(60))));
+	}
+
+	/** Sets the time of the last use of the given token. */
+	public static void setLastUsed(String plain, Date value) {
+		update(plain, token -> token.setLastUsed(value));
+	}
+
+	/** The time of the last use of the given token, <code>null</code> if it was never used. */
+	public static Date lastUsed(String plain) {
+		return inSystemContext(() -> {
+			HistoryUtils.updateSessionRevision();
+			return AccessTokens.find(plain).getLastUsed();
+		});
+	}
+
+	private static void update(String plain, Consumer<AccessToken> change) {
 		inSystemContext(() -> {
 			try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
-				AccessTokens.find(plain).setExpiresAt(Date.from(Instant.now().minusSeconds(60)));
+				change.accept(AccessTokens.find(plain));
 				tx.commit();
 			}
 			return null;
@@ -88,7 +109,7 @@ final class AccessTokenFixture {
 	/**
 	 * Revokes all tokens {@link #create(String) created}.
 	 */
-	void revokeAll() {
+	public void revokeAll() {
 		inSystemContext(() -> {
 			for (AccessToken token : _created) {
 				if (token.tValid()) {
@@ -101,7 +122,7 @@ final class AccessTokenFixture {
 	}
 
 	/** The owner of the tokens, looked up outside a request. */
-	static Person owner() {
+	public static Person owner() {
 		return inSystemContext(() -> root());
 	}
 
@@ -142,11 +163,16 @@ final class AccessTokenFixture {
 	/**
 	 * The setup of a test of personal access tokens: a knowledge base with the token model and the
 	 * permissions.
+	 *
+	 * @param additional
+	 *        Further services the test needs.
 	 */
-	static Test suite(Class<? extends junit.framework.TestCase> testClass) {
-		Test suite = ServiceTestSetup.createSetup(new TestSuite(testClass),
-			TLSecurityDeviceManager.Module.INSTANCE, PersonManager.Module.INSTANCE,
-			AccessTokenPermissions.Module.INSTANCE);
+	public static Test suite(Class<? extends TestCase> testClass, BasicRuntimeModule<?>... additional) {
+		List<BasicRuntimeModule<?>> modules = new ArrayList<>(List.of(TLSecurityDeviceManager.Module.INSTANCE,
+			PersonManager.Module.INSTANCE, AccessTokenPermissions.Module.INSTANCE));
+		modules.addAll(List.of(additional));
+		Test suite =
+			ServiceTestSetup.createSetup(new TestSuite(testClass), modules.toArray(BasicRuntimeModule[]::new));
 		return ElementWebTestSetup.createElementWebTestSetup(suite);
 	}
 

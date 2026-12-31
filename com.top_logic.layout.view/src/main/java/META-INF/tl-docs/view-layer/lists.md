@@ -93,7 +93,8 @@ show.
 - `<lines>` holds the lines of an entry, top to bottom - the columns of a table, stacked. A
   `<line attribute="…"/>` shows an attribute of the row object, a `<line value="row -> …"/>` a
   computed text. `emphasis` is `primary` or `secondary`; without it the first line is primary and
-  every further one secondary. A secondary line that is empty for a row is not drawn. Without lines
+  every further one secondary. `mark-invisible="true"` names each invisible character of the line by
+  its code where it stands, for a text from outside the application. A secondary line that is empty for a row is not drawn. Without lines
   an entry shows the label of its row.
 - `<leading name="row -> …" image="row -> …"/>` stands in front of the lines: an avatar (part
   `Avatar`) showing the picture of the row or the initials of its `name`, on the color category the

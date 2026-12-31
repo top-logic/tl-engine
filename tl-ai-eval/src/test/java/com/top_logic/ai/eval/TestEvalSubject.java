@@ -24,6 +24,7 @@ import com.top_logic.ai.core.agent.TopLogicAgentDefinitions;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
 import com.top_logic.ai.core.message.ToolCall;
 import com.top_logic.ai.core.provider.LLMProviderService;
+import com.top_logic.ai.core.provider.ProviderRequest;
 import com.top_logic.ai.core.provider.ScriptedModel.Reply;
 import com.top_logic.ai.core.provider.ScriptedProvider;
 import com.top_logic.ai.core.security.AiToolAccessService;
@@ -50,6 +51,8 @@ public class TestEvalSubject extends BasicTestCase {
 
 	private static final String ALPHA = PROJECTS + ".filter(p -> $p.get(`pm:Project#name`) == 'Alpha')";
 
+	private static final String FOLLOW_UP = "Thank you, that is all.";
+
 	private static final String TRIAGE =
 		"aiRunSubject().get(`pm:Project#tickets`).foreach(t -> $t.set(`pm:Ticket#status`, 'triaged'))";
 
@@ -73,6 +76,20 @@ public class TestEvalSubject extends BasicTestCase {
 		String prompt = ScriptedProvider.requests().get(0).systemPrompt();
 		assertTrue("The agent must be told the subject: " + prompt,
 			prompt.contains("- " + AgentFactory.SUBJECT_FACT + ": "));
+	}
+
+	/** The answer to a follow-up is a run of its own, about the same object. */
+	public void testEachMessageIsAboutTheSubject() throws Exception {
+		List<RunRecord> rows = run(PersonManager.getManager().getRoot(), ALPHA, 1,
+			"<follow-ups><follow-up text='" + FOLLOW_UP + "'/></follow-ups>");
+
+		assertEquals(1, rows.size());
+		assertEquals(String.valueOf(rows.get(0)), RunOutcome.PASS, rows.get(0).outcome());
+		List<ProviderRequest> requests = ScriptedProvider.requests();
+		assertContains(FOLLOW_UP, String.valueOf(requests.get(requests.size() - 1).messages()));
+		for (ProviderRequest request : requests) {
+			assertContains("- " + AgentFactory.SUBJECT_FACT + ": ", request.systemPrompt());
+		}
 	}
 
 	/** An expression that names several objects, none, or fails: the model is not asked. */
@@ -105,16 +122,23 @@ public class TestEvalSubject extends BasicTestCase {
 	}
 
 	private static List<RunRecord> run(Person account, String subject, int repeats) throws Exception {
-		EvalConfig config = config(subject, repeats);
+		return run(account, subject, repeats, "");
+	}
+
+	private static List<RunRecord> run(Person account, String subject, int repeats, String followUps)
+			throws Exception {
+		EvalConfig config = config(subject, repeats, followUps);
 		return TLContextManager.<List<RunRecord>, Exception, RuntimeException> inPersonContext(account,
 			() -> EvalMatrix.run(config, account, () -> ThreadContext.withoutSecurityChecks(new PmFixture()::reset)));
 	}
 
-	private static EvalConfig config(String subject, int repeats) throws ConfigurationException {
+	private static EvalConfig config(String subject, int repeats, String followUps)
+			throws ConfigurationException {
 		String xml = "<eval repeats='" + repeats + "'>"
 			+ "<arms><arm name='scripted' agent='Eval_Scripted' model='eval-scripted'/></arms>"
 			+ "<scenarios><scenario id='triage-the-subject'>"
 			+ "<prompt>Set the status of every ticket of this project to triaged.</prompt>"
+			+ followUps
 			+ "<subject-expression><![CDATA[" + subject + "]]></subject-expression>"
 			+ "<oracle>One changeData for the two tickets of the subject.</oracle>"
 			+ "<expectations><kb-query expected='2'><expression><![CDATA["

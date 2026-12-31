@@ -149,6 +149,20 @@ public class TestScriptDueDates extends AbstractSearchExpressionTest {
 		assertEquals(new Date(17), dates.getDueDate(_foo));
 	}
 
+	/** The same expressions can be used with different values of the variables. */
+	public void testWithValues() throws Exception {
+		ScriptDueDates dates = dates(NAMED, DATE, true);
+		Date other = new Date(17);
+		Map<String, Object> values = new HashMap<>();
+		values.put("deadline", other);
+		values.put("excluded", _foo);
+		ScriptDueDates copy = dates.withValues(values::get);
+		assertEquals(Set.of(_discoverNamed, _bar), new HashSet<>(copy.getObjects()));
+		assertEquals(other, copy.getDueDate(_bar));
+		assertEquals(Set.of(_discoverNamed, _foo, _bar), new HashSet<>(dates.getObjects()));
+		assertEquals(DEADLINE, dates.getDueDate(_bar));
+	}
+
 	/** Supported results of the date expression. */
 	public void testDateValues() throws Exception {
 		Calendar calendar = Calendar.getInstance();

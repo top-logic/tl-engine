@@ -62,6 +62,7 @@ import com.top_logic.ai.core.agent.RunSecurityBinding;
 import com.top_logic.ai.core.agent.SecurityContext;
 import com.top_logic.ai.core.agent.StopReason;
 import com.top_logic.ai.core.agent.ToolContext;
+import com.top_logic.ai.core.agent.ToolPermissionFilter;
 import com.top_logic.ai.core.agent.approval.ApprovalMode;
 import com.top_logic.ai.core.agent.event.AgentEventListener;
 import com.top_logic.ai.core.agent.event.CompositeAgentEventListener;
@@ -470,7 +471,8 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 *
 	 * <p>
 	 * This function allows direct invocation of registered tools from TL-Script. The tool is
-	 * identified by its qualified name in the format {@code factory-name.tool-name}.
+	 * identified by its qualified name in the format {@code factory-name.tool-name}. A tool that a
+	 * person has to confirm at every call is refused, because a script asks nobody.
 	 * </p>
 	 *
 	 * <p>
@@ -509,6 +511,10 @@ public class AIScriptFunctions extends TLScriptFunctions {
 				return "Error invoking tool '" + toolName + "': " + (reason != null
 					? reason
 					: "Permission denied: you do not have access to tool '" + toolName + "'.");
+			}
+			String unconfirmable = ToolPermissionFilter.unconfirmableReason(tool, context);
+			if (unconfirmable != null) {
+				return "Error invoking tool '" + toolName + "': " + unconfirmable;
 			}
 			Map<String, Object> args = parameters != null ? parameters : Map.of();
 			ToolResult result = ToolExecutions.execute(tool, args, context);

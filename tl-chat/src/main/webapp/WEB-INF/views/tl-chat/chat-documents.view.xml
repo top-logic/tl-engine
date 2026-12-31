@@ -32,7 +32,10 @@
 			<input channel="chatSession"/>
 		</inputs>
 		<lines>
-			<line attribute="title"/>
+			<line
+				attribute="title"
+				mark-invisible="true"
+			/>
 			<line emphasis="secondary">
 				<value><![CDATA[d -> {
 					format = aiDocumentFormatLabel($d);
@@ -73,7 +76,7 @@
 						type="tl.ai.execution:GeneratedDocument"
 					/>
 				</access>
-				<confirm>
+				<confirm mark-invisible="true">
 					<cancel-label>
 						<en>Keep</en>
 						<de>Behalten</de>

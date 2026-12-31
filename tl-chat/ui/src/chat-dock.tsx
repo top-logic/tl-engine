@@ -2,9 +2,11 @@ import {
   BACKGROUND_COMMAND,
   EscapeToClose,
   FillBarrier,
+  followedPageLink,
   ICON_CLOSE,
   isRightToLeft,
   KeyboardScopeProvider,
+  leavePageWhenAnswered,
   React,
   rootClassName,
   TLChild,
@@ -257,6 +259,9 @@ export function launcherMark(
  * double click on a grip returns to the configured size ({@link CMD_RESET_SIZE}). A compact display
  * has no grips.
  *
+ * **On a compact display a link to a page of the application closes the dock**, which covers the page
+ * there. A link to another site, or one that opens a window or a tab, leaves it open.
+ *
  * **A dock steps aside for a page that shows its conversation.** The page's conversation is the
  * one the user navigated to, and a second view of the same conversation in the dock says nothing
  * new. The server decides it ({@link DOCK_SHOWN_OUTSIDE}): while a `<chat-conversation/>` outside a
@@ -353,6 +358,26 @@ export function TLChatDock({ controlId }: TLCellProps) {
     if (standsDown && open) void command(CMD_SET_OPEN, { [ARG_OPEN]: false })
   }, [standsDown, open, command])
 
+  /*
+   * On a compact display the panel covers the page, so a link in it to a page of the application
+   * closes the dock, as choosing an entry closes the drawer of the sidebar: the user sees the page
+   * the link leads to - or, if unsaved input refuses to leave the current one, the question about it.
+   */
+  const followLink = useCallback(
+    (event: React.MouseEvent) => {
+      const page = compact ? followedPageLink(event.nativeEvent) : null
+      if (page === null) return
+      // The page loaded shows the dock as the server knows it, so the server has to know first.
+      event.preventDefault()
+      // A field reports its text when it loses the focus, which a tap on a link takes from it only in
+      // some browsers: the message being written must arrive before the page is left as well.
+      if (panelHasFocus()) (document.activeElement as HTMLElement).blur()
+      setOpen(false)
+      leavePageWhenAnswered(page)
+    },
+    [compact, panelHasFocus, setOpen],
+  )
+
   const panelId = `${controlId}-panel`
 
   // A session that is not signed in cannot chat, and the servlet refuses every call it makes. A
@@ -379,6 +404,7 @@ export function TLChatDock({ controlId }: TLCellProps) {
         tabIndex={-1}
         hidden={!open}
         style={style}
+        onClick={followLink}
       >
         {compact
           ? null

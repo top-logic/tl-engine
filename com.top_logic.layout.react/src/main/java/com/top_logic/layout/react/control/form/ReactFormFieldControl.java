@@ -707,6 +707,16 @@ public class ReactFormFieldControl extends ReactControl implements InheritedValu
 	}
 
 	/**
+	 * Names every invisible character of the text where it stands, as long as the field is not
+	 * editable.
+	 *
+	 * @see TextInputState#MARK_INVISIBLE__PROP
+	 */
+	public void setMarkInvisible(boolean markInvisible) {
+		putState(TextInputState.MARK_INVISIBLE__PROP, Boolean.valueOf(markInvisible));
+	}
+
+	/**
 	 * Whether the field is rendered as a multi-line text area.
 	 *
 	 * @see #setMultiline(int)

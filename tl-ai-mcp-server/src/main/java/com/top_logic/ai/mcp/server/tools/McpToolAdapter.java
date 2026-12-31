@@ -80,8 +80,9 @@ public class McpToolAdapter {
 	 *
 	 * <p>
 	 * Decided by the {@link #callGate(ToolContext) gate of a call}, in its quiet form: a listing
-	 * enumerates every published tool and must not write a log line for a tool nobody called. A
-	 * request without an account, and a check that fails, hide the tool: an error escaping this
+	 * enumerates every published tool and must not write a log line for a tool nobody called. A tool
+	 * whose {@link Tool#confirmEveryCall() every call a person confirms} is hidden, too: an MCP
+	 * client has no way to ask that person. A request without an account, and a check that fails, hide the tool: an error escaping this
 	 * method would fail the whole listing.
 	 * </p>
 	 *
@@ -102,7 +103,8 @@ public class McpToolAdapter {
 		}
 		Person account = caller.account();
 		try {
-			return callGate(ToolContext.forBackgroundRun(account, caller.credential())).test(tool);
+			ToolContext context = ToolContext.forBackgroundRun(account, caller.credential());
+			return ToolPermissionFilter.unconfirmableReason(tool, context) == null && callGate(context).test(tool);
 		} catch (RuntimeException ex) {
 			Logger.error("Hid MCP tool '" + publishedName + "' from the tools/list of account '"
 				+ account.getName() + "': checking its access failed: " + ex.getMessage(), ex,
@@ -139,6 +141,9 @@ public class McpToolAdapter {
 		ToolContext context = ToolContext.forBackgroundRun(account, caller.credential());
 
 		String denial = callGate(context).denialReason(tool);
+		if (denial == null) {
+			denial = ToolPermissionFilter.unconfirmableReason(tool, context);
+		}
 		if (denial != null) {
 			Logger.info("Denied MCP tool call '" + name + "' for account '"
 				+ account.getName() + "': " + denial, McpToolAdapter.class);

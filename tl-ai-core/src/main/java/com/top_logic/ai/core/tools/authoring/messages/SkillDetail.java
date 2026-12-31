@@ -30,6 +30,9 @@ public class SkillDetail extends de.haumacher.msgbuf.data.AbstractDataObject imp
 	/** @see #getTools() */
 	public static final String TOOLS__PROP = "tools";
 
+	/** @see #getNotOffered() */
+	public static final String NOT_OFFERED__PROP = "notOffered";
+
 	private boolean _exists = false;
 
 	private String _name = "";
@@ -39,6 +42,8 @@ public class SkillDetail extends de.haumacher.msgbuf.data.AbstractDataObject imp
 	private String _content = "";
 
 	private final java.util.List<String> _tools = new java.util.ArrayList<>();
+
+	private String _notOffered = null;
 
 	/**
 	 * Creates a {@link SkillDetail} instance.
@@ -170,6 +175,34 @@ public class SkillDetail extends de.haumacher.msgbuf.data.AbstractDataObject imp
 		_tools.remove(value);
 	}
 
+	/**
+	 * Why no agent offers the skill to the current user at present, unset if its condition is met or
+	 * it has none.
+	 */
+	public final String getNotOffered() {
+		return _notOffered;
+	}
+
+	/**
+	 * @see #getNotOffered()
+	 */
+	public com.top_logic.ai.core.tools.authoring.messages.SkillDetail setNotOffered(String value) {
+		internalSetNotOffered(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #getNotOffered()} without chain call utility. */
+	protected final void internalSetNotOffered(String value) {
+		_notOffered = value;
+	}
+
+	/**
+	 * Checks, whether {@link #getNotOffered()} has a value.
+	 */
+	public final boolean hasNotOffered() {
+		return _notOffered != null;
+	}
+
 	@Override
 	public String jsonType() {
 		return SKILL_DETAIL__TYPE;
@@ -182,7 +215,8 @@ public class SkillDetail extends de.haumacher.msgbuf.data.AbstractDataObject imp
 			NAME__PROP, 
 			DESCRIPTION__PROP, 
 			CONTENT__PROP, 
-			TOOLS__PROP);
+			TOOLS__PROP, 
+			NOT_OFFERED__PROP);
 		PROPERTIES = java.util.Collections.unmodifiableList(local);
 	}
 
@@ -212,6 +246,7 @@ public class SkillDetail extends de.haumacher.msgbuf.data.AbstractDataObject imp
 			case DESCRIPTION__PROP: return getDescription();
 			case CONTENT__PROP: return getContent();
 			case TOOLS__PROP: return getTools();
+			case NOT_OFFERED__PROP: return getNotOffered();
 			default: return null;
 		}
 	}
@@ -224,6 +259,7 @@ public class SkillDetail extends de.haumacher.msgbuf.data.AbstractDataObject imp
 			case DESCRIPTION__PROP: internalSetDescription((String) value); break;
 			case CONTENT__PROP: internalSetContent((String) value); break;
 			case TOOLS__PROP: internalSetTools(de.haumacher.msgbuf.util.Conversions.asList(String.class, value)); break;
+			case NOT_OFFERED__PROP: internalSetNotOffered((String) value); break;
 		}
 	}
 
@@ -256,6 +292,10 @@ public class SkillDetail extends de.haumacher.msgbuf.data.AbstractDataObject imp
 			out.value(x);
 		}
 		out.endArray();
+		if (hasNotOffered()) {
+			out.name(NOT_OFFERED__PROP);
+			out.value(getNotOffered());
+		}
 	}
 
 	@Override
@@ -275,6 +315,7 @@ public class SkillDetail extends de.haumacher.msgbuf.data.AbstractDataObject imp
 				setTools(newValue);
 			}
 			break;
+			case NOT_OFFERED__PROP: setNotOffered(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			default: super.readField(in, field);
 		}
 	}

@@ -1,4 +1,4 @@
-import { ActivationButton, React, activationProps, usePart, useTLDataUrl } from 'tl-react-bridge'
+import { ActivationButton, LINK_REL, LINK_TARGET, React, activationProps, usePart, useTLDataUrl, VisibleText } from 'tl-react-bridge'
 import { archivedPageHref } from './api'
 import { DisclosureHead } from './disclosure-head'
 import { kindIcon, sourceOrigin } from './citations'
@@ -160,12 +160,16 @@ export function SourceRow({
           {kindIcon(source.kind)}
         </span>
         <span className="source-text">
-          <span className="source-label">{source.label}</span>
-          <span className="source-origin">{source.origin}</span>
+          <span className="source-label">
+            <VisibleText text={source.label} />
+          </span>
+          <span className="source-origin">
+            <VisibleText text={source.origin} />
+          </span>
         </span>
       </div>
       {archive ? (
-        <a className="source-archive" href={archive} target="_blank" rel="noopener noreferrer">
+        <a className="source-archive" href={archive} target={LINK_TARGET} rel={LINK_REL}>
           {labels.archivedCopy(source.citation.archivedAt ?? '')}
         </a>
       ) : null}

@@ -11,6 +11,7 @@ import com.top_logic.ai.tool.api.Tool;
 import com.top_logic.ai.tool.api.ToolExecutionContext;
 import com.top_logic.ai.tool.api.ToolMethod;
 import com.top_logic.ai.tool.api.ToolMode;
+import com.top_logic.ai.core.agent.approval.ApprovalCallback;
 import com.top_logic.basic.Logger;
 import com.top_logic.ai.core.security.DeclaredTypeAccess;
 
@@ -79,7 +80,25 @@ public class ToolPermissionFilter implements Predicate<Tool> {
 	 */
 	public static Predicate<Tool> offeredIn(ToolContext context) {
 		ToolPermissionFilter permitted = new ToolPermissionFilter(context.security());
-		return tool -> permitted.test(tool) && canAct(tool, context);
+		return tool -> permitted.test(tool) && unconfirmableReason(tool, context) == null && canAct(tool, context);
+	}
+
+	/**
+	 * Why nobody can confirm a call of the given tool in the given run, or <code>null</code> when the
+	 * tool demands no {@link Tool#confirmEveryCall() confirmation of every call} or the run has a
+	 * person who gives it.
+	 *
+	 * @param context
+	 *        The run. It has such a person, if it is {@link ToolContext#attended() attended} and its
+	 *        approval callback {@link ApprovalCallback#asksPerson() asks a person}.
+	 * @return The reason, phrased for the model, or <code>null</code>.
+	 */
+	public static String unconfirmableReason(Tool tool, ToolContext context) {
+		if (!tool.confirmEveryCall() || context.canConfirm()) {
+			return null;
+		}
+		return "Tool '" + tool.name() + "' needs the confirmation of a person for every call, and nobody can confirm"
+			+ " a call in this run. It works only in a chat with the user.";
 	}
 
 	/**

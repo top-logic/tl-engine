@@ -946,6 +946,35 @@
   display: inline;
 }
 
+/* Das Datei-Feld (tl-file-upload) bleibt in der Zelle eine Zeile: unter sie umgebrochen läge eine Fehlermeldung außerhalb
+   der Zeilenhöhe. Die Meldung endet mit Ellipse und steht anstelle des Dateinamens: neben den Knöpfen reicht der Platz
+   nicht für beide, und den Namen nennt der Knopf zum Herunterladen. */
+.tl-table__cell .tl-file-upload {
+  flex-wrap: nowrap;
+}
+
+.tl-table__cell .tl-file-upload:has(> .tl-file-upload__status) > .tl-file {
+  flex: none;
+}
+
+.tl-table__cell .tl-file-upload:has(> .tl-file-upload__status) > .tl-file > .tl-file__name {
+  display: none;
+}
+
+.tl-table__cell .tl-file-upload > .tl-file-upload__status {
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* In der kompakten Dichte ist die Zeile für einen Ring um den Knopf zu niedrig: er liegt innen, sonst schneidet ihn die
+   Zelle (focus-clip). */
+.tl-table__cell .tl-file > .tl-button:focus-visible,
+.tl-table__cell .tl-file-upload > .tl-button:focus-visible {
+  outline-offset: calc(-1 * var(--tl-focus-offset));
+}
+
 /* Ein Wert mit Zusatzknopf daneben (der Sprachknopf eines mehrsprachigen Texts): eine Reihe in Spaltenbreite, der Wert
    nimmt den Platz (tl-stack--grow-first) und endet mit Ellipse. */
 .tl-table__cell > .tl-stack--row,

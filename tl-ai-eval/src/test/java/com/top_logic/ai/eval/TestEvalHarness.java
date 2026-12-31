@@ -247,6 +247,19 @@ public class TestEvalHarness extends BasicTestCase {
 		assertTrue("A run that never happened has no verdicts to show.", row.verdicts().isEmpty());
 	}
 
+	/** An exhausted usage limit of the account says nothing about the model: the run could not run. */
+	public void testAnExhaustedUsageLimitIsNotAModelFailure() throws Exception {
+		RunRecord row = onlyScenario((request, turn) -> {
+			throw new ProviderException(ProviderException.Kind.USAGE_LIMIT, 400, "limit reached");
+		}, "create-ticket");
+
+		assertEquals(details(row), RunOutcome.COULD_NOT_RUN, row.outcome());
+		assertTrue("The row has to carry the provider's reason: " + row.error(),
+			row.error().contains(ProviderException.Kind.USAGE_LIMIT.name())
+				&& row.error().contains("limit reached"));
+		assertTrue("A run that never happened has no verdicts to show.", row.verdicts().isEmpty());
+	}
+
 	/** An error from inside a tool is a model failure, not an infrastructure one. */
 	public void testAFailingRunIsStillGraded() throws Exception {
 		RunRecord row = onlyScenario((request, turn) -> {

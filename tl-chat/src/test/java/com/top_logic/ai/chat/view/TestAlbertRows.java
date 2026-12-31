@@ -48,6 +48,11 @@ public class TestAlbertRows extends AbstractChatPageRowsTest {
 		return "/WEB-INF/views/tl-chat/albert.view.xml";
 	}
 
+	/** The list of documents, which the page embeds, asks the same way. */
+	public void testQuestionsOfTheDocumentsNameInvisibleCharacters() throws Exception {
+		assertQuestionsNameInvisibleCharacters(DOCUMENTS_VIEW);
+	}
+
 	/** Every account sees its own memories only, also the administrator. */
 	public void testOwnMemoriesOnly() throws Exception {
 		UserMemory annasMemory = memory(_anna);

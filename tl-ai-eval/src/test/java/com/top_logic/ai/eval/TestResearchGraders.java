@@ -7,7 +7,11 @@ package com.top_logic.ai.eval;
 
 import java.util.List;
 
+import junit.framework.Test;
 import junit.framework.TestCase;
+import junit.framework.TestSuite;
+
+import test.com.top_logic.basic.ModuleTestSetup;
 
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.io.character.CharacterContents;
@@ -108,6 +112,22 @@ public class TestResearchGraders extends TestCase {
 		assertTrue(verdict.detail(), verdict.detail().contains("names no judge model"));
 	}
 
+	/** The words of an answer are looked for anywhere in it, without regard to case. */
+	public void testTheWordsOfTheAnswer() throws Exception {
+		AnswerExpectation expectation = (AnswerExpectation) TypedConfiguration.parse(AnswerExpectation.TAG_NAME,
+			AnswerExpectation.class, CharacterContents.newContent(
+				"<answer contains='#3\\b|issue 3\\b' lacks='sorry'/>", "answer.xml"));
+
+		assertTrue(grade(expectation, "It is ISSUE 3.").passed());
+		assertFalse(grade(expectation, "It is issue 31.").passed());
+		assertTrue(grade(expectation, "Sorry, #3.").detail().contains("contains 'Sorry'"));
+		assertFalse(grade(expectation, " ").passed());
+	}
+
+	private static Verdict grade(Expectation expectation, String answer) {
+		return Graders.grade(expectation, List.of(), List.of(), answer(answer), Judge.NONE);
+	}
+
 	/** An eval file with a judge expectation must name the judge. */
 	public void testAJudgeWithoutModelIsRefused() throws Exception {
 		try {
@@ -129,5 +149,10 @@ public class TestResearchGraders extends TestCase {
 
 	private static RunAnswer answer(String raw, Citation... citations) {
 		return new RunAnswer(QUESTION, raw, raw, List.of(citations));
+	}
+
+	/** The suite, with the services that reading a configuration needs. */
+	public static Test suite() {
+		return ModuleTestSetup.setupModule(new TestSuite(TestResearchGraders.class));
 	}
 }

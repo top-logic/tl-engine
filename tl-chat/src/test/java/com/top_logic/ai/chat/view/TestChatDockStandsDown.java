@@ -5,6 +5,7 @@
  */
 package com.top_logic.ai.chat.view;
 
+import java.util.List;
 import java.util.Map;
 import junit.framework.Test;
 import junit.framework.TestSuite;
@@ -22,6 +23,7 @@ import com.top_logic.base.accesscontrol.SessionService;
 import com.top_logic.basic.json.JSON;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.form.FieldControlService;
@@ -93,6 +95,51 @@ public class TestChatDockStandsDown extends BasicTestCase {
 			}
 		} finally {
 			dock.cleanupTree();
+		}
+	}
+
+	/**
+	 * The conversation in the dock is displayed only while the dock stands by: displayed again, it
+	 * tells the browser the conversation as it is then, not as it was when the page took over.
+	 */
+	public void testTheConversationInTheDockIsToldAnew() throws Exception {
+		ChatDockControl dock = _window.dock(mia, "input='" + SHARED + "'",
+			"<chat-conversation input='" + SHARED + "'/>");
+		try {
+			ReactControl content = dock.displayedChildren().get(0);
+			assertTrue(content.isAttached());
+
+			ChatCommandDriver.Conversation page = _window.conversation(mia, "input='" + SHARED + "'", "");
+			try {
+				assertFalse("Displayed on the page, not in the dock.", content.isAttached());
+				assertEquals(List.of(), dock.displayedChildren());
+
+				_window.inWindow(() -> {
+					page.detach();
+					return null;
+				});
+				assertTrue(content.isAttached());
+				assertEquals("The same conversation, displayed again.", List.of(content), dock.displayedChildren());
+			} finally {
+				page.cleanupTree();
+			}
+		} finally {
+			dock.cleanupTree();
+		}
+	}
+
+	/** A dock disposed while it stands down disposes its conversation with it. */
+	public void testDisposedWhileStandingDown() throws Exception {
+		ChatDockControl dock = _window.dock(mia, "input='" + SHARED + "'",
+			"<chat-conversation input='" + SHARED + "'/>");
+		ReactControl content = dock.displayedChildren().get(0);
+		ChatCommandDriver.Conversation page = _window.conversation(mia, "input='" + SHARED + "'", "");
+		try {
+			assertFalse(content.isDisposed());
+			dock.cleanupTree();
+			assertTrue(content.isDisposed());
+		} finally {
+			page.cleanupTree();
 		}
 	}
 

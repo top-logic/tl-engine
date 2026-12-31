@@ -49,6 +49,12 @@ public class PendingInteractionDto extends de.haumacher.msgbuf.data.AbstractData
 	/** @see #getSummary() */
 	public static final String SUMMARY__PROP = "summary";
 
+	/** @see #isConfirmEveryCall() */
+	public static final String CONFIRM_EVERY_CALL__PROP = "confirmEveryCall";
+
+	/** @see #getPreview() */
+	public static final String PREVIEW__PROP = "preview";
+
 	/** @see #isMultiSelect() */
 	public static final String MULTI_SELECT__PROP = "multiSelect";
 
@@ -85,6 +91,10 @@ public class PendingInteractionDto extends de.haumacher.msgbuf.data.AbstractData
 	private String _toolMode = "";
 
 	private String _summary = "";
+
+	private boolean _confirmEveryCall = false;
+
+	private com.top_logic.ai.chat.api.messages.ApprovalPreviewDto _preview = null;
 
 	private boolean _multiSelect = false;
 
@@ -334,6 +344,57 @@ public class PendingInteractionDto extends de.haumacher.msgbuf.data.AbstractData
 	}
 
 	/**
+	 * For an approval, whether the tool asks at every call, so that a rebuilt card offers no approval for
+	 * the whole chat either. Never <code>true</code> when the run that asked is no longer waiting, or for
+	 * a question.
+	 */
+	public final boolean isConfirmEveryCall() {
+		return _confirmEveryCall;
+	}
+
+	/**
+	 * @see #isConfirmEveryCall()
+	 */
+	public com.top_logic.ai.chat.api.messages.PendingInteractionDto setConfirmEveryCall(boolean value) {
+		internalSetConfirmEveryCall(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #isConfirmEveryCall()} without chain call utility. */
+	protected final void internalSetConfirmEveryCall(boolean value) {
+		_confirmEveryCall = value;
+	}
+
+	/**
+	 * For an approval, what the call will send, which a card shows in addition to the {@link #getPayload()}.
+	 * Absent when the arguments say it all, when the run that asked is no longer waiting, or for a
+	 * question.
+	 */
+	public final com.top_logic.ai.chat.api.messages.ApprovalPreviewDto getPreview() {
+		return _preview;
+	}
+
+	/**
+	 * @see #getPreview()
+	 */
+	public com.top_logic.ai.chat.api.messages.PendingInteractionDto setPreview(com.top_logic.ai.chat.api.messages.ApprovalPreviewDto value) {
+		internalSetPreview(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #getPreview()} without chain call utility. */
+	protected final void internalSetPreview(com.top_logic.ai.chat.api.messages.ApprovalPreviewDto value) {
+		_preview = value;
+	}
+
+	/**
+	 * Checks, whether {@link #getPreview()} has a value.
+	 */
+	public final boolean hasPreview() {
+		return _preview != null;
+	}
+
+	/**
 	 * For a question of type "choice", whether it takes more than one answer, so a rebuilt card
 	 * offers the checkboxes the live one offered rather than silently asking a different question.
 	 * Read off the run that is still waiting; never <code>true</code> for an approval.
@@ -491,6 +552,8 @@ public class PendingInteractionDto extends de.haumacher.msgbuf.data.AbstractData
 			REMAINING_MS__PROP, 
 			TOOL_MODE__PROP, 
 			SUMMARY__PROP, 
+			CONFIRM_EVERY_CALL__PROP, 
+			PREVIEW__PROP, 
 			MULTI_SELECT__PROP, 
 			OPTIONS__PROP, 
 			ASKED_BY_SUBAGENT_ID__PROP, 
@@ -531,6 +594,8 @@ public class PendingInteractionDto extends de.haumacher.msgbuf.data.AbstractData
 			case REMAINING_MS__PROP: return getRemainingMs();
 			case TOOL_MODE__PROP: return getToolMode();
 			case SUMMARY__PROP: return getSummary();
+			case CONFIRM_EVERY_CALL__PROP: return isConfirmEveryCall();
+			case PREVIEW__PROP: return getPreview();
 			case MULTI_SELECT__PROP: return isMultiSelect();
 			case OPTIONS__PROP: return getOptions();
 			case ASKED_BY_SUBAGENT_ID__PROP: return getAskedBySubagentId();
@@ -554,6 +619,8 @@ public class PendingInteractionDto extends de.haumacher.msgbuf.data.AbstractData
 			case REMAINING_MS__PROP: internalSetRemainingMs((long) value); break;
 			case TOOL_MODE__PROP: internalSetToolMode((String) value); break;
 			case SUMMARY__PROP: internalSetSummary((String) value); break;
+			case CONFIRM_EVERY_CALL__PROP: internalSetConfirmEveryCall((boolean) value); break;
+			case PREVIEW__PROP: internalSetPreview((com.top_logic.ai.chat.api.messages.ApprovalPreviewDto) value); break;
 			case MULTI_SELECT__PROP: internalSetMultiSelect((boolean) value); break;
 			case OPTIONS__PROP: internalSetOptions(de.haumacher.msgbuf.util.Conversions.asList(com.top_logic.ai.chat.api.messages.InteractionOptionDto.class, value)); break;
 			case ASKED_BY_SUBAGENT_ID__PROP: internalSetAskedBySubagentId((String) value); break;
@@ -599,6 +666,12 @@ public class PendingInteractionDto extends de.haumacher.msgbuf.data.AbstractData
 		out.value(getToolMode());
 		out.name(SUMMARY__PROP);
 		out.value(getSummary());
+		out.name(CONFIRM_EVERY_CALL__PROP);
+		out.value(isConfirmEveryCall());
+		if (hasPreview()) {
+			out.name(PREVIEW__PROP);
+			getPreview().writeTo(out);
+		}
 		out.name(MULTI_SELECT__PROP);
 		out.value(isMultiSelect());
 		out.name(OPTIONS__PROP);
@@ -631,6 +704,8 @@ public class PendingInteractionDto extends de.haumacher.msgbuf.data.AbstractData
 			case REMAINING_MS__PROP: setRemainingMs(in.nextLong()); break;
 			case TOOL_MODE__PROP: setToolMode(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			case SUMMARY__PROP: setSummary(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
+			case CONFIRM_EVERY_CALL__PROP: setConfirmEveryCall(in.nextBoolean()); break;
+			case PREVIEW__PROP: setPreview(com.top_logic.ai.chat.api.messages.ApprovalPreviewDto.readApprovalPreviewDto(in)); break;
 			case MULTI_SELECT__PROP: setMultiSelect(in.nextBoolean()); break;
 			case OPTIONS__PROP: {
 				java.util.List<com.top_logic.ai.chat.api.messages.InteractionOptionDto> newValue = new java.util.ArrayList<>();

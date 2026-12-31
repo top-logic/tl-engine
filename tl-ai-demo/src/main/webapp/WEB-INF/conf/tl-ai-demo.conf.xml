@@ -3,5 +3,11 @@
 <!-- Main configuration file -->
 <root>
 	<alias>
+		<!--
+			The agent files reports in the demo's own issues (page "Issues"), unless the variables
+			select a real issue tracker. That one needs its place and the secret tl_feedback_token.
+		-->
+		<entry name="%FEEDBACK_TRACKER%" value="${env:tl_feedback_tracker:demo}"/>
+		<entry name="%FEEDBACK_PLACE%" value="${env:tl_feedback_place:event-planner}"/>
 	</alias>
 </root>

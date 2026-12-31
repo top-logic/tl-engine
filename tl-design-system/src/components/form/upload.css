@@ -16,9 +16,12 @@
 
 .tl-file-upload {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--tl-space-xs);
   min-width: 0;
+  /* Höchstens so breit wie das Feld: die Dateizeile darin kürzt ihren Namen (file.css), die Meldung bricht um. */
+  max-width: 100%;
   border-radius: var(--tl-radius-sm);
 }
 .tl-file-upload[hidden] { display: none; }
@@ -42,6 +45,22 @@
 
 .tl-file-upload__status[role="alert"] {
   color: var(--tl-status-error-text);
+}
+
+/* Die Dateizeile bleibt neben dem Knopf und nimmt den Platz, der dort ist: ihre Grundbreite ist 0, sonst bräche sie
+   mit einem langen Namen unter ihn um, statt zu kürzen. */
+.tl-file-upload > .tl-file {
+  flex: 1 1 0;
+}
+
+/* Eine Meldung, die neben dem Knopf keinen Platz hat, steht darunter; neben einer Dateizeile immer, sonst nähme sie
+   deren Namen den Platz. Sie bricht um, auch in einem Wort, das breiter ist als das Feld: sie nennt oft die Datei. */
+.tl-file-upload > .tl-file-upload__status {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.tl-file-upload > .tl-file ~ .tl-file-upload__status {
+  flex-basis: 100%;
 }
 
 /* In der umbrechenden Chip-Gruppe von TLFileChips bricht die Fehlerzeile unter die Chips (Spec 5b §6.5). */

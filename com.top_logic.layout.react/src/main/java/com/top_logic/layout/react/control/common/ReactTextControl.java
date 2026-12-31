@@ -152,6 +152,15 @@ public class ReactTextControl extends ReactControl implements TooltipProvider {
 	}
 
 	/**
+	 * Names every invisible character of the text where it stands.
+	 *
+	 * @see TextState#MARK_INVISIBLE__PROP
+	 */
+	public void setMarkInvisible(boolean markInvisible) {
+		putState(TextState.MARK_INVISIBLE__PROP, Boolean.valueOf(markInvisible));
+	}
+
+	/**
 	 * Sets the shape the text is drawn in.
 	 *
 	 * @param appearance

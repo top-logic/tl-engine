@@ -25,7 +25,6 @@ import com.top_logic.ai.core.message.ContentPart;
 import com.top_logic.ai.core.message.TokenUsage;
 import com.top_logic.ai.core.provider.AbstractStreamingProvider;
 import com.top_logic.ai.core.provider.ContentBlockAccumulator;
-import com.top_logic.ai.core.provider.ErrorClassifier;
 import com.top_logic.ai.core.provider.LLMProviderConfig;
 import com.top_logic.ai.core.provider.PdfInput;
 import com.top_logic.ai.core.provider.ProviderException;
@@ -752,39 +751,22 @@ public class ChatCompletionsProvider extends AbstractStreamingProvider {
 		String body = drainResponseBody(response);
 
 		Duration retryAfter = parseRetryAfter(response.headers());
-		String message = parseErrorMessage(body);
+		OpenAIError error = OpenAIError.parse(body);
 
-		// Chat-completions error bodies carry no reliable machine-readable code, so classify by
-		// HTTP status alone.
-		ProviderException.Kind kind = ErrorClassifier.classify(null, status, null);
-
-		throw new ProviderException(kind, status, message, retryAfter, null);
+		throw new ProviderException(error.kind(status, errorKinds()), status, error.message(), retryAfter,
+			requestId(response.headers()), null);
 	}
 
-	private String parseErrorMessage(String jsonBody) {
-		try (JsonReader json = jsonReader(jsonBody)) {
-			json.beginObject();
-			while (json.hasNext()) {
-				String name = json.nextName();
-				if ("error".equals(name)) {
-					json.beginObject();
-					while (json.hasNext()) {
-						if ("message".equals(json.nextName())) {
-							return json.nextString();
-						}
-						json.skipValue();
-					}
-					json.endObject();
-				} else if ("message".equals(name)) {
-					return json.nextString();
-				} else {
-					json.skipValue();
-				}
-			}
-			json.endObject();
-		} catch (Exception e) {
-			// Not valid JSON — return raw body.
-		}
-		return jsonBody;
+	/**
+	 * The {@link com.top_logic.ai.core.provider.ProviderException.Kind} of each error code or type
+	 * only this provider sends.
+	 *
+	 * <p>
+	 * Servers use most codes of the protocol differently, so everything else but the state of the
+	 * account is classified by the HTTP status.
+	 * </p>
+	 */
+	protected Map<String, ProviderException.Kind> errorKinds() {
+		return Map.of();
 	}
 }

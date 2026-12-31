@@ -95,7 +95,7 @@
 		<commonmark.version>0.33.0</commonmark.version>
 		<!-- Runtime class generation, see TypedObjectClasses in tl-core. -->
 		<bytebuddy.version>1.18.17</bytebuddy.version>
-		<tl.license.version>8.0.0</tl.license.version>
+		<tl.license.version>8.1.0-alpha1</tl.license.version>
 	</properties>
 
 	<dependencyManagement>
@@ -709,6 +709,11 @@
 			</dependency>
 			<dependency>
 				<groupId>com.top-logic</groupId>
+				<artifactId>tl-ai-feedback</artifactId>
+				<version>${tl.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>com.top-logic</groupId>
 				<artifactId>tl-ai-classic</artifactId>
 				<version>${tl.version}</version>
 			</dependency>
@@ -1065,6 +1070,38 @@
 			<dependency>
 				<groupId>com.top-logic</groupId>
 				<artifactId>tl-security-captcha-view</artifactId>
+				<version>${tl.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>com.top-logic</groupId>
+				<artifactId>tl-tracker</artifactId>
+				<version>${tl.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>com.top-logic</groupId>
+				<artifactId>tl-tracker</artifactId>
+				<version>${tl.version}</version>
+				<type>test-jar</type>
+				<scope>test</scope>
+			</dependency>
+			<dependency>
+				<groupId>com.top-logic</groupId>
+				<artifactId>tl-tracker-gitea</artifactId>
+				<version>${tl.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>com.top-logic</groupId>
+				<artifactId>tl-tracker-github</artifactId>
+				<version>${tl.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>com.top-logic</groupId>
+				<artifactId>tl-tracker-jira</artifactId>
+				<version>${tl.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>com.top-logic</groupId>
+				<artifactId>tl-tracker-trac</artifactId>
 				<version>${tl.version}</version>
 			</dependency>
 
@@ -1822,6 +1859,11 @@
 				<groupId>de.haumacher</groupId>
 				<artifactId>tm-extractors</artifactId>
 				<version>1.2</version>
+			</dependency>
+			<dependency>
+				<groupId>jakarta.annotation</groupId>
+				<artifactId>jakarta.annotation-api</artifactId>
+				<version>2.1.1</version>
 			</dependency>
     		<dependency>
 				<groupId>org.commonmark</groupId>

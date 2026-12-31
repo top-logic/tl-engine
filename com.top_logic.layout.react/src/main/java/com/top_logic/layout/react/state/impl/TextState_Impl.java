@@ -7,6 +7,8 @@ public class TextState_Impl extends com.top_logic.layout.react.state.impl.Contro
 
 	private String _text = "";
 
+	private boolean _markInvisible = false;
+
 	private com.top_logic.layout.react.state.TextState.Overflow _overflow = com.top_logic.layout.react.state.TextState.Overflow.WRAP;
 
 	private com.top_logic.layout.react.state.TextState.Variant _variant = com.top_logic.layout.react.state.TextState.Variant.BODY;
@@ -44,6 +46,22 @@ public class TextState_Impl extends com.top_logic.layout.react.state.impl.Contro
 	/** Internal setter for {@link #getText()} without chain call utility. */
 	protected final void internalSetText(String value) {
 		_text = value;
+	}
+
+	@Override
+	public final boolean isMarkInvisible() {
+		return _markInvisible;
+	}
+
+	@Override
+	public com.top_logic.layout.react.state.TextState setMarkInvisible(boolean value) {
+		internalSetMarkInvisible(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #isMarkInvisible()} without chain call utility. */
+	protected final void internalSetMarkInvisible(boolean value) {
+		_markInvisible = value;
 	}
 
 	@Override
@@ -190,6 +208,8 @@ public class TextState_Impl extends com.top_logic.layout.react.state.impl.Contro
 		super.writeFields(out);
 		out.name(TEXT__PROP);
 		out.value(getText());
+		out.name(MARK_INVISIBLE__PROP);
+		out.value(isMarkInvisible());
 		out.name(OVERFLOW__PROP);
 		getOverflow().writeTo(out);
 		out.name(VARIANT__PROP);
@@ -210,6 +230,7 @@ public class TextState_Impl extends com.top_logic.layout.react.state.impl.Contro
 	protected void readField(de.haumacher.msgbuf.json.JsonReader in, String field) throws java.io.IOException {
 		switch (field) {
 			case TEXT__PROP: setText(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
+			case MARK_INVISIBLE__PROP: setMarkInvisible(in.nextBoolean()); break;
 			case OVERFLOW__PROP: setOverflow(com.top_logic.layout.react.state.TextState.Overflow.readOverflow(in)); break;
 			case VARIANT__PROP: setVariant(com.top_logic.layout.react.state.TextState.Variant.readVariant(in)); break;
 			case TONE__PROP: setTone(com.top_logic.layout.react.state.TextState.Tone.readTone(in)); break;

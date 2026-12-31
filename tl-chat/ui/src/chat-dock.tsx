@@ -7,8 +7,13 @@ import {
   isRightToLeft,
   KeyboardScopeProvider,
   leavePageWhenAnswered,
+  movedSize,
+  PRESS_SLOP_PX,
   React,
   rootClassName,
+  separatorMove,
+  separatorStep,
+  startPointerDrag,
   TLChild,
   tokenPx,
   useDisplayClass,
@@ -24,7 +29,7 @@ import { readBootstrap, useChat } from './chat-store'
 import { STATE_CONVERSATION } from './conversation-frames'
 import { bundle } from './i18n'
 
-const { useCallback, useEffect, useMemo, useRef, useState } = React
+const { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } = React
 
 /** Opens or closes the panel. Must match `ChatDockControl.CMD_SET_OPEN`. */
 export const CMD_SET_OPEN = 'setOpen'
@@ -54,6 +59,18 @@ export const ARG_HEIGHT = 'height'
 export const CMD_RESET_SIZE = 'resetSize'
 
 /**
+ * Remembers where the user moved the launcher, with {@link ARG_POSITION}. Must match
+ * `ChatDockControl.CMD_MOVE`.
+ */
+export const CMD_MOVE = 'move'
+
+/**
+ * Argument of {@link CMD_MOVE}: the distance of the launcher from the inline end edge of the browser
+ * window in pixels. Must match `ChatDockControl.ARG_POSITION`.
+ */
+export const ARG_POSITION = 'position'
+
+/**
  * State key: whether a `<chat-conversation>` outside the dock shows the dock's conversation in the
  * same window, which makes the dock stand down. Must match `ChatDockControl.STATE_SHOWN_OUTSIDE`.
  */
@@ -72,26 +89,66 @@ export const DOCK_SAVED_WIDTH = 'dockSavedWidth'
 export const DOCK_SAVED_HEIGHT = 'dockSavedHeight'
 
 /**
- * The edges the panel is resized at, from left to right: the left one, the top one and the corner
- * between them. The launcher holds the bottom right corner.
+ * State key of the distance in pixels of the launcher from the inline end edge of the browser window
+ * the user gave it. Must match `ChatDockControl.STATE_SAVED_POSITION`.
  */
-export const DOCK_RESIZE_EDGES: readonly ResizeEdge[] = ['w', 'n', 'nw']
+export const DOCK_SAVED_POSITION = 'dockSavedPosition'
+
+/** The token of the stylesheet for the distance of the launcher from the inline end edge of the window. */
+const POSITION_TOKEN = '--chat-dock-position'
+
+/** The edges the panel is resized at with a grip at its left edge, and with one at its right edge. */
+const LEFT_EDGES: readonly ResizeEdge[] = ['w', 'n', 'nw']
+const RIGHT_EDGES: readonly ResizeEdge[] = ['e', 'n', 'ne']
 
 /**
- * The edges the panel is resized at, from right to left: the dock stands at the inline end of the
- * window, the bottom left corner, so the free edges are the right one, the top one and the corner
- * between them.
+ * The edges of both sides. The edges of either side follow each other as they do there: the second side
+ * comes and goes while the user drags a grip of the first one, whose element must not be moved in the
+ * document meanwhile, or the browser takes the pointer from it.
  */
-export const DOCK_RESIZE_EDGES_RTL: readonly ResizeEdge[] = ['e', 'n', 'ne']
+const BOTH_EDGES: readonly ResizeEdge[] = ['w', 'e', 'n', 'nw', 'ne']
 
-/**
- * The edges away from the launcher, in the writing direction at the given element (the document
- * without one).
- */
-export function dockResizeEdges(at: Element | null): readonly ResizeEdge[] {
-  if (typeof document === 'undefined') return DOCK_RESIZE_EDGES
-  return isRightToLeft(at ?? document.documentElement) ? DOCK_RESIZE_EDGES_RTL : DOCK_RESIZE_EDGES
+/** Which side edges of the panel can be dragged while the other one stays in place. */
+export interface DockSides {
+  /** The inline start edge: the panel ends where the launcher ends. */
+  start: boolean
+  /** The inline end edge: the panel starts at the margin of the window. */
+  end: boolean
 }
+
+/** The free side edge of a panel above a launcher at the inline end of the window. */
+const START_SIDE: DockSides = { start: true, end: false }
+
+/**
+ * The edges the panel is resized at: the top edge, the given side edges and the corners between them,
+ * in the writing direction at the given element (the document without one).
+ */
+export function dockResizeEdges(at: Element | null, sides: DockSides = START_SIDE): readonly ResizeEdge[] {
+  const rtl = typeof document !== 'undefined' && isRightToLeft(at ?? document.documentElement)
+  if (sides.start && sides.end) return BOTH_EDGES
+  return sides.end === rtl ? LEFT_EDGES : RIGHT_EDGES
+}
+
+/** The place of the launcher, as distances in pixels from the inline end edge of the browser window. */
+interface LauncherPlace {
+  /** Where it is shown. */
+  position: number
+  /** Its place at the inline end of the window. */
+  min: number
+  /** Its place at the inline start of the window. */
+  max: number
+}
+
+/** Measures the place of the launcher in the row of the dock. */
+function launcherPlace(launcher: Element): LauncherPlace {
+  const row = launcher.parentElement!.getBoundingClientRect()
+  const box = launcher.getBoundingClientRect()
+  const rtl = isRightToLeft(launcher)
+  const fromEnd = (rect: DOMRect) => (rtl ? rect.left : window.innerWidth - rect.right)
+  const min = fromEnd(row)
+  return { position: fromEnd(box), min, max: Math.max(min, min + row.width - box.width) }
+}
+
 
 /** What a `<chat-dock/>` control puts into its state, as the browser reads it. */
 export interface DockState {
@@ -120,6 +177,11 @@ export interface DockState {
   height: string | null
   /** The size the user gave the panel, remembered for the account; `null` for none. */
   saved: ResizeSize | null
+  /**
+   * The distance of the launcher from the inline end edge of the window the user gave it, remembered
+   * for the account; `null` for the stylesheet's.
+   */
+  position: number | null
 }
 
 /** Reads the frame a `<chat-dock/>` control serialized. */
@@ -127,6 +189,7 @@ export function readDockState(state: Record<string, unknown>): DockState {
   const badge = state[DOCK_BADGE]
   const savedWidth = state[DOCK_SAVED_WIDTH]
   const savedHeight = state[DOCK_SAVED_HEIGHT]
+  const savedPosition = state[DOCK_SAVED_POSITION]
   return {
     icon: typeof state.icon === 'string' ? state.icon : '',
     label: typeof state.label === 'string' ? state.label.trim() : '',
@@ -139,6 +202,7 @@ export function readDockState(state: Record<string, unknown>): DockState {
       typeof savedWidth === 'number' && typeof savedHeight === 'number'
         ? { width: savedWidth, height: savedHeight }
         : null,
+    position: typeof savedPosition === 'number' ? savedPosition : null,
   }
 }
 
@@ -153,9 +217,9 @@ export interface DockLimits {
 
 /**
  * The sizes the panel may take in a browser window of the given size, from the dock's tokens (read
- * at the given element; the stylesheet's values without one): the largest is the window less the
- * offsets and, in height, less the launcher below the panel - the `--chat-dock-max-*` tokens of the
- * stylesheet; the smallest keeps the conversation usable. Where the window is smaller than that, the
+ * at the given element, the panel; the stylesheet's values without one): the largest is the row the
+ * panel stands in - the window less its margins - and, in height, the window less the offsets and the
+ * launcher below the panel; the smallest keeps the conversation usable. Where the window is smaller than that, the
  * window wins.
  */
 export function dockLimits(at: Element | null, viewport: { width: number; height: number }): DockLimits {
@@ -163,7 +227,7 @@ export function dockLimits(at: Element | null, viewport: { width: number; height
   const launcher = tokenPx(at, '--chat-dock-launcher', 56)
   const gap = tokenPx(at, '--chat-dock-gap', 12)
   const max = {
-    width: viewport.width - 2 * offset,
+    width: at?.parentElement?.getBoundingClientRect().width || viewport.width - 2 * offset,
     height: viewport.height - launcher - gap - 2 * offset,
   }
   const min = {
@@ -182,9 +246,18 @@ function fitted(size: ResizeSize, max: ResizeSize): ResizeSize {
 }
 
 /**
- * The size of the panel, as inline style: the size the user is dragging it to, else the size
- * remembered for the account - limited to the browser window for as long as the window is smaller,
- * the remembered value itself stays - else the configured size, capped by the stylesheet's largest
+ * The width the panel may take while it ends where the launcher ends: the largest one less the
+ * distance the launcher was moved.
+ */
+function widthBeforeLauncher(launcher: Element, max: ResizeSize): number {
+  const { position, min } = launcherPlace(launcher)
+  return max.width - (position - min)
+}
+
+/**
+ * The size of the panel, as values of the tokens of the stylesheet: the size the user dragged it to,
+ * else the size remembered for the account - limited to the browser window for as long as the window
+ * is smaller, the value itself stays - else the configured size, capped by the stylesheet's largest
  * one. Nothing for the stylesheet's own size.
  */
 function panelStyle(
@@ -193,11 +266,14 @@ function panelStyle(
   dock: DockState,
   limits: DockLimits | null,
 ): React.CSSProperties {
-  const shown = dragged ?? (saved && limits ? fitted(saved, limits.max) : saved)
-  if (shown) {
-    return { width: `${shown.width}px`, height: `${shown.height}px` }
-  }
   const style: Record<string, string> = {}
+  const given = dragged ?? saved
+  if (given) {
+    const shown = limits ? fitted(given, limits.max) : given
+    style['--chat-dock-width'] = `${shown.width}px`
+    style['--chat-dock-height'] = `${shown.height}px`
+    return style as React.CSSProperties
+  }
   if (dock.width) {
     style['--chat-dock-width'] = `min(${viewportLength(dock.width, 'width')}, var(--chat-dock-max-width))`
   }
@@ -248,9 +324,19 @@ export function launcherMark(
  * closed dock offers the agent nothing - no channel to present on, no page command, no facts - while
  * nobody sees it.
  *
- * **The user resizes the open panel** at the edges away from the launcher: its inline start edge,
- * its top edge and the corner between them ({@link dockResizeEdges}); the launcher holds the
- * opposite corner. The size is remembered for
+ * **The user moves the launcher** along the lower edge of the window, by dragging it or with the
+ * arrow keys left and right while it has the focus: it may cover a command of the page there. The
+ * place is remembered for the account once the drag or the key press ends ({@link CMD_MOVE}), as the
+ * distance from the inline end edge of the window; a window too narrow for it shows the launcher at
+ * the nearest place that is entirely visible and leaves the remembered one alone. The panel ends
+ * where the launcher ends, or as far beyond it as it needs to be entirely visible. A press that does
+ * not move the launcher sideways is a click, a drag never is.
+ *
+ * **The user resizes the open panel** at its top edge, at a side edge and at the corner between them
+ * ({@link dockResizeEdges}). The side edge is the one that is free: the inline start edge while the
+ * panel ends where the launcher ends, the inline end edge while the panel starts at the margin of
+ * the window, and both where both is the case. The other edge stays in place, so the grip stays under
+ * the pointer. The size is remembered for
  * the account ({@link CMD_RESIZE}) and shown limited to the browser window while that is smaller; a
  * double click on a grip returns to the configured size ({@link CMD_RESET_SIZE}). A compact display
  * has no grips.
@@ -288,11 +374,93 @@ export function TLChatDock({ controlId }: TLCellProps) {
 
   const panelRef = useRef<HTMLDivElement | null>(null)
   const launcherRef = useRef<HTMLElement | null>(null)
+  const launcherBoxRef = useRef<HTMLDivElement | null>(null)
   const Button = usePart('Button')
 
   /*
-   * The size. The panel stays anchored at the launcher, so dragging its inline start or top edge
-   * moves only that edge. Without a browser window (a render to markup) nothing limits it.
+   * The position of the launcher: where the user moved it, else the remembered one. The stylesheet
+   * keeps it within the window.
+   */
+  const [moved, setMoved] = useState<number | null>(null)
+  const position = moved ?? dock.position
+  const [movedText, setMovedText] = useState('')
+  const storePosition = useCallback(
+    (at: number) => {
+      void command(CMD_MOVE, { [ARG_POSITION]: at }, BACKGROUND_COMMAND)
+    },
+    [command],
+  )
+
+  // Whether the press on the launcher did something else than clicking it: the click that follows its
+  // release, wherever that happens, does not open or close the dock.
+  const pressUsed = useRef(false)
+  const startMove = (event: React.PointerEvent<HTMLElement>) => {
+    const launcher = launcherBoxRef.current
+    if (!launcher || event.button !== 0 || event.isPrimary === false) return
+    pressUsed.current = false
+    const start = launcherPlace(launcher)
+    const towardsEnd = isRightToLeft(launcher) ? -1 : 1
+    const pressX = event.clientX
+    let at = Math.round(start.position)
+    startPointerDrag(event, {
+      cursor: 'ew-resize',
+      axis: 'x',
+      threshold: event.pointerType === 'touch' ? PRESS_SLOP_PX : undefined,
+      onMove: (move, dragged) => {
+        if (!dragged) return
+        pressUsed.current = true
+        const { min, max } = launcherPlace(launcher)
+        at = Math.round(Math.min(max, Math.max(min, start.position - towardsEnd * (move.clientX - pressX))))
+        setMoved(at)
+      },
+      onEnd: (release, dragged) => {
+        if (!dragged) {
+          // Released beside the button, the press is given up.
+          const box = launcher.getBoundingClientRect()
+          pressUsed.current =
+            release.clientX < box.left || release.clientX > box.right ||
+            release.clientY < box.top || release.clientY > box.bottom
+        } else if (at === Math.round(start.position)) {
+          setMoved(moved)
+        } else {
+          storePosition(at)
+        }
+      },
+      onCancel: () => setMoved(moved),
+    })
+  }
+
+  // The place the keys moved the launcher to, until it is stored: not for every repetition of a key held.
+  const keyPosition = useRef<number | null>(null)
+  const moveByKey = (event: React.KeyboardEvent) => {
+    const launcher = launcherBoxRef.current
+    if (!launcher || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+    const move = separatorMove(event.key, 'vertical', launcher)
+    if (!move) return
+    event.preventDefault()
+    event.stopPropagation()
+    const { position: shown, min, max } = launcherPlace(launcher)
+    // The launcher separates the space before it from the one behind it.
+    const at = Math.round(max - movedSize(max - shown, move, 0, max - min, separatorStep(launcher)))
+    if (at === Math.round(shown)) return
+    keyPosition.current = at
+    setMoved(at)
+  }
+  const endMoveByKey = () => {
+    const at = keyPosition.current
+    keyPosition.current = null
+    const launcher = launcherBoxRef.current
+    if (at === null || !launcher) return
+    storePosition(at)
+    const { min, max } = launcherPlace(launcher)
+    const fromStart = max > min ? Math.round((100 * (max - at)) / (max - min)) : 100
+    setMovedText(labels.dockMoved(isRightToLeft(launcher) ? 100 - fromStart : fromStart))
+  }
+
+  /*
+   * The size. The stylesheet keeps the panel at the launcher and within the window, so one side edge
+   * stays in place while the other one is dragged: see `sides`. Without a browser window (a render to
+   * markup) nothing limits it.
    */
   const viewport = useViewportSize()
   const compact = useDisplayClass() === 'compact'
@@ -300,11 +468,28 @@ export function TLChatDock({ controlId }: TLCellProps) {
   // The remembered size, until the user resets it: the server's answer to the reset follows.
   const [savedDropped, setSavedDropped] = useState(false)
   useEffect(() => setSavedDropped(false), [dock.saved?.width, dock.saved?.height])
+  const [sides, setSides] = useState(START_SIDE)
+  // An edge is dragged only as far as the other one stays in place.
+  const dragLimits = (edge: ResizeEdge): DockLimits => {
+    const { min, max } = dockLimits(panelRef.current, { width: window.innerWidth, height: window.innerHeight })
+    const launcher = launcherBoxRef.current
+    if (launcher && edge !== 'n') {
+      const room = widthBeforeLauncher(launcher, max)
+      const atStart = edge.endsWith('w') !== isRightToLeft(launcher)
+      if (atStart) {
+        max.width = Math.min(max.width, room)
+        min.width = Math.min(min.width, max.width)
+      } else {
+        min.width = Math.min(max.width, Math.max(min.width, room))
+      }
+    }
+    return { min, max }
+  }
   const resize = useResizeGesture({
     surface: panelRef,
-    edges: dockResizeEdges(panelRef.current),
-    minSize: limits?.min ?? { width: 0, height: 0 },
-    maxSize: () => dockLimits(panelRef.current, { width: window.innerWidth, height: window.innerHeight }).max,
+    edges: dockResizeEdges(panelRef.current, sides),
+    minSize: (edge) => dragLimits(edge).min,
+    maxSize: (edge) => dragLimits(edge).max,
     onResize: (size) => {
       void command(CMD_RESIZE, { [ARG_WIDTH]: size.width, [ARG_HEIGHT]: size.height }, BACKGROUND_COMMAND)
     },
@@ -315,11 +500,34 @@ export function TLChatDock({ controlId }: TLCellProps) {
   })
   const style = panelStyle(resize.size, savedDropped ? null : dock.saved, dock, limits)
 
+  // Which side edges are free follows from where the stylesheet puts the panel.
+  const width = (style as Record<string, string>)['--chat-dock-width']
+  useLayoutEffect(() => {
+    const panel = panelRef.current
+    const launcher = launcherBoxRef.current
+    if (!panel || !launcher || !open || position === null) {
+      setSides(START_SIDE)
+      return
+    }
+    const { position: shown, min } = launcherPlace(launcher)
+    const room = widthBeforeLauncher(launcher, dockLimits(panel, viewport).max)
+    const taken = panel.getBoundingClientRect().width
+    // Within a pixel: the browser places in fractions of one, the sizes and places are whole.
+    const start = taken <= room + 1
+    const end = taken >= room - 1 && shown > min + 1
+    setSides((now) => (now.start === start && now.end === end ? now : { start, end }))
+  }, [open, position, width, viewport, dock.shownOutside])
+
   const name = dock.label || labels.dockName
   const badge = dock.badge
   const mark = launcherMark(open, chat.busy, badge)
 
-  const toggle = useCallback(() => setOpen(!open), [open, setOpen])
+  const toggle = (event: React.MouseEvent) => {
+    // A click without a pointer (a key, a screen reader) belongs to no press.
+    const used = pressUsed.current && event.detail !== 0
+    pressUsed.current = false
+    if (!used) setOpen(!open)
+  }
 
   // Focus follows the panel: into it when it opens, back to the launcher when it closes. Skipped on
   // the first render, so a page configured `open="true"` does not take the focus from the page.
@@ -371,6 +579,8 @@ export function TLChatDock({ controlId }: TLCellProps) {
   )
 
   const panelId = `${controlId}-panel`
+  const hintId = `${controlId}-move-hint`
+  const action = open ? labels.dockClose(name) : labels.dockOpen(name)
 
   // A session that is not signed in cannot chat, and the servlet refuses every call it makes. A
   // launcher onto that is an invitation to a dead end, so the dock shows nothing at all - unlike an
@@ -386,49 +596,67 @@ export function TLChatDock({ controlId }: TLCellProps) {
     <div
       id={controlId}
       className={rootClassName(state, 'tl-chat-dock', open && 'is-open')}
+      style={position === null ? undefined : ({ [POSITION_TOKEN]: `${position}px` } as React.CSSProperties)}
     >
-      <div
-        id={panelId}
-        ref={panelRef}
-        className="tl-chat-dock__panel"
-        role="dialog"
-        aria-label={name}
-        tabIndex={-1}
-        hidden={!open}
-        style={style}
-        onClick={followLink}
-      >
-        {compact
-          ? null
-          : resize.handles.map(({ edge, props }) => (
-              <div key={edge} className="tl-chat-dock__resize" {...props} />
-            ))}
-        <KeyboardScopeProvider active={panelHasFocus}>
-          <EscapeToClose onClose={close} />
-          <div className="tl-chat-dock__body">
-            <FillBarrier>
-              {content != null ? <TLChild control={content} /> : null}
-            </FillBarrier>
-          </div>
-        </KeyboardScopeProvider>
+      <div className="tl-chat-dock__row">
+        <div
+          id={panelId}
+          ref={panelRef}
+          className="tl-chat-dock__panel"
+          role="dialog"
+          aria-label={name}
+          tabIndex={-1}
+          hidden={!open}
+          style={style}
+          onClick={followLink}
+        >
+          {compact
+            ? null
+            : resize.handles.map(({ edge, props }) => (
+                <div key={edge} className="tl-chat-dock__resize" {...props} />
+              ))}
+          <KeyboardScopeProvider active={panelHasFocus}>
+            <EscapeToClose onClose={close} />
+            <div className="tl-chat-dock__body">
+              <FillBarrier>
+                {content != null ? <TLChild control={content} /> : null}
+              </FillBarrier>
+            </div>
+          </KeyboardScopeProvider>
+        </div>
       </div>
 
-      <div className="tl-chat-dock__launcher tl-fab__main">
-        <Button
-          ref={launcherRef}
-          label={open ? labels.dockClose(name) : labels.dockOpen(name)}
-          image={open ? ICON_CLOSE : dock.icon || undefined}
-          display="icon-only"
-          appearance="primary"
-          badge={mark === 'badge' ? badge : null}
-          aria-expanded={open}
-          aria-controls={panelId}
-          onClick={toggle}
-        />
-        {mark === 'busy' ? (
-          <span className="tl-chat-dock__busy" role="status" aria-label={labels.dockBusy} />
-        ) : null}
+      <div className="tl-chat-dock__row">
+        <div
+          ref={launcherBoxRef}
+          className="tl-chat-dock__launcher tl-fab__main"
+          onKeyDown={moveByKey}
+          onKeyUp={endMoveByKey}
+          onBlur={endMoveByKey}
+          // The icon may be a picture, which the browser would drag as such.
+          onDragStart={(event) => event.preventDefault()}
+        >
+          <Button
+            ref={launcherRef}
+            label={action}
+            tooltip={`${action}. ${labels.dockMoveHint}`}
+            aria-describedby={hintId}
+            onPointerDown={startMove}
+            image={open ? ICON_CLOSE : dock.icon || undefined}
+            display="icon-only"
+            appearance="primary"
+            badge={mark === 'badge' ? badge : null}
+            aria-expanded={open}
+            aria-controls={panelId}
+            onClick={toggle}
+          />
+          {mark === 'busy' ? (
+            <span className="tl-chat-dock__busy" role="status" aria-label={labels.dockBusy} />
+          ) : null}
+        </div>
       </div>
+      <span id={hintId} hidden>{labels.dockMoveHint}</span>
+      <span role="status" className="tl-visually-hidden">{movedText}</span>
     </div>
   )
 }

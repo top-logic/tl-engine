@@ -56,6 +56,7 @@ describe('readDockState', () => {
       width: null,
       height: null,
       saved: null,
+      position: null,
     })
   })
 
@@ -96,6 +97,7 @@ describe('readDockState', () => {
       width: null,
       height: null,
       saved: null,
+      position: null,
     })
   })
 })
@@ -137,6 +139,21 @@ describe('the panel of the dock', () => {
     const rule = /\.tl-chat-dock__panel\s*\{([^}]*)\}/.exec(css)?.[1] ?? ''
     expect(rule).toMatch(/position:\s*relative/)
     expect(rule).toMatch(/overflow:\s*hidden/)
+  })
+})
+
+describe('the stylesheet of the dock', () => {
+  const css: string = readFileSync(new URL('./styles.css', import.meta.url), 'utf8')
+  const rule = (selector: string) => css.split(`\n${selector} {`)[1]?.split('}')[0] ?? ''
+
+  it('leaves the page beside the launcher and the panel to the pointer', () => {
+    expect(rule('.tl-chat-dock')).toMatch(/pointer-events:\s*none/)
+    expect(rule('.tl-chat-dock__panel')).toMatch(/pointer-events:\s*auto/)
+    expect(rule('.tl-chat-dock__launcher')).toMatch(/pointer-events:\s*auto/)
+  })
+
+  it('keeps a finger that drags the launcher from scrolling the page', () => {
+    expect(rule('.tl-chat-dock__launcher')).toMatch(/touch-action:\s*none/)
   })
 })
 

@@ -117,6 +117,12 @@
   border-radius: var(--r-1);
 }
 
+/* A floating action button is round, also with the focus. */
+.tl-chat-dock .tl-fab__main > :focus-visible,
+.tl-chat-conversation .tl-fab__action > :focus-visible {
+  border-radius: var(--tl-radius-full);
+}
+
 /* --- Session list ------------------------------------------------------ */
 
 /*
@@ -329,6 +335,16 @@
   /* How far into the card the grips at its left and top edge reach. */
   --chat-dock-grip: var(--tl-space-xs, 0.25rem);
   --chat-dock-offset: 1.5rem;
+  /*
+   * How far the dock stands off the side edges of the window: the offset, or the safe area of a
+   * screen with a notch. The same on both sides, as the screen may be turned either way.
+   */
+  --chat-dock-margin: max(var(--chat-dock-offset), env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
+  /*
+   * The distance of the launcher from the inline end edge of the window. The dock sets the one the
+   * user moved the launcher to.
+   */
+  --chat-dock-position: var(--chat-dock-margin);
   --chat-dock-launcher: var(--tl-size-fab, 3.5rem);
   --chat-dock-gap: 0.75rem;
   --chat-dock-radius: var(--r-2);
@@ -342,13 +358,17 @@
   /* Above the app shell and its panels, below the engine's own dialogs and menus. */
   --chat-dock-z: 100;
 
+  /*
+   * As wide as the window, so that the launcher and the panel take their place in it by the layout of
+   * their rows; only the two of them take the pointer, the rest belongs to the page behind.
+   */
   position: fixed;
   inset-block-end: var(--chat-dock-offset);
-  inset-inline-end: var(--chat-dock-offset);
+  inset-inline: var(--chat-dock-margin);
   z-index: var(--chat-dock-z);
   display: flex;
   flex-direction: column;
-  align-items: flex-end;
+  pointer-events: none;
   gap: var(--chat-dock-gap);
   color: var(--text-primary);
   font-family: var(--font-family, Inter, "Segoe UI", system-ui, sans-serif);
@@ -366,13 +386,32 @@
 }
 
 /*
+ * The row of the panel and that of the launcher. The space behind each of them is the distance the
+ * launcher was moved, and it shrinks where the row is too short for both: the launcher and the panel
+ * stay entirely in the window, however far the launcher was moved in a wider one, and the panel ends
+ * where the launcher ends unless it needs the room.
+ */
+.tl-chat-dock__row {
+  display: flex;
+  justify-content: flex-end;
+  min-width: 0;
+}
+
+.tl-chat-dock__row::after {
+  content: "";
+  flex: 0 1 calc(var(--chat-dock-position) - var(--chat-dock-margin));
+}
+
+/*
  * Positioned and clipping: the anchor of a drawer opened inside, e.g. the drawer of a side rail, which
  * then stays within the panel instead of covering the launcher below it.
  */
 .tl-chat-dock__panel {
   position: relative;
   display: flex;
+  flex: none;
   width: var(--chat-dock-width);
+  max-width: 100%;
   height: var(--chat-dock-height);
   min-width: 0;
   min-height: 0;
@@ -381,6 +420,7 @@
   border-radius: var(--chat-dock-radius);
   background: var(--background);
   box-shadow: var(--chat-dock-shadow);
+  pointer-events: auto;
 }
 
 /*
@@ -396,10 +436,9 @@
 }
 
 /*
- * The grips at the edges away from the launcher - the inline start edge (the left one, from right
- * to left the right one), the top edge and the corner between them - by which the user resizes the
- * card; the launcher holds the opposite corner in place. Inside the card, which clips what reaches
- * out of it, and above its content.
+ * The grips at the top edge, at the side edge that is free to move - or at both side edges - and at
+ * the corners between them, by which the user resizes the card; the other side edge stays in place.
+ * Inside the card, which clips what reaches out of it, and above its content.
  */
 .tl-chat-dock__resize {
   position: absolute;
@@ -410,9 +449,16 @@
 .tl-chat-dock__resize[data-tl-edge="w"],
 .tl-chat-dock__resize[data-tl-edge="e"] {
   inset-block: 0;
-  inset-inline-start: 0;
   width: var(--chat-dock-grip);
   cursor: ew-resize;
+}
+
+.tl-chat-dock__resize[data-tl-edge$="w"] {
+  left: 0;
+}
+
+.tl-chat-dock__resize[data-tl-edge$="e"] {
+  right: 0;
 }
 
 .tl-chat-dock__resize[data-tl-edge="n"] {
@@ -425,7 +471,6 @@
 .tl-chat-dock__resize[data-tl-edge="nw"],
 .tl-chat-dock__resize[data-tl-edge="ne"] {
   inset-block-start: 0;
-  inset-inline-start: 0;
   z-index: 2;
   width: calc(2 * var(--chat-dock-grip));
   height: calc(2 * var(--chat-dock-grip));
@@ -501,10 +546,16 @@
   display: none;
 }
 
-/* The launcher is the design system's floating action button (tl-fab__main); this places its busy mark. */
+/*
+ * The launcher is the design system's floating action button (tl-fab__main); this places its busy mark
+ * and makes it the handle by which the user moves it: a finger on it drags it and does not scroll the page.
+ */
 .tl-chat-dock__launcher {
   position: relative;
   flex: none;
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
 }
 
 /* Something is running behind the closed panel. */
@@ -516,6 +567,8 @@
   height: 0.55rem;
   border-radius: var(--r-pill);
   background: currentColor;
+  /* A press on the mark is one on the launcher. */
+  pointer-events: none;
   animation: chat-pulse 1.6s ease-in-out infinite;
 }
 

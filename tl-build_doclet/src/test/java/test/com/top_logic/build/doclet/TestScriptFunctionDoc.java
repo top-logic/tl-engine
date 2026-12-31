@@ -35,6 +35,12 @@ public class TestScriptFunctionDoc extends TestCase {
 
 	private static final String SELECT = PACKAGE + ".ExampleFunctions.select";
 
+	private static final String MARKUP = PACKAGE + ".ExampleFunctions.markup";
+
+	private static final String HEADER = "class." + PACKAGE + ".I18NConstants.HEADER";
+
+	private static final File OUT_DIR = new File("target/test-script-function-doc");
+
 	private Properties _messages;
 
 	private String _output;
@@ -43,9 +49,8 @@ public class TestScriptFunctionDoc extends TestCase {
 	protected void setUp() throws Exception {
 		super.setUp();
 
-		File outDir = new File("target/test-script-function-doc");
-		outDir.mkdirs();
-		File messagesFile = new File(outDir, "messages_en.properties");
+		OUT_DIR.mkdirs();
+		File messagesFile = new File(OUT_DIR, "messages_en.properties");
 		Files.deleteIfExists(messagesFile.toPath());
 
 		String cp = System.getProperty("java.class.path");
@@ -53,7 +58,7 @@ public class TestScriptFunctionDoc extends TestCase {
 			"-sourcepath", FIXTURES,
 			"-docletpath", cp,
 			"-doclet", TLDoclet.class.getName(),
-			"-d", outDir.getPath(),
+			"-d", OUT_DIR.getPath(),
 			"-targetMessages", messagesFile.getPath(),
 			PACKAGE,
 		};
@@ -81,6 +86,30 @@ public class TestScriptFunctionDoc extends TestCase {
 		assertEquals("The elements, e.g. <pre class=\"code\">{\n1:  \"a\"\n}</pre>",
 			_messages.getProperty(SELECT + ".param.list.tooltip"));
 		assertEquals("The <pre>single line</pre> result.", _messages.getProperty(SELECT + ".return"));
+	}
+
+	/** The contents of literal tags are text, not markup. */
+	public void testLiteralText() {
+		assertEquals("Renders the element &lt;drag&gt;, if a &lt; b &amp;&amp; $x -&gt; true, but &lt;b&gt; is text. "
+			+ "<pre>\n\n&lt;drag&gt;\n  &lt;drop/&gt;\n&lt;/drag&gt;</pre>",
+			_messages.getProperty(MARKUP + ".tooltip"));
+		assertEquals("The &lt;tag&gt;.", _messages.getProperty(MARKUP + ".param.tag.tooltip"));
+		assertEquals("The &amp;lt; entity.", _messages.getProperty(MARKUP + ".return"));
+	}
+
+	/** A message is displayed as text, only its documentation is HTML. */
+	public void testLiteralTextOfMessage() {
+		assertEquals("Bearer <token>", _messages.getProperty(HEADER));
+		assertEquals("The header with the &lt;token&gt;.", _messages.getProperty(HEADER + ".tooltip"));
+		assertEquals("Shown when a &lt; b.", _messages.getProperty(HEADER + ".help"));
+	}
+
+	/** The JavaDoc pages show the contents of literal tags. */
+	public void testLiteralTextOfPages() throws IOException {
+		String page =
+			Files.readString(new File(OUT_DIR, "test/script/ExampleFunctions.xml").toPath(), StandardCharsets.UTF_8);
+		assertTrue(page, page.contains("<code>&lt;drag&gt;</code>"));
+		assertTrue(page, page.contains("but &lt;b&gt; is text."));
 	}
 
 	/** Parameters that are no arguments of the script need no description. */

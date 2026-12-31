@@ -54,4 +54,23 @@ public class ExampleFunctions extends TLScriptFunctions {
 		return arg;
 	}
 
+	/**
+	 * Renders the element {@code <drag>}, if {@code a < b && $x -> true}, but {@literal <b>} is text.
+	 *
+	 * <pre>
+	 * {@code
+	 * <drag>
+	 *   <drop/>
+	 * </drag>
+	 * }
+	 * </pre>
+	 *
+	 * @param tag
+	 *        The {@code <tag>}.
+	 * @return The {@literal &lt;} entity.
+	 */
+	public static Object markup(Object tag) {
+		return tag;
+	}
+
 }

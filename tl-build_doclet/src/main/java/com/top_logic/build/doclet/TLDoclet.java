@@ -984,6 +984,13 @@ public class TLDoclet implements Doclet {
 		return new DocTreePath(path, commentTree);
 	}
 
+	/**
+	 * Quotes the characters of the given text that have a meaning in HTML.
+	 */
+	private static String escapeHtml(String text) {
+		return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+	}
+
 	String stripTodo(String text) {
 		return text.replaceAll("\\bTODO\\b.*", "").trim();
 	}
@@ -1677,6 +1684,19 @@ public class TLDoclet implements Doclet {
 			return extractDoc(selfClass, parentPath, inlineTags, true);
 		}
 
+		private String extractDoc(TypeElement selfClass, DocTreePath parentPath, List<? extends DocTree> inlineTags,
+				boolean warn) {
+			return extractDoc(selfClass, parentPath, inlineTags, warn, false);
+		}
+
+		/**
+		 * The text of a message, which is displayed as it is and not as HTML.
+		 */
+		private String extractMessage(TypeElement selfClass, DocTreePath parentPath,
+				List<? extends DocTree> inlineTags) {
+			return extractDoc(selfClass, parentPath, inlineTags, true, true);
+		}
+
 		/**
 		 * Renders the given documentation for in-app display.
 		 *
@@ -1685,9 +1705,12 @@ public class TLDoclet implements Doclet {
 		 *        documentation. Without warnings, the documentation is that of a method of an
 		 *        exported interface, and a reference to a method of an exported interface is
 		 *        rendered with the label of that method.
+		 * @param plainText
+		 *        Whether the result is displayed as text. Otherwise, it is HTML, and the contents of
+		 *        <code>code</code> and <code>literal</code> tags are escaped.
 		 */
 		private String extractDoc(TypeElement selfClass, DocTreePath parentPath, List<? extends DocTree> inlineTags,
-				boolean warn) {
+				boolean warn, boolean plainText) {
 			class Buffer implements Appendable {
 				private StringBuffer _buffer = new StringBuffer();
 
@@ -1915,8 +1938,18 @@ public class TLDoclet implements Doclet {
 					return super.visitErroneous(tree, buffer);
 				}
 
+				@Override
+				public Void visitLiteral(LiteralTree node, Buffer buffer) {
+					String text = node.getBody().getBody();
+					appendText(plainText ? text : escapeHtml(text), buffer);
+					return null;
+				}
+
 				private void internalVisitText(TextTree tree, Buffer buffer) {
-					String text = tree.getBody();
+					appendText(tree.getBody(), buffer);
+				}
+
+				private void appendText(String text, Buffer buffer) {
 					buffer.append(text);
 					String trimmed = text.trim();
 					if (!trimmed.isEmpty()) {
@@ -2410,7 +2443,7 @@ public class TLDoclet implements Doclet {
 				UnknownBlockTagTree description = firstUnknownTag(field, "@en");
 				if (description != null) {
 					String doc =
-						extractDoc(type, new DocTreePath(pathToField, description), description.getContent());
+						extractMessage(type, new DocTreePath(pathToField, description), description.getContent());
 					if (!doc.isEmpty()) {
 						_configDoc.setProperty(key, doc);
 
@@ -3564,7 +3597,13 @@ public class TLDoclet implements Doclet {
 
 				@Override
 				public Void visitLiteral(LiteralTree node, StringBuilder p) {
-					return null; // Skip. We don't supported this, yet.
+					String text = escapeHtml(node.getBody().getBody());
+					if (node.getKind() == DocTree.Kind.CODE) {
+						p.append("<code>").append(text).append("</code>");
+					} else {
+						p.append(text);
+					}
+					return null;
 				}
 
 			}

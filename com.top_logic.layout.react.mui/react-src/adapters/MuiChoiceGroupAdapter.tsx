@@ -1,14 +1,15 @@
-import { React, useFieldLabelProps, rootClassName, usePart, OptionValues, optionTooltipProps } from 'tl-react-bridge';
-import type { TLCellProps, DropdownSelectStateJson, FieldValidation } from 'tl-react-bridge';
+import {
+  React, useFieldLabelProps, rootClassName, usePart, OptionValues, optionTooltipProps, ORIENTATION_HORIZONTAL,
+  OptionGroupBlock, optionBlocks, optionGroupsClass,
+} from 'tl-react-bridge';
+import type { TLCellProps, FieldValidation } from 'tl-react-bridge';
 import FormControlLabel from '@mui/material/FormControlLabel';
 import FormGroup from '@mui/material/FormGroup';
 import Radio from '@mui/material/Radio';
 import RadioGroup from '@mui/material/RadioGroup';
 import { OptionContent, useChoice } from './choice';
+import type { OptionDescriptor } from './choice';
 import { showsValueOnly } from './field';
-
-/** The orientation laying the options out side by side; any other lays them out one below the other. */
-const ORIENTATION_HORIZONTAL: DropdownSelectStateJson.Orientation = 'horizontal';
 
 /** The value of the radio button choosing no option. */
 const EMPTY = '';
@@ -36,6 +37,14 @@ const EMPTY = '';
  * checkbox and the label beside it - offers the explanation of the option as tooltip (see
  * optionTooltipProps).</p>
  *
+ * <p>Grouped options (`groups`, see optionBlocks) stand in one block per group with the heading of the
+ * group above its options, a group named by its heading ({@link OptionGroupBlock}), as in
+ * TLChoiceGroup: the options of a block one below the other, the blocks one below the other or, with
+ * orientation `horizontal`, side by side. The choice of no option is a block of its own before them,
+ * the options belonging to no group follow last, without heading. The radios of all blocks share
+ * one name, so the arrow keys move through all of them. The chosen values are shown group by group
+ * as well.</p>
+ *
  * <p>Not used: label, errorMessage, hasWarnings of a radio group, tooltip, placeholder, nullable, submitOnEnter,
  * optionsLoaded (the server sends the complete option list with the control), customOrder,
  * noFilter.</p>
@@ -49,7 +58,8 @@ const MuiChoiceGroupAdapter: React.FC<TLCellProps> = ({ controlId }) => {
     return null;
   }
   if (showsValueOnly(state)) {
-    return <OptionValues id={controlId} className={rootClassName(state)} value={value} onGoto={goto} />;
+    return <OptionValues id={controlId} className={rootClassName(state)} value={value} groups={state.groups}
+      onGoto={goto} />;
   }
 
   const disabled = state.disabled === true;
@@ -58,12 +68,26 @@ const MuiChoiceGroupAdapter: React.FC<TLCellProps> = ({ controlId }) => {
   const color = hasError ? 'error' : 'primary';
   const chosen = new Set(value.map(option => option.value));
 
+  const blocks = optionBlocks(options, state.groups);
+  /** Lays out the rendered options: as they are, or in the blocks of their groups after the given first entry. */
+  const layout = (render: (option: OptionDescriptor) => React.ReactNode, first?: React.ReactNode) =>
+    blocks === null ? <>{first}{options.map(render)}</> : (
+      <div className={optionGroupsClass(row)}>
+        {first && <OptionGroupBlock id={`${controlId}-group-empty`}>{first}</OptionGroupBlock>}
+        {blocks.map(block => (
+          <OptionGroupBlock key={block.key} id={`${controlId}-group-${block.key}`} label={block.label}>
+            <FormGroup>{block.entries.map(({ option }) => render(option))}</FormGroup>
+          </OptionGroupBlock>
+        ))}
+      </div>
+    );
+
   if (state.multiSelect === true) {
     const validation: FieldValidation | undefined =
       hasError ? 'error' : state.hasWarnings === true ? 'warning' : undefined;
     return (
       <FormGroup id={controlId} role="group" {...labelProps} row={row} className={rootClassName(state)}>
-        {options.map(option => (
+        {layout(option => (
           <Checkbox
             key={option.value}
             label={<span {...optionTooltipProps(option)}><OptionContent option={option} /></span>}
@@ -94,11 +118,7 @@ const MuiChoiceGroupAdapter: React.FC<TLCellProps> = ({ controlId }) => {
       onChange={handleChange}
       className={rootClassName(state)}
     >
-      {state.mandatory !== true && (
-        <FormControlLabel value={EMPTY} label={state.emptyOptionLabel ?? ''} disabled={disabled}
-          control={<Radio color={color} />} />
-      )}
-      {options.map(option => (
+      {layout(option => (
         <FormControlLabel
           key={option.value}
           value={option.value}
@@ -107,6 +127,9 @@ const MuiChoiceGroupAdapter: React.FC<TLCellProps> = ({ controlId }) => {
           control={<Radio color={color} />}
           {...optionTooltipProps(option)}
         />
+      ), state.mandatory !== true && (
+        <FormControlLabel value={EMPTY} label={state.emptyOptionLabel ?? ''} disabled={disabled}
+          control={<Radio color={color} />} />
       ))}
     </RadioGroup>
   );

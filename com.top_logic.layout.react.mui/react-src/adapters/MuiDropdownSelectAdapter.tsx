@@ -1,14 +1,17 @@
 import {
   BACKGROUND_COMMAND, React, useTLCommand, getRegisteredComponent, useFieldLabelProps, useFieldOffersReset, fieldInputId, rootClassName, anchoredOverlayOf, useI18N, usePart,
-  OptionValues, labelMatches, optionTooltipProps, useListMarking, markGestureOf, usePointerMoved, isCompositionKey, ThemeIcon, ICON_CONFIRM,
+  OptionValues, valueBlocks, ValuesLead, ValuesBreak, GROUP_SEPARATOR_CLASS, labelMatches, optionTooltipProps, useListMarking, markGestureOf, usePointerMoved, isCompositionKey, ThemeIcon, ICON_CONFIRM,
   ICON_ADD, useButtonDefaults, popupAnchorOf, useTLState, usePopover, useMergeRefs, useCloseOnOutsidePress, createPortal,
 } from 'tl-react-bridge';
-import type { TLCellProps, ColorRole, DropdownSelectStateJson } from 'tl-react-bridge';
-import Autocomplete, { createFilterOptions } from '@mui/material/Autocomplete';
+import type { TLCellProps, ColorRole, DropdownSelectStateJson, OptionGroups } from 'tl-react-bridge';
+import Autocomplete, { autocompleteClasses, createFilterOptions } from '@mui/material/Autocomplete';
+import type { AutocompleteRenderGroupParams } from '@mui/material/Autocomplete';
 import type {
   AutocompleteChangeReason, AutocompleteCloseReason, AutocompleteHighlightChangeReason, AutocompleteInputChangeReason,
   FilterOptionsState,
 } from '@mui/material/useAutocomplete';
+import Box from '@mui/material/Box';
+import ListSubheader from '@mui/material/ListSubheader';
 import Paper from '@mui/material/Paper';
 import type { PaperProps } from '@mui/material/Paper';
 import type { PopperProps } from '@mui/material/Popper';
@@ -101,6 +104,60 @@ const SINGLE_LINE_SX = { '& .MuiAutocomplete-inputRoot': { flexWrap: 'nowrap' } 
 
 /** MUI's filter of the options by the typed text, as the adapter uses it without free entry. */
 const defaultFilter = createFilterOptions<ListOption>();
+
+/**
+ * The style of a field showing its chosen options as chips: each group of chips starts a line of its own, the text
+ * separating it from the group before is hidden, as in the chips of TLDropdownSelect.
+ */
+const CHIPS_SX = {
+  [`& .${autocompleteClasses.inputRoot} > .${GROUP_SEPARATOR_CLASS}`]: { flexBasis: '100%', height: 0, overflow: 'hidden' },
+} as const;
+
+/** The style of the heading of a group of options: it stays in view while its options are scrolled, as MUI's own. */
+const GROUP_LABEL_SX = { top: -8, backgroundColor: 'background.paper' } as const;
+
+/** The style of the options below the heading of their group: indented, as MUI does it. */
+const GROUP_OPTIONS_SX = { p: 0, [`& .${autocompleteClasses.option}`]: { pl: 3 } } as const;
+
+/** The given options or values, those of a group next to each other in the order of the groups. */
+function groupByGroup(options: OptionDescriptor[], groups: OptionGroups): OptionDescriptor[] {
+  return valueBlocks(options, groups)?.flatMap(block => block.entries.map(entry => entry.option)) ?? options;
+}
+
+/**
+ * The properties of an `Autocomplete` showing its options under the headings of their groups; none
+ * where the options are not grouped.
+ *
+ * <p>As in TLDropdownSelect, the options below a heading are a `group` named by it, the heading is no
+ * option, and the options belonging to no group and the entry taking the typed text stand in the list
+ * without group. The options must be listed group by group, as the server sends them; a group whose
+ * options the typed text filters out has no heading.</p>
+ *
+ * @param inputId the ID of the `Autocomplete`
+ * @param groups the groups of the state
+ */
+function groupProps(inputId: string, groups: OptionGroups) {
+  if (!groups || groups.length === 0) return {};
+  return {
+    groupBy: (option: ListOption) => (option.entryText !== undefined ? ENTRY_KEY : String(option.group ?? null)),
+    renderGroup: ({ key, group, children }: AutocompleteRenderGroupParams) => {
+      const label = groups[Number(group)]?.label;
+      if (!label) return <React.Fragment key={key}>{children}</React.Fragment>;
+      const headingId = `${inputId}-group-${group}`;
+      return (
+        <li key={key} role="group" aria-labelledby={headingId}>
+          <ListSubheader component="div" id={headingId} role="presentation" className={autocompleteClasses.groupLabel}
+            sx={GROUP_LABEL_SX}>
+            {label}
+          </ListSubheader>
+          <Box component="ul" role="presentation" className={autocompleteClasses.groupUl} sx={GROUP_OPTIONS_SX}>
+            {children}
+          </Box>
+        </li>
+      );
+    },
+  };
+}
 
 /** Whether two options name the same object; a typed text (free solo value) names none. */
 function sameOption(option: ListOption, value: ListOption | string): boolean {
@@ -226,6 +283,7 @@ function MuiSelectButton({ controlId }: TLCellProps) {
         disableListWrap
         freeSolo={freeEntry}
         filterOptions={filterOptions}
+        {...groupProps(inputId, state.groups)}
         isOptionEqualToValue={sameOption}
         getOptionLabel={option => (typeof option === 'string' ? option : option.entryText ?? option.label)}
         getOptionKey={option => (typeof option === 'string' ? option : option.value)}
@@ -330,6 +388,12 @@ function MuiSelectButton({ controlId }: TLCellProps) {
  * (rejectedText) stays in the input until the user corrects or empties it, chooses an option or
  * presses the clear button. Without free entry, typing only filters.</p>
  *
+ * <p>Grouped options (`groups`) stand in the list under the headings of their groups (see
+ * {@link groupProps}): the keyboard, the marks and the filter pass over the headings, a group without
+ * a listed option has none. The chips of the chosen options stand group by group as well, each group
+ * after its heading, and so do the values shown as one line of text and those of a field that is
+ * not editable.</p>
+ *
  * <p>Not reproduced: reordering the chosen options by drag and drop (customOrder) - the MUI chips
  * cannot be dragged, the order is the one in which the options were chosen -, and a list without
  * filter input (noFilter), whose type-ahead the `Autocomplete` does not offer: it always filters.
@@ -360,6 +424,8 @@ const MuiDropdownSelectField: React.FC<TLCellProps> = ({ controlId }) => {
   const inputId = fieldInputId(controlId);
   const labelProps = useFieldLabelProps(controlId, inputId);
   const offersReset = useFieldOffersReset(controlId);
+  // The chosen options as they are shown: group by group, so that MUI's keys move through the chips as they stand.
+  const shownValue = useMemo(() => groupByGroup(value, state.groups), [value, state.groups]);
   const [open, setOpen] = useState(false);
   // The text in the input, and the one the user typed and has not taken yet, null while there is none.
   const [inputText, setInputText] = useState<string | undefined>(undefined);
@@ -433,7 +499,8 @@ const MuiDropdownSelectField: React.FC<TLCellProps> = ({ controlId }) => {
     return null;
   }
   if (showsValueOnly(state)) {
-    return <OptionValues id={controlId} className={rootClassName(state)} value={value} onGoto={goto} />;
+    return <OptionValues id={controlId} className={rootClassName(state)} value={value} groups={state.groups}
+      onGoto={goto} />;
   }
 
   const optionsLoaded = state.optionsLoaded === true;
@@ -575,7 +642,8 @@ const MuiDropdownSelectField: React.FC<TLCellProps> = ({ controlId }) => {
 
   // The list of a single-line field holds every chosen option, also one the server no longer offers.
   const listed = singleLine
-    ? [...value.filter(chosen => !options.some(option => sameOption(option, chosen))), ...options]
+    ? groupByGroup([...value.filter(chosen => !options.some(option => sameOption(option, chosen))), ...options],
+      state.groups)
     : options;
 
   const markedLine = marking.count > 0 ? i18n[KEY_MARKED].replace('{0}', String(marking.count)) : null;
@@ -586,7 +654,7 @@ const MuiDropdownSelectField: React.FC<TLCellProps> = ({ controlId }) => {
         <Autocomplete<ListOption, boolean, boolean, boolean>
           id={inputId}
           multiple={multiSelect}
-          value={multiSelect ? value : value[0] ?? null}
+          value={multiSelect ? shownValue : value[0] ?? null}
           options={optionsLoaded ? listed : []}
           open={open}
           onOpen={handleOpen}
@@ -602,6 +670,7 @@ const MuiDropdownSelectField: React.FC<TLCellProps> = ({ controlId }) => {
           inputValue={freeEntry ? inputText ?? valueText : undefined}
           onInputChange={handleInputChange}
           filterOptions={filterOptions}
+          {...groupProps(inputId, state.groups)}
           filterSelectedOptions={multiSelect && !singleLine}
           disableClearable={state.mandatory === true || offersReset}
           disabled={state.disabled === true}
@@ -634,20 +703,33 @@ const MuiDropdownSelectField: React.FC<TLCellProps> = ({ controlId }) => {
               </li>
             );
           }}
-          renderValue={singleLine ? chosen => <OptionValues value={chosen as OptionDescriptor[]} singleLine /> : multiSelect
-            ? (chosen, getItemProps) => (chosen as OptionDescriptor[]).map((option, index) => {
-              const { className, disabled, tabIndex, onDelete, 'data-item-index': itemIndex } = getItemProps({ index });
-              return (
-                <Chip key={option.value} className={className} disabled={disabled} tabIndex={tabIndex}
-                  data-item-index={itemIndex}
-                  label={option.label} icon={option.image}
-                  colorRole={(option.colorRole || undefined) as ColorRole | undefined} onRemove={onDelete}
-                  removeLabel={i18n[KEY_REMOVE_CHIP].replace('{0}', option.label)}
-                  {...optionTooltipProps(option)} />
-              );
-            })
+          renderValue={singleLine ? chosen => (
+            <OptionValues value={chosen as OptionDescriptor[]} groups={state.groups} singleLine />
+          ) : multiSelect
+            ? (chosen, getItemProps) => {
+              const renderChip = (option: OptionDescriptor, index: number) => {
+                const { className, disabled, tabIndex, onDelete, 'data-item-index': itemIndex } = getItemProps({ index });
+                return (
+                  <Chip key={option.value} className={className} disabled={disabled} tabIndex={tabIndex}
+                    data-item-index={itemIndex}
+                    label={option.label} icon={option.image}
+                    colorRole={(option.colorRole || undefined) as ColorRole | undefined} onRemove={onDelete}
+                    removeLabel={i18n[KEY_REMOVE_CHIP].replace('{0}', option.label)}
+                    {...optionTooltipProps(option)} />
+                );
+              };
+              const chips = chosen as OptionDescriptor[];
+              return valueBlocks(chips, state.groups)?.map((block, n) => (
+                <React.Fragment key={block.group}>
+                  {n > 0 && <ValuesBreak />}
+                  {block.entries.map(({ option, index }, k) => (k === 0
+                    ? <ValuesLead key={option.value} label={block.label}>{renderChip(option, index)}</ValuesLead>
+                    : renderChip(option, index)))}
+                </React.Fragment>
+              )) ?? chips.map(renderChip);
+            }
             : undefined}
-          sx={singleLine ? SINGLE_LINE_SX : undefined}
+          sx={singleLine ? SINGLE_LINE_SX : CHIPS_SX}
           size="small"
           fullWidth
           className={rootClassName(state)}

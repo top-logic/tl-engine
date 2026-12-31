@@ -492,6 +492,11 @@ public interface DataSourceAdaptor {
      * Appends a listener to this instance. If something happens (create, 
      * change or delete), this listeners will be notified.
      * 
+     * <p>
+     * The method can be called at any time from any thread. A notification running at the same time in
+     * another thread may already call the given listener or not yet.
+     * </p>
+     * 
      * @return   false when the listener was registered before.
      *
      * @param    aListener    The listener to be added.
@@ -500,6 +505,12 @@ public interface DataSourceAdaptor {
 
     /**
      * Removes the listener from this instance.
+     *
+     * <p>
+     * The method can be called at any time from any thread. It does not wait for running
+     * notifications: A notification running at the same time in another thread may still call the
+     * given listener once more.
+     * </p>
      *
      * @param    aListener    The listener to be removed.
      * @return   true when the listener was actually registered.

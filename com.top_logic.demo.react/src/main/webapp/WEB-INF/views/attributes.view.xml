@@ -720,6 +720,38 @@
 										<!-- Classifiers of the chosen enumerations, in one block per enumeration; the blocks follow the choice above. -->
 										<field attribute="classifierSources"/>
 										<field attribute="classifiers"/>
+										<!--
+											The three choices once more as segments, in a form switching between display and edit mode: one
+											value, several values, and one bar per enumeration.
+										-->
+										<field attribute="priority">
+											<label>
+												<en>Priority (segments)</en>
+												<de>Priorität (Segmente)</de>
+											</label>
+											<input-control class="com.top_logic.layout.view.form.SelectControlProvider"
+												display="segmented"
+											/>
+										</field>
+										<field attribute="phases">
+											<label>
+												<en>Phases (segments)</en>
+												<de>Phasen (Segmente)</de>
+											</label>
+											<input-control class="com.top_logic.layout.view.form.SelectControlProvider"
+												display="segmented"
+											/>
+										</field>
+										<field attribute="classifiers">
+											<label>
+												<en>Classifiers (segments)</en>
+												<de>Klassifikatoren (Segmente)</de>
+											</label>
+											<input-control class="com.top_logic.layout.view.form.SelectControlProvider"
+												display="segmented"
+												group-by="option -> $option.get(`tl.model:TLClassifier#owner`)"
+											/>
+										</field>
 									</group>
 									<group
 										border="subtle"

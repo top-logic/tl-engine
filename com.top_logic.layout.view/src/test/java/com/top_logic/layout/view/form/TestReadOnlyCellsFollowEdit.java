@@ -479,10 +479,13 @@ public class TestReadOnlyCellsFollowEdit extends AbstractModelAccessTest {
 		assertRebuilt(bolt, _bolt, SUMMARY);
 	}
 
-	/** A table that is not edited keeps its cells. */
+	/** The cells of a table that is not edited follow what is stored, and stay where nothing changes. */
 	public void testViewMode() {
-		List<ReactControl> bolt = cells(_bolt);
 		update(_nut, AMOUNT, "5");
+		assertShows(_bolt, SUMMARY, "successor 5");
+
+		List<ReactControl> bolt = cells(_bolt);
+		update(newObject(PART_TYPE, "Foreign"), AMOUNT, "7");
 		assertRebuilt(bolt, _bolt);
 	}
 

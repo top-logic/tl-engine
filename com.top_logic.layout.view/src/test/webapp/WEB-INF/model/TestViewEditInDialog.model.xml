@@ -25,6 +25,20 @@
 							ordered="true"
 							type="Position"
 						/>
+						<reference name="large"
+							kind="forwards"
+							multiple="true"
+							ordered="true"
+							type="Position"
+						>
+							<annotations>
+								<storage-algorithm>
+									<query>
+										<expr><![CDATA[order -> $order.get(`TestViewEditInDialog:Order#positions`).filter(position -> $position.get(`TestViewEditInDialog:Position#quantity`) >= 2)]]></expr>
+									</query>
+								</storage-algorithm>
+							</annotations>
+						</reference>
 						<property name="total"
 							type="tl.core:Double"
 						>

@@ -357,6 +357,27 @@ public class RowSourceObserver<R> implements ModelListener, ViewChannel.ChannelL
 	}
 
 	/**
+	 * Re-evaluates the elements, and delivers them only where they differ from the ones at hand.
+	 *
+	 * <p>
+	 * For an owner that knows of a change this instance does not observe: elements computed from
+	 * other objects than those displayed and those the input channels hold. Without effect while
+	 * nothing is observed.
+	 * </p>
+	 */
+	public void recheck() {
+		if (!_attached) {
+			return;
+		}
+		List<R> elements = readElements();
+		if (elements.equals(_elements)) {
+			return;
+		}
+		replaceElements(elements);
+		_sink.accept(elements);
+	}
+
+	/**
 	 * Removes all listeners (called on cleanup).
 	 */
 	public void detach() {

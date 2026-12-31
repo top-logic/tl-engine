@@ -219,9 +219,10 @@ public class OpenDialogAction extends InterruptibleViewAction {
 		Map<String, ?> channelValues =
 			input != null ? Collections.singletonMap(_bindInputTo, input) : Collections.emptyMap();
 		Set<String> declaredChannels = _checkInputChannel ? Set.of(_bindInputTo) : Set.of();
-		openDialog(context, _dialogViewPath, _closeOnBackdrop, channelValues, declaredChannels, _bindings, result -> {
-			// Dialog closed.
-		});
+		openDialog(context, _dialogViewPath, _closeOnBackdrop, channelValues, declaredChannels, _bindings,
+			DialogSize.OF_WINDOW, result -> {
+				// Dialog closed.
+			});
 		return input;
 	}
 
@@ -276,12 +277,27 @@ public class OpenDialogAction extends InterruptibleViewAction {
 	 */
 	public static DialogHandle openDialog(ReactContext context, String dialogViewPath, boolean closeOnBackdrop,
 			Map<String, ?> channelValues, List<ChannelBindingConfig> bindings, DialogResultHandler<Void> onClose) {
-		return openDialog(context, dialogViewPath, closeOnBackdrop, channelValues, Set.of(), bindings, onClose);
+		return openDialog(context, dialogViewPath, closeOnBackdrop, channelValues, bindings, DialogSize.OF_WINDOW,
+			onClose);
 	}
 
 	/**
 	 * Opens a modal dialog like
-	 * {@link #openDialog(ReactContext, String, boolean, Map, List, DialogResultHandler)}, checking
+	 * {@link #openDialog(ReactContext, String, boolean, Map, List, DialogResultHandler)}, in a window
+	 * of the given size.
+	 *
+	 * @param size
+	 *        The size of the window, {@link DialogSize#OF_WINDOW} for the one its view configures.
+	 */
+	public static DialogHandle openDialog(ReactContext context, String dialogViewPath, boolean closeOnBackdrop,
+			Map<String, ?> channelValues, List<ChannelBindingConfig> bindings, DialogSize size,
+			DialogResultHandler<Void> onClose) {
+		return openDialog(context, dialogViewPath, closeOnBackdrop, channelValues, Set.of(), bindings, size, onClose);
+	}
+
+	/**
+	 * Opens a modal dialog like
+	 * {@link #openDialog(ReactContext, String, boolean, Map, List, DialogSize, DialogResultHandler)}, checking
 	 * that the dialog view declares the given channels besides the bound ones.
 	 *
 	 * @param declaredChannels
@@ -292,7 +308,7 @@ public class OpenDialogAction extends InterruptibleViewAction {
 	 */
 	private static DialogHandle openDialog(ReactContext context, String dialogViewPath, boolean closeOnBackdrop,
 			Map<String, ?> channelValues, Set<String> declaredChannels, List<ChannelBindingConfig> bindings,
-			DialogResultHandler<Void> onClose) {
+			DialogSize size, DialogResultHandler<Void> onClose) {
 		DialogManager mgr = context.getDialogManager();
 		if (mgr == null) {
 			return null;
@@ -332,7 +348,7 @@ public class OpenDialogAction extends InterruptibleViewAction {
 		// is counted here while an action holds its chain.
 		SuspendedCommands suspended = new SuspendedCommands();
 		dialogContext = dialogContext.withScope(SuspendedCommands.class, suspended);
-		DialogScope dialogScope = new DialogScope();
+		DialogScope dialogScope = new DialogScope(size);
 		dialogContext = dialogContext.withScope(DialogScope.class, dialogScope);
 
 		if (context instanceof ViewContext) {

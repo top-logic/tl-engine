@@ -39,7 +39,9 @@ import com.top_logic.layout.react.control.overlay.DialogManager;
 import com.top_logic.layout.react.control.overlay.DialogResult;
 import com.top_logic.layout.react.control.overlay.DialogResultHandler;
 import com.top_logic.layout.react.control.table.CellControlFactory;
+import com.top_logic.layout.react.control.overlay.ReactWindowControl;
 import com.top_logic.layout.react.dirty.StateHandler;
+import com.top_logic.layout.react.state.WindowState;
 import com.top_logic.layout.react.servlet.DeliveryScope;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
@@ -50,6 +52,7 @@ import com.top_logic.layout.view.ViewElement;
 import com.top_logic.layout.view.ViewLoader;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
+import com.top_logic.layout.view.command.CommandCliqueService;
 import com.top_logic.layout.view.command.GenericViewCommand;
 import com.top_logic.layout.view.table.ColumnProviderService;
 import com.top_logic.model.TLClass;
@@ -238,6 +241,28 @@ public class TestEditInDialog extends AbstractModelAccessTest {
 		assertEquals("changed", _first.tValueByName(NAME));
 		TestFormLocking.assertNotLocked(_first);
 		TestFormLocking.assertNotLocked(_order);
+	}
+
+	/** The detail dialog has the configured size, and that of its window where none is configured. */
+	public void testDetailDialogSize() throws Exception {
+		checkDetailDialogSize("", "480px", "320px");
+		checkDetailDialogSize(" width='700'", "700px", "320px");
+		checkDetailDialogSize(" height='250'", "480px", "250px");
+		checkDetailDialogSize(" width='700' height='250'", "700px", "250px");
+	}
+
+	private void checkDetailDialogSize(String size, String width, String height) throws Exception {
+		displayForm("<attribute-table attribute='positions'>" + COLUMNS + "<detail-dialog"
+			+ " layout='test/edit-in-dialog/position-window.view.xml' input-channel='position'" + size
+			+ "/></attribute-table>");
+		openDetail(0);
+		Map<String, Object> window =
+			single(_dialogs.peek().content(), ReactWindowControl.class).scriptingScalarState();
+		assertEquals(width, window.get(WindowState.WIDTH__PROP));
+		assertEquals(height, window.get(WindowState.HEIGHT__PROP));
+		closeDialog();
+		_controls.forEach(ReactControl::cleanupTree);
+		_controls.clear();
 	}
 
 	/** Cancelling the dialog releases what the dialog has locked, and nothing else. */
@@ -703,7 +728,7 @@ public class TestEditInDialog extends AbstractModelAccessTest {
 		return suiteWith(TestEditInDialog.class, TypeIndex.Module.INSTANCE,
 			ThemeFactory.Module.INSTANCE, ResourcesModule.Module.INSTANCE, FieldControlService.Module.INSTANCE,
 			LabelProviderService.Module.INSTANCE, SearchBuilder.Module.INSTANCE, LockService.Module.INSTANCE,
-			ColumnProviderService.Module.INSTANCE);
+			ColumnProviderService.Module.INSTANCE, CommandCliqueService.Module.INSTANCE);
 	}
 
 }

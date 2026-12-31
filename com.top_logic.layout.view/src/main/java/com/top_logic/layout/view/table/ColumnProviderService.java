@@ -1656,7 +1656,8 @@ public class ColumnProviderService extends ConfiguredManagedClass<ColumnProvider
 
 	/**
 	 * The model value of an attribute, or {@code null} for a non-model row and for a row whose type
-	 * holds no such attribute - a row of a table displaying rows of several types.
+	 * holds no such attribute - a row of a table displaying rows of several types -, and for the row
+	 * of a deleted object, which an edit session may still hold.
 	 *
 	 * <p>
 	 * The value function of a column over a model attribute. A value the current user may not read
@@ -1677,6 +1678,9 @@ public class ColumnProviderService extends ConfiguredManagedClass<ColumnProvider
 	 */
 	public static Object attributeValue(Object row, String attribute) {
 		if (!(row instanceof TLObject object)) {
+			return null;
+		}
+		if (!object.tValid()) {
 			return null;
 		}
 		TLStructuredType type = object.tType();

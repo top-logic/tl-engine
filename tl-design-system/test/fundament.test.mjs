@@ -180,12 +180,12 @@ test('tooltip: keine Schriftgröße, kein Gewicht, keine Zeilenhöhe im CSS — 
   assert.doesNotMatch(o, /font-size|font-weight|line-height|(^|[;{\s])font:/);
 });
 
-test('rich-text: Innenabstand space-sm/space-md und Mindesthöhe size-10 an der Fläche, Kopfzelle surface-layer-nested', () => {
+test('rich-text: Innenabstand space-sm/space-md und Mindesthöhe size-10 an der Fläche, Kopfzelle aus prose', () => {
   const css = richText();
   const f = decl(css, '.tl-rich-text .tl-prose');
   assert.match(f, /padding:\s*var\(--tl-space-sm\) var\(--tl-space-md\)/);
   assert.match(f, /min-height:\s*var\(--tl-size-10\)/);
-  assert.match(decl(css, '.tl-rich-text .tl-prose th'), /background:\s*var\(--tl-surface-layer-nested\)/);
+  assert.equal(decl(css, '.tl-rich-text .tl-prose th'), '', 'die Kopfzelle zeichnet prose.css');
   assert.match(decl(css, '.tl-rich-text'), /padding:\s*0/);
   assert.match(decl(css, '.tl-rich-text[hidden]'), /display:\s*none/);
 });

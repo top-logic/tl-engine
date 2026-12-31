@@ -38,7 +38,7 @@ describe('FollowObjectLinks', () => {
       element,
       extensions: [
         HtmlPassthrough,
-        StarterKit.configure({ link: false, trailingNode: false }),
+        StarterKit.configure({ link: false, code: false, codeBlock: false, trailingNode: false }),
         ObjectLink.configure({ openOnClick: false }),
         ObjectMention,
         FollowObjectLinks.configure({ follow }),
@@ -138,7 +138,7 @@ describe('MaskedObjectLink', () => {
     editor = new Editor({
       extensions: [
         HtmlPassthrough,
-        StarterKit.configure({ link: false, trailingNode: false }),
+        StarterKit.configure({ link: false, code: false, codeBlock: false, trailingNode: false }),
         ObjectLink.configure({ openOnClick: false }),
         ObjectMention,
         MaskedObjectLink,

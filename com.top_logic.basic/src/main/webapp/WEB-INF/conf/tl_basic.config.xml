@@ -155,11 +155,13 @@
 					<tag name="i" />
 					<tag name="img" />
 					<tag name="ins" />
+					<tag name="kbd" />
 					<tag name="li" />
 					<tag name="ol" />
 					<tag name="p" />
 					<tag name="pre" />
 					<tag name="s" />
+					<tag name="samp" />
 					<tag name="span" />
 					<tag name="strong" />
 					<tag name="sub" />
@@ -172,6 +174,7 @@
 					<tag name="th" />
 					<tag name="thead" />
 					<tag name="tr" />
+					<tag name="tt" />
 					<tag name="u" />
 					<tag name="ul" />
 				</allowed-tags>

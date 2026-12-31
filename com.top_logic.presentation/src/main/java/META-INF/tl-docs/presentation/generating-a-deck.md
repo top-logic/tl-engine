@@ -57,7 +57,7 @@ The blocks of the text keep their order:
 |---|---|
 | `p`, `div`, `br`, `h1`-`h6` | Paragraphs of a text box; `br` breaks the line, headings are bold and larger (`h1` 1.6 times the base size) and kept with the content following them (`keepWithNext`). |
 | `b`/`strong`, `i`/`em`, `u`, `a href` | Bold, italic, underlined runs, hyperlinks. |
-| `code`, `pre` | Monospace font ("Courier New"); `pre` keeps its lines. |
+| `code`, `kbd`, `samp`, `tt`, `pre` | Monospace font ("Courier New"); `pre` keeps its lines. |
 | `ul`, `ol`, `li` | Bullets and numbers (`start`, `type`, `value` respected), nested lists indented by level. |
 | `blockquote` | Paragraphs indented by one level. |
 | `table` | A `pptTable()`; leading rows in `thead` or of `th` cells are header rows, repeated on continuation slides. |

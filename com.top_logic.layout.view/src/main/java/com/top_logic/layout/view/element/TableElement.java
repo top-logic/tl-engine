@@ -522,6 +522,7 @@ public class TableElement extends AbstractTableElement<TableElement.Config> {
 				.withCellInputs(roles.columnOnly())
 				.onInputsChanged(roles.cellIndependent(), inputsChanged)
 				.withDisplayedInputs(displayedInputs);
+		control.setRowCheck(observer::dropDeletedElements);
 		// Observe the model only while the table is displayed: a table that is not attached - the
 		// inactive child of a tab bar, a page nobody looks at - must not react to model changes.
 		control.addAttachListener(() -> observer.attach(context.getModelScope()));
@@ -555,7 +556,7 @@ public class TableElement extends AbstractTableElement<TableElement.Config> {
 		// exists, so the target is filled in below.
 		ReactControl[] diagnosticsTarget = new ReactControl[1];
 		QueryRowSetBinding binding = new QueryRowSetBinding(
-			() -> tlObjectRows(refreshRows(rowsExecutor, ChannelInputs.arguments(inputChannels), diagnosticsTarget[0])),
+			() -> tlObjectRows(refreshRows(rowsExecutor, ChannelInputs.aliveArguments(inputChannels), diagnosticsTarget[0])),
 			createType != null ? createType : (rowType instanceof TLClass rowClass ? rowClass : null),
 			createType == null ? List.of() : List.copyOf(ModelAccessPolicy.concreteTypes(createType)),
 			_config.getOnRemove(),

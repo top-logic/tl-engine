@@ -8,7 +8,6 @@ package com.top_logic.model.search.expr.config.operations;
 import java.lang.reflect.Array;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
-import java.lang.reflect.Modifier;
 import java.lang.reflect.Parameter;
 import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
@@ -335,21 +334,9 @@ final class JavaFunction {
 	}
 
 	/**
-	 * The type of the built expression, if the function {@link #buildsExpression() builds} a certain
-	 * one, <code>null</code> otherwise.
-	 */
-	Class<? extends SearchExpression> getExpressionType() {
-		Class<?> returnType = _method.getReturnType();
-		if (buildsExpression() && !Modifier.isAbstract(returnType.getModifiers())) {
-			return returnType.asSubclass(SearchExpression.class);
-		}
-		return null;
-	}
-
-	/**
 	 * Whether a call with the given argument expressions is free of side effects.
 	 *
-	 * @see TLScriptMethod#isSideEffectFree()
+	 * @see ScriptFunction#isSideEffectFree(SearchExpression[])
 	 */
 	boolean isSideEffectFree(SearchExpression[] arguments) {
 		return _sideEffectFree && (_callProperties == null || _callProperties.isSideEffectFree(arguments));
@@ -358,7 +345,7 @@ final class JavaFunction {
 	/**
 	 * The effect of a call with the given argument expressions.
 	 *
-	 * @see TLScriptMethod#getSideEffect()
+	 * @see ScriptFunction#getSideEffect(SearchExpression[])
 	 */
 	SideEffect getSideEffect(SearchExpression[] arguments) {
 		return _sideEffectFree && !isSideEffectFree(arguments) ? SideEffect.OUTSIDE : _sideEffect;
@@ -423,7 +410,7 @@ final class JavaFunction {
 	}
 
 	/**
-	 * See {@link TLScriptMethod#getType(List)}.
+	 * See {@link ScriptFunction#getType(List)}.
 	 */
 	TLType getType(List<TLType> argumentTypes) {
 		return _resultType.getType(argumentTypes);
@@ -497,7 +484,7 @@ final class JavaFunction {
 
 	@Override
 	public String toString() {
-		return TLScriptMethod.Builder.signature(_method);
+		return TLScriptMethod.signature(_method);
 	}
 
 }

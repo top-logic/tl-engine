@@ -1,5 +1,5 @@
 ---
-description: Read before checking access rights in Java or TL-Script code - the ModelAccessRights API (isAllowed, isAllowedCreate, isAllowedInitial, getAllowedRoles, getAccessibleTypes, getAccessScope), the two conditions of creating an object, the objects exempt from checks (transient, not yet committed, deleted), the TL-Script functions canRead, canWrite, canDelete, canCreate, canReadAttribute, canWriteAttribute, canExecute and filterSecurity, secured script evaluation in own code (QueryExecutor.disableSecurity, GenericMethodWithSecurity, WithSecurityCheck, UpdateSecurityVisitor), and when the database alone answers a secured all(...).filter(...), also with size, sort, subList, sum, average, min, max and groupBy.
+description: Read before checking access rights in Java or TL-Script code - the ModelAccessRights API (isAllowed, isAllowedCreate, isAllowedInitial, getAllowedRoles, getAccessibleTypes, getAccessScope), the two conditions of creating an object, the objects exempt from checks (transient, not yet committed, deleted), the TL-Script functions canRead, canWrite, canDelete, canCreate, canReadAttribute, canWriteAttribute, canExecute and filterSecurity, secured script evaluation in own code (QueryExecutor.disableSecurity, @UsesSecurity, @Unfiltered, WithSecurityCheck, UpdateSecurityVisitor), and when the database alone answers a secured all(...).filter(...), also with size, sort, subList, sum, average, min, max and groupBy.
 order: 23
 ---
 
@@ -134,19 +134,23 @@ result filter removed (opt-in; without a report nothing is recorded).
   discloses (a `salaryBand` derived from `salary` needs a grant at least as restricted as
   `salary`).
 
-A custom TL-Script function (`GenericMethod`) that reads or modifies the model must take part in
-this:
+A custom TL-Script function (a static method of a `TLScriptFunctions` class) that reads or modifies
+the model must take part in this:
 
-- Extend `GenericMethodWithSecurity` (or `SearchExpressionWithSecurity` for a plain
-  `SearchExpression`), which implement `WithSecurityCheck`. The `usesSecurity` flag is a
-  constructor argument: forward it from the constructor and reproduce it in `copy(...)`, else a
-  rewritten expression loses it.
-- In `eval`, apply security only when `usesSecurity()` answers `true`: filter what is read with
-  `SearchExpression.filterSecurity(value)`, check writes with `ModelAccessRights` and throw a
-  `TopLogicException` on a denied operation. A plain `GenericMethod` touching the model bypasses
-  the model security.
-- A function whose result depends on the user or the session overrides
-  `canEvaluateAtCompileTime(...)` to return `false`.
+- **The result is filtered.** Objects the user must not discover are removed from the result of a
+  call in a secured script, unless the method is annotated with `@Unfiltered`. Only annotate a method
+  that delivers what the script has passed to it, values that are no business objects, or objects it
+  has checked itself.
+- **Reads and writes are checked by the method.** A `boolean` parameter annotated with
+  `@UsesSecurity` receives whether the script is evaluated with the rights of the user. If it is
+  `true`, filter what is read with `SearchExpression.filterSecurity(value)`, check writes with
+  `ModelAccessRights` and throw a `TopLogicException` on a denied operation. A method that modifies
+  the model without such a check bypasses the model security.
+- **No result of one user for another.** Do not annotate a method whose result depends on the user or
+  the session with `@SideEffectFree(canEvaluateAtCompileTime = true)`: the compiled script with the
+  result of the user who compiled it is also executed by others. A method with a `@UsesSecurity`
+  parameter is never evaluated at compile time, unless its `@CallDependent` class decides
+  otherwise.
 - A function that reads the configuration of the application or has an effect outside of it
   declares the operation its caller must hold with `@RequiresOperation`, see [TL-Script functions
   requiring an operation](doc:access-script-functions#giving-an-own-function-a-required-operation).

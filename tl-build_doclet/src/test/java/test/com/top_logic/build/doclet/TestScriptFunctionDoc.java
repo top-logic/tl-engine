@@ -88,6 +88,12 @@ public class TestScriptFunctionDoc extends TestCase {
 		assertEquals("The <pre>single line</pre> result.", _messages.getProperty(SELECT + ".return"));
 	}
 
+	/** The lines after one that starts directly after the opening tag stay indented. */
+	public void testIndentationAfterFirstLine() {
+		assertEquals("Another function. <pre>list(1, 2)\n  .map(x -&gt; $x)\n  .size()</pre>",
+			_messages.getProperty(PACKAGE + ".PrefixedFunctions.other.tooltip"));
+	}
+
 	/** The contents of literal tags are text, not markup. */
 	public void testLiteralText() {
 		assertEquals("Renders the element &lt;drag&gt;, if a &lt; b &amp;&amp; $x -&gt; true, but &lt;b&gt; is text. "
@@ -110,6 +116,15 @@ public class TestScriptFunctionDoc extends TestCase {
 			Files.readString(new File(OUT_DIR, "test/script/ExampleFunctions.xml").toPath(), StandardCharsets.UTF_8);
 		assertTrue(page, page.contains("<code>&lt;drag&gt;</code>"));
 		assertTrue(page, page.contains("but &lt;b&gt; is text."));
+	}
+
+	/** A reference to another function is a link to its documentation, by the name scripts use. */
+	public void testLinkToFunction() {
+		assertEquals("Works like <a class=\"tlObject\" href=\"?page=exampleFunctionsSelect\">select()</a>, see also "
+			+ "<a class=\"tlObject\" href=\"?page=myOther\">myOther</a> and <i>object</i>.",
+			_messages.getProperty(PACKAGE + ".PrefixedFunctions.first.tooltip"));
+		assertEquals("The value of <a class=\"tlObject\" href=\"?page=myOther\">myOther</a>.",
+			_messages.getProperty(PACKAGE + ".PrefixedFunctions.first.param.arg.tooltip"));
 	}
 
 	/** Parameters that are no arguments of the script need no description. */

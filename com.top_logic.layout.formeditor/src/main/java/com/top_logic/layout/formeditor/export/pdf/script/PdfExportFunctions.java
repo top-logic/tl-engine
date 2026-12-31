@@ -33,7 +33,7 @@ public class PdfExportFunctions extends TLScriptFunctions {
 	 *
 	 * <p>
 	 * A form definition for export is stored using the "PDF export definition"
-	 * <code>annotation</code> on the type of the object to be exported.
+	 * <a class="tlObject" href="?page=classAnnotations">annotation</a> on the type of the object to be exported.
 	 * </p>
 	 *
 	 * @param input

@@ -38,8 +38,8 @@ import com.top_logic.util.error.TopLogicException;
 public class FormatFunctions extends TLScriptFunctions {
 
 	/**
-	 * Constructs a number format with the given pattern for either <code>parse()</code> or
-	 * <code>format()</code> calls.
+	 * Constructs a number format with the given pattern for either {@link #parse parse()} or
+	 * {@link #format format()} calls.
 	 *
 	 * <p>
 	 * See <a
@@ -87,7 +87,8 @@ public class FormatFunctions extends TLScriptFunctions {
 	 *        <li>for other symbols see <a
 	 *        href="https://docs.oracle.com/javase/8/docs/api/java/text/DecimalFormat.html">DecimalFormat</a></li>
 	 *        </ul>
-	 * @return A number format that can now be used for <code>parse()</code> or <code>format()</code> calls.
+	 * @return A number format that can now be used for {@link #parse parse()} or
+	 * {@link #format format()} calls.
 	 */
 	@Label("Number format")
 	@SideEffectFree
@@ -98,8 +99,8 @@ public class FormatFunctions extends TLScriptFunctions {
 	}
 
 	/**
-	 * Constructs a date format with the given pattern for either <code>parse()</code> or
-	 * <code>format()</code> calls.
+	 * Constructs a date format with the given pattern for either {@link #parse parse()} or
+	 * {@link #format format()} calls.
 	 *
 	 * <p>
 	 * See <a
@@ -109,7 +110,8 @@ public class FormatFunctions extends TLScriptFunctions {
 	 * <p>
 	 * By default, the format renders values in the current user's time zone. When a
 	 * <code>timeZone</code> is given, the value is rendered in that time zone instead. This matters
-	 * when formatting a <code>calendar</code> value: passing its <code>time zone</code> renders the
+	 * when formatting a {@link DateFunctions#toSystemCalendar calendar} value: passing its
+	 * {@link CalendarFunctions#timeZone time zone} renders the
 	 * instant as the day it represents in that zone, avoiding a day/month/year shift when the
 	 * calendar's time zone differs from the user's time zone.
 	 * </p>
@@ -159,9 +161,11 @@ public class FormatFunctions extends TLScriptFunctions {
 	 *        The time zone in which to render the value. Accepts a time-zone id string (e.g.
 	 *        <code>"Asia/Tokyo"</code>), the string <code>"system"</code> for the application's configured
 	 *        system time zone, the string <code>"user"</code> for the current user's time zone, or the
-	 *        <code>time zone</code> of a calendar. Type: String / Business Object. Default: Current user's
+	 *        {@link CalendarFunctions#timeZone time zone} of a calendar. Type: String / Business
+	 *        Object. Default: Current user's
 	 *        time zone.
-	 * @return A date format which can now be used for <code>parse()</code> or <code>format()</code> calls.
+	 * @return A date format which can now be used for {@link #parse parse()} or
+	 * {@link #format format()} calls.
 	 */
 	@Label("Date format")
 	@SideEffectFree
@@ -175,8 +179,8 @@ public class FormatFunctions extends TLScriptFunctions {
 	}
 
 	/**
-	 * Constructs a message format with the specified pattern for either <code>parse()</code> or
-	 * <code>format()</code> calls.
+	 * Constructs a message format with the specified pattern for either {@link #parse parse()} or
+	 * {@link #format format()} calls.
 	 *
 	 * <p>
 	 * See <a
@@ -194,7 +198,7 @@ public class FormatFunctions extends TLScriptFunctions {
 	 * </p>
 	 *
 	 * <p>
-	 * With <code>fill()</code> applied directly to the format string, the same formatting can be
+	 * With {@link #fill fill()} applied directly to the format string, the same formatting can be
 	 * achieved without explicitly creating a format.
 	 * </p>
 	 *
@@ -236,7 +240,8 @@ public class FormatFunctions extends TLScriptFunctions {
 	 *        additionally format the parameters (<code>{0, number, integer}</code>, <code>{1,
 	 *        date</code><code>}</code> etc.). For more information on possible patterns, see <a
 	 *        href="https://docs.oracle.com/javase/8/docs/api/java/text/MessageFormat.html">MessageFormat</a>.
-	 * @return A message format that can now be used for <code>parse()</code> or <code>format()</code> calls.
+	 * @return A message format that can now be used for {@link #parse parse()} or
+	 * {@link #format format()} calls.
 	 */
 	@Label("Message format")
 	@SideEffectFree
@@ -247,7 +252,7 @@ public class FormatFunctions extends TLScriptFunctions {
 	/**
 	 * Retrieves a format instance via its configuration ID and initializes it. This function enables
 	 * access to preconfigured formatting defined in the Service Editor under "Format configurations"
-	 * and can be used for <code>parse()</code> or <code>format()</code> calls.
+	 * and can be used for {@link #parse parse()} or {@link #format format()} calls.
 	 *
 	 * <p>
 	 * <b>Use of a configured date format</b>
@@ -281,7 +286,8 @@ public class FormatFunctions extends TLScriptFunctions {
 	 *
 	 * @param id
 	 *        The configuration ID of the format to be retrieved.
-	 * @return A format instance that can be used for <code>parse()</code> or <code>format()</code> calls.
+	 * @return A format instance that can be used for {@link #parse parse()} or {@link #format format()}
+	 * calls.
 	 *         Throws an error message for invalid input, with references to available format definitions.
 	 */
 	@Label("Format configuration")
@@ -303,7 +309,8 @@ public class FormatFunctions extends TLScriptFunctions {
 
 	/**
 	 * Formats the given objects in the specified format. If more than one value is given, the format
-	 * is called with an array of these values as argument (useful for <code>messageFormat()</code>).
+	 * is called with an array of these values as argument (useful for
+	 * {@link #messageFormat messageFormat()}).
 	 *
 	 * <p>
 	 * <b>Number format</b>
@@ -316,7 +323,7 @@ public class FormatFunctions extends TLScriptFunctions {
 	 * </p>
 	 *
 	 * <p>
-	 * See <code>Number format</code>
+	 * See {@link #numberFormat Number format}
 	 * </p>
 	 *
 	 * <p>
@@ -330,7 +337,7 @@ public class FormatFunctions extends TLScriptFunctions {
 	 * </p>
 	 *
 	 * <p>
-	 * See <code>Date format</code>
+	 * See {@link #dateFormat Date format}
 	 * </p>
 	 *
 	 * <p>
@@ -344,13 +351,15 @@ public class FormatFunctions extends TLScriptFunctions {
 	 * </p>
 	 *
 	 * <p>
-	 * Multiple values for <code>format()</code> are supplied here so that they can all be inserted
-	 * into the placeholders in <code>MessageFormat</code>. See <code>Message format</code>.
+	 * Multiple values for <a class="tlObject" href="?page=Format">format()</a> are supplied here so that they can all be
+	 * inserted
+	 * into the placeholders in <code>MessageFormat</code>. See {@link #messageFormat Message format}.
 	 * </p>
 	 *
 	 * @param format
-	 *        The format to be used (e.g. <code>Number format</code>, <code>Date format</code> or
-	 *        <code>Message format</code>)
+	 *        The format to be used (e.g. {@link #numberFormat Number format},
+	 *        {@link #dateFormat Date format} or
+	 *        {@link #messageFormat Message format})
 	 * @param value
 	 *        The object to be formatted.
 	 * @return A string representing the object in the given format. Type: String.
@@ -420,7 +429,7 @@ public class FormatFunctions extends TLScriptFunctions {
 	 * </p>
 	 *
 	 * <p>
-	 * Returns a date object. See <code>Date format</code>
+	 * Returns a date object. See {@link #dateFormat Date format}
 	 * </p>
 	 *
 	 * <p>
@@ -434,12 +443,13 @@ public class FormatFunctions extends TLScriptFunctions {
 	 * </p>
 	 *
 	 * <p>
-	 * See <code>Message format</code>
+	 * See {@link #messageFormat Message format}
 	 * </p>
 	 *
 	 * @param format
-	 *        The format to be used (e.g. <code>Number format</code>, <code>Date format</code>,
-	 *        <code>Message format</code>)
+	 *        The format to be used (e.g. {@link #numberFormat Number format},
+	 *        {@link #dateFormat Date format},
+	 *        {@link #messageFormat Message format})
 	 * @param string
 	 *        The string to be parsed.
 	 * @return The parsed string.
@@ -489,8 +499,8 @@ public class FormatFunctions extends TLScriptFunctions {
 	 * </p>
 	 *
 	 * <p>
-	 * If many texts are to be generated with the same pattern, the variant with <code>message
-	 * format</code> is more efficient.
+	 * If many texts are to be generated with the same pattern, the variant with
+	 * {@link #messageFormat message format} is more efficient.
 	 * </p>
 	 *
 	 * @param input

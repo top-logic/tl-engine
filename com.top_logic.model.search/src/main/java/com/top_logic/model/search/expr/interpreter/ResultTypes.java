@@ -23,7 +23,7 @@ import com.top_logic.model.search.expr.Definition;
 import com.top_logic.model.search.expr.Filter;
 import com.top_logic.model.search.expr.Flatten;
 import com.top_logic.model.search.expr.Foreach;
-import com.top_logic.model.search.expr.GenericMethod;
+import com.top_logic.model.search.expr.FunctionCall;
 import com.top_logic.model.search.expr.IfElse;
 import com.top_logic.model.search.expr.Intersection;
 import com.top_logic.model.search.expr.Lambda;
@@ -127,7 +127,7 @@ public class ResultTypes {
 				}
 				yield result;
 			}
-			case GenericMethod method -> methodTypes(method);
+			case FunctionCall method -> methodTypes(method);
 			default -> {
 				TLType type = TypeResolver.getType(expr);
 				yield type == null ? Set.of() : Set.of(type);
@@ -138,7 +138,7 @@ public class ResultTypes {
 	/**
 	 * The type of a function call for each potential type of its arguments.
 	 */
-	private Set<TLType> methodTypes(GenericMethod method) {
+	private Set<TLType> methodTypes(FunctionCall method) {
 		Set<TLType> result = new LinkedHashSet<>();
 		SearchExpression[] arguments = method.getArguments();
 		TLType[] argumentTypes = new TLType[arguments.length];

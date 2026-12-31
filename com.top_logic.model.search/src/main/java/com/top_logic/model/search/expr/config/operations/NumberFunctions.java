@@ -274,7 +274,7 @@ public class NumberFunctions extends TLScriptFunctions {
 	 *
 	 * <p>
 	 * The minimum with respect to a user-defined comparison function can be calculated via
-	 * <code>Reduction</code>:
+	 * {@link CollectionFunctions#reduce Reduction}:
 	 * </p>
 	 *
 	 * <pre>cmp -&gt; list -&gt;
@@ -284,7 +284,8 @@ public class NumberFunctions extends TLScriptFunctions {
 	 *         if ($cmp($x, $y) &lt; 0, $y, $x)))</pre>
 	 *
 	 * <p>
-	 * The function defined in this way expects a <code>Comparison function</code> as first argument
+	 * The function defined in this way expects a
+	 * {@link CollectionFunctions#comparator Comparison function} as first argument
 	 * and a list as second argument. It reduces the list to the single element which is smaller than
 	 * any other element compared by the comparator function.
 	 * </p>
@@ -323,7 +324,7 @@ public class NumberFunctions extends TLScriptFunctions {
 	 * <b>Number comparison with null</b>
 	 * </p>
 	 *
-	 * <pre>list(1, null, null, 8, 3, 10).max()</pre>
+	 * <pre>list(1, null, null, 8, 3, 10).min()</pre>
 	 *
 	 * <p>
 	 * <b>Output:</b> 1
@@ -378,7 +379,7 @@ public class NumberFunctions extends TLScriptFunctions {
 	 *
 	 * <p>
 	 * The maximum with respect to a user-defined comparison function can be calculated via
-	 * <code>Reduction</code>:
+	 * {@link CollectionFunctions#reduce Reduction}:
 	 * </p>
 	 *
 	 * <pre>cmp -&gt; list -&gt;
@@ -388,7 +389,8 @@ public class NumberFunctions extends TLScriptFunctions {
 	 *         if ($cmp($x, $y) &lt; 0, $y, $x)))</pre>
 	 *
 	 * <p>
-	 * The function defined in this way expects a <code>Comparison function</code> as first argument
+	 * The function defined in this way expects a
+	 * {@link CollectionFunctions#comparator Comparison function} as first argument
 	 * and a list as second argument. It reduces the list to the single element which is larger than
 	 * any other element compared by the comparator function.
 	 * </p>

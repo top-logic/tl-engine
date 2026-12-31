@@ -37,8 +37,9 @@ public class CalendarFunctions extends TLScriptFunctions {
 	 * </p>
 	 *
 	 * @param calendar
-	 *        The calendar whose epoch is to be determined. It can be a <code>system</code> or <code>user
-	 *        calendar</code>.
+	 *        The calendar whose epoch is to be determined. It can be a
+	 *        {@link DateFunctions#toSystemCalendar system} or
+	 *        {@link DateFunctions#toUserCalendar user calendar}.
 	 * @return A number corresponding to the epoch of the given <a
 	 *         href="https://docs.oracle.com/javase/7/docs/api/java/util/Calendar.html">calendar</a>.
 	 */
@@ -62,8 +63,9 @@ public class CalendarFunctions extends TLScriptFunctions {
 	 * </p>
 	 *
 	 * @param calendar
-	 *        The calendar whose year is to be determined. It can be a <code>system</code> or <code>user
-	 *        calendar</code>.
+	 *        The calendar whose year is to be determined. It can be a
+	 *        {@link DateFunctions#toSystemCalendar system} or
+	 *        {@link DateFunctions#toUserCalendar user calendar}.
 	 * @return A number representing the year of the given calendar.
 	 */
 	@SideEffectFree(canEvaluateAtCompileTime = true)
@@ -86,8 +88,9 @@ public class CalendarFunctions extends TLScriptFunctions {
 	 * </p>
 	 *
 	 * @param calendar
-	 *        The calendar whose month is to be determined. It can be a <code>system</code> or <code>user
-	 *        calendar</code>.
+	 *        The calendar whose month is to be determined. It can be a
+	 *        {@link DateFunctions#toSystemCalendar system} or
+	 *        {@link DateFunctions#toUserCalendar user calendar}.
 	 * @return A number representing the month of the given calendar.
 	 */
 	@SideEffectFree(canEvaluateAtCompileTime = true)
@@ -106,8 +109,9 @@ public class CalendarFunctions extends TLScriptFunctions {
 	 * </p>
 	 *
 	 * @param calendar
-	 *        The calendar whose calendar week is to be determined. It can be a <code>system</code> or
-	 *        <code>user calendar</code>.
+	 *        The calendar whose calendar week is to be determined. It can be a
+	 *        {@link DateFunctions#toSystemCalendar system} or
+	 *        {@link DateFunctions#toUserCalendar user calendar}.
 	 * @return A number representing the calendar week of the given calendar.
 	 */
 	@SideEffectFree(canEvaluateAtCompileTime = true)
@@ -126,8 +130,9 @@ public class CalendarFunctions extends TLScriptFunctions {
 	 * </p>
 	 *
 	 * @param calendar
-	 *        The calendar whose week of the month is to be determined. It can be a <code>system</code> or
-	 *        <code>user calendar</code>.
+	 *        The calendar whose week of the month is to be determined. It can be a
+	 *        {@link DateFunctions#toSystemCalendar system} or
+	 *        {@link DateFunctions#toUserCalendar user calendar}.
 	 * @return A number representing the week of the month of the given calendar.
 	 */
 	@SideEffectFree(canEvaluateAtCompileTime = true)
@@ -150,8 +155,9 @@ public class CalendarFunctions extends TLScriptFunctions {
 	 * </p>
 	 *
 	 * @param calendar
-	 *        The calendar whose day is to be determined. It can be a <code>system</code> or <code>user
-	 *        calendar</code>.
+	 *        The calendar whose day is to be determined. It can be a
+	 *        {@link DateFunctions#toSystemCalendar system} or
+	 *        {@link DateFunctions#toUserCalendar user calendar}.
 	 * @return A number representing the day of the given calendar.
 	 */
 	@SideEffectFree(canEvaluateAtCompileTime = true)
@@ -170,8 +176,9 @@ public class CalendarFunctions extends TLScriptFunctions {
 	 * </p>
 	 *
 	 * @param calendar
-	 *        The calendar whose day of the year is to be determined. It can be a <code>system</code> or
-	 *        <code>user calendar</code>.
+	 *        The calendar whose day of the year is to be determined. It can be a
+	 *        {@link DateFunctions#toSystemCalendar system} or
+	 *        {@link DateFunctions#toUserCalendar user calendar}.
 	 * @return A number representing the day of the year of the given calendar.
 	 */
 	@SideEffectFree(canEvaluateAtCompileTime = true)
@@ -190,8 +197,9 @@ public class CalendarFunctions extends TLScriptFunctions {
 	 * </p>
 	 *
 	 * @param calendar
-	 *        The calendar whose day of the week is to be determined. It can be a <code>system</code> or
-	 *        <code>user calendar</code>.
+	 *        The calendar whose day of the week is to be determined. It can be a
+	 *        {@link DateFunctions#toSystemCalendar system} or
+	 *        {@link DateFunctions#toUserCalendar user calendar}.
 	 * @return A number representing the day of the week of the given calendar.
 	 */
 	@SideEffectFree(canEvaluateAtCompileTime = true)
@@ -216,7 +224,8 @@ public class CalendarFunctions extends TLScriptFunctions {
 	 *
 	 * @param calendar
 	 *        The calendar whose day of the week in the month is to be determined. It can be a
-	 *        <code>system</code> or <code>user calendar</code>.
+	 *        {@link DateFunctions#toSystemCalendar system} or
+	 *        {@link DateFunctions#toUserCalendar user calendar}.
 	 * @return A number representing the day of the week in the month of the given calendar.
 	 */
 	@SideEffectFree(canEvaluateAtCompileTime = true)
@@ -239,8 +248,9 @@ public class CalendarFunctions extends TLScriptFunctions {
 	 * </p>
 	 *
 	 * @param calendar
-	 *        The calendar whose hour is to be determined. It can be a <code>system</code> or <code>user
-	 *        calendar</code>.
+	 *        The calendar whose hour is to be determined. It can be a
+	 *        {@link DateFunctions#toSystemCalendar system} or
+	 *        {@link DateFunctions#toUserCalendar user calendar}.
 	 * @return A number representing the hour of the given calendar.
 	 */
 	@SideEffectFree(canEvaluateAtCompileTime = true)
@@ -264,8 +274,9 @@ public class CalendarFunctions extends TLScriptFunctions {
 	 * </p>
 	 *
 	 * @param calendar
-	 *        The calendar whose time of day is to be determined. It can be a <code>system</code> or
-	 *        <code>user calendar</code>.
+	 *        The calendar whose time of day is to be determined. It can be a
+	 *        {@link DateFunctions#toSystemCalendar system} or
+	 *        {@link DateFunctions#toUserCalendar user calendar}.
 	 * @return A number indicating whether the hour is a.m. (0) or p.m. (1).
 	 */
 	@SideEffectFree(canEvaluateAtCompileTime = true)
@@ -288,8 +299,9 @@ public class CalendarFunctions extends TLScriptFunctions {
 	 * </p>
 	 *
 	 * @param calendar
-	 *        The calendar whose hour is to be determined. It can be a <code>system</code> or <code>user
-	 *        calendar</code>.
+	 *        The calendar whose hour is to be determined. It can be a
+	 *        {@link DateFunctions#toSystemCalendar system} or
+	 *        {@link DateFunctions#toUserCalendar user calendar}.
 	 * @return A number representing the hour in 12-hour format of the given calendar.
 	 */
 	@SideEffectFree(canEvaluateAtCompileTime = true)
@@ -312,8 +324,9 @@ public class CalendarFunctions extends TLScriptFunctions {
 	 * </p>
 	 *
 	 * @param calendar
-	 *        The calendar whose minute is to be determined. It can be a <code>system</code> or <code>user
-	 *        calendar</code>.
+	 *        The calendar whose minute is to be determined. It can be a
+	 *        {@link DateFunctions#toSystemCalendar system} or
+	 *        {@link DateFunctions#toUserCalendar user calendar}.
 	 * @return A number representing the minute of the given calendar.
 	 */
 	@SideEffectFree(canEvaluateAtCompileTime = true)
@@ -336,8 +349,9 @@ public class CalendarFunctions extends TLScriptFunctions {
 	 * </p>
 	 *
 	 * @param calendar
-	 *        The calendar whose second is to be determined. It can be a <code>system</code> or <code>user
-	 *        calendar</code>.
+	 *        The calendar whose second is to be determined. It can be a
+	 *        {@link DateFunctions#toSystemCalendar system} or
+	 *        {@link DateFunctions#toUserCalendar user calendar}.
 	 * @return A number representing the second of the given calendar.
 	 */
 	@SideEffectFree(canEvaluateAtCompileTime = true)
@@ -360,8 +374,9 @@ public class CalendarFunctions extends TLScriptFunctions {
 	 * </p>
 	 *
 	 * @param calendar
-	 *        The calendar whose millisecond is to be determined. It can be a <code>system</code> or
-	 *        <code>user calendar</code>.
+	 *        The calendar whose millisecond is to be determined. It can be a
+	 *        {@link DateFunctions#toSystemCalendar system} or
+	 *        {@link DateFunctions#toUserCalendar user calendar}.
 	 * @return A number representing the millisecond of the given calendar.
 	 */
 	@SideEffectFree(canEvaluateAtCompileTime = true)
@@ -371,8 +386,8 @@ public class CalendarFunctions extends TLScriptFunctions {
 	}
 
 	/**
-	 * The UTC offset of the given calendar in milliseconds (see <code>toSystemCalendar</code> and
-	 * <code>toUserCalendar</code>).
+	 * The UTC offset of the given calendar in milliseconds (see {@link DateFunctions#toSystemCalendar} and
+	 * {@link DateFunctions#toUserCalendar}).
 	 *
 	 * <pre>date(2012, 8, 15).toUserCalendar().zoneOffset()</pre>
 	 *
@@ -385,8 +400,9 @@ public class CalendarFunctions extends TLScriptFunctions {
 	 * </p>
 	 *
 	 * @param calendar
-	 *        The calendar whose UTC offset is to be determined. This can be a <code>system</code> or
-	 *        <code>user calendar</code>.
+	 *        The calendar whose UTC offset is to be determined. This can be a
+	 *        {@link DateFunctions#toSystemCalendar system} or
+	 *        {@link DateFunctions#toUserCalendar user calendar}.
 	 * @return A number indicating the UTC offset set of the given calendar in milliseconds.
 	 */
 	@SideEffectFree(canEvaluateAtCompileTime = true)
@@ -429,8 +445,9 @@ public class CalendarFunctions extends TLScriptFunctions {
 	 * </p>
 	 *
 	 * @param calendar
-	 *        The calendar whose DST offset is to be determined. This can be a <code>system</code> or
-	 *        <code>user calendar</code>.
+	 *        The calendar whose DST offset is to be determined. This can be a
+	 *        {@link DateFunctions#toSystemCalendar system} or
+	 *        {@link DateFunctions#toUserCalendar user calendar}.
 	 * @return The DST offset to UTC time at the time of the calendar date.
 	 */
 	@SideEffectFree(canEvaluateAtCompileTime = true)
@@ -448,7 +465,8 @@ public class CalendarFunctions extends TLScriptFunctions {
 	 * The time zone of the given calendar.
 	 *
 	 * <p>
-	 * The result can be passed to <code>dateFormat()</code> to format the calendar's instant in its
+	 * The result can be passed to {@link FormatFunctions#dateFormat dateFormat()} to format the
+	 * calendar's instant in its
 	 * own time zone, avoiding a day/month/year shift when the calendar's time zone differs from the
 	 * user's time zone.
 	 * </p>
@@ -461,10 +479,11 @@ public class CalendarFunctions extends TLScriptFunctions {
 	 * </p>
 	 *
 	 * @param calendar
-	 *        The calendar whose time zone is to be determined. It can be a <code>system</code> or
-	 *        <code>user calendar</code>.
+	 *        The calendar whose time zone is to be determined. It can be a
+	 *        {@link DateFunctions#toSystemCalendar system} or
+	 *        {@link DateFunctions#toUserCalendar user calendar}.
 	 * @return The time zone of the given calendar, usable as the time-zone argument of
-	 *         <code>dateFormat()</code>.
+	 *         {@link FormatFunctions#dateFormat dateFormat()}.
 	 */
 	@SideEffectFree(canEvaluateAtCompileTime = true)
 	public static TimeZone timeZone(@Mandatory Object calendar) {
@@ -472,9 +491,9 @@ public class CalendarFunctions extends TLScriptFunctions {
 	}
 
 	/**
-	 * Creates a new calendar from the given calendar, setting the <code>epoch</code> to
+	 * Creates a new calendar from the given calendar, setting the {@link #era epoch} to
 	 * <code>era</code>. Changing the day can also change other values such as the result of
-	 * <code>toMillis</code>.
+	 * {@link DateFunctions#toMillis}.
 	 *
 	 * <pre>date(2021, 9, 12).toSystemCalendar().withEra(0).era()</pre>
 	 *
@@ -483,8 +502,9 @@ public class CalendarFunctions extends TLScriptFunctions {
 	 * </p>
 	 *
 	 * @param calendar
-	 *        The calendar whose epoch is to be changed. It can be a <code>system</code> or <code>user
-	 *        calendar</code>.
+	 *        The calendar whose epoch is to be changed. It can be a
+	 *        {@link DateFunctions#toSystemCalendar system} or
+	 *        {@link DateFunctions#toUserCalendar user calendar}.
 	 * @param era
 	 *        Value for the new epoch to be set for the calendar. Type: Number.
 	 * @return A calendar with the changed value for the epoch.
@@ -496,9 +516,9 @@ public class CalendarFunctions extends TLScriptFunctions {
 	}
 
 	/**
-	 * Creates a new calendar from the given calendar, setting the <code>year</code> to
-	 * <code>year</code>. Changing the year can also change other values such as the <code>day of the
-	 * week</code>.
+	 * Creates a new calendar from the given calendar, setting the {@link #year} to
+	 * <code>year</code>. Changing the year can also change other values such as the
+	 * {@link #dayOfWeek day of the week}.
 	 *
 	 * <pre>date(2012, 8, 15).toUserCalendar().withYear(2021).year()</pre>
 	 *
@@ -507,8 +527,9 @@ public class CalendarFunctions extends TLScriptFunctions {
 	 * </p>
 	 *
 	 * @param calendar
-	 *        The calendar whose year is to be changed. It can be a <code>system</code> or <code>user
-	 *        calendar</code>.
+	 *        The calendar whose year is to be changed. It can be a
+	 *        {@link DateFunctions#toSystemCalendar system} or
+	 *        {@link DateFunctions#toUserCalendar user calendar}.
 	 * @param year
 	 *        Value for the new year to be set for the calendar. Type: Number.
 	 * @return A calendar with the changed value for the year.
@@ -520,9 +541,9 @@ public class CalendarFunctions extends TLScriptFunctions {
 	}
 
 	/**
-	 * Creates a new calendar from the given calendar, setting the <code>month</code> to
-	 * <code>month</code>. Changing the month can also change other values such as the <code>calendar
-	 * week</code>.
+	 * Creates a new calendar from the given calendar, setting the {@link #month} to
+	 * <code>month</code>. Changing the month can also change other values such as the
+	 * {@link #week calendar week}.
 	 *
 	 * <pre>date(2012, 8, 15).toUserCalendar().withMonth(3).month()</pre>
 	 *
@@ -531,8 +552,9 @@ public class CalendarFunctions extends TLScriptFunctions {
 	 * </p>
 	 *
 	 * @param calendar
-	 *        The calendar whose month is to be changed. It can be a <code>system</code> or <code>user
-	 *        calendar</code>.
+	 *        The calendar whose month is to be changed. It can be a
+	 *        {@link DateFunctions#toSystemCalendar system} or
+	 *        {@link DateFunctions#toUserCalendar user calendar}.
 	 * @param month
 	 *        Value for the new month to be set for the calendar. Type: Number.
 	 * @return A calendar with the changed value for the month.
@@ -544,9 +566,9 @@ public class CalendarFunctions extends TLScriptFunctions {
 	}
 
 	/**
-	 * Creates a new calendar from the given calendar, setting the <code>calendar week</code> to
+	 * Creates a new calendar from the given calendar, setting the {@link #week calendar week} to
 	 * <code>week</code>. Changing the calendar week can also change other values such as the
-	 * <code>month</code>.
+	 * {@link #month}.
 	 *
 	 * <pre>dateTime(2012, 8, 10, 7, 55, 24, 13).toUserCalendar().withWeek(15).week()</pre>
 	 *
@@ -555,8 +577,9 @@ public class CalendarFunctions extends TLScriptFunctions {
 	 * </p>
 	 *
 	 * @param calendar
-	 *        The calendar whose calendar week is to be changed. It can be a <code>system</code> or
-	 *        <code>user calendar</code>.
+	 *        The calendar whose calendar week is to be changed. It can be a
+	 *        {@link DateFunctions#toSystemCalendar system} or
+	 *        {@link DateFunctions#toUserCalendar user calendar}.
 	 * @param week
 	 *        Value for the new calendar week to be set for the calendar. Type: Number.
 	 * @return A calendar with the changed value for the calendar week.
@@ -568,9 +591,9 @@ public class CalendarFunctions extends TLScriptFunctions {
 	}
 
 	/**
-	 * Creates a new calendar from the given calendar, setting the <code>week of the month</code> to
+	 * Creates a new calendar from the given calendar, setting the {@link #weekOfMonth week of the month} to
 	 * <code>week</code>. Changing the week can also change other values such as the
-	 * <code>day</code>.
+	 * {@link #day}.
 	 *
 	 * <pre>dateTime(2012, 8, 10, 7, 55, 24, 13).toUserCalendar().withWeekOfMonth(15).weekOfMonth()</pre>
 	 *
@@ -579,8 +602,9 @@ public class CalendarFunctions extends TLScriptFunctions {
 	 * </p>
 	 *
 	 * @param calendar
-	 *        The calendar whose week of the month is to be changed. It can be a <code>system</code> or
-	 *        <code>user calendar</code>.
+	 *        The calendar whose week of the month is to be changed. It can be a
+	 *        {@link DateFunctions#toSystemCalendar system} or
+	 *        {@link DateFunctions#toUserCalendar user calendar}.
 	 * @param week
 	 *        Value for the new week of the month to be set for the calendar. Type: Number.
 	 * @return A calendar with the changed value for the week of the month.
@@ -592,9 +616,9 @@ public class CalendarFunctions extends TLScriptFunctions {
 	}
 
 	/**
-	 * Creates a new calendar from the given calendar, setting the <code>day</code> to
-	 * <code>day</code>. Changing the day can also change other values such as the <code>calendar
-	 * week</code>.
+	 * Creates a new calendar from the given calendar, setting the {@link #day} to
+	 * <code>day</code>. Changing the day can also change other values such as the
+	 * {@link #week calendar week}.
 	 *
 	 * <pre>date(2012, 8, 15).toUserCalendar().withDay(22).day()</pre>
 	 *
@@ -603,11 +627,12 @@ public class CalendarFunctions extends TLScriptFunctions {
 	 * </p>
 	 *
 	 * @param calendar
-	 *        The calendar whose day is to be changed. It can be a <code>system</code> or <code>user
-	 *        calendar</code>.
+	 *        The calendar whose day is to be changed. It can be a
+	 *        {@link DateFunctions#toSystemCalendar system} or
+	 *        {@link DateFunctions#toUserCalendar user calendar}.
 	 * @param day
 	 *        Value for the new day to set for the calendar. Type: Number.
-	 * @return A calendar with the changed value for the <code>day</code>.
+	 * @return A calendar with the changed value for the {@link #day}.
 	 */
 	@SideEffectFree(canEvaluateAtCompileTime = true)
 	@ResultType(TypeSpec.DATE_TIME_TYPE)
@@ -616,9 +641,9 @@ public class CalendarFunctions extends TLScriptFunctions {
 	}
 
 	/**
-	 * Creates a new calendar from the given calendar, setting <code>day of the year</code> to
+	 * Creates a new calendar from the given calendar, setting {@link #dayOfYear day of the year} to
 	 * <code>day</code>. Changing the day can also change other values such as the
-	 * <code>month</code>.
+	 * {@link #month}.
 	 *
 	 * <pre>dateTime(2012, 8, 10, 7, 55, 24, 13).toUserCalendar().withDayOfYear(200).dayOfYear()</pre>
 	 *
@@ -627,8 +652,9 @@ public class CalendarFunctions extends TLScriptFunctions {
 	 * </p>
 	 *
 	 * @param calendar
-	 *        The calendar whose day of the year is to be changed. It can be a <code>system</code> or
-	 *        <code>user calendar</code>.
+	 *        The calendar whose day of the year is to be changed. It can be a
+	 *        {@link DateFunctions#toSystemCalendar system} or
+	 *        {@link DateFunctions#toUserCalendar user calendar}.
 	 * @param day
 	 *        Value for the new day of the year to set for the calendar. Type: Number.
 	 * @return A calendar with the changed value for the day of the year.
@@ -640,9 +666,9 @@ public class CalendarFunctions extends TLScriptFunctions {
 	}
 
 	/**
-	 * Creates a new calendar from the given calendar, setting the <code>day of the week</code> to
+	 * Creates a new calendar from the given calendar, setting the {@link #dayOfWeek day of the week} to
 	 * <code>day</code>. Changing the day of the week can also change other values such as the
-	 * <code>day</code>.
+	 * {@link #day}.
 	 *
 	 * <pre>dateTime(2012, 8, 10, 7, 55, 24, 13).toUserCalendar().withDayOfWeek(1).dayOfWeek()</pre>
 	 *
@@ -651,8 +677,9 @@ public class CalendarFunctions extends TLScriptFunctions {
 	 * </p>
 	 *
 	 * @param calendar
-	 *        The calendar whose day of the week is to be changed. It can be a <code>system</code> or
-	 *        <code>user calendar</code>.
+	 *        The calendar whose day of the week is to be changed. It can be a
+	 *        {@link DateFunctions#toSystemCalendar system} or
+	 *        {@link DateFunctions#toUserCalendar user calendar}.
 	 * @param day
 	 *        Value for the new day of the week to set for the calendar. Type: Number.
 	 * @return A calendar with the changed value for the day of the week.
@@ -664,9 +691,10 @@ public class CalendarFunctions extends TLScriptFunctions {
 	}
 
 	/**
-	 * Creates a new calendar from the given calendar, setting the <code>day of the week in the
-	 * month</code> to <code>day</code>. Changing the day of the week in the month can also change
-	 * other values such as the <code>day</code>.
+	 * Creates a new calendar from the given calendar, setting the
+	 * {@link #dayOfWeekInMonth day of the week in the month} to <code>day</code>. Changing the day of
+	 * the week in the month can also change
+	 * other values such as the {@link #day}.
 	 *
 	 * <pre>dateTime(2012, 8, 10, 7, 55, 24, 13).toUserCalendar().withDayOfWeekInMonth(1).dayOfWeekInMonth()</pre>
 	 *
@@ -676,10 +704,12 @@ public class CalendarFunctions extends TLScriptFunctions {
 	 *
 	 * @param calendar
 	 *        The calendar whose day of the week in the month is to be changed. It can be a
-	 *        <code>system</code> or <code>user calendar</code>.
+	 *        {@link DateFunctions#toSystemCalendar system} or
+	 *        {@link DateFunctions#toUserCalendar user calendar}.
 	 * @param day
 	 *        Value for the new day of the week in the month to be set for the calendar. Type: number.
-	 * @return A calendar with the changed value for the <code>day of the week in the month</code>.
+	 * @return A calendar with the changed value for the
+	 * {@link #dayOfWeekInMonth day of the week in the month}.
 	 */
 	@SideEffectFree(canEvaluateAtCompileTime = true)
 	@ResultType(TypeSpec.DATE_TIME_TYPE)
@@ -688,9 +718,9 @@ public class CalendarFunctions extends TLScriptFunctions {
 	}
 
 	/**
-	 * Creates a new calendar from the given calendar, setting the <code>hour</code> to
+	 * Creates a new calendar from the given calendar, setting the {@link #hour} to
 	 * <code>hour</code>. Changing the calendar week can also change other values such as the
-	 * <code>time of day</code> (a.m. or p.m.).
+	 * {@link #amPm time of day} (a.m. or p.m.).
 	 *
 	 * <pre>dateTime(2012, 8, 15, 5, 55, 24, 45).toUserCalendar().withHour(22).hour()</pre>
 	 *
@@ -699,8 +729,9 @@ public class CalendarFunctions extends TLScriptFunctions {
 	 * </p>
 	 *
 	 * @param calendar
-	 *        The calendar whose hour is to be changed. It can be a <code>system</code> or <code>user
-	 *        calendar</code>.
+	 *        The calendar whose hour is to be changed. It can be a
+	 *        {@link DateFunctions#toSystemCalendar system} or
+	 *        {@link DateFunctions#toUserCalendar user calendar}.
 	 * @param hour
 	 *        Value for the new hour to be set for the calendar. Type: Number.
 	 * @return A calendar with the changed value for the hour.
@@ -714,7 +745,7 @@ public class CalendarFunctions extends TLScriptFunctions {
 	/**
 	 * Creates a new calendar from the given calendar, setting the time of day (a.m. or p.m.) to
 	 * <code>amPm</code>. Changing the time of day can also change other values such as the
-	 * <code>hour</code>.
+	 * {@link #hour}.
 	 *
 	 * <p>
 	 * <b>Change <code>amPm</code></b>
@@ -741,8 +772,9 @@ public class CalendarFunctions extends TLScriptFunctions {
 	 * </p>
 	 *
 	 * @param calendar
-	 *        The calendar whose time of day is to be changed. It can be a <code>system</code> or <code>user
-	 *        calendar</code>.
+	 *        The calendar whose time of day is to be changed. It can be a
+	 *        {@link DateFunctions#toSystemCalendar system} or
+	 *        {@link DateFunctions#toUserCalendar user calendar}.
 	 * @param amPm
 	 *        Value for the morning a.m. (0) and the afternoon p.m. (1). Type: Number.
 	 * @return A calendar with the modified value for the time of day.
@@ -754,9 +786,10 @@ public class CalendarFunctions extends TLScriptFunctions {
 	}
 
 	/**
-	 * Creates a new calendar from the given calendar, setting the <code>hour in 12-hour
-	 * format</code> to <code>hour</code>. Changing the hour can also change other values such as the
-	 * <code>hour</code> (24-hour format).
+	 * Creates a new calendar from the given calendar, setting the
+	 * {@link #hour12 hour in 12-hour format} to <code>hour</code>. Changing the hour can also change
+	 * other values such as the
+	 * {@link #hour} (24-hour format).
 	 *
 	 * <p>
 	 * <b>hour &lt;=12</b>
@@ -797,8 +830,9 @@ public class CalendarFunctions extends TLScriptFunctions {
 	 * </p>
 	 *
 	 * @param calendar
-	 *        The calendar whose hour is to be changed. It can be a <code>system</code> or <code>user
-	 *        calendar</code>.
+	 *        The calendar whose hour is to be changed. It can be a
+	 *        {@link DateFunctions#toSystemCalendar system} or
+	 *        {@link DateFunctions#toUserCalendar user calendar}.
 	 * @param hour
 	 *        Value for the new hour to be set for the calendar. Type: Number.
 	 * @return A calendar with the changed value for the hour.
@@ -810,7 +844,7 @@ public class CalendarFunctions extends TLScriptFunctions {
 	}
 
 	/**
-	 * Creates a new calendar from the given calendar, setting the <code>minute</code> to
+	 * Creates a new calendar from the given calendar, setting the {@link #minute} to
 	 * <code>minute</code>.
 	 *
 	 * <pre>dateTime(2012, 8, 15, 5, 55, 24, 45).toUserCalendar().withMinute(22).minute()</pre>
@@ -820,8 +854,9 @@ public class CalendarFunctions extends TLScriptFunctions {
 	 * </p>
 	 *
 	 * @param calendar
-	 *        The calendar whose minute is to be changed. It can be a <code>system</code> or <code>user
-	 *        calendar</code>.
+	 *        The calendar whose minute is to be changed. It can be a
+	 *        {@link DateFunctions#toSystemCalendar system} or
+	 *        {@link DateFunctions#toUserCalendar user calendar}.
 	 * @param minute
 	 *        Value for the new minute to be set for the calendar. Type: Number.
 	 * @return A calendar with the changed value for the minute.
@@ -833,7 +868,7 @@ public class CalendarFunctions extends TLScriptFunctions {
 	}
 
 	/**
-	 * Creates a new calendar from the given calendar, setting the <code>seconds</code> to
+	 * Creates a new calendar from the given calendar, setting the {@link #second seconds} to
 	 * <code>second</code>.
 	 *
 	 * <pre>dateTime(2012, 8, 15, 5, 55, 24, 45).toUserCalendar().withSecond(22).second()</pre>
@@ -843,8 +878,9 @@ public class CalendarFunctions extends TLScriptFunctions {
 	 * </p>
 	 *
 	 * @param calendar
-	 *        The calendar whose second is to be changed. It can be a <code>system</code> or <code>user
-	 *        calendar</code>.
+	 *        The calendar whose second is to be changed. It can be a
+	 *        {@link DateFunctions#toSystemCalendar system} or
+	 *        {@link DateFunctions#toUserCalendar user calendar}.
 	 * @param second
 	 *        Value for the new second to be set for the calendar. Type: Number.
 	 * @return A calendar with the changed value for the second.
@@ -856,7 +892,7 @@ public class CalendarFunctions extends TLScriptFunctions {
 	}
 
 	/**
-	 * Creates a new calendar from the given calendar, setting the <code>millisecond</code> to
+	 * Creates a new calendar from the given calendar, setting the {@link #millisecond} to
 	 * <code>millisecond</code>.
 	 *
 	 * <pre>dateTime(2012, 8, 15, 5, 55, 24, 45).toUserCalendar().withMillisecond(22).millisecond()</pre>
@@ -866,8 +902,9 @@ public class CalendarFunctions extends TLScriptFunctions {
 	 * </p>
 	 *
 	 * @param calendar
-	 *        The calendar whose millisecond is to be changed. It can be a <code>system</code> or <code>user
-	 *        calendar</code>.
+	 *        The calendar whose millisecond is to be changed. It can be a
+	 *        {@link DateFunctions#toSystemCalendar system} or
+	 *        {@link DateFunctions#toUserCalendar user calendar}.
 	 * @param millisecond
 	 *        Value for the new millisecond to set for the calendar. Type: Number.
 	 * @return A calendar with the changed value for the millisecond.
@@ -879,9 +916,9 @@ public class CalendarFunctions extends TLScriptFunctions {
 	}
 
 	/**
-	 * Creates a new calendar from the given calendar, setting the <code>time zone offset</code>
+	 * Creates a new calendar from the given calendar, setting the {@link #zoneOffset time zone offset}
 	 * (UTC) to <code>offset</code>. Changing the offset can also change other values such as the
-	 * <code>hour</code>.
+	 * {@link #hour}.
 	 *
 	 * <pre>dateTime(2012, 8, 10, 7, 55, 24, 13).toUserCalendar().withZoneOffset(3600000).zoneOffset()</pre>
 	 *
@@ -890,8 +927,9 @@ public class CalendarFunctions extends TLScriptFunctions {
 	 * </p>
 	 *
 	 * @param calendar
-	 *        The calendar whose time zone offset is to be changed. It can be a <code>system</code> or
-	 *        <code>user calendar</code>.
+	 *        The calendar whose time zone offset is to be changed. It can be a
+	 *        {@link DateFunctions#toSystemCalendar system} or
+	 *        {@link DateFunctions#toUserCalendar user calendar}.
 	 * @param offset
 	 *        Value for the new time zone offset in milliseconds to be set for the calendar. Type: Number.
 	 * @return A calendar with the changed value for the time zone offset.
@@ -903,9 +941,10 @@ public class CalendarFunctions extends TLScriptFunctions {
 	}
 
 	/**
-	 * Creates a new calendar from the given calendar, setting the <code>daylight saving
-	 * offset</code> (DST) to <code>offset</code>. Changing the offset can also change other values
-	 * such as the <code>hour</code>.
+	 * Creates a new calendar from the given calendar, setting the
+	 * {@link #dstOffset daylight saving offset} (DST) to <code>offset</code>. Changing the offset can
+	 * also change other values
+	 * such as the {@link #hour}.
 	 *
 	 * <pre>dateTime(2012, 8, 10, 7, 55, 24, 13).toUserCalendar().withDstOffset(3600000).dstOffset()</pre>
 	 *
@@ -915,7 +954,8 @@ public class CalendarFunctions extends TLScriptFunctions {
 	 *
 	 * @param calendar
 	 *        The calendar whose daylight saving time offset is to be changed. It can be a
-	 *        <code>system</code> or <code>user calendar</code>.
+	 *        {@link DateFunctions#toSystemCalendar system} or
+	 *        {@link DateFunctions#toUserCalendar user calendar}.
 	 * @param offset
 	 *        Value for the new DST offset in milliseconds to be set for the calendar. Type: Number.
 	 * @return A calendar with the changed value for the daylight saving time offset.
@@ -927,15 +967,15 @@ public class CalendarFunctions extends TLScriptFunctions {
 	}
 
 	/**
-	 * Creates a new calendar from the given calendar, increasing the <code>epoch</code> by
+	 * Creates a new calendar from the given calendar, increasing the {@link #era epoch} by
 	 * <code>value</code>. The addition of the value can affect other values, for example the result
-	 * of <code>toMillis</code>.
+	 * of {@link DateFunctions#toMillis}.
 	 *
 	 * <p>
 	 * If the new epoch number exceeds the total number of possible epochs (in case of <a
 	 * href="https://docs.oracle.com/javase/7/docs/api/java/util/GregorianCalendar.html">GregorianCalendar</a>
 	 * there are 2 epochs: BC and AD), then the epoch is set to the highest value. It will not start
-	 * counting from the beginning as for example in <code>withDayAdded</code>.
+	 * counting from the beginning as for example in {@link #withDayAdded}.
 	 * </p>
 	 *
 	 * <pre>dateTime(2012, 8, 14, 7, 55, 24, 13).toUserCalendar().withEraAdded(1).era()</pre>
@@ -950,8 +990,9 @@ public class CalendarFunctions extends TLScriptFunctions {
 	 * </p>
 	 *
 	 * @param calendar
-	 *        The calendar whose epoch is to be changed. It can be a <code>system</code> or <code>user
-	 *        calendar</code>.
+	 *        The calendar whose epoch is to be changed. It can be a
+	 *        {@link DateFunctions#toSystemCalendar system} or
+	 *        {@link DateFunctions#toUserCalendar user calendar}.
 	 * @param value
 	 *        Value by which the epoch should be increased. Type: Number.
 	 * @return A calendar with the changed value for the epoch.
@@ -964,8 +1005,8 @@ public class CalendarFunctions extends TLScriptFunctions {
 
 	/**
 	 * Creates a new calendar from the given calendar, adding <code>value</code> to the
-	 * <code>year</code>. The addition of the value can have an effect on other values, for example
-	 * the <code>day of the week</code>.
+	 * {@link #year}. The addition of the value can have an effect on other values, for example
+	 * the {@link #dayOfWeek day of the week}.
 	 *
 	 * <pre>date(2012, 8, 10).toUserCalendar().withYearAdded(2).year()</pre>
 	 *
@@ -974,8 +1015,9 @@ public class CalendarFunctions extends TLScriptFunctions {
 	 * </p>
 	 *
 	 * @param calendar
-	 *        The calendar whose day is to be changed. It can be a <code>system</code> or <code>user
-	 *        calendar</code>.
+	 *        The calendar whose day is to be changed. It can be a
+	 *        {@link DateFunctions#toSystemCalendar system} or
+	 *        {@link DateFunctions#toUserCalendar user calendar}.
 	 * @param value
 	 *        Value to be added to the current year of the calendar. Type: Number.
 	 * @return A calendar with the modified value for the year.
@@ -987,9 +1029,9 @@ public class CalendarFunctions extends TLScriptFunctions {
 	}
 
 	/**
-	 * Creates a new calendar from the given calendar, increasing the <code>month</code> by
+	 * Creates a new calendar from the given calendar, increasing the {@link #month} by
 	 * <code>value</code>. The addition of the value can have an effect on other values, for example
-	 * the <code>year</code>.
+	 * the {@link #year}.
 	 *
 	 * <pre>date(2012, 8, 10).toUserCalendar().withMonthAdded(10).month()</pre>
 	 *
@@ -998,8 +1040,9 @@ public class CalendarFunctions extends TLScriptFunctions {
 	 * </p>
 	 *
 	 * @param calendar
-	 *        The calendar whose month is to be changed. It can be a <code>system</code> or <code>user
-	 *        calendar</code>.
+	 *        The calendar whose month is to be changed. It can be a
+	 *        {@link DateFunctions#toSystemCalendar system} or
+	 *        {@link DateFunctions#toUserCalendar user calendar}.
 	 * @param value
 	 *        Value to be added to the current month of the calendar. Type: number.
 	 * @return A calendar with the modified value for the month.
@@ -1012,8 +1055,8 @@ public class CalendarFunctions extends TLScriptFunctions {
 
 	/**
 	 * Creates a new calendar from the given calendar, adding <code>value</code> to the
-	 * <code>calendar week</code>. The addition of the value can have an effect on other values, for
-	 * example the <code>day</code>.
+	 * {@link #week calendar week}. The addition of the value can have an effect on other values, for
+	 * example the {@link #day}.
 	 *
 	 * <p>
 	 * <b>Week number after adjustment</b>
@@ -1036,12 +1079,13 @@ public class CalendarFunctions extends TLScriptFunctions {
 	 * </p>
 	 *
 	 * <p>
-	 * Adjusting <code>week</code> also changes other values such as <code>day</code>.
+	 * Adjusting <code>week</code> also changes other values such as {@link #day}.
 	 * </p>
 	 *
 	 * @param calendar
-	 *        The calendar whose calendar week is to be changed. It can be a <code>system</code> or
-	 *        <code>user calendar</code>.
+	 *        The calendar whose calendar week is to be changed. It can be a
+	 *        {@link DateFunctions#toSystemCalendar system} or
+	 *        {@link DateFunctions#toUserCalendar user calendar}.
 	 * @param value
 	 *        Value by which the calendar week should be increased. Type: Number.
 	 * @return A calendar with the changed value for the calendar week.
@@ -1053,9 +1097,10 @@ public class CalendarFunctions extends TLScriptFunctions {
 	}
 
 	/**
-	 * Creates a new calendar from the given calendar, adding <code>value</code> to the <code>week of
-	 * the month</code>. The addition of the value can have an effect on other values, for example
-	 * the <code>day</code>.
+	 * Creates a new calendar from the given calendar, adding <code>value</code> to the
+	 * {@link #weekOfMonth week of the month}. The addition of the value can have an effect on other
+	 * values, for example
+	 * the {@link #day}.
 	 *
 	 * <p>
 	 * <b><code>WeekOfMonth</code> after customization</b>
@@ -1078,12 +1123,13 @@ public class CalendarFunctions extends TLScriptFunctions {
 	 * </p>
 	 *
 	 * <p>
-	 * Adjustment of <code>weekOfMonth</code> also changes other values such as <code>day</code>.
+	 * Adjustment of <code>weekOfMonth</code> also changes other values such as {@link #day}.
 	 * </p>
 	 *
 	 * @param calendar
-	 *        The calendar whose week of the month is to be changed. It can be a <code>system</code> or
-	 *        <code>user calendar</code>.
+	 *        The calendar whose week of the month is to be changed. It can be a
+	 *        {@link DateFunctions#toSystemCalendar system} or
+	 *        {@link DateFunctions#toUserCalendar user calendar}.
 	 * @param value
 	 *        Value by which the week of the month should be increased. Type: Number.
 	 * @return A calendar with the changed value for the week of the month.
@@ -1096,8 +1142,8 @@ public class CalendarFunctions extends TLScriptFunctions {
 
 	/**
 	 * Creates a new calendar from the given calendar, adding <code>value</code> to the
-	 * <code>day</code>. The addition of the value can affect other values, for example the
-	 * <code>month</code>.
+	 * {@link #day}. The addition of the value can affect other values, for example the
+	 * {@link #month}.
 	 *
 	 * <pre>date(2012, 8, 10).toUserCalendar().withDayAdded(5).day()</pre>
 	 *
@@ -1106,8 +1152,9 @@ public class CalendarFunctions extends TLScriptFunctions {
 	 * </p>
 	 *
 	 * @param calendar
-	 *        The calendar whose day is to be changed. It can be a <code>system</code> or <code>user
-	 *        calendar</code>.
+	 *        The calendar whose day is to be changed. It can be a
+	 *        {@link DateFunctions#toSystemCalendar system} or
+	 *        {@link DateFunctions#toUserCalendar user calendar}.
 	 * @param value
 	 *        Value to be added to the current day of the calendar. Type: Number.
 	 * @return A calendar with the modified value for the day.
@@ -1119,9 +1166,10 @@ public class CalendarFunctions extends TLScriptFunctions {
 	}
 
 	/**
-	 * Creates a new calendar from the given calendar, adding <code>value</code> to the <code>day of
-	 * the year</code>. The addition of the value can have an effect on other values, for example the
-	 * <code>day</code>.
+	 * Creates a new calendar from the given calendar, adding <code>value</code> to the
+	 * {@link #dayOfYear day of the year}. The addition of the value can have an effect on other values,
+	 * for example the
+	 * {@link #day}.
 	 *
 	 * <p>
 	 * <b><code>DayOfYear</code> after adjustment</b>
@@ -1144,12 +1192,13 @@ public class CalendarFunctions extends TLScriptFunctions {
 	 * </p>
 	 *
 	 * <p>
-	 * Adjusting <code>dayOfYear</code> also changes other values such as <code>day</code>.
+	 * Adjusting <code>dayOfYear</code> also changes other values such as {@link #day}.
 	 * </p>
 	 *
 	 * @param calendar
-	 *        The calendar whose day of the year is to be changed. It can be a <code>system</code> or
-	 *        <code>user calendar</code>.
+	 *        The calendar whose day of the year is to be changed. It can be a
+	 *        {@link DateFunctions#toSystemCalendar system} or
+	 *        {@link DateFunctions#toUserCalendar user calendar}.
 	 * @param value
 	 *        Value by which the day of the year should be increased. Type: Number.
 	 * @return A calendar with the changed value for the day of the year.
@@ -1161,9 +1210,10 @@ public class CalendarFunctions extends TLScriptFunctions {
 	}
 
 	/**
-	 * Creates a new calendar from the given calendar, adding <code>value</code> to the <code>day of
-	 * the week</code>. The addition of the value can have an effect on other values, for example the
-	 * <code>day</code>.
+	 * Creates a new calendar from the given calendar, adding <code>value</code> to the
+	 * {@link #dayOfWeek day of the week}. The addition of the value can have an effect on other values,
+	 * for example the
+	 * {@link #day}.
 	 *
 	 * <p>
 	 * <b><code>DayOfWeek</code> after customization</b>
@@ -1186,12 +1236,13 @@ public class CalendarFunctions extends TLScriptFunctions {
 	 * </p>
 	 *
 	 * <p>
-	 * Adjusting <code>dayOfWeek</code> also changes other values such as the <code>day</code>.
+	 * Adjusting <code>dayOfWeek</code> also changes other values such as the {@link #day}.
 	 * </p>
 	 *
 	 * @param calendar
-	 *        The calendar whose day of the week is to be changed. It can be a <code>system</code> or
-	 *        <code>user calendar</code>.
+	 *        The calendar whose day of the week is to be changed. It can be a
+	 *        {@link DateFunctions#toSystemCalendar system} or
+	 *        {@link DateFunctions#toUserCalendar user calendar}.
 	 * @param value
 	 *        Value by which the day of the week should be increased. Type: Number.
 	 * @return A calendar with the changed value for the day of the week.
@@ -1203,9 +1254,10 @@ public class CalendarFunctions extends TLScriptFunctions {
 	}
 
 	/**
-	 * Creates a new calendar from the given calendar, adding <code>value</code> to the <code>day of
-	 * the week in the month</code>. The addition of the value can have an effect on other values,
-	 * for example the <code>day</code>.
+	 * Creates a new calendar from the given calendar, adding <code>value</code> to the
+	 * {@link #dayOfWeekInMonth day of the week in the month}. The addition of the value can have an
+	 * effect on other values,
+	 * for example the {@link #day}.
 	 *
 	 * <p>
 	 * <b><code>DayOfWeekInMonth</code> after customization</b>
@@ -1228,12 +1280,13 @@ public class CalendarFunctions extends TLScriptFunctions {
 	 * </p>
 	 *
 	 * <p>
-	 * Adjusting <code>dayOfWeekInMonth</code> also changes other values such as <code>day</code>.
+	 * Adjusting <code>dayOfWeekInMonth</code> also changes other values such as {@link #day}.
 	 * </p>
 	 *
 	 * @param calendar
 	 *        The calendar whose day of the week in the month is to be changed. It can be a
-	 *        <code>system</code> or <code>user calendar</code>.
+	 *        {@link DateFunctions#toSystemCalendar system} or
+	 *        {@link DateFunctions#toUserCalendar user calendar}.
 	 * @param value
 	 *        Value by which the day of the week in the month should be increased. Type: Number.
 	 * @return A calendar with the changed value for the day of the week in the month.
@@ -1246,8 +1299,8 @@ public class CalendarFunctions extends TLScriptFunctions {
 
 	/**
 	 * Creates a new calendar from the given calendar, adding <code>value</code> to the
-	 * <code>hour.</code> The addition of the value can affect other values, for example the
-	 * <code>day</code>.
+	 * {@link #hour hour.} The addition of the value can affect other values, for example the
+	 * {@link #day}.
 	 *
 	 * <pre>dateTime(2012, 8, 10, 7, 55, 24, 13).toUserCalendar().withHourAdded(20).hour()</pre>
 	 *
@@ -1256,8 +1309,9 @@ public class CalendarFunctions extends TLScriptFunctions {
 	 * </p>
 	 *
 	 * @param calendar
-	 *        The calendar whose hour is to be changed. It can be a <code>system</code> or <code>user
-	 *        calendar</code>.
+	 *        The calendar whose hour is to be changed. It can be a
+	 *        {@link DateFunctions#toSystemCalendar system} or
+	 *        {@link DateFunctions#toUserCalendar user calendar}.
 	 * @param value
 	 *        Value to be added to the current hour of the calendar. Type: Number.
 	 * @return A calendar with the changed value for the hour.
@@ -1269,9 +1323,9 @@ public class CalendarFunctions extends TLScriptFunctions {
 	}
 
 	/**
-	 * Creates a new calendar from the given calendar, adding <code>value</code> to the <code>time of
-	 * day</code>. The addition of the value can affect other values, for example the
-	 * <code>hour</code>.
+	 * Creates a new calendar from the given calendar, adding <code>value</code> to the
+	 * {@link #amPm time of day}. The addition of the value can affect other values, for example the
+	 * {@link #hour}.
 	 *
 	 * <pre>dateTime(2012, 8, 10, 19, 55, 24, 13).toUserCalendar().withAmPmAdded(1).amPm()</pre>
 	 *
@@ -1294,12 +1348,13 @@ public class CalendarFunctions extends TLScriptFunctions {
 	 * </p>
 	 *
 	 * <p>
-	 * Adjusting <code>amPm</code> also changes other values such as the <code>hour</code>.
+	 * Adjusting <code>amPm</code> also changes other values such as the {@link #hour}.
 	 * </p>
 	 *
 	 * @param calendar
-	 *        The calendar whose time of day is to be changed. It can be a <code>system</code> or <code>user
-	 *        calendar</code>.
+	 *        The calendar whose time of day is to be changed. It can be a
+	 *        {@link DateFunctions#toSystemCalendar system} or
+	 *        {@link DateFunctions#toUserCalendar user calendar}.
 	 * @param value
 	 *        Value by which <code>amPm</code> should be increased. Type: Number.
 	 * @return A calendar with the changed value for the time of day.
@@ -1311,9 +1366,9 @@ public class CalendarFunctions extends TLScriptFunctions {
 	}
 
 	/**
-	 * Creates a new calendar from the given calendar, increasing the <code>hour</code> by
-	 * <code>value</code> <code>in 12-hour format</code>. The addition of the value can have an
-	 * effect on other values, for example the <code>day</code>.
+	 * Creates a new calendar from the given calendar, increasing the {@link #hour12 hour} by
+	 * <code>value</code> {@link #hour12 in 12-hour format}. The addition of the value can have an
+	 * effect on other values, for example the {@link #day}.
 	 *
 	 * <p>
 	 * <b>hour &lt;= 12</b>
@@ -1336,8 +1391,9 @@ public class CalendarFunctions extends TLScriptFunctions {
 	 * </p>
 	 *
 	 * @param calendar
-	 *        The calendar whose hour is to be changed. It can be a <code>system</code> or <code>user
-	 *        calendar</code>.
+	 *        The calendar whose hour is to be changed. It can be a
+	 *        {@link DateFunctions#toSystemCalendar system} or
+	 *        {@link DateFunctions#toUserCalendar user calendar}.
 	 * @param value
 	 *        Value to be added to the current hour of the calendar. Type: Number.
 	 * @return A calendar with the changed value for the hour.
@@ -1350,8 +1406,8 @@ public class CalendarFunctions extends TLScriptFunctions {
 
 	/**
 	 * Creates a new calendar from the given calendar, adding <code>value</code> to the
-	 * <code>minute</code>. The addition of the value can have an effect on other values, for example
-	 * the <code>hour</code>.
+	 * {@link #minute}. The addition of the value can have an effect on other values, for example
+	 * the {@link #hour}.
 	 *
 	 * <pre>dateTime(2012, 8, 10, 7, 55, 24, 13).toUserCalendar().withMinuteAdded(2).minute()</pre>
 	 *
@@ -1360,8 +1416,9 @@ public class CalendarFunctions extends TLScriptFunctions {
 	 * </p>
 	 *
 	 * @param calendar
-	 *        The calendar whose minute is to be changed. It can be a <code>system</code> or <code>user
-	 *        calendar</code>.
+	 *        The calendar whose minute is to be changed. It can be a
+	 *        {@link DateFunctions#toSystemCalendar system} or
+	 *        {@link DateFunctions#toUserCalendar user calendar}.
 	 * @param value
 	 *        Value to be added to the current minute of the calendar. Type: Number.
 	 * @return A calendar with the changed value for the minute.
@@ -1374,8 +1431,8 @@ public class CalendarFunctions extends TLScriptFunctions {
 
 	/**
 	 * Creates a new calendar from the given calendar, adding <code>value</code> to the
-	 * <code>second.</code> The addition of the value can have an effect on other values, for example
-	 * the <code>minute</code>.
+	 * {@link #second second.} The addition of the value can have an effect on other values, for example
+	 * the {@link #minute}.
 	 *
 	 * <pre>dateTime(2012, 8, 10, 7, 55, 24, 13).toUserCalendar().withSecondAdded(2).second()</pre>
 	 *
@@ -1384,8 +1441,9 @@ public class CalendarFunctions extends TLScriptFunctions {
 	 * </p>
 	 *
 	 * @param calendar
-	 *        The calendar whose second is to be changed. It can be a <code>system</code> or <code>user
-	 *        calendar</code>.
+	 *        The calendar whose second is to be changed. It can be a
+	 *        {@link DateFunctions#toSystemCalendar system} or
+	 *        {@link DateFunctions#toUserCalendar user calendar}.
 	 * @param value
 	 *        Value to be added to the current second of the calendar. Type: Number.
 	 * @return A calendar with the changed value for the second.
@@ -1397,9 +1455,9 @@ public class CalendarFunctions extends TLScriptFunctions {
 	}
 
 	/**
-	 * Creates a new calendar from the given calendar, increasing the <code>millisecond</code> by
+	 * Creates a new calendar from the given calendar, increasing the {@link #millisecond} by
 	 * <code>value</code>. The addition of the value can have an effect on other values, for example
-	 * the <code>second</code>.
+	 * the {@link #second}.
 	 *
 	 * <pre>dateTime(2012, 8, 10, 7, 55, 24, 13).toUserCalendar().withMillisecondAdded(2).millisecond()</pre>
 	 *
@@ -1408,8 +1466,9 @@ public class CalendarFunctions extends TLScriptFunctions {
 	 * </p>
 	 *
 	 * @param calendar
-	 *        The calendar whose millisecond is to be changed. It can be a <code>system</code> or <code>user
-	 *        calendar</code>.
+	 *        The calendar whose millisecond is to be changed. It can be a
+	 *        {@link DateFunctions#toSystemCalendar system} or
+	 *        {@link DateFunctions#toUserCalendar user calendar}.
 	 * @param value
 	 *        Value to be added to the current millisecond of the calendar. Type: Number.
 	 * @return A calendar with the changed value for the millisecond.
@@ -1425,7 +1484,8 @@ public class CalendarFunctions extends TLScriptFunctions {
 	 * zone offset</code>.
 	 *
 	 * <p>
-	 * See <code>toSystemCalendar</code> and <code>toUserCalendar</code>.
+	 * See {@link DateFunctions#toSystemCalendar} and
+	 * {@link DateFunctions#toUserCalendar}.
 	 * </p>
 	 *
 	 * @param calendar
@@ -1445,7 +1505,8 @@ public class CalendarFunctions extends TLScriptFunctions {
 	 * <code>daylight saving time offset</code>.
 	 *
 	 * <p>
-	 * See <code>toSystemCalendar</code> and <code>toUserCalendar</code>.
+	 * See {@link DateFunctions#toSystemCalendar} and
+	 * {@link DateFunctions#toUserCalendar}.
 	 * </p>
 	 *
 	 * @param calendar

@@ -74,7 +74,7 @@ excelStyle(color?, background?, bold?, italic?, fontSize?, fontFamily?, borderTo
 fill(...) [1..*] effect=FREE constant=- operation=- security=no filtered=no type=-
 filter(set, func) [2] => Filter:filter($arg1, $arg2)
 filterPermission(objects, roles, account?) [2..3] effect=FREE constant=- operation=- security=no filtered=no type=arg1
-filterSecurity(base) [1] effect=FREE constant=any operation=- security=yes filtered=no type=arg1
+filterSecurity(base) [1] effect=FREE constant=- operation=- security=yes filtered=no type=arg1
 firstElement(set) [1] effect=FREE constant=any operation=- security=no filtered=no type=arg1
 flatMap(collection, func) [2] effect=FREE constant=any operation=- security=no filtered=no type=tl.util:Any
 flatten(setOfSets) [1] => Flatten:flatten($arg1)
@@ -96,7 +96,7 @@ icon(iconSource) [1] effect=FREE constant=any operation=- security=no filtered=n
 if(test, then, else?) [2..3] => IfElse:($arg1 ? $arg2 : null) => IfElse:($arg1 ? $arg2 : $arg3)
 ifElse(test, then, else?) [2..3] => IfElse:($arg1 ? $arg2 : null) => IfElse:($arg1 ? $arg2 : $arg3)
 inCurrent(object) [1] effect=FREE constant=any operation=- security=no filtered=no type=arg1
-inRevision(object, revision) [2] effect=FREE constant=any operation=- security=yes filtered=no type=arg1
+inRevision(object, revision) [2] effect=FREE constant=- operation=- security=yes filtered=no type=arg1
 indexBy(collection, keyFun, clashFun?, mapFun?) [2..4] effect=FREE constant=any operation=- security=no filtered=no type=-
 indexReduce(list, indexFun, unit, reduceFun) [4] effect=FREE constant=any operation=- security=no filtered=no type=-
 info(message, detail?, level?="info") [1..3] effect=OUTSIDE constant=- operation=- security=no filtered=no type=arg1
@@ -262,7 +262,7 @@ trimEnd(string) [1] effect=FREE constant=any operation=- security=no filtered=no
 trimStart(string) [1] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:String
 try(eval, catch?) [1..2] => Try:try($arg1, null) => Try:try($arg1, $arg2)
 type(object) [1] effect=FREE constant=any operation=- security=no filtered=no type=tl.model:TLClass
-union(...) [0..*] => Literal:none() => TLScriptMethod:toSet($arg1) => Union:union($arg1, $arg2)
+union(...) [0..*] => Literal:none() => FunctionCall:toSet($arg1) => Union:union($arg1, $arg2)
 unzip(zip) [1] effect=FREE constant=any operation=- security=no filtered=no type=-
 urlDecodePathSegment(text) [1] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:String
 urlDecodeQueryParameter(text) [1] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:String
@@ -310,5 +310,5 @@ withZoneOffset(calendar, offset) [2] effect=FREE constant=any operation=- securi
 withZoneOffsetAdded(calendar, value) [2] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:DateTime
 year(calendar) [1] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:Integer
 zipArchive(name, entries, comment?, compress?=true, level?=9.0, charset?="utf-8") [2..6] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:Binary
-zipEntry(contents, comment?, time?, compress?=true) [1..4] effect=FREE constant=any operation=- security=no filtered=no type=-
+zipEntry(contents, comment?, time?, compress?=true) [1..4] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:Binary
 zoneOffset(calendar) [1] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:Integer

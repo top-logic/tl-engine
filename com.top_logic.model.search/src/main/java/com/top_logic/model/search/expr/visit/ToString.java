@@ -28,7 +28,7 @@ import com.top_logic.model.search.expr.Desc;
 import com.top_logic.model.search.expr.Filter;
 import com.top_logic.model.search.expr.Flatten;
 import com.top_logic.model.search.expr.Foreach;
-import com.top_logic.model.search.expr.GenericMethod;
+import com.top_logic.model.search.expr.FunctionCall;
 import com.top_logic.model.search.expr.GetDay;
 import com.top_logic.model.search.expr.IfElse;
 import com.top_logic.model.search.expr.InstanceOf;
@@ -220,7 +220,7 @@ public class ToString implements Visitor<Void, StringBuilder> {
 	}
 
 	@Override
-	public Void visitGenericMethod(GenericMethod expr, StringBuilder out) {
+	public Void visitFunctionCall(FunctionCall expr, StringBuilder out) {
 		operation(out, expr.getName(), expr.getArguments());
 		return none();
 	}

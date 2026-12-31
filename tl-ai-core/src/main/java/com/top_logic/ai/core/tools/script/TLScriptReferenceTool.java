@@ -5,12 +5,12 @@
  */
 package com.top_logic.ai.core.tools.script;
 
-import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.IntStream;
 
 import com.top_logic.ai.tool.api.AnswerMarking;
 import com.top_logic.ai.tool.api.P;
@@ -24,7 +24,7 @@ import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.layout.basic.DummyDisplayContext;
 import com.top_logic.model.search.expr.config.SearchBuilder;
 import com.top_logic.model.search.expr.config.operations.ArgumentDescriptor;
-import com.top_logic.model.search.expr.config.operations.MethodBuilder;
+import com.top_logic.model.search.expr.config.operations.ScriptFunction;
 import com.top_logic.ai.core.scripting.HtmlToMarkdown;
 import com.top_logic.ai.core.tools.script.messages.FunctionDocResult;
 import com.top_logic.ai.core.tools.script.messages.FunctionListResult;
@@ -46,6 +46,9 @@ public class TLScriptReferenceTool {
 	public interface Config extends PolymorphicConfiguration<TLScriptReferenceTool> {
 		// no additional properties
 	}
+
+	/** Stands for any number of additional arguments. */
+	private static final String VAR_ARGS = "...";
 
 	/**
 	 * Creates a new {@link TLScriptReferenceTool}.
@@ -134,38 +137,8 @@ public class TLScriptReferenceTool {
 			Optional<String> documentation =
 				searchBuilder.getDocumentation(DummyDisplayContext.newInstance(), functionName);
 
-			// Retrieve parameter information from the function builder
-			List<String> parameters = new ArrayList<>();
-			try {
-				MethodBuilder<?> builder = searchBuilder.getBuilder(functionName);
-				if (builder != null) {
-					ArgumentDescriptor descriptor = builder.descriptor();
-
-					// TODO: Make in TL accessible.
-
-					// Use reflection to access protected methods
-					Method getMaxArgCntMethod = descriptor.getClass().getDeclaredMethod("getMaxArgCnt");
-					getMaxArgCntMethod.setAccessible(true);
-					int maxArgs = (Integer) getMaxArgCntMethod.invoke(descriptor);
-
-					if (maxArgs < 0) {
-						// Varargs function - indicate with special marker
-						parameters.add("...");
-					} else {
-						// Fixed number of arguments - retrieve each parameter name
-						Method getArgumentNameMethod = descriptor.getClass().getDeclaredMethod("getArgumentName", int.class);
-						getArgumentNameMethod.setAccessible(true);
-						for (int i = 0; i < maxArgs; i++) {
-							String paramName = (String) getArgumentNameMethod.invoke(descriptor, i);
-							parameters.add(paramName);
-						}
-					}
-				}
-			} catch (Exception ex) {
-				// Log parameter retrieval failure but continue with documentation
-				Logger.warn("Failed to retrieve parameters for function '" + functionName + "': " + ex.getMessage(),
-					TLScriptReferenceTool.class);
-			}
+			ScriptFunction function = searchBuilder.getFunction(functionName);
+			List<String> parameters = function == null ? List.of() : parameters(function.descriptor());
 
 			// Build response using msgbuf data class
 			FunctionDocResult result = FunctionDocResult.create()
@@ -188,4 +161,19 @@ public class TLScriptReferenceTool {
 			return DataClassSerializer.errorToJson(error, TLScriptReferenceTool.class, "getTLScriptFunctionDocumentation()", args);
 		}
 	}
+
+	/**
+	 * The names of the parameters, a function accepting any number of arguments ends with
+	 * {@link #VAR_ARGS}.
+	 */
+	private static List<String> parameters(ArgumentDescriptor descriptor) {
+		int maxArgs = descriptor.getMaxArgCnt();
+		if (maxArgs < 0) {
+			List<String> result = new ArrayList<>(descriptor.getArgumentNames());
+			result.add(VAR_ARGS);
+			return result;
+		}
+		return IntStream.range(0, maxArgs).mapToObj(descriptor::getArgumentName).toList();
+	}
+
 }

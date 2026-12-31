@@ -7,16 +7,15 @@ package test.com.top_logic.model.search.expr.config.operations;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Set;
+import java.util.concurrent.Callable;
 
 import junit.framework.Test;
 
 import test.com.top_logic.knowledge.wrap.person.TestPerson;
 import test.com.top_logic.model.search.expr.AbstractSearchExpressionTest;
-import test.com.top_logic.model.search.expr.trace.OtherValueMethod;
 
 import com.top_logic.base.accesscontrol.ApplicationPages;
 import com.top_logic.base.security.device.TLSecurityDeviceManager;
@@ -36,13 +35,13 @@ import com.top_logic.knowledge.wrap.person.PersonManager;
 import com.top_logic.layout.basic.DummyDisplayContext;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.search.configured.ConfiguredTLScriptFunctions;
-import com.top_logic.model.search.expr.GenericMethodWithSecurity;
+import com.top_logic.model.search.expr.FunctionCall;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.SearchExpressionFactory;
 import com.top_logic.model.search.expr.config.SearchBuilder;
 import com.top_logic.model.search.expr.config.operations.FunctionOperations;
 import com.top_logic.model.search.expr.config.operations.I18NConstants;
-import com.top_logic.model.search.expr.config.operations.MethodBuilder;
+import com.top_logic.model.search.expr.config.operations.ScriptFunction;
 import com.top_logic.model.search.expr.config.operations.RequiresOperation;
 import com.top_logic.model.search.expr.config.operations.TLScriptMethod;
 import com.top_logic.model.search.expr.query.QueryExecutor;
@@ -285,31 +284,28 @@ public class TestRequiresOperation extends AbstractSearchExpressionTest {
 	}
 
 	public void testNoCompileTimeEvaluation() throws Exception {
-		TLScriptMethod call = build(ADMINISTRATION);
+		FunctionCall call = build(ADMINISTRATION);
 		assertFalse("A function requiring an operation must be checked when the script runs.",
 			call.canEvaluateAtCompileTime(new Object[] { "a" }));
 		assertFalse("A copy must keep the check.",
-			((TLScriptMethod) call.copy(call.getArguments())).canEvaluateAtCompileTime(new Object[] { "a" }));
+			call.copy(call.getArguments()).canEvaluateAtCompileTime(new Object[] { "a" }));
 		assertTrue(build(OPEN).canEvaluateAtCompileTime(new Object[] { "a" }));
 	}
 
 	public void testUnknownOperationIsConfigurationError() throws Exception {
-		TLScriptMethod.Builder.Config config = (TLScriptMethod.Builder.Config) TypedConfiguration
-			.createConfigItemForImplementationClass(TLScriptMethod.Builder.class);
-		config.setName("testUnknownOperation");
-		config.setMethod(
-			TLScriptMethod.Builder.signature(UnknownOperationFunctions.class.getMethod("echo", String.class)));
+		assertUnknownOperation(() -> new TLScriptMethod("testUnknownOperation",
+			UnknownOperationFunctions.class.getMethod("echo", String.class)));
+	}
 
-		BufferingProtocol log = new BufferingProtocol();
-		TLScriptMethod.Builder builder;
+	private static void assertUnknownOperation(Callable<?> creation) {
+		Object function;
 		try {
-			builder = new DefaultInstantiationContext(log).getInstance(config);
-		} catch (RuntimeException ex) {
+			function = creation.call();
+		} catch (Exception ex) {
 			assertMentionsUnknownOperation(String.valueOf(ex.getMessage()) + " " + ex.getCause());
 			return;
 		}
-		assertTrue("A function requiring an unknown operation must not be built: " + builder, log.hasErrors());
-		assertMentionsUnknownOperation(log.getError());
+		fail("A function requiring an unknown operation must not be created: " + function);
 	}
 
 	/**
@@ -338,9 +334,6 @@ public class TestRequiresOperation extends AbstractSearchExpressionTest {
 		assertEquals(function, expected, operation.getID());
 	}
 
-	/**
-	 * The builder of a function reports the operation its expression checks.
-	 */
 	/**
 	 * The documentation of a function names the operation the function requires: the declared one,
 	 * or the one the configuration assigns to the function.
@@ -377,37 +370,24 @@ public class TestRequiresOperation extends AbstractSearchExpressionTest {
 			com.top_logic.model.search.expr.config.I18NConstants.REQUIRES_OPERATION__OPERATION.fill(label)));
 	}
 
-	public void testBuilderDeclaresCheckedOperation() throws Exception {
-		MethodBuilder<?> builder = SearchBuilder.getInstance().getBuilder(CHECKED_COMMUNICATION);
-		assertEquals(FunctionOperations.EXTERNAL_COMMUNICATION, builder.getDeclaredOperation());
-		GenericMethodWithSecurity call = (GenericMethodWithSecurity) builder.build(null,
+	/**
+	 * A function reports the operation its calls check.
+	 */
+	public void testFunctionDeclaresCheckedOperation() throws Exception {
+		ScriptFunction function = SearchBuilder.getInstance().getFunction(CHECKED_COMMUNICATION);
+		assertEquals(FunctionOperations.EXTERNAL_COMMUNICATION, function.getDeclaredOperation());
+		FunctionCall call = (FunctionCall) function.build(null,
 			new SearchExpression[] { SearchExpressionFactory.literal("a") });
-		assertEquals(builder.getDeclaredOperation(), call.getDeclaredOperation());
-		assertEquals(builder.getDeclaredOperation(), call.getRequiredOperation());
+		assertEquals(function.getDeclaredOperation(), call.getRequiredOperation());
 		assertFalse("A function requiring an operation must be checked when the script runs.",
 			call.canEvaluateAtCompileTime(new Object[] { "a" }));
 	}
 
 	/**
-	 * A function whose expression class requires an unknown operation cannot be registered.
+	 * A function whose class requires an unknown operation cannot be created.
 	 */
-	public void testUnknownOperationOfExpressionIsConfigurationError() throws Exception {
-		@SuppressWarnings("unchecked")
-		MethodBuilder.Config<?> method = (MethodBuilder.Config<?>) TypedConfiguration
-			.createConfigItemForImplementationClass(UnknownOperationMethod.Builder.class);
-		method.setName("testUnknownOperationMethod");
-		SearchBuilder.Config<?> config = TypedConfiguration.newConfigItem(SearchBuilder.Config.class);
-		config.getMethods().add(method);
-
-		BufferingProtocol log = new BufferingProtocol();
-		try {
-			new DefaultInstantiationContext(log).getInstance(config);
-		} catch (RuntimeException ex) {
-			assertMentionsUnknownOperation(String.valueOf(ex.getMessage()) + " " + ex.getCause());
-			return;
-		}
-		assertTrue("A function requiring an unknown operation must not be registered.", log.hasErrors());
-		assertMentionsUnknownOperation(log.getError());
+	public void testUnknownOperationOfClassIsConfigurationError() {
+		assertUnknownOperation(() -> new UnknownOperationMethod("testUnknownOperationMethod"));
 	}
 
 	/**
@@ -480,8 +460,8 @@ public class TestRequiresOperation extends AbstractSearchExpressionTest {
 		assertOperation(operations, FunctionOperations.EXTERNAL_COMMUNICATION, CHECKED_COMMUNICATION);
 
 		assertEquals(TEST_OPERATION, functions.getRequiredOperation(REASSIGNED));
-		assertEquals(FunctionOperations.ADMINISTRATION, functions.getBuilder(REASSIGNED).getDeclaredOperation());
-		assertNull(functions.getBuilder(RESTRICTED).getDeclaredOperation());
+		assertEquals(FunctionOperations.ADMINISTRATION, functions.getFunction(REASSIGNED).getDeclaredOperation());
+		assertNull(functions.getFunction(RESTRICTED).getDeclaredOperation());
 		assertNull(functions.getRequiredOperation(OPEN));
 		assertNull(functions.getRequiredOperation("noSuchFunction"));
 	}
@@ -490,11 +470,11 @@ public class TestRequiresOperation extends AbstractSearchExpressionTest {
 	 * A function that is assigned an operation depends on the current user like one declaring it.
 	 */
 	public void testAssignedOperationPreventsCompileTimeEvaluation() throws Exception {
-		TLScriptMethod call = build(RESTRICTED);
+		FunctionCall call = build(RESTRICTED);
 		assertEquals(TEST_OPERATION, call.getRequiredOperation());
-		assertNull(call.getDeclaredOperation());
+		assertNull(call.getFunction().getDeclaredOperation());
 		assertFalse(call.canEvaluateAtCompileTime(new Object[] { "a" }));
-		assertFalse(((TLScriptMethod) call.copy(call.getArguments())).canEvaluateAtCompileTime(new Object[] { "a" }));
+		assertFalse(call.copy(call.getArguments()).canEvaluateAtCompileTime(new Object[] { "a" }));
 	}
 
 	public void testAssignmentToUnknownFunctionIsConfigurationError() {
@@ -523,24 +503,6 @@ public class TestRequiresOperation extends AbstractSearchExpressionTest {
 		String errors = assignmentErrors("isEqual", TEST_OPERATION);
 		assertNotNull("A function without access check must not be assigned an operation.", errors);
 		assertTrue(errors, errors.contains("isEqual"));
-	}
-
-	/**
-	 * Two names of one implementation that is not identified by its name cannot require different
-	 * operations: a transformed call may be rebuilt under the other name.
-	 */
-	public void testAssignmentToOneOfSeveralNamesIsConfigurationError() throws Exception {
-		String first = "testShared1";
-		SearchBuilder.Config<?> config = configWithAssignment(first, TEST_OPERATION);
-		for (String name : List.of(first, "testShared2")) {
-			OtherValueMethod.Builder.Config<?> method = (OtherValueMethod.Builder.Config<?>) TypedConfiguration
-				.createConfigItemForImplementationClass(OtherValueMethod.Builder.class);
-			method.setName(name);
-			config.getMethods().add(method);
-		}
-		String errors = assignmentErrors(config);
-		assertNotNull("Functions sharing their implementation must not require different operations.", errors);
-		assertTrue(errors, errors.contains("share their implementation"));
 	}
 
 	public void testValidAssignmentIsAccepted() {
@@ -676,10 +638,10 @@ public class TestRequiresOperation extends AbstractSearchExpressionTest {
 		assertTrue(message, message.contains(UnknownOperationFunctions.UNKNOWN_OPERATION));
 	}
 
-	private static TLScriptMethod build(String function) throws Exception {
-		TLScriptMethod.Builder builder = (TLScriptMethod.Builder) SearchBuilder.getInstance().getBuilder(function);
-		assertNotNull("Function '" + function + "' not registered.", builder);
-		return (TLScriptMethod) builder.build(null, new SearchExpression[] { SearchExpressionFactory.literal("a") });
+	private static FunctionCall build(String function) throws Exception {
+		ScriptFunction description = SearchBuilder.getInstance().getFunction(function);
+		assertNotNull("Function '" + function + "' not registered.", description);
+		return (FunctionCall) description.build(null, new SearchExpression[] { SearchExpressionFactory.literal("a") });
 	}
 
 	private static String call(String function) {

@@ -34,6 +34,8 @@ import com.top_logic.knowledge.wrap.WrapperHistoryUtils;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLModule;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.TLStructuredTypePart;
+import com.top_logic.model.search.expr.AccessLike;
 import com.top_logic.model.search.expr.SideEffect;
 import com.top_logic.model.search.expr.config.operations.revision.I18NConstants;
 import com.top_logic.util.TLContext;
@@ -45,6 +47,9 @@ import com.top_logic.util.model.ModelService;
  */
 @ScriptPrefix("")
 public class RevisionFunctions extends TLScriptFunctions {
+
+	/** Name of the reference of a business object to its account. */
+	private static final String ACCOUNT_REFERENCE = "account";
 
 	/**
 	 * Determines the revision that was valid at the given time, i.e. the latest revision created not
@@ -228,7 +233,6 @@ public class RevisionFunctions extends TLScriptFunctions {
 	@Label("Object in a revision")
 	@SideEffectFree
 	@Unfiltered
-	@CallDependent(CallProperties.Constant.class)
 	@ResultType(ofArgument = 0)
 	public static Object inRevision(@Mandatory Object object, @Mandatory Object revision,
 			@UsesSecurity boolean withSecurity) {
@@ -328,7 +332,7 @@ public class RevisionFunctions extends TLScriptFunctions {
 	 * </ul>
 	 *
 	 * <p>
-	 * To find the changes of a whole composition subtree, use the function <code>changeLog</code>,
+	 * To find the changes of a whole composition subtree, use the function {@link #changeLog},
 	 * e.g. <code>$object.changeLog(1, true)</code>.
 	 * </p>
 	 *
@@ -693,7 +697,12 @@ public class RevisionFunctions extends TLScriptFunctions {
 		KnowledgeBase kb = root != null ? root.tKnowledgeBase() : PersistencyLayer.getKnowledgeBase();
 		Revision start = asRevision(kb, startRev);
 		Revision stop = asRevision(kb, stopRev);
-		Person person = asTLObject(Person.class, CALL, author);
+		TLObject committer = asTLObject(CALL, author);
+		Person person = asAccount(committer, withSecurity);
+		if (committer != null && person == null) {
+			// The author has no account, or none the user may know: there are no changes to show.
+			return Collections.emptyList();
+		}
 		Set<String> excluded = asModuleNames(excludedModules);
 
 		ChangeLogBuilder builder = new ChangeLogBuilder(kb, ModelService.getApplicationModel());
@@ -718,6 +727,21 @@ public class RevisionFunctions extends TLScriptFunctions {
 			builder.setExcludedModules(excluded);
 		}
 		return builder.build();
+	}
+
+	/**
+	 * The account of the given author, which is either the account itself, or an object with a reference
+	 * {@link #ACCOUNT_REFERENCE} to it.
+	 */
+	private static Person asAccount(TLObject author, boolean withSecurity) {
+		if (author == null || author instanceof Person) {
+			return (Person) author;
+		}
+		TLStructuredTypePart reference = author.tType().getPart(ACCOUNT_REFERENCE);
+		if (reference == null) {
+			throw new TopLogicException(ERROR_UNEXPECTED_TYPE__EXPECTED_VAL_EXPR.fill(Person.class, author, CALL));
+		}
+		return asTLObject(Person.class, CALL, AccessLike.lookupValue(author, reference, withSecurity));
 	}
 
 	private static Revision asRevision(KnowledgeBase kb, Object value) {

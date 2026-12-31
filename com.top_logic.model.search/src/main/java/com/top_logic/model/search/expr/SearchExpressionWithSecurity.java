@@ -20,8 +20,8 @@ import com.top_logic.model.search.WithSecurityCheck;
  *
  * @author <a href="mailto:daniel.busche@top-logic.com">Daniel Busche</a>
  *
- * @see GenericMethodWithSecurity
- *      Counterpart for {@link GenericMethod} based expressions.
+ * @see FunctionCall
+ *      Counterpart for calls of functions.
  */
 public abstract class SearchExpressionWithSecurity extends SearchExpression implements WithSecurityCheck {
 

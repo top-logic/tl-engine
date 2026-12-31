@@ -11,13 +11,14 @@ import junit.framework.Test;
 
 import test.com.top_logic.model.search.expr.AbstractSearchExpressionTest;
 
+import com.top_logic.model.search.expr.FunctionCall;
 import com.top_logic.model.search.expr.Literal;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.SearchExpressionFactory;
 import com.top_logic.model.search.expr.config.SearchBuilder;
 import com.top_logic.model.search.expr.config.operations.MathFunctions;
 import com.top_logic.model.search.expr.config.operations.SideEffectFree;
-import com.top_logic.model.search.expr.config.operations.TLScriptMethod;
+import com.top_logic.model.search.expr.config.operations.ScriptFunction;
 
 /**
  * Test for {@link SideEffectFree} annotations on TL-Script functions.
@@ -34,19 +35,19 @@ public class TestSideEffectFree extends AbstractSearchExpressionTest {
 	private static final String FOLDED = SideEffectFreeFunctions.PREFIX + "Folded";
 
 	public void testUnannotatedHasSideEffects() throws Exception {
-		TLScriptMethod call = call(PLAIN);
+		FunctionCall call = call(PLAIN);
 		assertFalse(call.isSideEffectFree());
 		assertFalse(call.canEvaluateAtCompileTime(new Object[] { "a" }));
 	}
 
 	public void testAnnotatedIsSideEffectFree() throws Exception {
-		TLScriptMethod call = call(FREE);
+		FunctionCall call = call(FREE);
 		assertTrue(call.isSideEffectFree());
 		assertFalse(call.canEvaluateAtCompileTime(new Object[] { "a" }));
 	}
 
 	public void testFlaggedCanEvaluateAtCompileTime() throws Exception {
-		TLScriptMethod call = call(FOLDED);
+		FunctionCall call = call(FOLDED);
 		assertTrue(call.isSideEffectFree());
 		assertTrue(call.canEvaluateAtCompileTime(new Object[] { "a" }));
 	}
@@ -108,14 +109,14 @@ public class TestSideEffectFree extends AbstractSearchExpressionTest {
 
 	private void assertNotFolded(Object expected, String script) throws Exception {
 		SearchExpression compiled = compileExpr(search(script));
-		assertInstanceof(compiled, TLScriptMethod.class);
+		assertInstanceof(compiled, FunctionCall.class);
 		assertEquals(expected, eval(compiled));
 	}
 
-	private static TLScriptMethod call(String function) throws Exception {
-		TLScriptMethod.Builder builder = (TLScriptMethod.Builder) SearchBuilder.getInstance().getBuilder(function);
-		assertNotNull("Function '" + function + "' not registered.", builder);
-		return (TLScriptMethod) builder.build(null, new SearchExpression[] { SearchExpressionFactory.literal("a") });
+	private static FunctionCall call(String function) throws Exception {
+		ScriptFunction description = SearchBuilder.getInstance().getFunction(function);
+		assertNotNull("Function '" + function + "' not registered.", description);
+		return (FunctionCall) description.build(null, new SearchExpression[] { SearchExpressionFactory.literal("a") });
 	}
 
 	public static Test suite() {

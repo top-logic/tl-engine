@@ -27,9 +27,13 @@ import com.top_logic.basic.module.TypedRuntimeModule;
 import com.top_logic.basic.module.category.ScriptingCategory;
 import com.top_logic.basic.sched.SchedulerService;
 import com.top_logic.basic.util.ResourcesModule;
+import com.top_logic.model.search.expr.config.operations.ScriptFunction;
 
 /**
- * Index of help pages for display in the TL-Script editor as context sensitive help.
+ * Index of the help pages of language constructs such as <code>switch</code> for display in the
+ * TL-Script editor as context sensitive help.
+ *
+ * @implNote The help of a function is its {@link ScriptFunction#documentation()}.
  *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */

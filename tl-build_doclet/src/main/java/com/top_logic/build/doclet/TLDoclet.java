@@ -1079,6 +1079,38 @@ public class TLDoclet implements Doclet {
 	}
 
 	/**
+	 * The name a script uses to call the given method of a class of TL-Script functions.
+	 *
+	 * <p>
+	 * The rule follows the registration of the functions at runtime: the {@link #tlScriptName(ExecutableElement)
+	 * name of the method} in camel case after the prefix of its class, which is the name of the class, if it
+	 * declares no other.
+	 * </p>
+	 */
+	private String tlScriptFunctionName(ExecutableElement method) {
+		String localName = tlScriptName(method);
+		TypeElement functionsClass = containingClass(method);
+		String prefix = _wellKnown.getScriptPrefix(functionsClass)
+			.orElseGet(() -> defaultScriptPrefix(functionsClass.getSimpleName().toString()));
+		return prefix.isEmpty() ? localName
+			: prefix + Character.toUpperCase(localName.charAt(0)) + localName.substring(1);
+	}
+
+	/**
+	 * The name of a class starting with a lower case letter, a leading abbreviation is converted as a
+	 * whole.
+	 */
+	private static String defaultScriptPrefix(String className) {
+		int upperCnt = 0;
+		while (upperCnt < className.length() && !Character.isLowerCase(className.charAt(upperCnt))) {
+			upperCnt++;
+		}
+		// The last letter of a leading abbreviation starts the next word.
+		int lowerCnt = upperCnt > 1 && upperCnt < className.length() ? upperCnt - 1 : upperCnt;
+		return className.substring(0, lowerCnt).toLowerCase() + className.substring(lowerCnt);
+	}
+
+	/**
 	 * Writer collecting elements to write to resource files.
 	 * 
 	 * @see TLDoclet#_configDoc
@@ -1090,6 +1122,12 @@ public class TLDoclet implements Doclet {
 		/** A preformatted text in HTML: the opening tag, the text, and the closing tag. */
 		private static final Pattern PREFORMATTED =
 			Pattern.compile("(<pre\\b[^>]*>)(.*?)(</pre>)", Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
+
+		/**
+		 * Address of the documentation of a TL-Script function in the documentation of another one,
+		 * followed by the name of the function: the link to a help page of that name.
+		 */
+		private static final String FUNCTION_LINK = "?page=";
 
 		private final Pattern METHOD_NAME_PATTERN =
 			Pattern.compile("^(?:is|should|has|can|must|get|set|)(.*)$");
@@ -1557,6 +1595,18 @@ public class TLDoclet implements Doclet {
 			};
 		}
 
+		/**
+		 * The TL-Script function that the given reference names, <code>null</code> if it refers to
+		 * something else.
+		 */
+		private ExecutableElement scriptFunction(Element referencedElement) {
+			if (referencedElement == null || referencedElement.getKind() != ElementKind.METHOD) {
+				return null;
+			}
+			ExecutableElement method = (ExecutableElement) referencedElement;
+			return "tlscript".equals(kind(containingClass(method))) && isTLScriptMethod().test(method) ? method : null;
+		}
+
 		private Predicate<ExecutableElement> isTLScriptMethod() {
 			return method -> {
 				Set<Modifier> modifiers = method.getModifiers();
@@ -1711,6 +1761,9 @@ public class TLDoclet implements Doclet {
 		 */
 		private String extractDoc(TypeElement selfClass, DocTreePath parentPath, List<? extends DocTree> inlineTags,
 				boolean warn, boolean plainText) {
+			// Only the documentation of a function is displayed by a viewer that knows the others.
+			boolean functionDoc = !plainText && "tlscript".equals(kind(selfClass));
+
 			class Buffer implements Appendable {
 				private StringBuffer _buffer = new StringBuffer();
 
@@ -1796,7 +1849,18 @@ public class TLDoclet implements Doclet {
 				@Override
 				public Void visitLink(LinkTree linkTag, Buffer buffer) {
 					List<? extends DocTree> label = linkTag.getLabel();
-					if (!label.isEmpty()) {
+					ExecutableElement function = functionDoc ? scriptFunction(
+						docTrees().getElement(new DocTreePath(getCurrentPath(), linkTag.getReference()))) : null;
+					if (function != null) {
+						String name = tlScriptFunctionName(function);
+						buffer.append("<a class=\"tlObject\" href=\"" + FUNCTION_LINK + name + "\">");
+						if (label.isEmpty()) {
+							buffer.append(name);
+						} else {
+							scan(label, buffer);
+						}
+						buffer.append("</a>");
+					} else if (!label.isEmpty()) {
 						scan(label, buffer);
 					} else {
 						scan(linkTag.getReference(), buffer);
@@ -2027,7 +2091,7 @@ public class TLDoclet implements Doclet {
 			while (matcher.find()) {
 				result.append(collapseWhitespace(html.substring(pos, matcher.start())));
 				result.append(collapseWhitespace(matcher.group(1)));
-				result.append(stripCommentIndent(matcher.group(2)));
+				result.append(stripCommentIndent(matcher.group(2), indentation(html, matcher.start())));
 				result.append(matcher.group(3));
 				pos = matcher.end();
 			}
@@ -2042,11 +2106,14 @@ public class TLDoclet implements Doclet {
 		/**
 		 * Removes the indentation that all lines have in common from a preformatted text: at least the
 		 * blank following the asterisk in the source of the comment.
+		 *
+		 * @param tagIndent
+		 *        The indentation of the opening tag. It is the one of a first line that starts directly
+		 *        after the tag: indented lines following such a line belong to it.
 		 */
-		private String stripCommentIndent(String text) {
+		private String stripCommentIndent(String text, int tagIndent) {
 			String[] lines = text.stripTrailing().split("\\R");
-			int indent = Integer.MAX_VALUE;
-			// The first line starts directly after the opening tag.
+			int indent = lines[0].isBlank() ? Integer.MAX_VALUE : tagIndent;
 			for (int n = 1; n < lines.length; n++) {
 				String line = lines[n];
 				if (!line.isBlank()) {
@@ -2061,6 +2128,16 @@ public class TLDoclet implements Doclet {
 				}
 			}
 			return result.toString();
+		}
+
+		/**
+		 * The number of blanks before the given position at the start of a line, {@link Integer#MAX_VALUE}
+		 * if the line has other contents before.
+		 */
+		private int indentation(String html, int position) {
+			int lineStart = html.lastIndexOf('\n', position - 1) + 1;
+			return lineStart > 0 && html.substring(lineStart, position).isBlank() ? position - lineStart
+				: Integer.MAX_VALUE;
 		}
 
 		private String adjustCase(String value, boolean startOfSentence) {

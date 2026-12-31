@@ -51,7 +51,6 @@ import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.TLType;
 import com.top_logic.model.search.WithSecurityCheck;
-import com.top_logic.model.search.expr.config.operations.MethodBuilder;
 import com.top_logic.model.search.expr.interpreter.SearchExpressionPart;
 import com.top_logic.model.search.expr.query.Args;
 import com.top_logic.model.search.expr.visit.ToString;
@@ -124,7 +123,7 @@ public abstract class SearchExpression extends LazyTypedAnnotatable implements S
 	public final Object evalWith(EvalContext context, Args args) {
 		if (context == null) {
 			// A constant applied as function while constants are folded at compile time, see
-			// GenericMethod.evalAtCompileTime(Object[]): there is no scope to check.
+			// FunctionCall.evalAtCompileTime(Object[]): there is no scope to check.
 			return internalCheckValue(internalEval(context, args));
 		}
 		context.enterNested();
@@ -1284,7 +1283,7 @@ public abstract class SearchExpression extends LazyTypedAnnotatable implements S
 	}
 
 	/**
-	 * The identifier corresponding to {@link MethodBuilder#getId()}.
+	 * The identifier of the factory that re-creates this expression from its transformed parts.
 	 */
 	public Object getId() {
 		return getClass();

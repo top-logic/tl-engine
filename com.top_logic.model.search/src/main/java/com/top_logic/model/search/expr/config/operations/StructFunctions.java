@@ -41,8 +41,8 @@ public class StructFunctions extends TLScriptFunctions {
 
 	/**
 	 * A dictionary type creates dictionaries with predefined keys. A dictionary type can be used to
-	 * create multiple dictionaries with the same keys but different values (see <code>Dictionary
-	 * creation</code>).
+	 * create multiple dictionaries with the same keys but different values (see
+	 * {@link #newStruct Dictionary creation}).
 	 *
 	 * <p>
 	 * The following expressions are equivalent:
@@ -61,8 +61,7 @@ public class StructFunctions extends TLScriptFunctions {
 	 * If the only argument is a list, its elements are the keys, in the order of the list. This way,
 	 * a script can create a dictionary type whose keys are only known at runtime. A set is not
 	 * unpacked, since its order is not defined: it is a single key. The values of a dictionary
-	 * created from such a type can be given as a list as well (see <code>Dictionary
-	 * creation</code>).
+	 * created from such a type can be given as a list as well (see {@link #newStruct Dictionary creation}).
 	 * </p>
 	 *
 	 * <p>
@@ -106,7 +105,7 @@ public class StructFunctions extends TLScriptFunctions {
 	 * @param key
 	 *        A key of the dictionary. A list as the only argument gives the keys as its elements. Type:
 	 *        Number/string/boolean/business object/set.
-	 * @return A dictionary type that can be further used for <code>Dictionary creation</code>.
+	 * @return A dictionary type that can be further used for {@link #newStruct Dictionary creation}.
 	 */
 	@Label("Dictionary type")
 	@SideEffectFree(canEvaluateAtCompileTime = true)
@@ -119,8 +118,8 @@ public class StructFunctions extends TLScriptFunctions {
 	}
 
 	/**
-	 * Creates a dictionary from the given <code>Dictionary type</code>. As many <code>values</code>
-	 * must be specified as keys were defined in the <code>Dictionary type</code>.
+	 * Creates a dictionary from the given {@link #structType Dictionary type}. As many <code>values</code>
+	 * must be specified as keys were defined in the {@link #structType Dictionary type}.
 	 *
 	 * <p>
 	 * If the keys of the dictionary type were given as a list, the values can be given as a single
@@ -150,13 +149,14 @@ public class StructFunctions extends TLScriptFunctions {
 	 * </p>
 	 *
 	 * @param structType
-	 *        The <code>dictionary type</code> from which a dictionary is to be created.
+	 *        The {@link #structType dictionary type} from which a dictionary is to be created.
 	 * @param value
-	 *        A value to be assigned to a key from the <code>Dictionary type</code>. Which key depends on
+	 *        A value to be assigned to a key from the {@link #structType Dictionary type}. Which key
+	 *        depends on
 	 *        the position of the value and the key. For a dictionary type with keys from a list, a list as
 	 *        the only value gives the values as its elements. Type: Number/string/boolean/business
 	 *        object/set.
-	 * @return A dictionary with the keys from the <code>Dictionary type</code> and the values
+	 * @return A dictionary with the keys from the {@link #structType Dictionary type} and the values
 	 *         <code>value</code>.
 	 */
 	@Label("Dictionary creation")
@@ -219,7 +219,7 @@ public class StructFunctions extends TLScriptFunctions {
 
 	/**
 	 * Returns the list of values of a dictionary. The list can contain duplicate values, unlike
-	 * <code>key sets</code>, since the same value can be assigned to multiple keys.
+	 * {@link #keySet key sets}, since the same value can be assigned to multiple keys.
 	 *
 	 * <p>
 	 * <b>Simple dictionary</b>
@@ -252,7 +252,7 @@ public class StructFunctions extends TLScriptFunctions {
 
 	/**
 	 * Returns the key of a single dictionary entry. The entries of a dictionary can be accessed with
-	 * the <code>map()</code> and <code>filter()</code> functions.
+	 * the {@link CollectionFunctions#map map()} and {@link CollectionFunctions#filter filter()} functions.
 	 *
 	 * <pre>{
 	 *   dict = {
@@ -281,7 +281,8 @@ public class StructFunctions extends TLScriptFunctions {
 
 	/**
 	 * Returns the value of a single dictionary entry. The entries of a dictionary can be accessed
-	 * with the <code>map()</code> and <code>filter()</code> functions.
+	 * with the {@link CollectionFunctions#map map()} and {@link CollectionFunctions#filter filter()}
+	 * functions.
 	 *
 	 * <pre>{
 	 *   dict = {
@@ -314,7 +315,8 @@ public class StructFunctions extends TLScriptFunctions {
 	 *
 	 * <p>
 	 * The values of the list are filtered according to the key function and stored in a dictionary.
-	 * If you are only interested in a certain key value, a simple <code>filtering</code> is
+	 * If you are only interested in a certain key value, a simple
+	 * {@link CollectionFunctions#filter filtering} is
 	 * sufficient. One uses a grouping only if the grouping result is used several times, i.e. many
 	 * keys are accessed.
 	 * </p>
@@ -324,7 +326,7 @@ public class StructFunctions extends TLScriptFunctions {
 	 * attribute the current user may not read belongs to no group and is left out of the result. The
 	 * mapping function <code>mapFun</code> is applied to a whole group; if it reads such an
 	 * attribute, the abort is not caught and the evaluation of <code>groupBy()</code> is aborted as
-	 * well, see <code>Missing read permission</code>.
+	 * well, see {@link ModelFunctions#get Missing read permission}.
 	 * </p>
 	 *
 	 * <p>
@@ -461,7 +463,7 @@ public class StructFunctions extends TLScriptFunctions {
 	 * Assigns a key value to each value in the list.
 	 *
 	 * <p>
-	 * In contrast to <code>grouping</code>, the values in the resulting dictionary are not lists,
+	 * In contrast to {@link #groupBy grouping}, the values in the resulting dictionary are not lists,
 	 * but individual elements. Therefore, the calculated key values must be unique for the elements
 	 * of the input set. Key conflicts can be resolved by specifying an optional
 	 * <code>clashFun</code>. You can also specify <code>mapFun</code> to determine which value is

@@ -50,6 +50,7 @@ import com.top_logic.model.search.expr.DynamicInstanceOf;
 import com.top_logic.model.search.expr.DynamicReferers;
 import com.top_logic.model.search.expr.DynamicSet;
 import com.top_logic.model.search.expr.EvalContext;
+import com.top_logic.model.search.expr.FunctionCall;
 import com.top_logic.model.search.expr.Literal;
 import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.SearchExpression;
@@ -407,23 +408,27 @@ public class ModelFunctions extends TLScriptFunctions {
 	 * </p>
 	 *
 	 * <ul>
-	 * <li><code>filter()</code> drops the element whose predicate reads a value that may not be
+	 * <li>{@link CollectionFunctions#filter filter()} drops the element whose predicate reads a value
+	 * that may not be
 	 * read.</li>
-	 * <li><code>map()</code>, <code>flatMap()</code>, <code>groupBy()</code> and
-	 * <code>indexBy()</code> drop the element for which their function reads a value that may not be
+	 * <li>{@link CollectionFunctions#map map()}, {@link CollectionFunctions#flatMap flatMap()},
+	 * {@link StructFunctions#groupBy groupBy()} and
+	 * {@link StructFunctions#indexBy indexBy()} drop the element for which their function reads a value
+	 * that may not be
 	 * read: the mapping function of <code>map()</code> and <code>flatMap()</code>, the key function
 	 * of <code>groupBy()</code>, the key and the value function of <code>indexBy()</code>. The
 	 * mapping function of <code>groupBy()</code> is applied to a whole group and does not catch the
 	 * abort.</li>
 	 * <li>An attribute access on a list (<code>$list.get(`my.module:MyType#secret`)</code>) drops
 	 * the elements whose attribute may not be read.</li>
-	 * <li><code>try()</code> calls its catch function with this message.</li>
+	 * <li>{@link LogicFunctions#tryExpr try()} calls its catch function with this message.</li>
 	 * <li>A part <code>{...}</code> of an HTML template shows the placeholder <code>*****</code>
 	 * instead of the value.</li>
 	 * </ul>
 	 *
 	 * <p>
-	 * Functions with side effects such as <code>foreach()</code> or <code>set()</code> do not catch
+	 * Functions with side effects such as {@link CollectionFunctions#foreach foreach()} or
+	 * <code>set()</code> do not catch
 	 * the abort, so that no write is silently skipped. If the abort is not caught within the script,
 	 * the application decides depending on the use of the script: a display (e.g. label, tooltip, a
 	 * script column of a table of a view) shows <code>*****</code>, a script column of a table of
@@ -439,7 +444,7 @@ public class ModelFunctions extends TLScriptFunctions {
 	 *
 	 * <p>
 	 * If an attribute that may not be read should be treated as empty, check the permission
-	 * explicitly with <code>canReadAttribute()</code>:
+	 * explicitly with {@link AccessFunctions#canReadAttribute canReadAttribute()}:
 	 * <code>if($x.canReadAttribute(`my.module:MyType#secret`), $x.get(`my.module:MyType#secret`),
 	 * null)</code>.
 	 * </p>
@@ -480,7 +485,7 @@ public class ModelFunctions extends TLScriptFunctions {
 			Expr call) throws ConfigurationException {
 		return attribute instanceof Literal
 			? SearchExpressionFactory.access(object, part(attribute, call), true)
-			: new DynamicGet("get", new SearchExpression[] { object, attribute }, true);
+			: new FunctionCall(DynamicGet.INSTANCE, new SearchExpression[] { object, attribute }, true);
 	}
 
 	/**
@@ -526,7 +531,7 @@ public class ModelFunctions extends TLScriptFunctions {
 			@Mandatory SearchExpression value, Expr call) throws ConfigurationException {
 		return attribute instanceof Literal
 			? SearchExpressionFactory.update(object, part(attribute, call), value, true)
-			: new DynamicSet("set", new SearchExpression[] { object, attribute, value }, true);
+			: new FunctionCall(DynamicSet.INSTANCE, new SearchExpression[] { object, attribute, value }, true);
 	}
 
 	private static TLStructuredTypePart part(SearchExpression literal, Expr call) throws ConfigurationException {
@@ -595,7 +600,7 @@ public class ModelFunctions extends TLScriptFunctions {
 	 * Appends a <code>value</code> to a set attribute <code>attr</code> of an <code>object</code>.
 	 *
 	 * <p>
-	 * Can also be done with the <code>set()</code> function by concatenating the old set of
+	 * Can also be done with the {@link #set set()} function by concatenating the old set of
 	 * attributes with the new value:
 	 * </p>
 	 *
@@ -655,7 +660,7 @@ public class ModelFunctions extends TLScriptFunctions {
 	 * @param attr
 	 *        The attribute literal of the attribute to which a value is to be added. The attribute must be
 	 *        a set. Attributes with only single values will generate an error message, since nothing can be
-	 *        added, only set (cf. <code>Set attribute value</code>). Type: String.
+	 *        added, only set (cf. {@link #set Set attribute value}). Type: String.
 	 * @param index
 	 *        The position in the set attribute where the new value is to be inserted, a number. If no value
 	 *        follows this argument, it is the value to add itself: It is inserted at the end of the set.
@@ -734,7 +739,10 @@ public class ModelFunctions extends TLScriptFunctions {
 
 		@Override
 		public void check(Expr call, SearchExpression[] arguments) throws ConfigurationException {
-			AbstractMethodBuilder.checkMaxArgs(call, arguments, MAX_ARGUMENTS);
+			if (arguments.length > MAX_ARGUMENTS) {
+				throw new ConfigurationException(
+					I18NConstants.ERROR_AT_MOST_ARGUMENTS_EXPECTED__CNT_EXPR.fill(MAX_ARGUMENTS, source(call)), null, null);
+			}
 		}
 
 		@Override
@@ -869,7 +877,7 @@ public class ModelFunctions extends TLScriptFunctions {
 	 * </p>
 	 *
 	 * <p>
-	 * Unlike <code>Instance of</code>, comparing with == only yields <code>true</code>, if
+	 * Unlike {@link #instanceOf Instance of}, comparing with == only yields <code>true</code>, if
 	 * <code>object</code> is exactly of type <code>my.module:MyType</code> and not if it is just a
 	 * subtype of it.
 	 * </p>
@@ -1010,7 +1018,7 @@ public class ModelFunctions extends TLScriptFunctions {
 	 * Gets the set of objects that reference <code>object</code> in the attribute <code>attr</code>.
 	 *
 	 * <p>
-	 * It is equivalent to the inverse function of <code>get()</code> when it returns a list of
+	 * It is equivalent to the inverse function of {@link #get get()} when it returns a list of
 	 * referenced objects.
 	 * </p>
 	 *
@@ -1020,7 +1028,8 @@ public class ModelFunctions extends TLScriptFunctions {
 	 *
 	 * <p>
 	 * Not every reference can be navigated backwards: for a computed or query-based reference,
-	 * <code>referers()</code> fails with an error. <code>referersSupported()</code> tells in advance
+	 * <code>referers()</code> fails with an error. {@link #referersSupported referersSupported()} tells
+	 * in advance
 	 * whether a reference can be navigated backwards. For a reference with fallback storage, the
 	 * result contains the objects whose explicit value contains <code>object</code> and the objects
 	 * without explicit value whose fallback value contains it.
@@ -1051,11 +1060,11 @@ public class ModelFunctions extends TLScriptFunctions {
 			}
 			return SearchExpressionFactory.referers(object, reference, true);
 		}
-		return new DynamicReferers("referers", new SearchExpression[] { object, attr }, true);
+		return new FunctionCall(DynamicReferers.INSTANCE, new SearchExpression[] { object, attr }, true);
 	}
 
 	/**
-	 * Checks whether <code>referers()</code> can find the objects pointing to an object through the
+	 * Checks whether {@link #referers referers()} can find the objects pointing to an object through the
 	 * given reference, without searching them.
 	 *
 	 * <p>
@@ -1121,7 +1130,7 @@ public class ModelFunctions extends TLScriptFunctions {
 	 * Checks if <code>object</code> is an instance of <code>class</code>. All subtypes of
 	 * <code>class</code> are also taken into account. If <code>object</code> should correspond
 	 * exactly to <code>class</code> without potential subtypes, then <code>$object.type() ==
-	 * `my.module:MyType`</code> can be used (see <code>Object type</code>).
+	 * `my.module:MyType`</code> can be used (see {@link #type Object type}).
 	 *
 	 * <p>
 	 * <b>Exact check</b>
@@ -1166,7 +1175,7 @@ public class ModelFunctions extends TLScriptFunctions {
 			@Mandatory @Name("class") SearchExpression type, Expr call) throws ConfigurationException {
 		return ConstantFolding.isLiteral(type)
 			? SearchExpressionFactory.instanceOf(object, structuredType(type, call))
-			: new DynamicInstanceOf("instanceOf", new SearchExpression[] { object, type });
+			: new FunctionCall(DynamicInstanceOf.INSTANCE, new SearchExpression[] { object, type }, true);
 	}
 
 	private static TLStructuredType structuredType(SearchExpression literal, Expr call) throws ConfigurationException {
@@ -1200,7 +1209,7 @@ public class ModelFunctions extends TLScriptFunctions {
 	public static SearchExpression all(@Mandatory @Name("classLiteral") SearchExpression type, Expr call)
 			throws ConfigurationException {
 		return type instanceof Literal ? SearchExpressionFactory.all(structuredType(type, call))
-			: new DynamicAll("all", new SearchExpression[] { type }, true);
+			: new FunctionCall(DynamicAll.INSTANCE, new SearchExpression[] { type }, true);
 	}
 
 	/**
@@ -1208,7 +1217,7 @@ public class ModelFunctions extends TLScriptFunctions {
 	 * <code>variableType</code>. "Object" is not restricted to <code>TLObjects</code> but includes
 	 * all types of objects, for example numbers. If <code>objectType</code> should be exactly
 	 * <code>variableType</code> without potential subtypes, <code>$objectType ==
-	 * $variableType</code> can be used (vgl. <code>Type of an object</code>).
+	 * $variableType</code> can be used (vgl. {@link #type Type of an object}).
 	 *
 	 * <pre>{
 	 *    objectType = new(`my.module:MyClass`);

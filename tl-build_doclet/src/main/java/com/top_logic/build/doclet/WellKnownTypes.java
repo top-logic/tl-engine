@@ -33,6 +33,9 @@ public class WellKnownTypes {
 
 	private static final String NAME_ANNOTATION = "com.top_logic.basic.config.annotation.Name";
 
+	private static final String SCRIPT_PREFIX_ANNOTATION =
+		"com.top_logic.model.search.expr.config.operations.ScriptPrefix";
+
 	private static final String EXTERNAL_ANNOTATION = "com.top_logic.basic.config.annotation.External";
 
 	private static final String FACTORY_ANNOTATION = "com.top_logic.basic.config.annotation.Factory";
@@ -108,6 +111,10 @@ public class WellKnownTypes {
 	TypeMirror _nameAnnotation;
 
 	ExecutableElement _nameValue;
+
+	TypeMirror _scriptPrefixAnnotation;
+
+	ExecutableElement _scriptPrefixValue;
 
 	TypeMirror _abstractAnnotation;
 
@@ -228,6 +235,11 @@ public class WellKnownTypes {
 		} else {
 			// May happen during tests.
 		}
+		TypeElement scriptPrefix = typeElement(SCRIPT_PREFIX_ANNOTATION);
+		if (scriptPrefix != null) {
+			_scriptPrefixAnnotation = scriptPrefix.asType();
+			_scriptPrefixValue = methodByName(scriptPrefix, "value");
+		}
 		TypeElement customKey = typeElement(CUSTOM_KEY_ANNOTATION);
 		if (customKey != null) {
 			_customKeyAnnotation = customKey.asType();
@@ -334,6 +346,18 @@ public class WellKnownTypes {
 		}
 
 		return Optional.empty();
+	}
+
+	/**
+	 * The prefix that a class of TL-Script functions declares for the names of its functions.
+	 */
+	public Optional<String> getScriptPrefix(TypeElement functionsClass) {
+		if (_scriptPrefixAnnotation == null) {
+			return Optional.empty();
+		}
+		AnnotationMirror annotation = getAnnotation(functionsClass, _scriptPrefixAnnotation);
+		return annotation == null ? Optional.empty()
+			: Optional.of((String) annotation.getElementValues().get(_scriptPrefixValue).getValue());
 	}
 
 	/**

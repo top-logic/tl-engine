@@ -52,6 +52,11 @@ import com.top_logic.util.TLResKeyUtil;
  * Import class that updates the documentation of the application from a certain path in the
  * workspace.
  * 
+ * <p>
+ * A page without a {@link TLDocExportImportConstants#CONTENT_FILE_NAME} that has the name of a TL-Script
+ * function gets the {@link ScriptFunctionContent documentation of the function} as content.
+ * </p>
+ * 
  * @author <a href="mailto:daniel.busche@top-logic.com">Daniel Busche</a>
  */
 public class DocumentationImporter {
@@ -327,7 +332,7 @@ public class DocumentationImporter {
 				contents = StringServices.EMPTY_STRING;
 			}
 		} else {
-			contents = StringServices.EMPTY_STRING;
+			contents = ScriptFunctionContent.getContent(locale, folderName).orElse(StringServices.EMPTY_STRING);
 		}
 
 		Map<String, BinaryData> images = getImages(log, resourcePath);

@@ -14,16 +14,19 @@ import test.com.top_logic.knowledge.wrap.person.TestPerson;
 
 import com.top_logic.base.security.device.TLSecurityDeviceManager;
 import com.top_logic.base.services.InitialRolesManager;
+import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonManager;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.search.expr.FunctionCall;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.config.operations.FunctionOperations;
 import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.model.security.SecurityConfigurationService;
+import com.top_logic.service.openapi.client.registry.conf.MethodDefinition;
 import com.top_logic.tool.boundsec.BoundHelper;
 import com.top_logic.tool.boundsec.manager.AccessManager;
 import com.top_logic.tool.boundsec.simple.CommandGroupRegistry;
@@ -137,8 +140,11 @@ public class TestRPCMethodOperation extends BasicTestCase {
 	 *        Whether the calling script is evaluated with security checks.
 	 */
 	private Object call(Person person, boolean usesSecurity) {
-		RPCMethod method = new RPCMethod(_handler, FUNCTION, new SearchExpression[0], usesSecurity);
-		QueryExecutor executor = QueryExecutor.executor(kb(), ModelService.getApplicationModel(), method);
+		MethodDefinition definition = TypedConfiguration.newConfigItem(MethodDefinition.class);
+		definition.update(definition.descriptor().getProperty(MethodDefinition.NAME_ATTRIBUTE), FUNCTION);
+		FunctionCall call =
+			new FunctionCall(new RPCMethod(definition, _handler), new SearchExpression[0], usesSecurity);
+		QueryExecutor executor = QueryExecutor.executor(kb(), ModelService.getApplicationModel(), call);
 		return TLContextManager.<Object, RuntimeException, RuntimeException> inPersonContext(person,
 			() -> executor.execute());
 	}

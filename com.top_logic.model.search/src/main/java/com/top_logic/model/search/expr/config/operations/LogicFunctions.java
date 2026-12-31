@@ -32,12 +32,13 @@ public class LogicFunctions extends TLScriptFunctions {
 	 * <code>else</code>.
 	 *
 	 * <p>
-	 * All of the above notations are equivalent. Alternative notation: <code>ifElse</code>.
+	 * All of the above notations are equivalent. Alternative notation: {@link #ifElse}.
 	 * </p>
 	 *
 	 * <p>
 	 * For case distinctions where multiple conditions must be evaluated, there is the alternative
-	 * <code>switch</code> syntax. This avoids the nesting of conditions and leads to a much better
+	 * <a class="tlObject" href="?page=switch">switch</a> syntax. This avoids the nesting of conditions and leads to a
+	 * much better
 	 * readability in this case.
 	 * </p>
 	 *
@@ -123,12 +124,13 @@ public class LogicFunctions extends TLScriptFunctions {
 	 *
 	 * <p>
 	 * Alternative notation for <code>if($text, $then, $else)</code>, which sometimes fits more
-	 * legibly into an evaluation chain, see <code>if</code> <code>.</code>
+	 * legibly into an evaluation chain, see {@link #ifThenElse if}.
 	 * </p>
 	 *
 	 * <p>
 	 * For case distinctions where multiple conditions must be evaluated, there is the alternative
-	 * <code>switch</code> syntax. This avoids the nesting of conditions and leads to a much better
+	 * <a class="tlObject" href="?page=switch">switch</a> syntax. This avoids the nesting of conditions and leads to a
+	 * much better
 	 * readability in this case.
 	 * </p>
 	 *
@@ -193,7 +195,7 @@ public class LogicFunctions extends TLScriptFunctions {
 	 *
 	 * <p>
 	 * <code>try</code> also catches the abort of a secured evaluation that reads an attribute the
-	 * current user may not read, see <code>Missing read permission</code>.
+	 * current user may not read, see {@link ModelFunctions#get Missing read permission}.
 	 * </p>
 	 *
 	 * <pre>try(
@@ -235,8 +237,8 @@ public class LogicFunctions extends TLScriptFunctions {
 	 * <code>a1, ..., an</code> expressions as arguments.
 	 *
 	 * <p>
-	 * The syntax with the explicit <code>apply(...)</code> may only be used for <code>user-defined
-	 * functions</code> defined in the same script. Expressions like <code>date.apply(2015, 8,
+	 * The syntax with the explicit <code>apply(...)</code> may only be used for <a class="tlObject"
+	 * href="?page=Functions">user-defined functions</a> defined in the same script. Expressions like <code>date.apply(2015, 8,
 	 * 6)</code> are not possible.
 	 * </p>
 	 *
@@ -328,7 +330,8 @@ public class LogicFunctions extends TLScriptFunctions {
 
 	/**
 	 * Applies the function <code>func</code> to the entire input value <code>input</code> and
-	 * returns the result of this function. Unlike <code>map()</code> or <code>foreach()</code>,
+	 * returns the result of this function. Unlike {@link CollectionFunctions#map map()} or
+	 * {@link CollectionFunctions#foreach foreach()},
 	 * which apply a function to each element of a set, <code>with()</code> applies the function to
 	 * the complete result of the previous expression in the chain.
 	 *
@@ -424,9 +427,9 @@ public class LogicFunctions extends TLScriptFunctions {
 	 * </p>
 	 *
 	 * <ul>
-	 * <li><code>Equality on daily values</code></li>
-	 * <li><code>Equality on floating point numbers</code></li>
-	 * <li><code>Equality on strings</code></li>
+	 * <li>{@link DateFunctions#isDateEqual Equality on daily values}</li>
+	 * <li>{@link NumberFunctions#isFloatEqual Equality on floating point numbers}</li>
+	 * <li>{@link StringFunctions#isStringEqual Equality on strings}</li>
 	 * </ul>
 	 *
 	 * <p>
@@ -495,8 +498,8 @@ public class LogicFunctions extends TLScriptFunctions {
 
 	/**
 	 * Boolean expression that evaluates to <code>true</code> if the result of evaluating
-	 * <code>e1</code> is greater than the result of evaluating <code>e2</code>. See <code>Greater
-	 * than</code> for alternative functions.
+	 * <code>e1</code> is greater than the result of evaluating <code>e2</code>. See
+	 * {@link #gt Greater than} for alternative functions.
 	 *
 	 * <p>
 	 * <b>Numbers</b>
@@ -520,7 +523,7 @@ public class LogicFunctions extends TLScriptFunctions {
 	 *
 	 * <p>
 	 * Since sets are compared element by element, the first set is greater than the second because
-	 * the number 4 is greater than the number 3 (see <code>Comparison operators</code>).
+	 * the number 4 is greater than the number 3 (see <a class="tlObject" href="?page=Comparisons">Comparison operators</a>).
 	 * </p>
 	 *
 	 * <p>
@@ -551,11 +554,11 @@ public class LogicFunctions extends TLScriptFunctions {
 	/**
 	 * Boolean expression that evaluates to <code>true</code> if the result of evaluating
 	 * <code>e1</code> is greater than the result of evaluating <code>e2</code>. See
-	 * <code>isGreater</code> for alternative functions.
+	 * {@link #isGreater} for alternative functions.
 	 *
 	 * <p>
 	 * Texts are compared by their character codes, so that the result does not depend on the
-	 * language of the user, see <code>comparison operators</code>.
+	 * language of the user, see <a class="tlObject" href="?page=Comparisons">comparison operators</a>.
 	 * </p>
 	 *
 	 * <p>
@@ -580,7 +583,7 @@ public class LogicFunctions extends TLScriptFunctions {
 	 *
 	 * <p>
 	 * Since sets are compared element by element, the first set is greater than the second because
-	 * the number 4 is greater than the number 3 (see <code>Comparison operators</code>).
+	 * the number 4 is greater than the number 3 (see <a class="tlObject" href="?page=Comparisons">Comparison operators</a>).
 	 * </p>
 	 *
 	 * <p>
@@ -615,7 +618,7 @@ public class LogicFunctions extends TLScriptFunctions {
 	 *
 	 * <p>
 	 * Texts are compared by their character codes, so that the result does not depend on the
-	 * language of the user, see <code>comparison operators</code>.
+	 * language of the user, see <a class="tlObject" href="?page=Comparisons">comparison operators</a>.
 	 * </p>
 	 *
 	 * <p>
@@ -640,7 +643,7 @@ public class LogicFunctions extends TLScriptFunctions {
 	 *
 	 * <p>
 	 * Since sets are compared element by element, the first set is greater than the second because
-	 * the number 4 is greater than the number 3 (see <code>Comparison operators</code>).
+	 * the number 4 is greater than the number 3 (see <a class="tlObject" href="?page=Comparisons">Comparison operators</a>).
 	 * </p>
 	 *
 	 * <p>
@@ -670,7 +673,7 @@ public class LogicFunctions extends TLScriptFunctions {
 	 *
 	 * <p>
 	 * Texts are compared by their character codes, so that the result does not depend on the
-	 * language of the user, see <code>comparison operators</code>.
+	 * language of the user, see <a class="tlObject" href="?page=Comparisons">comparison operators</a>.
 	 * </p>
 	 *
 	 * <p>
@@ -695,7 +698,7 @@ public class LogicFunctions extends TLScriptFunctions {
 	 *
 	 * <p>
 	 * Since sets are compared element by element, the first set is smaller than the second because
-	 * the number 3 is smaller than the number 4 (see <code>comparison operators</code>).
+	 * the number 3 is smaller than the number 4 (see <a class="tlObject" href="?page=Comparisons">comparison operators</a>).
 	 * </p>
 	 *
 	 * <p>
@@ -730,7 +733,7 @@ public class LogicFunctions extends TLScriptFunctions {
 	 *
 	 * <p>
 	 * Texts are compared by their character codes, so that the result does not depend on the
-	 * language of the user, see <code>comparison operators</code>.
+	 * language of the user, see <a class="tlObject" href="?page=Comparisons">comparison operators</a>.
 	 * </p>
 	 *
 	 * <p>
@@ -755,7 +758,7 @@ public class LogicFunctions extends TLScriptFunctions {
 	 *
 	 * <p>
 	 * Since sets are compared element by element, the first set is smaller than the second because
-	 * the number 3 is smaller than the number 4 (see <code>comparison operators</code>).
+	 * the number 3 is smaller than the number 4 (see <a class="tlObject" href="?page=Comparisons">comparison operators</a>).
 	 * </p>
 	 *
 	 * <p>
@@ -782,7 +785,7 @@ public class LogicFunctions extends TLScriptFunctions {
 
 	/**
 	 * Converts a value to a boolean. This conversion usually happens automatically when a value is
-	 * used in a context where a boolean is expected, e.g. in a <code>condition</code> like
+	 * used in a context where a boolean is expected, e.g. in a <a class="tlObject" href="?page=Conditions">condition</a> like
 	 * <code>$value.ifElse(true, false)</code>. The explicit conversion may be necessary if a boolean
 	 * value is to be stored in an attribute of a model element.
 	 *

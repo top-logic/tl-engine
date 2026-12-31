@@ -49,7 +49,7 @@ public class CollectionFunctions extends TLScriptFunctions {
 	 *
 	 * <p>
 	 * A list cannot be modified afterwards. To add new elements, for example,
-	 * <code>Concatenation</code> can be used to create a new list.
+	 * {@link #concat Concatenation} can be used to create a new list.
 	 * </p>
 	 *
 	 * <p>
@@ -94,7 +94,7 @@ public class CollectionFunctions extends TLScriptFunctions {
 
 	/**
 	 * Creates an empty set. A set cannot be modified afterwards, so no elements can be added. But it
-	 * can be used to create a new set, for example with <code>Concatenation</code>.
+	 * can be used to create a new set, for example with {@link #concat Concatenation}.
 	 *
 	 * <pre>none().size()</pre>
 	 *
@@ -115,7 +115,7 @@ public class CollectionFunctions extends TLScriptFunctions {
 	 * itself is a set. A <code>null</code> value results in the empty set.
 	 *
 	 * <p>
-	 * See also <code>Unpack</code>.
+	 * See also {@link #singleElement Unpack}.
 	 * </p>
 	 *
 	 * <p>
@@ -167,8 +167,8 @@ public class CollectionFunctions extends TLScriptFunctions {
 	 * <li><code>expr</code> is already a list: <code>expr</code> is returned</li>
 	 * <li><code>expr</code> is any collection (e.g. set): <code>expr</code> is converted to a
 	 * list.</li>
-	 * <li><code>expr</code> is <code>null</code>: An <code>Empty set</code> is returned.</li>
-	 * <li>For all other values a one-element set is created, see <code>Wrapping up</code>.</li>
+	 * <li><code>expr</code> is <code>null</code>: An {@link #none Empty set} is returned.</li>
+	 * <li>For all other values a one-element set is created, see {@link #singleton Wrapping up}.</li>
 	 * </ol>
 	 *
 	 * <p>
@@ -232,8 +232,8 @@ public class CollectionFunctions extends TLScriptFunctions {
 	 * <li><code>expr</code> is already a set: <code>expr</code> is returned</li>
 	 * <li><code>expr</code> is any collection (e.g. list): <code>expr</code> is converted to a set,
 	 * removing duplicate elements</li>
-	 * <li><code>expr</code> is <code>null</code>: an <code>Empty set</code> is returned</li>
-	 * <li>For all other values a one-element set is created, see <code>Pack</code></li>
+	 * <li><code>expr</code> is <code>null</code>: an {@link #none Empty set} is returned</li>
+	 * <li>For all other values a one-element set is created, see {@link #singleton Pack}</li>
 	 * </ol>
 	 *
 	 * <p>
@@ -365,12 +365,12 @@ public class CollectionFunctions extends TLScriptFunctions {
 	 *
 	 * <p>
 	 * If all parts are scalar values, the expression is equivalent to <code>list($s1, $s2, ...,
-	 * $sN)</code> (see <code>List from single values</code>).
+	 * $sN)</code> (see {@link #list List from single values}).
 	 * </p>
 	 *
 	 * <p>
 	 * Otherwise the expression is also equivalent to <code>list($s1, $s2, ..., $sN).flatten()</code>
-	 * (see <code>Flatten</code>).
+	 * (see {@link #flatten Flatten}).
 	 * </p>
 	 *
 	 * <p>
@@ -454,7 +454,7 @@ public class CollectionFunctions extends TLScriptFunctions {
 	 *
 	 * @param expr
 	 *        An expression whose size is to be measured. Can be a list, set or even a
-	 *        <code>dictionary</code>. Type: Business object/set.
+	 *        <a class="tlObject" href="?page=Dictionaries">dictionary</a>. Type: Business object/set.
 	 * @return The number of elements of the given set/list <code>expr</code> or the number of mappings in
 	 *         the dictionary. expr.
 	 */
@@ -528,7 +528,7 @@ public class CollectionFunctions extends TLScriptFunctions {
 	 * multiple elements, then an error is returned.
 	 *
 	 * <p>
-	 * See also <code>Pack</code>.
+	 * See also {@link #singleton Pack}.
 	 * </p>
 	 *
 	 * <p>
@@ -934,8 +934,8 @@ public class CollectionFunctions extends TLScriptFunctions {
 	 * <p>
 	 * In a secured evaluation, an element whose predicate reads an attribute the current user may
 	 * not read is not contained in the result, even if the predicate would be <code>true</code> for
-	 * an empty value (e.g. <code>== null</code> or a negation), see <code>Missing read
-	 * permission</code>.
+	 * an empty value (e.g. <code>== null</code> or a negation), see
+	 * {@link ModelFunctions#get Missing read permission}.
 	 * </p>
 	 *
 	 * <p>
@@ -971,19 +971,20 @@ public class CollectionFunctions extends TLScriptFunctions {
 	 *
 	 * <p>
 	 * Used when the result of the mapping is relevant. If the side effect (see
-	 * <code>Transactions</code>) of the function <code>func</code> is to be considered instead, then
-	 * <code>foreach()</code> is used as an alternative.
+	 * <a class="tlObject" href="?page=Transactions">Transactions</a>) of the function <code>func</code> is to be
+	 * considered instead, then
+	 * {@link #foreach foreach()} is used as an alternative.
 	 * </p>
 	 *
 	 * <p>
-	 * If the result of the function is a set, then the result set must be <code>flattened</code>
+	 * If the result of the function is a set, then the result set must be {@link #flatten flattened}
 	 * afterwards, since sets of sets are not supported as final results of expressions
 	 * </p>
 	 *
 	 * <p>
 	 * In a secured evaluation, an element for which <code>func</code> reads an attribute the current
-	 * user may not read is left out of the result, see <code>Missing read permission</code>.
-	 * <code>foreach()</code>, in contrast, aborts in this case.
+	 * user may not read is left out of the result, see {@link ModelFunctions#get Missing read permission}.
+	 * {@link #foreach foreach()}, in contrast, aborts in this case.
 	 * </p>
 	 *
 	 * <p>
@@ -1011,13 +1012,13 @@ public class CollectionFunctions extends TLScriptFunctions {
 
 	/**
 	 * Applies the <code>func</code> function to each element of the <code>set</code> and returns the
-	 * set of evaluation results. Alternative syntax for <code>map()</code>, if not the result of the
+	 * set of evaluation results. Alternative syntax for {@link #map map()}, if not the result of the
 	 * mapping but the side effect of the function is relevant.
 	 *
 	 * <p>
 	 * In a secured evaluation, <code>foreach()</code> aborts if <code>func</code> reads an attribute
-	 * the current user may not read, see <code>Missing read permission</code>. Unlike
-	 * <code>map()</code>, it does not leave out any element, so that an operation is never performed
+	 * the current user may not read, see {@link ModelFunctions#get Missing read permission}. Unlike
+	 * {@link #map map()}, it does not leave out any element, so that an operation is never performed
 	 * for only part of the elements.
 	 * </p>
 	 *
@@ -1141,7 +1142,7 @@ public class CollectionFunctions extends TLScriptFunctions {
 	 * Two-dimensional sets (i.e. sets that contain sets as elements again) are not supported as
 	 * final result. Therefore, all elements in the inner sets must be unpacked and stored as
 	 * elements of the outer set instead. One therefore needs <code>flatten</code><code>()</code> for
-	 * example when $<code>set.map($func)</code> (see <code>Map</code>) is called and
+	 * example when $<code>set.map($func)</code> (see {@link #map Map}) is called and
 	 * <code>func</code> itself returns a set.
 	 * </p>
 	 *
@@ -1496,8 +1497,8 @@ public class CollectionFunctions extends TLScriptFunctions {
 	}
 
 	/**
-	 * Sorts the <code>set</code>. The order of the sort can be reversed by the <code>Comparison
-	 * reversal</code>.
+	 * Sorts the <code>set</code>. The order of the sort can be reversed by the
+	 * {@link #desc Comparison reversal}.
 	 *
 	 * <p>
 	 * Texts are ordered by the rules of the current user's language: in German, "Ärzte" stands
@@ -1509,8 +1510,8 @@ public class CollectionFunctions extends TLScriptFunctions {
 	 * The same list can therefore be sorted differently for two users. If the result of
 	 * <code>sort()</code> is stored or cached, it keeps, for all users, the order in the language of
 	 * the user who caused the computation. If the order must not depend on the language, e.g. for
-	 * technical keys written to a file, pass a comparison function built from the <code>comparison
-	 * operators</code>, see the last example.
+	 * technical keys written to a file, pass a comparison function built from the <a class="tlObject"
+	 * href="?page=Comparisons">comparison operators</a>, see the last example.
 	 * </p>
 	 *
 	 * <p>
@@ -1555,17 +1556,17 @@ public class CollectionFunctions extends TLScriptFunctions {
 	 * </p>
 	 *
 	 * <p>
-	 * A comparison function ordering texts in the language of the user uses the <code>comparative
-	 * value</code> of the two elements.
+	 * A comparison function ordering texts in the language of the user uses the
+	 * {@link #compare comparative value} of the two elements.
 	 * </p>
 	 *
 	 * @param set
 	 *        A set of elements to be sorted. Type: Set.
 	 * @param comparator
 	 *        A comparator function that is used to sort the elements. The comparator function can be
-	 *        created from an access function, see <code>Comparison function</code>. Type: Function.
-	 *        Default: The elements are compared directly with each other, see <code>Comparison
-	 *        operators</code>. Texts are ordered in the language of the current user, and so are objects by
+	 *        created from an access function, see {@link #comparator Comparison function}. Type: Function.
+	 *        Default: The elements are compared directly with each other, see <a class="tlObject"
+	 *        href="?page=Comparisons">Comparison operators</a>. Texts are ordered in the language of the current user, and so are objects by
 	 *        their labels, classifiers of an ordered enumeration by their position. For another order, a
 	 *        comparison function is given. A comparison function expects two arguments <code>x</code> and
 	 *        <code>y</code>. The result is a value less than, equal to, or greater than <code>0</code>, if
@@ -1582,13 +1583,13 @@ public class CollectionFunctions extends TLScriptFunctions {
 	}
 
 	/**
-	 * Constructs a comparison function for <code>sort()</code> from an access function which
+	 * Constructs a comparison function for {@link #sort sort()} from an access function which
 	 * calculates a comparison key from a list element. Sorting a list with such a comparator
 	 * establishes an order of the values supplied by the access function.
 	 *
 	 * <p>
 	 * Texts used as comparison keys are ordered in the language of the current user, as by
-	 * <code>sort()</code> without a comparison function.
+	 * {@link #sort sort()} without a comparison function.
 	 * </p>
 	 *
 	 * <p>
@@ -1627,15 +1628,16 @@ public class CollectionFunctions extends TLScriptFunctions {
 	 *
 	 * <p>
 	 * In the above example, the comparison function is specified directly. Here, the name property
-	 * must be accessed twice, and the two values are compared with the <code>comparative
-	 * value</code> function. The operators <code>&lt;</code> and <code>&gt;</code> would order texts
-	 * by their character codes instead, see <code>comparison operators</code>.
+	 * must be accessed twice, and the two values are compared with the
+	 * {@link #compare comparative value} function. The operators <code>&lt;</code> and
+	 * <code>&gt;</code> would order texts
+	 * by their character codes instead, see <a class="tlObject" href="?page=Comparisons">comparison operators</a>.
 	 * </p>
 	 *
 	 * @param fun
 	 *        An access function that computes comparison keys from the given list elements, which can be
 	 *        used for comparison. Type: Function.
-	 * @return A comparison function that can be used for <code>sorting</code> sets and lists.
+	 * @return A comparison function that can be used for {@link #sort sorting} sets and lists.
 	 */
 	@Label("Comparison function")
 	public static SearchExpression comparator(@Mandatory SearchExpression fun) {
@@ -1659,11 +1661,11 @@ public class CollectionFunctions extends TLScriptFunctions {
 	 * </p>
 	 *
 	 * <p>
-	 * Texts are in the reverse order of the current user's language, see <code>Sort</code>.
+	 * Texts are in the reverse order of the current user's language, see {@link #sort Sort}.
 	 * </p>
 	 *
 	 * <p>
-	 * See also <code>Comparative value</code>.
+	 * See also {@link #compare Comparative value}.
 	 * </p>
 	 *
 	 * <p>
@@ -1688,7 +1690,7 @@ public class CollectionFunctions extends TLScriptFunctions {
 	 * </p>
 	 *
 	 * @param cmp
-	 *        The result of a <code>Comparison function</code>. Type: Set.
+	 *        The result of a {@link #comparator Comparison function}. Type: Set.
 	 * @return The result of the comparison function <code>cmp</code> in reverse order.
 	 */
 	@Label("Comparison reversal")
@@ -1703,8 +1705,8 @@ public class CollectionFunctions extends TLScriptFunctions {
 	 *
 	 * <p>
 	 * Texts are compared by the rules of the current user's language, in the same order as by
-	 * <code>sort()</code>. The result is 0 for equal texts only. The <code>comparison
-	 * operators</code> such as <code>&lt;</code>, in contrast, compare texts by their character
+	 * {@link #sort sort()}. The result is 0 for equal texts only. The <a class="tlObject"
+	 * href="?page=Comparisons">comparison operators</a> such as <code>&lt;</code>, in contrast, compare texts by their character
 	 * codes. A condition that must have the same result for all users therefore uses the operators,
 	 * not the sign of the comparison result.
 	 * </p>
@@ -1762,7 +1764,7 @@ public class CollectionFunctions extends TLScriptFunctions {
 	 *
 	 * <p>
 	 * Lists are compared element by element until one element is greater or less for a pair of
-	 * elements, see <code>Comparison operators</code>.
+	 * elements, see <a class="tlObject" href="?page=Comparisons">Comparison operators</a>.
 	 * </p>
 	 *
 	 * <p>
@@ -1777,14 +1779,16 @@ public class CollectionFunctions extends TLScriptFunctions {
 	 * </p>
 	 *
 	 * <p>
-	 * See the example "Comparison with comparison function" in <code>Sort</code>.
+	 * See the example "Comparison with comparison function" in {@link #sort Sort}.
 	 * </p>
 	 *
 	 * @param expr1
-	 *        An element to be compared with <code>expr2</code>. See <code>Comparison operators</code>.
+	 *        An element to be compared with <code>expr2</code>. See <a class="tlObject"
+	 *        href="?page=Comparisons">Comparison operators</a>.
 	 *        Type: Number/string/boolean/business object.
 	 * @param expr2
-	 *        An element to be compared with <code>expr1</code>. See <code>Comparison operators</code>.
+	 *        An element to be compared with <code>expr1</code>. See <a class="tlObject"
+	 *        href="?page=Comparisons">Comparison operators</a>.
 	 *        Type: Number/string/boolean/business object.
 	 * @return Depending on result the function returns:
 	 *
@@ -1872,7 +1876,7 @@ public class CollectionFunctions extends TLScriptFunctions {
 	 *
 	 * <p>
 	 * Note: The same result can be achieved much easier and more efficiently using the expression
-	 * <code>count(1, 10)</code>, see <code>Count</code>.
+	 * <code>count(1, 10)</code>, see {@link #count Count}.
 	 * </p>
 	 *
 	 * <p>

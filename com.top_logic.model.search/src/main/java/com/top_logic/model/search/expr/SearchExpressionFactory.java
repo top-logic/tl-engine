@@ -50,28 +50,28 @@ public class SearchExpressionFactory {
 	}
 
 	/**
-	 * Sets the {@link GenericMethodWithSecurity#usesSecurity() security flag} of the given method
+	 * Sets the {@link FunctionCall#usesSecurity() security flag} of the given
 	 * call.
 	 *
 	 * <p>
-	 * A {@link GenericMethodWithSecurity} is re-created from its
-	 * {@link com.top_logic.model.search.expr.config.operations.MethodBuilder} with security enabled.
+	 * A {@link FunctionCall} is re-created from its {@link FunctionCall#getFunction() function} with
+	 * security enabled.
 	 * A generic transformation tree therefore carries the flag of the original call in a wrapper
 	 * node that is materialized by this method.
 	 * </p>
 	 *
-	 * @param method
-	 *        The method call to update.
+	 * @param call
+	 *        The call to update.
 	 * @param usesSecurity
-	 *        See {@link GenericMethodWithSecurity#usesSecurity()}.
-	 * @return The given method call.
+	 *        See {@link FunctionCall#usesSecurity()}.
+	 * @return The given call.
 	 *
-	 * @see com.top_logic.model.search.expr.visit.GenericDescendingVisitor#visitGenericMethod(GenericMethod,
+	 * @see com.top_logic.model.search.expr.visit.GenericDescendingVisitor#visitFunctionCall(FunctionCall,
 	 *      Object)
 	 */
-	public static GenericMethodWithSecurity withSecurity(GenericMethodWithSecurity method, boolean usesSecurity) {
-		method.setUsesSecurity(usesSecurity);
-		return method;
+	public static FunctionCall withSecurity(FunctionCall call, boolean usesSecurity) {
+		call.setUsesSecurity(usesSecurity);
+		return call;
 	}
 
 	/**

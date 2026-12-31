@@ -7,9 +7,9 @@ package com.top_logic.model.search.readonly;
 
 import java.util.List;
 
+import com.top_logic.model.search.configured.ConfiguredScript;
 import com.top_logic.model.search.configured.ConfiguredTLScriptFunctions;
-import com.top_logic.model.search.configured.QueryExecutorMethod;
-import com.top_logic.model.search.expr.GenericMethod;
+import com.top_logic.model.search.expr.FunctionCall;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.SideEffect;
 import com.top_logic.model.search.expr.Update;
@@ -24,7 +24,7 @@ import com.top_logic.model.search.expr.visit.DefaultDescendingVisitor;
  * {@link ReadOnlyScripts#compileReadOnly(String)} takes a script without an effect, and who rolls
  * back what a script did has to know whether every effect is a write to the knowledge base, which is
  * all a rollback takes back. The effect of a single function is its
- * {@link GenericMethod#getSideEffect()}.
+ * {@link FunctionCall#getSideEffect()}.
  * </p>
  *
  * <p>
@@ -77,7 +77,7 @@ public final class SideEffects {
 	 * <p>
 	 * A rolled-back transaction takes back what such a script wrote, and nothing else: a sent mail, a
 	 * call to another system - and every function that does not declare to write only to the
-	 * knowledge base, see {@link GenericMethod#getSideEffect()}.
+	 * knowledge base, see {@link FunctionCall#getSideEffect()}.
 	 * </p>
 	 *
 	 * <p>
@@ -98,15 +98,15 @@ public final class SideEffects {
 	 * <p>
 	 * For a call of a configured TL-Script function, the answer is read from the current bodies of
 	 * the configured functions, see {@link ConfiguredTLScriptFunctions#getSideEffect(String)}: the
-	 * compiled call itself does not know it, see {@link QueryExecutorMethod#getSideEffect()}.
+	 * compiled call itself does not know it, see {@link ConfiguredScript#getSideEffect(SearchExpression[])}.
 	 * </p>
 	 */
-	private static SideEffect effectOf(GenericMethod function) {
-		if (function instanceof QueryExecutorMethod) {
+	private static SideEffect effectOf(FunctionCall call) {
+		if (call.getFunction() instanceof ConfiguredScript) {
 			ConfiguredTLScriptFunctions<?> functions = configuredFunctions();
-			return functions == null ? SideEffect.OUTSIDE : functions.getSideEffect(function.getName());
+			return functions == null ? SideEffect.OUTSIDE : functions.getSideEffect(call.getName());
 		}
-		return function.getSideEffect();
+		return call.getSideEffect();
 	}
 
 	private static ConfiguredTLScriptFunctions<?> configuredFunctions() {
@@ -117,9 +117,9 @@ public final class SideEffects {
 	/**
 	 * The text naming the given function with an effect outside the knowledge base.
 	 */
-	private static String outsideName(GenericMethod function) {
-		String name = function.getName();
-		if (function instanceof QueryExecutorMethod) {
+	private static String outsideName(FunctionCall call) {
+		String name = call.getName();
+		if (call.getFunction() instanceof ConfiguredScript) {
 			ConfiguredTLScriptFunctions<?> functions = configuredFunctions();
 			String builtIn = functions == null ? null : functions.getOutsideFunction(name);
 			if (builtIn != null) {
@@ -140,7 +140,7 @@ public final class SideEffects {
 		}
 
 		@Override
-		protected String composeGenericMethod(GenericMethod expr, Void arg, List<String> argumentsResult) {
+		protected String composeFunctionCall(FunctionCall expr, Void arg, List<String> argumentsResult) {
 			if (effectOf(expr) != SideEffect.NONE) {
 				return expr.getName();
 			}
@@ -159,7 +159,7 @@ public final class SideEffects {
 		static final OutsideKnowledgeBase INSTANCE = new OutsideKnowledgeBase();
 
 		@Override
-		protected String composeGenericMethod(GenericMethod expr, Void arg, List<String> argumentsResult) {
+		protected String composeFunctionCall(FunctionCall expr, Void arg, List<String> argumentsResult) {
 			if (effectOf(expr) == SideEffect.OUTSIDE) {
 				return outsideName(expr);
 			}

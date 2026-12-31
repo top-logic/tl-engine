@@ -58,6 +58,13 @@ public class TestStructuredTextKind extends AbstractSearchExpressionTest {
 		assertEquals("house", execute(search("text -> localize($text, 'en')"), text));
 	}
 
+	/**
+	 * A dictionary without texts is no text, neither a structured nor a plain one.
+	 */
+	public void testNoTexts() throws Exception {
+		assertNull(eval("texts -> internationalize($texts, translate: false)", Map.of()));
+	}
+
 	public void testTranslationKeepsImages() {
 		BinaryData logo = BinaryDataFactory.createBinaryData(new byte[] { 1 }, "image/png", "logo.png");
 		StructuredText text = new StructuredText("<p>Haus</p>", Map.of("logo.png", logo));

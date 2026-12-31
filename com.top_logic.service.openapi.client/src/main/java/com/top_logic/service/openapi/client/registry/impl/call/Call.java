@@ -6,7 +6,8 @@
 package com.top_logic.service.openapi.client.registry.impl.call;
 
 import com.top_logic.model.search.expr.EvalContext;
-import com.top_logic.model.search.expr.GenericMethod;
+import com.top_logic.model.search.expr.FunctionCall;
+import com.top_logic.model.search.expr.config.operations.ScriptFunction;
 
 /**
  * Arguments passed to a TL-Script function call.
@@ -33,7 +34,7 @@ public interface Call {
 
 	/**
 	 * Creates a {@link Call} from the signature of
-	 * {@link GenericMethod#eval(Object[], EvalContext)}.
+	 * {@link ScriptFunction#eval(FunctionCall, Object[], EvalContext)}.
 	 */
 	static Call newInstance(Object self, Object[] arguments) {
 		return new Call() {

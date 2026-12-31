@@ -27,6 +27,7 @@ import com.top_logic.model.search.expr.CallReference;
 import com.top_logic.model.search.expr.EvalContext;
 import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.SearchExpression;
+import com.top_logic.model.search.expr.config.ExprPrinter;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.config.SearchBuilder;
 import com.top_logic.model.search.expr.interpreter.SearchExpressionPart;
@@ -128,6 +129,8 @@ import com.top_logic.model.search.expr.trace.ScriptTracer;
  */
 public abstract class TLScriptFunctions {
 
+	private static final String NO_SOURCE = "<no-source>";
+
 	/**
 	 * Stands for the call of the function in an error message, e.g. as context of
 	 * {@link SearchExpression#asInt(SearchExpressionPart, Object)}.
@@ -139,7 +142,7 @@ public abstract class TLScriptFunctions {
 	 */
 	protected static SearchExpression call(String function, SearchExpression... arguments)
 			throws ConfigurationException {
-		return SearchBuilder.getInstance().getBuilder(function).build(null, arguments);
+		return SearchBuilder.getInstance().getFunction(function).build(null, arguments);
 	}
 
 	/**
@@ -158,7 +161,7 @@ public abstract class TLScriptFunctions {
 	 * The source code of the given call for an error message.
 	 */
 	protected static String source(Expr call) {
-		return AbstractMethodBuilder.toString(call);
+		return call == null ? NO_SOURCE : ExprPrinter.toString(call);
 	}
 
 	/**

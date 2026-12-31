@@ -1,11 +1,9 @@
 <?xml version="1.0" encoding="utf-8" ?>
 
-<application config:interface="com.top_logic.basic.config.ApplicationConfig$Config"
-	xmlns:config="http://www.top-logic.com/ns/config/6.0"
->
+<application xmlns:config="http://www.top-logic.com/ns/config/6.0">
 	<services>
 		<config service-class="com.top_logic.model.search.configured.ConfiguredTLScriptFunctions"
-			config:override="true"
+			config:operation="add"
 		>
 			<instance class="com.top_logic.model.search.configured.ConfiguredTLScriptFunctions">
 				<scripts>
@@ -26,16 +24,16 @@
 								type="tl.core:String"
 							>
 								<description key="dynamic.23dcb41a-ae44-40ec-b25a-cc3bc88f2190">
-									<en>The name of the new "Demo A" object.</en>
-									<de>Der Name des neuen "Demo A" Objekt.</de>
+									<en><![CDATA[The name of the new "Demo A" object.]]></en>
+									<de><![CDATA[Der Name des neuen "Demo A" Objekt.]]></de>
 								</description>
 							</parameter>
 							<parameter name="parent"
 								type="tl.element:StructuredElementContainer"
 							>
 								<description key="dynamic.feb2d868-d9ca-4c00-bfb1-35845e98e868">
-									<en>The parent element of the new element.</en>
-									<de>Das Elternelement des neuen Elementes.</de>
+									<en><![CDATA[The parent element of the new element.]]></en>
+									<de><![CDATA[Das Elternelement des neuen Elementes.]]></de>
 								</description>
 							</parameter>
 						</parameters>
@@ -66,8 +64,8 @@
 								type="tl.element:StructuredElement"
 							>
 								<description key="dynamic.1ac2fa11-3fdc-4e2c-a4bf-f4b3324d19d3">
-									<en>The parent element of the new "Demo C".</en>
-									<de>Das Elternelement des neuen "Demo C".</de>
+									<en><![CDATA[The parent element of the new "Demo C".]]></en>
+									<de><![CDATA[Das Elternelement des neuen "Demo C".]]></de>
 								</description>
 							</parameter>
 						</parameters>
@@ -96,8 +94,8 @@
 								type="tl.model:TLClass"
 							>
 								<description key="dynamic.dbdfea8a-43f0-47dc-ae35-2ac425e0c38c">
-									<en>The type whose instances are to be determined.</en>
-									<de>Der Typ dessen Instanzen bestimmt werden sollen.</de>
+									<en><![CDATA[The type whose instances are to be determined.]]></en>
+									<de><![CDATA[Der Typ dessen Instanzen bestimmt werden sollen.]]></de>
 								</description>
 							</parameter>
 							<parameter name="names"
@@ -106,8 +104,8 @@
 								type="tl.core:String"
 							>
 								<description key="dynamic.22ea87ed-2708-40c6-a558-b707fa20c6f3">
-									<en>The names of the objects you are looking for.</en>
-									<de>Die Namen der gesuchten Objekte.</de>
+									<en><![CDATA[The names of the objects you are looking for.]]></en>
+									<de><![CDATA[Die Namen der gesuchten Objekte.]]></de>
 								</description>
 							</parameter>
 						</parameters>
@@ -145,8 +143,8 @@
 								type="test.optionprovider:WithOptions"
 							>
 								<description key="dynamic.986e7335-ee0b-4ea1-bf57-d812d55e43c7">
-									<en>The "Object with options" for which the basic option list is required.</en>
-									<de>Das "Objekt mit Optionen" für das die Basis Optionsliste benötigt wird.</de>
+									<en><![CDATA[The "Object with options" for which the basic option list is required.]]></en>
+									<de><![CDATA[Das "Objekt mit Optionen" für das die Basis Optionsliste benötigt wird.]]></de>
 								</description>
 							</parameter>
 						</parameters>
@@ -176,8 +174,8 @@
 								type="DemoTypes:DemoTypes.A"
 							>
 								<description key="dynamic.9c4b2a1d-5e6f-4a7b-8c9d-0e1f2a3b4c5d">
-									<en>The A whose responsible person becomes an administrator.</en>
-									<de>Das A, dessen Verantwortlicher Administrator wird.</de>
+									<en><![CDATA[The A whose responsible person becomes an administrator.]]></en>
+									<de><![CDATA[Das A, dessen Verantwortlicher Administrator wird.]]></de>
 								</description>
 							</parameter>
 						</parameters>

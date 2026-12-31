@@ -26,8 +26,9 @@ import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.TLType;
 import com.top_logic.model.search.configured.ConfiguredTLScriptFunctions;
-import com.top_logic.model.search.configured.QueryExecutorMethod;
+import com.top_logic.model.search.configured.ConfiguredScript;
 import com.top_logic.model.search.expr.EvalContext;
+import com.top_logic.model.search.expr.FunctionCall;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.security.ModelAccessRights;
@@ -243,7 +244,8 @@ public class AccessFunctions extends TLScriptFunctions {
 	 *
 	 * <p>
 	 * Reading an attribute the user may not read aborts a secured evaluation instead of delivering
-	 * the empty value (see <code>Missing read permission</code>). Use this function to treat such an
+	 * the empty value (see {@link ModelFunctions#get Missing read permission}). Use this function to
+	 * treat such an
 	 * attribute as empty, see the example below.
 	 * </p>
 	 *
@@ -431,7 +433,7 @@ public class AccessFunctions extends TLScriptFunctions {
 	public static final class CallCheck implements CallProperties {
 		@Override
 		public void check(Expr call, SearchExpression[] arguments) throws ConfigurationException {
-			if (!(arguments[0] instanceof QueryExecutorMethod)) {
+			if (!(arguments[0] instanceof FunctionCall checked && checked.getFunction() instanceof ConfiguredScript)) {
 				throw error(ERROR_CAN_CALL_NO_CALL__EXPR, call);
 			}
 		}
@@ -444,7 +446,7 @@ public class AccessFunctions extends TLScriptFunctions {
 
 		@Override
 		public Computed compute(SearchExpression[] arguments, EvalContext definitions) {
-			QueryExecutorMethod call = (QueryExecutorMethod) arguments[0];
+			FunctionCall call = (FunctionCall) arguments[0];
 			Object[] values = Arrays.stream(call.getArguments())
 				.map(argument -> argument == null ? null : argument.eval(definitions))
 				.toArray();
@@ -602,7 +604,6 @@ public class AccessFunctions extends TLScriptFunctions {
 	@Label("Filter objects for discoverability")
 	@SideEffectFree
 	@Unfiltered
-	@CallDependent(CallProperties.Constant.class)
 	@ResultType(ofArgument = 0)
 	public static Object filterSecurity(@Mandatory Object base, @UsesSecurity boolean withSecurity) {
 		return discoverable(base, withSecurity);

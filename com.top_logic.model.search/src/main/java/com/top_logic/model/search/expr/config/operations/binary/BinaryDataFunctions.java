@@ -164,11 +164,11 @@ public class BinaryDataFunctions extends TLScriptFunctions {
 	 * @param name
 	 *        name of the file to create. Type: string.
 	 * @param contentType
-	 *        Content-Type of the file to be created. Type: String. Default: Is inferred from the name, e.g.
-	 *        "text/plain" for "*.txt".
+	 *        Content-Type of the file to be created. Type: String. Default: The type given in a data URL,
+	 *        otherwise it is inferred from the name, e.g. "text/plain" for "*.txt".
 	 * @return The binary value extracted from the Base64 encoding.
 	 */
-	@Label("Bae64 decoding")
+	@Label("Base64 decoding")
 	@SideEffectFree(canEvaluateAtCompileTime = true)
 	@Unfiltered
 	public static BinaryData base64Decode(@Mandatory Object input, @StringDefault("data") Object name,
@@ -178,13 +178,21 @@ public class BinaryDataFunctions extends TLScriptFunctions {
 			return null;
 		}
 		String data = encoded;
+		String type = asString(contentType);
 		if (encoded.startsWith(DATA_PREFIX)) {
 			int separator = encoded.indexOf(BASE64_MARKER);
 			if (separator >= 0) {
 				data = encoded.substring(separator + BASE64_MARKER.length());
+				if (type.isEmpty()) {
+					type = encoded.substring(DATA_PREFIX.length(), separator);
+				}
 			}
 		}
-		return BinaryDataFactory.decodeBase64(data, asString(contentType), asString(name));
+		String fileName = asString(name);
+		if (type.isEmpty()) {
+			type = MimeTypesModule.getInstance().getMimeType(fileName);
+		}
+		return BinaryDataFactory.decodeBase64(data, type, fileName);
 	}
 
 	/**
@@ -193,8 +201,9 @@ public class BinaryDataFunctions extends TLScriptFunctions {
 	 * @param name
 	 *        Name of the file. Type: String.
 	 * @param entries
-	 *        List of files to be packed into the archive. These can either consist of <code>ZIP
-	 *        entries</code> or directly represent binary values. To represent a folder structure in the
+	 *        List of files to be packed into the archive. These can either consist of
+	 *        {@link #zipEntry ZIP entries} or directly represent binary values. To represent a folder
+	 *        structure in the
 	 *        archive, the names of the files must consist of a path separated by <code>"/"</code>. Binary
 	 *        values in the content only need to be explicitly packed into a ZIP entry if additional
 	 *        information such as comments or compression is to be customized per file. Type: List of ZIP
@@ -228,7 +237,7 @@ public class BinaryDataFunctions extends TLScriptFunctions {
 	}
 
 	/**
-	 * Constructs an entry for a ZIP archive, see <code><code>zipArchive()</code></code>.
+	 * Constructs an entry for a ZIP archive, see <code>{@link #zipArchive zipArchive()}</code>.
 	 *
 	 * @param contents
 	 *        File to be packed into the archive. The file name also determines the folder inside the
@@ -246,6 +255,7 @@ public class BinaryDataFunctions extends TLScriptFunctions {
 	@Label("Create ZIP entry")
 	@SideEffectFree(canEvaluateAtCompileTime = true)
 	@Unfiltered
+	@ResultType("tl.core:Binary")
 	public static ZipEntrySource zipEntry(@Mandatory BinaryDataSource contents, String comment, Object time,
 			@BooleanDefault(true) boolean compress) {
 		Long modified = asMillis(time);
@@ -440,7 +450,7 @@ public class BinaryDataFunctions extends TLScriptFunctions {
 
 	/**
 	 * Decompresses the given binary data that was compressed using the GZIP compression format, see
-	 * <code>GZIP compression</code>.
+	 * {@link #gzip GZIP compression}.
 	 *
 	 * <pre>binary(name: "hello.txt", data: "Hello world!", encoding: "utf-8").gzip().gunzip()</pre>
 	 *

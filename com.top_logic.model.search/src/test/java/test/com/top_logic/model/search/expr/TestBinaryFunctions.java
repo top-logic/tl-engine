@@ -453,6 +453,19 @@ public class TestBinaryFunctions extends AbstractSearchExpressionTest {
 		return buffer.toByteArray();
 	}
 
+	/**
+	 * Without an explicit content type, the one of a data URL is used, or the one derived from the name.
+	 */
+	public void testBase64DecodeContentType() throws Exception {
+		assertEquals("text/plain", eval("base64Decode('SGVsbG8=', name: 'greeting.txt').binaryContentType()"));
+		assertEquals("application/octet-stream", eval("base64Decode('SGVsbG8=').binaryContentType()"));
+		assertEquals("image/png",
+			eval("base64Decode('data:image/png;base64,SGVsbG8=', name: 'greeting.txt').binaryContentType()"));
+		assertEquals("text/plain", eval("base64Decode('data:;base64,SGVsbG8=', 'greeting.txt').binaryContentType()"));
+		assertEquals("image/gif",
+			eval("base64Decode('data:image/png;base64,SGVsbG8=', contentType: 'image/gif').binaryContentType()"));
+	}
+
 	public static Test suite() {
 		return suite(TestBinaryFunctions.class, SchedulerService.Module.INSTANCE);
 	}

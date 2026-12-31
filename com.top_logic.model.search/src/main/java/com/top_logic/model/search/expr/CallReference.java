@@ -19,7 +19,7 @@ import com.top_logic.util.error.TopLogicException;
  * <p>
  * The Java method implementing a function does not know the expression calling it. It passes a
  * {@link CallReference} where a message names the expression. The evaluation of the call
- * {@link #resolve(TopLogicException, GenericMethod) replaces} it by the expression.
+ * {@link #resolve(TopLogicException, FunctionCall) replaces} it by the expression.
  * </p>
  *
  * @see TLScriptFunctions#CALL
@@ -45,7 +45,7 @@ public final class CallReference extends LazyTypedAnnotatable implements SearchE
 		return new CallReference(index);
 	}
 
-	private Object resolve(GenericMethod call) {
+	private Object resolve(FunctionCall call) {
 		return _argument == WHOLE_CALL ? call : call.getArguments()[_argument];
 	}
 
@@ -54,7 +54,7 @@ public final class CallReference extends LazyTypedAnnotatable implements SearchE
 	 *
 	 * @return The given exception, if its message refers to no call.
 	 */
-	public static TopLogicException resolve(TopLogicException failure, GenericMethod call) {
+	public static TopLogicException resolve(TopLogicException failure, FunctionCall call) {
 		ResKey message = failure.getErrorKey();
 		Object[] arguments = message.arguments();
 		if (failure.getClass() != TopLogicException.class

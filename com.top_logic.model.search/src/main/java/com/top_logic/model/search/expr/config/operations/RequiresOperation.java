@@ -13,7 +13,6 @@ import java.lang.annotation.Retention;
 import java.lang.annotation.Target;
 
 import com.top_logic.model.search.WithSecurityCheck;
-import com.top_logic.model.search.expr.GenericMethodWithSecurity;
 import com.top_logic.model.search.expr.config.SearchBuilder;
 import com.top_logic.tool.boundsec.BoundCommandGroup;
 import com.top_logic.tool.boundsec.simple.CommandGroupRegistry;
@@ -24,7 +23,7 @@ import com.top_logic.tool.boundsec.simple.CommandGroupRegistry;
  *
  * <p>
  * The annotation is placed at a {@link TLScriptFunctions} method, at a {@link TLScriptFunctions}
- * class for all of its methods, or at the {@link GenericMethodWithSecurity} class implementing a
+ * class for all of its methods, or at the {@link ScriptFunction} class describing a
  * function. A subclass inherits the annotation of its superclass.
  * </p>
  *
@@ -58,7 +57,7 @@ import com.top_logic.tool.boundsec.simple.CommandGroupRegistry;
  *
  * @see FunctionOperations
  * @see TLScriptMethod
- * @see MethodBuilder#getDeclaredOperation()
+ * @see ScriptFunction#getDeclaredOperation()
  */
 @Target({ ElementType.METHOD, ElementType.TYPE })
 @Retention(RUNTIME)

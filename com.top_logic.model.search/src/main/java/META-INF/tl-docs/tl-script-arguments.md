@@ -1,5 +1,5 @@
 ---
-description: Read before calling a TL-Script expression from Java with arguments, or before configuring a script property whose arguments or variables come from its context - how positional arguments are bound (Args, QueryExecutor.execute/executeWith, lambda currying), what happens with surplus or missing arguments, and how to give a script implicitly defined variables (QueryExecutor.compile(Expr, List), Define.withVariables, ModelReferences.checkModelElements(Expr, List), @ScriptContextVariables, CheckExprWithAdditionalParams).
+description: Read before calling a TL-Script expression from Java with arguments, or before configuring a script property whose arguments or variables come from its context - how positional arguments are bound (Args, QueryExecutor.execute/executeWith, lambda currying), what happens with surplus or missing arguments, and how to give a script implicitly defined variables (QueryExecutor.compile(Expr, List), Define.withVariables, ModelReferences.checkModelElements(Expr, List), @ScriptContextVariables, CheckExprWithAdditionalParams), or before implementing a TL-Script function in Java that calls a function passed by the script (a parameter of type Function, BiFunction, Predicate or BoundFunction).
 order: 40
 ---
 
@@ -31,6 +31,27 @@ lambdas: `a -> b -> body`.
   the order the caller passes them. Document the order at the configuration property, keep the
   argument everyone needs first, and prefer implicit variables (below) when there are more than one
   or two arguments.
+
+## Functions passed to a Java function
+
+A TL-Script function implemented in Java (a static method of a `TLScriptFunctions` class) receives a
+function of the script in a parameter of type `Function`, `BiFunction` or `Predicate`, or of type
+`BoundFunction` for any number of arguments. Arguments and result are converted like the ones of the
+method itself:
+
+```java
+/** Counts the elements fulfilling a condition. */
+@SideEffectFree
+public static int count(Collection<?> elements, @Mandatory Predicate<Object> condition) {
+	return (int) elements.stream().filter(condition).count();
+}
+```
+
+- The function is bound to the evaluation of the call. It must not be stored and called after the
+  method has returned.
+- Do not catch its failure: an error, and a read access denied to the user, belong to the script.
+- A script can pass a value instead of a function. It arrives as a function that always returns this
+  value. `null` passed to a parameter that is not `@Mandatory` arrives as `null`.
 
 ## Implicitly defined variables
 

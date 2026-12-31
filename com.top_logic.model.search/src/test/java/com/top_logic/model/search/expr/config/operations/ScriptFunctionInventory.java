@@ -31,8 +31,7 @@ import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.model.TLType;
 import com.top_logic.model.impl.generated.TlModelFactory;
-import com.top_logic.model.search.expr.GenericMethod;
-import com.top_logic.model.search.expr.GenericMethodWithSecurity;
+import com.top_logic.model.search.expr.FunctionCall;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.SideEffect;
 import com.top_logic.model.search.expr.config.Argument;
@@ -56,7 +55,7 @@ import com.top_logic.util.error.TopLogicException;
  * <dl>
  * <dt>effect</dt>
  * <dd>What a call changes, see {@link SideEffect}, <code>FREE</code> for a function that is
- * {@link GenericMethod#isSideEffectFree() free of side effects}.</dd>
+ * {@link FunctionCall#isSideEffectFree() free of side effects}.</dd>
  * <dt>constant</dt>
  * <dd>The kinds of constant arguments with which the call is evaluated at compile time.</dd>
  * <dt>operation</dt>
@@ -83,7 +82,7 @@ public class ScriptFunctionInventory {
 	private static final int VAR_ARGUMENTS = 2;
 
 	/** Prefix of the names of functions that exist only for tests. */
-	private static final String TEST_PREFIX = "test";
+	static final String TEST_PREFIX = "test";
 
 	private static final String NONE = "-";
 
@@ -160,15 +159,15 @@ public class ScriptFunctionInventory {
 	}
 
 	private String describe(String name) {
-		MethodBuilder<?> builder = SearchBuilder.getInstance().getBuilder(name);
+		ScriptFunction function = SearchBuilder.getInstance().getFunction(name);
 		List<Integer> accepted = new ArrayList<>();
 		for (int cnt = 0; cnt <= MAX_ARGUMENTS; cnt++) {
-			if (call(name, builder, variables(cnt)) != null) {
+			if (call(name, function, variables(cnt)) != null) {
 				accepted.add(Integer.valueOf(cnt));
 			}
 		}
 
-		ArgumentDescriptor descriptor = builder.descriptor();
+		ArgumentDescriptor descriptor = function.descriptor();
 		boolean varArgs = descriptor.getMaxArgCnt() < 0;
 
 		StringBuilder line = new StringBuilder();
@@ -182,11 +181,11 @@ public class ScriptFunctionInventory {
 
 		int full = varArgs && lastOf(accepted) == MAX_ARGUMENTS ? Math.max(VAR_ARGUMENTS, accepted.get(0))
 			: lastOf(accepted);
-		SearchExpression node = call(name, builder, variables(full));
-		if (node instanceof GenericMethod method) {
-			appendCall(line, name, builder, method, full);
+		SearchExpression node = call(name, function, variables(full));
+		if (node instanceof FunctionCall method) {
+			appendCall(line, name, function, method, full);
 		} else {
-			appendNodes(line, name, builder, accepted, full);
+			appendNodes(line, name, function, accepted, full);
 		}
 		return line.toString();
 	}
@@ -215,11 +214,11 @@ public class ScriptFunctionInventory {
 		}
 	}
 
-	private void appendCall(StringBuilder line, String name, MethodBuilder<?> builder, GenericMethod method, int count) {
+	private void appendCall(StringBuilder line, String name, ScriptFunction function, FunctionCall method, int count) {
 		SearchBuilder<?> searchBuilder = SearchBuilder.getInstance();
 		line.append(" effect=").append(effect(method));
 		for (Object constant : new Object[] { null, Boolean.TRUE }) {
-			GenericMethod constantCall = (GenericMethod) call(name, builder, constants(count, constant));
+			FunctionCall constantCall = (FunctionCall) call(name, function, constants(count, constant));
 			if (constantCall != null && !effect(constantCall).equals(effect(method))) {
 				line.append(",").append(effect(constantCall)).append("(").append(constant).append(")");
 			}
@@ -246,41 +245,41 @@ public class ScriptFunctionInventory {
 		line.append(" type=").append(type(method));
 	}
 
-	private void appendNodes(StringBuilder line, String name, MethodBuilder<?> builder, List<Integer> accepted,
+	private void appendNodes(StringBuilder line, String name, ScriptFunction function, List<Integer> accepted,
 			int full) {
 		String last = null;
 		for (Integer count : accepted) {
 			if (count.intValue() > full) {
 				break;
 			}
-			SearchExpression node = call(name, builder, variables(count.intValue()));
+			SearchExpression node = call(name, function, variables(count.intValue()));
 			last = node.getClass().getSimpleName() + ":" + node
-				+ (node instanceof WithSecurityCheck secured && !(node instanceof TLScriptMethod call && !dependsOnSecurity(call))
+				+ (node instanceof WithSecurityCheck secured && !(node instanceof FunctionCall call && !dependsOnSecurity(call))
 					? " security=" + (secured.usesSecurity() ? "yes" : "off")
 					: "");
 			line.append(" => ").append(last.replaceAll("\\s+", " "));
 		}
 	}
 
-	private static String effect(GenericMethod method) {
+	private static String effect(FunctionCall method) {
 		return method.isSideEffectFree() ? "FREE" : method.getSideEffect().name();
 	}
 
 	/** Whether the function receives the information, whether access checks are switched off. */
-	private static boolean dependsOnSecurity(GenericMethod method) {
-		if (method instanceof TLScriptMethod call) {
-			return Arrays.stream(call.getFunction().getMethod().getParameters())
+	private static boolean dependsOnSecurity(FunctionCall method) {
+		if (method.getFunction() instanceof TLScriptMethod function) {
+			return Arrays.stream(function.getFunction().getMethod().getParameters())
 				.anyMatch(p -> p.isAnnotationPresent(UsesSecurity.class));
 		}
-		return method instanceof GenericMethodWithSecurity;
+		return method.getFunction().dependsOnSecurity();
 	}
 
 	/** Whether objects are removed from the result, a result that cannot contain any is not filtered. */
-	private static boolean isFiltered(GenericMethod method) {
-		return method instanceof TLScriptMethod call && call.getFunction().filtersResult();
+	private static boolean isFiltered(FunctionCall method) {
+		return method.getFunction() instanceof TLScriptMethod function && function.getFunction().filtersResult();
 	}
 
-	private String type(GenericMethod method) {
+	private String type(FunctionCall method) {
 		List<TLType> types = new ArrayList<>(Collections.nCopies(method.getArguments().length, _argumentType));
 		TLType type = method.getType(types);
 		if (type == null) {
@@ -299,11 +298,11 @@ public class ScriptFunctionInventory {
 		throw new AssertionError("Type of " + method + " does not depend on a single argument.");
 	}
 
-	private static SearchExpression call(String name, MethodBuilder<?> builder, Argument[] arguments) {
+	private static SearchExpression call(String name, ScriptFunction function, Argument[] arguments) {
 		try {
 			Expr.Method source = TypedConfiguration.newConfigItem(Expr.Method.class);
 			source.setName(name);
-			return builder.build(source, arguments);
+			return function.build(source, arguments);
 		} catch (ConfigurationException | TopLogicException ex) {
 			// The function does not accept these arguments.
 			return null;

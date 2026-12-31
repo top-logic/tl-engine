@@ -1,5 +1,5 @@
 ---
-description: Read before implementing a TL-Script function (GenericMethod, TLScriptFunctions) that writes data, sends a mail or calls another system, before executing a script or a change on trial (DryRun), or when a function is refused by a tool that only reads - how a function declares its effect (@SideEffectFree, @Effect, SideEffect, GenericMethod.getSideEffect), how the effect of a whole script and of configured functions is determined (SideEffects, ConfiguredTLScriptFunctions.getSideEffect), and what a dry run does not execute, records and returns.
+description: Read before implementing a TL-Script function (TLScriptFunctions, ScriptFunction) that writes data, sends a mail or calls another system, before executing a script or a change on trial (DryRun), or when a function is refused by a tool that only reads - how a function declares its effect (@SideEffectFree, @Effect, SideEffect, @CallDependent, ScriptFunction.getSideEffect), how the effect of a whole script and of configured functions is determined (SideEffects, ConfiguredTLScriptFunctions.getSideEffect), and what a dry run does not execute, records and returns.
 order: 50
 ---
 
@@ -38,16 +38,13 @@ public static void send(String message) { ... }
 
 `@SideEffectFree` and `@Effect` exclude each other.
 
-**A `GenericMethod`** overrides `isSideEffectFree()`, whose default is `true`. A function that is not free of side effects counts as `OUTSIDE`, unless it also overrides `getSideEffect()`:
+If only some calls of a function are free of side effects, annotate the method with `@SideEffectFree` and with `@CallDependent`, naming a class of `CallProperties`. It decides about each call from the expressions of its arguments (`isSideEffectFree(arguments)`). A call it refuses counts as `OUTSIDE`.
+
+**A `ScriptFunction`** describes a function that is no Java method, e.g. one a service defines from its configuration. It overrides `isSideEffectFree(arguments)`, whose default is `false`. A function that is not free of side effects counts as `OUTSIDE`, unless it also overrides `getSideEffect(arguments)`:
 
 ```java
 @Override
-public boolean isSideEffectFree() {
-	return false;
-}
-
-@Override
-public SideEffect getSideEffect() {
+public SideEffect getSideEffect(SearchExpression[] arguments) {
 	return SideEffect.DATABASE;
 }
 ```

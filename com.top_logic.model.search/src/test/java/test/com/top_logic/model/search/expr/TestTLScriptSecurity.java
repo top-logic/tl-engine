@@ -41,6 +41,7 @@ import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.knowledge.service.KBUtils;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.PersistencyLayer;
+import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.service.Revision;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.service.UpdateEvent;
@@ -58,6 +59,7 @@ import com.top_logic.model.search.expr.KBQuery;
 import com.top_logic.model.search.expr.Lambda;
 import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.SearchExpression;
+import com.top_logic.model.search.expr.SearchExpressionFactory;
 import com.top_logic.model.search.expr.interpreter.UpdateSecurityVisitor;
 import com.top_logic.model.search.expr.parser.ParseException;
 import com.top_logic.model.search.expr.query.QueryExecutor;
@@ -563,6 +565,37 @@ public class TestTLScriptSecurity extends AbstractSearchExpressionTest {
 		// null.
 		assertEquals(set(_p1, _p2), evalAsSet(
 			"all(`TestTLScriptSecurity:Project`).filter(p -> $p.get(`TestTLScriptSecurity:Project#responsible`) == null)"));
+	}
+
+	/**
+	 * A function whose result depends on the rights of the user is not replaced by its result when the
+	 * script is compiled: the user compiling a script is in general another one than the user executing
+	 * it.
+	 */
+	public void testFilterOfConstantDependsOnExecutingUser() throws Exception {
+		Revision revision = HistoryUtils.getLastRevision();
+
+		assertComputedForExecutingUser("obj -> filterSecurity($obj) != null", _p1);
+		assertComputedForExecutingUser("obj -> rev -> inRevision($obj, $rev) != null", _p1, revision);
+	}
+
+	/**
+	 * Compiles the script for constant arguments as each of two users, and executes it as both of them.
+	 */
+	private void assertComputedForExecutingUser(String script, Object... constants) throws Exception {
+		for (Person compiling : List.of(_root, _other)) {
+			SearchExpression call = search(script);
+			for (Object constant : constants) {
+				call = SearchExpressionFactory.call(call, SearchExpressionFactory.literal(constant));
+			}
+			becomeUser(compiling);
+			QueryExecutor executor = QueryExecutor.compile(kb(), model(), call);
+
+			becomeUser(_root);
+			assertEquals(Boolean.TRUE, executor.execute());
+			becomeUser(_other);
+			assertEquals("Compiled as " + compiling.getName(), Boolean.FALSE, executor.execute());
+		}
 	}
 
 	/**

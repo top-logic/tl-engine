@@ -23,6 +23,7 @@ import com.top_logic.model.TLObject;
 import com.top_logic.model.TLType;
 import com.top_logic.model.impl.generated.TlModelFactory;
 import com.top_logic.model.search.expr.CallReference;
+import com.top_logic.model.search.expr.FunctionCall;
 import com.top_logic.model.search.expr.Literal;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.SideEffect;
@@ -76,18 +77,18 @@ public class TestFunctionAnnotations extends AbstractSearchExpressionTest {
 	}
 
 	public void testSideEffectOfCall() throws Exception {
-		TLScriptMethod free = (TLScriptMethod) search("testMarkDepending('a')");
+		FunctionCall free = (FunctionCall) search("testMarkDepending('a')");
 		assertTrue(free.isSideEffectFree());
 
-		TLScriptMethod effect = (TLScriptMethod) search("testMarkDepending('" + EFFECT + "')");
+		FunctionCall effect = (FunctionCall) search("testMarkDepending('" + EFFECT + "')");
 		assertFalse(effect.isSideEffectFree());
 		assertEquals(SideEffect.OUTSIDE, effect.getSideEffect());
 	}
 
 	public void testCompileTimeEvaluationOfCall() throws Exception {
 		assertInstanceof(compile("testMarkDepending('" + CONSTANT + "')"), Literal.class);
-		assertInstanceof(compile("testMarkDepending('a')"), TLScriptMethod.class);
-		assertInstanceof(compile("testMarkRestricted('" + CONSTANT + "')"), TLScriptMethod.class);
+		assertInstanceof(compile("testMarkDepending('a')"), FunctionCall.class);
+		assertInstanceof(compile("testMarkRestricted('" + CONSTANT + "')"), FunctionCall.class);
 	}
 
 	public void testComputedResult() throws Exception {
@@ -175,8 +176,8 @@ public class TestFunctionAnnotations extends AbstractSearchExpressionTest {
 		}
 	}
 
-	private static TLScriptMethod call(String script) throws Exception {
-		return (TLScriptMethod) search(script);
+	private static FunctionCall call(String script) throws Exception {
+		return (FunctionCall) search(script);
 	}
 
 	private static SearchExpression compile(String script) throws Exception {

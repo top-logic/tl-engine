@@ -68,7 +68,7 @@ invitationExistingAccount(email?) [0..1] effect=FREE constant=- operation=- secu
 invitationRefusal(token?) [0..1] effect=FREE constant=- operation=- security=no filtered=yes type=-
 invitationRenew(invitation) [1] effect=OUTSIDE constant=- operation=- security=yes filtered=no type=-
 invitationResend(invitation) [1] effect=OUTSIDE constant=- operation=- security=yes filtered=yes type=-
-jmsReceive(connection) [1] effect=OUTSIDE constant=- operation=- security=no filtered=no type=-
+jmsReceive(connection) [1] effect=OUTSIDE constant=- operation=- security=no filtered=yes type=-
 jmsSend(connection, message) [2] effect=OUTSIDE constant=- operation=- security=no filtered=no type=-
 kafkaSend(producer, message, key?, headers?, topic?, timeout?, partition?) [2..7] effect=OUTSIDE constant=- operation=- security=no filtered=no type=-
 loginMessagesConfirm(display) [1] effect=OUTSIDE constant=- operation=- security=no filtered=no type=-

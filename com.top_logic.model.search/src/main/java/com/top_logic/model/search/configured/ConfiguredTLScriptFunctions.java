@@ -5,20 +5,14 @@
  */
 package com.top_logic.model.search.configured;
 
-import java.io.IOException;
-import java.io.StringWriter;
-import java.io.UncheckedIOException;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Map.Entry;
-import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
-import java.util.stream.Collectors;
 
-import com.top_logic.base.services.simpleajax.HTMLFragment;
 import com.top_logic.basic.col.MapUtil;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.annotation.Key;
@@ -32,16 +26,13 @@ import com.top_logic.basic.module.ServiceDependencies;
 import com.top_logic.basic.module.ServiceExtensionPoint;
 import com.top_logic.basic.module.TypedRuntimeModule;
 import com.top_logic.basic.module.category.ScriptingCategory;
-import com.top_logic.basic.treexf.TreeMaterializer.Factory;
-import com.top_logic.basic.xml.TagWriter;
-import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.form.values.edit.annotation.CollapseEntries;
 import com.top_logic.model.TLModel;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.SideEffect;
 import com.top_logic.model.search.expr.config.MethodResolver;
 import com.top_logic.model.search.expr.config.SearchBuilder;
-import com.top_logic.model.search.expr.config.operations.MethodBuilder;
+import com.top_logic.model.search.expr.config.operations.ScriptFunction;
 import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.model.security.CheckedObjects.Decision;
 import com.top_logic.tool.boundsec.simple.CommandGroupRegistry;
@@ -99,7 +90,7 @@ public class ConfiguredTLScriptFunctions<C extends ConfiguredTLScriptFunctions.C
 
 	}
 
-	private volatile Map<String, ConfiguredScript> _builders = Collections.emptyMap();
+	private volatile Map<String, ConfiguredScript> _scripts = Collections.emptyMap();
 
 	private volatile Map<String, QueryExecutor> _executors = Collections.emptyMap();
 
@@ -115,8 +106,6 @@ public class ConfiguredTLScriptFunctions<C extends ConfiguredTLScriptFunctions.C
 	 */
 	private final ConcurrentHashMap<String, QueryExecutor> _executorsNoSecurity = new ConcurrentHashMap<>();
 
-	private volatile Map<String, Factory> _factories = Collections.emptyMap();
-
 	/**
 	 * The side effects of the configured functions, computed on demand from the current
 	 * {@link #_executors}, see {@link #getSideEffect(String)}.
@@ -130,7 +119,7 @@ public class ConfiguredTLScriptFunctions<C extends ConfiguredTLScriptFunctions.C
 	private volatile ConfiguredFunctionSideEffects _sideEffects;
 
 	/**
-	 * The application model the {@link #_builders scripts} and {@link #_executors executors} were
+	 * The application model the {@link #_scripts scripts} and {@link #_executors executors} were
 	 * compiled against, <code>null</code> before the first call.
 	 *
 	 * <p>
@@ -160,17 +149,16 @@ public class ConfiguredTLScriptFunctions<C extends ConfiguredTLScriptFunctions.C
 	}
 
 	private void initScripts() {
-		Map<String, ConfiguredScript> builders = TypedConfigUtil.createInstanceMap(getConfig().getScripts());
+		Map<String, ConfiguredScript> scripts = TypedConfigUtil.createInstanceMap(getConfig().getScripts());
 
-		// The builders must be published before the scripts are compiled: a script may call
+		// The scripts must be published before the scripts are compiled: a script may call
 		// configured functions, itself included (recursion), which are resolved through them.
 		_executorsNoSecurity.clear();
-		_builders = builders;
-		_factories = createFactories(builders);
+		_scripts = scripts;
 
 		Map<String, QueryExecutor> executors = new HashMap<>();
-		for (Entry<String, ConfiguredScript> builder : builders.entrySet()) {
-			executors.put(builder.getKey(), createExecutor(builder.getKey(), builder.getValue()));
+		for (Entry<String, ConfiguredScript> script : scripts.entrySet()) {
+			executors.put(script.getKey(), createExecutor(script.getKey(), script.getValue()));
 		}
 		_executors = executors;
 		_sideEffects = null;
@@ -208,16 +196,9 @@ public class ConfiguredTLScriptFunctions<C extends ConfiguredTLScriptFunctions.C
 		}
 	}
 
-	private static Map<String, Factory> createFactories(Map<String, ConfiguredScript> builders) {
-		return builders.entrySet()
-			.stream()
-			.collect(Collectors.toMap(Entry::getKey, e -> new SearchBuilder.BuilderFactory(e.getValue())));
-	}
-
 	@Override
 	protected void shutDown() {
-		_builders.clear();
-		_factories.clear();
+		_scripts.clear();
 		_executors.clear();
 		_executorsNoSecurity.clear();
 		_sideEffects = null;
@@ -225,37 +206,13 @@ public class ConfiguredTLScriptFunctions<C extends ConfiguredTLScriptFunctions.C
 	}
 
 	@Override
-	public Factory getFactory(Object type) {
-		return _factories.get(type);
-	}
-
-	@Override
-	public MethodBuilder<?> getMethodBuilder(String functionName) {
-		return _builders.get(functionName);
+	public ScriptFunction getFunction(String functionName) {
+		return _scripts.get(functionName);
 	}
 
 	@Override
 	public Collection<String> getMethodNames() {
-		return _builders.keySet();
-	}
-
-	@Override
-	public Optional<String> getDocumentation(DisplayContext context, String functionName) {
-		ConfiguredScript script = _builders.get(functionName);
-		if (script == null) {
-			return Optional.empty();
-		}
-		HTMLFragment documentation = script.documentation();
-		if (documentation == null) {
-			return Optional.empty();
-		}
-		StringWriter sw = new StringWriter();
-		try (TagWriter out = new TagWriter(sw)) {
-			documentation.write(context, out);
-		} catch (IOException ex) {
-			throw new UncheckedIOException(ex);
-		}
-		return Optional.of(sw.toString());
+		return _scripts.keySet();
 	}
 
 	/**
@@ -271,7 +228,7 @@ public class ConfiguredTLScriptFunctions<C extends ConfiguredTLScriptFunctions.C
 	 *
 	 * <p>
 	 * A traced evaluation (e.g. a computation in a form) calls the function through the same
-	 * {@link QueryExecutorMethod} and is checked alike. The check is made on the persistent object
+	 * {@link ConfiguredScript} and is checked alike. The check is made on the persistent object
 	 * (see {@link PrivilegedScript#check(Object[])}). An overlay passed as argument, however, is
 	 * the argument itself: a security object expression navigating from it reads its not yet stored
 	 * values.
@@ -290,7 +247,7 @@ public class ConfiguredTLScriptFunctions<C extends ConfiguredTLScriptFunctions.C
 	public Object call(String scriptName, boolean usesSecurity, Object[] arguments,
 			Function<Boolean, Object> execution) {
 		checkModel();
-		if (usesSecurity && _builders.get(scriptName) instanceof PrivilegedScript privileged) {
+		if (usesSecurity && _scripts.get(scriptName) instanceof PrivilegedScript privileged) {
 			Decision decision = privileged.check(arguments);
 			if (!decision.isAllowed()) {
 				return privileged.denied(arguments, decision);
@@ -326,7 +283,7 @@ public class ConfiguredTLScriptFunctions<C extends ConfiguredTLScriptFunctions.C
 	 *
 	 * <p>
 	 * A compiled call of a configured function does not use this answer, see
-	 * {@link QueryExecutorMethod#isSideEffectFree()}.
+	 * {@link ConfiguredScript#isSideEffectFree(SearchExpression[])}.
 	 * </p>
 	 *
 	 * @return {@link SideEffect#OUTSIDE} for a name that is no configured function, and for a
@@ -367,7 +324,7 @@ public class ConfiguredTLScriptFunctions<C extends ConfiguredTLScriptFunctions.C
 	 */
 	public boolean isCallAllowed(String scriptName, Object[] arguments) {
 		checkModel();
-		ConfiguredScript script = _builders.get(scriptName);
+		ConfiguredScript script = _scripts.get(scriptName);
 		if (script == null) {
 			throw new TopLogicException(I18NConstants.ERROR_NO_SUCH_SCRIPT__NAME.fill(scriptName));
 		}
@@ -400,7 +357,7 @@ public class ConfiguredTLScriptFunctions<C extends ConfiguredTLScriptFunctions.C
 		if (existing != null) {
 			return existing;
 		}
-		ConfiguredScript script = _builders.get(scriptName);
+		ConfiguredScript script = _scripts.get(scriptName);
 		if (script == null) {
 			throw new TopLogicException(I18NConstants.ERROR_NO_SUCH_SCRIPT__NAME.fill(scriptName));
 		}
@@ -450,27 +407,11 @@ public class ConfiguredTLScriptFunctions<C extends ConfiguredTLScriptFunctions.C
 		}
 
 		@Override
-		public Factory getFactory(Object type) {
+		public ScriptFunction getFunction(String functionName) {
 			if (!isActive()) {
 				return null;
 			}
-			return getImplementationInstance().getFactory(type);
-		}
-
-		@Override
-		public MethodBuilder<?> getMethodBuilder(String functionName) {
-			if (!isActive()) {
-				return null;
-			}
-			return getImplementationInstance().getMethodBuilder(functionName);
-		}
-
-		@Override
-		public Optional<String> getDocumentation(DisplayContext context, String functionName) {
-			if (!isActive()) {
-				return Optional.empty();
-			}
-			return getImplementationInstance().getDocumentation(context, functionName);
+			return getImplementationInstance().getFunction(functionName);
 		}
 
 	}

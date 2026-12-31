@@ -29,7 +29,7 @@ import com.top_logic.model.search.expr.config.dom.Expr.AccessLike;
 import com.top_logic.model.search.expr.config.dom.Expr.Arg;
 import com.top_logic.model.search.expr.config.dom.Expr.Method;
 import com.top_logic.model.search.expr.config.operations.ArgumentDescriptor;
-import com.top_logic.model.search.expr.config.operations.MethodBuilder;
+import com.top_logic.model.search.expr.config.operations.ScriptFunction;
 import com.top_logic.model.search.script.ImplicitVariables;
 import com.top_logic.model.search.ui.ScriptContextVariables;
 import com.top_logic.model.search.ui.ScriptContextVariablesResolver;
@@ -50,7 +50,7 @@ import com.top_logic.model.search.ui.ScriptContextVariablesResolver;
  * <p>
  * The functions are those of all modules on the class path, as the {@link SearchBuilder} knows them.
  * The number and the names of the arguments are checked where the function
- * {@link MethodBuilder#descriptor() describes} them. A wrong call - e.g. of a function of a module
+ * {@link ScriptFunction#descriptor() describes} them. A wrong call - e.g. of a function of a module
  * the views' module does not depend on - is otherwise reported only when the script is compiled,
  * when its view is first displayed.
  * </p>
@@ -205,7 +205,7 @@ public class TestViewScripts extends TestCase {
 	}
 
 	private static void checkCall(Method call, boolean implicitArgument, List<String> problems) {
-		MethodBuilder<?> function = SearchBuilder.getInstance().getBuilder(call.getName());
+		ScriptFunction function = SearchBuilder.getInstance().getFunction(call.getName());
 		if (function == null) {
 			problems.add("  Unknown function '" + call.getName() + "'.");
 			return;

@@ -205,7 +205,7 @@ See [the i18n article](com.top_logic.basic/src/main/java/META-INF/tl-docs/i18n.m
 
 ### TL-Script Builtin Functions
 
-Adding a function to TL-Script (a `TLScriptFunctions` subclass with a `@ScriptPrefix`, or a `MethodBuilder` with its mandatory help page) is described in the section "Adding a function" of the `tl-script` skill.
+A TL-Script function is a `public static` method of a class extending `TLScriptFunctions` with a `@ScriptPrefix`. Its JavaDoc is the only source of its help: the script editors, the AI tool and the online documentation show the description, the `@param` and `@return` texts, and the examples in `<pre>`; the German texts are maintained in `messages_de.properties`. Refer to another function with `{@link OtherFunctions#method label}`, which becomes a link in the help (in German texts `<a class="tlObject" href="?page=functionName">…</a>`). Never write an `index.html` for a function; a folder `webapp/doc/<lang>/DeveloperGuide/TLScript/<Section>/<functionName>` with a `page.properties` gives it a place in the online documentation. `TestScriptFunctionInventory` records arguments, side effects, required operation and security of all functions: a changed line in its resource must be intended. See the JavaDoc of `TLScriptFunctions` for the annotations and the help page `TLScriptExtensions` for examples.
 
 ### JavaDoc Conventions
 

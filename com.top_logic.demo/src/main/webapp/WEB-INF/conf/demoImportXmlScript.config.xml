@@ -12,8 +12,10 @@
 		-->
 		<config service-class="com.top_logic.model.search.expr.config.SearchBuilder">
 			<instance>
-				<methods>
-					<method name="parseLibrary" class="com.top_logic.xio.importer.expr.ParseXml$Builder">
+				<method-resolvers>
+					<method-resolver class="com.top_logic.xio.importer.expr.ParseXml"
+						name="parseLibrary"
+					>
 						<dispatch>
 							<tag name="items">
 								<dispatch id="all-types">
@@ -74,8 +76,8 @@
 								</dispatch>
 							</tag>
 						</dispatch>
-					</method>
-				</methods>
+					</method-resolver>
+				</method-resolvers>
 			</instance>
 		</config>
 	</services>

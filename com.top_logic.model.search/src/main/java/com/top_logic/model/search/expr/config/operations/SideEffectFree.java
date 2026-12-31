@@ -11,7 +11,7 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
 import com.top_logic.model.search.expr.EvalContext;
-import com.top_logic.model.search.expr.GenericMethod;
+import com.top_logic.model.search.expr.FunctionCall;
 
 /**
  * Annotation to set on a Java method that can be called from TL-Script, if the method has no side
@@ -35,7 +35,7 @@ import com.top_logic.model.search.expr.GenericMethod;
  * </p>
  * 
  * @see #canEvaluateAtCompileTime()
- * @see GenericMethod#isSideEffectFree()
+ * @see FunctionCall#isSideEffectFree()
  */
 @Retention(RetentionPolicy.RUNTIME)
 @Target(ElementType.METHOD)
@@ -51,7 +51,7 @@ public @interface SideEffectFree {
 	 * compile time and the same result is used for every evaluation of the expression.
 	 * </p>
 	 * 
-	 * @see GenericMethod#canEvaluateAtCompileTime(Object[])
+	 * @see FunctionCall#canEvaluateAtCompileTime(Object[])
 	 */
 	boolean canEvaluateAtCompileTime() default false;
 

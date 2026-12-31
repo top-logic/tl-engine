@@ -33,7 +33,7 @@ public class DateFunctions extends TLScriptFunctions {
 	 *
 	 * <p>
 	 * This value can be stored in attributes of type <code>tl.core:Date</code> or can be further
-	 * examined with <code>toSystemCalendar</code>.
+	 * examined with {@link #toSystemCalendar}.
 	 * </p>
 	 *
 	 * <p>
@@ -260,7 +260,8 @@ public class DateFunctions extends TLScriptFunctions {
 	 * @param timestamp
 	 *        A calendar with a date value. Depending on the calendar (system calendar or user calendar),
 	 *        the value is compatible with <code>tl.core:Date</code> or <code>tl.core:DateTime</code>.
-	 *        Milliseconds since 1970-01-01:00:00.000. The inverse of this is <code>toMillis()</code>. Type:
+	 *        Milliseconds since 1970-01-01:00:00.000. The inverse of this is
+	 *        {@link #toMillis toMillis()}. Type:
 	 *        Number.
 	 * @return A date value representing the day of the calendar or the day of the milliseconds.
 	 */
@@ -275,7 +276,7 @@ public class DateFunctions extends TLScriptFunctions {
 	 * <code>date</code>.
 	 *
 	 * <p>
-	 * The inverse function is <code>toDate($number)</code>.
+	 * The inverse function is {@link #toDate toDate($number)}.
 	 * </p>
 	 *
 	 * <p>
@@ -299,8 +300,8 @@ public class DateFunctions extends TLScriptFunctions {
 	}
 
 	/**
-	 * Transforms a date value to a user calendar to be able to <code>access</code> and
-	 * <code>manipulate</code> fields like year, month, etc.
+	 * Transforms a date value to a user calendar to be able to <a class="tlObject" href="?page=DateAccess">access</a> and
+	 * <a class="tlObject" href="?page=DateManipulation">manipulate</a> fields like year, month, etc.
 	 *
 	 * <p>
 	 * The date value is expected to be of type <code>tl.core:DateTime</code>.
@@ -333,8 +334,8 @@ public class DateFunctions extends TLScriptFunctions {
 	}
 
 	/**
-	 * Transforms a date value to a system calendar to be able to <code>access</code> and
-	 * <code>manipulate</code> fields like year, month, etc.
+	 * Transforms a date value to a system calendar to be able to <a class="tlObject" href="?page=DateAccess">access</a> and
+	 * <a class="tlObject" href="?page=DateManipulation">manipulate</a> fields like year, month, etc.
 	 *
 	 * <p>
 	 * The date value is expected to be of type <code>tl.core:Date</code>.

@@ -38,6 +38,7 @@ import com.top_logic.model.core.TlCoreFactory;
 import com.top_logic.model.impl.generated.TlModelFactory;
 import com.top_logic.model.search.expr.interpreter.TypeResolver;
 import com.top_logic.model.util.TLModelUtil;
+import com.top_logic.util.model.ModelService;
 
 /**
  * The model type of the result of a TL-Script function, derived from the return type of the Java
@@ -127,7 +128,7 @@ interface JavaResultType {
 			type = variable.getBounds()[0];
 		}
 		Supplier<TLType> modelType = type instanceof Class<?> javaClass ? TYPES.get(javaClass) : null;
-		return modelType == null ? UNKNOWN : argumentTypes -> modelType.get();
+		return modelType == null ? UNKNOWN : ofModel(modelType);
 	}
 
 	/**
@@ -135,8 +136,16 @@ interface JavaResultType {
 	 */
 	static JavaResultType declared(ResultType annotation) {
 		int index = annotation.ofArgument();
-		return index == ResultType.NO_ARGUMENT ? argumentTypes -> TLModelUtil.findType(annotation.value())
+		return index == ResultType.NO_ARGUMENT ? ofModel(() -> TLModelUtil.findType(annotation.value()))
 			: ofArgument(index);
+	}
+
+	/**
+	 * A type of the application model, which is not known, if the application has none, e.g. in a tool
+	 * evaluating scripts with a model of its own.
+	 */
+	private static JavaResultType ofModel(Supplier<TLType> modelType) {
+		return argumentTypes -> ModelService.Module.INSTANCE.isActive() ? modelType.get() : null;
 	}
 
 	private static JavaResultType ofArgument(int index) {

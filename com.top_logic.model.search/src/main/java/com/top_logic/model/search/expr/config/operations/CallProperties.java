@@ -80,17 +80,6 @@ public interface CallProperties {
 	}
 
 	/**
-	 * {@link CallProperties} of a function with {@link UsesSecurity} parameter that is evaluated at compile
-	 * time for all arguments.
-	 */
-	class Constant implements CallProperties {
-		@Override
-		public boolean canEvaluateAtCompileTime(Object[] arguments) {
-			return true;
-		}
-	}
-
-	/**
 	 * {@link CallProperties} of a function whose result for <code>null</code> as first argument depends on
 	 * nothing else.
 	 */

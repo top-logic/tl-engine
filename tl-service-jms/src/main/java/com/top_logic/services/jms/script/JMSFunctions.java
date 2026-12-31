@@ -12,6 +12,8 @@ import java.io.StringWriter;
 import java.util.Map;
 import java.util.function.Function;
 
+import jakarta.jms.JMSException;
+
 import com.top_logic.base.services.simpleajax.HTMLFragment;
 import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.annotation.Mandatory;
@@ -20,6 +22,7 @@ import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.layout.basic.DefaultDisplayContext;
 import com.top_logic.model.search.expr.config.operations.ScriptPrefix;
 import com.top_logic.model.search.expr.config.operations.TLScriptFunctions;
+import com.top_logic.services.jms.Consumer;
 import com.top_logic.services.jms.JMSService;
 import com.top_logic.services.jms.Producer;
 import com.top_logic.util.error.TopLogicException;
@@ -136,29 +139,52 @@ public class JMSFunctions extends TLScriptFunctions {
 	 * service. The queue manager defined in the configuration must be accessible at the specified
 	 * address in order for the message to be received successfully, otherwise an error will be
 	 * displayed. IBM MQ, for example, can be used as the server here. This must be created and
-	 * started separately. To receive a message, a message must also have already been sent.
-	 * Translated with <code>DeepL</code>.com (free version)
+	 * started separately.
+	 * </p>
+	 *
+	 * <p>
+	 * The function waits for the next message that the target configuration receives. The message is
+	 * also processed as set in the target configuration.
 	 * </p>
 	 *
 	 * <p>
 	 * <b>Receive message (Topic)</b>
 	 * </p>
 	 *
-	 * <pre>jmsReceive("Topic1");</pre>
+	 * <pre>jmsReceive("Topic1")</pre>
+	 *
+	 * <p>
+	 * <b>Output:</b> The next message published on the topic, e.g. <code>Hello Subscribers!</code>
+	 * </p>
 	 *
 	 * <p>
 	 * <b>Receive message (Queue)</b>
 	 * </p>
 	 *
-	 * <pre>jmsReceive("Queue1");</pre>
+	 * <pre>jmsReceive("Queue1")</pre>
+	 *
+	 * <p>
+	 * <b>Output:</b> The next message in the queue, e.g. <code>Hello World!</code>
+	 * </p>
 	 *
 	 * @param connection
 	 *        Name of a target configuration in the JMS service. Type: Character string (target
 	 *        configuration).
+	 * @return The content of the received message: a string, binary data, or a dictionary with the entries
+	 *         of a map message. <code>null</code> for a message of another kind, and if the service is
+	 *         stopped before a message arrives.
 	 */
 	@Label("JMS Message receiving")
-	public static void jmsReceive(@Mandatory Object connection) {
-		connection(asString(connection), jmsService()::getConsumer).receive();
+	public static Object jmsReceive(@Mandatory Object connection) {
+		Consumer<?> consumer = connection(asString(connection), jmsService()::getConsumer);
+		try {
+			return consumer.receiveNext();
+		} catch (JMSException ex) {
+			throw new TopLogicException(I18NConstants.ERROR_RECEIVING_FAILED__NAME_EXPR.fill(connection, CALL), ex);
+		} catch (InterruptedException ex) {
+			Thread.currentThread().interrupt();
+			throw new TopLogicException(I18NConstants.ERROR_RECEIVING_FAILED__NAME_EXPR.fill(connection, CALL), ex);
+		}
 	}
 
 	private static JMSService jmsService() {

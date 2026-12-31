@@ -19,7 +19,7 @@ import com.top_logic.basic.module.ModuleUtil;
 import com.top_logic.model.search.configured.ConfiguredScript;
 import com.top_logic.model.search.configured.ConfiguredTLScriptFunctions;
 import com.top_logic.model.search.configured.ScriptParameter;
-import com.top_logic.model.search.expr.GenericMethod;
+import com.top_logic.model.search.expr.FunctionCall;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.compile.transform.HasSideEffects;
 import com.top_logic.model.search.expr.parser.ParseException;
@@ -146,8 +146,8 @@ public class TestConfiguredFunctionSideEffects extends AbstractSearchExpressionT
 		assertTrue(functions().isSideEffectFree(READING));
 
 		SearchExpression call = search(READING + "(null)");
-		assertTrue(call instanceof GenericMethod);
-		assertFalse(((GenericMethod) call).isSideEffectFree());
+		assertTrue(call instanceof FunctionCall);
+		assertFalse(((FunctionCall) call).isSideEffectFree());
 		assertTrue(call.visit(HasSideEffects.INSTANCE, null).booleanValue());
 
 		SearchExpression expr = search("list(" + READING + "(null)).size()");

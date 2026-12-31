@@ -817,7 +817,8 @@ public class StringFunctions extends TLScriptFunctions {
 
 	/**
 	 * Generates a regular expression pattern from the given string. The pattern can be applied to
-	 * strings using the <code>regexSearch()</code> and <code>regexReplace()</code> expressions.
+	 * strings using the {@link #regexSearch regexSearch()} and {@link #regexReplace regexReplace()}
+	 * expressions.
 	 *
 	 * <p>
 	 * <b>Letters and numbers</b>
@@ -851,9 +852,9 @@ public class StringFunctions extends TLScriptFunctions {
 
 	/**
 	 * Searches for matches to the given pattern in the given text. The pattern is created from a
-	 * string using the <code>regex()</code> expression. The result of the search is a list of search
+	 * string using the {@link #regex regex()} expression. The result of the search is a list of search
 	 * hits in the given text. A search hit can be accessed with the expressions
-	 * <code>regexGroup()</code>, <code>regexStart()</code> and <code>regexEnd(</code> ).
+	 * {@link #regexGroup regexGroup()}, {@link #regexStart regexStart()} and {@link #regexEnd regexEnd(} ).
 	 *
 	 * <pre>regexSearch(regex("[0-9]"), "H3ll0 w0rld!")</pre>
 	 *
@@ -862,8 +863,8 @@ public class StringFunctions extends TLScriptFunctions {
 	 * </p>
 	 *
 	 * @param pattern
-	 *        The regex pattern to use to perform the search on <code>text</code>. See <code>Create
-	 *        pattern</code>
+	 *        The regex pattern to use to perform the search on <code>text</code>. See
+	 *        {@link #regex Create pattern}
 	 * @param text
 	 *        The string to apply the search to using the regex pattern.
 	 * @return A set of all results that match the regex pattern.
@@ -1002,7 +1003,7 @@ public class StringFunctions extends TLScriptFunctions {
 	 * </p>
 	 *
 	 * @param match
-	 *        The list of <code>search hits</code> from which only a substring should be selected.
+	 *        The list of {@link #regexSearch search hits} from which only a substring should be selected.
 	 * @param index
 	 *        Only groups with the index will be considered. Type: Number.
 	 * @return A set of substrings of the search hits. Type: Set.
@@ -1016,7 +1017,7 @@ public class StringFunctions extends TLScriptFunctions {
 	}
 
 	/**
-	 * Returns the start position of the given <code>search hit</code> in the search text.
+	 * Returns the start position of the given {@link #regexSearch search hit} in the search text.
 	 *
 	 * <p>
 	 * <b>Without index</b>
@@ -1050,7 +1051,8 @@ public class StringFunctions extends TLScriptFunctions {
 	 * </p>
 	 *
 	 * @param match
-	 *        The list of <code>search hits</code> from which the start positions are to be determined.
+	 *        The list of {@link #regexSearch search hits} from which the start positions are to be
+	 *        determined.
 	 * @param index
 	 *        Only groups with the index will be considered. Type: Number.
 	 * @return A set with starting positions for each search hit. Type: Set.
@@ -1064,7 +1066,7 @@ public class StringFunctions extends TLScriptFunctions {
 	}
 
 	/**
-	 * Returns the final position of the given <code>search hit</code> in the search text.
+	 * Returns the final position of the given {@link #regexSearch search hit} in the search text.
 	 *
 	 * <p>
 	 * <b>Without index</b>
@@ -1099,7 +1101,8 @@ public class StringFunctions extends TLScriptFunctions {
 	 * </p>
 	 *
 	 * @param match
-	 *        The list of <code>search hits</code> from which the start positions are to be determined.
+	 *        The list of {@link #regexSearch search hits} from which the start positions are to be
+	 *        determined.
 	 * @param index
 	 *        Only groups with the index will be considered. Type: Number.
 	 * @return A set with end positions for each search hit. Type: Set.

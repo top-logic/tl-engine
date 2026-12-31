@@ -79,7 +79,7 @@ class VarArgsDescriptor extends ArgumentDescriptorImpl {
 			int index = name == null ? nextMandatory(named) : getArgumentIndex(name);
 			if (index < 0) {
 				if (name != null) {
-					throw AbstractMethodBuilder.error(_names.isEmpty()
+					throw error(_names.isEmpty()
 						? I18NConstants.ERROR_NO_NAMED_ARGUMENTS__FUN_NAME.fill(fun, name)
 						: I18NConstants.ERROR_NO_SUCH_NAMED_ARGUMENT__FUN_NAME_AVAIL.fill(fun, name, _names));
 				}
@@ -87,7 +87,7 @@ class VarArgsDescriptor extends ArgumentDescriptorImpl {
 				continue;
 			}
 			if (named[index] != null) {
-				throw AbstractMethodBuilder.error(I18NConstants.ERROR_AMBIGUOUS_ARGUMENT__FUN_NAME.fill(fun, name));
+				throw error(I18NConstants.ERROR_AMBIGUOUS_ARGUMENT__FUN_NAME.fill(fun, name));
 			}
 			named[index] = arg.getValue();
 		}
@@ -96,8 +96,7 @@ class VarArgsDescriptor extends ArgumentDescriptorImpl {
 		for (int n = 0; n < named.length; n++) {
 			SearchExpression value = named[n] != null ? named[n] : getDefaultValue(n);
 			if (value == null) {
-				throw AbstractMethodBuilder
-					.error(I18NConstants.ERROR_MANDATORY_ARGUMENT__ARG_EXPR.fill(getArgumentName(n), fun));
+				throw error(I18NConstants.ERROR_MANDATORY_ARGUMENT__ARG_EXPR.fill(getArgumentName(n), fun));
 			}
 			result[n] = value;
 		}

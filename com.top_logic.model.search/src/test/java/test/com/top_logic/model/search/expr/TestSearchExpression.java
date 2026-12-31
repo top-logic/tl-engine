@@ -87,6 +87,7 @@ import com.top_logic.model.impl.TransientObjectFactory;
 import com.top_logic.model.instance.importer.XMLInstanceImporter;
 import com.top_logic.model.search.expr.AnnotatedSearchExpression;
 import com.top_logic.model.search.expr.CompareKind;
+import com.top_logic.model.search.expr.FunctionCall;
 import com.top_logic.model.search.expr.I18NConstants;
 import com.top_logic.model.search.expr.KBQuery;
 import com.top_logic.model.search.expr.Literal;
@@ -96,7 +97,6 @@ import com.top_logic.model.search.expr.config.operations.CalendarFunctions;
 import com.top_logic.model.search.expr.config.operations.DateFunctions;
 import com.top_logic.model.search.expr.config.operations.DisplayFunctions;
 import com.top_logic.model.search.expr.config.operations.FormatFunctions;
-import com.top_logic.model.search.expr.config.operations.TLScriptMethod;
 import com.top_logic.model.search.expr.config.operations.TextFunctions;
 import com.top_logic.model.search.expr.interpreter.ConstantFolding;
 import com.top_logic.model.search.expr.parser.ParseException;
@@ -3428,7 +3428,7 @@ public class TestSearchExpression extends AbstractSearchExpressionTest {
 		}
 
 		SearchExpression toStringExpression = compileExpr(search("toString(#('foo'@de, 'bar'@en))"));
-		assertInstanceof(toStringExpression, TLScriptMethod.class);
+		assertInstanceof(toStringExpression, FunctionCall.class);
 		SearchExpression literalExpression = compileExpr(search("toString('foo' + 'bar')"));
 		assertInstanceof(literalExpression, Literal.class);
 		assertEquals("foobar", interpret(kb(), model(), literalExpression).execute());

@@ -5,16 +5,16 @@
  */
 package com.top_logic.model.search.expr.config.operations;
 
+import java.lang.reflect.Method;
 import java.util.Arrays;
 import java.util.List;
 import java.util.function.Function;
+import java.util.stream.Stream;
 
 import junit.framework.Test;
 
 import test.com.top_logic.model.search.expr.AbstractSearchExpressionTest;
 
-import com.top_logic.basic.config.SimpleInstantiationContext;
-import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.exception.I18NFailure;
 import com.top_logic.layout.basic.DummyDisplayContext;
@@ -22,7 +22,7 @@ import com.top_logic.model.TLClass;
 import com.top_logic.model.TLType;
 import com.top_logic.model.impl.generated.TlModelFactory;
 import com.top_logic.model.search.expr.EvalContext;
-import com.top_logic.model.search.expr.GenericMethod;
+import com.top_logic.model.search.expr.FunctionCall;
 import com.top_logic.model.search.expr.IfElse;
 import com.top_logic.model.search.expr.Literal;
 import com.top_logic.model.search.expr.SearchExpression;
@@ -119,9 +119,9 @@ public class TestStaticScriptFunctions extends AbstractSearchExpressionTest {
 
 	public void testCompileTimeEvaluation() throws Exception {
 		assertInstanceof(compile("testCallSum(list(1, 2), 5)"), Literal.class);
-		assertInstanceof(compile("testCallSum(list(1, 2), x -> $x)"), TLScriptMethod.class);
+		assertInstanceof(compile("testCallSum(list(1, 2), x -> $x)"), FunctionCall.class);
 
-		TLScriptMethod call = (TLScriptMethod) search("testCallSum(null, null)");
+		FunctionCall call = (FunctionCall) search("testCallSum(null, null)");
 		assertTrue(call.canEvaluateAtCompileTime(new Object[] { list(), null }));
 		assertFalse(call.canEvaluateAtCompileTime(new Object[] { list(), search("x -> $x") }));
 	}
@@ -129,8 +129,8 @@ public class TestStaticScriptFunctions extends AbstractSearchExpressionTest {
 	public void testContextParameter() throws Exception {
 		assertEquals("a:true", eval("testCallContext('a')"));
 		assertInstanceof("There is no context at compile time.", compile("testCallContext('a')"),
-			TLScriptMethod.class);
-		ArgumentDescriptor descriptor = SearchBuilder.getInstance().getBuilder("testCallContext").descriptor();
+			FunctionCall.class);
+		ArgumentDescriptor descriptor = SearchBuilder.getInstance().getFunction("testCallContext").descriptor();
 		assertEquals(List.of("prefix"), List.copyOf(descriptor.getArgumentNames()));
 	}
 
@@ -174,21 +174,17 @@ public class TestStaticScriptFunctions extends AbstractSearchExpressionTest {
 	}
 
 	public void testExpressionType() throws Exception {
-		TLScriptMethod.Builder anyType = (TLScriptMethod.Builder) SearchBuilder.getInstance().getBuilder(
-			"testCallChoose");
-		assertNull(anyType.getId());
-		assertEquals(SearchExpression.class, anyType.getExpressionType());
+		assertEquals(SearchExpression.class,
+			SearchBuilder.getInstance().getFunction("testCallChoose").getExpressionType());
 
-		TLScriptMethod.Builder ifElse = builder("ifElse");
-		assertNull("Identified by the type of the expression.", ifElse.getId());
+		TLScriptMethod ifElse = function("ifElse");
 		assertEquals(IfElse.class, ifElse.getExpressionType());
 		SearchExpression[] args = { literal(true), literal("a"), literal("b") };
 		assertInstanceof(ifElse.build(null, args), IfElse.class);
 
-		TLScriptMethod.Builder call =
-			(TLScriptMethod.Builder) SearchBuilder.getInstance().getBuilder("testCallJoin");
-		assertEquals(TLScriptMethod.class, call.getExpressionType());
-		assertNotNull(call.getId());
+		ScriptFunction call = SearchBuilder.getInstance().getFunction("testCallJoin");
+		assertEquals(FunctionCall.class, call.getExpressionType());
+		assertSame("Transformed calls call the same function.", call, search("testCallJoin('a')").getId());
 	}
 
 	public void testInvalidMethods() throws Exception {
@@ -201,7 +197,7 @@ public class TestStaticScriptFunctions extends AbstractSearchExpressionTest {
 
 	private static void assertRejected(String method, Class<?> reason) throws Exception {
 		try {
-			builder(method);
+			function(method);
 			fail("Must be rejected: " + method);
 		} catch (IllegalArgumentException ex) {
 			assertTrue(ex.getMessage(), ex.getMessage().contains(reason.getSimpleName()));
@@ -224,8 +220,8 @@ public class TestStaticScriptFunctions extends AbstractSearchExpressionTest {
 	private static TLType resultType(String function, TLType... argumentTypes) throws Exception {
 		SearchExpression[] args = new SearchExpression[argumentTypes.length];
 		Arrays.fill(args, literal(null));
-		SearchExpression call = SearchBuilder.getInstance().getBuilder(function).build(null, args);
-		return ((GenericMethod) call).getType(Arrays.asList(argumentTypes));
+		SearchExpression call = SearchBuilder.getInstance().getFunction(function).build(null, args);
+		return ((FunctionCall) call).getType(Arrays.asList(argumentTypes));
 	}
 
 	public void testDocumentation() {
@@ -271,12 +267,10 @@ public class TestStaticScriptFunctions extends AbstractSearchExpressionTest {
 		}
 	}
 
-	private static TLScriptMethod.Builder builder(String method) throws Exception {
-		TLScriptMethod.Builder.Config config = (TLScriptMethod.Builder.Config) TypedConfiguration
-			.createConfigItemForImplementationClass(TLScriptMethod.Builder.class);
-		config.setName("test_" + method);
-		config.setMethod(Unregistered.class.getName() + TLScriptMethod.Builder.METHOD_SEPARATOR + method);
-		return new TLScriptMethod.Builder(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, config);
+	private static TLScriptMethod function(String method) {
+		Method implementation = Stream.of(Unregistered.class.getMethods())
+			.filter(m -> m.getName().equals(method)).findFirst().orElseThrow();
+		return new TLScriptMethod("test_" + method, implementation);
 	}
 
 	/**

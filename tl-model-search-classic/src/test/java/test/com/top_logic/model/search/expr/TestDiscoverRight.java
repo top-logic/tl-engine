@@ -708,14 +708,14 @@ public class TestDiscoverRight extends AbstractSearchExpressionTest {
 	}
 
 	/**
-	 * The dynamic set checks the targets, too.
+	 * Setting an attribute that is only known when the script is evaluated checks the targets, too.
 	 */
 	public void testDynamicSetToUndiscoverableTargetDenied() throws Exception {
 		grantWrite(_pathUser, _b1);
 		TLObject hidden = createHiddenC("hidden");
 		becomeUser(_pathUser);
 		assertPermissionDenied(() -> executeUnfiltered(
-			"b -> c -> $b.dynamicSet(`TestTLScriptSecurity:PathB#cs`, list($c))", _b1, hidden));
+			"b -> c -> attribute -> $b.set($attribute, list($c))", _b1, hidden, _b1.tType().getPart("cs")));
 	}
 
 	/**
@@ -946,13 +946,13 @@ public class TestDiscoverRight extends AbstractSearchExpressionTest {
 	}
 
 	/**
-	 * The dynamic set accepts a classifier, too.
+	 * Setting an attribute that is only known when the script is evaluated accepts a classifier, too.
 	 */
 	public void testDynamicSetClassifier() throws Exception {
 		grantWrite(_pathUser, _b1);
 		becomeUser(_pathUser);
-		eval("b -> $b.dynamicSet(`TestTLScriptSecurity:PathB#priority`, `TestTLScriptSecurity:PathPriority#LOW`)",
-			_b1);
+		eval("b -> attribute -> $b.set($attribute, `TestTLScriptSecurity:PathPriority#LOW`)", _b1,
+			_b1.tType().getPart("priority"));
 		becomeUser(PersonManager.getManager().getRoot());
 		assertEquals(classifier("LOW"), _b1.tValueByName("priority"));
 	}

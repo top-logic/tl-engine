@@ -5,7 +5,7 @@
  */
 package com.top_logic.model.search.expr.compile.transform;
 
-import com.top_logic.model.search.expr.GenericMethod;
+import com.top_logic.model.search.expr.FunctionCall;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.Update;
 import com.top_logic.model.search.expr.visit.DefaultDescendingVisitor;
@@ -41,7 +41,7 @@ public class HasSideEffects extends DefaultDescendingVisitor<Boolean, Void> {
 	}
 
 	@Override
-	public Boolean visitGenericMethod(GenericMethod expr, Void arg) {
+	public Boolean visitFunctionCall(FunctionCall expr, Void arg) {
 		return Boolean.valueOf(!expr.isSideEffectFree());
 	}
 

@@ -203,7 +203,7 @@ public class TextFunctions extends TLScriptFunctions {
 	}
 
 	private static TextKind kindOf(Collection<?> texts) {
-		return kind(kind -> texts.stream().allMatch(kind::isText));
+		return kind(kind -> !texts.isEmpty() && texts.stream().allMatch(kind::isText));
 	}
 
 	private static TextKind kind(Predicate<TextKind> filter) {

@@ -5,6 +5,9 @@
 */
 package com.top_logic.model.search.expr.config.operations.binary;
 
+import static com.top_logic.model.search.expr.CallReference.*;
+import static com.top_logic.model.search.expr.SearchExpression.*;
+
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -35,30 +38,19 @@ import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 
 import com.top_logic.base.office.POIUtil;
 import com.top_logic.base.office.excel.ExcelDates;
-import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.io.binary.BinaryDataFactory;
-import com.top_logic.element.meta.TypeSpec;
 import com.top_logic.layout.provider.MetaLabelProvider;
-import com.top_logic.model.TLType;
-import com.top_logic.model.search.expr.EvalContext;
-import com.top_logic.model.search.expr.GenericMethod;
-import com.top_logic.model.search.expr.SearchExpression;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.expr.config.operations.AbstractSimpleMethodBuilder;
-import com.top_logic.model.search.expr.config.operations.ArgumentDescriptor;
-import com.top_logic.model.search.expr.config.operations.MethodBuilder;
-import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.util.error.TopLogicException;
 
 /**
- * {@link GenericMethod} for generating Excel files in TL-Script.
+ * Creates Excel files from their description in TL-Script.
  * 
  * Supports both matrix and cell-based content creation with styling and formulas.
  * 
  * @author <a href="mailto:jhu@top-logic.com">Jonathan Häsing</a>
  */
-public class ExcelFile extends GenericMethod {
+final class ExcelFile {
 
 	/**
 	 * Constants for Excel calculations
@@ -71,49 +63,49 @@ public class ExcelFile extends GenericMethod {
 	/**
 	 * Sheet content property keys
 	 */
-	private static final String PROP_SHEET_NAME = "name";
-	private static final String PROP_SHEET_CONTENT = "content";
-	private static final String PROP_COL_WIDTHS = "colWidths";
-	private static final String PROP_ROW_HEIGHTS = "rowHeights";
+	static final String PROP_SHEET_NAME = "name";
+	static final String PROP_SHEET_CONTENT = "content";
+	static final String PROP_COL_WIDTHS = "colWidths";
+	static final String PROP_ROW_HEIGHTS = "rowHeights";
 
-	private static final String PROP_AUTO_GENERATE_NAME = "autoGenerateName";
+	static final String PROP_AUTO_GENERATE_NAME = "autoGenerateName";
 
 	/**
 	 * Cell content property keys
 	 */
-	private static final String PROP_CELL_CONTENT = "content";
-	private static final String PROP_CELL_ROW = "row";
-	private static final String PROP_CELL_COL = "col";
-	private static final String PROP_CELL_FORMULA = "formula";
+	static final String PROP_CELL_CONTENT = "content";
+	static final String PROP_CELL_ROW = "row";
+	static final String PROP_CELL_COL = "col";
+	static final String PROP_CELL_FORMULA = "formula";
 
 	/**
 	 * Styling property keys
 	 */
-	private static final String PROP_COLOR = "color";
-	private static final String PROP_BACKGROUND = "background";
-	private static final String PROP_BOLD = "bold";
-	private static final String PROP_ITALIC = "italic";
-	private static final String PROP_FONT_SIZE = "fontSize";
-	private static final String PROP_FONT_FAMILY = "fontFamily";
+	static final String PROP_COLOR = "color";
+	static final String PROP_BACKGROUND = "background";
+	static final String PROP_BOLD = "bold";
+	static final String PROP_ITALIC = "italic";
+	static final String PROP_FONT_SIZE = "fontSize";
+	static final String PROP_FONT_FAMILY = "fontFamily";
 	
 	/**
 	 * Border styling property keys
 	 */
-	private static final String PROP_BORDER_TOP = "borderTop";
-	private static final String PROP_BORDER_BOTTOM = "borderBottom";
-	private static final String PROP_BORDER_LEFT = "borderLeft";
-	private static final String PROP_BORDER_RIGHT = "borderRight";
+	static final String PROP_BORDER_TOP = "borderTop";
+	static final String PROP_BORDER_BOTTOM = "borderBottom";
+	static final String PROP_BORDER_LEFT = "borderLeft";
+	static final String PROP_BORDER_RIGHT = "borderRight";
 	
 	/**
 	 * Alignment property keys
 	 */
-	private static final String PROP_ALIGN = "align";
-	private static final String PROP_VALIGN = "valign";
+	static final String PROP_ALIGN = "align";
+	static final String PROP_VALIGN = "valign";
 	
 	/**
 	 * Number format property key
 	 */
-	private static final String PROP_NUMBER_FORMAT = "numberFormat";
+	static final String PROP_NUMBER_FORMAT = "numberFormat";
 
 	/**
 	 * The number format of a date cell without an explicit {@link #PROP_NUMBER_FORMAT}.
@@ -129,9 +121,9 @@ public class ExcelFile extends GenericMethod {
 	/**
 	 * Span property keys
 	 */
-	private static final String PROP_ROW_SPAN = "rowSpan";
+	static final String PROP_ROW_SPAN = "rowSpan";
 
-	private static final String PROP_COL_SPAN = "colSpan";
+	static final String PROP_COL_SPAN = "colSpan";
 
 	/**
 	 * Track merged regions for collision detection
@@ -202,34 +194,15 @@ public class ExcelFile extends GenericMethod {
 	}
 
 	/**
-	 * Creates a {@link ExcelFile}.
+	 * Creates the Excel file with the given sheets.
 	 */
-	public ExcelFile(String name, SearchExpression[] arguments) {
-		super(name, arguments);
-	}
-
-	@Override
-	public GenericMethod copy(SearchExpression[] arguments) {
-		return new ExcelFile(getName(), arguments);
-	}
-
-	@Override
-	public TLType getType(List<TLType> argumentTypes) {
-		return TLModelUtil.findType(TypeSpec.BINARY_TYPE);
-	}
-
-	@Override
-	protected Object eval(Object[] arguments, EvalContext definitions) {
-		Object content = arguments[0];
-		if (content == null) {
-			content = new ArrayList<>();
-		}
-
-		String fileName = asString(arguments[1]);
+	BinaryData create(Object content, String fileName) {
 
 		try {
 			byte[] excelData = createExcelFile(content);
 			return createBinaryData(fileName, excelData);
+		} catch (TopLogicException ex) {
+			throw ex;
 		} catch (Exception ex) {
 			throw new RuntimeException("Failed to create Excel file: " + ex.getMessage(), ex);
 		}
@@ -241,7 +214,7 @@ public class ExcelFile extends GenericMethod {
 			List<Object> sheets = (List<Object>) asList(content);
 
 			for (Object sheetObj : sheets) {
-				Map<String, Object> sheetMap = (Map<String, Object>) asMap(sheetObj);
+				Map<String, Object> sheetMap = (Map<String, Object>) asMap(CALL, sheetObj);
 				String sheetName = (String) sheetMap.get(PROP_SHEET_NAME);
 				if (asBoolean(sheetMap.get(PROP_AUTO_GENERATE_NAME))) {
 					sheetName = "Sheet " + (workbook.getNumberOfSheets() + 1);
@@ -258,8 +231,8 @@ public class ExcelFile extends GenericMethod {
 				Map<String, Object> colWidths = (Map<String, Object>) sheetMap.get(PROP_COL_WIDTHS);
 				if (colWidths != null) {
 					for (Map.Entry<String, Object> entry : colWidths.entrySet()) {
-						Integer colIndex = asInt(entry.getKey());
-						Double width = asDouble(entry.getValue());
+						Integer colIndex = asInt(CALL, entry.getKey());
+						Double width = asDouble(CALL, entry.getValue());
 						if (colIndex >= 0 && width >= 0) {
 							sheet.setColumnWidth(colIndex, (int) (width * COLUMN_WIDTH_MULTIPLIER)); // POI uses 1/256 of a character width
 						}
@@ -270,8 +243,8 @@ public class ExcelFile extends GenericMethod {
 				Map<String, Object> rowHeights = (Map<String, Object>) sheetMap.get(PROP_ROW_HEIGHTS);
 				if (rowHeights != null) {
 					for (Map.Entry<String, Object> entry : rowHeights.entrySet()) {
-						Integer rowIndex = asInt(entry.getKey());
-						Double height = asDouble(entry.getValue());
+						Integer rowIndex = asInt(CALL, entry.getKey());
+						Double height = asDouble(CALL, entry.getValue());
 						if (rowIndex >= 0 && height >= 0) {
 							Row row = sheet.getRow(rowIndex);
 							if (row == null) {
@@ -380,8 +353,8 @@ public class ExcelFile extends GenericMethod {
 						}
 
 						// Use cursor position if row/col not specified
-						Integer cellRow = asInt(cellMap.get("row"));
-						Integer cellCol = asInt(cellMap.get("col"));
+						Integer cellRow = asInt(CALL, cellMap.get("row"));
+						Integer cellCol = asInt(CALL, cellMap.get("col"));
 
 						int targetRow = (cellRow != UNDEFINED_POSITION) ? cellRow : currentRow;
 						int targetCol = (cellCol != UNDEFINED_POSITION) ? cellCol : currentCol;
@@ -465,9 +438,9 @@ public class ExcelFile extends GenericMethod {
 		
 		for (int i = 0; i < contentList.size(); i++) {
 			Object cellObj = contentList.get(i);
-			Map<String, Object> cellMap = (Map<String, Object>) asMap(cellObj);
-			Integer row = asInt(cellMap.get(PROP_CELL_ROW));
-			Integer col = asInt(cellMap.get(PROP_CELL_COL));
+			Map<String, Object> cellMap = (Map<String, Object>) asMap(CALL, cellObj);
+			Integer row = asInt(CALL, cellMap.get(PROP_CELL_ROW));
+			Integer col = asInt(CALL, cellMap.get(PROP_CELL_COL));
 			Object content = cellMap.get(PROP_CELL_CONTENT);
 
 			// Determine target position using cursor if row/col not specified
@@ -554,8 +527,8 @@ public class ExcelFile extends GenericMethod {
 
 		// Handle optional cell merging
 		if (styleProps != null) {
-			Integer rowSpan = asInt(styleProps.get(PROP_ROW_SPAN));
-			Integer colSpan = asInt(styleProps.get(PROP_COL_SPAN));
+			Integer rowSpan = asInt(CALL, styleProps.get(PROP_ROW_SPAN));
+			Integer colSpan = asInt(CALL, styleProps.get(PROP_COL_SPAN));
 
 			if (rowSpan > 1 || colSpan > 1) {
 				int firstRow = row.getRowNum();
@@ -672,8 +645,8 @@ public class ExcelFile extends GenericMethod {
 			MergedRegionTracker regionTracker, StyleCache styleCache) {
 
 		Object content = cellMap.get("content");
-		Integer rowOffset = asInt(cellMap.get("row"));
-		Integer colOffset = asInt(cellMap.get("col"));
+		Integer rowOffset = asInt(CALL, cellMap.get("row"));
+		Integer colOffset = asInt(CALL, cellMap.get("col"));
 
 		// Calculate final position (base + relative offset)
 		int targetRow = (rowOffset != UNDEFINED_POSITION) ? (baseRow + rowOffset) : baseRow;
@@ -734,7 +707,7 @@ public class ExcelFile extends GenericMethod {
 		}
 
 		if (styleProps.containsKey(PROP_FONT_SIZE)) {
-			Double fontSize = asDouble(styleProps.get(PROP_FONT_SIZE), -1);
+			Double fontSize = asDouble(CALL, styleProps.get(PROP_FONT_SIZE), -1);
 			if (fontSize != UNDEFINED_POSITION) {
 				font.setFontHeightInPoints(fontSize.shortValue());
 			}
@@ -1063,32 +1036,4 @@ public class ExcelFile extends GenericMethod {
 			POIUtil.withExcelExtension(fileName, POIUtil.XLSX_SUFFIX));
 	}
 
-	/**
-	 * {@link MethodBuilder} for {@link ExcelFile}.
-	 */
-	public static class Builder extends AbstractSimpleMethodBuilder<ExcelFile> {
-
-		private static final ArgumentDescriptor DESCRIPTOR = ArgumentDescriptor.builder()
-			.mandatory("content")
-			.optional("name", "data")
-			.build();
-
-		/**
-		 * Creates a {@link Builder}.
-		 */
-		public Builder(InstantiationContext context, Config<?> config) {
-			super(context, config);
-		}
-
-		@Override
-		public ArgumentDescriptor descriptor() {
-			return DESCRIPTOR;
-		}
-
-		@Override
-		public ExcelFile build(Expr expr, SearchExpression[] args) {
-			return new ExcelFile(getName(), args);
-		}
-
-	}
 }

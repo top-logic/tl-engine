@@ -31,8 +31,7 @@ import com.top_logic.bpe.execution.engine.ProcessExecutions;
 import com.top_logic.bpe.execution.model.ExecutionState;
 import com.top_logic.bpe.execution.model.ProcessExecution;
 import com.top_logic.bpe.execution.model.Token;
-import com.top_logic.bpe.execution.script.ExecuteTransition;
-import com.top_logic.bpe.execution.script.ForceTransition;
+import com.top_logic.bpe.execution.script.ProcessFunctions;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonManager;
 import com.top_logic.model.TLObject;
@@ -47,7 +46,7 @@ import com.top_logic.util.error.TopLogicException;
 
 /**
  * Test that TL-Script executed with security moves a process execution only as the user interface
- * allows it ({@link ExecuteTransition}, {@link ForceTransition}), and that the state the engine
+ * allows it ({@link ProcessFunctions#executeTransition}, {@link ProcessFunctions#forceTransition}), and that the state the engine
  * owns cannot be written through secured access.
  *
  * <p>

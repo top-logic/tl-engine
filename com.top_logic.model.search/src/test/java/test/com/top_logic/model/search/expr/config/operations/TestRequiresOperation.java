@@ -7,6 +7,7 @@ package test.com.top_logic.model.search.expr.config.operations;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Set;
@@ -15,6 +16,7 @@ import junit.framework.Test;
 
 import test.com.top_logic.knowledge.wrap.person.TestPerson;
 import test.com.top_logic.model.search.expr.AbstractSearchExpressionTest;
+import test.com.top_logic.model.search.expr.trace.OtherValueMethod;
 
 import com.top_logic.base.accesscontrol.ApplicationPages;
 import com.top_logic.base.security.device.TLSecurityDeviceManager;
@@ -514,21 +516,29 @@ public class TestRequiresOperation extends AbstractSearchExpressionTest {
 	}
 
 	/**
-	 * A function that does not check the access rights of the current user cannot require an
-	 * operation.
+	 * A function that builds an expression without a check of the access rights of the current user cannot
+	 * require an operation.
 	 */
 	public void testAssignmentToUncheckedFunctionIsConfigurationError() {
-		String errors = assignmentErrors("toString", TEST_OPERATION);
+		String errors = assignmentErrors("isEqual", TEST_OPERATION);
 		assertNotNull("A function without access check must not be assigned an operation.", errors);
-		assertTrue(errors, errors.contains("toString"));
+		assertTrue(errors, errors.contains("isEqual"));
 	}
 
 	/**
 	 * Two names of one implementation that is not identified by its name cannot require different
 	 * operations: a transformed call may be rebuilt under the other name.
 	 */
-	public void testAssignmentToOneOfSeveralNamesIsConfigurationError() {
-		String errors = assignmentErrors("isEqual", TEST_OPERATION);
+	public void testAssignmentToOneOfSeveralNamesIsConfigurationError() throws Exception {
+		String first = "testShared1";
+		SearchBuilder.Config<?> config = configWithAssignment(first, TEST_OPERATION);
+		for (String name : List.of(first, "testShared2")) {
+			OtherValueMethod.Builder.Config<?> method = (OtherValueMethod.Builder.Config<?>) TypedConfiguration
+				.createConfigItemForImplementationClass(OtherValueMethod.Builder.class);
+			method.setName(name);
+			config.getMethods().add(method);
+		}
+		String errors = assignmentErrors(config);
 		assertNotNull("Functions sharing their implementation must not require different operations.", errors);
 		assertTrue(errors, errors.contains("share their implementation"));
 	}
@@ -635,9 +645,17 @@ public class TestRequiresOperation extends AbstractSearchExpressionTest {
 	 * <code>null</code>, if there is none.
 	 */
 	private static String assignmentErrors(String function, String operation) {
+		return assignmentErrors(configWithAssignment(function, operation));
+	}
+
+	/**
+	 * The errors of registering the functions with the given configuration, or <code>null</code>, if there
+	 * is none.
+	 */
+	private static String assignmentErrors(SearchBuilder.Config<?> config) {
 		BufferingProtocol log = new BufferingProtocol();
 		try {
-			new DefaultInstantiationContext(log).getInstance(configWithAssignment(function, operation));
+			new DefaultInstantiationContext(log).getInstance(config);
 		} catch (RuntimeException ex) {
 			return String.valueOf(ex.getMessage()) + " " + ex.getCause() + " " + log.getErrors();
 		}

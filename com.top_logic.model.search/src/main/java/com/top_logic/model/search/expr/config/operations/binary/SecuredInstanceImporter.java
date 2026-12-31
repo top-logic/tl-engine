@@ -24,10 +24,10 @@ import com.top_logic.model.impl.TransientObjectFactory;
 import com.top_logic.model.instance.importer.XMLInstanceImporter;
 import com.top_logic.model.instance.importer.resolver.InstanceResolver;
 import com.top_logic.model.instance.importer.resolver.NoInstanceResolver;
-import com.top_logic.model.search.expr.CreateObject;
 import com.top_logic.model.search.expr.I18NConstants;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.Update;
+import com.top_logic.model.search.expr.config.operations.ModelFunctions;
 import com.top_logic.model.search.script.WithScriptSecurity;
 import com.top_logic.model.security.DeleteRight;
 import com.top_logic.model.security.DiscoverRight;
@@ -41,10 +41,9 @@ import com.top_logic.util.error.TopLogicException;
  * {@link XMLInstanceImporter} that creates, changes and deletes only what the current user may.
  *
  * <p>
- * The import asks for the same rights as the corresponding functions: {@link CreateObject} for each
- * new object, {@link Update} for each stored value, and
- * {@link com.top_logic.model.search.expr.DeleteObject} for each part it deletes. The scripts of the
- * resolvers in the file are evaluated with the rights of the user, too.
+ * The import asks for the same rights as the corresponding functions:
+ * {@link ModelFunctions#newObject} for each new object, {@link Update} for each stored value, and
+ * {@link ModelFunctions#delete} for each part it deletes. The scripts of the resolvers in the file are evaluated with the rights of the user, too.
  * </p>
  */
 class SecuredInstanceImporter extends XMLInstanceImporter {

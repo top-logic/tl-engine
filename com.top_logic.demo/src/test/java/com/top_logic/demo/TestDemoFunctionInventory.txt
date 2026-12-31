@@ -93,5 +93,5 @@ searchIndex(query, types?, filters?, mode?=HYBRID, limit?) [1..5] effect=OUTSIDE
 searchSimilar(object, types?, filters?, mode?=HYBRID, limit?) [1..5] effect=OUTSIDE constant=- operation=- security=no filtered=yes type=-
 searchStatus() [0] effect=OUTSIDE constant=- operation=- security=no filtered=yes type=-
 sendInvitation(invitation) [1] effect=OUTSIDE constant=- operation=- security=yes filtered=no type=-
-sendMail(subject, to, body, attachments?, cc?, bcc?) [3..6] effect=OUTSIDE constant=- operation=ExternalCommunication security=yes filtered=no type=-
+sendMail(subject, to, body, attachments?, cc?, bcc?) [3..6] effect=OUTSIDE constant=- operation=ExternalCommunication security=no filtered=no type=tl.core:Boolean
 withOptionsBaseOptions(obj) [1] effect=NONE constant=- operation=- security=yes filtered=no type=-

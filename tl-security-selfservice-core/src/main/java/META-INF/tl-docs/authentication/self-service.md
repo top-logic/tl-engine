@@ -461,7 +461,7 @@ transaction:
 
 | Function | Operation |
 |---|---|
-| `sendInvitation($invitation)` (`SendInvitation`, registered on `SearchBuilder`) | `InvitationModule.sendInvitation(...)`, answers the result of `invitation-mail`, `true` when the shipped script sent the mail. In a secured script, requires `Write` on the invitation. |
+| `sendInvitation($invitation)` (`SendInvitationFunctions`) | `InvitationModule.sendInvitation(...)`, answers the result of `invitation-mail`, `true` when the shipped script sent the mail. In a secured script, requires `Write` on the invitation. |
 | `invitationRenew($invitation)` (`InvitationFunctions`) | `InvitationModule.renewInvitation(...)`. In a secured script, requires `Write` on the invitation. |
 | `invitationResend($invitation)` (`InvitationFunctions`) | `InvitationModule.resendInvitation(...)`, answers the result of `invitation-mail`. In a secured script, requires `Write` on the invitation. |
 | `invitationRefusal($token)` (`InvitationFunctions`) | `InvitationModule.refusal(...)`: why the invitation with the token cannot be accepted, `null` for an open one; needs no access rights, the token is the proof. |

@@ -12,7 +12,7 @@ import java.util.Map;
 import jakarta.servlet.http.HttpServletResponse;
 
 /**
- * TL-Script representation of an response to deliver to an {@link HTTPResponse}.
+ * TL-Script representation of an response to deliver to an {@link ResponseFunctions#response}.
  * 
  * @author <a href="mailto:daniel.busche@top-logic.com">Daniel Busche</a>
  */

@@ -255,7 +255,8 @@ public class ScriptFunctionInventory {
 			}
 			SearchExpression node = call(name, builder, variables(count.intValue()));
 			last = node.getClass().getSimpleName() + ":" + node
-				+ (node instanceof WithSecurityCheck secured ? " security=" + (secured.usesSecurity() ? "yes" : "off")
+				+ (node instanceof WithSecurityCheck secured && !(node instanceof TLScriptMethod call && !dependsOnSecurity(call))
+					? " security=" + (secured.usesSecurity() ? "yes" : "off")
 					: "");
 			line.append(" => ").append(last.replaceAll("\\s+", " "));
 		}

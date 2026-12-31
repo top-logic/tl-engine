@@ -83,7 +83,7 @@ public class Sort extends SearchExpression {
 	 * @return <code>null</code>, if this expression must be evaluated instead. Nothing has been evaluated in
 	 *         this case.
 	 */
-	Head head() {
+	public Head head() {
 		List<KBQuery> queries = TableQueries.of(_list);
 		if (queries == null) {
 			return null;
@@ -95,7 +95,7 @@ public class Sort extends SearchExpression {
 	/**
 	 * Access to the first elements of the result of a {@link Sort}.
 	 */
-	final class Head {
+	public final class Head {
 
 		private final List<KBQuery> _queries;
 
@@ -112,7 +112,7 @@ public class Sort extends SearchExpression {
 		 * @implNote Equal elements have the same order as in {@link #get(int, EvalContext)}, so that parts of
 		 *           the result requested one after the other neither overlap nor miss an element.
 		 */
-		List<?> getAll(EvalContext definitions) {
+		public List<?> getAll(EvalContext definitions) {
 			return merge(query -> query.byIdentifier(definitions), definitions);
 		}
 
@@ -127,7 +127,7 @@ public class Sort extends SearchExpression {
 		 *           the complete result, since both keep the order of equal elements. The first
 		 *           <code>count</code> elements are correct, a following one may be missing.
 		 */
-		List<?> get(int count, EvalContext definitions) {
+		public List<?> get(int count, EvalContext definitions) {
 			return merge(query -> query.first(count, _key, definitions), definitions);
 		}
 

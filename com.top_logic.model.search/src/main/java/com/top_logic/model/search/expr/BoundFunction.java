@@ -60,6 +60,13 @@ public final class BoundFunction {
 	}
 
 	/**
+	 * The result of the function for any number of arguments.
+	 */
+	public Object applyAll(Object... args) {
+		return _function.evalWith(_context, Args.some(args));
+	}
+
+	/**
 	 * Whether the result of the function for the given argument is
 	 * {@link SearchExpression#isTrue(Object) equivalent to true}.
 	 */

@@ -13,13 +13,16 @@ import java.lang.reflect.Parameter;
 import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
+import com.top_logic.basic.config.ConfigUtil;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.annotation.Mandatory;
+import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.script.ValueConverter;
 import com.top_logic.model.TLType;
 import com.top_logic.model.search.expr.BoundFunction;
@@ -86,6 +89,11 @@ final class JavaFunction {
 	private final boolean _canEvaluateAtCompileTime;
 
 	private final String _declaredOperation;
+
+	/** Decides about the properties of a single call, <code>null</code> if they do not depend on the call. */
+	private final CallProperties _callProperties;
+
+	private final boolean _ignoresSecurity;
 
 	private final JavaResultType _resultType;
 
@@ -167,8 +175,27 @@ final class JavaFunction {
 			_sideEffect = effect.value();
 		}
 
-		_resultType = JavaResultType.of(method.getGenericReturnType(), _scriptParameters);
-		_filtersResult = JavaResultType.mayContainObjects(method.getReturnType());
+		CallDependent callDependent = method.getAnnotation(CallDependent.class);
+		check(callDependent == null || !buildsExpression, CallDependent.class);
+		_callProperties = callDependent == null ? null : newInstance(callDependent.value());
+
+		Unfiltered unfiltered = method.getAnnotation(Unfiltered.class);
+		check(unfiltered == null || !buildsExpression, Unfiltered.class);
+		_filtersResult = unfiltered == null && JavaResultType.mayContainObjects(method.getReturnType());
+		_ignoresSecurity = unfiltered != null && !hasSecurityParameter;
+
+		ResultType resultType = method.getAnnotation(ResultType.class);
+		check(resultType == null || !buildsExpression, ResultType.class);
+		_resultType = resultType != null ? JavaResultType.declared(resultType)
+			: JavaResultType.of(method.getGenericReturnType(), _scriptParameters);
+	}
+
+	private static CallProperties newInstance(Class<? extends CallProperties> type) {
+		try {
+			return ConfigUtil.getInstance(type);
+		} catch (ConfigurationException ex) {
+			throw new IllegalArgumentException(ex);
+		}
 	}
 
 	private Binding addArgument(Parameter p, boolean buildsExpression) {
@@ -190,6 +217,10 @@ final class JavaFunction {
 			return null;
 		}
 		Conversion conversion = conversion(p, JavaResultType.elementType(p.getParameterizedType()), index);
+		if (conversion == Conversion.NONE && elementClass == Object.class) {
+			return (arguments, definitions, usesSecurity) -> Arrays.copyOfRange(arguments, index, arguments.length,
+				Object[].class);
+		}
 		return (arguments, definitions, usesSecurity) -> {
 			int size = arguments.length - index;
 			Object result = Array.newInstance(elementClass, size);
@@ -219,10 +250,12 @@ final class JavaFunction {
 					function.apply(arg1, arg2)));
 		} else if (rawType == Predicate.class) {
 			return functionConversion(p, index, function -> (Predicate<Object>) function::test);
+		} else if (rawType == BoundFunction.class) {
+			return functionConversion(p, index, function -> function);
 		}
 
 		ValueConverter converter =
-			ScriptConversions.fromScript(type, p, new ConversionSite.FunctionArgument(_name, p.getName()));
+			ScriptConversions.fromScript(type, p, new ConversionSite.FunctionArgument(_name, scriptName(p)));
 		if (converter == null) {
 			return Conversion.NONE;
 		}
@@ -249,7 +282,7 @@ final class JavaFunction {
 			return null;
 		}
 		return ScriptConversions.fromScript(parameterized.getActualTypeArguments()[resultIndex],
-			new ConversionSite.ArgumentResult(_name, p.getName()));
+			new ConversionSite.ArgumentResult(_name, scriptName(p)));
 	}
 
 	private static Object convert(ValueConverter converter, Object value) {
@@ -274,6 +307,14 @@ final class JavaFunction {
 	 */
 	Method getMethod() {
 		return _method;
+	}
+
+	/**
+	 * The name of the given parameter in scripts.
+	 */
+	static String scriptName(Parameter p) {
+		Name name = p.getAnnotation(Name.class);
+		return name == null ? p.getName() : name.value();
 	}
 
 	/**
@@ -306,17 +347,40 @@ final class JavaFunction {
 	}
 
 	/**
-	 * See {@link TLScriptMethod#isSideEffectFree()}.
+	 * Whether a call with the given argument expressions is free of side effects.
+	 *
+	 * @see TLScriptMethod#isSideEffectFree()
 	 */
-	boolean isSideEffectFree() {
-		return _sideEffectFree;
+	boolean isSideEffectFree(SearchExpression[] arguments) {
+		return _sideEffectFree && (_callProperties == null || _callProperties.isSideEffectFree(arguments));
 	}
 
 	/**
-	 * See {@link TLScriptMethod#getSideEffect()}.
+	 * The effect of a call with the given argument expressions.
+	 *
+	 * @see TLScriptMethod#getSideEffect()
 	 */
-	SideEffect getSideEffect() {
-		return _sideEffect;
+	SideEffect getSideEffect(SearchExpression[] arguments) {
+		return _sideEffectFree && !isSideEffectFree(arguments) ? SideEffect.OUTSIDE : _sideEffect;
+	}
+
+	/**
+	 * Whether neither the result nor the evaluation of a call depends on the rights the script is evaluated
+	 * with.
+	 *
+	 * @see Unfiltered
+	 */
+	boolean ignoresSecurity() {
+		return _ignoresSecurity;
+	}
+
+	/**
+	 * The properties of a call depending on its arguments, <code>null</code> if there are none.
+	 *
+	 * @see CallDependent
+	 */
+	CallProperties getCallProperties() {
+		return _callProperties;
 	}
 
 	/**
@@ -328,7 +392,9 @@ final class JavaFunction {
 	 * </p>
 	 */
 	boolean canEvaluateAtCompileTime(Object[] arguments) {
-		if (!_canEvaluateAtCompileTime) {
+		boolean allowed = _callProperties != null ? _callProperties.canEvaluateAtCompileTime(arguments)
+			: _canEvaluateAtCompileTime;
+		if (!allowed) {
 			return false;
 		}
 		if (!_functionArguments.isEmpty()) {

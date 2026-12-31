@@ -11,15 +11,14 @@ import junit.framework.Test;
 
 import com.top_logic.basic.format.configured.FormatterService;
 import com.top_logic.basic.thread.ThreadContext;
-import com.top_logic.model.search.expr.ConfiguredFormat;
-import com.top_logic.model.search.expr.MessageFormatExpr;
+import com.top_logic.model.search.expr.config.operations.FormatFunctions;
 import com.top_logic.model.search.expr.query.QueryExecutor;
 
 /**
  * Tests that a script compiled once formats in the locale of the user executing it.
  *
- * @see ConfiguredFormat
- * @see MessageFormatExpr
+ * @see FormatFunctions#configuredFormat(String)
+ * @see FormatFunctions#messageFormat(String)
  */
 public class TestFormatOfTheUser extends AbstractSearchExpressionTest {
 

@@ -389,7 +389,7 @@ secretStorable(reference?) [0..1] effect=FREE constant=- operation=Administratio
 secretStore(reference?, secret?) [0..2] effect=OUTSIDE constant=- operation=Administration security=no filtered=no type=-
 secretStoreProblem(reference?) [0..1] effect=FREE constant=- operation=Administration security=no filtered=yes type=-
 securityStorageRebuild() [0] effect=OUTSIDE constant=- operation=Administration security=no filtered=no type=-
-sendMail(subject, to, body, attachments?, cc?, bcc?) [3..6] effect=OUTSIDE constant=- operation=ExternalCommunication security=yes filtered=no type=-
+sendMail(subject, to, body, attachments?, cc?, bcc?) [3..6] effect=OUTSIDE constant=- operation=ExternalCommunication security=no filtered=no type=tl.core:Boolean
 serviceActive(module?) [0..1] effect=OUTSIDE constant=- operation=Administration security=no filtered=no type=tl.core:Boolean
 serviceByName(name?) [0..1] effect=OUTSIDE constant=- operation=Administration security=no filtered=yes type=-
 serviceCategory(module?) [0..1] effect=OUTSIDE constant=- operation=Administration security=no filtered=no type=tl.core:String

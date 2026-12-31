@@ -130,7 +130,8 @@ public abstract class GenericMethod extends SearchExpression {
 	 */
 	private boolean isEvaluatedForUser() {
 		return DiscoverRight.isComputedForUser() && !ThreadContext.isSecurityBypassed()
-			&& !(this instanceof GenericMethodWithSecurity method && !method.usesSecurity());
+			&& !(this instanceof GenericMethodWithSecurity method
+				&& method.dependsOnSecurity() && !method.usesSecurity());
 	}
 
 	private Object eval(SearchExpression expr, EvalContext definitions) {

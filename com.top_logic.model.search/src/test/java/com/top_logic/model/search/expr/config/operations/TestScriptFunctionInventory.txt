@@ -2,15 +2,15 @@ accountHasPassword(account) [1] effect=FREE constant=- operation=- security=no f
 accountIsAnonymous(account) [1] effect=FREE constant=- operation=- security=no filtered=no type=tl.core:Boolean
 accountLastLogins() [0] effect=OUTSIDE constant=- operation=Administration security=no filtered=yes type=-
 accountPasswordChangeAllowed(account) [1] effect=FREE constant=- operation=- security=no filtered=no type=tl.core:Boolean
-add(_, _, _, _?) [3..4] effect=DATABASE constant=- operation=- security=yes filtered=no type=-
-all(_) [1] effect=FREE constant=- operation=- security=yes filtered=no type=-
-amPm(_) [1] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:Integer
-appConfig(service?, config?) [0..2] effect=FREE constant=- operation=Administration security=yes filtered=no type=-
+add(object, attr, index, _?) [3..4] effect=DATABASE constant=- operation=- security=yes filtered=no type=-
+all(classLiteral) [1] effect=FREE constant=- operation=- security=yes filtered=no type=-
+amPm(calendar) [1] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:Integer
+appConfig(service?, config?) [0..2] effect=FREE constant=- operation=Administration security=no filtered=no type=-
 apply(...) [2..*] => Call:$arg1($arg2)
-associationNavigation() []
-attribute(_, _) [2] effect=FREE constant=null,text operation=- security=no filtered=no type=tl.model:TLProperty
+associationNavigation(object, sourceEnd, destinationEnd) []
+attribute(type, name) [2] effect=FREE constant=null,text operation=- security=no filtered=no type=tl.model:TLProperty
 average(...) [0..*] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:Double
-base64Decode(input, name?="data", contentType?) [1..3] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:String
+base64Decode(input, name?="data", contentType?) [1..3] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:Binary
 base64Encode(input?, mime?=false) [0..2] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:String
 binary(name, data, contentType?, encoding?, size?) [2..5] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:Binary
 binaryContentType(data) [1] effect=FREE constant=- operation=- security=no filtered=no type=tl.core:String
@@ -26,108 +26,108 @@ canRead(object) [1] effect=FREE constant=- operation=- security=no filtered=no t
 canReadAttribute(object, attribute) [2] effect=FREE constant=- operation=- security=no filtered=no type=tl.core:Boolean
 canWrite(object) [1] effect=FREE constant=- operation=- security=no filtered=no type=tl.core:Boolean
 canWriteAttribute(object, attribute) [2] effect=FREE constant=- operation=- security=no filtered=no type=tl.core:Boolean
-ceil(_) [1] effect=FREE constant=any operation=- security=no filtered=no type=arg1
-changeLog(object?, maxEntries?, includeSubtree?, startRev?, stopRev?, author?, includeTechnical?, excludedModules?) [0..8] effect=FREE constant=- operation=Administration security=yes filtered=no type=tl.changelog:ChangeSet
+ceil(number) [1] effect=FREE constant=any operation=- security=no filtered=no type=arg1
+changeLog(object?, maxEntries?=0.0, includeSubtree?=true, startRev?, stopRev?, author?, includeTechnical?=false, excludedModules?) [0..8] effect=FREE constant=- operation=Administration security=yes filtered=no type=tl.changelog:ChangeSet
 changeSetRestrict(changeSet, user?) [1..2] effect=FREE constant=- operation=- security=no filtered=yes type=tl.changelog:ChangeSet
 changeSetUndone(changeSet) [1] effect=FREE constant=- operation=- security=no filtered=no type=tl.core:Boolean
 color(css?, r?, g?, b?, a?, from?, h?, s?, l?) [0..9] effect=FREE constant=any operation=- security=no filtered=no type=tl.util:Color
 colorValues(color) [1] effect=FREE constant=any operation=- security=no filtered=no type=-
-comparator(_) [1] => Lambda:(o1 -> (o2 -> {fun = $arg1; compare($fun($o1), $fun($o2)); }))
-compare(_, _) [2] => Compare:compare($arg1, $arg2)
+comparator(fun) [1] => Lambda:(o1 -> (o2 -> {fun = $arg1; compare($fun($o1), $fun($o2)); }))
+compare(expr1, expr2) [2] => Compare:compare($arg1, $arg2)
 concat(...) [0..*] effect=FREE constant=any operation=- security=no filtered=no type=arg1
 configVariable(name) [1] effect=FREE constant=- operation=Administration security=no filtered=no type=tl.core:String
 configuredFormat(id) [1] effect=FREE constant=- operation=- security=no filtered=no type=-
-container(_) [1] effect=FREE constant=null operation=- security=yes filtered=no type=-
-containerReference(_) [1] effect=FREE constant=null operation=- security=no filtered=no type=-
-containsAll(_, _) [2] => ContainsAll:containsAll($arg1, $arg2)
-containsElement(_, _) [2] => ContainsElement:containsElement($arg1, $arg2)
-containsSome(_, _) [2] => ContainsSome:containsSome($arg1, $arg2)
+container(object) [1] effect=FREE constant=null operation=- security=yes filtered=no type=-
+containerReference(object) [1] effect=FREE constant=null operation=- security=no filtered=no type=-
+containsAll(set1, set2) [2] => ContainsAll:containsAll($arg1, $arg2)
+containsElement(set, element) [2] => ContainsElement:containsElement($arg1, $arg2)
+containsSome(set1, set2) [2] => ContainsSome:containsSome($arg1, $arg2)
 contextPath() [0] effect=FREE constant=- operation=- security=no filtered=no type=tl.core:String
 copy(orig, context?, filter?, constructor?, transient?, skipTransactionDefaults?=false) [1..6] effect=DATABASE constant=- operation=- security=yes filtered=no type=arg1
-count(_?, _?, step?) [0..3] effect=FREE constant=any operation=- security=no filtered=no type=arg1
-createRevision(_) [1] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:Revision
+count(start?, stop?, step?) [0..3] effect=FREE constant=any operation=- security=no filtered=no type=arg1
+createRevision(object) [1] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:Revision
 currentRevision() [0] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:Revision
 currentUser() [0] effect=FREE constant=- operation=- security=no filtered=no type=tl.accounts:Person
 date(year, month, day) [3] effect=FREE constant=- operation=- security=no filtered=no type=tl.core:Date
 dateFormat(pattern, timeZone?) [1..2] effect=FREE constant=- operation=- security=no filtered=no type=-
 dateTime(year, month, day, hour?=0.0, minute?=0.0, second?=0.0, millisecond?=0.0) [3..7] effect=FREE constant=- operation=- security=no filtered=no type=tl.core:DateTime
-day(_) [1] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:Integer
-dayOfWeek(_) [1] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:Integer
-dayOfWeekInMonth(_) [1] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:Integer
-dayOfYear(_) [1] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:Integer
+day(calendar) [1] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:Integer
+dayOfWeek(calendar) [1] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:Integer
+dayOfWeekInMonth(calendar) [1] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:Integer
+dayOfYear(calendar) [1] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:Integer
 dbConfig() [0] effect=FREE constant=- operation=- security=no filtered=no type=-
-delete(_) [1] effect=DATABASE constant=- operation=- security=yes filtered=no type=-
-desc(_) [1] => Desc:desc($arg1)
-dstOffset(_) [1] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:Integer
-elementAt(_, _) [2] effect=FREE constant=any operation=- security=no filtered=no type=arg1
-elementIndex(_, _) [2] effect=FREE constant=any operation=- security=no filtered=no type=arg1
+delete(object) [1] effect=DATABASE constant=- operation=- security=yes filtered=no type=-
+desc(cmp) [1] => Desc:desc($arg1)
+dstOffset(calendar) [1] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:Integer
+elementAt(set, index) [2] effect=FREE constant=any operation=- security=no filtered=no type=arg1
+elementIndex(set, element) [2] effect=FREE constant=any operation=- security=no filtered=no type=arg1
 encodeXML(input) [1] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:String
 enumName(enum) [1] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:String
-equals(_, _) [2] => IsEqual:isEqual($arg1, $arg2)
-equalsUnversioned(_, _) [2] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:Boolean
-era(_) [1] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:Integer
+equals(e1, e2) [2] => IsEqual:isEqual($arg1, $arg2)
+equalsUnversioned(object1, object2) [2] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:Boolean
+era(calendar) [1] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:Integer
 excelCell(content, row?, col?, style?) [1..4] effect=FREE constant=any operation=- security=no filtered=no type=tl.util:Any
 excelFile(content, name?="data") [1..2] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:Binary
 excelFormula(formula) [1] effect=FREE constant=any operation=- security=no filtered=no type=tl.util:Any
 excelSheet(content, name?, colWidths?, rowHeights?) [1..4] effect=FREE constant=any operation=- security=no filtered=no type=tl.util:Any
 excelStyle(color?, background?, bold?, italic?, fontSize?, fontFamily?, borderTop?, borderBottom?, borderLeft?, borderRight?, align?, valign?, numberFormat?, rowSpan?=-1.0, colSpan?=-1.0) [0..15] effect=FREE constant=any operation=- security=no filtered=no type=tl.util:Any
-fill(...) [0..*] effect=FREE constant=- operation=- security=no filtered=no type=-
-filter(_, _) [2] => Filter:filter($arg1, $arg2)
+fill(...) [1..*] effect=FREE constant=- operation=- security=no filtered=no type=-
+filter(set, func) [2] => Filter:filter($arg1, $arg2)
 filterPermission(objects, roles, account?) [2..3] effect=FREE constant=- operation=- security=no filtered=no type=arg1
 filterSecurity(base) [1] effect=FREE constant=any operation=- security=yes filtered=no type=arg1
-firstElement(_) [1] effect=FREE constant=any operation=- security=no filtered=no type=arg1
+firstElement(set) [1] effect=FREE constant=any operation=- security=no filtered=no type=arg1
 flatMap(collection, func) [2] effect=FREE constant=any operation=- security=no filtered=no type=tl.util:Any
-flatten(_) [1] => Flatten:flatten($arg1)
-floor(_) [1] effect=FREE constant=any operation=- security=no filtered=no type=arg1
-foreach(_, _) [2] => Foreach:foreach($arg1, $arg2)
-format(...) [0..*] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:String
-ge(_, _) [2] => CompareOp:$arg1 >= $arg2
-generateSequenceId(sequence, context?) [1..2] effect=DATABASE constant=- operation=- security=no filtered=no type=tl.core:String
-get(_, _) [2] effect=FREE constant=null operation=- security=yes filtered=no type=-
-getKey(_) [1] effect=FREE constant=any operation=- security=no filtered=no type=-
-getValue(_) [1] effect=FREE constant=any operation=- security=no filtered=no type=-
-groupBy(_, _, _?) [2..3] effect=FREE constant=any operation=- security=no filtered=no type=-
-gt(_, _) [2] => CompareOp:$arg1 > $arg2
+flatten(setOfSets) [1] => Flatten:flatten($arg1)
+floor(number) [1] effect=FREE constant=any operation=- security=no filtered=no type=arg1
+foreach(set, func) [2] => Foreach:foreach($arg1, $arg2)
+format(...) [1..*] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:String
+ge(e1, e2) [2] => CompareOp:$arg1 >= $arg2
+generateSequenceId(sequence, context?) [1..2] effect=DATABASE constant=- operation=- security=no filtered=no type=tl.core:Double
+get(object, attribute) [2] effect=FREE constant=null operation=- security=yes filtered=no type=-
+getKey(entry) [1] effect=FREE constant=any operation=- security=no filtered=no type=-
+getValue(entry) [1] effect=FREE constant=any operation=- security=no filtered=no type=-
+groupBy(list, keyFun, mapFun?) [2..3] effect=FREE constant=any operation=- security=no filtered=no type=-
+gt(e1, e2) [2] => CompareOp:$arg1 > $arg2
 gunzip(input, name?, contentType?) [1..3] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:Binary
 gzip(input, name?, level?=9.0) [1..3] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:Binary
-hour(_) [1] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:Integer
-hour12(_) [1] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:Integer
-icon(_) [1] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:Icon
-if(_, _, _?) [2..3] => IfElse:($arg1 ? $arg2 : null) => IfElse:($arg1 ? $arg2 : $arg3)
-ifElse(_, _, _?) [2..3] => IfElse:($arg1 ? $arg2 : null) => IfElse:($arg1 ? $arg2 : $arg3)
-inCurrent(_) [1] effect=FREE constant=any operation=- security=no filtered=no type=arg1
+hour(calendar) [1] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:Integer
+hour12(calendar) [1] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:Integer
+icon(iconSource) [1] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:Icon
+if(test, then, else?) [2..3] => IfElse:($arg1 ? $arg2 : null) => IfElse:($arg1 ? $arg2 : $arg3)
+ifElse(test, then, else?) [2..3] => IfElse:($arg1 ? $arg2 : null) => IfElse:($arg1 ? $arg2 : $arg3)
+inCurrent(object) [1] effect=FREE constant=any operation=- security=no filtered=no type=arg1
 inRevision(object, revision) [2] effect=FREE constant=any operation=- security=yes filtered=no type=arg1
 indexBy(collection, keyFun, clashFun?, mapFun?) [2..4] effect=FREE constant=any operation=- security=no filtered=no type=-
-indexReduce(_, _, _, _) [4] effect=FREE constant=any operation=- security=no filtered=no type=-
+indexReduce(list, indexFun, unit, reduceFun) [4] effect=FREE constant=any operation=- security=no filtered=no type=-
 info(message, detail?, level?="info") [1..3] effect=OUTSIDE constant=- operation=- security=no filtered=no type=arg1
-instanceExport(objects, name?, excludes?, includes?) [1..4] effect=FREE constant=- operation=- security=yes filtered=no type=-
+instanceExport(objects, name?, excludes?, includes?) [1..4] effect=FREE constant=- operation=- security=yes filtered=no type=tl.core:Binary
 instanceImport(xml, transient?=false, context?, update?=false) [1..4] effect=DATABASE constant=- operation=- security=yes filtered=no type=-
-instanceOf(_, _) [2] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:Boolean
+instanceOf(object, class) [2] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:Boolean
 internationalize(input, sourceLang?, translate?=false) [1..3] effect=OUTSIDE,FREE(null) constant=- operation=- security=no filtered=no type=-
-intersection(_, _) [2] => Intersection:intersection($arg1, $arg2)
-isCompatible(_, _) [2] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:Boolean
+intersection(set1, set2) [2] => Intersection:intersection($arg1, $arg2)
+isCompatible(objectType, variableType) [2] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:Boolean
 isCompatibleValue(value, target) [2] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:Boolean
-isDateEqual(_, _) [2] => IsEqual:isEqual(day($arg1), day($arg2))
-isDateGreater(_, _) [2] => CompareOp:day($arg1) > day($arg2)
-isEmpty(_) [1] => IsEmpty:isEmpty($arg1)
-isEqual(_, _) [2] => IsEqual:isEqual($arg1, $arg2)
-isFloatEqual(_, _, _) [3] => IsEqual:isEqual(round($arg1, $arg3), round($arg2, $arg3))
-isFloatGreater(_, _, _) [3] => CompareOp:round($arg1, $arg3) > round($arg2, $arg3)
-isGreater(_, _) [2] => CompareOp:$arg1 > $arg2
-isStringEqual(_, _, _?) [2..3] => IfElse:(false ? isStringEqual($arg1, $arg2, true) : isStringEqual($arg1, $arg2, false)) => IfElse:($arg3 ? isStringEqual($arg1, $arg2, true) : isStringEqual($arg1, $arg2, false))
-isStringGreater(_, _, _?) [2..3] => IfElse:(false ? isStringGreater($arg1, $arg2, true) : isStringGreater($arg1, $arg2, false)) => IfElse:($arg3 ? isStringGreater($arg1, $arg2, true) : isStringGreater($arg1, $arg2, false))
+isDateEqual(e1, e2) [2] => IsEqual:isEqual(day($arg1), day($arg2))
+isDateGreater(e1, e2) [2] => CompareOp:day($arg1) > day($arg2)
+isEmpty(expr) [1] => IsEmpty:isEmpty($arg1)
+isEqual(e1, e2) [2] => IsEqual:isEqual($arg1, $arg2)
+isFloatEqual(e1, e2, precision) [3] => IsEqual:isEqual(round($arg1, $arg3), round($arg2, $arg3))
+isFloatGreater(e1, e2, precision) [3] => CompareOp:round($arg1, $arg3) > round($arg2, $arg3)
+isGreater(e1, e2) [2] => CompareOp:$arg1 > $arg2
+isStringEqual(string1, string2, caseSensitive?=false) [2..3] => IfElse:(false ? isStringEqual($arg1, $arg2, true) : isStringEqual($arg1, $arg2, false)) => IfElse:($arg3 ? isStringEqual($arg1, $arg2, true) : isStringEqual($arg1, $arg2, false))
+isStringGreater(string1, string2, caseSensitive?=false) [2..3] => IfElse:(false ? isStringGreater($arg1, $arg2, true) : isStringGreater($arg1, $arg2, false)) => IfElse:($arg3 ? isStringGreater($arg1, $arg2, true) : isStringGreater($arg1, $arg2, false))
 join(input, separator?=", ", prefix?="", suffix?="") [1..4] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:String
-keySet(_) [1] effect=FREE constant=any operation=- security=no filtered=no type=-
+keySet(dict) [1] effect=FREE constant=any operation=- security=no filtered=no type=-
 label(object, lang?) [1..2] effect=FREE constant=- operation=- security=no filtered=no type=tl.core:String
-lastElement(_) [1] effect=FREE constant=any operation=- security=no filtered=no type=arg1
-le(_, _) [2] => CompareOp:$arg1 <= $arg2
-length(_) [1] => Length:length($arg1)
+lastElement(set) [1] effect=FREE constant=any operation=- security=no filtered=no type=arg1
+le(e1, e2) [2] => CompareOp:$arg1 <= $arg2
+length(string) [1] => Length:length($arg1)
 list(...) [0..*] => ListExpr:list() => ListExpr:list($arg1) => ListExpr:list($arg1, $arg2)
 loadFromSession(key, persistent?=false) [1..2] effect=FREE constant=- operation=- security=no filtered=no type=-
 localize(input, lang?) [1..2] effect=FREE constant=- operation=- security=no filtered=no type=tl.core:String
 log(...) [1..*] effect=OUTSIDE constant=- operation=- security=no filtered=no type=-
-lt(_, _) [2] => CompareOp:$arg1 < $arg2
-map(_, _) [2] => Foreach:map($arg1, $arg2)
+lt(e1, e2) [2] => CompareOp:$arg1 < $arg2
+map(set, func) [2] => Foreach:map($arg1, $arg2)
 mathAbs(a) [1] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:Double
 mathAcos(a) [1] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:Double
 mathAsin(a) [1] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:Double
@@ -163,28 +163,28 @@ mathToDegrees(angrad) [1] effect=FREE constant=any operation=- security=no filte
 mathToRadians(angdeg) [1] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:Double
 mathUlp(d) [1] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:Double
 max(...) [0..*] effect=FREE constant=any operation=- security=no filtered=no type=arg1
-messageFormat(_) [1] effect=FREE constant=- operation=- security=no filtered=no type=-
-millisecond(_) [1] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:Integer
+messageFormat(pattern) [1] effect=FREE constant=- operation=- security=no filtered=no type=-
+millisecond(calendar) [1] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:Integer
 min(...) [0..*] effect=FREE constant=any operation=- security=no filtered=no type=arg1
-minute(_) [1] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:Integer
+minute(calendar) [1] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:Integer
 modelInstantiateModule(definition) [1] effect=FREE constant=- operation=- security=no filtered=yes type=-
-modifiedRevision(_) [1] effect=FREE constant=null operation=- security=no filtered=no type=tl.core:Revision
+modifiedRevision(object) [1] effect=FREE constant=null operation=- security=no filtered=no type=tl.core:Revision
 moduleType(module?, name) [2] effect=FREE constant=- operation=- security=no filtered=yes type=-
-month(_) [1] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:Integer
+month(calendar) [1] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:Integer
 new(type, context?, transient?) [1..3] effect=DATABASE constant=- operation=- security=yes filtered=no type=-
 newStruct(...) [1..*] effect=FREE constant=any operation=- security=no filtered=no type=-
 nextId(...) [0..*] effect=DATABASE constant=- operation=- security=no filtered=no type=tl.core:Double
 none() [0] => Literal:none()
 now() [0] effect=FREE constant=- operation=- security=no filtered=no type=tl.core:DateTime
-numberFormat(_) [1] effect=FREE constant=null operation=- security=no filtered=no type=-
+numberFormat(pattern) [1] effect=FREE constant=null operation=- security=no filtered=no type=-
 objectDescendants(object, includeRoot?=false) [1..2] effect=FREE constant=- operation=- security=yes filtered=yes type=-
 objectId(object) [1] effect=FREE constant=- operation=- security=no filtered=no type=tl.core:String
 objectKey(object) [1] effect=FREE constant=- operation=- security=no filtered=no type=tl.core:String
 objectResolve(id, typeOrTable) [2] effect=FREE constant=- operation=- security=yes filtered=yes type=-
 objectResolveKey(key) [1] effect=FREE constant=- operation=- security=yes filtered=yes type=-
 objectTable(object) [1] effect=FREE constant=- operation=- security=no filtered=no type=tl.core:String
-parse(_, _) [2] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:String
-parseCSV(input, parsers?, columnSeparator?=";", lineSeparator?="\n", quoteChar?=""", trimSpaces?=false, raw?) [1..7] effect=FREE constant=any operation=- security=no filtered=no type=-
+parse(format, string) [2] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:String
+parseCSV(input, parsers?, columnSeparator?=";", lineSeparator?="\n", quoteChar?=""", trimSpaces?=false, raw?=false) [1..7] effect=FREE constant=null operation=- security=no filtered=no type=-
 parseExcel(input, importAllSheets?=false, importSheets?, headers?, importActiveSheet?=false, raw?=false, evaluateFormulas?=true) [1..7] effect=FREE constant=any operation=- security=no filtered=no type=-
 parseJson(input) [1] effect=FREE constant=any operation=- security=no filtered=no type=-
 pdf2txt(input) [1] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:String
@@ -193,14 +193,14 @@ preload(objects, attributes, fun) [3] effect=FREE constant=any operation=- secur
 purgeAnalyze(objects) [1] effect=OUTSIDE constant=- operation=Administration security=no filtered=yes type=-
 purgeDeleted(objects) [1] effect=OUTSIDE constant=- operation=Administration security=no filtered=yes type=-
 recursion(start, fun, minDepth?=0.0, maxDepth?=-1.0) [2..4] => Recursion:recursion($arg1, $arg2, 0.0, -1.0) => Recursion:recursion($arg1, $arg2, $arg3, -1.0) => Recursion:recursion($arg1, $arg2, $arg3, $arg4)
-reduce(_, _, _) [3] effect=FREE constant=any operation=- security=no filtered=no type=arg1
-referers(_, _) [2] effect=FREE constant=null operation=- security=yes filtered=no type=-
+reduce(set, identity, fun) [3] effect=FREE constant=any operation=- security=no filtered=no type=arg1
+referers(object, attr) [2] effect=FREE constant=null operation=- security=yes filtered=no type=-
 referersSupported(reference) [1] effect=FREE constant=- operation=- security=no filtered=no type=tl.core:Boolean
-regex(_) [1] effect=FREE constant=any operation=- security=no filtered=no type=-
+regex(string) [1] effect=FREE constant=any operation=- security=no filtered=no type=-
 regexEnd(match, index?=0.0) [1..2] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:Integer
 regexGroup(match, index?=0.0) [1..2] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:String
-regexReplace(pattern, text?, replacement?) [1..3] effect=FREE constant=any operation=- security=no filtered=no type=-
-regexSearch(_, _) [2] effect=FREE constant=any operation=- security=no filtered=no type=-
+regexReplace(pattern, text?, replacement?) [1..3] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:String
+regexSearch(pattern, text) [2] effect=FREE constant=any operation=- security=no filtered=no type=-
 regexStart(match, index?=0.0) [1..2] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:Integer
 remove(object, property, toRemove) [3] effect=DATABASE constant=- operation=- security=yes filtered=no type=-
 requestRemoteAddr() [0] effect=FREE constant=- operation=- security=no filtered=no type=tl.core:String
@@ -209,106 +209,106 @@ requestServerName() [0] effect=FREE constant=- operation=- security=no filtered=
 requestServerPort() [0] effect=FREE constant=- operation=- security=no filtered=no type=tl.core:Double
 requestUrl() [0] effect=FREE constant=- operation=- security=no filtered=no type=tl.core:String
 resetSequence(sequence, context?, newValue?) [1..3] effect=DATABASE constant=- operation=- security=no filtered=no type=tl.core:Boolean
-resolveAlias(_) [1] effect=FREE constant=- operation=Administration security=yes filtered=no type=tl.core:String
+resolveAlias(text) [1] effect=FREE constant=- operation=Administration security=no filtered=no type=tl.core:String
 resolveEnum(type, name) [2] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:String
-resolveModelPart(_) [1] effect=FREE constant=- operation=- security=no filtered=no type=tl.model:TLModelPart
+resolveModelPart(partName) [1] effect=FREE constant=- operation=- security=no filtered=no type=tl.model:TLModelPart
 resource(userObject?, icon?, label?, tooltip?, cssClass?, url?, type?) [0..7] effect=FREE constant=any operation=- security=no filtered=no type=tl.util:Resource
-reverse(_) [1] effect=FREE constant=any operation=- security=no filtered=no type=arg1
+reverse(list) [1] effect=FREE constant=any operation=- security=no filtered=no type=arg1
 revertChanges(changes) [1] effect=DATABASE constant=- operation=- security=yes filtered=no type=-
-revision(_) [1] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:Revision
-revisionAt(_?) [0..1] effect=FREE constant=null operation=- security=no filtered=no type=tl.core:Revision
-revisionForCommit(_) [1] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:Revision
+revision(object) [1] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:Revision
+revisionAt(dateTime?) [0..1] effect=FREE constant=null operation=- security=no filtered=no type=tl.core:Revision
+revisionForCommit(commit) [1] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:Revision
 round(value, digits?=0.0) [1..2] => Round:round($arg1, 0.0) => Round:round($arg1, $arg2)
-roundDay(_) [1] => GetDay:day($arg1)
-second(_) [1] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:Integer
-sessionRevision(...) [0..*] effect=FREE constant=- operation=- security=no filtered=no type=tl.core:Revision
-set(_, _, _) [3] effect=DATABASE constant=- operation=- security=yes filtered=no type=-
-singleElement(_) [1] => SingleElement:singleElement($arg1)
-singleton(_) [1] => Singleton:singleton($arg1)
-size(_) [1] => Size:size($arg1)
-sleep(_) [1] effect=OUTSIDE constant=- operation=- security=no filtered=no type=-
-sort(_, _?) [1..2] => Sort:sort($arg1, (x -> (x -> compare($x, $x)))) => Sort:sort($arg1, $arg2)
+roundDay(timestamp) [1] => GetDay:day($arg1)
+second(calendar) [1] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:Integer
+sessionRevision() [0] effect=FREE constant=- operation=- security=no filtered=no type=tl.core:Revision
+set(object, attribute, value) [3] effect=DATABASE constant=- operation=- security=yes filtered=no type=-
+singleElement(set) [1] => SingleElement:singleElement($arg1)
+singleton(expr) [1] => Singleton:singleton($arg1)
+size(expr) [1] => Size:size($arg1)
+sleep(timeInMillis) [1] effect=OUTSIDE constant=- operation=- security=no filtered=no type=-
+sort(set, comparator?) [1..2] => Sort:sort($arg1, (x -> (x -> compare($x, $x)))) => Sort:sort($arg1, $arg2)
 split(input, separator?=",", trim?=true, limit?=0.0) [1..4] effect=FREE constant=any operation=- security=no filtered=no type=-
 storeInSession(value, key, persistent?=false) [2..3] effect=OUTSIDE constant=- operation=- security=no filtered=no type=-
-stringContains(_, _, _?) [2..3] => IfElse:(false ? stringContains($arg1, $arg2, true) : stringContains($arg1, $arg2, false)) => IfElse:($arg3 ? stringContains($arg1, $arg2, true) : stringContains($arg1, $arg2, false))
-stringEndsWith(_, _, _?) [2..3] => IfElse:(false ? stringEndsWith($arg1, $arg2, true) : stringEndsWith($arg1, $arg2, false)) => IfElse:($arg3 ? stringEndsWith($arg1, $arg2, true) : stringEndsWith($arg1, $arg2, false))
-stringStartsWith(_, _, _?) [2..3] => IfElse:(false ? stringStartsWith($arg1, $arg2, true) : stringStartsWith($arg1, $arg2, false)) => IfElse:($arg3 ? stringStartsWith($arg1, $arg2, true) : stringStartsWith($arg1, $arg2, false))
+stringContains(string1, string2, caseSensitive?=false) [2..3] => IfElse:(false ? stringContains($arg1, $arg2, true) : stringContains($arg1, $arg2, false)) => IfElse:($arg3 ? stringContains($arg1, $arg2, true) : stringContains($arg1, $arg2, false))
+stringEndsWith(string1, string2, caseSensitive?=false) [2..3] => IfElse:(false ? stringEndsWith($arg1, $arg2, true) : stringEndsWith($arg1, $arg2, false)) => IfElse:($arg3 ? stringEndsWith($arg1, $arg2, true) : stringEndsWith($arg1, $arg2, false))
+stringStartsWith(string1, string2, caseSensitive?=false) [2..3] => IfElse:(false ? stringStartsWith($arg1, $arg2, true) : stringStartsWith($arg1, $arg2, false)) => IfElse:($arg3 ? stringStartsWith($arg1, $arg2, true) : stringStartsWith($arg1, $arg2, false))
 structType(...) [0..*] effect=FREE constant=any operation=- security=no filtered=no type=-
-subList(_, _, _?) [2..3] effect=FREE constant=any operation=- security=no filtered=no type=arg1
+subList(set, startIndex, stopIndex?=2.147483647E9) [2..3] effect=FREE constant=any operation=- security=no filtered=no type=arg1
 subString(string, from?=0.0, to?) [1..3] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:String
 sum(...) [0..*] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:Double
 themeVar(var) [1] effect=FREE constant=- operation=- security=no filtered=no type=-
 throw(message, details?, value?) [1..3] effect=NONE constant=- operation=- security=no filtered=no type=arg1
-timeZone(_) [1] effect=FREE constant=any operation=- security=no filtered=no type=-
-toBoolean(_) [1] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:Boolean
+timeZone(calendar) [1] effect=FREE constant=any operation=- security=no filtered=no type=-
+toBoolean(value) [1] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:Boolean
 toConfig(json, class?, intf?) [1..3] effect=FREE constant=any operation=- security=no filtered=no type=-
-toDate(_) [1] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:DateTime
+toDate(timestamp) [1] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:DateTime
 toJson(input) [1] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:String
-toList(_) [1] effect=FREE constant=any operation=- security=no filtered=no type=arg1
-toLowerCase(_) [1] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:String
-toMillis(_) [1] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:Long
-toSet(_) [1] effect=FREE constant=any operation=- security=no filtered=no type=arg1
+toList(expr) [1] effect=FREE constant=any operation=- security=no filtered=no type=arg1
+toLowerCase(string) [1] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:String
+toMillis(date) [1] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:Long
+toSet(expr) [1] effect=FREE constant=any operation=- security=no filtered=no type=arg1
 toString(...) [0..*] effect=FREE constant=null,text operation=- security=no filtered=no type=tl.core:String
-toSystemCalendar(_) [1] effect=NONE constant=- operation=- security=no filtered=no type=tl.core:DateTime
-toUpperCase(_) [1] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:String
-toUserCalendar(_) [1] effect=NONE constant=- operation=- security=no filtered=no type=tl.core:DateTime
+toSystemCalendar(date) [1] effect=NONE constant=- operation=- security=no filtered=no type=tl.core:DateTime
+toUpperCase(string) [1] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:String
+toUserCalendar(date) [1] effect=NONE constant=- operation=- security=no filtered=no type=tl.core:DateTime
 today() [0] effect=FREE constant=- operation=- security=no filtered=no type=tl.core:Date
 transient(input) [1] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:Boolean
 translate(input, targetLang, sourceLang?) [2..3] effect=OUTSIDE constant=- operation=- security=no filtered=no type=-
 transpose(collection, fun?) [1..2] effect=FREE constant=any operation=- security=no filtered=no type=tl.util:Any
 traverse(root, descend, mapping?, compose?) [2..4] effect=FREE constant=any operation=- security=no filtered=no type=-
-trim(_) [1] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:String
-trimEnd(_) [1] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:String
-trimStart(_) [1] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:String
+trim(string) [1] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:String
+trimEnd(string) [1] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:String
+trimStart(string) [1] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:String
 try(eval, catch?) [1..2] => Try:try($arg1, null) => Try:try($arg1, $arg2)
-type(_) [1] effect=FREE constant=any operation=- security=no filtered=no type=tl.model:TLClass
-union(...) [0..*] => Literal:none() => ToSet:toSet($arg1) => Union:union($arg1, $arg2)
+type(object) [1] effect=FREE constant=any operation=- security=no filtered=no type=tl.model:TLClass
+union(...) [0..*] => Literal:none() => TLScriptMethod:toSet($arg1) => Union:union($arg1, $arg2)
 unzip(zip) [1] effect=FREE constant=any operation=- security=no filtered=no type=-
 urlDecodePathSegment(text) [1] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:String
 urlDecodeQueryParameter(text) [1] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:String
 urlEncodePathSegment(text) [1] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:String
 urlEncodeQueryParameter(text) [1] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:String
-values(_) [1] effect=FREE constant=any operation=- security=no filtered=no type=-
+values(dict) [1] effect=FREE constant=any operation=- security=no filtered=no type=-
 webResource(path) [1] effect=FREE constant=- operation=Administration security=no filtered=yes type=tl.core:Binary
 webResourceEditable(path) [1] effect=FREE constant=- operation=- security=no filtered=no type=tl.core:Boolean
-week(_) [1] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:Integer
-weekOfMonth(_) [1] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:Integer
+week(calendar) [1] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:Integer
+weekOfMonth(calendar) [1] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:Integer
 with(input, func) [2] effect=FREE constant=any operation=- security=no filtered=no type=tl.util:Any
-withAmPm(_, _) [2] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:DateTime
-withAmPmAdded(_, _) [2] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:DateTime
-withDay(_, _) [2] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:DateTime
-withDayAdded(_, _) [2] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:DateTime
-withDayOfWeek(_, _) [2] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:DateTime
-withDayOfWeekAdded(_, _) [2] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:DateTime
-withDayOfWeekInMonth(_, _) [2] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:DateTime
-withDayOfWeekInMonthAdded(_, _) [2] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:DateTime
-withDayOfYear(_, _) [2] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:DateTime
-withDayOfYearAdded(_, _) [2] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:DateTime
-withDstOffset(_, _) [2] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:DateTime
-withDstOffsetAdded(_, _) [2] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:DateTime
-withEra(_, _) [2] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:DateTime
-withEraAdded(_, _) [2] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:DateTime
-withHour(_, _) [2] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:DateTime
-withHour12(_, _) [2] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:DateTime
-withHour12Added(_, _) [2] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:DateTime
-withHourAdded(_, _) [2] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:DateTime
-withMillisecond(_, _) [2] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:DateTime
-withMillisecondAdded(_, _) [2] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:DateTime
-withMinute(_, _) [2] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:DateTime
-withMinuteAdded(_, _) [2] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:DateTime
-withMonth(_, _) [2] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:DateTime
-withMonthAdded(_, _) [2] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:DateTime
-withSecond(_, _) [2] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:DateTime
-withSecondAdded(_, _) [2] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:DateTime
-withWeek(_, _) [2] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:DateTime
-withWeekAdded(_, _) [2] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:DateTime
-withWeekOfMonth(_, _) [2] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:DateTime
-withWeekOfMonthAdded(_, _) [2] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:DateTime
-withYear(_, _) [2] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:DateTime
-withYearAdded(_, _) [2] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:DateTime
-withZoneOffset(_, _) [2] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:DateTime
-withZoneOffsetAdded(_, _) [2] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:DateTime
-year(_) [1] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:Integer
+withAmPm(calendar, amPm) [2] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:DateTime
+withAmPmAdded(calendar, value) [2] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:DateTime
+withDay(calendar, day) [2] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:DateTime
+withDayAdded(calendar, value) [2] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:DateTime
+withDayOfWeek(calendar, day) [2] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:DateTime
+withDayOfWeekAdded(calendar, value) [2] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:DateTime
+withDayOfWeekInMonth(calendar, day) [2] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:DateTime
+withDayOfWeekInMonthAdded(calendar, value) [2] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:DateTime
+withDayOfYear(calendar, day) [2] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:DateTime
+withDayOfYearAdded(calendar, value) [2] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:DateTime
+withDstOffset(calendar, offset) [2] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:DateTime
+withDstOffsetAdded(calendar, value) [2] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:DateTime
+withEra(calendar, era) [2] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:DateTime
+withEraAdded(calendar, value) [2] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:DateTime
+withHour(calendar, hour) [2] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:DateTime
+withHour12(calendar, hour) [2] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:DateTime
+withHour12Added(calendar, value) [2] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:DateTime
+withHourAdded(calendar, value) [2] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:DateTime
+withMillisecond(calendar, millisecond) [2] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:DateTime
+withMillisecondAdded(calendar, value) [2] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:DateTime
+withMinute(calendar, minute) [2] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:DateTime
+withMinuteAdded(calendar, value) [2] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:DateTime
+withMonth(calendar, month) [2] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:DateTime
+withMonthAdded(calendar, value) [2] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:DateTime
+withSecond(calendar, second) [2] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:DateTime
+withSecondAdded(calendar, value) [2] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:DateTime
+withWeek(calendar, week) [2] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:DateTime
+withWeekAdded(calendar, value) [2] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:DateTime
+withWeekOfMonth(calendar, week) [2] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:DateTime
+withWeekOfMonthAdded(calendar, value) [2] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:DateTime
+withYear(calendar, year) [2] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:DateTime
+withYearAdded(calendar, value) [2] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:DateTime
+withZoneOffset(calendar, offset) [2] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:DateTime
+withZoneOffsetAdded(calendar, value) [2] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:DateTime
+year(calendar) [1] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:Integer
 zipArchive(name, entries, comment?, compress?=true, level?=9.0, charset?="utf-8") [2..6] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:Binary
-zipEntry(contents, comment?, time?, compress?=true) [1..4] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:Binary
-zoneOffset(_) [1] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:Integer
+zipEntry(contents, comment?, time?, compress?=true) [1..4] effect=FREE constant=any operation=- security=no filtered=no type=-
+zoneOffset(calendar) [1] effect=FREE constant=any operation=- security=no filtered=no type=tl.core:Integer

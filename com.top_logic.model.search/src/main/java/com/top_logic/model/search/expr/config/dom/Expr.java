@@ -40,7 +40,6 @@ import com.top_logic.model.annotate.LabelPosition;
 import com.top_logic.model.search.expr.CompareKind;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.config.ExprFormat;
-import com.top_logic.model.search.expr.config.operations.Count;
 import com.top_logic.model.search.expr.query.QueryExecutor;
 
 /**
@@ -328,7 +327,7 @@ import com.top_logic.model.search.expr.query.QueryExecutor;
  * <code>[en]</code>.</dd>
  * 
  * <dt>count([start], [stop], [step])</dt>
- * <dd>See {@link Count}.</dd>
+ * <dd>See {@link com.top_logic.model.search.expr.config.operations.CollectionFunctions}.</dd>
  * 
  * <dt>concat(l1, l2, ..., ln)</dt>
  * <dd>Concatenates the given lists. Equivalent to <code>list(l1, l2, ..., ln).flatten()</code>. The
@@ -512,7 +511,7 @@ import com.top_logic.model.search.expr.query.QueryExecutor;
  * <dt>[calendar].dstOffset()</dt>
  * <dd>The corresponding field of the given calendar (see <code>systemCalendar()</code> and
  * <code>userCalendar()</code>). See
- * {@link com.top_logic.model.search.expr.CalendarField.Field}.</dd>
+ * {@link com.top_logic.model.search.expr.config.operations.CalendarFunctions}.</dd>
  * 
  * <dt>[calendar].withYear([value])</dt>
  * <dt>[calendar].withMonth([value])</dt>
@@ -533,7 +532,7 @@ import com.top_logic.model.search.expr.query.QueryExecutor;
  * <dt>[calendar].withSstOffset([value])</dt>
  * <dd>Creates a new calendar from the given one with the corresponding field set to the given value
  * (see <code>systemCalendar()</code> and <code>userCalendar()</code>). See
- * {@link com.top_logic.model.search.expr.CalendarField.Field}.</dd>
+ * {@link com.top_logic.model.search.expr.config.operations.CalendarFunctions}.</dd>
  * 
  * <dt>[calendar].withYearAdded([value])</dt>
  * <dt>[calendar].withMonthAdded([value])</dt>
@@ -554,7 +553,7 @@ import com.top_logic.model.search.expr.query.QueryExecutor;
  * <dt>[calendar].withSstOffsetAdded([value])</dt>
  * <dd>Creates a new calendar from the given one with the corresponding field incremented by the
  * given value (see <code>systemCalendar()</code> and <code>userCalendar()</code>). See
- * {@link com.top_logic.model.search.expr.CalendarField.Field}.</dd>
+ * {@link com.top_logic.model.search.expr.config.operations.CalendarFunctions}.</dd>
  * 
  * </dl>
  * 

@@ -12,12 +12,15 @@ import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
 import java.lang.reflect.TypeVariable;
 import java.lang.reflect.WildcardType;
+import java.text.Format;
 import java.util.Calendar;
 import java.util.Collection;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
+import java.util.TimeZone;
 import java.util.function.Supplier;
+import java.util.regex.Pattern;
 
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.io.binary.BinaryDataSource;
@@ -92,6 +95,10 @@ interface JavaResultType {
 	 */
 	TLType getType(List<TLType> argumentTypes);
 
+	/** Types of values that are no business objects and do not contain any. */
+	List<Class<?>> VALUE_TYPES = List.of(String.class, Number.class, Date.class,
+		Calendar.class, TimeZone.class, Format.class, Pattern.class, Color.class);
+
 	/**
 	 * The {@link JavaResultType} of a method.
 	 *
@@ -114,14 +121,26 @@ interface JavaResultType {
 		if (type instanceof TypeVariable<?> variable) {
 			for (int n = 0; n < scriptParameters.size(); n++) {
 				if (determines(scriptParameters.get(n).getParameterizedType(), variable)) {
-					int index = n;
-					return argumentTypes -> index < argumentTypes.size() ? argumentTypes.get(index) : null;
+					return ofArgument(n);
 				}
 			}
 			type = variable.getBounds()[0];
 		}
 		Supplier<TLType> modelType = type instanceof Class<?> javaClass ? TYPES.get(javaClass) : null;
 		return modelType == null ? UNKNOWN : argumentTypes -> modelType.get();
+	}
+
+	/**
+	 * The {@link JavaResultType} declared with the given annotation.
+	 */
+	static JavaResultType declared(ResultType annotation) {
+		int index = annotation.ofArgument();
+		return index == ResultType.NO_ARGUMENT ? argumentTypes -> TLModelUtil.findType(annotation.value())
+			: ofArgument(index);
+	}
+
+	private static JavaResultType ofArgument(int index) {
+		return argumentTypes -> index < argumentTypes.size() ? argumentTypes.get(index) : null;
 	}
 
 	private static boolean determines(Type parameterType, TypeVariable<?> variable) {
@@ -155,8 +174,8 @@ interface JavaResultType {
 	 * Whether a value of the given Java type may be a business object, or contain one.
 	 */
 	static boolean mayContainObjects(Class<?> type) {
-		return !(type.isPrimitive() || type == String.class || type == Boolean.class || type == Date.class
-			|| Number.class.isAssignableFrom(type));
+		return !(type.isPrimitive() || type == Boolean.class
+			|| VALUE_TYPES.stream().anyMatch(valueType -> valueType.isAssignableFrom(type)));
 	}
 
 	private static Map.Entry<Class<?>, Supplier<TLType>> entry(Class<?> javaClass, String modelType) {

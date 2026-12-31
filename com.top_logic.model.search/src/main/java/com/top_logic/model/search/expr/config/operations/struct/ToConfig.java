@@ -5,6 +5,10 @@
  */
 package com.top_logic.model.search.expr.config.operations.struct;
 
+import static com.top_logic.model.search.expr.CallReference.*;
+import static com.top_logic.model.search.expr.SearchExpression.*;
+import static com.top_logic.model.search.expr.WithFlatMapSemantics.*;
+
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
@@ -18,19 +22,9 @@ import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.ConfigurationValueProvider;
 import com.top_logic.basic.config.DefaultConfigConstructorScheme;
 import com.top_logic.basic.config.DefaultConfigConstructorScheme.Factory;
-import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PropertyDescriptor;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.internal.ItemFactory;
-import com.top_logic.model.TLType;
-import com.top_logic.model.search.expr.EvalContext;
-import com.top_logic.model.search.expr.GenericMethod;
-import com.top_logic.model.search.expr.SearchExpression;
-import com.top_logic.model.search.expr.WithFlatMapSemantics;
-import com.top_logic.model.search.expr.config.dom.Expr;
-import com.top_logic.model.search.expr.config.operations.AbstractSimpleMethodBuilder;
-import com.top_logic.model.search.expr.config.operations.ArgumentDescriptor;
-import com.top_logic.model.search.expr.config.operations.MethodBuilder;
 import com.top_logic.util.error.TopLogicException;
 
 /**
@@ -38,34 +32,18 @@ import com.top_logic.util.error.TopLogicException;
  *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
-public class ToConfig extends GenericMethod implements WithFlatMapSemantics<ItemFactory> {
+public final class ToConfig {
 
 	/**
-	 * Creates a {@link ToConfig}.
+	 * Creates the configuration described by the given JSON object, or a list of configurations for a
+	 * list of JSON objects.
 	 */
-	protected ToConfig(String name, SearchExpression[] arguments) {
-		super(name, arguments);
-	}
-
-	@Override
-	public GenericMethod copy(SearchExpression[] arguments) {
-		return new ToConfig(getName(), arguments);
-	}
-
-	@Override
-	public TLType getType(List<TLType> argumentTypes) {
-		return null;
-	}
-
-	@Override
-	protected Object eval(Object[] arguments, EvalContext definitions) {
-		String intfName = asString(arguments[2], null);
+	public static Object toConfig(Object json, String className, String intfName) {
 
 		Class<?> intf;
 		if (intfName == null) {
-			String className = (String) arguments[1];
 			if (className == null) {
-				throw new TopLogicException(I18NConstants.ERROR_EITHER_INTERFACE_OR_CLASS__EXPR.fill(this));
+				throw new TopLogicException(I18NConstants.ERROR_EITHER_INTERFACE_OR_CLASS__EXPR.fill(CALL));
 			}
 
 			Class<?> implType = lookupClass(className);
@@ -77,16 +55,10 @@ public class ToConfig extends GenericMethod implements WithFlatMapSemantics<Item
 
 		ItemFactory factory = TypedConfiguration.getConfigurationDescriptor(intf).factory();
 
-		return evalPotentialFlatMap(definitions, arguments[0], factory);
+		return evalPotentialFlatMap(json, value -> toItem(factory, asMap(CALL, value)));
 	}
 
-	@Override
-	public Object evalDirect(EvalContext definitions, Object singletonValue, ItemFactory factory) {
-		Map<?, ?> json = asMap(singletonValue);
-		return toItem(definitions, factory, json);
-	}
-
-	private Object toItem(EvalContext definitions, ItemFactory factory, Map<?, ?> json) {
+	private static Object toItem(ItemFactory factory, Map<?, ?> json) {
 		ConfigurationItem item = factory.createNew();
 		for (Entry<?, ?> entry : json.entrySet()) {
 			String propertyName = entry.getKey().toString();
@@ -118,7 +90,7 @@ public class ToConfig extends GenericMethod implements WithFlatMapSemantics<Item
 
 				case ITEM: {
 					Object jsonValue = entry.getValue();
-					Object itemValue = toInnerItem(definitions, property, jsonValue);
+					Object itemValue = toInnerItem(property, jsonValue);
 					item.update(property, itemValue);
 					break;
 				}
@@ -128,7 +100,7 @@ public class ToConfig extends GenericMethod implements WithFlatMapSemantics<Item
 				case MAP: {
 					List<?> jsonList = asList(entry.getValue());
 					List<?> itemList =
-						jsonList.stream().map(x -> toInnerItem(definitions, property, x))
+						jsonList.stream().map(x -> toInnerItem(property, x))
 							.collect(Collectors.toList());
 					item.update(property, itemList);
 					break;
@@ -142,7 +114,7 @@ public class ToConfig extends GenericMethod implements WithFlatMapSemantics<Item
 		return item;
 	}
 
-	private Object parse(PropertyDescriptor property, String value) {
+	private static Object parse(PropertyDescriptor property, String value) {
 		try {
 			return property.getValueProvider().getValue(property.getPropertyName(), value);
 		} catch (ConfigurationException ex) {
@@ -153,8 +125,8 @@ public class ToConfig extends GenericMethod implements WithFlatMapSemantics<Item
 		}
 	}
 
-	private Object toInnerItem(EvalContext definitions, PropertyDescriptor property, Object jsonValue) {
-		Object rawValue = asSingleElement(jsonValue);
+	private static Object toInnerItem(PropertyDescriptor property, Object jsonValue) {
+		Object rawValue = asSingleElement(CALL, jsonValue);
 		if (rawValue instanceof CharSequence) {
 			ConfigurationValueProvider<?> format = property.getValueProvider();
 			if (format != null) {
@@ -193,12 +165,12 @@ public class ToConfig extends GenericMethod implements WithFlatMapSemantics<Item
 						TypedConfiguration.getConfigurationDescriptor(lookupClass(intfName));
 				}
 			}
-			itemValue = evalDirect(definitions, mapValue, elementDescriptor.factory());
+			itemValue = toItem(elementDescriptor.factory(), mapValue);
 		}
 		return itemValue;
 	}
 
-	private Factory getFactory(Class<?> implType) {
+	private static Factory getFactory(Class<?> implType) {
 		try {
 			return DefaultConfigConstructorScheme.getFactory(implType);
 		} catch (ConfigurationException ex) {
@@ -208,42 +180,12 @@ public class ToConfig extends GenericMethod implements WithFlatMapSemantics<Item
 		}
 	}
 
-	private Class<?> lookupClass(String name) {
+	private static Class<?> lookupClass(String name) {
 		try {
 			return Class.forName(name);
 		} catch (ClassNotFoundException ex) {
 			throw new TopLogicException(I18NConstants.ERROR_NO_SUCH_CLASS__NAME.fill(name));
 		}
-	}
-
-	/**
-	 * {@link MethodBuilder} creating {@link ToConfig}.
-	 */
-	public static final class Builder extends AbstractSimpleMethodBuilder<ToConfig> {
-		private static final ArgumentDescriptor DESCRIPTOR = ArgumentDescriptor.builder()
-			.mandatory("json")
-			.optional("class")
-			.optional("intf")
-			.build();
-
-		/**
-		 * Creates a {@link Builder}.
-		 */
-		public Builder(InstantiationContext context, Config<?> config) {
-			super(context, config);
-		}
-
-		@Override
-		public ArgumentDescriptor descriptor() {
-			return DESCRIPTOR;
-		}
-
-		@Override
-		public ToConfig build(Expr expr, SearchExpression[] args)
-				throws ConfigurationException {
-			return new ToConfig(getConfig().getName(), args);
-		}
-
 	}
 
 }

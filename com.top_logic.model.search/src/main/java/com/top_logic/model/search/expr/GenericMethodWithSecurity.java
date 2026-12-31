@@ -57,6 +57,14 @@ public abstract class GenericMethodWithSecurity extends GenericMethod implements
 	}
 
 	/**
+	 * Whether a call with the same arguments behaves differently, if it does not
+	 * {@link #usesSecurity() use security}.
+	 */
+	protected boolean dependsOnSecurity() {
+		return true;
+	}
+
+	/**
 	 * The id of the operation the current user must hold on the security root to call this function
 	 * from an evaluation that {@link #usesSecurity() uses security}, or <code>null</code>, if the
 	 * function is open to every user.
@@ -97,13 +105,21 @@ public abstract class GenericMethodWithSecurity extends GenericMethod implements
 	 */
 	@Override
 	public Object internalEval(EvalContext definitions, Args args) {
+		checkOperation();
+		return super.internalEval(definitions, args);
+	}
+
+	/**
+	 * Checks that the current user holds the {@link #getRequiredOperation() required operation}, if
+	 * this call {@link #usesSecurity() uses security}.
+	 */
+	protected final void checkOperation() {
 		if (usesSecurity()) {
 			String operationId = getRequiredOperation();
 			if (operationId != null) {
 				FunctionOperations.check(true, getName(), operationId);
 			}
 		}
-		return super.internalEval(definitions, args);
 	}
 
 	/**

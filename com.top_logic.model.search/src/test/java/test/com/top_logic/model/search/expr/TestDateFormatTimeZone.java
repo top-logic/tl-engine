@@ -13,13 +13,14 @@ import java.util.TimeZone;
 import junit.framework.Test;
 
 import com.top_logic.basic.thread.ThreadContext;
+import com.top_logic.model.search.expr.config.operations.CalendarFunctions;
 
 /**
  * Tests for the optional time-zone argument of {@code dateFormat()} and the {@code timeZone()}
  * calendar accessor.
  *
- * @see com.top_logic.model.search.expr.DateFormatExpr
- * @see com.top_logic.model.search.expr.CalendarTimeZone
+ * @see com.top_logic.model.search.expr.config.operations.FormatFunctions#dateFormat(String, Object)
+ * @see CalendarFunctions#timeZone
  */
 @SuppressWarnings("javadoc")
 public class TestDateFormatTimeZone extends AbstractSearchExpressionTest {

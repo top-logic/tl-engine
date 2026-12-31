@@ -63,11 +63,13 @@ import com.top_logic.layout.DisplayContext;
 import com.top_logic.model.TLModel;
 import com.top_logic.model.TLType;
 import com.top_logic.model.TLTypePart;
+import com.top_logic.model.search.expr.CompareKind;
 import com.top_logic.model.search.expr.DynamicAll;
 import com.top_logic.model.search.expr.DynamicGet;
 import com.top_logic.model.search.expr.DynamicInstanceOf;
 import com.top_logic.model.search.expr.DynamicReferers;
 import com.top_logic.model.search.expr.DynamicSet;
+import com.top_logic.model.search.expr.Foreach;
 import com.top_logic.model.search.expr.GenericMethodWithSecurity;
 import com.top_logic.model.search.expr.Recursion;
 import com.top_logic.model.search.expr.SearchExpression;
@@ -120,6 +122,7 @@ import com.top_logic.model.search.expr.config.dom.Expr.Wrapped;
 import com.top_logic.model.search.expr.config.dom.ExprVisitor;
 import com.top_logic.model.search.expr.config.operations.FunctionOperations;
 import com.top_logic.model.search.expr.config.operations.MethodBuilder;
+import com.top_logic.model.search.expr.config.operations.TextKind;
 import com.top_logic.model.search.expr.documentation.DocumentationConstants;
 import com.top_logic.model.search.expr.html.AttributeMacro;
 import com.top_logic.model.search.ui.help.HelpPageIndex;
@@ -165,6 +168,19 @@ public class SearchBuilder<C extends SearchBuilder.Config<?>> extends Configured
 		 */
 		@Name("method-resolvers")
 		List<PolymorphicConfiguration<? extends MethodResolver>> getMethodResolvers();
+
+		/**
+		 * Representations of texts besides plain text that can be translated and localized.
+		 *
+		 * <p>
+		 * The functions <code>translate()</code>, <code>internationalize()</code> and
+		 * <code>localize()</code> process a value with the first entry that accepts it. A value that no
+		 * entry accepts is processed as plain text.
+		 * </p>
+		 */
+		@Name("text-kinds")
+		@EntryTag("text-kind")
+		List<PolymorphicConfiguration<? extends TextKind>> getTextKinds();
 
 		/** @see #getRequiredOperations() */
 		String REQUIRED_OPERATIONS = "required-operations";
@@ -246,6 +262,8 @@ public class SearchBuilder<C extends SearchBuilder.Config<?>> extends Configured
 
 	private List<MethodResolver> _resolvers;
 
+	private final List<TextKind> _textKinds;
+
 	/**
 	 * Creates a {@link SearchBuilder} from configuration.
 	 * 
@@ -260,6 +278,7 @@ public class SearchBuilder<C extends SearchBuilder.Config<?>> extends Configured
 		
 		List<MethodResolver> resolvers = TypedConfiguration.getInstanceList(context, config.getMethodResolvers());
 		_resolvers = resolvers;
+		_textKinds = List.copyOf(TypedConfiguration.getInstanceList(context, config.getTextKinds()));
 
 		Map<Object, Factory> factories = TreeMaterializer.buildFactoryMap(SearchExpressionFactory.class);
 		
@@ -277,6 +296,14 @@ public class SearchBuilder<C extends SearchBuilder.Config<?>> extends Configured
 		createBuilder(context, TypedConfiguration.newConfigItem(DynamicAll.Builder.Config.class), factories);
 		createBuilder(context, TypedConfiguration.newConfigItem(DynamicInstanceOf.Builder.Config.class), factories);
 		
+		// Expressions, whose identifier is not their type.
+		factories.put(Foreach.id(true),
+			(type, children) -> SearchExpressionFactory.map((SearchExpression) children[0], (SearchExpression) children[1]));
+		for (CompareKind kind : CompareKind.values()) {
+			factories.put(kind, (type, children) -> SearchExpressionFactory.compareOp(kind,
+				(SearchExpression) children[0], (SearchExpression) children[1]));
+		}
+
 		FactoryResolver factoryResolver = new FactoryResolver() {
 			@Override
 			public Factory getFactory(Object type) {
@@ -317,6 +344,15 @@ public class SearchBuilder<C extends SearchBuilder.Config<?>> extends Configured
 		for (String problem : assignmentProblems()) {
 			context.error(problem);
 		}
+	}
+
+	/**
+	 * The representations of texts besides plain text.
+	 *
+	 * @see Config#getTextKinds()
+	 */
+	public List<TextKind> getTextKinds() {
+		return _textKinds;
 	}
 
 	/**

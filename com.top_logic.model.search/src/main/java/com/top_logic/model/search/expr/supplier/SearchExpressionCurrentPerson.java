@@ -13,11 +13,11 @@ import com.top_logic.model.TLType;
 import com.top_logic.util.TLContextManager;
 
 /**
- * {@link SupplierSearchExpressionBuilder} for the current {@link Person}.
+ * {@link PredefinedValue} for the current {@link Person}.
  * 
  * @author <a href="mailto:jst@top-logic.com">Jan Stolzenburg</a>
  */
-public class SearchExpressionCurrentPerson extends SupplierSearchExpressionBuilder {
+public class SearchExpressionCurrentPerson extends PredefinedValue {
 
 	/** {@link TypedConfiguration} constructor for {@link SearchExpressionCurrentPerson}. */
 	public SearchExpressionCurrentPerson(InstantiationContext context, Config config) {
@@ -36,11 +36,6 @@ public class SearchExpressionCurrentPerson extends SupplierSearchExpressionBuild
 
 	@Override
 	public boolean isMultiple() {
-		return false;
-	}
-
-	@Override
-	public boolean canEvaluateAtCompileTime() {
 		return false;
 	}
 

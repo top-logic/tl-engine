@@ -55,17 +55,9 @@
 
 		<config service-class="com.top_logic.model.search.expr.config.SearchBuilder">
 			<instance>
-				<methods>
-					<method name="translate"
-						class="com.top_logic.layout.wysiwyg.ui.tlscript.I18NTranslate$Builder"
-					/>
-					<method name="internationalize"
-						class="com.top_logic.layout.wysiwyg.ui.tlscript.I18NInternationalize$Builder"
-					/>
-					<method name="localize"
-						class="com.top_logic.layout.wysiwyg.ui.tlscript.I18NLocalize$Builder"
-					/>
-				</methods>
+				<text-kinds>
+					<text-kind class="com.top_logic.layout.wysiwyg.ui.tlscript.StructuredTextKind"/>
+				</text-kinds>
 			</instance>
 		</config>
 	</services>

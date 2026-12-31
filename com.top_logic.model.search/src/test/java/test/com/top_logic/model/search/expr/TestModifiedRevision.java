@@ -15,10 +15,10 @@ import junit.framework.Test;
 import com.top_logic.knowledge.service.Revision;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.model.TLObject;
-import com.top_logic.model.search.expr.config.operations.revision.ModifiedRevision;
+import com.top_logic.model.search.expr.config.operations.RevisionFunctions;
 
 /**
- * Tests for the TL-Script function {@link ModifiedRevision}.
+ * Tests for the TL-Script function {@link RevisionFunctions#modifiedRevision}.
  */
 @SuppressWarnings("javadoc")
 public class TestModifiedRevision extends AbstractSearchExpressionTest {

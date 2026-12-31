@@ -5,20 +5,19 @@
  */
 package com.top_logic.model.search.expr.supplier;
 
-import java.util.Date;
-
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.element.meta.TypeSpec;
 import com.top_logic.model.TLType;
+import com.top_logic.model.search.expr.config.operations.DateFunctions;
 import com.top_logic.model.util.TLModelUtil;
 
 /**
- * {@link SupplierSearchExpressionBuilder} for the current date and time.
+ * {@link PredefinedValue} for the current date and time.
  * 
  * @author <a href="mailto:jst@top-logic.com">Jan Stolzenburg</a>
  */
-public class SearchExpressionNow extends SupplierSearchExpressionBuilder {
+public class SearchExpressionNow extends PredefinedValue {
 
 	/** {@link TypedConfiguration} constructor for {@link SearchExpressionNow}. */
 	public SearchExpressionNow(InstantiationContext context, Config config) {
@@ -27,7 +26,7 @@ public class SearchExpressionNow extends SupplierSearchExpressionBuilder {
 
 	@Override
 	public Object getValue() {
-		return new Date();
+		return DateFunctions.now();
 	}
 
 	@Override
@@ -37,11 +36,6 @@ public class SearchExpressionNow extends SupplierSearchExpressionBuilder {
 
 	@Override
 	public boolean isMultiple() {
-		return false;
-	}
-
-	@Override
-	public boolean canEvaluateAtCompileTime() {
 		return false;
 	}
 

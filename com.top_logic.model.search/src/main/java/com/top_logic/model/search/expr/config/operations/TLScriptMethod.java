@@ -46,6 +46,8 @@ import com.top_logic.basic.config.annotation.defaults.StringDefault;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.html.i18n.DefaultHtmlResKey;
 import com.top_logic.model.TLType;
+import com.top_logic.model.search.expr.BoundFunction;
+import com.top_logic.model.search.expr.CallReference;
 import com.top_logic.model.search.expr.EvalContext;
 import com.top_logic.model.search.expr.GenericMethod;
 import com.top_logic.model.search.expr.GenericMethodWithSecurity;
@@ -54,7 +56,10 @@ import com.top_logic.model.search.expr.SearchExpressionFactory;
 import com.top_logic.model.search.expr.SideEffect;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.config.operations.DefaultScriptDocumentation.DocumentationParameter;
+import com.top_logic.model.search.expr.query.Args;
 import com.top_logic.tool.boundsec.BoundCommandGroup;
+
+import com.top_logic.util.error.TopLogicException;
 
 /**
  * Reflection-based {@link GenericMethod TL-Script method} calling a static Java utility.
@@ -103,12 +108,12 @@ public class TLScriptMethod extends GenericMethodWithSecurity {
 
 	@Override
 	public boolean isSideEffectFree() {
-		return _function.isSideEffectFree();
+		return _function.isSideEffectFree(getArguments());
 	}
 
 	@Override
 	public SideEffect getSideEffect() {
-		return _function.getSideEffect();
+		return _function.getSideEffect(getArguments());
 	}
 
 	@Override
@@ -127,8 +132,37 @@ public class TLScriptMethod extends GenericMethodWithSecurity {
 	}
 
 	@Override
+	protected boolean dependsOnSecurity() {
+		return !_function.ignoresSecurity() || getRequiredOperation() != null;
+	}
+
+	@Override
+	public Object internalEval(EvalContext definitions, Args args) {
+		if (_function.getCallProperties() != null) {
+			checkOperation();
+			CallProperties.Computed result = compute(definitions);
+			if (result != null) {
+				return result.value();
+			}
+		}
+		return super.internalEval(definitions, args);
+	}
+
+	private CallProperties.Computed compute(EvalContext definitions) {
+		try {
+			return _function.getCallProperties().compute(getArguments(), definitions);
+		} catch (TopLogicException ex) {
+			throw CallReference.resolve(ex, this);
+		}
+	}
+
+	@Override
 	protected Object eval(Object[] arguments, EvalContext definitions) {
-		return _function.call(arguments, definitions, usesSecurity());
+		try {
+			return _function.call(arguments, definitions, usesSecurity());
+		} catch (TopLogicException ex) {
+			throw CallReference.resolve(ex, this);
+		}
 	}
 
 	/**
@@ -224,7 +258,8 @@ public class TLScriptMethod extends GenericMethodWithSecurity {
 
 				ArgumentDescriptorBuilder descriptor = ArgumentDescriptor.builder();
 				for (Parameter p : _function.getScriptParameters()) {
-					DocumentationParameter docuParam = new DocumentationParameter(p.getName());
+					String parameterName = JavaFunction.scriptName(p);
+					DocumentationParameter docuParam = new DocumentationParameter(parameterName);
 					docuParam.setDescription(parameterDescription(p));
 					docuParam.setType(p.isVarArgs()
 						? typeString(JavaResultType.elementType(p.getParameterizedType())) + VAR_ARGS
@@ -233,11 +268,11 @@ public class TLScriptMethod extends GenericMethodWithSecurity {
 						descriptor.varArgs();
 						docuParam.setOptional(null);
 					} else if (p.getAnnotation(Mandatory.class) != null) {
-						descriptor.mandatory(p.getName());
+						descriptor.mandatory(parameterName);
 						docuParam.setMandatory();
 					} else {
 						Object defaultValue = defaultValue(p);
-						descriptor.optional(p.getName(),
+						descriptor.optional(parameterName,
 							() -> SearchExpressionFactory.literal(SearchExpression.normalizeValue(defaultValue)));
 						docuParam.setOptional(asString(defaultValue));
 					}
@@ -384,6 +419,9 @@ public class TLScriptMethod extends GenericMethodWithSecurity {
 					// The value of the expression.
 					return ANY_TYPE;
 				}
+				if (classType == BoundFunction.class) {
+					return Function.class.getSimpleName();
+				}
 				return classType.getSimpleName();
 			} else if (type instanceof ParameterizedType paramType && paramType.getRawType() instanceof Class<?> rawType) {
 				List<String> arguments =
@@ -465,8 +503,8 @@ public class TLScriptMethod extends GenericMethodWithSecurity {
 			} else if (type == String.class) {
 				StringDefault defAnnotation = p.getAnnotation(StringDefault.class);
 				return defAnnotation == null ? null : defAnnotation.value();
-			} else if (type == SearchExpression.class) {
-				return expressionDefault(p);
+			} else if (type == SearchExpression.class || type == Object.class) {
+				return anyDefault(p);
 			} else if (type.isEnum()) {
 				return enumDefault(p);
 			} else {
@@ -475,10 +513,9 @@ public class TLScriptMethod extends GenericMethodWithSecurity {
 		}
 
 		/**
-		 * The value of the expression passed to an omitted parameter of a method that builds an
-		 * expression.
+		 * The value passed to an omitted parameter that accepts any value.
 		 */
-		private Object expressionDefault(Parameter p) {
+		private Object anyDefault(Parameter p) {
 			for (Annotation annotation : p.getAnnotations()) {
 				if (annotation instanceof BooleanDefault def) {
 					return Boolean.valueOf(def.value());
@@ -534,6 +571,9 @@ public class TLScriptMethod extends GenericMethodWithSecurity {
 		public SearchExpression build(Expr expr, SearchExpression[] args) throws ConfigurationException {
 			if (_function.buildsExpression()) {
 				return _function.build(expr, args);
+			}
+			if (_function.getCallProperties() != null) {
+				_function.getCallProperties().check(expr, args);
 			}
 			return new TLScriptMethod(getName(), _function, args, true);
 		}

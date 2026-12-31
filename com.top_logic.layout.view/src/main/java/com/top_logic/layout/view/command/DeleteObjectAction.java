@@ -5,6 +5,7 @@
  */
 package com.top_logic.layout.view.command;
 
+import java.util.Collection;
 import java.util.List;
 
 import com.top_logic.basic.CalledByReflection;
@@ -21,7 +22,8 @@ import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.button.ButtonTone;
 import com.top_logic.layout.view.security.IntrinsicAccessRules;
 import com.top_logic.layout.view.security.WithCommandId;
-import com.top_logic.model.search.expr.DeleteObject;
+import com.top_logic.model.TLObject;
+import com.top_logic.model.search.expr.config.operations.ModelFunctions;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
 
 /**
@@ -66,7 +68,7 @@ import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
  * &lt;/generic-command&gt;
  * </pre>
  *
- * @implNote Deletion and the permission check are {@link DeleteObject#delete(Object, boolean)}.
+ * @implNote Deletion and the permission check are {@link ModelFunctions#delete(Object, boolean)}.
  */
 @InApp
 public class DeleteObjectAction implements ViewAction {
@@ -139,7 +141,9 @@ public class DeleteObjectAction implements ViewAction {
 			return null;
 		}
 		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction(_commitMessage.create(input))) {
-			DeleteObject.delete(input, true);
+			if (input instanceof TLObject || input instanceof Collection<?>) {
+				ModelFunctions.delete(input, true);
+			}
 			tx.commit();
 		}
 		return null;

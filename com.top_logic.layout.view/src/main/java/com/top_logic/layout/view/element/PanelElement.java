@@ -256,6 +256,12 @@ public class PanelElement extends CommandScopeElement {
 		 * Not set, a panel with a title can be minimized where its place shrinks with it: as the
 		 * content of a pane of a split panel, or of a side of a master-detail displayed as split.
 		 * </p>
+		 *
+		 * <p>
+		 * A panel that is shown alone in its place is never minimized, whatever is set here, because
+		 * nothing would take its room: as a side of a master-detail that does not show both sides next
+		 * to each other, or as a page of a tile stack.
+		 * </p>
 		 */
 		@Name(MINIMIZABLE)
 		@Nullable

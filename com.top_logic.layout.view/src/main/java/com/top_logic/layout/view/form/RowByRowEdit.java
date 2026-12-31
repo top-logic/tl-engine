@@ -749,6 +749,9 @@ public class RowByRowEdit implements StateHandler {
 	private void dialogsClosed() {
 		if (_editedRow == null) {
 			releaseLocks();
+			if (_restartPending) {
+				scheduleRestart();
+			}
 		}
 	}
 
@@ -1261,7 +1264,7 @@ public class RowByRowEdit implements StateHandler {
 	}
 
 	/**
-	 * Reads the rows anew if this was asked for and no row holds unsaved changes.
+	 * Reads the rows anew if this was asked for, no row holds unsaved changes, and no dialog edits one.
 	 *
 	 * <p>
 	 * This happens by itself when the interaction has completed. A command going on with a row it has
@@ -1274,7 +1277,7 @@ public class RowByRowEdit implements StateHandler {
 			return;
 		}
 		dropDeletedRow();
-		if (_editedRow != null || !_restartPending) {
+		if (_editedRow != null || !_restartPending || _locks.hasOpenDialog()) {
 			return;
 		}
 		_restartPending = false;

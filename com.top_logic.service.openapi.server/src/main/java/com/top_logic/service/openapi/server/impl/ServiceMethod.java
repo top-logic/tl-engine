@@ -35,4 +35,27 @@ public interface ServiceMethod {
 	 */
 	void handleRequest(Person account, Map<String, Object> arguments, HttpServletResponse resp) throws IOException, ComputationFailure;
 
+	/**
+	 * Executes the operation for the given request.
+	 *
+	 * <p>
+	 * To be overridden by an implementation that needs the request itself, e.g. since it keeps the
+	 * connection open.
+	 * </p>
+	 *
+	 * @param request
+	 *        The authenticated request.
+	 * @param arguments
+	 *        The arguments to this operation.
+	 * @param resp
+	 *        The response to send the results to.
+	 *
+	 * @implSpec Calls {@link #handleRequest(Person, Map, HttpServletResponse)} with the account of the
+	 *           request.
+	 */
+	default void handle(ServiceRequest request, Map<String, Object> arguments, HttpServletResponse resp)
+			throws IOException, ComputationFailure {
+		handleRequest(request.getAccount(), arguments, resp);
+	}
+
 }

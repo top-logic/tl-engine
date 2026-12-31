@@ -188,6 +188,11 @@ public abstract class QueryExecutor {
 
 	/**
 	 * Creates a {@link QueryExecutor} for a search expression.
+	 *
+	 * <p>
+	 * The result can be kept and executed any number of times: after a change of the model, it compiles
+	 * the expression again.
+	 * </p>
 	 * 
 	 * @param kb
 	 *        The {@link KnowledgeBase} to execute in.
@@ -197,7 +202,7 @@ public abstract class QueryExecutor {
 	 *         {@link #executeWith(DisplayContext, TagWriter, Args)}.
 	 */
 	public static QueryExecutor compile(KnowledgeBase kb, TLModel model, SearchExpression expr) {
-		return interpret(kb, model, compileExpr(kb, model, expr));
+		return new CompiledQueryExecutor(kb, model, expr);
 	}
 
 	/**
@@ -248,6 +253,11 @@ public abstract class QueryExecutor {
 
 	/**
 	 * Optimizes the given {@link SearchExpression}.
+	 *
+	 * <p>
+	 * The result is only valid until the model changes. An expression that is kept must be executed by a
+	 * {@link QueryExecutor}, see {@link #compile(KnowledgeBase, TLModel, SearchExpression)}.
+	 * </p>
 	 */
 	public static SearchExpression compileExpr(KnowledgeBase kb, TLModel model, SearchExpression expr) {
 		return QueryExecutor.resolve(model, compiler(kb).compile(expr));

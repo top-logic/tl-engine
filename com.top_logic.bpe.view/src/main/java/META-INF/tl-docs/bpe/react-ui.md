@@ -108,7 +108,8 @@ discard the change, not to save it, since saving is the business of the view's a
   mode too - after the unsaved-changes question, while the diagram has a change.
 - **The properties** of the element selected in the diagram, a `<form>` with the attributes of all
   BPML element types; a field of an attribute the selected element does not have is not displayed
-  (see [forms](doc:view-layer/forms)). An application that adds attributes to the BPML types adds
+  (see [forms](doc:view-layer/forms)). The delay of a timer belongs to the `definition` of the
+  selected event, it is edited in an `<object-fields attribute="definition">`. An application that adds attributes to the BPML types adds
   their fields with an overlay of the view. The save of the form applies a pending change of the
   diagram first, in the same transaction, then stores the form:
 
@@ -371,7 +372,8 @@ of it, or the task is no longer open -, with the reason `bpeFinishRefusal($token
   `<confirm>`, and `bpeFinish` completes the task in a transaction.
 - With several options - the outgoing flows of a gateway the user decides at - or a single option
   asking for additional data, the dialog `bpe/finish-task.view.xml` lists them with their labels
-  (`bpeOptionLabel`) and the errors blocking them, with the default option (`bpeDefaultOption`)
+  (`bpeOptionLabel`) and the errors blocking them - a button in the cell shows a longer text, see
+  [long values in a cell](doc:view-layer/tables#long-values-in-a-cell) -, with the default option (`bpeDefaultOption`)
   preselected; *Finish* there is disabled for a blocked option, confirms the warnings and calls
   `bpeFinish` with the chosen option.
 - An option with a form type (`bpeFormType(token, option)`, the `formType` of its sequence flow, see

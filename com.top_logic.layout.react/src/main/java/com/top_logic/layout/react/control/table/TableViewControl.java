@@ -890,16 +890,20 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 */
 	public static final String CMD_RESET_VIEW = "resetView";
 
-	private static final String CMD_APPLY_NAMED_FILTER = "applyNamedFilter";
+	/** The command the client sends to filter the table by a named filter, see {@link ApplyNamedFilterArguments}. */
+	public static final String CMD_APPLY_NAMED_FILTER = "applyNamedFilter";
 
-	private static final String CMD_CLEAR_FILTER = "clearFilter";
+	/** The command the client sends to clear every filter and the search. */
+	public static final String CMD_CLEAR_FILTER = "clearFilter";
 
 	/** The command the client sends to search the displayed columns for a text. */
 	public static final String CMD_SEARCH = "search";
 
-	private static final String CMD_SAVE_NAMED_FILTER = "saveNamedFilter";
+	/** The command the client sends to keep the criteria under a name, see {@link SaveNamedFilterArguments}. */
+	public static final String CMD_SAVE_NAMED_FILTER = "saveNamedFilter";
 
-	private static final String CMD_DELETE_NAMED_FILTER = "deleteNamedFilter";
+	/** The command the client sends to delete a filter the user saved, see {@link DeleteNamedFilterArguments}. */
+	public static final String CMD_DELETE_NAMED_FILTER = "deleteNamedFilter";
 
 	private static final String CMD_DROP = DropSupport.CMD_DROP;
 
@@ -2993,14 +2997,19 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 		// Apply is the dialog's default action: primary-styled and Enter-bound, matching the legacy
 		// filter popup (Enter applies from anywhere in the form).
 		ReactButtonControl applyButton = MessageButtons.ok(context, ctx -> {
-			changeRows(() -> _view.filter(column, readState.get()));
-			dialogs.closeTopDialog(DialogResult.ok(null));
+			FilterState state = readState.get();
+			changeFilter(() -> {
+				_view.filter(column, state);
+				dialogs.closeTopDialog(DialogResult.ok(null));
+			});
 		});
 		applyButton.markAsDefault();
 		window.setActions(List.of(
 			new ReactButtonControl(context, resources.getString(I18NConstants.JS_TABLE_CLEAR), ctx -> {
-				changeRows(() -> _view.filter(column, null));
-				dialogs.closeTopDialog(DialogResult.ok(null));
+				changeFilter(() -> {
+					_view.filter(column, null);
+					dialogs.closeTopDialog(DialogResult.ok(null));
+				});
 			}),
 			MessageButtons.cancel(context, ctx -> {
 				dialogs.closeTopDialog(DialogResult.cancelled());
@@ -3253,9 +3262,13 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 */
 	private void changeRows(Runnable change) {
 		List<Object> formerKeys = keysToFollow();
-		change.run();
-		followRows(0, formerKeys);
-		rebuildAfterRowChange();
+		try {
+			change.run();
+		} finally {
+			// Also where the change was refused: the rows in force replace what the client shows.
+			followRows(0, formerKeys);
+			rebuildAfterRowChange();
+		}
 	}
 
 	/**
@@ -3678,6 +3691,9 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 *
 	 * @param row
 	 *        The business object of the row to activate.
+	 * @throws ChannelVetoException
+	 *         If selecting the row asks about unsaved changes; the row is activated by the
+	 *         {@link ChannelVetoException#getContinuation() continuation}.
 	 * @throws TopLogicException
 	 *         The failure of the {@link ActivationHandler}.
 	 */
@@ -3688,6 +3704,14 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 		activateRow(rowIndexOfData(row));
 	}
 
+	/**
+	 * Activates the row at the given index.
+	 *
+	 * <p>
+	 * Where the selection of the row asks about unsaved changes, the row is activated as a whole
+	 * once they are saved or discarded, wherever it is displayed then.
+	 * </p>
+	 */
 	private void activateRow(int rowIndex) {
 		Row<R> row = rowAt(rowIndex);
 		if (row == null) {
@@ -3703,7 +3727,12 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 		if (isLocked(row)) {
 			return;
 		}
-		selectOnly(rowIndex);
+		try {
+			selectOnly(rowIndex);
+		} catch (ChannelVetoException ex) {
+			Object key = row.key();
+			throw ex.withContinuation(() -> activateRow(rowIndexOfKey(key)));
+		}
 		ActivationHandler<R> handler = _activationHandler;
 		if (handler == null) {
 			return;
@@ -4147,7 +4176,25 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 			return;
 		}
 		_rowCheck.run();
-		changeRows(() -> _view.applyNamedFilter(id));
+		changeFilter(() -> _view.applyNamedFilter(id));
+	}
+
+	/**
+	 * Performs a {@link #changeRows(Runnable) change} of what the table is filtered by.
+	 *
+	 * <p>
+	 * The change may be refused, because a value elsewhere follows the filtering of the table. The
+	 * {@link TableView} has gone back to its former filters then, and the table shows them in place of
+	 * what the user has chosen. If the refusal asks about unsaved changes, the change is performed as a
+	 * whole once the user has given them up.
+	 * </p>
+	 */
+	private void changeFilter(Runnable change) {
+		try {
+			changeRows(change);
+		} catch (ChannelVetoException ex) {
+			throw ex.withContinuation(() -> changeFilter(change));
+		}
 	}
 
 	/**
@@ -4179,12 +4226,7 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 */
 	public void clearFilter() {
 		_rowCheck.run();
-		changeRows(() -> {
-			for (String column : new ArrayList<>(_view.state().getFilters().keySet())) {
-				_view.filter(column, null);
-			}
-			_view.search(null);
-		});
+		changeFilter(_view::clearFilter);
 	}
 
 	@ReactCommandHandler(CMD_SEARCH)
@@ -4213,7 +4255,7 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 */
 	public void search(String term) {
 		_rowCheck.run();
-		changeRows(() -> _view.search(term == null || term.isEmpty() ? null : TextFilterState.contains(term)));
+		changeFilter(() -> _view.search(term == null || term.isEmpty() ? null : TextFilterState.contains(term)));
 	}
 
 	/**
@@ -4226,8 +4268,7 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 		if (name.isEmpty()) {
 			return;
 		}
-		_view.saveNamedFilter(name);
-		refreshFilterBar();
+		changeFilter(() -> _view.saveNamedFilter(name));
 	}
 
 	/**
@@ -4236,8 +4277,8 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 */
 	@ReactCommandHandler(CMD_DELETE_NAMED_FILTER)
 	void handleDeleteNamedFilter(DeleteNamedFilterArguments args) {
-		_view.deleteNamedFilter(args.getId());
-		refreshFilterBar();
+		String id = args.getId();
+		changeFilter(() -> _view.deleteNamedFilter(id));
 	}
 
 	/**

@@ -92,7 +92,7 @@ public class TLSyncSenderApplicationMonitor
 		TaskLog taskLog = sendingTask.get().getLog();
 		/* Don't use the current result, as it may seem okay until it crashes. The last completed
 		 * result is better for detecting problems. */
-		TaskResult lastResult = taskLog.getLastResult();
+		TaskResult lastResult = taskLog == null ? null : taskLog.getLastResult();
 		if (lastResult == null) {
 			String message = "The task for sending messages was not started yet. Sending messages is therefore not possible.";
 			result.addMessage(createMessage(Status.ERROR, message));

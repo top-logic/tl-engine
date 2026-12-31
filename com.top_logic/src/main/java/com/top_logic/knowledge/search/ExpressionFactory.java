@@ -15,6 +15,7 @@ import java.util.List;
 
 import com.top_logic.basic.LongID;
 import com.top_logic.basic.annotation.FrameworkInternal;
+import com.top_logic.basic.db.sql.NullOrder;
 import com.top_logic.basic.shared.collection.CollectionUtilShared;
 import com.top_logic.dob.MOAttribute;
 import com.top_logic.dob.MetaObject;
@@ -378,6 +379,18 @@ public class ExpressionFactory {
 	 */
 	public static Expression eqCi(Expression expr1, Expression expr2) {
 		return binaryOperation(Operator.EQCI, expr1, expr2);
+	}
+
+	/**
+	 * Constructs a {@link Operator#EQTEXT} comparison of the two given text {@link Expression}s.
+	 * 
+	 * @param expr1
+	 *        The access to an attribute stored in a column, or a literal.
+	 * @param expr2
+	 *        See <code>expr1</code>.
+	 */
+	public static Expression eqText(Expression expr1, Expression expr2) {
+		return binaryOperation(Operator.EQTEXT, expr1, expr2);
 	}
 
 	/**
@@ -1307,19 +1320,29 @@ public class ExpressionFactory {
 	 * Create an {@link OrderSpec} for ascending order.
 	 */
     public static OrderSpec order(Expression orderExpr) {
-		return new OrderSpec(orderExpr, /* descending */false);
+		return order(orderExpr, /* descending */false);
     }
 
 	/**
 	 * Create an {@link OrderSpec} for descending order.
 	 */
 	public static OrderSpec orderDesc(Expression orderExpr) {
-		return new OrderSpec(orderExpr, /* descending */true);
+		return order(orderExpr, /* descending */true);
 	}
 
     /** Create an {@link OrderSpec} in the given direction. */
     public static OrderSpec order(Expression orderExpr, boolean descending) {
-		return new OrderSpec(orderExpr, descending);
+		return order(orderExpr, descending, NullOrder.UNSPECIFIED);
+	}
+
+	/**
+	 * Create an {@link OrderSpec} in the given direction.
+	 *
+	 * @param nullOrder
+	 *        See {@link OrderSpec#getNullOrder()}.
+	 */
+	public static OrderSpec order(Expression orderExpr, boolean descending, NullOrder nullOrder) {
+		return new OrderSpec(orderExpr, descending, nullOrder);
 	}
 
 	/** Creates an {@link OrderTuple} of the given order specifications. */

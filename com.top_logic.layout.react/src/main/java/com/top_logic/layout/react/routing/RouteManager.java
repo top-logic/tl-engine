@@ -866,6 +866,29 @@ public final class RouteManager {
 	}
 
 	/**
+	 * Applies a change of the display that nobody navigated to.
+	 *
+	 * <p>
+	 * Like {@link #navigate(Runnable)}, but the URL the display composes afterwards replaces the one
+	 * the client shows instead of becoming a history entry: the display settles into what it shows by
+	 * itself - a sidebar without an open item opens one as soon as the user sees it -, and the back
+	 * button leads to the page before. Applied as a step of an open
+	 * {@link #beginNavigation() navigation}, the change is reported with that navigation.
+	 * </p>
+	 *
+	 * @param displayChange
+	 *        The change to apply.
+	 */
+	public void settle(Runnable displayChange) {
+		Navigation navigation = beginNavigation();
+		try {
+			displayChange.run();
+		} finally {
+			navigation.end(true);
+		}
+	}
+
+	/**
 	 * Begins a change of the display that navigates and may take several steps to apply.
 	 *
 	 * <p>
@@ -993,6 +1016,17 @@ public final class RouteManager {
 		 * </p>
 		 */
 		public void end() {
+			end(false);
+		}
+
+		/**
+		 * {@link #end() Ends} this navigation.
+		 *
+		 * @param settling
+		 *        Whether the URL replaces the one the client shows, if this navigation reports it. A
+		 *        navigation still open around it reports a history entry nevertheless.
+		 */
+		final void end(boolean settling) {
 			if (_ended) {
 				return;
 			}
@@ -1007,7 +1041,7 @@ public final class RouteManager {
 			if (_navigationDepth > 0 && !announce) {
 				return;
 			}
-			boolean replace = _replaceNext;
+			boolean replace = _replaceNext || settling;
 			_replaceNext = false;
 			if (_adopting) {
 				// The display settles into the URL the client shows; finishAdoption() reports what it

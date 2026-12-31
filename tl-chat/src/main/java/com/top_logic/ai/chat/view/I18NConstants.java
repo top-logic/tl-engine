@@ -143,6 +143,12 @@ public class I18NConstants extends I18NConstantsBase {
 	 */
 	public static ResKey ERROR_SIGN_IN_ONLY_IN_BROWSER;
 
+	/**
+	 * @en The message could not be sent.
+	 * @de Die Nachricht konnte nicht gesendet werden.
+	 */
+	public static ResKey ERROR_MESSAGE_NOT_SENT;
+
 	// -- Client-side i18n keys of the presentation pane --
 
 	/**

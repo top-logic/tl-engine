@@ -50,6 +50,9 @@ public interface PasswordInputState extends com.top_logic.layout.react.state.Cle
 	com.top_logic.layout.react.state.PasswordInputState setSendValueOnBlur(boolean value);
 
 	@Override
+	com.top_logic.layout.react.state.PasswordInputState setSendWhileTyping(boolean value);
+
+	@Override
 	com.top_logic.layout.react.state.PasswordInputState setCommitEdits(boolean value);
 
 	@Override

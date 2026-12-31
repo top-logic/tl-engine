@@ -42,11 +42,6 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey IMPORTED_WORKFLOWS;
 
 	/**
-	 * @en Processed timer workflow tasks.
-	 */
-	public static ResKey PROCESSED_TIMER_WORKFLOW_TASKS;
-
-	/**
 	 * @en Abort task
 	 */
 	public static ResKey EDGE_OPTION_LABEL_ABORT;
@@ -135,6 +130,22 @@ public class I18NConstants extends I18NConstantsBase {
 	 *     start it with.
 	 */
 	public static ResKey2 ERROR_AMBIGUOUS_START_EVENT__WORKFLOW_EVENT;
+
+	/**
+	 * @en The process cannot continue at the event "{0}": Only timers are triggered, not events of
+	 *     this kind.
+	 */
+	public static ResKey1 ERROR_NO_TRIGGER__EVENT;
+
+	/**
+	 * @en The event "{0}" cannot send its message, because no message flow starts there.
+	 */
+	public static ResKey1 ERROR_NO_MESSAGE_FLOW__EVENT;
+
+	/**
+	 * @en The timer at the event "{0}" never expires, because it has no delay.
+	 */
+	public static ResKey1 ERROR_TIMER_WITHOUT_DELAY__EVENT;
 
     static {
         initConstants(I18NConstants.class);

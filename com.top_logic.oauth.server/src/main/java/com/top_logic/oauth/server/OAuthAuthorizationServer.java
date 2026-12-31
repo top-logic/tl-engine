@@ -85,6 +85,7 @@ import com.top_logic.basic.module.ServiceDependencies;
 import com.top_logic.basic.module.TypedRuntimeModule;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.element.accesstoken.AccessTokenPermissions.PermissionConfig;
+import com.top_logic.element.accesstoken.LastUse;
 import com.top_logic.element.accesstoken.SecretTokens;
 import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.knowledge.objects.KnowledgeObject;
@@ -1514,6 +1515,28 @@ public class OAuthAuthorizationServer extends ConfiguredManagedClass<OAuthAuthor
 	 *         issued for another resource.
 	 */
 	public OAuthGrant authenticate(String presented, String resource) throws OAuthException {
+		OAuthGrant grant = check(presented, resource);
+		try {
+			touch(grant, Instant.now());
+		} catch (RuntimeException ex) {
+			// A last-used stamp that could not be written is no reason to refuse a valid token.
+			Logger.warn("Could not record the use of the OAuth authorization of client '" + grant.getClientId()
+				+ "'.", ex, OAuthAuthorizationServer.class);
+		}
+		return grant;
+	}
+
+	/**
+	 * Like {@link #authenticate(String, String)}, without recording the use of the grant.
+	 *
+	 * <p>
+	 * For checking again, whether the token of a request being processed is still valid.
+	 * </p>
+	 *
+	 * @throws OAuthException
+	 *         See {@link #authenticate(String, String)}.
+	 */
+	public OAuthGrant check(String presented, String resource) throws OAuthException {
 		if (!SecretTokens.hasFormat(ACCESS_TOKEN_PREFIX, presented)) {
 			throw new OAuthException(BearerTokenError.INVALID_TOKEN, I18NConstants.ERROR_NOT_AN_ACCESS_TOKEN);
 		}
@@ -1521,8 +1544,7 @@ public class OAuthAuthorizationServer extends ConfiguredManagedClass<OAuthAuthor
 		if (token == null || token.getRefresh()) {
 			throw new OAuthException(BearerTokenError.INVALID_TOKEN, I18NConstants.ERROR_UNKNOWN_ACCESS_TOKEN);
 		}
-		Instant now = Instant.now();
-		if (isExpired(token.getExpiresAt(), now)) {
+		if (isExpired(token.getExpiresAt(), Instant.now())) {
 			throw new OAuthException(BearerTokenError.INVALID_TOKEN, I18NConstants.ERROR_ACCESS_TOKEN_EXPIRED);
 		}
 		OAuthGrant grant = token.getGrant();
@@ -1530,26 +1552,12 @@ public class OAuthAuthorizationServer extends ConfiguredManagedClass<OAuthAuthor
 			throw new OAuthException(BearerTokenError.INVALID_TOKEN,
 				I18NConstants.ERROR_ACCESS_TOKEN_FOR_OTHER_RESOURCE__RESOURCE.fill(resource));
 		}
-		try {
-			touch(grant, now);
-		} catch (RuntimeException ex) {
-			// A last-used stamp that could not be written - two requests racing on one grant, say -
-			// is no reason to refuse a valid token.
-			Logger.warn("Could not record the use of the OAuth authorization of client '" + grant.getClientId()
-				+ "'.", ex, OAuthAuthorizationServer.class);
-		}
 		return grant;
 	}
 
 	private static void touch(OAuthGrant grant, Instant now) {
-		Date lastUsed = grant.getLastUsed();
-		if (lastUsed != null && Duration.between(lastUsed.toInstant(), now).compareTo(LAST_USED_GRANULARITY) < 0) {
-			return;
-		}
-		try (Transaction tx = kb().beginTransaction(I18NConstants.TX_RECORD_USE)) {
-			grant.setLastUsed(Date.from(now));
-			tx.commit();
-		}
+		LastUse.record(grant, grant::getLastUsed, grant::setLastUsed, now, LAST_USED_GRANULARITY,
+			I18NConstants.TX_RECORD_USE);
 	}
 
 	/**

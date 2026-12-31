@@ -5,12 +5,15 @@
  */
 package com.top_logic.layout.react.control.layout;
 
+import java.util.List;
 import java.util.Map;
 
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactCommandHandler;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.ReactParam;
+import com.top_logic.layout.react.control.ScriptingControl;
+import com.top_logic.layout.react.control.accordion.ReactAccordionControl;
 import com.top_logic.layout.react.state.SideRailSectionsState;
 
 /**
@@ -24,6 +27,9 @@ import com.top_logic.layout.react.state.SideRailSectionsState;
 public final class ReactSideRailSectionsControl extends ReactControl {
 
 	private static final String REACT_MODULE = "TLSideRailSections";
+
+	/** Role of the navigation slot addressing the content of a section, keyed by its name. */
+	public static final String SECTION_SLOT = ReactAccordionControl.SECTION_SLOT;
 
 	private final ReactSideRailControl _rail;
 
@@ -40,6 +46,23 @@ public final class ReactSideRailSectionsControl extends ReactControl {
 	 */
 	void writeSections() {
 		putState(SideRailSectionsState.SECTIONS__PROP, _rail.sectionState(true));
+	}
+
+	/**
+	 * Only the content of an expanded section is seen; a hidden section shows nothing.
+	 */
+	@Override
+	public List<ReactControl> visibleChildren() {
+		return _rail.displayedContents();
+	}
+
+	/**
+	 * Addresses the content of a section by the name of the section, e.g. {@code section[tasks]}.
+	 */
+	@Override
+	public String scriptingChildSlot(ReactControl child) {
+		String name = _rail.sectionOf(child);
+		return name == null ? null : ScriptingControl.slotSegment(SECTION_SLOT, name);
 	}
 
 	/**

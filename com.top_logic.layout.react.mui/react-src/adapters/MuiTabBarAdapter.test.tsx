@@ -1,7 +1,7 @@
 // The wire contract of TLTabBar, checked against the MUI adapter.
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { screen, cleanup, fireEvent } from '@testing-library/react';
+import { act, screen, cleanup, fireEvent, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { TabBarStateJson } from 'tl-react-bridge';
 import { replacePart } from 'tl-react-bridge';
@@ -80,6 +80,30 @@ describe('TLTabBar as MUI Tabs', () => {
 
     expect(screen.getAllByRole('tab').every(tab => tab.getAttribute('aria-selected') === 'false')).toBe(true);
     expect(screen.getByRole('tabpanel').hasAttribute('aria-labelledby')).toBe(false);
+  });
+
+  it('leaves a hidden tab out of the strip, also for the keyboard', async () => {
+    const sent = mountTabBar({
+      tabs: [TABS[0], { ...TABS[1], hidden: true }, TABS[2]], activeTabId: 'a',
+    });
+
+    expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual(['Allgemein', 'Verlauf']);
+    screen.getByRole('tab', { name: 'Allgemein' }).focus();
+    await userEvent.keyboard('{ArrowRight}');
+    await settle();
+
+    expect(sent.mock.calls).toEqual([selected('c')]);
+  });
+
+  it('draws the content without a strip while the user sees no tab', () => {
+    mountTabBar({
+      tabs: TABS.map(tab => ({ ...tab, hidden: true })), activeTabId: null as unknown as string,
+      activeContent: childControl('hint', 'Hinweis'),
+    });
+
+    expect(screen.queryByRole('tablist')).toBeNull();
+    expect(screen.queryByRole('tabpanel')).toBeNull();
+    expect(document.getElementById('hint')!.textContent).toBe('Hinweis');
   });
 
   it('sends selectTab with the ID of the tab clicked', async () => {
@@ -180,6 +204,19 @@ describe('TLTabBar as MUI Tabs under the mouse wheel', () => {
 
     expect(fireEvent.wheel(scroller, { deltaY: 120 })).toBe(true);
     expect(scroller.scrollLeft).toBe(0);
+  });
+});
+
+describe('the focus when an MUI tab disappears', () => {
+  it('goes to the selected tab, without any tab to the content', async () => {
+    mountTabBar({ activeTabId: 'a' });
+    act(() => screen.getAllByRole('tab')[0].focus());
+
+    patchState({ tabs: TABS.map(tab => ({ ...tab, hidden: tab.id === 'a' })), activeTabId: 'b' });
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('tab', { selected: true })));
+
+    patchState({ tabs: TABS.map(tab => ({ ...tab, hidden: true })), activeTabId: undefined });
+    await waitFor(() => expect(document.activeElement?.id).toBe(CONTROL_ID + '-panel'));
   });
 });
 

@@ -30,6 +30,7 @@ import com.top_logic.layout.react.control.common.ReactTextControl;
 import com.top_logic.layout.react.control.form.ReactFormFieldControl;
 import com.top_logic.layout.react.control.form.ReactValueListControl;
 import com.top_logic.layout.react.control.layout.ReactFormFieldChromeControl;
+import com.top_logic.layout.react.control.table.CellContentReactAdapter;
 import com.top_logic.layout.react.control.table.CellControlFactory;
 import com.top_logic.layout.react.controlprovider.ReactControlProvider;
 import com.top_logic.layout.react.field.FieldSpec;
@@ -42,6 +43,7 @@ import com.top_logic.layout.view.form.FallbackPlaceholder;
 import com.top_logic.layout.view.form.FunctionFieldModel;
 import com.top_logic.model.annotate.ui.ValueColor;
 import com.top_logic.model.TLStructuredTypePart;
+import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.security.DiscoverRight;
 import com.top_logic.table.Aggregator;
 import com.top_logic.table.CellContent;
@@ -156,6 +158,12 @@ import com.top_logic.util.Resources;
  *        What the header row of a group formed by the column shows when the rows of the group have
  *        no value in it, or {@code null} for the {@link Column#emptyGroupLabel() label the column
  *        brings itself}.
+ * @param mismatches
+ *        Reports a value that does not fit the {@link #type()}, once for the declaration the column
+ *        comes from. Such a value counts as no value where the column sorts, filters, searches,
+ *        groups and exports typed values, and its cell is empty, unless the column has a
+ *        {@link #display()}, which is given the value. Passing {@code null} uses
+ *        {@link ValueMismatches#of(ColumnType) the one of the type}.
  */
 public record ColumnSetup(
 		String name,
@@ -180,7 +188,34 @@ public record ColumnSetup(
 		CellExistence<Object> cellExists,
 		ColumnHeader header,
 		ChannelCondition released,
-		ResKey emptyGroupLabel) {
+		ResKey emptyGroupLabel,
+		ValueMismatches mismatches) {
+
+	/**
+	 * Creates a {@link ColumnSetup}.
+	 */
+	public ColumnSetup {
+		if (mismatches == null) {
+			mismatches = ValueMismatches.of(type);
+		}
+	}
+
+	/**
+	 * Creates a {@link ColumnSetup} of a column no configuration declares.
+	 *
+	 * @see ColumnSetup The full descriptor.
+	 */
+	public ColumnSetup(String name, ResKey label, ColumnType type, Function<Object, Object> value,
+			ViewContext viewContext, ColumnBinding binding, int width, CellEditing editing,
+			Function<List<Object>, Object> aggregate, Comparator<Object> comparator, boolean hiddenByDefault,
+			ColumnExport export, BiFunction<Object, Object, String> tooltip,
+			BiFunction<Object, Object, String> cellClass, BiFunction<Object, Object, ValueColor> cellRole,
+			ReactControlProvider display, boolean sortable, ColumnAlignment align, ChannelCondition exists,
+			CellExistence<Object> cellExists, ColumnHeader header, ChannelCondition released, ResKey emptyGroupLabel) {
+		this(name, label, type, value, viewContext, binding, width, editing, aggregate, comparator, hiddenByDefault,
+			export, tooltip, cellClass, cellRole, display, sortable, align, exists, cellExists, header, released,
+			emptyGroupLabel, null);
+	}
 
 	/**
 	 * Creates a {@link ColumnSetup} of a column whose empty group is labeled as the column labels
@@ -354,7 +389,7 @@ public record ColumnSetup(
 		}
 		return new ColumnSetup(name, label, type, value, viewContext, binding, width, editing, aggregate, comparator,
 			hiddenByDefault, export, tooltip, cellClass, cellRole, display, sortable, align,
-			exists.and(condition), cellExists, header, released, emptyGroupLabel);
+			exists.and(condition), cellExists, header, released, emptyGroupLabel, mismatches);
 	}
 
 	/**
@@ -370,7 +405,7 @@ public record ColumnSetup(
 		}
 		return new ColumnSetup(name, label, type, value, viewContext, binding, width, editing.restrictedTo(rows),
 			aggregate, comparator, hiddenByDefault, export, tooltip, cellClass, cellRole, display, sortable, align,
-			exists, cellExists, header, released, emptyGroupLabel);
+			exists, cellExists, header, released, emptyGroupLabel, mismatches);
 	}
 
 	/**
@@ -383,7 +418,7 @@ public record ColumnSetup(
 		}
 		return new ColumnSetup(name, label, type, value, viewContext, binding, width, editing, aggregate, comparator,
 			hiddenByDefault, export, tooltip, cellClass, cellRole, display, sortable, align, exists, cellExists,
-			header, released.and(condition), emptyGroupLabel);
+			header, released.and(condition), emptyGroupLabel, mismatches);
 	}
 
 	/**
@@ -538,6 +573,10 @@ public record ColumnSetup(
 	 *        The field model of that cell.
 	 */
 	public ReactFormFieldChromeControl createEditControl(ReactContext context, Object row, BoundFieldModel model) {
+		if (editing instanceof ValueCellEditing) {
+			// The control of an attribute follows the attribute of the row, not the type of the column.
+			ColumnProviderService.displayCheck(name, type, mismatches).accept(model.getValue());
+		}
 		ReactControl input = editing.createControl(context, row, model);
 		ReactFormFieldChromeControl chrome = new ReactFormFieldChromeControl(context,
 			label == null ? null : Resources.getInstance().getString(label), input);
@@ -610,7 +649,7 @@ public record ColumnSetup(
 				ColumnProviderService.displayText(type));
 		}
 		if (display != null) {
-			result = withDisplay(result, value -> order.arranged(cellValue.apply(value)), display,
+			result = withDisplay(result, value -> order.arranged(cellValue.apply(value)),
 				exportsLabel() ? displayLabels() : null);
 		}
 		if (tooltip != null) {
@@ -727,8 +766,9 @@ public record ColumnSetup(
 	 */
 	private CellContent content(Object cellValue) {
 		if (display != null && displays(cellValue)) {
-			return displayed(display, valueOrder().arranged(cellValue));
+			return displayed(valueOrder().arranged(cellValue));
 		}
+		ColumnProviderService.displayCheck(name, type, mismatches).accept(cellValue);
 		return ColumnProviderService.displayContent(type, cellValue);
 	}
 
@@ -772,9 +812,29 @@ public record ColumnSetup(
 		return !(cellValue instanceof Collection<?> collection && collection.isEmpty());
 	}
 
-	/** The content of a cell the given display shows the given value in. */
-	private static CellContent displayed(ReactControlProvider display, Object cellValue) {
-		return new CellContent.Raw((CellControlFactory) context -> displayControl(context, display, cellValue));
+	/**
+	 * The content of a cell the {@link #display()} shows the given value in.
+	 *
+	 * <p>
+	 * A display need not cope with a value that does not fit the {@link #type()}: where it fails for
+	 * such a value, the cell is empty and the failure is {@link #mismatches() reported}, so that one
+	 * stray cell does not break the whole table.
+	 * </p>
+	 */
+	private CellContent displayed(Object cellValue) {
+		if (!ColumnProviderService.getInstance().isMismatch(type, cellValue)) {
+			return new CellContent.Raw((CellControlFactory) context -> displayControl(context, display, cellValue));
+		}
+		return new CellContent.Raw((CellControlFactory) context -> {
+			try {
+				return displayControl(context, display, cellValue);
+			} catch (ReadDenied ex) {
+				return new ReactTextControl(context, MaskedValues.placeholder());
+			} catch (RuntimeException ex) {
+				mismatches.reportFailure(name, type, cellValue, ex);
+				return CellContentReactAdapter.toControl(context, CellContent.empty());
+			}
+		});
 	}
 
 	/**
@@ -892,13 +952,18 @@ public record ColumnSetup(
 	}
 
 	/**
-	 * The given column displaying its values through the given display.
+	 * The given column displaying its values through the {@link #display()}.
 	 *
 	 * <p>
-	 * A data cell and the header row of a group show their cell value as the given display does,
-	 * where it {@link #displays(Object) displays} the value, and as the given column does
-	 * otherwise; a collection of values value by value. A display that is a {@link LabelProvider}
-	 * is what the free-text search reads a cell by, so that the search finds what the cell shows.
+	 * A data cell and the header row of a group show their cell value as the display does, where it
+	 * {@link #displays(Object) displays} the value, and as the given column does otherwise; a
+	 * collection of values value by value. A display that is a {@link LabelProvider} is what the
+	 * free-text search reads a cell by, so that the search finds what the cell shows.
+	 * </p>
+	 *
+	 * <p>
+	 * A value that does not fit the {@link #type()} is no value of the given column. A data cell
+	 * reads it from the row and gives it to the display, everything else sees an empty cell.
 	 * </p>
 	 *
 	 * @param cellValue
@@ -909,14 +974,18 @@ public record ColumnSetup(
 	 *        {@link #exportedLabels(Function, Object)}), {@code null} for an export writing the value
 	 *        of the given column.
 	 */
-	private static <V> Column<Object, V> withDisplay(Column<Object, V> column, Function<Object, Object> cellValue,
-			ReactControlProvider display, LabelProvider exportLabels) {
+	private <V> Column<Object, V> withDisplay(Column<Object, V> column, Function<Object, Object> cellValue,
+			LabelProvider exportLabels) {
+		boolean typed = ColumnProviderService.getInstance().isTyped(type);
 		return new DelegatingColumn<>(column) {
 			@Override
 			public CellContent renderCell(Object row) {
 				Object value = cellValue.apply(super.value(row));
+				if (value == null && typed) {
+					value = mismatchingValue(row);
+				}
 				if (displays(value)) {
-					return displayed(display, value);
+					return displayed(value);
 				}
 				return super.renderCell(row);
 			}
@@ -926,7 +995,7 @@ public record ColumnSetup(
 				CellRenderer<V> inner = super.renderer();
 				return groupValue -> {
 					Object value = cellValue.apply(groupValue);
-					return displays(value) ? displayed(display, value) : inner.render(groupValue);
+					return displays(value) ? displayed(value) : inner.render(groupValue);
 				};
 			}
 
@@ -952,6 +1021,15 @@ public record ColumnSetup(
 				return super.exportValue(row);
 			}
 		};
+	}
+
+	/**
+	 * The value computed for the given row, if it does not fit the {@link #type()}, {@code null}
+	 * otherwise.
+	 */
+	private Object mismatchingValue(Object row) {
+		Object computed = value.apply(row);
+		return ColumnProviderService.getInstance().isMismatch(type, computed) ? computed : null;
 	}
 
 	/**

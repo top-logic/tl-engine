@@ -219,10 +219,25 @@ public abstract class RoleRule implements RoleProvider {
 			resultCacheKey = null;
         }
 
-		Set theCollector = getContents(base);
-		theResult = new HashSet<>();
+		theResult = groupsAt(getContents(base));
+
+		if (useCache && !RoleQuestions.isProvisional()) {
+			theAM.putResult(resultCacheKey, ElementAccessHelper.shrink(theResult));
+        }
+        return theResult;
+    }
+
+	/**
+	 * The groups that receive the role of this rule on an object, whose path leads to the given
+	 * targets.
+	 *
+	 * @param targets
+	 *        The objects at the end of the path.
+	 */
+	public Collection<Group> groupsAt(Collection<? extends TLObject> targets) {
+		Collection<Group> theResult = new HashSet<>();
         if (this.getType().equals(Type.reference)) {
-			for (Object target : theCollector) {
+			for (Object target : targets) {
 				Group group = toGroup(target);
 				if (group != null) {
 					theResult.add(group);
@@ -233,7 +248,7 @@ public abstract class RoleRule implements RoleProvider {
             if (theRole == null) {
                 theRole = this.getRole();
             }
-			CollectionUtil.mapIgnoreNull(theCollector.iterator(), theResult,
+			CollectionUtil.mapIgnoreNull(targets.iterator(), theResult,
 				new HasRoleGroupMapper(theRole, getSourceMetaElement()));
             Set<Group> theFinalResult = new HashSet<>();
             Utils.fold(theFinalResult, theResult.iterator(), new Utils.FolderFunction() {
@@ -245,12 +260,8 @@ public abstract class RoleRule implements RoleProvider {
             });
             theResult = theFinalResult;
         }
-
-		if (useCache && !RoleQuestions.isProvisional()) {
-			theAM.putResult(resultCacheKey, ElementAccessHelper.shrink(theResult));
-        }
-        return theResult;
-    }
+		return theResult;
+	}
 
     @Override
 	public BaseObjects<Set<BoundObject>> getBaseObjects(Object aDestination) {

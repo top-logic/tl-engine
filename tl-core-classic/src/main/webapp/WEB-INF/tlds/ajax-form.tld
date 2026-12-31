@@ -1515,11 +1515,6 @@
         <required>false</required>
         <rtexprvalue>true</rtexprvalue>
     </attribute>
-    <attribute>
-        <name>securityProvider</name>
-        <required>false</required>
-        <rtexprvalue>true</rtexprvalue>
-    </attribute>
 	<attribute>
 	    <name>rowMove</name>
     	<required>false</required>

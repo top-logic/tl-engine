@@ -40,6 +40,9 @@ public interface ClearableFieldState extends com.top_logic.layout.react.state.Ty
 	com.top_logic.layout.react.state.ClearableFieldState setSendValueOnBlur(boolean value);
 
 	@Override
+	com.top_logic.layout.react.state.ClearableFieldState setSendWhileTyping(boolean value);
+
+	@Override
 	com.top_logic.layout.react.state.ClearableFieldState setCommitEdits(boolean value);
 
 	@Override

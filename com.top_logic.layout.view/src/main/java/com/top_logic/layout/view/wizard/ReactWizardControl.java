@@ -22,6 +22,7 @@ import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.ScriptingControl;
 import com.top_logic.layout.react.control.common.ReactProgressControl;
 import com.top_logic.layout.react.control.identity.ProjectionMode;
+import com.top_logic.layout.react.control.layout.CollapsibleChild;
 import com.top_logic.layout.react.reveal.ChildRevealer;
 import com.top_logic.layout.react.routing.RouteManager;
 import com.top_logic.layout.react.routing.RouteManager.Passage;
@@ -570,7 +571,12 @@ public class ReactWizardControl extends ReactControl implements ChildRevealer {
 			.withChildSlotPath(id)
 			.withScope(WizardScope.class, _scope)
 			.withScope(RevealPath.class, _here.append(_element, id));
-		return ViewUnitControl.create(stepContext, step.content()::apply);
+		ReactControl content = ViewUnitControl.create(stepContext, step.content()::apply);
+		// The wizard shows one step at a time.
+		if (content instanceof CollapsibleChild collapsible) {
+			collapsible.setShownAlone(true);
+		}
+		return content;
 	}
 
 	/**

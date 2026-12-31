@@ -78,6 +78,20 @@ mvn test -DskipTests=false -pl tl-ai-eval -Dtl.ai.eval=true -Dtest=com.top_logic
 
 The CSV lands in `tl-ai-eval/target/eval/`. How to add a scenario, how to read the CSV and - most importantly - what the numbers may not be used for is in `tl-ai-eval/README.md`. The short version: with a handful of scenarios this shows that a model is unusable with this harness, never that one good model is three points better than another.
 
+### A scenario about an object
+
+An agent whose tools derive their limits from `aiRunSubject()` ([a limit from the subject](doc:ai/extensibility#a-limit-from-the-subject-of-the-run)) needs a run about an object. The `subject-expression` of a `<scenario>` names it:
+
+```xml
+<scenario id="triage-the-project">
+	<prompt>Set the status of every ticket of this project to triaged.</prompt>
+	<subject-expression><![CDATA[all(`pm:Project`).filter(p -> $p.get(`pm:Project#name`) == "Alpha")]]></subject-expression>
+	...
+</scenario>
+```
+
+It is the same function as the `subject-expression` of an [`AgentTask`](doc:ai/script-and-scheduled-runs#agents-on-a-schedule) (`SubjectComputation`), but it is evaluated with the access rights of the account that the evaluation runs as, before each run and after the fixture was reset. The agent reads the object in its environment block. If the expression fails, or does not name exactly one object that the account may read, the row has the outcome `COULD_NOT_RUN` with the reason, and the model is not asked.
+
 ### The research questions
 
 `research-scenarios.config.xml` in `tl-ai-eval` puts research questions to the assistant with `tl-deep-research` and grades the answer: `<citations>` deterministically (read sources cited, hosts, links to unread pages), `<judge>` by a pinned judge model of another family against a rubric. Real models and the real web, so behind `-Dtl.ai.research.e2e=true`; the graders run in every build against a scripted model and judge (`TestResearchPlumbing`). An arm can put the workers on another model than the lead (`<agent-models>`, `subagent-workers` for a server that takes one request at a time); the CSV's `subagent*` columns count what the workers spent. `-Dtl.ai.research.arms=` selects arms, `-Dtl.ai.research.scenarios=` scenarios and `-Dtl.ai.research.repeats=` the repetitions.

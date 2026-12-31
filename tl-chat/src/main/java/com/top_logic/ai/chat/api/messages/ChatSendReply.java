@@ -67,8 +67,9 @@ public class ChatSendReply extends de.haumacher.msgbuf.data.AbstractDataObject i
 
 	/**
 	 * What became of the request, one of the status codes of {@code ChatControl}: the message
-	 * went ({@code processing}), the chat answers something else, the request is forbidden or
-	 * rejected, it names nothing there is, or it was malformed.
+	 * went ({@code processing}), the user is asked about unsaved changes first ({@code asked}), the
+	 * chat answers something else, the request is forbidden or rejected, it names nothing there is,
+	 * or it was malformed.
 	 */
 	public final String getStatus() {
 		return _status;

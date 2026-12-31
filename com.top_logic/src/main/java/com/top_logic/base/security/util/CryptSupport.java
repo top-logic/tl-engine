@@ -5,15 +5,7 @@
  */
 package com.top_logic.base.security.util;
 
-import java.util.Collection;
-
 import com.top_logic.basic.StringServices;
-import com.top_logic.basic.config.annotation.Label;
-import com.top_logic.basic.module.BasicRuntimeModule;
-import com.top_logic.basic.module.ManagedClass;
-import com.top_logic.basic.module.ModuleException;
-import com.top_logic.basic.module.ServiceCategory;
-import com.top_logic.basic.module.category.AuthenticationCategory;
 
 
 /**
@@ -21,18 +13,22 @@ import com.top_logic.basic.module.category.AuthenticationCategory;
  *
  * @author    <a href="mailto:mga@top-logic.com">Michael G&auml;nsler</a>
  */
-@Label("Encryption support")
-@ServiceCategory.Of(AuthenticationCategory.class)
-public class CryptSupport extends ManagedClass {
+public class CryptSupport {
 
-    /** The coder for messages. */
-    private MessageCoder coder;
+	private static final CryptSupport INSTANCE = new CryptSupport();
 
-    /**
-     * Creates an instance of this class. Is private because of
-     * singleton pattern.
-     */
-    CryptSupport () {
+	/**
+	 * The coder for messages.
+	 *
+	 * <p>
+	 * It loads its key with the first message, so that the class can be used in a setup without the
+	 * application's files as long as nothing is encrypted.
+	 * </p>
+	 */
+	private final MessageCoder _coder = new RSA();
+
+	private CryptSupport() {
+		// Singleton constructor.
     }
 
     /**
@@ -55,7 +51,7 @@ public class CryptSupport extends ManagedClass {
             return aMessage;    // Catches null and ""
         }
         
-        return (this.getEncoder ().encodeString (aMessage));
+        return (_coder.encodeString (aMessage));
     }
 
     /**
@@ -71,7 +67,7 @@ public class CryptSupport extends ManagedClass {
             return aMessage; // Cathes null and ""
         }
         
-        return (this.getEncoder ().decodeString (aMessage));
+        return (_coder.decodeString (aMessage));
     }
 
     /**
@@ -92,7 +88,7 @@ public class CryptSupport extends ManagedClass {
             return aMessage; // Cathes null and ""
         }
         
-        return (this.getEncoder ().encodeString (aKey, aMessage));
+        return (_coder.encodeString (aKey, aMessage));
     }
 
     /**
@@ -108,20 +104,7 @@ public class CryptSupport extends ManagedClass {
             return aMessage; // Catches null and ""
         }
         
-        return (this.getEncoder ().decodeString (aKey, aMessage));
-    }
-
-    /**
-     * Returns the coder responsible for message coding.
-     *
-     * @return    The requested coder.
-     */
-    private MessageCoder getEncoder () {
-        if (this.coder == null) {
-            this.coder = new RSA ();
-        }
-
-        return (this.coder);
+        return (_coder.decodeString (aKey, aMessage));
     }
 
     /**
@@ -130,33 +113,7 @@ public class CryptSupport extends ManagedClass {
      * @return    The only instance of this class.
      */
     public static CryptSupport getInstance () {
-        return Module.INSTANCE.getImplementationInstance();
+		return INSTANCE;
     }
-    
-	/**
-	 * {@link BasicRuntimeModule} of {@link CryptSupport}.
-	 * 
-	 * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
-	 */
-    public static final class Module extends BasicRuntimeModule<CryptSupport> {
-
-		/** Singleton {@link Module} instance. */
-		public static final Module INSTANCE = new Module();
-
-		@Override
-		public Collection<? extends Class<? extends BasicRuntimeModule<?>>> getDependencies() {
-			return NO_DEPENDENCIES;
-		}
-
-		@Override
-		public Class<CryptSupport> getImplementation() {
-			return CryptSupport.class;
-		}
-
-		@Override
-		protected CryptSupport newImplementationInstance() throws ModuleException {
-			return new CryptSupport();
-		}
-	}
 
 }

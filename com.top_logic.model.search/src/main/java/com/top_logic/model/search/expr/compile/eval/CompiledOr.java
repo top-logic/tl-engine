@@ -53,5 +53,9 @@ public class CompiledOr extends CompiledPredicate {
 		return _left.needsEvalContext() || _right.needsEvalContext();
 	}
 
-}
+	@Override
+	public boolean isReadable(QueryRights rights, EvalContext context) {
+		return _left.isReadable(rights, context) && _right.isReadable(rights, context);
+	}
 
+}

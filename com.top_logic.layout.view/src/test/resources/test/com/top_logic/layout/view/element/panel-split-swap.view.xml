@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	A split panel whose panes hold elements showing one of several contents. The channel is registered
+	by the test.
+-->
+<view>
+	<split-panel orientation="horizontal">
+		<panes>
+			<pane size="20">
+				<switch input="shown">
+					<case test="$shown == 'text'">
+						<text label="No panel"/>
+					</case>
+					<case test="$shown == 'other'">
+						<panel title="Other case"/>
+					</case>
+					<default>
+						<panel title="Case"/>
+					</default>
+				</switch>
+			</pane>
+			<pane size="20">
+				<visible-if
+					expr="$shown == null"
+					input="shown"
+				>
+					<panel title="Conditional"/>
+				</visible-if>
+			</pane>
+			<pane size="20">
+				<display-switch>
+					<regular>
+						<panel title="Regular"/>
+					</regular>
+					<compact>
+						<panel title="Compact"/>
+					</compact>
+				</display-switch>
+			</pane>
+			<pane
+				size="280"
+				unit="px"
+			>
+				<visible-if
+					expr="$shown == null"
+					input="shown"
+				>
+					<side-rail
+						open="false"
+						width="320"
+					>
+						<section name="wide"
+							icon="css:fa-solid fa-list-check"
+							width="560"
+						>
+							<panel/>
+						</section>
+					</side-rail>
+				</visible-if>
+			</pane>
+			<pane size="20">
+				<visible-if
+					expr="$shown == null"
+					input="shown"
+				>
+					<split-panel orientation="vertical">
+						<panes>
+							<pane size="50">
+								<panel title="Upper"/>
+							</pane>
+							<pane size="50">
+								<panel title="Lower"/>
+							</pane>
+						</panes>
+					</split-panel>
+				</visible-if>
+			</pane>
+		</panes>
+	</split-panel>
+</view>

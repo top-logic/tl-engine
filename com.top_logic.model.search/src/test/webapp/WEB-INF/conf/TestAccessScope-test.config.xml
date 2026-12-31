@@ -1,0 +1,507 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<application xmlns:config="http://www.top-logic.com/ns/config/6.0">
+	<services>
+		<config service-class="com.top_logic.util.model.ModelService">
+			<instance>
+				<declarations>
+					<declaration file="/WEB-INF/model/TestAccessScope.model.xml"/>
+				</declarations>
+			</instance>
+		</config>
+		<config service-class="com.top_logic.model.search.configured.ConfiguredTLScriptFunctions">
+			<instance>
+				<scripts>
+					<configured-script name="testAccessScopeItems">
+						<parameters>
+							<parameter name="items">
+								<default-value>all(`TestAccessScope:GroupItem`)</default-value>
+							</parameter>
+						</parameters>
+						<implementation>$items</implementation>
+					</configured-script>
+				</scripts>
+			</instance>
+		</config>
+		<config service-class="com.top_logic.base.services.InitialRolesManager">
+			<instance>
+				<roles>
+					<role name="TestAccessScope.Staff"/>
+					<role name="TestAccessScope.MissingStaff"/>
+					<role name="TestAccessScope.Reader"/>
+					<role name="TestAccessScope.Archivist"/>
+					<role name="TestAccessScope.RootReader"/>
+					<role name="TestAccessScope.Owner"/>
+					<role name="TestAccessScope.SecretReader"/>
+				</roles>
+			</instance>
+		</config>
+		<config service-class="com.top_logic.model.security.SecurityConfigurationService">
+			<instance>
+				<security-config>
+					<class name="TestAccessScope:Area">
+						<grant
+							operation="Read"
+							roles="TestAccessScope.Reader"
+						/>
+					</class>
+					<class name="TestAccessScope:GroupItem">
+						<grant
+							inherit="true"
+							operation="Read"
+							roles="TestAccessScope.Staff"
+						/>
+					</class>
+					<class name="TestAccessScope:RevokedItem">
+						<revoke
+							operation="Read"
+							roles="TestAccessScope.Staff"
+						/>
+					</class>
+					<class name="TestAccessScope:AssignedItem">
+						<revoke
+							operation="Read"
+							roles="TestAccessScope.Staff"
+						/>
+						<grant
+							operation="Read"
+							roles="TestAccessScope.Reader"
+						/>
+					</class>
+					<!-- The group of the rule does not exist at first. -->
+					<class name="TestAccessScope:MissingGroupItem">
+						<grant
+							operation="Read"
+							roles="TestAccessScope.MissingStaff"
+						/>
+					</class>
+					<!-- The role is inherited from the singleton. -->
+					<class name="TestAccessScope:SingletonItem">
+						<grant
+							operation="Read"
+							roles="TestAccessScope.Staff"
+						/>
+					</class>
+					<!-- The singleton does not have the type the rule requires. -->
+					<class name="TestAccessScope:SourceTypeItem">
+						<grant
+							operation="Read"
+							roles="TestAccessScope.Staff"
+						/>
+					</class>
+					<!-- The singleton is role parent. -->
+					<class name="TestAccessScope:RoleParentItem">
+						<grant
+							operation="Read"
+							roles="TestAccessScope.RootReader"
+						/>
+					</class>
+					<!-- The area is role parent. -->
+					<class name="TestAccessScope:AreaRoleParentItem">
+						<grant
+							operation="Read"
+							roles="TestAccessScope.Reader"
+						/>
+					</class>
+					<!-- The role is inherited from the area. -->
+					<class name="TestAccessScope:AreaRoleItem">
+						<grant
+							operation="Read"
+							roles="TestAccessScope.Staff"
+						/>
+					</class>
+					<!-- Read by its owner. -->
+					<class name="TestAccessScope:OwnerItem">
+						<grant
+							operation="Read"
+							roles="TestAccessScope.Owner"
+						/>
+					</class>
+					<!-- Read by the owner of its area. -->
+					<class name="TestAccessScope:LongPathItem">
+						<grant
+							operation="Read"
+							roles="TestAccessScope.Owner"
+						/>
+					</class>
+					<!-- Follows the area. -->
+					<class name="TestAccessScope:AreaParentItem">
+						<access-parent>
+							<target reference="TestAccessScope:Item#area"/>
+						</access-parent>
+					</class>
+					<!-- Only follows the area for Read. -->
+					<class name="TestAccessScope:AreaAndGroupItem">
+						<access-parent>
+							<target
+								operations="Read"
+								reference="TestAccessScope:Item#area"
+							/>
+						</access-parent>
+					</class>
+					<!-- Only follows the area for Write. -->
+					<class name="TestAccessScope:WriteParentItem">
+						<access-parent>
+							<target
+								operations="Write"
+								reference="TestAccessScope:Item#area"
+							/>
+						</access-parent>
+					</class>
+					<!-- Follows the area and the partner. -->
+					<class name="TestAccessScope:AnyParentItem">
+						<access-parent>
+							<any-of>
+								<target reference="TestAccessScope:Item#area"/>
+								<target
+									operations="Write"
+									reference="TestAccessScope:Item#partner"
+								/>
+							</any-of>
+						</access-parent>
+					</class>
+					<!-- The role is inherited through more than one step, or against a reference. -->
+					<class name="TestAccessScope:LongRolePathItem">
+						<grant
+							operation="Read"
+							roles="TestAccessScope.Staff"
+						/>
+					</class>
+					<class name="TestAccessScope:InverseItem">
+						<grant
+							operation="Read"
+							roles="TestAccessScope.Staff"
+						/>
+					</class>
+					<!-- Follows the area through a script. -->
+					<class name="TestAccessScope:ScriptParentItem">
+						<access-parent>
+							<script expr="x -> $x.get(`TestAccessScope:Item#area`)"/>
+						</access-parent>
+					</class>
+					<!-- The rule only applies to historic versions. -->
+					<class name="TestAccessScope:AnchoredItem">
+						<grant
+							operation="Read"
+							roles="TestAccessScope.Archivist"
+						/>
+					</class>
+					<!-- The role parent only applies to historic versions. -->
+					<class name="TestAccessScope:AnchoredParentItem">
+						<grant
+							operation="Read"
+							roles="TestAccessScope.RootReader"
+						/>
+					</class>
+					<!-- The singleton SINGLE has rights of its own. -->
+					<class name="TestAccessScope:SingleItem">
+						<grant
+							operation="Read"
+							roles="TestAccessScope.Staff"
+						/>
+					</class>
+					<!-- The singleton SINGLE_OPERATION only has an operation of its own. -->
+					<class name="TestAccessScope:SingleOperationItem">
+						<grant
+							operation="Read"
+							roles="TestAccessScope.Staff"
+						/>
+					</class>
+					<!-- The rule only applies to the singleton SINGLE_RULE. -->
+					<class name="TestAccessScope:SingletonRuleItem">
+						<grant
+							operation="Read"
+							roles="TestAccessScope.Staff"
+						/>
+					</class>
+					<class name="TestAccessScope:Record">
+						<grant
+							inherit="true"
+							operation="Read"
+							roles="TestAccessScope.Staff,TestAccessScope.Reader"
+						/>
+					</class>
+					<class name="TestAccessScope:Voucher">
+						<grant
+							inherit="true"
+							operation="Read"
+							roles="TestAccessScope.Staff,TestAccessScope.Reader"
+						/>
+					</class>
+					<class name="TestAccessScope:ReportItem">
+						<grant
+							inherit="true"
+							operation="Read"
+							roles="TestAccessScope.Staff,TestAccessScope.Reader"
+						/>
+					</class>
+					<class name="TestAccessScope:ComputedItem">
+						<grant
+							operation="Read"
+							roles="TestAccessScope.Staff"
+						/>
+					</class>
+					<class name="TestAccessScope:OpenItem"
+						without-security="true"
+					/>
+					<!-- Discovering an item is sufficient to read its name and flag. -->
+					<class name="TestAccessScope:DiscoverItem"
+						discover-attributes="name,partner,flag"
+					>
+						<grant
+							operation="Discover"
+							roles="TestAccessScope.Staff"
+						/>
+					</class>
+					<class name="TestAccessScope:ClassItem">
+						<grant
+							operation="Read"
+							roles="TestAccessScope.RootReader"
+						/>
+					</class>
+					<part name="TestAccessScope:Item#secret">
+						<!-- Nobody reads it. -->
+						<grant operation="Read"/>
+					</part>
+					<part name="TestAccessScope:Item#hidden">
+						<grant
+							operation="Read"
+							roles="TestAccessScope.SecretReader, TestAccessScope.Reader"
+						/>
+					</part>
+					<part name="TestAccessScope:Item#hiddenArea">
+						<grant
+							operation="Read"
+							roles="TestAccessScope.SecretReader"
+						/>
+					</part>
+					<singleton name="TestAccessScope#SINGLE">
+						<grant
+							operation="Read"
+							roles="TestAccessScope.Reader"
+						/>
+					</singleton>
+					<singleton name="TestAccessScope#SINGLE_OPERATION">
+						<operations>
+							<operation name="Audit"/>
+						</operations>
+					</singleton>
+				</security-config>
+			</instance>
+		</config>
+		<config service-class="com.top_logic.tool.boundsec.manager.AccessManager">
+			<instance>
+				<role-rules>
+					<rules>
+						<rule id="accessScope-group"
+							inherit="true"
+							meta-element="TestAccessScope:GroupItem"
+							role="TestAccessScope.Staff"
+						>
+							<path>
+								<group-with-name name="accessScopeStaff"/>
+							</path>
+						</rule>
+						<rule id="accessScope-record"
+							inherit="true"
+							meta-element="TestAccessScope:Record"
+							role="TestAccessScope.Staff"
+						>
+							<path>
+								<group-with-name name="accessScopeStaff"/>
+							</path>
+						</rule>
+						<rule id="accessScope-voucher"
+							inherit="true"
+							meta-element="TestAccessScope:Voucher"
+							role="TestAccessScope.Staff"
+						>
+							<path>
+								<group-with-name name="accessScopeStaff"/>
+							</path>
+						</rule>
+						<rule id="accessScope-report"
+							inherit="true"
+							meta-element="TestAccessScope:ReportItem"
+							role="TestAccessScope.Staff"
+						>
+							<path>
+								<group-with-name name="accessScopeStaff"/>
+							</path>
+						</rule>
+						<rule id="accessScope-computed"
+							meta-element="TestAccessScope:ComputedItem"
+							role="TestAccessScope.Staff"
+						>
+							<path>
+								<group-with-name name="accessScopeStaff"/>
+							</path>
+						</rule>
+						<rule id="accessScope-missing"
+							meta-element="TestAccessScope:MissingGroupItem"
+							role="TestAccessScope.MissingStaff"
+						>
+							<path>
+								<group-with-name name="accessScopeLater"/>
+							</path>
+						</rule>
+						<inheritance-rule id="accessScope-singleton"
+							meta-element="TestAccessScope:SingletonItem"
+							role="TestAccessScope.Staff"
+							source-role="TestAccessScope.RootReader"
+						>
+							<path>
+								<singleton module="TestAccessScope"/>
+							</path>
+						</inheritance-rule>
+						<inheritance-rule id="accessScope-sourceType"
+							meta-element="TestAccessScope:SourceTypeItem"
+							role="TestAccessScope.Staff"
+							source-meta-element="TestAccessScope:Area"
+							source-role="TestAccessScope.RootReader"
+						>
+							<path>
+								<singleton module="TestAccessScope"/>
+							</path>
+						</inheritance-rule>
+						<inheritance-rule id="accessScope-areaRole"
+							meta-element="TestAccessScope:AreaRoleItem"
+							role="TestAccessScope.Staff"
+							source-role="TestAccessScope.Reader"
+						>
+							<path>
+								<step attribute="TestAccessScope:Item#area"/>
+							</path>
+						</inheritance-rule>
+						<inheritance-rule id="accessScope-longRolePath"
+							meta-element="TestAccessScope:LongRolePathItem"
+							role="TestAccessScope.Staff"
+							source-role="TestAccessScope.Reader"
+						>
+							<path>
+								<step attribute="TestAccessScope:Item#area"/>
+								<step attribute="TestAccessScope:Item#partner"/>
+							</path>
+						</inheritance-rule>
+						<inheritance-rule id="accessScope-inverse"
+							meta-element="TestAccessScope:InverseItem"
+							role="TestAccessScope.Staff"
+							source-role="TestAccessScope.Reader"
+						>
+							<path>
+								<step
+									attribute="TestAccessScope:Item#area"
+									inverse="true"
+								/>
+							</path>
+						</inheritance-rule>
+						<rule id="accessScope-owner"
+							meta-element="TestAccessScope:OwnerItem"
+							role="TestAccessScope.Owner"
+						>
+							<path>
+								<step attribute="TestAccessScope:Item#owner"/>
+							</path>
+						</rule>
+						<rule id="accessScope-longPath"
+							meta-element="TestAccessScope:LongPathItem"
+							role="TestAccessScope.Owner"
+						>
+							<path>
+								<step attribute="TestAccessScope:Item#area"/>
+								<step attribute="TestAccessScope:Item#owner"/>
+							</path>
+						</rule>
+						<rule id="accessScope-anchored"
+							anchors="TestAccessScope:Item#version"
+							history="anchored"
+							meta-element="TestAccessScope:AnchoredItem"
+							role="TestAccessScope.Archivist"
+						>
+							<path>
+								<group-with-name name="accessScopeStaff"/>
+							</path>
+						</rule>
+						<rule id="accessScope-single"
+							meta-element="TestAccessScope:SingleItem"
+							role="TestAccessScope.Staff"
+						>
+							<path>
+								<group-with-name name="accessScopeStaff"/>
+							</path>
+						</rule>
+						<rule id="accessScope-singleOperation"
+							meta-element="TestAccessScope:SingleOperationItem"
+							role="TestAccessScope.Staff"
+						>
+							<path>
+								<group-with-name name="accessScopeStaff"/>
+							</path>
+						</rule>
+						<singleton-rule id="accessScope-singletonRule"
+							role="TestAccessScope.Staff"
+							target="TestAccessScope#SINGLE_RULE"
+						>
+							<path>
+								<group-with-name name="accessScopeStaff"/>
+							</path>
+						</singleton-rule>
+						<rule id="accessScope-discover"
+							meta-element="TestAccessScope:DiscoverItem"
+							role="TestAccessScope.Staff"
+						>
+							<path>
+								<group-with-name name="accessScopeStaff"/>
+							</path>
+						</rule>
+					</rules>
+				</role-rules>
+				<security-parents>
+					<rules>
+						<rule id="accessScope-roleParent"
+							meta-element="TestAccessScope:RoleParentItem"
+						>
+							<path>
+								<singleton module="TestAccessScope"/>
+							</path>
+						</rule>
+						<rule id="accessScope-areaRoleParent"
+							meta-element="TestAccessScope:AreaRoleParentItem"
+						>
+							<path>
+								<step attribute="TestAccessScope:Item#area"/>
+							</path>
+						</rule>
+						<rule id="accessScope-anchoredParent"
+							anchors="TestAccessScope:Item#version"
+							history="anchored"
+							meta-element="TestAccessScope:AnchoredParentItem"
+						>
+							<path>
+								<singleton module="TestAccessScope"/>
+							</path>
+						</rule>
+						<rule id="accessScope-classParent"
+							meta-element="TestAccessScope:ClassItem"
+						>
+							<path>
+								<singleton module="TestAccessScope"/>
+							</path>
+						</rule>
+					</rules>
+				</security-parents>
+			</instance>
+		</config>
+	</services>
+	<configs>
+		<config config:interface="com.top_logic.basic.db.schema.setup.config.ApplicationTypes">
+			<type-systems>
+				<type-system name="Default">
+					<declarations>
+						<declaration resource="webinf://kbase/TestAccessScopeMeta.xml"/>
+					</declarations>
+				</type-system>
+			</type-systems>
+		</config>
+	</configs>
+</application>

@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Dialog of the scheduler administration (overview.view.xml, task-detail.view.xml) resetting the
+	position of a task that remembers up to when everything is done. The opener binds the task to the
+	task channel and its own tasks channel to the channel of the same name. The time is a value of the
+	view, initialized with the current position (schedulerPosition). Reset runs schedulerResetPosition
+	- a time in the future or a task that has been started meanwhile is reported as error of the
+	command and leaves the dialog open -, then writes a new snapshot of the tasks to the tasks channel
+	and closes the dialog.
+-->
+<view help="admin/system/scheduler">
+	<access-control operation="Administration"/>
+	<channels>
+		<channel name="task"/>
+		<channel name="tasks"/>
+		<channel name="time"
+			init="schedulerPosition($task)"
+			inputs="task"
+		/>
+		<derived-channel name="info"
+			expr="#('The task &quot;{0}&quot; processes everything again since this time, including what has already been done. For example, reminders are sent a second time.'@en, 'Die Aufgabe &quot;{0}&quot; bearbeitet ab diesem Zeitpunkt alles noch einmal, auch das bereits Erledigte. Zum Beispiel werden Erinnerungen ein zweites Mal verschickt.'@de).fill(schedulerLabel($task))"
+			inputs="task"
+		/>
+	</channels>
+	<window
+		resizable="false"
+		width="560px"
+	>
+		<title>
+			<en>Reset position</en>
+			<de>Stand zurücksetzen</de>
+		</title>
+		<fields
+			label-position="top"
+			max-columns="1"
+			with-inset="true"
+		>
+			<text input="info"/>
+			<value-input
+				type="tl.core:DateTime"
+				value="time"
+			>
+				<label>
+					<en>Process again since</en>
+					<de>Noch einmal bearbeiten ab</de>
+				</label>
+			</value-input>
+		</fields>
+		<actions>
+			<button>
+				<action class="com.top_logic.layout.view.command.GenericViewCommand"
+					image="css:bi bi-clock-history"
+					inputs="task, time"
+				>
+					<label>
+						<en>Reset</en>
+						<de>Zurücksetzen</de>
+					</label>
+					<execute-script function="schedulerResetPosition($task, $time)"/>
+					<action class="com.top_logic.layout.view.admin.system.SchedulerTaskAction"
+						mode="REFRESH"
+					>
+						<with-result>
+							<write-channel name="tasks"/>
+						</with-result>
+					</action>
+					<close-dialog/>
+				</action>
+			</button>
+			<button>
+				<action class="com.top_logic.layout.view.command.CancelDialogCommand"
+					image="css:bi bi-x-lg"
+				>
+					<label>
+						<en>Cancel</en>
+						<de>Abbrechen</de>
+					</label>
+				</action>
+			</button>
+		</actions>
+	</window>
+</view>

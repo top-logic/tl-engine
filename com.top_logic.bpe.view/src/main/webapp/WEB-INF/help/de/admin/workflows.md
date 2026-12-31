@@ -1,7 +1,7 @@
 ---
 description: Der Bereich Workflows der Administration - Workflow-Definitionen und ihre BPMN-Diagramme anlegen, bearbeiten, freigeben und abkündigen.
 order: 50
-translated-from: df14cd96e64ea8a043d5e15a7ca88b739f4ca86a6c2840394a26a8b1a438415d
+translated-from: 8d7cdb40393baa96d98a745cd4a578cc0baff26f2148716fd1b74d20ccc9a35e
 ---
 
 # Workflows
@@ -25,7 +25,7 @@ Jeder Workflow hat einen Workflow-Status, den die Liste in der Spalte *Status* z
 Die Werkzeugleiste der Liste bietet:
 
 - *Neu* – öffnet den Dialog *Neuer Workflow*: Geben Sie einen *Name* ein und drücken Sie *Anlegen*. Der Workflow beginnt mit einem Standarddiagramm.
-- *BPML-Datei hochladen* – importiert eine `.bpmn`-, `.bpml`- oder `.xml`-Datei als neuen Workflow. Ein Workflow ohne Namen in der Datei wird nach der Datei benannt.
+- *BPML-Datei hochladen* – importiert eine `.bpmn`-, `.bpml`- oder `.xml`-Datei als neuen Workflow. Ein Workflow ohne Namen in der Datei wird nach der Datei benannt. Ein Timer in der Datei muss eine feste Dauer haben, ein Timer mit einem Datum oder einer Wiederholung wird abgelehnt.
 - *Kopieren* – öffnet den Dialog *Workflow kopieren*. *Name der Kopie* ist mit dem Namen des Originals plus „(Kopie)“ vorbelegt; die Kopie ist unabhängig vom Original und in Arbeit.
 - *Freigeben* und *Zurückziehen* – siehe oben.
 - *Aus BPML-Datei aktualisieren* – öffnet einen Dialog, der den ausgewählten Workflow strukturell einer hochgeladenen *BPML-Datei* angleicht. Seine Elemente behalten ihre Identität über ihre BPMN-ID. Die anwendungsspezifischen Einstellungen der Elemente (Formulare, Akteure, Schrittansichten, …) bleiben erhalten, es sei denn, Sie kreuzen *Auch die Erweiterungen aktualisieren* an.
@@ -40,6 +40,6 @@ Das Diagramm zeigt den ausgewählten Workflow. Ein Klick auf ein Element zeigt s
 
 ## Die Eigenschaften
 
-Das Formular *Eigenschaften* bearbeitet das im Diagramm ausgewählte Element und zeigt nur die Felder, die diese Art von Element hat: Name, Akteure, Regeln, Formulare, Texte und so weiter. Nutzen Sie *Bearbeiten* und *Speichern* wie in jedem Formular; das Speichern legt auch eine ausstehende Änderung des Diagramms ab, sodass keine von beiden verloren geht.
+Das Formular *Eigenschaften* bearbeitet das im Diagramm ausgewählte Element und zeigt nur die Felder, die diese Art von Element hat: Name, Akteure, Regeln, Formulare, Texte und so weiter. Bei einem Timer-Ereignis ist *Wartezeit* die Zeit, die der Prozess dort wartet, z. B. `2h 30min`. Nutzen Sie *Bearbeiten* und *Speichern* wie in jedem Formular; das Speichern legt auch eine ausstehende Änderung des Diagramms ab, sodass keine von beiden verloren geht.
 
 Bei einer manuellen Aufgabe öffnet *Schrittansicht gestalten* den View-Designer auf der Ansicht, die der Benutzer sieht, der diese Aufgabe bearbeitet. Eine Aufgabe ohne Schrittansicht beginnt mit einem Formular, das den Prozess zeigt.

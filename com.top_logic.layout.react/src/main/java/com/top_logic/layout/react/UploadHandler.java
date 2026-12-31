@@ -39,7 +39,9 @@ public interface UploadHandler {
 	 *         none, see {@link com.top_logic.layout.react.control.ReactCommandAnswer}.
 	 * @throws RuntimeException
 	 *         The failure of the upload, a {@link com.top_logic.util.error.TopLogicException} for a
-	 *         failure the user can act on. It is shown in the window of the control.
+	 *         failure the user can act on. It is shown in the window of the control. A
+	 *         {@link com.top_logic.layout.react.dirty.ChannelVetoException} asks the user about the
+	 *         unsaved changes it names.
 	 */
 	DataObject handleUpload(DisplayContext context, Collection<Part> parts);
 

@@ -8,13 +8,11 @@ package com.top_logic.layout.react.control;
 import java.lang.invoke.MethodHandle;
 import java.util.Map;
 
-import com.top_logic.basic.Logger;
 import com.top_logic.basic.config.ConfigurationDescriptor;
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.json.JsonConfigurationReader;
 import com.top_logic.basic.exception.I18NException;
 import com.top_logic.layout.react.ReactContext;
-import com.top_logic.layout.react.control.overlay.DialogManager;
 import com.top_logic.layout.react.control.overlay.DirtyConfirmDialogControl;
 import com.top_logic.layout.react.dirty.ChannelVetoException;
 import com.top_logic.util.error.TopLogicException;
@@ -95,13 +93,7 @@ class ReactCommandInvoker {
 				return castResult(_handle.invoke(control));
 			}
 		} catch (ChannelVetoException ex) {
-			DialogManager dm = context.getDialogManager();
-			if (dm != null) {
-				DirtyConfirmDialogControl.openDialog(context, dm, ex.getDirtyHandlers(),
-					ex.getContinuation(), ex.getRollback());
-				return null;
-			}
-			Logger.warn("No DialogManager available for dirty-check dialog.", ReactCommandInvoker.class);
+			DirtyConfirmDialogControl.openDialog(context, ex);
 			return null;
 		} catch (RuntimeException | Error ex) {
 			throw ex;

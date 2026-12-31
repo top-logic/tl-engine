@@ -26,6 +26,7 @@ import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.layout.form.model.AbstractFieldModel;
 import com.top_logic.layout.form.model.FieldModel;
+import com.top_logic.layout.form.model.FieldModelListener;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.I18NConstants;
 import com.top_logic.layout.react.ReactContext;
@@ -816,6 +817,62 @@ public class TestReactValueListControl extends TestCase {
 
 		list.type(1, "7");
 		assertNull(model.getInputError());
+	}
+
+	/** Each number of a list with a debounce follows the typing in its own input. */
+	public void testNumberTypedSoFarInAList() {
+		AbstractFieldModel model = new AbstractFieldModel(Arrays.asList(1L, 2L));
+		ValueList list = list(model, FieldSpec.of(Integer.class, "Numbers").setDebounce(Long.valueOf(300)),
+			(context, field, element) -> new ReactNumberInputControl(context, element, new DecimalFormat("0")));
+		ReactControl second = list.elements().get(1);
+
+		second.executeClientCommand(ReactFormFieldControl.CMD_VALUE_TYPED, Map.of(FieldValueArguments.VALUE, "25"));
+		second.executeClientCommand(ReactFormFieldControl.CMD_VALUE_TYPED, Map.of(FieldValueArguments.VALUE, "-"));
+
+		assertEquals(Arrays.asList(1L, 25L), model.getValue());
+		assertNull(model.getInputError());
+		assertSame("The input being typed in stays.", second, list.elements().get(1));
+	}
+
+	/** Only a finished edit of a typed value is reported, by the values added later as well. */
+	public void testFinishedEditOfAValueIsReported() {
+		AbstractFieldModel model = new AbstractFieldModel(Arrays.asList(1L));
+		ValueList list = numbers(model);
+		List<Object> reported = new ArrayList<>();
+		list.setElementCommitListener(reported::add);
+		List<Boolean> typing = new ArrayList<>();
+		model.addListener(new FieldModelListener() {
+			@Override
+			public void onValueChanged(FieldModel source, Object oldValue, Object newValue) {
+				typing.add(Boolean.valueOf(list.isTyping()));
+			}
+
+			@Override
+			public void onEditabilityChanged(FieldModel source, boolean editable) {
+				// Not of interest.
+			}
+
+			@Override
+			public void onValidationChanged(FieldModel source) {
+				// Not of interest.
+			}
+		});
+
+		list.executeClientCommand(ReactValueListControl.CMD_ADD_ELEMENT, Map.of());
+		ReactControl added = list.elements().get(1);
+		added.executeClientCommand(ReactFormFieldControl.CMD_VALUE_TYPED, Map.of(FieldValueArguments.VALUE, "2"));
+		added.executeClientCommand(ReactFormFieldControl.CMD_VALUE_CHANGED, Map.of(FieldValueArguments.VALUE, "25"));
+		assertEquals("Adding a value is finished at once, typing one is not.",
+			List.of(Boolean.FALSE, Boolean.TRUE, Boolean.TRUE), typing);
+		assertEquals(List.of(), reported);
+
+		added.executeClientCommand(ReactFormFieldControl.COMMIT_COMMAND, Map.of());
+		assertEquals(List.of(Arrays.asList(1L, 25L)), reported);
+		assertFalse(list.isTyping());
+
+		list.setElementCommitListener(null);
+		added.executeClientCommand(ReactFormFieldControl.COMMIT_COMMAND, Map.of());
+		assertEquals(1, reported.size());
 	}
 
 	private static ValueList numbers(FieldModel model) {

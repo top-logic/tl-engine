@@ -20,6 +20,7 @@ import com.top_logic.layout.scripting.runtime.ActionContext;
 import com.top_logic.util.Resources;
 import com.top_logic.util.sched.Scheduler;
 import com.top_logic.util.sched.task.Task;
+import com.top_logic.util.sched.task.log.TaskLog;
 import com.top_logic.util.sched.task.result.TaskResult;
 import com.top_logic.util.sched.task.result.TaskResult.ResultType;
 
@@ -110,7 +111,8 @@ public class RunTaskActionOp extends AbstractApplicationActionOp<RunTaskAction> 
 	private TaskResult getResult(Task task, long minStartTime, long abortTime) throws InterruptedException,
 			MergeConflictException {
 		while (true) {
-			TaskResult result = task.getLog().getLastResult();
+			TaskLog log = task.getLog();
+			TaskResult result = log == null ? null : log.getLastResult();
 			if (result != null && result.getStartDate().getTime() >= minStartTime) {
 				// Task has been started.
 				return result;

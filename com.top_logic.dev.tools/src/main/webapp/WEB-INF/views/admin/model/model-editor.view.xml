@@ -521,7 +521,7 @@ $nodes.isEmpty()
 												<drop
 													accept="modelType"
 													as="dropped"
-													input="diagramTypes as shown"
+													inputs="diagramTypes as shown"
 													target="diagram"
 												>
 													<refuse-if><![CDATA[{
@@ -749,7 +749,7 @@ if($module == null,
 										rebuild="true"
 									>
 										<case test="$selectedPart != null &amp;&amp; $selectedPart.instanceOf(`tl.model:TLClass`)">
-											<panel fill="true">
+											<panel>
 												<title>
 													<en>Instances</en>
 													<de>Instanzen</de>
@@ -1100,10 +1100,12 @@ if($module == null,
 							</case>
 							<!--
 								A generalization edge selected in the diagram: the two classes it links. The link is added
-								and removed, never edited, so it is shown read-only.
+								and removed, never edited, so it is shown read-only. The panel offers no minimize button, so that
+								all details of the pane behave alike: the others are stacks of several panels, which cannot
+								make the pane shrink.
 							-->
 							<case test="$selectedPart != null &amp;&amp; $selectedPart.instanceOf(`tl.devtools:Generalization`)">
-								<panel>
+								<panel minimizable="false">
 									<title>
 										<en>Generalization</en>
 										<de>Generalisierung</de>

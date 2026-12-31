@@ -30,6 +30,7 @@ import com.top_logic.basic.tools.CollectingLogListener;
 import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.ScriptingControl;
 import com.top_logic.layout.react.control.accordion.ReactAccordionControl;
 import com.top_logic.layout.react.control.sidebar.ReactSidebarControl;
 import com.top_logic.layout.react.control.tabbar.ReactTabBarControl;
@@ -182,7 +183,8 @@ public class TestUnitVisibility extends AbstractModelAccessTest {
 	}
 
 	/**
-	 * Tests that an accordion section is shown while its condition holds.
+	 * Tests that an accordion section is shown while its condition holds, and that the content of an
+	 * expanded one is created when it is shown for the first time.
 	 */
 	public void testAccordionSectionFollowsCondition() throws ConfigurationException {
 		becomeUser(_responsible);
@@ -191,12 +193,31 @@ public class TestUnitVisibility extends AbstractModelAccessTest {
 		accordion.attach();
 		assertTrue("Without object, the condition does not hold.", accordion.isSectionHidden(PROJECT_UNIT));
 		assertFalse(accordion.isSectionHidden(OPEN));
+		assertNull("The user does not see the section.", sectionContent(accordion));
 
 		_object.set(_project);
 		assertFalse(accordion.isSectionHidden(PROJECT_UNIT));
+		ReactControl content = sectionContent(accordion);
+		assertNotNull(content);
+		assertTrue(content.isAttached());
 
 		_object.set(_category);
 		assertTrue(accordion.isSectionHidden(PROJECT_UNIT));
+		assertNull(sectionContent(accordion));
+		assertFalse(content.isAttached());
+
+		_object.set(_project);
+		assertSame("The section keeps its content.", content, sectionContent(accordion));
+	}
+
+	/**
+	 * The content of the section {@link #PROJECT_UNIT} the accordion displays, {@code null} for none.
+	 */
+	private static ReactControl sectionContent(ReactAccordionControl accordion) {
+		String slot = ScriptingControl.slotSegment(ReactAccordionControl.SECTION_SLOT, PROJECT_UNIT);
+		return accordion.displayedChildren().stream()
+			.filter(child -> slot.equals(accordion.scriptingChildSlot(child)))
+			.findFirst().orElse(null);
 	}
 
 	/**

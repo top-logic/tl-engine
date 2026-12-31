@@ -45,6 +45,12 @@ public class ClearableFieldState_Impl extends com.top_logic.layout.react.state.i
 	}
 
 	@Override
+	public com.top_logic.layout.react.state.ClearableFieldState setSendWhileTyping(boolean value) {
+		internalSetSendWhileTyping(value);
+		return this;
+	}
+
+	@Override
 	public com.top_logic.layout.react.state.ClearableFieldState setCommitEdits(boolean value) {
 		internalSetCommitEdits(value);
 		return this;

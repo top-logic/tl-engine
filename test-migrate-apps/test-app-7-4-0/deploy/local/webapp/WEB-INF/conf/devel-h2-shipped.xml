@@ -1,0 +1,12 @@
+<?xml version="1.0"?>
+
+<!--
+	User and password of the database tmp/h2.mv.db, which is part of this module as input of its
+	migration test. A local start opens it with them.
+-->
+<root>
+	<alias>
+		<entry name="%H2_USER%" value="${env:h2_user:user}" />
+		<entry name="%H2_SHIPPED_PASSWD%" value="${env:h2_passwd:password}" />
+	</alias>
+</root>

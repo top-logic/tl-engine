@@ -526,6 +526,8 @@ public class DataListState_Impl extends com.top_logic.layout.react.state.impl.Co
 
 	private String _selectedId = "";
 
+	private final java.util.List<String> _alsoSelectedIds = new java.util.ArrayList<>();
+
 	private String _title = "";
 
 	private String _emptyText = "";
@@ -595,6 +597,39 @@ public class DataListState_Impl extends com.top_logic.layout.react.state.impl.Co
 	/** Internal setter for {@link #getSelectedId()} without chain call utility. */
 	protected final void internalSetSelectedId(String value) {
 		_selectedId = value;
+	}
+
+	@Override
+	public final java.util.List<String> getAlsoSelectedIds() {
+		return _alsoSelectedIds;
+	}
+
+	@Override
+	public com.top_logic.layout.react.state.DataListState setAlsoSelectedIds(java.util.List<? extends String> value) {
+		internalSetAlsoSelectedIds(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #getAlsoSelectedIds()} without chain call utility. */
+	protected final void internalSetAlsoSelectedIds(java.util.List<? extends String> value) {
+		_alsoSelectedIds.clear();
+		_alsoSelectedIds.addAll(value);
+	}
+
+	@Override
+	public com.top_logic.layout.react.state.DataListState addAlsoSelectedId(String value) {
+		internalAddAlsoSelectedId(value);
+		return this;
+	}
+
+	/** Implementation of {@link #addAlsoSelectedId(String)} without chain call utility. */
+	protected final void internalAddAlsoSelectedId(String value) {
+		_alsoSelectedIds.add(value);
+	}
+
+	@Override
+	public final void removeAlsoSelectedId(String value) {
+		_alsoSelectedIds.remove(value);
 	}
 
 	@Override
@@ -746,6 +781,12 @@ public class DataListState_Impl extends com.top_logic.layout.react.state.impl.Co
 		out.endArray();
 		out.name(SELECTED_ID__PROP);
 		out.value(getSelectedId());
+		out.name(ALSO_SELECTED_IDS__PROP);
+		out.beginArray();
+		for (String x : getAlsoSelectedIds()) {
+			out.value(x);
+		}
+		out.endArray();
 		out.name(TITLE__PROP);
 		out.value(getTitle());
 		out.name(EMPTY_TEXT__PROP);
@@ -778,6 +819,16 @@ public class DataListState_Impl extends com.top_logic.layout.react.state.impl.Co
 			}
 			break;
 			case SELECTED_ID__PROP: setSelectedId(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
+			case ALSO_SELECTED_IDS__PROP: {
+				java.util.List<String> newValue = new java.util.ArrayList<>();
+				in.beginArray();
+				while (in.hasNext()) {
+					newValue.add(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in));
+				}
+				in.endArray();
+				setAlsoSelectedIds(newValue);
+			}
+			break;
 			case TITLE__PROP: setTitle(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			case EMPTY_TEXT__PROP: setEmptyText(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			case SEARCH__PROP: setSearch(in.nextBoolean()); break;

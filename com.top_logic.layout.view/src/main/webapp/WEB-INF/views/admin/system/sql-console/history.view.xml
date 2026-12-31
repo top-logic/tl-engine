@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	The history of the SQL console (admin/system/sql-console.view.xml): the statements run before, the
+	latest first; a statement run again moves to the front. Activating one puts it back into the input
+	through the statement channel, the tooltip of a statement shows it in full. Clear history empties it.
+-->
+<view>
+	<access-control operation="Administration"/>
+	<channels>
+		<channel name="statement"/>
+		<channel name="history"/>
+	</channels>
+	<panel id="history-panel">
+		<title>
+			<en>History</en>
+			<de>Verlauf</de>
+		</title>
+		<commands>
+			<generic-command
+				image="css:bi bi-trash"
+				placement="TOOLBAR"
+			>
+				<label>
+					<en>Clear history</en>
+					<de>Verlauf leeren</de>
+				</label>
+				<write-channel name="history"
+					clear="true"
+				/>
+			</generic-command>
+		</commands>
+		<table id="history-table">
+			<inputs>
+				<input channel="history"/>
+			</inputs>
+			<columns>
+				<computed-column name="number"
+					type="tl.core:Integer"
+					width="80"
+				>
+					<label>
+						<en>No.</en>
+						<de>Nr.</de>
+					</label>
+					<value>com.top_logic.layout.view.admin.system.SqlConsolePage#historyNumber</value>
+				</computed-column>
+				<computed-column name="kind"
+					width="120"
+				>
+					<label>
+						<en>Kind</en>
+						<de>Art</de>
+					</label>
+					<value>com.top_logic.layout.view.admin.system.SqlConsolePage#historyKind</value>
+				</computed-column>
+				<computed-column name="statement"
+					type="tl.core:String"
+					width="200"
+				>
+					<label>
+						<en>Statement</en>
+						<de>Anweisung</de>
+					</label>
+					<value>com.top_logic.layout.view.admin.system.SqlConsolePage#historyStatement</value>
+					<tooltip>$value</tooltip>
+				</computed-column>
+			</columns>
+			<rows><![CDATA[$history]]></rows>
+			<on-activate class="com.top_logic.layout.view.command.GenericViewCommand"
+				image="css:bi bi-box-arrow-in-left"
+			>
+				<label>
+					<en>Use statement</en>
+					<de>Anweisung übernehmen</de>
+				</label>
+				<execute-script function="com.top_logic.layout.view.admin.system.SqlConsolePage#activatedStatement">
+					<with-result>
+						<write-channel name="statement"/>
+					</with-result>
+				</execute-script>
+			</on-activate>
+		</table>
+	</panel>
+</view>

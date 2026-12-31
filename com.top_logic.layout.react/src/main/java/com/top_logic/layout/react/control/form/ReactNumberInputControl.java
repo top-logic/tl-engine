@@ -15,6 +15,7 @@ import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.state.FieldState;
 import com.top_logic.layout.react.state.NumberInputState;
 import com.top_logic.layout.react.state.NumberInputState.InputMode;
+import com.top_logic.layout.react.state.TypingFieldState;
 
 /**
  * A {@link ReactFormFieldControl} for number input fields.
@@ -36,6 +37,12 @@ import com.top_logic.layout.react.state.NumberInputState.InputMode;
  * rewrites what it is given ({@code 12,5} comes back as {@code 12,50} with two decimal places), the
  * field {@link #setSendValueOnBlur(boolean) holds a typed value back} until it is left
  * or Enter is pressed, so that a mid-edit round-trip cannot re-render the input from the normalized text.
+ * </p>
+ *
+ * <p>
+ * With an explicit {@link #setDebounce(Long) debounce}, the number typed so far is stored in the field
+ * model after each typing pause, while the text stays as typed until the edit is finished. A text
+ * that is no number yet leaves the value as it is and is no error.
  * </p>
  *
  * <p>
@@ -158,10 +165,36 @@ public class ReactNumberInputControl extends ReactFormFieldControl implements Fi
 		return NumberFormats.isFractional(format) ? InputMode.DECIMAL : InputMode.NUMERIC;
 	}
 
+	/**
+	 * Stores the number typed so far after each typing pause of the given length, in addition to the
+	 * one entered when the field is left or Enter is pressed.
+	 *
+	 * @param debounce
+	 *        The span in milliseconds, or {@code null} to store a number only when the edit is
+	 *        finished.
+	 */
+	@Override
+	public void setDebounce(Long debounce) {
+		super.setDebounce(debounce);
+		putState(TypingFieldState.SEND_WHILE_TYPING__PROP, Boolean.valueOf(debounce != null));
+	}
+
+	@Override
+	protected void applyTypedValue(Object rawValue) {
+		Object value = parseClientValue(rawValue);
+		if (value != null || isEmptyInput(rawValue)) {
+			storeTypedValue(rawValue, value);
+		}
+	}
+
+	private static boolean isEmptyInput(Object rawValue) {
+		return rawValue == null || rawValue.toString().trim().isEmpty();
+	}
+
 	@Override
 	protected void applyRawClientValue(Object rawValue) {
 		FieldModel model = getFieldModel();
-		if (rawValue == null || rawValue.toString().trim().isEmpty()) {
+		if (isEmptyInput(rawValue)) {
 			model.discardRejectedInput();
 			model.setValue(null);
 			return;

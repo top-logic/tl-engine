@@ -18,6 +18,7 @@ import com.top_logic.basic.listener.Registration;
 import com.top_logic.layout.react.control.ReactCommandHandler;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.TeardownScope;
+import com.top_logic.layout.react.control.layout.CollapsibleChild;
 import com.top_logic.layout.react.control.layout.ReactPanelControl;
 import com.top_logic.layout.react.control.layout.ReactSplitPanelControl;
 import com.top_logic.layout.react.control.layout.ReactSplitPanelControl.ChildConstraint;
@@ -86,6 +87,12 @@ import com.top_logic.layout.view.channel.ViewChannel.ChannelListener;
  * input is never disposed by it: while the compact presentation has no selection to show it for, it
  * is kept without being displayed, until an object is selected or the display is wide again. Its
  * input still counts as unsaved in the page around.
+ * </p>
+ *
+ * <p>
+ * Only the split shows the selector and the detail side by side. In the other presentations, both
+ * learn that they are {@link CollapsibleChild#setShownAlone(boolean) shown alone}, so that a panel
+ * does not offer to minimize it where nothing takes its room.
  * </p>
  *
  * <p>
@@ -598,6 +605,12 @@ public class ReactAdaptiveDetailControl extends ReactControl implements ChildRev
 			_detailControl = _detailContent.get();
 		}
 
+		// Before the split takes them: a panel takes the remembered state of a collapsed pane over only
+		// where it offers to minimize it.
+		boolean shownAlone = compact || _detailDisplay == DetailDisplay.DRAWER;
+		reportShownAlone(_selectorControl, shownAlone);
+		reportShownAlone(_detailControl, shownAlone);
+
 		ReactControl built;
 		ReactControl parked = null;
 		ReactDrawerControl drawer = null;
@@ -665,6 +678,12 @@ public class ReactAdaptiveDetailControl extends ReactControl implements ChildRev
 				_detailControl.detach();
 			}
 		});
+	}
+
+	private static void reportShownAlone(ReactControl side, boolean shownAlone) {
+		if (side instanceof CollapsibleChild collapsible) {
+			collapsible.setShownAlone(shownAlone);
+		}
 	}
 
 	/** Gives the maximized panels displayed in the given content their normal size again. */

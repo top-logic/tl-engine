@@ -45,7 +45,7 @@ export type { UncontrolledFieldSync, UncontrolledFieldSyncOptions } from './brid
 export { ANCHORED_OVERLAY_ATTR, anchoredOverlayProps, anchoredOverlayOf, firstFocusable, nextFocusable, tabStops, isBehindTrap } from './bridge/focus-trap';
 export { FOCUS_TARGET_ATTR, focusTargetProps, useFocusEntry } from './bridge/focus-request';
 export { TOOLTIP_ATTR, TOOLTIP_WHEN_ATTR, WHEN_TRUNCATED, TOOLTIP_WHEN_CLIPPED, tooltipProps } from './bridge/tooltip-host';
-export { BACKGROUND_COMMAND, BACKGROUND_REPORT, CMD_COMMIT, CMD_SUBMIT, CMD_VALUE_CHANGED, answeredEventsDelivered, leavePageWhenAnswered, registerPendingFlush, unregisterPendingFlush } from './bridge/command-channel';
+export { BACKGROUND_COMMAND, BACKGROUND_REPORT, CMD_COMMIT, CMD_SUBMIT, CMD_VALUE_CHANGED, CMD_VALUE_TYPED, answeredEventsDelivered, leavePageWhenAnswered, registerPendingFlush, unregisterPendingFlush } from './bridge/command-channel';
 export type { CommandArguments, CommandOptions, CommandResponse } from './bridge/command-channel';
 export { pushLocalStep } from './bridge/route-sync';
 export { readTabStorage, removeTabStorage, writeTabStorage } from './bridge/tab-storage';
@@ -138,7 +138,7 @@ export { moveItem, usePendingValue } from './bridge/pending-value';
 export type { PendingValue } from './bridge/pending-value';
 export { ARG_TEXT, CMD_ENTER_TEXT, useChoiceValue } from './bridge/choice-value';
 export type { ChoiceValue } from './bridge/choice-value';
-export { writeDragPayload, runningDrag, onDragEnd, afterDragImage, readDragPayload, dragKindAccepted, kindAccepted, dragModes, flatZoneSplit, treeZoneSplit, dropItemAt, dropZoneAt, boundaryAt, DROP_MODE_ORDERED, DROP_MODE_ONTO, DROP_MODE_CONTROL, DROP_ARG_X, DROP_ARG_Y, DROP_MARKER_STATE, putDropPoint, dropSquareOf } from './bridge/drag-drop';
+export { writeDragPayload, runningDrag, onDragEnd, afterDragImage, readDragPayload, dragKindAccepted, kindAccepted, dragModes, flatZoneSplit, treeZoneSplit, dropItemAt, dropZoneAt, boundaryAt, DROP_MODE_ORDERED, DROP_MODE_ONTO, DROP_MODE_CONTROL, DROP_ARG_TARGET_KEY, DROP_ARG_ZONE, DROP_ARG_REGION, DROP_ARG_X, DROP_ARG_Y, DROP_MARKER_STATE, putDropPoint, dropSquareOf } from './bridge/drag-drop';
 export type { TLDragPayload, TLDropZone, TLDropMarker, TLZoneSplit, TLRunningDrag, TLDragStart, TLDropPoint } from './bridge/drag-drop';
 export { DropHint, NO_DRAG_IMAGE } from './bridge/drop-hint';
 export type { DropVerdict, HintAnchor } from './bridge/drop-hint';
@@ -178,6 +178,7 @@ export { WAY_BACK_ATTR, wayBackProps } from './bridge/way-back';
 export { ChoiceReplacesSelector, useChoiceReplacesSelector } from './bridge/choice-replaces-selector';
 export { DisplayClassProvider, useDisplayClass } from './bridge/display-class';
 export type { DisplayClass } from './bridge/display-class';
+export { useTouchOnly } from './bridge/touch-only';
 export { SurfaceProvider, useSurface, cardSurfaceClass, insetClass, paintedLevel, panelSurface } from './bridge/surface';
 export type { Surface, SurfaceLevel, InsetKind, InsetSize } from './bridge/surface';
 export { separatorMove, separatorStep, movedSize } from './bridge/separator';
@@ -263,7 +264,7 @@ export { lockMode, THEME_CLIENT_API, LOCK_MODE_FUNCTION } from './bridge/theme-m
 export type { ThemeMode } from './bridge/theme-mode';
 export { rootClassName, stateAttr } from './bridge/css';
 export { tokenPx, tokenMs, useTokenPx, useTokenSwitch } from './bridge/token-px';
-export { useElementWidth, useElementHeight, useColumnWidth, useScrollsVertically } from './bridge/element-size';
+export { useElementMeasurement, useElementWidth, useElementHeight, useColumnWidth, useScrollsVertically } from './bridge/element-size';
 export { isEditorTarget } from './bridge/editor-target';
 export { filterOptions, labelMatches } from './bridge/filter-options';
 export { useListMarking, markGestureOf } from './bridge/list-marking';
@@ -272,6 +273,9 @@ export { isListCursorKey, moveListCursor, listPageSize, usePointerMoved } from '
 export type { ListCursorKey } from './bridge/list-cursor';
 export { useFocusAfterRemove, focusIfLost, focusIfLostAfterUpdate } from './bridge/focus-after-remove';
 export type { FocusAfterRemove } from './bridge/focus-after-remove';
+export {
+  contentFocusTarget, sectionFocusTarget, isOperable, useEntryFocus, useNotedFocus,
+} from './bridge/entry-focus';
 export * from './bridge/icons';
 export { useKeyedTransition, TRANSITION_FALLBACK_MS } from './bridge/transition';
 export type { KeyedTransitionOptions } from './bridge/transition';

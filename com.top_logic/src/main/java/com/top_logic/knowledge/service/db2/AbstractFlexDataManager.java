@@ -297,60 +297,7 @@ public abstract class AbstractFlexDataManager implements FlexDataManager {
 	 */
 	public static MOKnowledgeItemImpl createFlexDataType(String typeName, String dbName, boolean multipleBranches,
 			boolean branchLast) {
-		// Note: Even if it sounds appealing to move the REV_MAX column more to the start of the
-		// index to bring rows for the current revision more close together, this is not advisable,
-		// since optimizers of some DBs (including PostgreSQL) then do not consider this index for
-		// the most frequent queries for attribute load. Those queries are typically structured like
-		// this:
-
-		// select * from FLEX_DATA
-		// where branch=?
-		// and type=?
-		// and identifier=?
-		// and rev_min <= [rev]
-		// and rev_max >= [rev]
-
-		// Here, the REV_MAX column only occurs in a range condition. Even if this is no problem for
-		// query execution, since the range most likely only consists of a single value
-		// Long.MAX_VALUE, this may prevent the optimizer from using this index at all preferring a
-		// full-table-scan. This results in catastrophic performance degradation for non-trivial
-		// datasets. The ATTR column in front of REV_MAX does not hurt: the equality conditions on
-		// branch and identifier form the index prefix used for such queries.
-
-		// The compressed prefix is the branch and identifier, which is shared by all rows of an
-		// object. Compressing the ATTR column as well would not pay off, since the prefix up to
-		// ATTR is repeated only by historic versions of the same attribute value. With the branch
-		// placed last, the compressed prefix is the identifier alone: the branch follows the ATTR
-		// column and cannot be compressed without it.
-		return createFlexDataType(typeName, dbName, multipleBranches, branchLast, 1, IDENTIFIER, ATTRIBUTE, REV_MAX);
-	}
-
-	/**
-	 * Create a {@link KnowledgeItem} type with the columns of
-	 * {@link #createFlexDataType(String, String, boolean, boolean) flex data} and a custom primary key.
-	 * 
-	 * @param typeName
-	 *        The internal name of the flex data type.
-	 * @param dbName
-	 *        The name of the corresponding database table.
-	 * @param multipleBranches
-	 *        Whether multiple branches are supported
-	 * @param branchLast
-	 *        Whether the branch column is moved from the front of the primary key directly before
-	 *        the {@link #REV_MAX} column (or to the end of the key, if it does not contain
-	 *        {@link #REV_MAX}), see {@link IndexColumnOrder#branchLast(List)}.
-	 * @param compressedKeyAttributes
-	 *        The number of leading key attributes (following the branch column, unless
-	 *        <code>branchLast</code> is set) that are stored in compressed format, if the database
-	 *        supports compression. Must be less than the number of key attributes.
-	 * @param keyAttributes
-	 *        Names of the attributes that form the primary key following the branch column (e.g.
-	 *        {@link #IDENTIFIER}, {@link #ATTRIBUTE}, {@link #REV_MAX}).
-	 */
-	public static MOKnowledgeItemImpl createFlexDataType(String typeName, String dbName, boolean multipleBranches,
-			boolean branchLast, int compressedKeyAttributes, String... keyAttributes) {
-		return createFlexType(typeName, dbName, multipleBranches, branchLast, false, compressedKeyAttributes,
-			keyAttributes);
+		return createFlexType(typeName, dbName, multipleBranches, branchLast, false);
 	}
 
 	/**
@@ -394,32 +341,7 @@ public abstract class AbstractFlexDataManager implements FlexDataManager {
 	 */
 	public static MOKnowledgeItemImpl createFlexBinaryDataType(String typeName, String dbName,
 			boolean multipleBranches, boolean branchLast) {
-		return createFlexBinaryDataType(typeName, dbName, multipleBranches, branchLast, 1, IDENTIFIER, ATTRIBUTE,
-			REV_MAX);
-	}
-
-	/**
-	 * Create a {@link KnowledgeItem} type with the columns of
-	 * {@link #createFlexBinaryDataType(String, String, boolean, boolean) flex binary data} and a
-	 * custom primary key.
-	 * 
-	 * @param typeName
-	 *        The internal name of the type.
-	 * @param dbName
-	 *        The name of the corresponding database table.
-	 * @param multipleBranches
-	 *        Whether multiple branches are supported
-	 * @param branchLast
-	 *        See {@link #createFlexDataType(String, String, boolean, boolean, int, String...)}.
-	 * @param compressedKeyAttributes
-	 *        See {@link #createFlexDataType(String, String, boolean, boolean, int, String...)}.
-	 * @param keyAttributes
-	 *        See {@link #createFlexDataType(String, String, boolean, boolean, int, String...)}.
-	 */
-	public static MOKnowledgeItemImpl createFlexBinaryDataType(String typeName, String dbName,
-			boolean multipleBranches, boolean branchLast, int compressedKeyAttributes, String... keyAttributes) {
-		return createFlexType(typeName, dbName, multipleBranches, branchLast, true, compressedKeyAttributes,
-			keyAttributes);
+		return createFlexType(typeName, dbName, multipleBranches, branchLast, true);
 	}
 
 	private static HybridBinaryAttribute createContentAttr() {
@@ -430,14 +352,7 @@ public abstract class AbstractFlexDataManager implements FlexDataManager {
 	}
 
 	private static MOKnowledgeItemImpl createFlexType(String typeName, String dbName, boolean multipleBranches,
-			boolean branchLast, boolean binary, int compressedKeyAttributes, String... keyAttributes) {
-		if (compressedKeyAttributes >= keyAttributes.length) {
-			/* Compress value must be strict less than number of columns in the prefix. Otherwise
-			 * Oracle sends a ORA-25194 error. */
-			throw new IllegalArgumentException("Number of compressed key attributes (" + compressedKeyAttributes
-				+ ") must be less than the number of key attributes (" + keyAttributes.length + ").");
-		}
-
+			boolean branchLast, boolean binary) {
 		MOKnowledgeItemImpl type = new MOKnowledgeItemImpl(typeName);
 		type.setDBName(dbName);
 		type.setFinal(true);
@@ -445,16 +360,20 @@ public abstract class AbstractFlexDataManager implements FlexDataManager {
 		MOKnowledgeItemUtil.setSystem(type, true);
 		type.setPkeyStorage(true);
 		MOAttribute branchAttribute;
+		MOAttributeImpl identifierAttribute;
+		MOAttributeImpl attributeAttribute;
 		MOAttributeImpl revMaxAttribute;
 		MOAttributeImpl revMinAttribute;
 		try {
 			branchAttribute = createBranchAttr(multipleBranches);
 			type.addAttribute(branchAttribute);
 			type.addAttribute(createTypeAttr());
-			type.addAttribute(createIdentifierAttr());
+			identifierAttribute = createIdentifierAttr();
+			type.addAttribute(identifierAttribute);
 			revMaxAttribute = createRevMaxAttr();
 			type.addAttribute(revMaxAttribute);
-			type.addAttribute(createAttributeAttr());
+			attributeAttribute = createAttributeAttr();
+			type.addAttribute(attributeAttribute);
 
 			revMinAttribute = createRevMinAttr();
 			type.addAttribute(revMinAttribute);
@@ -472,23 +391,40 @@ public abstract class AbstractFlexDataManager implements FlexDataManager {
 			throw new UnreachableAssertion(e);
 		}
 
-		MOAttributeImpl[] keyAttributeImpls = new MOAttributeImpl[keyAttributes.length];
-		for (int n = 0; n < keyAttributes.length; n++) {
-			MOAttributeImpl keyAttribute = (MOAttributeImpl) type.getAttributeOrNull(keyAttributes[n]);
-			if (keyAttribute == null) {
-				throw new IllegalArgumentException(
-					"No attribute '" + keyAttributes[n] + "' in flex data type '" + typeName + "'.");
-			}
-			keyAttributeImpls[n] = keyAttribute;
-		}
-		DBAttribute[] primaryKeyColumns = BasicTypeProvider.primaryKeyColumns(branchAttribute, keyAttributeImpls);
-		int branchColumns = primaryKeyColumns.length - keyAttributeImpls.length;
+		// Note: Even if it sounds appealing to move the REV_MAX column more to the start of the
+		// index to bring rows for the current revision more close together, this is not advisable,
+		// since optimizers of some DBs (including PostgreSQL) then do not consider this index for
+		// the most frequent queries for attribute load. Those queries are typically structured like
+		// this:
+
+		// select * from FLEX_DATA
+		// where branch=?
+		// and type=?
+		// and identifier=?
+		// and rev_min <= [rev]
+		// and rev_max >= [rev]
+
+		// Here, the REV_MAX column only occurs in a range condition. Even if this is no problem for
+		// query execution, since the range most likely only consists of a single value
+		// Long.MAX_VALUE, this may prevent the optimizer from using this index at all preferring a
+		// full-table-scan. This results in catastrophic performance degradation for non-trivial
+		// datasets. The ATTR column in front of REV_MAX does not hurt: the equality conditions on
+		// branch and identifier form the index prefix used for such queries.
+
+		DBAttribute[] primaryKeyColumns = BasicTypeProvider.primaryKeyColumns(branchAttribute, identifierAttribute,
+			attributeAttribute, revMaxAttribute);
+
+		// The compressed prefix is the branch and identifier, which is shared by all rows of an
+		// object. Compressing the ATTR column as well would not pay off, since the prefix up to
+		// ATTR is repeated only by historic versions of the same attribute value. With the branch
+		// placed last, the compressed prefix is the identifier alone: the branch follows the ATTR
+		// column and cannot be compressed without it.
 		if (branchLast) {
 			primaryKeyColumns =
 				IndexColumnOrder.branchLast(Arrays.asList(primaryKeyColumns)).toArray(DBAttribute.NO_DB_ATTRIBUTES);
-			type.setCompress(compressedKeyAttributes);
+			type.setCompress(1);
 		} else {
-			type.setCompress(branchColumns + compressedKeyAttributes);
+			type.setCompress(branchAttribute.getDbMapping().length + 1);
 		}
 
 		type.setPrimaryKey(primaryKeyColumns);

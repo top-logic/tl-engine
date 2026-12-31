@@ -277,14 +277,19 @@ public class TLObjectOverlay extends TransientObject implements TLFormObjectBase
 	 * </p>
 	 *
 	 * <p>
-	 * In a {@link TracingScope}, the read is reported to the scope's trace.
+	 * In a {@link TracingScope}, the read is reported to the scope's trace, and answered by the overlay
+	 * on top of this one, if the scope has one, see
+	 * {@link TracingScope#readOverlay(TLObject, TLStructuredTypePart)}.
 	 * </p>
 	 */
 	@Override
 	public Object tValue(TLStructuredTypePart part) {
 		TracingScope scope = TracingScope.current();
 		if (scope != null) {
-			scope.record(this, part);
+			Object result = scope.readOverlay(this, part);
+			if (result != TracingScope.PLAIN) {
+				return result;
+			}
 		}
 		return getFieldValue(part);
 	}

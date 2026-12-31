@@ -185,6 +185,26 @@ public class ChannelInputBinding {
 	}
 
 	/**
+	 * The {@link ViewChannel#getUpcomingValue() upcoming values} of the {@link #inputs()}, in
+	 * declaration order.
+	 */
+	Object[] upcomingArguments() {
+		return _inputs.stream().map(ViewChannel::getUpcomingValue).toArray();
+	}
+
+	/**
+	 * Adds the given listener as {@link ViewChannel#addGuardListener(ViewChannel.ChannelListener) guard
+	 * listener} to all {@link #inputs()}.
+	 */
+	Registration addGuardListener(ViewChannel.ChannelListener listener) {
+		List<Registration> registrations = new ArrayList<>(_inputs.size());
+		for (ViewChannel input : _inputs) {
+			registrations.add(input.addGuardListener(listener));
+		}
+		return Registration.onDispose(() -> registrations.forEach(Registration::dispose));
+	}
+
+	/**
 	 * Begins reporting the changes of the observed objects.
 	 *
 	 * @param scope

@@ -6,6 +6,7 @@
 package com.top_logic.layout.react.servlet;
 
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Deque;
 import java.util.IdentityHashMap;
@@ -50,6 +51,12 @@ import com.top_logic.basic.Logger;
  * @see com.top_logic.layout.react.window.Interaction
  */
 public final class DeliveryScope {
+
+	/**
+	 * How often the updates of an interaction are written anew because writing them changed a control
+	 * again. Each round displays the controls the one before has created.
+	 */
+	private static final int MAX_ROUNDS = 20;
 
 	private static final ThreadLocal<DeliveryScope> SCOPE = new ThreadLocal<>();
 
@@ -156,6 +163,13 @@ public final class DeliveryScope {
 		try {
 			// The outermost level stays entered while the work runs, so that the events it produces
 			// are held back for the settling below and an interaction it enters nests.
+			// Completing the updates displays controls, which may register work, and the other way round.
+			for (int round = 0; round < MAX_ROUNDS; round++) {
+				scope.runAfterInteraction();
+				if (!scope.refreshAll()) {
+					break;
+				}
+			}
 			scope.runAfterInteraction();
 		} finally {
 			scope._depth = 0;
@@ -175,6 +189,19 @@ public final class DeliveryScope {
 	 */
 	boolean collect(SSEUpdateQueue queue) {
 		return _touchedQueues.add(queue);
+	}
+
+	/**
+	 * Has the touched queues write the updates anew that hold a replaced value.
+	 *
+	 * @return Whether there were such updates.
+	 */
+	private boolean refreshAll() {
+		boolean result = false;
+		for (SSEUpdateQueue queue : new ArrayList<>(_touchedQueues)) {
+			result |= queue.refresh();
+		}
+		return result;
 	}
 
 	private void runAfterInteraction() {

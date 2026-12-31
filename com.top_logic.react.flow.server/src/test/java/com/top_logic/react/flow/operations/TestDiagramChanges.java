@@ -16,6 +16,7 @@ import junit.framework.TestCase;
 import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.react.flow.data.Border;
 import com.top_logic.react.flow.data.Box;
+import com.top_logic.react.flow.data.ClickTarget;
 import com.top_logic.react.flow.data.ConnectorSymbol;
 import com.top_logic.react.flow.data.Diagram;
 import com.top_logic.react.flow.data.EdgeDecoration;
@@ -212,6 +213,23 @@ public class TestDiagramChanges extends TestCase {
 		assertChange("Edge thickness", true, () -> edge.setThickness(3));
 		assertChange("Text", true, () -> text.setValue("A longer text"));
 		assertChange("Text color", true, () -> text.setFillStyle("red"));
+	}
+
+	/**
+	 * Whether a click target is active is drawn with the target alone, unless the drawing around it
+	 * decides by it whether the pointer passes through.
+	 */
+	public void testClickTarget() throws IOException {
+		ClickTarget node = ClickTarget.create().setContent(Empty.create().setMinWidth(40).setMinHeight(20));
+		Box target = Empty.create().setMinWidth(40).setMinHeight(20);
+		ClickTarget label = ClickTarget.create().setContent(Empty.create().setMinWidth(30).setMinHeight(10));
+		display(GraphLayout.create().setLayerGap(50).setNodeGap(20).addNode(node).addNode(target)
+			.addEdge(GraphEdge.create().setSource(node).setTarget(target)
+				.addDecoration(EdgeDecoration.create().setLinePosition(0.5).setContent(label))));
+
+		assertChange("Node", false, () -> node.setActive(false));
+		assertChange("Label of an edge", true, () -> label.setActive(false));
+		assertChange("Label of an edge", true, () -> label.setActive(true));
 	}
 
 	/**

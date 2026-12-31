@@ -11,7 +11,6 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -21,6 +20,7 @@ import junit.framework.TestCase;
 import test.com.top_logic.ModuleLicenceTestSetup;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.layout.react.control.CommandFailures;
+import test.com.top_logic.layout.view.model.DeletableItem;
 
 import com.top_logic.basic.DefaultFileManager;
 import com.top_logic.basic.FileManager;
@@ -36,12 +36,7 @@ import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.button.I18NConstants;
 import com.top_logic.layout.react.control.button.ReactButtonControl;
-import com.top_logic.layout.react.control.overlay.DialogHandle;
-import com.top_logic.layout.react.control.overlay.DialogManager;
-import com.top_logic.layout.react.control.overlay.DialogResult;
-import com.top_logic.layout.react.control.overlay.DialogResultHandler;
 import com.top_logic.layout.react.dirty.ChannelVetoException;
-import com.top_logic.layout.react.dirty.StateHandler;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.view.DefaultViewContext;
@@ -93,7 +88,7 @@ public class TestCommandDirtyCheck extends TestCase {
 
 	private ReactControl _root;
 
-	private Dialogs _dialogs;
+	private AnsweredDialogs _dialogs;
 
 	/** Number of times the tested command ran. */
 	private int _executed;
@@ -110,7 +105,7 @@ public class TestCommandDirtyCheck extends TestCase {
 		FileManager.setInstance(new DefaultFileManager(_webapp));
 
 		_sseQueue = new SSEUpdateQueue();
-		_dialogs = new Dialogs();
+		_dialogs = new AnsweredDialogs();
 		_sseQueue.setDialogManager(_dialogs);
 		ReactContext reactContext = new PageContext(_sseQueue);
 		ViewElement view = ViewLoader.getOrLoadView(ViewLoader.fullPath(VIEW));
@@ -195,6 +190,27 @@ public class TestCommandDirtyCheck extends TestCase {
 		veto.getContinuation().run();
 
 		assertEquals("Nothing is left unsaved, so the command runs.", 1, _executed);
+	}
+
+	/**
+	 * Tests that the command does not run after the answer if its input was deleted meanwhile, and that
+	 * the user learns the reason.
+	 */
+	public void testInputDeletedMeanwhile() {
+		FormControl form = editedForm();
+		ViewCommandModel model = commandModel(_window, DirtyCheckScope.VIEW);
+		DeletableItem input = new DeletableItem("the input");
+		try {
+			model.execute(input);
+			fail("A command checking the window must not run while the window holds unsaved changes.");
+		} catch (ChannelVetoException ex) {
+			form.executeDiscard();
+			input.markDeleted();
+			TopLogicException failure = CommandFailures.failure("The input is deleted.", ex.getContinuation());
+			assertEquals(com.top_logic.layout.react.I18NConstants.ERROR_OBJECT_DELETED_MEANWHILE,
+				failure.getErrorKey());
+		}
+		assertEquals(0, _executed);
 	}
 
 	/**
@@ -382,89 +398,6 @@ public class TestCommandDirtyCheck extends TestCase {
 		@Override
 		public boolean isDirty() {
 			return _dirty;
-		}
-	}
-
-	/**
-	 * Stands in for the dialogs of the window, counting the ones opened and answering the one open.
-	 */
-	private static class Dialogs implements DialogManager {
-
-		private final List<ReactControl> _open = new ArrayList<>();
-
-		private int _opened;
-
-		@Override
-		public DialogHandle openDialog(boolean closeOnBackdrop, ReactControl child,
-				DialogResultHandler<Void> handler) {
-			_opened++;
-			_open.add(child);
-			return new DialogHandle() {
-				@Override
-				public void close(DialogResult<Void> result) {
-					_open.remove(child);
-				}
-
-				@Override
-				public void setClosable(boolean closable) {
-					// Always closable in these tests.
-				}
-
-				@Override
-				public boolean isClosable() {
-					return true;
-				}
-			};
-		}
-
-		@Override
-		public void closeTopDialog(DialogResult<Void> result) {
-			assertFalse("A dialog is open.", _open.isEmpty());
-			_open.remove(_open.size() - 1);
-		}
-
-		@Override
-		public void closeDialogsAbove(DialogHandle dialog) {
-			throw new UnsupportedOperationException("Nothing is stacked in these tests.");
-		}
-
-		@Override
-		public List<StateHandler> dirtyHandlers() {
-			return List.of();
-		}
-
-		@Override
-		public void closeAllDialogs(DialogResult<Void> result) {
-			throw new UnsupportedOperationException("Nothing leaves the page in these tests.");
-		}
-
-		/** Number of dialogs opened so far. */
-		int opened() {
-			return _opened;
-		}
-
-		/**
-		 * Clicks the button with the given label in the topmost dialog.
-		 */
-		void click(String label) {
-			assertFalse("A dialog is open.", _open.isEmpty());
-			ReactButtonControl button = findButton(_open.get(_open.size() - 1), label);
-			assertNotNull("The dialog offers '" + label + "'.", button);
-			button.executeCommand(CLICK, Map.of());
-		}
-
-		private static ReactButtonControl findButton(ReactControl control, String label) {
-			if (control instanceof ReactButtonControl button
-				&& button.scriptingScalarState().containsValue(label)) {
-				return button;
-			}
-			for (ReactControl child : control.displayedChildren()) {
-				ReactButtonControl found = findButton(child, label);
-				if (found != null) {
-					return found;
-				}
-			}
-			return null;
 		}
 	}
 

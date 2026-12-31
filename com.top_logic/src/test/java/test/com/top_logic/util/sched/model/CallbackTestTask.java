@@ -5,6 +5,8 @@
  */
 package test.com.top_logic.util.sched.model;
 
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import java.util.function.LongSupplier;
@@ -44,7 +46,21 @@ public class CallbackTestTask extends StateHandlingTask<CallbackTestTask.Config<
 
 	}
 
+	/** Moment of a start, before the work of the task begins. */
+	public enum StartPhase {
+		/** The run has no {@link #getCancelScope() scope} yet, but that of the run before. */
+		BEFORE_STARTED,
+
+		/** The run has its {@link #getCancelScope() scope}, {@link #started(long)} has not returned. */
+		STARTED,
+
+		/** {@link #run()} was called, the {@link #getLog() log} does not know the run yet. */
+		BEFORE_LOG;
+	}
+
 	private volatile Consumer<? super CallbackTestTask> _callback;
+
+	private final Map<StartPhase, Runnable> _startCallbacks = new ConcurrentHashMap<>();
 
 	private volatile LongSupplier _clock = System::currentTimeMillis;
 
@@ -66,6 +82,32 @@ public class CallbackTestTask extends StateHandlingTask<CallbackTestTask.Config<
 	 */
 	public void setCallback(Consumer<? super CallbackTestTask> callback) {
 		_callback = callback;
+	}
+
+	/** Sets code to run once at the given moment of the next start. */
+	public void setStartCallback(StartPhase phase, Runnable callback) {
+		_startCallbacks.put(phase, callback);
+	}
+
+	private void callback(StartPhase phase) {
+		Runnable callback = _startCallbacks.remove(phase);
+		if (callback != null) {
+			callback.run();
+		}
+	}
+
+	@Override
+	public void started(long when) {
+		callback(StartPhase.BEFORE_STARTED);
+		super.started(when);
+		callback(StartPhase.STARTED);
+	}
+
+	@Override
+	public boolean markAsRun(long runStart) {
+		// The first step of run().
+		callback(StartPhase.BEFORE_LOG);
+		return super.markAsRun(runStart);
 	}
 
 	/**

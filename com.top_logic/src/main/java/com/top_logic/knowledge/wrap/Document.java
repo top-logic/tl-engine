@@ -9,7 +9,6 @@ import java.io.IOError;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.Date;
@@ -26,9 +25,6 @@ import com.top_logic.basic.io.binary.BinaryDataFactory;
 import com.top_logic.dob.attr.NextCommitNumberFuture;
 import com.top_logic.dob.ex.NoSuchAttributeException;
 import com.top_logic.dsa.util.MimeTypes;
-import com.top_logic.knowledge.analyze.AnalyzeException;
-import com.top_logic.knowledge.analyze.AnalyzeService;
-import com.top_logic.knowledge.analyze.DefaultAnalyzeService;
 import com.top_logic.knowledge.objects.DCMetaData;
 import com.top_logic.knowledge.objects.KnowledgeObject;
 import com.top_logic.knowledge.service.HistoryUtils;
@@ -374,37 +370,6 @@ public class Document extends AbstractBoundWrapper implements BinaryData {
 	public boolean exists() {
 		return getStoredContent() != null;
 	}
-
-    /**
-     * Search for similar contents (information) within the system.
-     * 
-     * If there are similar contents, they will be contained in the
-     * returned collection. The collection can only contain 
-     * {@link com.top_logic.knowledge.analyze.KnowledgeObjectResult} search results,
-     * no wrappers, because the type of returned contents can be different
-     * from document!
-     * 
-     * @return    A collection of similar contents to this document with
-     *            their similarity as precentage value.
-     */
-	public Collection getSimilar() {
-        try {
-            AnalyzeService theAnalyzer = DefaultAnalyzeService.getAnalyzeService();
-
-            if (theAnalyzer != null)
-                return (theAnalyzer.findSimilarRanked(this.tHandle()));
-            else
-                Logger.info("getSimilar(), no analyze service.",this);
-        } 
-        catch(AnalyzeException ex) {
-            Logger.info("Unable to analyze document with analyze service!", 
-                        ex, this);
-        } 
-        catch(UnsupportedOperationException ex) {
-            Logger.debug("findSimilar() not supported!", this);
-        }
-        return Collections.EMPTY_LIST;
-    }
 
 	/**
 	 * Create a new Document with the specified name and no content.

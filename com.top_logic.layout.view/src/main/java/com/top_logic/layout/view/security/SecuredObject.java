@@ -45,6 +45,8 @@ public final class SecuredObject {
 
 	private final Supplier<Object> _object;
 
+	private final Supplier<Object> _upcomingObject;
+
 	private final List<ViewChannel> _inputs;
 
 	/**
@@ -55,12 +57,17 @@ public final class SecuredObject {
 	 * @param object
 	 *        The function computing the checked value from the current values of the given inputs,
 	 *        {@code null} for the security root.
+	 * @param upcomingObject
+	 *        The same function over the {@link ViewChannel#getUpcomingValue() upcoming values} of the
+	 *        inputs, {@code null} for the security root.
 	 * @param inputs
 	 *        See {@link #getInputs()}.
 	 */
-	SecuredObject(TLClass type, Supplier<Object> object, List<ViewChannel> inputs) {
+	SecuredObject(TLClass type, Supplier<Object> object, Supplier<Object> upcomingObject,
+			List<ViewChannel> inputs) {
 		_type = type;
 		_object = object;
+		_upcomingObject = upcomingObject;
 		_inputs = Collections.unmodifiableList(new ArrayList<>(inputs));
 	}
 
@@ -68,7 +75,7 @@ public final class SecuredObject {
 	 * The {@link SecuredObject} of the security root.
 	 */
 	public static SecuredObject securityRoot() {
-		return new SecuredObject(null, null, Collections.emptyList());
+		return new SecuredObject(null, null, null, Collections.emptyList());
 	}
 
 	/**
@@ -123,6 +130,17 @@ public final class SecuredObject {
 	}
 
 	/**
+	 * The {@link #getValue() value} once the change being announced has reached all
+	 * {@link #getInputs() inputs}, for a listener added by {@link #guard(Runnable)}.
+	 */
+	Object getUpcomingValue() {
+		if (_upcomingObject == null) {
+			return securityRootObject();
+		}
+		return _upcomingObject.get();
+	}
+
+	/**
 	 * The operations applying to the checked object(s): those of the {@link #getType() type}, or
 	 * those of the security root.
 	 */
@@ -143,6 +161,23 @@ public final class SecuredObject {
 		List<Registration> registrations = new ArrayList<>(_inputs.size());
 		for (ViewChannel input : _inputs) {
 			registrations.add(input.addListener((sender, oldValue, newValue) -> onChange.run()));
+		}
+		return Registration.onDispose(() -> registrations.forEach(Registration::dispose));
+	}
+
+	/**
+	 * Runs the given callback before anything else learns a new value the checked object is computed
+	 * from.
+	 *
+	 * @param onChange
+	 *        Takes away what must not learn an object the user has no access to, see
+	 *        {@link ViewChannel#addGuardListener(ViewChannel.ChannelListener)}.
+	 * @return The registration that stops the observation.
+	 */
+	Registration guard(Runnable onChange) {
+		List<Registration> registrations = new ArrayList<>(_inputs.size());
+		for (ViewChannel input : _inputs) {
+			registrations.add(input.addGuardListener((sender, oldValue, newValue) -> onChange.run()));
 		}
 		return Registration.onDispose(() -> registrations.forEach(Registration::dispose));
 	}

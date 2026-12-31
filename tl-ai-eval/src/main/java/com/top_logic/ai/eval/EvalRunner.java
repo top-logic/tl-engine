@@ -8,12 +8,18 @@ package com.top_logic.ai.eval;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
 import com.top_logic.basic.FileManager;
+import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.io.binary.BinaryData;
+import com.top_logic.basic.thread.CancelScope;
+import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
@@ -25,6 +31,7 @@ import com.top_logic.ai.core.agent.approval.ApprovalCallback;
 import com.top_logic.ai.core.agent.approval.ApprovalMode;
 import com.top_logic.ai.core.agent.approval.ApprovalRequest;
 import com.top_logic.ai.core.agent.approval.ApprovalResult;
+import com.top_logic.ai.core.agent.approval.UserInteractionStore;
 import com.top_logic.ai.core.agent.subagent.SubagentJob;
 import com.top_logic.ai.core.agent.subagent.SubagentJobRegistry;
 import com.top_logic.ai.core.agent.subagent.SubagentJobStatus;
@@ -35,6 +42,7 @@ import com.top_logic.ai.core.execution.AgentExecutionStore;
 import com.top_logic.ai.core.execution.AgentExecutionStore.SessionKind;
 import com.top_logic.ai.core.execution.AgentRunner;
 import com.top_logic.ai.core.execution.ExecutionRecorder;
+import com.top_logic.ai.core.execution.WaitingCaller;
 import com.top_logic.ai.core.execution.model.AgentFile;
 import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.ai.core.message.AssistantMessage;
@@ -47,12 +55,18 @@ import com.top_logic.ai.core.message.UserMessage;
 import com.top_logic.ai.core.provider.LLMProviderService;
 import com.top_logic.ai.core.provider.ModelRef;
 import com.top_logic.ai.core.provider.catalog.ModelInfo;
+import com.top_logic.ai.core.security.RunSecurity;
+import com.top_logic.ai.core.security.SubjectComputation;
 import com.top_logic.ai.core.session.AttachedFiles;
 import com.top_logic.ai.core.session.Citation;
 import com.top_logic.ai.core.session.ConversationLog;
+import com.top_logic.ai.core.session.ConversationLogListener;
 import com.top_logic.ai.core.session.Part;
 import com.top_logic.ai.core.session.Turn;
+import com.top_logic.ai.core.tools.task.TaskStore;
 import com.top_logic.ai.core.session.persist.ConversationLogSerializer;
+import com.top_logic.ai.tool.api.CancellationToken;
+import com.top_logic.model.TLObject;
 
 /**
  * Runs one scenario on one arm, once, and grades it.
@@ -97,6 +111,11 @@ public class EvalRunner {
 	 * expectations rather than on the exception.
 	 * </p>
 	 *
+	 * <p>
+	 * Cancelling the caller, e.g. the job that runs a whole matrix, is no failure of the run: it stops
+	 * the run, and this method throws the cancellation instead of returning a row.
+	 * </p>
+	 *
 	 * @param actor
 	 *        The account the run acts as; must be the one bound to the calling thread, since the
 	 *        tools authorize against the thread's user.
@@ -117,6 +136,25 @@ public class EvalRunner {
 			return RunRecord.couldNotRun(scenario.getId(), arm, repeat, unusable);
 		}
 
+		TLObject subject = null;
+		if (scenario.getSubjectExpression() != null) {
+			WaitingCaller waiting = WaitingCaller.connect(new CancellationToken());
+			try {
+				subject = subject(scenario);
+			} catch (RuntimeException ex) {
+				waiting.checkCancelled(ex);
+				return RunRecord.couldNotRun(scenario.getId(), arm, repeat,
+					"The subject expression failed: " + ex.getMessage());
+			} finally {
+				waiting.close();
+			}
+			if (subject == null) {
+				// Without its subject, the run would measure another task than the scenario describes.
+				return RunRecord.couldNotRun(scenario.getId(), arm, repeat,
+					"The subject expression names no object that the account may read.");
+			}
+		}
+
 		RunObservation observation = new RunObservation();
 		String response = "";
 		RunAnswer answer = RunAnswer.none(scenario.getPrompt());
@@ -129,7 +167,12 @@ public class EvalRunner {
 		String transcript = "";
 		long startedAt = System.currentTimeMillis();
 
-		try (AgentEnvironment env = AgentEnvironment.openEphemeral()) {
+		if (subject != null && !isReadable(subject)) {
+			return RunRecord.couldNotRun(scenario.getId(), arm, repeat,
+				"The account may not read the object that the subject expression names.");
+		}
+		CancelScope caller = CancelScope.current();
+		try {
 			AgentSession session = AgentExecutionStore.getInstance()
 				.createSession(sessionKind(scenario), actor, sessionTitle(scenario, arm, repeat),
 					ApprovalMode.AUTO_APPROVE);
@@ -141,14 +184,15 @@ public class EvalRunner {
 			// lead finished: the run's own lease lets an idle registry go when the run ends.
 			registry = SubagentRegistries.borrow(registryKey);
 
-			ScenarioUser user = new ScenarioUser(scenario, env.interactionStore());
+			ConversationState state = ConversationState.create();
+			ScenarioUser user = new ScenarioUser(scenario, state.interactionStore());
 			registry.registry().addListener(user);
 
 			Conversation conversation = new Conversation();
 			List<String> written = new ArrayList<>();
 			List<String> shown = new ArrayList<>();
 			List<Citation> citations = new ArrayList<>();
-			ConversationLog log = env.logListener().log();
+			ConversationLog log = state.logListener().log();
 			for (String message = user.nextMessage(); message != null; message = user.nextMessage()) {
 				addUserMessage(conversation, log, message, files);
 				files = List.of();
@@ -156,7 +200,7 @@ public class EvalRunner {
 				int answered = conversation.messages().size();
 				AgentRunner.RecordedRun run;
 				try {
-					run = runMessage(scenario, arm, conversation, observation, log, session, user);
+					run = runMessage(scenario, arm, subject, conversation, observation, state, session, user);
 				} finally {
 					transcript = ConversationLogSerializer.toJson(log);
 					unanswered = user.unanswered();
@@ -175,6 +219,10 @@ public class EvalRunner {
 				}
 			}
 		} catch (RuntimeException ex) {
+			if (caller != null) {
+				// The abort of the suite is no result of the scenario.
+				caller.checkCancelled(ex);
+			}
 			error = ex.getClass().getSimpleName() + ": " + ex.getMessage();
 		} finally {
 			if (registry != null) {
@@ -226,6 +274,17 @@ public class EvalRunner {
 	private static Verdict unansweredVerdict(String question) {
 		return Verdict.fail(RUN_COMPLETED, "The agent asked a question for which the scenario has neither a reply"
 			+ " nor a follow-up left, so the run was stopped: " + question);
+	}
+
+	/**
+	 * The object the scenario is about, computed now with the access rights of the account of this
+	 * thread; <code>null</code> if the expression names none.
+	 */
+	private static TLObject subject(EvalScenario scenario) {
+		SubjectComputation computation = SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY
+			.getInstance(scenario.getSubjectExpression());
+		return SubjectComputation.objectOf(
+			ThreadContext.<Object, RuntimeException, RuntimeException> withSecurityChecks(true, computation::subject));
 	}
 
 	/**
@@ -342,25 +401,53 @@ public class EvalRunner {
 	}
 
 	/** Runs the agent on the last message of the conversation, in a context and transaction of its own. */
-	private static AgentRunner.RecordedRun runMessage(EvalScenario scenario, EvalConfig.Arm arm,
-			Conversation conversation, RunObservation observation, ConversationLog log, AgentSession session,
+	private static AgentRunner.RecordedRun runMessage(EvalScenario scenario, EvalConfig.Arm arm, TLObject subject,
+			Conversation conversation, RunObservation observation, ConversationState state, AgentSession session,
 			ScenarioUser user) {
-		ToolContext context = context(scenario.getConfirm());
+		ToolContext context = context(scenario.getConfirm(), subject);
+		ConversationLog log = state.logListener().log();
 		user.waitsFor(context.cancellationToken());
-		try {
-			if (isChat(scenario)) {
-				return AgentRunner.runTurn(arm.getAgent(), conversation, null, context, observation, null, log,
-					session, AgentFactory.RunOverrides.NONE);
-			}
-			return AgentRunner.run(arm.getAgent(), conversation, null, context, observation, null, log, session,
-				null);
+		try (WaitingCaller caller = WaitingCaller.connect(context.cancellationToken());
+				AgentEnvironment env = state.open(context.cancellationToken())) {
+			AgentRunner.RecordedRun run = isChat(scenario)
+				? AgentRunner.runTurn(arm.getAgent(), conversation, null, context, observation, null, log, session,
+					AgentFactory.RunOverrides.NONE)
+				: AgentRunner.run(arm.getAgent(), conversation, null, context, observation, null, log, session, null);
+			caller.checkCancelled();
+			return run;
 		} finally {
 			context.transaction().close();
 		}
 	}
 
-	private static ToolContext context(Confirmation confirm) {
-		ToolContext unasked = ToolContext.forCurrentUser();
+	/**
+	 * What the messages of one conversation share. Each message is a run of its own, with its own
+	 * {@link CancellationToken}.
+	 */
+	private record ConversationState(ConversationLogListener logListener, TaskStore taskStore,
+			UserInteractionStore interactionStore, Set<String> loadedSkills) {
+
+		static ConversationState create() {
+			return new ConversationState(new ConversationLogListener(new ConversationLog()), new TaskStore(),
+				new UserInteractionStore(), Collections.synchronizedSet(new LinkedHashSet<>()));
+		}
+
+		AgentEnvironment open(CancellationToken run) {
+			return AgentEnvironment.open(logListener, taskStore, interactionStore, loadedSkills, run);
+		}
+	}
+
+	private static boolean isReadable(TLObject subject) {
+		ToolContext context = ToolContext.forCurrentUser(subject);
+		try {
+			return RunSecurity.readableSubject(context.security()) != null;
+		} finally {
+			context.transaction().close();
+		}
+	}
+
+	private static ToolContext context(Confirmation confirm, TLObject subject) {
+		ToolContext unasked = ToolContext.forCurrentUser(subject);
 		if (confirm == Confirmation.NONE) {
 			return unasked;
 		}

@@ -550,9 +550,18 @@ export interface TypingFieldStateJson extends FieldStateJson {
 	/**
 	 * Whether a typed value is held back until the field loses focus or Enter is pressed in a
 	 * single-line input, instead of being sent while the user is still typing. Takes precedence over
-	 * {@link TypingFieldStateJson.debounceMs}.
+	 * {@link TypingFieldStateJson.debounceMs}, unless the field also reports what is typed, see
+	 * {@link TypingFieldStateJson.sendWhileTyping}.
 	 */
 	sendValueOnBlur: boolean;
+
+	/**
+	 * Whether a field with {@link TypingFieldStateJson.sendValueOnBlur} additionally reports what is typed so far
+	 * with the command `valueTyped`, each time the typing pauses for
+	 * {@link TypingFieldStateJson.debounceMs}. The text stays held back: it is shown as typed, and the finished edit
+	 * sends it as the value.
+	 */
+	sendWhileTyping: boolean;
 
 	/**
 	 * Whether a finished edit sends the command `commit`: leaving the field after a change,
@@ -1114,12 +1123,14 @@ export interface TabBarStateJson extends ControlStateJson {
 	tabs: TabBarStateJson.Tab[];
 
 	/**
-	 * The {@link TabBarStateJson.Tab.id} of the selected tab.
+	 * The {@link TabBarStateJson.Tab.id} of the selected tab. Absent while no tab is selected, because the user
+	 * sees none.
 	 */
 	activeTabId: string;
 
 	/**
-	 * The content of the selected tab.
+	 * The content of the selected tab. While no tab is selected, what is configured for this case.
+	 * Absent: the area stays empty.
 	 */
 	activeContent?: ChildControlJson;
 }
@@ -1146,8 +1157,7 @@ export namespace TabBarStateJson {
 
 		/**
 		 * Whether the tab is left out of the strip, e.g. because the current user may not see it
-		 * for the object displayed. A hidden tab is never the {@link TabBarStateJson.activeTabId}
-		 * while another tab is visible.
+		 * for the object displayed. A hidden tab is never the {@link TabBarStateJson.activeTabId}.
 		 */
 		hidden: boolean;
 
@@ -1214,14 +1224,15 @@ export namespace AccordionStateJson {
 
 		/**
 		 * The actions displayed at the end of the header of the section, a toolbar for instance.
-		 * Absent for a section without actions.
+		 * Absent for a section without actions, and while the section is {@link AccordionStateJson.Section.hidden}.
 		 */
 		actions?: ChildControlJson;
 
 		/**
 		 * The body of the section. Absent until the section is expanded for the first time; from
 		 * then on it stays present when the section is collapsed, so that the component can keep it
-		 * mounted (with its local state) and only hide it.
+		 * mounted (with its local state) and only hide it. Absent while the section is
+		 * {@link AccordionStateJson.Section.hidden}.
 		 */
 		content?: ChildControlJson;
 	}
@@ -2532,6 +2543,12 @@ export interface DataListStateJson extends ControlStateJson {
 	 * The {@link DataListStateJson.Row.id} of the selected row. Empty: none.
 	 */
 	selectedId: string;
+
+	/**
+	 * The {@link DataListStateJson.Row.id}s of the other rows showing the same value as the {@link DataListStateJson.selectedId selected
+	 * row}, which are selected with it. Empty or absent: none.
+	 */
+	alsoSelectedIds: string[];
 
 	/**
 	 * The title in the header of the list, plain text. Empty: no title.

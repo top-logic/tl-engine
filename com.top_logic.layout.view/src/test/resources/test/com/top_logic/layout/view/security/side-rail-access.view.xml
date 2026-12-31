@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<view>
+	<channels>
+		<channel name="object"/>
+		<channel name="shown"/>
+		<channel name="fixed"/>
+		<channel name="presented"/>
+		<channel name="railOpen"/>
+		<channel name="railBadge"/>
+		<derived-channel name="title"
+			expr="$object.get(`TestViewModelAccess:Project#name`)"
+			inputs="object"
+		/>
+	</channels>
+
+	<stack>
+		<side-rail
+			badge-channel="railBadge"
+			open="false"
+			open-channel="railOpen"
+		>
+			<section name="guarded"
+				badge="title"
+				reveal="true"
+				width="560"
+			>
+				<visibility
+					expr="$shown"
+					inputs="shown"
+				/>
+				<access-control
+					inputs="object"
+					object="$object"
+					operation="Finish"
+					type="TestViewModelAccess:Project"
+				/>
+				<text input="title"/>
+			</section>
+			<section name="placeholder"
+				badge="fixed"
+				reveal="true"
+				width="560"
+			>
+				<visibility
+					expr="$presented"
+					inputs="presented"
+				/>
+				<access-control
+					denied="placeholder"
+					inputs="object"
+					object="$object"
+					operation="Finish"
+					type="TestViewModelAccess:Project"
+				/>
+				<text input="title"/>
+			</section>
+			<section name="conditional"
+				badge="fixed"
+				reveal="true"
+				width="560"
+			>
+				<visibility
+					expr="$shown"
+					inputs="shown"
+				/>
+				<text input="fixed"/>
+			</section>
+		</side-rail>
+
+		<text input="railBadge"/>
+	</stack>
+</view>

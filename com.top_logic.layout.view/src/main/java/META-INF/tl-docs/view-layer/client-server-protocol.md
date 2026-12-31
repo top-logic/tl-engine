@@ -91,7 +91,25 @@ control recomputing its whole display does not make the client render it again f
 for a value the client changes itself, such as the value of an input.
 `updateStateSilently(...)` records a change without an event, for a value the client sent itself
 (echoing a typed value back would overwrite newer keystrokes); when the same handler runs from a
-script replay, the framework resends the state after the command.
+script replay, the framework resends the state after the command. It does the same for a command of the
+client where the state of the control was written into the update of another control before the silent
+change: the client has replaced what it showed by that older state then.
+
+**A child written into the update of its parent.** The descriptor of a child in the state of its parent
+carries the full state of the child, which the client applies in place of what it holds. The updates a
+control sends while such a descriptor is being written - displaying one child makes it contribute commands
+to the toolbar written a moment before - therefore reach the client after the update being written
+(`SSEUpdateQueue.enqueuePatch`).
+
+**A value replaced before it is sent never reaches the client.** An interaction may compute a value before
+it finds out that the user must not see it, e.g. the count shown by a badge. At the end of the interaction,
+every waiting update that holds a value replaced since - of its own control, or of a control whose descriptor
+it contains - is written anew with the current values (`SSEUpdateQueue.refresh`). A control therefore only
+puts the current value into its state, and need not mind the order. Writing runs code of the
+application, so the queue is not locked meanwhile: another thread sending to the window does not wait. A
+control whose state is written this way after it sent a change with `sendTransientState(...)` sends the state
+without that change, since the state contains it; a list the control modifies in place without putting it
+again is not noticed. What is sent outside an interaction is written at once.
 
 ## Commands: `react-api/command`
 
@@ -107,7 +125,9 @@ instead of failing the request.
 (`command-channel.ts`): a command is sent only after the answer to the previous one has arrived. A
 field holding a debounced value registers a pending flush, and every action command flushes those
 values first, so the action always sees the complete input (pressing Enter in a login dialog right
-after typing the password). On the server, every command runs in an `Interaction`
+after typing the password). A background command (see below), e.g. the rows a table reports to show,
+does not finish the edit of a number input with a `debounce`: such an input only reports the number
+typed so far before it. On the server, every command runs in an `Interaction`
 (`ReactWindowRegistry.beginInteraction()`), which holds the session's request lock, so a second
 request waits until the control trees are consistent again.
 

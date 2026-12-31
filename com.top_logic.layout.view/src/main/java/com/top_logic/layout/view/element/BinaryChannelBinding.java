@@ -29,6 +29,12 @@ import com.top_logic.layout.view.channel.ViewChannel.ChannelListener;
  * it already holds (for {@link BinaryData}, one of the same name, content type and content).
  * </p>
  *
+ * <p>
+ * A value the channel refuses does not stay in the model: it holds what the channel holds again, and
+ * the refusal is passed on to the control. If the user gives up the unsaved changes the refusal asks
+ * about, the value is written to the channel and reaches the model from there.
+ * </p>
+ *
  * @see AudioRecorderElement
  * @see AudioPlayerElement
  * @see PhotoCaptureElement
@@ -98,7 +104,13 @@ public final class BinaryChannelBinding {
 			if (_updating) {
 				return;
 			}
-			_channel.set(data);
+			try {
+				_channel.set(data);
+			} catch (RuntimeException ex) {
+				// The write is refused, for good or until the user has decided about unsaved changes.
+				updateModel(_channel.get());
+				throw ex;
+			}
 		}
 
 		private void updateModel(Object value) {

@@ -8,11 +8,19 @@ public class LOD_Impl extends com.top_logic.react.flow.data.impl.Box_Impl implem
 	private final java.util.List<com.top_logic.react.flow.data.LODVariant> _variants = new de.haumacher.msgbuf.util.ReferenceList<com.top_logic.react.flow.data.LODVariant>() {
 		@Override
 		protected void beforeAdd(int index, com.top_logic.react.flow.data.LODVariant element) {
+			com.top_logic.react.flow.data.impl.LODVariant_Impl added = (com.top_logic.react.flow.data.impl.LODVariant_Impl) element;
+			com.top_logic.react.flow.data.LOD oldContainer = added.getOwner();
+			if (oldContainer != null && oldContainer != LOD_Impl.this) {
+				throw new IllegalStateException("Object may not be part of two different containers.");
+			}
 			_listener.beforeAdd(LOD_Impl.this, VARIANTS__PROP, index, element);
+			added.internalSetOwner(LOD_Impl.this);
 		}
 
 		@Override
 		protected void afterRemove(int index, com.top_logic.react.flow.data.LODVariant element) {
+			com.top_logic.react.flow.data.impl.LODVariant_Impl removed = (com.top_logic.react.flow.data.impl.LODVariant_Impl) element;
+			removed.internalSetOwner(null);
 			_listener.afterRemove(LOD_Impl.this, VARIANTS__PROP, index, element);
 		}
 

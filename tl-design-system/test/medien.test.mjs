@@ -160,7 +160,8 @@ test('file: Name mit Ellipse vor der Endung, leer in text-secondary, nicht kursi
   assert.match(stamm, /overflow:\s*hidden/);
   assert.match(stamm, /white-space:\s*nowrap/);
   assert.match(decl('file', '.tl-file__extension'), /flex:\s*none/);
-  assert.match(name, /max-inline-size:\s*var\(--tl-size-13\)/);
+  assert.match(name, /min-inline-size:\s*0/);
+  assert.doesNotMatch(name, /max-inline-size/);
   assert.match(decl('file', '.tl-file[data-tl-state~="empty"]'), /var\(--tl-text-secondary\)/);
   assert.doesNotMatch(ohneKommentar(readGenerated('file', 'file.css')), /font-style/);
 });

@@ -163,6 +163,15 @@ public class ConstantFolding extends InlineExpressionTransformer<Boolean> {
 	}
 	
 	@Override
+	protected Expression process(Eval expr, Expression context, Expression expression) {
+		if (LiteralValue.isLiteral(expression)) {
+			// The result does not depend on the context.
+			return expression;
+		}
+		return super.process(expr, context, expression);
+	}
+
+	@Override
 	protected Expression process(InSet expr, Expression testExpr, SetExpression set) {
 		if (set instanceof None) {
 			return literal(false);

@@ -504,13 +504,17 @@ public class TestCommandReference extends TestCase {
 			((ViewContext) ArgumentsProbe.CONTEXTS.get(0)).getFormModel());
 	}
 
-	/** A page offering a command of the app bar takes the changed command when the view of the bar changes. */
+	/**
+	 * A page offering a command of the app bar takes the changed command when the view of the bar
+	 * changes, also if the time stamp of the file does not tell the change.
+	 */
 	public void testReloadOfViewDeclaringCommand() throws Exception {
 		File webapp = Files.createTempDirectory("tl-command-reference").toFile();
 		FileManager fileManagerBefore = FileManager.getInstanceOrNull();
 		FileManager.setInstance(new DefaultFileManager(webapp));
 		try {
-			write(webapp, "bar.view.xml", appBar("Create"));
+			File bar = write(webapp, "bar.view.xml", appBar("Create"));
+			long modified = bar.lastModified();
 			write(webapp, "page.view.xml", panel("", button("<command-ref name='create'/>")));
 			write(webapp, "other.view.xml", button(command("other", "Other", "", "")));
 			write(webapp, "shell.view.xml", "<app-shell><header><view-ref view='bar.view.xml'/></header>"
@@ -522,6 +526,8 @@ public class TestCommandReference extends TestCase {
 			assertEquals(List.of("Create", "Other", "Create"), labels(before));
 
 			write(webapp, "bar.view.xml", appBar("Add"));
+			assertTrue(bar.setLastModified(modified));
+			assertEquals(modified, bar.lastModified());
 			_context.fireViewChanged(Set.of(ViewLoader.fullPath("bar.view.xml")));
 			attach(view);
 
@@ -543,10 +549,11 @@ public class TestCommandReference extends TestCase {
 		return "<app-bar><commands>" + command("create", label, "", "") + "</commands></app-bar>";
 	}
 
-	private static void write(File webapp, String view, String content) throws IOException {
+	private static File write(File webapp, String view, String content) throws IOException {
 		Path file = new File(webapp, ViewLoader.fullPath(view).substring(1)).toPath();
 		Files.createDirectories(file.getParent());
 		Files.writeString(file, "<view>" + content + "</view>");
+		return file.toFile();
 	}
 
 	/** An alert shows the icon of a referenced command beside its label, as for a command of its own. */

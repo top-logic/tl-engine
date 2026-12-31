@@ -44,6 +44,7 @@ import com.top_logic.knowledge.search.Expression;
 import com.top_logic.knowledge.search.RevisionQuery;
 import com.top_logic.knowledge.search.SetExpression;
 import com.top_logic.knowledge.service.Revision;
+import com.top_logic.knowledge.service.db2.DialectSQL;
 import com.top_logic.knowledge.service.db2.expr.transform.ExpressionCompileProtocol;
 import com.top_logic.knowledge.service.db2.expr.transform.sql.SQLBuilder;
 import com.top_logic.knowledge.service.db2.expr.visit.ExpressionPrinter;
@@ -226,6 +227,52 @@ public class TestSQLBuilder extends AbstractDBKnowledgeBaseTest {
 		assertContains("ORDER BY", compile(select, args).toString());
 	}
 
+	/**
+	 * Tests that a boolean value is not used as condition, which is not possible in all databases.
+	 */
+	public void testBooleanCondition() throws SQLException {
+		for (DBHelper dialect : new DBHelper[] { DialectSQL.mssql(), DialectSQL.oracle() }) {
+			String revisions = "(t0." + dialect.columnRef("REV_MAX") + " >= ?) AND (t0." + dialect.columnRef("REV_MIN")
+				+ " <= ?)";
+			String flag = "t0." + dialect.columnRef("X1") + " = ?";
+
+			assertCondition(dialect, "0=1", literal(false));
+			assertCondition(dialect, "0=1", eval(context(), literal(false)));
+			assertCondition(dialect, "0=1", not(literal(true)));
+			assertCondition(dialect, "0=1", and(literal(false), flag()));
+			assertCondition(dialect, null, literal(true));
+			assertCondition(dialect, null, or(flag(), literal(true)));
+			assertCondition(dialect, revisions + " AND (" + flag + ")", flag());
+			assertCondition(dialect, revisions + " AND (" + flag + ")", or(eval(context(), literal(false)), flag()));
+			assertCondition(dialect, revisions + " AND NOT (" + flag + ")", not(flag()));
+			assertCondition(dialect, revisions + " AND (" + flag + ")", and(flag(), literal(true)));
+		}
+	}
+
+	private static Expression flag() {
+		return attribute(X_NAME, X1_NAME);
+	}
+
+	/**
+	 * Checks the SQL condition created for the given filter.
+	 * 
+	 * @param expected
+	 *        The expected SQL condition, <code>null</code> for the condition that is created without a
+	 *        filter.
+	 */
+	private void assertCondition(DBHelper dialect, String expected, Expression filter) throws SQLException {
+		ExpressionCompileProtocol log = new ExpressionCompileProtocol(new AssertProtocol());
+		String all = createSql(dialect, log, allOf(X_NAME)).toString();
+		String filtered = createSql(dialect, log, filter(allOf(X_NAME), filter)).toString();
+
+		if (expected == null) {
+			assertEquals(all, filtered);
+		} else {
+			String where = " WHERE ";
+			assertEquals(all.substring(0, all.indexOf(where)) + where + expected, filtered);
+		}
+	}
+
 	private static Expression inLiterals(String attribute) {
 		return inSet(attribute(A_NAME, attribute), setLiteral(Arrays.asList("v", "w")));
 	}
@@ -241,17 +288,22 @@ public class TestSQLBuilder extends AbstractDBKnowledgeBaseTest {
 	}
 
 	private CompiledStatement createSql(ExpressionCompileProtocol log, SetExpression expr) throws SQLException {
+		return createSql(kb().getConnectionPool().getSQLDialect(), log, expr);
+	}
+
+	private CompiledStatement createSql(DBHelper sqlDialect, ExpressionCompileProtocol log, SetExpression expr)
+			throws SQLException {
 		TypeSystem typeSystem = typeSystem();
 		RevisionQuery<KnowledgeObject> query = queryUnresolved(expr);
 		TestSymbolCreator.computeSymbols(typeSystem, log, expr);
 		log.checkErrors();
 
 		SQLPart select =
-			SQLBuilder.createRevisionSearchSQL(kb().getConnectionPool().getSQLDialect(), typeSystem, query, true);
+			SQLBuilder.createRevisionSearchSQL(sqlDialect, typeSystem, query, true);
 		long elapsed = -System.nanoTime();
 		
 		Map<String, Integer> args = query.getArgumentIndexByName();
-		CompiledStatement sql = compile(select, args);
+		CompiledStatement sql = compile(sqlDialect, select, args);
 		
 		elapsed += System.nanoTime();
 		Logger.debug((((float) (elapsed / 1000)) / 1000) + "ms: " + ExpressionPrinter.toString(expr), TestSQLBuilder.class);
@@ -260,7 +312,11 @@ public class TestSQLBuilder extends AbstractDBKnowledgeBaseTest {
 	}
 
 	private CompiledStatement compile(SQLPart select, Map<String, Integer> args) throws SQLException {
-		DBHelper sqlDialect = kb().getConnectionPool().getSQLDialect();
+		return compile(kb().getConnectionPool().getSQLDialect(), select, args);
+	}
+
+	private CompiledStatement compile(DBHelper sqlDialect, SQLPart select, Map<String, Integer> args)
+			throws SQLException {
 		CompiledStatement sql = SQLQuery.toSql(sqlDialect, select, args);
 
 		Logger.debug(sql.toString(), TestSQLBuilder.class);

@@ -5,25 +5,37 @@
  */
 package test.com.top_logic.layout.react.servlet;
 
+import java.io.IOException;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.io.Writer;
 import java.lang.reflect.Proxy;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
 import jakarta.servlet.AsyncContext;
+import jakarta.servlet.AsyncEvent;
+import jakarta.servlet.AsyncListener;
 import jakarta.servlet.ServletResponse;
 
 /**
  * An asynchronous request - an event stream or a poll - whose response body and completion a test
  * reads.
+ *
+ * <p>
+ * As in a servlet container, a completed request can neither be completed again nor written to: its
+ * context answers with an {@link IllegalStateException}.
+ * </p>
  */
 public final class FakeAsyncRequest {
 
 	private final StringWriter _out = new StringWriter();
 
 	private final CountDownLatch _completed = new CountDownLatch(1);
+
+	private final List<AsyncListener> _listeners = new CopyOnWriteArrayList<>();
 
 	private final AsyncContext _context;
 
@@ -43,9 +55,14 @@ public final class FakeAsyncRequest {
 			new Class<?>[] { AsyncContext.class }, (proxy, method, args) -> {
 				switch (method.getName()) {
 					case "getResponse":
+						checkNotCompleted();
 						return response;
 					case "complete":
+						checkNotCompleted();
 						_completed.countDown();
+						return null;
+					case "addListener":
+						_listeners.add((AsyncListener) args[0]);
 						return null;
 					default:
 						return null;
@@ -58,6 +75,22 @@ public final class FakeAsyncRequest {
 	 */
 	public AsyncContext context() {
 		return _context;
+	}
+
+	private void checkNotCompleted() {
+		if (_completed.getCount() == 0) {
+			throw new IllegalStateException("The request is completed.");
+		}
+	}
+
+	/**
+	 * Reports the given failure of the request to its listeners, as the container does.
+	 */
+	public void fail(Throwable failure) throws IOException {
+		AsyncEvent event = new AsyncEvent(_context, null, null, failure);
+		for (AsyncListener listener : _listeners) {
+			listener.onError(event);
+		}
 	}
 
 	/**

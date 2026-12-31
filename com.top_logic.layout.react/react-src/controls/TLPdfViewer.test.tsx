@@ -29,6 +29,9 @@ const WEBVIEWERLOADED = 'webviewerloaded';
 /** The PDF.js option that selects the annotation editor mode. */
 const ANNOTATION_EDITOR_MODE = 'annotationEditorMode';
 
+/** The PDF.js option holding the language of the viewer. */
+const LOCALE_PROPERTIES = 'localeProperties';
+
 beforeAll(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
   register('TLPdfViewer', TLPdfViewer);
@@ -124,6 +127,23 @@ describe('a PDF viewer', () => {
     const options = announceViewer(foreignWindow());
 
     expect(options.has(ANNOTATION_EDITOR_MODE)).toBe(false);
+  });
+
+  it('gives the viewer the language of the page', () => {
+    document.documentElement.lang = 'de';
+    try {
+      const options = announceViewer(mountViewer({}).contentWindow!);
+
+      expect(options.get(LOCALE_PROPERTIES)).toEqual({ lang: 'de' });
+    } finally {
+      document.documentElement.removeAttribute('lang');
+    }
+  });
+
+  it('leaves the language to the viewer on a page that names none', () => {
+    const options = announceViewer(mountViewer({}).contentWindow!);
+
+    expect(options.has(LOCALE_PROPERTIES)).toBe(false);
   });
 
   it('stops listening when it is removed', () => {

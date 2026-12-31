@@ -275,6 +275,8 @@ A dropdown drawn as a button - the "Add" button of a table of references, whose 
 the rows of the table (`SelectDisplay.BUTTON`, its label shown with `setButtonLabelShown(true)`) - is a command adding objects: a
 plain click on an option, and Enter, take the option together with the marked ones and close the
 list, the focus back on the button, so that the rows and their remove buttons are in reach again.
+In the overflow menu of a toolbar, the button is an entry of the menu: choosing it closes the menu, the
+list opens at the button of the menu, and that button takes the focus back.
 Marking with Ctrl (⌘ on an Apple platform), Shift and the keys works as in the table above, so several objects are
 still added in one go. The demo is the field "Many options" in the section "Display variants of an
 input" of the view Demos › Styling of `tl-demo-react` (`demo/styling-demo.view.xml`).

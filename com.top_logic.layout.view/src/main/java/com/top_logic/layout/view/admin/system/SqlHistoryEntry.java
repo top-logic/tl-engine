@@ -15,7 +15,7 @@ package com.top_logic.layout.view.admin.system;
  * @param statement
  *        The statement.
  *
- * @see SqlFunctions#remember(java.util.List, String, SqlStatementKind)
+ * @see SqlConsolePage#remember(java.util.List, String, SqlStatementKind)
  */
 public record SqlHistoryEntry(int number, SqlStatementKind kind, String statement) {
 	// Accessors are generated.

@@ -26,6 +26,7 @@ import com.top_logic.table.filter.BoundCodec;
 import com.top_logic.table.filter.ComparableColumnFilter;
 import com.top_logic.table.filter.TextColumnFilter;
 import com.top_logic.table.impl.DefaultColumn;
+import com.top_logic.util.TLCollator;
 
 /**
  * Building blocks of the tables of the monitoring views: typed columns, the selection channel and
@@ -76,7 +77,7 @@ public class MonitorTables {
 		return DefaultColumn.<R, String> builder(id, value)
 			.label(label)
 			.renderer(CellContent::text)
-			.sort(() -> Comparator.nullsFirst(Comparator.naturalOrder()))
+			.sort(TLCollator::newCachingInstance)
 			.filter(new TextColumnFilter<>(text -> text == null ? "" : text))
 			.width(width)
 			.build();

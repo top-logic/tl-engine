@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 
 import junit.framework.Test;
 
@@ -18,11 +19,16 @@ import com.top_logic.basic.config.ConfigurationReader;
 import com.top_logic.basic.config.DefaultInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.io.character.CharacterContents;
+import com.top_logic.basic.json.JSON;
 import com.top_logic.basic.reflect.TypeIndex;
 import com.top_logic.knowledge.service.I18NConstants;
 import com.top_logic.knowledge.service.Transaction;
+import com.top_logic.layout.DisplayUnit;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.layout.CollapsibleChild.CollapseContainer;
+import com.top_logic.layout.react.control.layout.ReactPanelControl;
+import com.top_logic.layout.react.control.layout.ReactPanelControl.ExpansionState;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.view.DefaultViewContext;
@@ -55,6 +61,9 @@ public class TestAccessGuardControl extends AbstractModelAccessTest {
 	/** Channel derived from {@link #OBJECT}, declared after {@link #_derived}. */
 	private static final String CHECKED = "checked";
 
+	/** The state field of a panel holding its {@link ExpansionState}. */
+	private static final String EXPANSION_STATE = "expansionState";
+
 	private DefaultViewChannel _object;
 
 	private DefaultViewChannel _shown;
@@ -69,6 +78,9 @@ public class TestAccessGuardControl extends AbstractModelAccessTest {
 	private List<String> _heard;
 
 	private List<ReactControl> _built;
+
+	/** Creates the content of the guard. */
+	private Function<ViewContext, ReactControl> _factory;
 
 	private AccessGuardControl _guard;
 
@@ -90,6 +102,7 @@ public class TestAccessGuardControl extends AbstractModelAccessTest {
 		_context.registerChannel(CHECKED, _checked);
 		_heard = new ArrayList<>();
 		_built = new ArrayList<>();
+		_factory = context -> ContentControls.toControl(List.of(), context);
 		_object.set(_project);
 	}
 
@@ -269,6 +282,94 @@ public class TestAccessGuardControl extends AbstractModelAccessTest {
 		assertSame("The content is built anew.", _built.get(1), _guard.getActive());
 	}
 
+	/**
+	 * A panel displayed again after it was kept takes over the state of its area and still collapses
+	 * in it. While it is kept, it reports nothing to the area.
+	 */
+	public void testKeptPanelCollapsesAgain() throws Exception {
+		Area area = new Area();
+		ReactPanelControl panel = displayedPanel(area);
+		toggleMinimize(panel);
+		assertTrue("Collapses in the area of the guard.", area._collapsed);
+
+		_shown.set(Boolean.FALSE);
+		area._reports.clear();
+		toggleMinimize(panel);
+		toggleMinimize(panel);
+		panel.setDetached(true);
+		panel.setDetached(false);
+		assertEquals("Kept content does not hold on to the area.", List.of(), area._reports);
+		assertTrue("The choice of the user stays.", area._collapsed);
+
+		_shown.set(Boolean.TRUE);
+		assertSame(panel, _guard.getActive());
+		assertTrue("Displayed as the area is laid out.", isMinimized(panel));
+		toggleMinimize(panel);
+		assertFalse("Expands in the area again.", area._collapsed);
+		toggleMinimize(panel);
+		assertTrue("Collapses in the area again.", area._collapsed);
+	}
+
+	/**
+	 * A panel shown elsewhere leaves the area while it is displayed only: what is displayed in its
+	 * place gets the area.
+	 */
+	public void testKeptPanelShownElsewhere() throws Exception {
+		Area area = new Area();
+		ReactPanelControl panel = displayedPanel(area);
+		panel.setDetached(true);
+		area.requestSize(100, DisplayUnit.PIXEL);
+		assertTrue(area._hidden);
+
+		_shown.set(Boolean.FALSE);
+		assertFalse(area._hidden);
+		assertFalse("The size was asked for by the panel.", area._requested);
+
+		_shown.set(Boolean.TRUE);
+		assertSame(panel, _guard.getActive());
+		assertTrue("The panel is still shown elsewhere.", area._hidden);
+	}
+
+	/**
+	 * Content given up lets go of the area, and content built later starts in the area as the user
+	 * left it.
+	 */
+	public void testContentBuiltLaterCollapses() throws Exception {
+		Area area = new Area();
+		ReactPanelControl panel = displayedPanel(area);
+		toggleMinimize(panel);
+
+		_object.set(_otherProject);
+		assertEquals(Display.DENIED, _guard.getDisplay());
+		area._reports.clear();
+		toggleMinimize(panel);
+		assertEquals("Retired content does not hold on to the area.", List.of(), area._reports);
+
+		_object.set(_project);
+		ReactPanelControl later = (ReactPanelControl) _guard.getActive();
+		assertNotSame(panel, later);
+		assertTrue("Starts collapsed.", isMinimized(later));
+		toggleMinimize(later);
+		assertFalse("Expands in the area.", area._collapsed);
+	}
+
+	private ReactPanelControl displayedPanel(Area area) throws ConfigurationException {
+		_factory = context -> new ReactPanelControl(context, "Panel", ContentControls.toControl(List.of(), context),
+			null, null, true, false, false);
+		ReactControl panel = displayed(OBJECT, "$object");
+		_guard.setCollapseContainer(area);
+		return (ReactPanelControl) panel;
+	}
+
+	private static void toggleMinimize(ReactPanelControl panel) {
+		panel.executeCommand(ReactPanelControl.TOGGLE_MINIMIZE_COMMAND, Map.of());
+	}
+
+	private static boolean isMinimized(ReactPanelControl panel) throws JSON.ParseException {
+		return ExpansionState.MINIMIZED.name()
+			.equals(((Map<?, ?>) JSON.fromString(panel.stateAsJSON())).get(EXPANSION_STATE));
+	}
+
 	private void loseRight() {
 		try (Transaction tx = kb().beginTransaction(I18NConstants.NO_COMMIT_MESSAGE)) {
 			_project.tUpdateByName(RESPONSIBLE, null);
@@ -288,7 +389,7 @@ public class TestAccessGuardControl extends AbstractModelAccessTest {
 		_heard.clear();
 		_guard = (AccessGuardControl) AccessChecks.guard(access, visible,
 			AccessChecks.contentContext(access, _context), ctx -> {
-				ReactControl content = ContentControls.toControl(List.of(), ctx);
+				ReactControl content = _factory.apply(ctx);
 				listen(content, "derived", _derived);
 				listen(content, OBJECT, _object);
 				_built.add(content);
@@ -313,6 +414,58 @@ public class TestAccessGuardControl extends AbstractModelAccessTest {
 		UnitAccess result = UnitAccess.create(context, (AccessControl) reader.read());
 		context.checkErrors();
 		return result;
+	}
+
+	/** The area the guard is laid out in, recording what is reported to it. */
+	private static final class Area implements CollapseContainer {
+
+		final List<String> _reports = new ArrayList<>();
+
+		boolean _collapsed;
+
+		boolean _hidden;
+
+		boolean _requested;
+
+		@Override
+		public boolean isCollapsed() {
+			return _collapsed;
+		}
+
+		@Override
+		public boolean canCollapse() {
+			return true;
+		}
+
+		@Override
+		public void collapsed(float collapsedSize) {
+			_reports.add("collapsed");
+			_collapsed = true;
+		}
+
+		@Override
+		public void expanded() {
+			_reports.add("expanded");
+			_collapsed = false;
+		}
+
+		@Override
+		public void hidden(boolean hidden) {
+			_reports.add("hidden=" + hidden);
+			_hidden = hidden;
+		}
+
+		@Override
+		public void requestSize(float size, DisplayUnit unit) {
+			_reports.add("requestSize");
+			_requested = true;
+		}
+
+		@Override
+		public void releaseSize() {
+			_reports.add("releaseSize");
+			_requested = false;
+		}
 	}
 
 	/**

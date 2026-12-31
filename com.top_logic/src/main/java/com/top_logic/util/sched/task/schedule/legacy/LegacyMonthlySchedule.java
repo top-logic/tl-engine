@@ -191,6 +191,9 @@ public class LegacyMonthlySchedule extends AbstractSchedulingAlgorithm<LegacyMon
 
 	}
 
+	/** A month without a certain day is always followed by one with 31 days. */
+	private static final int MAX_DAYS_BETWEEN_RUNS = 62;
+
 	// Fields are only 'protected' and not 'private', because thats how they were in TaskImpl.
 	// This allows subclass of TaskImpl that use these fields to easily migrate by
 	// subclassing the corresponding LegacyFooSchedule class and using these fields.
@@ -297,20 +300,22 @@ public class LegacyMonthlySchedule extends AbstractSchedulingAlgorithm<LegacyMon
 			calc = CalendarUtil.createCalendar(last);
         }
 
-		if ((last == SchedulingAlgorithm.NO_SCHEDULE) || !calcNextTime(calc, daytype, interval, stopHour, stopMinute)) {
+		boolean hasNextToday = isScheduledDay(calc)
+			&& (calcStartTimeToday(calc, hour, minute)
+				|| (last != SchedulingAlgorithm.NO_SCHEDULE
+					&& calcNextTime(calc, daytype, interval, stopHour, stopMinute)));
+		if (!hasNextToday) {
             int i           = 0;
-            int daysInMonth = calc.getActualMaximum(Calendar.DAY_OF_MONTH);
 
-            for (; i < daysInMonth; i++) {
+			for (; i < MAX_DAYS_BETWEEN_RUNS; i++) {
                 calc.add(Calendar.DAY_OF_MONTH, 1);
-                int day = calc.get(Calendar.DAY_OF_MONTH)-1; // Days start at 1
-                if (0 != ((1 << day) & daymask)) {
+				if (isScheduledDay(calc)) {
 					calcStartTime(calc, hour, minute);
                     nextShed = calc.getTimeInMillis();
                     break;
                 }
             }
-            if (i >= daysInMonth) {
+            if (i >= MAX_DAYS_BETWEEN_RUNS) {
                 Logger.error("calcMonth() invalid day mask "
 					+ Integer.toHexString(daymask) + ".", this);
                 nextShed = SchedulingAlgorithm.NO_SCHEDULE;
@@ -321,6 +326,12 @@ public class LegacyMonthlySchedule extends AbstractSchedulingAlgorithm<LegacyMon
         	nextShed = calc.getTimeInMillis();
         }
 		return Maybe.some(CalendarUtil.createCalendar(nextShed));
+	}
+
+	/** Whether the task is to run at the day of the given time. */
+	private boolean isScheduledDay(Calendar time) {
+		int day = time.get(Calendar.DAY_OF_MONTH) - 1; // Days start at 1
+		return 0 != ((1 << day) & daymask);
 	}
 
 	/** Kind of the days with the flag, whether to run repeatedly at a day. */

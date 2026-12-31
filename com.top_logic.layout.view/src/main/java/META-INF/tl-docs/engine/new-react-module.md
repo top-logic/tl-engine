@@ -1,5 +1,5 @@
 ---
-description: Read when creating a module of its own for React controls - package.json, tsconfig.json, vite.config.ts with tl-react-bridge shims, the entry file, frontend-maven-plugin in the pom.xml, ClientResources registration, a control taking files dropped from the desktop (FileDropSurface, useFileDrop), building and common errors.
+description: Read when creating a module of its own for React controls - package.json, tsconfig.json, vite.config.ts with tl-react-bridge shims, the entry file, frontend-maven-plugin in the pom.xml, changing an NPM dependency (npm ci, package-lock.json, tl.npm.install, .npmrc with min-release-age, allowScripts, urgent security update), ClientResources registration, a control taking files dropped from the desktop (FileDropSurface, useFileDrop), building and common errors.
 order: 15
 ---
 
@@ -30,6 +30,10 @@ All files from the [general module checklist](doc:engine/new-module-checklist) p
     "@vitejs/plugin-react": "^4.3.0",
     "typescript": "^5.7.0",
     "vite": "^6.0.0"
+  },
+  "allowScripts": {
+    "esbuild": true,
+    "fsevents": false
   }
 }
 ```
@@ -37,6 +41,23 @@ All files from the [general module checklist](doc:engine/new-module-checklist) p
 Add third-party React libraries (e.g. `react-chartjs-2`) under `dependencies`, **not** `devDependencies`.
 
 Do **not** add `react` or `react-dom` as dependencies — they come from `tl-react-bridge`.
+
+`allowScripts` names the packages whose install scripts may run (`true`) or are skipped (`false`), see
+[Install scripts](#install-scripts).
+
+Next to the `package.json` belongs an `.npmrc`. npm reads only the one in the directory of the
+`package.json`, so every such directory needs its own:
+
+```
+# Days a version must have been public before npm chooses it.
+min-release-age=7
+
+# Fail on an install script that "allowScripts" in package.json neither allows nor denies.
+strict-allow-scripts=true
+```
+
+The `package-lock.json` is created by the first build and committed, see
+[Changing an NPM dependency](#changing-an-npm-dependency).
 
 ### 2. `tsconfig.json`
 
@@ -202,19 +223,15 @@ Add to `<build><plugins>`:
 <plugin>
   <groupId>com.github.eirslett</groupId>
   <artifactId>frontend-maven-plugin</artifactId>
-  <version>1.15.4</version>
   <executions>
     <execution>
       <id>install-node</id>
       <goals><goal>install-node-and-npm</goal></goals>
-      <configuration>
-        <nodeVersion>v20.10.0</nodeVersion>
-      </configuration>
     </execution>
     <execution>
       <id>npm-install</id>
       <goals><goal>npm</goal></goals>
-      <configuration><arguments>install</arguments></configuration>
+      <configuration><arguments>${tl.npm.install}</arguments></configuration>
     </execution>
     <execution>
       <id>npm-build</id>
@@ -225,6 +242,10 @@ Add to `<build><plugins>`:
   </executions>
 </plugin>
 ```
+
+The version of the plugin, the Node version and the property `tl.npm.install` (value `ci`) come from the
+TopLogic parent POMs (`tl-parent-all`). A project without such a parent sets them itself. It needs a Node
+version that brings npm 11.17 or later: an older npm ignores settings of the `.npmrc`.
 
 ### 6. `metaConf.txt` + client resource registration
 
@@ -351,10 +372,73 @@ module is built again: run `mvn compile` on the React modules, or let Eclipse do
 
 **After changing `react-src/*.ts(x)` in `com.top_logic.layout.react`, rebuild the *app* module too** (e.g. `mvn install -pl com.top_logic.demo.react`), not just `layout.react`. The running app serves `script/tl-react-bridge.js` from the app's exploded overlay (`target/<app>-app/script/`), which stays a stale copy until the app module is rebuilt — Java jars, by contrast, resolve fresh from the local m2 repo on restart. Symptom: server-side changes take effect but client-side changes silently don't. Verify with `grep -rl "<new string>" com.top_logic.demo.react/target`.
 
+## Changing an NPM dependency
+
+The build installs the packages with `npm ci`: exactly the versions and checksums of the
+`package-lock.json`, locally as well as on the build server. It never changes that file and fails if it
+does not match the `package.json`. To add, update or remove a dependency, or to create the first
+`package-lock.json` of a new module:
+
+1. Edit the `package.json`.
+2. Build the module once with `npm install`, which updates the `package-lock.json`:
+   ```bash
+   mvn install -Dtl.npm.install=install -pl my.new.module
+   ```
+3. Commit `package.json` and `package-lock.json` together.
+
+### Waiting time
+
+Malicious versions of known packages are often discovered and withdrawn soon after their publication.
+`min-release-age=7` makes npm choose only versions that have been public for at least seven days, also for
+the packages a dependency requires. If the `package.json` asks for a younger version, `npm install` fails
+with `ETARGET` (`No matching version found for … with a date before …`). `npm ci` does not check the age:
+what the `package-lock.json` contains can always be built.
+
+Renovate applies the same waiting time to its updates of Maven and NPM packages (`renovate.json`).
+
+### Urgent security update
+
+Renovate proposes the fix of a known vulnerability without waiting. If the fixed version of an NPM package
+is younger than seven days, npm still refuses it, and the pull request of Renovate reports the `ETARGET`
+error instead of an updated `package-lock.json`. If the update cannot wait, continue on the branch of that
+pull request, or on one of your own:
+
+1. Read what changed in the version. The exception gives up the protection of the waiting time.
+2. Name the fixed version exactly in the `package.json`, without `^`: npm exempts a package, not a version,
+   and would otherwise install the newest one in the range. A package that is only required by another one is
+   named under `overrides`.
+3. Exempt the package in the `.npmrc` next to the `package.json`:
+   ```
+   min-release-age-exclude[]=some-package
+   ```
+4. Build once with `-Dtl.npm.install=install` as above and commit `package.json`, `package-lock.json` and
+   `.npmrc` together.
+5. When the version is seven days old, remove the line from the `.npmrc` and restore the range in the
+   `package.json`, starting at the fixed version (`^1.2.3`).
+
+Do not remove the line earlier. Renovate regularly creates the `package-lock.json` anew (lock file
+maintenance), with the settings of the `.npmrc`. Without the line that run fails, or falls back to an older
+version if the range allows one.
+
+### Install scripts
+
+A package may bring a script that npm runs during the installation, on the machine of the developer as well
+as on the build server. Only scripts of packages listed in `allowScripts` with `true` run. An unlisted
+package with such a script fails the build with `ESTRICTALLOWSCRIPTS`; the message names the package and,
+if known, the script. Read the script, then add the package by its name, without a version:
+
+- `true` if the package does not work without its script, like `esbuild`, which vite requires,
+- `false` to install the package without running the script, like `fsevents`, which is only installed on macOS.
+
+List only packages the `package-lock.json` contains.
+
 ## Common errors
 
 | Error | Cause | Fix |
 |-------|-------|-----|
+| `npm ci` can only install packages when your package.json and package-lock.json … are in sync | Dependency changed without updating the `package-lock.json` | [Build once with `-Dtl.npm.install=install`](#changing-an-npm-dependency) |
+| `ETARGET`, `No matching version found for … with a date before …` | The version is younger than seven days | Take an older one, or see [Urgent security update](#urgent-security-update) |
+| `ESTRICTALLOWSCRIPTS` | A package with an install script nobody has decided about | See [Install scripts](#install-scripts) |
 | "Component not registered: X" | Bundle not announced as a client resource, or the registered name differs from the one the control mounts | Add the `ClientResources` section (step 6), compare the names |
 | "useState is null" / "useRef is null" | Duplicate React instance from third-party lib | Add `resolve.alias` shims in `vite.config.ts` |
 | Script not in HTML page | `metaConf.txt` missing | Create `metaConf.txt` listing the `.conf.config.xml` |

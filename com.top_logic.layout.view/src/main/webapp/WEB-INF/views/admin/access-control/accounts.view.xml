@@ -244,6 +244,12 @@
 						<en>Account changed: {0}</en>
 						<de>Konto geändert: {0}</de>
 					</commitMessage>
+					<!-- Whoever edits their own account sees the new language, formats and time zone at once. -->
+					<save-action>
+						<store-form-state/>
+						<leave-edit-mode/>
+						<apply-regional-settings/>
+					</save-action>
 					<group>
 						<label>
 							<en>Login</en>

@@ -13,7 +13,7 @@ import com.top_logic.basic.config.annotation.Nullable;
  * Configuration mixin adding an optional {@link AccessControl} to a UI unit.
  *
  * <p>
- * Securable element configurations (nav-item, sidebar group, tab, accordion section, side rail
+ * Securable element configurations (view, nav-item, sidebar group, tab, accordion section, side rail
  * section, tile) extend this interface so that the same {@code <access-control>} declaration and the
  * same enforcement code ({@link AccessChecks}) apply uniformly across all of them.
  * </p>

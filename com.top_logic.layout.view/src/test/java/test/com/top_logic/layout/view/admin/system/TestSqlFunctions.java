@@ -17,18 +17,23 @@ import test.com.top_logic.knowledge.KBSetup;
 import com.top_logic.basic.reflect.TypeIndex;
 import com.top_logic.element.meta.TypeSpec;
 import com.top_logic.layout.view.admin.system.I18NConstants;
+import com.top_logic.layout.view.admin.system.SqlConsolePage;
 import com.top_logic.layout.view.admin.system.SqlFunctions;
 import com.top_logic.layout.view.admin.system.SqlHistoryEntry;
 import com.top_logic.layout.view.admin.system.SqlResult;
 import com.top_logic.layout.view.admin.system.SqlResult.Column;
 import com.top_logic.layout.view.admin.system.SqlResult.Row;
 import com.top_logic.layout.view.admin.system.SqlStatementKind;
+import com.top_logic.layout.view.channel.InputValues;
+import com.top_logic.layout.view.command.ActionArguments;
+import com.top_logic.layout.view.command.ActionValues;
 import com.top_logic.layout.view.form.ScriptSuggestionSource;
+import com.top_logic.util.error.ErrorReporting;
 import com.top_logic.util.error.TopLogicException;
 import com.top_logic.util.model.ModelService;
 
 /**
- * Test of {@link SqlFunctions}.
+ * Test of {@link SqlFunctions} and {@link SqlConsolePage}.
  */
 @SuppressWarnings("javadoc")
 public class TestSqlFunctions extends BasicTestCase {
@@ -58,10 +63,10 @@ public class TestSqlFunctions extends BasicTestCase {
 
 		List<Column> columns = SqlFunctions.columns(result);
 		assertEquals(4, columns.size());
-		assertEquals("ID", SqlFunctions.columnLabel(columns.get(0)));
-		assertEquals("NAME", SqlFunctions.columnLabel(columns.get(1)));
+		assertEquals("ID", SqlConsolePage.columnLabel(InputValues.NONE, columns.get(0)));
+		assertEquals("NAME", SqlConsolePage.columnLabel(InputValues.NONE, columns.get(1)));
 		// Two columns of the same label still have distinct names.
-		assertEquals(SqlFunctions.columnLabel(columns.get(1)), SqlFunctions.columnLabel(columns.get(3)));
+		assertEquals(SqlConsolePage.columnLabel(InputValues.NONE, columns.get(1)), SqlConsolePage.columnLabel(InputValues.NONE, columns.get(3)));
 		assertFalse(SqlFunctions.columnName(columns.get(1)).equals(SqlFunctions.columnName(columns.get(3))));
 
 		assertEquals(TypeSpec.LONG_TYPE, columns.get(0).typeSpec());
@@ -114,6 +119,7 @@ public class TestSqlFunctions extends BasicTestCase {
 		} catch (TopLogicException ex) {
 			assertEquals(I18NConstants.ERROR_SQL_REJECTED__MESSAGE.fill("x").plain(), ex.getErrorKey().plain());
 			assertTrue(ex.getMessage(), ex.getMessage().contains("SELEC"));
+			assertFalse("A message to the user, no malfunction.", ErrorReporting.isInternalError(ex));
 		}
 
 		// The connection of the failed statement does not disturb the next one.
@@ -126,6 +132,7 @@ public class TestSqlFunctions extends BasicTestCase {
 			fail("Constraint violation not reported.");
 		} catch (TopLogicException ex) {
 			assertEquals(I18NConstants.ERROR_SQL_REJECTED__MESSAGE.fill("x").plain(), ex.getErrorKey().plain());
+			assertFalse("A message to the user, no malfunction.", ErrorReporting.isInternalError(ex));
 		}
 		assertEquals(5, SqlFunctions.rows(SqlFunctions.query("SELECT * FROM " + TABLE, 10)).size());
 	}
@@ -140,50 +147,83 @@ public class TestSqlFunctions extends BasicTestCase {
 	}
 
 	public void testHistory() {
-		List<SqlHistoryEntry> history = SqlFunctions.remember(null, "SELECT 1", SqlStatementKind.QUERY);
-		history = SqlFunctions.remember(history, " UPDATE X SET A = 1 ", SqlStatementKind.SIMULATION);
-		history = SqlFunctions.remember(history, "", SqlStatementKind.QUERY);
+		List<SqlHistoryEntry> history = remember(null, "SELECT 1", SqlStatementKind.QUERY);
+		history = remember(history, " UPDATE X SET A = 1 ", SqlStatementKind.SIMULATION);
+		history = remember(history, "", SqlStatementKind.QUERY);
 
 		assertEquals(2, history.size());
-		assertEquals("UPDATE X SET A = 1", SqlFunctions.historyStatement(history.get(0)));
-		assertEquals(SqlStatementKind.SIMULATION, SqlFunctions.historyKind(history.get(0)));
-		assertEquals(Double.valueOf(2), SqlFunctions.historyNumber(history.get(0)));
-		assertEquals("SELECT 1", SqlFunctions.historyStatement(history.get(1)));
+		assertEquals("UPDATE X SET A = 1", SqlConsolePage.historyStatement(InputValues.NONE, history.get(0)));
+		assertEquals(SqlStatementKind.SIMULATION, SqlConsolePage.historyKind(InputValues.NONE, history.get(0)));
+		assertEquals(Double.valueOf(2), SqlConsolePage.historyNumber(InputValues.NONE, history.get(0)));
+		assertEquals("SELECT 1", SqlConsolePage.historyStatement(InputValues.NONE, history.get(1)));
 
-		for (int n = 0; n < SqlFunctions.MAX_HISTORY; n++) {
-			history = SqlFunctions.remember(history, "SELECT " + n, SqlStatementKind.QUERY);
+		for (int n = 0; n < SqlConsolePage.MAX_HISTORY; n++) {
+			history = remember(history, "SELECT " + n, SqlStatementKind.QUERY);
 		}
-		assertEquals(SqlFunctions.MAX_HISTORY, history.size());
-		assertEquals("SELECT " + (SqlFunctions.MAX_HISTORY - 1), SqlFunctions.historyStatement(history.get(0)));
+		assertEquals(SqlConsolePage.MAX_HISTORY, history.size());
+		assertEquals("SELECT " + (SqlConsolePage.MAX_HISTORY - 1), SqlConsolePage.historyStatement(InputValues.NONE, history.get(0)));
 	}
 
 	public void testHistoryWithoutRepetition() {
-		List<SqlHistoryEntry> history = SqlFunctions.remember(null, "SELECT 1", SqlStatementKind.QUERY);
-		history = SqlFunctions.remember(history, "SELECT 2", SqlStatementKind.QUERY);
-		history = SqlFunctions.remember(history, " SELECT 1", SqlStatementKind.SIMULATION);
+		List<SqlHistoryEntry> history = remember(null, "SELECT 1", SqlStatementKind.QUERY);
+		history = remember(history, "SELECT 2", SqlStatementKind.QUERY);
+		history = remember(history, " SELECT 1", SqlStatementKind.SIMULATION);
 
 		assertEquals(2, history.size());
-		assertEquals("SELECT 1", SqlFunctions.historyStatement(history.get(0)));
-		assertEquals(SqlStatementKind.SIMULATION, SqlFunctions.historyKind(history.get(0)));
-		assertEquals(Double.valueOf(3), SqlFunctions.historyNumber(history.get(0)));
-		assertEquals("SELECT 2", SqlFunctions.historyStatement(history.get(1)));
+		assertEquals("SELECT 1", SqlConsolePage.historyStatement(InputValues.NONE, history.get(0)));
+		assertEquals(SqlStatementKind.SIMULATION, SqlConsolePage.historyKind(InputValues.NONE, history.get(0)));
+		assertEquals(Double.valueOf(3), SqlConsolePage.historyNumber(InputValues.NONE, history.get(0)));
+		assertEquals("SELECT 2", SqlConsolePage.historyStatement(InputValues.NONE, history.get(1)));
+	}
+
+	public void testActivatedStatement() {
+		SqlHistoryEntry entry = remember(null, "SELECT 1", SqlStatementKind.QUERY).get(0);
+		assertEquals("SELECT 1", SqlConsolePage.activatedStatement(row(entry)));
+		assertNull(SqlConsolePage.activatedStatement(row(null)));
+	}
+
+	private static ActionValues row(SqlHistoryEntry entry) {
+		return ActionValues.of(null, ActionArguments.of(SqlConsolePage.ROW, entry), List.of());
+	}
+
+	private static List<SqlHistoryEntry> remember(List<SqlHistoryEntry> history, String statement,
+			SqlStatementKind kind) {
+		ActionValues values = ActionValues.of(null,
+			ActionArguments.of(SqlConsolePage.HISTORY, history).with(SqlConsolePage.STATEMENT, statement), List.of());
+		return switch (kind) {
+			case QUERY -> SqlConsolePage.rememberQuery(values);
+			case UPDATE -> SqlConsolePage.rememberUpdate(values);
+			case SIMULATION -> SqlConsolePage.rememberSimulation(values);
+		};
 	}
 
 	public void testText() {
-		assertEquals("1793297509597", SqlFunctions.text(Double.valueOf(1793297509597L)));
-		assertEquals("-3", SqlFunctions.text(Double.valueOf(-3)));
-		assertFalse(SqlFunctions.text(Double.valueOf(1.5)).equals("1"));
-		assertEquals("name1", SqlFunctions.text("name1"));
-		assertNull(SqlFunctions.text(null));
+		assertEquals("1793297509597", SqlConsolePage.text(InputValues.NONE, Double.valueOf(1793297509597L)));
+		assertEquals("-3", SqlConsolePage.text(InputValues.NONE, Double.valueOf(-3)));
+		assertFalse(SqlConsolePage.text(InputValues.NONE, Double.valueOf(1.5)).equals("1"));
+		assertEquals("name1", SqlConsolePage.text(InputValues.NONE, "name1"));
+		assertNull(SqlConsolePage.text(InputValues.NONE, null));
 	}
 
 	public void testTables() {
 		assertTrue(SqlFunctions.tables().contains(TABLE));
 	}
 
+	/** The tables are ordered in the language of the user. */
+	public void testTableOrder() {
+		String prefix = "TEST_ORDER_";
+		List<String> names = List.of(prefix + "apfel", prefix + "Arzt", prefix + "Ärzte", prefix + "Zoo");
+		names.forEach(name -> SqlFunctions.update("CREATE TABLE \"" + name + "\" (ID INTEGER)"));
+		try {
+			assertEquals(names, SqlFunctions.tables().stream().filter(name -> name.startsWith(prefix)).toList());
+		} finally {
+			names.forEach(name -> SqlFunctions.update("DROP TABLE \"" + name + "\""));
+		}
+	}
+
 	public void testTableSuggestions() {
 		String text = "SELECT * FROM test_sql_c";
-		List<Map<String, Object>> suggestions = SqlFunctions.tableSuggestions(text, text.length());
+		List<Map<String, Object>> suggestions = SqlConsolePage.tableSuggestions(null, text, text.length());
 		Map<String, Object> suggestion = suggestions.stream()
 			.filter(entry -> TABLE.equals(entry.get(ScriptSuggestionSource.LABEL)))
 			.findFirst().orElseThrow();
@@ -195,12 +235,12 @@ public class TestSqlFunctions extends BasicTestCase {
 		}
 
 		String quoted = "SELECT * FROM A JOIN \"TEST_SQL";
-		Map<String, Object> afterQuote = SqlFunctions.tableSuggestions(quoted, quoted.length()).get(0);
+		Map<String, Object> afterQuote = SqlConsolePage.tableSuggestions(null, quoted, quoted.length()).get(0);
 		assertEquals(Integer.valueOf(quoted.indexOf('"')), afterQuote.get(ScriptSuggestionSource.FROM));
 
 		// No table name is expected at the caret.
-		assertEquals(List.of(), SqlFunctions.tableSuggestions("SELECT * FROM X WHERE ", 22));
-		assertEquals(List.of(), SqlFunctions.tableSuggestions("SELECT TEST_SQL", 15));
+		assertEquals(List.of(), SqlConsolePage.tableSuggestions(null, "SELECT * FROM X WHERE ", 22));
+		assertEquals(List.of(), SqlConsolePage.tableSuggestions(null, "SELECT TEST_SQL", 15));
 	}
 
 	private static int countChanged() {

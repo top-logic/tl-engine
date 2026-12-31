@@ -14,6 +14,7 @@ import java.util.TreeSet;
 import com.top_logic.basic.func.Function0;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.tool.boundsec.wrap.BoundedRole;
+import com.top_logic.util.TLCollator;
 
 /**
  * The security roles an administrator can pick from when writing a {@link ToolAccessPolicy}.
@@ -68,7 +69,7 @@ public class AllSecurityRoles extends Function0<List<String>> {
 	 * @return The option list, alphabetically and without duplicates.
 	 */
 	static List<String> union(Collection<String> existingRoles, ToolAccessPolicy policy) {
-		Set<String> roles = new TreeSet<>();
+		Set<String> roles = new TreeSet<>(new TLCollator());
 		for (String name : existingRoles) {
 			if (name != null && !name.isBlank()) {
 				roles.add(name);

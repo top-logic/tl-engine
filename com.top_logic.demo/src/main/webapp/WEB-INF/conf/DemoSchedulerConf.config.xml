@@ -5,7 +5,6 @@
 		<config service-class="com.top_logic.util.sched.Scheduler">
 			<instance class="com.top_logic.util.sched.Scheduler"
 				max-task="100"
-				polling-interval="1000"
 			>
 				<task class="com.top_logic.mail.proxy.ConfiguredMailServerDaemon"
 					activated="%IMAP_ACTIVE%"

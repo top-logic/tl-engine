@@ -12,6 +12,7 @@
 	the same.
 -->
 <view>
+	<access-control operation="Administration"/>
 	<channels>
 		<channel name="state"/>
 		<channel name="reload"/>

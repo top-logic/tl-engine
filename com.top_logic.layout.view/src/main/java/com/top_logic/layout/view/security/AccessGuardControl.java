@@ -17,9 +17,10 @@ import java.util.function.Supplier;
 import com.top_logic.basic.listener.Registration;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.TeardownScope;
+import com.top_logic.layout.react.control.common.ReactAlertControl;
+import com.top_logic.layout.react.control.layout.CollapsibleChild;
 import com.top_logic.layout.react.control.layout.ReactDeckPaneControl;
 import com.top_logic.layout.react.control.layout.ReactInsetControl;
-import com.top_logic.layout.react.control.common.ReactAlertControl;
 import com.top_logic.layout.react.control.overlay.ReactSnackbarControl.Variant;
 import com.top_logic.layout.view.ViewBuildObserver;
 import com.top_logic.layout.view.ViewContext;
@@ -81,8 +82,15 @@ import com.top_logic.util.Resources;
  * The displayed control is the {@link #showContent(ReactControl) content} of a
  * {@link ReactDeckPaneControl} without cards.
  * </p>
+ *
+ * <p>
+ * The displayed control collapses in the area the guard is laid out in: it has the
+ * {@link #setCollapseContainer(CollapsibleChild.CollapseContainer) container} of the guard exactly
+ * while it is displayed. Kept content reports nothing to the area, which another control may fill
+ * meanwhile, and takes over the state of the area when it is displayed again.
+ * </p>
  */
-public class AccessGuardControl extends ReactDeckPaneControl {
+public class AccessGuardControl extends ReactDeckPaneControl implements CollapsibleChild {
 
 	private final ViewContext _context;
 
@@ -119,6 +127,9 @@ public class AccessGuardControl extends ReactDeckPaneControl {
 	 * the content was taken away and what replaces it is not decided.
 	 */
 	private boolean _pending = true;
+
+	/** @see #setCollapseContainer(CollapsibleChild.CollapseContainer) */
+	private CollapseContainer _collapseContainer;
 
 	/**
 	 * Creates a {@link AccessGuardControl}.
@@ -307,6 +318,44 @@ public class AccessGuardControl extends ReactDeckPaneControl {
 				retireContent();
 			}
 		});
+	}
+
+	/**
+	 * Displays the given control, and passes the {@link #setCollapseContainer(CollapseContainer)
+	 * container} on from the one displayed so far.
+	 */
+	@Override
+	public void showContent(ReactControl content) {
+		ReactControl former = getContent();
+		if (former == content) {
+			super.showContent(content);
+			return;
+		}
+		if (_collapseContainer != null) {
+			// The given control starts in its place, even if the former one is in a window of its own or
+			// asked for a size of its own. Whether the area is collapsed is the choice of the user and
+			// stays.
+			_collapseContainer.hidden(false);
+			_collapseContainer.releaseSize();
+		}
+		super.showContent(content);
+		handContainer(former, null);
+		handContainer(content, _collapseContainer);
+	}
+
+	/**
+	 * Hands the given container on to the displayed control.
+	 */
+	@Override
+	public void setCollapseContainer(CollapseContainer container) {
+		_collapseContainer = container;
+		handContainer(getContent(), container);
+	}
+
+	private static void handContainer(ReactControl control, CollapseContainer container) {
+		if (control instanceof CollapsibleChild collapsible) {
+			collapsible.setCollapseContainer(container);
+		}
 	}
 
 	private boolean isVisible() {

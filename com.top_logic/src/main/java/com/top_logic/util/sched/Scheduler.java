@@ -12,6 +12,9 @@ import static com.top_logic.util.sched.task.TaskCommon.*;
 
 import java.lang.Thread.State;
 import java.sql.SQLException;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -21,7 +24,9 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.Stack;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.locks.Condition;
@@ -29,6 +34,7 @@ import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.ReentrantLock;
 
 import com.top_logic.base.administration.MaintenanceWindowManager;
+import com.top_logic.base.administration.MaintenanceWindowManager.MaintenanceStateListener;
 import com.top_logic.base.cluster.ClusterManager;
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.DebugHelper;
@@ -64,6 +70,7 @@ import com.top_logic.basic.module.TypedRuntimeModule;
 import com.top_logic.basic.module.category.OperationsCategory;
 import com.top_logic.basic.sched.ScheduledThread;
 import com.top_logic.basic.sched.SchedulerService;
+import com.top_logic.basic.sched.Timetable;
 import com.top_logic.basic.sql.ConnectionPool;
 import com.top_logic.basic.sql.ConnectionPoolRegistry;
 import com.top_logic.basic.sql.PooledConnection;
@@ -107,7 +114,6 @@ import com.top_logic.util.sched.task.composite.CompositeTask;
 import com.top_logic.util.sched.task.log.TaskLog;
 import com.top_logic.util.sched.task.log.TaskLogWrapper;
 import com.top_logic.util.sched.task.result.TaskResult;
-import com.top_logic.util.sched.task.result.TaskResultWrapper;
 import com.top_logic.util.sched.task.schedule.OnStartup;
 import com.top_logic.util.sched.task.schedule.SchedulingAlgorithm;
 
@@ -197,16 +203,24 @@ public class Scheduler extends ConfiguredManagedClass<SchedulerConfig> implement
 		long getPastTaskTime();
 
 		/**
-		 * Polling interval.
+		 * The longest time after which the {@link Scheduler} checks its plan.
+		 * 
+		 * <p>
+		 * The {@link Scheduler} waits until the next {@link Task} is due, no matter how long this
+		 * interval is. The check is only needed for changes that the {@link Scheduler} is not
+		 * informed about, e.g. a change of the system clock. A short interval causes load without
+		 * starting any {@link Task} earlier.
+		 * </p>
 		 * 
 		 * @implNote The configuration value is given in milliseconds.
 		 */
 		@LongDefault(DEFAULT_POLLING_INTERVAL)
 		@Format(MillisFormat.class)
+		@Label("Safety interval")
 		long getPollingInterval();
 
 		/**
-		 * Maximum amount of time that a task may run until it is forcefully stopped.
+		 * Maximum amount of time that a task may run until it is signaled to stop.
 		 * 
 		 * @implNote The configuration value is given in milliseconds.
 		 */
@@ -218,7 +232,8 @@ public class Scheduler extends ConfiguredManagedClass<SchedulerConfig> implement
 		 * Maximum time that a {@link Task} may ignore a stop request.
 		 * 
 		 * <p>
-		 * If this time is exceeded, a {@link Task} is killed.
+		 * If this time is exceeded, an error is logged. The {@link Task} keeps running, other
+		 * {@link Task}s are started meanwhile.
 		 * </p>
 		 * 
 		 * @implNote The configuration value is given in milliseconds.
@@ -262,18 +277,42 @@ public class Scheduler extends ConfiguredManagedClass<SchedulerConfig> implement
 
 	}
 
+	/**
+	 * Time in milliseconds by which the start of a past run may be in the future.
+	 * 
+	 * <p>
+	 * Such a start has been taken from the clock of another cluster node that is ahead of this one,
+	 * or from the clock of this node before it was set back a little: The run counts as executed. A
+	 * start further in the future shows that the clock has been set back: The dates in between are
+	 * scheduled again.
+	 * </p>
+	 * 
+	 * <p>
+	 * The clocks of the cluster nodes must be synchronized with at least this accuracy. A task that
+	 * is to run only once in the cluster may run twice for the same date, if the clocks of the nodes
+	 * are further apart.
+	 * </p>
+	 */
+	public static final long CLOCK_TOLERANCE = 60 * 1000;
+
 	private enum TaskStartResponse {
 
 		/** Task has been started. Continue with the next task. */
 		NEXT,
 
 		/**
-		 * Reschedule, but not immediately. Wait until the other tasks have been started. Wait, as
-		 * otherwise the scheduler might end up trying to start just this task and ignoring the
-		 * others. That would happen if this task has the lowest "getNextShed" value, but cannot be
-		 * started for some reason. (Maintenance mode, cluster lock, ...)
+		 * The task has not been started. Try again at its {@link Task#getNextShed() next schedule},
+		 * but not before the {@link SchedulerConfig#getWaitAfterFailTime() time to wait after a
+		 * failure}. Without that pause, a failing start, or a task with a very short interval that
+		 * is inactive or running on another cluster node, would keep the scheduler busy.
 		 */
 		RESCHEDULE_DELAYED,
+
+		/**
+		 * The task is due, but has to wait for an event that {@link Scheduler#wakeUp() wakes up} the
+		 * scheduler. Try again in each following round.
+		 */
+		BLOCKED,
 
 	}
 
@@ -331,6 +370,28 @@ public class Scheduler extends ConfiguredManagedClass<SchedulerConfig> implement
 	private static final String STATE_INACTIVE = "inactive";
 
 	private final SchedulerEntryStorage _entries = new SchedulerEntryStorage();
+
+	/**
+	 * The next date at which something has to be done for a top-level {@link Task}:
+	 * 
+	 * <ul>
+	 * <li>{@link com.top_logic.util.sched.entry.SchedulerEntry.State#WAITING}: The task has to be
+	 * started, or its failed start has to be repeated. A waiting task without a date is due, but
+	 * {@link TaskStartResponse#BLOCKED blocked}. It is checked in each round.</li>
+	 * <li>{@link com.top_logic.util.sched.entry.SchedulerEntry.State#RUNNING}: The maximum time of
+	 * the run or the time to react to the stop signal ends.</li>
+	 * </ul>
+	 */
+	private final Timetable<SchedulerEntry> _timetable;
+
+	/**
+	 * The {@link #monotonicMillis() time}, at which the scheduler checks its plan, even if nothing is
+	 * due until then.
+	 */
+	private long _nextCheck;
+
+	/** The {@link #monotonicMillis() time}, before which {@link #applyFixes()} does nothing. */
+	private long _nextFixAttempt = monotonicMillis();
 
     /**
 	 * Polling interval.
@@ -433,14 +494,14 @@ public class Scheduler extends ConfiguredManagedClass<SchedulerConfig> implement
 
 	private final List<Task> _taskEndResultFix = new ArrayList<>();
 
-	private boolean _fixLeaveMaintenanceMode = false;
+	private volatile boolean _fixLeaveMaintenanceMode = false;
 
 	/**
 	 * Stores the names and not the tasks itself to prevent an infinite recursion. This happens if a
 	 * Task is searched by name via {@link #getTaskByName(String)} during the scheduler creation.
 	 * And the task log cleanup is done during the scheduler creation.
 	 */
-	private final List<String> _taskLogsToFix = new ArrayList<>();
+	private final Set<String> _taskLogsToFix = ConcurrentHashMap.newKeySet();
 
 	private volatile boolean _suspended = false;
 
@@ -458,6 +519,8 @@ public class Scheduler extends ConfiguredManagedClass<SchedulerConfig> implement
 		maxTasktime = config.getMaxTasktime();
 		timeToKill = config.getTimeToKill();
 		maxTask = config.getMaxTask();
+		_timetable = new Timetable<>(new SchedulerClock(), Math.max(1, pollingInterval));
+		_timetable.addListener(this::nextDateChanged);
 		registerTasks(context, config);
 		_dbProperties = new DBProperties(ConnectionPoolRegistry.getDefaultConnectionPool());
 	}
@@ -644,6 +707,9 @@ public class Scheduler extends ConfiguredManagedClass<SchedulerConfig> implement
 		getEntries().remove(aTask);
 		removeAfterTaskDoneActions(aTask);
 		entry.get().remove();
+		synchronized (this) {
+			_timetable.remove(entry.get());
+		}
 		return true;
     }
 
@@ -665,8 +731,7 @@ public class Scheduler extends ConfiguredManagedClass<SchedulerConfig> implement
     }
 
 	/**
-	 * Lets the dispatch thread start its next round now instead of after the
-	 * {@link #getPollingInterval() polling interval}.
+	 * Lets the dispatch thread start its next round now instead of waiting for the next date.
 	 * 
 	 * <p>
 	 * A wake-up while the scheduler is {@link #isSuspended() suspended} or stopping has no effect
@@ -742,7 +807,10 @@ public class Scheduler extends ConfiguredManagedClass<SchedulerConfig> implement
 				if (!success) {
 					Logger.error("Task '" + name + "' failed while waiting for the maintenance mode."
 						+ " It will be scheduled again as soon as possible.", Scheduler.class);
-					entry.setState(SchedulerEntry.State.WAITING);
+					synchronized (this) {
+						entry.setState(SchedulerEntry.State.WAITING);
+						setDate(entry, retryDate());
+					}
 				}
 			}
 		};
@@ -757,24 +825,32 @@ public class Scheduler extends ConfiguredManagedClass<SchedulerConfig> implement
 		// instead of in the next regular round of the dispatch thread.
 		entry.createThread(this::wakeUp);
 		entry.getThread().setUncaughtExceptionHandler(LoggingExceptionHandler.INSTANCE);
-		entry.getThread().start(now());
+		long start = now();
+		setDate(entry, after(start, maxTasktime));
+		entry.getThread().start(start);
 		entry.setState(SchedulerEntry.State.RUNNING);
+		if (entry.isRunEnded()) {
+			// The wake-up at the end of the run may have been consumed before the task was marked as
+			// running, if the task was not started by the dispatch thread.
+			wakeUp();
+		}
 		Logger.info("Started task: " + entry, this);
 	}
 
 	private void startTasks() {
 		long count = 0;
-		List<SchedulerEntry> waiting = getWaitingEntries();
-		while (waiting.size() > 0) {
+		for (SchedulerEntry entry : getStartableEntries()) {
+			Task task = entry.getTask();
 			int running = getActiveEntries().size();
 			if (running >= maxTask) {
+				// The end of a run wakes up the scheduler.
 				Logger.info("Tasks are not scheduled, as " + running + " are alreay running and "
 						+ maxTask + " is the maximum.", Scheduler.class);
 				break;
 			}
 
-			SchedulerEntry entry = waiting.remove(0);
 			long nextShed;
+			boolean forced;
 			synchronized (this) {
 				/* Decide under the lock of reschedule(SchedulerEntry, long): A task that is added,
 				 * started manually or activated during this round gets its next schedule from
@@ -784,29 +860,30 @@ public class Scheduler extends ConfiguredManagedClass<SchedulerConfig> implement
 				if (entry.getState() != SchedulerEntry.State.WAITING) {
 					continue;
 				}
-				nextShed = entry.getTask().getNextShed();
+				nextShed = task.getNextShed();
+				forced = task.isForcedRun();
 				if (nextShed == SchedulingAlgorithm.NO_SCHEDULE) {
 					// Implicitly remove the task from 'tasks' by not re-adding it.
 					entry.setState(SchedulerEntry.State.DONE);
 				} else if (now() < nextShed) {
-					// If it is too early for this task, it is also too early for all other tasks
-					// in the list, as the list is sorted by the task start times. Therefore, don't
-					// try to schedule any further tasks this time.
-					break;
+					setDate(entry, nextShed);
+					continue;
 				} else {
 					entry.setState(SchedulerEntry.State.STARTING);
 				}
 			}
 			if (nextShed == SchedulingAlgorithm.NO_SCHEDULE) {
-				logNoNextSchedule(entry.getTask());
+				logNoNextSchedule(task);
 				continue;
 			}
-			TaskStartResponse requestedResponse = tryStartTask(entry);
-			switch (requestedResponse) {
+			switch (tryStartTask(entry)) {
 				case NEXT:
 					count++;
 					break;
 				case RESCHEDULE_DELAYED:
+					waitForNextStart(entry, forced);
+					break;
+				case BLOCKED:
 					entry.setState(SchedulerEntry.State.WAITING);
 					break;
 			}
@@ -814,6 +891,37 @@ public class Scheduler extends ConfiguredManagedClass<SchedulerConfig> implement
 		if (count > 0) {
 			status.append(" Started ").append(count);
 		}
+	}
+
+	/**
+	 * Lets a {@link Task} that has not been started wait for its next start.
+	 * 
+	 * @param wasForced
+	 *        Whether the start that did not happen was a {@link Task#isForcedRun() forced} one.
+	 * 
+	 * @see TaskStartResponse#RESCHEDULE_DELAYED
+	 */
+	private synchronized void waitForNextStart(SchedulerEntry entry, boolean wasForced) {
+		Task task = entry.getTask();
+		long nextShed = task.getNextShed();
+		if (nextShed == SchedulingAlgorithm.NO_SCHEDULE) {
+			entry.setState(SchedulerEntry.State.DONE);
+			logNoNextSchedule(task);
+			return;
+		}
+		entry.setState(SchedulerEntry.State.WAITING);
+		boolean requestedMeanwhile = task.isForcedRun() && !wasForced;
+		setDate(entry, requestedMeanwhile ? nextShed : Math.max(nextShed, retryDate()));
+	}
+
+	/**
+	 * The waiting entries whose date has been reached, including those that have been
+	 * {@link TaskStartResponse#BLOCKED blocked} in an earlier round.
+	 */
+	private List<SchedulerEntry> getStartableEntries() {
+		List<SchedulerEntry> result = getWaitingEntries();
+		result.removeIf(entry -> _timetable.getDate(entry) != Timetable.NO_DATE);
+		return result;
 	}
 
 	private List<SchedulerEntry> getWaitingEntries() {
@@ -835,7 +943,7 @@ public class Scheduler extends ConfiguredManagedClass<SchedulerConfig> implement
 			logError("Failed to start task '" + task.getName() + "'. The task might be in an inconsistent state."
 				+ " That can cause duplicate, missing or wrong executions.", ex);
 			synchronized (_maintenanceModeLockObject) {
-				_fixLeaveMaintenanceMode = (_maintenanceModeRequester == task);
+				_fixLeaveMaintenanceMode |= (_maintenanceModeRequester == task);
 			}
 			fixClusterLockAfterFailedStart(task);
 			return ensureActiveOrScheduled(entry);
@@ -918,7 +1026,7 @@ public class Scheduler extends ConfiguredManagedClass<SchedulerConfig> implement
 			Logger.info("Task '" + task.getName()
 				+ "' cannot be started, as the maintenance mode is active (or requested)"
 				+ " and the task is not configured as maintenance mode compatible.", Scheduler.class);
-			return TaskStartResponse.RESCHEDULE_DELAYED;
+			return TaskStartResponse.BLOCKED;
 		}
 		if ((!task.isNodeLocal()) && !task.isPersistent()) {
 			String message = "A none local but none-persistent Task ('" + task.getName()
@@ -930,10 +1038,11 @@ public class Scheduler extends ConfiguredManagedClass<SchedulerConfig> implement
 			return TaskStartResponse.NEXT;
 		}
 		if ((!task.isNodeLocal()) && task.isPersistent()) {
+			long dueDate = task.getNextShed();
 			boolean runLocally = requestClusterLock(task);
 			if (!runLocally) {
-				task.markAsRun(getRemoteStartDate(task).getTime());
-				task.calcNextShed(now);
+				markRecordedRun(task);
+				skipDueRun(task, dueDate, now);
 				Logger.info("Task '" + task.getName() + "' cannot be started,"
 					+ " as it is or recently was running on an other cluster node.", Scheduler.class);
 				return TaskStartResponse.RESCHEDULE_DELAYED;
@@ -946,6 +1055,19 @@ public class Scheduler extends ConfiguredManagedClass<SchedulerConfig> implement
 		}
 		startTask(entry);
 		return TaskStartResponse.NEXT;
+	}
+
+	/**
+	 * Calculates the next schedule of a {@link Task} whose due run is replaced by a run of another
+	 * cluster node, also if that one has been started before the due date.
+	 */
+	private void skipDueRun(Task task, long dueDate, long now) {
+		long notBefore = Math.max(now, dueDate + 1);
+		long next = task.calcNextShed(notBefore);
+		if (next > notBefore && !task.isForcedRun()) {
+			// Keep the due date from being scheduled again, when the plan is checked.
+			task.markAsRun(dueDate);
+		}
 	}
 
 	/**
@@ -964,12 +1086,29 @@ public class Scheduler extends ConfiguredManagedClass<SchedulerConfig> implement
 		return isInMaintenanceMode() || isEnteringMaintenanceMode();
 	}
 
-	private Date getRemoteStartDate(final Task task) {
-		TaskResult currentResult = task.getLog().getCurrentResult();
-		if (currentResult == null) {
-			return new Date(SchedulingAlgorithm.NO_SCHEDULE);
+	/**
+	 * {@link Task#markAsRun(long) Marks} the given {@link Task} as run at the start of the last run
+	 * recorded in its log.
+	 * 
+	 * <p>
+	 * A start in the future by more than {@link #CLOCK_TOLERANCE} is ignored: It has been recorded
+	 * before the system clock was set back, and does not tell when the {@link Task} has run
+	 * according to the current time.
+	 * </p>
+	 * 
+	 * @return The last run, or <code>null</code>, if there is none with a usable start.
+	 */
+	private TaskResult markRecordedRun(Task task) {
+		TaskResult lastRun = task.getLog().getCurrentResult();
+		if (lastRun == null) {
+			return null;
 		}
-		return currentResult.getStartDate();
+		long start = lastRun.getStartDate().getTime();
+		if (start > now() + CLOCK_TOLERANCE) {
+			return null;
+		}
+		task.markAsRun(start);
+		return lastRun;
 	}
 
 	/**
@@ -1017,30 +1156,64 @@ public class Scheduler extends ConfiguredManagedClass<SchedulerConfig> implement
 		return logWrapper.isClusterLockSet() && !logWrapper.hasClusterLock();
 	}
 
+	/**
+	 * Whether the run, for which the given {@link Task} is due, has already been executed.
+	 * 
+	 * <p>
+	 * A run that started before the due date, e.g. one started manually, does not replace the due
+	 * run.
+	 * </p>
+	 */
 	private boolean runRecently(Task task) {
-		TaskLogWrapper logWrapper = (TaskLogWrapper) task.getLog();
-		TaskResultWrapper currentResult = logWrapper.getCurrentResult();
-		if (currentResult == null) {
+		long dueDate = task.getNextShed();
+		TaskResult lastRun = markRecordedRun(task);
+		if (lastRun == null) {
 			return false;
 		}
-		long lastRun = currentResult.getStartDate().getTime();
-		boolean update = task.markAsRun(lastRun);
-		if (update) {
-			long now = now();
-
-			long nextSchedule = task.calcNextShed(Math.max(task.getLastSchedule() + 1, now - pollingInterval));
-			if (nextSchedule == SchedulingAlgorithm.NO_SCHEDULE) {
-				// If the task does not want to run any more, something changed,
-				// as this method is only called to run the task.
-				return true;
-			}
-
-			return nextSchedule > now;
+		long start = lastRun.getStartDate().getTime();
+		long notBefore = start >= dueDate ? start + 1 : dueDate;
+		long nextSchedule = task.calcNextShed(notBefore);
+		if (nextSchedule == SchedulingAlgorithm.NO_SCHEDULE) {
+			// If the task does not want to run any more, something changed,
+			// as this method is only called to run the task.
+			return true;
 		}
-		return false;
+		// A task without a pause between its schedules is due again at once.
+		return nextSchedule > Math.max(now(), notBefore);
 	}
 
-	/** Stop all {@link Task}s that where executing to long, some way */
+	/**
+	 * Handles the running tasks among the given due entries: Their maximum time of the run or the
+	 * time to react to the stop signal has ended.
+	 */
+	private void checkOvertime(List<SchedulerEntry> due) {
+		Stack<SchedulerEntry> overtime = new Stack<>();
+		for (SchedulerEntry entry : due) {
+			if (entry.getState() != SchedulerEntry.State.RUNNING || entry.isRunEnded()) {
+				continue;
+			}
+			if (entry.isOvertimeIgnored()) {
+				Logger.error("Task '" + entry.getTask().getName() + "' is still running "
+					+ DebugHelper.getTime(timeToKill) + " after it has been signaled to stop.", Scheduler.class);
+			} else {
+				overtime.push(entry);
+			}
+		}
+		if (!overtime.isEmpty()) {
+			status.append(" Overtime ").append(overtime.size());
+			handleOvertime(overtime);
+		}
+	}
+
+	/**
+	 * Signals all given {@link Task}s, which have been running too long, to stop.
+	 * 
+	 * <p>
+	 * Does not wait for the end of the {@link Task}s. One that is still running after the
+	 * {@link SchedulerConfig#getTimeToKill() time to react to the signal} is reported in a later
+	 * round.
+	 * </p>
+	 */
 	protected void handleOvertime(Stack<SchedulerEntry> overtime) {
         while (overtime.size() > 0) {
 			SchedulerEntry entry = overtime.pop();
@@ -1052,17 +1225,8 @@ public class Scheduler extends ConfiguredManagedClass<SchedulerConfig> implement
 				Logger.error("Failed to signalStop() to " + theCulprit + " will be ignored", this);
 				continue;
             }
-            try {
-				entry.getThread().join(timeToKill);
-            }
-            catch (InterruptedException ix) {
-				Logger.error("Interupted while handleOvertime()", this);
-            }
-			if (entry.getThread().isAlive()) {
-				Logger.error("Failed to signalStop() to " + theCulprit + ".", this);
-            }
+			setDate(entry, after(now(), timeToKill));
         }
-        
     }
 
 	private boolean signalStop(SchedulerEntry entry) {
@@ -1265,13 +1429,75 @@ public class Scheduler extends ConfiguredManagedClass<SchedulerConfig> implement
 			if ((state != SchedulerEntry.State.WAITING) && (state != SchedulerEntry.State.DONE)) {
 				return;
 			}
-			if (task.getNextSchedule().hasValue()) {
+			long nextShed = task.getNextShed();
+			if (nextShed != SchedulingAlgorithm.NO_SCHEDULE) {
 				schedulerEntry.setState(SchedulerEntry.State.WAITING);
 			} else {
 				logNoNextSchedule(task);
 				schedulerEntry.setState(SchedulerEntry.State.DONE);
 			}
+			setDate(schedulerEntry, nextShed);
 		}
+	}
+
+	/**
+	 * Sets the date of the given entry in the {@link #_timetable}, unless the entry has been
+	 * {@link #removeTask(Task) removed}.
+	 */
+	private synchronized void setDate(SchedulerEntry entry, long date) {
+		if (!entry.isRemoved()) {
+			_timetable.schedule(entry, date);
+		}
+	}
+
+	/** When to try again, what has failed now. */
+	private long retryDate() {
+		return after(now(), getConfig().getWaitAfterFailTime());
+	}
+
+	/** The date the given number of milliseconds after the given one. */
+	private static long after(long date, long millis) {
+		return millis > Long.MAX_VALUE - date ? Long.MAX_VALUE : date + millis;
+	}
+
+	/**
+	 * Lets the dispatch thread wait for a date that has become the first one.
+	 */
+	private void nextDateChanged(boolean earlier) {
+		// The dispatch thread itself calculates its waiting time after its changes.
+		if (earlier && Thread.currentThread() != schedulerThread) {
+			wakeUp();
+		}
+	}
+
+	/** Milliseconds that pass independently of the system clock, only useful for differences. */
+	private static long monotonicMillis() {
+		return TimeUnit.NANOSECONDS.toMillis(System.nanoTime());
+	}
+
+	/** View of the {@link Scheduler#now() scheduler time}. */
+	private final class SchedulerClock extends Clock {
+
+		@Override
+		public long millis() {
+			return now();
+		}
+
+		@Override
+		public Instant instant() {
+			return Instant.ofEpochMilli(millis());
+		}
+
+		@Override
+		public ZoneId getZone() {
+			return ZoneId.systemDefault();
+		}
+
+		@Override
+		public Clock withZone(ZoneId zone) {
+			throw new UnsupportedOperationException("Only the time is used.");
+		}
+
 	}
 
 	/**
@@ -1716,6 +1942,7 @@ public class Scheduler extends ConfiguredManagedClass<SchedulerConfig> implement
 			RuntimeException retryError = ExceptionUtil.createException(message, result.getReason());
 			Logger.error(retryError.getMessage(), retryError, Scheduler.class);
 			_fixLeaveMaintenanceMode = true;
+			wakeUp();
 		}
 	}
 
@@ -1778,56 +2005,17 @@ public class Scheduler extends ConfiguredManagedClass<SchedulerConfig> implement
 		}
 	}
 
-	/** internal method check for {@link Task}s running too long */
+	/** Processes the end of the {@link Task}s that are no longer running. */
 	protected void checkRunning() {
-       
-		// Tasks that where executing too long
-       Stack<SchedulerEntry> overtime = null;
-       
-		// Tasks that are done are collected here
-       Stack<SchedulerEntry> done     = null;
-       
+		Stack<SchedulerEntry> done = new Stack<>();
 		synchronized (this) {
-			long now = now();
-			Iterator<SchedulerEntry> entries = getRunningTopLevelEntries().iterator();
-			while (entries.hasNext()) {
-				SchedulerEntry entry = entries.next();
-				Task task = entry.getTask();
-				if (entry.getThread() == null) {
-					// Happens only in error cases
-				}
+			for (SchedulerEntry entry : getRunningTopLevelEntries()) {
 				if (hasTerminated(entry)) {
-					// fine remove / reshedule it
-                    if (done == null) {
-                        done = new Stack<>();
-                    }
-                    done.push(entry);
-					continue;
+					done.push(entry);
 				}
-				long started = task.getStarted();
-				if (started == Task.STARTING) {
-					// Task is about to start
-						continue;
-					}
-				long diff = now - started;
-				if (diff > maxTasktime && !entry.isOvertimeIgnored()) {
-					Logger.info("Task " + task + " running too long " + (diff / 1000.0) + " seconds",
-							Scheduler.class);
-					if (overtime == null) {
-						overtime = new Stack<>();
-					}
-					overtime.push(entry);
-				}
-			} // while
-		} // synchronized
-        
-        // handle overtime outside of synchronized block ...
-        if (overtime != null) {
-            status.append(" Overtime ").append(overtime.size());
-            handleOvertime(overtime);
-        }
-
-        if (done != null) {
+			}
+		}
+		if (!done.isEmpty()) {
             status.append(" Done ").append(done.size());
             handleDone(done);
         }
@@ -1855,7 +2043,12 @@ public class Scheduler extends ConfiguredManagedClass<SchedulerConfig> implement
 		} catch (InterruptedException ex) {
 			Logger.error("Unexpected InterruptedException", ex, Scheduler.class);
 		}
-		return thread.getState() == State.TERMINATED;
+		if (thread.getState() == State.TERMINATED) {
+			return true;
+		}
+		// Nothing else wakes up the scheduler when the thread terminates.
+		wakeUp();
+		return false;
 	}
 
 	/**
@@ -1890,6 +2083,8 @@ public class Scheduler extends ConfiguredManagedClass<SchedulerConfig> implement
 			// If this problem will directly occur again on next dispatch, the server would flood
 			// the log when not delaying for some time.
 			internalWait(getConfig().getWaitAfterFailTime());
+			// Continue with the work the failed round has left.
+			wakeUp();
 		}
 	}
 
@@ -1917,7 +2112,10 @@ public class Scheduler extends ConfiguredManagedClass<SchedulerConfig> implement
 			logDebug(Scheduler.class.getSimpleName() + " is suspended.");
 			return;
 		}
+		adjustDispatchStart();
+		List<SchedulerEntry> due = _timetable.takeDue();
 		status.append("Checking Tasks [");
+		checkOvertime(due);
 		checkRunning();
         status.append(']');
 		if (_shouldStop.get()) {
@@ -1927,7 +2125,55 @@ public class Scheduler extends ConfiguredManagedClass<SchedulerConfig> implement
 		startTasks();
         status.append(']');
 		applyFixes();
+		if (monotonicMillis() >= _nextCheck) {
+			// The due tasks have been started before, so that none of them is skipped.
+			checkPlan();
+			_nextCheck = after(monotonicMillis(), pollingInterval);
+		}
     }
+
+	/**
+	 * Moves the {@link #getDispatchStart() start of the dispatch} to the current time, if the system
+	 * clock has been set back before it.
+	 * 
+	 * <p>
+	 * Otherwise, all runs until the clock reaches that time again would count as runs before the
+	 * start, so that a task to be run {@link OnStartup on startup} would run over and over.
+	 * </p>
+	 */
+	private void adjustDispatchStart() {
+		long now = now();
+		if (_dispatchStart > now) {
+			_dispatchStart = now;
+		}
+	}
+
+	/**
+	 * Calculates the dates of all entries that are not due anew, e.g. for the case that the system
+	 * clock has been changed.
+	 */
+	private void checkPlan() {
+		long now = now();
+		_timetable.recalculate(entry -> recalculateDate(entry, now));
+	}
+
+	private synchronized long recalculateDate(SchedulerEntry entry, long now) {
+		long date = _timetable.getDate(entry);
+		switch (entry.getState()) {
+			case RUNNING:
+				return Math.min(date, after(now, entry.isOvertimeIgnored() ? timeToKill : maxTasktime));
+			case WAITING:
+				Task task = entry.getTask();
+				long nextShed = task.getNextShed();
+				if (nextShed != SchedulingAlgorithm.NO_SCHEDULE && nextShed <= now) {
+					// A due run waits for the repetition of its start, it must not be skipped.
+					return Math.min(date, after(now, getConfig().getWaitAfterFailTime()));
+				}
+				return task.calcNextShed(now);
+			default:
+				return date;
+		}
+	}
 
 	private void updateSessionRevision() {
 		try {
@@ -1941,14 +2187,29 @@ public class Scheduler extends ConfiguredManagedClass<SchedulerConfig> implement
 	 * Suspends this thread until new work has to be done.
 	 * 
 	 * <p>
-	 * Waits for the {@link #getPollingInterval() polling interval}, or until the scheduler is
-	 * {@link #wakeUp() woken up} or {@link #signalStop() should stop}.
+	 * Waits for the next date of a {@link Task}, but at most until the next check of the plan (see
+	 * {@link #getPollingInterval()}), or until the scheduler is {@link #wakeUp() woken up} or
+	 * {@link #signalStop() should stop}.
 	 * </p>
 	 */
 	protected void waitForWork() {
-		status.append(" ... sleeping ").append(DebugHelper.getTime(pollingInterval));
+		long waitTime = getWaitTime();
+		status.append(" ... sleeping ").append(DebugHelper.getTime(waitTime));
 		Logger.info(status.toString(), this);
-		internalWait(pollingInterval, true);
+		internalWait(waitTime, true);
+	}
+
+	private long getWaitTime() {
+		if (isSuspended()) {
+			// Dates passing by have no effect.
+			return pollingInterval;
+		}
+		long now = monotonicMillis();
+		long result = Math.min(_timetable.getDelay(), _nextCheck - now);
+		if (hasOpenFixes()) {
+			result = Math.min(result, _nextFixAttempt - now);
+		}
+		return Math.max(0, result);
 	}
 
 	/**
@@ -1974,9 +2235,6 @@ public class Scheduler extends ConfiguredManagedClass<SchedulerConfig> implement
 	 *        thread waiting for work does so.
 	 */
 	private void internalWait(long waitTime, boolean consumeWakeUp) {
-		if (waitTime <= 0) {
-			return;
-		}
 		_waitLock.lock();
 		try {
 			long nanosLeft = TimeUnit.MILLISECONDS.toNanos(waitTime);
@@ -1994,10 +2252,22 @@ public class Scheduler extends ConfiguredManagedClass<SchedulerConfig> implement
 	}
 
 	private void applyFixes() {
+		if (!hasOpenFixes() || monotonicMillis() < _nextFixAttempt) {
+			return;
+		}
 		leaveMaintenanceModeFix();
 		releaseClusterLocksFix();
 		writeTaskEndedResultFix();
 		fixTaskLog();
+		_nextFixAttempt = monotonicMillis();
+		if (hasOpenFixes()) {
+			_nextFixAttempt = after(_nextFixAttempt, getConfig().getWaitAfterFailTime());
+		}
+	}
+
+	private boolean hasOpenFixes() {
+		return _fixLeaveMaintenanceMode || !_clusterLocksToFix.isEmpty() || !_taskEndResultFix.isEmpty()
+			|| !_taskLogsToFix.isEmpty();
 	}
 
 	private void leaveMaintenanceModeFix() {
@@ -2108,6 +2378,7 @@ public class Scheduler extends ConfiguredManagedClass<SchedulerConfig> implement
 				if (result.isSuccess()) {
 					fixesIterator.remove();
 					Logger.info("Applied Fix: Fixed log of task '" + task.getName() + "'.", Scheduler.class);
+					startAfterFix(task);
 				} else {
 					Throwable reason = result.getReason();
 					Logger.error("Fix failed: Scheduler failed to fix log of task '" + task.getName()
@@ -2120,19 +2391,34 @@ public class Scheduler extends ConfiguredManagedClass<SchedulerConfig> implement
 		}
 	}
 
+	/** Lets a waiting {@link Task} start at its schedule again. */
+	private synchronized void startAfterFix(Task task) {
+		Maybe<SchedulerEntry> entry = getEntries().get(task);
+		if (entry.hasValue() && !entry.get().isChild()
+			&& entry.get().getState() == SchedulerEntry.State.WAITING) {
+			setDate(entry.get(), task.getNextShed());
+		}
+	}
+
 	/**
 	 * Add a {@link TaskLog} that has to be fixed by the scheduler. Until then, the {@link Task}
 	 * will not be scheduled.
 	 */
 	public void addTaskLogToFix(String taskName) {
 		_taskLogsToFix.add(taskName);
+		wakeUp();
 	}
 
 	/** Main Loop that will execute {@link Task}s */
 	@Override
 	public void run() {
+		MaintenanceWindowManager maintenanceWindow = MaintenanceWindowManager.getInstance();
+		// A task may wait for the end of the maintenance mode.
+		MaintenanceStateListener stateListener = (sender, oldState, newState) -> wakeUp();
+		maintenanceWindow.addMaintenanceStateListener(stateListener);
         try {
 			initThread();
+			_nextCheck = after(monotonicMillis(), pollingInterval);
 			while (!_shouldStop.get()) {
 			    dispatch();
 			}
@@ -2141,6 +2427,8 @@ public class Scheduler extends ConfiguredManagedClass<SchedulerConfig> implement
 			String message = "Scheduler failed. Tasks can no longer be scheduled. Cause: " + ex.getMessage();
 			Logger.fatal(message, ex, Scheduler.class);
 			throw new RuntimeException(message, ex);
+		} finally {
+			maintenanceWindow.removeMaintenanceStateListener(stateListener);
 		}
     }
 
@@ -2339,7 +2627,8 @@ public class Scheduler extends ConfiguredManagedClass<SchedulerConfig> implement
 	 * 
 	 * <p>
 	 * The {@link Scheduler} starts dispatching, when all services have started, or immediately
-	 * with the service, if the module system is already {@link ModuleUtil#isRunning() running}.
+	 * with the service, if the module system is already {@link ModuleUtil#isRunning() running}. If
+	 * the system clock is set back before the start, the start moves to the current time.
 	 * </p>
 	 * 
 	 * @return The start time in milliseconds, or {@link SchedulingAlgorithm#NO_SCHEDULE}, if this
@@ -2376,15 +2665,21 @@ public class Scheduler extends ConfiguredManagedClass<SchedulerConfig> implement
 	public void resume() {
 		skipAllMissedSchedules();
 		_suspended = false;
+		wakeUp();
 		logInfo("Resuming");
 	}
 
 	private synchronized void skipAllMissedSchedules() {
-		for (Task task : toTasks(getEntries().getTopLevelEntries())) {
+		for (SchedulerEntry entry : getEntries().getTopLevelEntries()) {
+			Task task = entry.getTask();
 			long now = now();
 			if (task.getNextShed() < now) {
 				task.markAsRun(now);
-				task.calcNextShed(now);
+				if (entry.getState() == SchedulerEntry.State.WAITING) {
+					reschedule(entry, now);
+				} else {
+					task.calcNextShed(now);
+				}
 			}
 		}
 	}
@@ -2481,8 +2776,7 @@ public class Scheduler extends ConfiguredManagedClass<SchedulerConfig> implement
 	 * Starts the dispatch thread.
 	 *
 	 * <p>
-	 * The first round of the dispatch thread does not wait for the {@link #getPollingInterval()
-	 * polling interval} but starts the due {@link Task}s, e.g. those scheduled
+	 * The first round of the dispatch thread starts the due {@link Task}s, e.g. those scheduled
 	 * {@link OnStartup on startup}, right away.
 	 * </p>
 	 */

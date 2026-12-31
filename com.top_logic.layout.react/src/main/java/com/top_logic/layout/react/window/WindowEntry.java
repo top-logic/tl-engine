@@ -5,9 +5,12 @@
  */
 package com.top_logic.layout.react.window;
 
+import java.util.HashSet;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import com.top_logic.base.context.TLSubSessionContext;
+import com.top_logic.basic.SubSessionContext;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.controlprovider.ReactControlProvider;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
@@ -78,6 +81,31 @@ public class WindowEntry {
 	 * @see #requestRebuild()
 	 */
 	private volatile boolean _rebuildRequested;
+
+	/**
+	 * Whether the {@link #_rebuildRequested requested} rebuild throws away unsaved changes.
+	 *
+	 * @see #isUnsavedDiscarded()
+	 */
+	private volatile boolean _unsavedDiscarded;
+
+	/**
+	 * The settings the displayed tree was built with, while a rebuild with other ones is
+	 * {@link #_rebuildRequested requested}; {@code null} otherwise.
+	 */
+	private volatile RegionalSettings _displayedSettings;
+
+	/** What keeps the window from being built anew. Guarded by itself. */
+	private final Set<RebuildHold> _holds = new HashSet<>();
+
+	/**
+	 * Starts the rebuild with the settings last {@link #requestSettings demanded}, {@code null} if the
+	 * window displays them. Guarded by {@link #_holds}.
+	 */
+	private Runnable _rebuild;
+
+	/** Whether {@link #_rebuild} starts once the last of the {@link #_holds} ends. Guarded by them. */
+	private boolean _rebuildWaiting;
 
 	/**
 	 * @see #getFocusCount()
@@ -154,7 +182,17 @@ public class WindowEntry {
 	 */
 	public void setRootControl(ReactControl rootControl) {
 		_rootControl = rootControl;
+		clearRebuildRequest();
+	}
+
+	private void clearRebuildRequest() {
 		_rebuildRequested = false;
+		_unsavedDiscarded = false;
+		_displayedSettings = null;
+		synchronized (_holds) {
+			_rebuild = null;
+			_rebuildWaiting = false;
+		}
 	}
 
 	/** The factory that creates the control tree for this window. */
@@ -386,8 +424,25 @@ public class WindowEntry {
 	 *           typically runs inside the very tree it asks to be replaced.
 	 *
 	 * @see #isRebuildRequested()
+	 * @see #requestRebuildKeepingUnsaved()
 	 */
 	public void requestRebuild() {
+		_unsavedDiscarded = true;
+		_rebuildRequested = true;
+	}
+
+	/**
+	 * Demands that the tree this entry holds is replaced, as {@link #requestRebuild()} does, but only
+	 * once the user has decided about the unsaved changes it holds.
+	 *
+	 * <p>
+	 * For a tree that is outdated but still valid, such as one displayed in the former language of
+	 * the user. Until the user has decided, the tree is rendered again and the demand stays.
+	 * </p>
+	 *
+	 * @see #isUnsavedDiscarded()
+	 */
+	public void requestRebuildKeepingUnsaved() {
 		_rebuildRequested = true;
 	}
 
@@ -399,6 +454,138 @@ public class WindowEntry {
 	 */
 	public boolean isRebuildRequested() {
 		return _rebuildRequested;
+	}
+
+	/**
+	 * Whether the {@link #isRebuildRequested() requested} rebuild replaces the tree whatever unsaved
+	 * changes it holds, without asking the user about them.
+	 *
+	 * @see #requestRebuild()
+	 * @see #requestRebuildKeepingUnsaved()
+	 */
+	public boolean isUnsavedDiscarded() {
+		return _unsavedDiscarded;
+	}
+
+	/**
+	 * Demands that the window displays its page with the given settings of its user.
+	 *
+	 * <p>
+	 * A window displaying them already keeps its tree, also when a rebuild with other settings has been
+	 * demanded in between. Otherwise the rebuild {@link #requestRebuildKeepingUnsaved() keeps unsaved
+	 * changes} and waits while there is a {@link ReactWindowRegistry#holdRebuild(String) hold} on the
+	 * window. Until it starts, the window goes on with the settings it displays.
+	 * </p>
+	 *
+	 * @param window
+	 *        The sub-session of this window.
+	 * @param settings
+	 *        The settings to display.
+	 * @param reload
+	 *        Tells the client of the window to load its page.
+	 */
+	void requestSettings(SubSessionContext window, RegionalSettings settings, Runnable reload) {
+		RegionalSettings displayed = _displayedSettings;
+		if (displayed == null) {
+			displayed = RegionalSettings.of(window);
+		}
+		if (settings.equals(displayed)) {
+			if (_rebuildRequested && !_unsavedDiscarded) {
+				displayed.applyTo(window);
+				clearRebuildRequest();
+			}
+			return;
+		}
+		_displayedSettings = displayed;
+		requestRebuildKeepingUnsaved();
+		Runnable rebuild = () -> {
+			settings.applyTo(window);
+			reload.run();
+		};
+		synchronized (_holds) {
+			_rebuild = rebuild;
+			_rebuildWaiting = !_holds.isEmpty();
+			if (_rebuildWaiting) {
+				return;
+			}
+		}
+		rebuild.run();
+	}
+
+	/**
+	 * Called when the page is rendered again as it is, because the work it shows is
+	 * {@link #isWorkRunning() running}: the rebuild follows once the work no longer needs the page.
+	 */
+	public void postponeRebuild() {
+		boolean ended;
+		Runnable rebuild;
+		synchronized (_holds) {
+			rebuild = _rebuild;
+			// The work may have ended since it was found running.
+			ended = _holds.isEmpty();
+			_rebuildWaiting = !ended;
+		}
+		if (ended && rebuild != null) {
+			rebuild.run();
+		}
+	}
+
+	/**
+	 * Called when the page is about to be built anew, so that nothing tells the client to load it a
+	 * second time.
+	 */
+	public void beginRebuild() {
+		synchronized (_holds) {
+			_rebuildWaiting = false;
+		}
+	}
+
+	/**
+	 * Whether the {@link #isRebuildRequested() requested} rebuild has to wait for work the window
+	 * shows, or for the message telling how it ended.
+	 *
+	 * @see ReactWindowRegistry#holdRebuild(String)
+	 */
+	public boolean isRebuildHeld() {
+		synchronized (_holds) {
+			return isRebuildDeferrable() && !_holds.isEmpty();
+		}
+	}
+
+	/**
+	 * Whether the {@link #isRebuildRequested() requested} rebuild has to wait even when the user
+	 * reloads the page, because the work the window shows is still running.
+	 */
+	public boolean isWorkRunning() {
+		synchronized (_holds) {
+			return isRebuildDeferrable() && _holds.stream().anyMatch(RebuildHold::isRunning);
+		}
+	}
+
+	private boolean isRebuildDeferrable() {
+		return _rebuildRequested && !_unsavedDiscarded;
+	}
+
+	/** Called by the given hold when it begins. */
+	void addHold(RebuildHold hold) {
+		synchronized (_holds) {
+			_holds.add(hold);
+		}
+	}
+
+	/** Called by the given hold when it ends; starts the rebuild waiting for it. */
+	void removeHold(RebuildHold hold) {
+		Runnable rebuild;
+		synchronized (_holds) {
+			if (!_holds.remove(hold) || !_holds.isEmpty()) {
+				return;
+			}
+			rebuild = _rebuildWaiting ? _rebuild : null;
+			_rebuildWaiting = false;
+		}
+		if (rebuild != null) {
+			rebuild.run();
+		}
 	}
 
 	/** Whether the browser window has connected via SSE. */

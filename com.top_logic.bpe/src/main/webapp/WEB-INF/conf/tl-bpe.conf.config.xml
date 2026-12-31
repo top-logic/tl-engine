@@ -29,7 +29,7 @@
 				>
 					<schedules>
 						<periodically
-							interval="10s" 
+							interval="10min" 
 							start-time="00:01"
 							stop-time="23:55" />
 					</schedules>

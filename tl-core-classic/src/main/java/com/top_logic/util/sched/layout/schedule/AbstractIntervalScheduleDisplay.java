@@ -58,7 +58,7 @@ public abstract class AbstractIntervalScheduleDisplay<S extends SchedulingAlgori
 			periodically ? TimeUtil.formatMillisAsTime(interval) : getFieldValueNoValue());
 		addTimeField(group, hour, minute);
 		addTextField(group, NAME_FIELD_STOP_TIME,
-			periodically ? formatTime(stopHour, stopMinute) : getFieldValueNoValue());
+			periodically && hasStopTime(stopHour) ? formatTime(stopHour, stopMinute) : getFieldValueNoValue());
 	}
 
 	/**

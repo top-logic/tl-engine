@@ -118,6 +118,7 @@
 								<de>Speichern</de>
 							</label>
 							<store-form-state/>
+							<apply-regional-settings/>
 							<close-dialog/>
 						</generic-command>
 					</commands>

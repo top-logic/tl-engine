@@ -20,6 +20,11 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey TASK_COMMIT_FAILED;
 
 	/**
+	 * @en Skipped, because the lock of the task is held by another run, e.g. on another cluster node.
+	 */
+	public static ResKey TASK_SKIPPED_LOCK_HELD;
+
+	/**
 	 * @en Task started: {0}
 	 */
 	public static ResKey1 TASK_STARTED__TASK;

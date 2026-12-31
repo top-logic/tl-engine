@@ -67,7 +67,28 @@ public class CompareOp extends BinaryOperation implements BooleanExpression {
 	}
 
 	/**
+	 * Whether a condition on the given value may have another result for a user with another
+	 * language: objects are compared by their labels, texts by their character codes.
+	 * 
+	 * <p>
+	 * A condition on such values must not be computed before the script is executed.
+	 * </p>
+	 * 
+	 * @see Compare#isLanguageDependent(Object)
+	 */
+	public static boolean isLanguageDependent(Object value) {
+		return Compare.isLanguageDependent(value, TextOrder.CODE);
+	}
+
+	/**
 	 * Actually computes the comparison based on the given concrete values and compare kind.
+	 * 
+	 * <p>
+	 * Texts are compared by their character codes, so that a condition has the same result for every
+	 * user.
+	 * </p>
+	 * 
+	 * @see Compare.Cmp#NULL_SMALLEST
 	 */
 	public static Boolean compare(Object left, Object right, CompareKind kind) {
 		if ((left == null) || (right == null)) {

@@ -70,6 +70,9 @@ Each advisory gets exactly one outcome:
 | No fixed version, vulnerable code not reachable | analysis `NOT_AFFECTED` with justification `CODE_NOT_REACHABLE` or `CODE_NOT_PRESENT`, suppressed |
 | Not decidable | analysis `IN_TRIAGE`, ticket keyword `NeedsTriage` for a human |
 
+npm refuses a fixed version that is younger than seven days. The article `engine/new-react-module`, section
+"Urgent security update", describes the exception.
+
 A change of the engine goes through a pull request; its finding disappears with the next upload of
 the SBOM. A decision without a change is recorded in Dependency-Track as the analysis of the finding
 (`PUT /api/v1/analysis` with the UUIDs of project, component and vulnerability, or the tab *Audit

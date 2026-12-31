@@ -6,7 +6,6 @@
 package com.top_logic.layout.view.admin;
 
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
@@ -14,8 +13,6 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
-import com.top_logic.basic.config.annotation.Label;
-import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.xml.TagUtil;
 import com.top_logic.element.boundsec.manager.explain.AccessExplanation;
@@ -26,71 +23,88 @@ import com.top_logic.element.boundsec.manager.explain.RoleAssignment;
 import com.top_logic.element.boundsec.manager.explain.RoleSource;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.provider.MetaLabelProvider;
+import com.top_logic.layout.view.channel.InputValues;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLModule;
-import com.top_logic.model.TLNamedPart;
 import com.top_logic.model.TLObject;
-import com.top_logic.model.search.expr.config.operations.FunctionOperations;
-import com.top_logic.model.search.expr.config.operations.RequiresOperation;
-import com.top_logic.model.search.expr.config.operations.ScriptPrefix;
-import com.top_logic.model.search.expr.config.operations.SideEffectFree;
-import com.top_logic.model.search.expr.config.operations.TLScriptFunctions;
+import com.top_logic.model.annotate.ui.ValueColor;
 import com.top_logic.model.security.AccessParentFunction;
 import com.top_logic.model.security.AnyOfRelation;
+import com.top_logic.model.security.DiscoverRight;
 import com.top_logic.model.security.ModelAccessRights;
 import com.top_logic.model.security.RefererRelation;
+import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.tool.boundsec.BoundCommandGroup;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
 import com.top_logic.tool.boundsec.wrap.BoundedRole;
 import com.top_logic.tool.boundsec.wrap.Group;
 import com.top_logic.util.Resources;
+import com.top_logic.util.TLCollator;
 
 /**
- * TL-Script functions presenting the {@link EffectiveAccess effective access} of an account: why it
- * may or may not perform an operation on an object, and which roles it holds where.
+ * The functions of the page <code>admin/access-control/effective-access.view.xml</code>, which
+ * presents the {@link EffectiveAccess effective access} of an account: why it may or may not
+ * perform an operation on an object, and which roles it holds where.
  *
  * <p>
  * The explanation of an account's access to an object is computed once by
- * {@link #explain(Person, TLObject)} and handed to the other functions, which read the parts a view
- * shows from it: the {@link #operations(AccessExplanation) decisions} with their granting and
- * admitting roles, and the {@link #roleRows(AccessExplanation) held roles} with their sources.
- * Without an object, {@link #assignments(Person, Collection)} lists all roles the account holds.
+ * {@link #explain(InputValues)} into the channel {@link #EXPLANATION}, from which the other
+ * functions read the parts the page shows: the {@link #operations(InputValues) decisions} with
+ * their granting and admitting roles, and the {@link #roleRows(InputValues) held roles} with their
+ * sources. Without an object, {@link #assignments(InputValues)} lists the roles the account holds.
  * </p>
  *
- * @implNote Every public static method here is a TL-Script function named by {@link #PREFIX}
- *           followed by the capitalized method name, so {@link #explain(Person, TLObject)} is
- *           called <code>effectiveAccessExplain</code>. The functions reveal the access rights of
- *           every account, which requires the operation {@link FunctionOperations#ADMINISTRATION}
- *           in a script evaluated with the access rights of the current user.
+ * @implNote The properties of the page reference the public methods (<code>class#method</code>).
+ *           They reveal the access rights of every account without checking the rights of the
+ *           current user: every view referencing them demands the operation
+ *           <code>Administration</code> itself, by its <code>access-control</code>.
  */
-@ScriptPrefix(EffectiveAccessFunctions.PREFIX)
-@RequiresOperation(FunctionOperations.ADMINISTRATION)
-public class EffectiveAccessFunctions extends TLScriptFunctions {
+public class EffectiveAccessFunctions {
 
-	/** Prefix all function names of this class start with. */
-	public static final String PREFIX = "effectiveAccess";
+	/** Name of the input holding the account whose access is shown, a {@link Person}. */
+	public static final String ACCOUNT = "account";
+
+	/** Name of the input holding the object the access to is explained, a {@link TLObject}. */
+	public static final String OBJECT = "object";
+
+	/**
+	 * Name of the input holding the {@link AccessExplanation} computed by
+	 * {@link #explain(InputValues)}, <code>null</code> when the page lists the
+	 * {@link #assignments(InputValues) role assignments} of the account.
+	 */
+	public static final String EXPLANATION = "explanation";
+
+	/**
+	 * Name of the input holding the class or module selected in the type tree, <code>null</code>
+	 * when nothing is selected.
+	 */
+	public static final String SELECTION = "selection";
+
+	/**
+	 * Name of the input holding the selected class, <code>null</code> when a module or nothing is
+	 * selected.
+	 */
+	public static final String SELECTED_TYPE = "selectedType";
 
 	/** Separator between the roles listed in a text. */
 	private static final String SEPARATOR = ", ";
 
-	/** Starts a paragraph of {@link #info(Person, AccessExplanation, TLNamedPart)}. */
+	/** Starts a paragraph of {@link #info(InputValues)}. */
 	private static final String HTML_PARAGRAPH_START = "<p>";
 
-	/** Ends a paragraph of {@link #info(Person, AccessExplanation, TLNamedPart)}. */
+	/** Ends a paragraph of {@link #info(InputValues)}. */
 	private static final String HTML_PARAGRAPH_END = "</p>";
 
 	/**
 	 * Explains the access the given account has to the given object.
 	 *
-	 * @param account
-	 *        The account to explain the access of.
-	 * @param object
-	 *        The object to explain the access to.
+	 * @param inputs
+	 *        The inputs of the page, of which {@link #ACCOUNT} and {@link #OBJECT} are read.
 	 * @return The explanation, <code>null</code> when the account or the object is missing.
 	 */
-	@Label("Effective access of an account on an object")
-	@SideEffectFree
-	public static AccessExplanation explain(Person account, TLObject object) {
+	public static AccessExplanation explain(InputValues inputs) {
+		Person account = (Person) inputs.get(ACCOUNT);
+		TLObject object = (TLObject) inputs.get(OBJECT);
 		if (account == null || object == null) {
 			return null;
 		}
@@ -98,38 +112,35 @@ public class EffectiveAccessFunctions extends TLScriptFunctions {
 	}
 
 	/**
-	 * All roles the given account holds on any object, with their sources.
+	 * The roles the account holds, with their sources: those on the instances of the selected
+	 * class, or on any object while no class is selected.
 	 *
 	 * <p>
 	 * A role inherited from a role parent is listed once, on the role parent.
 	 * </p>
 	 *
-	 * @param account
-	 *        The account to list the roles of.
-	 * @param roles
-	 *        The roles to list, empty for all roles.
+	 * @param inputs
+	 *        The inputs of the page, of which {@link #ACCOUNT} and {@link #SELECTED_TYPE} are read.
 	 * @return The role assignments, empty for no account or when the
-	 *         {@link #sourcesAvailable() sources are not available}.
+	 *         {@link EffectiveAccess#isSourcesAvailable() sources are not available}.
 	 */
-	@Label("Role assignments of an account")
-	@SideEffectFree
-	public static List<RoleAssignment> assignments(Person account, Collection<BoundedRole> roles) {
+	public static List<RoleAssignment> assignments(InputValues inputs) {
+		Person account = (Person) inputs.get(ACCOUNT);
 		if (account == null) {
 			return List.of();
 		}
-		return EffectiveAccess.getInstance().assignments(account, roles);
+		List<RoleAssignment> assignments = EffectiveAccess.getInstance().assignments(account, List.of());
+		TLClass type = (TLClass) inputs.get(SELECTED_TYPE);
+		if (type == null) {
+			return assignments;
+		}
+		return assignments.stream()
+			.filter(assignment -> isInstance(type, object(inputs, assignment)))
+			.toList();
 	}
 
-	/**
-	 * Whether the sources of the roles an account holds can be determined.
-	 *
-	 * @return <code>false</code> when the access manager keeps no security storage or the storage
-	 *         is being rebuilt.
-	 */
-	@Label("Whether the sources of roles are available")
-	@SideEffectFree
-	public static boolean sourcesAvailable() {
-		return EffectiveAccess.getInstance().isSourcesAvailable();
+	private static boolean isInstance(TLClass type, TLObject object) {
+		return object != null && object.tValid() && TLModelUtil.isCompatibleInstance(type, object);
 	}
 
 	/**
@@ -138,30 +149,23 @@ public class EffectiveAccessFunctions extends TLScriptFunctions {
 	 * delegating to an access parent, an access parent combining its candidates itself, whether the
 	 * sources of the roles are available, and without an object, which role assignments are listed.
 	 *
-	 * @param account
-	 *        The account whose access is shown.
-	 * @param explanation
-	 *        The explanation of the account's access to an object, see
-	 *        {@link #explain(Person, TLObject)}, <code>null</code> when the view lists the
-	 *        {@link #assignments(Person, Collection) role assignments} of the account.
-	 * @param selection
-	 *        The class or module selected without an object: with a class, the view lists the role
-	 *        assignments on its objects only. <code>null</code> when nothing is selected. Has
-	 *        no effect when an explanation is given.
+	 * @param inputs
+	 *        The inputs of the page, of which {@link #ACCOUNT}, {@link #EXPLANATION} and
+	 *        {@link #SELECTION} are read. The selection has no effect when an explanation is given.
 	 * @return The paragraphs in the language of the user, <code>null</code> for nothing to tell.
 	 */
-	@Label("Explanation of the effective access")
-	@SideEffectFree
-	public static String info(Person account, AccessExplanation explanation, TLNamedPart selection) {
+	public static String info(InputValues inputs) {
+		Person account = (Person) inputs.get(ACCOUNT);
+		AccessExplanation explanation = explanation(inputs);
 		List<ResKey> texts = new ArrayList<>();
 		if (account == null) {
 			texts.add(I18NConstants.EFFECTIVE_ACCESS_NO_ACCOUNT);
 		} else if (explanation == null) {
 			addAccountInfo(texts, account);
-			if (!sourcesAvailable()) {
+			if (!EffectiveAccess.getInstance().isSourcesAvailable()) {
 				texts.add(I18NConstants.EFFECTIVE_ACCESS_SOURCES_UNAVAILABLE);
 			}
-			texts.add(noObject(selection));
+			texts.add(noObject(inputs.get(SELECTION)));
 		} else {
 			addAccountInfo(texts, explanation.person());
 			TLObject object = explanation.object();
@@ -211,7 +215,7 @@ public class EffectiveAccessFunctions extends TLScriptFunctions {
 	 * @param selection
 	 *        The selected class or module, <code>null</code> when nothing is selected.
 	 */
-	private static ResKey noObject(TLNamedPart selection) {
+	private static ResKey noObject(Object selection) {
 		if (selection instanceof TLClass type) {
 			return I18NConstants.EFFECTIVE_ACCESS_NO_OBJECT_OF_TYPE__TYPE
 				.fill(MetaLabelProvider.INSTANCE.getLabel(type));
@@ -359,82 +363,95 @@ public class EffectiveAccessFunctions extends TLScriptFunctions {
 	/**
 	 * The decisions for the operations applying to the object of the given explanation.
 	 *
-	 * @param explanation
-	 *        The explanation, see {@link #explain(Person, TLObject)}.
+	 * @param inputs
+	 *        The inputs of the page, of which {@link #EXPLANATION} is read.
 	 * @return The decisions, empty for no explanation.
 	 */
-	@Label("Operation decisions of the effective access")
-	@SideEffectFree
-	public static List<OperationDecision> operations(AccessExplanation explanation) {
+	public static List<OperationDecision> operations(InputValues inputs) {
+		AccessExplanation explanation = explanation(inputs);
 		return explanation == null ? List.of() : explanation.operations();
 	}
 
 	/**
 	 * The label of the operation of the given decision.
 	 *
+	 * @param inputs
+	 *        The inputs of the page, which are not used.
 	 * @param decision
-	 *        A decision, see {@link #operations(AccessExplanation)}.
+	 *        An {@link OperationDecision}, see {@link #operations(InputValues)}.
 	 * @return The label of the command group of the operation.
 	 */
-	@Label("Label of the operation of a decision")
-	@SideEffectFree
-	public static ResKey operationLabel(@Mandatory OperationDecision decision) {
-		return SecurityGrantFunctions.labelKey(decision.operation());
+	public static ResKey operationLabel(InputValues inputs, Object decision) {
+		return SecurityGrantFunctions.labelKey(((OperationDecision) decision).operation());
 	}
 
 	/**
 	 * Whether the account may perform the operation of the given decision.
 	 *
+	 * @param inputs
+	 *        The inputs of the page, which are not used.
 	 * @param decision
-	 *        A decision, see {@link #operations(AccessExplanation)}.
+	 *        An {@link OperationDecision}, see {@link #operations(InputValues)}.
 	 * @return The decision of the access check, made for the account.
 	 */
-	@Label("Whether an operation is allowed")
-	@SideEffectFree
-	public static boolean allowed(@Mandatory OperationDecision decision) {
-		return decision.allowed();
+	public static boolean allowed(InputValues inputs, Object decision) {
+		return ((OperationDecision) decision).allowed();
+	}
+
+	/**
+	 * The color role marking the row of the given decision: {@link ValueColor#ERROR error} for an
+	 * operation the account may not perform.
+	 *
+	 * @param inputs
+	 *        The inputs of the page, which are not used.
+	 * @param decision
+	 *        An {@link OperationDecision}, see {@link #operations(InputValues)}.
+	 * @return The name of the role, <code>null</code> for an allowed operation.
+	 */
+	public static String decisionRole(InputValues inputs, Object decision) {
+		return allowed(inputs, decision) ? null : ValueColor.ERROR.getExternalName();
 	}
 
 	/**
 	 * The roles granting the operation of the given decision: those of the admitting roles the
 	 * account holds on an object deciding the operation, on which they admit it.
 	 *
+	 * @param inputs
+	 *        The inputs of the page, which are not used.
 	 * @param decision
-	 *        A decision, see {@link #operations(AccessExplanation)}.
-	 * @return The granting roles.
+	 *        An {@link OperationDecision}, see {@link #operations(InputValues)}.
+	 * @return The granting roles, without those the user must not discover.
 	 */
-	@Label("Granting roles of a decision")
-	@SideEffectFree
-	public static Set<BoundedRole> grantingRoles(@Mandatory OperationDecision decision) {
-		return decision.grantingRoles();
+	public static Object grantingRoles(InputValues inputs, Object decision) {
+		return DiscoverRight.filter(((OperationDecision) decision).grantingRoles());
 	}
 
 	/**
 	 * The roles admitting the operation of the given decision when held on an object deciding the
 	 * operation.
 	 *
+	 * @param inputs
+	 *        The inputs of the page, which are not used.
 	 * @param decision
-	 *        A decision, see {@link #operations(AccessExplanation)}.
-	 * @return The admitting roles.
+	 *        An {@link OperationDecision}, see {@link #operations(InputValues)}.
+	 * @return The admitting roles, without those the user must not discover.
 	 */
-	@Label("Admitting roles of a decision")
-	@SideEffectFree
-	public static Set<BoundedRole> admittingRoles(@Mandatory OperationDecision decision) {
-		return decision.admittingRoles();
+	public static Object admittingRoles(InputValues inputs, Object decision) {
+		return DiscoverRight.filter(((OperationDecision) decision).admittingRoles());
 	}
 
 	/**
 	 * Whether the account must not perform the operation of the given decision at all, because it
 	 * is a restricted user and the operation modifies or deletes.
 	 *
+	 * @param inputs
+	 *        The inputs of the page, which are not used.
 	 * @param decision
-	 *        A decision, see {@link #operations(AccessExplanation)}.
+	 *        An {@link OperationDecision}, see {@link #operations(InputValues)}.
 	 * @return Whether the operation is denied whatever roles the account holds.
 	 */
-	@Label("Whether an operation is restricted")
-	@SideEffectFree
-	public static boolean restricted(@Mandatory OperationDecision decision) {
-		return decision.restricted();
+	public static boolean restricted(InputValues inputs, Object decision) {
+		return ((OperationDecision) decision).restricted();
 	}
 
 	/**
@@ -446,25 +463,23 @@ public class EffectiveAccessFunctions extends TLScriptFunctions {
 	 * unless the operation is allowed by roles held on the object itself.
 	 * </p>
 	 *
-	 * @param explanation
-	 *        The explanation, see {@link #explain(Person, TLObject)}.
+	 * @param inputs
+	 *        The inputs of the page, of which {@link #EXPLANATION} is read.
 	 * @param decision
-	 *        A decision of it, see {@link #operations(AccessExplanation)}.
+	 *        An {@link OperationDecision}, see {@link #operations(InputValues)}.
 	 * @return The reason in the language of the user.
 	 *
 	 * @implNote The objects deciding the operation are {@link OperationDecision#roleHolders()},
 	 *           the operation checked on them is {@link OperationDecision#checkedOperation()}.
 	 */
-	@Label("Reason of a decision")
-	@SideEffectFree
-	public static String reason(@Mandatory AccessExplanation explanation, @Mandatory OperationDecision decision) {
-		return reason(explanation, decision, MetaLabelProvider.INSTANCE::getLabel);
+	public static String reason(InputValues inputs, Object decision) {
+		return reason(explanation(inputs), (OperationDecision) decision, MetaLabelProvider.INSTANCE::getLabel);
 	}
 
 	/**
 	 * Why the given decision is made, naming the objects deciding it with the given labels.
 	 *
-	 * @see #reason(AccessExplanation, OperationDecision)
+	 * @see #reason(InputValues, Object)
 	 */
 	static String reason(AccessExplanation explanation, OperationDecision decision, Function<Object, String> labels) {
 		ResKey reason;
@@ -522,10 +537,13 @@ public class EffectiveAccessFunctions extends TLScriptFunctions {
 			operation, holders, text));
 	}
 
-	private static String roles(Set<BoundedRole> roles) {
+	/**
+	 * The labels of the given roles as a text listing them.
+	 */
+	static String roles(Set<BoundedRole> roles) {
 		return roles.stream()
 			.map(MetaLabelProvider.INSTANCE::getLabel)
-			.sorted()
+			.sorted(new TLCollator())
 			.collect(Collectors.joining(SEPARATOR));
 	}
 
@@ -534,13 +552,12 @@ public class EffectiveAccessFunctions extends TLScriptFunctions {
 	 * per {@link RoleAssignment source} of a role, and one {@link HeldRole} for a role whose
 	 * sources are not known.
 	 *
-	 * @param explanation
-	 *        The explanation, see {@link #explain(Person, TLObject)}.
+	 * @param inputs
+	 *        The inputs of the page, of which {@link #EXPLANATION} is read.
 	 * @return The rows, empty for no explanation.
 	 */
-	@Label("Held roles of the effective access")
-	@SideEffectFree
-	public static List<Object> roleRows(AccessExplanation explanation) {
+	public static List<Object> roleRows(InputValues inputs) {
+		AccessExplanation explanation = explanation(inputs);
 		if (explanation == null) {
 			return List.of();
 		}
@@ -558,46 +575,46 @@ public class EffectiveAccessFunctions extends TLScriptFunctions {
 	/**
 	 * The role of the given row.
 	 *
+	 * @param inputs
+	 *        The inputs of the page, which are not used.
 	 * @param row
-	 *        A {@link RoleAssignment}, see {@link #assignments(Person, Collection)}, or a row of
-	 *        {@link #roleRows(AccessExplanation)}.
-	 * @return The role held.
+	 *        A {@link RoleAssignment}, see {@link #assignments(InputValues)}, or a row of
+	 *        {@link #roleRows(InputValues)}.
+	 * @return The role held, <code>null</code> if the user must not discover it.
 	 */
-	@Label("Role of a role assignment")
-	@SideEffectFree
-	public static BoundedRole role(@Mandatory Object row) {
+	public static BoundedRole role(InputValues inputs, Object row) {
 		if (row instanceof HeldRole held) {
-			return held.role();
+			return (BoundedRole) DiscoverRight.filter(held.role());
 		}
-		return ((RoleAssignment) row).role();
+		return (BoundedRole) DiscoverRight.filter(((RoleAssignment) row).role());
 	}
 
 	/**
 	 * Why the role of the given row is held.
 	 *
+	 * @param inputs
+	 *        The inputs of the page, which are not used.
 	 * @param row
-	 *        A {@link RoleAssignment}, see {@link #assignments(Person, Collection)}, or a row of
-	 *        {@link #roleRows(AccessExplanation)}.
+	 *        A {@link RoleAssignment}, see {@link #assignments(InputValues)}, or a row of
+	 *        {@link #roleRows(InputValues)}.
 	 * @return The source of the role, <code>null</code> when it is not known.
 	 */
-	@Label("Source of a role assignment")
-	@SideEffectFree
-	public static RoleSource source(@Mandatory Object row) {
+	public static RoleSource source(InputValues inputs, Object row) {
 		return row instanceof RoleAssignment assignment ? assignment.source() : null;
 	}
 
 	/**
 	 * The identifier of the role rule delivering the role of the given row.
 	 *
+	 * @param inputs
+	 *        The inputs of the page, which are not used.
 	 * @param row
-	 *        A {@link RoleAssignment}, see {@link #assignments(Person, Collection)}, or a row of
-	 *        {@link #roleRows(AccessExplanation)}.
+	 *        A {@link RoleAssignment}, see {@link #assignments(InputValues)}, or a row of
+	 *        {@link #roleRows(InputValues)}.
 	 * @return The identifier the rule is configured with, <code>null</code> when no rule delivers
 	 *         the role or it is not known.
 	 */
-	@Label("Rule of a role assignment")
-	@SideEffectFree
-	public static String ruleId(@Mandatory Object row) {
+	public static String ruleId(InputValues inputs, Object row) {
 		return row instanceof RoleAssignment assignment ? assignment.ruleId() : null;
 	}
 
@@ -605,69 +622,72 @@ public class EffectiveAccessFunctions extends TLScriptFunctions {
 	 * The object the role of the given row is held on: the object deciding, or a role parent of
 	 * it, from which the role is inherited.
 	 *
+	 * @param inputs
+	 *        The inputs of the page, which are not used.
 	 * @param row
-	 *        A {@link RoleAssignment}, see {@link #assignments(Person, Collection)}, or a row of
-	 *        {@link #roleRows(AccessExplanation)}.
-	 * @return The object, <code>null</code> when it is not known.
+	 *        A {@link RoleAssignment}, see {@link #assignments(InputValues)}, or a row of
+	 *        {@link #roleRows(InputValues)}.
+	 * @return The object, <code>null</code> when it is not known or the user must not discover it.
 	 */
-	@Label("Object of a role assignment")
-	@SideEffectFree
-	public static TLObject object(@Mandatory Object row) {
-		return row instanceof RoleAssignment assignment ? assignment.object() : null;
+	public static TLObject object(InputValues inputs, Object row) {
+		return row instanceof RoleAssignment assignment ? (TLObject) DiscoverRight.filter(assignment.object()) : null;
 	}
 
 	/**
 	 * The group holding the role of the given row: the representative group of the account, or a
 	 * group the account is a member of.
 	 *
+	 * @param inputs
+	 *        The inputs of the page, which are not used.
 	 * @param row
-	 *        A {@link RoleAssignment}, see {@link #assignments(Person, Collection)}, or a row of
-	 *        {@link #roleRows(AccessExplanation)}.
-	 * @return The group, <code>null</code> when it is not known.
+	 *        A {@link RoleAssignment}, see {@link #assignments(InputValues)}, or a row of
+	 *        {@link #roleRows(InputValues)}.
+	 * @return The group, <code>null</code> when it is not known or the user must not discover it.
 	 */
-	@Label("Group of a role assignment")
-	@SideEffectFree
-	public static Group group(@Mandatory Object row) {
-		return row instanceof RoleAssignment assignment ? assignment.group() : null;
+	public static Group group(InputValues inputs, Object row) {
+		return row instanceof RoleAssignment assignment ? (Group) DiscoverRight.filter(assignment.group()) : null;
 	}
 
 	/**
 	 * Whether the role of the given row is inherited from a role parent of the deciding object.
 	 *
-	 * @param explanation
-	 *        The explanation, see {@link #explain(Person, TLObject)}.
+	 * @param inputs
+	 *        The inputs of the page, of which {@link #EXPLANATION} is read.
 	 * @param row
-	 *        A row of {@link #roleRows(AccessExplanation)}.
+	 *        A row of {@link #roleRows(InputValues)}.
 	 * @return <code>null</code> when the object the role is held on is not known.
 	 */
-	@Label("Whether a held role is inherited")
-	@SideEffectFree
-	public static Boolean inherited(@Mandatory AccessExplanation explanation, @Mandatory Object row) {
+	public static Boolean inherited(InputValues inputs, Object row) {
 		if (!(row instanceof RoleAssignment assignment) || assignment.object() == null) {
 			return null;
 		}
-		return Boolean.valueOf(explanation.isInherited(assignment));
+		return Boolean.valueOf(explanation(inputs).isInherited(assignment));
 	}
 
 	/**
 	 * What the cell of the object a role of the given row is held on tells: the role parent it is
 	 * inherited from.
 	 *
-	 * @param explanation
-	 *        The explanation, see {@link #explain(Person, TLObject)}.
+	 * @param inputs
+	 *        The inputs of the page, of which {@link #EXPLANATION} is read.
 	 * @param row
-	 *        A row of {@link #roleRows(AccessExplanation)}.
+	 *        A row of {@link #roleRows(InputValues)}.
+	 * @param value
+	 *        The value of the cell, which is not used.
 	 * @return The tooltip in the language of the user, <code>null</code> for a role held on the
 	 *         deciding object itself.
 	 */
-	@Label("Tooltip of the object of a held role")
-	@SideEffectFree
-	public static String objectTooltip(@Mandatory AccessExplanation explanation, @Mandatory Object row) {
-		if (!Boolean.TRUE.equals(inherited(explanation, row))) {
+	public static String objectTooltip(InputValues inputs, Object row, Object value) {
+		if (!Boolean.TRUE.equals(inherited(inputs, row))) {
 			return null;
 		}
 		return Resources.getInstance().getString(I18NConstants.EFFECTIVE_ACCESS_INHERITED__PARENT
 			.fill(MetaLabelProvider.INSTANCE.getLabel(((RoleAssignment) row).object())));
+	}
+
+	/** The {@link #EXPLANATION} among the given inputs, <code>null</code> without one. */
+	private static AccessExplanation explanation(InputValues inputs) {
+		return (AccessExplanation) inputs.get(EXPLANATION);
 	}
 
 }

@@ -8,7 +8,9 @@ package com.top_logic.layout.react.control.overlay;
 import java.io.IOException;
 import java.io.StringWriter;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Deque;
+import java.util.List;
 import java.util.Set;
 import java.util.regex.Pattern;
 
@@ -22,6 +24,7 @@ import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ErrorSink;
 import com.top_logic.layout.react.control.ReactCommandHandler;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.TeardownScope;
 import com.top_logic.layout.react.state.SnackbarState;
 
 /**
@@ -118,6 +121,9 @@ public class ReactSnackbarControl extends ReactControl {
 	}
 
 	private Runnable _dismissHandler;
+
+	/** Run once the snackbar goes off screen, see {@link #whenHidden(Runnable)}. */
+	private final List<Runnable> _whenHidden = new ArrayList<>();
 
 	private final int _duration;
 
@@ -316,6 +322,25 @@ public class ReactSnackbarControl extends ReactControl {
 		_pending.clear();
 		_current = null;
 		setVisible(false);
+
+		List<Runnable> actions = new ArrayList<>(_whenHidden);
+		_whenHidden.clear();
+		TeardownScope.run(() -> actions.forEach(TeardownScope::run));
+	}
+
+	/**
+	 * Runs the given action once, as soon as neither a message is on screen nor one waits for its turn.
+	 *
+	 * <p>
+	 * A snackbar that is not displayed shows nothing to anybody, so the action is run at once.
+	 * </p>
+	 */
+	public void whenHidden(Runnable action) {
+		if (isAttached() && isVisible()) {
+			_whenHidden.add(action);
+		} else {
+			action.run();
+		}
 	}
 
 	/**
@@ -413,6 +438,11 @@ public class ReactSnackbarControl extends ReactControl {
 			@Override
 			public void showInfo(HTMLFragment content) {
 				showHtml(renderToHtml(content), Variant.INFO);
+			}
+
+			@Override
+			public void whenMessagesClosed(Runnable action) {
+				whenHidden(action);
 			}
 		};
 	}

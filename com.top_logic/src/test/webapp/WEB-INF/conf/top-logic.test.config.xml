@@ -148,7 +148,6 @@
 
 		<config service-class="com.top_logic.util.sched.Scheduler">
 			<instance class="com.top_logic.util.sched.Scheduler" 
-				polling-interval="1000"
 				max-tasktime="120000" 
 				max-task="1" 
 			>

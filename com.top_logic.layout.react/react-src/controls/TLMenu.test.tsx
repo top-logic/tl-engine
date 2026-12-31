@@ -16,7 +16,7 @@ import { MOUNT_ATTRIBUTE, findMountPoint, mount, unmount } from '../bridge/tl-re
 import { initKeyboardDispatcher } from '../bridge/keyboard-dispatcher';
 import { initFocusTrap } from '../bridge/focus-trap';
 import { initOutsidePress } from '../bridge/outside-press';
-import { register, registerPart } from 'tl-react-bridge';
+import { MENU_TRIGGER_ATTR, register, registerPart } from 'tl-react-bridge';
 import TLMenu from './TLMenu';
 import DividerPart from './divider/DividerPart';
 import AvatarPart from './AvatarPart';
@@ -83,7 +83,8 @@ function items(overrides: Record<string, Record<string, unknown>> = {}): Record<
   return base.map(item => ({ ...item, ...(overrides[item.id as string] ?? {}) }));
 }
 
-async function mountMenu(first: Record<string, unknown>[] = []): Promise<void> {
+async function mountMenu(first: Record<string, unknown>[] = [],
+    anchor: Record<string, unknown> = { anchorX: 10, anchorY: 10 }): Promise<void> {
   sent = [];
   vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => {
     const body = JSON.parse(String(init?.body ?? '{}'));
@@ -96,7 +97,7 @@ async function mountMenu(first: Record<string, unknown>[] = []): Promise<void> {
   element.setAttribute(MOUNT_ATTRIBUTE, MENU_ID);
   document.body.appendChild(element);
   document.body.focus();
-  await act(async () => mount(MENU_ID, 'TLMenu', { open: true, anchorX: 10, anchorY: 10, items: [...first, ...items()] }, 'w', '/ctx'));
+  await act(async () => mount(MENU_ID, 'TLMenu', { open: true, ...anchor, items: [...first, ...items()] }, 'w', '/ctx'));
 }
 
 function patch(values: Record<string, unknown>): void {
@@ -514,5 +515,38 @@ describe('closing the menu', () => {
     await act(async () => {});
     expect(document.activeElement).toBe(trigger);
     expect(focus.mock.calls).toEqual([[{ preventScroll: true }]]);
+  });
+});
+
+describe('a menu opened by a command in another menu', () => {
+  /** A menu with a command, closed or open, and the button opening it. */
+  function otherMenu(closed: boolean): void {
+    const button = document.createElement('button');
+    button.id = 'more';
+    const menu = document.createElement('div');
+    menu.hidden = closed;
+    menu.setAttribute(MENU_TRIGGER_ATTR, button.id);
+    menu.innerHTML = '<button id="add"></button>';
+    document.body.append(button, menu);
+  }
+
+  /** The element that gets the focus when the menu at the command is closed with Escape. */
+  async function focusedAfterEscape(): Promise<Element | null> {
+    await mountMenu([], { anchorId: 'add' });
+    key('Escape');
+    await vi.waitFor(() => expect(commands()).toEqual(['close']));
+    patch({ open: false });
+    await act(async () => {});
+    return document.activeElement;
+  }
+
+  it('belongs to the button of that menu once it has closed', async () => {
+    otherMenu(true);
+    expect((await focusedAfterEscape())!.id).toBe('more');
+  });
+
+  it('belongs to the command while that menu is open', async () => {
+    otherMenu(false);
+    expect((await focusedAfterEscape())!.id).toBe('add');
   });
 });

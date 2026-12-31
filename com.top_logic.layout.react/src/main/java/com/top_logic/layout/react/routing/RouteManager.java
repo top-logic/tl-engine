@@ -1060,7 +1060,9 @@ public final class RouteManager {
 	 * segments than the display shows - the way back from a drilled-down path to the view it started
 	 * in - activates nothing, and what it leaves out is what the user navigated away from. A
 	 * participant asked for a segment is reset when it takes up none, before those behind it are
-	 * asked; this method resets the ones the URL ended in front of.
+	 * asked; this method resets the ones the URL ended in front of. A value an earlier URL delivered
+	 * for a query parameter this one does not carry is
+	 * {@link RoutingParticipant#resetQuery(Map) given up} likewise.
 	 * </p>
 	 */
 	public void finishAdoption() {
@@ -1079,6 +1081,9 @@ public final class RouteManager {
 				RouteManager.class);
 		}
 
+		if (_adopting) {
+			resetUnnamedQuery(_pendingQuery);
+		}
 		_pendingUrl = null;
 		_pendingQuery = Map.of();
 		resetUnnamedRoutes();
@@ -1143,6 +1148,28 @@ public final class RouteManager {
 		_activatedWhileAdopting.clear();
 		_registeredWhileAdopting.clear();
 		_asked.clear();
+	}
+
+	/**
+	 * Has the participants give up what an earlier URL delivered for a query parameter the given
+	 * query does not carry.
+	 *
+	 * <p>
+	 * Reported with the URL the adoption arrives at, like {@link #resetUnnamedRoutes()}.
+	 * </p>
+	 */
+	private void resetUnnamedQuery(Map<String, String> query) {
+		boolean before = _suppressNotifications;
+		_suppressNotifications = true;
+		try {
+			for (RoutingParticipant participant : new ArrayList<>(_participants)) {
+				if (_participants.contains(participant)) {
+					participant.resetQuery(query);
+				}
+			}
+		} finally {
+			_suppressNotifications = before;
+		}
 	}
 
 	/**

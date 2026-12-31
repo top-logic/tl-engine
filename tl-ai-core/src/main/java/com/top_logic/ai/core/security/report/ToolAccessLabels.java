@@ -7,7 +7,7 @@ package com.top_logic.ai.core.security.report;
 
 import java.util.Collection;
 import java.util.Set;
-import java.util.TreeSet;
+import java.util.stream.Collectors;
 
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.ai.core.security.RoleAccessPolicy;
@@ -18,6 +18,7 @@ import com.top_logic.ai.core.security.ToolAccessExplanation;
 import com.top_logic.ai.core.security.ToolAccessRule;
 import com.top_logic.ai.core.security.ToolGroupResources;
 import com.top_logic.util.Resources;
+import com.top_logic.util.TLCollator;
 
 /**
  * How a tool-access decision and its provenance are put into words.
@@ -396,7 +397,7 @@ public class ToolAccessLabels {
 			return resources().getString(I18NConstants.HELD_ROLES_NONE);
 		}
 		return resources().getString(
-			I18NConstants.HELD_ROLES__ROLES.fill(String.join(", ", new TreeSet<>(roleNames))));
+			I18NConstants.HELD_ROLES__ROLES.fill(nameList(roleNames)));
 	}
 
 	/**
@@ -417,12 +418,17 @@ public class ToolAccessLabels {
 	 */
 	public static ResKey dataRoleWithoutModelRights(String roleName, Set<String> dataGroups,
 			Set<String> partsWithoutSecurity) {
-		String groups = String.join(", ", new TreeSet<>(dataGroups));
+		String groups = nameList(dataGroups);
 		if (partsWithoutSecurity.isEmpty()) {
 			return I18NConstants.WARN_DATA_ROLE_WITHOUT_MODEL_RIGHTS__ROLE_GROUPS.fill(roleName, groups);
 		}
 		return I18NConstants.WARN_DATA_ROLE_ONLY_WITHOUT_SECURITY__ROLE_GROUPS_PARTS.fill(roleName, groups,
-			String.join(", ", new TreeSet<>(partsWithoutSecurity)));
+			nameList(partsWithoutSecurity));
+	}
+
+	/** The given names without duplicates as a text, sorted in the language of the user. */
+	private static String nameList(Collection<String> names) {
+		return names.stream().distinct().sorted(new TLCollator()).collect(Collectors.joining(", "));
 	}
 
 	private static Resources resources() {

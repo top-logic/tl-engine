@@ -1,6 +1,6 @@
-import { React } from 'tl-react-bridge';
-import type { DropdownSelectStateJson } from 'tl-react-bridge';
-import type { OptionDescriptor } from './selectOptions';
+import React from 'react';
+import type { DropdownSelectStateJson } from '../state/control-state';
+import type { OptionDescriptor } from './option-values';
 
 /** The orientation laying the options, or their groups, out side by side; any other lays them out one below the other. */
 export const ORIENTATION_HORIZONTAL: DropdownSelectStateJson.Orientation = 'horizontal';
@@ -78,7 +78,8 @@ export function optionGroupsClass(horizontal: boolean): string {
  *
  * @param id the id of the heading, unique on the page
  * @param label the heading, absent for the block without heading
- * @param className the class of the element holding the options, as the field holds them without groups
+ * @param className the class of the element holding the options, as the field holds them without groups;
+ *        absent where the children are such an element themselves, which then stands directly below the heading
  * @param containerRef receives the element holding the options, e.g. the bar of segments scrolling by itself
  * @param onFocus called when an option of the block gets the focus
  */
@@ -92,7 +93,7 @@ export function OptionGroupBlock({
 }: {
   id: string;
   label?: string;
-  className: string;
+  className?: string;
   containerRef?: (element: HTMLElement | null) => void;
   onFocus?: (event: React.FocusEvent<HTMLElement>) => void;
   children: React.ReactNode;
@@ -104,7 +105,8 @@ export function OptionGroupBlock({
       aria-labelledby={label ? id : undefined}
     >
       {label && <span id={id} className="tl-option-groups__label tl-type-label">{label}</span>}
-      <div ref={containerRef} className={className} onFocus={onFocus}>{children}</div>
+      {className === undefined ? children
+        : <div ref={containerRef} className={className} onFocus={onFocus}>{children}</div>}
     </div>
   );
 }

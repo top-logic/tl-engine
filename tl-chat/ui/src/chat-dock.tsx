@@ -388,7 +388,8 @@ export function launcherMark(
  * no grips and none of the sizes configured or remembered; as soon as the window has room for a card, they
  * apply again. The content stays mounted in between.
  *
- * **A link to a page of the application closes a dock that fills the window**, which covers the page. A link to another site, or one that opens a window or a tab, leaves it open.
+ * **A link to a page of the application closes a dock that fills the window**, which covers the page. A
+ * link to another site, or one that opens a window or a tab, leaves it open.
  *
  * **A dock steps aside for a page that shows its conversation.** The page's conversation is the
  * one the user navigated to, and a second view of the same conversation in the dock says nothing

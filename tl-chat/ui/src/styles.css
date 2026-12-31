@@ -789,9 +789,14 @@
 
 /*
  * Without a card over the composer, nothing of it scrolls: the chips over the field stay whole. In a low
- * window - a phone held sideways - the greeting makes room for them, rather than being cut off.
+ * window - a phone held sideways - the greeting makes room for them, rather than being cut off, and what
+ * still does not fit is scrolled to.
  */
 @media (max-height: 26rem) {
+  .stage.is-empty {
+    overflow-y: auto;
+  }
+
   .stage.is-empty .welcome {
     display: none;
   }

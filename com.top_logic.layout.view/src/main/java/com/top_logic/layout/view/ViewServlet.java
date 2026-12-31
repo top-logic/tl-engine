@@ -75,6 +75,7 @@ import com.top_logic.util.Resources;
 import com.top_logic.util.TLContext;
 import com.top_logic.util.TLContextManager;
 import com.top_logic.util.TopLogicServlet;
+import com.top_logic.util.license.LicenseTool;
 
 /**
  * Servlet that bootstraps the view-based UI.
@@ -1457,6 +1458,16 @@ public class ViewServlet extends TopLogicServlet {
 	}
 
 	/**
+	 * Writes the meta tag naming the {@link LicenseTool#productType() product} that creates the page.
+	 */
+	private static void writeGenerator(TagWriter out) throws IOException {
+		out.beginBeginTag(HTMLConstants.META);
+		out.writeAttribute(HTMLConstants.NAME_ATTR, "generator");
+		out.writeAttribute(HTMLConstants.CONTENT_ATTR, LicenseTool.productType());
+		out.endEmptyTag();
+	}
+
+	/**
 	 * Serves a small HTML page that checks or creates the browser's {@code window.name} and loads
 	 * the requested URL again with the window name as the query parameter {@link #WINDOW_PARAM}.
 	 *
@@ -1487,6 +1498,7 @@ public class ViewServlet extends TopLogicServlet {
 		out.beginBeginTag(HTMLConstants.META);
 		out.writeAttribute("charset", "UTF-8");
 		out.endEmptyTag();
+		writeGenerator(out);
 		out.endTag(HTMLConstants.HEAD);
 
 		out.beginBeginTag(HTMLConstants.BODY);
@@ -1657,6 +1669,7 @@ public class ViewServlet extends TopLogicServlet {
 		out.beginBeginTag(HTMLConstants.META);
 		out.writeAttribute("charset", "UTF-8");
 		out.endEmptyTag();
+		writeGenerator(out);
 		ClientResources clientResources = ClientResources.getInstance();
 		// The order of the CSS cascade layers, before any style of the page mentions a layer.
 		clientResources.writeLayerOrder(out);

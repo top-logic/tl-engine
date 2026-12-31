@@ -90,14 +90,14 @@ export function activeRipples(ripples: Ripple[], now: number, durationMs: number
 
 /**
  * Whether a click at the given target counts as one on the background: the root, the content itself, and everything
- * outside the content - not the card, the logo or a link inside it.
+ * outside the content - not the card or the logo inside it, and not a link, wherever it stands.
  *
  * @param target The target of the event.
  * @param root The root element of the backdrop.
  * @param content The element holding the logo and the content the backdrop frames.
  */
 export function isBackgroundTarget(target: EventTarget | null, root: Element, content: Element): boolean {
-  if (!(target instanceof Node) || !root.contains(target)) {
+  if (!(target instanceof Element) || !root.contains(target) || target.closest('a') !== null) {
     return false;
   }
   return target === content || !content.contains(target);

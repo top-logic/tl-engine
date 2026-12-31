@@ -3,7 +3,8 @@
    Halbton-Raster. Das Stylesheet kennt nur Fläche, Rand und Anordnung. Die Zeichenfläche fängt keine Zeiger,
    der Inhalt (Karte, Logo oder Name der Anwendung, Link) liegt darüber. Ist das Fenster niedriger als Inhalt und
    Fußzeile, scrollt die ganze Seite, kein Kasten in ihr. Logo oder Name stehen auf einer eigenen Unterlage, weil die Punkte dahinter keinen Kontrast zu
-   ihnen garantieren. Am unteren Rand steht „Powered by“ mit der TopLogic-Wortmarke in der Textfarbe. */
+   ihnen garantieren. Am unteren Rand steht „Powered by“ mit der TopLogic-Wortmarke in der Textfarbe, ein
+   Link auf die Website von TopLogic, und dahinter die Edition. */
 
 .tl-login-backdrop {
   position: relative;
@@ -73,10 +74,27 @@
   margin: 0;
   padding-top: var(--tl-space-md);
   display: flex;
+  /* Reicht die Breite nicht, steht die Edition in einer zweiten Zeile. */
+  flex-wrap: wrap;
+  justify-content: center;
   align-items: center;
   gap: var(--tl-space-xs);
   color: var(--tl-text-secondary);
 }
+
+/* „Powered by“ und Wortmarke, der Link: in der Farbe der Fußzeile, unterstrichen erst unter dem Zeiger. Den Fokusring
+   trägt base.css. */
+.tl-login-backdrop__product {
+  display: flex;
+  align-items: center;
+  gap: var(--tl-space-xs);
+  color: inherit;
+  text-decoration: none;
+}
+a.tl-login-backdrop__product:hover {
+  text-decoration: underline;
+}
+/* @tl-touch-target: a.tl-login-backdrop__product */
 
 /* Die Wortmarke zeichnet in der Farbe der Fußzeile (currentColor), Breite aus dem Seitenverhältnis. */
 .tl-login-backdrop__wordmark {

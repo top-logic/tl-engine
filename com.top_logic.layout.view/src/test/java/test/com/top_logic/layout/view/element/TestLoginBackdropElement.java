@@ -40,7 +40,7 @@ import com.top_logic.util.Resources;
 /**
  * Tests what a {@link LoginBackdropElement} publishes to the client: the logo resources made
  * addressable within the application, the translated description of the logo, the application
- * title, and the content.
+ * title, the content, and what the page says about TopLogic.
  */
 public class TestLoginBackdropElement extends TestCase {
 
@@ -113,6 +113,14 @@ public class TestLoginBackdropElement extends TestCase {
 			config -> config.getChildren().add(TypedConfiguration.newConfigItem(InsetElement.Config.class)));
 
 		assertNotNull("The child control is published.", state(backdrop, ReactLoginBackdropControl.CHILD));
+	}
+
+	/** The edition of TopLogic and the address of its web site come from the license tool. */
+	public void testEditionAndProductUrl() {
+		ReactControl backdrop = createBackdrop(config -> { /* Nothing. */ });
+
+		assertEquals("open-source", state(backdrop, ReactLoginBackdropControl.EDITION));
+		assertEquals("https://www.top-logic.com", state(backdrop, ReactLoginBackdropControl.PRODUCT_URL));
 	}
 
 	private static ReactControl createBackdrop(Consumer<LoginBackdropElement.Config> setup) {

@@ -81,6 +81,11 @@ public class OpenSourceLicenseTool extends LicenseTool {
 	}
 
 	@Override
+	protected String getEdition() {
+		return "open-source";
+	}
+
+	@Override
 	protected void startup() {
 		// Ignore.
 	}

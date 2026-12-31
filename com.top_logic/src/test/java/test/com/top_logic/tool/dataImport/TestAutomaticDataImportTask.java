@@ -90,10 +90,11 @@ public class TestAutomaticDataImportTask extends BasicTestCase {
 	private static TaskResult waitForResult(Task task) throws InterruptedException {
 		long timeout = System.currentTimeMillis() + TIMEOUT;
 		while (true) {
-			// The task log is persistent; see the results the task thread has committed.
-			HistoryUtils.updateSessionRevision();
 			// Without a log, the task has not been attached to the scheduler yet.
 			TaskLog log = task.getLog();
+			// The task log is persistent; see the results the task thread has committed. The update must
+			// follow the access to the log, otherwise a log created in between is not visible.
+			HistoryUtils.updateSessionRevision();
 			TaskResult result = log == null ? null : log.getLastResult();
 			if (result != null) {
 				return result;

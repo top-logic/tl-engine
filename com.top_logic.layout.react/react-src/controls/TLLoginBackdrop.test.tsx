@@ -174,12 +174,53 @@ describe('the structure', () => {
   it('says it is powered by TopLogic, with the word mark named for assistive technology, below the content', () => {
     const root = mountBackdrop({});
     const footer = root.querySelector('.tl-login-backdrop > p.tl-login-backdrop__footer')!;
-    expect(footer.textContent).toBe('Powered by');
+    expect(footer.textContent!.trim()).toBe('Powered by');
     const mark = footer.querySelector('svg.tl-login-backdrop__wordmark')!;
     expect(mark.getAttribute('role')).toBe('img');
     expect(mark.getAttribute('aria-label')).toBe('TopLogic');
     expect(mark.querySelectorAll('path[fill="currentColor"]').length).toBe(6);
     expect(root.querySelector('.tl-login-backdrop__content')!.contains(footer)).toBe(false);
+  });
+
+  /** The state the server sends: the address of the web site and the edition. */
+  const PRODUCT = { productUrl: 'https://www.example.com', edition: 'open-source' };
+
+  it('links "Powered by TopLogic" to the web site, in a new tab', () => {
+    const root = mountBackdrop(PRODUCT);
+    const links = root.querySelectorAll('.tl-login-backdrop__footer a');
+    expect(links).toHaveLength(1);
+    const link = links[0];
+    expect(link.getAttribute('href')).toBe('https://www.example.com');
+    expect(link.getAttribute('target')).toBe('_blank');
+    expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+    // The accessible name: the text, and the word mark by its label.
+    expect(link.textContent + link.querySelector('svg[role="img"]')!.getAttribute('aria-label')!)
+      .toBe('Powered by TopLogic');
+  });
+
+  it('names the edition behind the link, not in it', () => {
+    const root = mountBackdrop(PRODUCT);
+    const footer = root.querySelector('.tl-login-backdrop__footer')!;
+    const edition = footer.querySelector('.tl-login-backdrop__edition')!;
+    expect(edition.textContent).toBe('open-source');
+    expect(footer.querySelector('a')!.contains(edition)).toBe(false);
+    expect(footer.lastElementChild).toBe(edition);
+    expect(edition.previousElementSibling!.textContent).toBe('·');
+    expect(edition.previousElementSibling!.getAttribute('aria-hidden')).toBe('true');
+  });
+
+  it.each([null, undefined, ''])('shows neither separator nor text for the edition %s', (edition) => {
+    const root = mountBackdrop({ ...PRODUCT, edition });
+    const footer = root.querySelector('.tl-login-backdrop__footer')!;
+    expect(footer.textContent!.trim()).toBe('Powered by');
+    expect(footer.children).toHaveLength(1);
+    expect(footer.querySelector('a svg')).not.toBeNull();
+  });
+
+  it('shows "Powered by TopLogic" without a link where there is no address', () => {
+    const root = mountBackdrop({ edition: 'open-source' });
+    expect(root.querySelector('.tl-login-backdrop__footer a')).toBeNull();
+    expect(root.querySelector('.tl-login-backdrop__footer svg')).not.toBeNull();
   });
 
   it('follows the mode with the one logo, falling back to the light one', async () => {
@@ -243,6 +284,21 @@ describe('the grid', () => {
     const root = mountBackdrop({ logo: '/light.svg' });
     act(() => { root.querySelector('img')!.dispatchEvent(new MouseEvent('click', { bubbles: true })); });
     expect(frames).toHaveLength(0);
+  });
+
+  it('sends no ripple on a click on the link in the footer, but on one beside it', () => {
+    sizeAndContext();
+    const root = mountBackdrop({ productUrl: 'https://www.example.com', edition: 'open-source' });
+    const click = (selector: string) => act(() => {
+      const event = new MouseEvent('click', { bubbles: true, cancelable: true });
+      event.preventDefault(); // jsdom does not navigate.
+      root.querySelector(selector)!.dispatchEvent(event);
+    });
+    click('.tl-login-backdrop__footer a');
+    click('.tl-login-backdrop__footer a svg path');
+    expect(frames).toHaveLength(0);
+    click('.tl-login-backdrop__edition');
+    expect(frames).toHaveLength(1);
   });
 
   it('makes no ripple and no frame with reduced motion', () => {

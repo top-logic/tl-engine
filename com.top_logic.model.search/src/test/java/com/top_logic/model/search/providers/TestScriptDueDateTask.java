@@ -42,6 +42,7 @@ import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.util.model.ModelService;
 import com.top_logic.util.sched.task.Task;
 import com.top_logic.util.sched.task.duedate.DueDateTask;
+import com.top_logic.util.sched.task.log.TaskLog;
 import com.top_logic.util.sched.task.result.TaskResult;
 import com.top_logic.util.sched.task.result.TaskResult.ResultType;
 import com.top_logic.util.sched.task.schedule.SchedulingAlgorithm;
@@ -291,11 +292,20 @@ public class TestScriptDueDateTask extends BasicTestCase {
 		waitFor("No running task.", () -> _scheduler.getNumRunningTasks() == 0);
 	}
 
+	/**
+	 * The result of the last run, <code>null</code> before the first run and as long as the scheduler
+	 * has not attached the task.
+	 */
 	private static TaskResult lastResult(Task task) {
 		TaskResult[] result = { null };
 		inSystemContext(() -> {
-			kb().getHistoryManager().updateSessionRevision();
-			result[0] = task.getLog().getLastResult();
+			TaskLog log = task.getLog();
+			if (log != null) {
+				// The scheduler creates the log in its own thread. The update must follow the access to
+				// the log, otherwise a log created in between is not visible in the session revision.
+				kb().getHistoryManager().updateSessionRevision();
+				result[0] = log.getLastResult();
+			}
 		});
 		return result[0];
 	}

@@ -20,7 +20,6 @@ import com.top_logic.contact.business.CompanyContact;
 import com.top_logic.contact.business.ContactFactory;
 import com.top_logic.contact.filter.CompanyContactFilter;
 import com.top_logic.contact.layout.ContactResourceProvider;
-import com.top_logic.knowledge.journal.JournalEntry;
 import com.top_logic.knowledge.service.KnowledgeBase;
 
 /**
@@ -56,14 +55,6 @@ public class CompanyContactTest extends BasicTestCase {
             newCompany.tUpdateByName("state","Hessen");
 
             theBase = newCompany.tKnowledgeBase();
-            
-            JournalEntry jEntry = newCompany.getJournalEntry(null, null, null);
-            
-            assertNotNull(jEntry.getAttributes());
-
-            // TODO JCO/KBU/TSA should this be "CompanyContact"  ?
-            assertEquals ("Contact"       , jEntry.getType()); 
-            assertEquals ("CompanyContact", newCompany.getJournalType()); 
             
             assertTrue(theBase.commit());
 

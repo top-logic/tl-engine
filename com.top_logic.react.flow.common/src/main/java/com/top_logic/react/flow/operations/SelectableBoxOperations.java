@@ -5,23 +5,15 @@
  */
 package com.top_logic.react.flow.operations;
 
-import java.util.Collections;
-
 import com.top_logic.basic.shared.string.StringServicesShared;
 import com.top_logic.react.flow.svg.RenderContext;
 import com.top_logic.react.flow.svg.SvgWriter;
-import com.top_logic.react.flow.svg.event.MouseButton;
-import com.top_logic.react.flow.svg.event.Registration;
-import com.top_logic.react.flow.svg.event.SVGClickEvent;
-import com.top_logic.react.flow.svg.event.SVGClickHandler;
-import com.top_logic.react.flow.data.Diagram;
 import com.top_logic.react.flow.data.SelectableBox;
-import com.top_logic.react.flow.data.Widget;
 
 /**
  * Operations for {@link SelectableBox} model.
  */
-public interface SelectableBoxOperations extends DecorationOperations, SVGClickHandler {
+public interface SelectableBoxOperations extends DecorationOperations {
 
 	/** CSS class for a selectable node which is currently not selected. */
 	public static final String TL_CAN_SELECT = "tlCanSelect";
@@ -50,11 +42,6 @@ public interface SelectableBoxOperations extends DecorationOperations, SVGClickH
 
 	@Override
 	default void draw(SvgWriter out) {
-		Registration clickHandler = self().getClickHandler();
-		if (clickHandler != null) {
-			clickHandler.cancel();
-		}
-
 		out.beginGroup();
 		out.attachModel(self());
 		String cssClass = self().isSelected() ? TL_SELECTED : TL_CAN_SELECT;
@@ -63,53 +50,9 @@ public interface SelectableBoxOperations extends DecorationOperations, SVGClickH
 		}
 		out.writeCssClass(cssClass);
 
-		self().setClickHandler(out.attachOnClick(this, self()));
-
 		drawContent(out);
 
 		out.endGroup();
-	}
-
-	@Override
-	default void onClick(SVGClickEvent event) {
-		if (!event.getButton(MouseButton.LEFT)) {
-			return;
-		}
-
-		Diagram diagram = self().getDiagram();
-		if (self().isSelected()) {
-			if (event.isCtrlKey()) {
-				// Toggle off.
-				diagram.setIncrementalSelection(true);
-				diagram.getSelection().remove(self());
-				self().setSelected(false);
-			} else if (event.isShiftKey()) {
-				// Ignore.
-			} else {
-				// Make unique.
-				diagram.setIncrementalSelection(false);
-				for (Widget selected : diagram.getSelection()) {
-					if (selected != self()) {
-						SelectionUtil.setSelected(selected, false);
-					}
-				}
-				diagram.setSelection(Collections.singletonList(self()));
-			}
-		} else {
-			if (diagram.isMultiSelect() && (event.isShiftKey() || event.isCtrlKey())) {
-				diagram.setIncrementalSelection(true);
-				diagram.getSelection().add(self());
-			} else {
-				// Make unique.
-				diagram.setIncrementalSelection(false);
-				for (Widget selected : diagram.getSelection()) {
-					SelectionUtil.setSelected(selected, false);
-				}
-				diagram.setSelection(Collections.singletonList(self()));
-			}
-			self().setSelected(true);
-		}
-		event.stopPropagation();
 	}
 
 }

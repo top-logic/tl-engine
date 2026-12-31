@@ -150,7 +150,7 @@ DOCKER_MEMORY=$(( JAVA_XMX*3/10 > 300 ? JAVA_XMX+300 : JAVA_XMX*13/10 ))
 h2(){
   echo "Configuring H2 database"
   [ -z "$DB_SCHEME" ] && DB_SCHEME=$APPNAME
-  [ -z "$DB_USER" ] && DB_USER="user"
+  [ -z "$DB_USER" ] && DB_USER="toplogic"
   [ -z "$DB_PASSWD" ] && DB_PASSWD="passwd"
   [ -z "$DB_URL" ] && DB_URL="/var/lib/tomcat10/work/$CONTEXT/h2"
   sed -i -e "s|{dbLibrary}|RUN apt install libh2-java|g" $BUILD_PATH/Dockerfile

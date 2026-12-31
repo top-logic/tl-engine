@@ -14,12 +14,14 @@ import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.KBSetup;
 
+import com.top_logic.base.services.simpleajax.HTMLFragment;
 import com.top_logic.basic.AbortExecutionException;
 import com.top_logic.basic.ConfigurationError;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.ConfigurationReader;
 import com.top_logic.basic.config.DefaultInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.html.SafeHTML;
 import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.basic.json.JSON;
 import com.top_logic.basic.reflect.TypeIndex;
@@ -109,6 +111,23 @@ public class TestTextElementTooltip extends BasicTestCase {
 		assertEquals("&lt;b&gt;", tooltip(control));
 	}
 
+	/** An HTML literal is shown as HTML, a value inserted into it as text. */
+	public void testHtmlTooltip() throws Exception {
+		_channel.set("<i>");
+		ReactTextControl control = control("input='state as s' tooltip='{{{&lt;b>{$s}&lt;/b>}}}'");
+
+		assertEquals("<b>&lt;i&gt;</b>", tooltip(control));
+	}
+
+	/** HTML the safety check refuses is not shown, its message is. */
+	public void testUnsafeHtmlTooltip() throws Exception {
+		_channel.set((HTMLFragment) (context, out) -> out.writeContent("<b onclick='run()'>x</b>"));
+		String refused = tooltip(control("input='state as s' label='x' tooltip='$s'"));
+
+		assertFalse(refused, refused.isEmpty());
+		assertFalse(refused, refused.contains("<") || refused.contains("run()"));
+	}
+
 	/** Without an input, the tooltip is a constant expression. */
 	public void testConstantTooltip() throws Exception {
 		ReactTextControl control = control("tooltip=\"'Explanation'\"");
@@ -192,7 +211,7 @@ public class TestTextElementTooltip extends BasicTestCase {
 		return KBSetup.getSingleKBTest(TestTextElementTooltip.class,
 			ServiceTestSetup.createStarterFactoryForModules(
 				TypeIndex.Module.INSTANCE, SearchBuilder.Module.INSTANCE, ModelService.Module.INSTANCE,
-				LabelProviderService.Module.INSTANCE));
+				LabelProviderService.Module.INSTANCE, SafeHTML.Module.INSTANCE));
 	}
 
 }

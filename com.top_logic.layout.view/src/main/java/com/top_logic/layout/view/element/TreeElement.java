@@ -488,6 +488,7 @@ public class TreeElement implements UIElement {
 		_onActivateConfig = onActivate instanceof ViewCommand.Config activateConfig ? activateConfig : null;
 		_onActivate = ViewCommands.instantiate(context, onActivate, config.getOnActivateAs());
 
+		DragSourceBinding.check(context, config.getDrag(), TreeDragConfig.NODE_EXECUTABILITY);
 		_drops = DeclaredDrop.compileAll(context, config.getDrops(), drop -> drop.getTarget().signature());
 	}
 

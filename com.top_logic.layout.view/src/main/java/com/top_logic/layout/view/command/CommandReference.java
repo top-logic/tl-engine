@@ -5,7 +5,9 @@
  */
 package com.top_logic.layout.view.command;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -134,20 +136,40 @@ public class CommandReference implements ViewCommand {
 	 *        The context of the element hosting the reference, in whose {@link CommandScope} the
 	 *        command is looked up.
 	 * @param trigger
-	 *        The name of the value the trigger at the place of the reference supplies, {@code null}
-	 *        for a trigger supplying none. The value is the main argument of the command, under the
-	 *        name the command itself gives its main argument.
+	 *        The scope the trigger at the place of the reference supplies, {@link ActionScope#NONE}
+	 *        for a trigger supplying nothing. The value of the trigger is the main argument of the
+	 *        command, under the name the command itself gives its main argument. Further values are
+	 *        passed by name: each takes the place of the input or the parameter of the command with
+	 *        the same name, for its rules and its actions. A further value named like the main
+	 *        argument is the main argument instead of the value of the trigger.
 	 */
-	ViewCommandModel createModel(ViewContext context, String trigger) {
+	ViewCommandModel createModel(ViewContext context, ActionScope trigger) {
 		ViewCommandModel original = resolve(context);
 		ViewCommand.Config config = original.getConfig();
-		String mainArgument =
-			trigger == null ? null : new CommandArguments(config.getInputs(), null).mainName();
 		ViewCommandModel result = ViewCommandModel.forCommand(original.getContext(), original.getCommand(),
-			offered(original), mainArgument);
+			offered(original), scopeFor(config, trigger));
 		result.initOriginal(original);
 		ViewUnitControl.registerDependency(context, original.getContext());
 		return result;
+	}
+
+	/**
+	 * The scope the given trigger supplies to the command with the given configuration: the value of
+	 * the trigger is renamed to the main argument of the command.
+	 */
+	private static ActionScope scopeFor(ViewCommand.Config config, ActionScope trigger) {
+		List<String> names = new ArrayList<>(trigger.names());
+		if (trigger.defaultName() == null) {
+			return trigger;
+		}
+		names.remove(trigger.defaultName());
+		String mainArgument = new CommandArguments(config.getInputs(), null).mainName();
+		if (names.contains(mainArgument)) {
+			// The value passed by name shadows the first input, which is the main argument.
+			return ActionScope.of(names, null);
+		}
+		names.add(mainArgument);
+		return ActionScope.of(names, mainArgument);
 	}
 
 	private ViewCommandModel resolve(ViewContext context) {

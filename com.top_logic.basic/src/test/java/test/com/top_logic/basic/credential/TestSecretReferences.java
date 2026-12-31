@@ -47,6 +47,7 @@ import com.top_logic.basic.credential.RequestAuthentication;
 import com.top_logic.basic.credential.I18NConstants;
 import com.top_logic.basic.credential.NamedSecretSource;
 import com.top_logic.basic.credential.NeededFor;
+import com.top_logic.basic.credential.OptionalSecretConfig;
 import com.top_logic.basic.credential.SecretReference;
 import com.top_logic.basic.credential.SecretReference.Status;
 import com.top_logic.basic.credential.SecretReferences;
@@ -57,6 +58,7 @@ import com.top_logic.basic.credential.SecretStore;
 import com.top_logic.basic.credential.SecretStoreService;
 import com.top_logic.basic.module.ModuleUtil;
 import com.top_logic.basic.module.RestartException;
+import com.top_logic.basic.sql.AbstractConfiguredConnectionPoolBase.DataSourceConfig;
 import com.top_logic.basic.util.ResKey;
 
 /**
@@ -181,6 +183,26 @@ public class TestSecretReferences extends AbstractTypedConfigurationTestCase {
 
 		@Name("plain-text")
 		String getPlainText();
+
+	}
+
+	/** A consumer whose secrets may be declared {@link OptionalSecretConfig#isOptional() optional}. */
+	public interface OptionalConfig extends OptionalSecretConfig {
+
+		@Name("secret")
+		@Format(SecretSourceFormat.class)
+		PolymorphicConfiguration<? extends SecretSource> getSecret();
+
+		@Name("secret-name")
+		@NeededFor(SecretPhase.RUNTIME)
+		String getSecretName();
+
+		@Name("nested")
+		Nested getNested();
+
+		@Name("consumers")
+		@EntryTag("consumer")
+		List<OptionalConfig> getConsumers();
 
 	}
 
@@ -523,6 +545,72 @@ public class TestSecretReferences extends AbstractTypedConfigurationTestCase {
 	}
 
 	/**
+	 * The absent secret of a driver option marked as optional is {@link Status#OPTIONAL}, that of
+	 * the same option without the mark is {@link Status#MISSING}; a secret that is set is
+	 * {@link Status#AVAILABLE}, one that cannot be read is an {@link Status#ERROR} in both cases.
+	 */
+	public void testOptionalDriverOption() throws Exception {
+		System.setProperty(SECRET, ENV_VALUE);
+		Path empty = _dir.resolve("empty");
+		write(empty, " \n");
+		String unreadable = "<value class='" + FileSecretSource.class.getName() + "' path='" + empty + "'/>";
+
+		DataSourceConfig config = read("<data-source><options>"
+			+ driverOption("absent-optional", true, "<value name='" + UNDEFINED + "'/>")
+			+ driverOption("absent", false, "<value name='" + UNDEFINED + "'/>")
+			+ driverOption("set-optional", true, "<value name='" + SECRET + "'/>")
+			+ driverOption("unreadable-optional", true, unreadable)
+			+ driverOption("unreadable", false, unreadable)
+			+ "</options></data-source>");
+
+		Map<String, SecretReference> byPath = byPath(SecretReferences.of(null, config));
+		Map<String, Status> statuses = new HashMap<>();
+		byPath.forEach((path, reference) -> statuses.put(path, reference.getStatus()));
+		assertEquals(Map.of(
+			"options[absent-optional]" + SEP + "value", Status.OPTIONAL,
+			"options[absent]" + SEP + "value", Status.MISSING,
+			"options[set-optional]" + SEP + "value", Status.AVAILABLE,
+			"options[unreadable-optional]" + SEP + "value", Status.ERROR,
+			"options[unreadable]" + SEP + "value", Status.ERROR), statuses);
+
+		SecretReference optional = byPath.get("options[absent-optional]" + SEP + "value");
+		assertEquals(UNDEFINED, optional.getSecretName());
+		assertEquals(I18NConstants.ERROR_SECRET_VARIABLE_UNDEFINED__NAME.fill(UNDEFINED), optional.getMessage());
+	}
+
+	private static String driverOption(String name, boolean optional, String value) {
+		return "<encrypted-option name='" + name + "'"
+			+ (optional ? " " + OptionalSecretConfig.OPTIONAL + "='true'" : "") + ">" + value + "</encrypted-option>";
+	}
+
+	/**
+	 * The mark applies to all secrets below the marked configuration, but not to those beside it.
+	 */
+	public void testOptionalScope() throws Exception {
+		String secrets = "<secret name='" + UNDEFINED + "'/><nested><password name='" + UNDEFINED + "'/></nested>";
+		OptionalConfig config = read("<optional secret-name='" + UNDEFINED + "'>"
+			+ "<consumers>"
+			+ "<consumer optional='true' secret-name='" + UNDEFINED + "'>" + secrets + "</consumer>"
+			+ "<consumer secret-name='" + UNDEFINED + "'>" + secrets + "</consumer>"
+			+ "</consumers></optional>");
+
+		Map<String, Status> statuses = new HashMap<>();
+		SecretReferences.of(null, config)
+			.forEach(reference -> statuses.put(reference.getPath(), reference.getStatus()));
+		assertEquals(Map.of(
+			"secret-name", Status.MISSING,
+			"consumers[0]" + SEP + "secret-name", Status.OPTIONAL,
+			"consumers[0]" + SEP + "secret", Status.OPTIONAL,
+			"consumers[0]" + SEP + "nested" + SEP + "password", Status.OPTIONAL,
+			"consumers[1]" + SEP + "secret-name", Status.MISSING,
+			"consumers[1]" + SEP + "secret", Status.MISSING,
+			"consumers[1]" + SEP + "nested" + SEP + "password", Status.MISSING), statuses);
+
+		OptionalConfig optional = read("<optional optional='true' secret-name='" + UNDEFINED + "'/>");
+		assertEquals(Status.OPTIONAL, SecretReferences.of(null, optional).get(0).getStatus());
+	}
+
+	/**
 	 * An entry of a list with keys that has no key is named by its index.
 	 */
 	public void testAnonymousEntry() throws Exception {
@@ -596,6 +684,8 @@ public class TestSecretReferences extends AbstractTypedConfigurationTestCase {
 		result.put(ROOT_TAG, TypedConfiguration.getConfigurationDescriptor(Config.class));
 		result.put("phases", TypedConfiguration.getConfigurationDescriptor(PhaseConfig.class));
 		result.put("overriding-phases", TypedConfiguration.getConfigurationDescriptor(OverridingPhaseConfig.class));
+		result.put("optional", TypedConfiguration.getConfigurationDescriptor(OptionalConfig.class));
+		result.put("data-source", TypedConfiguration.getConfigurationDescriptor(DataSourceConfig.class));
 		return result;
 	}
 

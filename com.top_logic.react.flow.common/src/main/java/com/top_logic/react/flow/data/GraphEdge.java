@@ -17,6 +17,9 @@ public interface GraphEdge extends com.top_logic.react.flow.data.Widget, com.top
 	/** Identifier for the {@link com.top_logic.react.flow.data.GraphEdge} type in JSON format. */
 	String GRAPH_EDGE__TYPE = "GraphEdge";
 
+	/** @see #getOwner() */
+	String OWNER__PROP = "owner";
+
 	/** @see #getSource() */
 	String SOURCE__PROP = "source";
 
@@ -53,8 +56,15 @@ public interface GraphEdge extends com.top_logic.react.flow.data.Widget, com.top
 	/** @see #isSelected() */
 	String SELECTED__PROP = "selected";
 
-	/** @see #getClickHandler() */
-	String CLICK_HANDLER__PROP = "clickHandler";
+	/**
+	 * The {@link GraphLayout} the edge is part of.
+	 */
+	com.top_logic.react.flow.data.GraphLayout getOwner();
+
+	/**
+	 * Checks, whether {@link #getOwner()} has a value.
+	 */
+	boolean hasOwner();
 
 	/**
 	 * Source node. The node is owned by the enclosing {@link GraphLayout}, not by this edge.
@@ -217,21 +227,6 @@ public interface GraphEdge extends com.top_logic.react.flow.data.Widget, com.top
 	 * @see #isSelected()
 	 */
 	com.top_logic.react.flow.data.GraphEdge setSelected(boolean value);
-
-	/**
-	 * Internal field to store the click handler registration (client-side only).
-	 */
-	com.top_logic.react.flow.svg.event.Registration getClickHandler();
-
-	/**
-	 * @see #getClickHandler()
-	 */
-	com.top_logic.react.flow.data.GraphEdge setClickHandler(com.top_logic.react.flow.svg.event.Registration value);
-
-	/**
-	 * Checks, whether {@link #getClickHandler()} has a value.
-	 */
-	boolean hasClickHandler();
 
 	@Override
 	com.top_logic.react.flow.data.GraphEdge setCssClass(String value);

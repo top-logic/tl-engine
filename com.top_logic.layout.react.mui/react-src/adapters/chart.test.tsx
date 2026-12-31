@@ -750,6 +750,55 @@ describe('chart tooltip', () => {
     expect(tooltip.innerHTML).toBe('<b>38</b> Aufträge');
   });
 
+  it('is the built-in one, label and value, for a dataset without a provider beside one with a provider', async () => {
+    stubContexts();
+    mountAdapter(TLChart, {
+      chartConfig: barChart(2),
+      interactions: { datasets: [true, false].map(hasTooltip => ({ clickable: false, legendClickable: false, hasTooltip })) },
+      tooltipContent: { html: 'of the server', datasetIndex: 0, index: 1 },
+    });
+    await settle();
+    const chart = Chart.getChart(document.getElementById(CONTROL_ID)!.querySelector('canvas')!)!;
+    act(() => {
+      chart.stop();
+      chart.resize(300, 150);
+      chart.update('none');
+    });
+
+    /** Points at the second bar of a dataset, or beside all bars, and gives the texts Chart.js draws in response. */
+    const pointAt = async (datasetIndex: number | null) => {
+      const { left, top } = chart.chartArea;
+      const { x, y, base } = datasetIndex === null ? { x: left + 1, y: top + 1, base: top + 1 }
+        : (chart.getDatasetMeta(datasetIndex).data[1] as any).getProps(['x', 'y', 'base'], true);
+      await act(async () => {
+        const move = new MouseEvent('mousemove', { bubbles: true, clientX: x, clientY: (y + base) / 2 });
+        chart.canvas.dispatchEvent(move);
+        await new Promise(resolve => setTimeout(resolve, 50));
+      });
+      const fillText = vi.fn();
+      (chart.ctx as any).fillText = fillText;
+      chart.draw();
+      return fillText.mock.calls.map(([text]) => text);
+    };
+    const ofServer = () => document.querySelector('.tl-chart__tooltip')?.textContent;
+    const isTooltip = (text: string) => /^s\d: /.test(text);
+
+    expect((await pointAt(0)).filter(isTooltip)).toEqual([]);
+    expect(ofServer()).toBe('of the server');
+    const { x, y } = (chart.getDatasetMeta(0).data[1] as any).tooltipPosition(true);
+    const { left, top } = (document.querySelector('.tl-chart__tooltip') as HTMLElement).style;
+    expect([left, top]).toEqual([`${x}px`, `${y - 10}px`]);
+
+    expect(await pointAt(1)).toContain('s2: 2');
+    expect(ofServer()).toBeUndefined();
+
+    expect((await pointAt(0)).filter(isTooltip)).toEqual([]);
+    expect(ofServer()).toBe('of the server');
+
+    expect((await pointAt(null)).filter(isTooltip)).toEqual([]);
+    expect(ofServer()).toBeUndefined();
+  });
+
   it('waits for the content of the data point under the pointer', () => {
     render(<ChartTooltip content={{ ...content, index: 1 }} position={position} />);
     expect(document.querySelector('.tl-chart__tooltip')).toBeNull();

@@ -7,7 +7,6 @@ package com.top_logic.react.flow.operations;
 
 import com.top_logic.react.flow.svg.RenderContext;
 import com.top_logic.react.flow.data.Box;
-import com.top_logic.react.flow.data.Diagram;
 import com.top_logic.react.flow.data.Widget;
 
 /**
@@ -39,16 +38,9 @@ public interface BoxOperations extends WidgetOperations {
 		return self().getY() + self().getHeight();
 	}
 
-	/**
-	 * The top-level {@link Diagram}, this box is part of.
-	 */
-	default Diagram getDiagram() {
-		Widget ancestor = self().getParent();
-		while (ancestor instanceof Box) {
-			Box box = (Box) ancestor;
-			ancestor = box.getParent();
-		}
-		return (Diagram) ancestor;
+	@Override
+	default Widget container() {
+		return self().getParent();
 	}
 
 	/**

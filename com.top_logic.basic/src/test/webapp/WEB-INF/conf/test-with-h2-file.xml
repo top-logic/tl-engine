@@ -1,0 +1,14 @@
+<?xml version="1.0"?>
+
+<!--
+	Overlay to test-with-h2.xml for a test run writing its H2 database to the file given by the
+	variable h2_schema_test, e.g. ./tmp/h2 in the launch configurations "Setup ...". Such a run
+	creates the development database of an application, so the database gets the user devel-h2.xml opens
+	it with, and no password unless the variable h2_passwd is set.
+-->
+<root>
+	<alias>
+		<entry name="%H2_USER%" value="${env:h2_user:toplogic}"/>
+		<entry name="%H2_TEST_PASSWD%" value=""/>
+	</alias>
+</root>

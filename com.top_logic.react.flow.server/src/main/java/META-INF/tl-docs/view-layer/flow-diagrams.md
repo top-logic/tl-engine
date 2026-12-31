@@ -1,5 +1,5 @@
 ---
-description: Read before putting a <flow-diagram> into a .view.xml or adding a diagram element type - the createChart script and its inputs, the reactFlow* functions, the size of a diagram and its view (layout to the offered space, Gantt viewport, reactFlowChart fixedView), the selection channel shared with tables and forms (reactFlowSelection, selectable reactFlowGraphEdge, selection-mode for multiple selection, the ctrl+drag selection rectangle, empty-area-selection for the object a click on the empty area selects), the context menu of a diagram through <context-menu input="..."> on the selection channel, dropping table rows or tree nodes onto a diagram (<drop target="node|diagram"> with x / y / x-as / y-as) or files from the desktop (<file-drop>, reactFlowDropRegion, FlowDiagramControl.setDropTarget, Widget.dropTarget, nodeAt), and the drawing rule for widgets (one top-level SVG element carrying the widget's id).
+description: Read before putting a <flow-diagram> into a .view.xml or adding a diagram element type - the createChart script and its inputs, the reactFlow* functions, the size of a diagram and its view (layout to the offered space, Gantt viewport, reactFlowChart fixedView), the selection channel shared with tables and forms (reactFlowSelection, selectable reactFlowGraphEdge, selection-mode for multiple selection, the ctrl+drag selection rectangle, empty-area-selection for the object a click on the empty area selects), running commands by a click on an element (<handlers>, reactFlowClickTarget with userObject, arguments, buttons and doubleClick), the context menu of a diagram through <context-menu input="..."> on the selection channel, dropping table rows or tree nodes onto a diagram (<drop target="node|diagram"> with x / y / x-as / y-as and parameters) or files from the desktop (<file-drop>, reactFlowDropRegion, FlowDiagramControl.setDropTarget, Widget.dropTarget, nodeAt), and the drawing rule for widgets (one top-level SVG element carrying the widget's id).
 order: 75
 ---
 
@@ -92,7 +92,43 @@ The script sees the same variables as `createChart` (the inputs, followed by the
 
 Rebuilding the diagram drops its selection, so a form with unsaved input bound to the selection channel is asked about its changes before an input of the diagram is written (see [unsaved changes](doc:view-layer/forms#unsaved-changes-are-asked-before-a-channel-write-transitively)).
 
-The stylesheet of the module (`/style/tl-react-flow.css`) marks the selection by CSS classes: a selectable element carries `tlCanSelect`, a selected one `tlSelected`. Inside a selected node, an element of the class `tlSelectionStroke` gets the interactive border color as stroke, one of `tlSelectionFill` the selection background, and one of `tlSelectionMarker` is shown only while the node is selected; the visible line of a selected edge is drawn in that color. A script highlights its nodes by giving these classes to the border and fill inside `reactFlowSelection`, as the model editor does with `reactFlowBorder(cssClass: "tlSelectionStroke", content: reactFlowFill(fill: "white", cssClass: "tlSelectionFill", …))`.
+The stylesheet of the module (`/style/tl-react-flow.css`) marks the selection by CSS classes: a selectable element carries `tlCanSelect`, a selected one `tlSelected`, a click target that reacts on a left click `tlClickTarget`. Inside a selected node, an element of the class `tlSelectionStroke` gets the interactive border color as stroke, one of `tlSelectionFill` the selection background, and one of `tlSelectionMarker` is shown only while the node is selected; the visible line of a selected edge is drawn in that color. A script highlights its nodes by giving these classes to the border and fill inside `reactFlowSelection`, as the model editor does with `reactFlowBorder(cssClass: "tlSelectionStroke", content: reactFlowFill(fill: "white", cssClass: "tlSelectionFill", …))`.
+
+## Clicks on elements
+
+A click on a part of the drawing runs a command: `<handlers>` declares it under a name, and the script attaches it to a box with `reactFlowClickTarget`. The handler is a variable of the script, named like the handler:
+
+```xml
+<flow-diagram inputs="selectedProduct as product" selection="selectedNode">
+  <handlers>
+    <handler name="openPart" as="step" parameters="location">
+      <action class="com.top_logic.layout.view.command.GenericViewCommand" inputs="planLocked">
+        <executability>
+          <disabled-if expr="$planLocked == true ? #('The plan is locked.'@en, 'Der Plan ist gesperrt.'@de) : null"/>
+        </executability>
+        <execute-script function="{'step': $step, 'location': $location}">
+          <with-result>
+            <open-dialog bind-input-to="clicked" dialog-view="demo/edit-flow-location.view.xml"/>
+          </with-result>
+        </execute-script>
+      </action>
+    </handler>
+  </handlers>
+  <createChart><![CDATA[
+    ... reactFlowClickTarget(clickHandler: $openPart, userObject: $step, arguments: {"location": $location},
+            doubleClick: true, content: ...)
+  ]]></createChart>
+</flow-diagram>
+```
+
+- **The `userObject` of the click target is the main argument** of the command, named `element` or by the `as` of the handler. The command is an ordinary one: its rules, its actions and its `inputs` work as for a [button](doc:view-layer/commands).
+- **`parameters` names further values**, which the script gives each click target as a map in `arguments`. They may be objects and never leave the server. A parameter missing in the map is `null`; a name in the map that the handler does not declare is an error. The names in `as`, `parameters` and `inputs` must differ. A `<handler>` of a [chart](doc:view-layer/commands) takes them the same way.
+- **A click target whose command is not executable for it does not react**: it has no pointer cursor and no CSS class `tlClickTarget`, and a click on it behaves as if the target was not there. The diagram follows the rules while it is displayed.
+- **A left click selects first**: the innermost selectable element at the clicked place, whether it is inside or around the click target, then runs the innermost click target. The command therefore already sees the new selection. If a form with unsaved changes keeps the selection from changing, the command does not run. A click with ctrl or shift only selects.
+- **`doubleClick: true`** reacts on a double click only. Its first click selects.
+- **`buttons`** lists the mouse buttons to react on (`["LEFT", "MIDDLE", "RIGHT"]`), without it the left one. The pointer cursor and the class `tlClickTarget` are for the left button only. The middle and the right button never change the selection. Where a click target reacts on the right button, its command runs and no context menu opens; everywhere else, and while that target does not react, the [context menu](#context-menu) opens. The context menu key and a long touch always open the menu.
+- **The label of a connection can be clicked**: a click target is a box like any other, also as `content` of a `reactFlowDecoration`. The line of a connection cannot.
+- A `<handler>` with a `class` is a `DiagramHandler` implemented in Java instead of a command.
 
 ## Context menu
 
@@ -124,6 +160,7 @@ A `<flow-diagram>` declares `<drop>` exactly as a [table](doc:view-layer/tables#
 
 - **The paths** tell for each dragged object the place in the tree it was dragged from, see [the arguments of a drop](doc:view-layer/tables#drag-and-drop-of-table-rows). An action building nodes for a dragged subtree reads the parents from them, also for an object the tree displays at several places.
 - **The node** a drop is made onto is the innermost box under the pointer that is a drop region (`reactFlowDropRegion`) or has a user object; its user object is the `target`. A drop region without a user object stands for the diagram as a whole - a way to keep a part of a diagram from being dropped onto. Beside such boxes, the drop is made on the diagram.
+- **Further values** tell a drop more than the target, e.g. the row of the node it is made on: the `<drop>` names them in `parameters`, and a drop region has them in its `arguments`: `reactFlowDropRegion(userObject: $step, arguments: {"location": $location}, content: …)` for a `<drop target="node" parameters="location">`. `target-executability`, `refuse-if` and the actions see them as variables. They also apply to a drop on the diagram as a whole that is made on such a region. The values are those of the innermost box as defined above; on every other place, the parameters are `null`. A name no drop of the diagram declares is an error. The values stay on the server.
 - **The point** is in diagram units, independent of zoom and scrolling, so an action can create a node exactly where the drop was made, e.g. a `reactFlowPosition(x: ..., y: ...)` inside a `reactFlowFloating` root, whose origin is the diagram's origin. `refuse-if` sees the point as well.
 - A `diagram` drop applies only on the free area where a `node` drop is declared for the dragged kind; without one, it applies anywhere on the diagram, the point then relative to the diagram's origin also over a node. A `node` drop refusing a drop does not hand it to the `diagram` drop: the place is one or the other.
 - While a drag hovers the diagram, the node under the pointer is framed, or the diagram as a whole, and a refusal is shown at the pointer with its reason (`dropProbe`, asked once per drag, node and square of 10 diagram units).
@@ -149,7 +186,7 @@ A `<flow-diagram>` declares `<drop>` exactly as a [table](doc:view-layer/tables#
 </file-drop>
 ```
 
-**Underneath**: the user object of a widget never reaches the client, so the server tells it which widgets have one - the derived flag `Widget.dropTarget`, which `FlowDiagramControl` brings up to date before it serializes the diagram and before it sends a patch, so a user object set later reaches the client. The GWT control answers `nodeAt(clientX, clientY, findNode)` - the client-side ID of the node, the point through the inverse `getScreenCTM()` of the SVG minus the origin of the node, and the node's place on the screen - and knows no drag and drop otherwise; `TLFlowDiagram.tsx` handles `dragover` and `drop` with the helpers of `tl-react-bridge` (`dragKindAccepted`, `dragModes`, `putDropPoint`, `DropHint`) and sends `drop` / `dropProbe` with the node as `targetKey` and the point as `x` / `y`. `FlowDiagramControl.setDropTarget(…)` takes any `DropTarget`; a recorded drop names its node by the key of the node's user object.
+**Underneath**: the user object of a widget never reaches the client, so the server tells it which widgets have one - the derived flag `Widget.dropTarget`, which `FlowDiagramControl` brings up to date before it serializes the diagram and before it sends a patch, so a user object set later reaches the client. The GWT control answers `nodeAt(clientX, clientY, findNode)` - the client-side ID of the node, the point through the inverse `getScreenCTM()` of the SVG minus the origin of the node, and the node's place on the screen - and knows no drag and drop otherwise; for a drop on the diagram as a whole, it names the drop region with arguments under the pointer (`DropRegion.withArguments`), which is sent as `region`; `TLFlowDiagram.tsx` handles `dragover` and `drop` with the helpers of `tl-react-bridge` (`dragKindAccepted`, `dragModes`, `putDropPoint`, `DropHint`) and sends `drop` / `dropProbe` with the node as `targetKey` and the point as `x` / `y`. `FlowDiagramControl.setDropTarget(…)` takes any `DropTarget`; a recorded drop names its node by the key of the node's user object.
 
 ## Drawing rule for diagram elements
 

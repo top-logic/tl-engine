@@ -55,9 +55,6 @@ import com.top_logic.dob.util.MetaObjectUtils;
 import com.top_logic.knowledge.event.ChangeSet;
 import com.top_logic.knowledge.event.CommitEvent;
 import com.top_logic.knowledge.event.ItemChange;
-import com.top_logic.knowledge.journal.JournalLine;
-import com.top_logic.knowledge.journal.JournalManager;
-import com.top_logic.knowledge.journal.Journallable;
 import com.top_logic.knowledge.objects.KnowledgeAssociation;
 import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.knowledge.service.AfterCommitAction;
@@ -1069,8 +1066,6 @@ public class DefaultDBContext extends DBContext {
 
 					checkVetoReferences();
 
-					JournalLine journalLine = createJournalLine();
-					
 					prepareCommitables();
 
 					// Filter out locally removed objects that have been concurrently deleted. Those
@@ -1108,7 +1103,7 @@ public class DefaultDBContext extends DBContext {
 					link = new UpdateChainLink(updateEvent);
 					committedChanges = link.getUpdateEvent();
 
-					publishCommit(commitNumber, removedObjects, changedObjects, newObjects, link, journalLine);
+					publishCommit(commitNumber, removedObjects, changedObjects, newObjects, link);
 				} catch (Throwable t) {
 					commitError = t;
 					throw t;
@@ -1180,12 +1175,9 @@ public class DefaultDBContext extends DBContext {
 	 *        The objects created in the transaction.
 	 * @param link
 	 *        The {@link UpdateChainLink} describing the committed revision.
-	 * @param journalLine
-	 *        The journal entry for the transaction, <code>null</code> if journaling is not active.
 	 */
 	private void publishCommit(long commitNumber, ArrayList<DBKnowledgeItem> removedObjects,
-			ArrayList<DBKnowledgeItem> changedObjects, ArrayList<DBKnowledgeItem> newObjects, UpdateChainLink link,
-			JournalLine journalLine) {
+			ArrayList<DBKnowledgeItem> changedObjects, ArrayList<DBKnowledgeItem> newObjects, UpdateChainLink link) {
 		try {
 			checkLongRunningSuccess();
 		} catch (Throwable ex) {
@@ -1204,12 +1196,6 @@ public class DefaultDBContext extends DBContext {
 			localCommit(removedObjects, changedObjects, newObjects, link);
 		} catch (Throwable ex) {
 			logPublicationFailure(commitNumber, "publishing the changed objects and caches", ex);
-		}
-
-		try {
-			journal(journalLine);
-		} catch (Throwable ex) {
-			logPublicationFailure(commitNumber, "writing the journal", ex);
 		}
 
 		try {
@@ -2202,53 +2188,6 @@ public class DefaultDBContext extends DBContext {
 		return this.lazyCommitConnection != null;
 	}
 
-	/** 
-     * Create a journal line according to the committable objects registered.
-     */
-	private JournalLine createJournalLine() {
-        if (! JournalManager.isActive()) {
-			return null;
-		}
-		
-		Set<Journallable> journallables = new HashSet<>();
-		// The current way to register an additional Journallable is to register it as Committable.
-		addJournallableCommittables(journallables, committables);
-		addJournallables(journallables, changedObjectsById.values());
-		addJournallables(journallables, newObjectsById.values());
-		// TSA: deletions are not journalled
-//		addJournallables(journallables, removedObjectsById.values());
-		Map theMod = Collections.unmodifiableMap(this.changedObjectsById);
-		Map theNew = Collections.unmodifiableMap(this.newObjectsById);
-		Map theRem = Collections.unmodifiableMap(this.removedObjectsById);
-		
-		return JournalManager.getInstance().createJournalLine(journallables, theMod, theNew, theRem);
-    }
-
-	private void addJournallables(Collection<? super Journallable> journallables,
-			Iterable<? extends DBKnowledgeItem> objects) {
-		for (DBKnowledgeItem changed : objects) {
-			TLObject wrapper = changed.getWrapper();
-			if (wrapper instanceof Journallable) {
-				journallables.add((Journallable) wrapper);
-			}
-		}
-	}
-
-	private void addJournallableCommittables(Collection<? super Journallable> journallables,
-			Iterable<? extends Committable> objects) {
-		for (Committable committable : objects) {
-			if (committable instanceof Journallable) {
-				journallables.add((Journallable) committable);
-			}
-		}
-	}
-
-	private void journal(JournalLine journalLine) {
-		if (journalLine != null) {
-			JournalManager.getInstance().journal(journalLine);
-		}
-	}
-	
 	@Override
 	void lock() {
 		locked = true;

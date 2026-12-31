@@ -159,6 +159,21 @@ describe('resizing the dock', () => {
     expect(shown()).toEqual({ width: `${MAX.width}px`, height: `${MAX.height}px` })
   })
 
+  it('stops at the largest height of the stylesheet, which knows the safe areas of the screen', () => {
+    const sheet = document.createElement('style')
+    sheet.textContent = '.tl-chat-dock__panel { max-height: 650px; }'
+    document.head.append(sheet)
+    try {
+      render()
+      drag('n', 0, -2000)
+      expect(shown().height).toBe('650px')
+      const sent = tlCommands().filter((c) => c.name === CMD_RESIZE)
+      expect(sent.map((c) => c.args?.[ARG_HEIGHT])).toEqual([650])
+    } finally {
+      sheet.remove()
+    }
+  })
+
   it('opens at the remembered size', () => {
     render({ [DOCK_SAVED_WIDTH]: 700, [DOCK_SAVED_HEIGHT]: 500 })
     expect(shown()).toEqual({ width: '700px', height: '500px' })

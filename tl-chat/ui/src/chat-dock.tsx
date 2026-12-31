@@ -149,7 +149,6 @@ function launcherPlace(launcher: Element): LauncherPlace {
   return { position: fromEnd(box), min, max: Math.max(min, min + row.width - box.width) }
 }
 
-
 /** What a `<chat-dock/>` control puts into its state, as the browser reads it. */
 export interface DockState {
   /** Encoded ThemeImage of the launcher glyph; empty: the launcher shows its label. */
@@ -219,16 +218,19 @@ export interface DockLimits {
  * The sizes the panel may take in a browser window of the given size, from the dock's tokens (read
  * at the given element, the panel; the stylesheet's values without one): the largest is the row the
  * panel stands in - the window less its margins - and, in height, the window less the offsets and the
- * launcher below the panel; the smallest keeps the conversation usable. Where the window is smaller than that, the
- * window wins.
+ * launcher below the panel, or the largest height the stylesheet gives the panel: only CSS knows the
+ * safe areas of the screen (`env()`). The smallest keeps the conversation usable. Where the window is
+ * smaller than that, the window wins.
  */
 export function dockLimits(at: Element | null, viewport: { width: number; height: number }): DockLimits {
   const offset = tokenPx(at, '--chat-dock-offset', 24)
   const launcher = tokenPx(at, '--chat-dock-launcher', 56)
   const gap = tokenPx(at, '--chat-dock-gap', 12)
+  const cssHeight = at ? getComputedStyle(at).maxHeight : ''
+  const windowHeight = viewport.height - launcher - gap - 2 * offset
   const max = {
     width: at?.parentElement?.getBoundingClientRect().width || viewport.width - 2 * offset,
-    height: viewport.height - launcher - gap - 2 * offset,
+    height: cssHeight.endsWith('px') ? Math.min(windowHeight, parseFloat(cssHeight)) : windowHeight,
   }
   const min = {
     width: tokenPx(at, '--chat-conversation-min-width', 320) + 2 * BORDER_PX,

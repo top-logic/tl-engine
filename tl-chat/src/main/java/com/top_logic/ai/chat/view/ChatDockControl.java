@@ -404,8 +404,12 @@ public class ChatDockControl extends ChatControl {
 
 	/**
 	 * Remembers the size the user dragged the panel to, see {@link #CMD_RESIZE}.
+	 *
+	 * <p>
+	 * An adjustment of the display, so it is neither recorded in a script nor offered to an agent.
+	 * </p>
 	 */
-	@ReactCommandHandler(CMD_RESIZE)
+	@ReactCommandHandler(value = CMD_RESIZE, technical = true)
 	public void resize(ResizeArguments args) {
 		Integer width = args.getWidth();
 		Integer height = args.getHeight();
@@ -423,9 +427,9 @@ public class ChatDockControl extends ChatControl {
 
 	/**
 	 * Forgets the size the user gave the panel, in this dock and for the account, see
-	 * {@link #CMD_RESET_SIZE}.
+	 * {@link #CMD_RESET_SIZE}. An adjustment of the display like {@link #resize(ResizeArguments)}.
 	 */
-	@ReactCommandHandler(CMD_RESET_SIZE)
+	@ReactCommandHandler(value = CMD_RESET_SIZE, technical = true)
 	public void resetSize() {
 		putState(STATE_SAVED_WIDTH, null);
 		putState(STATE_SAVED_HEIGHT, null);
@@ -436,8 +440,7 @@ public class ChatDockControl extends ChatControl {
 	 * Remembers where the user moved the launcher, see {@link #CMD_MOVE}.
 	 *
 	 * <p>
-	 * An adjustment of the display like the width of a table column, so it is neither recorded in a
-	 * script nor offered to an agent.
+	 * An adjustment of the display like {@link #resize(ResizeArguments)}.
 	 * </p>
 	 */
 	@ReactCommandHandler(value = CMD_MOVE, technical = true, params = {

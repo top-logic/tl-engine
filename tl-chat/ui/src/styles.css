@@ -321,12 +321,12 @@
    */
   --chat-dock-height: min(50rem, var(--chat-dock-max-height));
   /*
-   * The largest card: the window less the offsets, and above the launcher. A size configured on the
+   * The largest card: the window less the distances to its edges, and above the launcher. A size configured on the
    * element (`width`, `height`) is capped by it as well; the size the user drags the card to is kept
-   * within it by the dock itself, which reads the same tokens.
+   * within it by the dock itself, which reads the largest height from the card.
    */
   --chat-dock-max-width: calc(100vw - 2 * var(--chat-dock-offset));
-  --chat-dock-max-height: calc(100vh - var(--chat-dock-launcher) - var(--chat-dock-gap) - 2 * var(--chat-dock-offset));
+  --chat-dock-max-height: calc(100vh - var(--chat-dock-launcher) - var(--chat-dock-gap) - var(--chat-dock-top) - var(--chat-dock-bottom));
   /*
    * The smallest card the user can drag to: the conversation stays usable (its minimum width plus
    * the card's border) and keeps room for its composer below a few messages.
@@ -340,6 +340,12 @@
    * screen with a notch. The same on both sides, as the screen may be turned either way.
    */
   --chat-dock-margin: max(var(--chat-dock-offset), env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
+  /*
+   * How far the dock stands off the lower edge of the window, and the largest card off the upper one:
+   * the offset, or the safe area of a screen with a home indicator or a notch.
+   */
+  --chat-dock-bottom: max(var(--chat-dock-offset), env(safe-area-inset-bottom, 0px));
+  --chat-dock-top: max(var(--chat-dock-offset), env(safe-area-inset-top, 0px));
   /*
    * The distance of the launcher from the inline end edge of the window. The dock sets the one the
    * user moved the launcher to.
@@ -363,7 +369,7 @@
    * their rows; only the two of them take the pointer, the rest belongs to the page behind.
    */
   position: fixed;
-  inset-block-end: var(--chat-dock-offset);
+  inset-block-end: var(--chat-dock-bottom);
   inset-inline: var(--chat-dock-margin);
   z-index: var(--chat-dock-z);
   display: flex;
@@ -413,6 +419,7 @@
   width: var(--chat-dock-width);
   max-width: 100%;
   height: var(--chat-dock-height);
+  max-height: var(--chat-dock-max-height);
   min-width: 0;
   min-height: 0;
   overflow: hidden;

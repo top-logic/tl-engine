@@ -205,12 +205,18 @@ public class TestChatDockPosition extends BasicTestCase {
 		}
 	}
 
-	/** Moving the launcher is an adjustment of the display: no script records it, no agent is offered it. */
+	/**
+	 * Moving the launcher and resizing the panel are adjustments of the display: no script records them,
+	 * no agent is offered them.
+	 */
 	public void testNotRecorded() throws Exception {
 		ChatDockControl dock = dock();
 		try {
-			assertFalse(dock.isRecordable(ChatDockControl.CMD_MOVE));
-			assertFalse(dock.scriptingCommands().contains(ChatDockControl.CMD_MOVE));
+			for (String command : List.of(ChatDockControl.CMD_MOVE, ChatDockControl.CMD_RESIZE,
+				ChatDockControl.CMD_RESET_SIZE)) {
+				assertFalse(command, dock.isRecordable(command));
+				assertFalse(command, dock.scriptingCommands().contains(command));
+			}
 			assertTrue("Opening the dock is recorded.", dock.isRecordable(ChatDockControl.CMD_SET_OPEN));
 		} finally {
 			dock.cleanupTree();

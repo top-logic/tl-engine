@@ -17,6 +17,7 @@ import java.util.List;
 import test.com.top_logic.basic.module.ServiceStarter;
 import test.com.top_logic.basic.util.WebdirFinder;
 
+import com.top_logic.basic.Environment;
 import com.top_logic.basic.FileManager;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.MultiFileManager;
@@ -62,6 +63,17 @@ public class ConfigLoaderTestUtil {
 	 * </p>
 	 */
 	public static final String TEST_CONF_NAME = "testConf.txt";
+
+	/**
+	 * Name of the environment or system variable with the H2 database to run the tests on instead of
+	 * one in memory, e.g. <code>./tmp/h2</code>.
+	 *
+	 * <p>
+	 * If it is set, the test run creates the database with the user and the password a local start of
+	 * the application opens its development database with.
+	 * </p>
+	 */
+	public static final String H2_SCHEMA_TEST_VARIABLE = "h2_schema_test";
 
 	private static File applicationRoot;
 	
@@ -280,6 +292,9 @@ public class ConfigLoaderTestUtil {
 
 		addDBConfigFile(names, "com.mysql.cj.jdbc.MysqlConnectionPoolDataSource", "test-with-mysql.xml");
 		addDBConfigFile(names, "org.h2.jdbcx.JdbcDataSource", "test-with-h2.xml");
+		if (Environment.getSystemPropertyOrEnvironmentVariable(H2_SCHEMA_TEST_VARIABLE, null) != null) {
+			addDBConfigFile(names, "org.h2.jdbcx.JdbcDataSource", "test-with-h2-file.xml");
+		}
 		addDBConfigFile(names, "oracle.jdbc.pool.OracleConnectionPoolDataSource", "test-with-oracle19.xml");
 		addDBConfigFile(names, "com.ibm.db2.jcc.DB2SimpleDataSource", "test-with-db2.xml");
 		addDBConfigFile(names, "com.microsoft.sqlserver.jdbc.SQLServerDataSource", "test-with-mssql.xml");

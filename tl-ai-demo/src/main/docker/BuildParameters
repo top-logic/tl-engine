@@ -40,7 +40,7 @@ DB_PORT=""
 # Example: :SIDNAME or /SERVICENAME. The Oracle Default will be an  service name: /[APPNAME]
 DB_SCHEME=""
 
-# Default: user
+# Default: user - H2 default: toplogic
 DB_USER=""
 
 # Default: passwd

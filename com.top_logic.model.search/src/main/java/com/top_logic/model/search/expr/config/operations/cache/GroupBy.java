@@ -18,10 +18,12 @@ import com.top_logic.model.TLType;
 import com.top_logic.model.search.expr.EvalContext;
 import com.top_logic.model.search.expr.GenericMethod;
 import com.top_logic.model.search.expr.ReadDenied;
+import com.top_logic.model.search.expr.ResultGroups;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.config.operations.AbstractSimpleMethodBuilder;
 import com.top_logic.model.search.expr.config.operations.MethodBuilder;
+import com.top_logic.model.search.expr.query.Args;
 
 /**
  * Groups a list with key lookup function.
@@ -56,6 +58,18 @@ public class GroupBy extends GenericMethod {
 	@Override
 	public GenericMethod copy(SearchExpression[] arguments) {
 		return new GroupBy(getName(), arguments);
+	}
+
+	@Override
+	public Object internalEval(EvalContext definitions, Args args) {
+		SearchExpression[] arguments = getArguments();
+		if (arguments.length == 3) {
+			Map<Object, Object> sizes = ResultGroups.sizes(arguments[0], arguments[1], arguments[2], definitions);
+			if (sizes != null) {
+				return sizes;
+			}
+		}
+		return super.internalEval(definitions, args);
 	}
 
 	@Override

@@ -93,6 +93,20 @@ public class RevisionQueryArguments extends QueryArguments<RevisionQueryArgument
 		return this;
 	}
 
+	/**
+	 * Creates independent {@link RevisionQueryArguments} with the same values.
+	 */
+	RevisionQueryArguments copy() {
+		RevisionQueryArguments result = new RevisionQueryArguments();
+		result.requestedRevision = requestedRevision;
+		result.dataRevision = dataRevision;
+		result.startRow = startRow;
+		result.setRequestedBranches(getRequestedBranches());
+		result.setStopRow(getStopRow());
+		result.setArguments(getArguments().clone());
+		return result;
+	}
+
 	@Override
 	protected RevisionQueryArguments chain() {
 		return this;

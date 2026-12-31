@@ -5,8 +5,6 @@
  */
 package com.top_logic.model.search.providers;
 
-import static com.top_logic.model.search.expr.query.QueryExecutor.*;
-
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
@@ -33,7 +31,6 @@ import com.top_logic.model.TLPrimitive;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.TLType;
 import com.top_logic.model.access.StorageMapping;
-import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.model.search.expr.trace.ScriptTracer;
 import com.top_logic.model.search.persistency.attribute.AbstractExpressionAttribute;
 import com.top_logic.model.util.Pointer;
@@ -58,8 +55,6 @@ public class AttributeByExpression<C extends AttributeByExpression.Config<?>> ex
 	public interface Config<I extends AttributeByExpression<?>> extends AbstractExpressionAttribute.Config<I> {
 		// Pure marker interface.
 	}
-
-	private QueryExecutor _executor;
 
 	private ScriptTracer _analyzer;
 
@@ -87,8 +82,7 @@ public class AttributeByExpression<C extends AttributeByExpression.Config<?>> ex
 		// the reader must not discover, and to the tracing analyzer that evaluates the same
 		// computation. (The locator variant does the same in AttributeValueLocatorByExpression; a
 		// macro keeps security.)
-		_executor = executor(attribute.tKnowledgeBase(), attribute.getModel(), getExpr());
-		_executor.disableSecurity();
+		getExecutor().disableSecurity();
 
 		_analyzer = ScriptTracer.compile(attribute.getModel(), getConfig().getExpr());
 		_analyzer.disableSecurity();
@@ -135,7 +129,7 @@ public class AttributeByExpression<C extends AttributeByExpression.Config<?>> ex
 
 	@Override
 	public Object getAttributeValue(TLObject object, TLStructuredTypePart attribute) throws AttributeException {
-		Object result = _executor.execute(object);
+		Object result = getExecutor().execute(object);
 		return convertAndCheck(object, attribute, result);
 	}
 

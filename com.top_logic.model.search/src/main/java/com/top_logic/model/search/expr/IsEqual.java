@@ -8,8 +8,10 @@ package com.top_logic.model.search.expr;
 import static com.top_logic.model.search.expr.ExpressionUtil.*;
 
 import java.util.Collection;
+import java.util.Collections;
 import java.util.Iterator;
 import java.util.List;
+import java.util.OptionalLong;
 import java.util.Set;
 
 import com.top_logic.basic.util.WithEmptiness;
@@ -46,10 +48,27 @@ public class IsEqual extends BinaryOperation implements BooleanExpression {
 
 	@Override
 	public Object internalEval(EvalContext definitions, Args args) {
+		OptionalLong count = OptionalLong.empty();
+		if (isEmptyLiteral(getRight())) {
+			count = ResultCount.of(getLeft(), definitions);
+		} else if (isEmptyLiteral(getLeft())) {
+			count = ResultCount.of(getRight(), definitions);
+		}
+		if (count.isPresent()) {
+			return Boolean.valueOf(count.getAsLong() == 0);
+		}
+
 		Object leftResult = getLeft().evalWith(definitions, args);
 		Object rightResult = getRight().evalWith(definitions, args);
 
 		return compute(leftResult, rightResult);
+	}
+
+	/**
+	 * Whether the given expression is a constant that equals exactly the empty ones of all collections.
+	 */
+	private static boolean isEmptyLiteral(SearchExpression expr) {
+		return expr instanceof Literal literal && equals(Collections.emptyList(), literal.getValue());
 	}
 
 	/**

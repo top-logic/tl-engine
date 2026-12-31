@@ -169,6 +169,17 @@ public abstract class SearchExpression extends LazyTypedAnnotatable implements S
 	}
 
 	/**
+	 * Applies this function to the given arguments, where only the decision is used, whether its result is
+	 * {@link #isTrue(Object) equivalent to true}.
+	 *
+	 * @see #evalWith(EvalContext, Args)
+	 * @see #evalCondition(SearchExpression, EvalContext, Args)
+	 */
+	boolean testWith(EvalContext context, Args args) {
+		return isTrue(evalWith(context, args));
+	}
+
+	/**
 	 * Checks the given value to adhere to TL-Script number semantics.
 	 */
 	public static Object internalCheckValue(Object result) {
@@ -975,6 +986,21 @@ public abstract class SearchExpression extends LazyTypedAnnotatable implements S
 	 */
 	public static Boolean asBoolean(Object value) {
 		return Boolean.valueOf(isTrue(value));
+	}
+
+	/**
+	 * Evaluates an expression whose value is only used to decide, whether it is {@link #isTrue(Object)
+	 * equivalent to true}.
+	 *
+	 * <p>
+	 * The database decides, whether a query has a result, if this is possible without checking each hit.
+	 * </p>
+	 *
+	 * @param args
+	 *        The arguments for the evaluation of the condition.
+	 */
+	protected static boolean evalCondition(SearchExpression condition, EvalContext definitions, Args args) {
+		return ResultCount.isTrue(condition, definitions, args);
 	}
 
 	/**

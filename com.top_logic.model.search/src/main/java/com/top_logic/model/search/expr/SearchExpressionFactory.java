@@ -12,7 +12,6 @@ import com.top_logic.basic.treexf.TreeMaterializer.NoFactory;
 import com.top_logic.knowledge.search.SetExpression;
 import com.top_logic.mig.html.HTMLConstants;
 import com.top_logic.model.TLAssociationEnd;
-import com.top_logic.model.TLClass;
 import com.top_logic.model.TLReference;
 import com.top_logic.model.TLStructuredType;
 import com.top_logic.model.TLStructuredTypePart;
@@ -80,10 +79,12 @@ public class SearchExpressionFactory {
 	/**
 	 * Creates a {@link KBQuery}.
 	 *
-	 * @param classType
-	 *        See {@link KBQuery#getClassType()}.
+	 * @param instances
+	 *        See {@link KBQuery#getInstances()}.
 	 * @param query
 	 *        The knowledge base query to execute.
+	 * @param conditions
+	 *        See {@link KBQuery#getConditions()}.
 	 * @param compiled
 	 *        See {@link KBQuery#getDynamicFilters()}.
 	 * @param filters
@@ -93,9 +94,10 @@ public class SearchExpressionFactory {
 	 * @param usesSecurity
 	 *        See {@link KBQuery#usesSecurity()}.
 	 */
-	public static KBQuery query(TLClass classType, SetExpression query, List<CompiledValue> compiled,
-			List<SearchExpression> filters, KBQuery unrestricted, boolean usesSecurity) {
-		return new KBQuery(classType, query, compiled, filters, unrestricted, usesSecurity);
+	public static KBQuery query(TableInstances instances, SetExpression query, List<CompiledValue> conditions,
+			List<CompiledValue> compiled, List<SearchExpression> filters, KBQuery unrestricted,
+			boolean usesSecurity) {
+		return new KBQuery(instances, query, conditions, compiled, filters, unrestricted, usesSecurity);
 	}
 
 	/**

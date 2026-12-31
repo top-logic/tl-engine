@@ -1,0 +1,244 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	A long and a short <data-list>, and the height each of them takes. The lists show the devices of the
+	racks of the demo "Editable parts table".
+	
+	The long list stands below a hint, in the selector of an <adaptive-detail> inside the panel of the
+	page. It takes the height the hint leaves and scrolls its entries there: the hint, the titles, the
+	commands and the search stay in place. "Create 200 devices" stores a rack with 200 devices, "Remove
+	the 200 devices" deletes this rack again.
+	
+	On a phone, the selected device replaces the list. The link back leads to the list at the position
+	it was scrolled to, although the form of the device is lower than the list.
+	
+	The short list "Next to it in the rack" stands in the detail between the form of the device and the
+	line naming the rack. Its <panel fill="false"> keeps it as high as its entries. A click on a
+	neighbour selects this device.
+	
+	"New device" creates a device in a rack chosen in the dialog, "Delete" removes the selected one.
+-->
+<view>
+	<channels>
+		<channel name="device"
+			type="demo.racks:Device"
+		/>
+		<!-- The rack "Create 200 devices" has stored, none before and after "Remove the 200 devices". -->
+		<derived-channel name="sampleRack"
+			expr="all(`demo.racks:Rack`).filter(r -> $r.get(`demo.racks:Rack#name`) == 'Rack with 200 devices').firstElement()"
+			observed-types="demo.racks:Rack"
+		/>
+		<!-- Where the selected device stands, displayed below its neighbours. -->
+		<derived-channel name="place"
+			inputs="device"
+			observed-types="demo.racks:Rack"
+		>
+			<expr><![CDATA[if($device == null, null, {
+	rack = $device.container();
+	#('Rack: {0}, location: {1}'@en, 'Rack: {0}, Standort: {1}'@de).fill($rack.get(`demo.racks:Rack#name`), if(isEmpty($rack.get(`demo.racks:Rack#location`)), '-', $rack.get(`demo.racks:Rack#location`)))
+})]]></expr>
+		</derived-channel>
+	</channels>
+
+	<panel>
+		<title>
+			<en>Long list</en>
+			<de>Lange Liste</de>
+		</title>
+		<commands>
+			<generic-command
+				image="css:bi bi-magic"
+				inputs="sampleRack"
+				placement="TOOLBAR"
+			>
+				<label>
+					<en>Create 200 devices</en>
+					<de>200 Geräte erzeugen</de>
+				</label>
+				<access>
+					<create type="demo.racks:Rack"/>
+				</access>
+				<executability>
+					<disabled-if expr="if($sampleRack != null, #('The 200 devices exist already.'@en, 'Die 200 Geräte gibt es bereits.'@de), null)"/>
+				</executability>
+				<with-transaction>
+					<commitMessage>
+						<en>Created 200 sample devices.</en>
+						<de>200 Beispielgeräte erzeugt.</de>
+					</commitMessage>
+					<execute-script>
+						<function><![CDATA[{
+	rack = new(`demo.racks:Rack`, transient: false);
+	$rack.set(`demo.racks:Rack#name`, 'Rack with 200 devices');
+	$rack.set(`demo.racks:Rack#location`, 'Data center, row 7');
+	count(1, 201).foreach(n -> {
+		device = new(`demo.racks:Device`, $rack);
+		$device.set(`demo.racks:Device#position`, $n);
+		$device.set(`demo.racks:Device#name`, 'node-' + numberFormat('000').format($n));
+		$device.set(`demo.racks:Device#serialNumber`, 'SN-7000-' + numberFormat('000').format($n));
+		$rack.add(`demo.racks:Rack#devices`, $device);
+	});
+	null;
+}]]></function>
+					</execute-script>
+				</with-transaction>
+			</generic-command>
+			<generic-command
+				image="css:bi bi-eraser"
+				inputs="sampleRack"
+				placement="TOOLBAR"
+			>
+				<label>
+					<en>Remove the 200 devices</en>
+					<de>Die 200 Geräte entfernen</de>
+				</label>
+				<executability>
+					<null-input-disabled/>
+				</executability>
+				<confirm expr="#('Delete the rack &quot;{0}&quot; with its devices?'@en, 'Das Rack „{0}“ mit seinen Geräten löschen?'@de).fill($sampleRack.get(`demo.racks:Rack#name`))"/>
+				<delete-object/>
+			</generic-command>
+		</commands>
+		<inset>
+			<text>
+				<label>
+					<en>The list takes the height left below this text and scrolls its entries itself. "Create 200 devices" fills it.</en>
+					<de>Die Liste nimmt die Höhe ein, die unter diesem Text bleibt, und scrollt ihre Einträge selbst. „200 Geräte erzeugen“ füllt sie.</de>
+				</label>
+			</text>
+		</inset>
+		<adaptive-detail selection="device">
+			<home-label>
+				<en>Devices</en>
+				<de>Geräte</de>
+			</home-label>
+			<selector
+				min-size="280"
+				size="45"
+				unit="%"
+			>
+				<panel>
+					<title>
+						<en>Devices</en>
+						<de>Geräte</de>
+					</title>
+					<commands>
+						<generic-command
+							image="css:bi bi-plus-lg"
+							placement="TOOLBAR"
+						>
+							<label>
+								<en>New device</en>
+								<de>Neues Gerät</de>
+							</label>
+							<create-transient type="demo.racks:Device">
+								<with-result>
+									<open-dialog
+										bind-input-to="model"
+										dialog-view="demo/create-device.view.xml"
+									>
+										<bind
+											channel="selection"
+											to="device"
+										/>
+									</open-dialog>
+								</with-result>
+							</create-transient>
+						</generic-command>
+						<generic-command
+							image="css:bi bi-trash"
+							inputs="device"
+							placement="TOOLBAR"
+						>
+							<label>
+								<en>Delete</en>
+								<de>Löschen</de>
+							</label>
+							<executability>
+								<null-input-disabled/>
+							</executability>
+							<confirm expr="#('Delete the device &quot;{0}&quot;?'@en, 'Das Gerät „{0}“ löschen?'@de).fill($device.get(`demo.racks:Device#name`))"/>
+							<delete-object/>
+							<write-channel name="device"
+								clear="true"
+							/>
+						</generic-command>
+					</commands>
+					<data-list
+						observed-types="demo.racks:Rack, demo.racks:Device"
+						search="true"
+						selection="device"
+					>
+						<rows><![CDATA[all(`demo.racks:Rack`)
+	.sort(comparator(r -> $r.get(`demo.racks:Rack#name`).toLowerCase()))
+	.flatMap(r -> $r.get(`demo.racks:Rack#devices`).sort(comparator(d -> $d.get(`demo.racks:Device#position`))))]]></rows>
+						<group-by>d -&gt; $d.container().get(`demo.racks:Rack#name`)</group-by>
+						<lines>
+							<line attribute="name"/>
+							<line
+								attribute="serialNumber"
+								emphasis="secondary"
+							/>
+						</lines>
+						<empty-text>
+							<en>No devices</en>
+							<de>Keine Geräte</de>
+						</empty-text>
+					</data-list>
+				</panel>
+			</selector>
+			<detail
+				min-size="320"
+				size="55"
+				unit="%"
+			>
+				<panel>
+					<title>
+						<en>Device</en>
+						<de>Gerät</de>
+					</title>
+					<form
+						input="device"
+						with-inset="true"
+					>
+						<field attribute="name"/>
+						<field attribute="position"/>
+						<field attribute="serialNumber"/>
+						<field attribute="description"/>
+					</form>
+					<switch input="device">
+						<case test="$device != null">
+							<panel fill="false">
+								<title>
+									<en>Next to it in the rack</en>
+									<de>Daneben im Rack</de>
+								</title>
+								<data-list
+									observed-types="demo.racks:Rack, demo.racks:Device"
+									search="false"
+									selection="device"
+								>
+									<inputs>
+										<input channel="device"/>
+									</inputs>
+									<rows><![CDATA[device -> {
+	devices = $device.container().get(`demo.racks:Rack#devices`).sort(comparator(d -> $d.get(`demo.racks:Device#position`)));
+	place = $devices.elementIndex($device);
+	$devices.subList(max(0, $place - 2), min($devices.size(), $place + 3))
+}]]></rows>
+									<lines>
+										<line attribute="name"/>
+									</lines>
+									<trailing attribute="position"/>
+								</data-list>
+							</panel>
+							<inset>
+								<text input="place"/>
+							</inset>
+						</case>
+					</switch>
+				</panel>
+			</detail>
+		</adaptive-detail>
+	</panel>
+</view>

@@ -761,6 +761,15 @@
 							<de>Statusliste</de>
 						</label>
 					</nav-item>
+					<nav-item id="data-list-fill-demo"
+						icon="css:bi bi-list-columns"
+					>
+						<view-ref view="demo/data-list-fill-demo.view.xml"/>
+						<label>
+							<en>Long list</en>
+							<de>Lange Liste</de>
+						</label>
+					</nav-item>
 					<nav-item id="sensor-locking"
 						icon="css:bi bi-lock"
 					>

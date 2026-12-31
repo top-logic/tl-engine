@@ -69,7 +69,7 @@ if (buildPlugins != ["tl-maven-plugin"]) {
 }
 // With useSSO, the application enables the generic OpenID Connect client before its own configuration.
 def metaConf = new File(project, "src/main/webapp/WEB-INF/conf/metaConf.txt").readLines()*.trim();
-if (metaConf != ["db-default.xml", "top-logic.singleBranch.config.xml", "pac4j-generic.xml", "classicapp.conf.xml"]) {
+if (metaConf != ["db-default.xml", "pac4j-generic.xml", "classicapp.conf.xml"]) {
 	throw new AssertionError("Unexpected metaConf.txt " + metaConf + ".");
 }
 

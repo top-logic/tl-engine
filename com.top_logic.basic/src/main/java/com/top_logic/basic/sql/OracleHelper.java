@@ -685,7 +685,13 @@ public abstract class OracleHelper extends DBHelper {
 			case BINARY_DOUBLE:
 				return DBType.DOUBLE;
 
+			// Note: The driver reports a column of type NUMBER as NUMERIC.
+			case Types.NUMERIC: /* Intentional fall-through */
 			case Types.DECIMAL: {
+				if (scale < 0) {
+					// A NUMBER without precision and scale is a floating point number.
+					break;
+				}
 				if (scale == 0) {
 					if (size <= 1) {
 						return DBType.BOOLEAN;

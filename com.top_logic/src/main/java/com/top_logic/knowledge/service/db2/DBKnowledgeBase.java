@@ -2175,7 +2175,14 @@ public class DBKnowledgeBase extends AbstractKnowledgeBase
 		}
 	}
 
-	private <Q extends AbstractQuery<?>> Map<MetaObject, Q> preprocessSearch(Q search) {
+	/**
+	 * Transforms the given query to the form SQL can be created from.
+	 * 
+	 * @param search
+	 *        The query to process. It is modified.
+	 * @return The queries to execute, indexed by the concrete type of their results.
+	 */
+	<Q extends AbstractQuery<?>> Map<MetaObject, Q> preprocessSearch(Q search) {
 		int verbosity = Logger.isDebugEnabled(DBKnowledgeBase.class) ? Protocol.DEBUG : Protocol.INFO;
 		BufferingProtocol inner = new BufferingProtocol();
 		inner.setVerbosity(verbosity);
@@ -2484,7 +2491,14 @@ public class DBKnowledgeBase extends AbstractKnowledgeBase
 			BranchImpl baseBranch, long baseRevision,
 			long createRev, long newBranchId, Set<? extends MetaObject> branchedObjectTypes)
 			throws SQLException {
-		
+		if (baseBranch != null && !getMORepository().multipleBranches()) {
+			// Note: The trunk has no base branch, it is also created without branch support.
+			throw new UnsupportedOperationException("Cannot create a branch, since the type system '"
+				+ getConfiguration().getTypeSystem() + "' supports only the trunk. An application using branches enables"
+				+ " them by adding '" + BranchSupport.MULTIPLE_BRANCHES_CONFIG
+				+ "' to its WEB-INF/conf/metaConf.txt.");
+		}
+
 		long baseBranchId = baseBranch == null ? BranchImpl.NO_BASE_BRANCH : baseBranch.getBranchId();
 		
 		Set<String> branchedObjectTypeNames = new HashSet<>();

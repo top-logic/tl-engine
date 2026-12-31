@@ -27,6 +27,7 @@ import com.top_logic.layout.view.DefaultViewContext;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.command.DialogScope;
+import com.top_logic.layout.view.command.DialogSize;
 
 /**
  * Tests how long a job keeps the window it was started in from being built anew.
@@ -86,7 +87,7 @@ public class TestJobKeepsWindow extends BasicTestCase {
 
 	/** The result shown in the dialog of the job keeps the window until the dialog is closed. */
 	public void testUntilDialogClosed() throws Exception {
-		DialogScope dialog = new DialogScope();
+		DialogScope dialog = new DialogScope(DialogSize.OF_WINDOW);
 		ReactDialogManagerControl dialogs = new ReactDialogManagerControl(_context);
 		ReactControl content = new ReactControl(_context, null, "Demo");
 		dialog.opened(content, dialogs.openDialog(false, content, result -> {
@@ -106,7 +107,7 @@ public class TestJobKeepsWindow extends BasicTestCase {
 
 	/** The job gives the window up when its dialog closes, although another action waiting for it fails. */
 	public void testDialogClosedWithFailure() throws Exception {
-		DialogScope dialog = new DialogScope();
+		DialogScope dialog = new DialogScope(DialogSize.OF_WINDOW);
 		ReactDialogManagerControl dialogs = new ReactDialogManagerControl(_context);
 		ReactControl content = new ReactControl(_context, null, "Demo");
 		dialog.opened(content, dialogs.openDialog(false, content, result -> {

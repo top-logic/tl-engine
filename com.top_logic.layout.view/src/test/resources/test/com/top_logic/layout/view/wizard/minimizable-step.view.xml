@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!-- A wizard whose steps show a panel declared as minimizable. The channel is registered by the test. -->
+<view>
+	<wizard
+		current-step="step"
+		progress="false"
+	>
+		<step id="first"
+			label="First"
+		>
+			<panel
+				minimizable="true"
+				title="First step"
+			/>
+		</step>
+		<step id="second"
+			label="Second"
+		>
+			<inset>
+				<panel
+					minimizable="true"
+					title="Second step"
+				/>
+			</inset>
+		</step>
+	</wizard>
+</view>

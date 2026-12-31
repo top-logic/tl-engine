@@ -119,6 +119,14 @@ public class EditLevel implements OverlayLookup {
 			return false;
 		}
 
+		/**
+		 * Called when the edit on the observed level has {@link EditLevel#end() ended}: nobody
+		 * stores what is committed into the level from now on.
+		 */
+		default void onEnded() {
+			// No reaction by default.
+		}
+
 	}
 
 	private final EditLevel _parent;
@@ -167,6 +175,44 @@ public class EditLevel implements OverlayLookup {
 	 */
 	public boolean owns(Object object) {
 		return object instanceof TLObject buffer && _buffers.contains(buffer);
+	}
+
+	/**
+	 * The level the given object is a buffer of: this level or one of its parent levels.
+	 *
+	 * @return {@code null} for an object that is no buffer of any of them.
+	 */
+	public EditLevel levelOf(TLObject object) {
+		for (EditLevel level = this; level != null; level = level._parent) {
+			if (level.owns(object)) {
+				return level;
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * Whether this is the given level, or one on top of it.
+	 */
+	boolean isWithin(EditLevel other) {
+		for (EditLevel level = this; level != null; level = level._parent) {
+			if (level == other) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Announces that the edit on this level is over - saved, cancelled or started anew -, so that
+	 * whoever still edits on top of it stops.
+	 *
+	 * @see Listener#onEnded()
+	 */
+	void end() {
+		for (Listener listener : new ArrayList<>(_listeners)) {
+			listener.onEnded();
+		}
 	}
 
 	/**

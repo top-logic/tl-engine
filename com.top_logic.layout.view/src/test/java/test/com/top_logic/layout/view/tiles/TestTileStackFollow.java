@@ -11,6 +11,7 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -40,6 +41,7 @@ import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.layout.ReactPanelControl;
 import com.top_logic.layout.react.dirty.ChannelVetoException;
 import com.top_logic.layout.react.routing.RouteManager;
 import com.top_logic.layout.react.routing.RouteMatch;
@@ -384,6 +386,31 @@ public class TestTileStackFollow extends TestCase {
 
 		outer.resolveChannel(new ChannelRef(DOCUMENT)).set("A");
 		assertEquals(List.of(Boolean.TRUE, Boolean.FALSE), replaced());
+	}
+
+	/**
+	 * No page offers to minimize its panel, neither the initial one nor one opened later: the stack
+	 * shows one page at a time.
+	 */
+	public void testPagesAreNotMinimizable() throws Exception {
+		ViewContext outer = display("minimizable-stack.view.xml", "minimizable-frame.view.xml");
+		outer.resolveChannel(new ChannelRef(DOCUMENT)).set("A");
+
+		List<ReactPanelControl> panels = new ArrayList<>();
+		collectPanels(_root, panels);
+		assertEquals("The initial page and the one of the document.", 2, panels.size());
+		for (ReactPanelControl panel : panels) {
+			assertEquals(Boolean.FALSE, ((Map<?, ?>) JSON.fromString(panel.stateAsJSON())).get("showMinimize"));
+		}
+	}
+
+	private static void collectPanels(ReactControl control, List<ReactPanelControl> result) {
+		if (control instanceof ReactPanelControl panel) {
+			result.add(panel);
+		}
+		for (ReactControl child : control.displayedChildren()) {
+			collectPanels(child, result);
+		}
 	}
 
 	private Object replaced() throws Exception {

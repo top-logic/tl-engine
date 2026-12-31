@@ -123,6 +123,19 @@ describe('dragging an edge', () => {
     expect(latest.size).toEqual({ width: 800, height: 600 });
   });
 
+  it('takes the limits of the dragged edge', () => {
+    render({
+      minSize: edge => ({ width: edge === 'e' ? 350 : 200, height: 100 }),
+      maxSize: edge => ({ width: edge === 'w' ? 450 : 800, height: 600 }),
+    });
+    drag('w', -1000, 0);
+    expect(latest.size?.width).toBe(450);
+    drag('e', -1000, 0);
+    expect(latest.size?.width).toBe(350);
+    drag('e', 1000, 0);
+    expect(latest.size?.width).toBe(800);
+  });
+
   it('keeps the opposite edge in place', () => {
     const offsets: ResizeOffset[] = [];
     render({ onMove: (_size: ResizeSize, offset: ResizeOffset) => offsets.push(offset) });

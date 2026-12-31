@@ -430,6 +430,7 @@
 							<column attribute="flags"/>
 							<column attribute="attachments"/>
 							<column attribute="documents"/>
+							<column attribute="binaryInline"/>
 							<column attribute="owner"/>
 							<column attribute="url"/>
 							<!-- Contact data is displayed, but does not leave the application in an export. -->
@@ -966,6 +967,7 @@
 								<column attribute="time"/>
 								<column attribute="attachments"/>
 								<column attribute="documents"/>
+								<column attribute="binaryInline"/>
 								<column
 									attribute="owner"
 									readonly="true"

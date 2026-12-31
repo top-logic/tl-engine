@@ -49,6 +49,10 @@ public class CreateTableAccess extends Rewriter<Void> {
 	@Override
 	public SearchExpression visitAll(All expr, Void arg) {
 		TLStructuredType type = expr.getInstanceType();
+		if (!type.tValid()) {
+			// The type was deleted since the expression was created. Only an evaluation of the access fails.
+			return expr;
+		}
 		if (type.getModelKind() == ModelKind.CLASS) {
 			TLClass classType = (TLClass) type;
 			Map<String, Set<TLClass>> typesByTableName = AttributeOperations.typesByTableName(classType);

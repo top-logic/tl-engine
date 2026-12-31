@@ -978,6 +978,21 @@ public abstract class SearchExpression extends LazyTypedAnnotatable implements S
 	}
 
 	/**
+	 * Evaluates an expression whose value is only used to decide, whether it is {@link #isTrue(Object)
+	 * equivalent to true}.
+	 *
+	 * <p>
+	 * The database decides, whether a query has a result, if this is possible without checking each hit.
+	 * </p>
+	 *
+	 * @param args
+	 *        The arguments for the evaluation of the condition.
+	 */
+	protected static boolean evalCondition(SearchExpression condition, EvalContext definitions, Args args) {
+		return ResultCount.isTrue(condition, definitions, args);
+	}
+
+	/**
 	 * Whether the given value is considered to be equivalent to <code>true</code> in a boolean
 	 * context.
 	 */

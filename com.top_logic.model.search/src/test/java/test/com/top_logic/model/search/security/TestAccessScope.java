@@ -38,6 +38,8 @@ import test.com.top_logic.basic.ReflectionUtils;
 import com.top_logic.base.security.device.TLSecurityDeviceManager;
 import com.top_logic.base.services.InitialRolesManager;
 import com.top_logic.basic.AbortExecutionException;
+import com.top_logic.basic.config.PropertyDescriptor;
+import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.thread.CancelScope;
 import com.top_logic.basic.thread.EvalCancelScope;
 import com.top_logic.basic.thread.ThreadLocalBinding;
@@ -46,8 +48,10 @@ import com.top_logic.basic.sql.LoggingDataSourceProxy;
 import com.top_logic.basic.sql.LoggingDataSourceProxy.AggregatingAnalyzer;
 import com.top_logic.basic.sql.LoggingDataSourceProxy.Statistics;
 import com.top_logic.dob.identifier.ObjectKey;
+import com.top_logic.element.config.annotation.TLStorage;
 import com.top_logic.element.meta.AttributeOperations;
 import com.top_logic.element.meta.MetaElementUtil;
+import com.top_logic.element.meta.TypeSpec;
 import com.top_logic.element.model.DynamicModelService;
 import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.knowledge.service.Branch;
@@ -61,14 +65,19 @@ import com.top_logic.knowledge.wrap.WrapperHistoryUtils;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonManager;
 import com.top_logic.model.TLClass;
+import com.top_logic.model.TLModelPart;
 import com.top_logic.model.TLModule;
 import com.top_logic.model.TLObject;
+import com.top_logic.model.TLProperty;
 import com.top_logic.model.TLReference;
 import com.top_logic.model.TLStructuredTypePart;
+import com.top_logic.model.annotate.util.TLAnnotations;
 import com.top_logic.model.search.expr.EvalContext;
 import com.top_logic.model.search.expr.KBQuery;
 import com.top_logic.model.search.expr.SearchExpression;
+import com.top_logic.model.search.expr.parser.ParseException;
 import com.top_logic.model.search.expr.query.QueryExecutor;
+import com.top_logic.model.search.providers.AttributeByExpression;
 import com.top_logic.model.security.AccessScope;
 import com.top_logic.model.security.ModelAccessRights;
 import com.top_logic.model.security.ReferenceContext;
@@ -1100,6 +1109,282 @@ public class TestAccessScope extends AbstractSearchExpressionTest {
 			return null;
 		});
 		assertEquals(4, ((Collection<?>) executor.execute()).size());
+	}
+
+	/** A query whose result is only a condition, or is compared with an empty value, is counted. */
+	public void testConditionStatements() throws Exception {
+		String some = filter("GroupItem", "$x.get(#amount) >= 2");
+		String none = filter("GroupItem", "$x.get(#amount) >= 20");
+		for (String query : List.of(some, none)) {
+			for (String pattern : List.of("%s ? 'yes' : 'no'", "!%s", "!(!%s)", "%s && true", "true && %s", "%s && ($x == null)", "toBoolean(%s)",
+				"($x == null) && %s",
+				"%s == null", "null == %s", "%s != null", "%s == []", "[] == %s", "%s != []",
+				"(%s || false) ? 'yes' : 'no'", "(false || %s) ? 'yes' : 'no'",
+				"{info('condition'); %s ? 'yes' : 'no';}", "{info('condition'); !(%s || $x);}",
+				"{info('condition'); %s == [];}")) {
+				String script = "x -> " + pattern.formatted(query);
+				assertLikeInMemory(script);
+				String applied = "(" + script + ")(null)";
+				for (Person user : List.of(_staff, _root)) {
+					assertCounted(1, user, applied);
+				}
+				// The visible objects must be found.
+				assertCounted(0, _areaReader, applied);
+				// Nothing is queried.
+				assertCounted(0, _nobody, applied);
+			}
+			assertLikeInMemory("%s && !%s".formatted(some, query));
+			assertLikeInMemory("(%s || %s) ? 'yes' : 'no'".formatted(none, query));
+		}
+		// The operands are evaluated from the left, until the result is known.
+		assertCounted(1, _staff, "%s && %s".formatted(none, some));
+		assertCounted(2, _staff, "%s && %s".formatted(some, some));
+		assertCounted(1, _staff, "(%s || %s) ? 'yes' : 'no'".formatted(some, none));
+		assertCounted(2, _staff, "(%s || %s) ? 'yes' : 'no'".formatted(none, some));
+	}
+
+	/** An expression that uses the value of a query is evaluated. */
+	public void testConditionValue() throws Exception {
+		String some = filter("GroupItem", "$x.get(#name) == 'a'");
+		String none = filter("GroupItem", "$x.get(#name) == 'z'");
+		for (String script : List.of("%s || 'unknown'", "false || %s", "%s == ''", "'' == %s", "%s == ['x']",
+			"%s == 'x'", "%s == false", "x -> %s == $x", "%s == " + some)) {
+			for (String query : List.of(some, none)) {
+				assertLikeInMemory(script.formatted(query));
+				assertCounted(0, _staff, script.formatted(query));
+			}
+		}
+		becomeUser(_staff);
+		assertEquals("unknown", execute(none + " || 'unknown'"));
+		assertEquals(1, ((Collection<?>) execute(some + " || 'unknown'")).size());
+	}
+
+	public void testConditionSeveralTables() throws Exception {
+		String records = ALL.formatted("Record");
+		String twice = "union(" + records + ", " + records + ")";
+		for (int n = 0; n < 2; n++) {
+			for (String pattern : List.of("%s ? 'yes' : 'no'", "!%s", "%s == null", "(%s && true) ? 'yes' : 'no'")) {
+				assertLikeInMemory(pattern.formatted(records));
+				assertCounted(2, _staff, pattern.formatted(records));
+				assertLikeInMemory(pattern.formatted(twice));
+				assertCounted(0, _staff, pattern.formatted(twice));
+			}
+			inTransaction(() -> DynamicModelService.getFactoryFor(MODULE).createObject(type("PaperRecord")));
+		}
+	}
+
+	/** Asserts for each user that the script delivers the same value as its evaluation in memory. */
+	private void assertLikeInMemory(String script) throws Exception {
+		for (Person user : List.of(_root, _staff, _rootReader, _areaReader, _owner, _nobody, _restricted)) {
+			becomeUser(user);
+			Object expected = executeInterpreted(search(script), (Object) null);
+			Object actual = execute(script, (Object) null);
+			if (expected instanceof Collection<?>) {
+				assertEquals(script, asSet(expected), asSet(actual));
+			} else {
+				assertEquals(script, expected, actual);
+			}
+		}
+	}
+
+	/** An attribute computed by a kept script takes a change of the model into account. */
+	public void testComputedAttributeAfterNewType() throws Exception {
+		String query = filter("GroupItem", "$x.get(#code) == 'computed'");
+		TLProperty attribute =
+			inTransaction(() -> compute(type("Root"), "late", query + ".isEmpty() ? 'none' : 'some'"));
+		List<TLClass> types = new ArrayList<>();
+		try {
+			assertEquals("none", _rootObject.tValue(attribute));
+			types.add(inTransaction(() -> {
+				TLClass type = specialize("GroupItem", "LateItem");
+				computeCode(type);
+				create("LateItem", "a", null, null);
+				return type;
+			}));
+			assertEquals("some", _rootObject.tValue(attribute));
+		} finally {
+			deleteModel(List.of(attribute));
+			deleteModel(types);
+		}
+		assertCount(_root, query, 0);
+	}
+
+	/** A script using a deleted type or attribute only fails, where it evaluates them. */
+	public void testQueryAfterDeletedType() throws Exception {
+		TLClass type = inTransaction(() -> {
+			TLClass result = specialize("GroupItem", "LateItem");
+			TLModelUtil.addProperty(result, "extra", TLModelUtil.findType(TypeSpec.STRING_TYPE));
+			return result;
+		});
+		QueryExecutor byType;
+		QueryExecutor byAttribute;
+		try {
+			byType = compile("late -> $late ? all(`TestAccessScope:LateItem`) : 'none'", true);
+			byAttribute = compile("late -> " + ALL.formatted("GroupItem")
+				+ ".filter(x -> $late && $x.get(`TestAccessScope:LateItem#extra`) == 'a').size()", true);
+			becomeUser(_staff);
+			assertEquals(Set.of(), asSet(byType.execute(Boolean.TRUE)));
+		} finally {
+			deleteModel(List.of(type));
+		}
+		becomeUser(_staff);
+		assertEquals("none", byType.execute(Boolean.FALSE));
+		assertEquals(Double.valueOf(0), byAttribute.execute(Boolean.FALSE));
+	}
+
+	/**
+	 * Queries compiled before a change of the model find the objects of a specialization created later,
+	 * also if it computes an attribute the filter compares in the database.
+	 */
+	public void testQueryAfterNewType() throws Exception {
+		assertAfterModelChange(() -> {
+			TLClass items = specialize("GroupItem", "LateItem");
+			computeCode(items);
+			TLClass areas = specialize("Area", "LateArea");
+			computeCode(areas);
+			TLClass records = specialize("Record", "LateRecord");
+			TLAnnotations.setTable(records, "TLScopeItem");
+
+			TLObject area = create("LateArea", "area", null, null);
+			create("LateItem", "a", area, null);
+			TLObject record = DynamicModelService.getFactoryFor(MODULE).createObject(records);
+			record.tUpdateByName("name", "a");
+			return List.of(items, areas, records);
+		});
+	}
+
+	/** Like {@link #testQueryAfterNewType()} for a type that starts to compute an attribute. */
+	public void testQueryAfterNewOverride() throws Exception {
+		assertAfterModelChange(() -> List.of(
+			computeCode(type("AssignedItem")),
+			computeCode(type("Area")),
+			compute(type("PaperRecord"), "name", "'computed'")));
+	}
+
+	/**
+	 * Executes the same compiled queries before the given model change, in its transaction, after it, and
+	 * after its removal, and compares them with an evaluation in memory.
+	 *
+	 * @param change
+	 *        Changes the model and creates objects, delivers the created model elements.
+	 */
+	private void assertAfterModelChange(Supplier<List<? extends TLModelPart>> change) throws Exception {
+		inTransaction(() -> {
+			TLObject record = DynamicModelService.getFactoryFor(MODULE).createObject(type("PaperRecord"));
+			record.tUpdateByName("name", "a");
+			return null;
+		});
+		String records = ALL.formatted("Record") + ".filter(x -> $x.get(`TestAccessScope:Record#name`) == '%s')";
+		List<String> scripts = List.of(
+			ALL.formatted("GroupItem"),
+			ALL.formatted("Record"),
+			"testAccessScopeItems()",
+			filter("GroupItem", "$x.get(#code) == 'computed'"),
+			filter("GroupItem", "$x.get(#code) == null"),
+			filter("GroupItem", "$x.get(#name) == 'a' && $x.get(#code) == 'computed'"),
+			filter("GroupItem", "$x.get(#area).get(#code) == 'computed'"),
+			records.formatted("a"),
+			records.formatted("computed"));
+
+		Map<String, Map<String, QueryExecutor>> executors = new LinkedHashMap<>();
+		for (String script : scripts) {
+			executors.put(script, Map.of("secured", compile(script, true), "unsecured", compile(script, false),
+				"count", compile("(" + script + ").size()", false)));
+		}
+		assertCurrent(executors);
+
+		QueryExecutor kept = compile(scripts.get(0), true);
+		SearchExpression compiled = kept.getSearch();
+		inTransaction(() -> {
+			create("GroupItem", "data", null, null);
+			assertSame("Data is no reason to compile again.", compiled, kept.getSearch());
+			return null;
+		});
+		assertSame(compiled, kept.getSearch());
+
+		List<? extends TLModelPart> parts;
+		try (Transaction tx = begin()) {
+			parts = change.get();
+			assertCurrent(executors);
+			tx.commit();
+		}
+		try {
+			assertCurrent(executors);
+			becomeUser(_root);
+			assertFalse("The change is relevant.",
+				((Collection<?>) executors.get(filter("GroupItem", "$x.get(#code) == 'computed'")).get("secured").execute()).isEmpty());
+		} finally {
+			deleteModel(parts);
+		}
+		assertCurrent(executors);
+	}
+
+	/** Deletes the given model elements with their instances. */
+	private static void deleteModel(List<? extends TLModelPart> parts) {
+		inTransaction(() -> {
+			for (TLModelPart part : parts) {
+				if (part instanceof TLClass type) {
+					instances(type).forEach(TLObject::tDelete);
+				}
+			}
+			for (TLModelPart part : parts) {
+				TLModelUtil.deleteRecursive(part);
+			}
+			return null;
+		});
+	}
+
+	/** Asserts that the compiled queries deliver what a new evaluation in memory delivers. */
+	private void assertCurrent(Map<String, Map<String, QueryExecutor>> executors) throws Exception {
+		for (Entry<String, Map<String, QueryExecutor>> entry : executors.entrySet()) {
+			String script = entry.getKey();
+			Map<String, QueryExecutor> compiled = entry.getValue();
+			for (Person user : List.of(_root, _staff, _areaReader, _nobody)) {
+				becomeUser(user);
+				assertEquals(script, executeInterpretedAsSet(search(script)),
+					asSet(compiled.get("secured").execute()));
+			}
+			becomeUser(_nobody);
+			QueryExecutor interpreted = QueryExecutor.interpret(kb(), model(), search(script));
+			interpreted.disableSecurity();
+			Set<?> expected = asSet(interpreted.execute());
+			assertEquals(script, expected, asSet(compiled.get("unsecured").execute()));
+			assertEquals(script, Double.valueOf(expected.size()), compiled.get("count").execute());
+		}
+	}
+
+	private static QueryExecutor compile(String script, boolean security) throws Exception {
+		QueryExecutor result = QueryExecutor.compile(kb(), model(), search(script));
+		if (!security) {
+			result.disableSecurity();
+		}
+		return result;
+	}
+
+	private static TLClass specialize(String type, String name) {
+		TLClass result = TLModelUtil.addClass(module(), name);
+		result.getGeneralizations().add(type(type));
+		TLAnnotations.setTable(result, TLAnnotations.getTable(type(type)));
+		return result;
+	}
+
+	private static TLProperty computeCode(TLClass type) {
+		return compute(type, "code", "'computed'");
+	}
+
+	private static TLProperty compute(TLClass type, String name, String script) {
+		AttributeByExpression.Config<?> storage = TypedConfiguration.newConfigItem(AttributeByExpression.Config.class);
+		PropertyDescriptor expr = storage.descriptor().getProperty(AttributeByExpression.Config.EXPR);
+		try {
+			storage.update(expr, parse("x -> " + script));
+		} catch (ParseException ex) {
+			throw new IllegalArgumentException(script, ex);
+		}
+		TLStorage annotation = TypedConfiguration.newConfigItem(TLStorage.class);
+		annotation.setImplementation(storage);
+		TLProperty result = TLModelUtil.addProperty(type, name, TLModelUtil.findType(TypeSpec.STRING_TYPE));
+		result.setAnnotation(annotation);
+		return result;
 	}
 
 	/**

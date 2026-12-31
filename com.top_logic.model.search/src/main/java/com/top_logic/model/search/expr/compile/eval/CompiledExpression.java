@@ -132,6 +132,10 @@ public abstract class CompiledExpression extends CompiledValue {
 	 */
 	@Override
 	public Value processAccess(Access orig, TLStructuredTypePart part, ReadChecks readChecks) {
+		if (!part.tValid()) {
+			// The attribute was deleted since the expression was created. Only an evaluation of the access fails.
+			return new InterpretedExpression(orig);
+		}
 		boolean secured = readChecks.applies(orig);
 		if (secured && part instanceof TLReference) {
 			readChecks.notifyPrevented();

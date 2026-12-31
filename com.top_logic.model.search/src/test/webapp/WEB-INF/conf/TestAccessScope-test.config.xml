@@ -9,6 +9,20 @@
 				</declarations>
 			</instance>
 		</config>
+		<config service-class="com.top_logic.model.search.configured.ConfiguredTLScriptFunctions">
+			<instance>
+				<scripts>
+					<configured-script name="testAccessScopeItems">
+						<parameters>
+							<parameter name="items">
+								<default-value>all(`TestAccessScope:GroupItem`)</default-value>
+							</parameter>
+						</parameters>
+						<implementation>$items</implementation>
+					</configured-script>
+				</scripts>
+			</instance>
+		</config>
 		<config service-class="com.top_logic.base.services.InitialRolesManager">
 			<instance>
 				<roles>

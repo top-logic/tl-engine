@@ -182,7 +182,12 @@ an attribute whose storage converts the stored value or that a type of the hits 
 one. Other texts are compared exactly by the database, regardless of the collation of the column: upper
 and lower case, accents and trailing blanks make a difference, and an empty text equals `null`.
 
+A kept script (a `QueryExecutor`, e.g. of a view or of a computed attribute) is compiled again after a
+change of the model, so that its queries also find the objects of additional types.
+
 `size()` and `isEmpty()` applied directly to such a query, e.g. ``all(`my.module:MyType`).filter(x -> …).size()``,
-let the database count: no object is loaded. A type whose specializations are stored in several tables
+let the database count: no object is loaded. The same holds where only the existence of a hit matters:
+the query is the condition of an `if`, an operand of `!` or `&&`, an operand of `||` in such a
+condition, or is compared with `null` or `[]`. A query held in a variable is evaluated. A type whose specializations are stored in several tables
 is counted per table. When the hits must be checked in memory, and for a `union` that queries the same
 table twice, the result is built and counted, so the number is that of the visible objects in all cases.

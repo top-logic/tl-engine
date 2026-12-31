@@ -32,7 +32,7 @@ public class Not extends UnaryOperation implements BooleanExpression {
 
 	@Override
 	public Object internalEval(EvalContext definitions, Args args) {
-		boolean value = isTrue(getArgument().evalWith(definitions, args));
+		boolean value = evalCondition(getArgument(), definitions, args);
 		return Boolean.valueOf(!value);
 	}
 

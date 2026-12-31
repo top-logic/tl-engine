@@ -52,7 +52,10 @@ public class TestKafkaStarter extends BasicTestCase {
 		super.setUp();
 		_workDir = Files.createTempDirectory("TestKafkaStarter");
 		_brokerPort = TestKafkaModule.findFreePort();
-		_controllerPort = TestKafkaModule.findFreePort();
+		do {
+			// The system may return the same free port again.
+			_controllerPort = TestKafkaModule.findFreePort();
+		} while (_controllerPort == _brokerPort);
 	}
 
 	@Override

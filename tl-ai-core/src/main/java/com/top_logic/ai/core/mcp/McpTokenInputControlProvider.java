@@ -22,7 +22,7 @@ import com.top_logic.layout.view.form.PasswordInputControlProvider;
  * the page leaves out its value.
  * </p>
  *
- * @see com.top_logic.layout.view.form.PasswordInputControlProvider.Config#getBrowserOnly()
+ * @see com.top_logic.layout.view.form.PasswordInputConfig#getBrowserOnly()
  */
 @Label("MCP token input")
 public class McpTokenInputControlProvider extends PasswordInputControlProvider {

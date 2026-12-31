@@ -10,7 +10,6 @@ import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Label;
-import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.layout.form.model.FieldModel;
 import com.top_logic.layout.react.ReactContext;
@@ -36,7 +35,7 @@ import com.top_logic.model.annotate.TargetType;
  *
  * <p>
  * The input of a secret that must not end up in a recorded script takes its value from the browser
- * only, see {@link Config#getBrowserOnly()}.
+ * only, see {@link PasswordInputConfig#getBrowserOnly()}.
  * </p>
  */
 @Label("Password input")
@@ -47,33 +46,11 @@ public class PasswordInputControlProvider implements ReactFieldControlProvider {
 	/**
 	 * Configuration options for {@link PasswordInputControlProvider}.
 	 */
-	public interface Config extends PolymorphicConfiguration<PasswordInputControlProvider> {
-
-		/** Configuration name for {@link #getBrowserOnly()}. */
-		String BROWSER_ONLY = "browser-only";
+	public interface Config extends PolymorphicConfiguration<PasswordInputControlProvider>, PasswordInputConfig {
 
 		@Override
 		@ClassDefault(PasswordInputControlProvider.class)
 		Class<? extends PasswordInputControlProvider> getImplementationClass();
-
-		/**
-		 * Whether only the user can enter the value, in the browser.
-		 *
-		 * <p>
-		 * By default, the script recorder records what is entered in plain text, so that a script
-		 * logging in or creating an account has the password when it is replayed. An agent operating
-		 * the page can enter a password, too.
-		 * </p>
-		 *
-		 * <p>
-		 * Activate this option for a secret that must not be kept in a script, e.g. the key of an
-		 * external service. The recorded script then contains no step for the input. When it is
-		 * replayed, the field keeps the value it has, and the secret must be entered by hand. An
-		 * agent cannot enter a value.
-		 * </p>
-		 */
-		@Name(BROWSER_ONLY)
-		boolean getBrowserOnly();
 	}
 
 	/**
@@ -102,7 +79,7 @@ public class PasswordInputControlProvider implements ReactFieldControlProvider {
 	 * Creates a {@link PasswordInputControlProvider}.
 	 *
 	 * @param browserOnly
-	 *        See {@link Config#getBrowserOnly()}.
+	 *        See {@link PasswordInputConfig#getBrowserOnly()}.
 	 */
 	protected PasswordInputControlProvider(boolean browserOnly) {
 		_browserOnly = browserOnly;

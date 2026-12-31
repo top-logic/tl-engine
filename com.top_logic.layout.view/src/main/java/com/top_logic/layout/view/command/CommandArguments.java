@@ -29,8 +29,10 @@ import com.top_logic.layout.view.channel.NamedInputs;
  * </p>
  *
  * <p>
- * A command declaring {@link ViewCommand.Config#parameterNames() parameters} has an argument for
- * each of them, after all others. Their values are passed by the caller running the command (see
+ * A trigger may supply further values beside its own, the clicked element of a chart say, see
+ * {@link ClickHandlerConfig#getParameters()}, and a command may declare
+ * {@link ViewCommand.Config#parameterNames() parameters}. Each of these is an argument after all
+ * others, first those of the trigger. Their values are passed by the caller running the command (see
  * {@link ViewCommandModel#execute(Object, Map)}); where none are passed - a click on the button,
  * the state displayed on it - they are {@code null}. A parameter of the same name as an input
  * shadows it. One of the parameters may be the {@link ViewCommand.Config#mainParameter() main argument}
@@ -113,17 +115,43 @@ public final class CommandArguments {
 	}
 
 	/**
+	 * Creates {@link CommandArguments} for a trigger supplying several values.
+	 *
+	 * @param inputs
+	 *        The inputs of the command.
+	 * @param trigger
+	 *        The scope the trigger supplies: its {@link ActionScope#defaultName() default name} is
+	 *        the name of the trigger's value, all others are parameters.
+	 * @param parameters
+	 *        The names of the {@link ViewCommand.Config#parameterNames() parameters} of the command,
+	 *        which follow those of the trigger.
+	 * @param mainParameter
+	 *        See {@link #CommandArguments(List, String, List, String)}.
+	 */
+	public CommandArguments(List<InputRef> inputs, ActionScope trigger, List<String> parameters,
+			String mainParameter) {
+		this(inputs, trigger.defaultName(), join(trigger, parameters), mainParameter);
+	}
+
+	private static List<String> join(ActionScope trigger, List<String> parameters) {
+		List<String> result = new ArrayList<>(trigger.names());
+		result.remove(trigger.defaultName());
+		result.addAll(parameters);
+		return result;
+	}
+
+	/**
 	 * The {@link CommandArguments} of a command with the given configuration.
 	 *
 	 * @param config
 	 *        The configuration of the command.
 	 * @param trigger
 	 *        The scope the trigger of the command supplies: its default name is the name of the
-	 *        trigger's value; {@link ActionScope#NONE} for a trigger supplying none.
+	 *        trigger's value, all others are parameters; {@link ActionScope#NONE} for a trigger
+	 *        supplying none.
 	 */
 	public static CommandArguments of(ViewCommand.Config config, ActionScope trigger) {
-		return new CommandArguments(config.getInputs(), trigger.defaultName(), config.parameterNames(),
-			config.mainParameter());
+		return new CommandArguments(config.getInputs(), trigger, config.parameterNames(), config.mainParameter());
 	}
 
 	/**
@@ -135,7 +163,7 @@ public final class CommandArguments {
 	 * @see #of(ViewCommand.Config, ActionScope)
 	 */
 	public static CommandArguments of(ViewCommand.Config config, String trigger) {
-		return of(config, trigger == null ? ActionScope.NONE : ActionScope.single(trigger));
+		return of(config, ActionScope.ofTrigger(trigger));
 	}
 
 	/**
@@ -146,7 +174,8 @@ public final class CommandArguments {
 	}
 
 	/**
-	 * The names of the parameters of the command, whose values its caller passes.
+	 * The names of the parameters, those of the trigger followed by those of the command. Their
+	 * values are passed by the caller.
 	 */
 	public List<String> getParameters() {
 		return _parameters;

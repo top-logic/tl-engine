@@ -64,6 +64,21 @@ public interface DropPlace {
 		 */
 		DropPlace place(String itemKey, DropZone zone);
 
+		/**
+		 * The place of a drop beside the items, on the given part of the control's surface.
+		 *
+		 * <p>
+		 * A control telling no parts apart takes it for the place beside the items.
+		 * </p>
+		 *
+		 * @param regionKey
+		 *        The client-side key of the part, see {@link DropPlaceArguments#getRegion()}.
+		 * @return The place, {@code null} if the key designates no part the control displays.
+		 */
+		default DropPlace region(String regionKey) {
+			return place(null, DropZone.NONE);
+		}
+
 	}
 
 }

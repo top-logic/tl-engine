@@ -4,30 +4,32 @@
 	<channels>
 		<channel name="dragAllowed"/>
 		<channel name="dropAllowed"/>
+		<channel name="lockedRow"/>
+		<channel name="lockedTarget"/>
 	</channels>
 
 	<table>
 		<drag
-			input="dragAllowed"
+			inputs="dragAllowed, lockedRow"
 			kind="value"
 		>
 			<executability>
 				<null-input-disabled/>
 			</executability>
 			<row-executability>
-				<disabled-if expr="$row == 'locked'"/>
+				<disabled-if expr="$row == 'locked' || $row == $lockedRow"/>
 			</row-executability>
 		</drag>
 		<drop
 			accept="value"
-			input="dropAllowed"
+			inputs="dropAllowed, lockedTarget"
 			target="row"
 		>
 			<executability>
 				<null-input-disabled/>
 			</executability>
 			<target-executability>
-				<disabled-if expr="$target == 'locked'"/>
+				<disabled-if expr="$target == 'locked' || $target == $lockedTarget"/>
 			</target-executability>
 			<execute-script function="$objects"/>
 		</drop>

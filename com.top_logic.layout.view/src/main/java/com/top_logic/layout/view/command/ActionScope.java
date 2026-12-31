@@ -58,6 +58,17 @@ public final class ActionScope {
 	}
 
 	/**
+	 * The scope of a trigger supplying a value of the given name.
+	 *
+	 * @param name
+	 *        The name of the value, {@code null} for a trigger supplying none.
+	 * @return {@link #NONE} for a trigger supplying no value.
+	 */
+	public static ActionScope ofTrigger(String name) {
+		return name == null ? NONE : single(name);
+	}
+
+	/**
 	 * The scope of arguments with the given names.
 	 *
 	 * <p>
@@ -68,8 +79,9 @@ public final class ActionScope {
 	 * @param names
 	 *        The names in the order of the arguments.
 	 * @param defaultName
-	 *        The name of the default argument, one of the given names; {@code null} only for no
-	 *        names at all.
+	 *        The name of the default argument, one of the given names; {@code null} for no names at
+	 *        all, and for a trigger that supplies nothing but further values, see
+	 *        {@link CommandArguments#of(ViewCommand.Config, ActionScope)}.
 	 */
 	public static ActionScope of(List<String> names, String defaultName) {
 		List<String> unique = new ArrayList<>(names.size());

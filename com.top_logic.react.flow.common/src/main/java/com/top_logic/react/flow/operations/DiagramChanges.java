@@ -10,6 +10,7 @@ import java.util.HashSet;
 import java.util.Set;
 
 import com.top_logic.react.flow.data.Border;
+import com.top_logic.react.flow.data.ClickTarget;
 import com.top_logic.react.flow.data.Diagram;
 import com.top_logic.react.flow.data.Fill;
 import com.top_logic.react.flow.data.GraphEdge;
@@ -66,6 +67,10 @@ public class DiagramChanges {
 		}
 		if (STATE.contains(property)) {
 			return false;
+		}
+		if (part instanceof ClickTarget && ClickTarget.ACTIVE__PROP.equals(property)) {
+			// Whether an overlay lets the pointer pass through is part of the drawing around it.
+			return Interactivity.isPartOfOverlay((ClickTarget) part);
 		}
 		boolean drawn = part instanceof Widget && ((Widget) part).getClientId() != null;
 		return !(drawn && LOOK.contains(property));

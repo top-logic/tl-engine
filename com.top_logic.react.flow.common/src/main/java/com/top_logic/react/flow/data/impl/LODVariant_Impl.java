@@ -5,6 +5,8 @@ package com.top_logic.react.flow.data.impl;
  */
 public class LODVariant_Impl extends com.top_logic.react.flow.data.impl.Widget_Impl implements com.top_logic.react.flow.data.LODVariant {
 
+	private com.top_logic.react.flow.data.LOD _owner = null;
+
 	private com.top_logic.react.flow.data.Box _content = null;
 
 	private double _minZoom = 0.0d;
@@ -25,6 +27,34 @@ public class LODVariant_Impl extends com.top_logic.react.flow.data.impl.Widget_I
 	@Override
 	public TypeKind kind() {
 		return TypeKind.LODVARIANT;
+	}
+
+	@Override
+	public final com.top_logic.react.flow.data.LOD getOwner() {
+		return _owner;
+	}
+
+	/**
+	 * Internal setter for updating derived field.
+	 */
+	com.top_logic.react.flow.data.LODVariant setOwner(com.top_logic.react.flow.data.LOD value) {
+		internalSetOwner(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #getOwner()} without chain call utility. */
+	protected final void internalSetOwner(com.top_logic.react.flow.data.LOD value) {
+		_listener.beforeSet(this, OWNER__PROP, value);
+		if (value != null && _owner != null) {
+			throw new IllegalStateException("Object may not be part of two different containers.");
+		}
+		_owner = value;
+		_listener.afterChanged(this, OWNER__PROP);
+	}
+
+	@Override
+	public final boolean hasOwner() {
+		return _owner != null;
 	}
 
 	@Override
@@ -157,6 +187,7 @@ public class LODVariant_Impl extends com.top_logic.react.flow.data.impl.Widget_I
 	static final java.util.List<String> PROPERTIES;
 	static {
 		java.util.List<String> local = java.util.Arrays.asList(
+			OWNER__PROP, 
 			CONTENT__PROP, 
 			MIN_ZOOM__PROP, 
 			MIN_WIDTH__PROP, 
@@ -190,6 +221,7 @@ public class LODVariant_Impl extends com.top_logic.react.flow.data.impl.Widget_I
 	@Override
 	public Object get(String field) {
 		switch (field) {
+			case OWNER__PROP: return getOwner();
 			case CONTENT__PROP: return getContent();
 			case MIN_ZOOM__PROP: return getMinZoom();
 			case MIN_WIDTH__PROP: return getMinWidth();
@@ -227,6 +259,14 @@ public class LODVariant_Impl extends com.top_logic.react.flow.data.impl.Widget_I
 	@Override
 	public void writeFieldValue(de.haumacher.msgbuf.graph.Scope scope, de.haumacher.msgbuf.json.JsonWriter out, String field) throws java.io.IOException {
 		switch (field) {
+			case OWNER__PROP: {
+				if (hasOwner()) {
+					getOwner().writeTo(scope, out);
+				} else {
+					out.nullValue();
+				}
+				break;
+			}
 			case CONTENT__PROP: {
 				if (hasContent()) {
 					getContent().writeTo(scope, out);

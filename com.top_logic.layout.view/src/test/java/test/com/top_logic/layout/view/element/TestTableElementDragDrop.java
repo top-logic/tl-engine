@@ -83,6 +83,12 @@ public class TestTableElementDragDrop extends BasicTestCase {
 	/** Name of the channel the table-wide drop rules decide over. */
 	private static final String DROP_ALLOWED = "dropAllowed";
 
+	/** Name of the second input of the drag, the row its row rules refuse. */
+	private static final String LOCKED_ROW = "lockedRow";
+
+	/** Name of the second input of the drop, the row its target rules refuse. */
+	private static final String LOCKED_TARGET = "lockedTarget";
+
 	/** The kind the rows are dragged as, and the drop accepts. */
 	private static final String ROW_KIND = "value";
 
@@ -110,6 +116,10 @@ public class TestTableElementDragDrop extends BasicTestCase {
 
 	private ViewChannel _dropAllowed;
 
+	private ViewChannel _lockedRow;
+
+	private ViewChannel _lockedTarget;
+
 	private ViewContext _context;
 
 	@Override
@@ -122,11 +132,17 @@ public class TestTableElementDragDrop extends BasicTestCase {
 			new DefaultReactContext("", "test", new SSEUpdateQueue(), new ReactWindowRegistry("test")));
 		_context.registerChannel(DRAG_ALLOWED, _dragAllowed);
 		_context.registerChannel(DROP_ALLOWED, _dropAllowed);
+		_lockedRow = new DefaultViewChannel(LOCKED_ROW);
+		_lockedTarget = new DefaultViewChannel(LOCKED_TARGET);
+		_context.registerChannel(LOCKED_ROW, _lockedRow);
+		_context.registerChannel(LOCKED_TARGET, _lockedTarget);
 	}
 
 	@Override
 	protected void tearDown() throws Exception {
 		_context = null;
+		_lockedTarget = null;
+		_lockedRow = null;
 		_dropAllowed = null;
 		_dragAllowed = null;
 
@@ -166,6 +182,34 @@ public class TestTableElementDragDrop extends BasicTestCase {
 		assertEquals(ROW_KIND, control.dragKind());
 		assertTrue("The free row may be dragged.", control.isDraggable(FREE));
 		assertFalse("The locked row is refused by the row rules.", control.isDraggable(LOCKED));
+	}
+
+	/**
+	 * The rules for a row see the second input of the drag beside the row.
+	 */
+	public void testRowRulesSeeInputs() throws Exception {
+		_dragAllowed.set("yes");
+		TableViewControl<?> control = createControl();
+		control.attach();
+		assertTrue(control.isDraggable(FREE));
+
+		_lockedRow.set(FREE);
+		assertFalse("The second input locks the row.", control.isDraggable(FREE));
+		assertTrue("The table as a whole stays draggable.", control.isDragEnabled());
+	}
+
+	/**
+	 * The rules for the target of a drop see the second input of the drop beside the target.
+	 */
+	public void testTargetRulesSeeInputs() throws Exception {
+		_dropAllowed.set("yes");
+		TableViewControl<?> control = createControl();
+		control.attach();
+		TableViewControl<String> source = sourceTable();
+		assertNull(drop(control, source, 0, DropZone.MIDDLE));
+
+		_lockedTarget.set(FREE);
+		assertNotNull("The second input locks the target.", drop(control, source, 0, DropZone.MIDDLE));
 	}
 
 	/**

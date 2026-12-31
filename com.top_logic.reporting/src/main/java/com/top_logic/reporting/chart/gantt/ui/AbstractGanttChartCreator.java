@@ -60,8 +60,6 @@ import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.annotation.defaults.ItemDefault;
 import com.top_logic.basic.time.CalendarUtil;
-import com.top_logic.basic.util.AllocationService;
-import com.top_logic.basic.util.Computation;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.element.structured.StructuredElement;
 import com.top_logic.gui.Theme;
@@ -125,6 +123,13 @@ public abstract class AbstractGanttChartCreator implements GanttChartConstants {
 
 	/** Disabled color type name. */
 	public static final String DISABLED_COLOR_TYPE = "Disabled";
+
+	/**
+	 * Maximum size in bytes of the image of a chart page.
+	 *
+	 * @see #isImageSizeAllowed(int, int)
+	 */
+	private static final long MAX_IMAGE_SIZE = 100L * 1024 * 1024;
 
 	/**
 	 * @see #getFont()
@@ -442,17 +447,10 @@ public abstract class AbstractGanttChartCreator implements GanttChartConstants {
 			footerHeight = graphicData.getFooterHeight();
 		}
 
-		final int height = headerHeight + pageHeight + footerHeight;
-		final int width = graphicData.getWidth();
+		int height = headerHeight + pageHeight + footerHeight;
+		int width = graphicData.getWidth();
 
-		BufferedImage image = AllocationService.getInstance().allocateConditionally(
-			getBufferSize(width, height),
-			new Computation<BufferedImage>() {
-				@Override
-				public BufferedImage run() {
-					return new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
-				}
-			});
+		BufferedImage image = allocateImage(width, height);
 		if (image == null) {
 			return drawEmptyImage(I18NConstants.ERROR_MEMORY_OUT_OF_RANGE, windowWidth);
 		}
@@ -1034,6 +1032,35 @@ public abstract class AbstractGanttChartCreator implements GanttChartConstants {
 	 */
 	protected double getTimeDiffDays(GanttChartCreatorFields cf) {
 		return (cf.getTimeTo().getTime() - cf.getTimeFrom().getTime()) / 1000.0 / 60.0 / 60.0 / 24.0;
+	}
+
+	/**
+	 * Allocates the image of a chart page.
+	 *
+	 * @return The empty image, or <code>null</code>, if the image is too large.
+	 */
+	private BufferedImage allocateImage(int width, int height) {
+		if (!isImageSizeAllowed(width, height)) {
+			Logger.info("Gantt chart page of " + width + "x" + height + " pixels exceeds the maximum image size of "
+				+ MAX_IMAGE_SIZE + " bytes.", AbstractGanttChartCreator.class);
+			return null;
+		}
+		try {
+			return new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
+		} catch (OutOfMemoryError ex) {
+			Logger.info("Not enough memory for a Gantt chart page of " + width + "x" + height + " pixels.", ex,
+				AbstractGanttChartCreator.class);
+			return null;
+		}
+	}
+
+	/**
+	 * Whether the image of a chart page may have the given size.
+	 *
+	 * @see #getBufferSize(int, int)
+	 */
+	final boolean isImageSizeAllowed(int width, int height) {
+		return getBufferSize(width, height) <= MAX_IMAGE_SIZE;
 	}
 
 	/**

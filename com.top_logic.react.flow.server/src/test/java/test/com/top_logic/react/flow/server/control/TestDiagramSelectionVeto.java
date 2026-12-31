@@ -29,6 +29,8 @@ import com.top_logic.layout.view.DefaultViewContext;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.form.StateHandler;
+import com.top_logic.react.flow.data.Box;
+import com.top_logic.react.flow.data.ClickTarget;
 import com.top_logic.react.flow.data.Diagram;
 import com.top_logic.react.flow.data.SelectableBox;
 import com.top_logic.react.flow.data.Text;
@@ -70,6 +72,12 @@ public class TestDiagramSelectionVeto extends TestCase {
 
 	/** The object the empty area of the diagram under test stands for, when it stands for one. */
 	private static final String DISPLAYED_OBJECT = "displayed";
+
+	/** Prefix of the CSS class of the click target in a node. */
+	private static final String BUTTON = "button-";
+
+	/** The clicked elements, each with the value of the channel at that time. */
+	private final List<String> _clicks = new ArrayList<>();
 
 	private CapturingQueue _queue;
 
@@ -319,6 +327,69 @@ public class TestDiagramSelectionVeto extends TestCase {
 		assertEquals(Set.of(NODE_A), _client.selection());
 	}
 
+	/**
+	 * Tests that a click on a click target reports the selection it makes with the click, and that the
+	 * handler finds the channel holding it.
+	 */
+	public void testClickSeesItsSelection() throws IOException {
+		display(clickable(NODE_A, NODE_B), NODE_A);
+		_unsavedChanges.resolve();
+
+		_client.selectOnly(NODE_B);
+		_client.click(BUTTON + NODE_B).run();
+
+		assertEquals(List.of(NODE_B + " with " + NODE_B + " selected"), _clicks);
+	}
+
+	/**
+	 * Tests that the handler does not run when the channel refuses the selection, and runs with the
+	 * click after the changes are saved.
+	 */
+	public void testRefusedSelectionPreventsClick() throws IOException {
+		display(clickable(NODE_A, NODE_B), NODE_A);
+
+		_client.selectOnly(NODE_B);
+		assertVetoed(_client.click(BUTTON + NODE_B));
+		assertEquals(List.of(), _clicks);
+		assertEquals(NODE_A, _channel.get());
+		_client.applyServerPatches();
+		assertEquals(Set.of(NODE_A), _client.marked());
+
+		_unsavedChanges.resolve();
+		_client.selectOnly(NODE_B);
+		_client.click(BUTTON + NODE_B).run();
+		assertEquals(List.of(NODE_B + " with " + NODE_B + " selected"), _clicks);
+	}
+
+	/**
+	 * Tests that the click reaches the clicked element also when the selection made by it replaces the
+	 * diagram.
+	 */
+	public void testSelectionReplacesTheDiagram() throws IOException {
+		display(clickable(NODE_A, NODE_B), NODE_A);
+		_unsavedChanges.resolve();
+		_channel.addListener((sender, oldValue, newValue) -> _control.setModel(clickable(NODE_B), true));
+
+		_client.selectOnly(NODE_B);
+		_client.click(BUTTON + NODE_B).run();
+		assertEquals(List.of(NODE_B + " with " + NODE_B + " selected"), _clicks);
+	}
+
+	/** A diagram whose nodes contain a click target each, reporting to {@link #_clicks}. */
+	private Diagram clickable(String... userObjects) {
+		Diagram result = diagram(false, userObjects);
+		for (Box node : ((VerticalLayout) result.getRoot()).getContents()) {
+			Object userObject = node.getUserObject();
+			((SelectableBox) node).setContent(ClickTarget.create()
+				.setContent(Text.create())
+				.setCssClass(BUTTON + userObject)
+				.setUserObject(userObject)
+				.setClickHandler((target, buttons) -> _clicks
+					.add(target.getUserObject() + " with " + _channel.get() + " selected")));
+		}
+		return result;
+	}
+
 	@Override
 	protected void tearDown() throws Exception {
 		if (_binding != null) {
@@ -437,6 +508,17 @@ public class TestDiagramSelectionVeto extends TestCase {
 			_scope.createPatch(new JsonWriter(patch));
 			Map<String, Object> args = Map.of(FlowDiagramControl.ARG_PATCH, patch.toString());
 			return () -> _control.handleUpdate(_context, args);
+		}
+
+		/** The click on the element drawn with the given CSS class, carrying the changes made so far. */
+		Update click(String cssClass) throws IOException {
+			StringW patch = new StringW();
+			_scope.createPatch(new JsonWriter(patch));
+			Map<String, Object> args = Map.of(
+				FlowDiagramControl.ARG_NODE_ID, Integer.valueOf(_scope.id(node(cssClass))),
+				FlowDiagramControl.ARG_MOUSE_BUTTONS, List.of("LEFT"),
+				FlowDiagramControl.ARG_PATCH, patch.toString());
+			return () -> _control.handleClick(_context, args);
 		}
 
 		/**

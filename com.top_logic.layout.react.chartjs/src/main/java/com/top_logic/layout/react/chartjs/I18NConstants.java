@@ -21,7 +21,13 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey1 ERROR_INVALID_CHART_CONFIG__DETAIL;
 
 	/**
-	 * @en Non-primitive object found at path {0} outside of datasets[].metadata.
+	 * @en The "arguments" of a dataset must be a list with a map for each data point, but are: {0}
+	 */
+	public static ResKey1 ERROR_ARGUMENTS_NOT_A_LIST__VALUE;
+
+	/**
+	 * @en Non-primitive object found at path {0} outside of the fields metadata, arguments, legendMetadata and
+	 *     legendArguments of a dataset.
 	 */
 	public static ResKey1 ERROR_OBJECT_OUTSIDE_METADATA__PATH;
 

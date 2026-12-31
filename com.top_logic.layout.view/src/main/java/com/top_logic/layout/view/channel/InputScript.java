@@ -10,8 +10,10 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Supplier;
 
 import com.top_logic.basic.ConfigurationError;
@@ -155,6 +157,38 @@ public final class InputScript {
 			item = item instanceof ConfigPart part ? part.container() : null;
 		}
 		return Collections.emptyList();
+	}
+
+	/**
+	 * The {@link WithParameters#getParameters() parameters} of the given configuration, empty for a
+	 * configuration that has none.
+	 */
+	public static List<String> parameters(ConfigurationItem config) {
+		return config instanceof WithParameters parameters ? parameters.getParameters() : Collections.emptyList();
+	}
+
+	/**
+	 * Checks that no parameter of a script is named like an input, a supplied value or another
+	 * parameter.
+	 *
+	 * @param config
+	 *        The configuration holding the script.
+	 * @param property
+	 *        The script property.
+	 * @param suppliedNames
+	 *        The names of the values the element supplies to the script.
+	 * @throws ConfigurationError
+	 *         If a parameter shares its name.
+	 */
+	public static void checkParameterNames(ConfigurationItem config, PropertyDescriptor property,
+			Collection<String> suppliedNames) {
+		Set<String> seen = new HashSet<>(suppliedNames);
+		seen.addAll(InputRef.names(inputs(config, property)));
+		for (String parameter : parameters(config)) {
+			if (!seen.add(parameter)) {
+				throw new ConfigurationError(I18NConstants.ERROR_PARAMETER_NAME_CLASH__NAME.fill(parameter));
+			}
+		}
 	}
 
 	/**

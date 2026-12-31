@@ -16,7 +16,7 @@
 						<env-store/>
 						<memory-store>
 							<secrets>
-								<secret name="h2_passwd" value="password"/>
+								<secret name="h2_passwd" value="%H2_TEST_PASSWD%"/>
 								<secret name="db2_passwd" value="passwd"/>
 								<secret name="mssql_passwd" value="password"/>
 								<secret name="mysql_passwd" value="passwd"/>

@@ -77,6 +77,12 @@ export const DROP_ARG_TARGET_KEY = 'targetKey';
 /** Argument of a drop and a drop probe holding the {@link TLDropZone} (`DropPlaceArguments.ZONE`). */
 export const DROP_ARG_ZONE = 'zone';
 
+/**
+ * Argument of a drop and a drop probe naming the part of the control's surface a drop beside the items is made on
+ * (`DropPlaceArguments.REGION`).
+ */
+export const DROP_ARG_REGION = 'region';
+
 /** Argument of a drop and a drop probe holding {@link TLDropPoint.x} (`DropArguments.X`). */
 export const DROP_ARG_X = 'x';
 

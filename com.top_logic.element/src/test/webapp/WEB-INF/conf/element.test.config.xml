@@ -8,9 +8,6 @@
 					<module key="com.top_logic.basic.module.services.ServletContextService$Module"
 						value="false"
 					/>
-					<module key="com.top_logic.mig.html.ContainerDetector$Module"
-						value="false"
-					/>
 				</modules>
 			</instance>
 		</config>

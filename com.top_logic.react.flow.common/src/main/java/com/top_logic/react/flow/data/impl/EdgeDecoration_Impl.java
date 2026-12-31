@@ -5,6 +5,8 @@ package com.top_logic.react.flow.data.impl;
  */
 public class EdgeDecoration_Impl extends com.top_logic.react.flow.data.impl.Widget_Impl implements com.top_logic.react.flow.data.EdgeDecoration {
 
+	private com.top_logic.react.flow.data.Widget _owner = null;
+
 	private double _linePosition = 0.0d;
 
 	private com.top_logic.react.flow.data.OffsetPosition _offsetPosition = com.top_logic.react.flow.data.OffsetPosition.CENTER;
@@ -23,6 +25,34 @@ public class EdgeDecoration_Impl extends com.top_logic.react.flow.data.impl.Widg
 	@Override
 	public TypeKind kind() {
 		return TypeKind.EDGE_DECORATION;
+	}
+
+	@Override
+	public final com.top_logic.react.flow.data.Widget getOwner() {
+		return _owner;
+	}
+
+	/**
+	 * Internal setter for updating derived field.
+	 */
+	com.top_logic.react.flow.data.EdgeDecoration setOwner(com.top_logic.react.flow.data.Widget value) {
+		internalSetOwner(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #getOwner()} without chain call utility. */
+	protected final void internalSetOwner(com.top_logic.react.flow.data.Widget value) {
+		_listener.beforeSet(this, OWNER__PROP, value);
+		if (value != null && _owner != null) {
+			throw new IllegalStateException("Object may not be part of two different containers.");
+		}
+		_owner = value;
+		_listener.afterChanged(this, OWNER__PROP);
+	}
+
+	@Override
+	public final boolean hasOwner() {
+		return _owner != null;
 	}
 
 	@Override
@@ -138,6 +168,7 @@ public class EdgeDecoration_Impl extends com.top_logic.react.flow.data.impl.Widg
 	static final java.util.List<String> PROPERTIES;
 	static {
 		java.util.List<String> local = java.util.Arrays.asList(
+			OWNER__PROP, 
 			LINE_POSITION__PROP, 
 			OFFSET_POSITION__PROP, 
 			CONTENT__PROP);
@@ -170,6 +201,7 @@ public class EdgeDecoration_Impl extends com.top_logic.react.flow.data.impl.Widg
 	@Override
 	public Object get(String field) {
 		switch (field) {
+			case OWNER__PROP: return getOwner();
 			case LINE_POSITION__PROP: return getLinePosition();
 			case OFFSET_POSITION__PROP: return getOffsetPosition();
 			case CONTENT__PROP: return getContent();
@@ -203,6 +235,14 @@ public class EdgeDecoration_Impl extends com.top_logic.react.flow.data.impl.Widg
 	@Override
 	public void writeFieldValue(de.haumacher.msgbuf.graph.Scope scope, de.haumacher.msgbuf.json.JsonWriter out, String field) throws java.io.IOException {
 		switch (field) {
+			case OWNER__PROP: {
+				if (hasOwner()) {
+					getOwner().writeTo(scope, out);
+				} else {
+					out.nullValue();
+				}
+				break;
+			}
 			case LINE_POSITION__PROP: {
 				out.value(getLinePosition());
 				break;

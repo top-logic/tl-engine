@@ -53,7 +53,6 @@ import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.service.migration.MigrationService;
 import com.top_logic.knowledge.wrap.person.PersonManager;
-import com.top_logic.mig.html.ContainerDetector;
 import com.top_logic.tool.boundsec.manager.AccessManager;
 import com.top_logic.util.license.InvalidLicenceException;
 import com.top_logic.util.license.LicenseTool;
@@ -158,10 +157,10 @@ public abstract class AbstractStartStopListener implements ServletContextListene
         try {
 			ServletContextService.startUpServletContextService(context);
 
-        	ModuleUtil.INSTANCE.startUp(ContainerDetector.Module.INSTANCE);
+			Logger.info("Detected '" + context.getServerInfo() + "' J2EE Container Version "
+				+ context.getMajorVersion() + "." + context.getMinorVersion(), AbstractStartStopListener.class);
 
-			ContainerDetector container = ContainerDetector.getInstance();
-			final boolean isTest = container.isTesting();
+			final boolean isTest = ServletContextService.getInstance().isTesting();
 
     		if (!isTest) {
 				File application = ServletContextService.getInstance().getApplication();
@@ -254,7 +253,7 @@ public abstract class AbstractStartStopListener implements ServletContextListene
 
 						initApplication(ServletContextService.getInstance().getServletContext());
 
-						if (!ContainerDetector.getInstance().isTesting()) {
+						if (!ServletContextService.getInstance().isTesting()) {
 							infoAndStarter(Version.getApplicationVersion());
 						}
 					} catch (InvalidLicenceException e) {
@@ -556,7 +555,6 @@ public abstract class AbstractStartStopListener implements ServletContextListene
 
 //        // release default connection a clean way.
 //        this.closeStmCache();
-//        ContainerDetector.releaseInstance();
 	}
 
 	/**

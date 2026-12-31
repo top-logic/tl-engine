@@ -1689,6 +1689,11 @@ public class TestGanttLayout extends TestCase {
 		}
 
 		@Override
+		public List<Widget> getElements() {
+			return List.of();
+		}
+
+		@Override
 		public boolean getButton(MouseButton button) {
 			return button == MouseButton.LEFT;
 		}

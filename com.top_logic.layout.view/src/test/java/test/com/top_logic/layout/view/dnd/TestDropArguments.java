@@ -194,11 +194,12 @@ public class TestDropArguments extends AbstractModelAccessTest {
 	 * error, and that naming the paths differently resolves it.
 	 */
 	public void testNameOfPathsUsedTwiceIsError() throws Exception {
-		for (String option : List.of("as='paths'", "target-as='paths'", "x-as='paths'", "input='paths'",
-			"input='shown as paths'", "target-as='onto' paths-as='onto'", "paths-as='objects'")) {
+		for (String option : List.of("as='paths'", "target-as='paths'", "x-as='paths'", "inputs='paths'",
+			"inputs='shown as paths'", "inputs='shown, other as shown'", "inputs='shown, other as target'",
+			"target-as='onto' paths-as='onto'", "paths-as='objects'")) {
 			assertTrue(option, hasErrors("<drop target='node' " + option + "/>", DropSignature.ONTO));
 		}
-		for (String option : List.of("as='paths'", "target-as='paths'", "input='paths'", "input='shown as paths'")) {
+		for (String option : List.of("as='paths'", "target-as='paths'", "inputs='paths'", "inputs='shown as paths'")) {
 			assertFalse(option,
 				hasErrors("<drop target='node' " + option + " paths-as='places'/>", DropSignature.ONTO));
 		}
@@ -264,22 +265,25 @@ public class TestDropArguments extends AbstractModelAccessTest {
 	}
 
 	/**
-	 * Tests that the refusal function and the actions of a drop with an input see the current
-	 * value of the input channel under the name of the input.
+	 * Tests that the refusal function and the actions of a drop with inputs see the current values
+	 * of the input channels under the names of the inputs.
 	 */
-	public void testRefuseIfAndActionsSeeInput() throws Exception {
+	public void testRefuseIfAndActionsSeeInputs() throws Exception {
 		TreeDropOperationConfig config = drops(
-			"<drop target='node' input='shown as pinned' refuse-if='$objects.containsSome($pinned)'>"
+			"<drop target='node' inputs='shown as pinned, limit' refuse-if='$objects.containsSome($pinned) || $objects.size() > $limit'>"
 				+ "<action class='" + ArgumentsProbe.class.getName() + "'/>"
 				+ "</drop>").get(0);
 		DeclaredDrop drop = compile(config, DropSignature.ONTO);
-		assertEquals(List.of("objects", "paths", "target", "x", "y", "pinned"), drop.names());
-		assertEquals("The editor offers the input.", List.of("objects", "paths", "target", "x", "y", "pinned"),
+		assertEquals(List.of("objects", "paths", "target", "x", "y", "pinned", "limit"), drop.names());
+		assertEquals("The editor offers the input.", List.of("objects", "paths", "target", "x", "y", "pinned", "limit"),
 			ActionScopes.scopeAt(config).names());
 
 		DefaultViewContext context = new DefaultViewContext(null);
 		DefaultViewChannel shown = new DefaultViewChannel("shown");
 		context.registerChannel("shown", shown);
+		DefaultViewChannel limit = new DefaultViewChannel("limit");
+		context.registerChannel("limit", limit);
+		limit.set(1);
 		DropBinding binding = DeclaredDrop.bind(context, null, () -> {
 			// Nothing to announce.
 		}, List.of(drop));
@@ -292,11 +296,16 @@ public class TestDropArguments extends AbstractModelAccessTest {
 		assertTrue("The refusal follows the current value of the input.", binding.check(request("a")).isAccepted());
 		assertFalse(binding.check(request("b")).isAccepted());
 
+		limit.set(0);
+		assertFalse("The refusal follows the second input.", binding.check(request("a")).isAccepted());
+		limit.set(1);
+
 		DropRequest accepted = request("a");
 		binding.onDrop(accepted.event(accepted.location(DropMode.ONTO)));
 		ActionArguments seen = ArgumentsProbe.SEEN.get(0);
-		assertEquals(List.of("objects", "paths", "target", "x", "y", "pinned"), seen.names());
+		assertEquals(List.of("objects", "paths", "target", "x", "y", "pinned", "limit"), seen.names());
 		assertEquals(List.of("b"), seen.get("pinned"));
+		assertEquals(1, seen.get("limit"));
 		assertEquals("t", seen.get("target"));
 	}
 
@@ -316,6 +325,45 @@ public class TestDropArguments extends AbstractModelAccessTest {
 			fail("A refusal function using an input the drop does not declare is not accepted.");
 		} catch (ConfigurationError expected) {
 			assertTrue(expected.getMessage(), expected.getMessage().contains("pinned"));
+		}
+	}
+
+	/**
+	 * Tests that the rules over the target see the inputs of the drop, too, in the script editor as at
+	 * runtime.
+	 */
+	public void testTargetRulesSeeInputs() throws Exception {
+		TreeDropOperationConfig config = drops("<drop target='node' target-as='goal' inputs='shown, locked'>"
+			+ "<target-executability><disabled-if expr='$goal == $locked'/></target-executability>"
+			+ "</drop>").get(0);
+		assertEquals(List.of("shown", "locked", "goal"),
+			ActionScopes.scopeAt(config.getTargetExecutability().get(0)).names());
+
+		DefaultViewContext context = new DefaultViewContext(null);
+		context.registerChannel("shown", new DefaultViewChannel("shown"));
+		DefaultViewChannel locked = new DefaultViewChannel("locked");
+		context.registerChannel("locked", locked);
+		DropBinding binding = DeclaredDrop.bind(context, null, () -> {
+			// Nothing to announce.
+		}, List.of(compile(config, DropSignature.ONTO)));
+
+		assertTrue(binding.check(request("a")).isAccepted());
+		locked.set("t");
+		assertFalse(binding.check(request("a")).isAccepted());
+	}
+
+	/**
+	 * Tests that the single input of an operation is no property: views have to name their
+	 * inputs with the attribute commands use.
+	 */
+	public void testSingleInputIsReported() {
+		for (String operation : List.of("drag", "drop", "file-drop")) {
+			try {
+				drops("<" + operation + " input='shown'/>");
+				fail("There is no property 'input' at a <" + operation + ">.");
+			} catch (ConfigurationException ex) {
+				assertTrue(ex.getMessage(), ex.getMessage().contains("'input'"));
+			}
 		}
 	}
 

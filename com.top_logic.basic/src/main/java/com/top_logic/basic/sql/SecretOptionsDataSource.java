@@ -15,11 +15,13 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Properties;
+import java.util.Set;
 
 import javax.sql.DataSource;
 
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.config.ConfigurationException;
+import com.top_logic.basic.credential.OptionalSecretConfig;
 import com.top_logic.basic.credential.SecretPhase;
 import com.top_logic.basic.credential.SecretSource;
 import com.top_logic.basic.exception.I18NRuntimeException;
@@ -34,8 +36,9 @@ import com.top_logic.basic.util.ResourcesModule;
  * The underlying {@link DataSource} is created by a {@link Factory} from the plain options
  * together with the current values of the secrets. A secret that its source does not hold, e.g.
  * an unset named secret, leaves its option out, so that the driver behaves as without the option,
- * and is logged as warning each time the underlying {@link DataSource} is created; a secret that
- * is present but cannot be read is an error. When a connection is requested and a secret has
+ * and is logged each time the underlying {@link DataSource} is created, as warning, or as
+ * information if the option is optional; a secret that is present but cannot be read is an error,
+ * also for an optional option. When a connection is requested and a secret has
  * changed since, a new underlying {@link DataSource} is created with the current values before the
  * connection is opened. This way a rotated password takes effect for new connections without a
  * restart, connections opened before keep working.
@@ -79,6 +82,9 @@ public class SecretOptionsDataSource extends DataSourceProxy {
 
 	private final Map<String, SecretSource> _secrets;
 
+	/** Names of the {@link #_secrets} whose absence is intended. */
+	private final Set<String> _optional;
+
 	private final Factory _factory;
 
 	private volatile Implementation _impl;
@@ -106,6 +112,16 @@ public class SecretOptionsDataSource extends DataSourceProxy {
 	}
 
 	/**
+	 * Creates a {@link SecretOptionsDataSource} without optional secrets.
+	 *
+	 * @see #SecretOptionsDataSource(Properties, Map, Set, Factory)
+	 */
+	public SecretOptionsDataSource(Properties options, Map<String, SecretSource> secrets, Factory factory)
+			throws SQLException, ConfigurationException {
+		this(options, secrets, Set.of(), factory);
+	}
+
+	/**
 	 * Creates a {@link SecretOptionsDataSource}.
 	 *
 	 * <p>
@@ -117,16 +133,20 @@ public class SecretOptionsDataSource extends DataSourceProxy {
 	 *        The driver options with a plain value.
 	 * @param secrets
 	 *        The sources of the driver options holding a secret, indexed by option name.
+	 * @param optional
+	 *        The names of the options in the given secrets whose absence is no problem to warn
+	 *        about, see {@link OptionalSecretConfig#isOptional()}.
 	 * @param factory
 	 *        Creates the underlying {@link DataSource} from all options.
 	 *
 	 * @throws I18NRuntimeException
 	 *         If a secret is present but cannot be read.
 	 */
-	public SecretOptionsDataSource(Properties options, Map<String, SecretSource> secrets, Factory factory)
-			throws SQLException, ConfigurationException {
+	public SecretOptionsDataSource(Properties options, Map<String, SecretSource> secrets, Set<String> optional,
+			Factory factory) throws SQLException, ConfigurationException {
 		_options = options;
 		_secrets = new LinkedHashMap<>(secrets);
+		_optional = Set.copyOf(optional);
 		_factory = factory;
 		Map<String, String> values = readSecrets();
 		_impl = new Implementation(createDataSource(values), digest(values));
@@ -205,15 +225,23 @@ public class SecretOptionsDataSource extends DataSourceProxy {
 	}
 
 	/**
-	 * Logs a warning for each secret option that is left out because its source does not hold the
-	 * secret, naming the option and the secret, never a value.
+	 * Logs each secret option that is left out because its source does not hold the secret, naming
+	 * the option and the secret, never a value. Only the absence of an option that is not
+	 * {@link #_optional} is a warning.
 	 */
 	private void logAbsentSecrets(Map<String, String> secretValues) {
 		for (Entry<String, SecretSource> entry : _secrets.entrySet()) {
 			String option = entry.getKey();
-			if (!secretValues.containsKey(option)) {
-				Logger.warn("Driver option '" + option + "' is left out: its secret is not set ("
-					+ describe(entry.getValue().reference()) + ").", SecretOptionsDataSource.class);
+			if (secretValues.containsKey(option)) {
+				continue;
+			}
+			String reference = describe(entry.getValue().reference());
+			if (_optional.contains(option)) {
+				Logger.info("Driver option '" + option + "' is left out: its optional secret is not set (" + reference
+					+ ").", SecretOptionsDataSource.class);
+			} else {
+				Logger.warn("Driver option '" + option + "' is left out: its secret is not set (" + reference + ").",
+					SecretOptionsDataSource.class);
 			}
 		}
 	}

@@ -7,9 +7,11 @@ package com.top_logic.basic.sql;
 
 import java.sql.SQLException;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Properties;
+import java.util.Set;
 
 import javax.sql.DataSource;
 
@@ -77,6 +79,7 @@ public class DefaultDataSourceFactory extends DataSourceFactory {
 			SecretOptionsDataSource.Factory factory) throws ConfigurationException {
 		Properties options = new Properties();
 		Map<String, SecretSource> secrets = new LinkedHashMap<>();
+		Set<String> optional = new HashSet<>();
 		Map<String, String> names = new HashMap<>();
 		for (AbstractDriverOption option : config.getDriverOptions().values()) {
 			String name = option.getName();
@@ -84,12 +87,15 @@ public class DefaultDataSourceFactory extends DataSourceFactory {
 			if (clash != null) {
 				throw new IllegalArgumentException("Inconsistent DB options: " + name + " vs. " + clash);
 			}
-			if (option instanceof EncryptedDriverOption) {
-				SecretSource secret = context.getInstance(((EncryptedDriverOption) option).getValue());
+			if (option instanceof EncryptedDriverOption encrypted) {
+				SecretSource secret = context.getInstance(encrypted.getValue());
 				if (secret == null) {
 					options.setProperty(name, "");
 				} else {
 					secrets.put(name, secret);
+					if (encrypted.isOptional()) {
+						optional.add(name);
+					}
 				}
 			} else {
 				options.setProperty(name, ((DriverOption) option).getValue());
@@ -99,7 +105,7 @@ public class DefaultDataSourceFactory extends DataSourceFactory {
 			if (secrets.isEmpty()) {
 				return factory.createDataSource(options);
 			}
-			return new SecretOptionsDataSource(options, secrets, factory);
+			return new SecretOptionsDataSource(options, secrets, optional, factory);
 		} catch (SQLException ex) {
 			throw new ConfigurationException("Database access failed for configuration: " + config, ex);
 		}

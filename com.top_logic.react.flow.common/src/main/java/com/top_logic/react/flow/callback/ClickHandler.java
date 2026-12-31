@@ -31,4 +31,34 @@ public interface ClickHandler extends DiagramHandler {
 	 *        {@link ClickTarget#getButtons()}.
 	 */
 	void onClick(ClickTarget target, Set<MouseButton> buttons);
+
+	/**
+	 * Whether a click on the given element has an effect.
+	 *
+	 * <p>
+	 * Asked whenever the diagram or a change of it is sent to the client. An element whose handler
+	 * answers {@code false} cannot be clicked, see {@link ClickTarget#isActive()}.
+	 * </p>
+	 *
+	 * @param target
+	 *        The diagram element offering the click.
+	 */
+	default boolean isActive(ClickTarget target) {
+		return true;
+	}
+
+	/**
+	 * Checks the further values a script attaches to an element using this handler.
+	 *
+	 * @param arguments
+	 *        The values to become the {@link ClickTarget#getArguments() arguments} of the element,
+	 *        {@code null} for none.
+	 * @return The values to attach.
+	 * @throws RuntimeException
+	 *         If the handler cannot use the values, e.g. since it knows no parameter with one of the
+	 *         names.
+	 */
+	default Object checkArguments(Object arguments) {
+		return arguments;
+	}
 }

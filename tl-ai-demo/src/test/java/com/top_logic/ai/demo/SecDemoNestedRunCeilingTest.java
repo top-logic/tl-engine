@@ -98,7 +98,7 @@ public class SecDemoNestedRunCeilingTest extends SecDemoPersonaTest {
 
 			assertRefusedByTheAllowlist(changeData(background, NESTED_CALL, false));
 
-			String outside = AIScriptFunctions.callTool(AGENT_META_READ_TOOL, null);
+			String outside = AIScriptFunctions.callTool(AGENT_META_READ_TOOL, null, null);
 			assertTrue("After the tool call, a script outside a run reaches the tool as before: " + outside,
 				outside.contains(TOOL_ANSWER));
 		});

@@ -254,7 +254,7 @@ public class TestHeadlessResearch extends BasicTestCase {
 
 	private String startInSystemContext(String question, String effort, String owner) throws Exception {
 		return ThreadContext.inSystemContext(TestHeadlessResearch.class,
-			() -> AIScriptFunctions.research(question, effort, owner));
+			() -> AIScriptFunctions.research(question, effort, owner, null));
 	}
 
 	/**

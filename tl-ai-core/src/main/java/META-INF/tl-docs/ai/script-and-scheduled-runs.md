@@ -1,5 +1,5 @@
 ---
-description: Read before running models or agents from TL-Script, on a schedule or from Java without a chat window, or before passing a run's approvals and questions to a person by the application's own way - aiChat with files in a message (binary data, images, PDFs), its tools, its output limit maxTokens, how much the model thinks (reasoningEffort), what the call records and its responseFormat (text, json, a JSON schema) and how each provider sends it, what a cancelled job or task does to the call it waits for (WaitingCaller), how a failed run is reported, also one cut off at the output limit (TopLogicException, aiAgentRunStatus, aiAgentRunResult, aiAgentRunError), the asynchronous handle of aiAgentChatAsync, the subject argument of aiAgentChat and aiAgentChatAsync, the scheduler task com.top_logic.ai.chat.sched.AgentTask of tl-chat (agent, prompt, prompt-expression, subject-expression, run-as, approval-mode, record-session, session-title) with its results and what an unattended run has and lacks, HeadlessChatRun, the chat run without a window as an account (start with its CompletionStage, run for a caller that waits, HeadlessChatRequest, SessionRecord, HeadlessChatOutcome) and its cancellation token after the end, and an application's own way to the person (a messaging system, e-mail) - the listener component of HeadlessChatRequest, InteractionListener (approvalAsked, questionAsked, ended, InteractionAnswer), the answer through AccountRuns.respond with its result, the thread and context of the listener calls and of the end callbacks, subagents after the end, and the limit in a cluster.
+description: Read before running models or agents from TL-Script, on a schedule or from Java without a chat window, or before passing a run's approvals and questions to a person by the application's own way - aiChat with files in a message (binary data, images, PDFs), its tools, its output limit maxTokens, how much the model thinks (reasoningEffort), what the call records and its responseFormat (text, json, a JSON schema) and how each provider sends it, what a cancelled job or task does to the call it waits for (WaitingCaller), how a failed run is reported, also one cut off at the output limit (TopLogicException, aiAgentRunStatus, aiAgentRunResult, aiAgentRunError), the asynchronous handle of aiAgentChatAsync, the subject argument of aiChat, aiAgentChat, aiAgentChatAsync and aiCallTool, aiRunSubject() in the script of a tool, the scheduler task com.top_logic.ai.chat.sched.AgentTask of tl-chat (agent, prompt, prompt-expression, subject-expression, run-as, approval-mode, record-session, session-title) with its results and what an unattended run has and lacks, HeadlessChatRun, the chat run without a window as an account (start with its CompletionStage, run for a caller that waits, HeadlessChatRequest, SessionRecord, HeadlessChatOutcome) and its cancellation token after the end, and an application's own way to the person (a messaging system, e-mail) - the listener component of HeadlessChatRequest, InteractionListener (approvalAsked, questionAsked, ended, InteractionAnswer), the answer through AccountRuns.respond with its result, the thread and context of the listener calls and of the end callbacks, subagents after the end, and the limit in a cluster.
 order: 69
 ---
 
@@ -7,7 +7,7 @@ order: 69
 
 ## `aiChat`: one exchange with a model
 
-`aiChat(messages, model, responseFormat, tools, maxTokens, reasoningEffort)` runs one exchange with a model. `model` is a [model reference](doc:ai/providers#model-references), `provider/model` or only `model`, or `null` for the default model. A call without tools is one turn; a call that passes tools gets the default turn limit, because the answer comes after the tool results.
+`aiChat(messages, model, responseFormat, tools, maxTokens, reasoningEffort, subject)` runs one exchange with a model. `model` is a [model reference](doc:ai/providers#model-references), `provider/model` or only `model`, or `null` for the default model. A call without tools is one turn; a call that passes tools gets the default turn limit, because the answer comes after the tool results.
 
 `maxTokens` is the most tokens the model may answer with, its thinking included. Without it the call has the output limit of the model from the model catalog, like an agent; a larger value is cut to that limit, zero or less is refused before a request is sent. A model whose output limit the catalog does not know is asked without limit, or for what its context window leaves where the protocol requires a limit ([output limit and context window](doc:ai/providers#output-limit-and-context-window)):
 
@@ -27,6 +27,12 @@ The scale is the same for every model. A model that does not offer the wished ef
 
 ```
 aiChat(["Which modules does the model have?"], tools: ["model-browser.listModules"])
+```
+
+`subject` is the object the call is about. A tool written in TL-Script reads it with `aiRunSubject()`, and derives from it what it may offer, see [a limit from the subject](doc:ai/extensibility#a-limit-from-the-subject-of-the-run). The model is not told the object: what it must know stands in the messages.
+
+```
+aiChat(["Choose a category for this ticket.", $text], tools: ["my-tools.listCategories"], subject: $ticket)
 ```
 
 The call acts as the account that executed the script, and `<model-access>` decides which models this account may name: the default model needs no grant, another model does ([run access](doc:ai/security/run-access)). A refused call sends no request and records no run; only the audit log gets a warning. A call without an account, from a system context or a scheduled `ScriptTask`, is refused: a run that names no principal cannot be authorized.
@@ -100,13 +106,13 @@ The connection is made by `WaitingCaller`; a Java caller that runs an agent on i
 
 ### A run about an object
 
-`aiAgentChat(agent, message, subject)` and `aiAgentChatAsync(agent, message, subject)` take the object the run is about as an optional third argument:
+`aiAgentChat(agent, message, subject)`, `aiAgentChatAsync(agent, message, subject)`, `aiChat(..., subject)` and `aiCallTool(tool, parameters, subject)` take the object the run is about as their optional last argument:
 
 ```
 aiAgentChat("my-agent", "Which tickets are still open here?", $project)
 ```
 
-The agent reads the object in the environment block of its run, as the line `- Subject:`, if the calling account may read it. The session of the run gets no subject. See [the subject of a run](doc:ai/environment#the-subject-of-a-run).
+The agent reads the object in the environment block of its run, as the line `- Subject:`, if the calling account may read it. `aiChat` has no environment block, and does not tell the model the object. In each of these runs, `aiRunSubject()` gives the object to the script of a tool ([the subject in a script](doc:ai/environment#the-subject-in-a-script)). The session of the run gets no subject. See [the subject of a run](doc:ai/environment#the-subject-of-a-run).
 
 In a script that a run executes, for example the script of a tool, the nested run keeps every limit of that run ([nested runs](doc:ai/security/tool-authorization#background-and-delegated-runs)). Without a subject argument it has the subject of that run. A subject argument counts only if that run may read the object ([the read check](doc:ai/environment#the-read-check)).
 
@@ -127,7 +133,7 @@ aiAgentRunStatus($handle) == "COMPLETE" ? aiAgentRunResult($handle) : null
 
 The model-based security decides who reads and who stops a run through its handle. A script that applies the access rights of the acting account reads a value of a run only with the right `Read` on the attribute that holds it (`status`, `response`, `errorMessage`, and for the transcript `transcriptHtml`, which shows the same turns), and stops a run (`aiAgentRunCancel`) only with the right `Write` on its attribute `cancelRequested`. Without a grant on the attribute, the right on the run decides. With the [shipped policy](doc:ai/security/administration#the-shipped-access-policy-for-conversations), these are the owner of the run and an administrator; a restricted account, which may only read, cannot stop even its own run. For every other account, each function answers as for an unknown handle (`null`, `false`). A script without access checks (a scheduler task, a privileged function) reads and stops every run.
 
-Read a handle in a later request than the one that started the run: the run's session is committed at a revision newer than the one the starting request read, so within that request `aiAgentRunStatus` answers `null`, however long the script waits. In the script console these are two executions in the same session, the handle carried over with `storeInSession` / `loadFromSession`. `aiAgentChat`, which runs inline, cannot be used from the script console for the same reason: its run commits past the revision the console request read, and the request fails rendering the result. `aiResearch` starts a [web research](doc:ai/deep-research#research-without-a-chat-window-airesearch) with the same kind of handle.
+Read a handle in a later request than the one that started the run: the run's session is committed at a revision newer than the one the starting request read, so within that request `aiAgentRunStatus` answers `null`, however long the script waits. In the script console these are two executions in the same session, the handle carried over with `storeInSession` / `loadFromSession`. `aiAgentChat`, which runs inline, cannot be used from the script console for the same reason: its run commits past the revision the console request read, and the request fails rendering the result. `aiResearch` starts a [web research](doc:ai/deep-research#research-without-a-chat-window-airesearch) with the same kind of handle. It takes a `subject`, too.
 
 ## Agents on a schedule
 
@@ -285,7 +291,7 @@ Approval itself does not block: the run's `ChatApprovalCallback` reads the chat'
 
 `approval-mode="MANUAL"` declares that a person will answer: any window of the `run-as` account sees the request in the `run_state` frame of its chat and answers it with the chat's `respond` command. Such a run is attended - it keeps `askUser` and the approval prompt instead of the allowlist - and blocks up to the interaction timeout (30 minutes) per call if nobody is watching, so use it only when somebody is.
 
-In both modes nobody watches the `prompt-expression` and the `subject-expression`: the task computes them before the run, as a background run of the `run-as` account. A run that an expression starts with `aiCallTool`, `aiAgentChat` or `aiChat` with tools therefore gets only the tools of the `<background-allowlist>`, and `chatStart` refuses ([nested runs](doc:ai/security/tool-authorization#background-and-delegated-runs)).
+In both modes nobody watches the `prompt-expression` and the `subject-expression`: the task computes them before the run, as a background run of the `run-as` account. A run that an expression starts with `aiCallTool`, `aiAgentChat` or `aiChat` with tools therefore gets only the tools of the `<background-allowlist>`, `aiResearch` researches for the `run-as` account only, and `chatStart` refuses ([nested runs](doc:ai/security/tool-authorization#background-and-delegated-runs)).
 
 ### Result, overlap, stopping, cluster
 

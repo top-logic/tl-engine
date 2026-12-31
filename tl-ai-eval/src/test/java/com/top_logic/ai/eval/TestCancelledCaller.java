@@ -129,7 +129,7 @@ public class TestCancelledCaller extends BasicTestCase {
 		CountingScope caller = new CountingScope();
 
 		assertCancelled(caller, () -> AIScriptFunctions.chat(List.of("Hello"), null, null, List.of(WorkTool.NAME), null,
-			null), work);
+			null, null), work);
 
 		assertEquals("No further turn is started.", 1, ScriptedProvider.requests().size());
 		assertRecordedCancelled(onlyRun());
@@ -168,7 +168,7 @@ public class TestCancelledCaller extends BasicTestCase {
 		WorkTool.install(() -> ToolResult.of(aiAgentChat()));
 
 		assertCancelled(new CountingScope(), () -> AIScriptFunctions.chat(List.of("Hello"), null, null,
-			List.of(WorkTool.NAME), null, null), inner);
+			List.of(WorkTool.NAME), null, null, null), inner);
 
 		List<AgentExecution> runs = newRuns();
 		assertEquals(2, runs.size());
@@ -374,7 +374,7 @@ public class TestCancelledCaller extends BasicTestCase {
 	}
 
 	private static String aiChat() {
-		return AIScriptFunctions.chat(List.of("Hello"), null, null, null, null, null);
+		return AIScriptFunctions.chat(List.of("Hello"), null, null, null, null, null, null);
 	}
 
 	private static String aiAgentChat() {
@@ -382,7 +382,7 @@ public class TestCancelledCaller extends BasicTestCase {
 	}
 
 	private static String aiCallTool() {
-		return AIScriptFunctions.callTool(WorkTool.NAME, Map.of());
+		return AIScriptFunctions.callTool(WorkTool.NAME, Map.of(), null);
 	}
 
 	private static Person root() {

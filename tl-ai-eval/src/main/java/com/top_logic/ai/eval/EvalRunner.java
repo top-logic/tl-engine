@@ -10,6 +10,11 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
+import com.top_logic.ai.core.security.RunSecurity;
+import com.top_logic.ai.core.security.SubjectComputation;
+import com.top_logic.ai.tool.api.CancellationToken;
+import com.top_logic.basic.config.SimpleInstantiationContext;
+import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.ai.core.agent.StopReason;
@@ -41,6 +46,7 @@ import com.top_logic.ai.core.session.Citation;
 import com.top_logic.ai.core.session.ConversationLog;
 import com.top_logic.ai.core.session.Part;
 import com.top_logic.ai.core.session.Turn;
+import com.top_logic.model.TLObject;
 
 /**
  * Runs one scenario on one arm, once, and grades it.
@@ -102,6 +108,25 @@ public class EvalRunner {
 			return RunRecord.couldNotRun(scenario.getId(), arm, repeat, unusable);
 		}
 
+		TLObject subject = null;
+		if (scenario.getSubjectExpression() != null) {
+			WaitingCaller waiting = WaitingCaller.connect(new CancellationToken());
+			try {
+				subject = subject(scenario);
+			} catch (RuntimeException ex) {
+				waiting.checkCancelled(ex);
+				return RunRecord.couldNotRun(scenario.getId(), arm, repeat,
+					"The subject expression failed: " + ex.getMessage());
+			} finally {
+				waiting.close();
+			}
+			if (subject == null) {
+				// Without its subject, the run would measure another task than the scenario describes.
+				return RunRecord.couldNotRun(scenario.getId(), arm, repeat,
+					"The subject expression names no object that the account may read.");
+			}
+		}
+
 		RunObservation observation = new RunObservation();
 		String response = "";
 		RunAnswer answer = RunAnswer.none(scenario.getPrompt());
@@ -112,7 +137,12 @@ public class EvalRunner {
 		String error = null;
 		long startedAt = System.currentTimeMillis();
 
-		ToolContext context = ToolContext.forCurrentUser();
+		ToolContext context = ToolContext.forCurrentUser(subject);
+		if (subject != null && RunSecurity.readableSubject(context.security()) == null) {
+			context.transaction().close();
+			return RunRecord.couldNotRun(scenario.getId(), arm, repeat,
+				"The account may not read the object that the subject expression names.");
+		}
 		WaitingCaller caller = WaitingCaller.connect(context.cancellationToken());
 		try (AgentEnvironment env = AgentEnvironment.openEphemeral(context.cancellationToken())) {
 			Conversation conversation = new Conversation();
@@ -183,6 +213,17 @@ public class EvalRunner {
 			usage.outputTokens(), durationMs,
 			stopReason != null ? stopReason.name() : (error != null ? "ERROR" : "UNKNOWN"),
 			toolCalls, verdicts, response, error, subagents);
+	}
+
+	/**
+	 * The object the scenario is about, computed now with the access rights of the account of this
+	 * thread; <code>null</code> if the expression names none.
+	 */
+	private static TLObject subject(EvalScenario scenario) {
+		SubjectComputation computation = SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY
+			.getInstance(scenario.getSubjectExpression());
+		return SubjectComputation.objectOf(
+			ThreadContext.<Object, RuntimeException, RuntimeException> withSecurityChecks(true, computation::subject));
 	}
 
 	/**

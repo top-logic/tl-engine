@@ -1,7 +1,7 @@
 ---
 description: Der Reiter Geheimnisse - auf welche Passwörter und Schlüssel die Konfiguration verweist und ob sie verfügbar sind, und ein Geheimnis setzen, erzeugen oder entfernen.
 order: 30
-translated-from: d48e6d451f647ccf420b570e024114310a30e98c33b100470e268f8bfec726fb
+translated-from: f8465aafc60773372ea6cd36a511294c7f94e98999a7659659647fed09b31fdf
 ---
 
 # Geheimnisse
@@ -18,10 +18,10 @@ Die Liste ist nach dem Dienst gruppiert, in dessen Konfiguration das Geheimnis s
 | *Quelle* | Die Art der Quelle, aus der das Geheimnis stammt. |
 | *Verweis* | Wie die Quelle das Geheimnis bezeichnet: sein Name, die Variable, die Datei, der Eintrag im Tresor. |
 | *Aufgelöst durch* | Bei einem über seinen Namen angegebenen Geheimnis, wo es tatsächlich nachgeschlagen wird. |
-| *Status* | *Verfügbar*, *Fehlt* (die Quelle hat es nicht) oder *Fehler* (es ist da, lässt sich aber nicht lesen). |
+| *Status* | *Verfügbar*, *Fehlt* (die Quelle hat es nicht), *Nicht gesetzt (optional)* (die Quelle hat es nicht, und die Anwendung kommt ohne es aus) oder *Fehler* (es ist da, lässt sich aber nicht lesen). |
 | *Meldung* | Bei einem nicht verfügbaren Geheimnis der Grund. |
 
-Fehlende Geheimnisse sind als Warnung markiert, unlesbare als Fehler. Ein Dienst mit fehlendem Geheimnis scheitert meist, sobald er es braucht – das Ziel ist also eine Liste ganz ohne Markierungen. *Aktualisieren* prüft alle Geheimnisse erneut, etwa nachdem Sie eines bereitgestellt haben.
+Fehlende Geheimnisse sind als Warnung markiert, unlesbare als Fehler. Ein Dienst mit fehlendem Geheimnis scheitert meist, sobald er es braucht – das Ziel ist also eine Liste ganz ohne Markierungen. Ein optionales Geheimnis, das nicht gesetzt ist, ist kein Problem und bleibt unmarkiert. *Aktualisieren* prüft alle Geheimnisse erneut, etwa nachdem Sie eines bereitgestellt haben.
 
 ## Ein Geheimnis setzen und entfernen
 

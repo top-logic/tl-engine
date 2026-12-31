@@ -12,10 +12,6 @@
 			/>
 		</config>
 	
-		<config service-class="com.top_logic.knowledge.journal.JournalManager">
-			<instance class="com.top_logic.knowledge.journal.FlexJournalManager" />
-		</config>
-	
 		<config service-class="com.top_logic.base.security.util.SignatureService">
 			<instance class="com.top_logic.knowledge.service.encryption.EncryptionSignatureService" />
 		</config>
@@ -70,18 +66,6 @@
 			</reader>
 		</config>
 
-		<config config:interface="com.top_logic.basic.db.schema.setup.config.ApplicationTypes">
-			<type-systems>
-				<type-system name="Default">
-					<providers>
-						<provider name="journalTypes">
-							<impl class="com.top_logic.knowledge.journal.FlexJournalManager$JournalTypes" />
-						</provider>
-					</providers>
-				</type-system>
-			</type-systems>
-		</config>
-	
 		<config config:interface="com.top_logic.util.StartStopListenerConfig"
 			deferredBoot="false"
 		/>

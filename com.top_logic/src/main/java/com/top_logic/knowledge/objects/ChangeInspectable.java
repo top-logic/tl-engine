@@ -9,7 +9,7 @@ package com.top_logic.knowledge.objects;
 import com.top_logic.knowledge.event.ItemChange;
 
 /**
- * Access to internal state of objects for journal creation.
+ * Access to the uncommitted changes of an object.
  * 
  * <p>
  * Note: This interface must only be used internally by the framework.

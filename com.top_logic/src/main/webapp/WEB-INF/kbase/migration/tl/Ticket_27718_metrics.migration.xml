@@ -5,7 +5,7 @@
 		module="tl"
 	/>
 	<dependencies>
-		<dependency name="Ticket_31083_remove_analyze_documents"
+		<dependency name="Ticket_9788_remove_journal"
 			module="tl"
 		/>
 	</dependencies>

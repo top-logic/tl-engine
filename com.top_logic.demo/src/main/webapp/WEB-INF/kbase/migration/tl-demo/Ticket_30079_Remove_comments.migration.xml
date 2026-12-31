@@ -4,6 +4,9 @@
 	Removes the demo attributes of type tl.comments:Comment, whose module the engine has removed in
 	tl-element:Ticket_30079_Remove_comments. delete-reference also drops the stored links to the
 	deleted comments.
+
+	The deletion runs as regular processors: both read the stored schema, which may name classes a
+	pre-processor of another migration of the same update has yet to remove.
 -->
 <migration config:interface="com.top_logic.knowledge.service.migration.MigrationConfig"
 	xmlns:config="http://www.top-logic.com/ns/config/6.0"
@@ -49,8 +52,8 @@
 			module="tl-mail"
 		/>
 	</dependencies>
-	<pre-processors>
+	<processors>
 		<delete-reference name="DemoTypes:DemoTypes.A#comments"/>
 		<delete-property name="DemoTypes:DemoTypes.X#comments"/>
-	</pre-processors>
+	</processors>
 </migration>

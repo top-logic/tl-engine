@@ -23,7 +23,6 @@ The tables of the knowledge base form a *type system*: a named set of table decl
 			<schemas>
 				<schema name="lock" resource="schema://lock.schema.xml"/>
 				<schema name="cluster" resource="schema://cluster.schema.xml"/>
-				<schema name="journal" resource="schema://journal.schema.xml"/>
 			</schemas>
 			<providers>
 				<provider name="basic">
@@ -44,7 +43,7 @@ The tables of the knowledge base form a *type system*: a named set of table decl
 |---|---|---|
 | `name` | `SchemaConfiguration` | Name of the type system, default `Default`. |
 | `declarations` | `SchemaConfiguration` | `<declaration resource="…"/>` entries, each a table declaration file (`*Meta.xml`, see below). |
-| `schemas` | `SchemaConfiguration` | `<schema name="…" resource="schema://…"/>` entries: low-level tables that are not object types (locks, cluster state, journal, `TL_PROPERTIES`). |
+| `schemas` | `SchemaConfiguration` | `<schema name="…" resource="schema://…"/>` entries: low-level tables that are not object types (locks, cluster state, `TL_PROPERTIES`). |
 | `providers` | `SchemaConfiguration` | `TypeProvider`s that create types programmatically. |
 | `contributors` | `SchemaConfiguration` | `SchemaContributor`s that add table declarations to the resolved configuration, after the `declarations` are read. `com.top_logic.element` registers `ModelSchemaContributor`, which adds the [columns requested by the model](#columns-derived-from-the-model). |
 | `multiple-branches` | `SchemaConfiguration` | Whether the tables support branches other than trunk. tl-core sets `false` for the type system `Default`; without a value, `true`. See the article on branches of this chapter. |

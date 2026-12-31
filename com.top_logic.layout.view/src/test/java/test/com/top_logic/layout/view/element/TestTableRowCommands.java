@@ -230,6 +230,29 @@ public class TestTableRowCommands extends BasicTestCase {
 		}
 	}
 
+	/** The buttons stay when the table is updated, so that a press already on its way is not lost. */
+	public void testButtonStaysWithUpdate() throws Exception {
+		TableViewControl<?> control = tableControl(true, AbstractTableElement.Config.DEFAULT_ACTIVATE_AS);
+		control.attach();
+		try {
+			List<ReactControl> before = buttons(control);
+			assertFalse(before.isEmpty());
+			control.refreshData();
+			assertEquals(before, buttons(control));
+
+			before.get(0).executeClientCommand(CMD_CLICK, Map.of());
+			assertEquals(OPEN, ArgumentsProbe.SEEN.get(0).value());
+		} finally {
+			control.detach();
+		}
+	}
+
+	/** The buttons in the cells the table displays. */
+	private static List<ReactControl> buttons(TableViewControl<?> control) {
+		return control.displayedChildren().stream().filter(ReactButtonControl.class::isInstance)
+			.map(ReactControl.class::cast).toList();
+	}
+
 	/**
 	 * In a tree table, the row commands follow the {@link AbstractTableElement.Config#getOnActivateAs()
 	 * activate-as} name: their rules and their actions see the row under it.

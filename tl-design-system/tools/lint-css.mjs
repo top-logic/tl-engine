@@ -84,6 +84,7 @@ const ELEMENT_STATE_MODIFIER = /^tl-[a-z0-9-]+__[a-z0-9-]+--(active|disabled|loa
 // Punkt 11: Die Modifier eines Blocks sind entschieden (docs/skalen.md), nicht gewachsen.
 const MODIFIERS = {
   'tl-button': new Set(['primary', 'secondary', 'ghost', 'link', 'danger', 'sm', 'icon']),
+  'tl-button-cover': new Set([]), // Deaktiviert: data-tl-state~="disabled".
   'tl-text': new Set(['truncate']),
   'tl-invisible-character': new Set(),
   'tl-columns': new Set(['gap-compact', 'gap-default', 'gap-loose']),

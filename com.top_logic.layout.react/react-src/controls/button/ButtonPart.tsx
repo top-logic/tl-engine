@@ -15,6 +15,9 @@ import { buttonClassName } from './buttonClassName';
  * radio entry reads strong, like the entry in force: a menu entry has no check mark of its own.
  * The label is drawn in the label element of the button or of the menu entry.</p>
  *
+ * <p>A button covering a display ({@link ButtonPartProps.cover}) is an empty button stretched over it
+ * (tl-button-cover__button).</p>
+ *
  * <p>A badge ({@link ButtonPartProps.badge}) is drawn through the part `Badge` after the label, and
  * over the corner of the icon of a button showing its icon alone (tl-icon-badge).</p>
  *
@@ -24,7 +27,7 @@ import { buttonClassName } from './buttonClassName';
 const ButtonPart: React.FC<ButtonPartProps> = (props) => {
   const {
     id, ref, href, target: _target, label, image, display, appearance, danger, small, active, checked, radio,
-    disabled, busy, tabIndex, tooltip: _tooltip, keyGesture: _keyGesture, keyHint: _keyHint, badge, className, onClick: press,
+    disabled, busy, cover, tabIndex, tooltip: _tooltip, keyGesture: _keyGesture, keyHint: _keyHint, badge, className, onClick: press,
     onMouseDown, onPointerDown, onKeyDown, ...attributes
   } = props;
   // A busy button keeps the focus: it is not disabled, its press is dropped.
@@ -42,12 +45,12 @@ const ButtonPart: React.FC<ButtonPartProps> = (props) => {
   const menuKey = asMenuItem ? buttonKeyHint(props) : null;
 
   const classes = buttonClassName({
-    appearance, danger, small: smallIcon, icon: iconOnly && !!image, current: active || (radio === true && checked === true), extra: className,
+    appearance, danger, small: smallIcon, icon: iconOnly && !!image, cover, current: active || (radio === true && checked === true), extra: className,
   });
   const icon = image && display !== 'label-only' && (
     <ThemeIcon encoded={image} className={block + '__icon ' + (showLabel || smallIcon ? 'tl-icon-sm' : 'tl-icon-md')} />
   );
-  const content = (
+  const content = cover ? null : (
     <>
       {icon && badge && !showLabel ? (
         // The badge over the corner of the icon: the element around the part places it (view-layer/parts.md).

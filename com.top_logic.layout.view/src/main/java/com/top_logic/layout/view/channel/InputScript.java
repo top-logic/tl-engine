@@ -232,6 +232,20 @@ public final class InputScript {
 			throw new ConfigurationError("The property '" + property + "' names " + supplies.size()
 				+ " supplied values, its function takes the arguments " + declaredNames + ".");
 		}
+		return suppliedNames(config, property);
+	}
+
+	/**
+	 * The {@link #suppliedName(ConfigurationItem, Supplies) names} of the values the {@link Supplies}
+	 * declarations of the given property declare, in their order.
+	 *
+	 * @param config
+	 *        The configuration holding the property.
+	 * @param property
+	 *        The property with the declarations.
+	 */
+	public static List<String> suppliedNames(ConfigurationItem config, PropertyDescriptor property) {
+		List<Supplies> supplies = supplies(property);
 		List<String> result = new ArrayList<>(supplies.size());
 		for (Supplies supplied : supplies) {
 			result.add(suppliedName(config, supplied));

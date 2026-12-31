@@ -91,7 +91,7 @@ public abstract class AbstractColumnDeclaration implements ColumnDeclaration {
 	 */
 	public interface Config<I extends AbstractColumnDeclaration>
 			extends ColumnDeclaration.Config<I>, ColumnExportConfig, AnnotatedConfig<TLAttributeAnnotation>,
-			ValueAsConfig, ExistsIfConfig {
+			CellCommandConfig, ExistsIfConfig {
 
 		/**
 		 * Name of the variable holding the member rows of a group in the {@link #getAggregate()
@@ -648,6 +648,9 @@ public abstract class AbstractColumnDeclaration implements ColumnDeclaration {
 
 	private final ColumnExport _export;
 
+	/** The compiled {@link Config#getOnActivate() command of the cells}, {@code null} for none. */
+	private final CellCommand _onActivate;
+
 	/** The display annotations the declaration states, {@code null} where it states none. */
 	private final AnnotationLookup _annotations;
 
@@ -694,6 +697,7 @@ public abstract class AbstractColumnDeclaration implements ColumnDeclaration {
 		_export = ColumnExport.of(context, config);
 		_annotations = config.getAnnotations().isEmpty() ? null : config;
 		_mismatches = ValueMismatches.of(config);
+		_onActivate = CellCommand.compile(context, config);
 
 		if (!_sortable && (_sort != null || _comparator != null)) {
 			context.error("A column that is not '" + Config.SORTABLE + "' has neither a '" + Config.SORT
@@ -769,6 +773,7 @@ public abstract class AbstractColumnDeclaration implements ColumnDeclaration {
 		_export = ColumnExport.DEFAULT;
 		_annotations = null;
 		_mismatches = null;
+		_onActivate = null;
 	}
 
 	/**
@@ -848,7 +853,7 @@ public abstract class AbstractColumnDeclaration implements ColumnDeclaration {
 			_hiddenByDefault, _export, tooltip(_tooltip, values),
 			AnnotationCssClassProvider.join(attributeClass(annotatedType), cellClass(_cellClass, values)),
 			cellRole(_cellRole, values), _display, _sortable, _align, exists(_existsIf, _existsInputs, scope),
-			cellExists, header(scope), ChannelCondition.ALWAYS, _emptyGroupLabel, _mismatches);
+			cellExists, header(scope), ChannelCondition.ALWAYS, _emptyGroupLabel, _mismatches, _onActivate);
 	}
 
 	/**

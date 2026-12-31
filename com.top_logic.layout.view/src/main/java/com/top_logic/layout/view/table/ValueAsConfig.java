@@ -27,7 +27,7 @@ public interface ValueAsConfig extends ConfigurationItem {
 	/**
 	 * The name of the variable holding a cell value in the scripts of this column: the value the
 	 * user entered in the update of an edited column, the cell value a scripted filter of the
-	 * column matches.
+	 * column matches, the value the command of a cell runs with.
 	 *
 	 * <p>
 	 * Unset, the variable is named {@value #DEFAULT_VALUE_AS}. An input of the same name is a

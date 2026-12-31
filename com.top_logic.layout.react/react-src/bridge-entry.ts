@@ -175,6 +175,7 @@ export { WAY_BACK_ATTR, wayBackProps } from './bridge/way-back';
 export { ChoiceReplacesSelector, useChoiceReplacesSelector } from './bridge/choice-replaces-selector';
 export { DisplayClassProvider, useDisplayClass } from './bridge/display-class';
 export type { DisplayClass } from './bridge/display-class';
+export { useTouchOnly } from './bridge/touch-only';
 export { SurfaceProvider, useSurface, cardSurfaceClass, insetClass, paintedLevel, panelSurface } from './bridge/surface';
 export type { Surface, SurfaceLevel, InsetKind, InsetSize } from './bridge/surface';
 export { separatorMove, separatorStep, movedSize } from './bridge/separator';
@@ -260,7 +261,7 @@ export { lockMode, THEME_CLIENT_API, LOCK_MODE_FUNCTION } from './bridge/theme-m
 export type { ThemeMode } from './bridge/theme-mode';
 export { rootClassName, stateAttr } from './bridge/css';
 export { tokenPx, tokenMs, useTokenPx, useTokenSwitch } from './bridge/token-px';
-export { useElementWidth, useElementHeight, useColumnWidth, useScrollsVertically } from './bridge/element-size';
+export { useElementMeasurement, useElementWidth, useElementHeight, useColumnWidth, useScrollsVertically } from './bridge/element-size';
 export { isEditorTarget } from './bridge/editor-target';
 export { filterOptions, labelMatches } from './bridge/filter-options';
 export { useListMarking, markGestureOf } from './bridge/list-marking';
@@ -269,6 +270,9 @@ export { isListCursorKey, moveListCursor, listPageSize, usePointerMoved } from '
 export type { ListCursorKey } from './bridge/list-cursor';
 export { useFocusAfterRemove, focusIfLost, focusIfLostAfterUpdate } from './bridge/focus-after-remove';
 export type { FocusAfterRemove } from './bridge/focus-after-remove';
+export {
+  contentFocusTarget, sectionFocusTarget, isOperable, useEntryFocus, useNotedFocus,
+} from './bridge/entry-focus';
 export * from './bridge/icons';
 export { useKeyedTransition, TRANSITION_FALLBACK_MS } from './bridge/transition';
 export type { KeyedTransitionOptions } from './bridge/transition';

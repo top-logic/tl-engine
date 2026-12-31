@@ -58,6 +58,7 @@ import com.top_logic.layout.view.ViewElement;
 import com.top_logic.layout.view.ViewLoader;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.channel.DerivedViewChannel;
+import com.top_logic.layout.view.channel.VetoFixture;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.table.RowKeyConfig;
 import com.top_logic.model.TLClass;
@@ -200,6 +201,23 @@ public class TestDataListRows extends BasicTestCase {
 		}
 		_selected.set(draft);
 		assertEquals("Written by another element.", List.of(2), selected(list));
+	}
+
+	/** Of equal rows, the one clicked is shown as selected, also after a question about unsaved input. */
+	public void testEqualRowsAfterQuestion() throws Exception {
+		VetoFixture window = new VetoFixture();
+		_context = window.context;
+		_rows = register(ROWS, new DefaultViewChannel(ROWS));
+		register(LOCKED, _locked);
+		_selected = register(SELECTED, window.channel(SELECTED, null));
+		_rows.set(List.of("a", "b", "b"));
+		DataListControl list = list(BOUND, "");
+
+		select(list, 2);
+		assertNull(_selected.get());
+		window.dialogs.discard();
+		assertEquals("b", _selected.get());
+		assertEquals(ids(list).get(2), state(list).get(DataListState.SELECTED_ID__PROP));
 	}
 
 	/** All functions of an entry compute from the value of the row. */

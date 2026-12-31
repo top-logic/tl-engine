@@ -74,7 +74,6 @@ public class ReactAudioRecorderControl extends ReactControl implements UploadHan
 
 			if (audioPart == null) {
 				UploadSupport.showFailure(this::putState, I18NConstants.ERROR_NO_FILE_DATA_RECEIVED);
-				setStatus("idle");
 				return null;
 			}
 
@@ -90,13 +89,13 @@ public class ReactAudioRecorderControl extends ReactControl implements UploadHan
 			}
 
 			BinaryData data = BinaryDataFactory.createBinaryData(audioData, contentType, fileName);
-			_model.setData(data);
-
 			putState(UploadSupport.ERROR, null);
-			setStatus("idle");
+			_model.setData(data);
 		} catch (IOException ex) {
 			Logger.error("Failed to process audio upload.", ex, ReactAudioRecorderControl.class);
 			UploadSupport.showFailure(this::putState, I18NConstants.FILE_UPLOAD_FAILED);
+		} finally {
+			// Also after a refusal: the client waits for the end of the upload.
 			setStatus("idle");
 		}
 		return null;

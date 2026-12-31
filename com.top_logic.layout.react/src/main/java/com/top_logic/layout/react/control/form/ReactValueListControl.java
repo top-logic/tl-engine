@@ -168,6 +168,9 @@ public class ReactValueListControl extends ReactFormFieldControl implements Uplo
 	 */
 	private List<Place> _changedPlaces;
 
+	/** The values of the collection before the change this control is making to it. */
+	private List<Object> _formerValues;
+
 	/** Reports the input rejected in a value on the field, see {@link #updateInputError()}. */
 	private final FieldModelListener _elementListener = new ValidationListener(this::updateInputError);
 
@@ -477,7 +480,10 @@ public class ReactValueListControl extends ReactFormFieldControl implements Uplo
 	 */
 	private List<Place> places(List<Object> values) {
 		List<Place> edited = _changedPlaces;
-		if (edited == null && isChanging()) {
+		if (edited != null && values.equals(_formerValues)) {
+			// The change was refused: every value is where it was.
+			edited = currentPlaces();
+		} else if (edited == null && isChanging()) {
 			edited = currentPlaces();
 		}
 		if (edited != null && edited.size() == values.size()) {
@@ -520,11 +526,13 @@ public class ReactValueListControl extends ReactFormFieldControl implements Uplo
 	 * Stores the given collection, displayed at the given places.
 	 */
 	private void store(List<Object> values, List<Place> places) {
+		_formerValues = ListElementFieldModel.elementsOf(getFieldModel());
 		_changedPlaces = places;
 		try {
 			getFieldModel().setValue(values);
 		} finally {
 			_changedPlaces = null;
+			_formerValues = null;
 		}
 	}
 

@@ -643,20 +643,6 @@
 							</annotations>
 						</reference>
 
-						<reference name="classifiedBy"
-							multiple="true"
-							type="tl.model:TLClassifier"
-						>
-							<annotations>
-								<storage-algorithm>
-									<set-storage
-										monomorphic-table="true"
-										table="classifiedBy"
-									/>
-								</storage-algorithm>
-								<delete-protected/>
-							</annotations>
-						</reference>
 						<property name="abstract"
 							type="tl.core:Boolean"
 						/>

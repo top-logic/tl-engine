@@ -675,14 +675,18 @@ public class AttributeFieldControl implements FormModelListener, FormParticipant
 		}
 	}
 
+	/**
+	 * Input for an object that was deleted cannot be saved: it is no unsaved change, see
+	 * {@link #holdsInput()}.
+	 */
 	@Override
 	public boolean isDirty() {
-		return _model != null && _model.isDirty();
+		return _model != null && _model.isDirty() && _model.getObject().tValid();
 	}
 
 	@Override
 	public boolean holdsInput() {
-		return isDirty() || (_model != null && _model.isEditDropped());
+		return _model != null && (_model.isDirty() || _model.isEditDropped());
 	}
 
 	@Override

@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<view>
+	<tab-bar active-tab="other">
+		<empty>
+			<panel/>
+		</empty>
+		<tab id="first">
+			<visibility
+				expr="$shown"
+				inputs="shown"
+			/>
+			<form
+				initial-edit-mode="true"
+				input="item"
+				mode-switch="false"
+			>
+				<field attribute="name"/>
+			</form>
+		</tab>
+		<tab id="other">
+			<visibility
+				expr="$other"
+				inputs="other"
+			/>
+			<panel/>
+		</tab>
+	</tab-bar>
+</view>

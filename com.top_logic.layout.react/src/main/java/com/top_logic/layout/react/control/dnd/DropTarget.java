@@ -10,6 +10,7 @@ import java.util.Set;
 
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.layout.react.I18NConstants;
+import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.tool.execution.ExecutableState;
 
 /**
@@ -57,6 +58,22 @@ import com.top_logic.tool.execution.ExecutableState;
  * @see DragSourceControl
  */
 public interface DropTarget {
+
+	/**
+	 * Tells this target the control it takes the drops of.
+	 *
+	 * <p>
+	 * Called when the target is set at the control. A target that applies a drop only after an answer
+	 * of the user needs it to find out whether the control is still displayed then. By default, the
+	 * control is ignored.
+	 * </p>
+	 *
+	 * @param owner
+	 *        The control objects and files are dropped on.
+	 */
+	default void setOwner(ReactControl owner) {
+		// Drops are applied at once.
+	}
 
 	/**
 	 * The {@link DragSourceControl#dragKind() kinds} of the drags this target accepts.
@@ -233,7 +250,7 @@ public interface DropTarget {
 	 * <p>
 	 * By default, the files are applied by {@link #onFileDrop(FileDropEvent)} and the follow-up runs
 	 * right after it. A target that asks the user while processing a file runs it later. A drop
-	 * refused with an exception does not run it.
+	 * refused with an exception, or given up by the user as a whole, does not run it.
 	 * </p>
 	 *
 	 * @param event

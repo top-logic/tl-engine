@@ -5,6 +5,7 @@
  */
 package test.com.top_logic.layout.view.element;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -19,12 +20,15 @@ import test.com.top_logic.layout.view.navigation.FixtureViews;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.json.JSON;
 import com.top_logic.basic.reflect.TypeIndex;
+import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.layout.react.DefaultReactContext;
+import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.sidebar.CommandItem;
 import com.top_logic.layout.react.control.sidebar.GroupItem;
 import com.top_logic.layout.react.control.sidebar.NavigationItem;
 import com.top_logic.layout.react.control.sidebar.ReactSidebarControl;
 import com.top_logic.layout.react.control.sidebar.SectionItem;
+import com.top_logic.layout.react.servlet.DeliveryScope;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.state.Badge;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
@@ -66,11 +70,26 @@ public class TestSidebarElement extends BasicTestCase {
 	/** A view whose sidebar is written with content above and below its items. */
 	private static final String CHROME_FIXTURE = "sidebar-chrome.view.xml";
 
+	/**
+	 * A view whose sidebar is written with content for a user who sees no item, and with items that
+	 * are shown depending on {@link #COUNT_CHANNEL}.
+	 */
+	private static final String EMPTY_FIXTURE = "sidebar-empty.view.xml";
+
+	/** A view whose sidebar is written with content for a user who sees no item, and without items. */
+	private static final String EMPTY_ONLY_FIXTURE = "sidebar-empty-only.view.xml";
+
 	/** Name of the channel the badge and the command items read. */
 	private static final String COUNT_CHANNEL = "count";
 
 	/** The state field holding the serialized sidebar items. */
 	private static final String ITEMS = "items";
+
+	/** The state field naming the open navigation item. */
+	private static final String ACTIVE_ITEM_ID = "activeItemId";
+
+	/** The state field holding the content shown beside the items. */
+	private static final String ACTIVE_CONTENT = "activeContent";
 
 	/** The state field holding the content shown above the items. */
 	private static final String HEADER_CONTENT = "headerContent";
@@ -318,12 +337,94 @@ public class TestSidebarElement extends BasicTestCase {
 	}
 
 	/**
+	 * Tests that a sidebar shows its empty content while the conditions of all its items withhold
+	 * them, and opens the configured start item once one change of the channel shows several items.
+	 */
+	public void testTheEmptyContentIsShownWithoutAnItem() {
+		ReactSidebarControl sidebar = rendered(EMPTY_FIXTURE);
+
+		assertEmptyContentShown(sidebar);
+		ReactControl empty = sidebar.displayedChildren().get(0);
+
+		DeliveryScope.enter();
+		try {
+			_count.set(Integer.valueOf(2));
+		} finally {
+			DeliveryScope.exit();
+		}
+
+		assertEquals("The start item is shown as well, although written behind the other one.", "start",
+			sidebar.getActiveItemId());
+		assertTrue("The empty content is disposed.", empty.isDisposed());
+
+		_count.set(null);
+		assertEquals("The open item stays open.", "start", sidebar.getActiveItemId());
+	}
+
+	/**
+	 * Tests that the first item shown is opened, also within a group, if the configured start item is
+	 * not among the ones shown.
+	 */
+	public void testTheFirstItemShownIsOpened() {
+		ReactSidebarControl sidebar = rendered(EMPTY_FIXTURE);
+		assertEmptyContentShown(sidebar);
+
+		_count.set(Integer.valueOf(1));
+
+		assertEquals("other", sidebar.getActiveItemId());
+	}
+
+	/**
+	 * Tests that a sidebar none of whose items is built shows its empty content.
+	 */
+	public void testTheEmptyContentIsShownWithoutAnyItemBuilt() {
+		ReactSidebarControl sidebar = rendered(EMPTY_ONLY_FIXTURE);
+
+		assertEquals(List.of(), items(sidebar));
+		assertEmptyContentShown(sidebar);
+	}
+
+	/**
+	 * Tests that a view written into the empty content is known as part of the sidebar, without a step
+	 * that would open it.
+	 */
+	public void testTheEmptyContentAddsNoStepOnTheWay() {
+		ViewMounts mounts = ViewMounts.scan(EMPTY_FIXTURE, new FixtureViews(TestSidebarElement.class));
+
+		List<MountPath> paths = mounts.getMounts(CONTENT_VIEW);
+		assertEquals(1, paths.size());
+		assertEquals(List.of(), paths.get(0).steps());
+	}
+
+	private static void assertEmptyContentShown(ReactSidebarControl sidebar) {
+		Map<?, ?> state = state(sidebar);
+		assertNull("No item is open.", sidebar.getActiveItemId());
+		assertNull(state.get(ACTIVE_ITEM_ID));
+		assertNotNull("The empty content is sent to the client.", state.get(ACTIVE_CONTENT));
+		assertEquals(1, sidebar.displayedChildren().size());
+	}
+
+	/**
 	 * The attached sidebar control of the given view, as a session displays it.
 	 */
 	private ReactSidebarControl sidebar(String viewRef) {
 		SidebarElement element = sidebarElement(view(viewRef));
 		ReactSidebarControl result = (ReactSidebarControl) element.createControl(_context);
 		result.attach();
+		return result;
+	}
+
+	/**
+	 * The {@link #sidebar(String) sidebar} of the given view after its first rendering, which creates
+	 * the content displayed beside the items.
+	 */
+	private ReactSidebarControl rendered(String viewRef) {
+		ReactSidebarControl result = sidebar(viewRef);
+		try {
+			result.write(new TagWriter());
+		} catch (IOException ex) {
+			throw new AssertionError("Rendering the sidebar failed.", ex);
+		}
 		return result;
 	}
 

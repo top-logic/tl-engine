@@ -31,7 +31,6 @@ import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.misc.TypedConfigUtil;
-import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.element.meta.AttributeOperations;
@@ -41,7 +40,6 @@ import com.top_logic.element.meta.LegacyTypeCodes;
 import com.top_logic.element.meta.kbbased.filtergen.Generator;
 import com.top_logic.knowledge.service.KBUtils;
 import com.top_logic.knowledge.wrap.Wrapper;
-import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.Control;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.LabelComparator;
@@ -76,14 +74,8 @@ import com.top_logic.model.annotate.ui.CssClassProvider;
 import com.top_logic.model.annotate.ui.PDFRendererAnnotation;
 import com.top_logic.model.annotate.ui.TLCssClass;
 import com.top_logic.model.annotate.util.ConstraintCheck;
-import com.top_logic.tool.boundsec.BoundCommandGroup;
-import com.top_logic.tool.boundsec.BoundObject;
-import com.top_logic.tool.boundsec.BoundRole;
-import com.top_logic.tool.boundsec.manager.AccessManager;
-import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
 import com.top_logic.tool.export.pdf.PDFRenderer;
 import com.top_logic.util.Resources;
-import com.top_logic.util.TLContext;
 import com.top_logic.util.Utils;
 
 
@@ -146,20 +138,6 @@ public class DefaultAttributeFormFactory extends AttributeFormFactoryBase {
 		if (result instanceof FormField) {
 			FormField resultField = (FormField) result;
 			initFormField(update, resultField);
-			if (AttributeOperations.isClassified(theMA) && !ThreadContext.isAdmin()) {
-			    AccessManager theAM = AccessManager.getInstance();
-			    Person        thePerson = TLContext.getContext().getCurrentPersonWrapper();
-				TLObject theAttrib = update.getObject();
-			    if (theAttrib instanceof BoundObject) {
-					Collection<? extends BoundRole> theRoles = theAM.getRoles(thePerson, (BoundObject) theAttrib);
-					Collection<BoundCommandGroup> theAccess = AttributeOperations.getAccess(theMA, theRoles);
-                    if ( ! theAccess.contains(SimpleBoundCommandGroup.READ)) {
-                        resultField.setBlocked(true);
-                    } else if ( ! theAccess.contains(SimpleBoundCommandGroup.WRITE)) {
-                        resultField.setFrozen(true);
-                    }
-                }
-            }
 		} else if (result != null) {
 			initFormMember(update, result);
 		}

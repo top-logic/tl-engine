@@ -47,35 +47,30 @@
 			</select-view>
 		</commands>
 
-		<split-panel
-			orientation="horizontal"
-			resizable="true"
-		>
-			<panes>
-				<pane
-					min-size="200"
-					size="40"
-					unit="%"
-				>
-					<panel fill="true">
-						<title-content>
-							<breadcrumb path="designPath"/>
-						</title-content>
-						<design-tree
-							selection="selectedNode"
-							session="designSession"
-						/>
-					</panel>
-				</pane>
-				<pane
-					size="60"
-					unit="%"
-				>
-					<inset>
-						<config-editor input="selectedNode"/>
-					</inset>
-				</pane>
-			</panes>
-		</split-panel>
+		<adaptive-detail selection="selectedNode">
+			<home-label>
+				<en>Structure</en>
+				<de>Struktur</de>
+			</home-label>
+			<selector
+				min-size="200"
+				size="40"
+			>
+				<panel fill="true">
+					<title-content>
+						<breadcrumb path="designPath"/>
+					</title-content>
+					<design-tree
+						selection="selectedNode"
+						session="designSession"
+					/>
+				</panel>
+			</selector>
+			<detail size="60">
+				<inset>
+					<config-editor input="selectedNode"/>
+				</inset>
+			</detail>
+		</adaptive-detail>
 	</panel>
 </view>

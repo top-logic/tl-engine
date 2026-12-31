@@ -133,25 +133,30 @@ public class TestSplitPanelDisplayClass extends TestCase {
 	}
 
 	/**
-	 * Resizing stacked panes changes the stacked sizes only: nothing is reported for persistence, and
-	 * the panes side by side keep their sizes.
+	 * The commands of a splitter have no effect while the panes are stacked: the panes side by side
+	 * get the sizes back they had before, and nothing is stored or forgotten.
 	 */
-	public void testStackedResizeNotPersisted() {
-		_display.setDisplayClass(DisplayClass.COMPACT);
+	public void testStackedPanesHaveNoSizes() {
 		ReactSplitPanelControl split = horizontalSplit();
 		split.attach();
 		split.executeCommand(ReactSplitPanelControl.UPDATE_SIZES_COMMAND,
-			Map.of(ReactSplitPanelControl.SIZES_ARG, Map.of(_selector.getID(), 25, _detail.getID(), 75)));
-		assertChild(split, 0, 25, DisplayUnit.PERCENT, 0);
-		assertChild(split, 1, 75, DisplayUnit.PERCENT, 0);
-		assertEquals(List.of(), _saved);
+			Map.of(ReactSplitPanelControl.SIZES_ARG, Map.of(_selector.getID(), 350, _detail.getID(), 100)));
+		assertChild(split, 0, 350, DisplayUnit.PIXEL, 200);
+		_saved.clear();
 
+		_display.setDisplayClass(DisplayClass.COMPACT);
+		split.executeCommand(ReactSplitPanelControl.UPDATE_SIZES_COMMAND,
+			Map.of(ReactSplitPanelControl.SIZES_ARG, Map.of(_selector.getID(), 25, _detail.getID(), 75)));
+		assertChild(split, 0, 50, DisplayUnit.PERCENT, 0);
+		assertChild(split, 1, 50, DisplayUnit.PERCENT, 0);
 		split.executeCommand(ReactSplitPanelControl.RESET_SIZES_COMMAND, Map.of());
 		assertChild(split, 0, 50, DisplayUnit.PERCENT, 0);
-		assertEquals("A reset of the stacked panes forgets no remembered sizes.", List.of(), _resets);
+		assertChild(split, 1, 50, DisplayUnit.PERCENT, 0);
+		assertEquals(List.of(), _saved);
+		assertEquals(List.of(), _resets);
 
 		_display.setDisplayClass(DisplayClass.REGULAR);
-		assertChild(split, 0, 300, DisplayUnit.PIXEL, 200);
+		assertChild(split, 0, 350, DisplayUnit.PIXEL, 200);
 		assertChild(split, 1, 100, DisplayUnit.PERCENT, 0);
 	}
 

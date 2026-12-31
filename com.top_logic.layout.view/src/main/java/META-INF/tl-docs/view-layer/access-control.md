@@ -5,8 +5,8 @@ order: 75
 
 # Access control of UI units
 
-A navigation item, a sidebar group or section, a tab of a `<tab-bar>`, a section of an `<accordion>`, a tile
-of a `<dashboard>` and a whole `<view>` take an `<access-control>`. It states **which operation** the user needs **on which
+A navigation item, a sidebar group or section, a tab of a `<tab-bar>`, a section of an `<accordion>` or a
+`<side-rail>`, a tile of a `<dashboard>` and a whole `<view>` take an `<access-control>`. It states **which operation** the user needs **on which
 object** to see the content of the unit. It has no grants of its own: the decision is made by the model
 access rights, i.e. the grants of the `<security-config>` of the `SecurityConfigurationService` (see
 [access configuration](doc:access-configuration)), with `ModelAccessRights.isAllowed(person, object,
@@ -44,7 +44,7 @@ The unit is displayed as the check decides for the current user (`UnitAccess`, m
   an operation implying it) on the `type`, its specializations or, for a type with an access parent,
   the parent types; or the user is restricted. Without `object`, a refusal on the security root hides
   the unit as well. A hidden unit is left out of its container regardless of `denied` - the sidebar
-  shows no entry, the tab bar no tab, the accordion no section, the dashboard no tile, and a hidden
+  shows no entry, the tab bar no tab, the accordion and the side rail no section, the dashboard no tile, and a hidden
   sidebar group or section withholds every item in it - and its content is neither created nor sent
   to the client (see [following the rights of the session](#following-the-rights-of-the-session)).
 - **Empty** - the expression yields `null` or an empty collection (e.g. nothing is selected): the unit
@@ -52,14 +52,16 @@ The unit is displayed as the check decides for the current user (`UnitAccess`, m
 - **No access** - the operation is refused on a checked object, or a checked value is no object of the
   declared `type` (logged). With `denied="hide"` (the default), the unit is not displayed, see
   [hiding a denied unit](#hiding-a-denied-unit). With `denied="placeholder"`, the unit stays and shows
-  a "no access" placeholder naming the refused operation instead of its content.
+  a "no access" placeholder naming the refused operation instead of its content. The placeholder stands
+  off the edge of a page, a tab or a rail section, which leave the inset to their content.
 - **Content** - the operation is allowed on every checked object.
 
 The decision follows the inputs: it is made again when an input channel takes a new value, when an
 object an input holds is changed, and after every commit (see
-[following the rights of the session](#following-the-rights-of-the-session)). Content that is no longer allowed is disposed at once, so that the
-channel notification in progress does not reach it anymore (`ContentControls.retire`); a content
-allowed again is built anew. A
+[following the rights of the session](#following-the-rights-of-the-session)). Content that is no longer
+allowed is disposed at once (`ContentControls.retire`), before it hears of the refused object, also where
+it reads that object from a channel derived from an input of the check; a content allowed again is built
+anew. A
 sidebar `<group>` or `<section>` with an `<access-control>` applies its check to the content of every `<nav-item>` in it, in
 addition to the check of the item itself.
 
@@ -75,18 +77,75 @@ project. The container neither removes nor rebuilds the unit, it only does not d
   selected (the next one, the previous one at the end of the strip). A tab shown again is not
   selected again: the selection the user made in the meantime stays;
 - an accordion section is left out, header included, keeping its expansion;
+- a section of a side rail is left out with its strip icon, keeping its expansion; the rail stays open,
+  also when no other section is expanded. Its [badge](#the-badge-of-a-side-rail-section) is withheld;
 - a sidebar entry (a `<nav-item>`, or a `<group>` or `<section>` with all its items) is left out. An open navigation
   item stays open: the user navigated there, so its content shows the "no access" placeholder
   rather than a blank page.
 
 The state is one mechanism, `UnitHiding` (`AccessChecks.hiding(…)`): the container builds the
 entry as hidden or not and binds the state to its control, which follows the inputs of the unit for
-as long as the control lives. The entries carry a `hidden` flag the client skips: `TabBarState.Tab`
-and `AccordionState.Section` in `state.proto`, the items of the sidebar and the tiles of the
+as long as the control lives. The entries carry a `hidden` flag the client skips: `TabBarState.Tab`,
+`AccordionState.Section` and `SideRailState.Section` in `state.proto`, the items of the sidebar and the tiles of the
 dashboard in their state maps (`ReactTabBarControl.setTabHidden`, `ReactAccordionControl.setSectionHidden`,
-`ReactSidebarControl.setItemWithheld`, `ReactDashboardControl.setTileWithheld`).
+`ReactSideRailControl.setHidden`, `ReactSidebarControl.setItemWithheld`, `ReactDashboardControl.setTileWithheld`).
 
 A unit whose expression yields no object is displayed empty with either setting.
+
+### No visible entry: `<empty>`
+
+A `<sidebar>` and a `<tab-bar>` never open a hidden entry. While the user sees none, they open none and
+show the content of their `<empty>`, or nothing without it, and contribute nothing to the URL. The entry
+shown next is opened in its place: the start entry (`active-item`, `active-tab`) if the user sees it,
+otherwise the first one the user sees. Empty content holding unsaved input stays until the user chooses
+an entry.
+
+```xml
+<tab-bar active-tab="plan">
+	<empty>
+		<inset>
+			<text>
+				<label>
+					<en>Nothing is planned for this project.</en>
+				</label>
+			</text>
+		</inset>
+	</empty>
+	<tab id="plan">...</tab>
+</tab-bar>
+```
+
+The two differ when the entry that is open is hidden: the tab bar selects another tab, and changes to
+`<empty>` with its last visible tab. The sidebar leaves the item open, so `<empty>` shows only until the
+first item is opened.
+
+Where some entries are visible, a hidden start entry is replaced: in the sidebar by the first item the user
+sees, in the tab bar by the visible tab nearest to it.
+
+An `<accordion>` and a `<side-rail>` have no `<empty>`, since they stand beside other content: without a
+visible section they display nothing and take no room. The drawer a sidebar becomes on a phone is not
+offered while there is nothing in it, neither a visible item nor a header or footer; an open one closes.
+
+A command, a link or a URL does not open a hidden entry. For a hidden tab, the nearest visible tab is
+opened; a hidden sidebar item, accordion section or rail section is refused with the message that the view
+is not available, as is a tab while the user sees none. A URL refused this way leaves the display as it is.
+
+When an entry disappears while it, or something in its content, has the keyboard focus, the focus stays in the
+element: it goes to the selected tab, the entry of the page shown in the sidebar, or the header or icon now at the
+place of the section. In a tab bar without a visible tab, and in a sidebar without another entry to open, it goes to
+the content region or, where its content marks the place the keyboard enters it, such as the selected row of a list,
+to this place.
+
+### The badge of a side rail section
+
+The badge of a section tells something about its content, e.g. how many entries it lists. The badge of a
+`<side-rail>` section with an `<access-control>` is therefore shown, and counted in the `badge-channel`
+of the rail, only while the check allows the content and the `<visibility>` holds - not in a section
+showing the placeholder, nor in one without an object. A section without `<access-control>` keeps
+counting while its `<visibility>` hides it.
+
+The page *Hidden entries* of `com.top_logic.demo.react` (`demo/hidden-entries-demo.view.xml`) shows
+hidden entries in all four navigation elements.
 
 ## A view protecting itself
 
@@ -156,7 +215,8 @@ check and does not replace one: it decides whether the unit is meant for the obj
 </tab>
 ```
 
-- **Units.** `<nav-item>`, sidebar `<group>` and `<section>`, `<tab>`, accordion `<section>` and `<tile>`
+- **Units.** `<nav-item>`, sidebar `<group>` and `<section>`, `<tab>`, `<section>` of an accordion and of
+  a side rail, and `<tile>`
   (the configurations extending `WithVisibility`).
 - **Truth.** The `expr` sees the `inputs` as variables, like the `object` of an `<access-control>`. The unit
   is shown while it yields a value TL-Script takes as true (`SearchExpression.isTrue`): `null`, `false`, an
@@ -167,6 +227,10 @@ check and does not replace one: it decides whether the unit is meant for the obj
 - **No check meanwhile.** While the condition does not hold, the `<access-control>` of the unit is not
   consulted, and its content shows nothing. The condition of a sidebar `<group>` or `<section>` applies to
   every item in it.
+- **Input is kept.** Content displayed before the condition failed is kept out of the display, with what
+  the user entered in it: it counts as unsaved, so leaving the page asks about it, and it is displayed again when the
+  condition holds and the check, decided again, allows it. Kept content is removed, its input
+  included, as soon as the checked object is another one, and when the check refuses it.
 
 Do not rely on the `type` of an `<access-control>` to leave a unit out for objects of other types: such an
 object is denied, but every decision on it logs a warning, because the check is meant for objects of its

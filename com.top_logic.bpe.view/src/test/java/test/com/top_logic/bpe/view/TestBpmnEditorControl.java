@@ -201,6 +201,59 @@ public class TestBpmnEditorControl extends BasicTestCase {
 		assertSame(other, _editor.getCollaboration());
 	}
 
+	public void testRefusedDiagramIsTakenBack() {
+		Object drawn = _editor.state(BpmnEditorControl.XML);
+		boolean[] refusing = { true };
+		_diagram.addVetoListener((sender, oldValue, newValue) -> {
+			if (refusing[0]) {
+				throw new IllegalStateException("Refused.");
+			}
+			return List.of();
+		});
+
+		assertDiagramRefused("<changed/>");
+		assertNull(_diagram.get());
+		assertFalse(_editor.isDirty());
+		assertEquals(drawn, _editor.state(BpmnEditorControl.XML));
+
+		refusing[0] = false;
+		changeDiagram("<first/>");
+		refusing[0] = true;
+		assertDiagramRefused("<second/>");
+		assertEquals("<first/>", _diagram.get());
+		assertTrue(_editor.isDirty());
+		assertEquals("The former change is drawn.", "<first/>", _editor.state(BpmnEditorControl.XML));
+
+		refusing[0] = false;
+		_editor.executeDiscard();
+		assertNull(_diagram.get());
+		assertEquals(drawn, _editor.state(BpmnEditorControl.XML));
+	}
+
+	private void assertDiagramRefused(String xml) {
+		int revision = revision();
+		try {
+			changeDiagram(xml);
+			fail("The refusal is passed on.");
+		} catch (IllegalStateException ex) {
+			assertEquals("The client draws the former diagram.", revision + 1, revision());
+		}
+	}
+
+	public void testRefusedSelectionIsTakenBack() {
+		_selection.addVetoListener((sender, oldValue, newValue) -> {
+			throw new IllegalStateException("Refused.");
+		});
+
+		try {
+			_editor.executeCommand(BpmnEditorControl.CMD_SELECT, Map.of(BpmnEditorControl.ID, _task.getExtId()));
+			fail("The refusal is passed on.");
+		} catch (IllegalStateException ex) {
+			assertNull(_selection.get());
+			assertNull(_editor.state(BpmnEditorControl.SELECTED));
+		}
+	}
+
 	public void testOtherWorkflowClearsSelection() {
 		Collaboration other = inTx(() -> BPMLDefinitions.createCollaboration("Other"));
 		_editor.executeCommand(BpmnEditorControl.CMD_SELECT, Map.of(BpmnEditorControl.ID, _task.getExtId()));

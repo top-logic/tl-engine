@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 import junit.framework.Test;
 import junit.framework.TestCase;
@@ -28,6 +29,8 @@ import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactCommand;
 import com.top_logic.layout.react.control.ReactCompositeControl;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.accordion.AccordionSection;
+import com.top_logic.layout.react.control.accordion.ReactAccordionControl;
 import com.top_logic.layout.react.control.button.ReactButtonControl;
 import com.top_logic.layout.react.control.common.ReactTextControl;
 import com.top_logic.layout.react.control.form.FieldValueArguments;
@@ -35,8 +38,17 @@ import com.top_logic.layout.react.control.form.ReactFormFieldControl;
 import com.top_logic.layout.react.control.form.ReactTextInputControl;
 import com.top_logic.layout.react.control.layout.ReactFormGroupControl;
 import com.top_logic.layout.react.control.layout.ReactFormGroupControl.GroupBorder;
+import com.top_logic.layout.react.control.layout.ReactSideRailControl;
+import com.top_logic.layout.react.control.layout.ReactSideRailControl.Section;
+import com.top_logic.layout.react.control.layout.ReactSideRailControl.Side;
+import com.top_logic.layout.react.control.overlay.ReactDrawerControl;
 import com.top_logic.layout.react.control.overlay.ReactMenuControl;
 import com.top_logic.layout.react.control.overlay.ReactMenuControl.MenuEntry;
+import com.top_logic.layout.react.control.sidebar.GroupItem;
+import com.top_logic.layout.react.control.sidebar.NavigationItem;
+import com.top_logic.layout.react.control.sidebar.ReactSidebarControl;
+import com.top_logic.layout.react.control.tabbar.ReactTabBarControl;
+import com.top_logic.layout.react.control.tabbar.TabDefinition;
 import com.top_logic.layout.react.control.table.CellControlFactory;
 import com.top_logic.layout.react.control.table.ScrollArguments;
 import com.top_logic.layout.react.control.table.TableViewControl;
@@ -47,6 +59,8 @@ import com.top_logic.layout.react.scripting.ScriptingNodeView;
 import com.top_logic.layout.react.scripting.ScriptingSession;
 import com.top_logic.layout.react.scripting.ScriptingTreeProjector;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
+import com.top_logic.layout.react.state.SideRailSectionsState;
+import com.top_logic.layout.react.state.SideRailState;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.scripting.recorder.ref.ModelResolver;
 import com.top_logic.layout.tree.model.AbstractMutableTLTreeModel;
@@ -179,6 +193,101 @@ public class TestObservationShowsWhatUserSees extends TestCase {
 
 		session.act("/panel/formGroup", ReactFormGroupControl.TOGGLE_COLLAPSE_COMMAND, Map.of());
 		assertEquals("/panel/formGroup/textInput", session.addressOf(field));
+	}
+
+	/**
+	 * A rail shows each section once and only what is open: a closed rail the names of its sections,
+	 * by which an agent opens them, an open one the content of the expanded sections, and nothing of
+	 * a hidden section.
+	 */
+	public void testRailShowsOpenSectionsOnce() {
+		ReactButtonControl tasks = new ReactButtonControl(_context, "Tasks", context -> {});
+		ReactButtonControl sources = new ReactButtonControl(_context, "Sources", context -> {});
+		ReactButtonControl secret = new ReactButtonControl(_context, "Secret", context -> {});
+		ReactSideRailControl rail = new ReactSideRailControl(_context, Side.RIGHT, true, 44, 280, false,
+			List.of(section("tasks", tasks), section("sources", sources), section("secret", secret)),
+			List.of("tasks", "secret"));
+		rail.setHidden("secret", true);
+		ScriptingSession session = ScriptingSession.forRoot(panel(rail));
+		String address = "/panel/sideRail";
+
+		ScriptingNodeView closed = node(session, address);
+		assertEquals(List.of(), closed.children());
+		assertEquals(List.of("tasks", "sources"), names(closed.state().get(SideRailState.SECTIONS__PROP)));
+		assertEquals(List.of(ReactSideRailControl.SHOW_SECTION_COMMAND), commands(closed));
+
+		session.act(address, ReactSideRailControl.SHOW_SECTION_COMMAND, Map.of(ReactSideRailControl.NAME_ARG, "tasks"));
+		String column = address + "/sideRailSections";
+		assertEquals(List.of(column), addresses(node(session, address).children()));
+		assertEquals(List.of("tasks", "sources"),
+			names(node(session, column).state().get(SideRailSectionsState.SECTIONS__PROP)));
+		assertEquals(List.of(column + "/section[tasks]"), addresses(node(session, column).children()));
+		assertNull(session.addressOf(sources));
+		assertNull(session.addressOf(secret));
+
+		session.act(column, ReactSideRailControl.TOGGLE_SECTION_COMMAND,
+			Map.of(ReactSideRailControl.NAME_ARG, "sources"));
+		assertEquals(List.of(column + "/section[tasks]", column + "/section[sources]"),
+			addresses(node(session, column).children()));
+
+		rail.setDrawer(true);
+		assertEquals("The drawer starts closed.", List.of(), node(session, address).children());
+		rail.setOpen(true);
+		assertEquals(List.of(address + "/drawer"), addresses(node(session, address).children()));
+		assertEquals(address + "/drawer/sideRailSections/section[tasks]", session.addressOf(tasks));
+		session.act(address + "/drawer/sideRailSections/section[tasks]", ReactButtonControl.CMD_CLICK,
+			Map.of());
+
+		rail.setOpen(false);
+		assertNull(session.addressOf(tasks));
+	}
+
+	private static Section section(String name, ReactControl content) {
+		return new Section(name, name, null, 0, false, 0, content);
+	}
+
+	private static List<Object> names(Object sections) {
+		return ((List<?>) sections).stream()
+			.map(section -> ((Map<?, ?>) section).get(SideRailState.Section.NAME__PROP)).collect(Collectors.toList());
+	}
+
+	/** The content of a closed drawer is not seen. */
+	public void testClosedDrawerContentIsOmitted() {
+		ReactButtonControl button = new ReactButtonControl(_context, "Go", context -> {});
+		ReactDrawerControl drawer = new ReactDrawerControl(_context, () -> {});
+		drawer.setChild(button);
+		ScriptingSession session = ScriptingSession.forRoot(panel(drawer));
+		assertNull(session.addressOf(button));
+
+		drawer.open();
+		assertEquals("/panel/drawer/button[Go]", session.addressOf(button));
+	}
+
+	/** A tab, a section and a sidebar item, also one in a group, is not described while hidden. */
+	public void testHiddenEntriesAreNotDescribed() {
+		ReactTabBarControl tabs = new ReactTabBarControl(_context, null, List.of(
+			new TabDefinition("shown", "Shown", this::panel, null),
+			new TabDefinition("secret", "Secret", this::panel, null)));
+		ReactAccordionControl accordion = new ReactAccordionControl(_context, null, List.of(
+			new AccordionSection("shown", "Shown", this::panel),
+			new AccordionSection("secret", "Secret", this::panel)), false);
+		ReactSidebarControl sidebar = new ReactSidebarControl(_context, List.of(
+			new GroupItem("group", "Group", null,
+				List.of(new NavigationItem("shown", "Shown", null, this::panel),
+					new NavigationItem("secret", "Secret", null, this::panel)), true)),
+			"shown", false, null, null);
+
+		for (ReactControl control : List.of(tabs, accordion, sidebar)) {
+			assertTrue(control.scriptingScalarState().toString().contains("Secret"));
+		}
+		tabs.setTabHidden("secret", true);
+		accordion.setSectionHidden("secret", true);
+		sidebar.setItemWithheld("secret", true);
+		for (ReactControl control : List.of(tabs, accordion, sidebar)) {
+			String state = control.scriptingScalarState().toString();
+			assertFalse(state, state.contains("Secret"));
+			assertTrue(state, state.contains("Shown"));
+		}
 	}
 
 	/** A closed menu is not seen. */

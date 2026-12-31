@@ -1300,7 +1300,7 @@ public class ReactServlet extends TopLogicServlet {
 				parts = queue.getRecorder().captureUpload(queue.getRootControl(), control, parts);
 				long start = System.nanoTime();
 				try {
-					reply = ((UploadHandler) control).handleUpload(displayContext, parts);
+					reply = UploadSupport.handleUpload(control, displayContext, parts);
 				} catch (RuntimeException | Error ex) {
 					failure = ex;
 				} finally {

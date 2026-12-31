@@ -7,6 +7,7 @@ package com.top_logic.layout.react.control;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -35,7 +36,6 @@ import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.identity.ObjectIdentities;
 import com.top_logic.layout.react.control.identity.ProjectionMode;
 import com.top_logic.layout.react.protocol.PatchEvent;
-import com.top_logic.layout.react.protocol.StateEvent;
 import com.top_logic.layout.react.routing.RouteManager;
 import com.top_logic.layout.react.routing.RoutingParticipant;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
@@ -238,6 +238,18 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 	 */
 	private boolean _silentChanges;
 
+	/**
+	 * Whether the full state was written into the output of another control since the running
+	 * command began.
+	 *
+	 * <p>
+	 * The client applies such a state in place of what it holds, including what the browser has
+	 * anticipated of the running command. A silent change made afterwards is unknown to the client
+	 * then, see {@link #executeCommand(String, Map)}.
+	 * </p>
+	 */
+	private boolean _writtenDuringCommand;
+
 	private List<Runnable> _cleanupActions;
 
 	/**
@@ -364,6 +376,13 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 	 * this control's full state after the command. Handlers therefore need no dispatch-origin
 	 * logic of their own.
 	 * </p>
+	 *
+	 * <p>
+	 * The same correction is made on a client dispatch where the state of this control was written as
+	 * part of another control before the silent change: a switch opening the area beside it, for
+	 * instance, makes the container of both send its children with the value the switch had before the
+	 * command.
+	 * </p>
 	 */
 	@Override
 	public DataObject executeCommand(String commandName, Map<String, Object> arguments) {
@@ -376,6 +395,8 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 		DataObject reply;
 		Boolean outer = CLIENT_DISPATCH_RUNNING.get();
 		CLIENT_DISPATCH_RUNNING.set(Boolean.valueOf(_clientDispatch));
+		boolean writtenBefore = _writtenDuringCommand;
+		_writtenDuringCommand = false;
 		try {
 			reply = invoker.invoke(this, _reactContext, arguments);
 		} finally {
@@ -384,9 +405,10 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 			} else {
 				CLIENT_DISPATCH_RUNNING.set(outer);
 			}
-			if (!_clientDispatch && _silentChanges && _rendered && isSSEAttached()) {
+			if ((!_clientDispatch || _writtenDuringCommand) && _silentChanges && _rendered && isSSEAttached()) {
 				sendCurrentState();
 			}
+			_writtenDuringCommand |= writtenBefore;
 		}
 		return reply;
 	}
@@ -411,10 +433,7 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 		if (!receivesUpdates()) {
 			return;
 		}
-		StateEvent event = StateEvent.create()
-			.setControlId(getID())
-			.setState(stateAsJSON());
-		requireSSEQueue().enqueue(event);
+		requireSSEQueue().enqueueState(this);
 	}
 
 	@Override
@@ -926,6 +945,11 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 	 * itself.
 	 * </p>
 	 *
+	 * <p>
+	 * A {@link #isHiddenEntry(Object) hidden entry} of a list is left out as well: the client is told
+	 * of a hidden tab, section or sidebar item, the user does not see it.
+	 * </p>
+	 *
 	 * @return The value itself where it holds neither, a copy otherwise;
 	 *         {@link #NO_VALUE} for a value with nothing left.
 	 */
@@ -952,6 +976,9 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 			}
 			List<Object> result = new ArrayList<>();
 			for (Object element : elements) {
+				if (isHiddenEntry(element)) {
+					continue;
+				}
 				Object scalar = projected(element);
 				if (scalar != NO_VALUE) {
 					result.add(scalar);
@@ -960,6 +987,14 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 			return result.isEmpty() ? NO_VALUE : result;
 		}
 		return visible(value);
+	}
+
+	/**
+	 * Whether the given element of a list describes an entry the control does not show: a tab, a
+	 * section or an item marked {@link ControlState#HIDDEN__PROP hidden}.
+	 */
+	private static boolean isHiddenEntry(Object element) {
+		return element instanceof Map<?, ?> entry && Boolean.TRUE.equals(entry.get(ControlState.HIDDEN__PROP));
 	}
 
 	/**
@@ -987,7 +1022,7 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 		}
 		if (value instanceof Iterable<?> elements) {
 			for (Object element : elements) {
-				if (isProjectedDifferently(element)) {
+				if (isHiddenEntry(element) || isProjectedDifferently(element)) {
 					return true;
 				}
 			}
@@ -1229,7 +1264,10 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 	 *        The state value.
 	 */
 	protected void putState(String key, Object value) {
-		_reactState.put(key, value);
+		Object former = _reactState.put(key, value);
+		if (_rendered && _sseQueue != null && isReplaced(former, value)) {
+			_sseQueue.stateChanged(getID(), key);
+		}
 		if (_silentUpdates) {
 			_silentChanges = true;
 			return;
@@ -1241,6 +1279,16 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 				sendPatch(Collections.singletonMap(key, value), false);
 			}
 		}
+	}
+
+	/**
+	 * Whether a value put into the state may be another one than the former. A collection may have been
+	 * modified in place, and is too expensive to compare.
+	 */
+	private static boolean isReplaced(Object former, Object value) {
+		boolean comparable = value == null || value instanceof String || value instanceof Number
+			|| value instanceof Boolean;
+		return !comparable || !Objects.equals(former, value);
 	}
 
 	/**
@@ -1472,14 +1520,7 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 		if (!receivesUpdates()) {
 			return;
 		}
-		PatchEvent event = PatchEvent.create()
-			.setControlId(getID())
-			.setPatch(toJsonString(_reactContext, patch));
-		if (transientValues) {
-			requireSSEQueue().enqueueSeparately(event);
-		} else {
-			requireSSEQueue().enqueue(event);
-		}
+		requireSSEQueue().enqueuePatch(this, patch, transientValues);
 	}
 
 	/**
@@ -1526,6 +1567,22 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 	}
 
 	/**
+	 * Writes the current values of the given entries of the <code>React</code> state to a JSON string.
+	 *
+	 * @param keys
+	 *        The keys to write. A key the state does not hold is left out.
+	 */
+	public final String stateAsJSON(Collection<String> keys) {
+		Map<String, Object> entries = new LinkedHashMap<>();
+		for (String key : keys) {
+			if (_reactState.containsKey(key)) {
+				entries.put(key, _reactState.get(key));
+			}
+		}
+		return toJsonString(_reactContext, entries);
+	}
+
+	/**
 	 * Writes this control as a child descriptor to JSON.
 	 *
 	 * <p>
@@ -1551,6 +1608,7 @@ public class ReactControl implements HTMLFragment, IReactControl, ScriptingContr
 			_rendered = true;
 			// The full state is serialized below; nothing is pending on the client side anymore.
 			_silentChanges = false;
+			_writtenDuringCommand = true;
 			if (_sseQueue != null) {
 				// A later patch must reach the client after the state written here.
 				_sseQueue.fullStateWritten(getID());

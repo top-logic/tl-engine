@@ -22,6 +22,7 @@ import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.react.I18NConstants;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.CommandErrors;
+import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.button.CommandModel;
 import com.top_logic.layout.react.control.button.UploadCommandModel;
 import com.top_logic.layout.react.control.upload.UploadSupport;
@@ -187,6 +188,11 @@ public final class UploadDropTarget implements DropTarget {
 			.map(command -> new Offered(command, _state.apply(command)))
 			.filter(offered -> offered.state().isVisible())
 			.toList();
+	}
+
+	@Override
+	public void setOwner(ReactControl owner) {
+		_declared.setOwner(owner);
 	}
 
 	@Override

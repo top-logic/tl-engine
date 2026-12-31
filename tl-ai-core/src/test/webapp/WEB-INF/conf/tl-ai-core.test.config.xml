@@ -98,6 +98,76 @@
 		</config>
 
 		<!--
+			Tools whose scripts read the subject of the run that calls them, and an agent with one of
+			them, for TestRunSubject. The tools read, so an account without roles may call them, but for
+			renameSubject, which only an administrator may call.
+		-->
+		<config service-class="com.top_logic.ai.tool.api.registry.ToolRegistryService">
+			<instance>
+				<tool-factories>
+					<factory name="test-run-subject">
+						<implementation class="com.top_logic.ai.core.tools.registry.ScriptToolFactory">
+							<tools>
+								<tool name="readSubject"
+									concurrency-safe="true"
+									mode="READ"
+								>
+									<description>
+										<en>Tells the title of the subject of the run.</en>
+									</description>
+									<implementation>{
+	subject = aiRunSubject();
+	$subject == null ? "no subject" : $subject.get(`tl.ai.execution:AgentSession#title`);
+}</implementation>
+								</tool>
+								<tool name="renameSubject"
+									mode="DATA_WRITE"
+								>
+									<description>
+										<en>Changes the title of the subject of the run.</en>
+									</description>
+									<implementation>aiRunSubject().set(`tl.ai.execution:AgentSession#title`, "Renamed")</implementation>
+									<commit-message>"Renamed " + aiRunSubject().get(`tl.ai.execution:AgentSession#title`)</commit-message>
+								</tool>
+							</tools>
+						</implementation>
+					</factory>
+					<factory name="test-script-work">
+						<implementation class="com.top_logic.ai.tool.api.registry.ReflectiveToolFactory"
+							tool-class="com.top_logic.ai.core.scripting.ScriptWorkTool"
+						/>
+					</factory>
+				</tool-factories>
+			</instance>
+		</config>
+		<config service-class="com.top_logic.ai.core.security.AiToolAccessService">
+			<instance>
+				<tool-groups>
+					<group name="data.read"
+						tools="test-run-subject.readSubject"
+					/>
+					<group name="data.write"
+						tools="test-run-subject.renameSubject"
+					/>
+				</tool-groups>
+			</instance>
+		</config>
+		<config service-class="com.top_logic.ai.core.agent.TopLogicAgentDefinitions">
+			<instance>
+				<agents>
+					<agent name="Test_RunSubject"
+						description="Reads the subject of its run, for TestRunSubject."
+					>
+						<system-prompt>Call readSubject.</system-prompt>
+						<tools>
+							<tool name="test-run-subject.readSubject"/>
+						</tools>
+					</agent>
+				</agents>
+			</instance>
+		</config>
+
+		<!--
 			A key of its own for the sign-ins at MCP servers, which TestMcpSignInService delivers as
 			system property, so that no test depends on the key of the secrets in the database.
 		-->

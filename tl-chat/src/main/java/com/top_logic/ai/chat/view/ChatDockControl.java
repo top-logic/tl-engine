@@ -13,6 +13,7 @@ import com.top_logic.ai.chat.api.ChatEventHandler;
 import com.top_logic.ai.chat.api.ConversationFrames;
 import com.top_logic.ai.chat.layout.ConversationRuntime;
 import com.top_logic.model.TLObject;
+import com.top_logic.layout.react.dirty.ChannelVetoException;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.util.TLContextManager;
 import com.top_logic.ai.chat.view.ChatDockElement.Config;
@@ -310,11 +311,29 @@ public class ChatDockControl extends ChatControl {
 		if (open == _scope.isOpen() || isDisposed()) {
 			return;
 		}
+		if (_openChannel != null) {
+			try {
+				_openChannel.set(Boolean.valueOf(open));
+			} catch (RuntimeException ex) {
+				// The browser shows the panel the way the user clicked already.
+				putState(STATE_OPEN, Boolean.valueOf(_scope.isOpen()));
+				if (ex instanceof ChannelVetoException veto) {
+					throw veto.withContinuation(() -> setPanelOpen(open));
+				}
+				throw ex;
+			}
+			if (open == _scope.isOpen()) {
+				// The listener of the channel opened or closed the panel.
+				return;
+			}
+			if (!Boolean.valueOf(open).equals(_openChannel.get())) {
+				// Another listener of the channel decided differently.
+				putState(STATE_OPEN, Boolean.valueOf(_scope.isOpen()));
+				return;
+			}
+		}
 		putState(STATE_OPEN, Boolean.valueOf(open));
 		_scope.setOpen(open);
-		if (_openChannel != null) {
-			_openChannel.set(Boolean.valueOf(open));
-		}
 	}
 
 	/**

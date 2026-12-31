@@ -849,7 +849,7 @@ public class TestObjectNavigation extends AbstractNavigationTest {
 			answerSave();
 			fail("There is no object to display any more.");
 		} catch (TopLogicException expected) {
-			assertEquals(com.top_logic.layout.view.command.I18NConstants.ERROR_OBJECT_DELETED_MEANWHILE,
+			assertEquals(com.top_logic.layout.react.I18NConstants.ERROR_OBJECT_DELETED_MEANWHILE,
 				 expected.getErrorKey());
 		}
 
@@ -872,7 +872,7 @@ public class TestObjectNavigation extends AbstractNavigationTest {
 			answerSave();
 			fail("There is no object to display any more.");
 		} catch (TopLogicException expected) {
-			assertEquals(com.top_logic.layout.view.command.I18NConstants.ERROR_OBJECT_DELETED_MEANWHILE,
+			assertEquals(com.top_logic.layout.react.I18NConstants.ERROR_OBJECT_DELETED_MEANWHILE,
 				 expected.getErrorKey());
 		}
 		assertUntouched(chain);

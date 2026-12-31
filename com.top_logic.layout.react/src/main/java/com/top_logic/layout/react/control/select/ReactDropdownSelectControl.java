@@ -1189,10 +1189,11 @@ public class ReactDropdownSelectControl extends ReactFormFieldControl
 			_selectModel.setValue(newSelection);
 		} finally {
 			_updatingFromClient = false;
-		}
 
-		// Update value state with full descriptors for chip display.
-		updateValueState();
+			// Update value state with full descriptors for chip display. Also after a refused value: the
+			// client shows what the user chose, not what the field holds.
+			updateValueState();
+		}
 	}
 
 	/**
@@ -1291,11 +1292,11 @@ public class ReactDropdownSelectControl extends ReactFormFieldControl
 			_selectModel.setValue(newSelection);
 		} finally {
 			_updatingFromClient = false;
+			updateValueState();
+			// A value created from the text is offered from now on, which the list held by the client
+			// does not know yet.
+			invalidateOptions();
 		}
-		updateValueState();
-		// A value created from the text is offered from now on, which the list held by the client
-		// does not know yet.
-		invalidateOptions();
 	}
 
 	/**

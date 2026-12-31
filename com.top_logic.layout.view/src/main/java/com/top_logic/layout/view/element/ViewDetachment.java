@@ -9,12 +9,14 @@ import java.util.Objects;
 import java.util.function.Supplier;
 
 import com.top_logic.basic.Logger;
+import com.top_logic.basic.listener.Registration;
 import com.top_logic.layout.basic.fragments.Fragments;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ErrorSink;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.TeardownScope;
 import com.top_logic.layout.react.control.layout.ReactMaximizeRootControl;
+import com.top_logic.layout.react.control.overlay.DirtyConfirmDialogControl;
 import com.top_logic.layout.react.dirty.ChannelVetoException;
 import com.top_logic.layout.react.scripting.ReactWindowReplay;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
@@ -23,6 +25,7 @@ import com.top_logic.layout.react.window.WindowOptions;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.ViewUnitControl;
+import com.top_logic.layout.react.servlet.DeliveryScope;
 import com.top_logic.layout.view.channel.DirtyChannel;
 import com.top_logic.layout.view.command.DialogScope;
 import com.top_logic.layout.view.command.SelectionCommands;
@@ -63,6 +66,30 @@ public class ViewDetachment {
 	 * The place of a detachable element in the main window.
 	 */
 	public interface Place {
+
+		/**
+		 * The element is about to leave its place, or to come back to it.
+		 *
+		 * <p>
+		 * Called before anything changes: refused by an exception, the element stays where it is, in
+		 * its place or in its window. With a {@link ChannelVetoException}, the whole move is made
+		 * once the user has saved or discarded the unsaved changes.
+		 * </p>
+		 *
+		 * <p>
+		 * A window the user closed is a fact that cannot be refused. The element is
+		 * {@link #comeBack() back} already when this is called; refused with a
+		 * {@link ChannelVetoException}, the user is asked, and it is called again whenever unsaved
+		 * changes are settled, until it is accepted or the element is detached again. Any other
+		 * failure is logged.
+		 * </p>
+		 *
+		 * @param detached
+		 *        Whether the element is going to be shown in a window of its own.
+		 */
+		default void moving(boolean detached) {
+			// Nobody has to agree.
+		}
 
 		/**
 		 * The element is shown in a window of its own: its content is disposed, and the place takes
@@ -113,6 +140,14 @@ public class ViewDetachment {
 	 * What the element built in the window holds unsaved, {@code null} while none is built.
 	 */
 	private DirtyChannel _windowDirty;
+
+	private boolean _disposed;
+
+	/**
+	 * Waits for unsaved changes to be settled, to tell the place that the element came back;
+	 * {@code null} while the place knows.
+	 */
+	private Registration _returnPending;
 
 	private ViewDetachment(UIElement element, ViewContext origin, DetachedPanels panels, Place place,
 			Supplier<String> title, DirtyChannel dirty) {
@@ -267,8 +302,9 @@ public class ViewDetachment {
 	 * Shows the element in a browser window of its own.
 	 *
 	 * <p>
-	 * An element holding unsaved changes asks the user to save or discard them first. An element
-	 * shown in a window already brings that window to the front.
+	 * An element holding unsaved changes asks the user to save or discard them first, and so does a
+	 * place whose {@link Place#moving(boolean) move} touches unsaved changes elsewhere; no window is
+	 * opened before. An element shown in a window already brings that window to the front.
 	 * </p>
 	 *
 	 * @param width
@@ -290,6 +326,16 @@ public class ViewDetachment {
 		if (registry == null) {
 			return;
 		}
+		try {
+			_place.moving(true);
+		} catch (ChannelVetoException ex) {
+			throw ex.withContinuation(() -> detach(width, height));
+		}
+		if (_disposed || _windowId != null) {
+			// Decided by who was told of the move.
+			return;
+		}
+		returnTold();
 		_detachedTitle = nonBlank(_title.get());
 		WindowOptions options = new WindowOptions()
 			.setTitle(getTitle())
@@ -324,7 +370,9 @@ public class ViewDetachment {
 	 * Brings the element back to its place and closes its window.
 	 *
 	 * <p>
-	 * An element holding unsaved changes in its window asks the user to save or discard them first.
+	 * An element holding unsaved changes in its window asks the user to save or discard them first,
+	 * and so does a place whose {@link Place#moving(boolean) move} touches unsaved changes
+	 * elsewhere; the window stays open until then.
 	 * </p>
 	 */
 	public void dock() {
@@ -335,15 +383,24 @@ public class ViewDetachment {
 		if (_windowDirty != null && _windowDirty.hasDirtyHandlers()) {
 			throw new ChannelVetoException(_windowDirty.getDirtyHandlers(), this::dock);
 		}
-		_windowId = null;
 		ReactWindowRegistry registry = _origin.getWindowRegistry();
+		try {
+			inMainWindow(registry, () -> _place.moving(false));
+		} catch (ChannelVetoException ex) {
+			throw ex.withContinuation(this::dock);
+		}
+		if (!windowId.equals(_windowId)) {
+			// Decided by who was told of the move.
+			return;
+		}
+		_windowId = null;
 		if (registry != null) {
 			// Disposes the element of the window, before it is built anew in the main window.
 			registry.closeWindow(windowId);
 		}
 		TeardownScope.run(() -> {
 			disposeWindowContent();
-			restoreInMainWindow(registry);
+			inMainWindow(registry, this::restore);
 		});
 	}
 
@@ -369,7 +426,7 @@ public class ViewDetachment {
 
 	/**
 	 * The window of the element was closed, by the user or because its page went away: the element
-	 * comes back to its place.
+	 * comes back to its place. The window is gone, so nobody is asked before.
 	 */
 	private void windowClosed() {
 		if (_windowId == null) {
@@ -379,8 +436,66 @@ public class ViewDetachment {
 		_windowId = null;
 		// The element of the window is disposed only after this callback, but shares the channel
 		// namespace with the content built anew in the main window.
-		disposeWindowContent();
-		restoreInMainWindow(_origin.getWindowRegistry());
+		TeardownScope.run(() -> {
+			disposeWindowContent();
+			inMainWindow(_origin.getWindowRegistry(), () -> {
+				restore();
+				tellReturn();
+			});
+		});
+	}
+
+	/**
+	 * Tells the place that the element came back. Where that touches unsaved changes, the user is
+	 * asked about them; who keeps them is not asked again, the place is told once they are settled.
+	 */
+	private void tellReturn() {
+		try {
+			_place.moving(false);
+		} catch (ChannelVetoException ex) {
+			DirtyChannel dirty = _origin.getDirtyChannel();
+			if (dirty != null && _returnPending == null) {
+				_returnPending = dirty.root().addSettledListener(this::retellReturn);
+			}
+			DirtyConfirmDialogControl.openDialog(_origin, ex.withContinuation(this::continueReturn));
+			return;
+		}
+		returnTold();
+	}
+
+	private void continueReturn() {
+		if (!_disposed && _windowId == null) {
+			tellReturn();
+		}
+	}
+
+	/**
+	 * Tells the place once more, when what settled the unsaved changes is complete: a form reports
+	 * them settled while it still ends its edit.
+	 */
+	private void retellReturn() {
+		DeliveryScope.afterInteraction(() -> inMainWindow(_origin.getWindowRegistry(), () -> {
+			if (_returnPending == null) {
+				return;
+			}
+			try {
+				_place.moving(false);
+			} catch (ChannelVetoException ex) {
+				// Other unsaved changes are left.
+				return;
+			} catch (RuntimeException ex) {
+				// Refused for good. Whoever settled the changes has nothing to do with it.
+				Logger.error("The place of a detached element refuses its return.", ex, ViewDetachment.class);
+			}
+			returnTold();
+		}));
+	}
+
+	private void returnTold() {
+		if (_returnPending != null) {
+			_returnPending.dispose();
+			_returnPending = null;
+		}
 	}
 
 	/**
@@ -407,15 +522,18 @@ public class ViewDetachment {
 	}
 
 	/**
-	 * Builds the element anew in its place, in the context of the main window: the request bringing
-	 * it back may serve its window.
+	 * Runs the given action in the context of the main window: the request bringing the element back
+	 * may serve its window.
 	 */
-	private void restoreInMainWindow(ReactWindowRegistry registry) {
-		if (registry == null || !ReactWindowReplay.inWindow(registry, _origin.getWindowName(), this::restore)) {
-			restore();
+	private void inMainWindow(ReactWindowRegistry registry, Runnable action) {
+		if (registry == null || !ReactWindowReplay.inWindow(registry, _origin.getWindowName(), action)) {
+			action.run();
 		}
 	}
 
+	/**
+	 * Builds the element anew in its place.
+	 */
 	private void restore() {
 		_panels.remove(this);
 		_place.comeBack();
@@ -425,6 +543,8 @@ public class ViewDetachment {
 	 * The element in the main window is disposed: its window goes as well.
 	 */
 	public void dispose() {
+		_disposed = true;
+		returnTold();
 		_panels.remove(this);
 		String windowId = _windowId;
 		_windowId = null;

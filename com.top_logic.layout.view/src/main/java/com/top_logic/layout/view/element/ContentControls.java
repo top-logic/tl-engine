@@ -7,14 +7,21 @@ package com.top_logic.layout.view.element;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
+import com.top_logic.basic.config.Location;
+import com.top_logic.layout.react.control.EmptyContent;
 import com.top_logic.layout.react.control.IReactControl;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.layout.ReactStackControl;
 import com.top_logic.layout.view.FocusTargets;
 import com.top_logic.layout.view.UIElement;
+import com.top_logic.layout.view.ViewBuildObserver;
 import com.top_logic.layout.view.ViewContext;
+import com.top_logic.layout.view.ViewUnitControl;
+import com.top_logic.layout.view.channel.DirtyChannel;
 import com.top_logic.layout.view.channel.ViewChannel;
 
 /**
@@ -99,6 +106,37 @@ public class ContentControls {
 		ReactControl result = combine(context, controls);
 		FocusTargets.contentBuilt(context, partId, result);
 		return result;
+	}
+
+	/**
+	 * What a navigation container - a sidebar, a tab bar - displays while none of its entries is open.
+	 *
+	 * @param elements
+	 *        The elements written for this case; may be empty (yields {@link EmptyContent#NONE}).
+	 * @param context
+	 *        The context of the container. What the content holds unsaved is held unsaved in the
+	 *        scope enclosing the container as well.
+	 * @param segment
+	 *        The segment naming the content in the context it is built in, extending the
+	 *        personalization key and the slot path.
+	 * @param location
+	 *        Where the container is configured.
+	 * @param builder
+	 *        Creates the content in the given context, laid out like the content of an entry.
+	 */
+	public static EmptyContent emptyContent(List<UIElement> elements, ViewContext context, String segment,
+			Location location, Function<ViewContext, ReactControl> builder) {
+		if (elements.isEmpty()) {
+			return EmptyContent.NONE;
+		}
+		DirtyChannel dirtyChannel = new DirtyChannel(context.getDirtyChannel());
+		ViewContext slotContext = context.withChildSlotPath(segment);
+		Supplier<ReactControl> content = () -> ViewUnitControl.create(slotContext, unitContext -> {
+			ViewContext contentContext = unitContext.childContext(segment);
+			contentContext.setDirtyChannel(dirtyChannel);
+			return builder.apply(contentContext);
+		});
+		return new EmptyContent(ViewBuildObserver.announce(slotContext, location, content), dirtyChannel);
 	}
 
 	/**

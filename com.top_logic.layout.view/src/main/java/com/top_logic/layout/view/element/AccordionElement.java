@@ -181,7 +181,7 @@ public class AccordionElement implements UIElement {
 		 * Whether the section is expanded when the accordion is displayed for the first time.
 		 *
 		 * <p>
-		 * In an exclusive accordion, only the first of the sections configured as expanded is
+		 * In an exclusive accordion, only the first of the visible sections configured as expanded is
 		 * expanded.
 		 * </p>
 		 */
@@ -289,7 +289,7 @@ public class AccordionElement implements UIElement {
 			AccordionSection accordionSection =
 				new AccordionSection(id, section.label(),
 					ViewBuildObserver.announce(contentContext, section.getLocation(),
-						() -> ViewUnitControl.create(contentContext, section::createContent)))
+						() -> ViewUnitControl.create(contentContext, ctx -> section.createContent(ctx, false))))
 					.withExpanded(storedExpansion != null ? storedExpansion.booleanValue() : entry._expanded())
 					.withIcon(section.getIcon())
 					.withActions(actions);

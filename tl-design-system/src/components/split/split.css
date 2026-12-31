@@ -4,10 +4,10 @@
    Sind alle Flächen eingeklappt (data-tl-state~="all-collapsed"), ist der Split selbst in der Fläche um ihn
    eingeklappt und stellt seine Flächen untereinander, gleich welcher Richtung. Eine eingeklappte Fläche im waagrechten
    Split ist eine schmale Leiste: jedes Panel darin zeigt nur seinen um 90° gedrehten Titel und seinen Knopf zum
-   Wiederherstellen — auch die Panels eines darin eingeklappten Splits, die so Teile einer Leiste werden. Reicht die
-   Breite des waagrechten Splits nicht für die Mindestbreiten seiner Flächen, stehen sie untereinander
-   (data-tl-state~="stacked"); ein Split in einer solchen Fläche stellt seine Flächen ebenfalls untereinander
-   (data-tl-state~="stacked flowing"). Eine eingeklappte Fläche, die keine Leiste ist, ist eine Zeile so hoch wie der
+   Wiederherstellen — auch die Panels eines darin eingeklappten Splits, die so Teile einer Leiste werden. Reicht der
+   Platz nicht für die Flächen - auf dem Telefon, im zu schmalen waagrechten und im zu niedrigen senkrechten Split -,
+   stehen sie untereinander in einer scrollenden Spalte (data-tl-state~="stacked"); ein Split in einer solchen Fläche
+   stellt seine Flächen ebenfalls untereinander (data-tl-state~="stacked flowing"). Eine eingeklappte Fläche, die keine Leiste ist, ist eine Zeile so hoch wie der
    Kopf ihres Panels (data-tl-state~="collapsed-row"). */
 
 .tl-split {
@@ -21,7 +21,7 @@
 .tl-split--vertical { flex-direction: column; }
 .tl-split[data-tl-state~="all-collapsed"] { flex-direction: column; }
 
-/* Zu schmal für die Mindestbreiten der Flächen nebeneinander (TLSplitPanel misst die eigene Breite): die Flächen
+/* Kein Platz für die Flächen (TLSplitPanel kennt die Anzeigeklasse und misst die eigene Breite und Höhe): die Flächen
    stehen untereinander, jede in voller Breite, der Split scrollt senkrecht von Fläche zu Fläche; Griffe gibt es dann
    keine. Seine Flächen sind Fließbereiche (FlowRegion der Bridge): ihr ganzer Inhalt steht in dieser einen scrollenden
    Spalte. Ein Split darin, gleich welcher Richtung und wie tief, stellt seine Flächen ebenfalls untereinander
@@ -106,8 +106,8 @@
 
 /* Reine Finger-Geräte (#30940): der Griff zwischen Flächen untereinander ist size-touch-target hoch, die Linie bleibt
    in seiner Mitte. Eine unsichtbare Fläche reichte in den Inhalt der Flächen. Der Griff zwischen Flächen
-   nebeneinander behält seine Breite: TLSplitPanel rechnet mit ihr, wann die Flächen untereinander rücken, und auf
-   einem Telefon stehen alle Flächen untereinander. */
+   nebeneinander behält seine Breite. TLSplitPanel rechnet mit beiden Maßen, wann die Flächen untereinander rücken; auf
+   einem Telefon gibt es keine Griffe. */
 @media (hover: none) and (pointer: coarse) {
   .tl-split--vertical > .tl-split__handle {
     height: var(--tl-size-touch-target);

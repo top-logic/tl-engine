@@ -19,8 +19,8 @@ import com.top_logic.model.util.TLModelPartRef;
 import com.top_logic.tool.boundsec.CommandGroupReference;
 
 /**
- * The access check of a UI unit (navigation item, sidebar group, tab, accordion section, tile):
- * which operation the user needs on which object to see the content of the unit.
+ * The access check of a UI unit (navigation item, sidebar group, tab, accordion section, side rail
+ * section, tile): which operation the user needs on which object to see the content of the unit.
  *
  * <p>
  * Authored as {@code <access-control operation="..."/>} in the unit. The grants deciding the
@@ -144,7 +144,7 @@ public interface AccessControl extends Inputs {
 	 * By default, the unit is not displayed then ({@link DeniedUnitDisplay#HIDE}).
 	 * {@link DeniedUnitDisplay#PLACEHOLDER} displays it with a "no access" placeholder instead of
 	 * its content. A unit without an object to check is displayed empty either way, and a unit
-	 * whose operation the user can never hold is not built at all.
+	 * whose operation the user can never hold is not displayed, without content being created.
 	 * </p>
 	 */
 	@Name(DENIED)

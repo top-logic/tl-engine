@@ -9,6 +9,7 @@ import com.top_logic.ai.core.agent.AgentRuntimeService;
 import com.top_logic.ai.core.agent.SecurityContext;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.annotation.FrameworkInternal;
+import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.util.TLModelUtil;
@@ -130,23 +131,59 @@ public final class RunSecurity {
 		return run.withoutSubject();
 	}
 
+	/**
+	 * The subject of the run with the given context, if the run may read it now.
+	 *
+	 * <p>
+	 * For code that a run executes and that hands the object on, such as {@code aiRunSubject()}. The
+	 * check when the context was built is not enough for it: during the run the object can be deleted,
+	 * and the account can lose Read on it. The {@link SecurityContext#modelSecurity() model access} of
+	 * the run decides, also in a script that is executed without access checks.
+	 * </p>
+	 *
+	 * @param run
+	 *        The context of the run. Never <code>null</code>.
+	 * @return The subject; <code>null</code> if the run has none, may not read it, or if it no longer
+	 *         exists.
+	 */
+	@FrameworkInternal
+	public static TLObject readableSubject(SecurityContext run) {
+		RunPrincipal principal = run.principal();
+		TLObject subject = principal == null ? null : principal.subject();
+		return subject == null || whyUnreadable(run, subject) != null ? null : subject;
+	}
+
 	private static boolean mayRead(SecurityContext context, RunPrincipal run, TLObject subject) {
-		String failure;
-		try {
-			if (context.modelSecurity().canRead(subject)) {
-				return true;
-			}
-			failure = "the account may not read it";
-		} catch (RuntimeException ex) {
-			// A subject that was deleted after the entry point named it, for example. The run goes
-			// on without one rather than failing for an object it would not be told about anyway.
-			// Only the class of the exception goes into the line: its message can name the object.
-			failure = "its read access cannot be checked (" + ex.getClass().getName() + ")";
-			Logger.debug("Read access to the subject of a run could not be checked.", ex, RunSecurity.class);
+		String failure = whyUnreadable(context, subject);
+		if (failure == null) {
+			return true;
 		}
 		Logger.info("A run (" + run.entryPoint() + ") of the account '" + accountName(run.account())
 			+ "' has no subject: " + objectName(subject) + " was stated, and " + failure + ".", RunSecurity.class);
 		return false;
+	}
+
+	/**
+	 * Why a run with the given context may not read the given subject, for the log; <code>null</code>
+	 * if it may.
+	 *
+	 * <p>
+	 * The rights of the account decide, also where the caller runs without security checks: the model
+	 * rights admit everything there, and an object the account may not read would get to the model.
+	 * </p>
+	 */
+	private static String whyUnreadable(SecurityContext context, TLObject subject) {
+		try {
+			boolean readable = ThreadContext.<Boolean, RuntimeException, RuntimeException> withSecurityChecks(true,
+				() -> Boolean.valueOf(context.modelSecurity().canRead(subject))).booleanValue();
+			return readable ? null : "the account may not read it";
+		} catch (RuntimeException ex) {
+			// The run goes on without a subject rather than failing for an object it would not be told
+			// about anyway. Only the class of the exception goes into the line: its message can name the
+			// object.
+			Logger.debug("Read access to the subject of a run could not be checked.", ex, RunSecurity.class);
+			return "its read access cannot be checked (" + ex.getClass().getName() + ")";
+		}
 	}
 
 	private static String accountName(Person account) {

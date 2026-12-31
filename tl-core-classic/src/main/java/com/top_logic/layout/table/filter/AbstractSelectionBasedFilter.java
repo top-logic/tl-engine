@@ -22,7 +22,6 @@ import com.top_logic.basic.col.filter.FilterFactory;
 import com.top_logic.basic.col.filter.TrueFilter;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.form.model.FormGroup;
-import com.top_logic.layout.security.ProtectedValueReplacement;
 
 /**
  * {@link AbstractConfiguredFilter}, that is base class for filters, that use selection filters for
@@ -43,7 +42,6 @@ public abstract class AbstractSelectionBasedFilter<T extends SelectionFilterConf
 	private MultiOptionMatchCounter _counter;
 	private boolean _showNonMatchingOptions;
 
-	private boolean _supportsBlockedValues = false;
 	private Mapping<Object, ?> _valueMapping;
 
 	/**
@@ -168,14 +166,6 @@ public abstract class AbstractSelectionBasedFilter<T extends SelectionFilterConf
 			return false;
 		}
 
-		/* TODO: The AbstractSelectionBasedFilter returns often Object as supported types. This
-		 * includes also subtypes. It is currently not possible to determine a list of types that
-		 * are not supported. */
-		if (anObject instanceof ProtectedValueReplacement && !supportsBlockedValues()) {
-			return false;
-		}
-
-
 		boolean accept = false;
 		_valueIterator.setIterableValue(anObject);
 		while (_valueIterator.hasNext()) {
@@ -222,21 +212,6 @@ public abstract class AbstractSelectionBasedFilter<T extends SelectionFilterConf
 	@Override
 	public void clearFilterConfiguration() {
 		_config.clearConfiguration();
-	}
-
-	/**
-	 * Whether values that must not be seen by the user for security reasons are supported by this
-	 * filter.
-	 */
-	public boolean supportsBlockedValues() {
-		return _supportsBlockedValues;
-	}
-
-	/**
-	 * Setter for {@link #supportsBlockedValues()}.
-	 */
-	public void setSupportsBlockedValues(boolean supportsBlockedValues) {
-		_supportsBlockedValues = supportsBlockedValues;
 	}
 
 	private class SelectionBasedFilter implements Filter<Object> {

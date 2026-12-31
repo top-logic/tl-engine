@@ -837,7 +837,7 @@ public class ViewCommandModel implements ChannelCommandModel {
 			throw CommandErrors.notExecutable(state);
 		}
 
-		run(input, parameterValues, () -> execute(input, parameterValues));
+		run(input, parameterValues);
 	}
 
 	/**
@@ -863,7 +863,7 @@ public class ViewCommandModel implements ChannelCommandModel {
 			return;
 		}
 
-		measured(() -> run(input, Map.of(), () -> execute(input)));
+		measured(() -> run(input, Map.of()));
 	}
 
 	/**
@@ -882,15 +882,20 @@ public class ViewCommandModel implements ChannelCommandModel {
 
 	/**
 	 * Runs the command with arguments its rules accepted, unless the forms its
-	 * {@link ViewCommand.Config#getCheckDirty() dirty check} names hold unsaved changes.
-	 *
-	 * @param retry
-	 *        The continuation of the {@link ChannelVetoException} reporting unsaved changes.
+	 * {@link ViewCommand.Config#getCheckDirty() dirty check} names hold unsaved changes. The
+	 * continuation of the {@link ChannelVetoException} reporting them runs the command for the same
+	 * arguments, unless an object among them is deleted by then.
 	 */
-	private void run(Object input, Map<String, ?> parameterValues, Runnable retry) {
+	private void run(Object input, Map<String, ?> parameterValues) {
 		List<StateHandler> unsaved = unsavedChanges();
 		if (!unsaved.isEmpty()) {
-			throw new ChannelVetoException(unsaved, retry);
+			throw new ChannelVetoException(unsaved, () -> {
+				if (arguments(input, parameterValues).hasDeleted()) {
+					throw TopLogicException.warning(
+						com.top_logic.layout.react.I18NConstants.ERROR_OBJECT_DELETED_MEANWHILE);
+				}
+				execute(input, parameterValues);
+			});
 		}
 
 		// Confirmation is a chain concern: place a <confirm> guard in the command's action chain

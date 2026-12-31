@@ -51,6 +51,13 @@ export const DrawerFocusByContainerContext = createContext<() => boolean>(() => 
  */
 export const DrawerSubjectContext = createContext<unknown>(undefined);
 
+/**
+ * Picks the element that gets the focus when the drawer rendered inside opens, given the drawer. Given by a
+ * control that opens the drawer for a part of its content; without one, or where it answers {@code null}, the
+ * drawer picks the first element itself.
+ */
+export const DrawerFocusTargetContext = createContext<((drawer: HTMLElement) => HTMLElement | null) | null>(null);
+
 /** The class of the part of the header holding the commands. */
 const ACTIONS_CLASS = 'tl-titlebar__actions';
 
@@ -89,6 +96,7 @@ const TLDrawer: React.FC<TLCellProps> = ({ controlId }) => {
   const placement = useContext(DrawerPlacementContext);
   const focusFallback = useContext(DrawerFocusFallbackContext);
   const isFocusByContainer = useContext(DrawerFocusByContainerContext);
+  const focusTarget = useContext(DrawerFocusTargetContext);
   const subject = useContext(DrawerSubjectContext);
 
   const open = state.open === true;
@@ -132,7 +140,8 @@ const TLDrawer: React.FC<TLCellProps> = ({ controlId }) => {
   // Without scrolling: the drawer is still parked outside the clipped box of its area while it slides in.
   // Not on a command of the header: the Enter that opened the drawer must not be one key away from
   // deleting the shown object.
-  useFocusTrap(open, rootRef, drawer => isFocusByContainer() ? document.activeElement as HTMLElement : drawerFocus(drawer), {
+  useFocusTrap(open, rootRef, drawer => isFocusByContainer()
+    ? document.activeElement as HTMLElement : focusTarget?.(drawer) ?? drawerFocus(drawer), {
     trap: modal,
     preventScroll: true,
     restoreTo: () => {
@@ -207,9 +216,11 @@ const TLDrawer: React.FC<TLCellProps> = ({ controlId }) => {
             <DrawerFocusFallbackContext.Provider value={null}>
               <DrawerSubjectContext.Provider value={undefined}>
                 <DrawerFocusByContainerContext.Provider value={() => false}>
-                  <FillBarrier>
-                    {!!child && <TLChild control={child} />}
-                  </FillBarrier>
+                  <DrawerFocusTargetContext.Provider value={null}>
+                    <FillBarrier>
+                      {!!child && <TLChild control={child} />}
+                    </FillBarrier>
+                  </DrawerFocusTargetContext.Provider>
                 </DrawerFocusByContainerContext.Provider>
               </DrawerSubjectContext.Provider>
             </DrawerFocusFallbackContext.Provider>

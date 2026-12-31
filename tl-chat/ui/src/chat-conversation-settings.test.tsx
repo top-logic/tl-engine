@@ -132,4 +132,38 @@ describe('the settings of a chat and the channels', () => {
 
     await eventually(() => expect(container!.textContent).toContain('Gone Model'))
   })
+
+  it('goes back to all settings in force when a pick is refused, and publishes them once', async () => {
+    await update({ ...STANDING, ...NEW_CHAT })
+    storeOf(CONTROL).actions.selectAgent('Berta')
+    await eventually(() => expect(published()?.agent).toBe('Berta'))
+    expect(settings()).toEqual(['Berta', 'm2', 'low'])
+
+    const albert = { agent: 'Albert', model: 'm3', effort: 'high', mcpServers: ['files', 'issues'] }
+    await update({ turnSettingsWrite: { seq: 1, ...albert } })
+    expect(settings()).toEqual(['Albert', 'm3', 'high'])
+    expect(storeOf(CONTROL).getState().mcp).toEqual(['files', 'issues'])
+
+    // The same pick, refused again.
+    storeOf(CONTROL).actions.selectAgent('Berta')
+    await eventually(() => expect(published()?.agent).toBe('Berta'))
+    await update({ turnSettingsWrite: { seq: 2, ...albert } })
+    expect(settings()).toEqual(['Albert', 'm3', 'high'])
+    expect(published()?.agent).toBe('Berta')
+  })
+
+  it('does not ask for a setting it cannot show again and again', async () => {
+    await update({ ...STANDING, ...NEW_CHAT, capabilities: { ...CAPABILITIES, models: [{ id: 'm1', effortLevels: [] }] } })
+    const before = tlCommands().length
+
+    await update({ turnSettingsWrite: { seq: 1, agent: 'Albert', model: 'm1', effort: 'high', mcpServers: ['files'] } })
+    expect(settings()).toEqual(['Albert', 'm1', ''])
+    expect(tlCommands().length).toBe(before)
+  })
+
+  it('does not follow a refusal that was told before it mounted', async () => {
+    const old = { turnSettingsWrite: { seq: 4, agent: 'Berta', model: 'm2', effort: '', mcpServers: [] } }
+    await update({ ...STANDING, ...old, ...NEW_CHAT })
+    expect(settings()).toEqual(['Albert', 'm1', 'low'])
+  })
 })

@@ -359,7 +359,7 @@ describe('a split panel too narrow for its panes side by side', () => {
     expect(flexes()).toEqual(['0 1 200px', '30 1 0%', '70 1 0%', '0 0 auto']);
   });
 
-  it('leaves a vertical split panel as it is', () => {
+  it('leaves a vertical split panel of unknown height as it is', () => {
     observeResizes();
     mountSplit({ orientation: 'vertical', resizable: true, children: MIN_CHILDREN });
 
@@ -373,24 +373,189 @@ describe('a split panel too narrow for its panes side by side', () => {
   });
 });
 
+/** The media queries the browser answers with yes, by a fake of `matchMedia` (jsdom has none). */
+let matching: Set<string>;
+
+/** The listeners for a change of a media query. */
+let mediaListeners: Set<() => void>;
+
+const COMPACT = '(max-width: 768px)';
+
+const TOUCH_ONLY = '(hover: none) and (pointer: coarse)';
+
+/** Lets the browser answer the given media queries with yes, and any other with no. */
+function fakeMedia(...queries: string[]): void {
+  matching = new Set(queries);
+  mediaListeners = new Set();
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    get matches() { return matching.has(query); },
+    addEventListener: (_type: string, listener: () => void) => mediaListeners.add(listener),
+    removeEventListener: (_type: string, listener: () => void) => mediaListeners.delete(listener),
+  }));
+}
+
+/** Changes the answers of the browser, e.g. by a change of the window's width, and tells the listeners. */
+function changeMedia(...queries: string[]): void {
+  matching = new Set(queries);
+  act(() => [...mediaListeners].forEach(listener => listener()));
+}
+
+/** Gives the split panel the given visible height, as the browser layout does, and reports the change. */
+function resizeHeight(height: number): void {
+  Object.defineProperty(root(), 'clientHeight', { configurable: true, get: () => height });
+  act(() => observed.forEach(callback => callback()));
+}
+
+/** An open pane holding a button. */
+function buttonPane(controlId: string, layout: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    control: { controlId, module: 'SplitTestButton', state: {} },
+    size: 50, unit: '%', minSize: 0, scrolling: 'auto', collapsed: false, ...layout,
+  };
+}
+
+describe('a split panel in a compact window', () => {
+  it.each(['horizontal', 'vertical'])('stacks its open panes without handles when it is %s', orientation => {
+    observeResizes();
+    fakeMedia(COMPACT);
+    mountSplit({ orientation, resizable: true, children: MIN_CHILDREN });
+
+    // Whatever room there is.
+    resize(700);
+    resizeHeight(2000);
+
+    expect(root().getAttribute('data-tl-state')).toBe('stacked');
+    expect(handles()).toHaveLength(0);
+    expect(flexes()).toEqual(['', '', '', '0 0 auto']);
+    expect(panes().map(pane => pane.style.minHeight)).toEqual(['', '', '', '']);
+    expect(panes().map(pane => pane.getAttribute('data-tl-state'))).toEqual([null, null, null, 'collapsed-row']);
+  });
+
+  it('gives a single open pane the room the collapsed one leaves', () => {
+    observeResizes();
+    fakeMedia(COMPACT);
+    mountSplit({ orientation: 'vertical', resizable: true, children: [CHILDREN[1], CHILDREN[3]] });
+    resizeHeight(100);
+
+    expect(root().getAttribute('data-tl-state')).toBeNull();
+    expect(flexes()).toEqual(['30 1 0%', '0 0 auto']);
+
+    act(() => sse.deliver(SPLIT_ID, { children: [CHILDREN[1], CHILDREN[2]] }));
+    expect(root().getAttribute('data-tl-state')).toBe('stacked');
+  });
+
+  it('gives the panes their sizes back in a wide window, sends no sizes and keeps the content mounted', async () => {
+    observeResizes();
+    fakeMedia();
+    mountSplit({ orientation: 'vertical', resizable: true, children: [buttonPane('a', { size: 30 }), buttonPane('b', { size: 70 })] });
+    resizeHeight(800);
+    const before = ['a', 'b'].map(id => document.getElementById(id)!);
+    before[1].focus();
+    expect(flexes()).toEqual(['30 1 0%', '70 1 0%']);
+
+    changeMedia(COMPACT);
+    expect(root().getAttribute('data-tl-state')).toBe('stacked');
+    expect(['a', 'b'].map(id => document.getElementById(id))).toEqual(before);
+
+    changeMedia();
+    await settle();
+    expect(root().getAttribute('data-tl-state')).toBeNull();
+    expect(handles()).toHaveLength(1);
+    expect(flexes()).toEqual(['30 1 0%', '70 1 0%']);
+    expect(['a', 'b'].map(id => document.getElementById(id))).toEqual(before);
+    expect(document.activeElement).toBe(before[1]);
+    expect(sent).toEqual([]);
+  });
+});
+
+describe('a vertical split panel too low for its panes', () => {
+  /** Mounts a vertical split panel with the given panes in a wide window. */
+  function mountVertical(...children: Record<string, unknown>[]): void {
+    observeResizes();
+    mountSplit({ orientation: 'vertical', resizable: true, children });
+  }
+
+  /** The least height at which the panes are not stacked. */
+  function expectNeeds(height: number): void {
+    resizeHeight(height - 1);
+    expect(root().getAttribute('data-tl-state')).toBe('stacked');
+    expect(handles()).toHaveLength(0);
+    resizeHeight(height);
+    expect(root().getAttribute('data-tl-state')).toBeNull();
+  }
+
+  it('stacks its panes, and gives them their sizes back when the height suffices', async () => {
+    mountVertical(buttonPane('a', { size: 30 }), buttonPane('b', { size: 70 }));
+    const before = document.getElementById('a');
+
+    resizeHeight(300);
+    expect(root().getAttribute('data-tl-state')).toBe('stacked');
+    expect(handles()).toHaveLength(0);
+    expect(flexes()).toEqual(['', '']);
+
+    resizeHeight(800);
+    expect(root().getAttribute('data-tl-state')).toBeNull();
+    expect(handles()).toHaveLength(1);
+    expect(flexes()).toEqual(['30 1 0%', '70 1 0%']);
+    expect(document.getElementById('a')).toBe(before);
+    await settle();
+    expect(sent).toEqual([]);
+  });
+
+  it('needs the usable height of filling content per open pane, and the handle between them', () => {
+    mountVertical(buttonPane('a'), buttonPane('b'));
+    expectNeeds(160 + 8 + 160);
+  });
+
+  it('needs the minimum size of a pane where it is larger', () => {
+    mountVertical(buttonPane('a', { minSize: 250 }), buttonPane('b', { minSize: 100 }));
+    expectNeeds(250 + 8 + 160);
+  });
+
+  it('needs the size of a pane in pixels where it is smaller, at least its minimum size', () => {
+    mountVertical(buttonPane('a', { unit: 'px', size: 60 }), buttonPane('b', { unit: 'px', size: 40, minSize: 90 }),
+      buttonPane('c', { unit: 'px', size: 500 }));
+    expectNeeds(60 + 8 + 90 + 8 + 160);
+  });
+
+  it('needs the height a collapsed pane is laid out with', () => {
+    mountVertical(buttonPane('a'), buttonPane('b'), buttonPane('c', { collapsed: true, unit: 'px', size: 36 }));
+    Object.defineProperty(panes()[2], 'offsetHeight', { configurable: true, get: () => 52 });
+    expectNeeds(160 + 8 + 160 + 52);
+  });
+
+  it('needs higher handles where a finger is the only pointer', () => {
+    fakeMedia(TOUCH_ONLY);
+    mountVertical(buttonPane('a'), buttonPane('b'));
+    expectNeeds(160 + 44 + 160);
+  });
+
+  it('does not stack a single open pane', () => {
+    mountVertical(buttonPane('a'), buttonPane('b', { collapsed: true, unit: 'px', size: 36 }));
+    resizeHeight(100);
+    expect(root().getAttribute('data-tl-state')).toBeNull();
+  });
+});
+
 describe('a horizontal split panel the server lays out vertically for a compact window', () => {
   /** The panes as the server sends them for a compact window: equal shares in percent, no minimum widths. */
   const STACKED = MIN_CHILDREN.map(child => (child.collapsed ? child : { ...child, size: 33.33, unit: '%', minSize: 0 }));
 
-  it('places its panes below each other with handles between them, even where its width is narrow', async () => {
+  it('stays stacked when the server follows the display class', async () => {
     observeResizes();
+    fakeMedia();
     mountSplit({ orientation: 'horizontal', resizable: true, children: MIN_CHILDREN });
-    resize(300);
+    resize(700);
+    expect(root().getAttribute('data-tl-state')).toBeNull();
+
+    changeMedia(COMPACT);
     expect(root().getAttribute('data-tl-state')).toBe('stacked');
 
     act(() => sse.deliver(SPLIT_ID, { orientation: 'vertical', children: STACKED }));
 
     expect(root().classList.contains('tl-split--vertical')).toBe(true);
-    expect(root().getAttribute('data-tl-state')).toBeNull();
-    expect(handles()).toHaveLength(2);
-    expect(handles().map(h => h.getAttribute('aria-orientation'))).toEqual(['horizontal', 'horizontal']);
-    expect(flexes()).toEqual(['33.33 1 0%', '33.33 1 0%', '33.33 1 0%', '0 0 auto']);
-    expect(panes().map(pane => pane.style.minWidth)).toEqual(['', '', '', '']);
+    expect(root().getAttribute('data-tl-state')).toBe('stacked');
+    expect(handles()).toHaveLength(0);
     await settle();
     expect(sent).toEqual([]);
   });

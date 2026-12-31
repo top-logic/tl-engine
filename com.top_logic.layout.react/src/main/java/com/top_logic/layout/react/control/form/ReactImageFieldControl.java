@@ -294,8 +294,7 @@ public class ReactImageFieldControl extends ReactFormFieldControl implements Upl
 	 */
 	private void updateImages() {
 		List<Object> values = images(getFieldModel().getValue());
-		List<String> changed = _changedKeys;
-		List<String> keys = changed != null && changed.size() == values.size() ? changed : keys(values);
+		List<String> keys = isChanged(values) ? _changedKeys : keys(values);
 		List<Map<String, Object>> tiles = new ArrayList<>(values.size());
 		for (int n = 0, cnt = values.size(); n < cnt; n++) {
 			tiles.add(tile(keys.get(n), values.get(n)));
@@ -322,6 +321,17 @@ public class ReactImageFieldControl extends ReactFormFieldControl implements Upl
 			keys.add(key != null ? key : String.valueOf(_nextKey++));
 		}
 		return keys;
+	}
+
+	/**
+	 * Whether the given values are the images after the change this control is making.
+	 *
+	 * <p>
+	 * The field reports the displayed images again if the change is refused.
+	 * </p>
+	 */
+	private boolean isChanged(List<Object> values) {
+		return _changedKeys != null && _changedKeys.size() == values.size() && !values.equals(_values);
 	}
 
 	/**

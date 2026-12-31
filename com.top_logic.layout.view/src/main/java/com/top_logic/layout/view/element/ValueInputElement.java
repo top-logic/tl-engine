@@ -57,6 +57,7 @@ import com.top_logic.layout.react.control.CommandErrors;
 import com.top_logic.layout.react.control.IReactControl;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.form.ReactFormFieldControl;
+import com.top_logic.layout.react.control.form.ReactValueListControl;
 import com.top_logic.layout.react.control.layout.ReactFormFieldChromeControl;
 import com.top_logic.layout.react.control.select.OptionOrder;
 import com.top_logic.layout.react.field.FieldSpec;
@@ -508,14 +509,25 @@ public class ValueInputElement implements UIElement {
 		 * <p>
 		 * A shorter wait makes whatever is computed from the value - the rows a search narrows to -
 		 * follow the typing more closely, at the price of one round-trip per pause; a longer one
-		 * waits for the user to stop. Empty for the wait a typed input uses by default.
+		 * waits for the user to stop. Empty for the default behavior of the input.
 		 * </p>
 		 *
 		 * <p>
 		 * Only a value that is typed waits at all; a value that is picked - from a dropdown, a date
-		 * picker, a checkbox - reaches the channel with the choice. An input whose value the server
-		 * rewrites as it is stored, a number for instance, holds the value back until the input is
-		 * left and ignores the wait altogether.
+		 * picker, a checkbox - reaches the channel with the choice.
+		 * </p>
+		 *
+		 * <p>
+		 * A number, also a duration or a number with a unit, reaches the channel when the input is
+		 * left or Enter is pressed. With a wait stated here, it does so after each pause in typing as
+		 * well: the text stays as typed until the input is left, and a text that is no number yet
+		 * leaves the channel as it is. An empty input means no value.
+		 * </p>
+		 *
+		 * <p>
+		 * A date, a stored password, a web address and a text with a value normalizer reach the channel
+		 * when the input is left or Enter is pressed, since a value typed halfway cannot be told from
+		 * a complete one.
 		 * </p>
 		 */
 		@Name(DEBOUNCE)
@@ -969,8 +981,9 @@ public class ValueInputElement implements UIElement {
 	 * {@link SubmitOn#ENTER}, the Enter gesture of the field does, and a field without one - a text
 	 * area, in which Enter starts a new line - runs no command. In a field that is picked from,
 	 * every value the user produces is a finished one, and the binding reports it once it has
-	 * reached the channel. The command's executability rule decides per value, so the model needs
-	 * no attachment to a channel.
+	 * reached the channel. In a list of values the user types in, the command runs when the edit of a
+	 * value is finished, and on each value added, dropped or moved, whatever the submit gesture. The
+	 * command's executability rule decides per value, so the model needs no attachment to a channel.
 	 * </p>
 	 *
 	 * <p>
@@ -1010,7 +1023,19 @@ public class ValueInputElement implements UIElement {
 					break;
 			}
 		} else {
+			ReactValueListControl list = input instanceof ReactValueListControl values ? values : null;
+			if (list != null) {
+				list.setElementCommitListener(value -> {
+					if (invalidValue(value) == null) {
+						model.execute(value);
+					}
+				});
+			}
 			binding.setCommitListener(value -> {
+				if (list != null && list.isTyping()) {
+					// Reported by the list when the edit is finished.
+					return;
+				}
 				if (invalidValue(value) != null) {
 					// The value change reveals the problem at the field.
 					return;

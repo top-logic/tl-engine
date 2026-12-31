@@ -254,11 +254,11 @@ public final class FieldSpec {
 	 * </p>
 	 *
 	 * <p>
-	 * Ignored by a field that
+	 * A field that
 	 * {@link com.top_logic.layout.react.control.form.ReactFormFieldControl#setSendValueOnBlur(boolean)
-	 * sends its value on blur}, which holds a typed value back entirely until the field is left or
-	 * Enter is pressed.
-	 * The text, number and password inputs honour it.
+	 * sends its value on blur} holds a typed value back until the field is left or Enter is pressed.
+	 * Only a number input stores the number typed so far after a delay stated here, see
+	 * {@link com.top_logic.layout.react.control.form.ReactNumberInputControl#setDebounce(Long)}.
 	 * </p>
 	 */
 	public Long getDebounce() {

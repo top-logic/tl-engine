@@ -77,6 +77,7 @@ import com.top_logic.layout.react.control.form.ReactFormFieldControl;
 import com.top_logic.layout.react.control.form.ReactImageFieldControl;
 import com.top_logic.layout.react.control.form.ReactSliderControl;
 import com.top_logic.layout.react.control.form.ReactTextInputControl;
+import com.top_logic.layout.react.control.form.ReactValueListControl;
 import com.top_logic.layout.react.control.identity.ProjectionMode;
 import com.top_logic.layout.react.control.layout.ReactFormFieldChromeControl;
 import com.top_logic.layout.react.control.select.OptionOrder;
@@ -323,7 +324,7 @@ public class TestValueInputElement extends TestCase {
 	private static final int UNORDERED_CHOICE = 27;
 
 	/** The number of inputs in the test view. */
-	private static final int INPUT_COUNT = 36;
+	private static final int INPUT_COUNT = 39;
 
 	/**
 	 * Position of the input of the test view whose label is computed from the channel {@link #TERM},
@@ -354,6 +355,18 @@ public class TestValueInputElement extends TestCase {
 
 	/** Position of the mandatory checkbox whose command empties the channel. */
 	private static final int CLEARED_FLAG = 32;
+
+	/** Position of the number input of the test view with a debounce, running its command on every edit. */
+	private static final int TYPED_AMOUNT = 36;
+
+	/** Position of the number input of the test view without a debounce. */
+	private static final int PLAIN_AMOUNT = TYPED_AMOUNT + 1;
+
+	/** Position of the input of the test view holding several numbers, running its command on every edit. */
+	private static final int TYPED_AMOUNTS = PLAIN_AMOUNT + 1;
+
+	/** The channel the number inputs of the test view write to. */
+	private static final String AMOUNT = "amount";
 
 	/** Name of the module a test creates to see it offered by an input displaying the modules. */
 	private static final String CREATED_MODULE = "test.input.created";
@@ -395,6 +408,9 @@ public class TestValueInputElement extends TestCase {
 	/** The channel the text inputs of the test view write to. */
 	private ViewChannel _term;
 
+	/** The channel the number inputs of the test view write to. */
+	private ViewChannel _amount;
+
 	/** The channel the checkboxes of the test view write to. */
 	private ViewChannel _flag;
 
@@ -412,6 +428,8 @@ public class TestValueInputElement extends TestCase {
 		_viewContext = new DefaultViewContext(new HeadlessReactContext());
 		_term = new DefaultViewChannel(TERM);
 		_viewContext.registerChannel(TERM, _term);
+		_amount = new DefaultViewChannel(AMOUNT);
+		_viewContext.registerChannel(AMOUNT, _amount);
 		_flag = new DefaultViewChannel(FLAG);
 		_viewContext.registerChannel(FLAG, _flag);
 		_picked = new DefaultViewChannel(PICKED);
@@ -438,6 +456,7 @@ public class TestValueInputElement extends TestCase {
 		RecordingCommand.EXECUTED.clear();
 		_picked = null;
 		_flag = null;
+		_amount = null;
 		_term = null;
 		_viewContext = null;
 		_context = null;
@@ -928,6 +947,59 @@ public class TestValueInputElement extends TestCase {
 		assertEquals("The finished edit runs the command over the entered value.",
 			List.of(ENTERED), RecordingCommand.EXECUTED);
 		assertSame("The failure of the command is the failure of the commit.", RecordingCommand.FAILURE, result);
+	}
+
+	/**
+	 * A number input with a debounce writes the number typed so far into the channel, a text that is no
+	 * number yet leaves it alone, and the command runs only when the edit is finished.
+	 */
+	public void testANumberFollowsTheTypingWithADebounce() throws Exception {
+		ReactFormFieldControl control = input(TYPED_AMOUNT);
+		assertEquals(Boolean.TRUE, sendsWhileTyping(control));
+
+		control.executeClientCommand(ReactFormFieldControl.CMD_VALUE_TYPED, Map.of(FieldValueArguments.VALUE, "12"));
+		assertEquals(Double.valueOf(12), _amount.get());
+		control.executeClientCommand(ReactFormFieldControl.CMD_VALUE_TYPED, Map.of(FieldValueArguments.VALUE, "-"));
+		assertEquals(Double.valueOf(12), _amount.get());
+		assertEquals("Typing finishes no edit.", List.of(), RecordingCommand.EXECUTED);
+
+		control.executeClientCommand(ReactFormFieldControl.CMD_VALUE_CHANGED, Map.of(FieldValueArguments.VALUE, "13"));
+		CommandFailures.outcome(() -> control.executeClientCommand(ReactFormFieldControl.COMMIT_COMMAND, Map.of()));
+		assertEquals(Double.valueOf(13), _amount.get());
+		assertEquals(List.of(Double.valueOf(13)), RecordingCommand.EXECUTED);
+	}
+
+	/**
+	 * A list of numbers with a debounce follows the typing, too, and runs its command once when the
+	 * edit of a number is finished, and when a number is added.
+	 */
+	public void testAListOfNumbersRunsTheCommandOnTheFinishedEdit() throws Exception {
+		_amount.set(List.of(Double.valueOf(1)));
+		ReactFormFieldControl list = input(TYPED_AMOUNTS);
+		ReactControl first = list.displayedChildren().get(0);
+
+		first.executeClientCommand(ReactFormFieldControl.CMD_VALUE_TYPED, Map.of(FieldValueArguments.VALUE, "2"));
+		assertEquals(List.of(Double.valueOf(2)), _amount.get());
+		first.executeClientCommand(ReactFormFieldControl.CMD_VALUE_CHANGED, Map.of(FieldValueArguments.VALUE, "25"));
+		assertEquals("Typing finishes no edit.", List.of(), RecordingCommand.EXECUTED);
+
+		CommandFailures.outcome(() -> first.executeClientCommand(ReactFormFieldControl.COMMIT_COMMAND, Map.of()));
+		assertEquals(List.of(List.of(Double.valueOf(25))), RecordingCommand.EXECUTED);
+
+		list.executeClientCommand(ReactValueListControl.CMD_ADD_ELEMENT, Map.of());
+		assertEquals("An added value is finished at once.", 2, RecordingCommand.EXECUTED.size());
+	}
+
+	/** A number input without a debounce does not ask for what is typed so far. */
+	public void testANumberWaitsForTheFinishedEditWithoutADebounce() throws Exception {
+		assertFalse(Boolean.TRUE.equals(sendsWhileTyping(input(PLAIN_AMOUNT))));
+	}
+
+	private static Object sendsWhileTyping(ReactFormFieldControl control) throws IOException {
+		TagWriter out = new TagWriter();
+		control.write(out);
+		return Boolean.valueOf(out.toString().replace("&quot;", "\"")
+			.contains(key(TypingFieldState.SEND_WHILE_TYPING__PROP) + "true"));
 	}
 
 	/**

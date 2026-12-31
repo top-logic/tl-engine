@@ -8,8 +8,8 @@
  *
  * <p>The channel also tracks form fields that hold a debounced, not-yet-transmitted value (see
  * {@link registerPendingFlush}). Enqueueing an action command (any command except
- * {@link CMD_VALUE_CHANGED} itself) first flushes those pending values into the chain, so the
- * action always operates on the complete form state — e.g. submitting a login dialog with Enter
+ * {@link CMD_VALUE_CHANGED} and {@link CMD_VALUE_TYPED}) first flushes those pending values into the
+ * chain, so the action always operates on the complete form state — e.g. submitting a login dialog with Enter
  * while the password field still holds its latest keystrokes in the debounce window.</p>
  *
  * <p>A page that is leaving (see {@link isPageLeaving}) sends no command any more: the server it
@@ -32,6 +32,17 @@ import type { FileChooserJson } from '../state/control-state';
 
 /** Command name for transmitting a form-field value to the server. */
 export const CMD_VALUE_CHANGED = 'valueChanged';
+
+/**
+ * Command name for transmitting what the user has typed so far into a field that sends its value when
+ * the edit is finished. Must match {@code ReactFormFieldControl#CMD_VALUE_TYPED}.
+ */
+export const CMD_VALUE_TYPED = 'valueTyped';
+
+/** Whether the command transmits the value of a field, rather than being an action on the values. */
+function isFieldValue(command: string): boolean {
+  return command === CMD_VALUE_CHANGED || command === CMD_VALUE_TYPED;
+}
 
 /**
  * Command name for reporting a form-field value the user has finished entering. Must match
@@ -128,10 +139,16 @@ type DeferrableCommand = Omit<CommandPayload, 'arguments'> & { arguments: Comman
 let _chain: Promise<unknown> = Promise.resolve();
 
 /**
- * Flush callbacks of fields currently holding a debounced value that has not been sent yet.
- * Each callback sends the field's pending value (through this channel) and deregisters itself.
+ * Sends the pending value of a field through this channel.
+ *
+ * <p>For a {@link CommandOptions.background background} command, which is no gesture of the user, a
+ * field that reports what is typed while the edit goes on sends such a {@link CMD_VALUE_TYPED report}
+ * instead: it stays registered, since its edit is not finished.</p>
  */
-const _pendingFlushes = new Set<() => Promise<void>>();
+export type PendingFlush = (background: boolean) => Promise<void>;
+
+/** Flush callbacks of fields currently holding a debounced value that has not been sent yet. */
+const _pendingFlushes = new Set<PendingFlush>();
 
 /** The number of the last event the server wrote before any of the answers received so far. */
 let _answeredEvent = 0;
@@ -287,9 +304,9 @@ const TIDY_UP: Readonly<CommandOptions> = Object.freeze({ ...BACKGROUND_REPORT, 
 /**
  * Enqueues a command into the strict FIFO chain.
  *
- * <p>For an action command (anything but {@link CMD_VALUE_CHANGED}), all pending debounced field
- * values are flushed first, unless {@link CommandOptions.flushFields} says otherwise. The flushes
- * enqueue their {@link CMD_VALUE_CHANGED} sends synchronously, so they precede the action in the
+ * <p>For an action command (anything but {@link CMD_VALUE_CHANGED} and {@link CMD_VALUE_TYPED}), all
+ * pending debounced field values are flushed first, unless {@link CommandOptions.flushFields} says otherwise. The flushes
+ * enqueue their sends synchronously, so they precede the action in the
  * chain and are processed by the server before the action runs.</p>
  *
  * <p>A command whose answer asks for files gets them uploaded, see {@link serveFileRequest}; the
@@ -299,9 +316,9 @@ const TIDY_UP: Readonly<CommandOptions> = Object.freeze({ ...BACKGROUND_REPORT, 
  * the user waits for from now until its answer has arrived (see {@link busyCommandEnqueued}).</p>
  *
  * <p>A command sent with {@link CommandOptions.ignoreStaleUi} carries {@link FIELD_IGNORE_STALE_UI} in
- * its payload. So does every {@link CMD_VALUE_CHANGED}: a value for a field that left the display
- * was abandoned with its field, which is no error. Unlike a command sent with the option, a
- * {@link CMD_VALUE_CHANGED} answered with {@link ERROR_CODE_STALE_UI} still loads the page
+ * its payload. So does every value of a field ({@link CMD_VALUE_CHANGED}, {@link CMD_VALUE_TYPED}): a
+ * value for a field that left the display was abandoned with its field, which is no error. Unlike a
+ * command sent with the option, such a command answered with {@link ERROR_CODE_STALE_UI} still loads the page
  * again.</p>
  *
  * @param payload the command; its arguments may be given as a function, see {@link CommandArguments}.
@@ -315,10 +332,10 @@ export function enqueueCommand(
   options?: CommandOptions,
 ): Promise<CommandResponse | undefined> {
   const chooser = options?.fileChooser ? openFileChooser(options.fileChooser) : undefined;
-  if (payload.command !== CMD_VALUE_CHANGED && options?.flushFields !== false) {
-    void flushPendingFieldValues();
+  if (!isFieldValue(payload.command) && options?.flushFields !== false) {
+    void flushPendingFieldValues(options?.background === true);
   }
-  const sent = options?.ignoreStaleUi || payload.command === CMD_VALUE_CHANGED
+  const sent = options?.ignoreStaleUi || isFieldValue(payload.command)
     ? { ...payload, [FIELD_IGNORE_STALE_UI]: true }
     : payload;
   const result = _chain.then(() => post(url, sent, options));
@@ -368,15 +385,15 @@ export function leavePageWhenAnswered(url?: string): void {
  * Registers a field's flush callback while the field holds a debounced, not-yet-sent value.
  *
  * <p>The callback must be identity-stable for the lifetime of the field and must deregister
- * itself (via {@link unregisterPendingFlush}) when it runs, so a flush is never invoked
- * twice for the same pending value.</p>
+ * itself (via {@link unregisterPendingFlush}) when it finishes the edit, so the same pending value is
+ * never sent twice.</p>
  */
-export function registerPendingFlush(flush: () => Promise<void>): void {
+export function registerPendingFlush(flush: PendingFlush): void {
   _pendingFlushes.add(flush);
 }
 
 /** Removes a flush callback registered via {@link registerPendingFlush}. */
-export function unregisterPendingFlush(flush: () => Promise<void>): void {
+export function unregisterPendingFlush(flush: PendingFlush): void {
   _pendingFlushes.delete(flush);
 }
 
@@ -386,11 +403,13 @@ export function unregisterPendingFlush(flush: () => Promise<void>): void {
  * <p>The sends are enqueued synchronously during this call; the returned promise resolves when
  * all of them have been answered by the server. Callers that only need ordering relative to a
  * command they enqueue afterwards need not await it — the FIFO chain already guarantees that.</p>
+ *
+ * @param background whether the values are sent for a background command, see {@link PendingFlush}.
  */
-export function flushPendingFieldValues(): Promise<void> {
+export function flushPendingFieldValues(background = false): Promise<void> {
   if (_pendingFlushes.size === 0) {
     return Promise.resolve();
   }
   const flushes = Array.from(_pendingFlushes);
-  return Promise.all(flushes.map((flush) => flush())).then(() => undefined);
+  return Promise.all(flushes.map((flush) => flush(background))).then(() => undefined);
 }

@@ -550,9 +550,16 @@ export interface TypingFieldStateJson extends FieldStateJson {
 	/**
 	 * Whether a typed value is held back until the field loses focus or Enter is pressed in a
 	 * single-line input, instead of being sent while the user is still typing. Takes precedence over
-	 * {@link TypingFieldStateJson.debounceMs}.
+	 * {@link TypingFieldStateJson.debounceMs}, unless the field also {@link TypingFieldStateJson.sendWhileTyping sends while typing}.
 	 */
 	sendValueOnBlur: boolean;
+
+	/**
+	 * Whether a field with {@link TypingFieldStateJson.sendValueOnBlur} additionally reports what is typed so far with
+	 * the command `valueTyped`, each time the typing pauses for {@link TypingFieldStateJson.debounceMs}. The text
+	 * stays held back: it is shown as typed, and the finished edit sends it as the value.
+	 */
+	sendWhileTyping: boolean;
 
 	/**
 	 * Whether a finished edit sends the command `commit`: leaving the field after a change,

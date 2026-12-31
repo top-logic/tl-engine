@@ -548,9 +548,16 @@ message TypingFieldState extends FieldState {
 	/**
 	 * Whether a typed value is held back until the field loses focus or Enter is pressed in a
 	 * single-line input, instead of being sent while the user is still typing. Takes precedence over
-	 * {@link #debounceMs}.
+	 * {@link #debounceMs}, unless the field also {@link #sendWhileTyping sends while typing}.
 	 */
 	bool sendValueOnBlur;
+
+	/**
+	 * Whether a field with {@link #sendValueOnBlur} additionally reports what is typed so far with
+	 * the command {@code valueTyped}, each time the typing pauses for {@link #debounceMs}. The text
+	 * stays held back: it is shown as typed, and the finished edit sends it as the value.
+	 */
+	bool sendWhileTyping;
 
 	/**
 	 * Whether a finished edit sends the command {@code commit}: leaving the field after a change,

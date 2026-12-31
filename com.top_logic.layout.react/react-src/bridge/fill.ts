@@ -13,7 +13,7 @@
 // scrolling column without a height of its own, so a control that has a natural height of its own (a table as high as
 // its rows, a split panel as high as its panes) takes it instead of filling.
 
-import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import React, { createContext, useContext, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 /**
  * CSS class of a control that fills the space its flex container offers, instead of growing with
@@ -55,11 +55,14 @@ const FlowHeightContext = createContext<number>(0);
 
 /**
  * Reports the given fill decision to the enclosing container while this component is mounted.
+ *
+ * The report is made before the browser lays out the change: a control displayed again whose container did not fill yet
+ * would be laid out as high as its content, which loses its scroll position.
  */
 function useFillReport(fills: boolean): void {
   const host = useContext(FillContext);
   const token = useMemo(() => ({}), []);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (host === null) {
       return undefined;
     }
@@ -107,28 +110,41 @@ export function useFill(fills: boolean, ownHeight = false): string {
  *          children.
  */
 export function useFillHost(alwaysFills = false): [string, FillHost] {
-  const fillingChildren = useRef<Set<object> | null>(null);
+  const outerHost = useContext(FillContext);
+  const token = useMemo(() => ({}), []);
+  const fillingChildren = useMemo(() => new Set<object>(), []);
+  // Reports to the enclosing container, `null` before the first report and after the last one.
+  const report = useRef<(() => void) | null>(null);
   const [childFills, setChildFills] = useState(false);
 
   const host = useMemo<FillHost>(() => ({
-    setChildFill(token: object, fills: boolean) {
-      let filling = fillingChildren.current;
-      if (filling === null) {
-        filling = new Set<object>();
-        fillingChildren.current = filling;
-      }
+    setChildFill(child: object, fills: boolean) {
       if (fills) {
-        filling.add(token);
+        fillingChildren.add(child);
       } else {
-        filling.delete(token);
+        fillingChildren.delete(child);
       }
-      setChildFills(filling.size > 0);
+      setChildFills(fillingChildren.size > 0);
+      // At once, not only when this container is rendered again: all containers around the child then change in one
+      // rendering, however deep they are nested.
+      report.current?.();
     },
-  }), []);
+  }), [fillingChildren]);
 
-  const fills = alwaysFills || childFills;
-  useFillReport(fills);
-  return [fills ? FILL_CLASS : '', host];
+  // Runs after the reports of the children mounted together with this container.
+  useLayoutEffect(() => {
+    if (outerHost === null) {
+      return undefined;
+    }
+    report.current = () => outerHost.setChildFill(token, alwaysFills || fillingChildren.size > 0);
+    report.current();
+    return () => {
+      report.current = null;
+      outerHost.setChildFill(token, false);
+    };
+  }, [outerHost, alwaysFills, token, fillingChildren]);
+
+  return [alwaysFills || childFills ? FILL_CLASS : '', host];
 }
 
 /**

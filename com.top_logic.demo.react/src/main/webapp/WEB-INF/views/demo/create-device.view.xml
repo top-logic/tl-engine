@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Create dialog for a device of the long list demo.
+	
+	The opening command creates a transient device with <create-transient> and binds it to "model". The
+	rack is no attribute of the device but the object containing it, so it is chosen in an input of its
+	own. "Create" stores the device in this rack, behind the devices already there, and writes it to
+	"selection" (bound to the selected device).
+-->
+<view>
+	<channels>
+		<channel name="model"/>
+		<channel name="selection"/>
+		<channel name="rack"
+			type="demo.racks:Rack"
+		/>
+	</channels>
+	<window width="500px">
+		<title>
+			<en>New device</en>
+			<de>Neues Gerät</de>
+		</title>
+		<form
+			initial-edit-mode="true"
+			input="model"
+			mode-switch="false"
+			with-inset="true"
+		>
+			<value-input
+				mandatory="true"
+				type="demo.racks:Rack"
+				value="rack"
+			>
+				<label>
+					<en>Rack</en>
+					<de>Rack</de>
+				</label>
+			</value-input>
+			<field attribute="name"/>
+			<field attribute="serialNumber"/>
+			<field attribute="description"/>
+			<commands>
+				<generic-command
+					image="css:bi bi-check-lg"
+					inputs="model, rack"
+					placement="BUTTON_BAR"
+				>
+					<label>
+						<en>Create</en>
+						<de>Erstellen</de>
+					</label>
+					<executability>
+						<disabled-if expr="if($rack == null, #('Choose the rack of the device.'@en, 'Wählen Sie das Rack des Geräts.'@de), null)"/>
+					</executability>
+					<with-transaction>
+						<commitMessage>
+							<en>Created device {0}.</en>
+							<de>Gerät {0} angelegt.</de>
+						</commitMessage>
+						<store-form-state/>
+						<execute-script function="$model.set(`demo.racks:Device#position`, max(0, $rack.get(`demo.racks:Rack#devices`).map(d -> $d.get(`demo.racks:Device#position`))) + 1)"/>
+						<persist-transient
+							container="rack"
+							reference="devices"
+						/>
+						<with-result>
+							<write-channel name="selection"/>
+						</with-result>
+					</with-transaction>
+					<close-dialog/>
+				</generic-command>
+			</commands>
+		</form>
+		<actions>
+			<button>
+				<action class="com.top_logic.layout.view.command.CancelDialogCommand"
+					image="css:bi bi-x-lg"
+				>
+					<label>
+						<en>Cancel</en>
+						<de>Abbrechen</de>
+					</label>
+				</action>
+			</button>
+		</actions>
+	</window>
+</view>

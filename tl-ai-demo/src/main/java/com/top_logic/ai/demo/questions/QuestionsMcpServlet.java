@@ -89,6 +89,15 @@ public class QuestionsMcpServlet extends HttpServlet {
 
 	private static final String ROOM = "room";
 
+	/** The rooms to book: what a person sees, by the value in the answer. */
+	private static final Map<String, String> ROOMS = new LinkedHashMap<>();
+
+	static {
+		ROOMS.put("r1", "Blue room (6 seats)");
+		ROOMS.put("r2", "Library (12 seats)");
+		ROOMS.put("r3", "Hall (80 seats)");
+	}
+
 	/** What a client must offer: all tools ask the person. */
 	private static final ClientCapabilities QUESTIONS = ClientCapabilities.builder()
 		.elicitation(new Elicitation(new Elicitation.Form(), new Elicitation.Url()))
@@ -184,11 +193,11 @@ public class QuestionsMcpServlet extends HttpServlet {
 			return ask("**Which room** do you want to book for tomorrow, 10:00?", schema(
 				Map.of(ROOM, property("string",
 					"title", "Room",
-					"enum", List.of("r1", "r2", "r3"),
-					"enumNames", List.of("Blue room (6 seats)", "Library (12 seats)", "Hall (80 seats)"))),
+					"enum", List.copyOf(ROOMS.keySet()),
+					"enumNames", List.copyOf(ROOMS.values()))),
 				List.of(ROOM)), null);
 		}
-		return told(answer, "Booked the room " + content(answer) + ".");
+		return told(answer, "Booked the room: " + ROOMS.get(content(answer).get(ROOM)) + ".");
 	}
 
 	private CallToolOutcome registerGuest(Call call) {

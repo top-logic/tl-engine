@@ -50,7 +50,7 @@ The places are those the element offers to a `<drop>` of dragged objects, and so
 | `<tree-table>` | `table`, `row`, `ordered` | `target`, or `parent` and `before`, see [tree tables](doc:view-layer/tree-tables#drag-and-drop) |
 | `<data-grid>` | - | `column` and `row` of the cell, see [data grids](doc:view-layer/layout#cards-in-columns-and-rows-data-grid) |
 | `<data-list>`, inside `<drops>` | `list`, `row` | `target` |
-| `<flow-diagram>` | `diagram`, `node` | `target`, and the point `x` and `y` |
+| `<flow-diagram>` | `diagram`, `node` | `target`, the point `x` and `y`, and the names in `parameters`, see the article `view-layer/flow-diagrams` of `tl-react-flow-server` |
 | `<panel>`, inside `<drops>` | - | none, the files belong to the panel as a whole |
 
 `<file-drop>` and `<drop>` stand side by side and never compete: a `<drop>` gets the objects dragged within the application, whatever kinds it accepts, and never a file; a `<file-drop>` gets files only.

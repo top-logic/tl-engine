@@ -5,6 +5,9 @@
  */
 package com.top_logic.react.flow.operations;
 
+import java.util.Collections;
+
+import com.top_logic.react.flow.data.Diagram;
 import com.top_logic.react.flow.data.GraphEdge;
 import com.top_logic.react.flow.data.SelectableBox;
 import com.top_logic.react.flow.data.Widget;
@@ -58,6 +61,61 @@ public class SelectionUtil {
 			return ((GraphEdge) widget).isSelected();
 		}
 		return false;
+	}
+
+	/**
+	 * Changes the selection of the given diagram as a click on the given element does.
+	 *
+	 * @param diagram
+	 *        The clicked diagram.
+	 * @param clicked
+	 *        The clicked {@link #isSelectable(Widget) selectable} element, {@code null} for a click on
+	 *        the empty area of the diagram.
+	 * @param ctrl
+	 *        Whether the control key is pressed: it adds the element to the selection of a diagram
+	 *        with {@link Diagram#isMultiSelect() multiple selection}, or takes a selected element out.
+	 * @param shift
+	 *        Whether the shift key is pressed: it adds the element to the selection of a diagram with
+	 *        multiple selection, and keeps a selected element.
+	 */
+	public static void click(Diagram diagram, Widget clicked, boolean ctrl, boolean shift) {
+		if (clicked == null) {
+			if (!ctrl && !shift) {
+				diagram.setIncrementalSelection(false);
+				for (Widget selected : diagram.getSelection()) {
+					setSelected(selected, false);
+				}
+				diagram.setSelection(Collections.emptyList());
+			}
+			return;
+		}
+
+		boolean wasSelected = isSelected(clicked);
+		if (wasSelected && ctrl) {
+			diagram.setIncrementalSelection(true);
+			diagram.getSelection().remove(clicked);
+			setSelected(clicked, false);
+			return;
+		}
+		if (wasSelected && shift) {
+			return;
+		}
+
+		if (diagram.isMultiSelect() && (ctrl || shift)) {
+			diagram.setIncrementalSelection(true);
+			diagram.getSelection().add(clicked);
+		} else {
+			diagram.setIncrementalSelection(false);
+			for (Widget selected : diagram.getSelection()) {
+				if (selected != clicked) {
+					setSelected(selected, false);
+				}
+			}
+			diagram.setSelection(Collections.singletonList(clicked));
+		}
+		if (!wasSelected) {
+			setSelected(clicked, true);
+		}
 	}
 
 }

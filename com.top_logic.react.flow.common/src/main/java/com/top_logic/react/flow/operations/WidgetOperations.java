@@ -9,6 +9,7 @@ import java.util.Collections;
 import java.util.List;
 
 import com.top_logic.react.flow.model.Drawable;
+import com.top_logic.react.flow.data.Diagram;
 import com.top_logic.react.flow.data.Widget;
 
 /**
@@ -30,6 +31,25 @@ public interface WidgetOperations extends Drawable, MapLike {
 	 */
 	default boolean isDropTargetByDefinition() {
 		return self().getUserObject() != null;
+	}
+
+	/**
+	 * The element this one is directly contained in, {@code null} for a {@link Diagram} and for an
+	 * element that is not part of any other.
+	 */
+	default Widget container() {
+		return null;
+	}
+
+	/**
+	 * The {@link Diagram} this element is part of, {@code null} if it is part of none.
+	 */
+	default Diagram getDiagram() {
+		Widget ancestor = self();
+		while (ancestor != null && !(ancestor instanceof Diagram)) {
+			ancestor = ancestor.container();
+		}
+		return (Diagram) ancestor;
 	}
 
 	/**

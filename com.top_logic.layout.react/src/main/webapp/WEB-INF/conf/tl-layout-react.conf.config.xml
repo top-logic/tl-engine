@@ -30,6 +30,24 @@
 			</instance>
 		</config>
 
+		<config service-class="com.top_logic.util.metrics.MetricsService">
+			<instance>
+				<recordings>
+					<recording name="tl.windows.open"
+						label="class.com.top_logic.layout.react.metrics.I18NConstants.WINDOWS_OPEN"
+					/>
+					<recording name="tl.actions"
+						display="seconds"
+						label="class.com.top_logic.layout.react.metrics.I18NConstants.ACTIONS"
+						tags="result"
+					/>
+				</recordings>
+				<binders>
+					<binder class="com.top_logic.layout.react.metrics.WindowMetrics"/>
+				</binders>
+			</instance>
+		</config>
+
 		<!-- Lets the browser windows follow the commits of other threads. -->
 		<config service-class="com.top_logic.layout.react.window.WindowModelEventService">
 			<instance class="com.top_logic.layout.react.window.WindowModelEventService"/>

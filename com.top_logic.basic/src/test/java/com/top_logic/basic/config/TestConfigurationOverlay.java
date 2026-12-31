@@ -8,10 +8,12 @@ package com.top_logic.basic.config;
 import java.io.StringWriter;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 import javax.xml.stream.XMLStreamException;
 
@@ -20,9 +22,11 @@ import org.w3c.dom.NamedNodeMap;
 import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
 
+import junit.framework.AssertionFailedError;
 import junit.framework.Test;
 import junit.framework.TestSuite;
 
+import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.BasicTestSetup;
 import test.com.top_logic.basic.config.AbstractTypedConfigurationTestCase;
 
@@ -50,6 +54,8 @@ public class TestConfigurationOverlay extends AbstractTypedConfigurationTestCase
 
 		String ENTRIES = "entries";
 
+		String UNORDERED_ENTRIES = "unordered-entries";
+
 		String ENTRY_MAP = "entry-map";
 
 		String VALUES = "values";
@@ -73,6 +79,11 @@ public class TestConfigurationOverlay extends AbstractTypedConfigurationTestCase
 		@Key(Entry.NAME)
 		@EntryTag("entry")
 		List<Entry> getEntries();
+
+		@Name(UNORDERED_ENTRIES)
+		@Key(Entry.NAME)
+		@EntryTag("entry")
+		Collection<Entry> getUnorderedEntries();
 
 		@Name(ENTRY_MAP)
 		@Key(Entry.NAME)
@@ -263,7 +274,7 @@ public class TestConfigurationOverlay extends AbstractTypedConfigurationTestCase
 		entries.add(newEntry("e4", "a4"));
 
 		String xml = overlayXml(base, edited);
-		assertElement(xml, "entry", OPERATION, "add", Entry.NAME, "e4", Entry.A, "a4");
+		assertElement(xml, "entry", OPERATION, "addOrUpdate", Entry.NAME, "e4", Entry.A, "a4");
 		// Only the changed property of the updated entry.
 		assertElement(xml, "entry", OPERATION, "update", Entry.NAME, "e2", Entry.B, "b2-edited");
 		assertElement(xml, "entry", OPERATION, "remove", Entry.NAME, "e3");
@@ -297,6 +308,42 @@ public class TestConfigurationOverlay extends AbstractTypedConfigurationTestCase
 		assertEquals(Arrays.asList("e0", "e3", "e1", "e4", "e2"), names(apply(base, xml).getEntries()));
 	}
 
+	/**
+	 * The entries of a property without order are added and updated without a position, wherever they
+	 * are in the edited configuration, and another order alone is no change.
+	 */
+	public void testUnorderedEntriesHaveNoPosition() throws Exception {
+		Root base = read("<root><unordered-entries>"
+			+ "<entry name='e1' a='a1'/><entry name='e2' a='a2'/><entry name='e3' a='a3'/>"
+			+ "</unordered-entries></root>");
+		Root edited = ConfigCopier.copy(base);
+		List<Entry> entries = new ArrayList<>(edited.getUnorderedEntries());
+		Entry e1 = entries.remove(0);
+		entries.add(e1);
+		edited.getUnorderedEntries().clear();
+		edited.getUnorderedEntries().addAll(entries);
+		assertEquals(Arrays.asList("e2", "e3", "e1"), names(edited.getUnorderedEntries()));
+		assertTrue(ConfigurationOverlay.create(base, edited).isEmpty());
+
+		e1.setA("a1-edited");
+		entries.add(0, newEntry("e0", "a0"));
+		entries.add(2, newEntry("e4", "a4"));
+		edited.getUnorderedEntries().clear();
+		edited.getUnorderedEntries().addAll(entries);
+
+		String xml = overlayXml(base, edited);
+		assertFalse(xml, xml.contains("config:position"));
+		assertFalse(xml, xml.contains("config:reference"));
+		assertElement(xml, "entry", OPERATION, "addOrUpdate", Entry.NAME, "e0", Entry.A, "a0");
+		assertElement(xml, "entry", OPERATION, "addOrUpdate", Entry.NAME, "e4", Entry.A, "a4");
+		assertElement(xml, "entry", OPERATION, "update", Entry.NAME, "e1", Entry.A, "a1-edited");
+		assertFalse(xml, xml.contains("e2"));
+
+		Root effective = apply(base, xml);
+		assertEquals(Arrays.asList("e1", "e2", "e3", "e0", "e4"), names(effective.getUnorderedEntries()));
+		assertEquals("a1-edited", entry(effective.getUnorderedEntries(), "e1").getA());
+	}
+
 	public void testMap() throws Exception {
 		Root base = read(BASE);
 		Root edited = ConfigCopier.copy(base);
@@ -306,10 +353,92 @@ public class TestConfigurationOverlay extends AbstractTypedConfigurationTestCase
 		map.put("m3", newEntry("m3", "x3"));
 
 		String xml = overlayXml(base, edited);
-		assertElement(xml, "entry", OPERATION, "add", Entry.NAME, "m3", Entry.A, "x3");
+		assertElement(xml, "entry", OPERATION, "addOrUpdate", Entry.NAME, "m3", Entry.A, "x3");
 		assertElement(xml, "entry", OPERATION, "update", Entry.NAME, "m1", Entry.A, "x1-edited");
 		assertElement(xml, "entry", OPERATION, "remove", Entry.NAME, "m2");
 		assertRoundTrip(base, edited, xml);
+	}
+
+	/**
+	 * An entry the overlay adds that has become part of the base is no conflict: it exists once, with
+	 * the values of the overlay where it has some.
+	 */
+	public void testAddedEntryBecomesPartOfBase() throws Exception {
+		Root base = read(BASE);
+		Root edited = ConfigCopier.copy(base);
+		edited.getEntries().add(newEntry("e4", "a4"));
+		edited.getEntryMap().put("m3", newEntry("m3", "x3"));
+		String xml = overlayXml(base, edited);
+
+		Root changedBase = read(BASE
+			.replace("<entry name='e2'", "<entry name='e4' a='base' b='base'/><entry name='e2'")
+			.replace("<entry name='m2'", "<entry name='m3' a='base' b='base'/><entry name='m2'"));
+		Root effective = apply(changedBase, xml);
+
+		// Without a position in the overlay, the entry stays where the base has it.
+		assertEquals(Arrays.asList("e1", "e4", "e2", "e3"), names(effective.getEntries()));
+		assertEquals("a4", entry(effective.getEntries(), "e4").getA());
+		assertEquals("base", entry(effective.getEntries(), "e4").getB());
+		assertEquals(Arrays.asList("m1", "m3", "m2"), new ArrayList<>(effective.getEntryMap().keySet()));
+		assertEquals("x3", effective.getEntryMap().get("m3").getA());
+		assertEquals("base", effective.getEntryMap().get("m3").getB());
+	}
+
+	/**
+	 * Entries the overlay adds at a position keep the order of the overlay, wherever the base has
+	 * them meanwhile.
+	 */
+	public void testAddedEntryBecomesPartOfBaseKeepsOrder() throws Exception {
+		Root base = read(BASE);
+		Root edited = ConfigCopier.copy(base);
+		edited.getEntries().add(0, newEntry("e0", "a0"));
+		edited.getEntries().add(2, newEntry("e4", "a4"));
+		edited.getEntries().add(3, newEntry("e5", "a5"));
+		String xml = overlayXml(base, edited);
+		List<String> expected = Arrays.asList("e0", "e1", "e4", "e5", "e2", "e3");
+		assertEquals(expected, names(apply(base, xml).getEntries()));
+
+		String e0 = "<entry name='e0' a='base'/>";
+		String e4 = "<entry name='e4' a='base'/>";
+		String e5 = "<entry name='e5' a='base'/>";
+		for (String delivered : Arrays.asList(e0, e4, e5, e5 + e4, e4 + e0, e5 + e4 + e0)) {
+			Root atEnd = read(BASE.replace("</entries>", delivered + "</entries>"));
+			assertEquals(delivered, expected, names(apply(atEnd, xml).getEntries()));
+			Root atStart = read(BASE.replace("<entries>", "<entries>" + delivered));
+			assertEquals(delivered, expected, names(apply(atStart, xml).getEntries()));
+		}
+	}
+
+	/**
+	 * An entry the overlay updates that is no longer part of the base is an error, for a list and a
+	 * map.
+	 */
+	public void testUpdatedEntryVanishedFromBase() throws Exception {
+		Root base = read(BASE);
+
+		Root editedList = ConfigCopier.copy(base);
+		entry(editedList.getEntries(), "e2").setA("edited");
+		assertApplyFails("No list entry to update with key 'e2'",
+			read(BASE.replace("<entry name='e2' a='a2' b='b2'/>", "")), overlayXml(base, editedList));
+
+		Root editedMap = ConfigCopier.copy(base);
+		editedMap.getEntryMap().get("m2").setA("edited");
+		assertApplyFails("No value to update for value with key 'm2'",
+			read(BASE.replace("<entry name='m2' a='x2'/>", "")), overlayXml(base, editedMap));
+	}
+
+	private void assertApplyFails(String expectedError, Root base, String xml) {
+		try {
+			apply(base, xml);
+		} catch (AssertionFailedError | ConfigurationException | RuntimeException ex) {
+			BasicTestCase.assertErrorMessage("Unexpected error message.",
+				Pattern.compile(Pattern.quote(expectedError)), ex);
+			return;
+		} finally {
+			// The context remembers the error.
+			initDefaultTest();
+		}
+		fail("Must not be applied: " + xml);
 	}
 
 	public void testUnkeyedListChanged() throws Exception {
@@ -449,7 +578,7 @@ public class TestConfigurationOverlay extends AbstractTypedConfigurationTestCase
 		return result;
 	}
 
-	private static Entry entry(List<Entry> entries, String name) {
+	private static Entry entry(Collection<Entry> entries, String name) {
 		for (Entry entry : entries) {
 			if (name.equals(entry.getName())) {
 				return entry;
@@ -458,7 +587,7 @@ public class TestConfigurationOverlay extends AbstractTypedConfigurationTestCase
 		throw new AssertionError("No entry '" + name + "'.");
 	}
 
-	private static List<String> names(List<Entry> entries) {
+	private static List<String> names(Collection<Entry> entries) {
 		List<String> result = new ArrayList<>();
 		for (Entry entry : entries) {
 			result.add(entry.getName());

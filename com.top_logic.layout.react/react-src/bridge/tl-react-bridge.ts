@@ -1257,20 +1257,23 @@ const KeyboardScopeContext = createContext<KeyboardScope | null>(null);
  *        keys while focused). Defaults to always active (modal dialogs/windows).
  * @param modal
  *        When true, the scope traps all gestures: keys it does not bind do not fall through to
- *        scopes below (the page behind a dialog). Defaults to false.
+ *        scopes below (the page behind a dialog). May change while the scope is open. Defaults to false.
  * @param label
  *        The name of the area of the scope (the title of a window, "Table"), which heads its keys in
  *        the overview of the keyboard shortcuts; absent: none.
  */
 const KeyboardScopeProvider: React.FC<{ active?: () => boolean; modal?: boolean; label?: string; children?: React.ReactNode }> =
   ({ active, modal, label, children }) => {
-    // Keep the latest predicate and label without recreating the scope on every render.
+    // Keep the latest predicate, modality and label without recreating the scope on every render.
     const activeRef = React.useRef(active);
     activeRef.current = active;
+    const modalRef = React.useRef(modal);
+    modalRef.current = modal;
     const labelRef = React.useRef(label);
     labelRef.current = label;
     const scope = React.useMemo(
-      () => createScope(() => (activeRef.current ? activeRef.current() : true), modal === true, () => labelRef.current),
+      () => createScope(() => (activeRef.current ? activeRef.current() : true), () => modalRef.current === true,
+        () => labelRef.current),
       []
     );
     React.useEffect(() => registerScope(scope), [scope]);
@@ -1400,6 +1403,8 @@ const EscapeToClose: React.FC<{ onClose: () => void }> = ({ onClose }) => {
  *        closed (a menu closed with Escape answers its trigger), and answering {@code null} keeps the
  *        previously focused element; one drawn anew meanwhile is found by its ID. {@code fallback} picks the element that gets a lost focus when
  *        the previously focused one has left the page, or nothing had the focus.
+ *        {@code beneath: true} puts the trap under those already engaged, for a surface that becomes modal while it is
+ *        open: a dialog opened over it stays the one the focus is confined to.
  *        <p>While another modal surface covers the element the focus returns to - the question a
  *        command asked before it closed this surface - the return waits until that one is closed.</p>
  *        <p>The focus returns without scrolling: closing the surface shows the page as the user left it.</p>
@@ -1414,6 +1419,7 @@ function useFocusTrap(
     restore?: 'always' | 'from-inside';
     restoreTo?: () => HTMLElement | null;
     fallback?: () => HTMLElement | null;
+    beneath?: boolean;
   } = {}
 ): void {
   // Read when the surface closes, so it is the one of the latest render.
@@ -1450,10 +1456,10 @@ function useFocusTrap(
       }
       return cur;
     };
-    const unpush = options.trap === false ? () => {} : pushTrap(() => ref.current, preferredTarget);
+    const unpush = options.trap === false ? () => {} : pushTrap(() => ref.current, preferredTarget, options.beneath);
 
     const target = preferredTarget();
-    if (target && target !== document.activeElement) {
+    if (target && target !== document.activeElement && !isBehindTrap(target)) {
       target.focus({ preventScroll: options.preventScroll === true });
     }
 

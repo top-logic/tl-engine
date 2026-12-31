@@ -395,7 +395,7 @@ public class EmbeddedColumns implements ColumnDeclaration {
 	 * {@link ColumnSetup#elementwise(Comparator) element by element} by the same comparator. It
 	 * exists where the embedded column does, has a cell for a row where the embedded column has one
 	 * for the embedded object, and its heading is the {@link ColumnSetup#header()
-	 * heading} of the embedded column.
+	 * heading} of the embedded column. The command of its cells sees the embedded object as its row.
 	 *
 	 * @param setup
 	 *        The column as the embedded object's own table would show it.
@@ -432,7 +432,8 @@ public class EmbeddedColumns implements ColumnDeclaration {
 			setup.header(),
 			setup.released(),
 			setup.emptyGroupLabel(),
-			setup.mismatches());
+			setup.mismatches(),
+			setup.onActivate() == null ? null : setup.onActivate().embedded(navigation));
 	}
 
 	/**

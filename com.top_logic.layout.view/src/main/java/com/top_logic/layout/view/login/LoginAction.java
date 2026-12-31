@@ -5,6 +5,8 @@
  */
 package com.top_logic.layout.view.login;
 
+import com.top_logic.base.accesscontrol.FailedLoginMetric;
+import com.top_logic.base.accesscontrol.RetryDeniedException;
 import com.top_logic.layout.view.command.WithValueArgument;
 import java.util.Arrays;
 
@@ -139,8 +141,13 @@ public class LoginAction implements ViewAction {
 		String accountKey = LoginFailuresModule.accountKey(userName, displayContext.asRequest());
 		try {
 			// Refuses with the too-many-attempts message while the account is backing off.
-			loginFailures.checkRetry(accountKey,
-				com.top_logic.layout.component.configuration.I18NConstants.ERROR_TOO_MANY_LOGIN_ATTEMPS__TIMEOUT);
+			try {
+				loginFailures.checkRetry(accountKey,
+					com.top_logic.layout.component.configuration.I18NConstants.ERROR_TOO_MANY_LOGIN_ATTEMPS__TIMEOUT);
+			} catch (RetryDeniedException ex) {
+				FailedLoginMetric.PASSWORD.count();
+				throw ex;
+			}
 
 			boolean success;
 			try {

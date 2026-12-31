@@ -283,6 +283,16 @@ public class I18NConstants extends I18NConstantsBase {
 	 */
 	public static ResKey NOTICE_SETTINGS_APPLIED_AFTER_JOB;
 
+	/**
+	 * @en Duration of commands
+	 */
+	public static ResKey COMMANDS;
+
+	/**
+	 * @en Running commands
+	 */
+	public static ResKey COMMANDS_RUNNING;
+
 	static {
 		initConstants(I18NConstants.class);
 	}

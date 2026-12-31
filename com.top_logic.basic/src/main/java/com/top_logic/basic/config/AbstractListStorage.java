@@ -6,6 +6,7 @@
 package com.top_logic.basic.config;
 
 import java.util.List;
+import java.util.Set;
 
 import com.top_logic.basic.Log;
 
@@ -73,17 +74,21 @@ abstract class AbstractListStorage<K, V> {
 	 * property.
 	 *
 	 * <p>
-	 * If the list contains no item with the given key value, the list stays unchanged and a
-	 * warning is reported: a configuration layer may remove an entry that the underlying layers do
-	 * not define.
+	 * If the list contains no item with the given key value, the list stays unchanged.
 	 * </p>
 	 *
 	 * Must only be called if key property is not <code>null</code>.
 	 *
 	 * @param reference
 	 *        the value of the key property in the item to remove.
+	 * @return Whether the list contained such an item.
 	 */
-	abstract void remove(K reference);
+	abstract boolean remove(K reference);
+
+	/**
+	 * The key values of all items that have one, empty for a list without key property.
+	 */
+	abstract Set<Object> keys();
 
 	/**
 	 * Replaces an item of the list with a new item at the same position.

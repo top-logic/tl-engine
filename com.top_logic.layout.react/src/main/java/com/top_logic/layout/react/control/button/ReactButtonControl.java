@@ -43,6 +43,9 @@ public class ReactButtonControl extends ReactControl {
 
 	private Runnable _modelChangeHandler;
 
+	/** @see #setContent(ReactControl) */
+	private ReactControl _content;
+
 	/**
 	 * The display mode asked for a button backed by a {@link CommandModel}: the command's own, else
 	 * the {@link #setDefaultDisplayMode(ButtonDisplayMode) default of its container}; {@code null}
@@ -185,6 +188,29 @@ public class ReactButtonControl extends ReactControl {
 	 */
 	public void setLabel(String label) {
 		putState(ButtonState.LABEL__PROP, label);
+	}
+
+	/**
+	 * Lets the button display the given control instead of its image and its label.
+	 *
+	 * <p>
+	 * The button is as large as the control and looks like it, in the color of a link while it can be
+	 * pressed. The control takes no input of its own: a press anywhere on it, also on a link in it,
+	 * presses the button. The {@link #setLabel(String) label} stays the accessible name of the button
+	 * and must say what the control displays.
+	 * </p>
+	 *
+	 * @param content
+	 *        The control to display, {@code null} to show image and label. The button disposes it, also
+	 *        when another one takes its place.
+	 */
+	public void setContent(ReactControl content) {
+		ReactControl former = _content;
+		_content = content;
+		putState(ButtonState.CONTENT__PROP, content);
+		if (former != null && former != content) {
+			former.cleanupTree();
+		}
 	}
 
 	/**

@@ -15,9 +15,7 @@ import java.util.TreeSet;
 
 import com.top_logic.ai.core.security.report.SecurityRoleKind;
 import com.top_logic.ai.core.security.EffectiveToolAccess;
-import com.top_logic.ai.core.security.RoleToolAccess;
 import com.top_logic.ai.classic.security.layout.PolicyDraft.BackgroundChoice;
-import com.top_logic.ai.classic.security.layout.PolicyDraft.BaselineChoice;
 import com.top_logic.ai.classic.security.layout.PolicyDraft.CellState;
 import com.top_logic.util.TLCollator;
 
@@ -245,40 +243,17 @@ public final class PolicyMatrix {
 	// ---------------------------------------------- the two rows no role owns
 
 	/**
-	 * Whether the basic permissions grant the given capability group, as the baseline row shows it.
-	 *
-	 * <p>
-	 * Under {@link BaselineChoice#DEFAULT} that is the shipped default, which no cell of the policy
-	 * says; the row shows it locked.
-	 * </p>
+	 * Whether all users are granted the given capability group.
 	 */
-	public boolean baselineCell(String group) {
-		switch (_draft.baselineChoice()) {
-			case DEFAULT:
-				return RoleToolAccess.DEFAULT_BASELINE.contains(group);
-			case NOTHING:
-				return false;
-			default:
-				return _draft.baselineGroups().contains(group);
-		}
+	public boolean allUsersCell(String group) {
+		return _draft.allUsersGroups().contains(group);
 	}
 
 	/**
-	 * Grants the given capability group to everybody, or stops doing so.
-	 *
-	 * <p>
-	 * Only while the basic permissions are an own list; the other two states say nothing a cell could
-	 * change.
-	 * </p>
-	 *
-	 * @return Whether the cell could be written.
+	 * Grants the given capability group to all users, or stops doing so.
 	 */
-	public boolean setBaselineCell(String group, boolean granted) {
-		if (_draft.baselineChoice() != BaselineChoice.CUSTOM) {
-			return false;
-		}
-		_draft.setBaselineGroups(toggled(_draft.baselineGroups(), group, granted));
-		return true;
+	public void setAllUsersCell(String group, boolean granted) {
+		_draft.setAllUsersGroups(toggled(_draft.allUsersGroups(), group, granted));
 	}
 
 	/**

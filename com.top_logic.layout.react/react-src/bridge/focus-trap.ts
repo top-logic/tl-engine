@@ -217,12 +217,17 @@ function onTabKey(e: KeyboardEvent): void {
   (e.shiftKey ? stops[stops.length - 1] : stops[0])?.focus();
 }
 
-/** Registers a focus trap; returns an unregister function. Higher id == more recently opened == topmost. */
+/**
+ * Registers a focus trap; returns an unregister function. The trap with the highest ID is the topmost one: the one
+ * registered last, unless it is registered `beneath` those already there.
+ */
 export function pushTrap(
   getElement: () => HTMLElement | null,
-  getFocusTarget?: () => HTMLElement | null
+  getFocusTarget?: () => HTMLElement | null,
+  beneath = false
 ): () => void {
-  const trap: FocusTrap = { id: _nextId++, getElement, getFocusTarget };
+  const id = beneath && _traps.length > 0 ? Math.min(..._traps.map(trap => trap.id)) - 1 : _nextId++;
+  const trap: FocusTrap = { id, getElement, getFocusTarget };
   _traps.push(trap);
   return () => {
     const i = _traps.indexOf(trap);

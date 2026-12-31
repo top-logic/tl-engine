@@ -15,6 +15,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import com.top_logic.base.accesscontrol.AuthorizationUtil;
+import com.top_logic.base.accesscontrol.FailedLoginMetric;
 import com.top_logic.base.accesscontrol.Login;
 import com.top_logic.base.accesscontrol.Login.AccountLockedException;
 import com.top_logic.basic.Logger;
@@ -198,6 +199,23 @@ public final class EndpointAuthentication {
 	 */
 	public static Caller resolve(Authenticator authenticator, HttpServletRequest req, HttpServletResponse resp,
 			Class<?> requester) throws AuthenticationFailure {
+		Caller caller;
+		try {
+			caller = internalResolve(authenticator, req, resp, requester);
+		} catch (AuthenticationFailure ex) {
+			if (ex.isCredentialsRejected()) {
+				FailedLoginMetric.API.count();
+			}
+			throw ex;
+		}
+		if (caller == null) {
+			FailedLoginMetric.API.count();
+		}
+		return caller;
+	}
+
+	private static Caller internalResolve(Authenticator authenticator, HttpServletRequest req,
+			HttpServletResponse resp, Class<?> requester) throws AuthenticationFailure {
 		return ThreadContext.<Caller, AuthenticationFailure, RuntimeException> inSystemContext(requester,
 			() -> {
 				GrantedScopes.clear(req);

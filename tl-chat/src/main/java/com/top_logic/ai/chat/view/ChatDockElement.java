@@ -28,6 +28,7 @@ import com.top_logic.layout.DisplayDimension;
 import com.top_logic.layout.basic.ThemeImage;
 import com.top_logic.layout.react.control.IReactControl;
 import com.top_logic.layout.react.reveal.ChildRevealer;
+import com.top_logic.layout.responsive.DisplayClass;
 import com.top_logic.layout.view.ChildGroup;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
@@ -54,6 +55,11 @@ import com.top_logic.layout.view.navigation.RevealRegistry;
  * Nothing reflows when it opens: the panel is a fixed-position card over the work area, so no pane
  * appears, no table gets narrower, and closing it puts the page back untouched. The page behind
  * stays usable while the dock is open.
+ * </p>
+ *
+ * <p>
+ * The launcher stands in the lower corner at the end of the line until the user moves it along the
+ * lower edge of the window, to reach what it covers there. The panel opens above it, entirely visible.
  * </p>
  *
  * <p>
@@ -96,8 +102,15 @@ import com.top_logic.layout.view.navigation.RevealRegistry;
  * </p>
  *
  * <p>
- * <b>A link to a page of the application closes the dock on a compact display</b>, where the open dock
- * covers the page: the user sees the page the link leads to, or the question about unsaved input that
+ * <b>Where the window is too small for a card, the open panel fills it</b>: on a phone, upright and
+ * sideways. The launcher gives way to a head with the title and the commands of what the panel shows and
+ * a button that closes the dock. The {@link Config#getWidth() size} of the card has no effect there, and
+ * the content is laid out as on a phone ({@link DisplayClass#COMPACT}).
+ * </p>
+ *
+ * <p>
+ * <b>A link to a page of the application closes a dock that fills the window</b>, where it covers the
+ * page: the user sees the page the link leads to, or the question about unsaved input that
  * keeps them on the current one. The server knows of the closed dock before the browser loads the
  * page. What the user wrote and an answer in progress are kept. A link to another site, one that opens
  * a window or a tab, and one to a place within the page leave the dock open.

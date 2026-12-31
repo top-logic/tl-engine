@@ -17,6 +17,7 @@ import jakarta.servlet.http.HttpServletRequest;
 
 import com.top_logic.base.accesscontrol.ApplicationPages;
 import com.top_logic.base.accesscontrol.ExternalLoginFailure;
+import com.top_logic.base.accesscontrol.FailedLoginMetric;
 import com.top_logic.base.accesscontrol.Login;
 import com.top_logic.base.accesscontrol.Login.AccountLockedException;
 import com.top_logic.base.accesscontrol.Login.InMaintenanceModeException;
@@ -78,9 +79,9 @@ import com.top_logic.util.license.LicenseTool;
  */
 public class LoginViewDialog extends AbstractTemplateDialog {
 
-	private static final String USERNAME_FIELD = "username";
+	static final String USERNAME_FIELD = "username";
 
-	private static final String PASSWORD_FIELD = "password";
+	static final String PASSWORD_FIELD = "password";
 
 	/**
 	 * Prefix of the names of the {@link CommandField}s starting an external login, followed by the
@@ -360,6 +361,7 @@ public class LoginViewDialog extends AbstractTemplateDialog {
 				success = Login.getInstance().checkUserPassword(userName, decryptedPassword, context.asRequest(),
 					context.asResponse());
 			} catch (RetryDeniedException ex) {
+				FailedLoginMetric.PASSWORD.count();
 				return loginDenied(userName, ex.getErrorKey());
 			} catch (InMaintenanceModeException ex) {
 				return loginRefused(Login.getMaintenanceMessage(userName));
@@ -433,8 +435,10 @@ public class LoginViewDialog extends AbstractTemplateDialog {
 		try {
 			Login.getInstance().checkMayLogIn(user);
 		} catch (InMaintenanceModeException ex) {
+			FailedLoginMetric.PASSWORD.count();
 			return loginRefused(Login.getMaintenanceMessage(userName));
 		} catch (AccountLockedException ex) {
+			FailedLoginMetric.PASSWORD.count();
 			return loginRefused(ex.getReason());
 		}
 

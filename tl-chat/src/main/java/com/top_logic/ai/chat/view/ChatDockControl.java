@@ -19,10 +19,14 @@ import com.top_logic.util.TLContextManager;
 import com.top_logic.ai.chat.view.ChatDockElement.Config;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.DisplayDimension;
+import com.top_logic.layout.responsive.DisplayClass;
+import com.top_logic.layout.responsive.DisplayClassModel;
+import com.top_logic.layout.responsive.DisplayClassModel.DisplayClassListener;
 import com.top_logic.layout.react.control.ReactCommandHandler;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.ReactParam;
 import com.top_logic.layout.react.control.overlay.ResizeArguments;
+import com.top_logic.layout.react.personalization.PersonalValueStore;
 import com.top_logic.layout.react.personalization.SizePersonalization;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
@@ -53,10 +57,24 @@ import com.top_logic.util.Resources;
  * </p>
  *
  * <p>
- * The user resizes the open panel at its edges away from the launcher ({@link #CMD_RESIZE}). The size is
+ * The user resizes the open panel at its top edge and its free side edge ({@link #CMD_RESIZE}). The size is
  * remembered per account under the dock's personalization key ({@link SizePersonalization}), so the
  * dock opens at it again after a reload and in a later session, until the user returns to the
  * configured size ({@link #CMD_RESET_SIZE}).
+ * </p>
+ *
+ * <p>
+ * The user also moves the launcher along the lower edge of the window ({@link #CMD_MOVE}). Its
+ * position is remembered per account like the size, but independently of it: a dock built later, also
+ * one in another window, shows the launcher where it was moved last, a dock already displayed in
+ * another window keeps it where it is.
+ * </p>
+ *
+ * <p>
+ * Where the browser window is too small for a card, the open panel fills it. The browser decides that and
+ * reports it ({@link #CMD_SET_FILLING}): the elements inside then have the display class
+ * {@link DisplayClass#COMPACT}, whatever the one of the window is - one after the other on a phone held
+ * sideways, too -, and the one of the window while the panel is a card.
  * </p>
  *
  * <p>
@@ -68,7 +86,7 @@ import com.top_logic.util.Resources;
  *
  * <p>
  * The state this control owns is the frame: which conversation the launcher reports on, its glyph,
- * its name, whether the panel is open and its size. Everything inside the panel belongs to the
+ * its name, its position, whether the panel is open and its size. Everything inside the panel belongs to the
  * elements configured there.
  * </p>
  */
@@ -150,8 +168,47 @@ public class ChatDockControl extends ChatControl {
 	/** Suffix of the personalization key the size of the panel is remembered under. */
 	public static final String SIZE_KEY_SUFFIX = ".size";
 
+	/** Command: remembers where the user moved the launcher, with {@link #ARG_POSITION}. */
+	public static final String CMD_MOVE = "move";
+
+	/**
+	 * Argument of {@link #CMD_MOVE}: the distance of the launcher from the inline end edge of the
+	 * browser window (the right one, from right to left the left one) in pixels, a whole number that is
+	 * not negative.
+	 */
+	public static final String ARG_POSITION = "position";
+
+	/**
+	 * State key: the {@link #ARG_POSITION position} the user moved the launcher to, absent for the one
+	 * of the stylesheet.
+	 *
+	 * <p>
+	 * The browser limits it to the browser window: the remembered position stays when a window is too
+	 * narrow for it.
+	 * </p>
+	 */
+	public static final String STATE_SAVED_POSITION = "dockSavedPosition";
+
+	/**
+	 * Command: reports whether the panel fills the browser window when it is open, with
+	 * {@link #ARG_FILLING}. The browser sends it when that changes, also while the panel is closed.
+	 */
+	public static final String CMD_SET_FILLING = "setFilling";
+
+	/** Argument of {@link #CMD_SET_FILLING}: whether the open panel fills the browser window. */
+	public static final String ARG_FILLING = "filling";
+
+	/** State key: what the browser reported last with {@link #CMD_SET_FILLING}. */
+	public static final String STATE_FILLING = "dockFilling";
+
+	/** Suffix of the personalization key the position of the launcher is remembered under. */
+	public static final String POSITION_KEY_SUFFIX = ".position";
+
 	/** The size the user gave the panel. */
 	private final SizePersonalization _size;
+
+	/** The personalization key of the position of the launcher. */
+	private final String _positionKey;
 
 	/** Whether the panel is open; read by the elements inside. */
 	private final ChatDockScope _scope;
@@ -164,6 +221,15 @@ public class ChatDockControl extends ChatControl {
 	 * except while the dock stands down.
 	 */
 	private final ReactControl _content;
+
+	/** The display class of the browser window. */
+	private final DisplayClassModel _windowDisplay;
+
+	/** The display class of the content, see {@link #updateContentDisplay()}. */
+	private final DisplayClassModel _contentDisplay = new DisplayClassModel();
+
+	private final DisplayClassListener _windowDisplayListener =
+		(sender, oldValue, newValue) -> updateContentDisplay();
 
 	/** The browser window of the dock, in which a conversation outside it makes it stand down. */
 	private final Object _window;
@@ -201,6 +267,11 @@ public class ChatDockControl extends ChatControl {
 			putState(STATE_SAVED_WIDTH, Integer.valueOf(saved.width()));
 			putState(STATE_SAVED_HEIGHT, Integer.valueOf(saved.height()));
 		}
+		_positionKey = context.getPersonalizationKey() + POSITION_KEY_SUFFIX;
+		Integer position = position(PersonalValueStore.PERSONAL_CONFIGURATION.load(_positionKey));
+		if (position != null) {
+			putState(STATE_SAVED_POSITION, position);
+		}
 
 		ChannelRef openRef = config.getOpenChannel();
 		_openChannel = openRef == null ? null : context.resolveChannel(openRef);
@@ -213,6 +284,17 @@ public class ChatDockControl extends ChatControl {
 			};
 			addCleanupAction(_openChannel.addListener(listener)::dispose);
 		}
+
+		putState(STATE_FILLING, Boolean.FALSE);
+		_windowDisplay = context.getDisplayClassModel();
+		updateContentDisplay();
+		// The content attached after the dock finds the display class of the window as it is then.
+		addFirstAttachListener(() -> {
+			_windowDisplay.addListener(DisplayClassModel.DISPLAY_CLASS, _windowDisplayListener);
+			updateContentDisplay();
+		});
+		addDetachListener(this::unobserveWindowDisplay);
+		addCleanupAction(this::unobserveWindowDisplay);
 
 		_window = ReactWindowRegistry.windowSubSession(TLContextManager.getSubSession());
 		putState(STATE_SHOWN_OUTSIDE, Boolean.FALSE);
@@ -228,9 +310,24 @@ public class ChatDockControl extends ChatControl {
 		} else {
 			// Scoped, so a <chat-conversation/> in here knows it is the dock's own: it does not make the
 			// dock stand down for itself, and it offers the agent something only while the dock is open.
-			_content = ContentControls.toControl(content, contentContext.withScope(ChatDockScope.class, _scope));
+			_content = ContentControls.toControl(content, contentContext
+				.withScope(ChatDockScope.class, _scope)
+				.withScope(DisplayClassModel.class, _contentDisplay));
 			putState(STATE_CONTENT, _content);
 		}
+	}
+
+	private void unobserveWindowDisplay() {
+		_windowDisplay.removeListener(DisplayClassModel.DISPLAY_CLASS, _windowDisplayListener);
+	}
+
+	/**
+	 * Gives the content its display class: {@link DisplayClass#COMPACT} where the panel fills the
+	 * browser window, else the one of the window.
+	 */
+	private void updateContentDisplay() {
+		boolean filling = Boolean.TRUE.equals(getState(STATE_FILLING));
+		_contentDisplay.setDisplayClass(filling ? DisplayClass.COMPACT : _windowDisplay.getDisplayClass());
 	}
 
 	@Override
@@ -382,9 +479,32 @@ public class ChatDockControl extends ChatControl {
 	}
 
 	/**
-	 * Remembers the size the user dragged the panel to, see {@link #CMD_RESIZE}.
+	 * Takes over whether the open panel fills the browser window, see {@link #CMD_SET_FILLING}.
+	 *
+	 * <p>
+	 * It follows from the size of the window, so it is neither recorded in a script nor offered to an
+	 * agent.
+	 * </p>
 	 */
-	@ReactCommandHandler(CMD_RESIZE)
+	@ReactCommandHandler(value = CMD_SET_FILLING, technical = true, params = {
+		@ReactParam(name = ARG_FILLING, type = "boolean", required = true,
+			description = "Whether the open panel fills the browser window.")
+	})
+	public void setFilling(Map<String, Object> args) {
+		boolean filling = Boolean.TRUE.equals(args == null ? null : args.get(ARG_FILLING));
+		// The browser knows it already; it needs no echo.
+		updateStateSilently(() -> putState(STATE_FILLING, Boolean.valueOf(filling)));
+		updateContentDisplay();
+	}
+
+	/**
+	 * Remembers the size the user dragged the panel to, see {@link #CMD_RESIZE}.
+	 *
+	 * <p>
+	 * An adjustment of the display, so it is neither recorded in a script nor offered to an agent.
+	 * </p>
+	 */
+	@ReactCommandHandler(value = CMD_RESIZE, technical = true)
 	public void resize(ResizeArguments args) {
 		Integer width = args.getWidth();
 		Integer height = args.getHeight();
@@ -402,13 +522,46 @@ public class ChatDockControl extends ChatControl {
 
 	/**
 	 * Forgets the size the user gave the panel, in this dock and for the account, see
-	 * {@link #CMD_RESET_SIZE}.
+	 * {@link #CMD_RESET_SIZE}. An adjustment of the display like {@link #resize(ResizeArguments)}.
 	 */
-	@ReactCommandHandler(CMD_RESET_SIZE)
+	@ReactCommandHandler(value = CMD_RESET_SIZE, technical = true)
 	public void resetSize() {
 		putState(STATE_SAVED_WIDTH, null);
 		putState(STATE_SAVED_HEIGHT, null);
 		_size.forget();
+	}
+
+	/**
+	 * Remembers where the user moved the launcher, see {@link #CMD_MOVE}.
+	 *
+	 * <p>
+	 * An adjustment of the display like {@link #resize(ResizeArguments)}.
+	 * </p>
+	 */
+	@ReactCommandHandler(value = CMD_MOVE, technical = true, params = {
+		@ReactParam(name = ARG_POSITION, type = "int", required = true,
+			description = "The distance of the launcher from the inline end edge of the browser window in pixels.")
+	})
+	public void move(Map<String, Object> args) {
+		Object value = args == null ? null : args.get(ARG_POSITION);
+		Integer position = position(value);
+		if (position == null) {
+			throw new IllegalArgumentException("Not a position of the launcher: " + value);
+		}
+		// The browser shows the position already; it needs no echo.
+		updateStateSilently(() -> putState(STATE_SAVED_POSITION, position));
+		PersonalValueStore.PERSONAL_CONFIGURATION.save(_positionKey, position);
+	}
+
+	/**
+	 * The given value as {@link #ARG_POSITION position}, {@code null} for one that is none.
+	 */
+	private static Integer position(Object value) {
+		if (!(value instanceof Number number)) {
+			return null;
+		}
+		int position = number.intValue();
+		return position >= 0 && position == number.doubleValue() ? Integer.valueOf(position) : null;
 	}
 
 	private void putDimension(String key, DisplayDimension dimension) {

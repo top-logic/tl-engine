@@ -257,6 +257,9 @@ public abstract class ExternalAuthenticationServlet extends NoContextServlet {
 	 * </p>
 	 */
 	private void rejectAuthentication(HttpServletRequest request, HttpServletResponse response) {
+		if (getVerificationToken(request) == null) {
+			getFailedLoginMetric().count();
+		}
 		try {
 			discardRejectedAuthentication(request, response);
 		} catch (Throwable ex) {
@@ -266,6 +269,17 @@ public abstract class ExternalAuthenticationServlet extends NoContextServlet {
 			Logger.error("Failed to discard the authentication of a rejected login.", ex,
 				ExternalAuthenticationServlet.class);
 		}
+	}
+
+	/**
+	 * Hook for subclasses: The metric that counts the rejected logins of this authentication.
+	 *
+	 * <p>
+	 * By default {@link FailedLoginMetric#EXTERNAL}.
+	 * </p>
+	 */
+	protected FailedLoginMetric getFailedLoginMetric() {
+		return FailedLoginMetric.EXTERNAL;
 	}
 
 	/**

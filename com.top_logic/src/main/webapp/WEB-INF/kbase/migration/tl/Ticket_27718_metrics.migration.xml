@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<migration>
+	<version name="Ticket_27718_metrics"
+		module="tl"
+	/>
+	<dependencies>
+		<dependency name="Ticket_31098_unique_personal_configuration"
+			module="tl"
+		/>
+	</dependencies>
+	<processors>
+		<create-tables>
+			<schemas>
+				<schema name="metrics"
+					resource="schema://metrics.schema.xml"
+				/>
+			</schemas>
+		</create-tables>
+	</processors>
+</migration>

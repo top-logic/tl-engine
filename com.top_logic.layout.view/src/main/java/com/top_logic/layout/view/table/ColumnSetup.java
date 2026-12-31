@@ -164,6 +164,9 @@ import com.top_logic.util.Resources;
  *        groups and exports typed values, and its cell is empty, unless the column has a
  *        {@link #display()}, which is given the value. Passing {@code null} uses
  *        {@link ValueMismatches#of(ColumnType) the one of the type}.
+ * @param onActivate
+ *        The command a press on the value of a data cell runs, {@code null} for a column whose cells
+ *        only show their values, see {@link CellCommands}.
  */
 public record ColumnSetup(
 		String name,
@@ -189,7 +192,8 @@ public record ColumnSetup(
 		ColumnHeader header,
 		ChannelCondition released,
 		ResKey emptyGroupLabel,
-		ValueMismatches mismatches) {
+		ValueMismatches mismatches,
+		CellCommand onActivate) {
 
 	/**
 	 * Creates a {@link ColumnSetup}.
@@ -198,6 +202,24 @@ public record ColumnSetup(
 		if (mismatches == null) {
 			mismatches = ValueMismatches.of(type);
 		}
+	}
+
+	/**
+	 * Creates a {@link ColumnSetup} of a column whose cells only show their values.
+	 *
+	 * @see ColumnSetup The full descriptor.
+	 */
+	public ColumnSetup(String name, ResKey label, ColumnType type, Function<Object, Object> value,
+			ViewContext viewContext, ColumnBinding binding, int width, CellEditing editing,
+			Function<List<Object>, Object> aggregate, Comparator<Object> comparator, boolean hiddenByDefault,
+			ColumnExport export, BiFunction<Object, Object, String> tooltip,
+			BiFunction<Object, Object, String> cellClass, BiFunction<Object, Object, ValueColor> cellRole,
+			ReactControlProvider display, boolean sortable, ColumnAlignment align, ChannelCondition exists,
+			CellExistence<Object> cellExists, ColumnHeader header, ChannelCondition released, ResKey emptyGroupLabel,
+			ValueMismatches mismatches) {
+		this(name, label, type, value, viewContext, binding, width, editing, aggregate, comparator, hiddenByDefault,
+			export, tooltip, cellClass, cellRole, display, sortable, align, exists, cellExists, header, released,
+			emptyGroupLabel, mismatches, null);
 	}
 
 	/**
@@ -389,7 +411,7 @@ public record ColumnSetup(
 		}
 		return new ColumnSetup(name, label, type, value, viewContext, binding, width, editing, aggregate, comparator,
 			hiddenByDefault, export, tooltip, cellClass, cellRole, display, sortable, align,
-			exists.and(condition), cellExists, header, released, emptyGroupLabel, mismatches);
+			exists.and(condition), cellExists, header, released, emptyGroupLabel, mismatches, onActivate);
 	}
 
 	/**
@@ -405,7 +427,7 @@ public record ColumnSetup(
 		}
 		return new ColumnSetup(name, label, type, value, viewContext, binding, width, editing.restrictedTo(rows),
 			aggregate, comparator, hiddenByDefault, export, tooltip, cellClass, cellRole, display, sortable, align,
-			exists, cellExists, header, released, emptyGroupLabel, mismatches);
+			exists, cellExists, header, released, emptyGroupLabel, mismatches, onActivate);
 	}
 
 	/**
@@ -418,7 +440,7 @@ public record ColumnSetup(
 		}
 		return new ColumnSetup(name, label, type, value, viewContext, binding, width, editing, aggregate, comparator,
 			hiddenByDefault, export, tooltip, cellClass, cellRole, display, sortable, align, exists, cellExists,
-			header, released.and(condition), emptyGroupLabel, mismatches);
+			header, released.and(condition), emptyGroupLabel, mismatches, onActivate);
 	}
 
 	/**
@@ -433,10 +455,39 @@ public record ColumnSetup(
 	 * on the header row of a group of rows without a value when it declares one, and left out of
 	 * exports when its
 	 * {@link #export()} says so. It puts its content on the side its {@link #alignment() alignment}
-	 * names.
+	 * names. The value of a data cell is a button running the {@link #onActivate()} command when it
+	 * declares one.
+	 *
+	 * <p>
+	 * The buttons keep the state they are built with. A table keeping them up to date builds its
+	 * columns with {@link #buildColumn(CellCommands)}.
+	 * </p>
 	 */
 	public Column<Object, ?> buildColumn() {
-		return decorate(binding().createColumn(this));
+		return buildColumn(new CellCommands(viewContext));
+	}
+
+	/**
+	 * The runtime column for this descriptor in a table with the given commands, see
+	 * {@link #buildColumn()}.
+	 *
+	 * @param commands
+	 *        Creates the buttons running the {@link #onActivate()} command.
+	 */
+	public Column<Object, ?> buildColumn(CellCommands commands) {
+		return withCommand(decorate(binding().createColumn(this)), commands, row -> false);
+	}
+
+	/**
+	 * The given column with the {@link #onActivate()} command on its data cells.
+	 *
+	 * @param edited
+	 *        Whether the cell of a row shows an input, which takes the place of the button.
+	 */
+	private <V> Column<Object, V> withCommand(Column<Object, V> column, CellCommands commands,
+			Predicate<Object> edited) {
+		return onActivate == null ? column
+			: commands.decorate(column, onActivate, label, binding()::cellValue, edited);
 	}
 
 	/**
@@ -459,8 +510,9 @@ public record ColumnSetup(
 	 * Only a column writing a computed value back through an update function is edited in place
 	 * ({@link ValueCellEditing}): an attribute column edits the object itself, which is done in a
 	 * form, where the edit is buffered until it is saved. A cell of a row the edit is not offered
-	 * on shows a value it has with the same control, read-only, and an empty cell as the column
-	 * displays it. The cell keeps the tooltip, the cell class and the cell role the column computes.
+	 * on shows a value it has with the same control, read-only, and an empty cell, or a value running
+	 * the {@link #onActivate()} command, as the column displays it. The cell keeps the tooltip, the
+	 * cell class and the cell role the column computes.
 	 * </p>
 	 *
 	 * <p>
@@ -481,14 +533,18 @@ public record ColumnSetup(
 	 * @param rejections
 	 *        Remembers the inputs rejected in the cells of the table, so that a cell built again
 	 *        still shows them.
+	 * @param commands
+	 *        Creates the buttons running the {@link #onActivate()} command, in the cells showing no
+	 *        input.
 	 */
 	public Column<Object, ?> buildInPlaceColumn(Consumer<Object> written, LockHandler lockHandler,
-			WithCommitMessage commitMessage, CellRejections rejections) {
-		Column<Object, ?> column = buildColumn();
+			WithCommitMessage commitMessage, CellRejections rejections, CellCommands commands) {
 		if (!(editing instanceof ValueCellEditing valueEditing)) {
-			return column;
+			return buildColumn(commands);
 		}
-		return inPlace(column, valueEditing, written, lockHandler, commitMessage, rejections);
+		Column<Object, ?> column = decorate(binding().createColumn(this));
+		return withCommand(inPlace(column, valueEditing, written, lockHandler, commitMessage, rejections), commands,
+			valueEditing::canEdit);
 	}
 
 	private <V> Column<Object, V> inPlace(Column<Object, V> column, ValueCellEditing editing,
@@ -513,7 +569,8 @@ public record ColumnSetup(
 					};
 				} else {
 					rejections.forget(name, row);
-					if (editing.value(row) == null) {
+					if (editing.value(row) == null || onActivate != null) {
+						// The value running a command is displayed as in a table without edit.
 						return content;
 					}
 					// A value the row does not offer to edit is shown by the same control, disabled.

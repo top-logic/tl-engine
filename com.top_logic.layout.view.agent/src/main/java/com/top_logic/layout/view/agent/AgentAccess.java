@@ -15,6 +15,7 @@ import jakarta.servlet.http.HttpSessionBindingEvent;
 import jakarta.servlet.http.HttpSessionBindingListener;
 
 import com.top_logic.base.accesscontrol.AuthorizationUtil;
+import com.top_logic.base.accesscontrol.FailedLoginMetric;
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.config.InstantiationContext;
@@ -116,6 +117,7 @@ public class AgentAccess extends ConfiguredManagedClass<AgentAccess.Config> {
 				return result;
 			}
 		}
+		FailedLoginMetric.API.count();
 		return null;
 	}
 

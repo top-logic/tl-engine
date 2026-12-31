@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<schema name="metrics">
+	<tables>
+		<!--
+			History of the metrics of the application, written by com.top_logic.util.metrics.MetricsService.
+			
+			A row describes a series of values, given by the name of the metric (METRIC) and the values of its tags
+			(TAGS), on a cluster node (NODE_NAME) during a period. The period is given by its start in milliseconds
+			since the epoch (START_TIME) and its length in milliseconds (RESOLUTION).
+			
+			The sizes of the text columns are limited by the maximum length of a primary key in the supported databases.
+		-->
+		<table name="TL_METRIC">
+			<columns>
+				<column name="METRIC"
+					binary="true"
+					mandatory="true"
+					size="120"
+					type="string"
+				/>
+				<column name="RESOLUTION"
+					mandatory="true"
+					type="long"
+				/>
+				<column name="START_TIME"
+					mandatory="true"
+					type="long"
+				/>
+				<column name="NODE_NAME"
+					binary="true"
+					mandatory="true"
+					size="100"
+					type="string"
+				/>
+				<column name="TAGS"
+					binary="true"
+					mandatory="true"
+					size="200"
+					type="string"
+				/>
+				<column name="SAMPLE_COUNT"
+					mandatory="true"
+					type="long"
+				/>
+				<column name="VALUE_SUM"
+					mandatory="true"
+					type="double"
+				/>
+				<column name="VALUE_MIN"
+					mandatory="false"
+					type="double"
+				/>
+				<column name="VALUE_MAX"
+					mandatory="false"
+					type="double"
+				/>
+			</columns>
+			<primary-key>
+				<columns>
+					<column name="METRIC"/>
+					<column name="RESOLUTION"/>
+					<column name="START_TIME"/>
+					<column name="NODE_NAME"/>
+					<column name="TAGS"/>
+				</columns>
+			</primary-key>
+			<keys>
+				<!-- For creating the values of an hour and deleting expired rows. -->
+				<key name="BY_TIME">
+					<columns>
+						<column name="RESOLUTION"/>
+						<column name="START_TIME"/>
+						<column name="NODE_NAME"/>
+					</columns>
+				</key>
+			</keys>
+		</table>
+	</tables>
+</schema>

@@ -117,6 +117,8 @@ public class ViewUploadCommandModel extends ViewCommandModel implements UploadCo
 			}
 			processFiles(main, parameterValues, files, onSettled);
 		});
+		// Processing the files is what counts, not asking for them.
+		CommandRun.current().dismiss();
 	}
 
 	@Override
@@ -162,6 +164,11 @@ public class ViewUploadCommandModel extends ViewCommandModel implements UploadCo
 	 *        The further values the trigger supplies, by name.
 	 */
 	private void processFiles(Supplier<Object> main, Map<String, ?> parameterValues, List<BinaryData> files,
+			Runnable onSettled) {
+		measured(() -> checkedProcessFiles(main, parameterValues, files, onSettled));
+	}
+
+	private void checkedProcessFiles(Supplier<Object> main, Map<String, ?> parameterValues, List<BinaryData> files,
 			Runnable onSettled) {
 		ExecutableState state = executability(main.get(), parameterValues);
 		if (!state.isExecutable()) {

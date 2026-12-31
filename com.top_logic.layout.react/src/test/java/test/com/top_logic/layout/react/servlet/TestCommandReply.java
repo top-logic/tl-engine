@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 
 import junit.framework.Test;
 import junit.framework.TestSuite;
@@ -28,6 +29,11 @@ import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.layout.react.control.TextPart;
 import test.com.top_logic.layout.react.control.upload.UploadRecording;
+
+import io.micrometer.core.instrument.Gauge;
+import io.micrometer.core.instrument.Metrics;
+import io.micrometer.core.instrument.Timer;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 
 import com.meterware.httpunit.PostMethodWebRequest;
 import com.meterware.servletunit.InvocationContext;
@@ -61,6 +67,8 @@ import com.top_logic.layout.react.control.form.ReactFormFieldControl;
 import com.top_logic.layout.react.control.upload.UploadArguments;
 import com.top_logic.layout.react.control.upload.UploadParts;
 import com.top_logic.layout.react.control.upload.UploadSupport;
+import com.top_logic.layout.react.metrics.ActionMetrics;
+import com.top_logic.layout.react.metrics.WindowMetrics;
 import com.top_logic.layout.react.protocol.RouteRefusal;
 import com.top_logic.layout.react.protocol.StateEvent;
 import com.top_logic.layout.react.scripting.ScriptingSession;
@@ -73,6 +81,7 @@ import com.top_logic.layout.responsive.DisplayClassModel;
 import com.top_logic.util.CachePolicy;
 import com.top_logic.util.TLContext;
 import com.top_logic.util.error.TopLogicException;
+import com.top_logic.util.metrics.OperationResult;
 
 import de.haumacher.msgbuf.data.DataObject;
 
@@ -545,19 +554,71 @@ public class TestCommandReply extends BasicTestCase {
 	}
 
 	/**
-	 * An upload is recorded before it is handled, with the content the handler gets as well; one the
-	 * server refuses for its size is not recorded.
+	 * Commands and uploads are counted by their result. The name of a command the control does not know, which the
+	 * sender can choose freely, creates no metric.
 	 */
-	public void testUploadIsRecorded() throws Exception {
+	public void testMetrics() throws Exception {
+		SimpleMeterRegistry metrics = new SimpleMeterRegistry();
+		Metrics.addRegistry(metrics);
+		try {
+			ReactFileChipsControl field = displayFileField(new AbstractFieldModel(List.of()));
+			_client.setExceptionsThrownOnErrorStatus(false);
+
+			assertEquals(HttpServletResponse.SC_OK, postUpload(field.getID(), "small"));
+			postCommand(WINDOW, field.getID(), ReactFileChipsControl.CMD_REMOVE_CHIP, Map.of("key", "x"), false);
+			postCommand(field.getID(), "chosenBySender", false);
+
+			assertEquals(Set.of("upload", ReactFileChipsControl.CMD_REMOVE_CHIP), metrics.find(ActionMetrics.ACTIONS).timers().stream()
+				.map(timer -> timer.getId().getTag(ActionMetrics.ACTION_TAG)).collect(Collectors.toSet()));
+			for (String action : List.of("upload", ReactFileChipsControl.CMD_REMOVE_CHIP)) {
+				Timer timer = metrics.get(ActionMetrics.ACTIONS)
+					.tags(ActionMetrics.ACTION_TAG, action, ActionMetrics.CONTROL_TAG, "ReactFileChipsControl",
+						OperationResult.TAG, OperationResult.SUCCESS.getTagValue())
+					.timer();
+				assertEquals(action, 1, timer.count());
+			}
+		} finally {
+			Metrics.removeRegistry(metrics);
+		}
+	}
+
+	/** The number of open windows follows the windows of the sessions. */
+	public void testWindowMetric() throws Exception {
+		SimpleMeterRegistry metrics = new SimpleMeterRegistry();
+		new WindowMetrics().bindTo(metrics);
+		Gauge windows = metrics.get(WindowMetrics.OPEN_WINDOWS).gauge();
+
+		double before = windows.value();
+		createWindow(WINDOW);
+		createWindow(OTHER_WINDOW);
+		assertEquals(before + 2, windows.value());
+
+		ThreadContextManager.inContext(sessionContext().getSubSession(OTHER_WINDOW),
+			() -> ReactWindowRegistry.forSession(_session).windowClosed(OTHER_WINDOW));
+		assertEquals(before + 1, windows.value());
+	}
+
+	/** Displays a field for files of at most ten bytes. */
+	private ReactFileChipsControl displayFileField(FieldModel files) {
 		createWindow(WINDOW);
 		SSEUpdateQueue queue = ReactWindowRegistry.forSession(_session).getOrCreateQueue(WINDOW);
-		FieldModel files = new AbstractFieldModel(List.of());
 		ReactFileChipsControl field = new ReactFileChipsControl(
 			new DefaultReactContext("", WINDOW, queue, ReactWindowRegistry.forSession(_session)), files);
 		field.setMaxUploadSize(10);
 		queue.setRootControl(field);
 		field.attach();
 		queue.registerControl(field);
+		return field;
+	}
+
+	/**
+	 * An upload is recorded before it is handled, with the content the handler gets as well; one the
+	 * server refuses for its size is not recorded.
+	 */
+	public void testUploadIsRecorded() throws Exception {
+		FieldModel files = new AbstractFieldModel(List.of());
+		ReactFileChipsControl field = displayFileField(files);
+		SSEUpdateQueue queue = ReactWindowRegistry.forSession(_session).getOrCreateQueue(WINDOW);
 		queue.getRecorder().start();
 
 		assertEquals(HttpServletResponse.SC_OK, postUpload(field.getID(), "small"));

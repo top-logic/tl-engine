@@ -197,7 +197,7 @@ public abstract class TokenBasedAuthenticator implements Authenticator {
 	}
 
 	private AuthenticationFailure failNoToken() {
-		AuthenticationFailure ex = new AuthenticationFailure(I18NConstants.AUTH_FAILED_NO_TOKEN);
+		AuthenticationFailure ex = new AuthenticationFailure(I18NConstants.AUTH_FAILED_NO_TOKEN).withoutCredentials();
 		ex.setResponseEnhancer((response, failure, path) -> {
 			AuthorizationUtil.setBearerAuthenticationRequestHeader(response, null, null);
 			response.sendError(HttpServletResponse.SC_UNAUTHORIZED, "No authentication for '" + path + "'.");

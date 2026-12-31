@@ -30,11 +30,15 @@ const SOLL = {
   'wizard/wizard.contract.md': ['tl-wizard', 'tl-steps', 'tl-steps__disc', 'aria-current="step"',
     'data-tl-state~="done"', 'aria-hidden', 'tl-button--link', '--tl-size-wizard-progress', 'gotoStep', 'advanceStep'],
   'adaptive-detail/adaptive-detail.contract.md': ['tl-adaptive-detail', 'tl-adaptive-detail__bar', 'tl-adaptive-detail__back',
-    'tl-adaptive-detail__commands', 'js.adaptiveDetail.back', '--tl-size-8', 'tl-drawer--container', 'navigate'],
+    'tl-adaptive-detail__commands', 'js.adaptiveDetail.back', '--tl-size-touch-target', 'tl-drawer--container', 'navigate',
+    'tl-head-bar'],
+  'head-bar/head-bar.contract.md': ['tl-head-bar', 'tl-head-bar__start', 'tl-head-bar__title', 'tl-head-bar__end',
+    'tl-head-bar__place', 'tl-head-bar__name', 'tl-head-bar__actions', 'tl-head-bar__fixed', 'tl-head-bar__content',
+    '--tl-size-touch-target', 'useHeadBar', 'useOfferedHead', 'HeadPart'],
   'alert/alert.contract.md': ['ViewLoadError', 'TLHtml'],
   'table/table.contract.md': ['tabindex="0"', 'aria-valuenow', 'columnResize'],
 };
-const SPECIMEN = ['panel', 'card', 'accordion', 'layout', 'split', 'wizard', 'adaptive-detail'];
+const SPECIMEN = ['panel', 'card', 'accordion', 'layout', 'split', 'wizard', 'adaptive-detail', 'head-bar'];
 
 for (const [file, names] of Object.entries(SOLL)) test(`${file} nennt ${names.length} Pflichtbegriffe`, () => {
   const [d, f] = file.split('/');
@@ -96,9 +100,10 @@ test('wizard.spec.html: erledigt, aktuell, kommend; die Liste hat einen Namen, Z
   assert.doesNotMatch(html, /tl-wizard__(steps|step-item|disc|step-name)\b/);
 });
 
-test('adaptive-detail.spec.html: die Leiste hat einen Link zurück, der Drawer liegt im Behälter', () => {
+test('adaptive-detail.spec.html: die Leiste hat einen Pfeil zurück ohne Text und einen Titel, der Drawer liegt im Behälter', () => {
   const html = datei('adaptive-detail', 'adaptive-detail.spec.html');
-  assert.match(html, /<div class="tl-adaptive-detail__bar">\s*<button type="button" class="[^"]*tl-adaptive-detail__back[^"]*" aria-label="[^"]+">/);
+  assert.match(html, /<div class="tl-head-bar tl-adaptive-detail__bar">\s*<div class="tl-head-bar__start"><button type="button" class="[^"]*tl-adaptive-detail__back[^"]*" aria-label="[^"]+" data-tooltip="[^"]+"><i [^>]*><\/i><\/button>/);
+  assert.match(html, /<h2 class="tl-head-bar__name tl-type-heading-sm">/);
   assert.doesNotMatch(html, /tl-breadcrumb/);
   assert.match(html, /class="tl-drawer [^"]*tl-drawer--container[^"]*" data-tl-state="open"/);
 });

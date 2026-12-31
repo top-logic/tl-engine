@@ -21,7 +21,7 @@ import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.ai.core.security.RoleAccessPolicy.Cause;
 import com.top_logic.ai.core.security.RoleAccessPolicy.Decision;
 import com.top_logic.ai.core.security.ToolAccessPolicy.McpDefault;
-import com.top_logic.ai.core.security.ToolAccessPolicy.McpGrant;
+import com.top_logic.ai.core.security.ToolAccessPolicy.PolicyServerRef;
 import com.top_logic.ai.core.security.ToolAccessPolicy.McpRoleAccess;
 
 /**
@@ -138,18 +138,8 @@ public class TestMcpAccess extends TestCase {
 	private static McpRoleAccess role(String name, List<String> granted, List<String> denied) {
 		McpRoleAccess role = TypedConfiguration.newConfigItem(McpRoleAccess.class);
 		role.setName(name);
-		if (!granted.isEmpty()) {
-			role.getGrants().add(entry(granted));
-		}
-		if (!denied.isEmpty()) {
-			role.getDenies().add(entry(denied));
-		}
+		role.getGrants().addAll(PolicyItems.refs(PolicyServerRef.class, granted));
+		role.getDenies().addAll(PolicyItems.refs(PolicyServerRef.class, denied));
 		return role;
-	}
-
-	private static McpGrant entry(List<String> names) {
-		McpGrant grant = TypedConfiguration.newConfigItem(McpGrant.class);
-		grant.setServers(names);
-		return grant;
 	}
 }

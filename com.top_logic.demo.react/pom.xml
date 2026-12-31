@@ -49,6 +49,12 @@
       <artifactId>tl-security-auth-pac4j</artifactId>
     </dependency>
 
+    <!-- Metrics for Prometheus at /metrics, available after setting the secret tl_metrics_token. -->
+    <dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-monitoring-prometheus</artifactId>
+    </dependency>
+
     <dependency>
       <groupId>com.top-logic</groupId>
       <artifactId>tl-layout-react-chartjs</artifactId>

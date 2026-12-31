@@ -36,6 +36,7 @@ declare module 'tl-react-bridge' {
    */
   export const KeyboardScopeProvider: ReactTypes.FC<{
     active?: () => boolean
+    /** Whether the scope keeps every gesture from the scopes below it; may change while it is open. */
     modal?: boolean
     children?: ReactTypes.ReactNode
   }>
@@ -285,6 +286,8 @@ declare module 'tl-react-bridge' {
     /** Classes marking the part; they carry no layout. */
     className?: string
     onClick?: (event: ReactTypes.MouseEvent<HTMLElement>) => void
+    /** Called when a pointer goes down on the button, e.g. to arm the drag of what it is the handle of. */
+    onPointerDown?: (event: ReactTypes.PointerEvent<HTMLElement>) => void
     [attribute: `aria-${string}`]: string | number | boolean | undefined
     [attribute: `data-${string}`]: string | number | boolean | undefined
   }
@@ -535,6 +538,18 @@ declare module 'tl-react-bridge' {
    */
   export const focusTargetProps: Record<string, string>
 
+  /**
+   * Keeps the focus in a modal surface while it is active: moves it in, wraps the Tab key at its ends and gives the
+   * focus back afterwards - to the element `restoreTo` answers, else to the one that had it before. `beneath` puts
+   * the surface under the modal ones already open.
+   */
+  export function useFocusTrap(
+    active: boolean,
+    ref: { current: HTMLElement | null },
+    mode?: 'field' | 'first' | 'container' | ((container: HTMLElement) => HTMLElement | null),
+    options?: { restoreTo?: () => HTMLElement | null; beneath?: boolean },
+  ): void
+
   /** The first visible element in `container` that takes the focus, or `null`. */
   export function firstFocusable(container: HTMLElement, fieldsOnly?: boolean): HTMLElement | null
 
@@ -707,8 +722,8 @@ declare module 'tl-react-bridge' {
   export interface ResizeGestureOptions {
     surface: ReactTypes.RefObject<HTMLElement | null>
     edges: readonly ResizeEdge[]
-    minSize: ResizeSize
-    maxSize: () => ResizeSize
+    minSize: ResizeSize | ((edge: ResizeEdge) => ResizeSize)
+    maxSize: (edge: ResizeEdge) => ResizeSize
     anchor?: ResizeAnchor
     onStart?: (rect: DOMRect, anchor: ResizeAnchor) => void
     onMove?: (size: ResizeSize, offset: ResizeOffset) => void
@@ -746,6 +761,65 @@ declare module 'tl-react-bridge' {
   /** The display class of the browser window: `compact` on a small screen, `regular` otherwise. */
   export function useDisplayClass(): 'compact' | 'regular'
 
+  /**
+   * Gives the components inside a display class instead of the one of the window, and tells the style sheets by an
+   * element around them that takes no part in the layout.
+   */
+  export const DisplayClassProvider: ReactTypes.FC<{
+    value: 'compact' | 'regular'
+    children?: ReactTypes.ReactNode
+  }>
+
+  /** The places of a head. */
+  export type HeadPlace = 'start' | 'title' | 'end'
+
+  /** A head an element can put the parts of its own one into. */
+  export interface Head {
+    readonly places: Readonly<Record<HeadPlace, HTMLElement | null>>
+    readonly holdTitle: () => () => void
+  }
+
+  /** The state of a bar that takes the head of the element directly below it. */
+  export interface HeadBarHost {
+    /** The head to offer to the content. */
+    readonly head: Head
+    /** Whether the content gives the title. */
+    readonly titled: boolean
+    /** Whether the element stands in the bar. */
+    readonly contains: (element: Node | null) => boolean
+    readonly placeRefs: Readonly<Record<HeadPlace, (element: HTMLElement | null) => void>>
+    readonly partRefs: Readonly<Record<HeadPlace, (element: HTMLElement | null) => void>>
+  }
+
+  /** Makes the calling component a receiver: it renders a `HeadBar` and offers its head with `HeadOffer`. */
+  export function useHeadBar(): HeadBarHost
+
+  /** The bar of a receiver: the way back, the title while the content gives none, and the commands of the receiver. */
+  export const HeadBar: ReactTypes.FC<{
+    bar: HeadBarHost
+    within?: Head | null
+    barRef?: (element: HTMLElement | null) => void
+    className?: string
+    start?: ReactTypes.ReactNode
+    title?: string | null
+    end?: ReactTypes.ReactNode
+  }>
+
+  /** Offers a head to the control with the ID `to`, and to no other one inside; `null` offers none. */
+  export const HeadOffer: ReactTypes.FC<{ head: Head | null; to: string; children?: ReactTypes.ReactNode }>
+
+  /** The head offered to the control with the given ID, `null` for none: the control then draws its own. */
+  export function useOfferedHead(controlId: string): Head | null
+
+  /** Declares that the calling component gives the title of the head. */
+  export function useHeadTitle(head: Head | null, titled: boolean): void
+
+  /** Renders its children in a place of the given head. */
+  export const HeadPart: ReactTypes.FC<{ head: Head; place: HeadPlace; children?: ReactTypes.ReactNode }>
+
+  /** The name of what is shown, as a title in a head: a heading on one line. */
+  export const HeadName: ReactTypes.FC<ReactTypes.HTMLAttributes<HTMLHeadingElement>>
+
   /** The size of the browser window, updated when it is resized. */
   export function useViewportSize(): { width: number; height: number }
 
@@ -754,6 +828,44 @@ declare module 'tl-react-bridge' {
    * other size is used as it is.
    */
   export function viewportLength(size: string, axis: 'width' | 'height'): string
+
+  /** What `startPointerDrag` reports; see `PointerDragOptions` of the real bridge. */
+  export interface PointerDragOptions {
+    cursor?: string
+    threshold?: number
+    axis?: 'x' | 'y'
+    onMove: (event: PointerEvent, dragged: boolean) => void
+    onEnd?: (event: PointerEvent, dragged: boolean) => void
+    onCancel?: () => void
+  }
+
+  /**
+   * The press-drag-release gesture of a drag handle, captured to the element the press happened on.
+   * Escape and a pointer that goes away without a release cancel it.
+   */
+  export function startPointerDrag(start: ReactTypes.PointerEvent, options: PointerDragOptions): void
+
+  /** How far a finger may move and still tap, in pixels. */
+  export const PRESS_SLOP_PX: number
+
+  /** What a key does to the size of the area before a separator. */
+  export type SeparatorMove = { to: 'step'; steps: number } | { to: 'min' } | { to: 'max' }
+
+  /**
+   * The move a key makes on a separator - between areas side by side (`vertical`) the arrow keys left and
+   * right, mirrored from right to left, and Home and End -, `null` for any other key.
+   */
+  export function separatorMove(
+    key: string,
+    orientation: 'horizontal' | 'vertical',
+    element: Element | null,
+  ): SeparatorMove | null
+
+  /** The length one arrow key moves a separator by, in pixels. */
+  export function separatorStep(element: Element | null): number
+
+  /** The size of the area before a separator after the move, within its smallest and largest size. */
+  export function movedSize(size: number, move: SeparatorMove, min: number, max: number, step: number): number
 
   /** Whether the content of the given element runs from right to left. */
   export function isRightToLeft(element: Element): boolean

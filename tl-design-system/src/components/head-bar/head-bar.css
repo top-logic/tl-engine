@@ -1,0 +1,106 @@
+/* Kopf einer Seite auf einem Telefon (#31084): eine Leiste mit Weg zurück, Titel und Befehlen. Die Leiste über dem Detail
+   von <adaptive-detail> und der Kopf eines Chat-Docks, das das Fenster füllt, sehen gleich aus. Was unmittelbar darunter
+   steht und einen eigenen Kopf hätte, setzt seinen Titel und seine Befehle hier ein, statt einen zweiten zu zeichnen.
+   Seitlicher Abstand vorn und Linie teilt die Leiste mit der Breadcrumb über einem Kachelstapel (breadcrumb.css); hinten
+   steht space-xs hinter dem letzten Knopf wie in der Titelleiste. */
+
+.tl-head-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--tl-space-xs);
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: calc(var(--tl-size-touch-target) + var(--tl-border-width-sm));
+  padding-inline-end: var(--tl-space-xs);
+}
+.tl-head-bar[hidden] { display: none; }
+
+/* Die Stelle, an der der Inhalt seine Teile einsetzt; sie stehen neben denen des Behälters. Setzt ein Behälter seine
+   ganze Leiste in eine äußere ein (<adaptive-detail> im Dock), fallen auch seine Hüllen weg: es bleibt eine Zeile. Die
+   Hülle der Befehle hat nie eine Box, damit alle Teile denselben Platz teilen. */
+.tl-head-bar__place,
+.tl-head-bar__place > .tl-head-bar__start,
+.tl-head-bar__place > .tl-head-bar__title,
+.tl-head-bar__end {
+  display: contents;
+}
+
+.tl-head-bar__start {
+  display: flex;
+  flex: none;
+}
+
+/* Der Weg zurück steht nicht an einer leeren Stelle: ohne ihn beginnt der Titel am Rand. */
+.tl-head-bar__start:not(:has(button)) { display: none; }
+
+/* Der Titel nimmt den Platz, den die Befehle lassen, und kürzt zuerst (Basis 0); so viel bleibt ihm neben jedem Befehl. */
+.tl-head-bar__title {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  gap: var(--tl-space-xs);
+  min-width: min(var(--tl-size-app-bar-title-min), 100% / 4);
+}
+
+.tl-head-bar__name {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Frei gestalteter Inhalt neben dem Titel (Panel: titleContent). */
+.tl-head-bar__content {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  min-width: 0;
+}
+
+/* Die Hülle einer Toolbar: die Befehle des Inhalts, dahinter die des Behälters. Ist der Titel an seinem Mindestmaß, geben
+   zuerst die des Behälters ihre Beschriftungen her, dann die des Inhalts. --tl-size-toolbar-compact, von der Toolbar
+   genannt, ist die Breite ihrer Icons. */
+.tl-head-bar__actions,
+.tl-head-bar .tl-adaptive-detail__commands {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  justify-content: end;
+  min-width: max(var(--tl-size-control), min(var(--tl-size-toolbar-compact), 100% / 3));
+}
+.tl-head-bar .tl-adaptive-detail__commands { flex-shrink: 1000; }
+
+/* Eine Toolbar, die Icons zeigt, braucht die Breite ihrer Beschriftungen nicht mehr. Der Titel nimmt dann seine Breite, die
+   Toolbar den Rest: reicht er für ihre Beschriftungen, zeigt sie sie wieder. Zeigen beide Icons, bekommt der Inhalt den
+   Rest, und die des Behälters geben bis auf ihr Überlaufmenü nach. Neben einem gekürzten Titel bleibt so nichts leer. */
+.tl-head-bar:has(.tl-toolbar[data-tl-compact]) .tl-head-bar__title { flex: 0 1000000 auto; }
+
+:is(.tl-head-bar__actions, .tl-head-bar .tl-adaptive-detail__commands):has(> .tl-toolbar[data-tl-compact]) {
+  flex: 1 1 var(--tl-size-toolbar-compact);
+}
+.tl-head-bar:has(.tl-head-bar__actions > .tl-toolbar[data-tl-compact]) .tl-adaptive-detail__commands:has(> .tl-toolbar[data-tl-compact]) {
+  flex: 0 1000 var(--tl-size-toolbar-compact);
+  min-width: var(--tl-size-control);
+}
+.tl-head-bar__actions:empty,
+.tl-head-bar .tl-adaptive-detail__commands:empty { display: none; }
+
+/* Eine Toolbar in der Leiste bringt keine eigene Leistenhöhe mit. */
+.tl-head-bar .tl-toolbar {
+  min-height: 0;
+  padding-block: 0;
+}
+
+/* Was seine Maße behält: Knöpfe des Behälters, der Hilfeknopf der Erklärung, freier Inhalt am Ende. */
+.tl-head-bar__fixed {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--tl-space-xs);
+}
+
+/* Auf reinen Finger-Geräten reicht die Trefffläche eines Icon-Knopfs über die ganze Höhe der Leiste, nicht in den Inhalt
+   darunter und nicht über den Nachbarn. */
+/* @tl-touch-target: .tl-head-bar .tl-button--icon within calc((var(--tl-size-touch-target) - 100%) / 2) none */

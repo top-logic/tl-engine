@@ -47,8 +47,14 @@ export function isOperableTarget(target: EventTarget | null): boolean {
   return interactive !== null && !interactive.matches(INOPERABLE_SELECTOR);
 }
 
-/** The interactive elements that lead somewhere. */
-const LINK_SELECTOR = 'a, [role="link"]';
+/**
+ * Marks a button covering a display ({@link ButtonPartProps.cover}), e.g. the value of a table cell
+ * that runs a command.
+ */
+export const COVER_ATTR = 'data-tl-cover';
+
+/** The interactive elements that lead somewhere: links, and values that act as links. */
+const LINK_SELECTOR = `a, [role="link"], [${COVER_ATTR}]`;
 
 /**
  * Whether the given target lies on a link: the nearest {@link INTERACTIVE_SELECTOR interactive}

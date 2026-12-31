@@ -208,6 +208,7 @@ A `<tree-table>` declares `<drag>` and `<drop>` with the vocabulary of a table â
 - **Declared order and fall-through** as in a table: an `ordered` drop declared before a `row` drop takes the middle third as an insertion into the row and hands it to the `row` drop only where it refuses; a `row` drop declared first takes the whole row.
 - `parent` belongs to the `ordered` drop of a tree table (`DropTargetMode.treeSignature()` is `DropSignature.ORDERED_TREE`, where a flat table's `signature()` is `ORDERED_LIST`); `parent-as` or `parent-channel` on a `table` or `row` drop is a configuration error, as is `target-as` or `target-channel` on an `ordered` drop. The drops are `TableDropConfig`s.
 - **Activation**: `<on-activate>` runs its command with the activated row as the argument `row`, as in a table; `activate-as` names it otherwise.
+- **A command on the values of a column**: `<on-activate>` on a column runs its command with the pressed value, its row and the object of the column, see [values that open something](doc:view-layer/tables#values-that-open-something-on-activate-on-a-column). The expander and the checkbox of the tree column stay outside the button.
 - Dragging a selected row drags the whole selection, an unselected row drags itself. Rows and nodes move between tree tables, tables and trees in either direction, since all of them take part in the same protocol.
 
 ## Underneath

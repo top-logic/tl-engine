@@ -45,7 +45,6 @@ import com.top_logic.layout.UpdateQueue;
 import com.top_logic.layout.Validator;
 import com.top_logic.layout.WindowScope;
 import com.top_logic.layout.WindowScopeProvider;
-import com.top_logic.layout.admin.component.PerformanceMonitor;
 import com.top_logic.layout.basic.component.ControlComponent.DispatchAction;
 import com.top_logic.layout.form.FormMember;
 import com.top_logic.layout.form.component.FormComponent;
@@ -917,20 +916,18 @@ public abstract class AbstractControlBase extends PropertyObservableBase impleme
 			return HandlerResult.DEFAULT_RESULT;
 		}
 
-		if (PerformanceMonitor.isEnabled()) {
-			ProcessingInfo processingInfo = context.getProcessingInfo();
-			processingInfo.setCommandID(commandName);
-			processingInfo.setCommandName(command.getI18NKey());
-			processingInfo.setProcessingKind(ProcessingKind.TECHNICAL_COMMAND_EXECUTION);
-			if (_scope != null) {
-				// Note: During script execution, a command can be triggered on a control that is
-				// not attached (if e.g. the button is located in a popup-dialog, but the script
-				// does not open the popup to click the button).
-				FrameScope frameScope = _scope.getFrameScope();
-				if (frameScope instanceof LayoutComponentScope) {
-					processingInfo.setComponentName(((LayoutComponentScope) frameScope)
-						.getComponent().getName());
-				}
+		ProcessingInfo processingInfo = context.getProcessingInfo();
+		processingInfo.setCommandID(commandName);
+		processingInfo.setCommandName(command.getI18NKey());
+		processingInfo.setProcessingKind(ProcessingKind.TECHNICAL_COMMAND_EXECUTION);
+		if (_scope != null) {
+			// Note: During script execution, a command can be triggered on a control that is
+			// not attached (if e.g. the button is located in a popup-dialog, but the script
+			// does not open the popup to click the button).
+			FrameScope frameScope = _scope.getFrameScope();
+			if (frameScope instanceof LayoutComponentScope) {
+				processingInfo.setComponentName(((LayoutComponentScope) frameScope)
+					.getComponent().getName());
 			}
 		}
 

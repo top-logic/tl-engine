@@ -80,10 +80,18 @@ public interface ClickHandlerConfig extends NamedConfigMandatory, WithParameters
 	 * {@link #getParameters() parameters}.
 	 */
 	static ActionScope triggerScope(ClickHandlerConfig config) {
+		return ActionScope.of(triggerNames(config), config.getAs());
+	}
+
+	/**
+	 * The names of the values a click supplies: the object of the clicked element and the
+	 * {@link #getParameters() parameters}, a name given twice being contained twice.
+	 */
+	static List<String> triggerNames(ClickHandlerConfig config) {
 		List<String> names = new ArrayList<>();
 		names.add(config.getAs());
 		names.addAll(config.getParameters());
-		return ActionScope.of(names, config.getAs());
+		return names;
 	}
 
 	/**

@@ -13,6 +13,7 @@ import java.util.Map;
 import junit.framework.Test;
 
 import test.com.top_logic.layout.react.control.CommandFailures;
+import test.com.top_logic.layout.view.command.ArgumentsProbe;
 import test.com.top_logic.layout.view.security.AbstractModelAccessTest;
 
 import com.top_logic.base.locking.LockService;
@@ -32,8 +33,10 @@ import com.top_logic.layout.provider.LabelProviderService;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.form.model.FieldModel;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.button.ReactButtonControl;
 import com.top_logic.layout.react.control.form.ReactCompactFieldControl;
 import com.top_logic.layout.react.control.form.ReactCompactFieldControl.EditorSession;
+import com.top_logic.layout.react.control.table.CellContentReactAdapter;
 import com.top_logic.layout.react.control.table.CellControlFactory;
 import com.top_logic.layout.react.control.table.MoveRowArguments;
 import com.top_logic.layout.react.control.table.SelectRowArguments;
@@ -43,6 +46,7 @@ import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.view.DefaultViewContext;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
+import com.top_logic.layout.view.command.GenericViewCommand;
 import com.top_logic.layout.view.element.AttributeTableElement;
 import com.top_logic.layout.view.element.FormElement;
 import com.top_logic.layout.view.form.CompositionEditing;
@@ -312,6 +316,43 @@ public class TestAttributeTableRowCommands extends AbstractModelAccessTest {
 		assertEquals("Reorder", reorder, table.session().offersReorder());
 		assertEquals("Copy", copy, hasColumn(table, RowSetTableControl.COLUMN_COPY));
 		assertEquals("Copy", copy, table.session().offersCopy(table.session().currentRows().get(0)));
+	}
+
+	// -- Commands on the values of cells --
+
+	/**
+	 * The values of a column with a command run it with the object of their row, also while the rows
+	 * are edited; only a cell showing an input has no button.
+	 */
+	public void testCellCommands() throws Exception {
+		ArgumentsProbe.reset();
+		String command = "<on-activate class='" + GenericViewCommand.class.getName() + "'><action class='"
+			+ ArgumentsProbe.class.getName() + "'/></on-activate>";
+		FormControl form = display(TRIPS, "<column attribute='" + NAME + "'>" + command + "</column>"
+			+ "<computed-column name='fixed' type='tl.core:String'><value>\"v\"</value>" + command
+			+ "</computed-column>");
+		RowSetTableControl table = find(form, RowSetTableControl.class);
+		assertTrue(cellControl(table, NAME) instanceof ReactButtonControl);
+
+		assertTrue(form.enterEditMode());
+		table = find(form, RowSetTableControl.class);
+		assertFalse("The edited cell shows its input.", cellControl(table, NAME) instanceof ReactButtonControl);
+		ReactControl button = cellControl(table, "fixed");
+		assertTrue(button instanceof ReactButtonControl);
+
+		button.executeClientCommand(ReactButtonControl.CMD_CLICK, Map.of());
+		assertEquals(1, ArgumentsProbe.SEEN.size());
+		assertEquals("v", ArgumentsProbe.SEEN.get(0).value());
+		assertSame("The command sees the edited row.", table.session().currentRows().get(0),
+			ArgumentsProbe.SEEN.get(0).get("row"));
+		assertTrue("The press selects nothing.", table.getTableControl().getSelectedKeys().isEmpty());
+		ArgumentsProbe.reset();
+	}
+
+	/** The control in the first row of the given column. */
+	private ReactControl cellControl(RowSetTableControl table, String column) {
+		TableView<TLObject> view = table.getTableControl().getView();
+		return CellContentReactAdapter.toControl(_context, view.cell(view.allRows().get(0), column));
 	}
 
 	// -- Copying a row --

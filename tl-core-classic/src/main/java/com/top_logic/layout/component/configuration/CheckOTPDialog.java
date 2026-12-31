@@ -11,6 +11,7 @@ import static com.top_logic.layout.form.template.model.Templates.*;
 import java.util.List;
 import java.util.function.Function;
 
+import com.top_logic.base.accesscontrol.FailedLoginMetric;
 import com.top_logic.base.accesscontrol.LoginFailuresModule;
 import com.top_logic.base.accesscontrol.RetryDeniedException;
 import com.top_logic.base.security.util.Password;
@@ -39,6 +40,7 @@ import com.top_logic.layout.toolbar.ToolBar;
 import com.top_logic.layout.toolbar.ToolBarGroup;
 import com.top_logic.tool.boundsec.CommandHandlerFactory;
 import com.top_logic.tool.boundsec.HandlerResult;
+import com.top_logic.util.TLContext;
 
 /**
  * A dialog to check a one time password.
@@ -47,7 +49,7 @@ import com.top_logic.tool.boundsec.HandlerResult;
  */
 public class CheckOTPDialog extends AbstractTemplateDialog {
 
-	private static final String OTP_FIELD = "otp";
+	static final String OTP_FIELD = "otp";
 
 	/**
 	 * Static configuration for {@link CheckOTPDialog}.
@@ -191,13 +193,18 @@ public class CheckOTPDialog extends AbstractTemplateDialog {
 		StringField field = (StringField) getFormContext().getField(OTP_FIELD);
 		String code = field.getAsString();
 
-		boolean successful;
+		boolean successful = false;
 		try {
 			successful = _loginFailures.attempt(LoginFailuresModule.secretKey(_secret),
 				I18NConstants.CHECK_OTP_TOO_MANY_ATTEMPTS__TIMEOUT, () -> isValidCode(code));
 		} catch (RetryDeniedException ex) {
 			InfoService.showError(ex.getErrorKey());
 			return HandlerResult.DEFAULT_RESULT;
+		} finally {
+			// In a logged-in window, the dialog confirms the set-up of a second factor.
+			if (!successful && TLContext.isAnonymous()) {
+				FailedLoginMetric.SECOND_FACTOR.count();
+			}
 		}
 		if (successful) {
 			return getDiscardClosure().andThen(_continuation).executeCommand(context);

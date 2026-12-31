@@ -49,17 +49,6 @@
 			/>
 			<SizeBasedTriggeringPolicy size="1 MB"/>
 		</RollingFile>
-		<RollingFile name="MEMORY_APPENDER"
-			fileName="${log.directory}/${filename.prefix}.memory.log"
-			filePattern="${log.directory}/${filename.prefix}.memory.%i.log"
-		>
-			<PatternLayout pattern="${pattern.long}" charset="UTF-8"/>
-			<DefaultRolloverStrategy
-				fileIndex="min"
-				max="10"
-			/>
-			<SizeBasedTriggeringPolicy size="1 MB"/>
-		</RollingFile>
 		<RollingFile name="KAFKA_APPENDER"
 			fileName="${log.directory}/${filename.prefix}.kafka.log"
 			filePattern="${log.directory}/${filename.prefix}.kafka.%i.log"
@@ -125,12 +114,6 @@
 		>
 			<AppenderRef ref="KAFKA_APPENDER"/>
 		</Logger>
-		<Logger name="com.top_logic.util.sched.MemoryObserverThread"
-			additivity="false"
-			level="info"
-		>
-			<AppenderRef ref="MEMORY_APPENDER"/>
-		</Logger>
 		<Logger name="com.top_logic.base.accesscontrol.ExternalAuthenticationServlet"
 			level="debug"
 		>
@@ -141,6 +124,13 @@
 		>
 			<AppenderRef ref="FILE_APPENDER"/>
 		</Logger>
+		<!--
+			The outputs of the MetricsService are attached at its start, when there are already metrics registered by
+			code. Micrometer warns that former measurements are lost, which is intended.
+		-->
+		<Logger name="io.micrometer.core.instrument.composite.CompositeMeterRegistry"
+			level="error"
+		/>
 
 		<Root level="info">
 			<AppenderRef ref="STDOUT"/>

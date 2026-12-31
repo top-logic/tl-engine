@@ -27,6 +27,7 @@ import jakarta.servlet.http.HttpSession;
 
 import test.com.top_logic.ComponentTestUtils;
 import test.com.top_logic.PersonManagerSetup;
+import test.com.top_logic.base.accesscontrol.FailedLoginCounts;
 import test.com.top_logic.basic.CustomPropertiesDecorator;
 import test.com.top_logic.basic.CustomPropertiesSetup;
 import test.com.top_logic.basic.module.ServiceTestSetup;
@@ -41,11 +42,14 @@ import com.top_logic.base.accesscontrol.ApplicationPages;
 import com.top_logic.base.accesscontrol.ExternalAuthentication;
 import com.top_logic.base.accesscontrol.ExternalAuthenticationServlet;
 import com.top_logic.base.accesscontrol.ExternalLoginFailure;
+import com.top_logic.base.accesscontrol.FailedLoginMetric;
 import com.top_logic.base.accesscontrol.Login;
+import com.top_logic.base.accesscontrol.LoginFailuresModule;
 import com.top_logic.base.accesscontrol.SessionService;
 import com.top_logic.base.accesscontrol.loginmethod.LoginMethod;
 import com.top_logic.base.accesscontrol.loginmethod.LoginMethodProvider;
 import com.top_logic.base.administration.MaintenanceWindowManager;
+import com.top_logic.base.security.util.Password;
 import com.top_logic.base.services.simpleajax.JSSnipplet;
 import com.top_logic.basic.config.ApplicationConfig;
 import com.top_logic.basic.config.ConfigurationItem;
@@ -62,7 +66,9 @@ import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.xml.TagUtil;
 import com.top_logic.basic.xml.TagWriter;
 import com.top_logic.knowledge.gui.layout.TLLayoutServlet;
+import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.PersistencyLayer;
+import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonManager;
 import com.top_logic.layout.ContentHandlersRegistry;
@@ -404,6 +410,63 @@ public class TestLoginViewDialog extends TestControl {
 		} finally {
 			SessionService.getInstance().terminateSession(session.getId());
 		}
+	}
+
+	/** A wrong password is counted once as a failed login. */
+	public void testWrongPasswordCounted() {
+		LoginViewDialog dialog = new LoginViewDialog();
+		dialog.open(displayContext());
+		dialog.getFormContext().getField(LoginViewDialog.USERNAME_FIELD).setValue("root");
+		dialog.getFormContext().getField(LoginViewDialog.PASSWORD_FIELD).setValue(Password.fromPlainText("wrong"));
+		try (FailedLoginCounts failedLogins = new FailedLoginCounts()) {
+			dialog.getApplyClosure().executeCommand(displayContext());
+			failedLogins.assertOne(FailedLoginMetric.PASSWORD);
+		}
+	}
+
+	/** A login refused after the password check is counted once. */
+	public void testRefusedAccountCounted() {
+		Person account = PersonManager.getManager().getRoot();
+		setLocked(account, true);
+		try (FailedLoginCounts failedLogins = new FailedLoginCounts()) {
+			assertFalse(LoginViewDialog.loginUserAndReload(displayContext(), account).isSuccess());
+			failedLogins.assertOne(FailedLoginMetric.PASSWORD);
+		} finally {
+			setLocked(account, false);
+		}
+	}
+
+	private static void setLocked(Person account, boolean locked) {
+		KnowledgeBase kb = PersistencyLayer.getKnowledgeBase();
+		ThreadContext.inSystemContext(TestLoginViewDialog.class, () -> {
+			try (Transaction tx = kb.beginTransaction()) {
+				account.setLocked(locked);
+				tx.commit();
+			}
+		});
+	}
+
+	/** A wrong second factor is counted during the login only, not when it is set up by a logged-in user. */
+	public void testWrongSecondFactorCounted() {
+		Person account = PersonManager.getManager().getRoot();
+		Password secret = Password.fromPlainText("JBSWY3DPEHPK3PXP");
+		try (FailedLoginCounts failedLogins = new FailedLoginCounts()) {
+			submitCode(account, secret);
+			failedLogins.assertOne(FailedLoginMetric.SECOND_FACTOR);
+
+			TLContext.getContext().setPerson(account);
+			submitCode(account, secret);
+			failedLogins.assertNone();
+		}
+	}
+
+	private void submitCode(Person account, Password secret) {
+		CheckOTPDialog dialog = new CheckOTPDialog(context -> {
+			throw new AssertionError("Wrong code accepted.");
+		}, account, secret).withoutToolbarCommands();
+		dialog.open(displayContext());
+		dialog.getFormContext().getField(CheckOTPDialog.OTP_FIELD).setValue("no code");
+		dialog.getApplyClosure().executeCommand(displayContext());
 	}
 
 	/** By default, a link opens the dialog. */
@@ -814,7 +877,8 @@ public class TestLoginViewDialog extends TestControl {
 
 	public static Test suite() {
 		Test test = ServiceTestSetup.createSetup(new TestSuite(TestLoginViewDialog.class),
-			SessionService.Module.INSTANCE, Login.Module.INSTANCE, MaintenanceWindowManager.Module.INSTANCE);
+			SessionService.Module.INSTANCE, Login.Module.INSTANCE, MaintenanceWindowManager.Module.INSTANCE,
+			LoginFailuresModule.Module.INSTANCE);
 		test = PersonManagerSetup.createPersonManagerSetup(test);
 		return TestControl.suite(new CustomPropertiesSetup(test,
 			CustomPropertiesDecorator.createFileName(TestLoginViewDialog.class), true));

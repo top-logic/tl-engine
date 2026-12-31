@@ -24,7 +24,9 @@ import com.top_logic.basic.config.script.ScriptImplementations;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.view.I18NConstants;
+import com.top_logic.layout.view.command.GenericViewCommand;
 import com.top_logic.layout.view.table.AttributeColumn;
+import com.top_logic.layout.view.table.CellCommandConfig;
 import com.top_logic.layout.view.table.ColumnDeclaration;
 import com.top_logic.layout.view.table.ColumnDeclarations;
 import com.top_logic.layout.view.table.ColumnProviderService;
@@ -32,6 +34,7 @@ import com.top_logic.layout.view.table.ColumnResolution;
 import com.top_logic.layout.view.table.ColumnSetup;
 import com.top_logic.layout.view.table.ColumnsConfig;
 import com.top_logic.layout.view.table.EmbeddedColumns;
+import com.top_logic.layout.view.table.RowAsConfig;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLModule;
 import com.top_logic.model.TLObject;
@@ -195,6 +198,16 @@ public class TestEmbeddedColumns extends TestCase {
 		assertEquals(List.of("assignee.contact.email", "assignee.contact.phone"), names(columns));
 		assertEquals("The column declared not to be visible starts out hidden, too.",
 			List.of("assignee.contact.email", "assignee.contact.phone"), hidden(columns));
+	}
+
+	/** The command on the values of an embedded column sees the embedded object as its row. */
+	public void testCommandSeesEmbeddedObject() {
+		AttributeColumn.Config name = attributeColumn("name");
+		set(name, CellCommandConfig.ON_ACTIVATE, TypedConfiguration.newConfigItem(GenericViewCommand.Config.class));
+		TLObject alice = person("Alice", null);
+
+		assertSame(alice, column(embedded("assignee", name), "assignee.name").onActivate()
+			.arguments(row(alice)).get(RowAsConfig.DEFAULT_ROW_AS));
 	}
 
 	/**

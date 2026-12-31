@@ -28,12 +28,11 @@ import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.ai.core.agent.approval.ApprovalCallback;
 import com.top_logic.ai.core.agent.approval.ApprovalRequest;
 import com.top_logic.ai.core.agent.approval.ApprovalResult;
+import com.top_logic.ai.core.security.PolicyItems;
 import com.top_logic.ai.core.security.RoleToolAccess;
 import com.top_logic.ai.core.security.RoleToolAccess.DeclaredGroups;
 import com.top_logic.ai.core.security.ToolAccessPolicy;
 import com.top_logic.ai.core.security.ToolAccessPolicy.BackgroundAllowlist;
-import com.top_logic.ai.core.security.ToolAccessPolicy.Baseline;
-import com.top_logic.ai.core.security.ToolAccessPolicy.Grant;
 import com.top_logic.ai.core.security.ToolAccessPolicy.RoleAccess;
 import com.top_logic.ai.core.security.ToolAuthorization;
 
@@ -228,33 +227,13 @@ public class TestDetachedSubagentCeiling extends TestCase {
 		ToolAccessPolicy policy = TypedConfiguration.newConfigItem(ToolAccessPolicy.class);
 		RoleAccess clerk = TypedConfiguration.newConfigItem(RoleAccess.class);
 		clerk.setName("Clerk");
-		clerk.getGrants().add(group(ToolGroups.DATA_READ));
-		clerk.getGrants().add(group(ToolGroups.DATA_WRITE));
+		PolicyItems.add(clerk.getGrants(), PolicyItems.groups(ToolGroups.DATA_READ, ToolGroups.DATA_WRITE));
 		policy.getToolAccess().put(clerk.getName(), clerk);
 
 		BackgroundAllowlist allowlist = TypedConfiguration.newConfigItem(BackgroundAllowlist.class);
-		allowlist.getGrants().add(group(ToolGroups.DATA_READ));
+		PolicyItems.add(allowlist, PolicyItems.groups(ToolGroups.DATA_READ));
 		policy.setBackgroundAllowlist(allowlist);
-		policy.setBaseline(noBaseline());
 		return policy;
-	}
-
-	/**
-	 * An explicitly empty baseline, so these tests see only the role grants they configure.
-	 *
-	 * <p>
-	 * An <em>absent</em> {@code <baseline>} would mean {@link RoleToolAccess#DEFAULT_BASELINE} - the
-	 * read-only default of #293 - and would grant every capability in it to every persona here.
-	 * </p>
-	 */
-	private static Baseline noBaseline() {
-		return TypedConfiguration.newConfigItem(Baseline.class);
-	}
-
-	private static Grant group(String name) {
-		Grant grant = TypedConfiguration.newConfigItem(Grant.class);
-		grant.setGroup(name);
-		return grant;
 	}
 
 	/** Resolves the three fixture tools by name, like the tool registry would. */

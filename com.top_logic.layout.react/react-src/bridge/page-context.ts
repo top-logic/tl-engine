@@ -99,3 +99,16 @@ export function getApiBase(): string {
 export function getWindowName(): string {
   return document.body.dataset.windowName ?? _mountWindowName;
 }
+
+/**
+ * Get the base path for views (up to and including /view/).
+ * The visible URL is /contextPath/view/routeSegments...
+ */
+export function getViewBasePath(): string {
+  const path = window.location.pathname;
+  const viewIdx = path.indexOf('/view/');
+  if (viewIdx >= 0) {
+    return path.substring(0, viewIdx + 6); // includes trailing /
+  }
+  return '/';
+}

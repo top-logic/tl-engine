@@ -147,6 +147,16 @@ public class DemoMcpWriteTest extends SecDemoPersonaTest {
 		}
 	}
 
+	/**
+	 * The regular policy lets every account report a problem from the chat, but no unattended run.
+	 */
+	public void testAnAccountWithoutToolRolesReportsProblems() {
+		for (String name : List.of("feedback.searchIssues", "feedback.createIssue", "feedback.commentIssue")) {
+			assertAllowed(ANNA, name);
+			assertNotNull(name + " in the background", securityFor(ANNA, true).toolDenialReason(tool(name)));
+		}
+	}
+
 	private static McpToolResult callChangeData(String login, String script) {
 		return callChangeData(account(login), script);
 	}

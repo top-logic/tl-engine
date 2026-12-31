@@ -80,6 +80,13 @@ message SkillSummary {
 
 	/** Qualified tool names assigned to this skill. */
 	repeated string tools;
+
+	/**
+	 * Why no agent offers the skill to the current user at present, unset if its condition is met or
+	 * it has none.
+	 */
+	@Nullable
+	string notOffered;
 }
 
 /**
@@ -108,6 +115,13 @@ message SkillDetail {
 
 	/** Qualified tool names assigned to this skill. */
 	repeated string tools;
+
+	/**
+	 * Why no agent offers the skill to the current user at present, unset if its condition is met or
+	 * it has none.
+	 */
+	@Nullable
+	string notOffered;
 }
 
 /**
@@ -221,4 +235,7 @@ message ScriptToolDetail {
 
 	/** TL-Script source of the commit message function; empty when the tool has none. */
 	string commitMessage;
+
+	/** Whether a person confirms every single call of the tool. */
+	bool confirmEveryCall;
 }

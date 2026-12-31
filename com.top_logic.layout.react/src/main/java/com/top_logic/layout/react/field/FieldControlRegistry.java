@@ -406,6 +406,9 @@ public class FieldControlRegistry {
 				(ReactContext dialogContext, FieldModel buffer) -> createControl(dialogContext, fullField, buffer,
 					provider));
 			compact.setPreviewShowsAll(previewShowsAll(field, provider));
+			if (provider.marksInvisible()) {
+				compact.setMarkInvisible(true);
+			}
 			return compact;
 		}
 		if (field.isMultiple() && !provider.editsCollections()) {

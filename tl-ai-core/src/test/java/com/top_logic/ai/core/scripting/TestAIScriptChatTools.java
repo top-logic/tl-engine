@@ -160,6 +160,16 @@ public class TestAIScriptChatTools extends BasicTestCase {
 			error.startsWith("Permission denied") && error.contains("'" + ToolGroups.SCRIPT + "'"));
 	}
 
+	/** Nobody confirms the calls of a script, so a tool that asks at every call is refused. */
+	public void testToolConfirmedAtEveryCall() {
+		assertEquals("Pong.", eval("aiCallTool('confirmed-test.ping', null)"));
+		String refused = (String) eval("aiCallTool('confirmed-test.send', null)");
+		assertTrue(refused, refused.contains("nobody can confirm a call in this run"));
+
+		assertEquals(ANSWER, eval(chatWithTools("confirmed-test.ping", "confirmed-test.send")));
+		assertEquals(List.of(List.of("ping")), offeredTools());
+	}
+
 	/** An invalid response format fails the call before the model is asked. */
 	public void testInvalidResponseFormatIsRefused() {
 		assertRefused(I18NConstants.ERROR_UNKNOWN_RESPONSE_FORMAT__VALUE.fill("yaml"),

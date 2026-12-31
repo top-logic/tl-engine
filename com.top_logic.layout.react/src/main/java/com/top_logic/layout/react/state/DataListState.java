@@ -146,6 +146,9 @@ public interface DataListState extends com.top_logic.layout.react.state.ControlS
 		/** @see #getEmphasis() */
 		String EMPHASIS__PROP = "emphasis";
 
+		/** @see #isMarkInvisible() */
+		String MARK_INVISIBLE__PROP = "markInvisible";
+
 		/**
 		 * The text of the line, plain text. A line after the first one whose text is empty is not
 		 * drawn.
@@ -167,6 +170,17 @@ public interface DataListState extends com.top_logic.layout.react.state.ControlS
 		 * @see #getEmphasis()
 		 */
 		com.top_logic.layout.react.state.DataListState.Line setEmphasis(com.top_logic.layout.react.state.DataListState.Emphasis value);
+
+		/**
+		 * Whether the line names every invisible character where it stands, e.g. one that turns the
+		 * writing direction.
+		 */
+		boolean isMarkInvisible();
+
+		/**
+		 * @see #isMarkInvisible()
+		 */
+		com.top_logic.layout.react.state.DataListState.Line setMarkInvisible(boolean value);
 
 		/** Reads a new instance from the given reader. */
 		static com.top_logic.layout.react.state.DataListState.Line readLine(de.haumacher.msgbuf.json.JsonReader in) throws java.io.IOException {

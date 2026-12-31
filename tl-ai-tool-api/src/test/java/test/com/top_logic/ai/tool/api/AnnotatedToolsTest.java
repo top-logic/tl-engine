@@ -50,6 +50,27 @@ public class AnnotatedToolsTest extends TestCase {
         }
     }
 
+    /** A tool whose text parameter takes JSON. */
+    public static class TextTools {
+        @ToolMethod(description = "Repeats the text", marking = AnswerMarking.NONE)
+        public String repeat(@P("the options, as JSON") String options) {
+            return options;
+        }
+    }
+
+    /** A parameter taking a text gets the structure a model wrote for it as JSON, not as Java prints it. */
+    public void testATextParameterTakesAStructureAsJson() {
+        assertEquals("[\"A, B\",{\"label\":\"C \\\"D\\\"\"},1,true]",
+            repeated(List.of("A, B", Map.of("label", "C \"D\""), 1, true)));
+        assertEquals("{\"a\":[1]}", repeated(Map.of("a", List.of(1))));
+        assertEquals("[A]", repeated("[A]"));
+        assertEquals("5", repeated(5));
+    }
+
+    private static String repeated(Object options) {
+        return AnnotatedTools.from(new TextTools()).get(0).execute(Map.of("options", options), null).text();
+    }
+
     /** */
     public void testRecordSchemaIsNestedObject() {
         List<Tool> tools = AnnotatedTools.from(new TestTools());

@@ -12,6 +12,7 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.TimeZone;
 
+import com.top_logic.ai.chat.api.messages.ApprovalPreviewDto;
 import com.top_logic.ai.chat.api.messages.PendingInteractionDto;
 import com.top_logic.ai.chat.api.messages.RunStateEvent;
 import com.top_logic.ai.chat.api.messages.RunWaitingEvent;
@@ -185,6 +186,8 @@ public final class RunStateFrame {
 				.setPayload(request.getPayload())
 				.setToolMode(toolMode(waiting, request.getRequestId()))
 				.setSummary(summary(waiting, request.getRequestId()))
+				.setConfirmEveryCall(confirmEveryCall(waiting, request.getRequestId()))
+				.setPreview(preview(waiting, request.getRequestId()))
 				.setSessionId(sessionId)
 				.setSessionTitle(session.getTitle());
 			InteractionAsker asker = waiting == null ? null : waiting.asker();
@@ -339,6 +342,26 @@ public final class RunStateFrame {
 			return "";
 		}
 		return approval.request().summary();
+	}
+
+	/**
+	 * Whether the approval's tool asks at every call, read off the run that waits for it like
+	 * {@link #toolMode(UserInteractionStore, String)}; <code>false</code> when nobody waits.
+	 */
+	private static boolean confirmEveryCall(UserInteractionStore store, String requestId) {
+		PendingApproval approval = store == null ? null : store.pendingApproval(requestId);
+		return approval != null && approval.request().confirmEveryCall();
+	}
+
+	/**
+	 * What the approval's call will send, read off the run that waits for it like
+	 * {@link #toolMode(UserInteractionStore, String)}; <code>null</code> when nobody waits or the
+	 * arguments say it all.
+	 */
+	private static ApprovalPreviewDto preview(UserInteractionStore store, String requestId) {
+		PendingApproval approval = store == null ? null : store.pendingApproval(requestId);
+		return approval == null ? null
+			: DtoMapper.toApprovalPreviewDto(approval.request().preview(), Resources.getCurrentLocale());
 	}
 
 	/** Lowercased classifier name ("approval"/"question"/"choice"/"sign_in") of an interaction type. */

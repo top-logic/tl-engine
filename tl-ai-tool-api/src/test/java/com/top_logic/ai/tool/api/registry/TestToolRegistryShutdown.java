@@ -6,6 +6,7 @@
 package com.top_logic.ai.tool.api.registry;
 
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import junit.framework.Test;
@@ -19,8 +20,11 @@ import com.top_logic.ai.tool.api.AnswerMarking;
 import com.top_logic.ai.tool.api.Tool;
 import com.top_logic.ai.tool.api.ToolMethod;
 import com.top_logic.ai.tool.api.ToolMode;
+import com.top_logic.basic.CalledByReflection;
+import com.top_logic.basic.config.AbstractConfiguredInstance;
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.DefaultInstantiationContext;
+import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.credential.SecretStoreService;
@@ -102,6 +106,47 @@ public class TestToolRegistryShutdown extends TestCase {
 		factory.close();
 
 		assertEquals(0, CLOSED.get());
+	}
+
+	/** A tool with a configuration of its own. */
+	public static class ConfiguredTool extends AbstractConfiguredInstance<ConfiguredTool.Config> {
+
+		/** Configuration of {@link ConfiguredTool}. */
+		public interface Config extends PolymorphicConfiguration<ConfiguredTool> {
+			/** What the tool answers. */
+			String getAnswer();
+
+			/** @see #getAnswer() */
+			void setAnswer(String value);
+		}
+
+		/** Creates a {@link ConfiguredTool}. */
+		@CalledByReflection
+		public ConfiguredTool(InstantiationContext context, Config config) {
+			super(context, config);
+		}
+
+		/** A tool method, so that the factory has a tool. */
+		@ToolMethod(description = "Answers", mode = ToolMode.READ, marking = AnswerMarking.NONE)
+		public String configured() {
+			return getConfig().getAnswer();
+		}
+	}
+
+	/**
+	 * A factory instantiates a tool object from its own configuration.
+	 */
+	public void testFactoryOfConfiguredTool() {
+		ConfiguredTool.Config tool = TypedConfiguration.newConfigItem(ConfiguredTool.Config.class);
+		tool.setImplementationClass(ConfiguredTool.class);
+		tool.setAnswer("from the configuration");
+		ReflectiveToolFactory.Config config = TypedConfiguration.newConfigItem(ReflectiveToolFactory.Config.class);
+		config.update(config.descriptor().getProperty(ReflectiveToolFactory.Config.TOOL), tool);
+
+		ReflectiveToolFactory factory =
+			new DefaultInstantiationContext(TestToolRegistryShutdown.class).getInstance(config);
+
+		assertEquals("from the configuration", factory.createTools().get(0).execute(Map.of(), null).text());
 	}
 
 	/**

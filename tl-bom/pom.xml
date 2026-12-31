@@ -715,6 +715,11 @@
 			</dependency>
 			<dependency>
 				<groupId>com.top-logic</groupId>
+				<artifactId>tl-ai-feedback</artifactId>
+				<version>${tl.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>com.top-logic</groupId>
 				<artifactId>tl-ai-classic</artifactId>
 				<version>${tl.version}</version>
 			</dependency>
@@ -1071,6 +1076,38 @@
 			<dependency>
 				<groupId>com.top-logic</groupId>
 				<artifactId>tl-security-captcha-view</artifactId>
+				<version>${tl.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>com.top-logic</groupId>
+				<artifactId>tl-tracker</artifactId>
+				<version>${tl.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>com.top-logic</groupId>
+				<artifactId>tl-tracker</artifactId>
+				<version>${tl.version}</version>
+				<type>test-jar</type>
+				<scope>test</scope>
+			</dependency>
+			<dependency>
+				<groupId>com.top-logic</groupId>
+				<artifactId>tl-tracker-gitea</artifactId>
+				<version>${tl.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>com.top-logic</groupId>
+				<artifactId>tl-tracker-github</artifactId>
+				<version>${tl.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>com.top-logic</groupId>
+				<artifactId>tl-tracker-jira</artifactId>
+				<version>${tl.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>com.top-logic</groupId>
+				<artifactId>tl-tracker-trac</artifactId>
 				<version>${tl.version}</version>
 			</dependency>
 
@@ -1836,6 +1873,11 @@
 				<groupId>de.haumacher</groupId>
 				<artifactId>tm-extractors</artifactId>
 				<version>1.2</version>
+			</dependency>
+			<dependency>
+				<groupId>jakarta.annotation</groupId>
+				<artifactId>jakarta.annotation-api</artifactId>
+				<version>2.1.1</version>
 			</dependency>
     		<dependency>
 				<groupId>org.commonmark</groupId>

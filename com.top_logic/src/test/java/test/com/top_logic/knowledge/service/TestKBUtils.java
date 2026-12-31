@@ -18,6 +18,7 @@ import test.com.top_logic.knowledge.wrap.SimpleWrapperFactoryTestScenario.CObj;
 import test.com.top_logic.knowledge.wrap.SimpleWrapperFactoryTestScenario.EObj;
 
 import com.top_logic.dob.DataObjectException;
+import com.top_logic.dob.ex.UnknownTypeException;
 import com.top_logic.dob.identifier.ObjectKey;
 import com.top_logic.knowledge.objects.KnowledgeAssociation;
 import com.top_logic.knowledge.objects.KnowledgeItem;
@@ -42,6 +43,46 @@ import com.top_logic.model.TLObject;
  * @author <a href="mailto:daniel.busche@top-logic.com">Daniel Busche</a>
  */
 public class TestKBUtils extends AbstractDBKnowledgeBaseClusterTest {
+
+	/** The encoded key identifies the current version of the object. */
+	public void testEncodeCurrentKey() throws Exception {
+		Transaction tx = begin();
+		KnowledgeObject object = newD("d1");
+		commit(tx);
+		KnowledgeItem historic = HistoryUtils.getKnowledgeItem(tx.getCommitRevision(), object);
+
+		String encoded = KBUtils.encodeCurrentKey(object.tId());
+		assertEquals(encoded, KBUtils.encodeCurrentKey(historic.tId()));
+		assertEquals(object.tId(), KBUtils.decodeCurrentKey(kb().getMORepository(), encoded));
+
+		for (String invalid : List.of("", "x", "D/1", "D/x/1", "/1/2x")) {
+			try {
+				KBUtils.decodeCurrentKey(kb().getMORepository(), invalid);
+				fail("Invalid: " + invalid);
+			} catch (IllegalArgumentException ex) {
+				// Expected.
+			}
+		}
+		try {
+			KBUtils.decodeCurrentKey(kb().getMORepository(), encoded.replaceFirst("^[^/]*", "NoSuchTable"));
+			fail("The table does not exist.");
+		} catch (UnknownTypeException ex) {
+			// Expected.
+		}
+	}
+
+	/** The order distinguishes objects of different tables with the same identifier. */
+	public void testKeyOrder() {
+		Transaction tx = begin();
+		ObjectKey d = newD("d1").tId();
+		ObjectKey d2 = newD("d2").tId();
+		commit(tx);
+		ObjectKey c = KBUtils.createObjectKey(d.getBranchContext(), d.getHistoryContext(), type(C_NAME), d.getObjectName());
+		assertEquals(0, KBUtils.KEY_ORDER.compare(d, d));
+		assertTrue(KBUtils.KEY_ORDER.compare(c, d) < 0);
+		assertTrue(KBUtils.KEY_ORDER.compare(d, c) > 0);
+		assertEquals(KBUtils.compareKey(d, d2) < 0, KBUtils.KEY_ORDER.compare(d, d2) < 0);
+	}
 
 	public void testUndoWithReference() {
 		final Revision startRev = HistoryUtils.getLastRevision(kb());

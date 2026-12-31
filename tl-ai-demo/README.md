@@ -50,6 +50,7 @@ The start page is `/view/` - the React view layer. `WEB-INF/views/app.view.xml` 
 | **Veranstaltungen** | The events: a table on the left, the selected event on the right, on tabs - an overview with the figures the model computes (active registrations, free seats, revenue, expenses, balance) and the master data, then its programme, registrations, sponsors and invoices as `<attribute-table>`s edited inside the event's form; a session and an invoice open a detail dialog for their speakers and lines. "Neu" creates an event, "Dazu fragen" starts a new chat about the selected event with a sentence in its composer and shows it (`chatNew($event, text)` and `<show-object/>`): the chat opens in the dock, the user stays on the page. "Rechnungen" has the same command for an invoice. `WEB-INF/views/tl-ai-demo/events/`. |
 | **Veranstaltungsorte** | The venues with their rooms (a composition) and their address (a composition of one object, so it has a form of its own). A tile stack: a double-click on a venue opens it as a frame over the list, and the breadcrumb leads back. `WEB-INF/views/tl-ai-demo/venues/`. |
 | **Rechnungen** | The invoices of all events: an invoice is part of its event, so the table shows the event as a column, and "Neu" asks which event the invoice belongs to, its direction and the scan - and has the model read the number, the dates, the tax rate, the counterparty and the lines off the image - try it with `src/test/samples/sample-invoice-scan.png`. `WEB-INF/views/tl-ai-demo/invoices/`. |
+| **Issues** | The problems and wishes users reported to Albert, with comments and files: the issue tracker of the demo, kept in its own model (`demo.issues`), see [Reporting a problem](#reporting-a-problem). `WEB-INF/views/tl-ai-demo/issues/`. |
 | **Aufgaben** | The task page of the process engine, `bpe/tasks.view.xml` of `tl-bpe-view`: the user's own tasks, the task screen of the selected one, and *Start process* for a released workflow; every account that logged in starts processes and works on its tasks (role `processParticipant`, see [Roles](#roles)). The workflows themselves are edited in the section *Workflows* of the Administration. |
 | **Einstellungen - Assistent** (user menu) | What this account tells every agent about itself: one free-text field (`tl.accounts:Person#aiPreferences`, added by `tl-ai-core`), on the tab *Assistent* that `tl-ai-core` adds to the settings dialog. The harness renders it into the environment block of every run this user triggers, below what the application itself states; a text above the configured cap is refused there. |
 | **Gedächtnis** (rail section on the Albert page) | What Albert has kept about this account across conversations (#439): a `<data-list>` over `tl.ai.execution:UserMemory` filtered by `owner == currentUser()`, newest first, with a count badge and a Forget command per row. Albert writes one only when the user asked it to in that turn, or after it asked with `askUser` and the user agreed - the `remember` tool refuses anything else, which is a Java check and not a line in its prompt. A new memory appears in this list at once and in Albert's system prompt in the *next* conversation, because that prompt has to stay byte-identical across the turns of one. |
@@ -144,7 +145,7 @@ access rights decide in the views, in TL-Script, for Albert and over MCP alike:
 | Who | Mechanism | Role | May |
 |--|--|--|--|
 | a visitor who has not logged in | the anonymous account: a `<singleton-rule>` on its representative group `anonymous` | `eventReader` | read the events, their programme (sessions, speakers, attachments) and the venues with their rooms and addresses; nothing else, and change nothing |
-| every account that logged in | the default group `user`, which every new account except the anonymous one joins: `<singleton-rule>`s on the group | `eventReader`, `eventPlanner` | read as above and the contacts; create events |
+| every account that logged in | the default group `user`, which every new account except the anonymous one joins: `<singleton-rule>`s on the group | `eventReader`, `eventPlanner` | read as above, the contacts and the issues; create events |
 | the manager of an event | a role rule on `Event#manager` - the account that created the event, unless it named another one | `eventManager` | read, change and delete the event, its programme, its registrations and its sponsorships |
 | the members of the organizing unit | a role rule from `Event#organizer` over the unit's members (`orgStructure:OrgUnit.base#member`) to their accounts (`tl.accounts:Person#contact`) | `eventOrganizer` | the same as the manager |
 | the members of the group `masterData` | a `<singleton-rule>` on the group | `masterDataManager` | create, change and delete venues (rooms, addresses) and contacts |
@@ -174,6 +175,30 @@ access rights decide in the views, in TL-Script, for Albert and over MCP alike:
 The groups `masterData` and `accounting` are created empty at startup. To give an account the rights
 of one of them, log in as `root`, open **Administration → Access control → Groups**, select the group
 and add the account to its members; the role takes effect at the account's next request.
+
+## Reporting a problem
+
+Tell Albert about a problem or a wish, e.g. "In der Rechnungsliste ist die Spalte Betrag abgeschnitten",
+paste a screenshot, and ask to report it. Albert searches the issues, shows a card with the complete
+text and the picture, and files the issue after the confirmation (module `tl-ai-feedback`, article
+[Reporting problems and wishes](../tl-ai-feedback/src/main/java/META-INF/tl-docs/ai/feedback.md)). It is then
+on the page **Issues**. Two issues are there from the start, an open one on a calendar view and a closed
+one on an invoice without a due date: ask for one of them, and Albert names it instead of filing a second.
+
+The issues are objects of the application (`com.top_logic.ai.demo.issues.DemoTracker`), so this needs no
+server and no account. They are written by the issue tracker, not with the rights of the user. Every account
+that logged in reads all of them, including attached logs of chats.
+
+Variables select a real issue tracker instead:
+
+```bash
+export tl_feedback_tracker=gitea               # or github, jira, trac
+export tl_feedback_url=https://git.example.com
+export tl_feedback_place=my-org/my-repository
+export tl_feedback_token="..."                 # secret; tl_feedback_user for a kind that signs in with a name
+```
+
+The page **Issues** then shows the issues of the demo only.
 
 ## An agent on a schedule
 
@@ -308,10 +333,10 @@ token.
 
 | Path | Contents |
 |--|--|
-| `WEB-INF/views/` | The React view layer: `app.view.xml` plus the overlay `tl-chat/albert.view.xml` of the shipped chat page and the domain pages under `tl-ai-demo/events/`, `tl-ai-demo/venues/` and `tl-ai-demo/invoices/` |
+| `WEB-INF/views/` | The React view layer: `app.view.xml` plus the overlay `tl-chat/albert.view.xml` of the shipped chat page and the domain pages under `tl-ai-demo/events/`, `tl-ai-demo/venues/`, `tl-ai-demo/invoices/` and `tl-ai-demo/issues/` |
 | `WEB-INF/layouts/` | The classic LayoutServlet UI |
-| `WEB-INF/model/` | The demo model `demo.events` (labels in `WEB-INF/conf/resources/model.demo.events.messages_*.properties`) and the security testbed's `pm` |
-| `WEB-INF/data/` | The demo data loaded on the first start (`events.objects.xml`, and one English event in `events-en.objects.xml`) |
+| `WEB-INF/model/` | The demo model `demo.events` (labels in `WEB-INF/conf/resources/model.demo.events.messages_*.properties`), the issues `demo.issues` and the security testbed's `pm` |
+| `WEB-INF/data/` | The demo data loaded on the first start (`events.objects.xml`, and one English event in `events-en.objects.xml`, two issues in `issues.objects.xml`) |
 | `WEB-INF/conf/` | Application configuration, including the `ClientResources` declaration that loads the chat bundle |
 | `WEB-INF/autoconf/` | Service overlays: the agent definitions, the LLM providers, the agent runtime (default model) and application knowledge (application name), the MCP server - and the `Scheduler` with the disabled `AgentTask` above |
 | `src/test/secdemo/harness/` | The script-console harness of the security test bed (see the developer article `ai/security/test-bed`); the test bed itself is `WEB-INF/conf/secdemo.config.xml` |

@@ -235,6 +235,38 @@ describe('the file row of the download (TLDownload)', () => {
   });
 });
 
+/** Two files that differ in their kind only, as the log of a conversation in two formats. */
+describe.each([
+  ['TLDownload', TLDownload, {}],
+  ['TLBinaryField', TLBinaryField, { editable: false }],
+] as const)('the name of a file in the row of %s', (_name, control, state) => {
+  const row = async (fileName: string) => {
+    mountAdapter(control, { ...state, hasData: true, fileName });
+    await settle();
+    return document.querySelector('.tl-file .tl-file__name')!;
+  };
+
+  it('keeps the extension apart from the part that is cut off', async () => {
+    const name = await row('conversation-log-20261230-114602.v2.json');
+    const stem = name.querySelector('.tl-file__stem')!;
+    expect(stem.textContent).toBe('conversation-log-20261230-114602.v2');
+    expect(name.querySelector('.tl-file__extension')!.textContent).toBe('.json');
+    expect(name.textContent).toBe('conversation-log-20261230-114602.v2.json');
+    expect(stem.getAttribute('data-tooltip')).toBe('text:conversation-log-20261230-114602.v2.json');
+    expect(stem.getAttribute('data-tooltip-when')).toBe('truncated');
+  });
+
+  it('shows a name without an extension as a whole', async () => {
+    expect((await row('README')).querySelector('.tl-file__extension')).toBeNull();
+  });
+
+  it('names an invisible character, so that no name pretends another extension', async () => {
+    const name = await row('photo\u202Egpj.exe');
+    expect(name.textContent).toBe('photoU+202Egpj.exe');
+    expect(name.querySelector('.tl-invisible-character')!.textContent).toBe('U+202E');
+  });
+});
+
 describe('the binary field (TLBinaryField)', () => {
   it('shows an empty file row while read-only without data, without the old markers', async () => {
     mountAdapter(TLBinaryField, { editable: false, hasData: false });

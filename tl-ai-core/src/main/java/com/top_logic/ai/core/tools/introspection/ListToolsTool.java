@@ -22,6 +22,7 @@ import com.top_logic.ai.core.agent.AgentCapabilities;
 import com.top_logic.ai.core.agent.SecurityContext;
 import com.top_logic.ai.core.agent.SkillDefinition;
 import com.top_logic.ai.core.agent.ToolContext;
+import com.top_logic.ai.core.agent.ToolPermissionFilter;
 import com.top_logic.ai.core.tools.interaction.SkillTool;
 
 /**
@@ -203,7 +204,11 @@ public class ListToolsTool implements Tool {
 				withheld.add("- `" + tool.name() + "` - " + reason + ".");
 				continue;
 			}
-			String unavailable = tool.unavailableReason(context);
+			String unavailable = context instanceof ToolContext run
+				? ToolPermissionFilter.unconfirmableReason(tool, run) : null;
+			if (unavailable == null) {
+				unavailable = tool.unavailableReason(context);
+			}
 			if (unavailable != null) {
 				idle.add("- `" + tool.name() + "` - " + unavailable);
 			} else {
@@ -321,15 +326,19 @@ public class ListToolsTool implements Tool {
 	 * Why a declared skill is not offered, naming the capabilities it needs.
 	 *
 	 * <p>
-	 * The same three remedies {@code AgentCapabilities} tells apart everywhere else: a background run
+	 * The same remedies {@code AgentCapabilities} tells apart everywhere else: the condition of the
+	 * skill is not met, which it explains itself; a background run
 	 * lost the skill to the {@code <background-allowlist>}, which no role grant changes; an attended
 	 * one lost it to the acting user's roles; or every tool in it works on model types the user may
-	 * not read, which is a Read grant on a type and not a capability at all (#258). The third names no
+	 * not read, which is a Read grant on a type and not a capability at all (#258). The last names no
 	 * capability, because the one its tools cost is one this user already holds.
 	 * </p>
 	 */
 	private static String withheldSkill(SkillDefinition skill, AgentCapabilities capabilities,
 			AgentCapabilities.Unusable unusable) {
+		if (unusable.cause() == AgentCapabilities.Unusable.Cause.CONDITION_NOT_MET) {
+			return "not offered at present, which is not a permission problem. " + unusable.message();
+		}
 		if (!unusable.aboutCapabilities()) {
 			return unusable.message() + ". Loading it would hand over nothing, so it is not offered.";
 		}

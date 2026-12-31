@@ -15,7 +15,10 @@ Leer-Zustand; die Knöpfe sind Parts `Button` (`button.contract.md`).
 | Klasse | Teil |
 |---|---|
 | `tl-file` | Wurzel; Zeile aus Name und Knöpfen, mindestens so hoch wie ein Knopf |
-| `tl-file__name` | der Dateiname oder der Leer-Hinweis; einzeilig mit Ellipse, höchstens `--tl-size-13` breit |
+| `tl-file__name` | der Dateiname oder der Leer-Hinweis; einzeilig, höchstens `--tl-size-13` breit |
+| `tl-file__stem` | der Name ohne seine Endung, oder der Leer-Hinweis; schrumpft und endet mit Ellipse. Der Tooltip nennt den ganzen Namen, wenn er abgeschnitten ist |
+| `tl-file__extension` | die Endung mit ihrem Punkt; schrumpft nicht, damit die Art der Datei immer lesbar ist |
+| `tl-invisible-character` | ein unsichtbares Zeichen im Namen, als Code genannt (`text.contract.md`) |
 
 ## Attribute
 
@@ -35,5 +38,5 @@ Leer-Zustand; die Knöpfe sind Parts `Button` (`button.contract.md`).
 
 ## Konformität
 
-Eine Dateizeile besteht den Vertrag, wenn der Name einzeilig mit Ellipse endet, „leer“ ein Attribut an `tl-file` ist
+Eine Dateizeile besteht den Vertrag, wenn der Name einzeilig bleibt, sein Stamm mit Ellipse endet und seine Endung stehen bleibt, „leer“ ein Attribut an `tl-file` ist
 und im Klassen-Gate keine Klasse ohne `tl-`-Präfix bleibt.

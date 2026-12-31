@@ -1,4 +1,4 @@
-import { ICON_CLOSE, React, usePart, usePopupTrigger } from 'tl-react-bridge'
+import { ICON_CLOSE, React, usePart, usePopupTrigger, VisibleText } from 'tl-react-bridge'
 import { formatTokens } from './context-usage'
 import { DisclosureHead } from './disclosure-head'
 import { formatMoney } from './money'
@@ -237,7 +237,9 @@ export const SubagentActivityPanel = React.memo(function SubagentActivityPanel({
                 >
                   <span className={`activity-status${isActive ? ' is-active' : ''}`} aria-hidden="true" />
                   <div className="activity-disclosure">
-                    <strong>{title}</strong>
+                    <strong>
+                      <VisibleText text={title} />
+                    </strong>
                     <span>
                       {item.targetAgentName}
                       {item.durationMs ? ` · ${formatDuration(item.durationMs)}` : ''}
@@ -271,7 +273,9 @@ export const SubagentActivityPanel = React.memo(function SubagentActivityPanel({
                     {transcript ? (
                       <div className="activity-transcript">
                         {transcript.map((message) => transcriptLine(message, labels)).filter(Boolean).map((line, index) => (
-                          <p key={`${item.subagentId}-${index}`}>{line}</p>
+                          <p key={`${item.subagentId}-${index}`}>
+                            <VisibleText text={line ?? ''} />
+                          </p>
                         ))}
                       </div>
                     ) : null}

@@ -171,6 +171,20 @@ public class ObjectObserver implements AutoCloseable {
 		}
 	}
 
+	/**
+	 * Forgets the changes that {@link #takeChanges()} would return, without loading the objects.
+	 *
+	 * <p>
+	 * For an owner that only needs to know, that something has changed.
+	 * </p>
+	 *
+	 * @return Whether there were any changes. Also <code>true</code>, if it turns out only when loading
+	 *         the changed objects that none of them is observed.
+	 */
+	public boolean discardChanges() {
+		return !takePending(_settings.kb().getHistoryManager().getSessionRevision()).isEmpty();
+	}
+
 	private Changes resolve(Map<ObjectKey, Long> changes) {
 		Map<ObjectKey, KnowledgeItem> existing = new HashMap<>();
 		for (KnowledgeItem item : KBUtils.bulkLoad(_settings.kb(), changes.keySet())) {

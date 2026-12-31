@@ -12,6 +12,7 @@ import java.util.Locale;
 import java.util.Set;
 
 import com.top_logic.ai.tool.api.AnswerMarking;
+import com.top_logic.ai.tool.api.ApprovalPreview;
 import com.top_logic.ai.tool.api.P;
 import com.top_logic.ai.tool.api.ToolExecutionContext;
 import com.top_logic.ai.tool.api.ToolGroups;
@@ -20,6 +21,7 @@ import com.top_logic.ai.tool.api.ToolMode;
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.model.visit.LabelKeyVisitor;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.ai.core.agent.ToolContext;
 import com.top_logic.ai.core.agent.environment.UserMemorySettings;
@@ -87,7 +89,26 @@ public class UserMemoryTool {
 	 */
 	@CalledByReflection
 	ResKey rememberMessage(String kind, String text, ToolExecutionContext context) {
-		return I18NConstants.MEMORY_SAVED__KIND.fill(kind);
+		ResKey kindLabel = kindLabel(kind);
+		return kindLabel == null ? I18NConstants.MEMORY_SAVED : I18NConstants.MEMORY_SAVED__KIND.fill(kindLabel);
+	}
+
+	/**
+	 * What {@link #remember(String, String, ToolExecutionContext)} will keep, for the user who is
+	 * asked to approve it.
+	 */
+	@CalledByReflection
+	ApprovalPreview previewRemember(String kind, String text, ToolExecutionContext context) {
+		List<ApprovalPreview.Field> fields = text == null || text.isBlank() ? List.of()
+			: List.of(new ApprovalPreview.Field(I18NConstants.MEMORY_PREVIEW_TEXT, text.strip()));
+		return new ApprovalPreview(I18NConstants.MEMORY_PREVIEW, fields, List.of());
+	}
+
+	/** The name of a kind of memory for people, <code>null</code> for an unknown one. */
+	private static ResKey kindLabel(String kind) {
+		MemoryKind resolved = MemoryKind.byName(kind);
+		return resolved == null ? null
+			: LabelKeyVisitor.labelKey(AgentExecutionStore.memoryKindClassifier(resolved));
 	}
 
 	/**
@@ -106,7 +127,8 @@ public class UserMemoryTool {
 		+ "in the same turn is refused. Store one short sentence about the user, not a summary of the "
 		+ "conversation.",
 		mode = ToolMode.USER_SCOPED, group = ToolGroups.WORKSPACE,
-		marking = AnswerMarking.NONE, commitMessage = "rememberMessage")
+		marking = AnswerMarking.NONE, commitMessage = "rememberMessage",
+		preview = "previewRemember")
 	public String remember(
 			@P("What kind of thing this is: 'preference' (how the user wants to be served), "
 				+ "'fact' (something that is the case about the user or their work) or "

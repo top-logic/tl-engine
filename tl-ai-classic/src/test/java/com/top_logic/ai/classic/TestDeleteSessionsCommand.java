@@ -39,6 +39,7 @@ import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.editor.DynamicComponentService;
 import com.top_logic.layout.processor.LayoutResolver;
+import com.top_logic.layout.provider.LabelProviderService;
 import com.top_logic.layout.table.component.TableComponent;
 import com.top_logic.mig.html.layout.ComponentConfigurationBuilder;
 import com.top_logic.mig.html.layout.LayoutStorage;
@@ -124,6 +125,13 @@ public class TestDeleteSessionsCommand extends BasicTestCase {
 			assertContains("First", confirmation(locale, Set.of(first)));
 			assertContains("2 ", confirmation(locale, Set.of(first, second)));
 		}
+	}
+
+	/** The question names an invisible character in the name of the session. */
+	public void testTheConfirmationNamesInvisibleCharacters() {
+		AgentSession session = session(anna, "invoice\u202Efdp.exe");
+
+		assertContains("invoiceU+202Efdp.exe", confirmation(Locale.ENGLISH, Set.of(session)));
 	}
 
 	/** The table selects several sessions, and the details show a single one only. */
@@ -244,6 +252,7 @@ public class TestDeleteSessionsCommand extends BasicTestCase {
 			CommandGroupRegistry.Module.INSTANCE,
 			CommandHandlerFactory.Module.INSTANCE,
 			ModelService.Module.INSTANCE,
+			LabelProviderService.Module.INSTANCE,
 			AccessManager.Module.INSTANCE,
 			SecurityConfigurationService.Module.INSTANCE,
 			AgentExecutionStore.Module.INSTANCE);

@@ -47,6 +47,15 @@ describe('TLText as MUI Typography', () => {
     expect(text.classList).not.toContain('MuiTypography-noWrap');
   });
 
+  it('names the invisible characters of a text that asks for it', () => {
+    mountText({ text: 'a\u202Eb', markInvisible: true });
+    expect(root().textContent).toBe('aU+202Eb');
+    cleanup();
+
+    mountText({ text: 'a\u202Eb' });
+    expect(root().textContent).toBe('a\u202Eb');
+  });
+
   it('maps each typographic role to an MUI variant', () => {
     const expected: Record<TextStateJson.Variant, string> = {
       display: 'h4', 'heading-lg': 'h5', 'heading-md': 'h6', 'heading-sm': 'subtitle1',

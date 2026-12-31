@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!-- One issue with its comments and attachments, as the issue tracker holds them. -->
+<view>
+	<channels>
+		<channel name="issue"/>
+	</channels>
+	<panel>
+		<title>
+			<en>Issue</en>
+			<de>Issue</de>
+		</title>
+		<!-- What this page has open, for the chat in the dock; see app.view.xml, <window-channels>. -->
+		<feed-channel
+			channel="window:pageSelection"
+			inputs="issue"
+		/>
+		<form
+			input="issue"
+			mode-switch="false"
+			with-inset="true"
+		>
+			<field attribute="number"/>
+			<field attribute="title"/>
+			<field attribute="state"/>
+			<field attribute="labels"/>
+			<field attribute="author"/>
+			<field attribute="createdAt"/>
+			<field attribute="updatedAt"/>
+			<field attribute="text"/>
+		</form>
+		<panel with-inset="true">
+			<title>
+				<en>Attachments</en>
+				<de>Anhänge</de>
+			</title>
+			<object-list
+				element-as="attachment"
+				element-channel="attachment"
+				inputs="issue"
+				items="if($issue == null, [], $issue.get(`demo.issues:Issue#attachments`))"
+				observed-types="demo.issues:Issue, demo.issues:Attachment"
+			>
+				<item>
+					<view-ref view="tl-ai-demo/issues/attachment.view.xml">
+						<bind
+							channel="attachment"
+							to="attachment"
+						/>
+					</view-ref>
+				</item>
+				<empty-text>
+					<en>No attachments.</en>
+					<de>Keine Anhänge.</de>
+				</empty-text>
+			</object-list>
+		</panel>
+		<panel with-inset="true">
+			<title>
+				<en>Comments</en>
+				<de>Kommentare</de>
+			</title>
+			<object-list
+				element-as="comment"
+				element-channel="comment"
+				inputs="issue"
+				items="if($issue == null, [], $issue.get(`demo.issues:Issue#comments`))"
+				observed-types="demo.issues:Issue, demo.issues:Comment"
+			>
+				<item>
+					<panel
+						appearance="card"
+						with-inset="true"
+					>
+						<form
+							input="comment"
+							mode-switch="false"
+						>
+							<field attribute="author"/>
+							<field attribute="createdAt"/>
+							<field attribute="text"/>
+						</form>
+					</panel>
+				</item>
+				<empty-text>
+					<en>No comments.</en>
+					<de>Keine Kommentare.</de>
+				</empty-text>
+			</object-list>
+		</panel>
+	</panel>
+</view>

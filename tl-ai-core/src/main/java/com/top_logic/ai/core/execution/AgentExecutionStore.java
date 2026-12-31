@@ -3090,7 +3090,10 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 		notifyChanged(deletedOwner);
 	}
 
-	private static TLClassifier memoryKindClassifier(MemoryKind kind) {
+	/**
+	 * The classifier of the model that stands for the given kind.
+	 */
+	public static TLClassifier memoryKindClassifier(MemoryKind kind) {
 		switch (kind) {
 			case PREFERENCE:
 				return TlAiExecutionFactory.getPREFERENCEMemoryKindClassifier();

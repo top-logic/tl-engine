@@ -78,7 +78,7 @@ The LLM providers take the client certificate as `<client-tls>` entry of their `
 These HTTP consumers of the engine offer `<tls>` next to their `<credentials>`:
 
 - the web search engines (Brave, Tavily),
-- the Gitea tool,
+- the connections to issue trackers (`tl-tracker`), and with them the `FeedbackService` of `tl-ai-feedback`,
 - the MCP client (HTTP transport),
 - the A2A client (each remote agent),
 - the embedder of `tl-search`,

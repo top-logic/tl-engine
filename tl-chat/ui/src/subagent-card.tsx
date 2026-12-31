@@ -1,4 +1,4 @@
-import { ICON_STOP, React, usePart } from 'tl-react-bridge'
+import { ICON_STOP, React, usePart, VisibleText } from 'tl-react-bridge'
 import type { SubagentMessageStatus } from './api'
 import { formatTokens } from './context-usage'
 import { DisclosureHead } from './disclosure-head'
@@ -315,7 +315,9 @@ function CardMessages({
         <ul className="subagent-card-notes" aria-label={labels.subagentMessagesLabel}>
           {notes.map((note) => (
             <li key={note.id} className={note.read ? 'is-read' : 'is-sent'}>
-              <span className="subagent-note-text">{note.text}</span>
+              <span className="subagent-note-text">
+                <VisibleText text={note.text} />
+              </span>
               <span className="subagent-note-state">{note.read ? labels.subagentMessageRead : labels.subagentMessageSent}</span>
             </li>
           ))}
@@ -455,7 +457,11 @@ export function SubagentCard({
             <strong className="subagent-card-agent">{card.agentName}</strong>
             {card.kind === 'delegation' ? <span className="subagent-card-kind">{labels.delegationTag}</span> : null}
           </span>
-          {card.task ? <span className="subagent-card-task">{card.task}</span> : null}
+          {card.task ? (
+            <span className="subagent-card-task">
+              <VisibleText text={card.task} />
+            </span>
+          ) : null}
         </div>
         {canStop ? (
           <Button
@@ -477,7 +483,11 @@ export function SubagentCard({
             <StepLine step={current} />
           </span>
         ) : null}
-        {!active && card.summary ? <span className="subagent-card-summary">{plainText(card.summary)}</span> : null}
+        {!active && card.summary ? (
+          <span className="subagent-card-summary">
+            <VisibleText text={plainText(card.summary)} />
+          </span>
+        ) : null}
         {meta.length > 0 ? <span className="subagent-card-meta">{meta.join(' · ')}</span> : null}
       </div>
       {open ? (
@@ -493,7 +503,11 @@ export function SubagentCard({
           ) : (
             <p className="subagent-card-empty">{active ? labels.subagentNoSteps : labels.noDetails}</p>
           )}
-          {live?.text ? <p className="subagent-card-text">{plainText(live.text)}</p> : null}
+          {live?.text ? (
+            <p className="subagent-card-text">
+              <VisibleText text={plainText(live.text)} />
+            </p>
+          ) : null}
           <CardMessages
             card={card}
             notes={live?.notes ?? []}
@@ -517,7 +531,9 @@ export function SubagentCard({
                 .map((message) => transcriptLine(message, labels))
                 .filter(Boolean)
                 .map((line, index) => (
-                  <p key={`${card.subagentId}-${index}`}>{line}</p>
+                  <p key={`${card.subagentId}-${index}`}>
+                    <VisibleText text={line ?? ''} />
+                  </p>
                 ))}
             </div>
           ) : null}

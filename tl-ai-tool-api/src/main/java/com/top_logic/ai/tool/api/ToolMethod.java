@@ -111,6 +111,37 @@ public @interface ToolMethod {
 	String unavailable() default "";
 
 	/**
+	 * The name of a method of the same class that states what a call will send, for the person who is
+	 * asked to approve it.
+	 *
+	 * <p>
+	 * That method takes exactly the parameters of the tool method, receives the same arguments and
+	 * returns an {@link ApprovalPreview}, or <code>null</code>. It must not change anything.
+	 * </p>
+	 *
+	 * <p>
+	 * Empty, the default, means the card shows the arguments alone.
+	 * </p>
+	 *
+	 * @see Tool#approvalPreview(java.util.Map, ToolExecutionContext)
+	 */
+	String preview() default "";
+
+	/**
+	 * Whether a person confirms every single call of this tool.
+	 *
+	 * <p>
+	 * For a call that sends something in the name of the user. Such a call is put in front of the
+	 * user whatever its {@link #mode()} is, also a {@link #dryRun() dry run}, also when the user
+	 * switched the automatic approval on, and the approval holds for this one call only. In a run
+	 * without a person who can answer, the tool is not offered and a call is refused.
+	 * </p>
+	 *
+	 * @see Tool#confirmEveryCall()
+	 */
+	boolean confirmEveryCall() default false;
+
+	/**
 	 * Who marks this tool's answer as untrusted content.
 	 *
 	 * <p>

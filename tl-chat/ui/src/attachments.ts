@@ -61,8 +61,8 @@ export function typeAllowed(file: { name: string; type: string }, types: string[
   })
 }
 
-/** A size in bytes as the reader takes it in, e.g. `10 MB`. */
-export function sizeLabel(bytes: number): string {
+/** A size in bytes as the reader of the given language takes it in, e.g. `10 MB`, or `1,5 KB` in German. */
+export function sizeLabel(bytes: number, locale: string): string {
   const units = ['B', 'KB', 'MB', 'GB', 'TB']
   let value = bytes
   let unit = 0
@@ -70,7 +70,7 @@ export function sizeLabel(bytes: number): string {
     value /= 1024
     unit++
   }
-  const shown = Number.isInteger(value) ? String(value) : value.toFixed(1)
+  const shown = new Intl.NumberFormat(locale, { maximumFractionDigits: 1, useGrouping: false }).format(value)
   return `${shown} ${units[unit]}`
 }
 
@@ -122,7 +122,7 @@ export function selectAttachments(
       continue
     }
     if (policy.maxFileSize > 0 && file.size > policy.maxFileSize) {
-      problems.push(`${file.name}: ${labels.largerThan(sizeLabel(policy.maxFileSize))}`)
+      problems.push(`${file.name}: ${labels.largerThan(sizeLabel(policy.maxFileSize, labels.locale))}`)
       continue
     }
     if (count >= policy.maxFiles) {
@@ -130,7 +130,7 @@ export function selectAttachments(
       continue
     }
     if (policy.maxMessageSize > 0 && size + file.size > policy.maxMessageSize) {
-      problems.push(`${file.name}: ${labels.messageLargerThan(sizeLabel(policy.maxMessageSize))}`)
+      problems.push(`${file.name}: ${labels.messageLargerThan(sizeLabel(policy.maxMessageSize, labels.locale))}`)
       continue
     }
     count++

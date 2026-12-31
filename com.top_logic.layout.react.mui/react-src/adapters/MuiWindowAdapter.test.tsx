@@ -190,6 +190,18 @@ describe('TLWindow as MUI dialog surface', () => {
     expect(document.getElementById('footer-probe')!.textContent).toBe('secondary');
   });
 
+  it('shows that its content goes on below', () => {
+    mountWindow({});
+    const body = windowElement().querySelector<HTMLElement>('.MuiDialogContent-root.tl-scroll-area')!;
+    body.style.overflowY = 'auto';
+    for (const [name, value] of Object.entries({ clientHeight: 100, scrollHeight: 300, scrollTop: 0 })) {
+      Object.defineProperty(body, name, { value, configurable: true });
+    }
+    expect(body.getAttribute('data-tl-state')).toBeNull();
+    body.dispatchEvent(new Event('scroll'));
+    expect(body.getAttribute('data-tl-state')).toBe('more-below');
+  });
+
   it('keeps the labels of the buttons of a narrow footer, and moves the leading ones into the overflow menu', () => {
     const width = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
       const px = this.classList.contains('tl-toolbar') ? 250

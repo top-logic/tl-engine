@@ -7,6 +7,8 @@ package com.top_logic.ai.eval;
 
 import java.util.List;
 
+import com.top_logic.ai.core.session.persist.ConversationLogSerializer;
+
 /**
  * One row of the eval: what one arm did with one scenario on one repeat, and how it was graded.
  *
@@ -49,6 +51,9 @@ import java.util.List;
  * @param subagents
  *        What the background subagents the run started spent; the token columns before count the
  *        run's own requests only.
+ * @param transcript
+ *        The whole conversation with its tool calls and their results, as
+ *        {@link ConversationLogSerializer} writes it; empty if the arm never ran.
  */
 public record RunRecord(
 		String scenarioId,
@@ -67,14 +72,15 @@ public record RunRecord(
 		List<Verdict> verdicts,
 		String response,
 		String error,
-		SubagentTotals subagents) {
+		SubagentTotals subagents,
+		String transcript) {
 
-	/** A row of a run whose subagents are not counted. */
+	/** A row of a run without subagents and transcript. */
 	public RunRecord(String scenarioId, String arm, String model, String agent, int repeat, RunOutcome outcome,
 			int turns, int inputTokens, int cacheReadTokens, int outputTokens, long durationMs, String stopReason,
 			List<String> toolCalls, List<Verdict> verdicts, String response, String error) {
 		this(scenarioId, arm, model, agent, repeat, outcome, turns, inputTokens, cacheReadTokens, outputTokens,
-			durationMs, stopReason, toolCalls, verdicts, response, error, SubagentTotals.NONE);
+			durationMs, stopReason, toolCalls, verdicts, response, error, SubagentTotals.NONE, "");
 	}
 
 	/** The stop reason recorded for an arm that was never started. */

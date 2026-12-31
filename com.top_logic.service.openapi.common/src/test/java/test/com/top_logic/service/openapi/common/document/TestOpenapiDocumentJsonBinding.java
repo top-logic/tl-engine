@@ -33,6 +33,7 @@ import com.top_logic.basic.io.character.CharacterContent;
 import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.service.openapi.common.authentication.apikey.APIKeyPosition;
 import com.top_logic.service.openapi.common.document.IParameterObject;
+import com.top_logic.service.openapi.common.document.MediaTypeObject;
 import com.top_logic.service.openapi.common.document.OpenapiDocument;
 import com.top_logic.service.openapi.common.document.OperationObject;
 import com.top_logic.service.openapi.common.document.ParameterLocation;
@@ -260,6 +261,35 @@ public class TestOpenapiDocumentJsonBinding extends BasicTestCase {
 	 *        types are annotated with a {@code $type} property. In non-schema-aware mode,
 	 *        polymorphic types are wrapped in arrays.
 	 */
+	/**
+	 * Tests reading and writing the schema of the events of an event stream.
+	 */
+	public void testItemSchema() throws Exception {
+		String json = "{"
+			+ "\"openapi\": \"3.2.0\","
+			+ "\"info\": {\"title\": \"Events\", \"version\": \"1.0\"},"
+			+ "\"paths\": {\"/events\": {\"get\": {\"responses\": {\"200\": {"
+			+ "  \"description\": \"OK\","
+			+ "  \"content\": {\"text/event-stream\": {"
+			+ "    \"itemSchema\": {\"type\": \"object\", \"oneOf\": [{\"required\": [\"data\"]}]},"
+			+ "    \"example\": \"event: a\\ndata: {}\\n\\n\""
+			+ "}}}}}}}}";
+		OpenapiDocument doc = readJson(json);
+		assertEquals(OpenapiDocument.VERSION_3_2_0, doc.getOpenapi());
+		MediaTypeObject content = doc.getPaths().get("/events").getGet().getResponses().get("200").getContent()
+			.get("text/event-stream");
+		assertTrue(content.getItemSchema().contains("oneOf"));
+		assertJsonEquals(json, serializeToJson(doc, false));
+	}
+
+	private OpenapiDocument readJson(String json) throws Exception {
+		ConfigurationDescriptor descriptor = TypedConfiguration.getConfigurationDescriptor(OpenapiDocument.class);
+		JsonConfigurationReader reader =
+			new JsonConfigurationReader(new DefaultInstantiationContext(TestOpenapiDocumentJsonBinding.class), descriptor);
+		reader.setSource(CharacterContents.newContent(json));
+		return (OpenapiDocument) reader.read();
+	}
+
 	private String serializeToJson(OpenapiDocument doc, boolean schemaAware) throws Exception {
 		ConfigurationDescriptor descriptor =
 			TypedConfiguration.getConfigurationDescriptor(OpenapiDocument.class);

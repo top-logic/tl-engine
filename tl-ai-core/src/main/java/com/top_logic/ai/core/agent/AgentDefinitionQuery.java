@@ -180,8 +180,7 @@ public class AgentDefinitionQuery {
 	public SkillDefinition findSkillByName(String name, ModelSecurity reader) {
 		Skill kbSkill = findStoredSkill(name, reader);
 		if (kbSkill != null) {
-			AgentSource source = hasConfigSkill(name) ? AgentSource.KB_OVERRIDE : AgentSource.KB;
-			return toSkillDefinition(kbSkill, source);
+			return toSkillDefinition(kbSkill, configSkill(name));
 		}
 		if (isConfigServiceActive()) {
 			return getConfigService().getConfigSkill(name);
@@ -222,8 +221,8 @@ public class AgentDefinitionQuery {
 		for (Skill kbSkill : reader.filterReadable(getAllKBSkills())) {
 			String name = kbSkill.getName();
 			String overridden = sameName(result.keySet(), name);
-			AgentSource source = overridden != null ? AgentSource.KB_OVERRIDE : AgentSource.KB;
-			result.put(overridden != null ? overridden : name, toSkillDefinition(kbSkill, source));
+			result.put(overridden != null ? overridden : name,
+				toSkillDefinition(kbSkill, overridden != null ? result.get(overridden) : null));
 		}
 
 		return result.values();
@@ -405,14 +404,21 @@ public class AgentDefinitionQuery {
 		return value == null || value.isBlank() ? null : ResKey.text(value);
 	}
 
+	/**
+	 * The definition of the given stored skill.
+	 *
+	 * @param configured
+	 *        The configured skill it replaces, whose condition it keeps, <code>null</code> for none.
+	 */
 	private SkillDefinition toSkillDefinition(
-			com.top_logic.ai.core.model.Skill skill, AgentSource source) {
+			com.top_logic.ai.core.model.Skill skill, SkillDefinition configured) {
 		return new SkillDefinition(
 			skill.getName(),
 			skill.getDescription(),
 			skill.getContent(),
 			List.copyOf(skill.getTools()),
-			source);
+			configured != null ? AgentSource.KB_OVERRIDE : AgentSource.KB,
+			configured != null ? configured.condition() : null);
 	}
 
 	/** Whether a configured agent has the given name, with the case ignored as in the name rule. */
@@ -420,9 +426,16 @@ public class AgentDefinitionQuery {
 		return isConfigServiceActive() && sameName(getConfigService().getAllConfigAgents().keySet(), name) != null;
 	}
 
-	/** Whether a configured skill has the given name, with the case ignored as in the name rule. */
-	private boolean hasConfigSkill(String name) {
-		return isConfigServiceActive() && sameName(getConfigService().getAllConfigSkills().keySet(), name) != null;
+	/**
+	 * The configured skill of the given name, with the case ignored as in the name rule,
+	 * <code>null</code> if there is none.
+	 */
+	private SkillDefinition configSkill(String name) {
+		if (!isConfigServiceActive()) {
+			return null;
+		}
+		Map<String, SkillDefinition> configured = getConfigService().getAllConfigSkills();
+		return configured.get(sameName(configured.keySet(), name));
 	}
 
 	private boolean isConfigServiceActive() {

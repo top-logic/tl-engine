@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { React } from 'tl-react-bridge'
 import { flushSync } from 'react-dom'
 import { createRoot, type Root } from 'react-dom/client'
@@ -78,5 +78,20 @@ describe('the buttons of a streamed answer', () => {
     const copies = [...container.querySelectorAll('button')].filter((button) => buttonName(button) === labels.copyCode)
     expect(copies).toHaveLength(1)
     expect(container.querySelector('[data-code-copy]')!.contains(copies[0])).toBe(true)
+  })
+
+  it('copies the code itself, while the page names its invisible characters', () => {
+    const copied: string[] = []
+    vi.stubGlobal('navigator', { clipboard: { writeText: async (text: string) => void copied.push(text) } })
+    try {
+      const code = `int a${String.fromCodePoint(0x202e)}b;`
+      const container = stream('```\n' + code + '\n```')
+      expect(container.querySelector('code')!.textContent).toContain('aU+202Eb')
+      const copy = [...container.querySelectorAll('button')].find((button) => buttonName(button) === labels.copyCode)!
+      copy.click()
+      expect(copied.map((text) => text.trim())).toEqual([code])
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 })

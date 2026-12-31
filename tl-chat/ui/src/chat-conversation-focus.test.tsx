@@ -137,6 +137,18 @@ describe('a focus request for a conversation', () => {
     expect(draftReports().slice(reports).every((text) => text === 'Frage zu A')).toBe(true)
   })
 
+  it('keeps the keyboard of a touch device closed: the box of the composer takes the focus', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('pointer: coarse') }))
+    try {
+      await show('a')
+      elsewhere!.focus()
+      answerFocusRequest(container!)
+      expect(document.activeElement).toBe(container!.querySelector('.composer-surface'))
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('focuses again for a second request', async () => {
     await show('a')
     answerFocusRequest(container!)

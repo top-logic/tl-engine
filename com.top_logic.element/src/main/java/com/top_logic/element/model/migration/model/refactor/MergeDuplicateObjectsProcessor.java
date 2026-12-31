@@ -6,7 +6,6 @@
 package com.top_logic.element.model.migration.model.refactor;
 
 import java.io.IOException;
-import java.io.InputStream;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -33,30 +32,25 @@ import com.top_logic.basic.config.annotation.Format;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.TagName;
-import com.top_logic.basic.io.StreamUtilities;
-import com.top_logic.basic.io.binary.BinaryData;
-import com.top_logic.basic.io.binary.BinaryDataFactory;
 import com.top_logic.basic.sql.DBHelper;
 import com.top_logic.basic.sql.DBType;
 import com.top_logic.basic.sql.PooledConnection;
 import com.top_logic.dob.MOAttribute;
 import com.top_logic.dob.MetaObject;
 import com.top_logic.dob.attr.AbstractBinaryAttribute;
-import com.top_logic.dob.attr.storage.BinaryColumnsStorage;
 import com.top_logic.dob.meta.BasicTypes;
 import com.top_logic.dob.meta.MOClass;
 import com.top_logic.dob.meta.MOReference;
 import com.top_logic.dob.meta.MOReference.DeletionPolicy;
 import com.top_logic.dob.meta.MOReference.ReferencePart;
 import com.top_logic.dob.meta.MORepository;
-import com.top_logic.dob.meta.MOStructure;
 import com.top_logic.dob.sql.DBAttribute;
 import com.top_logic.knowledge.service.Revision;
 import com.top_logic.knowledge.service.db2.AbstractFlexDataManager;
 import com.top_logic.knowledge.service.db2.DBKnowledgeAssociation;
 import com.top_logic.knowledge.service.db2.PersistentObject;
 import com.top_logic.knowledge.service.db2.SerializingTransformer;
-import com.top_logic.knowledge.service.encryption.data.EncryptedValuesCodec;
+import com.top_logic.knowledge.service.encryption.data.EncryptedValuesTable;
 import com.top_logic.knowledge.service.migration.MigrationContext;
 import com.top_logic.knowledge.service.migration.MigrationProcessor;
 import com.top_logic.knowledge.service.migration.processors.MoveFlexBinaryDataProcessor;
@@ -119,7 +113,7 @@ import com.top_logic.util.TLContext;
  * &lt;align-indexes tables="MyTable"/&gt;</code>
  * </pre>
  *
- * @see EncryptedValuesCodec Access to encrypted attribute values.
+ * @see EncryptedValuesTable Access to encrypted attribute values.
  * @see RemoveDuplicatesProcessor Removing duplicate links of a link table.
  * @see DeleteObjectsProcessor Deleting the rows of objects.
  */
@@ -420,14 +414,10 @@ public class MergeDuplicateObjectsProcessor
 
 		private final Set<Long> _bags;
 
-		/** The table of binary values, <code>null</code> if the schema does not know it. */
-		private final MOStructure _binaryType;
+		private final EncryptedValuesTable _encryptedValues;
 
 		/** Whether objects of the table have encrypted attribute values. */
 		private final boolean _hasEncryptedValues;
-
-		/** Access to the encrypted values, created when it is needed first. */
-		private EncryptedValuesCodec _codec;
 
 		/** The key attributes with encrypted values. Their values are not logged. */
 		private final Set<String> _encryptedKeys = new HashSet<>();
@@ -456,7 +446,7 @@ public class MergeDuplicateObjectsProcessor
 			for (TLID bag : context.getSQLUtils().getTLReferenceDefinitionsByBag(connection, true).keySet()) {
 				_bags.add(id(bag));
 			}
-			_binaryType = (MOStructure) repository.getTypeOrNull(AbstractFlexDataManager.FLEX_BINARY_DATA);
+			_encryptedValues = new EncryptedValuesTable(connection, repository, _branchColumn);
 			_hasEncryptedValues = hasEncryptedValues();
 		}
 
@@ -860,15 +850,11 @@ public class MergeDuplicateObjectsProcessor
 		 */
 		private void readEncryptedValues(Statement condition, ObjectFilter filter, EncryptedValuesConsumer consumer)
 				throws SQLException, UnreadableValuesException {
-			AbstractBinaryAttribute content = binaryContent();
 			Statement select = new Statement().add("SELECT " + branchSelect()
 				+ _sql.columnRef(AbstractFlexDataManager.IDENTIFIER_DBNAME) + ", "
 				+ _sql.columnRef(BasicTypes.REV_MIN_DB_NAME) + ", " + _sql.columnRef(BasicTypes.REV_MAX_DB_NAME));
-			int offset = _branchColumn == null ? 3 : 4;
-			Map<DBAttribute, Integer> index = new HashMap<>();
-			for (DBAttribute column : content.getDbMapping()) {
-				select.add(", " + _sql.columnRef(column.getDBName()));
-				index.put(column, Integer.valueOf(++offset));
+			for (String column : _encryptedValues.getContentColumns()) {
+				select.add(", " + _sql.columnRef(column));
 			}
 			select.add(" FROM " + _sql.tableRef(AbstractFlexDataManager.FLEX_BINARY_DATA_DB_NAME) + " WHERE ")
 				.add(condition);
@@ -881,44 +867,15 @@ public class MergeDuplicateObjectsProcessor
 						continue;
 					}
 					long revMin = rows.getLong(column++);
-					long revMax = rows.getLong(column);
+					long revMax = rows.getLong(column++);
 					Map<String, Object> values;
 					try {
-						if (_codec == null) {
-							_codec = new EncryptedValuesCodec();
-						}
-						values = _codec.decode(readContent(rows, content, index));
+						values = _encryptedValues.read(rows, column);
 					} catch (IllegalStateException | IOException ex) {
 						throw new UnreadableValuesException(id, ex.getMessage(), ex);
 					}
 					consumer.accept(branch, id, new EncryptedValuesMerge.Version(revMin, revMax, values));
 				}
-			}
-		}
-
-		/**
-		 * The attribute storing the content in the table of binary values.
-		 */
-		private AbstractBinaryAttribute binaryContent() throws SQLException {
-			if (_binaryType == null) {
-				throw new SQLException("The stored schema does not contain the table '"
-					+ AbstractFlexDataManager.FLEX_BINARY_DATA + "' with the encrypted attribute values.");
-			}
-			return (AbstractBinaryAttribute) _binaryType.getAttributeOrNull(AbstractFlexDataManager.CONTENT);
-		}
-
-		private BinaryData readContent(ResultSet rows, AbstractBinaryAttribute content, Map<DBAttribute, Integer> index)
-				throws SQLException, IOException {
-			BinaryData reference = BinaryColumnsStorage.fetchReference(rows, content, index::get);
-			if (reference != null) {
-				return reference;
-			}
-			DBAttribute data = content.getDataColumn();
-			try (InputStream stream = data == null ? null : _sql.getBinaryStream(rows, index.get(data))) {
-				if (stream == null) {
-					throw new IOException("The row has no content.");
-				}
-				return BinaryDataFactory.createBinaryData(StreamUtilities.readStreamContents(stream));
 			}
 		}
 
@@ -1094,7 +1051,8 @@ public class MergeDuplicateObjectsProcessor
 					.update(_connection);
 			}
 			for (EncryptedValuesMerge.Version version : plan.getInsertions()) {
-				insertEncryptedValues(survivor, version);
+				_encryptedValues.insert(_table.getName(), survivor.branch(), survivor.id(), version.revMin(),
+					version.revMax(), version.values());
 			}
 			if (!plan.getAttributes().isEmpty()) {
 				_log.info("Took over the encrypted values of object " + duplicate.id() + " in the attributes "
@@ -1107,40 +1065,6 @@ public class MergeDuplicateObjectsProcessor
 		 */
 		private static boolean isEncryptedValues(Referrer referrer, Object attribute) {
 			return isBinaryTable(referrer) && SerializingTransformer.ENCODED_ATTRIBUTE.equals(attribute);
-		}
-
-		private void insertEncryptedValues(StoredObject object, EncryptedValuesMerge.Version version)
-				throws SQLException {
-			AbstractBinaryAttribute content = binaryContent();
-			DBAttribute[] contentColumns = content.getDbMapping();
-			Object[] contentValues = BinaryColumnsStorage.columnValues(content, _codec.encode(version.values()));
-
-			List<Object> keys = new ArrayList<>();
-			if (_branchColumn != null) {
-				keys.add(object.branch());
-			}
-			keys.addAll(List.of(object.id(), _table.getName(), SerializingTransformer.ENCODED_ATTRIBUTE,
-				version.revMin(), version.revMax()));
-			StringBuilder sql = new StringBuilder("INSERT INTO "
-				+ _sql.tableRef(AbstractFlexDataManager.FLEX_BINARY_DATA_DB_NAME) + " (" + branchSelect()
-				+ _sql.columnRef(AbstractFlexDataManager.IDENTIFIER_DBNAME) + ", "
-				+ _sql.columnRef(AbstractFlexDataManager.TYPE_DBNAME) + ", "
-				+ _sql.columnRef(AbstractFlexDataManager.ATTRIBUTE_DBNAME) + ", "
-				+ _sql.columnRef(BasicTypes.REV_MIN_DB_NAME) + ", " + _sql.columnRef(BasicTypes.REV_MAX_DB_NAME));
-			for (DBAttribute column : contentColumns) {
-				sql.append(", ").append(_sql.columnRef(column.getDBName()));
-			}
-			sql.append(") VALUES (?").append(", ?".repeat(keys.size() + contentColumns.length - 1)).append(")");
-			try (PreparedStatement statement = _connection.prepareStatement(sql.toString())) {
-				int index = 1;
-				for (Object key : keys) {
-					statement.setObject(index++, key);
-				}
-				for (int n = 0; n < contentColumns.length; n++) {
-					_sql.setFromJava(statement, contentValues[n], index++, contentColumns[n].getSQLType());
-				}
-				statement.executeUpdate();
-			}
 		}
 
 		/**

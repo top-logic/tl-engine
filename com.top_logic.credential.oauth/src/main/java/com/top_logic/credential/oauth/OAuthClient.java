@@ -6,6 +6,7 @@
 package com.top_logic.credential.oauth;
 
 import java.net.URI;
+import java.util.Map;
 import java.util.Map.Entry;
 
 import com.nimbusds.oauth2.sdk.AuthorizationGrant;
@@ -77,6 +78,7 @@ public class OAuthClient {
 		_server = new OAuthServer(context, config);
 		_authentication = authentication;
 		_clientId = new ClientID(config.getClientId());
+		AuthorizationCodeLogin.checkParameters(context, config.getAuthorizationParameters());
 	}
 
 	/**
@@ -124,6 +126,14 @@ public class OAuthClient {
 	public Scope getScope() {
 		String scope = _config.getScope();
 		return StringServices.isEmpty(scope) ? null : Scope.parse(scope);
+	}
+
+	/**
+	 * The configured {@link OAuthClientConfig#getAuthorizationParameters() additional parameters} of
+	 * the address of the sign-in page.
+	 */
+	public Map<String, String> getAuthorizationParameters() {
+		return _config.getAuthorizationParameters();
 	}
 
 	/**

@@ -35,6 +35,7 @@ import com.nimbusds.oauth2.sdk.token.RefreshToken;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 
+import com.top_logic.basic.ConfigurationError;
 import com.top_logic.basic.LogProtocol;
 import com.top_logic.basic.config.ConfigurationDescriptor;
 import com.top_logic.basic.config.ConfigurationException;
@@ -152,6 +153,38 @@ public class TestAuthorizationCodeLogin extends AbstractTypedConfigurationTestCa
 
 		assertEquals("Metadata of RFC 8414 first.", 1, _oauthMetadataRequests.get());
 		assertEquals("No OpenID Connect discovery when RFC 8414 metadata exist.", 0, _openIdRequests.get());
+	}
+
+	/** The configured parameters follow those of the login in the address of the sign-in page. */
+	public void testAdditionalParameters() throws Exception {
+		OAuthClient client = client("scope='read'", "<authorization-parameters>"
+			+ "<parameter name='access_type' value='offline'/><parameter name='hint' value='a b&amp;c'/>"
+			+ "</authorization-parameters>");
+
+		AuthorizationCodeLogin login = AuthorizationCodeLogin.start(client, REDIRECT, RESOURCE);
+
+		Map<String, String> query = parseForm(login.getAuthorizationUri().getRawQuery());
+		assertEquals("offline", query.get("access_type"));
+		assertEquals("a b&c", query.get("hint"));
+		assertEquals(CLIENT_ID, query.get("client_id"));
+		assertEquals("read", query.get("scope"));
+		assertEquals(login.getState(), query.get("state"));
+	}
+
+	/** A parameter that the login sets itself is an error of the configuration. */
+	public void testReservedParametersRejected() throws Exception {
+		for (String name : List.of("client_id", "redirect_uri", "scope", "state", "response_type", "code_challenge",
+			"code_challenge_method", "resource")) {
+			try {
+				ClientConfig config = read("<client client-id='" + CLIENT_ID + "' issuer='" + issuer() + "'>"
+					+ "<authorization-parameters><parameter name='" + name + "' value='x'/></authorization-parameters>"
+					+ "</client>");
+				new OAuthClient(SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY, config);
+				fail("Accepted: " + name);
+			} catch (ConfigurationError ex) {
+				assertEquals(I18NConstants.ERROR_RESERVED_AUTHORIZATION_PARAMETER__NAME.fill(name), ex.getErrorKey());
+			}
+		}
 	}
 
 	public void testLoginsDiffer() throws Exception {
@@ -309,7 +342,12 @@ public class TestAuthorizationCodeLogin extends AbstractTypedConfigurationTestCa
 	}
 
 	private OAuthClient client(String attributes) throws ConfigurationException {
-		ClientConfig config = read("<client client-id='" + CLIENT_ID + "' issuer='" + issuer() + "' " + attributes + "/>");
+		return client(attributes, "");
+	}
+
+	private OAuthClient client(String attributes, String content) throws ConfigurationException {
+		ClientConfig config = read("<client client-id='" + CLIENT_ID + "' issuer='" + issuer() + "' " + attributes + ">"
+			+ content + "</client>");
 		SimpleInstantiationContext context = new SimpleInstantiationContext(new LogProtocol(TestAuthorizationCodeLogin.class));
 		OAuthClient result = new OAuthClient(context, config);
 		context.checkErrors();

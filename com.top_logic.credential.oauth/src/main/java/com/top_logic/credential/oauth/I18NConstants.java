@@ -42,6 +42,12 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey2 ERROR_ENDPOINT_NOT_ANNOUNCED__ISSUER_FIELD;
 
 	/**
+	 * @en The parameter "{0}" cannot be configured for the sign-in page of the authorization server,
+	 *     because the sign-in sets it itself.
+	 */
+	public static ResKey1 ERROR_RESERVED_AUTHORIZATION_PARAMETER__NAME;
+
+	/**
 	 * @en Fetching the discovery document "{0}" failed with HTTP status {1}.
 	 */
 	public static ResKey2 ERROR_DISCOVERY_FAILED__URL_STATUS;

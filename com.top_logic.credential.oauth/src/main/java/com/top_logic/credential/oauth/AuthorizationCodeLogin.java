@@ -6,6 +6,8 @@
 package com.top_logic.credential.oauth;
 
 import java.net.URI;
+import java.util.Map;
+import java.util.Set;
 
 import com.nimbusds.oauth2.sdk.AuthorizationCode;
 import com.nimbusds.oauth2.sdk.AuthorizationCodeGrant;
@@ -16,6 +18,8 @@ import com.nimbusds.oauth2.sdk.id.State;
 import com.nimbusds.oauth2.sdk.pkce.CodeChallengeMethod;
 import com.nimbusds.oauth2.sdk.pkce.CodeVerifier;
 
+import com.top_logic.basic.ConfigurationError;
+import com.top_logic.basic.Log;
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.exception.I18NRuntimeException;
 
@@ -44,6 +48,12 @@ import com.top_logic.basic.exception.I18NRuntimeException;
  */
 public final class AuthorizationCodeLogin {
 
+	/**
+	 * The parameters of the authorization request that a login sets itself.
+	 */
+	private static final Set<String> OWN_PARAMETERS = Set.of("client_id", "redirect_uri", "scope", "state",
+		"response_type", "code_challenge", "code_challenge_method", "resource");
+
 	private final OAuthClient _client;
 
 	private final URI _redirectUri;
@@ -67,12 +77,30 @@ public final class AuthorizationCodeLogin {
 	}
 
 	/**
+	 * Checks the configured {@link OAuthClientConfig#getAuthorizationParameters() additional
+	 * parameters} of the authorization request.
+	 *
+	 * @param context
+	 *        Gets an error for each parameter that a login sets itself, e.g. <code>state</code>.
+	 */
+	public static void checkParameters(Log context, Map<String, String> parameters) {
+		for (String name : parameters.keySet()) {
+			if (OWN_PARAMETERS.contains(name)) {
+				ConfigurationError error =
+					new ConfigurationError(I18NConstants.ERROR_RESERVED_AUTHORIZATION_PARAMETER__NAME.fill(name));
+				context.error(error.getMessage(), error);
+			}
+		}
+	}
+
+	/**
 	 * Starts a login: creates the state, the code verifier and the address of the authorization
 	 * request.
 	 *
 	 * <p>
 	 * The authorization request asks for the {@link OAuthClient#getScope() configured scope} and
-	 * names the given resource.
+	 * names the given resource. The
+	 * {@link OAuthClientConfig#getAuthorizationParameters() additional parameters} follow.
 	 * </p>
 	 *
 	 * @param redirectUri
@@ -98,6 +126,7 @@ public final class AuthorizationCodeLogin {
 		if (resource != null) {
 			request.resource(resource);
 		}
+		client.getAuthorizationParameters().forEach(request::customParameter);
 		return new AuthorizationCodeLogin(client, redirectUri, resource, state, verifier, request.build().toURI());
 	}
 

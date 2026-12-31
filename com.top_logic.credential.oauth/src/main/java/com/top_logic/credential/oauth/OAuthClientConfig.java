@@ -46,6 +46,11 @@ public interface OAuthClientConfig extends OAuthServerConfig {
 	String PARAMETERS = "parameters";
 
 	/**
+	 * @see #getAuthorizationParameters()
+	 */
+	String AUTHORIZATION_PARAMETERS = "authorization-parameters";
+
+	/**
 	 * @see #getRenewalMargin()
 	 */
 	String RENEWAL_MARGIN = "renewal-margin";
@@ -110,6 +115,25 @@ public interface OAuthClientConfig extends OAuthServerConfig {
 	 * @see #getParameters()
 	 */
 	void setParameters(Map<String, String> value);
+
+	/**
+	 * Additional parameters of the address of the sign-in page of the authorization server, e.g.
+	 * <code>prompt</code>.
+	 *
+	 * <p>
+	 * They apply only to a client at which a person signs in, see {@link AuthorizationCodeLogin}.
+	 * Parameters that the sign-in sets itself, e.g. <code>scope</code> and <code>state</code>, are
+	 * not allowed here.
+	 * </p>
+	 */
+	@Name(AUTHORIZATION_PARAMETERS)
+	@MapBinding(tag = "parameter", key = "name", attribute = "value")
+	Map<String, String> getAuthorizationParameters();
+
+	/**
+	 * @see #getAuthorizationParameters()
+	 */
+	void setAuthorizationParameters(Map<String, String> value);
 
 	/**
 	 * Time before the end of the lifetime of an access token when it is renewed.

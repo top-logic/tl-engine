@@ -119,6 +119,11 @@ public class DisplayClassViewChannel implements ObservingChannel {
 		return _listeners.register(listener);
 	}
 
+	@Override
+	public Registration addGuardListener(ChannelListener listener) {
+		return _listeners.registerGuard(listener);
+	}
+
 	@SuppressWarnings("deprecation")
 	@Override
 	@Deprecated

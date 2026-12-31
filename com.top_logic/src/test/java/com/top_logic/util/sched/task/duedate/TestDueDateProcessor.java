@@ -32,6 +32,8 @@ import com.top_logic.basic.Protocol;
 import com.top_logic.basic.UnreachableAssertion;
 import com.top_logic.basic.db.schema.setup.config.TypeProvider;
 import com.top_logic.basic.sql.CommitContext;
+import com.top_logic.basic.thread.CancelScope;
+import com.top_logic.basic.thread.ThreadLocalBinding;
 import com.top_logic.basic.tools.CollectingLogListener;
 import com.top_logic.dob.DataObjectException;
 import com.top_logic.dob.MOAttribute;
@@ -133,6 +135,7 @@ public class TestDueDateProcessor extends AbstractDBKnowledgeBaseClusterTest {
 			_log.add("error:" + name);
 			assertEquals(failure.getMessage(), message);
 			assertNull(value);
+			_beforeError.run();
 			if (_failingError.contains(name)) {
 				throw new IllegalStateException("Expected in test, too.");
 			}
@@ -186,6 +189,10 @@ public class TestDueDateProcessor extends AbstractDBKnowledgeBaseClusterTest {
 	private final Set<String> _failingError = new HashSet<>();
 
 	private Action _action;
+
+	private Runnable _beforeError = () -> {
+		// Nothing to do.
+	};
 
 	private int _objectQueries;
 
@@ -527,17 +534,83 @@ public class TestDueDateProcessor extends AbstractDBKnowledgeBaseClusterTest {
 		boolean[] stopped = { false };
 		_action = object -> {
 			stopped[0] = true;
-			throw new Crash();
+			CancelScope.current().cancel();
+			CancelScope.current().checkCancelled();
 		};
 		Node node = node(true);
 		node.next();
 		create("a", 1500);
 		_now = 1500;
-		assertEquals(new DueDateRun(0, 0, null), node.run(() -> stopped[0]));
+		assertEquals(new DueDateRun(0, 0, null), runInScope(node, () -> stopped[0]));
 		assertEquals(List.of("a"), takeLog());
 
 		_action = object -> object.setNote("reminded");
 		assertRun(node, 1, 0);
+	}
+
+	/**
+	 * A failure that is not the consequence of the stop is handled, although the scope of the run is
+	 * cancelled. The other objects are left to the next run.
+	 */
+	public void testFailureWhileStopping() {
+		for (boolean position : new boolean[] { false, true }) {
+			boolean[] stopped = { false };
+			_action = object -> {
+				object.setNote("lost");
+				stopped[0] = true;
+				CancelScope.current().cancel();
+				throw new IllegalStateException("Expected in test.");
+			};
+			Node node = node(position);
+			_now = 1000;
+			node._processor.initPosition();
+			create("a", 2000);
+			create("b", 2000);
+			_now = 2000;
+			DueDateRun result = runInScope(node, () -> stopped[0]);
+			assertEquals(0, result.processed());
+			assertEquals(1, result.failed());
+			assertEquals("Expected in test.", result.firstFailure().getMessage());
+			List<String> log = takeLog();
+			assertEquals("The run ends after the failure: " + log, 2, log.size());
+			String failed = log.get(0);
+			assertEquals("error:" + failed, log.get(1));
+			updateSession();
+			for (DueTestObject object : DueTestObject.all(kb(), DueTestObject.TABLE)) {
+				assertEquals(object.name().equals(failed) ? "failed" : null, object.getNote());
+			}
+
+			_action = object -> object.setDue(null);
+			assertRun(node, position ? 1 : 2, 0);
+			assertEquals("With a position, a failure is not repeated.", !position, takeLog().contains(failed));
+			commit(() -> DueTestObject.all(kb(), DueTestObject.TABLE).forEach(DueTestObject::tDelete));
+			node._processor.resetPosition(new Date(0));
+		}
+	}
+
+	/** A stop during the failure action does not abort it, it could not be repeated. */
+	public void testStopWhileHandlingFailure() {
+		CancelScope scope = new CancelScope();
+		_beforeError = () -> {
+			scope.cancel();
+			CancelScope.current().checkCancelled();
+		};
+		Node node = node(true);
+		node.next();
+		DueTestObject a = create("a", 1500);
+		_failing.add("a");
+		_now = 1500;
+		try (ThreadLocalBinding<CancelScope>.Handle binding = CancelScope.bind(scope)) {
+			assertEquals(1, node.run(scope::isCancelled).failed());
+		}
+		updateSession();
+		assertEquals("failed", a.getNote());
+	}
+
+	private static DueDateRun runInScope(Node node, BooleanSupplier stop) {
+		try (ThreadLocalBinding<CancelScope>.Handle binding = CancelScope.bind(new CancelScope())) {
+			return node.run(stop);
+		}
 	}
 
 	/** After moving the position back, everything since then is processed again. */

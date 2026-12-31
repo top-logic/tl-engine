@@ -58,6 +58,12 @@ public class TestFormDescription extends TestCase {
 
 	private static final String INNER_TITLE = "Inner panel";
 
+	/** The label of the accordion section displaying the fifth form. */
+	private static final String ACCORDION_SECTION_TITLE = "Accordion section";
+
+	/** The label of the side rail section displaying the sixth form. */
+	private static final String RAIL_SECTION_TITLE = "Rail section";
+
 	private static final String OBJECT_LABEL = "Foo";
 
 	private SSEUpdateQueue _sseQueue;
@@ -79,7 +85,7 @@ public class TestFormDescription extends TestCase {
 
 		_forms = new ArrayList<>();
 		collectForms(root, _forms);
-		assertEquals("The view displays four forms.", 4, _forms.size());
+		assertEquals("The view displays six forms.", 6, _forms.size());
 	}
 
 	@Override
@@ -124,6 +130,17 @@ public class TestFormDescription extends TestCase {
 		display(new LabeledObject(OBJECT_LABEL));
 
 		assertEquals(INNER_TITLE + ": " + OBJECT_LABEL, _forms.get(2).getDescription());
+	}
+
+	/**
+	 * Tests that a form in a section of an accordion or a side rail is named after the section, not
+	 * after the window displaying all sections.
+	 */
+	public void testSectionTitle() {
+		display(new LabeledObject(OBJECT_LABEL));
+
+		assertEquals(ACCORDION_SECTION_TITLE + ": " + OBJECT_LABEL, _forms.get(4).getDescription());
+		assertEquals(RAIL_SECTION_TITLE + ": " + OBJECT_LABEL, _forms.get(5).getDescription());
 	}
 
 	/**
@@ -175,7 +192,8 @@ public class TestFormDescription extends TestCase {
 	}
 
 	private static void collectForms(ReactControl control, List<FormControl> result) {
-		if (control instanceof FormControl form) {
+		// A side rail holds its sections twice: for the column and for the drawer.
+		if (control instanceof FormControl form && !result.contains(form)) {
 			result.add(form);
 		}
 		for (ReactControl child : control.displayedChildren()) {

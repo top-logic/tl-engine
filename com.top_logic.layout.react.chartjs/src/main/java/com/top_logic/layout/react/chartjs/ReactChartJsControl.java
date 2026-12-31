@@ -76,6 +76,9 @@ public class ReactChartJsControl extends ReactControl {
 	 */
 	private static final String ACTIVE_LEGEND_ENTRIES = "legend";
 
+	/** The command the client sends for a click on a data point or an entry of the legend. */
+	static final String CMD_ELEMENT_CLICK = "elementClick";
+
 	/** Argument of a click and a tooltip request: the index of the dataset. */
 	private static final String DATASET_INDEX = "datasetIndex";
 
@@ -321,7 +324,7 @@ public class ReactChartJsControl extends ReactControl {
 	 *        ("datapoint" or {@value #ZONE_LEGEND}). A click naming no element of the chart is
 	 *        ignored.
 	 */
-	@ReactCommandHandler("elementClick")
+	@ReactCommandHandler(CMD_ELEMENT_CLICK)
 	void handleElementClick(Map<String, Object> arguments) {
 		ChartDataSnapshot snapshot = _snapshot;
 		boolean legend = ZONE_LEGEND.equals(arguments.get(ZONE));

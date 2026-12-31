@@ -996,10 +996,6 @@ public class ValueInputElement implements UIElement {
 				});
 			}
 			binding.setCommitListener(value -> {
-				if (list != null && list.isTyping()) {
-					// Reported by the list when the edit is finished.
-					return;
-				}
 				if (invalidValue(value) != null) {
 					// The value change reveals the problem at the field.
 					return;
@@ -1010,7 +1006,7 @@ public class ValueInputElement implements UIElement {
 					// A value change is no command of the client, nothing else reports the failure.
 					CommandErrors.show(context.getErrorSink(), ex);
 				}
-			});
+			}, () -> list == null || !list.isTyping()); // A typed value is reported by the list, once finished.
 		}
 	}
 

@@ -1,0 +1,209 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	A <side-rail> whose sections show the milestones, the approvals and the tickets of the project.
+	
+	The sections "milestones" and "approvals" need the operation "ShowPlanning" on the project, which its
+	administrators hold: for any other user, "milestones" is left out and "approvals" shows a placeholder,
+	and a user who administers no project at all is offered neither. The badge of a section with an
+	<access-control> is shown and counted only while the check allows its content and its condition holds;
+	the badge of "tickets", which has a condition only, keeps counting while the section is hidden.
+	
+	The technical account "root" holds every operation. To see the difference, take an account of the
+	group "user" that is a member of the projects P1 and P2, but an administrator of P2 only.
+-->
+<view>
+	<channels>
+		<channel name="project"/>
+		<channel name="showMilestones"
+			init="true"
+		/>
+		<channel name="showTickets"
+			init="true"
+		/>
+		<channel name="railOpen"
+			init="false"
+		/>
+		<channel name="railBadge"/>
+		<derived-channel name="milestoneCount"
+			expr="if($project == null, 0, $project.get(`tl.demo.projectManagement:ProjectScope#milestones`).size())"
+			inputs="project"
+			observed-types="tl.demo.projectManagement:Milestone"
+		/>
+		<derived-channel name="ticketCount"
+			expr="if($project == null, 0, $project.get(`tl.demo.projectManagement:ProjectScope#tickets`).size())"
+			inputs="project"
+			observed-types="tl.demo.projectManagement:Ticket"
+		/>
+		<derived-channel name="railSummary"
+			expr="#('New entries in the rail: {0}'@en, 'Neue Einträge in der Spalte: {0}'@de).fill(if($railBadge == null, 0, $railBadge))"
+			inputs="railBadge"
+		/>
+	</channels>
+	<split-panel
+		orientation="horizontal"
+		resizable="true"
+	>
+		<panes>
+			<pane
+				min-size="200"
+				size="320"
+				unit="px"
+			>
+				<side-rail
+					badge-channel="railBadge"
+					drawer-below="44"
+					open="false"
+					open-channel="railOpen"
+				>
+					<section name="milestones"
+						badge="milestoneCount"
+						icon="css:bi bi-flag"
+					>
+						<label>
+							<en>Milestones</en>
+							<de>Meilensteine</de>
+						</label>
+						<visibility
+							expr="$showMilestones"
+							inputs="showMilestones"
+						/>
+						<access-control
+							inputs="project"
+							object="$project"
+							operation="ShowPlanning"
+							type="tl.demo.projectManagement:ProjectScope"
+						/>
+						<data-list
+							observed-types="tl.demo.projectManagement:Milestone"
+							search="false"
+						>
+							<inputs>
+								<input channel="project"/>
+							</inputs>
+							<rows><![CDATA[p -> if($p == null, [], $p.get(`tl.demo.projectManagement:ProjectScope#milestones`))]]></rows>
+							<lines>
+								<line attribute="name"/>
+								<line
+									attribute="dueDate"
+									emphasis="secondary"
+								/>
+							</lines>
+							<empty-text>
+								<en>No milestones</en>
+								<de>Keine Meilensteine</de>
+							</empty-text>
+						</data-list>
+					</section>
+					<section name="approvals"
+						icon="css:bi bi-check2-square"
+					>
+						<label>
+							<en>Approvals</en>
+							<de>Freigaben</de>
+						</label>
+						<access-control
+							denied="placeholder"
+							inputs="project"
+							object="$project"
+							operation="ShowPlanning"
+							type="tl.demo.projectManagement:ProjectScope"
+						/>
+						<inset>
+							<progress
+								done="if($project == null, 0, $project.get(`tl.demo.projectManagement:ProjectScope#milestones`).filter(m -> $m.get(`tl.demo.projectManagement:Milestone#approved`)).size())"
+								input="project"
+								label="#('Approved milestones'@en, 'Freigegebene Meilensteine'@de)"
+								observed-types="tl.demo.projectManagement:Milestone"
+								total="if($project == null, 0, $project.get(`tl.demo.projectManagement:ProjectScope#milestones`).size())"
+							/>
+						</inset>
+					</section>
+					<section name="tickets"
+						badge="ticketCount"
+						icon="css:bi bi-ticket-perforated"
+					>
+						<label>
+							<en>Tickets</en>
+							<de>Tickets</de>
+						</label>
+						<visibility
+							expr="$showTickets"
+							inputs="showTickets"
+						/>
+						<data-list
+							observed-types="tl.demo.projectManagement:Ticket"
+							search="false"
+						>
+							<inputs>
+								<input channel="project"/>
+							</inputs>
+							<rows><![CDATA[p -> if($p == null, [], $p.get(`tl.demo.projectManagement:ProjectScope#tickets`))]]></rows>
+							<lines>
+								<line attribute="title"/>
+							</lines>
+							<empty-text>
+								<en>No tickets</en>
+								<de>Keine Tickets</de>
+							</empty-text>
+						</data-list>
+					</section>
+				</side-rail>
+			</pane>
+			<pane
+				size="100"
+				unit="%"
+			>
+				<inset>
+					<stack gap="default">
+						<text>
+							<label>
+								<en>The sections "Milestones" and "Approvals" are for the administrators of the project. While "Milestones" is hidden, its badge does not count; the badge of "Tickets", which has no access check, keeps counting. A badge shows all entries of its section. The text below counts only those you have not seen yet; displaying a section marks its entries as seen.</en>
+								<de>Die Abschnitte „Meilensteine“ und „Freigaben“ sind für die Administratoren des Projekts bestimmt. Solange „Meilensteine“ ausgeblendet ist, zählt das Badge nicht; das Badge von „Tickets“, das keine Zugriffsprüfung hat, zählt weiter. Ein Badge zeigt alle Einträge seines Abschnitts. Der Text unten zählt nur die, die Sie noch nicht gesehen haben; als gesehen gelten die Einträge, sobald ihr Abschnitt angezeigt wird.</de>
+							</label>
+						</text>
+						<fields max-columns="2">
+							<value-input
+								type="tl.core:Boolean"
+								value="showMilestones"
+							>
+								<label>
+									<en>Show milestones</en>
+									<de>Meilensteine zeigen</de>
+								</label>
+							</value-input>
+							<value-input
+								type="tl.core:Boolean"
+								value="showTickets"
+							>
+								<label>
+									<en>Show tickets</en>
+									<de>Tickets zeigen</de>
+								</label>
+							</value-input>
+							<value-input
+								type="tl.core:Boolean"
+								value="railOpen"
+							>
+								<label>
+									<en>Open the rail</en>
+									<de>Spalte öffnen</de>
+								</label>
+							</value-input>
+							<value-input
+								type="tl.demo.projectManagement:ProjectScope"
+								value="project"
+							>
+								<label>
+									<en>Project</en>
+									<de>Projekt</de>
+								</label>
+							</value-input>
+						</fields>
+						<text input="railSummary"/>
+					</stack>
+				</inset>
+			</pane>
+		</panes>
+	</split-panel>
+</view>

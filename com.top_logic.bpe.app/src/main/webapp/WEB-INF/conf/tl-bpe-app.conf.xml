@@ -6,9 +6,5 @@
 
 	<properties>
 
-		<section name="ConfiguredAttributedTooltips">
-			<entry name="me:tl.bpe.execution:Token" value="processExecution,startDate,durationInMinutes" />
-		</section>
-		
 	</properties>
 </root>

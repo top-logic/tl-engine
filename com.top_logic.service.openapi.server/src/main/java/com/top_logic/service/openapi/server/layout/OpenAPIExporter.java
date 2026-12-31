@@ -33,7 +33,6 @@ import org.yaml.snakeyaml.DumperOptions.Version;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
 import com.fasterxml.jackson.dataformat.yaml.YAMLGenerator;
-
 import com.top_logic.basic.ArrayUtil;
 import com.top_logic.basic.ConfigurationError;
 import com.top_logic.basic.StringServices;
@@ -86,6 +85,7 @@ import com.top_logic.service.openapi.server.parameter.ParameterFormat;
 import com.top_logic.service.openapi.server.parameter.ReferencedParameter;
 import com.top_logic.service.openapi.server.parameter.RequestBodyParameter;
 import com.top_logic.service.openapi.server.parameter.RequestParameter;
+import com.top_logic.service.openapi.server.stream.EventStreamDescription;
 import com.top_logic.service.openapi.server.utils.OpenAPIServerUtils;
 
 /**
@@ -123,6 +123,9 @@ public class OpenAPIExporter {
 		;
 
 	}
+
+	/** Description of a successful response, if no other one is configured. */
+	public static final String DEFAULT_OK_DESCRIPTION = "Ok";
 
 	private final Config<?> _serverConfig;
 
@@ -195,6 +198,11 @@ public class OpenAPIExporter {
 		}
 		for (PathItem path : _serverConfig.getPaths()) {
 			addPathItem(doc, path);
+			for (OperationByMethod operation : path.getOperations().values()) {
+				if (EventStreamDescription.of(operation.getImplementation()) != null) {
+					doc.setOpenapi(OpenapiDocument.VERSION_3_2_0);
+				}
+			}
 		}
 		try {
 			new ConstraintChecker().check(doc);
@@ -354,6 +362,10 @@ public class OpenAPIExporter {
 		OperationObject result = newItem(OperationObject.class);
 		OpenAPIConfigs.transferIfNotEmpty(value::getSummary, result::setSummary);
 		OpenAPIConfigs.transferIfNotEmpty(value::getDescription, result::setDescription);
+		EventStreamDescription stream = EventStreamDescription.of(value.getImplementation());
+		if (stream != null) {
+			result.setDescription(stream.addTo(value.getDescription()));
+		}
 		result.getParameters().addAll(createParameters(value.getParameters(), requestBody));
 		if (requestBody.getValue() != null) {
 			result.setRequestBody(requestBody.getValue());
@@ -370,11 +382,25 @@ public class OpenAPIExporter {
 			result.setSecurity(Collections.singletonList(securityConfig));
 		}
 		Map<String, OperationResponse> responses = value.getResponses();
-		if (responses.isEmpty()) {
+		if (stream != null) {
+			ResponsesObject okResponse = okVoidResponse();
+			OperationResponse configured = responses.get(okResponse.getStatusCode());
+			if (configured != null) {
+				OpenAPIConfigs.transferIfNotEmpty(configured::getDescription, okResponse::setDescription);
+			}
+			MediaTypeObject content = stream.createContent();
+			okResponse.getContent().put(content.getMediaType(), content);
+			result.getResponses().put(okResponse.getStatusCode(), okResponse);
+		}
+		if (responses.isEmpty() && stream == null) {
 			ResponsesObject okResponse = okVoidResponse();
 			result.getResponses().put(okResponse.getStatusCode(), okResponse);
 		} else {
 			for (OperationResponse resonse : responses.values()) {
+				if (result.getResponses().containsKey(resonse.getResponseCode())) {
+					// The content is determined by the event stream.
+					continue;
+				}
 				ResponsesObject response = newResponsesObject(resonse.getResponseCode(), resonse.getDescription());
 				MediaTypeObject content = newMediaTypeObject(resonse.getFormat(), resonse.getSchema());
 				OpenAPIConfigs.transferIfNotEmpty(resonse::getExample, content::setExample);
@@ -397,7 +423,7 @@ public class OpenAPIExporter {
 	}
 
 	private ResponsesObject okVoidResponse() {
-		return newResponsesObject(Integer.toString(HttpServletResponse.SC_OK), "Ok");
+		return newResponsesObject(Integer.toString(HttpServletResponse.SC_OK), DEFAULT_OK_DESCRIPTION);
 	}
 
 	private ResponsesObject newResponsesObject(String statusCode, String description) {

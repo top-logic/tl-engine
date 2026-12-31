@@ -7,6 +7,7 @@ package test.com.top_logic.layout.view.channel;
 
 import junit.framework.TestCase;
 
+import com.top_logic.basic.listener.Registration;
 import com.top_logic.layout.view.channel.DirtyChannel;
 import com.top_logic.layout.view.form.StateHandler;
 
@@ -63,6 +64,33 @@ public class TestDirtyChannel extends TestCase {
 		assertTrue(channel.hasDirtyHandlers());
 		assertEquals(1, channel.getDirtyHandlers().size());
 		assertSame(h2, channel.getDirtyHandlers().get(0));
+	}
+
+	/**
+	 * A listener of the outermost channel hears whenever a handler of any scope is settled, until it
+	 * is removed.
+	 */
+	public void testSettledListener() {
+		DirtyChannel root = new DirtyChannel();
+		DirtyChannel nested = new DirtyChannel(root);
+		StateHandler h1 = stubHandler("form-1");
+		StateHandler h2 = stubHandler("form-2");
+		int[] settled = { 0 };
+		Registration registration = nested.root().addSettledListener(() -> settled[0]++);
+		nested.updateState(h1, true);
+		nested.updateState(h2, true);
+		assertEquals(0, settled[0]);
+
+		nested.updateState(h1, false);
+		nested.updateState(h1, false);
+		assertEquals(1, settled[0]);
+		nested.removeHandler(h2);
+		assertEquals(2, settled[0]);
+
+		registration.dispose();
+		nested.updateState(h1, true);
+		nested.updateState(h1, false);
+		assertEquals(2, settled[0]);
 	}
 
 	/**

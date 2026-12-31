@@ -345,7 +345,7 @@ public class ViewElement implements UIElement {
 			return createView(viewContext);
 		}
 		return AccessChecks.guard(_access, null, AccessChecks.contentContext(_access, viewContext),
-			context -> (ReactControl) createView(context));
+			context -> (ReactControl) createView(context), true);
 	}
 
 	/**
@@ -360,7 +360,7 @@ public class ViewElement implements UIElement {
 			return context.createControl(_content);
 		}
 		return AccessChecks.guard(_access, null, AccessChecks.contentContext(_access, context),
-			contentContext -> (ReactControl) contentContext.createControl(_content));
+			contentContext -> (ReactControl) contentContext.createControl(_content), true);
 	}
 
 	/**

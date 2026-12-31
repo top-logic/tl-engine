@@ -26,6 +26,7 @@ import com.top_logic.basic.config.order.DisplayOrder;
 @DisplayOrder({
 	MediaTypeObject.MEDIA_TYPE,
 	MediaTypeObject.SCHEMA,
+	MediaTypeObject.ITEM_SCHEMA,
 	MediaTypeObject.EXAMPLE,
 })
 public interface MediaTypeObject extends ConfigurationItem {
@@ -35,6 +36,9 @@ public interface MediaTypeObject extends ConfigurationItem {
 
 	/** Configuration name for the value of {@link #getSchema()}. */
 	String SCHEMA = "schema";
+
+	/** Configuration name for the value of {@link #getItemSchema()}. */
+	String ITEM_SCHEMA = "itemSchema";
 
 	/** Configuration name for the value of {@link #getMediaType()}. */
 	String MEDIA_TYPE = "mediaType";
@@ -64,6 +68,27 @@ public interface MediaTypeObject extends ConfigurationItem {
 	 * Setter for {@link #getSchema()}.
 	 */
 	void setSchema(String value);
+
+	/**
+	 * The schema of a single item of a response that consists of a sequence of items, e.g. an event
+	 * stream.
+	 *
+	 * <p>
+	 * Requires at least version {@link OpenapiDocument#VERSION_3_2_0} of the document.
+	 * </p>
+	 *
+	 * @see "https://spec.openapis.org/oas/v3.2.0.html#media-type-object"
+	 */
+	@Name(ITEM_SCHEMA)
+	@JsonBinding(SchemaJsonBinding.class)
+	@Binding(XMLFragmentString.class)
+	@Nullable
+	String getItemSchema();
+
+	/**
+	 * Setter for {@link #getItemSchema()}.
+	 */
+	void setItemSchema(String value);
 
 	/**
 	 * Example of the media type. The example object SHOULD be in the correct format as specified by

@@ -109,6 +109,11 @@ arguments are those of the `catch` function of `try`: the message is the interna
 given to `throw()`, the value is what `throw()` got as third argument. Without a remembered position, `on-error` is
 called for the first failure of an object only, until the object has been processed successfully.
 
+A stop request ends the run before the next object. An object whose processing is aborted by the request has not
+failed: its changes are rolled back, and it is processed in the next run. If the processing ends with any other
+failure, the object has failed, and `on-error` is called to its end, also after the request. The result of a stopped
+run is `CANCELED`, or `FAILURE` if an object has failed.
+
 ## In Java
 
 `DueDateTask` is the base class for a task in Java. It asks for the observed types, the objects, the date of an

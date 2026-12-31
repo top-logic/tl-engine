@@ -117,6 +117,20 @@ describe('a click on the active entry', () => {
   });
 });
 
+describe('a sidebar without an open entry', () => {
+  it('marks no entry, draws no content without an empty content, and follows the entry the server opens', async () => {
+    await mountSidebar({ compact: false, drawerOpen: false });
+    const receive = (patch: Record<string, unknown>) => act(() => listeners.get(SIDEBAR_ID)!(patch));
+
+    receive({ items: HOME_AND_REPORTS.map(item => ({ ...item, hidden: true })), activeItemId: null, activeContent: null });
+    expect(document.querySelectorAll(`#${SIDEBAR_ID} .tl-sidebar__item`).length).toBe(0);
+    expect(activeEntry()).toBeNull();
+
+    receive({ items: HOME_AND_REPORTS, activeItemId: 'reports' });
+    expect(activeEntry().textContent).toContain('Reports');
+  });
+});
+
 describe('a command item', () => {
   it('runs its command once when it is chosen again before the answer', async () => {
     await mountSidebar({ compact: false, drawerOpen: false, items: [
@@ -154,6 +168,30 @@ describe('the focus', () => {
     });
 
     expect(document.activeElement).toBe(entries[1]);
+  });
+
+  it('goes to the entry shown now when the entry having it disappears, never to a command', async () => {
+    const command: SidebarItemData = { id: 'new', type: 'command', label: 'New' };
+    await mountSidebar({ compact: false, drawerOpen: false, items: [command, ...HOME_AND_REPORTS] });
+    const receive = async (patch: Record<string, unknown>) => {
+      act(() => listeners.get(SIDEBAR_ID)!(patch));
+      await settle();
+    };
+    const [home, reports] = HOME_AND_REPORTS;
+    act(() => activeEntry().focus());
+
+    await receive({ items: [command, { ...home, hidden: true }, reports], activeItemId: 'reports' });
+    expect(document.activeElement).toBe(activeEntry());
+    expect(activeEntry().textContent).toBe('Reports');
+
+    await receive({ items: [command, { ...home, hidden: true }, { ...reports, hidden: true }], activeItemId: null });
+    const content = document.querySelector<HTMLElement>('.tl-sidebar__content')!;
+    expect(document.activeElement).toBe(content);
+
+    // A later press on its background does not focus it.
+    act(() => content.blur());
+    act(() => { content.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); });
+    expect(content.hasAttribute('tabindex')).toBe(false);
   });
 });
 

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { React } from 'tl-react-bridge'
+import { React, TLControlContext } from 'tl-react-bridge'
 import { flushSync } from 'react-dom'
 import { createRoot, type Root } from 'react-dom/client'
 import { pagesLeftFor, resetTLBridge, setTLState, tlCommands } from '../test/tl-react-bridge'
@@ -121,6 +121,59 @@ describe('the dock in a live page', () => {
     await records()
     const sent = tlCommands().filter((c) => c.name === CMD_SET_OPEN).map((c) => c.args?.[ARG_OPEN])
     expect(sent).toEqual([false])
+  })
+
+  /** Renders the dock with the state store of its control, which the server's patches arrive in. */
+  function live(overrides: Record<string, unknown> = {}): (patch: Record<string, unknown>) => void {
+    let state = dockState(overrides)
+    const applyPatch = (patch: Record<string, unknown>) => {
+      state = { ...state, ...patch }
+      setTLState(state)
+      draw()
+    }
+    const context = { store: { applyPatch } }
+    const draw = () =>
+      root.render(
+        React.createElement(
+          TLControlContext.Provider,
+          { value: context },
+          React.createElement(TLChatDock, { controlId: 'dock', state }),
+        ),
+      )
+    setTLState(state)
+    act(draw)
+    return (patch) => act(() => applyPatch(patch))
+  }
+
+  const isOpen = () => !host.querySelector<HTMLElement>('.tl-chat-dock__panel')!.hidden
+
+  it('shows the panel closed again when the server refuses to open it, each time', async () => {
+    const patch = live()
+    await records()
+    for (let click = 1; click <= 2; click++) {
+      act(() => host.querySelector<HTMLButtonElement>('button[aria-controls="dock-panel"]')!.click())
+      await records()
+      expect(isOpen()).toBe(true)
+
+      patch({ dockOpen: false })
+      await records()
+      expect(isOpen()).toBe(false)
+      expect(tlCommands().filter((c) => c.name === CMD_SET_OPEN).length).toBe(click)
+    }
+  })
+
+  it('asks once to close when a page starts showing its conversation and the server refuses', async () => {
+    const patch = live({ dockOpen: true })
+    await records()
+    patch({ [DOCK_SHOWN_OUTSIDE]: true })
+    await records()
+    patch({ dockOpen: true })
+    await records()
+    expect(tlCommands().filter((c) => c.name === CMD_SET_OPEN).length).toBe(1)
+
+    patch({ [DOCK_SHOWN_OUTSIDE]: false })
+    await records()
+    expect(isOpen()).toBe(true)
   })
 })
 

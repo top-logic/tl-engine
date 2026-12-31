@@ -19,7 +19,10 @@ import java.util.function.Consumer;
 import java.util.function.LongSupplier;
 
 import com.top_logic.basic.Logger;
+import com.top_logic.basic.db.sql.QueryCancellation;
 import com.top_logic.basic.sched.Timetable;
+import com.top_logic.basic.thread.CancelScope;
+import com.top_logic.basic.thread.ThreadLocalBinding;
 import com.top_logic.dob.identifier.ObjectKey;
 import com.top_logic.knowledge.service.CommitHandler;
 import com.top_logic.knowledge.service.HistoryManager;
@@ -345,7 +348,9 @@ class DueDateProcessor<T extends TLObject> {
 	 * Processes all objects that are due now, or continues the run that was not completed.
 	 *
 	 * <p>
-	 * A problem with an object is logged and does not affect the others.
+	 * A problem with an object is logged and does not affect the others. This also holds for a problem
+	 * that occurs after the stop of the run was requested. Only an object whose processing ends with
+	 * the {@link CancelScope#isCancellation(Throwable) cancellation} is left to the next run.
 	 * </p>
 	 *
 	 * @param stop
@@ -370,9 +375,7 @@ class DueDateProcessor<T extends TLObject> {
 			int failed = 0;
 			Throwable firstFailure = null;
 			for (DueObject<T> due : _dates.getDue(run, state.done(), _rememberPosition ? last : null)) {
-				// A stop requested on another cluster node is only visible in the current data.
-				updateSession();
-				if (stop.getAsBoolean()) {
+				if (isStopped(stop)) {
 					return new DueDateRun(processed, failed, firstFailure);
 				}
 				T object = due.object();
@@ -384,9 +387,8 @@ class DueDateProcessor<T extends TLObject> {
 						processed++;
 					}
 				} catch (Throwable ex) {
-					updateSession();
-					if (stop.getAsBoolean()) {
-						// Probably the consequence of the stop. The object is processed in the next run.
+					if (CancelScope.isCancellation(ex) && isStopped(stop)) {
+						// The consequence of the stop. The object is processed in the next run.
 						Logger.info("Task '" + _name + "' was stopped while processing '" + object + "'.", ex,
 							DueDateProcessor.class);
 						return new DueDateRun(processed, failed, firstFailure);
@@ -395,13 +397,31 @@ class DueDateProcessor<T extends TLObject> {
 					if (firstFailure == null) {
 						firstFailure = ex;
 					}
-					handleFailure(object, ex);
+					// Not in the scope of the run: A stop, before or during the handling, would lose the
+					// failure, since the object is not processed again with a position.
+					try (ThreadLocalBinding<CancelScope>.Handle binding = CancelScope.bind(new CancelScope())) {
+						handleFailure(object, ex);
+					}
 				}
 			}
 			completed = true;
 			return new DueDateRun(processed, failed, firstFailure);
 		} finally {
 			storeEnd(run, completed);
+		}
+	}
+
+	/**
+	 * Whether the run should end.
+	 *
+	 * <p>
+	 * A stop requested on another cluster node is only visible in the current data.
+	 * </p>
+	 */
+	private boolean isStopped(BooleanSupplier stop) {
+		try (ThreadLocalBinding<Boolean>.Handle noQueryCancel = QueryCancellation.suppress()) {
+			updateSession();
+			return stop.getAsBoolean();
 		}
 	}
 

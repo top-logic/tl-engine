@@ -25,11 +25,6 @@ import com.top_logic.reporting.report.util.DateConstants;
 /**
  * Factory for {@link TimeRangeIterator}s of a given granularity.
  * 
- * <p>
- * TODO FSC/KHA this class overlaps with {@link TimeRangeIterator#createTimeRange(String, Locale,
- * Date, Date)}
- * </p>
- * 
  * @author <a href="mailto:fsc@top-logic.com">Friedemann Schneider</a>
  */
 @Deprecated

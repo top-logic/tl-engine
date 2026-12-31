@@ -31,6 +31,7 @@ import com.top_logic.react.flow.callback.DiagramContext;
 import com.top_logic.react.flow.client.bridge.CommandSender;
 import com.top_logic.react.flow.client.bridge.ReactBridge;
 import com.top_logic.react.flow.client.bridge.StateListener;
+import com.top_logic.react.flow.control.DiagramScope;
 import com.top_logic.react.flow.control.FlowControlCommon;
 import com.top_logic.react.flow.data.Box;
 import com.top_logic.react.flow.data.ClickTarget;
@@ -50,7 +51,6 @@ import com.top_logic.react.flow.model.Drawable;
 import com.top_logic.react.flow.svg.MeasuredTexts;
 import com.top_logic.react.flow.svg.SvgWriter;
 
-import de.haumacher.msgbuf.graph.DefaultScope;
 import de.haumacher.msgbuf.graph.SharedGraphNode;
 import de.haumacher.msgbuf.io.StringR;
 import de.haumacher.msgbuf.io.StringW;
@@ -213,7 +213,7 @@ public class FlowDiagramClientControl implements DiagramContext {
 	 */
 	private static final double DEFAULT_LINE_HEIGHT = 16;
 
-	private class Scope extends DefaultScope {
+	private class Scope extends DiagramScope {
 
 		private double _changeTimeout;
 

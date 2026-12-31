@@ -44,11 +44,8 @@ public class GlobalTextFilter extends ColumnGlobalFilterAdapter<TextFilter> {
 
 	private static TextFilter createTextFilter(TableViewModel tableViewModel, boolean showNonMatchingOptions) {
 		List<Class<?>> supportedTypes = Collections.<Class<?>> singletonList(Object.class);
-		TextFilter filter =
-			TextFilter.createTextFilter(tableViewModel, TableViewModel.GLOBAL_TABLE_FILTER_ID,
+		return TextFilter.createTextFilter(tableViewModel, TableViewModel.GLOBAL_TABLE_FILTER_ID,
 				DefaultLabelProvider.INSTANCE, supportedTypes, 0, showNonMatchingOptions, false, false);
-		filter.setSupportsBlockedValues(true);
-		return filter;
 	}
 
 	@SuppressWarnings("synthetic-access")

@@ -569,6 +569,43 @@ public class TestDueDateTask extends BasicTestCase {
 		assertTrue(child.getProcessed().containsAll(List.of("a", "b")));
 	}
 
+	/** An object whose processing is aborted by a stop is no failure, and is processed in the next run. */
+	public void testStopWhileProcessing() {
+		DueTestTask task = newTask(true);
+		task.setAction(object -> {
+			task.signalStop();
+			task.getCancelScope().checkCancelled();
+		});
+		runDue(task);
+		assertEquals(ResultType.CANCELED, lastResult(task).getResultType());
+
+		task.setAction(object -> object.setNote("reminded"));
+		_scheduler.startTask(task);
+		waitForProcessed(task, "a", "a");
+	}
+
+	/** A failure is the result of the run, also if the task was asked to stop before. */
+	public void testFailureWhileStopping() {
+		DueTestTask task = newTask(true);
+		task.setAction(object -> {
+			task.signalStop();
+			throw new IllegalStateException("Expected in test.");
+		});
+		runDue(task);
+		TaskResult result = lastResult(task);
+		assertEquals(ResultType.FAILURE, result.getResultType());
+		assertEquals(I18NConstants.RESULT_FAILED__COUNT_PROCESSED.fill(1, 0), result.getMessage());
+	}
+
+	/** Runs the task, when an object becomes due. */
+	private void runDue(DueTestTask task) {
+		add(task);
+		waitForCalculation(task);
+		create("a", System.currentTimeMillis());
+		waitForProcessed(task, "a");
+		waitUntilIdle();
+	}
+
 	private CompositeTaskImpl<?> newComposite(boolean rememberPosition) {
 		CompositeTaskImpl.Config<?> config = TaskTestUtil.createCompositeTaskImplConfig(getName());
 		config.getTasks().add(config(rememberPosition, getName() + "Child"));

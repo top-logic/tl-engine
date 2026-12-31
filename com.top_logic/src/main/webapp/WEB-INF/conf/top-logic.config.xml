@@ -7,7 +7,6 @@
 			<instance class="com.top_logic.basic.module.ModuleSystem">
 				<modules>
 				   <module key="com.top_logic.layout.scripting.recorder.ref.ValueNamingSchemeRegistry$Module" value="true"/>
-				   <module key="com.top_logic.base.time.TimeRangeService$Module" value="true"/>
 				   <module key="com.top_logic.base.operation.OperationModeService$Module" value="true"/>
 				   <module key="com.top_logic.basic.io.BasicFileLog$Module" value="true"/>
 				   <module key="com.top_logic.util.CachePolicy$Module" value="true"/>
@@ -24,8 +23,6 @@
 			       <module key="com.top_logic.dsa.DataAccessService$Module" value="true"/>
 			       <module key="com.top_logic.basic.mime.MimeTypesModule$Module" value="true"/>
 			       <module key="com.top_logic.tool.boundsec.manager.AccessManager$Module" value="true"/>
-			       <module key="com.top_logic.base.security.util.CryptSupport$Module" value="true"/>
-			       <module key="com.top_logic.mig.html.ContainerDetector$Module" value="true"/>
 			       <module key="com.top_logic.base.services.CurrencySystem$Module" value="true"/>
 			       <module key="com.top_logic.base.administration.LoggerAdminBean$Module" value="true"/>
 			       <module key="com.top_logic.knowledge.wrap.person.PersonManager$Module" value="true"/>
@@ -122,19 +119,6 @@
 			<instance class="com.top_logic.base.discovery.AgentDiscoveryService"/>
 		</config>
 
-		<config service-class="com.top_logic.base.time.TimeRangeService">
-			<instance class="com.top_logic.base.time.TimeRangeService">
-				<ranges>
-					<range name="day" implementation="com.top_logic.base.time.DayRange" />
-					<range name="month" implementation="com.top_logic.base.time.MonthRange" />
-					<range name="week" implementation="com.top_logic.base.time.WeekRange" />
-					<range name="quarterYear" implementation="com.top_logic.base.time.QuarterYearRange" />
-					<range name="halfYear" implementation="com.top_logic.base.time.HalfYearRange" />
-					<range name="year" implementation="com.top_logic.base.time.YearRange" />
-				</ranges>
-			</instance>
-		</config>
-		
 		<config service-class="com.top_logic.layout.scripting.recorder.ref.ValueNamingSchemeRegistry">
 			<instance class="com.top_logic.layout.scripting.recorder.ref.ValueNamingSchemeRegistry">
 				<schemes>
@@ -521,11 +505,6 @@
 			</instance>
 		</config>
 		
-		<config service-class="com.top_logic.basic.TypeKeyRegistry">
-			<instance class="com.top_logic.basic.TypeKeyRegistry" 
-				provider="com.top_logic.layout.provider.keys.TLTypeKeyProvider" />
-		</config>
-		
 		<config service-class="com.top_logic.basic.thread.ThreadContextManager">
 			<instance class="com.top_logic.util.TLContextManager">
 				<dependencies>
@@ -604,18 +583,6 @@
 			</instance>
 		</config>
 
-		<config service-class="com.top_logic.basic.keystorages.KeyStorageCheckerRegistry">
-			<instance>
-				<dependencies>
-					<dependency key="com.top_logic.util.model.ModelService$Module" value="true" />
-				</dependencies>
-				<checkers>
-					<checker class="com.top_logic.layout.provider.keys.UnqualifiedTypeKeyChecker" />
-					<checker class="com.top_logic.layout.provider.keys.TypeKeyResolvabilityChecker" />
-				</checkers>
-			</instance>
-		</config>
-		
 		<config service-class="com.top_logic.base.services.InitialGroupManager">
 			<instance class="com.top_logic.base.services.InitialGroupManager">
 			</instance>

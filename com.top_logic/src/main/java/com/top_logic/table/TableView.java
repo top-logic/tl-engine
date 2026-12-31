@@ -563,6 +563,17 @@ public interface TableView<R> {
 	void search(TextFilterState term);
 
 	/**
+	 * Unfilters the table: clears every column {@link #filter(String, FilterState) filter} and the
+	 * {@link #search(TextFilterState) search}.
+	 */
+	default void clearFilter() {
+		for (String column : new ArrayList<>(state().getFilters().keySet())) {
+			filter(column, null);
+		}
+		search(null);
+	}
+
+	/**
 	 * Applies a new grouping.
 	 */
 	void group(GroupSpec spec);

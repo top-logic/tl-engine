@@ -233,11 +233,14 @@
 									</execute-script>
 								</action>
 							</handler>
-							<!-- Click on the reference to another plan: its product is displayed, its last build step selected. -->
+							<!-- Click on the reference to another plan: its product is displayed, its last build step selected.
+								Unsaved input in Details is asked about before either of the two changes. -->
 							<handler name="openPlan"
 								as="product"
 							>
-								<action class="com.top_logic.layout.view.command.GenericViewCommand">
+								<action class="com.top_logic.layout.view.command.GenericViewCommand"
+									check-dirty="VIEW"
+								>
 									<executability>
 										<disabled-if expr="$product.get(`test.flowchart:Product#buildInstructions`).isEmpty() ? #('This product has no construction plan yet.'@en, 'Dieses Produkt hat noch keinen Bauplan.'@de) : null"/>
 									</executability>

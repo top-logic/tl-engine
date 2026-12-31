@@ -20,9 +20,6 @@ import com.top_logic.model.annotate.DisplayAnnotations;
 import com.top_logic.tool.boundsec.BoundChecker;
 import com.top_logic.tool.boundsec.BoundCheckerComponent;
 import com.top_logic.tool.boundsec.BoundCommandGroup;
-import com.top_logic.tool.boundsec.BoundObject;
-import com.top_logic.tool.boundsec.manager.AccessManager;
-import com.top_logic.util.TLContext;
 
 /**
  * Provides helper methods for {@link ExtendedWebfolderAware} implementors
@@ -69,14 +66,8 @@ public class ExtendedWebFolderAwareHelper {
 		
 				boolean hasAccess = ThreadContext.isAdmin();
 				if (!hasAccess) {
-					if (AttributeOperations.isClassified(theFolderAttr)) {
-						hasAccess = AttributeOperations.getAccess(theFolderAttr, AccessManager.getInstance().getRoles(TLContext.getContext().getCurrentPersonWrapper(), 
-	            				(BoundObject) theWrapper)).contains(aBCG);
-					}
-					else {
-						BoundCheckerComponent r = ((BoundCheckerComponent) aComponent);
-						hasAccess = BoundChecker.allowCommand(r, aBCG, r.getModel());
-					}
+					BoundCheckerComponent r = ((BoundCheckerComponent) aComponent);
+					hasAccess = BoundChecker.allowCommand(r, aBCG, r.getModel());
 				}
 	
 				if (hasAccess) {

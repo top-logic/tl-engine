@@ -334,6 +334,11 @@ export function register(): void {
   /* no element registry in a test run */
 }
 
+/** See `TLControlContext` of the real bridge; `null` unless a test provides the store of the control. */
+export const TLControlContext = RealReact.createContext<{
+  store: { applyPatch(patch: Record<string, unknown>): void }
+} | null>(null)
+
 export function useTLState(): Record<string, unknown> {
   return controlState
 }

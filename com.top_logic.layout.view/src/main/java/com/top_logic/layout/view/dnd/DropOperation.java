@@ -6,6 +6,7 @@
 package com.top_logic.layout.view.dnd;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
@@ -16,6 +17,7 @@ import com.top_logic.layout.react.control.dnd.DraggedObject;
 import com.top_logic.layout.react.control.dnd.DropLocation;
 import com.top_logic.layout.react.control.dnd.DropMode;
 import com.top_logic.layout.view.I18NConstants;
+import com.top_logic.layout.view.channel.ChannelWrites;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.command.ActionArguments;
 import com.top_logic.layout.view.command.DisabledIf;
@@ -170,15 +172,20 @@ public interface DropOperation<T> {
 	}
 
 	/**
-	 * Writes the objects the drop refers to at the given location to their channels.
+	 * Writes the objects the drop refers to at the given location to their channels, to all of them
+	 * or to none.
+	 *
+	 * @see ChannelWrites#setAll(Map)
 	 */
 	default void publish(DropLocation location) {
+		Map<ViewChannel, Object> values = new LinkedHashMap<>();
 		for (DropReference reference : signature().references()) {
 			ViewChannel channel = channels().get(reference);
 			if (channel != null) {
-				channel.set(reference.value().apply(location));
+				values.put(channel, reference.value().apply(location));
 			}
 		}
+		ChannelWrites.setAll(values);
 	}
 
 	/**

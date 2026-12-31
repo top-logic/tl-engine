@@ -38,9 +38,6 @@ public class I18NConstants extends I18NConstantsBase {
 	@CustomKey("element.meta.attribute.edit.attRemove.disabled.deleteProtected")
 	public static ResKey DELETE_PROTECTED;
 
-	@CustomKey("tl.type.tooltip")
-	public static ResKey TOOLTIP;
-
 	public static ResKey1 I18N_NAME_COLUMN__LOCALE;
 
 	public static ResKey1 ERROR_CREATING_ATTRIBUTE_FAILD__DETAIL;

@@ -870,39 +870,6 @@
 </attributes>
 	</metaobject>
 
-	<association super_class="Association" object_name="classifiedBy">
-		<attributes>
-			<source
-				override="true"
-				target-type="MetaAttribute"
-			/>
-			<destination
-				override="true"
-				target-type="FastListElt"
-			/>
-		</attributes>
-	</association>
-
-
-	<!-- Overrides definition of needsRole in BoundSecMeta, to allow attribute security. -->
-	<!-- Note: Override mechanism of typed configuration. -->
-	<association object_name="needsRole" >
-		<attributes>
-			<source config:operation="update"
-				target-type="needsRoleAware"
-			/>
-		</attributes>
-	</association>
-	
-	<!-- All MetaObjects that are connected to a role via "needsRole" association. -->
-	<alternative object_name="needsRoleAware">
-		<specialisations>
-			<specialisation name="PersBoundComp"/>
-			<specialisation name="MetaAttribute"/>
-			<specialisation name="FastListElt"/>
-		</specialisations>
-	</alternative>
-	
 		<metaobject
 			db_name="HAS_MIXED_VALUE_UNV"
 			object_name="hasMixedValueUnversioned"

@@ -1,5 +1,5 @@
 ---
-description: Read before changing what an agent run is told about its situation - the <environment> block and its {{...}} placeholders (PromptPlaceholders, PlaceholderConstraint, RunEnvironment, EnvironmentTemplate, tl.ai.environment.template), application facts (<facts> on an agent, <chat-conversation><context>, RunFactsBinding), facts by subject type (<subject-types>, <subject-type>, SubjectTypes, AgentFilter), prompt contributors (SystemPromptContributor, TextPromptContributor), the system prompt that is fixed for a conversation (ConversationPrompt, RunPrompt, AgentSession#conversationPrompt, AgentRunner.runTurn), the per-turn <turn-context> block (TurnContext, ensureTurnContext), user preferences (Person#aiPreferences, max-preferences-length) and user memories (remember, recall, MemoryConsent, <user-memory>, aiMemoryDelete), and the subject of a run (RunPrincipal#subject, the one read check in RunSecurity.contextFor, the line "- Subject:", subject-expression of AgentTask, the subject argument of aiAgentChat, A2ASubjectResolver).
+description: Read before changing what an agent run is told about its situation - the <environment> block and its {{...}} placeholders (PromptPlaceholders, PlaceholderConstraint, RunEnvironment, EnvironmentTemplate, tl.ai.environment.template), application facts (<facts> on an agent, <chat-conversation><context>, RunFactsBinding), facts by subject type (<subject-types>, <subject-type>, SubjectTypes, AgentFilter), prompt contributors (SystemPromptContributor, TextPromptContributor), the system prompt that is fixed for a conversation (ConversationPrompt, RunPrompt, AgentSession#conversationPrompt, AgentRunner.runTurn), the per-turn <turn-context> block (TurnContext, ensureTurnContext), user preferences (Person#aiPreferences, max-preferences-length) and user memories (remember, recall, MemoryConsent, <user-memory>, aiMemoryDelete), and the subject of a run (RunPrincipal#subject, the one read check in RunSecurity.contextFor, the line "- Subject:", subject-expression of AgentTask, the subject argument of aiAgentChat and aiChat, aiRunSubject() in a script, A2ASubjectResolver).
 order: 60
 ---
 
@@ -236,13 +236,30 @@ The run detail of the agent activity shows the filled environment block of each 
 
 **One read check.** The entry point states the subject in the run description `RunPrincipal`. `RunSecurity.contextFor` asks the `SecurityContextFactory` with the stated subject, and then checks Read on it with the `modelSecurity()` of the context that the factory returned: the rights that the run really has. If the run may not read the object, the run has no subject, and the log gets one line at level INFO with the entry point, the account, and the type and the identifier of the object, but not its label. Example: a user opens an old link to a project that the user may not read. The run has no subject, and the agent answers as without a project.
 
-The check uses the model access rights of the run. In an application without a model security configuration (`<security-config>`), an account that is not an administrator may read no object. So its run gets no subject line. That is the same answer that its tools get.
+The check uses the model access rights of the run. It is made with access checks also where the caller runs without them, for example in a privileged function that calls `aiAgentChat`. In an application without a model security configuration (`<security-config>`), an account that is not an administrator may read no object. So its run gets no subject line. That is the same answer that its tools get.
 
 A delegate and a subagent get the security context of their parent, and with it the same checked subject. A run that a script of a run starts, for example `aiAgentChat` in the script of a tool, also gets the security context of that run ([nested runs](doc:ai/security/tool-authorization#background-and-delegated-runs)). Without a subject argument it has the subject of that run. With a subject argument it has that object only if the run that executes the script may read it, else it has no subject, and the log gets the same INFO line (`RunSecurity.forNestedRun`). The entry point gives the subject to the run as a value: the chat reads the subject of the session on the thread of the send, because the thread of the run can see an older state of a session that was created just before the send.
 
 **Not on the session.** A run does not write its subject onto its session (`AgentSession#subject`). Only the chat gives a session a subject: the subject of `<chat-conversation subject>` or of `chatStart`, when it creates the conversation. The session of a script, of a scheduled task and of an A2A conversation has no subject, and it is not in the list of the conversations about the object. The reason: a role rule over `AgentSession#subject` can let further accounts read a session ([the shipped access policy for conversations](doc:ai/security/administration#the-shipped-access-policy-for-conversations)). These runs can act as an account other than the readers of the object, for example a scheduled task with `run-as="root"`. With a subject on its session, the transcript of such a run would be open to each account that may read the object.
 
 **A2A.** The engine checks the subject, not the `A2ASubjectResolver`. The header of an A2A message names the calling agent but not the subject. A subject that the calling account may not read is named nowhere: not to the agent, not in the answer to the other application (the task metadata `subject`), and not to an `A2AArtifactContributor`. The A2A client sends the checked subject of the run as `metadata.tlAi.subject`, and never the subject of the session.
+
+### The subject in a script
+
+`aiRunSubject()` answers the subject of the run that executes the script: in the script of a tool, in a fact, in the `commit-message` of a script tool. A tool uses it for a [limit that the model cannot change](doc:ai/extensibility#a-limit-from-the-subject-of-the-run). A Java tool reads the same object with `RunSecurity.readableSubject(context)`.
+
+| Run | `aiRunSubject()` |
+|---|---|
+| `aiChat`, `aiAgentChat`, `aiAgentChatAsync`, `aiResearch`, `aiCallTool` | the argument `subject`; without it `null`, or the subject of the outer run if a script of a run calls the function |
+| chat | the subject of the conversation |
+| scheduled `AgentTask` | the result of the `subject-expression`; `null` while the `prompt-expression` and the `subject-expression` are computed |
+| A2A request | the subject of the A2A context |
+| delegate, subagent | the subject of the run that starts it |
+| evaluation of agents (`tl-ai-eval`) | the result of the `subject-expression` of the scenario; without it `null` |
+| MCP request, and the internal agents of the chat, e.g. for titles | `null`: these runs have no subject |
+| outside a run | `null` |
+
+The function checks Read again at each call, with the `modelSecurity()` of the run. So it also answers `null` when the object was deleted or the account lost the right during the run, and the access checks of the script do not matter: a script without access checks gets no object that the account of the run may not read.
 
 ## Facts and instructions by subject type
 
@@ -397,7 +414,7 @@ The filled block, with the [instructions by subject type](#instructions) in fron
 | `agent/environment/ConversationPrompt`, `RunPrompt`, `SituationValue`, `execution/AgentRunner#runTurn` | the prompt fixed for a conversation, and the values that changed since |
 | `agent/environment/EnvironmentConfig`, `EnvironmentSettings` | the `<environment>` section and the resource behind it |
 | `agent/environment/AgentFact`, `EnvironmentFact`, `RunFactsBinding` | facts: declared, evaluated, bound for a run |
-| `security/RunPrincipal`, `security/RunSecurity#contextFor`, `security/RunSecurity#forNestedRun`, `AgentFactory#runFacts` | the subject of a run: stated, checked (also for a nested run), its line |
+| `security/RunPrincipal`, `security/RunSecurity#contextFor`, `security/RunSecurity#forNestedRun`, `security/RunSecurity#readableSubject`, `AgentFactory#runFacts` | the subject of a run: stated, checked (also for a nested run), read by a script, its line |
 | `agent/environment/SubjectTypeConfig`, `SubjectTypes`, `agent/AgentFilter` | facts by subject type, and the agents an entry is for |
 | `agent/environment/TurnContext`, `AgentLoop#ensureTurnContext` | the per-turn block and where it is attached |
 | `agent/environment/UserPreferences`, `PreferencesLengthConstraint` | the preference text and its cap |

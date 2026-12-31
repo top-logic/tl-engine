@@ -65,8 +65,7 @@ import com.top_logic.layout.form.values.edit.mode.HideActiveIfNot;
  * dynamic attribute values. The target table is the table of the {@link Config#getTargetType()
  * target type}, a table of dynamic binary values. By default, the
  * values are moved from the generic table of dynamic attribute values of the knowledge base to its
- * table of dynamic binary values. The journal of the knowledge base keeps its values in pairs of such
- * tables, too.
+ * table of dynamic binary values.
  * </p>
  *
  * <p>

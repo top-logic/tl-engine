@@ -70,7 +70,6 @@ import com.top_logic.dob.xml.DOXMLConstants;
 import com.top_logic.knowledge.event.ChangeSet;
 import com.top_logic.knowledge.event.ChangeSetReader;
 import com.top_logic.knowledge.event.ItemUpdate;
-import com.top_logic.knowledge.journal.JournalAttributeEntryExtractor;
 import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.knowledge.objects.KnowledgeObject;
 import com.top_logic.knowledge.objects.meta.DefaultMOFactory;
@@ -402,7 +401,6 @@ public class TestBinaryAttributeKinds extends AbstractDBKnowledgeBaseClusterTest
 		assertEquals(attr + ": " + updates, 1, updates.size());
 		ItemUpdate update = updates.get(0);
 		assertTrue(attr + ": " + update, update.getValues().containsKey(attr));
-		assertEquals(1, JournalAttributeEntryExtractor.INSTANCE.createEntries(update).size());
 		assertSameFile(before, update.getOldValue(attr));
 		assertSameFile(after, update.getValues().get(attr));
 		for (String other : BINARY_ATTRIBUTES) {

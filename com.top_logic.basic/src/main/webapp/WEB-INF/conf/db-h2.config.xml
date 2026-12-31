@@ -12,7 +12,7 @@
 							<options>
 								<option name="url" value="jdbc:h2:%H2_SCHEMA%" />
 								<option name="user" value="%H2_USER%" />
-								<encrypted-option name="password">
+								<encrypted-option name="password" optional="true">
 									<value name="h2_passwd"/>
 								</encrypted-option>
 							</options>

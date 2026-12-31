@@ -5,10 +5,16 @@
 	row - a double-click, Enter on the row carrying the keyboard cursor, or its chevron button -
 	pushes the milestone's tickets, announced with the milestone's name.
 	
-	The speed dial in the bottom corner of the panel body creates a milestone in the project and
-	deletes the selected one; the table observes milestones, so both are reflected in the rows
-	without a reload. Delete and Approve are disabled while no milestone is selected, and the dial
-	stays in its corner while a long list of milestones scrolls beneath it.
+	The speed dial in the bottom corner of the panel body creates a milestone in the project, and
+	edits or deletes the selected one; the table observes milestones, so the changes are reflected
+	in the rows without a reload. Edit, Delete and Approve are disabled while no milestone is
+	selected, and the dial stays in its corner while a long list of milestones scrolls beneath it.
+	
+	The columns "Reminded on" and "Reminder problem" show the work of the scheduler task
+	DemoMilestoneReminderTask (demoReactConf.config.xml): it reminds of a milestone three days before
+	its due date. A due date moved to today, or an approval withdrawn, has its reminder after a few
+	seconds.
+	
 	The speed dial also approves the selected milestone through the privileged script
 	approveMilestone. Its access declares the operation "Approve" on the project of the
 	milestone, the check the script makes as well, so the command is enabled only for a user
@@ -55,6 +61,8 @@
 				<column attribute="name"/>
 				<column attribute="dueDate"/>
 				<column attribute="approved"/>
+				<column attribute="remindedAt"/>
+				<column attribute="reminderProblem"/>
 			</columns>
 			<inputs>
 				<input channel="project"/>
@@ -102,6 +110,28 @@
 						</open-dialog>
 					</with-result>
 				</create-transient>
+			</generic-command>
+			<generic-command
+				image="css:bi bi-pencil"
+				inputs="milestone"
+			>
+				<label>
+					<en>Edit</en>
+					<de>Bearbeiten</de>
+				</label>
+				<access>
+					<operation name="Write"
+						object="$milestone"
+						type="tl.demo.projectManagement:Milestone"
+					/>
+				</access>
+				<executability>
+					<null-input-disabled/>
+				</executability>
+				<open-dialog
+					bind-input-to="model"
+					dialog-view="projects/edit-milestone.view.xml"
+				/>
 			</generic-command>
 			<generic-command
 				image="css:bi bi-trash"

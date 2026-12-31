@@ -20,12 +20,13 @@ The list is grouped by the service whose configuration holds the secret. For eac
 | *Source* | The kind of source the secret comes from. |
 | *Reference* | How the source identifies the secret: its name, the variable, the file, the vault entry. |
 | *Resolved by* | For a secret given by its name, where it is actually looked up. |
-| *Status* | *Available*, *Missing* (the source does not have it) or *Error* (it is there but cannot be read). |
+| *Status* | *Available*, *Missing* (the source does not have it), *Not set (optional)* (the source does not have it, and the application works without it) or *Error* (it is there but cannot be read). |
 | *Message* | For a secret that is not available, the reason. |
 
 Missing secrets are marked as warning, unreadable ones as error. A service with a missing secret
-usually fails as soon as it needs it, so a list without marks is the goal. *Refresh* checks all
-secrets again, e.g. after you provided one.
+usually fails as soon as it needs it, so a list without marks is the goal. An optional secret that is
+not set is no problem and has no mark. *Refresh* checks all secrets again, e.g. after you provided
+one.
 
 ## Setting and removing a secret
 

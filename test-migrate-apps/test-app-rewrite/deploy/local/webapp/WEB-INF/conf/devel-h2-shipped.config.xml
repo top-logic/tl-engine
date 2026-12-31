@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+
+<application xmlns:config="http://www.top-logic.com/ns/config/6.0">
+	<services>
+		<config service-class="com.top_logic.basic.sql.ConnectionPoolRegistry">
+			<instance>
+				<pools>
+					<pool name="default">
+						<data-source>
+							<options config:override="true">
+								<option name="url"
+									value="jdbc:h2:%H2_SCHEMA%"
+								/>
+								<option name="user"
+									value="%H2_USER%"
+								/>
+								<option name="password"
+									value="%H2_SHIPPED_PASSWD%"
+								/>
+							</options>
+						</data-source>
+					</pool>
+				</pools>
+			</instance>
+		</config>
+	</services>
+</application>

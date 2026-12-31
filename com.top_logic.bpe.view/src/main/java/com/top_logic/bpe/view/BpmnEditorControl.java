@@ -13,10 +13,8 @@ import java.util.function.Predicate;
 import java.util.stream.Stream;
 
 import javax.xml.stream.XMLStreamException;
-import javax.xml.stream.XMLStreamWriter;
 
 import com.top_logic.basic.listener.Registration;
-import com.top_logic.basic.xml.XMLStreamUtil;
 import com.top_logic.bpe.BPEUtil;
 import com.top_logic.bpe.bpml.exporter.BPMLExporter;
 import com.top_logic.bpe.bpml.model.Collaboration;
@@ -255,9 +253,7 @@ public class BpmnEditorControl extends ReactControl implements StateHandler {
 	private static String exportDiagram(Collaboration collaboration) {
 		StringWriter buffer = new StringWriter();
 		try {
-			XMLStreamWriter out = XMLStreamUtil.getDefaultOutputFactory().createXMLStreamWriter(buffer);
-			new BPMLExporter(out, false).exportBPML(collaboration);
-			out.flush();
+			new BPMLExporter(buffer, false).exportBPML(collaboration);
 		} catch (XMLStreamException ex) {
 			throw new RuntimeException("Cannot export the diagram of workflow '" + collaboration.getName() + "'.",
 				ex);

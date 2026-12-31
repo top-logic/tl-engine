@@ -90,7 +90,7 @@ public class StopTaskCommand extends PreconditionCommandHandler {
 			return new Failure(com.top_logic.tool.execution.I18NConstants.ERROR_NO_MODEL);
 		}
 		Task task = (Task) model;
-		if (!Utils.equals(task.getLog().getState(), TaskState.RUNNING)) {
+		if (!Utils.equals(Scheduler.getState(task), TaskState.RUNNING)) {
 			return new Failure(I18NConstants.TASK_NOT_RUNNING__TASK.fill(task.getName()));
 		}
 

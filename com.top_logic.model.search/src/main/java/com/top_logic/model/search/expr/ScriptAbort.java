@@ -6,6 +6,7 @@
 package com.top_logic.model.search.expr;
 
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.util.error.FailureWithValue;
 import com.top_logic.util.error.TopLogicException;
 
 /**
@@ -14,7 +15,7 @@ import com.top_logic.util.error.TopLogicException;
  *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
-public class ScriptAbort extends TopLogicException {
+public class ScriptAbort extends TopLogicException implements FailureWithValue {
 
 	private final Object _value;
 
@@ -41,6 +42,7 @@ public class ScriptAbort extends TopLogicException {
 	 * This value is handed to the catch function of a {@link Try} expression.
 	 * </p>
 	 */
+	@Override
 	public Object getValue() {
 		return _value;
 	}

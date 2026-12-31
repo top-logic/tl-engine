@@ -170,7 +170,7 @@ Put the existing key into the secret store under that name (e.g. the variable `m
 
 ### The development database
 
-The local development deployment (`devel-secrets.xml`) ships no password for the development database `./tmp/h2`. A database created with the former default password `password` needs the secret `h2_passwd` once: create the file `~/.top-logic/secrets/h2_passwd` containing `password`, or set the variable `h2_passwd=password`. Without the secret the database is opened without password; a new database is created without password.
+The local development deployment (`devel-secrets.xml`) ships no password for the development database `./tmp/h2`. The database is opened as user `toplogic`; one created as another user (e.g. `user`, the default of former engine versions) needs the variable `h2_user` naming this user. A database created with the former default password `password` needs the secret `h2_passwd` once: create the file `~/.top-logic/secrets/h2_passwd` containing `password`, or set the variable `h2_passwd=password`. Without the secret the database is opened without password; a new database is created without password.
 
 ### The datatype tl.admin:EncryptionFormat
 
@@ -344,7 +344,7 @@ The aliases had defaults, e.g. `theautomatedappengine` for the H2 password of `d
 
 Secrets that are not set are left out where the consumer can do without them:
 
-- An `encrypted-option` of a data source whose secret source does not hold the secret (`SecretSource#lookup()` answers `null`, e.g. an unset named secret) is left out of the driver options; the driver behaves as without the option. A warning in the log names the option and the secret, e.g. `Driver option 'password' is left out: its secret is not set (h2_passwd).` This makes the trust and key store passwords of `db-mssql.config.xml` and `db-mysql.config.xml` optional, as their empty aliases did before. The database password is left out the same way - the database then refuses the login, and the warning tells why. A secret that is present but cannot be read (an empty secret file, a vault denying access) still fails the connection.
+- An `encrypted-option` of a data source whose secret source does not hold the secret (`SecretSource#lookup()` answers `null`, e.g. an unset named secret) is left out of the driver options; the driver behaves as without the option. A warning in the log names the option and the secret, e.g. `Driver option 'password' is left out: its secret is not set (postgresql_passwd).` This way the trust and key store passwords of `db-mssql.config.xml` and `db-mysql.config.xml` need no value, as their empty aliases did before. The database password is left out the same way - the database then refuses the login, and the warning tells why. The password of the H2 database is marked as [optional](doc:credentials/secret-stores#optional-secrets), because an H2 database without password is an intended case: its absence is only an information in the log. A secret that is present but cannot be read (an empty secret file, a vault denying access) still fails the connection.
 - The SMTP and IMAP passwords: a password the store does not hold is sent empty, for a mail server without login, as the empty default of the alias did before.
 
 ### Development secrets of an application

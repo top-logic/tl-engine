@@ -27,7 +27,6 @@
 			       <module key="com.top_logic.base.security.util.CryptSupport$Module" value="true"/>
 			       <module key="com.top_logic.mig.html.ContainerDetector$Module" value="true"/>
 			       <module key="com.top_logic.base.services.CurrencySystem$Module" value="true"/>
-			       <module key="com.top_logic.knowledge.journal.JournalManager$Module" value="true"/>
 			       <module key="com.top_logic.base.administration.LoggerAdminBean$Module" value="true"/>
 			       <module key="com.top_logic.knowledge.wrap.person.PersonManager$Module" value="true"/>
 			       <module key="com.top_logic.util.sched.Scheduler$Module" value="true"/>
@@ -356,12 +355,6 @@
         	<instance class="com.top_logic.util.WebMimeTypes" />
         </config>
         
-		<config service-class="com.top_logic.knowledge.journal.JournalManager">
-			<instance class="com.top_logic.knowledge.journal.FlexJournalManager" 
-				connection-pool="default"
-			/>
-		</config>
-	
 		<config service-class="com.top_logic.base.security.util.SignatureService">
 			<instance class="com.top_logic.base.security.util.DefaultSignatureService" />
 		</config>
@@ -972,7 +965,6 @@
 					<schemas>
 						<schema name="lock" resource="schema://lock.schema.xml"/>
 						<schema name="cluster" resource="schema://cluster.schema.xml"/>
-						<schema name="journal" resource="schema://journal.schema.xml"/>
 					</schemas>
 					<providers>
 						<provider name="basic">
@@ -980,9 +972,6 @@
 						</provider>
 						<provider name="sequence">
 							<impl class="com.top_logic.knowledge.service.db2.SequenceTypeProvider" />
-						</provider>
-						<provider name="journalTypes">
-							<impl class="com.top_logic.knowledge.journal.FlexJournalManager$JournalTypes" />
 						</provider>
 					</providers>
 					<data>

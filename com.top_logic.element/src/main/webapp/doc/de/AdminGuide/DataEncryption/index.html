@@ -2,7 +2,6 @@
 <h3>Verschlüsselbare Daten</h3>
 <p>Die folgenden Daten sind verschlüsselbar</p>
 <ul>
- <li>Die Journal-Historie</li>
  <li>Speziell ausgezeichnete Attributwerte von Objekten. 
   <ul>
    <li>Ein Attribut kann nur dann verschlüsselt werden, wenn die Anwendung nicht von datenbankbasierten Suchen nach Werten dieses Attributs abhängt.</li>
@@ -67,16 +66,6 @@
 &lt;/section&gt;
 </code></pre>
 <p>Über eine solche Konfiguration können Datenbanksuchen auf einzelnen Flex-Attributen trotz eingeschalteter Verschlüsselung ermöglicht werden.</p>
-<h5>Journal in verschlüsselten Flex-Attribut-Tabellen</h5>
-<p>Damit die Journal-Historie verschlüsselt gespeichert wird, muss diese in Flex-Attribut-Tabellen geschrieben werden. Hierfür muss der <code class="hljs inlineCode">FlexJournalManager</code> als <code class="hljs inlineCode">JournalManager</code> aktiviert werden.</p>
-<pre><code>&lt;section name="JournalManager"&gt;
-   &lt;entry name="class" value="com.top_logic.knowledge.journal.FlexJournalManager"/&gt;
-&lt;/section&gt;
-
-&lt;section name="ApplicationTypes"&gt;
-   &lt;entry name="provider:com.top_logic.knowledge.journal.FlexJournalManager$JournalTypes" value="enabled"/&gt;
-&lt;/section&gt;
-</code></pre>
 <h5>Migration des verschlüsselten File-Repositories</h5>
 <p>Frühere Versionen haben die Inhalte von Dokumenten verschlüsselt in einem File-Repository abgelegt. Bei der Datenmigration werden diese Inhalte in das Inhaltsattribut der Dokumente übernommen. Das Konfigurationsbundle <code class="hljs inlineCode">top-logic.encrypted.config.xml</code> konfiguriert dafür einen Leser, der die Dateien des Repositories mit dem Schlüssel des <code class="hljs inlineCode">EncryptionService</code> entschlüsselt, und macht den <code class="hljs inlineCode">EncryptionService</code> zu einer Abhängigkeit der Datenmigration:</p>
 <pre><code>&lt;config config:interface="com.top_logic.knowledge.service.migration.processors.DocumentRepositoryConfig"&gt;

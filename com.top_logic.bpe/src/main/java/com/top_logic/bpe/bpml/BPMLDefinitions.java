@@ -9,11 +9,12 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.io.OutputStreamWriter;
 import java.io.StringReader;
+import java.nio.charset.StandardCharsets;
 import java.util.Set;
 
 import javax.xml.stream.XMLStreamException;
-import javax.xml.stream.XMLStreamWriter;
 import javax.xml.transform.Source;
 import javax.xml.transform.stream.StreamSource;
 
@@ -27,7 +28,6 @@ import com.top_logic.basic.io.binary.BinaryDataFactory;
 import com.top_logic.basic.io.binary.ClassRelativeBinaryContent;
 import com.top_logic.basic.xml.DOMUtil;
 import com.top_logic.basic.xml.XMLPrettyPrinter;
-import com.top_logic.basic.xml.XMLStreamUtil;
 import com.top_logic.bpe.bpml.exporter.BPMLExporter;
 import com.top_logic.bpe.bpml.model.ApprovalState;
 import com.top_logic.bpe.bpml.model.Collaboration;
@@ -295,9 +295,7 @@ public final class BPMLDefinitions {
 
 	private static void writeXml(Collaboration collaboration, OutputStream out) throws IOException {
 		try {
-			XMLStreamWriter xout =
-				XMLStreamUtil.getDefaultOutputFactory().createXMLStreamWriter(out, StringServices.UTF8);
-			new BPMLExporter(xout, true).exportBPML(collaboration);
+			new BPMLExporter(new OutputStreamWriter(out, StandardCharsets.UTF_8), true).exportBPML(collaboration);
 		} catch (XMLStreamException ex) {
 			throw new IOException(ex);
 		}

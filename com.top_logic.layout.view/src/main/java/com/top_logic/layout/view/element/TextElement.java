@@ -221,9 +221,10 @@ public class TextElement implements UIElement {
 		 * </p>
 		 *
 		 * <p>
-		 * The result is a text, an internationalized text, or any other value shown by its label;
-		 * an empty text or nothing at all leaves the text without a tooltip. Unset, the text has
-		 * none.
+		 * The result is a text, an internationalized text, HTML, or any other value shown by its
+		 * label; an empty text or nothing at all leaves the text without a tooltip. Unset, the text
+		 * has none. Markup in a text is shown as text. HTML is the result of an HTML literal
+		 * <code>{{{ … }}}</code>, which the HTML safety check of the application must accept.
 		 * </p>
 		 */
 		@Name(TOOLTIP)

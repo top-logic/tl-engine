@@ -11,7 +11,6 @@ import java.util.List;
 import java.util.Set;
 import java.util.function.Consumer;
 
-import com.top_logic.react.flow.data.Box;
 import com.top_logic.react.flow.data.Diagram;
 import com.top_logic.react.flow.data.Widget;
 
@@ -54,8 +53,8 @@ public class WidgetTraversal {
 	 *
 	 * <p>
 	 * In contrast to {@link #visitAll(Widget, Consumer)}, the traversal does not leave the given
-	 * widget: it does not follow the {@link Box#getParent() parent} of a box, and it does not
-	 * follow a box whose parent is another widget than the one referring to it.
+	 * widget: it follows a reference only to a widget {@link WidgetOperations#container() contained} in
+	 * the one referring to it.
 	 * </p>
 	 *
 	 * @param root
@@ -91,26 +90,12 @@ public class WidgetTraversal {
 			// the order the property holds them.
 			for (int n = referenced.size() - 1; n >= 0; n--) {
 				Widget next = referenced.get(n);
-				if (containedOnly && !contains(widget, next)) {
+				if (containedOnly && next.container() != widget) {
 					continue;
 				}
 				pending.add(next);
 			}
 		}
-	}
-
-	/**
-	 * Whether the given widget referred to by the given owner is part of the owner, not its
-	 * container or a box contained elsewhere.
-	 */
-	private static boolean contains(Widget owner, Widget widget) {
-		if (owner instanceof Box box && box.getParent() == widget) {
-			return false;
-		}
-		if (widget instanceof Box box) {
-			return box.getParent() == owner;
-		}
-		return true;
 	}
 
 	/**

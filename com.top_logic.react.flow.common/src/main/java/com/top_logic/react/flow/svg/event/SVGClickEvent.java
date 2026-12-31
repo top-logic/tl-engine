@@ -5,10 +5,19 @@
  */
 package com.top_logic.react.flow.svg.event;
 
+import java.util.List;
+
+import com.top_logic.react.flow.data.Widget;
+
 /**
  * Event that announces a click on a SVG drawing.
  */
 public interface SVGClickEvent extends SVGEvent {
+
+	/**
+	 * The diagram elements at the clicked position that contain each other, the innermost one first.
+	 */
+	List<Widget> getElements();
 
 	/**
 	 * Whether the given {@link MouseButton} was pressed.

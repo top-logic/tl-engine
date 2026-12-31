@@ -10,6 +10,7 @@ import com.top_logic.react.flow.svg.SvgWriter;
 import com.top_logic.react.flow.data.Box;
 import com.top_logic.react.flow.data.EdgeDecoration;
 import com.top_logic.react.flow.operations.WidgetOperations;
+import com.top_logic.react.flow.data.Widget;
 
 /**
  * Custom operations for {@link EdgeDecoration}s.
@@ -18,6 +19,11 @@ public interface EdgeDecorationOperations extends WidgetOperations {
 
 	@Override
 	EdgeDecoration self();
+
+	@Override
+	default Widget container() {
+		return self().getOwner();
+	}
 
 	/**
 	 * Layouts the contents.

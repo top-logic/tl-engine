@@ -14,6 +14,9 @@ const OBJECT_PROBE = 'dropProbe';
 const NODE = { id: '7', left: 100, top: 100, width: 50, height: 50 };
 const SCALE = 0.5;
 
+/** A drop region with arguments that stands for the diagram as a whole: right of this position. */
+const REGION = { id: '9', left: 202 };
+
 type Sent = { command: string; args: Record<string, any> };
 let sent: Sent[] = [];
 let uploads: FormData[] = [];
@@ -24,7 +27,7 @@ const nodeAt = vi.fn((x: number, y: number, findNode: boolean) => {
     return onNode
         ? { node: NODE.id, x: (x - NODE.left) / SCALE, y: (y - NODE.top) / SCALE, left: NODE.left, top: NODE.top,
             width: NODE.width, height: NODE.height }
-        : { node: null, x: x / SCALE, y: y / SCALE };
+        : { node: null, x: x / SCALE, y: y / SCALE, ...(x >= REGION.left && { region: REGION.id }) };
 });
 
 /** The event stream of the page, bringing the updates the server sends. */
@@ -206,6 +209,28 @@ describe('files over a flow diagram', () => {
         expect(drag('dragover', 20, 30, files()).dataTransfer!.dropEffect).toBe('none');
         await settle();
         expect(probes()).toEqual([]);
+    });
+
+    it('name the region with arguments they are dropped on', async () => {
+        mountDiagram([DROP_MODE_CONTROL]);
+        // The same square, inside and outside of the region.
+        drag('dragover', REGION.left - 1, 30, files());
+        drag('dragover', REGION.left, 30, files());
+        await settle();
+        expect(probes().map((probe) => probe.args.region)).toEqual([undefined, REGION.id]);
+
+        drag('drop', REGION.left, 30, files());
+        await settle();
+        expect(uploads.map((upload) => [upload.get('region'), upload.get('targetKey'), upload.get('zone')]))
+            .toEqual([[REGION.id, null, 'none']]);
+
+        act(() => unmount(ID));
+        document.body.replaceChildren();
+        mountDiagram([], { dropAcceptsAny: true, dropModes: [DROP_MODE_CONTROL] });
+        drag('dragover', REGION.left, 30, objects());
+        drag('drop', REGION.left, 30, objects());
+        await settle();
+        expect(sent.filter((s) => s.command === 'drop').map((s) => s.args.region)).toEqual([REGION.id]);
     });
 
     it('make the diagram offer itself', () => {

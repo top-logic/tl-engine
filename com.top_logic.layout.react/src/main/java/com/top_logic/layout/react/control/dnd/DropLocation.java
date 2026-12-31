@@ -5,6 +5,8 @@
  */
 package com.top_logic.layout.react.control.dnd;
 
+import java.util.Map;
+
 /**
  * Where a drop operation of a {@link DropMode} applies a drop: on the control as a whole, onto an
  * item, or at a place in the order of the items.
@@ -35,6 +37,19 @@ public sealed interface DropLocation {
 	}
 
 	/**
+	 * Further values the control attaches to the part of its display the drop is made on, by name.
+	 *
+	 * <p>
+	 * Only a {@link Control} or {@link Onto} location of a control whose parts carry such values has
+	 * any, see {@link DropPlaceArguments#getRegion()}. A value missing here is unknown at this
+	 * location.
+	 * </p>
+	 */
+	default Map<String, ?> arguments() {
+		return Map.of();
+	}
+
+	/**
 	 * This location at the given point.
 	 *
 	 * @param point
@@ -53,8 +68,17 @@ public sealed interface DropLocation {
 	 * @param point
 	 *        The point on the control's surface the drop is made at, relative to its origin,
 	 *        {@code null} if the control reports none.
+	 * @param arguments
+	 *        See {@link DropLocation#arguments()}.
 	 */
-	record Control(DropPoint point) implements DropLocation {
+	record Control(DropPoint point, Map<String, ?> arguments) implements DropLocation {
+
+		/**
+		 * The location of a drop on the control as a whole, on a part without further values.
+		 */
+		public Control(DropPoint point) {
+			this(point, Map.of());
+		}
 
 		/**
 		 * The location of a drop on the control as a whole, at no particular point.
@@ -70,7 +94,7 @@ public sealed interface DropLocation {
 
 		@Override
 		public DropLocation at(DropPoint newPoint) {
-			return new Control(newPoint);
+			return new Control(newPoint, arguments);
 		}
 
 	}
@@ -83,8 +107,17 @@ public sealed interface DropLocation {
 	 * @param point
 	 *        The point the drop is made at, relative to the upper left corner of the item,
 	 *        {@code null} if the control reports none.
+	 * @param arguments
+	 *        See {@link DropLocation#arguments()}.
 	 */
-	record Onto(Object target, DropPoint point) implements DropLocation {
+	record Onto(Object target, DropPoint point, Map<String, ?> arguments) implements DropLocation {
+
+		/**
+		 * The location of a drop onto the given item, which carries no further values.
+		 */
+		public Onto(Object target, DropPoint point) {
+			this(target, point, Map.of());
+		}
 
 		/**
 		 * The location of a drop onto the given item, at no particular point of it.
@@ -100,7 +133,7 @@ public sealed interface DropLocation {
 
 		@Override
 		public DropLocation at(DropPoint newPoint) {
-			return new Onto(target, newPoint);
+			return new Onto(target, newPoint, arguments);
 		}
 
 	}

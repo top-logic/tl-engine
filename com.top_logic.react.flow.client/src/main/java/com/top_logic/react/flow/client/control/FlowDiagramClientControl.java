@@ -6,6 +6,7 @@
 package com.top_logic.react.flow.client.control;
 
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -38,6 +39,7 @@ import com.top_logic.react.flow.data.DropRegion;
 import com.top_logic.react.flow.data.MouseButton;
 import com.top_logic.react.flow.data.Widget;
 import com.top_logic.react.flow.operations.DiagramChanges;
+import com.top_logic.react.flow.operations.DiagramOperations;
 import com.top_logic.react.flow.operations.DiagramView;
 import com.top_logic.react.flow.operations.DiagramView.Section;
 import com.top_logic.react.flow.operations.SelectableBoxOperations;
@@ -45,6 +47,7 @@ import com.top_logic.react.flow.operations.SelectionUtil;
 import com.top_logic.react.flow.operations.layout.GanttLayoutOperations;
 import com.top_logic.react.flow.operations.WidgetTraversal;
 import com.top_logic.react.flow.model.Drawable;
+import com.top_logic.react.flow.svg.MeasuredTexts;
 import com.top_logic.react.flow.svg.SvgWriter;
 
 import de.haumacher.msgbuf.graph.DefaultScope;
@@ -67,6 +70,7 @@ import elemental2.dom.HTMLDivElement;
 import elemental2.dom.HTMLElement;
 import elemental2.dom.Image;
 import elemental2.dom.KeyboardEvent;
+import elemental2.dom.MouseEvent;
 import elemental2.dom.NodeList;
 import elemental2.dom.PointerEvent;
 import elemental2.dom.ResizeObserver;
@@ -119,6 +123,12 @@ public class FlowDiagramClientControl implements DiagramContext {
 	/** DOM event fired when the pointer leaves an element and all of its descendants. */
 	private static final String POINTER_LEAVE_EVENT = "pointerleave";
 
+	/** DOM event fired when a mouse button is pressed. */
+	private static final String MOUSE_DOWN_EVENT = "mousedown";
+
+	/** DOM event fired when the user requests a context menu. */
+	private static final String CONTEXT_MENU_EVENT = "contextmenu";
+
 	/** Selector of the group around the box of an item. */
 	private static final String ITEM_SELECTOR = "[" + GanttLayoutOperations.ITEM_ID_ATTR + "]";
 
@@ -160,6 +170,13 @@ public class FlowDiagramClientControl implements DiagramContext {
 	 * target under the pointer as a string, {@code null} for the diagram as a whole.
 	 */
 	private static final String NODE_AT_NODE = "node";
+
+	/**
+	 * Entry of the result of {@link #nodeAt(double, double, boolean)} holding the ID of the drop
+	 * region with arguments a drop on the diagram as a whole is made on, as a string; absent without
+	 * such a region.
+	 */
+	private static final String NODE_AT_REGION = "region";
 
 	/**
 	 * Entry of the result of {@link #nodeAt(double, double, boolean)} holding the horizontal
@@ -236,18 +253,24 @@ public class FlowDiagramClientControl implements DiagramContext {
 	private JSRenderContext _renderContext;
 
 	/**
+	 * Measures the text of the diagram through the {@link #_renderContext} and knows whether the
+	 * last layout still fits it.
+	 */
+	private MeasuredTexts _measuredTexts;
+
+	/**
 	 * Lays the diagram out again after web fonts have been loaded.
 	 *
 	 * @see #setupFontLoadListener()
 	 */
 	private EventListener _fontsLoaded;
 
-	/** Whether a layout for loaded fonts is scheduled to run after the current event. */
-	private boolean _fontRelayoutScheduled;
+	/** Whether a check for loaded fonts is scheduled to run after the current event. */
+	private boolean _fontCheckScheduled;
 
 	/**
-	 * Whether fonts were loaded or the server changed the diagram while a gesture of the
-	 * {@link DragHandler} was active, so that the diagram still has to be measured and laid out
+	 * Whether fonts of the diagram were loaded or the server changed the diagram while a gesture of
+	 * the {@link DragHandler} was active, so that the diagram still has to be measured and laid out
 	 * again.
 	 */
 	private boolean _relayoutPending;
@@ -341,6 +364,13 @@ public class FlowDiagramClientControl implements DiagramContext {
 	private EventListener _keyDownEsc;
 
 	/**
+	 * Keeps the browser from reacting on a mouse button that a click target takes.
+	 *
+	 * @see DiagramOperations#isButtonTaken(Iterable, MouseButton)
+	 */
+	private EventListener _buttonDefault;
+
+	/**
 	 * Tracks the item under the pointer for {@link #updateEdgeHighlight()}.
 	 */
 	private EventListener _pointerOverItem;
@@ -395,6 +425,7 @@ public class FlowDiagramClientControl implements DiagramContext {
 	private void init(HTMLDivElement container, String diagramJson) {
 		_control = container;
 		_renderContext = new JSRenderContext(container);
+		_measuredTexts = new MeasuredTexts(_renderContext);
 
 		_svgDoc = OMSVGParser.currentDocument();
 
@@ -470,6 +501,9 @@ public class FlowDiagramClientControl implements DiagramContext {
 
 		clearSvg();
 		_dirtyNodes.clear();
+		if (_diagram != null) {
+			_diagram.releaseClicks();
+		}
 		_diagram = null;
 		_scope = null;
 		_viewbox = null;
@@ -491,7 +525,7 @@ public class FlowDiagramClientControl implements DiagramContext {
 				Section section = _view.display(diagram, _controlW, _controlH, shown, keepShown);
 
 				_scope = scope;
-				diagram.draw(svgBuilder(), _renderContext, null);
+				diagram.draw(svgBuilder(), _measuredTexts, null);
 
 				// Drop layout-induced scope changes so they don't trigger an update command.
 				_scope.dropChanges();
@@ -527,7 +561,8 @@ public class FlowDiagramClientControl implements DiagramContext {
 	private void layoutDiagram(Diagram diagram) {
 		_relayoutPending = false;
 		_renderContext.updateDefaultFont();
-		diagram.layout(_renderContext, availableSpace(_controlW), availableSpace(_controlH));
+		_measuredTexts.reset();
+		diagram.layout(_measuredTexts, availableSpace(_controlW), availableSpace(_controlH));
 	}
 
 	private static double availableSpace(double controlSize) {
@@ -823,10 +858,47 @@ public class FlowDiagramClientControl implements DiagramContext {
 		svgElement.addEventListener("pointerup", _pointerUp);
 		DomGlobal.window.addEventListener("keydown", _keyDownEsc);
 
+		_buttonDefault = evt -> {
+			MouseButton button = button((MouseEvent) evt);
+			if (button == null || button == MouseButton.LEFT) {
+				return;
+			}
+			if (DiagramOperations.isButtonTaken(elementsAt((Element) evt.target, svgElement), button)) {
+				evt.preventDefault();
+				if (CONTEXT_MENU_EVENT.equals(evt.type)) {
+					evt.stopPropagation();
+				}
+			}
+		};
+		svgElement.addEventListener(MOUSE_DOWN_EVENT, _buttonDefault);
+		svgElement.addEventListener(CONTEXT_MENU_EVENT, _buttonDefault);
+
 		_pointerOverItem = evt -> setHoveredItem(itemId((Element) evt.target));
 		_pointerLeaveDiagram = evt -> setHoveredItem(null);
 		svgElement.addEventListener(POINTER_OVER_EVENT, _pointerOverItem);
 		svgElement.addEventListener(POINTER_LEAVE_EVENT, _pointerLeaveDiagram);
+	}
+
+	/**
+	 * The mouse button the given event is about, {@code null} for a button without meaning in a
+	 * diagram.
+	 *
+	 * <p>
+	 * A context menu requested by the keyboard or by a long touch is no event of the
+	 * {@link MouseButton#RIGHT right} button.
+	 * </p>
+	 */
+	private static MouseButton button(MouseEvent event) {
+		switch ((int) event.button) {
+			case 0:
+				return MouseButton.LEFT;
+			case 1:
+				return MouseButton.MIDDLE;
+			case 2:
+				return MouseButton.RIGHT;
+			default:
+				return null;
+		}
 	}
 
 	/**
@@ -897,14 +969,27 @@ public class FlowDiagramClientControl implements DiagramContext {
 	 * ancestors within the diagram, <code>null</code> if there is none.
 	 */
 	private Widget findSelectable(Element target) {
-		Element svgElement = Js.cast(_svg.getElement());
-		for (Element element = target; element != null && element != svgElement; element = element.parentElement) {
-			Object widget = getAttachedWidget(element);
-			if (widget instanceof Widget && SelectionUtil.isSelectable((Widget) widget)) {
-				return (Widget) widget;
+		for (Widget widget : elementsAt(target, Js.cast(_svg.getElement()))) {
+			if (SelectionUtil.isSelectable(widget)) {
+				return widget;
 			}
 		}
 		return null;
+	}
+
+	/**
+	 * The elements of the diagram that are drawn by the given DOM element or by one of its ancestors
+	 * within the given drawing, the innermost one first.
+	 */
+	static List<Widget> elementsAt(Element target, Element svgElement) {
+		List<Widget> result = new ArrayList<>();
+		for (Element element = target; element != null && element != svgElement; element = element.parentElement) {
+			Object widget = getAttachedWidget(element);
+			if (widget instanceof Widget) {
+				result.add((Widget) widget);
+			}
+		}
+		return result;
 	}
 
 	/**
@@ -994,7 +1079,7 @@ public class FlowDiagramClientControl implements DiagramContext {
 	}
 
 	/**
-	 * Lays the diagram out again whenever web fonts finish loading.
+	 * Lays the diagram out again when web fonts used by its text finish loading.
 	 *
 	 * <p>
 	 * Text is measured in the font it is drawn with. While a web font is still loading, the browser
@@ -1003,6 +1088,13 @@ public class FlowDiagramClientControl implements DiagramContext {
 	 * laid out again as soon as they are ready; fonts requested later (e.g. by text drawn in a font
 	 * not used so far) cause a new layout when they have been loaded.
 	 * </p>
+	 *
+	 * <p>
+	 * The report of the browser does not tell whether a font used by the diagram is new: Chrome
+	 * reports all fonts of the page again whenever a style sheet is added or removed, which some
+	 * component libraries do for every component they display the first time. Whether a new layout
+	 * is necessary is therefore decided by measuring, see {@link MeasuredTexts#isOutdated()}.
+	 * </p>
 	 */
 	private void setupFontLoadListener() {
 		FontFaceSet fonts = DomGlobal.document.fonts;
@@ -1010,33 +1102,37 @@ public class FlowDiagramClientControl implements DiagramContext {
 			return;
 		}
 
-		_fontsLoaded = evt -> scheduleFontRelayout();
+		_fontsLoaded = evt -> scheduleFontCheck();
 		fonts.addEventListener(FONTS_LOADING_DONE_EVENT, _fontsLoaded);
 
 		if (!FONTS_STATUS_LOADED.equals(fonts.getStatus())) {
 			fonts.getReady().then(ready -> {
-				scheduleFontRelayout();
+				scheduleFontCheck();
 				return null;
 			});
 		}
 	}
 
 	/**
-	 * Schedules a single new layout for fonts that have been loaded.
+	 * Schedules a single check whether loaded fonts require a new layout.
 	 *
 	 * <p>
 	 * The end of a font load is reported both by the {@link #FONTS_LOADING_DONE_EVENT} and by the
-	 * fulfilled {@link FontFaceSet#getReady()} promise, both are answered by one layout.
+	 * fulfilled {@link FontFaceSet#getReady()} promise, both are answered by one check.
 	 * </p>
 	 */
-	private void scheduleFontRelayout() {
-		if (_fontRelayoutScheduled) {
+	private void scheduleFontCheck() {
+		if (_fontCheckScheduled) {
 			return;
 		}
-		_fontRelayoutScheduled = true;
+		_fontCheckScheduled = true;
 		DomGlobal.setTimeout(args -> {
-			_fontRelayoutScheduled = false;
+			_fontCheckScheduled = false;
 			if (!DomGlobal.document.contains(_control)) {
+				return;
+			}
+			_renderContext.updateDefaultFont();
+			if (!_measuredTexts.isOutdated()) {
 				return;
 			}
 			if (_dragHandler != null && _dragHandler.isActive()) {
@@ -1490,7 +1586,7 @@ public class FlowDiagramClientControl implements DiagramContext {
 		// Clear all SVG children and re-draw.
 		clearSvg();
 
-		_diagram.draw(svgBuilder(), _renderContext, null);
+		_diagram.draw(svgBuilder(), _measuredTexts, null);
 
 		// Drawing writes the view box stored in the model.
 		show(section);
@@ -1541,14 +1637,12 @@ public class FlowDiagramClientControl implements DiagramContext {
 
 	void onChange(Object... args) {
 		try {
-			if (!_scope.hasChanges()) {
+			String patch = takeChanges();
+			if (patch == null) {
 				DomGlobal.console.info("No update sent because there are no changes.");
 				return;
 			}
 
-			applyScopeChanges(_scope.getDirty());
-
-			String patch = createPatch();
 			if (!DomGlobal.document.contains(_control)) {
 				DomGlobal.console.info(
 					"Cancel sending update of patch, because control was removed from client: ", patch);
@@ -1562,6 +1656,19 @@ public class FlowDiagramClientControl implements DiagramContext {
 		} finally {
 			_scope.reset();
 		}
+	}
+
+	/**
+	 * Draws the changed elements and takes the changes not sent to the server so far.
+	 *
+	 * @return The patch with the changes, {@code null} if there are none.
+	 */
+	private String takeChanges() {
+		if (!_scope.hasChanges()) {
+			return null;
+		}
+		applyScopeChanges(_scope.getDirty());
+		return createPatch();
 	}
 
 	private String createPatch() {
@@ -1779,6 +1886,12 @@ public class FlowDiagramClientControl implements DiagramContext {
 		List<String> buttons = pressedButtons.stream().map(x -> x.name()).collect(Collectors.toList());
 		JavaScriptObject args = createClickArgs(FlowControlCommon.ARG_NODE_ID, nodeId,
 			FlowControlCommon.ARG_MOUSE_BUTTONS, toJsStringArray(buttons));
+
+		// The click must not overtake the selection it made.
+		String patch = takeChanges();
+		if (patch != null) {
+			setString(args, FlowControlCommon.ARG_PATCH, patch);
+		}
 		send(FlowControlCommon.CMD_DISPATCH_CLICK, args, false);
 	}
 
@@ -1840,7 +1953,8 @@ public class FlowDiagramClientControl implements DiagramContext {
 	 *        Whether a drop is made onto an element at all; without, the target is always the
 	 *        diagram as a whole.
 	 * @return An object with the entries {@link #NODE_AT_NODE}, {@link #NODE_AT_X} and
-	 *         {@link #NODE_AT_Y}, and for an element in addition its place on the screen in
+	 *         {@link #NODE_AT_Y}, for the diagram as a whole the {@link #NODE_AT_REGION}, and for an
+	 *         element in addition its place on the screen in
 	 *         {@link #NODE_AT_LEFT}, {@link #NODE_AT_TOP}, {@link #NODE_AT_WIDTH} and
 	 *         {@link #NODE_AT_HEIGHT}.
 	 */
@@ -1860,10 +1974,15 @@ public class FlowDiagramClientControl implements DiagramContext {
 		double y = clientX * inverse.getB() + clientY * inverse.getD() + inverse.getF();
 
 		Element svgElement = Js.cast(_svg.getElement());
-		JavaScriptObject elements = findNode ? attachedElements(svgElement) : null;
-		Box target = findNode ? dropTargetAt(svgElement, elements, clientX, clientY) : null;
-		if (target == null) {
+		boolean findInnermost = findNode || hasRegionWithArguments();
+		JavaScriptObject elements = findInnermost ? attachedElements(svgElement) : null;
+		Box target = findInnermost ? innermostAt(svgElement, elements, clientX, clientY) : null;
+		if (target == null || !findNode || !target.isDropTarget()) {
+			// The diagram as a whole.
 			setNull(result, NODE_AT_NODE);
+			if (isRegionWithArguments(target)) {
+				setString(result, NODE_AT_REGION, Integer.toString(_scope.id(target)));
+			}
 			setDouble(result, NODE_AT_X, x);
 			setDouble(result, NODE_AT_Y, y);
 			return result;
@@ -1887,7 +2006,7 @@ public class FlowDiagramClientControl implements DiagramContext {
 
 	/**
 	 * The innermost element whose bounds contain the given point of the screen and that is a
-	 * {@link DropRegion} or a {@link Widget#isDropTarget() drop target}, if it is a drop target.
+	 * {@link DropRegion} or a {@link Widget#isDropTarget() drop target}.
 	 *
 	 * <p>
 	 * The bounds count, not the painted pixels: a gap between the parts a node draws belongs to the
@@ -1895,10 +2014,9 @@ public class FlowDiagramClientControl implements DiagramContext {
 	 * may translate the elements it places -, so the point is compared in that system.
 	 * </p>
 	 *
-	 * @return The element a drop at the given point is made onto, {@code null} for a drop on the
-	 *         diagram as a whole: beside such elements, or on a drop region without a user object.
+	 * @return The element, {@code null} beside such elements.
 	 */
-	private Box dropTargetAt(Element svgElement, JavaScriptObject elements, double clientX, double clientY) {
+	private Box innermostAt(Element svgElement, JavaScriptObject elements, double clientX, double clientY) {
 		if (_diagram == null) {
 			return null;
 		}
@@ -1922,11 +2040,21 @@ public class FlowDiagramClientControl implements DiagramContext {
 				innermostDepth[0] = depth;
 			}
 		});
-		Box result = innermost[0];
-		if (result == null || !result.isDropTarget()) {
-			return null;
+		return innermost[0];
+	}
+
+	/** Whether the diagram has a {@link DropRegion} a drop on the diagram as a whole has to name. */
+	private boolean hasRegionWithArguments() {
+		if (_diagram == null) {
+			return false;
 		}
-		return result;
+		boolean[] found = { false };
+		WidgetTraversal.visitAll(_diagram, widget -> found[0] |= isRegionWithArguments(widget));
+		return found[0];
+	}
+
+	private static boolean isRegionWithArguments(Widget widget) {
+		return widget instanceof DropRegion && ((DropRegion) widget).isWithArguments();
 	}
 
 	/**
@@ -2098,6 +2226,8 @@ public class FlowDiagramClientControl implements DiagramContext {
 			svgElement.removeEventListener("pointerdown", _pointerDown);
 			svgElement.removeEventListener("pointermove", _pointerMove);
 			svgElement.removeEventListener("pointerup", _pointerUp);
+			svgElement.removeEventListener(MOUSE_DOWN_EVENT, _buttonDefault);
+			svgElement.removeEventListener(CONTEXT_MENU_EVENT, _buttonDefault);
 			svgElement.removeEventListener(POINTER_OVER_EVENT, _pointerOverItem);
 			svgElement.removeEventListener(POINTER_LEAVE_EVENT, _pointerLeaveDiagram);
 		}

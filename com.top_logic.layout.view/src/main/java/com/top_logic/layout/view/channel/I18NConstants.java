@@ -58,6 +58,12 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey2 ERROR_SUPPLIED_NAMES_CLASH__NAME_ATTRIBUTE;
 
 	/**
+	 * @en The parameter "{0}" of the script is named like another of its values, so the script cannot
+	 *     tell them apart. Name the parameter differently.
+	 */
+	public static ResKey1 ERROR_PARAMETER_NAME_CLASH__NAME;
+
+	/**
 	 * @en Declare the missing values as inputs of the element.
 	 */
 	public static ResKey HINT_DECLARE_INPUT;

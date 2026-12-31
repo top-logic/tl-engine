@@ -969,6 +969,33 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 	}
 
 	/**
+	 * The pattern of the {@code format} annotation a number or a date is displayed in: of the
+	 * annotation of the value where it has one, of the one of its type otherwise.
+	 *
+	 * <p>
+	 * It belongs to the format of {@link #numberFormat(AnnotationLookup, TLType)} and
+	 * {@link #dateFormat(AnnotationLookup, TLType)}, for an output that applies the pattern itself, a
+	 * spreadsheet for instance.
+	 * </p>
+	 *
+	 * @param annotations
+	 *        Where the {@code format} annotation is read from first.
+	 * @param type
+	 *        The model type of the value.
+	 * @return {@code null} if no format is annotated, if it has no pattern - such as a duration -, or
+	 *         if it is invalid.
+	 */
+	public static String formatPattern(AnnotationLookup annotations, TLType type) {
+		try {
+			return DisplayAnnotations.toFormatPattern(
+				annotation(annotations, type, com.top_logic.model.annotate.ui.Format.class));
+		} catch (ConfigurationException ex) {
+			Logger.error("Invalid format definition at '" + annotations + "'.", ex, FieldControlService.class);
+			return null;
+		}
+	}
+
+	/**
 	 * The unit a numeric value is measured in, as its {@link TLUnit} annotation computes it, or
 	 * {@code null} for none.
 	 *

@@ -14,20 +14,27 @@ import java.util.function.Consumer;
 
 import junit.framework.Test;
 
+import test.com.top_logic.KBTestUtils;
 import test.com.top_logic.basic.ExpectedFailure;
 import test.com.top_logic.basic.ExpectedFailureProtocol;
 
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.io.binary.ClassRelativeBinaryContent;
+import com.top_logic.dob.identifier.ObjectKey;
 import com.top_logic.element.changelog.ChangeLogBuilder;
 import com.top_logic.element.changelog.ChangeSetReverter;
 import com.top_logic.element.changelog.model.ChangeSet;
 import com.top_logic.element.meta.kbbased.storage.AbstractDerivedStorage;
 import com.top_logic.element.model.DynamicModelService;
 import com.top_logic.element.model.ModelFactory;
+import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.knowledge.service.CommitActions;
+import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.Transaction;
+import com.top_logic.knowledge.service.event.Modification;
+import com.top_logic.knowledge.service.event.ModificationListener;
+import com.top_logic.knowledge.service.event.PendingChanges;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLModule;
 import com.top_logic.model.TLObject;
@@ -53,6 +60,10 @@ public class TestChangeHandlers extends TestWithModelExtension {
 	private static final String SUB = "Sub";
 
 	private static final String ITEM = "Item";
+
+	private static final String REFERRER = "Referrer";
+
+	private static final String TARGET = "target";
 
 	private static final String NAME = "name";
 
@@ -324,6 +335,44 @@ public class TestChangeHandlers extends TestWithModelExtension {
 		// No call for the deleted object, but for the reverse reference of the object it referenced.
 		assertCalls(new Call(item, OTHER_HOLDERS, Set.of(holder), Set.of()));
 		delete(item);
+	}
+
+	/**
+	 * Deleting many objects must not load each object they reference in a column.
+	 */
+	public void testReferencedObjectOfDeletedNotLoaded() {
+		TLObject referrer = create(REFERRER);
+		TLObject item = create(ITEM);
+		update(referrer, TARGET, item);
+		CALLS.clear();
+		ObjectKey itemKey = item.tId();
+		KBTestUtils.removeFromCache(_kb, List.of(itemKey));
+
+		boolean[] loaded = { false };
+		ModificationListener listener = new ModificationListener() {
+			@Override
+			public Modification createModification(KnowledgeBase kb, CommitActions commitActions,
+					PendingChanges changes) {
+				// Called after the listener that calls the change handlers.
+				loaded[0] = KBTestUtils.isLoaded(kb, itemKey);
+				return Modification.NONE;
+			}
+
+			@Override
+			public Modification notifyUpcomingDeletion(KnowledgeBase kb, CommitActions commitActions,
+					KnowledgeItem deleted) {
+				return Modification.NONE;
+			}
+		};
+		_kb.addModificationListener(listener);
+		try {
+			delete(referrer);
+		} finally {
+			_kb.removeModificationListener(listener);
+			delete(_kb.resolveObjectKey(itemKey).getWrapper());
+		}
+		assertCalls();
+		assertFalse("Deleting an object loads the object it references.", loaded[0]);
 	}
 
 	public void testChangeOfOtherTypeInSameTable() {

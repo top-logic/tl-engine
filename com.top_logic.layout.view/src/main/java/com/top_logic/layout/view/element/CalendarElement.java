@@ -227,6 +227,14 @@ public class CalendarElement implements UIElement {
 		 * Optional {@link ViewChannel} the control writes the displayed interval's inclusive start to,
 		 * so a supplier can load only the visible window's events. Effective only together with
 		 * {@link #getRangeEnd()}.
+		 *
+		 * <p>
+		 * The interval starts and ends at midnight in the time zone of the user. An all-day event
+		 * {@link EventConfig#getAllDay() given by days} may therefore start some hours before the
+		 * interval in which it is displayed. A supplier comparing the end of the events with the start
+		 * of the interval has to count an event without an end as lasting a day, otherwise it leaves
+		 * out one on the first day.
+		 * </p>
 		 */
 		@Name(RANGE_START)
 		@Format(ChannelRefFormat.class)
@@ -289,6 +297,11 @@ public class CalendarElement implements UIElement {
 		 * <pre>
 		 * { $entry.set(`my:Appointment#start`, $start); $entry.set(`my:Appointment#end`, $end); }
 		 * </pre>
+		 *
+		 * <p>
+		 * For an all-day event given by days, i.e. whose start or end was midnight in the system time
+		 * zone, the new start and end are days as well, see {@link EventConfig#getAllDay()}.
+		 * </p>
 		 */
 		@Name(ON_MOVE)
 		@Supplies(value = DEFAULT_ENTRY_AS, renamedBy = ENTRY_AS)
@@ -306,6 +319,11 @@ public class CalendarElement implements UIElement {
 		 * variable {@value #DEFAULT_ENTRY_AS} (or by the name given with {@value #ENTRY_AS}), and its
 		 * new end as the variable {@value #END_VARIABLE}.
 		 * </p>
+		 *
+		 * <p>
+		 * For an all-day event given by days, i.e. whose start or end was midnight in the system time
+		 * zone, the new end is a day as well, see {@link EventConfig#getAllDay()}.
+		 * </p>
 		 */
 		@Name(ON_RESIZE)
 		@Supplies(value = DEFAULT_ENTRY_AS, renamedBy = ENTRY_AS)
@@ -322,6 +340,12 @@ public class CalendarElement implements UIElement {
 		 * their channels, or by their {@code as} names, the start and end of the selected slot as the
 		 * variables {@value #START_VARIABLE} and {@value #END_VARIABLE}, whether the slot spans whole
 		 * days as {@value #ALL_DAY_VARIABLE}, and the typed title as {@value #TITLE_VARIABLE}.
+		 * </p>
+		 *
+		 * <p>
+		 * The start and the end of a slot spanning whole days are days, i.e. midnight in the system
+		 * time zone: the values an attribute of type <code>tl.core:Date</code> stores. The end is the
+		 * day after the last one of the slot.
 		 * </p>
 		 */
 		@Name(ON_CREATE)
@@ -463,7 +487,8 @@ public class CalendarElement implements UIElement {
 		String RESIZABLE = "resizable";
 
 		/**
-		 * Expression computing the event's start time (a date), required.
+		 * Expression computing the event's start time (a date), required. For the start of an all-day
+		 * event, see {@link #getAllDay()}.
 		 */
 		@Name(START)
 		@Mandatory
@@ -472,7 +497,8 @@ public class CalendarElement implements UIElement {
 		PolymorphicConfiguration<? extends ItemFunction> getStart();
 
 		/**
-		 * Expression computing the event's end time (a date). Without it, events last one hour.
+		 * Expression computing the event's end time (a date). Without it, events last one hour. For the
+		 * end of an all-day event, see {@link #getAllDay()}.
 		 */
 		@Name(END)
 		@Supplies(value = Config.DEFAULT_ENTRY_AS, renamedBy = Config.ENTRY_AS)
@@ -480,6 +506,14 @@ public class CalendarElement implements UIElement {
 
 		/**
 		 * Expression computing whether the event spans whole days. Without it, events are timed.
+		 *
+		 * <p>
+		 * A start or an end of an all-day event that is a day, i.e. midnight in the system time zone as
+		 * stored by an attribute of type <code>tl.core:Date</code>, is this day for every user,
+		 * whatever the time zone of the user is. Any other start or end is a point in time and is shown
+		 * on the day it falls on in the time zone of the user. The event ends before the day that its
+		 * end names.
+		 * </p>
 		 */
 		@Name(ALL_DAY)
 		@Supplies(value = Config.DEFAULT_ENTRY_AS, renamedBy = Config.ENTRY_AS)

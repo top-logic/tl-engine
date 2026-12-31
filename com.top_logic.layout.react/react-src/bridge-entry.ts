@@ -228,6 +228,7 @@ export type {
   PasswordInputStateJson,
   NumberInputStateJson,
   DatePickerStateJson,
+  UtcOffsetJson,
   SelectStateJson,
   DropdownSelectStateJson,
   TabBarStateJson,
@@ -294,6 +295,7 @@ export { useHeadBar, HeadBar, HeadOffer, useOfferedHead, useHeadTitle, HeadPart,
 export type { Head, HeadPlace, HeadBarHost, HeadBarProps } from './bridge/head-bar';
 export { registerTransientOverlay, useTransientOverlay, useTransientOverlayRects, clearance, useOverlayClearance } from './bridge/transient-overlay';
 export type { ClearanceBox } from './bridge/transient-overlay';
+export { wallClock } from './bridge/wall-clock';
 export { useDisplayTime, RELEASE_GRACE_MS } from './bridge/display-time';
 export type { DisplayTime, HoldProps } from './bridge/display-time';
 

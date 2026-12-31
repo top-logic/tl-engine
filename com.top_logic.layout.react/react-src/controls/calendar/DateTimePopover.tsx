@@ -1,9 +1,10 @@
 import { React, useI18N, usePart, isCompositionKey } from 'tl-react-bridge';
 import type { HourCycle, MonthGridPartProps, TimeBandsPartProps, TimeOfDay } from 'tl-react-bridge';
 import { PickerPopover } from '../picker/PickerPopover';
-import { startOfDay, startOfMonth } from './days';
+import { startOfMonth } from './days';
 import { hasDay, hasTime, writeDay, writeDayTime, writeTime } from './isoPointInTime';
 import type { PointInTime, PointInTimeKind } from './isoPointInTime';
+import { toBrowserDay } from './wallTime';
 
 const { useEffect, useLayoutEffect, useRef, useState } = React;
 
@@ -19,10 +20,10 @@ const I18N_KEYS = {
   'js.datePicker.apply': 'Apply',
 };
 
-/** The time of day of the given time, on the clock of the browser. */
-function timeOfDay(ms: number): TimeOfDay {
-  const date = new Date(ms);
-  return { hours: date.getHours(), minutes: date.getMinutes(), seconds: date.getSeconds() };
+/** The time of day a clock on the wall shows, see wallClock. */
+function timeOfDay(wall: number): TimeOfDay {
+  const date = new Date(wall);
+  return { hours: date.getUTCHours(), minutes: date.getUTCMinutes(), seconds: date.getUTCSeconds() };
 }
 
 /**
@@ -53,6 +54,9 @@ export interface DateTimePopoverProps {
 
   hourCycle: HourCycle;
 
+  /** What a clock shows now in the time zone the field edits in, see wallClock. */
+  clock: () => number;
+
   /** The language of the names, as a language tag. */
   locale: string;
 
@@ -80,10 +84,11 @@ export interface DateTimePopoverProps {
  * been chosen.</p>
  */
 export const DateTimePopover: React.FC<DateTimePopoverProps> = ({
-  anchorRef, label, kind, value, seconds, hourCycle, locale, firstDayOfWeek, onPick, onClose,
+  anchorRef, label, kind, value, seconds, hourCycle, clock, locale, firstDayOfWeek, onPick, onClose,
 }) => {
   const i18n = useI18N(I18N_KEYS);
-  const [opened] = useState(() => Date.now());
+  const [opened] = useState(clock);
+  const today = toBrowserDay(opened);
 
   // The choice not applied yet. Also in a ref: a band taken away while it moves reports only then.
   const [choice, setChoice] = useState<PointInTime | null>(null);
@@ -96,7 +101,7 @@ export const DateTimePopover: React.FC<DateTimePopoverProps> = ({
   const day = (choice ?? value)?.day ?? null;
   const time = (choice ?? value)?.time ?? null;
 
-  const [month, setMonth] = useState(() => startOfMonth(day ?? opened));
+  const [month, setMonth] = useState(() => startOfMonth(day ?? today));
   useEffect(() => {
     if (day !== null) {
       setMonth(startOfMonth(day));
@@ -113,7 +118,7 @@ export const DateTimePopover: React.FC<DateTimePopoverProps> = ({
   };
 
   const pickTime = (picked: TimeOfDay) =>
-    choose({ day: hasDay(kind) ? day ?? startOfDay(opened) : null, time: picked });
+    choose({ day: hasDay(kind) ? day ?? today : null, time: picked });
 
   // Applying first takes the bands away: one still moving then reports the entry it is moving to.
   const [applying, setApplying] = useState<'shown' | 'chosen' | null>(null);
@@ -125,7 +130,7 @@ export const DateTimePopover: React.FC<DateTimePopoverProps> = ({
     if (applied !== null) {
       const appliedTime = applied.time ?? timeOfDay(opened);
       onPick(hasDay(kind)
-        ? writeDayTime(applied.day ?? startOfDay(opened), appliedTime, seconds)
+        ? writeDayTime(applied.day ?? today, appliedTime, seconds)
         : writeTime(appliedTime, seconds));
     }
     onClose();
@@ -145,7 +150,7 @@ export const DateTimePopover: React.FC<DateTimePopoverProps> = ({
       month={month}
       locale={locale}
       firstDayOfWeek={firstDayOfWeek}
-      today={opened}
+      today={today}
       selectedDay={day}
       onSelectDay={pickDay}
       onShowMonth={setMonth}

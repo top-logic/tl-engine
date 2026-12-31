@@ -34,7 +34,7 @@ import { AnswerSources, citedSources } from './sources'
 import { parseDraft, referenceSummary, withoutContextPrefix, type ReferenceToken } from './reference'
 import { TokenInput, type TokenInputHandle } from './token-input'
 import { groupTurns, type RunTurn } from './turns'
-import { bundle, formatTimestamp, providerErrorText, type Language } from './i18n'
+import { bundle, formatTimestamp, providerErrorText, useUtcOffsets, type Language } from './i18n'
 import { effortLabel } from './models'
 import { approvalChange, approvalOutcomeText, approvalReason, parseArguments, ToolArguments, valueText } from './prompts'
 import { WorkingIndicator, type WorkingIndicatorForm } from './working-indicator'
@@ -415,6 +415,7 @@ function AnswerFooter({
 }) {
   const [noteOpen, setNoteOpen] = useState(false)
   const [draft, setDraft] = useState(note ?? '')
+  const offsets = useUtcOffsets()
   const Button = usePart('Button')
   const CopyButton = usePart('CopyButton')
   if (!text.trim()) return null
@@ -476,7 +477,7 @@ function AnswerFooter({
           : null}
         {showTime ? (
           <time className="answer-time" dateTime={new Date(timestamp).toISOString()}>
-            {formatTimestamp(timestamp, language)}
+            {formatTimestamp(timestamp, language, offsets)}
           </time>
         ) : null}
       </div>

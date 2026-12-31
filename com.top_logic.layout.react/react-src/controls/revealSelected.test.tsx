@@ -242,9 +242,9 @@ describe('the selected event of the time grid of a calendar', () => {
 
   /** A week in the past, which opens at the start of the working day, with an event of an hour. */
   const week = (hour: number, selected: boolean): State => {
-    const at = (h: number) => new Date(2026, 5, 10, h).getTime();
+    const at = (h: number) => `2026-06-10T${String(h).padStart(2, '0')}:00:00`;
     return {
-      granularity: 'WEEK', rangeStart: new Date(2026, 5, 8).getTime(), dayStartHour: DAY_START, dayEndHour: 18,
+      granularity: 'WEEK', rangeStart: '2026-06-08', dayStartHour: DAY_START, dayEndHour: 18,
       events: [{ id: 'e', title: 'Event', start: at(hour), end: at(hour + 1), selected }],
     };
   };

@@ -10,8 +10,8 @@ Ansage, nicht das Aussehen; wer ins Bild passen will, liest die Tokens.
 |---|---|---|
 | `granularity` | `DAY` \| `WORK_WEEK` \| `WEEK` \| `MONTH` \| `YEAR` | Die Ansicht; die gewählte trägt in der Ansichtswahl `aria-checked="true"`. |
 | `title` | string | Der Titel des Zeitraums in `tl-calendar__title`. |
-| `rangeStart`, `rangeEnd`, `anchor` | number | Der gezeigte Zeitraum und sein Bezugstag (ms). |
-| `now` | number | Jetzt (ms): heute, Tag des Monats und Mini-Monats. Die Jetzt-Linie, der Beginn des Anlegen-Felds und die Rollmarke des Zeitrasters lesen die Uhr des Clients, denn `now` veraltet zwischen zwei Zuständen. |
+| `rangeStart`, `rangeEnd`, `anchor` | string | Der erste gezeigte Tag, der Tag nach dem letzten und der Bezugstag (`yyyy-MM-dd`). |
+| `utcOffsets` | Liste | Die Abstände der Zeitzone des Kontos zu UTC, je `offset` (ms) und `from` (ms, ab wann er gilt): der jetzige ohne `from`, dann die nächsten Umstellungen. Damit liest der Client aus seiner Uhr, was es für den Benutzer jetzt ist: heute, die Jetzt-Linie (jede Minute neu), der Beginn des Anlegen-Felds und die Rollmarke des Zeitrasters. |
 | `firstDayOfWeek` | number | Erster Wochentag (0 = Sonntag). |
 | `dayStartHour`, `dayEndHour` | number | Die Arbeitszeit (`tl-calendar__work`). |
 | `nonWorkingDays` | Liste | Arbeitsfreie Wochentage: `data-tl-state~="nonworking"`. |
@@ -19,6 +19,11 @@ Ansage, nicht das Aussehen; wer ins Bild passen will, liest die Tokens.
 | `editable` | boolean | Termine lassen sich anlegen (Zeiger, „+“), verschieben und in der Länge ändern (Zeiger); ohne sie fehlt das „+“. |
 | `events[]` | Liste | je Termin `id`, `start`, `end`, `allDay`, `title`, `tooltip`, `category`, `color`, `selected`, `movable`, `resizable`, `locked`. |
 | `events[].locked` | boolean | Der Termin lässt sich nicht auswählen (`<selectable>` am `<calendar>`): `data-tl-state~="locked"`, kein `aria-selected`; fehlt an jedem anderen Termin. Verschieben und Länge ändern folgen allein `movable` und `resizable`. |
+
+**Zeitzone.** Alle Tage und Zeiten sind die der Uhr in der Zeitzone des Kontos, ohne Angabe einer Zone: Tage als
+`yyyy-MM-dd`, `start` und `end` eines Termins als `yyyy-MM-ddTHH:mm` (Sekunden nur, wenn nötig). In derselben Form
+gehen sie in den Aktionen zurück (`date`, `start`, `end`). Die Zeitzone des Browsers spielt keine Rolle. Welcher
+Zeitpunkt gemeint ist, wenn eine Uhrzeit bei der Zeitumstellung fehlt oder doppelt vorkommt, entscheidet der Server.
 
 ## Aktionen
 

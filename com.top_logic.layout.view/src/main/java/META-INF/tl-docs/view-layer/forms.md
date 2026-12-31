@@ -525,7 +525,11 @@ without a choice stores nothing. *Apply* and Enter take over what is shown, for 
 current day; a click on a day takes the time shown.
 
 All three are stored as a `Date`; the `ConfigType` annotation of the type says which part a value
-holds (`ReactDatePickerControl.Kind`). A typed value is read in ISO form, in the display format of
+holds (`ReactDatePickerControl.Kind`). A date without a time is midnight in the system time zone
+(`Days`): it is read, written and shown in that zone - in a field, a table cell, a filter, an export -
+and so is the same day for every user, also where its `<format>` says `user-time-zone="true"`. A time
+of day and a point in time are read and shown in the time zone of their format: the one of the user by
+default, the system time zone for a `<custom-date>` without `user-time-zone="true"`. A typed value is read in ISO form, in the display format of
 the field, or in one of the user's default formats for that kind of value. The display format also
 decides how a value reads in view mode and the precision of the input: a format that writes seconds
 gives an input editing seconds, a format without seconds an input editing minutes. The display

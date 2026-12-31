@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { layoutWeek, rowsThatFit } from './monthLayout';
 import type { WeekEvent } from './monthLayout';
 
-// The week of Monday, 7 December 2026, in local time.
-const DAYS = Array.from({ length: 7 }, (_, i) => new Date(2026, 11, 7 + i).getTime());
+// The week of Monday, 7 December 2026, on the clock of the wall (calendar/wallTime).
+const DAYS = Array.from({ length: 7 }, (_, i) => Date.UTC(2026, 11, 7 + i));
 
 interface E extends WeekEvent {
   id: string;
@@ -11,12 +11,12 @@ interface E extends WeekEvent {
 
 /** An event of whole days, from the given day of December to the day before the given end day. */
 function days(id: string, from: number, toExcl: number): E {
-  return { id, start: new Date(2026, 11, from).getTime(), end: new Date(2026, 11, toExcl).getTime(), allDay: true };
+  return { id, start: Date.UTC(2026, 11, from), end: Date.UTC(2026, 11, toExcl), allDay: true };
 }
 
 /** A timed event of half an hour on the given day of December. */
 function at(id: string, day: number, hour: number): E {
-  const start = new Date(2026, 11, day, hour).getTime();
+  const start = Date.UTC(2026, 11, day, hour);
   return { id, start, end: start + 1800000, allDay: false };
 }
 
@@ -25,7 +25,7 @@ function placed(result: ReturnType<typeof layoutWeek<E>>) {
 }
 
 function more(result: ReturnType<typeof layoutWeek<E>>) {
-  return result.more.map(m => [new Date(m.day).getDate(), m.count, m.placement.gridRow]);
+  return result.more.map(m => [new Date(m.day).getUTCDate(), m.count, m.placement.gridRow]);
 }
 
 describe('layoutWeek', () => {
@@ -87,7 +87,7 @@ describe('layoutWeek', () => {
   });
 
   it('gives an all-day event of no length its day', () => {
-    const empty: E = { id: 'z', start: new Date(2026, 11, 8).getTime(), end: new Date(2026, 11, 8).getTime(), allDay: true };
+    const empty: E = { id: 'z', start: Date.UTC(2026, 11, 8), end: Date.UTC(2026, 11, 8), allDay: true };
     const result = layoutWeek(DAYS, [days('a', 7, 10), empty], 10);
     expect(placed(result)).toEqual({ a: [1, '1 / 4'], z: [2, '2 / 3'] });
   });
@@ -99,7 +99,7 @@ describe('layoutWeek', () => {
 
   it('places a timed event of a day or more as a bar from its start day', () => {
     const trip: E = {
-      id: 'trip', start: new Date(2026, 11, 8, 14).getTime(), end: new Date(2026, 11, 10, 10).getTime(), allDay: false,
+      id: 'trip', start: Date.UTC(2026, 11, 8, 14), end: Date.UTC(2026, 11, 10, 10), allDay: false,
     };
     expect(placed(layoutWeek(DAYS, [trip], 10))).toEqual({ trip: [1, '2 / 5'] });
   });

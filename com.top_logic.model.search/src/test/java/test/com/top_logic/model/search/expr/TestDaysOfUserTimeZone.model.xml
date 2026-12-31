@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<model>
+	<module name="TestDaysOfUserTimeZone">
+		<class name="Entry">
+			<attributes>
+				<property name="name"
+					type="tl.core:String"
+				/>
+				<property name="day"
+					type="tl.core:Date"
+				/>
+			</attributes>
+		</class>
+	</module>
+</model>

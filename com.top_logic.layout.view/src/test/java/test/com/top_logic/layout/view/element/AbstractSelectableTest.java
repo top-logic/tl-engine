@@ -15,6 +15,7 @@ import test.com.top_logic.layout.view.security.AbstractModelAccessTest;
 
 import com.top_logic.basic.config.DefaultInstantiationContext;
 import com.top_logic.basic.io.character.CharacterContents;
+import com.top_logic.basic.time.TimeZones;
 import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.element.model.DynamicModelService;
 import com.top_logic.gui.ThemeFactory;
@@ -187,7 +188,7 @@ public abstract class AbstractSelectableTest extends AbstractModelAccessTest {
 	 */
 	protected static Test selectableSuite(Class<? extends AbstractSelectableTest> testClass) {
 		return suiteWith(testClass, ThemeFactory.Module.INSTANCE, ResourcesModule.Module.INSTANCE,
-			LabelProviderService.Module.INSTANCE, SearchBuilder.Module.INSTANCE);
+			LabelProviderService.Module.INSTANCE, SearchBuilder.Module.INSTANCE, TimeZones.Module.INSTANCE);
 	}
 
 }

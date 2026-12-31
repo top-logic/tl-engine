@@ -17,6 +17,7 @@ import com.top_logic.base.accesscontrol.SessionService;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.layout.react.DefaultReactContext;
+import com.top_logic.layout.react.control.common.UtcOffsets;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.view.DefaultViewContext;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
@@ -49,6 +50,8 @@ public class TestChatPlaceholderBy extends BasicTestCase {
 				+ "</placeholder-by>");
 		try {
 			assertEquals("Ask about Roadmap.", placeholder(conversation));
+			assertNull("Serves the display of times only.",
+				conversation.scriptingScalarState().get(UtcOffsets.UTC_OFFSETS));
 
 			scope.set(null);
 			assertEquals("Ask about all projects.", placeholder(conversation));

@@ -10,13 +10,10 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.OffsetDateTime;
-import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
-import java.time.temporal.ChronoField;
 import java.time.temporal.ChronoUnit;
 import java.util.Calendar;
 import java.util.Date;
-import java.util.GregorianCalendar;
 import java.util.TimeZone;
 import java.util.function.Supplier;
 
@@ -26,6 +23,7 @@ import org.apache.poi.util.LocaleUtil;
 
 import com.top_logic.basic.format.configured.Formatter;
 import com.top_logic.basic.thread.ThreadContext;
+import com.top_logic.basic.time.Days;
 import com.top_logic.basic.time.TimeZones;
 import com.top_logic.mig.html.HTMLFormatter;
 
@@ -89,11 +87,11 @@ public class ExcelDates {
 
 	private static LocalDateTime toExactLocalDateTime(Object value) {
 		if (value instanceof Date date) {
-			return pointInTime(date.getTime(), ThreadContext.getTimeZone());
+			return pointInTime(date, ThreadContext.getTimeZone());
 		} else if (value instanceof Instant instant) {
-			return pointInTime(instant.toEpochMilli(), ThreadContext.getTimeZone());
+			return pointInTime(new Date(instant.toEpochMilli()), ThreadContext.getTimeZone());
 		} else if (value instanceof Calendar calendar) {
-			return inZone(calendar.getTimeInMillis(), calendar.getTimeZone());
+			return Days.toLocalDateTime(calendar.getTime(), calendar.getTimeZone());
 		} else if (value instanceof LocalDate day) {
 			return day.atStartOfDay();
 		} else if (value instanceof LocalDateTime dateTime) {
@@ -109,15 +107,11 @@ public class ExcelDates {
 	/**
 	 * The day for midnight in the system time zone, the local time in the given zone otherwise.
 	 */
-	private static LocalDateTime pointInTime(long millis, TimeZone zone) {
-		TimeZone systemZone = TimeZones.systemTimeZone();
-		LocalDateTime systemTime = inZone(millis, systemZone);
-		LocalDateTime day = systemTime.toLocalDate().atStartOfDay();
-		// A day whose midnight is skipped by a change to daylight saving time starts later.
-		if (systemTime.equals(day) || millis == inZone(day, systemZone).getTime()) {
-			return day;
+	private static LocalDateTime pointInTime(Date date, TimeZone zone) {
+		if (Days.isDay(date)) {
+			return Days.toLocalDateTime(date, TimeZones.systemTimeZone()).toLocalDate().atStartOfDay();
 		}
-		return inZone(millis, zone);
+		return Days.toLocalDateTime(date, zone);
 	}
 
 	/**
@@ -132,8 +126,7 @@ public class ExcelDates {
 	 *         result, independently of the given time zone.
 	 */
 	public static Date toDay(Date date, TimeZone zone) {
-		LocalDateTime local = pointInTime(date.getTime(), zone);
-		return toDate(local.toLocalDate().atStartOfDay());
+		return Days.isDay(date) ? new Date(date.getTime()) : Days.toDay(date, zone);
 	}
 
 	/**
@@ -186,7 +179,7 @@ public class ExcelDates {
 		if (date == null) {
 			return null;
 		}
-		return inZone(date, hasTime(date) ? ThreadContext.getTimeZone() : TimeZones.systemTimeZone());
+		return Days.toDate(date, hasTime(date) ? ThreadContext.getTimeZone() : TimeZones.systemTimeZone());
 	}
 
 	/**
@@ -227,31 +220,6 @@ public class ExcelDates {
 				LocaleUtil.setUserTimeZone(before);
 			}
 		}
-	}
-
-	/**
-	 * The local time of the given point in time.
-	 * 
-	 * @implNote Uses the offset of the {@link TimeZone} instead of the one of its
-	 *           {@link TimeZone#toZoneId() zone ID}. For dates before 1900, the two differ, and the
-	 *           application creates and displays a {@link Date} with the former.
-	 */
-	private static LocalDateTime inZone(long millis, TimeZone zone) {
-		return LocalDateTime.ofInstant(Instant.ofEpochMilli(millis + zone.getOffset(millis)), ZoneOffset.UTC);
-	}
-
-	/**
-	 * The point in time of the given local time, the inverse of {@link #inZone(long, TimeZone)}.
-	 */
-	private static Date inZone(LocalDateTime date, TimeZone zone) {
-		GregorianCalendar calendar = new GregorianCalendar(zone);
-		// A local date uses the Gregorian calendar for all times.
-		calendar.setGregorianChange(new Date(Long.MIN_VALUE));
-		calendar.clear();
-		calendar.set(date.getYear(), date.getMonthValue() - 1, date.getDayOfMonth(), date.getHour(), date.getMinute(),
-			date.getSecond());
-		calendar.set(Calendar.MILLISECOND, date.get(ChronoField.MILLI_OF_SECOND));
-		return calendar.getTime();
 	}
 
 }

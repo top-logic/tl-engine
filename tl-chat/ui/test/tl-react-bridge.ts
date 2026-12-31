@@ -24,7 +24,7 @@ import {
   type KeyboardScope,
 } from '../../../com.top_logic.layout.react/react-src/bridge/keyboard-dispatcher'
 
-// The resize gesture, the drag gesture, the keys of a separator, the display class, the size of the browser window and the writing direction are the bridge's own: a test drags the
+// The resize gesture, the drag gesture, the keys of a separator, the display class, the clock of the account, the size of the browser window and the writing direction are the bridge's own: a test drags the
 // dock's edges and sees the size the engine's windows would take. None of them touches the page while it is loaded.
 export { useResizeGesture } from '../../../com.top_logic.layout.react/react-src/bridge/resize-gesture'
 export { startPointerDrag } from '../../../com.top_logic.layout.react/react-src/bridge/pointer-drag'
@@ -55,6 +55,7 @@ export {
 } from '../../../com.top_logic.layout.react/react-src/bridge/visible-text'
 export { getContextPath } from '../../../com.top_logic.layout.react/react-src/bridge/page-context'
 export { tokenPx } from '../../../com.top_logic.layout.react/react-src/bridge/token-px'
+export { wallClock } from '../../../com.top_logic.layout.react/react-src/bridge/wall-clock'
 export { isRightToLeft } from '../../../com.top_logic.layout.react/react-src/bridge/scroll-strip'
 
 /**

@@ -788,17 +788,6 @@
 					<handler id="cancelProgress" class="com.top_logic.layout.progress.CancelProgressHandler"/>
 					<handler id="downloadExportData" class="com.top_logic.tool.export.progress.ExportDownloadComponent$Download"/>
 
-		            <handler id="startMemoryObserver" class="com.top_logic.knowledge.monitor.MemoryObserverTableComponent$StartMemoryObserverCommand"
-						clique="start"
-						resourceKey="admin.sys.memoryObserver.startMemoryObserver"
-					/>
-		            <handler id="stopMemoryObserver" class="com.top_logic.knowledge.monitor.MemoryObserverTableComponent$StopMemoryObserverCommand"
-						clique="stop"
-						resourceKey="admin.sys.memoryObserver.stopMemoryObserver"
-					/>
-		            <handler id="runGarbageCollection" class="com.top_logic.knowledge.monitor.MemoryObserverTableComponent$RunGarbargeCollectionCommand"
-						clique="additional"/>
-					
 					<handler id="openStructureEditCompareView" class="com.top_logic.layout.form.treetable.component.OpenStructureEditCompareViewCommand"/>
 					<handler id="switchToOverlayCompareView" class="com.top_logic.layout.table.tree.compare.OverlayCompareCommand"/>
 					<handler id="switchToSideBySideCompareView" class="com.top_logic.layout.table.tree.compare.SideBySideCompareCommand"/>

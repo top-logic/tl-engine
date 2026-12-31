@@ -145,6 +145,44 @@ public class TestMetricHistory extends BasicTestCase {
 		assertEquals(List.of(new MetricPoint(START, 2, 3, 1.0, 2.0)), storedHours());
 	}
 
+	/** The details of an hour neither appear in the plain history nor prevent creating the values of hours. */
+	public void testDetails() throws SQLException {
+		MetricKey detail = MetricKey.create(METRIC, Map.of("command", "save"));
+		_node1.record(START, List.of(sample(KEY, 1, 1, 1, 1)));
+		_node1.recordDetails(START + MINUTE, List.of(sample(detail, 1, 2, 2, 2)));
+		_node1.recordDetails(START + 2 * MINUTE, List.of(sample(detail, 2, 5, 1, 4)));
+		_node1.recordDetails(START + HOUR, List.of(sample(detail, 1, 9, 9, 9)));
+		_node1.condense(START + HOUR + MINUTE);
+
+		assertEquals(List.of(new MetricPoint(START, 1, 1, 1.0, 1.0)), storedHours());
+		assertEquals(1, _node1.load(METRIC, null, START, START + HOUR, START + HOUR).size());
+
+		List<MetricTimeline> details = _node1.loadDetails(METRIC, NODE_1, START + 30 * MINUTE, START + 2 * HOUR);
+		assertEquals(List.of(new MetricPoint(START, 3, 7, 1.0, 4.0), new MetricPoint(START + HOUR, 1, 9, 9.0, 9.0)),
+			timeline(details, NODE_1, detail.tags()).points());
+		assertEquals(List.of(), _node1.loadDetails(METRIC, NODE_2, START, START + 2 * HOUR));
+
+		_node1.deleteExpired(START + 367 * DAY);
+		assertEquals(List.of(), _node1.loadDetails(METRIC, null, START, START + 2 * HOUR));
+	}
+
+	/** The histories of a metric with the same values on all nodes complement each other. */
+	public void testJoin() throws SQLException {
+		_node1.record(START, List.of(sample(KEY, 1, 1, 1, 1)));
+		_node2.record(START, List.of(sample(KEY, 1, 2, 2, 2)));
+		_node2.record(START + MINUTE, List.of(sample(KEY, 1, 3, 3, 3)));
+
+		assertEquals(List.of(NODE_1, NODE_2), _node1.loadNodes(START, START + HOUR));
+		assertEquals(List.of(), _node1.loadNodes(START + HOUR, START + 2 * HOUR));
+
+		List<MetricTimeline> joined =
+			MetricHistory.join(_node1.load(METRIC, null, START, START + HOUR, START + HOUR));
+		assertEquals(1, joined.size());
+		assertNull(joined.get(0).node());
+		assertEquals(List.of(new MetricPoint(START, 1, 1, 1.0, 1.0), new MetricPoint(START + MINUTE, 1, 3, 3.0, 3.0)),
+			joined.get(0).points());
+	}
+
 	/** After a pause of the application, all hours before are completed. */
 	public void testCondenseAfterGap() throws SQLException {
 		_node1.record(START, List.of(sample(KEY, 1, 1, 1, 1)));

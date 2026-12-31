@@ -37,9 +37,14 @@ public class TestRecordingRegistry extends TestCase {
 
 	private static final String TAG = "tag";
 
+	private static final String DETAIL_TAG = "detail";
+
 	private final MockClock _clock = new MockClock();
 
 	private final List<Map<MetricKey, MetricSample>> _recorded = new ArrayList<>();
+
+	/** The details of the last step. */
+	private final Map<MetricKey, MetricSample> _details = new HashMap<>();
 
 	private final List<Long> _times = new ArrayList<>();
 
@@ -63,11 +68,13 @@ public class TestRecordingRegistry extends TestCase {
 			public Duration step() {
 				return STEP;
 			}
-		}, Map.of(METRIC, List.of(TAG)), (time, samples) -> {
+		}, Map.of(METRIC, new RecordingRegistry.Selection(List.of(TAG), List.of(DETAIL_TAG))), (time, samples, details) -> {
 			Map<MetricKey, MetricSample> values = new HashMap<>();
 			samples.forEach(sample -> assertNull(values.put(sample.key(), sample)));
 			_times.add(time);
 			_recorded.add(values);
+			_details.clear();
+			details.forEach(sample -> assertNull(_details.put(sample.key(), sample)));
 		});
 	}
 
@@ -100,6 +107,17 @@ public class TestRecordingRegistry extends TestCase {
 		assertEquals(2, values.size());
 		assertSample(1, 3, 3.0, 3.0, values.get(key("a")));
 		assertSample(1, 4, 4.0, 4.0, values.get(key("b")));
+	}
+
+	/** The details are split by more tags and have the same sum. */
+	public void testDetails() {
+		Counter.builder(METRIC).tags(TAG, "a", DETAIL_TAG, "1").register(_registry).increment(1);
+		Counter.builder(METRIC).tags(TAG, "a", DETAIL_TAG, "2").register(_registry).increment(2);
+
+		assertSample(1, 3, 3.0, 3.0, nextStep().get(key("a")));
+		assertEquals(2, _details.size());
+		assertSample(1, 1, 1.0, 1.0, _details.get(MetricKey.create(METRIC, Map.of(TAG, "a", DETAIL_TAG, "1"))));
+		assertSample(1, 2, 2.0, 2.0, _details.get(MetricKey.create(METRIC, Map.of(TAG, "a", DETAIL_TAG, "2"))));
 	}
 
 	/** Metrics that are not selected are not recorded. */

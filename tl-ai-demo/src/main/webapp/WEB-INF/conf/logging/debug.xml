@@ -59,17 +59,6 @@
 			/>
 			<SizeBasedTriggeringPolicy size="1 MB"/>
 		</RollingFile>
-		<RollingFile name="MEMORY_APPENDER"
-			fileName="${log.directory}/${filename.prefix}.memory.log"
-			filePattern="${log.directory}/${filename.prefix}.memory.%i.log"
-		>
-			<PatternLayout pattern="${pattern.long}" charset="UTF-8"/>
-			<DefaultRolloverStrategy
-				fileIndex="min"
-				max="10"
-			/>
-			<SizeBasedTriggeringPolicy size="1 MB"/>
-		</RollingFile>
 		<!-- AI logging: dedicated rolling target for the AI subsystem. -->
 		<RollingFile name="TL_AI_APPENDER"
 			fileName="${log.directory}/${filename.prefix}.tl-ai.log"
@@ -117,12 +106,6 @@
 			level="info"
 		>
 			<AppenderRef ref="SCHEDULER_APPENDER"/>
-		</Logger>
-		<Logger name="com.top_logic.util.sched.MemoryObserverThread"
-			additivity="false"
-			level="info"
-		>
-			<AppenderRef ref="MEMORY_APPENDER"/>
 		</Logger>
 		<!--
 			AI logging: full per-run diagnostic trace for the AI subsystem, in its own file and out

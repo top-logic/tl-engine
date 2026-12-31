@@ -144,6 +144,19 @@ describe('TLText as MUI Typography', () => {
     expect(root().classList).toContain('MuiTypography-root');
   });
 
+  it('gives an empty text no place unless it has a role', () => {
+    mountText({ text: '' });
+    expect(declared(root(), 'display')).toBe('none');
+    cleanup();
+
+    mountText({ text: '', role: 'status' });
+    expect(declared(root(), 'display')).not.toBe('none');
+    cleanup();
+
+    mountText({});
+    expect(declared(root(), 'display')).not.toBe('none');
+  });
+
   it('renders nothing while hidden', () => {
     mountText({ hidden: true });
 

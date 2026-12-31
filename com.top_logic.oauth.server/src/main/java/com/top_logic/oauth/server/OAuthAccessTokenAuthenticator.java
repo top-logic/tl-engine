@@ -71,13 +71,15 @@ public class OAuthAccessTokenAuthenticator implements Authenticator {
 	public Person authenticate(HttpServletRequest req, HttpServletResponse resp) throws AuthenticationFailure {
 		String header = AuthorizationUtil.getAuthorizationHeader(req);
 		if (header == null) {
-			throw failure(req, I18NConstants.ERROR_NO_BEARER_TOKEN, BearerTokenError.MISSING_TOKEN);
+			throw failure(req, I18NConstants.ERROR_NO_BEARER_TOKEN, BearerTokenError.MISSING_TOKEN)
+				.withoutCredentials();
 		}
 		BearerAccessToken token;
 		try {
 			token = BearerAccessToken.parse(header);
 		} catch (ParseException ex) {
-			throw failure(req, I18NConstants.ERROR_NO_BEARER_TOKEN, BearerTokenError.MISSING_TOKEN);
+			throw failure(req, I18NConstants.ERROR_NO_BEARER_TOKEN, BearerTokenError.MISSING_TOKEN)
+				.withoutCredentials();
 		}
 
 		OAuthAuthorizationServer server = OAuthAuthorizationServer.getInstance();

@@ -20,7 +20,6 @@ import com.top_logic.layout.DisplayDimension;
 import com.top_logic.layout.ProcessingInfo;
 import com.top_logic.layout.ProcessingKind;
 import com.top_logic.layout.UpdateQueue;
-import com.top_logic.layout.admin.component.PerformanceMonitor;
 import com.top_logic.layout.basic.AbstractControlBase;
 import com.top_logic.layout.basic.ComponentErrorUtil;
 import com.top_logic.layout.basic.ControlCommand;
@@ -155,14 +154,12 @@ public abstract class InlineContentView extends AbstractControlBase {
 			renderComponent(context, out);
 			businessComponent.markAsValid();
 
-			if (PerformanceMonitor.isEnabled()) {
-				ProcessingInfo processingInfo = context.getProcessingInfo();
-				processingInfo.setCommandName(I18NConstants.RENDERING_COMMAND);
-				processingInfo.setCommandID(null);
-				processingInfo.setJSPName(null);
-				processingInfo.setComponentName(businessComponent.getName());
-				processingInfo.setProcessingKind(ProcessingKind.COMPONENT_RENDERING);
-			}
+			ProcessingInfo processingInfo = context.getProcessingInfo();
+			processingInfo.setCommandName(I18NConstants.RENDERING_COMMAND);
+			processingInfo.setCommandID(null);
+			processingInfo.setJSPName(null);
+			processingInfo.setComponentName(businessComponent.getName());
+			processingInfo.setProcessingKind(ProcessingKind.COMPONENT_RENDERING);
 		} catch (Throwable ex) {
 			out.endAll(currentDepth);
 			ComponentErrorUtil.reportComponentRenderingError(context, out, businessComponent, currentDepth, ex);

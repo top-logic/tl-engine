@@ -36,12 +36,9 @@
 			       <module key="com.top_logic.util.StartupHooks$Module" value="true" />
 			       <module key="com.top_logic.base.administration.MaintenanceWindowManager$Module" value="true"/>
 			       <module key="com.top_logic.base.accesscontrol.SessionService$Module" value="true"/>
-			       <module key="com.top_logic.layout.admin.component.PerformanceMonitor$Module" value="true" />
 			       <module key="com.top_logic.tool.boundsec.BoundHelper$Module" value="true" />
 			       <module key="com.top_logic.tool.execution.service.CommandApprovalService$Module" value="true" />
 			       <module key="com.top_logic.layout.scripting.recorder.ref.ModelResolver$Module" value="true" />
-			       <module key="com.top_logic.util.sched.MemoryObserverThread$Module" value="true"/>
-			       <module key="com.top_logic.util.maintenance.MemoryObserver$Module" value="true"/>
 			       <module key="com.top_logic.knowledge.monitor.UserMonitor$Module" value="true"/>
 			       <module key="com.top_logic.knowledge.service.InitialTableSetup$Module" value="true" />
 			       <module key="com.top_logic.tool.boundsec.wrap.SecurityComponentCache$Module" value="true" />
@@ -148,32 +145,6 @@
 					<scheme type="com.top_logic.layout.image.gallery.TransientGalleryImage" provider="com.top_logic.layout.image.gallery.scripting.GalleryImageNaming" />
 					<scheme type="com.top_logic.knowledge.event.ChangeSet" provider="com.top_logic.layout.scripting.recorder.ref.ChangeSetValueNaming" />
 				</schemes>
-			</instance>
-		</config>
-		
-		<config service-class="com.top_logic.util.sched.MemoryObserverThread">
-			<instance class="com.top_logic.util.sched.MemoryObserverThread"
-				loggingInterval="60000"
-				loggingPeriod="86400000"
-				loggingAttributes="used,total"
-				createReport="false"
-				reportFile="%LOG_PATH%/memory_usage.png"
-				reportAttributes="used,total"
-				reportInterval="300000"
-				reportPeriod="21600000"
-			/>
-		</config>
-		
-		<config service-class="com.top_logic.util.maintenance.MemoryObserver">
-			<instance class="com.top_logic.util.maintenance.MemoryObserver"
-				loggingInterval="600000"
-			>
-				<thresholds>
-					<metaspace yellow="80" red="90"/>
-					<oldGen yellow="75" red="85"/>
-					<youngGen yellow="75" red="85"/>
-					<heap yellow="75" red="85"/>
-				</thresholds>
 			</instance>
 		</config>
 		
@@ -360,14 +331,6 @@
 			<instance class="com.top_logic.base.security.util.DefaultSignatureService" />
 		</config>
 	
-		<config service-class="com.top_logic.layout.admin.component.PerformanceMonitor">
-			<instance class="com.top_logic.layout.admin.component.PerformanceMonitor"
-				cache-details="false"
-				max-cache-intervals="1440"
-				interval-millis="60000"
-			/>
-		</config>
-	
 		<config service-class="com.top_logic.knowledge.monitor.UserMonitor">
 			<instance class="com.top_logic.knowledge.monitor.UserMonitor" />
 		</config>
@@ -501,6 +464,7 @@
 			<instance class="com.top_logic.util.monitor.ApplicationMonitor">
 				<components>
 					<component name="knowledgebase" class="com.top_logic.knowledge.service.monitor.DBKBMonitor" />
+					<component name="metrics" class="com.top_logic.util.metrics.MetricsMonitor" />
 				</components>
 			</instance>
 		</config>
@@ -681,45 +645,92 @@
 			>
 				<recordings>
 					<recording name="jvm.memory.used"
+						display="bytes"
+						label="class.com.top_logic.util.metrics.I18NConstants.MEMORY_USED"
 						tags="area"
 					/>
 					<recording name="jvm.memory.committed"
+						display="bytes"
+						label="class.com.top_logic.util.metrics.I18NConstants.MEMORY_COMMITTED"
 						tags="area"
 					/>
-					<recording name="jvm.memory.usage.after.gc"/>
-					<recording name="jvm.gc.pause"/>
-					<recording name="jvm.gc.overhead"/>
-					<recording name="process.cpu.usage"/>
-					<recording name="system.cpu.usage"/>
-					<recording name="jvm.threads.live"/>
-					<recording name="jvm.threads.deadlocked"/>
+					<recording name="jvm.memory.usage.after.gc"
+						display="percent"
+						label="class.com.top_logic.util.metrics.I18NConstants.MEMORY_AFTER_GC"
+					/>
+					<recording name="jvm.gc.pause"
+						display="seconds"
+						label="class.com.top_logic.util.metrics.I18NConstants.GC_PAUSE"
+					/>
+					<recording name="jvm.gc.overhead"
+						display="percent"
+						label="class.com.top_logic.util.metrics.I18NConstants.GC_OVERHEAD"
+					/>
+					<recording name="process.cpu.usage"
+						display="percent"
+						label="class.com.top_logic.util.metrics.I18NConstants.CPU_PROCESS"
+					/>
+					<recording name="system.cpu.usage"
+						display="percent"
+						label="class.com.top_logic.util.metrics.I18NConstants.CPU_SYSTEM"
+					/>
+					<recording name="jvm.threads.live"
+						label="class.com.top_logic.util.metrics.I18NConstants.THREADS"
+					/>
+					<recording name="jvm.threads.deadlocked"
+						label="class.com.top_logic.util.metrics.I18NConstants.THREADS_DEADLOCKED"
+					/>
 					<recording name="log4j2.events"
+						label="class.com.top_logic.util.metrics.I18NConstants.LOG_MESSAGES"
 						tags="level"
 					/>
 					<recording name="tl.db.connections.active"
+						label="class.com.top_logic.util.metrics.I18NConstants.CONNECTIONS_ACTIVE"
 						tags="pool,type"
 					/>
 					<recording name="tl.db.connections.idle"
+						label="class.com.top_logic.util.metrics.I18NConstants.CONNECTIONS_IDLE"
 						tags="pool,type"
 					/>
 					<recording name="tl.db.connections.usage"
+						display="percent"
+						label="class.com.top_logic.util.metrics.I18NConstants.CONNECTIONS_USAGE"
 						tags="pool,type"
 					/>
 					<recording name="tl.db.connections.wait"
+						display="seconds"
+						label="class.com.top_logic.util.metrics.I18NConstants.CONNECTIONS_WAIT"
 						tags="pool,type"
 					/>
 					<recording name="tl.db.commit"
+						display="seconds"
+						label="class.com.top_logic.util.metrics.I18NConstants.COMMITS"
 						tags="result"
 					/>
-					<recording name="tl.db.cache.size"/>
-					<recording name="tl.sessions.active"/>
-					<recording name="tl.users.active"/>
-					<recording name="tl.logins.failed"/>
-					<recording name="tl.tasks.running"/>
+					<recording name="tl.db.cache.size"
+						label="class.com.top_logic.util.metrics.I18NConstants.CACHE_SIZE"
+					/>
+					<recording name="tl.sessions.active"
+						label="class.com.top_logic.util.metrics.I18NConstants.SESSIONS"
+					/>
+					<recording name="tl.users.active"
+						label="class.com.top_logic.util.metrics.I18NConstants.USERS"
+					/>
+					<recording name="tl.logins.failed"
+						label="class.com.top_logic.util.metrics.I18NConstants.LOGINS_FAILED"
+						tags="kind"
+					/>
+					<recording name="tl.tasks.running"
+						label="class.com.top_logic.util.metrics.I18NConstants.TASKS_RUNNING"
+					/>
 					<recording name="tl.tasks.run"
+						display="seconds"
+						label="class.com.top_logic.util.metrics.I18NConstants.TASKS_RUN"
 						tags="task,result"
 					/>
 					<recording name="tl.tasks.delay"
+						display="seconds"
+						label="class.com.top_logic.util.metrics.I18NConstants.TASKS_DELAY"
 						tags="task"
 					/>
 				</recordings>
@@ -735,6 +746,19 @@
 					<binder class="io.micrometer.core.instrument.binder.logging.Log4j2Metrics"/>
 					<binder class="io.micrometer.core.instrument.binder.system.ProcessorMetrics"/>
 				</binders>
+				<thresholds>
+					<threshold name="jvm.memory.usage.after.gc"
+						error="0.85"
+						warning="0.75"
+					/>
+					<threshold name="jvm.threads.deadlocked"
+						error="1"
+					/>
+					<threshold name="tl.db.connections.usage"
+						error="0.95"
+						warning="0.8"
+					/>
+				</thresholds>
 			</instance>
 		</config>
 

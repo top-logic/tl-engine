@@ -109,6 +109,7 @@ public final class UploadSequence {
 		try {
 			processing = _processing.apply(file);
 		} catch (RuntimeException ex) {
+			CommandRun.noteFailure(ex);
 			report(file, ex);
 			advance();
 			return;

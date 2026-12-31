@@ -57,6 +57,9 @@ const COLORS: Record<TextStateJson.Tone, TypographyProps['color'] | undefined> =
  */
 const ON_COLOR_SX = { color: 'var(--tl-text-on-brand)' };
 
+/** An empty text takes no place, not even the gap of a row, unless its role announces later changes (as in TLText). */
+const EMPTY_SX = { '&:empty:not([role])': { display: 'none' } };
+
 /**
  * The color role a text of the given tone is drawn in as a pill without a role of its own, as
  * TLText draws it: the meanings keep their name, everything else is neutral.
@@ -87,6 +90,7 @@ function roleOfTone(tone: TextStateJson.Tone): ColorRole {
  *     its own, the role of its tone) inside a `span`, as TLText draws it; an empty text is never a
  *     pill;</li>
  * <li>role → the ARIA role; hasTooltip → the rich tooltip of the control;</li>
+ * <li>an empty text without a role takes no place, as in TLText;</li>
  * <li>hidden → nothing is rendered; the configured CSS class → className of the root.</li>
  * </ul>
  */
@@ -116,7 +120,7 @@ const MuiTextAdapter: React.FC<TLCellProps> = ({ controlId }) => {
   const variant = state.variant ?? 'body';
   return (
     <Typography id={controlId} component="span" variant={VARIANTS[variant]}
-      color={COLORS[tone]} sx={{ ...ROLE_SX[variant], ...(tone === 'on-color' ? ON_COLOR_SX : undefined) }}
+      color={COLORS[tone]} sx={{ ...EMPTY_SX, ...ROLE_SX[variant], ...(tone === 'on-color' ? ON_COLOR_SX : undefined) }}
       noWrap={state.overflow === 'ellipsis'} role={state.role || undefined}
       className={rootClassName(state)} {...tooltip}>
       {text}

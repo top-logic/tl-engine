@@ -43,7 +43,7 @@ public class AccessTokenAuthenticator implements Authenticator {
 	public Person authenticate(HttpServletRequest req, HttpServletResponse resp) throws AuthenticationFailure {
 		String presented = AuthorizationUtil.getBearerToken(AuthorizationUtil.getAuthorizationHeader(req));
 		if (presented == null) {
-			throw failure(I18NConstants.ERROR_NO_BEARER_TOKEN, null);
+			throw failure(I18NConstants.ERROR_NO_BEARER_TOKEN, null).withoutCredentials();
 		}
 		return _check.admit(req, presented, null,
 			message -> failure(message, AuthorizationUtil.BEARER_ERROR_INVALID_TOKEN));

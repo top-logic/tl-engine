@@ -49,17 +49,6 @@
 			/>
 			<SizeBasedTriggeringPolicy size="1 MB"/>
 		</RollingFile>
-		<RollingFile name="MEMORY_APPENDER"
-			fileName="${log.directory}/${filename.prefix}.memory.log"
-			filePattern="${log.directory}/${filename.prefix}.memory.%i.log"
-		>
-			<PatternLayout pattern="${pattern.long}" charset="UTF-8"/>
-			<DefaultRolloverStrategy
-				fileIndex="min"
-				max="10"
-			/>
-			<SizeBasedTriggeringPolicy size="1 MB"/>
-		</RollingFile>
 		<RollingFile name="KAFKA_APPENDER"
 			fileName="${log.directory}/${filename.prefix}.kafka.log"
 			filePattern="${log.directory}/${filename.prefix}.kafka.%i.log"
@@ -124,12 +113,6 @@
 			level="info"
 		>
 			<AppenderRef ref="KAFKA_APPENDER"/>
-		</Logger>
-		<Logger name="com.top_logic.util.sched.MemoryObserverThread"
-			additivity="false"
-			level="info"
-		>
-			<AppenderRef ref="MEMORY_APPENDER"/>
 		</Logger>
 		<Logger name="com.top_logic.base.accesscontrol.ExternalAuthenticationServlet"
 			level="debug"

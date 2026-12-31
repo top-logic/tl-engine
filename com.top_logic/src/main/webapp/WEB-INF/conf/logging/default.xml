@@ -48,17 +48,6 @@
 			/>
 			<SizeBasedTriggeringPolicy size="1 MB"/>
 		</RollingFile>
-		<RollingFile name="MEMORY_APPENDER"
-			fileName="${log.directory}/${filename.prefix}.memory.log"
-			filePattern="${log.directory}/${filename.prefix}.memory.%i.log"
-		>
-			<PatternLayout pattern="${pattern.long}" charset="UTF-8"/>
-			<DefaultRolloverStrategy
-				fileIndex="min"
-				max="10"
-			/>
-			<SizeBasedTriggeringPolicy size="1 MB"/>
-		</RollingFile>
 		<!--
 			Forwards log events to an external log viewer (e.g. Chainsaw) listening on
 			localhost:4445. Opt-in per developer: start the application with
@@ -94,12 +83,6 @@
 			level="info"
 		>
 			<AppenderRef ref="SCHEDULER_APPENDER"/>
-		</Logger>
-		<Logger name="com.top_logic.util.sched.MemoryObserverThread"
-			additivity="false"
-			level="info"
-		>
-			<AppenderRef ref="MEMORY_APPENDER"/>
 		</Logger>
 		<Logger name="com.top_logic.base.accesscontrol.ExternalAuthenticationServlet"
 			level="debug"

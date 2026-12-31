@@ -32,6 +32,7 @@ import test.com.top_logic.knowledge.KBSetup;
 import com.top_logic.basic.config.ApplicationConfig;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.ConfigurationItem;
+import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
@@ -48,12 +49,16 @@ public class TestMetricsService extends BasicTestCase {
 
 	private static final String COUNTER = "test.service.counter";
 
+	private static final String CUSTOM = "test.custom.constant";
+
 	private static final String BOUND = "test.service.bound";
 
 	/** A metric registered by code, independently of the service. */
 	private static final Counter STATIC_COUNTER = Counter.builder(COUNTER).register(Metrics.globalRegistry);
 
 	private static final CountDownLatch RELEASE_HANGING = new CountDownLatch(1);
+
+	private static final CountDownLatch RELEASE_METRIC = new CountDownLatch(1);
 
 	private MetricsService _service;
 
@@ -146,6 +151,54 @@ public class TestMetricsService extends BasicTestCase {
 		} finally {
 			RELEASE_HANGING.countDown();
 		}
+	}
+
+	/** A metric of the application is recorded and compared with its limits, although another one fails or hangs. */
+	public void testCustomMetrics() throws Exception {
+		MetricsService.Config config = config();
+		set(config, MetricsService.Config.INTERVAL, 1000L);
+		addMetric(config, "test.custom.failing", FailingMetric.class);
+		addMetric(config, "test.custom.hanging", HangingMetric.class);
+		addMetric(config, "test.custom.none", NoValueMetric.class);
+		addMetric(config, CUSTOM, ConstantMetric.class);
+		ThresholdConfig threshold = TypedConfiguration.newConfigItem(ThresholdConfig.class);
+		set(threshold, ThresholdConfig.NAME_ATTRIBUTE, CUSTOM);
+		set(threshold, ThresholdConfig.ERROR, 40.0);
+		set(threshold, ThresholdConfig.MIN_DURATION, 0L);
+		config.getThresholds().put(CUSTOM, threshold);
+
+		CountDownLatch announced = new CountDownLatch(3);
+		Runnable listener = announced::countDown;
+		long before = System.currentTimeMillis();
+		start(config);
+		try {
+			MetricsService.addRecordingListener(listener);
+			assertTrue(announced.await(30, TimeUnit.SECONDS));
+
+			List<MetricTimeline> history = _service.query(CUSTOM, null, before, before + 100000);
+			assertEquals(1, history.size());
+			assertNull("Same value on all nodes.", history.get(0).node());
+			assertEquals(42.0, history.get(0).points().get(0).mean());
+			for (String metric : List.of("failing", "hanging", "none")) {
+				assertEquals(List.of(), _service.query("test.custom." + metric, null, before, before + 100000));
+			}
+			assertEquals(List.of(_service.getNode()), _service.getNodes(before, before + 100000));
+
+			assertTrue(_service.getMetric(CUSTOM).custom());
+			assertEquals("42 km", _service.getMetric(CUSTOM).format(42));
+			List<MetricAlert> states = _service.getStates();
+			assertEquals(1, states.size());
+			assertEquals(MetricState.ERROR, states.get(0).state());
+		} finally {
+			MetricsService.removeRecordingListener(listener);
+			RELEASE_METRIC.countDown();
+		}
+	}
+
+	public void testFirstNode() {
+		assertTrue(MetricsService.isFirstNode(2L, List.of(2L, 3L, 10L)));
+		assertFalse(MetricsService.isFirstNode(3L, List.of(10L, 2L, 3L)));
+		assertTrue(MetricsService.isFirstNode(3L, List.of(3L)));
 	}
 
 	/** All metrics selected by default exist, except for those that depend on an event. */
@@ -282,6 +335,15 @@ public class TestMetricsService extends BasicTestCase {
 		config.getRecordings().put(name, recording);
 	}
 
+	private static <C extends CustomMetric.Config<?>> void addMetric(MetricsService.Config config, String name,
+			Class<? extends CustomMetric<C>> implementation) throws ConfigurationException {
+		CustomMetric.Config<? extends CustomMetric<?>> metric = (CustomMetric.Config<? extends CustomMetric<?>>)
+			TypedConfiguration.createConfigItemForImplementationClass(implementation);
+		set(metric, CustomMetric.Config.NAME_ATTRIBUTE, name);
+		set(metric, CustomMetric.Config.UNIT, "km");
+		config.getMetrics().add(metric);
+	}
+
 	private static void addBinder(MetricsService.Config config, Class<? extends MeterBinder> binder)
 			throws ConfigurationException {
 		config.getBinders().add(TypedConfiguration.createConfigItemForImplementationClass(binder));
@@ -295,6 +357,59 @@ public class TestMetricsService extends BasicTestCase {
 
 	private static void set(ConfigurationItem config, String property, Object value) {
 		config.update(config.descriptor().getProperty(property), value);
+	}
+
+	/** Always has the same value. */
+	public static class ConstantMetric extends CustomMetric<CustomMetric.Config<?>> {
+
+		public ConstantMetric(InstantiationContext context, CustomMetric.Config<?> config) {
+			super(context, config);
+		}
+
+		@Override
+		protected Number compute() throws Exception {
+			return 42;
+		}
+	}
+
+	/** Never has a value. */
+	public static class NoValueMetric extends ConstantMetric {
+
+		public NoValueMetric(InstantiationContext context, CustomMetric.Config<?> config) {
+			super(context, config);
+		}
+
+		@Override
+		protected Number compute() throws Exception {
+			return null;
+		}
+	}
+
+	/** Cannot be computed. */
+	public static class FailingMetric extends ConstantMetric {
+
+		public FailingMetric(InstantiationContext context, CustomMetric.Config<?> config) {
+			super(context, config);
+		}
+
+		@Override
+		protected Number compute() throws Exception {
+			throw new IllegalStateException("Expected failure.");
+		}
+	}
+
+	/** Its computation does not end. */
+	public static class HangingMetric extends ConstantMetric {
+
+		public HangingMetric(InstantiationContext context, CustomMetric.Config<?> config) {
+			super(context, config);
+		}
+
+		@Override
+		protected Number compute() throws Exception {
+			RELEASE_METRIC.await();
+			return 1;
+		}
 	}
 
 	/** Output keeping the current values in memory. */

@@ -106,7 +106,7 @@ public class ViewActionChain {
 	public static void run(ReactContext context, List<ViewAction> actions, ActionArguments arguments,
 			ButtonTone tone, Consumer<Object> onComplete, HoldObserver holds, Consumer<RuntimeException> onFailure) {
 		ActionArguments args = nonNull(arguments);
-		Activity activity = new Activity(holds, tone, onFailure);
+		Activity activity = new Activity(holds, tone, onFailure, CommandRun.current());
 		Deque<Runnable> compensations = new ArrayDeque<>();
 		activity.run(() -> runFrom(context, actions, 0, args, args.value(), ButtonTone.DEFAULT, compensations,
 			activity,
@@ -228,7 +228,7 @@ public class ViewActionChain {
 		if (continuation instanceof ChainedContinuation chained) {
 			return chained.activity();
 		}
-		return new Activity(null, null, null);
+		return new Activity(null, null, null, null);
 	}
 
 	private static ActionArguments nonNull(ActionArguments arguments) {
@@ -511,6 +511,9 @@ public class ViewActionChain {
 		/** Receives a failure of the chain, {@code null} to let it propagate. */
 		private final Consumer<RuntimeException> _onFailure;
 
+		/** Measures the command the chain belongs to, {@code null} outside a command. */
+		private final CommandRun _command;
+
 		/** The threads that are inside a call into the chain. */
 		private final Set<Thread> _threads = new HashSet<>();
 
@@ -529,10 +532,15 @@ public class ViewActionChain {
 		/** Whether a thread is delivering transitions to the {@link #_observer}. */
 		private boolean _reporting;
 
-		Activity(HoldObserver observer, ButtonTone tone, Consumer<RuntimeException> onFailure) {
+		Activity(HoldObserver observer, ButtonTone tone, Consumer<RuntimeException> onFailure,
+				CommandRun command) {
 			_observer = observer;
 			_tone = tone;
 			_onFailure = onFailure;
+			_command = command;
+			if (command != null) {
+				command.chainStarted();
+			}
 		}
 
 		/**
@@ -556,6 +564,14 @@ public class ViewActionChain {
 		 * </p>
 		 */
 		void run(Runnable body) {
+			if (_command == null) {
+				runPart(body);
+			} else {
+				_command.part(() -> runPart(body));
+			}
+		}
+
+		private void runPart(Runnable body) {
 			boolean outermost;
 			synchronized (this) {
 				outermost = _threads.add(Thread.currentThread());
@@ -573,6 +589,9 @@ public class ViewActionChain {
 				if (_onFailure == null || !outermost) {
 					throw failure;
 				}
+				if (_command != null) {
+					_command.failed(failure);
+				}
 				handled = failure;
 			} finally {
 				synchronized (this) {
@@ -581,7 +600,7 @@ public class ViewActionChain {
 					}
 					_active--;
 					if (!returned) {
-						_settled = true;
+						end();
 					}
 					_held = _active == 0 && !_settled;
 				}
@@ -597,8 +616,17 @@ public class ViewActionChain {
 		 * Records that the chain has come to an end, whichever way.
 		 */
 		synchronized void settle() {
-			_settled = true;
+			end();
 			_held = false;
+		}
+
+		private void end() {
+			if (!_settled) {
+				_settled = true;
+				if (_command != null) {
+					_command.chainEnded();
+				}
+			}
 		}
 
 		private void report() {

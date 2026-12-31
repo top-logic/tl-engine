@@ -22,6 +22,7 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import com.top_logic.base.accesscontrol.FailedLoginMetric;
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.CalledFromJSP;
 import com.top_logic.basic.CollectionUtil;
@@ -630,6 +631,9 @@ public class OpenApiServer extends ConfiguredManagedClass<OpenApiServer.Config<?
 				responsePlainText(resp, status, ex.getMessage());
 			}
 		} catch (AuthenticationFailure ex) {
+			if (ex.isCredentialsRejected()) {
+				FailedLoginMetric.API.count();
+			}
 			ex.enhanceResponse(resp, handler.getPath());
 		} catch (Throwable ex) {
 			String message = "API request to '" + handler.getPath() + "' failed: " + FailureMessages.messages(ex);

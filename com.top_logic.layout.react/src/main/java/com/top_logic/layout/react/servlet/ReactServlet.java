@@ -65,6 +65,7 @@ import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.upload.FileRequest;
 import com.top_logic.layout.react.control.upload.UploadParts;
 import com.top_logic.layout.react.control.upload.UploadSupport;
+import com.top_logic.layout.react.metrics.ActionMetrics;
 import com.top_logic.layout.react.protocol.RouteRefusal;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue.PendingDownload;
 import com.top_logic.layout.servlet.ContentDelivery;
@@ -957,6 +958,7 @@ public class ReactServlet extends TopLogicServlet {
 		Throwable failure = null;
 		FileRequest fileRequest = null;
 		boolean updateBefore = rootHandler != null ? rootHandler.enableUpdate(true) : false;
+		long start = System.nanoTime();
 		try (FileRequest.Collector files = new FileRequest.Collector(step == null ? null : step.getAddress())) {
 			try {
 				reply = control.executeClientCommand(commandName, arguments);
@@ -966,6 +968,7 @@ public class ReactServlet extends TopLogicServlet {
 			}
 			fileRequest = files.getRequest();
 		} finally {
+			ActionMetrics.record(control, commandName, System.nanoTime() - start, failure);
 			if (rootHandler != null) {
 				rootHandler.enableUpdate(updateBefore);
 			}
@@ -1295,7 +1298,14 @@ public class ReactServlet extends TopLogicServlet {
 				}
 				// Captured before the upload is handled, like a command, see executeCommand(...).
 				parts = queue.getRecorder().captureUpload(queue.getRootControl(), control, parts);
-				reply = ((UploadHandler) control).handleUpload(displayContext, parts);
+				long start = System.nanoTime();
+				try {
+					reply = ((UploadHandler) control).handleUpload(displayContext, parts);
+				} catch (RuntimeException | Error ex) {
+					failure = ex;
+				} finally {
+					ActionMetrics.recordUpload(control, System.nanoTime() - start, failure);
+				}
 			} catch (Throwable ex) {
 				failure = ex;
 			} finally {

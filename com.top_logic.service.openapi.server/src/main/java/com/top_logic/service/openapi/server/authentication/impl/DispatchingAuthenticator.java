@@ -56,6 +56,9 @@ public class DispatchingAuthenticator implements Authenticator {
 				AuthenticationFailure failure =
 					new AuthenticationFailure(I18NConstants.ERROR_AUTH_FAILED__REASONS.fill(problems));
 				failure.setResponseEnhancer(new CombinedResponseEnhancer(List.of(ex1, ex2)));
+				if (!ex1.isCredentialsRejected() && !ex2.isCredentialsRejected()) {
+					failure.withoutCredentials();
+				}
 				throw failure;
 			}
 		}

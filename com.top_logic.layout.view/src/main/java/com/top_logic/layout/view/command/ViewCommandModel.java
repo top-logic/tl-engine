@@ -41,6 +41,7 @@ import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.listen.ModelScope;
 import com.top_logic.tool.execution.ExecutableState;
 import com.top_logic.util.error.TopLogicException;
+import com.top_logic.util.metrics.OperationMetrics.Operation;
 
 /**
  * Runtime bridge between a stateless {@link ViewCommand} and the UI running it - its button, or a
@@ -131,6 +132,9 @@ public class ViewCommandModel implements ChannelCommandModel {
 	 * The {@link ViewCommand.Config#getActiveExpr() active expression}, {@code null} for none.
 	 */
 	private final ActionScript _activeScript;
+
+	/** The metrics of the command, {@code null} before its first run. */
+	private Operation _metrics;
 
 	private ExecutableState _executableState;
 
@@ -824,6 +828,10 @@ public class ViewCommandModel implements ChannelCommandModel {
 	 *         See {@link #execute(Object)}.
 	 */
 	public void execute(Object input, Map<String, ?> parameterValues) {
+		measured(() -> checkedExecute(input, parameterValues));
+	}
+
+	private void checkedExecute(Object input, Map<String, ?> parameterValues) {
 		ExecutableState state = executability(input, parameterValues);
 		if (!state.isExecutable()) {
 			throw CommandErrors.notExecutable(state);
@@ -855,7 +863,21 @@ public class ViewCommandModel implements ChannelCommandModel {
 			return;
 		}
 
-		run(input, Map.of(), () -> execute(input));
+		measured(() -> run(input, Map.of(), () -> execute(input)));
+	}
+
+	/**
+	 * Runs the command and counts it in the {@link CommandMetrics}.
+	 */
+	final void measured(Runnable command) {
+		CommandRun.measure(this::metrics, command);
+	}
+
+	private Operation metrics() {
+		if (_metrics == null) {
+			_metrics = CommandMetrics.operation(_config);
+		}
+		return _metrics;
 	}
 
 	/**

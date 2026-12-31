@@ -37,10 +37,13 @@ import com.meterware.servletunit.ServletRunner;
 import com.meterware.servletunit.ServletUnitClient;
 
 import com.top_logic.base.accesscontrol.ApplicationPages;
+import com.top_logic.base.accesscontrol.AuthorizationUtil;
+import com.top_logic.base.accesscontrol.BasicAuthenticationServlet;
 import com.top_logic.base.accesscontrol.ExternalAuthenticationServlet;
 import com.top_logic.base.accesscontrol.ExternalAuthenticationServlet.ForwardRequiredException;
 import com.top_logic.base.accesscontrol.ExternalLoginFailure;
 import com.top_logic.base.accesscontrol.ExternalUserMapping;
+import com.top_logic.base.accesscontrol.FailedLoginMetric;
 import com.top_logic.base.accesscontrol.I18NConstants;
 import com.top_logic.base.accesscontrol.Login;
 import com.top_logic.base.accesscontrol.Login.InMaintenanceModeException;
@@ -245,6 +248,18 @@ public class TestExternalAuthenticationServlet extends BasicTestCase {
 	}
 
 	/**
+	 * {@link BasicAuthenticationServlet} that is enabled.
+	 */
+	public static class BasicServlet extends BasicAuthenticationServlet {
+
+		@Override
+		protected boolean isExtAuthEnabled() {
+			return true;
+		}
+
+	}
+
+	/**
 	 * Stand-in for the page that a login failure is forwarded to.
 	 */
 	public static class LoginRetryServlet extends HttpServlet {
@@ -284,11 +299,15 @@ public class TestExternalAuthenticationServlet extends BasicTestCase {
 
 	private static final String FAILING_LOGIN_SERVLET = "failingLoginServlet";
 
+	private static final String BASIC_SERVLET = "basicServlet";
+
 	private static final String AJAX_SERVLET = "ajaxServlet";
 
 	private ServletUnitClient _client;
 
 	private UserSessionCleanup _userSessions;
+
+	private FailedLoginCounts _failedLogins;
 
 	@Override
 	protected void setUp() throws Exception {
@@ -296,12 +315,14 @@ public class TestExternalAuthenticationServlet extends BasicTestCase {
 		_userSessions = UserSessionCleanup.snapshot(PersistencyLayer.getKnowledgeBase());
 
 		TestingServlet._discards.set(0);
+		_failedLogins = new FailedLoginCounts();
 
 		ServletRunner runner = new ServletRunner();
 		runner.registerServlet("lpServlet", TLLayoutServlet.class.getName());
 		runner.registerServlet(UNKNOWN_ACCOUNT_SERVLET, UnknownAccountServlet.class.getName());
 		runner.registerServlet(DENIED_SERVLET, DeniedServlet.class.getName());
 		runner.registerServlet(DENIED_WITH_REASON_SERVLET, DeniedWithReasonServlet.class.getName());
+		runner.registerServlet(BASIC_SERVLET, BasicServlet.class.getName());
 		runner.registerServlet(AJAX_SERVLET, AJAXServlet.class.getName());
 		runner.registerServlet(FAILING_LOGIN_SERVLET, FailingLoginServlet.class.getName());
 		runner.registerServlet(ApplicationPages.getInstance().getLoginRetrySSOPage(),
@@ -312,6 +333,7 @@ public class TestExternalAuthenticationServlet extends BasicTestCase {
 	@Override
 	protected void tearDown() throws Exception {
 		_client = null;
+		_failedLogins.close();
 		// The logins of this test are recorded as user sessions, which must not be seen by later
 		// tests that share the knowledge base.
 		_userSessions.deleteCreated();
@@ -512,6 +534,7 @@ public class TestExternalAuthenticationServlet extends BasicTestCase {
 		service(UNKNOWN_ACCOUNT_SERVLET);
 
 		assertEquals("Rejected authentication not discarded exactly once.", 1, TestingServlet._discards.get());
+		_failedLogins.assertOne(FailedLoginMetric.EXTERNAL);
 	}
 
 	/**
@@ -522,6 +545,7 @@ public class TestExternalAuthenticationServlet extends BasicTestCase {
 		assertDeniedMessage(DENIED_WITH_REASON_SERVLET, DeniedWithReasonServlet.REASON);
 
 		assertEquals("Rejected authentication not discarded exactly once.", 1, TestingServlet._discards.get());
+		_failedLogins.assertOne(FailedLoginMetric.EXTERNAL);
 	}
 
 	/**
@@ -561,6 +585,7 @@ public class TestExternalAuthenticationServlet extends BasicTestCase {
 
 			assertContains(LoginRetryServlet.MARKER, invocation.getServletResponse().getText());
 			assertEquals("Rejected authentication not discarded exactly once.", 1, TestingServlet._discards.get());
+			_failedLogins.assertOne(FailedLoginMetric.EXTERNAL);
 			HttpSession session = invocation.getRequest().getSession(false);
 			assertNotNull("Session carrying the reason of the rejection must be kept.", session);
 			assertNotNull("Reason of the rejection must stay in the session.", ExternalLoginFailure.take(session));
@@ -568,6 +593,44 @@ public class TestExternalAuthenticationServlet extends BasicTestCase {
 			FailingLoginServlet.reset();
 			deleteIfValid(user);
 		}
+	}
+
+	/**
+	 * A rejected confirmation of the identity in a running session is no failed login.
+	 */
+	public void testRejectedVerificationIsNoFailedLogin() throws Exception {
+		service(DENIED_SERVLET + "?" + ExternalAuthenticationServlet.VERIFICATION_PARAM + "=abc-123");
+
+		assertEquals(1, TestingServlet._discards.get());
+		_failedLogins.assertNone();
+	}
+
+	/**
+	 * A login with the dialog of the browser is a login with a password: a wrong password and an
+	 * unknown user are failed logins, a request that is only asked for the password is not.
+	 */
+	public void testBasicAuthentication() throws Exception {
+		String root = PersonManager.getManager().getRoot().getName();
+
+		assertEquals(HttpServletResponse.SC_UNAUTHORIZED, basicAuthentication(null).getResponseCode());
+		_failedLogins.assertNone();
+
+		basicAuthentication(AuthorizationUtil.createBasicAuthAuthorizationHeader(root, "wrong-password"));
+		_failedLogins.assertOne(FailedLoginMetric.PASSWORD);
+
+		basicAuthentication(
+			AuthorizationUtil.createBasicAuthAuthorizationHeader(UNKNOWN_ACCOUNT, "wrong-password"));
+		_failedLogins.assertOne(FailedLoginMetric.PASSWORD);
+	}
+
+	private WebResponse basicAuthentication(String authorization) throws Exception {
+		WebRequest request = new GetMethodWebRequest("http://ignore/" + BASIC_SERVLET);
+		if (authorization != null) {
+			request.setHeaderField(AuthorizationUtil.AUTHORIZATION_HEADER_NAME, authorization);
+		}
+		InvocationContext invocation = _client.newInvocation(request);
+		doPost(invocation);
+		return invocation.getServletResponse();
 	}
 
 	/**
@@ -586,6 +649,7 @@ public class TestExternalAuthenticationServlet extends BasicTestCase {
 
 			assertContains(LoginRetryServlet.MARKER, invocation.getServletResponse().getText());
 			assertEquals("Forwarded login must not discard the authentication.", 0, TestingServlet._discards.get());
+			_failedLogins.assertNone();
 		} finally {
 			FailingLoginServlet.reset();
 			deleteIfValid(user);
@@ -609,6 +673,7 @@ public class TestExternalAuthenticationServlet extends BasicTestCase {
 			assertEquals("Login did not succeed.", user, service.getUser(session.getId()));
 			assertEquals("Successful login must not discard the authentication.", 0,
 				TestingServlet._discards.get());
+			_failedLogins.assertNone();
 
 			service.terminateSession(session.getId());
 		} finally {

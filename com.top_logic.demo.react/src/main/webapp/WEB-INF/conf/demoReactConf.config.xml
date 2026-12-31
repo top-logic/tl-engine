@@ -37,6 +37,33 @@
 				</bundles>
 			</instance>
 		</config>
+		<config service-class="com.top_logic.util.metrics.MetricsService">
+			<instance>
+				<!-- Metric of the application, displayed in Administration > Monitoring > Dashboard. -->
+				<metrics>
+					<metric class="com.top_logic.model.search.providers.ScriptMetric"
+						label="tl.metric.demoTicketsOpen"
+						name="demo.tickets.open"
+					>
+						<expr>all(`demo.tickets:Ticket`).filter(t -&gt; $t.get(`demo.tickets:Ticket#status`) != `demo.tickets:TicketStatus#closed`).size()</expr>
+					</metric>
+				</metrics>
+				<thresholds>
+					<threshold name="demo.tickets.open"
+						error="1000"
+						min-duration="0s"
+						warning="100"
+					>
+						<actions>
+							<!-- An application would send a mail here. -->
+							<action class="com.top_logic.model.search.providers.ScriptMetricAction">
+								<expr>log("{0} State of {1} on node {2}: {3} ({4})", $message.localize(), $metric, $node, $state, $value, level: "warn")</expr>
+							</action>
+						</actions>
+					</threshold>
+				</thresholds>
+			</instance>
+		</config>
 		<config service-class="com.top_logic.util.sched.Scheduler">
 			<instance class="com.top_logic.util.sched.Scheduler">
 				<!--

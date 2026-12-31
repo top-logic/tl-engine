@@ -12,7 +12,7 @@ import java.util.Map;
  * History of a single series of a metric on a single cluster node.
  *
  * @param node
- *        The name of the cluster node.
+ *        The name of the cluster node, <code>null</code> for a metric with the same values on all nodes.
  * @param metric
  *        The name of the metric.
  * @param tags

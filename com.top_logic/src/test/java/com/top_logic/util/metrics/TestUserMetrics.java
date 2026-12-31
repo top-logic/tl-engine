@@ -5,6 +5,8 @@
  */
 package com.top_logic.util.metrics;
 
+import java.util.Map;
+
 import jakarta.servlet.http.HttpSession;
 
 import com.meterware.httpunit.PostMethodWebRequest;
@@ -18,11 +20,13 @@ import io.micrometer.core.instrument.Metrics;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 
 import test.com.top_logic.PersonManagerSetup;
+import test.com.top_logic.base.accesscontrol.FailedLoginCounts;
 import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.ReflectionUtils;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.monitor.UserSessionCleanup;
 
+import com.top_logic.base.accesscontrol.FailedLoginMetric;
 import com.top_logic.base.accesscontrol.Login;
 import com.top_logic.base.accesscontrol.SessionService;
 import com.top_logic.base.services.simpleajax.PingServlet;
@@ -85,12 +89,12 @@ public class TestUserMetrics extends BasicTestCase {
 		Login login = Login.getInstance();
 		Object formerValue = ReflectionUtils.getValue(login, "logFailedLogins");
 		ReflectionUtils.setValue(login, "logFailedLogins", Boolean.FALSE);
-		try {
+		try (FailedLoginCounts failures = new FailedLoginCounts()) {
 			String root = PersonManager.getManager().getRoot().getName();
 			assertFalse(checkPassword(root, "wrong"));
 			assertFalse(checkPassword("unknown-user", "wrong"));
 			assertFalse(checkPassword(root, ""));
-			assertEquals(3.0, _metrics.get(Login.FAILED_LOGINS_METRIC).counter().count());
+			failures.assertCounts(Map.of(FailedLoginMetric.PASSWORD, 3));
 		} finally {
 			ReflectionUtils.setValue(login, "logFailedLogins", formerValue);
 		}

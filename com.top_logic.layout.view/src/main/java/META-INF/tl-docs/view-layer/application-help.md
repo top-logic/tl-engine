@@ -171,7 +171,7 @@ to a chapter of a module, put it into a folder of the same path.
 The modules of the engine that contribute to the *Administration* (`admin/admin.view.xml`) ship the
 help of their views: the chapter `admin` with a page per view, in English and German. `tl-layout-view`
 holds the chapter with its sections `admin/access-control`, `admin/monitoring` and `admin/system`;
-a module adding a view puts its page into the same folders (e.g. `admin/monitoring/memory` of
+a module adding a view puts its page into the same folders (e.g. `admin/monitoring/dashboard` of
 `tl-monitoring-view`), a module adding a section a page of its own (`admin/model`,
 `admin/workflows`, ...). The chapter has the `order` 900, so it follows the chapters of the
 application. The pages are part of the help of every application using these modules; to word a

@@ -261,6 +261,11 @@ public class DefaultDBContext extends DBContext {
 	private Throwable _reactionFailure;
 
 	/**
+	 * Whether the current transaction is already counted as {@link CommitMetric#CONFLICT}.
+	 */
+	private boolean _conflictCounted;
+
+	/**
 	 * Whether a modification was started since the listeners were called last.
 	 *
 	 * <p>
@@ -1025,13 +1030,18 @@ public class DefaultDBContext extends DBContext {
 			// ensure that no commit is successful when a merge conflict has occurred.
 			checkMergeConflict();
 		} catch (MergeConflictException ex) {
-			CommitMetric.CONFLICT.recordSince(startNanos);
+			// The transaction stays open. It is counted once, also if its commit is tried again.
+			if (!_conflictCounted) {
+				_conflictCounted = true;
+				CommitMetric.CONFLICT.recordSince(startNanos);
+			}
 			throw ex;
 		}
 
 		Revision result;
 		UpdateEvent committedChanges;
 		List<AfterCommitAction> afterCommitActions;
+		boolean counted = false;
 		try {
 			if (commitTransaction.hasError()) {
 				throw new FailedTransactionException(commitTransaction.getFailure());
@@ -1127,6 +1137,7 @@ public class DefaultDBContext extends DBContext {
 					}
 					noQueryCancel.close();
 				}
+				counted = true;
 				CommitMetric.SUCCESS.recordSince(startNanos);
 	        } else {
 	        	// Noop commit without changes.
@@ -1150,11 +1161,15 @@ public class DefaultDBContext extends DBContext {
 			// Otherwise, rollback that is called after a failed commit would deny execution.
 	    	innermostTransaction = null;
 		} catch (KnowledgeBaseException | KnowledgeBaseRuntimeException | I18NRuntimeException | Error ex) {
-			CommitMetric.resultOf(ex).recordSince(startNanos);
+			if (!counted) {
+				CommitMetric.resultOf(ex).recordSince(startNanos);
+			}
 			doRollback(ex);
 			throw ex;
 		} catch (Throwable ex) {
-			CommitMetric.resultOf(ex).recordSince(startNanos);
+			if (!counted) {
+				CommitMetric.resultOf(ex).recordSince(startNanos);
+			}
 			doRollback(ex);
 			throw new KnowledgeBaseException("Database operation failed.", ex);
         }
@@ -1830,6 +1845,7 @@ public class DefaultDBContext extends DBContext {
 		this._concealing = false;
 		this._valuesByReactions = new HashMap<>();
 		this._reactionFailure = null;
+		this._conflictCounted = false;
 		this._modified = false;
 		this._completedTransactions++;
 		this.changedObjectsById = cleanupChangedObjectsById(this.changedObjectsById);

@@ -5,6 +5,7 @@
  */
 package com.top_logic.util.metrics;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -13,6 +14,7 @@ import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BinaryOperator;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.function.ToDoubleFunction;
 import java.util.function.ToLongFunction;
@@ -56,8 +58,28 @@ class RecordingRegistry extends StepMeterRegistry {
 		 *        The start of the step in milliseconds since the epoch.
 		 * @param samples
 		 *        The values, at most one entry for each {@link MetricSample#key()}.
+		 * @param details
+		 *        The same values split by the {@link Selection#detailTags()}, only of metrics having such tags.
 		 */
-		void record(long time, Collection<MetricSample> samples);
+		void record(long time, Collection<MetricSample> samples, Collection<MetricSample> details);
+
+	}
+
+	/**
+	 * How a metric is recorded.
+	 *
+	 * @param tags
+	 *        The names of the tags, by which the metric is split.
+	 * @param detailTags
+	 *        The names of the tags, by which the metric is split in addition for the details, empty for a metric
+	 *        without details.
+	 */
+	record Selection(List<String> tags, List<String> detailTags) {
+
+		/** Records a metric without details. */
+		Selection(String... tags) {
+			this(List.of(tags), List.of());
+		}
 
 	}
 
@@ -69,7 +91,7 @@ class RecordingRegistry extends StepMeterRegistry {
 
 	private final long _stepMillis;
 
-	private final Map<String, List<String>> _selection;
+	private final Map<String, Selection> _selection;
 
 	private final Recorder _recorder;
 
@@ -89,11 +111,11 @@ class RecordingRegistry extends StepMeterRegistry {
 	 * @param config
 	 *        The length of the steps.
 	 * @param selection
-	 *        The names of the metrics to record, and for each of them the tags by which it is split.
+	 *        The names of the metrics to record, and for each of them how it is split.
 	 * @param recorder
 	 *        The receiver of the values.
 	 */
-	RecordingRegistry(Clock clock, StepRegistryConfig config, Map<String, List<String>> selection,
+	RecordingRegistry(Clock clock, StepRegistryConfig config, Map<String, Selection> selection,
 			Recorder recorder) {
 		super(config, clock);
 		_stepMillis = config.step().toMillis();
@@ -156,11 +178,12 @@ class RecordingRegistry extends StepMeterRegistry {
 			step++;
 		}
 		_lastStep.set(step);
-		_recorder.record(step * _stepMillis, samples());
+		Samples samples = samples();
+		_recorder.record(step * _stepMillis, samples._values.values(), samples._details.values());
 	}
 
-	private Collection<MetricSample> samples() {
-		Map<MetricKey, MetricSample> result = new LinkedHashMap<>();
+	private Samples samples() {
+		Samples result = new Samples();
 		Map<Meter.Id, Supplier<Double>> gauges = new LinkedHashMap<>();
 		for (Meter meter : getMeters()) {
 			if (meter instanceof Gauge gauge) {
@@ -168,61 +191,75 @@ class RecordingRegistry extends StepMeterRegistry {
 			} else if (meter instanceof LongTaskTimer timer) {
 				gauges.put(meter.getId(), () -> Double.valueOf(timer.activeTasks()));
 			} else if (meter instanceof Counter counter) {
-				addPart(result, meter, counter.count());
+				result.addPart(meter.getId(), counter.count());
 			} else if (meter instanceof FunctionCounter counter) {
-				addPart(result, meter, counter.count());
+				result.addPart(meter.getId(), counter.count());
 			} else if (meter instanceof RangeTimer timer) {
 				StepRange.Range range = timer.range();
-				append(result, new MetricSample(key(meter), timer.count(), timer.totalTime(TimeUnit.SECONDS),
+				result.append(meter.getId(), key -> new MetricSample(key, timer.count(), timer.totalTime(TimeUnit.SECONDS),
 					range.min(), range.max()));
 			} else if (meter instanceof RangeSummary summary) {
 				StepRange.Range range = summary.range();
-				append(result, new MetricSample(key(meter), summary.count(), summary.totalAmount(),
+				result.append(meter.getId(), key -> new MetricSample(key, summary.count(), summary.totalAmount(),
 					range.min(), range.max()));
 			} else if (meter instanceof FunctionTimer timer) {
-				append(result, new MetricSample(key(meter), Math.round(timer.count()),
+				result.append(meter.getId(), key -> new MetricSample(key, Math.round(timer.count()),
 					timer.totalTime(TimeUnit.SECONDS), null, null));
 			}
 		}
 
 		if (!_closing) {
-			_gauges.evaluate(gauges).forEach((id, value) -> addPart(result, id, value));
+			_gauges.evaluate(gauges).forEach((id, value) -> result.addPart(id, value));
 		}
-		return result.values();
+		return result;
 	}
 
-	private void addPart(Map<MetricKey, MetricSample> result, Meter meter, double value) {
-		addPart(result, meter.getId(), value);
-	}
+	/**
+	 * The values of a step.
+	 */
+	private final class Samples {
 
-	private void addPart(Map<MetricKey, MetricSample> result, Meter.Id id, double value) {
-		add(result, MetricSample.single(key(id), value), MetricSample::addPart);
-	}
+		final Map<MetricKey, MetricSample> _values = new LinkedHashMap<>();
 
-	private void append(Map<MetricKey, MetricSample> result, MetricSample sample) {
-		add(result, sample, MetricSample::append);
-	}
+		final Map<MetricKey, MetricSample> _details = new LinkedHashMap<>();
 
-	private void add(Map<MetricKey, MetricSample> result, MetricSample sample,
-			BinaryOperator<MetricSample> combination) {
-		if (sample.isStorable()) {
-			result.merge(sample.key(), sample, combination);
+		void addPart(Meter.Id id, double value) {
+			add(id, key -> MetricSample.single(key, value), MetricSample::addPart);
 		}
-	}
 
-	private MetricKey key(Meter meter) {
-		return key(meter.getId());
-	}
+		void append(Meter.Id id, Function<MetricKey, MetricSample> sample) {
+			add(id, sample, MetricSample::append);
+		}
 
-	private MetricKey key(Meter.Id id) {
-		Map<String, String> tags = new HashMap<>();
-		for (String name : _selection.get(id.getName())) {
-			String value = id.getTag(name);
-			if (value != null) {
-				tags.put(name, value);
+		private void add(Meter.Id id, Function<MetricKey, MetricSample> sample,
+				BinaryOperator<MetricSample> combination) {
+			Selection selection = _selection.get(id.getName());
+			add(_values, sample.apply(key(id, selection.tags())), combination);
+			if (!selection.detailTags().isEmpty()) {
+				List<String> tags = new ArrayList<>(selection.tags());
+				tags.addAll(selection.detailTags());
+				add(_details, sample.apply(key(id, tags)), combination);
 			}
 		}
-		return MetricKey.create(id.getName(), tags);
+
+		private void add(Map<MetricKey, MetricSample> result, MetricSample sample,
+				BinaryOperator<MetricSample> combination) {
+			if (sample.isStorable()) {
+				result.merge(sample.key(), sample, combination);
+			}
+		}
+
+		private MetricKey key(Meter.Id id, List<String> tagNames) {
+			Map<String, String> tags = new HashMap<>();
+			for (String name : tagNames) {
+				String value = id.getTag(name);
+				if (value != null) {
+					tags.put(name, value);
+				}
+			}
+			return MetricKey.create(id.getName(), tags);
+		}
+
 	}
 
 	/**

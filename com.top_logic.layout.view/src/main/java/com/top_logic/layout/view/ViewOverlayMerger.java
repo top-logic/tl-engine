@@ -45,7 +45,7 @@ public class ViewOverlayMerger {
 	private static final String VIEWS_PREFIX = ViewLoader.VIEW_BASE_PATH;
 
 	/** Suffix identifying a view file. */
-	private static final String VIEW_SUFFIX = ".view.xml";
+	private static final String VIEW_SUFFIX = ViewLoader.VIEW_SUFFIX;
 
 	/**
 	 * Merges every view that has more than one same-path copy across the modules on the current

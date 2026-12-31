@@ -25,7 +25,6 @@ import org.apache.commons.codec.digest.MessageDigestAlgorithms;
 
 import com.top_logic.base.accesscontrol.ApplicationPages;
 import com.top_logic.base.accesscontrol.SessionService;
-import com.top_logic.base.context.TLInteractionContext;
 import com.top_logic.base.context.TLSessionContext;
 import com.top_logic.base.context.TLSubSessionContext;
 import com.top_logic.base.services.simpleajax.HTMLFragment;
@@ -41,15 +40,11 @@ import com.top_logic.basic.io.binary.scan.UploadGuardRequest;
 import com.top_logic.basic.io.binary.scan.UploadRejectedException;
 import com.top_logic.basic.logging.LogConfigurator;
 import com.top_logic.basic.thread.InContext;
-import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.RunnableEx2;
 import com.top_logic.event.infoservice.InfoService;
 import com.top_logic.event.infoservice.InfoServiceXMLStringConverter;
 import com.top_logic.layout.DisplayContext;
-import com.top_logic.layout.ProcessingInfo;
-import com.top_logic.layout.ProcessingKind;
 import com.top_logic.layout.URLPathBuilder;
-import com.top_logic.layout.admin.component.PerformanceMonitor;
 import com.top_logic.layout.basic.DefaultDisplayContext;
 import com.top_logic.mig.html.HTMLConstants;
 import com.top_logic.util.filter.CompressionFilter;
@@ -561,7 +556,6 @@ public class TopLogicServlet extends AbstractTopLogicServlet {
 				public void inContext() {
 					long start = System.currentTimeMillis();
 						TopLogicServlet.this.inContext(request, wrappedResponse);
-					doPerformanceMeasuring(start, TLContextManager.getInteraction());
 						logTiming(request, start);
 				}
 			});
@@ -593,30 +587,6 @@ public class TopLogicServlet extends AbstractTopLogicServlet {
 			response = ((ServletResponseWrapper) response).getResponse();
 		}
 		return false;
-	}
-
-	/**
-	 * Record performance data
-	 * 
-	 * @param startTime
-	 *        the time when the processing started
-	 * @param aContext
-	 *        the current {@link DisplayContext}
-	 */
-	protected void doPerformanceMeasuring(long startTime, TLInteractionContext aContext) {
-		if (PerformanceMonitor.isEnabled() && aContext != null) {
-			ProcessingInfo processingInfo = aContext.getProcessingInfo();
-			ResKey commandInfo = processingInfo.getCommandName();
-			Object contextInfo = processingInfo.getComponentName();
-
-			String theContext = (contextInfo != null) ? contextInfo.toString() : "";
-			ProcessingKind processingKind = processingInfo.getProcessingKind();
-			if (contextInfo == null && processingKind == ProcessingKind.JSP_RENDERING) {
-				theContext = processingInfo.getJSPName();
-			}
-
-			PerformanceMonitor.getInstance().stopMeasurement(startTime, processingKind, theContext, commandInfo, "");
-		}
 	}
 
 	/**

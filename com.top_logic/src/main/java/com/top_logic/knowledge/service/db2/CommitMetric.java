@@ -12,6 +12,7 @@ import io.micrometer.core.instrument.Metrics;
 import io.micrometer.core.instrument.Timer;
 
 import com.top_logic.knowledge.service.merge.MergeConflictException;
+import com.top_logic.util.error.ErrorReporting;
 
 /**
  * Metric of the commits of the knowledge base.
@@ -28,7 +29,13 @@ public enum CommitMetric {
 	/** Commit that has been refused, because of concurrent changes of the same objects. */
 	CONFLICT,
 
-	/** Commit that has failed for any other reason. */
+	/**
+	 * Commit that has been refused, because of the changes of the user: a violated constraint, or a
+	 * deleted object that is still in use.
+	 */
+	REJECTED,
+
+	/** Commit that has failed, because of an internal problem. */
 	ERROR;
 
 	/** Name of the metric with the number and the duration of the commits. */
@@ -65,7 +72,7 @@ public enum CommitMetric {
 				return CONFLICT;
 			}
 		}
-		return ERROR;
+		return ErrorReporting.isInternalError(failure) ? ERROR : REJECTED;
 	}
 
 }

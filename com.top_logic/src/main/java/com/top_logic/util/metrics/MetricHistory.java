@@ -12,11 +12,14 @@ import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.db.sql.Batch;
@@ -57,8 +60,14 @@ class MetricHistory {
 	/** Encoded name of the cluster node that has recorded the values, see {@link MetricKey#encodeText(String)}. */
 	private static final String NODE_NAME = "NODE_NAME";
 
-	/** Length of the period in milliseconds, see {@link MetricResolution#getMillis()}. */
+	/** Length of the period in milliseconds, see {@link MetricResolution#getMillis()}, or {@link #DETAILS}. */
 	private static final String RESOLUTION = "RESOLUTION";
+
+	/**
+	 * Value of {@link #RESOLUTION} for the values of an hour that are split by more tags. They have a value of
+	 * their own to not be confused with the ones created from the values of the minutes.
+	 */
+	private static final long DETAILS = -MetricResolution.HOUR.getMillis();
 
 	/** See {@link MetricKey#encodeMetric()}. */
 	private static final String METRIC = "METRIC";
@@ -108,6 +117,8 @@ class MetricHistory {
 	private final CompiledStatement _selectFirst;
 
 	private final CompiledStatement _selectLast;
+
+	private final CompiledStatement _selectNodes;
 
 	private final CompiledStatement _insert;
 
@@ -161,6 +172,12 @@ class MetricHistory {
 				columns(columnDef(max(column(START_TIME)), START_TIME)),
 				table(TABLE),
 				and(eqString(NODE_NAME), eqNumber(RESOLUTION)))).toSql(sqlDialect);
+		_selectNodes = query(
+			parameters(number(RESOLUTION), number(START_TIME), number(END_TIME)),
+			selectDistinct(
+				columns(columnDef(NODE_NAME)),
+				table(TABLE),
+				and(eqNumber(RESOLUTION), inTimeRange()))).toSql(sqlDialect);
 		_insert = query(
 			rowParameters(),
 			insert(
@@ -231,7 +248,14 @@ class MetricHistory {
 	 * </p>
 	 */
 	void record(long time, Collection<MetricSample> samples) throws SQLException {
-		write(MetricResolution.MINUTE, MetricResolution.MINUTE.floor(time), samples, true);
+		write(MetricResolution.MINUTE.getMillis(), MetricResolution.MINUTE.floor(time), samples, true);
+	}
+
+	/**
+	 * Adds the given values to the details of the hour containing the given time.
+	 */
+	void recordDetails(long time, Collection<MetricSample> samples) throws SQLException {
+		write(DETAILS, MetricResolution.HOUR.floor(time), samples, true);
 	}
 
 	/**
@@ -257,7 +281,7 @@ class MetricHistory {
 			for (Row row : selectPeriods(MetricResolution.MINUTE, hour, next)) {
 				samples.merge(row.sample().key(), row.sample(), MetricSample::append);
 			}
-			write(MetricResolution.HOUR, hour, samples.values(), false);
+			write(MetricResolution.HOUR.getMillis(), hour, samples.values(), false);
 		}
 	}
 
@@ -270,12 +294,13 @@ class MetricHistory {
 	 * </p>
 	 */
 	void deleteExpired(long now) throws SQLException {
-		deleteBefore(MetricResolution.MINUTE, now - _minuteRetention);
-		deleteBefore(MetricResolution.HOUR, now - _hourRetention);
+		deleteBefore(MetricResolution.MINUTE.getMillis(), now - _minuteRetention);
+		deleteBefore(MetricResolution.HOUR.getMillis(), now - _hourRetention);
+		deleteBefore(DETAILS, now - _hourRetention);
 	}
 
-	private void deleteBefore(MetricResolution resolution, long end) throws SQLException {
-		inTransaction(connection -> _delete.executeUpdate(connection, resolution.getMillis(),
+	private void deleteBefore(long resolution, long end) throws SQLException {
+		inTransaction(connection -> _delete.executeUpdate(connection, resolution,
 			MetricResolution.HOUR.floor(end)));
 	}
 
@@ -299,15 +324,71 @@ class MetricHistory {
 		MetricResolution resolution = resolution(from, to, now);
 		long start = resolution.floor(from);
 
-		List<Row> rows = selectMetric(metric, resolution, start, to);
+		List<Row> rows = selectMetric(metric, resolution.getMillis(), resolution, start, to);
 		if (resolution == MetricResolution.HOUR) {
 			// The values of the current hour are not condensed yet, those of the previous one possibly not.
 			long recent = Math.max(start, resolution.floor(now) - resolution.getMillis());
 			if (recent < to) {
-				rows.addAll(selectMetric(metric, MetricResolution.MINUTE, recent, to));
+				rows.addAll(selectMetric(metric, MetricResolution.MINUTE.getMillis(), MetricResolution.MINUTE, recent, to));
 			}
 		}
 
+		return timelines(rows, node, resolution);
+	}
+
+	/**
+	 * The {@link #recordDetails(long, Collection) details} of a metric.
+	 *
+	 * @see #load(String, String, long, long, long)
+	 */
+	List<MetricTimeline> loadDetails(String metric, String node, long from, long to) throws SQLException {
+		MetricResolution resolution = MetricResolution.HOUR;
+		return timelines(selectMetric(metric, DETAILS, resolution, resolution.floor(from), to), node, resolution);
+	}
+
+	/**
+	 * Joins the histories of a metric that has the same values on all nodes.
+	 *
+	 * <p>
+	 * If several nodes have stored a value for the same time, the one of the first node is used.
+	 * </p>
+	 *
+	 * @return At most one {@link MetricTimeline} for each combination of tag values, without a
+	 *         {@link MetricTimeline#node() node}.
+	 */
+	static List<MetricTimeline> join(List<MetricTimeline> timelines) {
+		Map<Map<String, String>, TreeMap<Long, MetricPoint>> points = new LinkedHashMap<>();
+		Map<Map<String, String>, MetricTimeline> first = new LinkedHashMap<>();
+		timelines.stream().sorted(Comparator.comparing(MetricTimeline::node)).forEach(timeline -> {
+			first.putIfAbsent(timeline.tags(), timeline);
+			TreeMap<Long, MetricPoint> joined = points.computeIfAbsent(timeline.tags(), key -> new TreeMap<>());
+			timeline.points().forEach(point -> joined.putIfAbsent(point.time(), point));
+		});
+		List<MetricTimeline> result = new ArrayList<>();
+		first.forEach((tags, timeline) -> result.add(new MetricTimeline(null, timeline.metric(), timeline.tags(),
+			timeline.resolution(), List.copyOf(points.get(tags).values()))));
+		return result;
+	}
+
+	/**
+	 * The names of all nodes with values in the given time range.
+	 */
+	List<String> loadNodes(long from, long to) throws SQLException {
+		return read(connection -> {
+			Set<String> nodes = new TreeSet<>();
+			for (MetricResolution resolution : MetricResolution.values()) {
+				try (ResultSet result = _selectNodes.executeQuery(connection, resolution.getMillis(),
+					resolution.floor(from), to)) {
+					while (result.next()) {
+						nodes.add(MetricKey.decodeText(result.getString(1)));
+					}
+				}
+			}
+			return List.copyOf(nodes);
+		});
+	}
+
+	private static List<MetricTimeline> timelines(List<Row> rows, String node, MetricResolution resolution) {
 		Map<Series, TreeMap<Long, MetricSample>> stored = new LinkedHashMap<>();
 		Map<Series, TreeMap<Long, MetricSample>> condensed = new LinkedHashMap<>();
 		String nodeName = node == null ? null : nodeName(node);
@@ -341,15 +422,15 @@ class MetricHistory {
 			: MetricResolution.HOUR;
 	}
 
-	private void write(MetricResolution resolution, long time, Collection<MetricSample> samples, boolean append)
+	private void write(long resolution, long time, Collection<MetricSample> samples, boolean append)
 			throws SQLException {
 		if (samples.isEmpty()) {
 			return;
 		}
 		inTransaction(connection -> {
 			Map<MetricKey, MetricSample> existing = new HashMap<>();
-			try (ResultSet result = _selectPeriods.executeQuery(connection, _node, resolution.getMillis(), time,
-				time + resolution.getMillis())) {
+			try (ResultSet result = _selectPeriods.executeQuery(connection, _node, resolution, time,
+				time + 1)) {
 				while (result.next()) {
 					MetricSample sample = readSample(result, 1);
 					existing.put(sample.key(), sample);
@@ -380,9 +461,9 @@ class MetricHistory {
 		});
 	}
 
-	private void addRow(Batch batch, MetricResolution resolution, long time, MetricSample sample)
+	private void addRow(Batch batch, long resolution, long time, MetricSample sample)
 			throws SQLException {
-		batch.addBatch(_node, resolution.getMillis(), sample.key().encodeMetric(), sample.key().encodeTags(), time,
+		batch.addBatch(_node, resolution, sample.key().encodeMetric(), sample.key().encodeTags(), time,
 			sample.count(), sample.sum(), sample.min(), sample.max());
 	}
 
@@ -399,12 +480,12 @@ class MetricHistory {
 		});
 	}
 
-	private List<Row> selectMetric(String metric, MetricResolution resolution, long from, long to)
+	private List<Row> selectMetric(String metric, long rowType, MetricResolution resolution, long from, long to)
 			throws SQLException {
 		String name = MetricKey.create(metric, Map.of()).encodeMetric();
 		return read(connection -> {
 			List<Row> rows = new ArrayList<>();
-			try (ResultSet result = _selectMetric.executeQuery(connection, name, resolution.getMillis(), from, to)) {
+			try (ResultSet result = _selectMetric.executeQuery(connection, name, rowType, from, to)) {
 				while (result.next()) {
 					rows.add(new Row(result.getString(1), resolution, result.getLong(4), readSample(result, 2)));
 				}

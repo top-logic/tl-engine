@@ -219,6 +219,7 @@ public class TestControlStateSchema extends TestCase {
 		button.setBadge(new BadgeDisplay("3", false, BadgeRole.ERROR, "3 new"));
 		button.setFileChooser(FileChooserDisplay.of(".pdf", true));
 		button.setCommandId(COMMAND_ID);
+		button.setContent(new ReactTextControl(createContext(), "content"));
 
 		assertEquals(properties(ButtonState.class), KEYS);
 	}

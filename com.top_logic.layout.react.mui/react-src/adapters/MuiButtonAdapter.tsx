@@ -1,6 +1,7 @@
 import { React, ThemeIcon, buttonPartAttributes, buttonLinkAttributes, buttonKeyHint, StateBadge, useButtonDefaults } from 'tl-react-bridge';
 import type { ButtonPartProps, PartRef } from 'tl-react-bridge';
 import Button from '@mui/material/Button';
+import ButtonBase from '@mui/material/ButtonBase';
 import IconButton from '@mui/material/IconButton';
 import ListItemIcon from '@mui/material/ListItemIcon';
 import ListItemText from '@mui/material/ListItemText';
@@ -9,7 +10,7 @@ import ToggleButton from '@mui/material/ToggleButton';
 import Typography from '@mui/material/Typography';
 import type { SxProps, Theme } from '@mui/material/styles';
 import {
-  ACTIVE_SX, LINK_SX, ICON_ALONE_CLASS, ICON_WITH_LABEL_CLASS, buttonColor, buttonVariant, iconButtonColor,
+  ACTIVE_SX, COVER_SX, LINK_SX, ICON_ALONE_CLASS, ICON_WITH_LABEL_CLASS, buttonColor, buttonVariant, iconButtonColor,
 } from './button-look';
 
 /** An entry of a menu spans the menu. */
@@ -34,6 +35,7 @@ const TOGGLE_VALUE = 'on';
  * Draws the part `Button` ({@link ButtonPartProps}) with Material UI:
  *
  * <ul>
+ * <li>a button covering a display ({@link ButtonPartProps.cover}) → an empty `ButtonBase` stretched over it;</li>
  * <li>an entry of a menu (appearance `menu-item`) → a `ListItemButton` showing icon and label (the
  *     MUI `MenuItem` works only inside an MUI menu, and the menu around the entry is TopLogic's);
  *     active, or checked in a radio group ({@link ButtonPartProps.radio}) → `selected`; danger → the error color;</li>
@@ -63,7 +65,7 @@ const TOGGLE_VALUE = 'on';
 const MuiButtonAdapter: React.FC<ButtonPartProps> = (props) => {
   const {
     id, ref, href, target: _target, label, image, display, appearance, danger: dangerTone, small, active, checked, radio,
-    disabled, busy, tabIndex, tooltip: _tooltip, keyGesture: _keyGesture, keyHint: _keyHint, badge, className, onClick: press,
+    disabled, busy, cover, tabIndex, tooltip: _tooltip, keyGesture: _keyGesture, keyHint: _keyHint, badge, className, onClick: press,
     onMouseDown, onPointerDown, onKeyDown, ...attributes
   } = props;
   // A busy button keeps the focus: it is not disabled, its press is dropped. A disabled link is an anchor, which the
@@ -87,6 +89,10 @@ const MuiButtonAdapter: React.FC<ButtonPartProps> = (props) => {
   const common = { id, ref: ref as PartRef<HTMLButtonElement>, disabled, tabIndex, className, onClick, onMouseDown, onPointerDown, onKeyDown };
   // A link is an anchor also while disabled, when it has no address.
   const link = href === undefined ? {} : { component: 'a' as const, ...buttonLinkAttributes(props) };
+
+  if (cover) {
+    return <ButtonBase {...common} sx={COVER_SX} {...accessibility} />;
+  }
 
   if (appearance === 'menu-item') {
     // The key of the entry at its end, as MUI shows the shortcut of a menu item; aria-keyshortcuts announces it.

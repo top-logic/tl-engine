@@ -38,6 +38,18 @@ export const LINK_SX: SxProps<Theme> = {
 };
 
 /**
+ * A button covering the display it stands in: the whole of it, with a ring around the display while it has the
+ * keyboard focus. The ring lies inside, as a table cell cuts off what stands out of it.
+ */
+export const COVER_SX: SxProps<Theme> = {
+  position: 'absolute',
+  inset: 0,
+  width: '100%',
+  borderRadius: 1,
+  '&.Mui-focusVisible': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: '-2px' },
+};
+
+/**
  * The MUI `Button` variant of an appearance: `primary` → `contained`, `ghost` and `link` →
  * `text`, otherwise `outlined`.
  */

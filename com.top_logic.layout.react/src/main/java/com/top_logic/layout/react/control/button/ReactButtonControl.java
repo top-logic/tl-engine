@@ -188,6 +188,23 @@ public class ReactButtonControl extends ReactControl {
 	}
 
 	/**
+	 * Lets the button display the given control instead of its image and its label.
+	 *
+	 * <p>
+	 * The button is as large as the control and looks like it, in the color of a link while it can be
+	 * pressed. The control takes no input of its own: a press anywhere on it, also on a link in it,
+	 * presses the button. The {@link #setLabel(String) label} stays the accessible name of the button
+	 * and must say what the control displays.
+	 * </p>
+	 *
+	 * @param content
+	 *        The control to display, {@code null} to show image and label. The button disposes it.
+	 */
+	public void setContent(ReactControl content) {
+		putState(ButtonState.CONTENT__PROP, content);
+	}
+
+	/**
 	 * Sets the disabled state of the button.
 	 *
 	 * @param disabled

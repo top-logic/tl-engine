@@ -151,7 +151,7 @@ export {
 export type {
   ActivationAction, ActivationButtonProps, ActivationMode, ActivationOpenButtonProps, ActivationProps,
 } from './bridge/activatable';
-export { INTERACTIVE_SELECTOR, isInteractiveWithin, isInteractiveTarget, isOperableTarget, isLinkTarget, isRepeatedClick, operableSelector } from './bridge/interactive';
+export { COVER_ATTR, INTERACTIVE_SELECTOR, isInteractiveWithin, isInteractiveTarget, isOperableTarget, isLinkTarget, isRepeatedClick, operableSelector } from './bridge/interactive';
 export { ATTR_LONG_PRESS, LONG_PRESS_EVENT } from './bridge/touch-drag';
 export type { PointerDragOptions } from './bridge/pointer-drag';
 export { useResizeGesture, RESIZE_EDGES, RESIZE_EDGE_ATTR, RESIZE_CURSORS } from './bridge/resize-gesture';

@@ -8,6 +8,7 @@ import type { PopoverPlacement } from './popover';
 import type { SurfaceLevel } from './surface';
 import { TOOLTIP_ATTR, TOOLTIP_WHEN_ATTR, WHEN_TRUNCATED } from './tooltip-host';
 import { ariaKeyShortcuts, formatGesture } from './gesture-format';
+import { COVER_ATTR } from './interactive';
 
 // The parts (atoms) of the React UI: the presentational elements the controls draw themselves with
 // - a button, the trigger of a menu, the toggle disclosing content, a checkbox, a text box, the value
@@ -107,6 +108,14 @@ export interface ButtonPartProps extends PartAttributes {
 
   /** The icon, a theme image in its encoded form (see `ThemeIcon`); absent: none. */
   image?: string;
+
+  /**
+   * Whether the button covers a display drawn by the control around it: it draws neither label nor
+   * icon nor a surface of its own, and fills the positioned element it stands in
+   * (`position: absolute`, all insets 0), so that a press anywhere on the display presses it. The
+   * display names no tooltip of the button: only an explicit {@link tooltip} is shown.
+   */
+  cover?: boolean;
 
   /**
    * What the button shows. A button without {@link image} shows its label in every mode. Inside a
@@ -1611,11 +1620,13 @@ export function buttonLinkAttributes(props: ButtonPartProps): {
  *     instead (see {@link buttonKeyHint});</li>
  * <li>`aria-keyshortcuts` for a button with a {@link ButtonPartProps.keyGesture key}
  *     ({@link ariaKeyShortcuts});</li>
- * <li>`aria-disabled` and `aria-busy` for a {@link ButtonPartProps.busy busy} button.</li>
+ * <li>`aria-disabled` and `aria-busy` for a {@link ButtonPartProps.busy busy} button;</li>
+ * <li>for a button {@link ButtonPartProps.cover covering} a display the label as `aria-label`, no tooltip but an
+ *     explicit one, and the mark {@link COVER_ATTR}.</li>
  * </ul>
  */
 export function buttonPartAttributes(props: ButtonPartProps): Record<string, string | number | boolean | undefined> {
-  const { label, image, display, appearance, active, checked, radio, tooltip, badge, busy, keyGesture } = props;
+  const { label, image, display, appearance, active, checked, radio, tooltip, badge, busy, keyGesture, cover } = props;
   const asMenuItem = appearance === 'menu-item';
   const iconOnly = display === 'icon-only';
   const result: Record<string, string | number | boolean | undefined> = {
@@ -1624,12 +1635,13 @@ export function buttonPartAttributes(props: ButtonPartProps): Record<string, str
     'aria-pressed': asMenuItem ? undefined : checked !== undefined ? checked : active ? true : undefined,
     'aria-current': asMenuItem && active ? 'true' : undefined,
     'aria-checked': asMenuItem && checked !== undefined ? checked : undefined,
-    'aria-label': image || iconOnly ? labelWithBadge(label, badge) : undefined,
+    'aria-label': image || iconOnly || cover ? labelWithBadge(label, badge) : undefined,
     // Only when busy: an absent key keeps the aria-disabled of a disabled link (buttonLinkAttributes).
     ...(busy ? { 'aria-disabled': true, 'aria-busy': true } : {}),
     'aria-keyshortcuts': keyGesture ? ariaKeyShortcuts(keyGesture) : undefined,
+    ...(cover ? { [COVER_ATTR]: '' } : {}),
   };
-  const tooltipText = tooltip ?? label;
+  const tooltipText = cover ? tooltip : tooltip ?? label;
   // A menu entry shows its key beside the label (buttonKeyHint), not in its tooltip.
   const keyText = asMenuItem ? null : buttonKeyHint(props);
   if (keyText !== null) {

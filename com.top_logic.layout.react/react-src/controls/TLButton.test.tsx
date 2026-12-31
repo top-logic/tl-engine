@@ -420,3 +420,57 @@ describe('TLButton in a table row (ButtonDefaults small)', () => {
     expect(button().hasAttribute('data-tooltip')).toBe(false);
   });
 });
+
+describe('TLButton with a content', () => {
+  const CONTENT = { controlId: 'content', module: 'TestContent', state: {} };
+
+  beforeAll(() => {
+    register('TestContent', ({ controlId }: TLCellProps) => <a id={controlId} href="#x">3 / 12</a>);
+  });
+
+  function cover(): HTMLElement {
+    return document.querySelector<HTMLElement>('.tl-button-cover')!;
+  }
+
+  it('shows the content beside an empty button named by its label', () => {
+    mountButton({ content: CONTENT, appearance: 'link' });
+
+    expect(document.getElementById('content')!.textContent).toBe('3 / 12');
+    expect(button().tagName).toBe('BUTTON');
+    expect(button().childElementCount).toBe(0);
+    expect(button().getAttribute('aria-label')).toBe(LABEL);
+    // A link must not stand in a button, and must take neither focus nor press itself.
+    expect(button().contains(document.getElementById('content'))).toBe(false);
+    expect(document.getElementById('content')!.closest('[inert]')).not.toBeNull();
+    expect(button().closest('[inert]')).toBeNull();
+  });
+
+  it('leaves the tooltip to its surroundings unless it has one of its own', () => {
+    mountButton({ content: CONTENT });
+    expect(button().hasAttribute('data-tooltip')).toBe(false);
+    act(() => unmount(ROOT_ID));
+    findMountPoint(ROOT_ID)?.remove();
+
+    mountButton({ content: CONTENT, tooltip: 'No tickets', disabled: true });
+    expect(button().getAttribute('data-tooltip')).toBe('text:No tickets');
+    expect(button().disabled).toBe(true);
+    expect(cover().getAttribute('data-tl-state')).toBe('disabled');
+  });
+
+  it('runs its command once for a double click', async () => {
+    mountButton({ content: CONTENT });
+
+    act(() => { button().dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 })); });
+    await settle();
+    answers.splice(0).forEach((release) => release());
+    await settle();
+    act(() => { button().dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 })); });
+    await settle();
+    expect(sent).toEqual(['click']);
+  });
+
+  it('shows nothing while hidden', () => {
+    mountButton({ content: CONTENT, hidden: true });
+    expect(cover()).toBeNull();
+  });
+});

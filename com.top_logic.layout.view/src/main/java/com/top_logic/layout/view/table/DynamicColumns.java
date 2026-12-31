@@ -39,6 +39,7 @@ import com.top_logic.layout.view.channel.InputValues;
 import com.top_logic.layout.view.channel.Inputs;
 import com.top_logic.layout.view.channel.ItemFunction;
 import com.top_logic.layout.view.channel.Supplies;
+import com.top_logic.layout.view.command.ViewCommand;
 import com.top_logic.model.TLType;
 import com.top_logic.model.annotate.ui.ValueColor;
 import com.top_logic.model.search.expr.ReadDenied;
@@ -94,7 +95,7 @@ public class DynamicColumns implements ColumnDeclaration {
 	 */
 	@TagName(TAG_NAME)
 	public interface Config
-			extends ColumnDeclaration.Config<DynamicColumns>, Inputs, ColumnExportConfig, ValueAsConfig {
+			extends ColumnDeclaration.Config<DynamicColumns>, Inputs, ColumnExportConfig, CellCommandConfig {
 
 		/** Configuration name for {@link #getColumnAs()}. */
 		String COLUMN_AS = "column-as";
@@ -753,6 +754,31 @@ public class DynamicColumns implements ColumnDeclaration {
 		@BooleanDefault(true)
 		boolean getSortable();
 
+		/**
+		 * The command a press on the value of a cell runs, see {@link CellCommandConfig}. In addition
+		 * to the value of the cell and the row, it sees the object the column stands for as the
+		 * variable {@value #DEFAULT_COLUMN_AS}, or by the name given with {@value #COLUMN_AS}.
+		 *
+		 * <p>
+		 * Example opening the details of an amount computed for an account and a year:
+		 * </p>
+		 *
+		 * <pre>
+		 * &lt;dynamic-columns name="year" columns="$years" column-as="year" value="..." type="tl.core:Double"&gt;
+		 *     &lt;on-activate class="com.top_logic.layout.view.command.GenericViewCommand"&gt;
+		 *         &lt;execute-script function="{'account': $row, 'year': $year}"&gt;
+		 *             &lt;with-result&gt;&lt;write-channel name="opened"/&gt;&lt;/with-result&gt;
+		 *         &lt;/execute-script&gt;
+		 *     &lt;/on-activate&gt;
+		 * &lt;/dynamic-columns&gt;
+		 * </pre>
+		 */
+		@Override
+		@Supplies(value = ValueAsConfig.DEFAULT_VALUE_AS, renamedBy = ValueAsConfig.VALUE_AS)
+		@Supplies(value = RowAsConfig.DEFAULT_ROW_AS, renamedBy = RowAsConfig.ROW_AS)
+		@Supplies(value = DEFAULT_COLUMN_AS, renamedBy = COLUMN_AS)
+		PolymorphicConfiguration<? extends ViewCommand> getOnActivate();
+
 	}
 
 	private final String _name;
@@ -776,6 +802,9 @@ public class DynamicColumns implements ColumnDeclaration {
 
 	/** Reports the values not fitting their type. */
 	private final ValueMismatches _mismatches;
+
+	/** The command of the cells, {@code null} for none. */
+	private final CellCommand _onActivate;
 
 	/**
 	 * Creates a {@link DynamicColumns} showing one column per object of the given set.
@@ -890,12 +919,13 @@ public class DynamicColumns implements ColumnDeclaration {
 	public DynamicColumns(String name, boolean readonly, ColumnExport export, boolean sortable,
 			Function<ColumnResolution, DynamicColumnSet> columns, List<InputRef> inputs,
 			ReactControlProvider display, ColumnBinding binding) {
-		this(name, readonly, export, sortable, columns, inputs, display, binding, ValueMismatches.undeclared());
+		this(name, readonly, export, sortable, columns, inputs, display, binding, ValueMismatches.undeclared(), null);
 	}
 
 	private DynamicColumns(String name, boolean readonly, ColumnExport export, boolean sortable,
 			Function<ColumnResolution, DynamicColumnSet> columns, List<InputRef> inputs,
-			ReactControlProvider display, ColumnBinding binding, ValueMismatches mismatches) {
+			ReactControlProvider display, ColumnBinding binding, ValueMismatches mismatches,
+			CellCommand onActivate) {
 		_name = name;
 		_readonly = readonly;
 		_export = export;
@@ -905,6 +935,7 @@ public class DynamicColumns implements ColumnDeclaration {
 		_display = display;
 		_binding = binding;
 		_mismatches = mismatches;
+		_onActivate = onActivate;
 	}
 
 	/**
@@ -915,7 +946,8 @@ public class DynamicColumns implements ColumnDeclaration {
 		this(config.getName(), config.getReadonly(), ColumnExport.of(context, config),
 			config.getSortable(), scripted(context, config), config.getInputs(),
 			context.getInstance(config.getDisplay()),
-			AbstractColumnDeclaration.binding(context, config.getFilter()), ValueMismatches.of(config));
+			AbstractColumnDeclaration.binding(context, config.getFilter()), ValueMismatches.of(config),
+			CellCommand.compile(context, config));
 	}
 
 	/**
@@ -991,7 +1023,8 @@ public class DynamicColumns implements ColumnDeclaration {
 				scope.context(), _binding, set.width(column), editing, set.aggregate(column),
 				set.comparator(column), !set.visible(column), _export, set.tooltip(column), set.cellClass(column),
 				set.cellRole(column), _display, _sortable, set.align(column), set.exists(column), null, set.header(column),
-				ChannelCondition.ALWAYS, null, _mismatches));
+				ChannelCondition.ALWAYS, null, _mismatches,
+				_onActivate == null ? null : _onActivate.forColumn(column)));
 		}
 		return result;
 	}

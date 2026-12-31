@@ -311,6 +311,9 @@ public interface ButtonState extends com.top_logic.layout.react.state.ControlSta
 	/** @see #getCommandId() */
 	String COMMAND_ID__PROP = "commandId";
 
+	/** @see #getContent() */
+	String CONTENT__PROP = "content";
+
 	/**
 	 * The label of the button.
 	 */
@@ -515,6 +518,23 @@ public interface ButtonState extends com.top_logic.layout.react.state.ControlSta
 	 * @see #getCommandId()
 	 */
 	com.top_logic.layout.react.state.ButtonState setCommandId(String value);
+
+	/**
+	 * What the button displays instead of its {@link #getImage()} and its {@link #getLabel()}, e.g. the value of
+	 * a table cell. The display itself takes no input: a press anywhere on it presses the button,
+	 * whose {@link #getLabel()} is its accessible name. Absent: the button shows its image and label.
+	 */
+	com.top_logic.layout.react.state.ChildControl getContent();
+
+	/**
+	 * @see #getContent()
+	 */
+	com.top_logic.layout.react.state.ButtonState setContent(com.top_logic.layout.react.state.ChildControl value);
+
+	/**
+	 * Checks, whether {@link #getContent()} has a value.
+	 */
+	boolean hasContent();
 
 	@Override
 	com.top_logic.layout.react.state.ButtonState setHidden(boolean value);

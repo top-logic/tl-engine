@@ -242,3 +242,60 @@
   width: var(--tl-size-control-sm);
   height: var(--tl-size-control-sm);
 }
+
+/* --- Knopf über einer Anzeige (der Wert einer Tabellenzelle, der ein Kommando auslöst, #31095) ------ */
+
+/* Die Anzeige kann selbst Links oder Felder enthalten, ein button darf das nicht: sie steht unbedienbar (inert) neben
+   einem leeren Knopf, der sie ganz bedeckt. Beide zusammen sind so breit wie die Anzeige, nicht wie die Zelle. */
+.tl-button-cover {
+  display: inline-flex;
+  align-items: center;
+  position: relative;
+  min-width: 0;
+  max-width: 100%;
+}
+.tl-button-cover[hidden] { display: none; }
+
+/* Unterstrichen wie der Link in einem Feld (field.css): ein Thema kann Links in der Farbe des Textes zeigen. */
+.tl-button-cover__content {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+  color: var(--tl-text-link);
+  text-decoration: underline;
+}
+
+/* Der Lesewert nennt seine Farbe selbst; Pill, Ton und Farbrolle behalten ihre. */
+.tl-button-cover__content .tl-field-value {
+  color: inherit;
+}
+
+.tl-button-cover:hover > .tl-button-cover__content {
+  color: var(--tl-text-link-hover);
+}
+
+.tl-button-cover[data-tl-state~="disabled"] > .tl-button-cover__content {
+  color: var(--tl-text-primary);
+  text-decoration: none;
+}
+
+.tl-button-cover__button {
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--tl-radius-sm);
+  background: transparent;
+  cursor: pointer;
+}
+.tl-button-cover__button[hidden] { display: none; }
+
+.tl-button-cover__button:disabled {
+  cursor: default;
+}
+
+/* Die Zelle schneidet ab: der Fokusring liegt nach innen, wie der des Felds in der Zelle (table.css). */
+.tl-button-cover__button:focus-visible {
+  outline-offset: calc(-1 * var(--tl-focus-offset));
+}

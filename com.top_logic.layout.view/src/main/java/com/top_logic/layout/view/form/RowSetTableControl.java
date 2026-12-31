@@ -88,6 +88,7 @@ import com.top_logic.layout.view.model.ReadValues;
 import com.top_logic.layout.view.model.TableFilterBinding;
 import com.top_logic.layout.view.model.TreePlaces;
 import com.top_logic.layout.view.table.AttributeColumn;
+import com.top_logic.layout.view.table.CellCommands;
 import com.top_logic.layout.view.table.CellEditing;
 import com.top_logic.layout.view.table.ColumnDeclaration;
 import com.top_logic.layout.view.table.ColumnDeclarations;
@@ -2395,7 +2396,9 @@ public class RowSetTableControl extends ReactPanelControl {
 			rowObjects = List.of();
 		}
 		List<ColumnSetup> setups = new ArrayList<>(_columns.size());
-		columns.addAll(createDataColumns(scope, editMode, setups));
+		// A dialog opened for a cell edits its row as the table does.
+		CellCommands cellCommands = new CellCommands(_context.withScope(OuterEdit.class, outerEdit()));
+		columns.addAll(createDataColumns(scope, editMode, setups, cellCommands));
 		_hiddenByDefault = ColumnDeclarations.hiddenByDefault(setups);
 		_dataSetups = setups;
 
@@ -2497,6 +2500,8 @@ public class RowSetTableControl extends ReactPanelControl {
 			_tableControl.cleanupTree();
 		}
 		_tableControl = new TableViewControl<>(_context, view, view.hierarchy() != null);
+		// The columns are built anew with every table control, which ends the following with its own disposal.
+		cellCommands.follow(_tableControl, this::computeAsEdited);
 		TableViewControl<TLObject> shown = _tableControl;
 		_columnRefresh = () -> refreshColumnsAndDeclaredFilters(existence, view, columns);
 		_existence = existence.observe(absent -> {
@@ -2746,9 +2751,11 @@ public class RowSetTableControl extends ReactPanelControl {
 	 *        Whether the rows may be changed, so that editable cells render their inputs.
 	 * @param setups
 	 *        Collects the resolved {@link ColumnSetup}s, for per-session UI installation.
+	 * @param cellCommands
+	 *        Creates the buttons of the columns running a command on their cells.
 	 */
 	private List<Column<TLObject, ?>> createDataColumns(ColumnResolution scope, boolean editMode,
-			List<ColumnSetup> setups) {
+			List<ColumnSetup> setups, CellCommands cellCommands) {
 		if (scope == null) {
 			return List.of();
 		}
@@ -2763,7 +2770,7 @@ public class RowSetTableControl extends ReactPanelControl {
 		for (ColumnSetup resolved : ColumnDeclarations.resolve(declarations, scope)) {
 			ColumnSetup setup = _rowEditable == null ? resolved : resolved.restrictedTo(_rowEditable);
 			setups.add(setup);
-			columns.add(new EditAwareColumn<>(setup.buildColumn(), setup, editMode));
+			columns.add(new EditAwareColumn<>(setup.buildColumn(cellCommands), setup, editMode));
 		}
 		return columns;
 	}

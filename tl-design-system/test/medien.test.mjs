@@ -71,7 +71,7 @@ function typoRegel(n) {
 test('prose: Schrift nur aus den Typo-Klassen', () => {
   const soll = {
     'heading-lg': ['h1'], 'heading-md': ['h2'], 'heading-sm': ['h3', 'h4', 'h5', 'h6'],
-    body: ['p', 'li'], 'body-strong': ['th'], code: ['code', 'pre'],
+    body: ['p', 'li'], 'body-strong': ['th'], code: ['code', 'kbd', 'samp', 'tt', 'pre'],
   };
   for (const [n, els] of Object.entries(soll)) {
     const sel = typoRegel(n);
@@ -85,6 +85,21 @@ test('prose: Schrift nur aus den Typo-Klassen', () => {
   assert.match(alle('prose', '.tl-prose a:hover'), /var\(--tl-text-link-hover\)/);
   assert.match(alle('prose', '.tl-prose td'), /var\(--tl-border-separator\)/);
   assert.match(alle('prose', '.tl-prose blockquote'), /var\(--tl-border-separator\)/);
+});
+
+test('prose: kbd, samp und tt sehen aus wie code', () => {
+  for (const el of ['kbd', 'samp', 'tt']) {
+    assert.equal(alle('prose', `.tl-prose ${el}`), alle('prose', '.tl-prose code'), `.tl-prose ${el}`);
+  }
+  assert.match(alle('prose', '.tl-prose code'), /background:\s*var\(--tl-surface-code\)/);
+});
+
+test('prose: Code in Code trägt keine zweite Fläche und keinen zweiten Innenabstand', () => {
+  const css = ohneKommentar(readGenerated('prose', 'prose.css'));
+  const regel = /\.tl-prose :is\(pre, code, kbd, samp, tt\) :is\(code, kbd, samp, tt\)\s*\{([^}]*)\}/.exec(css);
+  assert.ok(regel, 'die Regel für Code in Code fehlt');
+  assert.match(regel[1], /padding:\s*0;/);
+  assert.match(regel[1], /background:\s*transparent;/);
 });
 
 test('overlay: fill, base, action', () => {

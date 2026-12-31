@@ -11,17 +11,22 @@
  * - An element of unknown type stays an element of that type: a block that holds blocks (e.g. a
  *   <div> around paragraphs) or a block that holds text (e.g. a <div> with text), each with
  *   editable content, and an inline element with text (e.g. a <span class> or a <sup>) as a mark
- *   on the text.
+ *   on the text. Such an element is also kept within code and in a code block, and where it stands
+ *   in or directly next to an element of the same type.
  * - What cannot be edited safely or without changing its structure is kept as an opaque piece of
  *   source: an element that would act in the page (a script, an embedded frame, an event handler
  *   attribute, a script address), an element whose content mixes text with blocks, and an empty
  *   inline element. The editor shows its source and writes it back unchanged.
  *
  * Content pasted from the clipboard is parsed without this extension, so that pasting from another
- * application brings formatting the editor offers, not the markup of that application.
+ * application brings formatting the editor offers, not the markup of that application. Only the
+ * elements that look like code (see {@link CODE_LIKE_TAGS}) are kept like code itself, without
+ * their attributes.
  */
-import { Extension, Mark, Node, getExtensionField } from '@tiptap/react';
-import type { AnyExtension } from '@tiptap/react';
+import { Extension, Mark, Node, getExtensionField, resolveExtensions } from '@tiptap/react';
+import type { AnyExtension, Editor } from '@tiptap/react';
+import Code from '@tiptap/extension-code';
+import CodeBlock from '@tiptap/extension-code-block';
 import { DOMParser as PMDOMParser } from '@tiptap/pm/model';
 import type { Schema, TagParseRule } from '@tiptap/pm/model';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
@@ -35,14 +40,23 @@ const TAG = 'tag';
 /** Name of the attribute holding the source of an opaque piece of HTML. */
 const SOURCE = 'source';
 
+/**
+ * Name of the attribute telling elements of the same type apart that wrap the same or adjacent
+ * text, see {@link occurrence}.
+ */
+const OCCURRENCE = 'occurrence';
+
 /** Node holding an element of unknown type whose content is blocks. */
 export const HTML_BLOCK = 'htmlBlock';
 
 /** Node holding an element of unknown type whose content is text. */
 export const HTML_TEXT_BLOCK = 'htmlTextBlock';
 
-/** Mark for an inline element of unknown type around text. */
+/** Mark for an inline element of unknown type around text, enclosing the formatting of the text. */
 export const HTML_INLINE = 'htmlInline';
+
+/** Mark for an inline element of unknown type around text, standing within formatting of the text. */
+export const HTML_INLINE_INNER = 'htmlInlineInner';
 
 /** Node holding an opaque piece of HTML in place of a block. */
 export const HTML_SOURCE_BLOCK = 'htmlSourceBlock';
@@ -101,6 +115,12 @@ const CONTAINER_TAGS = new Set([
   'body', 'dl', 'address', 'article', 'aside', 'blockquote', 'center', 'dd', 'details', 'dialog', 'div',
   'fieldset', 'figure', 'footer', 'form', 'header', 'li', 'main', 'nav', 'section', 'td', 'th',
 ]);
+
+/** Elements the editor reads as formatting of the text, besides a span with a style. */
+const FORMATTING_TAGS = new Set(['a', 'b', 'code', 'del', 'em', 'i', 's', 'strike', 'strong', 'u']);
+
+/** Inline elements of unknown type that look like code and are pasted like code. */
+const CODE_LIKE_TAGS = new Set(['kbd', 'samp', 'tt']);
 
 /** Element type names that can be written as an element of their own. */
 const TAG_NAME = /^[a-z][a-z0-9-]*$/;
@@ -363,6 +383,53 @@ const HtmlTextBlock = Node.create({
   },
 });
 
+/** Whether the given element is the styled text of the editor, see TextStyle. */
+function isStyledText(element: Element): boolean {
+  return element.localName === 'span' && element.hasAttribute('style');
+}
+
+/** Whether the given inline element stands within formatting of the text. */
+function inFormatting(element: Element): boolean {
+  for (let outer = element.parentElement; outer != null && !BLOCK_TAGS.has(outer.localName); outer = outer.parentElement) {
+    if (FORMATTING_TAGS.has(outer.localName) || isStyledText(outer)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Tells the given inline element apart from those of the same type it stands in or directly next to.
+ *
+ * Equal marks on the same or on adjacent text are one mark to the editor, so that the elements of
+ * `<kbd><kbd>Ctrl</kbd><kbd>S</kbd></kbd>` would become a single one. The value is the number of
+ * enclosing elements of the same type, and which of two alternating values the element has in a row
+ * of adjacent ones.
+ */
+function occurrence(element: Element): string {
+  let depth = 0;
+  for (let outer = element.parentElement; outer != null && !BLOCK_TAGS.has(outer.localName); outer = outer.parentElement) {
+    if (outer.localName === element.localName) {
+      depth++;
+    }
+  }
+  let index = 0;
+  for (let before = element.previousSibling; before != null && before.nodeName === element.nodeName; before = before.previousSibling) {
+    index++;
+  }
+  return depth + '.' + (index % 2);
+}
+
+/** The rule reading an inline element of unknown type, for those within formatting or for the others. */
+function inlineRule(inner: boolean): TagParseRule {
+  return {
+    tag: '*',
+    priority: UNKNOWN_PRIORITY,
+    getAttrs: (element: HTMLElement) => isUnknown(element) && !isBlock(element) && !isStyledText(element)
+      && (element.textContent || '') !== '' && inFormatting(element) === inner ? {} : false,
+  };
+}
+
 /** Inline element of unknown type around text, e.g. a <span class> or a <sup>. */
 const HtmlInline = Mark.create({
   name: HTML_INLINE,
@@ -371,23 +438,62 @@ const HtmlInline = Mark.create({
   excludes: '',
 
   addAttributes() {
-    return unknownElementAttributes(HTML_INLINE);
+    return {
+      ...unknownElementAttributes(this.name),
+      [OCCURRENCE]: {
+        default: '',
+        rendered: false,
+        parseHTML: occurrence,
+      },
+    };
   },
 
   parseHTML() {
-    return [{
-      tag: '*',
-      priority: UNKNOWN_PRIORITY,
-      getAttrs: (element: HTMLElement) => isUnknown(element) && !isBlock(element)
-        // A span with a style is the styled text of the editor, see TextStyle.
-        && !(element.localName === 'span' && element.hasAttribute('style'))
-        && (element.textContent || '') !== '' ? {} : false,
-    }];
+    return [inlineRule(false)];
   },
 
   renderHTML({ mark }) {
     return [mark.attrs[TAG], mark.attrs[HTML_ATTRIBUTES] || {}, 0];
   },
+});
+
+/**
+ * Inline element of unknown type within formatting of the text, e.g. the <kbd> in
+ * `<code>press <kbd>S</kbd> now</code>`.
+ *
+ * The marks on a text are written in the order of their extensions. This one is the last, so that
+ * the formatting around the element stays in one piece.
+ */
+const HtmlInlineInner = HtmlInline.extend({
+  name: HTML_INLINE_INNER,
+  priority: 1,
+
+  parseHTML() {
+    return [inlineRule(true)];
+  },
+});
+
+/** The marks for inline elements of unknown type. */
+const INLINE_MARKS = [HTML_INLINE, HTML_INLINE_INNER];
+
+/** The names of all marks of the given editor. */
+function markNames(editor: Editor | undefined): string[] {
+  return resolveExtensions(editor?.options.extensions || [])
+    .filter((extension) => extension.type === 'mark')
+    .map((extension) => extension.name);
+}
+
+/** Code within text: takes no other formatting, but keeps the elements of unknown type in and around it. */
+const HtmlCode = Code.extend({
+  excludes() {
+    return markNames(this.editor).filter((name) => !INLINE_MARKS.includes(name)).join(' ');
+  },
+});
+
+/** Code block: takes no formatting, but keeps the inline elements of unknown type in it, also as opaque source. */
+const HtmlCodeBlock = CodeBlock.extend({
+  content: '(text | ' + HTML_SOURCE_INLINE + ')*',
+  marks: INLINE_MARKS.join(' '),
 });
 
 /**
@@ -475,7 +581,7 @@ const HtmlSourceInline = Node.create({
 });
 
 /** The node and mark types of this extension, which hold their element's attributes themselves. */
-const OWN_TYPES = new Set([HTML_BLOCK, HTML_TEXT_BLOCK, HTML_INLINE, HTML_SOURCE_BLOCK, HTML_SOURCE_INLINE]);
+const OWN_TYPES = new Set([HTML_BLOCK, HTML_TEXT_BLOCK, ...INLINE_MARKS, HTML_SOURCE_BLOCK, HTML_SOURCE_INLINE]);
 
 /** Types without an element of their own. */
 const ELEMENTLESS_TYPES = new Set(['doc', 'text']);
@@ -485,15 +591,29 @@ function isPassthroughRule(rule: { tag?: string }): boolean {
   return rule.tag === '*';
 }
 
+/** The rule reading a pasted element that looks like code. */
+function codeLikeClipboardRule(rule: TagParseRule): TagParseRule {
+  const inner = rule.mark === HTML_INLINE_INNER;
+  return {
+    ...rule,
+    getAttrs: (element: HTMLElement) => CODE_LIKE_TAGS.has(element.localName) && !isBlock(element)
+      && inFormatting(element) === inner
+      ? { [TAG]: element.localName, [OCCURRENCE]: occurrence(element) } : false,
+  };
+}
+
 /**
  * The parser for content pasted from the clipboard: the parser of the schema without the rules for
- * elements of unknown type and without keeping attributes of known elements.
+ * elements of unknown type, except those that look like code, and without keeping attributes.
  */
 function clipboardParser(schema: Schema): PMDOMParser {
   const rules = PMDOMParser.fromSchema(schema).rules
-    .filter((rule) => !isPassthroughRule(rule as { tag?: string }))
+    .filter((rule) => !isPassthroughRule(rule as { tag?: string }) || INLINE_MARKS.includes(rule.mark || ''))
     .map((rule) => {
       const tagRule = rule as TagParseRule;
+      if (isPassthroughRule(tagRule)) {
+        return codeLikeClipboardRule(tagRule);
+      }
       if (!tagRule.tag || !tagRule.getAttrs) {
         return rule;
       }
@@ -527,13 +647,16 @@ function ownAttributeNames(extension: AnyExtension): Set<string> {
  * Keeps the HTML the editor's schema has no place for, see the description of this file.
  *
  * Must come before the extensions of the formatting it is combined with, so that an element of
- * unknown type encloses the formatting of its content.
+ * unknown type encloses the formatting of its content. Brings code within text and the code block,
+ * which must not be added by another extension (e.g. the starter kit).
  */
 export const HtmlPassthrough = Extension.create({
   name: 'htmlPassthrough',
 
   addExtensions() {
-    return [HtmlBlock, HtmlTextBlock, HtmlInline, HtmlSourceBlock, HtmlSourceInline];
+    return [
+      HtmlBlock, HtmlTextBlock, HtmlInline, HtmlInlineInner, HtmlSourceBlock, HtmlSourceInline, HtmlCode, HtmlCodeBlock,
+    ];
   },
 
   addGlobalAttributes() {

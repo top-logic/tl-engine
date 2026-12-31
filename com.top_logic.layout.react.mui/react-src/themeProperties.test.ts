@@ -127,6 +127,19 @@ describe('themeProperties', () => {
   });
 });
 
+describe('the surface of code', () => {
+  it('stands out on every surface of a scheme', () => {
+    const { light, dark } = themeProperties(TWO_SCHEME_THEME);
+    expect(light![DS.surfaceCode]).toBe('rgba(0, 0, 0, 0.06)');
+    expect(dark![DS.surfaceCode]).toBe('rgba(255, 255, 255, 0.06)');
+  });
+
+  it('follows the single scheme of a theme', () => {
+    expect(themeProperties(CUSTOMER_THEME).light![DS.surfaceCode]).toBe('rgba(0, 0, 0, 0.06)');
+    expect(themeProperties(DARK_ONLY_THEME).dark![DS.surfaceCode]).toBe('rgba(255, 255, 255, 0.06)');
+  });
+});
+
 /** The rules of a stylesheet written by {@link themeStylesheet}, without the enclosing layer block. */
 function layerRules(css: string): string {
   const prefix = `@layer ${CSS_LAYER} {\n`;

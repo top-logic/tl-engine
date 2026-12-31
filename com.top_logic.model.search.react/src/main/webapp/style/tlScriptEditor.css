@@ -144,6 +144,9 @@
 }
 
 .tlScriptEditor .tlScriptDoc code,
+.tlScriptEditor .tlScriptDoc kbd,
+.tlScriptEditor .tlScriptDoc samp,
+.tlScriptEditor .tlScriptDoc tt,
 .tlScriptEditor .tlScriptDoc pre {
 	font-family: var(--tl-font-family-mono);
 }

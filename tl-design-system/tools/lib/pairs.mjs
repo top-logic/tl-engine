@@ -126,6 +126,8 @@ export function kontrastPaare(T) {
   for (const fill of ['border-interactive', ...STATUS.map((s) => `status-${s}-text`)])
     for (const bg of ['surface-base', 'surface-layer', 'surface-layer-nested', 'surface-overlay',
       'surface-interactive-hover', 'surface-selected', 'surface-brand-subtle']) paar(fill, bg, 3.0);
+  // Code im Fließtext, auch als Teil eines Links: Text auf der durchscheinenden Fläche von Code.
+  for (const g of GRUENDE_HOF) for (const fg of ['text-primary', 'text-link']) paar(fg, `surface-code/${g}`, 4.5);
   // Tooltip: Text auf der inversen Fläche (Welle 5d).
   paar('text-inverse', 'surface-inverse', 4.5);
   for (const [name, { surface }] of Object.entries(T.derived.light))

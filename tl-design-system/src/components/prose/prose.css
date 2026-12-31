@@ -45,14 +45,21 @@
   color: var(--tl-text-link-hover);
 }
 
-/* Code ist leicht abgesetzt: die verschachtelte Fläche, die kleine Ecke. */
+/* Code ist leicht abgesetzt: seine durchscheinende Fläche hebt sich vom Panel wie vom Feld ab, dazu die kleine Ecke. Tastatureingabe (kbd), Ausgabe (samp) und
+   Schreibmaschinenschrift (tt) sehen aus wie Code. */
 .tl-prose code,
+.tl-prose kbd,
+.tl-prose samp,
+.tl-prose tt,
 .tl-prose pre {
-  background: var(--tl-surface-layer-nested);
+  background: var(--tl-surface-code);
   border-radius: var(--tl-radius-sm);
 }
 
-.tl-prose code {
+.tl-prose code,
+.tl-prose kbd,
+.tl-prose samp,
+.tl-prose tt {
   padding-inline: var(--tl-space-2xs);
 }
 
@@ -61,8 +68,8 @@
   overflow: auto;
 }
 
-/* Code im Block trägt die Fläche des Blocks, keine zweite. */
-.tl-prose pre code {
+/* Code in Code, im Block wie in der Zeile, trägt die Fläche des äußeren, keine zweite. */
+.tl-prose :is(pre, code, kbd, samp, tt) :is(code, kbd, samp, tt) {
   padding: 0;
   background: transparent;
 }

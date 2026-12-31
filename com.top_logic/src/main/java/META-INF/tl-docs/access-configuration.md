@@ -338,7 +338,9 @@ Java code executing a secured script through a `QueryExecutor` receives the abor
 `*****`, a condition catches it and answers `false`, any other caller lets it propagate to the
 central error handling. A secured filter on a value attribute of the filtered object is still
 compiled into the database query; every database hit is evaluated in memory once more, so the
-result equals that of the interpreted evaluation.
+result equals that of the interpreted evaluation. The check of the single hits is only omitted when
+the rights of the user are the same on all of them, see [queries with equal rights on all
+hits](doc:access-checks#queries-with-equal-rights-on-all-hits).
 
 ### Discover attributes: what `Discover` makes readable
 

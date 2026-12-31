@@ -35,15 +35,8 @@ public class And extends BinaryOperation implements BooleanExpression {
 
 	@Override
 	public Object internalEval(EvalContext definitions, Args args) {
-		boolean leftResult = isTrue(getLeft().evalWith(definitions, args));
-		if (!leftResult) {
-			return Boolean.FALSE;
-		}
-		return evalRight(args, definitions);
-	}
-
-	private Boolean evalRight(Args args, EvalContext definitions) {
-		return asBoolean(getRight().evalWith(definitions, args));
+		return Boolean.valueOf(evalCondition(getLeft(), definitions, args)
+			&& evalCondition(getRight(), definitions, args));
 	}
 
 }

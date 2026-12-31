@@ -446,6 +446,17 @@ public class DBHelper implements ConfiguredInstance<DBHelper.Config> {
 	}
 
 	/**
+	 * Whether a text column can hold the empty text.
+	 *
+	 * <p>
+	 * A database that does not support it (e.g. Oracle) stores <code>null</code> instead.
+	 * </p>
+	 */
+	public boolean supportsEmptyText() {
+		return true;
+	}
+
+	/**
 	 * Whether this dialect makes a non-binary string column case-insensitive through the column's
 	 * own collation.
 	 *
@@ -2775,7 +2786,9 @@ public class DBHelper implements ConfiguredInstance<DBHelper.Config> {
 	 * Requests limiting the fetched rows to the first given number of rows.
 	 * 
 	 * <p>
-	 * This method must be called directly after the <code>SELECT</code> clause of the statement.
+	 * This method must be called directly after the keyword <code>SELECT</code> (and
+	 * <code>DISTINCT</code>, if used) and a separating blank, before the first column of the
+	 * statement.
 	 * </p>
 	 * 
 	 * <p>
@@ -2815,8 +2828,9 @@ public class DBHelper implements ConfiguredInstance<DBHelper.Config> {
 	 * Requests limiting the fetched rows to the window given by the first and last row.
 	 * 
 	 * <p>
-	 * This method must be called after constructing the <code>SELECT</code> clause of the
-	 * statement.
+	 * This method must be called directly after the keyword <code>SELECT</code> (and
+	 * <code>DISTINCT</code>, if used) and a separating blank, before the first column of the
+	 * statement. A text that is added ends with a blank.
 	 * </p>
 	 * 
 	 * <p>

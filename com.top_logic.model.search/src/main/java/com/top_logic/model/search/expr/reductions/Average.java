@@ -9,17 +9,21 @@ import static com.top_logic.model.util.TLModelUtil.*;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
 
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.InstantiationContext;
+import com.top_logic.knowledge.service.db2.NumberSummary;
 import com.top_logic.model.TLType;
 import com.top_logic.model.builtin.TLCore;
 import com.top_logic.model.search.expr.EvalContext;
 import com.top_logic.model.search.expr.GenericMethod;
+import com.top_logic.model.search.expr.ResultNumbers;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.config.operations.AbstractSimpleMethodBuilder;
 import com.top_logic.model.search.expr.config.operations.MethodBuilder;
+import com.top_logic.model.search.expr.query.Args;
 
 /**
  * Returns the average of the values in the argument list.
@@ -44,6 +48,16 @@ public class Average extends GenericMethod {
 	@Override
 	public TLType getType(List<TLType> argumentTypes) {
 		return findType(TLCore.TL_CORE, "Double");
+	}
+
+	@Override
+	public Object internalEval(EvalContext definitions, Args args) {
+		Optional<NumberSummary> numbers = ResultNumbers.sumOf(getArguments(), definitions);
+		if (numbers.isPresent()) {
+			long count = numbers.get().count();
+			return count == 0 ? null : Double.valueOf(numbers.get().sum().doubleValue() / count);
+		}
+		return super.internalEval(definitions, args);
 	}
 
 	@Override

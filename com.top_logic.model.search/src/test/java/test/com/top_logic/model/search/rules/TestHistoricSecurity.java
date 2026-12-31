@@ -524,6 +524,17 @@ public class TestHistoricSecurity extends BasicTestCase {
 			Set.of(FindingKind.NO_CURRENT_ROLE_SOURCE), historyFindings(analysis, "Glossary"));
 	}
 
+	/**
+	 * The roles that read an anchor are not known, if its owner computes the access parent. This gives no
+	 * finding.
+	 */
+	public void testCoverageFindingsWithUnknownAccessParent() {
+		assertNull(ModelAccessRights.getInstance().getAccessParentTypes(type("Publication")));
+		SecurityCoverageAnalysis analysis = SecurityCoverageAnalysis.newInstance(Set.of());
+		assertEquals("The only rule of the notice grants a role on historic versions only.",
+			Set.of(FindingKind.NO_CURRENT_ROLE_SOURCE), historyFindings(analysis, "Notice"));
+	}
+
 	private static Set<FindingKind> historyFindings(SecurityCoverageAnalysis analysis, String className) {
 		Set<FindingKind> historyKinds = Set.of(FindingKind.ANCHOR_NEVER_COVERS,
 			FindingKind.ANCHOR_WITHOUT_INDEX, FindingKind.ROLE_CYCLE, FindingKind.ANCHOR_STEP_FROM_CURRENT,

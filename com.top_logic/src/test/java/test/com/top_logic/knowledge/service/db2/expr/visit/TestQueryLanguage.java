@@ -9,6 +9,7 @@ import static com.top_logic.basic.col.LongRangeSet.*;
 import static com.top_logic.knowledge.search.ExpressionFactory.*;
 import static com.top_logic.knowledge.search.ExpressionFactory.union;
 
+import java.math.BigDecimal;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.util.ArrayList;
@@ -19,6 +20,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Random;
 import java.util.Set;
 import java.util.regex.Pattern;
@@ -36,10 +38,12 @@ import test.com.top_logic.knowledge.wrap.TestFlexWrapperCluster;
 
 import com.top_logic.basic.TLID;
 import com.top_logic.basic.UnreachableAssertion;
+import com.top_logic.basic.col.CloseableIterator;
 import com.top_logic.basic.col.LongRange;
 import com.top_logic.basic.col.LongRangeSet;
 import com.top_logic.basic.col.Mapping;
 import com.top_logic.basic.col.Mappings;
+import com.top_logic.basic.db.sql.NullOrder;
 import com.top_logic.dob.DataObjectException;
 import com.top_logic.dob.IdentifierTypes;
 import com.top_logic.dob.MetaObject;
@@ -66,6 +70,7 @@ import com.top_logic.knowledge.search.ParameterDeclaration;
 import com.top_logic.knowledge.search.RangeParam;
 import com.top_logic.knowledge.search.RevisionParam;
 import com.top_logic.knowledge.search.RevisionQuery;
+import com.top_logic.knowledge.search.RevisionQuery.LoadStrategy;
 import com.top_logic.knowledge.search.RevisionQueryArguments;
 import com.top_logic.knowledge.search.SetExpression;
 import com.top_logic.knowledge.service.BasicTypes;
@@ -75,7 +80,10 @@ import com.top_logic.knowledge.service.KnowledgeBaseException;
 import com.top_logic.knowledge.service.Revision;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.service.db2.DBKnowledgeBase;
+import com.top_logic.knowledge.service.db2.NumberSummary;
+import com.top_logic.knowledge.service.db2.ResultGroup;
 import com.top_logic.knowledge.service.db2.expr.sym.LiteralItemSymbol;
+import com.top_logic.knowledge.service.db2.expr.transform.ExpressionCopy;
 import com.top_logic.knowledge.wrap.Wrapper;
 
 /**
@@ -1089,7 +1097,326 @@ public class TestQueryLanguage extends AbstractDBKnowledgeBaseClusterTest {
 		}
 		List<KnowledgeObject> result = kb().search(query, queryArguments);
 		assertEquals(expected, result);
+		assertEquals(expected.size(), kb().compileQuery(query).count(queryArguments));
 	}
+
+	/**
+	 * A query that needs several tables is ordered by the identifier, which is also part of the result.
+	 */
+	public void testOrderByIdentifierWithJoin() throws DataObjectException {
+		String attr = getReferenceAttr(MONOMORPHIC, HistoryType.CURRENT, BRANCH_GLOBAL);
+		Transaction tx = begin();
+		KnowledgeObject d1 = newD("d1");
+		KnowledgeObject e1 = newE("e1");
+		KnowledgeObject e2 = newE("e2");
+		KnowledgeObject e3 = newE("e3");
+		for (KnowledgeObject e : list(e1, e2, e3)) {
+			e.setAttributeValue(attr, d1);
+		}
+		commit(tx);
+
+		SetExpression search =
+			filter(allOf(E_NAME), eqBinary(attribute(reference(E_NAME, attr), A_NAME, A1_NAME), literal("d1")));
+		assertOrder(list(e1, e2, e3), search, order(identifier()));
+		assertOrder(list(e3, e2, e1), search, orderDesc(identifier()));
+		// Columns of the same name in both tables.
+		assertOrder(list(e3, e2, e1), search,
+			orders(list(order(attribute(reference(E_NAME, attr), A_NAME, A1_NAME)), orderDesc(attribute(A_NAME, A1_NAME)),
+				order(identifier()))));
+	}
+
+	/** The order and the limit of a union apply to its whole result. */
+	public void testOrderUnion() throws DataObjectException {
+		Transaction tx = begin();
+		KnowledgeObject b1 = newB("b1");
+		KnowledgeObject b2 = newB("b2");
+		KnowledgeObject b3 = newB("b3");
+		KnowledgeObject b4 = newB("b4");
+		KnowledgeObject c = newC("b25");
+		commit(tx);
+
+		SetExpression first = filter(allOf(B_NAME), not(eqBinary(attribute(A_NAME, A1_NAME), literal("b1"))));
+		SetExpression second = filter(allOf(B_NAME), not(eqBinary(attribute(A_NAME, A1_NAME), literal("b3"))));
+		assertOrder(list(b1, b2, b3, b4), union(first, second), order(attribute(A_NAME, A1_NAME)));
+		assertOrder(list(b4, b3, b2, b1), union(first, second), orderDesc(identifier()));
+		// Several tables, one of them searched twice.
+		assertOrder(list(b1, b2, c, b3, b4), union(anyOf(B_NAME), second), order(attribute(A_NAME, A1_NAME)));
+		assertOrder(list(b4, b3, c, b2, b1), union(anyOf(B_NAME), second), orderDesc(attribute(A_NAME, A1_NAME)));
+	}
+
+	/** The position of objects without a value does not depend on the database and the direction. */
+	public void testNullOrder() throws DataObjectException {
+		Transaction tx = begin();
+		KnowledgeObject b1 = newB("b1");
+		KnowledgeObject b2 = newB("b2");
+		KnowledgeObject b3 = newB("b3");
+		KnowledgeObject c = newC("c");
+		b1.setAttributeValue(A2_NAME, "x1");
+		b3.setAttributeValue(A2_NAME, "x3");
+		c.setAttributeValue(A2_NAME, "x2");
+		commit(tx);
+
+		Expression value = attribute(A_NAME, A2_NAME);
+		assertOrder(list(b1, b3, b2), allOf(B_NAME), order(value, false, NullOrder.LAST));
+		assertOrder(list(b3, b1, b2), allOf(B_NAME), order(value, true, NullOrder.LAST));
+		assertOrder(list(b2, b1, b3), allOf(B_NAME), order(value, false, NullOrder.FIRST));
+		assertOrder(list(b2, b3, b1), allOf(B_NAME), order(value, true, NullOrder.FIRST));
+		// Results of several tables are merged.
+		assertOrder(list(b1, c, b3, b2), anyOf(B_NAME), order(value, false, NullOrder.LAST));
+		assertOrder(list(b3, c, b1, b2), anyOf(B_NAME), order(value, true, NullOrder.LAST));
+		assertOrder(list(b2, b1, c, b3), anyOf(B_NAME), order(value, false, NullOrder.FIRST));
+		assertOrder(list(b2, b3, c, b1), anyOf(B_NAME), order(value, true, NullOrder.FIRST));
+		assertOrder(list(b1, b3, b2), union(allOf(B_NAME), allOf(B_NAME)), order(value, false, NullOrder.LAST));
+	}
+
+	/** Asserts the result of a query with all ranges and load strategies. */
+	private void assertOrder(List<KnowledgeObject> expected, SetExpression search, Order order) {
+		int size = expected.size();
+		for (LoadStrategy strategy : LoadStrategy.values()) {
+			assertRange(expected, search, order, RangeParam.complete, strategy, revisionArgs());
+			assertRange(expected.subList(0, 1), search, order, RangeParam.first, strategy, revisionArgs());
+			for (int stop = 1; stop <= size + 1; stop++) {
+				assertRange(expected.subList(0, Math.min(stop, size)), search, order, RangeParam.head, strategy,
+					revisionArgs().setStopRow(stop));
+				for (int start = 1; start <= stop; start++) {
+					assertRange(expected.subList(Math.min(start, size), Math.min(stop, size)), search, order,
+						RangeParam.range, strategy, revisionArgs().setStartRow(start).setStopRow(stop));
+				}
+			}
+		}
+	}
+
+	private void assertRange(List<KnowledgeObject> expected, SetExpression search, Order order, RangeParam range,
+			LoadStrategy strategy, RevisionQueryArguments arguments) {
+		CompiledQuery<KnowledgeObject> query = kb().compileQuery(newRevisionQuery(BranchParam.single, range,
+			NO_QUERY_PARAMETERS, ExpressionCopy.copy(search), ExpressionCopy.copy(order), KnowledgeObject.class, false,
+			strategy));
+		String message = range + ", " + strategy;
+		assertEquals(message, expected, query.search(arguments));
+		assertEquals(message, expected.size(), query.count(arguments));
+		try (CloseableIterator<KnowledgeObject> results = query.searchStream(arguments)) {
+			assertEquals(message, expected, toList(results));
+		}
+	}
+
+	/** The database counts the results a query delivers. */
+	public void testCount() throws DataObjectException {
+		String attr = getReferenceAttr(MONOMORPHIC, HistoryType.CURRENT, BRANCH_GLOBAL);
+		assertCount(0, allOf(B_NAME));
+
+		Transaction tx = begin();
+		newB("b1");
+		newB("b2");
+		KnowledgeObject c1 = newC("c1");
+		KnowledgeObject d1 = newD("d1");
+		KnowledgeObject e1 = newE("e1");
+		e1.setAttributeValue(attr, d1);
+		KnowledgeObject e2 = newE("e2");
+		e2.setAttributeValue(attr, d1);
+		tx.commit();
+		long before = tx.getCommitRevision().getCommitNumber();
+
+		assertCount(2, allOf(B_NAME));
+		// Several tables.
+		assertCount(3, anyOf(B_NAME));
+		assertCount(0, filter(anyOf(B_NAME), eqBinary(attribute(A_NAME, A1_NAME), literal("other"))));
+		// Objects selected twice.
+		SetExpression first = filter(allOf(B_NAME), eqBinary(attribute(A_NAME, A1_NAME), literal("b1")));
+		assertCount(2, union(allOf(B_NAME), first));
+		assertCount(3, union(anyOf(B_NAME), first));
+		// Several tables in one statement, the target of both references is a single object.
+		assertCount(2,
+			filter(allOf(E_NAME), eqBinary(attribute(reference(E_NAME, attr), A_NAME, A1_NAME), literal("d1"))));
+		assertCount(1, map(allOf(E_NAME), reference(E_NAME, attr)));
+
+		Transaction deletion = begin();
+		c1.delete();
+		deletion.commit();
+		assertCount(2, anyOf(B_NAME));
+		assertEquals(3, kb().compileQuery(queryUnresolved(anyOf(B_NAME)))
+			.count(revisionArgs().setRequestedRevision(before)));
+	}
+
+	/** The database summarizes the numbers a query is ordered by. */
+	public void testSummarize() throws DataObjectException {
+		String attr = getReferenceAttr(MONOMORPHIC, HistoryType.CURRENT, BRANCH_GLOBAL);
+		assertSummary(NumberSummary.EMPTY, allOf(X_NAME), attribute(X_NAME, X7_NAME));
+
+		Transaction tx = begin();
+		KnowledgeObject x1 = newNumbers("x1", Integer.MAX_VALUE, Long.MAX_VALUE, 0.5);
+		newNumbers("x2", Integer.MAX_VALUE, Long.MAX_VALUE, -2.5);
+		newNumbers("x3", -7, -7L, 1.25);
+		// Without numbers.
+		newX("x4");
+		KnowledgeObject d1 = newD("d1");
+		for (int n = 0; n < 2; n++) {
+			KnowledgeObject e = newE("e" + n);
+			e.setAttributeValue(E1_NAME, Integer.valueOf(5));
+			e.setAttributeValue(attr, d1);
+		}
+		tx.commit();
+
+		// The sum does not fit into the type of the column.
+		assertSummary(new NumberSummary(3, -7, Integer.MAX_VALUE, new BigDecimal(2L * Integer.MAX_VALUE - 7)),
+			allOf(X_NAME), attribute(X_NAME, X7_NAME));
+		assertSummary(
+			new NumberSummary(3, -7, Long.MAX_VALUE,
+				new BigDecimal(Long.MAX_VALUE).multiply(new BigDecimal(2)).subtract(new BigDecimal(7))),
+			allOf(X_NAME), attribute(X_NAME, X8_NAME));
+		assertSummary(new NumberSummary(3, -2.5, 1.25, null), allOf(X_NAME), attribute(X_NAME, X5_NAME));
+
+		SetExpression onlyX4 = filter(allOf(X_NAME), eqBinary(attribute(X_NAME, X10_NAME), literal("x4")));
+		assertSummary(NumberSummary.EMPTY, onlyX4, attribute(X_NAME, X7_NAME));
+		// Objects selected twice.
+		assertEquals(2, summarize(union(
+			filter(allOf(X_NAME), eqBinary(attribute(X_NAME, X10_NAME), literal("x3"))),
+			filter(allOf(X_NAME), not(eqBinary(attribute(X_NAME, X10_NAME), literal("x2"))))),
+			attribute(X_NAME, X7_NAME), LoadStrategy.DEFAULT).get().count());
+		// Two objects with the same number in a statement with a join.
+		assertSummary(new NumberSummary(2, 5, 5, BigDecimal.TEN),
+			filter(allOf(E_NAME), eqBinary(attribute(reference(E_NAME, attr), A_NAME, A1_NAME), literal("d1"))),
+			attribute(E_NAME, E1_NAME));
+
+		// Several tables.
+		assertFalse(kb().summarize(queryUnresolved(anyOf(B_NAME), order(identifier()))).isPresent());
+
+		Transaction deletion = begin();
+		x1.delete();
+		deletion.commit();
+		assertEquals(2, summarize(allOf(X_NAME), attribute(X_NAME, X7_NAME), LoadStrategy.DEFAULT).get().count());
+	}
+
+	private KnowledgeObject newNumbers(String name, int intValue, long longValue, double doubleValue)
+			throws DataObjectException {
+		KnowledgeObject result = newX(name);
+		result.setAttributeValue(X7_NAME, Integer.valueOf(intValue));
+		result.setAttributeValue(X8_NAME, Long.valueOf(longValue));
+		result.setAttributeValue(X5_NAME, Double.valueOf(doubleValue));
+		return result;
+	}
+
+	private void assertSummary(NumberSummary expected, SetExpression search, Expression number) {
+		for (LoadStrategy strategy : LoadStrategy.values()) {
+			NumberSummary actual = summarize(search, number, strategy).get();
+			assertEquals(expected.count(), actual.count());
+			assertEquals(expected.min(), actual.min());
+			assertEquals(expected.max(), actual.max());
+			if (expected.sum() == null || actual.sum() == null) {
+				assertEquals(expected.sum(), actual.sum());
+			} else {
+				assertEquals(0, expected.sum().compareTo(actual.sum()));
+			}
+		}
+	}
+
+	private Optional<NumberSummary> summarize(SetExpression search, Expression number, LoadStrategy strategy) {
+		return kb().summarize(aggregationQuery(search, number, strategy));
+	}
+
+	private RevisionQuery<KnowledgeObject> aggregationQuery(SetExpression search, Expression value,
+			LoadStrategy strategy) {
+		return newRevisionQuery(BranchParam.single, RangeParam.complete, NO_QUERY_PARAMETERS, deepClone(search),
+			order(deepClone(value)), KnowledgeObject.class, false, strategy);
+	}
+
+	/** The database counts the results with the same value. */
+	public void testGroup() throws DataObjectException {
+		String attr = getReferenceAttr(MONOMORPHIC, HistoryType.CURRENT, !BRANCH_GLOBAL);
+		assertGroups(allOf(X_NAME), attribute(X_NAME, X10_NAME));
+
+		Transaction tx = begin();
+		KnowledgeObject x1 = newX("a");
+		KnowledgeObject x2 = newX("A");
+		KnowledgeObject x3 = newX("a ");
+		KnowledgeObject x4 = newX("a");
+		KnowledgeObject x5 = newX("\u00e4");
+		x1.setAttributeValue(X1_NAME, Boolean.TRUE);
+		x3.setAttributeValue(X1_NAME, Boolean.TRUE);
+		x4.setAttributeValue(X1_NAME, Boolean.FALSE);
+		x2.setAttributeValue(X7_NAME, Integer.valueOf(3));
+		x3.setAttributeValue(X7_NAME, Integer.valueOf(3));
+		KnowledgeObject d1 = newD("d1");
+		KnowledgeObject d2 = newD("d2");
+		KnowledgeObject e1 = newE("e1");
+		KnowledgeObject e2 = newE("e2");
+		KnowledgeObject e3 = newE("e3");
+		KnowledgeObject e4 = newE("e4");
+		e1.setAttributeValue(attr, d2);
+		e2.setAttributeValue(attr, d1);
+		e4.setAttributeValue(attr, d2);
+		tx.commit();
+
+		// Texts are equal, if they consist of the same characters.
+		assertGroups(allOf(X_NAME), attribute(X_NAME, X10_NAME), group(x1, 2), group(x2, 1), group(x3, 1),
+			group(x5, 1));
+		// Objects without a value are a group.
+		assertGroups(allOf(X_NAME), attribute(X_NAME, X1_NAME), group(x1, 2), group(x2, 2), group(x4, 1));
+		assertGroups(allOf(X_NAME), attribute(X_NAME, X7_NAME), group(x1, 3), group(x2, 2));
+		assertGroups(allOf(E_NAME), reference(E_NAME, attr, ReferencePart.name), group(e1, 2), group(e2, 1), group(e3, 1));
+		// A statement with a join.
+		assertGroups(
+			filter(allOf(E_NAME), eqBinary(attribute(reference(E_NAME, attr), A_NAME, A1_NAME), literal("d2"))),
+			attribute(E_NAME, E1_NAME), group(e1, 2));
+
+		// Several tables.
+		assertFalse(kb().group(queryUnresolved(anyOf(B_NAME), order(identifier()))).isPresent());
+	}
+
+	private static ResultGroup<KnowledgeObject> group(KnowledgeObject first, long count) {
+		return new ResultGroup<>(first, count);
+	}
+
+	@SafeVarargs
+	private final void assertGroups(SetExpression search, Expression value,
+			ResultGroup<KnowledgeObject>... expected) {
+		for (LoadStrategy strategy : LoadStrategy.values()) {
+			assertEquals(Arrays.asList(expected), kb().group(aggregationQuery(search, value, strategy)).get());
+		}
+	}
+
+	/** Only a complete result that is ordered by a single value can be aggregated. */
+	public void testAggregationOfIncompleteResult() {
+		Order order = order(attribute(X_NAME, X7_NAME));
+		assertNotAggregated(RangeParam.first, order);
+		assertNotAggregated(RangeParam.complete, NO_ORDER);
+		assertNotAggregated(RangeParam.complete,
+			orders(Arrays.asList(order(attribute(X_NAME, X7_NAME)), order(attribute(X_NAME, X8_NAME)))));
+	}
+
+	private void assertNotAggregated(RangeParam range, Order order) {
+		try {
+			kb().summarize(newRevisionQuery(BranchParam.single, range, NO_QUERY_PARAMETERS, allOf(X_NAME),
+				order, KnowledgeObject.class, false, LoadStrategy.DEFAULT));
+			fail("Must not be aggregated.");
+		} catch (IllegalArgumentException ex) {
+			// Expected.
+		}
+	}
+
+	/** The identifier of an object is only unique within its branch. */
+	public void testGroupInAllBranches() {
+		try {
+			kb().group(newRevisionQuery(BranchParam.all, RangeParam.complete, NO_QUERY_PARAMETERS, allOf(X_NAME),
+				order(attribute(X_NAME, X7_NAME)), KnowledgeObject.class, false, LoadStrategy.DEFAULT));
+			fail("Must not be grouped.");
+		} catch (IllegalArgumentException ex) {
+			// Expected.
+		}
+	}
+
+	private void assertCount(int expected, SetExpression search) {
+		Order order = order(attribute(A_NAME, A1_NAME));
+		for (LoadStrategy strategy : LoadStrategy.values()) {
+			for (Order usedOrder : Arrays.asList(NO_ORDER, order)) {
+				RevisionQuery<KnowledgeObject> query = newRevisionQuery(BranchParam.single, RangeParam.complete,
+					NO_QUERY_PARAMETERS, search, usedOrder, KnowledgeObject.class, false, strategy);
+				CompiledQuery<KnowledgeObject> compiled = kb().compileQuery(query);
+				assertEquals(expected, compiled.search().size());
+				assertEquals(expected, compiled.count());
+			}
+		}
+	}
+
 
 	public void testFindNotBranchedTypesHistoryQuery() throws DataObjectException {
 		if (noMultipleBranches()) {

@@ -29,6 +29,18 @@ public enum Operator {
 	EQCI(2),
 	
 	/**
+	 * The test, whether two texts are the same sequence of characters.
+	 * 
+	 * <p>
+	 * In contrast to {@link #EQBINARY}, the result depends neither on the collation of a column, nor on
+	 * the treatment of trailing white space by the database. The result is <code>false</code>, if one of
+	 * the texts is <code>null</code>. A database that stores no empty texts (<i>Oracle</i>) reports a
+	 * stored empty text as <code>null</code>.
+	 * </p>
+	 */
+	EQTEXT(2),
+
+	/**
 	 * The greater than operator.
 	 */
 	GT(2),
@@ -172,6 +184,8 @@ public enum Operator {
 				return v.visitEqBinary(EQBINARY, arg);
 			case EQCI:
 				return v.visitEqCi(EQCI, arg);
+			case EQTEXT:
+				return v.visitEqText(EQTEXT, arg);
 			case GE:
 				return v.visitGe(GE, arg);
 			case GT:

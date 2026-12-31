@@ -38,6 +38,7 @@ import com.top_logic.layout.view.channel.ChannelRef;
 import com.top_logic.layout.view.command.CommandCliqueService;
 import com.top_logic.layout.view.form.FieldControlService;
 import com.top_logic.model.search.expr.config.SearchBuilder;
+import com.top_logic.util.error.TopLogicException;
 
 /**
  * Tests the dialog <code>admin/system/set-secret.view.xml</code>: generating a value, copying the
@@ -168,13 +169,58 @@ public class TestSetSecretDialog extends AbstractModelAccessTest {
 		assertFalse("Shown to a script.", ScriptingSession.forRoot(_dialog).observeJson().contains(secret()));
 	}
 
+	/**
+	 * A secret typed by the user is not recorded. The rest of the recorded script can be replayed;
+	 * its last step tells that the secret is missing, unless it was entered by hand.
+	 */
+	public void testTypedValueIsNotRecorded() {
+		ScriptRecorder recorder = _queue.getRecorder();
+		recorder.start();
+		ReactPasswordInputControl input = input();
+		for (String command : List.of(ReactFormFieldControl.CMD_VALUE_CHANGED, ReactFormFieldControl.SUBMIT_COMMAND)) {
+			recorder.capture(_dialog, input, command, Map.of(FieldValueArguments.VALUE, "typed"));
+		}
+		recorder.capture(_dialog, input, ReactFormFieldControl.COMMIT_COMMAND, Map.of());
+		enter("typed");
+		recorder.capture(_dialog, button(COPY), ReactButtonControl.CMD_CLICK, Map.of());
+		recorder.stop();
+
+		assertEquals("Only the click is recorded.", 1, recorder.steps().size());
+		assertFalse("Recorded.", recorder.steps().toString().contains("typed"));
+		assertFalse("Shown to a script.", ScriptingSession.forRoot(_dialog).observeJson().contains("typed"));
+
+		enter("");
+		try {
+			ScriptingSession.forRoot(_dialog).replay(recorder.steps().get(0));
+			fail("Nothing to copy without the secret.");
+		} catch (TopLogicException ex) {
+			assertEquals(List.of(), _copied);
+		}
+		enter("by hand");
+		ScriptingSession.forRoot(_dialog).replay(recorder.steps().get(0));
+		assertEquals(List.of("by hand"), _copied);
+	}
+
+	/** An agent cannot enter a secret. */
+	public void testAgentCannotEnterASecret() {
+		try {
+			input().executeCommand(ReactFormFieldControl.CMD_VALUE_CHANGED, Map.of(FieldValueArguments.VALUE, "agent"));
+			fail("Input of an agent taken.");
+		} catch (TopLogicException ex) {
+			assertNull(secret());
+		}
+	}
+
 	private String secret() {
 		return (String) _context.resolveChannel(SECRET).get();
 	}
 
 	private void enter(String text) {
-		find(ReactPasswordInputControl.class).get(0)
-			.executeClientCommand(ReactFormFieldControl.CMD_VALUE_CHANGED, Map.of(FieldValueArguments.VALUE, text));
+		input().executeClientCommand(ReactFormFieldControl.CMD_VALUE_CHANGED, Map.of(FieldValueArguments.VALUE, text));
+	}
+
+	private ReactPasswordInputControl input() {
+		return find(ReactPasswordInputControl.class).get(0);
 	}
 
 	private void click(String image) {

@@ -1880,10 +1880,10 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 	 * resolves it.
 	 *
 	 * <p>
-	 * The values of an option source configured for the control of the attribute - countries,
-	 * languages, time zones - have no order of their own and are sorted by their labels. The
-	 * options of the attribute itself are ordered as {@link AttributeOptions#orderFor(TLStructuredTypePart)}
-	 * says.
+	 * An option source configured for the control of the attribute states no order, so its options
+	 * are offered in the {@link #sourceOrder(TLStructuredTypePart) order of their type}. The options
+	 * of the attribute itself are ordered as
+	 * {@link AttributeOptions#orderFor(TLStructuredTypePart)} says.
 	 * </p>
 	 *
 	 * @param fieldControl
@@ -1893,9 +1893,20 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 	private Comparator<?> optionOrder(TLStructuredTypePart part, ReactFieldControlProvider fieldControl) {
 		if (configuredProvider(part, fieldControl) instanceof SelectControlProvider select
 			&& configuredOptions(part, select) != null) {
-			return AttributeOptions.byLabel();
+			return sourceOrder(part);
 		}
 		return AttributeOptions.orderFor(part);
+	}
+
+	/**
+	 * The order of the options of a source configured for the control of the given attribute, and of
+	 * the values chosen from them: the one of the {@link AttributeOptions#valueOrderFor(TLType) type}.
+	 * Values without an order of their own - countries, languages, time zones - are sorted by their
+	 * labels.
+	 */
+	private static Comparator<?> sourceOrder(TLStructuredTypePart part) {
+		Comparator<?> order = AttributeOptions.valueOrderFor(part.getType());
+		return order != null ? order : AttributeOptions.byLabel();
 	}
 
 	/**
@@ -1903,11 +1914,9 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 	 * them.
 	 *
 	 * <p>
-	 * An option source configured for the control of the attribute states no order, so the values
-	 * decide, see {@link AttributeOptions#valueOrderFor(TLType)}; values without an order of their
-	 * own are sorted by their labels like the
-	 * {@link #optionOrder(TLStructuredTypePart, ReactFieldControlProvider) options}. Where the
-	 * attribute offers options of its own,
+	 * The values chosen from an option source configured for the control of the attribute stand in
+	 * the {@link #sourceOrder(TLStructuredTypePart) order of the options}. Where the attribute offers
+	 * options of its own,
 	 * {@link AttributeOptions#valueOrderFor(TLStructuredTypePart)} decides.
 	 * </p>
 	 *
@@ -1918,8 +1927,7 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 	private Comparator<?> valueOrder(TLStructuredTypePart part, ReactFieldControlProvider fieldControl) {
 		if (configuredProvider(part, fieldControl) instanceof SelectControlProvider select
 			&& configuredOptions(part, select) != null) {
-			Comparator<?> order = AttributeOptions.valueOrderFor(part.getType());
-			return order != null ? order : AttributeOptions.byLabel();
+			return sourceOrder(part);
 		}
 		return AttributeOptions.valueOrderFor(part);
 	}

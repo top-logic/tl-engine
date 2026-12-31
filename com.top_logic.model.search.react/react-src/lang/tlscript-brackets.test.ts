@@ -1,11 +1,23 @@
 import { describe, expect, test } from 'vitest';
-import { matchBrackets } from '../../../com.top_logic.layout.react.codeedit/node_modules/@codemirror/language';
+import { ensureSyntaxTree, matchBrackets } from '../../../com.top_logic.layout.react.codeedit/node_modules/@codemirror/language';
 import { EditorState } from '../../../com.top_logic.layout.react.codeedit/node_modules/@codemirror/state';
 import { tlscript } from './tlscript-lang';
 
+/**
+ * Creates the state of an editor that has parsed the whole script.
+ *
+ * CodeMirror parses a new state only for a few milliseconds, the rest follows in the background of the editor.
+ */
+function parsedState(script: string): EditorState {
+  const state = EditorState.create({ doc: script, extensions: [tlscript()] });
+  expect(ensureSyntaxTree(state, script.length, 5000)).not.toBeNull();
+  // Only a transaction makes the finished tree available to the functions reading the state.
+  return state.update({}).state;
+}
+
 /** Asserts that the brackets between the given positions find each other. */
 function expectPair(script: string, open: string, close: string) {
-  const state = EditorState.create({ doc: script, extensions: [tlscript()] });
+  const state = parsedState(script);
   const start = { from: script.indexOf(open), to: script.indexOf(open) + open.length };
   const end = { from: script.lastIndexOf(close), to: script.lastIndexOf(close) + close.length };
 
@@ -33,7 +45,7 @@ describe('The partner of a bracket', () => {
   });
 
   test('of an embedded expression in HTML', () => {
-    const state = EditorState.create({ doc: HTML, extensions: [tlscript()] });
+    const state = parsedState(HTML);
     const start = { from: HTML.indexOf('{1'), to: HTML.indexOf('{1') + 1 };
     const end = { from: HTML.indexOf('</b>') - 1, to: HTML.indexOf('</b>') };
 
@@ -42,7 +54,7 @@ describe('The partner of a bracket', () => {
   });
 
   test('is missing for one that is not closed', () => {
-    const state = EditorState.create({ doc: '[1, (2]', extensions: [tlscript()] });
+    const state = parsedState('[1, (2]');
 
     expect(matchBrackets(state, 4, 1)?.matched).toBe(false);
   });

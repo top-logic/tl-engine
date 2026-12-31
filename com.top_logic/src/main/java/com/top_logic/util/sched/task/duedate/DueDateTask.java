@@ -73,6 +73,12 @@ import com.top_logic.util.sched.task.schedule.SchedulingAlgorithm;
  * </p>
  *
  * <p>
+ * A stop request ends the run after the current object. An object whose processing is aborted by the
+ * request is processed in the next run. The result is {@link ResultType#CANCELED}, or
+ * {@link ResultType#FAILURE}, if there was a failure before or while stopping.
+ * </p>
+ *
+ * <p>
  * Dates that have passed while the application was not running, in maintenance mode, or while the
  * {@link Scheduler} was suspended are processed afterwards.
  * </p>

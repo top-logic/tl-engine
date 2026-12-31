@@ -11,14 +11,6 @@
 			</instance>
 		</config>
 
-        <config service-class="com.top_logic.layout.provider.LabelProviderService">
-            <instance>
-                <label-providers>
-		            <provider kind="MODEL" type="kafka.demo:CommonNode" implementation="com.top_logic.element.layout.meta.ConfiguredAttributedTooltipProvider" />
-                </label-providers>
-            </instance>
-        </config>
-
         <config service-class="com.top_logic.kafka.services.consumer.KafkaConsumerService">
             <instance class="com.top_logic.kafka.services.consumer.KafkaConsumerService">
                 <consumers>

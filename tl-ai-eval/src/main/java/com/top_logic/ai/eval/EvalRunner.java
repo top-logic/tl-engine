@@ -25,6 +25,7 @@ import com.top_logic.ai.core.execution.AgentExecutionStore;
 import com.top_logic.ai.core.execution.AgentExecutionStore.SessionKind;
 import com.top_logic.ai.core.execution.AgentRunner;
 import com.top_logic.ai.core.execution.ExecutionRecorder;
+import com.top_logic.ai.core.execution.WaitingCaller;
 import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.ai.core.message.AssistantMessage;
 import com.top_logic.ai.core.message.ContentPart;
@@ -76,6 +77,11 @@ public class EvalRunner {
 	 * expectations rather than on the exception.
 	 * </p>
 	 *
+	 * <p>
+	 * Cancelling the caller, e.g. the job that runs a whole matrix, is no failure of the run: it stops
+	 * the run, and this method throws the cancellation instead of returning a row.
+	 * </p>
+	 *
 	 * @param actor
 	 *        The account the run acts as; must be the one bound to the calling thread, since the
 	 *        tools authorize against the thread's user.
@@ -107,7 +113,8 @@ public class EvalRunner {
 		long startedAt = System.currentTimeMillis();
 
 		ToolContext context = ToolContext.forCurrentUser();
-		try (AgentEnvironment env = AgentEnvironment.openEphemeral()) {
+		WaitingCaller caller = WaitingCaller.connect(context.cancellationToken());
+		try (AgentEnvironment env = AgentEnvironment.openEphemeral(context.cancellationToken())) {
 			Conversation conversation = new Conversation();
 			conversation.add(new UserMessage(UUID.randomUUID().toString(), Instant.now(),
 				List.of(new TextContent(scenario.getPrompt()))));
@@ -124,12 +131,15 @@ public class EvalRunner {
 			registry = SubagentRegistries.borrow(registryKey);
 			AgentRunner.RecordedRun run = AgentRunner.run(arm.getAgent(), conversation, null,
 				context, observation, null, env.logListener().log(), session, null);
+			caller.checkCancelled();
 			response = run.response() == null ? "" : run.response();
 			answer = new RunAnswer(scenario.getPrompt(), lastText(conversation), response,
 				citations(env.logListener().log()));
 		} catch (RuntimeException ex) {
+			caller.checkCancelled(ex);
 			error = ex.getClass().getSimpleName() + ": " + ex.getMessage();
 		} finally {
+			caller.close();
 			context.transaction().close();
 			if (registry != null) {
 				subagents = subagentTotals(registry.registry());

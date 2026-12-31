@@ -7,6 +7,7 @@ package com.top_logic.model.search.expr.query;
 
 import java.util.function.Supplier;
 
+import com.top_logic.basic.AbortExecutionException;
 import com.top_logic.basic.ExceptionUtil;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.exception.I18NFailure;
@@ -34,6 +35,11 @@ import com.top_logic.util.error.TopLogicException;
  * language model. Where the evaluation without security checks ends, the message therefore loses
  * the values: The failed expression and the reason stay, the arguments of the expression, its
  * variables and the values in the reason are left out. The complete failure is written to the log.
+ * </p>
+ *
+ * <p>
+ * A failure that is a {@link CancelScope#isCancellation(Throwable) cancellation} stays one: whoever
+ * has cancelled the script can tell this end from an error of the script.
  * </p>
  *
  * <p>
@@ -88,32 +94,38 @@ public final class ScriptSecurity {
 		if (failure instanceof WithoutValues) {
 			return failure;
 		}
-		TopLogicException result = disclosed(failure);
-		return result == null ? new WithoutValues(I18NConstants.ERROR_REASON_IN_LOG, null) : result;
+		// The original exception may contain values.
+		Throwable root = CancelScope.isCancellation(failure) ? new AbortExecutionException() : null;
+		TopLogicException result = disclosed(failure, root);
+		return result == null ? new WithoutValues(I18NConstants.ERROR_REASON_IN_LOG, root) : result;
 	}
 
 	/**
 	 * The chain of internationalized failures without values, <code>null</code> if there is none: the
 	 * message of any other exception may contain values that cannot be told apart from its text.
+	 *
+	 * @param root
+	 *        The cause of the last exception of the resulting chain, <code>null</code> for none.
 	 */
-	private static TopLogicException disclosed(Throwable failure) {
+	private static TopLogicException disclosed(Throwable failure, Throwable root) {
 		if (failure == null) {
 			return null;
 		}
 		Throwable cause = failure.getCause() == failure ? null : failure.getCause();
 		if (!(failure instanceof I18NFailure i18n)) {
-			return disclosed(cause);
+			return disclosed(cause, root);
 		}
 		ResKey message = i18n.getErrorKey();
 		TopLogicException result;
 		if (message.plain() == I18NConstants.ERROR_EVALUATION_FAILED__EXPR_ARGS_DEFS) {
-			TopLogicException reason = disclosed(cause);
+			TopLogicException reason = disclosed(cause, root);
 			result = new WithoutValues(
 				I18NConstants.ERROR_EVALUATION_WITHOUT_SECURITY_FAILED__EXPR_REASON.fill(message.arguments()[0],
 					reason == null ? ResKey.text(innermostType(cause)) : reason.getErrorKey()),
-				reason == null ? null : reason.getCause());
+				reason == null ? root : reason.getCause());
 		} else {
-			result = new WithoutValues(withoutValues(message), disclosed(cause));
+			TopLogicException reason = disclosed(cause, root);
+			result = new WithoutValues(withoutValues(message), reason == null ? root : reason);
 		}
 		if (failure instanceof I18NRuntimeException detailed) {
 			result.initSeverity(detailed.getSeverity());

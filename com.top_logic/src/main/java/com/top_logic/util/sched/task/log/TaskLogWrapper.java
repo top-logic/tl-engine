@@ -449,7 +449,10 @@ public final class TaskLogWrapper extends AbstractWrapper implements TaskLog {
 		Transaction transaction =
 			PersistencyLayer.getKnowledgeBase().beginTransaction(I18NConstants.STARTED_TASK__TASK.fill(getName()));
 		try {
-			setState(TaskState.RUNNING);
+			if (getState() != TaskState.CANCELING || !hasClusterLock()) {
+				setState(TaskState.RUNNING);
+			}
+			// Otherwise, the task was asked to stop after the scheduler has marked it as running.
 			createNotFinishedResult();
 			transaction.commit();
 			return RetryResult.createSuccess();

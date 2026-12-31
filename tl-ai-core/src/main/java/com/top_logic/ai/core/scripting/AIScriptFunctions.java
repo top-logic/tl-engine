@@ -25,6 +25,7 @@ import java.util.stream.Collectors;
 import com.top_logic.ai.tool.api.CancellationToken;
 import com.top_logic.ai.tool.api.RunInfo;
 import com.top_logic.ai.tool.api.Tool;
+import com.top_logic.ai.tool.api.ToolResult;
 import com.top_logic.ai.tool.api.ToolSchema;
 import com.top_logic.ai.tool.api.registry.ToolRegistryService;
 import com.top_logic.base.context.TLSubSessionContext;
@@ -66,15 +67,18 @@ import com.top_logic.ai.core.agent.TransactionScope;
 import com.top_logic.ai.core.agent.approval.ApprovalCallback;
 import com.top_logic.ai.core.agent.approval.ApprovalMode;
 import com.top_logic.ai.core.agent.event.AgentEventListener;
+import com.top_logic.ai.core.agent.event.CompositeAgentEventListener;
 import com.top_logic.ai.core.cost.CostConversion;
 import com.top_logic.ai.core.cost.CostTotals;
 import com.top_logic.ai.core.cost.Money;
 import com.top_logic.ai.core.execution.AgentEnvironment;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
 import com.top_logic.ai.core.execution.AgentRunner;
+import com.top_logic.ai.core.execution.CancelSignalObserver;
 import com.top_logic.ai.core.execution.ExecutionRecorder;
 import com.top_logic.ai.core.execution.RunInfoBinding;
 import com.top_logic.ai.core.execution.RunRecording;
+import com.top_logic.ai.core.execution.WaitingCaller;
 import com.top_logic.ai.core.execution.model.AgentExecution;
 import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.ai.core.execution.model.GeneratedDocument;
@@ -417,6 +421,11 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 * identified by its qualified name in the format {@code factory-name.tool-name}.
 	 * </p>
 	 *
+	 * <p>
+	 * If the work that calls this function is cancelled, e.g. a job or a scheduled task, the tool is
+	 * cancelled too, and the call ends as cancelled.
+	 * </p>
+	 *
 	 * @param toolName
 	 *        The qualified name of the tool to invoke.
 	 * @param parameters
@@ -432,7 +441,8 @@ public class AIScriptFunctions extends TLScriptFunctions {
 		}
 
 		ToolContext context = ToolContext.forCurrentUser();
-		try (AgentEnvironment env = AgentEnvironment.openEphemeral()) {
+		WaitingCaller caller = WaitingCaller.connect(context.cancellationToken());
+		try (AgentEnvironment env = AgentEnvironment.openEphemeral(context.cancellationToken())) {
 			// This function dispatches a tool directly, bypassing the agent loop and therefore the
 			// loop's invocation gate. Apply the same tool authorization here, or a Script Console user
 			// would have a path to every registered tool regardless of what their roles grant.
@@ -443,10 +453,18 @@ public class AIScriptFunctions extends TLScriptFunctions {
 					: "Permission denied: you do not have access to tool '" + toolName + "'.");
 			}
 			Map<String, Object> args = parameters != null ? parameters : Map.of();
-			return ToolExecutions.execute(tool, args, context).text();
+			ToolResult result = ToolExecutions.execute(tool, args, context);
+			if (result.failed()) {
+				// A tool may report the cancellation it met as a failed call.
+				caller.checkCancelled();
+			}
+			return result.text();
 		} catch (Exception ex) {
+			// The abort of the caller is no answer of the tool.
+			caller.checkCancelled(ex);
 			return "Error invoking tool '" + toolName + "': " + ex.getMessage();
 		} finally {
+			caller.close();
 			context.transaction().close();
 		}
 	}
@@ -469,6 +487,11 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 * The call is recorded as a run of the acting account: the messages, the thinking the provider
 	 * reports, the tool calls and the answer, also when the call fails or its answer is cut off. An
 	 * attachment is recorded by its name and content type, without its content.
+	 * </p>
+	 *
+	 * <p>
+	 * If the work that calls this function is cancelled, e.g. a job or a scheduled task, the call ends
+	 * as cancelled without waiting for the answer of the model, and its run is recorded as cancelled.
 	 * </p>
 	 *
 	 * <p>
@@ -602,7 +625,8 @@ public class AIScriptFunctions extends TLScriptFunctions {
 		input.forEach(message -> conversation.add(message.message()));
 
 		ToolContext context = ToolContext.forCurrentUser();
-		try (AgentEnvironment env = AgentEnvironment.openEphemeral()) {
+		WaitingCaller caller = WaitingCaller.connect(context.cancellationToken());
+		try (AgentEnvironment env = AgentEnvironment.openEphemeral(context.cancellationToken())) {
 			// Before the provider is built: a call the account may not make costs no round trip.
 			refuseModel(context.security().runAuthorization(), modelName, defaultModel);
 			// This call builds its own loop and does not pass AgentFactory.runAgent, where an agent run is
@@ -639,14 +663,20 @@ public class AIScriptFunctions extends TLScriptFunctions {
 				AgentSession session = createScriptSession(CHAT_AGENT_NAME + " (" + target + ")");
 				// The transcript is the whole log: the earlier turns of the input are part of the question
 				// of this run, and no other run records them.
-				RunRecording recording = RunRecording.open(CHAT_AGENT_NAME, session, null, admitted.executionHandle(),
-					() -> scriptTranscript(env), env.logListener());
 				AgentResult result;
-				try {
-					result = loop.run(conversation, admitted, recording);
-				} catch (RuntimeException ex) {
-					recording.fail(ex);
-					throw ex;
+				RunRecording recording;
+				// A stop by the cancel marker of the record reaches this run as it does one of AgentRunner.
+				try (CancelSignalObserver cancelObserver =
+					new CancelSignalObserver(admitted.executionHandle(), admitted.cancellationToken(), session)) {
+					recording = RunRecording.open(CHAT_AGENT_NAME, session, null, admitted.executionHandle(),
+						() -> scriptTranscript(env),
+						new CompositeAgentEventListener(env.logListener(), cancelObserver));
+					try {
+						result = loop.run(conversation, admitted, recording);
+					} catch (RuntimeException ex) {
+						recording.fail(ex, admitted.cancellationToken());
+						throw ex;
+					}
 				}
 				String response = AgentFactory.extractResponseText(conversation, messageCountBefore);
 				recording.finish(response);
@@ -655,7 +685,11 @@ public class AIScriptFunctions extends TLScriptFunctions {
 				checkRunSucceeded(result);
 				return response;
 			}
+		} catch (RuntimeException ex) {
+			caller.checkCancelled(ex);
+			throw ex;
 		} finally {
+			caller.close();
 			context.transaction().close();
 		}
 	}
@@ -871,6 +905,11 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 * </p>
 	 *
 	 * <p>
+	 * If the work that calls this function is cancelled, e.g. a job or a scheduled task, the call ends
+	 * as cancelled without waiting for the agent, and its run is recorded as cancelled.
+	 * </p>
+	 *
+	 * <p>
 	 * <b>Not usable from the Script console. Use {@link #agentChatAsync(String, Object, TLObject)} there.</b> A
 	 * request pins the knowledge-base revision it started at, and an inline run commits past it: the
 	 * run's own {@link AgentSession}/{@link AgentExecution} records are committed out-of-band on the
@@ -939,15 +978,20 @@ public class AIScriptFunctions extends TLScriptFunctions {
 		// Acts as the account that executed the script, and refuses if the thread has none: a run that
 		// cannot name its principal cannot be authorized.
 		ToolContext context = ToolContext.forCurrentUser(subject);
+		WaitingCaller caller = WaitingCaller.connect(context.cancellationToken());
 
-		try (AgentEnvironment env = AgentEnvironment.openEphemeral()) {
+		try (AgentEnvironment env = AgentEnvironment.openEphemeral(context.cancellationToken())) {
 			recordInput(env.logListener().log(), List.of(request));
 			AgentSession session = createScriptSession("ai.agentChat: " + agentName);
 			AgentRunner.RecordedRun run = AgentRunner.run(agentName, conversation, null, context,
 				NO_LISTENER, null, env.logListener().log(), session, null);
 			checkRunSucceeded(run.result());
 			return run.response();
+		} catch (RuntimeException ex) {
+			caller.checkCancelled(ex);
+			throw ex;
 		} finally {
+			caller.close();
 			context.transaction().close();
 		}
 	}
@@ -1131,7 +1175,7 @@ public class AIScriptFunctions extends TLScriptFunctions {
 		ToolContext context = new ToolContext(security, ApprovalCallback.AUTO_APPROVE,
 			new TransactionScope(cancellationToken), cancellationToken);
 
-		try (AgentEnvironment env = AgentEnvironment.openEphemeral()) {
+		try (AgentEnvironment env = AgentEnvironment.openEphemeral(cancellationToken)) {
 			recordInput(env.logListener().log(), List.of(request));
 			AgentRunner.run(agentName, conversation, null, context, NO_LISTENER, null,
 				env.logListener().log(), session, null);

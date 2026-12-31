@@ -5,18 +5,24 @@
  */
 package com.top_logic.ai.core.execution;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Supplier;
 
 import com.top_logic.basic.Logger;
+import com.top_logic.basic.thread.CancelScope;
+import com.top_logic.basic.thread.ThreadLocalBinding;
 import com.top_logic.ai.core.agent.AgentResult;
+import com.top_logic.ai.core.agent.StopReason;
 import com.top_logic.ai.core.agent.event.AgentEvent;
 import com.top_logic.ai.core.agent.event.AgentEventListener;
 import com.top_logic.ai.core.agent.event.CompositeAgentEventListener;
+import com.top_logic.ai.core.cost.RunCosts;
 import com.top_logic.ai.core.execution.model.AgentExecution;
 import com.top_logic.ai.core.execution.model.AgentSession;
+import com.top_logic.ai.core.message.TokenUsage;
 import com.top_logic.ai.core.session.ConversationLog;
 import com.top_logic.ai.core.session.ConversationLogListener;
 import com.top_logic.ai.core.session.Turn;
@@ -48,8 +54,8 @@ import com.top_logic.ai.core.session.persist.messages.PersistedTurn;
  * {@link AgentEvent.RunStarted} and ending with {@link AgentEvent.RunCompleted}. Each event is
  * recorded into the log and forwarded to the caller's listener.</li>
  * <li>Exactly one of {@link #finish(String)} (the run ended, with whatever stop reason its
- * {@link AgentEvent.RunCompleted} named) or {@link #fail(Throwable)} (the producer died before or
- * instead of completing the run).</li>
+ * {@link AgentEvent.RunCompleted} named) or {@link #fail(Throwable, CancelScope)} (the producer died
+ * before or instead of completing the run).</li>
  * </ol>
  *
  * <p>
@@ -253,8 +259,36 @@ public final class RunRecording implements AgentEventListener {
 	 */
 	public void finish(String response) {
 		if (_recorder != null) {
-			_recorder.completeWithLatestTranscript(_finalTranscript.get(), response, null);
+			// The record of a cancelled run is written like any other: the queries this needs are not
+			// part of what was cancelled.
+			try (ThreadLocalBinding<CancelScope>.Handle unbound = CancelScope.bind(null)) {
+				_recorder.completeWithLatestTranscript(_finalTranscript.get(), response, null);
+			}
 		}
+	}
+
+	/**
+	 * Ends a run whose producer failed, as cancelled if the run was cancelled, and as
+	 * {@link #fail(Throwable) failed} otherwise.
+	 *
+	 * <p>
+	 * An exception is how a cancellation ends the work it meets, not an error of the run: unless a
+	 * {@link AgentEvent.RunCompleted} was seen, a cancelled run is completed with
+	 * {@link StopReason#ABORTED}, without a {@link AgentEvent.ProviderError}.
+	 * </p>
+	 *
+	 * @param failure
+	 *        What the producer ended with; must not be <code>null</code>.
+	 * @param run
+	 *        The scope the run is cancelled through.
+	 */
+	public void fail(Throwable failure, CancelScope run) {
+		if (!_completed && run.isCancelled()) {
+			Logger.info("Run " + _runId + " was cancelled: " + failure.getMessage(), RunRecording.class);
+			deliver(new AgentEvent.RunCompleted(runIdOrNew(), _turnNumber, Instant.now(), StopReason.ABORTED,
+				TokenUsage.EMPTY, RunCosts.zero()));
+		}
+		fail(failure);
 	}
 
 	/**
@@ -281,36 +315,50 @@ public final class RunRecording implements AgentEventListener {
 	 */
 	public void fail(Throwable failure) {
 		if (!_completed) {
-			deliver(failure);
+			deliverFailure(failure);
 		}
 		if (_recorder != null) {
-			_recorder.complete(_transcript != null ? _transcript.get() : null, failure);
+			// See finish(String).
+			try (ThreadLocalBinding<CancelScope>.Handle unbound = CancelScope.bind(null)) {
+				_recorder.complete(_transcript != null ? _transcript.get() : null, failure);
+			}
 		}
 	}
 
 	/**
 	 * Delivers the failure as the run's provider error, unless the run reported it already.
-	 *
-	 * <p>
-	 * A listener that fails must not keep the run from being recorded as failed: its failure is
-	 * logged and dropped.
-	 * </p>
 	 */
-	private void deliver(Throwable failure) {
-		String runId = _runId != null ? _runId : UUID.randomUUID().toString();
-		AgentEvent.ProviderError error = RunFailure.event(runId, _turnNumber, failure);
+	private void deliverFailure(Throwable failure) {
+		AgentEvent.ProviderError error = RunFailure.event(runIdOrNew(), _turnNumber, failure);
 		AgentEvent.ProviderError reported = _lastError;
 		if (reported != null && reported.kind().equals(error.kind())
 			&& Objects.equals(reported.message(), error.message())
 			&& Objects.equals(reported.messageKey(), error.messageKey())) {
 			return;
 		}
+		deliver(error);
+	}
+
+	/**
+	 * Delivers an event about the end of the run.
+	 *
+	 * <p>
+	 * A listener that fails must not keep the end of the run from being recorded: its failure is
+	 * logged and dropped.
+	 * </p>
+	 */
+	private void deliver(AgentEvent event) {
 		try {
-			onEvent(error);
+			onEvent(event);
 		} catch (RuntimeException ex) {
-			Logger.warn("Failed to deliver the failure of run " + runId + ": " + ex.getMessage(), ex,
+			Logger.warn("Failed to deliver the end of run " + event.runId() + ": " + ex.getMessage(), ex,
 				RunRecording.class);
 		}
+	}
+
+	/** The id the run's events named, or a fresh one for a run that ends before its first event. */
+	private String runIdOrNew() {
+		return _runId != null ? _runId : UUID.randomUUID().toString();
 	}
 
 	/**

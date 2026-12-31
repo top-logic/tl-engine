@@ -17,7 +17,6 @@ import test.com.top_logic.TLTestSetup;
 import test.com.top_logic.basic.config.AbstractTypedConfigurationTestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
-import com.top_logic.base.security.util.CryptSupport;
 import com.top_logic.basic.config.ConfigurationDescriptor;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.constraint.check.ConstraintChecker;
@@ -149,8 +148,7 @@ public class TestServiceProviderInfo extends AbstractTypedConfigurationTestCase 
 
 	public static Test suite() {
 		return TLTestSetup.createTLTestSetup(
-			ServiceTestSetup.createSetup(TestServiceProviderInfo.class, CryptSupport.Module.INSTANCE,
-				SecretStoreService.Module.INSTANCE));
+			ServiceTestSetup.createSetup(TestServiceProviderInfo.class, SecretStoreService.Module.INSTANCE));
 	}
 
 }

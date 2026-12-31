@@ -894,6 +894,11 @@ public class Scheduler extends ConfiguredManagedClass<SchedulerConfig> implement
 		setDate(entry, after(start, maxTasktime));
 		entry.getThread().start(start);
 		entry.setState(SchedulerEntry.State.RUNNING);
+		if (_shouldStop.get()) {
+			// The signal of the shutdown may have been sent before the run has begun. The thread that
+			// has waited for the maintenance mode has no context for writing the task log.
+			ThreadContext.inSystemContext(Scheduler.class, () -> entry.getTask().signalShutdown());
+		}
 		if (entry.isRunEnded()) {
 			// The wake-up at the end of the run may have been consumed before the task was marked as
 			// running, if the task was not started by the dispatch thread.

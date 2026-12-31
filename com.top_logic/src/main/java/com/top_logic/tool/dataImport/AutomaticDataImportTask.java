@@ -169,6 +169,9 @@ public class AutomaticDataImportTask<C extends AutomaticDataImportTask.Config<?>
 			TLContext.inSystemContext(importer.getClass(), this);
 			getLog().taskEnded(ResultType.SUCCESS, ResultType.SUCCESS.getMessageI18N());
         } catch (Throwable t) {
+			if (endIfStopped(t)) {
+				return;
+			}
             Logger.error("Automatic data import terminated with an unexpected error.", t, AutomaticDataImportTask.class);
 			getLog().taskEnded(ResultType.ERROR, I18NConstants.DATA_IMPORT_ERROR.fill(ExceptionUtil.reasonKey(t)), t);
         } finally {

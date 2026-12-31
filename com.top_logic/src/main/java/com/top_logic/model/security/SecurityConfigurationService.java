@@ -56,6 +56,7 @@ import com.top_logic.knowledge.wrap.WrapperHistoryUtils;
 import com.top_logic.knowledge.service.KBUtils;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.Revision;
+import com.top_logic.knowledge.service.db2.DBKnowledgeBase;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.form.values.edit.annotation.DynamicMode;
 import com.top_logic.layout.form.values.edit.annotation.Options;
@@ -2333,15 +2334,7 @@ public class SecurityConfigurationService extends ConfiguredManagedClass<Securit
 			// are delegated, are checked on the parent.
 			Set<BoundCommandGroup> operations =
 				operationsCheckedOnParent(getObjectOperations(instance), commandGroup, parent);
-			ParentCheck check = (parentObject, operation) -> {
-				if (!CheckedObjects.isStored(parentObject)) {
-					// The parent is not access controlled, or it is being built in the current
-					// transaction and has no computed roles yet (see isAllowed(Person, TLObject,
-					// BoundCommandGroup)): its decision is not meaningful, and the object follows it.
-					return true;
-				}
-				return decide(cache, person, parentObject, operationOnParent(operation));
-			};
+			ParentCheck check = parentCheck(cache, person);
 			for (BoundCommandGroup operation : operations) {
 				if (parent.delegates(operation) && parent.allows(instance, operation, check)) {
 					return true;
@@ -2363,6 +2356,21 @@ public class SecurityConfigurationService extends ConfiguredManagedClass<Securit
 			return accessManager().hasRoleOfIdentity(person, holder, roles);
 		}
 		return accessManager().hasRole(person, holder, roles);
+	}
+
+	/**
+	 * The decision of an access parent about an operation on an object delegating it.
+	 */
+	private ParentCheck parentCheck(AccessDecisionCache cache, Person person) {
+		return (parentObject, operation) -> {
+			if (!CheckedObjects.isStored(parentObject)) {
+				// The parent is not access controlled, or it is being built in the current
+				// transaction and has no computed roles yet (see isAllowed(Person, TLObject,
+				// BoundCommandGroup)): its decision is not meaningful, and the object follows it.
+				return true;
+			}
+			return decide(cache, person, parentObject, operationOnParent(operation));
+		};
 	}
 
 	/**
@@ -2691,6 +2699,226 @@ public class SecurityConfigurationService extends ConfiguredManagedClass<Securit
 		// the person holds on the objects deciding the operation for it are checked instead.
 		return inCommittedState(() -> holdsRole(person, instance, commandGroup, requiredPartRoles,
 			modificationOfVersion, new CyclicDecisions<>()));
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * @implNote The method decides like
+	 *           {@link #isAllowed(Person, TLObject, BoundCommandGroup)} and
+	 *           {@link #compute(AccessDecisionCache, Person, TLObject, BoundCommandGroup)}, with every
+	 *           input that depends on the single object replaced by {@link AccessScope#DIFFERS}. A
+	 *           change of these methods requires the corresponding change here.
+	 */
+	@Override
+	public AccessScope getAccessScope(Person person, TLClass type, BoundCommandGroup commandGroup,
+			ReferenceContext context) {
+		AccessScope scope = scopeIndependentOfRights(person, type, commandGroup);
+		if (scope != null) {
+			return scope;
+		}
+		return decideScope(person, type, commandGroup, context);
+	}
+
+	@Override
+	public AccessScope getAccessScope(Person person, TLClass type, TLStructuredTypePart attribute,
+			BoundCommandGroup commandGroup, ReferenceContext context) {
+		AccessScope scope = scopeIndependentOfRights(person, type, commandGroup);
+		if (scope != null) {
+			return scope;
+		}
+		if (Revision.AUTHOR_ATTR.equals(attribute.getName())) {
+			Class<? extends TLObject> implementationClass = implementationClass(type);
+			if (implementationClass == null || Revision.class.isAssignableFrom(implementationClass)) {
+				// A person reads the author of the own commits only, also without security.
+				return AccessScope.DIFFERS;
+			}
+		}
+		if (isWithoutSecurity(type)) {
+			return AccessScope.ALL;
+		}
+		if (commandGroup.getCommandType() != CommandGroupType.READ) {
+			return AccessScope.DIFFERS;
+		}
+		Map<BoundCommandGroup, Set<BoundedRole>> partRights = partRights(type, attribute.getName());
+		if (!partRights.containsKey(commandGroup)) {
+			boolean discover = SimpleBoundCommandGroup.READ.equals(commandGroup)
+				&& getDiscoverAttributes(type).contains(attribute.getName());
+			return decideScope(person, type, discover ? SimpleBoundCommandGroup.DISCOVER : commandGroup, context);
+		}
+		Set<BoundedRole> partRoles = partRights.get(commandGroup);
+		if (partRoles.isEmpty()) {
+			return AccessScope.NONE;
+		}
+		return inCommittedState(() -> roleScope(person, type, commandGroup, partRoles, context));
+	}
+
+	/**
+	 * The part of the decision that does not depend on the rights configured for the given type.
+	 *
+	 * @return <code>null</code>, if the configured rights decide.
+	 */
+	private AccessScope scopeIndependentOfRights(Person person, TLClass type, BoundCommandGroup commandGroup) {
+		if (type.isAbstract() || type.tTransient()) {
+			// No concrete type of stored objects.
+			return AccessScope.DIFFERS;
+		}
+		Boolean allowedBypass = BoundChecker.isAllowedBypass(person, commandGroup);
+		if (Boolean.TRUE.equals(allowedBypass)) {
+			return AccessScope.ALL;
+		}
+		if (isMetaDataAccess(commandGroup)) {
+			Class<? extends TLObject> implementationClass = implementationClass(type);
+			if (implementationClass != null && TLModelPart.class.isAssignableFrom(implementationClass)) {
+				return AccessScope.ALL;
+			}
+			if (implementationClass == null && (allowedBypass != null || !isWithoutSecurity(type))) {
+				// The objects may be model elements, which everybody may discover and read.
+				return AccessScope.DIFFERS;
+			}
+		}
+		return allowedBypass == null ? null : AccessScope.NONE;
+	}
+
+	/**
+	 * The implementation class of the stored objects of the given type.
+	 *
+	 * @return <code>null</code>, if the class is not known.
+	 */
+	private static Class<? extends TLObject> implementationClass(TLClass type) {
+		return type.tKnowledgeBase() instanceof DBKnowledgeBase kb ? kb.getImplementationClass(type) : null;
+	}
+
+	/**
+	 * The {@link AccessScope} for
+	 * {@link #decide(AccessDecisionCache, Person, TLObject, BoundCommandGroup)}.
+	 */
+	private AccessScope decideScope(Person person, TLClass type, BoundCommandGroup commandGroup,
+			ReferenceContext context) {
+		if (isWithoutSecurity(type)) {
+			return AccessScope.ALL;
+		}
+		if (commandGroup.getCommandType() != CommandGroupType.READ) {
+			// A modification depends on whether the object is a historic version.
+			return AccessScope.DIFFERS;
+		}
+		return inCommittedState(() -> computeScope(person, type, commandGroup, context));
+	}
+
+	/**
+	 * The {@link AccessScope} for
+	 * {@link #compute(AccessDecisionCache, Person, TLObject, BoundCommandGroup)}.
+	 */
+	private AccessScope computeScope(Person person, TLClass type, BoundCommandGroup commandGroup,
+			ReferenceContext context) {
+		if (hasSingletonSettings(type)) {
+			return AccessScope.DIFFERS;
+		}
+		AccessScope result = AccessScope.NONE;
+		AccessParentFunction parent = getAccessParent(type);
+		if (parent != null) {
+			ParentCheck check = parentCheck(decisionCache(), person);
+			for (BoundCommandGroup operation : operationsCheckedOnParent(getOperations(type), commandGroup, parent)) {
+				result = result.or(parentScope(type, parent, operation, context, check));
+				if (result == AccessScope.ALL) {
+					return result;
+				}
+			}
+			if (parent.delegatesAll()) {
+				return result;
+			}
+		}
+		return result.or(ownRoleScope(person, type, getAllowedRoles(type, commandGroup), context));
+	}
+
+	/**
+	 * The {@link AccessScope} for
+	 * {@link #holdsRole(Person, TLObject, BoundCommandGroup, Set, boolean, CyclicDecisions)}.
+	 */
+	private AccessScope roleScope(Person person, TLClass type, BoundCommandGroup operation, Set<BoundedRole> roles,
+			ReferenceContext context) {
+		AccessParentFunction parent = getAccessParent(type);
+		AccessScope result = AccessScope.NONE;
+		if (AccessParentFunction.decidesItself(parent, operation)) {
+			result = ownRoleScope(person, type, roles, context);
+		}
+		if (result != AccessScope.ALL && AccessParentFunction.isDelegated(parent, operation)) {
+			ParentCheck check = (parentObject, delegated) -> holdsRole(person, parentObject,
+				operationOnParent(delegated), roles, false, new CyclicDecisions<>());
+			result = result.or(parentScope(type, parent, operation, context, check));
+		}
+		return result;
+	}
+
+	/**
+	 * On which objects of the given type the person holds one of the given roles.
+	 */
+	private AccessScope ownRoleScope(Person person, TLClass type, Set<BoundedRole> roles, ReferenceContext context) {
+		if (roles.isEmpty()) {
+			return AccessScope.NONE;
+		}
+		AccessManager accessManager = accessManager();
+		if (!accessManager.hasRoleOnAnyObject(person, roles)) {
+			return AccessScope.NONE;
+		}
+		Class<? extends TLObject> implementationClass = implementationClass(type);
+		if (implementationClass == null || !BoundObject.class.isAssignableFrom(implementationClass)) {
+			// An object that is no BoundObject holds no roles.
+			return AccessScope.DIFFERS;
+		}
+		return accessManager.hasRoleOnAllObjects(person, type, roles, context) ? AccessScope.ALL
+			: AccessScope.DIFFERS;
+	}
+
+	/**
+	 * On which objects of the given type the given access parent allows the given operation.
+	 *
+	 * <p>
+	 * The access parent is only known without looking at the objects, if it is the target of a reference
+	 * the given context knows.
+	 * </p>
+	 */
+	private static AccessScope parentScope(TLClass type, AccessParentFunction parent, BoundCommandGroup operation,
+			ReferenceContext context, ParentCheck check) {
+		if (!parent.delegates(operation)) {
+			return AccessScope.NONE;
+		}
+		if (parent instanceof RestrictedRelation restricted) {
+			return parentScope(type, restricted.relation(), operation, context, check);
+		}
+		if (parent instanceof AnyOfRelation anyOf) {
+			AccessScope result = AccessScope.NONE;
+			for (AccessParentFunction candidate : anyOf.candidates()) {
+				result = result.or(parentScope(type, candidate, operation, context, check));
+			}
+			return result;
+		}
+		if (parent instanceof TargetRelation relation) {
+			TLObject target = context.getTarget(type, relation.reference());
+			if (target != null) {
+				return AccessScope.of(check.test(target, operation));
+			}
+		}
+		return AccessScope.DIFFERS;
+	}
+
+	/**
+	 * Whether a singleton of the given type has rights or operations of its own, which make it differ
+	 * from the other objects of the type.
+	 */
+	private boolean hasSingletonSettings(TLClass type) {
+		return hasObjectOfType(_singletonRights.keySet(), type)
+			|| hasObjectOfType(_singletonOperations.keySet(), type)
+			|| hasObjectOfType(_singletonImpliedRights.keySet(), type);
+	}
+
+	private static boolean hasObjectOfType(Set<TLObject> objects, TLClass type) {
+		for (TLObject object : objects) {
+			if (!object.tValid() || type.equals(object.tType())) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	@Override

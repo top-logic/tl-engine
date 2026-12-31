@@ -19,6 +19,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.BiFunction;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -488,6 +489,19 @@ public class ColumnProviderService extends ConfiguredManagedClass<ColumnProvider
 	 */
 	public Column<Object, ?> createColumn(String name, ResKey label, ColumnType type, Function<Object, Object> value,
 			Function<Object, String> text) {
+		return createColumn(name, label, type, value, text, ValueMismatches.of(type));
+	}
+
+	/**
+	 * Builds the column showing the described values, as
+	 * {@link #createColumn(String, ResKey, ColumnType, Function, Function)} does, for a declaration.
+	 *
+	 * @param mismatches
+	 *        Reports a value that does not fit the type of the column, see
+	 *        {@link ColumnSetup#mismatches()}.
+	 */
+	public Column<Object, ?> createColumn(String name, ResKey label, ColumnType type, Function<Object, Object> value,
+			Function<Object, String> text, ValueMismatches mismatches) {
 		ColumnProvider mapped = mappedProvider(type);
 		if (mapped != null) {
 			// A provider of its own knows nothing of unreadable cells: it is given the readable
@@ -500,9 +514,10 @@ public class ColumnProviderService extends ConfiguredManagedClass<ColumnProvider
 		}
 		if (isComputedContent(type)) {
 			// The content exists only once computed for a row: nothing to filter, sort or search by.
-			return new ComputedContentColumn<>(displayColumn(name, label, type, defaultWidth(type), value).build());
+			return new ComputedContentColumn<>(
+				displayColumn(name, label, type, defaultWidth(type), value, mismatches).build());
 		}
-		return defaultColumn(name, label, type, value, text);
+		return defaultColumn(name, label, type, value, text, mismatches);
 	}
 
 	/**
@@ -577,13 +592,27 @@ public class ColumnProviderService extends ConfiguredManagedClass<ColumnProvider
 	 */
 	public Column<Object, ?> createColumn(String name, ResKey label, ColumnType type, Function<Object, Object> value,
 			ColumnFilter<String> customFilter, Function<Object, String> text) {
+		return createColumn(name, label, type, value, customFilter, text, ValueMismatches.of(type));
+	}
+
+	/**
+	 * Builds a column with an application-defined filter, as
+	 * {@link #createColumn(String, ResKey, ColumnType, Function, ColumnFilter, Function)} does, for a
+	 * declaration.
+	 *
+	 * @param mismatches
+	 *        Reports a value that the type of the column does not display, see
+	 *        {@link ColumnSetup#mismatches()}.
+	 */
+	public Column<Object, ?> createColumn(String name, ResKey label, ColumnType type, Function<Object, Object> value,
+			ColumnFilter<String> customFilter, Function<Object, String> text, ValueMismatches mismatches) {
 		if (isComputedContent(type)) {
 			// The configured filter applies, but there is no text to sort or search by.
-			return new ComputedContentColumn<>(displayColumn(name, label, type, defaultWidth(type), value)
+			return new ComputedContentColumn<>(displayColumn(name, label, type, defaultWidth(type), value, mismatches)
 				.filter(byText(customFilter, text))
 				.build());
 		}
-		return valueColumn(name, label, type, defaultWidth(type), value)
+		return valueColumn(name, label, type, defaultWidth(type), value, mismatches)
 			.sort(cellSort(() -> Comparator.comparing(text, TLCollator.newCachingInstance())))
 			.filter(byText(customFilter, text))
 			.build();
@@ -667,31 +696,31 @@ public class ColumnProviderService extends ConfiguredManagedClass<ColumnProvider
 	 * label column} sorts and text-filters by the given text of its values.
 	 */
 	private Column<Object, ?> defaultColumn(String name, ResKey label, ColumnType type,
-			Function<Object, Object> value, Function<Object, String> text) {
+			Function<Object, Object> value, Function<Object, String> text, ValueMismatches mismatches) {
 		int width = defaultWidth(type);
 		int maxValues = getConfig().getMaxValueOptions();
 		LabelFilters labelFilters = labelFilters(type);
 		if (AttributeOptions.labelsFor(type.part()) != null) {
 			// Options displayed by labels of their own are sorted and searched by these labels,
 			// not by the values the labels stand for.
-			return labelColumn(name, label, type, width, value, text, maxValues, labelFilters);
+			return labelColumn(name, label, type, width, value, text, maxValues, labelFilters, mismatches);
 		}
 		if (type.multiple() && type.type() instanceof TLEnumeration enumeration) {
-			return multipleOptionsColumn(name, label, type, width, value, text, enumeration);
+			return multipleOptionsColumn(name, label, type, width, value, text, enumeration, mismatches);
 		}
 		switch (columnKind(type)) {
 			case BOOLEAN:
 				// A two-valued boolean has no empty cells, so the filter offers just the two value
 				// options.
-				return booleanColumn(name, label, type, width, value, false);
+				return booleanColumn(name, label, type, width, value, false, mismatches);
 			case TRISTATE:
-				return booleanColumn(name, label, type, width, value, true);
+				return booleanColumn(name, label, type, width, value, true, mismatches);
 			case NUMBER: {
 				// A bound is typed the way the column writes its values, so a German user enters a
 				// decimal fraction with a comma.
 				Format numberFormat = numberFormat(type);
 				BoundCodec<Number> codec = BoundCodec.numbers(numberFormat);
-				return typedColumn(name, label, type, width, value, Number.class,
+				return typedColumn(name, label, type, width, value, mismatches, Number.class,
 					() -> Comparator.comparingDouble(Number::doubleValue),
 					List.of(
 						comparableFilter(Comparator.comparingDouble(Number::doubleValue), codec),
@@ -705,7 +734,7 @@ public class ColumnProviderService extends ConfiguredManagedClass<ColumnProvider
 				// of the attribute, or the default one for the part of a point in time it holds.
 				ReactDatePickerControl.Kind temporalKind = temporalKind(type);
 				BoundCodec<Date> codec = BoundCodec.dates(dateInputFormats(type), temporalKind.parsePatterns());
-				return typedColumn(name, label, type, width, value, Date.class,
+				return typedColumn(name, label, type, width, value, mismatches, Date.class,
 					() -> Comparator.<Date> naturalOrder(),
 					List.of(
 						comparableFilter(Comparator.<Date> naturalOrder(), codec),
@@ -724,13 +753,13 @@ public class ColumnProviderService extends ConfiguredManagedClass<ColumnProvider
 				if (labelFilters.noValue()) {
 					filters.add(noValueFilter(string -> string instanceof String shown ? shown : null));
 				}
-				return typedColumn(name, label, type, width, value, String.class,
+				return typedColumn(name, label, type, width, value, mismatches, String.class,
 					TLCollator::newCachingInstance, filters);
 			}
 			case ENUMERATION:
-				return optionsColumn(name, label, type, width, value, (TLEnumeration) type.type());
+				return optionsColumn(name, label, type, width, value, (TLEnumeration) type.type(), mismatches);
 			default:
-				return labelColumn(name, label, type, width, value, text, maxValues, labelFilters);
+				return labelColumn(name, label, type, width, value, text, maxValues, labelFilters, mismatches);
 		}
 	}
 
@@ -1006,8 +1035,9 @@ public class ColumnProviderService extends ConfiguredManagedClass<ColumnProvider
 	 *        Whether the values have a no-value state (a tri-state boolean).
 	 */
 	private static Column<Object, Object> booleanColumn(String name, ResKey label, ColumnType type, int width,
-			Function<Object, Object> value, boolean nullable) {
-		return typedColumn(name, label, type, width, value, Boolean.class, () -> Comparator.<Boolean> naturalOrder(),
+			Function<Object, Object> value, boolean nullable, ValueMismatches mismatches) {
+		return typedColumn(name, label, type, width, value, mismatches, Boolean.class,
+			() -> Comparator.<Boolean> naturalOrder(),
 			booleanFilter(ResKey.text(label(Boolean.TRUE)), ResKey.text(label(Boolean.FALSE)), nullable));
 	}
 
@@ -1139,7 +1169,7 @@ public class ColumnProviderService extends ConfiguredManagedClass<ColumnProvider
 	 * A column reading a typed value, with a value comparator and a matching column filter. A value
 	 * that is not an instance of the expected type (a data / model-kind mismatch) yields
 	 * {@code null} rather than a {@link ClassCastException}, so one stray cell cannot break the
-	 * whole table render.
+	 * whole table render, and is reported to the given {@link ValueMismatches}.
 	 *
 	 * <p>
 	 * An {@link #UNREADABLE} cell keeps its marker, so that it is shown by the placeholder rather
@@ -1152,28 +1182,117 @@ public class ColumnProviderService extends ConfiguredManagedClass<ColumnProvider
 	 *        Creates the comparator of the values for a sort, see {@link #cellSort(Supplier)}.
 	 */
 	private static <V> Column<Object, Object> typedColumn(String name, ResKey label, ColumnType type, int width,
-			Function<Object, Object> value, Class<V> valueType, Supplier<? extends Comparator<? super V>> comparator,
+			Function<Object, Object> value, ValueMismatches mismatches, Class<V> valueType,
+			Supplier<? extends Comparator<? super V>> comparator,
 			ColumnFilter<V> filter) {
-		return typedColumn(name, label, type, width, value, valueType, comparator, List.of(filter));
+		return typedColumn(name, label, type, width, value, mismatches, valueType, comparator, List.of(filter));
 	}
 
 	/**
 	 * A column reading a typed value, as {@link #typedColumn(String, ResKey, ColumnType, int,
-	 * Function, Class, Supplier, ColumnFilter)} does, offering the given kinds of filter.
+	 * Function, ValueMismatches, Class, Supplier, ColumnFilter)} does, offering the given kinds of filter.
 	 */
 	private static <V> Column<Object, Object> typedColumn(String name, ResKey label, ColumnType type, int width,
-			Function<Object, Object> value, Class<V> valueType, Supplier<? extends Comparator<? super V>> comparator,
+			Function<Object, Object> value, ValueMismatches mismatches, Class<V> valueType,
+			Supplier<? extends Comparator<? super V>> comparator,
 			List<? extends ColumnFilter<? extends V>> filters) {
 		@SuppressWarnings("unchecked")
 		List<ColumnFilter<Object>> markerAware = (List<ColumnFilter<Object>>) (List<?>) filters;
-		return valueColumn(name, label, type, width, row -> typedValue(value.apply(row), valueType))
+		return valueColumn(name, label, type, width,
+			row -> typedValue(name, type, value.apply(row), valueType, mismatches), mismatches)
 			.sort(cellSort(comparator))
 			.filters(markerAware)
 			.build();
 	}
 
-	private static Object typedValue(Object value, Class<?> valueType) {
-		return isUnreadable(value) || valueType.isInstance(value) ? value : null;
+	private static Object typedValue(String column, ColumnType type, Object value, Class<?> valueType,
+			ValueMismatches mismatches) {
+		if (isMismatch(valueType, value)) {
+			mismatches.report(column, type, value);
+			return null;
+		}
+		return isNoValue(value) ? null : value;
+	}
+
+	/**
+	 * Whether a cell of a column of the given type is empty if its value is not of that type: the
+	 * column holds a single truth value, number, point in time or text per cell.
+	 *
+	 * <p>
+	 * A column over objects, classifiers or several values shows every value, and a column built by
+	 * a {@link Config#getProviders() configured provider} decides itself what it shows.
+	 * </p>
+	 */
+	boolean isTyped(ColumnType type) {
+		return valueClass(type) != null;
+	}
+
+	/**
+	 * Whether the given cell value does not fit the type of its column: a value of another class
+	 * than the {@link #isTyped(ColumnType) type} demands.
+	 *
+	 * <p>
+	 * {@link #isNoValue(Object) No value} fits every type, and so does the {@link #UNREADABLE}
+	 * marker.
+	 * </p>
+	 */
+	boolean isMismatch(ColumnType type, Object value) {
+		Class<?> valueClass = valueClass(type);
+		return valueClass != null && isMismatch(valueClass, value);
+	}
+
+	private static boolean isMismatch(Class<?> valueClass, Object value) {
+		return !isNoValue(value) && !isUnreadable(value) && !valueClass.isInstance(value);
+	}
+
+	/**
+	 * Reports each value it is given that is displayed by the given type, but is not of that type.
+	 *
+	 * <p>
+	 * For a value that is displayed without having been read through a typed column: the value of a
+	 * column with an application-defined filter, the aggregate of a group, the value of an edited
+	 * cell. A text is displayed whatever its class is, so a value
+	 * of a text type is not reported.
+	 * </p>
+	 *
+	 * @param column
+	 *        The name of the column displaying the values.
+	 */
+	static Consumer<Object> displayCheck(String column, ColumnType type, ValueMismatches mismatches) {
+		Class<?> valueClass = getInstance().valueClass(type);
+		if (valueClass == null || valueClass == String.class) {
+			return value -> {
+				// Every value is displayed.
+			};
+		}
+		return value -> {
+			if (isMismatch(valueClass, value)) {
+				mismatches.report(column, type, value);
+			}
+		};
+	}
+
+	/**
+	 * The class each of the values of a {@link #isTyped(ColumnType) typed} column is an instance of,
+	 * {@code null} for any other column.
+	 */
+	private Class<?> valueClass(ColumnType type) {
+		if (mappedProvider(type) != null || AttributeOptions.labelsFor(type.part()) != null) {
+			return null;
+		}
+		switch (columnKind(type)) {
+			case BOOLEAN:
+			case TRISTATE:
+				return Boolean.class;
+			case NUMBER:
+				return Number.class;
+			case DATE:
+				return Date.class;
+			case STRING:
+				return String.class;
+			default:
+				return null;
+		}
 	}
 
 	/**
@@ -1294,9 +1413,9 @@ public class ColumnProviderService extends ConfiguredManagedClass<ColumnProvider
 	 *           every classifier in both directions.
 	 */
 	private static Column<Object, Object> optionsColumn(String name, ResKey label, ColumnType type, int width,
-			Function<Object, Object> value, TLEnumeration enumeration) {
+			Function<Object, Object> value, TLEnumeration enumeration, ValueMismatches mismatches) {
 		List<Option> options = classifierOptions(enumeration);
-		return valueColumn(name, label, type, width, value)
+		return valueColumn(name, label, type, width, value, mismatches)
 			.sort(cellSort(
 				() -> Comparator.comparing((Object cellValue) -> (TLClassifier) cellValue,
 					new FastListElementComparator(new TLCollator())),
@@ -1323,7 +1442,8 @@ public class ColumnProviderService extends ConfiguredManagedClass<ColumnProvider
 	 * values, see {@link #labelFilters(ColumnType)}.
 	 */
 	private static Column<Object, Object> labelColumn(String name, ResKey label, ColumnType type, int width,
-			Function<Object, Object> value, Function<Object, String> text, int maxValues, LabelFilters offered) {
+			Function<Object, Object> value, Function<Object, String> text, int maxValues, LabelFilters offered,
+			ValueMismatches mismatches) {
 		// An unreadable cell is searched by the placeholder it shows, which reveals nothing.
 		BiFunction<Object, Object, String> elementText = elementText(type);
 		List<ColumnFilter<Object>> filters = new ArrayList<>(2);
@@ -1338,7 +1458,7 @@ public class ColumnProviderService extends ConfiguredManagedClass<ColumnProvider
 		if (offered.noValue()) {
 			filters.add(noValueFilter(text));
 		}
-		return valueColumn(name, label, type, width, value)
+		return valueColumn(name, label, type, width, value, mismatches)
 			.sort(cellSort(() -> Comparator.comparing(text, TLCollator.newCachingInstance())))
 			.filters(filters)
 			.build();
@@ -1427,8 +1547,9 @@ public class ColumnProviderService extends ConfiguredManagedClass<ColumnProvider
 	 * classifiers is selected.
 	 */
 	private static Column<Object, Object> multipleOptionsColumn(String name, ResKey label, ColumnType type, int width,
-			Function<Object, Object> value, Function<Object, String> text, TLEnumeration enumeration) {
-		return valueColumn(name, label, type, width, value)
+			Function<Object, Object> value, Function<Object, String> text, TLEnumeration enumeration,
+			ValueMismatches mismatches) {
+		return valueColumn(name, label, type, width, value, mismatches)
 			.sort(cellSort(() -> Comparator.comparing(text, TLCollator.newCachingInstance())))
 			.filter(new OptionsColumnFilter<>(classifierOptions(enumeration), ColumnProviderService::elementKeys))
 			.build();
@@ -1451,11 +1572,13 @@ public class ColumnProviderService extends ConfiguredManagedClass<ColumnProvider
 	 *        The width in pixels the column is displayed in.
 	 * @param value
 	 *        Reads the cell value from a row.
+	 * @param mismatches
+	 *        Reports a value the type of the column does not display.
 	 * @return The builder, for the caller to add the column's sort and filter capabilities.
 	 */
 	private static <V> DefaultColumn.Builder<Object, V> valueColumn(String name, ResKey label, ColumnType type,
-			int width, Function<Object, V> value) {
-		return displayColumn(name, label, type, width, value)
+			int width, Function<Object, V> value, ValueMismatches mismatches) {
+		return displayColumn(name, label, type, width, value, mismatches)
 			.rowSearchText(cellText(type));
 	}
 
@@ -1466,20 +1589,27 @@ public class ColumnProviderService extends ConfiguredManagedClass<ColumnProvider
 	 *
 	 * <p>
 	 * The base of every column this service builds: a column the search examines adds its text,
-	 * see {@link #valueColumn(String, ResKey, ColumnType, int, Function)}, a column over
+	 * see {@link #valueColumn(String, ResKey, ColumnType, int, Function, ValueMismatches)}, a column over
 	 * {@link #isComputedContent(ColumnType) computed content} takes no part in the search. An export
 	 * writes the values of a cell holding several in the order the cell displays them in.
 	 * </p>
 	 */
 	private static <V> DefaultColumn.Builder<Object, V> displayColumn(String name, ResKey label, ColumnType type,
-			int width, Function<Object, V> value) {
+			int width, Function<Object, V> value, ValueMismatches mismatches) {
 		CellValueOrder order = new CellValueOrder(type, null);
+		Consumer<Object> check = displayCheck(name, type, mismatches);
 		return DefaultColumn.<Object, V> builder(name, value)
 			.label(label)
 			.width(width)
 			.exportValue(order::arranged)
-			.renderer(cellValue -> displayContent(type, cellValue))
-			.rowRenderer((row, cellValue) -> displayContent(type, type.ownerOf(row), cellValue));
+			.renderer(cellValue -> {
+				check.accept(cellValue);
+				return displayContent(type, cellValue);
+			})
+			.rowRenderer((row, cellValue) -> {
+				check.accept(cellValue);
+				return displayContent(type, type.ownerOf(row), cellValue);
+			});
 	}
 
 	/**

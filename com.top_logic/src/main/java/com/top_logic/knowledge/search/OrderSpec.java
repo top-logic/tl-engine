@@ -5,6 +5,8 @@
  */
 package com.top_logic.knowledge.search;
 
+import com.top_logic.basic.db.sql.NullOrder;
+
 /**
  * {@link Expression} that specifies (part of) the sort order of a {@link RevisionQuery} result.
  * 
@@ -18,6 +20,11 @@ public class OrderSpec extends Order {
 	private final boolean descending;
 	
 	/**
+	 * @see #getNullOrder()
+	 */
+	private final NullOrder _nullOrder;
+
+	/**
 	 * @see #getOrderExpr()
 	 */
 	private Expression orderExpr;
@@ -30,8 +37,11 @@ public class OrderSpec extends Order {
 	 * @param descending
 	 *        Whether the order should be ascending (<code>false</code>) or
 	 *        descending (<code>true</code>).
+	 * @param nullOrder
+	 *        See {@link #getNullOrder()}.
 	 */
-	OrderSpec(Expression orderExpr, boolean descending) {
+	OrderSpec(Expression orderExpr, boolean descending, NullOrder nullOrder) {
+		_nullOrder = nullOrder;
 		this.orderExpr = orderExpr;
 		this.descending = descending;
 	}
@@ -44,6 +54,13 @@ public class OrderSpec extends Order {
 	 */
 	public boolean isDescending() {
 		return descending;
+	}
+
+	/**
+	 * The position of the objects for which the {@link #getOrderExpr()} has no value.
+	 */
+	public NullOrder getNullOrder() {
+		return _nullOrder;
 	}
 
 	/**

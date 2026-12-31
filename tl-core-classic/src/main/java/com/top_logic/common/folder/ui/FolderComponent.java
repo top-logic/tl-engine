@@ -32,7 +32,6 @@ import com.top_logic.common.folder.model.FolderNode;
 import com.top_logic.common.webfolder.WebFolderUtils;
 import com.top_logic.common.webfolder.ui.WebFolderUIFactory;
 import com.top_logic.common.webfolder.ui.commands.UploadDialog.UploadExecutor;
-import com.top_logic.knowledge.analyze.DefaultAnalyzeService;
 import com.top_logic.knowledge.wrap.DocumentVersion;
 import com.top_logic.knowledge.wrap.WrapperHistoryUtils;
 import com.top_logic.layout.Control;
@@ -143,11 +142,6 @@ public abstract class FolderComponent extends BuilderComponent implements FormHa
 		String HAS_CLIPBOARD_COMMAND = "hasClipboardCommand";
 
 		/**
-		 * @see #analyzeDocuments()
-		 */
-		String ANALYZE_DOCUMENTS = "analyzeDocuments";
-
-		/**
 		 * @see #updateDocuments()
 		 */
 		String UPDATE_DOCUMENTS = "updateDocuments";
@@ -199,19 +193,6 @@ public abstract class FolderComponent extends BuilderComponent implements FormHa
 		@Name(DELETE_DOCUMENTS)
 		@BooleanDefault(true)
 		boolean deleteDocuments();
-
-		/**
-		 * Whether the folder offers the documents similar to a document.
-		 * 
-		 * <p>
-		 * The document analysis service has to be configured also to provide this functionality.
-		 * </p>
-		 * 
-		 * @see DefaultAnalyzeService#isAvailable()
-		 */
-		@Name(ANALYZE_DOCUMENTS)
-		@BooleanDefault(true)
-		boolean analyzeDocuments();
 	}
 
 	/** Configuration name of the columns option. */
@@ -425,9 +406,8 @@ public abstract class FolderComponent extends BuilderComponent implements FormHa
 		boolean withUpdate = config.updateDocuments();
 		boolean withDelete = config.deleteDocuments();
 		boolean withClipboard = config.getHasClipboardCommand();
-		boolean withAnalyze = config.analyzeDocuments() && DefaultAnalyzeService.isAvailable();
 
-		return getUIFactory().defaultColumns(withUpdate, withDelete, withClipboard, withAnalyze);
+		return getUIFactory().defaultColumns(withUpdate, withDelete, withClipboard);
 	}
 
 	/**

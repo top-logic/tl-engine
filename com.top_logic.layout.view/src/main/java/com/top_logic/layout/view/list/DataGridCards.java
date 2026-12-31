@@ -8,6 +8,7 @@ package com.top_logic.layout.view.list;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.Iterator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -20,6 +21,7 @@ import com.top_logic.layout.react.control.datagrid.ReactDataGridControl.Card;
 import com.top_logic.layout.react.control.datagrid.ReactDataGridControl.Column;
 import com.top_logic.layout.react.control.datagrid.ReactDataGridControl.ColumnHeader;
 import com.top_logic.layout.react.control.datagrid.ReactDataGridControl.Row;
+import com.top_logic.layout.react.control.identity.DisplayedEntries;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.ViewChannel;
@@ -32,8 +34,9 @@ import com.top_logic.layout.view.model.ItemSelectionBinding;
  * <p>
  * Each object is placed in the cell of the column its column function names and - in a grid with
  * rows - of the row its row function names, in the order the objects are given; an object whose
- * column value or row value is none of the columns or rows is not displayed, and an object given
- * twice is displayed once. Columns and rows without any card are left out where
+ * column value or row value is none of the columns or rows is not displayed. A stored object given
+ * twice is one card, any other value a card each time it is given, see {@link DisplayedEntries}.
+ * Columns and rows without any card are left out where
  * {@link #setHideEmpty(boolean, boolean) requested}. The cards are {@link TemplateInstances
  * instances} of the card content, kept by object: an object that stays on the grid keeps its card -
  * also when it changes its cell - and only the cards of added objects are built, those of removed
@@ -210,7 +213,7 @@ public class DataGridCards {
 			}
 			cells.add(rowCells);
 		}
-		for (Object item : new LinkedHashSet<>(items)) {
+		for (Object item : DisplayedEntries.valuesOf(items)) {
 			Integer c = columnIndex.get(_columnFunction.apply(item));
 			Integer r = hasRows ? rowIndex.get(_rowFunction.apply(item)) : Integer.valueOf(0);
 			if (c != null && r != null) {
@@ -245,14 +248,15 @@ public class DataGridCards {
 				displayed.addAll(cells.get(r).get(c));
 			}
 		}
-		_cards.update(_templateContext, displayed);
+		// In the order the cells are displayed in.
+		Iterator<ReactControl> contents = _cards.update(_templateContext, displayed).iterator();
 
 		if (hasRows) {
 			List<Row> gridRows = new ArrayList<>(shownRows.size());
 			for (int r : shownRows) {
 				List<List<Card>> rowCells = new ArrayList<>(shownColumns.size());
 				for (int c : shownColumns) {
-					rowCells.add(cards(cells.get(r).get(c)));
+					rowCells.add(cards(cells.get(r).get(c), contents));
 				}
 				Object row = rowValues.get(r);
 				gridRows.add(new Row(row, _rowLabelFunction.apply(row), rowCells));
@@ -263,7 +267,7 @@ public class DataGridCards {
 			for (int n = 0; n < shownColumns.size(); n++) {
 				ColumnHeader header = headers.get(n);
 				gridColumns.add(new Column(header.value(), header.label(), header.width(),
-					cards(cells.get(0).get(shownColumns.get(n)))));
+					cards(cells.get(0).get(shownColumns.get(n)), contents)));
 			}
 			_grid.setColumns(gridColumns);
 		}
@@ -276,13 +280,12 @@ public class DataGridCards {
 	}
 
 	/**
-	 * The cards of the given objects.
+	 * The cards of the given objects, showing the next of the given contents.
 	 */
-	private List<Card> cards(List<Object> items) {
+	private static List<Card> cards(List<Object> items, Iterator<ReactControl> contents) {
 		List<Card> result = new ArrayList<>(items.size());
 		for (Object item : items) {
-			ReactControl content = _cards.get(item);
-			result.add(new Card(item, content));
+			result.add(new Card(item, contents.next()));
 		}
 		return result;
 	}

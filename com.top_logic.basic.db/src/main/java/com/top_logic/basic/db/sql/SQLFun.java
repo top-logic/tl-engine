@@ -47,6 +47,39 @@ public enum SQLFun {
 	count,
 
 	/**
+	 * 1-ary function computing the sum of all results of its argument in the result set.
+	 *
+	 * <p>
+	 * Rows in which the argument is <code>null</code> are ignored. The result is <code>null</code>,
+	 * if there is no other row.
+	 * </p>
+	 *
+	 * <p>
+	 * Some databases compute the sum in the type of the argument and report an overflow, if it does
+	 * not fit. An integer argument must therefore be converted to a type that is large enough.
+	 * </p>
+	 *
+	 * @see SQLFactory#cast
+	 */
+	sum,
+
+	/**
+	 * 1-ary function computing the average of all results of its argument in the result set.
+	 *
+	 * <p>
+	 * Rows in which the argument is <code>null</code> are ignored. The result is <code>null</code>,
+	 * if there is no other row.
+	 * </p>
+	 *
+	 * <p>
+	 * Some databases compute the average of integers as integer, and the number of decimal places
+	 * differs. A result that must be the same on all databases is computed from {@link #sum} and
+	 * {@link #count}.
+	 * </p>
+	 */
+	avg,
+
+	/**
 	 * N-ary function that returns the greatest of its arguments.
 	 * 
 	 * <p>

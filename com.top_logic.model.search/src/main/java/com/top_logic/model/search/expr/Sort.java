@@ -9,7 +9,9 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
+import java.util.function.Function;
 
+import com.top_logic.model.TLObject;
 import com.top_logic.model.search.expr.query.Args;
 import com.top_logic.model.search.expr.visit.Visitor;
 
@@ -67,7 +69,79 @@ public class Sort extends SearchExpression {
 
 	@Override
 	public Object internalEval(EvalContext definitions, Args args) {
-		List<?> result = asList(_list.evalWith(definitions, args));
+		Head head = head();
+		return head != null ? head.getAll(definitions) : sort(asList(_list.evalWith(definitions, args)), definitions);
+	}
+
+	/**
+	 * The first elements of the result, if the database can decide which objects these are.
+	 *
+	 * <p>
+	 * This is possible for the results of {@link TableQueries queries} sorted by an attribute.
+	 * </p>
+	 *
+	 * @return <code>null</code>, if this expression must be evaluated instead. Nothing has been evaluated in
+	 *         this case.
+	 */
+	Head head() {
+		List<KBQuery> queries = TableQueries.of(_list);
+		if (queries == null) {
+			return null;
+		}
+		SortKey key = SortKey.of(_comparator);
+		return key == null ? null : new Head(queries, key);
+	}
+
+	/**
+	 * Access to the first elements of the result of a {@link Sort}.
+	 */
+	final class Head {
+
+		private final List<KBQuery> _queries;
+
+		private final SortKey _key;
+
+		private Head(List<KBQuery> queries, SortKey key) {
+			_queries = queries;
+			_key = key;
+		}
+
+		/**
+		 * The complete result.
+		 *
+		 * @implNote Equal elements have the same order as in {@link #get(int, EvalContext)}, so that parts of
+		 *           the result requested one after the other neither overlap nor miss an element.
+		 */
+		List<?> getAll(EvalContext definitions) {
+			return merge(query -> query.byIdentifier(definitions), definitions);
+		}
+
+		/**
+		 * The first elements of the complete result: at least the given number, or all, if there are less.
+		 *
+		 * @param count
+		 *        At least one.
+		 *
+		 * @implNote Each query delivers at least its own first objects in the order of the result. The
+		 *           comparison function decides about the order of their combination: it is the same as in
+		 *           the complete result, since both keep the order of equal elements. The first
+		 *           <code>count</code> elements are correct, a following one may be missing.
+		 */
+		List<?> get(int count, EvalContext definitions) {
+			return merge(query -> query.first(count, _key, definitions), definitions);
+		}
+
+		private List<?> merge(Function<KBQuery, List<TLObject>> objects, EvalContext definitions) {
+			List<Object> candidates = new ArrayList<>();
+			for (KBQuery query : _queries) {
+				candidates.addAll(objects.apply(query));
+			}
+			definitions.checkResult(candidates);
+			return sort(candidates, definitions);
+		}
+	}
+
+	private List<?> sort(List<?> result, EvalContext definitions) {
 		if (result.size() > 1) {
 			ArrayList<?> list = new ArrayList<>(result);
 			TextOrder.sort(list, cmp(definitions));

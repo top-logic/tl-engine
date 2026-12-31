@@ -654,6 +654,29 @@ public class PostgreSQLHelper extends DBHelper {
 	}
 
 	@Override
+	public boolean supportsLimitStart() {
+		return true;
+	}
+
+	@Override
+	public boolean supportsLimitStop() {
+		return true;
+	}
+
+	@Override
+	public StringBuilder limitLast(StringBuilder sql, int startRow, int stopRow) {
+		if (stopRow >= 0) {
+			sql.append(" LIMIT ");
+			sql.append(stopRow - startRow);
+		}
+		if (startRow > 0) {
+			sql.append(" OFFSET ");
+			sql.append(startRow);
+		}
+		return sql;
+	}
+
+	@Override
 	public boolean supportsTransactionalDDL() {
 		return true;
 	}

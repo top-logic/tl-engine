@@ -6,6 +6,7 @@
 
 package com.top_logic.model.search.expr.compile.eval;
 
+import com.top_logic.model.security.ReferenceContext;
 import static com.top_logic.knowledge.search.ExpressionFactory.*;
 
 import com.top_logic.knowledge.search.Expression;
@@ -72,5 +73,14 @@ public class CompiledAnd extends CompiledPredicate {
 		return _right;
 	}
 
-}
+	@Override
+	public boolean isReadable(QueryRights rights, EvalContext context) {
+		return _left.isReadable(rights, context) && _right.isReadable(rights, context);
+	}
 
+	@Override
+	public ReferenceContext addFixedReferences(ReferenceContext references, EvalContext context) {
+		return _right.addFixedReferences(_left.addFixedReferences(references, context), context);
+	}
+
+}

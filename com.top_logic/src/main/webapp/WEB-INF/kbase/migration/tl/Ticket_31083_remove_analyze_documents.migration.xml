@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<migration config:interface="com.top_logic.knowledge.service.migration.MigrationConfig"
+	xmlns:config="http://www.top-logic.com/ns/config/6.0"
+>
+	<version name="Ticket_31083_remove_analyze_documents"
+		module="tl"
+	/>
+	<dependencies>
+		<dependency name="Ticket_30973_Generic_type_of_stored_layouts"
+			module="tl"
+		/>
+	</dependencies>
+	<processors>
+		<!-- Without templates, because the call of the folder template may be nested in the arguments of any layout. -->
+		<processor class="com.top_logic.layout.tools.rewrite.LayoutMigrationProcessor">
+			<rewriter class="com.top_logic.layout.tools.rewrite.XSLTLayoutRewrite"
+				transform="/WEB-INF/kbase/migration/tl/Ticket_31083_remove_analyze_documents.xslt"
+			/>
+		</processor>
+	</processors>
+</migration>

@@ -448,12 +448,17 @@ public class TestDiscoverRight extends AbstractSearchExpressionTest {
 
 	/**
 	 * A filter on an attribute that discover-only objects must not read is compiled into the
-	 * database query and evaluated on the database hits once more, so that no variant without read
-	 * checks is needed (ticket #30682).
+	 * database query and evaluated on the database hits once more (ticket #30682). The variant without
+	 * read checks leaves the filter to the database alone, for a user with the same rights on all hits.
 	 */
 	public void testFilterOnRestrictedAttributeCompiledToDatabase() throws Exception {
 		assertTrue(hasDatabaseCondition(NAME_FILTER));
-		assertNull("No variant expected: " + compiledQuery(NAME_FILTER), compiledQuery(NAME_FILTER).getUnrestricted());
+		KBQuery query = compiledQuery(NAME_FILTER);
+		assertEquals("[]", filters(query.getUnrestricted()));
+
+		// The rights differ from object to object.
+		becomeUser(_pathUser);
+		assertEquals(KBQuery.Execution.MEMORY, executionOf(NAME_FILTER));
 	}
 
 	/**
@@ -549,14 +554,18 @@ public class TestDiscoverRight extends AbstractSearchExpressionTest {
 	}
 
 	/**
-	 * Without a read check preventing a compilation, no variant is created (ticket #30673).
+	 * A filter whose accesses are all compiled has a variant that does not evaluate it once more in
+	 * memory.
 	 */
-	public void testNoVariantWithoutPreventedCompilation() throws Exception {
+	public void testVariantWithoutRecheck() throws Exception {
 		String script =
 			"all(`TestTLScriptSecurity:Project`).filter(p -> $p.get(`TestTLScriptSecurity:Project#budget`) > 150)";
 		assertTrue(hasDatabaseCondition(script));
 		KBQuery query = compiledQuery(script);
-		assertNull("No variant expected: " + query, query.getUnrestricted());
+		assertEquals("[]", filters(query.getUnrestricted()));
+
+		becomeUser(PersonManager.getManager().getRoot());
+		assertEquals(KBQuery.Execution.DATABASE, executionOf(script));
 	}
 
 	/**

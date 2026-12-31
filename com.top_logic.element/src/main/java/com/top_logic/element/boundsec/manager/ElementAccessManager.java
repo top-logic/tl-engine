@@ -48,6 +48,7 @@ import com.top_logic.knowledge.wrap.WrapperHistoryUtils;
 import com.top_logic.model.TLReference;
 import com.top_logic.model.TLType;
 import com.top_logic.model.security.ModelAccessRights;
+import com.top_logic.model.security.ReferenceContext;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
 import java.util.function.Predicate;
 import com.top_logic.basic.CalledByReflection;
@@ -78,11 +79,14 @@ import com.top_logic.basic.thread.ExecutorShutdown;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.element.boundsec.ElementBoundHelper;
+import com.top_logic.element.boundsec.manager.rule.DefaultRoleRule;
+import com.top_logic.element.boundsec.manager.rule.GroupWithName;
 import com.top_logic.element.boundsec.manager.rule.NavigationRule;
 import com.top_logic.element.boundsec.manager.rule.PathElement;
 import com.top_logic.element.boundsec.manager.rule.RoleProvider;
 import com.top_logic.element.boundsec.manager.rule.RoleProvider.Type;
 import com.top_logic.element.boundsec.manager.rule.RoleRule;
+import com.top_logic.element.boundsec.manager.rule.SingletonPathElement;
 import com.top_logic.element.boundsec.manager.rule.config.RoleRuleConfig;
 import com.top_logic.element.boundsec.manager.rule.config.RoleRulesConfig;
 import com.top_logic.element.boundsec.manager.rule.config.SecurityParentsConfig;
@@ -91,6 +95,7 @@ import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.knowledge.objects.KnowledgeObject;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.RefetchTimeout;
+import com.top_logic.knowledge.service.db2.DBKnowledgeBase;
 import com.top_logic.knowledge.wrap.Wrapper;
 import com.top_logic.knowledge.wrap.WrapperFactory;
 import com.top_logic.knowledge.wrap.person.Person;
@@ -103,6 +108,7 @@ import com.top_logic.tool.boundsec.BoundHelper;
 import com.top_logic.tool.boundsec.BoundObject;
 import com.top_logic.tool.boundsec.BoundRole;
 import com.top_logic.tool.boundsec.manager.AccessManager;
+import com.top_logic.tool.boundsec.wrap.BoundWrapper;
 import com.top_logic.tool.boundsec.wrap.BoundedRole;
 import com.top_logic.tool.boundsec.wrap.Group;
 import com.top_logic.util.Resources;
@@ -1358,6 +1364,102 @@ public class ElementAccessManager extends AccessManager {
 			}
 		}
 		return result;
+	}
+
+	/**
+	 * Decides from the role rules and role parent rules that lead every object of the type to the same
+	 * target.
+	 *
+	 * <p>
+	 * These are the rules whose path consists of a single step not depending on the object: a
+	 * {@link GroupWithName group}, a {@link SingletonPathElement singleton}, or a reference with a
+	 * target known in the given context. Any other source of a role (a role assigned to a single
+	 * object, a {@link com.top_logic.element.boundsec.manager.rule.SingletonRule rule for a singleton},
+	 * a longer path) may differ from object to object.
+	 * </p>
+	 */
+	@Override
+	protected boolean internalHasRoleOnAllObjects(Person person, TLClass type, Collection<? extends BoundRole> roles,
+			ReferenceContext context) {
+		Class<? extends TLObject> implementationClass =
+			type.tKnowledgeBase() instanceof DBKnowledgeBase kb ? kb.getImplementationClass(type) : null;
+		if (implementationClass == null || !BoundWrapper.class.isAssignableFrom(implementationClass)
+			|| !Wrapper.class.isAssignableFrom(implementationClass)) {
+			// Rules are not evaluated for the objects.
+			return false;
+		}
+		return holdsRoleByCommonRule(person, type, roles, context)
+			|| (usesConfiguredRoleParents(implementationClass)
+				&& holdsRoleOnCommonParent(person, type, roles, context));
+	}
+
+	private boolean holdsRoleByCommonRule(Person person, TLClass type, Collection<? extends BoundRole> roles,
+			ReferenceContext context) {
+		Collection<Group> groups = getGroups(person);
+		for (RoleProvider provider : getRules(type)) {
+			if (!(provider instanceof DefaultRoleRule rule) || !roles.contains(rule.getRole())
+				|| rule.getHistory().getMode() == HistoryMode.ANCHORED) {
+				continue;
+			}
+			Collection<? extends TLObject> targets =
+				commonTargets(type, rule.getPath(), rule.getType() == Type.reference, context);
+			if (CollectionUtil.containsAny(groups, rule.groupsAt(targets))) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private boolean holdsRoleOnCommonParent(Person person, TLClass type, Collection<? extends BoundRole> roles,
+			ReferenceContext context) {
+		for (NavigationRule rule : getRoleParentRules(type)) {
+			if (rule.getHistory().getMode() == HistoryMode.ANCHORED) {
+				continue;
+			}
+			for (TLObject parent : commonTargets(type, rule.getPath(), false, context)) {
+				if (parent instanceof BoundObject holder && hasRole(person, holder, roles)) {
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Whether the role parents of the objects with the given implementation class are those of the
+	 * {@link #getRoleParentRules(TLClass) role parent rules}, and not computed by the class itself.
+	 */
+	private static boolean usesConfiguredRoleParents(Class<? extends TLObject> implementationClass) {
+		try {
+			return implementationClass.getMethod("getSecurityParents").getDeclaringClass() == BoundWrapper.class;
+		} catch (NoSuchMethodException ex) {
+			throw new UnreachableAssertion("Defined in " + BoundObject.class.getName() + ".", ex);
+		}
+	}
+
+	/**
+	 * The objects the given path leads to from every object of the given type.
+	 *
+	 * @param toGroups
+	 *        Whether the path leads to the groups receiving a role, and not to the objects a role is
+	 *        inherited from.
+	 * @return Empty, if the path leads nowhere, or if its end depends on the single object.
+	 */
+	private static Collection<? extends TLObject> commonTargets(TLClass type, List<PathElement> path,
+			boolean toGroups, ReferenceContext context) {
+		if (path.size() != 1) {
+			return Collections.emptySet();
+		}
+		PathElement step = path.get(0);
+		if (step instanceof PathNavigation navigation) {
+			return navigation.isInverse() ? Collections.emptySet()
+				: CollectionUtil.singletonOrEmptySet(context.getTarget(type, navigation.getReference()));
+		}
+		if (toGroups ? step instanceof GroupWithName : step instanceof SingletonPathElement) {
+			// The step ignores the object it starts at.
+			return step.getValues(null);
+		}
+		return Collections.emptySet();
 	}
 
 	/**

@@ -60,6 +60,11 @@ public class CompiledLiteral extends CompiledExpression {
 	}
 
 	@Override
+	public Expression buildEqualsNull(EvalContext context) {
+		return ExpressionFactory.literal(Boolean.valueOf(IsEqual.equals(_literal, null)));
+	}
+
+	@Override
 	public Object eval(TLObject item, EvalContext context) {
 		return _literal;
 	}
@@ -189,5 +194,14 @@ public class CompiledLiteral extends CompiledExpression {
 		return false;
 	}
 
-}
+	@Override
+	public boolean isReadable(QueryRights rights, EvalContext context) {
+		return true;
+	}
 
+	@Override
+	boolean isConstant() {
+		return true;
+	}
+
+}

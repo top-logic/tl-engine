@@ -82,6 +82,7 @@ import com.top_logic.layout.messagebox.AbstractDialog;
 import com.top_logic.layout.structure.DialogWindowControl;
 import com.top_logic.mig.html.layout.MainLayout;
 import com.top_logic.util.Resources;
+import com.top_logic.util.license.LicenseTool;
 import com.top_logic.util.TLContext;
 import com.top_logic.util.TopLogicServlet;
 
@@ -194,6 +195,9 @@ public class TestLoginViewDialog extends TestControl {
 
 	private Person _userBefore;
 
+	private static final String POWERED_BY_LINK =
+		"<a href=\"https://www.top-logic.com\" target=\"_blank\" rel=\"noopener noreferrer\">Powered by TopLogic</a>";
+
 	private final List<JSSnipplet> _actions = new ArrayList<>();
 
 	private WindowScope _window;
@@ -270,6 +274,24 @@ public class TestLoginViewDialog extends TestControl {
 
 		assertEquals(0, loginButtons(dialog).size());
 		assertFalse(html(dialog).contains("loginMethods"));
+	}
+
+	/** The dialog links to the web site of TopLogic and names the edition behind the link. */
+	public void testPoweredBy() {
+		LoginViewDialog dialog = new LoginViewDialog();
+		dialog.open(displayContext());
+
+		String html = html(dialog);
+		assertContains(POWERED_BY_LINK + " · open-source</div>", html);
+		assertFalse("The long product name is only part of the metadata.", html.contains(LicenseTool.productType()));
+	}
+
+	/** Without an edition, the link stands alone. */
+	public void testPoweredByWithoutEdition() throws IOException {
+		TagWriter out = new TagWriter();
+		LoginViewDialog.writePoweredBy(out, null);
+
+		assertEquals("<div class=\"tlLink\">" + POWERED_BY_LINK + "</div>", out.toString());
 	}
 
 	/** The external login returns to the link with all its parameters, encoded once. */

@@ -225,16 +225,28 @@ public class LoginViewDialog extends AbstractTemplateDialog {
 	}
 
 	private void writeLink(@SuppressWarnings("unused") DisplayContext context, TagWriter out) throws IOException {
+		writePoweredBy(out, LicenseTool.edition());
+	}
+
+	/**
+	 * Writes the link to the web site of TopLogic, followed by the given edition.
+	 * 
+	 * @param edition
+	 *        See {@link LicenseTool#edition()}, {@code null} to write only the link.
+	 */
+	static void writePoweredBy(TagWriter out, String edition) throws IOException {
 		HTMLUtil.beginDiv(out, "tlLink");
 		{
-			HTMLUtil.beginA(out, "http://top-logic.com", "tlLink", HTMLConstants.BLANK_VALUE);
-			{
-				out.writeText("Powered by ");
-				out.beginTag(HTMLConstants.EM);
-				out.writeText(LicenseTool.productType());
-				out.endTag(HTMLConstants.EM);
+			out.beginBeginTag(HTMLConstants.ANCHOR);
+			out.writeAttribute(HTMLConstants.HREF_ATTR, LicenseTool.PRODUCT_URL);
+			out.writeAttribute(HTMLConstants.TARGET_ATTR, HTMLConstants.BLANK_VALUE);
+			out.writeAttribute(HTMLConstants.REL_ATTR, "noopener noreferrer");
+			out.endBeginTag();
+			out.writeText("Powered by TopLogic");
+			out.endTag(HTMLConstants.ANCHOR);
+			if (edition != null) {
+				out.writeText(" · " + edition);
 			}
-			HTMLUtil.endA(out);
 		}
 		HTMLUtil.endDiv(out);
 	}

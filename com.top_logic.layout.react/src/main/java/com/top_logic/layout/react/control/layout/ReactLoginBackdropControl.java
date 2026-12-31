@@ -19,6 +19,7 @@ import com.top_logic.layout.react.control.ReactControl;
  * <p>
  * The component always fills its container. It draws the backdrop on a canvas and shows the content
  * control in a column above it; an optional logo stands on a surface of its own above the content.
+ * At the bottom it names TopLogic and its {@link #setEdition(String) edition}.
  * </p>
  */
 public class ReactLoginBackdropControl extends ReactControl {
@@ -39,6 +40,12 @@ public class ReactLoginBackdropControl extends ReactControl {
 
 	/** State key for the name of the application. */
 	public static final String APP_TITLE = "appTitle";
+
+	/** @see #setProductUrl(String) */
+	public static final String PRODUCT_URL = "productUrl";
+
+	/** @see #setEdition(String) */
+	public static final String EDITION = "edition";
 
 	private final ReactControl _child;
 
@@ -102,6 +109,26 @@ public class ReactLoginBackdropControl extends ReactControl {
 		putState(APP_TITLE, emptyToNull(title));
 	}
 
+	/**
+	 * Sets the address "Powered by TopLogic" at the bottom links to.
+	 *
+	 * @param url
+	 *        The address, opened in a new tab, or {@code null} to show the text without a link.
+	 */
+	public void setProductUrl(String url) {
+		putState(PRODUCT_URL, emptyToNull(url));
+	}
+
+	/**
+	 * Sets the edition of TopLogic, shown behind "Powered by TopLogic".
+	 *
+	 * @param edition
+	 *        The short name of the edition, or {@code null} to name none.
+	 */
+	public void setEdition(String edition) {
+		putState(EDITION, emptyToNull(edition));
+	}
+
 	private static String emptyToNull(String value) {
 		return (value == null || value.isEmpty()) ? null : value;
 	}
@@ -117,6 +144,7 @@ public class ReactLoginBackdropControl extends ReactControl {
 
 	@Override
 	protected Set<String> scriptingPresentationKeys() {
-		return presentationKeys(super.scriptingPresentationKeys(), LOGO, LOGO_DARK, LOGO_ALT);
+		return presentationKeys(super.scriptingPresentationKeys(), LOGO, LOGO_DARK, LOGO_ALT,
+			PRODUCT_URL, EDITION);
 	}
 }

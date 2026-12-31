@@ -115,6 +115,9 @@ const TLSegmentedChoice: React.FC<TLCellProps> = ({ controlId }) => {
     revealKey: multiSelect ? undefined : selectedIndex, target: selectedSegment, wheel: false,
   });
 
+  /** Reveals a segment in the bar of the options without groups. */
+  const revealInBar = useCallback((segment: Element) => strip.reveal(segment, true), [strip]);
+
   /** Leads to the place the given option is displayed at. */
   const goto = useCallback(
     (optionValue: string) => {
@@ -146,8 +149,6 @@ const TLSegmentedChoice: React.FC<TLCellProps> = ({ controlId }) => {
   // Exactly one segment is reachable by Tab; within the bar the arrows move on, which is what makes
   // a group of radios one stop in the tab order rather than one stop per option.
   const tabStop = selectedIndex < 0 ? 0 : selectedIndex;
-
-  const revealInBar = useCallback((segment: Element) => strip.reveal(segment, true), [strip]);
 
   const renderSegment = (option: OptionDescriptor, index: number, reveal: RevealSegment) => {
     const selected = selectedIds.has(option.value);

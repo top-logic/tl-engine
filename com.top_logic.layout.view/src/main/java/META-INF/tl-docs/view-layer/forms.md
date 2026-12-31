@@ -399,13 +399,15 @@ keyed by the option:
 />
 ```
 
-The demo is the view Attributes of `tl-demo-react` (`attributes.view.xml`): in the tab *Form*, the
-group *Choices* offers the field *Classifiers* - radio buttons in one block per enumeration, laid
-out side by side - whose blocks follow the enumerations chosen in the field *Enumerations* above it;
-the group *References* shows the field *Follow-ups* as a dropdown with a header per priority and the
-field *Follow-ups (chips)* as chips in one block per priority. In the tab *Table*, the column
-*Classifiers* shows the grouped values, and its cell dialog shows the grouped checkboxes; in the tab
-*Editable table*, its cell shows the grouped values with the button opening the checkboxes in a dialog.
+The demo is the view Attributes of `tl-demo-react` (`attributes.view.xml`): in the tab *Selector +
+Form*, the group *Choices* offers the field *Classifiers* - radio buttons in one block per
+enumeration, laid out side by side - whose blocks follow the enumerations chosen in the field
+*Enumerations* above it, and the field *Classifiers (segments)* with one bar per enumeration, next
+to segments of one value and of several values without groups; the group *References* shows the
+field *Follow-ups* as a dropdown with a header per priority and the field *Follow-ups (chips)* as
+chips in one block per priority. In the tab *Table*, the column *Classifiers* shows the grouped
+values, and its cell dialog shows the grouped checkboxes; in the tab *Editable table*, its cell
+shows the grouped values with the button opening the checkboxes in a dialog.
 
 ### The unit and the format of a number
 

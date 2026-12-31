@@ -5,6 +5,7 @@
  */
 package com.top_logic.ai.chat.layout;
 
+import java.io.IOException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.EnumSet;
@@ -334,6 +335,67 @@ public class TestChatBackend extends BasicTestCase {
 		ChatProcessor.AIProcessingState next = send("And now?");
 		assertNull("The next run failed: " + next.getError(), next.getError());
 		assertEquals("Back again.", next.getLastAgentResponse());
+	}
+
+	/**
+	 * A backend that ends with an exception when it is cancelled: the run ends as cancelled, and the
+	 * window shows no error.
+	 */
+	public void testBackendThrowsOnCancel() throws Exception {
+		claim((turn, sink, cancel) -> {
+			String runId = start(sink);
+			sink.onEvent(new AgentEvent.TextDelta(runId, 1, Instant.now(), "Half"));
+			cancel.cancel();
+			throw new IOException("Connection closed.");
+		});
+
+		assertCancelled(send("Will it stop?"));
+
+		claim((turn, sink, cancel) -> answer(sink, "Back again."));
+		assertEquals("Back again.", send("And now?").getLastAgentResponse());
+	}
+
+	/** The same for a backend that just returns when it is cancelled. */
+	public void testBackendReturnsOnCancel() throws Exception {
+		claim((turn, sink, cancel) -> {
+			start(sink);
+			cancel.cancel();
+			return "Half";
+		});
+
+		assertCancelled(send("Will it stop?"));
+	}
+
+	private void assertCancelled(ChatProcessor.AIProcessingState run) {
+		assertNull("A cancellation is no error: " + run.getError(), run.getError());
+		assertEquals(List.of(), _handler.liveErrorKinds());
+		AgentExecution execution = onlyExecution();
+		assertEquals("CANCELLED", execution.getStatus().getName());
+		assertEquals(StopReason.ABORTED.name(), execution.getStopReason());
+		assertNotNull(execution.getEndedAt());
+		assertFalse("The chat stays busy.", _runtime.isBusy());
+	}
+
+	/** A broken contract is an error of the backend, also if the run was cancelled. */
+	public void testRefusedEventOfACancelledRun() throws Exception {
+		claim((turn, sink, cancel) -> {
+			String runId = start(sink);
+			Thread other = new Thread(() -> {
+				try {
+					sink.onEvent(new AgentEvent.TextDelta(runId, 1, Instant.now(), "From elsewhere"));
+				} catch (IllegalStateException ex) {
+					// The refusal.
+				}
+			});
+			other.start();
+			other.join();
+			cancel.cancel();
+			return "Half";
+		});
+
+		ChatProcessor.AIProcessingState run = send("Will it stop?");
+		assertNotNull("The refusal is hidden.", run.getError());
+		assertEquals("ERROR", onlyExecution().getStatus().getName());
 	}
 
 	/** A backend that returns without completing the run ends it in an error. */

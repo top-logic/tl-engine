@@ -3195,6 +3195,36 @@ public class TestAgentLoop extends TestCase {
 	}
 
 	/**
+	 * An exception that ends a cancelled run is its cancellation, not an error: the run ends
+	 * {@link StopReason#ABORTED}, and no {@link AgentEvent.ProviderError} is emitted.
+	 */
+	public void testExceptionInACancelledRunIsNoError() {
+		CancellationToken token = new CancellationToken();
+		LLMProvider provider = (request, handler) -> {
+			token.cancel();
+			token.checkCancelled();
+		};
+		for (boolean ownMemory : new boolean[] { false, true }) {
+			Conversation conv = new Conversation();
+			conv.add(new UserMessage("u1", T0, List.of(new TextContent("Hello"))));
+			ToolContext context = new ToolContext(developmentSecurity(), ApprovalCallback.AUTO_APPROVE,
+				TransactionScope.NOOP, token);
+			List<AgentEvent> captured = new ArrayList<>();
+			AgentLoop loop = ownMemory
+				? new AgentLoop(config(), provider, emptyRegistry(), new ConversationMemory(conv, new ByteBasedTokenEstimator(),
+					new TruncatingStrategy(), 100_000, ConversationMemory.DEFAULT_RESERVED_TOKENS))
+				: new AgentLoop(config(), provider, emptyRegistry());
+
+			AgentResult result = ownMemory ? loop.run(context, captured::add) : loop.run(conv, context, captured::add);
+
+			assertEquals(StopReason.ABORTED, result.stopReason());
+			assertNull(AgentEventAssertions.firstOfType(captured, AgentEvent.ProviderError.class));
+			assertEquals(StopReason.ABORTED,
+				AgentEventAssertions.firstOfType(captured, AgentEvent.RunCompleted.class).reason());
+		}
+	}
+
+	/**
 	 * A run the user cancelled mid-stream ends as a cancel, not as a model error.
 	 *
 	 * <p>

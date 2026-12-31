@@ -217,7 +217,7 @@ public final class HeadlessResearch {
 				ExecutionRecorder.conversationIdOf(session), null)),
 			ApprovalCallback.AUTO_APPROVE, new TransactionScope(cancellation), cancellation).unattended();
 
-		try (AgentEnvironment env = AgentEnvironment.openEphemeral()) {
+		try (AgentEnvironment env = AgentEnvironment.openEphemeral(cancellation)) {
 			ConversationLog log = env.logListener().log();
 			Turn turn = log.startTurn();
 			turn.setUserParts(List.of(new Part.TextPart(UUID.randomUUID().toString(), Instant.now(), text)));

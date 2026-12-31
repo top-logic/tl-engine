@@ -41,6 +41,7 @@ import com.top_logic.basic.exception.I18NRuntimeException;
 import com.top_logic.basic.logging.LogUtil;
 import com.top_logic.basic.sql.ConnectionPool;
 import com.top_logic.basic.sql.PooledConnection;
+import com.top_logic.basic.thread.CancelScope;
 import com.top_logic.basic.util.ExponentialBackoff;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.ResKey2;
@@ -360,6 +361,9 @@ public class KBDataProducerTask extends StateHandlingTask<KBDataProducerTask.Con
 						_eventWriter.write(cs);
 						logInfoFinishedSendingRevision(cs.getRevision());
 					} catch (ProducerException ex) {
+						if (endIfStopped(ex)) {
+							return;
+						}
 						logTaskEndedWriteFailed(progress, updateChainLink.getRevision(), ex);
 						_resumeTime = System.currentTimeMillis() + calcErrorPause();
 						return;
@@ -389,13 +393,18 @@ public class KBDataProducerTask extends StateHandlingTask<KBDataProducerTask.Con
 				}
 				logDebugFinishedSendingNormally();
 			} catch (Throwable exception) {
-				logErrorProcessingRevisionsFailed(updateChainLink.getRevision(), exception);
+				if (!getShouldStop() || !CancelScope.isCancellation(exception)) {
+					logErrorProcessingRevisionsFailed(updateChainLink.getRevision(), exception);
+				}
 				throw exception;
 			} finally {
 				hm.updateSessionRevision();
 			}
 			logTaskEndedSuccessfully(startRev, stopRev);
 		} catch (Throwable exception) {
+			if (endIfStopped(exception)) {
+				return;
+			}
 			logErrorSendingFailed(exception);
 			_resumeTime = System.currentTimeMillis() + calcErrorPause();
 			ResKey messageKey = getMessageUnhandledException(progress);

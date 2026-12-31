@@ -30,7 +30,9 @@ import com.top_logic.ai.core.session.ConversationLogListenerBinding;
  * execution ({@link CancelSignalObserver}) and the enforcement of the backend's contract: its
  * events arrive on the calling thread while the call lasts, and the run ends with
  * {@link AgentEvent.RunCompleted}. A backend that throws, breaks the contract or returns without
- * completing the run ends the run in an error, recorded and thrown to the chat, which reports it.
+ * completing the run ends the run in an error, recorded and thrown to the chat, which reports it. If
+ * the run was cancelled, it ends as cancelled instead: an exception, or the missing completion, is
+ * how the cancellation ended the work of the backend.
  * </p>
  */
 public final class BackendRun {
@@ -58,7 +60,7 @@ public final class BackendRun {
 	 * @param waiting
 	 *        The record the message was put on when it was sent, which the run continues;
 	 *        <code>null</code> for none.
-	 * @return The backend's answer.
+	 * @return The backend's answer, <code>null</code> if a cancelled backend ended with an exception.
 	 * @throws Exception
 	 *         When the run failed; it is recorded as failed.
 	 */
@@ -85,12 +87,20 @@ public final class BackendRun {
 				answer = backend.send(turn, sink, cancel);
 			} catch (Exception | Error ex) {
 				sink.close();
+				if (ex instanceof Exception && sink.mayEndCancelled(cancel)) {
+					recording.fail(ex, cancel);
+					return null;
+				}
 				recording.fail(ex);
 				throw ex;
 			}
 			sink.close();
 			IllegalStateException broken = sink.contractViolation(agentName);
 			if (broken != null) {
+				if (sink.mayEndCancelled(cancel)) {
+					recording.fail(broken, cancel);
+					return answer;
+				}
 				recording.fail(broken);
 				throw broken;
 			}
@@ -158,6 +168,14 @@ public final class BackendRun {
 
 		void close() {
 			_closed = true;
+		}
+
+		/**
+		 * Whether a run that did not end as its contract demands ends as cancelled: it was cancelled,
+		 * and no event was refused, which stays an error of the backend.
+		 */
+		boolean mayEndCancelled(CancellationToken cancel) {
+			return cancel.isCancelled() && _violation == null;
 		}
 
 		/**

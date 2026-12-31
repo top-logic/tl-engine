@@ -39,9 +39,8 @@ import com.top_logic.ai.core.tools.task.TaskStoreBinding;
  * </pre>
  *
  * <p>
- * {@link #openEphemeral()} creates a scope over fresh, throwaway state for one-shot invocations
- * (TL-Script functions, tests) that don't retain anything across calls. Such a run has no
- * cancellation channel, so it binds {@link CancellationToken#UNCANCELLABLE}.
+ * {@link #openEphemeral(CancellationToken)} creates a scope over fresh, throwaway state for one-shot
+ * invocations (TL-Script functions, tests) that don't retain anything across calls.
  * </p>
  */
 public final class AgentEnvironment implements AutoCloseable {
@@ -102,6 +101,13 @@ public final class AgentEnvironment implements AutoCloseable {
 	}
 
 	/**
+	 * {@link #openEphemeral(CancellationToken)} for a run that cannot be cancelled.
+	 */
+	public static AgentEnvironment openEphemeral() {
+		return openEphemeral(CancellationToken.UNCANCELLABLE);
+	}
+
+	/**
 	 * Opens a scope over fresh, throwaway state for a one-shot invocation.
 	 *
 	 * <p>
@@ -109,11 +115,15 @@ public final class AgentEnvironment implements AutoCloseable {
 	 * {@link #logListener()} until the scope closes, e.g. to persist it as an execution
 	 * transcript.
 	 * </p>
+	 *
+	 * @param cancellationToken
+	 *        The token the run is cancelled through; the same instance the run's
+	 *        {@code ToolContext} carries.
 	 */
-	public static AgentEnvironment openEphemeral() {
+	public static AgentEnvironment openEphemeral(CancellationToken cancellationToken) {
 		return new AgentEnvironment(new ConversationLogListener(new ConversationLog()),
 			new TaskStore(), new UserInteractionStore(),
-			Collections.synchronizedSet(new LinkedHashSet<>()), CancellationToken.UNCANCELLABLE);
+			Collections.synchronizedSet(new LinkedHashSet<>()), cancellationToken);
 	}
 
 	/** The conversation-log listener bound by this scope. */

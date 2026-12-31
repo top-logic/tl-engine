@@ -391,6 +391,9 @@ public class AgentTask extends StateHandlingTask<AgentTask.Config> {
 		try (RunSecurityBinding.Binding background = bindExpressionRun(account)) {
 			prompt = prompt();
 		} catch (RuntimeException ex) {
+			if (endIfStopped(ex)) {
+				return;
+			}
 			Logger.error("Task '" + getName() + "': computing the prompt failed: " + ex.getMessage(), ex,
 				AgentTask.class);
 			getLog().taskEnded(ResultType.ERROR,
@@ -406,6 +409,9 @@ public class AgentTask extends StateHandlingTask<AgentTask.Config> {
 		try (RunSecurityBinding.Binding background = bindExpressionRun(account)) {
 			computedSubject = computedSubject();
 		} catch (RuntimeException ex) {
+			if (endIfStopped(ex)) {
+				return;
+			}
 			Logger.error("Task '" + getName() + "': computing the subject failed: " + ex.getMessage(), ex,
 				AgentTask.class);
 			getLog().taskEnded(ResultType.ERROR,
@@ -434,6 +440,9 @@ public class AgentTask extends StateHandlingTask<AgentTask.Config> {
 		try {
 			outcome = runChat(request, stop);
 		} catch (TopLogicException ex) {
+			if (endIfStopped(ex)) {
+				return;
+			}
 			Logger.error("Task '" + getName() + "': the agent run could not be started: " + ex.getMessage(), ex,
 				AgentTask.class);
 			getLog().taskEnded(ResultType.ERROR, ex.getErrorKey(), ex);

@@ -24,9 +24,11 @@ import com.top_logic.basic.StringServices;
 import com.top_logic.basic.col.Maybe;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
+import com.top_logic.basic.db.sql.QueryCancellation;
 import com.top_logic.basic.sched.BatchImpl;
 import com.top_logic.basic.thread.CancelScope;
 import com.top_logic.basic.thread.ThreadContext;
+import com.top_logic.basic.thread.ThreadLocalBinding;
 import com.top_logic.basic.time.CalendarUtil;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.retry.Retry;
@@ -149,6 +151,9 @@ public abstract class TaskImpl<C extends TaskImpl.Config<?>> extends BatchImpl i
 	private TaskLog _log;
 
 	private Scheduler _scheduler;
+
+	/** @see #setOuterRun(Task, TaskImpl) */
+	private volatile TaskImpl<?> _outerRun;
 
 	private final boolean _needsMaintenanceMode;
 
@@ -649,10 +654,13 @@ public abstract class TaskImpl<C extends TaskImpl.Config<?>> extends BatchImpl i
 	 * Otherwise, when the work returns or throws, the end result is written:
 	 * </p>
 	 * <ul>
-	 * <li>{@link ResultType#CANCELED}, if the work returns and the task was asked to stop,</li>
+	 * <li>{@link ResultType#CANCELED}, if the task was asked to stop and the work returns, or throws
+	 * the cancellation of the {@link #getCancelScope() scope} of the run. If the stop was requested
+	 * before the work starts, the work is not executed,</li>
 	 * <li>{@link ResultType#WARNING}, if the work returns and has reported warnings,</li>
 	 * <li>{@link ResultType#SUCCESS}, if the work returns otherwise,</li>
-	 * <li>{@link ResultType#ERROR}, if the work throws any {@link Throwable}.</li>
+	 * <li>{@link ResultType#ERROR}, if the work throws any other {@link Throwable}, also if the task
+	 * was asked to stop.</li>
 	 * </ul>
 	 * 
 	 * <p>
@@ -679,7 +687,9 @@ public abstract class TaskImpl<C extends TaskImpl.Config<?>> extends BatchImpl i
 		ThreadContext.inSystemContext(getClass(), () -> {
 			log.taskStarted();
 			try {
-				work.run();
+				if (!getShouldStop()) {
+					work.run();
+				}
 				endOnReturn(log);
 			} catch (Throwable exception) {
 				endOnThrowable(log, exception);
@@ -701,13 +711,52 @@ public abstract class TaskImpl<C extends TaskImpl.Config<?>> extends BatchImpl i
 	}
 
 	private void endOnThrowable(TaskLog log, Throwable exception) {
-		if (log.getCurrentResult().getResultType() == ResultType.NOT_FINISHED) {
-			log.taskEnded(ResultType.ERROR, com.top_logic.util.sched.I18NConstants.UNEXPECTED_ERROR, exception);
+		boolean finished;
+		// The end of a cancelled run is reported as well.
+		try (ThreadLocalBinding<Boolean>.Handle noQueryCancel = QueryCancellation.suppress()) {
+			finished = log.getCurrentResult().getResultType() != ResultType.NOT_FINISHED;
+		}
+		if (!finished) {
+			if (!endIfStopped(log, exception)) {
+				log.taskEnded(ResultType.ERROR, com.top_logic.util.sched.I18NConstants.UNEXPECTED_ERROR, exception);
+			}
 		} else {
 			// The result of the run is final, the failure must not get lost.
 			Logger.error("Task '" + getName() + "' failed after it reported its result: " + exception.getMessage(),
 				exception, TaskImpl.class);
 		}
+	}
+
+	/**
+	 * Ends the run as {@link ResultType#CANCELED}, if the given failure is only the consequence of a
+	 * stop request.
+	 * 
+	 * <p>
+	 * That is the case if the task was asked to stop and its work ended with the
+	 * {@link CancelScope#isCancellation(Throwable) cancellation} of its {@link #getCancelScope()
+	 * scope}. Any other failure of a stopped task is a failure, and so is a cancellation without a
+	 * stop request, e.g. by a time limit of the work.
+	 * </p>
+	 * 
+	 * <p>
+	 * To be called first by a task that catches the failures of its work to report them itself. A
+	 * task that leaves its failures to {@link #runWithResultProtocol(Runnable)} needs no call.
+	 * </p>
+	 * 
+	 * @param failure
+	 *        What the work of this task threw.
+	 * @return Whether the result was written. Otherwise, the caller reports the failure.
+	 */
+	protected final boolean endIfStopped(Throwable failure) {
+		return endIfStopped(getLog(), failure);
+	}
+
+	private boolean endIfStopped(TaskLog log, Throwable failure) {
+		if (!CancelScope.isCancellation(failure) || !getShouldStop()) {
+			return false;
+		}
+		log.taskEnded(ResultType.CANCELED, ResultType.CANCELED.getMessageI18N());
+		return true;
 	}
 
 	@Override
@@ -922,13 +971,29 @@ public abstract class TaskImpl<C extends TaskImpl.Config<?>> extends BatchImpl i
 	}
 
 	private boolean signalStopClusterNodeLocal(TaskLog log) {
-		if (log.getState() == TaskState.RUNNING) {
-			log.taskCanceling();
-			boolean superResult = super.signalStop();
-			boolean hookResult = signalStopHook();
-			return superResult & hookResult;
+		if (log.getState() != TaskState.RUNNING) {
+			signalStopBeforeRunning();
+			if (log.getState() != TaskState.RUNNING) {
+				return true;
+			}
+			// The run has written its start in between.
 		}
-		return true;
+		log.taskCanceling();
+		boolean superResult = super.signalStop();
+		boolean hookResult = signalStopHook();
+		return superResult & hookResult;
+	}
+
+	/**
+	 * Stops a run that has {@link #started(long) started}, but whose log does not (or, in the data the
+	 * current session sees, not yet) say so. Without effect, if there is no run: the next one gets a
+	 * {@link #getCancelScope() scope} of its own.
+	 */
+	private void signalStopBeforeRunning() {
+		super.signalStop();
+		if (_outerRun != null) {
+			signalStopHook();
+		}
 	}
 
 	/** Hook for subclasses. Is called in {@link #signalStop()}. */
@@ -950,6 +1015,7 @@ public abstract class TaskImpl<C extends TaskImpl.Config<?>> extends BatchImpl i
 		if (logWrapper.getState() != TaskState.RUNNING) {
 			// Test without 'lock()' first,
 			// to prevent conflicts with the commit of taskStarted.
+			signalStopBeforeRunning();
 			return RetryResult.createSuccess(true);
 		}
 		Transaction transaction = PersistencyLayer.getKnowledgeBase()
@@ -960,6 +1026,7 @@ public abstract class TaskImpl<C extends TaskImpl.Config<?>> extends BatchImpl i
 				// The chance for this is almost(!) 0 as it is checked above,
 				// but to be (race condition) safe, it's here anyway.
 				transaction.rollback();
+				signalStopBeforeRunning();
 				return RetryResult.createSuccess(true);
 			}
 			if (isTaskExecutingOnLocalNode(logWrapper)) {
@@ -986,11 +1053,12 @@ public abstract class TaskImpl<C extends TaskImpl.Config<?>> extends BatchImpl i
 	 * The decision is based on the cluster lock that the {@link Scheduler} sets together with the
 	 * {@link TaskState#RUNNING} state when it starts the task. The current result of the run is
 	 * not suitable: The task creates it only when its thread has started, so a stop request in
-	 * between finds no result.
+	 * between finds no result. The child of a composite task has no lock of its own, but is known to
+	 * be {@link #setOuterRun(Task, TaskImpl) run} here.
 	 * </p>
 	 */
 	private boolean isTaskExecutingOnLocalNode(TaskLogWrapper logWrapper) {
-		return logWrapper.hasClusterLock();
+		return _outerRun != null || logWrapper.hasClusterLock();
 	}
 
 	private boolean signalStopClusterGlobalOnLocalNode(TaskLogWrapper logWrapper) {
@@ -1010,18 +1078,41 @@ public abstract class TaskImpl<C extends TaskImpl.Config<?>> extends BatchImpl i
 	 * so that the run's next wait in that scope fails at once. A wait already in progress is not
 	 * ended by such a remote stop.
 	 * </p>
+	 * 
+	 * <p>
+	 * A task that is {@link #setOuterRun(Task, TaskImpl) run} by another one also stops, when that one
+	 * should stop.
+	 * </p>
+	 * 
+	 * @implNote Not synchronized: A stop request locks the outer task before its child, this method
+	 *           asks the outer task from the child.
 	 */
 	@Override
-	protected synchronized boolean getShouldStop() {
+	protected boolean getShouldStop() {
 		if (super.getShouldStop()) {
 			return true;
 		}
 		// Check if another cluster node signaled to stop by checking the TaskState.
-		if (isCancelling()) {
+		TaskImpl<?> outerRun = _outerRun;
+		if (isCancelling() || (outerRun != null && outerRun.getShouldStop())) {
 			getCancelScope().cancel();
 			return true;
 		}
 		return false;
+	}
+
+	/**
+	 * Makes the given task a part of the run of another one on this cluster node.
+	 * 
+	 * @param child
+	 *        The task that is about to be started.
+	 * @param outerRun
+	 *        The running task that executes it, <code>null</code> when the child has ended.
+	 */
+	protected static void setOuterRun(Task child, TaskImpl<?> outerRun) {
+		if (child instanceof TaskImpl<?> task) {
+			task._outerRun = outerRun;
+		}
 	}
 
 	private boolean isCancelling() {

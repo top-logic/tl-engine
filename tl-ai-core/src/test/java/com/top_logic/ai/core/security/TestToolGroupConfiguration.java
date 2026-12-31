@@ -5,6 +5,7 @@
  */
 package com.top_logic.ai.core.security;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
@@ -92,7 +93,10 @@ public class TestToolGroupConfiguration extends TestCase {
 			english.getString(ToolGroupResources.descriptionKey(shipped, ToolGroups.DATA_READ)),
 			english.getString(ToolGroupResources.descriptionKey(policy, ToolGroups.DATA_READ)));
 		assertTrue(policy.getToolGroups().get(ToolGroups.DATA_READ).isPreselected());
-		assertEquals(List.of("mcp__docs__search"),
+		List<String> tools =
+			new ArrayList<>(TopLogicAgentDefinitions.toNames(shipped.getToolGroups().get(ToolGroups.DATA_READ).getTools()));
+		tools.add("mcp__docs__search");
+		assertEquals("The tools add up.", tools,
 			TopLogicAgentDefinitions.toNames(policy.getToolGroups().get(ToolGroups.DATA_READ).getTools()));
 
 		assertEquals("Records", english.getString(ToolGroupResources.labelKey(policy, "my.records")));

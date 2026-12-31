@@ -9,6 +9,8 @@ public class TypingFieldState_Impl extends com.top_logic.layout.react.state.impl
 
 	private boolean _sendValueOnBlur = false;
 
+	private boolean _sendWhileTyping = false;
+
 	private boolean _commitEdits = false;
 
 	/**
@@ -50,6 +52,22 @@ public class TypingFieldState_Impl extends com.top_logic.layout.react.state.impl
 	/** Internal setter for {@link #isSendValueOnBlur()} without chain call utility. */
 	protected final void internalSetSendValueOnBlur(boolean value) {
 		_sendValueOnBlur = value;
+	}
+
+	@Override
+	public final boolean isSendWhileTyping() {
+		return _sendWhileTyping;
+	}
+
+	@Override
+	public com.top_logic.layout.react.state.TypingFieldState setSendWhileTyping(boolean value) {
+		internalSetSendWhileTyping(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #isSendWhileTyping()} without chain call utility. */
+	protected final void internalSetSendWhileTyping(boolean value) {
+		_sendWhileTyping = value;
 	}
 
 	@Override
@@ -176,6 +194,8 @@ public class TypingFieldState_Impl extends com.top_logic.layout.react.state.impl
 		out.value(getDebounceMs());
 		out.name(SEND_VALUE_ON_BLUR__PROP);
 		out.value(isSendValueOnBlur());
+		out.name(SEND_WHILE_TYPING__PROP);
+		out.value(isSendWhileTyping());
 		out.name(COMMIT_EDITS__PROP);
 		out.value(isCommitEdits());
 	}
@@ -185,6 +205,7 @@ public class TypingFieldState_Impl extends com.top_logic.layout.react.state.impl
 		switch (field) {
 			case DEBOUNCE_MS__PROP: setDebounceMs(in.nextLong()); break;
 			case SEND_VALUE_ON_BLUR__PROP: setSendValueOnBlur(in.nextBoolean()); break;
+			case SEND_WHILE_TYPING__PROP: setSendWhileTyping(in.nextBoolean()); break;
 			case COMMIT_EDITS__PROP: setCommitEdits(in.nextBoolean()); break;
 			default: super.readField(in, field);
 		}

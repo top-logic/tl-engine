@@ -7,6 +7,7 @@ package com.top_logic.model.search.expr;
 
 import java.util.Collection;
 import java.util.Map;
+import java.util.OptionalLong;
 
 import com.top_logic.model.search.expr.query.Args;
 import com.top_logic.model.search.expr.visit.Visitor;
@@ -28,6 +29,10 @@ public class Size extends UnaryOperation {
 
 	@Override
 	public Object internalEval(EvalContext definitions, Args args) {
+		OptionalLong count = ResultCount.of(getArgument(), definitions);
+		if (count.isPresent()) {
+			return toNumber(count.getAsLong());
+		}
 		return compute(getArgument().evalWith(definitions, args));
 	}
 

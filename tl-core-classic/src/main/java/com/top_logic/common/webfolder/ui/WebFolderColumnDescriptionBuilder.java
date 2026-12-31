@@ -12,7 +12,6 @@ import com.top_logic.common.folder.ui.FolderColumnDescriptionBuilder;
 import com.top_logic.common.webfolder.WebFolderUtils;
 import com.top_logic.common.webfolder.model.WebFolderAccessor;
 import com.top_logic.common.webfolder.ui.commands.VersionDialog;
-import com.top_logic.knowledge.analyze.DefaultAnalyzeService;
 import com.top_logic.knowledge.wrap.WebFolder;
 import com.top_logic.layout.LabelComparator;
 import com.top_logic.layout.Renderer;
@@ -40,9 +39,6 @@ public class WebFolderColumnDescriptionBuilder extends FolderColumnDescriptionBu
 		new WebFolderColumnDescriptionBuilder(ExecutableState.EXECUTABLE, ExecutableState.EXECUTABLE,
 			ExecutableState.EXECUTABLE);
 
-	private boolean _withAnalysis = DefaultAnalyzeService.isAvailable();
-
-
 	/**
 	 * Creates a {@link WebFolderColumnDescriptionBuilder}.
 	 * 
@@ -55,13 +51,6 @@ public class WebFolderColumnDescriptionBuilder extends FolderColumnDescriptionBu
 			ExecutableState canDelete) {
 		super(canAddToClipboard, canUpdate, canDelete);
     }
-
-	/**
-	 * Whether to compare documents by keyswords.
-	 */
-	public void setAnalysis(boolean withAnalysis) {
-		_withAnalysis = withAnalysis && DefaultAnalyzeService.isAvailable();
-	}
 
 	/**
 	 * Creates and returns a table configuration suitable for a {@link WebFolder}.
@@ -84,9 +73,6 @@ public class WebFolderColumnDescriptionBuilder extends FolderColumnDescriptionBu
 		createVersionColumn(tableConfig.declareColumn(WebFolderAccessor.VERSION));
 		createClipboardColumn(tableConfig.declareColumn(WebFolderAccessor.CLIPBOARD));
 		createDeleteColumn(tableConfig.declareColumn(WebFolderAccessor.DELETE));
-		if (_withAnalysis) {
-			createSimilarDocsColumn(tableConfig.declareColumn(WebFolderAccessor.SIMILAR_DOCUMENTS));
-		}
 
 		return tableConfig;
 	}

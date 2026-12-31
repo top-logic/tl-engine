@@ -273,7 +273,15 @@ public class MSSQLHelper extends DBHelper {
 	protected void internalAppendCastExpression(Appendable buffer, String sqlExpression, DBType dbType, long size,
 			int precision, boolean binary) throws IOException {
 		super.internalAppendCastExpression(buffer, sqlExpression, dbType, size, precision, binary);
-		appendCollationDefinition(buffer, binary);
+		switch (dbType) {
+			case CHAR:
+			case STRING:
+			case CLOB:
+				appendCollationDefinition(buffer, binary);
+				break;
+			default:
+				// Only a text has a collation.
+		}
 	}
 
     /**
@@ -482,6 +490,31 @@ public class MSSQLHelper extends DBHelper {
 		b.append(columnName);
 		b.append('"');
 		return b.toString();
+	}
+
+	/**
+	 * @implNote Skipping rows (<code>OFFSET ... FETCH</code>) requires an <code>ORDER BY</code>
+	 *           clause in <i>MS SQL Server</i>. A statement without order would be invalid, if it
+	 *           used this syntax.
+	 */
+	@Override
+	public boolean supportsLimitStart() {
+		return false;
+	}
+
+	@Override
+	public boolean supportsLimitStop() {
+		return true;
+	}
+
+	@Override
+	public StringBuilder limitColumns(StringBuilder sql, int startRow, int stopRow) {
+		if (stopRow >= 0) {
+			sql.append("TOP (");
+			sql.append(stopRow);
+			sql.append(") ");
+		}
+		return sql;
 	}
 
 	/**

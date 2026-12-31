@@ -43,7 +43,7 @@ The tiles are written directly into the `<dashboard>`. They form its property `e
 
 A `<tiles>` entry works like an [`<object-list>`](doc:view-layer/lists):
 
-- `items` computes the objects from the values of its `inputs`. It is evaluated again when an input changes, when a displayed object changes, and when an object of the `observed-types` is created, changed or deleted.
+- `items` computes the objects from the values of its `inputs`. It is evaluated again when an input changes, when a displayed object changes, and when an object of the `observed-types` is created, changed or deleted. A stored object has one tile, also when `items` yields it twice; any other value - a text, a number, a dictionary - has a tile each time it is yielded, as an entry of a [`<data-list>`](doc:view-layer/lists).
 - The content is instantiated once per object, with the object published on the `element-channel` (default `element`). The tile of an object that stays keeps its controls; a new object gets a new tile, the tile of a vanished object disappears.
 - `width`, `row-span` and `label` are scripts over the inputs and the object, named `element` or as `element-as` says. `width` yields the name of a width (`quarter`, `third`, `half`, `two-thirds`, `full`) as text or as a classifier of that name; an unknown value is logged and the tile is a quarter wide. Without `row-span` a tile spans one row; without `label`, or where the script yields nothing, it is named after its object.
 - `<action>` runs with the object as its main argument, named like the object. The tile is activated like a fixed tile, through the shared activation of the item containers (`ItemActivation`, `CommandItemActivation`): the rules of the command decide per object whether the tile is an entry point, refused with a reason, or only a display.
@@ -76,7 +76,7 @@ Every tile has a name, its `label`. The tile is announced by it while the user m
 
 ## Tile ids and order
 
-The id of a fixed tile is its `id`, the id of a computed tile is `<id of the tiles entry>:<key of the object>` - the id of a persistent object, the text of any other value. The ids are what a stored arrangement refers to, so the `id` of a `<tiles>` entry is mandatory and must stay stable.
+The id of a fixed tile is its `id`, the id of a computed tile is `<id of the tiles entry>:<key of the object>` - the id of a persistent object, the text of any other value. Where several values have the same text, `#2`, `#3`, … follows it in the ids of the second one and those after it; a stored arrangement then places the first, the second, … of them. The ids are what a stored arrangement refers to, so the `id` of a `<tiles>` entry is mandatory and must stay stable.
 
 Without a stored arrangement, the tiles appear in the order of their entries, the tiles of a `<tiles>` entry at its place in the order of `items`. With one, the stored order comes first: stored ids without a tile are skipped, and the tiles without a stored position - a tile of an object created later, a tile added to the configuration - follow in declaration order.
 

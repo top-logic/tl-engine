@@ -186,6 +186,7 @@ public class ConcreteTypeComputation
 		
 		case EQBINARY:
 		case EQCI:
+		case EQTEXT:
 		case GE: 
 		case GT: 
 		case LE: 

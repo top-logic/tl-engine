@@ -37,7 +37,10 @@
 	
 	The sixth section is a search field: the magnifier ahead of what is typed, the button that
 	empties it, and the delay the typed value is held back for before it reaches the channel the
-	text below reads. Below it, the button that empties an input on every kind of input: a text
+	text below reads. Below it, an amount is distributed over several lines, typed as numbers with a
+	unit and as a duration: with a debounce, the rest follows the typing, and the button booking the
+	lines is enabled as soon as nothing is left, while the cursor is still in the last line. The
+	number is formatted when its input is left. Then follows the button that empties an input on every kind of input: a text
 	area, a number and a password ask for it with clearable, a date offers it on its own as long as
 	it is not mandatory.
 	
@@ -115,6 +118,30 @@
 		<channel name="annotatedChoice"/>
 		<channel name="files"/>
 		<channel name="documents"/>
+		<!-- The amount distributed over the lines material, travel and working time. -->
+		<channel name="amount"
+			init="100.0"
+		/>
+		<channel name="material"
+			init="40.0"
+		/>
+		<channel name="travel"/>
+		<channel name="workingTime"
+			init="1800000"
+		/>
+		<!-- What is left of the amount, in whole cents, so that a sum of fractions reaches zero. -->
+		<derived-channel name="restCents"
+			inputs="amount, material, travel, workingTime"
+		>
+			<expr><![CDATA[{
+	cents = x -> if($x == null, 0, round($x * 100));
+	$cents($amount) - $cents($material) - $cents($travel) - $cents(if($workingTime == null, 0, $workingTime / 3600000.0 * 60))
+}]]></expr>
+		</derived-channel>
+		<derived-channel name="rest"
+			expr="numberFormat('#,##0.00').format($restCents / 100.0) + ' €'"
+			inputs="restCents"
+		/>
 		<channel name="clearNote"
 			init="'First line\nSecond line\nThird line'"
 		/>
@@ -824,6 +851,116 @@
 				input="q"
 				tone="helper"
 			/>
+		</stack>
+
+		<text variant="heading-sm">
+			<label>
+				<en>A number followed while it is typed</en>
+				<de>Eine Zahl, der die Anzeige beim Tippen folgt</de>
+			</label>
+		</text>
+		<text>
+			<label>
+				<en>An amount is distributed over several lines. A number input reaches its channel when it is left, unless it states a delay: then the number typed so far reaches the channel after each pause as well. The rest below the lines follows the typing, and the button is enabled as soon as nothing is left, while the cursor is still in the input. The text stays as it is typed and is formatted when the input is left. One hour of working time costs 60 €; a duration is typed as 45min or 1h 30min.</en>
+				<de>Ein Betrag wird auf mehrere Zeilen verteilt. Eine Zahl erreicht ihren Kanal, wenn die Eingabe verlassen wird, außer sie nennt eine Verzögerung: Dann erreicht die bisher getippte Zahl den Kanal auch nach jeder Pause. Der Rest unter den Zeilen folgt dem Tippen, und die Schaltfläche wird bedienbar, sobald nichts mehr übrig ist, während der Cursor noch in der Eingabe steht. Der Text bleibt, wie er getippt wurde, und wird beim Verlassen formatiert. Eine Stunde Arbeitszeit kostet 60 €; eine Dauer wird als 45min oder 1h 30min eingegeben.</de>
+			</label>
+		</text>
+		<fields>
+			<value-input
+				debounce="300ms"
+				type="tl.core:Double"
+				value="amount"
+			>
+				<label>
+					<en>Amount</en>
+					<de>Betrag</de>
+				</label>
+				<annotations>
+					<format>
+						<decimal pattern="#,##0.00"/>
+					</format>
+					<unit value="'€'"/>
+				</annotations>
+			</value-input>
+			<value-input
+				debounce="300ms"
+				type="tl.core:Double"
+				value="material"
+			>
+				<label>
+					<en>Material</en>
+					<de>Material</de>
+				</label>
+				<annotations>
+					<format>
+						<decimal pattern="#,##0.00"/>
+					</format>
+					<unit value="'€'"/>
+				</annotations>
+			</value-input>
+			<value-input
+				debounce="300ms"
+				type="tl.core:Double"
+				value="travel"
+			>
+				<label>
+					<en>Travel</en>
+					<de>Reise</de>
+				</label>
+				<annotations>
+					<format>
+						<decimal pattern="#,##0.00"/>
+					</format>
+					<unit value="'€'"/>
+				</annotations>
+			</value-input>
+			<value-input
+				debounce="300ms"
+				type="tl.core:Duration"
+				value="workingTime"
+			>
+				<label>
+					<en>Working time</en>
+					<de>Arbeitszeit</de>
+				</label>
+			</value-input>
+		</fields>
+		<stack
+			align="center"
+			direction="row"
+			gap="compact"
+		>
+			<text variant="label">
+				<label>
+					<en>Left to distribute:</en>
+					<de>Noch zu verteilen:</de>
+				</label>
+			</text>
+			<text input="rest"/>
+			<button>
+				<action class="com.top_logic.layout.view.command.GenericViewCommand"
+					image="css:bi bi-check-lg"
+					inputs="restCents"
+				>
+					<label>
+						<en>Book</en>
+						<de>Buchen</de>
+					</label>
+					<executability>
+						<disabled-if expr="if($restCents != 0, #('The amount is not completely distributed.'@en, 'Der Betrag ist nicht vollständig verteilt.'@de), null)"/>
+					</executability>
+					<notify expr="#('The lines are booked.'@en, 'Die Zeilen sind gebucht.'@de)"/>
+					<write-channel name="material"
+						clear="true"
+					/>
+					<write-channel name="travel"
+						clear="true"
+					/>
+					<write-channel name="workingTime"
+						clear="true"
+					/>
+				</action>
+			</button>
 		</stack>
 
 		<text variant="heading-sm">

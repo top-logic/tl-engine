@@ -61,6 +61,15 @@ public class TestSQLCopy extends TestCase {
 		assertCopy(query);
 	}
 
+	public void testGroupBy() {
+		SQLSelect select = select(
+			columns(columnDef(count(column("t1", "col1")), "c1")),
+			table("table1", "t1"),
+			eqSQL(column("t1", "col2"), literalInteger(1)));
+		select.setGroupBy(expressions(column("t1", "col2")));
+		assertCopy(select);
+	}
+
 	public void testSubQuery() {
 		assertCopy(subQuery(select(columns(), table("table1", "t1")), "t2"));
 	}

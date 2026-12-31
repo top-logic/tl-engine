@@ -15,6 +15,7 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
 import jakarta.servlet.http.Part;
@@ -178,6 +179,9 @@ public class ReactValueListControl extends ReactFormFieldControl implements Uplo
 
 	private boolean _discardingInput;
 
+	/** See {@link #setElementCommitListener(Consumer)}. */
+	private Consumer<Object> _elementCommitListener;
+
 	/**
 	 * Runs an action when the validation of a field changes.
 	 */
@@ -307,6 +311,49 @@ public class ReactValueListControl extends ReactFormFieldControl implements Uplo
 	protected void onCleanup() {
 		getFieldModel().removeListener(_listListener);
 		super.onCleanup();
+	}
+
+	/**
+	 * Registers the listener reporting the collection each time the user has finished typing one of
+	 * its values.
+	 *
+	 * <p>
+	 * Any other change the user makes - a value added, dropped, moved or picked - is finished with the
+	 * change itself and is not reported here. While a value is typed, {@link #isTyping()} tells the
+	 * changes of the collection apart that are not finished yet.
+	 * </p>
+	 *
+	 * @param listener
+	 *        Receives the whole collection, {@code null} to stop reporting.
+	 *
+	 * @see #setCommitListener(Consumer)
+	 */
+	public void setElementCommitListener(Consumer<Object> listener) {
+		_elementCommitListener = listener;
+		for (Element element : _elements) {
+			updateCommitListener(element.control());
+		}
+	}
+
+	/**
+	 * Whether the change of the collection being announced is a value the user types, whose edit is
+	 * reported to the {@link #setElementCommitListener(Consumer) listener} when it is finished.
+	 */
+	public boolean isTyping() {
+		return _elements.stream()
+			.anyMatch(element -> element.model().isWriting() && commitsEdits(element.control()));
+	}
+
+	private void updateCommitListener(ReactControl control) {
+		if (commitsEdits(control)) {
+			((ReactFormFieldControl) control).setCommitListener(
+				_elementCommitListener == null ? null
+					: value -> _elementCommitListener.accept(getFieldModel().getValue()));
+		}
+	}
+
+	private static boolean commitsEdits(ReactControl control) {
+		return control instanceof ReactFormFieldControl field && field.commitsEdits();
 	}
 
 	/**
@@ -526,6 +573,9 @@ public class ReactValueListControl extends ReactFormFieldControl implements Uplo
 		}
 		elementModel.addListener(_elementListener);
 		ReactControl control = _elementProvider.createField(getReactContext(), _elementSpec, elementModel);
+		if (_elementCommitListener != null) {
+			updateCommitListener(control);
+		}
 		if (isAttached()) {
 			control.attach();
 		}

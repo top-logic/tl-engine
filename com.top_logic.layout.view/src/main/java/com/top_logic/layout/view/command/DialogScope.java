@@ -27,11 +27,30 @@ import com.top_logic.layout.view.ViewContext;
  */
 public class DialogScope {
 
+	private final DialogSize _size;
+
 	private DialogHandle _handle;
 
 	private boolean _closed;
 
 	private final List<Runnable> _whenClosed = new ArrayList<>();
+
+	/**
+	 * Creates a {@link DialogScope}.
+	 *
+	 * @param size
+	 *        See {@link #size()}.
+	 */
+	public DialogScope(DialogSize size) {
+		_size = size;
+	}
+
+	/**
+	 * The size the opener of the dialog gives its window.
+	 */
+	public DialogSize size() {
+		return _size;
+	}
 
 	/**
 	 * The handle of the dialog, {@code null} while it is not opened yet, or when it could not be

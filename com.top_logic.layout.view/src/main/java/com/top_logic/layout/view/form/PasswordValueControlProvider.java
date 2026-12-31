@@ -6,8 +6,12 @@
 package com.top_logic.layout.view.form;
 
 import com.top_logic.base.security.util.Password;
+import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.annotation.InApp;
+import com.top_logic.basic.config.InstantiationContext;
+import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.Label;
+import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.element.meta.TypeSpec;
 import com.top_logic.layout.form.model.FieldModel;
 import com.top_logic.layout.react.ReactContext;
@@ -30,6 +34,11 @@ import com.top_logic.model.annotate.TargetType;
  * that is set.
  * </p>
  *
+ * <p>
+ * The input of a secret that must not end up in a recorded script takes its value from the browser
+ * only, see {@link PasswordInputConfig#getBrowserOnly()}.
+ * </p>
+ *
  * @see PasswordInputControlProvider Editing a password held as plain text.
  */
 @Label("Encrypted password input")
@@ -37,9 +46,36 @@ import com.top_logic.model.annotate.TargetType;
 @TargetType(value = TLTypeKind.STRING, name = TypeSpec.PASSWORD_TYPE)
 public class PasswordValueControlProvider implements ReactFieldControlProvider {
 
+	/**
+	 * Configuration options for {@link PasswordValueControlProvider}.
+	 */
+	public interface Config extends PolymorphicConfiguration<PasswordValueControlProvider>, PasswordInputConfig {
+
+		@Override
+		@ClassDefault(PasswordValueControlProvider.class)
+		Class<? extends PasswordValueControlProvider> getImplementationClass();
+	}
+
+	private final boolean _browserOnly;
+
+	/**
+	 * Creates a {@link PasswordValueControlProvider} without options.
+	 */
+	public PasswordValueControlProvider() {
+		_browserOnly = false;
+	}
+
+	/**
+	 * Creates a configured {@link PasswordValueControlProvider}.
+	 */
+	@CalledByReflection
+	public PasswordValueControlProvider(InstantiationContext context, Config config) {
+		_browserOnly = config.getBrowserOnly();
+	}
+
 	@Override
 	public ReactControl createControl(ReactContext context, FieldSpec field, FieldModel model) {
-		return new ReactConcealedPasswordInputControl(context, passwordInput(model));
+		return new ReactConcealedPasswordInputControl(context, passwordInput(model), _browserOnly);
 	}
 
 	/**

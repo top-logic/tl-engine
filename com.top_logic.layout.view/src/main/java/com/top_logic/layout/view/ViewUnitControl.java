@@ -17,6 +17,7 @@ import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.exception.I18NFailure;
 import com.top_logic.layout.react.control.CommandErrors;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.layout.CollapseForwarder;
 import com.top_logic.layout.react.control.layout.CollapsibleChild;
 import com.top_logic.layout.react.control.layout.ReactStackControl;
 import com.top_logic.util.error.ErrorReporting;
@@ -56,7 +57,8 @@ import com.top_logic.util.error.ErrorReporting;
  * <p>
  * The unit is transparent for its container: in a pane of a split panel, it hands the container
  * to its content (see {@link CollapsibleChild}), so that a panel included with a
- * {@code <view-ref>} shrinks or frees its pane just like a panel standing in the pane itself.
+ * {@code <view-ref>} shrinks or frees its pane just like a panel standing in the pane itself. In the
+ * same way, the content learns whether it is {@link #setShownAlone(boolean) shown alone}.
  * </p>
  *
  * <p>
@@ -99,8 +101,8 @@ public class ViewUnitControl extends ReactStackControl implements ViewReloadList
 	 */
 	private final Set<String> _dependencies = new HashSet<>();
 
-	/** @see #setCollapseContainer(CollapsibleChild.CollapseContainer) */
-	private CollapseContainer _collapseContainer;
+	/** Makes the content take part in the layout around this unit. */
+	private final CollapseForwarder _collapse = new CollapseForwarder();
 
 	/**
 	 * Creates a {@link ViewUnitControl} that is not backed by a view file.
@@ -276,12 +278,10 @@ public class ViewUnitControl extends ReactStackControl implements ViewReloadList
 	 */
 	public void rebuild() {
 		cleanupChildren();
-		if (_collapseContainer != null) {
-			// The new content starts in its place, not in a window of its own.
-			_collapseContainer.hidden(false);
-		}
-		setChildren(List.of(build()));
-		forwardCollapseContainer();
+		ReactControl content = build();
+		setChildren(List.of(content));
+		// Built from the same view: a content that was collapsed is so again.
+		_collapse.handOver(content);
 	}
 
 	/**
@@ -289,16 +289,21 @@ public class ViewUnitControl extends ReactStackControl implements ViewReloadList
 	 */
 	@Override
 	public void setCollapseContainer(CollapseContainer container) {
-		_collapseContainer = container;
-		forwardCollapseContainer();
+		_collapse.setCollapseContainer(container, content());
 	}
 
-	private void forwardCollapseContainer() {
-		for (ReactControl child : getChildren()) {
-			if (child instanceof CollapsibleChild collapsible) {
-				collapsible.setCollapseContainer(_collapseContainer);
-			}
-		}
+	/**
+	 * Hands the information on to the content of this unit, also to one {@link #rebuild() built}
+	 * later.
+	 */
+	@Override
+	public void setShownAlone(boolean shownAlone) {
+		_collapse.setShownAlone(shownAlone, content());
+	}
+
+	private ReactControl content() {
+		List<ReactControl> children = getChildren();
+		return children.isEmpty() ? null : children.get(0);
 	}
 
 	/**

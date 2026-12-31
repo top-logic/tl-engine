@@ -15,7 +15,7 @@ order: 70
 | `regular` (wide) | `drawer` | The selector keeps the full width; the detail overlays it from the right edge in a drawer of `drawer-size` pixels. |
 | `compact` (narrow) | either | Drill-in: the selector full-bleed, replaced by the detail while something is selected, with a link back to the previous level. The selector stays behind the detail, hidden: back from the detail it shows as the user left it, with its expanded nodes, filters, sorting, search and scroll position. |
 
-The detail is built once and follows the `selection` channel: selecting another object does not build it anew, in any presentation. In the split presentation, a `<panel>` with a title as content of a side can be [minimized](doc:view-layer/layout) without configuration; the drill-in does not offer it.
+The detail is built once and follows the `selection` channel: selecting another object does not build it anew, in any presentation. In the split presentation, a `<panel>` with a title as content of a side can be [minimized](doc:view-layer/layout) without configuration. The drill-in and the drawer do not offer it, not even with `minimizable="true"`: a side is shown alone there, and nothing would take its room.
 
 A plain `<split-panel>` adapts as well, but only by its arrangement: on a `compact` viewport its panes stand below each other, all of them visible at once (see [split panels](doc:view-layer/layout#panes-the-user-resizes-split-panel)). That suits panes that belong together, such as an input above its result. For a master and its detail, where the detail only matters once something is selected, `<adaptive-detail>` gives each side the whole screen instead.
 

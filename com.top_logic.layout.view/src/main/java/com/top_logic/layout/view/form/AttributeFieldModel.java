@@ -171,7 +171,7 @@ public class AttributeFieldModel extends BoundFieldModel implements ModelDisplay
 	 */
 	@Override
 	protected Object readValue() {
-		OverlayLookup overlays = _form == null ? null : _form.getValidationModel();
+		OverlayLookup overlays = _form == null ? null : _form.overlays();
 		if (!isTraced() || overlays == null) {
 			_dependencies = new ReadAttributes();
 			return readAttribute();

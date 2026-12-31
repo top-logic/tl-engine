@@ -115,13 +115,13 @@ public class TestRowSetTableAlignment extends AbstractModelAccessTest {
 		Class<?> adapter = Class.forName(RowSetTableControl.class.getName() + "$EditAwareColumn");
 		Constructor<?> constructor = adapter.getDeclaredConstructors()[0];
 		constructor.setAccessible(true);
-		Column<?, ?> adapted = (Column<?, ?>) constructor.newInstance(table, inner, null, false, false);
+		Column<?, ?> adapted = (Column<?, ?>) constructor.newInstance(table, inner, null, false);
 
 		assertTrue(adapted.pinnedEnd());
 		assertEquals("tl-test-class", adapted.cssClass());
 
 		// Editable, but without a setup: no editing to ask, so no value is required.
-		Column<?, ?> withoutSetup = (Column<?, ?>) constructor.newInstance(table, inner, null, true, false);
+		Column<?, ?> withoutSetup = (Column<?, ?>) constructor.newInstance(table, inner, null, true);
 		assertFalse(withoutSetup.required());
 	}
 

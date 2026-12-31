@@ -196,6 +196,43 @@ public class TestEditLocks extends AbstractModelAccessTest {
 		assertEquals(List.of(), _locked);
 	}
 
+	/** The object edited in a dialog stays locked only after the dialog was confirmed. */
+	public void testEditedObject() {
+		_strategy.put(_a, tokens("a"));
+		_strategy.put(_b, tokens("b"));
+		_locks.acquire("form", _a);
+
+		EditLocks dialog = new EditLocks(_locks);
+		dialog.lockEdited(_a);
+		dialog.lockEdited(_b);
+		assertEquals(List.of(_a, _b), _locked);
+		dialog.releaseAll();
+		assertEquals(List.of(_a), _locked);
+
+		dialog = new EditLocks(_locks);
+		dialog.lockEdited(_b);
+		EditLocks inner = new EditLocks(dialog);
+		inner.lockEdited(_b);
+		inner.releaseAll();
+		assertEquals(List.of(_a, _b), _locked);
+
+		inner = new EditLocks(dialog);
+		inner.lockEdited(_b);
+		inner.confirm();
+		inner.releaseAll();
+		assertEquals(List.of(_a, _b), _locked);
+		dialog.releaseAll();
+		assertEquals(List.of(_a), _locked);
+
+		dialog = new EditLocks(_locks);
+		dialog.lockEdited(_b);
+		dialog.confirm();
+		dialog.releaseAll();
+		assertEquals(List.of(_a, _b), _locked);
+		_locks.releaseAll();
+		assertEquals(List.of(), _locked);
+	}
+
 	private static void assertConflict(Runnable action) {
 		conflict(action);
 	}

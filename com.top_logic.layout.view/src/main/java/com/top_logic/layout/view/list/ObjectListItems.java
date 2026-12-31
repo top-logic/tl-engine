@@ -6,7 +6,6 @@
 package com.top_logic.layout.view.list;
 
 import java.util.ArrayList;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.function.Predicate;
 
@@ -14,6 +13,7 @@ import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.TeardownScope;
 import com.top_logic.layout.react.control.common.ReactTextControl;
+import com.top_logic.layout.react.control.identity.DisplayedEntries;
 import com.top_logic.layout.react.control.layout.ReactLayoutControl;
 import com.top_logic.layout.react.control.layout.ReactLayoutControl.Item;
 import com.top_logic.layout.react.control.layout.ReactStackControl;
@@ -223,7 +223,6 @@ public class ObjectListItems {
 	 *        The channel holding the selection.
 	 */
 	public void bindSelection(SelectionMode mode, ViewChannel channel) {
-		_shownElements = new ArrayList<>(new LinkedHashSet<>(_shownElements));
 		_elements.setItems(items(_shownElements));
 		_elements.setSelectionMode(mode);
 		_selectionBinding = new ItemSelectionBinding(_elements, channel);
@@ -243,19 +242,21 @@ public class ObjectListItems {
 	 */
 	public void bindActivation(ViewCommandModel model, boolean button) {
 		if (!_elements.hasItems()) {
-			_shownElements = new ArrayList<>(new LinkedHashSet<>(_shownElements));
 			_elements.showItems(items(_shownElements));
 		}
 		CommandItemActivation.bind(_templateContext, _elements, model, button);
 	}
 
 	/**
-	 * The items of the given elements, each with the control of its item content.
+	 * Shows the given elements as items and creates the items, each with the control of its item
+	 * content: a stored object is one item, any other element an item each time it is given.
 	 */
 	private List<Item> items(List<Object> elements) {
-		List<Item> result = new ArrayList<>(elements.size());
-		for (Object element : elements) {
-			result.add(new Item(element, _items.get(element)));
+		_shownElements = DisplayedEntries.valuesOf(elements);
+		List<ReactControl> contents = _items.update(_templateContext, _shownElements);
+		List<Item> result = new ArrayList<>(contents.size());
+		for (int n = 0; n < contents.size(); n++) {
+			result.add(new Item(_shownElements.get(n), contents.get(n)));
 		}
 		return result;
 	}
@@ -384,22 +385,19 @@ public class ObjectListItems {
 			}
 		}
 
-		boolean withObjects = _elements.hasItems();
-		// A container displaying its children with their objects displays each object once.
-		_shownElements = withObjects ? new ArrayList<>(new LinkedHashSet<>(elements)) : elements;
-		List<ReactControl> items = _items.update(_templateContext, _shownElements);
 		if (_elements.isSelectable()) {
-			_elements.setItems(items(_shownElements));
-		} else if (withObjects) {
-			_elements.showItems(items(_shownElements));
+			_elements.setItems(items(elements));
+		} else if (_elements.hasItems()) {
+			_elements.showItems(items(elements));
 		} else {
-			_elements.setChildren(items);
+			_shownElements = elements;
+			_elements.setChildren(_items.update(_templateContext, elements));
 		}
 		// An empty arrangement takes no place beside the empty text: no gap of the display on
 		// either side of it.
 		_elements.setHidden(_shownElements.isEmpty());
 
-		if (items.isEmpty() && _emptyText != null) {
+		if (_shownElements.isEmpty() && _emptyText != null) {
 			if (_emptyTextControl == null) {
 				_emptyTextControl =
 					new ReactTextControl(_templateContext, Resources.getInstance().getString(_emptyText));

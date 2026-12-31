@@ -82,7 +82,7 @@ public class FieldElement implements UIElement {
 	 */
 	@TagName(Config.TAG_NAME)
 	@TypeIcon("css:bi bi-input-cursor")
-	public interface Config extends UIElement.Config {
+	public interface Config extends UIElement.Config, DebounceOptions {
 
 		/** Tag name of the element in a view configuration. */
 		String TAG_NAME = "field";
@@ -313,6 +313,7 @@ public class FieldElement implements UIElement {
 			new AttributeFieldControl(context, formModel, formControl, _config.getAttribute(),
 				_config.getLabel(), _config.getReadonly(), labelPosition,
 				_config.getFullLine(), _config.getInputControl());
+		fieldControl.setDebounce(_config.getDebounce());
 
 		// 3. Create the chrome-wrapped control.
 		ReactFormFieldChromeControl chrome = fieldControl.createChromeControl();

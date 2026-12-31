@@ -190,8 +190,16 @@ public class ListRowArrangement implements RowArrangement {
 
 	@Override
 	public void attach(ModelScope scope) {
-		if (_observer != null) {
+		// A table built outside a browser window has no scope and observes nothing.
+		if (_observer != null && scope != null) {
 			_observer.attach(scope);
+		}
+	}
+
+	@Override
+	public void recheckRows() {
+		if (_observer != null) {
+			_observer.recheck();
 		}
 	}
 

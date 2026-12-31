@@ -340,7 +340,7 @@ describe('a split panel too narrow for its panes side by side', () => {
     resize(300);
     // Below the others as high as its content, not a narrow column.
     expect(panes()[3].style.flex).toBe('0 0 auto');
-    expect(panes()[3].getAttribute('data-tl-state')).toBeNull();
+    expect(panes()[3].getAttribute('data-tl-state')).toBe('collapsed-row');
 
     resize(1000);
     expect(panes()[3].style.flex).toBe('0 0 auto');
@@ -409,6 +409,12 @@ describe('a horizontal split panel the server lays out vertically for a compact 
   });
 });
 
+it('marks the collapsed pane of a vertical split panel as a row, and no open one', () => {
+  mountSplit({ orientation: 'vertical', resizable: true, children: CHILDREN });
+
+  expect(panes().map(pane => pane.getAttribute('data-tl-state'))).toEqual([null, null, null, 'collapsed-row']);
+});
+
 /** Panes that are all collapsed: the panels in them are minimized. */
 const ALL_COLLAPSED = CHILDREN.map(child => ({ ...child, size: 36, unit: 'px', collapsed: true }));
 
@@ -421,7 +427,7 @@ describe('a split panel whose panes are all collapsed', () => {
     expect(handles()).toHaveLength(0);
     expect(flexes()).toEqual(['1 0 0%', '1 0 0%', '1 0 0%', '1 0 0%']);
     // Whether a title is turned depends on the pane the split panel is collapsed in, not on its own panes.
-    expect(panes().map(pane => pane.getAttribute('data-tl-state'))).toEqual([null, null, null, null]);
+    expect(panes().map(pane => pane.getAttribute('data-tl-state'))).toEqual(Array(4).fill('collapsed-row'));
   });
 
   it('places the panes of a horizontal split panel one below the other as well', () => {
@@ -430,7 +436,7 @@ describe('a split panel whose panes are all collapsed', () => {
     expect(root().getAttribute('data-tl-state')).toBe('all-collapsed');
     expect(handles()).toHaveLength(0);
     expect(flexes()).toEqual(['1 0 0%', '1 0 0%', '1 0 0%', '1 0 0%']);
-    expect(panes().map(pane => pane.getAttribute('data-tl-state'))).toEqual([null, null, null, null]);
+    expect(panes().map(pane => pane.getAttribute('data-tl-state'))).toEqual(Array(4).fill('collapsed-row'));
   });
 });
 

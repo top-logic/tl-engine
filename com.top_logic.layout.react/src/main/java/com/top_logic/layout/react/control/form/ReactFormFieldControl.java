@@ -59,6 +59,13 @@ public class ReactFormFieldControl extends ReactControl implements InheritedValu
 	public static final String CMD_VALUE_CHANGED = "valueChanged";
 
 	/**
+	 * Command sent by the client when the typing pauses in a field that holds the typed value back
+	 * and {@link TypingFieldState#SEND_WHILE_TYPING__PROP sends while typing}: the value typed so far.
+	 * The {@link #CMD_VALUE_CHANGED} of the finished edit follows.
+	 */
+	public static final String CMD_VALUE_TYPED = "valueTyped";
+
+	/**
 	 * Command sent by the client when the user has finished an edit of a field that
 	 * {@link #commitsEdits() commits edits}.
 	 */
@@ -660,8 +667,10 @@ public class ReactFormFieldControl extends ReactControl implements InheritedValu
 	 * </p>
 	 *
 	 * <p>
-	 * A field that {@link #setSendValueOnBlur(boolean) sends its value on blur} ignores the span
-	 * and holds a typed value back until the field is left or Enter is pressed.
+	 * A field that {@link #setSendValueOnBlur(boolean) sends its value on blur} holds a typed value
+	 * back until the field is left or Enter is pressed, whatever the span. A
+	 * {@link ReactNumberInputControl number field} given a span in addition stores the number typed
+	 * so far after each pause, without rewriting the text being typed.
 	 * </p>
 	 *
 	 * @param debounce
@@ -853,7 +862,8 @@ public class ReactFormFieldControl extends ReactControl implements InheritedValu
 	@Override
 	protected Set<String> scriptingPresentationKeys() {
 		return presentationKeys(super.scriptingPresentationKeys(), TextInputState.ICON__PROP,
-			ClearableFieldState.CLEARABLE__PROP, TypingFieldState.DEBOUNCE_MS__PROP, FieldState.COMPACT__PROP);
+			ClearableFieldState.CLEARABLE__PROP, TypingFieldState.DEBOUNCE_MS__PROP,
+			TypingFieldState.SEND_WHILE_TYPING__PROP, FieldState.COMPACT__PROP);
 	}
 
 	/**
@@ -897,6 +907,24 @@ public class ReactFormFieldControl extends ReactControl implements InheritedValu
 	@ReactCommandHandler(CMD_VALUE_CHANGED)
 	final void handleValueChanged(FieldValueArguments args) {
 		clientValueChanged(args.getValue());
+	}
+
+	/**
+	 * Handles the value typed so far, which the client reports while the user is still typing, see
+	 * {@link #applyTypedValue(Object)}.
+	 *
+	 * <p>
+	 * The command is technical: a script records the {@link #CMD_VALUE_CHANGED} that finishes the
+	 * edit.
+	 * </p>
+	 */
+	@ReactCommandHandler(value = CMD_VALUE_TYPED, technical = true)
+	final void handleValueTyped(FieldValueArguments args) {
+		if (!acceptsClientValue()) {
+			refuseInput();
+			return;
+		}
+		applyTypedValue(args.getValue());
 	}
 
 	/**
@@ -982,12 +1010,43 @@ public class ReactFormFieldControl extends ReactControl implements InheritedValu
 	 * </p>
 	 */
 	private void applyInput(Object rawValue) {
+		applyInput(rawValue, () -> applyRawClientValue(rawValue));
+		sendRewrittenText(rawValue);
+	}
+
+	/**
+	 * Stores a value read from a text the user is still typing, for an implementation of
+	 * {@link #applyTypedValue(Object)}.
+	 *
+	 * <p>
+	 * The text the field shows for the value is recorded in the state, but not sent: the client goes
+	 * on showing what is typed. A value the field model holds instead of the given one is sent as
+	 * usual.
+	 * </p>
+	 *
+	 * @param rawValue
+	 *        The text as the client has sent it.
+	 * @param value
+	 *        The value it denotes.
+	 */
+	protected final void storeTypedValue(Object rawValue, Object value) {
+		applyInput(rawValue, () -> {
+			_fieldModel.discardRejectedInput();
+			applyClientValue(value);
+		});
+	}
+
+	/**
+	 * Runs the given application of an input, and lets the field model hold the input if it is
+	 * rejected.
+	 */
+	private void applyInput(Object rawValue, Runnable application) {
 		boolean before = _applyingInput;
 		_valueSent = false;
 		ResKey formerError = _fieldModel.getRejectedInput() == null ? _fieldModel.getInputError() : null;
 		_applyingInput = true;
 		try {
-			applyRawClientValue(rawValue);
+			application.run();
 
 			ResKey error = _fieldModel.getInputError();
 			if (error != null && !error.equals(formerError) && _fieldModel.getRejectedInput() == null) {
@@ -997,7 +1056,6 @@ public class ReactFormFieldControl extends ReactControl implements InheritedValu
 			_applyingInput = before;
 			updateStateSilently(this::followRejectedInput);
 		}
-		sendRewrittenText(rawValue);
 	}
 
 	/**
@@ -1092,6 +1150,23 @@ public class ReactFormFieldControl extends ReactControl implements InheritedValu
 	 */
 	protected void applyRawClientValue(Object rawValue) {
 		applyClientValue(parseClientValue(rawValue));
+	}
+
+	/**
+	 * Takes over what the user has typed so far, while the edit goes on.
+	 *
+	 * <p>
+	 * The hook for a field that {@link TypingFieldState#SEND_WHILE_TYPING__PROP sends while typing}.
+	 * An input that denotes a value is stored with {@link #storeTypedValue(Object, Object)}; one that
+	 * does not is no error, since the user may be about to complete it. Runs below the acceptance
+	 * check, like {@link #applyRawClientValue(Object)}. Does nothing unless a field overrides it.
+	 * </p>
+	 *
+	 * @param rawValue
+	 *        The unparsed value as sent by the client.
+	 */
+	protected void applyTypedValue(Object rawValue) {
+		// The value of a plain field arrives when the edit is finished.
 	}
 
 	/**

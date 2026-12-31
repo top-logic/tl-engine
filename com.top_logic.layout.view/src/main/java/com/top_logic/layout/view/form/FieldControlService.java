@@ -383,8 +383,24 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 	 */
 	public ReactControl createFieldControl(ReactContext context, TLStructuredTypePart part, FieldModel model,
 			PolymorphicConfiguration<? extends ReactFieldControlProvider> control, String placeholder) {
+		return createFieldControl(context, part, model, control, placeholder, null);
+	}
+
+	/**
+	 * Creates the input control for the given attribute like
+	 * {@link #createFieldControl(ReactContext, TLStructuredTypePart, FieldModel, PolymorphicConfiguration, String)},
+	 * with a typing delay stated by the display.
+	 *
+	 * @param debounce
+	 *        The {@link FieldSpec#getDebounce() typing delay} of the input in milliseconds, or
+	 *        {@code null} for the default behavior of the input.
+	 */
+	public ReactControl createFieldControl(ReactContext context, TLStructuredTypePart part, FieldModel model,
+			PolymorphicConfiguration<? extends ReactFieldControlProvider> control, String placeholder,
+			Long debounce) {
 		ReactFieldControlProvider fieldControl = instance(control);
 		FieldSpec field = fieldSpec(part, part, part.isMultiple(), model, fieldControl);
+		field.setDebounce(debounce);
 		if (placeholder != null && field.getPlaceholder() == null) {
 			field.setPlaceholder(placeholder);
 		}
@@ -912,10 +928,10 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 	 * holds no numbers.
 	 *
 	 * <p>
-	 * The attribute's {@code format} annotation where it has one, the user's default format for
-	 * whole respectively fractional numbers otherwise. One format serves every place the value
-	 * appears: the form field editing it, the table cell showing it, the text that cell is searched
-	 * by, and the bounds of that column's filter.
+	 * The attribute's {@code format} annotation where it has one, the one of its type otherwise, and
+	 * the user's default format for whole respectively fractional numbers where neither says anything.
+	 * One format serves every place the value appears: the form field editing it, the table cell
+	 * showing it, the text that cell is searched by, and the bounds of that column's filter.
 	 * </p>
 	 *
 	 * <p>
@@ -938,8 +954,15 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 	 * no numbers.
 	 *
 	 * <p>
-	 * The format of <em>one</em> number, which is also what a field holding several of them writes
-	 * each of its values in.
+	 * The {@code format} annotation of the value where it has one, the one of its type otherwise, and
+	 * the user's default format for whole respectively fractional numbers where neither says anything.
+	 * It is the format of <em>one</em> number, which is also what a field holding several of them
+	 * writes each of its values in.
+	 * </p>
+	 *
+	 * <p>
+	 * A value whose format declaration cannot be resolved is displayed in the default format
+	 * instead, so that a misconfigured attribute still shows its value.
 	 * </p>
 	 *
 	 * @param annotations
@@ -954,7 +977,43 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 		}
 		boolean fractional = valueType == Double.class || valueType == Float.class
 			|| (type instanceof TLPrimitive primitive && primitive.getKind() == TLPrimitive.Kind.FLOAT);
-		return numberFormat(annotations, fractional);
+		try {
+			Format format = DisplayAnnotations.toFormat(
+				annotation(annotations, type, com.top_logic.model.annotate.ui.Format.class));
+			if (format != null) {
+				return format;
+			}
+		} catch (ConfigurationException ex) {
+			Logger.error("Invalid format definition at '" + annotations + "'.", ex, FieldControlService.class);
+		}
+		return defaultNumberFormat(fractional);
+	}
+
+	/**
+	 * The pattern of the {@code format} annotation a number or a date is displayed in: of the
+	 * annotation of the value where it has one, of the one of its type otherwise.
+	 *
+	 * <p>
+	 * It belongs to the format of {@link #numberFormat(AnnotationLookup, TLType)} and
+	 * {@link #dateFormat(AnnotationLookup, TLType)}, for an output that applies the pattern itself, a
+	 * spreadsheet for instance.
+	 * </p>
+	 *
+	 * @param annotations
+	 *        Where the {@code format} annotation is read from first.
+	 * @param type
+	 *        The model type of the value.
+	 * @return {@code null} if no format is annotated, if it has no pattern - such as a duration -, or
+	 *         if it is invalid.
+	 */
+	public static String formatPattern(AnnotationLookup annotations, TLType type) {
+		try {
+			return DisplayAnnotations.toFormatPattern(
+				annotation(annotations, type, com.top_logic.model.annotate.ui.Format.class));
+		} catch (ConfigurationException ex) {
+			Logger.error("Invalid format definition at '" + annotations + "'.", ex, FieldControlService.class);
+			return null;
+		}
 	}
 
 	/**
@@ -1047,24 +1106,6 @@ public class FieldControlService extends ConfiguredManagedClass<FieldControlServ
 	 */
 	private static Object ownerOf(FieldModel model) {
 		return model instanceof BoundFieldModel bound ? bound.getObject() : null;
-	}
-
-	/**
-	 * The annotated format of the given value, or the default format for its kind of number.
-	 *
-	 * <p>
-	 * A value whose format declaration cannot be resolved is displayed in the default format
-	 * instead, so that a misconfigured attribute still shows its value.
-	 * </p>
-	 */
-	private static Format numberFormat(AnnotationLookup annotations, boolean fractional) {
-		try {
-			return fractional ? DisplayAnnotations.getFloatFormat(annotations)
-				: DisplayAnnotations.getLongFormat(annotations);
-		} catch (ConfigurationException ex) {
-			Logger.error("Invalid format definition at '" + annotations + "'.", ex, FieldControlService.class);
-			return defaultNumberFormat(fractional);
-		}
 	}
 
 	/**

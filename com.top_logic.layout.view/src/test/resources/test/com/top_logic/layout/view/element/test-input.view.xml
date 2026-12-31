@@ -320,6 +320,30 @@
 				observed-types="tl.model:TLModule"
 				value="term"
 			/>
+			<value-input
+				debounce="300ms"
+				submit-on="change"
+				type="tl.core:Double"
+				value="amount"
+			>
+				<on-submit class="test.com.top_logic.layout.view.element.TestValueInputElement$RecordingCommand"/>
+			</value-input>
+			<value-input
+				submit-on="change"
+				type="tl.core:Double"
+				value="amount"
+			>
+				<on-submit class="test.com.top_logic.layout.view.element.TestValueInputElement$RecordingCommand"/>
+			</value-input>
+			<value-input
+				debounce="300ms"
+				multiple="true"
+				submit-on="change"
+				type="tl.core:Double"
+				value="amount"
+			>
+				<on-submit class="test.com.top_logic.layout.view.element.TestValueInputElement$RecordingCommand"/>
+			</value-input>
 		</children>
 	</panel>
 </view>

@@ -195,6 +195,18 @@ public interface RowArrangement {
 	}
 
 	/**
+	 * Computes the {@link #observe(Display) observed} rows again and tells the display if they are
+	 * others than those at hand: they may depend on objects the arrangement does not observe.
+	 *
+	 * <p>
+	 * Without effect while the arrangement is not {@link #attach(ModelScope) attached}.
+	 * </p>
+	 */
+	default void recheckRows() {
+		// The rows change with the observed objects only.
+	}
+
+	/**
 	 * Suspends the {@link #observe(Display) observation}: the rows stay as they are until the
 	 * arrangement is {@link #attach(ModelScope) attached} again.
 	 */

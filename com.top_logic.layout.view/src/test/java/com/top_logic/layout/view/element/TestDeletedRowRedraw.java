@@ -84,7 +84,7 @@ public class TestDeletedRowRedraw extends AbstractModelAccessTest {
 		+ NAME + "`)</value></computed-column>";
 
 	/** Drag source following a channel the table does not read. */
-	private static final String DRAG = "<drag kind='x' input='" + TERM + "'><executability>"
+	private static final String DRAG = "<drag kind='x' inputs='" + TERM + "'><executability>"
 		+ "<disabled-if expr=\"if($" + TERM + " == 'before', #('no'@en), null)\"/></executability></drag>";
 
 	private static final String COLUMNS = "<columns><column attribute='" + NAME + "'/>"

@@ -1,5 +1,6 @@
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
+import { flushSync } from 'react-dom';
 import type { Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { FILL_CLASS, FillBarrier, FillGate, FillProvider, FlowRegion, useFill, useFillHost, useFlowHeight } from './fill';
@@ -69,6 +70,50 @@ describe('a fill gate', () => {
     expect(hostFills()).toBe(true);
     expect(document.getElementById('child')).toBe(child);
     expect(mounts).toBe(1);
+  });
+});
+
+describe('a chain of containers', () => {
+  const DEPTH = 60;
+
+  /** The gated child in containers nested {@link DEPTH} deep; counts how often a container is rendered. */
+  let renders = 0;
+
+  const Level: React.FC<{ depth: number; open: boolean }> = ({ depth, open }) => {
+    renders++;
+    const [fillClass, host] = useFillHost();
+    return (
+      <div data-level={depth} className={fillClass}>
+        <FillProvider host={host}>
+          {depth > 1 ? <Level depth={depth - 1} open={open} /> : <FillGate open={open}><FillingChild /></FillGate>}
+        </FillProvider>
+      </div>
+    );
+  };
+
+  /** Displays the chain as the page does: without act(), which would run the passive effects as well. */
+  function display(open: boolean): number {
+    globalThis.IS_REACT_ACT_ENVIRONMENT = false;
+    try {
+      flushSync(() => root.render(<Level depth={DEPTH} open={open} />));
+    } finally {
+      globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+    }
+    return container.querySelectorAll(`[data-level].${FILL_CLASS}`).length;
+  }
+
+  it('fills before the browser lays out the child displayed again', () => {
+    expect(display(true)).toBe(DEPTH);
+    expect(display(false)).toBe(0);
+    expect(display(true)).toBe(DEPTH);
+  });
+
+  it('follows its child in one further rendering, however deep it is', () => {
+    display(false);
+    renders = 0;
+
+    display(true);
+    expect(renders).toBe(2 * DEPTH);
   });
 });
 

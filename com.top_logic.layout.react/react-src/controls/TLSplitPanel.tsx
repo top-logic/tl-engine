@@ -131,8 +131,8 @@ function resized(children: ChildDescriptor[], pixels: number[]): ChildDescriptor
  */
 const SplitPane: React.FC<{
   id: string;
-  /** Whether the pane is the narrow strip of a collapsed pane of a horizontal split panel. */
-  collapsedStrip: boolean;
+  /** Whether the pane is collapsed: to a narrow strip beside the other panes or to a low row between them. */
+  collapsed: 'strip' | 'row' | false;
   style: React.CSSProperties;
   /** Whether the content of the pane stands in a flow region: the panes are stacked. */
   flowing: boolean;
@@ -144,14 +144,14 @@ const SplitPane: React.FC<{
    */
   fillHeight: number;
   control: unknown;
-}> = ({ id, collapsedStrip, style, flowing, columnHeight, fillHeight, control }) => {
+}> = ({ id, collapsed, style, flowing, columnHeight, fillHeight, control }) => {
   const [fillClass, fillHost] = useFillHost();
   const paneStyle = fillClass !== '' && fillHeight > 0 ? { ...style, flex: `0 0 ${fillHeight}px` } : style;
   return (
     <div
       id={id}
       className="tl-split__pane tl-region"
-      data-tl-state={stateAttr(collapsedStrip && 'collapsed')}
+      data-tl-state={stateAttr(collapsed === 'strip' && 'collapsed', collapsed === 'row' && 'collapsed-row')}
       style={paneStyle}
     >
       <FillProvider host={fillHost}>
@@ -200,7 +200,8 @@ const SplitPane: React.FC<{
  * places its panes one below the other, sharing the height. A collapsed pane of a horizontal split panel is a narrow
  * strip (`data-tl-state~="collapsed"`): a minimized panel in it shows its title turned by 90 degrees and its restore
  * button, and so does every panel of a split panel collapsed into the strip - the panels of a vertical split panel
- * that are all minimized become the parts of one strip.
+ * that are all minimized become the parts of one strip. Any other collapsed pane is a row as high as the title bar of its
+ * minimized panel (`data-tl-state~="collapsed-row"`).
  */
 const TLSplitPanel: React.FC<TLCellProps> = ({ controlId }) => {
   const state = useTLState();
@@ -376,7 +377,7 @@ const TLSplitPanel: React.FC<TLCellProps> = ({ controlId }) => {
       <FillBarrier key={`child-${i}`}>
         <SplitPane
           id={paneId(i)}
-          collapsedStrip={child.collapsed && effectiveHorizontal && !stacked}
+          collapsed={child.collapsed && (effectiveHorizontal && !stacked ? 'strip' : 'row')}
           style={computeChildStyle(child)}
           flowing={stacked}
           columnHeight={scrolling ? columnHeight : undefined}

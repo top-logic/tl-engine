@@ -288,7 +288,9 @@ export function lint(css, { known, file, base = new Set() }) {
     if (d.property === 'outline-color' && d.value.trim() === 'transparent') say(d, 'outline-color: transparent — der Ring ist Pflicht');
 
     if (d.property === 'font-size' && !isTypeClass) say(d, 'font-size außerhalb einer tl-type-Klasse');
-    if (d.property === 'font-weight' && !isTypeClass) say(d, 'font-weight außerhalb einer tl-type-Klasse');
+    // Prose-Elemente erben das Gewicht nur in der erzeugten base.css (tokens.json „prose-inherit“).
+    const inheritsWeight = file === 'base.css' && /^\.tl-prose\s/.test(sel.trim()) && d.value.trim() === 'inherit';
+    if (d.property === 'font-weight' && !isTypeClass && !inheritsWeight) say(d, 'font-weight außerhalb einer tl-type-Klasse');
     // Punkt 5: die font-Kurzform setzt Größe und Gewicht mit — Keyword-only-Werte (inherit,
     // initial, unset, normal) setzen nichts Konkretes und bleiben darum erlaubt.
     if (d.property === 'font' && !isTypeClass && !/^(inherit|initial|unset|normal)$/.test(d.value.trim()))

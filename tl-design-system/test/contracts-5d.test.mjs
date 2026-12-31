@@ -14,7 +14,7 @@ const SOLL = {
     '--tl-text-inverse', '--tl-border-inverse', '--tl-layer-tooltip', '--tl-shadow-popover', '--tl-size-13', 'TooltipPopover'],
   'rich-text/rich-text.contract.md': ['tl-rich-text', 'tl-field', 'tl-prose', 'tl-toolbar--wrap', 'tl-toolbar__group',
     'tl-divider--vertical', 'menuitemradio', 'aria-pressed', 'aria-invalid', '--tl-focus-width', '--tl-focus-ring',
-    '--tl-border-interactive', '--tl-surface-layer-nested', '--tl-size-10', 'TLWysiwygEditor'],
+    '--tl-border-interactive', '--tl-surface-code', '--tl-size-10', 'TLWysiwygEditor'],
   'compact-field/compact-field.contract.md': ['tl-compact-field', 'tl-compact-field__preview', 'tl-compact-field__opener',
     'tl-reveal-on-hover', 'tl-field', 'data-tl-state~="edit"', 'tl-select__controls', 'ReactCompactFieldControl'],
   // Task 10 (Spec 5d §8; Plan-Review K12, Ruling R3).

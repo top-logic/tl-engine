@@ -32,9 +32,9 @@ Bild passen will, liest die Tokens.
 | Schreibfläche, Innenabstand | `--tl-space-sm` oben und unten, `--tl-space-md` seitlich — an der Fläche selbst, damit ein Klick bis an den Rand die Schreibmarke setzt |
 | Schreibfläche, Mindesthöhe | `--tl-size-10` |
 | Schreibfläche, Fokusring | innen (`outline-offset` −`--tl-focus-offset`): die Fläche reicht bis an den Rand des Rahmens, außen läge der Ring auf ihm |
-| Kopfzelle einer Tabelle | Fläche `--tl-surface-layer-nested`; Schrift und Linie aus `tl-prose` |
+| Kopfzelle einer Tabelle | Fläche, Schrift und Linie aus `tl-prose` |
 | Quelle | Innenabstand und Mindesthöhe der Schreibfläche, kein eigener Rand, Fokusring innen |
-| Behaltenes Markup | Linie `--tl-border-width-sm` gestrichelt in `--tl-border-separator`, Ecke `--tl-radius-sm`, Fläche `--tl-surface-layer-nested`, Schrift `--tl-text-secondary`; Abstand `--tl-space-xs` darüber und darunter, Innenabstand `--tl-space-2xs` / `--tl-space-xs`; im Fließtext ohne Abstand oben und unten |
+| Behaltenes Markup | Linie `--tl-border-width-sm` gestrichelt in `--tl-border-separator`, Ecke `--tl-radius-sm`, Fläche `--tl-surface-code`, Schrift `--tl-text-secondary`; Abstand `--tl-space-xs` darüber und darunter, Innenabstand `--tl-space-2xs` / `--tl-space-xs`; im Fließtext ohne Abstand oben und unten |
 
 Der Rahmen hat kein `overflow`: er schnitte den Fokusring der Knöpfe am Rand ab.
 

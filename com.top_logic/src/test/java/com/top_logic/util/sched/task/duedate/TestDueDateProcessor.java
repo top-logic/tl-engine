@@ -128,10 +128,11 @@ public class TestDueDateProcessor extends AbstractDBKnowledgeBaseClusterTest {
 			_action.run(object);
 		}
 
-		private void onFailure(com.top_logic.model.TLObject object, Throwable failure) {
+		private void onFailure(com.top_logic.model.TLObject object, Object message, Object value, Throwable failure) {
 			String name = ((DueTestObject) object).name();
 			_log.add("error:" + name);
-			assertNotNull(failure);
+			assertEquals(failure.getMessage(), message);
+			assertNull(value);
 			if (_failingError.contains(name)) {
 				throw new IllegalStateException("Expected in test, too.");
 			}

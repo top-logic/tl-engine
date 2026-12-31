@@ -59,6 +59,12 @@ import com.top_logic.util.sched.task.schedule.SchedulingAlgorithm;
  * </p>
  *
  * <p>
+ * Configured {@link com.top_logic.util.sched.task.Task.Config#getSchedules() schedules} work in
+ * addition to the dates of the data: At such a time, the task also runs and processes what is due.
+ * Without schedules, only the dates of the data start the task.
+ * </p>
+ *
+ * <p>
  * Each object is processed in a transaction of its own. A failure is logged and does not affect the
  * other objects. The run then ends with the result {@link ResultType#FAILURE}.
  * </p>

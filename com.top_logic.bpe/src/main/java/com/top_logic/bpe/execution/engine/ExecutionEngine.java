@@ -115,7 +115,7 @@ public class ExecutionEngine extends ManagedClass {
 						.filter(e -> $e.get(`tl.bpe.execution:ProcessExecution#executionState`) == `tl.bpe.execution:ExecutionState#RUNNING`)
 					""")).expr();
 			_activeExecutions = QueryExecutor.compile(expr);
-			// Process-execution logic runs partly in a userless scheduler context (BPETimeoutTask in
+			// Process-execution logic runs partly in a userless scheduler context (ProcessTimerTask in
 			// a system context) and is system logic that must operate on the full process data
 			// regardless of who triggered it; therefore security is switched off.
 			_activeExecutions.disableSecurity();
@@ -134,16 +134,6 @@ public class ExecutionEngine extends ManagedClass {
 	protected void shutDown() {
 		PersistencyLayer.getKnowledgeBase().removeUpdateListener(_workflowObserver);
 		super.shutDown();
-	}
-
-	/**
-	 * Updates all existing {@link ProcessExecution} do this until no new executions appear during
-	 * the update
-	 */
-	public void updateAll() {
-		for (ProcessExecution execution : getAllExecutions()) {
-			update(execution);
-		}
 	}
 
 	/**
@@ -169,12 +159,8 @@ public class ExecutionEngine extends ManagedClass {
 					"More than 1000 steps performed. Cannot complete update for " + execution + ".");
 			}
 
-			Set<? extends Token> userRelevant = execution.getUserRelevantTokens();
-			List<? extends Token> automaticTokens =
-				execution.getActiveTokens().stream().filter(t -> !userRelevant.contains(t)).toList();
-
 			changed = false;
-			for (Token token : automaticTokens) {
+			for (Token token : getAutomaticTokens(execution)) {
 				boolean anyChange = doExecute(execution, token);
 				if (anyChange) {
 					Logger.info("Completed " + token.getNode() + " for " + execution + ".", ExecutionEngine.class);
@@ -186,6 +172,39 @@ public class ExecutionEngine extends ManagedClass {
 				}
 			}
 		} while (changed);
+	}
+
+	/**
+	 * The active {@link Token}s of the given {@link ProcessExecution} that are processed without a
+	 * user.
+	 */
+	static List<? extends Token> getAutomaticTokens(ProcessExecution execution) {
+		Set<? extends Token> userRelevant = execution.getUserRelevantTokens();
+		return execution.getActiveTokens().stream().filter(t -> !userRelevant.contains(t)).toList();
+	}
+
+	/**
+	 * The date from which on the given automatic {@link Token} can be processed.
+	 *
+	 * @return For a timer, the date at which it expires. For all other tokens, the date of their
+	 *         creation. <code>null</code>, if the token is not yet stored.
+	 */
+	public static Date getDueDate(Token token) {
+		Date created = token.tCreationDate();
+		if (created == null || !(token.getNode() instanceof Event event)
+			|| !(event.getDefinition() instanceof TimerEventDefinition timer)) {
+			return created;
+		}
+		return new Date(created.getTime() + timer.getDelayInMillis());
+	}
+
+	/**
+	 * Whether the {@link #getDueDate(Token) date} of the given {@link Token} is reached at the given
+	 * time.
+	 */
+	public static boolean isDue(Token token, Date now) {
+		Date date = getDueDate(token);
+		return date != null && !now.before(date);
 	}
 
 	/**
@@ -218,7 +237,7 @@ public class ExecutionEngine extends ManagedClass {
 			StartEvent startEvent = (StartEvent) node;
 			EventDefinition definition = startEvent.getDefinition();
 			if (definition instanceof TimerEventDefinition) {
-				return handleTimerEvent(processExecution, startEvent, (TimerEventDefinition) definition, token);
+				return handleTimerEvent(processExecution, startEvent, token);
 			} else {
 				handleStartEvent(processExecution, (StartEvent) node, token);
 				return true;
@@ -236,7 +255,7 @@ public class ExecutionEngine extends ManagedClass {
 			if (isActive(processExecution, task)) {
 				EventDefinition definition = event.getDefinition();
 				if (definition instanceof TimerEventDefinition) {
-					return handleBoundaryTimerEvent(processExecution, event, (TimerEventDefinition) definition, token);
+					return handleBoundaryTimerEvent(processExecution, event, token);
 				}
 			}
 			else {
@@ -336,9 +355,8 @@ public class ExecutionEngine extends ManagedClass {
 	}
 
 	private boolean handleBoundaryTimerEvent(ProcessExecution processExecution, BoundaryEvent event,
-			TimerEventDefinition definition, Token previousToken) {
-		boolean timerReached =
-			handleTimerEvent(processExecution, event, definition, previousToken);
+			Token previousToken) {
+		boolean timerReached = handleTimerEvent(processExecution, event, previousToken);
 		if (timerReached) {
 			if (event.getCancelActivity()) {
 				Task task = event.getAttachedTo();
@@ -367,22 +385,12 @@ public class ExecutionEngine extends ManagedClass {
 	}
 
 	private boolean handleTimerEvent(ProcessExecution processExecution, Event event,
-			TimerEventDefinition definition, Token previousToken) {
-		// check if the timeout is reached
-		Date created = previousToken.tCreationDate();
-		if (created != null) {
-			// token must be existing, i.e. do not do this during creation of token
-
-			long delayInMillis = definition.getDelayInMillis();
-
-			Date now = new Date();
-			if (now.getTime() - created.getTime() > delayInMillis) {
-				// timeout reached
-				createNextTokens(processExecution, event, previousToken);
-				return true;
-			}
+			Token previousToken) {
+		if (!isDue(previousToken, new Date())) {
+			return false;
 		}
-		return false;
+		createNextTokens(processExecution, event, previousToken);
+		return true;
 	}
 
 	private void handleStartEvent(ProcessExecution processExecution, StartEvent startEvent, Token previousToken) {
@@ -480,7 +488,7 @@ public class ExecutionEngine extends ManagedClass {
 	 *
 	 * <p>
 	 * Process-execution logic runs partly in a userless scheduler context (see
-	 * {@code BPETimeoutTask}) where a security check would be denied for lack of a current user, and
+	 * {@link ProcessTimerTask}) where a security check would be denied for lack of a current user, and
 	 * is system logic that must operate on the full process data regardless of who triggered it.
 	 * </p>
 	 */

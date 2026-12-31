@@ -34,6 +34,7 @@ import com.top_logic.model.duedate.DueDates;
 import com.top_logic.model.duedate.DueObject;
 import com.top_logic.model.duedate.NextDueDate;
 import com.top_logic.model.duedate.RemainingDates;
+import com.top_logic.util.error.FailureWithValue;
 
 /**
  * The work of a {@link DueDateTask} on one cluster node: determines the next date, and processes the
@@ -447,7 +448,8 @@ class DueDateProcessor<T extends TLObject> {
 				updateSession();
 				try (Transaction tx = _kb.beginTransaction(I18NConstants.PROCESSED_FAILURE__TASK.fill(_name))) {
 					if (object.tValid()) {
-						_onError.onFailure(object, failure);
+						_onError.onFailure(object, FailureWithValue.message(failure), FailureWithValue.value(failure),
+							failure);
 					}
 					commitWithLast(tx, key);
 				}

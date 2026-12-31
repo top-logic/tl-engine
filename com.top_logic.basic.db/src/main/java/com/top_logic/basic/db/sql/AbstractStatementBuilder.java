@@ -5,6 +5,8 @@
  */
 package com.top_logic.basic.db.sql;
 
+import static com.top_logic.basic.db.sql.SQLFactory.*;
+
 import java.io.IOError;
 import java.io.IOException;
 import java.sql.PreparedStatement;
@@ -58,6 +60,7 @@ abstract class AbstractStatementBuilder<E extends SimpleSQLBuffer> implements SQ
 			result = descend(sql.getLimit(), arg, result);
 			result = descend(sql.getTableReference(), arg, result);
 			result = descend(sql.getWhere(), arg, result);
+			result = descend(sql.getGroupBy(), arg, result);
 			return result;
 		}
 
@@ -353,6 +356,8 @@ abstract class AbstractStatementBuilder<E extends SimpleSQLBuffer> implements SQ
 	public Void visitSQLOrder(SQLOrder sql, E buffer) {
 		SQLPart oldContext = setContext(sql, buffer);
 		
+		appendNullOrder(sql, buffer);
+
 		CollationHint collationHint = sql.getCollationHint();
 		if (collationHint == CollationHint.NONE) {
 			sql.getExpr().visit(this, buffer);
@@ -371,6 +376,28 @@ abstract class AbstractStatementBuilder<E extends SimpleSQLBuffer> implements SQ
 			buffer.append("ASC");
 		}
 		return resetContext(oldContext, buffer);
+	}
+
+	/**
+	 * Adds a sort criterion that separates the rows without a value from the others.
+	 *
+	 * <p>
+	 * Not all databases support <code>NULLS FIRST</code> and <code>NULLS LAST</code>.
+	 * </p>
+	 */
+	private void appendNullOrder(SQLOrder sql, E buffer) {
+		if (sql.getNullOrder() == NullOrder.UNSPECIFIED) {
+			return;
+		}
+		SQLExpression isNull = isNull(sql.getExpr());
+		if (isNull == SQLBoolean.FALSE) {
+			// Each row has a value.
+			return;
+		}
+		boolean nullsFirst = sql.getNullOrder() == NullOrder.FIRST;
+		buffer.append("CASE WHEN (");
+		isNull.visit(this, buffer);
+		buffer.append(nullsFirst ? ") THEN 0 ELSE 1 END ASC, " : ") THEN 1 ELSE 0 END ASC, ");
 	}
 
 	private String toString(E buffer, SQLExpression expr) {
@@ -775,13 +802,13 @@ abstract class AbstractStatementBuilder<E extends SimpleSQLBuffer> implements SQ
 			limitStart(limit, buffer);
 		}
 		buffer.append("SELECT");
-		if (hasLimit) {
-			limitColumns(limit, buffer);
-		}
 		buffer.append(' ');
 		if (sql.isDistinct()) {
 			buffer.append("DISTINCT");
 			buffer.append(' ');
+		}
+		if (hasLimit) {
+			limitColumns(limit, buffer);
 		}
 		appendSeparated(sql.getColumns(), buffer, ", ");
 		buffer.append(FROM);
@@ -797,7 +824,14 @@ abstract class AbstractStatementBuilder<E extends SimpleSQLBuffer> implements SQ
 			buffer.append(' ');
 			where.visit(this, buffer);
 		}
-		
+
+		if (!sql.getGroupBy().isEmpty()) {
+			buffer.append(' ');
+			buffer.append("GROUP BY");
+			buffer.append(' ');
+			appendSeparated(sql.getGroupBy(), buffer, ", ");
+		}
+
 		appendOrders(sql.getOrderBy(), buffer);
 		
 		if (hasLimit) {
@@ -842,7 +876,7 @@ abstract class AbstractStatementBuilder<E extends SimpleSQLBuffer> implements SQ
 	}
 	
 	/**
-	 * Append limitation after the statement keyword of the query
+	 * Append limitation before the first column of the query
 	 * 
 	 * @param limit
 	 *        the visited {@link SQLLimit}
@@ -1094,6 +1128,8 @@ abstract class AbstractStatementBuilder<E extends SimpleSQLBuffer> implements SQ
 		}
 
 		case count:
+		case sum:
+		case avg:
 		case greatest:
 		case least:
 		case min:

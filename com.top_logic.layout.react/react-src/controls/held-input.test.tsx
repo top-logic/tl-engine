@@ -19,7 +19,7 @@ vi.mock('../bridge/sse-client', async (importOriginal) => ({
 
 // The bridge first, as the page loads it, so that the modules it imports see the mocked SSE client.
 import { MOUNT_ATTRIBUTE, findMountPoint, mount, revertPendingInput, unmount } from '../bridge/tl-react-bridge';
-import { CMD_VALUE_CHANGED, VALUE_DEBOUNCE_MS, register, registerPart } from 'tl-react-bridge';
+import { BACKGROUND_REPORT, CMD_COMMIT, CMD_VALUE_CHANGED, CMD_VALUE_TYPED, VALUE_DEBOUNCE_MS, register, registerPart } from 'tl-react-bridge';
 import { enqueueCommand } from '../bridge/command-channel';
 import TLTextInput from './TLTextInput';
 import TLNumberInput from './TLNumberInput';
@@ -256,5 +256,180 @@ describe('a text area holding the typed value back', () => {
     expect(sent).toEqual([]);
     await leave(input);
     expect(sent).toEqual([changedTo('62')]);
+  });
+});
+
+/** A pause shorter than the default, so that the tests see that the field keeps to its own. */
+const TYPING_PAUSE_MS = 60;
+
+/** The state of a field that in addition reports what is typed so far. */
+const REPORTING = { ...HELD, sendWhileTyping: true, debounceMs: TYPING_PAUSE_MS };
+
+/** A typing pause longer than the one of the field reporting what is typed. */
+async function typingPause(): Promise<void> {
+  await act(async () => {
+    await new Promise<void>(resolve => setTimeout(resolve, TYPING_PAUSE_MS + 40));
+  });
+  await settle();
+}
+
+function typedSoFar(value: string | null): Sent {
+  return { command: CMD_VALUE_TYPED, arguments: { [ARG_VALUE]: value } };
+}
+
+describe('a number field reporting what is typed so far', () => {
+  it('reports once per pause, keeps the text, and sends the value when it is left', async () => {
+    const input = mountField(NUMBER, REPORTING);
+    type(input, '1');
+    type(input, '12');
+    type(input, '12,');
+    expect(sent).toEqual([]);
+    await typingPause();
+    expect(sent).toEqual([typedSoFar('12,')]);
+    expect(input.value).toBe('12,');
+
+    type(input, '12,5');
+    await typingPause();
+    await leave(input);
+    expect(sent).toEqual([typedSoFar('12,'), typedSoFar('12,5'), changedTo('12,5')]);
+  });
+
+  it('reports an emptied field as no value', async () => {
+    const input = mountField(NUMBER, REPORTING);
+    type(input, '');
+    await typingPause();
+    expect(sent).toEqual([typedSoFar(null)]);
+  });
+
+  it.each([
+    ['Enter', pressEnter],
+    ['leaving', leave],
+  ])('reports nothing any more after %s, which sends value and commit', async (_case, finish) => {
+    const input = mountField(NUMBER, { ...REPORTING, commitEdits: true });
+    type(input, '62');
+    await finish(input);
+    await typingPause();
+    expect(sent).toEqual([changedTo('62'), { command: CMD_COMMIT, arguments: {} }]);
+  });
+
+  it('sends the value before the command of another control', async () => {
+    const input = mountField(NUMBER, REPORTING);
+    type(input, '62');
+    await typingPause();
+    type(input, '623');
+    void enqueueCommand('/ctx/command', { controlId: 'toolbar', command: 'click', windowName: 'w', arguments: {} });
+    await typingPause();
+    expect(sent).toEqual([typedSoFar('62'), changedTo('623'), { command: 'click', arguments: {} }]);
+  });
+
+  it('reports what is typed before a background command, which does not finish the edit', async () => {
+    const input = mountField(NUMBER, REPORTING);
+    type(input, '62,');
+    void enqueueCommand('/ctx/command', { controlId: 'table', command: 'scroll', windowName: 'w', arguments: {} },
+      BACKGROUND_REPORT);
+    await typingPause();
+    expect(sent).toEqual([typedSoFar('62,'), { command: 'scroll', arguments: {} }]);
+    expect(input.value).toBe('62,');
+
+    void enqueueCommand('/ctx/command', { controlId: 'table', command: 'scroll', windowName: 'w', arguments: {} },
+      BACKGROUND_REPORT);
+    await leave(input);
+    expect(sent.slice(2)).toEqual([{ command: 'scroll', arguments: {} }, changedTo('62,')]);
+  });
+
+  it('keeps the text when the server sends a value, and sends the text typed last', async () => {
+    const input = mountField(NUMBER, REPORTING);
+    type(input, '500');
+    await typingPause();
+    serverValue('100,00');
+    expect(input.value).toBe('500');
+    await leave(input);
+    expect(sent).toEqual([typedSoFar('500'), changedTo('500')]);
+  });
+
+  it('sends a text typed back to the one before the edit, also if the server has sent a value', async () => {
+    const input = mountField(NUMBER, REPORTING);
+    type(input, '62');
+    await typingPause();
+    serverValue('62,00');
+    type(input, '61');
+    await typingPause();
+    await leave(input);
+    expect(sent).toEqual([typedSoFar('62'), typedSoFar('61'), changedTo('61')]);
+  });
+
+  it('does not report a text typed back before anything was reported', async () => {
+    const input = mountField(NUMBER, REPORTING);
+    type(input, '62');
+    serverValue('70');
+    type(input, '61');
+    await typingPause();
+    await leave(input);
+    expect(sent).toEqual([]);
+    expect(input.value).toBe('70');
+  });
+
+  it('sends the former text again when a reported input is dropped', async () => {
+    const input = mountField(NUMBER, REPORTING);
+    type(input, '62');
+    await typingPause();
+    type(input, '623');
+    act(() => revertPendingInput(CONTROL_ID));
+    expect(input.value).toBe('61');
+    await typingPause();
+    await leave(input);
+    expect(sent).toEqual([typedSoFar('62'), changedTo('61')]);
+  });
+
+  it('sends nothing when an input is dropped before it was reported', async () => {
+    const input = mountField(NUMBER, REPORTING);
+    type(input, '62');
+    act(() => revertPendingInput(CONTROL_ID));
+    await typingPause();
+    expect(input.value).toBe('61');
+    expect(sent).toEqual([]);
+  });
+
+  it('sends the text when it is removed while typing', async () => {
+    const input = mountField(NUMBER, REPORTING);
+    type(input, '62');
+    act(() => unmount(CONTROL_ID));
+    await typingPause();
+    expect(sent).toEqual([changedTo('62')]);
+  });
+
+  it('sends the value before a background command without being asked to report', async () => {
+    const input = mountField(NUMBER, HELD);
+    type(input, '62');
+    void enqueueCommand('/ctx/command', { controlId: 'table', command: 'scroll', windowName: 'w', arguments: {} },
+      BACKGROUND_REPORT);
+    await settle();
+    expect(sent).toEqual([changedTo('62'), { command: 'scroll', arguments: {} }]);
+  });
+
+  it('ignores the pause without being asked to report', async () => {
+    const input = mountField(NUMBER, { ...HELD, debounceMs: TYPING_PAUSE_MS });
+    type(input, '62');
+    await typingPause();
+    expect(sent).toEqual([]);
+  });
+});
+
+describe.each([TEXT, NUMBER])('a %s that stops being editable while the user types', component => {
+  it.each([
+    ['together', [{ editable: false, value: '70' }]],
+    ['one after the other', [{ editable: false }, { value: '70' }]],
+  ])('drops the text, editability and value sent %s', async (_case, patches) => {
+    const input = mountField(component, REPORTING);
+    type(input, '62');
+    patches.forEach(patch => act(() => listeners.get(CONTROL_ID)!(patch)));
+    await typingPause();
+    void enqueueCommand('/ctx/command', { controlId: 'toolbar', command: 'click', windowName: 'w', arguments: {} });
+    await settle();
+    expect(sent).toEqual([{ command: 'click', arguments: {} }]);
+
+    act(() => listeners.get(CONTROL_ID)!({ editable: true }));
+    const again = findMountPoint(CONTROL_ID)!.querySelector<HTMLInputElement>('input')!;
+    expect(again.value).toBe('70');
   });
 });

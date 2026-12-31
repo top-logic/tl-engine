@@ -14,11 +14,13 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
 
+import com.top_logic.layout.react.control.selection.ItemSelector;
 import com.top_logic.layout.react.control.table.TableViewControl;
+import com.top_logic.layout.view.channel.DeletedObjects;
 import com.top_logic.layout.view.channel.ViewChannel;
 
 /**
- * Keeps the selection of a table on its rows across an update replacing the row objects, by the
+ * Keeps the selection of a table or list on its rows across an update replacing the row objects, by the
  * {@link RowKeyConfig#getRowKey() keys} of the rows.
  */
 public final class RowKeys {
@@ -34,7 +36,8 @@ public final class RowKeys {
 	 * To be called after the rows of the table were replaced and before the table takes up its new
 	 * rows: the selection channel then names the new rows, which the table displays as selected.
 	 * A selected row without a new row of the same key is left in the selection, so that the
-	 * table's refresh drops it as a vanished row.
+	 * table's refresh drops it as a vanished row. So is a deleted object, which has no key. A channel
+	 * that cannot be written keeps its value.
 	 * </p>
 	 *
 	 * @param selection
@@ -47,7 +50,7 @@ public final class RowKeys {
 	 */
 	public static void follow(ViewChannel selection, Collection<?> rows, Function<Object, Object> rowKey) {
 		Object value = selection.get();
-		if (value == null) {
+		if (value == null || !selection.isWritable()) {
 			return;
 		}
 		Collection<?> selected = value instanceof Collection<?> several ? several : List.of(value);
@@ -82,6 +85,24 @@ public final class RowKeys {
 	}
 
 	/**
+	 * Same as {@link #follow(ViewChannel, Collection, Function)} for a control displaying the rows as
+	 * items, without a selection channel.
+	 *
+	 * @param selector
+	 *        The control, which displays the new rows already.
+	 * @param rows
+	 *        The new rows.
+	 * @param rowKey
+	 *        The function computing the key of a row.
+	 */
+	public static void follow(ItemSelector selector, Collection<?> rows, Function<Object, Object> rowKey) {
+		Collection<Object> followed = followed(selector.getSelection(), rows, rowKey);
+		if (followed != null) {
+			selector.setSelection(followed);
+		}
+	}
+
+	/**
 	 * The given selected rows, each one that is not among the given rows replaced by the row of the
 	 * same key, if there is one.
 	 *
@@ -97,7 +118,7 @@ public final class RowKeys {
 		Set<Object> result = new LinkedHashSet<>();
 		boolean replaced = false;
 		for (Object row : selected) {
-			if (current.contains(row)) {
+			if (current.contains(row) || DeletedObjects.isDeleted(row)) {
 				result.add(row);
 				continue;
 			}

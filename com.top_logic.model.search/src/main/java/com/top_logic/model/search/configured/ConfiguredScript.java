@@ -15,12 +15,14 @@ import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.annotation.TagName;
 import com.top_logic.model.search.expr.GenericMethod;
 import com.top_logic.model.search.expr.SearchExpression;
+import com.top_logic.model.search.expr.config.SearchBuilder;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.config.dom.Expr.Define;
 import com.top_logic.model.search.expr.config.operations.ArgumentDescriptor;
 import com.top_logic.model.search.expr.config.operations.ArgumentDescriptorBuilder;
 import com.top_logic.model.search.expr.config.operations.MethodBuilder;
 import com.top_logic.model.search.expr.query.QueryExecutor;
+import com.top_logic.util.model.ModelService;
 
 /**
  * {@link MethodBuilder} that creates {@link SearchExpression} based on a configured {@link Expr}.
@@ -71,7 +73,7 @@ public class ConfiguredScript extends AbstractConfiguredInstance<ConfiguredScrip
 			if (defaultValue == null) {
 				builder.optional(parameter.getName());
 			} else {
-				builder.optional(parameter.getName(), () -> QueryExecutor.compileExpr(defaultValue));
+				builder.optional(parameter.getName(), () -> SearchBuilder.toSearchExpression(ModelService.getApplicationModel(), defaultValue));
 			}
 		}
 	}

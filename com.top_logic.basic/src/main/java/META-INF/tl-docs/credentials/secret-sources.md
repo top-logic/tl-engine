@@ -1,5 +1,5 @@
 ---
-description: Read before configuring a single password, API key or token (NamedSecretSource - the short form <api-key name="..."/> resolved through the secret store of the installation -, EnvironmentSecretSource, FileSecretSource, KeyVaultSecretSource of tl-credential-azure on the Azure SDK), or before adding a secret property to an own service - SecretSourceFormat rejecting a value in the configuration, PolymorphicConfiguration<? extends SecretSource>, reading the secret at use, SecretSource#matches for constant-time comparison, TokenEditor for generated tokens.
+description: Read before configuring a single password, API key or token (NamedSecretSource - the short form <api-key name="..."/> resolved through the secret store of the installation -, EnvironmentSecretSource, FileSecretSource, KeyVaultSecretSource of tl-credential-azure on the Azure SDK), or before adding a secret property to an own service - SecretSourceFormat rejecting a value in the configuration, PolymorphicConfiguration<? extends SecretSource>, reading the secret at use, SecretSource#matches for constant-time comparison, generated tokens (the dialog "Set secret" of System > Secrets in the React admin, the TokenEditor of the classic UI).
 order: 10
 ---
 
@@ -171,7 +171,11 @@ For a calling service the HTTP header is better added by a credential provider t
 
 ### Generated tokens
 
-A secret the application itself defines - the key a client must present to an API of the application - is edited with the `TokenEditor`. The configuration holds only the name of the secret (a `NamedSecretSource`, the default source); the token itself lives in the [writable store](doc:credentials/secret-stores#secrets-written-by-the-application) of the installation:
+A secret the application itself defines - the key a client must present to an API of the application - is best a random token. The configuration holds only the name of the secret (a `NamedSecretSource`, the default source); the token itself lives in the [writable store](doc:credentials/secret-stores#secrets-written-by-the-application) of the installation.
+
+**In the React administration**, the token is generated under *System > Secrets*, for every secret of a running service that is given by its name and that the writable store accepts. The property needs no annotation. The command *Set secret* opens a dialog with a masked input: *Generate* fills it with 256 random bits (`SecureRandomService#getRandomString(int)`), *Copy* puts its content into the clipboard, so that it can be handed to the client, and *Save* writes it to the store. Nothing is stored before, and the token cannot be displayed afterwards. A value given by the other side, e.g. the key a called service has issued, is entered in the same input, and so is a secret of a prescribed format, e.g. the Base64 key of the [DatabaseSecretStore](doc:credentials/secret-stores#databasesecretstore).
+
+**In the classic UI**, the property is edited with the `TokenEditor`:
 
 ```java
 @Name(API_KEY)

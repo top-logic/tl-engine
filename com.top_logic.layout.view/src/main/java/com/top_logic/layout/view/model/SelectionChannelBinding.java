@@ -189,7 +189,8 @@ public abstract class SelectionChannelBinding {
 	 * applied again, so an element that appears only now (the just-created object the channel
 	 * already names) is selected; and when an element this selector displayed as selected is no
 	 * longer among its elements, the surviving selection is written to the channel -
-	 * <code>null</code> when nothing of it is left.
+	 * <code>null</code> when nothing of it is left. A channel that cannot be written keeps its
+	 * value.
 	 * </p>
 	 *
 	 * <p>
@@ -231,7 +232,7 @@ public abstract class SelectionChannelBinding {
 			}
 		}
 
-		if (displayedElementGone || deletedKept) {
+		if ((displayedElementGone || deletedKept) && _channel.isWritable()) {
 			// The value names elements nobody can see any more, so it is replaced by what is left
 			// of the selection - which is no selection at all when every displayed element
 			// vanished. It is replaced before it is applied: applying it would drop the surviving

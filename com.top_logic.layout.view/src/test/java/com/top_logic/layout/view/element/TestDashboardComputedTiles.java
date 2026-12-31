@@ -184,6 +184,37 @@ public class TestDashboardComputedTiles extends BasicTestCase {
 	}
 
 	/**
+	 * Equal objects have a tile each, the further ones numbered in their ids, and each tile keeps its
+	 * control and is opened with its object.
+	 */
+	public void testEqualObjects() throws Exception {
+		_names.set(List.of("a", BIG, "a"));
+		ReactDashboardControl dashboard = createDashboard(_context);
+		dashboard.attach();
+		assertEquals(List.of(FIRST, tileId("a"), tileId(BIG), tileId("a#2"), LAST), tileIds(dashboard));
+		Object first = controlId(dashboard, tileId("a"));
+		Object second = controlId(dashboard, tileId("a#2"));
+		assertFalse(first.equals(second));
+
+		activate(dashboard, "a#2");
+		assertEquals("a", ArgumentsProbe.SEEN.get(0).value());
+
+		_names.set(List.of("a", "c", "a", "a"));
+		assertEquals(List.of(FIRST, tileId("a"), tileId("c"), tileId("a#2"), tileId("a#3"), LAST), tileIds(dashboard));
+		assertEquals(first, controlId(dashboard, tileId("a")));
+		assertEquals(second, controlId(dashboard, tileId("a#2")));
+	}
+
+	/** Different objects of the same text have a tile each, also beside a text looking like a numbered one. */
+	public void testObjectsOfTheSameText() throws Exception {
+		_names.set(List.of("1", 1, "1#2", 1));
+		ReactDashboardControl dashboard = createDashboard(_context);
+		dashboard.attach();
+		assertEquals(List.of(FIRST, tileId("1"), tileId("1#3"), tileId("1#2"), tileId("1#4"), LAST),
+			tileIds(dashboard));
+	}
+
+	/**
 	 * The width, the row span and the name of a tile follow an input written between building and
 	 * displaying the dashboard, though the objects are the same.
 	 */

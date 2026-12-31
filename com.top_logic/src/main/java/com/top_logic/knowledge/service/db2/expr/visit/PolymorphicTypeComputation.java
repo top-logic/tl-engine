@@ -244,6 +244,15 @@ public class PolymorphicTypeComputation implements QueryVisitor<MetaObject, Meta
 			return typeSystem.getUnionType(leftNonFalseContext, rightNonFalseContext);
 		}
 			
+		case EQTEXT: {
+			MetaObject leftType = descend(left, contextType);
+			check(left, MOPrimitive.CLOB, leftType);
+			MetaObject rightType = descend(right, contextType);
+			check(right, MOPrimitive.CLOB, rightType);
+			assign(expr, MOPrimitive.BOOLEAN);
+			return contextType;
+		}
+
 		case EQBINARY: {
 			MetaObject leftType = descend(left, contextType);
 			MetaObject rightType = descend(right, contextType);

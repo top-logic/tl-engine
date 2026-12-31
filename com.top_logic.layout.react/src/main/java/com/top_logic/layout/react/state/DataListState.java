@@ -479,6 +479,9 @@ public interface DataListState extends com.top_logic.layout.react.state.ControlS
 	/** @see #getSelectedId() */
 	String SELECTED_ID__PROP = "selectedId";
 
+	/** @see #getAlsoSelectedIds() */
+	String ALSO_SELECTED_IDS__PROP = "alsoSelectedIds";
+
 	/** @see #getTitle() */
 	String TITLE__PROP = "title";
 
@@ -526,6 +529,27 @@ public interface DataListState extends com.top_logic.layout.react.state.ControlS
 	 * @see #getSelectedId()
 	 */
 	com.top_logic.layout.react.state.DataListState setSelectedId(String value);
+
+	/**
+	 * The {@link Row#getId()}s of the other rows showing the same value as the {@link #getSelectedId() selected
+	 * row}, which are selected with it. Empty or absent: none.
+	 */
+	java.util.List<String> getAlsoSelectedIds();
+
+	/**
+	 * @see #getAlsoSelectedIds()
+	 */
+	com.top_logic.layout.react.state.DataListState setAlsoSelectedIds(java.util.List<? extends String> value);
+
+	/**
+	 * Adds a value to the {@link #getAlsoSelectedIds()} list.
+	 */
+	com.top_logic.layout.react.state.DataListState addAlsoSelectedId(String value);
+
+	/**
+	 * Removes a value from the {@link #getAlsoSelectedIds()} list.
+	 */
+	void removeAlsoSelectedId(String value);
 
 	/**
 	 * The title in the header of the list, plain text. Empty: no title.

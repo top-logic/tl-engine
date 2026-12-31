@@ -594,10 +594,10 @@ public class Transformations {
 	}
 
 	/**
-	 * Removes duplicate {@link Not}s.
+	 * Removes duplicate {@link Not}s around a boolean. Around another value, they convert it to a boolean.
 	 */
 	public static Transformation duplicateNot() {
-		Node b = exprCapture("b");
+		Node b = booleanExprCapture("b");
 
 		return transformation(
 			not(not(b)),

@@ -24,10 +24,12 @@ public abstract class SQLInlineTransformation<A> extends SQLTransformation<A> {
 
 	@Override
 	protected SQLPart composeSQLSelect(SQLSelect sql, SQLTableReference tableReference,
-			List<SQLColumnDefinition> columns, SQLExpression where, List<SQLOrder> orderBy, SQLLimit limit, A arg) {
+			List<SQLColumnDefinition> columns, SQLExpression where, List<SQLExpression> groupBy,
+			List<SQLOrder> orderBy, SQLLimit limit, A arg) {
 		sql.setTableReference(tableReference);
 		sql.setColumns(columns);
 		sql.setWhere(where);
+		sql.setGroupBy(groupBy);
 		sql.setOrderBy(orderBy);
 		sql.setLimit(limit);
 		return sql;

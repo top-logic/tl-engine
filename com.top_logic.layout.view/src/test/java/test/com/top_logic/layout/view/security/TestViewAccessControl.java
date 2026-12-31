@@ -153,7 +153,9 @@ public class TestViewAccessControl extends AbstractModelAccessTest {
 
 		guard.detach();
 		becomeUser(_roleless);
+		reports.clear();
 		guard.attach();
+		assertTrue("The area opens when the panel is gone: " + reports, reports.contains("expanded"));
 		guard.detach();
 		becomeUser(_root);
 		reports.clear();

@@ -117,7 +117,7 @@ public class Filter extends SearchExpression {
 	 */
 	public static boolean matches(SearchExpression function, EvalContext definitions, Object value) {
 		try {
-			return isTrue(function.evalWith(definitions, Args.some(value)));
+			return function.testWith(definitions, Args.some(value));
 		} catch (ReadDenied ex) {
 			return false;
 		}

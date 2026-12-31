@@ -1,5 +1,5 @@
 ---
-description: Read before showing a selectable list of objects in a .view.xml in the style of a contact or message list - <data-list> (DataListElement, client TLDataList, design system tl-list) with rows, inputs (also as further arguments of the functions of an entry, to switch what the entries show), observed-types, lines (attribute / value / emphasis), <leading> avatar or icon, <trailing> metadata text or badge or a template with element-channel (e.g. a status pill with a tooltip), group-by, selection and count channels, excluding rows from the selection with selectable, search, a list in a collapsible <side-rail>, header commands, row-commands / row-channel / row-actions, files dropped on the list or an entry (<drops> with <file-drop>), row-css-class, and a <context-menu> around the list.
+description: Read before showing a selectable list of objects in a .view.xml in the style of a contact or message list - <data-list> (DataListElement, client TLDataList, design system tl-list) with rows of any kind (stored objects, transient objects, dictionaries, texts) and the row-key recognizing computed ones, inputs (also as further arguments of the functions of an entry, to switch what the entries show), observed-types, lines (attribute / value / emphasis), <leading> avatar or icon, <trailing> metadata text or badge or a template with element-channel (e.g. a status pill with a tooltip), group-by, selection and count channels, excluding rows from the selection with selectable, search, a list in a collapsible <side-rail>, header commands, row-commands / row-channel / row-actions, files dropped on the list or an entry (<drops> with <file-drop>), row-css-class, and a <context-menu> around the list.
 order: 62
 ---
 
@@ -13,8 +13,9 @@ a master-detail picker of moderate size. It renders all of its entries - for lar
 use a [table](doc:view-layer/tables), which loads its rows as they scroll into view.
 
 The demo application shows it under *List* (`demo/data-list-demo.view.xml` of
-`com.top_logic.demo.react`), and under *Status list* (`demo/data-list-status-demo.view.xml`) with a
-switch changing what the entries show.
+`com.top_logic.demo.react`) - the tab *By initial* a list of computed rows with a `row-key` -, and
+under *Status list* (`demo/data-list-status-demo.view.xml`) with a switch changing what the entries
+show.
 
 ```xml
 <channels>
@@ -54,6 +55,31 @@ switch changing what the entries show.
 
 - `rows` is a TL-Script expression computing the objects, the same as the rows of a `<table>`. The
   values of the `<inputs>` channels are its arguments, in order (`<inputs><input channel="…"/></inputs>`).
+- A row may be any value: a stored object, a transient object, a dictionary, a text, a number. The
+  functions of the entry, the selection, the commands and the template work with that value. Only a
+  `<line attribute="…"/>` or `<trailing attribute="…"/>` needs a model object: for any other row it is
+  an error naming the row and the attribute. A `null` among the rows is left out, with a warning in the
+  log.
+- A stored object is one entry, also when `rows` yields it twice. Equal values - two dictionaries with
+  the same content - are two entries, which are selected together, as in a table, since the `selection`
+  channel cannot tell them apart.
+- A recorded selection, row menu, context menu or file drop names the row by its business key, not by
+  its id, see [object ids and keys](doc:view-layer/headless-interface#object-ids-and-keys). Equal rows
+  have the same key: a replay takes the first one.
+- `row-key` computes what identifies a row that is computed anew with every update, as for a
+  [table](doc:view-layer/tables#selecting-rows-and-nodes): the entry keeps its selection, and the
+  `selection` channel receives the new value. It is a script without parameters, which sees the row as
+  `$row` - or by the name `row-as` gives it - and the inputs by their names. Without it, a row is
+  the same row as long as it is equal: a dictionary with changed content leaves the selection.
+
+  ```xml
+  <data-list selection="step" row-key="$row['id']">
+    <rows>[{'id': 1, 'name': "Check"}, {'id': 2, 'name': "Approve"}]</rows>
+    <lines>
+      <line value="row -> $row['name']"/>
+    </lines>
+  </data-list>
+  ```
 - `observed-types` (comma-separated type names) makes the list follow the model: a created,
   changed or deleted object of one of these types runs `rows` again, as does a new value of an
   input channel. An expression reading objects of other types - the tickets counted for a contact -
@@ -69,7 +95,7 @@ switch changing what the entries show.
   computed text. `emphasis` is `primary` or `secondary`; without it the first line is primary and
   every further one secondary. `mark-invisible="true"` names each invisible character of the line by
   its code where it stands, for a text from outside the application. A secondary line that is empty for a row is not drawn. Without lines
-  an entry shows the label of its object.
+  an entry shows the label of its row.
 - `<leading name="row -> …" image="row -> …"/>` stands in front of the lines: an avatar (part
   `Avatar`) showing the picture of the row or the initials of its `name`, on the color category the
   name maps to. `image` computes an icon, the text of an icon resource (`css:bi bi-building`),
@@ -84,9 +110,9 @@ switch changing what the entries show.
 ### Functions of an entry and the inputs of the list
 
 Every function of an entry - `value` of `<line>` and `<trailing>`, `name` and `image` of
-`<leading>`, `group-by`, `row-css-class` and `selectable` - takes the row object, followed by the
-values of the `<inputs>` in the order `rows` takes them. So one list shows the same objects
-differently, depending on a channel of the view:
+`<leading>`, `group-by`, `row-css-class` and `selectable` - takes the row, followed by the values of
+the `<inputs>` in the order `rows` takes them. So one list shows the same objects differently,
+depending on a channel of the view:
 
 ```xml
 <data-list selection="selected">

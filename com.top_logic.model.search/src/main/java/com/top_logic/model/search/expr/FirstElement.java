@@ -11,6 +11,7 @@ import java.util.List;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.model.search.expr.config.dom.Expr;
+import com.top_logic.model.search.expr.query.Args;
 import com.top_logic.model.search.expr.config.operations.AbstractSimpleMethodBuilder;
 import com.top_logic.model.search.expr.config.operations.MethodBuilder;
 
@@ -31,6 +32,17 @@ public class FirstElement extends AbstractListAccess {
 	@Override
 	public GenericMethod copy(SearchExpression[] arguments) {
 		return SearchExpressionFactory.firstElement(arguments);
+	}
+
+	@Override
+	public Object internalEval(EvalContext definitions, Args args) {
+		if (getArguments()[0] instanceof Sort sort) {
+			Sort.Head head = sort.head();
+			if (head != null) {
+				return eval(new Object[] { head.get(1, definitions) }, definitions);
+			}
+		}
+		return super.internalEval(definitions, args);
 	}
 
 	@Override

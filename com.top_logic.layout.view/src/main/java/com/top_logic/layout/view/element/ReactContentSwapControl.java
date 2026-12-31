@@ -8,6 +8,8 @@ package com.top_logic.layout.view.element;
 import java.util.List;
 
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.layout.CollapseForwarder;
+import com.top_logic.layout.react.control.layout.CollapsibleChild;
 import com.top_logic.layout.react.control.layout.ReactDeckPaneControl;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
@@ -25,6 +27,12 @@ import com.top_logic.layout.view.ViewUnitControl;
  * branch leaves no contributions (e.g. a form's edit/save/cancel commands) behind in the enclosing
  * scope. Channels the branches share live in the enclosing {@link ViewContext}, so their values
  * survive a swap and are seen by the newly built branch.
+ * </p>
+ *
+ * <p>
+ * The control is transparent for its container: in a pane of a split panel, the shown content takes
+ * part in the layout as if it stood in the pane itself (see {@link CollapsibleChild}), so that a panel
+ * in it shrinks its pane when it is minimized. A swap opens the pane for the new content.
  * </p>
  *
  * <p>
@@ -52,7 +60,7 @@ import com.top_logic.layout.view.ViewUnitControl;
  * {@link #setHidden(boolean) hidden}, so that it takes no place in its container.
  * </p>
  */
-public abstract class ReactContentSwapControl extends ReactDeckPaneControl {
+public abstract class ReactContentSwapControl extends ReactDeckPaneControl implements CollapsibleChild {
 
 	private final ViewContext _context;
 
@@ -60,6 +68,9 @@ public abstract class ReactContentSwapControl extends ReactDeckPaneControl {
 
 	/** Whether {@link #_current} is kept without being displayed, see {@link #withholdContent()}. */
 	private boolean _withheld;
+
+	/** Makes the shown content take part in the layout around this control. */
+	private final CollapseForwarder _collapse = new CollapseForwarder();
 
 	/**
 	 * Creates a {@link ReactContentSwapControl}.
@@ -117,8 +128,12 @@ public abstract class ReactContentSwapControl extends ReactDeckPaneControl {
 	 */
 	protected final void exchangeContent(ReactControl built, boolean hidden) {
 		ReactControl old = _current;
+		if (old != built) {
+			_collapse.release(old);
+		}
 		_current = built;
 		_withheld = false;
+		_collapse.handOver(built);
 
 		Object token = beginUpdate();
 		showContent(built);
@@ -128,6 +143,23 @@ public abstract class ReactContentSwapControl extends ReactDeckPaneControl {
 		if (old != null && old != built) {
 			ContentControls.retire(old);
 		}
+	}
+
+	/**
+	 * Hands the given container on to the shown content, and to every one shown later.
+	 */
+	@Override
+	public void setCollapseContainer(CollapseContainer container) {
+		_collapse.setCollapseContainer(container, _withheld ? null : _current);
+	}
+
+	/**
+	 * Hands the information on to the shown content, and to every one shown later: the branches never
+	 * stand beside each other.
+	 */
+	@Override
+	public void setShownAlone(boolean shownAlone) {
+		_collapse.setShownAlone(shownAlone, _current);
 	}
 
 	/**
@@ -148,6 +180,7 @@ public abstract class ReactContentSwapControl extends ReactDeckPaneControl {
 		if (old == null) {
 			return;
 		}
+		_collapse.release(old);
 		_current = null;
 		_withheld = false;
 		showContent(null);
@@ -163,6 +196,7 @@ public abstract class ReactContentSwapControl extends ReactDeckPaneControl {
 		if (_withheld || _current == null) {
 			return;
 		}
+		_collapse.release(_current);
 		_withheld = true;
 		Object token = beginUpdate();
 		showContent(null);
@@ -178,6 +212,7 @@ public abstract class ReactContentSwapControl extends ReactDeckPaneControl {
 			return;
 		}
 		_withheld = false;
+		_collapse.handOver(_current);
 		Object token = beginUpdate();
 		showContent(_current);
 		setHidden(false);

@@ -548,9 +548,18 @@ message TypingFieldState extends FieldState {
 	/**
 	 * Whether a typed value is held back until the field loses focus or Enter is pressed in a
 	 * single-line input, instead of being sent while the user is still typing. Takes precedence over
-	 * {@link #debounceMs}.
+	 * {@link #debounceMs}, unless the field also reports what is typed, see
+	 * {@link #sendWhileTyping}.
 	 */
 	bool sendValueOnBlur;
+
+	/**
+	 * Whether a field with {@link #sendValueOnBlur} additionally reports what is typed so far
+	 * with the command {@code valueTyped}, each time the typing pauses for
+	 * {@link #debounceMs}. The text stays held back: it is shown as typed, and the finished edit
+	 * sends it as the value.
+	 */
+	bool sendWhileTyping;
 
 	/**
 	 * Whether a finished edit sends the command {@code commit}: leaving the field after a change,
@@ -2675,6 +2684,12 @@ message DataListState extends ControlState {
 	 * The {@link Row#id} of the selected row. Empty: none.
 	 */
 	string selectedId;
+
+	/**
+	 * The {@link Row#id}s of the other rows showing the same value as the {@link #selectedId selected
+	 * row}, which are selected with it. Empty or absent: none.
+	 */
+	repeated string alsoSelectedIds;
 
 	/**
 	 * The title in the header of the list, plain text. Empty: no title.

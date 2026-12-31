@@ -37,6 +37,12 @@ import com.top_logic.basic.xml.XsltUtil;
 public class XSLTLayoutRewrite extends AbstractConfiguredInstance<XSLTLayoutRewrite.Config<?>>
 		implements LayoutRewrite {
 
+	/**
+	 * Name of the parameter of the transformation that holds the name of the template the processed
+	 * arguments belong to.
+	 */
+	public static final String TEMPLATE_PARAM = "template";
+
 	private Transformer _transformer;
 
 	private Set<String> _templates;
@@ -50,6 +56,11 @@ public class XSLTLayoutRewrite extends AbstractConfiguredInstance<XSLTLayoutRewr
 
 		/**
 		 * The layout template names for which argument configurations must be rewritten.
+		 * 
+		 * <p>
+		 * Without a name, the arguments of all layouts are rewritten. The transformation can
+		 * distinguish them by its parameter {@link XSLTLayoutRewrite#TEMPLATE_PARAM}.
+		 * </p>
 		 */
 		@ListBinding()
 		@Name("templates")
@@ -61,6 +72,11 @@ public class XSLTLayoutRewrite extends AbstractConfiguredInstance<XSLTLayoutRewr
 		 * <p>
 		 * The value is a resource name starting with a '/' character rooted at the web application
 		 * root folder. It typically starts with the prefix <code>/WEB-INF/kbase/migration/</code>.
+		 * </p>
+		 * 
+		 * <p>
+		 * The transformation receives the name of the template, if it declares the parameter
+		 * {@link XSLTLayoutRewrite#TEMPLATE_PARAM}.
 		 * </p>
 		 * 
 		 * @see FileManager#getStream(String)
@@ -111,18 +127,23 @@ public class XSLTLayoutRewrite extends AbstractConfiguredInstance<XSLTLayoutRewr
 			document.removeChild(document.getFirstChild());
 		}
 
+		_transformer.clearParameters();
+		if (template != null) {
+			_transformer.setParameter(TEMPLATE_PARAM, template);
+		}
 		try {
 			_transformer.transform(new StreamSource(new StringReader(inputXml)), new DOMResult(document));
 		} catch (TransformerException ex) {
 			_log.error("Layout '" + layoutKey + "' transformation failed for template '" + template + "': " + inputXml,
 				ex);
+			return false;
 		}
 
-		return true;
+		return !inputXml.equals(DOMUtil.toString(document));
 	}
 
 	private boolean isRelevantTemplate(String template) {
-		return _templates.contains(template);
+		return _templates.isEmpty() || _templates.contains(template);
 	}
 
 }

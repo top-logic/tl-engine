@@ -193,7 +193,6 @@
 						</columns>
 						<detail-dialog
 							edit-mode-channel="editMode"
-							height="300"
 							input-channel="editedItem"
 							layout="demo/edit-constraint-test-item.view.xml"
 							width="500"

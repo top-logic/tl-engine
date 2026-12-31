@@ -6,6 +6,8 @@
 
 package com.top_logic.model.search.expr.compile.eval;
 
+import java.util.Collection;
+
 import com.top_logic.basic.NamedConstant;
 import com.top_logic.dob.MetaObject;
 import com.top_logic.dob.attr.MOPrimitive;
@@ -53,7 +55,7 @@ public class Variable extends CompiledValue {
 			if (!notifyExpectedCompiledType(otherCompiled.compiledType())) {
 				return new InterpretedExpression(orig);
 			}
-			return new CompiledEquals(this, otherCompiled);
+			return CompiledEquals.create(orig, this, otherCompiled);
 		}
 		return new InterpretedExpression(orig);
 	}
@@ -173,6 +175,21 @@ public class Variable extends CompiledValue {
 		return ExpressionFactory.literal(Boolean.valueOf(value(context) == null));
 	}
 
+	/**
+	 * {@inheritDoc}
+	 *
+	 * @implNote A collection is not supported by the database: an empty one is equal to
+	 *           <code>null</code>, but not to an empty text.
+	 */
+	@Override
+	public Expression buildEqualsNull(EvalContext context) throws CompiledValue.IncompatibleTypes {
+		Object value = value(context);
+		if (value instanceof Collection<?>) {
+			throw new CompiledValue.IncompatibleTypes();
+		}
+		return ExpressionFactory.literal(Boolean.valueOf(IsEqual.equals(value, null)));
+	}
+
 	@Override
 	public Object eval(TLObject item, EvalContext context) {
 		return value(context);
@@ -194,5 +211,14 @@ public class Variable extends CompiledValue {
 		return _key;
 	}
 
-}
+	@Override
+	public boolean isReadable(QueryRights rights, EvalContext context) {
+		return true;
+	}
 
+	@Override
+	boolean isConstant() {
+		return true;
+	}
+
+}

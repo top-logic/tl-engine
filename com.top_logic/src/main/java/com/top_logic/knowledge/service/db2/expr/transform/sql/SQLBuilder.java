@@ -49,6 +49,7 @@ import com.top_logic.dob.meta.MOClass;
 import com.top_logic.dob.meta.TypeSystem;
 import com.top_logic.dob.sql.DBAttribute;
 import com.top_logic.knowledge.search.AbstractQuery;
+import com.top_logic.knowledge.search.Attribute;
 import com.top_logic.knowledge.search.BranchParam;
 import com.top_logic.knowledge.search.Expression;
 import com.top_logic.knowledge.search.ExpressionVisitor;
@@ -125,6 +126,16 @@ public class SQLBuilder implements SymbolVisitor<SQLExpression, Symbol>, OrderVi
 
 	/** Prefix of the names of columns containing the values, by which an enclosing statement is ordered. */
 	private static final String ORDER_COLUMN_PREFIX = "SORT_KEY_";
+
+	/**
+	 * Number of digits for computing the sum of integers.
+	 *
+	 * <p>
+	 * This is enough for 10<sup>12</sup> numbers of type <code>long</code>, and supported by all
+	 * databases.
+	 * </p>
+	 */
+	private static final int INTEGER_SUM_DIGITS = 31;
 
 	static final Void none = null;
 
@@ -234,14 +245,111 @@ public class SQLBuilder implements SymbolVisitor<SQLExpression, Symbol>, OrderVi
 			((SQLUnion) rows).setOrderBy(Collections.emptyList());
 		}
 		String rowsAlias = "r";
-		String idColumn;
+		return select(Collections.singletonList(columnDef(count(column(rowsAlias, identifierColumn(type))), "cnt")),
+			subQuery(rows, rowsAlias));
+	}
+
+	/**
+	 * Creates a statement that summarizes the numbers the given statement is ordered by.
+	 *
+	 * <p>
+	 * The result has a single row with the columns: how many rows have a number, the smallest number,
+	 * the greatest number, and the sum.
+	 * </p>
+	 *
+	 * @param search
+	 *        The result of
+	 *        {@link #createRevisionSearchSQL(DBHelper, TypeSystem, RevisionQuery, boolean)} for a query
+	 *        with {@link RangeParam#complete} and an order by a single number. It is not modified.
+	 * @param sum
+	 *        Whether to compute the sum. The numbers must be {@link #isOrderedByInteger(RevisionQuery)
+	 *        integers}.
+	 */
+	public static SQLStatement createSummarySQL(SQLSelect search, boolean sum) {
+		SQLSelect result = copy(search);
+		SQLExpression number = orderExpression(result);
+		List<SQLColumnDefinition> columns = new ArrayList<>();
+		columns.add(columnDef(count(number), "cnt"));
+		columns.add(columnDef(min(copy(number)), "mi"));
+		columns.add(columnDef(max(copy(number)), "ma"));
+		if (sum) {
+			// The sum of a column may not fit into the type of the column.
+			columns.add(
+				columnDef(sum(cast(copy(number), DBType.DECIMAL, INTEGER_SUM_DIGITS, 0, false)), "su"));
+		}
+		result.setColumns(columns);
+		result.setOrderBy(new ArrayList<>());
+		return result;
+	}
+
+	/**
+	 * Creates a statement that groups the rows of the given statement by the value it is ordered by.
+	 *
+	 * <p>
+	 * The result has a row for each value with the columns: the smallest identifier, and the number of
+	 * rows.
+	 * </p>
+	 *
+	 * @param search
+	 *        The result of
+	 *        {@link #createRevisionSearchSQL(DBHelper, TypeSystem, RevisionQuery, boolean)} for the given
+	 *        query. It is not modified.
+	 * @param type
+	 *        The type of the objects the query searches.
+	 * @param query
+	 *        A query with {@link RangeParam#complete} and an order by a single value.
+	 */
+	public static SQLStatement createGroupSQL(SQLSelect search, MOClass type, RevisionQuery<?> query) {
+		SQLSelect result = copy(search);
+		SQLExpression value = orderExpression(result);
+		MetaObject valueType = orderType(query);
+		if (valueType == MOPrimitive.STRING || valueType == MOPrimitive.CHARACTER) {
+			value = exactText(value);
+		}
+		SQLExpression identifier = result.getColumns().stream()
+			.map(SQLColumnDefinition::getExpr)
+			.filter(expr -> expr instanceof SQLColumnReference column
+				&& column.getColumnName().equals(identifierColumn(type)))
+			.findFirst().orElseThrow();
+		result.setColumns(columns(
+			columnDef(min(identifier), "fst"),
+			columnDef(count(copy(identifier)), "cnt")));
+		result.setOrderBy(new ArrayList<>());
+		result.setGroupBy(new ArrayList<>(List.of(value)));
+		return result;
+	}
+
+	/**
+	 * Whether the given query is ordered by a single value, which is an integer.
+	 */
+	public static boolean isOrderedByInteger(RevisionQuery<?> query) {
+		MetaObject type = orderType(query);
+		return type == MOPrimitive.BYTE || type == MOPrimitive.SHORT || type == MOPrimitive.INTEGER
+			|| type == MOPrimitive.LONG;
+	}
+
+	/** The type of the single value the given compiled query is ordered by. */
+	private static MetaObject orderType(RevisionQuery<?> query) {
+		if (!(query.getOrder() instanceof OrderSpec order)) {
+			throw new IllegalArgumentException("Not ordered by a single value: " + query);
+		}
+		return order.getOrderExpr().getConcreteTypes().iterator().next();
+	}
+
+	private static SQLExpression orderExpression(SQLSelect select) {
+		List<SQLOrder> orders = select.getOrderBy();
+		if (orders.size() != 1 || select.isDistinct() || select.getLimit() != SQLLimit.NO_LIMIT) {
+			throw new IllegalArgumentException("Not a complete result ordered by a single value.");
+		}
+		return orders.get(0).getExpr();
+	}
+
+	private static String identifierColumn(MOClass type) {
 		try {
-			idColumn = type.getAttribute(BasicTypes.IDENTIFIER_ATTRIBUTE_NAME).getDbMapping()[0].getDBName();
+			return type.getAttribute(BasicTypes.IDENTIFIER_ATTRIBUTE_NAME).getDbMapping()[0].getDBName();
 		} catch (NoSuchAttributeException ex) {
 			throw new UnreachableAssertion(ex);
 		}
-		return select(Collections.singletonList(columnDef(count(column(rowsAlias, idColumn)), "cnt")),
-			subQuery(rows, rowsAlias));
 	}
 
 	private static void addParameter(AbstractQuery<?> query, String newParam) {
@@ -870,6 +978,9 @@ public class SQLBuilder implements SymbolVisitor<SQLExpression, Symbol>, OrderVi
 			comparable = true;
 		else if (type == MOPrimitive.BYTE)
 			comparable = true;
+		else if (type == MOPrimitive.BOOLEAN)
+			// Not all databases can compare the result of a test.
+			comparable = expr instanceof Attribute;
 		else
 			comparable = false;
 		if (!comparable) {

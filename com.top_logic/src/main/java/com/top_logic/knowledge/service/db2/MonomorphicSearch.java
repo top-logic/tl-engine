@@ -9,17 +9,23 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.List;
 import java.util.NoSuchElementException;
-import java.util.function.Supplier;
+import java.util.function.Function;
 
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.LongID;
 import com.top_logic.basic.col.CloseableIterator;
 import com.top_logic.basic.db.sql.CompiledStatement;
+import com.top_logic.basic.db.sql.SQLSelect;
+import com.top_logic.basic.db.sql.SQLSelectionStatement;
+import com.top_logic.basic.db.sql.SQLStatement;
 import com.top_logic.basic.sql.DBHelper;
 import com.top_logic.basic.sql.PooledConnection;
 import com.top_logic.basic.sql.ResultSetBasedIterator;
+import com.top_logic.dob.identifier.DefaultObjectKey;
+import com.top_logic.dob.identifier.ObjectKey;
 import com.top_logic.dob.sql.DBAttribute;
 import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.knowledge.search.AbstractCompiledQuery;
@@ -32,6 +38,7 @@ import com.top_logic.knowledge.service.Branch;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.KnowledgeBaseRuntimeException;
 import com.top_logic.knowledge.service.Revision;
+import com.top_logic.knowledge.service.db2.expr.transform.sql.SQLBuilder;
 import com.top_logic.model.TLObject;
 import com.top_logic.util.TLContext;
 
@@ -50,9 +57,9 @@ final class MonomorphicSearch<E> extends AbstractCompiledQuery<E> {
 
 	private final CompiledStatement _sql;
 
-	private final Supplier<CompiledStatement> _createCountSql;
+	private final Function<Function<SQLSelectionStatement, SQLStatement>, CompiledStatement> _derivedSql;
 
-	/** The statement created by {@link #_createCountSql}, <code>null</code> before the first use. */
+	/** The statement counting the results, <code>null</code> before the first use. */
 	private volatile CompiledStatement _countSql;
 
 	/**
@@ -63,19 +70,19 @@ final class MonomorphicSearch<E> extends AbstractCompiledQuery<E> {
 	/**
 	 * Creates a {@link MonomorphicSearch}.
 	 * 
-	 * @param countSql
-	 *        Creates the statement counting the rows of the given statement for a query with
-	 *        {@link RangeParam#complete}. It has the same parameters.
+	 * @param derivedSql
+	 *        Creates a statement with the same parameters from the given statement.
 	 */
 	MonomorphicSearch(DBKnowledgeBase kb, MOKnowledgeItemImpl resultType, RevisionQuery<E> monomorphicQuery,
-			CompiledStatement sql, boolean fullLoad, Supplier<CompiledStatement> countSql) {
+			CompiledStatement sql, boolean fullLoad,
+			Function<Function<SQLSelectionStatement, SQLStatement>, CompiledStatement> derivedSql) {
 		super(kb.getConnectionPool());
 		_kb = kb;
 		_resultType = resultType;
 		_monomorphicQuery = monomorphicQuery;
 		_sql = sql;
 		_fullLoad = fullLoad;
-		_createCountSql = countSql;
+		_derivedSql = derivedSql;
 	}
 
 	@Override
@@ -103,15 +110,82 @@ final class MonomorphicSearch<E> extends AbstractCompiledQuery<E> {
 	private long fetchCount(PooledConnection readConnection, Object[] arguments) throws SQLException {
 		CompiledStatement sql = _countSql;
 		if (sql == null) {
-			sql = _createCountSql.get();
+			sql = _derivedSql.apply(search -> SQLBuilder.createCountSQL(search, _resultType));
 			_countSql = sql;
 		}
+		return fetch(readConnection, sql, arguments, resultSet -> {
+			resultSet.next();
+			return Long.valueOf(resultSet.getLong(1));
+		}).longValue();
+	}
+
+	/**
+	 * @see DBKnowledgeBase#summarize(RevisionQuery)
+	 */
+	NumberSummary summarize(PooledConnection connection, RevisionQueryArguments queryArgs) {
+		boolean integers = SQLBuilder.isOrderedByInteger(_monomorphicQuery);
+		CompiledStatement sql =
+			_derivedSql.apply(search -> SQLBuilder.createSummarySQL((SQLSelect) search, integers));
+		return execute(queryArgs,
+			(itemRevision, dataRevision, startRow, stopRow, requestedBranch, arguments) -> fetch(connection, sql,
+				arguments, resultSet -> {
+					resultSet.next();
+					long count = resultSet.getLong(1);
+					if (count == 0) {
+						return NumberSummary.EMPTY;
+					}
+					if (integers) {
+						return new NumberSummary(count, resultSet.getLong(2), resultSet.getLong(3),
+							resultSet.getBigDecimal(4));
+					}
+					return new NumberSummary(count, resultSet.getDouble(2), resultSet.getDouble(3), null);
+				}));
+	}
+
+	/**
+	 * The {@link ResultGroup}s with the keys of their objects.
+	 *
+	 * @see DBKnowledgeBase#group(RevisionQuery)
+	 */
+	List<ResultGroup<ObjectKey>> group(PooledConnection connection, RevisionQueryArguments queryArgs) {
+		if (_monomorphicQuery.getBranchParam() != BranchParam.single) {
+			throw new IllegalArgumentException("Only the objects of a single branch can be grouped: " + _monomorphicQuery);
+		}
+		CompiledStatement sql = _derivedSql
+			.apply(search -> SQLBuilder.createGroupSQL((SQLSelect) search, _resultType, _monomorphicQuery));
+		return execute(queryArgs,
+			(itemRevision, dataRevision, startRow, stopRow, requestedBranch, arguments) -> fetch(connection, sql,
+				arguments, resultSet -> {
+					long branch = requestedBranch.getBaseBranchId(_resultType);
+					List<ResultGroup<Long>> groups = new ArrayList<>();
+					while (resultSet.next()) {
+						groups.add(new ResultGroup<>(Long.valueOf(resultSet.getLong(1)), resultSet.getLong(2)));
+					}
+					groups.sort(Comparator.comparing(ResultGroup::first));
+					List<ResultGroup<ObjectKey>> result = new ArrayList<>(groups.size());
+					for (ResultGroup<Long> group : groups) {
+						ObjectKey key = new DefaultObjectKey(branch, itemRevision, _resultType,
+							LongID.valueOf(group.first().longValue()));
+						result.add(new ResultGroup<>(key, group.count()));
+					}
+					return result;
+				}));
+	}
+
+	/**
+	 * Reads the complete result of a statement.
+	 */
+	private interface ResultReader<R> {
+		R read(ResultSet resultSet) throws SQLException;
+	}
+
+	private <R> R fetch(PooledConnection readConnection, CompiledStatement sql, Object[] arguments,
+			ResultReader<R> reader) throws SQLException {
 		DBHelper sqlDialect = _kb.dbHelper;
 		int retry = sqlDialect.retryCount();
 		while (true) {
 			try (ResultSet resultSet = sql.executeQuery(readConnection, arguments)) {
-				resultSet.next();
-				return resultSet.getLong(1);
+				return reader.read(resultSet);
 			} catch (SQLException ex) {
 				readConnection.closeConnection(ex);
 				if ((retry <= 0) || (!sqlDialect.canRetry(ex))) {

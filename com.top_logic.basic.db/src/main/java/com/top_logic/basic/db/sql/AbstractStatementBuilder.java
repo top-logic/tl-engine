@@ -60,6 +60,7 @@ abstract class AbstractStatementBuilder<E extends SimpleSQLBuffer> implements SQ
 			result = descend(sql.getLimit(), arg, result);
 			result = descend(sql.getTableReference(), arg, result);
 			result = descend(sql.getWhere(), arg, result);
+			result = descend(sql.getGroupBy(), arg, result);
 			return result;
 		}
 
@@ -801,13 +802,13 @@ abstract class AbstractStatementBuilder<E extends SimpleSQLBuffer> implements SQ
 			limitStart(limit, buffer);
 		}
 		buffer.append("SELECT");
-		if (hasLimit) {
-			limitColumns(limit, buffer);
-		}
 		buffer.append(' ');
 		if (sql.isDistinct()) {
 			buffer.append("DISTINCT");
 			buffer.append(' ');
+		}
+		if (hasLimit) {
+			limitColumns(limit, buffer);
 		}
 		appendSeparated(sql.getColumns(), buffer, ", ");
 		buffer.append(FROM);
@@ -823,7 +824,14 @@ abstract class AbstractStatementBuilder<E extends SimpleSQLBuffer> implements SQ
 			buffer.append(' ');
 			where.visit(this, buffer);
 		}
-		
+
+		if (!sql.getGroupBy().isEmpty()) {
+			buffer.append(' ');
+			buffer.append("GROUP BY");
+			buffer.append(' ');
+			appendSeparated(sql.getGroupBy(), buffer, ", ");
+		}
+
 		appendOrders(sql.getOrderBy(), buffer);
 		
 		if (hasLimit) {
@@ -868,7 +876,7 @@ abstract class AbstractStatementBuilder<E extends SimpleSQLBuffer> implements SQ
 	}
 	
 	/**
-	 * Append limitation after the statement keyword of the query
+	 * Append limitation before the first column of the query
 	 * 
 	 * @param limit
 	 *        the visited {@link SQLLimit}
@@ -1120,6 +1128,8 @@ abstract class AbstractStatementBuilder<E extends SimpleSQLBuffer> implements SQ
 		}
 
 		case count:
+		case sum:
+		case avg:
 		case greatest:
 		case least:
 		case min:

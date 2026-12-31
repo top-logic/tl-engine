@@ -23,6 +23,7 @@ import com.top_logic.model.TLClass;
 import com.top_logic.model.TLReference;
 import com.top_logic.dob.MOAttribute;
 import com.top_logic.dob.meta.MOReference;
+import com.top_logic.dob.meta.MOReference.ReferencePart;
 import com.top_logic.knowledge.search.Expression;
 import com.top_logic.knowledge.search.ExpressionFactory;
 import com.top_logic.knowledge.search.InternalExpressionFactory;
@@ -195,7 +196,7 @@ public class CompiledAttributeAccess extends CompiledExpression {
 	 * Whether the user may read the accessed attribute on each object it is read from, regardless of
 	 * the targets of a reference.
 	 */
-	boolean isAttributeReadable(QueryRights rights, EvalContext context) {
+	public boolean isAttributeReadable(QueryRights rights, EvalContext context) {
 		if (_base instanceof CompiledContext) {
 			return rights.canReadOnHits(_part);
 		}
@@ -203,6 +204,57 @@ public class CompiledAttributeAccess extends CompiledExpression {
 			&& access._part instanceof TLReference reference
 			&& access.isReadable(rights, context)
 			&& rights.canRead(QueryRights.targetTypes(reference), _part);
+	}
+
+	/**
+	 * Whether the column holds integers.
+	 */
+	public boolean isInteger() {
+		return compiledType() instanceof MOPrimitive primitive && switch (primitive.getDefaultSQLType()) {
+			case BYTE, SHORT, INT, LONG -> true;
+			default -> false;
+		};
+	}
+
+	/**
+	 * Whether the column holds floating point numbers with the precision of the numbers in memory.
+	 */
+	public boolean isDouble() {
+		return compiledType() instanceof MOPrimitive primitive && primitive.getDefaultSQLType() == DBType.DOUBLE;
+	}
+
+	/**
+	 * Whether objects with the same {@link #buildGroupKey() group key} have the same value.
+	 *
+	 * <p>
+	 * This is not the case for floating point numbers, since zero has two representations, for a text
+	 * the database cannot compare or whose empty value it does not distinguish from <code>null</code>, and
+	 * for a reference that needs more than an identifier.
+	 * </p>
+	 */
+	public boolean isGroupable() {
+		if (!(_base instanceof CompiledContext)) {
+			return false;
+		}
+		if (_part instanceof TLReference) {
+			return isCurrentReference() && ((MOReference) _attribute).getColumn(ReferencePart.branch) == null;
+		}
+		return compiledType() instanceof MOPrimitive primitive && switch (primitive.getDefaultSQLType()) {
+			case BOOLEAN, BYTE, SHORT, INT, LONG, DATE, TIME, DATETIME -> true;
+			case STRING -> isTextComparable(0) && dialect().supportsEmptyText();
+			default -> false;
+		};
+	}
+
+	/**
+	 * The value by which the database can group the objects.
+	 *
+	 * @see #isGroupable()
+	 */
+	public Expression buildGroupKey() {
+		return _part instanceof TLReference
+			? InternalExpressionFactory.referenceTyped((MOReference) _attribute, ReferencePart.name)
+			: InternalExpressionFactory.attributeTyped(_attribute);
 	}
 
 	/**

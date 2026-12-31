@@ -26,6 +26,7 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
+import java.util.Optional;
 import java.util.RandomAccess;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -2162,7 +2163,87 @@ public class DBKnowledgeBase extends AbstractKnowledgeBase
 		final CompiledStatement sql = SQLQuery.toSql(dbHelper, select, argumentIndexByName);
 
 		return new MonomorphicSearch<>(this, resultType, monomorphicQuery, sql, fullLoad,
-			() -> SQLQuery.toSql(dbHelper, SQLBuilder.createCountSQL(select, resultType), argumentIndexByName));
+			derivation -> SQLQuery.toSql(dbHelper, derivation.apply(select), argumentIndexByName));
+	}
+
+	/**
+	 * Lets the database summarize the numbers the given query is ordered by.
+	 *
+	 * <p>
+	 * Uncommitted changes of the current transaction are not considered.
+	 * </p>
+	 *
+	 * @param query
+	 *        A query without parameters for the {@link RangeParam#complete complete} result that is
+	 *        {@link RevisionQuery#getOrder() ordered} by a single number.
+	 * @return Empty, if the results are in several tables.
+	 */
+	public Optional<NumberSummary> summarize(RevisionQuery<?> query) {
+		return aggregate(query, NumberSummary.EMPTY, MonomorphicSearch::summarize);
+	}
+
+	/**
+	 * Lets the database count the results with the same value for each value the given query is ordered
+	 * by.
+	 *
+	 * <p>
+	 * Uncommitted changes of the current transaction are not considered. Texts are only equal, if they
+	 * consist of the same characters.
+	 * </p>
+	 *
+	 * @param query
+	 *        A query without parameters for the {@link RangeParam#complete complete} result in a single
+	 *        branch that is {@link RevisionQuery#getOrder() ordered} by a single value.
+	 * @return The groups in the order of the identifiers of their {@link ResultGroup#first() first}
+	 *         objects. Empty, if the results are in several tables, or one of these objects was deleted at
+	 *         the same time.
+	 */
+	public <E> Optional<List<ResultGroup<E>>> group(RevisionQuery<E> query) {
+		return aggregate(query, List.<ResultGroup<ObjectKey>> of(), MonomorphicSearch::group).flatMap(groups -> {
+			BulkIdLoad loader = new BulkIdLoad(this);
+			for (ResultGroup<ObjectKey> group : groups) {
+				loader.add(group.first());
+			}
+			Map<ObjectKey, KnowledgeItem> items = new HashMap<>();
+			for (KnowledgeItem item : loader.load()) {
+				items.put(item.tId(), item);
+			}
+			List<ResultGroup<E>> result = new ArrayList<>(groups.size());
+			for (ResultGroup<ObjectKey> group : groups) {
+				KnowledgeItem first = items.get(group.first());
+				if (first == null) {
+					// Deleted in the meantime.
+					return Optional.empty();
+				}
+				Object object = query.getResolve() ? first.getWrapper() : first;
+				result.add(new ResultGroup<>(query.getExpectedType().cast(object), group.count()));
+			}
+			return Optional.of(result);
+		});
+	}
+
+	/**
+	 * Computation of a result by a {@link MonomorphicSearch}.
+	 */
+	private interface Aggregation<R> {
+		R compute(MonomorphicSearch<?> search, PooledConnection connection, RevisionQueryArguments arguments);
+	}
+
+	private <R> Optional<R> aggregate(RevisionQuery<?> query, R empty, Aggregation<R> aggregation) {
+		CompiledQuery<?> compiledQuery = compileQuery(query);
+		if (compiledQuery instanceof EmptyCompiledQuery) {
+			return Optional.of(empty);
+		}
+		if (!(compiledQuery instanceof MonomorphicSearch<?> search)) {
+			return Optional.empty();
+		}
+		ConnectionPool pool = getConnectionPool();
+		PooledConnection connection = pool.borrowReadConnection();
+		try {
+			return Optional.of(aggregation.compute(search, connection, ExpressionFactory.revisionArgs()));
+		} finally {
+			pool.releaseReadConnection(connection);
+		}
 	}
 
 	private boolean fullLoad(MOKnowledgeItemImpl resultType, RevisionQuery<?> monomorphicQuery) {

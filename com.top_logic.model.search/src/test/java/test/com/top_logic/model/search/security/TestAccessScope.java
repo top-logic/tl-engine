@@ -12,6 +12,7 @@ import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -22,6 +23,8 @@ import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 import org.junit.Assume;
 
@@ -61,6 +64,7 @@ import com.top_logic.knowledge.service.Branch;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.service.KBUtils;
 import com.top_logic.knowledge.service.KnowledgeBase;
+import com.top_logic.knowledge.service.KnowledgeBaseException;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.service.UpdateEvent;
 import com.top_logic.knowledge.service.UpdateListener;
@@ -68,6 +72,8 @@ import com.top_logic.knowledge.wrap.WrapperHistoryUtils;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.knowledge.wrap.person.PersonManager;
 import com.top_logic.model.TLClass;
+import com.top_logic.model.TLClassifier;
+import com.top_logic.model.TLEnumeration;
 import com.top_logic.model.TLModelPart;
 import com.top_logic.model.TLModule;
 import com.top_logic.model.TLObject;
@@ -75,15 +81,18 @@ import com.top_logic.model.TLProperty;
 import com.top_logic.model.TLReference;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.annotate.util.TLAnnotations;
+import com.top_logic.model.search.expr.Access;
 import com.top_logic.model.search.expr.EvalContext;
 import com.top_logic.model.search.expr.FirstElement;
 import com.top_logic.model.search.expr.KBQuery;
 import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.SearchExpression;
 import com.top_logic.model.search.expr.Sort;
+import com.top_logic.model.search.expr.config.operations.cache.GroupBy;
 import com.top_logic.model.search.expr.interpreter.UpdateSecurityVisitor;
 import com.top_logic.model.search.expr.parser.ParseException;
 import com.top_logic.model.search.expr.query.QueryExecutor;
+import com.top_logic.model.search.expr.reductions.Sum;
 import com.top_logic.model.search.providers.AttributeByExpression;
 import com.top_logic.model.security.AccessScope;
 import com.top_logic.model.security.ModelAccessRights;
@@ -118,7 +127,7 @@ public class TestAccessScope extends AbstractSearchExpressionTest {
 	private static final List<BoundCommandGroup> OPERATIONS = List.of(SimpleBoundCommandGroup.DISCOVER,
 		SimpleBoundCommandGroup.READ, SimpleBoundCommandGroup.WRITE, SimpleBoundCommandGroup.DELETE);
 
-	private static final String ITEM_TABLE = "\"TL_SCOPE_ITEM\"";
+	private static final String ITEM_TABLE = "TL_SCOPE_ITEM ";
 
 	private static final String ALL = "all(`TestAccessScope:%s`)";
 
@@ -775,8 +784,8 @@ public class TestAccessScope extends AbstractSearchExpressionTest {
 		assertEquals(script + "\n" + statements, expected,
 			statements.stream().filter(sql -> sql.contains("SELECT count(")).count());
 		if (expected > 0) {
-			assertEquals(script, loading,
-				statements.stream().filter(sql -> sql.startsWith("SELECT \"t0\"") && sql.contains(ITEM_TABLE)).count());
+			assertEquals(script + "\n" + statements, loading,
+				statements.stream().filter(sql -> sql.startsWith("SELECT t0.") && sql.contains(ITEM_TABLE)).count());
 		}
 	}
 
@@ -880,7 +889,10 @@ public class TestAccessScope extends AbstractSearchExpressionTest {
 		assertCount(size, script);
 	}
 
-	/** The statements sent to the database by an execution of the given script. */
+	/**
+	 * The statements sent to the database by an execution of the given script, without the quotes of
+	 * identifiers, which differ between the databases.
+	 */
 	private List<String> statementsOf(Person user, String script) throws Exception {
 		QueryExecutor query = QueryExecutor.compile(kb(), model(), search(script));
 		// The answers about roles kept for the interaction are only valid for one revision.
@@ -897,7 +909,7 @@ public class TestAccessScope extends AbstractSearchExpressionTest {
 			query.executeIntermediate();
 			List<String> result = new ArrayList<>();
 			for (Map.Entry<String, Statistics> entry : analyzer.take()) {
-				result.addAll(Collections.nCopies(entry.getValue().getCnt(), entry.getKey()));
+				result.addAll(Collections.nCopies(entry.getValue().getCnt(), entry.getKey().replaceAll("[\"`\\[\\]]", "")));
 			}
 			return result;
 		} finally {
@@ -1269,6 +1281,14 @@ public class TestAccessScope extends AbstractSearchExpressionTest {
 				voucher.tUpdateByName("amount", amount);
 				voucher.tUpdateByName("due", amount == null ? null : new Date(1700000000000L - amount * 1001));
 				voucher.tUpdateByName("ratio", amount == null ? null : Double.valueOf(amount / -4.0));
+				voucher.tUpdateByName("total", amount == null ? null : Long.valueOf(amount * 5000000000L));
+				voucher.tUpdateByName("rate", amount == null ? null : Float.valueOf(amount / 10f));
+				voucher.tUpdateByName("flag", n % 3 == 0 ? null : Boolean.valueOf(n % 3 == 1));
+				if (n % 5 == 3) {
+					voucher.tUpdateByName("kind", kind("A"));
+				} else if (n > 5 && n % 5 == 1) {
+					voucher.tUpdateByName("kind", kind("B"));
+				}
 			}
 			return null;
 		});
@@ -1318,7 +1338,7 @@ public class TestAccessScope extends AbstractSearchExpressionTest {
 		for (String comparator : SORTED_IN_MEMORY) {
 			for (String range : LIMITED) {
 				String sorted = sorted("Voucher", "Voucher", comparator);
-				assertSameOrder(sorted, range);
+				assertSameOrder(false, sorted, range);
 				assertLimited(0, _staff, sorted + range);
 			}
 		}
@@ -1329,7 +1349,7 @@ public class TestAccessScope extends AbstractSearchExpressionTest {
 				+ AMOUNT.formatted("Item").replace("$x", "$y") + "))).",
 			ALL.formatted("Voucher") + ".sort().",
 			"[].sort(" + SORTED_IN_DATABASE.get(0).formatted("Voucher") + ").")) {
-			assertSameOrder(sorted, "firstElement()");
+			assertSameOrder(false, sorted, "firstElement()");
 			assertLimited(0, _staff, sorted + "firstElement()");
 		}
 	}
@@ -1476,6 +1496,15 @@ public class TestAccessScope extends AbstractSearchExpressionTest {
 	 * its complete result, and that the interpreted evaluation finds the same values in the same order.
 	 */
 	private void assertSameOrder(String sorted, String range) throws Exception {
+		assertSameOrder(true, sorted, range);
+	}
+
+	/**
+	 * @param unique
+	 *        Whether objects with the same key also have the same values. Otherwise, the interpreted
+	 *        evaluation may find them in another order, since the database delivers them unordered.
+	 */
+	private void assertSameOrder(boolean unique, String sorted, String range) throws Exception {
 		assertTrue(sorted, sorted.endsWith("."));
 		String query = sorted.substring(0, sorted.length() - 1);
 		String script = sorted + range;
@@ -1489,8 +1518,17 @@ public class TestAccessScope extends AbstractSearchExpressionTest {
 				: valueOrFailure(() -> executeInterpreted(interpretedRange, complete));
 			assertEquals(message, expected, actual);
 			// Without compilation, objects with the same key are found in another order.
-			assertEquals(message, amounts(valueOrFailure(() -> executeInterpreted(search(script)))), amounts(actual));
+			Object interpreted = valueOrFailure(() -> executeInterpreted(search(script)));
+			if (unique) {
+				assertEquals(message, amounts(interpreted), amounts(actual));
+			} else {
+				assertEquals(message, sizeOf(interpreted), sizeOf(actual));
+			}
 		}
+	}
+
+	private static int sizeOf(Object value) {
+		return value instanceof Collection<?> values ? values.size() : value == null ? 0 : 1;
 	}
 
 	private static Object amounts(Object value) {
@@ -1508,10 +1546,13 @@ public class TestAccessScope extends AbstractSearchExpressionTest {
 		}
 	}
 
+	/** The restriction to the first rows in the languages of the databases. */
+	private static final Pattern LIMIT = Pattern.compile(" LIMIT | TOP \\(| ROWNUM <= ");
+
 	/** Asserts the number of statements that request only the first objects. */
 	private void assertLimited(int expected, Person user, String script) throws Exception {
 		List<String> limited = statementsOf(user, script).stream()
-			.filter(sql -> sql.contains("T_TYPE_ID") && sql.contains(" LIMIT ")).toList();
+			.filter(sql -> sql.contains("T_TYPE_ID") && LIMIT.matcher(sql).find()).toList();
 		assertEquals(script + "\n" + limited, expected, limited.size());
 		for (String sql : limited) {
 			assertTrue(sql, sql.contains(" ORDER BY CASE WHEN "));
@@ -1530,6 +1571,452 @@ public class TestAccessScope extends AbstractSearchExpressionTest {
 				assertEquals(script, expected, actual);
 			}
 		}
+	}
+
+	private static TLClassifier kind(String name) {
+		return ((TLEnumeration) module().getType("Kind")).getClassifier(name);
+	}
+
+	/** Access to the attribute <code>%s</code> of all elements of a list. */
+	private static final List<String> VALUES = List.of(".get(`TestAccessScope:Voucher#%s`)",
+		".map(x -> $x.get(`TestAccessScope:Voucher#%s`))", ".foreach(x -> $x.get(`TestAccessScope:Voucher#%s`))");
+
+	private static final List<String> REDUCTIONS = List.of("%s.sum()", "sum(%s)", "%s.average()", "%s.min()",
+		"%s.max()", "max(%s)");
+
+	/** The database summarizes the numbers in an attribute. */
+	public void testAggregate() throws Exception {
+		createVouchers();
+		String papers = ALL.formatted("PaperVoucher");
+		String files = ALL.formatted("FileVoucher");
+		String several = "union(" + papers + ", " + files + ")";
+		// Four of the values are empty, and all of them.
+		String someEmpty = papers + ".filter(x -> $x.get(`TestAccessScope:Voucher#name`) != 'voucher0')";
+		String onlyEmpty = papers + ".filter(x -> $x.get(`TestAccessScope:Voucher#amount`) == null)";
+		String nothing = papers + ".filter(x -> $x.get(`TestAccessScope:Voucher#name`) == 'none')";
+		for (String attribute : List.of("amount", "total")) {
+			for (String reduction : REDUCTIONS) {
+				for (String values : VALUES) {
+					String script = reduction.formatted("%s" + values.formatted(attribute));
+					for (String objects : List.of(papers, several, someEmpty, onlyEmpty, nothing)) {
+						assertLikeInMemory(script.formatted(objects));
+					}
+					// The database does not know the values of the third table.
+					assertLikeInMemory(script.formatted(ALL.formatted("Voucher")));
+				}
+				String script = reduction.formatted("%s" + VALUES.get(0).formatted(attribute));
+				for (Person user : List.of(_staff, _root)) {
+					assertAggregated(1, 0, user, script.formatted(papers));
+					assertAggregated(1, 0, user, script.formatted(nothing));
+					assertAggregated(2, 0, user, script.formatted(several));
+				}
+				// Nothing is queried.
+				assertAggregated(0, 0, _nobody, script.formatted(papers));
+				// The visible objects must be found.
+				assertAggregated(0, 1, _areaReader, script.formatted(papers));
+			}
+		}
+		becomeUser(_staff);
+		String amounts = VALUES.get(0).formatted("amount");
+		assertEquals(Double.valueOf(6), execute(files + amounts + ".sum()"));
+		// Two of the vouchers have no value.
+		assertEquals(Double.valueOf(2), execute(files + amounts + ".average()"));
+		assertEquals(Double.valueOf(0), execute(nothing + amounts + ".sum()"));
+		assertNull(execute(nothing + amounts + ".average()"));
+		assertNull(execute(onlyEmpty + amounts + ".min()"));
+		assertNull(execute(onlyEmpty + amounts + ".max()"));
+	}
+
+	/** Numbers for which a computation in the database could have another result. */
+	public void testAggregateInMemory() throws Exception {
+		createVouchers();
+		String papers = ALL.formatted("PaperVoucher");
+		for (String attribute : List.of("ratio", "rate")) {
+			for (String reduction : REDUCTIONS) {
+				boolean inDatabase = attribute.equals("ratio") && !reduction.matches(".*(sum|average).*");
+				for (String values : VALUES) {
+					String script = reduction.formatted(papers + values.formatted(attribute));
+					assertLikeInMemory(script);
+					assertAggregated(inDatabase ? 1 : 0, inDatabase ? 0 : 1, _staff, script);
+				}
+			}
+		}
+		for (String script : List.of(
+			// The date is no number.
+			papers + VALUES.get(0).formatted("due") + ".max()",
+			// Not only the values of the attribute.
+			papers + ".map(x -> $x.get(`TestAccessScope:Voucher#amount`) + 1).sum()",
+			"sum(" + papers + VALUES.get(0).formatted("amount") + ", 1)")) {
+			assertLikeFailing(script);
+		}
+		// The numbers of the same objects are summed up once.
+		String twice = "union(" + papers + ", " + papers + ")" + VALUES.get(0).formatted("amount") + ".sum()";
+		assertLikeInMemory(twice);
+		assertAggregated(0, 2, _staff, twice);
+	}
+
+	private void assertLikeFailing(String script) throws Exception {
+		for (Person user : List.of(_root, _staff, _nobody)) {
+			becomeUser(user);
+			assertEquals(script, valueOrFailure(() -> executeInterpreted(search(script))),
+				valueOrFailure(() -> execute(script)));
+		}
+	}
+
+	/** Special values are treated like in memory. */
+	public void testAggregateSpecialValues() throws Exception {
+		String papers = ALL.formatted("PaperVoucher");
+		String totals = papers + VALUES.get(0).formatted("total");
+		String ratios = papers + VALUES.get(0).formatted("ratio");
+		long exact = 1L << 53;
+
+		assertSpecialValues("total", 1, totals, exact / 2, exact / 2);
+		assertSpecialValues("total", 1, totals, exact / 4, -exact / 4, 7L);
+		assertSpecialValues("total", 2, totals, Long.MAX_VALUE);
+		// The sum has no exact representation, which depends on the order of the additions.
+		assertSpecialValues("total", 2, totals, exact, 1L, 1L);
+		assertSpecialValues("total", 2, totals, -exact, -1L, -1L);
+		assertSpecialValues("total", 2, totals, Long.MAX_VALUE, Long.MAX_VALUE, 3L);
+
+		assertSpecialValues("ratio", 1, ratios, 1.5, -0.25);
+		assertSpecialValues("ratio", 1, ratios, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY);
+		assertSpecialValues("ratio", 2, ratios, 0.0, -0.0);
+		assertSpecialValues("ratio", 2, ratios, 0.0, 1.0);
+		assertSpecialValues("ratio", 2, ratios, -1.0, -0.0);
+		assertSpecialValues("ratio", 2, ratios, 1.0, Double.NaN, 2.0);
+	}
+
+	/**
+	 * @param statements
+	 *        <code>1</code>, if the result of the database can be used, <code>2</code>, if the objects must
+	 *        be loaded, too.
+	 */
+	private void assertSpecialValues(String attribute, int statements, String values, Number... numbers)
+			throws Exception {
+		becomeUser(_root);
+		Collection<TLObject> vouchers;
+		try {
+			vouchers = inTransaction(() -> createNumbers(attribute, numbers));
+		} catch (KnowledgeBaseException ex) {
+			assertTrue("A database may refuse special numbers only.", Stream.of(numbers)
+				.anyMatch(number -> !Double.isFinite(number.doubleValue())));
+			return;
+		}
+		for (String reduction : attribute.equals("ratio") ? List.of(".min()", ".max()")
+			: List.of(".sum()", ".average()")) {
+			assertLikeInMemory(values + reduction);
+			assertAggregated(1, statements - 1, _staff, values + reduction);
+		}
+		assertLikeInMemory(values + ".min()");
+		assertLikeInMemory(values + ".max()");
+		becomeUser(_root);
+		inTransaction(() -> {
+			vouchers.forEach(TLObject::tDelete);
+			return null;
+		});
+	}
+
+	private Collection<TLObject> createNumbers(String attribute, Number... numbers) {
+		List<TLObject> result = new ArrayList<>();
+		for (Number number : numbers) {
+			TLObject voucher = DynamicModelService.getFactoryFor(MODULE).createObject(type("PaperVoucher"));
+			voucher.tUpdateByName(attribute, number);
+			result.add(voucher);
+		}
+		return result;
+	}
+
+	/** A number is only summarized by the database, if the user may read it on each object. */
+	public void testAggregateRights() throws Exception {
+		String amounts = ".get(`TestAccessScope:Item#amount`)";
+		for (String type : List.of("GroupItem", "Item", "ReportItem", "AreaParentItem", "RevokedItem", "DiscoverItem",
+			"OpenItem")) {
+			for (String reduction : REDUCTIONS) {
+				assertLikeInMemory(reduction.formatted(ALL.formatted(type) + amounts));
+			}
+		}
+		String sum = ALL.formatted("GroupItem") + amounts + ".sum()";
+		assertAggregated(1, 0, _staff, sum);
+		assertAggregated(1, 0, _root, sum);
+		// The objects are visible, but not the attribute.
+		String unreadable = ALL.formatted("DiscoverItem") + amounts + ".sum()";
+		assertAggregated(0, 1, _staff, unreadable);
+		assertAggregated(1, 0, _root, unreadable);
+		becomeUser(_staff);
+		assertEquals(Double.valueOf(0), execute(unreadable));
+
+		// Compared in memory.
+		String filtered = filter("GroupItem", "$x.get(#name).toUpperCase() != 'D'") + amounts + ".sum()";
+		assertLikeInMemory(filtered);
+		assertAggregated(0, 1, _root, filtered);
+		// The filter uses another table row.
+		String joined = filter("OpenItem", "$x.get(#area).get(#name) == 'area1'") + amounts + ".sum()";
+		assertLikeInMemory(joined);
+		assertAggregated(1, 0, _root, joined);
+	}
+
+	/** Without security, the rights of the user are not relevant. A secured access still checks them. */
+	public void testAggregateWithoutSecurity() throws Exception {
+		String numbers = ALL.formatted("DiscoverItem") + ".get(`TestAccessScope:Item#amount`)";
+		String key = "x -> $x.get(`TestAccessScope:Item#amount`)";
+		String sizes = "groupBy(" + ALL.formatted("DiscoverItem") + ", " + key + ", list -> $list.size())";
+		for (String script : List.of(numbers + ".sum()", numbers + ".max()", sizes)) {
+			becomeUser(_root);
+			Object expected = execute(script);
+			becomeUser(_nobody);
+			QueryExecutor query = QueryExecutor.compile(kb(), model(), search(script));
+			query.disableSecurity();
+			assertEquals(expected, query.execute());
+		}
+
+		SearchExpression sum = QueryExecutor.compileExpr(kb(), model(), search(numbers + ".sum()"));
+		UpdateSecurityVisitor.disableSecurity(((Access) ((Sum) sum).getArguments()[0]).getSelf());
+		assertSecuredAccess(sum, Double.valueOf(7), Double.valueOf(0));
+		SearchExpression groups = QueryExecutor.compileExpr(kb(), model(), search(sizes));
+		UpdateSecurityVisitor.disableSecurity(((GroupBy) groups).getArguments()[0]);
+		assertSecuredAccess(groups, 4, 0);
+	}
+
+	private void assertSecuredAccess(SearchExpression script, Object allowed, Object denied) throws Exception {
+		QueryExecutor query = QueryExecutor.interpret(kb(), model(), script);
+		becomeUser(_root);
+		assertEquals(allowed, sizeOrValue(query.execute()));
+		becomeUser(_staff);
+		assertEquals(denied, sizeOrValue(query.execute()));
+	}
+
+	private static Object sizeOrValue(Object result) {
+		return result instanceof Map<?, ?> map ? Integer.valueOf(map.size()) : result;
+	}
+
+	/** Changes that are not yet committed are unknown to the database. */
+	public void testAggregateUncommittedChanges() throws Exception {
+		String items = ALL.formatted("GroupItem");
+		String numbers = items + ".get(`TestAccessScope:Item#amount`)";
+		String key = "x -> $x.get(`TestAccessScope:Item#amount`)";
+		List<String> scripts = List.of(numbers + ".sum()", numbers + ".max()",
+			"groupBy(" + items + ", " + key + ", list -> $list.size())");
+		for (Person user : List.of(_root, _staff)) {
+			try (Transaction tx = begin()) {
+				for (TLClass type : itemTypes()) {
+					for (TLObject item : instances(type)) {
+						item.tUpdateByName("amount", Integer.valueOf(20));
+					}
+				}
+				becomeUser(user);
+				for (boolean security : List.of(true, false)) {
+					QueryExecutor all = QueryExecutor.compile(kb(), model(), search(items));
+					if (!security) {
+						all.disableSecurity();
+					}
+					int size = ((Collection<?>) all.execute()).size();
+					assertTrue(size > 0);
+					List<Object> expected = List.of(Double.valueOf(20 * size), Double.valueOf(20),
+						Map.of(Double.valueOf(20), Double.valueOf(size)));
+					for (int n = 0; n < scripts.size(); n++) {
+						QueryExecutor query = QueryExecutor.compile(kb(), model(), search(scripts.get(n)));
+						if (!security) {
+							query.disableSecurity();
+						}
+						assertEquals(expected.get(n), query.execute());
+					}
+				}
+				tx.rollback();
+			}
+		}
+	}
+
+	/** Counting the objects of each group. */
+	private static final String SIZES =
+		"groupBy(%s, x -> $x.get(`TestAccessScope:%s`), list -> $list.size())";
+
+	/** The database counts the objects with the same value. */
+	public void testGroupSizes() throws Exception {
+		createVouchers();
+		String papers = ALL.formatted("PaperVoucher");
+		String several = "union(" + ALL.formatted("FileVoucher") + ", " + papers + ")";
+		for (String attribute : List.of("name", "amount", "total", "due", "flag")) {
+			assertSameGroups(papers, "Voucher#" + attribute);
+			assertSameGroups(several, "Voucher#" + attribute);
+			assertSameGroups(ALL.formatted("Voucher"), "Voucher#" + attribute);
+			assertSameGroups(papers + ".filter(x -> $x.get(`TestAccessScope:Voucher#name`) != 'voucher0')",
+				"Voucher#" + attribute);
+			if (attribute.equals("name") && !textsInDatabase()) {
+				continue;
+			}
+			for (Person user : List.of(_staff, _root)) {
+				assertAggregated(1, 0, user, SIZES.formatted(papers, "Voucher#" + attribute));
+				assertAggregated(2, 0, user, SIZES.formatted(several, "Voucher#" + attribute));
+				// The database does not know the values of the third table.
+				assertAggregated(2, 1, user, SIZES.formatted(ALL.formatted("Voucher"), "Voucher#" + attribute));
+			}
+			assertAggregated(0, 0, _nobody, SIZES.formatted(papers, "Voucher#" + attribute));
+			assertAggregated(0, 1, _areaReader, SIZES.formatted(papers, "Voucher#" + attribute));
+		}
+		assertSameGroups(papers, "PaperVoucher#kind");
+		assertAggregated(1, 0, _staff, SIZES.formatted(papers, "PaperVoucher#kind"));
+		becomeUser(_staff);
+		assertEquals(3, ((Map<?, ?>) execute(SIZES.formatted(papers, "PaperVoucher#kind"))).size());
+		// Other ways to write the function.
+		assertAggregated(1, 0, _staff,
+			papers + ".groupBy(x -> {y = $x; $y.get(`TestAccessScope:Voucher#amount`)}, list -> size($list))");
+	}
+
+	/** Values that are equal in only one of the evaluations, and functions the database does not know. */
+	public void testGroupSizesInMemory() throws Exception {
+		createVouchers();
+		String papers = ALL.formatted("PaperVoucher");
+		for (String attribute : List.of("ratio", "rate")) {
+			assertSameGroups(papers, "Voucher#" + attribute);
+			assertSameGroups(papers + ".filter(x -> $x.get(`TestAccessScope:Voucher#name`) != 'voucher0')",
+				"Voucher#" + attribute);
+			String script = SIZES.formatted(papers, "Voucher#" + attribute);
+			assertAggregated(0, 1, _staff, script);
+			assertEquals("The groups are in the order of their first objects.", 1, statementsOf(_staff, script).stream()
+				.filter(sql -> sql.contains("T_TYPE_ID") && sql.contains(" ORDER BY ")).count());
+		}
+		String name = "$x.get(`TestAccessScope:Voucher#name`)";
+		for (String functions : List.of(
+			"x -> " + name + ".toUpperCase(), list -> $list.size()",
+			"x -> " + name + ", list -> $list.size() + 1",
+			"x -> " + name + ", list -> 3",
+			"x -> " + name + ", list -> [$list].size()",
+			"x -> " + name + ", null",
+			"x -> " + name)) {
+			String script = papers + ".groupBy(" + functions + ")";
+			assertLikeInMemory(script);
+			assertAggregated(0, 1, _staff, script);
+		}
+		assertLikeInMemory(papers + ".groupBy(x -> " + name + ", list -> all(`TestAccessScope:FileVoucher`).size())");
+	}
+
+	/** Whether the database distinguishes the empty text from a missing one. */
+	private boolean textsInDatabase() throws SQLException {
+		return KBUtils.getConnectionPool(kb()).getSQLDialect().supportsEmptyText();
+	}
+
+	/** Texts are only equal, if they consist of the same characters. */
+	public void testGroupSizesOfTexts() throws Exception {
+		List<String> texts = List.of("a", "A", "a ", "\u00e4", "a", "", "\u00c4", "A");
+		inTransaction(() -> {
+			for (String text : texts) {
+				DynamicModelService.getFactoryFor(MODULE).createObject(type("PaperVoucher")).tUpdateByName("name", text);
+			}
+			DynamicModelService.getFactoryFor(MODULE).createObject(type("PaperVoucher"));
+			return null;
+		});
+		assertSameGroups(ALL.formatted("PaperVoucher"), "Voucher#name");
+		boolean inDatabase = textsInDatabase();
+		assertAggregated(inDatabase ? 1 : 0, inDatabase ? 0 : 1, _staff,
+			SIZES.formatted(ALL.formatted("PaperVoucher"), "Voucher#name"));
+		becomeUser(_staff);
+		Map<?, ?> sizes = (Map<?, ?>) execute(SIZES.formatted(ALL.formatted("PaperVoucher"), "Voucher#name"));
+		assertEquals(Double.valueOf(2), sizes.get("a"));
+		assertEquals(Double.valueOf(2), sizes.get("A"));
+		assertEquals(Double.valueOf(1), sizes.get("a "));
+		assertEquals(Double.valueOf(1), sizes.get("\u00e4"));
+	}
+
+	/** The groups do not reveal anything the user must not see. */
+	public void testGroupSizesRights() throws Exception {
+		for (String type : List.of("GroupItem", "Item", "ReportItem", "AreaParentItem", "RevokedItem", "DiscoverItem",
+			"OpenItem")) {
+			for (String attribute : List.of("name", "amount", "flag", "area", "hiddenArea", "partner")) {
+				assertSameGroups(ALL.formatted(type), "Item#" + attribute);
+			}
+		}
+		// The user may read the reference, but not see each of its targets.
+		String byArea = SIZES.formatted(ALL.formatted("OpenItem"), "Item#area");
+		for (Person user : List.of(_root, _areaReader, _nobody)) {
+			assertAggregated(1, 0, user, byArea);
+		}
+		becomeUser(_root);
+		assertEquals(Map.of(_area1, Double.valueOf(2), _area2, Double.valueOf(1)), withoutNull(execute(byArea)));
+		assertEquals(Double.valueOf(1), ((Map<?, ?>) execute(byArea)).get(null));
+		becomeUser(_areaReader);
+		assertEquals(Map.of(_area1, Double.valueOf(2)), withoutNull(execute(byArea)));
+		assertEquals(Double.valueOf(2), ((Map<?, ?>) execute(byArea)).get(null));
+		becomeUser(_nobody);
+		assertEquals(Collections.singletonMap(null, Double.valueOf(4)), execute(byArea));
+
+		// The user may not read the attribute.
+		String unreadable = SIZES.formatted(ALL.formatted("DiscoverItem"), "Item#amount");
+		assertAggregated(0, 1, _staff, unreadable);
+		assertAggregated(1, 0, _root, unreadable);
+		becomeUser(_staff);
+		assertEquals(Map.of(), execute(unreadable));
+	}
+
+	private static Map<?, ?> withoutNull(Object sizes) {
+		Map<Object, Object> result = new HashMap<>((Map<?, ?>) sizes);
+		result.remove(null);
+		return result;
+	}
+
+	/** Only the elements of a result that is built are subject to the limits of the evaluation. */
+	public void testAggregateLimit() throws Exception {
+		String items = ALL.formatted("GroupItem");
+		for (String script : List.of(items + ".get(`TestAccessScope:Item#amount`).sum()",
+			SIZES.formatted(items, "Item#flag"))) {
+			CancelScope scope = new CancelScope();
+			scope.setMaxElements(2);
+			try (ThreadLocalBinding<CancelScope>.Handle handle = EvalCancelScope.bind(scope)) {
+				becomeUser(_staff);
+				assertNotNull(execute(script));
+				becomeUser(_areaReader);
+				try {
+					fail("The visible objects are more than allowed, got: " + execute(script));
+				} catch (AbortExecutionException ex) {
+					assertTrue(ex.getMessage(), ex.getMessage().contains("3"));
+				}
+			}
+		}
+		CancelScope scope = new CancelScope();
+		scope.setMaxElements(3);
+		try (ThreadLocalBinding<CancelScope>.Handle handle = EvalCancelScope.bind(scope)) {
+			becomeUser(_staff);
+			fail("The groups are more than allowed, got: " + execute(SIZES.formatted(items, "Item#amount")));
+		} catch (AbortExecutionException ex) {
+			assertTrue(ex.getMessage(), ex.getMessage().contains("4"));
+		}
+	}
+
+	/**
+	 * Asserts for each user that counting the objects of each group delivers the same as building the
+	 * groups, in the order of the smallest identifier of each group in each table.
+	 */
+	private void assertSameGroups(String objects, String attribute) throws Exception {
+		String script = SIZES.formatted(objects, attribute);
+		SearchExpression grouping = search("list -> " + SIZES.formatted("$list", attribute));
+		for (Person user : List.of(_root, _staff, _rootReader, _areaReader, _owner, _nobody, _restricted)) {
+			becomeUser(user);
+			String message = user.getName() + ": " + script;
+			Map<?, ?> actual = (Map<?, ?>) execute(script);
+			assertEquals(message, executeInterpreted(search(script)), actual);
+
+			List<TLObject> sorted = new ArrayList<>();
+			for (Object object : (Collection<?>) execute(objects)) {
+				sorted.add((TLObject) object);
+			}
+			List<Object> tables = sorted.stream().map(object -> (Object) object.tTable()).distinct().toList();
+			sorted.sort(Comparator.<TLObject> comparingInt(object -> tables.indexOf(object.tTable()))
+				.thenComparing(object -> object.tIdLocal()));
+			Map<?, ?> expected = (Map<?, ?>) executeInterpreted(grouping, sorted);
+			assertEquals(message, new ArrayList<>(expected.entrySet()), new ArrayList<>(actual.entrySet()));
+		}
+	}
+
+	/**
+	 * Asserts the numbers of statements that summarize or group, and of those that find objects to load.
+	 */
+	private void assertAggregated(int expected, int loading, Person user, String script) throws Exception {
+		List<String> statements = statementsOf(user, script);
+		String message = user.getName() + ": " + script + "\n" + statements;
+		assertEquals(message, expected,
+			statements.stream().filter(sql -> sql.contains(" max(") || sql.contains(" GROUP BY ")).count());
+		assertEquals(message, loading, statements.stream()
+			.filter(sql -> !sql.contains(" max(") && !sql.contains(" GROUP BY ") && sql.matches(".* WHERE .*T_TYPE_ID.*"))
+			.count());
 	}
 
 	/** An attribute computed by a kept script takes a change of the model into account. */

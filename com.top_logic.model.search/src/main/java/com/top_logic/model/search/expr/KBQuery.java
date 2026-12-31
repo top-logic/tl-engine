@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 
@@ -27,6 +28,8 @@ import com.top_logic.knowledge.search.SetExpression;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.db2.DBKnowledgeBase;
+import com.top_logic.knowledge.service.db2.NumberSummary;
+import com.top_logic.knowledge.service.db2.ResultGroup;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
@@ -281,19 +284,8 @@ public class KBQuery extends SearchExpressionWithSecurity {
 	 *        The plan of an execution in the {@link Execution#DATABASE}.
 	 */
 	private OrderSpec orderBy(SortKey key, Plan plan, EvalContext definitions) {
-		if (hasUncommittedChanges(definitions.getKnowledgeBase())) {
-			return null;
-		}
-		Access access = key.access();
-		if (plan.rights() == null && access.usesSecurity() && !ThreadContext.isAdmin()) {
-			// The rights on the values are not known.
-			return null;
-		}
-		Value value = new CompiledContext(_instances.table(), plan.types()).processAccess(access, access.getPart(),
-			ReadChecks.withoutReadChecks());
-		if (!(value instanceof CompiledAttributeAccess column)
-			|| !CompiledCompareOp.supportsCompiledCompare(column.compiledType())
-			|| plan.rights() != null && !column.isReadable(plan.rights(), definitions)) {
+		CompiledAttributeAccess column = column(key.access(), plan, definitions);
+		if (column == null || !CompiledCompareOp.supportsCompiledCompare(column.compiledType())) {
 			return null;
 		}
 		try {
@@ -301,6 +293,93 @@ public class KBQuery extends SearchExpressionWithSecurity {
 		} catch (CompiledValue.IncompatibleTypes ex) {
 			return null;
 		}
+	}
+
+	/**
+	 * The column with the values of the given attribute of the hits, <code>null</code>, if the database
+	 * does not know the values, or the user may not read each of them.
+	 *
+	 * <p>
+	 * If the attribute is a reference, the user may see its value, but not necessarily the referenced
+	 * object.
+	 * </p>
+	 *
+	 * @param plan
+	 *        The plan of an execution in the {@link Execution#DATABASE}.
+	 */
+	private CompiledAttributeAccess column(Access access, Plan plan, EvalContext definitions) {
+		if (hasUncommittedChanges(definitions.getKnowledgeBase())) {
+			return null;
+		}
+		if (plan.rights() == null && access.usesSecurity() && !ThreadContext.isAdmin()) {
+			// The rights on the values are not known.
+			return null;
+		}
+		Value value = new CompiledContext(_instances.table(), plan.types()).processAccess(access, access.getPart(),
+			ReadChecks.withoutReadChecks());
+		if (!(value instanceof CompiledAttributeAccess column)
+			|| plan.rights() != null && !column.isAttributeReadable(plan.rights(), definitions)) {
+			return null;
+		}
+		return column;
+	}
+
+	/**
+	 * Lets the database summarize the numbers in an attribute of the result.
+	 *
+	 * @param sum
+	 *        Whether the {@link NumberSummary#sum() sum} is required.
+	 * @return <code>null</code>, if the values must be summarized in memory. Nothing has been loaded in
+	 *         this case.
+	 */
+	NumberSummary summarize(Access attribute, boolean sum, EvalContext definitions) {
+		KBQuery executed = executed();
+		Plan plan = executed.plan(definitions);
+		if (plan.kind() == Execution.NONE) {
+			return NumberSummary.EMPTY;
+		}
+		if (plan.kind() != Execution.DATABASE
+			|| !(definitions.getKnowledgeBase() instanceof DBKnowledgeBase kb)) {
+			return null;
+		}
+		CompiledAttributeAccess column = executed.column(attribute, plan, definitions);
+		if (column == null || !(column.isInteger() || !sum && column.isDouble())) {
+			return null;
+		}
+		try {
+			return kb.summarize(ExpressionFactory.queryResolved(plan.query(),
+				ExpressionFactory.order(column.buildExpression(definitions)), TLObject.class)).orElse(null);
+		} catch (CompiledValue.IncompatibleTypes ex) {
+			return null;
+		}
+	}
+
+	/**
+	 * Splits the result into groups of objects with the same value of an attribute.
+	 *
+	 * <p>
+	 * The groups are in the order of the identifiers of their first objects. There may be several groups
+	 * with the same value: if the {@link #getExecution(EvalContext) database does not decide alone} about
+	 * the result, or it cannot compare the values, each object is a group of its own.
+	 * </p>
+	 */
+	List<ResultGroup<TLObject>> group(Access attribute, EvalContext definitions) {
+		Function<List<TLObject>, List<ResultGroup<TLObject>>> inMemory = result -> {
+			definitions.checkResult(result);
+			return result.stream().map(object -> new ResultGroup<>(object, 1)).toList();
+		};
+		return execute(definitions, identifierOrder(), plan -> {
+			CompiledAttributeAccess column = column(attribute, plan, definitions);
+			if (column != null && column.isGroupable()
+				&& definitions.getKnowledgeBase() instanceof DBKnowledgeBase kb) {
+				Optional<List<ResultGroup<TLObject>>> groups = kb.group(ExpressionFactory
+					.queryResolved(plan.query(), ExpressionFactory.order(column.buildGroupKey()), TLObject.class));
+				if (groups.isPresent()) {
+					return groups.get();
+				}
+			}
+			return inMemory.apply(load(definitions, plan.query(), Collections.emptyList(), identifierOrder()));
+		}, inMemory);
 	}
 
 	/**
@@ -342,8 +421,9 @@ public class KBQuery extends SearchExpressionWithSecurity {
 	 */
 	private <R> R execute(EvalContext definitions, Order order, Function<Plan, R> inDatabase,
 			Function<? super List<TLObject>, R> inMemory) {
-		if (_unrestricted != null && (!usesSecurity() || ThreadContext.isAdmin())) {
-			return _unrestricted.execute(definitions, order, inDatabase, inMemory);
+		KBQuery executed = executed();
+		if (executed != this) {
+			return executed.execute(definitions, order, inDatabase, inMemory);
 		}
 
 		Plan plan = plan(definitions);
@@ -356,6 +436,13 @@ public class KBQuery extends SearchExpressionWithSecurity {
 				return inMemory.apply(search(definitions, restrict(plan.types()), order));
 		}
 		throw new UnreachableAssertion("No such execution: " + plan.kind());
+	}
+
+	/**
+	 * This query, or its {@link #getUnrestricted() unrestricted variant}, if no read can be denied.
+	 */
+	private KBQuery executed() {
+		return _unrestricted != null && (!usesSecurity() || ThreadContext.isAdmin()) ? _unrestricted : this;
 	}
 
 	private List<TLObject> search(EvalContext definitions, SetExpression query, Order order) {

@@ -32,7 +32,7 @@ import com.top_logic.basic.sql.PostgreSQLHelper;
 public class TestNullOrderSyntax extends BasicTestCase {
 
 	public void testMSSQL() {
-		assertOrder(MSSQLHelper.Config.class, MSSQLHelper.class, "", "");
+		assertOrder(MSSQLHelper.Config.class, MSSQLHelper.class, "", "", "TOP (5) ");
 	}
 
 	public void testH2() {
@@ -44,7 +44,7 @@ public class TestNullOrderSyntax extends BasicTestCase {
 	}
 
 	public void testPostgreSQL() {
-		assertOrder(PostgreSQLHelper.Config.class, PostgreSQLHelper.class, "", "");
+		assertOrder(PostgreSQLHelper.Config.class, PostgreSQLHelper.class, "", " LIMIT 5");
 	}
 
 	public void testOracle() {
@@ -56,14 +56,21 @@ public class TestNullOrderSyntax extends BasicTestCase {
 		assertOrder(DB2Helper.Config.class, DB2Helper.class, "", " FETCH FIRST 5 ROWS ONLY");
 	}
 
+	private static void assertOrder(Class<? extends DBHelper.Config> configType,
+			Class<? extends DBHelper> dialectClass, String prefix, String suffix) {
+		assertOrder(configType, dialectClass, prefix, suffix, "");
+	}
+
 	/**
 	 * @param prefix
 	 *        The expected text before the statement.
 	 * @param suffix
 	 *        The expected text at the end of the statement. The number is the limit.
+	 * @param columnPrefix
+	 *        The expected text before the first column.
 	 */
 	private static void assertOrder(Class<? extends DBHelper.Config> configType,
-			Class<? extends DBHelper> dialectClass, String prefix, String suffix) {
+			Class<? extends DBHelper> dialectClass, String prefix, String suffix, String columnPrefix) {
 		DBHelper.Config config = TypedConfiguration.newConfigItem(configType);
 		config.setImplementationClass(dialectClass);
 		DBHelper dialect = SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY.getInstance(config);
@@ -71,7 +78,7 @@ public class TestNullOrderSyntax extends BasicTestCase {
 		int limit = suffix.endsWith("0") ? 0 : 5;
 		String a = dialect.columnRef("A");
 		assertEquals(
-			prefix + "SELECT " + a + " FROM " + dialect.tableRef("TAB") + " ORDER BY "
+			prefix + "SELECT " + columnPrefix + a + " FROM " + dialect.tableRef("TAB") + " ORDER BY "
 				+ "CASE WHEN ((" + a + ") IS NULL) THEN 1 ELSE 0 END ASC, " + a + " DESC, "
 				+ "CASE WHEN ((" + a + ") IS NULL) THEN 0 ELSE 1 END ASC, " + a + " ASC, "
 				+ a + " ASC, " + dialect.columnRef("B") + " DESC" + suffix,

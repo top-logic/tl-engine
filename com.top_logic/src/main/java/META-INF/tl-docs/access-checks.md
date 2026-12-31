@@ -1,5 +1,5 @@
 ---
-description: Read before checking access rights in Java or TL-Script code - the ModelAccessRights API (isAllowed, isAllowedCreate, isAllowedInitial, getAllowedRoles, getAccessibleTypes, getAccessScope), the two conditions of creating an object, the objects exempt from checks (transient, not yet committed, deleted), the TL-Script functions canRead, canWrite, canDelete, canCreate, canReadAttribute, canWriteAttribute, canExecute and filterSecurity, secured script evaluation in own code (QueryExecutor.disableSecurity, GenericMethodWithSecurity, WithSecurityCheck, UpdateSecurityVisitor), and when the database alone answers a secured all(...).filter(...).
+description: Read before checking access rights in Java or TL-Script code - the ModelAccessRights API (isAllowed, isAllowedCreate, isAllowedInitial, getAllowedRoles, getAccessibleTypes, getAccessScope), the two conditions of creating an object, the objects exempt from checks (transient, not yet committed, deleted), the TL-Script functions canRead, canWrite, canDelete, canCreate, canReadAttribute, canWriteAttribute, canExecute and filterSecurity, secured script evaluation in own code (QueryExecutor.disableSecurity, GenericMethodWithSecurity, WithSecurityCheck, UpdateSecurityVisitor), and when the database alone answers a secured all(...).filter(...), also with size, sort, subList, sum, average, min, max and groupBy.
 order: 23
 ---
 
@@ -204,3 +204,22 @@ ordered by the language of the user and thus sorted in memory, after all hits ar
 equal value are in the order of their identifiers (per table) in all these cases, so that pages requested one
 after the other neither overlap nor miss an object. Objects without a value are last, also with `desc` in
 the function of the comparator. Only `desc(comparator(…))`, the reversed order, puts them first.
+
+`sum`, `average`, `min` and `max` of a number attribute of such a query, e.g.
+``all(`my.module:MyType`).get(`my.module:MyType#amount`).sum()`` or ``….map(x -> $x.get(…)).max()``, are
+computed by the database, when the user may read the attribute of all hits. The numbers of several tables are
+combined, the average from the sums and the numbers of values. Where the database could deliver another
+result than the script in memory, all hits are loaded and the script computes it. These are:
+
+- `sum` and `average` of floating point numbers, since the last digits depend on the order of the additions,
+- `sum` and `average` of integers whose sum may exceed 2^53, the limit for an exact floating point number,
+- `min` and `max` of floating point numbers, if one of them is zero or not a number,
+- columns of the types `FLOAT` and `DECIMAL`.
+
+``all(`my.module:MyType`).groupBy(x -> $x.get(…), list -> $list.size())`` lets the database count the hits
+with the same value of an attribute, and loads one object of each group. The attribute is an integer, a
+truth value, a date, a text the database can compare, an enumeration or a single-valued reference to a
+current object. Objects whose target the user must not see are counted in the group `null`, as in memory.
+The groups are in the order of their first objects by identifier, per table. The groups are built in memory
+for every other key, for a function other than `size` for the value of a group, and for texts on Oracle,
+which stores an empty text as `null`.

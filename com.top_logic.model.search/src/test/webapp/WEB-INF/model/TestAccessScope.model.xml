@@ -26,6 +26,12 @@
 				>
 					<enum-storage enum="com.top_logic.model.security.AccessScope"/>
 				</datatype>
+				<enum name="Kind">
+					<classifiers>
+						<classifier name="B"/>
+						<classifier name="A"/>
+					</classifiers>
+				</enum>
 				<class name="Item"
 					abstract="true"
 				>
@@ -446,6 +452,15 @@
 						<property name="ratio"
 							type="tl.core:Double"
 						/>
+						<property name="total"
+							type="tl.core:Long"
+						/>
+						<property name="rate"
+							type="tl.core:Float"
+						/>
+						<property name="flag"
+							type="tl.core:Boolean"
+						/>
 					</attributes>
 				</class>
 				<class name="PaperVoucher">
@@ -455,6 +470,20 @@
 					<generalizations>
 						<generalization type="Voucher"/>
 					</generalizations>
+					<attributes>
+						<reference name="kind"
+							type="Kind"
+						>
+							<annotations>
+								<storage-algorithm>
+									<foreign-key-storage
+										storage-attribute="kind"
+										storage-type="TLScopeVoucher"
+									/>
+								</storage-algorithm>
+							</annotations>
+						</reference>
+					</attributes>
 				</class>
 				<class name="FileVoucher">
 					<annotations>

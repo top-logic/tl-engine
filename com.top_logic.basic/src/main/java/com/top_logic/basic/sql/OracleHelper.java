@@ -191,6 +191,11 @@ public abstract class OracleHelper extends DBHelper {
         }
     }
 
+	@Override
+	public boolean supportsEmptyText() {
+		return false;
+	}
+
 	/**
 	 * {@inheritDoc}
 	 *

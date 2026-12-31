@@ -120,6 +120,8 @@ public class SchedulerEntry {
 
 	private boolean _isOvertimeIgnored = false;
 
+	private boolean _startRequested;
+
 	private Attachment _attachment = Attachment.DETACHED;
 
 	private boolean _removed;
@@ -274,6 +276,40 @@ public class SchedulerEntry {
 	 */
 	public synchronized State getState() {
 		return _state;
+	}
+
+	/**
+	 * Marks this entry as {@link State#STARTING}, without a {@link #requestStart() request} for
+	 * another start.
+	 */
+	public synchronized void beginStart() {
+		_state = State.STARTING;
+		_startRequested = false;
+	}
+
+	/**
+	 * Requests that the {@link Task} is considered again right away, if the start in progress does
+	 * not lead to a run, e.g. because the {@link Task} has been activated after the start in
+	 * progress has found it inactive.
+	 *
+	 * <p>
+	 * Has no effect, if this entry is not {@link State#STARTING}.
+	 * </p>
+	 *
+	 * @see #isStartRequested()
+	 */
+	public synchronized void requestStart() {
+		if (_state == State.STARTING) {
+			_startRequested = true;
+		}
+	}
+
+	/**
+	 * Whether there was a {@link #requestStart() request} since the {@link #beginStart() begin} of
+	 * the last start.
+	 */
+	public synchronized boolean isStartRequested() {
+		return _startRequested;
 	}
 
 	/**

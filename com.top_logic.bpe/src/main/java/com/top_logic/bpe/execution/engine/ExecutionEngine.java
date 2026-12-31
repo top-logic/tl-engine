@@ -12,11 +12,13 @@ import java.util.Date;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.Logger;
+import com.top_logic.basic.StringServices;
 import com.top_logic.basic.UnreachableAssertion;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.annotation.Label;
@@ -25,6 +27,7 @@ import com.top_logic.basic.module.ServiceCategory;
 import com.top_logic.basic.module.ServiceDependencies;
 import com.top_logic.basic.module.TypedRuntimeModule;
 import com.top_logic.basic.module.category.RuntimeCategory;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.bpe.BPEUtil;
 import com.top_logic.bpe.bpml.display.RuleType;
 import com.top_logic.bpe.bpml.model.BoundaryEvent;
@@ -36,6 +39,8 @@ import com.top_logic.bpe.bpml.model.EventDefinition;
 import com.top_logic.bpe.bpml.model.ExclusiveGateway;
 import com.top_logic.bpe.bpml.model.FlowSource;
 import com.top_logic.bpe.bpml.model.FlowTarget;
+import com.top_logic.bpe.bpml.model.IntermediateCatchEvent;
+import com.top_logic.bpe.bpml.model.IntermediateEvent;
 import com.top_logic.bpe.bpml.model.IntermediateThrowEvent;
 import com.top_logic.bpe.bpml.model.MessageEventDefinition;
 import com.top_logic.bpe.bpml.model.MessageFlow;
@@ -62,7 +67,9 @@ import com.top_logic.model.search.expr.parser.ParseException;
 import com.top_logic.model.search.expr.parser.SearchExpressionParser;
 import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.model.util.TLModelUtil;
+import com.top_logic.util.Resources;
 import com.top_logic.util.TLContext;
+import com.top_logic.util.error.TopLogicException;
 import com.top_logic.util.model.ModelService;
 
 /**
@@ -115,7 +122,7 @@ public class ExecutionEngine extends ManagedClass {
 						.filter(e -> $e.get(`tl.bpe.execution:ProcessExecution#executionState`) == `tl.bpe.execution:ExecutionState#RUNNING`)
 					""")).expr();
 			_activeExecutions = QueryExecutor.compile(expr);
-			// Process-execution logic runs partly in a userless scheduler context (BPETimeoutTask in
+			// Process-execution logic runs partly in a userless scheduler context (ProcessTimerTask in
 			// a system context) and is system logic that must operate on the full process data
 			// regardless of who triggered it; therefore security is switched off.
 			_activeExecutions.disableSecurity();
@@ -134,16 +141,6 @@ public class ExecutionEngine extends ManagedClass {
 	protected void shutDown() {
 		PersistencyLayer.getKnowledgeBase().removeUpdateListener(_workflowObserver);
 		super.shutDown();
-	}
-
-	/**
-	 * Updates all existing {@link ProcessExecution} do this until no new executions appear during
-	 * the update
-	 */
-	public void updateAll() {
-		for (ProcessExecution execution : getAllExecutions()) {
-			update(execution);
-		}
 	}
 
 	/**
@@ -169,12 +166,8 @@ public class ExecutionEngine extends ManagedClass {
 					"More than 1000 steps performed. Cannot complete update for " + execution + ".");
 			}
 
-			Set<? extends Token> userRelevant = execution.getUserRelevantTokens();
-			List<? extends Token> automaticTokens =
-				execution.getActiveTokens().stream().filter(t -> !userRelevant.contains(t)).toList();
-
 			changed = false;
-			for (Token token : automaticTokens) {
+			for (Token token : getAutomaticTokens(execution)) {
 				boolean anyChange = doExecute(execution, token);
 				if (anyChange) {
 					Logger.info("Completed " + token.getNode() + " for " + execution + ".", ExecutionEngine.class);
@@ -186,6 +179,96 @@ public class ExecutionEngine extends ManagedClass {
 				}
 			}
 		} while (changed);
+	}
+
+	/**
+	 * The active {@link Token}s of the given {@link ProcessExecution} that are processed without a
+	 * user.
+	 */
+	static List<? extends Token> getAutomaticTokens(ProcessExecution execution) {
+		Set<? extends Token> userRelevant = execution.getUserRelevantTokens();
+		return execution.getActiveTokens().stream().filter(t -> !userRelevant.contains(t)).toList();
+	}
+
+	/**
+	 * Why a process can never leave the given {@link Node}, because nothing triggers it.
+	 *
+	 * <p>
+	 * A user cannot choose such a node as next step. When an automatic step leads to it, only this
+	 * branch of the process waits.
+	 * </p>
+	 *
+	 * @return <code>null</code>, if there is no problem.
+	 */
+	static ResKey getTriggerProblem(ProcessExecution execution, Node node) {
+		if (node instanceof IntermediateThrowEvent event) {
+			return event.getDefinition() instanceof MessageEventDefinition
+				&& getFlowForSource(execution, event) == null
+					? I18NConstants.ERROR_NO_MESSAGE_FLOW__EVENT.fill(name(node))
+					: null;
+		}
+		if (node instanceof IntermediateEvent && getTimer(node) == null) {
+			return I18NConstants.ERROR_NO_TRIGGER__EVENT.fill(name(node));
+		}
+		return null;
+	}
+
+	/**
+	 * Why a {@link Token} at the given {@link Node} is never processed.
+	 *
+	 * @return The {@link #getTriggerProblem(ProcessExecution, Node) missing trigger}, or a timer that
+	 *         never expires. <code>null</code>, if there is no problem.
+	 */
+	private static ResKey getWaitProblem(ProcessExecution execution, Node node) {
+		TimerEventDefinition timer = getTimer(node);
+		if (timer != null && timer.getDelayInMillis() == null) {
+			return I18NConstants.ERROR_TIMER_WITHOUT_DELAY__EVENT.fill(name(node));
+		}
+		return getTriggerProblem(execution, node);
+	}
+
+	/**
+	 * The timer a process waits for at the given {@link Node}, <code>null</code> if there is none.
+	 */
+	private static TimerEventDefinition getTimer(Node node) {
+		if ((node instanceof StartEvent || node instanceof BoundaryEvent || node instanceof IntermediateCatchEvent)
+			&& ((Event) node).getDefinition() instanceof TimerEventDefinition timer) {
+			return timer;
+		}
+		return null;
+	}
+
+	private static String name(Node node) {
+		return StringServices.isEmpty(node.getName()) ? node.getExtId() : node.getName();
+	}
+
+	/**
+	 * The date from which on the given automatic {@link Token} can be processed.
+	 *
+	 * @return For a timer, the date at which it expires. For all other tokens, the date of their
+	 *         creation. <code>null</code>, if the token is not yet stored, or if the process can never
+	 *         continue there.
+	 */
+	public static Date getDueDate(Token token) {
+		Node node = token.getNode();
+		if (getWaitProblem(token.getProcessExecution(), node) != null) {
+			return null;
+		}
+		Date created = token.tCreationDate();
+		TimerEventDefinition timer = getTimer(node);
+		if (created == null || timer == null) {
+			return created;
+		}
+		return new Date(created.getTime() + timer.getDelayInMillis());
+	}
+
+	/**
+	 * Whether the {@link #getDueDate(Token) date} of the given {@link Token} is reached at the given
+	 * time.
+	 */
+	public static boolean isDue(Token token, Date now) {
+		Date date = getDueDate(token);
+		return date != null && !now.before(date);
 	}
 
 	/**
@@ -210,7 +293,7 @@ public class ExecutionEngine extends ManagedClass {
 
 			Node nextNode = calculateNextNode(exclusiveGateway, processExecution);
 			if (nextNode != null) {
-				createActiveToken(token.getProcessExecution(), nextNode, token);
+				move(processExecution, token, nextNode);
 				return true;
 			}
 		}
@@ -218,7 +301,7 @@ public class ExecutionEngine extends ManagedClass {
 			StartEvent startEvent = (StartEvent) node;
 			EventDefinition definition = startEvent.getDefinition();
 			if (definition instanceof TimerEventDefinition) {
-				return handleTimerEvent(processExecution, startEvent, (TimerEventDefinition) definition, token);
+				return handleTimerEvent(processExecution, startEvent, token);
 			} else {
 				handleStartEvent(processExecution, (StartEvent) node, token);
 				return true;
@@ -231,20 +314,12 @@ public class ExecutionEngine extends ManagedClass {
 		else if (node instanceof BoundaryEvent) {
 			BoundaryEvent event = (BoundaryEvent) node;
 
-			// has the holder of the BoundaryEvent an active token?
-			Task task = event.getAttachedTo();
-			if (isActive(processExecution, task)) {
-				EventDefinition definition = event.getDefinition();
-				if (definition instanceof TimerEventDefinition) {
-					return handleBoundaryTimerEvent(processExecution, event, (TimerEventDefinition) definition, token);
-				}
+			if (getTaskTokens(processExecution, token).isEmpty()) {
+				// The task the event accompanies is not active any more.
+				complete(processExecution, token);
+			} else if (event.getDefinition() instanceof TimerEventDefinition) {
+				return handleTimerEvent(processExecution, event, token);
 			}
-			else {
-				// the task of the BoundaryEvent is not active any more
-				// cancel the Boundary event
-				advance(processExecution, token, null);
-			}
-
 		}
 		else if (node instanceof SendTask) {
 			executeSendTask(processExecution, (SendTask) node, token);
@@ -256,26 +331,23 @@ public class ExecutionEngine extends ManagedClass {
 		}
 		else if (node instanceof IntermediateThrowEvent) {
 			IntermediateThrowEvent event = (IntermediateThrowEvent) node;
-			EventDefinition definition = event.getDefinition();
-			if (definition instanceof MessageEventDefinition) {
-				handleMessageEvent(processExecution, (IntermediateThrowEvent) node, (MessageEventDefinition) definition,
-					token);
+			if (getTriggerProblem(processExecution, event) != null) {
+				return false;
 			}
-
+			if (event.getDefinition() instanceof MessageEventDefinition) {
+				sendMessage(processExecution, event);
+			}
+			createNextTokens(processExecution, event, token);
 			return true;
 		}
-
-		else if (node != null) {
-			int i = 0;
-			i++;
+		else if (node instanceof IntermediateCatchEvent event) {
+			return handleTimerEvent(processExecution, event, token);
 		}
 
 		return false;
 	}
 
-	private void handleMessageEvent(ProcessExecution processExecution, IntermediateThrowEvent event, MessageEventDefinition definition,
-			Token previousToken) {
-
+	private void sendMessage(ProcessExecution processExecution, IntermediateThrowEvent event) {
 		// find the Flow
 		MessageFlow flow = getFlowForSource(processExecution, event);
 		FlowTarget flowTarget = flow.getTarget();
@@ -297,13 +369,14 @@ public class ExecutionEngine extends ManagedClass {
 			// init the new one
 			init(execution, startEvent);
 		}
-
-		// move the original token
-		createNextTokens(processExecution, event, previousToken);
 	}
 
-	private MessageFlow getFlowForSource(ProcessExecution processExecution, FlowSource source) {
-		for (MessageFlow flow : processExecution.getCollaboration().getMessageFlows()) {
+	private static MessageFlow getFlowForSource(ProcessExecution processExecution, FlowSource source) {
+		Collaboration collaboration = processExecution.getCollaboration();
+		if (collaboration == null) {
+			return null;
+		}
+		for (MessageFlow flow : collaboration.getMessageFlows()) {
 			if (flow.getSource() == source) {
 				return flow;
 			}
@@ -312,41 +385,32 @@ public class ExecutionEngine extends ManagedClass {
 	}
 
 	/**
-	 * Whether there is an active {@link Token} pointing to the given {@link Task} in the given
-	 * {@link ProcessExecution}.
+	 * The active {@link Token}s of the task whose pass the given {@link Token} at a
+	 * {@link BoundaryEvent} belongs to.
+	 *
+	 * <p>
+	 * A process may be at the same task several times: in parallel branches, or because an event at
+	 * the boundary of the task leads back to it without cancelling it. The tokens of a pass are
+	 * created together, therefore they have the same {@link Token#getPrevious() previous} tokens.
+	 * </p>
+	 *
+	 * @return More than one token only if several edges lead from the previous node to the task.
 	 */
-	private boolean isActive(ProcessExecution processExecution, Task task) {
-		for (Token token : processExecution.getActiveTokens()) {
-			if (token.getNode() == task) {
-				return true;
-			}
-		}
-		return false;
+	private static List<Token> getTaskTokens(ProcessExecution processExecution, Token boundaryToken) {
+		Task task = ((BoundaryEvent) boundaryToken.getNode()).getAttachedTo();
+		return getActiveTokens(processExecution, node -> node == task, boundaryToken.getPrevious());
 	}
 
-	private Token getActiveTokenForTask(ProcessExecution processExecution, Task task) {
-		for (Token token : processExecution.getAllTokens()) {
-			if (token.getNode() == task) {
-				if (token.getActive()) {
-					return token;
-				}
-			}
-		}
-		return null;
-	}
-
-	private boolean handleBoundaryTimerEvent(ProcessExecution processExecution, BoundaryEvent event,
-			TimerEventDefinition definition, Token previousToken) {
-		boolean timerReached =
-			handleTimerEvent(processExecution, event, definition, previousToken);
-		if (timerReached) {
-			if (event.getCancelActivity()) {
-				Task task = event.getAttachedTo();
-				Token taskToken = getActiveTokenForTask(processExecution, task);
-				advance(processExecution, taskToken, null);
-			}
-		}
-		return timerReached;
+	/**
+	 * The active {@link Token}s at matching {@link Node}s that have the given
+	 * {@link Token#getPrevious() previous} tokens.
+	 */
+	private static List<Token> getActiveTokens(ProcessExecution processExecution, Predicate<Node> filter,
+			Set<? extends Token> previous) {
+		return processExecution.getActiveTokens().stream()
+			.filter(token -> filter.test(token.getNode()) && token.getPrevious().equals(previous))
+			.<Token> map(token -> token)
+			.toList();
 	}
 
 	private void executeSendTask(ProcessExecution processExecution, SendTask sendTask, Token previousToken) {
@@ -367,22 +431,12 @@ public class ExecutionEngine extends ManagedClass {
 	}
 
 	private boolean handleTimerEvent(ProcessExecution processExecution, Event event,
-			TimerEventDefinition definition, Token previousToken) {
-		// check if the timeout is reached
-		Date created = previousToken.tCreationDate();
-		if (created != null) {
-			// token must be existing, i.e. do not do this during creation of token
-
-			long delayInMillis = definition.getDelayInMillis();
-
-			Date now = new Date();
-			if (now.getTime() - created.getTime() > delayInMillis) {
-				// timeout reached
-				createNextTokens(processExecution, event, previousToken);
-				return true;
-			}
+			Token previousToken) {
+		if (!isDue(previousToken, new Date())) {
+			return false;
 		}
-		return false;
+		createNextTokens(processExecution, event, previousToken);
+		return true;
 	}
 
 	private void handleStartEvent(ProcessExecution processExecution, StartEvent startEvent, Token previousToken) {
@@ -390,36 +444,54 @@ public class ExecutionEngine extends ManagedClass {
 	}
 
 	private void createNextTokens(ProcessExecution processExecution, Node current, Token previousToken) {
+		createNextTokens(processExecution, current, BPEUtil.asSet(previousToken));
+	}
+
+	/**
+	 * Leaves the given {@link Node} on all its outgoing edges.
+	 *
+	 * @param previousTokens
+	 *        The tokens at the given node, they are completed.
+	 */
+	private static void createNextTokens(ProcessExecution processExecution, Node current,
+			Set<Token> previousTokens) {
 		for (Edge edge : current.getOutgoing()) {
-			Node next = edge.getTarget();
-			Token newToken = BPEUtil.createFollowupToken(processExecution, next, previousToken);
-
-			activate(processExecution, newToken);
-			activateBoundaryEvents(processExecution, next, previousToken);
+			arrive(processExecution, edge.getTarget(), previousTokens);
 		}
-
-		if (previousToken != null) {
-			complete(processExecution, previousToken);
+		for (Token previousToken : previousTokens) {
+			leave(processExecution, previousToken);
 		}
 	}
 
 	/**
-	 * activates all {@link BoundaryEvent} attached to target token is the parent token of the
-	 * tokens which are placed on the {@link BoundaryEvent}s
+	 * Creates the active {@link Token}s for a process that arrives at the given {@link Node}: one for
+	 * the node and one for each {@link BoundaryEvent} attached to it.
+	 *
+	 * @param previousTokens
+	 *        The tokens from which the process arrives, they are not completed.
+	 * @return The token for the given node.
 	 */
-	private void activateBoundaryEvents(ProcessExecution processExecution, Node target, Token previousToken) {
-		for (Node boundaryEvent : boundaryEvents(target)) {
-			Token newToken = BPEUtil.createFollowupToken(processExecution, boundaryEvent, previousToken);
-
-			activate(processExecution, newToken);
+	private static Token arrive(ProcessExecution processExecution, Node node, Set<Token> previousTokens) {
+		Token result = createActiveToken(processExecution, node, previousTokens);
+		for (BoundaryEvent event : boundaryEvents(node)) {
+			createActiveToken(processExecution, event, previousTokens);
 		}
+		return result;
+	}
+
+	private static Token createActiveToken(ProcessExecution processExecution, Node node,
+			Set<Token> previousTokens) {
+		Token result = BPEUtil.createToken(processExecution, node);
+		result.setPrevious(previousTokens);
+		activate(processExecution, result);
+		return result;
 	}
 
 	/**
 	 * a set with all nodes for which also a token must be created if a token on the given
 	 *         node is set
 	 */
-	private Set<? extends BoundaryEvent> boundaryEvents(Node node) {
+	private static Set<? extends BoundaryEvent> boundaryEvents(Node node) {
 		if (node instanceof Task task) {
 			return task.getBoundaryEvents();
 		} else {
@@ -480,7 +552,7 @@ public class ExecutionEngine extends ManagedClass {
 	 *
 	 * <p>
 	 * Process-execution logic runs partly in a userless scheduler context (see
-	 * {@code BPETimeoutTask}) where a security check would be denied for lack of a current user, and
+	 * {@link ProcessTimerTask}) where a security check would be denied for lack of a current user, and
 	 * is system logic that must operate on the full process data regardless of who triggered it.
 	 * </p>
 	 */
@@ -494,20 +566,14 @@ public class ExecutionEngine extends ManagedClass {
 	 * called if the given parallel gateway is completed
 	 */
 	private void handleCompletion(ProcessExecution processExecution, ParallelGateway parallelGateway) {
-		Set<Token> current = activeTokensIn(processExecution, parallelGateway);
-
-		Set<? extends Edge> outgoing = parallelGateway.getOutgoing();
-		for (Edge edge : outgoing) {
-			Node target = edge.getTarget();
-			Token next = BPEUtil.createToken(processExecution, target);
-			next.setPrevious(current);
-
-			advanceAll(processExecution, current, next);
-		}
+		createNextTokens(processExecution, parallelGateway, activeTokensIn(processExecution, parallelGateway));
 	}
 
 	/**
-	 * Walks the given path to the new task pointed to.
+	 * Walks the given path to the new task or event pointed to.
+	 *
+	 * @throws TopLogicException
+	 *         If the process could never continue there.
 	 */
 	public void execute(Token previousToken, List<Edge> path, Object additional) {
 		ProcessExecution processExecution = previousToken.getProcessExecution();
@@ -520,8 +586,14 @@ public class ExecutionEngine extends ManagedClass {
 			|| target instanceof ExclusiveGateway
 			|| target instanceof EndEvent
 			|| target instanceof IntermediateThrowEvent
+			|| target instanceof IntermediateCatchEvent
 		) {
-			Token nextToken = createActiveToken(processExecution, target, previousToken);
+			ResKey problem = getTriggerProblem(processExecution, target);
+			if (problem != null) {
+				throw new TopLogicException(problem);
+			}
+
+			Token nextToken = move(processExecution, previousToken, target);
 
 			// Execute default operation only if the last edge doesn't skip it
 			SearchExpression defaultOperation = processExecution.getProcess().getParticipant().getDefaultOperation();
@@ -552,29 +624,24 @@ public class ExecutionEngine extends ManagedClass {
 
 
 	/**
-	 * Creates a new active token for the given node as follow-up for the given previous token and
-	 * deactivates the previous token.
-	 * 
+	 * Moves the process from the given {@link Token} to the given {@link Node}.
+	 *
 	 * <p>
-	 * Additionally, tokesn for potential boundary events are also created.
+	 * The process does not have to have an edge to the node. No automatic steps are executed, see
+	 * {@link #update(ProcessExecution)}.
 	 * </p>
-	 * 
-	 * @return The newly created token for the given node.
+	 *
+	 * @param previousToken
+	 *        The token to complete, <code>null</code> when the process starts at the node.
+	 * @return The active token for the given node. The {@link BoundaryEvent}s attached to the node
+	 *         have tokens of their own.
 	 */
-	private Token createActiveToken(ProcessExecution execution, Node node, Token previousToken) {
-		Token nextToken = BPEUtil.createFollowupToken(execution, node, previousToken);
-		advance(execution, previousToken, nextToken);
-
-		// Start all boundary timer events.
-		for (BoundaryEvent event : boundaryEvents(node)) {
-			EventDefinition definition = event.getDefinition();
-			if (definition instanceof TimerEventDefinition) {
-				Token eventToken = BPEUtil.createFollowupToken(execution, event, previousToken);
-				activate(execution, eventToken);
-			}
+	public static Token move(ProcessExecution execution, Token previousToken, Node node) {
+		Token result = arrive(execution, node, BPEUtil.asSet(previousToken));
+		if (previousToken != null) {
+			leave(execution, previousToken);
 		}
-
-		return nextToken;
+		return result;
 	}
 
 	private void handleEndEvent(ProcessExecution processExecution) {
@@ -602,30 +669,43 @@ public class ExecutionEngine extends ManagedClass {
 	}
 
 	/**
-	 * removes / adds the given token from the set of active tokens of the {@link ProcessExecution}
+	 * Completes the given {@link Token}, because the process goes on from there.
+	 *
+	 * <p>
+	 * An event at the boundary of a task cancels the task, if it is
+	 * {@link BoundaryEvent#getCancelActivity() configured} to do so.
+	 * </p>
 	 */
-	private void advanceAll(ProcessExecution processExecution, Set<Token> from, Token to) {
-		for (Token token : from) {
-			complete(processExecution, token);
-		}
-		if (to != null) {
-			activate(processExecution, to);
+	private static void leave(ProcessExecution processExecution, Token token) {
+		List<Token> cancelled = token.getNode() instanceof BoundaryEvent event && event.getCancelActivity()
+			? getTaskTokens(processExecution, token)
+			: List.of();
+
+		complete(processExecution, token);
+		for (Token taskToken : cancelled) {
+			complete(processExecution, taskToken);
 		}
 	}
 
 	/**
-	 * removes / adds the given token from the set of active tokens of the {@link ProcessExecution}
+	 * Completes the given {@link Token}, for a {@link Task} together with the tokens of the
+	 * {@link BoundaryEvent}s of the same pass.
 	 */
-	private void advance(ProcessExecution processExecution, Token from, Token to) {
-		if (from != null) {
-			complete(processExecution, from);
-		}
-		if (to != null) {
-			activate(processExecution, to);
+	private static void complete(ProcessExecution processExecution, Token token) {
+		finish(processExecution, token);
+
+		if (token.getNode() instanceof Task task) {
+			Set<? extends Token> previous = token.getPrevious();
+			if (getActiveTokens(processExecution, node -> node == task, previous).isEmpty()) {
+				Set<? extends BoundaryEvent> events = boundaryEvents(task);
+				for (Token boundaryToken : getActiveTokens(processExecution, events::contains, previous)) {
+					finish(processExecution, boundaryToken);
+				}
+			}
 		}
 	}
 
-	private void complete(ProcessExecution processExecution, Token token) {
+	private static void finish(ProcessExecution processExecution, Token token) {
 		token.setFinishDate(new Date());
 		token.setFinishBy(TLContext.currentUser());
 
@@ -635,7 +715,13 @@ public class ExecutionEngine extends ManagedClass {
 		}
 	}
 
-	private void activate(ProcessExecution processExecution, Token token) {
+	private static void activate(ProcessExecution processExecution, Token token) {
+		Node node = token.getNode();
+		ResKey problem = getWaitProblem(processExecution, node);
+		if (problem != null) {
+			Logger.error("The process '" + processExecution + "' waits at the node '" + name(node) + "' for ever: "
+				+ Resources.getLogInstance().getString(problem), ExecutionEngine.class);
+		}
 		processExecution.addActiveToken(token);
 	}
 
@@ -648,12 +734,12 @@ public class ExecutionEngine extends ManagedClass {
 	 */
 	public void init(ProcessExecution execution, StartEvent startEvent) {
 		// set token on start event
-		createActiveToken(execution, startEvent, null);
+		move(execution, null, startEvent);
 
 		// start also all timer events of the process of the start event
 		Process process = startEvent.getProcess();
 		for (StartEvent timerStartEvent : getTimerStartEvents(process)) {
-			createActiveToken(execution, timerStartEvent, null);
+			move(execution, null, timerStartEvent);
 		}
 
 		update(execution);

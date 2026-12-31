@@ -544,8 +544,16 @@ public abstract class TaskImpl<C extends TaskImpl.Config<?>> extends BatchImpl i
 				return nextShed;
 			}
 		}
-		setNextSchedule(nextScheduleAfterLastRun(notBefore));
-        return nextShed;
+		long next = nextScheduleAfterLastRun(notBefore);
+		synchronized (_runRequestLock) {
+			if (_runRequest != null) {
+				// Requested during the calculation.
+				nextShed = _runRequest.getStart();
+			} else {
+				setNextSchedule(next);
+			}
+			return nextShed;
+		}
     }
 
 	/**
@@ -558,7 +566,7 @@ public abstract class TaskImpl<C extends TaskImpl.Config<?>> extends BatchImpl i
 	 * run is not run again by a change of the clock.
 	 * </p>
 	 */
-	private long nextScheduleAfterLastRun(long notBefore) {
+	protected long nextScheduleAfterLastRun(long notBefore) {
 		SchedulingAlgorithm algorithm = getSchedulingAlgorithm();
 		long lastRun = getLastSchedule();
 		long next = algorithm.nextSchedule(notBefore, lastRun);

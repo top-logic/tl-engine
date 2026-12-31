@@ -9,7 +9,10 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Map.Entry;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 
 import junit.framework.Test;
@@ -21,9 +24,11 @@ import test.com.top_logic.knowledge.KBSetup;
 
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.config.ConfigurationException;
+import com.top_logic.basic.exception.I18NRuntimeException;
 import com.top_logic.basic.io.binary.BinaryData;
 import com.top_logic.basic.io.binary.BinaryDataFactory;
 import com.top_logic.basic.reflect.TypeIndex;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.bpe.bpml.BPMLDefinitions;
 import com.top_logic.bpe.bpml.BPMLFunctions;
 import com.top_logic.bpe.bpml.model.ApprovalState;
@@ -33,6 +38,7 @@ import com.top_logic.bpe.bpml.model.Node;
 import com.top_logic.bpe.bpml.model.Participant;
 import com.top_logic.bpe.bpml.model.Process;
 import com.top_logic.bpe.bpml.model.StartEvent;
+import com.top_logic.bpe.bpml.model.TimerEventDefinition;
 import com.top_logic.bpe.execution.engine.ExecutionEngine;
 import com.top_logic.bpe.execution.engine.ProcessExecutions;
 import com.top_logic.bpe.execution.model.ProcessExecution;
@@ -43,6 +49,7 @@ import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.model.search.expr.config.ExprFormat;
 import com.top_logic.model.search.expr.config.SearchBuilder;
 import com.top_logic.model.search.expr.query.QueryExecutor;
+import com.top_logic.util.Resources;
 import com.top_logic.util.error.TopLogicException;
 
 /**
@@ -54,6 +61,8 @@ public class TestBPMLDefinitions extends BasicTestCase {
 	private static final String FIXTURE = "fixtures/diagram-gateways.bpmn.xml";
 
 	private static final String TASK_NAME = "Create";
+
+	private static final String TIMER_NAME = "Reminder";
 
 	public void testCreate() {
 		Collaboration collaboration = inTx(() -> BPMLDefinitions.createCollaboration("New workflow"));
@@ -83,6 +92,117 @@ public class TestBPMLDefinitions extends BasicTestCase {
 		assertEquals(nodesById(imported), nodesById(reimported));
 
 		assertEquals(xml(imported), xml(reimported));
+	}
+
+	/** The delay of a timer is written as standard BPMN duration, and read again. */
+	public void testTimerRoundTrip() throws IOException {
+		for (Entry<Long, String> delay : Map.of(
+			20_000L, "PT20S",
+			0L, "PT0S",
+			1_500L, "PT1.5S",
+			TimeUnit.DAYS.toMillis(3) + 1, "PT72H0.001S").entrySet()) {
+
+			Collaboration imported = importTimer("<timeDuration>" + delay.getValue() + "</timeDuration>");
+			assertEquals(delay.getKey(), delay(imported));
+
+			assertTrue(xml(imported), xml(imported).contains("timeDuration>" + delay.getValue() + "</"));
+			BinaryData exported = BPMLDefinitions.export(imported, true);
+			Collaboration reimported = inTx(() -> BPMLDefinitions.importCollaboration(exported));
+			assertEquals(delay.getKey(), delay(reimported));
+			assertEquals(xml(imported), xml(reimported));
+		}
+
+		Collaboration withoutDelay = importTimer("");
+		assertNull(delay(withoutDelay));
+		assertFalse(xml(withoutDelay).contains("timeDuration"));
+	}
+
+	/** The forms of a duration other tools write. */
+	public void testImportTimerDuration() {
+		checkDuration(TimeUnit.MINUTES.toMillis(30), "PT30M");
+		checkDuration(TimeUnit.HOURS.toMillis(36), "P1DT12H");
+		checkDuration(TimeUnit.DAYS.toMillis(14), "P2W");
+		checkDuration(TimeUnit.DAYS.toMillis(10), "P10D");
+		checkDuration(TimeUnit.DAYS.toMillis(1) + 500, "P0Y0M1DT0H0M0.5S");
+
+		Collaboration formatted = importTimer(
+			"<timeDuration xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xsi:type=\"tFormalExpression\">\n"
+				+ "	PT5M\n</timeDuration>");
+		assertEquals(Long.valueOf(TimeUnit.MINUTES.toMillis(5)), delay(formatted));
+		assertNull(delay(importTimer("<timeDuration/>")));
+	}
+
+	private void checkDuration(long expected, String duration) {
+		assertEquals(Long.valueOf(expected), delay(importTimer("<timeDuration>" + duration + "</timeDuration>")));
+	}
+
+	/** A time that cannot be represented is reported with the name of the event. */
+	public void testImportUnsupportedTimer() {
+		checkUnsupported("timeDate", "2030-01-01T00:00:00Z", "timeDate");
+		checkUnsupported("timeCycle", "R3/PT10H", "timeCycle");
+		for (String duration : List.of("${delay}", "P1M", "P1Y", "PT", "P", "20s", "-PT5M", "PT-5M", "P99999999999999999W",
+			"P9999999999999D")) {
+			checkUnsupported("timeDuration", duration, duration);
+		}
+	}
+
+	private void checkUnsupported(String form, String value, String expected) {
+		try {
+			importTimer("<" + form + ">" + value + "</" + form + ">");
+			fail("Must be refused: " + value);
+		} catch (I18NRuntimeException ex) {
+			ResKey problem = ((I18NRuntimeException) ex.getCause()).getErrorKey();
+			String message = Resources.getInstance().getString(problem);
+			assertContains(TIMER_NAME, message);
+			assertContains(expected, message);
+		}
+	}
+
+	/** Changing the diagram keeps the delay, reading a file with its extensions sets it. */
+	public void testUpdateTimer() throws IOException {
+		Collaboration collaboration = importTimer("<timeDuration>PT5M</timeDuration>");
+		Long original = Long.valueOf(TimeUnit.MINUTES.toMillis(5));
+
+		String diagram = xml(collaboration).replaceAll("<([^>]*)timeDuration>[^<]*</[^>]*>", "")
+			.replace(TIMER_NAME, "Renamed");
+		assertFalse(diagram.contains("timeDuration"));
+		inTx(() -> {
+			BPMLDefinitions.updateFromDiagram(collaboration, diagram);
+			return null;
+		});
+		assertNotNull(findNode(collaboration, StartEvent.class, "Renamed"));
+		assertEquals(original, delay(collaboration));
+
+		BinaryData file = BinaryDataFactory.createBinaryData(
+			xml(collaboration).replace("PT5M", "PT7M").getBytes(StandardCharsets.UTF_8), "text/xml", "x.bpmn");
+		inTx(() -> {
+			BPMLDefinitions.updateCollaboration(collaboration, file, false);
+			return null;
+		});
+		assertEquals(original, delay(collaboration));
+		inTx(() -> {
+			BPMLDefinitions.updateCollaboration(collaboration, file, true);
+			return null;
+		});
+		assertEquals(Long.valueOf(TimeUnit.MINUTES.toMillis(7)), delay(collaboration));
+	}
+
+	private static Long delay(Collaboration collaboration) {
+		StartEvent event = findNode(collaboration, StartEvent.class, null);
+		return ((TimerEventDefinition) event.getDefinition()).getDelayInMillis();
+	}
+
+	/** A workflow written by another tool: a start event with a timer. */
+	private static Collaboration importTimer(String time) {
+		String xml = "<definitions xmlns=\"http://www.omg.org/spec/BPMN/20100524/MODEL\">"
+			+ "<collaboration id=\"C\" name=\"Timer\"><participant id=\"P\" name=\"Timer\" processRef=\"X\"/></collaboration>"
+			+ "<process id=\"X\"><startEvent id=\"S\" name=\"" + TIMER_NAME + "\"><outgoing>F</outgoing>"
+			+ "<timerEventDefinition id=\"T\">" + time + "</timerEventDefinition></startEvent>"
+			+ "<endEvent id=\"E\"><incoming>F</incoming></endEvent>"
+			+ "<sequenceFlow id=\"F\" sourceRef=\"S\" targetRef=\"E\"/></process></definitions>";
+		BinaryData data =
+			BinaryDataFactory.createBinaryData(xml.getBytes(StandardCharsets.UTF_8), "text/xml", "timer.bpmn");
+		return inTx(() -> BPMLDefinitions.importCollaboration(data));
 	}
 
 	public void testImportInvalid() {

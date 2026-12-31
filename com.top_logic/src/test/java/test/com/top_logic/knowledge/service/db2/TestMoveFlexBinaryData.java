@@ -54,8 +54,7 @@ import com.top_logic.util.TLContext;
  * </p>
  *
  * <p>
- * A second pair of tables of the same layout, as the journal of changes uses them, tests the
- * configuration of the source and target type.
+ * A second pair of tables of the same layout tests the configuration of the source and target type.
  * </p>
  *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
@@ -72,8 +71,7 @@ public class TestMoveFlexBinaryData extends AbstractBinaryMigrationTest {
 	private static final String BINARY_VALUE_TYPE = "TestMoveBinaryValue";
 
 	/**
-	 * A second pair of a table of dynamic attribute values and a table of dynamic binary values, as
-	 * the journal of changes creates them.
+	 * A second pair of a table of dynamic attribute values and a table of dynamic binary values.
 	 */
 	private static final TypeProvider VALUE_TYPES = (log, typeFactory, typeRepository) -> {
 		try {

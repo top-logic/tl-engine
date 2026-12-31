@@ -63,7 +63,7 @@ public class ScheduleTaskCommandHandler extends PreconditionCommandHandler {
 			return new Failure(I18NConstants.SCHEDULER_SUSPENDED);
 		}
 		String taskName = task.getName();
-		if (!Utils.equals(task.getLog().getState(), TaskState.INACTIVE)) {
+		if (!Utils.equals(Scheduler.getState(task), TaskState.INACTIVE)) {
 			return new Failure(I18NConstants.TASK_RUNNING__TASK.fill(taskName));
 		}
 		if (!Scheduler.getSchedulerInstance().getKnownTopLevelTasks().contains(task)) {

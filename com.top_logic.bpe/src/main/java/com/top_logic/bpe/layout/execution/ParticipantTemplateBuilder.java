@@ -50,9 +50,10 @@ public class ParticipantTemplateBuilder implements TemplateResolver {
 		return () -> {
 			List<FormDefinitionTemplate> templates = new ArrayList<>();
 			Process process = participant.getProcess();
-			TLClass modelType = process.getParticipant().getModelType();
+			TLClass modelType = participant.getModelType();
 
-			for (Lane lane : process.getLanes()) {
+			List<? extends Lane> lanes = process == null ? List.of() : process.getLanes();
+			for (Lane lane : lanes) {
 				Set<? extends Node> nodes = lane.getNodes();
 
 				for (Node node : nodes) {
@@ -71,7 +72,9 @@ public class ParticipantTemplateBuilder implements TemplateResolver {
 				}
 			}
 		
-			addModelTypeForms(templates, modelType);
+			if (modelType != null) {
+				addModelTypeForms(templates, modelType);
+			}
 
 			return templates;
 		};

@@ -5,7 +5,7 @@ import { useCommandFocus, useNotedFocus } from './barFocus';
 import { returnFocus } from './listFocus';
 import { DrawerFocusByContainerContext, DrawerFocusFallbackContext, DrawerSubjectContext, drawerFocus } from './TLDrawer';
 
-const { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef } = React;
+const { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } = React;
 
 const I18N_KEYS = {
   'js.adaptiveDetail.back': 'Back to {0}',
@@ -28,20 +28,22 @@ function idOf(control: unknown): string {
 }
 
 /**
- * The region displaying the given child, identified by the child's control, covered while the child is parked. Only the
- * child that is displayed reports its fill to the container of the element.
+ * The region displaying the given child, identified by the child's control. Only the child that is not parked reports
+ * its fill to the container of the element.
  *
+ * @param isCovered whether the region is hidden behind the one of the detail: while the child is parked, and until its
+ *        fill has reached the containers around the element when it is displayed again.
  * @param isReplaced whether the child is a selector the detail replaces, see {@link ChoiceReplacesSelector}.
  * @param onFocus told the ID of the displayed control and the element in it that takes the focus.
  */
-function region(control: unknown, isParked: boolean, isReplaced: boolean,
+function region(control: unknown, isParked: boolean, isCovered: boolean, isReplaced: boolean,
     onFocus: (controlId: string, focused: HTMLElement) => void): React.ReactElement {
   const controlId = idOf(control);
   return (
     <div
       key={controlId}
       className="tl-adaptive-detail__pane tl-region"
-      data-tl-state={stateAttr(isParked && 'covered')}
+      data-tl-state={stateAttr(isCovered && 'covered')}
       onFocus={event => {
         // An event of an overlay reaches the region it is anchored in, too.
         if (event.target !== event.currentTarget && event.currentTarget.contains(event.target)) {
@@ -151,6 +153,13 @@ const TLAdaptiveDetail: React.FC<TLCellProps> = ({ controlId }) => {
   const contentId = idOf(content);
   const parkedId = idOf(parked);
 
+  // The selector whose region is covered, empty for none. A selector displayed again stays covered for the one rendering
+  // in which it reports its fill: it is uncovered together with the containers around this element that fill for it.
+  // Uncovered before, it would be laid out as high as its content, and a list in it would lose its scroll position.
+  const [coveredId, setCoveredId] = useState(parkedId);
+  useLayoutEffect(() => setCoveredId(parkedId), [parkedId]);
+  const isUncovering = contentId !== '' && contentId === coveredId;
+
   /**
    * The element in the displayed list taking the focus, see {@link returnFocus}.
    */
@@ -189,6 +198,8 @@ const TLAdaptiveDetail: React.FC<TLCellProps> = ({ controlId }) => {
   }, [controlId, contentId, parkedId, hasOverlay]);
 
   useEffect(() => {
+    // A region that is still covered takes no focus.
+    if (isUncovering) return;
     const wasParked = wasParkedRef.current;
     const isBack = !!wasParked && wasParked === contentId;
     const isOpened = wasParked !== null && parkedId !== '' && parkedId !== wasParked;
@@ -219,7 +230,7 @@ const TLAdaptiveDetail: React.FC<TLCellProps> = ({ controlId }) => {
         return (!!rootRef.current?.contains(active) || bar.contains(active)) && !isInField;
       });
     }
-  }, [controlId, contentId, parkedId, focusInContent, focusInPresentation, backLink, notedRef, bar.contains]);
+  }, [controlId, contentId, parkedId, isUncovering, focusInContent, focusInPresentation, backLink, notedRef, bar.contains]);
 
   const backLabel = previous ? i18n['js.adaptiveDetail.back'].replace('{0}', () => previous.label) : '';
 
@@ -256,8 +267,8 @@ const TLAdaptiveDetail: React.FC<TLCellProps> = ({ controlId }) => {
           {/* The parked selector first: it keeps its place when it is parked and when it is shown again, since moving its
               element in the document would lose its scroll positions. */}
           <HeadOffer head={previous ? bar.head : outerHead} to={contentId}>
-            {!!parked && region(parked, true, isReplacing, noteFocus)}
-            {!!content && region(content, false, isReplacing && !parked, noteFocus)}
+            {!!parked && region(parked, true, true, isReplacing, noteFocus)}
+            {!!content && region(content, false, isUncovering, isReplacing && !parked, noteFocus)}
           </HeadOffer>
         </div>
         {overlay ? (

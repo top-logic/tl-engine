@@ -1,0 +1,259 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<bpmn:definitions
+	xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+	xmlns:tl="http://www.top-logic.com/ns/BPMN/extensions/7.0"
+	targetNamespace="http://bpmn.io/schema/bpmn"
+>
+	<bpmn:collaboration id="AllElements">
+		<bpmn:participant id="Pool"
+			name="Pool"
+			processRef="AllProcess"
+		/>
+		<bpmn:textAnnotation id="PoolNote">
+			<bpmn:text>Note</bpmn:text>
+		</bpmn:textAnnotation>
+		<bpmn:association id="PoolLink"
+			sourceRef="Pool"
+			targetRef="PoolNote"
+		/>
+		<bpmn:extensionElements>
+			<tl:name value="All elements"/>
+		</bpmn:extensionElements>
+	</bpmn:collaboration>
+	<bpmn:process id="AllProcess"
+		isExecutable="false"
+	>
+		<bpmn:laneSet>
+			<bpmn:lane id="Lane"
+				name="Lane"
+			>
+				<bpmn:flowNodeRef>Task</bpmn:flowNodeRef>
+				<bpmn:flowNodeRef>BusinessRuleTask</bpmn:flowNodeRef>
+				<bpmn:flowNodeRef>ServiceTask</bpmn:flowNodeRef>
+				<bpmn:extensionElements>
+					<tl:actorRule><![CDATA[x -> null]]></tl:actorRule>
+				</bpmn:extensionElements>
+			</bpmn:lane>
+		</bpmn:laneSet>
+		<bpmn:task id="Task"
+			name="Task"
+		/>
+		<bpmn:businessRuleTask id="BusinessRuleTask"
+			name="BusinessRuleTask"
+		/>
+		<bpmn:serviceTask id="ServiceTask"
+			name="ServiceTask"
+		/>
+		<bpmn:sendTask id="SendTask"
+			name="SendTask"
+		/>
+		<bpmn:receiveTask id="ReceiveTask"
+			name="ReceiveTask"
+		/>
+		<bpmn:manualTask id="ManualTask"
+			name="ManualTask"
+		/>
+		<bpmn:userTask id="UserTask"
+			name="UserTask"
+		/>
+		<bpmn:scriptTask id="ScriptTask"
+			name="ScriptTask"
+		/>
+		<bpmn:callActivity id="CallActivity"
+			name="CallActivity"
+		/>
+		<bpmn:exclusiveGateway id="ExclusiveGateway"
+			default="Flow_10"
+			name="ExclusiveGateway"
+		/>
+		<bpmn:inclusiveGateway id="InclusiveGateway"
+			default="Flow_11"
+			name="InclusiveGateway"
+		/>
+		<bpmn:complexGateway id="ComplexGateway"
+			default="Flow_12"
+			name="ComplexGateway"
+		/>
+		<bpmn:parallelGateway id="ParallelGateway"
+			name="ParallelGateway"
+		/>
+		<bpmn:eventBasedGateway id="EventBasedGateway"
+			name="EventBasedGateway"
+		/>
+		<bpmn:boundaryEvent id="OnConditional"
+			attachedToRef="ManualTask"
+			name="OnConditional"
+		>
+			<bpmn:conditionalEventDefinition/>
+		</bpmn:boundaryEvent>
+		<bpmn:boundaryEvent id="OnError"
+			attachedToRef="ManualTask"
+			name="OnError"
+		>
+			<bpmn:errorEventDefinition/>
+		</bpmn:boundaryEvent>
+		<bpmn:boundaryEvent id="OnCancel"
+			attachedToRef="ManualTask"
+			name="OnCancel"
+		>
+			<bpmn:cancelEventDefinition/>
+		</bpmn:boundaryEvent>
+		<bpmn:boundaryEvent id="OnSignal"
+			attachedToRef="ManualTask"
+			name="OnSignal"
+		>
+			<bpmn:signalEventDefinition/>
+		</bpmn:boundaryEvent>
+		<bpmn:boundaryEvent id="OnCompensate"
+			attachedToRef="ManualTask"
+			name="OnCompensate"
+		>
+			<bpmn:compensateEventDefinition/>
+		</bpmn:boundaryEvent>
+		<bpmn:boundaryEvent id="OnMessage"
+			attachedToRef="ManualTask"
+			name="OnMessage"
+		>
+			<bpmn:messageEventDefinition/>
+		</bpmn:boundaryEvent>
+		<bpmn:boundaryEvent id="OnTimer"
+			attachedToRef="ManualTask"
+			name="OnTimer"
+		>
+			<bpmn:timerEventDefinition/>
+		</bpmn:boundaryEvent>
+		<bpmn:boundaryEvent id="OnEscalation"
+			attachedToRef="ManualTask"
+			name="OnEscalation"
+		>
+			<bpmn:escalationEventDefinition/>
+		</bpmn:boundaryEvent>
+		<bpmn:boundaryEvent id="OnTerminate"
+			attachedToRef="ManualTask"
+			name="OnTerminate"
+		>
+			<bpmn:terminateEventDefinition/>
+		</bpmn:boundaryEvent>
+		<bpmn:subProcess id="SubProcess"
+			name="SubProcess"
+		>
+			<bpmn:laneSet>
+				<bpmn:lane id="SubLane"
+					name="SubLane"
+				>
+					<bpmn:flowNodeRef>SubStart</bpmn:flowNodeRef>
+					<bpmn:flowNodeRef>SubTask</bpmn:flowNodeRef>
+				</bpmn:lane>
+			</bpmn:laneSet>
+			<bpmn:startEvent id="SubStart"
+				name="SubStart"
+			/>
+			<bpmn:manualTask id="SubTask"
+				name="SubTask"
+			/>
+			<bpmn:sequenceFlow id="SubFlow"
+				sourceRef="SubStart"
+				targetRef="SubTask"
+			/>
+			<bpmn:textAnnotation id="SubNote">
+				<bpmn:text>Note</bpmn:text>
+			</bpmn:textAnnotation>
+			<bpmn:association id="SubLink"
+				sourceRef="SubTask"
+				targetRef="SubNote"
+			/>
+		</bpmn:subProcess>
+		<bpmn:startEvent id="StartEvent"
+			name="StartEvent"
+		/>
+		<bpmn:intermediateCatchEvent id="IntermediateCatchEvent"
+			name="IntermediateCatchEvent"
+		/>
+		<bpmn:intermediateThrowEvent id="IntermediateThrowEvent"
+			name="IntermediateThrowEvent"
+		/>
+		<bpmn:endEvent id="EndEvent"
+			name="EndEvent"
+		/>
+		<bpmn:sequenceFlow id="Flow_1"
+			sourceRef="Task"
+			targetRef="BusinessRuleTask"
+		/>
+		<bpmn:sequenceFlow id="Flow_2"
+			sourceRef="BusinessRuleTask"
+			targetRef="ServiceTask"
+		/>
+		<bpmn:sequenceFlow id="Flow_3"
+			sourceRef="ServiceTask"
+			targetRef="SendTask"
+		/>
+		<bpmn:sequenceFlow id="Flow_4"
+			sourceRef="SendTask"
+			targetRef="ReceiveTask"
+		/>
+		<bpmn:sequenceFlow id="Flow_5"
+			sourceRef="ReceiveTask"
+			targetRef="ManualTask"
+		/>
+		<bpmn:sequenceFlow id="Flow_6"
+			sourceRef="ManualTask"
+			targetRef="UserTask"
+		/>
+		<bpmn:sequenceFlow id="Flow_7"
+			sourceRef="UserTask"
+			targetRef="ScriptTask"
+		/>
+		<bpmn:sequenceFlow id="Flow_8"
+			sourceRef="ScriptTask"
+			targetRef="CallActivity"
+		/>
+		<bpmn:sequenceFlow id="Flow_9"
+			sourceRef="CallActivity"
+			targetRef="ExclusiveGateway"
+		/>
+		<bpmn:sequenceFlow id="Flow_10"
+			sourceRef="ExclusiveGateway"
+			targetRef="InclusiveGateway"
+		/>
+		<bpmn:sequenceFlow id="Flow_11"
+			sourceRef="InclusiveGateway"
+			targetRef="ComplexGateway"
+		/>
+		<bpmn:sequenceFlow id="Flow_12"
+			sourceRef="ComplexGateway"
+			targetRef="ParallelGateway"
+		/>
+		<bpmn:sequenceFlow id="Flow_13"
+			sourceRef="ParallelGateway"
+			targetRef="EventBasedGateway"
+		/>
+		<bpmn:sequenceFlow id="Flow_14"
+			sourceRef="EventBasedGateway"
+			targetRef="SubProcess"
+		/>
+		<bpmn:sequenceFlow id="Flow_15"
+			sourceRef="SubProcess"
+			targetRef="StartEvent"
+		/>
+		<bpmn:sequenceFlow id="Flow_16"
+			sourceRef="StartEvent"
+			targetRef="IntermediateCatchEvent"
+		/>
+		<bpmn:sequenceFlow id="Flow_17"
+			sourceRef="IntermediateCatchEvent"
+			targetRef="IntermediateThrowEvent"
+		/>
+		<bpmn:sequenceFlow id="Flow_18"
+			sourceRef="IntermediateThrowEvent"
+			targetRef="EndEvent"
+		/>
+		<bpmn:textAnnotation id="Note">
+			<bpmn:text>Note</bpmn:text>
+		</bpmn:textAnnotation>
+		<bpmn:association id="Link"
+			sourceRef="ManualTask"
+			targetRef="Note"
+		/>
+	</bpmn:process>
+</bpmn:definitions>

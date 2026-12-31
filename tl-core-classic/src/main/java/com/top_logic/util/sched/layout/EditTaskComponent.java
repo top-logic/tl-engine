@@ -36,6 +36,7 @@ import com.top_logic.util.sched.layout.table.TaskAccessor;
 import com.top_logic.util.sched.layout.table.results.TaskResultAccessor;
 import com.top_logic.util.sched.task.Task;
 import com.top_logic.util.sched.task.TaskState;
+import com.top_logic.util.sched.task.duedate.DueDateTask;
 import com.top_logic.util.sched.task.result.TaskResult;
 import com.top_logic.util.sched.task.result.TaskResult.ResultType;
 import com.top_logic.util.sched.task.schedule.SchedulingAlgorithm;
@@ -100,12 +101,16 @@ public class EditTaskComponent extends EditComponent {
         if (theModel != null) {
         	DateFormat        theFormat = HTMLFormatter.getInstance().getShortDateTimeFormat();
         	FormGroup         theGroup   = new FormGroup(NAME_GROUP_BASIC, theResPrefix);
-        	TaskResult currentResult = theModel.getLog().getCurrentResult();
+			TaskResult currentResult = TaskAccessor.getCurrentResult(theModel);
 			FormGroup stateGroup = new FormGroup(NAME_GROUP_STATE, getResPrefix());
         	
         	theGroup.addMember(newStringField(TaskAccessor.NAME, TaskAccessor.INSTANCE.getValue(theModel, TaskAccessor.NAME), IMMUTABLE));
         	stateGroup.addMember(newComplexField(TaskAccessor.LAST_SCHEDULE, theFormat, TaskAccessor.INSTANCE.getValue(theModel, TaskAccessor.LAST_SCHEDULE), IMMUTABLE));
         	stateGroup.addMember(newComplexField(TaskAccessor.NEXT_SCHEDULE, theFormat, TaskAccessor.INSTANCE.getValue(theModel, TaskAccessor.NEXT_SCHEDULE), IMMUTABLE));
+			if (theModel instanceof DueDateTask<?, ?> dueDateTask && dueDateTask.isPositionRemembered()) {
+				stateGroup.addMember(newComplexField(TaskAccessor.POSITION, theFormat,
+					TaskAccessor.INSTANCE.getValue(theModel, TaskAccessor.POSITION), IMMUTABLE));
+			}
         	stateGroup.addMember(newComplexField(TaskResultAccessor.START_DATE, theFormat, TaskResultAccessor.INSTANCE.getValue(currentResult, TaskResultAccessor.START_DATE), IMMUTABLE));
         	stateGroup.addMember(newComplexField(TaskResultAccessor.END_DATE, theFormat, TaskResultAccessor.INSTANCE.getValue(currentResult, TaskResultAccessor.END_DATE), IMMUTABLE));
         	stateGroup.addMember(newStringField(TaskResultAccessor.DURATION, renderInterval((Long)TaskResultAccessor.INSTANCE.getValue(currentResult, TaskResultAccessor.DURATION)), IMMUTABLE));

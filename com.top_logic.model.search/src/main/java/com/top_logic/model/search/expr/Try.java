@@ -8,12 +8,12 @@ package com.top_logic.model.search.expr;
 import static com.top_logic.model.search.expr.SearchExpressionFactory.*;
 
 import com.top_logic.basic.config.InstantiationContext;
-import com.top_logic.basic.exception.I18NFailure;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.config.operations.AbstractSimpleMethodBuilder;
 import com.top_logic.model.search.expr.config.operations.ArgumentDescriptor;
 import com.top_logic.model.search.expr.query.Args;
 import com.top_logic.model.search.expr.visit.Visitor;
+import com.top_logic.util.error.FailureWithValue;
 
 /**
  * {@link SearchExpression} implementing try-catch functionality for exception handling.
@@ -91,25 +91,10 @@ public class Try extends SearchExpression {
 			if (_catchBlock == null) {
 				return null;
 			}
-			
-			// Determine the error message to pass to the catch block
-			Object errorMessage;
-			if (e instanceof I18NFailure i18nEx) {
-				errorMessage = i18nEx.getErrorKey();
-			} else {
-				errorMessage = e.getMessage();
-			}
-
-			// The value passed to throw(), or null if the error did not originate from throw().
-			Object value;
-			if (e instanceof ScriptAbort abort) {
-				value = abort.getValue();
-			} else {
-				value = null;
-			}
 
 			// Execute the catch block with the error message and the thrown value as arguments.
-			return _catchBlock.evalFunction(definitions).eval(definitions, errorMessage, value);
+			return _catchBlock.evalFunction(definitions).eval(definitions, FailureWithValue.message(e),
+				FailureWithValue.value(e));
 		}
 	}
 

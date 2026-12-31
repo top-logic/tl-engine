@@ -7,12 +7,8 @@ package com.top_logic.contact.business;
 
 import static com.top_logic.knowledge.search.ExpressionFactory.*;
 
-import java.util.Collection;
-import java.util.Iterator;
 import java.util.List;
-import java.util.Map;
 
-import com.top_logic.basic.Logger;
 import com.top_logic.basic.NamedConstant;
 import com.top_logic.basic.TLID;
 import com.top_logic.dob.DataObject;
@@ -21,12 +17,7 @@ import com.top_logic.dob.MetaObject;
 import com.top_logic.dob.ex.NoSuchAttributeException;
 import com.top_logic.dob.ex.UnknownTypeException;
 import com.top_logic.dob.util.MetaObjectUtils;
-import com.top_logic.element.meta.kbbased.AbstractAttributedWrapperJournalDelegate;
 import com.top_logic.element.meta.kbbased.AttributedWrapper;
-import com.top_logic.knowledge.journal.AssociationCreatedDeletedJournalEntryGenerator;
-import com.top_logic.knowledge.journal.JournalAttributeEntry;
-import com.top_logic.knowledge.journal.JournalEntry;
-import com.top_logic.knowledge.journal.Journallable;
 import com.top_logic.knowledge.objects.KnowledgeObject;
 import com.top_logic.knowledge.search.CompiledQuery;
 import com.top_logic.knowledge.search.ParameterDeclaration;
@@ -36,7 +27,6 @@ import com.top_logic.knowledge.search.SetExpression;
 import com.top_logic.knowledge.service.CompiledQueryCache;
 import com.top_logic.knowledge.service.KnowledgeBase;
 import com.top_logic.knowledge.service.KnowledgeBaseRuntimeException;
-import com.top_logic.knowledge.wrap.Wrapper;
 import com.top_logic.knowledge.wrap.WrapperFactory;
 
 /**
@@ -44,7 +34,7 @@ import com.top_logic.knowledge.wrap.WrapperFactory;
  * 
  * @author <a href=mailto:jco@top-logic.com>jco </a>
  */
-public abstract class AbstractContact extends AttributedWrapper implements Journallable {
+public abstract class AbstractContact extends AttributedWrapper {
 	
 	private static final NamedConstant FKEY2_CACHE_KEY = new NamedConstant("FKEY2");
 
@@ -76,33 +66,6 @@ public abstract class AbstractContact extends AttributedWrapper implements Journ
 
 	public AbstractContact(KnowledgeObject ko) {
 		super(ko);
-	}
-
-	@Override
-	public JournalEntry getJournalEntry(Map someChanged, Map someCreated, Map someRemoved) {
-		JournalEntry theEntry = null;
-		try {
-			LocalJournalEntryDelegate theDelegate = new LocalJournalEntryDelegate();
-			theEntry = theDelegate.getJournalEntry();
-			Collection theAssociationEntries = AssociationCreatedDeletedJournalEntryGenerator.getEntries(this, someChanged, someCreated, someRemoved);
-			Iterator theIt = theAssociationEntries.iterator();
-			while (theIt.hasNext()) {
-				JournalAttributeEntry theAE = (JournalAttributeEntry) theIt.next();
-				theEntry.addAttribute(theAE);
-
-			}
-			// theEntry.addAttribute(new
-			// MessageJournalAttributeEntryImpl("blubAtt","String","test",(new
-			// Date()).toString()));
-		} catch (Exception e) {
-			Logger.error("Journal entry could not be generated.", e, this);
-		}
-		return theEntry;
-	}
-
-	@Override
-	public String getJournalType() {
-		return tType().getName();
 	}
 
     /**
@@ -162,20 +125,6 @@ public abstract class AbstractContact extends AttributedWrapper implements Journ
     public String getRemarks() {
 		return tGetDataString(REMARKS_ATTRIBUTE);
     }
-
-    /**
-	 * Delegate class to provide journalling functionallity.
-	 */
-	protected class LocalJournalEntryDelegate extends AbstractAttributedWrapperJournalDelegate {
-		public LocalJournalEntryDelegate() {
-			super();
-		}
-
-		@Override
-		protected Wrapper getWrapper() {
-			return AbstractContact.this;
-		}
-	}
 
     /**
      * Fetch a {@link AbstractContact} by its identifier.

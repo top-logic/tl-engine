@@ -11,7 +11,7 @@ kann: füllen (`tl-fill`) und erst beim Zeigen erscheinen (`tl-reveal-on-hover`)
 | `TLStack` | `direction`, `gap`, `align`, `justify`, `wrap`, `growFirst`, `fullLine`, `fill`, `maxWidth`, `itemClass` | `tl-stack` mit `tl-stack--<richtung>`, `--gap-<stufe>`, `--align-<wert>`, `--justify-<wert>`, `--wrap`, `--grow-first`, `--full-line` (über die ganze Zeile eines Formular-Rasters); mit `fill` zusätzlich `tl-fill` (nimmt die Höhe des Behälters, unabhängig von den Kindern); mit `maxWidth` zusätzlich `tl-bounded`. |
 | `TLGrid` | `columns`, `minColumnWidth`, `maxColumns`, `gap`, `maxWidth`, `itemClass` | `tl-grid tl-grid--gap-<stufe>`; die Spaltenvorlage inline; Abstand im TSX aus derselben Stufe |
 | `TLInset` | `child`, `size` (`default` \| `compact`) | `tl-inset`, in einem Panel `tl-inset--panel` (aus `useSurface()`), mit `size` `compact` überall `tl-inset--compact` |
-| `TLAnchor` | `child`, `anchor` | `tl-anchor` mit `data-tl-anchor` um einen Inhalt; gestaltet nur in einer eingeklappten Fläche (`split.contract.md`) |
+| `TLAnchor` | `child`, `anchor` | `tl-anchor tl-stack tl-stack--column` mit `data-tl-anchor` um einen Inhalt: eine Spalte, so hoch wie ihr Inhalt; füllt er, zusätzlich `tl-fill` |
 | `TLDeckPane` | `activeChild` | `tl-deck`: ohne eigene Box (`display: contents`), das gezeigte Kind steht im Behälter des Decks; füllt das gezeigte Kind, trägt das Deck `tl-fill` |
 | begrenzte Region | — | `tl-region` an der Fläche, die ihren einen Inhalt hält: Split-Fläche (`tl-split__pane`), Reiterinhalt der TabBar (`tl-tabs__panel`), `tl-app-shell__content`, `tl-sidebar__content`, `tl-adaptive-detail__content`, Körper von Fenster (`tl-dialog__body`) und Drawer (`tl-drawer__body`) |
 | Hülle wiederholter Kinder | `itemClass` | `tl-item` und die konfigurierte Klasse; Position als `--item-index` (0-basiert) |
@@ -34,7 +34,7 @@ behält `--tl-size-11`, eine Tabelle und ein Chart-Diagramm ihr eigenes Minimum:
 einem niedrigen Bildschirm scrollt dann der nächste Rollbereich, statt den Inhalt auf nichts zu drücken. Viewport und Mount-Punkt sind der Seitenrahmen der Engine (`tlReactBase.css`), nicht
 Teil des Pakets.
 
-Ein Diagramm (`tl-chart`) füllt und behält dabei eine Mindesthöhe. Die Reihen darum (`tl-stack`, `tl-inset`, `tl-item`)
+Ein Diagramm (`tl-chart`) füllt und behält dabei eine Mindesthöhe, auch in einem Deck oder einer Kontextmenü-Region. Die Reihen darum (`tl-stack`, `tl-inset`, `tl-item`)
 schrumpfen nicht unter sie und ihren übrigen Inhalt: auf einer Seite, die höher ist als ihre Region, folgt der nächste
 Inhalt unter dem Diagramm, und die Region scrollt. Füllt in einer solchen Reihe noch etwas anderes (eine Tabelle, ein
 Panel), schrumpft sie wie jedes füllende Kind.

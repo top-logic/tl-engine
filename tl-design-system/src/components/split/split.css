@@ -29,8 +29,8 @@
    Fläche ist so hoch wie ihr Inhalt. Ein füllender Inhalt (tl-fill) hat keine eigene Höhe: seine Fläche ist genau so
    hoch wie der sichtbare Bereich des scrollenden Splits — in der scrollenden Spalte bezieht sich 100 % auf dessen Höhe,
    in einem Split darin setzt TLSplitPanel die gemessene Höhe an die Fläche. Die Füllklasse sitzt am Wurzelelement des
-   Inhalts, dem direkten Kind der Fläche; ein Deck (tl-deck, ohne eigene Box) trägt sie, solange das Kind, das es
-   zeigt, füllt. */
+   Inhalts, dem direkten Kind der Fläche; ein Deck (tl-deck) und eine Kontextmenü-Region
+   (tl-menu-region), beide ohne eigene Box, tragen sie, solange ihr Kind füllt. */
 .tl-split[data-tl-state~="stacked"] {
   flex-direction: column;
 }
@@ -150,11 +150,6 @@
 .tl-split__pane[data-tl-state~="collapsed"] :is(.tl-panel[data-tl-state~="minimized"], :has(.tl-panel[data-tl-state~="minimized"])):not(.tl-split__pane, .tl-split__pane[data-tl-state~="collapsed"] .tl-drawer *) {
   flex: 1 1 auto;
   min-height: 0;
-}
-
-.tl-split__pane[data-tl-state~="collapsed"] .tl-anchor:not(.tl-split__pane[data-tl-state~="collapsed"] .tl-drawer *) {
-  display: flex;
-  flex-direction: column;
 }
 
 /* Eingeklappt ist die Fläche so schmal oder so niedrig wie der Kopf des minimierten Panels: ein Inset um das Panel hält

@@ -22,6 +22,7 @@ import java.util.function.Supplier;
 import com.top_logic.basic.ArrayUtil;
 import com.top_logic.basic.CollectionUtil;
 import com.top_logic.basic.ConfigurationError;
+import com.top_logic.basic.IdentifierUtil;
 import com.top_logic.basic.TLID;
 import com.top_logic.basic.col.Filter;
 import com.top_logic.basic.col.Mapping;
@@ -646,6 +647,51 @@ public class KBUtils {
 		}
 
 		return compareIds(ko1.getObjectName(), ko2.getObjectName());
+	}
+
+	/**
+	 * Total order of objects: by their {@link #compareKey(ObjectKey, ObjectKey) identifier}, and by
+	 * their table, if objects of different tables have the same identifier.
+	 */
+	public static final Comparator<ObjectKey> KEY_ORDER =
+		((Comparator<ObjectKey>) KBUtils::compareKey).thenComparing(key -> key.getObjectType().getName());
+
+	private static final char KEY_SEPARATOR = '/';
+
+	/**
+	 * Representation of the object with the given key as string. The revision of the key is not part
+	 * of it.
+	 *
+	 * @see #decodeCurrentKey(MORepository, String)
+	 */
+	public static String encodeCurrentKey(ObjectKey key) {
+		return key.getObjectType().getName() + KEY_SEPARATOR + key.getBranchContext() + KEY_SEPARATOR
+			+ IdentifierUtil.toExternalForm(key.getObjectName());
+	}
+
+	/**
+	 * Inverse operation of {@link #encodeCurrentKey(ObjectKey)}.
+	 *
+	 * @param tables
+	 *        The tables of the {@link KnowledgeBase}.
+	 * @return The key of the current version of the object. It is not checked, whether the object
+	 *         exists.
+	 * @throws IllegalArgumentException
+	 *         If the string has an invalid format.
+	 * @throws UnknownTypeException
+	 *         If the table of the object does not exist.
+	 */
+	public static ObjectKey decodeCurrentKey(MORepository tables, String encodedKey) throws UnknownTypeException {
+		int idSeparator = encodedKey.lastIndexOf(KEY_SEPARATOR);
+		int branchSeparator = idSeparator < 0 ? -1 : encodedKey.lastIndexOf(KEY_SEPARATOR, idSeparator - 1);
+		if (branchSeparator < 0) {
+			throw new IllegalArgumentException("Invalid object key: " + encodedKey);
+		}
+		// The name of the table is not restricted, it may contain the separator.
+		String table = encodedKey.substring(0, branchSeparator);
+		long branch = Long.parseLong(encodedKey.substring(branchSeparator + 1, idSeparator));
+		TLID id = IdentifierUtil.fromExternalForm(encodedKey.substring(idSeparator + 1));
+		return createObjectKey(branch, Revision.CURRENT_REV, tables.getMetaObject(table), id);
 	}
 
 	/**

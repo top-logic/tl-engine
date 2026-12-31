@@ -20,6 +20,7 @@ import com.top_logic.layout.react.protocol.PatchEvent;
 import com.top_logic.layout.react.servlet.SSEServlet;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
+import com.top_logic.layout.servlet.EventStreamWriter;
 
 /**
  * Tests that a stream reconnecting after the last event its client received gets the events that
@@ -209,7 +210,7 @@ public class TestStreamReplay extends TestCase {
 			new Class<?>[] { HttpServletRequest.class }, (proxy, method, args) -> {
 				switch (method.getName()) {
 					case "getHeader":
-						return SSEServlet.LAST_EVENT_ID_HEADER.equals(args[0]) ? header : null;
+						return EventStreamWriter.LAST_EVENT_ID_HEADER.equals(args[0]) ? header : null;
 					case "getParameter":
 						return SSEServlet.AFTER_PARAM.equals(args[0]) ? after : null;
 					default:

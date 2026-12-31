@@ -19,9 +19,107 @@
 				</permissions>
 			</instance>
 		</config>
+
+		<!-- Observed objects of com.top_logic.service.openapi.server.stream.TestEventStream. -->
+		<config service-class="com.top_logic.util.model.ModelService">
+			<instance>
+				<declarations>
+					<declaration file="/WEB-INF/model/TestEventStream.model.xml"/>
+				</declarations>
+			</instance>
+		</config>
+
+		<config service-class="com.top_logic.base.services.InitialRolesManager">
+			<instance>
+				<roles>
+					<role name="TestEventStream.Reader">
+						<description>
+							<en>May read a task, but not its secret.</en>
+							<de>Darf eine Aufgabe lesen, aber nicht ihr Geheimnis.</de>
+						</description>
+					</role>
+					<role name="TestEventStream.Keeper">
+						<description>
+							<en>May read the secret of a task.</en>
+							<de>Darf das Geheimnis einer Aufgabe lesen.</de>
+						</description>
+					</role>
+					<role name="TestEventStream.Follower">
+						<description>
+							<en>May read a task, also after it was deleted.</en>
+							<de>Darf eine Aufgabe lesen, auch nachdem sie gelöscht wurde.</de>
+						</description>
+					</role>
+				</roles>
+			</instance>
+		</config>
+
+		<config service-class="com.top_logic.model.security.SecurityConfigurationService">
+			<instance>
+				<security-config>
+					<class name="TestEventStream:Task">
+						<grant
+							operation="Read"
+							roles="TestEventStream.Reader, TestEventStream.Follower"
+						/>
+					</class>
+					<part name="TestEventStream:Task#secret">
+						<grant
+							operation="Read"
+							roles="TestEventStream.Keeper"
+						/>
+					</part>
+				</security-config>
+			</instance>
+		</config>
+
+		<config service-class="com.top_logic.tool.boundsec.manager.AccessManager">
+			<instance>
+				<role-rules>
+					<rules>
+						<rule id="5f0b7a52-1c1f-4f57-9e0c-6d1c0c3a7e01"
+							meta-element="TestEventStream:Task"
+							role="TestEventStream.Reader"
+						>
+							<path>
+								<step attribute="TestEventStream:Task#readers"/>
+							</path>
+						</rule>
+						<rule id="5f0b7a52-1c1f-4f57-9e0c-6d1c0c3a7e02"
+							meta-element="TestEventStream:Task"
+							role="TestEventStream.Keeper"
+						>
+							<path>
+								<step attribute="TestEventStream:Task#keeper"/>
+							</path>
+						</rule>
+						<!-- Also holds for a deleted object, according to its last version. -->
+						<rule id="5f0b7a52-1c1f-4f57-9e0c-6d1c0c3a7e03"
+							history="historic"
+							meta-element="TestEventStream:Task"
+							role="TestEventStream.Follower"
+						>
+							<path>
+								<step attribute="TestEventStream:Task#follower"/>
+							</path>
+						</rule>
+					</rules>
+				</role-rules>
+			</instance>
+		</config>
 	</services>
 
 	<configs>
+		<config config:interface="com.top_logic.basic.db.schema.setup.config.ApplicationTypes">
+			<type-systems>
+				<type-system name="Default">
+					<declarations>
+						<declaration resource="webinf://kbase/TestEventStreamMeta.xml"/>
+					</declarations>
+				</type-system>
+			</type-systems>
+		</config>
+
 		<config config:interface="test.com.top_logic.layout.scripting.runtime.TestedApplication$Config">
 			<additional-servlets>
 				<additional-servlet

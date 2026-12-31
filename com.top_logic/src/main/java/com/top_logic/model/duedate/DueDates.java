@@ -7,7 +7,6 @@ package com.top_logic.model.duedate;
 
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Comparator;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
@@ -87,13 +86,6 @@ import com.top_logic.util.error.TopLogicException;
  *        The type of the objects with dates.
  */
 public class DueDates<T extends TLObject> {
-
-	/**
-	 * The fixed order, in which objects are processed: by their identifier, and by their table, if
-	 * objects of different tables have the same identifier.
-	 */
-	private static final Comparator<ObjectKey> ORDER =
-		((Comparator<ObjectKey>) KBUtils::compareKey).thenComparing(key -> key.getObjectType().getName());
 
 	private final DueDateSource<T> _source;
 
@@ -196,13 +188,13 @@ public class DueDates<T extends TLObject> {
 	 * @param lastProcessed
 	 *        The object that was processed last in this run. Only the objects after it are returned.
 	 *        The object may have been deleted meanwhile. <code>null</code> at the start of the run.
-	 * @return The objects in a fixed order. This includes the objects whose date cannot be
-	 *         calculated.
+	 * @return The objects in the order of {@link KBUtils#KEY_ORDER}. This includes the objects whose
+	 *         date cannot be calculated.
 	 */
 	public List<DueObject<T>> getDue(DueDatePosition run, DueDatePosition done, ObjectKey lastProcessed) {
 		Map<ObjectKey, T> objects = byKey(_source.getObjects());
 		if (lastProcessed != null) {
-			objects.keySet().removeIf(key -> ORDER.compare(key, lastProcessed) <= 0);
+			objects.keySet().removeIf(key -> KBUtils.KEY_ORDER.compare(key, lastProcessed) <= 0);
 		}
 
 		Map<ObjectKey, DueObject<T>> result =
@@ -219,7 +211,7 @@ public class DueDates<T extends TLObject> {
 			return objects;
 		}
 
-		Map<ObjectKey, T> candidates = new TreeMap<>(ORDER);
+		Map<ObjectKey, T> candidates = new TreeMap<>(KBUtils.KEY_ORDER);
 		for (Entry<ObjectKey, DueObject<T>> entry : objects.entrySet()) {
 			DueObject<T> object = entry.getValue();
 			checkHistory(entry.getKey());
@@ -260,7 +252,7 @@ public class DueDates<T extends TLObject> {
 	 */
 	private Map<ObjectKey, DueObject<T>> calculateIn(long commitNumber, Map<ObjectKey, T> objects) {
 		if (objects.isEmpty()) {
-			return new TreeMap<>(ORDER);
+			return new TreeMap<>(KBUtils.KEY_ORDER);
 		}
 		objects.keySet().forEach(DueDates::checkHistory);
 
@@ -283,7 +275,7 @@ public class DueDates<T extends TLObject> {
 	 * Calculates the dates from the given versions of the given objects.
 	 */
 	private Map<ObjectKey, DueObject<T>> calculate(Map<ObjectKey, T> objects, Map<ObjectKey, T> versions) {
-		Map<ObjectKey, DueObject<T>> result = new TreeMap<>(ORDER);
+		Map<ObjectKey, DueObject<T>> result = new TreeMap<>(KBUtils.KEY_ORDER);
 		for (Entry<ObjectKey, T> entry : objects.entrySet()) {
 			T version = versions.get(entry.getKey());
 			if (version == null) {
@@ -307,7 +299,7 @@ public class DueDates<T extends TLObject> {
 	}
 
 	private Map<ObjectKey, T> byKey(Collection<? extends T> objects) {
-		Map<ObjectKey, T> result = new TreeMap<>(ORDER);
+		Map<ObjectKey, T> result = new TreeMap<>(KBUtils.KEY_ORDER);
 		for (T object : objects) {
 			if (object.tTransient()) {
 				throw new TopLogicException(I18NConstants.ERROR_NOT_PERSISTENT__OBJECT.fill(object));

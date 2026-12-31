@@ -42,6 +42,7 @@ import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.NonNullable;
 import com.top_logic.basic.config.annotation.ValueInitializer;
+import com.top_logic.basic.config.annotation.defaults.IntDefault;
 import com.top_logic.basic.config.annotation.defaults.ItemDefault;
 import com.top_logic.basic.config.annotation.defaults.StringDefault;
 import com.top_logic.basic.config.constraint.algorithm.PropertyModel;
@@ -57,6 +58,9 @@ import com.top_logic.basic.module.ServiceCategory;
 import com.top_logic.basic.module.ServiceDependencies;
 import com.top_logic.basic.module.TypedRuntimeModule;
 import com.top_logic.basic.module.category.InterfacesCategory;
+import com.top_logic.basic.sched.SchedulerService;
+import com.top_logic.element.model.cache.ElementModelCacheService;
+import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.URLPathBuilder;
 import com.top_logic.layout.basic.DefaultDisplayContext;
@@ -87,16 +91,24 @@ import com.top_logic.service.openapi.server.parameter.ParameterReference;
 import com.top_logic.service.openapi.server.parameter.ReferencedParameter;
 import com.top_logic.service.openapi.server.parameter.RequestParameter;
 import com.top_logic.service.openapi.server.schema.JsonSchemaCompiler;
+import com.top_logic.service.openapi.server.stream.EventStreams;
 import com.top_logic.service.openapi.server.utils.OpenAPIServerUtils;
 import com.top_logic.util.Resources;
 import com.top_logic.util.error.TopLogicException;
+import com.top_logic.util.model.ModelService;
 
 /**
  * Service providing a configurable REST service.
  *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
-@ServiceDependencies(SecretStoreService.Module.class)
+@ServiceDependencies({
+	SecretStoreService.Module.class,
+	SchedulerService.Module.class,
+	PersistencyLayer.Module.class,
+	ModelService.Module.class,
+	ElementModelCacheService.Module.class,
+})
 @Label("OpenAPI server")
 @ServiceCategory.Of(InterfacesCategory.class)
 public class OpenApiServer extends ConfiguredManagedClass<OpenApiServer.Config<?>> {
@@ -112,7 +124,9 @@ public class OpenApiServer extends ConfiguredManagedClass<OpenApiServer.Config<?
 		Config.AUTHENTICATIONS,
 		Config.TAGS,
 		Config.PATHS,
-		Config.SECRETS
+		Config.SECRETS,
+		Config.MAX_STREAMS,
+		Config.MAX_STREAMS_PER_ACCOUNT
 	})
 	@Label("OpenAPI server configuration")
 	public interface Config<I extends OpenApiServer> extends ConfiguredManagedClass.Config<I>, ServerAuthentications {
@@ -140,6 +154,12 @@ public class OpenApiServer extends ConfiguredManagedClass<OpenApiServer.Config<?
 
 		/** @see #getTags() */
 		String TAGS = "tags";
+
+		/** @see #getMaxStreams() */
+		String MAX_STREAMS = "max-streams";
+
+		/** @see #getMaxStreamsPerAccount() */
+		String MAX_STREAMS_PER_ACCOUNT = "max-streams-per-account";
 
 		/**
 		 * The base URL under which the <i>OpenAPI</i> server can be accessed by clients.
@@ -214,6 +234,30 @@ public class OpenApiServer extends ConfiguredManagedClass<OpenApiServer.Config<?
 		@Key(TagObject.NAME_ATTRIBUTE)
 		@DisplayMinimized
 		List<TagObject> getTags();
+
+		/**
+		 * The maximum number of event streams that are open at the same time.
+		 *
+		 * <p>
+		 * A further request is answered with the status 503. With the value 0, no event stream can be
+		 * opened.
+		 * </p>
+		 */
+		@Name(MAX_STREAMS)
+		@IntDefault(200)
+		int getMaxStreams();
+
+		/**
+		 * The maximum number of event streams that an account can have open at the same time.
+		 *
+		 * <p>
+		 * A further request is answered with the status 429. Requests without account only count for the
+		 * total number.
+		 * </p>
+		 */
+		@Name(MAX_STREAMS_PER_ACCOUNT)
+		@IntDefault(20)
+		int getMaxStreamsPerAccount();
 
 		/**
 		 * Path to the JSP displaying the <i>OpenAPI</i> specification file.
@@ -360,6 +404,8 @@ public class OpenApiServer extends ConfiguredManagedClass<OpenApiServer.Config<?
 	 */
 	private volatile Map<String, byte[]> _apiFileContent = Collections.emptyMap();
 
+	private EventStreams _eventStreams;
+
 	/**
 	 * Creates a {@link OpenApiServer} from configuration.
 	 * 
@@ -379,6 +425,7 @@ public class OpenApiServer extends ConfiguredManagedClass<OpenApiServer.Config<?
 		
 		Config<?> config = getConfig();
 		_handlers = buildHandlers(config.getPaths());
+		_eventStreams = new EventStreams(config.getMaxStreams(), config.getMaxStreamsPerAccount());
 		_apiFilePath = "/" + new OpenAPIExporter(config).getExportFileName();
 		URLPathBuilder builder = URLPathBuilder.newEmptyBuilder();
 		builder.appendRaw(config.getDisplayAPISpecJSP());
@@ -518,6 +565,16 @@ public class OpenApiServer extends ConfiguredManagedClass<OpenApiServer.Config<?
 	@Override
 	protected void shutDown() {
 		_handlers = Collections.emptyMap();
+		if (_eventStreams != null) {
+			_eventStreams.shutDown();
+		}
+	}
+
+	/**
+	 * The open event streams of this server.
+	 */
+	public EventStreams getEventStreams() {
+		return _eventStreams;
 	}
 
 	/**

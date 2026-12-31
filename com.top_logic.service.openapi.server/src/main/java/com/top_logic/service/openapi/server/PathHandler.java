@@ -20,6 +20,7 @@ import com.top_logic.service.openapi.server.authentication.AuthenticationFailure
 import com.top_logic.service.openapi.server.authentication.Authenticator;
 import com.top_logic.service.openapi.server.impl.ComputationFailure;
 import com.top_logic.service.openapi.server.impl.ServiceMethod;
+import com.top_logic.service.openapi.server.impl.ServiceRequest;
 import com.top_logic.service.openapi.server.parameter.ConcreteRequestParameter;
 import com.top_logic.service.openapi.server.parameter.InvalidValueException;
 
@@ -68,6 +69,16 @@ class PathHandler {
 	 */
 	public void handleRequest(HttpServletRequest req, HttpServletResponse resp, Map<String, String> rawPathParams)
 			throws IOException, InvalidValueException, AuthenticationFailure, ComputationFailure {
+		ServiceRequest request = new ServiceRequest(req, () -> authenticate(req, resp));
+		HashMap<String, Object> parameters = new HashMap<>();
+		for (ConcreteRequestParameter<?> parser : _parameterParsers) {
+			parser.parse(parameters, req, rawPathParams);
+		}
+
+		_implementation.handle(request, parameters, resp);
+	}
+
+	private Person authenticate(HttpServletRequest req, HttpServletResponse resp) throws AuthenticationFailure {
 		Person localAccount = _authenticator.authenticate(req, resp);
 		if (localAccount != null) {
 			try {
@@ -76,12 +87,7 @@ class PathHandler {
 				throw new AuthenticationFailure(ex.getReason());
 			}
 		}
-		HashMap<String, Object> parameters = new HashMap<>();
-		for (ConcreteRequestParameter<?> parser : _parameterParsers) {
-			parser.parse(parameters, req, rawPathParams);
-		}
-
-		_implementation.handleRequest(localAccount, parameters, resp);
+		return localAccount;
 	}
 
 }

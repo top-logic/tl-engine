@@ -225,6 +225,7 @@ export type {
   PasswordInputStateJson,
   NumberInputStateJson,
   DatePickerStateJson,
+  UtcOffsetJson,
   SelectStateJson,
   DropdownSelectStateJson,
   TabBarStateJson,
@@ -286,6 +287,7 @@ export { useFloatingFrame, FloatingFrame, FloatingRail, useFloatingAnchor, FLOAT
 export type { FloatingEdge, FloatingFrameHost, FloatingAnchor } from './bridge/floating-anchor';
 export { registerTransientOverlay, useTransientOverlay, useTransientOverlayRects, clearance, useOverlayClearance } from './bridge/transient-overlay';
 export type { ClearanceBox } from './bridge/transient-overlay';
+export { wallClock } from './bridge/wall-clock';
 export { useDisplayTime, RELEASE_GRACE_MS } from './bridge/display-time';
 export type { DisplayTime, HoldProps } from './bridge/display-time';
 

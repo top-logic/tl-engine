@@ -2,7 +2,7 @@ import { ActivationButton, React, activationProps, usePart, useTLDataUrl } from 
 import { archivedPageHref } from './api'
 import { DisclosureHead } from './disclosure-head'
 import { kindIcon, sourceOrigin } from './citations'
-import type { bundle } from './i18n'
+import { useUtcOffsets, type bundle } from './i18n'
 import type { ChatMessage, Citation } from './types'
 
 const { useMemo, useState } = React
@@ -147,6 +147,7 @@ export function SourceRow({
   onOpen: (source: CitedSource) => void
   onGoTo?: (messageId: string) => void
 }) {
+  const offsets = useUtcOffsets()
   const archive = archivedPageHref(useTLDataUrl(), source.citation.archiveUrl)
   const Button = usePart('Button')
   const action = { label: source.label, disabled: false, tooltip: labels.openSource }
@@ -166,7 +167,7 @@ export function SourceRow({
       </div>
       {archive ? (
         <a className="source-archive" href={archive} target="_blank" rel="noopener noreferrer">
-          {labels.archivedCopy(source.citation.archivedAt ?? '')}
+          {labels.archivedCopy(source.citation.archivedAt ?? '', offsets)}
         </a>
       ) : null}
       {onGoTo ? (

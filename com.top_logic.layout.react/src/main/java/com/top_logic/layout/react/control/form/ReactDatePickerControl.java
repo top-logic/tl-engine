@@ -12,6 +12,7 @@ import java.util.Calendar;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.TimeZone;
 
 import com.top_logic.basic.format.DateFormats;
@@ -23,6 +24,7 @@ import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.form.model.FieldModel;
 import com.top_logic.layout.react.I18NConstants;
 import com.top_logic.layout.react.ReactContext;
+import com.top_logic.layout.react.control.common.UtcOffsets;
 import com.top_logic.layout.react.state.DatePickerState;
 import com.top_logic.layout.react.state.DatePickerState.HourCycle;
 import com.top_logic.layout.react.state.DatePickerState.Precision;
@@ -318,6 +320,7 @@ public class ReactDatePickerControl extends ReactFormFieldControl {
 		putState(DatePickerState.LOCALE__PROP, locale.toLanguageTag());
 		putState(DatePickerState.FIRST_DAY_OF_WEEK__PROP,
 			Integer.valueOf(Calendar.getInstance(locale).getFirstDayOfWeek() - Calendar.SUNDAY));
+		putState(UtcOffsets.UTC_OFFSETS, UtcOffsets.fromNow(_displayFormat.getTimeZone()));
 		// The base constructor seeded the raw Date into the value state.
 		showValue(model.getValue());
 		showRejectedInput();
@@ -331,6 +334,12 @@ public class ReactDatePickerControl extends ReactFormFieldControl {
 	@Override
 	public boolean commitsEdits() {
 		return true;
+	}
+
+	/** The offsets only let the client read the current time. */
+	@Override
+	protected Set<String> scriptingPresentationKeys() {
+		return presentationKeys(super.scriptingPresentationKeys(), UtcOffsets.UTC_OFFSETS);
 	}
 
 	/**

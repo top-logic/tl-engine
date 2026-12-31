@@ -859,6 +859,30 @@ message DatePickerState extends TypingFieldState {
 	 * them. A date without a time of day has {@link HourCycle#H_23}.
 	 */
 	HourCycle hourCycle;
+
+	/**
+	 * The offsets of the time zone the field edits its value in, by which the client reads the
+	 * current time: today, and the time of day an empty field starts from. The offset now, followed
+	 * by the next changes. Read with the function {@code wallClock} of {@code tl-react-bridge}.
+	 */
+	repeated UtcOffset utcOffsets;
+}
+
+/**
+ * The offset of a time zone from UTC, from some point in time on.
+ */
+message UtcOffset {
+	/**
+	 * The offset in milliseconds, positive east of UTC.
+	 */
+	int64 offset;
+
+	/**
+	 * The point in time from which on the offset applies, in milliseconds since the epoch. Absent
+	 * for the first offset of a list.
+	 */
+	@Nullable
+	int64 from;
 }
 
 /**

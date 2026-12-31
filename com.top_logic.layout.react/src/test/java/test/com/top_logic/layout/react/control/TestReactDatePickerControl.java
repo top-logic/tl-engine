@@ -17,6 +17,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.TimeZone;
 
 import junit.framework.Test;
 import junit.framework.TestCase;
@@ -37,6 +38,7 @@ import com.top_logic.layout.form.model.FieldModel;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.I18NConstants;
 import com.top_logic.layout.react.ReactContext;
+import com.top_logic.layout.react.control.common.UtcOffsets;
 import com.top_logic.layout.react.control.form.FieldValueArguments;
 import com.top_logic.layout.react.control.form.ReactDatePickerControl;
 import com.top_logic.layout.react.control.form.ReactDatePickerControl.Kind;
@@ -648,6 +650,28 @@ public class TestReactDatePickerControl extends TestCase {
 				assertEquals(input, "2026/12/24 14:30", field.displayValue());
 			}
 		});
+	}
+
+	/**
+	 * What the client takes for today and for the current time is read in the time zone the field
+	 * edits in: the one a date is stored in, and that of the display for a time of day and a point in
+	 * time. An agent does not see how.
+	 */
+	public void testOffsetsOfTheEditedTimeZone() {
+		inDistinctTimeZones(() -> {
+			TimeZone user = ThreadContext.getTimeZone();
+			TimeZone system = TimeZones.systemTimeZone();
+			assertOffsets(system, control(Kind.DATE, null, null));
+			assertOffsets(system, control(Kind.DATE, format("dd.MM.yyyy"), null));
+			assertOffsets(user, control(Kind.TIME, null, null));
+			assertOffsets(user, control(Kind.DATE_TIME, null, null));
+			assertOffsets(system, control(Kind.DATE_TIME, inSystemZone("dd.MM.yyyy HH:mm"), null));
+		});
+	}
+
+	private static void assertOffsets(TimeZone expected, DateControl field) {
+		assertEquals(UtcOffsets.fromNow(expected), field.state(UtcOffsets.UTC_OFFSETS));
+		assertNull(field.scriptingScalarState().get(UtcOffsets.UTC_OFFSETS));
 	}
 
 	/**

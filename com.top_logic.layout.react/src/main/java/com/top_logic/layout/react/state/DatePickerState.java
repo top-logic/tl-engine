@@ -213,6 +213,9 @@ public interface DatePickerState extends com.top_logic.layout.react.state.Typing
 	/** @see #getHourCycle() */
 	String HOUR_CYCLE__PROP = "hourCycle";
 
+	/** @see #getUtcOffsets() */
+	String UTC_OFFSETS__PROP = "utcOffsets";
+
 	/**
 	 * The part of a point in time the field edits.
 	 */
@@ -279,6 +282,28 @@ public interface DatePickerState extends com.top_logic.layout.react.state.Typing
 	 * @see #getHourCycle()
 	 */
 	com.top_logic.layout.react.state.DatePickerState setHourCycle(com.top_logic.layout.react.state.DatePickerState.HourCycle value);
+
+	/**
+	 * The offsets of the time zone the field edits its value in, by which the client reads the
+	 * current time: today, and the time of day an empty field starts from. The offset now, followed
+	 * by the next changes. Read with the function {@code wallClock} of {@code tl-react-bridge}.
+	 */
+	java.util.List<com.top_logic.layout.react.state.UtcOffset> getUtcOffsets();
+
+	/**
+	 * @see #getUtcOffsets()
+	 */
+	com.top_logic.layout.react.state.DatePickerState setUtcOffsets(java.util.List<? extends com.top_logic.layout.react.state.UtcOffset> value);
+
+	/**
+	 * Adds a value to the {@link #getUtcOffsets()} list.
+	 */
+	com.top_logic.layout.react.state.DatePickerState addUtcOffset(com.top_logic.layout.react.state.UtcOffset value);
+
+	/**
+	 * Removes a value from the {@link #getUtcOffsets()} list.
+	 */
+	void removeUtcOffset(com.top_logic.layout.react.state.UtcOffset value);
 
 	@Override
 	com.top_logic.layout.react.state.DatePickerState setDebounceMs(long value);

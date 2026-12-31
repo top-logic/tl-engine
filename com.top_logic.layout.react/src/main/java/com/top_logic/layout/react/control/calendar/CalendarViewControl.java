@@ -7,7 +7,6 @@ package com.top_logic.layout.react.control.calendar;
 
 import java.time.DayOfWeek;
 import java.time.Duration;
-import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
@@ -15,8 +14,6 @@ import java.time.format.DateTimeFormatter;
 import java.time.format.FormatStyle;
 import java.time.temporal.ChronoUnit;
 import java.time.temporal.TemporalAdjusters;
-import java.time.zone.ZoneOffsetTransition;
-import java.time.zone.ZoneRules;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Date;
@@ -34,6 +31,7 @@ import com.top_logic.basic.time.Days;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactCommandHandler;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.control.common.UtcOffsets;
 import com.top_logic.layout.react.dirty.ChannelVetoException;
 
 /**
@@ -101,25 +99,6 @@ public class CalendarViewControl extends ReactControl {
 
 	/** State key holding the day whose period is displayed. */
 	static final String ANCHOR = "anchor";
-
-	/**
-	 * State key holding the offsets from UTC in the time zone of the account, by which the client
-	 * reads the current time: the offset now, followed by the next changes, each with
-	 * {@link #OFFSET_FROM}.
-	 */
-	static final String UTC_OFFSETS = "utcOffsets";
-
-	/** Key of an entry of {@link #UTC_OFFSETS}: the offset in milliseconds, positive east of UTC. */
-	static final String OFFSET = "offset";
-
-	/**
-	 * Key of an entry of {@link #UTC_OFFSETS}: the point in time from which on it applies, in
-	 * milliseconds. Absent for the offset now.
-	 */
-	static final String OFFSET_FROM = "from";
-
-	/** The number of changes in {@link #UTC_OFFSETS}: enough for a page staying open for more than a year. */
-	private static final int OFFSET_CHANGES = 4;
 
 	private static final String FIRST_DAY_OF_WEEK = "firstDayOfWeek";
 
@@ -477,7 +456,7 @@ public class CalendarViewControl extends ReactControl {
 			putState(RANGE_START, rangeStart.toString());
 			putState(RANGE_END, rangeEnd.toString());
 			putState(ANCHOR, _anchor.toString());
-			putState(UTC_OFFSETS, utcOffsets());
+			putState(UtcOffsets.UTC_OFFSETS, UtcOffsets.fromNow(_timeZone));
 			putState(FIRST_DAY_OF_WEEK, Integer.valueOf(weekday(firstDayOfWeek())));
 			putState(DAY_START_HOUR, Integer.valueOf(_dayStartHour));
 			putState(DAY_END_HOUR, Integer.valueOf(_dayEndHour));
@@ -545,34 +524,6 @@ public class CalendarViewControl extends ReactControl {
 	/** The point in time at which the given day starts for the user. */
 	private Date startOf(LocalDate day) {
 		return Days.toDate(day.atStartOfDay(), _timeZone);
-	}
-
-	/** The offsets by which the client reads the current time, see {@link #UTC_OFFSETS}. */
-	private List<Map<String, Object>> utcOffsets() {
-		return utcOffsets(_timeZone, Instant.now());
-	}
-
-	/**
-	 * The {@link #UTC_OFFSETS} of the given time zone.
-	 *
-	 * @param now
-	 *        The point in time of the first offset.
-	 */
-	static List<Map<String, Object>> utcOffsets(TimeZone timeZone, Instant now) {
-		ZoneRules rules = timeZone.toZoneId().getRules();
-		List<Map<String, Object>> result = new ArrayList<>();
-		result.add(Map.of(OFFSET, millis(rules.getOffset(now))));
-		ZoneOffsetTransition change = rules.nextTransition(now);
-		while (change != null && result.size() <= OFFSET_CHANGES) {
-			result.add(Map.of(OFFSET, millis(change.getOffsetAfter()), OFFSET_FROM,
-				Long.valueOf(change.getInstant().toEpochMilli())));
-			change = rules.nextTransition(change.getInstant());
-		}
-		return result;
-	}
-
-	private static Long millis(ZoneOffset offset) {
-		return Long.valueOf(Duration.ofSeconds(offset.getTotalSeconds()).toMillis());
 	}
 
 	/**
@@ -914,7 +865,7 @@ public class CalendarViewControl extends ReactControl {
 	/** The offsets only let the client draw the current time. */
 	@Override
 	protected Set<String> scriptingPresentationKeys() {
-		return presentationKeys(super.scriptingPresentationKeys(), UTC_OFFSETS);
+		return presentationKeys(super.scriptingPresentationKeys(), UtcOffsets.UTC_OFFSETS);
 	}
 
 	@Override

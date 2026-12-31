@@ -17,6 +17,8 @@ public class DatePickerState_Impl extends com.top_logic.layout.react.state.impl.
 
 	private com.top_logic.layout.react.state.DatePickerState.HourCycle _hourCycle = com.top_logic.layout.react.state.DatePickerState.HourCycle.H_23;
 
+	private final java.util.List<com.top_logic.layout.react.state.UtcOffset> _utcOffsets = new java.util.ArrayList<>();
+
 	/**
 	 * Creates a {@link DatePickerState_Impl} instance.
 	 *
@@ -123,6 +125,40 @@ public class DatePickerState_Impl extends com.top_logic.layout.react.state.impl.
 	protected final void internalSetHourCycle(com.top_logic.layout.react.state.DatePickerState.HourCycle value) {
 		if (value == null) throw new IllegalArgumentException("Property 'hourCycle' cannot be null.");
 		_hourCycle = value;
+	}
+
+	@Override
+	public final java.util.List<com.top_logic.layout.react.state.UtcOffset> getUtcOffsets() {
+		return _utcOffsets;
+	}
+
+	@Override
+	public com.top_logic.layout.react.state.DatePickerState setUtcOffsets(java.util.List<? extends com.top_logic.layout.react.state.UtcOffset> value) {
+		internalSetUtcOffsets(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #getUtcOffsets()} without chain call utility. */
+	protected final void internalSetUtcOffsets(java.util.List<? extends com.top_logic.layout.react.state.UtcOffset> value) {
+		if (value == null) throw new IllegalArgumentException("Property 'utcOffsets' cannot be null.");
+		_utcOffsets.clear();
+		_utcOffsets.addAll(value);
+	}
+
+	@Override
+	public com.top_logic.layout.react.state.DatePickerState addUtcOffset(com.top_logic.layout.react.state.UtcOffset value) {
+		internalAddUtcOffset(value);
+		return this;
+	}
+
+	/** Implementation of {@link #addUtcOffset(com.top_logic.layout.react.state.UtcOffset)} without chain call utility. */
+	protected final void internalAddUtcOffset(com.top_logic.layout.react.state.UtcOffset value) {
+		_utcOffsets.add(value);
+	}
+
+	@Override
+	public final void removeUtcOffset(com.top_logic.layout.react.state.UtcOffset value) {
+		_utcOffsets.remove(value);
 	}
 
 	@Override
@@ -265,6 +301,12 @@ public class DatePickerState_Impl extends com.top_logic.layout.react.state.impl.
 		out.value(getFirstDayOfWeek());
 		out.name(HOUR_CYCLE__PROP);
 		getHourCycle().writeTo(out);
+		out.name(UTC_OFFSETS__PROP);
+		out.beginArray();
+		for (com.top_logic.layout.react.state.UtcOffset x : getUtcOffsets()) {
+			x.writeTo(out);
+		}
+		out.endArray();
 	}
 
 	@Override
@@ -276,6 +318,16 @@ public class DatePickerState_Impl extends com.top_logic.layout.react.state.impl.
 			case LOCALE__PROP: setLocale(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			case FIRST_DAY_OF_WEEK__PROP: setFirstDayOfWeek(in.nextInt()); break;
 			case HOUR_CYCLE__PROP: setHourCycle(com.top_logic.layout.react.state.DatePickerState.HourCycle.readHourCycle(in)); break;
+			case UTC_OFFSETS__PROP: {
+				java.util.List<com.top_logic.layout.react.state.UtcOffset> newValue = new java.util.ArrayList<>();
+				in.beginArray();
+				while (in.hasNext()) {
+					newValue.add(com.top_logic.layout.react.state.UtcOffset.readUtcOffset(in));
+				}
+				in.endArray();
+				setUtcOffsets(newValue);
+			}
+			break;
 			default: super.readField(in, field);
 		}
 	}

@@ -1,18 +1,17 @@
 import {
   React, useTLState, useTLCommand, useI18N, startPointerDrag, rootClassName, stateAttr, tooltipProps, usePart,
   useStandaloneKeyboardScope, categoryOf, textOn, isInteractiveWithin, isCompositionKey, ICON_PREVIOUS, ICON_NEXT, ICON_ADD, ICON_TIME, ThemeIcon,
-  useScrollStrip, useElementHeight, useTokenSwitch,
+  useScrollStrip, useElementHeight, useTokenSwitch, wallClock,
   keyboardEntryProps,
 } from 'tl-react-bridge';
-import type { TLCellProps } from 'tl-react-bridge';
+import type { TLCellProps, UtcOffsetJson } from 'tl-react-bridge';
 import { useEntryKey } from './entryKey';
 import { useRevealSelected } from './revealSelected';
 import { useRovingFocus } from './useRovingFocus';
 import {
   addDays, dayOfMonth, fmt, fromBrowserDay, fullDate, isSameDay, monthOf, monthOfYear, readWall, startOfDay, toBrowserDay,
-  wallClock, weekdayOf, writeWallDay, writeWallTime, yearOf,
+  weekdayOf, writeWallDay, writeWallTime, yearOf,
 } from './calendar/wallTime';
-import type { UtcOffset } from './calendar/wallTime';
 import { layoutWeek, rowsThatFit } from './monthLayout';
 
 const { useState, useRef, useCallback, useMemo, useEffect, useLayoutEffect } = React;
@@ -1504,7 +1503,7 @@ const YearGrid: React.FC<{ ctx: Ctx; rangeStart: number }> = ({ ctx, rangeStart 
 /**
  * The clock in the time zone of the account: the current time, renewed every minute, and a function reading it at once.
  */
-function useWallClock(offsets: UtcOffset[] | undefined): { now: number; clock: () => number } {
+function useWallClock(offsets: UtcOffsetJson[] | undefined): { now: number; clock: () => number } {
   const [, setTick] = useState(0);
   useEffect(() => {
     const h = window.setInterval(() => setTick((n) => n + 1), TICK_MS);
@@ -1520,7 +1519,7 @@ const TLCalendar: React.FC<TLCellProps> = ({ controlId }) => {
   const i18n = useI18N(I18N_KEYS);
 
   const granularity = (state.granularity as Granularity) ?? 'WEEK';
-  const { now, clock: readClock } = useWallClock(state.utcOffsets as UtcOffset[] | undefined);
+  const { now, clock: readClock } = useWallClock(state.utcOffsets as UtcOffsetJson[] | undefined);
   const rangeStart = state.rangeStart ? readWall(state.rangeStart as string) : startOfDay(now);
   const anchor = state.anchor ? readWall(state.anchor as string) : rangeStart;
   const title = (state.title as string) ?? '';

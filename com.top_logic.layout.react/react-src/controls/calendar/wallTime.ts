@@ -90,20 +90,3 @@ export function toBrowserDay(ms: number): number {
 export function fromBrowserDay(ms: number): number {
   return readWall(writeBrowserDay(ms));
 }
-
-/** The offset of a time zone from UTC in milliseconds, from the given point in time on; the first one has none. */
-export interface UtcOffset {
-  offset: number;
-  from?: number;
-}
-
-/** What a clock on the wall shows at the given point in time, in the time zone of the given offsets. */
-export function wallClock(offsets: readonly UtcOffset[], instant: number): number {
-  let offset = 0;
-  for (const entry of offsets) {
-    if (entry.from === undefined || entry.from <= instant) {
-      offset = entry.offset;
-    }
-  }
-  return instant + offset;
-}

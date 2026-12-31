@@ -893,8 +893,14 @@ slot of an unsent message (`unsent.ts`).
 A browser reload does **not** rebuild the control tree: `ViewServlet` re-renders the tree the window
 already holds, deliberately, so that a table keeps its selection. A control constructor therefore
 runs once per window, not once per page load. Everything the chat wants a reload to restore has to
-be read at **render** time, and every chat control reads who is signed in, the language and the
-auto-approve choice in `onBeforeWrite` (`ChatControl.writeRenderState`).
+be read at **render** time, and every chat control reads who is signed in, the language, the time
+zone and the auto-approve choice in `onBeforeWrite` (`ChatControl.writeRenderState`).
+
+The browser writes the time of an answer and the day of an archived copy in the time zone of the
+account, not in its own: `writeRenderState` sends the offsets of that zone from UTC as `utcOffsets`
+(`UtcOffsets.since(...)`, all changes since 2020 and the next ones, so an old message gets the offset
+it had), and `formatTimestamp` and `archivedCopy` in `ui/src/i18n.ts` read them with `wallClock` of
+`tl-react-bridge`. A component gets the offsets from `useUtcOffsets()`.
 
 The layout around the chat is not the chat's: whether the side rail is open, which of its sections
 are expanded and the width the user dragged are stored by the engine's `<side-rail>` per user under

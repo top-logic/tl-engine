@@ -197,6 +197,18 @@ declare module 'tl-react-bridge' {
     badge: Partial<BadgeJson> | null | undefined,
   ): string | undefined
 
+  /** The offset of a time zone from UTC in milliseconds, from a point in time on; the first of a list names none. */
+  export interface UtcOffsetJson {
+    offset: number
+    from?: number
+  }
+
+  /**
+   * What a clock shows at the given point in time in the time zone of the given offsets, in milliseconds counted as
+   * if it showed UTC: to be read with the UTC getters of a `Date` and written with `timeZone: 'UTC'`.
+   */
+  export function wallClock(offsets: readonly UtcOffsetJson[], instant: number): number
+
   /** The visible height of the element in pixels; its component renders again whenever it changes. */
   export function useElementHeight(ref: ReactTypes.RefObject<HTMLElement | null>, active?: boolean): number
 

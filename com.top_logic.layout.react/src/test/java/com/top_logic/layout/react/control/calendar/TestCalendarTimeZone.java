@@ -25,7 +25,9 @@ import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.control.calendar.CalendarViewControl.Granularity;
+import com.top_logic.layout.react.control.common.UtcOffsets;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
+import com.top_logic.layout.react.state.UtcOffset;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 
 /**
@@ -143,22 +145,13 @@ public class TestCalendarTimeZone extends TestCase {
 		assertEvent(last(), "2026-03-08T05:00:00Z", "2026-03-09T04:00:00Z");
 	}
 
-	/** The client learns the offset now and the next changes. */
+	/** The client learns the offsets of the account's time zone, an agent does not. */
 	public void testOffsets() {
-		long hour = 3600000L;
-		List<Map<String, Object>> offsets =
-			CalendarViewControl.utcOffsets(BERLIN, Instant.parse("2026-01-01T00:00:00Z"));
-		assertEquals(Map.of(CalendarViewControl.OFFSET, hour), offsets.get(0));
-		assertEquals(Map.of(CalendarViewControl.OFFSET, 2 * hour,
-			CalendarViewControl.OFFSET_FROM, Instant.parse("2026-03-29T01:00:00Z").toEpochMilli()), offsets.get(1));
-		assertEquals(Map.of(CalendarViewControl.OFFSET, hour,
-			CalendarViewControl.OFFSET_FROM, Instant.parse("2026-10-25T01:00:00Z").toEpochMilli()), offsets.get(2));
-
-		assertEquals(List.of(Map.of(CalendarViewControl.OFFSET, 5 * hour + hour / 2)),
-			CalendarViewControl.utcOffsets(TimeZone.getTimeZone("Asia/Kolkata"), Instant.now()));
-
-		show(BERLIN, "2026-01-01T00:00:00Z", Granularity.DAY);
-		assertNotNull(state().get(CalendarViewControl.UTC_OFFSETS));
+		TimeZone kolkata = TimeZone.getTimeZone("Asia/Kolkata");
+		show(kolkata, "2026-01-01T00:00:00Z", Granularity.DAY);
+		assertEquals(List.of(Map.of(UtcOffset.OFFSET__PROP, Double.valueOf(5.5 * 3600000))),
+			state().get(UtcOffsets.UTC_OFFSETS));
+		assertNull(_calendar.scriptingScalarState().get(UtcOffsets.UTC_OFFSETS));
 	}
 
 	private CalendarEvent event(String start, String end) {

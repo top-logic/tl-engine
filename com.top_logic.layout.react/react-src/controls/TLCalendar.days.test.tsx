@@ -12,9 +12,9 @@ vi.mock('../bridge/sse-client', async (importOriginal) => ({
 // as well, and these must see the mocked SSE client.
 import { MOUNT_ATTRIBUTE, findMountPoint, mount, unmount } from '../bridge/tl-react-bridge';
 import { register, registerPart } from 'tl-react-bridge';
+import type { UtcOffsetJson } from 'tl-react-bridge';
 import ButtonPart from './button/ButtonPart';
 import MonthGridPart from './calendar/MonthGridPart';
-import type { UtcOffset } from './calendar/wallTime';
 import TLCalendar from './TLCalendar';
 
 declare global {
@@ -60,7 +60,7 @@ type Event = { id: string; start: string; end: string; allDay?: boolean };
 const HOUR = 3600000;
 
 /** Of the time zone of the account, Europe/Berlin: summer time starts on 2026-03-29 and ends on 2026-10-25. */
-const BERLIN: UtcOffset[] = [
+const BERLIN: UtcOffsetJson[] = [
   { offset: HOUR },
   { offset: 2 * HOUR, from: Date.UTC(2026, 2, 29, 1) },
   { offset: HOUR, from: Date.UTC(2026, 9, 25, 1) },

@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Overlay contributing the command "Sign in to service" to the connected applications of
+	tl-layout-view (WEB-INF/views/connections.view.xml), beside "New token": the sign-in of the
+	logged-in person at a service outside of the application, e.g. an MCP server, in a dialog of its
+	own. A same-path overlay, merged onto the base in dependency order, so tl-layout-view needs no
+	knowledge of this module.
+	
+	The command is there where the application has such a service (serviceSignInAvailable), and disabled
+	once the person can sign in nowhere else (serviceSignInServices), re-decided when a sign-in is made
+	or revoked. Its dialog (tl-service-sign-in/sign-in.view.xml) offers these services. The sign-ins
+	appear in the list as connections of their own kind; revoking one there removes it and closes what
+	is open for the person at the service.
+-->
+<view xmlns:config="http://www.top-logic.com/ns/config/6.0">
+	<panel config:ref="connections">
+		<commands>
+			<generic-command name="sign-in-service"
+				config:operation="add"
+				config:position="after"
+				config:reference="new-token"
+				image="css:bi bi-box-arrow-in-right"
+				observed-types="tl.service.signin:ServiceSignIn"
+				placement="TOOLBAR"
+			>
+				<label>
+					<en>Sign in to service</en>
+					<de>Dienst anmelden</de>
+				</label>
+				<executability>
+					<visible-if expr="serviceSignInAvailable()"/>
+					<disabled-if expr="if(serviceSignInServices().isEmpty(), #('You are signed in at every service.'@en, 'Bei jedem Dienst besteht schon eine Anmeldung.'@de), null)"/>
+				</executability>
+				<open-dialog dialog-view="tl-service-sign-in/sign-in.view.xml"/>
+			</generic-command>
+		</commands>
+	</panel>
+</view>

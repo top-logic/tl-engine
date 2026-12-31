@@ -176,15 +176,6 @@ public class TestHttpMcpTransportCredentials extends TestCase {
 		}
 	}
 
-	/**
-	 * Without credentials, the server runs in the context of the person: no connection for all
-	 * persons is opened at the start.
-	 */
-	public void testNoCredentialsNoConnectionForAllPersons() throws Exception {
-		assertFalse(connect(""));
-		assertEquals(List.of(), authorizations());
-	}
-
 	/** A rejected request is repeated once with fresh credentials. */
 	public void testRetryWithFreshCredentials() throws Exception {
 		_accepted = authorization -> !"Bearer call-0".equals(authorization);

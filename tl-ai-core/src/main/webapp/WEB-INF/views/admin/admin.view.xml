@@ -70,14 +70,6 @@
 							<access-control operation="Administration"/>
 							<view-ref view="tl-ai-core/admin/model-catalog.view.xml"/>
 						</tab>
-						<tab id="mcp-sign-ins">
-							<label>
-								<en>MCP sign-ins</en>
-								<de>MCP-Anmeldungen</de>
-							</label>
-							<access-control operation="Administration"/>
-							<view-ref view="tl-ai-core/admin/mcp-sign-ins.view.xml"/>
-						</tab>
 					</tabs>
 				</tab-bar>
 			</tab>

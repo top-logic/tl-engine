@@ -6,6 +6,7 @@
 package com.top_logic.ai.core.agent.approval;
 
 import com.top_logic.basic.i18n.I18NConstantsBase;
+import com.top_logic.basic.util.ResKey2;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.ResKey1;
 
@@ -97,6 +98,31 @@ public class I18NConstants extends I18NConstantsBase {
 	 * @de Der Dienst erwartet einen Text in einer anderen Form.
 	 */
 	public static ResKey ELICITATION_PATTERN_MISMATCH;
+
+	/**
+	 * The question of the card that asks the person to sign in at a service, as the record of
+	 * the run keeps it.
+	 *
+	 * @en {0} wants to use {1}. Please sign in.
+	 * @de {0} möchte {1} nutzen. Dafür ist eine Anmeldung nötig.
+	 */
+	public static ResKey2 SIGN_IN_QUESTION__AGENT_SERVICE;
+
+	/**
+	 * The short label of a request to sign in at a service.
+	 *
+	 * @en Sign-in
+	 * @de Anmeldung
+	 */
+	public static ResKey SIGN_IN_HEADER;
+
+	/**
+	 * Where a person signs in at a service without a chat, as the model passes it on.
+	 *
+	 * @en Settings › Connected applications › Sign in to service
+	 * @de Einstellungen › Verbundene Anwendungen › Dienst anmelden
+	 */
+	public static ResKey SIGN_IN_PATH;
 
 	static {
 		initConstants(I18NConstants.class);

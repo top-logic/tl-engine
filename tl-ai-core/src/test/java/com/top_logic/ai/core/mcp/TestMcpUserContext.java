@@ -10,16 +10,16 @@ import static com.top_logic.ai.core.mcp.FakeMcpServer.reply;
 import static com.top_logic.ai.core.mcp.FakeMcpServer.replyStream;
 import static com.top_logic.ai.core.mcp.FakeMcpServer.result;
 import static com.top_logic.ai.core.mcp.FakeMcpServer.textResult;
-import static com.top_logic.ai.core.mcp.McpTestSupport.KEY_SECRET;
-import static com.top_logic.ai.core.mcp.McpTestSupport.assertNoSecret;
-import static com.top_logic.ai.core.mcp.McpTestSupport.assertNoSecretLogged;
 import static com.top_logic.ai.core.mcp.McpTestSupport.awaitCard;
 import static com.top_logic.ai.core.mcp.McpTestSupport.bearer;
 import static com.top_logic.ai.core.mcp.McpTestSupport.chat;
 import static com.top_logic.ai.core.mcp.McpTestSupport.execute;
 import static com.top_logic.ai.core.mcp.McpTestSupport.executeAnswering;
-import static com.top_logic.ai.core.mcp.McpTestSupport.newKey;
-import static com.top_logic.ai.core.mcp.McpTestSupport.stackTrace;
+import static com.top_logic.service.signin.SignInTestSupport.KEY_SECRET;
+import static com.top_logic.service.signin.SignInTestSupport.assertNoSecret;
+import static com.top_logic.service.signin.SignInTestSupport.assertNoSecretLogged;
+import static com.top_logic.service.signin.SignInTestSupport.newKey;
+import static com.top_logic.service.signin.SignInTestSupport.stackTrace;
 
 import java.io.IOException;
 import java.net.HttpURLConnection;
@@ -60,12 +60,12 @@ import com.top_logic.ai.core.agent.ToolContext;
 import com.top_logic.ai.core.agent.TransactionScope;
 import com.top_logic.ai.core.agent.approval.ApprovalCallback;
 import com.top_logic.ai.core.agent.approval.InteractionAnswer;
+import com.top_logic.ai.core.agent.approval.ServiceSignInPrompt;
 import com.top_logic.ai.core.agent.approval.SignInRequest;
 import com.top_logic.ai.core.agent.approval.UserInteractionRequest;
 import com.top_logic.ai.core.agent.approval.UserInteractionStore;
 import com.top_logic.ai.core.agent.approval.UserInteractionStoreBinding;
 import com.top_logic.ai.core.mcp.FakeMcpServer.McpRequest;
-import com.top_logic.ai.core.mcp.McpServerRegistry.TokenCheck;
 import com.top_logic.ai.core.message.ToolReferenceContent;
 import com.top_logic.ai.core.tools.ToolContents;
 import com.top_logic.ai.tool.api.CancellationToken;
@@ -84,6 +84,12 @@ import com.top_logic.basic.tools.CollectingLogListener;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.service.signin.ServiceSignInService;
+import com.top_logic.service.signin.SignInCheck;
+import com.top_logic.service.signin.SignInMethod;
+import com.top_logic.service.signin.SignInRequiredException;
+import com.top_logic.service.signin.SignInTestSupport;
+import com.top_logic.service.signin.TokenSignIn;
 import com.top_logic.util.Resources;
 import com.top_logic.util.TLContextManager;
 import com.top_logic.util.error.TopLogicException;
@@ -237,7 +243,7 @@ public class TestMcpUserContext extends BasicTestCase {
 		assertTrue(registry.isUserContext(SERVER));
 		assertFalse("No connection for all persons.", registry.isConnected(SERVER));
 		assertTrue("Agents can use the server.", registry.getServerNames().contains(SERVER));
-		assertEquals(McpSignInMethod.TOKEN, registry.getSignIn(SERVER).getMethod());
+		assertEquals(SignInMethod.TOKEN, registry.getSignIn(SERVER).getMethod());
 		assertFalse(registry.isSignedIn(_anna, SERVER));
 
 		signIn(_anna, _annaToken);
@@ -245,6 +251,20 @@ public class TestMcpUserContext extends BasicTestCase {
 		assertTrue(registry.isSignedIn(_anna, SERVER));
 		assertFalse(registry.isSignedIn(_bob, SERVER));
 		assertFalse(registry.isSignedIn(null, SERVER));
+		assertEquals(List.of(), requests());
+	}
+
+	/**
+	 * Without credentials and without a configured sign-in, the server runs in the context of the
+	 * person: no connection for all persons is opened at the start.
+	 */
+	public void testNoCredentialsNoConnectionForAllPersons() throws Exception {
+		McpServerRegistry registry = newRegistry(10, 300, "");
+		registry.startUp();
+		_registry = registry;
+
+		assertTrue(registry.isUserContext(SERVER));
+		assertFalse(registry.isConnected(SERVER));
 		assertEquals(List.of(), requests());
 	}
 
@@ -426,7 +446,7 @@ public class TestMcpUserContext extends BasicTestCase {
 		anna.start();
 		assertTrue("The call of Anna does not reach the server.", _callReceived.await(10, TimeUnit.SECONDS));
 
-		registry.disconnect(_anna, SERVER);
+		registry.getService(SERVER).disconnect(_anna, null);
 		// Time for the pool to close the connection.
 		Thread.sleep(500);
 		_callAnswered.countDown();
@@ -601,10 +621,10 @@ public class TestMcpUserContext extends BasicTestCase {
 			try {
 				registry.callTool(person, SERVER, "anonymous_tool", Map.of());
 				fail("A call without sign-in must not be sent.");
-			} catch (McpSignInRequiredException ex) {
+			} catch (SignInRequiredException ex) {
 				assertFalse(ex.isRejected());
-				assertEquals(SERVER, ex.getServer());
-				assertEquals(I18NConstants.ERROR_SIGN_IN_MISSING__SERVER.fill(SERVER), ex.getErrorKey());
+				assertEquals(SERVER, ex.getService());
+				assertEquals(com.top_logic.service.signin.I18NConstants.ERROR_SIGN_IN_MISSING__SERVICE.fill(SERVER), ex.getErrorKey());
 			}
 		}
 		assertEquals(0, requests().stream().filter(request -> "tools/call".equals(request.method())).count());
@@ -650,10 +670,10 @@ public class TestMcpUserContext extends BasicTestCase {
 	private String rejectedCall(McpServerRegistry registry, Person person) {
 		try {
 			registry.callTool(person, SERVER, "tool", Map.of());
-		} catch (McpSignInRequiredException ex) {
+		} catch (SignInRequiredException ex) {
 			assertTrue(ex.isRejected());
-			assertEquals(SERVER, ex.getServer());
-			assertEquals(I18NConstants.ERROR_SIGN_IN_REJECTED__SERVER.fill(SERVER), ex.getErrorKey());
+			assertEquals(SERVER, ex.getService());
+			assertEquals(com.top_logic.service.signin.I18NConstants.ERROR_SIGN_IN_REJECTED__SERVICE.fill(SERVER), ex.getErrorKey());
 			assertNull("The failure of the library holds the token.", ex.getCause());
 			return stackTrace(ex);
 		}
@@ -694,7 +714,7 @@ public class TestMcpUserContext extends BasicTestCase {
 				errors.deactivate();
 			}
 
-			assertNotNull("The sign-in stays.", McpSignInService.getInstance().getSignIn(_anna, SERVER));
+			assertNotNull("The sign-in stays.", ServiceSignInService.getInstance().getSignIn(_anna, SERVER, null));
 			assertTrue(result.text(), result.failed());
 			assertEquals("Signing in again does not help.", List.of(), asked);
 			assertFalse("The error is logged for the administrator.", errors.getLogEntries().isEmpty());
@@ -724,11 +744,11 @@ public class TestMcpUserContext extends BasicTestCase {
 
 		assertFalse(registry.isSignedIn(_anna, SERVER));
 		ToolResult result = callAnswering(_anna, store, chat(new CancellationToken()),
-			card -> signInInWindow(registry, store, card, _anna, newToken));
+			card -> signInInWindow(store, card, _anna, newToken));
 
 		assertFalse(result.text(), result.failed());
 		assertTrue(registry.isSignedIn(_anna, SERVER));
-		assertEquals("The new sign-in replaces the old one.", 1, McpSignInService.getInstance().getSignIns(_anna).size());
+		assertEquals("The new sign-in replaces the old one.", 1, ServiceSignInService.getInstance().getSignIns(_anna).size());
 		assertEquals("No request carries the token of the old address.", 0,
 			requests().stream().filter(request -> bearer(_annaToken).equals(request.authorization())).count());
 		assertEquals(1, callsWith(bearer(newToken)));
@@ -758,7 +778,7 @@ public class TestMcpUserContext extends BasicTestCase {
 		try {
 			result = callAnswering(_anna, store, chat(new CancellationToken()), card -> {
 				cards.add(card);
-				signInInWindow(registry, store, card, _anna, _annaToken);
+				signInInWindow(store, card, _anna, _annaToken);
 			});
 		} finally {
 			log.deactivate();
@@ -770,7 +790,7 @@ public class TestMcpUserContext extends BasicTestCase {
 		assertEquals(1, cards.size());
 		UserInteractionRequest card = cards.get(0);
 		assertEquals(UserInteractionRequest.TYPE_SIGN_IN, card.getType());
-		assertEquals(SERVER, card.getSignIn().server());
+		assertEquals(SERVER, card.getSignIn().service());
 		for (String text : List.of(result.text(), card.getQuestion(), card.getHeader(), String.valueOf(card.getSignIn()))) {
 			assertNoSecret("sign-in card or tool result", text, _annaToken);
 		}
@@ -794,8 +814,8 @@ public class TestMcpUserContext extends BasicTestCase {
 		ToolResult result;
 		try {
 			result = callAnswering(_anna, store, chat(new CancellationToken()), card -> {
-				signedInWhenAsked.add(McpSignInService.getInstance().isSignedIn(_anna, SERVER));
-				signInInWindow(registry, store, card, _anna, _annaToken);
+				signedInWhenAsked.add(registry.isSignedIn(_anna, SERVER));
+				signInInWindow(store, card, _anna, _annaToken);
 			});
 		} finally {
 			log.deactivate();
@@ -825,7 +845,7 @@ public class TestMcpUserContext extends BasicTestCase {
 		List<Throwable> failures = Collections.synchronizedList(new ArrayList<>());
 		Thread window = new Thread(() -> {
 			try {
-				signInInWindow(registry, store, awaitCard(store), _anna, _annaToken);
+				signInInWindow(store, awaitCard(store), _anna, _annaToken);
 			} catch (Throwable ex) {
 				failures.add(ex);
 			}
@@ -909,7 +929,7 @@ public class TestMcpUserContext extends BasicTestCase {
 		McpServerRegistry registry = startRegistry(10, 300);
 		// In the language of the person: the model passes the path on to the person.
 		String settings = TLContextManager.inPersonContext(_anna,
-			() -> Resources.getInstance().getString(I18NConstants.SIGN_IN_PATH));
+			() -> Resources.getInstance().getString(com.top_logic.ai.core.agent.approval.I18NConstants.SIGN_IN_PATH));
 		ToolContext autoApproved = new ToolContext(SecurityContext.UNRESTRICTED, ApprovalCallback.AUTO_APPROVE,
 			TransactionScope.NOOP, new CancellationToken());
 		ToolContext unattended = chat(new CancellationToken()).unattended();
@@ -962,20 +982,20 @@ public class TestMcpUserContext extends BasicTestCase {
 
 		CollectingLogListener log = new CollectingLogListener(EnumSet.allOf(Level.class), true);
 		try {
-			assertEquals(TokenCheck.REJECTED, registry.signInWithToken(_bob, SERVER, unknown));
-			assertEquals(TokenCheck.REJECTED, registry.signInWithToken(_bob, SERVER, "  "));
+			assertEquals(SignInCheck.REJECTED, ServiceSignInService.getInstance().signInWithToken(_bob, SERVER, null, unknown));
+			assertEquals(SignInCheck.REJECTED, ServiceSignInService.getInstance().signInWithToken(_bob, SERVER, null, "  "));
 			assertFalse(registry.isSignedIn(_bob, SERVER));
 
 			synchronized (_lock) {
 				_unavailable = true;
 			}
-			assertEquals(TokenCheck.FAILED, registry.signInWithToken(_bob, SERVER, _bobToken));
+			assertEquals(SignInCheck.FAILED, ServiceSignInService.getInstance().signInWithToken(_bob, SERVER, null, _bobToken));
 			assertFalse(registry.isSignedIn(_bob, SERVER));
 
 			synchronized (_lock) {
 				_unavailable = false;
 			}
-			assertEquals(TokenCheck.ACCEPTED, registry.signInWithToken(_bob, SERVER, " " + _bobToken + " "));
+			assertEquals(SignInCheck.ACCEPTED, ServiceSignInService.getInstance().signInWithToken(_bob, SERVER, null, " " + _bobToken + " "));
 			assertTrue(registry.isSignedIn(_bob, SERVER));
 		} finally {
 			log.deactivate();
@@ -998,13 +1018,13 @@ public class TestMcpUserContext extends BasicTestCase {
 		McpServerRegistry registry = startRegistry(10, 300);
 		assertTrue(registry.isPlaceholder(SERVER));
 		List<String> added = Collections.synchronizedList(new ArrayList<>());
-		McpSignInTool placeholder = new McpSignInTool(SERVER, registry, new McpSignInPrompt(() -> LONG_WAIT),
+		McpSignInTool placeholder = new McpSignInTool(SERVER, registry, new ServiceSignInPrompt(() -> LONG_WAIT),
 			tools -> tools.forEach(tool -> added.add(tool.name())));
 		assertEquals("mcp__" + SERVER, placeholder.name());
 
 		UserInteractionStore store = new UserInteractionStore();
 		ToolResult result = executeAnswering(_anna, store, placeholder, chat(new CancellationToken()),
-			card -> signInInWindow(registry, store, card, _anna, _annaToken));
+			card -> signInInWindow(store, card, _anna, _annaToken));
 
 		assertFalse(result.text(), result.failed());
 		assertTrue(result.text(), result.text().contains("mcp__test__anna_tool"));
@@ -1024,7 +1044,7 @@ public class TestMcpUserContext extends BasicTestCase {
 	/** The tool that calls the tool <code>tool</code> of the test server, asking with the given wait. */
 	private static McpTool tool(McpServerRegistry registry, Duration wait) {
 		return new McpTool(SERVER, "tool", DESCRIPTION, "{}", registry,
-			new McpSignInPrompt(() -> wait), new McpElicitationPrompt(() -> wait));
+			new ServiceSignInPrompt(() -> wait), new McpElicitationPrompt(() -> wait));
 	}
 
 	/**
@@ -1037,9 +1057,9 @@ public class TestMcpUserContext extends BasicTestCase {
 	}
 
 	/** Signs in with the given token at the server of the card, then answers the card, as the chat does. */
-	private static void signInInWindow(McpServerRegistry registry, UserInteractionStore store,
+	private static void signInInWindow(UserInteractionStore store,
 			UserInteractionRequest card, Person person, String token) {
-		assertEquals(TokenCheck.ACCEPTED, registry.signInWithToken(person, card.getSignIn().server(), token));
+		assertEquals(SignInCheck.ACCEPTED, ServiceSignInService.getInstance().signInWithToken(person, card.getSignIn().service(), null, token));
 		store.end(card.getId(), InteractionAnswer.resolved(UserInteractionRequest.SIGNED_IN, null, null, "test"), null);
 	}
 
@@ -1113,8 +1133,7 @@ public class TestMcpUserContext extends BasicTestCase {
 	}
 
 	private void signIn(Person person, String token) {
-		McpSignInService.getInstance().signIn(person, new McpSignInTarget(SERVER, url()), McpSignInMethod.TOKEN,
-			McpSignInTokens.token(token));
+		SignInTestSupport.storeToken(person, SERVER, url(), token);
 	}
 
 	private void assertNoMixups() {
@@ -1313,7 +1332,7 @@ public class TestMcpUserContext extends BasicTestCase {
 	 */
 	public static Test suite() {
 		Test test = new TestSuite(TestMcpUserContext.class);
-		test = ServiceTestSetup.createSetup(test, ModelService.Module.INSTANCE, McpSignInService.Module.INSTANCE,
+		test = ServiceTestSetup.createSetup(test, ModelService.Module.INSTANCE, ServiceSignInService.Module.INSTANCE,
 			SecretStoreService.Module.INSTANCE);
 		return PersonManagerSetup.createPersonManagerSetup(test);
 	}

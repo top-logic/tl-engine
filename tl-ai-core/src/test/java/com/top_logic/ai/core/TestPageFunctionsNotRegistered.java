@@ -23,10 +23,9 @@ import com.top_logic.model.search.expr.config.SearchBuilder;
  */
 public class TestPageFunctionsNotRegistered extends TestCase {
 
-	/** Names of what only the security page or the sign-in dialog needs. */
+	/** Names of what only the security page needs. */
 	private static final List<String> PAGE_ONLY = List.of(
-		"aiToolAccessState", "aiToolAccessRunning", "aiToolAccessPending", "aiToolAccessService",
-		"mcpSignInLabel");
+		"aiToolAccessState", "aiToolAccessRunning", "aiToolAccessPending", "aiToolAccessService");
 
 	/** Functions a script calls. */
 	private static final List<String> REGISTERED = List.of(
@@ -38,8 +37,7 @@ public class TestPageFunctionsNotRegistered extends TestCase {
 		"aiToolAccessHeldRoles", "aiToolAccessRows", "aiToolAccessChildren", "aiToolAccessRowLabel",
 		"aiToolAccessRowAllowed", "aiToolAccessRowVerdict", "aiToolAccessRowRisk",
 		"aiToolAccessRowCount", "aiToolAccessRowProvenance", "aiToolAccessNotes",
-		"aiToolAccessNoteText", "aiToolAccessNoteWarning", "mcpSignInAvailable", "mcpSignInServers",
-		"mcpSignInTakesToken", "mcpSignInHint");
+		"aiToolAccessNoteText", "aiToolAccessNoteWarning");
 
 	/** Asks the {@link SearchBuilder} for the names. */
 	public void testRegistration() {

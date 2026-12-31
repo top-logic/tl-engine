@@ -26,7 +26,6 @@ import com.top_logic.ai.core.limits.ScopedUsageLimit;
 import com.top_logic.ai.core.limits.UsageLimitFixture;
 import com.top_logic.ai.core.mcp.HttpMcpTransport;
 import com.top_logic.ai.core.mcp.McpServerRegistry;
-import com.top_logic.ai.core.mcp.TokenSignIn;
 import com.top_logic.ai.core.security.ToolAccessPolicy.RoleAccess;
 import com.top_logic.ai.core.security.report.AccessSubject;
 import com.top_logic.ai.core.tools.ToolStubs;
@@ -43,6 +42,7 @@ import com.top_logic.basic.module.ManagedClass;
 import com.top_logic.basic.module.ModuleUtil;
 import com.top_logic.element.meta.kbbased.filtergen.ListGeneratorAdaptor;
 import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.service.signin.TokenSignIn;
 import com.top_logic.util.model.ModelService;
 
 /**

@@ -35,6 +35,7 @@ import com.top_logic.basic.credential.ClientTLS;
 import com.top_logic.basic.credential.ClientTLSConfig;
 import com.top_logic.basic.credential.CredentialProvider;
 import com.top_logic.basic.credential.RequestAuthentication;
+import com.top_logic.service.signin.SignIn;
 
 import io.modelcontextprotocol.client.transport.HttpClientStreamableHttpTransport;
 import io.modelcontextprotocol.client.transport.customizer.McpHttpClientTransportAuthorizationErrorHandler;

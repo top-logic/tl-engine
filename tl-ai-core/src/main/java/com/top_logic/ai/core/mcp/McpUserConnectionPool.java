@@ -22,6 +22,7 @@ import java.util.function.Function;
 import com.top_logic.ai.core.agent.RunCancellationBinding;
 import com.top_logic.basic.TLID;
 import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.service.signin.SignInRequiredException;
 import com.top_logic.util.error.TopLogicException;
 
 /**
@@ -125,7 +126,7 @@ final class McpUserConnectionPool {
 	 * closes, so that the next call after a new sign-in starts a new session.
 	 * </p>
 	 *
-	 * @throws McpSignInRequiredException
+	 * @throws SignInRequiredException
 	 *         If the person has no usable sign-in at the server, or the server rejected it.
 	 * @throws TopLogicException
 	 *         If the pool is full and all connections are in use.
@@ -142,7 +143,7 @@ final class McpUserConnectionPool {
 					continue;
 				}
 				return action.apply(connection);
-			} catch (McpSignInRequiredException ex) {
+			} catch (SignInRequiredException ex) {
 				discard(entry);
 				throw ex;
 			} catch (CancellationException ex) {
@@ -152,7 +153,7 @@ final class McpUserConnectionPool {
 				if (status == HttpURLConnection.HTTP_UNAUTHORIZED) {
 					discard(entry);
 					// Without the failure of the library as cause: it holds the token.
-					throw new McpSignInRequiredException(server.name(), true);
+					throw new SignInRequiredException(server.name(), null, true);
 				}
 				if (status == HttpURLConnection.HTTP_FORBIDDEN) {
 					// The sign-in is valid and the connection stays: the account lacks a permission.

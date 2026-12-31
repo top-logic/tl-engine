@@ -6,7 +6,6 @@
 package com.top_logic.ai.core.mcp;
 
 import java.io.IOException;
-import java.net.URI;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -17,16 +16,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CancellationException;
-import java.util.function.Consumer;
 
 import de.haumacher.msgbuf.io.StringW;
 import de.haumacher.msgbuf.json.JsonWriter;
 
-import com.top_logic.ai.core.agent.approval.UserInteractionRequest;
 import com.top_logic.ai.tool.api.AICategory;
 import com.top_logic.ai.tool.api.Tool;
 import com.top_logic.ai.tool.api.ToolMode;
-import com.top_logic.base.discovery.DiscoveryContext;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.NamedConfigMandatory;
@@ -50,6 +46,11 @@ import com.top_logic.basic.module.TypedRuntimeModule;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.form.values.edit.annotation.Inline;
+import com.top_logic.service.signin.OAuthSignIn;
+import com.top_logic.service.signin.PersonalService;
+import com.top_logic.service.signin.ServiceSignInService;
+import com.top_logic.service.signin.SignIn;
+import com.top_logic.service.signin.SignInRequiredException;
 import com.top_logic.util.error.TopLogicException;
 
 import io.modelcontextprotocol.spec.McpSchema;
@@ -72,7 +73,7 @@ import io.modelcontextprotocol.spec.McpSchema;
  */
 @ServiceDependencies({
 	SecretStoreService.Module.class,
-	McpSignInService.Module.class,
+	ServiceSignInService.Module.class,
 	// The connections are closed before the threads of the MCP library end.
 	ReactorRuntime.Module.class,
 })
@@ -180,9 +181,6 @@ public class McpServerRegistry extends ConfiguredManagedClass<McpServerRegistry.
 
 	private final McpUserConnectionPool _userConnections;
 
-	/** The OAuth sign-ins whose authorization server has not yet sent the browser back. */
-	private final McpOAuthLogins _oauthLogins = new McpOAuthLogins();
-
 	/** Creates a {@link McpServerRegistry}. */
 	public McpServerRegistry(InstantiationContext context, Config<?> config) {
 		super(context, config);
@@ -202,7 +200,8 @@ public class McpServerRegistry extends ConfiguredManagedClass<McpServerRegistry.
 					_notSetUp.add(serverConfig.getName());
 				} else if (transport != null) {
 					_userContextServers.put(serverConfig.getName(),
-						new McpUserContextServer(serverConfig.getName(), transport, serverConfig.getToolTimeoutSeconds()));
+						new McpUserContextServer(serverConfig.getName(), transport, serverConfig.getToolTimeoutSeconds(),
+							_userConnections));
 				}
 			}
 		}
@@ -212,6 +211,7 @@ public class McpServerRegistry extends ConfiguredManagedClass<McpServerRegistry.
 	protected void startUp() {
 		super.startUp();
 
+		registerServices();
 		for (Map.Entry<String, McpServerConfig> entry : getConfig().getMcpServers().entrySet()) {
 			String serverName = entry.getKey();
 			if (_userContextServers.containsKey(serverName) || !isSetUp(serverName)) {
@@ -236,8 +236,32 @@ public class McpServerRegistry extends ConfiguredManagedClass<McpServerRegistry.
 		}
 	}
 
+	/**
+	 * Offers the servers in the context of the person as services at which a person signs in.
+	 */
+	private void registerServices() {
+		if (_userContextServers.isEmpty()) {
+			return;
+		}
+		ServiceSignInService signIns = ServiceSignInService.getInstance();
+		List<McpUserContextServer> registered = new ArrayList<>();
+		try {
+			for (McpUserContextServer server : _userContextServers.values()) {
+				signIns.register(server);
+				registered.add(server);
+			}
+		} catch (RuntimeException | Error ex) {
+			// The start fails, so nothing removes the services later.
+			registered.forEach(signIns::unregister);
+			throw ex;
+		}
+	}
+
 	@Override
 	protected void shutDown() {
+		for (McpUserContextServer server : _userContextServers.values()) {
+			ServiceSignInService.getInstance().unregister(server);
+		}
 		_userConnections.stop();
 		for (Map.Entry<String, McpClientConnection> entry : _connections.entrySet()) {
 			try {
@@ -316,53 +340,12 @@ public class McpServerRegistry extends ConfiguredManagedClass<McpServerRegistry.
 	}
 
 	/**
-	 * Whether a person signs in at the named server with a token, see
-	 * {@link #signInWithToken(Person, String, String)}.
+	 * The named server as a service at which a person signs in.
 	 *
-	 * @return <code>false</code> also for a server that does not run in the context of the person.
+	 * @return <code>null</code> for a server that does not run in the context of the person.
 	 */
-	public boolean takesToken(String serverName) {
-		return getSignInMethod(serverName) == McpSignInMethod.TOKEN;
-	}
-
-	/**
-	 * How a person signs in at the named server.
-	 *
-	 * <p>
-	 * For a sign-in that the server decides, the server is asked first, see {@link AutomaticSignIn}.
-	 * </p>
-	 *
-	 * @return <code>null</code> for a server that does not run in the context of the person, for
-	 *         one that takes no sign-in, and for one that must be asked and cannot be reached.
-	 */
-	public McpSignInMethod getSignInMethod(String serverName) {
-		SignIn<?> signIn = effectiveSignIn(serverName);
-		return signIn == null ? null : signIn.getMethod();
-	}
-
-	/**
-	 * The note for a person who signs in at the named server, <code>null</code> for none.
-	 */
-	public ResKey getHint(String serverName) {
-		SignIn<?> signIn = effectiveSignIn(serverName);
-		return signIn == null ? null : signIn.hint();
-	}
-
-	/**
-	 * The sign-in the named server takes, <code>null</code> for a server that does not run in the
-	 * context of the person, and for one that must be asked and cannot be reached.
-	 */
-	private SignIn<?> effectiveSignIn(String serverName) {
-		McpUserContextServer server = _userContextServers.get(serverName);
-		if (server == null) {
-			return null;
-		}
-		try {
-			return server.effectiveSignIn();
-		} catch (I18NRuntimeException ex) {
-			// Logged where the server was asked.
-			return null;
-		}
+	public PersonalService getService(String serverName) {
+		return _userContextServers.get(serverName);
 	}
 
 	/**
@@ -370,9 +353,8 @@ public class McpServerRegistry extends ConfiguredManagedClass<McpServerRegistry.
 	 * sign-in, else its name.
 	 */
 	public ResKey getLabel(String serverName) {
-		SignIn<?> signIn = getSignIn(serverName);
-		ResKey label = signIn == null ? null : signIn.getConfig().getLabel();
-		return label == null ? ResKey.text(serverName) : label;
+		McpUserContextServer server = _userContextServers.get(serverName);
+		return server == null ? ResKey.text(serverName) : server.label();
 	}
 
 	/**
@@ -390,23 +372,7 @@ public class McpServerRegistry extends ConfiguredManagedClass<McpServerRegistry.
 		if (person == null || server == null) {
 			return false;
 		}
-		if (!requiresSignIn(server)) {
-			return true;
-		}
-		return SignIn.isUsable(person, server.signInTarget());
-	}
-
-	/**
-	 * Whether a person must sign in at the given server. Also for a server that must be asked and
-	 * cannot be reached: then the person is asked to sign in, and that tells the server is gone.
-	 */
-	private static boolean requiresSignIn(McpUserContextServer server) {
-		try {
-			return server.effectiveSignIn().required();
-		} catch (I18NRuntimeException ex) {
-			// Logged where the server was asked.
-			return true;
-		}
+		return ServiceSignInService.getInstance().isSignedIn(person, server);
 	}
 
 	/**
@@ -520,256 +486,12 @@ public class McpServerRegistry extends ConfiguredManagedClass<McpServerRegistry.
 	private boolean isUsableSignIn(Person person, McpUserContextServer server) {
 		try {
 			return isSignedIn(person, server.name());
-		} catch (McpSignInService.KeyUnavailableException ex) {
+		} catch (ServiceSignInService.KeyUnavailableException ex) {
 			// The message names the secret, never its value.
 			Logger.error("Cannot read the sign-ins at MCP server '" + server.name() + "': " + ex.getMessage(),
 				McpServerRegistry.class);
 			return false;
 		}
-	}
-
-	/**
-	 * Closes the connection of the given person to the named server, if there is one, so that the
-	 * next call starts a new MCP session, e.g. after a new or removed sign-in.
-	 */
-	public void disconnect(Person person, String serverName) {
-		_userConnections.close(person, serverName);
-	}
-
-	/**
-	 * Signs the given person in at the named server with a token the person entered, if the server
-	 * accepts it.
-	 *
-	 * <p>
-	 * Only an accepted token is stored. Then the connection of the person closes, so that the next
-	 * call starts a new MCP session with it.
-	 * </p>
-	 *
-	 * @param person
-	 *        The person who signs in.
-	 * @param serverName
-	 *        The name of a server in the context of the person whose sign-in takes a token.
-	 * @param token
-	 *        The token. It goes into no log line, no exception and no result.
-	 * @return How the server answered.
-	 * @throws IllegalArgumentException
-	 *         If the server does not run in the context of the person, or its sign-in takes no
-	 *         token.
-	 */
-	public TokenCheck signInWithToken(Person person, String serverName, String token) {
-		if (!takesToken(serverName)) {
-			throw new IllegalArgumentException(
-				"MCP server '" + serverName + "' takes no sign-in with a token.");
-		}
-		if (token == null || token.isBlank()) {
-			return TokenCheck.REJECTED;
-		}
-		McpUserContextServer server = _userContextServers.get(serverName);
-		TokenCheck check = server.checkToken(token.strip());
-		if (check == TokenCheck.ACCEPTED) {
-			McpSignInService.getInstance().signIn(person, server.signInTarget(), McpSignInMethod.TOKEN,
-				McpSignInTokens.token(token.strip()));
-			disconnect(person, serverName);
-		}
-		return check;
-	}
-
-	/**
-	 * Whether a person signs in at the named server with OAuth at the page of the service, see
-	 * {@link #startOAuthSignIn(Person, String, Consumer)}.
-	 *
-	 * @return <code>false</code> also for a server that does not run in the context of the person.
-	 */
-	public boolean takesOAuth(String serverName) {
-		return getSignInMethod(serverName) == McpSignInMethod.OAUTH;
-	}
-
-	/**
-	 * Starts the sign-in of the given person at the named server with OAuth.
-	 *
-	 * <p>
-	 * The round trip: the browser of the person opens the returned address in a window of its own.
-	 * This is the page of the service, at which the person signs in and agrees. The service then
-	 * sends the browser back to the {@link McpSignInServlet}, which completes the sign-in for the
-	 * person of the session, if this is the given person. Nothing is stored before. The address holds the state of the login, which binds the return to the given person,
-	 * the server and the given answer. It goes only to the browser of the person.
-	 * </p>
-	 *
-	 * @see OAuthSignIn
-	 *
-	 * @param person
-	 *        The person who signs in.
-	 * @param serverName
-	 *        The name of a server in the context of the person whose sign-in uses OAuth.
-	 * @param answer
-	 *        Answers the card in the chat when the browser returned:
-	 *        {@link UserInteractionRequest#SIGNED_IN} once the sign-in is stored,
-	 *        {@link UserInteractionRequest#CANCELLED} when the person refused at the service;
-	 *        <code>null</code> for no card. It runs in the request of the return. A failed sign-in
-	 *        does not answer the card, so that the person can try again.
-	 * @return The address of the page of the service.
-	 * @throws IllegalArgumentException
-	 *         If the server does not run in the context of the person, or its sign-in does not use
-	 *         OAuth.
-	 * @throws I18NRuntimeException
-	 *         If the metadata of the authorization server cannot be read.
-	 */
-	public URI startOAuthSignIn(Person person, String serverName, Consumer<String> answer) {
-		McpUserContextServer server = _userContextServers.get(serverName);
-		if (server == null) {
-			throw new IllegalArgumentException("MCP server '" + serverName + "' takes no sign-in with OAuth.");
-		}
-		SignIn<?> effective = server.effectiveSignIn();
-		if (!(effective instanceof OAuthSignIn signIn) || signIn.getMethod() != McpSignInMethod.OAUTH) {
-			throw new IllegalArgumentException("MCP server '" + serverName + "' takes no sign-in with OAuth.");
-		}
-		DiscoveryContext discovery = DiscoveryContext.current();
-		URI redirect = URI.create(discovery.url(McpSignInServlet.CALLBACK_PATH));
-		URI clientDocument = URI.create(discovery.url(McpSignInServlet.CLIENT_PATH));
-		OAuthSignIn.Login login = signIn.startLogin(server, redirect, clientDocument);
-		_oauthLogins.add(new McpOAuthLogins.Pending(person, serverName, login, answer, System.nanoTime()));
-		Logger.info("Started the OAuth sign-in of '" + person.getName() + "' at MCP server '" + serverName + "'.",
-			McpServerRegistry.class);
-		return login.login().getAuthorizationUri();
-	}
-
-	/**
-	 * Completes an OAuth sign-in when the authorization server sent the browser back.
-	 *
-	 * <p>
-	 * The state names the login, which counts once, whatever the outcome. Only the person who
-	 * started it completes it. No log line and no message holds the state, the code or a token.
-	 * </p>
-	 *
-	 * @param person
-	 *        The person logged in to the session in which the browser returned.
-	 * @param issuer
-	 *        The parameter <code>iss</code> of the response, <code>null</code> if it has none.
-	 * @param error
-	 *        The parameter <code>error</code> of the response, <code>null</code> if it has none:
-	 *        the person refused, or the service failed.
-	 * @return What came of it, with the message for the person.
-	 */
-	OAuthCompletion completeOAuthSignIn(Person person, String state, String code, String issuer, String error) {
-		McpOAuthLogins.Pending pending = _oauthLogins.take(state);
-		if (pending == null) {
-			Logger.info("Refused a return from an OAuth sign-in in the session of '" + person.getName()
-				+ "': no sign-in with its state is open.", McpServerRegistry.class);
-			return new OAuthCompletion(OAuthOutcome.UNKNOWN, I18NConstants.OAUTH_SIGN_IN_UNKNOWN);
-		}
-		String server = pending.server();
-		if (!pending.person().tId().equals(person.tId())) {
-			Logger.warn("Refused the return from the OAuth sign-in of '" + pending.person().getName()
-				+ "' at MCP server '" + server + "' in the session of '" + person.getName() + "'.",
-				McpServerRegistry.class);
-			return new OAuthCompletion(OAuthOutcome.OTHER_ACCOUNT, I18NConstants.OAUTH_SIGN_IN_OTHER_ACCOUNT);
-		}
-		ResKey service = getLabel(server);
-		if (error != null) {
-			Logger.info("The OAuth sign-in of '" + person.getName() + "' at MCP server '" + server
-				+ "' ended without a code.", McpServerRegistry.class);
-			answer(pending, UserInteractionRequest.CANCELLED);
-			return new OAuthCompletion(OAuthOutcome.CANCELLED, I18NConstants.OAUTH_SIGN_IN_CANCELLED__SERVICE.fill(service));
-		}
-		McpUserContextServer userContextServer = _userContextServers.get(server);
-		McpSignInTokens tokens;
-		try {
-			OAuthSignIn signIn = (OAuthSignIn) userContextServer.effectiveSignIn();
-			tokens = signIn.completeLogin(pending.login(), code, issuer);
-		} catch (I18NRuntimeException ex) {
-			// The message names the server and its answer, never the code or a token.
-			Logger.warn("The OAuth sign-in of '" + person.getName() + "' at MCP server '" + server + "' failed: "
-				+ ex.getMessage(), McpServerRegistry.class);
-			return new OAuthCompletion(OAuthOutcome.FAILED,
-				I18NConstants.OAUTH_SIGN_IN_FAILED__SERVICE_REASON.fill(service, ex.getErrorKey()));
-		}
-		try {
-			McpSignInService.getInstance().signIn(person, userContextServer.signInTarget(), McpSignInMethod.OAUTH,
-				tokens);
-		} catch (RuntimeException ex) {
-			// The code is used up, so the person starts the sign-in again. Only the cipher text of the
-			// tokens reaches the database, so the failure holds no token; its text stays in the log.
-			Logger.error("Could not store the OAuth sign-in of '" + person.getName() + "' at MCP server '" + server
-				+ "'.", ex, McpServerRegistry.class);
-			ResKey reason = ex instanceof I18NRuntimeException i18n ? i18n.getErrorKey()
-				: com.top_logic.util.I18NConstants.INTERNAL_ERROR;
-			return new OAuthCompletion(OAuthOutcome.FAILED,
-				I18NConstants.OAUTH_SIGN_IN_FAILED__SERVICE_REASON.fill(service, reason));
-		}
-		disconnect(person, server);
-		Logger.info("Signed '" + person.getName() + "' in at MCP server '" + server + "' with OAuth.",
-			McpServerRegistry.class);
-		answer(pending, UserInteractionRequest.SIGNED_IN);
-		return new OAuthCompletion(OAuthOutcome.SIGNED_IN, I18NConstants.OAUTH_SIGNED_IN__SERVICE.fill(service));
-	}
-
-	/**
-	 * Answers the card of the login, if it has one.
-	 */
-	private static void answer(McpOAuthLogins.Pending pending, String response) {
-		if (pending.answer() == null) {
-			return;
-		}
-		try {
-			pending.answer().accept(response);
-		} catch (RuntimeException ex) {
-			// What is stored stays: the next call of the person uses a stored sign-in.
-			Logger.warn("Could not answer the card of '" + pending.person().getName() + "' for the sign-in at MCP server '"
-				+ pending.server() + "' with " + response + ".", ex, McpServerRegistry.class);
-		}
-	}
-
-	/**
-	 * What came of the return from an OAuth sign-in.
-	 *
-	 * @param outcome
-	 *        The outcome.
-	 * @param message
-	 *        What the page of the return tells the person.
-	 *
-	 * @see McpServerRegistry#completeOAuthSignIn(Person, String, String, String, String)
-	 */
-	record OAuthCompletion(OAuthOutcome outcome, ResKey message) {
-		// Result only.
-	}
-
-	/**
-	 * The outcome of the return from an OAuth sign-in.
-	 */
-	enum OAuthOutcome {
-		/** The tokens are stored. */
-		SIGNED_IN,
-
-		/** No login with the state is open: unknown, expired, or completed already. */
-		UNKNOWN,
-
-		/** The login belongs to another person than the one of the session. Nothing is stored. */
-		OTHER_ACCOUNT,
-
-		/** The person refused at the service, or the service failed. Nothing is stored. */
-		CANCELLED,
-
-		/**
-		 * The issuer did not match, the service did not exchange the code, or the tokens could not be
-		 * stored. Nothing is stored.
-		 */
-		FAILED;
-	}
-
-	/**
-	 * How a server answered the test of a token.
-	 *
-	 * @see McpServerRegistry#signInWithToken(Person, String, String)
-	 */
-	public enum TokenCheck {
-		/** The server accepted the token, and the sign-in is stored. */
-		ACCEPTED,
-
-		/** The server refused the token (HTTP 401 or 403). Nothing is stored. */
-		REJECTED,
-
-		/** The server gave no answer, e.g. it is not reachable. Nothing is stored. */
-		FAILED;
 	}
 
 	/**
@@ -837,7 +559,7 @@ public class McpServerRegistry extends ConfiguredManagedClass<McpServerRegistry.
 	 * @return The call result, or what the server asks before it goes on.
 	 * @throws IllegalArgumentException
 	 *         if the server is not found or not connected
-	 * @throws McpSignInRequiredException
+	 * @throws SignInRequiredException
 	 *         if the server runs in the context of the person, and the person has no usable sign-in
 	 *         there or the server rejected it; in the first case, nothing was sent
 	 * @throws McpPermissionDeniedException
@@ -853,7 +575,7 @@ public class McpServerRegistry extends ConfiguredManagedClass<McpServerRegistry.
 		McpUserContextServer userContextServer = _userContextServers.get(serverName);
 		if (userContextServer != null) {
 			if (!isSignedIn(person, serverName)) {
-				throw new McpSignInRequiredException(serverName, false);
+				throw new SignInRequiredException(serverName, null, false);
 			}
 			return _userConnections.use(person, userContextServer, connection -> connection.callTool(call));
 		}

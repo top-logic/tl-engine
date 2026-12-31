@@ -171,6 +171,7 @@
 
 		<!-- AI modules -->
 		<module>../tl-ai-tool-api</module>
+		<module>../tl-service-sign-in</module>
 		<module>../tl-ai-core</module>
 		<module>../tl-ai-browser</module>
 		<module>../tl-ai-feedback</module>

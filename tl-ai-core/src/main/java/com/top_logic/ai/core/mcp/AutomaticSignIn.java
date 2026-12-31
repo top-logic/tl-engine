@@ -13,6 +13,11 @@ import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.config.order.DisplayOrder;
 import com.top_logic.basic.credential.CredentialProvider;
 import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.service.signin.OAuthSignIn;
+import com.top_logic.service.signin.PersonalService;
+import com.top_logic.service.signin.ServiceAuthorization;
+import com.top_logic.service.signin.SignIn;
+import com.top_logic.service.signin.SignInMethod;
 
 /**
  * Sign-in in the way the server expects: with OAuth, if the server names an authorization server
@@ -54,7 +59,7 @@ public class AutomaticSignIn extends OAuthSignIn {
 	 * How the server expects a person to sign in, <code>null</code> for no sign-in. Valid once
 	 * {@link #_asked} is set.
 	 */
-	private volatile McpSignInMethod _method;
+	private volatile SignInMethod _method;
 
 	/**
 	 * Creates an {@link AutomaticSignIn} from configuration.
@@ -65,11 +70,11 @@ public class AutomaticSignIn extends OAuthSignIn {
 	}
 
 	@Override
-	SignIn<?> effective(McpUserContextServer server) {
+	public SignIn<?> effective(PersonalService server) {
 		if (!_asked) {
-			Authorization authorization = authorization(server);
-			McpSignInMethod method = authorization.issuer() != null ? McpSignInMethod.OAUTH
-				: authorization.refused() ? McpSignInMethod.TOKEN : null;
+			ServiceAuthorization authorization = authorization(server);
+			SignInMethod method = authorization.issuer() != null ? SignInMethod.OAUTH
+				: authorization.refused() ? SignInMethod.TOKEN : null;
 			Logger.info("MCP server '" + server.name() + "' takes "
 				+ (method == null ? "no sign-in" : "a sign-in with " + method) + ".", AutomaticSignIn.class);
 			_method = method;
@@ -80,10 +85,10 @@ public class AutomaticSignIn extends OAuthSignIn {
 
 	/**
 	 * @throws IllegalStateException
-	 *         Before the server was asked, see {@link #effective(McpUserContextServer)}.
+	 *         Before the server was asked, see {@link #effective(PersonalService)}.
 	 */
 	@Override
-	public McpSignInMethod getMethod() {
+	public SignInMethod getMethod() {
 		if (!_asked) {
 			throw new IllegalStateException("The server was not asked for its sign-in yet.");
 		}
@@ -91,16 +96,16 @@ public class AutomaticSignIn extends OAuthSignIn {
 	}
 
 	@Override
-	CredentialProvider credentials(Person person, McpUserContextServer server) {
-		McpSignInMethod method = getMethod();
+	public CredentialProvider credentials(Person person, PersonalService server, String account) {
+		SignInMethod method = getMethod();
 		if (method == null) {
 			// The server takes requests without sign-in.
 			return request -> {
 				// Nothing to add.
 			};
 		}
-		return method == McpSignInMethod.TOKEN ? tokenCredentials(person, server)
-			: super.credentials(person, server);
+		return method == SignInMethod.TOKEN ? tokenCredentials(person, server, account)
+			: super.credentials(person, server, account);
 	}
 
 }

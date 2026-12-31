@@ -15,6 +15,7 @@ import com.top_logic.ai.core.agent.approval.ElicitationForm;
 import com.top_logic.ai.core.agent.approval.ElicitationRequest;
 import com.top_logic.ai.core.agent.approval.InteractionAnswer;
 import com.top_logic.ai.core.agent.approval.InteractionTimeoutService;
+import com.top_logic.ai.core.agent.approval.ServiceSignInPrompt;
 import com.top_logic.ai.core.agent.approval.UserInteractionRequest;
 import com.top_logic.ai.core.agent.approval.UserInteractionStore;
 import com.top_logic.ai.core.execution.AgentExecutionStore.InteractionState;
@@ -127,7 +128,7 @@ final class McpElicitationPrompt {
 			context instanceof ToolContext toolContext ? toolContext.executionHandle() : null,
 			InteractionType.ELICITATION, request.getId(), header, question.getMessage(), question.getServer());
 
-		InteractionAnswer answer = McpSignInPrompt.await(store, request, timeout(), context);
+		InteractionAnswer answer = ServiceSignInPrompt.await(store, request, timeout(), context);
 		if (answer.state() == InteractionState.TIMED_OUT) {
 			InteractionRecorder.resolve(interactionId, InteractionState.TIMED_OUT, null);
 			return Decision.EXPIRED;

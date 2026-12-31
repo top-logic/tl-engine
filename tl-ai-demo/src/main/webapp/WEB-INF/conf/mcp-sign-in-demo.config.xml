@@ -27,7 +27,7 @@
 						<transport class="com.top_logic.ai.core.mcp.HttpMcpTransport"
 							url="%MCP_SIGN_IN_DEMO_APP%/mcp"
 						>
-							<sign-in class="com.top_logic.ai.core.mcp.TokenSignIn"
+							<sign-in class="com.top_logic.service.signin.TokenSignIn"
 								description="The events, sessions, venues, contacts and invoices of this demo application, read with the rights of the signed-in person."
 							>
 								<label>

@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	The sign-ins of all persons at services outside of the application
+	(tl.service.signin:ServiceSignIn), for an administrator: who signed in at which service, with which
+	account, how and when. The service shows by the name the persons see (connectionName), and beside it
+	by its name in the configuration. The credentials are no part of the model, so no column can show
+	them.
+	
+	Remove ends a sign-in through connectionRevoke, as the person does it under "Connected
+	applications": the sign-in and its credentials are deleted, and what is open for the person at the
+	service closes. The access stays valid at the service; the next use of the service asks the person
+	to sign in again.
+-->
+<view help="admin/access-control/service-sign-ins">
+	<channels>
+		<channel name="selectedSignIn"/>
+	</channels>
+	<panel>
+		<title>
+			<en>Service sign-ins</en>
+			<de>Dienst-Anmeldungen</de>
+		</title>
+		<commands>
+			<generic-command
+				image="css:bi bi-x-circle"
+				inputs="selectedSignIn as signIn"
+				placement="TOOLBAR"
+			>
+				<label>
+					<en>Remove</en>
+					<de>Entfernen</de>
+				</label>
+				<executability>
+					<null-input-disabled/>
+				</executability>
+				<confirm expr="#('Remove the sign-in of {0} at {1}? This application then no longer acts for the account there. The access stays valid at the service.'@en, 'Die Anmeldung von {0} bei {1} entfernen? Diese Anwendung handelt dann dort nicht mehr für das Konto. Der Zugang bleibt beim Dienst gültig.'@de).fill($signIn.get(`tl.service.signin:ServiceSignIn#person`), $signIn.get(`tl.accounts:Connection#connectionName`))"/>
+				<with-transaction>
+					<execute-script function="connectionRevoke($signIn)"/>
+					<with-result>
+						<write-channel name="selectedSignIn"
+							clear="true"
+						/>
+					</with-result>
+				</with-transaction>
+			</generic-command>
+		</commands>
+		<table
+			observed-types="tl.service.signin:ServiceSignIn"
+			selection="selectedSignIn"
+			types="tl.service.signin:ServiceSignIn"
+		>
+			<columns>
+				<column
+					attribute="person"
+					width="180"
+				/>
+				<column
+					attribute="connectionName"
+					width="220"
+				/>
+				<column
+					attribute="connectionKind"
+					width="220"
+				/>
+				<column
+					attribute="service"
+					width="160"
+				/>
+				<column
+					attribute="account"
+					width="180"
+				/>
+				<column
+					attribute="createdAt"
+					width="160"
+				/>
+			</columns>
+			<rows><![CDATA[all(`tl.service.signin:ServiceSignIn`)
+				.sort((s -> $s.get(`tl.service.signin:ServiceSignIn#createdAt`)).comparator().desc())]]></rows>
+		</table>
+	</panel>
+</view>

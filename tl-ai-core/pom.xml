@@ -58,6 +58,12 @@
       <groupId>com.top-logic</groupId>
       <artifactId>tl-credential-oauth</artifactId>
     </dependency>
+    <!-- The personal sign-ins at MCP servers that run in the context of the person: stored, renewed and
+         shown by this module. -->
+    <dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-service-sign-in</artifactId>
+    </dependency>
     <!-- The views that create, list and revoke personal access tokens extend the engine's
          settings dialog and administration by same-path overlays, which the ViewLoader merges in
          dependency order - so this module has to come after the one that declares them. -->
@@ -143,6 +149,12 @@
     <dependency>
       <groupId>com.top-logic</groupId>
       <artifactId>tl-layout-view</artifactId>
+      <type>test-jar</type>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.top-logic</groupId>
+      <artifactId>tl-service-sign-in</artifactId>
       <type>test-jar</type>
       <scope>test</scope>
     </dependency>

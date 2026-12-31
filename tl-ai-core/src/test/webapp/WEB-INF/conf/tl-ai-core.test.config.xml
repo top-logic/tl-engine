@@ -111,12 +111,12 @@
 		</config>
 
 		<!--
-			A key of its own for the sign-ins at MCP servers, which TestMcpSignInService delivers as
+			A key of its own for the sign-ins at services, which the tests deliver as
 			system property, so that no test depends on the key of the secrets in the database.
 		-->
-		<config service-class="com.top_logic.ai.core.mcp.McpSignInService">
-			<instance class="com.top_logic.ai.core.mcp.McpSignInService"
-				key-secret="test_mcp_sign_in_key"
+		<config service-class="com.top_logic.service.signin.ServiceSignInService">
+			<instance class="com.top_logic.service.signin.ServiceSignInService"
+				key-secret="test_service_sign_in_key"
 			/>
 		</config>
 

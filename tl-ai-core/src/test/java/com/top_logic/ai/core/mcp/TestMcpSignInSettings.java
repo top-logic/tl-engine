@@ -8,12 +8,12 @@ package com.top_logic.ai.core.mcp;
 import static com.top_logic.ai.core.mcp.FakeMcpServer.initializeResult;
 import static com.top_logic.ai.core.mcp.FakeMcpServer.reply;
 import static com.top_logic.ai.core.mcp.FakeMcpServer.result;
-import static com.top_logic.ai.core.mcp.McpTestSupport.KEY_SECRET;
-import static com.top_logic.ai.core.mcp.McpTestSupport.assertNoSecret;
-import static com.top_logic.ai.core.mcp.McpTestSupport.assertNoSecretLogged;
 import static com.top_logic.ai.core.mcp.McpTestSupport.bearer;
-import static com.top_logic.ai.core.mcp.McpTestSupport.newKey;
-import static com.top_logic.ai.core.mcp.McpTestSupport.stackTrace;
+import static com.top_logic.service.signin.SignInTestSupport.KEY_SECRET;
+import static com.top_logic.service.signin.SignInTestSupport.assertNoSecret;
+import static com.top_logic.service.signin.SignInTestSupport.assertNoSecretLogged;
+import static com.top_logic.service.signin.SignInTestSupport.newKey;
+import static com.top_logic.service.signin.SignInTestSupport.stackTrace;
 
 import java.io.IOException;
 import java.lang.reflect.Method;
@@ -61,6 +61,14 @@ import com.top_logic.model.impl.TransientObjectFactory;
 import com.top_logic.model.search.expr.config.operations.TLScriptFunctions;
 import com.top_logic.model.search.expr.config.operations.TLScriptMethod;
 import com.top_logic.model.util.TLModelUtil;
+import com.top_logic.service.signin.OAuthSignIn;
+import com.top_logic.service.signin.ServiceSignIn;
+import com.top_logic.service.signin.ServiceSignInFunctions;
+import com.top_logic.service.signin.ServiceSignInPage;
+import com.top_logic.service.signin.ServiceSignInService;
+import com.top_logic.service.signin.ServiceSignInWithCredentialsAction;
+import com.top_logic.service.signin.SignInMethod;
+import com.top_logic.service.signin.TokenSignIn;
 import com.top_logic.util.Resources;
 import com.top_logic.util.TLContextManager;
 import com.top_logic.util.error.TopLogicException;
@@ -69,7 +77,7 @@ import com.top_logic.util.model.ModelService;
 /**
  * The sign-in of a person at an MCP server in the context of the person from the settings
  * ("Connected applications"): what the dialog shows for the chosen server, connecting with the
- * {@link McpSignInWithTokenAction} of the dialog, revoking the sign-in there with
+ * {@link ServiceSignInWithCredentialsAction} of the dialog, revoking the sign-in there with
  * {@link ConnectionFunctions#revoke(Object)}, and that no script stores a sign-in.
  *
  * <p>
@@ -149,25 +157,25 @@ public class TestMcpSignInSettings extends BasicTestCase {
 	 * sign-in among the connections by the label of the server. The server is no longer offered.
 	 */
 	public void testSignInWithAcceptedToken() throws Exception {
-		assertTrue(McpSignInFunctions.available());
-		assertEquals(List.of(SERVER), as(_anna, McpSignInFunctions::servers));
-		assertEquals(LABEL, McpSignInPage.label(SERVER));
-		assertNull("No server is chosen.", McpSignInPage.label(null));
-		assertNotNull(McpSignInFunctions.hint(SERVER));
+		assertTrue(ServiceSignInFunctions.available());
+		assertEquals(List.of(SERVER), as(_anna, ServiceSignInFunctions::services));
+		assertEquals(LABEL, ServiceSignInPage.label(SERVER));
+		assertNull("No server is chosen.", ServiceSignInPage.label(null));
+		assertNotNull(ServiceSignInFunctions.hint(SERVER));
 
 		TLObject entry = tokenEntry(SERVER, _annaToken);
-		assertEquals("The dialog shows the hint of the chosen server.", McpSignInFunctions.hint(SERVER),
+		assertEquals("The dialog shows the hint of the chosen server.", ServiceSignInFunctions.hint(SERVER),
 			entry.tValueByName(HINT_ATTR));
 		assertSame(entry, as(_anna, () -> signIn(entry)));
 
-		assertNull("The token is removed after the sign-in.", entry.tValueByName(McpSignInWithTokenAction.TOKEN_ATTR));
+		assertNull("The token is removed after the sign-in.", entry.tValueByName(ServiceSignInWithCredentialsAction.TOKEN_ATTR));
 		assertTrue(McpServerRegistry.getInstance().isSignedIn(_anna, SERVER));
-		assertEquals(List.of(), as(_anna, McpSignInFunctions::servers));
+		assertEquals(List.of(), as(_anna, ServiceSignInFunctions::services));
 		assertEquals("Bob is not signed in by the sign-in of Anna.", List.of(SERVER),
-			as(_bob, McpSignInFunctions::servers));
-		McpSignInConnection signIn = McpSignInService.getInstance().getSignIn(_anna, SERVER);
+			as(_bob, ServiceSignInFunctions::services));
+		ServiceSignIn signIn = ServiceSignInService.getInstance().getSignIn(_anna, SERVER, null);
 		assertEquals(LABEL, as(_anna, signIn::getConnectionName));
-		assertEquals(McpSignInMethod.TOKEN.getConnectionKind(), signIn.getConnectionKind());
+		assertEquals(SignInMethod.TOKEN.getConnectionKind(I18NConstants.SERVICE_KIND), signIn.getConnectionKind());
 	}
 
 	/**
@@ -180,21 +188,21 @@ public class TestMcpSignInSettings extends BasicTestCase {
 
 		TLObject nothingChosen = tokenEntry(null, null);
 		assertEquals(FormVisibility.HIDDEN, mode(nothingChosen, HINT_ATTR));
-		assertEquals(FormVisibility.HIDDEN, mode(nothingChosen, McpSignInWithTokenAction.TOKEN_ATTR));
+		assertEquals(FormVisibility.HIDDEN, mode(nothingChosen, ServiceSignInWithCredentialsAction.TOKEN_ATTR));
 
 		TLObject tokenChosen = tokenEntry(SERVER, null);
 		assertEquals(FormVisibility.DEFAULT, mode(tokenChosen, HINT_ATTR));
-		assertEquals(FormVisibility.MANDATORY, mode(tokenChosen, McpSignInWithTokenAction.TOKEN_ATTR));
+		assertEquals(FormVisibility.MANDATORY, mode(tokenChosen, ServiceSignInWithCredentialsAction.TOKEN_ATTR));
 
 		TLObject oauthChosen = tokenEntry(OAUTH_SERVER, null);
 		assertEquals(FormVisibility.HIDDEN, mode(oauthChosen, HINT_ATTR));
-		assertEquals(FormVisibility.HIDDEN, mode(oauthChosen, McpSignInWithTokenAction.TOKEN_ATTR));
+		assertEquals(FormVisibility.HIDDEN, mode(oauthChosen, ServiceSignInWithCredentialsAction.TOKEN_ATTR));
 	}
 
 	/**
 	 * A token the server refuses, and a token the server does not answer for, are errors that name
 	 * the service. No log line and no error holds the token. That nothing is stored then is the
-	 * rule of {@link McpServerRegistry#signInWithToken(Person, String, String)}, which
+	 * rule of {@link ServiceSignInService#signInWithToken(Person, String, String, String)}, which
 	 * {@link TestMcpUserContext#testSignInWithTokenStoresOnlyAnAcceptedToken()} checks.
 	 */
 	public void testRefusedTokenIsAnErrorThatNamesTheService() throws Exception {
@@ -202,12 +210,12 @@ public class TestMcpSignInSettings extends BasicTestCase {
 		CollectingLogListener log = new CollectingLogListener(EnumSet.allOf(Level.class), true);
 		try {
 			TopLogicException refused = signInFails(_bob, wrong);
-			assertEquals(I18NConstants.ERROR_TOKEN_REJECTED__SERVICE.fill(label()), refused.getErrorKey());
+			assertEquals(com.top_logic.service.signin.I18NConstants.ERROR_TOKEN_REJECTED__SERVICE.fill(label()), refused.getErrorKey());
 			assertNoSecret("error", stackTrace(refused), wrong);
 
 			_unavailable = true;
 			TopLogicException unanswered = signInFails(_anna, _annaToken);
-			assertEquals(I18NConstants.ERROR_TOKEN_NOT_CHECKED__SERVICE.fill(label()), unanswered.getErrorKey());
+			assertEquals(com.top_logic.service.signin.I18NConstants.ERROR_TOKEN_NOT_CHECKED__SERVICE.fill(label()), unanswered.getErrorKey());
 			assertNoSecret("error", stackTrace(unanswered), _annaToken);
 		} finally {
 			log.deactivate();
@@ -227,7 +235,7 @@ public class TestMcpSignInSettings extends BasicTestCase {
 		TopLogicException unanswered = signInFails(_anna, _annaToken);
 		long seconds = TimeUnit.NANOSECONDS.toSeconds(System.nanoTime() - start);
 
-		assertEquals(I18NConstants.ERROR_TOKEN_NOT_CHECKED__SERVICE.fill(label()), unanswered.getErrorKey());
+		assertEquals(com.top_logic.service.signin.I18NConstants.ERROR_TOKEN_NOT_CHECKED__SERVICE.fill(label()), unanswered.getErrorKey());
 		assertTrue("The check took " + seconds + " seconds.", seconds < 2 * TOOL_TIMEOUT_SECONDS);
 		_delay = 0;
 		assertFalse(McpServerRegistry.getInstance().isSignedIn(_anna, SERVER));
@@ -237,7 +245,7 @@ public class TestMcpSignInSettings extends BasicTestCase {
 	public void testUnknownServerIsRefused() throws Exception {
 		TopLogicException ex = signInFails(_anna, "no-such-server", _annaToken);
 
-		assertEquals(I18NConstants.ERROR_NO_TOKEN_SIGN_IN__SERVER.fill("no-such-server"), ex.getErrorKey());
+		assertEquals(com.top_logic.service.signin.I18NConstants.ERROR_NO_TOKEN_SIGN_IN__SERVICE.fill("no-such-server"), ex.getErrorKey());
 		synchronized (_requests) {
 			assertEquals(List.of(), _requests);
 		}
@@ -253,20 +261,20 @@ public class TestMcpSignInSettings extends BasicTestCase {
 		assertNotNull(McpServerRegistry.getInstance().getTools(_anna, SERVER));
 		String session = lastSession();
 		assertNotNull("Anna has a connection.", session);
-		McpSignInConnection signIn = McpSignInService.getInstance().getSignIn(_anna, SERVER);
+		ServiceSignIn signIn = ServiceSignInService.getInstance().getSignIn(_anna, SERVER, null);
 		assertTrue(as(_anna, () -> text(ConnectionsPage.revokeConsequence(InputValues.of(List.of(ConnectionsPage.SELECTED_CONNECTION), signIn)))).contains(LABEL));
 
 		assertTrue(as(_anna, () -> ConnectionFunctions.revoke(signIn)));
 
 		assertFalse(McpServerRegistry.getInstance().isSignedIn(_anna, SERVER));
-		assertNull(McpSignInService.getInstance().getSignIn(_anna, SERVER));
+		assertNull(ServiceSignInService.getInstance().getSignIn(_anna, SERVER, null));
 		awaitRequest("DELETE " + session);
 	}
 
 	/** Nobody but the person and an administrator revokes the sign-in of the person. */
 	public void testOtherPersonCannotRevoke() throws Exception {
 		as(_anna, () -> signIn(tokenEntry(SERVER, _annaToken)));
-		McpSignInConnection signIn = McpSignInService.getInstance().getSignIn(_anna, SERVER);
+		ServiceSignIn signIn = ServiceSignInService.getInstance().getSignIn(_anna, SERVER, null);
 
 		refused(_bob, () -> ConnectionFunctions.revoke(signIn));
 
@@ -280,7 +288,7 @@ public class TestMcpSignInSettings extends BasicTestCase {
 	 * The server is never asked.
 	 */
 	public void testNoScriptStoresASignIn() throws Exception {
-		String call = "mcpSignInWithToken('" + SERVER + "', '" + _annaToken + "')";
+		String call = "serviceSignInWithToken('" + SERVER + "', '" + _annaToken + "')";
 		try {
 			as(_anna, () -> TLScriptExecutor.compileChange(call));
 			fail("A script signs in: " + call);
@@ -297,13 +305,13 @@ public class TestMcpSignInSettings extends BasicTestCase {
 		}
 
 		TLScriptExecutor.Change filling = as(_anna, () -> TLScriptExecutor.compileChange(
-			"new(`" + McpSignInWithTokenAction.TOKEN_ENTRY_TYPE + "`, transient: true)"
-				+ "..set(`" + McpSignInWithTokenAction.TOKEN_ENTRY_TYPE + "#server`, '" + SERVER + "')"
-				+ "..set(`" + McpSignInWithTokenAction.TOKEN_ENTRY_TYPE + "#token`, '" + _annaToken + "')"));
+			"new(`" + ServiceSignInWithCredentialsAction.ENTRY_TYPE + "`, transient: true)"
+				+ "..set(`" + ServiceSignInWithCredentialsAction.ENTRY_TYPE + "#service`, '" + SERVER + "')"
+				+ "..set(`" + ServiceSignInWithCredentialsAction.ENTRY_TYPE + "#token`, '" + _annaToken + "')"));
 		as(_anna, () -> TLScriptExecutor.executeChange(filling.executor(), entry -> entry));
 
 		assertFalse(McpServerRegistry.getInstance().isSignedIn(_anna, SERVER));
-		assertNull(McpSignInService.getInstance().getSignIn(_anna, SERVER));
+		assertNull(ServiceSignInService.getInstance().getSignIn(_anna, SERVER, null));
 		synchronized (_requests) {
 			assertEquals("No script reached the server.", List.of(), _requests);
 		}
@@ -316,7 +324,7 @@ public class TestMcpSignInSettings extends BasicTestCase {
 	private static List<Method> signInScriptFunctions() {
 		List<Method> result = new ArrayList<>();
 		for (Class<?> type : TypeIndex.getInstance().getSpecializations(TLScriptFunctions.class, true, false, true)) {
-			if (!type.getPackageName().equals(McpSignInService.class.getPackageName())) {
+			if (!type.getPackageName().equals(ServiceSignInService.class.getPackageName())) {
 				continue;
 			}
 			for (Method method : type.getDeclaredMethods()) {
@@ -365,10 +373,10 @@ public class TestMcpSignInSettings extends BasicTestCase {
 	 * The model of the dialog "Sign in to service" as the person filled it.
 	 */
 	private static TLObject tokenEntry(String server, String token) {
-		TLClass type = (TLClass) TLModelUtil.findType(McpSignInWithTokenAction.TOKEN_ENTRY_TYPE);
+		TLClass type = (TLClass) TLModelUtil.findType(ServiceSignInWithCredentialsAction.ENTRY_TYPE);
 		TLObject entry = TransientObjectFactory.INSTANCE.createObject(type);
-		entry.tUpdateByName(McpSignInWithTokenAction.SERVER_ATTR, server);
-		entry.tUpdateByName(McpSignInWithTokenAction.TOKEN_ATTR, token);
+		entry.tUpdateByName(ServiceSignInWithCredentialsAction.SERVICE_ATTR, server);
+		entry.tUpdateByName(ServiceSignInWithCredentialsAction.TOKEN_ATTR, token);
 		return entry;
 	}
 
@@ -376,9 +384,9 @@ public class TestMcpSignInSettings extends BasicTestCase {
 	 * Signs in with what the given entry holds, the way "Sign in" of the dialog does.
 	 */
 	private static Object signIn(TLObject entry) {
-		McpSignInWithTokenAction action = new McpSignInWithTokenAction(
+		ServiceSignInWithCredentialsAction action = new ServiceSignInWithCredentialsAction(
 			SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY,
-			TypedConfiguration.newConfigItem(McpSignInWithTokenAction.Config.class));
+			TypedConfiguration.newConfigItem(ServiceSignInWithCredentialsAction.Config.class));
 		return action.execute(null, entry);
 	}
 
@@ -392,7 +400,7 @@ public class TestMcpSignInSettings extends BasicTestCase {
 	private static TopLogicException signInFails(Person person, String server, String token) {
 		TLObject entry = tokenEntry(server, token);
 		TopLogicException ex = refused(person, () -> signIn(entry));
-		assertNull("The token is removed after a refusal.", entry.tValueByName(McpSignInWithTokenAction.TOKEN_ATTR));
+		assertNull("The token is removed after a refusal.", entry.tValueByName(ServiceSignInWithCredentialsAction.TOKEN_ATTR));
 		return ex;
 	}
 
@@ -560,7 +568,7 @@ public class TestMcpSignInSettings extends BasicTestCase {
 	public static Test suite() {
 		Test test = new TestSuite(TestMcpSignInSettings.class);
 		test = ServiceTestSetup.createSetup(test, TypeIndex.Module.INSTANCE, ModelService.Module.INSTANCE,
-			SecretStoreService.Module.INSTANCE, McpSignInService.Module.INSTANCE, McpServerRegistry.Module.INSTANCE);
+			SecretStoreService.Module.INSTANCE, ServiceSignInService.Module.INSTANCE, McpServerRegistry.Module.INSTANCE);
 		return PersonManagerSetup.createPersonManagerSetup(test);
 	}
 

@@ -28,7 +28,8 @@ import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 
 import com.top_logic.ai.core.mcp.McpServerRegistry;
-import com.top_logic.ai.core.mcp.McpSignInService;
+import com.top_logic.service.signin.ServiceSignInService;
+import com.top_logic.service.signin.SignInMethod;
 import com.top_logic.basic.FileManager;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.thread.ThreadContext;
@@ -106,7 +107,7 @@ public class DemoMcpGmailTest extends SecDemoPersonaTest {
 		assertFalse("No agent can use the server.", _registry.getServerNames().contains(SERVER));
 		assertTrue("The access rights may name the server.",
 			_registry.getConfiguredServerNames().contains(SERVER));
-		assertFalse(_registry.takesOAuth(SERVER));
+		assertNull("Nobody can sign in.", ServiceSignInService.getInstance().getService(SERVER));
 	}
 
 	/** With the variables, the sign-in leads to the page of Google with all it needs. */
@@ -115,10 +116,12 @@ public class DemoMcpGmailTest extends SecDemoPersonaTest {
 
 		assertTrue(_registry.isSetUp(SERVER));
 		assertTrue(_registry.getServerNames().contains(SERVER));
-		assertTrue(_registry.takesOAuth(SERVER));
+		assertEquals(SignInMethod.OAUTH, ServiceSignInService.getSignInMethod(_registry.getService(SERVER)));
 
 		Person person = Person.byName(PERSON);
-		URI page = _registry.startOAuthSignIn(person, SERVER, null);
+		URI page = ServiceSignInService.getInstance().startOAuthSignIn(person, SERVER, null, outcome -> {
+			// The test does not return from the page.
+		});
 
 		Map<String, String> query = new HashMap<>();
 		for (String parameter : page.getRawQuery().split("&")) {
@@ -131,7 +134,7 @@ public class DemoMcpGmailTest extends SecDemoPersonaTest {
 			List.of(query.get("scope").split(" ")));
 		assertEquals("offline", query.get("access_type"));
 		assertEquals("consent", query.get("prompt"));
-		assertTrue(query.get("redirect_uri"), query.get("redirect_uri").endsWith("/mcp-sign-in/callback"));
+		assertTrue(query.get("redirect_uri"), query.get("redirect_uri").endsWith("/service-sign-in/callback"));
 		assertFalse("The secret never goes to the browser.", page.toString().contains("secret"));
 	}
 
@@ -180,7 +183,7 @@ public class DemoMcpGmailTest extends SecDemoPersonaTest {
 
 	/** The sign-in needs the store of the credentials of the persons. */
 	public static Test suite() {
-		return suite(DemoMcpGmailTest.class, SecretStoreService.Module.INSTANCE, McpSignInService.Module.INSTANCE);
+		return suite(DemoMcpGmailTest.class, SecretStoreService.Module.INSTANCE, ServiceSignInService.Module.INSTANCE);
 	}
 
 	/** A registry the test starts and stops itself. */

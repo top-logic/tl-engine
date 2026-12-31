@@ -5,6 +5,7 @@
  */
 package com.top_logic.ai.core.mcp;
 
+import java.io.IOException;
 import java.net.HttpURLConnection;
 import java.net.URI;
 import java.time.Duration;
@@ -12,6 +13,7 @@ import java.util.List;
 import java.util.ServiceConfigurationError;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Future;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -19,7 +21,14 @@ import java.util.concurrent.TimeoutException;
 import com.top_logic.ai.core.agent.RunCancellationBinding;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.credential.CredentialProvider;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.service.signin.PersonalService;
+import com.top_logic.service.signin.ServiceAuthorization;
+import com.top_logic.service.signin.SignIn;
+import com.top_logic.service.signin.SignInCheck;
+import com.top_logic.service.signin.SignInCredentials;
+import com.top_logic.service.signin.SignInMethod;
 
 import io.modelcontextprotocol.spec.McpSchema;
 
@@ -32,7 +41,7 @@ import io.modelcontextprotocol.spec.McpSchema;
  * sign-in, which the server is asked for only once, see {@link #anonymousTools()}.
  * </p>
  */
-final class McpUserContextServer {
+final class McpUserContextServer implements PersonalService {
 
 	/**
 	 * The longest time the check of a token the person entered waits for the server, see
@@ -57,6 +66,9 @@ final class McpUserContextServer {
 	private final HttpMcpTransport _transport;
 
 	private final int _toolTimeoutSeconds;
+
+	/** The open connections of the persons. */
+	private final McpUserConnectionPool _connections;
 
 	/** The protocol revision the server speaks, for the connections of all persons. */
 	private final McpServerProtocol _protocol = new McpServerProtocol();
@@ -91,43 +103,45 @@ final class McpUserContextServer {
 	/**
 	 * Creates a {@link McpUserContextServer} for a transport with a {@link HttpMcpTransport#signIn()
 	 * sign-in}.
+	 *
+	 * @param connections
+	 *        The pool with the connections of the persons to this server.
 	 */
-	McpUserContextServer(String name, HttpMcpTransport transport, int toolTimeoutSeconds) {
+	McpUserContextServer(String name, HttpMcpTransport transport, int toolTimeoutSeconds,
+			McpUserConnectionPool connections) {
 		_name = name;
 		_transport = transport;
 		_toolTimeoutSeconds = toolTimeoutSeconds;
+		_connections = connections;
 	}
 
-	/** The name of the server as configured. */
-	String name() {
+	@Override
+	public String name() {
 		return _name;
 	}
 
-	/** How a person signs in at the server, as configured. */
-	SignIn<?> signIn() {
+	@Override
+	public SignIn<?> signIn() {
 		return _transport.signIn();
 	}
 
-	/**
-	 * The sign-in the server takes: the configured one, or the one the server expects when the
-	 * configuration leaves that to the server.
-	 *
-	 * @throws com.top_logic.basic.exception.I18NRuntimeException
-	 *         If the server must be asked and cannot be reached.
-	 * @see SignIn#effective(McpUserContextServer)
-	 */
-	SignIn<?> effectiveSignIn() {
-		return signIn().effective(this);
+	@Override
+	public ResKey kind() {
+		return I18NConstants.SERVICE_KIND;
 	}
 
 	/**
-	 * Asks the server which sign-in it expects.
-	 *
-	 * @throws java.io.IOException
-	 *         If the server cannot be reached.
+	 * The address the stored sign-ins are bound to: the {@link #resource() address} of the endpoint.
 	 */
-	McpAuthorizationDiscovery.Result discoverAuthorization() throws java.io.IOException {
-		return _transport.discoverAuthorization();
+	@Override
+	public String address() {
+		return resource().toString();
+	}
+
+	@Override
+	public ServiceAuthorization discoverAuthorization() throws IOException {
+		McpAuthorizationDiscovery.Result answer = _transport.discoverAuthorization();
+		return new ServiceAuthorization(answer.issuer(), answer.scope(), answer.refused());
 	}
 
 	/**
@@ -135,7 +149,8 @@ final class McpUserContextServer {
 	 * (RFC 8707): the address of its endpoint without query and fragment, which a resource
 	 * indicator must not have.
 	 */
-	URI resource() {
+	@Override
+	public URI resource() {
 		String url = _transport.url();
 		int end = url.length();
 		for (char separator : new char[] { '?', '#' }) {
@@ -148,20 +163,12 @@ final class McpUserContextServer {
 	}
 
 	/**
-	 * What the stored sign-ins at this server are bound to: its name and its {@link #resource()
-	 * address}.
-	 */
-	McpSignInTarget signInTarget() {
-		return new McpSignInTarget(_name, resource().toString());
-	}
-
-	/**
 	 * A new connection of the given person to this server, not yet connected. Each of its requests
 	 * carries the sign-in of the person and of nobody else.
 	 */
 	McpClientConnection newConnection(Person person) {
 		return new McpClientConnection(_name, _transport, _toolTimeoutSeconds,
-			effectiveSignIn().credentials(person, this), _protocol);
+			effectiveSignIn().credentials(person, this, null), _protocol);
 	}
 
 	/**
@@ -255,6 +262,31 @@ final class McpUserContextServer {
 	}
 
 	/**
+	 * Tests a token the person entered with one connect. The tokens of a sign-in with OAuth were just
+	 * issued for this server, so they are taken as they are.
+	 */
+	@Override
+	public SignInCheck check(Person person, String account, SignInCredentials credentials) {
+		return effectiveSignIn().getMethod() == SignInMethod.TOKEN
+			? checkToken(credentials.accessToken())
+			: SignInCheck.ACCEPTED;
+	}
+
+	@Override
+	public void disconnect(Person person, String account) {
+		_connections.close(person, _name);
+	}
+
+	/**
+	 * Waits for the renewal of a sign-in until the run of the calling thread is stopped.
+	 */
+	@Override
+	public <T> T await(Future<T> result, long timeout, TimeUnit unit)
+			throws InterruptedException, ExecutionException, TimeoutException {
+		return RunCancellationBinding.await(result, timeout, unit);
+	}
+
+	/**
 	 * Asks the server with one connect whether it accepts the given token.
 	 *
 	 * <p>
@@ -264,15 +296,15 @@ final class McpUserContextServer {
 	 * of such a failure is logged.
 	 * </p>
 	 *
-	 * @return How the server answered. {@link McpServerRegistry.TokenCheck#FAILED} also when the
+	 * @return How the server answered. {@link SignInCheck#FAILED} also when the
 	 *         server did not answer in time, and when the MCP client cannot run at all, e.g. because
 	 *         the application has no JSON mapper of the MCP library on its class path.
 	 * @throws CancellationException
 	 *         If the waiting thread is interrupted. Its interrupt flag stays set.
 	 */
-	McpServerRegistry.TokenCheck checkToken(String token) {
+	private SignInCheck checkToken(String token) {
 		Duration timeout = tokenCheckTimeout();
-		FutureTask<McpServerRegistry.TokenCheck> check = new FutureTask<>(() -> connectWithToken(token));
+		FutureTask<SignInCheck> check = new FutureTask<>(() -> connectWithToken(token));
 		Thread thread = new Thread(check, "mcp-token-check");
 		thread.setDaemon(true);
 		thread.start();
@@ -282,7 +314,7 @@ final class McpUserContextServer {
 			check.cancel(true);
 			Logger.warn("MCP server '" + _name + "' did not answer the check of a token within "
 				+ timeout.toSeconds() + " seconds.", McpUserContextServer.class);
-			return McpServerRegistry.TokenCheck.FAILED;
+			return SignInCheck.FAILED;
 		} catch (InterruptedException ex) {
 			check.cancel(true);
 			Thread.currentThread().interrupt();
@@ -294,7 +326,7 @@ final class McpUserContextServer {
 				// mapper. The message names the service, no request.
 				Logger.error("Cannot check a token at MCP server '" + _name + "': " + failure.getMessage(),
 					McpUserContextServer.class);
-				return McpServerRegistry.TokenCheck.FAILED;
+				return SignInCheck.FAILED;
 			}
 			if (failure instanceof Error error) {
 				throw error;
@@ -310,13 +342,13 @@ final class McpUserContextServer {
 		return TOKEN_CHECK_TIMEOUT;
 	}
 
-	private McpServerRegistry.TokenCheck connectWithToken(String token) {
+	private SignInCheck connectWithToken(String token) {
 		McpClientConnection connection = new McpClientConnection(_name, _transport, _toolTimeoutSeconds,
 			request -> request.setHeader(CredentialProvider.AUTHORIZATION, CredentialProvider.BEARER + " " + token),
 			_protocol);
 		try {
 			connection.connect();
-			return McpServerRegistry.TokenCheck.ACCEPTED;
+			return SignInCheck.ACCEPTED;
 		} catch (CancellationException ex) {
 			// The time of the check is up. Nobody waits for the thread any more, but it still closes
 			// its connection, which needs the interrupt flag cleared.
@@ -327,11 +359,11 @@ final class McpUserContextServer {
 			if (status == HttpURLConnection.HTTP_UNAUTHORIZED || status == HttpURLConnection.HTTP_FORBIDDEN) {
 				Logger.info("MCP server '" + _name + "' did not accept a token (HTTP " + status + ").",
 					McpUserContextServer.class);
-				return McpServerRegistry.TokenCheck.REJECTED;
+				return SignInCheck.REJECTED;
 			}
 			Logger.warn("Failed to check a token at MCP server '" + _name + "': " + ex.getClass().getName(),
 				McpUserContextServer.class);
-			return McpServerRegistry.TokenCheck.FAILED;
+			return SignInCheck.FAILED;
 		} finally {
 			connection.close();
 		}

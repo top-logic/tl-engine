@@ -62,7 +62,7 @@ public class TestAuthorizationCodeLogin extends AbstractTypedConfigurationTestCa
 
 	private static final String CODE = "code-4711-secret";
 
-	private static final URI REDIRECT = URI.create("https://app.example.com/mcp-sign-in/callback");
+	private static final URI REDIRECT = URI.create("https://app.example.com/service-sign-in/callback");
 
 	private static final URI RESOURCE = URI.create("https://mcp.example.com/mcp");
 

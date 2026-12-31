@@ -57,9 +57,9 @@ export function PromptStack({
   /** Answers a card; throws when the answer did not reach the server. */
   onRespond: (answer: InteractionAnswer) => Promise<void>
   /** Signs in for a sign-in card with the token entered; throws when the command did not reach the server. */
-  onSignIn: (requestId: string, token: string) => Promise<SignInOutcome>
+  onSignIn: (requestId: string, token: string, account?: string) => Promise<SignInOutcome>
   /** Starts the sign-in at the page of the service for a sign-in card; throws when the command did not reach the server. */
-  onStartSignIn: (requestId: string) => Promise<SignInStart>
+  onStartSignIn: (requestId: string, account?: string) => Promise<SignInStart>
   /** Answers a question of a service; throws when the command did not reach the server. */
   onAnswerElicitation: (
     requestId: string,
@@ -665,8 +665,8 @@ function SignInCard({
   item: InteractionRequest
   signIn: SignInPrompt
   onRespond: (answer: InteractionAnswer) => Promise<void>
-  onSignIn: (requestId: string, token: string) => Promise<SignInOutcome>
-  onStartSignIn: (requestId: string) => Promise<SignInStart>
+  onSignIn: (requestId: string, token: string, account?: string) => Promise<SignInOutcome>
+  onStartSignIn: (requestId: string, account?: string) => Promise<SignInStart>
   labels: Labels
   dispatch: React.Dispatch<ChatAction>
 }) {
@@ -691,7 +691,7 @@ function SignInCard({
    * server answered. The address holds the state of the login: it goes into that window only, not
    * into this page.
    */
-  const openServicePage = async () => {
+  const openServicePage = async (account?: string) => {
     if (starting) return
     const page = openBlankWindow()
     if (!page) {
@@ -703,7 +703,7 @@ function SignInCard({
     setProblem(null)
     let start: SignInStart
     try {
-      start = await onStartSignIn(item.requestId)
+      start = await onStartSignIn(item.requestId, account)
     } catch {
       start = { kind: 'failed', reason: '' }
     }
@@ -752,7 +752,7 @@ function SignInCard({
                 display="label-only"
                 appearance="primary"
                 disabled={starting}
-                onClick={() => void openServicePage()}
+                onClick={() => (signIn.multipleAccounts ? setEntering(true) : void openServicePage())}
               />
             ) : null}
           </>
@@ -771,10 +771,14 @@ function SignInCard({
         ) : null}
       </OverlayCard>
       {entering ? (
-        <TokenDialog
+        <SignInDialog
           signIn={signIn}
           labels={labels}
-          onSubmit={(token) => onSignIn(item.requestId, token)}
+          onToken={(token, account) => onSignIn(item.requestId, token, account)}
+          onAccount={(account) => {
+            setEntering(false)
+            void openServicePage(account)
+          }}
           onDone={(end) => {
             setEntering(false)
             resolve(end)
@@ -800,22 +804,33 @@ function isWebAddress(url: string): boolean {
 }
 
 /**
- * The dialog in which the user enters the token for a service, in the browser's modal dialog.
+ * The longest account the server takes, in characters. Must match
+ * `com.top_logic.service.signin.ServiceSignIn#MAX_ACCOUNT_LENGTH`.
+ */
+const MAX_ACCOUNT_LENGTH = 255
+
+/**
+ * The dialog in which the user enters what the sign-in at a service needs, in the browser's modal
+ * dialog: the account at a service that takes several, and the token at one that takes a token.
  *
  * A refused token, and a request that ended before the token arrived, keep the dialog open with
  * the reason: nothing was stored. The field is not controlled, so the token is neither in a state
  * of the component nor written into the page as a `value` attribute.
  */
-function TokenDialog({
+function SignInDialog({
   signIn,
   labels,
-  onSubmit,
+  onToken,
+  onAccount,
   onDone,
   onClose,
 }: {
   signIn: SignInPrompt
   labels: Labels
-  onSubmit: (token: string) => Promise<SignInOutcome>
+  /** Signs in with a token; the account only for a service that takes several. */
+  onToken: (token: string, account?: string) => Promise<SignInOutcome>
+  /** Goes on to the page of the service, inside the click of the user, and closes the dialog. */
+  onAccount: (account: string) => void
   /** The card has ended: the user signed in, or closed the dialog of a request that has ended. */
   onDone: (end: InteractionEnd) => void
   onClose: () => void
@@ -824,7 +839,10 @@ function TokenDialog({
   const dialog = useRef<HTMLDialogElement>(null)
   const field = useRef<HTMLInputElement>(null)
   const titleId = useId()
+  const takesToken = signIn.method === SIGN_IN_METHOD_TOKEN
+  const [account, setAccount] = useState('')
   const [filled, setFilled] = useState(false)
+  const complete = (!signIn.multipleAccounts || account.trim() !== '') && (!takesToken || filled)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<'rejected' | 'failed' | 'gone' | null>(null)
   const ended = problem === 'gone'
@@ -845,13 +863,18 @@ function TokenDialog({
   }, [])
 
   const submit = async () => {
+    if (!complete || busy || ended) return
+    const named = signIn.multipleAccounts ? account.trim() : undefined
+    if (!takesToken) {
+      onAccount(named ?? '')
+      return
+    }
     const value = field.current?.value.trim() ?? ''
-    if (!value || busy) return
     setBusy(true)
     setProblem(null)
     let outcome: SignInOutcome
     try {
-      outcome = await onSubmit(value)
+      outcome = await onToken(value, named)
     } catch {
       outcome = 'failed'
     }
@@ -894,20 +917,39 @@ function TokenDialog({
             <VisibleText text={signIn.hint} />
           </p>
         ) : null}
-        <label className="sign-in-field">
-          <span>{labels.signInToken}</span>
-          <input
-            className="prompt-input"
-            type="password"
-            autoComplete="off"
-            spellCheck={false}
-            ref={field}
-            disabled={ended}
-            aria-invalid={problem === 'rejected'}
-            onChange={(event) => setFilled(event.target.value.trim() !== '')}
-            autoFocus
-          />
-        </label>
+        {signIn.multipleAccounts ? (
+          <label className="sign-in-field">
+            <span>{labels.signInAccount}</span>
+            <input
+              className="prompt-input"
+              type="text"
+              autoComplete="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              maxLength={MAX_ACCOUNT_LENGTH}
+              value={account}
+              disabled={ended}
+              onChange={(event) => setAccount(event.target.value)}
+              autoFocus
+            />
+          </label>
+        ) : null}
+        {takesToken ? (
+          <label className="sign-in-field">
+            <span>{labels.signInToken}</span>
+            <input
+              className="prompt-input"
+              type="password"
+              autoComplete="off"
+              spellCheck={false}
+              ref={field}
+              disabled={ended}
+              aria-invalid={problem === 'rejected'}
+              onChange={(event) => setFilled(event.target.value.trim() !== '')}
+              autoFocus={!signIn.multipleAccounts}
+            />
+          </label>
+        ) : null}
         {problem ? (
           <p className="sign-in-problem" role="alert">
             {problem === 'rejected'
@@ -923,7 +965,7 @@ function TokenDialog({
             label={labels.signInAction}
             display="label-only"
             appearance="primary"
-            disabled={!filled || busy || ended}
+            disabled={!complete || busy || ended}
             onClick={() => void submit()}
           />
         </footer>

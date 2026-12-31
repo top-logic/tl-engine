@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Overlay of the settings dialog of tl-layout-view (WEB-INF/views/settings-tabs.view.xml): the
+	connected applications are also shown where the application has a service at which persons sign in
+	(serviceSignInAvailable). The person signs in there and revokes the sign-ins, see the overlay of
+	connections.view.xml. The base shows the tab only where a module offers a permission for an access
+	token. A same-path overlay, merged onto the base in dependency order, so tl-layout-view needs no
+	knowledge of this module.
+-->
+<view xmlns:config="http://www.top-logic.com/ns/config/6.0">
+	<tab-bar config:ref="settings-tabs">
+		<tabs>
+			<tab id="connections"
+				config:operation="update"
+			>
+				<visibility expr="!accessTokenPermissions().isEmpty() or serviceSignInAvailable()"/>
+			</tab>
+		</tabs>
+	</tab-bar>
+</view>

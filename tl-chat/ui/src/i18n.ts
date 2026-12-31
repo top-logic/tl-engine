@@ -197,11 +197,12 @@ const EN = {
     `${agent || 'The agent'} wants to use ${service}. Please sign in.`,
   signInAction: 'Sign in',
   signInDialogTitle: (service: string) => `Sign in to ${service}`,
+  signInAccount: 'Account',
   signInToken: 'Access token',
   signInRejected: 'The service did not accept this token. Please check it and try again.',
   signInFailed: 'The token could not be checked, because the service did not answer. Please try again later.',
   signInGone:
-    'This request has ended, and the token was not stored. You can still sign in under Settings › Connected applications › Sign in to service.',
+    'This request has ended, and nothing was stored. You can still sign in under Settings › Connected applications › Sign in to service.',
   signInOpened: (service: string) =>
     `Sign in to ${service} in the new window. The agent goes on once you are signed in.`,
   signInPopupBlocked:
@@ -569,11 +570,12 @@ const DE: Bundle = {
     `${agent || 'Der Agent'} möchte ${service} nutzen. Dafür ist eine Anmeldung nötig.`,
   signInAction: 'Anmelden',
   signInDialogTitle: (service: string) => `Bei ${service} anmelden`,
+  signInAccount: 'Konto',
   signInToken: 'Zugangstoken',
   signInRejected: 'Der Dienst hat dieses Token nicht angenommen. Token prüfen und erneut versuchen.',
   signInFailed: 'Das Token ließ sich nicht prüfen, weil der Dienst nicht geantwortet hat. Später erneut versuchen.',
   signInGone:
-    'Diese Anfrage ist beendet, das Token wurde nicht gespeichert. Die Anmeldung ist weiter möglich unter Einstellungen › Verbundene Anwendungen › Dienst anmelden.',
+    'Diese Anfrage ist beendet, es wurde nichts gespeichert. Die Anmeldung ist weiter möglich unter Einstellungen › Verbundene Anwendungen › Dienst anmelden.',
   signInOpened: (service: string) =>
     `Die Anmeldung bei ${service} läuft im neuen Fenster. Danach arbeitet der Agent weiter.`,
   signInPopupBlocked:

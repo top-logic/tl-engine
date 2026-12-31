@@ -94,12 +94,8 @@ import com.top_logic.ai.core.execution.model.TlAiExecutionFactory;
 import com.top_logic.ai.core.execution.model.Turn;
 import com.top_logic.ai.core.mcp.HttpMcpTransport;
 import com.top_logic.ai.core.mcp.McpServerRegistry;
-import com.top_logic.ai.core.mcp.McpSignInServlet;
-import com.top_logic.ai.core.mcp.McpSignInService;
 import com.top_logic.ai.core.mcp.McpSignInTool;
 import com.top_logic.ai.core.mcp.McpTool;
-import com.top_logic.ai.core.mcp.OAuthSignIn;
-import com.top_logic.ai.core.mcp.TokenSignIn;
 import com.top_logic.ai.core.message.ContentPart;
 import com.top_logic.ai.core.message.Conversation;
 import com.top_logic.ai.core.message.TextContent;
@@ -139,6 +135,14 @@ import com.top_logic.layout.view.table.ColumnProviderService;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.security.SecurityConfigurationService;
+import com.top_logic.service.signin.OAuthSignIn;
+import com.top_logic.service.signin.PersonalService;
+import com.top_logic.service.signin.ServiceSignInService;
+import com.top_logic.service.signin.ServiceSignInServlet;
+import com.top_logic.service.signin.SignIn;
+import com.top_logic.service.signin.SignInCheck;
+import com.top_logic.service.signin.SignInCredentials;
+import com.top_logic.service.signin.TokenSignIn;
 import com.top_logic.tool.boundsec.manager.AccessManager;
 import com.top_logic.util.TLContextManager;
 import com.top_logic.util.error.TopLogicException;
@@ -169,7 +173,7 @@ public class TestChatSignIn extends BasicTestCase {
 	private static final String REALM_PATH = "/realm";
 
 	/** The secret holding the key of the sign-ins, delivered as system property. */
-	private static final String KEY_SECRET = "test_chat_mcp_sign_in_key";
+	private static final String KEY_SECRET = "test_chat_service_sign_in_key";
 
 	private static final Pattern ID = Pattern.compile("\"id\"\\s*:\\s*(\"[^\"]*\"|\\d+)");
 
@@ -267,7 +271,7 @@ public class TestChatSignIn extends BasicTestCase {
 		run.setUserInteractionStore(_store);
 		ChatRuns.add(ConversationRuntimes.of(chatId()), run);
 		_card = _store.createSignInRequest(new SignInRequest(SERVER, ResKey.text("Test service"), null,
-			SignInRequest.METHOD_TOKEN, ResKey.text("Assistant")), "Assistant wants to use Test service.", "Sign-in");
+			SignInRequest.METHOD_TOKEN, ResKey.text("Assistant"), false), "Assistant wants to use Test service.", "Sign-in");
 		PendingInteractionRegistry.register(_taskId, anna, ConversationRuntimes.of(run.getSessionId()), run);
 	}
 
@@ -283,12 +287,12 @@ public class TestChatSignIn extends BasicTestCase {
 			window.close();
 		}
 		_windows.clear();
-		McpSignInService.getInstance().remove(anna, SERVER);
-		McpSignInService.getInstance().remove(ben, SERVER);
-		McpSignInService.getInstance().remove(anna, OAUTH_SERVER);
+		ServiceSignInService.getInstance().remove(anna, SERVER, null);
+		ServiceSignInService.getInstance().remove(ben, SERVER, null);
+		ServiceSignInService.getInstance().remove(anna, OAUTH_SERVER, null);
 		update(registryConfig(), McpServerRegistry.Config.MCP_SERVERS, _serversBefore);
-		update(signInConfig(), McpSignInService.Config.KEY_SECRET, _keySecretBefore);
-		ModuleUtil.INSTANCE.restart(McpSignInService.Module.INSTANCE);
+		update(signInConfig(), ServiceSignInService.Config.KEY_SECRET, _keySecretBefore);
+		ModuleUtil.INSTANCE.restart(ServiceSignInService.Module.INSTANCE);
 		ModuleUtil.INSTANCE.restart(McpServerRegistry.Module.INSTANCE);
 		_server.stop(0);
 		System.clearProperty(KEY_SECRET);
@@ -363,6 +367,67 @@ public class TestChatSignIn extends BasicTestCase {
 
 		assertTrue(_store.isPending(_card.getId()));
 		assertFalse(McpServerRegistry.getInstance().isSignedIn(anna, SERVER));
+	}
+
+	/**
+	 * At a service that takes several accounts of a person, the person names the account on the card.
+	 * The sign-in belongs to this account only.
+	 */
+	public void testAccountOfTheCardIsSignedIn() throws Exception {
+		MailboxService service = new MailboxService(McpServerRegistry.getInstance().getSignIn(SERVER), _annaToken);
+		ServiceSignInService signIns = ServiceSignInService.getInstance();
+		signIns.register(service);
+		try {
+			UserInteractionRequest card = _store.createSignInRequest(new SignInRequest(service.name(), service.kind(),
+				null, SignInRequest.METHOD_TOKEN, ResKey.text("Assistant"), true), "Assistant wants to use a mailbox.",
+				"Sign-in");
+			Map<String, Object> arguments = signingIn(card.getId(), _annaToken);
+			arguments.put(ChatControl.ARG_ACCOUNT, "anna@example.com");
+
+			assertEquals(ChatControl.STATUS_OK, status(_windowA.command(anna, ChatControl.CMD_SIGN_IN, arguments)));
+
+			assertSignedIn(card);
+			HistoryUtils.updateSessionRevision();
+			assertNotNull(signIns.getSignIn(anna, service.name(), "anna@example.com"));
+			assertNull(signIns.getSignIn(anna, service.name(), "support@example.com"));
+		} finally {
+			signIns.remove(anna, service.name(), "anna@example.com");
+			signIns.unregister(service);
+		}
+	}
+
+	/** A service at which a person can have several accounts, accepting one token. */
+	private record MailboxService(SignIn<?> signIn, String token) implements PersonalService {
+
+		@Override
+		public String name() {
+			return "chat-mailbox-test";
+		}
+
+		@Override
+		public ResKey kind() {
+			return ResKey.text("Mailbox");
+		}
+
+		@Override
+		public String address() {
+			return "https://mail.example.com/";
+		}
+
+		@Override
+		public boolean multipleAccounts() {
+			return true;
+		}
+
+		@Override
+		public SignInCheck check(Person person, String account, SignInCredentials credentials) {
+			return token.equals(credentials.accessToken()) ? SignInCheck.ACCEPTED : SignInCheck.REJECTED;
+		}
+
+		@Override
+		public void disconnect(Person person, String account) {
+			// Holds no connection.
+		}
 	}
 
 	/**
@@ -487,7 +552,7 @@ public class TestChatSignIn extends BasicTestCase {
 		// The page of the service: Anna signs in there, and the service sends her browser back.
 		_challenge = query.get("code_challenge");
 		String code = "code-" + UUID.randomUUID();
-		int status = callback("http://localhost" + McpSignInServlet.CALLBACK_PATH + "?state=" + query.get("state")
+		int status = callback("http://localhost" + ServiceSignInServlet.CALLBACK_PATH + "?state=" + query.get("state")
 			+ "&code=" + code, anna);
 
 		assertEquals(HttpServletResponse.SC_OK, status);
@@ -511,7 +576,7 @@ public class TestChatSignIn extends BasicTestCase {
 		URI page = URI.create((String) reply.get(SignInStartReply.URL__PROP));
 		String state = parseForm(page.getRawQuery()).get("state");
 
-		int status = callback("http://localhost" + McpSignInServlet.CALLBACK_PATH + "?state=" + state
+		int status = callback("http://localhost" + ServiceSignInServlet.CALLBACK_PATH + "?state=" + state
 			+ "&error=access_denied", anna);
 
 		assertEquals(HttpServletResponse.SC_OK, status);
@@ -563,7 +628,7 @@ public class TestChatSignIn extends BasicTestCase {
 	/** A card in the store of the run that asks for the sign-in with OAuth. */
 	private UserInteractionRequest oauthCard() {
 		return _store.createSignInRequest(new SignInRequest(OAUTH_SERVER, ResKey.text("OAuth service"), null,
-			SignInRequest.METHOD_OAUTH, ResKey.text("Assistant")), "Assistant wants to use OAuth service.",
+			SignInRequest.METHOD_OAUTH, ResKey.text("Assistant"), false), "Assistant wants to use OAuth service.",
 			"Sign-in");
 	}
 
@@ -600,7 +665,7 @@ public class TestChatSignIn extends BasicTestCase {
 			});
 		ServletRunner runner = new ServletRunner();
 		// Makes the path info of a request "/callback", as in the application.
-		runner.registerServlet("mcp-sign-in/*", McpSignInServlet.class.getName());
+		runner.registerServlet("service-sign-in/*", ServiceSignInServlet.class.getName());
 		HttpServletRequest request = runner.newClient().newInvocation(new GetMethodWebRequest(url)).getRequest();
 		ThreadContext.withoutSecurityChecks(() -> {
 			SessionService.getInstance().loginUser(request, response, person);
@@ -610,7 +675,7 @@ public class TestChatSignIn extends BasicTestCase {
 	}
 
 	/** The servlet of the return from the page of the service, its dispatch exposed to the test. */
-	static final class Callback extends McpSignInServlet {
+	static final class Callback extends ServiceSignInServlet {
 
 		void get(HttpServletRequest request, HttpServletResponse response) throws IOException {
 			doGet(request, response);
@@ -933,9 +998,9 @@ public class TestChatSignIn extends BasicTestCase {
 		generator.init(256);
 		System.setProperty(KEY_SECRET,
 			new String(Base64.getEncoder().encode(generator.generateKey().getEncoded()), StandardCharsets.US_ASCII));
-		McpSignInService.Config<?> signIn = signInConfig();
+		ServiceSignInService.Config<?> signIn = signInConfig();
 		_keySecretBefore = signIn.getKeySecret();
-		update(signIn, McpSignInService.Config.KEY_SECRET, KEY_SECRET);
+		update(signIn, ServiceSignInService.Config.KEY_SECRET, KEY_SECRET);
 
 		String xml = "<server xmlns:config='http://www.top-logic.com/ns/config/6.0'"
 			+ " config:interface='" + McpServerRegistry.McpServerConfig.class.getName() + "'"
@@ -960,13 +1025,13 @@ public class TestChatSignIn extends BasicTestCase {
 		_serversBefore = new HashMap<>(registry.getMcpServers());
 		update(registry, McpServerRegistry.Config.MCP_SERVERS, Map.of(SERVER, server, OAUTH_SERVER, oauthServer));
 
-		ModuleUtil.INSTANCE.restart(McpSignInService.Module.INSTANCE);
+		ModuleUtil.INSTANCE.restart(ServiceSignInService.Module.INSTANCE);
 		ModuleUtil.INSTANCE.restart(McpServerRegistry.Module.INSTANCE);
 	}
 
-	private static McpSignInService.Config<?> signInConfig() throws Exception {
-		return (McpSignInService.Config<?>) ApplicationConfig.getInstance()
-			.getServiceConfiguration(McpSignInService.class);
+	private static ServiceSignInService.Config<?> signInConfig() throws Exception {
+		return (ServiceSignInService.Config<?>) ApplicationConfig.getInstance()
+			.getServiceConfiguration(ServiceSignInService.class);
 	}
 
 	private static McpServerRegistry.Config<?> registryConfig() throws Exception {
@@ -1123,7 +1188,7 @@ public class TestChatSignIn extends BasicTestCase {
 				SessionService.Module.INSTANCE,
 				Login.Module.INSTANCE,
 				SecretStoreService.Module.INSTANCE,
-				McpSignInService.Module.INSTANCE,
+				ServiceSignInService.Module.INSTANCE,
 				McpServerRegistry.Module.INSTANCE));
 	}
 }

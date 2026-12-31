@@ -51,7 +51,7 @@
 			<annotations>
 				<config-type value="ENUM"/>
 			</annotations>
-			<enum-storage enum="com.top_logic.ai.core.mcp.McpSignInMethod"/>
+			<enum-storage enum="com.top_logic.service.signin.SignInMethod"/>
 		</create-datatype>
 		<create-class name="tl.ai.mcp:McpSignIn"
 			abstract="false"
@@ -59,7 +59,7 @@
 			without-primary-generalization="true"
 		>
 			<annotations>
-				<implementation-binding class-name="com.top_logic.ai.core.mcp.McpSignInConnectionImpl"/>
+				<implementation-binding class-name="com.top_logic.service.signin.ServiceSignInImpl"/>
 				<table name="McpSignIn"/>
 				<main-properties properties="person,server,method,createdAt"/>
 			</annotations>
@@ -117,7 +117,7 @@
 				<storage-algorithm>
 					<derived-storage>
 						<expression-evaluation>
-							<method-call method="com.top_logic.ai.core.mcp.McpSignInConnectionImpl#connectionName()"/>
+							<method-call method="com.top_logic.service.signin.ServiceSignInImpl#connectionName()"/>
 						</expression-evaluation>
 					</derived-storage>
 				</storage-algorithm>
@@ -134,7 +134,7 @@
 				<storage-algorithm>
 					<derived-storage>
 						<expression-evaluation>
-							<method-call method="com.top_logic.ai.core.mcp.McpSignInConnectionImpl#getPerson()"/>
+							<method-call method="com.top_logic.service.signin.ServiceSignInImpl#getPerson()"/>
 						</expression-evaluation>
 					</derived-storage>
 				</storage-algorithm>
@@ -151,7 +151,7 @@
 				<storage-algorithm>
 					<derived-storage>
 						<expression-evaluation>
-							<method-call method="com.top_logic.ai.core.mcp.McpSignInConnectionImpl#getCreatedAt()"/>
+							<method-call method="com.top_logic.service.signin.ServiceSignInImpl#getCreatedAt()"/>
 						</expression-evaluation>
 					</derived-storage>
 				</storage-algorithm>
@@ -168,7 +168,7 @@
 				<storage-algorithm>
 					<derived-storage>
 						<expression-evaluation>
-							<method-call method="com.top_logic.ai.core.mcp.McpSignInConnectionImpl#connectionKind()"/>
+							<method-call method="com.top_logic.service.signin.ServiceSignInImpl#connectionKind()"/>
 						</expression-evaluation>
 					</derived-storage>
 				</storage-algorithm>
@@ -244,7 +244,7 @@
 					/>
 				</dynamic-visibility>
 				<input-control>
-					<impl class="com.top_logic.ai.core.mcp.McpTokenInputControlProvider"/>
+					<impl class="com.top_logic.service.signin.SecretInputControlProvider"/>
 				</input-control>
 			</annotations>
 		</create-property>

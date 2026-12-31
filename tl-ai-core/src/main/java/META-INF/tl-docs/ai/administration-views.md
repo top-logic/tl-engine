@@ -1,5 +1,5 @@
 ---
-description: Read before extending or changing the AI administration of the React UI, or when looking for a screen of it - the section AI of the administration (admin.view.xml of tl-ai-core) with its views Agents, Skills, Activity, Security, AI models, MCP sign-ins and A2A, the ids a same-path overlay addresses (ai-views, ai-activity-views, ai-security-views, ai-activity-figures, ai-activity-usage, the table of usage-table.view.xml, the groups of agent-form.view.xml), an example overlay adding a view and a field, the TL-Script functions behind the views (aiActivity..., aiToolAccess...), and what the classic UI shows instead.
+description: Read before extending or changing the AI administration of the React UI, or when looking for a screen of it - the section AI of the administration (admin.view.xml of tl-ai-core) with its views Agents, Skills, Activity, Security, AI models and A2A, the ids a same-path overlay addresses (ai-views, ai-activity-views, ai-security-views, ai-activity-figures, ai-activity-usage, the table of usage-table.view.xml, the groups of agent-form.view.xml), an example overlay adding a view and a field, the TL-Script functions behind the views (aiActivity..., aiToolAccess...), and what the classic UI shows instead.
 order: 75
 ---
 
@@ -14,10 +14,11 @@ Everything an administrator looks at around the agents of an application is one 
 | *Activity* | what the agents do and did in a period: *Overview*, *Sessions*, *Runs*, *Questions*, *Consumption*, *Consumption by month* ([recorded conversations](doc:ai/recorded-conversations#in-the-administration)) | `tl-ai-core/admin/activity/activity.view.xml` |
 | *Security* | the *Tool catalog* and the *Effective rights* of an account or role ([the administration of the tool access policy](doc:ai/security/tool-access-editor)) | `tl-ai-core/admin/security/security.view.xml` |
 | *AI models* | the models of the configured providers with limits, prices and capabilities | `tl-ai-core/admin/model-catalog.view.xml` |
-| *MCP sign-ins* | the sign-ins of all persons at external MCP servers ([administration](doc:ai/mcp-sign-in#administration)) | `tl-ai-core/admin/mcp-sign-ins.view.xml` |
 | *A2A* | the conversations with agents of other applications, contributed by `tl-ai-a2a` ([A2A](doc:ai/protocols#a2a)) | `tl-ai-a2a/admin/a2a.view.xml` |
 
 The section and each of its views check the operation `Administration` on the security root, see [access control of views](doc:view-layer/access-control). Agents and skills configured in the XML files of the application are not listed: they belong to the configuration of their service, like the tool access policy, the providers and the limits, and are edited under *System > Services*.
+
+The sign-ins of the persons at MCP servers are not in this section but under *Administration > Access control > Service sign-ins*, with those at every other service ([administration](doc:credentials/service-sign-in#administration)).
 
 Each view has a help page (`WEB-INF/help/{en,de}/admin/ai-*.md`), which explains it to the administrator.
 
@@ -27,7 +28,7 @@ An application extends a view with a same-path overlay that addresses an element
 
 | Overlay of | Id | To add |
 |---|---|---|
-| `admin/admin.view.xml` | `ai-views` (tab bar) | a view of the section; the shipped tabs are `agents`, `skills`, `activity`, `security`, `model-catalog`, `mcp-sign-ins` and, with `tl-ai-a2a`, `a2a` |
+| `admin/admin.view.xml` | `ai-views` (tab bar) | a view of the section; the shipped tabs are `agents`, `skills`, `activity`, `security`, `model-catalog` and, with `tl-ai-a2a`, `a2a` |
 | `tl-ai-core/admin/activity/activity.view.xml` | `ai-activity-views` (tab bar), `period` (row of inputs) | a tab of the activity; its view takes the selected period from the channel `period` |
 | `tl-ai-core/admin/activity/overview/figures.view.xml` | `ai-activity-figures` (dashboard) | a tile of the overview |
 | `tl-ai-core/admin/activity/usage.view.xml` | `ai-activity-usage` (dashboard) | a chart of the consumption |

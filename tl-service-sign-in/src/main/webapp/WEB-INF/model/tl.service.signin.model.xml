@@ -1,0 +1,243 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<model xmlns="http://www.top-logic.com/ns/dynamic-types/6.0">
+	<module name="tl.service.signin">
+		<datatype name="SignInMethod"
+			db_type="string"
+			kind="Custom"
+		>
+			<annotations>
+				<config-type value="ENUM"/>
+			</annotations>
+			<enum-storage enum="com.top_logic.service.signin.SignInMethod"/>
+		</datatype>
+		<!--
+			The sign-in of a person at a service outside of the application, see
+			com.top_logic.service.signin.ServiceSignInService. At most one per person, service and
+			account.
+			
+			It holds who signed in at which service, with which account, how and when, but not the
+			credentials. They are kept encrypted in the table ServiceSignInSecret, which is no part of the
+			model: no attribute of this type leads to it. Deleting the person deletes the sign-in, and the
+			sign-in takes its credentials with it.
+		-->
+		<class name="ServiceSignIn">
+			<generalizations>
+				<generalization type="tl.model:TLObject"/>
+				<generalization type="tl.accounts:Connection"/>
+			</generalizations>
+			<annotations>
+				<implementation-binding class-name="com.top_logic.service.signin.ServiceSignInImpl"/>
+				<table name="ServiceSignIn"/>
+				<main-properties properties="person,service,account,method,createdAt"/>
+			</annotations>
+			<attributes>
+				<reference name="person"
+					deletion-policy="delete-referer"
+					mandatory="true"
+					type="tl.accounts:Person"
+				>
+					<annotations>
+						<visibility value="read-only"/>
+						<storage-algorithm>
+							<foreign-key-storage
+								storage-attribute="person"
+								storage-type="ServiceSignIn"
+							/>
+						</storage-algorithm>
+					</annotations>
+				</reference>
+				<!-- The name of the service in the configuration of the application. -->
+				<property name="service"
+					mandatory="true"
+					type="tl.core:String"
+				>
+					<annotations>
+						<visibility value="read-only"/>
+					</annotations>
+				</property>
+				<!--
+					The account of the person at the service. "-" for a service at which a person has one
+					sign-in only, so that the unique index allows only one such sign-in on every database.
+				-->
+				<property name="account"
+					mandatory="true"
+					type="tl.core:String"
+				>
+					<annotations>
+						<visibility value="read-only"/>
+					</annotations>
+				</property>
+				<property name="method"
+					mandatory="true"
+					type="SignInMethod"
+				>
+					<annotations>
+						<visibility value="read-only"/>
+					</annotations>
+				</property>
+				<property name="createdAt"
+					mandatory="true"
+					type="tl.core:DateTime"
+				>
+					<annotations>
+						<visibility value="read-only"/>
+					</annotations>
+				</property>
+				<property name="connectionName"
+					override="true"
+					type="tl.core:String"
+				>
+					<annotations>
+						<visibility value="read-only"/>
+						<storage-algorithm>
+							<derived-storage>
+								<expression-evaluation>
+									<method-call method="com.top_logic.service.signin.ServiceSignInImpl#connectionName()"/>
+								</expression-evaluation>
+							</derived-storage>
+						</storage-algorithm>
+					</annotations>
+				</property>
+				<reference name="connectionOwner"
+					kind="forwards"
+					override="true"
+					type="tl.accounts:Person"
+				>
+					<annotations>
+						<visibility value="read-only"/>
+						<storage-algorithm>
+							<derived-storage>
+								<expression-evaluation>
+									<method-call method="com.top_logic.service.signin.ServiceSignInImpl#getPerson()"/>
+								</expression-evaluation>
+							</derived-storage>
+						</storage-algorithm>
+					</annotations>
+				</reference>
+				<property name="connectionCreated"
+					override="true"
+					type="tl.core:DateTime"
+				>
+					<annotations>
+						<visibility value="read-only"/>
+						<storage-algorithm>
+							<derived-storage>
+								<expression-evaluation>
+									<method-call method="com.top_logic.service.signin.ServiceSignInImpl#getCreatedAt()"/>
+								</expression-evaluation>
+							</derived-storage>
+						</storage-algorithm>
+					</annotations>
+				</property>
+				<property name="connectionKind"
+					override="true"
+					type="tl.model.i18n:I18NString"
+				>
+					<annotations>
+						<visibility value="read-only"/>
+						<storage-algorithm>
+							<derived-storage>
+								<expression-evaluation>
+									<method-call method="com.top_logic.service.signin.ServiceSignInImpl#connectionKind()"/>
+								</expression-evaluation>
+							</derived-storage>
+						</storage-algorithm>
+					</annotations>
+				</property>
+				<!--
+					Empty: the sign-in lets this application act at the service, it grants no
+					permissions in this application.
+				-->
+				<property name="connectionPermissions"
+					override="true"
+					type="tl.core:String"
+				>
+					<annotations>
+						<visibility value="read-only"/>
+						<storage-algorithm>
+							<query expr="s -> null"/>
+						</storage-algorithm>
+					</annotations>
+				</property>
+			</attributes>
+		</class>
+		<!--
+			What a person enters in the dialog "Sign in to service" of the connected applications
+			(tl-service-sign-in/sign-in.view.xml): the service, the account for a service that takes
+			several, and the token for a service whose sign-in takes one. Only created transient, as the
+			model of the form of that dialog, and never stored. The token reaches the service only through
+			com.top_logic.service.signin.ServiceSignInWithCredentialsAction, which removes it from the
+			object after the attempt. A service with OAuth takes no token: its sign-in opens the page of the
+			service (com.top_logic.service.signin.ServiceSignInWithOAuthAction).
+		-->
+		<class name="SignInEntry">
+			<generalizations>
+				<generalization type="tl.model:TLObject"/>
+			</generalizations>
+			<attributes>
+				<!-- The name of a service at which the person can sign in. -->
+				<property name="service"
+					mandatory="true"
+					type="tl.core:String"
+				>
+					<annotations>
+						<options>
+							<options-by-expression function="e -> serviceSignInServices()"/>
+						</options>
+					</annotations>
+				</property>
+				<!--
+					The hint of the sign-in at the chosen service, e.g. where the person gets a token. Shown only
+					when the chosen service has one. Shown as a text of several lines, so that a long hint wraps
+					instead of being cut off at the end of one line.
+				-->
+				<property name="hint"
+					type="tl.model.i18n:I18NString"
+				>
+					<annotations>
+						<multi-line/>
+						<storage-algorithm>
+							<query expr="e -> serviceSignInHint($e.get(`tl.service.signin:SignInEntry#service`))"/>
+						</storage-algorithm>
+						<dynamic-visibility>
+							<mode-selector class="com.top_logic.model.search.providers.ModeSelectorByExpression"
+								function="e -> if(isEmpty(serviceSignInHint($e.get(`tl.service.signin:SignInEntry#service`))), 'hidden', 'default')"
+							/>
+						</dynamic-visibility>
+					</annotations>
+				</property>
+				<!-- Only for a service at which a person can have several accounts, and then mandatory. -->
+				<property name="account"
+					type="tl.core:String"
+				>
+					<annotations>
+						<dynamic-visibility>
+							<mode-selector class="com.top_logic.model.search.providers.ModeSelectorByExpression"
+								function="e -> if(serviceSignInTakesAccount($e.get(`tl.service.signin:SignInEntry#service`)), 'mandatory', 'hidden')"
+							/>
+						</dynamic-visibility>
+					</annotations>
+				</property>
+				<!--
+					Only for a service whose sign-in takes a token, and then mandatory. Hidden while no service
+					is chosen.
+				-->
+				<property name="token"
+					type="tl.core:String"
+				>
+					<annotations>
+						<dynamic-visibility>
+							<mode-selector class="com.top_logic.model.search.providers.ModeSelectorByExpression"
+								function="e -> if(serviceSignInTakesToken($e.get(`tl.service.signin:SignInEntry#service`)), 'mandatory', 'hidden')"
+							/>
+						</dynamic-visibility>
+						<input-control>
+							<impl class="com.top_logic.service.signin.SecretInputControlProvider"/>
+						</input-control>
+					</annotations>
+				</property>
+			</attributes>
+		</class>
+	</module>
+</model>

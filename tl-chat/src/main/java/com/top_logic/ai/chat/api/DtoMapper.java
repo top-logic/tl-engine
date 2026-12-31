@@ -96,16 +96,17 @@ public final class DtoMapper {
 	}
 
 	/**
-	 * The card of a sign-in at an MCP server, with its texts in the given language of the reader.
+	 * The card of a sign-in at a service, with its texts in the given language of the reader.
 	 */
 	public static SignInDto toSignInDto(SignInRequest signIn, Locale locale) {
 		Resources resources = Resources.getInstance(locale);
 		return SignInDto.create()
-			.setServer(signIn.server())
+			.setService(signIn.service())
 			.setLabel(resources.getString(signIn.label()))
 			.setMethod(signIn.method())
 			.setHint(signIn.hint() == null ? "" : resources.getString(signIn.hint()))
-			.setAgent(resources.getString(signIn.agent()));
+			.setAgent(resources.getString(signIn.agent()))
+			.setMultipleAccounts(signIn.multipleAccounts());
 	}
 
 	/**

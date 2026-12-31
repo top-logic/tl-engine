@@ -351,7 +351,7 @@ public class TestConversationFramesDelivery extends TestCase {
 		window.start();
 		try {
 			store.createSignInRequest(
-				new SignInRequest("events", service, null, SignInRequest.METHOD_TOKEN, agent),
+				new SignInRequest("events", service, null, SignInRequest.METHOD_TOKEN, agent, false),
 				"Veranstaltungsagent möchte Veranstaltungen nutzen.", "Anmeldung");
 
 			awaitFrame("event: user_interaction");

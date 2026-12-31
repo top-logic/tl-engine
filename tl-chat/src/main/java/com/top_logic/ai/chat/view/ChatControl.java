@@ -448,14 +448,15 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	public static final String CMD_RESPOND = "respond";
 
 	/**
-	 * Command that signs the account in at an MCP server with a token, for a sign-in a run of the
+	 * Command that signs the account in at a service with a token, for a sign-in a run of the
 	 * account waits for.
 	 *
 	 * <p>
-	 * Takes {@link #ARG_REQUEST_ID} and {@link #ARG_TOKEN}. The server is the one of the waiting
-	 * request, never one the browser names. Answered with {@link ChatStatusReply#getStatus()}:
-	 * {@link #STATUS_OK}, {@link #STATUS_REJECTED} (the server refused the token),
-	 * {@link #STATUS_ERROR} (no answer from the server) or {@link #STATUS_IGNORED} (no such waiting
+	 * Takes {@link #ARG_REQUEST_ID}, {@link #ARG_TOKEN} and, for a service that takes several accounts
+	 * of a person, {@link #ARG_ACCOUNT}. The service is the one of the waiting request, never one the
+	 * browser names. Answered with {@link ChatStatusReply#getStatus()}: {@link #STATUS_OK},
+	 * {@link #STATUS_REJECTED} (the service refused the token), {@link #STATUS_ERROR} (no answer from
+	 * the service) or {@link #STATUS_IGNORED} (no such waiting
 	 * request of the account). The sign-in is cancelled through {@link #CMD_RESPOND}.
 	 * </p>
 	 *
@@ -464,16 +465,16 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	 * person may send it, so that nobody but the person chooses the account to sign in with.
 	 * </p>
 	 *
-	 * @see AccountRuns#signIn(Person, String, String)
+	 * @see AccountRuns#signIn(Person, String, String, String)
 	 */
 	public static final String CMD_SIGN_IN = "signIn";
 
 	/**
-	 * Command that starts the sign-in of the account at the page of an MCP server's service
-	 * (OAuth), for a sign-in a run of the account waits for.
+	 * Command that starts the sign-in of the account at the page of a service (OAuth), for a sign-in a run of the account waits for.
 	 *
 	 * <p>
-	 * Takes {@link #ARG_REQUEST_ID}. Answered with a {@link SignInStartReply}: {@link #STATUS_OK}
+	 * Takes {@link #ARG_REQUEST_ID} and {@link #ARG_ACCOUNT} as {@link #CMD_SIGN_IN} does. Answered
+	 * with a {@link SignInStartReply}: {@link #STATUS_OK}
 	 * with the address of the page of the service, which the browser opens in a window of its own;
 	 * {@link #STATUS_ERROR} with the reason; {@link #STATUS_IGNORED} as for {@link #CMD_SIGN_IN}.
 	 * The sign-in is cancelled through {@link #CMD_RESPOND}.
@@ -484,7 +485,7 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	 * login, which no script and no agent gets.
 	 * </p>
 	 *
-	 * @see AccountRuns#startSignIn(Person, String)
+	 * @see AccountRuns#startSignIn(Person, String, String)
 	 */
 	public static final String CMD_START_SIGN_IN = "startSignIn";
 
@@ -609,6 +610,12 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 
 	/** Argument of {@link #CMD_ANSWER_ELICITATION}: what the user entered, by the names of the fields. */
 	public static final String ARG_VALUES = "values";
+
+	/**
+	 * Argument of {@link #CMD_SIGN_IN} and {@link #CMD_START_SIGN_IN}: the account at the service the
+	 * user entered, for a service that takes several accounts of a person.
+	 */
+	public static final String ARG_ACCOUNT = "account";
 
 	/** Argument of {@link #CMD_SIGN_IN}: the token the user entered. */
 	public static final String ARG_TOKEN = "token";
@@ -1703,13 +1710,15 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	}
 
 	/**
-	 * Signs the account in at the MCP server of a waiting sign-in request, see {@link #CMD_SIGN_IN}.
+	 * Signs the account in at the service of a waiting sign-in request, see {@link #CMD_SIGN_IN}.
 	 */
 	@ReactCommandHandler(value = CMD_SIGN_IN, technical = true, params = {
 		@ReactParam(name = ARG_REQUEST_ID, type = "string", required = true,
 			description = "The id of the sign-in request."),
 		@ReactParam(name = ARG_TOKEN, type = "string", required = true,
-			description = "The token the user entered.")
+			description = "The token the user entered."),
+		@ReactParam(name = ARG_ACCOUNT, type = "string", required = false,
+			description = "The account at the service, for a service that takes several.")
 	})
 	public ChatStatusReply signIn(Map<String, Object> args) {
 		refuseUnlessFromBrowser(SIGN_IN_ONLY_IN_BROWSER);
@@ -1722,7 +1731,7 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 		if (person == null) {
 			return statusReply(STATUS_IGNORED);
 		}
-		switch (AccountRuns.signIn(person, requestId, stringArg(args, ARG_TOKEN))) {
+		switch (AccountRuns.signIn(person, requestId, stringArg(args, ARG_ACCOUNT), stringArg(args, ARG_TOKEN))) {
 			case SIGNED_IN:
 				return statusReply(STATUS_OK);
 			case REJECTED:
@@ -1741,7 +1750,9 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	 */
 	@ReactCommandHandler(value = CMD_START_SIGN_IN, technical = true, params = {
 		@ReactParam(name = ARG_REQUEST_ID, type = "string", required = true,
-			description = "The id of the sign-in request.")
+			description = "The id of the sign-in request."),
+		@ReactParam(name = ARG_ACCOUNT, type = "string", required = false,
+			description = "The account at the service, for a service that takes several.")
 	})
 	public SignInStartReply startSignIn(Map<String, Object> args) {
 		refuseUnlessFromBrowser(SIGN_IN_ONLY_IN_BROWSER);
@@ -1754,7 +1765,7 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 		if (person == null) {
 			return SignInStartReply.create().setStatus(STATUS_IGNORED);
 		}
-		AccountRuns.SignInStart start = AccountRuns.startSignIn(person, requestId);
+		AccountRuns.SignInStart start = AccountRuns.startSignIn(person, requestId, stringArg(args, ARG_ACCOUNT));
 		if (start.page() != null) {
 			return SignInStartReply.create().setStatus(STATUS_OK).setUrl(start.page().toString());
 		}

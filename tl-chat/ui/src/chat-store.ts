@@ -638,9 +638,9 @@ export interface ChatActions {
    */
   respond(answer: InteractionAnswer): Promise<void>
   /** See `signIn` in `api.ts`. */
-  signIn(requestId: string, token: string): Promise<SignInOutcome>
+  signIn(requestId: string, token: string, account?: string): Promise<SignInOutcome>
   /** See `startSignIn` in `api.ts`. The store keeps the address nowhere. */
-  startSignIn(requestId: string): Promise<SignInStart>
+  startSignIn(requestId: string, account?: string): Promise<SignInStart>
   /** See `answerElicitation` in `api.ts`. The store keeps the values nowhere. */
   answerElicitation(
     requestId: string,
@@ -2859,14 +2859,14 @@ export class ChatStore {
 
       respond: (answer: InteractionAnswer) => this.answer(answer),
 
-      signIn: async (requestId: string, token: string) => {
-        const outcome = await signIn(this.command, requestId, token)
+      signIn: async (requestId: string, token: string, account?: string) => {
+        const outcome = await signIn(this.command, requestId, token, account)
         if (outcome === 'gone') void this.resync()
         return outcome
       },
 
-      startSignIn: async (requestId: string) => {
-        const start = await startSignIn(this.command, requestId)
+      startSignIn: async (requestId: string, account?: string) => {
+        const start = await startSignIn(this.command, requestId, account)
         if (start.kind === 'gone') void this.resync()
         return start
       },

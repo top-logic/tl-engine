@@ -693,11 +693,12 @@ function signInRequest(over: Partial<InteractionRequest> = {}): InteractionReque
     timestamp: 0,
     interactionType: 'sign_in',
     signIn: {
-      server: 'gitea',
+      service: 'gitea',
       label: 'Gitea',
       method: 'token',
       hint: 'Create a token under Settings > Applications.',
       agent: 'Recherche',
+      multipleAccounts: false,
     },
     ...over,
   }
@@ -717,7 +718,7 @@ describe('the sign-in card', () => {
     start: () => Promise<SignInStart> = async () => ({ kind: 'gone' }),
   ) {
     const answers: InteractionAnswer[] = []
-    const signIns: { requestId: string; token: string }[] = []
+    const signIns: { requestId: string; token: string; account?: string }[] = []
     const starts: string[] = []
     const actions: ChatAction[] = []
     const container = document.createElement('div')
@@ -730,8 +731,8 @@ describe('the sign-in card', () => {
         onRespond: async (given: InteractionAnswer) => {
           answers.push(given)
         },
-        onSignIn: async (requestId: string, token: string) => {
-          signIns.push({ requestId, token })
+        onSignIn: async (requestId: string, token: string, account?: string) => {
+          signIns.push(account === undefined ? { requestId, token } : { requestId, token, account })
           return outcomes.shift() ?? 'signed_in'
         },
         onAnswerElicitation: async () => ({ kind: 'gone' }) as const,
@@ -752,7 +753,8 @@ describe('the sign-in card', () => {
       starts,
       actions,
       dialog: () => container.querySelector('dialog'),
-      field: () => container.querySelector<HTMLInputElement>('dialog input'),
+      field: () => container.querySelector<HTMLInputElement>('dialog input[type=password]'),
+      account: () => container.querySelector<HTMLInputElement>('dialog input[type=text]'),
       button: (text: string, scope: ParentNode = container) => {
         const found = [...scope.querySelectorAll('button')].find((b) => b.textContent === text)
         if (!found) throw new Error(`No button "${text}".`)
@@ -805,6 +807,39 @@ describe('the sign-in card', () => {
       expect(page.signIns).toEqual([{ requestId: 'interaction-7', token: TOKEN }])
       expect(page.answers).toEqual([])
       await eventually(() => expect(page.dialog()).toBeNull())
+    } finally {
+      page.unmount()
+    }
+  })
+
+  /** A service that takes several accounts of the user has to know which one signs in. */
+  it('asks for the account at a service that takes several, and sends it with the token', async () => {
+    const page = mount(signInRequest({ signIn: { ...signInRequest().signIn!, multipleAccounts: true } }))
+    try {
+      await eventually(() => expect(page.container.querySelector('.prompt-card')).not.toBeNull())
+      page.button('Anmelden').click()
+      await eventually(() => expect(page.account()).not.toBeNull())
+      await enter(page.field()!, TOKEN)
+      expect(page.button('Anmelden', page.dialog()!).disabled).toBe(true)
+
+      await enter(page.account()!, ' anna@example.com ')
+      await eventually(() => expect(page.button('Anmelden', page.dialog()!).disabled).toBe(false))
+      page.button('Anmelden', page.dialog()!).click()
+
+      await eventually(() => expect(page.actions).toHaveLength(1))
+      expect(page.signIns).toEqual([{ requestId: 'interaction-7', token: TOKEN, account: 'anna@example.com' }])
+    } finally {
+      page.unmount()
+    }
+  })
+
+  it('asks for no account at a service that takes one only', async () => {
+    const page = mount(signInRequest())
+    try {
+      await eventually(() => expect(page.container.querySelector('.prompt-card')).not.toBeNull())
+      page.button('Anmelden').click()
+      await eventually(() => expect(page.field()).not.toBeNull())
+      expect(page.account()).toBeNull()
     } finally {
       page.unmount()
     }
@@ -953,7 +988,7 @@ describe('the sign-in card for a sign-in at the page of the service', () => {
     vi.restoreAllMocks()
   })
 
-  function oauthRequest(hint = ''): InteractionRequest {
+  function oauthRequest(hint = '', multipleAccounts = false): InteractionRequest {
     return {
       type: 'interaction_request',
       id: 'interaction-8',
@@ -962,7 +997,7 @@ describe('the sign-in card for a sign-in at the page of the service', () => {
       header: 'Anmeldung',
       timestamp: 0,
       interactionType: 'sign_in',
-      signIn: { server: 'gitea', label: 'Gitea', method: 'oauth', hint, agent: 'Recherche' },
+      signIn: { service: 'gitea', label: 'Gitea', method: 'oauth', hint, agent: 'Recherche', multipleAccounts },
     }
   }
 
@@ -975,8 +1010,9 @@ describe('the sign-in card for a sign-in at the page of the service', () => {
     }
   }
 
-  function mount(start: () => Promise<SignInStart>, hint = '') {
+  function mount(start: () => Promise<SignInStart>, hint = '', multipleAccounts = false) {
     const starts: string[] = []
+    const accounts: (string | undefined)[] = []
     const actions: ChatAction[] = []
     const answers: InteractionAnswer[] = []
     const container = document.createElement('div')
@@ -985,14 +1021,15 @@ describe('the sign-in card for a sign-in at the page of the service', () => {
     root.render(
       React.createElement(PromptStack, {
         approvals: [],
-        questions: [oauthRequest(hint)],
+        questions: [oauthRequest(hint, multipleAccounts)],
         onRespond: async (given: InteractionAnswer) => {
           answers.push(given)
         },
         onSignIn: async () => 'signed_in' as const,
         onAnswerElicitation: async () => ({ kind: 'gone' }) as const,
-        onStartSignIn: (requestId: string) => {
+        onStartSignIn: (requestId: string, account?: string) => {
           starts.push(requestId)
+          accounts.push(account)
           return start()
         },
         labels: bundle('de'),
@@ -1004,6 +1041,7 @@ describe('the sign-in card for a sign-in at the page of the service', () => {
     return {
       container,
       starts,
+      accounts,
       actions,
       answers,
       button: () => {
@@ -1055,6 +1093,36 @@ describe('the sign-in card for a sign-in at the page of the service', () => {
       expect(page.actions).toEqual([])
       expect(page.answers).toEqual([])
       expect(page.button().disabled).toBe(false)
+    } finally {
+      page.unmount()
+    }
+  })
+
+  /** The account is part of the sign-in: the window opens in the click that confirms it. */
+  it('asks for the account first at a service that takes several', async () => {
+    const opened = blankWindow()
+    const open = vi.spyOn(window, 'open').mockReturnValue(opened as unknown as Window)
+    const page = mount(async () => ({ kind: 'started', url: PAGE }), '', true)
+    try {
+      await eventually(() => expect(page.container.querySelector('.prompt-card')).not.toBeNull())
+      page.button().click()
+      await eventually(() => expect(page.container.querySelector('dialog input')).not.toBeNull())
+      expect(open).not.toHaveBeenCalled()
+      expect(page.container.querySelector('dialog input[type=password]')).toBeNull()
+
+      const field = page.container.querySelector<HTMLInputElement>('dialog input')!
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, 'anna@example.com')
+      field.dispatchEvent(new Event('input', { bubbles: true }))
+      const confirm = [...page.container.querySelectorAll<HTMLButtonElement>('dialog button')].find(
+        (button) => button.textContent === 'Anmelden',
+      )!
+      await eventually(() => expect(confirm.disabled).toBe(false))
+      confirm.click()
+
+      expect(open).toHaveBeenCalledTimes(1)
+      await eventually(() => expect(opened.location.href).toBe(PAGE))
+      expect(page.accounts).toEqual(['anna@example.com'])
+      await eventually(() => expect(page.container.querySelector('dialog')).toBeNull())
     } finally {
       page.unmount()
     }

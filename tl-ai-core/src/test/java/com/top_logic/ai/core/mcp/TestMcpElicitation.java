@@ -5,10 +5,10 @@
  */
 package com.top_logic.ai.core.mcp;
 
-import static com.top_logic.ai.core.mcp.McpTestSupport.assertNoSecret;
-import static com.top_logic.ai.core.mcp.McpTestSupport.assertNoSecretLogged;
 import static com.top_logic.ai.core.mcp.McpTestSupport.awaitElicitation;
 import static com.top_logic.ai.core.mcp.McpTestSupport.chat;
+import static com.top_logic.service.signin.SignInTestSupport.assertNoSecret;
+import static com.top_logic.service.signin.SignInTestSupport.assertNoSecretLogged;
 
 import java.time.Duration;
 import java.util.ArrayList;
@@ -37,6 +37,7 @@ import com.top_logic.ai.core.agent.TransactionScope;
 import com.top_logic.ai.core.agent.approval.ApprovalCallback;
 import com.top_logic.ai.core.agent.approval.ElicitationRequest;
 import com.top_logic.ai.core.agent.approval.InteractionAnswer;
+import com.top_logic.ai.core.agent.approval.ServiceSignInPrompt;
 import com.top_logic.ai.core.agent.approval.UserInteractionRequest;
 import com.top_logic.ai.core.agent.approval.UserInteractionStore;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
@@ -57,6 +58,7 @@ import com.top_logic.element.meta.MetaElementUtil;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.model.TLObject;
+import com.top_logic.service.signin.ServiceSignInService;
 import com.top_logic.util.model.ModelService;
 
 import io.modelcontextprotocol.json.McpJsonDefaults;
@@ -456,7 +458,7 @@ public class TestMcpElicitation extends BasicTestCase {
 	}
 
 	private McpTool tool(Duration wait) {
-		return new McpTool(SERVER, TOOL, "Asks.", "{}", _registry, new McpSignInPrompt(() -> wait),
+		return new McpTool(SERVER, TOOL, "Asks.", "{}", _registry, new ServiceSignInPrompt(() -> wait),
 			new McpElicitationPrompt(() -> wait));
 	}
 
@@ -518,7 +520,7 @@ public class TestMcpElicitation extends BasicTestCase {
 	/** The persons and the record of the runs need the model. */
 	public static Test suite() {
 		Test test = new TestSuite(TestMcpElicitation.class);
-		test = ServiceTestSetup.createSetup(test, ModelService.Module.INSTANCE, McpSignInService.Module.INSTANCE,
+		test = ServiceTestSetup.createSetup(test, ModelService.Module.INSTANCE, ServiceSignInService.Module.INSTANCE,
 			SecretStoreService.Module.INSTANCE, AgentExecutionStore.Module.INSTANCE);
 		return PersonManagerSetup.createPersonManagerSetup(test);
 	}

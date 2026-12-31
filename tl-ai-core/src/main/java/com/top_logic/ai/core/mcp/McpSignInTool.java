@@ -9,12 +9,15 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
 
+import com.top_logic.ai.core.agent.approval.ServiceSignInPrompt;
 import com.top_logic.ai.tool.api.Tool;
 import com.top_logic.ai.tool.api.ToolExecutionContext;
 import com.top_logic.ai.tool.api.ToolMode;
 import com.top_logic.ai.tool.api.ToolResult;
 import com.top_logic.ai.tool.api.ToolSchema;
 import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.service.signin.ServiceSignInService;
+import com.top_logic.service.signin.SignIn;
 import com.top_logic.util.TLContext;
 
 /**
@@ -25,7 +28,7 @@ import com.top_logic.util.TLContext;
  * <p>
  * Named <code>mcp__&lt;server&gt;</code> and described by the
  * {@link SignIn.Config#getDescription() description} of the sign-in, so that the model knows what
- * the server offers. A call asks the person to sign in (see {@link McpSignInPrompt}), then hands the
+ * the server offers. A call asks the person to sign in (see {@link ServiceSignInPrompt}), then hands the
  * tools the server offers the person to the run, which can call them in the same run.
  * </p>
  *
@@ -45,7 +48,7 @@ public final class McpSignInTool implements Tool {
 
 	private final McpServerRegistry _registry;
 
-	private final McpSignInPrompt _prompt;
+	private final ServiceSignInPrompt _prompt;
 
 	private final Consumer<List<Tool>> _addTools;
 
@@ -56,13 +59,13 @@ public final class McpSignInTool implements Tool {
 	 *        Hands the tools of the server for the person to the running agent.
 	 */
 	public McpSignInTool(String serverName, McpServerRegistry registry, Consumer<List<Tool>> addTools) {
-		this(serverName, registry, McpSignInPrompt.DEFAULT, addTools);
+		this(serverName, registry, ServiceSignInPrompt.DEFAULT, addTools);
 	}
 
 	/**
 	 * Creates a {@link McpSignInTool} that asks with the given prompt.
 	 */
-	McpSignInTool(String serverName, McpServerRegistry registry, McpSignInPrompt prompt,
+	McpSignInTool(String serverName, McpServerRegistry registry, ServiceSignInPrompt prompt,
 			Consumer<List<Tool>> addTools) {
 		_serverName = serverName;
 		_registry = registry;
@@ -142,11 +145,11 @@ public final class McpSignInTool implements Tool {
 			}
 		} catch (McpTool.McpCallFailed ex) {
 			return ToolResult.failure(ex.getMessage());
-		} catch (McpSignInService.KeyUnavailableException ex) {
+		} catch (ServiceSignInService.KeyUnavailableException ex) {
 			return ToolResult.failure(McpTool.keyUnavailable(_registry, _serverName, ex));
 		}
 		List<Tool> tools = _registry.getTools(person, _serverName);
-		String label = McpSignInPrompt.quoted(_registry.getLabel(_serverName));
+		String label = ServiceSignInPrompt.quoted(_registry.getLabel(_serverName));
 		if (tools == null) {
 			return ToolResult.failure("Error: " + label + " gives no answer right now. Answer without this service.");
 		}

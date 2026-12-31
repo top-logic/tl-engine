@@ -1195,13 +1195,13 @@ describe('the stream', () => {
       question: 'Recherche möchte Gitea nutzen. Dafür ist eine Anmeldung nötig.',
       header: 'Anmeldung',
       type: 'sign_in',
-      signIn: { server: 'gitea', label: 'Gitea', method: 'token', hint: 'Settings', agent: 'Recherche' },
+      signIn: { service: 'gitea', label: 'Gitea', method: 'token', hint: 'Settings', agent: 'Recherche', multipleAccounts: false },
     })
 
     expect(store.getState().messages.find((m) => m.id === 'interaction-s-1')).toMatchObject({
       type: 'interaction_request',
       interactionType: 'sign_in',
-      signIn: { server: 'gitea', label: 'Gitea', method: 'token', hint: 'Settings', agent: 'Recherche' },
+      signIn: { service: 'gitea', label: 'Gitea', method: 'token', hint: 'Settings', agent: 'Recherche', multipleAccounts: false },
     })
 
     await settle()
@@ -2202,7 +2202,7 @@ describe('recovering a run on boot', () => {
         type: 'sign_in',
         header: 'Anmeldung',
         prompt: 'Recherche möchte Gitea nutzen. Dafür ist eine Anmeldung nötig.',
-        signIn: { server: 'gitea', label: 'Gitea', method: 'token', hint: '', agent: 'Recherche' },
+        signIn: { service: 'gitea', label: 'Gitea', method: 'token', hint: '', agent: 'Recherche', multipleAccounts: false },
         sessionId: 's1',
         remainingMs: 40_000,
       },
@@ -2219,7 +2219,7 @@ describe('recovering a run on boot', () => {
     expect(cards[0]).toMatchObject({
       requestId: 'interaction-s-2',
       interactionType: 'sign_in',
-      signIn: { server: 'gitea', label: 'Gitea', agent: 'Recherche' },
+      signIn: { service: 'gitea', label: 'Gitea', agent: 'Recherche' },
     })
 
     release()

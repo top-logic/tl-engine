@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Overlay contributing the view "Service sign-ins" to the section "Access control" of the
+	administration defined by tl-layout-view (WEB-INF/views/admin/admin.view.xml): which account
+	signed in at which service outside of the application. A same-path overlay, merged onto the base in
+	dependency order.
+-->
+<view xmlns:config="http://www.top-logic.com/ns/config/6.0">
+	<tab-bar config:ref="access-control-views">
+		<tabs>
+			<tab id="service-sign-ins"
+				config:operation="add"
+				config:position="end"
+			>
+				<label>
+					<en>Service sign-ins</en>
+					<de>Dienst-Anmeldungen</de>
+				</label>
+				<access-control operation="Administration"/>
+				<view-ref view="tl-service-sign-in/admin/sign-ins.view.xml"/>
+			</tab>
+		</tabs>
+	</tab-bar>
+</view>

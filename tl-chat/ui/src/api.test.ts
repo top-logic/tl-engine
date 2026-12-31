@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { CommandResponse } from 'tl-react-bridge'
 import {
+  ARG_ACCOUNT,
   archivedPageHref,
   ARG_REQUEST_ID,
   ARG_TOKEN,
@@ -276,17 +277,18 @@ describe('the run state of a chat', () => {
         {
           requestId: 'r2',
           type: 'sign_in',
-          signIn: { server: 'gitea', label: 'Gitea', method: 'token', hint: 'Settings', agent: 'Recherche' },
+          signIn: { service: 'gitea', label: 'Gitea', method: 'token', hint: 'Settings', agent: 'Recherche', multipleAccounts: false },
         },
       ],
     })
 
     expect(state.interactions[0].signIn).toEqual({
-      server: 'gitea',
+      service: 'gitea',
       label: 'Gitea',
       method: 'token',
       hint: 'Settings',
       agent: 'Recherche',
+      multipleAccounts: false,
     })
   })
 
@@ -344,6 +346,14 @@ describe('signing in at a service', () => {
     await signIn(server(STATUS_OK, calls), 'interaction-7', 'tok-1')
 
     expect(calls).toEqual([{ name: CMD_SIGN_IN, args: { [ARG_REQUEST_ID]: 'interaction-7', [ARG_TOKEN]: 'tok-1' } }])
+  })
+
+  it('names the account for a service that takes several', async () => {
+    const calls: { name: string; args?: Record<string, unknown> }[] = []
+
+    await signIn(server(STATUS_OK, calls), 'interaction-7', 'tok-1', 'anna@example.com')
+
+    expect(calls[0].args).toEqual({ [ARG_REQUEST_ID]: 'interaction-7', [ARG_TOKEN]: 'tok-1', [ARG_ACCOUNT]: 'anna@example.com' })
   })
 
   it('tells a refused token from a service that could not be asked and from a request nobody waits for', async () => {

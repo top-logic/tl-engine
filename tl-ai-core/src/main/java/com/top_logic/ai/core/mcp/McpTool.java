@@ -11,6 +11,7 @@ import java.util.Map;
 import java.util.concurrent.CancellationException;
 
 import com.top_logic.ai.core.agent.approval.ElicitationRequest;
+import com.top_logic.ai.core.agent.approval.ServiceSignInPrompt;
 import com.top_logic.ai.core.agent.approval.UserInteractionStore;
 import com.top_logic.ai.core.agent.approval.UserInteractionStoreBinding;
 import com.top_logic.ai.core.mcp.McpElicitationPrompt.Decision;
@@ -22,6 +23,8 @@ import com.top_logic.ai.tool.api.ToolSchema;
 import com.top_logic.ai.tool.api.UntrustedEnvelope;
 import com.top_logic.basic.Logger;
 import com.top_logic.knowledge.wrap.person.Person;
+import com.top_logic.service.signin.ServiceSignInService;
+import com.top_logic.service.signin.SignInRequiredException;
 import com.top_logic.util.TLContext;
 
 import io.modelcontextprotocol.spec.McpSchema;
@@ -38,7 +41,7 @@ import io.modelcontextprotocol.spec.McpSchema;
  *
  * <p>
  * When that account has no usable sign-in there, the call asks the person to sign in (see
- * {@link McpSignInPrompt}) and then runs once more. A stored sign-in that the server rejects, or that
+ * {@link ServiceSignInPrompt}) and then runs once more. A stored sign-in that the server rejects, or that
  * cannot be read, is removed first. A refusal for a missing permission (HTTP 403) fails the call with
  * a sentence that names the permission; the sign-in stays.
  * </p>
@@ -81,7 +84,7 @@ public class McpTool implements Tool {
 
 	private final McpServerRegistry _registry;
 
-	private final McpSignInPrompt _signInPrompt;
+	private final ServiceSignInPrompt _signInPrompt;
 
 	private final McpElicitationPrompt _elicitationPrompt;
 
@@ -101,7 +104,7 @@ public class McpTool implements Tool {
 	 */
 	public McpTool(String serverName, String mcpToolName, String description,
 			String inputSchemaJson, McpServerRegistry registry) {
-		this(serverName, mcpToolName, description, inputSchemaJson, registry, McpSignInPrompt.DEFAULT, McpElicitationPrompt.DEFAULT);
+		this(serverName, mcpToolName, description, inputSchemaJson, registry, ServiceSignInPrompt.DEFAULT, McpElicitationPrompt.DEFAULT);
 	}
 
 	/**
@@ -110,7 +113,7 @@ public class McpTool implements Tool {
 	 * @see #McpTool(String, String, String, String, McpServerRegistry)
 	 */
 	McpTool(String serverName, String mcpToolName, String description,
-			String inputSchemaJson, McpServerRegistry registry, McpSignInPrompt signInPrompt,
+			String inputSchemaJson, McpServerRegistry registry, ServiceSignInPrompt signInPrompt,
 			McpElicitationPrompt elicitationPrompt) {
 		_elicitationPrompt = elicitationPrompt;
 		_signInPrompt = signInPrompt;
@@ -160,7 +163,7 @@ public class McpTool implements Tool {
 			return ToolResult.failure(ex.getMessage());
 		} catch (McpPermissionDeniedException ex) {
 			return ToolResult.failure(permissionDenied(_registry, _serverName, ex.getScope()));
-		} catch (McpSignInService.KeyUnavailableException ex) {
+		} catch (ServiceSignInService.KeyUnavailableException ex) {
 			return ToolResult.failure(keyUnavailable(_registry, _serverName, ex));
 		} catch (CancellationException ex) {
 			if (context.cancellationToken().isCancelled()) {
@@ -185,7 +188,7 @@ public class McpTool implements Tool {
 	 *         If the call cannot go on, with the sentence for the model as message.
 	 */
 	private ToolResult call(Person person, Map<String, Object> args, ToolExecutionContext context) {
-		UserInteractionStore store = McpSignInPrompt.hasChat(context) ? UserInteractionStoreBinding.getStore() : null;
+		UserInteractionStore store = ServiceSignInPrompt.hasChat(context) ? UserInteractionStoreBinding.getStore() : null;
 		McpToolCall first = store == null
 			? McpToolCall.unattended(_mcpToolName, args)
 			: McpToolCall.attended(_mcpToolName, args);
@@ -198,11 +201,11 @@ public class McpTool implements Tool {
 			McpToolOutcome outcome;
 			try {
 				outcome = _registry.callTool(person, _serverName, call);
-			} catch (McpSignInRequiredException ex) {
+			} catch (SignInRequiredException ex) {
 				if (signedIn) {
 					// The token was tested when the person signed in, so this is rare. The next call
 					// asks again.
-					forget(_registry, person, _serverName);
+					forget(person, _serverName);
 					throw new McpCallFailed("Error: " + service()
 						+ " did not accept the new sign-in of the user. Answer without this service.");
 				}
@@ -210,7 +213,7 @@ public class McpTool implements Tool {
 				signedIn = true;
 				call = first;
 				continue;
-			} catch (McpPermissionDeniedException | McpSignInService.KeyUnavailableException
+			} catch (McpPermissionDeniedException | ServiceSignInService.KeyUnavailableException
 					| CancellationException ex) {
 				throw ex;
 			} catch (RuntimeException ex) {
@@ -282,7 +285,7 @@ public class McpTool implements Tool {
 	}
 
 	private String service() {
-		return McpSignInPrompt.quoted(_registry.getLabel(_serverName));
+		return ServiceSignInPrompt.quoted(_registry.getLabel(_serverName));
 	}
 
 	private String nobodyToAsk() {
@@ -312,22 +315,20 @@ public class McpTool implements Tool {
 	 * @throws McpCallFailed
 	 *         If the person did not sign in, with the sentence for the model as message.
 	 */
-	static void signIn(McpServerRegistry registry, McpSignInPrompt prompt, Person person, String server,
+	static void signIn(McpServerRegistry registry, ServiceSignInPrompt prompt, Person person, String server,
 			ToolExecutionContext context) {
 		if (person != null) {
 			// A sign-in the server rejected, or one that cannot be read, is of no use to the person.
-			forget(registry, person, server);
+			forget(person, server);
 		}
-		String failure = prompt.signIn(registry, person, server, context);
+		String failure = prompt.signIn(person, registry.getService(server), context);
 		if (failure != null) {
 			throw new McpCallFailed(failure);
 		}
 	}
 
-	private static void forget(McpServerRegistry registry, Person person, String server) {
-		if (McpSignInService.getInstance().remove(person, server)) {
-			registry.disconnect(person, server);
-		}
+	private static void forget(Person person, String server) {
+		ServiceSignInService.getInstance().remove(person, server, null);
 	}
 
 	/**
@@ -337,7 +338,7 @@ public class McpTool implements Tool {
 	 *        The missing scope the server named, or <code>null</code>.
 	 */
 	static String permissionDenied(McpServerRegistry registry, String server, String scope) {
-		return "Error: " + McpSignInPrompt.quoted(registry.getLabel(server))
+		return "Error: " + ServiceSignInPrompt.quoted(registry.getLabel(server))
 			+ " refused the call: the account of the user there lacks the permission for it"
 			+ (scope == null ? "" : " (scope \"" + scope + "\")")
 			+ ". Signing in again does not help. Tell the user which permission is missing, and answer "
@@ -354,10 +355,10 @@ public class McpTool implements Tool {
 	 * </p>
 	 */
 	static String keyUnavailable(McpServerRegistry registry, String server,
-			McpSignInService.KeyUnavailableException ex) {
+			ServiceSignInService.KeyUnavailableException ex) {
 		// The message names the secret, never its value.
 		Logger.error("Cannot read the sign-ins at MCP server '" + server + "': " + ex.getMessage(), McpTool.class);
-		return "Error: the application cannot read the sign-in of the user at " + McpSignInPrompt.quoted(registry.getLabel(server))
+		return "Error: the application cannot read the sign-in of the user at " + ServiceSignInPrompt.quoted(registry.getLabel(server))
 			+ ", because its key for the sign-ins is not available. Signing in again does not help. Tell the user "
 			+ "that an administrator has to fix this, and answer without this service.";
 	}

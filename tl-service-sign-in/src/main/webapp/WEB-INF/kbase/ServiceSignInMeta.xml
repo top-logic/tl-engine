@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	The sign-ins of persons at services outside of the application
+	(com.top_logic.service.signin.ServiceSignInService).
+	
+	ServiceSignIn holds the objects of the model type tl.service.signin:ServiceSignIn: who signed in at
+	which service, with which account, how and when, but no credentials. Person, service and account
+	have columns of their own, because every use of a service looks the sign-in up by them. The unique
+	index allows one sign-in per person, service and account, also for two sign-ins at the same time.
+	
+	ServiceSignInSecret holds the credentials of each sign-in, encrypted and bound to the person, the
+	service and the account of the sign-in. Its rows are no model objects and cannot be reached through
+	the model, TL-Script or the generic UI. The table is not versioned, so that replaced or removed
+	credentials leave no cipher text behind. Deleting the sign-in deletes its row.
+-->
+<objectlist
+	xmlns="http://www.top-logic.com/ns/meta/5.8"
+	xmlns:config="http://www.top-logic.com/ns/config/6.0"
+>
+	<metaobjects>
+		<metaobject
+			object_name="ServiceSignIn"
+			super_class="TLObject"
+		>
+			<attributes>
+				<reference
+					att_name="person"
+					branch-global="false"
+					deletion-policy="delete-referer"
+					history-type="current"
+					mandatory="true"
+					monomorphic="true"
+					target-type="Person"
+				/>
+				<mo_attribute
+					att_name="service"
+					att_type="String"
+					db_size="255"
+					mandatory="true"
+				/>
+				<mo_attribute
+					att_name="account"
+					att_type="String"
+					db_size="255"
+					mandatory="true"
+				/>
+			</attributes>
+			<index>
+				<mo_index name="personServiceAccount"
+					unique="true"
+				>
+					<index-parts>
+						<index_part name="person"/>
+						<index_part name="service"/>
+						<index_part name="account"/>
+					</index-parts>
+				</mo_index>
+			</index>
+		</metaobject>
+		<metaobject
+			object_name="ServiceSignInSecret"
+			super_class="KnowledgeObject"
+			versioned="false"
+		>
+			<annotations>
+				<annotation config:interface="com.top_logic.knowledge.service.xml.annotation.KnowledgeItemFactoryAnnotation">
+					<implementation-factory class="com.top_logic.knowledge.service.db2.StaticKnowledgeObjectFactory"/>
+				</annotation>
+			</annotations>
+			<attributes>
+				<reference
+					att_name="signIn"
+					branch-global="false"
+					deletion-policy="delete-referer"
+					history-type="current"
+					mandatory="true"
+					monomorphic="true"
+					target-type="ServiceSignIn"
+				/>
+				<mo_attribute
+					att_name="cipherText"
+					att_type="String"
+					db_size="1000000"
+					db_type="clob"
+					mandatory="true"
+				/>
+			</attributes>
+			<index>
+				<mo_index name="signIn"
+					unique="true"
+				>
+					<index-parts>
+						<index_part name="signIn"/>
+					</index-parts>
+				</mo_index>
+			</index>
+		</metaobject>
+	</metaobjects>
+</objectlist>

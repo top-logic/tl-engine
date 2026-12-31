@@ -846,6 +846,9 @@ export const ARG_RESPONSE = 'response'
 /** Argument: what the user entered, by the names of the fields. Must match `ChatControl#ARG_VALUES`. */
 export const ARG_VALUES = 'values'
 
+/** Argument: the account at the service of a sign-in. Must match `ChatControl#ARG_ACCOUNT`. */
+export const ARG_ACCOUNT = 'account'
+
 /** Argument: the token of a sign-in. Must match `ChatControl#ARG_TOKEN`. */
 export const ARG_TOKEN = 'token'
 
@@ -963,14 +966,25 @@ export const SIGN_IN_CANCELLED = 'cancelled'
  */
 export type SignInOutcome = 'signed_in' | 'rejected' | 'failed' | 'gone'
 
+/** The argument that names the account, for a service that takes several accounts of the user. */
+function ofAccount(account: string | undefined): Record<string, string> {
+  return account === undefined ? {} : { [ARG_ACCOUNT]: account }
+}
+
 /**
  * Signs in at the service a waiting run asked for, with the token the user entered. The token goes
  * to the server in this one command and nowhere else.
  *
+ * @param account the account at the service, for a service that takes several.
  * @throws when the command did not reach the server.
  */
-export async function signIn(command: ChatCommand, requestId: string, token: string): Promise<SignInOutcome> {
-  const reply = await command(CMD_SIGN_IN, { [ARG_REQUEST_ID]: requestId, [ARG_TOKEN]: token })
+export async function signIn(
+  command: ChatCommand,
+  requestId: string,
+  token: string,
+  account?: string,
+): Promise<SignInOutcome> {
+  const reply = await command(CMD_SIGN_IN, { [ARG_REQUEST_ID]: requestId, [ARG_TOKEN]: token, ...ofAccount(account) })
   switch (statusOf(reply)) {
     case STATUS_OK:
       return 'signed_in'
@@ -1000,10 +1014,11 @@ export type SignInStart = { kind: 'started'; url: string } | { kind: 'failed'; r
  * state of the login: the caller opens it and keeps it nowhere else, not in the store and not in
  * the page.
  *
+ * @param account the account at the service, for a service that takes several.
  * @throws when the command did not reach the server.
  */
-export async function startSignIn(command: ChatCommand, requestId: string): Promise<SignInStart> {
-  const reply = await command(CMD_START_SIGN_IN, { [ARG_REQUEST_ID]: requestId })
+export async function startSignIn(command: ChatCommand, requestId: string, account?: string): Promise<SignInStart> {
+  const reply = await command(CMD_START_SIGN_IN, { [ARG_REQUEST_ID]: requestId, ...ofAccount(account) })
   const text = (key: string) => (typeof reply?.[key] === 'string' ? (reply[key] as string) : '')
   switch (statusOf(reply)) {
     case STATUS_OK: {
@@ -1119,11 +1134,12 @@ export function readSignIn(data: unknown): SignInPrompt | undefined {
   const raw = data as Partial<Record<keyof SignInPrompt, unknown>>
   const text = (value: unknown) => (typeof value === 'string' ? value : '')
   return {
-    server: text(raw.server),
-    label: text(raw.label) || text(raw.server),
+    service: text(raw.service),
+    label: text(raw.label) || text(raw.service),
     method: text(raw.method),
     hint: text(raw.hint),
     agent: text(raw.agent),
+    multipleAccounts: raw.multipleAccounts === true,
   }
 }
 

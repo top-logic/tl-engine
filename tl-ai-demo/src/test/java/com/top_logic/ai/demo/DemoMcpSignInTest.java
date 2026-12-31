@@ -27,8 +27,9 @@ import org.eclipse.jetty.server.ServerConnector;
 
 import com.top_logic.ai.core.access.AgentEndpointPermissions;
 import com.top_logic.ai.core.mcp.McpServerRegistry;
-import com.top_logic.ai.core.mcp.McpServerRegistry.TokenCheck;
-import com.top_logic.ai.core.mcp.McpSignInService;
+import com.top_logic.service.signin.PersonalService;
+import com.top_logic.service.signin.ServiceSignInService;
+import com.top_logic.service.signin.SignInCheck;
 import com.top_logic.ai.mcp.server.MCPServerService;
 import com.top_logic.ai.mcp.server.MCPTransportServlet;
 import com.top_logic.ai.mcp.server.authentication.McpAuthenticationFilter;
@@ -85,7 +86,7 @@ public class DemoMcpSignInTest extends SecDemoPersonaTest {
 	private static final String CONTEXT_PATH = "/tl-ai-demo";
 
 	/** The key secret of the sign-ins in the test configuration <code>tl-ai-demo.test.config.xml</code>. */
-	private static final String KEY_SECRET = "test_mcp_sign_in_key";
+	private static final String KEY_SECRET = "test_service_sign_in_key";
 
 	/** A member of the group {@link #ACCOUNTING_GROUP}. */
 	private static final String ACCOUNTANT = "mcpaccountant";
@@ -128,6 +129,9 @@ public class DemoMcpSignInTest extends SecDemoPersonaTest {
 
 	private DemoRegistry _registry;
 
+	/** The server of the running application, which the one of the test stands in for. */
+	private PersonalService _applicationServer;
+
 	@Override
 	protected void setUp() throws Exception {
 		super.setUp();
@@ -158,6 +162,10 @@ public class DemoMcpSignInTest extends SecDemoPersonaTest {
 		String application = "http://" + connector.getHost() + ":" + connector.getLocalPort() + CONTEXT_PATH;
 		McpServerRegistry.Config<?> config = (McpServerRegistry.Config<?>) DemoMcpWriteTest.serviceConfig(
 			SIGN_IN_CONFIG, McpServerRegistry.class, element -> element.replace(APPLICATION_ALIAS, application));
+		_applicationServer = ServiceSignInService.getInstance().getService(SERVER);
+		if (_applicationServer != null) {
+			ServiceSignInService.getInstance().unregister(_applicationServer);
+		}
 		_registry = new DemoRegistry(config);
 		_registry.start();
 	}
@@ -167,6 +175,9 @@ public class DemoMcpSignInTest extends SecDemoPersonaTest {
 		try {
 			if (_registry != null) {
 				_registry.stop();
+			}
+			if (_applicationServer != null) {
+				ServiceSignInService.getInstance().register(_applicationServer);
 			}
 			ModuleUtil.INSTANCE.shutDown(MCPServerService.Module.INSTANCE);
 			if (_startedServletContext) {
@@ -178,6 +189,7 @@ public class DemoMcpSignInTest extends SecDemoPersonaTest {
 			_regularPolicy.close();
 		} finally {
 			_registry = null;
+			_applicationServer = null;
 			_server = null;
 			System.clearProperty(KEY_SECRET);
 			super.tearDown();
@@ -200,11 +212,12 @@ public class DemoMcpSignInTest extends SecDemoPersonaTest {
 		String accountantAnswer;
 		String plannerAnswer;
 		try {
-			assertEquals(TokenCheck.REJECTED, _registry.signInWithToken(planner, SERVER, wrongToken));
+			ServiceSignInService signIns = ServiceSignInService.getInstance();
+			assertEquals(SignInCheck.REJECTED, signIns.signInWithToken(planner, SERVER, null, wrongToken));
 			assertFalse("A refused token stores nothing.", _registry.isSignedIn(planner, SERVER));
 
-			assertEquals(TokenCheck.ACCEPTED, _registry.signInWithToken(accountant, SERVER, accountantToken));
-			assertEquals(TokenCheck.ACCEPTED, _registry.signInWithToken(planner, SERVER, plannerToken));
+			assertEquals(SignInCheck.ACCEPTED, signIns.signInWithToken(accountant, SERVER, null, accountantToken));
+			assertEquals(SignInCheck.ACCEPTED, signIns.signInWithToken(planner, SERVER, null, plannerToken));
 
 			accountantAnswer = query(accountant);
 			plannerAnswer = query(planner);
@@ -305,6 +318,6 @@ public class DemoMcpSignInTest extends SecDemoPersonaTest {
 	public static Test suite() {
 		return suite(DemoMcpSignInTest.class, AccessTokenPermissions.Module.INSTANCE,
 			OAuthAuthorizationServer.Module.INSTANCE, SecretStoreService.Module.INSTANCE,
-			McpSignInService.Module.INSTANCE);
+			ServiceSignInService.Module.INSTANCE);
 	}
 }

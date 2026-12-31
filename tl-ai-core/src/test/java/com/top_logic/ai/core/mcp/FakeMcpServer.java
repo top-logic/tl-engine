@@ -8,18 +8,15 @@ package com.top_logic.ai.core.mcp;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
-import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpHandler;
-import com.sun.net.httpserver.HttpServer;
 
 import com.top_logic.basic.credential.CredentialProvider;
+import com.top_logic.service.signin.FakeHttpServer;
 
 /**
  * A local HTTP server on a free port of the loopback interface that plays an MCP server
@@ -31,7 +28,7 @@ import com.top_logic.basic.credential.CredentialProvider;
  * and writes the JSON-RPC answers the tests share.
  * </p>
  */
-final class FakeMcpServer {
+final class FakeMcpServer extends FakeHttpServer {
 
 	/** The header that names the MCP session of a request. */
 	static final String SESSION_HEADER = "Mcp-Session-Id";
@@ -42,31 +39,9 @@ final class FakeMcpServer {
 
 	private static final Pattern PROTOCOL_VERSION = Pattern.compile("\"protocolVersion\"\\s*:\\s*\"([^\"]*)\"");
 
-	private final ExecutorService _executor = Executors.newCachedThreadPool();
-
-	private final HttpServer _server;
-
-	/** Starts the server, without a handler yet. */
+	/** Starts the server. */
 	FakeMcpServer() throws IOException {
-		_server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-		_server.setExecutor(_executor);
-		_server.start();
-	}
-
-	/** Answers the requests below the given path with the given handler. */
-	void handle(String path, HttpHandler handler) {
-		_server.createContext(path, handler);
-	}
-
-	/** The address of the server, without a path. */
-	String baseUrl() {
-		return "http://127.0.0.1:" + _server.getAddress().getPort();
-	}
-
-	/** Stops the server at once. */
-	void stop() {
-		_server.stop(0);
-		_executor.shutdownNow();
+		super();
 	}
 
 	/** Reads the given request. */
@@ -105,21 +80,6 @@ final class FakeMcpServer {
 	/** The result of a <code>tools/call</code> that answers with the given text. */
 	static String textResult(String text) {
 		return "{\"content\":[{\"type\":\"text\",\"text\":\"" + text + "\"}],\"isError\":false}";
-	}
-
-	/** Answers with the given status and JSON, <code>null</code> for an answer without a body. */
-	static void reply(HttpExchange exchange, int status, String json) throws IOException {
-		if (json == null) {
-			exchange.sendResponseHeaders(status, -1);
-			exchange.close();
-			return;
-		}
-		byte[] bytes = json.getBytes(StandardCharsets.UTF_8);
-		exchange.getResponseHeaders().set("Content-Type", "application/json");
-		exchange.sendResponseHeaders(status, bytes.length);
-		try (OutputStream out = exchange.getResponseBody()) {
-			out.write(bytes);
-		}
 	}
 
 	/** Answers with a stream of server messages (Server-Sent Events). */

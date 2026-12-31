@@ -1,0 +1,265 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	First migration of the migration module tl-service-sign-in (Ticket #31073). It creates the model
+	module tl.service.signin with the sign-ins of persons at services outside of the application, and the
+	transient type SignInEntry of the dialog that signs a person in. The tables ServiceSignIn and
+	ServiceSignInSecret are created automatically at startup.
+	
+	A module without a stored version counts as new and without data (MigrationUtil.getNewVersions):
+	on an existing database this migration only runs, if the application lists tl-service-sign-in in the
+	minimum-modules of the MigrationService. Otherwise its version is only stored, and the automatic
+	model upgrade creates the model elements. A database that already has them keeps them: the
+	processors skip what already exists.
+-->
+<migration config:interface="com.top_logic.knowledge.service.migration.MigrationConfig"
+	xmlns:config="http://www.top-logic.com/ns/config/6.0"
+>
+	<version name="Ticket_31073_create_service_sign_in"
+		module="tl-service-sign-in"
+	/>
+	<dependencies>
+		<dependency name="Ticket_30973_Generic_type_of_stored_layouts"
+			module="tl"
+		/>
+		<dependency name="Ticket_30978_currency_constraints"
+			module="tl-element"
+		/>
+		<dependency name="Ticket_30712_fulltext_relevant"
+			module="tl-model-search"
+		/>
+		<dependency name="Ticket_27736_Upgrade_layout"
+			module="tl-monitoring"
+		/>
+		<dependency name="Ticket_30712_delete_reindexing"
+			module="tl-layout-view"
+		/>
+	</dependencies>
+	<processors>
+		<create-module name="tl.service.signin"/>
+		<create-datatype name="tl.service.signin:SignInMethod"
+			db_type="string"
+			kind="Custom"
+		>
+			<annotations>
+				<config-type value="ENUM"/>
+			</annotations>
+			<enum-storage enum="com.top_logic.service.signin.SignInMethod"/>
+		</create-datatype>
+		<create-class name="tl.service.signin:ServiceSignIn"
+			abstract="false"
+			final="false"
+			without-primary-generalization="true"
+		>
+			<annotations>
+				<implementation-binding class-name="com.top_logic.service.signin.ServiceSignInImpl"/>
+				<table name="ServiceSignIn"/>
+				<main-properties properties="person,service,account,method,createdAt"/>
+			</annotations>
+		</create-class>
+		<add-class-generalizations name="tl.service.signin:ServiceSignIn">
+			<generalizations>
+				<generalization type="tl.model:TLObject"/>
+				<generalization type="tl.accounts:Connection"/>
+			</generalizations>
+		</add-class-generalizations>
+		<create-reference name="tl.service.signin:ServiceSignIn#person"
+			deletion-policy="delete-referer"
+			mandatory="true"
+			type="tl.accounts:Person"
+		>
+			<annotations>
+				<visibility value="read-only"/>
+				<storage-algorithm>
+					<foreign-key-storage
+						storage-attribute="person"
+						storage-type="ServiceSignIn"
+					/>
+				</storage-algorithm>
+			</annotations>
+		</create-reference>
+		<create-property name="tl.service.signin:ServiceSignIn#service"
+			mandatory="true"
+			type="tl.core:String"
+		>
+			<annotations>
+				<visibility value="read-only"/>
+			</annotations>
+		</create-property>
+		<create-property name="tl.service.signin:ServiceSignIn#account"
+			mandatory="true"
+			type="tl.core:String"
+		>
+			<annotations>
+				<visibility value="read-only"/>
+			</annotations>
+		</create-property>
+		<create-property name="tl.service.signin:ServiceSignIn#method"
+			mandatory="true"
+			type="tl.service.signin:SignInMethod"
+		>
+			<annotations>
+				<visibility value="read-only"/>
+			</annotations>
+		</create-property>
+		<create-property name="tl.service.signin:ServiceSignIn#createdAt"
+			mandatory="true"
+			type="tl.core:DateTime"
+		>
+			<annotations>
+				<visibility value="read-only"/>
+			</annotations>
+		</create-property>
+		<create-property name="tl.service.signin:ServiceSignIn#connectionName"
+			type="tl.core:String"
+		>
+			<annotations>
+				<visibility value="read-only"/>
+				<storage-algorithm>
+					<derived-storage>
+						<expression-evaluation>
+							<method-call method="com.top_logic.service.signin.ServiceSignInImpl#connectionName()"/>
+						</expression-evaluation>
+					</derived-storage>
+				</storage-algorithm>
+			</annotations>
+		</create-property>
+		<mark-override name="tl.service.signin:ServiceSignIn#connectionName"
+			definition="tl.accounts:Connection#connectionName"
+		/>
+		<create-reference name="tl.service.signin:ServiceSignIn#connectionOwner"
+			type="tl.accounts:Person"
+		>
+			<annotations>
+				<visibility value="read-only"/>
+				<storage-algorithm>
+					<derived-storage>
+						<expression-evaluation>
+							<method-call method="com.top_logic.service.signin.ServiceSignInImpl#getPerson()"/>
+						</expression-evaluation>
+					</derived-storage>
+				</storage-algorithm>
+			</annotations>
+		</create-reference>
+		<mark-override name="tl.service.signin:ServiceSignIn#connectionOwner"
+			definition="tl.accounts:Connection#connectionOwner"
+		/>
+		<create-property name="tl.service.signin:ServiceSignIn#connectionCreated"
+			type="tl.core:DateTime"
+		>
+			<annotations>
+				<visibility value="read-only"/>
+				<storage-algorithm>
+					<derived-storage>
+						<expression-evaluation>
+							<method-call method="com.top_logic.service.signin.ServiceSignInImpl#getCreatedAt()"/>
+						</expression-evaluation>
+					</derived-storage>
+				</storage-algorithm>
+			</annotations>
+		</create-property>
+		<mark-override name="tl.service.signin:ServiceSignIn#connectionCreated"
+			definition="tl.accounts:Connection#connectionCreated"
+		/>
+		<create-property name="tl.service.signin:ServiceSignIn#connectionKind"
+			type="tl.model.i18n:I18NString"
+		>
+			<annotations>
+				<visibility value="read-only"/>
+				<storage-algorithm>
+					<derived-storage>
+						<expression-evaluation>
+							<method-call method="com.top_logic.service.signin.ServiceSignInImpl#connectionKind()"/>
+						</expression-evaluation>
+					</derived-storage>
+				</storage-algorithm>
+			</annotations>
+		</create-property>
+		<mark-override name="tl.service.signin:ServiceSignIn#connectionKind"
+			definition="tl.accounts:Connection#connectionKind"
+		/>
+		<create-property name="tl.service.signin:ServiceSignIn#connectionPermissions"
+			type="tl.core:String"
+		>
+			<annotations>
+				<visibility value="read-only"/>
+				<storage-algorithm>
+					<query expr="s -> null"/>
+				</storage-algorithm>
+			</annotations>
+		</create-property>
+		<mark-override name="tl.service.signin:ServiceSignIn#connectionPermissions"
+			definition="tl.accounts:Connection#connectionPermissions"
+		/>
+		<reorder-part name="tl.service.signin:ServiceSignIn#person"/>
+		<reorder-part name="tl.service.signin:ServiceSignIn#service"/>
+		<reorder-part name="tl.service.signin:ServiceSignIn#account"/>
+		<reorder-part name="tl.service.signin:ServiceSignIn#method"/>
+		<reorder-part name="tl.service.signin:ServiceSignIn#createdAt"/>
+		<reorder-part name="tl.service.signin:ServiceSignIn#connectionName"/>
+		<reorder-part name="tl.service.signin:ServiceSignIn#connectionOwner"/>
+		<reorder-part name="tl.service.signin:ServiceSignIn#connectionCreated"/>
+		<reorder-part name="tl.service.signin:ServiceSignIn#connectionKind"/>
+		<reorder-part name="tl.service.signin:ServiceSignIn#connectionPermissions"/>
+		<create-class name="tl.service.signin:SignInEntry"
+			abstract="false"
+			final="false"
+			without-primary-generalization="true"
+		/>
+		<add-class-generalizations name="tl.service.signin:SignInEntry">
+			<generalizations>
+				<generalization type="tl.model:TLObject"/>
+			</generalizations>
+		</add-class-generalizations>
+		<create-property name="tl.service.signin:SignInEntry#service"
+			mandatory="true"
+			type="tl.core:String"
+		>
+			<annotations>
+				<options>
+					<options-by-expression function="e -> serviceSignInServices()"/>
+				</options>
+			</annotations>
+		</create-property>
+		<create-property name="tl.service.signin:SignInEntry#hint"
+			type="tl.model.i18n:I18NString"
+		>
+			<annotations>
+				<multi-line/>
+				<storage-algorithm>
+					<query expr="e -> serviceSignInHint($e.get(`tl.service.signin:SignInEntry#service`))"/>
+				</storage-algorithm>
+				<dynamic-visibility>
+					<mode-selector class="com.top_logic.model.search.providers.ModeSelectorByExpression"
+						function="e -> if(isEmpty(serviceSignInHint($e.get(`tl.service.signin:SignInEntry#service`))), 'hidden', 'default')"
+					/>
+				</dynamic-visibility>
+			</annotations>
+		</create-property>
+		<create-property name="tl.service.signin:SignInEntry#account"
+			type="tl.core:String"
+		>
+			<annotations>
+				<dynamic-visibility>
+					<mode-selector class="com.top_logic.model.search.providers.ModeSelectorByExpression"
+						function="e -> if(serviceSignInTakesAccount($e.get(`tl.service.signin:SignInEntry#service`)), 'mandatory', 'hidden')"
+					/>
+				</dynamic-visibility>
+			</annotations>
+		</create-property>
+		<create-property name="tl.service.signin:SignInEntry#token"
+			type="tl.core:String"
+		>
+			<annotations>
+				<dynamic-visibility>
+					<mode-selector class="com.top_logic.model.search.providers.ModeSelectorByExpression"
+						function="e -> if(serviceSignInTakesToken($e.get(`tl.service.signin:SignInEntry#service`)), 'mandatory', 'hidden')"
+					/>
+				</dynamic-visibility>
+				<input-control>
+					<impl class="com.top_logic.service.signin.SecretInputControlProvider"/>
+				</input-control>
+			</annotations>
+		</create-property>
+	</processors>
+</migration>

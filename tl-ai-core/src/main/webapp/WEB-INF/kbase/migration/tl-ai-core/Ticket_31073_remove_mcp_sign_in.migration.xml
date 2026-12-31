@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Deletes the model module tl.ai.mcp with the sign-ins of persons at MCP servers and drops the tables
+	McpSignIn and McpSignInSecret (Ticket #31073). The module tl-service-sign-in stores the sign-ins at
+	all services, MCP servers among them. The stored sign-ins are not taken over, because their tokens are
+	encrypted for the old table: the person signs in again, in the chat or in the settings.
+	
+	The processors skip what is already missing, so a repetition deletes nothing more. The
+	role McpSignInOwner was derived for the person of a sign-in only and held by nobody globally.
+-->
+<migration config:interface="com.top_logic.knowledge.service.migration.MigrationConfig"
+	xmlns:config="http://www.top-logic.com/ns/config/6.0"
+>
+	<version name="Ticket_31073_remove_mcp_sign_in"
+		module="tl-ai-core"
+	/>
+	<dependencies>
+		<dependency name="Ticket_30973_Generic_type_of_stored_layouts"
+			module="tl"
+		/>
+		<dependency name="Ticket_30978_currency_constraints"
+			module="tl-element"
+		/>
+		<dependency name="Ticket_30712_fulltext_relevant"
+			module="tl-model-search"
+		/>
+		<dependency name="Ticket_27736_Upgrade_layout"
+			module="tl-monitoring"
+		/>
+		<dependency name="Ticket_30712_delete_reindexing"
+			module="tl-layout-view"
+		/>
+		<dependency name="Ticket_30084_direct_script_annotations"
+			module="tl-contact"
+		/>
+		<dependency name="Ticket_30712_fulltext_relevant"
+			module="tl-security-auth-pac4j"
+		/>
+		<dependency name="Ticket_29715_binary_inline"
+			module="tl-model-wysiwyg"
+		/>
+		<dependency name="Ticket_31072_create_elicitation_interaction"
+			module="tl-ai-core"
+		/>
+	</dependencies>
+	<processors>
+		<!--
+			Deletes the sign-ins with their links. This needs the table, so it runs before the table
+			is dropped.
+		-->
+		<delete-class name="tl.ai.mcp:McpSignIn"
+			type-table="McpSignIn"
+		/>
+		<delete-class name="tl.ai.mcp:TokenEntry"/>
+		<delete-datatype name="tl.ai.mcp:McpSignInMethod"/>
+		<delete-table>
+			<table object_name="McpSignInSecret"/>
+			<table object_name="McpSignIn"/>
+		</delete-table>
+
+		<!--
+			Fails rather than deleting silently: anything left in the module at this point is a type
+			this migration failed to remove.
+		-->
+		<delete-module name="tl.ai.mcp"
+			fail-on-existing-types="true"
+		/>
+	</processors>
+	<startup-actions>
+		<migration-script>
+			<script><![CDATA[
+all(`tl.accounts:Role`)
+	.filter(r -> $r.get(`tl.accounts:Role#name`) == "McpSignInOwner")
+	.foreach(r -> $r.delete())
+			]]></script>
+		</migration-script>
+	</startup-actions>
+</migration>

@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<web-fragment
+	xmlns="http://java.sun.com/xml/ns/javaee"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xmlns:web="http://java.sun.com/xml/ns/javaee/web-app_2_5.xsd"
+	xsi:schemaLocation="http://java.sun.com/xml/ns/javaee/web-fragment_3_0.xsd"
+	id="tl-service-sign-in"
+	version="3.0"
+	metadata-complete="true"
+>
+	<name>tl-service-sign-in</name>
+
+	<!--
+		The return from the authorization server after a person signed in at a service with OAuth
+		(redirect URI /service-sign-in/callback), completed only in the session of the person who started
+		the sign-in, and the client metadata document of the application (/service-sign-in/client): see
+		ServiceSignInServlet.
+	-->
+	<servlet>
+		<servlet-name>ServiceSignInServlet</servlet-name>
+		<servlet-class>com.top_logic.service.signin.ServiceSignInServlet</servlet-class>
+	</servlet>
+
+	<servlet-mapping>
+		<servlet-name>ServiceSignInServlet</servlet-name>
+		<url-pattern>/service-sign-in/*</url-pattern>
+	</servlet-mapping>
+</web-fragment>

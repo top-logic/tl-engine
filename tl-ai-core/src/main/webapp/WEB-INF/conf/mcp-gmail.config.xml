@@ -23,7 +23,7 @@
 					<server name="gmail">
 						<transport url="https://gmailmcp.googleapis.com/mcp/v1">
 							<!-- Google issues a refresh token only with access_type=offline, and again only after a new consent. -->
-							<sign-in class="com.top_logic.ai.core.mcp.OAuthSignIn"
+							<sign-in class="com.top_logic.service.signin.OAuthSignIn"
 								client-id="%GMAIL_CLIENT_ID%"
 								description="The Gmail mailbox of the person: search and read mails, write drafts, send mails, manage labels."
 								issuer="https://accounts.google.com"

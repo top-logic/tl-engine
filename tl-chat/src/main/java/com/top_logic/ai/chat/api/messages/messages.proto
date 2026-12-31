@@ -239,14 +239,14 @@ message ChatSessionDto {
 }
 
 /**
- * What a card needs that asks the person to sign in at an MCP server. Never a token.
+ * What a card needs that asks the person to sign in at a service. Never a token.
  */
 message SignInDto {
 	/**
-	 * The name of the MCP server as configured. Only shown: the answer refers to the server of the
+	 * The name of the service as configured. Only shown: the answer refers to the service of the
 	 * waiting request, never to a name the browser sends.
 	 */
-	string server;
+	string service;
 
 	/**
 	 * What the person calls the service, in the language of the reader.
@@ -268,6 +268,11 @@ message SignInDto {
 	 * What the person calls the agent that needs the sign-in, in the language of the reader.
 	 */
 	string agent;
+
+	/**
+	 * Whether the person can have several accounts at the service, and therefore enters the account.
+	 */
+	bool multipleAccounts;
 }
 
 /**

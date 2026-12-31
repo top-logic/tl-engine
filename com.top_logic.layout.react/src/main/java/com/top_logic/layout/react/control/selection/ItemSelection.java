@@ -18,8 +18,8 @@ import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 import com.top_logic.layout.react.control.ScriptingModelKey;
+import com.top_logic.layout.react.control.identity.DisplayedEntries;
 import com.top_logic.layout.react.control.identity.DisplayedObjectId;
-import com.top_logic.layout.react.control.identity.ObjectIdIndex;
 import com.top_logic.layout.react.control.identity.ObjectIdentities;
 import com.top_logic.layout.react.control.identity.ProjectionMode;
 import com.top_logic.table.SelectionMode;
@@ -33,6 +33,12 @@ import com.top_logic.table.SelectionMode;
  * so the client reuses what it renders for it. The {@link #getSelection() selection} is a set of
  * objects, also of objects that are not displayed at the moment; the {@link #selectedKeys() keys}
  * name those that are.
+ * </p>
+ *
+ * <p>
+ * Equal objects may be displayed as several items, each under a {@link #itemKeys() client key} of
+ * its own. They are selected together, since the selection cannot tell them apart; which one the
+ * user clicked only decides where a range starts and ends.
  * </p>
  *
  * <p>
@@ -67,11 +73,21 @@ public class ItemSelection {
 
 	private final Consumer<List<String>> _publisher;
 
-	/** Client keys of the displayed objects. */
-	private final ObjectIdIndex _keys;
+	/** The displayed items with their client keys. */
+	private DisplayedEntries _entries;
 
-	/** The displayed objects in display order. */
-	private List<Object> _items = List.of();
+	/** The identities of the items displayed at the moment, see {@link #identities()}. */
+	private final ObjectIdentities _identities = new ObjectIdentities() {
+		@Override
+		public Object objectOf(String id) {
+			return _entries.objectOf(id);
+		}
+
+		@Override
+		public String idOf(Object object) {
+			return _entries.idOf(object);
+		}
+	};
 
 	/** Whether one item or several may be selected. */
 	private SelectionMode _mode = SelectionMode.SINGLE;
@@ -80,10 +96,10 @@ public class ItemSelection {
 	private final Set<Object> _selection = new LinkedHashSet<>();
 
 	/**
-	 * The object selected last without extending the selection, also when the selection took it out
-	 * of the selection: where a range starts.
+	 * The client key of the item selected last without extending the selection, also when the
+	 * selection took it out of the selection: where a range starts. {@code null} for none.
 	 */
-	private Object _anchor;
+	private String _anchor;
 
 	private Consumer<Set<Object>> _listener;
 
@@ -100,7 +116,7 @@ public class ItemSelection {
 	 *        selection changes.
 	 */
 	public ItemSelection(Supplier<String> keyAllocator, Consumer<List<String>> publisher) {
-		_keys = new ObjectIdIndex(keyAllocator);
+		_entries = new DisplayedEntries(keyAllocator);
 		_publisher = publisher;
 	}
 
@@ -114,32 +130,49 @@ public class ItemSelection {
 	 * </p>
 	 *
 	 * @param items
-	 *        The displayed objects in display order.
+	 *        The object of each displayed item, in display order. Equal objects are an item each,
+	 *        see {@link DisplayedEntries#valuesOf(Collection)}.
 	 */
 	public void setItems(Collection<?> items) {
-		_keys.setObjects(items);
-		_items = List.copyOf(items);
+		_entries = _entries.next(new ArrayList<>(items));
 	}
 
 	/**
-	 * The displayed objects in display order.
+	 * The object of each displayed item, in display order.
 	 */
 	public List<Object> getItems() {
-		return _items;
+		return _entries.values();
 	}
 
 	/**
-	 * The client key of the given object, {@code null} if it is not displayed.
+	 * The client key of each displayed item, aligned with {@link #getItems()}.
+	 */
+	public List<String> itemKeys() {
+		return _entries.ids();
+	}
+
+	/**
+	 * The client key of the given object, {@code null} if it is not displayed. The key of the first
+	 * item where equal objects are displayed as several ones.
+	 *
+	 * @see #keysOf(Object)
 	 */
 	public String keyOf(Object item) {
-		return _keys.idOf(item);
+		return _entries.idOf(item);
+	}
+
+	/**
+	 * The client keys of all items displaying the given object or an equal one, in display order.
+	 */
+	public List<String> keysOf(Object item) {
+		return _entries.idsOf(item);
 	}
 
 	/**
 	 * The object displayed under the given client key, {@code null} if none is.
 	 */
 	public Object item(String key) {
-		return _keys.objectOf(key);
+		return _entries.objectOf(key);
 	}
 
 	/**
@@ -147,18 +180,19 @@ public class ItemSelection {
 	 * global business key.
 	 *
 	 * <p>
-	 * A key resolves only to a displayed object.
+	 * A key resolves only to a displayed object, to the first item where equal objects are displayed
+	 * as several ones. The identities follow the {@link #setItems(Collection) displayed items}.
 	 * </p>
 	 */
 	public ObjectIdentities identities() {
-		return _keys;
+		return _identities;
 	}
 
 	/**
 	 * Whether the given object is displayed.
 	 */
 	public boolean displays(Object item) {
-		return _keys.contains(item);
+		return _entries.contains(item);
 	}
 
 	/**
@@ -222,9 +256,9 @@ public class ItemSelection {
 			return List.of();
 		}
 		List<String> keys = new ArrayList<>();
-		for (Object item : _items) {
-			if (isLocked(item)) {
-				keys.add(_keys.idOf(item));
+		for (String key : _entries.ids()) {
+			if (isLocked(_entries.objectOf(key))) {
+				keys.add(key);
 			}
 		}
 		return keys;
@@ -273,14 +307,20 @@ public class ItemSelection {
 	}
 
 	/**
-	 * The client keys of the displayed selected objects, in selection order.
+	 * The client keys of the displayed selected objects, in selection order. Of several items
+	 * displaying equal objects, the one the user clicked comes first.
 	 */
 	public List<String> selectedKeys() {
 		List<String> keys = new ArrayList<>(_selection.size());
 		for (Object item : _selection) {
-			String key = _keys.idOf(item);
-			if (key != null) {
-				keys.add(key);
+			List<String> equal = _entries.idsOf(item);
+			if (_anchor != null && equal.contains(_anchor)) {
+				keys.add(_anchor);
+			}
+			for (String key : equal) {
+				if (!key.equals(_anchor)) {
+					keys.add(key);
+				}
 			}
 		}
 		return keys;
@@ -317,7 +357,7 @@ public class ItemSelection {
 			if (projection.get(property) instanceof List<?> keys) {
 				List<Object> result = new ArrayList<>(keys.size());
 				for (String key : (List<String>) keys) {
-					Object item = _keys.objectOf(key);
+					Object item = _entries.objectOf(key);
 					result.add(item == null ? key : ScriptingModelKey.identity(identities().keyContext(), item, key));
 				}
 				projection.put(property, result);
@@ -374,7 +414,7 @@ public class ItemSelection {
 	 */
 	public Map<String, Object> identifyItem(String key, ProjectionMode mode, ObjectIdentities identities) {
 		Map<String, Object> entry = new LinkedHashMap<>();
-		Object item = _keys.objectOf(key);
+		Object item = _entries.objectOf(key);
 		if (item == null) {
 			entry.put(ScriptingModelKey.ID, key);
 		} else {
@@ -385,45 +425,19 @@ public class ItemSelection {
 	}
 
 	/**
-	 * The displayed selected objects, in display order.
+	 * The client keys of the displayed selected items, in display order.
 	 */
-	public List<Object> displayedSelection() {
-		List<Object> result = new ArrayList<>();
-		for (Object item : _items) {
-			if (_selection.contains(item)) {
-				result.add(item);
-			}
-		}
-		return result;
+	public List<String> displayedSelectedKeys() {
+		return _entries.ids().stream().filter(key -> _selection.contains(_entries.objectOf(key))).toList();
 	}
 
 	/**
-	 * Selects the item with the given client key, as the user clicks it.
+	 * Selects the item with the given client key as the user clicks it, and reports the new
+	 * selection to the {@link #setListener(Consumer) listener}.
 	 *
 	 * <p>
 	 * A key that names no displayed item - the item went away while the click was on its way -
-	 * changes nothing.
-	 * </p>
-	 *
-	 * @return Whether the key named a displayed item.
-	 *
-	 * @see #select(Object, boolean, boolean)
-	 */
-	public boolean select(String key, boolean toggle, boolean range) {
-		Object item = _keys.objectOf(key);
-		if (item == null) {
-			return false;
-		}
-		select(item, toggle, range);
-		return true;
-	}
-
-	/**
-	 * Selects the given object as the user does, and reports the new selection to the
-	 * {@link #setListener(Consumer) listener}.
-	 *
-	 * <p>
-	 * A {@link #isLocked(Object) locked} object changes nothing.
+	 * changes nothing, and neither does a {@link #isLocked(Object) locked} item.
 	 * </p>
 	 *
 	 * <p>
@@ -431,25 +445,33 @@ public class ItemSelection {
 	 * say - restores the selection before and propagates.
 	 * </p>
 	 *
+	 * @param key
+	 *        The client key of the item. The items displaying an equal object are selected, or taken
+	 *        out of the selection, with it.
 	 * @param toggle
 	 *        Whether the object is added to the selection, or taken out of it when it is selected,
 	 *        instead of replacing the selection. In the selection mode {@link SelectionMode#SINGLE},
 	 *        a toggle of the selected object gives the selection up.
 	 * @param range
-	 *        Whether the objects from the one selected last up to the given one are added to the
+	 *        Whether the objects from the item selected last up to the given one are added to the
 	 *        selection; only in the selection mode {@link SelectionMode#MULTI}. Locked objects in
 	 *        between are left out.
+	 * @return Whether the key named a displayed item.
 	 */
-	public void select(Object item, boolean toggle, boolean range) {
+	public boolean select(String key, boolean toggle, boolean range) {
+		Object item = _entries.objectOf(key);
+		if (item == null) {
+			return false;
+		}
 		if (isLocked(item)) {
-			return;
+			return true;
 		}
 		Set<Object> next = new LinkedHashSet<>();
-		Object anchor = _anchor;
+		String anchor = _anchor;
 		if (isMulti()) {
-			if (range && anchor != null && displays(anchor)) {
+			if (range && anchor != null && _entries.objectOf(anchor) != null) {
 				next.addAll(_selection);
-				List<Object> added = itemsBetween(anchor, item);
+				List<Object> added = itemsBetween(anchor, key);
 				added.removeIf(this::isLocked);
 				next.addAll(added);
 			} else if (toggle) {
@@ -457,51 +479,48 @@ public class ItemSelection {
 				if (!next.remove(item)) {
 					next.add(item);
 				}
-				anchor = item;
+				anchor = key;
 			} else {
 				next.add(item);
-				anchor = item;
+				anchor = key;
 			}
 		} else {
 			if (!(toggle && _selection.contains(item))) {
 				next.add(item);
 			}
-			anchor = item;
+			anchor = key;
 		}
 
 		List<Object> before = new ArrayList<>(_selection);
+		String anchorBefore = _anchor;
+		// The published keys name the clicked item first.
+		_anchor = anchor;
 		setSelection(next);
 		if (_listener != null) {
 			try {
 				_listener.accept(getSelection());
 			} catch (RuntimeException ex) {
+				_anchor = anchorBefore;
 				setSelection(before);
 				throw ex;
 			}
 		}
-		_anchor = anchor;
+		return true;
 	}
 
 	/**
-	 * The displayed objects from one of the given ones up to the other, both included, in display
+	 * The objects of the items from one of the given ones up to the other, both included, in display
 	 * order.
+	 *
+	 * @param first
+	 *        The client key of a displayed item.
+	 * @param last
+	 *        The client key of a displayed item, displayed before or after the first one.
 	 */
-	public List<Object> itemsBetween(Object first, Object last) {
-		List<Object> result = new ArrayList<>();
-		boolean inRange = false;
-		for (Object item : _items) {
-			boolean bound = item.equals(first) || item.equals(last);
-			if (bound || inRange) {
-				result.add(item);
-			}
-			if (bound) {
-				if (inRange || first.equals(last)) {
-					return result;
-				}
-				inRange = true;
-			}
-		}
-		return result;
+	public List<Object> itemsBetween(String first, String last) {
+		int start = _entries.ids().indexOf(first);
+		int end = _entries.ids().indexOf(last);
+		return new ArrayList<>(_entries.values().subList(Math.min(start, end), Math.max(start, end) + 1));
 	}
 
 }

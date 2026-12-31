@@ -228,6 +228,20 @@ public class TestFileDropSurfaces extends AbstractSelectableTest {
 		assertEquals(2, ((Number) step.get("id")).intValue());
 	}
 
+	/** Files dropped on a row are recorded with the key of the row, and drop on it in another session. */
+	public void testReplayOnListRow() throws Exception {
+		String config = list("<file-drop target='row' target-as='step'>" + PROBE + "</file-drop>", "");
+		ReactControl recorded = control(config);
+		UploadArguments step = record(recorded, rowId(recorded, 1), "one.pdf");
+		String key = ((DropUploadArguments) step).getTargetKey();
+		assertTrue(key, ObjectIdTranslation.parseKey(key) instanceof TLObjectByLabelName);
+
+		newSession();
+		assertNull(UploadRecording.replay(control(config), step));
+		assertEquals(List.of("one.pdf"), processed());
+		assertEquals(_second, ArgumentsProbe.SEEN.get(0).get("step"));
+	}
+
 	public void testListRowOnly() throws Exception {
 		ReactControl list = control(list("<file-drop target='row'>" + PROBE + "</file-drop>", ""));
 		assertNotOffered(probeWhole(list, PDF));
@@ -495,13 +509,17 @@ public class TestFileDropSurfaces extends AbstractSelectableTest {
 	}
 
 	private static UploadArguments recordOnStep(ReactTreeControl tree, TLObject step, String... names) {
+		return record(tree, nodeId(tree, step), names);
+	}
+
+	private static UploadArguments record(ReactControl control, String targetKey, String... names) {
 		List<Part> parts = new ArrayList<>();
-		parts.add(new TextPart(DropPlaceArguments.TARGET_KEY, null, nodeId(tree, step)));
+		parts.add(new TextPart(DropPlaceArguments.TARGET_KEY, null, targetKey));
 		parts.add(new TextPart(DropPlaceArguments.ZONE, null, DropZone.MIDDLE.wireName()));
 		for (String name : names) {
 			parts.add(new TextPart(UploadSupport.FILE_PART, name, "content"));
 		}
-		return UploadRecording.record(tree, tree, parts);
+		return UploadRecording.record(control, control, parts);
 	}
 
 	/** A question of the action chain is asked for each file, the next one waiting for its answer. */

@@ -7,6 +7,7 @@ package com.top_logic.layout.view.list;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -18,10 +19,12 @@ import junit.framework.Test;
 import test.com.top_logic.basic.BasicTestCase;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.KBSetup;
+import test.com.top_logic.layout.react.control.CommandFailures;
 
 import com.top_logic.basic.BufferingProtocol;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.DefaultInstantiationContext;
+import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.io.character.CharacterContents;
 import com.top_logic.basic.json.JSON;
 import com.top_logic.basic.logging.Level;
@@ -34,14 +37,21 @@ import com.top_logic.knowledge.service.Revision;
 import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.WrapperHistoryUtils;
 import com.top_logic.layout.react.DefaultReactContext;
+import com.top_logic.layout.react.control.ReactCommand;
+import com.top_logic.layout.react.control.ScriptingModelKey;
+import com.top_logic.layout.react.control.identity.ObjectIdTranslation;
+import com.top_logic.layout.react.control.identity.ProjectionMode;
 import com.top_logic.layout.react.control.overlay.ContextMenuOpener;
 import com.top_logic.layout.react.control.overlay.ContextMenuTarget;
 import com.top_logic.layout.react.control.overlay.ContextMenuTargetSink;
 import com.top_logic.layout.react.control.overlay.ReactMenuControl.MenuEntry;
+import com.top_logic.layout.react.scripting.ScriptRecorder;
+import com.top_logic.layout.react.scripting.ScriptingSession;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.state.ChildControl;
 import com.top_logic.layout.react.state.DataListState;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
+import com.top_logic.layout.scripting.recorder.ref.ModelResolver;
 import com.top_logic.layout.view.DefaultViewContext;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.ViewElement;
@@ -86,6 +96,9 @@ public class TestDataListRows extends BasicTestCase {
 
 	private static final String ROW_COMMAND = "<row-commands><generic-command name='open' inputs='row' label='Open'"
 		+ " label-expr=\"'Open ' + $row['text']\"/></row-commands>";
+
+	private static final String ROW_COMMAND_BY_LABEL = "<row-commands><generic-command name='open' inputs='row'"
+		+ " label='Open' label-expr=\"toString('Open ', $row)\"/></row-commands>";
 
 	private ViewContext _context;
 
@@ -486,6 +499,125 @@ public class TestDataListRows extends BasicTestCase {
 		assertEquals(List.of("a"), texts(control(view.formatted("row-as='entry' row-key='$entry'"))));
 	}
 
+	/**
+	 * A recorded selection, row menu and context menu name the business key of the row, and find the
+	 * row of that key in another session.
+	 */
+	public void testRecordAndReplay() throws Exception {
+		List<ContextMenuTarget> reported = new ArrayList<>();
+		ViewContext enclosed = _context.withScope(ContextMenuTargetSink.class, reported::add);
+		for (Object row : List.of(_module, "text", 42)) {
+			replayed(row, DataListControl.CMD_SELECT, Map.of());
+			assertEquals(row, _selected.get());
+
+			replayed(row, DataListControl.CMD_ROW_MENU, Map.of(DataListControl.ARG_X, 1, DataListControl.ARG_Y, 2));
+			assertEquals("Recorded and replayed.", 2, _menus.size());
+			assertEquals(_menus.get(0), _menus.get(1));
+			_menus.clear();
+
+			ViewContext context = _context;
+			_context = enclosed;
+			replayed(row, DataListControl.CMD_CONTEXT_MENU, Map.of());
+			assertEquals(List.of(row, row), reported.stream().map(ContextMenuTarget::clicked).toList());
+			reported.clear();
+			_context = context;
+		}
+	}
+
+	/** Records the command on the given row, and replays it on a list showing the row elsewhere. */
+	private void replayed(Object row, String command, Map<String, Object> arguments) throws Exception {
+		_rows.set(List.of("first", row, "last"));
+		DataListControl recording = list(BOUND, ROW_COMMAND_BY_LABEL);
+		String id = ids(recording).get(1);
+		Map<String, Object> dispatched = new HashMap<>(arguments);
+		dispatched.put(DataListControl.ARG_ID, id);
+		ReactCommand step = record(recording, command, dispatched);
+		String recorded = ((ListRowArguments) step).getId();
+		assertNotNull("A key in place of the id: " + recorded, ObjectIdTranslation.parseKey(recorded));
+		recording.detach();
+
+		_selected.set(null);
+		_rows.set(List.of("other"));
+		DataListControl replay = list(BOUND, ROW_COMMAND_BY_LABEL);
+		ScriptingSession session = ScriptingSession.forRoot(replay);
+		assertEquals(com.top_logic.layout.react.I18NConstants.ERROR_OBJECT_NOT_DISPLAYED__KEY.getKey(),
+			CommandFailures.failure("The row is not displayed.", () -> session.replay(step)).getErrorKey().plain()
+				.getKey());
+		_rows.set(List.of("other", "last", row));
+		session.replay(step);
+		replay.detach();
+	}
+
+	/** Equal rows have the same key, so the first one is taken; a cleared selection has none. */
+	public void testReplayOfEqualRow() throws Exception {
+		_rows.set(List.of("a", "b", "b"));
+		DataListControl recording = list(BOUND, "");
+		ReactCommand select = record(recording, DataListControl.CMD_SELECT,
+			Map.of(DataListControl.ARG_ID, ids(recording).get(2)));
+		ReactCommand clear = record(recording, DataListControl.CMD_SELECT, Map.of(DataListControl.ARG_ID, ""));
+		assertNull(_selected.get());
+		recording.detach();
+
+		DataListControl replay = list(BOUND, "");
+		ScriptingSession session = ScriptingSession.forRoot(replay);
+		session.replay(select);
+		assertEquals(ids(replay).get(1), state(replay).get(DataListState.SELECTED_ID__PROP));
+		assertEquals(List.of(1, 2), selected(replay));
+		session.replay(clear);
+		assertNull(_selected.get());
+	}
+
+	/** A step recorded with the id of a row is replayed as it is. */
+	public void testReplayOfId() throws Exception {
+		_rows.set(List.of("a", _module));
+		DataListControl list = list(BOUND, "");
+		SelectListRowArguments step = TypedConfiguration.newConfigItem(SelectListRowArguments.class);
+		step.update(step.descriptor().getProperty(ListRowArguments.ID), ids(list).get(1));
+		list.executeCommand(DataListControl.CMD_SELECT,
+			ObjectIdTranslation.keysToIds(step, list, ScriptingSession.forRoot(list)));
+		assertEquals(_module, _selected.get());
+	}
+
+	/** An agent sees the rows by their ids and labels, an assertion by their business keys. */
+	public void testProjection() throws Exception {
+		_rows.set(List.of("a", "b", "a"));
+		DataListControl list = list(BOUND, "");
+		select(list, 2);
+
+		Map<String, Object> agent = list.scriptingScalarState(ProjectionMode.AGENT);
+		assertEquals(ids(list), values(agent, ScriptingModelKey.ID));
+		assertEquals(List.of("a", "b", "a"), values(agent, ScriptingModelKey.LABEL));
+		assertEquals(ids(list).get(2), agent.get(DataListState.SELECTED_ID__PROP));
+		assertEquals(List.of(ids(list).get(0)), agent.get(DataListState.ALSO_SELECTED_IDS__PROP));
+
+		Map<String, Object> state = list.scriptingScalarState(ProjectionMode.KEY);
+		Object a = ScriptingModelKey.toKey(null, "a");
+		assertNotNull(a);
+		assertEquals(List.of(a, ScriptingModelKey.toKey(null, "b"), a), values(state, ScriptingModelKey.KEY));
+		assertEquals(Arrays.asList(null, null, null), values(state, ScriptingModelKey.ID));
+		assertEquals(a, state.get(DataListState.SELECTED_ID__PROP));
+		assertEquals(List.of(a), state.get(DataListState.ALSO_SELECTED_IDS__PROP));
+	}
+
+	private static List<Object> values(Map<String, Object> projection, String property) {
+		List<Object> result = new ArrayList<>();
+		for (Object row : (List<?>) projection.get(DataListState.ROWS__PROP)) {
+			result.add(((Map<?, ?>) row).get(property));
+		}
+		return result;
+	}
+
+	/** Dispatches a command as the browser does and returns the recorded step. */
+	private static ReactCommand record(DataListControl list, String command, Map<String, Object> arguments) {
+		ScriptRecorder recorder = new ScriptRecorder();
+		recorder.start();
+		recorder.capture(list, list, command, arguments);
+		list.executeClientCommand(command, arguments);
+		recorder.stop();
+		assertEquals(1, recorder.steps().size());
+		return recorder.steps().get(0);
+	}
+
 	private static Map<String, Object> row(String id, String text) {
 		return Map.of("id", id, "text", text);
 	}
@@ -583,7 +715,8 @@ public class TestDataListRows extends BasicTestCase {
 	public static Test suite() {
 		return KBSetup.getSingleKBTest(TestDataListRows.class,
 			ServiceTestSetup.createStarterFactoryForModules(
-				TypeIndex.Module.INSTANCE, SearchBuilder.Module.INSTANCE, ModelService.Module.INSTANCE));
+				TypeIndex.Module.INSTANCE, SearchBuilder.Module.INSTANCE, ModelService.Module.INSTANCE,
+				ModelResolver.Module.INSTANCE));
 	}
 
 }

@@ -10,11 +10,10 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Date;
-import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -31,7 +30,7 @@ import com.top_logic.layout.react.ReactImages;
 import com.top_logic.layout.react.UploadHandler;
 import com.top_logic.layout.react.control.ReactCommandHandler;
 import com.top_logic.layout.react.control.ReactControl;
-import com.top_logic.layout.react.control.ReactParam;
+import com.top_logic.layout.react.control.ScriptingModelKey;
 import com.top_logic.layout.react.control.button.ReactButtonControl;
 import com.top_logic.layout.react.control.dnd.DropPlace;
 import com.top_logic.layout.react.control.dnd.DropSupport;
@@ -41,7 +40,9 @@ import com.top_logic.layout.react.control.dnd.FileDropProbeArguments;
 import com.top_logic.layout.react.control.dnd.FileDropSurface;
 import com.top_logic.layout.react.control.dnd.ItemDropPlace;
 import com.top_logic.layout.react.control.dnd.UploadDropTarget;
-import com.top_logic.layout.react.control.identity.ObjectIdIndex;
+import com.top_logic.layout.react.control.identity.DisplayedEntries;
+import com.top_logic.layout.react.control.identity.ObjectIdentities;
+import com.top_logic.layout.react.control.identity.ProjectionMode;
 import com.top_logic.layout.react.control.overlay.ContextMenuContribution;
 import com.top_logic.layout.react.control.overlay.ContextMenuOpener;
 import com.top_logic.layout.react.control.overlay.ContextMenuSupport;
@@ -143,15 +144,15 @@ public class DataListControl extends ReactControl implements ItemSelector, Uploa
 	/** The client component rendering the list. */
 	public static final String REACT_MODULE = "TLDataList";
 
-	/** The command selecting a row, see {@link #select(Map)}. */
+	/** The command selecting a row, see {@link SelectListRowArguments}. */
 	public static final String CMD_SELECT = "select";
 
-	/** The command opening the commands of a row, see {@link #rowMenu(Map)}. */
+	/** The command opening the commands of a row, see {@link ListRowMenuArguments}. */
 	public static final String CMD_ROW_MENU = "rowMenu";
 
 	/**
 	 * The command telling the enclosing context menu the row it is about to be opened on, see
-	 * {@link #contextMenu(Map)}.
+	 * {@link ListRowContextMenuArguments}.
 	 */
 	public static final String CMD_CONTEXT_MENU = "contextMenu";
 
@@ -159,13 +160,13 @@ public class DataListControl extends ReactControl implements ItemSelector, Uploa
 	 * Argument of {@link #CMD_SELECT}, {@link #CMD_ROW_MENU} and {@link #CMD_CONTEXT_MENU}: the
 	 * {@link DataListState.Row#getId() row ID}.
 	 */
-	public static final String ARG_ID = "id";
+	public static final String ARG_ID = ListRowArguments.ID;
 
 	/** Argument of {@link #CMD_ROW_MENU}: the client x coordinate to open the menu at. */
-	public static final String ARG_X = "x";
+	public static final String ARG_X = ListRowMenuArguments.X;
 
 	/** Argument of {@link #CMD_ROW_MENU}: the client y coordinate to open the menu at. */
-	public static final String ARG_Y = "y";
+	public static final String ARG_Y = ListRowMenuArguments.Y;
 
 	/** The encoded form of the invisible image, which the client renders as nothing. */
 	private static final String NO_IMAGE = "none";
@@ -271,14 +272,21 @@ public class DataListControl extends ReactControl implements ItemSelector, Uploa
 	/** The listener informed when the user selects a row, {@code null} for none. */
 	private Consumer<Set<Object>> _selectionListener;
 
-	/** The rows of the last serialisation, by their id, for the {@code select} lookup. */
-	private Map<String, Object> _rowsById = Collections.emptyMap();
+	/** The entries of the last serialisation: the rows with their ids, in display order. */
+	private DisplayedEntries _entries = new DisplayedEntries(() -> getReactContext().allocateId());
 
-	/** The ids of the entries of the last serialisation by the row they show, in display order. */
-	private Map<Object, List<String>> _idsByRow = Collections.emptyMap();
+	/** The identities of the rows displayed at the moment, see {@link #objectIdentities()}. */
+	private final ObjectIdentities _identities = new ObjectIdentities() {
+		@Override
+		public Object objectOf(String id) {
+			return _entries.objectOf(id);
+		}
 
-	/** The ids of the rows that are no stored objects. */
-	private final ObjectIdIndex _generatedIds = new ObjectIdIndex(() -> getReactContext().allocateId());
+		@Override
+		public String idOf(Object object) {
+			return _entries.idOf(object);
+		}
+	};
 
 	/** The number of <code>null</code> rows left out of the last serialisation. */
 	private int _emptyRows;
@@ -495,15 +503,12 @@ public class DataListControl extends ReactControl implements ItemSelector, Uploa
 	 * </p>
 	 *
 	 * @param args
-	 *        {@code id} is the row id previously pushed in the {@code rows} state; empty clears the
-	 *        selection.
+	 *        The row; without an {@link ListRowArguments#getId() id}, the selection is cleared.
 	 */
-	@ReactCommandHandler(value = CMD_SELECT, params = {
-		@ReactParam(name = ARG_ID, type = "string", description = "Row id, or empty to clear.")
-	})
-	public void select(Map<String, Object> args) {
-		String id = stringArg(args, ARG_ID);
-		Object row = _rowsById.get(id);
+	@ReactCommandHandler(CMD_SELECT)
+	void handleSelect(SelectListRowArguments args) {
+		String id = args.getId();
+		Object row = _entries.objectOf(id);
 		if (!id.isEmpty() && (row == null || isLocked(row))) {
 			return;
 		}
@@ -531,7 +536,7 @@ public class DataListControl extends ReactControl implements ItemSelector, Uploa
 		if (rowId == null || zone == DropZone.NONE) {
 			return ItemDropPlace.CONTROL;
 		}
-		Object row = _rowsById.get(rowId);
+		Object row = _entries.objectOf(rowId);
 		return row == null ? null : new ItemDropPlace(rowId, row);
 	}
 
@@ -568,7 +573,7 @@ public class DataListControl extends ReactControl implements ItemSelector, Uploa
 
 	@Override
 	public boolean displays(Object item) {
-		return !DeletedObjects.isDeleted(item) && _idsByRow.containsKey(item);
+		return !DeletedObjects.isDeleted(item) && _entries.contains(item);
 	}
 
 	/**
@@ -602,7 +607,7 @@ public class DataListControl extends ReactControl implements ItemSelector, Uploa
 	 * {@link DataListState#getSelectedId() selected entry}.
 	 */
 	private void showSelection() {
-		List<String> ids = displays(_selected) ? _idsByRow.get(_selected) : List.of();
+		List<String> ids = displays(_selected) ? _entries.idsOf(_selected) : List.of();
 		if (!ids.contains(_selectedId)) {
 			_selectedId = ids.isEmpty() ? "" : ids.get(0);
 		}
@@ -624,21 +629,13 @@ public class DataListControl extends ReactControl implements ItemSelector, Uploa
 	 * are visible, so an {@code <executability>} rule decides on the row the user clicked. A menu
 	 * with nothing visible in it does not open.
 	 * </p>
-	 *
-	 * @param args
-	 *        {@code id} is the row id previously pushed in the {@code rows} state; {@code x} and
-	 *        {@code y} are the client coordinates to open at.
 	 */
-	@ReactCommandHandler(value = CMD_ROW_MENU, params = {
-		@ReactParam(name = ARG_ID, type = "string", description = "Row id the menu belongs to."),
-		@ReactParam(name = ARG_X, type = "number", description = "Client x coordinate to open at."),
-		@ReactParam(name = ARG_Y, type = "number", description = "Client y coordinate to open at.")
-	})
-	public void rowMenu(Map<String, Object> args) {
+	@ReactCommandHandler(CMD_ROW_MENU)
+	void handleRowMenu(ListRowMenuArguments args) {
 		if (_rowMenu == null || _menuOpener == null) {
 			return;
 		}
-		Object row = _rowsById.get(stringArg(args, ARG_ID));
+		Object row = _entries.objectOf(args.getId());
 		if (row == null) {
 			return;
 		}
@@ -648,7 +645,7 @@ public class DataListControl extends ReactControl implements ItemSelector, Uploa
 		// has changed since (a run of it has finished, say).
 		_rowChannel.set(row);
 		_rowCommandModels.forEach(ViewCommandModel::revalidate);
-		_menuOpener.open(intArg(args, ARG_X), intArg(args, ARG_Y),
+		_menuOpener.open(args.getX(), args.getY(),
 			List.of(new ContextMenuOpener.Targeted(_rowMenu, row)));
 	}
 
@@ -658,15 +655,10 @@ public class DataListControl extends ReactControl implements ItemSelector, Uploa
 	 * <p>
 	 * An id of no displayed row names nothing: the menu then opens on no object.
 	 * </p>
-	 *
-	 * @param args
-	 *        {@code id} is the row id previously pushed in the {@code rows} state.
 	 */
-	@ReactCommandHandler(value = CMD_CONTEXT_MENU, params = {
-		@ReactParam(name = ARG_ID, type = "string", description = "Row id the menu is opened on.")
-	})
-	public void contextMenu(Map<String, Object> args) {
-		Object row = _rowsById.get(stringArg(args, ARG_ID));
+	@ReactCommandHandler(CMD_CONTEXT_MENU)
+	void handleContextMenu(ListRowContextMenuArguments args) {
+		Object row = _entries.objectOf(args.getId());
 		if (row != null) {
 			_contextMenuSupport.report(row, row);
 		}
@@ -697,6 +689,61 @@ public class DataListControl extends ReactControl implements ItemSelector, Uploa
 			return ExecutableState.NOT_EXEC_HIDDEN;
 		}
 		return super.scriptingCommandState(command);
+	}
+
+	/**
+	 * The identities of the displayed rows: the id {@link #CMD_SELECT}, {@link #CMD_ROW_MENU} and
+	 * {@link #CMD_CONTEXT_MENU} take a row by, and its global business key.
+	 *
+	 * <p>
+	 * A key resolves only to a displayed row, to the first one of equal rows.
+	 * </p>
+	 *
+	 * @see com.top_logic.layout.react.control.identity.DisplayedObjectId
+	 */
+	@Override
+	public ObjectIdentities objectIdentities() {
+		return _identities;
+	}
+
+	/**
+	 * Projects the {@link DataListState#getRows() rows} and the {@link DataListState#getSelectedId()
+	 * selected ones} with the identities of their objects.
+	 *
+	 * <p>
+	 * In the {@link ProjectionMode#AGENT agent projection}, a row is identified by the id the commands
+	 * take, together with its label; in the {@link ProjectionMode#KEY key projection} by its business
+	 * key, or by its id if it has none.
+	 * </p>
+	 */
+	@Override
+	public Map<String, Object> scriptingScalarState(ProjectionMode mode) {
+		Map<String, Object> result = super.scriptingScalarState(mode);
+		ObjectIdentities identities = objectIdentities();
+		if (result.get(DataListState.ROWS__PROP) instanceof List<?> rows) {
+			List<Object> identified = new ArrayList<>(rows.size());
+			for (Object row : rows) {
+				Map<String, Object> state = new LinkedHashMap<>();
+				((Map<?, ?>) row).forEach((property, value) -> state.put((String) property, value));
+				String id = (String) state.get(DataListState.Row.ID__PROP);
+				ScriptingModelKey.putIdentity(state, mode, identities, identities.keyContext(), _entries.objectOf(id),
+					DataListState.Row.ID__PROP, id);
+				identified.add(state);
+			}
+			result.put(DataListState.ROWS__PROP, identified);
+		}
+		if (!mode.projectsIds(identities)) {
+			result.computeIfPresent(DataListState.SELECTED_ID__PROP, (property, id) -> identity((String) id));
+			result.computeIfPresent(DataListState.ALSO_SELECTED_IDS__PROP,
+				(property, ids) -> ((List<?>) ids).stream().map(id -> identity((String) id)).toList());
+		}
+		return result;
+	}
+
+	/** The business key of the row of the given id, the id itself if there is none. */
+	private Object identity(String id) {
+		Object row = _entries.objectOf(id);
+		return row == null ? id : ScriptingModelKey.identity(_identities.keyContext(), row, id);
 	}
 
 	/**
@@ -731,46 +778,23 @@ public class DataListControl extends ReactControl implements ItemSelector, Uploa
 			return;
 		}
 		if (_selectionChannel != null) {
-			RowKeys.follow(_selectionChannel, _rowsById.values(), rowKey);
+			RowKeys.follow(_selectionChannel, _entries.values(), rowKey);
 		} else {
-			RowKeys.follow(this, _rowsById.values(), rowKey);
+			RowKeys.follow(this, _entries.values(), rowKey);
 		}
 	}
 
 	/**
-	 * The entries showing the given rows: the rows by their ids, in display order.
+	 * The entries showing the given rows.
 	 *
 	 * @param rowKey
 	 *        Computes the key identifying a row that is no stored object, {@code null} for rows
 	 *        identified by being equal.
 	 */
-	private Map<String, Object> entries(Collection<?> rows, Function<Object, Object> rowKey) {
-		Set<String> names = new HashSet<>();
-		Set<Object> stored = new HashSet<>();
-		Map<Object, Integer> occurrences = new HashMap<>();
-		// The name of a stored object, the occurrence of any other row.
-		List<Object> identities = new ArrayList<>();
-		List<Object> displayed = new ArrayList<>();
-		int emptyRows = 0;
-		for (Object row : rows) {
-			if (row == null) {
-				emptyRows++;
-				continue;
-			}
-			String name = nameOf(row);
-			if (name != null && !stored.add(row)) {
-				continue;
-			}
-			displayed.add(row);
-			// Several versions of an object have the same name.
-			if (name != null && names.add(name)) {
-				identities.add(name);
-			} else {
-				Object computed = rowKey == null ? null : rowKey.apply(row);
-				Object key = computed == null ? row : computed;
-				identities.add(new Occurrence(key, occurrences.merge(key, Integer.valueOf(1), Integer::sum)));
-			}
-		}
+	private DisplayedEntries entries(Collection<?> rows, Function<Object, Object> rowKey) {
+		List<Object> displayed = new ArrayList<>(rows);
+		displayed.removeIf(Objects::isNull);
+		int emptyRows = rows.size() - displayed.size();
 		if (emptyRows != _emptyRows) {
 			_emptyRows = emptyRows;
 			if (emptyRows > 0) {
@@ -778,14 +802,10 @@ public class DataListControl extends ReactControl implements ItemSelector, Uploa
 					+ " time(s), which is no entry.", DataListControl.class);
 			}
 		}
-
-		_generatedIds.setObjects(identities.stream().filter(Occurrence.class::isInstance).toList());
-		Map<String, Object> result = new LinkedHashMap<>();
-		for (int n = 0; n < displayed.size(); n++) {
-			Object identity = identities.get(n);
-			result.put(identity instanceof String name ? name : _generatedIds.idOf(identity), displayed.get(n));
-		}
-		return result;
+		return _entries.next(DisplayedEntries.valuesOf(displayed), row -> {
+			Object key = rowKey == null ? null : rowKey.apply(row);
+			return key == null ? row : key;
+		}, DataListControl::nameOf);
 	}
 
 	/**
@@ -799,13 +819,12 @@ public class DataListControl extends ReactControl implements ItemSelector, Uploa
 	private void serialize(Collection<?> rows) {
 		Object[] inputs = inputValues();
 		Function<Object, Object> rowKey = rowKey(inputs);
-		Map<String, Object> byId = entries(rows, rowKey);
+		DisplayedEntries entries = entries(rows, rowKey);
 
 		Predicate<Object> selectable = selectable(inputs);
 		List<Map<String, Object>> out = new ArrayList<>();
-		for (Map.Entry<String, Object> displayed : byId.entrySet()) {
-			String id = displayed.getKey();
-			Object object = displayed.getValue();
+		for (String id : entries.ids()) {
+			Object object = entries.objectOf(id);
 			Map<String, Object> entry = new LinkedHashMap<>();
 			entry.put(DataListState.Row.ID__PROP, id);
 			entry.put(DataListState.Row.LINES__PROP, lines(object, inputs));
@@ -831,18 +850,15 @@ public class DataListControl extends ReactControl implements ItemSelector, Uploa
 			out.add(entry);
 		}
 		if (_trailingTemplate != null) {
-			List<ReactControl> controls = _trailingTemplate.update(_context, new ArrayList<>(byId.values()));
+			List<ReactControl> controls = _trailingTemplate.update(_context, entries.values());
 			for (int n = 0; n < out.size(); n++) {
 				out.get(n).put(DataListState.Row.TRAILING__PROP, trailingControl(controls.get(n)));
 			}
 		}
 
-		Map<Object, List<String>> idsByRow = new HashMap<>();
-		byId.forEach((id, row) -> idsByRow.computeIfAbsent(row, x -> new ArrayList<>()).add(id));
-		_rowsById = byId;
-		_idsByRow = idsByRow;
+		_entries = entries;
 		if (_rowChannel != null && rowKey != null) {
-			RowKeys.follow(_rowChannel, byId.values(), rowKey);
+			RowKeys.follow(_rowChannel, entries.values(), rowKey);
 		}
 		releaseVanishedRow();
 		putState(DataListState.ROWS__PROP, out);
@@ -900,10 +916,7 @@ public class DataListControl extends ReactControl implements ItemSelector, Uploa
 	 * row.
 	 */
 	private static String nameOf(Object row) {
-		if (!(row instanceof TLObject object) || object.tTransient() || object.tHandle() == null) {
-			return null;
-		}
-		return object.tHandle().getObjectName().toExternalForm();
+		return DisplayedEntries.isStored(row) ? ((TLObject) row).tHandle().getObjectName().toExternalForm() : null;
 	}
 
 	/**
@@ -1079,40 +1092,12 @@ public class DataListControl extends ReactControl implements ItemSelector, Uploa
 		return result == null ? Collections.emptyList() : Collections.singletonList(result);
 	}
 
-	private static String stringArg(Map<String, Object> args, String key) {
-		if (args == null) {
-			return "";
-		}
-		Object value = args.get(key);
-		return value == null ? "" : String.valueOf(value).trim();
-	}
-
-	private static int intArg(Map<String, Object> args, String key) {
-		Object value = args == null ? null : args.get(key);
-		if (value instanceof Number number) {
-			return number.intValue();
-		}
-		try {
-			return value == null ? -1 : Integer.parseInt(String.valueOf(value).trim());
-		} catch (NumberFormatException ex) {
-			return -1;
-		}
-	}
-
 	private static String blankToDefault(String value, String fallback) {
 		if (value == null) {
 			return fallback;
 		}
 		String trimmed = value.trim();
 		return trimmed.isEmpty() ? fallback : trimmed;
-	}
-
-	/**
-	 * Identifies a row that is no stored object: the n-th one of the rows with the given key, the
-	 * first being number one.
-	 */
-	private record Occurrence(Object key, int number) {
-		// A key of the generated ids.
 	}
 
 	/** One configured display line: an attribute or a computed value, with an optional emphasis. */

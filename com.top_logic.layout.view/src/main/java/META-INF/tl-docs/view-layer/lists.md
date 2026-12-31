@@ -63,6 +63,9 @@ show.
 - A stored object is one entry, also when `rows` yields it twice. Equal values - two dictionaries with
   the same content - are two entries, which are selected together, as in a table, since the `selection`
   channel cannot tell them apart.
+- A recorded selection, row menu, context menu or file drop names the row by its business key, not by
+  its id, see [object ids and keys](doc:view-layer/headless-interface#object-ids-and-keys). Equal rows
+  have the same key: a replay takes the first one.
 - `row-key` computes what identifies a row that is computed anew with every update, as for a
   [table](doc:view-layer/tables#selecting-rows-and-nodes): the entry keeps its selection, and the
   `selection` channel receives the new value. It is a script without parameters, which sees the row as

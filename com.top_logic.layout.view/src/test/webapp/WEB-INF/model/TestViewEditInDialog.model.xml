@@ -1,0 +1,109 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<model xmlns="http://www.top-logic.com/ns/dynamic-types/6.0">
+	<modules>
+		<module name="TestViewEditInDialog">
+			<types>
+				<class name="Order">
+					<annotations>
+						<table name="GenericObject"/>
+					</annotations>
+					<generalizations>
+						<generalization type="tl.model:TLObject"/>
+					</generalizations>
+					<attributes>
+						<property name="name"
+							type="tl.core:String"
+						/>
+						<property name="limit"
+							type="tl.core:Double"
+						/>
+						<reference name="positions"
+							composite="true"
+							kind="forwards"
+							multiple="true"
+							ordered="true"
+							type="Position"
+						/>
+						<property name="total"
+							type="tl.core:Double"
+						>
+							<annotations>
+								<storage-algorithm>
+									<query>
+										<expr><![CDATA[order -> $order.get(`TestViewEditInDialog:Order#positions`).map(position -> $position.get(`TestViewEditInDialog:Position#amount`)).sum()]]></expr>
+									</query>
+								</storage-algorithm>
+							</annotations>
+						</property>
+					</attributes>
+				</class>
+				<class name="Position">
+					<annotations>
+						<table name="GenericObject"/>
+					</annotations>
+					<generalizations>
+						<generalization type="tl.model:TLObject"/>
+					</generalizations>
+					<attributes>
+						<property name="name"
+							mandatory="true"
+							type="tl.core:String"
+						/>
+						<reference name="order"
+							kind="forwards"
+							type="Order"
+						/>
+						<property name="quantity"
+							type="tl.core:Double"
+						/>
+						<property name="price"
+							type="tl.core:Double"
+						>
+							<annotations>
+								<constraints>
+									<constraint-by-expression>
+										<check><![CDATA[value -> position -> if($position.get(`TestViewEditInDialog:Position#order`).get(`TestViewEditInDialog:Order#total`) > $position.get(`TestViewEditInDialog:Position#order`).get(`TestViewEditInDialog:Order#limit`), 'The order is above its limit.')]]></check>
+									</constraint-by-expression>
+								</constraints>
+							</annotations>
+						</property>
+						<property name="amount"
+							type="tl.core:Double"
+						>
+							<annotations>
+								<storage-algorithm>
+									<query>
+										<expr><![CDATA[position -> $position.get(`TestViewEditInDialog:Position#quantity`) * $position.get(`TestViewEditInDialog:Position#price`)]]></expr>
+									</query>
+								</storage-algorithm>
+							</annotations>
+						</property>
+						<property name="doubled"
+							type="tl.core:Double"
+						>
+							<annotations>
+								<storage-algorithm>
+									<query>
+										<expr><![CDATA[position -> $position.get(`TestViewEditInDialog:Position#amount`) * 2]]></expr>
+									</query>
+								</storage-algorithm>
+							</annotations>
+						</property>
+						<property name="orderTotal"
+							type="tl.core:Double"
+						>
+							<annotations>
+								<storage-algorithm>
+									<query>
+										<expr><![CDATA[position -> $position.get(`TestViewEditInDialog:Position#order`).get(`TestViewEditInDialog:Order#total`)]]></expr>
+									</query>
+								</storage-algorithm>
+							</annotations>
+						</property>
+					</attributes>
+				</class>
+			</types>
+		</module>
+	</modules>
+</model>

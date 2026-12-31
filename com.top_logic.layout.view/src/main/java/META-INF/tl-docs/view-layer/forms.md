@@ -792,6 +792,15 @@ A form entering edit mode by itself - when it is displayed with `initial-edit-mo
 
 The rows of a row-editing table in the form are saved with the form and are not locked by default; a lock strategy of the form computing them from its object locks them with it, see [editing rows in a form](doc:view-layer/tables#in-a-form-saved-with-the-form). A row-editing table outside a form edits and locks each row on its own, see [editing rows row by row](doc:view-layer/tables#without-a-form-row-by-row).
 
+**A dialog opened from an edit is a part of that edit.** When the form of a dialog displays a buffer of the edit the dialog was opened from (`OuterEdit`) - a row of a table that is being edited, opened by its `<detail-dialog>` or by an `<open-dialog>` in its `<row-commands>`, or the object of a form in edit mode, passed on with `<read-form-object>` - it edits on top of it (`FormControl.setOuterEdit`):
+
+- Saving the dialog writes its changes to the buffer. They are stored when the outer form or the row is saved, and are lost when that is cancelled.
+- Entering edit mode locks the stored object, unless the outer edit has locked it already. Someone else's lock leaves the dialog read-only, and the user is told the reason. A dialog left without saving releases the lock it took; after saving, the outer edit holds it until it is saved or cancelled.
+- Computed attributes, constraints and mandatory checks see what is entered in the dialog, together with what is entered below it, over any number of dialogs opened from one another.
+- When the outer edit ends while the dialog is open, the dialog leaves edit mode and tells the user if input is lost.
+
+An object that is no such buffer - the stored object taken from a selection channel, for instance - is edited in the dialog like anywhere else: with a lock of its own, and stored when the dialog is saved.
+
 A form that deliberately works without a lock disables locking explicitly:
 
 ```xml

@@ -13,6 +13,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -35,7 +36,6 @@ import org.apache.commons.collections4.multiset.HashMultiSet;
 
 import com.top_logic.base.locking.handler.LockHandler;
 import com.top_logic.basic.Logger;
-import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.listener.Registration;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.LabelProvider;
@@ -65,8 +65,6 @@ import com.top_logic.layout.react.control.layout.ReactPanelControl;
 import com.top_logic.layout.react.control.layout.ReactToolbarControl;
 import com.top_logic.layout.react.control.layout.ToolbarGroupDisplay;
 import com.top_logic.layout.react.control.layout.ToolbarOverflow;
-import com.top_logic.layout.react.control.overlay.ContextMenuTargetSink;
-import com.top_logic.layout.react.control.overlay.DialogManager;
 import com.top_logic.layout.react.control.select.ReactDropdownSelectControl;
 import com.top_logic.layout.react.control.select.SelectDisplay;
 import com.top_logic.layout.react.control.table.CellContentReactAdapter;
@@ -74,18 +72,13 @@ import com.top_logic.layout.react.control.table.CellControlFactory;
 import com.top_logic.layout.react.control.table.TableViewControl;
 import com.top_logic.layout.react.servlet.DeliveryScope;
 import com.top_logic.layout.table.SortConfig;
-import com.top_logic.layout.view.DefaultViewContext;
 import com.top_logic.layout.view.I18NConstants;
 import com.top_logic.layout.view.ViewContext;
-import com.top_logic.layout.view.ViewElement;
-import com.top_logic.layout.view.ViewLoader;
 import com.top_logic.layout.view.ViewMessages;
-import com.top_logic.layout.view.ViewUnitControl;
 import com.top_logic.layout.view.channel.ChannelInputs;
-import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.channel.DeletedObjects;
-import com.top_logic.layout.view.channel.ObservingChannels;
 import com.top_logic.layout.view.channel.ViewChannel;
+import com.top_logic.layout.view.command.OpenDialogAction;
 import com.top_logic.layout.view.command.TypeChoice;
 import com.top_logic.layout.view.element.AttributeTableElement;
 import com.top_logic.layout.view.model.ChannelObjects;
@@ -3252,9 +3245,7 @@ public class RowSetTableControl extends ReactPanelControl {
 	 * Opens the detail dialog for the given row object.
 	 *
 	 * <p>
-	 * Follows the {@link com.top_logic.layout.view.command.OpenDialogAction} pattern: loads the
-	 * configured view XML, creates a fresh {@link ViewContext}, injects channels for the row object
-	 * and edit mode, and opens the dialog via {@link DialogManager}.
+	 * A form in the dialog edits the row on top of the edit of this table, see {@link #outerEdit()}.
 	 * </p>
 	 *
 	 * @param rowObject
@@ -3266,53 +3257,21 @@ public class RowSetTableControl extends ReactPanelControl {
 			return;
 		}
 
-		DialogManager mgr = _context.getDialogManager();
-		if (mgr == null) {
-			Logger.warn("No DialogManager available, cannot open detail dialog.", RowSetTableControl.class);
-			return;
-		}
-
-		// Load the dialog view from the configured layout path.
-		String viewPath = _detailDialogConfig.getLayout().fullPath();
-		ViewElement dialogView;
-		try {
-			dialogView = ViewLoader.getOrLoadView(viewPath);
-		} catch (ConfigurationException ex) {
-			throw new RuntimeException("Failed to load detail dialog view: " + viewPath, ex);
-		}
-
-		// Create a fresh ViewContext for the dialog scope.
-		// The dialog is no part of the region of a context menu around the table.
-		ViewContext dialogContext =
-			new DefaultViewContext(_context).withScope(ContextMenuTargetSink.class, null);
-		List<ViewChannel> dialogChannels = new ArrayList<>();
-
-		// Inject the row object into the configured input channel.
+		Map<String, Object> channelValues = new LinkedHashMap<>();
 		String inputChannelName = _detailDialogConfig.getInputChannel();
 		if (inputChannelName != null && rowObject != null) {
-			DefaultViewChannel inputChannel = new DefaultViewChannel(inputChannelName);
-			inputChannel.set(rowObject);
-			dialogContext.registerChannel(inputChannelName, inputChannel);
-			dialogChannels.add(inputChannel);
+			channelValues.put(inputChannelName, rowObject);
 		}
-
-		// Inject the edit mode state into the configured edit-mode channel.
 		String editModeChannelName = _detailDialogConfig.getEditModeChannel();
 		if (editModeChannelName != null && !editModeChannelName.isEmpty()) {
-			DefaultViewChannel editModeChannel = new DefaultViewChannel(editModeChannelName);
 			// A table that is displayed view only while the form is edited opens its rows view only, so
 			// does a table whose rows are objects it only refers to.
-			editModeChannel.set(Boolean.valueOf(isEditable() && ownsRows()));
-			dialogContext.registerChannel(editModeChannelName, editModeChannel);
-			dialogChannels.add(editModeChannel);
+			channelValues.put(editModeChannelName, Boolean.valueOf(isEditable() && ownsRows()));
 		}
 
-		// Create the dialog control tree from the view definition.
-		ReactControl dialogControl = ViewUnitControl.forView(dialogContext, viewPath, dialogView);
-		ObservingChannels.observeWhileDisplayed(dialogControl, dialogChannels, dialogContext);
-
-		// Open the dialog.
-		mgr.openDialog(false, dialogControl, result -> {
+		ViewContext dialogContext = _context.withScope(OuterEdit.class, outerEdit());
+		OpenDialogAction.openDialog(dialogContext, _detailDialogConfig.getLayout().fullPath(), false, channelValues,
+			List.of(), result -> {
 			// After dialog close, refresh the row's cell models.
 			// The dialog's store-form-state may have applied changes to the row overlay
 			// without going through the cell's AttributeFieldModel.setValue(), so the
@@ -3324,6 +3283,23 @@ public class RowSetTableControl extends ReactPanelControl {
 				}
 			}
 		});
+	}
+
+	/**
+	 * The edit of the rows, for the dialogs opened from a row.
+	 */
+	public OuterEdit outerEdit() {
+		return new OuterEdit() {
+			@Override
+			public EditLevel level() {
+				return isEditing() ? session().level() : null;
+			}
+
+			@Override
+			public EditLocks locks() {
+				return isEditing() ? session().owner().locks() : null;
+			}
+		};
 	}
 
 	/**

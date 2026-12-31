@@ -871,10 +871,11 @@ public class FormValidationModel implements OverlayLookup {
 		@Override
 		public TLObject getExistingOverlay(TLObject object) {
 			collect();
-			if (_overlays.contains(object)) {
+			TLObject innermost = _innermost.get(TLFormObjectBase.editedObject(object));
+			if (_overlays.contains(object) && !TLFormObjectBase.isOverlayOf(innermost, object)) {
 				return object;
 			}
-			return _innermost.get(TLFormObjectBase.editedObject(object));
+			return innermost;
 		}
 
 		@Override

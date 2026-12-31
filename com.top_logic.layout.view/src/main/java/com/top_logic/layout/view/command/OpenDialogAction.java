@@ -46,6 +46,7 @@ import com.top_logic.layout.view.channel.ChannelBindingConfig;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
 import com.top_logic.layout.view.channel.ObservingChannels;
 import com.top_logic.layout.view.channel.ViewChannel;
+import com.top_logic.layout.view.form.OuterEdit;
 import com.top_logic.layout.view.form.StateHandler;
 import com.top_logic.layout.view.navigation.DialogRevealer;
 import com.top_logic.layout.view.navigation.RevealPath;
@@ -322,6 +323,10 @@ public class OpenDialogAction extends InterruptibleViewAction {
 		RevealPath opener = context instanceof ViewContext parent ? RevealPath.of(parent) : RevealPath.ROOT;
 		dialogContext = dialogContext.withScope(RevealPath.class,
 			opener.append(null, ViewLoader.viewRef(dialogViewPath)));
+
+		// A form in the dialog displaying an object that is edited where the dialog is opened from edits
+		// it as a part of that edit.
+		dialogContext = dialogContext.withScope(OuterEdit.class, OuterEdit.of(context));
 
 		// Established before the dialog's content is built, so that every command inside the dialog
 		// is counted here while an action holds its chain.

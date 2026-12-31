@@ -197,6 +197,14 @@ public class AttributeTableElement implements UIElement {
 
 	/**
 	 * Configuration for the detail dialog opened from a row of an attribute table.
+	 *
+	 * <p>
+	 * While the form of the table is edited, a form in the dialog edits the row as a part of that
+	 * edit: the stored object of the row is locked for the dialog, and the changes are stored when the
+	 * form of the table is saved.
+	 * </p>
+	 *
+	 * @see com.top_logic.layout.view.form.OuterEdit
 	 */
 	@TagName("detail-dialog")
 	public interface DetailDialogConfig extends ConfigurationItem {

@@ -909,7 +909,7 @@ public class AttributeFieldControl implements FormModelListener, FormParticipant
 			return null;
 		}
 		ReadAttributes dependencies = new ReadAttributes();
-		OverlayLookup overlays = _formControl.getValidationModel();
+		OverlayLookup overlays = _formControl.overlays();
 		String unit = FieldControlService.traceUnit(_model.getPart(), object,
 			ObservedComputation.recordAttributes(dependencies),
 			overlays != null ? overlays : AttributeOptions.NO_OVERLAYS);

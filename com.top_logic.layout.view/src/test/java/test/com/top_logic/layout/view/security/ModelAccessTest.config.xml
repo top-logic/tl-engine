@@ -25,6 +25,7 @@
 					<declaration file="/WEB-INF/model/TestViewTreeHolders.model.xml"/>
 					<declaration file="/WEB-INF/model/TestViewDeleteConstraints.model.xml"/>
 					<declaration file="/WEB-INF/model/TestViewTypedNumber.model.xml"/>
+					<declaration file="/WEB-INF/model/TestViewEditInDialog.model.xml"/>
 				</declarations>
 			</instance>
 		</config>

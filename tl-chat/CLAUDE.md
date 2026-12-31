@@ -351,6 +351,18 @@ that follows the draft is therefore **derived** at render time, not stored and r
 effect; an effect may arm a timer, and the timer's own write is fine because it lands on an idle
 frame. `composer.test.tsx` holds that line for typing, paste, composition and the "@" picker.
 
+**Every text of a user, a model or a tool names its invisible characters** where it stands
+(`U+202E`): one that turns the writing direction changes how the rest of the line reads. In React
+that is `VisibleText`, in a `title` attribute `visibleString`, in the markup of an answer
+`renderMarkdown` does it itself (`markInvisibleText`), and in the lists of the views the `<line>`,
+in a question before deleting the `<confirm>` sets `mark-invisible`. All of them are the bridge's (`visible-text.tsx`).
+On the server, `VisibleNameResourceProvider` does it in the labels of the objects of a conversation (`InvisibleCharacters`), and the
+attributes of the model have an `<input-control>` with `mark-invisible`. Never list the characters again.
+
+**The focus goes into the message box** after a card is answered and after "New chat" (`<focus>` in the
+view). On a device with a finger as its only pointer (`touchOnly()`) the box around the field takes it
+instead, because a focused field opens the keyboard.
+
 ### Dev loop
 
 ```bash
@@ -660,18 +672,19 @@ allowlist - they work for the user and never answer as a persona.
 | File | What it owns |
 |--|--|
 | `chat-conversation.tsx` | `<chat-conversation/>` as `TLChatConversation`: transcript plus prompt field over the chat's store, and the toolbar of its `<commands>` in the head of the transcript |
-| `chat-dock.tsx` | `<chat-dock/>` as `TLChatDock`: the floating launcher and the panel it opens over the page |
+| `chat-dock.tsx` | `<chat-dock/>` as `TLChatDock`: the floating launcher and the panel it opens over the page; on a compact display a link in the panel to a page of the application closes it (`followedPageLink` of the bridge) |
 | `presentation-pane.tsx` | `<presentation-pane/>` as `TLPresentationPane`: the history of what stands on its channel, the top step shown, with back, the step's commands (the export of a table) and close |
 | `chat-sources.tsx` | `<chat-sources/>` as `TLChatSources`: the session-wide list of cited sources, for a section of a `<side-rail>` |
 | `chat-store.ts` | The state of the conversation one chat element shows, one store per element: bootstrap, capabilities, sessions, turn settings, transcript, run, and the frames its control delivers |
 | `conversation-frames.ts` | What a chat control delivers of its conversation: the batches of frames, the snapshot of its full state, and the order of their numbers (`FrameSequence`) |
 | `composer.tsx` | Input, plus menu, model picker, attachments, drag and drop, improve-prompt |
 | `thread.tsx` | Transcript: user bubbles, answers, run meta line, trace panels |
+| `reading-position.ts` | Where the user stands in a conversation, kept in the storage of the tab over the load of another page |
 | `message-files.tsx` | The files of a user's message: thumbnails, chips to save a file, the crosses while the message is edited |
 | `subagent-card.tsx` | One card per background subagent at the tool call that started it, from the live events (`subagentLive`) or, after a reload, from the lead's recorded `SubagentPart`; `cardsForTurn` decides which cards a turn shows |
 | `context-usage.tsx` | The context ring and its popover, plus how each number is derived |
 | `prompts.tsx` | Approval and question cards above the composer, with their countdowns |
-| `markdown.tsx` / `highlight.ts` | Markdown rendering, sanitizing, code blocks |
+| `markdown.tsx` / `highlight.ts` | Markdown rendering, sanitizing, code blocks; a link to another site opens in a tab of its own (`outsideLinksInOwnTab` of the bridge) |
 | `api.ts` | The commands and data keys of the chat controls for opening, deleting and reading a chat (`openSession`, `deleteSession`, `loadSession`, `loadSubagentTranscript`), for sending (`sendMessage`, `editSend`, `regenerate`, `uploadAttachments`, `removeAttachment`) and for the run's gestures (`respond`, `cancelRun`, `setApprovalMode`, `rateAnswer`, `startPromptImprovement`, `cancelPromptImprovement`, `sendSubagentMessage`, `cancelSubagent`), the run state of the data route (`loadRunState`), reading the capabilities, the chat list and the attached files out of the control state, plus the persisted-transcript to message mapping |
 | `attachments.ts` | Which dropped, pasted or picked files the server would take under the conversation's attachment policy (type, size, count, size of the message), checked before the upload |
 | `unsent.ts` | The `sessionStorage` slot in which the text of a send the page was reloaded over waits for the reloaded composer (#574). The reload itself is the bridge's: its command channel loads a page whose UI the server no longer knows again (`reloadForStaleUi` in `command-channel.ts`) |
@@ -1627,7 +1640,9 @@ its conversation is so marked for its window - again whenever the observers of t
 or the dock's `input` moves. A dock whose `shownOutside` is true renders nothing at all - no panel, no
 launcher - and an open one sends `setOpen` false, so its conversation stops offering the agent
 anything on the server too. Another window showing the conversation changes nothing, and neither
-does a dock on a channel of its own.
+does a dock on a channel of its own. While it stands down, its content is detached and not part of the
+state: the page keeps the conversation, and the dock is told its whole present state when it is back.
+A content that stayed would show the chat as it was before.
 
 Three things are load-bearing:
 

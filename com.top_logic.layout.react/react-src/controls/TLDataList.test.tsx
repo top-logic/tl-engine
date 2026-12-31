@@ -204,6 +204,23 @@ describe('the rows', () => {
     expect(list().querySelector('.tl-list__item')!.className).toBe('tl-list__item is-done');
   });
 
+  it('name an invisible character of a line that asks for it, and of no other', async () => {
+    const text = `a${String.fromCodePoint(0x202e)}b`;
+    await mountList({ rows: [{ id: 'r1', lines: [{ text, markInvisible: true }, { text, emphasis: 'secondary' }] }] });
+    expect(mains()[0].querySelector('.tl-list__primary')!.textContent).toBe('aU+202Eb');
+    expect(mains()[0].querySelector('.tl-list__secondary')!.textContent).toBe(text);
+  });
+
+  it('name an invisible character of such a line in the tooltip and in the name of the trigger as well', async () => {
+    const text = `a${String.fromCodePoint(0x202e)}b`;
+    await mountList({ hasRowMenu: true, rowActions: 'always', rows: [{ id: 'r1', lines: [{ text, markInvisible: true }] }] });
+    expect(mains()[0].title).toBe('aU+202Eb');
+    expect(triggers()[0].getAttribute('aria-label')).toBe('Actions: aU+202Eb');
+
+    await mountList({ hasRowMenu: true, rowActions: 'always', rows: [{ id: 'r1', lines: [{ text }] }] });
+    expect(mains()[0].title).toBe(text);
+  });
+
   it('mark the selected row as current', async () => {
     await mountList({ selectedId: 'r2' });
     expect(mains().map((b) => b.getAttribute('aria-current'))).toEqual([null, 'true', null]);

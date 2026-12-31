@@ -51,6 +51,41 @@ public class I18NConstants extends I18NConstantsBase {
 	 */
 	public static ResKey2 JOIN__A_B;
 
+	/**
+	 * @en The host name is unknown.
+	 */
+	public static ResKey REASON_UNKNOWN_HOST;
+
+	/**
+	 * @en The host name is unknown: {0}
+	 */
+	public static ResKey1 REASON_UNKNOWN_HOST__DETAIL;
+
+	/**
+	 * @en No connection to the server can be established.
+	 */
+	public static ResKey REASON_NO_CONNECTION;
+
+	/**
+	 * @en No connection to the server can be established: {0}
+	 */
+	public static ResKey1 REASON_NO_CONNECTION__DETAIL;
+
+	/**
+	 * @en The server did not answer in time.
+	 */
+	public static ResKey REASON_TIMEOUT;
+
+	/**
+	 * @en The secure connection (TLS) could not be established.
+	 */
+	public static ResKey REASON_NO_SECURE_CONNECTION;
+
+	/**
+	 * @en The secure connection (TLS) could not be established: {0}
+	 */
+	public static ResKey1 REASON_NO_SECURE_CONNECTION__DETAIL;
+
 	static {
 		initConstants(I18NConstants.class);
 	}

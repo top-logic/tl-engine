@@ -350,10 +350,10 @@ public class TestConversationLogListener extends TestCase {
 		_listener.onEvent(new AgentEvent.RunStarted("r1", 0, now, "model"));
 		_listener.onEvent(new AgentEvent.TurnStarted("r1", 1, now));
 
-		_listener.onEvent(new AgentEvent.ToolCallStarted("r1", 1, now, "tc1", "createGiteaIssue",
+		_listener.onEvent(new AgentEvent.ToolCallStarted("r1", 1, now, "tc1", "fileIssue",
 			"{}", ToolMode.EXTERNAL));
 		_listener.onEvent(new AgentEvent.TransactionBegan("r1", 1, now));
-		_listener.onEvent(new AgentEvent.ToolCallCompleted("r1", 1, now, "tc1", "createGiteaIssue",
+		_listener.onEvent(new AgentEvent.ToolCallCompleted("r1", 1, now, "tc1", "fileIssue",
 			"Issue #1 created.", Duration.ofMillis(120)));
 
 		_listener.onEvent(new AgentEvent.ToolCallStarted("r1", 1, now, "tc2", "createDocument", "{}",

@@ -137,6 +137,17 @@
 			<instance allowed-domains="quotes.toscrape.com" />
 		</config>
 
+		<!-- The issue tracker keeping its issues in the model demo.issues, see %FEEDBACK_TRACKER% in tl-ai-demo.conf.xml. -->
+		<config service-class="com.top_logic.tracker.TrackerService">
+			<instance>
+				<provider-types>
+					<provider-type class="com.top_logic.ai.demo.issues.DemoTrackerType"
+						name="demo"
+					/>
+				</provider-types>
+			</instance>
+		</config>
+
 		<!-- The chat's own bundle is registered by tl-chat. -->
 		<config service-class="com.top_logic.layout.react.resource.ClientResources">
 			<instance class="com.top_logic.layout.react.resource.ClientResources">
@@ -177,6 +188,12 @@
 					<class name="demo.events:SpeakerAssignment">
 						<access-parent><container/></access-parent>
 					</class>
+					<class name="demo.issues:Attachment">
+						<access-parent><container/></access-parent>
+					</class>
+					<class name="demo.issues:Comment">
+						<access-parent><container/></access-parent>
+					</class>
 					<!-- A message of an invoice check is read and answered by whoever may read the invoice. -->
 					<class name="demo.messenger:Message">
 						<access-parent><target reference="demo.messenger:Message#invoice"/></access-parent>
@@ -188,8 +205,9 @@
 		<!--
 			What every account of the demo may do with the agent tools, and what an unattended run may
 			reach. The demo grants no roles of its own (no <tool-access>): every account may read and
-			change data in its own model access rights, run TL-Script and use its own workspace (the
-			tasks, the memories and the documents the agent creates for it).
+			change data in its own model access rights, run TL-Script, use its own workspace (the
+			tasks, the memories and the documents the agent creates for it) and report problems to the
+			issue tracker, each report after a confirmation.
 
 			The baseline replaces the engine's read-only default (model.read, data.read) - a policy that
 			writes <baseline> gets exactly what it lists.
@@ -208,6 +226,7 @@
 					<grant group="data.write"/>
 					<grant group="script"/>
 					<grant group="workspace"/>
+					<grant group="feedback"/>
 				</baseline>
 				<background-allowlist>
 					<grant group="model.read"/>

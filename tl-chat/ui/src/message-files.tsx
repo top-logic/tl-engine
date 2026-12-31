@@ -1,4 +1,4 @@
-import { downloadBlob, ICON_CLOSE, ICON_FILE, React, usePart, useTLDataUrl } from 'tl-react-bridge'
+import { downloadBlob, ICON_CLOSE, ICON_FILE, React, usePart, useTLDataUrl, VisibleText } from 'tl-react-bridge'
 import { fileHref } from './api'
 import { sizeLabel } from './attachments'
 import type { bundle } from './i18n'
@@ -14,6 +14,11 @@ type Labels = ReturnType<typeof bundle>
  * server delivers every other file as an attachment only.
  */
 const PICTURE_TYPES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp'])
+
+/** Whether the file is stored, and shown as a thumbnail that opens in full size. */
+export function isPicture(file: MessageFile): boolean {
+  return file.fileId !== undefined && PICTURE_TYPES.has(file.mediaType)
+}
 
 /**
  * The files of a message of the user: a picture as a thumbnail that opens in full size, any other
@@ -116,8 +121,8 @@ function MessageFileView({
 
   return (
     <Chip
-      label={name}
-      detail={sizeLabel(file.size)}
+      label={<VisibleText text={name} />}
+      detail={sizeLabel(file.size, labels.locale)}
       icon={ICON_FILE}
       tooltip={missing ? labels.fileUnavailable : href ? labels.downloadFile(name) : undefined}
       onClick={

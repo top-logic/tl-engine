@@ -177,7 +177,7 @@ public class SecDemoMcpEndpointTest extends SecDemoPersonaTest {
 	 * A tool whose call leaves this application: {@code egress}, and {@link ToolMode#EXTERNAL} since
 	 * issue #338.
 	 */
-	private static final String EXTERNAL_TOOL = "gitea.createGiteaIssue";
+	private static final String EXTERNAL_TOOL = "external-system.changeExternalSystem";
 
 	// --- The live exposure -------------------------------------------------------------------------
 

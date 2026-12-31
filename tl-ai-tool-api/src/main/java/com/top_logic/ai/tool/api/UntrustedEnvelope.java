@@ -175,6 +175,17 @@ public final class UntrustedEnvelope {
 		"what a remote agent answered over the A2A protocol");
 
 	/**
+	 * The envelope for what an issue tracker holds: titles, descriptions and comments of issues that
+	 * others wrote.
+	 *
+	 * <p>
+	 * Applied by the module {@code tl-ai-feedback}.
+	 * </p>
+	 */
+	public static final UntrustedEnvelope ISSUES = new UntrustedEnvelope("untrusted_issues",
+		"issues of an issue tracker, written by other people");
+
+	/**
 	 * Every kind, in the order the {@link #standingRule() standing rule} names them.
 	 *
 	 * <p>
@@ -186,7 +197,7 @@ public final class UntrustedEnvelope {
 	 */
 	private static final List<UntrustedEnvelope> KINDS =
 		List.of(PAGE_CONTENT, DOCUMENT_CONTENT, SEARCH_RESULTS, MODEL_DATA, MCP_TOOL_RESULT,
-			SUBAGENT_REPORT, A2A_RESULT);
+			SUBAGENT_REPORT, A2A_RESULT, ISSUES);
 
 	/**
 	 * Matches an opening or closing envelope tag of <em>any</em> kind, which is what may not appear

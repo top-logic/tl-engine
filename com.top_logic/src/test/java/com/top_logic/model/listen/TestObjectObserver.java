@@ -234,6 +234,21 @@ public class TestObjectObserver extends AbstractDBKnowledgeBaseClusterTest {
 		assertChanges(Set.of(ticket), Set.of());
 	}
 
+	/** Changes can be forgotten without loading the objects. */
+	public void testDiscardChanges() throws Exception {
+		assertFalse(_observer.discardChanges());
+
+		TypedObj ticket = create(TICKET);
+		assertWakeUps(1);
+		assertTrue(_observer.discardChanges());
+		assertFalse(_observer.discardChanges());
+		assertNoChanges();
+
+		update(ticket);
+		assertWakeUps(1);
+		assertChanges(Set.of(ticket), Set.of());
+	}
+
 	/** An unversioned object can be observed, too. */
 	public void testWithoutHistory() throws Exception {
 		TypedObj[] ticket = new TypedObj[1];

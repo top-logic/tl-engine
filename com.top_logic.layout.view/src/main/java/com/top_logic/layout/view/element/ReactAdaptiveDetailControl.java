@@ -642,7 +642,12 @@ public class ReactAdaptiveDetailControl extends ReactControl implements ChildRev
 		updateNames();
 		updateBarCommands();
 		commitUpdate(token);
-		retirePresentation(oldSplit, oldDrawer, retiredDetail);
+		ReactControl discarded = retiredDetail;
+		TeardownScope.run(() -> {
+			retirePresentation(oldSplit, oldDrawer, discarded);
+			// The parked selector stays attached.
+			visibleChildrenChanged();
+		});
 	}
 
 	/**

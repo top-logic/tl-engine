@@ -23,6 +23,7 @@ import com.top_logic.oauth.server.model.OAuthGrant;
 import com.top_logic.service.openapi.server.authentication.AuthenticationFailure;
 import com.top_logic.service.openapi.server.authentication.Authenticator;
 import com.top_logic.service.openapi.server.authentication.GrantedScopes;
+import com.top_logic.service.openapi.server.authentication.RepeatedCheck;
 
 /**
  * Resolves <code>Authorization: Bearer &lt;access token&gt;</code> to the person whose grant the
@@ -85,7 +86,9 @@ public class OAuthAccessTokenAuthenticator implements Authenticator {
 			throw failure(req, I18NConstants.ERROR_AUTHORIZATION_SERVER_INACTIVE, BearerTokenError.INVALID_TOKEN);
 		}
 		try {
-			OAuthGrant grant = server.authenticate(token.getValue(), resource(req));
+			OAuthGrant grant = RepeatedCheck.isRepeated(req)
+				? server.check(token.getValue(), resource(req))
+				: server.authenticate(token.getValue(), resource(req));
 			GrantedScopes.report(req, OAuthAuthorizationServer.scopeNames(grant.getScope()));
 			return grant.getOwner();
 		} catch (OAuthException ex) {

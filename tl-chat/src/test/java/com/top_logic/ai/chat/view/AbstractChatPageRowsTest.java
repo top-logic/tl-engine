@@ -31,6 +31,7 @@ import com.top_logic.ai.core.execution.AgentExecutionStore.SessionKind;
 import com.top_logic.ai.core.execution.AgentExecutionStore.WaitingMessage;
 import com.top_logic.ai.core.execution.model.AgentExecution;
 import com.top_logic.ai.core.execution.model.AgentSession;
+import com.top_logic.ai.core.execution.model.AgentTask;
 import com.top_logic.ai.core.execution.model.UserMemory;
 import com.top_logic.ai.core.message.TokenUsage;
 import com.top_logic.ai.core.session.ConversationLog;
@@ -49,6 +50,8 @@ import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.view.ViewLoader;
 import com.top_logic.layout.view.command.ActionScope;
+import com.top_logic.layout.view.command.ConfirmAction;
+import com.top_logic.layout.view.command.FocusAction;
 import com.top_logic.layout.view.command.ViewExecutabilityRule;
 import com.top_logic.layout.view.command.VisibleIf;
 import com.top_logic.layout.view.list.DataListElement;
@@ -80,6 +83,9 @@ public abstract class AbstractChatPageRowsTest extends SecurityCheckedTestCase {
 
 	/** The id of the list of chats. */
 	protected static final String CHATS = "chats";
+
+	/** The list of the steps the agent plans. */
+	private static final String TASKS = "tasks";
 
 	/** An account without administrator rights. */
 	protected Person _anna;
@@ -156,6 +162,49 @@ public abstract class AbstractChatPageRowsTest extends SecurityCheckedTestCase {
 
 		store().finishExecution(run, ExecutionStatus.COMPLETE, StopReason.COMPLETE, null, TokenUsage.EMPTY, null);
 		assertTrue(isDeleteVisible(chat));
+	}
+
+	/**
+	 * The title of a chat names its invisible characters: a character that turns the writing direction
+	 * would change how the row reads.
+	 */
+	public void testTitleNamesInvisibleCharacters() throws Exception {
+		DataListElement.LineConfig title = only(configs(list(CHATS), DataListElement.LineConfig.class).stream()
+			.filter(line -> AgentSession.TITLE_ATTR.equals(line.getAttribute())).toList());
+		assertTrue(title.getMarkInvisible());
+	}
+
+	/** The steps of the plan, which the model writes, name their invisible characters. */
+	public void testStepsOfThePlanNameInvisibleCharacters() throws Exception {
+		DataListElement.LineConfig subject = only(configs(list(TASKS), DataListElement.LineConfig.class).stream()
+			.filter(line -> AgentTask.SUBJECT_ATTR.equals(line.getAttribute())).toList());
+		assertTrue(subject.getMarkInvisible());
+	}
+
+	/** After "New chat" the user types: the command moves the focus to the conversation. */
+	public void testNewChatFocusesTheConversation() throws Exception {
+		FocusAction.Config focus =
+			only(configs(ViewLoader.loadConfig(viewPath()), FocusAction.Config.class));
+		ChatConversationElement.Config conversation =
+			only(configs(ViewLoader.loadConfig(viewPath()), ChatConversationElement.Config.class));
+		assertEquals(conversation.getId(), focus.getElement());
+	}
+
+	/**
+	 * Every question of the page before something is deleted quotes a text of a user or of a model, so
+	 * it names the invisible characters of it.
+	 */
+	public void testQuestionsNameInvisibleCharacters() throws Exception {
+		assertQuestionsNameInvisibleCharacters(viewPath());
+	}
+
+	/** Asserts that each {@code <confirm>} of the given view names invisible characters. */
+	protected final void assertQuestionsNameInvisibleCharacters(String viewPath) throws Exception {
+		List<ConfirmAction.Config> questions = configs(ViewLoader.loadConfig(viewPath), ConfirmAction.Config.class);
+		assertFalse("The view asks before it deletes: " + viewPath, questions.isEmpty());
+		for (ConfirmAction.Config question : questions) {
+			assertTrue("Names invisible characters: " + question.location(), question.getMarkInvisible());
+		}
 	}
 
 	/** Whether the owner sees the command deleting a chat, the only command of its row under a condition. */

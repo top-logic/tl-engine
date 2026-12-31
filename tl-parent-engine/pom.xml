@@ -162,10 +162,18 @@
 		<module>../tl-security-captcha-classic</module>
 		<module>../tl-security-captcha-view</module>
 
+		<!-- Connections to issue trackers -->
+		<module>../tl-tracker</module>
+		<module>../tl-tracker-gitea</module>
+		<module>../tl-tracker-github</module>
+		<module>../tl-tracker-jira</module>
+		<module>../tl-tracker-trac</module>
+
 		<!-- AI modules -->
 		<module>../tl-ai-tool-api</module>
 		<module>../tl-ai-core</module>
 		<module>../tl-ai-browser</module>
+		<module>../tl-ai-feedback</module>
 		<module>../tl-ai-classic</module>
 		<module>../tl-ai-mcp-server</module>
 		<module>../tl-ai-a2a</module>

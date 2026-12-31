@@ -7,6 +7,7 @@ package com.top_logic.ai.core.provider;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -216,6 +217,44 @@ public class TestModelFailover extends TestCase {
 		assertContains(run.result().errorMessage(), PRIMARY);
 		assertContains(run.result().errorMessage(), SECOND);
 		assertContains(run.result().errorMessage(), "OVERLOADED");
+	}
+
+	/** An exhausted usage limit is told to the user with its end, also after trying the fallbacks. */
+	public void testAnExhaustedUsageLimit() {
+		Instant end = Instant.parse("2026-09-01T00:00:00Z");
+		start(failover(chain(PRIMARY, fallback(SECOND))), scripted(PRIMARY), scripted(SECOND));
+		refuse(PRIMARY, Kind.OVERLOADED, "upstream 529");
+		SCRIPTS.put(SECOND, (request, turn) -> {
+			throw new ProviderException(Kind.USAGE_LIMIT, 400, "spent", null, null, end, null);
+		});
+
+		Conversation conversation = new Conversation();
+		conversation.add(new UserMessage(UUID.randomUUID().toString(), Instant.now(),
+			List.of(new TextContent("do something"))));
+		List<AgentEvent.ProviderError> errors = new ArrayList<>();
+		loop(PRIMARY).run(conversation, ToolContext.unrestricted(), event -> {
+			if (event instanceof AgentEvent.ProviderError error) {
+				errors.add(error);
+			}
+		});
+
+		assertEquals(1, errors.size());
+		assertEquals("USAGE_LIMIT", errors.get(0).kind());
+		assertEquals(I18NConstants.ERROR_USAGE_LIMIT_EXHAUSTED__END.fill(Date.from(end)), errors.get(0).messageKey());
+	}
+
+	/** Asking again does not help: the limit lasts for days. */
+	public void testAUsageLimitIsNotRetried() {
+		start(noFailover(), scripted(PRIMARY));
+		refuse(PRIMARY, Kind.USAGE_LIMIT, "spent");
+
+		AgentParams config = new AgentParams(PRIMARY, "You are a test assistant.", 4,
+			1024, Map.of(), 200_000, 3, 30, null, msg -> true);
+		AgentResult result =
+			run(new AgentLoop(config, _service.buildProvider(ModelRef.parse(PRIMARY)), emptyRegistry())).result();
+
+		assertEquals("USAGE_LIMIT", result.errorKind());
+		assertEquals(1, calledModels(PRIMARY).size());
 	}
 
 	/**

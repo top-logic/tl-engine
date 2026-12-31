@@ -61,6 +61,25 @@ public interface ApprovalCallback {
 	}
 
 	/**
+	 * Whether this callback puts a request in front of a person who decides about it.
+	 *
+	 * <p>
+	 * A tool whose {@link com.top_logic.ai.tool.api.Tool#confirmEveryCall() every call a person
+	 * confirms} runs only with a callback that answers <code>true</code>. Such a callback asks the
+	 * person for each {@link ApprovalRequest#confirmEveryCall() request of that kind}, also while it
+	 * approves other requests by itself.
+	 * </p>
+	 *
+	 * <p>
+	 * <code>false</code> by default: a callback that does not say that it asks somebody is taken for
+	 * one that decides alone.
+	 * </p>
+	 */
+	default boolean asksPerson() {
+		return false;
+	}
+
+	/**
 	 * Whether the person of the run sees the run in a chat window, which can show more than an
 	 * approval: a card that asks the person to sign in at an MCP server.
 	 *

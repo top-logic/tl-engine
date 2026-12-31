@@ -6,6 +6,8 @@
 package com.top_logic.ai.core.tools.memory;
 
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 
 import junit.framework.Test;
 import junit.framework.TestSuite;
@@ -28,6 +30,11 @@ import com.top_logic.ai.core.execution.AgentExecutionStore.SessionKind;
 import com.top_logic.ai.core.execution.model.AgentExecution;
 import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.ai.core.execution.model.UserMemory;
+import com.top_logic.ai.tool.api.AnnotatedTools;
+import com.top_logic.ai.tool.api.ApprovalPreview;
+import com.top_logic.ai.tool.api.Tool;
+import com.top_logic.basic.util.ResKey;
+import com.top_logic.util.Resources;
 import com.top_logic.util.TLContext;
 import com.top_logic.util.model.ModelService;
 import com.top_logic.util.TLContextManager;
@@ -131,6 +138,29 @@ public class TestUserMemoryTool extends BasicTestCase {
 		}
 		advance();
 		assertEquals(List.of(), _store.memoriesOf(anna, 0));
+	}
+
+	/** The user who is asked reads names for people in their language: no name of the tool or of a kind. */
+	public void testTheQuestionToTheUser() {
+		Tool tool = AnnotatedTools.from(_tool).stream()
+			.filter(candidate -> "remember".equals(candidate.name())).findFirst().get();
+		String text = "Arbeitet in der Buchhaltung.";
+		Map<String, Object> arguments = Map.of("kind", "fact", "text", text);
+
+		ApprovalPreview preview = tool.approvalPreview(arguments, ToolContext.EMPTY);
+		assertEquals(List.of(text), preview.fields().stream().map(ApprovalPreview.Field::text).toList());
+
+		ResKey message = tool.commitMessage(arguments, ToolContext.EMPTY);
+		Resources german = Resources.getInstance(Locale.GERMAN);
+		assertEquals("Etwas über dich merken", german.getString(preview.title()));
+		assertEquals("Was gemerkt wird", german.getString(preview.fields().get(0).label()));
+		assertEquals("Erinnerung gespeichert (Tatsache)", german.getString(message));
+		Resources english = Resources.getInstance(Locale.ENGLISH);
+		assertEquals("Remember something about you", english.getString(preview.title()));
+		assertEquals("Memory kept (Fact)", english.getString(message));
+
+		ResKey unknown = tool.commitMessage(Map.of("kind", "secret", "text", text), ToolContext.EMPTY);
+		assertEquals("Erinnerung gespeichert", german.getString(unknown));
 	}
 
 	/** An unknown kind is named back to the model rather than guessed at. */

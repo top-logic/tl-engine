@@ -81,6 +81,11 @@ public class TestStoredAgentAccess extends BasicTestCase {
 
 	private static final String CONFIGURED_SKILL_OTHER_CASE = "TL-Task-Management";
 
+	/** A configured skill of this module that is offered under a condition. */
+	private static final String CONDITIONAL_SKILL = "tl-init";
+
+	private static final String CONDITIONAL_SKILL_OTHER_CASE = "TL-Init";
+
 	private static final String NEW_AGENT = "stored-access-new-agent";
 
 	/** A name with an accent, which a database may compare equal to the name without it. */
@@ -89,7 +94,7 @@ public class TestStoredAgentAccess extends BasicTestCase {
 	private static final List<String> AGENT_NAMES =
 		List.of(STORED_AGENT, CONFIGURED_AGENT_OTHER_CASE, NEW_AGENT, ACCENTED_AGENT, "stored-access-blank ");
 
-	private static final List<String> SKILL_NAMES = List.of(STORED_SKILL, CONFIGURED_SKILL_OTHER_CASE);
+	private static final List<String> SKILL_NAMES = List.of(STORED_SKILL, CONFIGURED_SKILL_OTHER_CASE, CONDITIONAL_SKILL_OTHER_CASE);
 
 	/** A member of the group "user", as every new account is. */
 	private static Person member;
@@ -189,6 +194,24 @@ public class TestStoredAgentAccess extends BasicTestCase {
 		assertEquals(AgentSource.KB_OVERRIDE, sourceOf(CONFIGURED_AGENT, query().getAllAgents(rights(member))));
 		assertEquals(AgentSource.CONFIG, sourceOf(CONFIGURED_AGENT, query().getAllAgents(rights(outsider))));
 		assertEquals(AgentSource.CONFIG, query().findAgentByName(CONFIGURED_AGENT, rights(outsider)).source());
+	}
+
+	/** A stored skill that replaces a configured one is offered under the condition of that one. */
+	public void testAStoredSkillKeepsTheConditionOfTheConfiguredOne() {
+		SkillCondition condition = query().findSkillByName(CONDITIONAL_SKILL, ModelSecurity.UNCHECKED).condition();
+		assertNotNull("The configured skill has a condition.", condition);
+
+		ThreadContext.inSystemContext(TestStoredAgentAccess.class, () -> createSkill(CONDITIONAL_SKILL_OTHER_CASE));
+
+		SkillDefinition found = query().findSkillByName(CONDITIONAL_SKILL_OTHER_CASE, ModelSecurity.UNCHECKED);
+		assertEquals(AgentSource.KB_OVERRIDE, found.source());
+		assertSame(condition, found.condition());
+		SkillDefinition listed = query().getAllSkills(ModelSecurity.UNCHECKED).stream()
+			.filter(skill -> CONDITIONAL_SKILL_OTHER_CASE.equals(skill.name()))
+			.findFirst().orElseThrow();
+		assertSame(condition, listed.condition());
+		assertNull("A skill that replaces none has no condition.",
+			query().findSkillByName(STORED_SKILL, ModelSecurity.UNCHECKED).condition());
 	}
 
 	/** A person who is no administrator cannot take the name of a configured agent or skill. */

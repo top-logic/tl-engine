@@ -51,6 +51,14 @@ import com.top_logic.ai.core.tools.memory.MemoryConsentBinding;
  */
 public class AskUserTool {
 
+	/** The type of a question that offers options. */
+	private static final String CHOICE = "choice";
+
+	/** What the model is told about the form of the options after a call with other ones. */
+	private static final String OPTIONS_FORM = "Pass a JSON array whose elements are strings, e.g. "
+		+ "[\"Option A\", \"Option B\"], or objects with a label, e.g. "
+		+ "[{\"label\":\"Option A\",\"description\":\"...\"}], and call askUser again.";
+
 	/** Maximum number of options allowed for choice interactions. */
 	private static final int MAX_CHOICE_OPTIONS = 5;
 
@@ -134,7 +142,9 @@ public class AskUserTool {
 		+ "For a 'choice' question the user can always answer in their own words instead of picking "
 		+ "an option, or in addition to the options they picked; such an answer is marked as written "
 		+ "in the user's own words. Act on what the user wrote, even if it matches none of your "
-		+ "options.",
+		+ "options. The answer is text only: the user cannot attach a file to it, nor send one while the "
+		+ "question waits. If you need a file or a screenshot, ask for it in your final answer instead and "
+		+ "end the turn; the user attaches it to the next message.",
 		mode = ToolMode.READ, group = ToolGroups.INTERACTION,
 		// The answer comes from the principal this run serves, and is meant to be acted on.
 		marking = AnswerMarking.NONE)
@@ -166,10 +176,23 @@ public class AskUserTool {
 			return "";
 		}
 
-		List<InteractionOption> parsedOptions = InteractionOption.parseAll(options);
-		if ("choice".equals(type) && parsedOptions.size() > MAX_CHOICE_OPTIONS) {
-			return "error: Too many options (" + parsedOptions.size() + "). Maximum is " + MAX_CHOICE_OPTIONS
-				+ ". Reduce the number of options and try again.";
+		boolean choice = CHOICE.equals(type);
+		List<InteractionOption> parsedOptions = List.of();
+		if (choice) {
+			try {
+				parsedOptions = InteractionOption.parseAll(options);
+			} catch (IllegalArgumentException ex) {
+				return "error: The user was not asked, because the options cannot be read: " + ex.getMessage() + " "
+					+ OPTIONS_FORM;
+			}
+			if (parsedOptions.isEmpty()) {
+				return "error: The user was not asked, because a 'choice' question needs options. " + OPTIONS_FORM
+					+ " Use type 'text' for a question without options.";
+			}
+			if (parsedOptions.size() > MAX_CHOICE_OPTIONS) {
+				return "error: Too many options (" + parsedOptions.size() + "). Maximum is " + MAX_CHOICE_OPTIONS
+					+ ". Reduce the number of options and try again.";
+			}
 		}
 
 		UserInteractionRequest request = store.createRequest(
@@ -179,8 +202,7 @@ public class AskUserTool {
 
 		String interactionId = InteractionRecorder.begin(
 			currentHandle(context),
-			"choice".equals(type) ? AgentExecutionStore.InteractionType.CHOICE
-				: AgentExecutionStore.InteractionType.QUESTION,
+			choice ? AgentExecutionStore.InteractionType.CHOICE : AgentExecutionStore.InteractionType.QUESTION,
 			request.getId(), header, question, options);
 
 		InteractionAnswer answer;
@@ -224,7 +246,7 @@ public class AskUserTool {
 			: isBlank(response) ? ownWords : response + "\n" + ownWords);
 		// An address the user wrote is given to this run, as one in the user's message is (URL
 		// provenance). The picked options of a choice are not the user's words but the model's.
-		if (!"choice".equals(type)) {
+		if (!CHOICE.equals(type)) {
 			ReadingListBinding.givenAddressesIn(response);
 		}
 		ReadingListBinding.givenAddressesIn(ownWords);

@@ -15,6 +15,7 @@
 			<line attribute="name"/>
 			<line
 				emphasis="secondary"
+				mark-invisible="true"
 				value="m -> 'Module'"
 			/>
 		</lines>

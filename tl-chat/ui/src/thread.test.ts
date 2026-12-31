@@ -10,7 +10,7 @@ import { React } from 'tl-react-bridge'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { readableToolOutput, Thread } from './thread'
 import { chatReducer, type ChatAction } from './reducer'
-import { bundle, PROVIDER_ERROR_NO_CREDENTIALS, type Language } from './i18n'
+import { bundle, PROVIDER_ERROR_NO_CREDENTIALS, PROVIDER_ERROR_USAGE_LIMIT, type Language } from './i18n'
 import { turnsJsonToMessages } from './api'
 import type { ChatMessage, TraceMode } from './types'
 
@@ -28,6 +28,7 @@ function render(
   busy: boolean,
   traceMode: TraceMode = 'summary',
   language: Language = 'en',
+  title = 'Titel',
 ): string {
   return renderToStaticMarkup(
     React.createElement(Thread, {
@@ -43,10 +44,32 @@ function render(
       onEditSend: async () => true,
       onRegenerate: () => undefined,
       onRate: () => undefined,
-      title: 'Titel',
+      title,
     }),
   )
 }
+
+/** A character that turns the writing direction must not change how the rest of a line reads. */
+describe('an invisible character', () => {
+  const RLO = String.fromCodePoint(0x202e)
+
+  it('is named in the message of the user, in the title and in a failure', () => {
+    const html = render(
+      [
+        { type: 'user', id: 'u1', text: `mine ${RLO}x` } as ChatMessage,
+        { type: 'error', id: 'e1', code: '', message: `failure ${RLO}x` } as unknown as ChatMessage,
+      ],
+      false,
+      'summary',
+      'en',
+      `title ${RLO}x`,
+    )
+    expect(html).not.toContain(RLO)
+    for (const text of ['mine', 'failure', 'title']) {
+      expect(html).toMatch(new RegExp(`${text} <span class="tl-invisible-character">U\\+202E</span>x`))
+    }
+  })
+})
 
 /** The moments of a turn that answers without calling a single tool. */
 const SENT: ChatAction[] = [{ type: 'ADD_USER', id: 'u1', text: 'Was ist die Hauptstadt?' }]
@@ -282,6 +305,22 @@ describe('a running turn', () => {
     expect(html).not.toContain('error-card-detail')
     expect(html).not.toContain(labels.providerError)
     expect(html).not.toContain(labels.providerErrorAuth)
+  })
+
+  /** An exhausted usage limit is announced once, in the server's words naming its end. */
+  it('shows the message of an exhausted usage limit once', () => {
+    const message = 'The usage limit of the account for the AI model is exhausted until 01.01.27, 01:00.'
+    const html = render(
+      build([
+        ...TURN_STARTED,
+        { type: 'ADD_ERROR', message, code: PROVIDER_ERROR_USAGE_LIMIT },
+        { type: 'END_RUN', runId: 'r1' },
+      ]),
+      false,
+    )
+    expect(html.split(message).length - 1).toBe(1)
+    expect(html).not.toContain('error-card-detail')
+    expect(html).not.toContain(labels.providerErrorInvalid)
   })
 
   /** A failure the provider said nothing about still reads as a sentence, not as an empty box. */

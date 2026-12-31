@@ -34,12 +34,18 @@ import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.common.ReactTextControl;
 import com.top_logic.layout.react.control.form.ReactCompactFieldControl;
 import com.top_logic.layout.react.control.form.ReactTextInputControl;
+import com.top_logic.layout.react.field.FieldControlRegistry;
 import com.top_logic.layout.react.field.FieldSpec;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
+import com.top_logic.layout.react.state.TextState;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.view.form.FieldControlService;
+import com.top_logic.layout.view.form.TLInputControl;
+import com.top_logic.layout.view.form.TextInputControlProvider;
+import com.top_logic.layout.view.table.AttributeCellEditing;
 import com.top_logic.layout.view.table.ColumnProviderService;
 import com.top_logic.layout.view.table.ColumnType;
+import com.top_logic.layout.view.table.ValueCellEditing;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLModule;
 import com.top_logic.model.TLObject;
@@ -48,6 +54,8 @@ import com.top_logic.model.TLPrimitive.Kind;
 import com.top_logic.model.TLReference;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.access.StorageMapping;
+import com.top_logic.model.annotate.AnnotationLookup;
+import com.top_logic.model.annotate.TLAnnotation;
 import com.top_logic.model.annotate.ui.MultiLine;
 import com.top_logic.model.annotate.util.AttributeSettings;
 import com.top_logic.model.impl.TLModelImpl;
@@ -149,6 +157,82 @@ public class TestCompactCells extends TestCase {
 
 		assertEquals(ReactCompactFieldControl.class, control.getClass());
 		assertEquals("first, second", ((ReactCompactFieldControl) control).getPreviewText());
+	}
+
+	/** A text of several lines stands in a cell with its first line, which names its invisible characters, too. */
+	public void testMarkInvisibleReachesThePreviewInACell() {
+		for (boolean mark : new boolean[] { true, false }) {
+			TextInputControlProvider.Config config =
+				TypedConfiguration.newConfigItem(TextInputControlProvider.Config.class);
+			config.update(config.descriptor().getProperty(TextInputControlProvider.Config.MARK_INVISIBLE), mark);
+			ReactControl cell = FieldControlRegistry.getInstance().createControl(_context,
+				FieldSpec.of(String.class, "Text").setMultilineRows(3).setCompact(true),
+				new AbstractFieldModel("a\nb"),
+				SimpleInstantiationContext.CREATE_ALWAYS_FAIL_IMMEDIATELY.getInstance(config));
+
+			assertEquals(ReactCompactFieldControl.class, cell.getClass());
+			assertEquals(mark, cell.stateAsJSON().contains(TextState.MARK_INVISIBLE__PROP));
+		}
+	}
+
+	/** The control a column declares displays the values of its attribute, before the one of the attribute. */
+	public void testTheControlOfTheColumnDisplaysTheAttribute() {
+		TLStructuredTypePart part = TLModelUtil.addProperty(_rowType, "title", _textType);
+		assertMarks(false, _controls.createDisplayControl(_context, ColumnType.of(part), "a"));
+		assertMarks(true, _controls.createDisplayControl(_context, ColumnType.of(part).annotatedBy(marking(true)), "a"));
+
+		part.setAnnotation(marking(true).getAnnotation(TLInputControl.class));
+		assertMarks(true, _controls.createDisplayControl(_context, ColumnType.of(part), "a"));
+		assertMarks(false, _controls.createDisplayControl(_context, ColumnType.of(part).annotatedBy(marking(false)), "a"));
+	}
+
+	/** The control a column declares displays and edits computed values, which no attribute holds. */
+	public void testTheControlOfTheColumnDisplaysAComputedValue() {
+		ColumnType plain = ColumnType.of(_textType, false);
+		ColumnType marked = plain.annotatedBy(marking(true));
+
+		assertMarks(false, _controls.createDisplayControl(_context, plain, "a"));
+		assertMarks(true, _controls.createDisplayControl(_context, marked, "a"));
+
+		assertMarks(false, computedCell(plain));
+		assertMarks(true, computedCell(marked));
+	}
+
+	private ReactControl computedCell(ColumnType type) {
+		ValueCellEditing editing = new ValueCellEditing(type, row -> "a", (row, value) -> {
+			// Not written.
+		}, row -> true);
+		return editing.createControl(_context, "row", editing.createModel("row", null, null));
+	}
+
+	/** The control a column declares edits the attribute in a row being edited. */
+	public void testTheControlOfTheColumnEditsTheAttribute() {
+		TLObject row = part("Alpha");
+
+		assertMarks(false, attributeCell(row, new AttributeCellEditing("name", false)));
+		assertMarks(true, attributeCell(row, new AttributeCellEditing("name", false, marking(true))));
+	}
+
+	private ReactControl attributeCell(TLObject row, AttributeCellEditing editing) {
+		return editing.createControl(_context, row, editing.createModel(row, null, null));
+	}
+
+	private static void assertMarks(boolean expected, ReactControl control) {
+		assertEquals(expected, control.stateAsJSON().contains(TextState.MARK_INVISIBLE__PROP));
+	}
+
+	/** Annotations of a column naming a text input that names invisible characters, or not. */
+	private static AnnotationLookup marking(boolean mark) {
+		TextInputControlProvider.Config impl = TypedConfiguration.newConfigItem(TextInputControlProvider.Config.class);
+		impl.update(impl.descriptor().getProperty(TextInputControlProvider.Config.MARK_INVISIBLE), mark);
+		TLInputControl control = TypedConfiguration.newConfigItem(TLInputControl.class);
+		control.setImpl(impl);
+		return new AnnotationLookup() {
+			@Override
+			public <T extends TLAnnotation> T getAnnotation(Class<T> annotationType) {
+				return annotationType.isInstance(control) ? annotationType.cast(control) : null;
+			}
+		};
 	}
 
 	/** A single-line text fits into a cell and is edited there. */
@@ -307,6 +391,7 @@ public class TestCompactCells extends TestCase {
 
 	/**
 	 * Test suite requiring the {@link ColumnProviderService} building the columns under test, the
+	 * {@link FieldControlService} building the cells being edited, the
 	 * {@link AttributeSettings} the test model is built with, the {@link CompatibilityService} the
 	 * transient parts hold their values through, the {@link ThemeFactory} providing the icon of the
 	 * button opening a compact field, the resources and label providers the displays use, and the
@@ -318,6 +403,7 @@ public class TestCompactCells extends TestCase {
 			ServiceTestSetup.createStarterFactoryForModules(
 				ThreadContextManager.Module.INSTANCE,
 				ColumnProviderService.Module.INSTANCE,
+				FieldControlService.Module.INSTANCE,
 				AttributeSettings.Module.INSTANCE,
 				CompatibilityService.Module.INSTANCE,
 				ThemeFactory.Module.INSTANCE,

@@ -888,6 +888,7 @@ public class TestControlStateSchema extends TestCase {
 		control.setVariant(TextVariant.HEADING_SM);
 		control.setTone(TextTone.SECONDARY);
 		control.setAppearance(TextAppearance.PILL);
+		control.setMarkInvisible(true);
 		control.setRole("alert");
 		control.setTooltip("<p>Tooltip</p>", null, false);
 		control.setHidden(false);

@@ -10,6 +10,12 @@
  */
 const SCRIPT_SCHEMES = new Set(['javascript:', 'vbscript:', 'data:']);
 
+/** The browsing context of a link that opens its address in a window or a tab of its own. */
+export const LINK_TARGET = '_blank';
+
+/** The relation of a page opened by such a link to the page it is opened from: none. */
+export const LINK_REL = 'noopener noreferrer';
+
 /** Schemes whose address names a page the browser displays. */
 const PAGE_SCHEMES = new Set(['http:', 'https:']);
 

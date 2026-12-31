@@ -1,4 +1,4 @@
-import { ICON_CLOSE, React, usePart } from 'tl-react-bridge'
+import { ICON_CLOSE, React, usePart, VisibleText, visibleString } from 'tl-react-bridge'
 import type { bundle } from './i18n'
 import type { NoticeTone } from './types'
 
@@ -26,7 +26,9 @@ export function ComposerNotice({
   if (!text) return null
   return (
     <div className={`composer-notice${tone === 'info' ? ' is-neutral' : ''}`} role="status">
-      <span title={detail ? `${labels.errorDetails}: ${detail}` : undefined}>{text}</span>
+      <span title={detail ? visibleString(`${labels.errorDetails}: ${detail}`) : undefined}>
+        <VisibleText text={text} />
+      </span>
       <Button label={labels.dismiss} image={ICON_CLOSE} display="icon-only" appearance="ghost" small onClick={onDismiss} />
     </div>
   )

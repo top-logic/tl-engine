@@ -89,6 +89,9 @@ public class TestChatApprovalDuringTurn extends BasicTestCase {
 
 	private ChatState _chat;
 
+	/** Whether a person confirms every call of the {@link WriteTool}. */
+	private boolean _confirmEveryCall;
+
 	@Override
 	protected void setUp() throws Exception {
 		super.setUp();
@@ -220,6 +223,39 @@ public class TestChatApprovalDuringTurn extends BasicTestCase {
 		assertEquals("Every write after the switch is asked.", List.of("call-1", "call-2"), asked);
 	}
 
+	/** A tool that asks at every call asks while the chat approves automatically. */
+	public void testAutoApproveDoesNotAnswerAToolThatAsksAtEveryCall() throws Exception {
+		_confirmEveryCall = true;
+		_chat.setApprovalMode(ApprovalMode.AUTO_APPROVE);
+		List<String> asked = Collections.synchronizedList(new ArrayList<>());
+		AgentEventListener confirms = event -> {
+			if (event instanceof AgentEvent.ApprovalRequired required
+				&& _store.isPending(required.approvalRequestId())) {
+				asked.add(required.toolCallId());
+				_store.end(required.approvalRequestId(), answer("APPROVED"), null);
+			}
+		};
+
+		AgentResult result = runWrites(2, confirms);
+
+		assertEquals(StopReason.COMPLETE, result.stopReason());
+		assertEquals(List.of("call-0", "call-1"), asked);
+	}
+
+	/** A person answers in a chat window in every mode, and nobody in a run without a person. */
+	public void testOnlyARunWithAPersonCanConfirm() {
+		RunOrigin window = RunOrigin.window(TLContextManager.getSubSession(), account);
+		for (ApprovalMode mode : ApprovalMode.values()) {
+			_chat.setApprovalMode(mode);
+			assertTrue(context(window).canConfirm());
+			assertFalse("A scheduled run has nobody to ask.", context(window.withUnattended()).canConfirm());
+		}
+	}
+
+	private ToolContext context(RunOrigin origin) {
+		return ChatProcessor.buildToolContext(_store, origin, _chat, null, new CancellationToken());
+	}
+
 	/**
 	 * Runs a turn in which the model makes the given number of writes one after the other, with the
 	 * approval callback of a chat run over {@link #_chat}.
@@ -241,7 +277,7 @@ public class TestChatApprovalDuringTurn extends BasicTestCase {
 		Conversation conversation = new Conversation();
 		conversation.add(new UserMessage("u1", Instant.now(), List.of(new TextContent("Write."))));
 		ToolCatalog catalog = new ToolCatalog();
-		catalog.register(new WriteTool());
+		catalog.register(new WriteTool(_confirmEveryCall));
 		catalog.freeze();
 		ApprovalCallback approval =
 			ChatProcessor.buildToolContext(_store, RunOrigin.window(TLContextManager.getSubSession(), account), _chat, null, token)
@@ -316,6 +352,17 @@ public class TestChatApprovalDuringTurn extends BasicTestCase {
 	private static final class WriteTool implements Tool {
 
 		static final String NAME = "write";
+
+		private final boolean _everyCall;
+
+		WriteTool(boolean everyCall) {
+			_everyCall = everyCall;
+		}
+
+		@Override
+		public boolean confirmEveryCall() {
+			return _everyCall;
+		}
 
 		@Override
 		public String name() {

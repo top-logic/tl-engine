@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<objectlist xmlns="http://www.top-logic.com/ns/meta/5.8">
+	<metaobjects>
+		<metaobject
+			object_name="TestEventsWithoutHistory"
+			super_class="GenericObject"
+			versioned="false"
+		/>
+	</metaobjects>
+</objectlist>

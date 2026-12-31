@@ -121,6 +121,28 @@ public class ScriptDueDates implements DueDateSource<TLObject> {
 		_date = compile(config.getDate(), withoutSecurity);
 	}
 
+	private ScriptDueDates(ScriptDueDates original, Function<String, ?> values) {
+		_variables = original._variables;
+		_values = values;
+		_objects = original._objects;
+		_date = original._date;
+	}
+
+	/**
+	 * The same expressions with other values of the variables.
+	 *
+	 * <p>
+	 * The expressions are not compiled again. The result can be used independently of this instance.
+	 * </p>
+	 *
+	 * @param values
+	 *        Delivers the current value of the variable with the given name. Called for each
+	 *        evaluation.
+	 */
+	public ScriptDueDates withValues(Function<String, ?> values) {
+		return new ScriptDueDates(this, values);
+	}
+
 	private QueryExecutor compile(Expr expr, boolean withoutSecurity) {
 		return ScriptImplementation.compile(Expr.Define.withVariables(_variables, expr), withoutSecurity);
 	}

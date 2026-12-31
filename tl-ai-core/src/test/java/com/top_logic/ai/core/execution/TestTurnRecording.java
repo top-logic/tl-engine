@@ -6,9 +6,11 @@
 package com.top_logic.ai.core.execution;
 
 import java.io.IOException;
+import java.lang.reflect.RecordComponent;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -46,6 +48,7 @@ import com.top_logic.ai.core.session.persist.messages.ToolCallPartDto;
 import com.top_logic.ai.core.tools.script.TLScriptExecutor;
 import com.top_logic.ai.tool.api.ReadSource;
 import com.top_logic.ai.tool.api.ToolMode;
+import com.top_logic.basic.xml.TagUtil;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.layout.provider.LabelProviderService;
 import com.top_logic.model.search.expr.SearchExpression;
@@ -62,6 +65,9 @@ public class TestTurnRecording extends BasicTestCase {
 	private static final String MODEL = "test-model";
 
 	private static final String PROVIDER = "test-provider";
+
+	/** Turns the writing direction. */
+	private static final String INVISIBLE = "\u202E";
 
 	/** The turns that carry a rating, as an evaluation asks for them. */
 	private static final String RATED_TURNS =
@@ -214,6 +220,112 @@ public class TestTurnRecording extends BasicTestCase {
 			assertTrue(html, html.contains("aiTrKind"));
 			assertFalse(type + " has no name: " + html, html.contains("aiTrKind\">" + type + "<"));
 		});
+	}
+
+	/**
+	 * Every text a part holds is text in the transcript: markup in it is no markup, and its invisible
+	 * characters are named. The names and arguments of the tools are among these texts.
+	 */
+	public void testTranscriptShowsTextsAsText() throws ReflectiveOperationException {
+		Map<Class<?>, Set<String>> shown = Map.ofEntries(
+			Map.entry(Part.TextPart.class, Set.of("text")),
+			Map.entry(Part.FilePart.class, Set.of("fileId", "name", "mediaType")),
+			Map.entry(Part.ThinkingPart.class, Set.of("text")),
+			Map.entry(Part.ToolCallPart.class,
+				Set.of("toolName", "argsJson", "result", "errorMessage", "denyReason")),
+			Map.entry(Part.ApprovalPart.class, Set.of("toolName", "argsJson", "displayReason", "userComment")),
+			Map.entry(Part.InteractionPart.class,
+				Set.of("interactionType", "question", "header", "options", "userResponse")),
+			Map.entry(Part.SystemPart.class, Set.of("details")),
+			Map.entry(Part.DelegationPart.class,
+				Set.of("fromAgent", "toAgent", "inputSummary", "resultSummary", "text")),
+			Map.entry(Part.SubagentPart.class, Set.of("subagentId", "agentName", "task", "summary")),
+			Map.entry(Part.CompactionPart.class, Set.of("trigger")),
+			Map.entry(Part.ErrorPart.class, Set.of("kind", "message")),
+			Map.entry(Part.TransactionPart.class, Set.of("reason")));
+		assertEquals(Set.of(Part.class.getPermittedSubclasses()), shown.keySet());
+
+		for (Map.Entry<Class<?>, Set<String>> entry : shown.entrySet()) {
+			String html = transcriptOf((Part) hostilePart(entry.getKey()));
+			assertShownAsText(html, entry.getValue());
+		}
+	}
+
+	/** The same for the message of the user, the context of the turn and the name of the model. */
+	public void testTranscriptShowsTextsOfTheTurnAsText() {
+		AgentExecutionStore store = AgentExecutionStore.getInstance();
+		AgentExecution run = newRun(store, "turns-hostile");
+		ConversationLog log = new ConversationLog();
+		com.top_logic.ai.core.session.Turn turn = log.startTurn();
+		turn.setModel(hostile("model"));
+		turn.setTurnContext(hostile("context"));
+		turn.setUserParts(List.of(new Part.TextPart("q", Instant.now(), hostile("question"))));
+		log.completeTurn();
+		store.writeTurns(run, ConversationLogSerializer.toDtos(log.turns()));
+
+		assertShownAsText(transcriptHtml(reread(run)), Set.of("model", "context", "question"));
+		assertEquals("The recorded text is unchanged.", hostile("question"),
+			store.turnsOf(run).get(0).getQuestion());
+	}
+
+	private static void assertShownAsText(String html, Set<String> names) {
+		assertFalse(html, html.contains("errorFragmentContainer"));
+		assertFalse("Markup of a text is markup: " + html, html.contains("<img"));
+		assertFalse("An invisible character is not named: " + html, html.contains(INVISIBLE));
+		for (String name : names) {
+			assertTrue(name + " is not shown as text: " + html,
+				html.contains(TagUtil.encodeXML("<img src=x onerror=" + name + "()>") + "U+202E"));
+		}
+	}
+
+	/** A text with markup and a character that turns the writing direction. */
+	private static String hostile(String name) {
+		return "<img src=x onerror=" + name + "()>" + INVISIBLE + "\"'";
+	}
+
+	/** A part of the given kind, each of its texts being the {@link #hostile(String)} one of its name. */
+	private static Object hostilePart(Class<?> type) throws ReflectiveOperationException {
+		RecordComponent[] components = type.getRecordComponents();
+		Object[] values = new Object[components.length];
+		for (int n = 0; n < components.length; n++) {
+			values[n] = hostileValue(components[n]);
+		}
+		return type.getDeclaredConstructor(
+			Arrays.stream(components).map(RecordComponent::getType).toArray(Class<?>[]::new)).newInstance(values);
+	}
+
+	private static Object hostileValue(RecordComponent component) {
+		Class<?> type = component.getType();
+		String name = component.getName();
+		if (type == String.class) {
+			return hostile(name);
+		}
+		if (type == Instant.class) {
+			return Instant.now();
+		}
+		if (type == int.class) {
+			return Integer.valueOf(1);
+		}
+		if (type == long.class) {
+			return Long.valueOf(1);
+		}
+		if (type == boolean.class) {
+			return Boolean.FALSE;
+		}
+		if (type.isEnum()) {
+			return type.getEnumConstants()[0];
+		}
+		if (type == TokenUsage.class) {
+			return TokenUsage.EMPTY;
+		}
+		if (type == List.class) {
+			return switch (name) {
+				case "options" -> List.of(hostile(name));
+				case "childParts" -> List.of(new Part.TextPart("child", Instant.now(), hostile("text")));
+				default -> List.of();
+			};
+		}
+		return null;
 	}
 
 	/** The transcript of a run whose only turn holds the given part. */

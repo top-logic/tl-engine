@@ -6,10 +6,30 @@
 		<config config:interface="com.top_logic.gui.config.ApplicationCustomizations$Config">
 			<customizations>
 				<!--
-					The script uses implicit parameters (the parameters of the operation). The plain editor
-					does not check the script, the TL-Script editor would reject the undeclared variables.
+					The scripts use implicit parameters (the parameters of the operation). The plain editor
+					does not check a script, the TL-Script editor would reject the undeclared variables.
 				-->
 				<property name="com.top_logic.service.openapi.server.impl.ServiceMethodBuilderByExpression$Config#operation">
+					<annotations>
+						<property-editor value="com.top_logic.layout.form.values.edit.editor.PlainEditor"/>
+					</annotations>
+				</property>
+				<property name="com.top_logic.service.openapi.server.stream.ChangeEventSource$Config#content">
+					<annotations>
+						<property-editor value="com.top_logic.layout.form.values.edit.editor.PlainEditor"/>
+					</annotations>
+				</property>
+				<property name="com.top_logic.service.openapi.server.stream.DueDateEventSource$Config#content">
+					<annotations>
+						<property-editor value="com.top_logic.layout.form.values.edit.editor.PlainEditor"/>
+					</annotations>
+				</property>
+				<property name="com.top_logic.service.openapi.server.stream.DueDateEventSource$Config#date">
+					<annotations>
+						<property-editor value="com.top_logic.layout.form.values.edit.editor.PlainEditor"/>
+					</annotations>
+				</property>
+				<property name="com.top_logic.service.openapi.server.stream.DueDateEventSource$Config#objects">
 					<annotations>
 						<property-editor value="com.top_logic.layout.form.values.edit.editor.PlainEditor"/>
 					</annotations>

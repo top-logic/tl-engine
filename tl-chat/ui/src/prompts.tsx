@@ -1,8 +1,26 @@
 import { React, VisibleText, isCompositionKey, usePart, useScrollArea } from 'tl-react-bridge'
-import { SIGN_IN_CANCELLED, type InteractionAnswer, type SignInOutcome, type SignInStart } from './api'
+import {
+  SIGN_IN_CANCELLED,
+  type ElicitationOutcome,
+  type ElicitationResponse,
+  type ElicitationValues,
+  type InteractionAnswer,
+  type SignInOutcome,
+  type SignInStart,
+} from './api'
 import type { bundle } from './i18n'
-import { deadlineOf, type ChatAction } from './reducer'
-import { DisclosureHead } from './disclosure-head'
+import type { ChatAction } from './reducer'
+import { ElicitationCard } from './elicitation'
+import {
+  AskedBy,
+  ChoiceOption,
+  Countdown,
+  NotDelivered,
+  openBlankWindow,
+  OverlayCard,
+  showPage,
+  useTimeLeft,
+} from './prompt-card'
 import { isPicture, MessageFiles } from './message-files'
 import { sizeLabel } from './attachments'
 import { ToolId } from './tool-id'
@@ -12,7 +30,6 @@ import {
   type ApprovalOutcome,
   type ApprovalPreview,
   type ApprovalRequest,
-  type Asker,
   type InteractionEnd,
   type InteractionRequest,
   type SignInPrompt,
@@ -30,6 +47,7 @@ export function PromptStack({
   onRespond,
   onSignIn,
   onStartSignIn,
+  onAnswerElicitation,
   onAnswered,
   labels,
   dispatch: dispatchAction,
@@ -42,6 +60,12 @@ export function PromptStack({
   onSignIn: (requestId: string, token: string) => Promise<SignInOutcome>
   /** Starts the sign-in at the page of the service for a sign-in card; throws when the command did not reach the server. */
   onStartSignIn: (requestId: string) => Promise<SignInStart>
+  /** Answers a question of a service; throws when the command did not reach the server. */
+  onAnswerElicitation: (
+    requestId: string,
+    response: ElicitationResponse,
+    values?: ElicitationValues,
+  ) => Promise<ElicitationOutcome>
   /** The user has answered a card, which goes: the host moves the focus on. */
   onAnswered?: () => void
   labels: Labels
@@ -71,59 +95,22 @@ export function PromptStack({
             labels={labels}
             dispatch={dispatch}
           />
+        ) : item.interactionType === 'elicitation' ? (
+          item.elicitation ? (
+            <ElicitationCard
+              key={item.id}
+              item={item}
+              elicitation={item.elicitation}
+              onAnswer={onAnswerElicitation}
+              labels={labels}
+              dispatch={dispatch}
+            />
+          ) : null
         ) : (
           <QuestionCard key={item.id} item={item} onRespond={onRespond} labels={labels} dispatch={dispatch} />
         ),
       )}
     </div>
-  )
-}
-
-function formatCountdown(ms: number): string {
-  const total = Math.max(0, Math.round(ms / 1000))
-  const minutes = Math.floor(total / 60)
-  const seconds = total % 60
-  return minutes ? `${minutes}:${String(seconds).padStart(2, '0')}` : `${seconds}s`
-}
-
-/**
- * How long the user still has to answer, in milliseconds, kept current every second; `null` for a
- * card that carries no deadline.
- *
- * The deadline is the server's (see {@link deadlineOf}), so a card whose time has run out is one the
- * agent stopped waiting for, whether or not the server has said so yet.
- */
-function useTimeLeft(item: ApprovalRequest | InteractionRequest): number | null {
-  const deadline = deadlineOf(item)
-  const [left, setLeft] = useState(() => (deadline ? deadline - Date.now() : 0))
-
-  useEffect(() => {
-    if (!deadline) return
-    const tick = () => setLeft(deadline - Date.now())
-    tick()
-    const timer = window.setInterval(tick, 1000)
-    return () => window.clearInterval(timer)
-  }, [deadline])
-
-  return deadline ? left : null
-}
-
-/**
- * The time left to answer. Nothing is shown for a request that carries no deadline, and a request
- * whose time has run out says so rather than counting into negative numbers.
- */
-function Countdown({ left, labels }: { left: number | null; labels: Labels }) {
-  if (left === null) return null
-  if (left <= 0) {
-    return <span className="prompt-countdown is-over">{labels.timeIsUp}</span>
-  }
-  const urgent = left < 30_000
-  return (
-    <span className={`prompt-countdown${urgent ? ' is-urgent' : ''}`}>
-      <span className="prompt-clock" aria-hidden="true" />
-      <time dateTime={`PT${Math.round(left / 1000)}S`}>{formatCountdown(left)}</time>
-      <span className="sr-only">{labels.leftToAnswer}</span>
-    </span>
   )
 }
 
@@ -146,69 +133,6 @@ function useAnswer(onRespond: (answer: InteractionAnswer) => Promise<void>) {
     done()
   }
   return { failed, answer }
-}
-
-/** The line in a card whose answer did not reach the server. */
-function NotDelivered({ failed, labels }: { failed: boolean; labels: Labels }) {
-  return failed ? (
-    <p className="prompt-card-error" role="alert">
-      {labels.answerNotDelivered}
-    </p>
-  ) : null
-}
-
-/**
- * A card over the composer: its head, its content and its buttons. A card taller than the chat
- * scrolls its content only, so its buttons and the line saying what went wrong with one of them
- * always stay in view. Where the content goes on, it fades out towards the edge (`tl-scroll-area`): the
- * user must see that there is more before answering.
- */
-function OverlayCard({
-  kind,
-  title,
-  countdown,
-  labels,
-  children,
-  problem,
-  footer,
-}: {
-  kind: string
-  title: React.ReactNode
-  countdown: React.ReactNode
-  labels: Labels
-  children: React.ReactNode
-  /** What went wrong with the user's last answer, beside the buttons. */
-  problem?: React.ReactNode
-  footer: React.ReactNode
-}) {
-  const [open, setOpen] = useState(true)
-  const bodyId = React.useId()
-  const scrollArea = useScrollArea()
-  return (
-    <section className={`prompt-card${open ? '' : ' is-collapsed'}`}>
-      <DisclosureHead
-        className="prompt-card-head"
-        expanded={open}
-        label={open ? labels.collapse(kind) : labels.expand(kind)}
-        controls={bodyId}
-        onToggle={() => setOpen((value) => !value)}
-      >
-        <strong>{kind}</strong>
-        {open ? null : <span className="prompt-card-bar">{title}</span>}
-        {countdown}
-      </DisclosureHead>
-      {open ? (
-        <div id={bodyId} className="prompt-card-panel">
-          <div ref={scrollArea} className="prompt-card-content tl-scroll-area">
-            <h3 className="prompt-card-title">{title}</h3>
-            {children}
-          </div>
-          {problem}
-          <footer className="prompt-card-footer">{footer}</footer>
-        </div>
-      ) : null}
-    </section>
-  )
 }
 
 /**
@@ -579,68 +503,6 @@ function ApprovalCard({
   )
 }
 
-/**
- * The line that names the background subagent asking, so that the user does not answer a worker
- * believing the agent they talk to asked. Nothing when that agent asks itself.
- */
-function AskedBy({ asker, labels }: { asker?: Asker; labels: Labels }) {
-  if (!asker) return null
-  return (
-    <p className="prompt-card-asker">
-      <VisibleText text={labels.askedBySubagent(asker.subagentId, asker.agent)} />
-    </p>
-  )
-}
-
-/**
- * One answer a question offers, drawn the way the engine draws the options of a choice field: a
- * checkbox (the part `Checkbox`) where several answers may be chosen, a native radio button of the
- * question's group where one is chosen. The letter, the answer and its description are the label,
- * which names the input and is part of its hit area.
- */
-function ChoiceOption({
-  multiSelect,
-  group,
-  letter,
-  text,
-  description,
-  checked,
-  onChoose,
-}: {
-  multiSelect: boolean
-  /** The name of the radio group of the question. */
-  group: string
-  letter: string
-  text: string
-  description?: string
-  checked: boolean
-  onChoose: () => void
-}) {
-  const Checkbox = usePart('Checkbox')
-  const label = (
-    <>
-      <span className="prompt-letter">{letter}</span>
-      <span>
-        <VisibleText text={text} />
-        {description ? (
-          <em>
-            <VisibleText text={description} />
-          </em>
-        ) : null}
-      </span>
-    </>
-  )
-  if (multiSelect) {
-    return <Checkbox checked={checked} label={label} onChange={onChoose} />
-  }
-  return (
-    <label className="tl-choice tl-type-body">
-      <input type="radio" className="tl-radio" name={group} checked={checked} onChange={onChoose} />
-      {label}
-    </label>
-  )
-}
-
 function QuestionCard({
   item,
   onRespond,
@@ -831,7 +693,7 @@ function SignInCard({
    */
   const openServicePage = async () => {
     if (starting) return
-    const page = window.open('', '_blank')
+    const page = openBlankWindow()
     if (!page) {
       setOpened(false)
       setProblem(labels.signInPopupBlocked)
@@ -847,11 +709,7 @@ function SignInCard({
     }
     setStarting(false)
     if (start.kind === 'started' && isWebAddress(start.url)) {
-      // The page of the service must not reach back into this window.
-      page.opener = null
-      page.location.href = start.url
-      // The person signs in there: put it in front of this page.
-      page.focus()
+      showPage(page, start.url)
       setOpened(true)
       return
     }

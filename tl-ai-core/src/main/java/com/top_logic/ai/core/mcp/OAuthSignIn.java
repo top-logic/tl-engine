@@ -9,6 +9,7 @@ import java.io.IOException;
 import java.net.URI;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.ConcurrentHashMap;
@@ -42,6 +43,7 @@ import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.SimpleInstantiationContext;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.annotation.Label;
+import com.top_logic.basic.config.annotation.MapBinding;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.order.DisplayOrder;
@@ -124,7 +126,7 @@ public class OAuthSignIn extends SignIn<OAuthSignIn.Config<?>> {
 	 * Configuration options for {@link OAuthSignIn}.
 	 */
 	@DisplayOrder({ Config.LABEL, Config.DESCRIPTION, Config.HINT, Config.ISSUER, Config.SCOPE, Config.CLIENT_ID,
-		Config.CLIENT_AUTHENTICATION })
+		Config.CLIENT_AUTHENTICATION, Config.AUTHORIZATION_PARAMETERS })
 	public interface Config<I extends OAuthSignIn> extends SignIn.Config<I> {
 
 		/** Configuration property name for {@link #getClientId()}. */
@@ -138,6 +140,9 @@ public class OAuthSignIn extends SignIn<OAuthSignIn.Config<?>> {
 
 		/** Configuration property name for {@link #getIssuer()}. */
 		String ISSUER = OAuthClientConfig.ISSUER;
+
+		/** Configuration property name for {@link #getAuthorizationParameters()}. */
+		String AUTHORIZATION_PARAMETERS = OAuthClientConfig.AUTHORIZATION_PARAMETERS;
 
 		/**
 		 * The client ID under which the application is registered at the authorization server of
@@ -157,7 +162,8 @@ public class OAuthSignIn extends SignIn<OAuthSignIn.Config<?>> {
 		 * endpoint, e.g. with a client secret.
 		 *
 		 * <p>
-		 * Without it, the client is a public client, which PKCE alone protects.
+		 * Without it, the client is a public client, which PKCE alone protects. With it but without
+		 * a client ID, the sign-in counts as not set up: the application leaves the server out.
 		 * </p>
 		 */
 		@Name(CLIENT_AUTHENTICATION)
@@ -188,6 +194,19 @@ public class OAuthSignIn extends SignIn<OAuthSignIn.Config<?>> {
 		@Name(ISSUER)
 		@Nullable
 		String getIssuer();
+
+		/**
+		 * Additional parameters of the address of the sign-in page of the service.
+		 *
+		 * <p>
+		 * Some services need them for a sign-in that lasts, e.g. <code>access_type=offline</code> and
+		 * <code>prompt=consent</code> at Google. Parameters that the sign-in sets itself, e.g.
+		 * <code>scope</code> and <code>state</code>, are not allowed here.
+		 * </p>
+		 */
+		@Name(AUTHORIZATION_PARAMETERS)
+		@MapBinding(tag = "parameter", key = "name", attribute = "value")
+		Map<String, String> getAuthorizationParameters();
 
 	}
 
@@ -281,6 +300,17 @@ public class OAuthSignIn extends SignIn<OAuthSignIn.Config<?>> {
 	public OAuthSignIn(InstantiationContext context, Config<?> config) {
 		super(context, config);
 		_configuredAuthentication = context.getInstance(config.getClientAuthentication());
+		AuthorizationCodeLogin.checkParameters(context, config.getAuthorizationParameters());
+	}
+
+	/**
+	 * Whether a client is configured, or the application may find one itself. A client that
+	 * authenticates but has no {@link Config#getClientId() client ID} is not set up, e.g. because the
+	 * variable with its ID has no value.
+	 */
+	@Override
+	boolean isSetUp() {
+		return getConfig().getClientAuthentication() == null || getConfig().getClientId() != null;
 	}
 
 	@Override
@@ -449,6 +479,7 @@ public class OAuthSignIn extends SignIn<OAuthSignIn.Config<?>> {
 			config.setIssuer(identity.issuer());
 			config.setClientId(identity.clientId());
 			config.setScope(scope);
+			config.setAuthorizationParameters(getConfig().getAuthorizationParameters());
 			config.setRenewalMargin(RENEWAL_MARGIN);
 			config.setDefaultTokenLifetime(DEFAULT_TOKEN_LIFETIME);
 			return new OAuthClient(RUNTIME, config, authentication(identity));

@@ -32,6 +32,11 @@ public final class InteractionType {
 	public static final String CHOICE_CLASSIFIER = "CHOICE";
 
 	/**
+	 * Name of the classifier <code>ELICITATION</code> in enumeration {@value #TYPE_NAME}.
+	 */
+	public static final String ELICITATION_CLASSIFIER = "ELICITATION";
+
+	/**
 	 * Name of the classifier <code>QUESTION</code> in enumeration {@value #TYPE_NAME}.
 	 */
 	public static final String QUESTION_CLASSIFIER = "QUESTION";
@@ -60,6 +65,13 @@ public final class InteractionType {
 	 */
 	public static com.top_logic.model.TLClassifier choiceClassifier() {
 		return type().getClassifier(CHOICE_CLASSIFIER);
+	}
+
+	/**
+	 * Lookup the classifier {@value #ELICITATION_CLASSIFIER} of enumeration {@value #TYPE_NAME}.
+	 */
+	public static com.top_logic.model.TLClassifier elicitationClassifier() {
+		return type().getClassifier(ELICITATION_CLASSIFIER);
 	}
 
 	/**

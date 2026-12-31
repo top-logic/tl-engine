@@ -97,6 +97,14 @@ public abstract class SignIn<C extends SignIn.Config<?>> extends AbstractConfigu
 	public abstract McpSignInMethod getMethod();
 
 	/**
+	 * Whether the configuration has all that a sign-in needs. A server whose sign-in is not set up
+	 * is left out, see {@link McpServerRegistry#isSetUp(String)}.
+	 */
+	boolean isSetUp() {
+		return true;
+	}
+
+	/**
 	 * Whether a person must sign in before the agent of the person uses the server.
 	 */
 	boolean required() {

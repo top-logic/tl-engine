@@ -17,7 +17,7 @@ import {
   visibleString,
 } from 'tl-react-bridge'
 import DOMPurify from 'dompurify'
-import { marked } from 'marked'
+import { Marked, marked } from 'marked'
 import { archivedPageHref, screenshotHref } from './api'
 import { excerptFields, kindIcon, sourceDetail, sourceHref, sourceOrigin } from './citations'
 import { highlight, languageLabel } from './highlight'
@@ -200,6 +200,68 @@ export function renderMarkdown(text: string, labels: Labels, citations?: Citatio
     return withVisibleText(DOMPurify.sanitize(raw))
   } finally {
     DOMPurify.removeHook('afterSanitizeAttributes', preview)
+  }
+}
+
+/**
+ * Whether a service may send the user to the address: `https`, or `http` on this computer. Must match
+ * `ElicitationRequest#isAllowedAddress`.
+ */
+export function isServiceAddress(url: string): boolean {
+  try {
+    const { protocol, hostname } = new URL(url)
+    return protocol === 'https:' || (protocol === 'http:' && hostname === 'localhost')
+  } catch {
+    return false
+  }
+}
+
+/** A parser of its own for {@link renderServiceText}: raw HTML and pictures are the characters they are written with. */
+const serviceMarked = new Marked({
+  gfm: true,
+  breaks: true,
+  renderer: {
+    html: ({ raw }) => escapeHtml(raw),
+    image: ({ raw }) => escapeHtml(raw),
+  },
+})
+
+/** What {@link renderServiceText} lets through: text and its structure, nothing the browser loads by itself. */
+const SERVICE_TEXT = {
+  ALLOWED_TAGS: [
+    'a', 'blockquote', 'br', 'code', 'del', 'em', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'hr', 'li', 'ol', 'p', 'pre',
+    'strong', 'table', 'tbody', 'td', 'th', 'thead', 'tr', 'ul',
+  ],
+  ALLOWED_ATTR: ['href', 'start'],
+  ALLOW_DATA_ATTR: false,
+  ALLOW_ARIA_ATTR: false,
+}
+
+/**
+ * The text of a service outside of the application (an MCP server) as markup.
+ *
+ * Nobody but the service vouches for the text. So it holds no pictures and nothing else that the
+ * browser loads without a click, raw HTML stays the text it is, and a link leads only to an address
+ * the service may name ({@link isServiceAddress}), in a tab of its own and with the address as its
+ * tooltip. Every invisible character is named, as in an answer.
+ */
+export function renderServiceText(text: string): string {
+  const links = (node: Element) => {
+    if (node.nodeName !== 'A') return
+    const target = node.getAttribute('href') ?? ''
+    if (!isServiceAddress(target)) {
+      node.removeAttribute('href')
+      return
+    }
+    node.setAttribute('title', visibleString(target))
+    node.setAttribute('target', LINK_TARGET)
+    node.setAttribute('rel', LINK_REL)
+  }
+  DOMPurify.addHook('afterSanitizeAttributes', links)
+  try {
+    return withVisibleText(DOMPurify.sanitize(serviceMarked.parse(text || '') as string, SERVICE_TEXT))
+  } finally {
+    DOMPurify.removeHook('afterSanitizeAttributes', links)
   }
 }
 

@@ -211,7 +211,8 @@ public class TestHttpMcpTransportEndpoint extends TestCase {
 				fail("No connection to " + target + ", the requests went to " + _requests + ": " + ex);
 			}
 			assertEquals(1, connection.tools().size());
-			McpSchema.CallToolResult result = connection.callTool(TOOL, Collections.emptyMap());
+			McpToolOutcome outcome = connection.callTool(McpToolCall.unattended(TOOL, Collections.emptyMap()));
+			McpSchema.CallToolResult result = ((McpToolOutcome.Completed) outcome).result();
 			assertEquals("called", ((McpSchema.TextContent) result.content().get(0)).text());
 		} finally {
 			connection.close();

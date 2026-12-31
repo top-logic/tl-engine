@@ -1,5 +1,5 @@
 ---
-description: Read before connecting agents to an external MCP server at which each person signs in with their own account (an MCP server in the context of the person): the <sign-in> of HttpMcpTransport (AutomaticSignIn by default, which also detects a server without sign-in, TokenSignIn, OAuthSignIn; label, hint, description, issuer, client-id, scope, client-authentication), how the application finds the authorization server (RFC 9728) and its client (client metadata document /mcp-sign-in/client, dynamic client registration RFC 7591, configured client-id), the callback address /mcp-sign-in/callback to register at the service (McpSignInServlet, %HOST% / tl_host behind a reverse proxy, the SameSite of the session cookie), max-user-connections and user-connection-idle-seconds of McpServerRegistry, tool rights per server (<servers> of a <group> in <tool-groups>), the placeholder tool mcp__<server>, the sign-in card of the chat and the dialog "Sign in to service" under Connected applications, runs without a chat and run-as, how McpSignInService stores the tokens (tl.ai.mcp:McpSignIn, McpSignInSecret, key-secret), the administration section MCP sign-ins, and the limits (no revocation at the service, no step-up after 403, pending OAuth logins on one cluster node).
+description: Read before connecting agents to an external MCP server at which each person signs in with their own account (an MCP server in the context of the person): the <sign-in> of HttpMcpTransport (AutomaticSignIn by default, which also detects a server without sign-in, TokenSignIn, OAuthSignIn; label, hint, description, issuer, client-id, scope, client-authentication, authorization-parameters), how the application finds the authorization server (RFC 9728) and its client (client metadata document /mcp-sign-in/client, dynamic client registration RFC 7591, configured client-id), the callback address /mcp-sign-in/callback to register at the service (McpSignInServlet, %HOST% / tl_host behind a reverse proxy, the SameSite of the session cookie), the ready connection to Gmail (mcp-gmail.xml, mcp-gmail.config.xml, tl_gmail_client_id, tl_gmail_client_secret, the steps at Google), max-user-connections and user-connection-idle-seconds of McpServerRegistry, tool rights per server (<servers> of a <group> in <tool-groups>), the placeholder tool mcp__<server>, the sign-in card of the chat and the dialog "Sign in to service" under Connected applications, runs without a chat and run-as, how McpSignInService stores the tokens (tl.ai.mcp:McpSignIn, McpSignInSecret, key-secret), the administration section MCP sign-ins, and the limits (no revocation at the service, no step-up after 403, pending OAuth logins on one cluster node).
 order: 66
 ---
 
@@ -55,8 +55,9 @@ expert options `headers`, `tls`, `tool-timeout-seconds`, `max-user-connections` 
 
 ### How the sign-in is detected
 
-`AutomaticSignIn` asks the server once, when the server is first used: it sends an `initialize`
-without credentials and reads the metadata of the server as protected resource (RFC 9728), at the
+`AutomaticSignIn` asks the server once, when the server is first used: it sends a `server/discover`
+without credentials, then an `initialize` when the server knows only the protocol revisions with a
+session ([protocol revisions](doc:ai/protocols#mcp-client)), and reads the metadata of the server as protected resource (RFC 9728), at the
 address of `resource_metadata` in the `WWW-Authenticate` challenge, else at
 `/.well-known/oauth-protected-resource` below the host.
 
@@ -96,6 +97,7 @@ MCP server as `resource` (RFC 8707) and checks the `iss` of the answer (RFC 9207
 | `scope` | What the sign-in asks for, split at spaces. Without it, the `scope` of the challenge of the server, else the `scopes_supported` of its metadata. The token requests (the exchange of the code and the renewal) send no scope: the grant keeps the scope the person agreed to. |
 | `client-id` | The client under which the application is registered at the authorization server. Needed only where the application cannot register itself, see below. |
 | `client-authentication` | How the configured client authenticates, e.g. with a client secret, a named secret ([secret stores](doc:credentials/secret-stores)). Without it, the client is a public client, which PKCE alone protects. |
+| `authorization-parameters` | Further parameters of the address of the sign-in page, for a service that asks for more than the protocol, e.g. `<parameter name="access_type" value="offline"/>`. A parameter that the sign-in sets itself (`client_id`, `redirect_uri`, `scope`, `state`, `response_type`, `code_challenge`, `code_challenge_method`, `resource`) is a configuration error. |
 
 The application finds its client at the authorization server in this order:
 
@@ -124,6 +126,11 @@ Without any of these the sign-in fails with a message that asks for a `client-id
 </sign-in>
 ```
 
+A sign-in with `client-authentication` but without `client-id` is not set up yet, e.g. because the
+variable that holds the client ID has no value. The application then starts without the server and
+says so in the log: no agent gets a tool or a placeholder of it, and *Connected applications* does
+not offer it. The access rights and the agents may name the server all the same.
+
 ### The address to register at the service
 
 For a configured `client-id`, the administrator registers the application at the service as an
@@ -147,6 +154,47 @@ the site of the service. The engine sets no `SameSite` on the session cookie, so
 its default (`Lax`) and sends the cookie. Keep it so: a container or proxy that sets
 `SameSite=Strict` makes the callback arrive without the session, and the person sees the page "Nobody
 is logged in".
+
+### Gmail
+
+`tl-ai-core` ships the connection of the agent `TL_SingleAgent` to Gmail, through the MCP server of
+Google. Each person signs in with their own Google account, and the agent reads, writes and sends
+mails in the mailbox of this person only. An application switches it on with two lines in its
+`metaConf.txt`:
+
+```
+mcp-gmail.xml
+mcp-gmail.config.xml
+```
+
+Everything else comes from variables:
+
+| Variable | Meaning |
+|--|--|
+| `tl_gmail_client_id` | The client ID of the OAuth client of the application at Google. Without it, the server is left out and the application starts normally. |
+| `tl_gmail_client_secret` | The secret of this client, a named secret ([secret stores](doc:credentials/secret-stores)). |
+| `tl_gmail_scope` | Optional: what a person allows the application, split at spaces. The default is `gmail.readonly`, `gmail.compose` and `gmail.modify`, each after `https://www.googleapis.com/auth/`. |
+| `tl_host` | The public address of the application, see above. |
+
+At Google, in the [Google Cloud console](https://console.cloud.google.com/):
+
+1. Create a project, or select the one of the application.
+2. Under *APIs & Services › Library*, enable the *Gmail API* and the *Gmail MCP server* for this
+   project.
+3. Configure the OAuth consent screen (*Google Auth Platform*): name of the application, the
+   audience (*Internal* for the accounts of the own Google Workspace, else *External*, with the test
+   users as long as Google has not verified the application) and, under *Data access*, the three
+   scopes above.
+4. Create an OAuth client of the type *Web application* and choose the option for AI agents if the
+   console offers it. Enter the redirect URI `<address><context path>/mcp-sign-in/callback`.
+5. Hand the client ID and the client secret to the application in the variables above.
+
+The configuration sends `access_type=offline` and `prompt=consent` with the sign-in: Google issues a
+refresh token only then, and without it the person would have to sign in again after an hour.
+
+The tools belong to the group `mail`, which the file grants to all users. Each call still asks the
+person for approval. An application that grants the group to single roles only removes it from
+`<all-users>` in a file of its own.
 
 ### Connections
 

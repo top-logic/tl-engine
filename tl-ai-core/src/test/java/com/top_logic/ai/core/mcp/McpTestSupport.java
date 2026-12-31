@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 import javax.crypto.KeyGenerator;
 
@@ -116,22 +117,43 @@ final class McpTestSupport {
 
 	/** Runs the given tool as the given person in a run with the given store. */
 	static ToolResult execute(Person person, UserInteractionStore store, Tool tool, ToolContext context) {
+		return execute(person, store, tool, context, Map.of());
+	}
+
+	/** Runs the given tool with the given arguments as the given person in a run with the given store. */
+	static ToolResult execute(Person person, UserInteractionStore store, Tool tool, ToolContext context,
+			Map<String, Object> arguments) {
 		try (UserInteractionStoreBinding.Binding binding = UserInteractionStoreBinding.bind(store)) {
-			return TLContextManager.inPersonContext(person, () -> tool.execute(Map.of(), context));
+			return TLContextManager.inPersonContext(person, () -> tool.execute(arguments, context));
 		}
 	}
 
 	/** The sign-in card of the run, once it is there. */
 	static UserInteractionRequest awaitCard(UserInteractionStore store) throws InterruptedException {
+		return awaitRequest(store, request -> request.getSignIn() != null);
+	}
+
+	/** The question of an MCP server in the run, once it is there, other than the one with the given ID. */
+	static UserInteractionRequest awaitElicitation(UserInteractionStore store, String before) {
+		try {
+			return awaitRequest(store,
+				request -> request.getElicitation() != null && !request.getId().equals(before));
+		} catch (InterruptedException ex) {
+			throw new IllegalStateException(ex);
+		}
+	}
+
+	private static UserInteractionRequest awaitRequest(UserInteractionStore store,
+			Predicate<UserInteractionRequest> expected) throws InterruptedException {
 		long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
 		while (true) {
 			for (UserInteractionRequest request : store.getPendingRequests()) {
-				if (request.getSignIn() != null) {
+				if (expected.test(request)) {
 					return request;
 				}
 			}
 			if (System.nanoTime() > deadline) {
-				throw new AssertionError("No sign-in card.");
+				throw new AssertionError("No card.");
 			}
 			Thread.sleep(10);
 		}

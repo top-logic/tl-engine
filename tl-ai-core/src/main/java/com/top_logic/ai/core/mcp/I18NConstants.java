@@ -81,6 +81,14 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey SIGN_IN_HEADER;
 
 	/**
+	 * Header of the card that shows a question of an MCP server.
+	 *
+	 * @en Question of a service
+	 * @de Rückfrage eines Dienstes
+	 */
+	public static ResKey ELICITATION_HEADER;
+
+	/**
 	 * Where a person signs in at an MCP server without a chat, as the model passes it on.
 	 *
 	 * @en Settings › Connected applications › Sign in to service

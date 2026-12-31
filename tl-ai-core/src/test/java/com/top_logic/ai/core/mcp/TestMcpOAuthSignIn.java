@@ -72,6 +72,7 @@ import com.top_logic.basic.logging.Level;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.tools.CollectingLogListener;
 import com.top_logic.basic.util.ResKey;
+import com.top_logic.credential.oauth.ClientSecretAuthentication;
 import com.top_logic.knowledge.service.HistoryUtils;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.util.Resources;
@@ -220,6 +221,50 @@ public class TestMcpOAuthSignIn extends BasicTestCase {
 			assertNoSecret("message", message, secret);
 			assertNoSecretLogged(log, secret);
 		}
+	}
+
+	/** The configured additional parameters are in the address of the sign-in page. */
+	public void testAdditionalParametersOfTheSignInPage() throws Exception {
+		McpServerRegistry registry = startRegistry("<sign-in class='" + OAuthSignIn.class.getName() + "'"
+			+ " client-id='" + CLIENT_ID + "' issuer='" + _authorization.issuer() + "'><authorization-parameters>"
+			+ "<parameter name='access_type' value='offline'/><parameter name='prompt' value='consent'/>"
+			+ "</authorization-parameters></sign-in>");
+
+		Map<String, String> query = parseForm(registry.startOAuthSignIn(_anna, SERVER, null).getRawQuery());
+
+		assertEquals("offline", query.get("access_type"));
+		assertEquals("consent", query.get("prompt"));
+		assertEquals(CLIENT_ID, query.get("client_id"));
+	}
+
+	/** A parameter that the sign-in sets itself cannot be configured. */
+	public void testReservedParameterIsAConfigurationError() throws Exception {
+		try {
+			startRegistry("<sign-in class='" + OAuthSignIn.class.getName() + "' client-id='" + CLIENT_ID + "'>"
+				+ "<authorization-parameters><parameter name='state' value='x'/></authorization-parameters></sign-in>");
+			fail("The state is set by the sign-in.");
+		} catch (RuntimeException | AssertionError ex) {
+			assertTrue(McpTestSupport.stackTrace(ex), McpTestSupport.stackTrace(ex).contains("state"));
+		}
+	}
+
+	/**
+	 * A sign-in with a client authentication but without a client ID is not set up: the server is
+	 * left out without an error, no agent gets a tool or a placeholder of it, and no person is
+	 * offered the sign-in. Its name stays known, for the access rights that name it.
+	 */
+	public void testSignInWithoutClientIdIsNotSetUp() throws Exception {
+		McpServerRegistry registry = startRegistry("<sign-in class='" + OAuthSignIn.class.getName() + "' client-id=''"
+			+ " issuer='" + _authorization.issuer() + "'><client-authentication class='"
+			+ ClientSecretAuthentication.class.getName() + "'><secret name='no_such_secret'/></client-authentication>"
+			+ "</sign-in>");
+
+		assertFalse(registry.isSetUp(SERVER));
+		assertFalse("Agents cannot use the server.", registry.getServerNames().contains(SERVER));
+		assertTrue("The name stays known.", registry.getConfiguredServerNames().contains(SERVER));
+		assertFalse(registry.isUserContext(SERVER));
+		assertFalse(registry.isPlaceholder(SERVER));
+		assertFalse(registry.takesOAuth(SERVER));
 	}
 
 	/**
@@ -800,7 +845,8 @@ public class TestMcpOAuthSignIn extends BasicTestCase {
 	}
 
 	private static McpTool tool(McpServerRegistry registry) {
-		return new McpTool(SERVER, "tool", "Answers.", "{}", registry, new McpSignInPrompt(() -> LONG_WAIT));
+		return new McpTool(SERVER, "tool", "Answers.", "{}", registry, new McpSignInPrompt(() -> LONG_WAIT),
+			new McpElicitationPrompt(() -> LONG_WAIT));
 	}
 
 	private String call(Person person) {

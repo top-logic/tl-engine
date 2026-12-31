@@ -1,7 +1,7 @@
 package com.top_logic.ai.chat.api.messages;
 
 /**
- * A pending human-in-the-loop request (approval/question/choice/sign-in) awaiting the current
+ * A pending human-in-the-loop request (approval/question/choice/sign-in/elicitation) awaiting the current
  * user, with the chat session it belongs to, as a {@link RunStateEvent} lists it.
  */
 public class PendingInteractionDto extends de.haumacher.msgbuf.data.AbstractDataObject implements de.haumacher.msgbuf.data.ReflectiveDataObject {
@@ -70,6 +70,9 @@ public class PendingInteractionDto extends de.haumacher.msgbuf.data.AbstractData
 	/** @see #getSignIn() */
 	public static final String SIGN_IN__PROP = "signIn";
 
+	/** @see #getElicitation() */
+	public static final String ELICITATION__PROP = "elicitation";
+
 	private String _requestId = "";
 
 	private String _type = "";
@@ -106,6 +109,8 @@ public class PendingInteractionDto extends de.haumacher.msgbuf.data.AbstractData
 
 	private com.top_logic.ai.chat.api.messages.SignInDto _signIn = null;
 
+	private com.top_logic.ai.chat.api.messages.ElicitationDto _elicitation = null;
+
 	/**
 	 * Creates a {@link PendingInteractionDto} instance.
 	 *
@@ -136,7 +141,7 @@ public class PendingInteractionDto extends de.haumacher.msgbuf.data.AbstractData
 	}
 
 	/**
-	 * Request kind: "approval", "question", "choice", or "sign_in".
+	 * Request kind: "approval", "question", "choice", "sign_in", or "elicitation".
 	 */
 	public final String getType() {
 		return _type;
@@ -533,6 +538,33 @@ public class PendingInteractionDto extends de.haumacher.msgbuf.data.AbstractData
 		return _signIn != null;
 	}
 
+	/**
+	 * For type "elicitation", what the server asks; absent for every other request.
+	 */
+	public final com.top_logic.ai.chat.api.messages.ElicitationDto getElicitation() {
+		return _elicitation;
+	}
+
+	/**
+	 * @see #getElicitation()
+	 */
+	public com.top_logic.ai.chat.api.messages.PendingInteractionDto setElicitation(com.top_logic.ai.chat.api.messages.ElicitationDto value) {
+		internalSetElicitation(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #getElicitation()} without chain call utility. */
+	protected final void internalSetElicitation(com.top_logic.ai.chat.api.messages.ElicitationDto value) {
+		_elicitation = value;
+	}
+
+	/**
+	 * Checks, whether {@link #getElicitation()} has a value.
+	 */
+	public final boolean hasElicitation() {
+		return _elicitation != null;
+	}
+
 	@Override
 	public String jsonType() {
 		return PENDING_INTERACTION_DTO__TYPE;
@@ -558,7 +590,8 @@ public class PendingInteractionDto extends de.haumacher.msgbuf.data.AbstractData
 			OPTIONS__PROP, 
 			ASKED_BY_SUBAGENT_ID__PROP, 
 			ASKED_BY_AGENT__PROP, 
-			SIGN_IN__PROP);
+			SIGN_IN__PROP, 
+			ELICITATION__PROP);
 		PROPERTIES = java.util.Collections.unmodifiableList(local);
 	}
 
@@ -601,6 +634,7 @@ public class PendingInteractionDto extends de.haumacher.msgbuf.data.AbstractData
 			case ASKED_BY_SUBAGENT_ID__PROP: return getAskedBySubagentId();
 			case ASKED_BY_AGENT__PROP: return getAskedByAgent();
 			case SIGN_IN__PROP: return getSignIn();
+			case ELICITATION__PROP: return getElicitation();
 			default: return null;
 		}
 	}
@@ -626,6 +660,7 @@ public class PendingInteractionDto extends de.haumacher.msgbuf.data.AbstractData
 			case ASKED_BY_SUBAGENT_ID__PROP: internalSetAskedBySubagentId((String) value); break;
 			case ASKED_BY_AGENT__PROP: internalSetAskedByAgent((String) value); break;
 			case SIGN_IN__PROP: internalSetSignIn((com.top_logic.ai.chat.api.messages.SignInDto) value); break;
+			case ELICITATION__PROP: internalSetElicitation((com.top_logic.ai.chat.api.messages.ElicitationDto) value); break;
 		}
 	}
 
@@ -688,6 +723,10 @@ public class PendingInteractionDto extends de.haumacher.msgbuf.data.AbstractData
 			out.name(SIGN_IN__PROP);
 			getSignIn().writeTo(out);
 		}
+		if (hasElicitation()) {
+			out.name(ELICITATION__PROP);
+			getElicitation().writeTo(out);
+		}
 	}
 
 	@Override
@@ -720,6 +759,7 @@ public class PendingInteractionDto extends de.haumacher.msgbuf.data.AbstractData
 			case ASKED_BY_SUBAGENT_ID__PROP: setAskedBySubagentId(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			case ASKED_BY_AGENT__PROP: setAskedByAgent(de.haumacher.msgbuf.json.JsonUtil.nextStringOptional(in)); break;
 			case SIGN_IN__PROP: setSignIn(com.top_logic.ai.chat.api.messages.SignInDto.readSignInDto(in)); break;
+			case ELICITATION__PROP: setElicitation(com.top_logic.ai.chat.api.messages.ElicitationDto.readElicitationDto(in)); break;
 			default: super.readField(in, field);
 		}
 	}

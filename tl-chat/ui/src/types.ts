@@ -267,6 +267,47 @@ export const SIGN_IN_METHOD_TOKEN = 'token'
 /** The sign-in at the page of the service itself (OAuth). Must match `SignInRequest#METHOD_OAUTH`. */
 export const SIGN_IN_METHOD_OAUTH = 'oauth'
 
+/** What the user enters into a field of a question of a service. Must match `ElicitationField.Kind`. */
+export type ElicitationKind = 'text' | 'number' | 'integer' | 'boolean' | 'choice' | 'choices'
+
+/** One field of the form with which a service asks the user. All its texts are the service's. */
+export interface ElicitationField {
+  /** The key of the value in the answer. */
+  name: string
+  title: string
+  /** Empty for none. */
+  description: string
+  kind: ElicitationKind
+  required: boolean
+  /** For a text: `email`, `uri`, `date`, `date-time`, or empty. */
+  format: string
+  /** The lowest number, the smallest length or the smallest number of options; empty for none. */
+  min: string
+  /** The highest number, the greatest length or the greatest number of options; empty for none. */
+  max: string
+  options: { value: string; label: string }[]
+  /** What the field starts with: nothing, one value, or for `choices` any number of them. */
+  defaults: string[]
+}
+
+/**
+ * What a card shows with which a service (an MCP server) asks the user something while an agent uses
+ * it. All texts but the label come from the service and are untrusted, the question as well.
+ */
+export interface ElicitationPrompt {
+  /** The configured name of the service. */
+  server: string
+  /** What the user calls the service. */
+  label: string
+  /** The page the user shall visit; empty for a question with a form. */
+  url: string
+  /** What the user enters; empty for a page, and for a question that only asks for consent. */
+  fields: ElicitationField[]
+}
+
+/** What a card asks for. */
+export type InteractionKind = 'text' | 'choice' | 'sign_in' | 'elicitation'
+
 /**
  * How a question ended: answered (in any window or on another way of the application), timed out,
  * stopped, or no run waits for its answer any more (see the approval outcome `INTERRUPTED`).
@@ -282,9 +323,11 @@ export interface InteractionRequest {
   /** How the question ended; absent while it waits for an answer. */
   end?: InteractionEnd
   timestamp: number
-  interactionType?: 'text' | 'choice' | 'sign_in'
+  interactionType?: InteractionKind
   /** For a request of type `sign_in`, what its card shows. */
   signIn?: SignInPrompt
+  /** For a request of type `elicitation`, what the service asks. */
+  elicitation?: ElicitationPrompt
   options?: InteractionOption[]
   multiSelect?: boolean
   /** @see ApprovalRequest.remainingMs */

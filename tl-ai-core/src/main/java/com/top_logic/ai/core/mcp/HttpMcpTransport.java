@@ -12,7 +12,6 @@ import java.net.URISyntaxException;
 import java.net.http.HttpClient;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.function.Supplier;
 
 import javax.net.ssl.SSLContext;
 
@@ -40,6 +39,9 @@ import com.top_logic.basic.credential.RequestAuthentication;
 import io.modelcontextprotocol.client.transport.HttpClientStreamableHttpTransport;
 import io.modelcontextprotocol.client.transport.customizer.McpHttpClientTransportAuthorizationErrorHandler;
 import io.modelcontextprotocol.common.McpTransportContext;
+import io.modelcontextprotocol.modern.client.transport.HttpClientMcpTransport;
+import io.modelcontextprotocol.modern.client.transport.McpHttpAuthorizationErrorHandler;
+import io.modelcontextprotocol.modern.client.transport.McpHttpRequestCustomizer;
 import io.modelcontextprotocol.spec.McpClientTransport;
 
 /**
@@ -264,58 +266,82 @@ public class HttpMcpTransport implements McpTransportConfig {
 	 */
 	@Override
 	public McpClientTransport createTransport(Connection connection) {
-		Supplier<CredentialHeaders> ownRequests;
-		Runnable rejected;
-		if (connection instanceof CredentialState state) {
-			ownRequests = state::ownRequestHeaders;
-			rejected = state::credentialsRejected;
-		} else {
-			ownRequests = () -> CredentialHeaders.NONE;
-			rejected = () -> {
-				// The connection does not invalidate credentials.
-			};
-		}
-		HttpClient.Builder clientBuilder = connection.httpClientBuilder();
 		return HttpClientStreamableHttpTransport.builder(_url)
 			// The protocol version the library sets on the builder it creates by default.
-			.clientBuilder(clientBuilder.version(HttpClient.Version.HTTP_1_1))
+			.clientBuilder(connection.httpClientBuilder().version(HttpClient.Version.HTTP_1_1))
 			// Without an endpoint, the library resolves its default endpoint "/mcp" against the
 			// URL, which replaces the path and the query of the URL.
 			.endpoint(_url)
 			.customizeClient(this::configureClient)
 			.addHttpRequestCustomizer((request, method, uri, body, context) -> {
-				if (_headers != null) {
-					for (NamedValueConfig entry : _headers.values()) {
-						request.header(entry.getName(), entry.getValue());
-					}
-				}
-				CredentialHeaders credentials;
-				if (context.get(CredentialHeaders.KEY) instanceof CredentialHeaders resolved) {
-					credentials = resolved;
-				} else {
-					// A request that the library sends by itself has no caller, e.g. the new
-					// initialize after the server forgot the session, or the tools/list after the
-					// server said that its tools changed. It gets the headers of the connection, so
-					// callers with different credentials must not share a connection.
-					credentials = ownRequests.get();
-				}
+				staticHeaders().forEach(request::header);
 				// The stream of server messages (GET) carries the context of the initialize of its
 				// session: the library opens it once, right after the server accepted this
 				// initialize.
-				credentials.addTo(RequestAuthentication.of(request));
+				credentialsOf(context, connection).addTo(RequestAuthentication.of(request));
 			})
 			.authorizationErrorHandler(McpHttpClientTransportAuthorizationErrorHandler.fromSync(
-				(request, response, context) -> {
-					if (response.statusCode() == HttpURLConnection.HTTP_UNAUTHORIZED) {
-						// Cached credentials (an access token) may have expired or been revoked.
-						// No repeat here: the library would send the same headers again. Fresh
-						// headers come only from the credential provider on the thread of a
-						// caller, and the next caller invalidates the credentials first.
-						rejected.run();
-					}
-					return false;
-				}))
+				(request, response, context) -> refused(response.statusCode(), connection)))
 			.build();
+	}
+
+	/**
+	 * Creates the transport of one connection to a server without sessions, whose requests carry
+	 * the same headers as those of {@link #createTransport(McpTransportConfig.Connection)}.
+	 */
+	@Override
+	public io.modelcontextprotocol.modern.client.transport.McpClientTransport createStatelessTransport(
+			Connection connection) {
+		return HttpClientMcpTransport.builder(_url)
+			.clientBuilder(connection.httpClientBuilder().version(HttpClient.Version.HTTP_1_1))
+			.customizeClient(this::configureClient)
+			.requestCustomizer(McpHttpRequestCustomizer.fromSync((request, headers, context) -> {
+				staticHeaders().forEach(headers::add);
+				credentialsOf(context, connection).values().forEach(headers::set);
+			}))
+			.authorizationErrorHandler(McpHttpAuthorizationErrorHandler.fromSync(
+				(request, response, context) -> refused(response.statusCode(), connection)))
+			.build();
+	}
+
+	/** The {@link Config#getHeaders() headers} of every request, by name. */
+	private Map<String, String> staticHeaders() {
+		Map<String, String> result = new LinkedHashMap<>();
+		if (_headers != null) {
+			for (NamedValueConfig entry : _headers.values()) {
+				result.put(entry.getName(), entry.getValue());
+			}
+		}
+		return result;
+	}
+
+	/**
+	 * The credential headers of a request with the given context.
+	 */
+	private static CredentialHeaders credentialsOf(McpTransportContext context, Connection connection) {
+		if (context.get(CredentialHeaders.KEY) instanceof CredentialHeaders resolved) {
+			return resolved;
+		}
+		// A request that the library sends by itself has no caller, e.g. the new initialize after the
+		// server forgot the session, or the tools/list after the server said that its tools changed.
+		// It gets the headers of the connection, so callers with different credentials must not share
+		// a connection.
+		return connection instanceof CredentialState state ? state.ownRequestHeaders() : CredentialHeaders.NONE;
+	}
+
+	/**
+	 * Tells the connection that the server refused a request.
+	 *
+	 * @return Whether the library repeats the request: never, because it would send the same headers
+	 *         again. Fresh headers come only from the credential provider on the thread of a caller,
+	 *         and the next caller invalidates the credentials first.
+	 */
+	private static boolean refused(int status, Connection connection) {
+		if (status == HttpURLConnection.HTTP_UNAUTHORIZED && connection instanceof CredentialState state) {
+			// Cached credentials (an access token) may have expired or been revoked.
+			state.credentialsRejected();
+		}
+		return false;
 	}
 
 	private void configureClient(HttpClient.Builder builder) {
@@ -348,14 +374,8 @@ public class HttpMcpTransport implements McpTransportConfig {
 	McpAuthorizationDiscovery.Result discoverAuthorization() throws IOException {
 		HttpClient.Builder builder = HttpClient.newBuilder().connectTimeout(McpAuthorizationDiscovery.TIMEOUT);
 		configureClient(builder);
-		Map<String, String> headers = new LinkedHashMap<>();
-		if (_headers != null) {
-			for (NamedValueConfig entry : _headers.values()) {
-				headers.put(entry.getName(), entry.getValue());
-			}
-		}
 		try (HttpClient client = builder.build()) {
-			return McpAuthorizationDiscovery.discover(client, URI.create(_url), headers);
+			return McpAuthorizationDiscovery.discover(client, URI.create(_url), staticHeaders());
 		}
 	}
 

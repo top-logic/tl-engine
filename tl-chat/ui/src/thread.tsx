@@ -780,7 +780,12 @@ function TraceEvent({
         </TraceEntry>
       )
     case 'interaction_request': {
-      const kind = item.interactionType === 'sign_in' ? labels.signInKind : labels.question
+      const kind =
+        item.interactionType === 'sign_in'
+          ? labels.signInKind
+          : item.interactionType === 'elicitation'
+            ? labels.elicitationKind
+            : labels.question
       return (
         <TraceEntry
           labels={labels}

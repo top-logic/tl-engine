@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Connects the agent TL_SingleAgent to Gmail, through the MCP server of Google (developer article
+	ai/mcp-sign-in, section "Gmail"). An application switches it on by adding mcp-gmail.xml and
+	mcp-gmail.config.xml to its metaConf.txt. Everything else comes from variables:
+	
+	- tl_gmail_client_id: the client ID of the OAuth client of the application at Google. Without it,
+	the server is left out.
+	- tl_gmail_client_secret: the secret of this client, read from the secret stores of the application.
+	- tl_gmail_scope: what a person allows the application, optional.
+	- tl_host: the public address of the application, which the redirect URI starts with.
+	
+	Each person signs in with their own Google account, and the agent reaches the mailbox of this
+	person only. The tools belong to a group of their own, "mail", which is granted to all users.
+-->
+<application>
+	<services>
+		<!-- With its class: the service is declared in an autoconf file of tl-ai-core, which is read after this file. -->
+		<config service-class="com.top_logic.ai.core.mcp.McpServerRegistry">
+			<instance class="com.top_logic.ai.core.mcp.McpServerRegistry">
+				<servers>
+					<server name="gmail">
+						<transport url="https://gmailmcp.googleapis.com/mcp/v1">
+							<!-- Google issues a refresh token only with access_type=offline, and again only after a new consent. -->
+							<sign-in class="com.top_logic.ai.core.mcp.OAuthSignIn"
+								client-id="%GMAIL_CLIENT_ID%"
+								description="The Gmail mailbox of the person: search and read mails, write drafts, send mails, manage labels."
+								issuer="https://accounts.google.com"
+								scope="%GMAIL_SCOPE%"
+							>
+								<label>
+									<en>Gmail</en>
+									<de>Gmail</de>
+								</label>
+								<hint>
+									<en>Sign in with the Google account whose mailbox the agent may use.</en>
+									<de>Mit dem Google-Konto anmelden, dessen Postfach der Agent verwenden darf.</de>
+								</hint>
+								<client-authentication class="com.top_logic.credential.oauth.ClientSecretAuthentication">
+									<secret name="tl_gmail_client_secret"/>
+								</client-authentication>
+								<authorization-parameters>
+									<parameter name="access_type"
+										value="offline"
+									/>
+									<parameter name="prompt"
+										value="consent"
+									/>
+								</authorization-parameters>
+							</sign-in>
+						</transport>
+					</server>
+				</servers>
+			</instance>
+		</config>
+
+		<!-- An application grants the group to single roles by removing it here with config:operation="remove". -->
+		<config service-class="com.top_logic.ai.core.security.AiToolAccessService">
+			<instance>
+				<tool-groups>
+					<group name="mail">
+						<label>
+							<en>Use the mailbox</en>
+							<de>Postfach nutzen</de>
+						</label>
+						<description>
+							<en>Read, write and send mails in the mailbox at which the acting user signed in. Every call asks the user to approve it.</en>
+							<de>Mails im Postfach lesen, schreiben und senden, bei dem sich der handelnde Benutzer angemeldet hat. Jeder Aufruf ist vom Benutzer zu bestätigen.</de>
+						</description>
+						<servers>
+							<server name="gmail"/>
+						</servers>
+					</group>
+				</tool-groups>
+				<all-users>
+					<groups>
+						<group name="mail"/>
+					</groups>
+				</all-users>
+			</instance>
+		</config>
+
+		<config service-class="com.top_logic.ai.core.agent.TopLogicAgentDefinitions">
+			<instance>
+				<agents>
+					<agent name="TL_SingleAgent">
+						<mcp-servers>
+							<mcp-server name="gmail"/>
+						</mcp-servers>
+					</agent>
+				</agents>
+			</instance>
+		</config>
+	</services>
+</application>

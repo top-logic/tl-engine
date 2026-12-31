@@ -579,6 +579,7 @@ export function TLChatConversation({ controlId }: TLCellProps) {
             onRespond={actions.respond}
             onSignIn={actions.signIn}
             onStartSignIn={actions.startSignIn}
+            onAnswerElicitation={actions.answerElicitation}
             agents={chat.caps.agents}
             models={chat.offeredModels}
             agent={chat.agent}

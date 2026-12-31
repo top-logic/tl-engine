@@ -36,6 +36,17 @@ mcp-sign-in-demo.xml
 mcp-sign-in-demo.config.xml
 #mcp-sign-in-oauth-demo.config.xml
 
+# Questions of an MCP server to the person during a call: the agent "Rückfragen eines Dienstes" uses a
+# small MCP server inside of this demo that asks with buttons, a form and a web page. Needs
+# mcp-sign-in-demo.xml above. Comment the following line out to switch it off. See the file.
+mcp-questions-demo.config.xml
+
+# Gmail through the MCP server of Google, for a try with an OAuth client of your own: needs
+# tl_gmail_client_id and tl_gmail_client_secret, see the section "Gmail" of the developer article
+# ai/mcp-sign-in. Without them, the server is left out.
+#mcp-gmail.xml
+#mcp-gmail.config.xml
+
 # Living Views: Albert builds and changes the pages of this demo (skill tl-build-views). It writes the
 # view files of the workspace the demo runs from. Uncomment the following line to enable it.
 #views-demo.config.xml

@@ -12,6 +12,7 @@ import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -36,6 +37,7 @@ import com.top_logic.ai.chat.api.messages.ChatStatusReply;
 import com.top_logic.ai.chat.api.messages.PromptImprovedEvent;
 import com.top_logic.ai.chat.api.messages.SessionDeleteReply;
 import com.top_logic.ai.chat.api.messages.DraftEvent;
+import com.top_logic.ai.chat.api.messages.ElicitationReply;
 import com.top_logic.ai.chat.api.messages.SignInStartReply;
 import com.top_logic.ai.chat.api.messages.ConversationSnapshot;
 import com.top_logic.ai.chat.api.messages.SubagentMessageReply;
@@ -81,6 +83,7 @@ import com.top_logic.model.TLObject;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
 import com.top_logic.tool.execution.ExecutableState;
 import com.top_logic.ai.core.agent.approval.ApprovalMode;
+import com.top_logic.ai.core.agent.approval.ElicitationRequest;
 import com.top_logic.ai.core.citation.ArchivedPageView;
 import com.top_logic.ai.core.citation.PageArchive;
 import com.top_logic.ai.core.execution.model.TlAiExecutionFactory;
@@ -486,6 +489,27 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	public static final String CMD_START_SIGN_IN = "startSignIn";
 
 	/**
+	 * Command that answers a question of an MCP server, for which a run of the account waits
+	 * (elicitation).
+	 *
+	 * <p>
+	 * Takes {@link #ARG_REQUEST_ID}, {@link #ARG_RESPONSE} ({@link ElicitationRequest#ACCEPTED},
+	 * {@link ElicitationRequest#DECLINED} or {@link AccountRuns#ELICITATION_CANCELLED}) and
+	 * {@link #ARG_VALUES}. Answered with an {@link ElicitationReply}: {@link #STATUS_OK},
+	 * {@link #STATUS_REJECTED} with the problems of the values, which leaves the question open, or
+	 * {@link #STATUS_IGNORED} (no such waiting question of the account).
+	 * </p>
+	 *
+	 * <p>
+	 * Technical and browser only like {@link #CMD_SIGN_IN}: only the person answers, never an agent,
+	 * and what the person enters never reaches a recorded script.
+	 * </p>
+	 *
+	 * @see AccountRuns#answerElicitation(Person, String, String, Map)
+	 */
+	public static final String CMD_ANSWER_ELICITATION = "answerElicitation";
+
+	/**
 	 * Command that stops the run of a chat of the account, whichever of its windows started it
 	 * (#465).
 	 *
@@ -569,12 +593,12 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	public static final String CMD_CANCEL_SUBAGENT = "cancelSubagent";
 
 	/**
-	 * Argument of {@link #CMD_RESPOND}, {@link #CMD_SIGN_IN}, {@link #CMD_START_SIGN_IN} and the
-	 * prompt improvement: the id of the request.
+	 * Argument of {@link #CMD_RESPOND}, {@link #CMD_SIGN_IN}, {@link #CMD_START_SIGN_IN},
+	 * {@link #CMD_ANSWER_ELICITATION} and the prompt improvement: the id of the request.
 	 */
 	public static final String ARG_REQUEST_ID = "requestId";
 
-	/** Argument of {@link #CMD_RESPOND}: the decision or the answer. */
+	/** Argument of {@link #CMD_RESPOND} and {@link #CMD_ANSWER_ELICITATION}: the decision or the answer. */
 	public static final String ARG_RESPONSE = "response";
 
 	/** Argument of {@link #CMD_RESPOND}: why a tool call was denied. */
@@ -582,6 +606,9 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 
 	/** Argument of {@link #CMD_RESPOND}: what the user typed for a choice question. */
 	public static final String ARG_OWN_WORDS = "ownWords";
+
+	/** Argument of {@link #CMD_ANSWER_ELICITATION}: what the user entered, by the names of the fields. */
+	public static final String ARG_VALUES = "values";
 
 	/** Argument of {@link #CMD_SIGN_IN}: the token the user entered. */
 	public static final String ARG_TOKEN = "token";
@@ -625,8 +652,15 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	public static final String STATUS_STARTED = "started";
 
 	/**
+	 * Why an answer to a question of an MCP server that does not come from the browser of the person
+	 * is refused, see {@link #refuseUnlessFromBrowser(ExecutableState)}.
+	 */
+	private static final ExecutableState ANSWER_ONLY_IN_BROWSER =
+		ExecutableState.createDisabledState(I18NConstants.ERROR_ANSWER_ONLY_IN_BROWSER);
+
+	/**
 	 * Why a sign-in command that does not come from the browser of the person is refused, see
-	 * {@link #refuseUnlessFromBrowser()}.
+	 * {@link #refuseUnlessFromBrowser(ExecutableState)}.
 	 */
 	private static final ExecutableState SIGN_IN_ONLY_IN_BROWSER =
 		ExecutableState.createDisabledState(I18NConstants.ERROR_SIGN_IN_ONLY_IN_BROWSER);
@@ -1678,7 +1712,7 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 			description = "The token the user entered.")
 	})
 	public ChatStatusReply signIn(Map<String, Object> args) {
-		refuseUnlessFromBrowser();
+		refuseUnlessFromBrowser(SIGN_IN_ONLY_IN_BROWSER);
 		Person person = actingPerson();
 		String requestId = stringArg(args, ARG_REQUEST_ID);
 		String refused = writeRefusal(chatOfRequest(person, requestId), person);
@@ -1710,7 +1744,7 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 			description = "The id of the sign-in request.")
 	})
 	public SignInStartReply startSignIn(Map<String, Object> args) {
-		refuseUnlessFromBrowser();
+		refuseUnlessFromBrowser(SIGN_IN_ONLY_IN_BROWSER);
 		Person person = actingPerson();
 		String requestId = stringArg(args, ARG_REQUEST_ID);
 		String refused = writeRefusal(chatOfRequest(person, requestId), person);
@@ -1732,16 +1766,55 @@ public abstract class ChatControl extends ReactControl implements DataProvider, 
 	}
 
 	/**
-	 * Refuses a sign-in command that does not come from the browser of the person, but from a
+	 * Answers a question of an MCP server, see {@link #CMD_ANSWER_ELICITATION}.
+	 */
+	@ReactCommandHandler(value = CMD_ANSWER_ELICITATION, technical = true, params = {
+		@ReactParam(name = ARG_REQUEST_ID, type = "string", required = true,
+			description = "The id of the question."),
+		@ReactParam(name = ARG_RESPONSE, type = "string", required = true,
+			description = "accepted, declined or cancelled."),
+		@ReactParam(name = ARG_VALUES, type = "object",
+			description = "What the user entered, by the names of the fields.")
+	})
+	public ElicitationReply answerElicitation(Map<String, Object> args) {
+		refuseUnlessFromBrowser(ANSWER_ONLY_IN_BROWSER);
+		Person person = actingPerson();
+		String requestId = stringArg(args, ARG_REQUEST_ID);
+		String refused = writeRefusal(chatOfRequest(person, requestId), person);
+		if (refused != null) {
+			return ElicitationReply.create().setStatus(refused);
+		}
+		if (person == null) {
+			return ElicitationReply.create().setStatus(STATUS_IGNORED);
+		}
+		Map<String, Object> values = new HashMap<>();
+		if (args.get(ARG_VALUES) instanceof Map<?, ?> entered) {
+			entered.forEach((name, value) -> values.put(String.valueOf(name), value));
+		}
+		AccountRuns.ElicitationOutcome outcome =
+			AccountRuns.answerElicitation(person, requestId, stringArg(args, ARG_RESPONSE), values);
+		ElicitationReply reply = ElicitationReply.create();
+		if (outcome.problems().isEmpty()) {
+			return reply.setStatus(outcome.ended() ? STATUS_OK : STATUS_IGNORED);
+		}
+		Resources resources = Resources.getInstance();
+		outcome.problems().forEach((field, problem) -> reply.putProblem(field, resources.getString(problem)));
+		return reply.setStatus(STATUS_REJECTED);
+	}
+
+	/**
+	 * Refuses a command of the person alone that does not come from the browser of the person, but from a
 	 * script or from an agent that operates the page. Technical commands are not offered to such a
 	 * consumer; this refuses one that sends them anyway.
 	 *
+	 * @param reason
+	 *        Why the command is refused.
 	 * @throws TopLogicException
 	 *         The refusal, unless the command comes from the browser.
 	 */
-	private void refuseUnlessFromBrowser() {
+	private void refuseUnlessFromBrowser(ExecutableState reason) {
 		if (!isClientDispatch()) {
-			throw CommandErrors.notExecutable(SIGN_IN_ONLY_IN_BROWSER);
+			throw CommandErrors.notExecutable(reason);
 		}
 	}
 

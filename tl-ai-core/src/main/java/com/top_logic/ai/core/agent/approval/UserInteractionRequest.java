@@ -27,6 +27,13 @@ public class UserInteractionRequest {
 	public static final String TYPE_SIGN_IN = "sign_in";
 
 	/**
+	 * The {@link #getType() type} of a request that shows a question of an MCP server.
+	 *
+	 * @see #getElicitation()
+	 */
+	public static final String TYPE_ELICITATION = "elicitation";
+
+	/**
 	 * The {@link InteractionAnswer#response() response} that ends a {@link #TYPE_SIGN_IN sign-in
 	 * request} once the person is signed in. Every other end of the request is no sign-in.
 	 */
@@ -49,6 +56,8 @@ public class UserInteractionRequest {
 
 	private final SignInRequest _signIn;
 
+	private final ElicitationRequest _elicitation;
+
 	/**
 	 * Creates a new {@link UserInteractionRequest}.
 	 *
@@ -64,13 +73,14 @@ public class UserInteractionRequest {
 	 */
 	public UserInteractionRequest(String id, String question, String header, String type,
 			List<InteractionOption> options, boolean multiSelect, long createdAt, InteractionAsker askedBy) {
-		this(id, question, header, type, options, multiSelect, createdAt, askedBy, null);
+		this(id, question, header, type, options, multiSelect, createdAt, askedBy, null, null);
 	}
 
 	private UserInteractionRequest(String id, String question, String header, String type,
 			List<InteractionOption> options, boolean multiSelect, long createdAt, InteractionAsker askedBy,
-			SignInRequest signIn) {
+			SignInRequest signIn, ElicitationRequest elicitation) {
 		_signIn = signIn;
+		_elicitation = elicitation;
 		_askedBy = askedBy;
 		_id = id;
 		_question = question;
@@ -89,7 +99,18 @@ public class UserInteractionRequest {
 	static UserInteractionRequest signIn(String id, SignInRequest signIn, String question, String header,
 			long createdAt, InteractionAsker askedBy) {
 		return new UserInteractionRequest(id, question, header, TYPE_SIGN_IN, List.of(), false, createdAt, askedBy,
-			signIn);
+			signIn, null);
+	}
+
+	/**
+	 * Creates a request that shows a question of an MCP server.
+	 *
+	 * @see UserInteractionStore#createElicitation(ElicitationRequest, String)
+	 */
+	static UserInteractionRequest elicitation(String id, ElicitationRequest elicitation, String header,
+			long createdAt, InteractionAsker askedBy) {
+		return new UserInteractionRequest(id, elicitation.getMessage(), header, TYPE_ELICITATION, List.of(), false,
+			createdAt, askedBy, null, elicitation);
 	}
 
 	/** Unique request identifier. */
@@ -101,7 +122,7 @@ public class UserInteractionRequest {
 	/** Short label for the interaction. */
 	public String getHeader() { return _header; }
 
-	/** Interaction type: "text", "choice", or {@link #TYPE_SIGN_IN}. */
+	/** Interaction type: "text", "choice", {@link #TYPE_SIGN_IN} or {@link #TYPE_ELICITATION}. */
 	public String getType() { return _type; }
 
 	/**
@@ -128,4 +149,16 @@ public class UserInteractionRequest {
 	 * <code>null</code> for every other request.
 	 */
 	public SignInRequest getSignIn() { return _signIn; }
+
+	/**
+	 * For a {@link #TYPE_ELICITATION question of an MCP server}: what the server asks;
+	 * <code>null</code> for every other request.
+	 */
+	public ElicitationRequest getElicitation() { return _elicitation; }
+
+	/**
+	 * Whether only a card in the browser of the person answers this request: a sign-in, or a question
+	 * of an MCP server. No text answers it, neither of the person nor of another agent.
+	 */
+	public boolean needsCard() { return _signIn != null || _elicitation != null; }
 }

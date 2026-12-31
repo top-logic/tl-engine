@@ -42,7 +42,7 @@ public class AutomaticSignIn extends OAuthSignIn {
 	 * Configuration options for {@link AutomaticSignIn}.
 	 */
 	@DisplayOrder({ Config.LABEL, Config.DESCRIPTION, Config.HINT, Config.ISSUER, Config.SCOPE, Config.CLIENT_ID,
-		Config.CLIENT_AUTHENTICATION })
+		Config.CLIENT_AUTHENTICATION, Config.AUTHORIZATION_PARAMETERS })
 	public interface Config<I extends AutomaticSignIn> extends OAuthSignIn.Config<I> {
 		// Options of both ways.
 	}

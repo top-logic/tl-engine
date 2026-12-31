@@ -135,6 +135,15 @@ public class I18NConstants extends I18NConstantsBase {
 	public static ResKey ERROR_NEW_CONVERSATION_NOT_WRITABLE;
 
 	/**
+	 * An answer to a question of a service is sent by a script or by an agent that operates the page
+	 * instead of the browser of the person.
+	 *
+	 * @en Only the person answers a question of a service, in their own browser.
+	 * @de Die Rückfrage eines Dienstes beantwortet nur die Person selbst, im eigenen Browser.
+	 */
+	public static ResKey ERROR_ANSWER_ONLY_IN_BROWSER;
+
+	/**
 	 * A sign-in at a service from the chat is sent by a script or by an agent that operates the
 	 * page instead of the browser of the person.
 	 *

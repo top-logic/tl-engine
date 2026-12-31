@@ -34,11 +34,28 @@ public interface McpTransportConfig {
 	}
 
 	/**
-	 * Creates the MCP client transport for connecting to a server.
+	 * Creates the transport to a server that speaks a revision of the protocol up to 2025-11-25,
+	 * which works with a session.
 	 *
 	 * @param connection
 	 *        The connection that owns the transport.
 	 */
 	McpClientTransport createTransport(Connection connection);
+
+	/**
+	 * Creates the transport to a server that speaks the revision 2026-07-28, which has no sessions.
+	 *
+	 * <p>
+	 * A transport that implements {@link AutoCloseable} is closed with the connection.
+	 * </p>
+	 *
+	 * @param connection
+	 *        The connection that owns the transport.
+	 * @return <code>null</code> if this kind of transport is made only for the older revisions.
+	 */
+	default io.modelcontextprotocol.modern.client.transport.McpClientTransport createStatelessTransport(
+			Connection connection) {
+		return null;
+	}
 
 }

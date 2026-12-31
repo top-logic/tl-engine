@@ -24,6 +24,9 @@ import com.nimbusds.oauth2.sdk.ParseException;
 import com.nimbusds.oauth2.sdk.util.JSONObjectUtils;
 
 import com.top_logic.basic.Logger;
+
+import io.modelcontextprotocol.modern.McpHttp;
+import io.modelcontextprotocol.modern.McpSchema;
 import com.top_logic.basic.StringServices;
 
 /**
@@ -51,6 +54,22 @@ final class McpAuthorizationDiscovery {
 	/** How long a request of the discovery waits for the server. */
 	static final Duration TIMEOUT = Duration.ofSeconds(10);
 
+	/** The first request of the revisions up to 2025-11-25. */
+	private static final String INITIALIZE = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{"
+		+ "\"protocolVersion\":\"2025-06-18\",\"capabilities\":{},"
+		+ "\"clientInfo\":{\"name\":\"TopLogic\",\"version\":\"1\"}}}";
+
+	/** The request of the revision 2026-07-28 that asks a server what it offers. */
+	private static final String DISCOVER = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\""
+		+ McpSchema.METHOD_SERVER_DISCOVER + "\",\"params\":{\"_meta\":{"
+		+ "\"" + McpSchema.MetaKeys.PROTOCOL_VERSION + "\":\"" + McpSchema.LATEST_PROTOCOL_VERSION + "\","
+		+ "\"" + McpSchema.MetaKeys.CLIENT_CAPABILITIES + "\":{}}}}";
+
+	/** The headers that repeat the content of {@link #DISCOVER}. */
+	private static final Map<String, String> DISCOVER_HEADERS = Map.of(
+		McpHttp.Headers.MCP_PROTOCOL_VERSION, McpSchema.LATEST_PROTOCOL_VERSION,
+		McpHttp.Headers.MCP_METHOD, McpSchema.METHOD_SERVER_DISCOVER);
+
 	private static final Pattern AUTH_PARAM =
 		Pattern.compile("([A-Za-z0-9_\\-]+)\\s*=\\s*(?:\"((?:[^\"\\\\]|\\\\.)*)\"|([^\\s,]+))");
 
@@ -70,7 +89,7 @@ final class McpAuthorizationDiscovery {
 
 		/** Whether the server refused the request without credentials. */
 		boolean refused() {
-			return status == HttpURLConnection.HTTP_UNAUTHORIZED || status == HttpURLConnection.HTTP_FORBIDDEN;
+			return isRefusal(status);
 		}
 
 	}
@@ -92,17 +111,11 @@ final class McpAuthorizationDiscovery {
 	 *         If the server cannot be reached.
 	 */
 	static Result discover(HttpClient client, URI url, Map<String, String> headers) throws IOException {
-		HttpRequest.Builder probe = HttpRequest.newBuilder(url)
-			.timeout(TIMEOUT)
-			.header("Content-Type", "application/json")
-			.header("Accept", "application/json, text/event-stream")
-			.POST(HttpRequest.BodyPublishers.ofString(
-				"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{"
-					+ "\"protocolVersion\":\"2025-06-18\",\"capabilities\":{},"
-					+ "\"clientInfo\":{\"name\":\"TopLogic\",\"version\":\"1\"}}}",
-				StandardCharsets.UTF_8));
-		headers.forEach(probe::header);
-		HttpResponse<Void> answer = send(client, probe.build(), HttpResponse.BodyHandlers.discarding());
+		HttpResponse<Void> answer = probe(client, url, headers, INITIALIZE, Map.of());
+		if (answer.statusCode() >= HttpURLConnection.HTTP_BAD_REQUEST && !isRefusal(answer.statusCode())) {
+			// A server of the revision 2026-07-28 does not know "initialize".
+			answer = probe(client, url, headers, DISCOVER, DISCOVER_HEADERS);
+		}
 		int status = answer.statusCode();
 		Map<String, String> challenge = bearerChallenge(answer.headers().allValues("WWW-Authenticate"));
 		String challengeScope = StringServices.nonEmpty(challenge.get(SCOPE));
@@ -124,6 +137,23 @@ final class McpAuthorizationDiscovery {
 			return new Result(status, issuer, scope);
 		}
 		return new Result(status, null, challengeScope);
+	}
+
+	private static HttpResponse<Void> probe(HttpClient client, URI url, Map<String, String> headers, String body,
+			Map<String, String> protocolHeaders) throws IOException {
+		HttpRequest.Builder probe = HttpRequest.newBuilder(url)
+			.timeout(TIMEOUT)
+			.header("Content-Type", "application/json")
+			.header("Accept", "application/json, text/event-stream")
+			.POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8));
+		protocolHeaders.forEach(probe::header);
+		headers.forEach(probe::header);
+		return send(client, probe.build(), HttpResponse.BodyHandlers.discarding());
+	}
+
+	/** Whether the given HTTP status refuses a request for missing credentials or rights. */
+	private static boolean isRefusal(int status) {
+		return status == HttpURLConnection.HTTP_UNAUTHORIZED || status == HttpURLConnection.HTTP_FORBIDDEN;
 	}
 
 	/**

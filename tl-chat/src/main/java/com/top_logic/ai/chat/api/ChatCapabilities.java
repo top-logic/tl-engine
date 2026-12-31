@@ -142,6 +142,7 @@ public final class ChatCapabilities {
 		if (McpServerRegistry.Module.INSTANCE.isActive()) {
 			McpServerRegistry mcp = McpServerRegistry.getInstance();
 			List<String> names = new ArrayList<>(mcp.getConfiguredServerNames());
+			names.removeIf(name -> !mcp.isSetUp(name));
 			names.sort(String::compareTo);
 			for (String name : allowed(access, names, declaredServers, false)) {
 				response.addMcpServer(McpServerOptionDto.create()

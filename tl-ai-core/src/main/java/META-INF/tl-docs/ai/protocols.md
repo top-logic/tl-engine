@@ -1,5 +1,5 @@
 ---
-description: Read before changing how agents talk to other systems - the MCP client (McpServerRegistry, McpTool, mcp__{server}__{tool}, servers in the context of the person), the MCP server of tl-ai-mcp-server (MCPServerService, McpToolAdapter, toplogic:// resources, <exposed-tools>, <exposed-skills> and the Skills extension (McpSkillExposure, McpSkillsFeature, skill://<name>/SKILL.md), <dynamic-resources>, the protocol revisions served side by side: McpPublication, McpSessionServerAdapter for initialize, McpStatelessServerAdapter for server/discover of 2026-07-28), the endpoint authentication shared by /mcp/* and /a2a/* (EndpointAuthentication, AgentEndpointAuthentication, personal access tokens with scope-prefix, HTTP basic with the account password refused, a personal access token as HTTP basic password, GrantedScopes and the tool groups of the credential), and A2A (A2AService, /a2a/{agent}, the a2a.* client tools, A2AObserver).
+description: Read before changing how agents talk to other systems - the MCP client (McpServerRegistry, McpTool, mcp__{server}__{tool}, servers in the context of the person, the protocol revisions it speaks, server/discover before initialize, questions of a server to the person during a call: elicitation, McpElicitationPrompt, ElicitationRequest), the MCP server of tl-ai-mcp-server (MCPServerService, McpToolAdapter, toplogic:// resources, <exposed-tools>, <exposed-skills> and the Skills extension (McpSkillExposure, McpSkillsFeature, skill://<name>/SKILL.md), <dynamic-resources>, the protocol revisions served side by side: McpPublication, McpSessionServerAdapter for initialize, McpStatelessServerAdapter for server/discover of 2026-07-28), the endpoint authentication shared by /mcp/* and /a2a/* (EndpointAuthentication, AgentEndpointAuthentication, personal access tokens with scope-prefix, HTTP basic with the account password refused, a personal access token as HTTP basic password, GrantedScopes and the tool groups of the credential), and A2A (A2AService, /a2a/{agent}, the a2a.* client tools, A2AObserver).
 order: 65
 ---
 
@@ -12,6 +12,25 @@ order: 65
 A server can run in the context of the person: each person signs in with their own account, and each request carries the sign-in of the person the agent works for ([sign-in of each person](doc:ai/mcp-sign-in)).
 
 A remote server is untrusted. Its tools cannot be introspected, so every one is `ToolMode.EXTERNAL` - read and write alike, whatever hints the server sends, because a server could otherwise obtain auto-approval for itself by claiming `readOnlyHint: true`. A remote tool declares no group and is denied until an administrator names it in `<tool-groups>`, typically in `egress`; its answer is marked as untrusted data.
+
+### Protocol revisions
+
+The client speaks two kinds of protocol revisions (`McpClientConnection`, `McpServerProtocol`): the revision 2026-07-28, in which every request stands alone (`StatelessMcpClient`), and the revisions up to 2025-11-25, which open a session with `initialize` (`SessionMcpClient`). There is nothing to configure. The first request to a server is `server/discover`; when the answer shows that the server does not know it, the client opens a session. A stdio server that gives no answer within 20 seconds, or within its `tool-timeout-seconds` when that is shorter, counts as one that needs a session, and its process is started anew. The application remembers the kind for each configured server and finds out again when a server contradicts it, e.g. after an update. Credentials, the repeat after a 401, TLS, timeouts and the stop of a run work the same way in both.
+
+### Questions of a server to the person
+
+With the revision 2026-07-28, a tool can ask the person during a call (elicitation): the server answers the call with its questions, and the client sends the call again with the answers. `McpTool` does this for a run with a chat, `McpElicitationPrompt` shows each question as a card. A server of an older revision cannot ask.
+
+- The question is a form with text, number, yes/no and choice fields, a request for consent (a form without fields), or the address of a page the person opens in a window of its own. Only `https` addresses are allowed, and `http` for `localhost`.
+- The text of the question is text of the server. The card names the server as the one who asks and shows neither images nor HTML of the text.
+- Only the person of the run answers, with a click in their browser: no agent, script or other account does. The values are checked against the form of the server before they are sent.
+- The run waits as long as for an approval (`approval-timeout-minutes` of `InteractionTimeoutService`), and the timeout of the tool does not count meanwhile. An expired question is cancelled for the server.
+- A server may ask several questions, in at most ten rounds per call.
+- When the person declines or closes the question, the server learns it, and the agent is told not to repeat the call by itself.
+- The record of the run (interaction type `ELICITATION`) holds the server, the question and the outcome, never what the person entered.
+- A run without a chat does not offer questions to the server. A tool that needs one fails, and the agent learns that the server wants to ask a person.
+
+The approval of the application comes first and stays: it decides whether the call is sent at all.
 
 ## MCP server
 

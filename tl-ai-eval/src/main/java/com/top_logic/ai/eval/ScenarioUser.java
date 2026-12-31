@@ -132,8 +132,8 @@ final class ScenarioUser implements InteractionListener, SubagentJobRegistry.Lis
 	}
 
 	private String reply(UserInteractionRequest question, String asked) {
-		if (question.getSignIn() != null) {
-			// Words are no sign-in.
+		if (question.needsCard()) {
+			// Words are neither a sign-in nor an answer to an MCP server.
 			return null;
 		}
 		for (Map.Entry<Pattern, String> reply : _replies.entrySet()) {

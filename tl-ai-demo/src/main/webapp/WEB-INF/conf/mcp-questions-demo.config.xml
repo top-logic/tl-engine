@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Questions of an MCP server to the person during a call (elicitation, developer article
+	ai/protocols). metaConf.txt switches it on after mcp-sign-in-demo.xml, whose alias
+	%MCP_SIGN_IN_DEMO_APP% holds the address of this application.
+	
+	The server "questions" is a small MCP server inside of this demo (QuestionsMcpServlet) that stands
+	for a foreign service. Its tools ask with buttons, a form, a request for consent and a web page.
+	Start a chat with the agent "Rückfragen eines Dienstes" and ask it to book a room.
+-->
+<application>
+	<services>
+		<!-- With its class: the service is declared in an autoconf file of tl-ai-core, which is read after this file. -->
+		<config service-class="com.top_logic.ai.core.mcp.McpServerRegistry">
+			<instance class="com.top_logic.ai.core.mcp.McpServerRegistry">
+				<servers>
+					<server name="questions">
+						<transport url="%MCP_SIGN_IN_DEMO_APP%/mcp-questions">
+							<sign-in description="A demo service that books rooms, registers guests, cancels bookings and takes payments. It asks the person itself for what it needs.">
+								<label>
+									<en>Booking service</en>
+									<de>Buchungsdienst</de>
+								</label>
+							</sign-in>
+						</transport>
+					</server>
+				</servers>
+			</instance>
+		</config>
+
+		<!-- The tools only tell what the person answered, so they belong to a group every user holds. -->
+		<config service-class="com.top_logic.ai.core.security.AiToolAccessService">
+			<instance>
+				<tool-groups>
+					<group name="data.read">
+						<servers>
+							<server name="questions"/>
+						</servers>
+					</group>
+				</tool-groups>
+			</instance>
+		</config>
+
+		<config service-class="com.top_logic.ai.core.agent.TopLogicAgentDefinitions">
+			<instance>
+				<agents>
+					<agent name="ServiceQuestions"
+						description="Books rooms, registers guests, cancels bookings and pays through a demo service that asks the person during the call."
+					>
+						<display-name>
+							<en>Questions of a service</en>
+							<de>Rückfragen eines Dienstes</de>
+						</display-name>
+						<summary>
+							<en>Books and registers through a demo service that asks you itself.</en>
+							<de>Bucht und registriert über einen Demo-Dienst, der selbst nachfragt.</de>
+						</summary>
+						<system-prompt><![CDATA[You use the tools of the MCP server questions, a booking service.
+
+- Call the tool that fits the request at once and without asking first: the service itself asks the person for everything it needs.
+- choose_room books a room, register_guest registers a guest, cancel_booking cancels the booking, confirm_payment pays.
+- Tell the person in one sentence what the service answered, in the language of the question.]]></system-prompt>
+						<mcp-servers>
+							<mcp-server name="questions"/>
+						</mcp-servers>
+					</agent>
+				</agents>
+			</instance>
+		</config>
+	</services>
+</application>

@@ -22,7 +22,6 @@ import com.top_logic.ai.core.agent.AgentDefinitionQuery;
 import com.top_logic.ai.core.execution.AgentExecutionStore.InteractionState;
 import com.top_logic.ai.core.execution.AgentExecutionStore.InteractionType;
 import com.top_logic.ai.core.execution.InteractionRecorder;
-import com.top_logic.ai.tool.api.CancellationToken;
 import com.top_logic.ai.tool.api.ToolExecutionContext;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.util.ResKey;
@@ -105,17 +104,9 @@ final class McpSignInPrompt {
 			context instanceof ToolContext toolContext ? toolContext.executionHandle() : null,
 			InteractionType.SIGN_IN, request.getId(), header, question, server);
 
-		CancellationToken cancellation = context.cancellationToken();
 		Duration timeout = _timeout.get();
-		InteractionAnswer answer;
-		// The wait ends with the stop of the token of this call: the run's, or the subagent's that
-		// asks.
-		try (RunCancellationBinding.Binding binding = RunCancellationBinding.bind(cancellation)) {
-			answer = store.await(request.getId(), timeout);
-		}
-		InteractionState end = context instanceof ToolContext toolContext
-			&& toolContext.executionHandle().isStopRequested() ? InteractionState.CANCELLED : answer.state();
-		switch (end) {
+		InteractionAnswer answer = await(store, request, timeout, context);
+		switch (answer.state()) {
 			case RESOLVED:
 				if (UserInteractionRequest.SIGNED_IN.equals(answer.response())) {
 					// The window stored the sign-in in a commit of its own, which the run would read
@@ -137,7 +128,7 @@ final class McpSignInPrompt {
 					+ "tools again in this turn.";
 			default:
 				InteractionRecorder.resolve(interactionId, InteractionState.CANCELLED, null);
-				if (cancellation.isCancelled()) {
+				if (context.cancellationToken().isCancelled()) {
 					throw new CancellationException("The run was stopped while it waited for a sign-in.");
 				}
 				if (Thread.currentThread().isInterrupted()) {
@@ -145,6 +136,25 @@ final class McpSignInPrompt {
 				}
 				return cancelledByUser(label);
 		}
+	}
+
+	/**
+	 * Waits until the person answers the card of the given request.
+	 *
+	 * @return The answer. For a run that was stopped meanwhile {@link InteractionAnswer#cancelled()},
+	 *         also when the person answered at the same moment.
+	 */
+	static InteractionAnswer await(UserInteractionStore store, UserInteractionRequest request, Duration timeout,
+			ToolExecutionContext context) {
+		InteractionAnswer answer;
+		// The wait ends with the stop of the token of this call: the run's, or the subagent's that
+		// asks.
+		try (RunCancellationBinding.Binding binding = RunCancellationBinding.bind(context.cancellationToken())) {
+			answer = store.await(request.getId(), timeout);
+		}
+		return context instanceof ToolContext toolContext && toolContext.executionHandle().isStopRequested()
+			? InteractionAnswer.cancelled()
+			: answer;
 	}
 
 	private static String cancelledByUser(ResKey label) {
@@ -166,7 +176,7 @@ final class McpSignInPrompt {
 	/**
 	 * Whether the person sees the run in a chat window that can show the card.
 	 */
-	private static boolean hasChat(ToolExecutionContext context) {
+	static boolean hasChat(ToolExecutionContext context) {
 		return context.attended() && context instanceof ToolContext toolContext && toolContext.approval().hasChat();
 	}
 

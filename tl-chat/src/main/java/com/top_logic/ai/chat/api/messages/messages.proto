@@ -271,7 +271,108 @@ message SignInDto {
 }
 
 /**
- * A pending human-in-the-loop request (approval/question/choice/sign-in) awaiting the current
+ * What a card needs that shows a question of an MCP server to the person. All texts but
+ * {@link #label} come from the server and are untrusted.
+ */
+message ElicitationDto {
+	/**
+	 * The name of the asking MCP server as configured.
+	 */
+	string server;
+
+	/**
+	 * What the person calls the asking service, in the language of the reader.
+	 */
+	string label;
+
+	/**
+	 * The address of the page the person shall visit; empty for a question with a form. The browser
+	 * opens it only when the person asks for it.
+	 */
+	string url;
+
+	/**
+	 * What the person enters. Empty for a page to visit, and for a question that only asks for
+	 * consent.
+	 */
+	repeated ElicitationFieldDto fields;
+}
+
+/**
+ * One field of the form with which an MCP server asks a person.
+ */
+message ElicitationFieldDto {
+	/**
+	 * The key of the value in the answer.
+	 */
+	string name;
+
+	/**
+	 * What the server calls the field.
+	 */
+	string title;
+
+	/**
+	 * An explanation of the field; empty for none.
+	 */
+	string description;
+
+	/**
+	 * What the person enters: "text", "number", "integer", "boolean", "choice" for one option, or
+	 * "choices" for any number of them.
+	 */
+	string kind;
+
+	/**
+	 * Whether the answer must have a value.
+	 */
+	boolean required;
+
+	/**
+	 * For a text: "email", "uri", "date" or "date-time"; empty for any text.
+	 */
+	string format;
+
+	/**
+	 * The lowest number, the smallest length of a text, or the smallest number of options; empty for
+	 * none.
+	 */
+	string min;
+
+	/**
+	 * The highest number, the greatest length of a text, or the greatest number of options; empty
+	 * for none.
+	 */
+	string max;
+
+	/**
+	 * What the person can choose.
+	 */
+	repeated ElicitationOptionDto options;
+
+	/**
+	 * What the field starts with: nothing, one value, or for "choices" any number of them.
+	 */
+	repeated string defaults;
+}
+
+/**
+ * What a person can choose in an {@link ElicitationFieldDto}.
+ */
+message ElicitationOptionDto {
+	/**
+	 * What goes into the answer.
+	 */
+	string value;
+
+	/**
+	 * What the person sees.
+	 */
+	string label;
+}
+
+/**
+ * A pending human-in-the-loop request (approval/question/choice/sign-in/elicitation) awaiting the current
  * user, with the chat session it belongs to, as a {@link RunStateEvent} lists it.
  */
 message PendingInteractionDto {
@@ -281,7 +382,7 @@ message PendingInteractionDto {
 	string requestId;
 
 	/**
-	 * Request kind: "approval", "question", "choice", or "sign_in".
+	 * Request kind: "approval", "question", "choice", "sign_in", or "elicitation".
 	 */
 	string type;
 
@@ -384,6 +485,11 @@ message PendingInteractionDto {
 	 * is still waiting; absent for every other request.
 	 */
 	SignInDto signIn;
+
+	/**
+	 * For type "elicitation", what the server asks; absent for every other request.
+	 */
+	ElicitationDto elicitation;
 }
 
 /**
@@ -596,7 +702,7 @@ message UserInteractionEvent {
 	string question;
 
 	/**
-	 * Pre-rendered HTML for the question.
+	 * Pre-rendered HTML for the question; empty for type "elicitation", whose text is untrusted.
 	 */
 	string questionHtml;
 
@@ -606,7 +712,7 @@ message UserInteractionEvent {
 	string header;
 
 	/**
-	 * Interaction type: "text", "choice", or "sign_in".
+	 * Interaction type: "text", "choice", "sign_in", or "elicitation".
 	 */
 	string type;
 
@@ -643,6 +749,11 @@ message UserInteractionEvent {
 	 * For type "sign_in", the server and the texts of the card; absent for every other request.
 	 */
 	SignInDto signIn;
+
+	/**
+	 * For type "elicitation", what the server asks; absent for every other request.
+	 */
+	ElicitationDto elicitation;
 }
 
 /**
@@ -1625,6 +1736,20 @@ message ChatStatusReply {
 	/** Why the request was refused, a sentence in the user's language; absent unless it was. */
 	@Nullable
 	string reason;
+}
+
+/**
+ * Reply to the command of {@code ChatControl} that answers a question of an MCP server.
+ */
+message ElicitationReply {
+	/** What became of the answer, one of the status codes of {@code ChatControl}. */
+	string status;
+
+	/**
+	 * What is wrong with the values, sentences in the user's language by the names of the fields.
+	 * The question stays open.
+	 */
+	map<string, string> problems;
 }
 
 /**

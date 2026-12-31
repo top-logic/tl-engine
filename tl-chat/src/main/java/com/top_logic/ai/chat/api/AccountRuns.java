@@ -6,6 +6,7 @@
 package com.top_logic.ai.chat.api;
 
 import java.net.URI;
+import java.util.Map;
 import java.util.Set;
 
 import com.top_logic.ai.chat.history.ChatHistoryService;
@@ -18,6 +19,7 @@ import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
 import com.top_logic.ai.core.agent.approval.ApprovalRequest;
+import com.top_logic.ai.core.agent.approval.ElicitationRequest;
 import com.top_logic.ai.core.agent.approval.InteractionAnswer;
 import com.top_logic.ai.core.agent.approval.PendingApproval;
 import com.top_logic.ai.core.agent.approval.SignInRequest;
@@ -64,6 +66,12 @@ public final class AccountRuns {
 	 */
 	public static final String ANSWERED_IN_CHAT = "chat";
 
+	/**
+	 * The person closed a question of an MCP server without a decision, see
+	 * {@link #answerElicitation(Person, String, String, Map)}.
+	 */
+	public static final String ELICITATION_CANCELLED = "cancelled";
+
 	private AccountRuns() {
 		// Static utility.
 	}
@@ -79,7 +87,8 @@ public final class AccountRuns {
 	 * call has returned. For a tool whose {@link ApprovalRequest#confirmEveryCall() every call the
 	 * user confirms}, that answer approves the one call only. An answer to a sign-in request cancels it, whatever it says: a sign-in is
 	 * completed only by {@link #signIn(Person, String, String)} or by the return from the page of
-	 * the service ({@link #startSignIn(Person, String)}).
+	 * the service ({@link #startSignIn(Person, String)}). An answer to a question of an MCP server
+	 * is ignored: only {@link #answerElicitation(Person, String, String, Map)} answers it.
 	 * </p>
 	 *
 	 * <p>
@@ -139,6 +148,11 @@ public final class AccountRuns {
 			}
 			if (question.getSignIn() != null) {
 				return store.end(requestId, InteractionAnswer.cancelled(), null) || ignoreEnded(requestId);
+			}
+			if (question.getElicitation() != null) {
+				Logger.info("Ignoring interaction response for request " + requestId
+					+ ": only the person answers it, in its card.", AccountRuns.class);
+				return false;
 			}
 			if (response == null) {
 				throw new IllegalArgumentException("No answer to question " + requestId + ".");
@@ -242,6 +256,90 @@ public final class AccountRuns {
 			return new SignInStart(null, ex.getErrorKey());
 		}
 		return new SignInStart(page, null);
+	}
+
+	/**
+	 * Hands the decision of the person about a question of an MCP server to the run of the account
+	 * that waits for it.
+	 *
+	 * <p>
+	 * Values that are no answer leave the question open, so that the person can correct them. The
+	 * caller makes sure that the browser of the person sends the decision.
+	 * </p>
+	 *
+	 * @param person
+	 *        The acting account.
+	 * @param requestId
+	 *        The id of the request.
+	 * @param response
+	 *        {@link ElicitationRequest#ACCEPTED}, {@link ElicitationRequest#DECLINED}, or
+	 *        {@link #ELICITATION_CANCELLED}.
+	 * @param values
+	 *        The values the person entered, by the names of the fields; <code>null</code> for none.
+	 *        They go into no log line and no answer.
+	 * @return What came of it. A request of another account is
+	 *         {@link ElicitationOutcome#IGNORED}, exactly like one that does not exist.
+	 * @throws IllegalArgumentException
+	 *         If the response is none of the three. The question stays open.
+	 */
+	public static ElicitationOutcome answerElicitation(Person person, String requestId, String response,
+			Map<String, ?> values) {
+		PendingInteractionRegistry.Waiting run =
+			requestId == null ? null : PendingInteractionRegistry.findWaiting(person, requestId);
+		UserInteractionRequest request = run == null ? null : run.store().pendingRequest(requestId);
+		ElicitationRequest elicitation = request == null ? null : request.getElicitation();
+		if (elicitation == null) {
+			Logger.info("Ignoring answer to question " + requestId
+				+ ": no run of this account is waiting for such a request.", AccountRuns.class);
+			return ElicitationOutcome.IGNORED;
+		}
+		InteractionAnswer answer;
+		Runnable beforeRelease;
+		switch (response == null ? "" : response) {
+			case ElicitationRequest.ACCEPTED: {
+				Map<String, ?> entered = values == null ? Map.of() : values;
+				Map<String, ResKey> problems = elicitation.check(entered);
+				if (!problems.isEmpty()) {
+					return new ElicitationOutcome(false, problems);
+				}
+				answer = InteractionAnswer.resolved(response, null, null, ANSWERED_IN_CHAT);
+				beforeRelease = () -> elicitation.accept(entered);
+				break;
+			}
+			case ElicitationRequest.DECLINED:
+				answer = InteractionAnswer.resolved(response, null, null, ANSWERED_IN_CHAT);
+				beforeRelease = elicitation::decline;
+				break;
+			case ELICITATION_CANCELLED:
+				answer = InteractionAnswer.cancelled();
+				beforeRelease = null;
+				break;
+			default:
+				throw new IllegalArgumentException("Not a decision on question " + requestId + ".");
+		}
+		return run.store().end(requestId, answer, beforeRelease) || ignoreEnded(requestId)
+			? ElicitationOutcome.ENDED
+			: ElicitationOutcome.IGNORED;
+	}
+
+	/**
+	 * What came of the answer to a question of an MCP server.
+	 *
+	 * @param ended
+	 *        Whether the answer ended the question.
+	 * @param problems
+	 *        What is wrong with the values, by the names of the fields. The question stays open.
+	 *
+	 * @implNote The answer of {@link AccountRuns#answerElicitation(Person, String, String, Map)}.
+	 */
+	public record ElicitationOutcome(boolean ended, Map<String, ResKey> problems) {
+
+		/** The run got the answer. */
+		public static final ElicitationOutcome ENDED = new ElicitationOutcome(true, Map.of());
+
+		/** No run of the account waits for such a request. */
+		public static final ElicitationOutcome IGNORED = new ElicitationOutcome(false, Map.of());
+
 	}
 
 	/**

@@ -142,6 +142,14 @@ public class TlAiExecutionFactory extends com.top_logic.element.meta.kbbased.Abs
 	public static final String CHOICE_INTERACTION_TYPE_CLASSIFIER = InteractionType.CHOICE_CLASSIFIER;
 
 	/**
+	 * Name of the classifier <code>ELICITATION</code> in enumeration <code>InteractionType</code>.
+	 * 
+	 * @deprecated Use {@link InteractionType#ELICITATION_CLASSIFIER}.
+	 */
+	@Deprecated
+	public static final String ELICITATION_INTERACTION_TYPE_CLASSIFIER = InteractionType.ELICITATION_CLASSIFIER;
+
+	/**
 	 * Name of the classifier <code>QUESTION</code> in enumeration <code>InteractionType</code>.
 	 * 
 	 * @deprecated Use {@link InteractionType#QUESTION_CLASSIFIER}.
@@ -1560,6 +1568,16 @@ public class TlAiExecutionFactory extends com.top_logic.element.meta.kbbased.Abs
 	@Deprecated
 	public static com.top_logic.model.TLClassifier getCHOICEInteractionTypeClassifier() {
 		return InteractionType.choiceClassifier();
+	}
+
+	/**
+	 * Lookup classifier <code>ELICITATION</code> of enumeration <code>InteractionType</code>.
+	 * 
+	 * @deprecated Use {@link InteractionType#elicitationClassifier()}.
+	 */
+	@Deprecated
+	public static com.top_logic.model.TLClassifier getELICITATIONInteractionTypeClassifier() {
+		return InteractionType.elicitationClassifier();
 	}
 
 	/**

@@ -374,8 +374,8 @@ public class TestHttpMcpTransportCredentials extends TestCase {
 
 		String report = report(calls);
 		assertEquals(report, List.of("mcp__test__echo", "mcp__test__second"), names);
-		assertEquals("Only initialize, tools/list and tools/call of the caller authenticate. " + report,
-			List.of("initialize", "tools/list", "tools/call"),
+		assertEquals("Only server/discover, initialize, tools/list and tools/call of the caller authenticate. " + report,
+			List.of("server/discover", "initialize", "tools/list", "tools/call"),
 			calls.stream().map(call -> method(call.authorization())).toList());
 		assertCallerThread(calls, report);
 	}

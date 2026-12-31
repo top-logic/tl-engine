@@ -237,7 +237,10 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 		CHOICE,
 		/** Sign-in of the person at an MCP server. */
 		@Label("Sign-in")
-		SIGN_IN;
+		SIGN_IN,
+		/** Question of an MCP server. */
+		@Label("Question of a service")
+		ELICITATION;
 	}
 
 	/**
@@ -3183,6 +3186,8 @@ public class AgentExecutionStore extends ConfiguredManagedClass<AgentExecutionSt
 				return TlAiExecutionFactory.getCHOICEInteractionTypeClassifier();
 			case SIGN_IN:
 				return TlAiExecutionFactory.getSIGNINInteractionTypeClassifier();
+			case ELICITATION:
+				return TlAiExecutionFactory.getELICITATIONInteractionTypeClassifier();
 		}
 		throw new IllegalArgumentException("Unknown interaction type: " + type);
 	}

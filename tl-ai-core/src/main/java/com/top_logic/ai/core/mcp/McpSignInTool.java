@@ -140,7 +140,7 @@ public final class McpSignInTool implements Tool {
 			if (!_registry.isSignedIn(person, _serverName)) {
 				McpTool.signIn(_registry, _prompt, person, _serverName, context);
 			}
-		} catch (McpTool.McpSignInFailed ex) {
+		} catch (McpTool.McpCallFailed ex) {
 			return ToolResult.failure(ex.getMessage());
 		} catch (McpSignInService.KeyUnavailableException ex) {
 			return ToolResult.failure(McpTool.keyUnavailable(_registry, _serverName, ex));

@@ -481,14 +481,14 @@ public class TestMcpUserContext extends BasicTestCase {
 		McpServerRegistry registry = startRegistry(10, 300);
 
 		assertTrue(registry.isPlaceholder(SERVER));
-		int probes = initializations(null);
+		int probes = requestsWithoutSignIn();
 		assertTrue("The server is asked without sign-in.", probes > 0);
 
 		assertEquals(List.of(), toolNames(null));
 		assertEquals(List.of(), toolNames(_bob));
 		assertEquals(List.of("mcp__test__anna_tool"), toolNames(_anna));
 		assertTrue(registry.isPlaceholder(SERVER));
-		assertEquals("The server is asked without sign-in only once.", probes, initializations(null));
+		assertEquals("The server is asked without sign-in only once.", probes, requestsWithoutSignIn());
 	}
 
 	/**
@@ -1024,7 +1024,7 @@ public class TestMcpUserContext extends BasicTestCase {
 	/** The tool that calls the tool <code>tool</code> of the test server, asking with the given wait. */
 	private static McpTool tool(McpServerRegistry registry, Duration wait) {
 		return new McpTool(SERVER, "tool", DESCRIPTION, "{}", registry,
-			new McpSignInPrompt(() -> wait));
+			new McpSignInPrompt(() -> wait), new McpElicitationPrompt(() -> wait));
 	}
 
 	/**
@@ -1135,6 +1135,11 @@ public class TestMcpUserContext extends BasicTestCase {
 			.filter(request -> "initialize".equals(request.method()))
 			.filter(request -> Objects.equals(authorization, request.authorization()))
 			.count();
+	}
+
+	/** The number of requests without an <code>Authorization</code> header. */
+	private int requestsWithoutSignIn() {
+		return (int) requests().stream().filter(request -> request.authorization() == null).count();
 	}
 
 	private int sessionCount() {

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!-- The variables of the connection to Gmail, see mcp-gmail.config.xml. -->
+<root>
+	<alias>
+		<entry name="%GMAIL_CLIENT_ID%"
+			comment="Client ID of the OAuth client of the application at Google; empty to switch the connection off."
+			value="${env:tl_gmail_client_id:}"
+		/>
+		<entry name="%GMAIL_SCOPE%"
+			comment="What a person allows the application at Gmail, split at spaces: by default reading, drafts, sending and labels."
+			value="${env:tl_gmail_scope:https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.compose https://www.googleapis.com/auth/gmail.modify}"
+		/>
+	</alias>
+</root>

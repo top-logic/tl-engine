@@ -47,6 +47,8 @@ import {
   regenerate as regenerateTurn,
   removeAttachment,
   respond,
+  answerElicitation,
+  readElicitation,
   readSignIn,
   sendMessage,
   setApprovalMode,
@@ -68,6 +70,9 @@ import {
   type RunWaiting,
   type SendRequest,
   type SessionDetail,
+  type ElicitationOutcome,
+  type ElicitationResponse,
+  type ElicitationValues,
   type SignInOutcome,
   type SignInStart,
   type TurnAnswer,
@@ -126,6 +131,7 @@ import {
   type ModelOption,
   type MessageFile,
   type NoticeTone,
+  type InteractionKind,
   type Rating,
   type RunSnapshot,
   type SessionSummary,
@@ -574,6 +580,14 @@ export interface SendOptions {
   contextTag?: (arg: { messages: ChatMessage[] }) => string | undefined
 }
 
+/** What the card of a question asks for, by the type of the pending request; an approval is none. */
+const QUESTION_KINDS: Record<string, InteractionKind | undefined> = {
+  question: 'text',
+  choice: 'choice',
+  sign_in: 'sign_in',
+  elicitation: 'elicitation',
+}
+
 /** Everything a chat element may do to the chat it joined. */
 export interface ChatActions {
   dispatch(action: ChatAction): void
@@ -627,6 +641,12 @@ export interface ChatActions {
   signIn(requestId: string, token: string): Promise<SignInOutcome>
   /** See `startSignIn` in `api.ts`. The store keeps the address nowhere. */
   startSignIn(requestId: string): Promise<SignInStart>
+  /** See `answerElicitation` in `api.ts`. The store keeps the values nowhere. */
+  answerElicitation(
+    requestId: string,
+    response: ElicitationResponse,
+    values?: ElicitationValues,
+  ): Promise<ElicitationOutcome>
   /**
    * Improves the draft with the conversation's prompt improver: starts the improvement and settles
    * with its result, which the element's control states when the model is done.
@@ -1712,8 +1732,9 @@ export class ChatStore {
           requestId?: string
           question?: string
           header?: string
-          type?: 'text' | 'choice' | 'sign_in'
+          type?: InteractionKind
           signIn?: unknown
+          elicitation?: unknown
           options?: { label: string; description?: string }[]
           multiSelect?: boolean
           remainingMs?: number
@@ -1728,6 +1749,7 @@ export class ChatStore {
           header: data.header,
           interactionType: data.type,
           signIn: readSignIn(data.signIn),
+          elicitation: readElicitation(data.elicitation),
           options: data.options,
           multiSelect: data.multiSelect,
           remainingMs: data.remainingMs,
@@ -2319,7 +2341,8 @@ export class ChatStore {
         })
         continue
       }
-      if (item.type !== 'question' && item.type !== 'choice' && item.type !== 'sign_in') continue
+      const kind = QUESTION_KINDS[item.type]
+      if (!kind) continue
       // The card is rebuilt with the shape the agent asked in, not with a default: a multi-select
       // question drawn as a radio group would take a different answer from the one it asked for
       // (#466). The shape comes off the waiting run, so an item that reaches here has one.
@@ -2328,8 +2351,9 @@ export class ChatStore {
         requestId: item.requestId,
         question: item.prompt,
         header: item.header,
-        interactionType: item.type === 'choice' ? 'choice' : item.type === 'sign_in' ? 'sign_in' : 'text',
+        interactionType: kind,
         signIn: item.signIn,
+        elicitation: item.elicitation,
         options: item.options.length > 0 ? item.options : undefined,
         multiSelect: item.multiSelect,
         remainingMs: item.remainingMs,
@@ -2845,6 +2869,12 @@ export class ChatStore {
         const start = await startSignIn(this.command, requestId)
         if (start.kind === 'gone') void this.resync()
         return start
+      },
+
+      answerElicitation: async (requestId: string, response: ElicitationResponse, values?: ElicitationValues) => {
+        const outcome = await answerElicitation(this.command, requestId, response, values)
+        if (outcome.kind === 'gone') void this.resync()
+        return outcome
       },
 
       improvePrompt: (draft: string, requestId: string) =>

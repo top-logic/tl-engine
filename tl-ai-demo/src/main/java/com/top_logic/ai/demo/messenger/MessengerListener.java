@@ -81,6 +81,10 @@ final class MessengerListener implements InteractionListener {
 
 	@Override
 	public void questionAsked(UserInteractionRequest question) {
+		if (question.getElicitation() != null) {
+			// Only the card in the chat answers a question of an MCP server.
+			return;
+		}
 		String header = question.getHeader();
 		create(question.getId(), "QUESTION", header == null || header.isBlank() ? "askUser" : header, message -> {
 			message.tUpdateByName("text", question.getQuestion());

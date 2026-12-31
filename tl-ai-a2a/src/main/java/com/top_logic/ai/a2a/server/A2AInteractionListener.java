@@ -65,6 +65,11 @@ final class A2AInteractionListener implements InteractionListener {
 	@Override
 	public void questionAsked(UserInteractionRequest question) {
 		String id = question.getId();
+		if (question.needsCard()) {
+			// Only a person answers it, never the calling agent.
+			_store.end(id, InteractionAnswer.cancelled(), null);
+			return;
+		}
 		boolean waiting = _task.requestInput(questionMessage(question),
 			answer -> _store.end(id, InteractionAnswer.resolved(answer, null, null, ANSWERED_VIA), null));
 		if (!waiting) {

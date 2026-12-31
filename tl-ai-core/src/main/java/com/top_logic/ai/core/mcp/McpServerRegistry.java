@@ -10,6 +10,7 @@ import java.net.URI;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -174,6 +175,9 @@ public class McpServerRegistry extends ConfiguredManagedClass<McpServerRegistry.
 	/** The servers in the context of the person, by name. */
 	private final Map<String, McpUserContextServer> _userContextServers = new LinkedHashMap<>();
 
+	/** The names of the servers whose sign-in is not set up, see {@link #isSetUp(String)}. */
+	private final Set<String> _notSetUp = new HashSet<>();
+
 	private final McpUserConnectionPool _userConnections;
 
 	/** The OAuth sign-ins whose authorization server has not yet sent the browser back. */
@@ -192,7 +196,11 @@ public class McpServerRegistry extends ConfiguredManagedClass<McpServerRegistry.
 			if (serverConfig.getTransport() instanceof HttpMcpTransport.Config http
 				&& HttpMcpTransport.isUserContext(http)) {
 				HttpMcpTransport transport = (HttpMcpTransport) context.getInstance(serverConfig.getTransport());
-				if (transport != null) {
+				if (transport != null && !transport.signIn().isSetUp()) {
+					Logger.info("MCP server '" + serverConfig.getName() + "' is left out, because its sign-in has no "
+						+ OAuthSignIn.Config.CLIENT_ID + ".", McpServerRegistry.class);
+					_notSetUp.add(serverConfig.getName());
+				} else if (transport != null) {
 					_userContextServers.put(serverConfig.getName(),
 						new McpUserContextServer(serverConfig.getName(), transport, serverConfig.getToolTimeoutSeconds()));
 				}
@@ -206,7 +214,7 @@ public class McpServerRegistry extends ConfiguredManagedClass<McpServerRegistry.
 
 		for (Map.Entry<String, McpServerConfig> entry : getConfig().getMcpServers().entrySet()) {
 			String serverName = entry.getKey();
-			if (_userContextServers.containsKey(serverName)) {
+			if (_userContextServers.containsKey(serverName) || !isSetUp(serverName)) {
 				continue;
 			}
 			McpServerConfig serverConfig = entry.getValue();
@@ -256,10 +264,25 @@ public class McpServerRegistry extends ConfiguredManagedClass<McpServerRegistry.
 	}
 
 	/**
-	 * Returns the names of all MCP servers declared in configuration, whether connected or not.
+	 * Returns the names of all MCP servers declared in configuration, whether connected or not, also
+	 * those that are not {@link #isSetUp(String) set up}.
 	 */
 	public Set<String> getConfiguredServerNames() {
 		return Collections.unmodifiableSet(getConfig().getMcpServers().keySet());
+	}
+
+	/**
+	 * Whether the configuration of the named server is complete.
+	 *
+	 * <p>
+	 * A server whose sign-in has a {@link OAuthSignIn.Config#getClientAuthentication() client
+	 * authentication} but no {@link OAuthSignIn.Config#getClientId() client ID} is left out: no agent
+	 * gets its tools. So a shipped configuration can declare a server that an application switches on
+	 * with the variable of its client ID.
+	 * </p>
+	 */
+	public boolean isSetUp(String serverName) {
+		return !_notSetUp.contains(serverName);
 	}
 
 	/**
@@ -774,6 +797,28 @@ public class McpServerRegistry extends ConfiguredManagedClass<McpServerRegistry.
 	}
 
 	/**
+	 * Calls a tool on the given MCP server without a chat: the server can ask nobody.
+	 *
+	 * @param toolName
+	 *        The original MCP tool name.
+	 * @param arguments
+	 *        Tool arguments.
+	 * @return The call result.
+	 * @throws IllegalStateException
+	 *         If the server asks a person nevertheless.
+	 *
+	 * @see #callTool(Person, String, McpToolCall)
+	 */
+	public McpSchema.CallToolResult callTool(Person person, String serverName, String toolName,
+			Map<String, Object> arguments) {
+		if (callTool(person, serverName, McpToolCall.unattended(toolName, arguments)) instanceof McpToolOutcome.Completed done) {
+			return done.result();
+		}
+		throw new IllegalStateException("MCP server '" + serverName + "' wants to ask a person during the call of '"
+			+ toolName + "'.");
+	}
+
+	/**
 	 * Calls a tool on the given MCP server.
 	 *
 	 * <p>
@@ -786,11 +831,10 @@ public class McpServerRegistry extends ConfiguredManagedClass<McpServerRegistry.
 	 *        persons.
 	 * @param serverName
 	 *        The server name.
-	 * @param toolName
-	 *        The original MCP tool name.
-	 * @param arguments
-	 *        Tool arguments.
-	 * @return The call result.
+	 * @param call
+	 *        The call. One that goes on with an earlier one goes through the connection of the
+	 *        same person.
+	 * @return The call result, or what the server asks before it goes on.
 	 * @throws IllegalArgumentException
 	 *         if the server is not found or not connected
 	 * @throws McpSignInRequiredException
@@ -805,22 +849,20 @@ public class McpServerRegistry extends ConfiguredManagedClass<McpServerRegistry.
 	 *         if the run is stopped while the call waits for the server, or if another party
 	 *         interrupts the thread; in the second case, the interrupt flag stays set
 	 */
-	public McpSchema.CallToolResult callTool(Person person, String serverName, String toolName,
-			Map<String, Object> arguments) {
+	McpToolOutcome callTool(Person person, String serverName, McpToolCall call) {
 		McpUserContextServer userContextServer = _userContextServers.get(serverName);
 		if (userContextServer != null) {
 			if (!isSignedIn(person, serverName)) {
 				throw new McpSignInRequiredException(serverName, false);
 			}
-			return _userConnections.use(person, userContextServer,
-				connection -> connection.callTool(toolName, arguments));
+			return _userConnections.use(person, userContextServer, connection -> connection.callTool(call));
 		}
 		McpClientConnection connection = _connections.get(serverName);
 		if (connection == null || !connection.isConnected()) {
 			throw new IllegalArgumentException(
 				"MCP server '" + serverName + "' is not connected. Available: " + getServerNames());
 		}
-		return connection.callTool(toolName, arguments);
+		return connection.callTool(call);
 	}
 
 	/**

@@ -5,10 +5,15 @@
  */
 package com.top_logic.ai.core.mcp;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CancellationException;
 
+import com.top_logic.ai.core.agent.approval.ElicitationRequest;
+import com.top_logic.ai.core.agent.approval.UserInteractionStore;
+import com.top_logic.ai.core.agent.approval.UserInteractionStoreBinding;
+import com.top_logic.ai.core.mcp.McpElicitationPrompt.Decision;
 import com.top_logic.ai.tool.api.Tool;
 import com.top_logic.ai.tool.api.ToolExecutionContext;
 import com.top_logic.ai.tool.api.ToolMode;
@@ -39,6 +44,12 @@ import io.modelcontextprotocol.spec.McpSchema;
  * </p>
  *
  * <p>
+ * A server may answer a call with questions to the person (elicitation). The call shows them in the
+ * chat of the run (see {@link McpElicitationPrompt}) and goes on with the answers. Only the person
+ * answers, never the agent. In a run without a chat the call fails with a sentence that says so.
+ * </p>
+ *
+ * <p>
  * Every tool reached this way is {@link ToolMode#EXTERNAL}, read and write alike, so that the one
  * gate that fits an outward call - a human being asked first - is the one it goes through.
  * </p>
@@ -55,6 +66,11 @@ import io.modelcontextprotocol.spec.McpSchema;
  */
 public class McpTool implements Tool {
 
+	/**
+	 * How often a server may answer one call with questions, or with the wish for another call.
+	 */
+	private static final int MAX_ROUNDS = 10;
+
 	private final String _serverName;
 
 	private final String _mcpToolName;
@@ -66,6 +82,8 @@ public class McpTool implements Tool {
 	private final McpServerRegistry _registry;
 
 	private final McpSignInPrompt _signInPrompt;
+
+	private final McpElicitationPrompt _elicitationPrompt;
 
 	/**
 	 * Creates a new {@link McpTool}.
@@ -83,16 +101,18 @@ public class McpTool implements Tool {
 	 */
 	public McpTool(String serverName, String mcpToolName, String description,
 			String inputSchemaJson, McpServerRegistry registry) {
-		this(serverName, mcpToolName, description, inputSchemaJson, registry, McpSignInPrompt.DEFAULT);
+		this(serverName, mcpToolName, description, inputSchemaJson, registry, McpSignInPrompt.DEFAULT, McpElicitationPrompt.DEFAULT);
 	}
 
 	/**
-	 * Creates a new {@link McpTool} that asks for a sign-in with the given prompt.
+	 * Creates a new {@link McpTool} that asks the person with the given prompts.
 	 *
 	 * @see #McpTool(String, String, String, String, McpServerRegistry)
 	 */
 	McpTool(String serverName, String mcpToolName, String description,
-			String inputSchemaJson, McpServerRegistry registry, McpSignInPrompt signInPrompt) {
+			String inputSchemaJson, McpServerRegistry registry, McpSignInPrompt signInPrompt,
+			McpElicitationPrompt elicitationPrompt) {
+		_elicitationPrompt = elicitationPrompt;
 		_signInPrompt = signInPrompt;
 		_serverName = serverName;
 		_mcpToolName = mcpToolName;
@@ -133,11 +153,10 @@ public class McpTool implements Tool {
 	@Override
 	public ToolResult execute(Map<String, Object> args, ToolExecutionContext context) {
 		Person person = TLContext.currentUser();
-		McpSchema.CallToolResult result;
 		try {
 			// The connection waits for the server: its credential provider runs before the wait.
-			result = callWithSignIn(person, args, context);
-		} catch (McpSignInFailed ex) {
+			return call(person, args, context);
+		} catch (McpCallFailed ex) {
 			return ToolResult.failure(ex.getMessage());
 		} catch (McpPermissionDeniedException ex) {
 			return ToolResult.failure(permissionDenied(_registry, _serverName, ex.getScope()));
@@ -151,39 +170,146 @@ public class McpTool implements Tool {
 			// Another party interrupted the thread; the interrupt flag stays set.
 			return ToolResult.failure("Error: the call to " + name() + " was interrupted.");
 		}
-		return answer(name(), result);
 	}
 
 	/**
-	 * Calls the tool; for a person without a usable sign-in, asks for one first and then calls the
-	 * tool once more.
+	 * Calls the tool until the server returns its result: asks a person without a usable sign-in to
+	 * sign in, and asks the person what the server wants to know.
 	 *
-	 * @throws McpSignInFailed
-	 *         If the person did not sign in, with the sentence for the model as message.
+	 * <p>
+	 * There is one sign-in per call. The call starts anew after it, because the answers and the state
+	 * so far may belong to the sign-in before.
+	 * </p>
+	 *
+	 * @throws McpCallFailed
+	 *         If the call cannot go on, with the sentence for the model as message.
 	 */
-	private McpSchema.CallToolResult callWithSignIn(Person person, Map<String, Object> args,
-			ToolExecutionContext context) {
-		try {
-			return _registry.callTool(person, _serverName, _mcpToolName, args);
-		} catch (McpSignInRequiredException ex) {
-			signIn(_registry, _signInPrompt, person, _serverName, context);
+	private ToolResult call(Person person, Map<String, Object> args, ToolExecutionContext context) {
+		UserInteractionStore store = McpSignInPrompt.hasChat(context) ? UserInteractionStoreBinding.getStore() : null;
+		McpToolCall first = store == null
+			? McpToolCall.unattended(_mcpToolName, args)
+			: McpToolCall.attended(_mcpToolName, args);
+		McpToolCall call = first;
+		boolean signedIn = false;
+		int answers = 0;
+		// What the person refused, for the model.
+		String refused = null;
+		while (true) {
+			McpToolOutcome outcome;
+			try {
+				outcome = _registry.callTool(person, _serverName, call);
+			} catch (McpSignInRequiredException ex) {
+				if (signedIn) {
+					// The token was tested when the person signed in, so this is rare. The next call
+					// asks again.
+					forget(_registry, person, _serverName);
+					throw new McpCallFailed("Error: " + service()
+						+ " did not accept the new sign-in of the user. Answer without this service.");
+				}
+				signIn(_registry, _signInPrompt, person, _serverName, context);
+				signedIn = true;
+				call = first;
+				continue;
+			} catch (McpPermissionDeniedException | McpSignInService.KeyUnavailableException
+					| CancellationException ex) {
+				throw ex;
+			} catch (RuntimeException ex) {
+				if (StatelessMcpClient.isMissingCapability(ex)) {
+					throw new McpCallFailed(store == null ? nobodyToAsk() : unknownQuestion());
+				}
+				if (refused == null) {
+					throw ex;
+				}
+				Logger.warn("The call to " + name() + " failed after the person refused a question.", ex, McpTool.class);
+				throw new McpCallFailed("Error: the call failed. " + refused);
+			}
+			if (outcome instanceof McpToolOutcome.Completed completed) {
+				ToolResult result = answer(name(), completed.result());
+				if (refused == null) {
+					return result;
+				}
+				String text = result.text() + "\n\n" + refused;
+				return result.failed() ? ToolResult.failure(text) : ToolResult.of(text);
+			}
+
+			McpToolOutcome.InputRequired required = (McpToolOutcome.InputRequired) outcome;
+			if (++answers > MAX_ROUNDS) {
+				throw new McpCallFailed("Error: " + service() + " asked more than " + MAX_ROUNDS
+					+ " times during one call. Answer without this call.");
+			}
+			if (required.questions().isEmpty()) {
+				call = first.next(null, required.requestState(), null);
+				continue;
+			}
+			if (store == null) {
+				throw new McpCallFailed(nobodyToAsk());
+			}
+			Map<String, ElicitationRequest> questions = questions(required);
+			Map<String, Object> responses = new LinkedHashMap<>();
+			boolean visitsPage = false;
+			Decision decision = null;
+			for (Map.Entry<String, ElicitationRequest> entry : questions.entrySet()) {
+				ElicitationRequest question = entry.getValue();
+				if (decision != Decision.CANCELLED && decision != Decision.EXPIRED) {
+					decision = _elicitationPrompt.ask(store, question, context);
+					visitsPage |= decision == Decision.ACCEPTED && question.getUrl() != null;
+					if (decision != Decision.ACCEPTED) {
+						refused = refused(decision);
+					}
+				}
+				responses.put(entry.getKey(), McpElicitationPrompt.result(question, decision));
+			}
+			// The server may answer only when the person is done with the page.
+			call = first.next(responses, required.requestState(), visitsPage ? _elicitationPrompt.timeout() : null);
 		}
+	}
+
+	/**
+	 * What the server asks, by the keys of the questions. All of them are checked before the person
+	 * sees the first.
+	 */
+	private Map<String, ElicitationRequest> questions(McpToolOutcome.InputRequired required) {
+		Map<String, ElicitationRequest> result = new LinkedHashMap<>();
 		try {
-			return _registry.callTool(person, _serverName, _mcpToolName, args);
-		} catch (McpSignInRequiredException ex) {
-			// The token was tested when the person signed in, so this is rare. One sign-in per call:
-			// the next call asks again.
-			forget(_registry, person, _serverName);
-			throw new McpSignInFailed("Error: " + McpSignInPrompt.quoted(_registry.getLabel(_serverName))
-				+ " did not accept the new sign-in of the user. Answer without this service.");
+			required.questions().forEach((key, question) -> result.put(key,
+				McpElicitationPrompt.question(_serverName, _registry.getLabel(_serverName), question)));
+		} catch (IllegalArgumentException ex) {
+			Logger.warn("MCP server '" + _serverName + "' asks something that cannot be shown to a person: "
+				+ ex.getMessage(), McpTool.class);
+			throw new McpCallFailed(unknownQuestion());
 		}
+		return result;
+	}
+
+	private String service() {
+		return McpSignInPrompt.quoted(_registry.getLabel(_serverName));
+	}
+
+	private String nobodyToAsk() {
+		return "Error: " + service() + " wants to ask a person during this call, and this run has no chat window "
+			+ "in which a person could answer. Do not call this tool again in this run. Tell the user to ask for it "
+			+ "in the chat.";
+	}
+
+	private String unknownQuestion() {
+		return "Error: " + service() + " asks for something during this call that the application cannot show to the "
+			+ "user. Answer without this call.";
+	}
+
+	private String refused(Decision decision) {
+		String what = switch (decision) {
+			case DECLINED -> "The user declined a question of ";
+			case EXPIRED -> "The user did not answer in time a question of ";
+			default -> "The user cancelled a question of ";
+		};
+		return what + service() + " during this call. Do not repeat the call unless the user asks for it.";
 	}
 
 	/**
 	 * Asks the given person to sign in at the given server, after removing a stored sign-in that is
 	 * of no use.
 	 *
-	 * @throws McpSignInFailed
+	 * @throws McpCallFailed
 	 *         If the person did not sign in, with the sentence for the model as message.
 	 */
 	static void signIn(McpServerRegistry registry, McpSignInPrompt prompt, Person person, String server,
@@ -194,7 +320,7 @@ public class McpTool implements Tool {
 		}
 		String failure = prompt.signIn(registry, person, server, context);
 		if (failure != null) {
-			throw new McpSignInFailed(failure);
+			throw new McpCallFailed(failure);
 		}
 	}
 
@@ -237,11 +363,11 @@ public class McpTool implements Tool {
 	}
 
 	/**
-	 * The person did not sign in: the message is the sentence for the model.
+	 * The call cannot go on: the message is the sentence for the model.
 	 */
-	static final class McpSignInFailed extends RuntimeException {
+	static final class McpCallFailed extends RuntimeException {
 
-		McpSignInFailed(String failure) {
+		McpCallFailed(String failure) {
 			super(failure, null, false, false);
 		}
 

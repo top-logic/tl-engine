@@ -1454,7 +1454,7 @@ public class AgentFactory implements DelegationTool.AgentLoopFactory {
 					signInServers.add(serverName);
 				}
 				if (mcpTools == null) {
-					if (!mcpRegistry.isUserContext(serverName)) {
+					if (!mcpRegistry.isUserContext(serverName) && mcpRegistry.isSetUp(serverName)) {
 						Logger.warn("MCP server not found or not connected: " + serverName,
 							AgentFactory.class);
 					}

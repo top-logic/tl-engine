@@ -36,6 +36,7 @@ function card(item: ApprovalRequest, language: Language = 'de'): string {
       onRespond: async () => undefined,
       onSignIn: async () => 'signed_in' as const,
       onStartSignIn: async () => ({ kind: 'gone' }) as const,
+      onAnswerElicitation: async () => ({ kind: 'gone' }) as const,
       labels: bundle(language),
       dispatch: () => undefined,
     }),
@@ -128,6 +129,7 @@ describe('the approval card', () => {
         onRespond: async () => undefined,
         onSignIn: async () => 'signed_in' as const,
         onStartSignIn: async () => ({ kind: 'gone' }) as const,
+        onAnswerElicitation: async () => ({ kind: 'gone' }) as const,
         labels: bundle('de'),
         dispatch: () => undefined,
       }),
@@ -374,6 +376,7 @@ describe('answering a card', () => {
         onRespond,
         onSignIn: async () => 'signed_in' as const,
         onStartSignIn: async () => ({ kind: 'gone' }) as const,
+        onAnswerElicitation: async () => ({ kind: 'gone' }) as const,
         labels: bundle('de'),
         dispatch: (action: unknown) => dispatched.push(action),
       }),
@@ -450,6 +453,7 @@ describe('answering the approval card', () => {
         },
         onSignIn: async () => 'signed_in' as const,
         onStartSignIn: async () => ({ kind: 'gone' }) as const,
+        onAnswerElicitation: async () => ({ kind: 'gone' }) as const,
         labels: bundle('de'),
         dispatch: () => undefined,
       }),
@@ -506,6 +510,7 @@ describe('the question card', () => {
         },
         onSignIn: async () => 'signed_in' as const,
         onStartSignIn: async () => ({ kind: 'gone' }) as const,
+        onAnswerElicitation: async () => ({ kind: 'gone' }) as const,
         labels: bundle('de'),
         dispatch: () => undefined,
       }),
@@ -655,6 +660,7 @@ describe('a card a subagent raised', () => {
         onRespond: async () => undefined,
         onSignIn: async () => 'signed_in' as const,
         onStartSignIn: async () => ({ kind: 'gone' }) as const,
+        onAnswerElicitation: async () => ({ kind: 'gone' }) as const,
         labels: bundle('en'),
         dispatch: () => undefined,
       }),
@@ -728,6 +734,7 @@ describe('the sign-in card', () => {
           signIns.push({ requestId, token })
           return outcomes.shift() ?? 'signed_in'
         },
+        onAnswerElicitation: async () => ({ kind: 'gone' }) as const,
         onStartSignIn: (requestId: string) => {
           starts.push(requestId)
           return start()
@@ -983,6 +990,7 @@ describe('the sign-in card for a sign-in at the page of the service', () => {
           answers.push(given)
         },
         onSignIn: async () => 'signed_in' as const,
+        onAnswerElicitation: async () => ({ kind: 'gone' }) as const,
         onStartSignIn: (requestId: string) => {
           starts.push(requestId)
           return start()
@@ -1175,6 +1183,7 @@ describe('an answer that did not arrive', () => {
         },
         onSignIn: async () => 'signed_in' as const,
         onStartSignIn: async () => ({ kind: 'gone' }) as const,
+        onAnswerElicitation: async () => ({ kind: 'gone' }) as const,
         labels: bundle('de'),
         dispatch: () => undefined,
       }),
@@ -1222,6 +1231,7 @@ describe('a card whose content goes on', () => {
         onRespond: async () => undefined,
         onSignIn: async () => 'signed_in' as const,
         onStartSignIn: async () => ({ kind: 'gone' }) as const,
+        onAnswerElicitation: async () => ({ kind: 'gone' }) as const,
         labels: bundle('de'),
         dispatch: () => undefined,
       }),

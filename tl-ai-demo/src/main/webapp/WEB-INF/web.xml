@@ -116,6 +116,18 @@
     </servlet-mapping>
  -->    
 
+<!-- The MCP server whose tools ask the person. Answers 404 without mcp-questions-demo.config.xml. -->
+    <servlet>
+        <servlet-name>QuestionsMcpServlet</servlet-name>
+        <servlet-class>com.top_logic.ai.demo.questions.QuestionsMcpServlet</servlet-class>
+        <async-supported>true</async-supported>
+    </servlet>
+
+    <servlet-mapping>
+        <servlet-name>QuestionsMcpServlet</servlet-name>
+        <url-pattern>/mcp-questions/*</url-pattern>
+    </servlet-mapping>
+
 <!-- ======================================================================= -->
 <!--  Session configuration                                                  -->
 <!-- ======================================================================= -->

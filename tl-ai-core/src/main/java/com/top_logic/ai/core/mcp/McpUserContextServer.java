@@ -58,6 +58,9 @@ final class McpUserContextServer {
 
 	private final int _toolTimeoutSeconds;
 
+	/** The protocol revision the server speaks, for the connections of all persons. */
+	private final McpServerProtocol _protocol = new McpServerProtocol();
+
 	/**
 	 * Guards the probe of the server. Never held while the server is asked, so that a server
 	 * without an answer holds up no caller longer than {@link #probeTimeout()}.
@@ -158,7 +161,7 @@ final class McpUserContextServer {
 	 */
 	McpClientConnection newConnection(Person person) {
 		return new McpClientConnection(_name, _transport, _toolTimeoutSeconds,
-			effectiveSignIn().credentials(person, this));
+			effectiveSignIn().credentials(person, this), _protocol);
 	}
 
 	/**
@@ -309,7 +312,8 @@ final class McpUserContextServer {
 
 	private McpServerRegistry.TokenCheck connectWithToken(String token) {
 		McpClientConnection connection = new McpClientConnection(_name, _transport, _toolTimeoutSeconds,
-			request -> request.setHeader(CredentialProvider.AUTHORIZATION, CredentialProvider.BEARER + " " + token));
+			request -> request.setHeader(CredentialProvider.AUTHORIZATION, CredentialProvider.BEARER + " " + token),
+			_protocol);
 		try {
 			connection.connect();
 			return McpServerRegistry.TokenCheck.ACCEPTED;
@@ -335,7 +339,7 @@ final class McpUserContextServer {
 
 	private List<McpSchema.Tool> probe() {
 		McpClientConnection connection =
-			new McpClientConnection(_name, _transport, (int) probeTimeout().toSeconds(), null);
+			new McpClientConnection(_name, _transport, (int) probeTimeout().toSeconds(), null, _protocol);
 		try {
 			connection.connect();
 			return connection.tools();

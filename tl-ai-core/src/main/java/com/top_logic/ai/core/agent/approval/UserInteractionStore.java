@@ -127,13 +127,8 @@ public class UserInteractionStore {
 	 */
 	public UserInteractionRequest createRequest(String question, String header, String type,
 			List<InteractionOption> options, boolean multiSelect) {
-		String id = "interaction-" + _storeId + "-" + _nextId.getAndIncrement();
-		UserInteractionRequest request = new UserInteractionRequest(
-			id, question, header, type, options, multiSelect, System.currentTimeMillis(), _asker);
-		_answers.put(id, new CompletableFuture<>());
-		_pending.put(id, request);
-		notifyListeners(listener -> listener.questionAsked(request), id);
-		return request;
+		return open(new UserInteractionRequest(
+			newId(), question, header, type, options, multiSelect, System.currentTimeMillis(), _asker));
 	}
 
 	/**
@@ -151,9 +146,32 @@ public class UserInteractionStore {
 	 * @return The created request, already open for an answer.
 	 */
 	public UserInteractionRequest createSignInRequest(SignInRequest signIn, String question, String header) {
-		String id = "interaction-" + _storeId + "-" + _nextId.getAndIncrement();
-		UserInteractionRequest request = UserInteractionRequest.signIn(id, signIn, question, header,
-			System.currentTimeMillis(), _asker);
+		return open(UserInteractionRequest.signIn(newId(), signIn, question, header,
+			System.currentTimeMillis(), _asker));
+	}
+
+	/**
+	 * Creates a new pending request that shows the person a question of an MCP server.
+	 *
+	 * <p>
+	 * It ends through {@link ElicitationRequest#accept(Map)} or {@link ElicitationRequest#decline()},
+	 * and as {@link InteractionAnswer#cancelled()} when the person cancels. The caller waits for its
+	 * end in {@link #await(String, Duration)}.
+	 * </p>
+	 *
+	 * @return The created request, already open for an answer.
+	 */
+	public UserInteractionRequest createElicitation(ElicitationRequest elicitation, String header) {
+		return open(UserInteractionRequest.elicitation(newId(), elicitation, header, System.currentTimeMillis(),
+			_asker));
+	}
+
+	private String newId() {
+		return "interaction-" + _storeId + "-" + _nextId.getAndIncrement();
+	}
+
+	private UserInteractionRequest open(UserInteractionRequest request) {
+		String id = request.getId();
 		_answers.put(id, new CompletableFuture<>());
 		_pending.put(id, request);
 		notifyListeners(listener -> listener.questionAsked(request), id);

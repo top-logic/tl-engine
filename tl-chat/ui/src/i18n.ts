@@ -207,6 +207,24 @@ const EN = {
   signInPopupBlocked:
     'The browser did not open a window for the page of the service. Please allow pop-ups for this application and try again.',
   signInStartFailed: 'The sign-in could not be started. Please try again later.',
+  /** The kind of card that shows a question of a service (an MCP server). */
+  elicitationKind: 'Question of a service',
+  elicitationTitle: (service: string) => `${service} asks you`,
+  /** Under the question: whose words these are. */
+  elicitationOrigin: (service: string) =>
+    `This text comes from ${service}, and this application did not check it. Do not enter any passwords here.`,
+  /** Above the address of the page a service wants the user to visit. */
+  elicitationPage: 'The service wants to open this page:',
+  elicitationPageHint: 'Open the page only if you know this address.',
+  elicitationPageRefused: 'This address cannot be opened.',
+  elicitationOpenPage: 'Open page',
+  elicitationPopupBlocked:
+    'The browser did not open a window for the page. Please allow pop-ups for this application and try again.',
+  elicitationAgree: 'Agree',
+  elicitationSend: 'Send',
+  elicitationDecline: 'Decline',
+  elicitationRequired: 'required',
+  elicitationChoose: 'Please choose',
 
   trace: 'Trace',
   toolsUsed: (count: number) => `${count} tool${count === 1 ? '' : 's'} used`,
@@ -561,6 +579,21 @@ const DE: Bundle = {
   signInPopupBlocked:
     'Der Browser hat kein Fenster für die Seite des Dienstes geöffnet. Pop-ups für diese Anwendung erlauben und erneut versuchen.',
   signInStartFailed: 'Die Anmeldung ließ sich nicht starten. Später erneut versuchen.',
+  elicitationKind: 'Rückfrage eines Dienstes',
+  elicitationTitle: (service: string) => `${service} fragt dich`,
+  elicitationOrigin: (service: string) =>
+    `Dieser Text kommt von ${service} und ist von dieser Anwendung nicht geprüft. Gib hier keine Passwörter ein.`,
+  elicitationPage: 'Der Dienst möchte diese Seite öffnen:',
+  elicitationPageHint: 'Öffne die Seite nur, wenn du diese Adresse kennst.',
+  elicitationPageRefused: 'Diese Adresse lässt sich nicht öffnen.',
+  elicitationOpenPage: 'Seite öffnen',
+  elicitationPopupBlocked:
+    'Der Browser hat kein Fenster für die Seite geöffnet. Pop-ups für diese Anwendung erlauben und erneut versuchen.',
+  elicitationAgree: 'Zustimmen',
+  elicitationSend: 'Senden',
+  elicitationDecline: 'Ablehnen',
+  elicitationRequired: 'erforderlich',
+  elicitationChoose: 'Bitte auswählen',
 
   trace: 'Verlauf',
   toolsUsed: (count: number) => `${count} Tool${count === 1 ? '' : 's'} benutzt`,

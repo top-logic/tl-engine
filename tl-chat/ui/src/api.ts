@@ -13,6 +13,9 @@ import type {
   InteractionOption,
   SessionSummary,
   SignInPrompt,
+  ElicitationField,
+  ElicitationKind,
+  ElicitationPrompt,
   MessageFeedback,
   Rating,
   SubagentActivity,
@@ -652,7 +655,7 @@ export function readDraftAttachments(data: unknown): DraftAttachment[] | undefin
 /** One human-in-the-loop request waiting for this user, as the `run_state` frame lists it. */
 export interface PendingInteraction {
   requestId: string
-  /** `approval`, `question`, `choice` or `sign_in`. */
+  /** `approval`, `question`, `choice`, `sign_in` or `elicitation`. */
   type: string
   /** Short label; for an approval the tool's name. */
   header: string
@@ -687,6 +690,8 @@ export interface PendingInteraction {
   options: InteractionOption[]
   /** For a request of type `sign_in`, what its card shows. */
   signIn?: SignInPrompt
+  /** For a request of type `elicitation`, what the service asks. */
+  elicitation?: ElicitationPrompt
   sessionId: string
   /** How long the requester is still waiting; zero or less means nobody is listening any more. */
   remainingMs: number
@@ -781,6 +786,7 @@ export function readRunState(data: unknown): RunState {
       multiSelect: item.multiSelect === true,
       options: item.options ?? [],
       signIn: readSignIn(item.signIn),
+      elicitation: readElicitation(item.elicitation),
       sessionId: item.sessionId ?? '',
       remainingMs: typeof item.remainingMs === 'number' ? item.remainingMs : 0,
       askedBySubagentId: item.askedBySubagentId ?? '',
@@ -810,6 +816,9 @@ export const CMD_SIGN_IN = 'signIn'
  */
 export const CMD_START_SIGN_IN = 'startSignIn'
 
+/** Command that answers a question of a service. Must match `ChatControl#CMD_ANSWER_ELICITATION`. */
+export const CMD_ANSWER_ELICITATION = 'answerElicitation'
+
 /** Command that switches auto-approve. Must match `ChatControl#CMD_SET_APPROVAL_MODE`. */
 export const CMD_SET_APPROVAL_MODE = 'setApprovalMode'
 
@@ -833,6 +842,9 @@ export const ARG_REQUEST_ID = 'requestId'
 
 /** Argument: the decision or the answer. Must match `ChatControl#ARG_RESPONSE`. */
 export const ARG_RESPONSE = 'response'
+
+/** Argument: what the user entered, by the names of the fields. Must match `ChatControl#ARG_VALUES`. */
+export const ARG_VALUES = 'values'
 
 /** Argument: the token of a sign-in. Must match `ChatControl#ARG_TOKEN`. */
 export const ARG_TOKEN = 'token'
@@ -1005,6 +1017,99 @@ export async function startSignIn(command: ChatCommand, requestId: string): Prom
       return { kind: 'gone' }
     default:
       throw new Error('sign-in start failed')
+  }
+}
+
+/** The user answered a question of a service. Must match `ElicitationRequest#ACCEPTED`. */
+export const ELICITATION_ACCEPTED = 'accepted'
+
+/** The user does not want what a service asks for. Must match `ElicitationRequest#DECLINED`. */
+export const ELICITATION_DECLINED = 'declined'
+
+/** The user closed a question of a service. Must match `AccountRuns#ELICITATION_CANCELLED`. */
+export const ELICITATION_CANCELLED = 'cancelled'
+
+/** How the user decides about a question of a service. */
+export type ElicitationResponse =
+  | typeof ELICITATION_ACCEPTED
+  | typeof ELICITATION_DECLINED
+  | typeof ELICITATION_CANCELLED
+
+/** What the user entered, by the names of the fields. */
+export type ElicitationValues = Record<string, string | boolean | string[]>
+
+/** Reply field: what is wrong with the values. Must match `ElicitationReply#problems`. */
+export const FIELD_PROBLEMS = 'problems'
+
+/**
+ * What came of the answer to a question of a service: `answered` when the run took it, `rejected`
+ * with a sentence for each field whose value is no answer, and `gone` when no run waits for it any
+ * more.
+ */
+export type ElicitationOutcome =
+  | { kind: 'answered' }
+  | { kind: 'rejected'; problems: Record<string, string> }
+  | { kind: 'gone' }
+
+/**
+ * Answers a question of a service. What the user entered goes to the server in this one command and
+ * nowhere else.
+ *
+ * @throws when the command did not reach the server.
+ */
+export async function answerElicitation(
+  command: ChatCommand,
+  requestId: string,
+  response: ElicitationResponse,
+  values?: ElicitationValues,
+): Promise<ElicitationOutcome> {
+  const reply = await command(CMD_ANSWER_ELICITATION, {
+    [ARG_REQUEST_ID]: requestId,
+    [ARG_RESPONSE]: response,
+    ...(values ? { [ARG_VALUES]: values } : {}),
+  })
+  switch (statusOf(reply)) {
+    case STATUS_OK:
+      return { kind: 'answered' }
+    case STATUS_REJECTED: {
+      const problems = Object.entries((reply?.[FIELD_PROBLEMS] ?? {}) as Record<string, unknown>)
+      return { kind: 'rejected', problems: Object.fromEntries(problems.map(([name, text]) => [name, String(text)])) }
+    }
+    case STATUS_IGNORED:
+      return { kind: 'gone' }
+    default:
+      throw new Error('answer failed')
+  }
+}
+
+const ELICITATION_KINDS: readonly string[] = [
+  'text', 'number', 'integer', 'boolean', 'choice', 'choices',
+] satisfies ElicitationKind[]
+
+/** Reads the `elicitation` part of an interaction, `undefined` for an interaction that has none. */
+export function readElicitation(data: unknown): ElicitationPrompt | undefined {
+  if (data == null || typeof data !== 'object') return undefined
+  const raw = data as Partial<Record<keyof ElicitationPrompt, unknown>>
+  const text = (value: unknown) => (typeof value === 'string' ? value : '')
+  return {
+    server: text(raw.server),
+    label: text(raw.label) || text(raw.server),
+    url: text(raw.url),
+    fields: records(raw.fields).map((field): ElicitationField => {
+      const kind = text(field.kind)
+      return {
+        name: text(field.name),
+        title: text(field.title) || text(field.name),
+        description: text(field.description),
+        kind: ELICITATION_KINDS.includes(kind) ? (kind as ElicitationKind) : 'text',
+        required: field.required === true,
+        format: text(field.format),
+        min: text(field.min),
+        max: text(field.max),
+        options: records(field.options).map((option) => ({ value: text(option.value), label: text(option.label) })),
+        defaults: Array.isArray(field.defaults) ? field.defaults.map(String) : [],
+      }
+    }),
   }
 }
 

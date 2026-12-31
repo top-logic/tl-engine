@@ -42,6 +42,7 @@ describe('a card taller than the chat', () => {
         onRespond: async () => undefined,
         onSignIn: async () => 'signed_in' as const,
         onStartSignIn: async () => ({ kind: 'gone' }) as const,
+        onAnswerElicitation: async () => ({ kind: 'gone' }) as const,
         labels: bundle('de'),
         dispatch: () => undefined,
       }),

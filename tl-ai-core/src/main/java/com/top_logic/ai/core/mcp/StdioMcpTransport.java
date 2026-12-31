@@ -22,6 +22,7 @@ import com.top_logic.basic.config.annotation.Name;
 import io.modelcontextprotocol.client.transport.ServerParameters;
 import io.modelcontextprotocol.client.transport.StdioClientTransport;
 import io.modelcontextprotocol.json.McpJsonDefaults;
+import io.modelcontextprotocol.modern.client.transport.StdioMcpClientTransport;
 import io.modelcontextprotocol.spec.McpClientTransport;
 
 /**
@@ -116,6 +117,16 @@ public class StdioMcpTransport implements McpTransportConfig {
 
 	@Override
 	public McpClientTransport createTransport(Connection connection) {
+		return new StdioClientTransport(serverParameters(), McpJsonDefaults.getMapper());
+	}
+
+	@Override
+	public io.modelcontextprotocol.modern.client.transport.McpClientTransport createStatelessTransport(
+			Connection connection) {
+		return StdioMcpClientTransport.builder(serverParameters()).start();
+	}
+
+	private ServerParameters serverParameters() {
 		ServerParameters.Builder builder = ServerParameters.builder(_command);
 
 		if (_args != null && !_args.isEmpty()) {
@@ -126,7 +137,7 @@ public class StdioMcpTransport implements McpTransportConfig {
 			builder.env(_env);
 		}
 
-		return new StdioClientTransport(builder.build(), McpJsonDefaults.getMapper());
+		return builder.build();
 	}
 
 }

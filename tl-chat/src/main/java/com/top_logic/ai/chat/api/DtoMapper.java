@@ -6,6 +6,7 @@
 package com.top_logic.ai.chat.api;
 
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -14,12 +15,17 @@ import java.util.Locale;
 import com.top_logic.ai.chat.api.messages.ApprovalFieldDto;
 import com.top_logic.ai.chat.api.messages.ApprovalFileDto;
 import com.top_logic.ai.chat.api.messages.ApprovalPreviewDto;
+import com.top_logic.ai.chat.api.messages.ElicitationDto;
+import com.top_logic.ai.chat.api.messages.ElicitationFieldDto;
+import com.top_logic.ai.chat.api.messages.ElicitationOptionDto;
 import com.top_logic.ai.chat.api.messages.InteractionOptionDto;
 import com.top_logic.ai.chat.api.messages.MessageFileDto;
 import com.top_logic.ai.chat.api.messages.SignInDto;
 import com.top_logic.ai.chat.api.messages.TokenUsageDto;
 import com.top_logic.ai.chat.api.messages.UserInteractionEvent;
 import com.top_logic.ai.chat.layout.ChatMessage;
+import com.top_logic.ai.core.agent.approval.ElicitationField;
+import com.top_logic.ai.core.agent.approval.ElicitationRequest;
 import com.top_logic.ai.core.agent.approval.InteractionAsker;
 import com.top_logic.ai.core.agent.approval.InteractionOption;
 import com.top_logic.ai.core.agent.approval.InteractionTimeoutService;
@@ -28,6 +34,7 @@ import com.top_logic.ai.core.agent.approval.UserInteractionRequest;
 import com.top_logic.ai.core.message.TokenUsage;
 import com.top_logic.ai.core.scripting.Converters;
 import com.top_logic.ai.tool.api.ApprovalPreview;
+import com.top_logic.basic.StringServices;
 import com.top_logic.util.Resources;
 
 import de.haumacher.msgbuf.data.DataObject;
@@ -60,15 +67,16 @@ public final class DtoMapper {
 	 * @return The event DTO ready for SSE serialization.
 	 */
 	public static UserInteractionEvent toUserInteractionEvent(UserInteractionRequest req, Locale locale) {
+		boolean untrusted = req.getElicitation() != null;
 		UserInteractionEvent event = UserInteractionEvent.create()
 			.setRequestId(req.getId())
 			.setQuestion(req.getQuestion())
-			.setQuestionHtml(Converters.markdownToHtmlString(req.getQuestion()))
+			.setQuestionHtml(untrusted ? "" : Converters.markdownToHtmlString(req.getQuestion()))
 			.setHeader(req.getHeader())
 			.setType(req.getType())
 			.setMultiSelect(req.isMultiSelect())
-			.setRemainingMs(remainingMs(req.getCreatedAt(), req.getSignIn() != null
-				// A sign-in waits as long as an approval.
+			.setRemainingMs(remainingMs(req.getCreatedAt(), req.needsCard()
+				// These wait as long as an approval.
 				? InteractionTimeoutService.approvalTimeout()
 				: InteractionTimeoutService.questionTimeout()));
 		for (InteractionOption option : req.getOptions()) {
@@ -76,6 +84,9 @@ public final class DtoMapper {
 		}
 		if (req.getSignIn() != null) {
 			event.setSignIn(toSignInDto(req.getSignIn(), locale));
+		}
+		if (req.getElicitation() != null) {
+			event.setElicitation(toElicitationDto(req.getElicitation(), locale));
 		}
 		InteractionAsker asker = req.getAskedBy();
 		if (asker != null) {
@@ -95,6 +106,51 @@ public final class DtoMapper {
 			.setMethod(signIn.method())
 			.setHint(signIn.hint() == null ? "" : resources.getString(signIn.hint()))
 			.setAgent(resources.getString(signIn.agent()));
+	}
+
+	/**
+	 * The card of a question of an MCP server, with the name of the service in the given language of
+	 * the reader. Without the question itself, which is that of the request.
+	 */
+	public static ElicitationDto toElicitationDto(ElicitationRequest elicitation, Locale locale) {
+		ElicitationDto result = ElicitationDto.create()
+			.setServer(elicitation.getServer())
+			.setLabel(Resources.getInstance(locale).getString(elicitation.getLabel()))
+			.setUrl(StringServices.nonNull(elicitation.getUrl()));
+		if (elicitation.getForm() != null) {
+			for (ElicitationField field : elicitation.getForm().fields()) {
+				result.addField(toElicitationFieldDto(field));
+			}
+		}
+		return result;
+	}
+
+	private static ElicitationFieldDto toElicitationFieldDto(ElicitationField field) {
+		ElicitationFieldDto result = ElicitationFieldDto.create()
+			.setName(field.name())
+			.setTitle(field.title())
+			.setDescription(StringServices.nonNull(field.description()))
+			.setKind(field.kind().name().toLowerCase(Locale.ROOT))
+			.setRequired(field.required())
+			.setFormat(StringServices.nonNull(field.format()))
+			.setMin(plain(field.min()))
+			.setMax(plain(field.max()));
+		for (ElicitationField.Option option : field.options()) {
+			result.addOption(ElicitationOptionDto.create().setValue(option.value()).setLabel(option.label()));
+		}
+		Object defaultValue = field.defaultValue();
+		if (defaultValue instanceof List<?> values) {
+			values.forEach(value -> result.addDefault(value.toString()));
+		} else if (defaultValue instanceof BigDecimal number) {
+			result.addDefault(plain(number));
+		} else if (defaultValue != null) {
+			result.addDefault(defaultValue.toString());
+		}
+		return result;
+	}
+
+	private static String plain(BigDecimal number) {
+		return number == null ? "" : number.toPlainString();
 	}
 
 	/**

@@ -329,6 +329,19 @@ the four invoices of the demo data, an account outside the group `accounting` se
 *Administration › KI › MCP-Anmeldungen* lists the sign-ins of all persons and removes one; it shows no
 token.
 
+## Questions of an MCP server during a call
+
+The agent *Rückfragen eines Dienstes* uses a small MCP server inside of the demo (`QuestionsMcpServlet`,
+path `/mcp-questions`) that stands for a foreign service and asks the person itself during a call
+(elicitation, developer article `ai/protocols`). It is switched on in `metaConf.txt`
+(`mcp-questions-demo.config.xml`) and needs `tl_host=http://localhost:<port>` when the port is not 8080.
+Start a chat with the agent; each of these first asks for the approval of the call:
+
+- "Buche einen Raum": buttons for the rooms.
+- "Melde einen Gast an": a form with all kinds of fields.
+- "Storniere meine Buchung": a request for consent, then a second question for the reason.
+- "Bezahle den offenen Betrag": the address of a page, opened in a new window.
+
 ## Layout of the module
 
 | Path | Contents |

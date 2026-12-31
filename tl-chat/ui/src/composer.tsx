@@ -22,7 +22,7 @@ import {
 } from 'tl-react-bridge'
 import type { ListboxEntry, ListboxPartProps } from 'tl-react-bridge'
 import { ForbiddenError } from './api'
-import type { InteractionAnswer, PromptImproved, SignInOutcome, SignInStart } from './api'
+import type { InteractionAnswer, PromptImproved, ElicitationOutcome, ElicitationResponse, ElicitationValues, SignInOutcome, SignInStart } from './api'
 import { dragHasFiles } from './attachments'
 import type { AttachmentPolicy } from './features'
 import { ContextUsage, formatTokens, type ConversationTotals } from './context-usage'
@@ -281,6 +281,7 @@ export const Composer = React.memo(
   onRespond,
   onSignIn,
   onStartSignIn,
+  onAnswerElicitation,
   agents,
   models,
   agent,
@@ -349,6 +350,12 @@ export const Composer = React.memo(
   onSignIn: (requestId: string, token: string) => Promise<SignInOutcome>
   /** Starts the sign-in at the page of the service for a sign-in card above the field. */
   onStartSignIn: (requestId: string) => Promise<SignInStart>
+  /** Answers a question of a service in a card above the field. */
+  onAnswerElicitation: (
+    requestId: string,
+    response: ElicitationResponse,
+    values?: ElicitationValues,
+  ) => Promise<ElicitationOutcome>
   agents: AgentOption[]
   models: ModelOption[]
   agent: string
@@ -979,6 +986,7 @@ export const Composer = React.memo(
           onRespond={onRespond}
           onSignIn={onSignIn}
           onStartSignIn={onStartSignIn}
+          onAnswerElicitation={onAnswerElicitation}
           onAnswered={() => setAnswered((count) => count + 1)}
           labels={labels}
           dispatch={dispatch}

@@ -37,6 +37,7 @@ import com.top_logic.react.flow.data.GanttPoint;
 import com.top_logic.react.flow.data.GanttRow;
 import com.top_logic.react.flow.data.GraphEdge;
 import com.top_logic.react.flow.data.GraphLayout;
+import com.top_logic.react.flow.data.MouseButton;
 import com.top_logic.react.flow.data.Padding;
 import com.top_logic.react.flow.data.SelectableBox;
 import com.top_logic.react.flow.data.Text;
@@ -185,6 +186,20 @@ public class TestInteractivity extends TestCase {
 				assertPassThrough(textElement(svg, "click"));
 			}
 		}
+	}
+
+	/**
+	 * A click target for another button than the left one receives the pointer, but does not promise an
+	 * effect of a left click.
+	 */
+	public void testClickTargetOfOtherButton() throws Exception {
+		ClickTarget target = ClickTarget.create().setButtons(Arrays.asList(MouseButton.RIGHT)).setActive(true)
+			.setContent(Text.create().setValue("click"));
+		Document svg = renderGraph(GraphEdge.create()
+			.addDecoration(EdgeDecoration.create().setLinePosition(0.5).setContent(target)));
+
+		assertEquals(0, elementsWithClass(svg, ClickTargetOperations.TL_CLICK_TARGET).size());
+		assertReceives(textElement(svg, "click"));
 	}
 
 	private static GraphEdge graphEdge(String label) {

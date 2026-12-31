@@ -94,6 +94,21 @@ public class TestFlowDiagramDrop extends TestCase {
 	/** CSS class of a drop region without a user object. */
 	private static final String OPEN_REGION = "open";
 
+	/** User object of the drop regions with arguments, told apart by them. */
+	private static final String STEP = "step";
+
+	/** CSS class of a region with a user object and arguments. */
+	private static final String FIRST_ROW = "first";
+
+	/** Like {@link #FIRST_ROW}, with other arguments. */
+	private static final String SECOND_ROW = "second";
+
+	/** CSS class of a region with arguments and without a user object. */
+	private static final String AREA = "area";
+
+	/** Parameter of the drops. */
+	private static final String ROW = "row";
+
 	/** The reason the refusal function of the node drop refuses with. */
 	private static final String REASON = "Not here.";
 
@@ -150,9 +165,10 @@ public class TestFlowDiagramDrop extends TestCase {
 			new DropBinding.Drop(AcceptedKinds.of(List.of(ROW_KIND)), DropSignature.ONTO, Map.of(), List.of(_onNode),
 				() -> ExecutableState.EXECUTABLE, ViewExecutabilityRule.ALWAYS_EXECUTABLE,
 				arguments -> REFUSED_REGION.equals(arguments.get(com.top_logic.layout.view.dnd.DropArguments.TARGET))
-					? REASON : null),
+					? REASON : null, withRow(DropSignature.ONTO)),
 			new DropBinding.Drop(AcceptedKinds.of(List.of(ROW_KIND)), DropSignature.CONTROL, Map.of(),
-				List.of(_onDiagram))),
+				List.of(_onDiagram), () -> ExecutableState.EXECUTABLE, ViewExecutabilityRule.ALWAYS_EXECUTABLE, null,
+				withRow(DropSignature.CONTROL))),
 			List.of(fileDrop(DropSignature.ONTO, _fileOnNode,
 					arguments -> REFUSED_REGION.equals(arguments.get(com.top_logic.layout.view.dnd.DropArguments.TARGET))),
 				fileDrop(DropSignature.CONTROL, _fileOnDiagram,
@@ -162,7 +178,7 @@ public class TestFlowDiagramDrop extends TestCase {
 	/** A drop of PDF files run by the given action, refused where the given test applies to its arguments. */
 	private static DropBinding.FileDrop fileDrop(DropSignature signature, ArgumentsRecorder action,
 			Predicate<ActionArguments> refused) {
-		List<String> names = new ArrayList<>(com.top_logic.layout.view.dnd.DropArguments.defaultNames(signature));
+		List<String> names = withRow(signature);
 		names.set(0, FILE);
 		return new DropBinding.FileDrop(".pdf", true, signature, Map.of(), List.of(action),
 			() -> ExecutableState.EXECUTABLE, ViewExecutabilityRule.ALWAYS_EXECUTABLE,
@@ -186,7 +202,139 @@ public class TestFlowDiagramDrop extends TestCase {
 		root.addContent(DropRegion.create()
 			.setContent(Text.create().setValue(OPEN_REGION))
 			.setCssClass(OPEN_REGION));
+		root.addContent(region(FIRST_ROW, STEP, Map.of(ROW, "r1")));
+		root.addContent(region(SECOND_ROW, STEP, Map.of(ROW, "r2")));
+		root.addContent(region(AREA, null, Map.of(ROW, "r3")));
 		return Diagram.create().setRoot(root);
+	}
+
+	private static DropRegion region(String cssClass, Object userObject, Map<String, ?> arguments) {
+		return DropRegion.create()
+			.setContent(Text.create().setValue(cssClass))
+			.setCssClass(cssClass)
+			.setUserObject(userObject)
+			.setArguments(arguments);
+	}
+
+	/** The names of a drop with the parameter {@link #ROW}. */
+	private static List<String> withRow(DropSignature signature) {
+		List<String> names = new ArrayList<>(com.top_logic.layout.view.dnd.DropArguments.defaultNames(signature));
+		names.add(ROW);
+		return names;
+	}
+
+	/**
+	 * The arguments of the region under the pointer reach a drop onto its user object, and a drop on
+	 * the diagram as a whole; anywhere else they have no value.
+	 */
+	public void testArgumentsOfRegion() throws IOException {
+		String served = _diagram.render();
+
+		assertNull(drop(DropSupport.CMD_DROP, idOf(served, SECOND_ROW), 1.0, 2.0, null));
+		assertEquals(STEP, _onNode._arguments.get(com.top_logic.layout.view.dnd.DropArguments.TARGET));
+		assertEquals("r2", _onNode._arguments.get(ROW));
+		assertEquals("The point is still told.", Double.valueOf(2),
+			_onNode._arguments.get(com.top_logic.layout.view.dnd.DropArguments.Y));
+
+		assertNull(drop(DropSupport.CMD_DROP, idOf(served, NODE), 1.0, 2.0, null));
+		assertNull(_onNode._arguments.get(ROW));
+
+		assertNull(dropOnRegion(idOf(served, AREA)));
+		assertEquals("r3", _onDiagram._arguments.get(ROW));
+		assertNull(_onDiagram._arguments.get(com.top_logic.layout.view.dnd.DropArguments.TARGET));
+		assertEquals(Double.valueOf(7), _onDiagram._arguments.get(com.top_logic.layout.view.dnd.DropArguments.X));
+
+		assertNull(drop(DropSupport.CMD_DROP, null, 1.0, 2.0, null));
+		assertTrue(_onDiagram._arguments.has(ROW));
+		assertNull(_onDiagram._arguments.get(ROW));
+	}
+
+	/** A region the client names must be a drop region of the diagram. */
+	public void testUnknownRegion() throws IOException {
+		String served = _diagram.render();
+		assertNotNull(dropOnRegion(idOf(served, NODE)));
+		assertNotNull(dropOnRegion("4711"));
+		assertNull(_onDiagram._arguments);
+		assertNull(_onNode._arguments);
+	}
+
+	/** The arguments reach a drop of files the same way. */
+	public void testArgumentsOfRegionForFiles() throws IOException {
+		String served = _diagram.render();
+		assertNull(dropFile("one.pdf", idOf(served, FIRST_ROW), 1.0, 1.0));
+		assertEquals("r1", _fileOnNode._arguments.get(ROW));
+
+		List<Part> parts = fileParts("two.pdf", null, 1.0, 1.0);
+		parts.add(new TextPart(DropPlaceArguments.REGION, null, idOf(served, AREA)));
+		assertNull(CommandFailures.outcome(() -> _diagram.handleUpload(null, parts)));
+		assertEquals("r3", _fileOnDiagram._arguments.get(ROW));
+	}
+
+	/**
+	 * The client learns which regions carry arguments, but not the values.
+	 */
+	public void testArgumentsStayOnServer() throws IOException {
+		String json = _diagram.render();
+		Diagram served = read(json);
+		assertTrue(((DropRegion) find(served, AREA)).isWithArguments());
+		assertTrue(((DropRegion) find(served, FIRST_ROW)).isWithArguments());
+		assertFalse(((DropRegion) find(served, OPEN_REGION)).isWithArguments());
+		assertFalse(json, json.contains("r3"));
+
+		((DropRegion) find(_diagram.getModel(), AREA)).setArguments(null);
+		_diagram.pushDiagramChanges();
+		assertFalse("A change reaches the client.",
+			((DropRegion) find(read(_diagram.storedDiagram()), AREA)).isWithArguments());
+	}
+
+	/** Regions of the same user object are recorded by their arguments, and replay onto the same one. */
+	public void testRegionReplays() throws Exception {
+		_context.getSSEQueue().setRootControl(_diagram);
+		String served = _diagram.render();
+		UploadArguments onRow =
+			UploadRecording.record(_diagram, _diagram, fileParts("one.pdf", idOf(served, SECOND_ROW), 1.0, 1.0));
+		List<Part> parts = fileParts("two.pdf", null, 1.0, 1.0);
+		parts.add(new TextPart(DropPlaceArguments.REGION, null, idOf(served, AREA)));
+		UploadArguments onArea = UploadRecording.record(_diagram, _diagram, parts);
+		assertFalse("Recorded by key.",
+			idOf(served, SECOND_ROW).equals(((DropUploadArguments) onRow).getTargetKey()));
+		assertFalse("Recorded by key.", idOf(served, AREA).equals(((DropUploadArguments) onArea).getRegion()));
+
+		// A fresh window, with other IDs.
+		setUp();
+		_context.getSSEQueue().setRootControl(_diagram);
+		_diagram.render();
+		_diagram.setModel(diagram());
+		assertNull(UploadRecording.replay(_diagram, onRow));
+		assertNull(UploadRecording.replay(_diagram, onArea));
+		assertEquals("r2", _fileOnNode._arguments.get(ROW));
+		assertEquals("r3", _fileOnDiagram._arguments.get(ROW));
+	}
+
+	/** Without a way to tell two regions apart, the id is recorded, never the key of the other one. */
+	public void testAmbiguousRegion() throws Exception {
+		((DropRegion) find(_diagram.getModel(), SECOND_ROW)).setArguments(Map.of(ROW, "r1"));
+		_context.getSSEQueue().setRootControl(_diagram);
+		String served = _diagram.render();
+		assertFalse(idOf(served, FIRST_ROW).equals(recordedTarget(idOf(served, FIRST_ROW))));
+		assertEquals(idOf(served, SECOND_ROW), recordedTarget(idOf(served, SECOND_ROW)));
+	}
+
+	private String recordedTarget(String id) throws Exception {
+		UploadArguments recorded = UploadRecording.record(_diagram, _diagram, fileParts("one.pdf", id, 1.0, 1.0));
+		return ((DropUploadArguments) recorded).getTargetKey();
+	}
+
+	private TopLogicException dropOnRegion(String region) {
+		Map<String, Object> arguments = new HashMap<>();
+		arguments.put(DropArguments.SOURCE, _source.getID());
+		arguments.put(DropArguments.KEYS, List.of(_source.rowIdAt(0)));
+		arguments.put(DropArguments.SELECTION, Boolean.FALSE);
+		arguments.put(DropArguments.ZONE, DropZone.NONE.wireName());
+		arguments.put(DropPlaceArguments.REGION, region);
+		arguments.put(DropArguments.X, Double.valueOf(7));
+		arguments.put(DropArguments.Y, Double.valueOf(8));
+		return CommandFailures.outcome(() -> _diagram.executeClientCommand(DropSupport.CMD_DROP, arguments));
 	}
 
 	/**

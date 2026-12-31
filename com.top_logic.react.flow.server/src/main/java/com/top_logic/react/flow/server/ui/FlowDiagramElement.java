@@ -9,8 +9,10 @@ import com.top_logic.model.search.script.ImplicitVariables;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodHandles.Lookup;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import com.top_logic.basic.annotation.InApp;
 import com.top_logic.basic.CalledByReflection;
@@ -46,6 +48,7 @@ import com.top_logic.layout.view.channel.VetoForwarder;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.command.ActionScope;
 import com.top_logic.layout.view.command.ActionScopeDefinition;
+import com.top_logic.layout.view.command.ElementArguments;
 import com.top_logic.layout.view.dnd.DeclaredDrop;
 import com.top_logic.layout.view.dnd.DropArguments;
 import com.top_logic.layout.view.model.ChannelObjectObserver;
@@ -58,6 +61,8 @@ import com.top_logic.model.util.TLModelPartRef;
 import com.top_logic.react.flow.callback.DiagramHandler;
 import com.top_logic.react.flow.data.Box;
 import com.top_logic.react.flow.data.Diagram;
+import com.top_logic.react.flow.data.DropRegion;
+import com.top_logic.react.flow.operations.WidgetTraversal;
 import com.top_logic.react.flow.server.control.DiagramSelectionBinding;
 import com.top_logic.react.flow.server.control.FlowDiagramControl;
 import com.top_logic.table.SelectionMode;
@@ -243,7 +248,9 @@ public class FlowDiagramElement implements UIElement {
 		 * A drop is made onto a node or on the diagram as a whole, see
 		 * {@link FlowDropOperationConfig#getTarget()}. A node is the innermost box under the pointer that is
 		 * a drop region ({@code reactFlowDropRegion}) or has a user object; the user object is the
-		 * target of the drop, and a drop region without one stands for the diagram as a whole. The
+		 * target of the drop, and a drop region without one stands for the diagram as a whole. A drop
+		 * region may carry further values for the drop, see
+		 * {@link FlowDropOperationConfig#getParameters()}. The
 		 * point of the drop is the argument {@value DropArguments#X} / {@value DropArguments#Y}:
 		 * relative to the upper left corner of the node, or to the origin of the diagram, in diagram
 		 * units independent of zoom and scrolling - so that an action can place a new node exactly
@@ -439,7 +446,26 @@ public class FlowDiagramElement implements UIElement {
 	private Diagram buildDiagram(List<ViewChannel> inputChannels, Object[] handlers) {
 		Diagram diagram = createDiagram(inputChannels, handlers);
 		diagram.setMultiSelect(_config.getSelectionMode() == SelectionMode.MULTI);
+		checkDropArguments(diagram);
 		return diagram;
+	}
+
+	/**
+	 * Checks the {@link DropRegion#getArguments() arguments} the script attached to the drop regions
+	 * against the {@link FlowDropOperationConfig#getParameters() parameters} of the drops.
+	 */
+	private void checkDropArguments(Diagram diagram) {
+		Set<String> tags = new LinkedHashSet<>();
+		Set<String> parameters = new LinkedHashSet<>();
+		for (FlowDropOperationConfig drop : _config.getDrops()) {
+			tags.add(DropArguments.tagName(drop));
+			parameters.addAll(drop.getParameters());
+		}
+		WidgetTraversal.visitAll(diagram, widget -> {
+			if (widget instanceof DropRegion region && region.getArguments() != null) {
+				region.setArguments(ElementArguments.check(region.getArguments(), tags, parameters));
+			}
+		});
 	}
 
 	private Diagram createDiagram(List<ViewChannel> inputChannels, Object[] handlers) {

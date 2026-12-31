@@ -5,6 +5,8 @@ package com.top_logic.react.flow.data.impl;
  */
 public class GraphEdge_Impl extends com.top_logic.react.flow.data.impl.Widget_Impl implements com.top_logic.react.flow.data.GraphEdge {
 
+	private com.top_logic.react.flow.data.GraphLayout _owner = null;
+
 	private com.top_logic.react.flow.data.Box _source = null;
 
 	private com.top_logic.react.flow.data.Box _target = null;
@@ -56,11 +58,19 @@ public class GraphEdge_Impl extends com.top_logic.react.flow.data.impl.Widget_Im
 	private final java.util.List<com.top_logic.react.flow.data.EdgeDecoration> _decorations = new de.haumacher.msgbuf.util.ReferenceList<com.top_logic.react.flow.data.EdgeDecoration>() {
 		@Override
 		protected void beforeAdd(int index, com.top_logic.react.flow.data.EdgeDecoration element) {
+			com.top_logic.react.flow.data.impl.EdgeDecoration_Impl added = (com.top_logic.react.flow.data.impl.EdgeDecoration_Impl) element;
+			com.top_logic.react.flow.data.Widget oldContainer = added.getOwner();
+			if (oldContainer != null && oldContainer != GraphEdge_Impl.this) {
+				throw new IllegalStateException("Object may not be part of two different containers.");
+			}
 			_listener.beforeAdd(GraphEdge_Impl.this, DECORATIONS__PROP, index, element);
+			added.internalSetOwner(GraphEdge_Impl.this);
 		}
 
 		@Override
 		protected void afterRemove(int index, com.top_logic.react.flow.data.EdgeDecoration element) {
+			com.top_logic.react.flow.data.impl.EdgeDecoration_Impl removed = (com.top_logic.react.flow.data.impl.EdgeDecoration_Impl) element;
+			removed.internalSetOwner(null);
 			_listener.afterRemove(GraphEdge_Impl.this, DECORATIONS__PROP, index, element);
 		}
 
@@ -86,6 +96,34 @@ public class GraphEdge_Impl extends com.top_logic.react.flow.data.impl.Widget_Im
 	@Override
 	public TypeKind kind() {
 		return TypeKind.GRAPH_EDGE;
+	}
+
+	@Override
+	public final com.top_logic.react.flow.data.GraphLayout getOwner() {
+		return _owner;
+	}
+
+	/**
+	 * Internal setter for updating derived field.
+	 */
+	com.top_logic.react.flow.data.GraphEdge setOwner(com.top_logic.react.flow.data.GraphLayout value) {
+		internalSetOwner(value);
+		return this;
+	}
+
+	/** Internal setter for {@link #getOwner()} without chain call utility. */
+	protected final void internalSetOwner(com.top_logic.react.flow.data.GraphLayout value) {
+		_listener.beforeSet(this, OWNER__PROP, value);
+		if (value != null && _owner != null) {
+			throw new IllegalStateException("Object may not be part of two different containers.");
+		}
+		_owner = value;
+		_listener.afterChanged(this, OWNER__PROP);
+	}
+
+	@Override
+	public final boolean hasOwner() {
+		return _owner != null;
 	}
 
 	@Override
@@ -402,6 +440,7 @@ public class GraphEdge_Impl extends com.top_logic.react.flow.data.impl.Widget_Im
 	static final java.util.List<String> PROPERTIES;
 	static {
 		java.util.List<String> local = java.util.Arrays.asList(
+			OWNER__PROP, 
 			SOURCE__PROP, 
 			TARGET__PROP, 
 			PRIORITY__PROP, 
@@ -443,6 +482,7 @@ public class GraphEdge_Impl extends com.top_logic.react.flow.data.impl.Widget_Im
 	@Override
 	public Object get(String field) {
 		switch (field) {
+			case OWNER__PROP: return getOwner();
 			case SOURCE__PROP: return getSource();
 			case TARGET__PROP: return getTarget();
 			case PRIORITY__PROP: return getPriority();
@@ -526,6 +566,14 @@ public class GraphEdge_Impl extends com.top_logic.react.flow.data.impl.Widget_Im
 	@Override
 	public void writeFieldValue(de.haumacher.msgbuf.graph.Scope scope, de.haumacher.msgbuf.json.JsonWriter out, String field) throws java.io.IOException {
 		switch (field) {
+			case OWNER__PROP: {
+				if (hasOwner()) {
+					getOwner().writeTo(scope, out);
+				} else {
+					out.nullValue();
+				}
+				break;
+			}
 			case SOURCE__PROP: {
 				if (hasSource()) {
 					getSource().writeTo(scope, out);

@@ -31,7 +31,7 @@ public interface ClickTarget extends com.top_logic.react.flow.data.Decoration, c
 	String ARGUMENTS__PROP = "arguments";
 
 	/**
-	 * The mouse buttons to react on.
+	 * The mouse buttons to react on. Without any, the element reacts on the {@link MouseButton#LEFT left} one.
 	 */
 	java.util.List<com.top_logic.react.flow.data.MouseButton> getButtons();
 

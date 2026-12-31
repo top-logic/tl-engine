@@ -14,6 +14,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -39,7 +40,9 @@ import com.top_logic.layout.react.control.dnd.DropTarget;
 import com.top_logic.layout.react.control.dnd.DropUploadArguments;
 import com.top_logic.layout.react.control.dnd.DropZone;
 import com.top_logic.layout.react.control.dnd.FileDropProbeArguments;
+import com.top_logic.layout.react.control.ScriptingModelKey;
 import com.top_logic.layout.react.control.identity.ObjectIdentities;
+import com.top_logic.layout.scripting.recorder.ref.ModelName;
 import com.top_logic.layout.react.control.overlay.ContextMenuSupport;
 import com.top_logic.layout.react.control.overlay.ContextMenuTarget;
 import com.top_logic.layout.react.control.upload.UploadArguments;
@@ -48,6 +51,7 @@ import com.top_logic.react.flow.callback.ClickHandler;
 import com.top_logic.react.flow.control.FlowControlCommon;
 import com.top_logic.react.flow.data.ClickTarget;
 import com.top_logic.react.flow.data.Diagram;
+import com.top_logic.react.flow.data.DropRegion;
 import com.top_logic.react.flow.data.MouseButton;
 import com.top_logic.react.flow.data.Widget;
 import com.top_logic.react.flow.operations.SelectionUtil;
@@ -75,11 +79,12 @@ import de.haumacher.msgbuf.observer.Listener;
  * <p>
  * A {@link #setDropTarget(DropTarget) drop target} makes the diagram accept drops of the view
  * layer's drag and drop. The client picks the innermost element under the pointer that is a
- * {@link com.top_logic.react.flow.data.DropRegion} or has a {@link Widget#getUserObject() user
+ * {@link DropRegion} or has a {@link Widget#getUserObject() user
  * object} (told by {@link Widget#isDropTarget()}). An element with a user object it names by its
  * ID: its user object is the target of a {@link DropMode#ONTO} drop. A drop beside such elements,
  * or on a drop region without a user object, is a {@link DropMode#CONTROL} drop on the diagram as a
- * whole. The client reports the point of the drop in the coordinate system of the target: relative
+ * whole. The {@link DropRegion#getArguments() arguments} of the drop region under the pointer are part
+ * of the {@link DropLocation#arguments() location} in both cases. The client reports the point of the drop in the coordinate system of the target: relative
  * to the upper left corner of the element dropped onto, or to the origin of the diagram, in diagram
  * units. Files dragged from outside the browser are dropped on the same places, by an
  * {@link #handleUpload(DisplayContext, Collection) upload} to the control.
@@ -198,6 +203,8 @@ public class FlowDiagramControl extends ReactControl implements FlowControlCommo
 	private final List<ModelListener> _modelListeners = new CopyOnWriteArrayList<>();
 
 	private final DropSupport _dropSupport = new DropSupport(this);
+
+	private final DropPlace.Resolver _dropPlaces = new DropPlaces();
 
 	private final ContextMenuSupport _contextMenuSupport;
 
@@ -673,14 +680,14 @@ public class FlowDiagramControl extends ReactControl implements FlowControlCommo
 	 *
 	 * <p>
 	 * The element the drop names is resolved into the place the drop was made at (see
-	 * {@link #dropPlace(String, DropZone)}), everything else is
+	 * {@link DropPlaces}), everything else is
 	 * {@link DropSupport#drop(DropArguments, DropPlace.Resolver) shared} with every control accepting
 	 * drops.
 	 * </p>
 	 */
 	@ReactCommandHandler(CMD_DROP)
 	void handleDrop(DropArguments args) {
-		_dropSupport.drop(args, this::dropPlace);
+		_dropSupport.drop(args, _dropPlaces);
 	}
 
 	/**
@@ -694,7 +701,7 @@ public class FlowDiagramControl extends ReactControl implements FlowControlCommo
 	 */
 	@ReactCommandHandler(value = CMD_DROP_PROBE, technical = true)
 	void handleDropProbe(DropProbeArguments args) {
-		putState(DROP_VERDICTS, _dropSupport.probe(args, this::dropPlace));
+		putState(DROP_VERDICTS, _dropSupport.probe(args, _dropPlaces));
 	}
 
 	/**
@@ -703,7 +710,7 @@ public class FlowDiagramControl extends ReactControl implements FlowControlCommo
 	 */
 	@ReactCommandHandler(value = CMD_FILE_DROP_PROBE, technical = true)
 	void handleFileDropProbe(FileDropProbeArguments args) {
-		putState(FILE_DROP_VERDICTS, _dropSupport.probeFiles(args, this::dropPlace));
+		putState(FILE_DROP_VERDICTS, _dropSupport.probeFiles(args, _dropPlaces));
 	}
 
 	/**
@@ -716,7 +723,7 @@ public class FlowDiagramControl extends ReactControl implements FlowControlCommo
 	 */
 	@Override
 	public DataObject handleUpload(DisplayContext context, Collection<Part> parts) {
-		_dropSupport.upload(parts, this::dropPlace);
+		_dropSupport.upload(parts, _dropPlaces);
 		return null;
 	}
 
@@ -726,46 +733,44 @@ public class FlowDiagramControl extends ReactControl implements FlowControlCommo
 	}
 
 	/**
-	 * The place of a drop made onto the element with the given client-side ID, or on the diagram as
-	 * a whole.
-	 *
-	 * @return The place, {@code null} if the ID names no {@link Widget#isDropTarget() drop target}
-	 *         of the displayed diagram.
-	 *
-	 * @see DropPlace.Resolver#place(String, DropZone)
-	 */
-	private DropPlace dropPlace(String key, DropZone zone) {
-		if (key == null) {
-			return new DiagramDropPlace(null, null);
-		}
-		Widget element = dropTargetElement(key);
-		if (element == null) {
-			return null;
-		}
-		return new DiagramDropPlace(element.getUserObject(), key);
-	}
-
-	/**
 	 * The {@link Widget#isDropTarget() drop target} of the displayed diagram with the given
 	 * client-side ID, {@code null} if there is none.
 	 */
 	private Widget dropTargetElement(String key) {
+		return elementWithKey(key) instanceof Widget element && element.isDropTargetByDefinition() ? element : null;
+	}
+
+	/**
+	 * The element of the displayed diagram with the given client-side ID, {@code null} if there is
+	 * none.
+	 */
+	private SharedGraphNode elementWithKey(String key) {
 		int id;
 		try {
 			id = Integer.parseInt(key);
 		} catch (NumberFormatException ex) {
 			return null;
 		}
-		if (!(resolve(id) instanceof Widget element) || !element.isDropTargetByDefinition()) {
-			return null;
-		}
-		return element;
+		return resolve(id);
 	}
 
 	/**
-	 * Sets the {@link Widget#isDropTarget() drop target} flag of every element of the diagram and the
-	 * {@link ClickTarget#isActive() activity} of every click target to what the definition of the
-	 * element says, see {@link Widget#isDropTargetByDefinition()} and
+	 * The further values for a drop made on the given element, empty for an element carrying none.
+	 *
+	 * @see DropRegion#getArguments()
+	 */
+	@SuppressWarnings("unchecked")
+	private static Map<String, ?> dropArguments(SharedGraphNode element) {
+		return element instanceof DropRegion region && region.getArguments() instanceof Map<?, ?> arguments
+			? (Map<String, ?>) arguments
+			: Map.of();
+	}
+
+	/**
+	 * Sets the {@link Widget#isDropTarget() drop target} flag of every element of the diagram, the
+	 * {@link ClickTarget#isActive() activity} of every click target and the
+	 * {@link DropRegion#isWithArguments() flag} of every drop region with arguments to what the
+	 * definition of the element says, see {@link Widget#isDropTargetByDefinition()} and
 	 * {@link ClickTarget#isActiveByDefinition()}.
 	 *
 	 * <p>
@@ -788,6 +793,12 @@ public class FlowDiagramControl extends ReactControl implements FlowControlCommo
 				boolean active = clickTarget.isActiveByDefinition();
 				if (clickTarget.isActive() != active) {
 					clickTarget.setActive(active);
+				}
+			}
+			if (widget instanceof DropRegion region) {
+				boolean withArguments = !dropArguments(region).isEmpty();
+				if (region.isWithArguments() != withArguments) {
+					region.setWithArguments(withArguments);
 				}
 			}
 		});
@@ -976,6 +987,40 @@ public class FlowDiagramControl extends ReactControl implements FlowControlCommo
 	}
 
 	/**
+	 * Resolves the elements of the displayed diagram a drop names into the place of the drop.
+	 */
+	private final class DropPlaces implements DropPlace.Resolver {
+
+		/**
+		 * The place of a drop made onto the {@link Widget#isDropTarget() drop target} with the given
+		 * client-side ID, or on the diagram as a whole.
+		 */
+		@Override
+		public DropPlace place(String key, DropZone zone) {
+			if (key == null) {
+				return new DiagramDropPlace(null, null, Map.of());
+			}
+			Widget element = dropTargetElement(key);
+			if (element == null) {
+				return null;
+			}
+			return new DiagramDropPlace(element.getUserObject(), key, dropArguments(element));
+		}
+
+		/**
+		 * The diagram as a whole, with the {@link DropRegion#getArguments() arguments} of the
+		 * {@link DropRegion} with the given client-side ID.
+		 */
+		@Override
+		public DropPlace region(String key) {
+			return elementWithKey(key) instanceof DropRegion region
+				? new DiagramDropPlace(null, null, dropArguments(region))
+				: null;
+		}
+
+	}
+
+	/**
 	 * The place of a drop on the diagram: onto the user object of a drop target, or on the diagram
 	 * as a whole.
 	 *
@@ -984,16 +1029,18 @@ public class FlowDiagramControl extends ReactControl implements FlowControlCommo
 	 * @param key
 	 *        The client-side ID of the element dropped onto, {@code null} for a drop on the diagram
 	 *        as a whole.
+	 * @param arguments
+	 *        The further values of the {@link DropRegion} the drop is made on.
 	 */
-	private record DiagramDropPlace(Object target, String key) implements DropPlace {
+	private record DiagramDropPlace(Object target, String key, Map<String, ?> arguments) implements DropPlace {
 
 		@Override
 		public DropLocation location(DropMode mode) {
 			switch (mode) {
 				case CONTROL:
-					return target == null ? new DropLocation.Control() : null;
+					return target == null ? new DropLocation.Control(null, arguments) : null;
 				case ONTO:
-					return target == null ? null : new DropLocation.Onto(target);
+					return target == null ? null : new DropLocation.Onto(target, null, arguments);
 				case ORDERED:
 					return null;
 			}
@@ -1013,8 +1060,14 @@ public class FlowDiagramControl extends ReactControl implements FlowControlCommo
 	}
 
 	/**
-	 * {@link ObjectIdentities} of the {@link Widget#isDropTarget() drop targets} of the displayed
-	 * diagram, identified by their IDs in the {@link GraphScope}.
+	 * {@link ObjectIdentities} of the {@link Widget#isDropTarget() drop targets} and drop regions of
+	 * the displayed diagram, identified by their IDs in the {@link GraphScope}.
+	 *
+	 * <p>
+	 * An element is named by the key of its user object. A {@link DropRegion} with
+	 * {@link DropRegion#getArguments() arguments} is one of several of the same user object, or has
+	 * none at all: it is named by the key of the list of its user object and its arguments.
+	 * </p>
 	 */
 	private final class DropTargetIdentities implements ObjectIdentities {
 
@@ -1025,16 +1078,69 @@ public class FlowDiagramControl extends ReactControl implements FlowControlCommo
 		}
 
 		/**
-		 * The ID of the first drop target of the diagram carrying the given user object.
+		 * The ID of the first drop target of the diagram carrying the given user object, preferably
+		 * one without {@link DropRegion#getArguments() arguments}.
 		 */
 		@Override
 		public String idOf(Object object) {
-			if (object == null || _diagram == null || _graphScope == null) {
+			if (object == null) {
+				return null;
+			}
+			Predicate<Widget> carriesObject =
+				widget -> widget.isDropTargetByDefinition() && object.equals(widget.getUserObject());
+			String id = firstId(carriesObject.and(widget -> dropArguments(widget).isEmpty()));
+			return id != null ? id : firstId(carriesObject);
+		}
+
+		@Override
+		public ModelName keyOf(String id) {
+			if (elementWithKey(id) instanceof DropRegion region && !dropArguments(region).isEmpty()) {
+				ModelName key = ScriptingModelKey.name(keyContext(), regionPath(region));
+				// Another region with the same values must not be hit by the replay.
+				return key != null && id.equals(idOfKey(key)) ? key : null;
+			}
+			return ObjectIdentities.super.keyOf(id);
+		}
+
+		@Override
+		public String idOfKey(ModelName key) {
+			Object located = ScriptingModelKey.locate(keyContext(), key);
+			if (located == null) {
+				return null;
+			}
+			String id = idOf(located);
+			if (id == null && located instanceof List<?> path) {
+				return firstId(widget -> widget instanceof DropRegion region && !dropArguments(region).isEmpty()
+					&& path.equals(regionPath(region)));
+			}
+			return id;
+		}
+
+		/**
+		 * The user object of the given region, if any, followed by the values of its arguments in the
+		 * order of their names.
+		 */
+		private List<Object> regionPath(DropRegion region) {
+			List<Object> result = new ArrayList<>();
+			if (region.getUserObject() != null) {
+				result.add(region.getUserObject());
+			}
+			for (Object value : new TreeMap<>(dropArguments(region)).values()) {
+				if (value != null) {
+					result.add(value);
+				}
+			}
+			return result;
+		}
+
+		/** The ID of the first element of the diagram the given criterion accepts. */
+		private String firstId(Predicate<Widget> accept) {
+			if (_diagram == null || _graphScope == null) {
 				return null;
 			}
 			String[] result = { null };
 			WidgetTraversal.visitAll(_diagram, widget -> {
-				if (result[0] == null && widget.isDropTargetByDefinition() && object.equals(widget.getUserObject())) {
+				if (result[0] == null && accept.test(widget)) {
 					int id = _graphScope.id(widget);
 					if (id != 0) {
 						result[0] = Integer.toString(id);

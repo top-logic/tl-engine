@@ -28,6 +28,9 @@ public interface DropPlaceArguments extends ReactCommand {
 	/** @see #getZone() */
 	String ZONE = "zone";
 
+	/** @see #getRegion() */
+	String REGION = "region";
+
 	/** @see #getX() */
 	String X = "x";
 
@@ -50,6 +53,20 @@ public interface DropPlaceArguments extends ReactCommand {
 	 */
 	@Name(ZONE)
 	String getZone();
+
+	/**
+	 * The id of the part of the control's surface a drop beside the items was made on, absent where
+	 * the control tells no parts apart.
+	 *
+	 * <p>
+	 * The drop is made on the control as a whole; the part only contributes the
+	 * {@link DropLocation#arguments() further values} the control attaches to it.
+	 * </p>
+	 */
+	@Name(REGION)
+	@Nullable
+	@DisplayedObjectId
+	String getRegion();
 
 	/**
 	 * The horizontal coordinate of the point the drop was made at, absent where the receiving

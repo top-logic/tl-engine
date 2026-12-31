@@ -25,6 +25,7 @@ import com.top_logic.layout.view.channel.ChannelRef;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.command.LiveExecutability;
 import com.top_logic.layout.view.command.ViewAction;
+import com.top_logic.layout.view.command.ViewExecutabilityRule;
 import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.query.Args;
@@ -183,14 +184,14 @@ public record DeclaredDrop(DropOperationConfig config, DropSignature signature, 
 			Runnable refresh) {
 		LiveExecutability targets = targetRules(context);
 		return new DropBinding.Drop(acceptedKinds(dropConfig), signature, channels(context), actions,
-			executability(context, control, refresh), targets::getState, refusal(), names(), targets::inputValues);
+			executability(context, control, refresh), targetRule(targets), refusal(), names(), targets::inputValues);
 	}
 
 	private DropBinding.FileDrop resolveFileDrop(FileDropConfig fileConfig, ViewContext context,
 			ReactControl control, Runnable refresh) {
 		LiveExecutability targets = targetRules(context);
 		return new DropBinding.FileDrop(fileConfig.getAccept(), fileConfig.isMultiple(), signature,
-			channels(context), actions, executability(context, control, refresh), targets::getState, refusal(),
+			channels(context), actions, executability(context, control, refresh), targetRule(targets), refusal(),
 			names(), targets::inputValues);
 	}
 
@@ -228,6 +229,30 @@ public record DeclaredDrop(DropOperationConfig config, DropSignature signature, 
 		return LiveExecutability.createForItems(config, DropOperationConfig.TARGET_EXECUTABILITY, context, () -> {
 			// Never attached, there is nothing to update.
 		});
+	}
+
+	/**
+	 * The given rules as rule over the target item and the {@link DropArguments#parameters(DropOperationConfig)
+	 * further values} of the place, beside the inputs the rules read themselves.
+	 */
+	private static ViewExecutabilityRule targetRule(LiveExecutability targets) {
+		return new ViewExecutabilityRule() {
+			@Override
+			public ExecutableState isExecutable(Object target) {
+				return targets.getState(target);
+			}
+
+			@Override
+			public ExecutableState isExecutableFor(ActionArguments arguments) {
+				Map<String, Object> parameters = new HashMap<>();
+				for (String name : arguments.names()) {
+					if (!name.equals(arguments.defaultName())) {
+						parameters.put(name, arguments.get(name));
+					}
+				}
+				return targets.getState(arguments.value(), parameters);
+			}
+		};
 	}
 
 	/**

@@ -326,6 +326,10 @@ message GraphLayout extends FloatingLayout {
  */
 @Operations("com.top_logic.react.flow.operations.GraphEdgeOperations")
 message GraphEdge extends Widget {
+	/** The {@link GraphLayout} the edge is part of. */
+	@Container
+	GraphLayout owner;
+
 	/** Source node. The node is owned by the enclosing {@link GraphLayout}, not by this edge. */
 	@Ref
 	Box source;
@@ -463,6 +467,10 @@ message TreeConnection extends Widget {
 /** A decoration placed on an edge. */
 @Operations("com.top_logic.react.flow.operations.tree.EdgeDecorationOperations")
 message EdgeDecoration extends Widget {
+	/** The {@link TreeConnection} or {@link GraphEdge} the decoration is placed on. */
+	@Container
+	Widget owner;
+
 	/** 
 	 * A ratio of the length of the edge that determines the position where the content is placed on the edge. 
 	 * A value of <code>0.0</code> places the content at the start position of the edge. 
@@ -822,6 +830,10 @@ message LOD extends Box {
 /** One rendering option of an {@link LOD} box. */
 @Operations("com.top_logic.react.flow.operations.LODVariantOperations")
 message LODVariant extends Widget {
+	/** The box choosing between its variants. */
+	@Container
+	LOD owner;
+
 	/** The content rendered when this variant is selected. */
 	Box content;
 
@@ -860,7 +872,7 @@ message SelectableBox extends Decoration {
 @Operations("com.top_logic.react.flow.operations.ClickTargetOperations")
 message ClickTarget extends Decoration {
 
-	/** The mouse buttons to react on. */
+	/** The mouse buttons to react on. Without any, the element reacts on the {@link MouseButton#LEFT left} one. */
 	repeated MouseButton buttons;
 	
 	/** Whether to only react when a double click occurs. */
@@ -894,6 +906,21 @@ message ClickTarget extends Decoration {
  */
 @Operations("com.top_logic.react.flow.operations.DropRegionOperations")
 message DropRegion extends Decoration {
+	/**
+	 * Whether a drop on the region carries {@link #arguments}.
+	 *
+	 * <p>
+	 * Derived state the server keeps in sync with the {@link #arguments}, which are not transmitted.
+	 * It tells the client to name the region also in a drop made on the diagram as a whole.
+	 * </p>
+	 */
+	bool withArguments;
+
+	/**
+	 * Server-side-only field to store the further values of a drop made on the region: a map from the
+	 * names of the parameters of the drops to their values, {@code null} for none.
+	 */
+	transient java.lang.Object arguments;
 }
 
 /** A box that shows a tooltip when the mouse hovers over its contents. */

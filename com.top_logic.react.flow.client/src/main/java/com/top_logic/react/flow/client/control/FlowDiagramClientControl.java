@@ -39,6 +39,7 @@ import com.top_logic.react.flow.data.DropRegion;
 import com.top_logic.react.flow.data.MouseButton;
 import com.top_logic.react.flow.data.Widget;
 import com.top_logic.react.flow.operations.DiagramChanges;
+import com.top_logic.react.flow.operations.DiagramOperations;
 import com.top_logic.react.flow.operations.DiagramView;
 import com.top_logic.react.flow.operations.DiagramView.Section;
 import com.top_logic.react.flow.operations.SelectableBoxOperations;
@@ -68,6 +69,7 @@ import elemental2.dom.HTMLDivElement;
 import elemental2.dom.HTMLElement;
 import elemental2.dom.Image;
 import elemental2.dom.KeyboardEvent;
+import elemental2.dom.MouseEvent;
 import elemental2.dom.NodeList;
 import elemental2.dom.PointerEvent;
 import elemental2.dom.ResizeObserver;
@@ -120,6 +122,12 @@ public class FlowDiagramClientControl implements DiagramContext {
 	/** DOM event fired when the pointer leaves an element and all of its descendants. */
 	private static final String POINTER_LEAVE_EVENT = "pointerleave";
 
+	/** DOM event fired when a mouse button is pressed. */
+	private static final String MOUSE_DOWN_EVENT = "mousedown";
+
+	/** DOM event fired when the user requests a context menu. */
+	private static final String CONTEXT_MENU_EVENT = "contextmenu";
+
 	/** Selector of the group around the box of an item. */
 	private static final String ITEM_SELECTOR = "[" + GanttLayoutOperations.ITEM_ID_ATTR + "]";
 
@@ -161,6 +169,13 @@ public class FlowDiagramClientControl implements DiagramContext {
 	 * target under the pointer as a string, {@code null} for the diagram as a whole.
 	 */
 	private static final String NODE_AT_NODE = "node";
+
+	/**
+	 * Entry of the result of {@link #nodeAt(double, double, boolean)} holding the ID of the drop
+	 * region with arguments a drop on the diagram as a whole is made on, as a string; absent without
+	 * such a region.
+	 */
+	private static final String NODE_AT_REGION = "region";
 
 	/**
 	 * Entry of the result of {@link #nodeAt(double, double, boolean)} holding the horizontal
@@ -342,6 +357,13 @@ public class FlowDiagramClientControl implements DiagramContext {
 	private EventListener _keyDownEsc;
 
 	/**
+	 * Keeps the browser from reacting on a mouse button that a click target takes.
+	 *
+	 * @see DiagramOperations#isButtonTaken(Iterable, MouseButton)
+	 */
+	private EventListener _buttonDefault;
+
+	/**
 	 * Tracks the item under the pointer for {@link #updateEdgeHighlight()}.
 	 */
 	private EventListener _pointerOverItem;
@@ -471,6 +493,9 @@ public class FlowDiagramClientControl implements DiagramContext {
 
 		clearSvg();
 		_dirtyNodes.clear();
+		if (_diagram != null) {
+			_diagram.releaseClicks();
+		}
 		_diagram = null;
 		_scope = null;
 		_viewbox = null;
@@ -824,10 +849,47 @@ public class FlowDiagramClientControl implements DiagramContext {
 		svgElement.addEventListener("pointerup", _pointerUp);
 		DomGlobal.window.addEventListener("keydown", _keyDownEsc);
 
+		_buttonDefault = evt -> {
+			MouseButton button = button((MouseEvent) evt);
+			if (button == null || button == MouseButton.LEFT) {
+				return;
+			}
+			if (DiagramOperations.isButtonTaken(elementsAt((Element) evt.target, svgElement), button)) {
+				evt.preventDefault();
+				if (CONTEXT_MENU_EVENT.equals(evt.type)) {
+					evt.stopPropagation();
+				}
+			}
+		};
+		svgElement.addEventListener(MOUSE_DOWN_EVENT, _buttonDefault);
+		svgElement.addEventListener(CONTEXT_MENU_EVENT, _buttonDefault);
+
 		_pointerOverItem = evt -> setHoveredItem(itemId((Element) evt.target));
 		_pointerLeaveDiagram = evt -> setHoveredItem(null);
 		svgElement.addEventListener(POINTER_OVER_EVENT, _pointerOverItem);
 		svgElement.addEventListener(POINTER_LEAVE_EVENT, _pointerLeaveDiagram);
+	}
+
+	/**
+	 * The mouse button the given event is about, {@code null} for a button without meaning in a
+	 * diagram.
+	 *
+	 * <p>
+	 * A context menu requested by the keyboard or by a long touch is no event of the
+	 * {@link MouseButton#RIGHT right} button.
+	 * </p>
+	 */
+	private static MouseButton button(MouseEvent event) {
+		switch ((int) event.button) {
+			case 0:
+				return MouseButton.LEFT;
+			case 1:
+				return MouseButton.MIDDLE;
+			case 2:
+				return MouseButton.RIGHT;
+			default:
+				return null;
+		}
 	}
 
 	/**
@@ -1871,7 +1933,8 @@ public class FlowDiagramClientControl implements DiagramContext {
 	 *        Whether a drop is made onto an element at all; without, the target is always the
 	 *        diagram as a whole.
 	 * @return An object with the entries {@link #NODE_AT_NODE}, {@link #NODE_AT_X} and
-	 *         {@link #NODE_AT_Y}, and for an element in addition its place on the screen in
+	 *         {@link #NODE_AT_Y}, for the diagram as a whole the {@link #NODE_AT_REGION}, and for an
+	 *         element in addition its place on the screen in
 	 *         {@link #NODE_AT_LEFT}, {@link #NODE_AT_TOP}, {@link #NODE_AT_WIDTH} and
 	 *         {@link #NODE_AT_HEIGHT}.
 	 */
@@ -1891,10 +1954,15 @@ public class FlowDiagramClientControl implements DiagramContext {
 		double y = clientX * inverse.getB() + clientY * inverse.getD() + inverse.getF();
 
 		Element svgElement = Js.cast(_svg.getElement());
-		JavaScriptObject elements = findNode ? attachedElements(svgElement) : null;
-		Box target = findNode ? dropTargetAt(svgElement, elements, clientX, clientY) : null;
-		if (target == null) {
+		boolean findInnermost = findNode || hasRegionWithArguments();
+		JavaScriptObject elements = findInnermost ? attachedElements(svgElement) : null;
+		Box target = findInnermost ? innermostAt(svgElement, elements, clientX, clientY) : null;
+		if (target == null || !findNode || !target.isDropTarget()) {
+			// The diagram as a whole.
 			setNull(result, NODE_AT_NODE);
+			if (isRegionWithArguments(target)) {
+				setString(result, NODE_AT_REGION, Integer.toString(_scope.id(target)));
+			}
 			setDouble(result, NODE_AT_X, x);
 			setDouble(result, NODE_AT_Y, y);
 			return result;
@@ -1918,7 +1986,7 @@ public class FlowDiagramClientControl implements DiagramContext {
 
 	/**
 	 * The innermost element whose bounds contain the given point of the screen and that is a
-	 * {@link DropRegion} or a {@link Widget#isDropTarget() drop target}, if it is a drop target.
+	 * {@link DropRegion} or a {@link Widget#isDropTarget() drop target}.
 	 *
 	 * <p>
 	 * The bounds count, not the painted pixels: a gap between the parts a node draws belongs to the
@@ -1926,10 +1994,9 @@ public class FlowDiagramClientControl implements DiagramContext {
 	 * may translate the elements it places -, so the point is compared in that system.
 	 * </p>
 	 *
-	 * @return The element a drop at the given point is made onto, {@code null} for a drop on the
-	 *         diagram as a whole: beside such elements, or on a drop region without a user object.
+	 * @return The element, {@code null} beside such elements.
 	 */
-	private Box dropTargetAt(Element svgElement, JavaScriptObject elements, double clientX, double clientY) {
+	private Box innermostAt(Element svgElement, JavaScriptObject elements, double clientX, double clientY) {
 		if (_diagram == null) {
 			return null;
 		}
@@ -1953,11 +2020,21 @@ public class FlowDiagramClientControl implements DiagramContext {
 				innermostDepth[0] = depth;
 			}
 		});
-		Box result = innermost[0];
-		if (result == null || !result.isDropTarget()) {
-			return null;
+		return innermost[0];
+	}
+
+	/** Whether the diagram has a {@link DropRegion} a drop on the diagram as a whole has to name. */
+	private boolean hasRegionWithArguments() {
+		if (_diagram == null) {
+			return false;
 		}
-		return result;
+		boolean[] found = { false };
+		WidgetTraversal.visitAll(_diagram, widget -> found[0] |= isRegionWithArguments(widget));
+		return found[0];
+	}
+
+	private static boolean isRegionWithArguments(Widget widget) {
+		return widget instanceof DropRegion && ((DropRegion) widget).isWithArguments();
 	}
 
 	/**
@@ -2129,6 +2206,8 @@ public class FlowDiagramClientControl implements DiagramContext {
 			svgElement.removeEventListener("pointerdown", _pointerDown);
 			svgElement.removeEventListener("pointermove", _pointerMove);
 			svgElement.removeEventListener("pointerup", _pointerUp);
+			svgElement.removeEventListener(MOUSE_DOWN_EVENT, _buttonDefault);
+			svgElement.removeEventListener(CONTEXT_MENU_EVENT, _buttonDefault);
 			svgElement.removeEventListener(POINTER_OVER_EVENT, _pointerOverItem);
 			svgElement.removeEventListener(POINTER_LEAVE_EVENT, _pointerLeaveDiagram);
 		}

@@ -38,6 +38,11 @@ public interface GraphEdgeOperations extends WidgetOperations {
 	@Override
 	GraphEdge self();
 
+	@Override
+	default Widget container() {
+		return self().getOwner();
+	}
+
 	/** Minimum click target width in pixels for edge selection. */
 	static final double CLICK_TARGET_WIDTH = 10;
 

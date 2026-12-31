@@ -1,20 +1,40 @@
 <?xml version="1.0" encoding="utf-8" ?>
 
+<!--
+	The transactions behind a clicked element of the chart demo. "clicked" holds the "transactions" and
+	the "subject", a text telling what was clicked.
+-->
 <view>
 	<channels>
-		<channel name="transactions"/>
+		<channel name="clicked"/>
+		<derived-channel name="transactions"
+			expr="$clicked['transactions']"
+			inputs="clicked"
+		/>
+		<derived-channel name="subject"
+			expr="$clicked['subject']"
+			inputs="clicked"
+		/>
 	</channels>
 	<window width="600px">
 		<title>
 			<en>Transactions</en>
 			<de>Transaktionen</de>
 		</title>
-		<table types="demo.charts:Transaktion">
-			<inputs>
-				<input channel="transactions"/>
-			</inputs>
-			<rows>$transactions</rows>
-		</table>
+		<stack
+			direction="column"
+			gap="default"
+		>
+			<inset>
+				<text input="subject"/>
+			</inset>
+			<table types="demo.charts:Transaktion">
+				<inputs>
+					<input channel="transactions"/>
+				</inputs>
+				<rows>$transactions</rows>
+			</table>
+		</stack>
 		<actions>
 			<button>
 				<action class="com.top_logic.layout.view.command.CancelDialogCommand">

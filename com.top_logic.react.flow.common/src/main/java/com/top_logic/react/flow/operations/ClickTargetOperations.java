@@ -6,7 +6,6 @@
 package com.top_logic.react.flow.operations;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 
 import com.top_logic.basic.shared.string.StringServicesShared;
@@ -24,8 +23,18 @@ import com.top_logic.react.flow.data.MouseButton;
  */
 public interface ClickTargetOperations extends DecorationOperations {
 
-	/** CSS class for an element that reacts on a click, see {@link ClickTarget#isActive()}. */
+	/**
+	 * CSS class for an element that {@link #reactsOn(MouseButton) reacts on} the
+	 * {@link MouseButton#LEFT left} button.
+	 *
+	 * <p>
+	 * The class gives the element the pointer cursor, which promises an effect of a left click.
+	 * </p>
+	 */
 	public static final String TL_CLICK_TARGET = "tlClickTarget";
+
+	/** The button an element reacts on that names no {@link ClickTarget#getButtons() buttons}. */
+	public static final MouseButton DEFAULT_BUTTON = MouseButton.LEFT;
 
 	@Override
 	ClickTarget self();
@@ -59,7 +68,7 @@ public interface ClickTargetOperations extends DecorationOperations {
 		out.beginGroup();
 		out.attachModel(self());
 		String cssClass = self().getCssClass();
-		if (self().isActive()) {
+		if (reactsOn(MouseButton.LEFT)) {
 			cssClass = StringServicesShared.isEmpty(cssClass) ? TL_CLICK_TARGET : TL_CLICK_TARGET + " " + cssClass;
 		}
 		out.writeCssClass(cssClass);
@@ -81,20 +90,23 @@ public interface ClickTargetOperations extends DecorationOperations {
 	 */
 	default List<MouseButton> acceptedButtons(SVGClickEvent event, boolean doubleClick) {
 		List<MouseButton> result = new ArrayList<>();
-		if (!self().isActive() || self().isDoubleClick() != doubleClick) {
+		if (self().isDoubleClick() != doubleClick) {
 			return result;
 		}
-		List<MouseButton> expectedButtons = self().getButtons();
-		if (expectedButtons.isEmpty()) {
-			// None means all.
-			expectedButtons = Arrays.asList(MouseButton.values());
-		}
-		for (MouseButton button : expectedButtons) {
-			if (event.getButton(svgButton(button))) {
+		for (MouseButton button : MouseButton.values()) {
+			if (event.getButton(svgButton(button)) && reactsOn(button)) {
 				result.add(button);
 			}
 		}
 		return result;
+	}
+
+	/**
+	 * Whether this element currently reacts on a click or a double click with the given button.
+	 */
+	default boolean reactsOn(MouseButton button) {
+		List<MouseButton> buttons = self().getButtons();
+		return self().isActive() && (buttons.isEmpty() ? button == DEFAULT_BUTTON : buttons.contains(button));
 	}
 
 	/**

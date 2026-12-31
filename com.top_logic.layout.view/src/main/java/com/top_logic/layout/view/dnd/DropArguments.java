@@ -17,6 +17,7 @@ import com.top_logic.layout.form.values.edit.ValueModel;
 import com.top_logic.layout.react.control.dnd.DraggedObject;
 import com.top_logic.layout.react.control.dnd.DropLocation;
 import com.top_logic.layout.view.channel.InputRef;
+import com.top_logic.layout.view.channel.WithParameters;
 import com.top_logic.layout.view.command.ActionArguments;
 import com.top_logic.layout.view.command.ActionScope;
 import com.top_logic.layout.view.command.ActionScopes;
@@ -32,7 +33,9 @@ import com.top_logic.model.search.ui.ScriptContextVariablesProvider;
  * {@link DropOperationConfig#getAs()}, the {@link DraggedObject#path() paths} are named by
  * {@link DropOperationConfig#getPathsAs()}, the
  * {@link DropReference references} are named by the properties of the drop naming them, and the
- * values of the {@link DropOperationConfig#getInputs() inputs} of the drop by the inputs. The
+ * values of the {@link DropOperationConfig#getInputs() inputs} of the drop by the inputs. A drop of an
+ * element that attaches further values to its parts sees them under the names of its
+ * {@link WithParameters#getParameters() parameters}, see {@link DropLocation#arguments()}. The
  * {@link DropOperationConfig#getRefuseIf() refusal function} and the
  * {@link DropOperationConfig#getActions() actions} of the drop see the same arguments.
  * </p>
@@ -82,7 +85,7 @@ public class DropArguments {
 	/**
 	 * The tag the given drop is written with.
 	 */
-	static String tagName(DropOperationConfig config) {
+	public static String tagName(DropOperationConfig config) {
 		return config instanceof FileDropConfig ? FileDropConfig.TAG_NAME : DropConfig.TAG_NAME;
 	}
 
@@ -102,8 +105,9 @@ public class DropArguments {
 
 	/**
 	 * The names of the arguments of the given drop in the order of their values: what is dropped and
-	 * its paths, followed by the references of the signature and the
-	 * {@link DropOperationConfig#getInputs() inputs} of the drop.
+	 * its paths, followed by the references of the signature, the
+	 * {@link DropOperationConfig#getInputs() inputs} and the {@link #parameters(DropOperationConfig)
+	 * parameters} of the drop.
 	 */
 	public static List<String> names(DropOperationConfig config, DropSignature signature) {
 		List<String> result = new ArrayList<>(signature.references().size() + 3);
@@ -113,7 +117,16 @@ public class DropArguments {
 			result.add(referenceName(config, reference));
 		}
 		result.addAll(InputRef.names(config.getInputs()));
+		result.addAll(parameters(config));
 		return result;
+	}
+
+	/**
+	 * The names of the further values of the {@link DropLocation#arguments() location} the given drop
+	 * uses, empty for a drop declaring none.
+	 */
+	public static List<String> parameters(DropOperationConfig config) {
+		return config instanceof WithParameters parameterized ? parameterized.getParameters() : List.of();
 	}
 
 	/**

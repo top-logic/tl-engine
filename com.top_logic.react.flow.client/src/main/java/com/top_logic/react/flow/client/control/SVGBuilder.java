@@ -32,7 +32,6 @@ import com.google.gwt.event.dom.client.ClickEvent;
 import com.google.gwt.event.dom.client.ClickHandler;
 import com.google.gwt.event.dom.client.DoubleClickEvent;
 import com.google.gwt.event.dom.client.DoubleClickHandler;
-import com.google.gwt.event.dom.client.MouseEvent;
 import com.google.gwt.event.shared.HandlerRegistration;
 
 import com.top_logic.react.flow.svg.SVGColor;
@@ -53,6 +52,9 @@ import com.top_logic.react.flow.data.ImageAlign;
 import com.top_logic.react.flow.data.ImageScale;
 import com.top_logic.react.flow.data.Widget;
 
+import elemental2.dom.Element;
+import elemental2.dom.EventListener;
+
 import jsinterop.base.Js;
 
 /**
@@ -69,6 +71,9 @@ public class SVGBuilder implements SvgWriter {
 
 	/** DOM event fired when a key is pressed on the focused element. */
 	private static final String KEYDOWN_EVENT = "keydown";
+
+	/** DOM event fired when another mouse button than the left one is clicked. */
+	private static final String AUX_CLICK_EVENT = "auxclick";
 
 	private OMSVGDocument _doc;
 
@@ -489,11 +494,15 @@ public class SVGBuilder implements SvgWriter {
 		HandlerRegistration registration = _current.addDomHandler(new ClickHandler() {
 			@Override
 			public void onClick(ClickEvent event) {
-				handler.onClick(createClickEvent(svgRoot, event, sender));
+				handler.onClick(createClickEvent(svgRoot, event.getNativeEvent(), sender));
 			}
 		}, ClickEvent.getType());
+		Registration otherButtons = attachOnAuxClick(_current, 1, handler, svgRoot, sender);
 
-		return () -> registration.removeHandler();
+		return () -> {
+			registration.removeHandler();
+			otherButtons.cancel();
+		};
 	}
 
 	@Override
@@ -508,14 +517,38 @@ public class SVGBuilder implements SvgWriter {
 		HandlerRegistration registration = _current.addDomHandler(new DoubleClickHandler() {
 			@Override
 			public void onDoubleClick(DoubleClickEvent event) {
-				handler.onClick(createClickEvent(svgRoot, event, sender));
+				handler.onClick(createClickEvent(svgRoot, event.getNativeEvent(), sender));
 			}
 		}, DoubleClickEvent.getType());
+		Registration otherButtons = attachOnAuxClick(_current, 2, handler, svgRoot, sender);
 
-		return () -> registration.removeHandler();
+		return () -> {
+			registration.removeHandler();
+			otherButtons.cancel();
+		};
 	}
 
-	private SVGClickEvent createClickEvent(OMSVGSVGElement svgRoot, MouseEvent<?> event, Object sender) {
+	/**
+	 * Calls the given handler for the clicks with another button than the left one, which the browser
+	 * reports as events of their own, without an event for a double click.
+	 *
+	 * @param clickCount
+	 *        The number of the click in a series of fast clicks at the same place to call the handler
+	 *        for; {@code 1} calls it for each click of the series.
+	 */
+	private Registration attachOnAuxClick(OMSVGElement target, int clickCount, SVGClickHandler handler,
+			OMSVGSVGElement svgRoot, Object sender) {
+		Element element = Js.cast(target.getElement());
+		EventListener listener = event -> {
+			if (clickCount == 1 || ((elemental2.dom.MouseEvent) event).detail == clickCount) {
+				handler.onClick(createClickEvent(svgRoot, Js.cast(event), sender));
+			}
+		};
+		element.addEventListener(AUX_CLICK_EVENT, listener);
+		return () -> element.removeEventListener(AUX_CLICK_EVENT, listener);
+	}
+
+	private SVGClickEvent createClickEvent(OMSVGSVGElement svgRoot, NativeEvent event, Object sender) {
 		Runnable relayout = _relayoutCallback;
 		return new SVGClickEvent() {
 			@Override
@@ -526,12 +559,12 @@ public class SVGBuilder implements SvgWriter {
 			@Override
 			public List<Widget> getElements() {
 				return FlowDiagramClientControl.elementsAt(
-					Js.cast(event.getNativeEvent().getEventTarget()), Js.cast(svgRoot.getElement()));
+					Js.cast(event.getEventTarget()), Js.cast(svgRoot.getElement()));
 			}
 
 			@Override
 			public boolean getButton(MouseButton button) {
-				int nativeButton = event.getNativeButton();
+				int nativeButton = event.getButton();
 				switch (button) {
 					case LEFT:
 						return (nativeButton & NativeEvent.BUTTON_LEFT) != 0;
@@ -545,22 +578,22 @@ public class SVGBuilder implements SvgWriter {
 
 			@Override
 			public boolean isMetaKey() {
-				return event.getNativeEvent().getMetaKey();
+				return event.getMetaKey();
 			}
 
 			@Override
 			public boolean isShiftKey() {
-				return event.getNativeEvent().getShiftKey();
+				return event.getShiftKey();
 			}
 
 			@Override
 			public boolean isAltKey() {
-				return event.getNativeEvent().getAltKey();
+				return event.getAltKey();
 			}
 
 			@Override
 			public boolean isCtrlKey() {
-				return event.getNativeEvent().getCtrlKey();
+				return event.getCtrlKey();
 			}
 
 			@Override
@@ -580,12 +613,12 @@ public class SVGBuilder implements SvgWriter {
 
 			@Override
 			public void stopPropagation() {
-				event.getNativeEvent().stopPropagation();
+				event.stopPropagation();
 			}
 
 			@Override
 			public void preventDefault() {
-				event.getNativeEvent().preventDefault();
+				event.preventDefault();
 			}
 
 			@Override

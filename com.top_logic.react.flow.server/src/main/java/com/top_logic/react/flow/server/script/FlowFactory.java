@@ -977,9 +977,16 @@ public class FlowFactory extends TLScriptFunctions {
 	 * Creates box that responds to mouse click events.
 	 *
 	 * <p>
-	 * A click selects the selectable element around or inside the box first and executes the handler
-	 * afterwards. A click with the control or the shift key only changes the selection. A box whose
-	 * handler runs a command that is not executable for the box does not respond to clicks.
+	 * A click with the left button selects the selectable element around or inside the box first and
+	 * executes the handler afterwards; with the control or the shift key held, it only changes the
+	 * selection. A click with another button leaves the selection as it is. A box whose handler runs a
+	 * command that is not executable for the box does not respond to clicks.
+	 * </p>
+	 *
+	 * <p>
+	 * Where a box responds to the right button, the click executes its handler and no context menu
+	 * opens. Everywhere else in the diagram, and on the box while it does not respond, the right button
+	 * opens the context menu.
 	 * </p>
 	 * 
 	 * @param content
@@ -987,7 +994,7 @@ public class FlowFactory extends TLScriptFunctions {
 	 * @param clickHandler
 	 *        The handler to execute when the mouse click event occurs.
 	 * @param buttons
-	 *        The buttons to react on. Default are all buttons.
+	 *        The buttons to react on. Without any, the box reacts on the left button.
 	 * @param doubleClick
 	 *        Whether to only react on double clicks.
 	 * @param cssClass
@@ -1031,6 +1038,13 @@ public class FlowFactory extends TLScriptFunctions {
 	 * the pointer.
 	 * </p>
 	 *
+	 * <p>
+	 * The arguments tell a drop more than the target: which row of the node the region covers, say.
+	 * The {@code <drop>} names the values it uses in its {@code parameters}. They also reach a drop on
+	 * the diagram as a whole that is made on the region. The values may be objects, they stay on the
+	 * server.
+	 * </p>
+	 *
 	 * @param content
 	 *        The content box.
 	 * @param cssClass
@@ -1038,6 +1052,10 @@ public class FlowFactory extends TLScriptFunctions {
 	 * @param userObject
 	 *        The object a drop on the region is made onto, {@code null} for a drop on the diagram as
 	 *        a whole.
+	 * @param arguments
+	 *        A map with further values for a drop on the region, by the names of the parameters of the
+	 *        drops: {@code {"location": $location}}. A parameter missing in the map has no value, a
+	 *        name that is a parameter of no drop of the diagram is an error.
 	 * @return The new box.
 	 */
 	@Effect(SideEffect.NONE)
@@ -1045,10 +1063,12 @@ public class FlowFactory extends TLScriptFunctions {
 	public static Box dropRegion(
 			@Mandatory Box content,
 			String cssClass,
-			Object userObject) {
+			Object userObject,
+			Object arguments) {
 		return DropRegion.create()
 			.setContent(nonNull(content))
 			.setCssClass(cssClass)
+			.setArguments(arguments)
 			.setUserObject(userObject);
 	}
 

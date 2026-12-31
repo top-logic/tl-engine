@@ -18,6 +18,7 @@ import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.InputRef;
 import com.top_logic.layout.view.channel.InputScript;
 import com.top_logic.layout.view.channel.Supplies;
+import com.top_logic.layout.view.channel.WithParameters;
 import com.top_logic.layout.view.security.CommandAccess;
 
 /**
@@ -203,7 +204,8 @@ public class ViewExecutabilityRules {
 	 * property of the element renaming it, looked up like for an {@link InputScript} (see
 	 * {@link InputScript#suppliedName(ConfigurationItem, Supplies)}). The supplied value is the
 	 * default argument. The rules of an {@link InputExecutabilityConfig} see its
-	 * {@link InputExecutabilityConfig#getInputs() inputs} before it.
+	 * {@link InputExecutabilityConfig#getInputs() inputs} before it, those of an element attaching
+	 * further values to its items the {@link WithParameters#getParameters() parameters} after it.
 	 * </p>
 	 *
 	 * @param holder
@@ -229,7 +231,14 @@ public class ViewExecutabilityRules {
 		for (Supplies supplied : supplies) {
 			names.add(InputScript.suppliedName(holder, supplied));
 		}
-		return ActionScope.of(names, names.get(names.size() - 1));
+		String supplied = names.get(names.size() - 1);
+		names.addAll(parameters(holder));
+		return ActionScope.of(names, supplied);
+	}
+
+	/** The names of the further values the rules of the given configuration see beside an item. */
+	static List<String> parameters(ConfigurationItem holder) {
+		return holder instanceof WithParameters parameterized ? parameterized.getParameters() : List.of();
 	}
 
 	/**

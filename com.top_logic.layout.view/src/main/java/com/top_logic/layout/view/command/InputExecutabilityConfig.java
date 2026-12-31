@@ -81,14 +81,17 @@ public interface InputExecutabilityConfig extends ExecutabilityConfig, NamedInpu
 	/**
 	 * The arguments the rules in the given property of the given configuration decide over, which
 	 * decide for a single item the element supplies: the values of the {@link #getInputs() inputs}
-	 * and the item, as a command run by a trigger supplying the item would see them.
+	 * and the item, as a command run by a trigger supplying the item would see them, and the
+	 * {@link com.top_logic.layout.view.channel.WithParameters#getParameters() parameters} of a
+	 * configuration declaring some.
 	 *
 	 * @param property
 	 *        The name of a rule property declaring the supplied item, see
 	 *        {@link ViewExecutabilityRules#scope(ConfigurationItem, String)}.
 	 */
 	static CommandArguments itemArguments(InputExecutabilityConfig config, String property) {
-		return new CommandArguments(config.getInputs(), ViewExecutabilityRules.scope(config, property).defaultName());
+		return new CommandArguments(config.getInputs(), ViewExecutabilityRules.scope(config, property).defaultName(),
+			ViewExecutabilityRules.parameters(config));
 	}
 
 }

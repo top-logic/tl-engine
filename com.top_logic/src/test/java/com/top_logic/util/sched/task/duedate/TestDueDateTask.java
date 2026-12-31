@@ -702,9 +702,13 @@ public class TestDueDateTask extends BasicTestCase {
 	private static TaskResult lastResult(Task task) {
 		TaskResult[] result = { null };
 		inSystemContext(() -> {
-			kb().getHistoryManager().updateSessionRevision();
 			TaskLog log = task.getLog();
-			result[0] = log == null ? null : log.getLastResult();
+			if (log != null) {
+				// The scheduler creates the log in its own thread. The update must follow the access to
+				// the log, otherwise a log created in between is not visible in the session revision.
+				kb().getHistoryManager().updateSessionRevision();
+				result[0] = log.getLastResult();
+			}
 		});
 		return result[0];
 	}

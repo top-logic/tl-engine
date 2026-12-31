@@ -1278,6 +1278,9 @@
 }
 
 .md :not(pre) > code,
+.md :not(pre) > kbd,
+.md :not(pre) > samp,
+.md :not(pre) > tt,
 .tool-id {
   font-family: var(--chat-mono);
   font-size: 0.85em;
@@ -1285,6 +1288,13 @@
   border-radius: var(--r-1);
   background: var(--layer);
   color: var(--text-primary);
+}
+
+/* Code in code takes the look of the outer one, not a second time. */
+.md :is(code, kbd, samp, tt) :is(code, kbd, samp, tt) {
+  padding: 0;
+  background: transparent;
+  font-size: inherit;
 }
 
 .md-plain {

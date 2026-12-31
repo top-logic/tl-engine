@@ -253,6 +253,9 @@ function neighbours(sel, pseudo, edge) {
   return list.map((s) => `  ${s}`).join(',\n');
 }
 
+// Die Felder einer Typo-Klasse, die ein Prose-Element erben kann (tokens.json „prose-inherit“), mit ihrer Eigenschaft.
+const INHERITABLE = { weight: 'font-weight' };
+
 function baseCss(T) {
   // Fließtext vom Server (tl-prose, Spec 5b §5) bekommt seine Schrift aus den Typo-Klassen: die Prose-Selektoren
   // stehen vor der Klasse in derselben Regel, je auf eigener Zeile. Vorangestellt, nicht angehängt — die Regel
@@ -274,6 +277,12 @@ function baseCss(T) {
   letter-spacing: ${rolle(c, 'tracking', `font-letter-spacing-${k.tracking}`)};
 }`;
   }).join('\n\n');
+  // Ein Feld, das Prose-Elemente vom Text ringsum erben statt es aus ihrer Typo-Klasse zu nehmen: nach den Klassen, bei
+  // gleicher Spezifität.
+  const inherit = Object.entries(T['prose-inherit'] ?? {}).filter(([k]) => !k.startsWith('_')).map(([feld, els]) => {
+    if (!Object.hasOwn(INHERITABLE, feld)) throw new Error(`prose-inherit.${feld}: kein Feld, das ein Element erben kann`);
+    return `\n\n${els.map((el) => `.tl-prose ${el}`).join(',\n')} {\n  ${INHERITABLE[feld]}: inherit;\n}`;
+  }).join('');
   const print = Object.entries(T.print).filter(([k]) => !k.startsWith('_')).map(([n, k]) => {
     const c = `print.${n}`;
     return `  .tl-print-${n} {
@@ -299,7 +308,7 @@ body {
 }
 
 /* Typografie: eine Größe ist keine Klasse. Die Klasse legt alles fest. */
-${type}
+${type}${inherit}
 
 /* Auf dem iPhone zoomt Safari in jedes Feld mit weniger als 16 px Schrift hinein (Ticket 30477). Reine Finger-Geräte
    (Handy, Tablet, in jeder Lage) bekommen font-size-field-touch; Desktop und Laptop, auch mit Touchscreen, haben ein

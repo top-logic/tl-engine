@@ -101,6 +101,13 @@ test('der Fokusring darf nicht per Einzeleigenschaft abgeschaltet werden', () =>
   assert.deepEqual(lint('.tl-item:focus-visible { outline: var(--tl-focus-width) solid var(--tl-focus-ring); }', { known, file: 'x.css' }), []);
 });
 
+test('Prose-Elemente erben das Gewicht nur in base.css', () => {
+  const css = '.tl-prose code,\n.tl-prose kbd { font-weight: inherit; }';
+  assert.deepEqual(lint(css, { known, file: 'base.css', base: css }), []);
+  assert.equal(lint(css, { known, file: 'prose.css' }).length, 1);
+  assert.equal(lint('.tl-item { font-weight: inherit; }', { known, file: 'base.css', base: css }).filter((m) => /font-weight/.test(m)).length, 1);
+});
+
 test('die font-Kurzform ist außerhalb einer Typo-Klasse ein Verstoß — inherit/initial/unset/normal bleiben erlaubt', () => {
   assert.equal(lint('.tl-item { font: 12px sans-serif; }', { known, file: 'x.css' }).length >= 1, true);
   assert.deepEqual(lint('.tl-item { font: inherit; }', { known, file: 'x.css' }), []);

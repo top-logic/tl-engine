@@ -174,6 +174,20 @@ test('die Zustandsschichten sind durchscheinend und heben sich auf jedem Grund a
   }
 });
 
+// #31077: Code steht auf Panels, im Dialog und in der Schreibfläche eines Felds; eine deckende Fläche fiele auf einem davon
+// mit dem Grund zusammen.
+test('die Flächen von Code und Kopfzelle im Fließtext sind durchscheinend und heben sich auf jedem Grund ab', () => {
+  for (const m of MODES) for (const rolle of ['surface-code', 'surface-header-cell']) {
+    const { a } = rgba(R.effect[m][rolle]);
+    assert.ok(a > 0 && a <= 0.25, `${m}: ${rolle} deckt ${a}`);
+    for (const g of ['surface-base', 'surface-layer', 'surface-layer-nested', 'surface-overlay', 'surface-field']) {
+      const grund = R.color[m][g];
+      const hebung = ratio(ueberlagert(R.effect[m][rolle], grund), grund);
+      assert.ok(hebung >= 1.1, `${m}: ${rolle} auf ${g} = ${hebung.toFixed(2)}`);
+    }
+  }
+});
+
 // Nachtrag 4c (S3, 17.10.): um eine große Karte trägt der Saum von 6 % nicht; die Fläche hat eine eigene, kräftigere Rolle.
 test('der Hof um Flächen (surface-state-hover-strong): durchscheinend, auf jedem Grund ≥ 1,3, stärker als Drücken', () => {
   const gruende = ['surface-base', 'surface-layer', 'surface-layer-nested', 'surface-overlay', 'surface-field'];

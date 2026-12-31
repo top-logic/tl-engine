@@ -36,7 +36,7 @@ import com.top_logic.util.TLCollator;
  *
  * <p>
  * The order depends on the values alone, so it can be applied without knowing the options they were
- * chosen from. Labels are compared in the language of the user the order is created for.
+ * chosen from. Labels are compared in the language of the current user at the time of the comparison.
  * </p>
  *
  * <p>
@@ -52,8 +52,6 @@ public class ValueOrder implements Comparator<Object> {
 	 */
 	private static final Comparator<Object> BY_IDENTIFIER =
 		Comparator.comparing(ValueOrder::identifier, Comparator.nullsLast(Comparator.naturalOrder()));
-
-	private final FastListElementComparator _byPosition = new FastListElementComparator(new TLCollator());
 
 	private final Comparator<Object> _byLabel;
 
@@ -93,12 +91,16 @@ public class ValueOrder implements Comparator<Object> {
 		TLEnumeration leftOwner = left.getOwner();
 		TLEnumeration rightOwner = right.getOwner();
 		if (leftOwner.equals(rightOwner)) {
-			return leftOwner.isOrdered() ? _byPosition.compare(left, right) : _byLabel.compare(left, right);
+			return leftOwner.isOrdered() ? byPosition(left, right) : _byLabel.compare(left, right);
 		}
-		int result = _byPosition.compare(left, right);
+		int result = byPosition(left, right);
 		// Enumerations of different modules may have the same name.
 		return result != 0 ? result
 			: TLModelUtil.qualifiedName(leftOwner).compareTo(TLModelUtil.qualifiedName(rightOwner));
+	}
+
+	private static int byPosition(TLClassifier left, TLClassifier right) {
+		return new FastListElementComparator(TLCollator.current()).compare(left, right);
 	}
 
 	private static int rank(Object value) {

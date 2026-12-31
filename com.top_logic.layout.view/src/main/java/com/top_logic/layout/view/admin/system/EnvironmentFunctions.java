@@ -39,6 +39,7 @@ import com.top_logic.model.search.expr.config.operations.ScriptPrefix;
 import com.top_logic.model.search.expr.config.operations.SideEffectFree;
 import com.top_logic.model.search.expr.config.operations.TLScriptFunctions;
 import com.top_logic.util.Resources;
+import com.top_logic.util.TLCollator;
 import com.top_logic.util.error.TopLogicException;
 import com.top_logic.util.monitor.ProtectedNames;
 
@@ -103,12 +104,6 @@ public class EnvironmentFunctions extends TLScriptFunctions {
 	/** Matches a VM argument setting a system property: <code>-Dkey=value</code>. */
 	private static final Pattern SYSTEM_PROPERTY_ARGUMENT_PATTERN =
 		Pattern.compile(Pattern.quote(SYSTEM_PROPERTY_ARGUMENT) + "([^=]+)=(.*)");
-
-	/** Order of the entries: by section, then by name. */
-	private static final Comparator<EnvironmentEntry> ORDER = Comparator
-		.comparing(EnvironmentEntry::getSection)
-		.thenComparing(EnvironmentEntry::getName, String.CASE_INSENSITIVE_ORDER)
-		.thenComparing(EnvironmentEntry::getName);
 
 	/**
 	 * All settings the application was started with, ordered by their section and then by their
@@ -180,7 +175,9 @@ public class EnvironmentFunctions extends TLScriptFunctions {
 			}
 		}
 
-		result.sort(ORDER);
+		result.sort(Comparator
+			.comparing(EnvironmentEntry::getSection)
+			.thenComparing(EnvironmentEntry::getName, TLCollator.newCachingInstance()));
 		return result;
 	}
 

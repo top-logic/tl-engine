@@ -13,6 +13,7 @@ import java.util.TreeSet;
 import com.top_logic.ai.tool.api.Tool;
 import com.top_logic.ai.tool.api.ToolGroups;
 import com.top_logic.basic.func.Function0;
+import com.top_logic.util.TLCollator;
 
 /**
  * The tool groups an administrator can pick from when writing a {@link ToolAccessPolicy}.
@@ -30,7 +31,8 @@ public class AllToolGroups extends Function0<List<String>> {
 
 	@Override
 	public List<String> apply() {
-		Set<String> groups = new TreeSet<>(ToolGroups.ALL);
+		Set<String> groups = new TreeSet<>(new TLCollator());
+		groups.addAll(ToolGroups.ALL);
 		for (Tool tool : PolicyTools.getTools()) {
 			if (!tool.group().isBlank()) {
 				groups.add(tool.group());

@@ -144,6 +144,21 @@ public class TestSecurityCoverageSelection extends TestCase {
 		assertSame("A finding is the row of its own node.", finding, tree.businessObject(finding));
 	}
 
+	/** The modules are ordered by their names in the language of the user. */
+	public void testModuleOrder() {
+		TLModule upper = TLModelUtil.addModule(_module.getModel(), "test.Zoo");
+		TLModule lower = TLModelUtil.addModule(_module.getModel(), "test.apfel");
+		CoverageTree tree = new CoverageTree();
+		tree.update(List.of(row(upper), row(lower), _row));
+
+		assertEquals(List.of(lower, _module, upper), tree.roots());
+	}
+
+	private static TypeCoverage row(TLModule module) {
+		return new TypeCoverage(TLModelUtil.addClass(module, "Type"), null, null, null, List.of(), Set.of(), List.of(),
+			List.of(), List.of());
+	}
+
 	public void testNoGroupWithoutUnattachedFindings() {
 		CoverageTree tree = new CoverageTree();
 		tree.update(List.of(_row));

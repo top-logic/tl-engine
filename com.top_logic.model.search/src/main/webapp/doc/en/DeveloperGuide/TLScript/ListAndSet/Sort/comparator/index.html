@@ -4,6 +4,7 @@
 </pre>
 <h2>Description</h2>
 <p>Constructs a comparison function for <a class="tlObject" data-custom="true" href="?page=sort&amp;uuid=30b1f03d-7f93-4a98-a879-b523480ac72e">sort()</a> from an access function which calculates a comparison key from a list element. Sorting a list with such a comparator establishes an order of the values supplied by the access function.</p>
+<p>Texts used as comparison keys are ordered in the language of the current user, as by <a class="tlObject" data-custom="true" href="?page=sort&amp;uuid=30b1f03d-7f93-4a98-a879-b523480ac72e">sort()</a> without a comparison function.</p>
 <h2>Parameters</h2>
 <table class="tlDocTable">
  <thead>
@@ -40,10 +41,8 @@
   .sort(x -&gt; y -&gt; {
     name1 = $x.get(`my.module:MyType#name`);
     name2 = $y.get(`my.module:MyType#name`);
-    if ($name1 &lt; $name2, 
-      -1, 
-      if ($name1 &gt; $name2, 1, 0));
+    compare($name1, $name2);
   })</code>
 </pre>
 <p><span style="color:#3498db"><strong>output:</strong></span> List of all instances of the type <code class="hljs inlineCode">my.module:MyType</code> sorted by the values of the attribute <code class="hljs inlineCode">name</code>.</p>
-<p>In the above example, the comparator function is specified directly. Here, the name property must be accessed twice and the (-1, 1, 0) logic of a comparison function is explicitly spelled out. This could also be simplified by using the <a class="tlObject" data-custom="true" href="?page=compare&amp;uuid=9b99eaf6-0a4d-4f83-a4b0-c22005a44494">Comparative value</a> function.</p>
+<p>In the above example, the comparison function is specified directly. Here, the name property must be accessed twice, and the two values are compared with the <a class="tlObject" data-custom="true" href="?page=compare&amp;uuid=9b99eaf6-0a4d-4f83-a4b0-c22005a44494">comparative value</a> function. The operators <code class="hljs inlineCode">&lt;</code> and <code class="hljs inlineCode">&gt;</code> would order texts by their character codes instead, see <a class="tlObject" data-custom="true" href="?page=Comparisons&amp;uuid=a9117c9d-c941-44d9-bdc1-00f4a25e8a7a">comparison operators</a>.</p>

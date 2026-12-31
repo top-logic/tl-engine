@@ -6,7 +6,6 @@
 package com.top_logic.layout.view.admin.monitor;
 
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.function.Function;
@@ -31,6 +30,7 @@ import com.top_logic.table.filter.TextColumnFilter;
 import com.top_logic.table.impl.DefaultColumn;
 import com.top_logic.table.impl.DefaultTableView;
 import com.top_logic.table.impl.ListRowSource;
+import com.top_logic.util.TLCollator;
 
 /**
  * Base for read-only monitoring tables that present data as (section, name, value) rows in a
@@ -153,7 +153,7 @@ public abstract class SectionedTable implements UIElement {
 		return DefaultColumn.<Row, String> builder(id, value)
 			.label(label)
 			.renderer(CellContent::text)
-			.sort(() -> Comparator.<String> naturalOrder())
+			.sort(TLCollator::newCachingInstance)
 			.filter(new TextColumnFilter<>(text -> text))
 			.width(width)
 			.build();

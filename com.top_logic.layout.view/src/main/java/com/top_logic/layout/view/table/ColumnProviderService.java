@@ -584,7 +584,7 @@ public class ColumnProviderService extends ConfiguredManagedClass<ColumnProvider
 				.build());
 		}
 		return valueColumn(name, label, type, defaultWidth(type), value)
-			.sort(cellSort(() -> Comparator.comparing(text)))
+			.sort(cellSort(() -> Comparator.comparing(text, TLCollator.newCachingInstance())))
 			.filter(byText(customFilter, text))
 			.build();
 	}
@@ -692,7 +692,7 @@ public class ColumnProviderService extends ConfiguredManagedClass<ColumnProvider
 				Format numberFormat = numberFormat(type);
 				BoundCodec<Number> codec = BoundCodec.numbers(numberFormat);
 				return typedColumn(name, label, type, width, value, Number.class,
-					Comparator.comparingDouble(Number::doubleValue),
+					() -> Comparator.comparingDouble(Number::doubleValue),
 					List.of(
 						comparableFilter(Comparator.comparingDouble(Number::doubleValue), codec),
 						OptionsColumnFilter.<Number, Number> occurring(
@@ -706,7 +706,7 @@ public class ColumnProviderService extends ConfiguredManagedClass<ColumnProvider
 				ReactDatePickerControl.Kind temporalKind = temporalKind(type);
 				BoundCodec<Date> codec = BoundCodec.dates(dateInputFormats(type), temporalKind.parsePatterns());
 				return typedColumn(name, label, type, width, value, Date.class,
-					Comparator.<Date> naturalOrder(),
+					() -> Comparator.<Date> naturalOrder(),
 					List.of(
 						comparableFilter(Comparator.<Date> naturalOrder(), codec),
 						dateValuesFilter(temporalKind, codec, maxValues)));
@@ -725,7 +725,7 @@ public class ColumnProviderService extends ConfiguredManagedClass<ColumnProvider
 					filters.add(noValueFilter(string -> string instanceof String shown ? shown : null));
 				}
 				return typedColumn(name, label, type, width, value, String.class,
-					Comparator.<String> naturalOrder(), filters);
+					TLCollator::newCachingInstance, filters);
 			}
 			case ENUMERATION:
 				return optionsColumn(name, label, type, width, value, (TLEnumeration) type.type());
@@ -1007,7 +1007,7 @@ public class ColumnProviderService extends ConfiguredManagedClass<ColumnProvider
 	 */
 	private static Column<Object, Object> booleanColumn(String name, ResKey label, ColumnType type, int width,
 			Function<Object, Object> value, boolean nullable) {
-		return typedColumn(name, label, type, width, value, Boolean.class, Comparator.<Boolean> naturalOrder(),
+		return typedColumn(name, label, type, width, value, Boolean.class, () -> Comparator.<Boolean> naturalOrder(),
 			booleanFilter(ResKey.text(label(Boolean.TRUE)), ResKey.text(label(Boolean.FALSE)), nullable));
 	}
 
@@ -1147,23 +1147,27 @@ public class ColumnProviderService extends ConfiguredManagedClass<ColumnProvider
 	 * and the filter must exclude it before its own criterion, as the filters of the built-in
 	 * columns do.
 	 * </p>
+	 *
+	 * @param comparator
+	 *        Creates the comparator of the values for a sort, see {@link #cellSort(Supplier)}.
 	 */
 	private static <V> Column<Object, Object> typedColumn(String name, ResKey label, ColumnType type, int width,
-			Function<Object, Object> value, Class<V> valueType, Comparator<V> comparator, ColumnFilter<V> filter) {
+			Function<Object, Object> value, Class<V> valueType, Supplier<? extends Comparator<? super V>> comparator,
+			ColumnFilter<V> filter) {
 		return typedColumn(name, label, type, width, value, valueType, comparator, List.of(filter));
 	}
 
 	/**
 	 * A column reading a typed value, as {@link #typedColumn(String, ResKey, ColumnType, int,
-	 * Function, Class, Comparator, ColumnFilter)} does, offering the given kinds of filter.
+	 * Function, Class, Supplier, ColumnFilter)} does, offering the given kinds of filter.
 	 */
 	private static <V> Column<Object, Object> typedColumn(String name, ResKey label, ColumnType type, int width,
-			Function<Object, Object> value, Class<V> valueType, Comparator<V> comparator,
+			Function<Object, Object> value, Class<V> valueType, Supplier<? extends Comparator<? super V>> comparator,
 			List<? extends ColumnFilter<? extends V>> filters) {
 		@SuppressWarnings("unchecked")
 		List<ColumnFilter<Object>> markerAware = (List<ColumnFilter<Object>>) (List<?>) filters;
 		return valueColumn(name, label, type, width, row -> typedValue(value.apply(row), valueType))
-			.sort(cellSort(() -> comparator))
+			.sort(cellSort(comparator))
 			.filters(markerAware)
 			.build();
 	}
@@ -1326,7 +1330,7 @@ public class ColumnProviderService extends ConfiguredManagedClass<ColumnProvider
 		if (offered.values()) {
 			filters.add(OptionsColumnFilter.<Object, Object> occurring(ColumnProviderService::elementKeys,
 				new ObjectValueCodec(element -> elementText.apply(null, element), storageMapping(type)),
-				maxValues, elementOrder(type)));
+				maxValues, elementOrder(type, element -> elementText.apply(null, element))));
 		}
 		if (offered.text()) {
 			filters.add(new TextColumnFilter<>(text));
@@ -1335,7 +1339,7 @@ public class ColumnProviderService extends ConfiguredManagedClass<ColumnProvider
 			filters.add(noValueFilter(text));
 		}
 		return valueColumn(name, label, type, width, value)
-			.sort(cellSort(() -> Comparator.comparing(text)))
+			.sort(cellSort(() -> Comparator.comparing(text, TLCollator.newCachingInstance())))
 			.filters(filters)
 			.build();
 	}
@@ -1348,22 +1352,44 @@ public class ColumnProviderService extends ConfiguredManagedClass<ColumnProvider
 	 * A column holding several numbers or points in time in a cell sorts the cells by their text,
 	 * but a list of its values orders them by size respectively in time.
 	 * </p>
+	 *
+	 * @param text
+	 *        The text a single value is listed with.
 	 */
-	private static Comparator<Object> elementOrder(ColumnType type) {
+	private static Comparator<Object> elementOrder(ColumnType type, Function<Object, String> text) {
 		if (type.type() == null) {
 			return null;
 		}
 		switch (columnKind(ColumnType.of(type.type(), false))) {
 			case NUMBER:
-				return (left, right) -> left instanceof Number l && right instanceof Number r
-					? Double.compare(l.doubleValue(), r.doubleValue())
-					: String.valueOf(left).compareTo(String.valueOf(right));
+				return elementOrder(Number.class, Comparator.comparingDouble(Number::doubleValue), text);
 			case DATE:
-				return (left, right) -> left instanceof Date l && right instanceof Date r ? l.compareTo(r)
-					: String.valueOf(left).compareTo(String.valueOf(right));
+				return elementOrder(Date.class, Comparator.<Date> naturalOrder(), text);
 			default:
 				return null;
 		}
+	}
+
+	/**
+	 * The given order of the values of the given type, followed by all other values in the order of
+	 * their text.
+	 *
+	 * @implNote The order is kept as long as the column, therefore texts are compared in the language
+	 *           at the time of the comparison.
+	 */
+	private static <V> Comparator<Object> elementOrder(Class<V> valueType, Comparator<? super V> order,
+			Function<Object, String> text) {
+		return (left, right) -> {
+			boolean leftTyped = valueType.isInstance(left);
+			boolean rightTyped = valueType.isInstance(right);
+			if (leftTyped && rightTyped) {
+				return order.compare(valueType.cast(left), valueType.cast(right));
+			}
+			if (leftTyped || rightTyped) {
+				return leftTyped ? -1 : 1;
+			}
+			return TLCollator.current().compare(text.apply(left), text.apply(right));
+		};
 	}
 
 	/**
@@ -1403,7 +1429,7 @@ public class ColumnProviderService extends ConfiguredManagedClass<ColumnProvider
 	private static Column<Object, Object> multipleOptionsColumn(String name, ResKey label, ColumnType type, int width,
 			Function<Object, Object> value, Function<Object, String> text, TLEnumeration enumeration) {
 		return valueColumn(name, label, type, width, value)
-			.sort(cellSort(() -> Comparator.comparing(text)))
+			.sort(cellSort(() -> Comparator.comparing(text, TLCollator.newCachingInstance())))
 			.filter(new OptionsColumnFilter<>(classifierOptions(enumeration), ColumnProviderService::elementKeys))
 			.build();
 	}

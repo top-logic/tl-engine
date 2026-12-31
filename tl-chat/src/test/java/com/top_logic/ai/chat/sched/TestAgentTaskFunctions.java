@@ -10,6 +10,7 @@ import junit.framework.Test;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 import test.com.top_logic.knowledge.KBSetup;
 
+import com.top_logic.ai.core.security.SubjectComputation;
 import com.top_logic.ai.chat.sched.AgentTask.Config;
 import com.top_logic.basic.ConfigurationError;
 import com.top_logic.basic.config.ConfigurationException;
@@ -43,9 +44,9 @@ public class TestAgentTaskFunctions extends AbstractConfiguredFunctionTest {
 	}
 
 	/**
-	 * {@link Config.SubjectComputation} configured by its class name.
+	 * {@link SubjectComputation} configured by its class name.
 	 */
-	public static class RootSubject implements Config.SubjectComputation {
+	public static class RootSubject implements SubjectComputation {
 		@Override
 		public Object subject() {
 			return root();
@@ -64,7 +65,7 @@ public class TestAgentTaskFunctions extends AbstractConfiguredFunctionTest {
 		Config config = readTask(element(Config.PROMPT_EXPRESSION, PROMPT_SCRIPT)
 			+ element(Config.SUBJECT_EXPRESSION, SUBJECT_SCRIPT));
 		assertEquals("Summarise the day.", instance(config.getPromptExpression()).prompt());
-		Config.SubjectComputation subject = instance(config.getSubjectExpression());
+		SubjectComputation subject = instance(config.getSubjectExpression());
 		assertEquals(root(), ThreadContext.<Object, RuntimeException, RuntimeException> withoutSecurityChecks(
 			subject::subject));
 	}

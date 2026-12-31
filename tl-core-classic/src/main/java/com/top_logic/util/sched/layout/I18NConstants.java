@@ -58,6 +58,22 @@ public final class I18NConstants extends I18NConstantsBase {
 	@CustomKey("tl.task.stop.signaled")
 	public static ResKey TASK_STOP_SIGNALED;
 
+	/**
+	 * @en Reset position
+	 */
+	public static ResKey RESET_POSITION_TITLE;
+
+	/**
+	 * @en Process again since
+	 */
+	public static ResKey RESET_POSITION_HEADER;
+
+	/**
+	 * @en The task "{0}" processes everything again since this time, including what has already been
+	 *     done. For example, reminders are sent a second time.
+	 */
+	public static ResKey1 RESET_POSITION_MESSAGE__TASK;
+
 	static {
 		initConstants(I18NConstants.class);
 	}

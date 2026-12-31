@@ -47,7 +47,7 @@ public class ToList extends GenericMethod {
 
 	@Override
 	public TLType getType(List<TLType> argumentTypes) {
-		return null;
+		return argumentTypes.get(0);
 	}
 
 	@Override

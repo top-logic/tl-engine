@@ -5,7 +5,7 @@
 	template="com.top_logic/table.template.xml"
 >
 	<arguments
-		defaultColumns="name"
+		defaultColumns="name, dueDate, remindedAt, reminderProblem"
 		model="selection(com.top_logic.demo/technical/components/undoRedo/projectsTable.layout.xml#Table)"
 		type="tl.demo.projectManagement:Milestone"
 	>

@@ -22,9 +22,9 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
-import com.top_logic.ai.tool.api.CancellationToken;
 import com.top_logic.ai.tool.api.RunInfo;
 import com.top_logic.ai.tool.api.Tool;
+import com.top_logic.ai.tool.api.ToolResult;
 import com.top_logic.ai.tool.api.ToolSchema;
 import com.top_logic.ai.tool.api.registry.ToolRegistryService;
 import com.top_logic.base.context.TLSubSessionContext;
@@ -63,19 +63,20 @@ import com.top_logic.ai.core.agent.SecurityContext;
 import com.top_logic.ai.core.agent.StopReason;
 import com.top_logic.ai.core.agent.ToolContext;
 import com.top_logic.ai.core.agent.ToolPermissionFilter;
-import com.top_logic.ai.core.agent.TransactionScope;
-import com.top_logic.ai.core.agent.approval.ApprovalCallback;
 import com.top_logic.ai.core.agent.approval.ApprovalMode;
 import com.top_logic.ai.core.agent.event.AgentEventListener;
+import com.top_logic.ai.core.agent.event.CompositeAgentEventListener;
 import com.top_logic.ai.core.cost.CostConversion;
 import com.top_logic.ai.core.cost.CostTotals;
 import com.top_logic.ai.core.cost.Money;
 import com.top_logic.ai.core.execution.AgentEnvironment;
 import com.top_logic.ai.core.execution.AgentExecutionStore;
 import com.top_logic.ai.core.execution.AgentRunner;
+import com.top_logic.ai.core.execution.CancelSignalObserver;
 import com.top_logic.ai.core.execution.ExecutionRecorder;
 import com.top_logic.ai.core.execution.RunInfoBinding;
 import com.top_logic.ai.core.execution.RunRecording;
+import com.top_logic.ai.core.execution.WaitingCaller;
 import com.top_logic.ai.core.execution.model.AgentExecution;
 import com.top_logic.ai.core.execution.model.AgentSession;
 import com.top_logic.ai.core.execution.model.GeneratedDocument;
@@ -109,8 +110,6 @@ import com.top_logic.ai.core.provider.health.ModelHealthMark;
 import com.top_logic.ai.core.security.RoleAccessPolicy.Cause;
 import com.top_logic.ai.core.security.RoleAccessPolicy.Decision;
 import com.top_logic.ai.core.security.RunAuthorization;
-import com.top_logic.ai.core.security.RunEntryPoint;
-import com.top_logic.ai.core.security.RunPrincipal;
 import com.top_logic.ai.core.security.RunSecurity;
 import com.top_logic.ai.core.session.ConversationLog;
 import com.top_logic.ai.core.session.Part;
@@ -159,18 +158,29 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	};
 
 	/**
-	 * Name of the argument of {@link #chat(List, String, Object, Collection, Integer, String)} that sets the
+	 * Name of the argument of {@link #chat(List, String, Object, Collection, Integer, String, TLObject)} that sets the
 	 * output limit of the call; the name of its Java parameter, from which TL-Script takes it.
 	 */
 	public static final String MAX_TOKENS_ARGUMENT = "maxTokens";
 
 	/**
-	 * Name of the argument of {@link #chat(List, String, Object, Collection, Integer, String)} that
+	 * Name of the argument of {@link #chat(List, String, Object, Collection, Integer, String, TLObject)} that
 	 * sets how much the model reasons; the name of its Java parameter, from which TL-Script takes it.
 	 */
 	public static final String REASONING_EFFORT_ARGUMENT = "reasoningEffort";
 
-	/** The agent name a run of {@link #chat(List, String, Object, Collection, Integer, String)} is recorded with. */
+	/**
+	 * Name of the argument that names the object a run is about, of
+	 * {@link #chat(List, String, Object, Collection, Integer, String, TLObject)},
+	 * {@link #callTool(String, Map, TLObject)}, {@link #agentChat(String, Object, TLObject)} and
+	 * {@link #agentChatAsync(String, Object, TLObject)}; the name of their Java parameter, from which
+	 * TL-Script takes it.
+	 *
+	 * @see #runSubject()
+	 */
+	public static final String SUBJECT_ARGUMENT = "subject";
+
+	/** The agent name a run of {@link #chat(List, String, Object, Collection, Integer, String, TLObject)} is recorded with. */
 	static final String CHAT_AGENT_NAME = "ai.chat";
 
 	/** Key of a {@link #modelCatalog()} row: the name of the configured provider. */
@@ -297,7 +307,7 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 * Returns a list of all available model names from the {@link LLMProviderService}.
 	 *
 	 * <p>
-	 * Model names can be passed to the {@link #chat(List, String, Object, Collection, Integer, String)} function to
+	 * Model names can be passed to the {@link #chat(List, String, Object, Collection, Integer, String, TLObject)} function to
 	 * select which AI model to use. The returned list maintains a consistent order across calls.
 	 * </p>
 	 *
@@ -315,7 +325,7 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 * <p>
 	 * Tool names are in the qualified format {@code factory-name__tool-name}. These names, like the
 	 * form {@code factory-name.tool-name} used in the configuration, can be passed to
-	 * the {@link #chat(List, String, Object, Collection, Integer, String)} function to make tools available
+	 * the {@link #chat(List, String, Object, Collection, Integer, String, TLObject)} function to make tools available
 	 * to the AI agent.
 	 * </p>
 	 *
@@ -411,6 +421,52 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	}
 
 	/**
+	 * The object that the run which executes the calling script is about.
+	 *
+	 * <p>
+	 * For the script of a tool: it gets from the model only the arguments that the model chooses, and
+	 * from this function the object that the caller of the run named. A limit of what the tool reads or
+	 * changes belongs to the object of the run and not to an argument, because the content of a
+	 * document can make a model send a wrong argument.
+	 * </p>
+	 *
+	 * <p>
+	 * The function answers in each run about an object: of {@code aiChat}, {@code aiAgentChat} and
+	 * {@code aiAgentChatAsync} with the argument {@code subject}, of a chat about an object, of a
+	 * scheduled task with a subject, of a request of another application about an object, and in a tool
+	 * that {@code aiCallTool} calls with the argument {@code subject}. A delegate, a subagent and a run
+	 * that the script of a tool starts have the object of the run that starts them, unless the script
+	 * names another one.
+	 * </p>
+	 *
+	 * <p>
+	 * Example of the script of a tool that lists the categories of the project of a ticket:
+	 * </p>
+	 *
+	 * <pre>
+	 * aiRunSubject().get(`my.module:Ticket#project`).get(`my.module:Project#categories`)
+	 * </pre>
+	 *
+	 * <p>
+	 * The call that offers this tool to the model:
+	 * </p>
+	 *
+	 * <pre>
+	 * aiChat([$text], tools: ["my-tools.listCategories"], subject: $ticket)
+	 * </pre>
+	 *
+	 * @return The object, or {@code null} outside a run, in a run about no object, if the account of the
+	 *         run may not read the object, and if the object was deleted in the meantime. A tool that
+	 *         needs the object for a limit must treat {@code null} as "nothing is allowed".
+	 * @see RunSecurity#readableSubject(SecurityContext)
+	 */
+	@SideEffectFree
+	public static TLObject runSubject() {
+		SecurityContext run = RunSecurityBinding.current();
+		return run == null ? null : RunSecurity.readableSubject(run);
+	}
+
+	/**
 	 * Invokes a tool manually with the given parameters.
 	 *
 	 * <p>
@@ -419,13 +475,24 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 * person has to confirm at every call is refused, because a script asks nobody.
 	 * </p>
 	 *
+	 * <p>
+	 * If the work that calls this function is cancelled, e.g. a job or a scheduled task, the tool is
+	 * cancelled too, and the call ends as cancelled.
+	 * </p>
+	 *
 	 * @param toolName
 	 *        The qualified name of the tool to invoke.
 	 * @param parameters
 	 *        A map of parameter names to values, or null if the tool has no parameters.
+	 * @param subject
+	 *        The object the call is about; optional. The script of the tool reads it with
+	 *        {@code aiRunSubject()}. Without Read on it, the call has no subject. In a script of an
+	 *        agent run, the call has the subject of that run if the script names none, and the named
+	 *        object only if that run may read it.
 	 * @return The result of the tool execution as a string.
+	 * @see #runSubject()
 	 */
-	public static String callTool(String toolName, Map<String, Object> parameters) {
+	public static String callTool(String toolName, Map<String, Object> parameters, TLObject subject) {
 		Tool tool = ToolRegistryService.getInstance().getTool(toolName);
 
 		if (tool == null) {
@@ -433,8 +500,9 @@ public class AIScriptFunctions extends TLScriptFunctions {
 				+ String.join(", ", ToolRegistryService.getInstance().getToolNames());
 		}
 
-		ToolContext context = ToolContext.forCurrentUser();
-		try (AgentEnvironment env = AgentEnvironment.openEphemeral()) {
+		ToolContext context = ToolContext.forCurrentUser(subject);
+		WaitingCaller caller = WaitingCaller.connect(context.cancellationToken());
+		try (AgentEnvironment env = AgentEnvironment.openEphemeral(context.cancellationToken())) {
 			// This function dispatches a tool directly, bypassing the agent loop and therefore the
 			// loop's invocation gate. Apply the same tool authorization here, or a Script Console user
 			// would have a path to every registered tool regardless of what their roles grant.
@@ -449,10 +517,18 @@ public class AIScriptFunctions extends TLScriptFunctions {
 				return "Error invoking tool '" + toolName + "': " + unconfirmable;
 			}
 			Map<String, Object> args = parameters != null ? parameters : Map.of();
-			return ToolExecutions.execute(tool, args, context).text();
+			ToolResult result = ToolExecutions.execute(tool, args, context);
+			if (result.failed()) {
+				// A tool may report the cancellation it met as a failed call.
+				caller.checkCancelled();
+			}
+			return result.text();
 		} catch (Exception ex) {
+			// The abort of the caller is no answer of the tool.
+			caller.checkCancelled(ex);
 			return "Error invoking tool '" + toolName + "': " + ex.getMessage();
 		} finally {
+			caller.close();
 			context.transaction().close();
 		}
 	}
@@ -475,6 +551,19 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 * The call is recorded as a run of the acting account: the messages, the thinking the provider
 	 * reports, the tool calls and the answer, also when the call fails or its answer is cut off. An
 	 * attachment is recorded by its name and content type, without its content.
+	 * </p>
+	 *
+	 * <p>
+	 * If the work that calls this function is cancelled, e.g. a job or a scheduled task, the call ends
+	 * as cancelled without waiting for the answer of the model, and its run is recorded as cancelled.
+	 * </p>
+	 *
+	 * <p>
+	 * A call about an object names it as {@code subject}. The script of a tool reads it with
+	 * {@code aiRunSubject()}, for example to offer only the categories of the project of a ticket. The
+	 * model is not told the object: what it must know stands in the messages. In a script of an agent
+	 * run, for example the script of a tool, the call has the subject of that run if the script names
+	 * none, and the named object only if that run may read it.
 	 * </p>
 	 *
 	 * <p>
@@ -537,6 +626,8 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 *        controlled, the call runs without the setting. The log tells both. Without this
 	 *        argument or with {@code null}, the request does not mention the reasoning, and the model
 	 *        decides.
+	 * @param subject
+	 *        The object the call is about; optional. Without Read on it, the call has no subject.
 	 * @return The assistant's response text.
 	 * @throws TopLogicException
 	 *         If {@code maxTokens} is zero or negative, if {@code reasoningEffort} is not on the
@@ -558,9 +649,11 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 *         If the acting account already has as many runs going as it may, or has spent its
 	 *         budget. A call of this function is a run of the account under these limits, also when
 	 *         it is made inside another run. The model is not called.
+	 * @see #runSubject()
+	 * @see ToolContext#forCurrentUser(TLObject)
 	 */
 	public static String chat(List<Object> messages, String model, Object responseFormat,
-			Collection<String> tools, Integer maxTokens, String reasoningEffort) {
+			Collection<String> tools, Integer maxTokens, String reasoningEffort, TLObject subject) {
 		int outputLimit = outputLimit(maxTokens);
 		ReasoningEffort effort = ReasoningEffort.parse(reasoningEffort);
 		ResponseFormat format = toResponseFormat(responseFormat);
@@ -607,14 +700,18 @@ public class AIScriptFunctions extends TLScriptFunctions {
 		Conversation conversation = new Conversation();
 		input.forEach(message -> conversation.add(message.message()));
 
-		ToolContext context = ToolContext.forCurrentUser();
-		try (AgentEnvironment env = AgentEnvironment.openEphemeral()) {
+		ToolContext context = ToolContext.forCurrentUser(subject);
+		WaitingCaller caller = WaitingCaller.connect(context.cancellationToken());
+		try (AgentEnvironment env = AgentEnvironment.openEphemeral(context.cancellationToken())) {
 			// Before the provider is built: a call the account may not make costs no round trip.
 			refuseModel(context.security().runAuthorization(), modelName, defaultModel);
 			// This call builds its own loop and does not pass AgentFactory.runAgent, where an agent run is
 			// admitted. Without the admission here, a script could call the model after the account reached
 			// its run limit or spent its budget. Released when the loop returns.
-			try (RunLimits.Admission admission = RunLimits.admit(context)) {
+			// The security context is bound for the same reason: a script that the loop executes outside a
+			// tool call, such as the commit message of a script tool, belongs to this run.
+			try (RunSecurityBinding.Binding security = RunSecurityBinding.bind(context.security());
+					RunLimits.Admission admission = RunLimits.admit(context)) {
 				ToolContext admitted = context.withBudgetAllowance(admission.allowance());
 				LLMProvider provider = registry.buildProvider(target);
 				ModelInfo modelInfo = AgentFactory.modelInfo(target);
@@ -645,14 +742,20 @@ public class AIScriptFunctions extends TLScriptFunctions {
 				AgentSession session = createScriptSession(CHAT_AGENT_NAME + " (" + target + ")");
 				// The transcript is the whole log: the earlier turns of the input are part of the question
 				// of this run, and no other run records them.
-				RunRecording recording = RunRecording.open(CHAT_AGENT_NAME, session, null, admitted.executionHandle(),
-					() -> scriptTranscript(env), env.logListener());
 				AgentResult result;
-				try {
-					result = loop.run(conversation, admitted, recording);
-				} catch (RuntimeException ex) {
-					recording.fail(ex);
-					throw ex;
+				RunRecording recording;
+				// A stop by the cancel marker of the record reaches this run as it does one of AgentRunner.
+				try (CancelSignalObserver cancelObserver =
+					new CancelSignalObserver(admitted.executionHandle(), admitted.cancellationToken(), session)) {
+					recording = RunRecording.open(CHAT_AGENT_NAME, session, null, admitted.executionHandle(),
+						() -> scriptTranscript(env),
+						new CompositeAgentEventListener(env.logListener(), cancelObserver));
+					try {
+						result = loop.run(conversation, admitted, recording);
+					} catch (RuntimeException ex) {
+						recording.fail(ex, admitted.cancellationToken());
+						throw ex;
+					}
 				}
 				String response = AgentFactory.extractResponseText(conversation, messageCountBefore);
 				recording.finish(response);
@@ -661,13 +764,17 @@ public class AIScriptFunctions extends TLScriptFunctions {
 				checkRunSucceeded(result);
 				return response;
 			}
+		} catch (RuntimeException ex) {
+			caller.checkCancelled(ex);
+			throw ex;
 		} finally {
+			caller.close();
 			context.transaction().close();
 		}
 	}
 
 	/**
-	 * The explicit output limit of a call of {@link #chat(List, String, Object, Collection, Integer, String)}.
+	 * The explicit output limit of a call of {@link #chat(List, String, Object, Collection, Integer, String, TLObject)}.
 	 *
 	 * @param maxTokens
 	 *        The argument {@value #MAX_TOKENS_ARGUMENT}, <code>null</code> if not given.
@@ -687,7 +794,7 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	}
 
 	/**
-	 * The tools a call of {@link #chat(List, String, Object, Collection, Integer, String)} names.
+	 * The tools a call of {@link #chat(List, String, Object, Collection, Integer, String, TLObject)} names.
 	 *
 	 * @param toolNames
 	 *        The qualified names of the tools, in one of the forms
@@ -719,7 +826,7 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	}
 
 	/**
-	 * Refuses a call of {@link #chat(List, String, Object, Collection, Integer, String)} on a model the acting account
+	 * Refuses a call of {@link #chat(List, String, Object, Collection, Integer, String, TLObject)} on a model the acting account
 	 * may not use.
 	 *
 	 * <p>
@@ -753,7 +860,7 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	}
 
 	/**
-	 * Translates the {@code responseFormat} argument of {@link #chat(List, String, Object, Collection, Integer, String)}
+	 * Translates the {@code responseFormat} argument of {@link #chat(List, String, Object, Collection, Integer, String, TLObject)}
 	 * into the typed {@link ResponseFormat} the provider request carries.
 	 *
 	 * @param responseFormat
@@ -877,6 +984,11 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 * </p>
 	 *
 	 * <p>
+	 * If the work that calls this function is cancelled, e.g. a job or a scheduled task, the call ends
+	 * as cancelled without waiting for the agent, and its run is recorded as cancelled.
+	 * </p>
+	 *
+	 * <p>
 	 * <b>Not usable from the Script console. Use {@link #agentChatAsync(String, Object, TLObject)} there.</b> A
 	 * request pins the knowledge-base revision it started at, and an inline run commits past it: the
 	 * run's own {@link AgentSession}/{@link AgentExecution} records are committed out-of-band on the
@@ -908,6 +1020,7 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 * <p>
 	 * A run about an object names it as {@code subject}. The agent reads it in the environment block
 	 * of its run, as {@code - Subject:} with the identity of the object, if the account may read it.
+	 * The script of a tool reads it with {@code aiRunSubject()}.
 	 * The session of the run gets no subject. Started by a script of an agent run, the run has the
 	 * subject of that run if the script names none, and the named object only if that run may read
 	 * it.
@@ -926,13 +1039,13 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 *        The agent name as configured in the knowledge base.
 	 * @param userMessage
 	 *        The user message to send to the agent: a text, binary data, or a list of both, as in
-	 *        {@link #chat(List, String, Object, Collection, Integer, String)}.
+	 *        {@link #chat(List, String, Object, Collection, Integer, String, TLObject)}.
 	 * @param subject
 	 *        The object the run is about; optional. Without Read on it, the run has no subject.
 	 * @return The agent's final text response.
 	 * @throws TopLogicException
 	 *         If the run did not reach an answer, carrying the provider's error kind and message -
-	 *         as {@link #chat(List, String, Object, Collection, Integer, String)} does, and for the same reason.
+	 *         as {@link #chat(List, String, Object, Collection, Integer, String, TLObject)} does, and for the same reason.
 	 * @see #agentChatAsync(String, Object, TLObject)
 	 * @see ToolContext#forCurrentUser(TLObject)
 	 */
@@ -945,15 +1058,20 @@ public class AIScriptFunctions extends TLScriptFunctions {
 		// Acts as the account that executed the script, and refuses if the thread has none: a run that
 		// cannot name its principal cannot be authorized.
 		ToolContext context = ToolContext.forCurrentUser(subject);
+		WaitingCaller caller = WaitingCaller.connect(context.cancellationToken());
 
-		try (AgentEnvironment env = AgentEnvironment.openEphemeral()) {
+		try (AgentEnvironment env = AgentEnvironment.openEphemeral(context.cancellationToken())) {
 			recordInput(env.logListener().log(), List.of(request));
 			AgentSession session = createScriptSession("ai.agentChat: " + agentName);
 			AgentRunner.RecordedRun run = AgentRunner.run(agentName, conversation, null, context,
 				NO_LISTENER, null, env.logListener().log(), session, null);
 			checkRunSucceeded(run.result());
 			return run.response();
+		} catch (RuntimeException ex) {
+			caller.checkCancelled(ex);
+			throw ex;
 		} finally {
+			caller.close();
 			context.transaction().close();
 		}
 	}
@@ -1043,7 +1161,7 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 *        The agent name as configured in the knowledge base.
 	 * @param userMessage
 	 *        The user message to send to the agent: a text, binary data, or a list of both, as in
-	 *        {@link #chat(List, String, Object, Collection, Integer, String)}.
+	 *        {@link #chat(List, String, Object, Collection, Integer, String, TLObject)}.
 	 * @param subject
 	 *        The object the run is about; optional. Without Read on it, the run has no subject.
 	 * @return The session's persistent id as a {@link String} handle to poll for status and result.
@@ -1121,23 +1239,12 @@ public class AIScriptFunctions extends TLScriptFunctions {
 		conversation.add(request.message());
 
 		// Own transaction lifecycle on the background thread, detached from any caller transaction.
-		// Auto-approve every tool call: a background run has no human to answer approval prompts.
-		CancellationToken cancellationToken = new CancellationToken();
-		// Runs as the account that started it - agentChatAsync derived a sub-session of that account's
-		// on this thread - and is marked as a background run, so the policy's background allowlist applies as
-		// an additional ceiling. Auto-approval is exactly the compensating control that allowlist
-		// replaces: a run whose tool calls nobody approves must not reach write tools by default.
-		// Started by the script of a run, it keeps every limit of that run, as a detached subagent does:
-		// a context built for the account instead would lose them, for example allow-writes="false" of
-		// an A2A run.
-		SecurityContext security = outer != null
-			? RunSecurity.forNestedRun(outer, subject).withBackgroundCeiling()
-			: RunSecurity.contextFor(new RunPrincipal(TLContext.currentUser(), RunEntryPoint.SCRIPT, true,
-				ExecutionRecorder.conversationIdOf(session), subject));
-		ToolContext context = new ToolContext(security, ApprovalCallback.AUTO_APPROVE,
-			new TransactionScope(cancellationToken), cancellationToken);
+		// Runs as the account that started it: agentChatAsync derived a sub-session of that account's on
+		// this thread.
+		ToolContext context = ToolContext.forDetachedRun(outer, TLContext.currentUser(),
+			ExecutionRecorder.conversationIdOf(session), subject);
 
-		try (AgentEnvironment env = AgentEnvironment.openEphemeral()) {
+		try (AgentEnvironment env = AgentEnvironment.openEphemeral(context.cancellationToken())) {
 			recordInput(env.logListener().log(), List.of(request));
 			AgentRunner.run(agentName, conversation, null, context, NO_LISTENER, null,
 				env.logListener().log(), session, null);
@@ -1210,6 +1317,14 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 * </pre>
 	 *
 	 * <p>
+	 * A research about an object names it as {@code subject}. Albert reads it in the environment block
+	 * of the run, if the owner may read it, and the script of a tool reads it with
+	 * {@code aiRunSubject()}. The chat of the research gets no subject. Started by a script of an agent
+	 * run, for example the script of a tool, the research keeps every limit of that run, and has the
+	 * subject of that run if the script names none, and the named object only if that run may read it.
+	 * </p>
+	 *
+	 * <p>
 	 * From a scheduled {@code ScriptTask}, which runs without an account, name the owner:
 	 * </p>
 	 *
@@ -1225,15 +1340,18 @@ public class AIScriptFunctions extends TLScriptFunctions {
 	 * @param owner
 	 *        The account the research acts as, whose budget it spends and whose chat list shows the
 	 *        report: an account or its login name. Empty means the calling account. Only a call
-	 *        without an account, such as a scheduled task, may name another account.
+	 *        without an account, such as a scheduled task, may name another account. In a script of an
+	 *        agent run, the owner is always the account of that run.
+	 * @param subject
+	 *        The object the research is about; optional. Without Read on it, the run has no subject.
 	 * @return The handle of the run: the persistent id of its chat, as a string.
 	 * @throws TopLogicException
-	 *         If the question is empty, the effort is unknown, no owner can be determined, or a user
-	 *         names another account.
+	 *         If the question is empty, the effort is unknown, no owner can be determined, or a user or
+	 *         a script of an agent run names another account.
 	 * @see #agentRunResult(Object, boolean)
 	 */
-	public static String research(String question, String effort, Object owner) {
-		return HeadlessResearch.start(question, effort, owner);
+	public static String research(String question, String effort, Object owner, TLObject subject) {
+		return HeadlessResearch.start(question, effort, owner, subject);
 	}
 
 	/**

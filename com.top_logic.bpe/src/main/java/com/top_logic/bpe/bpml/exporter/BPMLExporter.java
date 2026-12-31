@@ -6,6 +6,8 @@
 package com.top_logic.bpe.bpml.exporter;
 
 import java.io.StringReader;
+import java.io.Writer;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -23,6 +25,7 @@ import com.top_logic.basic.LogProtocol;
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.config.ConfigurationSchemaConstants;
 import com.top_logic.basic.config.SimpleInstantiationContext;
+import com.top_logic.basic.xml.WhitespacePreservingWriter;
 import com.top_logic.basic.xml.XMLStreamUtil;
 import com.top_logic.bpe.bpml.model.AnnotationAssociation;
 import com.top_logic.bpe.bpml.model.AnnotationContainer;
@@ -80,6 +83,12 @@ import com.top_logic.model.io.AttributeValueBinding;
 /**
  * Algorithm exporting a {@link Collaboration} model to BPML syntax.
  *
+ * <p>
+ * The elements are written in the order that the XML schema of BPMN 2.0 requires: first the
+ * extensions, then the elements of the general type, e.g. the edges of a node, then those of the
+ * special type, e.g. the definition of an event.
+ * </p>
+ *
  * @author <a href="mailto:bhu@top-logic.com">Bernhard Haumacher</a>
  */
 public class BPMLExporter
@@ -96,7 +105,14 @@ public class BPMLExporter
 
 	private static final String EXTENSION_ELEMENTS = "extensionElements";
 
+	/**
+	 * The BPMN element of a timer with its duration in the format of ISO 8601.
+	 */
+	public static final String BPMN_TIME_DURATION = "timeDuration";
+
 	private static final String BPMN_BOUNDARY_EVENT = "boundaryEvent";
+
+	private static final String BPMN_CANCEL_ACTIVITY = "cancelActivity";
 
 	private static final String BPMN_SUB_PROCESS = "subProcess";
 
@@ -122,6 +138,8 @@ public class BPMLExporter
 
 	private static final String BPMN_PARTICIPANT = "participant";
 
+	private static final String BPMN_PROCESS_REF = "processRef";
+
 	private static final String BPMN_TEXT_ANNOTATION = "textAnnotation";
 
 	private static final String BPMN_ASSOCIATION = "association";
@@ -144,6 +162,23 @@ public class BPMLExporter
 	/**
 	 * Creates a {@link BPMLExporter}.
 	 *
+	 * @param out
+	 *        The output to write to.
+	 * @param exportExtensions
+	 *        Whether to write the attributes that are not part of BPMN.
+	 */
+	public BPMLExporter(Writer out, boolean exportExtensions) throws XMLStreamException {
+		this(WhitespacePreservingWriter.create(XMLStreamUtil.getDefaultOutputFactory(), out), exportExtensions);
+	}
+
+	/**
+	 * Creates a {@link BPMLExporter}.
+	 *
+	 * @param out
+	 *        The output to write to. It decides whether line breaks in names are kept, see
+	 *        {@link WhitespacePreservingWriter}.
+	 * @param exportExtensions
+	 *        Whether to write the attributes that are not part of BPMN.
 	 */
 	public BPMLExporter(XMLStreamWriter out, boolean exportExtensions) {
 		_out = out;
@@ -203,14 +238,14 @@ public class BPMLExporter
 	private void writeCollaboration(Collaboration model) throws XMLStreamException {
 		_out.writeStartElement(BPMN, BPMN_COLLABORATION);
 		writeId(model);
-		for (Participant process : stableOrder(model.getParticipants())) {
-			writeParticipant(process);
+		writeExtensions(model);
+		for (Participant participant : stableOrder(model.getParticipants())) {
+			writeParticipant(participant);
 		}
 		for (MessageFlow flowEdge : stableOrder(model.getMessageFlows())) {
 			writeFlowEdge(flowEdge);
 		}
 		writeAnnotationContainer(model);
-		writeExtensions(model);
 		_out.writeEndElement();
 	}
 
@@ -231,27 +266,49 @@ public class BPMLExporter
 		writeId(annotation);
 		{
 			_out.writeStartElement(BPMN, BPMN_TEXT);
-			_out.writeCharacters(annotation.getText());
+			writeText(annotation.getText());
 			_out.writeEndElement();
 		}
 		_out.writeEndElement();
+	}
+
+	/**
+	 * Writes a text that may have several lines. An indentation of the XML would change its line breaks,
+	 * except in a CDATA section.
+	 */
+	private void writeText(String text) throws XMLStreamException {
+		if (text == null) {
+			return;
+		}
+		boolean significantWhitespace = text.indexOf('\n') >= 0 || !text.equals(text.trim());
+		if (significantWhitespace && !text.contains("]]>")) {
+			_out.writeCData(text);
+		} else {
+			_out.writeCharacters(text);
+		}
 	}
 
 	private void writeParticipant(Participant participant) throws XMLStreamException {
 		_out.writeStartElement(BPMN, BPMN_PARTICIPANT);
 		writeId(participant);
 		writeName(participant);
-		writeAttribute("processRef", participant.getProcess().getExtId());
+		Process process = participant.getProcess();
+		if (process != null) {
+			// Otherwise a "black box" pool, whose process is not known.
+			writeAttribute(BPMN_PROCESS_REF, process.getExtId());
+		}
 		writeExtensions(participant);
 		_out.writeEndElement();
 	}
 
 	private void writeFlowEdge(MessageFlow flowEdge) throws XMLStreamException {
-		_out.writeEmptyElement(BPMN, BPMN_MESSAGE_FLOW);
+		_out.writeStartElement(BPMN, BPMN_MESSAGE_FLOW);
 		writeId(flowEdge);
 		writeName(flowEdge);
 		writeAttribute(SOURCE_REF, flowEdge.getSource().getExtId());
 		writeAttribute(TARGET_REF, flowEdge.getTarget().getExtId());
+		writeExtensions(flowEdge);
+		_out.writeEndElement();
 	}
 
 	private void writeName(Named named) throws XMLStreamException {
@@ -268,6 +325,7 @@ public class BPMLExporter
 		_out.writeStartElement(BPMN, BPMN_PROCESS);
 		writeId(process);
 		writeAttribute("isExecutable", Boolean.toString(process.getIsExecutable()));
+		writeExtensions(process);
 		writeProcessContents(process);
 		_out.writeEndElement();
 	}
@@ -276,7 +334,7 @@ public class BPMLExporter
 		List<? extends Lane> lanes = process.getLanes();
 		if (!lanes.isEmpty()) {
 			_out.writeStartElement(BPMN, BPMN_LANE_SET);
-			for (Lane lane : stableOrder(lanes)) {
+			for (Lane lane : lanes) {
 				writeLane(lane);
 			}
 			_out.writeEndElement();
@@ -289,7 +347,6 @@ public class BPMLExporter
 			writeEdge(edge);
 		}
 		writeAnnotationContainer(process);
-		writeExtensions(process);
 	}
 
 	private void writeEdge(Edge edge) throws XMLStreamException {
@@ -406,10 +463,10 @@ public class BPMLExporter
 	@Override
 	public Void visit(BoundaryEvent event, Void arg) throws XMLStreamException {
 		startNamedTag(BPMN, BPMN_BOUNDARY_EVENT, event);
+		writeAttribute(BPMN_CANCEL_ACTIVITY, Boolean.toString(event.getCancelActivity()));
 		writeAttribute("attachedToRef", event.getAttachedTo().getExtId());
 		writeNodeContents(event);
 		writeEventDefinition(event.getDefinition());
-		writeExtensions(event);
 		endNode();
 		return null;
 	}
@@ -422,7 +479,10 @@ public class BPMLExporter
 
 	@Override
 	public Void visit(ConditionalEventDefinition model, Void arg) throws XMLStreamException {
-		writeEventDefinition(BPMN, "conditionalEventDefinition", model);
+		_out.writeStartElement(BPMN, "conditionalEventDefinition");
+		// The format requires the element, but the model has no condition.
+		_out.writeEmptyElement(BPMN, "condition");
+		_out.writeEndElement();
 		return null;
 	}
 
@@ -458,7 +518,16 @@ public class BPMLExporter
 
 	@Override
 	public Void visit(TimerEventDefinition model, Void arg) throws XMLStreamException {
-		writeEventDefinition(BPMN, "timerEventDefinition", model);
+		String tag = "timerEventDefinition";
+		Long delay = model.getDelayInMillis();
+		if (delay == null || !_exportExtensions) {
+			// The diagram does not show the delay.
+			writeEventDefinition(BPMN, tag, model);
+			return null;
+		}
+		_out.writeStartElement(BPMN, tag);
+		writeTextElement(BPMN_TIME_DURATION, Duration.ofMillis(delay.longValue()).toString());
+		_out.writeEndElement();
 		return null;
 	}
 
@@ -587,16 +656,16 @@ public class BPMLExporter
 
 	private void writeLane(Lane model) throws XMLStreamException {
 		startNamed(BPMN, BPMN_LANE, model);
+		writeExtensions(model);
+		writeAllNodeReferences(model);
 		List<? extends Lane> lanes = model.getLanes();
 		if (!lanes.isEmpty()) {
 			_out.writeStartElement(BPMN, BPMN_CHILD_LANE_SET);
-			for (Lane subLane : stableOrder(lanes)) {
+			for (Lane subLane : lanes) {
 				writeLane(subLane);
 			}
 			_out.writeEndElement();
 		}
-		writeAllNodeReferences(model);
-		writeExtensions(model);
 		endNamed();
 	}
 
@@ -612,9 +681,7 @@ public class BPMLExporter
 
 	private void writeLocalNodeReferences(Lane model) throws XMLStreamException {
 		for (Node node : stableOrder(model.getNodes())) {
-			_out.writeStartElement(BPMN, BPMN_FLOW_NODE_REF);
-			_out.writeCharacters(node.getExtId());
-			_out.writeEndElement();
+			writeTextElement(BPMN_FLOW_NODE_REF, node.getExtId());
 		}
 	}
 
@@ -698,17 +765,19 @@ public class BPMLExporter
 	}
 
 	private void writeNodeContents(Node model) throws XMLStreamException {
-		for (Edge outgoing : stableOrder(model.getOutgoing())) {
-			_out.writeStartElement(BPMN, BPMN_OUTGOING);
-			_out.writeCharacters(outgoing.getExtId());
-			_out.writeEndElement();
-		}
-		for (Edge edge : stableOrder(model.getIncomming())) {
-			_out.writeStartElement(BPMN, BPMN_INCOMING);
-			_out.writeCharacters(edge.getExtId());
-			_out.writeEndElement();
-		}
 		writeExtensions(model);
+		for (Edge incoming : stableOrder(model.getIncomming())) {
+			writeTextElement(BPMN_INCOMING, incoming.getExtId());
+		}
+		for (Edge outgoing : stableOrder(model.getOutgoing())) {
+			writeTextElement(BPMN_OUTGOING, outgoing.getExtId());
+		}
+	}
+
+	private void writeTextElement(String tag, String content) throws XMLStreamException {
+		_out.writeStartElement(BPMN, tag);
+		_out.writeCharacters(content);
+		_out.writeEndElement();
 	}
 
 	private void endNode() throws XMLStreamException {

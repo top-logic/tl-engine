@@ -61,6 +61,9 @@
 							<form:inputCell name="<%=TaskResultAccessor.MESSAGE%>"/>
 							<form:inputCell name="<%=TaskAccessor.LAST_SCHEDULE%>"/>
 							<form:inputCell name="<%=TaskAccessor.NEXT_SCHEDULE%>"/>
+							<form:ifExists name="<%=TaskAccessor.POSITION%>">
+								<form:inputCell name="<%=TaskAccessor.POSITION%>"/>
+							</form:ifExists>
 
 							<form:descriptionCell>
 								<form:description>

@@ -17,9 +17,13 @@ import junit.framework.TestSuite;
 import test.com.top_logic.basic.ModuleTestSetup;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
+import com.top_logic.ai.tool.api.CancellationToken;
 import com.top_logic.ai.tool.api.ToolSchema;
+import com.top_logic.ai.core.agent.approval.ApprovalCallback;
 import com.top_logic.ai.core.agent.event.AgentEvent;
+import com.top_logic.ai.core.agent.event.AgentEventAssertions;
 import com.top_logic.ai.core.agent.event.AgentEventListener;
+import com.top_logic.ai.core.execution.WaitUntilCancelled;
 import com.top_logic.ai.core.memory.ByteBasedTokenEstimator;
 import com.top_logic.ai.core.memory.ConversationMemory;
 import com.top_logic.ai.core.memory.SummarizingStrategy;
@@ -263,6 +267,68 @@ public class TestCompactionOrder extends TestCase {
 		assertTrue("The model still has the summary.",
 			provider.requests().get(provider.requests().size() - 1).messages().stream()
 				.anyMatch(TestCompactionOrder::isTheSummary));
+	}
+
+	/**
+	 * A run that is cancelled while it waits for the summary ends as cancelled at once. Its history is
+	 * what it was before: not truncated, and no request is sent with it.
+	 */
+	public void testCancelDuringTheCompactionBeforeARequest() {
+		ScriptedModel provider = refusingOversized(answering());
+
+		List<AgentEvent> events = assertHistorySurvivesCancel(provider, HARD_CONTEXT_LIMIT, 0, "proactive");
+
+		assertEquals(0, provider.requests().size());
+		assertEquals(0, completed(events).totalUsage().totalTokens());
+	}
+
+	/** The same for the compaction that answers a refused request. */
+	public void testCancelDuringTheCompactionAfterARefusal() {
+		ScriptedModel provider = refusingOversized(answering());
+
+		// Just within the budget, so that the run sends the request.
+		assertHistorySurvivesCancel(provider, 4 * HARD_CONTEXT_LIMIT, 1_000, "reactive");
+
+		assertEquals("The refused request is not repeated.", 1, provider.requests().size());
+		assertEquals(1, refused(provider));
+	}
+
+	/**
+	 * @param overhead
+	 *        What a request holds besides its messages.
+	 */
+	private static List<AgentEvent> assertHistorySurvivesCancel(ScriptedModel provider, int budget, int overhead,
+			String trigger) {
+		WaitUntilCancelled summary = new WaitUntilCancelled();
+		ConversationMemory memory = new ConversationMemory(new Conversation(), new ByteBasedTokenEstimator(),
+			new SummarizingStrategy(new ScriptedModel(summary.asModel()), MODEL, 512, 1), 2 * budget, budget);
+		memory.updateTokenBaseline(usage(overhead));
+		fillBeyondBudget(memory);
+		List<Message> before = List.copyOf(memory.messages());
+		CancellationToken token = new CancellationToken();
+		Thread stop = new Thread(() -> {
+			summary.awaitEntered();
+			token.cancel();
+		});
+		stop.start();
+
+		List<AgentEvent> events = new ArrayList<>();
+		AgentResult result = new AgentLoop(params(5), provider, fatResultRegistry(), memory).run(
+			new ToolContext(SecurityContext.UNRESTRICTED, ApprovalCallback.AUTO_APPROVE, TransactionScope.NOOP, token),
+			events::add);
+
+		assertEquals(StopReason.ABORTED, result.stopReason());
+		assertEquals(StopReason.ABORTED, resultOf(events));
+		assertEquals(before, memory.messages());
+		assertEquals(List.of(trigger), compactionTriggers(events));
+		assertFalse("No history was replaced: " + outline(events), outline(events).contains("CompactionCompleted"));
+		assertNull("A cancellation is no error.",
+			AgentEventAssertions.firstOfType(events, AgentEvent.ProviderError.class));
+		return events;
+	}
+
+	private static AgentEvent.RunCompleted completed(List<AgentEvent> events) {
+		return AgentEventAssertions.firstOfType(events, AgentEvent.RunCompleted.class);
 	}
 
 	private static boolean isTheSummary(Message message) {

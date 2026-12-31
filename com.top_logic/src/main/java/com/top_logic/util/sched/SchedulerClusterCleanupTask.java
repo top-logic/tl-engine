@@ -62,7 +62,9 @@ public final class SchedulerClusterCleanupTask extends StateHandlingTask<StateHa
 		if (!result.isSuccess()) {
 			String message = getClass().getSimpleName() + " failed after " + COMMIT_RETRIES + " attempts.";
 			RuntimeException exception = ExceptionUtil.createException(message, result.getReason());
-			getLog().taskEnded(ResultType.ERROR, ResultType.ERROR.getMessageI18N(), exception);
+			if (!endIfStopped(exception)) {
+				getLog().taskEnded(ResultType.ERROR, ResultType.ERROR.getMessageI18N(), exception);
+			}
 		}
 	}
 

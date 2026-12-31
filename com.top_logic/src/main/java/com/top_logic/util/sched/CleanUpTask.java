@@ -218,6 +218,9 @@ public class CleanUpTask extends TaskImpl<CleanUpTask.Config> implements Monitor
 			getLog().taskEnded(ResultType.SUCCESS, encodedMessage);
 		}
         catch (Exception ex) {
+			if (endIfStopped(ex)) {
+				return;
+			}
 			getLog().taskEnded(ResultType.ERROR, ResultType.ERROR.getMessageI18N(), ex);
             Logger.error ("Error in cleanup",ex, this);                
         }           

@@ -107,6 +107,16 @@
 							type="tl.demo.projectManagement:TileSize"
 						/>
 						<field
+							attribute="remindedAt"
+							fullQualifiedName="tl.demo.projectManagement:Milestone#remindedAt"
+							type="tl.core:DateTime"
+						/>
+						<field
+							attribute="reminderProblem"
+							fullQualifiedName="tl.demo.projectManagement:Milestone#reminderProblem"
+							type="tl.model.i18n:I18NString"
+						/>
+						<field
 							attribute="tickets"
 							fullQualifiedName="tl.demo.projectManagement:Milestone#tickets"
 							type="tl.demo.projectManagement:Ticket"
@@ -151,6 +161,21 @@
 					kind="forwards"
 					type="TileSize"
 				/>
+				<!-- Set by the scheduler task DemoMilestoneReminderTask, three days before the due date. -->
+				<property name="remindedAt"
+					type="tl.core:DateTime"
+				>
+					<annotations>
+						<visibility value="read-only"/>
+					</annotations>
+				</property>
+				<property name="reminderProblem"
+					type="tl.model.i18n:I18NString"
+				>
+					<annotations>
+						<visibility value="read-only"/>
+					</annotations>
+				</property>
 				<reference name="tickets"
 					inverse-reference="milestone"
 					kind="backwards"

@@ -5,11 +5,9 @@
  */
 package com.top_logic.react.flow.operations;
 
-import java.util.Collections;
 import java.util.List;
 
 import com.top_logic.basic.shared.string.StringServicesShared;
-import com.top_logic.react.flow.data.Box;
 import com.top_logic.react.flow.data.ConnectorSymbol;
 import com.top_logic.react.flow.data.Diagram;
 import com.top_logic.react.flow.data.EdgeDecoration;
@@ -19,10 +17,6 @@ import com.top_logic.react.flow.data.OffsetPosition;
 import com.top_logic.react.flow.data.Widget;
 import com.top_logic.react.flow.operations.util.DiagramUtil;
 import com.top_logic.react.flow.svg.SvgWriter;
-import com.top_logic.react.flow.svg.event.MouseButton;
-import com.top_logic.react.flow.svg.event.Registration;
-import com.top_logic.react.flow.svg.event.SVGClickEvent;
-import com.top_logic.react.flow.svg.event.SVGClickHandler;
 
 /**
  * Operations for a {@link GraphEdge}.
@@ -39,10 +33,15 @@ import com.top_logic.react.flow.svg.event.SVGClickHandler;
  * part} receive pointer events.
  * </p>
  */
-public interface GraphEdgeOperations extends WidgetOperations, SVGClickHandler {
+public interface GraphEdgeOperations extends WidgetOperations {
 
 	@Override
 	GraphEdge self();
+
+	@Override
+	default Widget container() {
+		return self().getOwner();
+	}
 
 	/** Minimum click target width in pixels for edge selection. */
 	static final double CLICK_TARGET_WIDTH = 10;
@@ -61,12 +60,6 @@ public interface GraphEdgeOperations extends WidgetOperations, SVGClickHandler {
 		double scale = thickness / 2;
 		boolean selectable = self().isSelectable();
 
-		// Cancel previous click handler.
-		Registration clickHandler = self().getClickHandler();
-		if (clickHandler != null) {
-			clickHandler.cancel();
-		}
-
 		out.beginGroup();
 		out.attachModel(self());
 
@@ -78,7 +71,6 @@ public interface GraphEdgeOperations extends WidgetOperations, SVGClickHandler {
 				cssClass += " " + self().getCssClass();
 			}
 			out.writeCssClass(cssClass);
-			self().setClickHandler(out.attachOnClick(this, self()));
 		} else {
 			Interactivity.writePassThrough(out);
 		}
@@ -160,52 +152,6 @@ public interface GraphEdgeOperations extends WidgetOperations, SVGClickHandler {
 		drawDecorations(out, waypoints);
 
 		out.endGroup();
-	}
-
-	@Override
-	default void onClick(SVGClickEvent event) {
-		if (!event.getButton(MouseButton.LEFT)) {
-			return;
-		}
-
-		// Navigate to the Diagram via the source node (GraphEdge is not in the Box hierarchy).
-		Box source = self().getSource();
-		if (source == null) {
-			return;
-		}
-		Diagram diagram = source.getDiagram();
-		if (diagram == null) {
-			return;
-		}
-
-		if (self().isSelected()) {
-			if (event.isCtrlKey()) {
-				diagram.setIncrementalSelection(true);
-				diagram.getSelection().remove(self());
-				self().setSelected(false);
-			} else if (!event.isShiftKey()) {
-				diagram.setIncrementalSelection(false);
-				for (Widget selected : diagram.getSelection()) {
-					if (selected != self()) {
-						SelectionUtil.setSelected(selected, false);
-					}
-				}
-				diagram.setSelection(Collections.singletonList(self()));
-			}
-		} else {
-			if (diagram.isMultiSelect() && (event.isShiftKey() || event.isCtrlKey())) {
-				diagram.setIncrementalSelection(true);
-				diagram.getSelection().add(self());
-			} else {
-				diagram.setIncrementalSelection(false);
-				for (Widget selected : diagram.getSelection()) {
-					SelectionUtil.setSelected(selected, false);
-				}
-				diagram.setSelection(Collections.singletonList(self()));
-			}
-			self().setSelected(true);
-		}
-		event.stopPropagation();
 	}
 
 	/**

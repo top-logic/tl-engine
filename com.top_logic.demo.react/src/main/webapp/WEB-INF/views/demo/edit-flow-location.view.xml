@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	Edit dialog for a part consumed by a build step (test.flowchart:Location), opened by a double click
+	on the part in the construction plan of the flow diagram demo. "clicked" holds the
+	"step" whose node was clicked, and the "location", the part in it, which the diagram passes as
+	argument of the clicked box.
+-->
+<view>
+	<channels>
+		<channel name="clicked"/>
+		<derived-channel name="location"
+			expr="$clicked['location']"
+			inputs="clicked"
+		/>
+		<derived-channel name="stepInfo"
+			expr="#('Part of the build step {0}'@en, 'Teil des Bauschritts {0}'@de).fill($clicked['step'])"
+			inputs="clicked"
+		/>
+	</channels>
+	<window width="500px">
+		<title>
+			<en>Edit part</en>
+			<de>Teil bearbeiten</de>
+		</title>
+		<form
+			initial-edit-mode="true"
+			input="location"
+			mode-switch="false"
+			with-inset="true"
+		>
+			<text input="stepInfo"/>
+			<field attribute="part"/>
+			<field attribute="count"/>
+			<commands>
+				<generic-command
+					image="css:bi bi-check-lg"
+					placement="BUTTON_BAR"
+				>
+					<label>
+						<en>Save</en>
+						<de>Speichern</de>
+					</label>
+					<store-form-state/>
+					<close-dialog/>
+				</generic-command>
+			</commands>
+		</form>
+		<actions>
+			<button>
+				<action class="com.top_logic.layout.view.command.CancelDialogCommand"
+					image="css:bi bi-x-lg"
+				>
+					<label>
+						<en>Cancel</en>
+						<de>Abbrechen</de>
+					</label>
+				</action>
+			</button>
+		</actions>
+	</window>
+</view>

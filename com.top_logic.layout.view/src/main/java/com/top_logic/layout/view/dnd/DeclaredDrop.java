@@ -22,13 +22,10 @@ import com.top_logic.layout.react.control.dnd.AcceptedKinds;
 import com.top_logic.layout.react.control.dnd.DropMode;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.ChannelRef;
-import com.top_logic.layout.view.channel.DeletedObjects;
-import com.top_logic.layout.view.channel.InputRef;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.command.LiveExecutability;
 import com.top_logic.layout.view.command.ViewAction;
 import com.top_logic.layout.view.command.ViewExecutabilityRule;
-import com.top_logic.layout.view.command.ViewExecutabilityRules;
 import com.top_logic.model.search.expr.ReadDenied;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.search.expr.query.Args;
@@ -185,15 +182,17 @@ public record DeclaredDrop(DropOperationConfig config, DropSignature signature, 
 
 	private DropBinding.Drop resolveDrop(DropConfig dropConfig, ViewContext context, ReactControl control,
 			Runnable refresh) {
+		LiveExecutability targets = targetRules(context);
 		return new DropBinding.Drop(acceptedKinds(dropConfig), signature, channels(context), actions,
-			executability(context, control, refresh), targetRule(context), refusal(), names(), input(context));
+			executability(context, control, refresh), targetRule(targets), refusal(), names(), targets::inputValues);
 	}
 
 	private DropBinding.FileDrop resolveFileDrop(FileDropConfig fileConfig, ViewContext context,
 			ReactControl control, Runnable refresh) {
+		LiveExecutability targets = targetRules(context);
 		return new DropBinding.FileDrop(fileConfig.getAccept(), fileConfig.isMultiple(), signature,
-			channels(context), actions, executability(context, control, refresh), targetRule(context), refusal(),
-			names(), input(context));
+			channels(context), actions, executability(context, control, refresh), targetRule(targets), refusal(),
+			names(), targets::inputValues);
 	}
 
 	/**
@@ -222,20 +221,38 @@ public record DeclaredDrop(DropOperationConfig config, DropSignature signature, 
 		return live::getState;
 	}
 
-	private ViewExecutabilityRule targetRule(ViewContext context) {
-		return ViewExecutabilityRules.build(config, DropOperationConfig.TARGET_EXECUTABILITY, context);
+	/**
+	 * The rules deciding over the target item, which see the current values of the inputs beside it.
+	 * They are asked for each place a drop is made at, so nothing follows them.
+	 */
+	private LiveExecutability targetRules(ViewContext context) {
+		return LiveExecutability.createForItems(config, DropOperationConfig.TARGET_EXECUTABILITY, context, () -> {
+			// Never attached, there is nothing to update.
+		});
 	}
 
 	/**
-	 * The current value of the input of this drop, {@code null} for a drop without input.
+	 * The given rules as rule over the target item and the {@link DropArguments#parameters(DropOperationConfig)
+	 * further values} of the place, beside the inputs the rules read themselves.
 	 */
-	private Supplier<?> input(ViewContext context) {
-		InputRef inputRef = config.getInput();
-		if (inputRef == null) {
-			return null;
-		}
-		ViewChannel inputChannel = context.resolveChannel(inputRef.getChannel());
-		return () -> DeletedObjects.withoutDeleted(inputChannel.get());
+	private static ViewExecutabilityRule targetRule(LiveExecutability targets) {
+		return new ViewExecutabilityRule() {
+			@Override
+			public ExecutableState isExecutable(Object target) {
+				return targets.getState(target);
+			}
+
+			@Override
+			public ExecutableState isExecutableFor(ActionArguments arguments) {
+				Map<String, Object> parameters = new HashMap<>();
+				for (String name : arguments.names()) {
+					if (!name.equals(arguments.defaultName())) {
+						parameters.put(name, arguments.get(name));
+					}
+				}
+				return targets.getState(arguments.value(), parameters);
+			}
+		};
 	}
 
 	/**

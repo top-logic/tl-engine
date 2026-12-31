@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { BACKGROUND_COMMAND } from './command-channel';
 import { stateAttr } from './css';
 import {
-  DROP_ARG_TARGET_KEY, DROP_ARG_ZONE, DROP_MARKER_STATE, DROP_MODE_ONTO, putDropPoint,
+  DROP_ARG_REGION, DROP_ARG_TARGET_KEY, DROP_ARG_ZONE, DROP_MARKER_STATE, DROP_MODE_ONTO, putDropPoint,
 } from './drag-drop';
 import type { TLDropPoint, TLDropZone } from './drag-drop';
 import { DropHint } from './drop-hint';
@@ -63,6 +63,8 @@ export interface FileDropPlace {
   key: string | null;
   /** The zone of that item, `none` beside the items. */
   zone: TLDropZone;
+  /** Client-side key of the part of the control's surface under the pointer, for a drop beside the items. */
+  region?: string;
   /** The point of the drop, for a control displaying its items on a surface. */
   point?: TLDropPoint;
   /**
@@ -199,7 +201,7 @@ export function useFileDrop(placeAt: FileDropPlaceAt): FileDrop {
     if (place === null || (place.zone === 'none' && modes.every((mode) => mode === DROP_MODE_ONTO))) {
       return null;
     }
-    const probe = [dragId, place.key ?? '', place.zone, place.part ?? ''].join('|');
+    const probe = [dragId, place.key ?? '', place.zone, place.region ?? '', place.part ?? ''].join('|');
     return { drag: dragId, probe, place };
   };
 
@@ -316,6 +318,8 @@ function placeArguments(place: FileDropPlace): Record<string, unknown> {
   const args: Record<string, unknown> = { [DROP_ARG_ZONE]: place.zone };
   if (place.key !== null) {
     args[DROP_ARG_TARGET_KEY] = place.key;
+  } else if (place.region !== undefined) {
+    args[DROP_ARG_REGION] = place.region;
   }
   return putDropPoint(args, place.point);
 }

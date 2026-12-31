@@ -204,9 +204,11 @@ public class ResourceDisplayByExpression implements ReactControlProvider, Resour
 		 * the object.
 		 *
 		 * <p>
-		 * The result is a text, an internationalized text, or any other value shown by its label;
-		 * nothing at all leaves the display without a tooltip. Unset, the display shows the tooltip
-		 * the type of the object gives it.
+		 * The result is a text, an internationalized text, HTML, or any other value shown by its
+		 * label; nothing at all leaves the display without a tooltip. Unset, the display shows the
+		 * tooltip the type of the object gives it. Markup in a text is shown as text. HTML is the
+		 * result of an HTML literal <code>{{{ … }}}</code>, which the HTML safety check of the
+		 * application must accept.
 		 * </p>
 		 */
 		@Name(TOOLTIP)

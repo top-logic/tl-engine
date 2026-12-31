@@ -122,7 +122,8 @@ public interface ColumnBinding {
 	 * text-filters by the {@link ColumnSetup#text() text of its values}.
 	 */
 	ColumnBinding TYPE_DERIVED = setup -> ColumnProviderService.getInstance()
-		.createColumn(setup.name(), setup.label(), setup.type(), setup.value(), setup.text());
+		.createColumn(setup.name(), setup.label(), setup.type(), setup.value(), setup.text(),
+			setup.mismatches());
 
 	/**
 	 * Binding for a value-based custom filter: the column shows the type-derived display of its
@@ -137,7 +138,8 @@ public interface ColumnBinding {
 		@SuppressWarnings("unchecked")
 		ColumnFilter<String> textFilter = (ColumnFilter<String>) filter;
 		return setup -> ColumnProviderService.getInstance()
-			.createColumn(setup.name(), setup.label(), setup.type(), setup.value(), textFilter, setup.text());
+			.createColumn(setup.name(), setup.label(), setup.type(), setup.value(), textFilter, setup.text(),
+				setup.mismatches());
 	}
 
 }

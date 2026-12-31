@@ -5,6 +5,8 @@
  */
 package com.top_logic.table;
 
+import com.top_logic.basic.config.ExternallyNamed;
+
 /**
  * The side of its cell a {@link Column} puts what it shows on.
  *
@@ -13,14 +15,28 @@ package com.top_logic.table;
  * both reading directions.
  * </p>
  *
+ * @implNote The {@link #getExternalName() external name} is the value written in a configuration and
+ *           the one an expression computes.
+ *
  * @see Column#alignment()
  */
-public enum ColumnAlignment {
+public enum ColumnAlignment implements ExternallyNamed {
 
 	/** Content starts at the beginning of the cell, as text does. */
-	START,
+	START("start"),
 
 	/** Content ends at the end of the cell, as numbers do, so that their digits line up. */
-	END;
+	END("end");
+
+	private final String _externalName;
+
+	ColumnAlignment(String externalName) {
+		_externalName = externalName;
+	}
+
+	@Override
+	public String getExternalName() {
+		return _externalName;
+	}
 
 }

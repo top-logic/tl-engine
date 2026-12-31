@@ -22,7 +22,6 @@ import com.top_logic.basic.IdentifierUtil;
 import com.top_logic.basic.Logger;
 import com.top_logic.basic.StringServices;
 import com.top_logic.basic.annotation.InApp;
-import com.top_logic.basic.config.ConfigUtil;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.InstantiationContext;
@@ -64,10 +63,10 @@ import com.top_logic.layout.view.model.CommandItemActivation;
 import com.top_logic.layout.view.model.DisplayedInputs;
 import com.top_logic.layout.view.model.ObservedTypes;
 import com.top_logic.layout.view.model.RowSourceObserver;
-import com.top_logic.model.TLClassifier;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.listen.ModelScope;
 import com.top_logic.model.search.expr.ReadDenied;
+import com.top_logic.model.search.expr.config.operations.ScriptConversions;
 import com.top_logic.model.util.TLModelPartRef;
 import com.top_logic.util.Resources;
 
@@ -431,16 +430,18 @@ public class TileListElement implements TileDeclaration {
 			} catch (ReadDenied ex) {
 				return TileWidth.QUARTER;
 			}
-			String name = value instanceof TLClassifier classifier ? classifier.getName()
-				: value instanceof TileWidth width ? width.getExternalName()
-				: value == null ? null : value.toString();
+			ConfigurationException problem = null;
 			try {
-				return ConfigUtil.getEnumValueMandatory(Config.WIDTH, name, TileWidth.class);
+				TileWidth width = ScriptConversions.toEnum(TileWidth.class, value);
+				if (width != null) {
+					return width;
+				}
 			} catch (ConfigurationException ex) {
-				Logger.warn("Invalid tile width '" + value + "' at " + _config.location() + ", using '"
-					+ TileWidth.QUARTER.getExternalName() + "'.", ex, TileListElement.class);
-				return TileWidth.QUARTER;
+				problem = ex;
 			}
+			Logger.warn("Invalid tile width '" + value + "' at " + _config.location() + ", using '"
+				+ TileWidth.QUARTER.getExternalName() + "'.", problem, TileListElement.class);
+			return TileWidth.QUARTER;
 		}
 
 		/**

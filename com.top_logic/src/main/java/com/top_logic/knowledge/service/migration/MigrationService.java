@@ -1073,7 +1073,7 @@ public class MigrationService extends ConfiguredManagedClass<MigrationService.Co
 					return;
 				}
 			}
-			createTempFiles();
+			createTempFiles(log);
 
 			migrate(context, log, connection);
 
@@ -1137,10 +1137,10 @@ public class MigrationService extends ConfiguredManagedClass<MigrationService.Co
 		}
 	}
 
-	private void createTempFiles() {
+	private void createTempFiles(Protocol log) {
 		File tempDir = Settings.getInstance().getTempDir();
-		_kbDump = newTempFile("kbMigration", ".xml.gz", tempDir);
-		_sqlFile = newTempFile("kbMigration", ".sql.gz", tempDir);
+		_kbDump = newTempFile(log, "kbMigration", ".xml.gz", tempDir);
+		_sqlFile = newTempFile(log, "kbMigration", ".sql.gz", tempDir);
 		createSymmetricEncryption();
 	}
 
@@ -1159,22 +1159,23 @@ public class MigrationService extends ConfiguredManagedClass<MigrationService.Co
 		_encryption = new SymmetricEncryption(rand, secret);
 	}
 
-	private File newTempFile(String prefix, String suffix, File tempDir) {
+	private File newTempFile(Protocol log, String prefix, String suffix, File tempDir) {
 		String date = new SimpleDateFormat("yyyyMMddHHmmssSSS").format(new Date());
 		File f = new File(tempDir, prefix + date + suffix);
 		if (f.exists()) {
 			ensureNewTimestamp();
-			return newTempFile(prefix, suffix, tempDir);
+			return newTempFile(log, prefix, suffix, tempDir);
 		}
 		boolean creationSuccessful;
 		try {
 			creationSuccessful = f.createNewFile();
 		} catch (IOException ex) {
-			creationSuccessful = false;
+			throw log.fatal("Unable to create the temporary file '" + f.getAbsolutePath() + "' for the migration.",
+				ex);
 		}
 		if (!creationSuccessful) {
 			ensureNewTimestamp();
-			return newTempFile(prefix, suffix, tempDir);
+			return newTempFile(log, prefix, suffix, tempDir);
 		}
 		return f;
 	}

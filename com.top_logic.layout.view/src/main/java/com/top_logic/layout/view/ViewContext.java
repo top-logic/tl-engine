@@ -479,12 +479,18 @@ public interface ViewContext extends ReactContext {
 	 * Notifies all registered {@link ViewReloadListener}s that the given view files have changed.
 	 *
 	 * <p>
-	 * Called by the designer's save command after writing modified {@code .view.xml} files to disk.
-	 * Child contexts delegate this call to the root context.
+	 * Called after writing modified {@code .view.xml} files to disk, e.g. by the designer's save
+	 * command. Child contexts delegate this call to the root context.
+	 * </p>
+	 *
+	 * <p>
+	 * Before the listeners are notified, whatever is cached for the given files is
+	 * {@link ViewLoader#discardCachedConfig(String) discarded}, so that every view built from now on
+	 * shows the changed files, even if their time stamps do not tell the change.
 	 * </p>
 	 *
 	 * @param changedPaths
-	 *        The set of changed view file paths.
+	 *        The full paths of the changed view files, see {@link ViewLoader#fullPath(String)}.
 	 */
 	void fireViewChanged(Set<String> changedPaths);
 }

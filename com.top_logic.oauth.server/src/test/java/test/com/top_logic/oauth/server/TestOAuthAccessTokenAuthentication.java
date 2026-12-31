@@ -7,6 +7,7 @@ package test.com.top_logic.oauth.server;
 
 import java.lang.reflect.Proxy;
 import java.net.URI;
+import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.HashMap;
@@ -28,6 +29,8 @@ import com.nimbusds.oauth2.sdk.util.JSONObjectUtils;
 import com.top_logic.base.accesscontrol.AuthorizationUtil;
 import com.top_logic.basic.config.TypedConfiguration;
 import com.top_logic.basic.config.misc.TypedConfigUtil;
+import com.top_logic.knowledge.service.PersistencyLayer;
+import com.top_logic.knowledge.service.Transaction;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.oauth.server.I18NConstants;
 import com.top_logic.oauth.server.OAuthAccessTokenAuthentication;
@@ -39,6 +42,7 @@ import com.top_logic.oauth.server.model.OAuthGrant;
 import com.top_logic.service.openapi.server.authentication.AuthenticationFailure;
 import com.top_logic.service.openapi.server.authentication.Authenticator;
 import com.top_logic.service.openapi.server.authentication.GrantedScopes;
+import com.top_logic.service.openapi.server.authentication.RepeatedCheck;
 import com.top_logic.service.openapi.server.authentication.conf.EndpointCredential;
 import com.top_logic.util.Resources;
 import com.top_logic.util.TLContextManager;
@@ -71,6 +75,36 @@ public class TestOAuthAccessTokenAuthentication extends AbstractOAuthServerTest 
 		authenticator(RESOURCE_PATH).authenticate(request, response(new LinkedHashMap<>()));
 
 		assertEquals(Set.of(), GrantedScopes.reported(request));
+	}
+
+	/**
+	 * Checking the token of a request being processed once more is no use of the grant, but a revoked
+	 * one is still refused.
+	 */
+	public void testRepeatedCheck() throws Exception {
+		Tokens tokens = signIn(register(REDIRECT_URI));
+		OAuthGrant grant = grantOf(tokens.getAccessToken().getValue());
+		HttpServletRequest request = request(tokens.getBearerAccessToken());
+		Authenticator authenticator = authenticator(RESOURCE_PATH);
+		authenticator.authenticate(request, response(new LinkedHashMap<>()));
+		assertNotNull(grant.getLastUsed());
+
+		RepeatedCheck.mark(request);
+		Date longAgo = new Date(0);
+		try (Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction()) {
+			grant.setLastUsed(longAgo);
+			tx.commit();
+		}
+		assertEquals(root(), authenticator.authenticate(request, response(new LinkedHashMap<>())));
+		assertEquals(longAgo, grant.getLastUsed());
+
+		server().revoke(grant);
+		try {
+			authenticator.authenticate(request, response(new LinkedHashMap<>()));
+			fail("The grant is revoked.");
+		} catch (AuthenticationFailure ex) {
+			// Expected.
+		}
 	}
 
 	/**

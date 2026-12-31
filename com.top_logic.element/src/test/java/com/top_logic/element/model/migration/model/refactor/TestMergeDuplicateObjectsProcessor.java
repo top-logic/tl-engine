@@ -797,6 +797,11 @@ public class TestMergeDuplicateObjectsProcessor extends AbstractLinkTableMigrati
 	 * object with the identifier of a duplicate in another branch stay.
 	 */
 	public void testBranches() throws Exception {
+		if (!PersistencyLayer.getKnowledgeBase().getMORepository().multipleBranches()) {
+			// This test uses branches, but there is no multiple branch support.
+			return;
+		}
+
 		long item = type(ITEM);
 
 		// The same object in two branches.
@@ -1368,6 +1373,10 @@ public class TestMergeDuplicateObjectsProcessor extends AbstractLinkTableMigrati
 	}
 
 	public static Test suite() {
+		return KBSetup.withAndWithoutBranches(TestMergeDuplicateObjectsProcessor::kbTest);
+	}
+
+	private static Test kbTest() {
 		Test kbSetup = KBSetup.getSingleKBTest(THIS_CLASS);
 		String configFileName = THIS_CLASS.getSimpleName() + FileUtilities.XML_FILE_ENDING;
 		String createFilePath = CustomPropertiesDecorator.createFileName(THIS_CLASS, configFileName);

@@ -492,6 +492,11 @@ public class TestCompositeMetaAttribute extends BasicTestCase {
 	 * composition.
 	 */
 	public void testContainerInBranch() {
+		if (!PersistencyLayer.getKnowledgeBase().getMORepository().multipleBranches()) {
+			// This test uses branches, but there is no multiple branch support.
+			return;
+		}
+
 		CNode linkContainer;
 		CContent inLink;
 		ANode aNode;
@@ -541,6 +546,11 @@ public class TestCompositeMetaAttribute extends BasicTestCase {
 
 	/** A composition that exists only in the model of a branch is considered there. */
 	public void testContainerInCompositionOfBranch() {
+		if (!PersistencyLayer.getKnowledgeBase().getMORepository().multipleBranches()) {
+			// This test uses branches, but there is no multiple branch support.
+			return;
+		}
+
 		Part part;
 		ANode aNode;
 		Revision revision;
@@ -631,6 +641,10 @@ public class TestCompositeMetaAttribute extends BasicTestCase {
 	 * a cumulative {@link Test} for all Tests in {@link TestCompositeMetaAttribute}.
 	 */
 	public static Test suite() {
+		return KBSetup.withAndWithoutBranches(TestCompositeMetaAttribute::kbTest);
+	}
+
+	private static Test kbTest() {
 		Test t = new TestSuite(TestCompositeMetaAttribute.class);
 		t = ServiceTestSetup.createSetup(t, ModelService.Module.INSTANCE);
 		t = KBSetup.getKBTest(t, KBSetup.DEFAULT_KB);

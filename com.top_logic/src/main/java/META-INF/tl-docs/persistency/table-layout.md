@@ -29,7 +29,7 @@ overrides the dialect by setting the attribute on its type system:
 ```
 
 The type system list is keyed by `name`, so this partial entry only sets the flag of the `Default`
-type system that the modules declare elsewhere, the same way `top-logic.singleBranch.config.xml`
+type system that the modules declare elsewhere, the same way `top-logic.multipleBranches.config.xml`
 sets `multiple-branches`.
 
 The schema stored in the database (see [the stored schema](doc:persistency/type-systems#the-stored-schema))
@@ -127,12 +127,13 @@ types:
 1. It computes the table definitions of all stored types twice, with the stored and with the
    configured options. The type definitions stay as stored; the `_branch` attribute follows
    `multiple-branches` when the types are created (see
-   [switching to a single branch](doc:persistency/branches#switching-to-a-single-branch)).
+   [a single branch](doc:persistency/branches#a-single-branch)).
 2. For every existing table whose definition differs, it
    - drops the primary key and the indexes whose columns change,
-   - adds missing branch columns (`BRANCH`, `<REF>_BRC`) and fills them with the trunk (`1`; a
-     reference branch column only where the reference is set), when switching to
-     `multiple-branches="true"`,
+   - adds missing branch columns (`BRANCH`, `<REF>_BRC`) and fills them with the trunk (`1`), when
+     switching to `multiple-branches="true"`. A reference branch column gets the value the knowledge
+     base stores there: `0` for an empty reference, and a marker for a reference with
+     `history-type="mixed"` to a current object, which follows the branch of its row,
    - drops the branch columns, when switching to `multiple-branches="false"`,
    - creates the primary key and the indexes in their configured column order.
 3. It stores the schema with the new options in `TL_PROPERTIES`, so the next start finds no
@@ -145,12 +146,13 @@ index strategy options - are not applied, see
 **Preconditions.**
 
 - Dropping the branch columns requires that the database contains only the trunk: the table
-  `Branch` has no other branch, and no dropped branch column holds another value. Otherwise the
+  `Branch` has no other branch, and no dropped branch column holds another branch (the values of empty
+  references and references to current objects described above are none). Otherwise the
   processor changes nothing and startup fails with an error naming the tables, columns and branches
   found.
-- Switching `multiple-branches` only changes the flag: an application switching to a single
-  branch adds `top-logic.singleBranch.config.xml` (or sets the flag in its own configuration), one
-  switching back removes it.
+- Switching `multiple-branches` only changes the flag: an application that needs branches adds
+  `top-logic.multipleBranches.config.xml` (or sets the flag in its own configuration), one switching
+  back to a single branch removes it.
 
 **Database specifics.**
 

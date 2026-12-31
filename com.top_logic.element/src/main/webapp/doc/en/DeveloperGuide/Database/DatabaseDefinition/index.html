@@ -145,5 +145,5 @@
 <p>The attribute <code class="hljs inlineCode">unique</code> controls whether the database should enforce uniqueness of index entries.</p>
 <p></p>
 <h2>Branches</h2>
-<p>TopLogic is in principle multi-client capable (see also <a class="tlObject" data-custom="true" href="?page=Branches&amp;uuid=9f31c13b-7a63-41cd-b1b1-422e28c3de13">Multi-client capability</a>). For this purpose, an additional column "BRANCH" is created in the database in each compartment table. If an application does not require this, it can be switched off. Depending on the data volume, the database can be optimized in this way.</p>
-<p>To switch off the multi-client capability and to prevent the unnecessary "BRANCH" column in the database, the configuration file <code class="hljs inlineCode">top-logic.singleBranch.config.xml</code> can be integrated into the application.</p>
+<p>TopLogic is in principle multi-client capable (see also <a class="tlObject" data-custom="true" href="?page=Branches&amp;uuid=9f31c13b-7a63-41cd-b1b1-422e28c3de13">Multi-client capability</a>). Without further configuration, an application works with a single set of data only, the trunk, and the tables have no column for the client.</p>
+<p>To switch on the multi-client capability, the configuration file <code class="hljs inlineCode">top-logic.multipleBranches.config.xml</code> is added to the file <code class="hljs inlineCode">WEB-INF/conf/metaConf.txt</code> of the application. Each business table in the database then has an additional column "BRANCH". An existing database is converted at the next start.</p>

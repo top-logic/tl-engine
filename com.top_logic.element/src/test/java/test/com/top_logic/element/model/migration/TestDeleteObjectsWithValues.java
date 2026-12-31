@@ -58,6 +58,7 @@ public class TestDeleteObjectsWithValues extends AbstractLinkTableMigrationTest 
 	 * The values of the deleted objects are deleted in all branches, the links stay.
 	 */
 	public void testDeleteObjects() throws Exception {
+		boolean branches = types().multipleBranches();
 		Type[] type = { null };
 		migrate(noProcessor(), (context, log, connection) -> {
 			Util util = context.getSQLUtils();
@@ -68,14 +69,18 @@ public class TestDeleteObjectsWithValues extends AbstractLinkTableMigrationTest 
 		try {
 			long typeId = ((LongID) type[0].getID()).longValue();
 			insertObject(OBJECT_TABLE, DELETED, typeId);
-			insertObject(OBJECT_TABLE, OTHER_BRANCH, DELETED, typeId, 2, MAX);
+			if (branches) {
+				insertObject(OBJECT_TABLE, OTHER_BRANCH, DELETED, typeId, 2, MAX);
+			}
 			insertObject(OBJECT_TABLE, OTHER, FIRST_ID + 501);
 			for (long id : new long[] { DELETED, OTHER }) {
 				insertFlexData(OBJECT_TABLE, id);
 				insertFlexBinary(OBJECT_TABLE, id, "key-" + id);
 			}
-			insertFlexData(OBJECT_TABLE, OTHER_BRANCH, DELETED, 2, MAX);
-			insertFlexBinary(OBJECT_TABLE, OTHER_BRANCH, DELETED, "content", "key", 2, MAX);
+			if (branches) {
+				insertFlexData(OBJECT_TABLE, OTHER_BRANCH, DELETED, 2, MAX);
+				insertFlexBinary(OBJECT_TABLE, OTHER_BRANCH, DELETED, "content", "key", 2, MAX);
+			}
 			insertLink(LINKS, FIRST_ID + 10, 1, MAX, OBJECT_TABLE, OTHER, ATTRIBUTE, OBJECT_TABLE, DELETED, 0);
 
 			BufferingProtocol log = migrate(processors(migration("<delete-objects table=\"" + OBJECT_TABLE
@@ -85,7 +90,7 @@ public class TestDeleteObjectsWithValues extends AbstractLinkTableMigrationTest 
 			assertEquals(List.of(row(OTHER, 1, MAX)), rows(AbstractFlexDataManager.FLEX_DATA));
 			assertEquals(List.of(row(OTHER, 1, MAX)), rows(AbstractFlexDataManager.FLEX_BINARY_DATA));
 			assertEquals(List.of(row(FIRST_ID + 10, 1, MAX)), rows(LINKS));
-			assertInfo(log, "Deleted 2 rows from table '" + OBJECT_TABLE + "'.");
+			assertInfo(log, "Deleted " + (branches ? 2 : 1) + " rows from table '" + OBJECT_TABLE + "'.");
 		} finally {
 			deleteModule();
 		}

@@ -13,9 +13,11 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 import com.top_logic.basic.CalledByReflection;
+import com.top_logic.basic.IdentifierUtil;
 import com.top_logic.basic.Log;
 import com.top_logic.basic.config.AbstractConfiguredInstance;
 import com.top_logic.basic.config.ConfigurationException;
@@ -38,9 +40,12 @@ import com.top_logic.dob.MetaObject;
 import com.top_logic.dob.meta.BasicTypes;
 import com.top_logic.dob.meta.MOClass;
 import com.top_logic.dob.meta.MOReference;
+import com.top_logic.dob.meta.MOReference.HistoryType;
 import com.top_logic.dob.meta.MOReference.ReferencePart;
 import com.top_logic.dob.meta.MORepository;
 import com.top_logic.dob.sql.DBAttribute;
+import com.top_logic.dob.util.MetaObjectUtils;
+import com.top_logic.knowledge.KnowledgeReferenceStorageImpl;
 import com.top_logic.knowledge.service.PersistencyLayer;
 import com.top_logic.knowledge.service.db2.BranchSupport;
 import com.top_logic.knowledge.service.db2.DBTypeRepository;
@@ -94,6 +99,15 @@ public class AlignTableLayoutProcessor extends AbstractConfiguredInstance<AlignT
 	 */
 	public static final List<String> LAYOUT_OPTIONS =
 		List.of(SchemaConfiguration.BRANCH_LAST_ATTRIBUTE, SchemaConfiguration.MULTIPLE_BRANCHES_ATTRIBUTE);
+
+	/**
+	 * Values in the branch column of a reference that are no branch:
+	 * {@link KnowledgeReferenceStorageImpl#NULL_REPLACEMENT} of an empty reference, and
+	 * {@link KnowledgeReferenceStorageImpl#DUMMY_BRANCH_VALUE} of a reference to a current object in
+	 * the branch of the row.
+	 */
+	private static final Set<Long> MARKERS =
+		Set.of(KnowledgeReferenceStorageImpl.NULL_REPLACEMENT, KnowledgeReferenceStorageImpl.DUMMY_BRANCH_VALUE);
 
 	/**
 	 * Configuration options of {@link AlignTableLayoutProcessor}.
@@ -206,6 +220,7 @@ public class AlignTableLayoutProcessor extends AbstractConfiguredInstance<AlignT
 
 				Map<String, String> currentBranchColumns = branchColumns(sqlDialect, currentType);
 				Map<String, String> targetBranchColumns = branchColumns(sqlDialect, targetType);
+				Set<String> referenceColumns = referenceBranchColumns(currentType);
 				List<String> dropColumns = new ArrayList<>();
 				for (String column : currentBranchColumns.keySet()) {
 					if (targetTable.getColumn(column) == null) {
@@ -218,14 +233,16 @@ public class AlignTableLayoutProcessor extends AbstractConfiguredInstance<AlignT
 						addColumns.put(entry.getKey(), entry.getValue());
 					}
 				}
-				changes.add(new TableChange(currentTable, targetTable, dropColumns, addColumns));
+				changes.add(new TableChange(currentTable, targetTable, dropColumns, referenceColumns, addColumns));
 			}
 
 			List<String> violations = checkTrunkOnly(connection, currentTypes, changes);
 			if (!violations.isEmpty()) {
 				log.error("Cannot convert the database to the configured layout options " + describeLayout(target)
 					+ ", since it contains data of branches other than the trunk: "
-					+ String.join("; ", violations));
+					+ String.join("; ", violations) + ". No table was converted. An application using branches enables"
+					+ " them by adding '" + BranchSupport.MULTIPLE_BRANCHES_CONFIG
+					+ "' to its WEB-INF/conf/metaConf.txt.");
 				return;
 			}
 
@@ -279,7 +296,8 @@ public class AlignTableLayoutProcessor extends AbstractConfiguredInstance<AlignT
 	 * <p>
 	 * Branch columns are the columns of the {@link BasicTypes#BRANCH_ATTRIBUTE_NAME branch
 	 * attribute} and the {@link ReferencePart#branch branch columns} of references. The branch
-	 * column of a reference is set where the reference is set.
+	 * column of a reference gets the value a knowledge base stores: the trunk, or one of the
+	 * {@link #MARKERS}.
 	 * </p>
 	 */
 	private static Map<String, String> branchColumns(DBHelper sqlDialect, MOClass type) {
@@ -294,12 +312,42 @@ public class AlignTableLayoutProcessor extends AbstractConfiguredInstance<AlignT
 				result.put(column.getDBName(), trunk);
 			} else if (attribute instanceof MOReference reference
 				&& reference.getColumn(ReferencePart.branch) == column) {
-				DBAttribute idColumn = reference.getColumn(ReferencePart.name);
-				result.put(column.getDBName(), "CASE WHEN " + sqlDialect.columnRef(idColumn.getDBName())
-					+ " IS NULL THEN NULL ELSE " + trunk + " END");
+				result.put(column.getDBName(), referencedBranch(sqlDialect, reference));
 			}
 		}
 		return result;
+	}
+
+	/**
+	 * The SQL expression of the value in the branch column of the given reference in a database
+	 * containing only the trunk.
+	 */
+	private static String referencedBranch(DBHelper sqlDialect, MOReference reference) {
+		DBAttribute idColumn = reference.getColumn(ReferencePart.name);
+		String id = sqlDialect.columnRef(idColumn.getDBName());
+		StringBuilder result = new StringBuilder("CASE WHEN ").append(id).append(" IS NULL THEN NULL WHEN ")
+			.append(id).append(" = ");
+		sqlDialect.literal(result, idColumn.getSQLType(), IdentifierUtil.nullIdForMandatoryDatabaseColumns());
+		result.append(" THEN ").append(KnowledgeReferenceStorageImpl.NULL_REPLACEMENT);
+		if (reference.getHistoryType() == HistoryType.MIXED && !reference.isBranchGlobal()) {
+			result.append(" WHEN ")
+				.append(sqlDialect.columnRef(reference.getColumn(ReferencePart.revision).getDBName())).append(" = ")
+				.append(KnowledgeReferenceStorageImpl.MIXED_REFERENCE_CURRENT_REPRESENTATION).append(" THEN ")
+				.append(KnowledgeReferenceStorageImpl.DUMMY_BRANCH_VALUE);
+		}
+		return result.append(" ELSE ").append(TLContext.TRUNK_ID).append(" END").toString();
+	}
+
+	/**
+	 * Database names of the {@link ReferencePart#branch branch columns} of the references of the given
+	 * type.
+	 */
+	private static Set<String> referenceBranchColumns(MOClass type) {
+		return MetaObjectUtils.getReferences(type).stream()
+			.map(reference -> reference.getColumn(ReferencePart.branch))
+			.filter(Objects::nonNull)
+			.map(DBAttribute::getDBName)
+			.collect(Collectors.toSet());
 	}
 
 	/**
@@ -318,18 +366,19 @@ public class AlignTableLayoutProcessor extends AbstractConfiguredInstance<AlignT
 		MOClass branchType = (MOClass) currentTypes.getTypeOrNull(BasicTypes.BRANCH_TYPE_NAME);
 		if (branchType != null) {
 			checkTrunkOnly(connection, result, branchType.getDBMapping().getDBName(),
-				BranchSupport.getBranchIDAttr(branchType).getDBName());
+				BranchSupport.getBranchIDAttr(branchType).getDBName(), Set.of());
 		}
 		for (TableChange change : changes) {
 			for (String column : change._dropColumns) {
-				checkTrunkOnly(connection, result, change._current.getDBName(), column);
+				checkTrunkOnly(connection, result, change._current.getDBName(), column,
+					change._referenceColumns.contains(column) ? MARKERS : Set.of());
 			}
 		}
 		return result;
 	}
 
 	private static void checkTrunkOnly(PooledConnection connection, List<String> violations, String table,
-			String column) throws SQLException {
+			String column, Set<Long> markers) throws SQLException {
 		DBHelper sqlDialect = connection.getSQLDialect();
 		String sql = "SELECT DISTINCT " + sqlDialect.columnRef(column) + " FROM " + sqlDialect.tableRef(table)
 			+ " WHERE " + sqlDialect.columnRef(column) + " <> " + TLContext.TRUNK_ID;
@@ -337,7 +386,10 @@ public class AlignTableLayoutProcessor extends AbstractConfiguredInstance<AlignT
 		try (Statement statement = connection.createStatement()) {
 			try (ResultSet result = statement.executeQuery(sql)) {
 				while (result.next()) {
-					branches.add(result.getLong(1));
+					long branch = result.getLong(1);
+					if (!markers.contains(branch)) {
+						branches.add(branch);
+					}
 				}
 			}
 		}
@@ -362,12 +414,17 @@ public class AlignTableLayoutProcessor extends AbstractConfiguredInstance<AlignT
 
 		final List<String> _dropColumns;
 
+		/** The columns of {@link #_current} with the branch of a referenced object. */
+		final Set<String> _referenceColumns;
+
 		final Map<String, String> _addColumns;
 
-		TableChange(DBTable current, DBTable target, List<String> dropColumns, Map<String, String> addColumns) {
+		TableChange(DBTable current, DBTable target, List<String> dropColumns, Set<String> referenceColumns,
+				Map<String, String> addColumns) {
 			_current = current;
 			_target = target;
 			_dropColumns = dropColumns;
+			_referenceColumns = referenceColumns;
 			_addColumns = addColumns;
 		}
 

@@ -217,7 +217,7 @@ public abstract class AbstractChatPageRowsTest extends SecurityCheckedTestCase {
 	 */
 	protected final Set<Object> rows(Person account, String listId, Map<String, ?> channels) throws Exception {
 		DataListElement.Config list = list(listId);
-		Object[] inputs = list.getInputs().stream().map(input -> channels.get(input.getChannelName())).toArray();
+		Object[] inputs = list.getInputs().stream().map(input -> channels.get(input.getChannel().getChannelName())).toArray();
 		QueryExecutor rows = QueryExecutor.compile(list.getRows());
 		Collection<?> result = TLContextManager.<Collection<?>, RuntimeException, RuntimeException> inPersonContext(
 			account, () -> (Collection<?>) rows.executeWith(Args.some(inputs)));

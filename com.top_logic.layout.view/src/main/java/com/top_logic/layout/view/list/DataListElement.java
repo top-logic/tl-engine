@@ -23,7 +23,6 @@ import com.top_logic.basic.config.annotation.Format;
 import com.top_logic.basic.config.annotation.Hidden;
 import com.top_logic.basic.config.annotation.Key;
 import com.top_logic.basic.config.annotation.Label;
-import com.top_logic.basic.config.annotation.ListBinding;
 import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.NonNullable;
@@ -44,24 +43,29 @@ import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.ChannelRef;
 import com.top_logic.layout.view.channel.ChannelRefFormat;
+import com.top_logic.layout.view.channel.InputRef;
+import com.top_logic.layout.view.channel.Inputs;
 import com.top_logic.layout.view.command.ActionScope;
 import com.top_logic.layout.view.command.ActionScopeDefinition;
 import com.top_logic.layout.view.command.ViewCommand;
 import com.top_logic.layout.view.dnd.DeclaredDrop;
 import com.top_logic.layout.view.dnd.DropArguments;
 import com.top_logic.layout.view.element.ContextMenuElement;
-import com.top_logic.model.TLObject;
+import com.top_logic.layout.view.table.RowAsConfig;
+import com.top_logic.layout.view.table.RowFunction;
+import com.top_logic.layout.view.table.RowKeyConfig;
 import com.top_logic.model.search.expr.config.dom.Expr;
 import com.top_logic.model.util.TLModelPartRef;
 
 /**
- * Declarative {@code <data-list>} element: a selectable, groupable, searchable list of model
- * objects in the style of a contact or message list.
+ * Declarative {@code <data-list>} element: a selectable, groupable, searchable list of objects in
+ * the style of a contact or message list.
  *
  * <p>
  * The rows come from a TL-Script {@link Config#getRows() rows} expression, exactly as
- * {@code <table>} binds its rows; an {@link LineConfig#getAttribute() attribute} line resolves
- * against the row object's own type. Each row shows an ordered list of {@link LineConfig lines} (the
+ * {@code <table>} binds its rows: model objects, stored or transient, and values such as
+ * dictionaries. An {@link LineConfig#getAttribute() attribute} line resolves against the row
+ * object's own type, so it needs a model object. Each row shows an ordered list of {@link LineConfig lines} (the
  * vertical counterpart of a table's columns); its group label is a further expression. The functions
  * of an entry see the {@link Config#getInputs() inputs} of the list beside the row. A row click
  * writes the row object to the two-way {@link Config#getSelection() selection} channel. Search and
@@ -147,16 +151,13 @@ public class DataListElement implements UIElement {
 
 	/** Configuration for {@link DataListElement}. */
 	@TagName("data-list")
-	public interface Config extends UIElement.Config, ActionScopeDefinition {
+	public interface Config extends UIElement.Config, ActionScopeDefinition, Inputs, RowAsConfig, RowKeyConfig {
 
 		/** Access to the default methods of this interface for the configuration proxy. */
 		Lookup LOOKUP = MethodHandles.lookup();
 
 		/** Configuration property name for {@link #getRows()}. */
 		String ROWS = "rows";
-
-		/** Configuration property name for {@link #getInputs()}. */
-		String INPUTS = "inputs";
 
 		/** Configuration property name for {@link #getLines()}. */
 		String LINES = "lines";
@@ -252,9 +253,19 @@ public class DataListElement implements UIElement {
 		 * input is passed as <code>null</code>.
 		 * </p>
 		 */
-		@Name(INPUTS)
-		@ListBinding(format = ChannelRefFormat.class, tag = "input", attribute = "channel")
-		List<ChannelRef> getInputs();
+		@Override
+		List<InputRef> getInputs();
+
+		/**
+		 * The name of the variable holding the row in the {@link #getRowKey() row key}.
+		 *
+		 * <p>
+		 * Unset, the variable is named {@value RowAsConfig#DEFAULT_ROW_AS}. The other functions of an
+		 * entry take the row as their first argument and name it themselves.
+		 * </p>
+		 */
+		@Override
+		String getRowAs();
 
 		/**
 		 * The lines shown per row, top to bottom - the vertical counterpart of a table's columns.
@@ -498,7 +509,7 @@ public class DataListElement implements UIElement {
 			 * @return The value, shown by its label: a number in the number format of the user,
 			 *         any other value by its label. <code>null</code> for an empty text.
 			 */
-			Object getValue(TLObject row, Object... inputs);
+			Object getValue(Object row, Object... inputs);
 
 		}
 
@@ -518,7 +529,7 @@ public class DataListElement implements UIElement {
 			 *        The values of the {@link Config#getInputs() inputs} of the list, in their order.
 			 * @return The CSS classes, several separated by space, <code>null</code> for none.
 			 */
-			String getCssClass(TLObject row, Object... inputs);
+			String getCssClass(Object row, Object... inputs);
 
 		}
 
@@ -537,7 +548,7 @@ public class DataListElement implements UIElement {
 			 * @param inputs
 			 *        The values of the {@link Config#getInputs() inputs} of the list, in their order.
 			 */
-			boolean test(TLObject row, Object... inputs);
+			boolean test(Object row, Object... inputs);
 
 		}
 
@@ -559,7 +570,7 @@ public class DataListElement implements UIElement {
 			 *         encoded form of an icon, e.g. <code>css:fas fa-user</code>, image data, or
 			 *         an object whose icon is shown.
 			 */
-			ThemeImage getImage(TLObject row, Object... inputs);
+			ThemeImage getImage(Object row, Object... inputs);
 
 		}
 	}
@@ -689,7 +700,8 @@ public class DataListElement implements UIElement {
 		String CONTENT = "content";
 
 		/**
-		 * The model attribute shown. Use {@link #getValue()} instead for a computed value.
+		 * The model attribute shown. Use {@link #getValue()} instead for a computed value, and for a
+		 * row that is no model object, e.g. a dictionary.
 		 *
 		 * <p>
 		 * Ignored with a {@link #getContent() template}.
@@ -765,7 +777,7 @@ public class DataListElement implements UIElement {
 
 		/**
 		 * The model attribute shown on this line (the normal case). Use {@link #getValue()} instead
-		 * for a computed line.
+		 * for a computed line, and for a row that is no model object, e.g. a dictionary.
 		 */
 		@Name(ATTRIBUTE)
 		@Nullable
@@ -828,10 +840,12 @@ public class DataListElement implements UIElement {
 	 *        lines, <code>null</code> for a line without value.
 	 * @param selectable
 	 *        See {@link Config#getSelectable()}, <code>null</code> for none.
+	 * @param rowKey
+	 *        See {@link Config#getRowKey()}, never <code>null</code>.
 	 */
 	record RowFunctions(Config.RowValue groupBy, Config.RowCssClass cssClass, Config.RowValue leadingName,
 			Config.RowImage leadingImage, Config.RowValue trailingValue, List<Config.RowValue> lineValues,
-			Config.RowCondition selectable) {
+			Config.RowCondition selectable, RowFunction<Object> rowKey) {
 
 		/**
 		 * Instantiates the functions of the given configuration.
@@ -853,7 +867,8 @@ public class DataListElement implements UIElement {
 				leading == null ? null : context.getInstance(leading.getImage()),
 				trailing == null ? null : context.getInstance(trailing.getValue()),
 				lineValues,
-				context.getInstance(config.getSelectable()));
+				context.getInstance(config.getSelectable()),
+				RowFunction.rowKey(context, config));
 		}
 
 	}

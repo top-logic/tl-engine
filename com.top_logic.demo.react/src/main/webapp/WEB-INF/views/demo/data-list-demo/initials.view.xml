@@ -1,0 +1,116 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<!--
+	A <data-list> whose rows are no stored objects: for each initial of the last names, the script
+	computes a dictionary of the initial, the number of contacts and a text naming them. The lines, the
+	avatar and the badge compute what they show from the dictionary (value="row -> $row['contacts']");
+	an attribute would need a model object.
+	
+	The dictionaries are computed anew with every update. The row-key says that the initial identifies
+	a row, so the selected initial stays selected when its content changes, and the detail shows the new
+	content. To see it, select an initial and switch "Show e-mail addresses" on and off: the text of the
+	entries and of the detail changes, the selection stays. The same happens when a contact is created on
+	the tab "Contacts".
+	
+	The menu of an entry copies the text: a command gets the dictionary from the channel "row".
+-->
+<view>
+	<channels>
+		<channel name="initial"/>
+		<channel name="byEmail"
+			init="false"
+		/>
+	</channels>
+
+	<adaptive-detail selection="initial">
+		<home-label>
+			<en>Initials</en>
+			<de>Anfangsbuchstaben</de>
+		</home-label>
+		<selector>
+			<panel>
+				<title>
+					<en>Contacts by initial</en>
+					<de>Kontakte nach Anfangsbuchstabe</de>
+				</title>
+				<inset>
+					<fields>
+						<value-input
+							type="tl.core:Boolean"
+							value="byEmail"
+						>
+							<label>
+								<en>Show e-mail addresses</en>
+								<de>E-Mail-Adressen anzeigen</de>
+							</label>
+							<input-control class="com.top_logic.layout.view.form.BooleanControlProvider"
+								display="switch"
+							/>
+						</value-input>
+					</fields>
+				</inset>
+				<data-list
+					inputs="byEmail"
+					observed-types="Contacts:PersonContact"
+					row-key="$row['initial']"
+					selection="initial"
+				>
+					<rows><![CDATA[byEmail -> {
+		nameOf = c -> $c.get(`Contacts:PersonContact#name`);
+		textOf = c -> if($byEmail == true, $c.get(`Contacts:PersonContact#email`), list($c.get(`Contacts:PersonContact#firstname`), $nameOf($c)).filter(part -> !isEmpty($part)).join(' '));
+		initialOf = c -> if(isEmpty($nameOf($c)), '#', $nameOf($c).subString(0, 1).toUpperCase());
+		contacts = all(`Contacts:PersonContact`);
+		$contacts.map($initialOf).toSet().sort().map(initial -> {
+			members = $contacts.filter(c -> $initialOf($c) == $initial);
+			{
+				'initial': $initial,
+				'count': $members.size(),
+				'contacts': $members.map($textOf).filter(text -> !isEmpty($text)).sort().join(', ')
+			}
+		})
+	}]]></rows>
+					<leading name="row -> $row['initial']"/>
+					<lines>
+						<line value="row -> $row['initial']"/>
+						<line
+							emphasis="secondary"
+							value="row -> $row['contacts']"
+						/>
+					</lines>
+					<trailing
+						display="badge"
+						value="row -> $row['count']"
+					/>
+					<empty-text>
+						<en>No contacts</en>
+						<de>Keine Kontakte</de>
+					</empty-text>
+					<row-commands>
+						<generic-command
+							image="css:bi bi-copy"
+							inputs="row"
+						>
+							<label>
+								<en>Copy text</en>
+								<de>Text kopieren</de>
+							</label>
+							<copy-to-clipboard expr="$row['contacts']"/>
+						</generic-command>
+					</row-commands>
+				</data-list>
+			</panel>
+		</selector>
+		<detail>
+			<panel with-inset="true">
+				<title>
+					<en>Contacts</en>
+					<de>Kontakte</de>
+				</title>
+				<text
+					input="initial"
+					value="$initial['contacts']"
+				/>
+			</panel>
+		</detail>
+	</adaptive-detail>
+</view>

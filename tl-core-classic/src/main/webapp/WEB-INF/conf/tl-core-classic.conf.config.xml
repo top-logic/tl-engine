@@ -759,6 +759,9 @@
 					<handler id="resetTaskActive" class="com.top_logic.util.sched.layout.active.ResetTaskActiveCommand"
 						group="Write" target="selection(self())" image="theme:ICON_UNDO"
 					/>
+					<handler id="resetTaskPosition" class="com.top_logic.util.sched.layout.ResetTaskPositionCommand"
+						group="Write" target="selection(self())" image="theme:ICONS_HISTORY"
+					/>
 					<handler id="releaseTaskClusterLock" class="com.top_logic.util.sched.layout.ReleaseTaskClusterLockCommand"
 						group="Write" 
 						confirmation="com.top_logic.tool.boundsec.confirm.DefaultConfirmation"

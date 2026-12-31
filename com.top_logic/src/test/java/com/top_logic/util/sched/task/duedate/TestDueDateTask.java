@@ -302,7 +302,11 @@ public class TestDueDateTask extends BasicTestCase {
 		create("a", System.currentTimeMillis());
 		waitFor("The date is skipped.", () -> task.getPosition().getTime() > deactivated);
 
+		assertNull("Not activated.", DueDateTask.getActivationMessage(task, false));
 		_scheduler.activate(task);
+		assertEquals(I18NConstants.ACTIVATED_WITHOUT_MISSED_DATES__TASK.fill(Scheduler.getTaskLabel(task)),
+			DueDateTask.getActivationMessage(task, false));
+		assertNull("Was active before.", DueDateTask.getActivationMessage(task, true));
 		int calculations = task.getCalculations();
 		task.requestSchedule();
 		waitFor("Calculated.", () -> task.getCalculations() > calculations);
@@ -353,6 +357,7 @@ public class TestDueDateTask extends BasicTestCase {
 			without.getPositionResetProblem());
 		assertNull(without.getPosition());
 		without.setHidden(() -> true);
+		assertNull("Misses no date.", DueDateTask.getActivationMessage(without, false));
 
 		CountDownLatch release = latch();
 		CountDownLatch blocked = latch();
@@ -368,6 +373,12 @@ public class TestDueDateTask extends BasicTestCase {
 			fail("Future.");
 		} catch (TopLogicException ex) {
 			assertEquals(I18NConstants.ERROR_RESET_TO_FUTURE, ex.getErrorKey());
+		}
+		try {
+			inSystemContext(() -> task.resetPosition(null));
+			fail("Missing time.");
+		} catch (TopLogicException ex) {
+			assertEquals(I18NConstants.ERROR_RESET_WITHOUT_TIME, ex.getErrorKey());
 		}
 
 		create("a", System.currentTimeMillis());

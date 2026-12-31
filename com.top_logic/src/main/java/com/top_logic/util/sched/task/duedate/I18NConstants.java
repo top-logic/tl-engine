@@ -58,6 +58,17 @@ public class I18NConstants extends I18NConstantsBase {
 	 */
 	public static ResKey ERROR_RESET_TO_FUTURE;
 
+	/**
+	 * @en Enter the time since which everything is to be processed again.
+	 */
+	public static ResKey ERROR_RESET_WITHOUT_TIME;
+
+	/**
+	 * @en The task "{0}" is active. Dates that have passed while it was inactive are not processed.
+	 *     To process them, reset the position of the task to the time of its deactivation.
+	 */
+	public static ResKey1 ACTIVATED_WITHOUT_MISSED_DATES__TASK;
+
 	static {
 		initConstants(I18NConstants.class);
 	}

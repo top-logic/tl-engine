@@ -5,6 +5,8 @@
  */
 package com.top_logic.layout.view.admin.system;
 
+import java.util.function.Consumer;
+
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
@@ -12,6 +14,7 @@ import com.top_logic.basic.config.annotation.Mandatory;
 import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.Nullable;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
+import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.CommandErrors;
 import com.top_logic.layout.view.ViewContext;
@@ -20,6 +23,7 @@ import com.top_logic.layout.view.command.ViewAction;
 import com.top_logic.layout.view.command.WithResultActions;
 import com.top_logic.util.sched.Scheduler;
 import com.top_logic.util.sched.task.Task;
+import com.top_logic.util.sched.task.duedate.DueDateTask;
 
 /**
  * {@link ViewAction} returning the current tasks of the {@link Scheduler} for display in a table,
@@ -58,6 +62,10 @@ public class SchedulerTaskAction implements ViewAction {
 
 		/**
 		 * Make the selected task active cluster-wide.
+		 *
+		 * <p>
+		 * The user is told when the task does not process the dates it has missed.
+		 * </p>
 		 *
 		 * @see Scheduler#activate(Task)
 		 */
@@ -162,13 +170,13 @@ public class SchedulerTaskAction implements ViewAction {
 					}
 					break;
 				case ACTIVATE:
-					scheduler.activate(task);
+					reportActivation(context, task, scheduler::activate);
 					break;
 				case DEACTIVATE:
 					scheduler.deactivate(task);
 					break;
 				case RESET:
-					scheduler.resetActive(task);
+					reportActivation(context, task, scheduler::resetActive);
 					break;
 				case RELEASE_CLUSTER_LOCK:
 					scheduler.releaseClusterLock(task);
@@ -179,6 +187,19 @@ public class SchedulerTaskAction implements ViewAction {
 		} catch (RuntimeException ex) {
 			CommandErrors.report(context.getErrorSink(), I18NConstants.ERROR_SCHEDULER_TASK__NAME.fill(label(task)), ex,
 				"Operation '" + _mode + "' on task '" + task.getName() + "'", SchedulerTaskAction.class);
+		}
+	}
+
+	/**
+	 * Performs the given change, telling the user about dates the task has missed while it was
+	 * inactive.
+	 */
+	private static void reportActivation(ReactContext context, Task task, Consumer<Task> change) {
+		boolean activeBefore = Scheduler.getSchedulerInstance().isActive(task);
+		change.accept(task);
+		ResKey message = DueDateTask.getActivationMessage(task, activeBefore);
+		if (message != null) {
+			ViewMessages.warning(context, message);
 		}
 	}
 

@@ -12,6 +12,7 @@ import com.top_logic.util.sched.Scheduler;
 import com.top_logic.util.sched.layout.table.results.TaskResultAccessor;
 import com.top_logic.util.sched.task.Task;
 import com.top_logic.util.sched.task.TaskState;
+import com.top_logic.util.sched.task.duedate.DueDateTask;
 import com.top_logic.util.sched.task.log.TaskLog;
 import com.top_logic.util.sched.task.log.TaskLogWrapper;
 import com.top_logic.util.sched.task.result.TaskResult;
@@ -75,6 +76,13 @@ public class TaskAccessor extends ReadOnlyAccessor<Task> {
 	public static final String CLUSTER_LOCK = "clusterLock";
 
 	/**
+	 * The time up to which a {@link DueDateTask} has processed everything.
+	 *
+	 * @see DueDateTask#getPosition()
+	 */
+	public static final String POSITION = "position";
+
+	/**
 	 * @see Task#needsMaintenanceMode()
 	 */
 	public static final String NEEDS_MAINTENANCE_MODE = "needsMaintenanceMode";
@@ -116,6 +124,9 @@ public class TaskAccessor extends ReadOnlyAccessor<Task> {
 		}
 		else if (CLUSTER_LOCK.equals(aProperty)) {
 			return getClusterLockValue(aTask);
+		}
+		else if (POSITION.equals(aProperty)) {
+			return aTask instanceof DueDateTask<?, ?> dueDateTask ? dueDateTask.getPosition() : null;
 		}
 		else if (NEEDS_MAINTENANCE_MODE.equals(aProperty)) {
 			return Boolean.valueOf(aTask.needsMaintenanceMode());

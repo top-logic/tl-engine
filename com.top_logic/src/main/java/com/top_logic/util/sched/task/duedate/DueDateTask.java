@@ -38,6 +38,7 @@ import com.top_logic.util.error.TopLogicException;
 import com.top_logic.util.model.CompatibilityService;
 import com.top_logic.util.sched.Scheduler;
 import com.top_logic.util.sched.task.DataDrivenTask;
+import com.top_logic.util.sched.task.Task;
 import com.top_logic.util.sched.task.TaskState;
 import com.top_logic.util.sched.task.composite.CompositeTask;
 import com.top_logic.util.sched.task.impl.TaskImpl;
@@ -604,15 +605,39 @@ public abstract class DueDateTask<T extends TLObject, C extends DueDateTask.Conf
 	}
 
 	/**
+	 * What an administrator who has just changed the active state of the given task has to know.
+	 *
+	 * @param task
+	 *        Any {@link Task}.
+	 * @param activeBefore
+	 *        Whether the task was {@link Scheduler#isActive(Task) active} before the change.
+	 * @return The message that dates have been skipped, if the change has activated a task that
+	 *         {@link #isPositionRemembered() remembers its position}, <code>null</code> otherwise.
+	 */
+	public static ResKey getActivationMessage(Task task, boolean activeBefore) {
+		if (activeBefore || !(task instanceof DueDateTask<?, ?> dueDateTask) || !dueDateTask.isPositionRemembered()) {
+			return null;
+		}
+		Scheduler scheduler = dueDateTask.getScheduler().getElse(null);
+		if (scheduler == null || !scheduler.isActive(task)) {
+			return null;
+		}
+		return I18NConstants.ACTIVATED_WITHOUT_MISSED_DATES__TASK.fill(Scheduler.getTaskLabel(task));
+	}
+
+	/**
 	 * Processes everything again since the given time, including what has already been done.
 	 *
 	 * @param time
 	 *        The new position.
 	 * @throws TopLogicException
-	 *         If this is {@link #getPositionResetProblem() currently not possible}, or the time is in
-	 *         the future.
+	 *         If this is {@link #getPositionResetProblem() currently not possible}, or the time is
+	 *         missing or in the future.
 	 */
 	public final void resetPosition(Date time) {
+		if (time == null) {
+			throw new TopLogicException(I18NConstants.ERROR_RESET_WITHOUT_TIME);
+		}
 		ResKey problem = getPositionResetProblem();
 		if (problem != null) {
 			throw new TopLogicException(problem);

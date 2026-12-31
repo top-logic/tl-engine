@@ -1,13 +1,14 @@
-import { React, useTLState, useTLCommand, useChoiceValue, rootClassName, useFieldLabelProps, OptionValues, optionTooltipProps, useScrollStrip } from 'tl-react-bridge';
-import type { TLCellProps, DropdownSelectStateJson } from 'tl-react-bridge';
+import {
+  React, useTLState, useTLCommand, useChoiceValue, rootClassName, useFieldLabelProps, OptionValues,
+  optionTooltipProps, useScrollStrip, useRadioSegments, ORIENTATION_HORIZONTAL, OptionGroupBlock, optionBlocks,
+  optionGroupsClass,
+} from 'tl-react-bridge';
+import type { TLCellProps, DropdownSelectStateJson, OptionBlock } from 'tl-react-bridge';
 import { ARG_OPTION, CMD_GOTO, OptionContent, optionRoleAttr } from './selectOptions';
 import type { OptionDescriptor } from './selectOptions';
-import type { OptionBlock } from './optionGroups';
 import { fieldStateAttrs, showsValueOnly } from './form/fieldState';
-import { radioArrowTarget } from './radioGroupKey';
-import { ORIENTATION_HORIZONTAL, OptionGroupBlock, optionBlocks, optionGroupsClass } from './optionGroups';
 
-const { useCallback, useMemo, useRef } = React;
+const { useCallback, useMemo } = React;
 
 /** The selected segment to keep in view; in a field taking several values, the first one. */
 function selectedSegment(bar: HTMLElement): Element | null {
@@ -98,8 +99,6 @@ const TLSegmentedChoice: React.FC<TLCellProps> = ({ controlId }) => {
   const mandatory = state.mandatory === true;
   const disabled = state.disabled === true;
 
-  const segmentRefs = useRef<(HTMLButtonElement | null)[]>([]);
-
   const selectedIds = useMemo(() => new Set(value.map((v) => v.value)), [value]);
   const blocks = useMemo(() => optionBlocks(options, state.groups), [options, state.groups]);
 
@@ -115,6 +114,9 @@ const TLSegmentedChoice: React.FC<TLCellProps> = ({ controlId }) => {
     revealKey: multiSelect ? undefined : selectedIndex, target: selectedSegment, wheel: false,
   });
 
+  /** Reveals a segment in the bar of the options without groups. */
+  const revealInBar = useCallback((segment: Element) => strip.reveal(segment, true), [strip]);
+
   /** Leads to the place the given option is displayed at. */
   const goto = useCallback(
     (optionValue: string) => {
@@ -124,18 +126,10 @@ const TLSegmentedChoice: React.FC<TLCellProps> = ({ controlId }) => {
   );
 
   // The radio pattern: the arrows move the selection, so the bar is operated without the pointer.
-  const handleKeyDown = useCallback(
-    (e: React.KeyboardEvent) => {
-      if (multiSelect || disabled || options.length === 0) return;
-      const next = radioArrowTarget(e, selectedIndex, options.length);
-      if (next === null) return;
-      // Without scrolling: the bar reveals the focused segment by itself, a focus scrolling into view
-      // would scroll every ancestor as well.
-      segmentRefs.current[next]?.focus({ preventScroll: true });
-      choose([options[next]]);
-    },
-    [multiSelect, disabled, options, selectedIndex, choose]
-  );
+  const segments = useRadioSegments({
+    count: options.length, selected: selectedIndex, radio: !multiSelect, disabled,
+    onSelect: (index) => choose([options[index]]),
+  });
 
   if (showsValueOnly(state)) {
     return (
@@ -143,25 +137,17 @@ const TLSegmentedChoice: React.FC<TLCellProps> = ({ controlId }) => {
     );
   }
 
-  // Exactly one segment is reachable by Tab; within the bar the arrows move on, which is what makes
-  // a group of radios one stop in the tab order rather than one stop per option.
-  const tabStop = selectedIndex < 0 ? 0 : selectedIndex;
-
-  const revealInBar = useCallback((segment: Element) => strip.reveal(segment, true), [strip]);
-
   const renderSegment = (option: OptionDescriptor, index: number, reveal: RevealSegment) => {
     const selected = selectedIds.has(option.value);
     return (
       <button
         key={option.value}
-        ref={(element) => {
-          segmentRefs.current[index] = element;
-        }}
+        ref={(element) => segments.setSegment(index, element)}
         type="button"
         role={multiSelect ? undefined : 'radio'}
         aria-checked={multiSelect ? undefined : selected}
         aria-pressed={multiSelect ? selected : undefined}
-        tabIndex={multiSelect || index === tabStop ? 0 : -1}
+        tabIndex={segments.tabIndexOf(index)}
         className="tl-segmented__segment tl-type-label"
         data-tl-role={optionRoleAttr(option)}
         disabled={disabled}
@@ -186,7 +172,7 @@ const TLSegmentedChoice: React.FC<TLCellProps> = ({ controlId }) => {
       className={rootClassName(
         state, blocks ? optionGroupsClass(state.orientation === ORIENTATION_HORIZONTAL) : 'tl-segmented')}
       {...fieldStateAttrs(state, !multiSelect)}
-      onKeyDown={handleKeyDown}
+      onKeyDown={segments.onKeyDown}
       onFocus={blocks ? undefined : (e) => strip.reveal(e.target, true)}
     >
       {blocks

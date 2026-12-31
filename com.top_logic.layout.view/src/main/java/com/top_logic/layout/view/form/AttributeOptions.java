@@ -280,10 +280,17 @@ public class AttributeOptions {
 	 * <p>
 	 * The source of the options decides, as it decides the options themselves: an options
 	 * annotation states its own order through {@link Generator#getOptionOrder()}, where
-	 * {@link OptionsByExpression} keeps the order its expression computes unless it is asked to
-	 * sort alphabetically. The classifiers of an enumeration and the constants of an enum datatype
-	 * have an order of their own and are offered in it. The instances of a class have none and are
-	 * sorted by their labels.
+	 * {@link OptionsByExpression} keeps the order its expression computes only when it is asked to.
+	 * The classifiers of an enumeration and the constants of an enum datatype have an order of their
+	 * own and are offered in it. The instances of a class have none and are sorted by their labels, as
+	 * are the classifiers of an enumeration that is not {@link TLEnumeration#isOrdered() ordered}.
+	 * </p>
+	 *
+	 * <p>
+	 * Classifiers and objects computed by an options annotation that sorts them without having been
+	 * asked for an order, see {@link Generator#getStatedOrder()}, are offered in their
+	 * {@link ValueOrder}: the options then stand in the same order as the
+	 * {@link #valueOrderFor(TLStructuredTypePart) values} chosen from them.
 	 * </p>
 	 *
 	 * @param part
@@ -293,17 +300,29 @@ public class AttributeOptions {
 		Generator generator = AttributeOperations.getOptions(part);
 		if (generator != null) {
 			Comparator<?> order = generator.getOptionOrder();
-			// The order a generator states to keep its options as computed.
-			return order == Equality.INSTANCE ? null : order;
+			if (order == null || order == Equality.INSTANCE) {
+				// The options are offered as computed.
+				return null;
+			}
+			boolean stated = generator.getStatedOrder() != null;
+			return !stated && isObjectType(part.getType()) ? new ValueOrder(labelsFor(part)) : order;
 		}
 		TLType type = part.getType();
+		if (type instanceof TLEnumeration enumeration) {
+			return classifierOrder(enumeration);
+		}
 		if (type instanceof TLPrimitive primitive && isEnumDatatype(primitive)) {
 			return null;
 		}
-		if (type instanceof TLEnumeration) {
-			return null;
-		}
 		return byLabel();
+	}
+
+	/**
+	 * The order the classifiers of the given enumeration are offered in, {@code null} for the order
+	 * the enumeration lists them in.
+	 */
+	private static Comparator<?> classifierOrder(TLEnumeration enumeration) {
+		return enumeration.isOrdered() ? null : new ValueOrder();
 	}
 
 	/**
@@ -335,7 +354,8 @@ public class AttributeOptions {
 	 * <p>
 	 * The counterpart of {@link #orderFor(TLStructuredTypePart)} for a value that no attribute
 	 * holds: the classifiers of an enumeration and the constants of an enum datatype are offered in
-	 * their own order, the instances of a class sorted by their labels.
+	 * their own order, the instances of a class and the classifiers of an enumeration that is not
+	 * {@link TLEnumeration#isOrdered() ordered} sorted by their labels.
 	 * </p>
 	 *
 	 * @param type
@@ -345,7 +365,7 @@ public class AttributeOptions {
 		if (type instanceof TLClass) {
 			return byLabel();
 		}
-		return null;
+		return type instanceof TLEnumeration enumeration ? classifierOrder(enumeration) : null;
 	}
 
 	/**
@@ -356,8 +376,8 @@ public class AttributeOptions {
 	 * <p>
 	 * An order the options annotation explicitly states, see {@link Generator#getStatedOrder()}, also
 	 * applies to the values. Otherwise the values themselves decide, see {@link #valueOrderFor(TLType)},
-	 * whatever order the options are offered in. Nothing is computed for the order, in particular not
-	 * the options.
+	 * which is the order the options are offered in as well, unless the options annotation asks to
+	 * keep the order it computes. Nothing is computed for the order, in particular not the options.
 	 * </p>
 	 *
 	 * @param part
@@ -376,8 +396,9 @@ public class AttributeOptions {
 		if (isObjectType(part.getType())) {
 			return new ValueOrder(labelsFor(part));
 		}
-		// Values of a primitive type are sorted only as the options they are chosen from.
-		return generator == null ? null : orderFor(part);
+		// Other values of a primitive type are sorted only as the options they are chosen from.
+		Comparator<?> optionOrder = generator == null ? null : orderFor(part);
+		return optionOrder != null ? optionOrder : valueOrderFor(part.getType());
 	}
 
 	/**
@@ -385,16 +406,18 @@ public class AttributeOptions {
 	 * or {@code null} to display them as given.
 	 *
 	 * <p>
-	 * Classifiers and objects are displayed in their {@link ValueOrder}: the classifiers in the
-	 * order of their enumeration, the objects sorted by their labels. A value of a primitive type has
-	 * no such order.
+	 * Classifiers, objects and the constants of an enum datatype are displayed in their
+	 * {@link ValueOrder}: the classifiers and constants in the order of their enumeration, the objects
+	 * sorted by their labels. Any other value of a primitive type has no such order.
 	 * </p>
 	 *
 	 * @param type
 	 *        The model type of the values.
 	 */
 	public static Comparator<?> valueOrderFor(TLType type) {
-		return isObjectType(type) ? new ValueOrder() : null;
+		boolean arranged = isObjectType(type)
+			|| type instanceof TLPrimitive primitive && isEnumDatatype(primitive);
+		return arranged ? new ValueOrder() : null;
 	}
 
 	/**

@@ -122,11 +122,11 @@ public final class OptionGroups {
 	}
 
 	/**
-	 * Whether the given order of options sorts them by their labels, so that their groups are
-	 * sorted by their headings.
+	 * Whether the groups of options offered in the given order are sorted by their headings: the
+	 * order sorts the options by their labels, or by what they are, as {@link ValueOrder} does.
 	 */
 	public static boolean sortsByLabel(Comparator<?> optionOrder) {
-		return optionOrder instanceof LabelComparator;
+		return optionOrder instanceof LabelComparator || optionOrder instanceof ValueOrder;
 	}
 
 }

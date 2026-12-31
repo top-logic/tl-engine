@@ -5,6 +5,9 @@
  */
 package test.com.top_logic.layout.view.form;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 
 import junit.framework.Test;
@@ -21,8 +24,10 @@ import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.element.config.annotation.TLOptions;
 import com.top_logic.element.meta.kbbased.storage.mappings.DoubleMapping;
+import com.top_logic.element.meta.kbbased.storage.mappings.JavaEnumMapping;
 import com.top_logic.element.meta.kbbased.storage.mappings.LongMapping;
 import com.top_logic.layout.LabelComparator;
+import com.top_logic.layout.react.control.select.OptionGroups;
 import com.top_logic.layout.react.control.select.OptionOrder;
 import com.top_logic.layout.react.control.select.ValueOrder;
 import com.top_logic.layout.view.form.AttributeOptions;
@@ -33,6 +38,7 @@ import com.top_logic.model.TLModule;
 import com.top_logic.model.TLPrimitive.Kind;
 import com.top_logic.model.TLStructuredTypePart;
 import com.top_logic.model.annotate.util.AttributeSettings;
+import com.top_logic.model.config.annotation.UnorderedEnum;
 import com.top_logic.model.impl.TLModelImpl;
 import com.top_logic.model.search.expr.config.ExprFormat;
 import com.top_logic.model.search.providers.OptionsByExpression;
@@ -168,10 +174,10 @@ public class TestAttributeOptionsOrder extends TestCase {
 	}
 
 	/**
-	 * Options sorted alphabetically by default only do not state an order for the values, while an
-	 * alphabetical order asked for explicitly applies to classifiers as well.
+	 * The classifiers an expression computes are offered in the order of their enumeration, the order
+	 * the values stand in, while an alphabetical order asked for explicitly applies to both.
 	 */
-	public void testOnlyAnExplicitOrderOfTheOptionsAppliesToTheValues() throws Exception {
+	public void testClassifiersOfAnExpressionAreOfferedAsTheValuesAreDisplayed() throws Exception {
 		TLEnumeration status = _model.addEnumeration(_module, _module, "Status");
 		TLClassifier open = TLModelUtil.addClassifier(status, "open");
 		TLClassifier closed = TLModelUtil.addClassifier(status, "closed");
@@ -180,11 +186,54 @@ public class TestAttributeOptionsOrder extends TestCase {
 		TLStructuredTypePart explicit = _model.addClassProperty(_row, "explicit", status);
 		explicit.setAnnotation(options(OPTIONS_FUNCTION, true));
 
-		assertNotNull("The options are sorted.", AttributeOptions.orderFor(byDefault));
-		assertEquals(List.of(open, closed),
-			ValueOrder.sorted(List.of(closed, open), AttributeOptions.valueOrderFor(byDefault)));
-		assertEquals(List.of(closed, open),
-			ValueOrder.sorted(List.of(open, closed), AttributeOptions.valueOrderFor(explicit)));
+		assertOptionsAndValues(List.of(open, closed), byDefault);
+		assertOptionsAndValues(List.of(closed, open), explicit);
+	}
+
+	/** The groups of options offered in the order of what they are, are sorted by their headings. */
+	public void testGroupsOfClassifiersAreSortedByHeading() throws Exception {
+		TLStructuredTypePart part =
+			_model.addClassProperty(_row, "status", _model.addEnumeration(_module, _module, "Status"));
+		part.setAnnotation(options(OPTIONS_FUNCTION, null));
+
+		assertTrue(OptionGroups.sortsByLabel(AttributeOptions.orderFor(part)));
+	}
+
+	/** The classifiers of an enumeration without order are offered and displayed by label. */
+	public void testAnUnorderedEnumerationIsOfferedAsItsValuesAreDisplayed() {
+		TLEnumeration tag = _model.addEnumeration(_module, _module, "Tag");
+		tag.setAnnotation(TypedConfiguration.newConfigItem(UnorderedEnum.class));
+		TLClassifier zebra = TLModelUtil.addClassifier(tag, "zebra");
+		TLClassifier ant = TLModelUtil.addClassifier(tag, "ant");
+
+		assertOptionsAndValues(List.of(ant, zebra), _model.addClassProperty(_row, "tag", tag));
+		assertEquals(List.of(ant, zebra), ValueOrder.sorted(List.of(zebra, ant), AttributeOptions.orderFor(tag)));
+	}
+
+	/** The constants of an enum datatype are offered and displayed in the order they are declared in. */
+	@SuppressWarnings({ "rawtypes", "unchecked" })
+	public void testTheConstantsOfAnEnumDatatypeFollowTheirDeclaration() throws Exception {
+		JavaEnumMapping.Config<?> mapping = TypedConfiguration.newConfigItem(JavaEnumMapping.Config.class);
+		mapping.update(mapping.descriptor().getProperty("enum"), OptionOrder.class);
+		TLStructuredTypePart part = _model.addClassProperty(_row, "orders", TLModelUtil.addDatatype(_module, _module,
+			"Order", Kind.CUSTOM, new JavaEnumMapping(null, mapping)));
+
+		List<OptionOrder> declared = List.of(OptionOrder.values());
+		assertEquals(declared, options(part));
+		assertNull(AttributeOptions.orderFor(part));
+		assertEquals(declared, ValueOrder.sorted(reversed(declared), AttributeOptions.valueOrderFor(part)));
+	}
+
+	private static void assertOptionsAndValues(List<?> expected, TLStructuredTypePart part) {
+		for (Comparator<?> order : List.of(AttributeOptions.orderFor(part), AttributeOptions.valueOrderFor(part))) {
+			assertEquals(expected, ValueOrder.sorted(reversed(expected), order));
+		}
+	}
+
+	private static List<Object> reversed(List<?> values) {
+		List<Object> result = new ArrayList<>(values);
+		Collections.reverse(result);
+		return result;
 	}
 
 	/** An order the options expression is asked for also applies to the values. */

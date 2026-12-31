@@ -1076,6 +1076,11 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	/** @see #setNaturalHeight(boolean) */
 	private boolean _naturalHeight;
 
+	/** @see #setRowCheck(Runnable) */
+	private Runnable _rowCheck = () -> {
+		// Nothing to check.
+	};
+
 	/** Whether rows may be dragged at all. */
 	private boolean _dragEnabled;
 
@@ -1422,10 +1427,31 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	}
 
 	/**
+	 * Sets what brings the rows up to date before the owner of the table lets it draw them again.
+	 *
+	 * <p>
+	 * What the owner reads to decide about columns, filters and dragging may change before it has
+	 * learned that the rows themselves changed. The table therefore runs the given action first
+	 * whenever a method that draws the rows at hand again is called: {@link #setAbsentColumns(Set)},
+	 * {@link #applyNamedFilter(String)}, {@link #clearFilter()}, {@link #search(String)},
+	 * {@link #refreshFilters()}, {@link #repaintRows()}, {@link #setDragEnabled(boolean)} and
+	 * {@link #refreshDragSource()}.
+	 * </p>
+	 *
+	 * @param rowCheck
+	 *        Takes the rows out that must not be drawn any more, and calls {@link #refreshData()} if
+	 *        there were any. Called again from within that refresh, it must find nothing to do.
+	 */
+	public void setRowCheck(Runnable rowCheck) {
+		_rowCheck = rowCheck;
+	}
+
+	/**
 	 * Switches dragging of rows on or off, keeping the kind and the predicate given to
 	 * {@link #setDragSource(String, Predicate)}.
 	 */
 	public void setDragEnabled(boolean enabled) {
+		_rowCheck.run();
 		Object update = beginUpdate();
 		try {
 			_dragEnabled = enabled;
@@ -1441,6 +1467,7 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 * rows, after its answer may have changed.
 	 */
 	public void refreshDragSource() {
+		_rowCheck.run();
 		updateViewport(_viewportStart, _viewportCount);
 	}
 
@@ -1891,6 +1918,7 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 * </p>
 	 */
 	public void refreshFilters() {
+		_rowCheck.run();
 		followRows(_bufferedStart, _bufferedKeys);
 		buildFullState();
 	}
@@ -1911,6 +1939,7 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 * </p>
 	 */
 	public void repaintRows() {
+		_rowCheck.run();
 		if (_selectable != null || hasSubtreeSelection()) {
 			// The rules of the selection may read what changed.
 			reevaluateSelection();
@@ -3114,6 +3143,7 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 		if (columns.equals(_view.absentColumns())) {
 			return;
 		}
+		_rowCheck.run();
 		rearrange(() -> _view.setAbsentColumns(columns));
 	}
 
@@ -4145,6 +4175,7 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 			clearFilter();
 			return;
 		}
+		_rowCheck.run();
 		changeFilter(() -> _view.applyNamedFilter(id));
 	}
 
@@ -4194,6 +4225,7 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 * </p>
 	 */
 	public void clearFilter() {
+		_rowCheck.run();
 		changeFilter(_view::clearFilter);
 	}
 
@@ -4222,6 +4254,7 @@ public class TableViewControl<R> extends ReactControl implements DragSourceContr
 	 *        The text to search for, {@code null} or empty to search for nothing.
 	 */
 	public void search(String term) {
+		_rowCheck.run();
 		changeFilter(() -> _view.search(term == null || term.isEmpty() ? null : TextFilterState.contains(term)));
 	}
 

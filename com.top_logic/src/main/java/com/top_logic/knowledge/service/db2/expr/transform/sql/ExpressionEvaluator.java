@@ -139,7 +139,7 @@ class ExpressionEvaluator implements ExpressionVisitor<SQLExpression, Void>,
 	 * Evaluates the given filter that must be <code>true</code> for each result row.
 	 */
 	public SQLExpression evaluateCondition(Expression filter) {
-		return evaluate(filter, ConditionUse.REQUIRED);
+		return evaluateTest(filter, ConditionUse.REQUIRED);
 	}
 
 	/**
@@ -147,6 +147,20 @@ class ExpressionEvaluator implements ExpressionVisitor<SQLExpression, Void>,
 	 */
 	public SQLExpression evaluateValue(Expression expr) {
 		return evaluate(expr, ConditionUse.VALUE);
+	}
+
+	/**
+	 * Evaluates the given boolean expression to an SQL condition.
+	 * 
+	 * <p>
+	 * An expression that delivers a boolean value (e.g. a literal, a parameter or an attribute) is
+	 * compared with <code>true</code>, because not all databases accept a value where a condition is
+	 * expected.
+	 * </p>
+	 */
+	private SQLExpression evaluateTest(Expression expr, ConditionUse use) {
+		SQLExpression result = evaluate(expr, use);
+		return isCondition(expr) ? result : eqSQL(result, literalBooleanValue(true));
 	}
 
 	private SQLExpression evaluate(Expression expr, ConditionUse use) {
@@ -184,13 +198,13 @@ class ExpressionEvaluator implements ExpressionVisitor<SQLExpression, Void>,
 		Expression right = expr.getRight();
 		switch (symbol) {
 			case AND: {
-				SQLExpression leftSql = left.visit(this, arg);
-				SQLExpression rightSql = right.visit(this, arg);
+				SQLExpression leftSql = evaluateTest(left, _use);
+				SQLExpression rightSql = evaluateTest(right, _use);
 				return SQLFactory.and(leftSql, rightSql);
 			}
 			case OR: {
-				SQLExpression leftSql = left.visit(this, arg);
-				SQLExpression rightSql = right.visit(this, arg);
+				SQLExpression leftSql = evaluateTest(left, _use);
+				SQLExpression rightSql = evaluateTest(right, _use);
 				return SQLFactory.or(leftSql, rightSql);
 			}
 
@@ -528,7 +542,7 @@ class ExpressionEvaluator implements ExpressionVisitor<SQLExpression, Void>,
 	public SQLExpression visitUnaryOperation(UnaryOperation expr, Void arg) {
 		switch (expr.getOperator()) {
 			case NOT:
-				return not(evaluate(expr.getExpr(), _use.negate()));
+				return not(evaluateTest(expr.getExpr(), _use.negate()));
 			case IS_NULL:
 				if (isCondition(expr.getExpr())) {
 					// The result of a test is either true or false.

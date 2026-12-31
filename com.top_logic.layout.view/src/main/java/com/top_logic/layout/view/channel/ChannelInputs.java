@@ -80,6 +80,28 @@ public class ChannelInputs {
 	}
 
 	/**
+	 * The current values of the given inputs for reading the rows a display shows, each without the
+	 * objects in it that are deleted.
+	 *
+	 * <p>
+	 * A channel computed from the same objects as another one may announce its new value after it. A
+	 * reader answering the change of the other one finds the deleted object still in this value.
+	 * </p>
+	 *
+	 * @param inputs
+	 *        The resolved input channels.
+	 *
+	 * @see DeletedObjects#withoutDeleted(Object)
+	 */
+	public static Object[] aliveArguments(List<ViewChannel> inputs) {
+		Object[] arguments = arguments(inputs);
+		for (int n = 0; n < arguments.length; n++) {
+			arguments[n] = DeletedObjects.withoutDeleted(arguments[n]);
+		}
+		return arguments;
+	}
+
+	/**
 	 * The values of the given inputs for a function: what the given channels hold at the time the
 	 * function reads them.
 	 *

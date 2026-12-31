@@ -504,7 +504,8 @@ public final class FieldSpec {
 	 * <p>
 	 * The source of the options decides: options with an order of their own - the classifiers of an
 	 * enumeration, the result of an options expression keeping the order it computes - are offered
-	 * as given, the instances of a class sorted by their labels.
+	 * as given, the instances of a class sorted by their labels, the classifiers an options expression
+	 * computes in their {@link ValueOrder}.
 	 * </p>
 	 */
 	public Comparator<?> getOptionOrder() {

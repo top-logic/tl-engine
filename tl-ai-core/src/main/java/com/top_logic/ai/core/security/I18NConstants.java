@@ -31,6 +31,15 @@ import com.top_logic.ai.core.security.RoleAccessPolicy.Dimension;
 public class I18NConstants extends I18NConstantsBase {
 
 	/**
+	 * Error when the computation of the subject of a run answers several objects or no object.
+	 *
+	 * @en The subject expression computed no single object; a run is about one object or about none.
+	 * @de Der Ausdruck für das Bezugsobjekt hat kein einzelnes Objekt berechnet; ein Lauf betrifft ein
+	 *     Objekt oder keines.
+	 */
+	public static ResKey ERROR_SUBJECT_NOT_ONE_OBJECT;
+
+	/**
 	 * Refusal shown when a role of the user explicitly forbids the requested agent.
 	 *
 	 * @en The agent {0} is not available to you: it is excluded for your role {1}.

@@ -49,6 +49,7 @@ import com.top_logic.layout.react.control.overlay.ContextMenuSupport;
 import com.top_logic.layout.react.control.overlay.ContextMenuTarget;
 import com.top_logic.layout.react.control.selection.ItemSelector;
 import com.top_logic.layout.react.control.upload.UploadArguments;
+import com.top_logic.layout.react.dirty.ChannelVetoException;
 import com.top_logic.layout.react.state.DataListState;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
@@ -522,6 +523,10 @@ public class DataListControl extends ReactControl implements ItemSelector, Uploa
 			} catch (RuntimeException ex) {
 				_selectedId = idBefore;
 				setSelection(before);
+				if (ex instanceof ChannelVetoException veto) {
+					// Selects the row of the click among equal ones, too.
+					throw veto.withContinuation(() -> handleSelect(args));
+				}
 				throw ex;
 			}
 		}

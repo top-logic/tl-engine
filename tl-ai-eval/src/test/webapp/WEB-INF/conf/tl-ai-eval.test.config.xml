@@ -59,6 +59,15 @@
 						/>
 					</factory>
 					<!--
+						What a test installs as the work of the tool, e.g. to wait until its call is
+						cancelled.
+					-->
+					<factory name="test-work">
+						<implementation class="com.top_logic.ai.tool.api.registry.ReflectiveToolFactory"
+							tool-class="com.top_logic.ai.eval.WorkTool"
+						/>
+					</factory>
+					<!--
 						webFetch reads a page of the fixture web (a host under .test) from FixtureWeb and
 						every other address with the real tool, so a scripted research run reads pages
 						without a network (#723).

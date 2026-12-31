@@ -56,6 +56,7 @@ public class ActivateTaskCommand extends TaskActiveCommand {
 			protected void doExecute(DisplayContext context) {
 				scheduler.activate(task);
 				notifyChanged(component, task);
+				showActivationMessage(context, task, false);
 			}
 		};
 	}

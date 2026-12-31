@@ -26,6 +26,7 @@ import com.top_logic.layout.form.model.AbstractFieldModel;
 import com.top_logic.layout.form.model.FieldModel;
 import com.top_logic.layout.form.model.FieldModelListener;
 import com.top_logic.layout.react.ReactContext;
+import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.form.ReactFormFieldControl;
 import com.top_logic.layout.react.control.form.ReactNumberInputControl;
 import com.top_logic.layout.react.protocol.PatchEvent;
@@ -93,6 +94,47 @@ public class TestReactFormFieldControl extends TestCase {
 			"typed", _field.state("value"));
 		assertEquals("No echo of the value the client already holds.",
 			List.of(), _queue.events());
+	}
+
+	/**
+	 * A value the client sent reaches it again where the container of the field was sent with the former
+	 * value meanwhile, e.g. because the change opened an area beside the field: the client has replaced
+	 * what it showed by the former value.
+	 */
+	public void testClientValueIsSentAfterTheContainerSentTheFormerOne() throws IOException {
+		TestReactContext context = new TestReactContext(_queue);
+		AbstractFieldModel model = new AbstractFieldModel("former");
+		Container container = new Container(context);
+		// Told before the field.
+		model.addListener(new FieldModelListener() {
+			@Override
+			public void onValueChanged(FieldModel source, Object oldValue, Object newValue) {
+				container.send();
+			}
+
+			@Override
+			public void onValidationChanged(FieldModel source) {
+				// Reacts to the value only.
+			}
+
+			@Override
+			public void onEditabilityChanged(FieldModel source, boolean editable) {
+				// Reacts to the value only.
+			}
+		});
+		TextControl field = new TextControl(context, model);
+		container._child = field;
+		container.send();
+		container.write(new TagWriter());
+		_queue.clear();
+
+		field.executeClientCommand("valueChanged", Map.of("value", "sent"));
+
+		assertEquals(2, _queue.events().size());
+		assertTrue(((PatchEvent) _queue.events().get(0)).getPatch().contains("former"));
+		StateEvent state = (StateEvent) _queue.events().get(1);
+		assertEquals(field.getID(), state.getControlId());
+		assertTrue(state.getState(), state.getState().contains("sent"));
 	}
 
 	/**
@@ -369,6 +411,23 @@ public class TestReactFormFieldControl extends TestCase {
 		_field.executeClientCommand("valueChanged", Map.of("value", "typed"));
 
 		assertEquals("", _model.getValue());
+	}
+
+	/**
+	 * A control displaying a field.
+	 */
+	private static final class Container extends ReactControl {
+
+		ReactControl _child;
+
+		Container(ReactContext context) {
+			super(context, null, "TLPanel");
+		}
+
+		/** Sends the state with the child, as a container does whose layout changes. */
+		void send() {
+			putState("child", _child);
+		}
 	}
 
 	/**

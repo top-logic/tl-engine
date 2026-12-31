@@ -9,12 +9,13 @@ import com.top_logic.basic.util.ResKey;
 import com.top_logic.layout.view.ViewContext;
 
 /**
- * The title of the nearest enclosing element that heads its content with one, e.g. a window or a
- * panel.
+ * The title of the nearest enclosing element that heads its content with one, e.g. a window, a panel
+ * or the section of an accordion.
  *
  * <p>
- * A {@link CommandScopeElement} with a {@link CommandScopeElement#getContentTitle() title}
- * establishes this scope in the {@link ViewContext} of its content, so that content can name itself
+ * A {@link CommandScopeElement} with a {@link CommandScopeElement#getContentTitle() title}, a
+ * {@link ContentSection} and a section of a {@link SideRailElement} with a label establish this scope
+ * in the {@link ViewContext} of their content, so that content can name itself
  * after the element displaying it - a form, for instance, in the confirmation about its unsaved
  * changes.
  * </p>
@@ -38,6 +39,19 @@ public final class TitleScope {
 	 */
 	public ResKey getTitle() {
 		return _title;
+	}
+
+	/**
+	 * The context for the content of an element with the given title.
+	 *
+	 * @param context
+	 *        The context of the element.
+	 * @param title
+	 *        The title of the element, {@code null} for an element without one: the content keeps the
+	 *        title around it.
+	 */
+	public static ViewContext titled(ViewContext context, ResKey title) {
+		return title == null ? context : context.withScope(TitleScope.class, new TitleScope(title));
 	}
 
 	/**

@@ -24,7 +24,6 @@ import com.top_logic.dsa.DAPropertyNames;
 import com.top_logic.dsa.DataAccessProxy;
 import com.top_logic.dsa.DatabaseAccessException;
 import com.top_logic.dsa.ex.NotSupportedException;
-import com.top_logic.mig.html.ContainerDetector;
 
 /**
  * This servlet allows view/download of data (files) encoded as data sources.
@@ -225,7 +224,7 @@ public class ResourceViewerServlet extends TopLogicServlet {
 		aRes.setContentType("application/octet-stream");
 		aRes.setHeader("Content-Disposition",
 						"attachment; filename=\"" + aName + "\"");
-		if (length > 0 && ContainerDetector.getInstance().setContentLength()) {
+		if (length > 0) {
 			aRes.setContentLength(length);
         }
 		FileUtilities.copyStreamContents(aStream, aRes.getOutputStream());
@@ -432,7 +431,7 @@ public class ResourceViewerServlet extends TopLogicServlet {
         
         aRes.setHeader("Content-Disposition", "filename=\"" + theName + "\"");
 
-        if (theLength > 0 && ContainerDetector.getInstance().setContentLength()) {
+        if (theLength > 0) {
             if (debug) {
                 Logger.debug("ContentLength " + theLength, this);
             }

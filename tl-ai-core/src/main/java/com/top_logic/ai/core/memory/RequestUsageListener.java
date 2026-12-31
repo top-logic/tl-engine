@@ -38,15 +38,17 @@ public interface RequestUsageListener {
 	}
 
 	/**
-	 * Called once for each answered request, as soon as its answer is complete and whether or not the
-	 * answer is of any use.
+	 * Called once for each request the model has started to answer, as soon as the request has ended:
+	 * whether or not the answer is of any use, and also if it was cut off, e.g. because the run was
+	 * cancelled.
 	 *
 	 * @param provider
 	 *        The catalog provider ID of the provider that served the model, or <code>null</code> when it is not known.
 	 * @param model
 	 *        The model that answered, with the name of its configured provider if that is known.
 	 * @param usage
-	 *        The tokens the provider reported.
+	 *        The tokens the provider reported, estimated as far as it did not count an answer that was cut
+	 *        off.
 	 */
 	void requestAnswered(String provider, ModelRef model, TokenUsage usage);
 

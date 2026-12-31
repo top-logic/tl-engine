@@ -35,7 +35,14 @@ public interface FlowControlCommon {
 	/** Name of the command the client sends its changes to the displayed diagram with. */
 	String CMD_UPDATE = "update";
 
-	/** Name of the {@link #CMD_UPDATE} argument holding the msgbuf patch of those changes. */
+	/**
+	 * Name of the {@link #CMD_UPDATE} argument holding the msgbuf patch of those changes.
+	 *
+	 * <p>
+	 * A {@link #CMD_DISPATCH_CLICK} carries the changes not sent before in the same argument, among
+	 * them the selection the click made. They are applied before the click is processed.
+	 * </p>
+	 */
 	String ARG_PATCH = "patch";
 
 	/** Name of the command the client reports a click on a click target with. */

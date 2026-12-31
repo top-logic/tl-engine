@@ -22,6 +22,12 @@ public class I18NConstants extends I18NConstantsBase {
 	/** @en Object schema expected for ''multipart/form-data'' body in method {0}. */
 	public static ResKey1 UNEXPECTED_SCHEMA_FOR_MULTIPART_BODY__METHOD;
 
+	/**
+	 * @en The operation "{0} {1}" was not imported: It delivers an event stream, which a function cannot
+	 *     receive.
+	 */
+	public static ResKey2 EVENT_STREAM_NOT_IMPORTED__METHOD_PATH;
+
 	static {
 		initConstants(I18NConstants.class);
 	}

@@ -743,6 +743,15 @@
 							<de>Seitenspalte</de>
 						</label>
 					</nav-item>
+					<nav-item id="hidden-entries-demo"
+						icon="css:bi bi-eye-slash"
+					>
+						<view-ref view="demo/hidden-entries-demo.view.xml"/>
+						<label>
+							<en>Hidden entries</en>
+							<de>Ausgeblendete Einträge</de>
+						</label>
+					</nav-item>
 					<nav-item id="data-list-status-demo"
 						icon="css:bi bi-card-checklist"
 					>
@@ -750,6 +759,15 @@
 						<label>
 							<en>Status list</en>
 							<de>Statusliste</de>
+						</label>
+					</nav-item>
+					<nav-item id="data-list-fill-demo"
+						icon="css:bi bi-list-columns"
+					>
+						<view-ref view="demo/data-list-fill-demo.view.xml"/>
+						<label>
+							<en>Long list</en>
+							<de>Lange Liste</de>
 						</label>
 					</nav-item>
 					<nav-item id="sensor-locking"

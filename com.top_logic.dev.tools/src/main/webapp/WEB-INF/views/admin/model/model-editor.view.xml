@@ -521,7 +521,7 @@ $nodes.isEmpty()
 												<drop
 													accept="modelType"
 													as="dropped"
-													input="diagramTypes as shown"
+													inputs="diagramTypes as shown"
 													target="diagram"
 												>
 													<refuse-if><![CDATA[{
@@ -749,7 +749,7 @@ if($module == null,
 										rebuild="true"
 									>
 										<case test="$selectedPart != null &amp;&amp; $selectedPart.instanceOf(`tl.model:TLClass`)">
-											<panel fill="true">
+											<panel>
 												<title>
 													<en>Instances</en>
 													<de>Instanzen</de>

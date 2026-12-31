@@ -10,7 +10,6 @@ import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.util.sched.task.Task;
-import com.top_logic.util.sched.task.TaskState;
 import com.top_logic.util.sched.task.composite.CompositeTaskImpl;
 import com.top_logic.util.sched.task.impl.StateHandlingTask.Config;
 import com.top_logic.util.sched.task.log.TaskLog;
@@ -86,15 +85,20 @@ public abstract class StateHandlingTask<T extends Config<?>> extends TaskImpl<T>
 	 * Otherwise:
 	 * </p>
 	 * <ul>
-	 * <li>When this method returns and the state is {@link TaskState#CANCELING}, the result is set
-	 * to {@link ResultType#CANCELED}.</li>
+	 * <li>When the task was asked to stop and this method returns, or throws the cancellation of the
+	 * {@link #getCancelScope() scope} of the run, the result is set to
+	 * {@link ResultType#CANCELED}.</li>
 	 * <li>When this method returns and there are no warnings, the result is set to
 	 * {@link ResultType#SUCCESS}.</li>
 	 * <li>When this method returns and there are warnings, the result is set to
 	 * {@link ResultType#WARNING}.</li>
-	 * <li>When this method throws any {@link Throwable}, the result is set to
-	 * {@link ResultType#ERROR}.</li>
+	 * <li>When this method throws any other {@link Throwable}, the result is set to
+	 * {@link ResultType#ERROR}, also if the task was asked to stop.</li>
 	 * </ul>
+	 * <p>
+	 * An implementation that catches failures of its work to report them itself calls
+	 * {@link #endIfStopped(Throwable)} first.
+	 * </p>
 	 * <p>
 	 * The thrown exception is only logged if it's a {@link RuntimeException}.
 	 * </p>

@@ -281,6 +281,7 @@ The configurations shipped with an application contain no secrets, not even defa
 
   A missing folder is no error: its secrets are missing, and it is created, accessible for the developer only, when the application stores the first secret. The `DirectorySecretStore` is the writable store of the deployment: a token generated in the administration ends up in the folder.
 - The password of the development database `./tmp/h2` is the secret `h2_passwd`, as file `~/.top-logic/secrets/h2_passwd` or as variable. No value is shipped: without the secret, the database is opened without password, so a fresh checkout starts without any setup and creates a database without password. A database created with a password needs the secret, e.g. the file `h2_passwd` containing that password.
+- The development database is opened as user `toplogic`, as in an installation using `db-h2.xml`, so that a copy of its database opens without further settings; the variable `h2_user` names another user. H2 reports a wrong user and a wrong password with the same message (`Wrong user name or password`). The password is an [optional secret](#optional-secrets): its absence is no problem to report.
 - Files named `devel-*` are not packaged into the web application, and a production deployment (`deploy/prod`) does not list them.
 
 Applications created by the archetype list `devel-secrets.xml` in the `metaConf.txt` of `deploy/local`.
@@ -317,13 +318,29 @@ The `store` of the fragment replaces the store of the engine; a `ChainSecretStor
 
 ## Checking the secrets of an installation
 
-The administration of the React UI lists all secrets the configurations of the running services refer to under *System > Secrets*: per service the property holding the secret (`providers[anthropic] / credentials / secret`), the kind of source, how it identifies the secret (the name, the variable, the file, the vault secret), for a named secret the override or the store delivering it, and whether it is available. A secret is *missing* when its source does not hold it - an undefined variable, a file that does not exist, a name neither an override nor the store knows - and an *error* when it is present but cannot be read, e.g. an empty file. The secret itself is never shown. An entry of a list is named by its key, an entry without key, e.g. a store without `id`, by its index (`store / stores[1] / key-secret`).
+The administration of the React UI lists all secrets the configurations of the running services refer to under *System > Secrets*: per service the property holding the secret (`providers[anthropic] / credentials / secret`), the kind of source, how it identifies the secret (the name, the variable, the file, the vault secret), for a named secret the override or the store delivering it, and whether it is available. A secret is *missing* when its source does not hold it - an undefined variable, a file that does not exist, a name neither an override nor the store knows - and an *error* when it is present but cannot be read, e.g. an empty file. A secret that is not held, but marked as [optional](#optional-secrets), is shown as *Not set (optional)*, without highlighting. The secret itself is never shown. An entry of a list is named by its key, an entry without key, e.g. a store without `id`, by its index (`store / stores[1] / key-secret`).
 
 A `String` property holding the name of a secret is listed like a `NamedSecretSource` if it is annotated with `@NeededFor`, e.g. the `key-secret` of the `DatabaseSecretStore`. An empty name is not listed.
 
 Each secret is checked for the [phase](#phase-of-a-secret) its property declares. *Set secret* and *Remove secret* use the same phase: for a secret needed for `STARTUP`, e.g. the database password, they are disabled with a reason while the writable store is the `DatabaseSecretStore`, and available while it is a writable directory.
 
 `SecretReferences.ofServices()` collects these `SecretReference`s, walking the configuration each service was started with through all nested items, lists and maps; `SecretReferences.of(service, config)` does the same for one configuration. It tells a missing secret from an unreadable one by `SecretSource#lookup(phase)`, which answers `null` for an absent secret (for a named secret through `SecretStoreService#lookup(name, phase)`), and describes the source by `SecretSource#reference()`. An own source overrides both, so that its secrets are reported precisely; without them, any failure counts as error and the reference stays empty. A source that is itself a `CredentialProvider`, e.g. a token provider used as [secret](doc:credentials/credential-providers#an-access-token-as-secret), is not listed: it issues its secret from other secrets, which are listed on their own.
+
+### Optional secrets
+
+An installation may do without some secrets, e.g. the password of an H2 database: it protects nothing as long as the database file is not encrypted. The configuration marks such a secret, so that its absence is not reported as a problem:
+
+```xml
+<encrypted-option name="password" optional="true">
+	<value name="h2_passwd"/>
+</encrypted-option>
+```
+
+- Without the secret, the driver option is left out as without the mark, but the log contains an information instead of a warning, and the overview shows the status `OPTIONAL` instead of `MISSING`. *Set secret* works as for every other secret.
+- A secret that is present but cannot be read stays an error and fails the connection.
+- The default is `false`. The engine marks only the password of `db-h2.config.xml`; the other databases refuse a login without password, and the warning tells why.
+
+The mark is the property `optional` of the configuration interface `OptionalSecretConfig`. A configuration of an own service extends this interface, if the service works without its secret; the mark then applies to all secrets configured in it, also in nested configurations. In TL-Script, `secretOptional($reference)` tells such a reference from a missing one (`secretMissing($reference)`).
 
 ## Explicit sources as the exception
 

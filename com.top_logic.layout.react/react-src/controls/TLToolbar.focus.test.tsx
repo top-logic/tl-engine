@@ -401,6 +401,19 @@ describe('the focus of a command of the toolbar', () => {
     expect(document.activeElement).toBe(byId(BAR_ID).querySelectorAll('.tl-accordion__header')[1]);
   });
 
+  it('goes to the header of the next section when the section of the command disappears', async () => {
+    const section = (id: string, hidden = false) =>
+      ({ id, label: id, hidden, actions: toolbar('actions-' + id, button('list-' + id)) });
+    mountShell({ controlId: BAR_ID, module: 'TLAccordion', state: { sections: ['a', 'b', 'c'].map(id => section(id)) } });
+    focus(byId('list-b'));
+
+    update(BAR_ID, { sections: [section('a'), section('b', true), section('c')] });
+    await settle();
+
+    expect(document.activeElement).toBe(byId(BAR_ID).querySelectorAll('.tl-accordion__trigger')[1]);
+    expect(document.activeElement!.textContent).toBe('c');
+  });
+
   it('leaves the bar once a press beside the commands follows', async () => {
     mountInBar(button('list'));
     focus(byId('list'));

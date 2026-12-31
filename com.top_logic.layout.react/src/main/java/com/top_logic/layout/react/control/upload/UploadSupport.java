@@ -27,10 +27,13 @@ import com.top_logic.layout.basic.DefaultDisplayContext;
 import com.top_logic.layout.form.values.edit.editor.AcceptedTypesChecker;
 import com.top_logic.layout.form.values.edit.editor.I18NConstants;
 import com.top_logic.layout.provider.label.FileSizeLabelProvider;
+import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.UploadHandler;
 import com.top_logic.layout.react.control.CommandErrors;
 import com.top_logic.layout.react.control.ErrorSink;
 import com.top_logic.layout.react.control.ReactCommandTarget;
+import com.top_logic.layout.react.control.overlay.DirtyConfirmDialogControl;
+import com.top_logic.layout.react.dirty.ChannelVetoException;
 import com.top_logic.util.Resources;
 import com.top_logic.util.error.TopLogicException;
 
@@ -341,7 +344,7 @@ public class UploadSupport {
 		FAILURES.set(failures);
 		DataObject result = null;
 		try {
-			result = handleUpload((UploadHandler) target, arguments);
+			result = handleUpload(target, arguments);
 		} catch (RuntimeException ex) {
 			CommandErrors.report(CommandErrors.errorSink(target), ex, "Upload on " + target.getClass().getName(),
 				UploadSupport.class);
@@ -359,7 +362,8 @@ public class UploadSupport {
 		return result;
 	}
 
-	private static DataObject handleUpload(UploadHandler handler, UploadArguments arguments) {
+	private static DataObject handleUpload(ReactCommandTarget target, UploadArguments arguments) {
+		UploadHandler handler = (UploadHandler) target;
 		for (UploadedFile file : arguments.getFiles()) {
 			ResKey refusal = UploadSecurityService.checkUpload(file.getContent());
 			if (refusal != null) {
@@ -370,7 +374,38 @@ public class UploadSupport {
 		if (oversizedPart(handler, parts) != null) {
 			throw new TopLogicException(tooLarge(handler.maxUploadSize()));
 		}
-		return handler.handleUpload(DefaultDisplayContext.getDisplayContext(), parts);
+		return handleUpload(target, DefaultDisplayContext.getDisplayContext(), parts);
+	}
+
+	/**
+	 * Hands received parts to the given target.
+	 *
+	 * <p>
+	 * An upload that is refused because of unsaved changes asks the user about them, as a command
+	 * does; the upload then counts as handled.
+	 * </p>
+	 *
+	 * @param target
+	 *        The control or {@link FileRequest} taking the files, an {@link UploadHandler}.
+	 * @param context
+	 *        See {@link UploadHandler#handleUpload(DisplayContext, Collection)}.
+	 * @param parts
+	 *        See {@link UploadHandler#handleUpload(DisplayContext, Collection)}.
+	 * @return See {@link UploadHandler#handleUpload(DisplayContext, Collection)}, <code>null</code>
+	 *         if the user is asked first.
+	 */
+	public static DataObject handleUpload(ReactCommandTarget target, DisplayContext context,
+			Collection<Part> parts) {
+		try {
+			return ((UploadHandler) target).handleUpload(context, parts);
+		} catch (ChannelVetoException ex) {
+			ReactContext reactContext = target.getReactContext();
+			if (reactContext == null) {
+				throw ex;
+			}
+			DirtyConfirmDialogControl.openDialog(reactContext, ex);
+			return null;
+		}
 	}
 
 	/**

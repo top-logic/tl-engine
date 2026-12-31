@@ -15,6 +15,8 @@ const MENU_ICON = 'css:fa-solid fa-bars';
  * The button exists only while the app shell is compact (useDisplayClass): on a wide screen the sidebar is a rail
  * and there is no drawer to open.
  *
+ * Hidden while the navigation has nothing to show: there is nothing to open then either.
+ *
  * State:
  * - open: boolean - whether the drawer is open (aria-expanded)
  * - controls: string - the id of the sidebar's navigation (aria-controls, set while the drawer is open; closed, the
@@ -26,7 +28,7 @@ const TLDrawerToggle: React.FC<TLCellProps> = ({ controlId, state }) => {
   const Button = usePart('Button');
   const compact = useDisplayClass() === 'compact';
 
-  if (!compact) {
+  if (!compact || state.hidden === true) {
     return null;
   }
   const open = state.open === true;

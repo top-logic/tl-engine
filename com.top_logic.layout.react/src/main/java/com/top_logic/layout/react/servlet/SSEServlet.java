@@ -6,7 +6,6 @@
 package com.top_logic.layout.react.servlet;
 
 import java.io.IOException;
-import java.io.PrintWriter;
 
 import jakarta.servlet.AsyncContext;
 import jakarta.servlet.http.HttpServlet;
@@ -22,6 +21,8 @@ import com.top_logic.layout.basic.DefaultDisplayContext;
 import com.top_logic.layout.react.scripting.ReactWindowReplay;
 import com.top_logic.layout.react.window.Interaction;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
+import com.top_logic.layout.servlet.AsyncRequestListener;
+import com.top_logic.layout.servlet.EventStreamWriter;
 import com.top_logic.util.TLContextManager;
 
 /**
@@ -44,40 +45,27 @@ import com.top_logic.util.TLContextManager;
 public class SSEServlet extends HttpServlet {
 
 	/**
-	 * The comment that opens a stream, padded to 2 KB: a proxy that forwards a response only once
-	 * it holds a few kilobytes releases the start of the stream at once. A proxy that holds back
-	 * more than that is answered by polling, see {@link PollServlet}.
-	 */
-	private static final String CONNECTED_COMMENT = ": connected" + " ".repeat(2048) + "\n\n";
-
-	/**
 	 * Description of a stream connection in the log, e.g. in a
 	 * {@link ReactWindowRegistry#reportStaleWindow(String, String) report}.
 	 */
 	private static final String EVENT_STREAM_REQUEST = "Event stream connection";
 
 	/**
-	 * The header in which the browser names the last event a stream brought when it reconnects the
-	 * stream by itself.
-	 */
-	public static final String LAST_EVENT_ID_HEADER = "Last-Event-ID";
-
-	/**
 	 * The parameter in which the client names the last event it received when it opens a stream
-	 * again by itself, which sends no {@link #LAST_EVENT_ID_HEADER}. A page that has received no
-	 * event leaves it out.
+	 * again by itself, which sends no {@link EventStreamWriter#LAST_EVENT_ID_HEADER}. A page that has
+	 * received no event leaves it out.
 	 */
 	public static final String AFTER_PARAM = "after";
 
 	/**
 	 * The number of the last event the client of the given stream request received, from the
-	 * {@link #LAST_EVENT_ID_HEADER}, else from the {@link #AFTER_PARAM}.
+	 * {@link EventStreamWriter#LAST_EVENT_ID_HEADER}, else from the {@link #AFTER_PARAM}.
 	 *
 	 * @return The number, negative if the request names none: the client is a page that has not
 	 *         received an event yet, or a number cannot be read.
 	 */
 	public static long lastEventId(HttpServletRequest request) {
-		long header = parseNumber(request.getHeader(LAST_EVENT_ID_HEADER));
+		long header = parseNumber(request.getHeader(EventStreamWriter.LAST_EVENT_ID_HEADER));
 		if (header >= 0) {
 			return header;
 		}
@@ -120,10 +108,7 @@ public class SSEServlet extends HttpServlet {
 			return;
 		}
 
-		response.setContentType("text/event-stream");
-		response.setCharacterEncoding("UTF-8");
-		response.setHeader("Cache-Control", "no-cache");
-		response.setHeader("X-Accel-Buffering", "no");
+		EventStreamWriter.prepare(response);
 
 		AsyncContext asyncContext = request.startAsync();
 		asyncContext.setTimeout(0);
@@ -164,12 +149,13 @@ public class SSEServlet extends HttpServlet {
 		asyncContext.addListener(new StreamEndListener(queue, asyncContext));
 
 		try {
-			PrintWriter writer = response.getWriter();
-			writer.write(CONNECTED_COMMENT);
-			writer.flush();
+			// A proxy that holds back more than the padding is answered by polling, see PollServlet.
+			new EventStreamWriter(response).open();
 		} catch (IOException ex) {
-			Logger.warn("Failed to write SSE connection comment.", ex, SSEServlet.class);
+			Logger.debug(() -> EVENT_STREAM_REQUEST + ": the client is already gone: " + ex.getMessage(),
+				SSEServlet.class);
 			queue.clearConnection(asyncContext);
+			AsyncRequestListener.complete(asyncContext);
 		}
 	}
 

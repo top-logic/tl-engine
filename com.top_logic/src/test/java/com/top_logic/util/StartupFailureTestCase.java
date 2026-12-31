@@ -131,7 +131,7 @@ public abstract class StartupFailureTestCase extends TestCase {
 				case "getContextPath" -> "";
 				case "getMajorVersion" -> 6;
 				case "getMinorVersion" -> 0;
-				// Marks the application as running in a test, see ContainerDetector#isTesting().
+				// Marks the application as running in a test, see ServletContextService#isTesting().
 				case "getServerInfo" -> "test container";
 				case "hashCode" -> System.identityHashCode(proxy);
 				case "equals" -> proxy == args[0];

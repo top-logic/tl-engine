@@ -1,5 +1,15 @@
 <?xml version="1.0" encoding="utf-8" ?>
 
+<!--
+	Charts displaying transactions, and their click handlers. A handler runs a command with the object
+	of the clicked data point (the metadata of the dataset) and further values, its parameters, which the
+	script gives each point in the arguments of the dataset.
+	
+	In the bar chart, a click on a bar shows its transactions together with the month and the kind of
+	the transactions, passed as arguments. A click on an entry of the legend shows or hides the bars, as in
+	every chart, and tells the total of the dataset. In the doughnut chart, the entries of the legend stand
+	for the data points: a click hides the category and tells its total.
+-->
 <view>
 	<inset>
 		<stack
@@ -20,15 +30,66 @@
 						<en>Bar Chart Demo</en>
 						<de>Balkendiagramm-Demo</de>
 					</title>
-					<chart data="{      'type': 'bar',      'data': {       'labels': list('Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun'),       'datasets': [        {         'label': 'Verkauf',         'data': list(          all(`demo.charts:Verkauf`).filter(v -> month(toSystemCalendar($v.get(`demo.charts:Transaktion#datum`))) == 0).map(v -> $v.get(`demo.charts:Transaktion#wert`)).sum(),          all(`demo.charts:Verkauf`).filter(v -> month(toSystemCalendar($v.get(`demo.charts:Transaktion#datum`))) == 1).map(v -> $v.get(`demo.charts:Transaktion#wert`)).sum(),          all(`demo.charts:Verkauf`).filter(v -> month(toSystemCalendar($v.get(`demo.charts:Transaktion#datum`))) == 2).map(v -> $v.get(`demo.charts:Transaktion#wert`)).sum(),          all(`demo.charts:Verkauf`).filter(v -> month(toSystemCalendar($v.get(`demo.charts:Transaktion#datum`))) == 3).map(v -> $v.get(`demo.charts:Transaktion#wert`)).sum(),          all(`demo.charts:Verkauf`).filter(v -> month(toSystemCalendar($v.get(`demo.charts:Transaktion#datum`))) == 4).map(v -> $v.get(`demo.charts:Transaktion#wert`)).sum(),          all(`demo.charts:Verkauf`).filter(v -> month(toSystemCalendar($v.get(`demo.charts:Transaktion#datum`))) == 5).map(v -> $v.get(`demo.charts:Transaktion#wert`)).sum()         ),         'metadata': list(          all(`demo.charts:Verkauf`).filter(v -> month(toSystemCalendar($v.get(`demo.charts:Transaktion#datum`))) == 0),          all(`demo.charts:Verkauf`).filter(v -> month(toSystemCalendar($v.get(`demo.charts:Transaktion#datum`))) == 1),          all(`demo.charts:Verkauf`).filter(v -> month(toSystemCalendar($v.get(`demo.charts:Transaktion#datum`))) == 2),          all(`demo.charts:Verkauf`).filter(v -> month(toSystemCalendar($v.get(`demo.charts:Transaktion#datum`))) == 3),          all(`demo.charts:Verkauf`).filter(v -> month(toSystemCalendar($v.get(`demo.charts:Transaktion#datum`))) == 4),          all(`demo.charts:Verkauf`).filter(v -> month(toSystemCalendar($v.get(`demo.charts:Transaktion#datum`))) == 5)         ),         'onClick': 'showDetails'        },        {         'label': 'Einkauf',         'data': list(          all(`demo.charts:Einkauf`).filter(v -> month(toSystemCalendar($v.get(`demo.charts:Transaktion#datum`))) == 0).map(v -> $v.get(`demo.charts:Transaktion#wert`)).sum(),          all(`demo.charts:Einkauf`).filter(v -> month(toSystemCalendar($v.get(`demo.charts:Transaktion#datum`))) == 1).map(v -> $v.get(`demo.charts:Transaktion#wert`)).sum(),          all(`demo.charts:Einkauf`).filter(v -> month(toSystemCalendar($v.get(`demo.charts:Transaktion#datum`))) == 2).map(v -> $v.get(`demo.charts:Transaktion#wert`)).sum(),          all(`demo.charts:Einkauf`).filter(v -> month(toSystemCalendar($v.get(`demo.charts:Transaktion#datum`))) == 3).map(v -> $v.get(`demo.charts:Transaktion#wert`)).sum(),          all(`demo.charts:Einkauf`).filter(v -> month(toSystemCalendar($v.get(`demo.charts:Transaktion#datum`))) == 4).map(v -> $v.get(`demo.charts:Transaktion#wert`)).sum(),          all(`demo.charts:Einkauf`).filter(v -> month(toSystemCalendar($v.get(`demo.charts:Transaktion#datum`))) == 5).map(v -> $v.get(`demo.charts:Transaktion#wert`)).sum()         ),         'metadata': list(          all(`demo.charts:Einkauf`).filter(v -> month(toSystemCalendar($v.get(`demo.charts:Transaktion#datum`))) == 0),          all(`demo.charts:Einkauf`).filter(v -> month(toSystemCalendar($v.get(`demo.charts:Transaktion#datum`))) == 1),          all(`demo.charts:Einkauf`).filter(v -> month(toSystemCalendar($v.get(`demo.charts:Transaktion#datum`))) == 2),          all(`demo.charts:Einkauf`).filter(v -> month(toSystemCalendar($v.get(`demo.charts:Transaktion#datum`))) == 3),          all(`demo.charts:Einkauf`).filter(v -> month(toSystemCalendar($v.get(`demo.charts:Transaktion#datum`))) == 4),          all(`demo.charts:Einkauf`).filter(v -> month(toSystemCalendar($v.get(`demo.charts:Transaktion#datum`))) == 5)         ),         'onClick': 'showDetails'        }       ]      },      'options': {       'maintainAspectRatio': false,       'scales': {        'y': { 'beginAtZero': true }       }      }     }">
+					<chart>
+						<data><![CDATA[{
+months = [#("Jan"@en, "Jan"@de), #("Feb"@en, "Feb"@de), #("Mar"@en, "Mär"@de), #("Apr"@en, "Apr"@de), #("May"@en, "Mai"@de), #("Jun"@en, "Jun"@de)]
+    .map(name -> $name.localize());
+monthOf = t -> month(toSystemCalendar($t.get(`demo.charts:Transaktion#datum`)));
+total = ts -> $ts.map(t -> $t.get(`demo.charts:Transaktion#wert`)).sum();
+dataset = label -> transactions -> {
+    byMonth = $months.map(name -> $transactions.filter(t -> $monthOf($t) == $months.elementIndex($name)));
+    {
+        'label': $label,
+        'data': $byMonth.map(ts -> $total($ts)),
+        'metadata': $byMonth,
+        'arguments': $months.map(name -> {'month': $name, 'kind': $label}),
+        'onClick': 'showDetails',
+        'legendMetadata': $transactions,
+        'legendArguments': {'kind': $label},
+        'onLegendClick': 'showTotal'
+    };
+};
+{
+    'type': 'bar',
+    'data': {
+        'labels': $months,
+        'datasets': [
+            $dataset(#("Sales"@en, "Verkauf"@de).localize(), all(`demo.charts:Verkauf`)),
+            $dataset(#("Purchases"@en, "Einkauf"@de).localize(), all(`demo.charts:Einkauf`))
+        ]
+    },
+    'options': {
+        'maintainAspectRatio': false,
+        'scales': {'y': {'beginAtZero': true}}
+    }
+}
+}]]></data>
 						<inputs/>
 						<handlers>
-							<handler name="showDetails">
-								<action class="com.top_logic.layout.view.command.OpenDialogCommand"
-									bind-input-to="transactions"
-									close-on-backdrop="true"
-									dialog-view="demo/chart-detail-dialog.view.xml"
-								/>
+							<handler name="showDetails"
+								as="transactions"
+								parameters="month, kind"
+							>
+								<action class="com.top_logic.layout.view.command.GenericViewCommand">
+									<execute-script>
+										<function><![CDATA[{'transactions': $transactions, 'subject': #('{0} in {1}'@en, '{0} im {1}'@de).fill($kind, $month)}]]></function>
+										<with-result>
+											<open-dialog
+												bind-input-to="clicked"
+												close-on-backdrop="true"
+												dialog-view="demo/chart-detail-dialog.view.xml"
+											/>
+										</with-result>
+									</execute-script>
+								</action>
+							</handler>
+							<handler name="showTotal"
+								as="transactions"
+								parameters="kind"
+							>
+								<action class="com.top_logic.layout.view.command.GenericViewCommand">
+									<notify expr="#('{0}: {1} transactions, total {2} EUR'@en, '{0}: {1} Transaktionen, Summe {2} EUR'@de).fill($kind, $transactions.size(), $transactions.map(t -> $t.get(`demo.charts:Transaktion#wert`)).sum())"/>
+								</action>
 							</handler>
 						</handlers>
 					</chart>
@@ -43,21 +104,58 @@
 						<en>Doughnut Chart Demo</en>
 						<de>Ringdiagramm-Demo</de>
 					</title>
-					<chart data="{      'type': 'doughnut',      'data': {       'labels': all(`demo.charts:Kategorie`).map(k -> $k.get(`demo.charts:Kategorie#name`)),       'datasets': [{        'data': all(`demo.charts:Kategorie`).map(k -> all(`demo.charts:Verkauf`).filter(v -> $v.get(`demo.charts:Transaktion#kategorie`) == $k).map(v -> $v.get(`demo.charts:Transaktion#wert`)).sum()),        'metadata': all(`demo.charts:Kategorie`).map(k -> all(`demo.charts:Verkauf`).filter(v -> $v.get(`demo.charts:Transaktion#kategorie`) == $k)),        'tooltip': 'valueTable',        'onClick': 'showDetails'       }]      },      'options': {       'maintainAspectRatio': false      }     }">
+					<chart>
+						<data><![CDATA[{
+categories = all(`demo.charts:Kategorie`);
+sales = $categories.map(k -> all(`demo.charts:Verkauf`).filter(v -> $v.get(`demo.charts:Transaktion#kategorie`) == $k));
+{
+    'type': 'doughnut',
+    'data': {
+        'labels': $categories.map(k -> $k.get(`demo.charts:Kategorie#name`)),
+        'datasets': [{
+            'data': $sales.map(ts -> $ts.map(v -> $v.get(`demo.charts:Transaktion#wert`)).sum()),
+            'metadata': $sales,
+            'arguments': $categories.map(k -> {'category': $k}),
+            'tooltip': 'valueTable',
+            'onClick': 'showDetails',
+            'onLegendClick': 'showTotal'
+        }]
+    },
+    'options': {'maintainAspectRatio': false}
+}
+}]]></data>
 						<inputs/>
 						<handlers>
-							<handler name="showDetails">
-								<action class="com.top_logic.layout.view.command.OpenDialogCommand"
-									bind-input-to="transactions"
-									close-on-backdrop="true"
-									dialog-view="demo/chart-detail-dialog.view.xml"
-								/>
+							<handler name="showDetails"
+								as="transactions"
+								parameters="category"
+							>
+								<action class="com.top_logic.layout.view.command.GenericViewCommand">
+									<execute-script>
+										<function><![CDATA[{'transactions': $transactions, 'subject': #('Sales in the category {0}'@en, 'Verkauf in der Kategorie {0}'@de).fill($category)}]]></function>
+										<with-result>
+											<open-dialog
+												bind-input-to="clicked"
+												close-on-backdrop="true"
+												dialog-view="demo/chart-detail-dialog.view.xml"
+											/>
+										</with-result>
+									</execute-script>
+								</action>
+							</handler>
+							<handler name="showTotal"
+								as="transactions"
+								parameters="category"
+							>
+								<action class="com.top_logic.layout.view.command.GenericViewCommand">
+									<notify expr="#('{0}: {1} transactions, total {2} EUR'@en, '{0}: {1} Transaktionen, Summe {2} EUR'@de).fill($category, $transactions.size(), $transactions.map(t -> $t.get(`demo.charts:Transaktion#wert`)).sum())"/>
+								</action>
 							</handler>
 						</handlers>
 						<tooltips>
 							<tooltip name="valueTable"
 								as="txs"
-								expr="toString($txs.size()) + ' Transaktionen, Gesamt: ' + toString($txs.map(t -> $t.get(`demo.charts:Transaktion#wert`)).sum()) + ' EUR'"
+								expr="#('{0} transactions, total {1} EUR'@en, '{0} Transaktionen, Summe {1} EUR'@de).fill($txs.size(), $txs.map(t -> $t.get(`demo.charts:Transaktion#wert`)).sum())"
 							/>
 						</tooltips>
 					</chart>
@@ -87,15 +185,25 @@
 					<en>Labelled Scatter Chart</en>
 					<de>Beschriftetes Streudiagramm</de>
 				</title>
-				<chart data="{     'type': 'scatter',     'data': {      'datasets': [{       'label': 'Kategorien',       'data': all(`demo.charts:Kategorie`).map(k -> {        'x': all(`demo.charts:Einkauf`).filter(t -> $t.get(`demo.charts:Transaktion#kategorie`) == $k).map(t -> $t.get(`demo.charts:Transaktion#wert`)).sum(),        'y': all(`demo.charts:Verkauf`).filter(t -> $t.get(`demo.charts:Transaktion#kategorie`) == $k).map(t -> $t.get(`demo.charts:Transaktion#wert`)).sum(),        'label': $k.get(`demo.charts:Kategorie#name`)       }),       'metadata': all(`demo.charts:Kategorie`).map(k -> all(`demo.charts:Transaktion`).filter(t -> $t.get(`demo.charts:Transaktion#kategorie`) == $k)),       'pointRadius': 6,       'onClick': 'showDetails'      }]     },     'options': {      'maintainAspectRatio': false,      'scales': {       'x': { 'beginAtZero': true, 'title': { 'display': true, 'text': 'Einkauf' } },       'y': { 'beginAtZero': true, 'title': { 'display': true, 'text': 'Verkauf' } }      },      'plugins': {       'datalabels': { 'display': true, 'align': 'top', 'offset': 6 }      }     }    }">
+				<chart data="{     'type': 'scatter',     'data': {      'datasets': [{       'label': 'Kategorien',       'data': all(`demo.charts:Kategorie`).map(k -> {        'x': all(`demo.charts:Einkauf`).filter(t -> $t.get(`demo.charts:Transaktion#kategorie`) == $k).map(t -> $t.get(`demo.charts:Transaktion#wert`)).sum(),        'y': all(`demo.charts:Verkauf`).filter(t -> $t.get(`demo.charts:Transaktion#kategorie`) == $k).map(t -> $t.get(`demo.charts:Transaktion#wert`)).sum(),        'label': $k.get(`demo.charts:Kategorie#name`)       }),       'metadata': all(`demo.charts:Kategorie`).map(k -> all(`demo.charts:Transaktion`).filter(t -> $t.get(`demo.charts:Transaktion#kategorie`) == $k)),       'arguments': all(`demo.charts:Kategorie`).map(k -> {'category': $k}),       'pointRadius': 6,       'onClick': 'showDetails'      }]     },     'options': {      'maintainAspectRatio': false,      'scales': {       'x': { 'beginAtZero': true, 'title': { 'display': true, 'text': 'Einkauf' } },       'y': { 'beginAtZero': true, 'title': { 'display': true, 'text': 'Verkauf' } }      },      'plugins': {       'datalabels': { 'display': true, 'align': 'top', 'offset': 6 }      }     }    }">
 					<inputs/>
 					<handlers>
-						<handler name="showDetails">
-							<action class="com.top_logic.layout.view.command.OpenDialogCommand"
-								bind-input-to="transactions"
-								close-on-backdrop="true"
-								dialog-view="demo/chart-detail-dialog.view.xml"
-							/>
+						<handler name="showDetails"
+							as="transactions"
+							parameters="category"
+						>
+							<action class="com.top_logic.layout.view.command.GenericViewCommand">
+								<execute-script>
+									<function><![CDATA[{'transactions': $transactions, 'subject': #('Transactions of the category {0}'@en, 'Transaktionen der Kategorie {0}'@de).fill($category)}]]></function>
+									<with-result>
+										<open-dialog
+											bind-input-to="clicked"
+											close-on-backdrop="true"
+											dialog-view="demo/chart-detail-dialog.view.xml"
+										/>
+									</with-result>
+								</execute-script>
+							</action>
 						</handler>
 					</handlers>
 				</chart>

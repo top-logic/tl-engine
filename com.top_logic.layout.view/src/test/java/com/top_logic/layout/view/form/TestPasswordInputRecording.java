@@ -13,7 +13,6 @@ import junit.framework.TestCase;
 import test.com.top_logic.basic.ModuleTestSetup;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
-import com.top_logic.base.security.util.CryptSupport;
 import com.top_logic.base.security.util.Password;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.SimpleInstantiationContext;
@@ -125,7 +124,6 @@ public class TestPasswordInputRecording extends TestCase {
 	/** The test suite. */
 	public static Test suite() {
 		return ModuleTestSetup.setupModule(
-			ServiceTestSetup.createSetup(TestPasswordInputRecording.class, ResourcesModule.Module.INSTANCE,
-				CryptSupport.Module.INSTANCE));
+			ServiceTestSetup.createSetup(TestPasswordInputRecording.class, ResourcesModule.Module.INSTANCE));
 	}
 }

@@ -15,6 +15,7 @@ import {
   separatorStep,
   startPointerDrag,
   TLChild,
+  TLControlContext,
   tokenPx,
   useDisplayClass,
   usePart,
@@ -29,10 +30,13 @@ import { readBootstrap, useChat } from './chat-store'
 import { STATE_CONVERSATION } from './conversation-frames'
 import { bundle } from './i18n'
 
-const { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } = React
+const { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } = React
 
 /** Opens or closes the panel. Must match `ChatDockControl.CMD_SET_OPEN`. */
 export const CMD_SET_OPEN = 'setOpen'
+
+/** State key: whether the panel is open. Must match `ChatDockControl.STATE_OPEN`. */
+const DOCK_OPEN = 'dockOpen'
 
 /** Argument of {@link CMD_SET_OPEN}: whether the panel is open. Must match `ChatDockControl.ARG_OPEN`. */
 export const ARG_OPEN = 'open'
@@ -192,7 +196,7 @@ export function readDockState(state: Record<string, unknown>): DockState {
   return {
     icon: typeof state.icon === 'string' ? state.icon : '',
     label: typeof state.label === 'string' ? state.label.trim() : '',
-    open: state.dockOpen === true,
+    open: state[DOCK_OPEN] === true,
     shownOutside: state[DOCK_SHOWN_OUTSIDE] === true,
     badge: badge && typeof badge === 'object' ? (badge as Partial<BadgeJson>) : null,
     width: typeof state[DOCK_WIDTH] === 'string' ? (state[DOCK_WIDTH] as string) : null,
@@ -363,15 +367,18 @@ export function TLChatDock({ controlId }: TLCellProps) {
   const content = state.content ?? null
   const command = useTLCommand()
 
-  // Follows the click at once and the server's state whenever it changes.
+  // Follows the click at once and the server's state whenever it changes. The click is noted in the
+  // state as well, like the value of a field, so that a panel the server keeps as it is goes back.
+  const control = useContext(TLControlContext)
   const [open, setOpenState] = useState(dock.open)
   useEffect(() => setOpenState(dock.open), [dock.open])
   const setOpen = useCallback(
     (next: boolean) => {
       setOpenState(next)
+      control?.store.applyPatch({ [DOCK_OPEN]: next })
       void command(CMD_SET_OPEN, { [ARG_OPEN]: next })
     },
-    [command],
+    [command, control],
   )
 
   const panelRef = useRef<HTMLDivElement | null>(null)
@@ -554,11 +561,12 @@ export function TLChatDock({ controlId }: TLCellProps) {
   const close = useCallback(() => setOpen(false), [setOpen])
 
   // A page that starts showing this conversation closes an open dock: the dock stands down, and
-  // its conversation must stop offering the agent its pane, the page's is the one shown.
+  // its conversation must stop offering the agent its pane, the page's is the one shown. The panel
+  // follows the server's answer: a dock the server keeps open is not asked to close over and over.
   const standsDown = dock.shownOutside
   useEffect(() => {
-    if (standsDown && open) setOpen(false)
-  }, [standsDown, open, setOpen])
+    if (standsDown && open) void command(CMD_SET_OPEN, { [ARG_OPEN]: false })
+  }, [standsDown, open, command])
 
   /*
    * On a compact display the panel covers the page, so a link in it to a page of the application

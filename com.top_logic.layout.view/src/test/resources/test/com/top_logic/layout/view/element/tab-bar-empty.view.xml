@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<view>
+	<channels>
+		<channel name="count"/>
+	</channels>
+
+	<tab-bar active-tab="start">
+		<empty>
+			<view-ref view="sidebar-item-content.view.xml"/>
+		</empty>
+		<tab id="other">
+			<visibility
+				expr="$count != null"
+				inputs="count"
+			/>
+			<panel/>
+		</tab>
+		<tab id="start">
+			<visibility
+				expr="$count == 2"
+				inputs="count"
+			/>
+			<panel/>
+		</tab>
+	</tab-bar>
+</view>

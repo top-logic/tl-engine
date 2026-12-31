@@ -16,9 +16,7 @@ import com.top_logic.basic.config.annotation.Name;
 import com.top_logic.basic.config.annotation.NonNullable;
 import com.top_logic.basic.config.annotation.defaults.ClassDefault;
 import com.top_logic.basic.config.annotation.defaults.InstanceDefault;
-import com.top_logic.knowledge.objects.KnowledgeItem;
 import com.top_logic.knowledge.service.db2.KBCache;
-import com.top_logic.layout.scripting.recorder.ref.ApplicationObjectUtil;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.cache.AbstractTLModelCache;
 
@@ -69,11 +67,6 @@ public class TableConfigModelCache
 	@CalledByReflection
 	public TableConfigModelCache(InstantiationContext context, Config<?> config) {
 		super(context, config);
-	}
-
-	@Override
-	protected boolean isRelevantChange(KnowledgeItem item) {
-		return super.isRelevantChange(item) || item.tTable().getName().equals(ApplicationObjectUtil.KA_CLASSIFIED_BY);
 	}
 
 	@Override

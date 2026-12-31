@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
 
 import junit.framework.Test;
 import junit.framework.TestCase;
@@ -16,15 +17,23 @@ import junit.framework.TestCase;
 import test.com.top_logic.ModuleLicenceTestSetup;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
+import com.top_logic.basic.reflect.TypeIndex;
 import com.top_logic.basic.thread.ThreadContextManager;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.ReactContext;
+import com.top_logic.layout.react.I18NConstants;
+import com.top_logic.layout.react.control.table.ApplyNamedFilterArguments;
+import com.top_logic.layout.react.control.table.DeleteNamedFilterArguments;
+import com.top_logic.layout.react.control.table.OpenFilterArguments;
+import com.top_logic.layout.react.control.table.SaveNamedFilterArguments;
+import com.top_logic.layout.react.control.table.SearchArguments;
 import com.top_logic.layout.react.control.table.TableViewControl;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
 import com.top_logic.layout.react.window.ReactWindowRegistry;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
+import com.top_logic.layout.view.channel.VetoFixture;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.model.TableFilterBinding;
 import com.top_logic.table.Column;
@@ -39,6 +48,7 @@ import com.top_logic.table.filter.TextFilterState;
 import com.top_logic.table.impl.DefaultColumn;
 import com.top_logic.table.impl.DefaultTableView;
 import com.top_logic.table.impl.ListRowSource;
+import com.top_logic.util.Resources;
 
 /**
  * Tests for {@link TableFilterBinding}.
@@ -412,6 +422,157 @@ public class TestTableFilterBinding extends TestCase {
 		}
 	}
 
+	/**
+	 * Tests that every change of the filtering the user makes and a channel refuses leaves the table
+	 * filtered as before, and is performed as a whole once the user has given the unsaved input up.
+	 */
+	public void testRefusedFilteringIsTakenBack() {
+		assertRefusable(HOLDS_A, null, HOLDS_A, "car", 1,
+			table -> search(table, "car"));
+		assertRefusable(HOLDS_A, null, HOLDS_LI, "li", 1,
+			table -> table.executeCommand(TableViewControl.CMD_APPLY_NAMED_FILTER,
+				Map.of(ApplyNamedFilterArguments.ID, HOLDS_LI)));
+		assertRefusable(HOLDS_A, "car", null, null, 3,
+			table -> table.executeCommand(TableViewControl.CMD_CLEAR_FILTER, Map.of()));
+	}
+
+	/**
+	 * Performs a change from the given named filter and term to the expected ones, asked about by a
+	 * form depending on both, and answers the question with "Cancel" first, then with "Discard".
+	 */
+	private void assertRefusable(String filterBefore, String termBefore, String filterAfter, String termAfter,
+			int rowsAfter, Consumer<TableViewControl<String>> change) {
+		VetoFixture window = new VetoFixture();
+		window.form.executeDiscard();
+		ViewChannel activeFilter = window.channel("activeFilter", filterBefore);
+		ViewChannel searchTerm = window.channel("searchTerm", termBefore);
+		_context = window.context;
+		TableViewControl<String> table = table(null);
+		TableFilterBinding binding = new TableFilterBinding(table, activeFilter, searchTerm);
+		int rowsBefore = table.getView().rowCount();
+		window.form.edit();
+
+		change.accept(table);
+		assertFiltered(table, activeFilter, searchTerm, filterBefore, termBefore, rowsBefore);
+		window.dialogs.cancel();
+		assertFiltered(table, activeFilter, searchTerm, filterBefore, termBefore, rowsBefore);
+
+		change.accept(table);
+		assertEquals("The same change asks again.", 2, window.dialogs.opened());
+		window.dialogs.discard();
+		assertFiltered(table, activeFilter, searchTerm, filterAfter, termAfter, rowsAfter);
+		assertFalse("One question is enough.", window.dialogs.isOpen());
+		binding.dispose();
+	}
+
+	private static void assertFiltered(TableViewControl<String> table, ViewChannel activeFilter,
+			ViewChannel searchTerm, String filter, String term, int rows) {
+		assertEquals(filter, activeFilter.get());
+		assertEquals(term, searchTerm.get());
+		NamedFilter active = table.getView().activeNamedFilter();
+		assertEquals(filter, active == null ? null : active.id());
+		TextFilterState search = table.getView().state().getSearch();
+		assertEquals(term, search == null ? null : search.pattern());
+		assertEquals(rows, table.getView().rowCount());
+	}
+
+	/**
+	 * Tests that the dialog of a column filter stays open while the user is asked, and is closed
+	 * once its filter is applied.
+	 */
+	public void testRefusedColumnFilterKeepsItsDialog() {
+		VetoFixture window = new VetoFixture();
+		window.form.executeDiscard();
+		ViewChannel activeFilter = window.channel("activeFilter", HOLDS_A);
+		_context = window.context;
+		TableViewControl<String> table = table(null);
+		TableFilterBinding binding = new TableFilterBinding(table, activeFilter, null);
+		window.form.edit();
+
+		table.executeCommand(TableViewControl.CMD_OPEN_FILTER, Map.of(OpenFilterArguments.COLUMN, COLUMN_NAME));
+		String clear = Resources.getInstance().getString(I18NConstants.JS_TABLE_CLEAR);
+		window.dialogs.click(clear);
+		window.dialogs.cancel();
+		assertTrue("The user is back in the filter dialog.", window.dialogs.isOpen());
+		assertFiltered(table, activeFilter, _searchTerm, HOLDS_A, null, 2);
+
+		window.dialogs.click(clear);
+		window.dialogs.discard();
+		assertFalse(window.dialogs.isOpen());
+		assertFiltered(table, activeFilter, _searchTerm, null, null, 3);
+		binding.dispose();
+	}
+
+	/**
+	 * Tests that a filter is neither saved nor deleted if the channel refuses what the table is
+	 * filtered by then.
+	 */
+	public void testRefusedSavedFilterIsTakenBack() {
+		VetoFixture window = new VetoFixture();
+		window.form.executeDiscard();
+		ViewChannel activeFilter = window.channel("activeFilter", null);
+		_context = window.context;
+		TableViewControl<String> table = savingTable();
+		TableFilterBinding binding = new TableFilterBinding(table, activeFilter, null);
+		table.getView().filter(COLUMN_NAME, TextFilterState.contains("bo"));
+		window.form.edit();
+
+		Runnable save = () -> table.executeCommand(TableViewControl.CMD_SAVE_NAMED_FILTER,
+			Map.of(SaveNamedFilterArguments.FILTER_NAME, "Mine"));
+		save.run();
+		window.dialogs.cancel();
+		assertNull(activeFilter.get());
+		assertEquals("Not saved.", 2, table.getView().namedFilters().size());
+
+		save.run();
+		window.dialogs.discard();
+		assertEquals(3, table.getView().namedFilters().size());
+		String id = table.getView().activeNamedFilter().id();
+		assertEquals(id, activeFilter.get());
+
+		window.form.edit();
+		Runnable delete = () -> table.executeCommand(TableViewControl.CMD_DELETE_NAMED_FILTER,
+			Map.of(DeleteNamedFilterArguments.ID, id));
+		delete.run();
+		window.dialogs.cancel();
+		assertEquals("Not deleted.", id, table.getView().activeNamedFilter().id());
+		assertEquals(id, activeFilter.get());
+
+		delete.run();
+		window.dialogs.discard();
+		assertEquals(2, table.getView().namedFilters().size());
+		assertNull(activeFilter.get());
+		binding.dispose();
+	}
+
+	/**
+	 * Tests that a filtering a channel refuses for good is taken back, and the refusal is passed on.
+	 */
+	public void testFinalRefusalOfAFiltering() {
+		VetoFixture window = new VetoFixture();
+		window.form.executeDiscard();
+		ViewChannel searchTerm = window.channel("searchTerm", null);
+		_context = window.context;
+		TableViewControl<String> table = table(null);
+		TableFilterBinding binding = new TableFilterBinding(table, null, searchTerm);
+		window.refuseFinally = true;
+
+		try {
+			search(table, "car");
+			fail("The refusal is passed on.");
+		} catch (VetoFixture.Refused ex) {
+			// Expected.
+		}
+		assertNull(table.getView().state().getSearch());
+		assertEquals(3, table.getView().rowCount());
+		assertNull(searchTerm.get());
+		binding.dispose();
+	}
+
+	private static void search(TableViewControl<String> table, String term) {
+		table.executeCommand(TableViewControl.CMD_SEARCH, Map.of(SearchArguments.TERM, term));
+	}
+
 	/** The number of rows the table displays. */
 	private int rowCount() {
 		return _table.getView().rowCount();
@@ -486,7 +647,8 @@ public class TestTableFilterBinding extends TestCase {
 	public static Test suite() {
 		return ModuleLicenceTestSetup.setupModule(
 			ServiceTestSetup.createSetup(TestTableFilterBinding.class,
-				ThreadContextManager.Module.INSTANCE, ResourcesModule.Module.INSTANCE));
+				ThreadContextManager.Module.INSTANCE, ResourcesModule.Module.INSTANCE,
+				TypeIndex.Module.INSTANCE));
 	}
 
 }

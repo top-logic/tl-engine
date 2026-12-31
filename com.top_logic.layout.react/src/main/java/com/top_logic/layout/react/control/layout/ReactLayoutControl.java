@@ -25,6 +25,7 @@ import com.top_logic.layout.react.control.identity.ObjectIdentities;
 import com.top_logic.layout.react.control.identity.ProjectionMode;
 import com.top_logic.layout.react.control.selection.ItemSelection;
 import com.top_logic.layout.react.control.selection.ItemSelector;
+import com.top_logic.layout.react.dirty.ChannelVetoException;
 import com.top_logic.table.SelectionMode;
 
 /**
@@ -550,7 +551,8 @@ public abstract class ReactLayoutControl extends ReactControl implements ItemSel
 	 * the {@link #setActivation(ItemActivation, boolean) activation} runs with its object - so that
 	 * whatever the activation reads from the selection is that object. A report the
 	 * {@link #setSelectionListener(Consumer) selection listener} refuses propagates, and the
-	 * activation does not run.
+	 * activation does not run; where the report asks about unsaved changes, the item is selected and
+	 * opened once they are saved or discarded.
 	 * </p>
 	 *
 	 * <p>
@@ -572,7 +574,11 @@ public abstract class ReactLayoutControl extends ReactControl implements ItemSel
 			return;
 		}
 		if (_selectable) {
-			_selection.select(args.getKey(), false, false);
+			try {
+				_selection.select(args.getKey(), false, false);
+			} catch (ChannelVetoException ex) {
+				throw ex.withContinuation(() -> handleActivateItem(args));
+			}
 		}
 		_activation.activate(item);
 	}

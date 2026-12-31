@@ -11,8 +11,8 @@ import java.util.Set;
 import java.util.function.Function;
 
 import com.top_logic.basic.Logger;
+import com.top_logic.layout.react.dirty.ChannelVetoException;
 import com.top_logic.layout.view.channel.ChannelNotificationScope;
-import com.top_logic.layout.view.channel.ChannelVetoException;
 import com.top_logic.layout.view.channel.DeletedObjects;
 import com.top_logic.layout.view.channel.ViewChannel;
 

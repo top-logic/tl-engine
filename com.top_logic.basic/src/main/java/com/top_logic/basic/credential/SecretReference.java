@@ -5,6 +5,7 @@
  */
 package com.top_logic.basic.credential;
 
+import com.top_logic.basic.config.annotation.Label;
 import com.top_logic.basic.module.BasicRuntimeModule;
 import com.top_logic.basic.util.ResKey;
 
@@ -38,6 +39,14 @@ public final class SecretReference {
 		 * a name the secret store does not hold.
 		 */
 		MISSING,
+
+		/**
+		 * The secret is absent from its source, but the application is configured to work without it.
+		 *
+		 * @see OptionalSecretConfig#isOptional()
+		 */
+		@Label("Not set (optional)")
+		OPTIONAL,
 
 		/** The secret is present but cannot be read, or the source cannot be asked for it. */
 		ERROR;

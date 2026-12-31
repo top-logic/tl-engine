@@ -5,6 +5,7 @@
  */
 package com.top_logic.ai.chat.view;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
@@ -12,8 +13,10 @@ import java.util.function.Consumer;
 import com.top_logic.layout.react.control.ReactCommandHandler;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.ReactParam;
+import com.top_logic.layout.react.dirty.ChannelVetoException;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.ViewChannel;
+import com.top_logic.layout.view.form.StateHandler;
 import com.top_logic.layout.view.element.ViewDetachment;
 
 /**
@@ -202,12 +205,23 @@ public class PresentationPaneControl extends ReactControl implements ViewDetachm
 	 */
 	@ReactCommandHandler(CMD_CLOSE)
 	public void close() {
-		if (_pane != null) {
-			_pane.close();
+		if (_dockHandler == null) {
+			if (_pane != null) {
+				_pane.close();
+			}
+			return;
 		}
-		if (_dockHandler != null) {
+		// Neither is the window closed without the pane being emptied, nor the other way round.
+		List<StateHandler> objections = _input.dirtyHandlers();
+		if (!objections.isEmpty()) {
+			throw new ChannelVetoException(new ArrayList<>(objections), this::close);
+		}
+		try {
 			_dockHandler.run();
+		} catch (ChannelVetoException ex) {
+			throw ex.withContinuation(this::close);
 		}
+		_input.set(null);
 	}
 
 	/**
@@ -239,11 +253,21 @@ public class PresentationPaneControl extends ReactControl implements ViewDetachm
 		}
 	}
 
+	/**
+	 * Tells the {@link PresentationPaneElement.Config#getDetached() detached} channel, which may
+	 * refuse the move.
+	 */
+	@Override
+	public void moving(boolean detached) {
+		if (_detached != null) {
+			_detached.set(Boolean.valueOf(detached));
+		}
+	}
+
 	@Override
 	public void leave() {
 		disposePane();
 		putState(STEPS, List.of());
-		writeDetached(true);
 	}
 
 	@Override
@@ -253,13 +277,6 @@ public class PresentationPaneControl extends ReactControl implements ViewDetachm
 		}
 		_pane = new PresentationPane(_context, _input, this, this::writeSteps);
 		writeSteps();
-		writeDetached(false);
-	}
-
-	private void writeDetached(boolean detached) {
-		if (_detached != null) {
-			_detached.set(Boolean.valueOf(detached));
-		}
 	}
 
 	private void disposePane() {

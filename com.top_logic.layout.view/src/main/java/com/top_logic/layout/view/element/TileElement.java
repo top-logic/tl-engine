@@ -279,7 +279,7 @@ public class TileElement implements TileDeclaration {
 		ViewContext contentContext = AccessChecks.contentContext(_access, context);
 		ReactControl inner =
 			AccessChecks.guard(_access, UnitVisibility.bind(_visibility, contentContext), contentContext,
-				ctx -> (ReactControl) ctx.createControl(_content));
+				ctx -> (ReactControl) ctx.createControl(_content), false);
 		if (_cssClass != null) {
 			// A tile displays itself through its content, so the class of the tile goes on the control
 			// of that content. It is written only when the tile declares one, so that the content

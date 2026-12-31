@@ -21,6 +21,8 @@ import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.json.JSON;
 import com.top_logic.basic.reflect.TypeIndex;
 import com.top_logic.knowledge.wrap.person.PersonalConfiguration;
+import com.top_logic.layout.view.channel.VetoFixture;
+import com.top_logic.layout.react.control.overlay.ReactDrawerControl;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.layout.ReactSideRailControl;
@@ -33,9 +35,11 @@ import com.top_logic.layout.view.DefaultViewContext;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.layout.view.channel.DefaultViewChannel;
+import com.top_logic.layout.view.channel.DerivedViewChannel;
 import com.top_logic.layout.view.channel.ViewChannel;
 import com.top_logic.layout.view.command.CommandCliqueService;
 import com.top_logic.layout.view.element.SideRailElement;
+import com.top_logic.model.TransientObject;
 import com.top_logic.util.TLContextManager;
 
 /**
@@ -100,17 +104,23 @@ public class TestSideRailElement extends BasicTestCase {
 		_previousLocale = TLContextManager.getSubSession().getCurrentLocale();
 		TLContextManager.getSubSession().setCurrentLocale(Locale.ENGLISH);
 
+		newContext(new DefaultViewChannel(COUNT_CHANNEL));
+		assertEquals(CONTEXT_KEY, _context.getPersonalizationKey());
+		PersonalConfiguration.getPersonalConfiguration().setJSONValue(KEY, null);
+	}
+
+	/** Creates the context the rail is built in, with the given channel as the count of its badge. */
+	private void newContext(ViewChannel count) {
 		_context = new DefaultViewContext(
 			new DefaultReactContext("", "test", new SSEUpdateQueue(), new ReactWindowRegistry("test")));
-		_count = register(COUNT_CHANNEL);
+		_count = count;
+		_context.registerChannel(COUNT_CHANNEL, count);
 		_present = register(PRESENT_CHANNEL);
 		_open = register(OPEN_CHANNEL);
 		_badge = register(BADGE_CHANNEL);
 		_shown = register(SHOWN_CHANNEL);
 		_other = register(OTHER_CHANNEL);
 		_picked = register(PICKED_CHANNEL);
-		assertEquals(CONTEXT_KEY, _context.getPersonalizationKey());
-		PersonalConfiguration.getPersonalConfiguration().setJSONValue(KEY, null);
 	}
 
 	@Override
@@ -214,6 +224,66 @@ public class TestSideRailElement extends BasicTestCase {
 		_open.set(Boolean.FALSE);
 		_count.set(Integer.valueOf(5));
 		assertEquals(Integer.valueOf(2), _badge.get());
+	}
+
+	/**
+	 * A badge computed for an object counts anew for another object, also where both have the same count:
+	 * what was seen of the one is not seen of the other.
+	 */
+	public void testBadgeOfAnotherObject() {
+		TransientObject first = new TransientObject() {
+			// Has no properties.
+		};
+		TransientObject second = new TransientObject() {
+			// Has no properties.
+		};
+		TransientObject third = new TransientObject() {
+			// Has no properties.
+		};
+		Map<Object, Integer> counts = Map.of(first, 2, second, 3, third, 3);
+		ViewChannel object = new DefaultViewChannel("object");
+		DerivedViewChannel count = new DerivedViewChannel(COUNT_CHANNEL);
+		count.bind(List.of(object), inputs -> inputs[0] == null ? Integer.valueOf(0) : counts.get(inputs[0]));
+		newContext(count);
+
+		object.set(first);
+		rail();
+		_open.set(Boolean.TRUE);
+		_open.set(Boolean.FALSE);
+		assertEquals("The first object was seen.", Integer.valueOf(0), _badge.get());
+
+		object.set(second);
+		assertEquals("Nothing was seen of the second object.", Integer.valueOf(3), _badge.get());
+		_open.set(Boolean.TRUE);
+		_open.set(Boolean.FALSE);
+		assertEquals(Integer.valueOf(0), _badge.get());
+
+		object.set(third);
+		assertEquals("The same count for another object.", Integer.valueOf(3), _badge.get());
+
+		object.set(null);
+		object.set(first);
+		assertEquals("The first object is still seen.", Integer.valueOf(0), _badge.get());
+	}
+
+	/**
+	 * An open drawer closes with the last section it shows, and does not open again by itself.
+	 */
+	public void testDrawerClosesWithoutSections() {
+		ReactSideRailControl rail = rail();
+		setDrawer(rail, true);
+		_open.set(Boolean.TRUE);
+		rail.setHidden(TASKS, true);
+		rail.setHidden(SOURCES, true);
+		_other.set(Boolean.TRUE);
+		assertTrue(rail.isOpen());
+
+		_other.set(Boolean.FALSE);
+		assertFalse(rail.isOpen());
+		assertEquals(Boolean.FALSE, _open.get());
+
+		_other.set(Boolean.TRUE);
+		assertFalse(rail.isOpen());
 	}
 
 	/**
@@ -338,6 +408,156 @@ public class TestSideRailElement extends BasicTestCase {
 		_open.set(Boolean.FALSE);
 		assertEquals("The drawer does not change the column choice.", Boolean.TRUE,
 			stored().get(SideRailElement.OPEN_ENTRY));
+	}
+
+	/**
+	 * A strip icon opening the rail asks about unsaved input the open channel decides about: nothing
+	 * of the click is shown or remembered until the user answers, and all of it after "Discard".
+	 */
+	public void testOpeningAsks() {
+		VetoFixture window = askingWindow();
+		ReactSideRailControl rail = rail();
+		window.form.edit();
+
+		show(rail, SOURCES);
+		assertTrue(window.dialogs.isOpen());
+		assertOpen(rail, false);
+		window.dialogs.cancel();
+		assertOpen(rail, false);
+		assertFalse("The section of the icon is not expanded.", rail.isExpanded(SOURCES));
+		assertNull("Nothing is remembered.", stored());
+
+		show(rail, SOURCES);
+		window.dialogs.discard();
+		assertOpen(rail, true);
+		assertTrue(rail.isExpanded(SOURCES));
+		assertEquals(Boolean.TRUE, stored().get(SideRailElement.OPEN_ENTRY));
+		assertEquals(2, window.dialogs.opened());
+	}
+
+	/** A change of the open channel that is refused for good leaves the rail as it is. */
+	public void testRefusedOpening() {
+		VetoFixture window = askingWindow();
+		ReactSideRailControl rail = rail();
+		window.refuseFinally = true;
+
+		try {
+			show(rail, SOURCES);
+			fail("The refusal is the failure of the command.");
+		} catch (VetoFixture.Refused ex) {
+			// Expected.
+		}
+		assertOpen(rail, false);
+		assertFalse(rail.isExpanded(SOURCES));
+		assertNull(stored());
+	}
+
+	/** Closing the drawer asks as well, and leaves it open until the user answers. */
+	public void testClosingTheDrawerAsks() {
+		VetoFixture window = askingWindow();
+		ReactSideRailControl rail = rail();
+		setDrawer(rail, true);
+		show(rail, TASKS);
+		assertOpen(rail, true);
+		window.form.edit();
+		ReactControl drawer = (ReactControl) rail.visibleChildren().get(0);
+
+		drawer.executeCommand(ReactDrawerControl.CMD_CLOSE, Map.of());
+		window.dialogs.cancel();
+		assertOpen(rail, true);
+		assertEquals("The drawer stays.", List.of(drawer), rail.visibleChildren());
+
+		drawer.executeCommand(ReactDrawerControl.CMD_CLOSE, Map.of());
+		window.dialogs.discard();
+		assertOpen(rail, false);
+	}
+
+	/**
+	 * A browser window getting too narrow for the column closes the rail; while the user keeps the
+	 * unsaved input, the rail stays open, as a drawer.
+	 */
+	public void testNarrowingAsks() {
+		VetoFixture window = askingWindow();
+		ReactSideRailControl rail = rail();
+		rail.setOpen(true);
+		window.form.edit();
+
+		setDrawer(rail, true);
+		assertTrue(window.dialogs.isOpen());
+		assertTrue("The room is a fact.", rail.isDrawer());
+		assertOpen(rail, true);
+		window.dialogs.cancel();
+		assertOpen(rail, true);
+
+		setDrawer(rail, false);
+		assertOpen(rail, true);
+		setDrawer(rail, true);
+		window.dialogs.discard();
+		assertOpen(rail, false);
+
+		window.form.edit();
+		setDrawer(rail, false);
+		assertFalse(rail.isDrawer());
+		assertOpen(rail, false);
+		window.dialogs.discard();
+		assertOpen(rail, true);
+		assertEquals("The choice of the user.", Boolean.TRUE, stored().get(SideRailElement.OPEN_ENTRY));
+	}
+
+	/** A section revealing itself, and a pick closing the drawer, ask before the rail changes. */
+	public void testRevealAndDismissAsk() {
+		VetoFixture window = askingWindow();
+		ReactSideRailControl rail = rail();
+		window.form.edit();
+
+		_present.set("table");
+		assertTrue(window.dialogs.isOpen());
+		assertOpen(rail, false);
+		window.dialogs.discard();
+		assertOpen(rail, true);
+		assertTrue(rail.isExpanded(DOCUMENT));
+		assertNull("Revealing is no choice of the user.", stored());
+
+		setDrawer(rail, true);
+		rail.setOpen(true);
+		window.form.edit();
+		_picked.set("first");
+		assertTrue(window.dialogs.isOpen());
+		assertOpen(rail, true);
+		window.dialogs.discard();
+		assertOpen(rail, false);
+	}
+
+	private void assertOpen(ReactSideRailControl rail, boolean open) {
+		assertEquals("The channel.", Boolean.valueOf(open), _open.get());
+		assertEquals("The rail.", open, rail.isOpen());
+		assertEquals("What the client is told.", Boolean.valueOf(open), state(rail).get(SideRailState.OPEN__PROP));
+		assertEquals("The content is displayed.", open ? 1 : 0, rail.visibleChildren().size());
+	}
+
+	/** A window whose open channel asks about unsaved input, which there is none of yet. */
+	private VetoFixture askingWindow() {
+		VetoFixture window = new VetoFixture();
+		window.form.executeDiscard();
+		_context = window.context;
+		_open = window.channel(OPEN_CHANNEL, null);
+		_context.registerChannel(OPEN_CHANNEL, _open);
+		_count = register(COUNT_CHANNEL);
+		_present = register(PRESENT_CHANNEL);
+		_badge = register(BADGE_CHANNEL);
+		_shown = register(SHOWN_CHANNEL);
+		_other = register(OTHER_CHANNEL);
+		_picked = register(PICKED_CHANNEL);
+		return window;
+	}
+
+	private static void show(ReactSideRailControl rail, String section) {
+		rail.executeCommand(ReactSideRailControl.SHOW_SECTION_COMMAND, Map.of(ReactSideRailControl.NAME_ARG, section));
+	}
+
+	private static void setDrawer(ReactSideRailControl rail, boolean drawer) {
+		rail.executeCommand(ReactSideRailControl.SET_DRAWER_COMMAND,
+			Map.of(ReactSideRailControl.DRAWER_ARG, Boolean.valueOf(drawer)));
 	}
 
 	private static void store(Map<String, Object> state) {

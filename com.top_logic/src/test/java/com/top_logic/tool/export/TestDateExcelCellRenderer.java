@@ -17,7 +17,6 @@ import java.text.DecimalFormat;
 import java.text.Format;
 import java.text.SimpleDateFormat;
 import java.time.LocalDateTime;
-import java.util.Collections;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
@@ -45,9 +44,7 @@ import com.top_logic.basic.format.configured.FormatterService;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.time.TimeZones;
 import com.top_logic.layout.provider.LabelProviderService;
-import com.top_logic.layout.security.ProtectedValue;
 import com.top_logic.mig.html.HTMLFormatter;
-import com.top_logic.tool.boundsec.simple.SimpleBoundCommandGroup;
 
 /**
  * Test of {@link DateExcelCellRenderer}: a cell shows a date as its display format does,
@@ -192,13 +189,6 @@ public class TestDateExcelCellRenderer extends BasicTestCase {
 
 		assertEquals(renderDefault(null), renderValue(format, null, null));
 		assertEquals("", renderValue(format, null, null).getValue());
-
-		ProtectedValue blocked = new ProtectedValue(Collections.emptySet(), evening);
-		assertEquals(renderDefault(blocked), renderValue(format, null, blocked));
-		assertTrue(renderValue(format, null, blocked).getValue() instanceof String);
-
-		ProtectedValue allowed = new ProtectedValue(Collections.singleton(SimpleBoundCommandGroup.EXPORT), evening);
-		assertEquals(inSystemZone(DAY), renderValue(format, null, allowed).getValue());
 	}
 
 	/** Without a known date format, there is no renderer. */

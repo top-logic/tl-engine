@@ -120,6 +120,13 @@ public class PresentationPaneElement implements UIElement {
 		 * back. A section of a {@code <side-rail>} showing the pane is visible only while the pane
 		 * is not detached, so that the rail shows its other sections meanwhile.
 		 * </p>
+		 *
+		 * <p>
+		 * The channel is written before the pane moves. Where a form with unsaved input depends on
+		 * it, the user is asked first, and the pane stays where it is until the answer. A window the
+		 * user closes is gone without a question: the pane is back at once, and the channel says so
+		 * as soon as the user has saved or discarded the input.
+		 * </p>
 		 */
 		@Name(DETACHED)
 		@Nullable

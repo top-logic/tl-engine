@@ -759,6 +759,9 @@
 					<handler id="resetTaskActive" class="com.top_logic.util.sched.layout.active.ResetTaskActiveCommand"
 						group="Write" target="selection(self())" image="theme:ICON_UNDO"
 					/>
+					<handler id="resetTaskPosition" class="com.top_logic.util.sched.layout.ResetTaskPositionCommand"
+						group="Write" target="selection(self())" image="theme:ICONS_HISTORY"
+					/>
 					<handler id="releaseTaskClusterLock" class="com.top_logic.util.sched.layout.ReleaseTaskClusterLockCommand"
 						group="Write" 
 						confirmation="com.top_logic.tool.boundsec.confirm.DefaultConfirmation"
@@ -1299,6 +1302,9 @@
 				</display>
 				<display schedule="com.top_logic.util.sched.task.schedule.NeverSchedule">
 					<impl class="com.top_logic.util.sched.layout.schedule.EmptyScheduleDisplay"/>
+				</display>
+				<display schedule="com.top_logic.util.sched.task.schedule.DataDrivenSchedule">
+					<impl class="com.top_logic.util.sched.layout.schedule.DataDrivenScheduleDisplay"/>
 				</display>
 				<display schedule="com.top_logic.util.sched.task.schedule.OnStartup">
 					<impl class="com.top_logic.util.sched.layout.schedule.EmptyScheduleDisplay"/>

@@ -15,6 +15,9 @@ const { useCallback } = React;
  * - closable: boolean  (default: true)
  * - child: ChildDescriptor
  *
+ * The server may show other content in the open dialog (a question replacing the one before). Such
+ * content starts anew: it takes the focus, which goes back to the opener when the dialog closes.
+ *
  * Escape is bound in this dialog's scope; a window inside binds it in its own, inner scope first, so
  * this binding only fires for plain content.
  */
@@ -45,7 +48,7 @@ const TLDialog: React.FC<TLCellProps> = ({ controlId }) => {
       {closable && <EscapeToClose onClose={handleClose} />}
       <div id={controlId} className={rootClassName(state, 'tl-dialog')} onClick={handleScrimClick} tabIndex={-1}>
         <FillBarrier>
-          <TLChild control={child} />
+          {child && <TLChild key={child.controlId} control={child} />}
         </FillBarrier>
       </div>
     </KeyboardScopeProvider>

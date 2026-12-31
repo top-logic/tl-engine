@@ -11,7 +11,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.CancellationException;
 
+import com.top_logic.ai.core.agent.RunCancellationBinding;
+import com.top_logic.ai.tool.api.CancellationToken;
 import com.top_logic.ai.tool.api.UntrustedEnvelope;
 import com.top_logic.basic.Logger;
 import com.top_logic.ai.core.message.AssistantMessage;
@@ -30,7 +33,7 @@ import com.top_logic.ai.core.message.UserMessage;
 import com.top_logic.ai.core.provider.LLMProvider;
 import com.top_logic.ai.core.provider.ModelRef;
 import com.top_logic.ai.core.provider.ProviderRequest;
-import com.top_logic.ai.core.provider.StreamEvent;
+import com.top_logic.ai.core.provider.TextRequest;
 
 /**
  * Compaction strategy that calls an LLM to summarize older messages.
@@ -258,6 +261,9 @@ public class SummarizingStrategy implements CompactionStrategy {
 		String summaryText;
 		try {
 			summaryText = callSummarizer(summarizeZone, usage);
+		} catch (CancellationException e) {
+			// Nobody waits for the shortened history, so it stays as it is.
+			throw e;
 		} catch (Exception e) {
 			// Covers both legitimate transient failures (network, rate limit, a summarize
 			// zone too large for the summarizer's own context window) and genuine bugs
@@ -423,16 +429,9 @@ public class SummarizingStrategy implements CompactionStrategy {
 			_model.model(), UntrustedEnvelope.withStandingRule(SUMMARIZATION_PROMPT), prepared, List.of(),
 			_maxOutputTokens, Map.of());
 
-		StringBuilder summary = new StringBuilder();
-		_provider.stream(request, event -> {
-			if (event instanceof StreamEvent.TextDelta delta) {
-				summary.append(delta.text());
-			} else if (event instanceof StreamEvent.MessageComplete complete) {
-				usage.requestAnswered(_providerId, _model, complete.usage());
-			}
-		});
-
-		return summary.toString();
+		CancellationToken run = RunCancellationBinding.getToken();
+		return TextRequest.send(_provider, request, run != null ? run : CancellationToken.UNCANCELLABLE,
+			used -> usage.requestAnswered(_providerId, _model, used));
 	}
 
 	private List<Message> prepareForSummarization(List<Message> messages) {

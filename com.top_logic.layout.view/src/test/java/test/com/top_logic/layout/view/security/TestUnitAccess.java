@@ -30,6 +30,7 @@ import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.accordion.ReactAccordionControl;
 import com.top_logic.layout.react.control.common.ReactAlertControl;
+import com.top_logic.layout.react.control.layout.ReactInsetControl;
 import com.top_logic.layout.react.control.sidebar.ReactSidebarControl;
 import com.top_logic.layout.react.control.tabbar.ReactTabBarControl;
 import com.top_logic.layout.react.servlet.SSEUpdateQueue;
@@ -317,7 +318,7 @@ public class TestUnitAccess extends AbstractModelAccessTest {
 			ReactControl content = ContentControls.toControl(List.of(), ctx);
 			built.add(content);
 			return content;
-		});
+		}, true);
 		guard.attach();
 
 		assertEquals(Display.EMPTY, guard.getDisplay());
@@ -330,7 +331,7 @@ public class TestUnitAccess extends AbstractModelAccessTest {
 
 		_object.set(newObject(qualified(PROJECT), "other"));
 		assertEquals(Display.DENIED, guard.getDisplay());
-		assertTrue("The placeholder is shown.", guard.getActive() instanceof ReactAlertControl);
+		assertTrue("The placeholder is shown.", showsPlaceholder(guard));
 
 		_object.set(_project);
 		assertEquals(Display.CONTENT, guard.getDisplay());
@@ -473,7 +474,7 @@ public class TestUnitAccess extends AbstractModelAccessTest {
 		assertEquals("The entry is not drawn.", Boolean.TRUE, item(sidebar, GUARDED).get(HIDDEN));
 		assertSame("The item stays open.", guard, guard(sidebar));
 		assertEquals(Display.DENIED, guard.getDisplay());
-		assertTrue("The open item shows the placeholder.", guard.getActive() instanceof ReactAlertControl);
+		assertTrue("The open item shows the placeholder.", showsPlaceholder(guard));
 
 		_object.set(_project);
 		assertNull("The entry is drawn again.", item(sidebar, GUARDED).get(HIDDEN));
@@ -601,6 +602,12 @@ public class TestUnitAccess extends AbstractModelAccessTest {
 		ConfigurationReader reader = new ConfigurationReader(context, descriptors);
 		reader.setSource(CharacterContents.newContent(xml));
 		return (AccessControl) reader.read();
+	}
+
+	/** Whether the guard shows the message instead of the content, off the edge of its place. */
+	private static boolean showsPlaceholder(AccessGuardControl guard) {
+		return guard.getActive() instanceof ReactInsetControl inset
+			&& inset.displayedChildren().stream().anyMatch(ReactAlertControl.class::isInstance);
 	}
 
 	private static UIElement content(String viewRef) throws ConfigurationException {

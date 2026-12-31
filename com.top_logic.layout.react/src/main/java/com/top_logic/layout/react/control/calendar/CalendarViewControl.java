@@ -23,6 +23,7 @@ import com.top_logic.basic.time.CalendarUtil;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.ReactCommandHandler;
 import com.top_logic.layout.react.control.ReactControl;
+import com.top_logic.layout.react.dirty.ChannelVetoException;
 
 /**
  * React control rendering a {@link CalendarModel} as an Outlook-style calendar.
@@ -70,15 +71,15 @@ public class CalendarViewControl extends ReactControl {
 	private static final String DIR_TODAY = "TODAY";
 
 	// State keys (control -> client).
-	private static final String GRANULARITY = "granularity";
+	static final String GRANULARITY = "granularity";
 
 	private static final String TITLE = "title";
 
-	private static final String RANGE_START = "rangeStart";
+	static final String RANGE_START = "rangeStart";
 
-	private static final String RANGE_END = "rangeEnd";
+	static final String RANGE_END = "rangeEnd";
 
-	private static final String ANCHOR = "anchor";
+	static final String ANCHOR = "anchor";
 
 	private static final String NOW = "now";
 
@@ -134,9 +135,9 @@ public class CalendarViewControl extends ReactControl {
 	/** The command displaying another interval, see {@link #ARG_DIRECTION}. */
 	public static final String CMD_NAVIGATE = "navigate";
 
-	private static final String CMD_GOTO = "goto";
+	static final String CMD_GOTO = "goto";
 
-	private static final String CMD_SWITCH_GRANULARITY = "switchGranularity";
+	static final String CMD_SWITCH_GRANULARITY = "switchGranularity";
 
 	/** The command selecting the event {@link #ARG_EVENT_ID}. */
 	public static final String CMD_SELECT_EVENT = "selectEvent";
@@ -152,9 +153,9 @@ public class CalendarViewControl extends ReactControl {
 	/** Argument of {@link #CMD_NAVIGATE}: where to. */
 	public static final String ARG_DIRECTION = "direction";
 
-	private static final String ARG_DATE = "date";
+	static final String ARG_DATE = "date";
 
-	private static final String ARG_GRANULARITY = "granularity";
+	static final String ARG_GRANULARITY = "granularity";
 
 	/** Argument of a command on an event: its {@link #EVENT_ID}. */
 	public static final String ARG_EVENT_ID = "eventId";
@@ -234,6 +235,9 @@ public class CalendarViewControl extends ReactControl {
 		 *        The inclusive start of the displayed interval.
 		 * @param to
 		 *        The exclusive end of the displayed interval.
+		 * @throws RuntimeException
+		 *         To refuse a change the user has made; the calendar then displays the former interval
+		 *         again.
 		 */
 		void rangeChanged(Date from, Date to);
 	}
@@ -640,7 +644,7 @@ public class CalendarViewControl extends ReactControl {
 	void handleNavigate(Map<String, Object> args) {
 		String direction = (String) args.get(ARG_DIRECTION);
 		if (DIR_TODAY.equals(direction)) {
-			_anchor = new Date();
+			show(new Date(), _granularity);
 		} else {
 			int step = DIR_PREV.equals(direction) ? -1 : 1;
 			Calendar cal = calendar(_anchor);
@@ -659,30 +663,50 @@ public class CalendarViewControl extends ReactControl {
 					cal.add(Calendar.YEAR, step);
 					break;
 			}
-			_anchor = cal.getTime();
+			show(cal.getTime(), _granularity);
 		}
-		rebuild();
 	}
 
 	@ReactCommandHandler(CMD_GOTO)
 	void handleGoto(Map<String, Object> args) {
 		Long date = asLong(args.get(ARG_DATE));
-		if (date != null) {
-			_anchor = new Date(date.longValue());
-		}
 		String granularity = (String) args.get(ARG_GRANULARITY);
-		if (granularity != null) {
-			_granularity = Granularity.valueOf(granularity);
-		}
-		rebuild();
+		show(date == null ? _anchor : new Date(date.longValue()),
+			granularity == null ? _granularity : Granularity.valueOf(granularity));
 	}
 
 	@ReactCommandHandler(CMD_SWITCH_GRANULARITY)
 	void handleSwitchGranularity(Map<String, Object> args) {
 		String granularity = (String) args.get(ARG_GRANULARITY);
 		if (granularity != null) {
-			_granularity = Granularity.valueOf(granularity);
+			show(_anchor, Granularity.valueOf(granularity));
+		}
+	}
+
+	/**
+	 * Displays the period of the given granularity around the given date.
+	 *
+	 * <p>
+	 * The {@link RangeListener} may refuse the change with an exception, e.g. because unsaved input
+	 * elsewhere depends on the displayed range. The calendar then displays the former period again. If
+	 * the refusal asks about unsaved changes, the period is changed once the user has given them up.
+	 * </p>
+	 */
+	private void show(Date anchor, Granularity granularity) {
+		Date formerAnchor = _anchor;
+		Granularity formerGranularity = _granularity;
+		_anchor = anchor;
+		_granularity = granularity;
+		try {
 			rebuild();
+		} catch (RuntimeException ex) {
+			_anchor = formerAnchor;
+			_granularity = formerGranularity;
+			rebuild();
+			if (ex instanceof ChannelVetoException veto) {
+				throw veto.withContinuation(() -> show(anchor, granularity));
+			}
+			throw ex;
 		}
 	}
 

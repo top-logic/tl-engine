@@ -13,10 +13,8 @@ import java.util.function.Predicate;
 import java.util.stream.Stream;
 
 import javax.xml.stream.XMLStreamException;
-import javax.xml.stream.XMLStreamWriter;
 
 import com.top_logic.basic.listener.Registration;
-import com.top_logic.basic.xml.XMLStreamUtil;
 import com.top_logic.bpe.BPEUtil;
 import com.top_logic.bpe.bpml.exporter.BPMLExporter;
 import com.top_logic.bpe.bpml.model.Collaboration;
@@ -27,8 +25,8 @@ import com.top_logic.layout.react.control.ReactCommandHandler;
 import com.top_logic.layout.react.control.ReactControl;
 import com.top_logic.layout.react.control.form.FieldValueArguments;
 import com.top_logic.layout.react.control.form.ReactFormFieldControl;
+import com.top_logic.layout.react.dirty.ChannelVetoException;
 import com.top_logic.layout.view.ViewContext;
-import com.top_logic.layout.view.channel.ChannelVetoException;
 import com.top_logic.layout.view.channel.DirtyChannel;
 import com.top_logic.layout.view.channel.VetoForwarder;
 import com.top_logic.layout.view.channel.ViewChannel;
@@ -106,7 +104,7 @@ public class BpmnEditorControl extends ReactControl implements StateHandler {
 
 	private int _revision;
 
-	/** The BPMN XML the client was last asked to draw, <code>null</code> for an empty canvas. */
+	/** The BPMN XML of the model the drawing starts from, <code>null</code> for an empty canvas. */
 	private String _drawnXml;
 
 	/** The selected model element of the shown collaboration, <code>null</code> for none. */
@@ -255,9 +253,7 @@ public class BpmnEditorControl extends ReactControl implements StateHandler {
 	private static String exportDiagram(Collaboration collaboration) {
 		StringWriter buffer = new StringWriter();
 		try {
-			XMLStreamWriter out = XMLStreamUtil.getDefaultOutputFactory().createXMLStreamWriter(buffer);
-			new BPMLExporter(out, false).exportBPML(collaboration);
-			out.flush();
+			new BPMLExporter(buffer, false).exportBPML(collaboration);
 		} catch (XMLStreamException ex) {
 			throw new RuntimeException("Cannot export the diagram of workflow '" + collaboration.getName() + "'.",
 				ex);
@@ -286,6 +282,12 @@ public class BpmnEditorControl extends ReactControl implements StateHandler {
 
 	/**
 	 * Receives the BPMN XML of the diagram after the user changed it.
+	 *
+	 * <p>
+	 * If the diagram channel refuses the change, the client draws the former diagram again. If the
+	 * refusal asks about unsaved changes, the change is drawn and published once the user has given
+	 * them up.
+	 * </p>
 	 */
 	@ReactCommandHandler(ReactFormFieldControl.CMD_VALUE_CHANGED)
 	void handleDiagramChanged(Map<String, Object> arguments) {
@@ -293,8 +295,38 @@ public class BpmnEditorControl extends ReactControl implements StateHandler {
 		if (_collaboration == null || !(xml instanceof String text)) {
 			return;
 		}
-		_changedXml = text;
-		publishChanges();
+		changeDiagram(text);
+	}
+
+	private void changeDiagram(String xml) {
+		String before = _changedXml;
+		_changedXml = xml;
+		try {
+			publishChanges();
+		} catch (RuntimeException ex) {
+			_changedXml = before;
+			draw(before == null ? _drawnXml : before);
+			if (ex instanceof ChannelVetoException veto) {
+				throw veto.withContinuation(() -> {
+					draw(xml);
+					changeDiagram(xml);
+				});
+			}
+			throw ex;
+		}
+	}
+
+	/**
+	 * Lets the client draw the given BPMN XML, <code>null</code> for an empty canvas.
+	 */
+	private void draw(String xml) {
+		Object token = beginUpdate();
+		try {
+			putState(XML, xml);
+			putState(REVISION, Integer.valueOf(++_revision));
+		} finally {
+			commitUpdate(token);
+		}
 	}
 
 	/**
@@ -316,9 +348,9 @@ public class BpmnEditorControl extends ReactControl implements StateHandler {
 		}
 		try {
 			_selectionBinding.selectionChanged(selected);
-		} catch (ChannelVetoException ex) {
-			// Unsaved changes of whoever shows the selection block the change: the diagram shows the
-			// selection it showed before.
+		} catch (RuntimeException ex) {
+			// The change is refused, e.g. by unsaved changes of whoever shows the selection: the diagram
+			// shows the selection it showed before.
 			_selected = before;
 			putState(SELECTED, bpmnId(before));
 			throw ex;

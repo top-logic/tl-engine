@@ -29,6 +29,11 @@ public interface TreeConnectionOperations extends WidgetOperations {
 	@Override
 	TreeConnection self();
 
+	@Override
+	default Widget container() {
+		return self().getOwner();
+	}
+
 	/**
 	 * All connections from the same parent, since each one leaves out the sections of its line
 	 * that another one draws.

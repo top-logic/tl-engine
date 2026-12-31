@@ -13,6 +13,7 @@ import test.com.top_logic.knowledge.KBSetup;
 import com.top_logic.basic.ConfigurationError;
 import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.PolymorphicConfiguration;
+import com.top_logic.basic.config.annotation.Hidden;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.bpe.execution.model.ProcessExecution;
 import com.top_logic.model.search.script.AbstractConfiguredFunctionTest;
@@ -32,7 +33,13 @@ public class TestConfigurableConditionFunctions extends AbstractConfiguredFuncti
 
 	/**
 	 * {@link ConfigurableCondition.Config.AccessCondition} configured by its class name.
+	 *
+	 * <p>
+	 * {@link Hidden}, because an application that uses the tests of this module would otherwise offer
+	 * this class as a condition of a sequence flow.
+	 * </p>
 	 */
+	@Hidden
 	public static class AlwaysAccessible implements ConfigurableCondition.Config.AccessCondition {
 		@Override
 		public Object check(ProcessExecution process, ResKey message) {

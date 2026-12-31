@@ -7,7 +7,7 @@ import { useCallback, useEffect, useRef } from 'react';
 import { isBehindTrap, onTrapReleased } from './focus-trap';
 
 /** Whether the element became inert. */
-function isInert(element: Element): boolean {
+export function isInert(element: Element): boolean {
   return element.closest('[inert]') !== null;
 }
 

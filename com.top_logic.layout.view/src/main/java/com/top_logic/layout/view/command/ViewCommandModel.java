@@ -205,7 +205,8 @@ public class ViewCommandModel implements ChannelCommandModel {
 	 */
 	public ViewCommandModel(ViewContext context, ViewCommand command, ViewCommand.Config config,
 			ViewChannel inputChannel, ViewExecutabilityRule rule, DirtyChannel scopeDirty) {
-		this(context, command, config, inputChannel == null ? List.of() : List.of(inputChannel), null, rule,
+		this(context, command, config, inputChannel == null ? List.of() : List.of(inputChannel),
+			ActionScope.NONE, rule,
 			scopeDirty);
 	}
 
@@ -221,8 +222,8 @@ public class ViewCommandModel implements ChannelCommandModel {
 	 * @param inputChannels
 	 *        The channels of the {@link ViewCommand.Config#getInputs() inputs}, in their order.
 	 * @param trigger
-	 *        The name of the value the trigger of the command supplies, {@code null} for a trigger
-	 *        supplying none, see {@link CommandArguments}.
+	 *        The scope the trigger of the command supplies, {@link ActionScope#NONE} for a trigger
+	 *        supplying nothing, see {@link CommandArguments#of(ViewCommand.Config, ActionScope)}.
 	 * @param rule
 	 *        The combined executability rule.
 	 * @param scopeDirty
@@ -230,14 +231,14 @@ public class ViewCommandModel implements ChannelCommandModel {
 	 *        {@link #ViewCommandModel(ViewContext, ViewCommand, ViewCommand.Config, ViewChannel, ViewExecutabilityRule, DirtyChannel)}.
 	 */
 	public ViewCommandModel(ViewContext context, ViewCommand command, ViewCommand.Config config,
-			List<ViewChannel> inputChannels, String trigger, ViewExecutabilityRule rule, DirtyChannel scopeDirty) {
+			List<ViewChannel> inputChannels, ActionScope trigger, ViewExecutabilityRule rule,
+			DirtyChannel scopeDirty) {
 		_context = context;
 		_command = command;
 		_config = config;
 		_scopeDirty = scopeDirty;
 		_executableState = ExecutableState.EXECUTABLE;
-		CommandArguments arguments = new CommandArguments(config.getInputs(), trigger, config.parameterNames(),
-			config.mainParameter());
+		CommandArguments arguments = CommandArguments.of(config, trigger);
 		_executability = new LiveExecutability(rule, arguments,
 			inputChannels, ObservedTypes.resolve(config.getObservedTypes()), this::updateExecutableState);
 		InstantiationContext scoped =
@@ -281,14 +282,14 @@ public class ViewCommandModel implements ChannelCommandModel {
 	 *        The build-time context of the hosting element, resolving the input channels, binding a
 	 *        rule that needs it, and running the command.
 	 * @param trigger
-	 *        The name of the value the trigger of the command supplies, {@code null} for a trigger
-	 *        supplying none.
+	 *        The scope the trigger of the command supplies, {@link ActionScope#NONE} for a trigger
+	 *        supplying nothing.
 	 * @param rule
 	 *        The rule built from the command's configuration, possibly extended by the hosting
 	 *        element.
 	 */
 	public static ViewCommandModel create(ViewContext context, ViewCommand command, ViewCommand.Config config,
-			String trigger, ViewExecutabilityRule rule) {
+			ActionScope trigger, ViewExecutabilityRule rule) {
 		ViewExecutabilityRule deciding = ViewExecutabilityRules.withIntrinsicRule(context, command, rule);
 		List<ViewChannel> inputChannels = new ArrayList<>();
 		for (InputRef input : config.getInputs()) {
@@ -323,7 +324,7 @@ public class ViewCommandModel implements ChannelCommandModel {
 	 */
 	public static ViewCommandModel forCommand(ViewContext context, ViewCommand command,
 			ViewCommand.Config config) {
-		return forCommand(context, command, config, null);
+		return forCommand(context, command, config, ActionScope.NONE);
 	}
 
 	/**
@@ -337,6 +338,22 @@ public class ViewCommandModel implements ChannelCommandModel {
 	 */
 	public static ViewCommandModel forCommand(ViewContext context, ViewCommand command,
 			ViewCommand.Config config, String trigger) {
+		return forCommand(context, command, config, ActionScope.ofTrigger(trigger));
+	}
+
+	/**
+	 * Creates the {@link ViewCommandModel} for a command run by a trigger that may supply several
+	 * values, see {@link #forCommand(ViewContext, ViewCommand, ViewCommand.Config)}.
+	 *
+	 * @param trigger
+	 *        The scope the trigger supplies, see
+	 *        {@link CommandArguments#of(ViewCommand.Config, ActionScope)}. The command must have been
+	 *        instantiated in it, see
+	 *        {@link ViewCommands#instantiate(com.top_logic.basic.config.InstantiationContext, com.top_logic.basic.config.PolymorphicConfiguration, ActionScope)}.
+	 *        The values besides the default one are passed to {@link #execute(Object, Map)}.
+	 */
+	public static ViewCommandModel forCommand(ViewContext context, ViewCommand command,
+			ViewCommand.Config config, ActionScope trigger) {
 		if (command instanceof CommandReference reference) {
 			return reference.createModel(context, trigger);
 		}
@@ -384,6 +401,26 @@ public class ViewCommandModel implements ChannelCommandModel {
 	 */
 	public void followForRows(ReactControl display, Runnable onChange) {
 		_executability.forRows(onChange).followWhileDisplayed(_context, display, onChange);
+	}
+
+	/**
+	 * Follows everything the {@link #executability(Object, Map) executability} for the elements of a
+	 * display depends on besides the values of the elements themselves, while the given control is
+	 * displayed.
+	 *
+	 * <p>
+	 * In contrast to {@link #followForRows(ReactControl, Runnable)}, a new value of an
+	 * {@link #getInputChannels() input channel} is reported, too.
+	 * </p>
+	 *
+	 * @param display
+	 *        The control displaying the elements.
+	 * @param onChange
+	 *        Run while the control is displayed whenever the executability for an element may have
+	 *        changed.
+	 */
+	public void followForElements(ReactControl display, Runnable onChange) {
+		_executability.forElements(onChange).followWhileDisplayed(_context, display, onChange);
 	}
 
 	/**
@@ -770,8 +807,8 @@ public class ViewCommandModel implements ChannelCommandModel {
 	}
 
 	/**
-	 * Executes the command with a main argument and values of its
-	 * {@link ViewCommand.Config#parameterNames() parameters} the caller supplies, see
+	 * Executes the command with a main argument and values of the
+	 * {@link CommandArguments#getParameters() parameters} the caller supplies, see
 	 * {@link #execute(Object)}.
 	 *
 	 * <p>
@@ -792,7 +829,7 @@ public class ViewCommandModel implements ChannelCommandModel {
 			throw CommandErrors.notExecutable(state);
 		}
 
-		run(input, parameterValues, () -> execute(input, parameterValues));
+		run(input, parameterValues);
 	}
 
 	/**
@@ -818,20 +855,25 @@ public class ViewCommandModel implements ChannelCommandModel {
 			return;
 		}
 
-		run(input, Map.of(), () -> execute(input));
+		run(input, Map.of());
 	}
 
 	/**
 	 * Runs the command with arguments its rules accepted, unless the forms its
-	 * {@link ViewCommand.Config#getCheckDirty() dirty check} names hold unsaved changes.
-	 *
-	 * @param retry
-	 *        The continuation of the {@link ChannelVetoException} reporting unsaved changes.
+	 * {@link ViewCommand.Config#getCheckDirty() dirty check} names hold unsaved changes. The
+	 * continuation of the {@link ChannelVetoException} reporting them runs the command for the same
+	 * arguments, unless an object among them is deleted by then.
 	 */
-	private void run(Object input, Map<String, ?> parameterValues, Runnable retry) {
+	private void run(Object input, Map<String, ?> parameterValues) {
 		List<StateHandler> unsaved = unsavedChanges();
 		if (!unsaved.isEmpty()) {
-			throw new ChannelVetoException(unsaved, retry);
+			throw new ChannelVetoException(unsaved, () -> {
+				if (arguments(input, parameterValues).hasDeleted()) {
+					throw TopLogicException.warning(
+						com.top_logic.layout.react.I18NConstants.ERROR_OBJECT_DELETED_MEANWHILE);
+				}
+				execute(input, parameterValues);
+			});
 		}
 
 		// Confirmation is a chain concern: place a <confirm> guard in the command's action chain

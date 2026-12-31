@@ -49,10 +49,23 @@ public class ViewCommands {
 	 */
 	public static ViewCommand instantiate(InstantiationContext context,
 			PolymorphicConfiguration<? extends ViewCommand> config, String trigger) {
+		return instantiate(context, config, ActionScope.single(trigger));
+	}
+
+	/**
+	 * Instantiates the command of a trigger that supplies several values, see
+	 * {@link #instantiate(InstantiationContext, PolymorphicConfiguration, String)}.
+	 *
+	 * @param trigger
+	 *        The scope the trigger supplies, see {@link CommandArguments#of(ViewCommand.Config, ActionScope)}.
+	 *        The {@link ViewCommandModel} running the command is created for the same scope.
+	 */
+	public static ViewCommand instantiate(InstantiationContext context,
+			PolymorphicConfiguration<? extends ViewCommand> config, ActionScope trigger) {
 		if (config == null) {
 			return null;
 		}
-		return ActionScope.single(trigger).bind(context).getInstance(config);
+		return trigger.bind(context).getInstance(config);
 	}
 
 	/**

@@ -59,7 +59,7 @@ With `multiple-branches="true"`:
 | Indexes | `Item` carries the `DefaultIndexColumnsStrategy`, which puts `BRANCH` in front of the columns of every generated index (behind them with `branch-last`) and `REV_MAX` behind them. |
 | Custom unique indexes | An index declared `custom="true"` and `unique="true"` must contain `_branch` itself (`AbstractIndexColumnsStrategy` rejects it otherwise). |
 | References | A reference column gets an additional `<name>_BRC` column if the reference is `branch-global` or stores a revision (`AbstractMOReference.hasBranchColumn()`). |
-| `FLEX_DATA` and its journal tables | A `BRANCH` column in the table and its primary key (`AbstractFlexDataManager`, `FlexJournalManager`). |
+| `FLEX_DATA` | A `BRANCH` column in the table and its primary key (`AbstractFlexDataManager`). |
 
 The tables `Branch`, `BranchSwitch` and `RevisionXref` exist in both modes.
 
@@ -154,7 +154,7 @@ The file is part of tl-core and sets the attribute of the type system:
 
 A `metaConf.txt` entry ending in `.config.xml` is loaded as typed configuration only; there is no
 untyped counterpart for this file. Nothing else is needed: the index columns, the reference branch
-columns, `FLEX_DATA` and the journal tables all follow the attribute. For an existing database, the
+columns and `FLEX_DATA` all follow the attribute. For an existing database, the
 tables are converted at the next start, see
 [switching an existing database](#switching-an-existing-database).
 

@@ -10,7 +10,6 @@
 			       <module key="com.top_logic.element.meta.kbbased.WrapperMetaAttributeUtil$Module" value="true" />
 		           <module key="com.top_logic.element.structured.util.NumberHandlerFactory$Module" value="true"/>
 			       <module key="com.top_logic.util.model.CompatibilityService$Module" value="true" />
-			       <module key="com.top_logic.element.boundsec.attribute.AttributeClassifierManager$Module" value="true" />
 			       <module key="com.top_logic.element.boundsec.manager.coverage.SecurityCoverageCheck$Module" value="true" />
 				</modules>
 			</instance>
@@ -58,7 +57,7 @@
 
 					<provider kind="MODEL" type="tl.model:TLModelPart" implementation="com.top_logic.model.resources.TLPartResourceProvider" />
 					
-					<!-- Note: The definition for `tl.model:TLModelPart` does not help here, since table mix-in types like `needsRoleAware` may become the primary generalization of a table interface type. Therefore, the canonical super-interface `tl.model:TLModelPart` is not considered.  -->
+					<!-- Note: The definition for `tl.model:TLModelPart` does not help here, since table mix-in types like `TLScope` may become the primary generalization of a table interface type. Therefore, the canonical super-interface `tl.model:TLModelPart` is not considered.  -->
 					<provider kind="MODEL" type="tl.model:TLStructuredTypePart" implementation="com.top_logic.model.resources.TLPartResourceProvider" />
 					<provider kind="MODEL" type="tl.model:TLModule" implementation="com.top_logic.model.resources.TLPartResourceProvider" />
 
@@ -160,10 +159,6 @@
 					</schema-adaption>
 				</schema-adaptions>
 			</instance>
-		</config>
-
-		<config service-class="com.top_logic.element.boundsec.attribute.AttributeClassifierManager">
-			<instance class="com.top_logic.element.boundsec.attribute.AttributeClassifierManager" />
 		</config>
 
 		<config service-class="com.top_logic.element.structured.util.NumberHandlerFactory">
@@ -702,11 +697,6 @@
 					</contributors>
 				</type-system>
 			</type-systems>
-		</config>
-		
-		<config config:interface="com.top_logic.element.meta.kbbased.KBBasedMetaAttribute$GlobalConfig"	>
-			<!-- Activate the attribute classification in security framework. -->
-			<use-classification>true</use-classification>
 		</config>
 		
 	</configs>

@@ -400,13 +400,6 @@ public interface TlModelFactory {
 	}
 
 	/**
-	 * Lookup {@link com.top_logic.model.TLStructuredTypePart#CLASSIFIED_BY_ATTR} of {@link com.top_logic.model.TLStructuredTypePart}.
-	 */
-	public static com.top_logic.model.TLReference getClassifiedByTLStructuredTypePartAttr() {
-		return (com.top_logic.model.TLReference) getTLStructuredTypePartType().getPart(com.top_logic.model.TLStructuredTypePart.CLASSIFIED_BY_ATTR);
-	}
-
-	/**
 	 * Lookup {@link com.top_logic.model.TLStructuredTypePart#DEFINITION_ATTR} of {@link com.top_logic.model.TLStructuredTypePart}.
 	 */
 	public static com.top_logic.model.TLReference getDefinitionTLStructuredTypePartAttr() {

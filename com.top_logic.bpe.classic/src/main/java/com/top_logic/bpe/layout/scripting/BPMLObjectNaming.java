@@ -149,13 +149,13 @@ public class BPMLObjectNaming extends AbstractGlobalModelNamingScheme<Named, BPM
 				}
 			} else if (context instanceof Participant) {
 				Participant participant = (Participant) context;
-				List<? extends Lane> lanes = participant.getProcess().getLanes();
-				newContext = find(name, lanes);
-				if (newContext == null) {
-					Set<? extends Node> nodes = participant.getProcess().getNodes();
+				com.top_logic.bpe.bpml.model.Process process = participant.getProcess();
+				newContext = process == null ? null : find(name, process.getLanes());
+				if (newContext == null && process != null) {
+					Set<? extends Node> nodes = process.getNodes();
 					newContext = find(name, nodes);
 					if (newContext == null) {
-						Set<? extends Edge> edges = participant.getProcess().getEdges();
+						Set<? extends Edge> edges = process.getEdges();
 						newContext = find(name, edges);
 					}
 				}

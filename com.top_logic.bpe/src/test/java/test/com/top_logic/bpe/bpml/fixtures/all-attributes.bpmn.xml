@@ -1,0 +1,139 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<bpmn:definitions
+	xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+	xmlns:tl="http://www.top-logic.com/ns/BPMN/extensions/7.0"
+	targetNamespace="http://bpmn.io/schema/bpmn"
+>
+	<bpmn:collaboration id="Collaboration">
+		<bpmn:participant id="Customer"
+			name="Customer"
+			processRef="CustomerProcess"
+		>
+			<bpmn:extensionElements>
+				<tl:dynamicName><![CDATA[token -> "Customer"]]></tl:dynamicName>
+			</bpmn:extensionElements>
+		</bpmn:participant>
+		<bpmn:participant id="Support"
+			name="Support"
+			processRef="SupportProcess"
+		/>
+		<bpmn:messageFlow id="Order"
+			name="Order"
+			sourceRef="OrderSent"
+			targetRef="OrderReceived"
+		>
+			<bpmn:extensionElements>
+				<tl:connectExpession><![CDATA[from -> to -> null // No connection.
+]]></tl:connectExpession>
+			</bpmn:extensionElements>
+		</bpmn:messageFlow>
+	</bpmn:collaboration>
+	<bpmn:process id="CustomerProcess"
+		isExecutable="true"
+	>
+		<bpmn:startEvent id="CustomerStart"/>
+		<bpmn:endEvent id="OrderSent"
+			name="Order&#10;sent"
+		>
+			<bpmn:messageEventDefinition/>
+		</bpmn:endEvent>
+		<bpmn:sequenceFlow id="Send"
+			sourceRef="CustomerStart"
+			targetRef="OrderSent"
+		/>
+	</bpmn:process>
+	<bpmn:process id="SupportProcess"
+		isExecutable="false"
+	>
+		<bpmn:laneSet>
+			<bpmn:lane id="Team"
+				name="Team"
+			>
+				<bpmn:childLaneSet>
+					<bpmn:lane id="Z_Office"
+						name="Office"
+					>
+						<bpmn:flowNodeRef>OrderReceived</bpmn:flowNodeRef>
+						<bpmn:flowNodeRef>Check</bpmn:flowNodeRef>
+					</bpmn:lane>
+					<bpmn:lane id="A_Storage"
+						name="Storage"
+					>
+						<bpmn:flowNodeRef>Notify</bpmn:flowNodeRef>
+					</bpmn:lane>
+				</bpmn:childLaneSet>
+				<bpmn:flowNodeRef>OrderReceived</bpmn:flowNodeRef>
+				<bpmn:flowNodeRef>Check</bpmn:flowNodeRef>
+				<bpmn:flowNodeRef>Notify</bpmn:flowNodeRef>
+				<bpmn:flowNodeRef>Decision</bpmn:flowNodeRef>
+			</bpmn:lane>
+		</bpmn:laneSet>
+		<bpmn:startEvent id="OrderReceived">
+			<bpmn:messageEventDefinition/>
+		</bpmn:startEvent>
+		<bpmn:manualTask id="Check"
+			name="Check"
+		/>
+		<bpmn:boundaryEvent id="Reminder"
+			attachedToRef="Check"
+			cancelActivity="false"
+			name="Reminder"
+		>
+			<bpmn:timerEventDefinition>
+				<bpmn:timeDuration>PT1H</bpmn:timeDuration>
+			</bpmn:timerEventDefinition>
+		</bpmn:boundaryEvent>
+		<bpmn:boundaryEvent id="Timeout"
+			attachedToRef="Check"
+			name="Timeout"
+		>
+			<bpmn:timerEventDefinition>
+				<bpmn:timeDuration>PT2H</bpmn:timeDuration>
+			</bpmn:timerEventDefinition>
+		</bpmn:boundaryEvent>
+		<bpmn:boundaryEvent id="Withdrawn"
+			attachedToRef="Check"
+			cancelActivity="true"
+			name="Withdrawn"
+		>
+			<bpmn:signalEventDefinition/>
+		</bpmn:boundaryEvent>
+		<bpmn:boundaryEvent id="Changed"
+			attachedToRef="Check"
+			cancelActivity="false"
+			name="Changed"
+		>
+			<bpmn:signalEventDefinition/>
+		</bpmn:boundaryEvent>
+		<bpmn:exclusiveGateway id="Decision"
+			default="Otherwise"
+		/>
+		<bpmn:scriptTask id="Notify"
+			name="Notify"
+		/>
+		<bpmn:endEvent id="Done">
+			<bpmn:terminateEventDefinition/>
+		</bpmn:endEvent>
+		<bpmn:sequenceFlow id="ToCheck"
+			sourceRef="OrderReceived"
+			targetRef="Check"
+		/>
+		<bpmn:sequenceFlow id="ToDecision"
+			sourceRef="Check"
+			targetRef="Decision"
+		/>
+		<bpmn:sequenceFlow id="Again"
+			sourceRef="Decision"
+			targetRef="Check"
+		/>
+		<bpmn:sequenceFlow id="Otherwise"
+			sourceRef="Decision"
+			targetRef="Notify"
+		/>
+		<bpmn:sequenceFlow id="ToDone"
+			sourceRef="Notify"
+			targetRef="Done"
+		/>
+	</bpmn:process>
+</bpmn:definitions>

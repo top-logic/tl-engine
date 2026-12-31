@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8" ?>
+
+<model xmlns="http://www.top-logic.com/ns/dynamic-types/6.0">
+	<modules>
+		<module name="TestScriptDueDates">
+			<types>
+				<interface name="Dated">
+					<attributes>
+						<property name="name"
+							type="tl.core:String"
+						/>
+						<property name="due"
+							type="tl.core:DateTime"
+						/>
+						<property name="day"
+							type="tl.core:Date"
+						/>
+						<property name="done"
+							type="tl.core:Boolean"
+						/>
+						<property name="note"
+							type="tl.core:String"
+						/>
+						<reference name="related"
+							multiple="true"
+							type="Other"
+						/>
+					</attributes>
+				</interface>
+				<class name="Order">
+					<generalizations>
+						<generalization type="Dated"/>
+					</generalizations>
+				</class>
+				<class name="Other">
+					<generalizations>
+						<generalization type="Dated"/>
+					</generalizations>
+				</class>
+				<class name="WithoutHistory">
+					<annotations>
+						<table name="TestDueWithoutHistory"/>
+					</annotations>
+					<generalizations>
+						<generalization type="Dated"/>
+					</generalizations>
+				</class>
+			</types>
+		</module>
+	</modules>
+</model>

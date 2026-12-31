@@ -10,10 +10,11 @@
 	the task take tasks as input, so they are computed again as well.
 	- The toolbar offers Back (while the frame is pushed onto the overview) and the commands of the
 	overview (overview.view.xml), acting on the task of this frame instead of the selected row:
-	Run now, Stop, Activate, Deactivate, Reset to configured state, Release cluster lock and
-	Refresh, each shown where it applies.
+	Run now, Stop, Activate, Deactivate, Reset to configured state, Reset position, Release cluster
+	lock and Refresh, each shown where it applies.
 	- The "Properties" tab shows the state of the task read-only in a grid of value inputs, each
-	bound to a derived channel computing it (scheduler... functions), and below the configuration
+	bound to a derived channel computing it (scheduler... functions) - among them the position of a
+	task that remembers up to when everything is done -, and below the configuration
 	the task was created from - with its schedules - in a configuration form that does not offer
 	Edit (schedulerConfiguration). A task that is not configured in the scheduler, e.g. a subtask,
 	shows no configuration.
@@ -53,6 +54,14 @@
 			expr="schedulerRunning($task)"
 			inputs="task, tasks"
 		/>
+		<derived-channel name="remembersPosition"
+			expr="schedulerPositionRemembered($task)"
+			inputs="task"
+		/>
+		<derived-channel name="positionResetProblem"
+			expr="schedulerPositionResetProblem($task)"
+			inputs="task, tasks"
+		/>
 		<derived-channel name="releasable"
 			expr="schedulerClusterLockReleasable($task)"
 			inputs="task, tasks"
@@ -75,6 +84,10 @@
 		/>
 		<derived-channel name="nextRun"
 			expr="schedulerNextRun($task)"
+			inputs="task, tasks"
+		/>
+		<derived-channel name="position"
+			expr="schedulerPosition($task)"
 			inputs="task, tasks"
 		/>
 		<derived-channel name="clusterLock"
@@ -263,6 +276,33 @@
 				</action>
 			</generic-command>
 			<generic-command
+				image="css:bi bi-clock-history"
+				inputs="task, remembersPosition, positionResetProblem"
+				placement="TOOLBAR"
+			>
+				<label>
+					<en>Reset position</en>
+					<de>Stand zurücksetzen</de>
+				</label>
+				<tooltip>
+					<en>Lets the task process everything again since a given time, including what has already been done.</en>
+					<de>Lässt die Aufgabe ab einem Zeitpunkt alles noch einmal bearbeiten, auch das bereits Erledigte.</de>
+				</tooltip>
+				<executability>
+					<visible-if expr="$remembersPosition == true"/>
+					<disabled-if expr="$positionResetProblem"/>
+				</executability>
+				<open-dialog
+					bind-input-to="task"
+					dialog-view="admin/system/scheduler/reset-position.view.xml"
+				>
+					<bind
+						channel="tasks"
+						to="tasks"
+					/>
+				</open-dialog>
+			</generic-command>
+			<generic-command
 				image="css:bi bi-unlock"
 				inputs="task, releasable"
 				placement="TOOLBAR"
@@ -432,6 +472,23 @@
 									</label>
 								</value-input>
 							</fields>
+							<visible-if
+								expr="$remembersPosition == true"
+								input="remembersPosition"
+							>
+								<fields max-columns="2">
+									<value-input
+										readonly="true"
+										type="tl.core:DateTime"
+										value="position"
+									>
+										<label>
+											<en>Everything done up to</en>
+											<de>Alles erledigt bis</de>
+										</label>
+									</value-input>
+								</fields>
+							</visible-if>
 							<visible-if
 								expr="$configured == true"
 								input="configured"

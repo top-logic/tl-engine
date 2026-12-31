@@ -23,6 +23,7 @@ import com.top_logic.basic.col.filter.FilterFactory;
 import com.top_logic.util.sched.task.Task;
 import com.top_logic.util.sched.task.composite.CompositeTask;
 import com.top_logic.util.sched.task.composite.CompositeTaskUtil;
+import com.top_logic.util.sched.task.log.TaskLog;
 import com.top_logic.util.sched.task.result.TaskResult;
 
 /**
@@ -304,7 +305,12 @@ public class CompositeTaskResultCache {
 	 * @return Is never <code>null</code>. Contains never <code>null</code>.
 	 */
 	protected List<TaskResult> getResultsFilteredAndSorted(Task task, Filter<? super TaskResult> filter) {
-		return sort(FilterUtil.filterList(filter, task.getLog().getResults()));
+		TaskLog log = task.getLog();
+		if (log == null) {
+			// Not yet attached to the scheduler.
+			return new ArrayList<>();
+		}
+		return sort(FilterUtil.filterList(filter, log.getResults()));
 	}
 
 	/**

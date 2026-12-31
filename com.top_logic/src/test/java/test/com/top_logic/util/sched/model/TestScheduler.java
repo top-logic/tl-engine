@@ -33,6 +33,7 @@ import test.com.top_logic.util.sched.model.BarrierTestTask.BarrierTestTaskConfig
 
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.Logger;
+import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
 import com.top_logic.basic.config.SimpleInstantiationContext;
@@ -62,6 +63,7 @@ import com.top_logic.util.sched.task.log.TaskLogWrapper;
 import com.top_logic.util.sched.task.result.TaskResult.ResultType;
 import com.top_logic.util.sched.task.result.TaskResultWrapper;
 import com.top_logic.util.sched.task.schedule.DailyPeriodicallySchedule;
+import com.top_logic.util.sched.task.schedule.NeverSchedule;
 import com.top_logic.util.sched.task.schedule.OnceSchedule;
 import com.top_logic.util.sched.task.schedule.SchedulingAlgorithm;
 import com.top_logic.util.sched.task.schedule.legacy.LegacyOnceSchedule;
@@ -858,13 +860,7 @@ public class TestScheduler extends BasicTestCase {
 	 * </p>
 	 */
 	private void resetAndStop(Task... tasks) {
-		TestingScheduler stopped = scheduler;
-		stopBarrierScheduler();
-		for (Task task : tasks) {
-			if (stopped.isKnown(task)) {
-				stopped.resetActive(task);
-			}
-		}
+		stopBarrierScheduler(tasks);
 	}
 
 	/**
@@ -1135,10 +1131,168 @@ public class TestScheduler extends BasicTestCase {
 			scheduler.activate(task);
 			waitForRuns(task, 1);
 		} finally {
-			TestingScheduler stopped = scheduler;
-			stopAndJoin();
-			stopped.resetActive(task);
+			stopAndJoin(task);
 		}
+	}
+
+	/**
+	 * A task that is activated, while the scheduler is just skipping it as inactive, starts at once.
+	 */
+	public void testActivateWhileSkipped() throws InterruptedException {
+		createIdleScheduler(getName());
+		HookTestTask task = createTask(getName(), HookTestTask.class, TaskTestUtil.newAlwaysSchedule());
+		CountDownLatch skipped = new CountDownLatch(1);
+		// The scheduler has found the task inactive, when it calculates the date following the skipped one.
+		task.setCalculationHook(scheduler.getSchedulerThread(), () -> {
+			scheduler.activate(task);
+			skipped.countDown();
+		});
+		try {
+			scheduler.addDisabledTask(task);
+			assertTrue("The task was not skipped.", skipped.await(START_TIMEOUT, TimeUnit.MILLISECONDS));
+			waitForRuns(task, 1);
+		} finally {
+			stopAndJoin(task);
+		}
+	}
+
+	/**
+	 * After a scheduler has been stopped, another one can run a task with the same name. Both tasks
+	 * have the same persistent log.
+	 */
+	public void testSameNameInNextScheduler() throws InterruptedException {
+		createIdleScheduler(getName());
+		BarrierTestTask first = createHourlyClusterGlobalTask(getName());
+		scheduler.addTask(first);
+		TaskLogWrapper log = (TaskLogWrapper) first.getLog();
+		stopAndJoin();
+
+		createIdleScheduler(getName());
+		BarrierTestTask second = createHourlyClusterGlobalTask(getName());
+		scheduler.addTask(second);
+		assertSame(log, second.getLog());
+	}
+
+	/**
+	 * A task that is started manually, while its previous manual start is just failing, starts at
+	 * once.
+	 */
+	public void testManualStartWhileStartFails() throws InterruptedException {
+		createIdleScheduler(getName());
+		FailingStartTask task = createTask(getName(), FailingStartTask.class, null);
+		scheduler.addTask(task);
+		task.failStarts(1);
+		task.setFailureHook(() -> scheduler.startTask(task));
+
+		scheduler.startTask(task);
+		waitForRuns(task, 1);
+	}
+
+	/**
+	 * A task that is started manually in the very millisecond, in which the scheduler has found it
+	 * inactive, starts at once.
+	 */
+	public void testManualStartWhileSkipped() throws InterruptedException {
+		createIdleScheduler(getName());
+		// The clock stands still, so that a start after any delay would never happen.
+		scheduler.accelCal = calendar(11, 0);
+		CallbackTestTask task = createCallbackTask(getName(), onceAt(calendar(11, 0).getTimeInMillis()));
+		task.setClock(scheduler::now);
+		scheduler.setAfterActiveCheckHook(() -> scheduler.startTask(task));
+		scheduler.addDisabledTask(task);
+
+		waitForRuns(task, 1);
+		waitUntilIdle();
+		assertEquals("The inactive task is started only manually.", 1, task.getRuns());
+	}
+
+	/**
+	 * A manual start that is requested during the calculation of the next schedule is not replaced
+	 * by the calculated one.
+	 */
+	public void testManualStartDuringCalculation() throws ConfigurationException {
+		CallbackTestTask task = createCallbackTask(getName(),
+			TypedConfiguration.createConfigItemForImplementationClass(HookSchedule.class));
+		long start = calendar(11, 0).getTimeInMillis();
+		HookSchedule.HOOK.set(() -> task.forceRun(start));
+
+		assertEquals(start, task.calcNextShed(calendar(10, 0).getTimeInMillis()));
+		assertEquals(start, task.getNextShed());
+	}
+
+	/**
+	 * Resuming the scheduler skips the schedules missed during the suspension, but not a manual
+	 * start.
+	 */
+	public void testManualStartWhileSuspended() throws InterruptedException {
+		createIdleScheduler(getName());
+		scheduler.accelCal = calendar(11, 0);
+		CallbackTestTask task = createCallbackTask(getName(), null);
+		task.setClock(scheduler::now);
+		scheduler.addTask(task);
+		scheduler.suspend();
+		scheduler.startTask(task);
+		waitUntilIdle();
+		assertEquals(0, task.getRuns());
+
+		scheduler.accelCal = calendar(11, 5);
+		scheduler.resume();
+		waitForRuns(task, 1);
+	}
+
+	/**
+	 * A manual start is executed, even if another cluster node has run the task after the request.
+	 */
+	public void testManualStartDespiteLaterRunOfOtherNode() throws InterruptedException {
+		createIdleScheduler(getName());
+		BarrierTestTask task = createHourlyClusterGlobalTask(getName());
+		scheduler.addTask(task);
+		Date otherRun = new Date(System.currentTimeMillis() + TimeUnit.SECONDS.toMillis(30));
+		Transaction tx = PersistencyLayer.getKnowledgeBase().beginTransaction();
+		try {
+			TaskResultWrapper result = ((TaskLogWrapper) task.getLog()).createTaskResult(ResultType.SUCCESS,
+				ResultType.SUCCESS.getMessageI18N(), otherRun, otherRun, null);
+			result.tHandle().setAttributeValue(TaskResultWrapper.PROPERTY_CLUSTER_NAME, OTHER_NODE);
+			tx.commit();
+		} finally {
+			tx.rollback();
+		}
+
+		scheduler.startTask(task);
+		waitForTaskTerminated(task);
+	}
+
+	/**
+	 * A task is not started before it is completely {@link Task#attachTo(Scheduler) attached} by the
+	 * thread adding it. Until then, it may have no {@link Task#getLog() log}.
+	 */
+	public void testNoStartBeforeAttached() throws InterruptedException {
+		createIdleScheduler(getName());
+		AttachHookTestTask task = createAttachHookTestTask(getName());
+		CountDownLatch attachEntered = new CountDownLatch(1);
+		CountDownLatch attachRelease = new CountDownLatch(1);
+		task.setAttachHook(() -> {
+			attachEntered.countDown();
+			awaitLatch(attachRelease);
+		});
+		Thread attacher = new Thread(() -> scheduler.addTask(task), getName() + "-attach");
+		attacher.start();
+		try {
+			assertTrue("Attaching the task did not start.", attachEntered.await(START_TIMEOUT, TimeUnit.MILLISECONDS));
+			int rounds = scheduler.getRounds();
+			scheduler.startTask(task);
+			CallbackTestTask other = createCallbackTask(getName() + "Other", null);
+			scheduler.addTask(other);
+			scheduler.startTask(other);
+			waitForRuns(other, 1);
+			waitUntilIdle();
+			assertTrue(scheduler.getRounds() > rounds);
+			assertEquals("Only the other task is started.", 1, scheduler.getStartedTasks());
+		} finally {
+			attachRelease.countDown();
+			attacher.join(START_TIMEOUT);
+		}
+		waitForTaskTerminated(task);
 	}
 
 	/**
@@ -1312,6 +1466,8 @@ public class TestScheduler extends BasicTestCase {
 
 		private final AtomicInteger _failingStarts = new AtomicInteger();
 
+		private final AtomicReference<Runnable> _failureHook = new AtomicReference<>();
+
 		/**
 		 * Creates a {@link FailingStartTask} from configuration.
 		 */
@@ -1325,12 +1481,81 @@ public class TestScheduler extends BasicTestCase {
 			_failingStarts.set(count);
 		}
 
+		/** Sets code that runs once during the next failing start. */
+		public void setFailureHook(Runnable hook) {
+			_failureHook.set(hook);
+		}
+
 		@Override
 		public boolean needsMaintenanceMode() {
 			if (_failingStarts.getAndUpdate(count -> Math.max(0, count - 1)) > 0) {
+				Runnable hook = _failureHook.getAndSet(null);
+				if (hook != null) {
+					hook.run();
+				}
 				throw new IllegalStateException("Simulated failure of a start.");
 			}
 			return super.needsMaintenanceMode();
+		}
+
+	}
+
+	/**
+	 * {@link SchedulingAlgorithm} without a schedule that runs code during its calculation.
+	 */
+	public static class HookSchedule extends NeverSchedule {
+
+		/** Code that runs once during the next calculation. */
+		static final AtomicReference<Runnable> HOOK = new AtomicReference<>();
+
+		/** Creates a {@link HookSchedule}. */
+		public HookSchedule() {
+			super();
+		}
+
+		@Override
+		public long nextSchedule(long notBefore, long lastSchedule) {
+			Runnable hook = HOOK.getAndSet(null);
+			if (hook != null) {
+				hook.run();
+			}
+			return super.nextSchedule(notBefore, lastSchedule);
+		}
+
+	}
+
+	/**
+	 * {@link CallbackTestTask} that runs code before the calculation of its next schedule.
+	 */
+	public static class HookTestTask extends CallbackTestTask {
+
+		private volatile Thread _hookThread;
+
+		private final AtomicReference<Runnable> _calculationHook = new AtomicReference<>();
+
+		/**
+		 * Creates a {@link HookTestTask} from configuration.
+		 */
+		@CalledByReflection
+		public HookTestTask(InstantiationContext context, Config<?> config) {
+			super(context, config);
+		}
+
+		/** Sets code that runs once before the next calculation in the given thread. */
+		public void setCalculationHook(Thread thread, Runnable hook) {
+			_calculationHook.set(hook);
+			_hookThread = thread;
+		}
+
+		@Override
+		public long calcNextShed(long notBefore) {
+			if (Thread.currentThread() == _hookThread) {
+				Runnable hook = _calculationHook.getAndSet(null);
+				if (hook != null) {
+					hook.run();
+				}
+			}
+			return super.calcNextShed(notBefore);
 		}
 
 	}
@@ -1665,7 +1890,7 @@ public class TestScheduler extends BasicTestCase {
 		assertEquals(oldStartedTasks, scheduler.getStartedTasks());
 	}
 
-	private void stopBarrierScheduler() {
+	private void stopBarrierScheduler(Task... tasksToReset) {
 		stopScheduler();
 		CyclicBarrier startWaitBarrier = scheduler.getStartWaitBarrier();
 		CyclicBarrier endWaitBarrier = scheduler.getEndWaitBarrier();
@@ -1689,7 +1914,7 @@ public class TestScheduler extends BasicTestCase {
 			endWaitBarrier.reset();
 		}
 		try {
-			joinScheduler();
+			joinScheduler(tasksToReset);
 		} catch (InterruptedException ex) {
 			throw new RuntimeException(ex);
 		}
@@ -1837,9 +2062,9 @@ public class TestScheduler extends BasicTestCase {
 		return now;
 	}
 
-	private void stopAndJoin() throws InterruptedException {
+	private void stopAndJoin(Task... tasksToReset) throws InterruptedException {
 		stopScheduler();
-		joinScheduler();
+		joinScheduler(tasksToReset);
 	}
 
 	private void stopScheduler() {
@@ -1848,9 +2073,19 @@ public class TestScheduler extends BasicTestCase {
 		}
 	}
 	
-	private void joinScheduler() throws InterruptedException {
+	/**
+	 * Waits for the end of the stopped scheduler, {@link Scheduler#resetActive(Task) resets} the
+	 * given tasks, and removes all tasks.
+	 */
+	private void joinScheduler(Task... tasksToReset) throws InterruptedException {
 		if (scheduler != null) {
 			scheduler.getSchedulerThread().join();
+			for (Task task : tasksToReset) {
+				if (scheduler.isKnown(task)) {
+					scheduler.resetActive(task);
+				}
+			}
+			scheduler.removeAllTasks();
 			scheduler = null;
 		}
 	}

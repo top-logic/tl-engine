@@ -810,10 +810,24 @@ public class TestExecutionEngine extends BasicTestCase {
 		inSystemContext(() -> {
 			_scheduler = TestingScheduler.createAndStartScheduler(TestingScheduler
 				.createSchedulerConfiguration("Scheduler[" + getName() + "]", safetyInterval, TIMEOUT, 1000, 4));
+			return null;
+		});
+		awaitThreadInitialized();
+		inSystemContext(() -> {
+			// Attaches the task immediately, so that it has a log.
 			_scheduler.addTask(result);
 			return null;
 		});
+		assertNotNull(result.getLog());
 		return result;
+	}
+
+	private void awaitThreadInitialized() {
+		try {
+			_scheduler.awaitThreadInitialized(TIMEOUT);
+		} catch (InterruptedException ex) {
+			throw new RuntimeException(ex);
+		}
 	}
 
 	/** A start event with a timer, followed by an end event. */

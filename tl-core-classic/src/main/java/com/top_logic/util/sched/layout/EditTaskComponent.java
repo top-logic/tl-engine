@@ -101,7 +101,7 @@ public class EditTaskComponent extends EditComponent {
         if (theModel != null) {
         	DateFormat        theFormat = HTMLFormatter.getInstance().getShortDateTimeFormat();
         	FormGroup         theGroup   = new FormGroup(NAME_GROUP_BASIC, theResPrefix);
-        	TaskResult currentResult = theModel.getLog().getCurrentResult();
+			TaskResult currentResult = TaskAccessor.getCurrentResult(theModel);
 			FormGroup stateGroup = new FormGroup(NAME_GROUP_STATE, getResPrefix());
         	
         	theGroup.addMember(newStringField(TaskAccessor.NAME, TaskAccessor.INSTANCE.getValue(theModel, TaskAccessor.NAME), IMMUTABLE));

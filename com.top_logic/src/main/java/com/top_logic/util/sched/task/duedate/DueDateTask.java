@@ -256,6 +256,14 @@ public abstract class DueDateTask<T extends TLObject, C extends DueDateTask.Conf
 	@Override
 	protected void onAttachToScheduler() {
 		super.onAttachToScheduler();
+		DueDateProcessor<T> processor = createProcessor(getScheduler().get().getPollingInterval());
+		synchronized (_requestLock) {
+			_processor = processor;
+			_detached = false;
+		}
+	}
+
+	private DueDateProcessor<T> createProcessor(long retryInterval) {
 		DueDateStore store = new DueDateStore(KBUtils.getConnectionPool(kb()), STATE_PROPERTY + getName());
 		DueDateSource<T> source = new DueDateSource<>() {
 			@Override
@@ -268,12 +276,8 @@ public abstract class DueDateTask<T extends TLObject, C extends DueDateTask.Conf
 				return DueDateTask.this.getDueDate(object);
 			}
 		};
-		long retryInterval = getScheduler().get().getPollingInterval();
-		synchronized (_requestLock) {
-			_processor = new DueDateProcessor<>(getName(), kb(), store, source, this::process, _onError,
-				_rememberPosition, retryInterval, this::now);
-			_detached = false;
-		}
+		return new DueDateProcessor<>(getName(), kb(), store, source, this::process, _onError, _rememberPosition,
+			retryInterval, this::now);
 	}
 
 	@Override
@@ -516,7 +520,12 @@ public abstract class DueDateTask<T extends TLObject, C extends DueDateTask.Conf
 
 	@Override
 	public void beforeActivation() {
-		processor().skipToNow();
+		DueDateProcessor<T> processor = processorOrNull();
+		if (processor == null) {
+			// Not yet attached, as the scheduler is just starting. The position is stored persistently.
+			processor = createProcessor(0);
+		}
+		processor.skipToNow();
 	}
 
 	@Override

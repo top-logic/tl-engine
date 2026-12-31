@@ -93,11 +93,11 @@ public class TaskAccessor extends ReadOnlyAccessor<Task> {
 			return Scheduler.getTaskLabel(aTask);
         }
 		else if (COMBINED_STATE.equals(aProperty)) {
-			TaskState state = aTask.getLog().getState();
+			TaskState state = Scheduler.getState(aTask);
 			if (state != TaskState.INACTIVE) {
 				return state;
 			}
-			TaskResult currentResult = aTask.getLog().getCurrentResult();
+			TaskResult currentResult = getCurrentResult(aTask);
 			if (currentResult == null) {
 				return TaskState.INACTIVE;
 			}
@@ -113,7 +113,8 @@ public class TaskAccessor extends ReadOnlyAccessor<Task> {
 			return Scheduler.getSchedulerInstance().getNextRun(aTask);
         }
         else if (LAST_SCHEDULE.equals(aProperty)) {
-			TaskResult lastResult = aTask.getLog().getLastResult();
+			TaskLog log = aTask.getLog();
+			TaskResult lastResult = log == null ? null : log.getLastResult();
 			return lastResult == null ? null : lastResult.getStartDate();
         }
 		else if (PERSISTENT.equals(aProperty)) {
@@ -132,10 +133,21 @@ public class TaskAccessor extends ReadOnlyAccessor<Task> {
 			return Boolean.valueOf(aTask.needsMaintenanceMode());
 		}
         else {
-			TaskResult currentResult = aTask.getLog().getCurrentResult();
+			TaskResult currentResult = getCurrentResult(aTask);
 			return TaskResultAccessor.INSTANCE.getValue(currentResult, aProperty);
         }
     }
+
+	/**
+	 * The {@link TaskLog#getCurrentResult() current result} of the given {@link Task}.
+	 *
+	 * @return <code>null</code>, if there is no result, or if the {@link Task} is not yet
+	 *         {@link Task#attachTo(Scheduler) attached} and therefore has no log.
+	 */
+	public static TaskResult getCurrentResult(Task task) {
+		TaskLog log = task.getLog();
+		return log == null ? null : log.getCurrentResult();
+	}
 
 	/**
 	 * The value of the cluster lock as {@link String}.
@@ -150,7 +162,7 @@ public class TaskAccessor extends ReadOnlyAccessor<Task> {
 		if (holder != null) {
 			return holder;
 		}
-		if (task.getLog().getState() != TaskState.INACTIVE) {
+		if (Scheduler.getState(task) != TaskState.INACTIVE) {
 			return Resources.getInstance().getString(I18NConstants.CLUSTER_LOCK_FREE_BUT_STATE_NOT_INACTIVE);
 		}
 		return null;

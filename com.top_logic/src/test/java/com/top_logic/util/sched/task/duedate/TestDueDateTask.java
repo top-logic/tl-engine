@@ -319,6 +319,30 @@ public class TestDueDateTask extends BasicTestCase {
 		waitForProcessed(task, "a");
 	}
 
+	/**
+	 * A task that is activated, before the starting scheduler has attached it, skips the dates that
+	 * passed while it was inactive.
+	 */
+	public void testActivateBeforeAttached() throws Exception {
+		DueTestTask task = addTask(true);
+		waitForCalculation(task);
+		_scheduler.deactivate(task);
+		_scheduler.stopAndJoin(TIMEOUT);
+		long due = System.currentTimeMillis();
+		create("a", due);
+
+		_scheduler = newStoppedScheduler(LONG_INTERVAL);
+		DueTestTask restarted = addTask(true);
+		assertNull("Attached by the thread of the scheduler.", restarted.getLog());
+		waitFor("Date passed.", () -> System.currentTimeMillis() > due + 1);
+		_scheduler.activate(restarted);
+		inSystemContext(_scheduler::accessibleStartUp);
+		waitForCalculation(restarted);
+
+		create("b", System.currentTimeMillis());
+		waitForProcessed(restarted, "b");
+	}
+
 	/** Only a real activation moves the position. */
 	public void testActivateActiveTask() {
 		DueTestTask task = addTask(true);
@@ -564,11 +588,17 @@ public class TestDueDateTask extends BasicTestCase {
 	}
 
 	private TestingScheduler newScheduler(long pollingInterval) {
+		TestingScheduler result = newStoppedScheduler(pollingInterval);
+		inSystemContext(result::accessibleStartUp);
+		return result;
+	}
+
+	private TestingScheduler newStoppedScheduler(long pollingInterval) {
 		TestingSchedulerConfig config = TestingScheduler.createSchedulerConfiguration("Scheduler[" + getName() + "]",
 			pollingInterval, TIMEOUT, 1000, 4);
 		config.update(config.descriptor().getProperty("wait-after-fail-time"), Long.valueOf(100));
 		TestingScheduler[] result = new TestingScheduler[1];
-		inSystemContext(() -> result[0] = TestingScheduler.createAndStartScheduler(config));
+		inSystemContext(() -> result[0] = (TestingScheduler) TaskTestUtil.createInstance(config));
 		_schedulers.add(result[0]);
 		return result[0];
 	}

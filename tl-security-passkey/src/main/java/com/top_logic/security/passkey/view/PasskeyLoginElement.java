@@ -5,6 +5,7 @@
  */
 package com.top_logic.security.passkey.view;
 
+import com.top_logic.base.accesscontrol.FailedLoginMetric;
 import com.top_logic.basic.CalledByReflection;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.annotation.TagName;
@@ -91,11 +92,11 @@ public class PasskeyLoginElement extends PasskeyCeremonyElement<PasskeyLoginElem
 	 * @param account
 	 *        The account the passkey belongs to.
 	 * @throws com.top_logic.util.error.TopLogicException
-	 *         If the account {@link LoginFlow#checkMayLogIn(Person) may not log in}, e.g. because
+	 *         If the account {@link LoginFlow#checkMayLogIn(Person, FailedLoginMetric) may not log in}, e.g. because
 	 *         it is locked.
 	 */
 	public static void logIn(ReactContext context, Person account) {
-		LoginFlow.checkMayLogIn(account);
+		LoginFlow.checkMayLogIn(account, FailedLoginMetric.PASSKEY);
 		LoginFlow flow = new LoginFlow(account);
 		flow.set(SecondFactorLoginStep.PROVEN, Boolean.TRUE);
 		flow.begin(context);

@@ -1,6 +1,7 @@
 /* Responsives Master-Detail — Spec 2026-10-16 Welle 4c §7 (Q18). Den Wechsel zwischen Split, Auswahl mit Drawer und
-   Auswahl/Detail entscheidet der Server (DisplayClass des Fensters). Kompakt steht über dem Detail eine Leiste mit
-   einem Link zurück zur vorigen Ebene; der ganze Pfad bräche auf einem Telefon um. Der Behälter ist der Anker des
+   Auswahl/Detail entscheidet der Server (DisplayClass des Fensters). Kompakt steht über dem Detail eine Leiste, der
+   eine Kopf dessen, was zu sehen ist: ein Pfeil zurück zur vorigen Ebene, der Titel und die Befehle des Details; der ganze
+   Pfad bräche auf einem Telefon um. Der Behälter ist der Anker des
    Detail-Drawers (tl-drawer--container) und beschneidet ihn mit clip: der geparkte Drawer lässt sich nie in Sicht
    scrollen, auch nicht durch Fokus. Der Inhalt ist eine begrenzte Region (tl-region): kompakt ist ein füllendes
    Detail so hoch wie der Platz unter der Leiste und scrollt in sich, wie in der Split-Fläche breit. Er beendet die Füllkette nicht: ein füllender
@@ -26,33 +27,19 @@
 }
 .tl-adaptive-detail[hidden] { display: none; }
 
-.tl-adaptive-detail__bar {
-  display: flex;
+/* Die Leiste ist ein tl-head-bar (head-bar.css). Der Pfeil zurück hat keinen Text; er ist size-touch-target groß und
+   gibt nie nach. Sein Chevron steht dort, wo er in der Zeile einer Breadcrumb auf einem Telefon steht, und sein Ring
+   liegt innen, weil die Leiste bis an den Rand eines Rollbereichs reicht, der schneidet. */
+.tl-adaptive-detail__back.tl-button--icon {
   flex: none;
-  min-width: 0;
-  align-items: center;
-  gap: var(--tl-space-xs);
+  width: var(--tl-size-touch-target);
+  height: var(--tl-size-touch-target);
+  margin-inline-start: calc(var(--tl-space-2xs) - (var(--tl-size-touch-target) - var(--tl-size-icon-sm)) / 2);
 }
-
-/* Abstand, Linie und Link der Leiste teilt sie mit der Breadcrumb über einem Kachelstapel: eine Regel für jede Zeile mit
-   einem Sprung zurück, in breadcrumb.css (#30940). Der Link schrumpft in der Leiste, damit ein langer Name auf einer
-   Zeile mit Auslassung endet (tl-button__label), aber nie unter die Breite eines Fingers. */
-.tl-adaptive-detail__bar .tl-adaptive-detail__back {
-  min-width: min(100%, var(--tl-size-touch-target));
+.tl-adaptive-detail__back:focus-visible {
+  outline-offset: calc(-1 * var(--tl-focus-offset));
 }
-
-/* Die Befehle zum gezeigten Objekt stehen am Ende der Leiste und nehmen den Rest neben dem Link. Reicht er nicht für die
-   Beschriftungen, zeigt die Toolbar Icons (toolbar.css). Der Name im Link kürzt erst, wo auch die Icons nicht mehr
-   passten: --tl-size-toolbar-compact ist deren Breite, von der Toolbar genannt, und so viel hält die Hülle frei, höchstens
-   aber die halbe Leiste. Was darüber hinausgeht, steht im Überlauf. Die Breite der Hülle hängt nicht davon ab, was die
-   Toolbar gerade zeigt. */
-.tl-adaptive-detail__commands {
-  display: flex;
-  flex: 1 1 0;
-  justify-content: end;
-  min-width: max(var(--tl-size-control), min(var(--tl-size-toolbar-compact), 50%));
-}
-.tl-adaptive-detail__commands:empty { display: none; }
+.tl-adaptive-detail__back:dir(rtl) .tl-icon-sm { scale: -1 1; }
 
 .tl-adaptive-detail__content {
   position: relative;

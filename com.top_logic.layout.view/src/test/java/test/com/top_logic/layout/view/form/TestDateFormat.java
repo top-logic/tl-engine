@@ -8,6 +8,8 @@ package test.com.top_logic.layout.view.form;
 import java.text.DateFormat;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
@@ -15,6 +17,7 @@ import java.util.Locale;
 import junit.framework.Test;
 import junit.framework.TestCase;
 
+import test.com.top_logic.base.office.DistinctTimeZones;
 import test.com.top_logic.basic.ModuleTestSetup;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
@@ -28,6 +31,7 @@ import com.top_logic.basic.format.PatternBasedFormatDefinition;
 import com.top_logic.basic.format.SimpleDateFormatDefinition;
 import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.thread.ThreadContextManager;
+import com.top_logic.basic.time.TimeZones;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.element.config.annotation.ConfigType;
 import com.top_logic.element.meta.kbbased.storage.mappings.DirectMapping;
@@ -173,6 +177,42 @@ public class TestDateFormat extends TestCase {
 		}
 	}
 
+	/**
+	 * A day annotated with a format in the time zone of the user is displayed, typed, and stored as
+	 * filter bound as the same day for every user, while such a format applies to a point in time.
+	 */
+	public void testAFormatInTheTimeZoneOfTheUser() {
+		TLPrimitive date = (TLPrimitive) part("day").getType();
+		TLPrimitive dateTime = (TLPrimitive) part("timestamp").getType();
+		addProperty("userDay", date).setAnnotation(inUserTimeZone(ATTRIBUTE_PATTERN));
+		addProperty("userTime", dateTime).setAnnotation(inUserTimeZone(ATTRIBUTE_PATTERN));
+
+		LocalDateTime local = LocalDate.of(2026, 12, 24).atStartOfDay();
+		DistinctTimeZones.forEachUser(() -> {
+			Date day = DistinctTimeZones.inSystemZone(local);
+			assertEquals("2026/12/24 00:00", dateFormat("userDay").format(day));
+			assertEquals("2026/12/24 00:00", column("userDay").searchText(day));
+			BoundCodec<Date> codec = boundCodec(column("userDay"));
+			assertEquals(day, codec.parse("2026/12/24 00:00"));
+			assertEquals("2026-12-24", codec.toJson(day));
+			assertEquals(day, codec.fromJson("2026-12-24"));
+
+			Date time = DistinctTimeZones.inUserZone(local);
+			assertEquals("2026/12/24 00:00", dateFormat("userTime").format(time));
+			assertEquals("2026-12-24T00:00", boundCodec(column("userTime")).toJson(time));
+
+			Date systemTime = DistinctTimeZones.inSystemZone(local);
+			BoundCodec<Date> systemCodec = boundCodec(column("timestampCustom"));
+			for (DateFormat format : FieldControlService.dateInputFormats(part("timestampCustom"),
+				part("timestampCustom").getType())) {
+				assertEquals("All formats have the time zone of the display.", TimeZones.systemTimeZone(),
+					format.getTimeZone());
+			}
+			assertEquals("2026-12-24T00:00", systemCodec.toJson(systemTime));
+			assertEquals(systemTime, systemCodec.fromJson("2026-12-24T00:00"));
+		});
+	}
+
 	/** A typed bound is a date that exists, its year may have two digits. */
 	public void testATypedFilterBound() {
 		inLocale(Locale.GERMANY, () -> {
@@ -254,6 +294,13 @@ public class TestDateFormat extends TestCase {
 		return format(SimpleDateFormatDefinition.Config.class, pattern);
 	}
 
+	/** A {@link Format} annotation writing dates in the given pattern in the time zone of the user. */
+	private static Format inUserTimeZone(String pattern) {
+		Format result = customDate(pattern);
+		((SimpleDateFormatDefinition.Config) result.getDefinition()).setUserTimeZone(true);
+		return result;
+	}
+
 	/** A {@link Format} annotation writing numbers in the given pattern. */
 	private static Format decimal(String pattern) {
 		return format(DecimalFormatDefinition.Config.class, pattern);
@@ -286,6 +333,7 @@ public class TestDateFormat extends TestCase {
 		return ModuleTestSetup.setupModule(
 			ServiceTestSetup.createSetup(TestDateFormat.class,
 				ThreadContextManager.Module.INSTANCE,
+				TimeZones.Module.INSTANCE,
 				ColumnProviderService.Module.INSTANCE,
 				AttributeSettings.Module.INSTANCE));
 	}

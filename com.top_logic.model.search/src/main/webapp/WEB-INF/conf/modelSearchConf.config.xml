@@ -197,6 +197,15 @@
 			</instance>
 		</config>
 
+		<config service-class="com.top_logic.util.metrics.MetricsService">
+			<instance>
+				<dependencies>
+					<!-- Needed by the TL-Script expressions of metrics and their actions. -->
+					<dependency key="com.top_logic.util.model.ModelService$Module" value="true"/>
+				</dependencies>
+			</instance>
+		</config>
+
 		<config service-class="com.top_logic.util.model.ModelService">
 			<instance>
 				<dependencies>

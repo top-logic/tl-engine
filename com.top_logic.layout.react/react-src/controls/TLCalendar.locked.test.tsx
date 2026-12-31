@@ -28,8 +28,6 @@ const CALENDAR_ID = 'locked-calendar';
 /** The command selecting an event (CalendarViewControl.CMD_SELECT_EVENT). */
 const SELECT_EVENT = 'selectEvent';
 
-const DAY = 24 * 60 * 60 * 1000;
-
 let sent: Sent[] = [];
 
 beforeAll(() => {
@@ -73,19 +71,18 @@ function mountCalendar(granularity: 'WEEK' | 'MONTH', editable = false): void {
     return new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } });
   }));
   // The events lie in the first week of the month grid, which starts on a Sunday.
-  const rangeStart = new Date(2026, 1, 1).getTime();
-  const day = new Date(2026, 1, 4).getTime();
-  const noon = new Date(2026, 1, 4, 12).getTime();
+  const day = '2026-02-04';
   const event = (id: string, allDay: boolean, locked: boolean) => ({
-    id, allDay, title: id, start: allDay ? day : noon, end: allDay ? day + DAY : noon + 3600000,
+    id, allDay, title: id, start: allDay ? '2026-02-04T00:00:00' : '2026-02-04T12:00:00',
+    end: allDay ? '2026-02-05T00:00:00' : '2026-02-04T13:00:00',
     movable: editable, resizable: false, selected: false, ...(locked ? { locked: true } : {}),
   });
   const element = document.createElement('div');
   element.setAttribute(MOUNT_ATTRIBUTE, CALENDAR_ID);
   document.body.appendChild(element);
   act(() => mount(CALENDAR_ID, 'TLCalendar', {
-    granularity, title: 'T', rangeStart, rangeEnd: rangeStart + (granularity === 'WEEK' ? 7 : 42) * DAY,
-    anchor: day, now: day, firstDayOfWeek: 0, dayStartHour: 8, dayEndHour: 18, nonWorkingDays: [], locale: 'en',
+    granularity, title: 'T', rangeStart: '2026-02-01', rangeEnd: granularity === 'WEEK' ? '2026-02-08' : '2026-03-15',
+    anchor: day, utcOffsets: [{ offset: 0 }], firstDayOfWeek: 0, dayStartHour: 8, dayEndHour: 18, nonWorkingDays: [], locale: 'en',
     editable,
     events: [event('open', false, false), event('closed', false, true),
       event('open-day', true, false), event('closed-day', true, true)],

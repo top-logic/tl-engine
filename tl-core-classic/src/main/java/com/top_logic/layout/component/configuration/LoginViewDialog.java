@@ -17,6 +17,7 @@ import jakarta.servlet.http.HttpServletRequest;
 
 import com.top_logic.base.accesscontrol.ApplicationPages;
 import com.top_logic.base.accesscontrol.ExternalLoginFailure;
+import com.top_logic.base.accesscontrol.FailedLoginMetric;
 import com.top_logic.base.accesscontrol.Login;
 import com.top_logic.base.accesscontrol.Login.AccountLockedException;
 import com.top_logic.base.accesscontrol.Login.InMaintenanceModeException;
@@ -78,9 +79,9 @@ import com.top_logic.util.license.LicenseTool;
  */
 public class LoginViewDialog extends AbstractTemplateDialog {
 
-	private static final String USERNAME_FIELD = "username";
+	static final String USERNAME_FIELD = "username";
 
-	private static final String PASSWORD_FIELD = "password";
+	static final String PASSWORD_FIELD = "password";
 
 	/**
 	 * Prefix of the names of the {@link CommandField}s starting an external login, followed by the
@@ -225,16 +226,28 @@ public class LoginViewDialog extends AbstractTemplateDialog {
 	}
 
 	private void writeLink(@SuppressWarnings("unused") DisplayContext context, TagWriter out) throws IOException {
+		writePoweredBy(out, LicenseTool.edition());
+	}
+
+	/**
+	 * Writes the link to the web site of TopLogic, followed by the given edition.
+	 * 
+	 * @param edition
+	 *        See {@link LicenseTool#edition()}, {@code null} to write only the link.
+	 */
+	static void writePoweredBy(TagWriter out, String edition) throws IOException {
 		HTMLUtil.beginDiv(out, "tlLink");
 		{
-			HTMLUtil.beginA(out, "http://top-logic.com", "tlLink", HTMLConstants.BLANK_VALUE);
-			{
-				out.writeText("Powered by ");
-				out.beginTag(HTMLConstants.EM);
-				out.writeText(LicenseTool.productType());
-				out.endTag(HTMLConstants.EM);
+			out.beginBeginTag(HTMLConstants.ANCHOR);
+			out.writeAttribute(HTMLConstants.HREF_ATTR, LicenseTool.PRODUCT_URL);
+			out.writeAttribute(HTMLConstants.TARGET_ATTR, HTMLConstants.BLANK_VALUE);
+			out.writeAttribute(HTMLConstants.REL_ATTR, "noopener noreferrer");
+			out.endBeginTag();
+			out.writeText("Powered by TopLogic");
+			out.endTag(HTMLConstants.ANCHOR);
+			if (edition != null) {
+				out.writeText(" · " + edition);
 			}
-			HTMLUtil.endA(out);
 		}
 		HTMLUtil.endDiv(out);
 	}
@@ -348,6 +361,7 @@ public class LoginViewDialog extends AbstractTemplateDialog {
 				success = Login.getInstance().checkUserPassword(userName, decryptedPassword, context.asRequest(),
 					context.asResponse());
 			} catch (RetryDeniedException ex) {
+				FailedLoginMetric.PASSWORD.count();
 				return loginDenied(userName, ex.getErrorKey());
 			} catch (InMaintenanceModeException ex) {
 				return loginRefused(Login.getMaintenanceMessage(userName));
@@ -421,8 +435,10 @@ public class LoginViewDialog extends AbstractTemplateDialog {
 		try {
 			Login.getInstance().checkMayLogIn(user);
 		} catch (InMaintenanceModeException ex) {
+			FailedLoginMetric.PASSWORD.count();
 			return loginRefused(Login.getMaintenanceMessage(userName));
 		} catch (AccountLockedException ex) {
+			FailedLoginMetric.PASSWORD.count();
 			return loginRefused(ex.getReason());
 		}
 

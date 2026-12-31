@@ -23,6 +23,7 @@ import com.top_logic.layout.view.ContainerElement;
 import com.top_logic.layout.view.UIElement;
 import com.top_logic.layout.view.ViewContext;
 import com.top_logic.util.Resources;
+import com.top_logic.util.license.LicenseTool;
 
 /**
  * {@link UIElement} that shows its content in front of a halftone backdrop, for the login display.
@@ -37,7 +38,8 @@ import com.top_logic.util.Resources;
  * <p>
  * The content is centered above the backdrop. To arrange several children, wrap them in a stack
  * element. Above the content stands the logo, or without one the {@link Config#getTitle() title}
- * of the application, and at the bottom of the page "Powered by TopLogic".
+ * of the application, and at the bottom of the page "Powered by TopLogic", linked to the web site
+ * of TopLogic and followed by the edition in use.
  * </p>
  */
 public class LoginBackdropElement extends ContainerElement {
@@ -151,6 +153,8 @@ public class LoginBackdropElement extends ContainerElement {
 		}
 		result.setAppTitle(Resources.getInstance()
 			.getString(_title != null ? _title : com.top_logic.layout.I18NConstants.APPLICATION_TITLE));
+		result.setProductUrl(LicenseTool.PRODUCT_URL);
+		result.setEdition(LicenseTool.edition());
 		result.setCssClass(_cssClass);
 		return result;
 	}

@@ -17,7 +17,7 @@ export { ThemeIcon } from './theme-icon'
 export { chatReducer } from './reducer'
 export { runStore, EMPTY_RUN } from './store'
 export * as api from './api'
-export { bundle, toLanguage, formatTimestamp, providerErrorText } from './i18n'
+export { bundle, toLanguage, formatTimestamp, useUtcOffsets, providerErrorText } from './i18n'
 export type {
   ComposerApi,
   ReferenceCandidate,

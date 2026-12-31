@@ -5,10 +5,7 @@
  */
 package com.top_logic.layout.view.command;
 
-import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 
 import com.top_logic.basic.ConfigurationError;
 import com.top_logic.basic.config.InstantiationContext;
@@ -65,26 +62,9 @@ public record DeclaredClickHandler(ClickHandlerConfig config, ViewCommand comman
 				+ "' must extend " + ViewCommand.Config.class.getName() + " (at " + config.location() + ").");
 			return null;
 		}
-		checkNames(context, config, commandConfig);
+		ViewCommands.checkNames(context, "The click handler '" + config.getName() + "'",
+			ClickHandlerConfig.triggerNames(config), commandConfig, config.location());
 		return new DeclaredClickHandler(config, command, commandConfig);
-	}
-
-	private static void checkNames(InstantiationContext context, ClickHandlerConfig config,
-			ViewCommand.Config commandConfig) {
-		List<String> names = new ArrayList<>();
-		names.add(config.getAs());
-		names.addAll(config.getParameters());
-		names.addAll(InputRef.names(commandConfig.getInputs()));
-		names.addAll(commandConfig.parameterNames());
-
-		Set<String> seen = new HashSet<>();
-		for (String name : names) {
-			if (!seen.add(name)) {
-				context.error("The click handler '" + config.getName()
-					+ "' gives two of the values its command uses the name '" + name + "' (at " + config.location()
-					+ ").");
-			}
-		}
 	}
 
 	/**

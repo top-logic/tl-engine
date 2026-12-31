@@ -25,7 +25,6 @@ import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 import com.top_logic.basic.CalledByReflection;
-import com.top_logic.basic.DateUtil;
 import com.top_logic.basic.config.ConfigurationItem;
 import com.top_logic.basic.config.InstantiationContext;
 import com.top_logic.basic.config.PolymorphicConfiguration;
@@ -42,6 +41,7 @@ import com.top_logic.basic.module.ConfiguredManagedClass;
 import com.top_logic.basic.module.ServiceCategory;
 import com.top_logic.basic.module.TypedRuntimeModule;
 import com.top_logic.basic.module.category.UICategory;
+import com.top_logic.basic.time.Days;
 import com.top_logic.basic.type.PrimitiveTypeUtil;
 import com.top_logic.basic.util.ResKey;
 import com.top_logic.knowledge.wrap.list.FastListElementComparator;
@@ -738,7 +738,7 @@ public class ColumnProviderService extends ConfiguredManagedClass<ColumnProvider
 					() -> Comparator.<Date> naturalOrder(),
 					List.of(
 						comparableFilter(Comparator.<Date> naturalOrder(), codec),
-						dateValuesFilter(temporalKind, codec, maxValues)));
+						dateValuesFilter(temporalKind, dateFormat(type), codec, maxValues)));
 			}
 			case STRING: {
 				List<ColumnFilter<String>> filters = new ArrayList<>(2);
@@ -840,9 +840,17 @@ public class ColumnProviderService extends ConfiguredManagedClass<ColumnProvider
 	/**
 	 * The filter offering the points in time occurring in a column: the days they fall on, or the
 	 * exact times of a column showing a time of day only.
+	 *
+	 * <p>
+	 * The day of a value is the one read in the column, i.e. in the time zone of its format. It is
+	 * written as a day of its own, midnight in the system time zone.
+	 * </p>
+	 *
+	 * @param displayFormat
+	 *        The format the column shows its values in.
 	 */
 	private static OptionsColumnFilter<Date> dateValuesFilter(ReactDatePickerControl.Kind temporalKind,
-			BoundCodec<Date> codec, int maxValues) {
+			DateFormat displayFormat, BoundCodec<Date> codec, int maxValues) {
 		if (temporalKind == ReactDatePickerControl.Kind.TIME) {
 			return OptionsColumnFilter.<Date, Date> occurring(
 				date -> date instanceof Date ? List.of(new Date(date.getTime())) : List.of(), codec, maxValues);
@@ -852,7 +860,8 @@ public class ColumnProviderService extends ConfiguredManagedClass<ColumnProvider
 		BoundCodec<Date> dayCodec = temporalKind == day ? codec
 			: BoundCodec.dates(List.of(day.displayFormat()), day.parsePatterns());
 		return OptionsColumnFilter.<Date, Date> occurring(
-			date -> date instanceof Date ? List.of(DateUtil.adjustToDayBegin(date)) : List.of(), dayCodec, maxValues);
+			date -> date instanceof Date ? List.of(Days.toDay(date, displayFormat.getTimeZone())) : List.of(),
+			dayCodec, maxValues);
 	}
 
 	/**

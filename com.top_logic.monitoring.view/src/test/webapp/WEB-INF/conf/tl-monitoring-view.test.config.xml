@@ -2,16 +2,9 @@
 
 <application>
 	<services>
-		<!--
-			Records the memory use every 100 milliseconds, so that a test sees several entries
-			and the garbage collections between them within a second.
-		-->
-		<config service-class="com.top_logic.util.sched.MemoryObserverThread">
-			<instance class="com.top_logic.util.sched.MemoryObserverThread"
-				loggingAttributes=""
-				loggingInterval="100"
-				loggingPeriod="60000"
-			/>
+		<!-- Records every second, so that a test does not wait a minute for the first values. -->
+		<config service-class="com.top_logic.util.metrics.MetricsService">
+			<instance interval="1s"/>
 		</config>
 	</services>
 </application>

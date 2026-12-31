@@ -325,7 +325,7 @@
    * element (`width`, `height`) is capped by it as well; the size the user drags the card to is kept
    * within it by the dock itself, which reads the largest height from the card.
    */
-  --chat-dock-max-width: calc(100vw - 2 * var(--chat-dock-offset));
+  --chat-dock-max-width: calc(100vw - 2 * var(--chat-dock-margin));
   --chat-dock-max-height: calc(100vh - var(--chat-dock-launcher) - var(--chat-dock-gap) - var(--chat-dock-top) - var(--chat-dock-bottom));
   /*
    * The smallest card the user can drag to: the conversation stays usable (its minimum width plus
@@ -440,6 +440,28 @@
  */
 .tl-chat-dock__panel[hidden] {
   display: none;
+}
+
+/*
+ * The panel of a window too small for a card: a phone, upright or sideways. It covers the page up to the
+ * edges and keeps its content out of the safe area; the head is the first row. The largest height of the
+ * card stays in force as the value the dock measures to tell when a card fits again, so the height is
+ * given by the smallest one, which wins over it.
+ */
+.tl-chat-dock__panel.is-filling {
+  --chat-dock-width: var(--tl-size-viewport-width, 100vw);
+
+  position: fixed;
+  inset: 0;
+  box-sizing: border-box;
+  flex-direction: column;
+  max-width: none;
+  height: var(--tl-size-viewport-height, 100dvh);
+  min-height: var(--tl-size-viewport-height, 100dvh);
+  padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
 }
 
 /*
@@ -763,6 +785,29 @@
 
 .stage.is-empty .composer {
   grid-row: 4;
+}
+
+/*
+ * Without a card over the composer, nothing of it scrolls: the chips over the field stay whole. In a low
+ * window - a phone held sideways - the greeting makes room for them, rather than being cut off, and what
+ * still does not fit is scrolled to.
+ */
+@media (max-height: 26rem) {
+  .stage.is-empty {
+    overflow-y: auto;
+  }
+
+  .stage.is-empty .welcome {
+    display: none;
+  }
+}
+
+.stage.is-empty .composer:has(> .composer-overlays > .composer-chips:only-child) {
+  min-height: auto;
+}
+
+.stage.is-empty .composer-overlays:has(> .composer-chips:only-child) {
+  flex: none;
 }
 
 .stage.is-empty .thread-bar {

@@ -20,7 +20,6 @@ import com.top_logic.layout.ControlScope;
 import com.top_logic.layout.DisplayContext;
 import com.top_logic.layout.ProcessingInfo;
 import com.top_logic.layout.ProcessingKind;
-import com.top_logic.layout.admin.component.PerformanceMonitor;
 import com.top_logic.layout.basic.DefaultDisplayContext;
 import com.top_logic.layout.basic.component.ControlSupport;
 
@@ -120,17 +119,15 @@ public abstract class TopLogicJspBase extends TopLogicServlet
 		if (DefaultDisplayContext.hasDisplayContext(request)) {
 			DisplayContext displayContext = DefaultDisplayContext.getDisplayContext(request);
 
-			if (PerformanceMonitor.isEnabled()) {
-				ProcessingInfo processingInfo = displayContext.getProcessingInfo();
-				processingInfo.setJSPName(this.getClass().getSimpleName().replace('_',
-						'.'));
-				processingInfo.setCommandName(I18NConstants.RENDERING_COMMAND);
-				processingInfo.setProcessingKind(ProcessingKind.JSP_RENDERING);
-				ControlScope controlScope = displayContext.getExecutionScope();
-				if (controlScope instanceof ControlSupport) {
-					processingInfo.setComponentName(((ControlSupport)
-							controlScope).getComponent().getName());
-				}
+			ProcessingInfo processingInfo = displayContext.getProcessingInfo();
+			processingInfo.setJSPName(this.getClass().getSimpleName().replace('_',
+					'.'));
+			processingInfo.setCommandName(I18NConstants.RENDERING_COMMAND);
+			processingInfo.setProcessingKind(ProcessingKind.JSP_RENDERING);
+			ControlScope controlScope = displayContext.getExecutionScope();
+			if (controlScope instanceof ControlSupport) {
+				processingInfo.setComponentName(((ControlSupport)
+						controlScope).getComponent().getName());
 			}
 		}
 

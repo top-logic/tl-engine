@@ -16,7 +16,9 @@ import junit.framework.TestCase;
 import test.com.top_logic.basic.ModuleTestSetup;
 import test.com.top_logic.basic.module.ServiceTestSetup;
 
+import com.top_logic.basic.thread.ThreadContext;
 import com.top_logic.basic.thread.ThreadContextManager;
+import com.top_logic.basic.time.Days;
 import com.top_logic.basic.util.ResourcesModule;
 import com.top_logic.layout.react.DefaultReactContext;
 import com.top_logic.layout.react.control.calendar.CalendarViewControl.Granularity;
@@ -62,7 +64,7 @@ public class TestCalendarRangeRefusal extends TestCase {
 		assertRefusable(CalendarViewControl.CMD_SWITCH_GRANULARITY,
 			Map.of(CalendarViewControl.ARG_GRANULARITY, Granularity.MONTH.name()));
 		assertRefusable(CalendarViewControl.CMD_GOTO,
-			Map.of(CalendarViewControl.ARG_DATE, Long.valueOf(0), CalendarViewControl.ARG_GRANULARITY,
+			Map.of(CalendarViewControl.ARG_DATE, "1970-01-01", CalendarViewControl.ARG_GRANULARITY,
 				Granularity.DAY.name()));
 	}
 
@@ -112,8 +114,13 @@ public class TestCalendarRangeRefusal extends TestCase {
 
 	private void assertPublished() {
 		assertEquals("What is displayed is what is published.",
-			List.of(Long.valueOf(_range.get(0).getTime()), Long.valueOf(_range.get(1).getTime())),
+			_range.stream().map(TestCalendarRangeRefusal::day).toList(),
 			displayed().subList(1, 3));
+	}
+
+	/** The day starting at the given point in time, as it is displayed. */
+	private static String day(Date start) {
+		return Days.toLocalDateTime(start, ThreadContext.getTimeZone()).toLocalDate().toString();
 	}
 
 	private List<Object> displayed() {

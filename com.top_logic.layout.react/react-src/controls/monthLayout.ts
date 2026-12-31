@@ -8,8 +8,9 @@
  */
 
 import type React from 'react';
+import { MS_DAY, addDays } from './calendar/wallTime';
 
-/** What the layout reads of an event. */
+/** What the layout reads of an event: its times on the clock of the wall (calendar/wallTime). */
 export interface WeekEvent {
   start: number;
   end: number;
@@ -30,14 +31,6 @@ export interface MoreEntry {
   placement: React.CSSProperties;
 }
 
-const MS_DAY = 86400000;
-
-/** The start of the day after the given day start, in local time. */
-function nextDay(day: number): number {
-  const d = new Date(day);
-  d.setDate(d.getDate() + 1);
-  return d.getTime();
-}
 
 interface Slot<E extends WeekEvent> {
   ev: E;
@@ -57,11 +50,11 @@ interface Slot<E extends WeekEvent> {
 export function layoutWeek<E extends WeekEvent>(days: readonly number[], events: readonly E[], limit: number):
     { entries: MonthEntry<E>[]; more: MoreEntry[] } {
   const rows = Math.max(1, Math.floor(limit));
-  const ends = days.map((day, i) => (i + 1 < days.length ? days[i + 1] : nextDay(day)));
+  const ends = days.map((day, i) => (i + 1 < days.length ? days[i + 1] : addDays(day, 1)));
   const weekStart = days[0];
   const weekEnd = ends[ends.length - 1];
 
-  // The column of a moment: the day it falls in (from the days, not by division, so a day of 23 or 25 hours counts).
+  // The column of a moment: the day it falls in.
   const columnOf = (ms: number) => {
     let i = 0;
     while (i + 1 < days.length && days[i + 1] <= ms) {

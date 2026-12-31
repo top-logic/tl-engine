@@ -7,6 +7,7 @@ package com.top_logic.security.passkey.view;
 
 import java.util.function.BiConsumer;
 
+import com.top_logic.base.accesscontrol.FailedLoginMetric;
 import com.top_logic.knowledge.wrap.person.Person;
 import com.top_logic.layout.react.ReactContext;
 import com.top_logic.layout.react.control.webauthn.WebAuthnCeremony;
@@ -86,7 +87,18 @@ public class PasskeyAuthentication extends PasskeyCeremony<PendingAuthentication
 
 	@Override
 	protected Person finish(PendingAuthentication pending, String credentialJson) {
-		return service().finishAuthentication(pending, credentialJson);
+		if (_identityConfirmation) {
+			return service().finishAuthentication(pending, credentialJson);
+		}
+		Person account = null;
+		try {
+			account = service().finishAuthentication(pending, credentialJson);
+			return account;
+		} finally {
+			if (account == null) {
+				(getAccount() == null ? FailedLoginMetric.PASSKEY : FailedLoginMetric.SECOND_FACTOR).count();
+			}
+		}
 	}
 
 	/**

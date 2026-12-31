@@ -16,6 +16,11 @@ import com.top_logic.basic.util.ResKey;
 public abstract class LicenseTool {
 
 	/**
+	 * Address of the web site of the product, to which the login page links.
+	 */
+	public static final String PRODUCT_URL = "https://www.top-logic.com";
+
+	/**
 	 * Called during application startup to log some info about the product and its license.
 	 */
 	public abstract void printHeader();
@@ -61,6 +66,30 @@ public abstract class LicenseTool {
 	 * Implementation of {@link #productType()}.
 	 */
 	protected abstract String getProductType();
+
+	/**
+	 * The short name of the edition of the currently running product, e.g. for the login page.
+	 * 
+	 * <p>
+	 * In contrast to {@link #productType()}, the name does not contain the name of the product.
+	 * </p>
+	 * 
+	 * @return The name to display, or {@code null} if the active {@link LicenseTool} names no
+	 *         edition.
+	 */
+	public static String edition() {
+		return getInstance().getEdition();
+	}
+
+	/**
+	 * Implementation of {@link #edition()}.
+	 * 
+	 * @implNote Not abstract, so that a {@link LicenseTool} compiled without this method keeps
+	 *           working. Such a tool names no edition.
+	 */
+	protected String getEdition() {
+		return null;
+	}
 
 	/**
 	 * Computes the validity state of the current license.

@@ -25,6 +25,7 @@ Vom Server über `useTLState()`:
 | `keyHint` | boolean, optional | Die Taste ist die eigene des Kommandos (`key` der Konfiguration) und wird gezeigt: im Tooltip nach dem Text in Klammern, im Menüeintrag als Wert am Zeilenende (`tl-menu__value`). Eine abgeleitete Taste (Enter am einzigen Knopf eines Dialogs, Escape am Abbrechen) zeigt der Knopf nicht. |
 | `navigateUrl`, `navigateNewWindow` | string, boolean, optional | Klick navigiert statt zu senden. |
 | `cssClasses` | string, optional | Zusätzliche Klassen des Kommandos; werden an `className` durchgereicht. |
+| `content` | Control, optional | Anzeige statt Icon und `label`, etwa der Wert einer Tabellenzelle. `label` ist dann nur der zugängliche Name. |
 
 ## Aktionen
 
@@ -70,6 +71,20 @@ Hinweisstreifen vorbehalten (siehe Kommentarkopf in `button.css`).
 | `data-tooltip` | `text:<tooltip>`; das Tooltip-System liest es. Mit `keyHint` folgt dem Text die Taste in der Darstellung der Plattform („Speichern (Strg+S)“, auf dem Mac „Speichern (⌘S)“), auch bei einem Knopf mit sichtbarem Label. |
 | `aria-keyshortcuts` | `keyGesture` in der Schreibweise von ARIA (`Control+S`, auf dem Mac `Meta+S`); am Knopf und am Menüeintrag. |
 | `:focus-visible` | den Ring liefert `base.css`; die Komponente setzt und entfernt keinen Fokusstil. |
+
+## Knopf über einer Anzeige
+
+Mit `content` zeigt der Knopf ein anderes Control. Es kann Links, Knöpfe oder Felder enthalten, die in einem
+`button` nicht stehen dürfen. Darum steht es daneben, nicht darin:
+
+| Element | Aufgabe |
+|---|---|
+| `span.tl-button-cover` | so breit wie die Anzeige; `data-tl-state="disabled"`, solange der Knopf deaktiviert ist |
+| `span.tl-button-cover__content` | die Anzeige, `inert`: nicht bedienbar, nicht im Fokus, nicht vorgelesen. Farbe `--tl-text-link` und unterstrichen, beim Zeigen `--tl-text-link-hover`, deaktiviert `--tl-text-primary` ohne Strich |
+| `button.tl-button-cover__button` | leer, bedeckt die Anzeige; `aria-label` ist das `label`, `data-tl-cover` kennzeichnet ihn für die Fläche darum: ein Klick wählt die Zeile nicht aus. Der Fokusring liegt um `--tl-focus-offset` nach innen, weil die Zelle abschneidet |
+
+Ein `data-tooltip` trägt der Knopf nur mit `tooltip`, etwa dem Grund der Sperre; sonst gilt der Tooltip der
+Zelle. Ein Doppelklick löst einmal aus.
 
 ## Leser: Medienknöpfe
 

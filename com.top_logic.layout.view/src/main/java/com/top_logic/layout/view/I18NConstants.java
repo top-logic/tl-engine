@@ -492,6 +492,11 @@ public class I18NConstants extends I18NConstantsBase {
 	 */
 	public static ResKey ERROR_OBJECT_FIELDS_NEED_SINGLE_OBJECT;
 
+	/**
+	 * @en {0}, {1}
+	 */
+	public static ResKey2 CELL_COMMAND_NAME__VALUE_COLUMN;
+
 	static {
 		initConstants(I18NConstants.class);
 	}

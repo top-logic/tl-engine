@@ -199,12 +199,15 @@ public class TestDesignTreeViewRefs extends TestCase {
 		DesignTreeNode annotation = cellView.getParent();
 		assertTrue("The view is shown below the annotation naming it.",
 			configOf(annotation) instanceof TLAttributeView);
-		DesignTreeNode column = annotation.getParent();
+		DesignTreeNode annotations = annotation.getParent();
+		assertTrue("The annotations stand beside the command of the column, in a group of their own.",
+			annotations instanceof VirtualDesignTreeNode);
+		assertEquals("The annotations are the elements of the group.", AnnotatedConfig.ANNOTATIONS,
+			annotations.getChildContainer().getProperty().getPropertyName());
+		DesignTreeNode column = annotations.getParent();
 		assertTrue("The annotation is shown below its column.", configOf(column) instanceof AttributeColumn.Config);
-		assertEquals("The annotations are the elements of the column.", AnnotatedConfig.ANNOTATIONS,
-			column.getChildContainer().getProperty().getPropertyName());
 		assertSame(annotation, single(root, node -> configOf(node) instanceof TLAttributeView));
-		assertTrue("Further annotations can be added to the column.", AddChildCommand.canExecute(column));
+		assertTrue("Further annotations can be added to the column.", AddChildCommand.canExecute(annotations));
 		assertOnlyFile(root, "f-root.view.xml");
 
 		assertColumnsOfTable(root, column);

@@ -153,18 +153,23 @@ public abstract class AbstractConfiguredConnectionPool extends AbstractConfigure
 	/**
 	 * Internal read pool implementation.
 	 */
-	private final ObjectPool readPool;
+	private final GenericObjectPool readPool;
 	
 	/**
 	 * Internal write pool implementation.
 	 */
-	private final ObjectPool writePool;
+	private final GenericObjectPool writePool;
 
 	/**
 	 * {@link Property} to store a {@link LocalConnections} object to check correct connection
 	 * release.
 	 */
 	private final Property<LocalConnections> _localCache = TypedAnnotatable.property(LocalConnections.class, null);
+
+	/**
+	 * @see #setWaitObserver(ConnectionWaitObserver)
+	 */
+	private volatile ConnectionWaitObserver _waitObserver;
 
     /**
 	 * Creates a new {@link AbstractConfiguredConnectionPool} using the given configuration.
@@ -233,6 +238,54 @@ public abstract class AbstractConfiguredConnectionPool extends AbstractConfigure
 	 */
 	public boolean warnNestedRead() {
 		return _warnNestedRead;
+	}
+
+	/**
+	 * The number of connections of the given type that are currently in use.
+	 */
+	public int getActiveConnections(ConnectionType type) {
+		return pool(type).getNumActive();
+	}
+
+	/**
+	 * The number of connections of the given type that are currently kept for later use.
+	 */
+	public int getIdleConnections(ConnectionType type) {
+		return pool(type).getNumIdle();
+	}
+
+	/**
+	 * The configured maximum number of connections of the given type that are in use at the same time.
+	 *
+	 * <p>
+	 * More connections can be in use, if the pool is configured to {@link ExhaustedAction#grow grow}.
+	 * </p>
+	 *
+	 * @return A value that is not positive, if no maximum is configured.
+	 */
+	public int getMaxActiveConnections(ConnectionType type) {
+		return pool(type).getMaxActive();
+	}
+
+	/**
+	 * Installs an observer of the time that requests for a connection take.
+	 *
+	 * <p>
+	 * There is at most one observer. The time is not measured without an observer.
+	 * </p>
+	 *
+	 * @param observer
+	 *        The observer replacing the current one, <code>null</code> to remove it.
+	 */
+	public void setWaitObserver(ConnectionWaitObserver observer) {
+		_waitObserver = observer;
+	}
+
+	private GenericObjectPool pool(ConnectionType type) {
+		return switch (type) {
+			case READ -> readPool;
+			case WRITE -> writePool;
+		};
 	}
 
 	@Override
@@ -371,22 +424,7 @@ public abstract class AbstractConfiguredConnectionPool extends AbstractConfigure
 	private ObservedPooledConnectionImpl internalBorrowConnection(ConnectionType connectionType) {
 		try {
 			
-			ObservedPooledConnectionImpl connection = null;
-			switch(connectionType) {
-				case READ: {
-					connection = (ObservedPooledConnectionImpl) readPool.borrowObject();
-					break;
-				}
-				
-				case WRITE: {
-					connection = (ObservedPooledConnectionImpl) writePool.borrowObject();
-					break;
-				}
-				
-				default: {
-					throw new IllegalStateException("The given connection type was invalid. Must be either ConnectionType.READ or ConnectionType.WRITE");
-				}
-			}
+			ObservedPooledConnectionImpl connection = borrowFromPool(connectionType);
 			if (debugResources()) {
 				connection.initBorrowStackTrace();
 			}
@@ -398,6 +436,20 @@ public abstract class AbstractConfiguredConnectionPool extends AbstractConfigure
 		}
 	}
 	
+	private ObservedPooledConnectionImpl borrowFromPool(ConnectionType type) throws Exception {
+		GenericObjectPool pool = pool(type);
+		ConnectionWaitObserver observer = _waitObserver;
+		if (observer == null) {
+			return (ObservedPooledConnectionImpl) pool.borrowObject();
+		}
+		long start = System.nanoTime();
+		try {
+			return (ObservedPooledConnectionImpl) pool.borrowObject();
+		} finally {
+			observer.connectionRequested(type, System.nanoTime() - start);
+		}
+	}
+
 	/**
 	 * Internal implementation of releasing a connection.
 	 */

@@ -5,6 +5,7 @@
  */
 package com.top_logic.layout.view.login;
 
+import com.top_logic.base.accesscontrol.FailedLoginMetric;
 import com.top_logic.layout.view.command.WithValueArgument;
 import com.top_logic.basic.annotation.InApp;
 import com.top_logic.base.accesscontrol.LoginFailuresModule;
@@ -123,9 +124,16 @@ public class VerifyOtpAction implements ViewAction {
 		String code = asString(((TLObject) input).tValueByName("code"));
 		Person checkedAccount = account;
 		// Refuses with the too-many-attempts message while the secret is backing off.
-		boolean valid = LoginFailuresModule.getInstance().attempt(LoginFailuresModule.secretKey(secret),
-			com.top_logic.layout.component.configuration.I18NConstants.CHECK_OTP_TOO_MANY_ATTEMPTS__TIMEOUT,
-			() -> TotpVerifier.getInstance().verify(checkedAccount, secret, code));
+		boolean valid = false;
+		try {
+			valid = LoginFailuresModule.getInstance().attempt(LoginFailuresModule.secretKey(secret),
+				com.top_logic.layout.component.configuration.I18NConstants.CHECK_OTP_TOO_MANY_ATTEMPTS__TIMEOUT,
+				() -> TotpVerifier.getInstance().verify(checkedAccount, secret, code));
+		} finally {
+			if (login && !valid) {
+				FailedLoginMetric.SECOND_FACTOR.count();
+			}
+		}
 		if (!valid) {
 			throw new TopLogicException(I18NConstants.MFA_INVALID_CODE);
 		}

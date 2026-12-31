@@ -95,7 +95,7 @@
 						<input channel="to"/>
 					</inputs>
 					<selectable>{ end = $appointment.get(`demo.calendar:Appointment#end`); if($end == null, $appointment.get(`demo.calendar:Appointment#start`), $end) &gt; now(); }</selectable>
-					<objects>if($from == null || $to == null, list(), all(`demo.calendar:Appointment`).filter(a -&gt; { s = $a.get(`demo.calendar:Appointment#start`); e = $a.get(`demo.calendar:Appointment#end`); $s != null &amp;&amp; $s &lt; $to &amp;&amp; if($e == null, $s, $e) &gt; $from; }))</objects>
+					<objects>if($from == null || $to == null, list(), all(`demo.calendar:Appointment`).filter(a -&gt; { s = $a.get(`demo.calendar:Appointment#start`); e = $a.get(`demo.calendar:Appointment#end`); $s != null &amp;&amp; $s &lt; $to &amp;&amp; if($e == null, $s.toMillis() + 24 * 60 * 60 * 1000, $e.toMillis()) &gt; $from.toMillis(); }))</objects>
 					<event>
 						<start>$appointment.get(`demo.calendar:Appointment#start`)</start>
 						<end>$appointment.get(`demo.calendar:Appointment#end`)</end>

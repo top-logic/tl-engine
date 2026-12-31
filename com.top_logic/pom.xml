@@ -114,6 +114,12 @@
       <artifactId>ext-com-inter-fonts</artifactId>
     </dependency>
 
+	<!-- Metrics of the running application, see com.top_logic.util.metrics.MetricsService. -->
+	<dependency>
+	  <groupId>io.micrometer</groupId>
+	  <artifactId>micrometer-core</artifactId>
+	</dependency>
+
 	<!-- Note: Required for multi-factor authentication. -->
 	<!-- https://github.com/samdjstevens/java-totp -->
 	<dependency>

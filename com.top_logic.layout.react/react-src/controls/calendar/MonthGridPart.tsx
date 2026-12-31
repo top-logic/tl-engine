@@ -66,7 +66,8 @@ const MonthGridPart: React.FC<MonthGridPartProps> = ({
   const monthStart = startOfMonth(month);
   const days = useMemo(() => {
     const gridStart = addDays(monthStart, -((new Date(monthStart).getDay() - firstDayOfWeek + WEEK) % WEEK));
-    return Array.from({ length: DAYS }, (_, i) => addDays(gridStart, i));
+    // Days, also after one starting later because a change to summer time skips its midnight.
+    return Array.from({ length: DAYS }, (_, i) => startOfDay(addDays(gridStart, i)));
   }, [monthStart, firstDayOfWeek]);
   const weekdays = useMemo(
     () => Array.from({ length: WEEK }, (_, i) =>

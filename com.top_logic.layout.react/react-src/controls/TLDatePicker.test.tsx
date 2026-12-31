@@ -18,6 +18,7 @@ vi.mock('../bridge/sse-client', async (importOriginal) => ({
 // The bridge first, as the page loads it, so that the modules it imports see the mocked SSE client.
 import { MOUNT_ATTRIBUTE, findMountPoint, mount, unmount } from '../bridge/tl-react-bridge';
 import { CMD_COMMIT, CMD_VALUE_CHANGED, register, registerPart } from 'tl-react-bridge';
+import type { UtcOffsetJson } from 'tl-react-bridge';
 import TLDatePicker from './TLDatePicker';
 import { addBinding, createScope, registerScope } from '../bridge/keyboard-dispatcher';
 import { writeDay } from './calendar/isoPointInTime';
@@ -68,6 +69,7 @@ afterEach(async () => {
   await removeField();
   vi.unstubAllGlobals();
   vi.useRealTimers();
+  vi.unstubAllEnvs();
 });
 
 afterAll(async () => {
@@ -191,9 +193,9 @@ const applyButton = () => Array.from(popover()!.querySelectorAll('button')).find
 
 const cancelButton = () => Array.from(popover()!.querySelectorAll('button')).find(element => element.textContent === 'Cancel')!;
 
-/** Lets the clock of the browser stand at the given time of 2026-12-17. */
+/** Lets the clock stand at the given time of 2026-12-17, in the time zone of a field without offsets. */
 function stopClock(hours: number, minutes: number, seconds = 0): void {
-  vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 17, hours, minutes, seconds) });
+  vi.useFakeTimers({ toFake: ['Date'], now: Date.UTC(2026, 11, 17, hours, minutes, seconds) });
 }
 
 /** Waits until the bands have come to rest and the commands are handed to fetch. */
@@ -680,6 +682,73 @@ describe('TLDatePicker popover of a time of day', () => {
     click(applyButton());
     await settle();
     expect(sent).toEqual([changedTo('02:30')]);
+  });
+});
+
+const HOUR = 3600000;
+
+/** Summer time from 2026-03-29T01:00Z on. */
+const BERLIN: UtcOffsetJson[] = [{ offset: HOUR }, { offset: 2 * HOUR, from: Date.UTC(2026, 2, 29, 1) }];
+
+const KIRITIMATI: UtcOffsetJson[] = [{ offset: 14 * HOUR }];
+
+const HONOLULU: UtcOffsetJson[] = [{ offset: -10 * HOUR }];
+
+// What the popover takes for now is the time in the time zone the field edits in.
+describe.each([
+  // The day of the field is the one after and the one before that of the browser.
+  { zone: 'Kiritimati', offsets: KIRITIMATI, browser: 'Pacific/Honolulu', now: '2026-07-31T23:20:15Z',
+    today: '2026-08-01', todayName: 'Samstag, 1. August 2026', time: '13:20', seconds: '13:20:15', month: 'August 2026' },
+  { zone: 'Honolulu', offsets: HONOLULU, browser: 'Pacific/Kiritimati', now: '2026-08-01T05:20:15Z',
+    today: '2026-07-31', todayName: 'Freitag, 31. Juli 2026', time: '19:20', seconds: '19:20:15', month: 'Juli 2026' },
+  // Around the change to summer time, in a browser that knows none, and in one that is in another half of the year.
+  { zone: 'Berlin before the change', offsets: BERLIN, browser: 'Asia/Kolkata', now: '2026-03-29T00:59:15Z',
+    today: '2026-03-29', todayName: 'Sonntag, 29. März 2026', time: '01:59', seconds: '01:59:15', month: 'März 2026' },
+  { zone: 'Berlin after the change', offsets: BERLIN, browser: 'America/New_York', now: '2026-03-29T01:00:15Z',
+    today: '2026-03-29', todayName: 'Sonntag, 29. März 2026', time: '03:00', seconds: '03:00:15', month: 'März 2026' },
+])('TLDatePicker in the time zone of $zone, in a browser in $browser', clock => {
+  const open = async (state: Record<string, unknown>) => {
+    vi.stubEnv('TZ', clock.browser);
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.parse(clock.now) });
+    mountDate({ ...state, value: null, displayValue: null, utcOffsets: clock.offsets });
+    await openPopover();
+  };
+
+  it('marks today and shows its month', async () => {
+    await open(DATE);
+
+    expect(popover()!.textContent).toContain(clock.month);
+    expect(inPopover('button[aria-current="date"]')!.getAttribute('aria-label')).toBe(clock.todayName);
+    expect(document.activeElement).toBe(day(clock.todayName));
+
+    click(day(clock.todayName));
+    await settle();
+    expect(sent).toEqual([changedTo(clock.today)]);
+  });
+
+  it('gives a chosen day the time it is now', async () => {
+    await open(DATE_TIME);
+    click(day(clock.todayName));
+    click(applyButton());
+    await settle();
+    expect(sent).toEqual([changedTo(`${clock.today}T${clock.time}`)]);
+  });
+
+  it('gives a chosen time the current day', async () => {
+    await open(DATE_TIME);
+    click(entry('Minutes', '45'));
+    await rest();
+    click(applyButton());
+    await settle();
+    expect(sent).toEqual([changedTo(`${clock.today}T${clock.time.slice(0, 2)}:45`)]);
+  });
+
+  it('starts a time of day at the time it is now', async () => {
+    await open({ ...TIME, precision: 'seconds' });
+    expect(middle('Hours')).toBe(clock.time.slice(0, 2));
+    click(applyButton());
+    await settle();
+    expect(sent).toEqual([changedTo(clock.seconds)]);
   });
 });
 

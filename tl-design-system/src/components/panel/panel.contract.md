@@ -21,6 +21,13 @@ Das Control ist `TLPanel` (`ReactPanelControl`).
 | `hoverActions` | boolean | `tl-panel--hover-actions` |
 | `fullLine` | boolean | `tl-panel--full-line` |
 
+## Kopf auf einem Telefon
+
+Steht das Panel unmittelbar unter einer Kopfleiste (Vertrag `head-bar`: über dem Detail von `<adaptive-detail>`, im Chat-Dock, das
+das Fenster füllt), setzt es Titel mit Erklärung, `titleContent`, `headerContent`, `toolbar` und Kopfknöpfe dort ein und zeichnet
+keinen `tl-titlebar`. Minimieren bietet es dort nicht an. Als Karte, mit eigener Breite, minimiert und maximiert behält es
+seinen Kopf. Ein Panel ohne Kopf gibt die Leiste an seinen Inhalt weiter. Es braucht dafür keine Einstellung.
+
 ## Aktionen
 
 | Befehl | Wann |
@@ -45,7 +52,7 @@ Das Control ist `TLPanel` (`ReactPanelControl`).
 | Attribut | Wann |
 |---|---|
 | `tl-panel` | immer |
-| `tl-titlebar` | der Kopf, wenn er etwas trägt |
+| `tl-titlebar` | der Kopf, wenn er etwas trägt und nicht in einer Kopfleiste steht |
 | `tl-titlebar__buttons` | um die Kopfknöpfe; Minimieren trägt `aria-expanded` (zu = minimiert) und, solange offen, `aria-controls` auf den Körper |
 | `tl-panel__body` | der Körper, mit `id` |
 | `tl-panel__explained` | Zeile um den Körper eines Panels ohne Titel mit Erklärung, ohne Kopf auch um das Info-Icon |

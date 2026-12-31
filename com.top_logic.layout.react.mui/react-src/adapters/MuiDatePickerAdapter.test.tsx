@@ -1,7 +1,7 @@
 // The wire contract of TLDatePicker, checked against the MUI adapter.
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { screen, cleanup, fireEvent } from '@testing-library/react';
+import { screen, cleanup, fireEvent, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ANCHORED_OVERLAY_ATTR, CMD_COMMIT, CMD_VALUE_CHANGED, fieldLabel, replacePart } from 'tl-react-bridge';
 import type { DatePickerStateJson } from 'tl-react-bridge';
@@ -68,6 +68,8 @@ afterEach(() => {
   cleanup();
   document.body.replaceChildren();
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+  vi.useRealTimers();
   document.documentElement.lang = '';
 });
 
@@ -330,6 +332,69 @@ describe('TLDatePicker as MUI X picker', () => {
     mountDate({ value: '2026-06-01', placeholder: '01.06.2026' });
 
     expect(screen.queryByText('01.06.2026')).toBeNull();
+  });
+});
+
+const HOUR = 3600000;
+
+// What the picker takes for now is the time in the time zone the field edits in.
+describe.each([
+  { zone: 'Kiritimati', offsets: [{ offset: 14 * HOUR }], browser: 'Pacific/Honolulu', now: '2026-07-31T23:20:15Z',
+    today: '2026-08-01' },
+  { zone: 'Honolulu', offsets: [{ offset: -10 * HOUR }], browser: 'Pacific/Kiritimati', now: '2026-08-01T05:20:15Z',
+    today: '2026-07-31' },
+  { zone: 'Berlin after the change to summer time', browser: 'America/New_York', now: '2026-03-29T01:00:15Z',
+    offsets: [{ offset: HOUR }, { offset: 2 * HOUR, from: Date.UTC(2026, 2, 29, 1) }],
+    today: '2026-03-29' },
+])('TLDatePicker as MUI X picker in the time zone of $zone, in a browser in $browser', clock => {
+  const mountEmpty = (inputType: DatePickerStateJson.InputType) => {
+    vi.stubEnv('TZ', clock.browser);
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.parse(clock.now) });
+    document.documentElement.lang = 'de';
+    return mountDate({ value: null, inputType, utcOffsets: clock.offsets });
+  };
+
+  const open = async () => {
+    await userEvent.click(document.getElementById(CONTROL_ID)!.querySelector('button')!);
+    await settle();
+  };
+
+  const today = () => document.querySelector<HTMLElement>('[aria-current="date"]')!;
+
+  it('marks today and sends it when it is chosen', async () => {
+    const sent = mountEmpty('date');
+    await open();
+    expect(today().textContent).toBe(String(Number(clock.today.slice(-2))));
+
+    await userEvent.click(today());
+    await settle();
+    expect(sent.mock.calls).toEqual([changedTo(clock.today)]);
+  });
+
+  it('gives a chosen time the current day', async () => {
+    const sent = mountEmpty('datetime-local');
+    await open();
+    const [hours] = screen.getAllByRole('listbox');
+    await userEvent.click(within(hours).getAllByRole('option')[7]);
+    await userEvent.keyboard('{Escape}');
+    await settle();
+    await leave();
+    expect(sent.mock.calls).toEqual([changedTo(`${clock.today}T07:00`)]);
+  });
+});
+
+describe('a time that is skipped in the time zone of the browser', () => {
+  it('is shown and kept', async () => {
+    vi.stubEnv('TZ', 'Europe/Berlin');
+    document.documentElement.lang = 'de';
+    const sent = mountDate({ value: '2026-03-29T02:30', inputType: 'datetime-local', utcOffsets: [{ offset: 5.5 * HOUR }] });
+    expect((document.getElementById(INPUT_ID) as HTMLInputElement).value).toBe('29.03.2026 02:30');
+
+    await userEvent.click(screen.getAllByRole('spinbutton')[4]);
+    await userEvent.keyboard('{ArrowUp}');
+    await settle();
+    await leave();
+    expect(sent.mock.calls).toEqual([changedTo('2026-03-29T02:31')]);
   });
 });
 

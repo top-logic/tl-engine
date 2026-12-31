@@ -36,6 +36,7 @@ import { React, register, registerPart } from 'tl-react-bridge';
 import type { TLCellProps } from 'tl-react-bridge';
 import TLTableView from './TLTableView';
 import TLTextInput from './TLTextInput';
+import TLButton from './TLButton';
 import ButtonPart from './button/ButtonPart';
 import DisclosureTogglePart from './button/DisclosureTogglePart';
 import CheckboxPart from './form/CheckboxPart';
@@ -1516,4 +1517,109 @@ describe('the grip of a column width under a finger', () => {
     expect(document.querySelector(`.tl-table__header-cell[data-col="${COL_INFO}"] > .tl-table__resize-lead`)
       ?.getAttribute('aria-hidden')).toBe('true');
   });
+});
+
+describe('a value running a command', () => {
+  /** The command a double click on a row sends. */
+  const CMD_ACTIVATE = 'activate';
+
+  /** The command a press on a button sends. */
+  const CMD_CLICK = 'click';
+
+  beforeAll(() => {
+    register('TableTestCommand', TLButton);
+  });
+
+  function commandRow(index: number, state: Record<string, unknown> = {}): Record<string, unknown> {
+    return {
+      id: 'r' + index,
+      index,
+      cells: {
+        [COL_NAME]: { controlId: 'value-' + index, module: 'TableTestText', state: {} },
+        [COL_INFO]: {
+          controlId: 'command-' + index,
+          module: 'TableTestCommand',
+          state: {
+            label: '3 / 12, Info',
+            content: { controlId: 'content-' + index, module: 'TableTestText', state: {} },
+            ...state,
+          },
+        },
+      },
+    };
+  }
+
+  function command(index: number): HTMLButtonElement {
+    return document.getElementById('command-' + index) as HTMLButtonElement;
+  }
+
+  function click(target: Element, init: MouseEventInit = {}): void {
+    act(() => { target.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1, ...init })); });
+  }
+
+  function doubleClick(target: Element): void {
+    click(target);
+    click(target, { detail: 2 });
+    act(() => { target.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, detail: 2 })); });
+  }
+
+  function commands(from: Sent[]): string[] {
+    return from.map((entry) => entry.command);
+  }
+
+  for (const [name, init] of [['', {}], [' with Ctrl', { ctrlKey: true }], [' with Shift', { shiftKey: true }]] as const) {
+    it('is pressed by a click' + name + ' without selecting the row', async () => {
+      mountTable({ rows: [commandRow(0), commandRow(1)], totalRowCount: 2, selectionMode: 'multi' });
+      click(command(1), init);
+      await settle();
+
+      expect(commands(sentByCells)).toEqual([CMD_CLICK]);
+      expect(commands(sent)).not.toContain(CMD_SELECT);
+    });
+  }
+
+  it('is pressed once by a double click, which does not activate the row', async () => {
+    mountTable({ rows: [commandRow(0), commandRow(1)], totalRowCount: 2 });
+    doubleClick(command(1));
+    await settle();
+
+    expect(commands(sentByCells)).toEqual([CMD_CLICK]);
+    expect(commands(sent)).not.toContain(CMD_ACTIVATE);
+    expect(commands(sent)).not.toContain(CMD_SELECT);
+  });
+
+  it('leaves the double click beside it to the row', async () => {
+    mountTable({ rows: [commandRow(0), commandRow(1)], totalRowCount: 2 });
+    doubleClick(command(1).closest('[data-col]')!);
+    await settle();
+
+    expect(commands(sentByCells)).toEqual([]);
+    expect(commands(sent)).toContain(CMD_ACTIVATE);
+  });
+
+  it('does not select its row when a press focuses it in a table editing all rows', async () => {
+    mountTable({ rows: [commandRow(0), commandRow(1)], totalRowCount: 2, [SELECT_ON_EDITOR_FOCUS]: true });
+    act(() => command(1).focus());
+    click(command(1));
+    await settle();
+
+    expect(commands(sentByCells)).toEqual([CMD_CLICK]);
+    expect(commands(sent)).not.toContain(CMD_SELECT);
+  });
+
+  for (const key of ['Enter', ' ']) {
+    it(`leaves the key "${key}" on it to the browser, which presses it`, async () => {
+      mountTable({ rows: [commandRow(0), commandRow(1)], totalRowCount: 2 });
+      act(() => command(1).focus());
+      let native = false;
+      act(() => {
+        native = command(1).dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+      });
+      await settle();
+
+      expect(native).toBe(true);
+      expect(command(1).tabIndex).toBe(0);
+      expect(sent.filter(({ command: name }) => name !== 'displayClass')).toEqual([]);
+    });
+  }
 });

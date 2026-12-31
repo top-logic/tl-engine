@@ -1,7 +1,7 @@
 ---
 description: Der Bereich Überwachung der Administration - Ansichten, die zeigen, wie es dem Server, seinen Benutzern und seiner Datenbank geht.
 order: 20
-translated-from: 3b93a06a4929c141b102cba881157e90358bfe51c105742da5847c0bc1575adb
+translated-from: 8fd2d6584ab90b9b9583179a67fd8a6536dd8c349d56fb3fd2b3167b07fa246a
 ---
 
 # Überwachung
@@ -18,6 +18,6 @@ Der Bereich *Überwachung* ist das Armaturenbrett des Maschinenraums: Er zeigt, 
 | [Änderungen](doc:admin/monitoring/changes) | Die Commits an den Daten, mit Rückgängig und Wiederherstellen. |
 | [Protokolle](doc:admin/monitoring/logs) | Die Protokolldateien der Anwendung und ihre Einträge. |
 
-Je nach den Modulen Ihrer Anwendung gibt es weitere Reiter, etwa ein Diagramm des Speicherverbrauchs oder der Anmeldungen im Zeitverlauf; sie haben in diesem Kapitel eigene Seiten.
+Je nach den Modulen Ihrer Anwendung gibt es weitere Reiter, etwa ein Dashboard mit den Kenngrößen der Anwendung oder ein Diagramm der Anmeldungen im Zeitverlauf; sie haben in diesem Kapitel eigene Seiten.
 
 Die meisten Tabellen hier lassen sich per Klick auf einen Spaltenkopf sortieren und je Spalte filtern – die eine interessante Zeile unter Tausenden zu finden ist meist eine Sache von Sekunden.

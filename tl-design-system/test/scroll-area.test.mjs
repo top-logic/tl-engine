@@ -2,6 +2,7 @@
 // scroll-area.spec.html: was der Benutzer sieht, nicht, was im CSS steht.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { specimenServer } from '../tools/serve.mjs';
 import { launch } from './lib/browser.mjs';
 
@@ -47,6 +48,20 @@ async function ink(clip) {
   })()`);
 }
 
+/**
+ * Wie ink(), wartet aber, bis mehr als `level` zu sehen ist, höchstens zwei Sekunden: Ein eben ins Bild gerollter
+ * Bereich ist auf einem ausgelasteten Rechner in der ersten Aufnahme noch leer.
+ */
+async function inkAbove(level, clip) {
+  const deadline = Date.now() + 2000;
+  let seen = await ink(clip);
+  while (seen <= level && Date.now() < deadline) {
+    await sleep(50);
+    seen = await ink(clip);
+  }
+  return seen;
+}
+
 for (const mode of ['light', 'dark']) {
   test(`der Inhalt blendet zu der Kante aus, hinter der er weitergeht (${mode})`, async () => {
     await browser.evaluate(`document.documentElement.setAttribute('data-tl-mode', '${mode}')`);
@@ -54,9 +69,10 @@ for (const mode of ['light', 'dark']) {
       const middle = await box(surface, 'middle');
       assert.ok(middle.top > 0 && middle.top < middle.max, 'das Beispiel steht nicht in der Mitte');
       const edge = { x: middle.x, width: middle.width, height: 2 };
+      // Zuerst der Inhalt: erst wenn er gezeichnet ist, sagt eine leere Kante etwas aus.
+      const inside = await inkAbove(100, { ...edge, y: middle.y + Math.round(middle.height / 3), height: Math.round(middle.height / 3) });
       const above = await ink({ ...edge, y: middle.y });
       const below = await ink({ ...edge, y: middle.y + middle.height - 2 });
-      const inside = await ink({ ...edge, y: middle.y + Math.round(middle.height / 3), height: Math.round(middle.height / 3) });
       assert.ok(above < 25, `${surface}: an der oberen Kante steht Inhalt (${above})`);
       assert.ok(below < 25, `${surface}: an der unteren Kante steht Inhalt (${below})`);
       assert.ok(inside > 100, `${surface}: der Inhalt dazwischen ist blass (${inside})`);
@@ -72,7 +88,7 @@ test('am Ende steht die letzte Zeile frei', async () => {
     const r = document.querySelector('#on-layer [data-at="end"] p:last-child').getBoundingClientRect();
     return { y: Math.floor(r.top), height: Math.ceil(r.height) };
   })()`);
-  const free = await ink({ x: end.x, width: end.width, ...line });
+  const free = await inkAbove(150, { x: end.x, width: end.width, ...line });
   assert.ok(free > 150, `die letzte Zeile ist blass (${free})`);
 });
 

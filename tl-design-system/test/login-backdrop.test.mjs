@@ -59,6 +59,23 @@ test('Name der Anwendung und Fußzeile', () => {
   for (const d of ['height: var(--tl-size-login-wordmark);', 'width: auto;']) has('.tl-login-backdrop__wordmark', d);
 });
 
+test('Link der Fußzeile: Farbe der Fußzeile, unterstrichen erst unter dem Zeiger; die Edition bricht um', () => {
+  for (const d of ['flex-wrap: wrap;', 'justify-content: center;']) has('.tl-login-backdrop__footer', d);
+  for (const d of ['display: flex;', 'align-items: center;', 'gap: var(--tl-space-xs);', 'color: inherit;',
+    'text-decoration: none;']) has('.tl-login-backdrop__product', d);
+  has('a.tl-login-backdrop__product:hover', 'text-decoration: underline;');
+  assert.ok(css.includes('/* @tl-touch-target: a.tl-login-backdrop__product */'), 'Trefffläche für Finger');
+});
+
+test('Specimen: Link in neuem Tab, die Edition dahinter und außerhalb', () => {
+  const html = readComponent('login-backdrop', 'login-backdrop.spec.html');
+  const link = /<a class="tl-login-backdrop__product"([^>]*)>([\s\S]*?)<\/a>([\s\S]*?)<\/p>/.exec(html);
+  assert.ok(link, 'Link fehlt');
+  assert.match(link[1], /target="_blank" rel="noopener noreferrer"/);
+  assert.ok(!link[2].includes('tl-login-backdrop__edition'));
+  assert.match(link[3], /<span aria-hidden="true">·<\/span> <span class="tl-login-backdrop__edition">/);
+});
+
 test('kein Modus-Selektor im CSS (ein img, Quelle folgt dem Modus)', () => {
   assert.ok(!/data-tl-mode|data-tl-logo-mode/.test(css.replace(/\/\*[\s\S]*?\*\//g, '')));
 });
@@ -68,11 +85,12 @@ test('login-backdrop.contract.md nennt Klassen, Tokens und Client', () => {
   try { md = readComponent('login-backdrop', 'login-backdrop.contract.md'); } catch { /* fehlt */ }
   assert.deepEqual(missingInContract(md, [
     'tl-login-backdrop', 'tl-login-backdrop__canvas', 'tl-login-backdrop__content', 'tl-login-backdrop__brand',
-    'tl-login-backdrop__logo', 'tl-login-backdrop__title', 'tl-login-backdrop__footer', 'tl-login-backdrop__wordmark', '--tl-surface-base', '--tl-surface-layer', '--tl-border-separator',
+    'tl-login-backdrop__logo', 'tl-login-backdrop__title', 'tl-login-backdrop__footer', 'tl-login-backdrop__product',
+    'tl-login-backdrop__edition', 'tl-login-backdrop__wordmark', '--tl-surface-base', '--tl-surface-layer', '--tl-border-separator',
     '--tl-border-width-sm', '--tl-radius-md', '--tl-space-sm', '--tl-space-md', '--tl-space-lg',
-    '--tl-size-login-logo', '--tl-focus-width', '--tl-focus-offset', '--tl-text-primary', '--tl-text-secondary', '--tl-space-xs', '--tl-size-login-wordmark', '--tl-surface-halftone', '--tl-surface-halftone-strong', '--tl-size-halftone-step',
+    '--tl-size-login-logo', '--tl-focus-width', '--tl-focus-offset', '--tl-text-primary', '--tl-text-secondary', '--tl-space-xs', '--tl-size-login-wordmark', '--tl-size-touch-target', '--tl-surface-halftone', '--tl-surface-halftone-strong', '--tl-size-halftone-step',
     '--tl-size-halftone-glow', '--tl-duration-ripple', 'TLLoginBackdrop',
-    'child', 'logo', 'logoDark', 'logoAlt', 'appTitle', 'js.loginBackdrop.poweredBy']), []);
+    'child', 'logo', 'logoDark', 'logoAlt', 'appTitle', 'productUrl', 'edition', 'js.loginBackdrop.poweredBy']), []);
 });
 
 test('login-backdrop.spec.html besteht den Specimen-Harness', () => {

@@ -100,12 +100,23 @@ describe('isBackgroundTarget', () => {
   const canvas = document.createElement('canvas');
   card.appendChild(link);
   content.appendChild(card);
-  root.append(canvas, content);
+  const footer = document.createElement('p');
+  const footerLink = document.createElement('a');
+  const mark = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  footerLink.appendChild(mark);
+  footer.appendChild(footerLink);
+  root.append(canvas, content, footer);
 
   it('is true for the root, the content itself and what lies outside the content', () => {
     expect(isBackgroundTarget(root, root, content)).toBe(true);
     expect(isBackgroundTarget(content, root, content)).toBe(true);
     expect(isBackgroundTarget(canvas, root, content)).toBe(true);
+    expect(isBackgroundTarget(footer, root, content)).toBe(true);
+  });
+
+  it('is false for a link outside the content and what it holds', () => {
+    expect(isBackgroundTarget(footerLink, root, content)).toBe(false);
+    expect(isBackgroundTarget(mark, root, content)).toBe(false);
   });
 
   it('is false for anything inside the content: card, logo, link', () => {

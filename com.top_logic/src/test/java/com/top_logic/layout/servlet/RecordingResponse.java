@@ -115,6 +115,7 @@ public class RecordingResponse implements InvocationHandler {
 	public Object invoke(Object proxy, Method method, Object[] args) {
 		switch (method.getName()) {
 			case "setStatus":
+			case "sendError":
 				_status = (Integer) args[0];
 				return null;
 			case "setCharacterEncoding":

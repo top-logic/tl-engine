@@ -1156,10 +1156,6 @@
 				<commandGroup name="Read"/>
 				<commandGroup name="Write"/>
 			</view>
-			<view name="com.top_logic.monitoring/admin/monitor/memory/memoryMonitorChart.layout.xml#adminMemoryReport">
-				<commandGroup name="Export"/>
-				<commandGroup name="Read"/>
-			</view>
 			<view name="com.top_logic.monitoring/admin/monitor/schema/dbSchemaMonitor.layout.xml#adminMonitorSchema">
 				<commandGroup name="Export"/>
 				<commandGroup name="Read"/>
@@ -1202,10 +1198,6 @@
 				<commandGroup name="Write"/>
 			</view>
 			<view name="com.top_logic/admin/monitor/db/sqlMonitor.layout.xml#adminMonitorDB">
-				<commandGroup name="Export"/>
-				<commandGroup name="Read"/>
-			</view>
-			<view name="com.top_logic/admin/monitor/memory/memoryMonitor.layout.xml#adminMemory">
 				<commandGroup name="Export"/>
 				<commandGroup name="Read"/>
 			</view>

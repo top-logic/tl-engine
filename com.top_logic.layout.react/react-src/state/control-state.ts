@@ -274,6 +274,13 @@ export interface ButtonStateJson extends ControlStateJson {
 	 * ignored. Absent for a button without a command of its own.
 	 */
 	commandId: string;
+
+	/**
+	 * What the button displays instead of its {@link ButtonStateJson.image} and its {@link ButtonStateJson.label}, e.g. the value of
+	 * a table cell. The display itself takes no input: a press anywhere on it presses the button,
+	 * whose {@link ButtonStateJson.label} is its accessible name. Absent: the button shows its image and label.
+	 */
+	content?: ChildControlJson;
 }
 
 export namespace ButtonStateJson {
@@ -825,6 +832,13 @@ export interface DatePickerStateJson extends TypingFieldStateJson {
 	 * them. A date without a time of day has `'h23'`.
 	 */
 	hourCycle: DatePickerStateJson.HourCycle;
+
+	/**
+	 * The offsets of the time zone the field edits its value in, by which the client reads the
+	 * current time: today, and the time of day an empty field starts from. The offset now, followed
+	 * by the next changes. Read with the function `wallClock` of `tl-react-bridge`.
+	 */
+	utcOffsets: UtcOffsetJson[];
 }
 
 export namespace DatePickerStateJson {
@@ -870,6 +884,22 @@ export namespace DatePickerStateJson {
 		 * From 1 to 12 in each half of the day.
 		 */
 		| 'h12';
+}
+
+/**
+ * The offset of a time zone from UTC, from some point in time on.
+ */
+export interface UtcOffsetJson {
+	/**
+	 * The offset in milliseconds, positive east of UTC.
+	 */
+	offset: number;
+
+	/**
+	 * The point in time from which on the offset applies, in milliseconds since the epoch. Absent
+	 * for the first offset of a list.
+	 */
+	from?: number;
 }
 
 /**

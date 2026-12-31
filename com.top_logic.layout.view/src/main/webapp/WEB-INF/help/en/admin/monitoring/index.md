@@ -20,8 +20,8 @@ capturing statements in [SQL](doc:admin/monitoring/sql).
 | [Changes](doc:admin/monitoring/changes) | The commits made to the data, with undo and redo. |
 | [Logs](doc:admin/monitoring/logs) | The log files of the application and their entries. |
 
-Depending on the modules of your application there are more tabs, such as a chart of the memory
-use or of the logins over time; they have pages of their own in this chapter.
+Depending on the modules of your application there are more tabs, such as a dashboard with
+the metrics of the application or a chart of the logins over time; they have pages of their own in this chapter.
 
 Most tables here can be sorted by a click on a column header and filtered per column, so finding
 the one interesting row among thousands is usually a matter of seconds.

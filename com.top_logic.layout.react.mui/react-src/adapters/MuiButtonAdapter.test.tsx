@@ -5,8 +5,8 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import React from 'react';
 import { screen, cleanup, render } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { ButtonDefaults, useButtonDefaults, TOOLTIP_ATTR, TOOLTIP_WHEN_ATTR, WHEN_TRUNCATED, formatGesture, replacePart } from 'tl-react-bridge';
-import type { ButtonStateJson, ButtonDefaultsValue, ToggleButtonStateJson } from 'tl-react-bridge';
+import { ButtonDefaults, useButtonDefaults, TOOLTIP_ATTR, TOOLTIP_WHEN_ATTR, WHEN_TRUNCATED, formatGesture, register, replacePart } from 'tl-react-bridge';
+import type { ButtonStateJson, ButtonDefaultsValue, TLCellProps, ToggleButtonStateJson } from 'tl-react-bridge';
 import TLButton from '../../../com.top_logic.layout.react/react-src/controls/TLButton';
 import TLToggleButton from '../../../com.top_logic.layout.react/react-src/controls/TLToggleButton';
 import MuiButtonAdapter from './MuiButtonAdapter';
@@ -506,5 +506,30 @@ describe('TLButton with a key as MUI Button', () => {
     expect(entry.textContent).toBe('ArchivierenF8');
     expect(entry.getAttribute(TOOLTIP_ATTR)).toBe('text:Archivieren');
     expect(entry.getAttribute('aria-keyshortcuts')).toBe('F8');
+  });
+});
+
+describe('TLButton with a content as MUI Button', () => {
+  const CONTENT = { controlId: 'content', module: 'TestContent', viewSource: '', state: {} };
+
+  it('lays an empty button named by its label over the content', () => {
+    register('TestContent', ({ controlId }: TLCellProps) => <a id={controlId} href="#x">3 / 12</a>);
+    mountButton({ label: '3 / 12, M1', content: CONTENT, appearance: 'link' });
+
+    const button = screen.getByRole('button', { name: '3 / 12, M1' });
+    expect(button.classList).toContain('MuiButtonBase-root');
+    expect(button.classList).not.toContain('MuiButton-root');
+    expect(button.textContent).toBe('');
+    expect(button.hasAttribute(TOOLTIP_ATTR)).toBe(false);
+    expect(document.getElementById('content')!.closest('[inert]')).not.toBeNull();
+  });
+
+  it('gives the reason of a disabled command as tooltip', () => {
+    register('TestContent', ({ controlId }: TLCellProps) => <span id={controlId}>0 / 12</span>);
+    mountButton({ label: '0 / 12, M1', content: CONTENT, disabled: true, tooltip: 'No tickets' });
+
+    const button = screen.getByRole<HTMLButtonElement>('button', { name: '0 / 12, M1' });
+    expect(button.disabled).toBe(true);
+    expect(button.getAttribute(TOOLTIP_ATTR)).toBe('text:No tickets');
   });
 });

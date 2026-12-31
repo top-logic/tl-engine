@@ -1140,11 +1140,7 @@ public class SSEUpdateQueue {
 			if (_shutdown) {
 				Logger.info("SSE connection REFUSED for window '" + _windowName + "' (queue@"
 					+ System.identityHashCode(this) + "): the window is torn down.", SSEUpdateQueue.class);
-				try {
-					asyncContext.complete();
-				} catch (RuntimeException ex) {
-					// Already closed.
-				}
+				AsyncRequestListener.complete(asyncContext);
 				return false;
 			}
 			old = _connection;
@@ -1199,8 +1195,7 @@ public class SSEUpdateQueue {
 		SSEConnection current = _connection;
 		if (current != null && current.getContext() == asyncContext) {
 			// The stream has ended: a thread still holding the connection does not write to it.
-			current.markClosed();
-			dropConnection(current, System.currentTimeMillis());
+			disconnect(current);
 		}
 	}
 
@@ -1892,11 +1887,7 @@ public class SSEUpdateQueue {
 			Logger.info("A poll answer of window '" + _windowName + "' was not delivered: " + ex.getMessage(),
 				SSEUpdateQueue.class);
 		}
-		try {
-			context.complete();
-		} catch (RuntimeException ex) {
-			// Already completed.
-		}
+		AsyncRequestListener.complete(context);
 	}
 
 	/** Called while holding the lock. */
@@ -2434,10 +2425,23 @@ public class SSEUpdateQueue {
 			writeToConnection(connection.getContext(), message);
 			return true;
 		} catch (IOException ex) {
-			connection.markClosed();
-			dropConnection(connection, System.currentTimeMillis());
+			// The client is gone.
+			disconnect(connection);
+			return false;
+		} catch (RuntimeException ex) {
+			// The container has ended the request in another thread, its context and response then
+			// answer with a runtime exception.
+			Logger.info("An event of window '" + _windowName + "' was not delivered, its stream is given up: "
+				+ ex.getClass().getName() + ": " + ex.getMessage(), SSEUpdateQueue.class);
+			disconnect(connection);
 			return false;
 		}
+	}
+
+	/** Gives up a connection that has ended: it is not written to again. */
+	private void disconnect(SSEConnection connection) {
+		connection.markClosed();
+		dropConnection(connection, System.currentTimeMillis());
 	}
 
 	/**
@@ -2551,11 +2555,7 @@ public class SSEUpdateQueue {
 		 */
 		void close() {
 			markClosed();
-			try {
-				_context.complete();
-			} catch (RuntimeException ex) {
-				// Already completed.
-			}
+			AsyncRequestListener.complete(_context);
 		}
 	}
 

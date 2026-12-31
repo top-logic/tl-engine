@@ -2,6 +2,8 @@
 
 <root>
 	<alias>
+		<!-- Password of the H2 databases of the tests, without a variable h2_passwd. -->
+		<entry name="%H2_TEST_PASSWD%" value="password"/>
 	</alias>
 
 	<properties>

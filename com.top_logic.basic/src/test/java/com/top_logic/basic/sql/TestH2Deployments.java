@@ -26,6 +26,12 @@ public class TestH2Deployments extends TestCase {
 
 	private static final String H2_USER = "%H2_USER%";
 
+	/** The password of the H2 databases of tests without a variable <code>h2_passwd</code>. */
+	private static final String H2_TEST_PASSWD = "%H2_TEST_PASSWD%";
+
+	/** Overlay for a test run creating the development database. */
+	private static final String TEST_WITH_H2_FILE = "test-with-h2-file.xml";
+
 	/** H2 stores the user in the database file, so both files must have the same default. */
 	public void testSameUser() throws Exception {
 		String expected = "${env:h2_user:toplogic}";
@@ -33,9 +39,23 @@ public class TestH2Deployments extends TestCase {
 		assertEquals(expected, alias("devel-h2.xml", H2_USER));
 	}
 
+	/**
+	 * A test run writing its database to a file creates a development database, which a local start
+	 * opens as the default user and without password.
+	 */
+	public void testDatabaseCreatedByTests() throws Exception {
+		assertEquals(alias("devel-h2.xml", H2_USER),
+			alias(ModuleLayoutConstants.TEST_WEBAPP_DIR, TEST_WITH_H2_FILE, H2_USER));
+		assertEquals("", alias(ModuleLayoutConstants.TEST_WEBAPP_DIR, TEST_WITH_H2_FILE, H2_TEST_PASSWD));
+	}
+
 	private static String alias(String configFile, String name) throws Exception {
+		return alias(ModuleLayoutConstants.WEBAPP_DIR, configFile, name);
+	}
+
+	private static String alias(String webapp, String configFile, String name) throws Exception {
 		Document document;
-		try (InputStream in = new FileInputStream(ModuleLayoutConstants.WEBAPP_DIR + "/WEB-INF/conf/" + configFile)) {
+		try (InputStream in = new FileInputStream(webapp + "/WEB-INF/conf/" + configFile)) {
 			document = DOMUtil.parseStripped(in);
 		}
 		NodeList entries = document.getElementsByTagName("entry");

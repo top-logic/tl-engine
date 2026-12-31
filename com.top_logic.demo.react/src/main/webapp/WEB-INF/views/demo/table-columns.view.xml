@@ -312,6 +312,7 @@
 	: null]]></aggregate>
 							</dynamic-columns>
 						</columns>
+						<export/>
 						<rows><![CDATA[all(`Contacts:PersonContact`)]]></rows>
 					</table>
 				</panel>

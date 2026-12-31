@@ -98,6 +98,80 @@ describe('HtmlPassthrough', () => {
     });
   }
 
+  /** Formatting around code, written back as it was read. */
+  const AROUND_CODE = {
+    'a link around code': '<p><a href="https://example.com"><code>x</code></a></p>',
+    'an object link around code': '<p>See <a class="tlObject" href="?t=1"><code>x</code></a>.</p>',
+    'bold around code': '<p><strong><code>x</code></strong></p>',
+    'nested formatting around code': '<p><strong><em><a href="https://example.com" title="t"><code>x</code></a></em></strong> <s><u><code>y</code></u></s></p>',
+    'a colored span around code': '<p><span style="color: red;"><code>x</code></span></p>',
+    'formatting around code next to equal formatting': '<p><b><code>x</code></b><b><code>y</code></b></p>',
+    'unknown elements around code': '<p><strong><kbd><code>x</code></kbd></strong> <kbd><em><code>y</code></em></kbd></p>',
+    'formatting around code in a list item': '<ul><li><p><strong><code>x</code></strong></p></li></ul>',
+    'formatting around code in a heading': '<h2><a href="https://example.com"><code>x</code></a></h2>',
+    'a link with an empty address around code': '<p><a href=""><code>x</code></a></p>',
+    'an anchor without address around code': '<p><a name="n"><code>x</code></a></p>',
+  };
+
+  for (const [name, html] of Object.entries(AROUND_CODE)) {
+    it('keeps ' + name, () => {
+      expect(open(html).getHTML()).toBe(html);
+    });
+  }
+
+  /** Texts written with the formatting around code in pieces, none of it lost. */
+  const SPLIT_AROUND_CODE = [
+    ['<p><strong>a <code>x</code> b</strong></p>',
+      '<p><strong>a </strong><strong><code>x</code></strong><strong> b</strong></p>'],
+    ['<p><em>a <code>x</code></em> <u><code>y</code> b</u> <s>c <code>z</code></s></p>',
+      '<p><em>a </em><em><code>x</code></em> <u><code>y</code></u><u> b</u> <s>c </s><s><code>z</code></s></p>'],
+    ['<p><span style="color: red;">a <code>x</code></span></p>',
+      '<p><span style="color: red;">a </span><span style="color: red;"><code>x</code></span></p>'],
+    ['<p><a class="tlObject" href="?t=1">a <code>x</code></a></p>',
+      '<p><a class="tlObject" href="?t=1">a </a><a class="tlObject" href="?t=1"><code>x</code></a></p>'],
+    ['<p style="font-weight: bold">a <code>x</code></p>',
+      '<p><strong>a </strong><span style="font-weight: bold;"><code>x</code></span></p>'],
+    ['<p><strong><kbd>a <code>x</code></kbd></strong></p>',
+      '<p><strong><kbd>a </kbd></strong><strong><code><kbd>x</kbd></code></strong></p>'],
+    ['<strong><pre>x</pre></strong>', '<pre><code><strong>x</strong></code></pre>'],
+  ];
+
+  for (const [html, written] of SPLIT_AROUND_CODE) {
+    it('loses no formatting around code in ' + html, () => {
+      expect(open(html).getHTML()).toBe(written);
+      expect(open(written).getHTML()).toBe(written);
+    });
+  }
+
+  it('leaves the formatting outside of code editable and that around code alone', () => {
+    const ed = open('<p><strong>a <code>x</code> b</strong></p>');
+    ed.chain().selectAll().unsetBold().unsetLink().run();
+    expect(ed.getHTML()).toBe('<p>a <strong><code>x</code></strong> b</p>');
+  });
+
+  it('grows no kept link by typing behind it', () => {
+    for (const [html, text, written] of [
+      ['<pre><code>a <a href="#x">b</a></code></pre>', 'b', '<pre><code>a <a href="#x">b</a>X</code></pre>'],
+      ['<pre><code><a href="#x">b</a> c</code></pre>', 'b', '<pre><code><a href="#x">b</a>X c</code></pre>'],
+      ['<p><code>a <a href="#x">b</a></code></p>', 'b', '<p><code>a <a href="#x">b</a>X</code></p>'],
+      ['<p><a href="#x"><code>b</code></a></p>', 'b', '<p><a href="#x"><code>b</code></a><code>X</code></p>'],
+    ]) {
+      const ed = open(html);
+      ed.commands.setTextSelection(before(ed, text) + 1);
+      ed.view.dispatch(ed.state.tr.insertText('X'));
+      expect(ed.getHTML()).toBe(written);
+    }
+  });
+
+  it('grows kept elements that are no link by typing at their end', () => {
+    const ed = open('<p><kbd>b</kbd></p><pre><code><strong>c</strong></code></pre>');
+    for (const text of ['b', 'c']) {
+      ed.commands.setTextSelection(before(ed, text) + 1);
+      ed.view.dispatch(ed.state.tr.insertText('X'));
+    }
+    expect(ed.getHTML()).toBe('<p><kbd>bX</kbd></p><pre><code><strong>cX</strong></code></pre>');
+  });
+
   it('reads its own output of a code block without code element unchanged', () => {
     const written = open('<pre>a <b>b <i>c</i></b> <code>d</code></pre>').getHTML();
     expect(written).toBe('<pre><code>a <b>b <i>c</i></b> <code>d</code></code></pre>');
@@ -161,7 +235,7 @@ describe('HtmlPassthrough', () => {
 
   it('follows no kept link in code', () => {
     const ed = open('<p><a class="tlObject" href="?t=1">a</a> <code><a class="tlObject" href="?t=2">b</a></code></p>'
-      + '<pre><code><a class="tlObject" href="?t=3">c</a></code></pre>');
+      + '<pre><code><a class="tlObject" href="?t=3">c</a></code></pre><p><a class="tlObject" href="?t=4"><code>d</code></a></p>');
     followed.length = 0;
     for (const anchor of Array.from(ed.view.dom.querySelectorAll('a'))) {
       anchor.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true }));
@@ -218,6 +292,15 @@ describe('HtmlPassthrough', () => {
     expect(paste('<pre><code class="hljs">a <b>b</b> <a href="#x">c</a> <kbd>d</kbd></code></pre>'))
       .toBe('<pre><code>a b c <kbd>d</kbd></code></pre>');
     expect(paste('<p><code>a <b>b</b> <a href="#x">c</a></code> d</p>')).toBe('<p><code>a b c</code> d</p>');
+  });
+
+  it('pastes links and formatting around code', () => {
+    expect(paste('<p><a href="https://example.com" class="tlObject" style="color: red" onclick="x()"><code>a</code></a> <b><code>b</code></b></p>'))
+      .toBe('<p><a href="https://example.com" class="tlObject"><code>a</code></a> <b><code>b</code></b></p>');
+    for (const address of ['href="javascript:x()"', 'href="data:text/html,x"', 'name="n"']) {
+      expect(paste(`<p><a ${address}><code>a</code></a></p>`)).toBe('<p><code>a</code></p>');
+      expect(paste(`<p><b><a ${address}><code>a</code></a></b></p>`)).toBe('<p><b><code>a</code></b></p>');
+    }
   });
 
   it('pastes no other element of unknown type', () => {

@@ -18,7 +18,7 @@ import type { DOMOutputSpec } from '@tiptap/pm/model';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import type { EditorView } from '@tiptap/pm/view';
 import { isCommandKeyHeld, isRepeatedClick } from 'tl-react-bridge';
-import { inCode } from './HtmlPassthrough';
+import { isKeptLink } from './HtmlPassthrough';
 
 /** CSS class marking an anchor as a link to an application object. Must match {@code TLObjectLinkUtil#TL_OBJECT}. */
 export const TL_OBJECT = 'tlObject';
@@ -164,8 +164,8 @@ export const FollowObjectLinks = Extension.create<FollowObjectLinksOptions>({
     const options = this.options;
     const linkPressed = (view: EditorView, event: MouseEvent) => {
       const anchor = withFollowModifier(event) ? objectLinkAt(view.dom, event) : null;
-      // Code takes no link: an anchor in it is kept markup of the text, see HtmlPassthrough.
-      return anchor !== null && inCode(anchor) ? null : anchor;
+      // Code takes no link: an anchor in or around it is kept markup of the text, see HtmlPassthrough.
+      return anchor !== null && isKeptLink(anchor) ? null : anchor;
     };
     return [new Plugin({
       key: new PluginKey('followObjectLinks'),

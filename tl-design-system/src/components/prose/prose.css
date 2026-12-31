@@ -100,6 +100,15 @@
   padding: var(--tl-space-2xs) var(--tl-space-xs);
 }
 
+/* Der Editor stellt den Text einer Zelle in einen Absatz: oben und unten gilt allein der Innenabstand der Zelle. */
+.tl-prose :is(td, th) > :first-child {
+  margin-block-start: 0;
+}
+
+.tl-prose :is(td, th) > :last-child {
+  margin-block-end: 0;
+}
+
 /* Die Kopfzelle hebt sich auf jedem Grund ab: vom Panel, im Dialog und in der Schreibfläche. */
 .tl-prose th {
   background: var(--tl-surface-header-cell);

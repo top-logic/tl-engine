@@ -95,6 +95,12 @@ test('prose: kbd, samp und tt sehen aus wie code', () => {
   assert.match(alle('prose', '.tl-prose code'), /background:\s*var\(--tl-surface-code\)/);
 });
 
+test('prose: der Inhalt einer Zelle steht oben und unten bündig am Innenabstand', () => {
+  const css = ohneKommentar(readGenerated('prose', 'prose.css'));
+  assert.match(css, /\.tl-prose :is\(td, th\) > :first-child\s*\{\s*margin-block-start:\s*0;/);
+  assert.match(css, /\.tl-prose :is\(td, th\) > :last-child\s*\{\s*margin-block-end:\s*0;/);
+});
+
 test('prose: Code in Code trägt keine zweite Fläche und keinen zweiten Innenabstand', () => {
   const css = ohneKommentar(readGenerated('prose', 'prose.css'));
   const regel = /\.tl-prose :is\(pre, code, kbd, samp, tt\) :is\(code, kbd, samp, tt\)\s*\{([^}]*)\}/.exec(css);

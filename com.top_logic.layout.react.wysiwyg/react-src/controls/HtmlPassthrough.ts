@@ -13,9 +13,12 @@
  *   editable content, and an inline element with text (e.g. a <span class> or a <sup>) as a mark
  *   on the text. Such an element is also kept within code and in a code block, and where it stands
  *   in or directly next to an element of the same type.
- * - Code and the code block take no formatting. Formatting a stored text has in them (a bold word, a
- *   link, a colored span) is kept as if it were of unknown type: it stays what it is, and is no
- *   formatting to the commands of the editor. So are the attributes of the code in a code block.
+ * - Code and the code block take no formatting. Formatting a stored text has in them or around them
+ *   (a bold word, a link, a colored span) is kept as if it were of unknown type: it stays what it is,
+ *   and is no formatting to the commands of the editor. So are the attributes of the code in a code
+ *   block. Where formatting covers code and other text, it stays ordinary formatting outside of the
+ *   code, so that the text is written with one element for each part. A kept link does not grow when
+ *   text is typed behind it.
  * - What cannot be edited safely or without changing its structure is kept as an opaque piece of
  *   source: an element that would act in the page (a script, an embedded frame, an event handler
  *   attribute, a script address), an element whose content mixes text with blocks, and an empty
@@ -30,8 +33,9 @@ import { Extension, Mark, Node, getExtensionField, resolveExtensions } from '@ti
 import type { AnyExtension, Attribute, Editor } from '@tiptap/react';
 import Code from '@tiptap/extension-code';
 import CodeBlock from '@tiptap/extension-code-block';
+import { isAllowedUri } from '@tiptap/extension-link';
 import { DOMParser as PMDOMParser } from '@tiptap/pm/model';
-import type { Schema, TagParseRule } from '@tiptap/pm/model';
+import type { DOMOutputSpec, Schema, TagParseRule } from '@tiptap/pm/model';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 
 /** Name of the attribute holding the kept HTML attributes of a node or mark. */
@@ -64,6 +68,25 @@ export const HTML_INLINE = 'htmlInline';
 /** Mark for an inline element of unknown type around text, standing within formatting of the text. */
 export const HTML_INLINE_INNER = 'htmlInlineInner';
 
+/** Mark for a link in code, kept as it is stored. */
+export const HTML_LINK = 'htmlLink';
+
+/** Mark for the formatting around code. */
+export const HTML_AROUND_CODE = 'htmlAroundCode';
+
+/** Mark for the formatting around code if a link is part of it. */
+export const HTML_LINK_AROUND_CODE = 'htmlLinkAroundCode';
+
+/** Name of the attribute holding the elements around code, from the outermost to the innermost. */
+const ELEMENTS = 'elements';
+
+/** An element around code, see {@link ELEMENTS}. */
+interface KeptElement {
+  tag: string;
+  attributes: Record<string, string> | null;
+  occurrence: string;
+}
+
 /** Node holding an opaque piece of HTML in place of a block. */
 export const HTML_SOURCE_BLOCK = 'htmlSourceBlock';
 
@@ -91,6 +114,9 @@ const SOURCE_PRIORITY = 1000;
  * of all known elements.
  */
 const CODE_BLOCK_SOURCE_PRIORITY = 210;
+
+/** Priority of the rule keeping the formatting around code, before the rules of the code itself. */
+const AROUND_CODE_PRIORITY = 220;
 
 /** Priority of the rule keeping formatting in a code block, before the rules of all known elements. */
 const CODE_BLOCK_FORMATTING_PRIORITY = 200;
@@ -140,6 +166,12 @@ const CONTAINER_TAGS = new Set([
 
 /** Elements the editor reads as formatting of the text, besides a span with a style. */
 const FORMATTING_TAGS = new Set(['a', 'b', 'code', 'del', 'em', 'i', 's', 'strike', 'strong', 'u']);
+
+/** Element type of a link. */
+const LINK_TAG = 'a';
+
+/** The attributes a pasted link has in the editor. */
+const LINK_ATTRIBUTES = new Set(['href', 'target', 'rel', 'class', 'title']);
 
 /** The elements taking no formatting: code within text, and the code block. */
 const CODE_ELEMENTS = 'code, pre';
@@ -227,8 +259,13 @@ function isUnknown(element: HTMLElement): boolean {
 }
 
 /** Whether the given element is one that takes no formatting, or stands in such an element. */
-export function inCode(element: Element): boolean {
+function inCode(element: Element): boolean {
   return element.closest(CODE_ELEMENTS) != null;
+}
+
+/** Whether the given anchor in the text of an editor is a kept one in or around code, no link of the editor. */
+export function isKeptLink(anchor: Element): boolean {
+  return inCode(anchor) || anchor.querySelector(CODE_ELEMENTS) != null;
 }
 
 /** The code element around the whole content of the given code block, null if there is none. */
@@ -265,9 +302,9 @@ function keptStyle(type: string, style: string): string | null {
 
 /**
  * The attributes of the given element that the node or mark of the given type does not handle
- * itself, or null if there are none.
+ * itself, or null if there are none. The style is kept as a whole where no formatting is taken.
  */
-function keptAttributes(type: string, element: HTMLElement, handled: Set<string>): Record<string, string> | null {
+function keptAttributes(type: string, element: HTMLElement, handled: Set<string>, wholeStyle = inCode(element)): Record<string, string> | null {
   const result: Record<string, string> = {};
   let any = false;
   for (const attribute of Array.from(element.attributes)) {
@@ -275,8 +312,7 @@ function keptAttributes(type: string, element: HTMLElement, handled: Set<string>
     if (handled.has(name) || isActiveAttribute(name.toLowerCase(), attribute.value)) {
       continue;
     }
-    // Where no formatting is taken, a style is kept as a whole.
-    const value = name === 'style' && !inCode(element) ? keptStyle(type, attribute.value) : attribute.value;
+    const value = name === 'style' && !wholeStyle ? keptStyle(type, attribute.value) : attribute.value;
     if (value == null) {
       continue;
     }
@@ -429,10 +465,16 @@ function isStyledText(element: Element): boolean {
   return element.localName === 'span' && element.hasAttribute('style');
 }
 
+/** Whether the given element is the code element around the content of a code block. */
+function isCodeOfBlock(element: Element): boolean {
+  const parent = element.parentElement;
+  return parent != null && parent.localName === 'pre' && codeOfBlock(parent) === element;
+}
+
 /** Whether the given inline element stands within formatting of the text. */
 function inFormatting(element: Element): boolean {
   for (let outer = element.parentElement; outer != null && !BLOCK_TAGS.has(outer.localName); outer = outer.parentElement) {
-    if (FORMATTING_TAGS.has(outer.localName) || isStyledText(outer)) {
+    if ((FORMATTING_TAGS.has(outer.localName) || isStyledText(outer)) && !isCodeOfBlock(outer)) {
       return true;
     }
   }
@@ -461,21 +503,96 @@ function occurrence(element: Element): string {
   return depth + '.' + (index % 2);
 }
 
+/** Whether a link of the editor can have the given address. */
+function isLinkAddress(href: string | null | undefined): boolean {
+  return !!href && !!isAllowedUri(href);
+}
+
+/** Whether the editor reads the given element, standing outside of code, as formatting of the text. */
+function isFormatting(element: HTMLElement): boolean {
+  switch (element.localName) {
+    case 'code':
+      return false;
+    case LINK_TAG:
+      return isLinkAddress(element.getAttribute('href'));
+    case 'b':
+      return element.style.fontWeight !== 'normal';
+    default:
+      return FORMATTING_TAGS.has(element.localName) || isStyledText(element);
+  }
+}
+
+/** Whether the given element has content, and all of it stands in code. */
+function holdsOnlyCode(element: Element): boolean {
+  return element.childNodes.length > 0 && Array.from(element.childNodes).every((child) => child.nodeType === 1
+    ? (child as Element).matches(CODE_ELEMENTS) || holdsOnlyCode(child as Element)
+    : child.nodeType !== 3 || child.textContent === '');
+}
+
+/**
+ * Whether the given element of unknown type is kept with the formatting around code: it stands
+ * between the formatting and the code.
+ */
+function isKeptAroundCode(element: HTMLElement): boolean {
+  return isUnknown(element) && !isBlock(element) && !isFormatting(element) && inFormatting(element) && !inCode(element)
+    && holdsOnlyCode(element);
+}
+
+/** The formatting the style of the given element gives its content, or null if there is none. */
+function formattingStyle(element: HTMLElement): string | null {
+  const formatting = (element.getAttribute('style') || '').split(';').map((declaration) => declaration.trim())
+    .filter((declaration) => {
+      const [property, value] = declaration.split(':', 2).map((part) => part.trim().toLowerCase());
+      return value !== undefined && value !== 'normal' && FORMATTING_STYLES[property]?.(value)
+        && !isActiveAttribute('style', declaration);
+    });
+  return formatting.length === 0 ? null : formatting.join('; ');
+}
+
+/**
+ * The elements around the given code that code cannot take as formatting, from the outermost to the
+ * innermost.
+ */
+function elementsAroundCode(code: HTMLElement): KeptElement[] {
+  const result: KeptElement[] = [];
+  for (let outer = code.parentElement; outer != null && !outer.hasAttribute('contenteditable'); outer = outer.parentElement) {
+    if (isFormatting(outer) || isKeptAroundCode(outer)) {
+      result.unshift({
+        tag: outer.localName,
+        attributes: keptAttributes(HTML_AROUND_CODE, outer, new Set(), true),
+        occurrence: occurrence(outer),
+      });
+      continue;
+    }
+    // The style of any other element is formatting of its content, see keptStyle().
+    const style = formattingStyle(outer);
+    if (style != null) {
+      result.unshift({ tag: 'span', attributes: { style }, occurrence: '' });
+    }
+  }
+  return result;
+}
+
+/** Whether a link is among the given elements. */
+function hasLink(elements: KeptElement[]): boolean {
+  return elements.some((element) => element.tag === LINK_TAG);
+}
+
 /** The rule reading an inline element of unknown type, for those within formatting or for the others. */
 function inlineRule(inner: boolean): TagParseRule {
   return {
     tag: '*',
     priority: UNKNOWN_PRIORITY,
     getAttrs: (element: HTMLElement) => isUnknown(element) && !isBlock(element) && !isStyledText(element)
-      && (element.textContent || '') !== '' && inFormatting(element) === inner ? {} : false,
+      && (element.textContent || '') !== '' && inFormatting(element) === inner && !isKeptAroundCode(element) ? {} : false,
   };
 }
 
 /**
- * The rule keeping formatting in a code block or in code within text, for formatting within other
- * formatting or for the rest.
+ * The rule keeping formatting in a code block or in code within text, for formatting the given
+ * condition holds for.
  */
-function formattingInCodeRule(inner: boolean, inBlock: boolean): TagParseRule {
+function formattingInCodeRule(condition: (element: Element) => boolean, inBlock: boolean): TagParseRule {
   return {
     tag: '*',
     priority: inBlock ? CODE_BLOCK_FORMATTING_PRIORITY : CODE_FORMATTING_PRIORITY,
@@ -485,10 +602,25 @@ function formattingInCodeRule(inner: boolean, inBlock: boolean): TagParseRule {
         return false;
       }
       return (FORMATTING_TAGS.has(element.localName) || isStyledText(element)) && !isActive(element) && !isBlock(element)
-        && codeOfBlock(parent) !== element && (element.textContent || '') !== '' && inFormatting(element) === inner
+        && codeOfBlock(parent) !== element && (element.textContent || '') !== '' && condition(element)
         ? {} : false;
     },
   };
+}
+
+/** Whether the given formatting is a link. */
+function isLink(element: Element): boolean {
+  return element.localName === LINK_TAG;
+}
+
+/** Whether the given formatting is no link and stands within no other formatting. */
+function isOuterFormatting(element: Element): boolean {
+  return !isLink(element) && !inFormatting(element);
+}
+
+/** Whether the given formatting is no link and stands within other formatting. */
+function isInnerFormatting(element: Element): boolean {
+  return !isLink(element) && inFormatting(element);
 }
 
 /** Inline element of unknown type around text, e.g. a <span class> or a <sup>. */
@@ -510,7 +642,7 @@ const HtmlInline = Mark.create({
   },
 
   parseHTML() {
-    return [formattingInCodeRule(false, true), formattingInCodeRule(false, false), inlineRule(false)];
+    return [formattingInCodeRule(isOuterFormatting, true), formattingInCodeRule(isOuterFormatting, false), inlineRule(false)];
   },
 
   renderHTML({ mark }) {
@@ -530,12 +662,75 @@ const HtmlInlineInner = HtmlInline.extend({
   priority: 1,
 
   parseHTML() {
-    return [formattingInCodeRule(true, true), formattingInCodeRule(true, false), inlineRule(true)];
+    return [formattingInCodeRule(isInnerFormatting, true), formattingInCodeRule(isInnerFormatting, false), inlineRule(true)];
+  },
+});
+
+/** Link in code. It encloses the formatting of its text, as a link of the editor does. */
+const HtmlLink = HtmlInline.extend({
+  name: HTML_LINK,
+  priority: 2,
+  inclusive: false,
+
+  parseHTML() {
+    return [formattingInCodeRule(isLink, true), formattingInCodeRule(isLink, false)];
+  },
+});
+
+/** The rule reading the formatting around code, with a link among it or without. */
+function aroundCodeRule(link: boolean): TagParseRule {
+  return {
+    tag: CODE_ELEMENTS,
+    priority: AROUND_CODE_PRIORITY,
+    // The code itself is read by its own rule.
+    consuming: false,
+    getAttrs: (element: HTMLElement) => {
+      if (element.parentElement == null || inCode(element.parentElement)) {
+        return false;
+      }
+      const elements = elementsAroundCode(element);
+      return elements.length > 0 && hasLink(elements) === link ? { [ELEMENTS]: elements } : false;
+    },
+  };
+}
+
+/** The formatting around code, which takes none itself. */
+const HtmlAroundCode = Mark.create({
+  name: HTML_AROUND_CODE,
+  excludes: '',
+
+  addAttributes() {
+    return { [ELEMENTS]: { default: [], rendered: false, parseHTML: () => null } };
+  },
+
+  parseHTML() {
+    return [aroundCodeRule(false)];
+  },
+
+  renderHTML({ mark }) {
+    return (mark.attrs[ELEMENTS] as KeptElement[])
+      .reduceRight<unknown>((content, { tag, attributes }) => [tag, attributes || {}, content], 0) as DOMOutputSpec;
+  },
+});
+
+/** The formatting around code with a link among it. */
+const HtmlLinkAroundCode = HtmlAroundCode.extend({
+  name: HTML_LINK_AROUND_CODE,
+  inclusive: false,
+
+  parseHTML() {
+    return [aroundCodeRule(true)];
   },
 });
 
 /** The marks for inline elements of unknown type. */
-const INLINE_MARKS = [HTML_INLINE, HTML_INLINE_INNER];
+const UNKNOWN_MARKS = [HTML_INLINE, HTML_INLINE_INNER];
+
+/** The marks for the formatting around code. */
+const AROUND_CODE_MARKS = [HTML_AROUND_CODE, HTML_LINK_AROUND_CODE];
+
+/** The marks for everything kept in a line of text. */
+const INLINE_MARKS = [...UNKNOWN_MARKS, HTML_LINK, ...AROUND_CODE_MARKS];
 
 /** The names of all marks of the given editor. */
 function markNames(editor: Editor | undefined): string[] {
@@ -697,16 +892,42 @@ function codeLikeClipboardRule(rule: TagParseRule): TagParseRule {
 }
 
 /**
+ * The rule reading the formatting around pasted code. A pasted link has the attributes it has
+ * elsewhere, the other formatting has none. The styles another application writes to all its content
+ * are not taken.
+ */
+function aroundCodeClipboardRule(rule: TagParseRule): TagParseRule {
+  return {
+    ...rule,
+    tag: 'code',
+    getAttrs: (element: HTMLElement) => {
+      const attrs = rule.getAttrs?.(element);
+      const elements = ((attrs || {}) as Record<string, KeptElement[]>)[ELEMENTS]
+        ?.filter(({ tag, attributes }) => tag === LINK_TAG ? isLinkAddress(attributes?.href) : FORMATTING_TAGS.has(tag))
+        .map((kept) => ({
+          ...kept,
+          attributes: kept.tag !== LINK_TAG ? null : Object.fromEntries(
+            Object.entries(kept.attributes || {}).filter(([name]) => LINK_ATTRIBUTES.has(name))),
+        }));
+      return elements && elements.length > 0 ? { [ELEMENTS]: elements } : false;
+    },
+  };
+}
+
+/**
  * The parser for content pasted from the clipboard: the parser of the schema without the rules for
  * elements of unknown type, except those that look like code, and without keeping attributes.
  */
 function clipboardParser(schema: Schema): PMDOMParser {
   const rules = PMDOMParser.fromSchema(schema).rules
-    .filter((rule) => !isPassthroughRule(rule as { tag?: string }) || INLINE_MARKS.includes(rule.mark || ''))
+    .filter((rule) => !isPassthroughRule(rule as { tag?: string }) || UNKNOWN_MARKS.includes(rule.mark || ''))
     .map((rule) => {
       const tagRule = rule as TagParseRule;
       if (isPassthroughRule(tagRule)) {
         return codeLikeClipboardRule(tagRule);
+      }
+      if (AROUND_CODE_MARKS.includes(tagRule.mark || '')) {
+        return aroundCodeClipboardRule(tagRule);
       }
       if (!tagRule.tag || !tagRule.getAttrs) {
         return rule;
@@ -749,7 +970,8 @@ export const HtmlPassthrough = Extension.create({
 
   addExtensions() {
     return [
-      HtmlBlock, HtmlTextBlock, HtmlInline, HtmlInlineInner, HtmlSourceBlock, HtmlSourceInline, HtmlCode, HtmlCodeBlock,
+      HtmlBlock, HtmlTextBlock, HtmlInline, HtmlAroundCode, HtmlLinkAroundCode, HtmlLink, HtmlInlineInner,
+      HtmlSourceBlock, HtmlSourceInline, HtmlCode, HtmlCodeBlock,
     ];
   },
 

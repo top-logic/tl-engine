@@ -47,6 +47,7 @@ import com.top_logic.react.flow.operations.SelectionUtil;
 import com.top_logic.react.flow.operations.layout.GanttLayoutOperations;
 import com.top_logic.react.flow.operations.WidgetTraversal;
 import com.top_logic.react.flow.model.Drawable;
+import com.top_logic.react.flow.svg.MeasuredTexts;
 import com.top_logic.react.flow.svg.SvgWriter;
 
 import de.haumacher.msgbuf.graph.DefaultScope;
@@ -252,18 +253,24 @@ public class FlowDiagramClientControl implements DiagramContext {
 	private JSRenderContext _renderContext;
 
 	/**
+	 * Measures the text of the diagram through the {@link #_renderContext} and knows whether the
+	 * last layout still fits it.
+	 */
+	private MeasuredTexts _measuredTexts;
+
+	/**
 	 * Lays the diagram out again after web fonts have been loaded.
 	 *
 	 * @see #setupFontLoadListener()
 	 */
 	private EventListener _fontsLoaded;
 
-	/** Whether a layout for loaded fonts is scheduled to run after the current event. */
-	private boolean _fontRelayoutScheduled;
+	/** Whether a check for loaded fonts is scheduled to run after the current event. */
+	private boolean _fontCheckScheduled;
 
 	/**
-	 * Whether fonts were loaded or the server changed the diagram while a gesture of the
-	 * {@link DragHandler} was active, so that the diagram still has to be measured and laid out
+	 * Whether fonts of the diagram were loaded or the server changed the diagram while a gesture of
+	 * the {@link DragHandler} was active, so that the diagram still has to be measured and laid out
 	 * again.
 	 */
 	private boolean _relayoutPending;
@@ -418,6 +425,7 @@ public class FlowDiagramClientControl implements DiagramContext {
 	private void init(HTMLDivElement container, String diagramJson) {
 		_control = container;
 		_renderContext = new JSRenderContext(container);
+		_measuredTexts = new MeasuredTexts(_renderContext);
 
 		_svgDoc = OMSVGParser.currentDocument();
 
@@ -517,7 +525,7 @@ public class FlowDiagramClientControl implements DiagramContext {
 				Section section = _view.display(diagram, _controlW, _controlH, shown, keepShown);
 
 				_scope = scope;
-				diagram.draw(svgBuilder(), _renderContext, null);
+				diagram.draw(svgBuilder(), _measuredTexts, null);
 
 				// Drop layout-induced scope changes so they don't trigger an update command.
 				_scope.dropChanges();
@@ -553,7 +561,8 @@ public class FlowDiagramClientControl implements DiagramContext {
 	private void layoutDiagram(Diagram diagram) {
 		_relayoutPending = false;
 		_renderContext.updateDefaultFont();
-		diagram.layout(_renderContext, availableSpace(_controlW), availableSpace(_controlH));
+		_measuredTexts.reset();
+		diagram.layout(_measuredTexts, availableSpace(_controlW), availableSpace(_controlH));
 	}
 
 	private static double availableSpace(double controlSize) {
@@ -1070,7 +1079,7 @@ public class FlowDiagramClientControl implements DiagramContext {
 	}
 
 	/**
-	 * Lays the diagram out again whenever web fonts finish loading.
+	 * Lays the diagram out again when web fonts used by its text finish loading.
 	 *
 	 * <p>
 	 * Text is measured in the font it is drawn with. While a web font is still loading, the browser
@@ -1079,6 +1088,13 @@ public class FlowDiagramClientControl implements DiagramContext {
 	 * laid out again as soon as they are ready; fonts requested later (e.g. by text drawn in a font
 	 * not used so far) cause a new layout when they have been loaded.
 	 * </p>
+	 *
+	 * <p>
+	 * The report of the browser does not tell whether a font used by the diagram is new: Chrome
+	 * reports all fonts of the page again whenever a style sheet is added or removed, which some
+	 * component libraries do for every component they display the first time. Whether a new layout
+	 * is necessary is therefore decided by measuring, see {@link MeasuredTexts#isOutdated()}.
+	 * </p>
 	 */
 	private void setupFontLoadListener() {
 		FontFaceSet fonts = DomGlobal.document.fonts;
@@ -1086,33 +1102,37 @@ public class FlowDiagramClientControl implements DiagramContext {
 			return;
 		}
 
-		_fontsLoaded = evt -> scheduleFontRelayout();
+		_fontsLoaded = evt -> scheduleFontCheck();
 		fonts.addEventListener(FONTS_LOADING_DONE_EVENT, _fontsLoaded);
 
 		if (!FONTS_STATUS_LOADED.equals(fonts.getStatus())) {
 			fonts.getReady().then(ready -> {
-				scheduleFontRelayout();
+				scheduleFontCheck();
 				return null;
 			});
 		}
 	}
 
 	/**
-	 * Schedules a single new layout for fonts that have been loaded.
+	 * Schedules a single check whether loaded fonts require a new layout.
 	 *
 	 * <p>
 	 * The end of a font load is reported both by the {@link #FONTS_LOADING_DONE_EVENT} and by the
-	 * fulfilled {@link FontFaceSet#getReady()} promise, both are answered by one layout.
+	 * fulfilled {@link FontFaceSet#getReady()} promise, both are answered by one check.
 	 * </p>
 	 */
-	private void scheduleFontRelayout() {
-		if (_fontRelayoutScheduled) {
+	private void scheduleFontCheck() {
+		if (_fontCheckScheduled) {
 			return;
 		}
-		_fontRelayoutScheduled = true;
+		_fontCheckScheduled = true;
 		DomGlobal.setTimeout(args -> {
-			_fontRelayoutScheduled = false;
+			_fontCheckScheduled = false;
 			if (!DomGlobal.document.contains(_control)) {
+				return;
+			}
+			_renderContext.updateDefaultFont();
+			if (!_measuredTexts.isOutdated()) {
 				return;
 			}
 			if (_dragHandler != null && _dragHandler.isActive()) {
@@ -1566,7 +1586,7 @@ public class FlowDiagramClientControl implements DiagramContext {
 		// Clear all SVG children and re-draw.
 		clearSvg();
 
-		_diagram.draw(svgBuilder(), _renderContext, null);
+		_diagram.draw(svgBuilder(), _measuredTexts, null);
 
 		// Drawing writes the view box stored in the model.
 		show(section);

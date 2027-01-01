@@ -44,16 +44,6 @@
 			</instance>
 		</config>
 
-		<config service-class="com.top_logic.element.meta.kbbased.filtergen.AttributeValueLocatorFactory">
-			<instance class="com.top_logic.element.meta.kbbased.filtergen.AttributeValueLocatorFactory">
-				<locators>
-					<locator key="SubConfiguredLocator"
-						value="test.com.top_logic.element.meta.expr.parser.TestExpressionParser$SubConfiguredLocator"
-					/>
-				</locators>
-			</instance>
-		</config>
-
 		<config service-class="com.top_logic.element.structured.util.NumberHandlerFactory">
 			<instance>
 				<handlers>
@@ -1417,12 +1407,6 @@
 					</providers>
 				</type-system>
 			</type-systems>
-		</config>
-
-		<config config:interface="test.com.top_logic.basic.TestComment$Config">
-			<ignore>
-				<entry value="com.top_logic.element.meta.expr.parser"/>
-			</ignore>
 		</config>
 
 		<config config:interface="test.com.top_logic.basic.TestNameClashClassVsPackage$Config">

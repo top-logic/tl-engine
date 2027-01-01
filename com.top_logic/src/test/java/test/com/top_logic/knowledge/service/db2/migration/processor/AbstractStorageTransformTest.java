@@ -113,10 +113,14 @@ public abstract class AbstractStorageTransformTest extends TestCase {
 	}
 
 	/**
-	 * Checks that an annotation with the given storage implementation is removed.
+	 * Checks that the given annotations are replaced by the expected ones.
 	 */
-	protected void assertStorageRemoved(String implementation) throws Exception {
-		assertEquals(document(""), transform(storage(implementation)));
+	protected void assertReplaced(String annotations, String expected) throws Exception {
+		String result = transform(annotations);
+		assertEquals(document(expected), result);
+
+		// The result can be read.
+		assertNotNull(Util.parsePersistentAnnotations(result));
 	}
 
 	private static String[] spellings(String steps, String expression) {

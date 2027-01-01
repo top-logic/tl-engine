@@ -12,7 +12,7 @@
 	computation, so that the processors remove it from the inverse references of this module.
 
 	The folder of an uploaded document is stated by the annotation "folder" instead of an option of
-	the storage algorithm.
+	the storage algorithm. The processors write it in the form of the model.
 -->
 <migration config:interface="com.top_logic.knowledge.service.migration.MigrationConfig"
 	xmlns:config="http://www.top-logic.com/ns/config/6.0"

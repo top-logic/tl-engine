@@ -4,9 +4,9 @@
 	Replaces the computation through navigation steps of the attributes of the modules of tl-demo by
 	a TL-Script in the stored model (Ticket #31106).
 
-	The folder of the documents of
-	"DemoTypes:DemoTypes.A" and "DemoPlain:DemoPlain.A" is stated by the annotation that the
-	migration adds to these attributes.
+	A step of the navigation reads an attribute by its name, whatever the type of the object is. The
+	column contains neither the name nor the type of the changed attribute. Therefore, a script looks
+	up the attribute by its name in the type of the object.
 -->
 <xsl:stylesheet
 	xmlns:xsl="http://www.w3.org/1999/XSL/Transform"
@@ -35,6 +35,21 @@
 		</xsl:variable>
 		<xsl:variable name="query">
 			<xsl:choose>
+				<xsl:when test="$parentAttribute != '' and contains($parentAttributes, concat(' ', $parentAttribute, ' '))">
+					<xsl:text>x -&gt; {c = $x.container(); </xsl:text>
+					<xsl:choose>
+						<xsl:when test="starts-with($computation, 'parent()/(')">
+							<xsl:text>$c.instanceOf(`DemoTypes:DemoTypes.A`) ? $c.get($c.type().attribute("</xsl:text>
+							<xsl:value-of select="$parentAttribute"/>
+							<xsl:text>")) : null}</xsl:text>
+						</xsl:when>
+						<xsl:otherwise>
+							<xsl:text>$c.get($c.type().attribute("</xsl:text>
+							<xsl:value-of select="$parentAttribute"/>
+							<xsl:text>"))}</xsl:text>
+						</xsl:otherwise>
+					</xsl:choose>
+				</xsl:when>
 				<xsl:when test="$computation='com.top_logic.model.TLObject#tCreator()' or $computation='com.top_logic.knowledge.wrap.Wrapper#getCreator()' or $computation='com.top_logic.demo.model.types.DemoTypesA#tCreator()' or $computation='com.top_logic.demo.model.types.DemoTypesA#getCreator()' or $computation='com.top_logic.demo.model.plain.wrap.A#tCreator()' or $computation='com.top_logic.demo.model.plain.wrap.A#getCreator()'">
 					<xsl:text>x -&gt; $x.createRevision().get(`tl.core:Revision#author`)</xsl:text>
 				</xsl:when>
@@ -48,7 +63,7 @@
 					<xsl:text>x -&gt; $x.modifiedRevision().get(`tl.core:Revision#date`)</xsl:text>
 				</xsl:when>
 				<xsl:when test="$computation='override'">
-					<xsl:text>x -&gt; $x.get(`tl.demo.aspect:A#override`)</xsl:text>
+					<xsl:text>x -&gt; $x.get($x.type().attribute("override"))</xsl:text>
 				</xsl:when>
 				<xsl:when test="$computation='self()'">
 					<xsl:text>x -&gt; $x</xsl:text>
@@ -65,11 +80,6 @@
 					<query expr="x -&gt; $x.referers(`{substring-after($computation, '-')}`)"/>
 				</storage-algorithm>
 			</xsl:when>
-			<xsl:when test="$parentAttribute != '' and contains($parentAttributes, concat(' ', $parentAttribute, ' '))">
-				<storage-algorithm>
-					<query expr="x -&gt; $x.container().get(`DemoTypes:DemoTypes.A#{$parentAttribute}`)"/>
-				</storage-algorithm>
-			</xsl:when>
 			<xsl:when test="$query != ''">
 				<storage-algorithm>
 					<query expr="{$query}"/>
@@ -81,5 +91,22 @@
 		</xsl:choose>
 	</xsl:template>
 
-	<xsl:template match="storage-algorithm[document-storage/@folder-path='webFolder']"/>
+	<!-- An annotation "folder" has precedence over the option of the storage algorithm. -->
+	<xsl:template match="storage-algorithm[document-storage/@folder-path='webFolder']">
+		<xsl:if test="document-storage[@*[name()!='folder-path'] or *[not(self::reference-builder[@class='com.top_logic.element.meta.DefaultReferenceBuilder'])]]">
+			<storage-algorithm>
+				<document-storage>
+					<xsl:copy-of select="document-storage/@*[name()!='folder-path']"/>
+					<xsl:copy-of select="document-storage/node()"/>
+				</document-storage>
+			</storage-algorithm>
+		</xsl:if>
+		<xsl:if test="not(../folder)">
+			<folder>
+				<value locate-attribute-value="x -&gt; $x.get($x.type().attribute(&quot;webFolder&quot;))"
+					without-security="true"
+				/>
+			</folder>
+		</xsl:if>
+	</xsl:template>
 </xsl:stylesheet>

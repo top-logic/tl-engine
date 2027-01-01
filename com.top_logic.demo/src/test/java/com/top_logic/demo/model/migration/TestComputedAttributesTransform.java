@@ -16,6 +16,20 @@ import test.com.top_logic.knowledge.service.db2.migration.processor.AbstractStor
 @SuppressWarnings("javadoc")
 public class TestComputedAttributesTransform extends AbstractStorageTransformTest {
 
+	/** Script reading the attribute "string" of the container. */
+	public static final String STRING_OF_PARENT =
+		"x -> {c = $x.container(); $c.get($c.type().attribute(\"string\"))}";
+
+	/** Script reading the attribute "string" of a container of the type <code>DemoTypes.A</code>. */
+	public static final String STRING_OF_TYPED_PARENT =
+		"x -> {c = $x.container(); $c.instanceOf(`DemoTypes:DemoTypes.A`) ? $c.get($c.type().attribute(\"string\")) : null}";
+
+	/** Script reading the attribute "override". */
+	public static final String OVERRIDE = "x -> $x.get($x.type().attribute(\"override\"))";
+
+	/** Script locating the folder of the documents of an object. */
+	public static final String WEB_FOLDER = "x -> $x.get($x.type().attribute(\"webFolder\"))";
+
 	@Override
 	protected String getTransform() {
 		return "/WEB-INF/kbase/migration/tl-demo/Ticket_31106_computed_attributes.transform.xslt";
@@ -41,20 +55,18 @@ public class TestComputedAttributesTransform extends AbstractStorageTransformTes
 	}
 
 	public void testAttributesOfParent() throws Exception {
-		assertReplaced("<chain><config-reference name=\"parent\"/><get-value attribute=\"i18NStringNormal\"/></chain>",
-			"parent()/i18NStringNormal",
-			query("x -&gt; $x.container().get(`DemoTypes:DemoTypes.A#i18NStringNormal`)"));
+		assertReplaced("<chain><config-reference name=\"parent\"/><get-value attribute=\"string\"/></chain>",
+			"parent()/string", query(escape(STRING_OF_PARENT)));
 		assertReplaced("<chain><config-reference name=\"parent\" spec=\"\"/><type-of type=\"DemoTypes:DemoTypes.A\"/>"
-			+ "<get-value attribute=\"singleStructure\"/></chain>",
-			"parent() / (DemoTypes:DemoTypes.A) / singleStructure",
-			query("x -&gt; $x.container().get(`DemoTypes:DemoTypes.A#singleStructure`)"));
+			+ "<get-value attribute=\"string\"/></chain>",
+			"parent() / (DemoTypes:DemoTypes.A) / string", query(escape(STRING_OF_TYPED_PARENT)));
 		assertUnchanged("<chain><config-reference name=\"parent\"/><get-value attribute=\"myAttribute\"/></chain>",
 			"parent()/myAttribute");
 	}
 
 	public void testAspects() throws Exception {
 		assertReplaced("<get-value attribute=\"override\"/>", "override",
-			query("x -&gt; $x.get(`tl.demo.aspect:A#override`)"));
+			query(escape(OVERRIDE)));
 		assertReplaced("<config-reference name=\"self\" spec=\"\"/>", "self()", query("x -&gt; $x"));
 	}
 
@@ -72,12 +84,21 @@ public class TestComputedAttributesTransform extends AbstractStorageTransformTes
 
 	public void testFolder() throws Exception {
 		String builder = "<reference-builder class=\"com.top_logic.element.meta.DefaultReferenceBuilder\"/>";
-		assertStorageRemoved("<document-storage folder-path=\"webFolder\"/>");
-		assertStorageRemoved("<document-storage folder-path=\"webFolder\">" + builder + "</document-storage>");
+		String folder = "<folder><value locate-attribute-value=\"" + escape(WEB_FOLDER) + "\""
+			+ " without-security=\"true\"/></folder>";
+		assertReplaced(storage("<document-storage folder-path=\"webFolder\"/>"), folder);
+		assertReplaced(storage("<document-storage folder-path=\"webFolder\">" + builder + "</document-storage>"), folder);
+		assertReplaced(storage("<document-storage folder-path=\"webFolder\" table=\"myTable\"/>"),
+			storage("<document-storage table=\"myTable\"/>") + folder);
+		String myFolder = "<folder><value locate-attribute-value=\"x -&gt; $x\"/></folder>";
+		assertReplaced(storage("<document-storage folder-path=\"webFolder\"/>") + myFolder, myFolder);
 		assertUnchanged(storage("<document-storage folder-path=\"myFolder\"/>"));
 		assertUnchanged(storage("<document-storage/>"));
 	}
 
+	private static String escape(String script) {
+		return script.replace("\"", "&quot;").replace(">", "&gt;");
+	}
 
 	public void testForeignComputation() throws Exception {
 		assertUnchanged("<method-call method=\"test.app.MyType#getValue()\"/>", "test.app.MyType#getValue()");

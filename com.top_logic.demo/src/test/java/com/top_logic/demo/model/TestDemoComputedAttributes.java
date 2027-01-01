@@ -21,8 +21,10 @@ import junit.framework.TestCase;
 import test.com.top_logic.demo.DemoSetup;
 
 import com.top_logic.basic.CollectionUtil;
+import com.top_logic.basic.config.ConfigurationException;
 import com.top_logic.basic.io.binary.BinaryDataFactory;
 import com.top_logic.basic.thread.ThreadContext;
+import com.top_logic.demo.model.migration.TestComputedAttributesTransform;
 import com.top_logic.demo.model.types.A;
 import com.top_logic.element.meta.AttributeOperations;
 import com.top_logic.element.structured.StructuredElement;
@@ -35,6 +37,8 @@ import com.top_logic.knowledge.wrap.person.PersonManager;
 import com.top_logic.model.TLClass;
 import com.top_logic.model.TLObject;
 import com.top_logic.model.TLStructuredTypePart;
+import com.top_logic.model.search.expr.config.ExprFormat;
+import com.top_logic.model.search.expr.query.QueryExecutor;
 import com.top_logic.model.util.TLModelUtil;
 import com.top_logic.util.TLContextManager;
 import com.top_logic.util.model.ModelService;
@@ -199,6 +203,62 @@ public class TestDemoComputedAttributes extends TestCase {
 			assertEquals(c, c.tValueByName("overrideDerivedDifferentAlgorithm"));
 			return null;
 		});
+	}
+
+	/**
+	 * The scripts that the migration writes read an attribute by its name, so that they also compute
+	 * the value of an attribute that another module has defined with the same computation.
+	 */
+	public void testMigratedScriptsOfForeignAttributes() {
+		TLObject[] objects = new TLObject[6];
+		inTransaction(() -> {
+			StructuredElement a = objectOfTypeA("container");
+			a.tUpdateByName("string", "some text");
+			StructuredElement b = a.createChild("part", type("DemoTypes:B"));
+			TLObject plain = newDemoPlain("plain");
+			TLObject target = newAspect("BNode");
+			TLObject source = newAspect("ANode");
+			source.tUpdateByName("override", target);
+			objects[0] = a;
+			objects[1] = b;
+			objects[2] = b.createChild("partOfPart", type("DemoTypes:C"));
+			objects[3] = plain;
+			objects[4] = source;
+			objects[5] = target;
+		});
+		TLObject a = objects[0];
+		TLObject b = objects[1];
+		TLObject partOfB = objects[2];
+		TLObject plain = objects[3];
+
+		inSystem(() -> {
+			for (String script : List.of(TestComputedAttributesTransform.STRING_OF_PARENT,
+				TestComputedAttributesTransform.STRING_OF_TYPED_PARENT)) {
+				assertEquals("some text", execute(script, b));
+				assertNull("The container has no such attribute.", execute(script, partOfB));
+				assertNull("There is no container.", execute(script, plain));
+			}
+
+			String folder = TestComputedAttributesTransform.WEB_FOLDER;
+			for (TLObject object : List.of(a, plain)) {
+				assertNotNull(object.tValueByName("webFolder"));
+				assertEquals(object.tValueByName("webFolder"), execute(folder, object));
+			}
+			assertNull("The type has no such attribute.", execute(folder, b));
+
+			String override = TestComputedAttributesTransform.OVERRIDE;
+			assertEquals(objects[5], execute(override, objects[4]));
+			assertNull("The type has no such attribute.", execute(override, a));
+			return null;
+		});
+	}
+
+	private static Object execute(String script, TLObject argument) {
+		try {
+			return QueryExecutor.compile(ExprFormat.INSTANCE.getValue("script", script)).execute(argument);
+		} catch (ConfigurationException ex) {
+			throw new AssertionError("Invalid script: " + script, ex);
+		}
 	}
 
 	private StructuredElement objectOfTypeA(String name) {

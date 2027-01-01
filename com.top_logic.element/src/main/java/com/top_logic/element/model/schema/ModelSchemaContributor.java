@@ -35,7 +35,6 @@ import com.top_logic.basic.sql.ConnectionPoolRegistry;
 import com.top_logic.basic.sql.DBHelper;
 import com.top_logic.basic.xml.XMLStreamUtil;
 import com.top_logic.dob.schema.config.MetaObjectConfig;
-import com.top_logic.element.meta.kbbased.filtergen.AttributeValueLocatorFactory;
 import com.top_logic.element.model.DynamicModelService;
 import com.top_logic.element.model.ModelConfigLoader;
 import com.top_logic.model.TLModel;
@@ -75,8 +74,7 @@ public class ModelSchemaContributor implements SchemaContributor {
 	 * </p>
 	 */
 	static final BasicRuntimeModule<?>[] MODEL_SERVICES =
-		{ Settings.Module.INSTANCE, AttributeSettings.Module.INSTANCE, CompatibilityService.Module.INSTANCE,
-			AttributeValueLocatorFactory.Module.INSTANCE };
+		{ Settings.Module.INSTANCE, AttributeSettings.Module.INSTANCE, CompatibilityService.Module.INSTANCE };
 
 	/** The derived definitions, <code>null</code> before they are successfully computed. */
 	private List<MetaObjectConfig> _derived;

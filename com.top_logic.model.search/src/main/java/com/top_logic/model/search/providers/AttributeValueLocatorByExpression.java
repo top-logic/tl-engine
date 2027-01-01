@@ -57,11 +57,9 @@ public class AttributeValueLocatorByExpression extends
 		super(context, config);
 
 		_fun = QueryExecutor.compile(config.getExpr());
-		// Definer's-rights: a computed attribute value must not apply the invoking user's model
-		// security (the result would otherwise be user-dependent, breaking caching/indexing and
-		// determinism); access to the computed value is controlled by the read grant on the computed
-		// attribute itself. The same is done for expression-based computed attributes in
-		// AttributeByExpression#init.
+		// Definer's-rights: The object to find belongs to the storage of an attribute value, which
+		// must not depend on the model security of the invoking user. Access to the value is
+		// controlled by the grants on the attribute itself.
 		_fun.disableSecurity();
 	}
 

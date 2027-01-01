@@ -202,8 +202,8 @@ public class TestConfigEditorControl extends TestCase {
 	 * configuration, but has no normative way to write one back, and therefore accepts no value.
 	 *
 	 * <p>
-	 * The shape of {@code ExpressionEvaluationAlgorithm.Config.LocatorFormat}, whose configuration a
-	 * single expression cannot be recovered from.
+	 * The shape of a format parsing an expression into a configuration, from which a single expression
+	 * cannot be recovered.
 	 * </p>
 	 */
 	public static class ParseOnlyHandlerFormat extends AbstractConfigurationValueProvider<HandlerConfig> {

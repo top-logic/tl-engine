@@ -7,7 +7,6 @@ package test.com.top_logic.knowledge.service.db2;
 
 import static com.top_logic.knowledge.search.ExpressionFactory.*;
 
-import java.sql.SQLException;
 import java.util.List;
 import java.util.Set;
 
@@ -22,9 +21,6 @@ import test.com.top_logic.knowledge.wrap.SimpleWrapperFactoryTestScenario.CObj;
 
 import com.top_logic.basic.Log;
 import com.top_logic.basic.db.schema.setup.config.TypeProvider;
-import com.top_logic.basic.sql.DBHelper;
-import com.top_logic.basic.sql.H2Helper;
-import com.top_logic.basic.sql.PostgreSQLHelper;
 import com.top_logic.dob.DataObjectException;
 import com.top_logic.dob.MOAttribute;
 import com.top_logic.dob.MOFactory;
@@ -122,32 +118,12 @@ public class TestDBKnowledgeBaseLoad extends AbstractDBKnowledgeBaseClusterTest 
 		checkResultList(expectedResult, result);
 	}
 
-	public void testNormalFullOrderedLoad() throws KnowledgeBaseException, RefetchTimeout, SQLException {
+	public void testNormalFullOrderedLoad() throws KnowledgeBaseException, RefetchTimeout {
 		List<AObj> expectedResult = normalOrderedSetup();
 		kbNode2().refetch();
-		DBHelper sqlDialect = kbNode2().getConnectionPool().getSQLDialect();
 
 		RevisionQuery<AObj> query = findFlexFAOrdered(B_NAME).setFullLoad();
-		List<AObj> result;
-		try {
-			result = searchNode2(query);
-		} catch (KnowledgeBaseRuntimeException ex) {
-			if (sqlDialect instanceof H2Helper) {
-				/* Exptected due to the known bug in ticket #17735: Distinct ordered queries need
-				 * order column in result. */
-				return;
-			}
-			if (sqlDialect instanceof PostgreSQLHelper) {
-				/* Exptected due to the known bug in ticket #26511: Distinct ordered queries need
-				 * order column in result when using a collation. */
-				return;
-			}
-			throw ex;
-		}
-		if (sqlDialect instanceof PostgreSQLHelper) {
-			fail(
-				"Test should fail due to the known bug in ticket #26511: Distinct ordered queries need order column in result when using a collation.");
-		}
+		List<AObj> result = searchNode2(query);
 
 		checkResultList(expectedResult, result);
 	}
@@ -166,36 +142,16 @@ public class TestDBKnowledgeBaseLoad extends AbstractDBKnowledgeBaseClusterTest 
 		checkResultSet(expectedResult, result);
 	}
 
-	public void testNormalFullBranchLoad() throws KnowledgeBaseException, RefetchTimeout, SQLException {
+	public void testNormalFullBranchLoad() throws KnowledgeBaseException, RefetchTimeout {
 		if (noMultipleBranches()) {
 			// This test uses branches, but there is no multiple branch support.
 			return;
 		}
 		Set<AObj> expectedResult = normalBranchSetup();
 		kbNode2().refetch();
-		DBHelper sqlDialect = kbNode2().getConnectionPool().getSQLDialect();
 
 		RevisionQuery<AObj> query = findFlexFAOrdered(B_NAME).setBranchParam(BranchParam.all).setFullLoad();
-		List<AObj> result;
-		try {
-			result = searchNode2(query);
-		} catch (KnowledgeBaseRuntimeException ex) {
-			if (sqlDialect instanceof H2Helper) {
-				/* Exptected due to the known bug in ticket #17735: Distinct ordered queries need
-				 * order column in result. */
-				return;
-			}
-			if (sqlDialect instanceof PostgreSQLHelper) {
-				/* Exptected due to the known bug in ticket #26511: Distinct ordered queries need
-				 * order column in result when using a collation. */
-				return;
-			}
-			throw ex;
-		}
-		if (sqlDialect instanceof PostgreSQLHelper) {
-			fail(
-				"Test should fail due to the known bug in ticket #26511: Distinct ordered queries need order column in result when using a collation.");
-		}
+		List<AObj> result = searchNode2(query);
 
 		checkResultSet(expectedResult, result);
 	}
@@ -278,32 +234,12 @@ public class TestDBKnowledgeBaseLoad extends AbstractDBKnowledgeBaseClusterTest 
 		checkResultList(expectedResult, result);
 	}
 
-	public void testHiddenClobFullOrderedLoad() throws KnowledgeBaseException, RefetchTimeout, SQLException {
+	public void testHiddenClobFullOrderedLoad() throws KnowledgeBaseException, RefetchTimeout {
 		List<AObj> expectedResult = hiddenClobOrderedSetup();
 		kbNode2().refetch();
-		DBHelper sqlDialect = kbNode2().getConnectionPool().getSQLDialect();
 
 		RevisionQuery<AObj> query = findFlexFAOrdered(HIDDEN_CLOB_TYPE).setFullLoad();
-		List<AObj> result;
-		try {
-			result = searchNode2(query);
-		} catch (KnowledgeBaseRuntimeException ex) {
-			if (sqlDialect instanceof H2Helper) {
-				/* Exptected due to the known bug in ticket #17735: Distinct ordered queries need
-				 * order column in result. */
-				return;
-			}
-			if (sqlDialect instanceof PostgreSQLHelper) {
-				/* Exptected due to the known bug in ticket #26511: Distinct ordered queries need
-				 * order column in result when using a collation. */
-				return;
-			}
-			throw ex;
-		}
-		if (sqlDialect instanceof PostgreSQLHelper) {
-			fail(
-				"Test should fail due to the known bug in ticket #26511: Distinct ordered queries need order column in result when using a collation.");
-		}
+		List<AObj> result = searchNode2(query);
 
 		checkResultList(expectedResult, result);
 	}
@@ -322,36 +258,16 @@ public class TestDBKnowledgeBaseLoad extends AbstractDBKnowledgeBaseClusterTest 
 		checkResultSet(expectedResult, result);
 	}
 
-	public void testHiddenCLobFullBranchLoad() throws KnowledgeBaseException, RefetchTimeout, SQLException {
+	public void testHiddenCLobFullBranchLoad() throws KnowledgeBaseException, RefetchTimeout {
 		if (noMultipleBranches()) {
 			// This test uses branches, but there is no multiple branch support.
 			return;
 		}
 		Set<AObj> expectedResult = hiddenClobBranchSetup();
 		kbNode2().refetch();
-		DBHelper sqlDialect = kbNode2().getConnectionPool().getSQLDialect();
 
 		RevisionQuery<AObj> query = findFlexFAOrdered(HIDDEN_CLOB_TYPE).setBranchParam(BranchParam.all).setFullLoad();
-		List<AObj> result;
-		try {
-			result = searchNode2(query);
-		} catch (KnowledgeBaseRuntimeException ex) {
-			if (sqlDialect instanceof H2Helper) {
-				/* Exptected due to the known bug in ticket #17735: Distinct ordered queries need
-				 * order column in result. */
-				return;
-			}
-			if (sqlDialect instanceof PostgreSQLHelper) {
-				/* Exptected due to the known bug in ticket #26511: Distinct ordered queries need
-				 * order column in result when using a collation. */
-				return;
-			}
-			throw ex;
-		}
-		if (sqlDialect instanceof PostgreSQLHelper) {
-			fail(
-				"Test should fail due to the known bug in ticket #26511: Distinct ordered queries need order column in result when using a collation.");
-		}
+		List<AObj> result = searchNode2(query);
 
 		checkResultSet(expectedResult, result);
 	}
